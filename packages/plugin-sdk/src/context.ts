@@ -99,12 +99,45 @@ export interface PluginMoney {
   currency: string;
 }
 
+/** A value an indexed field holds; a money field matches a `PluginMoney` (or its `amountMinor`). */
+export type PluginIndexValue = string | number | boolean | null | PluginMoney;
+
+/**
+ * Everything between two values of one field, or from one on: `{ gte: "2026-12-01", lt: "2027-01-01" }`
+ * is December. It never matches a record that has no value there. Not yet in this version: `where`
+ * takes values only.
+ */
+export interface PluginRange {
+  gte?: string | number | PluginMoney;
+  gt?: string | number | PluginMoney;
+  lte?: string | number | PluginMoney;
+  lt?: string | number | PluginMoney;
+}
+
 export interface PluginObjectQuery {
-  /** Equality on declared index fields; a money field matches a `PluginMoney` (or its `amountMinor`). */
-  where?: Record<string, string | number | boolean | null | PluginMoney>;
+  /** Values of an index's leading fields, then at most one range, on its next field: the page is then in that field's order. */
+  where?: Record<string, PluginIndexValue | PluginRange>;
   orderBy?: { field: string; direction?: "asc" | "desc" };
   limit?: number;
   cursor?: string | null;
+}
+
+/** Which part of a total to read. */
+export interface PluginTotalsQuery {
+  /** Values of the total's leading `by` fields, then at most one range, on the next, as in a query. */
+  where?: PluginObjectQuery["where"];
+  /** One row for each combination of these `by` fields. Left out: one row for everything. */
+  groupBy?: string[];
+}
+
+/** What a group of records adds up to. */
+export interface PluginTotalsRow {
+  /** The group's value of each `groupBy` field. */
+  key: Record<string, PluginIndexValue>;
+  /** How many records. */
+  count: number;
+  /** Each `sum` field added up: money as `PluginMoney`, an integer as a number. */
+  sums: Record<string, number | PluginMoney>;
 }
 
 /** A record with the revision its last write gave it. */
@@ -128,7 +161,7 @@ export interface PluginWriteCondition {
  * One app object. Every write advances the record's revision; pass the
  * revision you read to write only if nobody wrote since (compare-and-set).
  */
-export interface PluginObjectCollection<T extends Record<string, unknown> = Record<string, unknown>> {
+export interface PluginObjectCollection<T extends Record<string, unknown> = Record<string, unknown>, Totals = Record<string, PluginTotalsRow>> {
   get(id: string): Promise<T | null>;
   getByHandle(handle: string): Promise<(PluginRecordVersion<T> & { id: string }) | null>;
   /** The record and its revision, for a conditional write. */
@@ -151,6 +184,14 @@ export interface PluginObjectCollection<T extends Record<string, unknown> = Reco
   delete(id: string, options?: PluginWriteCondition): Promise<boolean>;
   query(query?: PluginObjectQuery): Promise<{ records: Array<PluginRecordVersion<T> & { id: string }>; nextCursor: string | null }>;
   count(where?: PluginObjectQuery["where"]): Promise<number>;
+  /**
+   * Reads a total the type declares (`objects.<type>.totals`), which the
+   * store keeps with every write: a month's sums cost the same however many
+   * records there are. Without `groupBy` there is always one row, of zeros
+   * when nothing matches; with it, a row for each group that has records, in
+   * the order of its key. Not yet in this version.
+   */
+  totals<Name extends keyof Totals & string>(name: Name, query?: PluginTotalsQuery): Promise<{ rows: Array<Totals[Name]> }>;
 }
 
 /** One write of an atomic `ctx.objects.batch`; `check` writes nothing and only adds its condition. */
@@ -516,6 +557,12 @@ export interface PluginRouteRequest {
   rawBody: string | null;
   /** Admin routes: the staff member's id. */
   staffId: string | null;
+  /**
+   * Admin routes: the app's own rights this person has (`rights` in the
+   * manifest), by id: `request.rights.includes("discount")`. Empty wherever
+   * no staff member asks.
+   */
+  rights: readonly string[];
   /**
    * Public routes reached through the storefront proxy (`/apps/<id>/...`):
    * the signed-in customer's id, resolved by the platform from the store's

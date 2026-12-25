@@ -100,6 +100,8 @@ Every name in the manifest follows one rule, and a refusal names the rule (`Use 
 | --- | --- | --- |
 | `id`, `name`, `version`, `apiVersion`, `description`, `author` | | Identity. `version` is semver. `apiVersion` is `PLUGIN_API_VERSION`. |
 | `scopes` | | Access scopes (see [Access](#access-and-consent)). |
+| `rights` | 20 | `{ id, name, description?, lends? }`: what a merchant lets a person do in your app ([Rights](#rights)). |
+| `readAppObjects` | 10 | Full names of other apps' object types you read ([Another app's records](#another-apps-records)). |
 | `allowedHosts` | 20 | Hosts `ctx.http` may reach and an admin page may load an image from: exact, or `*.example.com`. `host:port` names one non-default port. No IP literals, no localhost. Empty means no network. |
 | `events` | 40 | Topics, `<resource>.*` or `*`. |
 | `functions` | one per point | `{ point, priority (0 to 1000, default 100), onError, reads }`. |
@@ -107,10 +109,10 @@ Every name in the manifest follows one rule, and a refusal names the rule (`Use 
 | `checkout.purchaseOptions` | 10 | `{ key, title, description? }`. Needs a checkout function, a storefront extension or a payment provider. |
 | `checkout.lineInputs` | 10 | `{ key, label, labelSetting?, help?, helpSetting?, type, maxLength?, digits?, options?, accept?, maxBytes?, maxFiles?, products?, variants?, bulk?, decision?, surfaces? }`: per-line buyer inputs under `<app id>.<key>` (`surfaces`: where the store draws it, the buy form and/or the cart) (`file` takes [buyer uploads](commerce-hooks.md#buyer-uploads)), never required; `products` and `variants` name your own storefront-visible boolean product and variant fields that show it, a SKU's value over its product's ([Line inputs](commerce-hooks.md#line-inputs)). Needs a checkout function, a storefront extension or a payment provider. |
 | `providers` | 24 in all | Grouped by port. |
-| `routes.admin`, `routes.public`, `routes.webhooks` | 40, 20, 10 | `{ name, methods?, description? }`. An admin route also takes `scope?` and `external?` ([Devices outside the dashboard](#devices-outside-the-dashboard)). |
+| `routes.admin`, `routes.public`, `routes.webhooks` | 40, 20, 10 | `{ name, methods?, description? }`. An admin route also takes `scope?`, `rights?` ([Rights](#rights)) and `external?` ([Devices outside the dashboard](#devices-outside-the-dashboard)). |
 | `cron` | 10 | `{ name, schedule }`. |
 | `jobs` | 10 | `{ name, title }`. Declaring a job asks for no access. |
-| `objects` | 20 types | Typed records in your namespace. |
+| `objects` | 20 types | Typed records in your namespace, each type with up to 4 `indexes`, 2 `unique` sets and 4 `totals`. |
 | `customFields` | 50 | Your fields on core resources. |
 | `messaging.recipients` | 4 | `{ object, field }`: fields of your objects that may be emailed or texted. |
 | `migrations` | 200 | `{ version, description }`, versions increasing. |
@@ -173,6 +175,27 @@ Buyer contact data is protected field by field. `address` means the street: addr
 - Filtering or searching by a contact field without its scope is refused with 403 `contact_scope_required`. So is setting one: an app never writes what it may not read (`orders.update`: a contact's name, email or phone, and the shipping and billing addresses).
 - A provider port declares the contact data it carries. A courier needs names, phones and addresses. SMS, courier history and messaging need phones. Email needs emails. Address needs addresses. A payment provider receives in `buyer` only the fields its scopes reveal. A manifest that declares a provider without its required scopes is refused.
 - Checkout function inputs and event facts carry no contact data, except `cart.validate`'s `contact`, whose fields read `null` without their scopes, as above ([Commerce hooks](commerce-hooks.md#points)).
+
+### Rights
+
+> Not yet in this version: `validate` and every store refuse a manifest with `rights`. Until then, gate a route or a screen with its `scope`.
+
+A right is something in your app a merchant lets a person do. It is ticked by name for a role or a person, so a shop can give its cashier the till and nothing else:
+
+```ts fragment
+rights: [
+  { id: "sell", name: "Sell at the till", lends: ["read_products", "write_orders", "write_payments"] },
+  { id: "discount", name: "Give a discount" },
+],
+routes: { admin: [{ name: "sell", methods: ["POST"], rights: ["sell"] }] },
+admin: { screens: [{ id: "till", title: "Till", rights: ["sell"] }] },
+```
+
+- `rights` on a route or a screen names the rights that open it: any one of them. Pages, cards, actions and widgets follow their route. A route without `rights` is open to whoever may use the app.
+- `request.rights` and `screen.rights` list the rights the person has. Ask your route for what no route of its own guards: `if (discount && !request.rights.includes("discount")) return { status: 403 }`. What a screen hides, its route still has to refuse.
+- `lends` names scopes of yours. For a person given that right by name, your admin routes may use them also where the person may not in the dashboard: the cashier's sale is placed, and the dashboard's orders stay closed to them. The merchant reads each beside the right and a Super Admin approves it; an update that lends more waits for that approval. Without `lends`, a route never does more than its person may.
+- Staff who may use every app have every right, and are lent nothing: they do what they may do themselves.
+- Cron, events and jobs have no person, so no rights.
 
 ### Consent and approvals
 
@@ -407,6 +430,47 @@ await ctx.objects.balances.put(customerId, next, { expectedRevision: current?.re
 // A write landed since (or the record exists when null was expected): `object_conflict`, nothing changed.
 ```
 
+### Ranges and totals
+
+> Not yet in this version. `validate` and every store refuse a type with `totals`, or a money field whose `min` is below zero; a range in `where` and a call of `totals` fail with `object_unindexed_query`. Until then, order by an index and stop where you need to, and keep a sum in a record of its own.
+
+A `where` takes values for an index's leading fields and then at most one range, on its next field: `gte`, `gt`, `lte`, `lt`. A record without a value there never matches. December, for the index `["account", "day"]`:
+
+```ts fragment
+await ctx.objects.expenses.query({ where: { account: "rent", day: { gte: "2026-12-01", lt: "2027-01-01" } } });
+```
+
+A total is a count and sums the store keeps with the records, in the same write, so reading a year costs the same as reading a day. Declare what you group `by` (1 to 4 fields, the one you will give a value for first) and what you `sum` (up to 4 integer or money fields):
+
+```ts fragment
+totals: { by_month: { by: ["month", "account"], sum: ["amount"] } },
+```
+
+```ts fragment
+const { rows } = await ctx.objects.expenses.totals("by_month", { where: { month: "2026-12" }, groupBy: ["account"] });
+// [{ key: { account: "rent" }, count: 1, sums: { amount: { amountMinor: 4500000, currency: "BDT" } } }, …]
+```
+
+- Without `groupBy` there is always exactly one row, of zeros when nothing matches.
+- `by` takes no contact field, no `json` and no `list.*`. A type a `cart.validate` or `checkout.discounts` function reads by key has no totals: every buyer would wait for the same row.
+- A money field takes amounts below zero when its declaration says so: `validations: { min: -9000000000000 }`.
+
+### Another app's records
+
+> Not yet in this version: `validate` and every store refuse a manifest with `readAppObjects`.
+
+Name the types you read by their full names, and read them as you read your own: `get`, `getVersion`, `getByHandle`, `query`, `count` and `totals`, never a write.
+
+```ts fragment
+readAppObjects: ["acme.pos.sessions"],
+```
+
+```ts fragment
+const { records } = await ctx.objects["acme.pos.sessions"]!.query({ where: { closed_day: "2026-12-26" } });
+```
+
+The merchant agrees to each type by name; the other app need not. Its developer may change the type in any release, so read the fields you know and expect none. A type its app keeps from staff (`admin: "none"`) stays closed, and an app that is not installed answers `object_not_found`: work without it. The merchant's own types (`custom.*`) are the `read_objects` scope and `ctx.api.call("objects.list")`.
+
 ### Contacts in your records
 
 Say which field holds a person's email or phone, and what goes when the store erases that person:
@@ -592,7 +656,7 @@ export default defineScreen(async (screen) => {
 });
 ```
 
-- Up to 5, at most 1 MiB of script and 256 KiB of style (`src/screens/<id>.css`) each. Any library that draws in an element works; `pack` bundles it. Helpers go in folders below `src/screens`. `scope` on a screen also asks the staff member for that scope's permission, as on a route.
+- Up to 5, at most 1 MiB of script and 256 KiB of style (`src/screens/<id>.css`) each. Any library that draws in an element works; `pack` bundles it. Helpers go in folders below `src/screens`. `scope` on a screen also asks the staff member for that scope's permission, as on a route; `rights` names the [rights](#rights) that open it, and `screen.rights` lists the person's.
 - It appears in the navigation under its `placement` and opens at an address of its own, under a bar the dashboard draws: your app's name, who is signed in, Close.
 - It runs in a sealed frame: no cookies, no storage, no network, no pop-ups, no form posts (a form's `submit` event fires and nothing is sent: read the form and use `screen.call`), pictures only as `data:`, `blob:` or from the store's media. Installing the app asks for it on a line of its own. What it may do is the `screen` it is given:
 - `screen.call(route, { method?, subpath?, query?, body?, id? })` calls one of your own `routes.admin` as the signed-in person, within their permissions. `subpath` is plain parts such as `orders/17` (letters, digits, `.`, `_`, `~`, `-`, none starting with a dot); anything else is refused. It resolves with `{ status, ok, body }`, your route's answer whatever its status, and rejects with an error whose `code` says why when your app did not answer: `offline`, `not_declared`, `app_timeout`.

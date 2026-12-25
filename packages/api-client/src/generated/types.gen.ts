@@ -8503,7 +8503,7 @@ export type ThemeAppSurfaces = {
         key: string;
         type: string;
         name: string;
-        targets: Array<'header.actions' | 'product.buy_box.before' | 'product.buy_box.after' | 'product.below' | 'footer.columns' | 'product_card.badges' | 'product_card.meta' | 'page'>;
+        targets: Array<'page' | 'header.actions' | 'product.buy_box.before' | 'product.buy_box.after' | 'product.below' | 'footer.columns' | 'product_card.badges' | 'product_card.meta' | 'float.button' | 'float.bar' | 'float.dialog'>;
         settings: Array<AppSettingField>;
     }>;
 };
@@ -9985,7 +9985,7 @@ export type AppDetail = AppSummary & {
         components: Array<{
             type: string;
             name: string;
-            targets: Array<'header.actions' | 'product.buy_box.before' | 'product.buy_box.after' | 'product.below' | 'footer.columns' | 'product_card.badges' | 'product_card.meta' | 'page'>;
+            targets: Array<'page' | 'header.actions' | 'product.buy_box.before' | 'product.buy_box.after' | 'product.below' | 'footer.columns' | 'product_card.badges' | 'product_card.meta' | 'float.button' | 'float.bar' | 'float.dialog'>;
         }>;
         skins: Array<{
             id: string;
@@ -10162,6 +10162,14 @@ export type AppGrant = {
      * Dashboard routes of the app that also answer its own phone app, card reader or other device a staff member signed in to it.
      */
     deviceRoutes: Array<string>;
+    /**
+     * Access the app's rights lend (<right>.<scope>): its own pages may use the scope for a person given that right by name, also where that person may not in the dashboard.
+     */
+    lentScopes: Array<string>;
+    /**
+     * Object types of other apps the app reads (<app id>.<type>). It never writes them.
+     */
+    readAppObjects: Array<string>;
 };
 
 export type AppFeature = {
@@ -13718,7 +13726,7 @@ export type GetApiV1StorefrontLayoutResponses = {
                     /**
                      * Where it renders: component slots (storefront-protocol.ts) or page (the app's proxy pages).
                      */
-                    targets: Array<'header.actions' | 'product.buy_box.before' | 'product.buy_box.after' | 'product.below' | 'footer.columns' | 'product_card.badges' | 'product_card.meta' | 'page'>;
+                    targets: Array<'page' | 'header.actions' | 'product.buy_box.before' | 'product.buy_box.after' | 'product.below' | 'footer.columns' | 'product_card.badges' | 'product_card.meta' | 'float.button' | 'float.bar' | 'float.dialog'>;
                     settings: Array<{
                         [key: string]: unknown;
                     }>;

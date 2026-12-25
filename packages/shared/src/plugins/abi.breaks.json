@@ -5129,5 +5129,61 @@
   "change": "sdk.packages/shared/src/plugins/reader-text.d.ts#TypeAliasDeclaration:AppText: an existing signature changed or gained a required member.",
   "reason": "Pre-release (one way to say a sentence, Dec 25, 2026): an `AppText` may be `{ words, values }`. Every text you wrote still fits. Only code that takes one apart itself (`text.en`) must read it with `t(where, text)` instead.",
   "type": "break"
+ },
+ {
+  "snapshot": "./abi.sdk.snapshot.txt",
+  "from": "b694ad678310802b",
+  "change": "sdk.packages/plugin-sdk/src/context.d.ts#InterfaceDeclaration:PluginObjectQuery: an existing signature changed or gained a required member.",
+  "reason": "Pre-release (the shapes of rights, totals and ranges, Dec 26, 2026): a `where` value may also be a range (`{ gte, lt }`). A query you write is unchanged; code that reads a `PluginObjectQuery` apart must expect one. The store refuses a range until it can answer it.",
+  "type": "break"
+ },
+ {
+  "snapshot": "./abi.sdk.snapshot.txt",
+  "from": "b694ad678310802b",
+  "change": "sdk.packages/plugin-sdk/src/context.d.ts#InterfaceDeclaration:PluginObjectCollection: an existing signature changed or gained a required member.",
+  "reason": "Pre-release (the shapes of rights, totals and ranges, Dec 26, 2026): a collection has `totals(name, query)`. Only a stand-in you build for `ctx.objects.<type>` needs it: use `createPluginTestHarness` instead. The store refuses the call until it keeps totals.",
+  "type": "break"
+ },
+ {
+  "snapshot": "./abi.sdk.snapshot.txt",
+  "from": "b694ad678310802b",
+  "change": "sdk.packages/plugin-sdk/src/context.d.ts#InterfaceDeclaration:PluginRouteRequest: an existing signature changed or gained a required member.",
+  "reason": "Pre-release (the shapes of rights, totals and ranges, Dec 26, 2026): a route request always carries `rights`, the app's rights the person has. A test that builds a request adds `rights: []`, or uses `fixtures.adminRouteRequest()`.",
+  "type": "break"
+ },
+ {
+  "snapshot": "./abi.sdk.snapshot.txt",
+  "from": "b694ad678310802b",
+  "change": "sdk.packages/plugin-sdk/src/manifest-types.d.ts#TypeAliasDeclaration:PluginObjectsOf: an existing signature changed or gained a required member.",
+  "reason": "Pre-release (the shapes of rights, totals and ranges, Dec 26, 2026): `ctx.objects.<type>.totals` is typed by the totals the manifest declares. Nothing to change.",
+  "type": "break"
+ },
+ {
+  "snapshot": "./abi.sdk.snapshot.txt",
+  "from": "b694ad678310802b",
+  "change": "sdk.packages/plugin-sdk/src/runtime.d.ts#InterfaceDeclaration:PluginRuntimeBridge: an existing signature changed or gained a required member.",
+  "reason": "Pre-release (the shapes of rights, totals and ranges, Dec 26, 2026): the bridge has `objectsTotals`. Only a bridge you build yourself needs it; `createPluginTestHarness` has it.",
+  "type": "break"
+ },
+ {
+  "snapshot": "./abi.sdk.snapshot.txt",
+  "from": "b694ad678310802b",
+  "change": "sdk.packages/shared/src/plugins/manifest.d.ts#InterfaceDeclaration:PluginGrantRequest: an existing signature changed or gained a required member.",
+  "reason": "Pre-release (the shapes of rights, totals and ranges, Dec 26, 2026): what an app asks for has two more lists, `lentScopes` and `readAppObjects`, empty for an app that uses neither. Nothing to change unless you build one.",
+  "type": "break"
+ },
+ {
+  "snapshot": "./abi.sdk.snapshot.txt",
+  "from": "b694ad678310802b",
+  "change": "sdk.packages/shared/src/plugins/screens.d.ts#InterfaceDeclaration:ScreenApi: an existing signature changed or gained a required member.",
+  "reason": "Pre-release (the shapes of rights, totals and ranges, Dec 26, 2026): a full screen gets `screen.rights`, the app's rights the person has. A stand-in you build for `screen` adds `rights: []`; `createScreenTestHarness` has it.",
+  "type": "break"
+ },
+ {
+  "snapshot": "./abi.sdk.snapshot.txt",
+  "from": "b694ad678310802b",
+  "change": "sdk.packages/shared/src/plugins/storefront-protocol.d.ts#variable:STOREFRONT_COMPONENT_TARGETS: an existing signature changed or gained a required member.",
+  "reason": "Pre-release (the shapes of rights, totals and ranges, Dec 26, 2026): the list has the three floating slots, and `page` now comes first, so that a later slot is only an addition at the end. Look a target up by name, never by its place in the list.",
+  "type": "break"
  }
 ]

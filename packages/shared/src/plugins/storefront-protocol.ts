@@ -59,6 +59,13 @@ export const STOREFRONT_COMPONENT_SLOTS = [
   // skin): a row of badges over the photo, and a line under the price.
   "product_card.badges",
   "product_card.meta",
+  // Over the page, in a box the store draws, sizes and stacks clear of its
+  // own bars and of other apps: a button in the corner (a chat), a bar along
+  // the edge, a dialog in the middle. A component that draws nothing on a
+  // page (`context.page.kind`) has no box there.
+  "float.button",
+  "float.bar",
+  "float.dialog",
 ] as const;
 export type StorefrontComponentSlot = (typeof STOREFRONT_COMPONENT_SLOTS)[number];
 
@@ -70,13 +77,17 @@ export type StorefrontProductSlot = (typeof STOREFRONT_PRODUCT_SLOTS)[number];
 export const STOREFRONT_PRODUCT_CARD_SLOTS = ["product_card.badges", "product_card.meta"] as const satisfies readonly StorefrontComponentSlot[];
 export type StorefrontProductCardSlot = (typeof STOREFRONT_PRODUCT_CARD_SLOTS)[number];
 
+/** The component slots over the page (`StorefrontIslandContext.float`): a component has at most one. */
+export const STOREFRONT_FLOAT_SLOTS = ["float.button", "float.bar", "float.dialog"] as const satisfies readonly StorefrontComponentSlot[];
+export type StorefrontFloatSlot = (typeof STOREFRONT_FLOAT_SLOTS)[number];
+
 /** The product slot a component targets, if any: where its product-page placements render (a component has at most one). */
 export function storefrontComponentProductSlot(targets: readonly string[]): StorefrontProductSlot | null {
   return (targets.find((target) => (STOREFRONT_PRODUCT_SLOTS as readonly string[]).includes(target)) as StorefrontProductSlot | undefined) ?? null;
 }
 
-/** Where an app component renders: a component slot, or `page` (an app page its proxy route answers). */
-export const STOREFRONT_COMPONENT_TARGETS = /* @__PURE__ */ (() => [...STOREFRONT_COMPONENT_SLOTS, "page"] as const)();
+/** Where an app component renders: `page` (an app page its proxy route answers), or a component slot. The slots come last: a new one is added at the end. */
+export const STOREFRONT_COMPONENT_TARGETS = /* @__PURE__ */ (() => ["page", ...STOREFRONT_COMPONENT_SLOTS] as const)();
 export type StorefrontComponentTarget = (typeof STOREFRONT_COMPONENT_TARGETS)[number];
 
 /** Slots on the buyer's own pages that storefront extensions (`storefront.extensions`) fill, with the page group that draws each. */
@@ -1742,6 +1753,22 @@ export interface StorefrontIslandContext {
    * Absent from older stores.
    */
   visitorId?(): string | null;
+  /** The box of a component in a floating slot (`float.*`). Absent in every other slot. */
+  float?: StorefrontFloatBox;
+}
+
+/**
+ * The store's box around a floating component. A `float.button` starts
+ * closed, as large as a button, and grows to a panel while it is open; a
+ * `float.dialog` starts closed and unseen; a `float.bar` starts open.
+ */
+export interface StorefrontFloatBox {
+  /** Opens it. False, and nothing changes, while something else is open or once this visit has had its dialog. */
+  open(): boolean;
+  /** Closes it. The buyer can always do the same, with the store's own button or Escape. */
+  close(): void;
+  /** Calls the listener now and whenever it opens or closes, whoever did it; returns the unsubscribe. */
+  onChange(listener: (open: boolean) => void): () => void;
 }
 
 /** An island's view of the buyer event bus (`StorefrontIslandContext.events`). */

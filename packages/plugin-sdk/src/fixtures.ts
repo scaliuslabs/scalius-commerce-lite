@@ -112,6 +112,7 @@ function adminRouteRequest(overrides: Partial<PluginRouteRequest> = {}): PluginR
     body: null,
     rawBody: null,
     staffId: "staff_test",
+    rights: [],
     ...overrides,
   };
 }

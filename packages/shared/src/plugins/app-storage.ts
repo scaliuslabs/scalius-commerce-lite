@@ -5,6 +5,7 @@
 // refuse: an error of its own, with the code and words given here.
 import { trimTrailingCharacter } from "../text-scan";
 import type { AppErrorCode, ObjectErrorCode } from "./app-errors";
+import { RANGES_NOT_YET } from "./not-yet";
 import { OBJECT_RECORD_MAX_BYTES, type ObjectTypeDeclaration } from "./objects";
 
 /** Operations in one atomic `objects.batch`. */
@@ -100,6 +101,13 @@ export function objectStorageRules(refuse: RefuseStorage<ObjectErrorCode>) {
     );
   }
 
+  /** A query matches values. A range, which `ctx`'s types already name, is refused in words and never read as a value. */
+  function requireNoRange(where: Readonly<Record<string, unknown>>): void {
+    for (const value of Object.values(where)) {
+      if (typeof value === "object" && value !== null && ["gte", "gt", "lte", "lt"].some((bound) => bound in value)) refuse("object_unindexed_query", RANGES_NOT_YET);
+    }
+  }
+
   function pushComponent(value: IndexScalar, field: string, out: number[]): void {
     if (value === null) out.push(TAG_NULL);
     else if (value === false) out.push(TAG_FALSE);
@@ -182,7 +190,7 @@ export function objectStorageRules(refuse: RefuseStorage<ObjectErrorCode>) {
     return columns;
   }
 
-  return { requireRecordId, requireRecord, indexScalar, indexedValue, encodeIndexTuple, recordIndexColumns };
+  return { requireRecordId, requireRecord, requireNoRange, indexScalar, indexedValue, encodeIndexTuple, recordIndexColumns };
 }
 
 /** The checks of the key/value store (`ctx.kv`). */

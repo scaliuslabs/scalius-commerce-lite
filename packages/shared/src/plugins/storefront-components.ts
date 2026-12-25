@@ -16,6 +16,7 @@
 import { z } from "zod";
 import {
   STOREFRONT_COMPONENT_TARGETS,
+  STOREFRONT_FLOAT_SLOTS,
   STOREFRONT_PRODUCT_SLOTS,
   type StorefrontComponentTarget,
   type StorefrontImage,
@@ -187,6 +188,7 @@ export type StorefrontObjectRead = z.infer<typeof storefrontObjectReadSchema>;
 export type StorefrontObjectReadFilter = NonNullable<StorefrontObjectRead["where"]>[string];
 
 const PRODUCT_SLOTS = new Set<string>(STOREFRONT_PRODUCT_SLOTS);
+const FLOAT_SLOTS = new Set<string>(STOREFRONT_FLOAT_SLOTS);
 
 /**
  * A component the app's storefront module draws (`storefront.components`):
@@ -205,7 +207,8 @@ export const storefrontComponentDeclarationSchema = z.object({
   description: description.optional(),
   targets: z.array(z.enum(STOREFRONT_COMPONENT_TARGETS)).min(1).max(STOREFRONT_COMPONENT_TARGETS.length)
     .refine((targets) => new Set(targets).size === targets.length, "Each target appears once.")
-    .refine((targets) => targets.filter((target) => PRODUCT_SLOTS.has(target)).length <= 1, "A component has at most one product slot."),
+    .refine((targets) => targets.filter((target) => PRODUCT_SLOTS.has(target)).length <= 1, "A component has at most one product slot.")
+    .refine((targets) => targets.filter((target) => FLOAT_SLOTS.has(target)).length <= 1, "A component floats in one way: name one of float.button, float.bar and float.dialog."),
   settings: storefrontSettingsSchemaSchema.default([]),
   /**
    * Public object reads, for a component whose one target is a product

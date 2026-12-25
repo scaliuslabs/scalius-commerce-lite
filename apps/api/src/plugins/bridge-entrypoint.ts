@@ -7,7 +7,7 @@
 
 import { WorkerEntrypoint } from "cloudflare:workers";
 import { assertDatabaseWritable } from "@scalius/shared/database-migration-freeze";
-import type { PluginApiResult, PluginObjectQuery } from "@scalius/plugin-sdk";
+import type { PluginApiResult, PluginObjectQuery, PluginTotalsQuery, PluginTotalsRow } from "@scalius/plugin-sdk";
 import type { ObjectRecordVersion, ObjectOperation, ObjectQueryResult } from "@scalius/core/modules/objects";
 import type { PluginCustomerRoleGrant } from "@scalius/shared/plugins/customer-roles";
 import type { PluginJob } from "@scalius/shared/plugins/jobs";
@@ -99,6 +99,10 @@ export class PluginBridge extends WorkerEntrypoint<Env, PluginBridgeProps> imple
 
   async objectsCount(object: string, where?: PluginObjectQuery["where"]): Promise<number> {
     return (await this.#host()).objectsCount(object, where);
+  }
+
+  async objectsTotals(object: string, name: string, query?: PluginTotalsQuery): Promise<{ rows: PluginTotalsRow[] }> {
+    return (await this.#host()).objectsTotals(object, name, query);
   }
 
   async kvGet(key: string): Promise<{ value: unknown; revision: number } | null> {

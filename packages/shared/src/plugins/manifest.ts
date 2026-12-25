@@ -26,8 +26,8 @@ import { MESSAGING_CHANNEL_ID_MAX } from "./providers/channels";
 import { APP_LINE_INPUT_TEXT_LIMITS, CUSTOMIZATION_LIMITS, LINE_INPUT_CONFIRM_LIMITS } from "../line-properties";
 import { checkoutAttributeSchema, LINE_INPUTS_MAX, lineInputDeclarationSchema, PURCHASE_OPTIONS_MAX, purchaseOptionDeclarationSchema } from "./buyer-ui";
 import { STOREFRONT_COMPONENT_LIMITS, STOREFRONT_SECTION_SKIN_PREFIX, STOREFRONT_UI_SLOTS, type StorefrontUiSlot } from "./storefront-protocol";
-import { objectTypeDeclarationSchema, OBJECT_TYPE_PATTERN, type ObjectTypeDeclaration } from "./objects";
-import { FUNCTION_READS_MAX, functionReadDeclarationSchema, functionReadIssues } from "./function-reads";
+import { OBJECT_MERCHANT_NAMESPACE, objectTypeDeclarationSchema, OBJECT_TYPE_PATTERN, parseObjectTypeHandle, type ObjectTypeDeclaration } from "./objects";
+import { FUNCTION_READS_MAX, functionReadDeclarationSchema, functionReadIssues, isCustomFieldsRead, isListRead } from "./function-reads";
 import { PROVIDER_KINDS } from "./providers/kinds";
 import { providerRequiredScopes } from "./protected-data";
 import { PIXEL_CONSENT_CATEGORIES, PIXEL_EVENT_NAMES } from "./buyer-events";
@@ -164,7 +164,47 @@ const webhookRouteSchema = routeSchemaOf(["POST"]);
 
 const scopeName = z.enum(PLUGIN_SCOPE_NAMES);
 
+// ── Rights ────────────────────────────────────────────────────────────────
+
+/** The most rights one app declares. */
+export const PLUGIN_RIGHTS_MAX = 20;
+
+/**
+ * Something in the app a merchant lets a person do, ticked by name for a role
+ * or a person ("Sell at the till"). It opens the admin routes and screens that
+ * name it, and code asks for it with `request.rights.includes(id)`. Staff who
+ * may use every app have every right.
+ */
+const rightSchema = z.object({
+  id: key,
+  name: title,
+  description: z.string().trim().min(1).max(300).optional(),
+  /**
+   * Scopes of the app its admin routes may use for a person given this right
+   * by name, also where that person may not in the dashboard: a cashier
+   * whose only access is the till can still place an order through it. The
+   * merchant sees each in words beside the right. Without it a route never
+   * does more than its person may.
+   */
+  lends: z.array(scopeName).min(1).max(PLUGIN_SCOPE_NAMES.length)
+    .refine((scopes) => new Set(scopes).size === scopes.length, "Name each scope once.").optional(),
+}).strict();
+
+/** A lent scope as the grant names it: `<right>.<scope>`. */
+export function pluginLentScopeKey(right: string, scope: string): string {
+  return `${right}.${scope}`;
+}
+
+/** The app's rights that open a route or screen: any one of them. Without it, access to the app does. */
+const openedBySchema = z.array(key, { error: (issue) => issue.code === "invalid_type" ? "List the rights that open it, by id: [\"sell\"]." : undefined })
+  .min(1, "Name a right, or leave this out.").max(PLUGIN_RIGHTS_MAX, `At most ${PLUGIN_RIGHTS_MAX} rights.`)
+  .refine((ids) => new Set(ids).size === ids.length, "Name each right once.").optional();
+
+/** The most object types of other apps one app reads. */
+export const PLUGIN_READ_APP_OBJECTS_MAX = 10;
+
 const adminRouteSchema = routeSchema.extend({
+  rights: openedBySchema,
   /**
    * A scope of the app that also gates the staff opening this route: beyond
    * apps.view/apps.use they need the scope's dashboard permission
@@ -314,6 +354,8 @@ const adminSchema = z.object({
     placement: z.enum(PLUGIN_NAV_PLACEMENTS).default("apps"),
     /** A scope of the app that also gates the staff opening the screen, as a route's `scope` does. */
     scope: scopeName.optional(),
+    /** The rights that open the screen, as a route's `rights` do. */
+    rights: openedBySchema,
   }).strict()).max(PLUGIN_SCREENS_MAX).default([]),
   /** Columns (and filters) on the products, orders and customers lists. */
   listColumns: z.array(listColumnSchema).max(10).default([]),
@@ -597,6 +639,8 @@ const pluginTranslationSchema = z.object({
   objects: z.record(z.string().max(64), nameTranslation.extend({ fields: z.record(z.string().max(64), nameTranslation).optional() }).strict()).optional(),
   /** Custom field names and descriptions: owner type → field key → text. */
   customFields: z.record(z.string().max(32), z.record(z.string().max(64), nameTranslation)).optional(),
+  /** Right names and descriptions by right id. */
+  rights: z.record(key, nameTranslation).optional(),
   /** Background job titles by job name. */
   jobs: z.record(key, title).optional(),
 }).strict();
@@ -612,9 +656,10 @@ interface TranslatedSurfaces {
   objects: Readonly<Record<string, { fields: ReadonlyArray<{ key: string }> }>>;
   customFields: ReadonlyArray<{ ownerType: string; key: string }>;
   jobs: ReadonlyArray<{ name: string }>;
+  rights?: ReadonlyArray<{ id: string }> | undefined;
 }
 
-/** A translation names only the checkout inputs, choices, objects, fields, custom fields and jobs the manifest declares. */
+/** A translation names only the checkout inputs, choices, objects, fields, custom fields, rights and jobs the manifest declares. */
 function pluginTranslationIssues(manifest: TranslatedSurfaces, locale: string, translation: PluginTranslation, context: z.RefinementCtx): void {
   const issue = (path: (string | number)[], message: string) => context.addIssue({ code: "custom", path: ["translations", locale, ...path], message });
   const inputs = (kind: "attributes" | "lineInputs", choices: "choices" | "options") => {
@@ -658,6 +703,9 @@ function pluginTranslationIssues(manifest: TranslatedSurfaces, locale: string, t
     for (const field of Object.keys(fields)) {
       if (!manifest.customFields.some((entry) => entry.ownerType === ownerType && entry.key === field)) issue(["customFields", ownerType, field], `No ${ownerType} custom field ${field} to translate.`);
     }
+  }
+  for (const id of Object.keys(translation.rights ?? {})) {
+    if (!manifest.rights?.some((right) => right.id === id)) issue(["rights", id], `No right ${id} to translate.`);
   }
   for (const name of Object.keys(translation.jobs ?? {})) {
     if (!manifest.jobs.some((job) => job.name === name)) issue(["jobs", name], `No job ${name} to translate.`);
@@ -704,6 +752,16 @@ export const pluginManifestSchema = z.object({
    */
   scopes: z.array(scopeName).max(PLUGIN_SCOPE_NAMES.length).default([])
     .refine((scopes) => new Set(scopes).size === scopes.length, "Scopes must be unique."),
+  /** What a merchant lets a person do in the app, right by right. */
+  rights: z.array(rightSchema).max(PLUGIN_RIGHTS_MAX).optional(),
+  /**
+   * Object types of other apps the app reads, by full name
+   * (`["acme.pos.sessions"]`): `ctx.objects["acme.pos.sessions"]`, never a
+   * write. The merchant agrees to each. The merchant's own types (`custom.*`)
+   * are the `read_objects` scope.
+   */
+  readAppObjects: z.array(z.string().refine((name) => parseObjectTypeHandle(name) !== null, "Use the type's full name, <app id>.<type>: \"acme.pos.sessions\".")).min(1).max(PLUGIN_READ_APP_OBJECTS_MAX)
+    .refine((names) => new Set(names).size === names.length, "Name each type once.").optional(),
   /** Outbound hosts for `ctx.http.fetch` (none means no network). */
   allowedHosts: z.array(z.string().toLowerCase().regex(PLUGIN_HOST_PATTERN)).max(20).default([]),
 
@@ -837,6 +895,37 @@ export const pluginManifestSchema = z.object({
       context.addIssue({ code: "custom", path: ["admin", "screens", index, "scope"], message: "A screen's scope must be among the app's scopes." });
     }
   });
+  const rightIds = (manifest.rights ?? []).map((right) => right.id);
+  manifest.rights?.forEach((right, index) => {
+    if (rightIds.indexOf(right.id) !== index) context.addIssue({ code: "custom", path: ["rights", index, "id"], message: `Right ids must be unique: "${right.id}" is there twice.` });
+    right.lends?.forEach((scope, scopeIndex) => {
+      if (!manifest.scopes.includes(scope) && !featureScopes.has(scope)) {
+        context.addIssue({ code: "custom", path: ["rights", index, "lends", scopeIndex], message: `The app can lend only what it has: ask for ${scope} in scopes too.` });
+      }
+    });
+  });
+  for (const [path, entries] of [[["routes", "admin"], manifest.routes.admin], [["admin", "screens"], manifest.admin.screens]] as const) {
+    entries.forEach((entry, index) => entry.rights?.forEach((id, position) => {
+      if (!rightIds.includes(id)) {
+        context.addIssue({ code: "custom", path: [...path, index, "rights", position], message: `Right ${id} is not declared. ${rightIds.length > 0 ? `Declared in rights: ${rightIds.join(", ")}.` : `Declare it: rights: [{ id: "${id}", name: "…" }].`}` });
+      }
+    }));
+  }
+  manifest.readAppObjects?.forEach((name, index) => {
+    const { namespace, type } = parseObjectTypeHandle(name) ?? {};
+    const message = namespace === manifest.id ? `${name} is the app's own type: read it with ctx.objects.${type}, and leave it out here.`
+      : namespace === OBJECT_MERCHANT_NAMESPACE ? `${name} is the merchant's own type: ask for the read_objects scope and read it with ctx.api.call("objects.list").` : null;
+    if (message) context.addIssue({ code: "custom", path: ["readAppObjects", index], message });
+  });
+  // What a checkout commits with the order it writes at the same moment as every other buyer: a total would make them wait for one row.
+  for (const fn of manifest.functions) {
+    if (fn.point !== "cart.validate" && fn.point !== "checkout.discounts") continue;
+    for (const read of fn.reads) {
+      if (!isCustomFieldsRead(read) && !isListRead(read) && manifest.objects[read.object]?.totals) {
+        context.addIssue({ code: "custom", path: ["objects", read.object, "totals"], message: `${fn.point} reads ${read.object} by key and may write it with the order, so its totals would make buyers wait for each other. Declare them on a type no checkout function reads by key.` });
+      }
+    }
+  }
   for (const issue of pluginFeatureIssues(manifest)) context.addIssue({ code: "custom", path: issue.path, message: issue.message });
   // Checkout reads an app's purchase options and line inputs with its functions,
   // its storefront extensions or its payment provider (the registrations it
@@ -1327,6 +1416,10 @@ export interface PluginGrantRequest {
    * each one can stop every checkout, so each is approved by name.
    */
   requiredQuestions: string[];
+  /** Scopes the app's admin routes may use for a person given a right by name (`rights[].lends`), each `<right>.<scope>`. */
+  lentScopes: string[];
+  /** Other apps' object types the app reads (`readAppObjects`), by full name. */
+  readAppObjects: string[];
 }
 
 /** One buyer question an order cannot be placed without. */
@@ -1347,7 +1440,7 @@ export function pluginRequiredQuestions(manifest: Pick<PluginManifest, "checkout
 /** The list dimensions of a grant request, in key order. */
 export const PLUGIN_GRANT_LIST_DIMENSIONS = [
   "allowedHosts", "blockingFunctions", "customFieldOwners", "deviceRoutes", "events", "extensions", "features", "functions",
-  "messageRecipients", "providers", "requiredQuestions", "scopes", "storefrontConnect", "storefrontScripts",
+  "lentScopes", "messageRecipients", "providers", "readAppObjects", "requiredQuestions", "scopes", "storefrontConnect", "storefrontScripts",
 ] as const satisfies ReadonlyArray<keyof PluginGrantRequest>;
 /** The flag dimensions of a grant request, in key order. */
 export const PLUGIN_GRANT_FLAG_DIMENSIONS = ["adminScreens", "buyerFiles", "publicRoutes", "storefrontBuyerPages", "storefrontCode", "storefrontPixel", "storefrontSurfaces"] as const satisfies ReadonlyArray<keyof PluginGrantRequest>;
@@ -1358,7 +1451,7 @@ export function emptyPluginGrantRequest(): PluginGrantRequest {
     scopes: [], allowedHosts: [], events: [], functions: [], extensions: [], blockingFunctions: [], providers: [],
     publicRoutes: false, storefrontScripts: [], storefrontSurfaces: false, customFieldOwners: [],
     storefrontCode: false, storefrontConnect: [], storefrontPixel: false, storefrontBuyerPages: false, adminScreens: false, features: [], messageRecipients: [],
-    deviceRoutes: [], buyerFiles: false, requiredQuestions: [],
+    deviceRoutes: [], buyerFiles: false, requiredQuestions: [], lentScopes: [], readAppObjects: [],
   };
 }
 
@@ -1397,6 +1490,9 @@ export function pluginGrantRequest(declared: PluginManifest, features: Iterable<
     buyerFiles: (manifest.checkout?.attributes ?? []).some((field) => field.type === "file")
       || (manifest.checkout?.lineInputs ?? []).some((input) => input.type === "file"),
     requiredQuestions: sorted(pluginRequiredQuestions(manifest).map((question) => question.id)),
+    // A scope only an off feature brings is not the app's yet, so it is not lent yet either.
+    lentScopes: sorted((manifest.rights ?? []).flatMap((right) => (right.lends ?? []).filter((scope) => manifest.scopes.includes(scope)).map((scope) => pluginLentScopeKey(right.id, scope)))),
+    readAppObjects: sorted(manifest.readAppObjects ?? []),
   };
 }
 
@@ -1461,6 +1557,8 @@ export function pluginGrantAdditions(granted: PluginGrantRequest | null, next: P
     deviceRoutes: added(granted.deviceRoutes, next.deviceRoutes),
     buyerFiles: next.buyerFiles && !granted.buyerFiles,
     requiredQuestions: added(granted.requiredQuestions, next.requiredQuestions),
+    lentScopes: added(granted.lentScopes, next.lentScopes),
+    readAppObjects: added(granted.readAppObjects, next.readAppObjects),
   };
 }
 

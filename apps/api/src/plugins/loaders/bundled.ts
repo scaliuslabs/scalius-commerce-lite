@@ -43,6 +43,7 @@ const BRIDGE_METHODS = [
   "objectsWrite",
   "objectsQuery",
   "objectsCount",
+  "objectsTotals",
   "kvGet",
   "kvSet",
   "kvDelete",

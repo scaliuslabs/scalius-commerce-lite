@@ -102,7 +102,8 @@ export function useScreenFrame({ app, screenId, person, onClose }: {
     };
     // The frame's origin is opaque, so no origin can be named: the port goes to this frame's window alone.
     frame.contentWindow?.postMessage({ type: SCREEN_CONNECT_MESSAGE }, "*", [channel.port2]);
-    channel.port1.postMessage({ type: "init", appId: app.id, screenId, person, locale: getLocale(), online: navigator.onLine } satisfies ScreenInit);
+    // No installed app declares rights yet (not-yet.ts).
+    channel.port1.postMessage({ type: "init", appId: app.id, screenId, person, rights: [], locale: getLocale(), online: navigator.onLine } satisfies ScreenInit);
     void opened.changed().catch(() => undefined);
     void opened.send();
   };

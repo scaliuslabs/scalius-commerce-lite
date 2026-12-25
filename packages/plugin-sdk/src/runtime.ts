@@ -89,6 +89,8 @@ export interface PluginRuntimeBridge {
   objectsWrite(operations: unknown[]): Promise<Array<number | null>>;
   objectsQuery(object: string, query?: unknown): Promise<unknown>;
   objectsCount(object: string, where?: unknown): Promise<number>;
+  /** `{ rows }` of one declared total. */
+  objectsTotals(object: string, name: string, query?: unknown): Promise<unknown>;
   /** `{ value, revision }` or null. */
   kvGet(key: string): Promise<unknown>;
   kvSet(key: string, value: unknown, options?: { ttlSeconds?: number; secret?: boolean; expectedRevision?: number | null }): Promise<{ revision: number }>;
@@ -237,6 +239,7 @@ function objectOf(name: string, bridge: PluginRuntimeBridge, call: <T>(work: () 
     },
     query: (query?: unknown) => call(() => bridge.objectsQuery(name, query ?? {})),
     count: (where?: unknown) => call(() => bridge.objectsCount(name, where ?? {})),
+    totals: (total: string, query?: unknown) => call(() => bridge.objectsTotals(name, total, query ?? {})),
   };
 }
 

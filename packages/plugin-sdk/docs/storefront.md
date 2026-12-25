@@ -61,6 +61,7 @@ A slot is a named place where apps add their piece.
 | `product.below` | After the product page's modules | the product page, `instanceId` |
 | `product_card.badges` | Every product card, over the photo | the card (`data`) |
 | `product_card.meta` | Every product card, under the price | the card (`data`) |
+| `float.button`, `float.bar`, `float.dialog` | Over the page, in a box the store draws ([Floating components](#floating-components)); not yet in this version | settings, context |
 | `page` | An app page the proxy answers | `props` |
 
 - The product slots are placed by the merchant in the theme's product page (at most 10 app components on one product page), with their own values. A component has at most one product slot among its targets.
@@ -68,6 +69,14 @@ A slot is a named place where apps add their piece.
 - Card slots render on every card, whoever draws it: core or another app's card skin. So your badge appears on cards another app's skin draws, from the card's own projection.
 - Core's header, footer, product page and card place their slots. A skin of a unit places that unit's slots with `<Slot name="header.actions" />`, `<Slot name="footer.columns" />`, `<Slot name="product_card.badges" />` and `<Slot name="product_card.meta" />`. A footer's `footer.columns` also carries the store's country and language forms; a footer skin that places no slot gets them right after it. A header's `header.actions` also carries the merchant's light or dark switch when the theme offers one, so a header skin never drops it; a header skin that places no slot gets it right after it. If your header or footer skin (or an app in their slots) draws its own `colorSchemeToggle()` button, the store's yields to it: a page never shows two.
 - An empty slot renders nothing and costs no read.
+
+### Floating components
+
+> Not yet in this version: `validate` and every store refuse a component with a `float.*` target.
+
+A chat button, a bar along the edge or a dialog stands over the page in a box the store draws, so it never covers the buy button, the store's own bars or another app's box. Name one of `float.button`, `float.bar` and `float.dialog` among the component's `targets` and draw what goes inside; draw nothing on a page (`context.page.kind`) that should not have it. Nothing you position leaves the box.
+
+The box works without JavaScript (a link to a chat service needs none). An island in it gets `context.float`: `open()` turns the button's box into a panel or shows the dialog, and answers false when something else is open or this visit has had its dialog; `close()` closes it; `onChange(listener)` calls you now and whenever it opens or closes. A bar starts open, the other two closed. The cart, checkout, the receipt and the account have no floating components: no app code runs there.
 
 **UI slots** are on the buyer's own pages (cart, checkout, receipt, account, order tracking, the payment page, warranty claims, the gift-card balance), filled by storefront extensions (`storefront.extensions`) with a `ui` tree that core draws. A Super Admin approves each of them by itself: an update that moves a block to another slot shows it in neither until then. No app HTML or JavaScript runs there. A theme designs the cart page, the drawer and the payment step, and styles the receipt and the account, from data the store draws: [private pages](private-pages.md).
 

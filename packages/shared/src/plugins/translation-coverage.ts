@@ -98,6 +98,10 @@ export function translationCoverage(manifest: Manifest, tag: string, words: Read
     need(`customFields.${field.ownerType}.${field.key}.name`, own?.name);
     if (field.description) need(`customFields.${field.ownerType}.${field.key}.description`, own?.description);
   }
+  for (const right of manifest.rights ?? []) {
+    need(`rights.${right.id}.name`, text?.rights?.[right.id]?.name);
+    if (right.description) need(`rights.${right.id}.description`, text?.rights?.[right.id]?.description);
+  }
   for (const job of manifest.jobs ?? []) need(`jobs.${job.name}`, text?.jobs?.[job.name]);
   missing.push(...storefrontWordsWithout(manifest.storefront ?? {}, tag));
   for (const [name, own] of Object.entries(words)) if (!saysIn(own, tag)) missing.push(`words.${name}`);
