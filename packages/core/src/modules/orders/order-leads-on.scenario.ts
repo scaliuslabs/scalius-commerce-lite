@@ -9,10 +9,10 @@ import { expect } from "vitest";
 import type { Database } from "@scalius/database/client";
 import { orderItems, orderReturns, orders } from "@scalius/database/schema";
 import type { OrderAdminActions } from "@scalius/shared/order-admin-actions";
+import { isOrderOver } from "@scalius/shared/order-due";
 import { unitsOutSql } from "../order-kernel";
 import { getOrderDetails } from "./admin/detail";
 
-const CLOSED: ReadonlySet<string> = new Set(["cancelled", "returned", "refunded"]);
 /** A return is recorded of what a buyer has (`createOrderReturn`), also once the money is back. */
 const TAKES_A_RETURN: ReadonlySet<string> = new Set(["delivered", "completed", "refunded"]);
 
@@ -34,7 +34,7 @@ export async function expectOrderLeadsOn(db: Database, orderId: string, { why, b
   const { outside } = facts;
   const offered = [...available(order.actions), ...beside, ...(outside > 0 && TAKES_A_RETURN.has(order.status) ? ["record a return"] : []), ...(facts.openReturns > 0 ? ["receive the open return"] : [])];
   const at = `${why} -> ${JSON.stringify({ status: order.status, payment: order.paymentStatus, due: order.balanceDue, outside, offered })}`;
-  if (!CLOSED.has(order.status)) return expect(offered, `nothing leads on: ${at}`).not.toEqual([]);
+  if (!isOrderOver(order)) return expect(offered, `nothing leads on: ${at}`).not.toEqual([]);
   expect(offered, `cash is asked of a closed order: ${at}`).not.toContain("cash collected");
   if (outside > 0) expect(offered, `nobody is asked about what is outside: ${at}`).not.toEqual([]);
 }

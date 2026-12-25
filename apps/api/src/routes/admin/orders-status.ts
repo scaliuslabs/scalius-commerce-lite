@@ -6,6 +6,7 @@ import {
     assertShipmentDeletable,
     bulkShipOrders,
     cancelCourierParcel,
+    livedAgain,
     lookupUnknownOrderShipment,
     markOrderDelivered,
     processCodAction,
@@ -135,11 +136,13 @@ const unknownShipmentResolutionResponseSchema = successEnvelope(z.discriminatedU
     }),
 ]));
 
-const RECONCILE_NOTIFICATION_STATUSES = new Set(["shipped", "delivered", "returned", "cancelled"]);
+/** Not cancelled: a repair cancels only an order whose money all went back, and the refund told the buyer. */
+const RECONCILE_NOTIFICATION_STATUSES = new Set(["shipped", "delivered", "returned"]);
 
 /**
  * The buyer hears what a repair changed. One that finds the order there already
- * sends only what an earlier run left unsaid (it died before its message).
+ * sends only what an earlier run left unsaid (it died before its message);
+ * of an order that lives again nothing was, for staff speak to the buyer.
  */
 async function notifyRepairedOrder(
     c: Context<{ Bindings: Env }>,
@@ -155,7 +158,7 @@ async function notifyRepairedOrder(
         const told = await db.select({ id: notificationOutbox.id }).from(notificationOutbox)
             .where(and(eq(notificationOutbox.orderId, orderId), eq(notificationOutbox.notificationType, notificationType)))
             .limit(1).get();
-        if (told) return;
+        if (told || await livedAgain(db, orderId)) return;
     }
     await sendOrderNotificationsForStatus({
         db,

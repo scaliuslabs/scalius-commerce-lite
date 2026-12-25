@@ -31,9 +31,9 @@ import {
 import { refundLineValueSql } from "@scalius/shared/refund-line-value";
 import { cashIncrementSql } from "@scalius/shared/currency-policy";
 import { HAND_SETTLED_PAYMENT_METHODS } from "@scalius/shared/order-payment-methods";
-import { CLOSED_ORDER_STATUSES } from "@scalius/shared/order-due";
 import type { Database } from "@scalius/database/client";
 import { qualifiedColumn } from "../../utils/qualified-column";
+import { orderIsOverSql } from "./order-end";
 import { setAsideMarkSql, setAsideRowSql } from "./set-aside";
 
 /** A sum over an order line's (`itemId`) refunds that did not fail. */
@@ -292,8 +292,7 @@ export function unsettledGoodsMinorSql(asIf?: RefundsAsIf): SQL<number> {
  */
 export function returnedNotChargedMinorSql(): SQL<number> {
   const left = sql`${total()} - ${paid()} - ${refundedMinorSql()}`;
-  const over = sql`(${qualifiedColumn(orders.status)} IN (${sql.raw(CLOSED_ORDER_STATUSES.map((status) => `'${status}'`).join(", "))}) OR ${qualifiedColumn(orders.paymentStatus)} = 'refunded')`;
-  return sql<number>`(CASE WHEN ${over} THEN ${orZero(left)}
+  return sql<number>`(CASE WHEN ${orderIsOverSql()} THEN ${orZero(left)}
     WHEN ${cameBackSql()} THEN ${orZero(lowerSql(sql`${left} - ${qualifiedColumn(orders.balanceDueMinor)}`, unsettledGoodsMinorSql()))} ELSE 0 END)`.mapWith(Number);
 }
 

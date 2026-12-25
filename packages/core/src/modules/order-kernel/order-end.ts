@@ -1,4 +1,12 @@
-import { OrderStatus } from "@scalius/database/schema";
+import { orders, OrderStatus } from "@scalius/database/schema";
+import { CLOSED_ORDER_STATUSES } from "@scalius/shared/order-due";
+import { sql, type SQL } from "drizzle-orm";
+import { qualifiedColumn } from "../../utils/qualified-column";
+
+/** `isOrderOver` of the outer select's `orders` row: closed, or all its money went back. */
+export function orderIsOverSql(): SQL<boolean> {
+    return sql<boolean>`(${qualifiedColumn(orders.status)} IN (${sql.raw(CLOSED_ORDER_STATUSES.map((status) => `'${status}'`).join(", "))}) OR ${qualifiedColumn(orders.paymentStatus)} = 'refunded')`;
+}
 
 /** Where an order's units are, by its own rows. */
 export interface OrderUnits {

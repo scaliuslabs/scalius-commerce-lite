@@ -1,5 +1,6 @@
 import { lazy, Suspense, useState } from "react";
 import { MoreHorizontal } from "lucide-react";
+import { isOrderOver } from "@scalius/shared/order-due";
 import { isSettledShipment, SILENT_PARCEL_DAYS } from "@scalius/shared/shipment-state";
 import { Button } from "~/components/ui/button";
 import { LazyMenu } from "~/components/ui/lazy-menu";
@@ -43,7 +44,7 @@ export function asksForStaff(shipment: Pick<OrderShipment, "status" | "providerT
 
 /** Whether its items can go to the same customer again: not once the order says that the customer has them, or is closed. */
 export function canSendAgain(order: Pick<Order, "status" | "paymentStatus">, shipment: Pick<OrderShipment, "status">): boolean {
-  return shipment.status !== "partial_delivered" && order.paymentStatus !== "refunded" && ["confirmed", "shipped"].includes(order.status.toLowerCase());
+  return shipment.status !== "partial_delivered" && !isOrderOver(order) && ["confirmed", "shipped"].includes(order.status.toLowerCase());
 }
 
 /** The courier's `returned`: it says the parcel is back, and nobody of the shop has said so yet. */

@@ -11,18 +11,18 @@
 // Nothing is sent to the buyer: he owes what he may not expect to
 // owe, and staff speak to him first.
 import { buildBatchGuard, isBatchGuardError, safeBatch, type Database } from "@scalius/database/client";
-import { deliveryShipments, orderFulfillmentLines, orderFulfillments, orderItems, orderRefunds, orderReviewRequests, orders, OrderStatus, orderWithheldUnits, ShipmentStatus } from "@scalius/database/schema";
+import { deliveryShipments, orderEvents, orderFulfillmentLines, orderFulfillments, orderItems, orderRefunds, orderReviewRequests, orders, OrderStatus, orderWithheldUnits, ShipmentStatus } from "@scalius/database/schema";
 import { and, desc, eq, inArray, ne, sql } from "drizzle-orm";
 import { ConflictError, NotFoundError } from "@scalius/core/errors";
 import { fromMinor } from "@scalius/shared/money";
 import { orderShopAmounts } from "@scalius/shared/money-chain";
+import { isOrderOver } from "@scalius/shared/order-due";
 import { refundLineValueMinor } from "@scalius/shared/refund-line-value";
 import { inJsonArray } from "../../utils/in-json-array";
-import { CLOSED_ORDER_STATUSES } from "../delivery";
 import { unitsCountedOut } from "../inventory";
 import { assertNoRefundLocksOrder, noRefundLocksOrderForIdCondition, orderFulfilmentStatusSql, owesLessForReturnedGoods, validateTransition } from "../order-kernel";
 import { buildOrderEventInsert, newOrderEventId } from "../orders";
-import { prepareMoneyAskedAgain } from "../payments";
+import { giftCardsTakenBack, prepareMoneyAskedAgain } from "../payments";
 import { howParcelEnded, type ParcelEnd } from "./parcel-back";
 import { readCarried } from "./parcel-units";
 
@@ -44,13 +44,19 @@ export interface ClosedOrderQuestion {
 
 export const saysBuyerHasIt = (reportedStatus: string): boolean => reportedStatus === ShipmentStatus.DELIVERED || reportedStatus === ShipmentStatus.PARTIAL_DELIVERED;
 
+/** Whether staff gave the order its life back: they speak to the buyer about it, no message does. */
+export async function livedAgain(db: Database, orderId: string): Promise<boolean> {
+    return Boolean(await db.select({ id: orderEvents.id }).from(orderEvents).where(and(eq(orderEvents.orderId, orderId), eq(orderEvents.kind, "status_changed"),
+        sql`${orderEvents.data} LIKE '%"buyerHasIt":true%'`)).limit(1).get());
+}
+
 /** Null when the order is open and the parcel's units are out: the report is applied or kept as any other. */
 export async function readClosedOrderQuestion(db: Database, orderId: string, shipmentId: string, reportedStatus: string): Promise<ClosedOrderQuestion | null> {
     if (!saysBuyerHasIt(reportedStatus)) return null;
     const order = await db.select(pricedOrder).from(orders).where(eq(orders.id, orderId)).get();
     if (!order) return null;
     const takenIn = await unitsTakenIn(db, orderId, shipmentId, order.status);
-    if (!takenIn && !(CLOSED_ORDER_STATUSES as readonly string[]).includes(order.status)) return null;
+    if (!takenIn && !isOrderOver(order)) return null;
     const [{ returnedMinor }, kept] = await Promise.all([prepareMoneyAskedAgain(db, { id: orderId, ...order }), onlyWhatLeft(db, orderId, shipmentId, order)]);
     return {
         orderStatus: order.status, returnedAmount: takenIn ? 0 : fromMinor(returnedMinor, order.currencyDecimalPlaces), takenIn,
@@ -78,7 +84,7 @@ export async function giveOrderItsLifeBack(db: Database, input: { orderId: strin
     if (takenIn) {
         throw new ConflictError("Your staff already took this parcel's items back, so the customer can't have them. If that was a mistake, make a new order for the customer: it takes the items off the shelf and records the cash.", { reason: "parcel_taken_in" });
     }
-    if (!(CLOSED_ORDER_STATUSES as readonly string[]).includes(order.status)) return null;
+    if (!isOrderOver(order)) return null;
     validateTransition("order", order.status, OrderStatus.DELIVERED);
     await assertNoRefundLocksOrder(db, orderId);
     const kept = await onlyWhatLeft(db, orderId, shipmentId, order);
@@ -97,7 +103,7 @@ export async function giveOrderItsLifeBack(db: Database, input: { orderId: strin
                 status: OrderStatus.DELIVERED,
                 // Its units leave with this parcel, or left with it: the hand-over takes only what is not out yet.
                 inventoryAction: "deducted",
-                ...(kept.neverLeft.length > 0 ? { ...kept.amounts, ...orderShopAmounts(kept.amounts, order) } : {}),
+                ...(kept.statements.length > 0 ? { ...kept.amounts, ...orderShopAmounts(kept.amounts, order) } : {}),
                 paidAmountMinor: state.paidAmountMinor,
                 balanceDueMinor: state.balanceDueMinor,
                 paymentStatus: state.paymentStatus,
@@ -123,7 +129,7 @@ export async function giveOrderItsLifeBack(db: Database, input: { orderId: strin
 }
 
 const pricedOrder = {
-    status: orders.status, version: orders.version, paymentTermsDays: orders.paymentTermsDays, pricesIncludeTax: orders.pricesIncludeTax,
+    status: orders.status, paymentStatus: orders.paymentStatus, version: orders.version, paymentTermsDays: orders.paymentTermsDays, pricesIncludeTax: orders.pricesIncludeTax,
     currencyCode: orders.currencyCode, currencyDecimalPlaces: orders.currencyDecimalPlaces, shopCurrency: orders.shopCurrency, fxRate: orders.fxRate,
     subtotalAmountMinor: orders.subtotalAmountMinor, shippingAmountMinor: orders.shippingAmountMinor, discountAmountMinor: orders.discountAmountMinor,
     taxAmountMinor: orders.taxAmountMinor, totalAmountMinor: orders.totalAmountMinor,
@@ -134,13 +140,14 @@ type PricedOrder = Pick<typeof orders.$inferSelect, keyof typeof pricedOrder>;
  * The order for the units that left, or that this parcel hands over again:
  * each line keeps those, at their share of its price, discount and tax
  * (`refundLineValueMinor`, as every refund counts it), and the delivery stays
- * as it was charged. A line of which nothing left keeps its units for the
+ * as it was charged. A gift card whose value the refund took back is not his.
+ * A line of which nothing left keeps its units for the
  * record, costs nothing, and none of it is ever sent.
  */
 async function onlyWhatLeft(db: Database, orderId: string, shipmentId: string, order: PricedOrder) {
     const [items, handOvers] = await Promise.all([
         db.select({
-            id: orderItems.id, quantity: orderItems.quantity, handedOver: orderItems.fulfilledQuantity, lineSubtotalMinor: orderItems.lineSubtotalMinor,
+            id: orderItems.id, type: orderItems.fulfillmentType, quantity: orderItems.quantity, handedOver: orderItems.fulfilledQuantity, lineSubtotalMinor: orderItems.lineSubtotalMinor,
             discountAmountMinor: orderItems.discountAmountMinor, taxableAmountMinor: orderItems.taxableAmountMinor, taxAmountMinor: orderItems.taxAmountMinor,
         }).from(orderItems).where(eq(orderItems.orderId, orderId)).orderBy(orderItems.id).all(),
         db.select({ id: orderFulfillments.id, status: orderFulfillments.status, orderItemId: orderFulfillmentLines.orderItemId, quantity: orderFulfillmentLines.quantity })
@@ -150,6 +157,7 @@ async function onlyWhatLeft(db: Database, orderId: string, shipmentId: string, o
     // Its last hand-over, taken back by the books: the courier had the units all the same, and they are handed over again.
     const last = handOvers[0];
     const again = new Map(last && last.status !== "active" ? handOvers.filter((line) => line.id === last.id).map((line) => [line.orderItemId, line.quantity] as const) : []);
+    const takenBack = items.some((item) => item.type === "gift_card") ? await giftCardsTakenBack(db, orderId) : new Map<string, number>();
     const amounts = {
         currencyCode: order.currencyCode, subtotalAmountMinor: order.subtotalAmountMinor, shippingAmountMinor: order.shippingAmountMinor,
         discountAmountMinor: order.discountAmountMinor, taxAmountMinor: order.taxAmountMinor, totalAmountMinor: order.totalAmountMinor,
@@ -159,14 +167,15 @@ async function onlyWhatLeft(db: Database, orderId: string, shipmentId: string, o
     const nothingOf: string[] = [];
     // No hand-over says what the parcel holds: then nobody can say what did not leave.
     for (const item of last ? items : []) {
-        const left = Math.min(item.quantity, item.handedOver + (again.get(item.id) ?? 0));
+        const given = Math.min(item.quantity, item.handedOver + (again.get(item.id) ?? 0));
+        const left = given - (takenBack.get(item.id) ?? 0);
         if (left >= item.quantity || item.quantity <= 0) continue;
         const share = (minor: number) => Math.floor(minor * left / item.quantity);
         const [subtotal, tax] = [share(item.lineSubtotalMinor), share(item.taxAmountMinor)];
         const discount = subtotal + (order.pricesIncludeTax ? 0 : tax) - refundLineValueMinor(item, left, order.pricesIncludeTax);
-        neverLeft.push({ orderItemId: item.id, quantity: item.quantity - left });
-        lines.push({ i: item.id, q: left || item.quantity, s: subtotal, d: discount, b: share(item.taxableAmountMinor), t: tax });
-        if (left === 0) nothingOf.push(item.id);
+        if (given < item.quantity) neverLeft.push({ orderItemId: item.id, quantity: item.quantity - given });
+        lines.push({ i: item.id, q: given || item.quantity, s: subtotal, d: discount, b: share(item.taxableAmountMinor), t: tax });
+        if (given === 0) nothingOf.push(item.id);
         amounts.subtotalAmountMinor -= item.lineSubtotalMinor - subtotal;
         amounts.discountAmountMinor -= item.discountAmountMinor - discount;
         amounts.taxAmountMinor -= item.taxAmountMinor - tax;
@@ -192,7 +201,7 @@ async function countedOutOf(db: Database, orderId: string, shipmentId: string) {
     const last = await db.select({ id: orderFulfillments.id, status: orderFulfillments.status, locationId: orderFulfillments.locationId }).from(orderFulfillments)
         .where(eq(orderFulfillments.shipmentId, shipmentId)).orderBy(desc(orderFulfillments.createdAt), desc(orderFulfillments.id)).limit(1).get();
     if (!last || last.status === "active") return [];
-    return unitsCountedOut(db, orderId, await carriedStock(db, last.id), last.locationId);
+    return unitsCountedOut(db, { orderId, shipmentId, leaving: await carriedStock(db, last.id), locationId: last.locationId });
 }
 
 /** The stocked units a hand-over took, by SKU. */

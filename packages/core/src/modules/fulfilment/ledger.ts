@@ -890,12 +890,12 @@ export async function recordCourierBookingFulfilment(
         .map((item) => ({ orderItemId: item.id, quantity: carried ? Math.min(item.left, carried.get(item.id) ?? 0) : item.left }))
         .filter((line) => line.quantity > 0);
     if (lines.length === 0) return { fulfillmentId: null, lines: [], recorded: false };
-    if (carried) {
+    if (carried && shipmentId) {
         // Counted while the courier had them: they leave the shelf once, with this hand-over.
         const { locationId } = before.at(-1)!;
         const tracked = new Map(items.flatMap((item) => item.variantId && item.inventoryTracked ? [[item.id, item.variantId]] : []));
         const leaving = lines.flatMap(({ orderItemId, quantity }) => tracked.has(orderItemId) ? [{ variantId: tracked.get(orderItemId)!, quantity }] : []);
-        await putCountedUnitsBack(db, { key: `counted-out:${requestKey}`, units: await unitsCountedOut(db, orderId, leaving, locationId), locationId });
+        await putCountedUnitsBack(db, { orderId, shipmentId, leaving, locationId });
     }
     const fulfillmentId = createFulfilmentId();
     const open = and(eq(orders.id, orderId), notInArray(orders.status, [...ORDER_HANDS_NOTHING_OVER, ...(carried ? [] : [OrderStatus.CANCELLED])]))!;

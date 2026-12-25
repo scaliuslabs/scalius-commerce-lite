@@ -85,7 +85,7 @@ export const refund = (db: Database, id: string, units: Units, options: { declin
   if (options.declined) gateway.state.refundError = new ProviderError("declined", "The refund window has closed.", { code: "window_closed" });
   const lines = linesOf(id, units);
   return processRefund(db, {
-    orderId: id, amountMinor: options.amountMinor ?? lines.reduce((sum, line) => sum + line.quantity * PRICE, 0), reason: "requested_by_customer", requestKey: key("refund"),
+    orderId: id, amountMinor: options.amountMinor ?? lines.reduce((sum, line) => sum + line.quantity * PRICE, 0), reason: "requested_by_customer", requestKey: key("refund"), manualSettlementConfirmed: true,
     lines: lines.map((line) => ({ orderItemId: line.id, quantity: line.quantity })),
   }, undefined, gateway.providers);
 };

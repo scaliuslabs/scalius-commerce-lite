@@ -4,16 +4,21 @@
 // lines, the parcels, the money and what the order offers say one thing.
 import { and, eq, sql } from "drizzle-orm";
 import { expect } from "vitest";
-import type { Database } from "@scalius/database/client";
+import { safeBatch, type Database } from "@scalius/database/client";
 import { deliveryShipments, inventoryMovements, orderEvents, orderPayments, orderReturns, orders } from "@scalius/database/schema";
 import { AppError } from "@scalius/core/errors";
+import { isOrderOver } from "@scalius/shared/order-due";
 import { COURIER_SHIPMENT_STATUSES } from "@scalius/shared/shipment-state";
+import { deriveGiftCardKeys } from "../gift-cards/crypto";
+import { buildGiftCardIssueStatements } from "../gift-cards/issue";
+import { buildGiftCardRedemptionStatements } from "../gift-cards/ledger";
 import { approveOrderReturn, cancelOrderReturn, createOrderReturn, getOrderDetails, getOrderReturn, receiveOrderReturn, updateOrderStatus } from "../orders";
 import { processCodAction } from "./delivery-outcomes";
 import { askedOfParcels, expectAWayOn } from "./parcel-asks.scenario";
 import { canBeBack, sendParcelAgain, takeParcelBack } from "./parcel-back";
 import { readCarried } from "./parcel-units";
 import { resolveCourierReport } from "./reconcile";
+import { FAKE_GATEWAY_ID } from "../payments/gateways/testing";
 import { bookParcel, cancelBooking, push, readOrder, refund, refundedUnitsOrder, send } from "./refunded-units.scenario";
 
 const PRICE = 50_000;
@@ -91,7 +96,7 @@ export async function walkOrder(db: Database, id: string, seed: number, steps: n
       const waiting = held.find((one) => one.status === "reconcile_required");
       if (report && waiting) {
         const decision = pick(["apply", "back", "keep"] as const);
-        const closed = ["cancelled", "returned", "refunded"].includes(now.status);
+        const closed = isOrderOver((await getOrderDetails(db, id))!);
         if (await tried(`${decision}${closed ? " of an order that was over" : ""}, ${report.reportedStatus}`, () => resolveCourierReport(db, id, waiting.id, decision, { status: report.reportedStatus, rawStatus: report.rawStatus }))
           && closed && decision === "apply" && (await readOrder(db, id)).status === "delivered") {
           seen.add("lives again");
@@ -149,7 +154,7 @@ export async function walkOrder(db: Database, id: string, seed: number, steps: n
     } else {
       const parcel = pick(each.filter((one) => one.provider !== null));
       if (parcel && random(2) === 0) await tried("our cancel of the booking", () => cancelBooking(db, id, parcel.id).then(({ outcome }) => outcome));
-      else await tried("the order is cancelled", () => updateOrderStatus(db, id, "cancelled"));
+      else if (await tried("the order is cancelled", () => updateOrderStatus(db, id, "cancelled")) && await paidByCard(db, id)) money = 0;
     }
 
     const after = await readOrder(db, id);
@@ -158,7 +163,7 @@ export async function walkOrder(db: Database, id: string, seed: number, steps: n
     const why = `seed ${seed} ${id}: ${log.join(" | ")} -> ${JSON.stringify({ status: after.status, lines: after.lines, off, held })}`;
     expect(off, `the shelf: ${why}`).toBe(sent - back);
     if (["confirmed", "shipped"].includes(after.status)) expect(held, `held for it: ${why}`).toBe(left);
-    if (["cancelled", "returned", "refunded"].includes(after.status)) expect(held, `held for an order that is over: ${why}`).toBe(0);
+    if (isOrderOver((await getOrderDetails(db, id))!)) expect(held, `held for an order that is over: ${why}`).toBe(0);
     // Back is received: an order is returned exactly when every unit that left was, and none is left to send.
     if (after.status === "returned") expect([sent - back, left], why).toEqual([0, 0]);
     // One that sent nothing and whose units were all refunded is staff's to cancel.
@@ -190,8 +195,16 @@ export async function openWalkOrder(db: Database, open: (sql: string) => unknown
   const [kurta, mug] = [1 + random(3), random(3)];
   await open(refundedUnitsOrder(id, { kurta, ...(mug ? { mug } : {}) }));
   if (random(2) === 0) await open(paidInCash(id));
+  // A fifth are over at once: all the money back and the booking called off, whichever came first.
+  const over = seed % 5 === 4;
+  if (over) await paidWith(db, open, id, PAID_WITH[random(PAID_WITH.length)]!);
   if (kurta > 1 && random(3) === 0) await send(db, id, { kurta: 1 });
   await bookParcel(db, id);
+  if (over) {
+    const clicks = [EITHER_WAY["all the money goes back"]!, EITHER_WAY["our cancel of the booking"]!];
+    for (const click of random(2) === 0 ? clicks : clicks.reverse()) await click(db, id);
+    return;
+  }
   // A third of the bookings are called off at once: the order can be cancelled, and its courier may have the parcel all the same.
   if (random(3) === 0) {
     const booked = (await db.select({ id: deliveryShipments.id }).from(deliveryShipments).where(and(eq(deliveryShipments.orderId, id), sql`${deliveryShipments.providerId} IS NOT NULL`)).get())!;
@@ -203,6 +216,119 @@ export async function openWalkOrder(db: Database, open: (sql: string) => unknown
 /** Turns an order of `refundedUnitsOrder` into one paid at the door. */
 const paidInCash = (id: string): string => `UPDATE orders SET payment_method = 'cod', payment_status = 'unpaid', balance_due_minor = total_amount_minor, paid_amount_minor = 0 WHERE id = '${id}';
   DELETE FROM order_payments WHERE order_id = '${id}'; INSERT INTO cod_tracking (id, order_id, cod_status) VALUES ('cod_${id}', '${id}', 'pending');`;
+
+const PAID_WITH = ["online", "by hand", "gift card"] as const;
+/** The order of `refundedUnitsOrder`, paid whole before it was sent, by another way than the page. */
+async function paidWith(db: Database, open: (sql: string) => unknown, id: string, way: typeof PAID_WITH[number]): Promise<void> {
+  await open(`UPDATE orders SET payment_method = '${FAKE_GATEWAY_ID}', payment_status = 'paid', paid_amount_minor = total_amount_minor, balance_due_minor = 0 WHERE id = '${id}'; DELETE FROM cod_tracking WHERE order_id = '${id}'`);
+  const { total } = (await db.select({ total: orders.totalAmountMinor }).from(orders).where(eq(orders.id, id)).get())!;
+  await open(`DELETE FROM order_payments WHERE order_id = '${id}'`);
+  if (way === "gift card") {
+    const card = `gc_walk_card_${id}`;
+    await safeBatch(db, (await buildGiftCardIssueStatements(db, await deriveGiftCardKeys("parcel-walk-test-credential-key-0123456789"), {
+      id: card, source: "manual", amountMinor: total, currencyCode: "BDT", expiresAt: null, customerId: null, recipient: null, message: null, note: null,
+      issuedByUserId: null, idempotencyKey: `issue:${id}`, actor: { type: "admin", id: null },
+    })).statements as never);
+    await safeBatch(db, buildGiftCardRedemptionStatements(db, { orderId: id, currencyCode: "BDT", redemptions: [{ giftCardId: card, appliedMinor: total }] }) as never);
+    await open(`UPDATE orders SET payment_method = 'gift_card' WHERE id = '${id}'`);
+    return;
+  }
+  const method = way === "online" ? FAKE_GATEWAY_ID : "manual";
+  await open(`UPDATE orders SET payment_method = '${method}' WHERE id = '${id}';
+    INSERT INTO order_payments (id, order_id, amount_minor, currency, payment_method, payment_type, status, provider_ref, provider_secondary_ref)
+    VALUES ('${id}_paid', '${id}', ${total}, 'BDT', '${method}', 'full', 'succeeded', ${way === "online" ? `'gw_${id}', 'txn_${id}'` : "NULL, NULL"})`);
+}
+async function paidByCard(db: Database, id: string): Promise<boolean> {
+  return (await db.select({ method: orders.paymentMethod }).from(orders).where(eq(orders.id, id)).get())?.method === "gift_card";
+}
+
+type Click = (db: Database, id: string) => Promise<unknown>;
+const parcelOf = async (db: Database, id: string, booked: boolean) => (await db.select({ id: deliveryShipments.id }).from(deliveryShipments)
+  .where(and(eq(deliveryShipments.orderId, id), booked ? sql`${deliveryShipments.providerId} IS NOT NULL` : sql`${deliveryShipments.providerId} IS NULL`)).orderBy(deliveryShipments.createdAt, deliveryShipments.id).get())?.id ?? "none";
+/**
+ * Presses that may come in either order: what each does does not wait for the
+ * other. That another parcel is delivered is none of them: the order is
+ * delivered with it, and no parcel called off afterwards opens it again.
+ */
+const EITHER_WAY: Record<string, Click> = {
+  "all the money goes back": async (db, id) => {
+    const { lines, heldMinor } = await readOrder(db, id);
+    await refund(db, id, Object.fromEntries(Object.entries(lines).map(([line, { quantity, refunded }]) => [line, quantity - refunded])), { amountMinor: heldMinor });
+  },
+  "all the money goes back, no item named": async (db, id) => refund(db, id, {}, { amountMinor: (await readOrder(db, id)).heldMinor }),
+  "one unit is refunded": (db, id) => refund(db, id, { kurta: 1 }),
+  "our cancel of the booking": async (db, id) => cancelBooking(db, id, await parcelOf(db, id, true)),
+  "the courier's cancel": async (db, id) => push(db, await parcelOf(db, id, true), "cancelled"),
+  "the booking is sent again": async (db, id) => sendParcelAgain(db, { orderId: id, shipmentId: await parcelOf(db, id, true), actorId: null }),
+  "the booking is here": async (db, id) => takeParcelBack(db, { orderId: id, shipmentId: await parcelOf(db, id, true), actorId: null }),
+  "the own parcel is here": async (db, id) => takeParcelBack(db, { orderId: id, shipmentId: await parcelOf(db, id, false), actorId: null }),
+  "the order is cancelled": (db, id) => updateOrderStatus(db, id, "cancelled"),
+};
+
+/** Everything the shop reads of an order, without its ids. */
+async function wholeOf(db: Database, id: string) {
+  const [details, { lines, badge }, { off, held }, asked, accounts] = [(await getOrderDetails(db, id))!, await readOrder(db, id), await ledgerOf(db, id), await askedOfParcels(db, id), await wallet(db, id)];
+  return {
+    // Both the goods and the money are back: the later of the two names the order, and nothing else tells the names apart.
+    status: details.status === "returned" && details.paymentStatus === "refunded" ? "refunded" : details.status, payment: details.paymentStatus, total: details.totalAmount, due: details.balanceDue, paid: details.paidAmount, toReturn: details.refundDue, badge, lines, off, held, accounts,
+    parcels: asked.parcels.map(({ status, returningAt }) => `${status}${returningAt === null ? "" : " (asked)"}`), report: asked.report?.reportedStatus ?? null, pressable: asked.pressable.length,
+  };
+}
+
+/**
+ * The same presses in another order end the same, where neither forbids the
+ * other: two orders alike, two presses drawn, one way round on each; then the
+ * courier's words and staff's answer, the same on both.
+ */
+export async function assertEitherWay(db: Database, open: (sql: string) => unknown, seed: number, seen: Set<string>): Promise<void> {
+  const random = randomOf(seed + 104_729);
+  const [kurta, mug, own, way] = [1 + random(3), random(2), random(2) === 0, PAID_WITH[random(PAID_WITH.length)]!];
+  const names = Object.keys(EITHER_WAY);
+  const first = names[random(names.length)]!;
+  const second = names.filter((name) => name !== first)[random(names.length - 1)]!;
+  const words = [["delivered"], ["picked_up", "delivered"], ["returning", "delivered"], ["in_transit", "partial_delivered"], ["returning"]][random(5)] as Parameters<typeof push>[2][];
+  const answer = (["apply", "back", "keep"] as const)[random(3)]!;
+  const ids = [`e${seed}a`, `e${seed}b`] as const;
+  const log = `seed ${seed}: ${kurta} kurta, ${mug} mug, ${own && kurta > 1 ? "one sent before, " : ""}paid ${way}; ${first} / ${second}`;
+  const no = new Array<string>();
+  for (const [index, id] of ids.entries()) {
+    await open(refundedUnitsOrder(id, { kurta, ...(mug ? { mug } : {}) }));
+    await paidWith(db, open, id, way);
+    if (own && kurta > 1) await send(db, id, { kurta: 1 });
+    await bookParcel(db, id);
+    for (const name of index === 0 ? [first, second] : [second, first]) {
+      try {
+        const answer = await EITHER_WAY[name]!(db, id);
+        // The other end came first and this press changed nothing: the two are one decision.
+        const outcome = typeof answer === "string" ? answer : (answer as { outcome?: string } | undefined)?.outcome;
+        if (outcome && !["applied", "taken", "cancelled"].includes(outcome)) no.push(name);
+      } catch (error) {
+        if (!(error instanceof AppError)) throw new Error(`${log}, ${id}, ${name}: ${(error as Error).stack}`);
+        no.push(`${index === 0 ? "" : "the other way round, "}${name}`);
+      }
+    }
+  }
+  if (no.length > 0) return void seen.add("one forbids the other");
+  const same = async (what: string) => {
+    const [one, other] = [await wholeOf(db, ids[0]), await wholeOf(db, ids[1])];
+    expect(one, `${log}, ${what}`).toEqual(other);
+    for (const id of ids) await expectAWayOn(db, id, `${log}, ${what}, ${id}`);
+    return one;
+  };
+  await same("pressed");
+  seen.add([first, second].sort().join(" / "));
+  const said: string[] = [];
+  for (const word of words) {
+    for (const id of ids) await push(db, await parcelOf(db, id, true), word);
+    said.push(word);
+    const { report } = await same(`then ${said.join(", ")}`);
+    if (!report) continue;
+    const answers = await Promise.all(ids.map(async (id) => resolveCourierReport(db, id, await parcelOf(db, id, true), answer, { status: word, rawStatus: word }).then(() => "done", (error: unknown) => { if (!(error instanceof AppError)) throw error; return error.message; })));
+    expect(answers[0], `${log}, ${said.join(", ")}, ${answer}`).toBe(answers[1]);
+    said.push(answer);
+    if ((await same(`then ${said.join(", ")}`)).status === "delivered" && answer === "apply") seen.add("lives again either way");
+  }
+}
 
 /** Both ends of the press, and the press beside whatever else moves the order at that moment. */
 export async function assertPressRaces(db: Database, open: (sql: string) => unknown, rounds: number): Promise<Set<string>> {

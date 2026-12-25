@@ -117,6 +117,7 @@ type SQLiteBatchItem = BatchItem<"sqlite">;
 type InventoryTransitionOrder = {
     id: string;
     status: string;
+    paymentStatus: string;
     inventoryAction: string;
     inventoryPool: string;
     version: number;
@@ -344,6 +345,7 @@ function unchangedInventory(inventoryAction: InventoryAction): PreparedInventory
 const transitionOrderFields = {
     id: orders.id,
     status: orders.status,
+    paymentStatus: orders.paymentStatus,
     inventoryAction: orders.inventoryAction,
     inventoryPool: orders.inventoryPool,
     version: orders.version,
@@ -1040,10 +1042,11 @@ export async function prepareTakenBackStock(
 ): Promise<OpenOrderStock> {
     const snapshot = await readTransitionSnapshot(db, orderId);
     const status = becomes ?? snapshot?.order.status ?? "";
-    // Nothing of a sent order is left to hold: its units only go back on the shelf.
+    // Nothing of a sent or a cancelled order is left to hold: its units only go back on the shelf.
     const staysSent = becomes === "shipped";
+    const holdsNothing = staysSent || becomes === "cancelled";
     // A closed order's stock came back with its return or cancel.
-    if (!snapshot || !(isStockReservableStatus(status) || staysSent) || !["reserved", "deducted"].includes(snapshot.order.inventoryAction)) {
+    if (!snapshot || !(isStockReservableStatus(status) || holdsNothing) || !["reserved", "deducted"].includes(snapshot.order.inventoryAction)) {
         return unchangedInventory("none");
     }
     const { order, movements } = snapshot;
@@ -1058,9 +1061,10 @@ export async function prepareTakenBackStock(
         ...entry,
         quantity: Math.min(entry.quantity, (toLeave.get(entry.variantId) ?? 0) - Math.max(0, orderLedgerUnits(movements, order.id, entry.variantId, pool).held)),
     })).filter((entry) => entry.quantity > 0);
-    return prepareStrictInventoryPhases(db, snapshot, staysSent ? "deducted" : "reserved", [
+    return prepareStrictInventoryPhases(db, snapshot, staysSent ? "deducted" : holdsNothing ? "restored" : "reserved", [
         { operation: "restore", entries, backTo: locationId },
-        { operation: "reserve", entries: again },
+        // Nor for a buyer whose money is all back, as the refund itself lets them go (`prepareRefundedRestStock`).
+        { operation: "reserve", entries: holdsNothing || order.paymentStatus === "refunded" ? [] : again },
     ], assignedKeyCount(snapshot.lines), openOrderClaimKey(order));
 }
 

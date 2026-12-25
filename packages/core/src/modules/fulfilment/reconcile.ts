@@ -21,6 +21,7 @@ import {
   takeKeptWord,
 } from "../delivery";
 import { courierReportLanding, isCourierShipmentStatus } from "@scalius/shared/shipment-state";
+import { isOrderOver } from "@scalius/shared/order-due";
 import type { CourierShipmentStatus } from "@scalius/shared/plugins/providers";
 import {
   assertNoActivePaymentSessionAttempt,
@@ -44,7 +45,7 @@ import {
 import { parseShipmentMetadata, clearShipmentClaim } from "./shared";
 import { commitCourierBooking, recordCourierBookingFulfilment, syncCourierFulfilmentFromShipment } from "./ledger";
 import { followParcel } from "./parcel-cancel";
-import { giveOrderItsLifeBack, readClosedOrderQuestion } from "./order-lives-again";
+import { giveOrderItsLifeBack, readClosedOrderQuestion, saysBuyerHasIt } from "./order-lives-again";
 import { takeParcelBack } from "./parcel-back";
 import { askWhereUnitsAre, readCarried } from "./parcel-units";
 import { resolveExpiredShipmentClaim } from "./bulk";
@@ -755,6 +756,7 @@ async function repairShipment(
         .select({
             id: orders.id,
             status: orders.status,
+            paymentStatus: orders.paymentStatus,
             version: orders.version,
             fulfillmentStatus: orders.fulfillmentStatus,
             shipmentClaimId: orders.shipmentClaimId,
@@ -777,8 +779,27 @@ async function repairShipment(
     const syncedStatus = stringField(orderStatusSync, "shipmentStatus");
     // The courier state the shipment had when its order or stock update failed; a word that is not one restores `pending`.
     const shipmentStatusForSync = syncedStatus === null ? null : isCourierShipmentStatus(syncedStatus) ? syncedStatus : ShipmentStatus.PENDING;
+    if (shipmentStatusForSync && isOrderOver(order) && saysBuyerHasIt(shipmentStatusForSync)) {
+        // The order ended while its parcel waited: the word is said again over a parcel on its road, and asks who has it.
+        const said = { status: shipmentStatusForSync, rawStatus: stringField(asRecord(metadata.reconciliation), "rawProviderStatus") ?? shipmentStatusForSync };
+        await restoreHeldShipment(db, shipmentId, ShipmentStatus.IN_TRANSIT, { keptWord: said, ...metadata });
+        return {
+            status: "repaired",
+            orderId,
+            shipmentId,
+            orderStatus: order.status,
+            shipmentStatus: ShipmentStatus.IN_TRANSIT,
+            orderStatusChanged: false,
+            inventoryReconciled: false,
+            claimCleared: false,
+            trackingId: shipment.trackingId,
+            message: "The order ended meanwhile: say on the order who has the parcel.",
+            availabilityTransitionVariantIds: [],
+        };
+    }
     if (shipmentStatusForSync) {
-        const targetOrderStatus = stringField(orderStatusSync, "orderStatus") ?? order.status;
+        // One that ended meanwhile stays as it ended.
+        const targetOrderStatus = (isOrderOver(order) ? null : stringField(orderStatusSync, "orderStatus")) ?? order.status;
         let orderStatusChanged = false;
         if (targetOrderStatus !== order.status) {
             validateTransition("order", order.status, targetOrderStatus);

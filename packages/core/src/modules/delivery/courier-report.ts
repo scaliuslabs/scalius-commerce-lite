@@ -34,7 +34,7 @@ import type { CourierShipmentStatus } from "@scalius/shared/plugins/providers";
 import { COURIER_HAS_PARCEL_STATUSES, courierReportLanding, isCourierShipmentStatus, isSettledShipment } from "@scalius/shared/shipment-state";
 import { NotFoundError } from "@scalius/core/errors";
 import { orderEventData } from "../../utils/agent-attribution";
-import { unitsLeftSql } from "../order-kernel";
+import { orderIsOverSql, unitsLeftSql } from "../order-kernel";
 import { shipmentMove } from "./shipment-move";
 import { COURIER_REPORT_HELD } from "./types";
 import { timeId } from "../../utils/time-id";
@@ -122,9 +122,6 @@ function newsOf(from: string, reported: CourierShipmentStatus, landed: CourierSh
   return landed === ShipmentStatus.DELIVERY_FAILED ? "not_delivered" : null;
 }
 
-/** The order is over: no parcel of it brings its status along any more. */
-export const CLOSED_ORDER_STATUSES = [OrderStatus.CANCELLED, OrderStatus.RETURNED, OrderStatus.REFUNDED] as const;
-
 const HAS_PARCEL: ReadonlySet<string> = new Set(COURIER_HAS_PARCEL_STATUSES);
 
 /** What a courier's word says about where the parcel is, for the write that takes a shipment from `from` to `landed` by it. */
@@ -206,7 +203,7 @@ export async function applyCourierReport(db: Database, shipmentId: string, repor
     // The buyer has goods of an order that is over: nothing of the order would follow, so staff say what is true.
     const reachesBuyer = landing.outcome === "move" && landing.status !== row.status
       && (landing.status === ShipmentStatus.DELIVERED || landing.status === ShipmentStatus.PARTIAL_DELIVERED);
-    if (reachesBuyer && await db.select({ id: orders.id }).from(orders).where(and(eq(orders.id, row.orderId), inArray(orders.status, [...CLOSED_ORDER_STATUSES]))).get()) outcome = "hold";
+    if (reachesBuyer && await db.select({ id: orders.id }).from(orders).where(and(eq(orders.id, row.orderId), orderIsOverSql())).get()) outcome = "hold";
     // The report staff kept the shipment against, arriving again: recorded, not held again.
     const dismissed = record(metadata.dismissedReport);
     if (outcome === "hold" && dismissed.status === report.status && dismissed.rawStatus === report.rawStatus) outcome = "record";
@@ -217,8 +214,8 @@ export async function applyCourierReport(db: Database, shipmentId: string, repor
       // The machine judges it in the write, from the state read: a report that lost a race reads again.
       const moved = shipmentMove(db, status, "courier", and(eq(deliveryShipments.id, shipmentId), eq(deliveryShipments.status, row.status),
         row.pickedUpAt === null ? isNull(deliveryShipments.pickedUpAt) : isNotNull(deliveryShipments.pickedUpAt),
-        // Closed since it was read: read again.
-        reachesBuyer ? sql`NOT EXISTS (SELECT 1 FROM ${orders} WHERE ${orders.id} = ${row.orderId} AND ${inArray(orders.status, [...CLOSED_ORDER_STATUSES])})` : undefined), {
+        // Over since it was read: read again.
+        reachesBuyer ? sql`NOT EXISTS (SELECT 1 FROM ${orders} WHERE ${orders.id} = ${row.orderId} AND ${orderIsOverSql()})` : undefined), {
         ...report.set,
         ...parcelWhereabouts(row.status, report.status, status),
         rawStatus: report.rawStatus,

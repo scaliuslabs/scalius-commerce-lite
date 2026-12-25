@@ -1,6 +1,7 @@
 import { deliveryShipments, orderFulfillments, orderItems, orders, OrderStatus, ShipmentStatus } from "@scalius/database/schema";
 import { eq, and, inArray, sql } from "drizzle-orm";
 import { ConflictError } from "@scalius/core/errors";
+import { isOrderOver } from "@scalius/shared/order-due";
 import { applyInventoryForStatusChangeWithImpact } from "../inventory";
 import {
   assertNoActivePaymentSessionAttempt,
@@ -14,7 +15,6 @@ import {
 } from "../order-kernel";
 import { safeBatch, type Database } from "@scalius/database/client";
 import { PAYMENT_BLOCKED_ORDER_STATUSES, requestSessionCancelStatement } from "../payments";
-import { CLOSED_ORDER_STATUSES } from "./courier-report";
 import { markShipmentReconciliationRequired } from "./delivery.service";
 
 /** Why a parcel waits for staff: its order or the stock could not follow it. */
@@ -128,6 +128,7 @@ async function syncOrderOnce(db: Database, shipmentId: string, newStatus: string
       .select({
         id: orders.id,
         status: orders.status,
+        paymentStatus: orders.paymentStatus,
         version: orders.version,
         customerPhone: orders.customerPhone,
         carries: sql<number>`EXISTS (SELECT 1 FROM ${orderFulfillments} WHERE ${orderFulfillments.shipmentId} = ${shipmentId} AND ${orderFulfillments.status} = 'active')`,
@@ -170,7 +171,7 @@ async function syncOrderOnce(db: Database, shipmentId: string, newStatus: string
       case "partial_delivered":
       case "delivered":
         // An order that is over lives again only by staff's answer (`giveOrderItsLifeBack`).
-        if (!restWaits && !(CLOSED_ORDER_STATUSES as readonly string[]).includes(order.status)) newOrderStatus = "delivered";
+        if (!restWaits && !isOrderOver(order)) newOrderStatus = "delivered";
         break;
       // The first a courier says of a parcel whose booking was cancelled: it has it after all, and nothing is left to send.
       case "delivery_failed":

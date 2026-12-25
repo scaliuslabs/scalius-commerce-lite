@@ -23,6 +23,7 @@ export {
 export { dueHoldReleases, heldPaymentIdSql, letHoldGoStatements, paymentHeldSql } from "./held-payment";
 export * from "./late-payment";
 export { prepareMoneyAskedAgain, type MoneyAskedAgain } from "./money-asked-again";
+export { giftCardsTakenBack } from "./refund-gift-card-clawback";
 export * from "./webhook-events";
 export {
   disputesAwaitingResponse,
