@@ -1002,19 +1002,16 @@ export const THIRTY_DAY_BOOKED_OPERATIONS_BRIEF_WORKFLOW: AgentWorkflowCard = {
       },
       {
         id: "stock",
-        title: "Stock-risk counts",
+        title: "To restock",
         operationId: "dashboard.inventory.list",
         mutation: "read",
         input: {
           template: {
             query: {
-              section: "variants",
+              section: "alerts",
+              alertStatus: "active",
               page: 1,
               limit: 1,
-              search: "",
-              status: "all",
-              sort: "available",
-              order: "asc",
             },
           },
           dependencies: [],
@@ -1022,8 +1019,8 @@ export const THIRTY_DAY_BOOKED_OPERATIONS_BRIEF_WORKFLOW: AgentWorkflowCard = {
         },
         output: {
           selectors: [
-            { pointer: "/data/stats/lowStockCount", alias: "lowStockCount" },
-            { pointer: "/data/stats/outOfStockCount", alias: "outOfStockCount" },
+            { pointer: "/data/totals/products", alias: "productsToRestock" },
+            { pointer: "/data/totals/skus", alias: "skusToRestock" },
           ],
         },
         policies: dailyReadPolicies,
@@ -1096,8 +1093,8 @@ export const THIRTY_DAY_BOOKED_OPERATIONS_BRIEF_WORKFLOW: AgentWorkflowCard = {
       id: "stock",
       surface: "dashboard",
       operationId: "dashboard.inventory.list",
-      responsePointers: ["/data/stats/lowStockCount", "/data/stats/outOfStockCount"],
-      proves: ["Current aggregate stock-risk counts only."],
+      responsePointers: ["/data/totals/products", "/data/totals/skus"],
+      proves: ["Products and SKUs on sale that are sold out or at their alert level, as Home counts them."],
       bounds: { maxCalls: 1, maxItems: 2, maxResponseBytes: 65_536 },
     },
     {

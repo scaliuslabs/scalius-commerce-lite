@@ -1,28 +1,20 @@
-import { productVariants, products, inventoryLocations, inventoryMovements, inventoryOperations, orders, productLowStockAlerts, user as adminUsers } from "@scalius/database/schema";
-import { eq, sql, and, isNull, desc, asc, or, inArray } from "drizzle-orm";
-import { filterEquals, filterNull } from "../../utils/in-json-array";
+import { productVariants, products, inventoryLocations, inventoryMovements, inventoryOperations, orders, user as adminUsers } from "@scalius/database/schema";
+import { eq, sql, and, desc, or } from "drizzle-orm";
+import { filterNull } from "../../utils/in-json-array";
 import { containsText } from "../../utils/text-match";
 import type { Database } from "@scalius/database/client";
-import type { SQL, SQLWrapper } from "drizzle-orm";
+import type { SQL } from "drizzle-orm";
 import { ValidationError } from "@scalius/core/errors";
 import { discountedPriceMinor, fromMinor } from "@scalius/shared/money";
-import { storeCurrencyCodeSql, storeDecimalPlacesFromCode } from "../settings";
 import { readStoreCurrency } from "../markets";
-import {
-  buildInventoryLowStockCondition,
-  buildNeedsRestockCondition,
-  effectiveLowStockThresholdSql,
-  operationalSkuRowPredicate,
-  storeDefaultLowStockThresholdSql,
-  variantOptionLabelSql,
-} from "../products";
+import { operationalSkuRowPredicate, variantOptionLabelSql } from "../products";
 
 const availableStockSql = sql<number>`(${productVariants.stock} - ${productVariants.reservedStock})`;
 import { adjustInventorySchema } from "./inventory.validation";
 import { executeInventoryOperation, type InventoryReadAfter } from "./inventory-operations";
 import { commandActorName, commandActorType } from "./stock-commands";
-import { locationOnHandSql } from "./locations";
-import { incomingUnitsSql } from "./inventory-insights";
+import { listRestockAlerts, type AlertListStatus } from "./alerts";
+import { listInventoryVariants, type InventoryListSort, type InventoryListStatus } from "./variant-list";
 
 const ALLOWED_INVENTORY_SECTIONS: ReadonlySet<string> = new Set(["variants", "movements", "alerts"]);
 const ALLOWED_INVENTORY_STATUSES: ReadonlySet<string> = new Set(["all", "low", "out", "reserved"]);
@@ -427,154 +419,20 @@ export async function getInventoryOverview(db: Database, params: {
     if (search.length > 120) {
         throw new ValidationError("Inventory search must be at most 120 characters");
     }
-    const offset = (page - 1) * limit;
-    if (!Number.isSafeInteger(offset)) {
+    if (!Number.isSafeInteger((page - 1) * limit)) {
         throw new ValidationError("Inventory page offset exceeds the safe integer range");
     }
 
     if (section === "variants") {
-        const locationId = params.locationId?.trim() || null;
-        if (locationId) {
-            const location = await db.select({ id: inventoryLocations.id })
-                .from(inventoryLocations)
-                .where(eq(inventoryLocations.id, locationId))
-                .get();
-            if (!location) throw new ValidationError("Unknown inventory location");
-        }
-        // The tracked SKUs the section covers; the stats summarize all of them.
-        // Nearly every SKU is live and tracked: one pass over the table, not an
-        // index entry, a SKU and a product for each.
-        const baseConditions: SQL[] = [
-            filterNull(productVariants.deletedAt),
-            filterNull(products.deletedAt),
-            filterEquals(productVariants.trackInventory, true),
-            operationalSkuRowPredicate(),
-        ];
-        const filters: SQL[] = [];
-
-        if (status === "low") {
-            filters.push(buildInventoryLowStockCondition());
-        } else if (status === "out") {
-            filters.push(sql`${availableStockSql} <= 0`);
-        } else if (status === "reserved") {
-            filters.push(sql`${productVariants.reservedStock} > 0`);
-        }
-
-        if (search) {
-            filters.push(or(
-                containsText(productVariants.sku, search),
-                containsText(productVariants.barcode, search),
-                containsText(products.name, search)
-            )!);
-        }
-
-        const availableSql = availableStockSql;
-        const sortDirection = order === "desc" ? "desc" : "asc";
-        const byDirection = (column: SQLWrapper) => sortDirection === "desc" ? desc(column) : asc(column);
-        // No index serves the available sort: every stock change of every order
-        // would write its entry, which costs far more than this list's reads.
-        const orderBy = [
-            sort === "productName"
-                ? byDirection(products.name)
-                : sort === "sku"
-                    ? byDirection(productVariants.sku)
-                    : byDirection(availableSql),
-            sortDirection === "desc" ? desc(productVariants.id) : asc(productVariants.id),
-        ];
-
-        // The page's ids first, sorted on the narrow row; the label, incoming
-        // and location subqueries then run for those rows only (SQLite
-        // computes a sorted select's columns for every row it sorts).
-        const pageKeys = db
-            .select({ id: productVariants.id })
-            .from(productVariants)
-            .innerJoin(products, eq(products.id, productVariants.productId))
-            .where(and(...baseConditions, ...filters))
-            .orderBy(...orderBy)
-            .limit(limit)
-            .offset(offset);
-
-        const variantsQuery = db
-            .select({
-                id: productVariants.id,
-                productId: productVariants.productId,
-                productName: products.name,
-                sku: productVariants.sku,
-                barcode: productVariants.barcode,
-                barcodeType: productVariants.barcodeType,
-                optionLabel: variantOptionLabelSql(productVariants.id),
-                priceMinor: productVariants.priceMinor,
-                stock: productVariants.stock,
-                reservedStock: productVariants.reservedStock,
-                available: availableSql,
-                lowStockThreshold: productVariants.lowStockThreshold,
-                version: productVariants.version,
-                locationOnHand: locationId ? locationOnHandSql(locationId) : sql<number | null>`NULL`,
-                // Open purchase order units and transfers in transit (at the location filter, if any).
-                incoming: incomingUnitsSql(sql.raw('"product_variants"."id"'), locationId),
-                costMinor: productVariants.costMinor,
-                storeCurrencyCode: storeCurrencyCodeSql(),
-            })
-            .from(productVariants)
-            .innerJoin(products, eq(products.id, productVariants.productId))
-            .where(inArray(productVariants.id, pageKeys))
-            .orderBy(...orderBy);
-
-        // One pass over the tracked SKUs answers the stats and the filtered
-        // total together (the total is every SKU when nothing filters).
-        // Aliased: D1 keys result columns by name, and two bare count(*)
-        // columns would collapse into one.
-        const matchingCount = (filters.length > 0
-            ? sql<number>`COALESCE(SUM(CASE WHEN ${and(...filters)} THEN 1 ELSE 0 END), 0)`
-            : sql<number>`count(*)`).as("inventory_matching_variants");
-        const statsQuery = db
-            .select({
-                matching: matchingCount,
-                totalVariants: sql<number>`count(*)`,
-                totalOnHand: sql<number>`COALESCE(SUM(${productVariants.stock}), 0)`,
-                totalReserved: sql<number>`COALESCE(SUM(${productVariants.reservedStock}), 0)`,
-                totalAvailable: sql<number>`COALESCE(SUM(${availableStockSql}), 0)`,
-                outOfStockCount: sql<number>`COALESCE(SUM(CASE WHEN ${availableStockSql} <= 0 THEN 1 ELSE 0 END), 0)`,
-                lowStockCount: sql<number>`COALESCE(SUM(CASE WHEN ${buildInventoryLowStockCondition()} THEN 1 ELSE 0 END), 0)`,
-                defaultLowStockThreshold: storeDefaultLowStockThresholdSql(),
-            })
-            .from(productVariants)
-            .innerJoin(products, eq(products.id, productVariants.productId))
-            .where(and(...baseConditions));
-
-        const [variantRows, statsRows] = await db.batch([
-            variantsQuery,
-            statsQuery,
-        ]);
-        const { defaultLowStockThreshold, matching, ...statsResult } = statsRows[0] ?? {
-            matching: 0,
-            totalVariants: 0,
-            totalOnHand: 0,
-            totalReserved: 0,
-            totalAvailable: 0,
-            outOfStockCount: 0,
-            lowStockCount: 0,
-            defaultLowStockThreshold: null,
-        };
-
-        return {
-            variants: variantRows.map(({ priceMinor, costMinor, storeCurrencyCode, locationOnHand, incoming, ...variant }) => ({
-                ...variant,
-                price: fromMinor(priceMinor, storeDecimalPlacesFromCode(storeCurrencyCode)),
-                cost: costMinor == null ? null : fromMinor(costMinor, storeDecimalPlacesFromCode(storeCurrencyCode)),
-                incoming: Number(incoming ?? 0),
-                // On-hand at the filtered location; null without a location filter.
-                locationOnHand: locationId ? Number(locationOnHand ?? 0) : null,
-            })),
-            defaultLowStockThreshold: defaultLowStockThreshold ?? null,
-            pagination: {
-                page,
-                limit,
-                total: Number(matching ?? 0),
-                totalPages: Math.ceil(Number(matching ?? 0) / limit),
-            },
-            stats: statsResult,
-        };
+        return listInventoryVariants(db, {
+            search,
+            status: status as InventoryListStatus,
+            sort: sort as InventoryListSort | undefined,
+            order: order as "asc" | "desc" | undefined,
+            page,
+            limit,
+            locationId: params.locationId,
+        });
     }
 
     if (section === "movements") {
@@ -594,100 +452,7 @@ export async function getInventoryOverview(db: Database, params: {
     }
 
     if (section === "alerts") {
-        const aStatus = alertStatus ?? "active";
-        const needs = buildNeedsRestockCondition();
-        const acknowledged = sql`${productLowStockAlerts.alertStatus} = 'acknowledged'`;
-        const alertConditions: SQL[] = [
-            isNull(products.deletedAt),
-            // Only what a buyer can buy needs restocking: a draft's stock is no to-do (Home's count and its list agree).
-            eq(products.isActive, true),
-            isNull(productVariants.deletedAt),
-            eq(productVariants.trackInventory, true),
-            operationalSkuRowPredicate(),
-        ];
-        if (aStatus === "active" || aStatus === "acknowledged") {
-            // A cheap bound on the row before resolving each candidate's exact inherited threshold.
-            const storeThreshold = storeDefaultLowStockThresholdSql();
-            alertConditions.push(sql`(${productVariants.stock} - ${productVariants.reservedStock} - CASE WHEN ${productVariants.lowStockThreshold} IS NULL THEN 0 ELSE ${productVariants.lowStockThreshold} END)
-                <= CASE WHEN ${storeThreshold} > 0 THEN ${storeThreshold} ELSE 0 END`);
-        }
-        // Live stock decides what needs review; a stored alert row only
-        // remembers that the merchant marked it as seen (or that it was low).
-        if (aStatus === "active") alertConditions.push(sql`(${needs} AND COALESCE(${acknowledged}, 0) = 0)`);
-        else if (aStatus === "acknowledged") alertConditions.push(sql`(${needs} AND ${acknowledged})`);
-        else if (aStatus === "resolved") alertConditions.push(sql`(NOT ${needs} AND ${productLowStockAlerts.id} IS NOT NULL)`);
-        else alertConditions.push(sql`(${needs} OR ${productLowStockAlerts.id} IS NOT NULL)`);
-        if (search.trim()) {
-            alertConditions.push(or(
-                containsText(productVariants.sku, search.trim()),
-                containsText(products.name, search.trim()),
-            )!);
-        }
-        const alertWhere = and(...alertConditions);
-        const alertJoin = eq(productLowStockAlerts.variantId, productVariants.id);
-
-        const alertOrder = [asc(availableStockSql), asc(products.name), asc(productVariants.id)];
-        // The page's ids first, on the narrow row: the option label runs for the page only.
-        const alertPageKeys = db
-            .select({ id: productVariants.id })
-            .from(productVariants)
-            .innerJoin(products, eq(products.id, productVariants.productId))
-            .leftJoin(productLowStockAlerts, alertJoin)
-            .where(alertWhere)
-            .orderBy(...alertOrder)
-            .limit(limit)
-            .offset(offset);
-
-        const countResult = await db
-            // SKUs (each alert row) and the products they belong to: a merchant restocks products.
-            .select({
-                count: sql<number>`count(*)`,
-                productCount: sql<number>`count(DISTINCT ${productVariants.productId})`,
-                defaultLowStockThreshold: storeDefaultLowStockThresholdSql(),
-            })
-            .from(productVariants)
-            .innerJoin(products, eq(products.id, productVariants.productId))
-            .leftJoin(productLowStockAlerts, alertJoin)
-            .where(alertWhere)
-            .get();
-        const alerts = await db
-            .select({
-                id: sql<string>`COALESCE(${productLowStockAlerts.id}, ${productVariants.id})`,
-                variantId: productVariants.id,
-                productId: productVariants.productId,
-                currentQty: availableStockSql,
-                threshold: sql<number>`COALESCE(${effectiveLowStockThresholdSql()}, 0)`,
-                alertStatus: sql<string>`CASE WHEN ${needs}
-                    THEN CASE WHEN ${acknowledged} THEN 'acknowledged' ELSE 'active' END
-                    ELSE 'resolved' END`,
-                alertSentAt: sql<number | null>`${productLowStockAlerts.alertSentAt}`,
-                acknowledgedAt: sql<number | null>`${productLowStockAlerts.acknowledgedAt}`,
-                resolvedAt: sql<number | null>`${productLowStockAlerts.resolvedAt}`,
-                createdAt: sql<number>`COALESCE(${productLowStockAlerts.createdAt}, ${productVariants.updatedAt})`,
-                updatedAt: sql<number>`COALESCE(${productLowStockAlerts.updatedAt}, ${productVariants.updatedAt})`,
-                productName: products.name,
-                variantSku: productVariants.sku,
-                variantLabel: variantOptionLabelSql(productVariants.id),
-            })
-            .from(productVariants)
-            .innerJoin(products, eq(products.id, productVariants.productId))
-            .leftJoin(productLowStockAlerts, alertJoin)
-            .where(inArray(productVariants.id, alertPageKeys))
-            .orderBy(...alertOrder)
-            .all();
-
-        return {
-            alerts,
-            /** Every alert's SKU and product, not only this page's. */
-            totals: { products: Number(countResult?.productCount ?? 0), skus: Number(countResult?.count ?? 0) },
-            defaultLowStockThreshold: countResult?.defaultLowStockThreshold ?? null,
-            pagination: {
-                page,
-                limit,
-                total: countResult?.count ?? 0,
-                totalPages: Math.ceil((countResult?.count ?? 0) / limit),
-            },
-        };
+        return listRestockAlerts(db, { search, status: (alertStatus ?? "active") as AlertListStatus, page, limit });
     }
     throw new ValidationError("Invalid section parameter");
 }

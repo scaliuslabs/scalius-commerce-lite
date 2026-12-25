@@ -392,6 +392,19 @@ export const productLowStockAlerts = sqliteTable("product_low_stock_alerts", {
     index("pls_alerts_status_idx").on(table.alertStatus),
 ]);
 
+/**
+ * The live, tracked SKUs whose available stock is at or under the alert level
+ * that applies (their own, else the store default, else 0: sold out). Three
+ * triggers on `product_variants` (0237) write it, only when a SKU crosses its
+ * level; saving the store default rebuilds it. Every "what to restock" read
+ * starts here instead of reading each SKU's stock.
+ */
+export const inventoryRestock = sqliteTable("inventory_restock", {
+    variantId: text("variant_id")
+        .primaryKey()
+        .references(() => productVariants.id, { onDelete: "cascade" }),
+});
+
 export type InventoryLocation = InferSelectModel<typeof inventoryLocations>;
 export type InventoryLevel = InferSelectModel<typeof inventoryLevels>;
 export type InventoryMovement = InferSelectModel<typeof inventoryMovements>;

@@ -41,6 +41,7 @@ import {
   type InventoryFiltersChange,
   type StockFilter,
   type VariantSort,
+  DEFAULT_VARIANT_SORT,
 } from "./inventory-search";
 
 // The adjust and bulk cost dialogs load on the first Adjust or Edit cost, then stay mounted.
@@ -201,7 +202,7 @@ export function VariantsTab({ filters, onFiltersChange, onSelectionChange }: Var
   const locationId = filterLocation?.id ?? "";
   const [page, setPage] = useState(1);
   const [limit, setLimit] = useState(() => readSavedPageSize("inventory-variants") ?? DEFAULT_PAGE_SIZE);
-  const [sort, setSort] = useState<VariantSort>({ field: "available", order: "asc" });
+  const [sort, setSort] = useState<VariantSort>(DEFAULT_VARIANT_SORT);
   // Any filter or search change (typed, cleared or from another tab) starts at page 1.
   useEffect(() => setPage(1), [search, status, locationId]);
   // The last chosen variant stays set while the dialog closes, so its content never jumps.
@@ -309,7 +310,7 @@ export function VariantsTab({ filters, onFiltersChange, onSelectionChange }: Var
     },
   ], [adjustActions, filterLocation, r, showCosts, storeLevel, t]);
 
-  const { table, isFetching, isLoading, error, refetch, selectedIds, selectedRows, clearSelection } = useServerTable<InventoryVariant>({
+  const { table, pagination, isFetching, isLoading, error, refetch, selectedIds, selectedRows, clearSelection } = useServerTable<InventoryVariant>({
     columns,
     queryOptions: listQuery,
     dataSelector: selectVariants,
@@ -322,7 +323,7 @@ export function VariantsTab({ filters, onFiltersChange, onSelectionChange }: Var
       setLimit(nextLimit);
     },
     onSortingChange: (field, order) => {
-      setSort(field ? { field: field as VariantSort["field"], order: order ?? "asc" } : { field: "available", order: "asc" });
+      setSort(field ? { field: field as VariantSort["field"], order: order ?? "asc" } : DEFAULT_VARIANT_SORT);
       setPage(1);
     },
   });
@@ -393,6 +394,7 @@ export function VariantsTab({ filters, onFiltersChange, onSelectionChange }: Var
         what={t("variantsItem")}
         mobileCardRenderer={mobileCard}
         layoutKey="inventory-variants"
+        totalIsCapped={pagination.totalIsCapped}
         defaultSortLabel={false}
         toolbar={<DataTableToolbar
             bulkBar={selectedIds.length > 0 ? (

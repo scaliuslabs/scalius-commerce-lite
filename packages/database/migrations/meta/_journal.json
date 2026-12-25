@@ -1660,6 +1660,13 @@
       "when": 1798146321309,
       "tag": "0236_unused_order_indexes",
       "breakpoints": true
+    },
+    {
+      "idx": 237,
+      "version": "6",
+      "when": 1798159815810,
+      "tag": "0237_inventory_restock",
+      "breakpoints": true
     }
   ]
 }

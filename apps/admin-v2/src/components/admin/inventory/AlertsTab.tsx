@@ -215,7 +215,7 @@ export function AlertsTab({ filters, onFiltersChange, onReview }: AlertsTabProps
     { id: "actions", cell: ({ row }) => actions(row.original) },
   ];
 
-  const { table, rawData, isFetching, isLoading, error, refetch } = useServerTable<InventoryAlert>({
+  const { table, rawData, pagination, isFetching, isLoading, error, refetch } = useServerTable<InventoryAlert>({
     columns,
     queryOptions: inventoryQueryOptions(alertsQuery(filters, page, limit)),
     dataSelector: selectAlerts,
@@ -262,6 +262,7 @@ export function AlertsTab({ filters, onFiltersChange, onReview }: AlertsTabProps
       what={t("alertsItem")}
       mobileCardRenderer={mobileCard}
       layoutKey="inventory-alerts"
+      totalIsCapped={pagination.totalIsCapped}
       toolbar={<DataTableToolbar
           searchValue={search}
           onSearchChange={(value) => onFiltersChange({ q: value })}
