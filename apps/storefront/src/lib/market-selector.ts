@@ -102,9 +102,13 @@ export function returnPath(presence: string | null, path: string): string {
   return presencePath(presence, stripPresencePath(path, presence));
 }
 
+/** The address prefix (`en-in`, "" at the root) of the page a localization form was sent from. */
+export const returnPathPresence = (returnTo: unknown): string =>
+  (typeof returnTo === "string" ? presenceOfPath(returnTo.split(/[?#]/)[0]!) : null) ?? "";
+
 /** The language of the page a localization form was sent from. */
 export function returnPathLanguage(matrix: MarketMatrix, returnTo: unknown): string | null {
-  const presence = typeof returnTo === "string" ? presenceOfPath(returnTo.split(/[?#]/)[0]!) : null;
+  const presence = returnPathPresence(returnTo);
   return presence ? marketOfPresence(matrix, presence)?.presence.locale ?? null : defaultLocale(matrix);
 }
 

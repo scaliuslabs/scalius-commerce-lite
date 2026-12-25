@@ -2,7 +2,7 @@
 // loads this after the page). It changes nothing until the private endpoint answers.
 // A buyer who chose a market (the `localization` cookie) or dismissed the
 // banner for this market is never asked.
-import { MARKET_SELECTION_COOKIE } from "@scalius/shared/markets";
+import { MARKET_SELECTION_COOKIE } from "@scalius/shared/market-selection";
 
 const DISMISSED_KEY = "market-suggestion:dismissed";
 

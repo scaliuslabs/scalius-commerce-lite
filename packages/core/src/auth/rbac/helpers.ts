@@ -1,5 +1,5 @@
 // src/lib/rbac/helpers.ts
-import { eq, and, desc, inArray, sql, type SQL, type SQLWrapper } from "drizzle-orm";
+import { eq, and, count, desc, exists, inArray, ne, not, or, sql, type SQL, type SQLWrapper } from "drizzle-orm";
 import { alias } from "drizzle-orm/sqlite-core";
 import { type Database } from "@scalius/database/client";
 import { NotFoundError } from "@scalius/core/errors";
@@ -34,6 +34,11 @@ export async function getFreshUserPermissionsFromD1(
   userId: string,
 ): Promise<Set<string>> {
   return (await resolveUserPermissionsFromD1(db, userId)).permissions;
+}
+
+/** The same for somebody a run acts for: none when they no longer exist or are suspended. */
+export async function getLiveUserPermissions(db: Database, userId: string): Promise<Set<string>> {
+  return (await resolveUserPermissionsFromD1(db, userId, liveStaffSql(user.id))).permissions;
 }
 
 /** One permission, or any one of a list. A payload with no narrower resource contract is visible only to super-admins. */
@@ -110,12 +115,13 @@ export async function getUserPermissions(
 async function resolveUserPermissionsFromD1(
   db: Database,
   userId: string,
+  condition?: SQL,
 ): Promise<D1PermissionResolution> {
   // Keep the user/super-admin row, role grants, and user overrides in one D1
   // batch so every result comes from the same authoritative recheck.
   const [userResult, rolePerms, overrides] = await db.batch([
     db.select({ id: user.id, isSuperAdmin: user.isSuperAdmin })
-      .from(user).where(eq(user.id, userId)).limit(1),
+      .from(user).where(and(eq(user.id, userId), condition)).limit(1),
     db.select({ permissionName: permissions.name })
       .from(userRoles)
       .innerJoin(rolePermissions, eq(userRoles.roleId, rolePermissions.roleId))
@@ -165,6 +171,19 @@ export function effectivePermissions(fromRoles: Iterable<string>, overrides: Ite
     else names.delete(name);
   }
   return withoutUnmetPrerequisites(names);
+}
+
+/** How many people hold each permission of one resource by name, a suspended one included; the store owner needs none. */
+export async function countPermissionHolders(db: Database, resource: string): Promise<Map<string, number>> {
+  const own = (granted: boolean) => exists(db.select({ id: userPermissions.id }).from(userPermissions)
+    .where(and(eq(userPermissions.userId, user.id), eq(userPermissions.permissionId, permissions.id), eq(userPermissions.granted, granted))));
+  const fromRole = exists(db.select({ id: userRoles.id }).from(userRoles)
+    .innerJoin(rolePermissions, eq(rolePermissions.roleId, userRoles.roleId))
+    .where(and(eq(userRoles.userId, user.id), eq(rolePermissions.permissionId, permissions.id))));
+  const rows = await db.select({ name: permissions.name, people: count() }).from(permissions)
+    .innerJoin(user, and(ne(user.isSuperAdmin, true), or(own(true), and(fromRole, not(own(false))))))
+    .where(eq(permissions.resource, resource)).groupBy(permissions.name);
+  return new Map(rows.map((row) => [row.name, Number(row.people)]));
 }
 
 /** The roles and the own grants and denials of some people, as stored. */

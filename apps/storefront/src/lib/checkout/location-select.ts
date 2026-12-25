@@ -24,7 +24,7 @@ export interface LocationSelection {
   areaName: string;
 }
 
-export interface LocationPrefillDetail {
+interface LocationPrefillDetail {
   city?: string | null;
   cityName?: string | null;
   zone?: string | null;
@@ -143,7 +143,8 @@ export interface LocationSelectsController {
  * select shows `data-loading-text` from `root` while its level loads. An area
  * level with no areas stays hidden (`[data-location-area]`). The combobox
  * copy comes from `root`'s `data-no-match-text` and
- * `data-close-text`.
+ * `data-close-text`. A city or thana that stands there already, chosen before
+ * this ran or put back by the browser, has its next level read at once.
  */
 export function enhanceLocationSelects(
   root: ParentNode & { dataset?: DOMStringMap },
@@ -195,8 +196,11 @@ export function enhanceLocationSelects(
     areaName: selectedName(area),
   });
 
+  /** What the lists were last read for. */
+  let told = { city: city.value, zone: zone.value };
   const notify = () => {
     const current = selection();
+    told = { city: current.cityId, zone: current.zoneId };
     for (const field of ["cityName", "zoneName", "areaName"] as const) {
       const input = root.querySelector<HTMLInputElement>(`input[name="${field}"]`);
       if (input) input.value = current[field];
@@ -292,6 +296,16 @@ export function enhanceLocationSelects(
     () => area && zone.value && void load(area, "areas", zone.value),
     listen,
   );
+
+  // What stands in the lists without a word from the buyer. Chosen before this script ran: its city's thanas, or its
+  // thana's areas, are read now, unless the server drew them.
+  if (city.value && zone.options.length <= 1) onCity();
+  else if (zone.value && area && area.options.length <= 1) void onZone();
+  // Put back by the browser after this script ran (Back, reload), with no event.
+  window.addEventListener("pageshow", () => {
+    if (city.value !== told.city) onCity();
+    else if (zone.value !== told.zone) void onZone();
+  }, listen);
 
   return {
     selection,

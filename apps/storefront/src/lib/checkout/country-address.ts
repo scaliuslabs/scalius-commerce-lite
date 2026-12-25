@@ -7,6 +7,7 @@
  * The form already works without this; the API checks every address.
  */
 import type { AddressRules } from "@scalius/shared/address";
+import { keepAddressCheck, knownAddressCheck, type AddressCheck } from "./address-checks";
 import { browserApiUrl } from "@/lib/api/browser-url";
 import { unwrapEnvelope } from "@/lib/api/unwrap";
 import { loadLazyScript } from "@/scripts/lazy-script";
@@ -14,25 +15,10 @@ import { formBillingAsked } from "./billing-address";
 import type { CheckoutDeliveryMode } from "./delivery-mode";
 import { LOCATION_COUNTRY, shippingCountryOf } from "./shipping-country";
 
-/** A country's rules and the check of an address with them, which load together after the first paint. */
-export interface AddressCheck {
-  rules: AddressRules;
-  problems: typeof import("./address-problems");
-}
-
-/** The countries read so far, and the reads on their way. */
-const checks = new Map<string, AddressCheck>();
+/** The reads on their way. */
 const reading = new Map<string, Promise<AddressCheck | null>>();
 /** How long a country's rules may take before the form goes on without them. */
 const RULES_TIMEOUT_MS = 5_000;
-/** On `window` when a country's check arrived: what the buyer typed is checked with it. */
-export const ADDRESS_RULES_EVENT = "address-rules-read";
-
-/** A country's address check when this page has it already. */
-export function knownAddressCheck(countryCode: string): AddressCheck | null {
-  return checks.get(countryCode) ?? null;
-}
-
 /** One country's check, read once per page; null when it can't be read (the fields stay as they are, the next call asks again). */
 export function loadAddressCheck(countryCode: string): Promise<AddressCheck | null> {
   const known = knownAddressCheck(countryCode);
@@ -49,8 +35,7 @@ export function loadAddressCheck(countryCode: string): Promise<AddressCheck | nu
         reading.delete(countryCode);
         if (!rules || !problems) return null;
         const check = { rules, problems };
-        checks.set(countryCode, check);
-        window.dispatchEvent(new Event(ADDRESS_RULES_EVENT));
+        keepAddressCheck(countryCode, check);
         return check;
       });
     reading.set(countryCode, pending);

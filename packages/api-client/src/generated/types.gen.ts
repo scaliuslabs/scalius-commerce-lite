@@ -9776,6 +9776,10 @@ export type AppDetail = AppSummary & {
     rights: Array<{
         id: string;
         name: string;
+        /**
+         * How many people hold it by name now: what it is approved to lend comes to them at once.
+         */
+        holders: number;
     }>;
     /**
      * The questions of `request.requiredQuestions` with the words buyers see.
@@ -10246,6 +10250,10 @@ export type AppFeature = {
             right: {
                 id: string;
                 name: string;
+                /**
+                 * How many people hold it by name now: what it is approved to lend comes to them at once.
+                 */
+                holders: number;
             };
             scope: 'read_products' | 'write_products' | 'read_inventory' | 'write_inventory' | 'read_orders' | 'write_orders' | 'write_payments' | 'write_payment_methods' | 'write_refunds' | 'write_fulfillments' | 'write_digital_access' | 'write_warranties' | 'read_customers' | 'write_customers' | 'write_marketing' | 'send_messages_any' | 'read_customer_names' | 'read_customer_emails' | 'read_customer_phones' | 'read_customer_addresses' | 'read_discounts' | 'write_discounts' | 'read_content' | 'write_content' | 'read_objects' | 'write_objects' | 'read_files' | 'write_files' | 'read_gift_cards' | 'write_gift_cards' | 'write_webhooks' | 'read_settings' | 'write_taxes' | 'write_markets' | 'write_themes' | 'write_navigation' | 'write_places' | 'write_shipping' | 'read_product_costs' | 'read_conversations' | 'write_conversations' | 'write_payouts' | 'read_staff' | 'read_reviews' | 'write_reviews' | 'read_analytics' | 'read_translations' | 'write_translations' | 'write_seo' | 'write_notification_templates';
         }>;
@@ -65455,7 +65463,7 @@ export type GetApiV1AdminRbacPermissionsResponses = {
                     name: string;
                     description: string | null;
                     /**
-                     * Access the app may use for a person given this right, in the app only, also where that person may not in the dashboard.
+                     * Access the app may use for a person given this right, in the app only, also where that person may not in the dashboard. All that its release declares: some of it may still wait for the store owner's approval or for a feature to be turned on, and then comes to whoever holds the right.
                      */
                     lends: Array<{
                         name: 'read_products' | 'write_products' | 'read_inventory' | 'write_inventory' | 'read_orders' | 'write_orders' | 'write_payments' | 'write_payment_methods' | 'write_refunds' | 'write_fulfillments' | 'write_digital_access' | 'write_warranties' | 'read_customers' | 'write_customers' | 'write_marketing' | 'send_messages_any' | 'read_customer_names' | 'read_customer_emails' | 'read_customer_phones' | 'read_customer_addresses' | 'read_discounts' | 'write_discounts' | 'read_content' | 'write_content' | 'read_objects' | 'write_objects' | 'read_files' | 'write_files' | 'read_gift_cards' | 'write_gift_cards' | 'write_webhooks' | 'read_settings' | 'write_taxes' | 'write_markets' | 'write_themes' | 'write_navigation' | 'write_places' | 'write_shipping' | 'read_product_costs' | 'read_conversations' | 'write_conversations' | 'write_payouts' | 'read_staff' | 'read_reviews' | 'write_reviews' | 'read_analytics' | 'read_translations' | 'write_translations' | 'write_seo' | 'write_notification_templates';

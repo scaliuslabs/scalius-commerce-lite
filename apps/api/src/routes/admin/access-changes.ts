@@ -21,7 +21,7 @@ import {
 } from "@scalius/core/auth/rbac/helpers";
 import type { Database } from "@scalius/database/client";
 import { rolePermissions, roles, user, userRoles } from "@scalius/database/schema";
-import { assertMayChangeStaff, assertPermissionSubset, callerPermissionsNow, delegatingUser, withAppPermissions } from "./delegation";
+import { assertAppPermissionsDeclared, assertMayChangeStaff, assertPermissionSubset, callerPermissionsNow, delegatingUser, withAppPermissions } from "./delegation";
 
 interface PermissionRow { id: string; name: string }
 
@@ -50,6 +50,12 @@ async function namedPermissions(db: Database, change: AccessChange): Promise<str
     if (change.kind === "create_role") return change.permissions.map((row) => row.name);
     const now = await getRolePermissions(db, change.roleId);
     return change.kind === "edit_role" && change.permissions ? [...now, ...change.permissions.map((row) => row.name)] : now;
+}
+
+/** The permissions the change gives, whoever makes it. */
+function givenPermissions(change: AccessChange): string[] {
+    if (change.kind === "override") return change.granted ? [change.permission] : [];
+    return "permissions" in change ? (change.permissions ?? []).map((row) => row.name) : [];
 }
 
 /** The access after the change; `named` holds a given role's permissions, which nobody read yet. */
@@ -117,6 +123,7 @@ export async function changeAccess(
     await inAccessStep(db, async (step) => {
         await settled();
         await assertMayChange(c, db, change);
+        await assertAppPermissionsDeclared(db, givenPermissions(change));
         await writeChange(db, change, step);
     });
 }

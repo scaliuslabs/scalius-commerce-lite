@@ -19,15 +19,14 @@
  *   presence matrix is read only when the URL's presence differs from the
  *   cookie's, so the steady state costs nothing.
  */
+import { MARKET_SELECTION_COOKIE, readMarketSelectionCookie } from "@scalius/shared/market-selection";
 import {
-  MARKET_SELECTION_COOKIE,
   isCrawlerUserAgent,
   isPresenceServedPath,
   isStorefrontPagePath,
   isTopLevelNavigation,
   presenceHref,
   presenceOfPath,
-  readMarketSelectionCookie,
   resolveMarket,
   stripPresencePath,
   type MarketMatrix,

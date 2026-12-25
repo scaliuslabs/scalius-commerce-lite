@@ -64,7 +64,6 @@ import type { PluginBridgeAuthority, PluginBridgeEnvironment, PluginBridgeProps 
 import { BundledLoader } from "./loaders/bundled";
 import { SandboxLoader } from "./loaders/sandbox";
 import { PluginLoadError, type PluginLoader } from "./loaders/types";
-import { staffInApp, type StaffInApp } from "./staff-in-app";
 import { PLUGIN_FUNCTION_WALL_MS } from "@scalius/shared/plugins/app-limits";
 import type { PluginContextSeed, PluginInvocation, PluginInvocationResult } from "@scalius/plugin-sdk/runtime";
 
@@ -123,13 +122,12 @@ export interface PluginHostOptions {
  * within the manifest, and within the staff member's permissions when one
  * runs it (an admin route).
  */
-export function pluginBridgeAuthority(installation: PluginInstallation, staff?: Pick<StaffInApp, "permissions">): PluginBridgeAuthority {
+export function pluginBridgeAuthority(installation: PluginInstallation): PluginBridgeAuthority {
   const grant = installation.grant;
   const manifest = installation.manifest;
   const grantedHosts = new Set(grant?.allowedHosts ?? []);
   const grantedOwners = new Set(grant?.customFieldOwners ?? []);
   return {
-    permissions: [...(staff ? staff.permissions : effectivePluginPermissions(grant))].sort(),
     allowedHosts: manifest.allowedHosts.filter((host) => grantedHosts.has(host)),
     objects: manifest.objects,
     customFields: manifest.customFields
@@ -326,15 +324,14 @@ export class PluginHost {
     } = {},
   ): Promise<PluginInvocationOutcome<{ status: number; headers: Record<string, string>; body: unknown }>> {
     const source = `route:${surface}/${name}`;
-    // Staff running an admin route give the app no more than they may do themselves, and what its rights lend them.
+    // The person an admin route runs for: each call of the run asks what they may do now (bridge.ts, api-call.ts).
     const operator = surface === "admin" ? options.operator : undefined;
-    const { operatorPermissions } = await import("./authority");
     const outcome = await this.run(
       installation,
       { kind: "route", surface, name, request },
       source,
       installation.manifest.limits.wallMs,
-      operator ? { operator, staff: staffInApp(installation, await operatorPermissions(this.db, operator.userId)) } : {},
+      operator ? { operator } : {},
     );
     if (!outcome.ok) return failed(outcome);
     const response = validatePluginRouteResponse(outcome.value);
@@ -440,7 +437,7 @@ export class PluginHost {
     return {
       pluginId: installation.pluginId,
       version: installation.version,
-      authority: pluginBridgeAuthority(installation, mode.staff),
+      authority: pluginBridgeAuthority(installation),
       limits: {
         subrequests: caps.subrequests,
         storageFull: installation.storageBytes >= caps.storageBytes,
@@ -788,8 +785,8 @@ export function writePluginNotices(input: {
   })().catch(() => console.warn(`[plugins] ${input.pluginId} notice write failed`)));
 }
 
-/** Additional authority for provider operations and staff-invoked routes, and what the operator may do in the app, which bounds them. */
-type BridgeMode = Pick<PluginBridgeProps, "provider" | "operator"> & { staff?: StaffInApp };
+/** What a provider operation or a staff-invoked route is run as. */
+type BridgeMode = Pick<PluginBridgeProps, "provider" | "operator">;
 
 /** A `ProviderError` an operation raised, as it crossed the loader (message already masked). */
 interface RunProviderError {

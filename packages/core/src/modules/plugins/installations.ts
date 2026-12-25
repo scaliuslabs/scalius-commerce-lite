@@ -26,7 +26,9 @@ import {
   permissions,
   pluginMigrations,
   pluginRegistrations,
+  rolePermissions,
   salesChannels,
+  userPermissions,
   type PluginInstallationRow,
   type PluginInstallationSource,
   type PluginInstallationStatus,
@@ -64,7 +66,7 @@ import {
   type PluginSettingValue,
   type PluginSettingValues,
 } from "@scalius/shared/plugins";
-import { and, asc, eq, inArray, ne, notInArray, sql } from "drizzle-orm";
+import { and, asc, eq, inArray, ne, notExists, notInArray, sql } from "drizzle-orm";
 import { accessMoved } from "../../auth/rbac/access-step";
 import { appPermission } from "../../auth/rbac/app-rights";
 import { appSalesChannelId } from "@scalius/shared/sales-channels";
@@ -629,10 +631,12 @@ function salesChannelStatusStatements(db: Database, pluginId: string, manifest: 
  * What a role may hold of an approved app: "use this app", and each of its
  * rights, as rows of `permissions` (auth/rbac/app-rights.ts). Written with
  * every grant and manifest, so a right the release drops goes in the same
- * write and takes its grants to roles and people with it (their foreign
- * keys), as an uninstall does with all of them: another release, or another
- * developer's app under this id, never finds them again. Counted as a change
- * of staff access, because what a right lends decides who may give it.
+ * write and takes its grants to roles and people with it, as an uninstall
+ * does with all of them: another release, or another developer's app under
+ * this id, never finds them again. A personal denial stays, with the row it
+ * hangs on, and holds again when the right comes back: a denial that went
+ * would let its person in through a role ticked anew. Counted as a change of
+ * staff access, because what a right lends decides who may give it.
  */
 function staffPermissionStatements(db: Database, pluginId: string, manifest: Pick<PluginManifest, "name" | "rights"> | null) {
   const rows = manifest ? [
@@ -641,12 +645,16 @@ function staffPermissionStatements(db: Database, pluginId: string, manifest: Pic
       name: appPermission(pluginId, right.id), displayName: right.name, description: right.description ?? null, action: right.id,
     })),
   ].map((row) => ({ ...row, id: crypto.randomUUID(), resource: appPermission(pluginId), category: "Apps" })) : [];
+  const gone = and(
+    eq(permissions.resource, appPermission(pluginId)),
+    rows.length > 0 ? notInArray(permissions.name, rows.map((row) => row.name)) : undefined,
+  );
+  const goneIds = db.select({ id: permissions.id }).from(permissions).where(gone);
   return [
     accessMoved(db),
-    db.delete(permissions).where(and(
-      eq(permissions.resource, appPermission(pluginId)),
-      rows.length > 0 ? notInArray(permissions.name, rows.map((row) => row.name)) : undefined,
-    )),
+    db.delete(rolePermissions).where(inArray(rolePermissions.permissionId, goneIds)),
+    db.delete(userPermissions).where(and(eq(userPermissions.granted, true), inArray(userPermissions.permissionId, goneIds))),
+    db.delete(permissions).where(and(gone, notExists(db.select({ id: userPermissions.id }).from(userPermissions).where(eq(userPermissions.permissionId, permissions.id))))),
     ...chunkInsertRowsForD1(rows, (row) => db.insert(permissions).values(row)).map((chunk) =>
       db.insert(permissions).values(chunk).onConflictDoUpdate({
         target: permissions.name,
@@ -920,8 +928,6 @@ export async function setPluginFeature(
       }).where(eq(pluginInstallations.pluginId, pluginId)),
       db.delete(pluginRegistrations).where(eq(pluginRegistrations.pluginId, pluginId)),
       ...registrationInserts(db, pluginId, declared, features, grant),
-      // A right may lend the feature's scopes, which decides who may give it.
-      ...(declared.rights ? [accessMoved(db)] : []),
     ] as never);
   } catch (error) {
     if (isBatchGuardError(error, REVISION_GUARD)) await requireRevision(db, pluginId, options.expectedRevision, []);

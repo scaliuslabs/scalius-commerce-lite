@@ -8,7 +8,7 @@ import { appOfPermission, appPermission } from "@scalius/core/auth/rbac/app-righ
 import { effectivePluginPermissions, getPluginInstallation, type PluginInstallation } from "@scalius/core/modules/plugins";
 import { PLUGIN_SCOPES } from "@scalius/shared/plugins";
 import { PERMISSIONS, getAllPermissionNames } from "@scalius/core/auth/rbac/permissions";
-import { ForbiddenError } from "../../utils/api-error";
+import { ForbiddenError, ValidationError } from "../../utils/api-error";
 
 /**
  * The signed-in store owner may grant any permission. An agent or app acting
@@ -46,16 +46,33 @@ export function assertPermissionSubset(
  * Whether somebody may give (or take) a permission of this app. Holding it by
  * name is enough, as for every permission. So is the use of every app, with
  * all that the right lends: such a person gives nothing they could not do
- * themselves. An app nobody approved, or a right it does not declare, gives
- * nothing anyone could judge, so only the store owner touches it.
+ * themselves. All that it lends is what the app's release declares, whether
+ * it lends it yet or not: what waits for the owner's approval or for a
+ * feature comes to whoever holds the right, without anybody asking again.
+ * An app nobody approved, or a right it does not declare, gives nothing
+ * anyone could judge.
  */
-export function mayGiveAppPermission(app: Pick<PluginInstallation, "pluginId" | "grant" | "manifest"> | null, permission: string, held: ReadonlySet<string>): boolean {
+export function mayGiveAppPermission(app: Pick<PluginInstallation, "pluginId" | "grant" | "declaredManifest"> | null, permission: string, held: ReadonlySet<string>): boolean {
     if (held.has(permission)) return true;
     if (!app?.grant || !held.has(PERMISSIONS.APPS_VIEW) || !held.has(PERMISSIONS.APPS_USE)) return false;
     if (permission === appPermission(app.pluginId)) return true;
-    const right = app.manifest.rights?.find((entry) => appPermission(app.pluginId, entry.id) === permission);
+    const right = app.declaredManifest.rights?.find((entry) => appPermission(app.pluginId, entry.id) === permission);
     return right !== undefined && (right.lends ?? []).every((scope) =>
         held.has(PLUGIN_SCOPES[scope].staff) && [...effectivePluginPermissions({ scopes: [scope] })].every((needed) => held.has(needed)));
+}
+
+/**
+ * An app's permission can be given only while the app declares it. The row of
+ * one that went may stay for a personal denial (modules/plugins/installations.ts).
+ */
+export async function assertAppPermissionsDeclared(db: Database, given: Iterable<string>): Promise<void> {
+    for (const permission of given) {
+        const pluginId = appOfPermission(permission);
+        if (pluginId === null) continue;
+        const app = await getPluginInstallation(db, pluginId);
+        const declared = app?.grant ? [appPermission(pluginId), ...(app.declaredManifest.rights ?? []).map((right) => appPermission(pluginId, right.id))] : [];
+        if (!declared.includes(permission)) throw new ValidationError(`Unknown permission: ${permission}`);
+    }
 }
 
 /** What the caller holds, with those of the asked apps' permissions they may give. Reads nothing when none is an app's. */

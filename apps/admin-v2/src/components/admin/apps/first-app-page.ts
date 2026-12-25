@@ -3,7 +3,7 @@
 import type { QueryClient } from "@tanstack/react-query";
 import { getLocale } from "~/i18n";
 import { appSurfacesQueryOptions } from "~/lib/api-query-options/apps";
-import { appNavPages } from "./ui/surfaces";
+import { appNavPages } from "./ui/nav-pages";
 
 /** The first page or full screen an app gives them; null when there is none, or it cannot be asked. */
 export async function firstAppPage(queryClient: QueryClient): Promise<string | null> {

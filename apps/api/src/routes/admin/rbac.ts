@@ -635,7 +635,7 @@ const listPermissionsRoute = createRoute({
                     permission: z.string(),
                     name: z.string(),
                     description: z.string().nullable(),
-                    lends: z.array(scopeRowSchema).openapi({ description: "Access the app may use for a person given this right, in the app only, also where that person may not in the dashboard." }),
+                    lends: z.array(scopeRowSchema).openapi({ description: "Access the app may use for a person given this right, in the app only, also where that person may not in the dashboard. All that its release declares: some of it may still wait for the store owner's approval or for a feature to be turned on, and then comes to whoever holds the right." }),
                     mayGive: z.boolean().openapi({ description: "Whether you may give it: you hold it, or use every app and hold all it lends." }),
                 })),
             })).openapi({ description: "Approved apps in the reader's language, paused ones included (what a person holds of them waits with the app)." }),
@@ -649,7 +649,8 @@ app.openapi(listPermissionsRoute, async (c) => {
 
     const db = c.get("db");
 
-    const allPermissions = (await db.select().from(permissions).limit(ROLE_PERMISSIONS_MAX)).map((permission) => ({
+    const rows = await db.select().from(permissions);
+    const allPermissions = rows.slice(0, ROLE_PERMISSIONS_MAX).map((permission) => ({
         id: permission.id.slice(0, 100),
         name: permission.name.slice(0, 150),
         description: null,
@@ -673,7 +674,9 @@ app.openapi(listPermissionsRoute, async (c) => {
     const held: ReadonlySet<string> = c.get("adminPermissions");
     const { isSuperAdmin } = delegatingUser(c);
     const reader = staffLanguage(c.req.raw);
-    const approved = (await listPluginInstallations(db)).filter((app) => app.grant !== null);
+    // An app approved before its permissions had rows gets them with its next approval or update: until then a tick has nothing to hold.
+    const written = new Set(rows.map((row) => row.name));
+    const approved = (await listPluginInstallations(db)).filter((app) => app.grant !== null && written.has(appPermission(app.pluginId)));
     const apps = await Promise.all(approved.map(async (app) => {
         const giving = (right?: string) => {
             const permission = appPermission(app.pluginId, right);
@@ -683,7 +686,7 @@ app.openapi(listPermissionsRoute, async (c) => {
             id: app.pluginId,
             name: pluginTranslationFor(app.manifest.translations, reader)?.name ?? app.manifest.name,
             use: giving(),
-            rights: await Promise.all(rightsFor(app.manifest, reader).map(async (right) => ({
+            rights: await Promise.all(rightsFor(app.declaredManifest, reader).map(async (right) => ({
                 id: right.id,
                 ...giving(right.id),
                 name: right.name,

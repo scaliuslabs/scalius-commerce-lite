@@ -30,7 +30,9 @@ import {
   cartLineCheckPrice,
   type CartItem,
   type VariantCartItem,
-  repriceCartForCurrency,
+  cartFollowsAnotherTab,
+  cartPricedFor,
+  repriceCartForMarket,
 } from "@/store/cart";
 import { readCheckoutDeliveryMode } from "../checkout/delivery-mode";
 import { writeCartLineEdit } from "./line-edit";
@@ -137,8 +139,10 @@ function rejectDeliveryLocation(field: DeliveryLocationLevel): void {
  * choose again, from the options still offered when a store app hid it.
  * `forItems`: these items can't take it (a weight or value limit), so it
  * comes back when the cart changes.
+ * `refused` is the option the answer is about: once the buyer chose another (or another country), it says nothing.
  */
-function rejectDeliveryRate(shippingRates: QuotedShippingRate[] | null, forItems: ItemsDeliveryRefusal | null = null): void {
+function rejectDeliveryRate(refused: unknown, shippingRates: QuotedShippingRate[] | null, forItems: ItemsDeliveryRefusal | null = null): void {
+  if (refused !== undefined && window.lastShippingEventDetail?.id !== refused) return;
   window.dispatchEvent(new CustomEvent("delivery-rate-rejected", { detail: { shippingRates, forItems } }));
 }
 import { hasPendingShippingRate, type ShippingMethodDetail } from "../checkout/shipping-methods";
@@ -647,7 +651,7 @@ function deliveryDestinationPayload(): Record<string, string | undefined> | null
   const city = addressField("city", latestCheckoutLocation?.cityId);
   const zone = addressField("zone", latestCheckoutLocation?.zoneId);
   if (!city || !zone) return null;
-  return { city, zone, area: addressField("area", latestCheckoutLocation?.areaId) || undefined };
+  return { ...(country ? { shippingCountryCode: country } : {}), city, zone, area: addressField("area", latestCheckoutLocation?.areaId) || undefined };
 }
 
 /** A Bangladesh address field as the form holds it now ("" when cleared), else `fallback` when the page has no such field. */
@@ -948,13 +952,16 @@ function cartValidationDeliveryPayload() {
   const method = window.lastShippingEventDetail;
   // Nothing ships: the billing country's market prices the cart, as the quote does.
   if (mode === "none") return { billingCountryCode: formStringValue("billingCountryCode") ?? undefined };
-  if (!method) return {};
+  // The country chosen prices the cart before the address is whole: the form and the prices never name two.
+  const country = mode === "delivery" ? formStringValue("shippingCountryCode")?.toUpperCase() : undefined;
+  const chosen = country ? { shippingCountryCode: country } : {};
+  if (!method) return chosen;
   // A pickup rate is checked on its own: it needs no address.
   if (mode === "pickup") return method.kind === "pickup" ? { shippingMethodId: method.id } : {};
   // Delivery is checked only against a rate chosen for this address, as the quote reads it.
   const destination = deliveryDestinationPayload();
-  if (!destination || method.kind !== "delivery") return {};
-  return { ...destination, shippingMethodId: method.id };
+  if (!destination || method.kind !== "delivery") return chosen;
+  return { ...chosen, ...destination, shippingMethodId: method.id };
 }
 
 /** What the cart check sends; with the applied codes, it answers the cart's discounts too. */
@@ -968,6 +975,27 @@ function cartCheckBody(items: Record<string, VariantCartItem>, attributes: Recor
     // One-use codes are checked against the phone.
     ...(discountCodes ? { discountCodes: [...discountCodes] } : {}),
   };
+}
+
+/** Who a check's body prices for (`cartPricedFor`). */
+const pricedForOf = (body: ReturnType<typeof cartCheckBody>) => cartPricedFor({ ...body, pickup: readCheckoutDeliveryMode() === "pickup" });
+
+/** Says once that the lines were priced anew for the country the buyer chose: they asked for it, so nothing stops. */
+function sayPricesMoved(pricedFor: string): void {
+  if (pricedFor === "pickup") return;
+  void loadRefusalWords().then(() => {
+    const note = document.getElementById("cartPricesNote");
+    if (!note || !refusalWords || cartStore.get().pricedFor !== pricedFor) return;
+    note.textContent = refusalWords.pricesForCountryText(pricedFor, pageCheckoutLanguage().code);
+    note.dataset.country = pricedFor;
+    note.hidden = false;
+  });
+}
+
+/** The note names one country: it goes when the cart is priced for another, at the same prices too. */
+function hidePricesNoteOfOther(pricedFor: string): void {
+  const note = document.getElementById("cartPricesNote");
+  if (note && note.dataset.country !== pricedFor) note.hidden = true;
 }
 
 /** The cart state a check's discounts priced: what the server prices them from (never the page's own prices or names). */
@@ -1392,6 +1420,7 @@ async function runCartCheck(renderUnchanged: boolean, quoteAgain: boolean, { att
   const attributesInput = document.getElementById("attributesInput") as HTMLInputElement | null;
   if (attributesInput) attributesInput.value = JSON.stringify(attributes);
   const payloadItems = body.items;
+  const pricedFor = pricedForOf(body);
   const delivery = JSON.stringify(cartValidationDeliveryPayload());
   const discountKey = pricedCodes ? cartDiscountKey(body) : null;
   if (discountKey) claimCartCheckDiscount(discountKey);
@@ -1464,13 +1493,16 @@ async function runCartCheck(renderUnchanged: boolean, quoteAgain: boolean, { att
     const pricedBefore = pricedLines();
     const rawIssues = json?.data?.issues ?? json?.details?.itemIssues ?? [];
     let issues = Array.isArray(rawIssues) ? rawIssues : [];
-    // A cart moved to a market in another currency takes its new prices at once,
-    // and is checked again so its lines' add-ons come back in that currency.
+    // A cart moved to another country takes its new prices at once,
+    // and is checked again so its lines' add-ons come back with them.
     let revalidate = false;
     if (response.ok && json?.success && json.data) {
       isApplyingCartSnapshot = true;
       try {
-        ({ issues, revalidate } = repriceCartForCurrency(json.data, issues));
+        const repriced = repriceCartForMarket(json.data, issues, pricedFor);
+        ({ issues, revalidate } = repriced);
+        hidePricesNoteOfOther(pricedFor);
+        if (repriced.moved) sayPricesMoved(pricedFor);
         // Discounts priced in the old currency say nothing about these lines.
         if (revalidate) latestDiscountFacts = null;
       } finally {
@@ -1509,7 +1541,7 @@ async function runCartCheck(renderUnchanged: boolean, quoteAgain: boolean, { att
     setCartValidationIssues(issues, cartStore.get().items, summaryMessage);
     const deliveryRateRefused =
       !response.ok && issues.length === 0 && isDeliveryRateUnavailable(json);
-    if (deliveryRateRefused) rejectDeliveryRate(refusedDeliveryRates(json), refusedForItems(json));
+    if (deliveryRateRefused) rejectDeliveryRate((body as { shippingMethodId?: string }).shippingMethodId, refusedDeliveryRates(json), refusedForItems(json));
     const locationGone = !response.ok && issues.length === 0 ? unavailableDeliveryLocation(json) : null;
     if (locationGone) rejectDeliveryLocation(locationGone);
     if (!response.ok || !json?.success) {
@@ -1550,8 +1582,8 @@ async function runCartCheck(renderUnchanged: boolean, quoteAgain: boolean, { att
     if (!response.ok || !json?.success) {
       return false;
     }
-    // The lines now carry the new currency's prices: this check prices their add-ons.
-    if (revalidate) return validateCartSnapshot({ renderUnchanged: false });
+    // The lines now carry the new country's prices: this check prices their add-ons and discounts, and both are drawn.
+    if (revalidate) return validateCartSnapshot({ renderUnchanged: true });
 
     return accepted;
   } catch (error) {
@@ -1582,6 +1614,12 @@ function scheduleCartValidation() {
     cartValidationTimer = null;
     void validateCartSnapshot({ renderUnchanged: false });
   }, 350);
+}
+
+/** The cart is checked once the buyer comes back to this tab. */
+function checkOnReturn(signal: AbortSignal): void {
+  window.removeEventListener("focus", scheduleCartValidation);
+  window.addEventListener("focus", scheduleCartValidation, { once: true, signal });
 }
 
 function renderIssueAction(
@@ -1769,7 +1807,7 @@ async function refreshTotals() {
     }
     writeReviewedCheckoutQuote(quote);
     setQuoteRuleErrors([]);
-    // The address moved the cart to another market: the check brings its lines and discounts into the quote's currency.
+    // The address moved the cart to another market: the check brings its lines and discounts into the quote's prices.
     if (quote.currencyCode !== cartCurrencyCode()) scheduleCartValidation();
     renderAuthoritativeCartQuote(quote, elements);
     // Who can pay is the quote's answer: the message and the button say it now.
@@ -1795,7 +1833,7 @@ async function refreshTotals() {
     }
     // A store app's rule is said at its line or above the checkout action.
     if (rulesRefused) setQuoteRuleErrors(error.ruleErrors);
-    if (rateRefused) rejectDeliveryRate(error.shippingRates ?? null, error.forItems ?? null);
+    if (rateRefused) rejectDeliveryRate(quoteInput.shippingMethodId, error.shippingRates ?? null, error.forItems ?? null);
     if (locationGone) rejectDeliveryLocation(error.field);
     await renderEstimate(cartChanged || rulesRefused || rateRefused || locationGone ? "" : activeCheckoutCopy().taxVerificationFailedText);
     updateCheckoutButtonState();
@@ -2387,18 +2425,23 @@ export async function initCartFunctionality() {
       cartSubscriptionIsLive = true;
       return;
     }
-    if (isApplyingCartSnapshot) return;
     const itemsJson = JSON.stringify(state.items);
     const itemsChanged = itemsJson !== lastItemsJson;
+    // A check's own prices are what is known too: another tab putting its own back is then a change.
     lastItemsJson = itemsJson;
+    if (isApplyingCartSnapshot) return;
     if (itemsChanged) changesSinceTotal += 1;
-    void renderCartItems();
+    // Two tabs may stand in two countries: only the one the buyer is in prices the cart they share, or each
+    // answer would wake the other for ever. This one shows the lines, and asks once the buyer is back.
+    const waits = cartFollowsAnotherTab() && !document.hasFocus();
+    void renderCartItems(!waits);
     updateCheckoutButtonState();
     handleAbandonedCheckout();
     // A code change only needs a new quote; stock needs checking only when lines change.
     if (itemsChanged) {
       clearDiscountMessageForCartChange();
-      scheduleCartValidation();
+      if (waits) checkOnReturn(runtimeSignal);
+      else scheduleCartValidation();
     }
   });
 

@@ -24,7 +24,7 @@ import {
 } from "../agent-access/dispatch";
 import { writeAgentAuditEvent } from "../agent-access/audit";
 import type { PluginPrincipal } from "../agent-access/types";
-import { authorizePluginOperation, pluginWithinRate, principalForOperation, resolvePluginPrincipal } from "./authority";
+import { authorizePluginOperation, lentRightsMetadata, pluginWithinRate, principalForOperation, resolvePluginPrincipal } from "./authority";
 import { projectOperationResponse } from "./protected-response";
 import { MAX_PROJECTION_DEPTH, SchemaProjectionDepthError } from "@scalius/shared/schema-projection";
 import { IDEMPOTENCY_KEY_PATTERN } from "../routes/admin/idempotency";
@@ -123,7 +123,7 @@ function createPluginDispatchAuthority(db: Database): OperationDispatchAuthority
       resource: "dashboard",
       pluginId: principal.pluginId,
     }),
-    auditMetadata: ({ lent }): Record<string, string> => (lent?.used.size ? { appRights: [...lent.used].sort().join(",") } : {}),
+    auditMetadata: lentRightsMetadata,
     writeAudit: (event) => writeAgentAuditEvent(db, event),
   };
 }

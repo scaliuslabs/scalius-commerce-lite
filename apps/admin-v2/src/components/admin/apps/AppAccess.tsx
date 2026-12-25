@@ -242,6 +242,9 @@ export function AppAccess({ app, consent }: { app: AppDetail; consent?: ReactNod
             </li>
           );
         })}
+        {app.rights.filter((right) => right.holders > 0 && lentScopes.some((lent) => lent.startsWith(`${right.id}.`) && isNew("lentScopes", lent))).map((right) => (
+          <li key={`held:${right.id}`} className="text-body font-medium">{t("lentHeld", { count: right.holders, right: right.name })}</li>
+        ))}
         <li className="text-caption text-muted-foreground">{t("access_rights_help")}</li>
       </Section>,
     );

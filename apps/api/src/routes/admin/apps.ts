@@ -120,6 +120,8 @@ import { registerRemovedAppDataRoutes } from "./apps-removed-data";
 import { registerFunctionOrderRoutes } from "./apps-function-order";
 import { registerAppScreenRoutes } from "./apps-screens";
 import { registerAppUploadRoutes } from "./apps-uploads";
+import { appPermission } from "@scalius/core/auth/rbac/app-rights";
+import { countPermissionHolders } from "@scalius/core/auth/rbac/helpers";
 import { PERMISSIONS } from "@scalius/core/auth/rbac/permissions";
 import { ANY_STAFF } from "@scalius/core/auth/rbac/route-permissions/shared";
 
@@ -306,6 +308,12 @@ const appProviderEntrySchema = z.object({
   icon: z.string().nullable().openapi({ description: "Same-origin address of the provider's own mark, else the app's icon." }),
 }).openapi("AppProviderEntry");
 
+const rightHeldSchema = z.object({
+  id: z.string(),
+  name: z.string(),
+  holders: z.number().int().openapi({ description: "How many people hold it by name now: what it is approved to lend comes to them at once." }),
+});
+
 /** One part of the app a merchant turns on by itself (`manifest.features`). */
 const appFeatureSchema = z.object({
   id: z.string(),
@@ -315,7 +323,7 @@ const appFeatureSchema = z.object({
   recommended: z.boolean().openapi({ description: "Suggested during setup; it still starts off." }),
   request: z.object({
     scopes: z.array(scopeRowSchema).openapi({ description: "Store access this feature adds, for its consent dialog." }),
-    lentScopes: z.array(z.object({ right: z.object({ id: z.string(), name: z.string() }), scope: z.enum(PLUGIN_SCOPE_NAMES) }))
+    lentScopes: z.array(z.object({ right: rightHeldSchema, scope: z.enum(PLUGIN_SCOPE_NAMES) }))
       .openapi({ description: "Scopes of this feature that rights of the app lend, approved with it." }),
     allowedHosts: z.array(z.string()).openapi({ description: "Outside services this feature talks to." }),
     providers: z.array(z.object({ id: z.string(), kind: z.enum(PROVIDER_KINDS), name: z.string(), icon: z.string().nullable() })),
@@ -357,7 +365,7 @@ const appDetailSchema = appSummarySchema.extend({
   added: grantSchema.openapi({ description: "What the request adds to the approved grant (everything before the first approval)." }),
   goneEvents: z.array(z.string()).openapi({ description: "Events the app lists that the platform no longer sends: the rest of the app runs." }),
   peopleAtMessageLimit: z.number().int().openapi({ description: "People this app sent the most messages it may send one person in the last 24 hours (marketing has its own limit). It reads that it may go on later." }),
-  rights: z.array(z.object({ id: z.string(), name: z.string() })).openapi({ description: "The app's own rights a role may hold (dashboard.team.permissions.list has each with what it lends); `request.lentScopes` names them by id." }),
+  rights: z.array(rightHeldSchema).openapi({ description: "The app's own rights a role may hold (dashboard.team.permissions.list has each with what it lends); `request.lentScopes` names them by id." }),
   requiredQuestions: z.array(z.object({ id: z.string(), label: z.string() })).openapi({ description: "The questions of `request.requiredQuestions` with the words buyers see." }),
   checkoutContinues: z.array(z.object({
     point: z.enum(PLUGIN_FUNCTION_POINTS),
@@ -595,20 +603,27 @@ function runtimeAvailable(c: Context<{ Bindings: Env }>, installation: PluginIns
   return liveInstalls(c);
 }
 
+/** The declared rights in the reader's words, with how many people hold each: read only for an approved app that lends something. */
+async function heldRights(db: Database, installation: PluginInstallation, reader: string | null) {
+  const rights = rightsFor(installation.declaredManifest, reader);
+  const holders = installation.grant && rights.some((right) => right.lends)
+    ? await countPermissionHolders(db, appPermission(installation.pluginId)) : new Map<string, number>();
+  return rights.map((right) => ({ ...right, holders: holders.get(appPermission(installation.pluginId, right.id)) ?? 0 }));
+}
+
 /** Each declared feature with its state and what turning it on asks for. */
-async function featureRows(installation: PluginInstallation, reader: string | null) {
+async function featureRows(installation: PluginInstallation, rights: Awaited<ReturnType<typeof heldRights>>, reader: string | null) {
   const declared = installation.declaredManifest;
   const owners = pluginFeatureOwners(declared);
   const owned = (map: Map<string, string>, id: string) => [...map].filter(([, owner]) => owner === id).map(([key]) => key);
   const pageIds = new Set(declared.admin.pages.map((page) => page.id));
   // A right may lend a scope only this feature brings: that is approved with it, so its dialog lists it.
-  const rights = rightsFor(declared, reader);
   const lentWith = (id: string) => {
     const without = pluginGrantRequest(declared, installation.features.filter((feature) => feature !== id)).lentScopes;
     const lent = pluginGrantRequest(declared, [...installation.features, id]).lentScopes;
-    return rights.flatMap(({ id: right, name, lends = [] }) => lends
+    return rights.flatMap(({ id: right, name, holders, lends = [] }) => lends
       .filter((scope) => lent.includes(pluginLentScopeKey(right, scope)) && !without.includes(pluginLentScopeKey(right, scope)))
-      .map((scope) => ({ right: { id: right, name }, scope })));
+      .map((scope) => ({ right: { id: right, name, holders }, scope })));
   };
   return Promise.all(declared.features.map(async (feature) => {
     const enabled = installation.features.includes(feature.id);
@@ -649,6 +664,7 @@ async function detail(c: Context<{ Bindings: Env }>, installation: PluginInstall
   const reader = staffLanguage(c.req.raw);
   // What approval would approve: blockings the store turned off are given back only by the store.
   const request = pluginApprovableRequest(installation, installation.features);
+  const rights = await heldRights(db, installation, reader);
   const described = describePluginSettings(installation);
   const caps = storeLimits().plugins;
   const [approver, lastRuns, scopes, registrySettings, features, uses, connections, usage, circuits, refusing, peopleAtMessageLimit] = await Promise.all([
@@ -658,7 +674,7 @@ async function detail(c: Context<{ Bindings: Env }>, installation: PluginInstall
     latestPluginCronRuns(db, installation.pluginId, manifest.cron.map((job) => job.name)),
     scopeRows(request.scopes, reader),
     installation.signerKeyId ? pluginRegistrySettingsDocument.read(db) : Promise.resolve({ registries: [], trustedKeys: [] }),
-    featureRows(installation, reader),
+    featureRows(installation, rights, reader),
     providerUse(db, [installation]),
     providerConnections(db, installation, manifest.providers, reader),
     themeUsage(db, installation, reader),
@@ -679,7 +695,7 @@ async function detail(c: Context<{ Bindings: Env }>, installation: PluginInstall
     added: pluginGrantAdditions(installation.grant, request),
     goneEvents: goneEventsOf(installation.declaredManifest),
     peopleAtMessageLimit,
-    rights: rightsFor(installation.declaredManifest, reader).map(({ id, name }) => ({ id, name })),
+    rights: rights.map(({ id, name, holders }) => ({ id, name, holders })),
     requiredQuestions: pluginRequiredQuestions(installation.declaredManifest),
     checkoutContinues: installation.checkoutContinues.map((entry) => ({ point: entry.point, at: new Date(entry.at * 1000).toISOString() })),
     scopes,
@@ -1341,7 +1357,7 @@ const featuresListRoute = createRoute({
 
 app.openapi(featuresListRoute, async (c) => {
   const installation = await loadApp(c, c.req.valid("param").id);
-  return ok(c, { revision: installation.revision, status: installation.status, features: await featureRows(installation, staffLanguage(c.req.raw)) });
+  return ok(c, { revision: installation.revision, status: installation.status, features: await featureRows(installation, await heldRights(c.get("db"), installation, staffLanguage(c.req.raw)), staffLanguage(c.req.raw)) });
 });
 
 const featureEnableRoute = createRoute({

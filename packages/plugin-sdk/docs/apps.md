@@ -194,6 +194,7 @@ admin: { screens: [{ id: "till", title: "Till", rights: ["sell"] }] },
 - `lends` names scopes of yours. For a person given that right by name, your admin routes may use them also where the person may not in the dashboard: the cashier's sale is placed, and the dashboard's orders stay closed to them. The merchant reads each beside the right and a Super Admin approves it; an update that lends more waits for that approval. Without `lends`, a route never does more than its person may.
 - Everything the person's rights lend is there in every route of yours they open. A buyer's name, email, phone and street in an answer that only lending opened read `null` unless you lend that contact scope too.
 - Staff who may use every app have every right, and are lent nothing: they do what they may do themselves.
+- `ctx.api`, `ctx.orders`, `ctx.timeline`, `ctx.customers` and `ctx.messaging` ask at each call what the person may do now. A right taken away in the middle of a run ends it there, so send what belongs together in one call.
 - A right your update drops is taken from everyone who had it. Bring it back under the same id and nobody has it until the merchant ticks it again; a new `name` keeps the ticks.
 - Cron, events and jobs have no person, so no rights. A job a route starts runs with all your app was granted: check the right before you start it.
 - Say each right's name and description in the merchant's languages: `translations.<tag>.rights.<id>`.

@@ -6,7 +6,7 @@ import { AdminNavigationProgress } from "@/components/admin/layout/AdminNavigati
 import { GlobalSearch } from "@/components/admin/layout/GlobalSearch";
 import { ShellProvider } from "@/components/admin/layout/shell";
 import { SETTINGS_ITEM, visibleNav } from "@/components/admin/layout/AdminNav";
-import { opensApps, useAppNavPages } from "@/components/admin/apps/ui/surfaces";
+import { opensApps, useAppNavPages } from "@/components/admin/apps/ui/nav-pages";
 import { PermissionProvider } from "@/contexts/PermissionContext";
 import { DeferredToaster } from "@/components/ui/deferred-toaster";
 import { setCreateDraftAccount } from "~/lib/create-draft-account";

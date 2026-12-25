@@ -54,7 +54,7 @@ import {
 import { useAppMutationResult } from "./AppDialogs";
 import { AppIcon } from "./AppIcon";
 import { AppSettingControl, settingFieldId, type AppSettingsDraftApi } from "./AppSettingsForm";
-import { appPagePath } from "./ui/surfaces";
+import { appPagePath } from "./ui/nav-pages";
 import { useCommand } from "~/lib/use-command";
 import { turnOnRefusalText } from "~/i18n/service-answers";
 import { getServerFnError } from "~/lib/api-helpers";
@@ -117,6 +117,7 @@ export function FeatureAccess({ feature }: { feature: AppFeature }) {
     ...(request.lentScopes ?? []).map(({ right, scope }) => ({ key: `lent:${right.id}.${scope}`, content: (
       <span className="flex flex-col gap-0.5">
         <span>{apps("lentScope", { right: right.name, access: request.scopes.find((each) => each.name === scope)?.label ?? scope })}</span>
+        {right.holders > 0 ? <span className="font-medium">{apps("lentHeld", { count: right.holders, right: right.name })}</span> : null}
         <span className="text-muted-foreground">{apps("access_rights_help")}</span>
       </span>
     ) })),

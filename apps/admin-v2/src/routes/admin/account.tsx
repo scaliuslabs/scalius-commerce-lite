@@ -1,7 +1,7 @@
 import { createFileRoute, redirect } from "@tanstack/react-router";
 import { isCameraDocumentPath } from "@scalius/shared/scanner-auth";
 import { firstAppPage } from "~/components/admin/apps/first-app-page";
-import { opensApps } from "~/components/admin/apps/ui/surfaces";
+import { opensApps } from "~/components/admin/apps/ui/nav-pages";
 import { useSuspenseQuery } from "@tanstack/react-query";
 import { ProfileHeader } from "~/components/admin/account-settings/ProfileHeader";
 import { ChangePasswordForm } from "~/components/admin/account-settings/ChangePasswordForm";
