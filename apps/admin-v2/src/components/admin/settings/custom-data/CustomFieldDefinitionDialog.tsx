@@ -34,6 +34,7 @@ import { Button } from "~/components/ui/button";
 import { Checkbox } from "~/components/ui/checkbox";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "~/components/ui/dialog";
 import { Input } from "~/components/ui/input";
+import { NumberTextInput } from "~/components/ui/number-input";
 import { Label } from "~/components/ui/label";
 import { SearchableSelect } from "~/components/ui/searchable-select";
 import { Textarea } from "~/components/ui/textarea";
@@ -283,18 +284,18 @@ export function CustomFieldDefinitionDialog({ ownerType, definition, open, onOpe
     const id = `custom-field-definition-${side}`;
     const label = boundKind === "length" ? (side === "min" ? "minLength" : "maxLength") : (side === "min" ? "minValue" : "maxValue");
     const item = customFieldItemType(type);
-    const inputType = boundKind === "length" ? "text" : item === "date" ? "date" : item === "date_time" ? "datetime-local" : "text";
+    const dates = boundKind !== "length" && (item === "date" || item === "date_time");
+    const common = {
+      id,
+      value: draft[side],
+      "aria-invalid": errors[side] || errors.range ? true : undefined,
+      "aria-describedby": errors.range ? RANGE_ERROR_ID : undefined,
+    };
     return (
       <Field id={id} label={t(label)} error={errors[side]}>
-        <Input
-          id={id}
-          type={inputType}
-          inputMode={boundKind === "length" || item === "integer" ? "numeric" : item === "decimal" || item === "money" ? "decimal" : undefined}
-          value={draft[side]}
-          aria-invalid={errors[side] || errors.range ? true : undefined}
-          aria-describedby={errors.range ? RANGE_ERROR_ID : undefined}
-          onChange={(event) => set(side, event.target.value)}
-        />
+        {dates
+          ? <Input {...common} type={item === "date" ? "date" : "datetime-local"} onChange={(event) => set(side, event.target.value)} />
+          : <NumberTextInput {...common} integer={boundKind === "length" || item === "integer"} onValueChange={(value) => set(side, value)} />}
       </Field>
     );
   };

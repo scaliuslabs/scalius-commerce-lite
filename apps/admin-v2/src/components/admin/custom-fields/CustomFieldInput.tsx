@@ -18,6 +18,7 @@ import { MediaManager } from "~/components/admin/media-manager";
 import { MoneyInput } from "~/components/admin/shared/MoneyInput";
 import { Button } from "~/components/ui/button";
 import { Input } from "~/components/ui/input";
+import { NumberTextInput } from "~/components/ui/number-input";
 import { DateInput } from "~/components/ui/date-input";
 import { SearchableSelect, type SearchableSelectLoader } from "~/components/ui/searchable-select";
 import { Textarea } from "~/components/ui/textarea";
@@ -177,9 +178,8 @@ function ItemInput(props: ItemProps) {
         />
       );
     case "integer":
-      return text({ inputMode: "numeric", autoComplete: "off" });
     case "decimal":
-      return text({ inputMode: "decimal", autoComplete: "off" });
+      return <NumberTextInput {...common} integer={item === "integer"} value={props.value} onValueChange={props.onChange} />;
     case "money":
       return (
         <MoneyInput
