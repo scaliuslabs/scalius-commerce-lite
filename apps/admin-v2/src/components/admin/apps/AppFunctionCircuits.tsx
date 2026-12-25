@@ -9,6 +9,9 @@
 // the check; the function keeps running as an optional one) or pause the
 // app. One that failed only once or twice gets a milder note. A point the
 // store let checkout continue past is listed with the way back (Super Admin).
+// An optional function whose answers the store cannot use (`invalid_answer`)
+// says what buyers go without and that the app needs an update, from its
+// first such answer, open circuit or not.
 // An app whose cart rule refuses every recent checkout (a delivery-slot app
 // with no open slot) answers fine, so its circuit stays closed: it gets its
 // own danger alert, with the app's latest words to buyers.
@@ -43,6 +46,17 @@ const FAILURE_KEYS: Record<string, FailureKey> = {
   could_not_run: "failure_could_not_run",
 };
 
+type UnusedTitleKey = Extract<InstalledAppsMessageKey, `unusedTitle_${string}`>;
+const UNUSED_TITLES: Record<string, UnusedTitleKey> = {
+  "cart.transform": "unusedTitle_cart_transform",
+  "cart.line_prices": "unusedTitle_cart_line_prices",
+  "cart.validate": "unusedTitle_cart_validate",
+  "checkout.discounts": "unusedTitle_checkout_discounts",
+  "checkout.shipping_rates": "unusedTitle_checkout_shipping_rates",
+  "checkout.payment_methods": "unusedTitle_checkout_payment_methods",
+  "buyer.ui": "unusedTitle_buyer_ui",
+};
+
 export function AppFunctionCircuits({ app, canManage = false, isSuperAdmin = false, onPause }: {
   app: Pick<AppDetail, "id" | "name" | "revision" | "status" | "functionCircuits" | "refusing" | "checkoutContinues">;
   canManage?: boolean;
@@ -55,7 +69,9 @@ export function AppFunctionCircuits({ app, canManage = false, isSuperAdmin = fal
   const failing = (refusing?.failing === true || refusing?.failedOnce === true) && refusing.point ? refusing : null;
   const continues = app.checkoutContinues ?? [];
   // A failing blocking function has its own alert, which says more than its circuit's.
-  const open = (app.functionCircuits ?? []).filter((circuit) => circuit.open && circuit.point !== failing?.point);
+  const circuits = (app.functionCircuits ?? []).filter((circuit) => circuit.point !== failing?.point);
+  const unused = circuits.filter((circuit) => !circuit.blocking && circuit.failure === "invalid_answer" && UNUSED_TITLES[circuit.point]);
+  const open = circuits.filter((circuit) => circuit.open && !unused.includes(circuit));
   const result = useAppMutationResult(app);
   const blocking = useCommand({
     mutationFn: ({ point, block }: { point: AppFunctionPoint; block: boolean }) => setAppFunctionBlocking(app, point, block),
@@ -68,7 +84,7 @@ export function AppFunctionCircuits({ app, canManage = false, isSuperAdmin = fal
       setConfirming(null);
     },
   });
-  if (open.length === 0 && !refusing && continues.length === 0) return null;
+  if (open.length === 0 && unused.length === 0 && !refusing && continues.length === 0) return null;
   const how = (failure: string | undefined) => t(FAILURE_KEYS[failure ?? ""] ?? "failure_unknown");
   return (
     <>
@@ -120,6 +136,13 @@ export function AppFunctionCircuits({ app, canManage = false, isSuperAdmin = fal
           </AlertDescription>
         </Alert>
       ) : null}
+      {unused.map((circuit) => (
+        <Alert key={circuit.point} variant="warning" data-testid="app-answers-unused">
+          <TriangleAlert aria-hidden="true" />
+          <AlertTitle>{t(UNUSED_TITLES[circuit.point]!, { app: app.name })}</AlertTitle>
+          <AlertDescription>{t("unusedBody", { time: formatWhen(circuit.since) ?? "—" })}</AlertDescription>
+        </Alert>
+      ))}
       {open.map((circuit) => {
         const time = formatWhen(circuit.openUntil) ?? "—";
         // The function point as code, wherever the language puts it.

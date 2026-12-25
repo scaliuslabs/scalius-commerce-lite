@@ -22,6 +22,7 @@
  *   node scripts/deploy.mjs --capacity standard  # a host that allows more than the smallest (docs/HOSTING.md): its CPU
  *     limit, larger limits (packages/shared/src/capacity.ts) and live installs; also SCALIUS_CAPACITY=standard. The default is small
  *   node scripts/deploy.mjs --capacity standard --no-live-installs # apps arrive only by a deploy
+ *   node scripts/deploy.mjs --lower-capacity               # a store above small becomes small; refused without it
  *   node scripts/deploy.mjs --only api --wrangler-config path/to/wrangler.jsonc
  *     --health-only # isolated custom config: verify deployment + /health, not production bindings
  *   node scripts/deploy.mjs --migrate-only --yes # apply remote D1 migrations (pre-flight and recovery point, no freeze)
@@ -64,7 +65,7 @@ import { fileURLToPath, pathToFileURL } from "url";
 import { getArgValue, resolvePnpmExecutable, shellQuote } from "./dev-local-utils.mjs";
 import { readLockfile } from "./plugin-build.mjs";
 import { apiWranglerConfig } from "./plugins.mjs";
-import { isCommittedHost, renamedOption, resolveHost, withHost } from "./capacity.mjs";
+import { capacityDrop, customHost, isCommittedHost, renamedOption, resolveHost, servingCpuMs, withHost } from "./capacity.mjs";
 import { splitConfigPath } from "./split-api-bundle.mjs";
 import { readHiddenLine } from "./hidden-line.mjs";
 import { readinessChecksOf, readinessHeaders, readinessOperatorToken, readinessSummary } from "./readiness-operator.mjs";
@@ -102,7 +103,7 @@ const __dirname = dirname(fileURLToPath(import.meta.url));
 const root = resolve(__dirname, "..");
 const apiDir = resolve(root, "apps", "api");
 const DEPLOY_FLAGS = new Set([
-  "--migrate-only", "--local", "--dry-run", "--skip-verified", "--health-only", "--no-live-installs",
+  "--migrate-only", "--local", "--dry-run", "--skip-verified", "--health-only", "--no-live-installs", "--lower-capacity",
   "--resume-frozen", "--check-upgrade", "--rollback", "--yes", "--allow-dirty", "--help", "-h",
 ]);
 const DEPLOY_VALUE_FLAGS = new Set([
@@ -1567,6 +1568,22 @@ function readServingVersion(selector, cwd) {
   }
 }
 
+/** The Wrangler flags that name one of the two Workers, from apps/api. */
+function workerSelector(worker, apiConfigFlag) {
+  return worker === "api" ? apiConfigFlag : ` --name ${shellQuote(readJsoncFile(storefrontWranglerConfigPath).name ?? "scalius-storefront")}`;
+}
+
+/** The CPU limit of what serves one of the two Workers (undefined: it could not be read). */
+function readServingCpuMs(worker, apiConfigFlag) {
+  return servingCpuMs((command) => {
+    try {
+      return { ok: true, output: execSync(`${pnpm} exec wrangler ${command}${workerSelector(worker, apiConfigFlag)}`, { cwd: apiDir, encoding: "utf8", stdio: "pipe" }) };
+    } catch (error) {
+      return { ok: false, output: `${error.stdout ?? ""}${error.stderr ?? ""}` };
+    }
+  });
+}
+
 /** A command line of this script that can be pasted into a shell. */
 const deployCommand = (argv) => `node scripts/deploy.mjs ${argv.map((arg) => (/^[\w@%+=:,./-]+$/.test(arg) ? arg : shellQuote(arg))).join(" ")}`;
 
@@ -1575,7 +1592,7 @@ export function storefrontOnlyCommand(argv, account = null) {
   const kept = [];
   for (const [index, arg] of argv.entries()) {
     if (["--capacity", "--host", "--api-url", "--storefront-url", "--account"].includes(arg)) kept.push(arg, argv[index + 1]);
-    else if (["--no-live-installs", "--allow-dirty"].includes(arg)) kept.push(arg);
+    else if (["--no-live-installs", "--lower-capacity", "--allow-dirty"].includes(arg)) kept.push(arg);
   }
   if (account && !kept.includes("--account")) kept.push("--account", account);
   return deployCommand(["--only", "storefront", ...kept, "--yes"]);
@@ -1596,9 +1613,7 @@ function printDeployPlan({
   const storefrontName = readJsoncFile(storefrontWranglerConfigPath).name ?? "scalius-storefront";
   for (const worker of workers) {
     const name = worker === "api" ? apiName : storefrontName;
-    const serving = worker === "api"
-      ? readServingVersion(apiConfigFlag, apiDir)
-      : readServingVersion(` --name ${shellQuote(storefrontName)}`, apiDir);
+    const serving = readServingVersion(workerSelector(worker, apiConfigFlag), apiDir);
     const now = serving.id ? `${serving.id} serves, ${serving.tag ? `tagged ${serving.tag}` : "untagged"}` : "serving version unknown";
     console.log(`  Worker ${worker}: ${name} (${now})`);
   }
@@ -1698,16 +1713,16 @@ export async function main() {
   let host;
   try {
     host = resolveHost({ args, lockfile: readLockfile() });
+    if (customWranglerConfigPath) {
+      if (!isCommittedHost(host)) throw new Error("--capacity and --host apply to the committed API config; set limits.cpu_ms, define.__SCALIUS_CAPACITY__, define.__SCALIUS_HOST__ and worker_loaders in the custom --wrangler-config instead.");
+      host = customHost(config);
+    }
   } catch (error) {
-    console.error(`✗ ${error.message}`);
-    process.exit(1);
-  }
-  if (!isCommittedHost(host) && customWranglerConfigPath) {
-    console.error("✗ --capacity and --host apply to the committed API config; set limits.cpu_ms, define.__SCALIUS_CAPACITY__, define.__SCALIUS_HOST__ and worker_loaders in the custom --wrangler-config instead.");
+    console.error(`✗ ${error.message} Nothing was deployed.`);
     process.exit(1);
   }
   const apiDeployConfigPath = customWranglerConfigPath ?? (isCommittedHost(host) ? null : apiWranglerConfig(host));
-  if (!migrateOnly) console.log(`Capacity: ${host.capacity}${host.capacity === "small" ? " (the default; --capacity standard for a host that allows more)" : ""}; live installs ${host.liveInstalls ? "on" : "off"}`);
+  if (!migrateOnly) console.log(`Capacity: ${host.capacity}${host.capacity === "small" && !customWranglerConfigPath ? " (the default; --capacity standard for a host that allows more)" : ""}${customWranglerConfigPath ? " (from the custom Wrangler config)" : ""}; live installs ${host.liveInstalls ? "on" : "off"}`);
   if (apiDeployConfigPath && !customWranglerConfigPath) console.log(`Deploying the API with ${apiDeployConfigPath}`);
   if (customWranglerConfigPath && (requestedTarget !== "api" || migrateOnly)) {
     console.error("✗ --wrangler-config is supported only with --only api deploys.");
@@ -2063,16 +2078,28 @@ export async function main() {
     return;
   }
 
+  const workers = migrateOnly ? [] : requestedTarget ? [requestedTarget] : deployTargets;
+  /** A store never gets smaller by accident: a forgotten flag, a new shell, a config that lost a line. */
+  const refuseCapacityDrop = () => {
+    if (args.includes("--lower-capacity") || host.capacity !== "small") return;
+    const drops = workers.map((worker) => capacityDrop({ worker, host, cpuMs: readServingCpuMs(worker, apiConfigFlag) })).filter(Boolean);
+    if (drops.length === 0) return;
+    for (const drop of drops) console.error(`✗ ${drop}`);
+    console.error("  Nothing was changed.");
+    process.exit(1);
+  };
+
   if (changesCloudflare && !args.includes("--yes")) {
     printDeployPlan({
       account: resolveAccount(),
       host, migrateOnly, apiUrl, source,
-      workers: migrateOnly ? [] : requestedTarget ? [requestedTarget] : deployTargets,
+      workers,
       apiName: config.name ?? null,
       readsMigrations: guardsRemoteD1,
       d1Target, d1ConfigFlag, apiConfigFlag,
       allowDirty: args.includes("--allow-dirty"),
     });
+    refuseCapacityDrop();
     return;
   }
   if (changesCloudflare) {
@@ -2085,6 +2112,7 @@ export async function main() {
       console.log(`Source: ${describeDeploySource(source)}`);
     }
     requireAccount();
+    refuseCapacityDrop();
   }
 
   if (args.includes("--check-upgrade")) {

@@ -279,7 +279,7 @@ export function budgetsSource(report) {
   const block = (rows) => rows
     .map((row) => `    ${JSON.stringify(row.id)}: { ${fields(row)} },`)
     .join("\n");
-  return `export const BUDGETS: Record<Exclude<Capacity, "large">, Record<string, Budget>> = {\n  small: {\n${block(report.small)}\n  },\n  standard: {\n${block(report.standard)}\n  },\n};\n`;
+  return `export const BUDGETS: Record<Capacity, Record<string, Budget>> = {\n  small: {\n${block(report.small)}\n  },\n  standard: {\n${block(report.standard)}\n  },\n};\n`;
 }
 
 export function renderWorkerdTable(report) {

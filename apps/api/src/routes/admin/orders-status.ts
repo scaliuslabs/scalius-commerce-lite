@@ -51,7 +51,7 @@ import { sendOrderNotificationsForStatus } from "../../utils/order-notifications
 import { checkAndSyncShipmentStatus } from "./shipment-status-sync";
 import { requestCourierProviders } from "../../plugins/providers/courier";
 import { notificationSender } from "../../background/notification-sender";
-import { requestStaffId } from "./request-actor";
+import { requestStaffId, requireRecordPayment } from "./request-actor";
 import { principalBodyKey } from "./idempotency-key";
 import { minorMoney } from "@scalius/shared/money-field";
 
@@ -382,12 +382,8 @@ app.openapi(postCodRoute, async (c) => {
     const orderId = c.req.valid("param").id;
     const data = c.req.valid("json");
     // Collected cash is a recorded payment; a failed or returned delivery is an order edit.
-    const needed = data.action === "collected" ? PERMISSIONS.ORDERS_RECORD_PAYMENT : PERMISSIONS.ORDERS_EDIT;
-    if (!c.get("adminPermissions").has(needed)) {
-        throw new ForbiddenError(data.action === "collected"
-            ? "You don't have permission to record payments."
-            : "You don't have permission to edit orders.");
-    }
+    if (data.action === "collected") requireRecordPayment(c);
+    else if (!c.get("adminPermissions").has(PERMISSIONS.ORDERS_EDIT)) throw new ForbiddenError("You don't have permission to edit orders.");
     // Collected and returned write their timeline line and customer message
     // in the same batch as the cash or the status they announce.
     const result = await processCodAction(db, orderId, data, { actorId: actorIdOf(c) });

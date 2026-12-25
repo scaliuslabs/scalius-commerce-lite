@@ -3,7 +3,8 @@
 // the app (plugins/admin-request.ts), so route code never reads the request's
 // `user` to record who acted: an app is recorded as itself, never as that person (request-actor.test.ts holds every
 // route module of an app-available write to these helpers).
-import { ForbiddenError, UnauthorizedError } from "../../utils/api-error";
+import { PERMISSIONS } from "@scalius/core/auth/rbac/permissions";
+import { AppError, ForbiddenError, UnauthorizedError } from "../../utils/api-error";
 
 /** Any request context: these helpers read only its caller variables. */
 type RequestContext = { get(key: "user" | "pluginPrincipal"): unknown };
@@ -69,6 +70,21 @@ export function requireStoreOwner(c: RequestContext, message: string): { id: str
   const user = requestStaffUser(c);
   if (user?.isSuperAdmin !== true) throw new ForbiddenError(message);
   return user;
+}
+
+/**
+ * Recording money received, on whatever request carries it (a payment, an
+ * order placed as paid, a counter sale's tenders, cash taken at a hand-over,
+ * cash on delivery collected): the caller holds the right to record payments,
+ * an app by its `write_payments` scope.
+ */
+export function requireRecordPayment(c: { get(key: "adminPermissions" | "pluginPrincipal"): unknown }): void {
+  if ((c.get("adminPermissions") as ReadonlySet<string> | undefined)?.has(PERMISSIONS.ORDERS_RECORD_PAYMENT)) return;
+  const app = c.get("pluginPrincipal") as { operator?: unknown } | undefined;
+  if (app && !app.operator) throw new AppError(403, "app_scope_required", "Recording money received needs the write_payments scope, approved by the store's owner.");
+  throw new ForbiddenError(app
+    ? "Recording money received needs the app's write_payments scope and your own permission to record payments."
+    : "You don't have permission to record payments.");
 }
 
 /**

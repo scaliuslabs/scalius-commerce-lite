@@ -14,6 +14,7 @@ import { looksLikePlaceholderCredential } from "@scalius/shared/plugins/placehol
 import { qualifiedSettingLabel } from "@scalius/shared/plugins/settings-layout";
 import { validatePluginSettingValues } from "@scalius/shared/plugins/settings-schema";
 import type { PluginProviderDeclaration } from "@scalius/shared/plugins/providers";
+import { executionContextOf, type BackgroundCaller } from "../../background/after-response";
 import { BUNDLED_PLUGINS } from "../bundled.gen";
 import type { PluginHost } from "../host";
 import { canInstallLive } from "../loaders/sandbox-availability";
@@ -27,18 +28,13 @@ export interface AppProviderRuntime {
   canRun(installation: PluginInstallation): boolean;
 }
 
-/** A context for plugin work outside a Worker invocation (queues, scheduled jobs, tests). */
-function detachedExecutionContext(): ExecutionContext {
-  return {
-    waitUntil: (promise: Promise<unknown>) => void promise.catch(() => undefined),
-    passThroughOnException: () => undefined,
-    props: {},
-    exports: {},
-  } as unknown as ExecutionContext;
-}
-
-export function createAppProviderRuntime(options: { env: Env; db: Database; ctx?: ExecutionContext }): AppProviderRuntime {
-  const ctx = options.ctx ?? detachedExecutionContext();
+/**
+ * `ctx` is the invocation's own: its `exports` are what an added app's sandbox
+ * reaches the store through, so without them the app cannot run
+ * (`canInstallLive`) and its provider reads as not ready.
+ */
+export function createAppProviderRuntime(options: { env: Env; db: Database; ctx: ExecutionContext }): AppProviderRuntime {
+  const { ctx } = options;
   let host: Promise<PluginHost> | null = null;
   return {
     env: options.env,
@@ -63,17 +59,9 @@ export interface RequestLike {
   executionCtx?: unknown;
 }
 
-function executionContextOf(c: RequestLike): ExecutionContext | undefined {
-  try {
-    return c.executionCtx as ExecutionContext | undefined;
-  } catch {
-    return undefined;
-  }
-}
-
 /** The runtime app providers of one Hono request use (one plugin host per request). */
 export function requestProviderRuntime(c: RequestLike): AppProviderRuntime {
-  return createAppProviderRuntime({ env: c.env, db: c.get("db"), ctx: executionContextOf(c) });
+  return createAppProviderRuntime({ env: c.env, db: c.get("db"), ctx: executionContextOf(c as BackgroundCaller) });
 }
 
 /** What an app provider's saved settings allow, as every settings page and readiness check reads it. */
@@ -84,6 +72,8 @@ export interface AppProviderSettings {
   missingFields: string[];
   /** Secrets that could not be opened (key rotated or missing). Never call the provider then. */
   credentialErrors: string[];
+  /** One of those secrets was saved and cannot be opened any more (`credentialErrors` also counts placeholders). */
+  unreadableKey: boolean;
   /** From the provider's `environmentSetting` (else the app's `environment` setting): `sandbox` or `live`, when it has one. */
   environment: "test" | "live" | "unknown";
   /** Why the provider cannot be used, in the merchant's words. */
@@ -141,7 +131,7 @@ export async function readAppProviderSettings(
     ?? (!approved ? `Activate ${name} in Apps to use it.` : undefined)
     ?? (ownMissing.length > 0 ? setUp(ownMissing) : undefined)
     ?? (!runnable ? `${name} cannot run here: this store runs only built-in apps, and this one is not built in.` : undefined);
-  return { enabled: approved && runnable, missingFields, credentialErrors, environment, ...(blockedReason ? { blockedReason } : {}) };
+  return { enabled: approved && runnable, missingFields, credentialErrors, unreadableKey: unreadable.length > 0, environment, ...(blockedReason ? { blockedReason } : {}) };
 }
 
 /** Rejects when the signal aborts first: the kernel's deadline applies to app calls too. */
