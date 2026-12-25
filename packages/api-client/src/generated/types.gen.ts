@@ -590,7 +590,7 @@ export type StorefrontThemeDocument = {
             bindings?: StorefrontSettingBindings;
         };
         navigation: {
-            source: 'menu' | 'category-tree' | 'tree+menu';
+            source: 'menu+tree' | 'tree+menu' | 'menu' | 'category-tree';
             maxTopItems: number;
             linkBudget: number;
         };
@@ -973,7 +973,7 @@ export type StorefrontSectionList = Array<{
         look?: {
             placement?: 'top-start' | 'top' | 'top-end' | 'start' | 'center' | 'end' | 'bottom-start' | 'bottom' | 'bottom-end';
             words?: 'dark';
-            shade?: 'light' | 'strong';
+            shade?: 'none' | 'light' | 'strong';
             behind?: 'picture';
             height?: 'short' | 'tall';
         };
@@ -1177,7 +1177,7 @@ export type StorefrontSectionList = Array<{
         look?: {
             placement?: 'top-start' | 'top' | 'top-end' | 'start' | 'center' | 'end' | 'bottom-start' | 'bottom' | 'bottom-end';
             words?: 'dark';
-            shade?: 'light' | 'strong';
+            shade?: 'none' | 'light' | 'strong';
             behind?: 'picture';
             height?: 'short' | 'tall';
         };
@@ -5191,6 +5191,10 @@ export type OrderResource = {
         variantId: string | null;
         title: string | null;
         variantLabel: string | null;
+        buyer?: {
+            title: string;
+            variantLabel: string | null;
+        };
         sku: string | null;
         quantity: number;
         fulfilledQuantity: number;
@@ -8810,6 +8814,10 @@ export type AdminOrderLine = {
     productName: string | null;
     productImage: string | null;
     variantLabel: string | null;
+    /**
+     * The line as its buyer read it ("Blaue Decke (Blau / L)"), when the order was placed in another language; null where that is the merchant's name.
+     */
+    buyerName: string | null;
     inventoryTracked: boolean;
     unitPriceMinor: number | null;
     lineSubtotalMinor: number | null;
@@ -74994,6 +75002,7 @@ export type GetApiV1AdminSettingsNotificationChannelsResponses = {
                 }>;
             };
             pushProvider: string;
+            smsOffer: boolean;
             revision: number;
         };
     };
@@ -75145,6 +75154,7 @@ export type PutApiV1AdminSettingsNotificationChannelsResponses = {
                 }>;
             };
             pushProvider: string;
+            smsOffer: boolean;
             revision: number;
         };
     };
@@ -75294,6 +75304,7 @@ export type PutApiV1AdminSettingsNotificationChannelsAdminChannelsResponses = {
                 }>;
             };
             pushProvider: string;
+            smsOffer: boolean;
             revision: number;
         };
     };
@@ -77783,6 +77794,10 @@ export type GetApiV1AdminOrdersByIdInvoiceResponses = {
                     price: number;
                     productName: string | null;
                     variantLabel: string | null;
+                    /**
+                     * The names the buyer read, when not these (JSON: `name`, `label`): the buyer's copy prints them.
+                     */
+                    buyerText?: string;
                     unitPriceMinor: number | null;
                     lineSubtotalMinor: number | null;
                     discountAmountMinor: number | null;
@@ -78072,6 +78087,10 @@ export type PostApiV1AdminOrdersByIdInvoiceResponses = {
                     price: number;
                     productName: string | null;
                     variantLabel: string | null;
+                    /**
+                     * The names the buyer read, when not these (JSON: `name`, `label`): the buyer's copy prints them.
+                     */
+                    buyerText?: string;
                     unitPriceMinor: number | null;
                     lineSubtotalMinor: number | null;
                     discountAmountMinor: number | null;
@@ -82072,6 +82091,10 @@ export type GetApiV1AdminOrdersByIdItemsResponses = {
             productName: string | null;
             productImage: string | null;
             variantLabel: string | null;
+            /**
+             * The line as its buyer read it ("Blaue Decke (Blau / L)"), when the order was placed in another language; null where that is the merchant's name.
+             */
+            buyerName: string | null;
             inventoryTracked: boolean;
             unitPriceMinor: number | null;
             lineSubtotalMinor: number | null;

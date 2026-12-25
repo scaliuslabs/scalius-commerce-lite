@@ -1940,6 +1940,34 @@
       "when": 1798149600006,
       "tag": "0276_order_line_buyer_text",
       "breakpoints": true
+    },
+    {
+      "idx": 277,
+      "version": "6",
+      "when": 1798149600007,
+      "tag": "0277_erasure_clears_line_words",
+      "breakpoints": true
+    },
+    {
+      "idx": 278,
+      "version": "6",
+      "when": 1798149600008,
+      "tag": "0278_script_consent_type",
+      "breakpoints": true
+    },
+    {
+      "idx": 279,
+      "version": "6",
+      "when": 1798149600009,
+      "tag": "0279_opt_outs_by_contact",
+      "breakpoints": true
+    },
+    {
+      "idx": 280,
+      "version": "6",
+      "when": 1798149600010,
+      "tag": "0280_unconfirmed_phone_numbers",
+      "breakpoints": true
     }
   ]
 }
