@@ -71,6 +71,8 @@ export async function createPostgresStore(label: string) {
     RL_STANDARD: { limit: async () => ({ success: true }) },
     RL_STRICT: { limit: async () => ({ success: true }) },
     EMAIL: { send: async (message: unknown) => { emails.push(message); return { messageId: `m_${emails.length}` }; } },
+    // Files live outside the database: a bucket that holds none.
+    BUCKET: { get: async () => null, head: async () => null, put: async () => null, delete: async () => undefined, list: async () => ({ objects: [], truncated: false }) },
     SCALIUS_SECRET: STORE.masterSecret,
     CREDENTIAL_ENCRYPTION_KEY: btoa("0123456789abcdef0123456789abcdef"),
     CF_VERSION_METADATA: { id: "postgres-flows", tag: "", timestamp: "" },

@@ -1,11 +1,5 @@
 {
-  "postgres": {
-    "apps/api/src/background/catalog.test.ts": null,
-    "apps/api/src/popular-rows-read.test.ts": null,
-    "packages/core/src/modules/analytics/analytics-statement-size.test.ts": null,
-    "packages/core/src/modules/conversations/unread.d1.test.ts": null,
-    "packages/core/src/modules/store-transfer/store-transfer.d1.test.ts": null
-  },
+  "postgres": {},
   "turso": {
     "apps/api/src/agent-access/artifacts.d1.test.ts": null,
     "apps/api/src/agent-access/browser-handoffs.d1.test.ts": null,
