@@ -317,7 +317,7 @@ function withBlockList(section: Section, path: string, list: unknown[]): Section
 }
 
 /** A new block with its sample content (else its defaults, a slide's focal points centred), or null when the list is full or absent. */
-export function newBlock(section: Section, path: string, samples: StorefrontSampleRecords): unknown {
+function newBlock(section: Section, path: string, samples: StorefrontSampleRecords): unknown {
   if (section.type === "app") return null;
   const spec = blockListSpec(section.type, path, section.settings);
   if (!spec || !canAddBlock(section, path)) return null;
