@@ -197,7 +197,7 @@ function ScriptForm({ script, scripts, types }: {
         id="tracking-name"
         label={t("name")}
         help={t("nameHelp")}
-        error={entry.dirty && issue("name") ? t("nameTooShort") : null}
+        error={entry.dirty && issue("name") ? t("nameRequired") : null}
       >
         <Input
           id="tracking-name"

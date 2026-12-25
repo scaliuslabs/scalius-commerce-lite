@@ -9,6 +9,7 @@
 // change one at a time (`variants.create`, `variants.update`,
 // `variants.restore`, below) or many prices at once
 // (`dashboard.resources.variants.bulk_set_prices`).
+import { nameSchema } from "@scalius/shared/name";
 import { z } from "@hono/zod-openapi";
 import { createRoute } from "../../openapi/route";
 import { adminRouter } from "./admin-router";
@@ -101,7 +102,7 @@ const attributeValuesInput = z.array(z.object({
 }).strict()).max(MAX_PRODUCT_ATTRIBUTE_ASSIGNMENTS);
 
 const createBody = z.object({
-  name: z.string().trim().min(3).max(100),
+  name: nameSchema,
   description: z.string().min(10).nullable().optional(),
   slug: slug.optional().openapi({ description: "Omit to derive the web address from the name; a taken one gets a -2, -3… suffix." }),
   status: z.enum(["active", "draft"]).default("draft").openapi({ description: "An active product needs a price above 0 on every SKU." }),
@@ -316,7 +317,7 @@ app.openapi(createRoute({
 
 const updateBody = z.object({
   expectedRevision: z.number().int().positive().openapi({ description: "The product's `revision` you read; a product changed since is refused with 409 and nothing is saved." }),
-  name: z.string().trim().min(3).max(100).optional(),
+  name: nameSchema.optional(),
   description: z.string().min(10).nullable().optional(),
   slug: slug.optional(),
   status: z.enum(["active", "draft"]).optional().openapi({ description: "An active product needs a price above 0." }),

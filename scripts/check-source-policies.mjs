@@ -769,6 +769,13 @@ export const policies = [
     sample: 'const apiBaseUrl = process.env.LOCAL_API_BASE_URL || "http://localhost:8787";',
   },
   {
+    rule: "one character that is not a space is a name: a name or title takes nameSchema (@scalius/shared/name), or a minimum of 1",
+    why: "a minimum of two or three letters refuses whole words: বই, চা, ঘি, TV",
+    paths: ["apps/api/src", "apps/admin-v2/src", "packages/core/src", "packages/shared/src"],
+    forbid: [/\b(?:name|title)(?:Schema)?\s*[:=]\s*z\s*\.string\(\)(?:\s*\.trim\(\))?\s*\.min\((?!1\b)/i],
+    sample: "name: z.string().trim().min(3).max(100),",
+  },
+  {
     rule: "request-scoped state never lives in known module globals",
     why: "Workers reuse isolates across requests and merchants; cached auth/clients/URLs leak between them",
     paths: [

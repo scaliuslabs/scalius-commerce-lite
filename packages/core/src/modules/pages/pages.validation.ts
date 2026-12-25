@@ -2,6 +2,7 @@
 // Zod schemas for page create/update operations.
 // Imported by admin API routes and PageService.
 
+import { nameSchema } from "@scalius/shared/name";
 import { z } from "zod";
 import {
   isValidCanonicalPath,
@@ -81,7 +82,7 @@ export const pageFeaturedImageSchema = z
   .passthrough();
 
 const pageFieldSchemas = {
-  title: z.string().trim().min(3).max(100),
+  title: nameSchema,
   slug: contentSlugSchema,
   content: z.string(),
   excerpt: z.string().trim().max(500).nullable(),
