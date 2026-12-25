@@ -12,7 +12,7 @@ import type { DiscountInput, DiscountRecord, DiscountUpdateInput } from "~/lib/a
 import { getStoreTimeZone } from "~/lib/store-time-zone";
 import { storeInstant, storeWallTime } from "~/lib/store-wall-time";
 import type { DiscountType } from "./discount-kinds";
-import { PROMOTION_BUY_LIMIT_FIELDS, PROMOTION_LIMIT_FIELDS } from "@scalius/core/modules/promotions/browser";
+import { PROMOTION_BUY_LIMIT_FIELDS, PROMOTION_LIMIT_FIELDS } from "@scalius/shared/promotion-limits";
 
 export type DiscountClass = "product" | "order" | "shipping";
 export type ScopeKind = "products" | "collections";
