@@ -10,7 +10,6 @@
  * deep inside a test.
  */
 import { onTextEdit } from "@/lib/text-edits";
-import { checkoutText } from "@/lib/checkout-text";
 import { readFileSync } from "node:fs";
 import ts from "typescript";
 
@@ -132,7 +131,6 @@ const realImports: Record<string, unknown> = {
   enhanceShippingMethods,
   fetchDeliveryRates,
   findNamedCheckoutControl,
-  checkoutText,
   buyerUiDrawn,
   buyerUiPending,
   formatMoney,

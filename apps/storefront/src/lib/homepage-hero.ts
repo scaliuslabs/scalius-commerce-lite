@@ -131,9 +131,12 @@ export function resolveHomepageHero(
     const phoneImage = slide.phoneImage ? media(slide.phoneImage) : null;
     // A named product fills the slide's blank heading and link, and adds its price.
     const named = slide.product ? product(slide.product) : null;
+    const heading = slide.heading || named?.name;
     const shared = {
       title: slide.alt,
-      heading: slide.heading || named?.name || "",
+      // Small words with no heading under them are the heading (`storefrontSectionHeaded`, a slide's own).
+      heading: heading || slide.eyebrow || "",
+      ...(heading && slide.eyebrow ? { eyebrow: slide.eyebrow } : {}),
       supportingText: slide.text ?? "",
       buttonLabel: slide.buttonLabel ?? "",
       link: slide.link || named?.href || "",

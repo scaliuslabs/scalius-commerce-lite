@@ -5129,5 +5129,33 @@
   "change": "sdk.packages/shared/src/plugins/reader-text.d.ts#TypeAliasDeclaration:AppText: an existing signature changed or gained a required member.",
   "reason": "Pre-release (one way to say a sentence, Dec 25, 2026): an `AppText` may be `{ words, values }`. Every text you wrote still fits. Only code that takes one apart itself (`text.en`) must read it with `t(where, text)` instead.",
   "type": "break"
+ },
+ {
+  "snapshot": "./abi.protocol.snapshot.json",
+  "from": "fc49aa098964611c",
+  "change": "errors.cost_scope_required: the error code was removed.",
+  "reason": "Pre-release (who may read it may hear of it, Dec 26, 2026): an app's webhook endpoint gets only records the app may read, so one refusal says it for every topic. A subscription to purchase orders without `read_product_costs`, or to conversations without `read_conversations`, is refused as before, now with 403 `app_scope_required`.",
+  "type": "break"
+ },
+ {
+  "snapshot": "./abi.protocol.snapshot.json",
+  "from": "fc49aa098964611c",
+  "change": "errors.conversation_scope_required: the error code was removed.",
+  "reason": "Pre-release (who may read it may hear of it, Dec 26, 2026): an app's webhook endpoint gets only records the app may read, so one refusal says it for every topic. A subscription to purchase orders without `read_product_costs`, or to conversations without `read_conversations`, is refused as before, now with 403 `app_scope_required`.",
+  "type": "break"
+ },
+ {
+  "snapshot": "./abi.sdk.snapshot.txt",
+  "from": "b694ad678310802b",
+  "change": "sdk.packages/shared/src/plugins/app-errors.d.ts#variable:APP_ERROR_CODES: an existing signature changed or gained a required member.",
+  "reason": "Pre-release (who may read it may hear of it, Dec 26, 2026): an app's webhook endpoint gets only records the app may read, so one refusal says it for every topic. A subscription to purchase orders without `read_product_costs`, or to conversations without `read_conversations`, is refused as before, now with 403 `app_scope_required`.",
+  "type": "break"
+ },
+ {
+  "snapshot": "./abi.sdk.snapshot.txt",
+  "from": "b694ad678310802b",
+  "change": "sdk.packages/shared/src/plugins/app-errors.d.ts#TypeAliasDeclaration:AppErrorCode: an existing signature changed or gained a required member.",
+  "reason": "Pre-release (who may read it may hear of it, Dec 26, 2026): an app's webhook endpoint gets only records the app may read, so one refusal says it for every topic. A subscription to purchase orders without `read_product_costs`, or to conversations without `read_conversations`, is refused as before, now with 403 `app_scope_required`.",
+  "type": "break"
  }
 ]

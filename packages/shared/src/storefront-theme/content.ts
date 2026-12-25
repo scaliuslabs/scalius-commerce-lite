@@ -11,7 +11,7 @@ import { storefrontVariantSpec } from "./blocks";
 import { STOREFRONT_LIGHT_COLOR_SCHEME, storefrontThemeFieldBorder, storefrontTokensKeepingColorScheme } from "./tokens";
 import { emptyStorefrontPageTemplates } from "./pages";
 import { STOREFRONT_TEMPLATE_IDS, storefrontThemeWithReadableDarkColors, type StorefrontTemplateId, type StorefrontThemeDocument } from "./document";
-import { STOREFRONT_MAX_SECTIONS, STOREFRONT_SECTION_REGISTRY, type StorefrontSection, type StorefrontSectionType } from "./sections";
+import { STOREFRONT_MAX_SECTIONS, STOREFRONT_SECTION_REGISTRY, STOREFRONT_SECTION_WORDS, type StorefrontSection, type StorefrontSectionType } from "./sections";
 import { storefrontSectionMedia, storefrontSectionWithoutMedia } from "./section-media";
 import { STOREFRONT_THEME_TRANSLATION_LIMITS, type StorefrontThemeTranslation } from "./text";
 import { storefrontTemplateTheme } from "./templates";
@@ -27,7 +27,7 @@ export const STOREFRONT_BLOCK_CONTENT_KEYS = {
  * moves to the new theme's section of the same type, and what a look leaves
  * out. Everything else (layout, style, columns, a skin) is the look's.
  */
-export const STOREFRONT_SECTION_CONTENT_KEYS: Record<StorefrontSectionType, readonly string[]> = {
+const OWN_CONTENT_KEYS: Record<StorefrontSectionType, readonly string[]> = {
   hero: ["slides", "sideBanners", "look"],
   "usp_strip": ["source"],
   "category_tiles": ["categoryIds", "title"],
@@ -52,6 +52,14 @@ export const STOREFRONT_SECTION_CONTENT_KEYS: Record<StorefrontSectionType, read
   objects: ["heading", "typeId"],
   newsletter: ["heading", "text", "mediaId", "email", "whatsapp", "buttonLabel"],
 };
+
+/** With the words around the heading, which every type names in one place (a hero's stand in its slides). */
+export const STOREFRONT_SECTION_CONTENT_KEYS = Object.fromEntries(Object.entries(OWN_CONTENT_KEYS).map(([type, keys]) =>
+  [type, [...new Set([...keys, ...(type === "hero" ? [] : (STOREFRONT_SECTION_WORDS as Partial<Record<string, readonly string[]>>)[type] ?? [])])]],
+)) as unknown as Record<StorefrontSectionType, readonly string[]>;
+
+/** "No link here" is the merchant's word too, unlike a link he never wrote; a banner without a button simply has none. */
+const wantsNoLink = (type: StorefrontSectionType, key: string, value: unknown) => key === "cta" && value === null && type !== "banner";
 
 type ContentSlot = keyof typeof STOREFRONT_BLOCK_CONTENT_KEYS;
 
@@ -149,7 +157,7 @@ function withMerchantContent(target: StorefrontSection, source: StorefrontSectio
   let next: StorefrontSection = target;
   let moved = false;
   for (const key of STOREFRONT_SECTION_CONTENT_KEYS[target.type]) {
-    if (!(key in from) || !hasContent(from[key]) || sameValue(from[key], defaults[key])) continue;
+    if (!(key in from) || (!hasContent(from[key]) && !wantsNoLink(target.type, key, from[key])) || sameValue(from[key], defaults[key])) continue;
     const candidate = { ...next, settings: { ...(next.settings as Record<string, unknown>), [key]: structuredClone(from[key]) } } as StorefrontSection;
     if (!entry.schema.safeParse(candidate).success) return { section: { ...target, settings: structuredClone(source.settings) } as StorefrontSection, moved: true };
     next = candidate;
@@ -213,7 +221,7 @@ function sameValue(left: unknown, right: unknown): boolean {
 function sectionContent(section: StorefrontSection): unknown {
   if (section.type === "app") return section.settings.values;
   const settings = section.settings as Record<string, unknown>;
-  return STOREFRONT_SECTION_CONTENT_KEYS[section.type].map((key) => settings[key] ?? null);
+  return STOREFRONT_SECTION_CONTENT_KEYS[section.type].map((key) => wantsNoLink(section.type, key, settings[key]) ? "none" : settings[key] ?? null);
 }
 
 /** A section id free on the page: the id, then -2, -3… */

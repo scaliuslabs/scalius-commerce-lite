@@ -133,7 +133,7 @@ if (images.length === 0) return;
                     decoding={index === 0 && priority ? "sync" : "async"}
                   />
                 </picture>
-                <HeroCopy heading={headline} text={supportingText} buttonLabel={buttonLabel} price={image.price} tone={overlay} look={look} pager={images.length > 1} edge={layout === "full-bleed" || layout === "full-screen" ? "page" : undefined} />
+                <HeroCopy eyebrow={image.eyebrow} heading={headline} text={supportingText} buttonLabel={buttonLabel} price={image.price} tone={overlay} look={look} pager={images.length > 1} edge={layout === "full-bleed" || layout === "full-screen" ? "page" : undefined} />
               </SlideFrame>
             </div>
           );

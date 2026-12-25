@@ -17,12 +17,13 @@ import {
   cancelPluginEventDelivery,
   claimPluginEventDelivery,
   completePluginEventDelivery,
+  effectivePluginPermissions,
   failPluginEventDelivery,
   holdPluginEventDelivery,
   releasePluginEventDelivery,
   toPluginInstallation,
 } from "@scalius/core/modules/plugins";
-import { toOutboxEvent, type OutboxEvent } from "@scalius/core/modules/events";
+import { mayHearOf, toOutboxEvent, type OutboxEvent } from "@scalius/core/modules/events";
 import { EVENTS_API_VERSION, topicMatchesAnyFilter } from "@scalius/shared/events";
 import type { PluginEvent } from "@scalius/plugin-sdk";
 import { eq } from "drizzle-orm";
@@ -77,7 +78,7 @@ export async function processPluginEventDelivery(options: {
   const installationRow = (installationRows as PluginInstallationRow[])[0];
   const installation = installationRow ? toPluginInstallation(installationRow) : null;
   const eventRow = (eventRows as EventOutboxRow[])[0];
-  // Only an uninstall or a grant that no longer covers the topic ends a
+  // Only an uninstall or a grant that no longer covers the event ends a
   // delivery; an app that is off keeps it until it runs again (held).
   if (!installation || !installation.grant || !topicMatchesAnyFilter(delivery.topic as never, installation.grant.events)) {
     await cancelPluginEventDelivery(db, delivery, claimId, installation ? "The app no longer receives this event." : "The app was uninstalled.");
@@ -90,6 +91,11 @@ export async function processPluginEventDelivery(options: {
   const event = eventRow ? toOutboxEvent(eventRow) : null;
   if (!event) {
     await cancelPluginEventDelivery(db, delivery, claimId, eventRow ? "The event could not be read." : "The event was pruned.");
+    return { status: "cancelled", deliveryId, retryInSeconds: null };
+  }
+  // The live grant again: a right to read taken away since the fan-out ends it.
+  if (!mayHearOf({ pluginId: installation.pluginId, permissions: effectivePluginPermissions(installation.grant) }, event)) {
+    await cancelPluginEventDelivery(db, delivery, claimId, "The app may not read this record.");
     return { status: "cancelled", deliveryId, retryInSeconds: null };
   }
 

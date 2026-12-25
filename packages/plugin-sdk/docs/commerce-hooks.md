@@ -318,7 +318,7 @@ The apps Scalius ships follow the same table: whatever they do, yours can do. An
   - a stale revision: `order_revision_conflict`, `stock_version_conflict`, `return_revision_conflict`, `segment_revision_conflict`, `supplier_revision_conflict`, `purchase_order_revision_conflict`, `inventory_transfer_revision_conflict` (read again, then retry with the new revision);
   - a document past that step: `purchase_order_state_conflict`, `inventory_transfer_state_conflict`; more than is still open: `quantity_exceeds_open`; stock already promised: `stock_committed`; a retired SKU: `variant_retired`; a supplier with open purchase orders: `supplier_has_open_purchase_orders`;
   - another command on the same order still running: `return_command_in_progress` (retry with the same key); a segment name in use: `segment_name_taken`;
-  - costs without their scope: `cost_scope_required` (purchase orders, and a webhook subscription to their topics, need `read_product_costs`).
+  - a webhook subscription to records the app may not read: `app_scope_required` ([your own webhook endpoints](apps.md#your-own-webhook-endpoints)).
 - **Checkout refusals.** What your functions answer can refuse a buyer's checkout, with the store's words for the buyer and these reasons for you: `properties_invalid` (an answer your line input refuses, or a key no active app declares), `purchase_option_unavailable` (an option no active app offers, or two of one app on a line), `checkout_app_unavailable` (an option's owning app did not answer its line), `purchase_options_conflict` (two owners priced one line) and `add_on_unavailable` (an add-on the line cannot take).
 
 ### Value lists you read are open

@@ -17,6 +17,8 @@ import type { HeroSlidePrice } from "@scalius/shared/hero-slider";
 
 interface Props {
   previewFields?: boolean;
+  /** A few small words over the heading. */
+  eyebrow?: string | undefined;
   heading?: string;
   text?: string;
   /** The button's words; none draws no button. */
@@ -39,17 +41,18 @@ interface Props {
   edge?: "page" | "start" | "end" | undefined;
 }
 
-const { previewFields = false, heading, text, buttonLabel, price, tone = "band", size = "lg", headingId, headingLevel = "p", look, pager = false, edge } = Astro.props;
+const { previewFields = false, eyebrow, heading, text, buttonLabel, price, tone = "band", size = "lg", headingId, headingLevel = "p", look, pager = false, edge } = Astro.props;
 const Heading = headingLevel;
 // No shade: nothing under the words, and the theme editor measures them on the photo.
 const bare = tone === "band" && look?.shade === "none";
 const styles = tone === "band" ? bannerCopyStyles(look, (await currentRequestTheme(Astro.locals)).theme.tokens, pager) : null;
 ---
 
-{(heading || text || buttonLabel || price) && (
+{(eyebrow || heading || text || buttonLabel || price) && (
   <div class="hero-copy" data-tone={tone} data-size={size} data-words-bare={bare ? "" : undefined} data-edge={edge} style={styles?.box}>
     {tone === "band" && !bare && !look?.placement && !look?.behind && <div class="hero-copy-lead" aria-hidden="true" />}
     <div class="hero-copy-body" style={styles?.body}>
+      {eyebrow && <p class="hero-copy-text" style="font-size:.8125rem;font-weight:600;letter-spacing:var(--theme-label-tracking,.06em);text-transform:uppercase">{eyebrow}</p>}
       {heading && <Heading data-theme-field={previewFields ? "heading" : undefined} id={headingId} class="hero-copy-heading">{heading}</Heading>}
       {text && <p data-theme-field={previewFields ? "text" : undefined} class="hero-copy-text">{text}</p>}
       {price && (

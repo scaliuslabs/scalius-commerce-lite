@@ -89,7 +89,7 @@ export const FROM_JOBS: readonly AskedRequest[] = [
   ["dashboard", "Add Karim as a staff member who can only see orders", "dashboard.team.users.invite"],
   ["dashboard", "invite staff", "dashboard.team.users.invite"],
   ["dashboard", "Connect Pathao courier in sandbox mode and check the connection works", "dashboard.delivery_providers.create"],
-  ["dashboard", "save the Pathao client id and secret", "dashboard.delivery_providers.create", "dashboard.delivery_providers.update"],
+  ["dashboard", "save the Pathao API token", "dashboard.delivery_providers.create", "dashboard.delivery_providers.update"],
   ["dashboard", "Connect Stripe with test keys and check it works", "dashboard.payments.stripe_update"],
   ["dashboard", "I deleted the Everyday T-Shirt by mistake, bring it back", "dashboard.products.restore"],
   ["dashboard", "We counted 40 white M shirts, fix the stock", "dashboard.inventory.set_stock", "dashboard.inventory.adjust", "dashboard.resources.variants.bulk_set_stock"],

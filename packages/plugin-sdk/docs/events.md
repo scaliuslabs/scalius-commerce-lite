@@ -466,7 +466,7 @@ Resource: `gift_card_transaction`.
 
 ## object.created
 
-Sent when a record is created, for object types declared with `events: true`.
+Sent when a record is created, for object types declared with `events: true`. An app hears of its own types, and of the merchant's (`custom.*`) while it holds `read_objects`; never of another app's.
 
 Resource: `object`.
 

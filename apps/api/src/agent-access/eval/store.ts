@@ -118,7 +118,7 @@ function memoryBucket() {
 }
 
 /**
- * The services the tasks connect, answered in-process: Pathao's sandbox (a token, then one consignment per booking) and
+ * The services the tasks connect, answered in-process: Pathao's sandbox (one consignment per booking) and
  * Meta's check of a pixel's token (it takes the token and refuses the empty call). Other hosts go out as usual.
  */
 function fakeServices(): () => void {
@@ -128,10 +128,9 @@ function fakeServices(): () => void {
     const url = new URL(input instanceof Request ? input.url : String(input));
     if (url.hostname === "graph.facebook.com") return Response.json({ error: { code: 100, message: "(#100) param data must be non-empty." } }, { status: 400 });
     if (url.hostname !== "courier-api-sandbox.pathao.com") return original(input, init);
-    if (url.pathname === "/aladdin/api/v1/issue-token") return Response.json({ access_token: "eval-pathao-token", expires_in: 3600 });
-    if (url.pathname === "/aladdin/api/v1/orders") {
+    if (url.pathname === "/v2/orders") {
       consignments += 1;
-      return Response.json({ code: 200, data: { consignment_id: `DLEVAL${1000 + consignments}`, order_status: "Pending", delivery_fee: 60 } });
+      return Response.json({ data: { consignment_id: `DLEVAL${1000 + consignments}`, order_status: "Pending", delivery_fee: 60 } });
     }
     return new Response("not part of the eval's Pathao", { status: 599 });
   }) as typeof fetch;

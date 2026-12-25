@@ -12,6 +12,7 @@ import RichTextSection from "./RichTextSection.astro";
 import { currentRequestTheme } from "@/lib/storefront-theme-context";
 import { storefrontCopy } from "@/lib/storefront-copy";
 import Container from "@/components/ui/Container.astro";
+import SectionWords from "./SectionWords.astro";
 
 interface Props {
   section: StorefrontSectionOf<"editorial">;
@@ -33,7 +34,7 @@ const quotes = settings.layout === "testimonial" ? settings.quotes : [];
 const columnClass = ["", "", "sm:grid-cols-2", "sm:grid-cols-3", "sm:grid-cols-2 lg:grid-cols-4"][columns.length] ?? "";
 ---
 
-{settings.layout === "rich-text" && <RichTextSection previewMarks={previewMarks} id={section.id} heading={settings.heading} body={settings.body} />}
+{settings.layout === "rich-text" && <RichTextSection previewMarks={previewMarks} id={section.id} heading={settings.heading} body={settings.body} words={settings} />}
 
 {settings.layout === "image-with-text" && (
   <section class="home-section w-full" aria-labelledby={heading ? headingId : undefined} aria-label={heading ? undefined : copy.ourStory}>
@@ -55,12 +56,13 @@ const columnClass = ["", "", "sm:grid-cols-2", "sm:grid-cols-3", "sm:grid-cols-2
           </div>
         )}
         <div class="max-w-2xl [overflow-wrap:anywhere]">
-          {heading && <h2 data-theme-field={previewMarks ? "heading" : undefined} id={headingId} class="section-heading text-foreground">{heading}</h2>}
+          <SectionWords settings={{ eyebrow: settings.eyebrow }}>{heading && <h2 data-theme-field={previewMarks ? "heading" : undefined} id={headingId} class="section-heading text-foreground">{heading}</h2>}</SectionWords>
           {previewMarks ? <div data-theme-field="body" style="display: contents">
             {richTextParagraphs(settings.body).map((paragraph) => <p class="mt-3 whitespace-pre-line text-base leading-relaxed text-foreground">{paragraph}</p>)}
           </div> : richTextParagraphs(settings.body).map((paragraph) => (
             <p class="mt-3 whitespace-pre-line text-base leading-relaxed text-foreground">{paragraph}</p>
           ))}
+          <SectionWords settings={{ cta: settings.cta }} />
         </div>
       </div>
     </Container>
@@ -70,7 +72,7 @@ const columnClass = ["", "", "sm:grid-cols-2", "sm:grid-cols-3", "sm:grid-cols-2
 {settings.layout === "multicolumn" && columns.length > 0 && (
   <section class="home-section w-full" aria-labelledby={heading ? headingId : undefined} aria-label={heading ? undefined : copy.highlights}>
     <Container>
-      {heading && <h2 id={headingId} class="section-heading mb-4 text-foreground md:mb-6">{heading}</h2>}
+      <SectionWords settings={{ eyebrow: settings.eyebrow }}>{heading && <h2 id={headingId} class="section-heading mb-4 text-foreground md:mb-6">{heading}</h2>}</SectionWords>
       <ul class={`grid gap-6 ${columnClass}`}>
         {columns.map((column) => (
           <li class="[overflow-wrap:anywhere]">
@@ -79,6 +81,7 @@ const columnClass = ["", "", "sm:grid-cols-2", "sm:grid-cols-3", "sm:grid-cols-2
           </li>
         ))}
       </ul>
+      <SectionWords settings={{ cta: settings.cta }} />
     </Container>
   </section>
 )}

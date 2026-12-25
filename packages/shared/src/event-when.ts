@@ -44,7 +44,7 @@ export const EVENT_WHEN = {
   "gift_card.created": "Sent when a gift card is issued.",
   "gift_card.updated": "Sent when a gift card is disabled or enabled. A new owner or expiry date sends nothing; a changed balance sends `gift_card_transaction.created`.",
   "gift_card_transaction.created": "Sent for every movement of a gift card's balance; `kind` says which.",
-  "object.created": "Sent when a record is created, for object types declared with `events: true`.",
+  "object.created": "Sent when a record is created, for object types declared with `events: true`. An app hears of its own types, and of the merchant's (`custom.*`) while it holds `read_objects`; never of another app's.",
   "object.updated": "Sent at every write of such a record.",
   "object.deleted": "Sent when such a record is deleted.",
   "conversation.message_received": "Sent for every message a buyer writes, in the store or on a chat channel. Replies of staff and apps send nothing.",

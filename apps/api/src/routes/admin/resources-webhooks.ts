@@ -17,7 +17,9 @@ import {
   WEBHOOK_DESCRIPTION_MAX_LENGTH,
   createWebhookSubscription,
   deleteWebhookSubscription,
+  APP_TOPIC_REFUSALS,
   listWebhookSubscriptions,
+  silentTopicsOf,
   updateWebhookSubscription,
   type WebhookOwner,
   type WebhookSubscriptionView,
@@ -68,11 +70,14 @@ const AppWebhookSubscription = z.object({
   lastFailureAt: nullableIsoTimestampSchema,
   secretHint: z.string().openapi({ description: "The signing secret's last four characters." }),
   revision: z.number().int().positive().openapi({ description: "Send it as `expectedRevision` to change or delete it." }),
+  silentTopics: z.array(z.object({ topic: z.string(), reason: z.enum(APP_TOPIC_REFUSALS) })).openapi({
+    description: "Topics it lists and does not get today, each with why: the app's approved access does not hold the topic (`app_topic_not_granted`), may not read its records (`app_read_not_granted`) or no longer names the endpoint's host (`app_host_not_granted`). Nothing is queued for them. Empty when it gets all it lists.",
+  }),
   createdAt: isoTimestampSchema,
   updatedAt: isoTimestampSchema,
 }).openapi("AppWebhookSubscription");
 
-function subscriptionResource(view: WebhookSubscriptionView): z.infer<typeof AppWebhookSubscription> {
+function subscriptionResource(view: WebhookSubscriptionView, { access }: WebhookOwner): z.infer<typeof AppWebhookSubscription> {
   return {
     id: view.id,
     url: view.url,
@@ -88,6 +93,7 @@ function subscriptionResource(view: WebhookSubscriptionView): z.infer<typeof App
     lastFailureAt: isoOrNull(view.lastFailureAt),
     secretHint: view.secretHint,
     revision: view.version,
+    silentTopics: silentTopicsOf(view, access),
     createdAt: new Date(view.createdAt * 1000).toISOString(),
     updatedAt: new Date(view.updatedAt * 1000).toISOString(),
   };
@@ -137,7 +143,7 @@ app.openapi(createRoute({
 }), async (c) => {
   const owner = await appOwner(c);
   const query = c.req.valid("query");
-  const subscriptions = (await listWebhookSubscriptions(c.get("db"), owner)).map(subscriptionResource)
+  const subscriptions = (await listWebhookSubscriptions(c.get("db"), owner)).map((view) => subscriptionResource(view, owner))
     .sort((left, right) => left.createdAt.localeCompare(right.createdAt) || left.id.localeCompare(right.id));
   const page = boundedPage(subscriptions, {
     name: "webhook_subscriptions",
@@ -180,7 +186,7 @@ app.openapi(createRoute({
     encryptionKey: getCredentialEncryptionKey(c.env as unknown as Record<string, unknown>),
     owner,
   });
-  return created(c, { subscription: subscriptionResource(result.subscription), secret: result.secret });
+  return created(c, { subscription: subscriptionResource(result.subscription, owner), secret: result.secret });
 });
 
 app.openapi(createRoute({
@@ -210,7 +216,7 @@ app.openapi(createRoute({
   const owner = await appOwner(c);
   const { expectedRevision, ...changes } = c.req.valid("json");
   const subscription = await updateWebhookSubscription(c.get("db"), c.req.valid("param").id, { ...changes, expectedVersion: expectedRevision }, owner);
-  return ok(c, { subscription: subscriptionResource(subscription) });
+  return ok(c, { subscription: subscriptionResource(subscription, owner) });
 });
 
 app.openapi(createRoute({

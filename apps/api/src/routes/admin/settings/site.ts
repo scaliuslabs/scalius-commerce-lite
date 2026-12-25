@@ -115,6 +115,7 @@ import {
   listPluginInstallations,
   selectActivePluginInstallations,
 } from "@scalius/core/modules/plugins";
+import { STOREFRONT_SECTION_WORD_KEYS } from "@scalius/shared/storefront-theme";
 import { STOREFRONT_COMPONENT_TARGETS, pluginSurfaceKey, storefrontSettingNeeds, type PluginSettingsSchema } from "@scalius/shared/plugins";
 import { projectSeoSettings, saveSeoSchema, seoSettingsSchema } from "../../../schemas/seo-settings";
 import { requestActorId } from "../request-actor";
@@ -261,6 +262,8 @@ const themeAppSurfacesSchema = z.object({
     name: z.string(),
     description: z.string().nullable(),
     settings: z.array(appSettingFieldSchema),
+    /** A section design: which of the section's `heading`, `eyebrow`, `text` and `cta` it draws, where the section has them. */
+    draws: z.array(z.enum(STOREFRONT_SECTION_WORD_KEYS)),
   })),
   /** Ready-made looks the template library applies (`applyStorefrontAppTemplate`); only ones this document version accepts. */
   templates: z.array(z.object({
@@ -356,6 +359,7 @@ function themeAppSurfaces(
           target: skin.target,
           ...named(skin),
           settings: settingsOf(skin.settings),
+          draws: skin.draws ?? [],
         })),
         templates: storefront.templates.flatMap((template) => {
           // Catalogue handles resolve against this store; a section naming one it lacks is left out.
