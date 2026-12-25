@@ -18,7 +18,7 @@ import { getLocale, useMessages } from "~/i18n";
 import { settingsMarketsMessages } from "~/i18n/settings-markets";
 import { ADMIN_PERMISSIONS } from "~/lib/admin-permissions";
 import { marketsQueryOptions, type Market } from "~/lib/api-query-options/markets";
-import { languageName } from "../../translations/translation-form";
+import { languageName } from "~/lib/language-name";
 import { SettingsCard, SettingsCardLoading } from "../SettingsPage";
 import { SettingsLoadFailure } from "../SettingsLoadFailure";
 import { CreateMarketDialog } from "./CreateMarketDialog";

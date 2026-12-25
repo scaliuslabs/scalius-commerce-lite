@@ -9,8 +9,9 @@ import { trimTrailingCharacter } from "@scalius/shared/text-scan";
  */
 import { and, eq, gt, inArray, ne, sql } from "drizzle-orm";
 import { pendingAdminAuthStep } from "@scalius/shared/admin-auth-step";
-import { createAuth, twoFactorMethodsForAccount } from "@scalius/core/auth";
+import { assertNewPassword, createAuth, twoFactorMethodsForAccount } from "@scalius/core/auth";
 import { adminPrincipalExists } from "@scalius/core/auth/admin-setup";
+import { AppError } from "@scalius/core/errors";
 import { readStoreName } from "@scalius/core/modules/notifications";
 import { RESET_TOKEN_MARKER_TTL_MS, liveResetIdentifier, resetTokenMarkerIdentifier } from "@scalius/core/auth/reset-token-markers";
 import { getUserPermissions } from "@scalius/core/auth/rbac/helpers";
@@ -19,6 +20,7 @@ import { getDb } from "@scalius/database/client";
 import { account, adminInvitations, session as sessionTable, user as userTable, verification } from "@scalius/database/schema";
 import { dashboardSessionCookiePath, getAdminSessionFromCookieHeader, getAdminSessionTokenFromCookieHeader } from "../middleware/admin-auth";
 import { isForeignDashboardRequest } from "../middleware/cookie-origin-guard";
+import { storeFormatting, type StoreFormatting } from "./store-formatting";
 import { backgroundAppProviders } from "../plugins/providers/app-providers";
 import { getCredentialEncryptionKey } from "../utils/encryption-key";
 import { RateLimitError } from "../utils/api-error";
@@ -119,6 +121,8 @@ export interface DashboardSessionState {
     /** Present only once every sign-in gate has passed. */
     permissions: string[] | null;
   };
+  /** With a session: the page formats and reads dates and numbers by them from its first render. */
+  store?: StoreFormatting;
   /**
    * No session, but this browser still holds a signed cookie, so the sign-in
    * page can say why. "suspended": the session is live but its person is
@@ -188,14 +192,16 @@ async function readDashboardSessionState(
   const twoFactorVerified = session.twoFactorVerified === true;
   const isSuperAdmin = user.isSuperAdmin === true;
   const passedGates = pendingAdminAuthStep(user, session) === null;
-  const permissions = passedGates
+  const [permissions, store] = await Promise.all([
     // Native pushes recheck this answer before display; a cached grant must never outlive revocation.
-    ? [...await retryTransientD1(() => getUserPermissions(db, user.id, isSuperAdmin))]
-    : null;
+    passedGates ? retryTransientD1(() => getUserPermissions(db, user.id, isSuperAdmin)).then((granted) => [...granted]) : null,
+    storeFormatting(env, db),
+  ]);
 
   const state: DashboardSessionState = {
     adminExists: true,
     signIn,
+    store,
     session: {
       user: {
         id: user.id,
@@ -268,6 +274,7 @@ async function readResetToken(env: Env, token: string) {
       .select({
         userId: userTable.id,
         email: userTable.email,
+        name: userTable.name,
         invitedByUserId: adminInvitations.invitedByUserId,
         invite: sql<number>`${userTable.mustChangePassword} = 1 AND ${adminInvitations.status} = 'pending'`,
       })
@@ -293,12 +300,18 @@ async function readInviteDetails(env: Env, email: string, invitedByUserId: strin
   return { email, storeName, inviterName: inviter?.name ?? null };
 }
 
+/** No link in the request and none open in this browser: nothing is known about the person's link. */
+const linkMissing = () => json({ code: "LINK_MISSING", message: "Open the link in your email again." }, 400);
+
 /**
  * Checks the link when the page opens, so a used or expired link never shows
- * the password form, and says whether it is a staff invite.
+ * the password form, and says whether it is a staff invite. A page opened
+ * again without the link (a reload, a language switch) goes on with the one
+ * this browser has open.
  */
 async function createResetSession(request: Request, env: Env): Promise<Response> {
-  const token = (await readJson(request)).token;
+  const token = (await readJson(request)).token ?? (readCookie(request, RESET_SESSION_COOKIE) || null);
+  if (token === null) return linkMissing();
   const wellFormed = typeof token === "string" && RESET_TOKEN_SHAPE.test(token);
   const live = wellFormed ? await readResetToken(env, token) : null;
   if (!live) {
@@ -326,15 +339,24 @@ async function resetPasswordFromSession(
   basePath: string,
 ): Promise<Response> {
   const token = readCookie(request, RESET_SESSION_COOKIE);
+  if (!token) return linkMissing();
   const newPassword = (await readJson(request)).newPassword;
   const clearCookie = resetSessionCookie("", 0);
-  const account = token && RESET_TOKEN_SHAPE.test(token) ? await readResetToken(env, token) : null;
-  if (!token || !account || typeof newPassword !== "string") {
+  const account = RESET_TOKEN_SHAPE.test(token) ? await readResetToken(env, token) : null;
+  if (!account || typeof newPassword !== "string") {
     return json(
       { code: "INVALID_TOKEN", message: "This link has expired or was already used." },
       400,
       { "Set-Cookie": clearCookie },
     );
+  }
+
+  // Refused here, before Better Auth is asked: the link stays good for a better password.
+  try {
+    assertNewPassword(newPassword, { email: account.email, name: account.name, storeName: await readStoreName(getDb(env)) });
+  } catch (error) {
+    if (error instanceof AppError) return json({ code: error.code, message: error.message }, error.status);
+    throw error;
   }
 
   const authRequest = (path: string, body: Record<string, unknown>) => {

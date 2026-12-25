@@ -8,6 +8,7 @@ import { filterNull } from "../../utils/in-json-array";
 import { searchMatch, searchTextWithNames } from "../../search";
 import { insertWithDerivedHandle } from "../../utils/derived-handle";
 import { sanitizeRichText } from "../../utils/rich-text";
+import { textChunk, textChunkColumns } from "../../utils/text-chunk";
 import { nanoid } from "nanoid";
 import { CATEGORY_TREE_MAX_DEPTH } from "@scalius/shared/catalog-tree";
 import {
@@ -489,26 +490,12 @@ export async function getCategorySection(
     const offset = options.offset ?? 0;
     const column = field === "content" ? categories.content : categories.description;
     const category = await db
-        .select({
-            value: sql<string>`substr(coalesce(${column}, ''), ${offset + 1}, ${CATEGORY_TEXT_CHUNK_SIZE})`,
-            totalCharacters: sql<number>`length(coalesce(${column}, ''))`,
-            isNull: sql<number>`CASE WHEN ${column} IS NULL THEN 1 ELSE 0 END`,
-        })
+        .select(textChunkColumns(column, offset, CATEGORY_TEXT_CHUNK_SIZE))
         .from(categories)
         .where(and(eq(categories.id, id), isNull(categories.deletedAt)))
         .get();
     if (!category) return null;
-    const totalCharacters = Number(category.totalCharacters ?? 0);
-    const value = category.value ?? "";
-    return {
-        section,
-        field,
-        value,
-        totalCharacters,
-        offset,
-        nextOffset: offset + value.length < totalCharacters ? offset + value.length : null,
-        isNull: Boolean(category.isNull),
-    };
+    return { section, field, ...textChunk(category, offset) };
 }
 
 /**
@@ -798,8 +785,8 @@ export async function updateCategory(
                 metaTitle: data.metaTitle,
                 metaDescription: data.metaDescription,
                 canonicalPath: data.canonicalPath ?? null,
-                noIndex: data.noIndex ?? false,
-                excludeFromSitemap: data.excludeFromSitemap ?? false,
+                noIndex: data.noIndex,
+                excludeFromSitemap: data.excludeFromSitemap,
                 status: data.status,
                 ...(parentChanges ? { parentId: data.parentId ?? null } : {}),
                 ...(data.listingTemplate !== undefined ? { listingTemplate: data.listingTemplate } : {}),

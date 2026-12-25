@@ -110,7 +110,6 @@ export async function search(runtime: Runtime, output: OutputOptions, query: str
       kind: hit.kind,
       risk: hit.risk ?? "",
       confirm: hit.confirm === true ? "yes" : "",
-      score: hit.score,
       title: hit.title,
     }));
     const lines = [renderTable(rows)];

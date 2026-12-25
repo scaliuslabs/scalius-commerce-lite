@@ -19,6 +19,7 @@ import {
   discountStatus,
   draftFromDiscount,
   draftToInput,
+  editInput,
   emptyDraft,
   exceedsEveryPrice,
   generateDiscountCode,
@@ -252,7 +253,7 @@ function EditorPage({ type, discount }: { type: DiscountType; discount?: Discoun
       }
       const result = await updateMutation.mutateAsync({
         id: discount.id,
-        input: { ...input, expectedRevision: revision ?? discount.revision },
+        input: { ...editInput(input, draft, baseline), expectedRevision: revision ?? discount.revision },
       });
       setRevision(result.revision);
       setStatus(result.status);

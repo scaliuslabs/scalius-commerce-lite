@@ -6036,7 +6036,7 @@ export declare const APP_ERROR_CODES: {
     };
     readonly api_operation_not_stable: {
         readonly status: 403;
-        readonly meaning: "The operation is beta or internal; a third-party app calls stable operations only.";
+        readonly meaning: "The operation is beta or internal; apps call stable operations only.";
     };
     readonly api_operation_forbidden: {
         readonly status: 403;

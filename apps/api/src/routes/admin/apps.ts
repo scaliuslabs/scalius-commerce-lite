@@ -27,9 +27,7 @@ import {
   listRefusingFunctions,
   latestPluginErrorLine,
   FUNCTION_FAILURES,
-  isFirstPartyBundledPlugin,
   isOfficialPluginKey,
-  isThirdPartyPlugin,
   pluginRegistrySettingsDocument,
   trustedPluginKeys,
   latestPluginCronRuns,
@@ -102,7 +100,7 @@ import {
   providerIconUrl,
 } from "../../plugins/listing";
 import { syncBundledPlugin, syncBundledPlugins } from "../../plugins/bundled-sync";
-import { providerUse, putServicesToUse } from "../../plugins/provider-adoption";
+import { providerUse, publishedThemeAppReferences, putServicesToUse } from "../../plugins/provider-adoption";
 import { providerConnections } from "../../plugins/provider-connection";
 import { staffLanguage } from "../../plugins/providers/runtime";
 
@@ -111,10 +109,8 @@ import { storeLimits } from "@scalius/shared/capacity";
 import { resolveMediaUrl } from "@scalius/shared/media-url";
 import { storefrontAppThemeProblems } from "@scalius/shared/storefront-theme/app-templates";
 import { STOREFRONT_PAGE_TEMPLATES } from "@scalius/shared/storefront-theme/pages";
-import { STOREFRONT_THEME_APP_PARTS_MAX, storefrontThemeAppParts, storefrontThemeAppReferences } from "@scalius/shared/storefront-theme/app-references";
+import { STOREFRONT_THEME_APP_PARTS_MAX, storefrontThemeAppParts } from "@scalius/shared/storefront-theme/app-references";
 import type { Database } from "@scalius/database/client";
-import { ServiceUnavailableError } from "@scalius/core/errors";
-import { getThemeSettings } from "@scalius/core/modules/settings";
 import { registerAppLifecycleRoutes } from "./apps-lifecycle";
 import { registerRemovedAppDataRoutes } from "./apps-removed-data";
 import { registerFunctionOrderRoutes } from "./apps-function-order";
@@ -247,7 +243,6 @@ const appSummarySchema = z.object({
   source: z.enum(["bundled", "registry", "upload"]),
   status: z.enum(["installed", "active", "disabled", "failed"]),
   needsApproval: z.boolean().openapi({ description: "The app asks for access that is not approved (an update's new permissions, or a blocking the store turned off): it keeps running with what was approved, and the rest stays off until a Super Admin approves it (`added` lists it)." }),
-  thirdParty: z.boolean().openapi({ description: "Not published by Scalius: the emergency switch for third-party apps stops it." }),
   signed: z.boolean().openapi({ description: "Its code was verified against a trusted developer key (registry or signed upload); bundled code is the operator's own." }),
   failureReason: z.string().nullable(),
   revision: z.number().int(),
@@ -505,7 +500,6 @@ function summary(installation: PluginInstallation) {
     source: installation.source,
     status: installation.status,
     needsApproval: pluginNeedsApproval(installation),
-    thirdParty: isThirdPartyPlugin(installation),
     signed: installation.signerKeyId !== null,
     failureReason: installation.failureReason,
     revision: installation.revision,
@@ -575,13 +569,12 @@ function missingSettings(installation: PluginInstallation, described: ReturnType
     .map((field) => field.key);
 }
 
-/** Each requested scope with the highest risk among the operations it lets this app (in its tier) call. */
-async function scopeRows(installation: PluginInstallation, request: Pick<PluginGrantRequest, "scopes">) {
+/** Each requested scope with the highest risk among the operations it lets an app call. */
+async function scopeRows(request: Pick<PluginGrantRequest, "scopes">) {
   const { derivePluginRiskCeiling } = await import("../../plugins/authority");
-  const firstParty = isFirstPartyBundledPlugin(installation);
   return request.scopes.map((name) => {
     const permissions = effectivePluginPermissions({ scopes: [name] });
-    const risk = derivePluginRiskCeiling(permissions, firstParty);
+    const risk = derivePluginRiskCeiling(permissions);
     return {
       name,
       risk: (risk === "security" ? "financial" : risk) as "read" | "write" | "destructive" | "financial",
@@ -614,7 +607,7 @@ async function featureRows(installation: PluginInstallation) {
       recommended: feature.recommended,
       request: {
         ...request,
-        scopes: await scopeRows(installation, request),
+        scopes: await scopeRows(request),
         providers: request.providers.map((provider) => ({
           id: qualifiedProviderId(installation.pluginId, provider.id),
           kind: provider.kind as (typeof PROVIDER_KINDS)[number],
@@ -629,18 +622,9 @@ async function featureRows(installation: PluginInstallation) {
   }));
 }
 
-/**
- * The parts of the published theme an app draws, named by its manifest. An
- * unreadable published theme renders the store's default, which names no app.
- */
+/** The parts of the published theme an app draws, named by its manifest. */
 async function themeUsage(db: Database, installation: PluginInstallation) {
-  const theme = await getThemeSettings(db).then((published) => published.theme, (error: unknown) => {
-    if (error instanceof ServiceUnavailableError) return null;
-    throw error;
-  });
-  if (!theme) return { parts: [], more: 0 };
-  const references = storefrontThemeAppReferences(theme)
-    .filter((reference) => reference.pluginId === installation.pluginId && !reference.hidden);
+  const references = (await publishedThemeAppReferences(db)).filter((reference) => reference.pluginId === installation.pluginId);
   return storefrontThemeAppParts(references, [{ pluginId: installation.pluginId, manifest: installation.declaredManifest }]);
 }
 
@@ -656,10 +640,10 @@ async function detail(c: Context<{ Bindings: Env }>, installation: PluginInstall
       ? db.select({ id: userTable.id, name: userTable.name }).from(userTable).where(eq(userTable.id, installation.activatedBy)).get()
       : Promise.resolve(undefined),
     latestPluginCronRuns(db, installation.pluginId, manifest.cron.map((job) => job.name)),
-    scopeRows(installation, request),
+    scopeRows(request),
     installation.signerKeyId ? pluginRegistrySettingsDocument.read(db) : Promise.resolve({ registries: [], trustedKeys: [] }),
     featureRows(installation),
-    providerUse(db, installation),
+    providerUse(db, [installation]),
     providerConnections(db, installation, manifest.providers, staffLanguage(c.req.raw)),
     themeUsage(db, installation),
     listFunctionCircuits(db, installation.pluginId),
@@ -883,7 +867,6 @@ function unreadableSummary(installation: UnreadablePluginInstallation): ReturnTy
     source: installation.source,
     status: "failed",
     needsApproval: false,
-    thirdParty: isThirdPartyPlugin(installation),
     signed: false,
     failureReason: installation.failureReason
       ?? `Reinstall needed: this release cannot read the saved version ${installation.version} of this app, so it is not running.`,

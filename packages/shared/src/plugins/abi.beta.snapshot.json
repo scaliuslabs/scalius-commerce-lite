@@ -462,7 +462,7 @@
              "maximum": 9007199254740991
             },
             "rateBps": {
-             "type": "integer",
+             "type": "number",
              "minimum": 0,
              "maximum": 100000
             },
@@ -508,7 +508,7 @@
           "maximum": 9007199254740991
          },
          "rateBps": {
-          "type": "integer",
+          "type": "number",
           "minimum": 0,
           "maximum": 100000
          },

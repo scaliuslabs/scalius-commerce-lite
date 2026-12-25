@@ -4690,6 +4690,13 @@
   "type": "break"
  },
  {
+  "snapshot": "./abi.protocol.snapshot.json",
+  "from": "c58a0c130a270414",
+  "change": "errors.api_operation_not_stable: the meaning changed.",
+  "reason": "Pre-release (one list for every app, Dec 25, 2026): bundled `scalius.*` apps no longer call beta operations, so the sentence names no third party. The code, its status and when an outside app gets it are unchanged.",
+  "type": "break"
+ },
+ {
   "snapshot": "./abi.sdk.snapshot.txt",
   "from": "ca859910ac13dd0d",
   "change": "sdk.packages/shared/src/plugins/providers.d.ts#TypeAliasDeclaration:Operation: an existing signature changed or gained a required member.",

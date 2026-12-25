@@ -6,14 +6,25 @@ import { EVENT_SOURCE_TABLES } from "../events/source-tables";
 import { REALTIME_ACCESS_TABLES, REALTIME_TABLE_TOPICS } from "../realtime/tables";
 
 const READ_METHODS = new Set(["GET", "HEAD", "OPTIONS"]);
-const WRITE_STATEMENT = /^\s*(?:WITH\b[\s\S]*?\b)?(?:INSERT|UPDATE|DELETE|REPLACE)\b/i;
+export const WRITE_STATEMENT = /^\s*(?:WITH\b[\s\S]*?\b)?(?:INSERT|UPDATE(?:\s+OR\s+\w+)?|DELETE|REPLACE)\b/i;
+/** The tables a statement writes, not those a guard or a subquery of it reads. */
+const WRITE_TARGET = /\b(?:INSERT\s+(?:OR\s+\w+\s+)?INTO|REPLACE\s+INTO|UPDATE(?:\s+OR\s+\w+)?|DELETE\s+FROM)\s+["`]?(\w+)/gi;
 const OBSERVED_TABLES: ReadonlySet<string> = new Set([...EVENT_SOURCE_TABLES, ...Object.keys(REALTIME_TABLE_TOPICS), ...REALTIME_ACCESS_TABLES]);
+
+/**
+ * The scheduled run keeps its place, and the search index its write budget, in
+ * `settings` rows of the category `maintenance`: no screen reads them, and a
+ * notice each minute would refetch every open dashboard's settings.
+ */
+const isBookkeeping = (table: string, sql: string, params: readonly unknown[]) =>
+  table === "settings" && (params.includes("maintenance") || sql.includes("'maintenance'"));
 
 /**
  * Notes whether a request (or a background run) wrote a table that fires event
  * triggers, which realtime topics its writes touched (including tables
  * whose events have no subscriber) and whether it changed staff access. The database transports report each statement's tables; for the
- * observed tables they also hand over the SQL, so only writes count.
+ * observed tables they also hand over the SQL, so only writes count, and only
+ * a table the statement writes names its topic.
  */
 export function createEventWriteObserver(): ReadObserver & {
   readonly wrote: boolean;
@@ -33,13 +44,16 @@ export function createEventWriteObserver(): ReadObserver & {
     realtimeTopics,
     valueTables: OBSERVED_TABLES,
     observeTables() {},
-    observeBoundStatement(tables, sql) {
+    observeBoundStatement(tables, sql, params) {
       if (!WRITE_STATEMENT.test(sql)) return;
       for (const table of tables) {
         if (EVENT_SOURCE_TABLES.has(table)) wrote = true;
         if (REALTIME_ACCESS_TABLES.has(table)) accessChanged = true;
-        const topic = REALTIME_TABLE_TOPICS[table];
-        if (topic) realtimeTopics.add(topic);
+      }
+      for (const [, target] of sql.matchAll(WRITE_TARGET)) {
+        const table = target!.toLowerCase();
+        if (!Object.hasOwn(REALTIME_TABLE_TOPICS, table) || isBookkeeping(table, sql, params)) continue;
+        realtimeTopics.add(REALTIME_TABLE_TOPICS[table]!);
       }
     },
   };

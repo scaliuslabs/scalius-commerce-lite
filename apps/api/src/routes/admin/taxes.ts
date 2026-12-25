@@ -30,6 +30,7 @@ import { readStoreCurrency } from "@scalius/core/modules/markets";
 import { assertProviderChoiceInstalled, requestAppProviders } from "../../plugins/providers/app-providers";
 import { created, ok } from "../../utils/api-response";
 import { jsonBody, jsonResponse, successEnvelope } from "../../schemas/responses";
+import { rateBpsSchema } from "../../schemas/tax-rate";
 import { majorMoney, minorMoney } from "@scalius/shared/money-field";
 import { PERMISSIONS } from "@scalius/core/auth/rbac/permissions";
 
@@ -100,7 +101,7 @@ const taxRateSchema = z.object({
   taxClassId: z.string().max(180),
   taxRegionId: z.string().max(180).openapi({ description: "The region the rate applies in." }),
   name: z.string().max(120),
-  rateBps: z.number().int(),
+  rateBps: z.number(),
   priority: z.number().int(),
   isCompound: z.boolean(),
   combinable: z.boolean().openapi({ description: "Applies with the broader regions' rates of its class instead of replacing them." }),
@@ -350,7 +351,7 @@ const rateBodySchema = z.object({
     .openapi({ description: "Starts a tax class of this name with the rate, in one step; the store's default class when it has none." }),
   taxRegionId: z.string().min(1).max(180),
   name: z.string().trim().min(1).max(120),
-  rateBps: z.number().int().min(0).max(10_000),
+  rateBps: rateBpsSchema,
   priority: z.number().int().min(0).max(1_000).optional().default(0),
   isCompound: z.boolean().optional().default(false),
   combinable: z.boolean().optional().default(false),
@@ -393,7 +394,7 @@ const updateRateBodySchema = z.object({
   expectedVersion: z.number().int().min(1),
   taxClassId: z.string().min(1).max(180).optional(),
   name: z.string().trim().min(1).max(120).optional(),
-  rateBps: z.number().int().min(0).max(10_000).optional(),
+  rateBps: rateBpsSchema.optional(),
   taxRegionId: z.string().min(1).max(180).optional(),
   priority: z.number().int().min(0).max(1_000).optional(),
   isCompound: z.boolean().optional(),
@@ -720,7 +721,7 @@ const previewRoute = createRoute({
       countryCode: z.string().length(2).openapi({ description: "The country taxed." }),
       providerId: z.string().openapi({ description: "The provider that calculated." }),
       taxRegionId: z.string().nullable().openapi({ description: "The most specific region whose rates applied to the item." }),
-      components: z.array(z.object({ name: z.string(), rateBps: z.number().int(), amountMinor: z.number().int() }).passthrough()),
+      components: z.array(z.object({ name: z.string(), rateBps: z.number(), amountMinor: z.number().int() }).passthrough()),
     }))),
   },
   onlyErrors: [400, 401, 403],

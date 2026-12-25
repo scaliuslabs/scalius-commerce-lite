@@ -105,6 +105,10 @@ export const CACHE_DEP_LATER_TRIGGERS: Readonly<Record<string, string>> = {
   // The set of countries the active markets sell to (`mk:selling`).
   cdep_markets_selling_upd: "0115_selling_countries_dependency",
   cdep_markets_selling_del: "0115_selling_countries_dependency",
+  // A currency a market starts or stops selling in: whether a live gift card can pay (`gc`).
+  cdep_markets_card_currency_ins: "0244_card_currencies_dependency",
+  cdep_markets_card_currency_del: "0244_card_currencies_dependency",
+  cdep_markets_card_currency_upd: "0244_card_currencies_dependency",
   cdep_market_countries_selling_ins: "0115_selling_countries_dependency",
   cdep_market_countries_selling_del: "0115_selling_countries_dependency",
   cdep_market_countries_selling_upd: "0115_selling_countries_dependency",
@@ -112,7 +116,8 @@ export const CACHE_DEP_LATER_TRIGGERS: Readonly<Record<string, string>> = {
   // and drop tax_settings.prices_include_tax (its update guard names it).
   cdep_tax_rates_ins: "0116_tax_regions",
   cdep_tax_rates_del: "0116_tax_regions",
-  cdep_tax_rates_upd: "0116_tax_regions",
+  // A rate's hundredths of a basis point (0242) are a visible column of its row.
+  cdep_tax_rates_upd: "0246_tax_rate_decimals",
   cdep_tax_settings_upd: "0116_tax_regions",
   // The place directory (0118) rebuilds delivery_zone_locations onto places.
   cdep_delivery_zone_locations_ins: "0118_places",

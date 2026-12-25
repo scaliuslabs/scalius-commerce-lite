@@ -5,7 +5,7 @@
  * switches; an empty one shows the store's own words.
  */
 import { useId } from "react";
-import { withStorefrontThemeTranslation } from "@scalius/shared/storefront-theme";
+import { storefrontThemeWords, withStorefrontThemeTranslation } from "@scalius/shared/storefront-theme";
 import { Field } from "~/components/ui/field";
 import { Input } from "~/components/ui/input";
 import { Textarea } from "~/components/ui/textarea";
@@ -13,10 +13,10 @@ import { useMessages } from "~/i18n";
 import { themeEditorFull } from "~/i18n/theme-editor-panes";
 import type { SetTheme, Theme } from "../theme-fields";
 
-export function ThemeTranslations({ theme, words, locale, language, setDraft }: {
+export function ThemeTranslations({ theme, part, locale, language, setDraft }: {
   theme: Theme;
-  /** The part's own words (storefrontThemeWords). */
-  words: readonly string[];
+  /** The part being edited: its own words are listed. */
+  part: Parameters<typeof storefrontThemeWords>[1];
   locale: string;
   /** The language's name, for the heading. */
   language: string;
@@ -24,6 +24,7 @@ export function ThemeTranslations({ theme, words, locale, language, setDraft }: 
 }) {
   const t = useMessages(themeEditorFull);
   const id = useId();
+  const words = storefrontThemeWords(theme, part);
   const translated = theme.translations?.find((row) => row.locale === locale && row.marketId === null)?.fields ?? {};
   return (
     <section className="mb-4 space-y-3 border-b border-border pb-4" aria-labelledby={`${id}-title`} data-theme-translations={locale}>

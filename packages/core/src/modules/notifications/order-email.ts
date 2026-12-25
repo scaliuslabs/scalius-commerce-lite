@@ -352,6 +352,8 @@ export async function findOrderMessageContext(input: OrderMessageInput, db: Data
 
   // Money, dates and words in one language: the buyer's, and the store's for staff.
   const presentIn = (lang: MessageLanguage) => {
+    // Resolved from the whole checkout language, so once and not for every line.
+    const words = messageLineWords(order, lang);
     const decimals = order.currencyDecimalPlaces;
     const money = currency && Number.isInteger(decimals) && decimals >= 0 && decimals <= 3
       ? (minor: number) => formatMoney(fromMinor(minor, decimals), { code: currency, language: lang })
@@ -423,14 +425,14 @@ export async function findOrderMessageContext(input: OrderMessageInput, db: Data
           unitPrice: money && own.unitPriceMinor !== null ? money(own.unitPriceMinor) : null,
           subtotal: money ? money(own.grossSubtotalMinor) : null,
           properties: [
-            ...linePropertiesText(item.properties, money, messageLineWords(order, lang), (value) => formatNumber(value, lang === "bn" ? "bn-BD" : "en-US"), (item.addOns ?? []).map((addOn) => addOn.appId)),
+            ...linePropertiesText(item.properties, money, words, (value) => formatNumber(value, lang === "bn" ? "bn-BD" : "en-US"), (item.addOns ?? []).map((addOn) => addOn.appId)),
             // What the apps charged on the row: its `addOns`, the one place a row says it.
-            ...(money ? buyerLineAddOnRows(item.addOns, { label: messageLineWords(order, lang).lineAddOnText, money, language: lang }).map((row) => row.text) : []),
+            ...(money ? buyerLineAddOnRows(item.addOns, { label: words.lineAddOnText, money, language: lang }).map((row) => row.text) : []),
           ],
           };
         }),
         appAnswers: presentCheckoutAttributes(appAnswerValues, attributeApps, {
-          locale: lang, defaultLocale: store.language, words: messageLineWords(order, lang),
+          locale: lang, defaultLocale: store.language, words,
         }).map((group) => ({ appName: group.appName, lines: checkoutAttributeLines([group]) })),
         amounts: money && rows ? {
           subtotal: money(addOns?.itemsSubtotalMinor ?? order.subtotalAmountMinor),

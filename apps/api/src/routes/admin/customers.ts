@@ -4,7 +4,6 @@
 import { z } from "@hono/zod-openapi";
 import { createRoute } from "../../openapi/route";
 import { adminRouter } from "./admin-router";
-import { assertContactSearchAllowed } from "./contact-access";
 import { protectedField as pii } from "../../schemas/protected";
 import {
     listCustomers,
@@ -80,7 +79,7 @@ const listRoute = createRoute({
     // Customers API
     // =============================================
     permission: PERMISSIONS.CUSTOMERS_VIEW,
-    when: "Use when finding customers by name, phone or email to get a customer id, or listing recent ones.",
+    when: "Use when finding customers by name, phone or email to get a customer id, or listing recent or best ones.",
     method: "get",
     path: "/",
     tags: ["Admin - Customers"],
@@ -191,7 +190,6 @@ const customerHistoryPayloadSchema = z.object({
 app.openapi(listRoute, async (c) => {
     const db = c.get("db");
     const q = c.req.valid("query");
-    assertContactSearchAllowed(c, "search", q.search);
     // App columns and filters: nothing more is read unless the request names some.
     const appList = await planAppList(db, "customer", customers.id, q);
     const result = await listCustomers(db, {
@@ -287,7 +285,6 @@ app.openapi(bulkDeleteRoute, async (c) => {
     const { customerIds: listed, matching, permanent } = c.req.valid("json");
     requireOneSelection(listed, matching);
     // A permanent delete reads only customers without orders: the others stay in Trash.
-    assertContactSearchAllowed(c, "matching.filter.search", matching?.filter.search);
     const slice = matching ? await readCustomerSlice(db, matching, { trashed: permanent, deletableOnly: permanent }) : null;
     const customerIds = slice ? slice.ids : listed!;
     if (customerIds.length > 0) await bulkDeleteCustomers(db, customerIds, permanent, staffId(c));
@@ -322,7 +319,6 @@ app.openapi(createRoute({
     const db = c.get("db");
     const { customerIds: listed, matching } = c.req.valid("json");
     requireOneSelection(listed, matching);
-    assertContactSearchAllowed(c, "matching.filter.search", matching?.filter.search);
     const slice = matching ? await readCustomerSlice(db, matching, { trashed: true, limit: storeLimits().lists.bulkPerRowSlice }) : null;
     const result = await bulkRestoreCustomers(db, slice ? slice.ids : listed!, staffId(c));
     return ok(c, {
@@ -362,7 +358,11 @@ const updateCustomerRoute = createRoute({
       moneyFields: {
         read: "dashboard.customers.get",
         preconditions: [{ input: "/body/expectedTaxExempt", read: "/data/taxExempt" }, { input: "/body/expectedTaxExemptionId", read: "/data/taxExemptionId" }],
-        fields: { "/body/taxExempt": "/data/taxExempt", "/body/taxExemptionId": "/data/taxExemptionId" },
+        // Whoever proves the contact a record is kept under gets its gift cards and orders.
+        fields: {
+          "/body/taxExempt": "/data/taxExempt", "/body/taxExemptionId": "/data/taxExemptionId",
+          "/body/phone": "/data/phone", "/body/email": "/data/email",
+        },
       },
     },
     when: "Use when editing a customer's name, phone, email or notes.",
@@ -737,7 +737,7 @@ const getHistoryRoute = createRoute({
     operationId: "dashboard.customers.history",
     // Orders, spend and edits, beside the contact the customer view already shows.
     permission: { allOf: [PERMISSIONS.CUSTOMERS_VIEW, PERMISSIONS.CUSTOMERS_VIEW_HISTORY] },
-    when: "Use when asked about one customer's order history, lifetime spend and recent orders.",
+    when: "Use when asked what one customer bought before: their orders, lifetime spend and recent orders.",
     method: "get",
     path: "/{id}/history",
     tags: ["Admin - Customers"],
