@@ -102,7 +102,8 @@ export const SESSION_TRANSITIONS = {
     superseded_unopened: { from: ["created"], to: "cancelled" },
     provider_processing: { from: ["created", "failed", "cancelling"], to: "provider_processing" },
     provider_confirmed: { from: ["processing", "created", "failed", "provider_processing", "cancelling"], to: "paid" },
-    provider_failed: { from: ["processing", "created", "provider_processing", "cancelling"], to: "failed" },
+    /** One declined try: the page itself may still take the next card, so one being closed goes on being closed. */
+    provider_failed: { from: ["processing", "created", "provider_processing"], to: "failed" },
     hold_ended: { from: ["created", "failed", "provider_processing"], to: "cancelling" },
     replaced: { from: ["created", "failed", "provider_processing"], to: "cancelling" },
     close_cancelled: { from: ["cancelling"], to: "cancelled" },
