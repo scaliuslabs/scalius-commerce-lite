@@ -64,9 +64,6 @@
      "$schema": "https://json-schema.org/draft/2020-12/schema",
      "type": "object",
      "properties": {
-      "success": {
-       "type": "boolean"
-      },
       "providerRef": {
        "type": "string",
        "minLength": 1,
@@ -75,17 +72,8 @@
       "rawStatus": {
        "type": "string",
        "maxLength": 300
-      },
-      "retryable": {
-       "type": "boolean"
-      },
-      "uncertain": {
-       "type": "boolean"
       }
      },
-     "required": [
-      "success"
-     ],
      "additionalProperties": false
     }
    },
@@ -1095,9 +1083,6 @@
      "$schema": "https://json-schema.org/draft/2020-12/schema",
      "type": "object",
      "properties": {
-      "success": {
-       "type": "boolean"
-      },
       "providerRef": {
        "type": "string",
        "minLength": 1,
@@ -1106,14 +1091,8 @@
       "rawStatus": {
        "type": "string",
        "maxLength": 300
-      },
-      "retryable": {
-       "type": "boolean"
       }
      },
-     "required": [
-      "success"
-     ],
      "additionalProperties": false
     }
    },
@@ -1668,14 +1647,6 @@
      "$schema": "https://json-schema.org/draft/2020-12/schema",
      "type": "object",
      "properties": {
-      "success": {
-       "type": "boolean"
-      },
-      "delivered": {
-       "type": "integer",
-       "minimum": 0,
-       "maximum": 1000000
-      },
       "providerRef": {
        "type": "string",
        "minLength": 1,
@@ -1685,13 +1656,12 @@
        "type": "string",
        "maxLength": 300
       },
-      "retryable": {
-       "type": "boolean"
+      "delivered": {
+       "type": "integer",
+       "minimum": 0,
+       "maximum": 1000000
       }
      },
-     "required": [
-      "success"
-     ],
      "additionalProperties": false
     }
    },

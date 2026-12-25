@@ -4,8 +4,9 @@ import { bytesToBase64Url, textToBase64Url } from "@scalius/shared/base64url";
 // FCM REST API implementation for Cloudflare Workers
 // Replaces firebase-admin SDK with direct HTTP calls
 
-import { ServiceUnavailableError, ValidationError } from "@scalius/core/errors";
+import { ProviderError } from "@scalius/shared/plugins/providers";
 import { providerFetch, PROVIDER_TIMEOUT_MS } from "../provider-fetch";
+import { safeProviderText } from "../provider-text";
 
 /**
  * One FCM send attempt's deadline, and the longest wait between attempts:
@@ -63,11 +64,7 @@ async function createJWT(serviceAccount: ServiceAccount): Promise<string> {
     );
   } catch (error: unknown) {
     console.error("Failed to import private key:", error);
-    throw new ServiceUnavailableError(
-      `Private key import failed: ${
-        error instanceof Error ? error.message : String(error)
-      }`,
-    );
+    throw unusableAccount("The private key of the Firebase service account cannot be used.");
   }
 
   const signature = await crypto.subtle.sign(
@@ -94,10 +91,16 @@ function pemToArrayBuffer(pem: string): ArrayBuffer {
     return bytes.buffer;
   } catch (e: unknown) {
     console.error("Failed to decode base64 PEM key:", e);
-    throw new ValidationError("Invalid PEM private key format. Check your secret value.");
+    throw unusableAccount("The private key of the Firebase service account is not a PEM key.");
   }
 }
 
+/** The saved service account cannot send, whatever the push. */
+function unusableAccount(message: string): ProviderError {
+  return new ProviderError("misconfigured", message, { code: "fcm_service_account" });
+}
+
+/** Runs before any push: a failure here means none went. */
 async function getAccessToken(serviceAccount: ServiceAccount): Promise<string> {
   const jwt = await createJWT(serviceAccount);
   const response = await providerFetch("https://oauth2.googleapis.com/token", {
@@ -109,12 +112,18 @@ async function getAccessToken(serviceAccount: ServiceAccount): Promise<string> {
       grant_type: "urn:ietf:params:oauth:grant-type:jwt-bearer",
       assertion: jwt,
     }),
-  }, { timeoutMs: PROVIDER_TIMEOUT_MS });
+  }, { timeoutMs: PROVIDER_TIMEOUT_MS }).catch(() => {
+    throw new ProviderError("retryable", "Google did not answer the sign-in of the Firebase service account.", { code: "fcm_sign_in" });
+  });
 
   if (!response.ok) {
-    const error = await response.text();
-    console.error("Google OAuth Error:", error);
-    throw new ServiceUnavailableError(`Failed to get access token: ${error}`);
+    // `invalid_grant`, `invalid_client`: a refused account. Google names it in `error`, never with the key.
+    const error = (await response.json().catch(() => null) as { error?: unknown } | null)?.error;
+    const words = typeof error === "string" ? ` (${safeProviderText(error)})` : "";
+    if (response.status === 429 || response.status >= 500) {
+      throw new ProviderError("retryable", `Google answered HTTP ${response.status} to the sign-in of the Firebase service account${words}.`, { code: "fcm_sign_in" });
+    }
+    throw unusableAccount(`Google refused the Firebase service account${words}.`);
   }
 
   const tokenData: { access_token: string } = await response.json();
@@ -277,9 +286,7 @@ async function mapWithConcurrency<T, R>(
  */
 function initializeFCMService(serviceAccountJson?: string) {
   if (!serviceAccountJson || !serviceAccountJson.trim()) {
-    throw new ServiceUnavailableError(
-      "Firebase service account is not configured. Save it in the dashboard notification settings.",
-    );
+    throw unusableAccount("The saved Firebase service account cannot be read. Save it again in the notification settings.");
   }
 
   // Tolerate a pasted value wrapped in quotes.
@@ -288,43 +295,21 @@ function initializeFCMService(serviceAccountJson?: string) {
     jsonStr = jsonStr.slice(1, -1);
   }
 
+  let serviceAccount: Partial<ServiceAccount>;
   try {
-    let serviceAccount;
-    // Attempt parse
+    serviceAccount = JSON.parse(jsonStr) as Partial<ServiceAccount>;
+  } catch {
     try {
-      serviceAccount = JSON.parse(jsonStr);
-    } catch (e: unknown) {
-      // Retry with aggressive newline cleanup if first parse fails
-      // This helps when newlines are literal instead of escaped \n
-      try {
-        const fixedJson = jsonStr.replace(/\n/g, "\\n");
-        serviceAccount = JSON.parse(fixedJson);
-      } catch {
-        throw e; // Throw original error if both fail
-      }
+      // A pasted key whose newlines are literal instead of escaped.
+      serviceAccount = JSON.parse(jsonStr.replace(/\n/g, "\\n")) as Partial<ServiceAccount>;
+    } catch {
+      throw unusableAccount("The saved Firebase service account is not JSON.");
     }
-
-    if (
-      !serviceAccount.private_key ||
-      !serviceAccount.client_email ||
-      !serviceAccount.project_id
-    ) {
-      throw new ValidationError(
-        "Firebase service account JSON is missing required fields",
-      );
-    }
-    return {
-      serviceAccount,
-      projectId: serviceAccount.project_id,
-    };
-  } catch (error: unknown) {
-    console.error("Error initializing FCM service:", error);
-    throw new ServiceUnavailableError(
-      `Failed to parse or initialize Firebase service account: ${
-        error instanceof Error ? error.message : String(error)
-      }`,
-    );
   }
+  if (!serviceAccount?.private_key || !serviceAccount.client_email || !serviceAccount.project_id) {
+    throw unusableAccount("The saved Firebase service account lacks a required field.");
+  }
+  return { serviceAccount: serviceAccount as ServiceAccount, projectId: serviceAccount.project_id };
 }
 
 export class FCMMessagingService {
@@ -356,7 +341,6 @@ export class FCMMessagingService {
     };
   }
 
-  // ... (keep sendEachForMulticast and mapErrorCode same)
   async sendEachForMulticast(payload: {
     notification?: { title?: string; body?: string; image?: string };
     data?: { [key: string]: string };
@@ -367,20 +351,12 @@ export class FCMMessagingService {
     tokens: string[];
     /** One key per push event (`pushCollapseKey`): a repeat replaces a queued first copy. */
     collapseKey?: string;
-  }): Promise<{
-    successCount: number;
-    failureCount: number;
-    responses: Array<{
-      success: boolean;
-      messageId?: string;
-      error?: { code: string; message: string };
-    }>;
-  }> {
+  }): Promise<FcmAnswer[]> {
     const accessToken = await this.ensureValidAccessToken();
-    const responses = await mapWithConcurrency(
+    return mapWithConcurrency(
       payload.tokens,
       FCM_SEND_CONCURRENCY,
-      async (token) => {
+      async (token): Promise<FcmAnswer> => {
         try {
           const message: FCMMessage = {
             token,
@@ -402,64 +378,43 @@ export class FCMMessagingService {
             message,
           );
 
-          if (response.error) {
-            return {
-              success: false,
-              error: {
-                code: this.mapErrorCode(response.error),
-                message: response.error.message,
-              },
-            };
-          }
-
-          return { success: true, messageId: response.name };
-        } catch (error: unknown) {
-          return {
-            success: false,
-            error: {
-              code: "messaging/unknown-error",
-              message: error instanceof Error ? error.message : "Unknown error",
-            },
-          };
+          return response.error ? { error: fcmFailure(response.error) } : { messageId: response.name };
+        } catch {
+          // A lost answer: FCM takes no idempotency key, so the push is never sent again.
+          return { error: new ProviderError("retryable", "FCM did not answer.", { code: "fcm_not_confirmed", uncertain: true }) };
         }
       },
     );
-
-    const successCount = responses.filter((response) => response.success).length;
-    const failureCount = responses.length - successCount;
-    return { successCount, failureCount, responses };
   }
+}
 
-  /**
-   * The FcmError detail names the failure best; the status and the HTTP code
-   * cover a body without one. `server-unavailable` is only HTTP 503, the one
-   * server answer FCM documents as not processed.
-   */
-  private mapErrorCode(error: { code: number; status: string; errorCode?: string }): string {
-    const names = [error.errorCode, error.status].filter((name): name is string => Boolean(name));
-    for (const name of names) {
-      switch (name) {
-        case "INVALID_ARGUMENT":
-          return "messaging/invalid-argument";
-        case "UNREGISTERED":
-        case "NOT_FOUND":
-          return "messaging/registration-token-not-registered";
-        case "SENDER_ID_MISMATCH":
-          return "messaging/mismatched-credential";
-        case "QUOTA_EXCEEDED":
-        case "RESOURCE_EXHAUSTED":
-          return "messaging/message-rate-exceeded";
-        case "UNAVAILABLE":
-          if (error.code === 503) return "messaging/server-unavailable";
-          break;
-        case "INTERNAL":
-          return "messaging/internal-error";
-      }
-    }
-    if (error.code === 429) return "messaging/message-rate-exceeded";
-    if (error.code === 503) return "messaging/server-unavailable";
-    return "messaging/unknown-error";
+/** What FCM said of one device's push: taken, or why not. */
+export type FcmAnswer = { messageId?: string; error?: undefined } | { error: ProviderError };
+
+/** The code of a refusal that says the device is gone: its token is of no more use. */
+export const FCM_DEVICE_GONE = "fcm_device_gone";
+
+/**
+ * One refusal by its `FcmError` detail, else its status, else its HTTP code
+ * (firebase.google.com/docs/reference/fcm/rest/v1/ErrorCode). Only a quota
+ * rejection and a 503 are documented as not processed; any other server error
+ * may follow a delivered push.
+ */
+function fcmFailure(error: NonNullable<FCMResponse["error"]>): ProviderError {
+  const names = [error.errorCode, error.status];
+  const is = (...wanted: string[]) => names.some((name) => name !== undefined && wanted.includes(name));
+  const words = safeProviderText(error.message) ?? "no reason given";
+  const fail = (category: "declined" | "misconfigured" | "retryable", code: string, uncertain = false) =>
+    new ProviderError(category, `FCM: ${words}`, { code, uncertain });
+  if (is("UNREGISTERED", "NOT_FOUND")) return fail("declined", FCM_DEVICE_GONE);
+  // FCM names a malformed token only in its words.
+  if (is("INVALID_ARGUMENT")) return fail("declined", /registration token/i.test(words) ? FCM_DEVICE_GONE : "fcm_invalid_argument");
+  if (is("QUOTA_EXCEEDED", "RESOURCE_EXHAUSTED") || error.code === 429) return fail("retryable", "fcm_quota");
+  if (error.code === 503) return fail("retryable", "fcm_unavailable");
+  if (is("SENDER_ID_MISMATCH", "THIRD_PARTY_AUTH_ERROR", "PERMISSION_DENIED", "UNAUTHENTICATED") || error.code === 401 || error.code === 403) {
+    return fail("misconfigured", "fcm_account_refused");
   }
+  return error.code >= 500 ? fail("retryable", "fcm_not_confirmed", true) : fail("declined", "fcm_refused");
 }
 
 export function getFirebaseAdminMessaging(
