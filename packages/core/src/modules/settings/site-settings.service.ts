@@ -78,6 +78,7 @@ import {
   themeDocumentChangeSchema,
   type StorefrontAppTemplateTheme,
   type StorefrontTemplateUpdateIssue,
+  type StorefrontTemplateUpdateInput,
   type StorefrontTemplateUpdateItem,
   type PrivatePageKey,
   type PrivatePageRefusal,
@@ -1301,6 +1302,9 @@ export interface ThemeTemplateUpdateSources {
   theirs: StorefrontAppTemplateTheme;
   /** THEIRS's sections left out for a handle this store lacks. */
   unresolved: readonly string[];
+  /** The settings the installed release declares for its parts, and the store's languages: what a value left out shows. */
+  settings: StorefrontTemplateUpdateInput["settings"];
+  languages: StorefrontTemplateUpdateInput["languages"];
   /** The installed release's declaration: the template's base once the merchant reviews the update. */
   declaration: ThemeTemplateDeclaration;
 }
@@ -1317,7 +1321,8 @@ export interface ThemeTemplateUpdateProposal {
 }
 
 function updateInput(theme: StorefrontThemeDocument, sources: ThemeTemplateUpdateSources) {
-  return { mine: theme, key: sources.key, base: sources.base, theirs: sources.theirs, unresolved: sources.unresolved };
+  const { key, base, theirs, unresolved, settings, languages } = sources;
+  return { mine: theme, key, base, theirs, unresolved, settings, languages };
 }
 
 /** The save check on the draft with `take` taken, each issue tied to its items. */

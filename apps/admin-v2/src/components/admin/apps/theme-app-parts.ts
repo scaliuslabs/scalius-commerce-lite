@@ -1,7 +1,8 @@
 // The parts of a theme an app draws, in the same plain words everywhere: an
 // app's page lists the published ones before it is turned off, and the Theme
 // page and the publish window list those the store does not show.
-import { storefrontThemeAppPart, storefrontThemePartsNotShown, type StorefrontThemeAppPart, type StorefrontThemeDocument } from "@scalius/shared/storefront-theme";
+import { isStorefrontAppSection, storefrontThemeAppPart, storefrontThemePartsNotShown, type StorefrontSection, type StorefrontThemeAppPart, type StorefrontThemeDocument } from "@scalius/shared/storefront-theme";
+import { ownHeading } from "~/components/admin/online-store/theme-editor/section-names";
 import type { themeAppPartsMessages } from "~/i18n/theme-app-parts";
 import type { ThemeWorkspaceDocument } from "~/lib/api-query-options/online-store";
 
@@ -18,6 +19,14 @@ export interface ThemePartsNotShown {
   parts: StorefrontThemeAppPart[];
 }
 
+/** The merchant's own heading in the section a reference sits in (`pages.home.5.settings.app`). */
+function headingAt(theme: StorefrontThemeDocument, path: string): string | null {
+  const keys = path.split(".");
+  if (keys[0] !== "pages") return null;
+  const section = keys.slice(0, keys.findIndex((key) => key === "settings" || key === "skin")).reduce<unknown>((node, key) => (node as Record<string, unknown> | undefined)?.[key], theme) as StorefrontSection | undefined;
+  return section ? ownHeading(isStorefrontAppSection(section) ? section.settings.values : section.settings) : null;
+}
+
 /** What a theme names that the store does not show, by app, in the order the theme first names each. */
 export function themePartsNotShown(theme: StorefrontThemeDocument, { apps, stoppedApps }: Pick<ThemeWorkspaceDocument, "apps" | "stoppedApps">): ThemePartsNotShown[] {
   const stopped = new Map(stoppedApps.map((app) => [app.id, app.name]));
@@ -32,7 +41,8 @@ export function themePartsNotShown(theme: StorefrontThemeDocument, { apps, stopp
       reason: stopped.has(pluginId) ? "off" : active.has(pluginId) ? "gone" : "missing",
       parts: [],
     };
-    group.parts.push(storefrontThemeAppPart(reference));
+    const heading = headingAt(theme, reference.path);
+    group.parts.push({ ...storefrontThemeAppPart(reference), ...(heading ? { name: heading } : {}) });
     groups.set(pluginId, group);
   }
   return [...groups.values()];

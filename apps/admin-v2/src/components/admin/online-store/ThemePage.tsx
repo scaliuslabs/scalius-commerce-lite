@@ -11,7 +11,7 @@
  * An app's new release of the template the draft is on is offered as a theme
  * update (`ThemeUpdateCard`).
  */
-import { useMemo, useState, type CSSProperties, type ReactNode } from "react";
+import { Suspense, lazy, useMemo, useState, type CSSProperties, type ReactNode } from "react";
 import { useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { toast } from "~/lib/toast";
@@ -55,11 +55,13 @@ import { useSectionName } from "./theme-editor/section-names";
 import { useTemplateName } from "./use-template-name";
 import { ThemePartsNotShownAlert } from "~/components/admin/apps/ThemeAppParts";
 import { PrivatePagesFallbackAlert } from "./PrivatePagesFallbackAlert";
-import { ThemeUpdateCard } from "./ThemeUpdateCard";
 import { themePartsNotShown } from "~/components/admin/apps/theme-app-parts";
 
 type Theme = StorefrontThemeDocument;
 type MessageKey = keyof (typeof onlineStoreMessages)["en"];
+
+/** With the setting labels it names changes by, which this page does not need without an update. */
+const ThemeUpdateCard = lazy(async () => ({ default: (await import("./ThemeUpdateCard")).ThemeUpdateCard }));
 
 /** A template's whole look in its own colours: header shape and product cards, as this store renders them. */
 function TemplatePreview({ theme, layout, className = "h-28" }: { theme: Theme; layout: ResolvedStorefrontThemeLayout; className?: string }) {
@@ -279,14 +281,17 @@ function ThemeOverview({ workspace, refetch }: {
       </SectionCard>
 
       {/* An app's new release of the template the draft is on: merged with the merchant's work into the draft. */}
-      <ThemeUpdateCard
-        draft={{ revision: workspace.draft.revision, basePublishedRevision: workspace.draft.basePublishedRevision, template: draft.apps?.template ?? null }}
-        templateName={templateName}
-        sections={draft.pages.home}
-        sectionName={sectionName}
-        canEdit={canEdit}
-        onTaken={refresh}
-      />
+      <Suspense fallback={null}>
+        <ThemeUpdateCard
+          draft={{ revision: workspace.draft.revision, basePublishedRevision: workspace.draft.basePublishedRevision, template: draft.apps?.template ?? null }}
+          templateName={templateName}
+          theme={draft}
+          apps={workspace.apps}
+          sectionName={sectionName}
+          canEdit={canEdit}
+          onTaken={refresh}
+        />
+      </Suspense>
 
       <SectionCard title={t("themeTemplates")} description={editor(canEdit ? "templatesHelp" : "readOnly")}>
         <VisualChoice

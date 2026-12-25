@@ -8561,7 +8561,7 @@ export type ThemeTemplateUpdate = {
 export type ThemeTemplateUpdateItem = {
     id: string;
     kind: 'improvement' | 'conflict';
-    area: 'tokens' | 'blocks' | 'skins' | 'privatePages' | 'home';
+    area: 'tokens' | 'blocks' | 'skins' | 'privatePages' | 'home' | 'words';
     change: 'set' | 'add' | 'remove' | 'order';
     path: Array<string>;
     /**
@@ -8569,7 +8569,7 @@ export type ThemeTemplateUpdateItem = {
      */
     mine?: unknown;
     /**
-     * The update's value (absent: it removes it); for `order`, the same ids in the update's order.
+     * The update's value (absent: it removes it); for `order`, the same ids in the update's order; for `words`, how many sentences it translates.
      */
     theirs?: unknown;
     /**
