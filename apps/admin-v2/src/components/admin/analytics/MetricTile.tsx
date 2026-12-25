@@ -2,13 +2,15 @@ import { ArrowDownRight, ArrowUpRight, Minus } from "lucide-react";
 import { analyticsChange, type AnalyticsComparison } from "@scalius/shared/analytics-period";
 import { cn } from "@scalius/shared/utils";
 import { Card, CardHeader } from "~/components/ui/card";
+import { Skeleton } from "~/components/ui/skeleton";
 import { formatNumber, useMessages } from "~/i18n";
 import { analyticsMessages } from "~/i18n/analytics";
 import { formatSignedPercent } from "./analytics-format";
 
 export interface MetricTileProps {
   label: string;
-  value: string;
+  /** Undefined while it loads: the tile then keeps the room the answer takes. */
+  value: string | undefined;
   /** Raw numbers for the change; `previous` null (or no comparison) shows no change line. */
   current?: number | null;
   previous?: number | null;
@@ -49,8 +51,10 @@ export function MetricTile({ label, value, current, previous, comparedTo, change
     <Card>
       <CardHeader className="space-y-1">
         <p className="text-body text-muted-foreground" title={help}>{label}</p>
-        <p className="text-heading-lg font-semibold wrap-anywhere sm:text-heading-xl">{value}</p>
-        {comparedTo && words !== null ? (
+        <p className="text-heading-lg font-semibold wrap-anywhere sm:text-heading-xl">{value ?? <Skeleton className="inline-block h-lh w-20 align-top" />}</p>
+        {comparedTo && value === undefined ? (
+          <p className="text-body"><Skeleton className="max-w-full"><span className="invisible" aria-hidden>{`${formatSignedPercent(0)} ${t(`vs.${comparedTo}`)}`}</span></Skeleton></p>
+        ) : comparedTo && words !== null ? (
           <p className="flex flex-wrap items-center gap-x-1 text-body">
             <span
               className={cn(
