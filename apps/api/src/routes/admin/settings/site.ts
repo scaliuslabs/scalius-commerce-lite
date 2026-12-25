@@ -769,8 +769,7 @@ app.openapi(createRoute({
   summary: "Publish the exact saved draft revision, with an optional note for the version history",
   operationId: "dashboard.theme.publish",
   permission: PERMISSIONS.SETTINGS_THEME_EDIT,
-  // No app publishes the theme: write_themes changes the draft only, so even a
-  // bundled first-party app holding settings.theme.edit cannot call this (agents ignore the tier).
+  // No app publishes the theme: write_themes changes the draft only (agents ignore the tier).
   agent: { stability: "internal", revision: "required", limits: { response: 4096 } },
   when: "Use when the theme draft (hero headline, sections, look) should go live: publishes it.",
   request: {

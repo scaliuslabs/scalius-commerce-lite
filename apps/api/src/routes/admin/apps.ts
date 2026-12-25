@@ -27,7 +27,6 @@ import {
   listRefusingFunctions,
   latestPluginErrorLine,
   FUNCTION_FAILURES,
-  isFirstPartyBundledPlugin,
   isOfficialPluginKey,
   isThirdPartyPlugin,
   pluginRegistrySettingsDocument,
@@ -574,13 +573,12 @@ function missingSettings(installation: PluginInstallation, described: ReturnType
     .map((field) => field.key);
 }
 
-/** Each requested scope with the highest risk among the operations it lets this app (in its tier) call. */
-async function scopeRows(installation: PluginInstallation, request: Pick<PluginGrantRequest, "scopes">) {
+/** Each requested scope with the highest risk among the operations it lets an app call. */
+async function scopeRows(request: Pick<PluginGrantRequest, "scopes">) {
   const { derivePluginRiskCeiling } = await import("../../plugins/authority");
-  const firstParty = isFirstPartyBundledPlugin(installation);
   return request.scopes.map((name) => {
     const permissions = effectivePluginPermissions({ scopes: [name] });
-    const risk = derivePluginRiskCeiling(permissions, firstParty);
+    const risk = derivePluginRiskCeiling(permissions);
     return {
       name,
       risk: (risk === "security" ? "financial" : risk) as "read" | "write" | "destructive" | "financial",
@@ -613,7 +611,7 @@ async function featureRows(installation: PluginInstallation) {
       recommended: feature.recommended,
       request: {
         ...request,
-        scopes: await scopeRows(installation, request),
+        scopes: await scopeRows(request),
         providers: request.providers.map((provider) => ({
           id: qualifiedProviderId(installation.pluginId, provider.id),
           kind: provider.kind as (typeof PROVIDER_KINDS)[number],
@@ -655,7 +653,7 @@ async function detail(c: Context<{ Bindings: Env }>, installation: PluginInstall
       ? db.select({ id: userTable.id, name: userTable.name }).from(userTable).where(eq(userTable.id, installation.activatedBy)).get()
       : Promise.resolve(undefined),
     latestPluginCronRuns(db, installation.pluginId, manifest.cron.map((job) => job.name)),
-    scopeRows(installation, request),
+    scopeRows(request),
     installation.signerKeyId ? pluginRegistrySettingsDocument.read(db) : Promise.resolve({ registries: [], trustedKeys: [] }),
     featureRows(installation),
     providerUse(db, installation),

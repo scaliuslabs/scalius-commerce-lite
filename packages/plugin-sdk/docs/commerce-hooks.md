@@ -244,10 +244,10 @@ A stable operation named literally is typed from the sealed contract: TypeScript
 | Tier | Who calls it | Change rule |
 | --- | --- | --- |
 | `stable` | Any app | Additive only; sealed |
-| `beta` | Bundled first-party apps | May change in any release |
+| `beta` | No app | May change in any release |
 | `internal` | No app | Private |
 
-A third-party app calling a beta or internal operation gets `api_operation_not_stable`. One its approved scopes do not cover gets `api_operation_forbidden`. The whole storefront API is beta or internal for now.
+The apps Scalius ships follow the same table: whatever they do, yours can do. An app calling a beta or internal operation gets `api_operation_not_stable`. One its approved scopes do not cover gets `api_operation_forbidden`. The whole storefront API is beta or internal for now.
 
 ### Rules every stable operation follows
 

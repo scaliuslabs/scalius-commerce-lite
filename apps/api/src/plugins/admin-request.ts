@@ -1,6 +1,6 @@
 // The admin auth branch for an in-process plugin dispatch (middleware/
 // admin-auth.ts). The plugin's authority is resolved again from the database,
-// the request must be an operation of the app's tier within the risk ceiling,
+// the request must be a stable app operation within the risk ceiling,
 // and the route's own RBAC mapping must be satisfied by the plugin's grant.
 // Run by a staff member's admin-route request, the app acts as that person
 // within its grant (authority.ts, `resolvePluginPrincipal`); with no operator
@@ -12,7 +12,7 @@ import { resolveDirectAgentOperation } from "../agent-access/direct-operation";
 import { isAgentRiskAllowed, type PluginPrincipal } from "../agent-access/types";
 import { ForbiddenError, UnauthorizedError } from "../utils/api-error";
 import { routedApiPath } from "../utils/routed-path";
-import { isOperationAvailableToPlugin, resolvePluginPrincipal } from "./authority";
+import { isOperationAvailableToPlugins, resolvePluginPrincipal } from "./authority";
 
 export async function authorizePluginAdminRequest(c: Context, dispatched: PluginPrincipal): Promise<void> {
   const principal = await resolvePluginPrincipal(c.get("db"), dispatched.pluginId, dispatched.operator);
@@ -24,7 +24,7 @@ export async function authorizePluginAdminRequest(c: Context, dispatched: Plugin
   // A wrong method or path is 405/404 before any app policy question.
   const routePermission = requireRoutePermission(pathname, method);
   const operation = resolveDirectAgentOperation(method, pathname);
-  if (!operation || !isOperationAvailableToPlugin(operation, principal.firstParty) || !isAgentRiskAllowed(principal.riskCeiling, operation.risk)) {
+  if (!operation || !isOperationAvailableToPlugins(operation) || !isAgentRiskAllowed(principal.riskCeiling, operation.risk)) {
     throw new ForbiddenError("This dashboard operation is not available to plugins");
   }
   // An app holds no person's own account, so `allowAnyAdmin` routes are not its.
