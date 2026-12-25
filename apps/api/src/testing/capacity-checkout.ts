@@ -1,5 +1,5 @@
 /**
- * The buyer's checkout through the real Worker, for the plan budget and the write-scaling gate: a tax quote
+ * The buyer's checkout through the real Worker, for the capacity budget and the write-scaling gate: a tax quote
  * (it fixes the price the commit must match) and the commit, over the seeded catalogue's single-SKU lines
  * (`lines` of them) or the given lines. A browser's checkout runs on its storefront context: the storefront's
  * own sequence (`runStorefrontContextCheckout`). A quote starts a browser (its context holds the quoted cart);
@@ -8,8 +8,8 @@
 import { expect } from "vitest";
 import { runStorefrontContextCheckout, type StorefrontContextCheckoutStep, type StorefrontContextSession } from "@scalius/shared/storefront-context-checkout";
 
-import { cartItems } from "./free-plan-seed";
-import { STORE, type FreePlanStore } from "./free-plan-store";
+import { cartItems } from "./capacity-seed";
+import { STORE, type CapacityStore } from "./capacity-store";
 
 type CartLines = number | ReturnType<typeof cartItems>;
 const linesOf = (lines: CartLines) => (typeof lines === "number" ? cartItems(lines) : lines);
@@ -23,11 +23,11 @@ export function jsonRequest(url: string, body: unknown, headers: Record<string, 
 }
 
 /** The browsers that took a quote (and the revision it priced), by the quote's fingerprint, for the commit at it. */
-const browsers = new WeakMap<FreePlanStore, Map<string, { session: StorefrontContextSession; revision: number }>>();
+const browsers = new WeakMap<CapacityStore, Map<string, { session: StorefrontContextSession; revision: number }>>();
 
 /** One step of a browser's checkout through the Worker, on the given browser's context or a new one. */
 async function browserStep(
-  store: FreePlanStore,
+  store: CapacityStore,
   step: StorefrontContextCheckoutStep,
   request: Record<string, unknown>,
   headers: Record<string, string>,
@@ -46,12 +46,12 @@ async function browserStep(
 }
 
 /** A new browser's cart check: its context is started and the cart it holds checked (nothing is stored). */
-export async function cartCheck(store: FreePlanStore, request: Record<string, unknown>, headers: Record<string, string> = {}) {
+export async function cartCheck(store: CapacityStore, request: Record<string, unknown>, headers: Record<string, string> = {}) {
   const { status, body } = await browserStep(store, "validate", request, headers);
   return { status, body: body as { data: Record<string, unknown> } };
 }
 
-export async function taxQuote(store: FreePlanStore, lines: CartLines, headers: Record<string, string> = {}): Promise<{ quoteFingerprint: string }> {
+export async function taxQuote(store: CapacityStore, lines: CartLines, headers: Record<string, string> = {}): Promise<{ quoteFingerprint: string }> {
   const { status, body, session } = await browserStep(store, "quote", {
     items: linesOf(lines).map(({ productId, variantId, quantity }) => ({ productId, variantId, quantity })),
     city: "city_1", zone: "zone_1", shippingMethodId: "m_std", discountCodes: [],
@@ -69,7 +69,7 @@ export async function taxQuote(store: FreePlanStore, lines: CartLines, headers: 
  * cart: `_lines` only says which cart that was); returns its id. A quote is placed once. Each buyer's
  * phone is new, numbered from the store's own orders, so a store rewound to a checkpoint numbers them alike.
  */
-export async function placeOrder(store: FreePlanStore, _lines: CartLines, quote: string, headers: Record<string, string> = {}): Promise<string> {
+export async function placeOrder(store: CapacityStore, _lines: CartLines, quote: string, headers: Record<string, string> = {}): Promise<string> {
   const { orders } = store.sqlite.prepare("SELECT count(*) AS orders FROM orders").get() as { orders: number };
   const taken = browsers.get(store)?.get(quote);
   const { status, body } = await browserStep(store, "submit", {

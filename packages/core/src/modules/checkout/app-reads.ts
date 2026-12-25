@@ -45,6 +45,7 @@ import {
   type FunctionReadRecord,
   type FunctionReads,
 } from "@scalius/shared/plugins/function-reads";
+import type { BundleParent } from "@scalius/shared/line-properties";
 import type { PluginRunPoint } from "@scalius/shared/plugins";
 import { storeCurrencyCodeSql, storeCurrencyFromCode, storeDecimalPlacesFromCode } from "../settings";
 import { encodeIndexTuple, indexScalar, planObjectRecordQuery } from "../objects";
@@ -110,19 +111,23 @@ export function appReadContextKey(context: AppFunctionReadContext): string {
   ]);
 }
 
+/** The product and SKU ids an app cart's facts and declared reads are for: every line's, and each bundle's own (`parent`). */
+export function appCartFactIds(items: ReadonlyArray<BundleParent & { bundle?: { parent?: BundleParent | null } | null }>) {
+  const skus = items.flatMap((item) => [item, ...(item.bundle?.parent ? [item.bundle.parent] : [])]);
+  return { productIds: [...new Set(skus.map((sku) => sku.productId))], variantIds: [...new Set(skus.map((sku) => sku.variantId))] };
+}
+
 /** The context of a function input (a cart, or Buyer UI's order and customer). */
 export function appReadContextOfInput(input: unknown): AppFunctionReadContext {
   const value = (input ?? {}) as {
-    cart?: { customer?: { id?: string } | null; lines?: Array<{ variantId: string; productId: string }>; attributes?: Record<string, string> } | null;
-    order?: { lines?: Array<{ variantId: string; productId: string }> } | null;
+    cart?: { customer?: { id?: string } | null; lines?: Parameters<typeof appCartFactIds>[0]; attributes?: Record<string, string> } | null;
+    order?: { lines?: Parameters<typeof appCartFactIds>[0] } | null;
     customer?: { id?: string } | null;
     attributes?: Record<string, string>;
   };
-  const lines = value.cart?.lines ?? value.order?.lines ?? [];
   return {
     customerId: value.cart?.customer?.id ?? value.customer?.id ?? null,
-    variantIds: lines.map((line) => line.variantId),
-    productIds: lines.map((line) => line.productId),
+    ...appCartFactIds(value.cart?.lines ?? value.order?.lines ?? []),
     attributes: value.cart?.attributes ?? value.attributes ?? {},
   };
 }

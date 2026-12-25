@@ -1,13 +1,13 @@
 {
-  "$comment": "Plugins compiled into the API Worker (bundled loader). Maintained by `pnpm plugin`; deploy after changing it. `sandbox: true` deploys with the Dynamic Worker loader (Workers Paid).",
+  "$comment": "The store's built-in apps, compiled into its Workers. Maintained by `pnpm plugin`; deploy after changing it. `liveInstalls: false` turns off adding apps while the store runs.",
   "version": 1,
-  "sandbox": false,
+  "liveInstalls": true,
   "plugins": [
     {
       "id": "scalius.bangladesh",
       "version": "2.1.6",
       "source": "plugins/bangladesh",
-      "sha256": "74adc15114b2919e041a5cc5aa69456d744779fa023e435b97c69d18ec9b9338"
+      "sha256": "8def39dcd8e8662f8338c184ab1b2f498f545befcc7ae94c2d255cf4deaf179e"
     },
     {
       "id": "scalius.noor",

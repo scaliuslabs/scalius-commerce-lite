@@ -15,7 +15,7 @@ import { PageHeader } from "~/components/admin/resource/PageHeader";
 import { AppHomeWidgets } from "~/components/admin/apps/ui/AppResourceCards";
 import { useAppTexts } from "~/components/admin/apps/app-owner";
 import { usePermissions } from "~/contexts/PermissionContext";
-import { useCurrency } from "~/hooks/use-currency";
+import { useOrderCurrency } from "~/hooks/use-order-currency";
 import { canAccessAdminPath } from "~/lib/admin-access";
 import { homeSmsQueryOptions } from "~/lib/api-query-options/dashboard-home";
 import { ADMIN_PERMISSIONS } from "~/lib/admin-permissions";
@@ -107,7 +107,7 @@ function HomeAnalyticsSkeleton() {
 function HomePage() {
   const t = useMessages(homeMessages);
   const to = useMessages(orderMessages);
-  const { fmt } = useCurrency();
+  const { fmtIn } = useOrderCurrency();
   const { permissions, isSuperAdmin } = usePermissions();
   const canOpen = (to: string) => canAccessAdminPath(to, { permissions, isSuperAdmin });
   const reads = homeReads(canOpen);
@@ -236,7 +236,7 @@ function HomePage() {
                             </span>
                           </span>
                           <Badge variant={statusBadgeVariant(order.status, "order")}>{orderStatusLabel(to, order.status)}</Badge>
-                          <span className="tabular-nums">{fmt(order.totalAmount)}</span>
+                          <span className="tabular-nums">{fmtIn(order.totalAmount, order.currencyCode)}</span>
                         </Link>
                       </li>
                     );

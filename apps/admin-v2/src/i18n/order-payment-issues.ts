@@ -3,6 +3,12 @@ import { defineMessages } from "./index";
 /** The order payment card's provider updates that failed or wait: loaded with those notices (PaymentIssues). */
 export const orderPaymentIssueMessages = defineMessages({
   en: {
+    lateTitle: "Money to return",
+    "late.sending": "{amount} from {gateway} came in that this order didn't owe. It goes back to the customer by itself.",
+    "late.asked": "{amount} from {gateway} came in that this order didn't owe, and it couldn't be refunded automatically. Refund it here.",
+    "late.releasing": "{gateway} holds {amount} of the customer's money that this order can't use. It's being released.",
+    "late.held": "{gateway} holds {amount} of the customer's money that this order can't use, and it couldn't be released from here. Release it in {gateway}.",
+    "late.heldUntil": "If nobody does, the hold ends on {date}.",
     title: "A payment update failed",
     help: "Check your payment dashboard before changing this order.",
     "reason.manual_reconciliation": "A {gateway} payment update couldn't be applied. Check it in {gateway} and update the order by hand.",
@@ -22,6 +28,12 @@ export const orderPaymentIssueMessages = defineMessages({
     "reason.refund_in_flight": "A {gateway} dispute arrived while a refund on this order was still being processed. It will be recorded once the refund settles.",
   },
   bn: {
+    lateTitle: "ফেরত দেওয়ার টাকা",
+    "late.sending": "{gateway} থেকে {amount} এসেছে যা এই অর্ডারে পাওনা ছিল না। এটি নিজে থেকেই কাস্টমারের কাছে ফেরত যাবে।",
+    "late.asked": "{gateway} থেকে {amount} এসেছে যা এই অর্ডারে পাওনা ছিল না, আর তা স্বয়ংক্রিয়ভাবে রিফান্ড করা যায়নি। এখান থেকে রিফান্ড করুন।",
+    "late.releasing": "{gateway} কাস্টমারের {amount} আটকে রেখেছে যা এই অর্ডারে লাগবে না। এটি ছেড়ে দেওয়া হচ্ছে।",
+    "late.held": "{gateway} কাস্টমারের {amount} আটকে রেখেছে যা এই অর্ডারে লাগবে না, আর এখান থেকে তা ছাড়া যায়নি। {gateway}-এ গিয়ে ছেড়ে দিন।",
+    "late.heldUntil": "কেউ না ছাড়লে {date} তারিখে এটি নিজে থেকেই ছেড়ে যাবে।",
     title: "একটি পেমেন্ট আপডেট ব্যর্থ হয়েছে",
     help: "অর্ডার বদলানোর আগে পেমেন্ট ড্যাশবোর্ড দেখে নিন।",
     "reason.manual_reconciliation": "{gateway} থেকে আসা একটি পেমেন্ট আপডেট প্রয়োগ করা যায়নি। {gateway}-এ দেখে অর্ডারটি নিজে আপডেট করুন।",

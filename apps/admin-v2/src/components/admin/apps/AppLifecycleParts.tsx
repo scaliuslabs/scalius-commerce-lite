@@ -105,7 +105,7 @@ function UpdateNotice({ app }: { app: AppDetail }) {
       }
       const code = appErrorCode(error);
       toast.error(
-        code === "installation_sandbox_required" ? t("sandboxRequired")
+        code === "live_installs_unavailable" ? t("liveInstallsOff")
           : code === "signature_untrusted" ? t("updateUntrusted")
             : code === "signature_signer_changed" ? t("signerChanged")
               : code === "signature_invalid" || code === "signature_missing" || code === "package_invalid" ? t("updateUnverified")

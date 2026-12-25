@@ -81,8 +81,8 @@ const discountShape = {
         allocation: z.enum(["across", "once"]),
         config: z.record(z.string(), z.unknown()).openapi({ description: "As `discounts.create` takes it: an amount beside its `currency`." }),
     })),
-    customerSegmentIds: z.array(z.string()).openapi({
-        description: "Only signed-in customers in any of these customer segments get this discount; empty means every customer.",
+    customerSegmentIds: z.union([z.literal("all"), z.array(z.string())]).openapi({
+        description: "Only signed-in customers in any of these customer segments get this discount, or `all`: every customer.",
     }),
 };
 
@@ -94,7 +94,7 @@ type StoredDiscount = Awaited<ReturnType<typeof getPromotionAggregate>> & object
 const isoOf = (seconds: number | null | undefined) => (typeof seconds === "number" && Number.isFinite(seconds) ? new Date(seconds * 1_000).toISOString() : null);
 
 /** A stored discount as the HTTP contract carries it: every instant ISO 8601, one spelling per field (discount-wire.ts). */
-function discountWire<T extends Pick<StoredDiscount, "startsAtEpochSeconds" | "endsAtEpochSeconds" | "createdAtEpochSeconds" | "updatedAtEpochSeconds" | "deletedAtEpochSeconds" | "timezone" | "budgetCurrencyCode" | "conditions" | "effects">>(discount: T) {
+function discountWire<T extends Pick<StoredDiscount, "startsAtEpochSeconds" | "endsAtEpochSeconds" | "createdAtEpochSeconds" | "updatedAtEpochSeconds" | "deletedAtEpochSeconds" | "timezone" | "budgetCurrencyCode" | "conditions" | "effects" | "customerSegmentIds">>(discount: T) {
     const { startsAtEpochSeconds, endsAtEpochSeconds, createdAtEpochSeconds, updatedAtEpochSeconds, deletedAtEpochSeconds, ...rest } = discount;
     return {
         ...wireRule(rest),
@@ -131,7 +131,7 @@ app.openapi(createRoute({
     description: "One page of discounts, searched (name, title, or a code from its start), filtered by view and sorted on the server. Each row carries its first code only, with `codeCount` for the rest.",
     request: {
         query: z.object({
-            page: z.coerce.number().int().min(1).default(1).openapi({ description: "Page number; reaches the first 1,000 rows (10,000 on a Paid deployment)." }),
+            page: z.coerce.number().int().min(1).default(1).openapi({ description: "Page number; reaches the first rows only, as many as `total` counts exactly." }),
             limit: z.coerce.number().int().min(1).max(90).default(50),
             search: z.string().trim().max(120).optional().openapi({ description: "Matches the name or title anywhere, or a code from its start." }),
             view: z.enum(PROMOTION_LIST_VIEWS).optional().openapi({ description: "active: on and started; scheduled: on, starts later; expired: its end has passed." }),

@@ -16,6 +16,7 @@ import {
   DialogTitle,
 } from "~/components/ui/dialog";
 import { Input } from "~/components/ui/input";
+import { NumberInput } from "~/components/ui/number-input";
 import { Label } from "~/components/ui/label";
 import { SearchableSelect } from "~/components/ui/searchable-select";
 import { Skeleton } from "~/components/ui/skeleton";
@@ -345,16 +346,13 @@ export function BarcodeLabelWorkspace({
                           </p>
                         ) : null}
                       </div>
-                      <Input
-                        type="number"
-                        min={0}
-                        max={MAX_LABEL_COPIES}
-                        inputMode="numeric"
+                      <NumberInput
+                        integer
                         className="w-20"
                         aria-label={t("labelsFor", { name })}
                         value={quantities[variant.id] ?? 1}
-                        onChange={(event) => {
-                          const value = Math.max(0, Math.min(MAX_LABEL_COPIES, Math.trunc(event.target.valueAsNumber || 0)));
+                        onValueChange={(next) => {
+                          const value = Math.max(0, Math.min(MAX_LABEL_COPIES, Math.trunc(next || 0)));
                           setQuantities((current) => ({ ...current, [variant.id]: value }));
                         }}
                       />

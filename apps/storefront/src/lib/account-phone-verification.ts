@@ -10,6 +10,7 @@
 // page never says anything about orders or other people until the phone is
 // proven. Numbers and codes travel only in a request body, never in a URL.
 
+import { toLatinDigits } from "@scalius/shared/phone-input";
 import { pagePhone } from "@/lib/checkout-text";
 import {
   sendPhoneVerificationCode,
@@ -167,7 +168,7 @@ const NUMBER_REFUSALS: ReadonlySet<PhoneCodeRefusal | undefined> = new Set(["inv
 
 /** Whether a typed number is the account's phone (both read as digits; a leading 0 is the country's trunk prefix). */
 export function isSamePhone(typed: string, phone: string | null): boolean {
-  const digits = typed.replace(/\D/g, "").replace(/^0+/, "");
+  const digits = toLatinDigits(typed).replace(/\D/g, "").replace(/^0+/, "");
   return Boolean(phone) && digits.length >= 7 && phone!.replace(/\D/g, "").endsWith(digits);
 }
 

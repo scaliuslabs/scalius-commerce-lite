@@ -60,7 +60,8 @@ export async function adjustStock(
 
 /**
  * Set the counted stock at a location (the default when omitted): the
- * delta from that location's on-hand is recorded as one movement.
+ * delta from that location's on-hand is recorded as one movement. With
+ * `expectedOnHand` a location whose on-hand moved since the count is refused.
  */
 export async function setStock(
   db: Database,
@@ -70,11 +71,12 @@ export async function setStock(
   reason?: string,
   adminUserId?: string,
   locationId?: string,
-  options: { expectedStockVersion?: number; readAfter?: InventoryReadAfter } = {},
+  options: { expectedStockVersion?: number; expectedOnHand?: number; readAfter?: InventoryReadAfter } = {},
 ): Promise<StockSetResult> {
   return executeInventoryOperation(db, {
     operationKey,
     ...(options.expectedStockVersion !== undefined ? { expectedStockVersion: options.expectedStockVersion } : {}),
+    ...(options.expectedOnHand !== undefined ? { expectedOnHand: options.expectedOnHand } : {}),
     operationType: "stocktake",
     variantId,
     pool: "stock",

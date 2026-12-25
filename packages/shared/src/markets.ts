@@ -311,14 +311,35 @@ export function activePresences(matrix: MarketMatrix): Array<{ market: PublicMar
 }
 
 /**
- * The `hreflang` of a presence: `en-IN` for `en-in`; the root's and a
- * language subfolder's (`/bn`) name the backup's one country when it has
- * exactly one (`bn-BD`), else the language alone.
+ * The country a page of this market stands for: the one its subfolder names
+ * (`US` for `/en-us` of a market of Canada and the United States) while the
+ * market sells there, else the market's first.
  */
-export function presenceHreflang(market: PublicMarket, presence: PublicMarketPresence): string {
-  const country = presenceCountry(presence.value);
-  if (country) return `${presence.locale}-${country}`;
-  return market.countries.length === 1 ? `${presence.locale}-${market.countries[0]}` : presence.locale;
+export function presenceMarketCountry(market: PublicMarket, presence: string | null | undefined): string | null {
+  const named = presenceCountry(presence);
+  return named && market.countries.includes(named) ? named : market.countries[0] ?? null;
+}
+
+/** Most countries one presence names in `hreflang`: the European Union's 27 fit, "the rest of the world" does not. */
+export const MAX_HREFLANG_COUNTRIES = 30;
+
+/**
+ * The `hreflang` values of a presence, one per country its market sells to:
+ * `/en-de` of a market of Germany and France is `en-DE` and `en-FR`, so a
+ * search engine shows a French buyer the page in their market's currency, not
+ * the root. Never a country the market does not sell to (`/en-uk` of a market
+ * of `GB` is `en-GB`). A market of more countries than `MAX_HREFLANG_COUNTRIES`
+ * names its page's own country. The root's and a language subfolder's
+ * (`/bn`) name the backup's one country when it has exactly one (`bn-BD`),
+ * else the language alone: the backup serves every other country too.
+ */
+export function presenceHreflangs(market: PublicMarket, presence: PublicMarketPresence): string[] {
+  if (presenceCountry(presence.value) === null) {
+    return [market.countries.length === 1 ? `${presence.locale}-${market.countries[0]}` : presence.locale];
+  }
+  const own = presenceMarketCountry(market, presence.value);
+  const countries = market.countries.length <= MAX_HREFLANG_COUNTRIES ? market.countries : own ? [own] : [];
+  return countries.map((country) => `${presence.locale}-${country}`);
 }
 
 /** The languages a market's pages are in, one presence each (the root first): what a language selector offers. */
@@ -337,7 +358,7 @@ export interface HreflangAlternate {
 
 /**
  * Reciprocal, self-referencing alternates of one page (Google's localized
- * versions), one per active presence plus `x-default` (the root), or none
+ * versions), one per country and language of each active presence plus `x-default` (the root), or none
  * while the store has a single presence (today's HTML stays as it is).
  * `path` is the page's path (and query) without its presence; `origin` the
  * store URL. `pathForLocale` gives a page with localized handles its path in
@@ -359,10 +380,10 @@ export function hreflangAlternates(
     const localized = pathForLocale?.(locale);
     return localized ? `${localized}${query}` : path;
   };
-  const alternates = presences.map(({ market, presence }) => ({
-    hreflang: presenceHreflang(market, presence),
-    href: `${base}${presencePath(presence.value, localPath(presence.locale))}`,
-  }));
+  const alternates = presences.flatMap(({ market, presence }) => {
+    const href = `${base}${presencePath(presence.value, localPath(presence.locale))}`;
+    return presenceHreflangs(market, presence).map((hreflang) => ({ hreflang, href }));
+  });
   const root = presences.find(({ presence }) => presence.value === "");
   return [...alternates, { hreflang: "x-default", href: `${base}${root ? localPath(root.presence.locale) : path}` }];
 }

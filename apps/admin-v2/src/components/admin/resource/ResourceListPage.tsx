@@ -1,4 +1,4 @@
-import { Suspense, createContext, lazy, useCallback, useEffect, useMemo, useRef, useState, type ComponentType, type ReactNode } from "react";
+import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState, type ComponentType, type ReactNode } from "react";
 import { useNavigate } from "@tanstack/react-router";
 import { RowLink } from "~/components/admin/data-table/RowLink";
 import { hashKey, useQueryClient, type QueryKey, type UseQueryOptions } from "@tanstack/react-query";
@@ -81,8 +81,6 @@ export interface BulkRun {
   matching: (label: string, slice: (cursor: string | undefined) => Promise<MatchingSlice>) => Promise<MatchingTotals>;
 }
 
-const BulkRunContext = createContext<BulkRun | null>(null);
-
 export interface ResourceListPageProps<T extends { id: string }> {
   title: string;
   /** Header buttons; the create action goes last. */
@@ -123,7 +121,7 @@ export interface ResourceListPageProps<T extends { id: string }> {
   /**
    * Bulk buttons for the non-trash tabs; call `done` after success. A
    * `matching` target is every row matching the list's filter: run it with
-   * `run.matching` (or `useBulkRun`), never by gathering rows.
+   * `run.matching`, never by gathering rows.
    */
   bulkActions?: (target: BulkTarget<T>, done: () => void, run: BulkRun) => ReactNode;
   /**
@@ -451,7 +449,6 @@ export function ResourceListPage<T extends { id: string }>(props: ResourceListPa
   const nothingYet = !filtered && !trashed && !isLoading && !error && pagination.total === 0 && rowCount === 0;
 
   return (
-    <BulkRunContext.Provider value={bulkRun}>
     <div className="pb-8">
       <PageHeader title={props.title} actions={trashed || nothingYet ? undefined : props.actions} />
       {nothingYet ? (
@@ -528,7 +525,6 @@ export function ResourceListPage<T extends { id: string }>(props: ResourceListPa
         </Suspense>
       ) : null}
     </div>
-    </BulkRunContext.Provider>
   );
 }
 

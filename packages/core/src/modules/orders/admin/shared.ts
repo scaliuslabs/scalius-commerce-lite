@@ -31,8 +31,9 @@ import {
   isOnlinePaymentMethod,
   onlinePaymentMethodCondition,
   PAYMENT_BLOCKED_ORDER_STATUSES,
+  setAsideRowSql,
 } from "../../payments";
-import { sql, eq, inArray, isNull, and, type SQL } from "drizzle-orm";
+import { sql, eq, inArray, isNull, and, notInArray, type SQL } from "drizzle-orm";
 import { PAYMENT_IN_FLIGHT_STATUSES } from "@scalius/shared/payment-record-state";
 import type { BatchItem } from "drizzle-orm/batch";
 import { calculateCustomerStats } from "@scalius/shared/customer-utils";
@@ -66,6 +67,14 @@ export const OPEN_ORDER_STATUSES = new Set<string>([
 // own id column. Qualify the outer order explicitly.
 const OUTER_ORDER_ID = qualifiedColumn(orders.id);
 
+/** A parcel that still carries the order's address: not one the courier refused, cancelled or brought back. */
+export function parcelOutCondition(): SQL {
+    return notInArray(deliveryShipments.status, [ShipmentStatus.FAILED, ShipmentStatus.CANCELLED, ShipmentStatus.RETURNED]);
+}
+
+/** `parcels` of an order one of whose parcels is booked or out; 1 when all it had ended, null when it had none. */
+export const PARCEL_OUT = 2;
+
 export function orderEditEvidenceSelection() {
     const exists = (table: SQL, orderId: SQL, extra?: SQL) => sql<number>`EXISTS (
         SELECT 1 FROM ${table} WHERE ${orderId} = ${OUTER_ORDER_ID}${extra ? sql` AND ${extra}` : sql``}
@@ -81,7 +90,9 @@ export function orderEditEvidenceSelection() {
         hasTaxSnapshot: exists(sql`${orderTaxSnapshots}`, sql`${orderTaxSnapshots.orderId}`),
         hasPaymentHistory: exists(sql`${orderPayments}`, sql`${orderPayments.orderId}`),
         hasPaymentSessionHistory: exists(sql`${paymentSessionAttempts}`, sql`${paymentSessionAttempts.orderId}`),
-        hasShipmentHistory: exists(sql`${deliveryShipments}`, sql`${deliveryShipments.orderId}`),
+        // One column for both facts: the order page's read is at D1's limit of 100.
+        parcels: sql<number | null>`(SELECT MAX(CASE WHEN ${parcelOutCondition()} THEN 2 ELSE 1 END)
+            FROM ${deliveryShipments} WHERE ${deliveryShipments.orderId} = ${OUTER_ORDER_ID})`.mapWith(Number),
         hasRefundHistory: exists(sql`${refundAttempts}`, sql`${refundAttempts.orderId}`),
         hasReturnHistory: exists(sql`${orderReturns}`, sql`${orderReturns.orderId}`),
         hasInvoiceHistory: exists(sql`${orderInvoices}`, sql`${orderInvoices.orderId}`),
@@ -167,19 +178,24 @@ const SETTLED_PAYMENT_STATUSES = [
     PaymentStatus.REFUNDED,
 ] as const;
 
+/** A provider's payment event the store could not apply on its own: staff check it with the provider. */
+export function unappliedPaymentEventCondition() {
+    return sql`${onlinePaymentMethodCondition(webhookEvents.provider)}
+        AND ${webhookEvents.eventType} NOT LIKE 'courier.%'
+        AND ${webhookEvents.status} IN ('failed', 'manual_reconciliation')`;
+}
+
 export function paymentRecoveryLifecycleCondition() {
     const orderIdSql = sql`${orders.id}`;
     // Open, unsettled orders retain their existing recovery policy. Closed or
     // settled (paid/refunded) orders surface only current provider/money work,
     // never an old failed attempt the buyer already paid past.
-    // 2 (still applicable) when a provider's payment event waits for staff: money the store could not apply on its own.
+    // 2 (still applicable) when a provider's payment event waits for staff, or failed every try: money the store
+    // could not apply on its own.
     return sql<number>`CASE
         WHEN EXISTS (
             SELECT 1 FROM ${webhookEvents}
-            WHERE ${webhookEvents.orderId} = ${orderIdSql}
-              AND ${onlinePaymentMethodCondition(webhookEvents.provider)}
-              AND ${webhookEvents.eventType} NOT LIKE 'courier.%'
-              AND ${webhookEvents.status} = 'manual_reconciliation'
+            WHERE ${webhookEvents.orderId} = ${orderIdSql} AND ${unappliedPaymentEventCondition()}
         ) THEN 2
         WHEN NOT ${inArray(orders.status, [...PAYMENT_BLOCKED_ORDER_STATUSES])}
             AND NOT ${inArray(orders.paymentStatus, [...SETTLED_PAYMENT_STATUSES])} THEN 1
@@ -201,7 +217,7 @@ export function paymentRecoveryLifecycleCondition() {
             WHERE ${webhookEvents.orderId} = ${orderIdSql}
               AND ${onlinePaymentMethodCondition(webhookEvents.provider)}
               AND ${webhookEvents.eventType} NOT LIKE 'courier.%'
-              AND ${webhookEvents.status} IN ('processing', 'retrying', 'failed', 'manual_reconciliation')
+              AND ${webhookEvents.status} IN ('processing', 'retrying')
         ) THEN 1
         ELSE 0
     END`;
@@ -468,16 +484,8 @@ export function buildShipmentRecoverySummary(
         };
     }
 
-    // An own rider who couldn't deliver is a delivery attempt (shown with the
-    // cash-on-delivery state), not a courier booking to fix (R3-ORD-05).
-    const ownRiderAttempt = status === ShipmentStatus.DELIVERY_FAILED && providerType === "manual";
-    if (
-        !ownRiderAttempt && (
-            status === ShipmentStatus.FAILED ||
-            status === ShipmentStatus.PICKUP_FAILED ||
-            status === ShipmentStatus.DELIVERY_FAILED
-        )
-    ) {
+    // A failed pickup or delivery is an attempt (the courier tries again), not a booking to fix (R3-ORD-05).
+    if (status === ShipmentStatus.FAILED) {
         return {
             state: "failed",
             reason: "failed",
@@ -587,6 +595,7 @@ export function orderListFactsSelection() {
             WHERE ${orderPayments.orderId} = ${outerOrderId}
               AND ${orderPayments.paymentType} = 'refund'
               AND ${orderPayments.status} = ${PaymentRecordStatus.REFUNDED}
+              AND NOT ${setAsideRowSql()}
         ), 0)`,
         // Through order_events(order_id, created_at): an order has few entries.
         keptMinor: sql<number>`COALESCE((

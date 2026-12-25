@@ -662,7 +662,13 @@ export async function getVariantInventoryLevels(db: Database, variantId: string)
 export interface ProductInventoryLevels {
     productId: string;
     /** Every live SKU's units at each location holding some (zero levels are omitted). */
-    levels: Array<{ variantId: string; locationId: string; onHand: number }>;
+    levels: Array<{
+        variantId: string;
+        locationId: string;
+        onHand: number;
+        /** Of those, the units a transfer can take: never ones open orders hold. */
+        movable: number;
+    }>;
     /**
      * Units coming to each location: open purchase order quantities and
      * transfers in transit (rows with nothing incoming are omitted). Not on
@@ -681,6 +687,8 @@ export async function getProductInventoryLevels(db: Database, productId: string)
         variantId: inventoryLevels.variantId,
         locationId: inventoryLevels.locationId,
         onHand: inventoryLevels.onHand,
+        stock: productVariants.stock,
+        reservedStock: productVariants.reservedStock,
     })
         .from(inventoryLevels)
         .innerJoin(productVariants, eq(productVariants.id, inventoryLevels.variantId))
@@ -704,7 +712,10 @@ export async function getProductInventoryLevels(db: Database, productId: string)
         .where(and(eq(productVariants.productId, productId), isNull(productVariants.deletedAt)))
         .all();
     const incoming = await readIncomingStock(db, variantIds.map((row) => row.id));
-    return { productId, levels: rows.map((row) => ({ ...row, onHand: Number(row.onHand) })), incoming };
+    return { productId, levels: rows.map(({ stock, reservedStock, ...row }) => {
+        const onHand = Number(row.onHand);
+        return { ...row, onHand, movable: Math.min(onHand, Math.max(Number(stock) - Number(reservedStock), 0)) };
+    }), incoming };
 }
 
 /** A SKU's units held anywhere but the default location, largest first. */

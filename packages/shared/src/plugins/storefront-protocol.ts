@@ -821,7 +821,7 @@ export interface StorefrontPlacedOffer {
   options: Array<{ name: string; value: string }>;
   image: StorefrontImage | null;
   price: StorefrontMoney;
-  /** A kit's items at their current prices, or a SKU's regular price while it is on sale; null otherwise. */
+  /** Its regular price while it is on sale, else a kit's items at their current prices; null otherwise. */
   compareAt: StorefrontMoney | null;
   /**
    * Its buy action works here, judged as on its own page: in stock, and

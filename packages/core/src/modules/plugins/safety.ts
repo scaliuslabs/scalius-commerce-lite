@@ -24,14 +24,13 @@ export const PLUGIN_BREACH_WINDOW_SECONDS = 3_600;
 /** How often each app's storage is measured. */
 export const PLUGIN_STORAGE_MEASURE_INTERVAL_SECONDS = 20 * 3_600;
 
-export type PluginBreachKind = "cpu" | "wall_time" | "subrequests" | "storage" | "invocations";
+export type PluginBreachKind = "cpu" | "wall_time" | "subrequests" | "storage";
 
 const BREACH_LABEL: Record<PluginBreachKind, string> = {
   cpu: "CPU time",
   wall_time: "run time",
   subrequests: "calls per run",
   storage: "storage size",
-  invocations: "runs per minute",
 };
 
 /**
@@ -182,7 +181,7 @@ export async function listPluginMigrations(db: Database, pluginId: string): Prom
 
 /**
  * Measures one app's stored bytes (records and key/value data) and saves the
- * figure: the bridge refuses new writes while it is at or above the plan's
+ * figure: the bridge refuses new writes while it is at or above the store's
  * limit. One app a scheduled tick, each at most once a day, so the read cost
  * stays one pass over each app's rows a day.
  */

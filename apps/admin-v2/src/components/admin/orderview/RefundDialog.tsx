@@ -36,7 +36,7 @@ import type { OrderPaymentsPayload } from "~/lib/api-query-options/orders";
 import { refundSettlementTotals } from "@scalius/shared/refund-sources";
 import { toMinor } from "@scalius/shared/money";
 import { refundRecordedByHand } from "@scalius/shared/order-payment-methods";
-import { orderCurrencyCode, typedMinor } from "~/lib/typed-money";
+import { typedMinor } from "~/lib/typed-money";
 import { CommandKeyNotice } from "~/components/admin/shared/CommandKeyNotice";
 
 const REFUND_REASONS = ["requested_by_customer", "returned_items", "duplicate", "fraudulent", "out_of_stock"] as const;
@@ -97,11 +97,11 @@ function manualRefundShareMinor(sources: readonly RefundSource[], amountMinor: n
  * refund starts from what is owed and carries its own request key: a repeated
  * submit replays the first refund.
  */
-export default function RefundDialog({ order, open, onOpenChange, paid, money, locked, refundSources, refundLimit = null }: {
+export default function RefundDialog({ order, open, onOpenChange, paid: ownPaid, money, locked, refundSources, refundLimit = null }: {
   order: Order;
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  /** What the order has been paid, net of refunds: the most that can go back. */
+  /** What the store holds of the order's own money: with the money set aside among the sources, the most that can go back. */
   paid: number;
   money: (major: number) => string;
   /** A refund is already running at the provider. */
@@ -116,7 +116,10 @@ export default function RefundDialog({ order, open, onOpenChange, paid, money, l
   const g = useMessages(giftCardOrderMessages);
   const why = useMessages(refundRefusalMessages);
   const owed = initialRefundAmount(order);
-  const [amount, setAmount] = useState<number | null>(owed);
+  // Money that came late is not the order's: it can go back whatever the order owes, and it goes back first.
+  const setAside = refundSources.reduce((sum, source) => source.setAside ? sum + source.refundable : sum, 0);
+  const paid = Number((ownPaid + setAside).toFixed(6));
+  const [amount, setAmount] = useState<number | null>(owed ?? (setAside > 0 ? setAside : null));
   const [amountError, setAmountError] = useState<string | null>(null);
   const [reason, setReason] = useState<string>(owed === null ? "requested_by_customer" : "returned_items");
   const [settlement, setSettlement] = useState<RefundSettlement>("original");
@@ -142,7 +145,7 @@ export default function RefundDialog({ order, open, onOpenChange, paid, money, l
   // An earlier send got no definite answer: the refund may have gone through, so the key stays and staff check first.
   const notice = mutation.notice({ orderId: order.id });
   // The most the server said this refund can be (gift cards the order sold were spent).
-  const decimalPlaces = order.currencyDecimalPlaces ?? 2;
+  const decimalPlaces = order.currencyDecimalPlaces;
   const refusal = giftCardRefundLimit(mutation.error, decimalPlaces);
   // The true maximum from the start (the payments read, for a refund naming no lines), then what
   // the server said for the lines named: naming gift-card units not issued yet can raise it.
@@ -186,7 +189,7 @@ export default function RefundDialog({ order, open, onOpenChange, paid, money, l
     }
     const intent = {
       // The amount typed, in the order currency's minor units: the API takes integers only.
-      amountMinor: typedMinor(value, orderCurrencyCode(order)),
+      amountMinor: typedMinor(value, order.currencyCode),
       reason,
       lines: refundLinesBody(order.items, lineQuantities),
       manualSettlementConfirmed: manual ? true : undefined,
@@ -256,7 +259,7 @@ export default function RefundDialog({ order, open, onOpenChange, paid, money, l
                 : t("refund.max", { amount: money(limit) })}
           >
             <MoneyInput
-              currencyCode={order.currencyCode ?? ""}
+              currencyCode={order.currencyCode}
               value={amount}
               disabled={locked}
               onValueChange={(next) => {

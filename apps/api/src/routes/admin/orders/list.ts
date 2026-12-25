@@ -164,7 +164,7 @@ function csvStream(chunks: readonly string[]): ReadableStream<Uint8Array> {
 
 /**
  * An export's order. A best-match order is computed per row and can only page
- * through the first matches (1,000 on Free), so a file of up to 5,000 rows lists the
+ * through the first matches (`lists.maxOffset`), so a file of up to 5,000 rows lists the
  * matching orders in the list's newest-first (or last-updated) order instead.
  */
 function exportSort(requested: OrderListSort | undefined, fallback: OrderListSort = "createdAt"): OrderListSort {
@@ -282,7 +282,7 @@ const listOrdersRoute = createRoute({
     description: "Find recent orders and orders needing fulfillment, shipping, payment, or lifecycle attention.",
     request: {
         query: z.object({
-            page: z.coerce.number().optional().default(1).openapi({ description: "Page number; reaches the first 1,000 rows only, 10,000 on a Paid deployment (page_too_deep beyond), use after/before to go deeper" }),
+            page: z.coerce.number().optional().default(1).openapi({ description: "Page number; reaches the first rows only, as many as `total` counts exactly (page_too_deep beyond), use after/before to go deeper" }),
             limit: z.coerce.number().optional().default(10).openapi({ description: "Items per page" }),
             ...keysetQuerySchema,
             search: z.string().optional().openapi({ description: "Search query" }),
@@ -533,7 +533,7 @@ const paymentRecoveryListRoute = createRoute({
     description: "Find failed or incomplete payment attempts that need merchant or buyer attention.",
     request: {
         query: z.object({
-            page: z.coerce.number().optional().default(1).openapi({ description: "Page number; reaches the first 1,000 rows only, 10,000 on a Paid deployment (page_too_deep beyond), use after/before to go deeper" }),
+            page: z.coerce.number().optional().default(1).openapi({ description: "Page number; reaches the first rows only, as many as `total` counts exactly (page_too_deep beyond), use after/before to go deeper" }),
             limit: z.coerce.number().max(100).optional().default(20).openapi({ description: "Items per page" }),
             ...keysetQuerySchema,
             search: z.string().optional().openapi({ description: "Search query" }),

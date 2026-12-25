@@ -14,7 +14,7 @@ import { Badge } from "~/components/ui/badge";
 import { Button } from "~/components/ui/button";
 import { Checkbox } from "~/components/ui/checkbox";
 import { Input } from "~/components/ui/input";
-import { SecretInput } from "~/components/admin/shared/SecretInput";
+import { SAVED_SECRET, SecretField } from "~/components/admin/settings/SecretField";
 import { SearchableSelect } from "~/components/ui/searchable-select";
 import { ChoiceField } from "~/components/ui/field";
 import { Textarea } from "~/components/ui/textarea";
@@ -366,38 +366,24 @@ export function AppSettingControl({ app, field, form, canManage, idPrefix }: {
       const isSet = app.settings.secrets[field.key] === true;
       const edit = draft.secrets[field.key];
       return (
-        <div className="space-y-1.5">
-          <SettingsField
-            id={id}
-            label={
-              <span className="flex flex-wrap items-center gap-2">
-                {label}
-                <Badge variant={isSet ? "success" : "secondary"}>{t(isSet ? "secretSet" : "secretNotSet")}</Badge>
-              </span>
-            }
-            help={field.help ?? (isSet ? t("secretKeepHelp") : null)}
-            error={error}
-          >
-            <SecretInput
-              id={id}
-              value={typeof edit === "string" ? edit : ""}
-              placeholder={isSet ? t("secretReplace") : undefined}
-              disabled={disabled}
-              {...described(field.help ?? (isSet ? t("secretKeepHelp") : null))}
-              onChange={(event) => setSecret(field.key, event.target.value === "" ? undefined : event.target.value)}
-            />
-          </SettingsField>
-          {canManage && isSet ? (
-            edit === null ? (
-              <p className="flex flex-wrap items-center gap-x-2 text-body text-muted-foreground">
-                {t("secretWillClear")}
-                <Button type="button" variant="link" size="sm" onClick={() => setSecret(field.key, undefined)}>{t("secretKeep")}</Button>
-              </p>
-            ) : (
-              <Button type="button" variant="link" size="sm" onClick={() => setSecret(field.key, null)}>{t("secretClear")}</Button>
-            )
-          ) : null}
-        </div>
+        <SecretField
+          id={id}
+          label={
+            <span className="flex flex-wrap items-center gap-2">
+              {label}
+              <Badge variant={isSet ? "success" : "secondary"}>{t(isSet ? "secretSet" : "secretNotSet")}</Badge>
+            </span>
+          }
+          help={field.help}
+          savedHelp={field.help ?? undefined}
+          error={error}
+          disabled={disabled}
+          removable={canManage}
+          // The draft holds what changed: nothing keeps the saved one, null removes it.
+          saved={isSet ? SAVED_SECRET : ""}
+          value={edit === null ? "" : edit ?? (isSet ? SAVED_SECRET : "")}
+          onChange={(next) => setSecret(field.key, next === SAVED_SECRET || (next === "" && !isSet) ? undefined : next || null)}
+        />
       );
     }
     case "color": {

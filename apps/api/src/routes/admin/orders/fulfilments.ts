@@ -43,7 +43,7 @@ import { NotFoundError } from "../../../utils/api-error";
 
 const FulfillmentResource = namedSharedSchema(EVENT_REPRESENTATION_SCHEMAS.fulfillment, "FulfillmentResource");
 import { notificationSender } from "../../../background/notification-sender";
-import { requestStaffId } from "../request-actor";
+import { requestStaffId, requireRecordPayment } from "../request-actor";
 import { principalBodyKey } from "../idempotency-key";
 import { minorMoney } from "@scalius/shared/money-field";
 import { MAX_MINOR_AMOUNT } from "@scalius/shared/money";
@@ -67,8 +67,8 @@ const orderRevisionBodySchema = z.object({
 const fulfilmentLinesInputSchema = z.array(z.object({
     orderItemId: z.string().min(1).max(180).openapi({ description: "The order line (`lines[].id` from dashboard.orders.get)." }),
     quantity: z.number().int().min(1).max(MAX_LINE_QUANTITY),
-})).min(1).max(MAX_ORDER_LINES).optional().openapi({
-    description: "Which units to hand over; part of a line is fine. Omit for every unit of this kind not handed over yet.",
+}), { error: "Name the lines and how many units of each you hand over (dashboard.orders.get lists them)." }).min(1).max(MAX_ORDER_LINES).openapi({
+    description: "Which units to hand over; part of a line is fine. For the whole order, name every line with the units not handed over yet.",
 });
 
 const fulfilmentTrackingInputSchema = z.object({
@@ -149,8 +149,9 @@ export async function dashboardHandOver(c: Context, body: z.infer<typeof createF
     return { ...body, requestKey: await principalBodyKey(c, "dashboard.orders.fulfillment_create", body.requestKey) };
 }
 
-/** The ledger's input for a hand-over (`handOverOrderLines` and its prepare). */
-export function fulfilmentInputOf(body: HandOverInput): RecordOrderFulfilmentInput {
+/** The ledger's input for a hand-over (`handOverOrderLines` and its prepare); cash taken with it is a recorded payment. */
+export function fulfilmentInputOf(c: Context, body: HandOverInput): RecordOrderFulfilmentInput {
+    if (body.cashReceivedMinor !== undefined) requireRecordPayment(c);
     return {
         requestKey: body.requestKey,
         kind: body.kind,
@@ -178,7 +179,7 @@ export interface HandOverInput {
 export async function handOverOrderLines(c: Context<{ Bindings: Env }>, orderId: string, body: HandOverInput) {
     const db = c.get("db");
     const actorId = actorIdOf(c);
-    const result = await recordOrderFulfilment(db, orderId, fulfilmentInputOf(body), { type: "admin", id: actorId });
+    const result = await recordOrderFulfilment(db, orderId, fulfilmentInputOf(c, body), { type: "admin", id: actorId });
 
     // Cash taken at the counter settled the order in the same batch.
     if (body.cashReceivedMinor !== undefined) await autoFulfilAfterResponse(c, c.get("db"), orderId, "orders-fulfilment-cash");

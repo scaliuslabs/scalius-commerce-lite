@@ -86,7 +86,7 @@ export type SearchSource = keyof typeof SEARCH_SOURCES;
  * changes costs up to five rows written (its raw-form entries deleted and
  * its current-form entries written: two FTS5 rows, two document sizes, and
  * segment pages for long text), so 0219 writes at most about 20,000 rows on
- * any store (4,000 rows), a fifth of Workers Free's daily writes.
+ * any store (4,000 rows), a fifth of small capacity's daily writes.
  */
 export const FTS5_MIGRATION_ROWS: Readonly<Record<SearchSource, number>> = {
   orders: 1_500,

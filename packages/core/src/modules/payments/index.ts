@@ -6,6 +6,17 @@ export * from "./gateways/correlation";
 export * from "./payable-order";
 export * from "./payment-state";
 export * from "./session-lifecycle";
+export {
+  heldUntilOf,
+  isSetAside,
+  lateMoneyToReturnSql,
+  lateReturnDueSql,
+  latePaymentOf,
+  listLateMoney,
+  setAsideHeldSql,
+  setAsideRowSql,
+  type LateMoney,
+} from "./late-mark";
 export * from "./late-payment";
 export * from "./webhook-events";
 export {
@@ -121,6 +132,7 @@ export {
   type AppliedPaymentEventStatus,
   type ApplyProviderPaymentEvent,
   type ChargeSavedPaymentMethodInput,
+  type PaymentCommandActor,
   type PaymentCommandDeps,
   type PaymentCommandSweepOutcome,
   type SavedMethodPaymentOutcome,

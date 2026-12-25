@@ -8,6 +8,7 @@ import { addOnRowsOver } from "@scalius/shared/add-on-totals";
 import AddOnRow from "@/components/AddOnRow.astro";
 import { markPaymentPage } from "@/lib/analytics-csp";
 import { checkoutText } from "@/lib/checkout-text";
+import { DIGITS_PATTERN } from "@/components/product/lib/buyer-inputs";
 import { cartLinePropertyText } from "@/lib/cart/line-properties-view";
 import LongAnswer from "@/components/LongAnswer.astro";
 import { longAnswerWords } from "@/lib/long-answer";
@@ -51,7 +52,7 @@ import { applyQuickCheckoutLineInputs, quickCheckoutCheckItems } from "@/lib/che
 import { cartLineInputCopy } from "@/lib/cart-line-input-copy";
 import { lineEntryWords } from "@scalius/shared/line-entry-words";
 import { describeRejectedCode } from "@/lib/cart/discount-panel";
-import { formatMoney } from "@/lib/currency";
+import { pageMoney } from "@/lib/currency";
 import { ENDED_CUSTOMER_SESSION_COOKIES, getCustomerSessionTokenFromCookie } from "@/lib/customer-session-cookie";
 import { createOrderReceiptCookieHeader } from "@/lib/order-receipt-cookie";
 import { pendingStorefrontContextCookie } from "@/lib/checkout/context-session";
@@ -383,7 +384,7 @@ if (decisionMessage && !errorMessage) errorMessage = decisionMessage;
 const phoneCountry = quickCheckoutPhoneCountry(form, mode);
 const phoneWords = phoneHints(phoneCountry, phoneHintCopy(copy), phoneCountry === "BD" ? null : phoneCountryMeta(phoneCountry));
 const fieldMessage: Record<QuickCheckoutFieldError, string> = {
-  customerName: copy.nameTooShortText,
+  customerName: copy.nameRequiredText,
   customerPhone: phoneCountry === "BD" ? copy.phoneInvalidText : copy.phoneIntlInvalidText,
   customerEmail: copy.emailInvalidText,
   customerEmailRequired: copy.emailRequiredText,
@@ -399,7 +400,7 @@ const codeApplied = Boolean(form.discountCode && quote?.discounts.some((line) =>
 const codeMessage = !form.discountCode || !quote
   ? ""
   : codeRejection
-    ? `${form.discountCode}: ${describeRejectedCode(codeRejection, copy)}`
+    ? `${form.discountCode}: ${describeRejectedCode(codeRejection, copy, quote.currencyCode)}`
     : codeApplied
       ? checkoutText(copy.discountAppliedText, { code: form.discountCode })
       : "";
@@ -408,12 +409,13 @@ const deliveryCharged = quote
   ? Math.max(0, quote.shippingAmount - deliveryDiscounts.reduce((sum, line) => sum + line.shippingAmount, 0))
   : 0;
 const dueText = mode === "pickup" ? copy.dueAtPickupText : mode === "none" ? copy.dueAtServiceText : copy.dueOnDeliveryText;
-// Rates are listed in the page's currency; the quote is in the order's
-// (its market's, MARKETS-DESIGN step 6), which checkout charges.
+// Rates and the quote each name their currency: the market's selling to the
+// address (MARKETS-DESIGN step 6), which checkout charges, not always the page's.
 const pageCurrency = { code: layoutData?.currency?.code ?? "BDT", symbol: layoutData?.currency?.symbol };
-const quoteMoney = (amount: number) => formatMoney(amount, quote && quote.currencyCode !== pageCurrency.code ? { code: quote.currencyCode } : pageCurrency);
+const moneyIn = pageMoney(pageCurrency);
+const quoteMoney = (amount: number) => moneyIn(amount, quote?.currencyCode);
 const rateLabel = (rate: ShippingMethod & { quoted?: true }) =>
-  hasPendingShippingRate(rate) ? copy.loadingText : rate.fee === 0 ? copy.freeText : formatMoney(rate.fee, pageCurrency);
+  hasPendingShippingRate(rate) ? copy.loadingText : rate.fee === 0 ? copy.freeText : moneyIn(rate.fee, rate.currencyCode);
 
 const labelClass = "mb-1 block text-sm font-medium text-foreground";
 const fieldClass =
@@ -688,7 +690,7 @@ if (pendingContextCookie) Astro.response.headers.append("Set-Cookie", pendingCon
                   {item.variantLabel && <p class="text-muted-foreground">{item.variantLabel}</p>}
                   {(item.purchaseOptions ?? []).map((option) => <p class="font-medium text-foreground">{option.title}</p>)}
                   {[...item.properties, ...(item.adjustments ?? [])].map((property) => (
-                    <p class="break-words text-muted-foreground"><LongAnswer text={cartLinePropertyText(property, copy.customizationSurchargeText, copy, quote?.currencyCode)} words={longAnswerWords(pageLanguage())}>{cartLinePropertyText(property, copy.customizationSurchargeText, copy, quote?.currencyCode)}</LongAnswer></p>
+                    <p class="break-words text-muted-foreground"><LongAnswer text={cartLinePropertyText(property, copy.customizationSurchargeText, copy, quote!.currencyCode)} words={longAnswerWords(pageLanguage())}>{cartLinePropertyText(property, copy.customizationSurchargeText, copy, quote!.currencyCode)}</LongAnswer></p>
                   ))}
                   <p class="text-muted-foreground">{checkoutText(copy.quantityShortText, { quantity: item.quantity })} × {quoteMoney(item.unitPrice)}</p>
                 </div>
@@ -734,7 +736,7 @@ if (pendingContextCookie) Astro.response.headers.append("Set-Cookie", pendingCon
                       ) : (
                         <>
                           <label class={labelClass} for={field.name}>{field.view.input.label}</label>
-                          <input id={field.name} name={field.name} value={field.value} maxlength={field.view.input.maxLength} class={fieldClass} />
+                          <input id={field.name} name={field.name} value={field.value} maxlength={field.view.input.maxLength} inputmode={field.view.input.digits ? "numeric" : undefined} pattern={field.view.input.digits ? DIGITS_PATTERN : undefined} title={field.view.input.digits ? copy.customizationDigitsText : undefined} class={fieldClass} />
                         </>
                       )}
                       {field.view.input.help && <p class="text-xs text-muted-foreground">{field.view.input.help}</p>}

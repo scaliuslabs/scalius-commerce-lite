@@ -59,6 +59,7 @@ const fieldClass =
             autocapitalize="characters"
             spellcheck="false"
             required
+            data-invalid-text={copy.codeRequired}
             maxlength="32"
             placeholder="XXXX-XXXX-XXXX-XXXX"
             class={fieldClass}
@@ -100,3 +101,9 @@ const fieldClass =
     </div>
   </section>
 </Layout>
+
+<script>
+  import { sayInvalidInPageWords } from "@/lib/invalid-in-page-words";
+
+  sayInvalidInPageWords();
+</script>

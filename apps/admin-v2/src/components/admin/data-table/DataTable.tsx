@@ -190,7 +190,6 @@ export function DataTable<TData extends TableRowData>({
   const columns = layout.visible;
   const visibleColumnCount = columns.length;
   const hasSelect = columns.some((column) => column.id === SELECT_COLUMN);
-  const headers = new Map(table.getFlatHeaders().map((header) => [header.column.id, header]));
   const cellsOf = (row: Row<TData>) => {
     const byColumn = new Map(row.getAllCells().map((cell) => [cell.column.id, cell]));
     return columns.flatMap((column) => {
@@ -223,21 +222,18 @@ export function DataTable<TData extends TableRowData>({
   const renderDesktopTable = (includeDragColumn = false) => (
     <UITable>
       <TableHeader>
-        {table.getHeaderGroups().map((headerGroup) => (
-          <TableRow key={headerGroup.id}>
-            {includeDragColumn && <TableHead className="w-[40px]" />}
-            {columns.map((column, index) => (
-              <DataTableHeadCell
-                key={column.id}
-                column={column}
-                previous={columns[index - 1]}
-                header={headers.get(column.id)}
-                hasSelect={hasSelect}
-                holdWidth={!showError && !hasRows && !showInitialLoading}
-              />
-            ))}
-          </TableRow>
-        ))}
+        <TableRow>
+          {includeDragColumn && <TableHead className="w-[40px]" />}
+          {columns.map((column, index) => (
+            <DataTableHeadCell
+              key={column.id}
+              column={column}
+              previous={columns[index - 1]}
+              hasSelect={hasSelect}
+              holdWidth={!showError && !hasRows && !showInitialLoading}
+            />
+          ))}
+        </TableRow>
       </TableHeader>
       <TableBody className={cn(showInitialLoading && !skeletonShown && "invisible")}>
         {showError ? (
@@ -359,7 +355,6 @@ export function DataTable<TData extends TableRowData>({
         ) : (
           <Suspense fallback={renderDesktopTable(true)}>
             <SortableDataTableContent
-              table={table as unknown as Table<TableRowData>}
               columns={columns as unknown as Column<TableRowData, unknown>[]}
               rows={rows as unknown as Row<TableRowData>[]}
               hasRows={hasRows}

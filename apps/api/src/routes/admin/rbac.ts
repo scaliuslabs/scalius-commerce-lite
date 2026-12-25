@@ -26,7 +26,7 @@ import { getPermissionsByCategory } from "@scalius/core/auth/rbac/permission-met
 import { ok, created } from "../../utils/api-response";
 import { UnauthorizedError, ForbiddenError, NotFoundError, ValidationError, ConflictError } from "../../utils/api-error";
 import { conflictResponse, errorResponses, jsonBody, jsonResponse, successEnvelope } from "../../schemas/responses";
-import { delegatingUser } from "./delegation";
+import { assertMayTakePermission, assertPermissionSubset, delegatingUser } from "./delegation";
 const app = adminRouter();
 const ROLE_LIST_PAGE_LIMIT = 1;
 const ROLE_PERMISSION_LIMIT = 200;
@@ -66,20 +66,6 @@ async function permissionRowsFor(db: Database, names: readonly string[]): Promis
     const unknown = wanted.find((name) => !found.has(name));
     if (unknown) throw new ValidationError(`Unknown permission: ${unknown}`);
     return rows;
-}
-
-export function assertPermissionSubset(
-    sessionUser: { isSuperAdmin?: boolean },
-    callerPermissions: Set<string>,
-    requestedPermissions: Iterable<string>,
-    message = "You cannot grant or restore permissions you do not have",
-): void {
-    if (sessionUser.isSuperAdmin === true) return;
-    for (const permission of requestedPermissions) {
-        if (!callerPermissions.has(permission)) {
-            throw new ForbiddenError(message);
-        }
-    }
 }
 
 /** A role is saved only with what each permission needs ("Edit products" needs "View products"). */
@@ -376,6 +362,13 @@ app.openapi(updateRoleRoute, async (c) => {
                 c.get("adminPermissions"),
                 data.permissions,
             );
+            // What the role holds now is taken from its staff unless it is kept.
+            assertPermissionSubset(
+                delegatingUser(c),
+                c.get("adminPermissions"),
+                await getRolePermissions(db, roleId),
+                "You cannot change a role with permissions you do not have",
+            );
         }
         const permRecords = data.permissions === undefined ? null : await permissionRowsFor(db, data.permissions);
 
@@ -480,6 +473,12 @@ app.openapi(deleteRoleRoute, async (c) => {
         if (usersWithRole.length > 0) {
             throw new ConflictError("Cannot delete role that is assigned to users");
         }
+        assertPermissionSubset(
+            delegatingUser(c),
+            c.get("adminPermissions"),
+            await getRolePermissions(db, roleId),
+            "You cannot delete a role with permissions you do not have",
+        );
 
         await db.delete(rolePermissions).where(eq(rolePermissions.roleId, roleId));
         await db.delete(roles).where(eq(roles.id, roleId));
@@ -672,6 +671,7 @@ app.openapi(setOverrideRoute, async (c) => {
             c.get("adminPermissions"),
             [data.permission],
         );
+        if (!data.granted) await assertMayTakePermission(c, data.userId, data.permission);
 
         try {
             await setUserPermissionOverride(db, data.userId, data.permission, data.granted, sessionUser.id);
@@ -731,6 +731,7 @@ app.openapi(removeOverrideRoute, async (c) => {
             c.get("adminPermissions"),
             [data.permission],
         );
+        await assertMayTakePermission(c, data.userId, data.permission);
 
         await removeUserPermissionOverride(db, data.userId, data.permission);
 

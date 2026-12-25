@@ -754,7 +754,7 @@ export async function reindexObjectType(
   const versions = JSON.stringify(prepared.map(({ id, revision }) => ({ id, revision })));
   const guard = buildBatchGuard(db, sql`(SELECT count(*) FROM ${objectRecords} WHERE ${objectRecords.typeId} = ${typeId}) = ${prepared.length}
     AND NOT EXISTS (SELECT 1 FROM json_each(${versions}) AS expected WHERE NOT EXISTS (SELECT 1 FROM ${objectRecords}
-      WHERE ${objectRecords.typeId} = ${typeId} AND ${objectRecords.id} = json_extract(expected.value, '$.id') AND ${objectRecords.revision} = json_extract(expected.value, '$.revision')))`, "object_reindex_conflict");
+      WHERE ${objectRecords.typeId} = ${typeId} AND ${objectRecords.id} = json_extract(expected.value, '$.id') AND ${objectRecords.revision} = CAST(json_extract(expected.value, '$.revision') AS INTEGER)))`, "object_reindex_conflict");
   const writes: unknown[] = [guard, ...before];
   if (prepared.length) {
     // Clear only inside the same transaction: new unique fields may swap the old slot values.
@@ -777,7 +777,7 @@ export async function reindexObjectType(
     // The type's storefront visibility moves every record at once (OBJECT_RECORD_MACHINE's storefront_on / storefront_off).
     writes.push(db.update(objectRecords).set({
       status: declaration.storefront ? sql`CASE WHEN ${objectRecords.status} = 'active' THEN 'draft' ELSE ${objectRecords.status} END` : "active",
-      pub: sql`${declaration.storefront ? 1 : 0} = 1 AND ${objectRecords.status} = 'published'`, ev: declaration.events,
+      pub: declaration.storefront ? sql`CASE WHEN ${objectRecords.status} = 'published' THEN 1 ELSE 0 END` : false, ev: declaration.events,
       ...(!declaration.handle ? { handle: null } : {}),
     }).where(eq(objectRecords.typeId, typeId)));
   }

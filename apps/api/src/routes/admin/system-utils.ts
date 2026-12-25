@@ -12,7 +12,7 @@ import { COUNT_PROBE_COLUMN, cappedCountQuery } from "@scalius/core/utils/keyset
 import { AppError } from "@scalius/core/errors";
 import { formatNumber } from "@scalius/shared/locale-format";
 import { LIST_OFFSET_ERROR_CODE, capTotal } from "@scalius/shared/pagination";
-import { planLimits } from "@scalius/shared/plan-limits";
+import { storeLimits } from "@scalius/shared/capacity";
 import { inJsonArray } from "@scalius/core/utils/in-json-array";
 import { abandonedCheckouts, adminFcmTokens } from "@scalius/database/schema";
 import { searchMatch } from "@scalius/core/search";
@@ -59,11 +59,11 @@ function abandonedCheckoutOrderBy(sort: (typeof ABANDONED_CHECKOUT_SORTS)[number
 }
 
 /**
- * Numbered pages reach the plan's first maxOffset rows only; deeper is a typed
+ * Numbered pages reach the first maxOffset rows only; deeper is a typed
  * 400. These lists have no cursor: a search narrows them instead.
  */
 function assertPageReachable(offset: number) {
-    const { maxOffset } = planLimits().lists;
+    const { maxOffset } = storeLimits().lists;
     if (offset < maxOffset) return;
     throw new AppError(
         400,
@@ -146,14 +146,14 @@ app.openapi(listAbandonedCheckoutsRoute, async (c) => {
 
     const combinedWhere = abandonedCheckoutSearchCondition(db, search);
 
-    // The count reads at most the plan's count cap + 1 index rows, never the table.
+    // The count reads at most the store's count cap + 1 index rows, never the table.
     const [counted, results] = await db.batch([
-        cappedCountQuery(db, db.select(COUNT_PROBE_COLUMN).from(abandonedCheckouts).where(combinedWhere).$dynamic(), planLimits().lists.countCap),
+        cappedCountQuery(db, db.select(COUNT_PROBE_COLUMN).from(abandonedCheckouts).where(combinedWhere).$dynamic(), storeLimits().lists.countCap),
         db.select(abandonedCheckoutColumns).from(abandonedCheckouts).where(combinedWhere)
             .orderBy(...abandonedCheckoutOrderBy(sort, order))
             .limit(limit).offset(offset),
     ]);
-    const { total, totalIsCapped } = capTotal(Number(counted[0]?.count ?? 0), planLimits().lists.countCap);
+    const { total, totalIsCapped } = capTotal(Number(counted[0]?.count ?? 0), storeLimits().lists.countCap);
 
     return ok(c, {
         checkouts: results,
@@ -168,6 +168,7 @@ const abandonedCheckoutAgentSummarySchema = z.object({
     stage: z.enum(["session_created", "cart_started", "info_captured", "archived_hosted_payment", "unreadable"]),
     itemCount: z.number().int().min(0).max(100),
     total: z.number().min(0),
+    currencyCode: z.string().nullable().openapi({ description: "What `total` is in; null: the store's currency (an older snapshot)." }),
     hasCustomerContact: z.boolean(),
     orderId: z.string().max(160).nullable(),
     paymentMethod: z.string().max(64).nullable(),
@@ -209,7 +210,7 @@ app.openapi(listAbandonedCheckoutSummariesRoute, async (c) => {
     assertPageReachable(offset);
     const combinedWhere = abandonedCheckoutSearchCondition(db, search);
     const [counted, rows] = await db.batch([
-        cappedCountQuery(db, db.select(COUNT_PROBE_COLUMN).from(abandonedCheckouts).where(combinedWhere).$dynamic(), planLimits().lists.countCap),
+        cappedCountQuery(db, db.select(COUNT_PROBE_COLUMN).from(abandonedCheckouts).where(combinedWhere).$dynamic(), storeLimits().lists.countCap),
         db.select({
             id: abandonedCheckouts.id,
             customerPhone: abandonedCheckouts.customerPhone,
@@ -220,7 +221,7 @@ app.openapi(listAbandonedCheckoutSummariesRoute, async (c) => {
             .orderBy(...abandonedCheckoutOrderBy("updatedAt", order))
             .limit(limit).offset(offset),
     ]);
-    const { total, totalIsCapped } = capTotal(Number(counted[0]?.count ?? 0), planLimits().lists.countCap);
+    const { total, totalIsCapped } = capTotal(Number(counted[0]?.count ?? 0), storeLimits().lists.countCap);
 
     return ok(c, {
         checkouts: rows.map(({ checkoutData, customerPhone, ...row }) => ({

@@ -11,19 +11,18 @@ import { typedActor } from "~/lib/actor";
 import { Button } from "~/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "~/components/ui/card";
 import { Progress } from "~/components/ui/progress";
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "~/components/ui/table";
 import { useCatalogActionPermissions } from "~/hooks/use-catalog-action-permissions";
-import { useIsMobile } from "~/hooks/use-mobile";
 import { formatNumber, useMessages } from "~/i18n";
 import { purchasingMessages } from "~/i18n/purchasing";
 import { useTransferCommand, type Transfer } from "~/lib/api-query-options/purchasing";
 import { formatDay, formatMoment, lineName } from "./purchasing-format";
-import { PurchasingProblemBanner, readPurchasingProblem, type PurchasingProblem } from "./purchasing-problem";
 import { isOpenTransfer, TransferStatusBadge } from "./purchasing-status";
 import { Fact, LineProduct, useUnitsText } from "./purchasing-ui";
+import { DocumentColumns, DocumentLines, NotesCard, useDocumentProblem, type LineColumn } from "./stock-document";
 import { Page } from "~/components/admin/resource/Page";
-import { PurchasingLines } from "./PurchasingLines";
 import { CommandKeyNotice } from "~/components/admin/shared/CommandKeyNotice";
+
+type TransferLine = Transfer["lines"][number];
 
 /**
  * A transfer once shipped (or a draft for staff who can't edit): what left,
@@ -36,8 +35,8 @@ export function TransferDetail({ transfer, onReload }: { transfer: Transfer; onR
   const unitsText = useUnitsText();
   const command = useTransferCommand();
   const [confirmCancel, setConfirmCancel] = useState(false);
-  const [problem, setProblem] = useState<PurchasingProblem | null>(null);
-  const [reloading, setReloading] = useState(false);
+  const { clear, fail, banner } = useDocumentProblem("transfer", onReload);
+  const problem = banner(t("cancelFailed"));
   const open = isOpenTransfer(transfer.status);
   const shipped = transfer.lines.reduce((sum, line) => sum + line.shippedQuantity, 0);
   const progress = shipped > 0 ? Math.round((transfer.receivedQuantity / shipped) * 100) : 0;
@@ -46,24 +45,14 @@ export function TransferDetail({ transfer, onReload }: { transfer: Transfer; onR
     command.mutate({ id: transfer.id, revision: transfer.revision, action: "cancel" }, {
       onSuccess: () => {
         setConfirmCancel(false);
-        setProblem(null);
+        clear();
         toast.success(t("transferCancelled"));
       },
       onError: (error) => {
         setConfirmCancel(false);
-        setProblem(readPurchasingProblem(error));
+        fail(error);
       },
     });
-  };
-
-  const reload = async () => {
-    setReloading(true);
-    try {
-      await onReload();
-      setProblem(null);
-    } finally {
-      setReloading(false);
-    }
   };
 
   return (
@@ -88,20 +77,11 @@ export function TransferDetail({ transfer, onReload }: { transfer: Transfer; onR
         <ReadOnlyNotice />
       ) : null}
       <CommandKeyNotice notice={command.notice({ id: transfer.id })} target="document" />
-      {problem ? (
-        <div className="mb-4">
-          <PurchasingProblemBanner
-            problem={problem}
-            staleText={t("transferChanged")}
-            failedText={t("cancelFailed")}
-            onReload={() => void reload()}
-            reloading={reloading}
-          />
-        </div>
-      ) : null}
+      {problem ? <div className="mb-4">{problem}</div> : null}
 
-      <div className="grid gap-4 lg:grid-cols-3">
-        <div className="min-w-0 space-y-4 lg:col-span-2">
+      <DocumentColumns
+        main={(
+          <>
           <Card>
             <CardHeader className="gap-2">
               <div className="flex flex-wrap items-baseline justify-between gap-2">
@@ -119,9 +99,10 @@ export function TransferDetail({ transfer, onReload }: { transfer: Transfer; onR
             <TransferLines transfer={transfer} />
           </Card>
           <ActivityCard transfer={transfer} />
-        </div>
-
-        <div className="min-w-0 space-y-4">
+          </>
+        )}
+        side={(
+          <>
           <Card>
             <CardHeader>
               <CardTitle>{t("details")}</CardTitle>
@@ -148,18 +129,10 @@ export function TransferDetail({ transfer, onReload }: { transfer: Transfer; onR
               <p className="text-body text-muted-foreground">{t("inTransitHelp")}</p>
             </CardContent>
           </Card>
-          <Card>
-            <CardHeader>
-              <CardTitle>{t("notes")}</CardTitle>
-            </CardHeader>
-            <CardContent>
-              <p className={transfer.notes ? "whitespace-pre-wrap break-words text-body" : "text-body text-muted-foreground"}>
-                {transfer.notes ?? t("none")}
-              </p>
-            </CardContent>
-          </Card>
-        </div>
-      </div>
+          <NotesCard notes={transfer.notes} />
+          </>
+        )}
+      />
 
       <ConfirmDialog
         open={confirmCancel && canEdit}
@@ -184,53 +157,34 @@ export function TransferDetail({ transfer, onReload }: { transfer: Transfer; onR
 /** Per line: ordered, shipped, received, in transit (and returned once any came back). */
 function TransferLines({ transfer }: { transfer: Transfer }) {
   const t = useMessages(purchasingMessages);
-  const isMobile = useIsMobile();
-  const returned = transfer.returnedQuantity > 0;
+  const returned = transfer.returnedQuantity > 0 ? "colReturned" : null;
+  const quantity = (key: "colQuantity" | "colShipped" | "colReceived" | "colInTransit" | "colReturned", of: (line: TransferLine) => number): LineColumn<TransferLine> =>
+    ({ key, head: t(key), numeric: true, cell: (line) => formatNumber(of(line)) });
+  const quantities = [
+    quantity("colQuantity", (line) => line.quantity),
+    quantity("colShipped", (line) => line.shippedQuantity),
+    quantity("colReceived", (line) => line.receivedQuantity),
+    quantity("colInTransit", (line) => line.inTransitQuantity),
+    ...(returned ? [quantity(returned, (line) => line.returnedQuantity)] : []),
+  ];
   return (
-    <PurchasingLines lines={transfer.lines}>{(pageLines) => isMobile ? (
-      <ul className="divide-y border-t">
-        {pageLines.map((line) => (
-          <li key={line.id} data-purchasing-line={line.variantId} className="space-y-1 px-4 py-3">
-            <LineProduct line={line} retired={line.retired} />
-            <dl className="flex flex-wrap gap-x-4 gap-y-1 text-body tabular-nums">
-              <div className="flex gap-1"><dt className="text-muted-foreground">{t("colQuantity")}</dt><dd>{formatNumber(line.quantity)}</dd></div>
-              <div className="flex gap-1"><dt className="text-muted-foreground">{t("colReceived")}</dt><dd>{formatNumber(line.receivedQuantity)}</dd></div>
-              <div className="flex gap-1"><dt className="text-muted-foreground">{t("colInTransit")}</dt><dd>{formatNumber(line.inTransitQuantity)}</dd></div>
-              {returned ? (
-                <div className="flex gap-1"><dt className="text-muted-foreground">{t("colReturned")}</dt><dd>{formatNumber(line.returnedQuantity)}</dd></div>
-              ) : null}
-            </dl>
-          </li>
-        ))}
-      </ul>
-    ) : (
-    <div className="border-t">
-      <Table>
-        <TableHeader>
-          <TableRow>
-            <TableHead>{t("colProduct")}</TableHead>
-            <TableHead data-numeric="">{t("colQuantity")}</TableHead>
-            <TableHead data-numeric="">{t("colShipped")}</TableHead>
-            <TableHead data-numeric="">{t("colReceived")}</TableHead>
-            <TableHead data-numeric="">{t("colInTransit")}</TableHead>
-            {returned ? <TableHead data-numeric="">{t("colReturned")}</TableHead> : null}
-          </TableRow>
-        </TableHeader>
-        <TableBody>
-          {pageLines.map((line) => (
-            <TableRow key={line.id} data-purchasing-line={line.variantId}>
-              <TableCell className="py-2"><LineProduct line={line} retired={line.retired} /></TableCell>
-              <TableCell data-numeric="">{formatNumber(line.quantity)}</TableCell>
-              <TableCell data-numeric="">{formatNumber(line.shippedQuantity)}</TableCell>
-              <TableCell data-numeric="">{formatNumber(line.receivedQuantity)}</TableCell>
-              <TableCell data-numeric="">{formatNumber(line.inTransitQuantity)}</TableCell>
-              {returned ? <TableCell data-numeric="">{formatNumber(line.returnedQuantity)}</TableCell> : null}
-            </TableRow>
-          ))}
-        </TableBody>
-      </Table>
-    </div>
-    )}</PurchasingLines>
+    <DocumentLines
+      lines={transfer.lines}
+      columns={[
+        { key: "product", head: t("colProduct"), cell: (line) => <LineProduct line={line} retired={line.retired} /> },
+        ...quantities,
+      ]}
+      mobile={(line) => (
+        <div className="space-y-1">
+          <LineProduct line={line} retired={line.retired} />
+          <dl className="flex flex-wrap gap-x-4 gap-y-1 text-body tabular-nums">
+            {quantities.filter((column) => column.key !== "colShipped").map((column) => (
+              <div key={column.key} className="flex gap-1"><dt className="text-muted-foreground">{column.head}</dt><dd>{column.cell(line)}</dd></div>
+            ))}
+          </dl>
+        </div>
+      )}
+    />
   );
 }
 

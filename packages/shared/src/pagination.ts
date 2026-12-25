@@ -3,7 +3,7 @@
  *
  * OFFSET reads and discards every row before the page, and an unfiltered
  * `count(*)` reads every index row of the table; at a million orders both
- * burn the Free plan's daily D1 read budget on one list view. The lists that
+ * burn small capacity's daily D1 read budget on one list view. The lists that
  * can grow that large instead:
  *
  * - walk with an opaque cursor naming the last row they showed (sort value
@@ -12,11 +12,11 @@
  * - show a total that is exact up to LIST_COUNT_CAP and "1,000+" above it
  *   (`SELECT count(*) FROM (SELECT 1 ... LIMIT cap + 1)` reads at most
  *   cap + 1 index rows);
- * - keep numbered `page` requests only for shallow offsets (the plan's
+ * - keep numbered `page` requests only for shallow offsets (the store's
  *   `maxOffset`).
  *
- * The offset bound is a plan value (`planLimits().lists`,
- * `@scalius/shared/plan-limits`: 1,000 on Free, 10,000 on Paid), as is the
+ * The offset bound is a store limit (`storeLimits().lists`,
+ * `@scalius/shared/capacity`: 1,000 at small capacity, 10,000 at standard), as is the
  * count cap (`countCap`) of a list that pages by number: its last page comes
  * from its total, so it counts as far as its pages reach.
  *
@@ -39,7 +39,7 @@
  */
 import { z } from "zod";
 import { base64UrlToText, textToBase64Url } from "./base64url";
-import { planLimits } from "./plan-limits";
+import { storeLimits } from "./capacity";
 
 export const LIST_CURSOR_VERSION = 1;
 export const LIST_CURSOR_ERROR_CODE = "invalid_cursor";

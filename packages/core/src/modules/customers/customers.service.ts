@@ -2,6 +2,7 @@
 // All DB queries and business logic for the customers domain.
 
 import {
+    agentAuditEvents,
     customerAddresses,
     customerMarketingConsents,
     customerOrderStats,
@@ -12,11 +13,12 @@ import {
     firstCustomerAddressId,
     orders,
 } from "@scalius/database/schema";
-import { sql, isNull, asc, desc, eq, and, or, inArray, getTableColumns, type SQL, type SQLWrapper } from "drizzle-orm";
+import { sql, isNull, asc, eq, and, or, inArray, getTableColumns, type SQL, type SQLWrapper } from "drizzle-orm";
 import { BULK_MATCHING_SLICE, matchingSliceCondition, nextMatchingCursor } from "../../utils/bulk-matching";
 import { inJsonArray } from "../../utils/in-json-array";
 import { alias, type SelectedFields } from "drizzle-orm/sqlite-core";
 import { nanoid } from "nanoid";
+import { currencyExponent } from "@scalius/shared/currency-policy";
 import { fromMinor } from "@scalius/shared/money";
 import { customerKind, guestRecordForContact, normalizeContactEmail } from "./customer-identity";
 import { insertCustomer, isSignInChangedError, SIGN_IN_RECOVERY_DAYS, signInChangedConflict, trashCustomers, writeCustomerWhere, writeSignIn } from "./sign-in-writes";
@@ -33,6 +35,7 @@ import { listCustomerTags } from "./customer-tags";
 import { matchesSearchPrefix, searchKeyColumn, searchKeys, searchMatcher, searchPrefixKeys } from "../../search";
 import { buildPhoneSearchTerms, isLikelyPhoneSearch } from "../../utils/phone-search";
 import { listTotal, planListRead, walkMatches, type ListSearch, type NamedSet } from "../../utils/list-lead";
+import { qualifiedColumn } from "../../utils/qualified-column";
 import type { CursorValueKind } from "@scalius/shared/pagination";
 import {
     COUNT_PROBE_COLUMN,
@@ -64,30 +67,24 @@ import type { CreateCustomerInput, UpdateCustomerInput } from "./customers.valid
 const defaultAddress = alias(customerAddresses, "default_address");
 
 /**
- * Paid spend summed exactly in minor units: each order's paid amount less
- * what banks withdrew from it in disputes and kept, never below zero (the
- * definition `customer_order_stats` keeps: @scalius/database/customer-spend).
- * A store has one currency (it is locked once orders exist), so the orders'
- * own decimal places convert it.
+ * A customer's order count, spend and last order, for a select over
+ * `customer_order_stats` (joined, or alone): the list, the customer's page and
+ * the export read the same kept row (@scalius/database/customer-spend). The
+ * spend is one amount in the shop's currency whatever currency each order was
+ * paid in, so that currency names its decimals; a customer without an order
+ * has none, and has spent nothing.
  */
-export function paidSpendProjection() {
-    const spend = sql`(${orders.paidAmountMinor} - ${orders.disputedMinor})`;
+export function customerOrderFacts() {
     return {
-        totalSpentMinor: sql<number>`COALESCE(SUM(CASE WHEN ${spend} > 0 THEN ${spend} ELSE 0 END), 0)`,
-        spendDecimalPlaces: sql<number>`COALESCE(MAX(${orders.currencyDecimalPlaces}), 2)`,
+        totalOrders: sql<number>`COALESCE(${qualifiedColumn(customerOrderStats.ordersCount)}, 0)`,
+        totalSpentMinor: sql<number>`COALESCE(${qualifiedColumn(customerOrderStats.totalSpentMinor)}, 0)`,
+        spendCurrency: sql<string | null>`(SELECT spent_order.shop_currency FROM ${orders} AS spent_order WHERE spent_order.customer_id = ${qualifiedColumn(customerOrderStats.customerId)} LIMIT 1)`.as("spend_currency"),
+        lastOrderAt: sql<number | null>`${qualifiedColumn(customerOrderStats.lastOrderAt)}`,
     };
 }
 
-export function paidSpendAmount(row: { totalSpentMinor: number; spendDecimalPlaces: number }): number {
-    return fromMinor(Number(row.totalSpentMinor), Number(row.spendDecimalPlaces));
-}
-
-export function buildCustomerOrderMetricsProjection() {
-    return {
-        totalOrders: sql<number>`CAST(count(${orders.id}) AS INTEGER)`,
-        ...paidSpendProjection(),
-        lastOrderAt: sql<number | null>`max(CAST(${orders.createdAt} AS INTEGER))`,
-    };
+export function paidSpendAmount(row: { totalSpentMinor: number; spendCurrency: string | null }): number {
+    return row.spendCurrency ? fromMinor(Number(row.totalSpentMinor), currencyExponent(row.spendCurrency)) : 0;
 }
 
 // Drizzle renders a column unqualified in a single-table select, and an
@@ -310,8 +307,7 @@ export async function listCustomers(
     const listFilter: CustomerListFilter = { search, showTrashed, filters: options.filters, appCondition: options.appCondition };
     const read = await planCustomerListRead(db, listFilter);
 
-    const totalOrders = sql<number>`COALESCE(${customerOrderStats.ordersCount}, 0)`;
-    const totalSpentMinor = sql<number>`COALESCE(${customerOrderStats.totalSpentMinor}, 0)`;
+    const { totalOrders, totalSpentMinor } = customerOrderFacts();
     // Every sort walks by keyset (sort value + id). Only `lastOrderAt` can be NULL
     // (a customer with no orders): first ascending, last descending. The name is
     // personal data: its cursors are references (they name the customer and never
@@ -400,11 +396,7 @@ export async function listCustomers(
             accountClaimedAt: sql<number | null>`CAST(${customers.accountClaimedAt} AS INTEGER)`,
             origin: customers.origin,
             latestOrderName: latestOrderNameSql().as("latest_order_name"),
-            totalOrders,
-            totalSpentMinor,
-            // One store currency (locked once orders exist): any of the customer's orders converts it.
-            spendDecimalPlaces: sql<number>`COALESCE((SELECT ${orders.currencyDecimalPlaces} FROM ${orders} WHERE ${orders.customerId} = ${customers.id} LIMIT 1), 2)`,
-            lastOrderAt: sql<number | null>`${customerOrderStats.lastOrderAt}`,
+            ...customerOrderFacts(),
             createdAt: sql<number>`CAST(${customers.createdAt} AS INTEGER)`,
             updatedAt: sql<number>`CAST(${customers.updatedAt} AS INTEGER)`,
             // The sort column as stored: a cursor compares what the ORDER BY compared.
@@ -440,7 +432,7 @@ export async function listCustomers(
         ...(positionWhere ? [countProbe(positionWhere, segmented || sortKey in statsSorts)] : []),
     ];
     const [fetched, ...counts] = await db.batch(statements as unknown as Parameters<Database["batch"]>[0]) as unknown as [
-        { id: string; name: string; email: string | null; phone: string | null; defaultCountryCode: string | null; defaultLine1: string | null; defaultLine2: string | null; defaultDependentLocality: string | null; defaultLocality: string | null; defaultAdminArea: string | null; defaultPostalCode: string | null; defaultCity: string | null; defaultZone: string | null; defaultArea: string | null; defaultCityName: string | null; defaultZoneName: string | null; defaultAreaName: string | null; accountClaimedAt: number | null; origin: string; latestOrderName: string | null; totalOrders: number; totalSpentMinor: number; spendDecimalPlaces: number; lastOrderAt: number | null; createdAt: number; updatedAt: number; keysetValue: number | string | null }[],
+        { id: string; name: string; email: string | null; phone: string | null; defaultCountryCode: string | null; defaultLine1: string | null; defaultLine2: string | null; defaultDependentLocality: string | null; defaultLocality: string | null; defaultAdminArea: string | null; defaultPostalCode: string | null; defaultCity: string | null; defaultZone: string | null; defaultArea: string | null; defaultCityName: string | null; defaultZoneName: string | null; defaultAreaName: string | null; accountClaimedAt: number | null; origin: string; latestOrderName: string | null; totalOrders: number; totalSpentMinor: number; spendCurrency: string | null; lastOrderAt: number | null; createdAt: number; updatedAt: number; keysetValue: number | string | null }[],
         ...{ count: number }[][],
     ];
     const counted = counts.map(([row]) => Number(row?.count ?? 0));
@@ -448,7 +440,7 @@ export async function listCustomers(
     const total = listTotal(read.lead, { counted: counted[0], walked, page: { start: pageStart, rows: results.length, more: pageInfo.hasNextPage } });
 
     const formattedCustomers = results.map(({
-        totalSpentMinor, spendDecimalPlaces, origin, keysetValue: _keysetValue,
+        totalSpentMinor, spendCurrency, origin, keysetValue: _keysetValue,
         defaultCountryCode, defaultLine1, defaultLine2, defaultDependentLocality, defaultLocality, defaultAdminArea, defaultPostalCode,
         defaultCity, defaultZone, defaultArea, defaultCityName, defaultZoneName, defaultAreaName,
         ...c
@@ -474,7 +466,7 @@ export async function listCustomers(
             : null,
         kind: customerKind({ accountClaimedAt: c.accountClaimedAt, origin }),
         totalOrders: Number(c.totalOrders),
-        totalSpent: paidSpendAmount({ totalSpentMinor: Number(totalSpentMinor), spendDecimalPlaces: Number(spendDecimalPlaces) }),
+        totalSpent: paidSpendAmount({ totalSpentMinor, spendCurrency }),
         accountClaimedAt: c.accountClaimedAt ? new Date(c.accountClaimedAt * 1000).toISOString() : null,
         lastOrderAt: c.lastOrderAt ? new Date(Number(c.lastOrderAt) * 1000).toISOString() : null,
         createdAt: new Date(c.createdAt * 1000).toISOString(),
@@ -559,9 +551,7 @@ export async function getCustomerDetail(db: Database, id: string, relatedObjects
     const [customer, spend, latest, tags, consentRows, addresses] = await Promise.all([
         db.select({ ...getTableColumns(customers), relatedObjectsJson: relatedObjectsProjection ?? sql<string | null>`null` })
             .from(customers).where(eq(customers.id, id)).get(),
-        db.select(paidSpendProjection()).from(orders)
-            .where(and(eq(orders.customerId, id), isNull(orders.deletedAt)))
-            .get(),
+        db.select(customerOrderFacts()).from(customerOrderStats).where(eq(customerOrderStats.customerId, id)).get(),
         db.select({ name: latestOrderNameSql() }).from(customers).where(eq(customers.id, id)).get(),
         listCustomerTags(db, id),
         db.select({
@@ -801,21 +791,38 @@ export async function deleteCustomer(db: Database, id: string, actorId: string |
     ] as unknown as Parameters<typeof safeBatch>[1]);
 }
 
-export async function permanentlyDeleteCustomer(db: Database, id: string): Promise<void> {
-    const referencedOrder = await db
-        .select({ id: orders.id })
-        .from(orders)
-        .where(or(eq(orders.customerId, id), eq(orders.accountOwnerCustomerId, id)))
-        .limit(1)
-        .get();
-    if (referencedOrder) {
-        throw new ValidationError("Customers with order history cannot be permanently deleted. Keep the customer archived.");
-    }
-    await db.batch([
-        db.delete(customerSessions).where(eq(customerSessions.customerId, id)),
-        db.delete(customerHistory).where(eq(customerHistory.customerId, id)),
-        db.delete(customers).where(eq(customers.id, id)),
-    ] as Parameters<Database["batch"]>[0]);
+/** Deletes one customer for good, as `bulkDeleteCustomers` does. */
+export async function permanentlyDeleteCustomer(db: Database, id: string, actorId: string | null): Promise<void> {
+    await bulkDeleteCustomers(db, [id], true, actorId);
+}
+
+/**
+ * The audit entry of customers deleted for good: who, and how many `where`
+ * matches. Their own change log goes with them, so this is all that is left;
+ * it names no customer. Nothing matched writes nothing.
+ */
+function permanentDeleteRecord(db: Database, actorId: string | null, where: SQL) {
+    const value = (input: string | null) => sql<string | null>`${input}`;
+    const app = historyActor(actorId) === "app";
+    return db.insert(agentAuditEvents).select(db.select({
+        id: value(`aae_${nanoid(20)}`).as("id"),
+        grantId: value(null).as("grant_id"),
+        credentialId: value(null).as("credential_id"),
+        ownerUserId: value(app ? null : actorId).as("owner_user_id"),
+        resource: value("dashboard").as("resource"),
+        pluginId: value(app ? actorId!.slice("app:".length) : null).as("plugin_id"),
+        operationId: value("customers.deleted_permanently").as("operation_id"),
+        risk: value("destructive").as("risk"),
+        outcome: value("success").as("outcome"),
+        httpStatus: sql<number | null>`${null}`.as("http_status"),
+        errorClass: value(null).as("error_class"),
+        durationMs: sql<number | null>`${null}`.as("duration_ms"),
+        requestId: value(null).as("request_id"),
+        idempotencyKeyHashPrefix: value(null).as("idempotency_key_hash_prefix"),
+        resourceIdsJson: sql<string>`'[]'`.as("resource_ids_json"),
+        metadataJson: sql<string>`'{"customers":' || count(*) || '}'`.as("metadata_json"),
+        createdAt: sql<number>`unixepoch()`.as("created_at"),
+    }).from(customers).where(where).having(sql`count(*) > 0`));
 }
 
 /** Restores a trashed customer (a merged guest record stays merged) and logs who did it. */
@@ -880,7 +887,8 @@ async function findActiveCustomerWithPhone(db: Database, phone: string, exceptId
             isNull(customers.deletedAt),
             exceptId ? sql`${customers.id} != ${exceptId}` : undefined,
         ))
-        .orderBy(desc(customers.accountClaimedAt))
+        // The account before the guest record that shares its phone.
+        .orderBy(sql`${customers.accountClaimedAt} DESC NULLS LAST`)
         .get();
     return row ? { id: row.id, name: row.name, phone: row.phone, kind: customerKind(row) } : null;
 }
@@ -902,6 +910,7 @@ export async function bulkDeleteCustomers(db: Database, ids: string[], permanent
             throw new ValidationError("Customers with order history cannot be permanently deleted. Keep those customers archived.");
         }
         await db.batch([
+            permanentDeleteRecord(db, actorId, inSet(customers.id)),
             db.delete(customerSessions).where(inSet(customerSessions.customerId)),
             db.delete(customerHistory).where(inSet(customerHistory.customerId)),
             db.delete(customers).where(inSet(customers.id)),

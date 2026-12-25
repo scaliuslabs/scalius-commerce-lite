@@ -232,7 +232,7 @@ export interface OrderBillingAddressFields {
 export interface OrderListItem {
     id: string;
     /** The order's currency (its market's, MARKETS-DESIGN step 6). */
-    currencyCode?: string | null;
+    currencyCode: string;
     customerName: string;
     customerPhone: string | null;
     customerEmail: string | null;
@@ -349,8 +349,8 @@ export interface OrderDetails extends OrderListItem, OrderBillingAddressFields {
     customerRecord: { id: string; name: string; phone: string | null; kind: "account" | "guest" | "merchant" } | null;
     balanceDue: number | null;
     deletedAt: Date | null;
-    currencyCode: string | null;
-    currencyDecimalPlaces: number | null;
+    currencyCode: string;
+    currencyDecimalPlaces: number;
     subtotalAmountMinor: number | null;
     shippingAmountMinor: number | null;
     shippingMethodId: string | null;

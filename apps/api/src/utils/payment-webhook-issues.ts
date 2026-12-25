@@ -46,6 +46,7 @@ type ParsedWebhookResult = {
   reason?: string;
   error?: string;
   outcome?: string;
+  late?: boolean;
   /** The scheduled reconciliation's latest word on a reported refund. */
   reconciliationReason?: string;
 };
@@ -79,7 +80,7 @@ export async function listPaymentWebhookIssuesForOrder(
     .orderBy(desc(webhookEvents.processedAt))
     .limit(MAX_PAYMENT_WEBHOOK_ISSUES_PER_ORDER);
 
-  return rows.filter((row) => !isOwnRefundSettling(row)).map(formatPaymentWebhookIssue);
+  return rows.filter((row) => !isOwnRefundSettling(row) && !isLateRefundWaiting(row)).map(formatPaymentWebhookIssue);
 }
 
 /**
@@ -90,6 +91,11 @@ function isOwnRefundSettling(row: PaymentWebhookIssueRow): boolean {
   if (row.eventType !== REFUND_OBSERVED_EVENT_TYPE || row.status !== "manual_reconciliation") return false;
   const parsed = parseWebhookResult(row.result);
   return (parsed.reconciliationReason ?? parsed.reason) === LOCAL_REFUND_IN_PROGRESS_REASON;
+}
+
+/** A late payment waiting for its turn to be refunded: the payment itself is listed as money to return (`listLateMoney`). */
+function isLateRefundWaiting(row: PaymentWebhookIssueRow): boolean {
+  return row.status === "retrying" && parseWebhookResult(row.result).late === true;
 }
 
 export function formatPaymentWebhookIssue(row: PaymentWebhookIssueRow): PaymentWebhookIssue {
@@ -118,6 +124,7 @@ function parseWebhookResult(result: string | null): ParsedWebhookResult {
       reason: readString(value.reason),
       error: readString(value.error),
       outcome: readString(value.outcome),
+      late: value.late === true,
       reconciliationReason: reconciliation && typeof reconciliation === "object"
         ? readString((reconciliation as Record<string, unknown>).reason)
         : undefined,

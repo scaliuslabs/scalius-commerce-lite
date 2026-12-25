@@ -11,6 +11,7 @@ import type { PluginApiResult, PluginObjectQuery } from "@scalius/plugin-sdk";
 import type { ObjectRecordVersion, ObjectOperation, ObjectQueryResult } from "@scalius/core/modules/objects";
 import type { PluginCustomerRoleGrant } from "@scalius/shared/plugins/customer-roles";
 import type { PluginJob } from "@scalius/shared/plugins/jobs";
+import type { PluginMessageResult } from "@scalius/shared/plugins/messaging";
 import type { PluginUpload, PluginUploadSlice } from "@scalius/shared/plugins/uploads";
 import type {
   PluginBridgeApi,
@@ -128,11 +129,11 @@ export class PluginBridge extends WorkerEntrypoint<Env, PluginBridgeProps> imple
     return (await this.#host()).customFieldsSet(ownerType, ownerId, values);
   }
 
-  async messagingEmail(input: Parameters<PluginBridgeApi["messagingEmail"]>[0]): Promise<{ queued: boolean; duplicate?: boolean }> {
+  async messagingEmail(input: Parameters<PluginBridgeApi["messagingEmail"]>[0]): Promise<PluginMessageResult> {
     return (await this.#host()).messagingEmail(input);
   }
 
-  async messagingSms(input: Parameters<PluginBridgeApi["messagingSms"]>[0]): Promise<{ queued: boolean; duplicate?: boolean }> {
+  async messagingSms(input: Parameters<PluginBridgeApi["messagingSms"]>[0]): Promise<PluginMessageResult> {
     return (await this.#host()).messagingSms(input);
   }
 
@@ -176,7 +177,7 @@ export class PluginBridge extends WorkerEntrypoint<Env, PluginBridgeProps> imple
     return (await this.#host()).customerRolesList(customerId);
   }
 
-  async jobsStart(name: string, options?: { input?: unknown; key?: string }): Promise<{ id: string; status: PluginJob["status"] }> {
+  async jobsStart(name: string, options?: { input?: unknown; key?: string; at?: string }): Promise<{ id: string; status: PluginJob["status"] }> {
     return (await this.#host()).jobsStart(name, options);
   }
 
@@ -188,8 +189,8 @@ export class PluginBridge extends WorkerEntrypoint<Env, PluginBridgeProps> imple
     return (await this.#host()).jobsList(options);
   }
 
-  async jobsCancel(id: string): Promise<PluginJob> {
-    return (await this.#host()).jobsCancel(id);
+  async jobsCancel(job: string | { name: string; key: string }): Promise<PluginJob | null> {
+    return (await this.#host()).jobsCancel(job);
   }
 
   async uploadsGet(id: string): Promise<PluginUpload | null> {

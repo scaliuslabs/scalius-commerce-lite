@@ -1,3 +1,4 @@
+import { presencePath } from "@scalius/shared/markets";
 import { trimTrailingCharacter } from "@scalius/shared/text-scan";
 // Public payment routes for every gateway, mounted at /payment:
 //   POST /{provider}/session    create (or replay) a buyer payment session
@@ -209,16 +210,18 @@ async function buildReturnRedirectUrl(
   result?: HostedPaymentReturnResult,
 ): Promise<string> {
   const storefront = trimTrailingCharacter((c.env?.STOREFRONT_URL || new URL(c.req.url).origin), "/");
-  if (orderId) {
-    const order = await c.get("db").select({ id: orders.id }).from(orders).where(eq(orders.id, orderId)).get();
-    if (!order) return `${storefront}/checkout?error=invalid_order`;
-  }
+  const order = orderId
+    ? await c.get("db").select({ presence: orders.presence }).from(orders).where(eq(orders.id, orderId)).get()
+    : null;
+  if (orderId && !order) return `${storefront}/checkout?error=invalid_order`;
+  // Back into the presence the order was placed on: a buyer who paid from /bn reads a Bangla receipt.
+  const page = (path: string) => new URL(presencePath(order?.presence, path), storefront);
   const { query } = request;
   const returnTo = query.return_to ?? query.returnTo;
   const paymentType = callbackPaymentType(query);
 
   if (returnTo === "account" && orderId) {
-    const url = new URL(`${storefront}/account/orders/${encodeURIComponent(orderId)}`);
+    const url = page(`/account/orders/${encodeURIComponent(orderId)}`);
     url.searchParams.set("payment", provider);
     if (result) url.searchParams.set("result", result);
     if (paymentType) url.searchParams.set("paymentType", paymentType);
@@ -230,7 +233,7 @@ async function buildReturnRedirectUrl(
     return new URL(`/checkout/continue/${encodeURIComponent(continuationId)}`, storefront).toString();
   }
 
-  const url = new URL(`${storefront}/order-success`);
+  const url = page("/order-success");
   url.searchParams.set("orderId", orderId);
   url.searchParams.set("payment", provider);
   if (result) url.searchParams.set("result", result);
@@ -316,7 +319,7 @@ async function handleUnsuccessfulReturn(c: ReturnContext, result: HostedPaymentR
 /**
  * Gateways without an unsigned correlation id (app providers) answer every
  * return, whatever its path or method, by authenticating it with the
- * provider: a confirmed payment is claimed once like a webhook; a failed or
+ * provider: a confirmed or authorized payment is claimed once like a webhook; a failed or
  * cancelled one releases the attempt its authenticated merchant reference
  * names, so the buyer can try again. Query values stay redirect context.
  */
@@ -332,7 +335,7 @@ async function handleAuthenticatedReturn(c: ReturnContext, gateway: PaymentGatew
     if (verification?.status === "event") {
       const event = verification.event;
       orderId = event.orderId;
-      if (event.kind === "confirmed") {
+      if (event.kind === "confirmed" || event.kind === "authorized") {
         await claimAndApplyPaymentEvent({ db, caller: c, provider: gateway.id, event, source: "buyer_return" });
       } else if ((event.kind === "failed" || event.kind === "cancelled") && event.correlationId) {
         const parsed = parsePaymentCorrelationId(event.correlationId);

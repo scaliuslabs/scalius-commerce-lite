@@ -1,4 +1,3 @@
-import { randomInteger } from "@scalius/shared/random";
 // The plugin host facade (packages/plugin-sdk/docs/apps.md): picks the loader for an
 // installation (bundled in-process, or a sandboxed Dynamic Worker), seeds the
 // invocation (identity, store facts, opened settings), races it against the
@@ -15,6 +14,7 @@ import { getDb } from "@scalius/database/client";
 import {
   effectivePluginPermissions,
   hasRecentPluginLogLine,
+  PLUGIN_STAFF_NOTICE_PREFIX,
   markPluginFailed,
   maskPluginLogText,
   pendingPluginMigrations,
@@ -26,7 +26,7 @@ import {
   type PluginInstallation,
   type PluginLogInput,
 } from "@scalius/core/modules/plugins";
-import { planLimits } from "@scalius/shared/plan-limits";
+import { storeLimits } from "@scalius/shared/capacity";
 import { isWithinRateLimit } from "../utils/rate-limit";
 import { readStoreIdentity } from "@scalius/core/modules/notifications";
 import { readStoreCurrency } from "@scalius/core/modules/markets";
@@ -76,7 +76,7 @@ const ROUTE_FORBIDDEN_HEADERS = /^(?:set-cookie|content-length|transfer-encoding
  */
 export type PluginInvocationFailure =
   | "inactive" | "outdated" | "unavailable" | "load_failed" | "timeout" | "error" | "invalid" | "settings_unreadable"
-  /** Over its runs a minute (quota); a delivery retries later. */
+  /** Over its runs a minute (quota), or a job's step stopped by its messages or requests a minute before it sent any; it runs again later. */
   | "limited"
   /** A data update failed; the app is now failed. */
   | "migration_failed"
@@ -411,7 +411,7 @@ export class PluginHost {
   }
 
   private bridgeProps(installation: PluginInstallation, mode: BridgeMode): PluginBridgeProps {
-    const caps = planLimits().plugins;
+    const caps = storeLimits().plugins;
     return {
       pluginId: installation.pluginId,
       version: installation.version,
@@ -503,7 +503,7 @@ export class PluginHost {
       const outcome = await recordPluginBreach(this.db, installation.pluginId, {
         kind,
         detail,
-        threshold: planLimits().plugins.breachesBeforeStop,
+        threshold: storeLimits().plugins.breachesBeforeStop,
       });
       if (outcome.stopped) await noticeStoppedPlugin(this.db, this.env, installation);
     } catch {
@@ -525,14 +525,22 @@ export class PluginHost {
     if (installation.status !== "active") {
       return { ok: false, value: null, error: `${installation.pluginId} is not active.`, failure: "inactive" };
     }
-    const caps = planLimits().plugins;
+    const caps = storeLimits().plugins;
     const wallMs = Math.min(requestedWallMs, caps.wallMs);
     // Runs the app starts or that come from outside are paced per app; checkout
     // functions and provider operations are paced by the platform.
     if (invocation.kind === "event" || invocation.kind === "cron" || invocation.kind === "route" || invocation.kind === "job") {
       if (!(await pluginWithinInvocationRate(this.env, installation.pluginId, caps.invocationsPerMinute))) {
+        // Refused, never a breach: anyone who can reach a public route could stop the app
+        // that way. Its log says so once an hour, not once a refused call.
         const error = `${installation.manifest.name} is over its ${caps.invocationsPerMinute} runs a minute; try again shortly.`;
-        await this.breach(installation, "invocations", `more than ${caps.invocationsPerMinute} runs a minute`);
+        writePluginNotices({
+          db: this.db,
+          pluginId: installation.pluginId,
+          lines: [{ level: "warn", source: "quota", message: `Runs past ${caps.invocationsPerMinute} a minute were refused. They do not count toward stopping the app.` }],
+          waitUntil: (work) => this.ctx.waitUntil(work),
+          write: (fresh) => this.writeLogs(installation, fresh, []),
+        });
         return { ok: false, value: null, error, failure: "limited" };
       }
     }
@@ -638,10 +646,12 @@ export class PluginHost {
             code: result.error.code,
             message: maskPluginLogText(result.error.message, secrets),
           };
+        } else if (invocation.kind === "job" && result.error?.code === "rate_limited" && !result.error.uncertain) {
+          failure = "limited";
         }
       }
     }
-    if (error) lines.push({ level: failure === "outdated" ? "info" : failure === "budget" ? "warn" : "error", source: "host", message: `${source}: ${error}` });
+    if (error) lines.push({ level: failure === "outdated" ? "info" : failure === "budget" || failure === "limited" ? "warn" : "error", source: "host", message: `${source}: ${error}` });
     await this.writeLogs(installation, lines, secrets);
     if (!error) return { ok: true, value: result?.value ?? null, error: null };
     return { ok: false, value: null, error: maskPluginLogText(error, secrets), failure, ...(provider ? { provider } : {}) };
@@ -677,16 +687,16 @@ export class PluginHost {
   }
 
   /**
-   * A staff notice about one app's function point, through the one notice
-   * limit (`writePluginNotices`): after the request, at most once per
-   * `PLUGIN_NOTICE_REPEAT_MS` per app and line. The app's log line it writes
+   * A staff notice about one app's function point (or its `jobs`), through the
+   * one notice limit (`writePluginNotices`): after the request, at most once per
+   * `repeatMs` (`PLUGIN_NOTICE_REPEAT_MS`) per app and line. The app's log line it writes
    * is the record the limit reads across isolates; the push follows it.
    */
-  noticeStaff(installation: PluginInstallation, point: string, notice: { title: string; body: string }, now = Date.now()): void {
+  noticeStaff(installation: PluginInstallation, point: string, notice: { title: string; body: string; repeatMs?: number }, now = Date.now()): void {
     writePluginNotices({
       db: this.db,
       pluginId: installation.pluginId,
-      lines: [{ level: "warn", source: "host", message: `Staff told: ${notice.title} (${point}).` }],
+      lines: [{ level: "warn", source: "host", message: `${PLUGIN_STAFF_NOTICE_PREFIX}${notice.title} (${point}).` }],
       waitUntil: (work) => this.ctx.waitUntil(work),
       write: async (fresh) => {
         await this.writeLogs(installation, fresh, []);
@@ -699,6 +709,7 @@ export class PluginHost {
         });
       },
       now,
+      repeatMs: notice.repeatMs,
     });
   }
 
@@ -735,12 +746,14 @@ export function writePluginNotices(input: {
   waitUntil: (work: Promise<unknown>) => void;
   write: (lines: PluginLogInput[]) => Promise<void>;
   now?: number;
+  repeatMs?: number;
 }): void {
   const now = input.now ?? Date.now();
+  const repeatMs = input.repeatMs ?? PLUGIN_NOTICE_REPEAT_MS;
   const lines = input.lines.map((line) => ({ ...line, message: line.message.slice(0, 500) })).filter((line) => {
     const key = `${input.pluginId}\n${line.source}\n${line.message}`;
     const last = recentNotices.get(key);
-    if (last !== undefined && now - last < PLUGIN_NOTICE_REPEAT_MS) return false;
+    if (last !== undefined && now - last < repeatMs) return false;
     if (recentNotices.size >= PLUGIN_NOTICES_REMEMBERED) recentNotices.clear();
     recentNotices.set(key, now);
     return true;
@@ -748,7 +761,7 @@ export function writePluginNotices(input: {
   if (lines.length === 0) return;
   input.waitUntil((async () => {
     const fresh: PluginLogInput[] = [];
-    for (const line of lines) if (!(await hasRecentPluginLogLine(input.db, input.pluginId, line, now - PLUGIN_NOTICE_REPEAT_MS))) fresh.push(line);
+    for (const line of lines) if (!(await hasRecentPluginLogLine(input.db, input.pluginId, line, now - repeatMs))) fresh.push(line);
     if (fresh.length > 0) await input.write(fresh);
   })().catch(() => console.warn(`[plugins] ${input.pluginId} notice write failed`)));
 }
@@ -810,18 +823,10 @@ export function isolateLimitOf(thrown: unknown): "cpu" | "subrequests" | null {
   return null;
 }
 
-/**
- * Runs a minute per app, through the native rate limiter. The binding allows
- * 60 a minute per key, so the quota is spread over `ceil(limit / 60)` keys
- * picked at random: an approximate ceiling, which is all a runaway guard
- * needs. Without the binding (tests) runs are not limited.
- */
+/** Whether the app may run once more this minute. A guard against loops: without the binding, or when it fails, runs are not limited. */
 export async function pluginWithinInvocationRate(env: Env, pluginId: string, perMinute: number): Promise<boolean> {
-  if (!env.RL_STANDARD) return true;
-  const shards = Math.max(1, Math.ceil(perMinute / 60));
-  const shard = randomInteger(shards);
   try {
-    return await isWithinRateLimit(env, "RL_STANDARD", "plugin-run", `${pluginId}:${shard}`);
+    return await isWithinRateLimit(env, "RL_STANDARD", "plugin-run", pluginId, perMinute);
   } catch {
     return true;
   }

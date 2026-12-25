@@ -102,6 +102,7 @@ import { handleOrNumberedCopy } from "../../utils/text-match";
 import { getProductDetails } from "./read";
 import { COLLECTION_CONFIG_ID_LIMIT, normalizeCollectionConfig, stringifyCollectionConfig } from "../collections/browser";
 import { qualifiedColumn } from "../../utils/qualified-column";
+import { searchTextWithNames } from "../../search";
 import { sanitizeRichText } from "../../utils/rich-text";
 import { filterNull } from "../../utils/in-json-array";
 
@@ -1176,10 +1177,10 @@ function planProductSaveCosts(
               AND ${productVariants.productId} = ${id}
               AND ${productVariants.deletedAt} IS NULL
             WHERE ${productVariants.id} IS NULL
-               OR NOT (${productVariants.costMinor} IS json_extract(change.value, '$.expected'))
+               OR NOT (${productVariants.costMinor} IS CAST(json_extract(change.value, '$.expected') AS INTEGER))
         )`, SKU_COST_CHANGED_GUARD),
         db.update(productVariants).set({
-            costMinor: sql`(SELECT json_extract(change.value, '$.cost') FROM json_each(${payload}) AS change
+            costMinor: sql`(SELECT CAST(json_extract(change.value, '$.cost') AS INTEGER) FROM json_each(${payload}) AS change
                 WHERE json_extract(change.value, '$.id') = ${productVariants.id})`,
             updatedAt: sql`unixepoch()`,
         }).where(and(
@@ -1371,7 +1372,7 @@ export async function updateProduct(
             .set({
                 name: data.name,
                 description: data.description,
-                descriptionSearchText: sanitized.descriptionSearchText,
+                descriptionSearchText: searchTextWithNames("product", sanitized.descriptionSearchText),
                 // The revision moves with the search text: the stale trigger keeps it.
                 descriptionSearchRev: sanitized.descriptionSearchText === undefined ? undefined : sql`${products.descriptionSearchRev} + 1`,
                 priceMinor: productPriceMinorSql(id, priceMinor),
@@ -1618,6 +1619,7 @@ function customizationInputFromView(view: CustomizationView | null): Customizati
             required: field.required,
             help: field.help,
             ...(field.maxLength !== null ? { maxLength: field.maxLength } : {}),
+            ...(field.digits ? { digits: true } : {}),
             ...(field.type === "select"
                 ? { options: field.options.map((option) => ({ value: option.value, label: option.label, price: option.price })) }
                 : { price: field.price }),

@@ -1,7 +1,7 @@
 import { drizzleD1 } from "./drizzle-clients";
 import { sqliteDatabaseError } from "./errors";
 import { registerDatabaseProvider } from "./provider";
-import { observeD1Prepare, observeD1Statement } from "./read-observer";
+import { countDatabaseCall, observeD1Prepare, observeD1Statement } from "./read-observer";
 import type { Database } from "./types";
 
 type D1SessionFactory = (
@@ -14,6 +14,7 @@ const STATEMENT_METHODS = new Set<PropertyKey>(["all", "run", "raw", "first"]);
 const originalStatements = new WeakMap<object, D1PreparedStatement>();
 
 function mapped<T>(work: () => Promise<T>): Promise<T> {
+  countDatabaseCall();
   try {
     return work().catch((error: unknown) => {
       throw sqliteDatabaseError(error, "d1");

@@ -98,7 +98,11 @@ async function resolveChoice(
   }
   const settings = await readAppProviderSettings(runtime, installation, declaration, encryptionKey);
   if (!settings.enabled || settings.missingFields.length > 0 || settings.credentialErrors.length > 0) {
-    return { provider: null, issue: settings.blockedReason ?? `${declaration.name} is not ready.` };
+    return {
+      provider: null,
+      issue: settings.blockedReason ?? `${declaration.name} is not ready.`,
+      unreadableKey: settings.enabled && settings.unreadableKey,
+    };
   }
   return { provider: ADAPTERS[kind](runtime, installation, declaration), issue: null };
 }
@@ -162,10 +166,10 @@ export function requestAppProviders(c: RequestLike): AppProviders {
 }
 
 /**
- * For work outside a request (background work, scheduled jobs): app
- * providers on a detached execution context, created without any read.
+ * For work without a Hono request (background work, scheduled jobs): app
+ * providers on the invocation's execution context, created without any read.
  * `encryptionKey` is the CREDENTIAL_ENCRYPTION_KEY the caller already read.
  */
-export function detachedAppProviders(env: Env, db: Database, encryptionKey: string | undefined): AppProviders {
-  return createAppProviders(createAppProviderRuntime({ env, db }), encryptionKey);
+export function backgroundAppProviders(env: Env, db: Database, ctx: ExecutionContext, encryptionKey: string | undefined): AppProviders {
+  return createAppProviders(createAppProviderRuntime({ env, db, ctx }), encryptionKey);
 }

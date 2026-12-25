@@ -67,7 +67,7 @@ export class CredentialIdentityConflictError extends ConflictError {
  */
 export async function prepareCredentialIdentity(
   input: PrepareCredentialIdentityInput,
-  /** How the password is hashed (default: this plan's cost; pass the pepper key as the sign-in does). */
+  /** How the password is hashed (default: this capacity's cost; pass the pepper key as the sign-in does). */
   hashOptions: PasswordHashOptions = {},
 ): Promise<PreparedCredentialIdentity> {
   const name = input.name.trim();
@@ -255,7 +255,7 @@ export function isCredentialIdentityConflictError(
 
 /**
  * Rewrites a credential's stored hash with the password just verified, when
- * the stored one is not what this deployment writes now (a Free hash on Paid,
+ * the stored one is not what this deployment writes now (a small capacity hash at standard capacity,
  * Better Auth's scrypt, an unkeyed hash). The write is a compare-and-set on
  * the old hash, so concurrent sign-ins cannot overwrite each other, and a
  * failure never fails the sign-in: the old hash still verifies next time.

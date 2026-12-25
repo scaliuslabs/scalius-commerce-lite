@@ -12,7 +12,7 @@ import {
 } from "@scalius/database/schema";
 import { ConflictError, NotFoundError, ValidationError } from "@scalius/core/errors";
 import { and, asc, count, desc, eq, inArray, isNull, sql, type SQL } from "drizzle-orm";
-import { planLimits } from "@scalius/shared/plan-limits";
+import { storeLimits } from "@scalius/shared/capacity";
 import { containsText } from "../../utils/text-match";
 import { COUNT_PROBE_COLUMN, cappedCountQuery, cappedPagination, tooDeepPage } from "../../utils/keyset";
 import type { BatchItem } from "drizzle-orm/batch";
@@ -466,7 +466,7 @@ export async function listPromotionPage(
     const page = Math.max(1, Math.trunc(input.page ?? 1));
     const offset = (page - 1) * limit;
     // Paged by number: counted as far as its pages reach.
-    const { maxOffset, countCap } = planLimits().lists;
+    const { maxOffset, countCap } = storeLimits().lists;
     if (offset >= maxOffset) throw tooDeepPage(offset, maxOffset);
     const conditions = [
         ...(input.includeDeleted ? [] : [isNull(promotions.deletedAt)]),

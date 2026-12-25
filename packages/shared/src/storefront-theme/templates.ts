@@ -196,7 +196,7 @@ const TEMPLATES: readonly StorefrontTemplate[] = [
       product: {
         gallery: "thumbs-left",
         buyBox: ["classic", { cta: "stack" }],
-        below: ["description", "content_blocks", "policies", "reviews", "related"],
+        below: ["description", "spec_table", "content_blocks", "policies", "reviews", "related"],
         sticky: NO_STICKY,
       },
       footer: ["columns"],
@@ -270,7 +270,7 @@ const TEMPLATES: readonly StorefrontTemplate[] = [
       mobileNav: ["bottom-tabs", { tabs: [{ kind: "home" }, { kind: "categories" }, { kind: "offers" }, { kind: "account" }], drawer: "drill-in" }],
       card: ["standard", { facts: "none", action: "quick-add" }],
       listing: { layout: ["grid"], filters: { style: "sidebar-comfortable", openByDefault: true }, toolbar: ["breadcrumb", "result-count", "sort", "applied-chips"], phoneLayout: "grid", paging: "numbered" },
-      product: { gallery: ["thumbs-left", { phoneSideThumbnails: false }], buyBox: ["classic", { details: "below", whatsapp: true }], below: ["description", "related"], sticky: NO_STICKY },
+      product: { gallery: ["thumbs-left", { phoneSideThumbnails: false }], buyBox: ["classic", { details: "below", whatsapp: true }], below: ["description", "spec_table", "related"], sticky: NO_STICKY },
       footer: ["directory"],
     }),
     home: [
@@ -305,7 +305,7 @@ const TEMPLATES: readonly StorefrontTemplate[] = [
         links: "tabs",
       },
       // One photo over a thumbnail strip: the buy button stays near the top.
-      product: { gallery: "thumbs-below", buyBox: ["classic", { cta: "stack", whatsapp: true }], below: ["content_blocks", "description", "reviews"], sticky: BUY_BAR },
+      product: { gallery: "thumbs-below", buyBox: ["classic", { cta: "stack", whatsapp: true }], below: ["content_blocks", "description", "spec_table", "reviews"], sticky: BUY_BAR },
       footer: ["columns"],
     }),
     // A landing page opens on its offer: the hero, the store's own delivery

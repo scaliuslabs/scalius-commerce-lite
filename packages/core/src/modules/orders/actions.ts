@@ -56,7 +56,7 @@ export interface OrderActionReads {
     refundInFlight: boolean;
     shipmentRecovery: { activeLock: boolean };
     paymentRecovery: { activeProcessing: boolean };
-    money: { paymentRecordsSettled: boolean; giftCardOnly: boolean; paymentPlanStatus: string | null };
+    money: { paymentRecordsSettled: boolean; giftCardOnly: boolean; setAsideMinor?: number; paymentPlanStatus: string | null };
 }
 
 /**
@@ -80,6 +80,7 @@ export function presentOrderActions(order: OrderActionRow, reads: OrderActionRea
         cancellationRequested: order.openRequestType === "cancel_pre_shipment",
         codStatus: order.codStatus,
         ...reads.money,
+        setAside: reads.money.setAsideMinor,
         paymentStatus: order.paymentStatus,
         paymentMethod: order.paymentMethod,
         paid: order.paidAmountMinor,

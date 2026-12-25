@@ -162,6 +162,7 @@ export const appLineInputViewSchema = z.object({
   help: z.string().optional(),
   type: z.enum(LINE_INPUT_FIELD_TYPES),
   maxLength: z.number().int().optional(),
+  digits: z.boolean().optional().openapi({ description: "`text`: numbers and nothing else; Bangla digits are saved as 0-9." }),
   options: z.array(z.object({
     value: z.string(),
     label: z.string(),
@@ -173,8 +174,8 @@ export const appLineInputViewSchema = z.object({
     description: "Checkout needs an answer on every line the input applies to: a buyer's order with one undecided is refused (`decision_required`). `proceedWith` names the choice (one that needs confirmation) the host sets on every undecided line once the buyer agrees to it.",
   }),
   accept: z.array(z.enum(BUYER_UPLOAD_TYPES)).optional().openapi({ description: "`file`: the types it takes." }),
-  maxBytes: z.number().int().optional().openapi({ description: "`file`: the largest file, already bounded by the deployment's plan." }),
-  maxFiles: z.number().int().optional().openapi({ description: "`file`: the most files of one answer, already bounded by the plan." }),
+  maxBytes: z.number().int().optional().openapi({ description: "`file`: the largest file, already bounded by the deployment's capacity." }),
+  maxFiles: z.number().int().optional().openapi({ description: "`file`: the most files of one answer, already bounded by the store." }),
   products: z.object({ customField: z.string() }).optional(),
   variants: z.object({ customField: z.string() }).optional(),
   bulk: z.object({
@@ -204,7 +205,7 @@ export const orderLineBundleSchema = z.object({
   id: z.string(),
   title: z.string(),
   kind: z.enum(["expand", "merge", "kit"]),
-  kit: z.object({ variantId: z.string(), productId: z.string() }).nullable(),
+  parent: z.object({ variantId: z.string(), productId: z.string() }).nullable(),
   anchor: z.boolean(),
   units: z.number().int().nullable(),
   perUnit: z.number().int().nullable(),
@@ -310,6 +311,7 @@ export const customizationViewSchema = z.object({
     help: z.string().nullable(),
     /** text/textarea only; null otherwise. */
     maxLength: z.number().int().nullable(),
+    digits: z.literal(true).optional().openapi({ description: "text only: numbers and nothing else; Bangla digits are saved as 0-9." }),
     /** text/textarea/checkbox surcharge per unit, in major units; 0 for selects. */
     price: z.number(),
     priceMinor: z.number().int(),

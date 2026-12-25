@@ -10,6 +10,8 @@ export type NotificationIssue =
   | "stopped"
   | "noChannel"
   | "turnedOff"
+  /** The channel was blocked until the message was out of date. */
+  | "outdated"
   | "other";
 
 /** Missing a recipient or a channel setup: sending again can't help. */
@@ -25,6 +27,9 @@ export function notificationIssue(value: string | null | undefined): Notificatio
   if (!text) return null;
   // Turned off in Notifications: the fix is turning it on, not sending again.
   if (text.includes("notification_turned_off")) return "turnedOff";
+  if (text === "held_too_long" || text === "no_longer_true") return "outdated";
+  // Waiting for a blocked channel (the outbox row's own word for it).
+  if (text.startsWith("held: ")) return "providerSetup";
   if (text.includes("missing_email_recipient") || text.includes("missing email")) return "noEmail";
   if (/missing_(sms|whatsapp)_recipient|invalid_whatsapp_recipient|missing sms recipient/.test(text)) return "noPhone";
   if (text.includes("missing_sms_provider")) return "smsNotSetUp";
@@ -32,7 +37,7 @@ export function notificationIssue(value: string | null | undefined): Notificatio
   if (/attempt_limit_reached|dlq_terminal/.test(text)) return "stopped";
   if (
     /provider_blocked_until_settings_save|credential|could not be decrypted|api key|invalid token|invalid_grant|service account|private key|unauthori[sz]ed|authorization required|authentication failed|forbidden|sender|balance|credit/.test(text)
-    || /\b(?:http|status|code|error)[^0-9]*(?:400|401|402|403|404|405|422)\b/.test(text)
+    || /\b(?:http|status|code|error)[^0-9]*(?:401|402|403)\b/.test(text)
   ) {
     return "providerSetup";
   }

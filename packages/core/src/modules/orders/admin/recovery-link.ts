@@ -10,8 +10,8 @@ import {
     PaymentRecordStatus,
     PaymentStatus,
 } from "@scalius/database/schema";
-import { type PaymentProviders, paymentProvidersFor, type PaymentProvidersSource } from "../../payments";
-import { eq } from "drizzle-orm";
+import { type PaymentProviders, paymentProvidersFor, type PaymentProvidersSource, setAsideRowSql } from "../../payments";
+import { and, eq, sql } from "drizzle-orm";
 import { PAYMENT_HOLDING_STATUSES } from "@scalius/shared/payment-record-state";
 import { fromMinor } from "@scalius/shared/money";
 import { NotFoundError, ValidationError, ConflictError } from "@scalius/core/errors";
@@ -48,6 +48,8 @@ export interface OrderPaymentRecoveryLink {
 
 export interface OrderPaymentRecoveryPreview {
     orderId: string;
+    /** The storefront presence the order was placed on: the buyer's link opens there. */
+    presence: string | null;
     gateway: BuyerRecoveryPaymentMethod;
     paymentType: RecoveryLinkPaymentType | null;
     depositAmount: number | null;
@@ -74,6 +76,7 @@ async function resolveOrderPaymentRecoveryPreview(
     const order = await db
         .select({
             id: orders.id,
+            presence: orders.presence,
             status: orders.status,
             paymentStatus: orders.paymentStatus,
             paymentMethod: orders.paymentMethod,
@@ -132,7 +135,7 @@ async function resolveOrderPaymentRecoveryPreview(
                 status: orderPayments.status,
             })
             .from(orderPayments)
-            .where(eq(orderPayments.orderId, orderId))
+            .where(and(eq(orderPayments.orderId, orderId), sql`NOT ${setAsideRowSql()}`))
             .all(),
         db
             .select({
@@ -190,6 +193,7 @@ async function resolveOrderPaymentRecoveryPreview(
 
     return {
         orderId,
+        presence: order.presence,
         gateway: order.paymentMethod,
         paymentType,
         depositAmount,

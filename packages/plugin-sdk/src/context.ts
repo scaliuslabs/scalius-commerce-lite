@@ -1,17 +1,21 @@
 // The context every plugin handler receives (packages/plugin-sdk/docs/apps.md). It is
 // the whole surface a plugin can reach: each call crosses the host bridge,
 // which checks the plugin's granted manifest before doing anything. The same
-// context is built for a sandboxed plugin (Dynamic Worker, Workers Paid) and a
-// bundled one (in-process, Workers Free). Part of the versioned plugin API.
+// context is built for a sandboxed plugin (Dynamic Worker, live installs) and a
+// bundled one (in-process, on every host). Part of the versioned plugin API.
 
 import type { EventFacts, EventTopic, EventsApiVersion } from "@scalius/shared/events";
 import type { PluginSettingValue } from "@scalius/shared/plugins";
 import type { PluginCustomerRole, PluginCustomerRoleGrant } from "@scalius/shared/plugins/customer-roles";
 import type { PluginJob } from "@scalius/shared/plugins/jobs";
+import type { PluginMessageResult } from "@scalius/shared/plugins/messaging";
 import type { PluginUpload, PluginUploadSlice } from "@scalius/shared/plugins/uploads";
+import type { StableOperations } from "./operations.gen";
 
+export type { StableInputSchemas, StableOperations, StableSchemas } from "./operations.gen";
 export type { PluginCustomerRole, PluginCustomerRoleGrant } from "@scalius/shared/plugins/customer-roles";
 export type { PluginJob, PluginJobStatus, PluginJobStepInput, PluginJobStepResult } from "@scalius/shared/plugins/jobs";
+export type { PluginMessageLater, PluginMessageRefusal, PluginMessageRefused, PluginMessageResult, PluginMessageSent } from "@scalius/shared/plugins/messaging";
 export type { PluginUpload, PluginUploadSlice } from "@scalius/shared/plugins/uploads";
 
 /** Store facts every handler may read. */
@@ -51,6 +55,13 @@ export interface PluginApiResult<T = unknown> {
   error: { code: string; message: string; details?: Record<string, unknown> } | null;
 }
 
+/** A stable operation's app name (`orders.get`). */
+export type StableOperationName = keyof StableOperations;
+/** What a stable operation takes: its path, query, body and `idempotencyKey`. */
+export type OperationInput<Name extends StableOperationName> = StableOperations[Name]["input"];
+/** What a stable operation answers in `data`. */
+export type OperationData<Name extends StableOperationName> = StableOperations[Name]["data"];
+
 export interface PluginApi {
   /**
    * Calls a stable app-API operation by its app name, the resource and the
@@ -61,8 +72,18 @@ export interface PluginApi {
    * scopes do not cover with `api_operation_forbidden`. Buyer contact
    * fields (`x-scalius-protected` in the contract) read null unless the app
    * holds the matching `read_customer_*` scope.
+   *
+   * A stable operation named literally is typed from the contract: its input
+   * is checked and `data` is what it answers (`OperationData<"orders.get">`).
+   * A list of values it answers is open, so handle one you do not know. Name
+   * the shape yourself (`call<Mine>(…)`) only for an operation chosen at run
+   * time.
    */
-  call<T = unknown>(operation: string, input?: PluginApiCallInput): Promise<PluginApiResult<T>>;
+  call<T = unknown, Name extends string = string>(operation: Name extends StableOperationName ? never : Name, input?: PluginApiCallInput): Promise<PluginApiResult<T>>;
+  call<Name extends StableOperationName>(
+    operation: Name,
+    ...input: Record<string, never> extends OperationInput<Name> ? [input?: OperationInput<Name>] : [input: OperationInput<Name>]
+  ): Promise<PluginApiResult<OperationData<Name>>>;
 }
 
 /**
@@ -194,9 +215,13 @@ export interface PluginMessaging {
    *   your own records, exactly as the record holds it; any other address needs the sensitive
    *   `send_messages_any` scope (`messaging_recipient_not_allowed` otherwise).
    * `marketing: true` (with `customerId`) sends only when the customer is subscribed on that
-   * channel now (`queued: false` otherwise); e-mail then carries the store's unsubscribe
+   * channel now (`refused` otherwise); e-mail then carries the store's unsubscribe
    * footer and RFC 8058 List-Unsubscribe headers. Transactional mail leaves it unset.
-   * Limits: `PLUGIN_MESSAGE_LIMITS` per message, `messagesPerMinute` of the store's plan.
+   * Marketing also keeps the store's quiet hours on the customer's own clock and its weekly
+   * limit per customer, over every app: the answer is then `status: "later"` with the time to
+   * call again. It needs an `idempotencyKey`, under which it goes at most once: a send that may
+   * have gone is `unconfirmed`, never repeated.
+   * Limits: `PLUGIN_MESSAGE_LIMITS` per message, `messagesPerMinute` of the store.
    */
   email(input: {
     customerId?: string;
@@ -212,7 +237,9 @@ export interface PluginMessaging {
      * Derive it from what the message is about (`seller-notice-${splitId}`).
      */
     idempotencyKey?: string;
-  }): Promise<{ queued: boolean; duplicate?: boolean }>;
+    /** The words in other languages, by language (`bn`): a marketing message goes in the customer's, else as above. */
+    translations?: Record<string, { subject: string; html: string; text?: string }>;
+  }): Promise<PluginMessageResult>;
   /**
    * A text message, by the same recipient rules as `email`.
    * `idempotencyKey` (8-200 printable characters) sends it at most once in 24
@@ -220,7 +247,7 @@ export interface PluginMessaging {
    * store's SMS gateway gets a key of its own for it. A failed send releases
    * the key. Derive it from what the message is about (`pickup-ready-${orderId}`).
    */
-  sms(input: { customerId?: string; to?: string; text: string; marketing?: boolean; idempotencyKey?: string }): Promise<{ queued: boolean; duplicate?: boolean }>;
+  sms(input: { customerId?: string; to?: string; text: string; marketing?: boolean; idempotencyKey?: string; translations?: Record<string, { text: string }> }): Promise<PluginMessageResult>;
   /** A dashboard notification for staff. */
   notifyStaff(input: { title: string; body?: string; url?: string }): Promise<void>;
   /**
@@ -329,29 +356,39 @@ export interface PluginCustomers {
  * calls and wall time. `start` keeps the job and returns at once; the
  * platform then runs the job's handler (`jobs[name]`) one step at a time,
  * right after the request and every minute after, each step a run of its
- * own with its own limits. A step gets `{ id, name, input, state, step }` and
- * answers `{ state?, progress?, message?, done? }`: `state` (64 KiB of JSON)
- * goes to the next step, `done: true` finishes. A step that throws, times
+ * own with its own limits. A step gets `{ id, name, input, state, step, dueAt }`
+ * and answers `{ state?, progress?, message?, done?, at? }`: `state` (64 KiB of
+ * JSON) goes to the next step, `done: true` finishes. A step that throws, times
  * out or answers something invalid is tried again a minute later, three
  * times in all, then the job fails (`job_step_failed`, `job_invalid_step`).
  * A step may repeat after a crash (never more than that step), so make each
  * one safe to run again: pass an idempotency key derived from the job id and
  * step to writes. Show progress with `ui.progress(..., { live: true })`.
+ *
+ * Timed work is the same job with a time: `start(name, { at })`, or a step
+ * that answers `{ at }` for the next one. It never runs before `at`, normally
+ * runs within a minute or two of it, and runs late after an outage, behind a
+ * backlog, or once an app that was off is back: read the record again, and
+ * compare `dueAt` with the clock, before you act.
  */
 export interface PluginJobs {
   /**
    * Starts a declared job with `input` (16 KiB of JSON). With `key` (8 to
    * 200 printable characters) a second start under it answers the first
-   * job instead of starting another. At most the plan's running jobs per app
-   * (3 on Workers Free): another start is refused with `jobs_limit`.
+   * job instead of starting another, and its time stands. With `at` (an ISO
+   * 8601 time with its offset, at most 60 days ahead) it waits until then; a
+   * past time runs at once. An app may have so many jobs running and so many
+   * waiting (docs/apps.md, Limits): one more is refused with `jobs_limit`.
    */
-  start(name: string, options?: { input?: unknown; key?: string }): Promise<{ id: string; status: PluginJob["status"] }>;
+  start(name: string, options?: { input?: unknown; key?: string; at?: string }): Promise<{ id: string; status: PluginJob["status"] }>;
   /** One of the app's jobs, or null. */
   get(id: string): Promise<PluginJob | null>;
   /** The app's jobs (of one job with `name`), newest first, at most 20. */
   list(options?: { name?: string; limit?: number }): Promise<PluginJob[]>;
-  /** Stops a running job: it fails with `cancelled` (a step in flight does not commit). */
+  /** Stops a waiting or running job: it fails with `cancelled` (a step in flight does not commit). */
   cancel(id: string): Promise<PluginJob>;
+  /** The same by the name and `key` it was started under; null when no job was. */
+  cancel(job: { name: string; key: string }): Promise<PluginJob | null>;
 }
 
 /**

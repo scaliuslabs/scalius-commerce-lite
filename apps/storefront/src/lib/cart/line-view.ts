@@ -14,21 +14,22 @@ import type { LineEntryWords } from "@scalius/shared/line-entry-words";
 import { printedLineAnswers } from "@scalius/shared/line-input-surfaces";
 import { fromMinor, toMinor } from "@scalius/shared/money";
 import { isFreeOrderLine } from "@scalius/shared/order-money-presentation";
-import { formatMoney, getCurrencyCode, getDecimalPlaces } from "@/lib/currency";
 import { pagePath } from "@/lib/presence-url";
 import { formatCount } from "@/lib/store-time-zone";
 import type { CartValidationIssue } from "@/lib/api/orders";
 import { cartItemsSubtotal, cartNeedsDeliveryMethod, type CartItem, type VariantCartItem } from "@/store/cart";
 import { cartLineName, normalizeCartItemOptions } from "./item-options";
+import { cartCurrencyCode, formatMoney, getDecimalPlaces } from "./money";
 import { cartLineEditHref, cartLinePropertyText } from "./line-properties-view";
-import { isFollowedQuantityIssue, quantitiesByVariant } from "./quantity-issues";
+import { isFollowedQuantityIssue } from "./quantity-issues";
 
 /** A line's share of the store's discounts as the latest quote or preview priced it. */
 export interface CartLineDiscount {
   discountMinor: number;
   /** The quantity it was priced at: a share for another quantity says nothing about this one. */
   quantity: number;
-  decimalPlaces: number;
+  /** The currency it is in: a share in another currency than the line's says nothing about it. */
+  currency: string;
 }
 
 export interface CartLineViewContext {
@@ -55,8 +56,9 @@ export interface CartLineViewContext {
  */
 type CartLineStock =
   | { state: "at-limit"; available: number }
-  | { state: "over-limit"; available: number }
-  | { state: "sold-out" }
+  | { state: "over-limit"; available: number; heldInCart?: true }
+  /** `heldInCart`: the cart's other lines have the last ones. */
+  | { state: "sold-out"; heldInCart?: true }
   | { state: "unavailable" };
 
 /** The note under a line about how it reaches the buyer. */
@@ -105,10 +107,10 @@ export interface CartLineView {
 }
 
 /** Whether a quoted share pays the line in full, for the quantity it holds now. */
-function isFreeCartLine(item: Pick<VariantCartItem, "price" | "quantity">, discount: CartLineDiscount | null | undefined): boolean {
-  if (!discount || discount.quantity !== item.quantity) return false;
+function isFreeCartLine(item: Pick<VariantCartItem, "price" | "quantity">, currency: string, discount: CartLineDiscount | null | undefined): boolean {
+  if (!discount || discount.quantity !== item.quantity || discount.currency !== currency) return false;
   return isFreeOrderLine({
-    grossSubtotalMinor: toMinor(item.price * item.quantity, discount.decimalPlaces),
+    grossSubtotalMinor: toMinor(item.price * item.quantity, getDecimalPlaces(currency)),
     discountMinor: discount.discountMinor,
   });
 }
@@ -132,7 +134,8 @@ function cartLineStock(
   const short = issues.find((issue) => issue.code === "quantity_unavailable" && typeof issue.availableQuantity === "number");
   if (short) {
     const available = Math.max(0, Math.floor(short.availableQuantity!));
-    return available === 0 ? { state: "sold-out" } : { state: "over-limit", available };
+    const held = short.heldInCart ? { heldInCart: true as const } : {};
+    return available === 0 ? { state: "sold-out", ...held } : { state: "over-limit", available, ...held };
   }
   return typeof limit === "number" && limit > 0 && quantity === limit ? { state: "at-limit", available: limit } : null;
 }
@@ -140,7 +143,9 @@ function cartLineStock(
 export function cartLineView(key: string, item: VariantCartItem, context: CartLineViewContext): CartLineView {
   const name = item.name || "";
   const properties = item.properties ?? [];
-  const free = isFreeCartLine(item, context.discount);
+  const currency = item.currency ?? cartCurrencyCode();
+  const money = (amount: number) => formatMoney(amount, { code: currency });
+  const free = isFreeCartLine(item, currency, context.discount);
   const amount = item.price * item.quantity;
   const limit = context.quantityLimit;
   return {
@@ -153,8 +158,8 @@ export function cartLineView(key: string, item: VariantCartItem, context: CartLi
     purchaseOptions: (item.purchaseOptions ?? []).map(({ id, title }) => ({ id, title })),
     // An app-drawn choice its app's add-on row states is not printed beside it (`printedLineAnswers`).
     inputs: printedLineAnswers(properties, (item.adjustments ?? []).map((adjustment) => adjustment.appId))
-      .map((property) => ({ key: property.key, text: cartLinePropertyText(property, context.surchargeText, context.words) })),
-    components: (item.adjustments ?? []).map((adjustment) => cartLinePropertyText(adjustment, context.surchargeText, context.words)),
+      .map((property) => ({ key: property.key, text: cartLinePropertyText(property, context.surchargeText, context.words, currency) })),
+    components: (item.adjustments ?? []).map((adjustment) => cartLinePropertyText(adjustment, context.surchargeText, context.words, currency)),
     editHref: properties.length > 0 ? cartLineEditHref(item) : null,
     fulfilment: fulfilmentNote(item, context.mixedFulfilment === true),
     quantity: item.quantity,
@@ -165,9 +170,9 @@ export function cartLineView(key: string, item: VariantCartItem, context: CartLi
     stock: cartLineStock(item.quantity, context.issues ?? [], limit),
     countedQuantity: countableUnits(item.quantity, context.issues ?? []),
     free,
-    linePrice: formatMoney(free ? 0 : amount),
-    compareAt: free ? formatMoney(amount) : null,
-    unitPrice: item.quantity > 1 ? formatMoney(item.price) : null,
+    linePrice: money(free ? 0 : amount),
+    compareAt: free ? money(amount) : null,
+    unitPrice: item.quantity > 1 ? money(item.price) : null,
   };
 }
 
@@ -252,7 +257,7 @@ export function cartEstimate(
 ): CartEstimate {
   const estimable = estimableCartLines(items, issues);
   const subtotal = cartItemsSubtotal(estimable.items);
-  const places = getDecimalPlaces(getCurrencyCode());
+  const places = getDecimalPlaces(cartCurrencyCode());
   return { ...estimable, subtotal, discount, total: fromMinor(Math.max(0, toMinor(subtotal, places) - toMinor(discount, places)), places) };
 }
 
@@ -267,12 +272,11 @@ export function cartLineIssues<Issue extends CartValidationIssue>(
   keyOf: (issue: Issue) => string | null | undefined = (issue) => issue.cartKey,
 ): Record<string, Issue[]> {
   const grouped: Record<string, Issue[]> = {};
-  const byVariant = quantitiesByVariant(items);
   for (const issue of issues) {
     const key = keyOf(issue);
     const line = key ? items[key] : undefined;
     if (!key || !line) continue;
-    if (isFollowedQuantityIssue(issue, line.quantity, byVariant.get(line.variantId ?? "") ?? line.quantity)) continue;
+    if (isFollowedQuantityIssue(issue, line.quantity)) continue;
     (grouped[key] ??= []).push(issue);
   }
   return grouped;
@@ -292,6 +296,6 @@ export function cartPreviewLines(
 
 /** Each priced line's share of the preview's discounts, by cart key, for the quantity it was priced at. */
 export function cartLineDiscountsOf(lines: ReadonlyArray<readonly [string, CartItem]>, sharesMinor: readonly number[] | undefined): Map<string, CartLineDiscount> {
-  const decimalPlaces = getDecimalPlaces(getCurrencyCode());
-  return new Map(lines.map(([key, item], index) => [key, { discountMinor: sharesMinor?.[index] ?? 0, quantity: item.quantity, decimalPlaces }]));
+  const currency = cartCurrencyCode();
+  return new Map(lines.map(([key, item], index) => [key, { discountMinor: sharesMinor?.[index] ?? 0, quantity: item.quantity, currency }]));
 }

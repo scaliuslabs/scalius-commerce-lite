@@ -152,6 +152,11 @@ export interface OrderActionFacts extends OrderMoneyFacts {
   paymentRecordsSettled: boolean;
   /** The order's money is gift-card tender only, which cancelling gives back. */
   giftCardOnly: boolean;
+  /**
+   * Money the store holds that is no part of what the order was paid (it came
+   * late, for something the order did not owe): it goes back whatever the order owes.
+   */
+  setAside?: number;
   /** The order's payment plan status (a deposit online, the balance in cash); null without a plan. */
   paymentPlanStatus: string | null;
 }
@@ -284,16 +289,25 @@ function deliverState(facts: OrderActionFacts, status: string): OrderActionState
   return due ? blocked(due === "cash_not_collected" ? "cash_not_collected" : "money_due") : OK;
 }
 
+/**
+ * What the order still owes may be paid in cash at the door: a cash order, or
+ * a plan's balance once its deposit is paid. Any other order's cash could
+ * never be recorded, so no courier is told to collect it.
+ */
+export function takesCashAtDoor(order: { paymentMethod?: string | null; paymentPlanStatus: string | null }): boolean {
+  return order.paymentPlanStatus !== null ? order.paymentPlanStatus === "deposit_paid" : order.paymentMethod === "cod";
+}
+
+/** Money is due that neither the courier collects nor an invoice's date waits for: sending the order takes a decision. */
+export function sendsUnpaid(order: { paymentMethod?: string | null; paymentPlanStatus: string | null; balanceDue: number; paymentTermsDays?: number | null }): boolean {
+  return order.balanceDue > 0 && typeof order.paymentTermsDays !== "number" && !takesCashAtDoor(order);
+}
+
 function codState(facts: OrderActionFacts, status: string, action: OrderCodAction): OrderActionState {
   const lock = orderLock(facts);
   if (lock) return blocked(lock);
   if (action === "collected") {
-    // Cash is taken for a cash order, or for a plan's balance once its deposit is paid.
-    if (facts.paymentPlanStatus !== null) {
-      if (facts.paymentPlanStatus !== "deposit_paid") return blocked("deposit_not_paid");
-    } else if (facts.paymentMethod !== "cod") {
-      return blocked("not_cash_on_delivery");
-    }
+    if (!takesCashAtDoor(facts)) return blocked(facts.paymentPlanStatus !== null ? "deposit_not_paid" : "not_cash_on_delivery");
     if ((facts.total ?? 0) - (facts.paid ?? 0) <= 0) return blocked("nothing_due");
   } else if (facts.codStatus === null) {
     // A failed attempt and a return to sender move the cash record; without one there is none to move.
@@ -316,7 +330,8 @@ function refundState(facts: OrderActionFacts): OrderActionState {
   const lock = orderLock(facts);
   if (lock) return blocked(lock);
   const status = (facts.paymentStatus ?? "").trim().toLowerCase();
-  const refundable = orderHeldAmount(facts) > 0 && status !== "refunded" && status !== "unpaid" && status !== "failed";
+  const refundable = (facts.setAside ?? 0) > 0
+    || (orderHeldAmount(facts) > 0 && status !== "refunded" && status !== "unpaid" && status !== "failed");
   return refundable ? OK : blocked("nothing_to_refund");
 }
 
