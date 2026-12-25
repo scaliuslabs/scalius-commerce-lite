@@ -21,7 +21,7 @@
 
 import { z } from "zod";
 import { buyerUiOutputSchema, checkoutAttributesSchema } from "./buyer-ui";
-import { FUNCTION_READ_AS_PATTERN, FUNCTION_READS_MAX, functionReadsSchema } from "./function-reads";
+import { FUNCTION_READ_AS_PATTERN, functionReadsSchema } from "./function-reads";
 import { STOREFRONT_UI_SLOTS } from "./storefront-protocol";
 import { MAX_ORDER_LINES } from "../order-limits";
 import { APP_SCOPED_KEY_MAX_LENGTH, APP_SCOPED_KEY_PATTERN } from "./ids";
@@ -289,17 +289,21 @@ export type FunctionLinePriceFacts = z.infer<typeof functionLinePriceFactsSchema
 
 // ── cart.validate ─────────────────────────────────────────────────────────
 
+/** Records one answer commits at most. */
+export const FUNCTION_COMMITS_MAX = 10;
 /**
- * New versions of records a function read (`as`: a single-key object read
- * whose key resolved to an id), committed with the order in its own batch,
- * each at the revision the function saw; a concurrent change aborts the
- * order (`app_offer_changed`) instead. A commit naming anything else
- * invalidates the whole answer.
+ * New versions of records a function read (`as`: an object read by key),
+ * committed with the order in its own batch, each at the revision the
+ * function saw, or as a record that must not exist yet; a concurrent change
+ * aborts the order (`app_offer_changed`) instead. A read that answers a
+ * record for each of several keys (per line, per typed code) needs `key`:
+ * which of them. A commit naming anything else invalidates the whole answer.
  */
 const functionCommitSchema = z.array(z.object({
   as: z.string().regex(FUNCTION_READ_AS_PATTERN),
+  key: z.string().min(1).max(128).optional(),
   record: z.record(z.string(), z.unknown()),
-}).strict()).max(FUNCTION_READS_MAX).optional();
+}).strict()).max(FUNCTION_COMMITS_MAX).optional();
 
 export const cartValidateOutputSchema = z.object({
   /** Any error blocks checkout and is shown to the buyer (on its line when `lineId` is set). */
@@ -345,7 +349,7 @@ export type FunctionContact = z.infer<typeof functionContactSchema>;
 /**
  * The function's declared reads (`reads` in the manifest, function-reads.ts),
  * resolved by the host: by `as`, `{ revision, data } | null` for a
- * single-key read, `Record<key, { revision, data }>` for a per-line read.
+ * single-key read, `Record<key, { revision, data }>` for a keyed read (per line, per typed code).
  * Empty when the function declares none.
  */
 const reads = functionReadsSchema.default({});
@@ -408,11 +412,25 @@ export const checkoutDiscountsOutputSchema = z.object({
     combinesWith: z.object({ product: stacks, order: stacks, shipping: stacks }, { error: COMBINES_WITH_MISSING }).strict(),
   }).strict()).max(10),
   /**
-   * New versions of records this function read (`as`: a single-key object
-   * read), committed with the order (same batch, each at the revision the
-   * function saw) only when one of these discounts applies; a concurrent
-   * change aborts the order instead. A read whose key resolved to no id (a
-   * guest's `customer` read, an empty attribute or hop) cannot be committed.
+   * Codes the buyer typed that this app gave out for a discount of the store:
+   * the discount applies as if the code were its own, with its rules, dates,
+   * limits, use count and what it combines with, and the order keeps the
+   * code. The store's own code wins over a claim, and the first app over a
+   * later one. An app that must hold a code to one use commits its record.
+   */
+  claims: z.array(z.object({
+    code: z.string().min(1).max(64),
+    /** The store discount (`discounts.list`): one that applies with a code. */
+    discountId: id,
+  }).strict()).max(10).optional(),
+  /**
+   * New versions of records this function read (`as`: an object read by key,
+   * with `key` for a read of several), committed with the order (same batch,
+   * each at the revision the function saw) only when one of these discounts
+   * or claims applies, and a record of a typed code (`key: "discountCode"`)
+   * only when that code's does; a concurrent change aborts the order instead.
+   * A read whose key resolved to no id (a guest's `customer` read, an empty
+   * attribute or hop) cannot be committed.
    */
   commit: functionCommitSchema,
 }).strict();

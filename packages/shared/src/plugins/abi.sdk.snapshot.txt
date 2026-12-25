@@ -7747,6 +7747,7 @@ export declare const PLUGIN_FUNCTION_SCHEMAS: {
             }, z.core.$strict>>;
             commit: z.ZodOptional<z.ZodArray<z.ZodObject<{
                 as: z.ZodString;
+                key: z.ZodOptional<z.ZodString>;
                 record: z.ZodRecord<z.ZodString, z.ZodUnknown>;
             }, z.core.$strict>>>;
         }, z.core.$strict>;
@@ -7895,8 +7896,13 @@ export declare const PLUGIN_FUNCTION_SCHEMAS: {
                     shipping: z.ZodBoolean;
                 }, z.core.$strict>;
             }, z.core.$strict>>;
+            claims: z.ZodOptional<z.ZodArray<z.ZodObject<{
+                code: z.ZodString;
+                discountId: z.ZodString;
+            }, z.core.$strict>>>;
             commit: z.ZodOptional<z.ZodArray<z.ZodObject<{
                 as: z.ZodString;
+                key: z.ZodOptional<z.ZodString>;
                 record: z.ZodRecord<z.ZodString, z.ZodUnknown>;
             }, z.core.$strict>>>;
         }, z.core.$strict>;
@@ -8853,6 +8859,7 @@ declare const PLUGIN_RUN_SCHEMAS: {
             }, z.core.$strict>>;
             commit: z.ZodOptional<z.ZodArray<z.ZodObject<{
                 as: z.ZodString;
+                key: z.ZodOptional<z.ZodString>;
                 record: z.ZodRecord<z.ZodString, z.ZodUnknown>;
             }, z.core.$strict>>>;
         }, z.core.$strict>;
@@ -9001,8 +9008,13 @@ declare const PLUGIN_RUN_SCHEMAS: {
                     shipping: z.ZodBoolean;
                 }, z.core.$strict>;
             }, z.core.$strict>>;
+            claims: z.ZodOptional<z.ZodArray<z.ZodObject<{
+                code: z.ZodString;
+                discountId: z.ZodString;
+            }, z.core.$strict>>>;
             commit: z.ZodOptional<z.ZodArray<z.ZodObject<{
                 as: z.ZodString;
+                key: z.ZodOptional<z.ZodString>;
                 record: z.ZodRecord<z.ZodString, z.ZodUnknown>;
             }, z.core.$strict>>>;
         }, z.core.$strict>;

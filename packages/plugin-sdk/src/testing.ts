@@ -1,5 +1,6 @@
+import { normalizeDiscountCode } from "@scalius/shared/discount-code";
 import { OBJECT_HANDLE_PATTERN, prepareObjectData, objectDataWire } from "@scalius/shared/plugins/objects";
-import { customFieldsReadFields, functionClock, functionReadHop, functionReadKey, isCustomFieldsRead, isListRead, isPerLineRead, resolveListRead, type FunctionReadDeclaration, type FunctionReadRecord, type FunctionReads } from "@scalius/shared/plugins/function-reads";
+import { customFieldsReadFields, functionClock, functionReadHop, functionReadKey, isCustomFieldsRead, isListRead, isKeyedRead, resolveListRead, type FunctionReadDeclaration, type FunctionReadRecord, type FunctionReads } from "@scalius/shared/plugins/function-reads";
 import { recordId, recordKeyId } from "@scalius/shared/plugins/record-keys";
 import { kvStorageRules, OBJECT_BATCH_MAX_OPS, objectStorageRules, PLUGIN_KV_LIST_LIMIT } from "@scalius/shared/plugins/app-storage";
 import { pluginManifestPolicyIssues } from "@scalius/shared/plugins/manifest-policy";
@@ -883,7 +884,7 @@ export function createPluginTestHarness(module: unknown, options: PluginTestHarn
   // As the host sends it: the cart's customer carries this app's roles, and
   // `cart.attributes` only this app's own answers (`<app id>.<key>`).
   /** Where a single-key read's record is (`object`, `id`) and the revision checkout read, for a commit. */
-  type CommitTarget = { object: string; id: string | null; revision: number | null };
+  type CommitTarget = { object: string; id: string | null; revision: number | null; typedCode?: true };
   /** Results of `fn` whose answer may commit holds, with the records their reads named. */
   const commitTargets = new WeakMap<object, { point: PluginFunctionPoint; targets: Record<string, CommitTarget> }>();
   /** The reads a test passes itself; none, or `{}` as a fixture has it, means the harness's own records are read. */
@@ -901,7 +902,7 @@ export function createPluginTestHarness(module: unknown, options: PluginTestHarn
   const resolveReads = (declarations: readonly FunctionReadDeclaration[], input: unknown, given: FunctionReads | undefined) => {
     type Sku = { variantId: string; productId: string };
     type Line = Sku & { bundle?: { parent?: Sku | null } | null };
-    const value = input as { cart?: { customer?: { id?: string } | null; lines?: Line[]; attributes?: Record<string, string> } | null; order?: { orderId?: string; lines?: Line[] } | null; customer?: { id?: string } | null; attributes?: Record<string, string> };
+    const value = input as { cart?: { customer?: { id?: string } | null; lines?: Line[]; attributes?: Record<string, string>; discountCodes?: string[] } | null; order?: { orderId?: string; lines?: Line[] } | null; customer?: { id?: string } | null; attributes?: Record<string, string> };
     const customerId = value.cart?.customer?.id ?? value.customer?.id ?? null;
     // A bundle's own SKU and product (`bundle.parent`) are read beside its lines', as the host reads them.
     const lines = (value.cart?.lines ?? value.order?.lines ?? []).flatMap((line) => [line, ...(line.bundle?.parent ? [line.bundle.parent] : [])]);
@@ -921,7 +922,8 @@ export function createPluginTestHarness(module: unknown, options: PluginTestHarn
       const key = functionReadKey(read);
       const ids = key === "line.variantId" ? unique(lines.map((line) => line.variantId))
         : key === "line.productId" ? unique(lines.map((line) => line.productId))
-          : key && (typeof key === "string" || "join" in key) ? [recordKeyId(key, facts)].filter((id): id is string => id !== null) : [];
+          : key === "discountCode" ? unique((value.cart?.discountCodes ?? []).map(normalizeDiscountCode)).filter((code) => recordId(code) !== null)
+            : key && (typeof key === "string" || "join" in key) ? [recordKeyId(key, facts)].filter((id): id is string => id !== null) : [];
       if (isListRead(read)) {
         // A list read, as the host reads it: one declared index, equality on its leading fields, from the run's clock.
         const list = resolveListRead(read.list, facts);
@@ -950,7 +952,7 @@ export function createPluginTestHarness(module: unknown, options: PluginTestHarn
           const data = Object.fromEntries(fields.filter((field) => field.key in all).map((field) => [field.key, all[field.key]]));
           return Object.keys(data).length > 0 ? { revision: 0, data: copy(data) } : null;
         };
-        reads[read.as] = isPerLineRead(read)
+        reads[read.as] = isKeyedRead(read)
           ? Object.fromEntries(ids.flatMap((id) => { const record = pick(id); return record ? [[id, record]] : []; }))
           : ids[0] ? pick(ids[0]) : null;
         continue;
@@ -961,8 +963,9 @@ export function createPluginTestHarness(module: unknown, options: PluginTestHarn
         const id = source && "data" in source ? recordId((source as FunctionReadRecord).data[hop.field]) : null;
         reads[read.as] = id ? recordOf(read.object, id) : null;
         if (id) targets[read.as] = { object: read.object, id, revision: null };
-      } else if (isPerLineRead(read)) {
+      } else if (isKeyedRead(read)) {
         reads[read.as] = Object.fromEntries(ids.flatMap((id) => { const record = recordOf(read.object, id); return record ? [[id, record]] : []; }));
+        for (const id of ids) targets[`${read.as}\u0000${id}`] = { object: read.object, id, revision: null, ...(functionReadKey(read) === "discountCode" ? { typedCode: true as const } : {}) };
       } else {
         reads[read.as] = ids[0] ? recordOf(read.object, ids[0]) : null;
         // A record of the order itself (`key: "order"`): created with it, under the id `harness.commit` gives it.
@@ -970,8 +973,9 @@ export function createPluginTestHarness(module: unknown, options: PluginTestHarn
       }
     }
     const used = given ?? reads;
-    for (const [as, target] of Object.entries(targets)) {
-      const record = used[as] as FunctionReadRecord | null | undefined;
+    for (const [name, target] of Object.entries(targets)) {
+      const [as, key] = name.split("\u0000") as [string, string?];
+      const record = (key === undefined ? used[as] : (used[as] as Record<string, FunctionReadRecord> | undefined)?.[key]) as FunctionReadRecord | null | undefined;
       target.revision = record && typeof record.revision === "number" ? record.revision : null;
     }
     return { reads, targets };
@@ -1111,7 +1115,8 @@ export function createPluginTestHarness(module: unknown, options: PluginTestHarn
      * Places the order a `cart.validate` or `checkout.discounts` answer was
      * given for: its `commit` holds are written as the platform writes them
      * with the order, each at the revision the function read, all or nothing
-     * (a discount's only when one of its discounts applied). A record that
+     * (a discount's only when it answered a discount or a claim, and a typed
+     * code's record only with that code's). A record that
      * changed since, or exists where the read found none, refuses the order
      * with `app_offer_changed` and writes nothing: run the function twice on
      * the same records, commit both, and the second loses the last place.
@@ -1121,14 +1126,17 @@ export function createPluginTestHarness(module: unknown, options: PluginTestHarn
     commit: async (result: PluginFunctionTestResult<PluginFunctionPoint>, order: { orderId?: string } = {}): Promise<{ ok: true; written: number } | { ok: false; code: "app_offer_changed" }> => {
       const entry = commitTargets.get(result);
       if (!entry) throw new Error("harness.commit takes a result harness.fn returned.");
-      const value = result.value as { commit?: Array<{ as: string; record: Record<string, unknown> }>; discounts?: unknown[] } | null;
+      const value = result.value as { commit?: Array<{ as: string; key?: string; record: Record<string, unknown> }>; discounts?: Array<{ code?: string }>; claims?: Array<{ code: string }> } | null;
       const holds = result.ok && value?.commit ? value.commit : [];
-      if (holds.length === 0 || (entry.point === "checkout.discounts" && (value?.discounts?.length ?? 0) === 0)) return { ok: true, written: 0 };
-      const operations = holds.map(({ as, record }) => {
-        const target = entry.targets[as];
-        if (!target) throw new Error(`commit names ${as}, which is not a single-key read that found an id.`);
+      if (holds.length === 0 || (entry.point === "checkout.discounts" && (value?.discounts?.length ?? 0) + (value?.claims?.length ?? 0) === 0)) return { ok: true, written: 0 };
+      const codes = new Set([...value?.discounts ?? [], ...value?.claims ?? []].flatMap(({ code }) => (code ? [normalizeDiscountCode(code)] : [])));
+      const operations = holds.map(({ as, key, record }) => {
+        const name = key === undefined ? as : `${as} ${key}`;
+        const target = entry.targets[key === undefined ? as : `${as}\u0000${key}`];
+        if (!target) throw new Error(`commit names ${name}, which is no record this function's reads named: a read of several needs its key.`);
         const id = target.id ?? order.orderId;
-        if (!id) throw new Error(`commit writes ${as}, a record of the order itself: name the order, harness.commit(result, { orderId: "order_1" }).`);
+        if (!id) throw new Error(`commit writes ${name}, a record of the order itself: name the order, harness.commit(result, { orderId: "order_1" }).`);
+        if (entry.point === "checkout.discounts" && target.typedCode && !codes.has(id)) throw new Error(`commit writes the typed code ${id}, which no discount (\`code\`) or claim of this answer names.`);
         return { op: "put", object: target.object, id, record, expectedRevision: target.revision };
       });
       try {

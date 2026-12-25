@@ -146,6 +146,8 @@ function loadCartFacts(db: Database, input: CartSource, apps?: CheckoutAppFuncti
         ...(apps ? { apps, points: PRICING_POINTS } : {}),
         // An app's reads keyed by its answers (`attribute.<key>`) resolve as at checkout.
         ...(input.attributes ? { attributes: { ...input.attributes } } : {}),
+        // Staff discount by hand: a staff order carries no typed code.
+        discountCodes: [],
     });
 }
 
