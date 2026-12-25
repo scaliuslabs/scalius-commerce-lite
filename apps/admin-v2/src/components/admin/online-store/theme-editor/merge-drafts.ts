@@ -79,7 +79,7 @@ function mergeList(page: string, base: List, theirs: List, own: List, pick: Pick
   for (const ids of [theirIds, myIds]) {
     ids.forEach((id, index) => {
       if (order.includes(id)) return;
-      const previous = ids.slice(0, index).findLast((each) => order.includes(each));
+      const previous = ids.slice(0, index).reverse().find((each) => order.includes(each));
       order.splice(previous === undefined ? 0 : order.indexOf(previous) + 1, 0, id);
     });
   }

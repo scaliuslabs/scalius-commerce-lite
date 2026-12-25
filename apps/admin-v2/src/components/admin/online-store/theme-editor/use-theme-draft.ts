@@ -433,6 +433,7 @@ export function useThemeDraft({ workspace, refetch, canEdit, apps, staffId = nul
     differsFromLive,
     save,
     saveSoon: () => setUrgent(true),
+    reload,
     settleConflict: (settleClashes: SettleClashes) => combine("combined", settleClashes),
     replaceDraft,
     publish,
