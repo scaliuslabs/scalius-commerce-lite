@@ -122,8 +122,9 @@ export function StoreSetupForm({ status, email }: { status: StoreSetupStatus; em
   }
 
   /** After the store's details (and Bangladesh's pack): sample products for a taka store, else Home. */
+  const offersSamples = (currencyCode: string) => currencyCode === SAMPLE_CATALOG_CURRENCY && canAddSamples;
   async function next(currencyCode: string) {
-    if (currencyCode === SAMPLE_CATALOG_CURRENCY && canAddSamples) {
+    if (offersSamples(currencyCode)) {
       setStep("sample");
       return;
     }
@@ -169,7 +170,7 @@ export function StoreSetupForm({ status, email }: { status: StoreSetupStatus; em
     }
   }
 
-  if (step === "pack") return <BangladeshPackStep onDone={() => void next(draft.currencyCode)} />;
+  if (step === "pack") return <BangladeshPackStep last={!offersSamples(draft.currencyCode)} onDone={() => void next(draft.currencyCode)} />;
   if (step === "sample") return <SampleCatalogStep onDone={() => void finish()} />;
 
   return (

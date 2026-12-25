@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { useRouteContext } from "@tanstack/react-router";
 import { Alert, AlertDescription } from "~/components/ui/alert";
 import { Button } from "~/components/ui/button";
 import {
@@ -73,7 +74,9 @@ export function CodDialogs({
   const t = useMessages(orderPaymentDialogMessages);
   const r = useMessages(resourceMessages);
   const mutation = useUpdateOrderCod();
-  const [collectedBy, setCollectedBy] = useState(initialCollector);
+  // Who records the cash usually has it: their name stands there, to change when a rider holds it.
+  const me = useRouteContext({ from: "/admin", select: (context) => context.user.name });
+  const [collectedBy, setCollectedBy] = useState(initialCollector || me);
   // What the rider brought: what is owed, unless staff say more came.
   const [amount, setAmount] = useState<number | null>(amountDue > 0 ? amountDue : null);
   const [amountError, setAmountError] = useState<string | null>(null);

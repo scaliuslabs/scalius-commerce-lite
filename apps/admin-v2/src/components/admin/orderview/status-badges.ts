@@ -187,8 +187,13 @@ export function paymentAndFulfilmentBadges(order: PaymentBadgeOrder & Fulfilment
 /**
  * The order page title's badges before Archived and an unread reply: the
  * status when the order's story is over, then its payment and fulfilment
- * (Shopify's order).
+ * (Shopify's order). No order status stands beside them here, so an order that
+ * arrived says "Delivered", not that it was sent.
  */
 export function orderTitleBadges(order: PaymentBadgeOrder & FulfilmentBadgeOrder): OrderBadge[] {
-  return [...(isClosedOrder(order) ? [orderStatusBadge(order)] : []), ...paymentAndFulfilmentBadges(order)];
+  const arrived = order.status.trim().toLowerCase() === "delivered";
+  return [
+    ...(isClosedOrder(order) ? [orderStatusBadge(order)] : []),
+    ...paymentAndFulfilmentBadges(order).map((badge) => (arrived && badge.key === "fulfillment.complete" ? orderStatusBadge(order) : badge)),
+  ];
 }

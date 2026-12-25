@@ -128,7 +128,7 @@ const timelineCopy = defineMessages({
     "timeline.placed": "অর্ডার করা হয়েছে",
     "timeline.termsAccepted": "কাস্টমার আপনার শর্তাবলিতে সম্মতি দিয়েছেন",
     "timeline.cancelled": "অর্ডার বাতিল হয়েছে",
-    "timeline.statusChanged": "অবস্থা বদলে {status} হয়েছে",
+    "timeline.statusChanged": "নতুন অবস্থা: {status}",
     "timeline.refundKept": "ফেরতের {amount} রেখে দেওয়া হয়েছে (রিফান্ড হয়নি)",
     "timeline.deliveryMessageAdded": "একটি আইটেমে ডেলিভারি বার্তা যোগ করা হয়েছে",
     "timeline.deliveryMessageChanged": "একটি ডেলিভারি বার্তা বদলানো হয়েছে",
