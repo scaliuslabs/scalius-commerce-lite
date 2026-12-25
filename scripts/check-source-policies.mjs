@@ -73,6 +73,13 @@ const JSON_MEMBER_PATH_LITERAL = {
 
 export const policies = [
   {
+    rule: "what a write changed is read from the rows it returns, never from the driver's count",
+    why: "each provider reports its own number of changed rows under its own name, or none; RETURNING answers the same on all of them",
+    paths: ["apps/api/src", "packages/core/src"],
+    forbid: [/\bmeta\s*\??\.\s*changes\b/, /\.rowsAffected\b/],
+    sample: "const voided = result.meta?.changes ?? 0;",
+  },
+  {
     rule: "a database failure is read by its kind, marker or constraint (DatabaseError), never by its message text",
     why: "each engine words its errors differently and an engine bump rewords them: a text match that held on one provider silently stopped matching on another (a PostgreSQL foreign key read as a 500), and a substring matched errors it was never about (any message saying 'conflict' was retried as a write conflict). Each adapter maps its engine's errors once (packages/database/src/errors.ts, its per-engine fixture test proves the mapping)",
     paths: ["apps/api/src", "packages/core/src", "packages/database/src"],
