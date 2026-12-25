@@ -20,6 +20,7 @@
     "analytics -> delivery",
     "analytics -> markets",
     "analytics -> orders",
+    "analytics -> payments",
     "analytics -> products",
     "analytics -> settings",
     "brands -> custom-fields",
