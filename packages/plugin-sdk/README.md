@@ -59,6 +59,8 @@ A whole small app: the merchant writes a tip for a size or a colour, the product
 | `src/storefront.test.ts` | Both halves together: `renderComponent` with `fixtureObjects`, then `mountIsland` on that markup |
 | `preview.json` | The records the preview draws with |
 
+An island follows the buyer's choice and cannot make it: to offer one, link to it, `` `${product.url}?variant=${variant.id}` ``.
+
 `npm run dev` draws it again in `dist/preview.html` after each save (the server's part; `npm test` runs the island). In a store, once the app is active and a record is published, place the block: Online store, Customize, the Products page, Product information, Added by apps, then Publish.
 
 ### What the scaffold holds
