@@ -10,7 +10,7 @@ import type { ReportCell, ReportRow } from "./engine";
 export const REPORT_CSV_MAX_BYTES = 16 * 1024 * 1024;
 
 /** A payment method the report has no words for (an app's): its provider's name. */
-export type PaymentMethodName = ((id: string) => string) | undefined;
+type PaymentMethodName = ((id: string) => string) | undefined;
 
 /** How an export is worded: the reader's language, and an app's payment methods by their provider's name. */
 export interface ReportExportWords {
