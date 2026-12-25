@@ -679,17 +679,6 @@ export function verifySqlitePortabilityManifests(
   return { ok: issues.length === 0, issues };
 }
 
-export function createD1PortabilityExecutor(
-  binding: D1Database,
-): SqlitePortabilityExecutor {
-  return {
-    async query(sql, params = []) {
-      const result = await binding.prepare(sql).bind(...params).all<QueryRow>();
-      return result.results ?? [];
-    },
-  };
-}
-
 export function createTursoPortabilityExecutor(
   config: TursoConnectionConfig,
   connectToTurso: (config: TursoConnectionConfig) => TursoConnection = connect,

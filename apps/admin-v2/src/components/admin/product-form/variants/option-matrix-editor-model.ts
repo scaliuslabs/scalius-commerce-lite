@@ -149,6 +149,9 @@ export interface DraftIssue {
 /** Fields shown only after a row is expanded ("More fields"). */
 export const ADVANCED_FIELDS: ReadonlySet<DraftIssueField> = new Set(["sku", "discount", "barcode", "weight", "cost", "warranty"]);
 
+/** Why a typed amount is none. The field reports a fraction like any text it refuses, so a store that prices in whole units says so in both cases. */
+const notAnAmount = (wholePrices: boolean | undefined) => (wholePrices ? "issuePriceWhole" : "issueNotANumber") satisfies ProductVariantMessageKey;
+
 function checkNumber(value: number | null, max: number, integer: boolean): ProductVariantMessageKey | null {
   if (value === null) return null;
   if (!Number.isFinite(value)) return "issueNotANumber";
@@ -157,9 +160,9 @@ function checkNumber(value: number | null, max: number, integer: boolean): Produ
 }
 
 /** Problems with one SKU's own numbers and barcode, in the order its fields appear. */
-function skuFieldIssue(sku: SimpleSkuDraft & Partial<DraftVariant>, requirePositivePrice: boolean, weightUnit: WeightUnit = "g"): DraftIssue | null {
+function skuFieldIssue(sku: SimpleSkuDraft & Partial<DraftVariant>, requirePositivePrice: boolean, weightUnit: WeightUnit = "g", wholePrices = false): DraftIssue | null {
   if (sku.price !== undefined) {
-    const priceProblem = checkNumber(sku.price, MAX_MAJOR_AMOUNT, false);
+    const priceProblem = Number.isFinite(sku.price) ? checkNumber(sku.price, MAX_MAJOR_AMOUNT, false) : notAnAmount(wholePrices);
     if (priceProblem) return { message: issue(priceProblem, { max: MAX_MAJOR_AMOUNT }), field: "price" };
     if (requirePositivePrice && sku.price <= 0) return { message: issue("issueVariantNeedsPrice"), field: "price" };
   }
@@ -576,6 +579,8 @@ export interface MatrixIssueContext {
   requirePositivePrice?: boolean;
   /** The store's weight unit, which a weight limit is stated in (grams by default). */
   weightUnit?: WeightUnit;
+  /** The store prices in whole units (whole taka), so a price with decimals is refused. */
+  wholePrices?: boolean;
 }
 
 /** Units the rows give out when stock must be split across them: every tracked row, or only new rows. */
@@ -628,7 +633,7 @@ export function getOptionMatrixIssue(
   const seenSkus = new Set<string>();
   const seenBarcodes = new Set<string>();
   for (const variant of variants) {
-    const own = skuFieldIssue(variant, Boolean(context.requirePositivePrice), context.weightUnit);
+    const own = skuFieldIssue(variant, Boolean(context.requirePositivePrice), context.weightUnit, context.wholePrices);
     if (own) return { ...own, variantId: variant.id };
     const skuKey = normalized(variant.sku);
     if (seenSkus.has(skuKey)) return at("issueSkuUnique", undefined, variant.id, "sku");
@@ -642,7 +647,8 @@ export function getOptionMatrixIssue(
       return at("issuePhotoRemoved", undefined, variant.id, "photo");
     }
     // A compare-at price is the higher, crossed-out price (Shopify's rule).
-    if (variant.compareAt !== null && (!Number.isFinite(variant.compareAt) || variant.compareAt <= variant.price)) {
+    if (variant.compareAt !== null && !Number.isFinite(variant.compareAt)) return at(notAnAmount(context.wholePrices), undefined, variant.id, "discount");
+    if (variant.compareAt !== null && variant.compareAt <= variant.price) {
       return at("compareAtNotHigher", undefined, variant.id, "discount");
     }
   }

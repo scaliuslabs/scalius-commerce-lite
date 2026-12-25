@@ -81,16 +81,24 @@ const PRESENCE_GONE_HEADER = "X-Scalius-Presence-Gone";
 
 /**
  * What a presence no active market holds answers: a market the merchant
- * paused, deleted or moved leaves its links in mails, ads and open tabs, so a
- * page's address leads to the same page at the root (302: the market may come
- * back). Anything else (a form post, a sitemap, a feed) is a 404.
+ * paused, deleted or gave another address leaves its links in mails, ads,
+ * feeds and open tabs, so a page's address leads to the same page where
+ * `gonePresenceTarget` says. For good (301) when the address was changed, and
+ * then its sitemaps and feeds follow too; else for now (302), and never a
+ * feed, which would carry another market's prices. A form post is a 404.
  */
-export function gonePresenceResponse(method: string, logical: URL): Response {
+export function gonePresenceResponse(
+  method: string,
+  logical: URL,
+  target: { presence: string; moved: boolean } = { presence: "", moved: false },
+): Response {
+  // Never stored: the merchant may change the address back.
   const headers = { "Cache-Control": PRIVATE_NO_STORE_CACHE_CONTROL };
-  if ((method !== "GET" && method !== "HEAD") || !isStorefrontPagePath(logical.pathname)) return new Response(null, { status: 404, headers });
+  const leads = target.moved ? isPresenceServedPath(logical.pathname) : isStorefrontPagePath(logical.pathname);
+  if ((method !== "GET" && method !== "HEAD") || !leads) return new Response(null, { status: 404, headers });
   return new Response(null, {
-    status: 302,
-    headers: { ...headers, Location: `${logical.pathname}${logical.search}`, [PRESENCE_GONE_HEADER]: "1" },
+    status: target.moved ? 301 : 302,
+    headers: { ...headers, Location: `${withPresencePrefix(target.presence, logical.pathname)}${logical.search}`, [PRESENCE_GONE_HEADER]: "1" },
   });
 }
 

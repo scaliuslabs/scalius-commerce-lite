@@ -1,4 +1,3 @@
-import { BUILD_ID } from "@/config/build-id";
 import { STALE_ASSET_EVENT } from "@/scripts/browser-events";
 import { stalePageCopy } from "@/lib/stale-page-copy";
 
@@ -8,7 +7,7 @@ export interface LazyScriptOptions {
   typed?: () => boolean;
   /** The build the store serves now, or null when it cannot say. */
   servedBuild?: () => Promise<string | null>;
-  /** This page's build. */
+  /** This page's build (default: `<html data-build>`). */
   pageBuild?: string;
   /** The wait before the second try, in milliseconds. */
   retryDelayMs?: number;
@@ -147,7 +146,8 @@ export async function loadLazyScript<T>(load: () => Promise<T>, options: LazyScr
     return await load();
   } catch (error) {
     const served = await (options.servedBuild ?? storeServedBuild)();
-    if (served !== null && served !== (options.pageBuild ?? BUILD_ID)) {
+    const page = options.pageBuild ?? document.documentElement.dataset.build;
+    if (served !== null && page && served !== page) {
       if (options.needed === false) throw error;
       const notice = () => showStalePageNotice({ draftRestores: options.draftRestores });
       if ((options.typed ?? buyerHasTyped)()) notice();

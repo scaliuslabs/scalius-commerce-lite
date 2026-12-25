@@ -53,17 +53,17 @@ Code: `apps/api/src/routes/storefront.ts`, `apps/api/src/storefront-batch.ts`, `
 
 ### API placement
 
-`apps/api/wrangler.jsonc` sets `"placement": { "region": "aws:ap-east-1" }`, so the API fetch handler runs beside the D1 primary (Hong Kong), not beside the visitor. A render reads D1 in several dependent waves, and from a distant data center each wave costs a full database round trip (about 200 ms from Europe, 1-5 ms beside it). The storefront Worker stays unplaced, so cached pages are still served at the visitor's edge.
+The API runs beside the store's database, not beside the visitor. A render reads the database in several dependent waves, and from a distant data center each wave costs a full round trip (about 200 ms from Europe to a database in Hong Kong, 1-5 ms beside it). The storefront Worker stays unplaced, so cached pages are still served at the visitor's edge.
 
-**The deploy does not change the placement.** The committed value is the demo database's. A store whose database is elsewhere sets its own value by hand before it deploys, and `pnpm check:env` does not check it. Deploy cannot choose one: the database's location shows only as a Cloudflare data center (`served_by_colo` from `wrangler d1 execute <db> --remote --json --command "SELECT 1"`), not the cloud region `placement.region` takes, and no table maps one to the other. Smart Placement (`mode: "smart"`) needs no location but takes up to 15 minutes of traffic from several data centers to settle.
+Each deploy decides the region (`scripts/api-region.mjs`) and prints it, in the plan too:
 
-| Database | Set in `apps/api/wrangler.jsonc` (exactly one placement key) |
+| Database | Region |
 | --- | --- |
-| D1 | `"placement": { "region": "<provider>:<region>" }` for the cloud region nearest the colo that `served_by_colo` reports (for example `aws:ap-east-1` for `HKG`) |
-| Turso (HTTP) | `"placement": { "hostname": "<database host>" }` |
-| PostgreSQL (TCP) | `"placement": { "host": "<host>:<port>" }` (Cloudflare marks host placement experimental) |
+| D1 | The cloud region in or next to the data center that serves the database (`served_by_colo` of a one-row query) |
+| Turso | The region its host names (`<database>.aws-eu-west-1.turso.io`) |
+| PostgreSQL, or a place the deploy does not know | Cloudflare chooses (`"placement": { "mode": "smart" }`, the committed value); it needs up to 15 minutes of traffic from several data centers to settle |
 
-For a standard capacity or sandbox deploy, edit the committed file: the generated `wrangler.deploy.gen.json` copies it. Cloudflare's placement docs say `mode`, `region`, `host` and `hostname` are mutually exclusive and that probing does not work for replicated or anycast targets.
+`--api-region aws:eu-central-1` names one instead. `apps/api/wrangler.jsonc` never holds a region (`pnpm check:env`): every new store would inherit it. Your own `--wrangler-config` keeps the placement it has.
 
 ## Page cache
 
@@ -103,6 +103,10 @@ A page entry is valid by committed dependencies, not by age, so an unchanged ent
 - A stored page carries `Link` preloads of its own build stylesheets and preloaded fonts (`pageEarlyHintLinks`, at most six `/_astro/` files read from its head). Cloudflare answers the next request for the URL with them as 103 Early Hints before the Worker runs, so the browser fetches the render-blocking CSS and the heading font while a hit waits for its frontier. Only build files and content-addressed theme and app release files (`/_x/<id>/<SHA-256 release>/…`, stylesheets and fonts) qualify: a hint remembered from an older deploy costs at most a wasted fetch.
 - A scheduled change (a promotion start or end) sets `validUntil`, and the gateway never serves the entry at or after it. Buyer facts have no stale-if-error allowance.
 - Public product, search and feed projections carry `availabilityBand`. `stock` and `reservedStock` are stable compatibility values, never exact quantity. A write inside one band changes no bytes and no dependency. Cart and checkout stay the live authority.
+
+### A limit on made-up addresses
+
+A miss whose canonical address has a query (search words, filters, sort, page number) counts against its client address: 300 renders a minute per data center (`apps/storefront/src/lib/miss-limit.ts`, the `RL_STANDARD` binding), then a 429 page before any render or API read. Hits and pages without a query are never counted.
 
 ## Buyer shells: cart and checkout
 
@@ -314,6 +318,8 @@ A Text module is a string and is never compiled. Large data is in Text modules:
 `pnpm check:api-bundle` fails when the entry and its static imports pass `API_START_SCRIPT_BUDGET_BYTES`. It also names any router, core module or unlisted package a static import brings into the start, with the chain of imports (`START_PACKAGES`). Vitest (`vitest.config.ts`) and Node scripts (`scripts/text-module-hooks.mjs`) load a `*.txt` import as its text, as Wrangler does.
 
 A database client is made per call, so no binding outlives its request. Its relational schema (the `db.query` API) comes from the schema module only, so `packages/database/src/drizzle-clients.ts` derives it once per isolate. Deriving it per call cost about 1.3 ms of CPU each, and a batch makes one client per part.
+
+Drizzle's own function that writes a statement's text copies the values once for every level of nesting. `packages/database/src/drizzle-sql-text.ts` replaces it with one that writes in a single pass: about 2.5 ms less CPU on a product page not in the cache (median of 60, all threads of workerd). It is used only on the Drizzle version it was written for, and every test database compares both on each statement.
 
 Rules that keep the first view after a deploy fast:
 

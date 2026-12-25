@@ -17,6 +17,10 @@ export const apiRefusalMessages = defineMessages({
     rateLimited: "Too many tries in a short time. Wait a minute, then try again.",
     refused: "That didn't go through. Check it, then try again.",
     skuTaken: "Another product already uses this SKU.",
+    stillSaving: "Your first try is still being saved. Wait a few seconds, then try again.",
+    alreadySaved: "Your first try was saved after all. Check the list first: saving again adds another one.",
+    maybeSaved: "We can't tell if your first try was saved. Check the list first: saving again may add another one.",
+    secretShownOnce: "Your first try was saved, but its secret can't be shown again. Delete it and create a new one.",
   },
   bn: {
     changed: "আপনি খোলার পর অন্য কেউ এটি বদলেছেন। সর্বশেষ দেখতে রিলোড করুন, তারপর আবার চেষ্টা করুন।",
@@ -26,6 +30,10 @@ export const apiRefusalMessages = defineMessages({
     rateLimited: "অল্প সময়ে অনেকবার চেষ্টা হয়েছে। এক মিনিট অপেক্ষা করে আবার চেষ্টা করুন।",
     refused: "এটি হয়নি। দেখে নিয়ে আবার চেষ্টা করুন।",
     skuTaken: "অন্য একটি পণ্য এই SKU আগে থেকেই ব্যবহার করছে।",
+    stillSaving: "আপনার আগের চেষ্টাটি এখনো সেভ হচ্ছে। কয়েক সেকেন্ড অপেক্ষা করে আবার চেষ্টা করুন।",
+    alreadySaved: "আপনার আগের চেষ্টাটি আসলে সেভ হয়েছে। আগে তালিকা দেখে নিন: আবার সেভ করলে আরেকটি যোগ হবে।",
+    maybeSaved: "আপনার আগের চেষ্টাটি সেভ হয়েছে কি না বোঝা যাচ্ছে না। আগে তালিকা দেখে নিন: আবার সেভ করলে আরেকটি যোগ হতে পারে।",
+    secretShownOnce: "আপনার আগের চেষ্টাটি সেভ হয়েছে, কিন্তু এর গোপন কোড আর দেখানো যাবে না। সেটি মুছে নতুন একটি তৈরি করুন।",
   },
 });
 
@@ -33,6 +41,10 @@ export type ApiRefusalKey = Exclude<keyof typeof apiRefusalMessages.en, "refused
 
 const BY_CODE: Readonly<Record<string, ApiRefusalKey>> = {
   conflict: "conflict",
+  create_already_saved: "alreadySaved",
+  create_maybe_saved: "maybeSaved",
+  create_secret_shown: "secretShownOnce",
+  create_still_saving: "stillSaving",
   forbidden: "forbidden",
   not_found: "notFound",
   rate_limited: "rateLimited",

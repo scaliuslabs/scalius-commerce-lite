@@ -18,7 +18,7 @@ import { CircleAlert, Loader2, MessageCircleWarning } from "lucide-react";
 import { toast } from "~/lib/toast";
 import { Alert, AlertDescription, AlertTitle } from "~/components/ui/alert";
 import { getServerFnError } from "~/lib/api-helpers";
-import { Button } from "~/components/ui/button";
+import { Button, whileLoading } from "~/components/ui/button";
 import { AdminApiResponseError, readAdminApiError, readSettingsRevisionConflict } from "~/lib/admin-api-error";
 import { issueLine, readApiFieldIssues } from "~/lib/api-field-errors";
 import { ConfirmDialog } from "./ConfirmDialog";
@@ -722,7 +722,7 @@ export function SaveBarProvider({
 const DISCARD_BUTTON =
   "relative inline-flex h-11 shrink-0 items-center rounded-lg bg-save-bar-secondary px-3 text-body font-medium text-save-bar-foreground hover:bg-save-bar-secondary-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-save-bar-ring focus-visible:ring-offset-1 focus-visible:ring-offset-save-bar disabled:pointer-events-none disabled:opacity-50 md:pointer-fine:h-8";
 const SAVE_BUTTON =
-  "relative inline-flex h-11 shrink-0 items-center rounded-lg bg-save-bar-primary px-3 text-body font-medium text-save-bar-primary-foreground hover:bg-save-bar-primary-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-save-bar-ring focus-visible:ring-offset-1 focus-visible:ring-offset-save-bar disabled:pointer-events-none disabled:opacity-50 md:pointer-fine:h-8";
+  "relative inline-flex h-11 shrink-0 items-center rounded-lg bg-save-bar-primary px-3 text-body font-medium text-save-bar-primary-foreground hover:bg-save-bar-primary-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-save-bar-ring focus-visible:ring-offset-1 focus-visible:ring-offset-save-bar aria-disabled:pointer-events-none aria-disabled:opacity-50 md:pointer-fine:h-8";
 
 function SaveBar({ state, unsavedLabel, keepsDraft }: {
   state: SaveScopeState;
@@ -831,10 +831,8 @@ function SaveBar({ state, unsavedLabel, keepsDraft }: {
                 <button
                   type="button"
                   className={SAVE_BUTTON}
-                  disabled={busy}
-                  aria-busy={busy || undefined}
                   aria-keyshortcuts={ariaKeys("save")}
-                  onClick={() => void save()}
+                  {...whileLoading(busy, { onClick: () => void save() })}
                 >
                   <span className={busy ? "invisible" : undefined}>{t("save")}</span>
                   {busy ? (

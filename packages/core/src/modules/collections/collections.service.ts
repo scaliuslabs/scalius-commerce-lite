@@ -5,6 +5,7 @@ import { collections, products, categories } from "@scalius/database/schema";
 import { sql, and, isNull, isNotNull, eq, inArray, asc, desc, max, type SQL } from "drizzle-orm";
 import { containsText } from "../../utils/text-match";
 import { sanitizeRichText } from "../../utils/rich-text";
+import { textChunk, textChunkColumns } from "../../utils/text-chunk";
 import { nanoid } from "nanoid";
 import type { CreateCollectionInput, UpdateCollectionInput, UpdateCollectionProductsInput } from "./collections.validation";
 import { safeBatch, isDatabaseError, type Database } from "@scalius/database/client";
@@ -197,26 +198,12 @@ export async function getCollectionSection(
     const offset = options.offset ?? 0;
     const column = field === "content" ? collections.content : collections.description;
     const collection = await db
-        .select({
-            value: sql<string>`substr(coalesce(${column}, ''), ${offset + 1}, ${COLLECTION_TEXT_CHUNK_SIZE})`,
-            totalCharacters: sql<number>`length(coalesce(${column}, ''))`,
-            isNull: sql<number>`CASE WHEN ${column} IS NULL THEN 1 ELSE 0 END`,
-        })
+        .select(textChunkColumns(column, offset, COLLECTION_TEXT_CHUNK_SIZE))
         .from(collections)
         .where(and(eq(collections.id, id), isNull(collections.deletedAt)))
         .get();
     if (!collection) return null;
-    const totalCharacters = Number(collection.totalCharacters ?? 0);
-    const value = collection.value ?? "";
-    return {
-        section,
-        field,
-        value,
-        totalCharacters,
-        offset,
-        nextOffset: offset + value.length < totalCharacters ? offset + value.length : null,
-        isNull: Boolean(collection.isNull),
-    };
+    return { section, field, ...textChunk(collection, offset) };
 }
 
 function normalizeLookupIds(ids: string[]): string[] {

@@ -19,6 +19,8 @@ import { formatUnitRange } from "@scalius/shared/locale-words";
 import { pageLanguage, storeRegion } from "./store-time-zone";
 import { isPaymentMethodIdShape } from "./payment-method-id";
 import { orderPaymentKind } from "@scalius/shared/order-payment-methods";
+import { fromMinor } from "@scalius/shared/money";
+import { goodsUnitMinor } from "@scalius/shared/goods-value";
 import { orderDeliveryMode } from "@scalius/shared/order-summary-rows";
 import type { OrderFulfilmentView } from "./order-line-groups";
 import { giftCardCheckoutCopy } from "./checkout/gift-cards";
@@ -363,9 +365,18 @@ export function shouldClearCheckoutCartForOrder(order: { buyerView: Pick<BuyerOr
 }
 
 export function createPurchaseTrackingPayload(
-  order: Pick<OrderReceipt, "id" | "totalAmount">,
+  order: Pick<OrderReceipt, "id" | "totalAmount" | "pricesIncludeTax" | "currencyDecimalPlaces">,
   items: OrderItem[],
 ): PurchaseTrackingPayload {
+  // A unit as sold, after its share of the discounts and without tax: the number the server's purchase carries too.
+  const soldPrice = (item: OrderItem) => typeof item.lineSubtotalMinor === "number"
+    ? fromMinor(goodsUnitMinor({
+      quantity: item.quantity,
+      lineSubtotalMinor: item.lineSubtotalMinor,
+      discountAmountMinor: item.discountAmountMinor ?? 0,
+      taxAmountMinor: item.taxAmountMinor ?? 0,
+    }, order.pricesIncludeTax === true), order.currencyDecimalPlaces)
+    : item.price;
   return {
     order: {
       id: order.id,
@@ -375,7 +386,7 @@ export function createPurchaseTrackingPayload(
       productId: item.productId,
       variantId: item.variantId,
       quantity: item.quantity,
-      price: item.price,
+      price: soldPrice(item),
     })),
   };
 }

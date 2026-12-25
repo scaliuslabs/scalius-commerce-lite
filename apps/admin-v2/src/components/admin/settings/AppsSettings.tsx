@@ -14,6 +14,7 @@ import {
   putApiV1AdminFraudChecker,
 } from "@scalius/api-client/sdk";
 import { SCANNER_TOKEN_TTL_SECONDS } from "@scalius/shared/scanner-auth";
+import { toLatinDigits } from "@scalius/shared/phone-input";
 import { Badge } from "~/components/ui/badge";
 import { Button } from "~/components/ui/button";
 import { Checkbox } from "~/components/ui/checkbox";
@@ -335,7 +336,7 @@ export function MetaConnectionFields({ canEdit, tagPixelId }: { canEdit: boolean
             value={draft.pixelId}
             disabled={!canEdit}
             aria-describedby="meta-pixel-note"
-            onChange={(event) => set("pixelId", event.target.value)}
+            onChange={(event) => set("pixelId", toLatinDigits(event.target.value))}
           />
         </SettingsField>
       )}
@@ -611,8 +612,7 @@ function ScannerCardBody() {
       title={t("scannerTitle")}
       description={t("scannerDescription")}
       action={
-        <Button type="button" variant="outline" size="sm" disabled={create.isPending} onClick={() => create.mutate()}>
-          {create.isPending ? <Loader2 className="size-4 animate-spin" aria-hidden="true" /> : null}
+        <Button type="button" variant="outline" size="sm" loading={create.isPending} onClick={() => create.mutate()}>
           {link ? t("createAnother") : t("createLink")}
         </Button>
       }

@@ -4,6 +4,7 @@
 // RPC) or the in-process bundled loader unchanged.
 
 import { z } from "zod";
+import { readerTextSchema } from "../reader-text-schema";
 
 /** Integer minor units (paisa, cents): never a float, never negative. */
 export const providerMinorSchema = z.number().int().min(0).max(Number.MAX_SAFE_INTEGER);
@@ -51,11 +52,16 @@ export const providerHttpRequestSchema = z.object({
 }).strict();
 export type ProviderHttpRequest = z.infer<typeof providerHttpRequestSchema>;
 
+/** A sentence for staff (`AppText`): one string, or the sentence by language; the platform shows each reader theirs. */
+export const providerTextSchema = readerTextSchema(300);
+/** The same where a provider may have nothing to say (`""`). */
+export const providerMessageSchema = z.string().max(300).or(providerTextSchema);
+
 /** `testConnection`: whether the saved credentials authenticate with the provider. */
 export const providerConnectionSchema = z.object({
   ok: z.boolean(),
   /** Merchant-facing; never a credential or a raw provider body. */
-  message: z.string().max(300),
+  message: providerMessageSchema,
 }).strict();
 export type ProviderConnection = z.infer<typeof providerConnectionSchema>;
 

@@ -9,7 +9,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useMessages } from "~/i18n";
 import { authMessages, type AuthMessageKey } from "~/i18n/auth";
-import { authFailureMessage, emailError, newPasswordError, type AuthMessage } from "./auth-error";
+import { authFailureMessage, emailError, newPasswordError, readAuthFailure, refusedPasswordKey, type AuthMessage } from "./auth-error";
 import { AuthAlert, AuthHeader, PasswordInput, linkClassName } from "./auth-ui";
 import { Field } from "~/components/ui/field";
 
@@ -41,7 +41,7 @@ export function SetupForm({ setupTokenRequired = false }: { setupTokenRequired?:
     const next: Partial<Record<FieldName, AuthMessageKey | null>> = {
       name: values.name.trim() ? null : "nameRequired",
       email: emailError(values.email),
-      password: newPasswordError(values.password),
+      password: newPasswordError(values.password, { name: values.name, email: values.email }),
       confirmPassword: values.confirmPassword === values.password ? null : "passwordsDontMatch",
       setupKey: setupTokenRequired && !values.setupKey.trim() ? "setupKeyRequired" : null,
     };
@@ -65,6 +65,9 @@ export function SetupForm({ setupTokenRequired = false }: { setupTokenRequired?:
       if (/setup token/i.test(message)) {
         setErrors({ setupKey: "setupKeyInvalid" });
         focusField("setupKey");
+      } else if (refusedPasswordKey(readAuthFailure(error).code)) {
+        setErrors({ password: refusedPasswordKey(readAuthFailure(error).code) });
+        focusField("password");
       } else {
         setFailure(
           authFailureMessage(error, ({ status }) =>

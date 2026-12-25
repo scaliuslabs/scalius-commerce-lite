@@ -767,7 +767,7 @@ export async function signInWithIdentity(
         createdAt: now,
         updatedAt: now,
     };
-    const row = { totalOrders: 0, lastOrderAt: null, deletedAt: null, ...values } as CustomerRow;
+    const row = { deletedAt: null, ...values } as CustomerRow;
     const session = await createSessionForCustomer(db, row, null, input.sessionHashKey, [
         insertCustomer(db, values) as SQLiteBatchItem,
         signedUpHistory(db, { accountId: row.id, via: method }) as SQLiteBatchItem,
@@ -1259,8 +1259,6 @@ async function prepareNewAccount(
         : null;
     return {
         row: {
-            totalOrders: 0,
-            lastOrderAt: null,
             deletedAt: null,
             ...values,
         } as CustomerRow,

@@ -63,6 +63,10 @@ edit there, plus the backup market's seed migration.
 Checkout readiness asks for Bangladesh places (City, Thana, Area) only when a live delivery rate serves
 Bangladesh. A store selling elsewhere, or one whose Bangladesh rate is paused, is not told to load them.
 
+The dashboard has no fallback zone: the session read every page waits for (`/api/auth/dashboard-session`,
+the scanner's own) brings the store's time zone and country, so no date is shown or typed before they are
+known, and asking for the zone earlier throws (`apps/admin-v2/src/lib/store-time-zone.ts`).
+
 ## Sample products
 
 After store setup, a taka store whose staff member may create products, edit them, upload media and create

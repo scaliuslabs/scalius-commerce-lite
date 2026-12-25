@@ -522,7 +522,8 @@ interface StoredTier {
  * in one guarded batch of four statements whatever the size (the rows travel
  * as one JSON parameter): the revision guard, one delete, one insert and the
  * revision bump. Prices are entered in the market's currency at its price
- * increment (whole taka by default for BDT).
+ * increment (whole taka by default for BDT); those saved in another currency
+ * stay, so a market that goes back to it finds them.
  */
 export async function setPriceListPrices(db: Database, id: string, update: PriceListPricesUpdate): Promise<PriceListRecord> {
     const current = await getPriceList(db, id);
@@ -585,6 +586,7 @@ export async function setPriceListPrices(db: Database, id: string, update: Price
             .from(priceListPrices)
             .where(and(
                 eq(priceListPrices.priceListId, id),
+                eq(priceListPrices.currencyCode, currency),
                 sql`${priceListPrices.variantId} NOT IN (SELECT CAST(value AS TEXT) FROM json_each(${JSON.stringify(touched)}))`,
             ));
         if (Number(kept?.n ?? 0) + tiers.length > MAX_PRICE_LIST_PRICES) {
@@ -610,9 +612,11 @@ export async function setPriceListPrices(db: Database, id: string, update: Price
     try {
         await safeBatch(db, [
             revisionGuard(db, id, update.expectedRevision),
+            // A SKU priced again keeps what it has in a currency the market sold in before; one taken out leaves in all.
             db.delete(priceListPrices).where(and(
                 eq(priceListPrices.priceListId, id),
                 sql`${priceListPrices.variantId} IN (SELECT CAST(value AS TEXT) FROM json_each(${touchedJson}))`,
+                sql`(${priceListPrices.currencyCode} = ${currency} OR ${priceListPrices.variantId} IN (SELECT CAST(value AS TEXT) FROM json_each(${JSON.stringify(remove)})))`,
             )),
             ...(tiers.length > 0 ? [db.insert(priceListPrices).select(
                 db.select({

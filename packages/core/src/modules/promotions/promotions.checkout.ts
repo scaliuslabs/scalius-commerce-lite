@@ -10,7 +10,6 @@ import {
     promotionConditions,
     promotionCustomerSegments,
     promotionEffects,
-    promotionRedemptions,
     promotions,
 } from "@scalius/database/schema";
 import { ValidationError } from "@scalius/core/errors";
@@ -34,7 +33,7 @@ import {
     MAX_ACTIVE_AUTOMATIC_PROMOTIONS,
 } from "./promotions.evaluator";
 import { matchCustomerSegments } from "../customers";
-import { budgetSpendSql, promotionCandidateRecord, redeemedBySql } from "./promotions.service";
+import { customerRedemptionsQuery, promotionCandidateRecord, promotionUsageOf, promotionUsageQuery } from "./promotions.service";
 import type { AppliedPromotion, PromotionCheckoutSnapshot, StorefrontDiscountCart } from "./checkout-snapshot";
 import { deps } from "../../cache-deps";
 import { isForeignPresentment, type PresentmentMoney } from "@scalius/shared/presentment";
@@ -288,22 +287,15 @@ async function loadCandidates(
 ) {
     const declareTransition = Boolean(options.declareTransition) && deps.active();
     const candidateIds = promotionCandidateIdsSql(codes, now, !input.segmentCustomerId);
-    const customerMatch = input.customerId
-        ? redeemedBySql(sql`(${input.customerId})`)
+    const customerIds = input.customerId
+        ? sql`(${input.customerId})`
         : input.customerPhone
-            ? redeemedBySql(sql`(SELECT ${customers.id} FROM ${customers} WHERE ${customers.phone} = ${input.customerPhone})`)
-            : sql`1 = 0`;
-    // Redemption counts limit code discounts only; a cart without codes reads none.
-    const usageStatements = codes.length > 0
-        ? [db.select({
-            promotionId: promotionRedemptions.promotionId,
-            redemptionCount: sql<number>`count(*)`,
-            discountSpendMinor: budgetSpendSql(),
-            customerRedemptionCount: sql<number>`coalesce(sum(CASE WHEN ${customerMatch} THEN 1 ELSE 0 END), 0)`,
-        }).from(promotionRedemptions)
-            .innerJoin(promotions, eq(promotions.id, promotionRedemptions.promotionId))
-            .where(sql`${promotionRedemptions.promotionId} IN (${promotionCodeIdsSql(codes)})`)
-            .groupBy(promotionRedemptions.promotionId)]
+            ? sql`(SELECT ${customers.id} FROM ${customers} WHERE ${customers.phone} = ${input.customerPhone})`
+            : null;
+    // Usage limits code discounts only; a cart without codes reads none.
+    const usageStatements = codes.length > 0 ? [promotionUsageQuery(db, sql`(${promotionCodeIdsSql(codes)})`)] : [];
+    const customerStatements = codes.length > 0 && customerIds
+        ? [customerRedemptionsQuery(db, sql`(${promotionCodeIdsSql(codes)})`, customerIds)]
         : [];
     const [parents, codeRows, conditionRows, effectRows, segmentRows, ...optionalRows] = await db.batch([
         db.select().from(promotions).where(sql`${promotions.id} IN ${candidateIds}`),
@@ -320,15 +312,14 @@ async function loadCandidates(
             .from(promotionCustomerSegments)
             .where(sql`${promotionCustomerSegments.promotionId} IN ${candidateIds}`),
         ...usageStatements,
+        ...customerStatements,
         ...(declareTransition ? [nextAutomaticPromotionTransitionStatement(db, now)] : []),
     ]);
-    const usageRows = (usageStatements.length > 0 ? optionalRows[0] : []) as Array<{
-        promotionId: string; redemptionCount: number; discountSpendMinor: number; customerRedemptionCount: number;
-    }>;
+    const usageRows = (usageStatements.length > 0 ? optionalRows[0] : []) as Awaited<ReturnType<typeof promotionUsageQuery>>;
+    const customerRows = (customerStatements.length > 0 ? optionalRows[1] : []) as Awaited<ReturnType<typeof customerRedemptionsQuery>>;
     if (declareTransition) {
         declareNextAutomaticPromotionTransition(optionalRows.at(-1) as Array<{ nextStart: number | null; nextEnd: number | null }> | undefined);
     }
-    const usage = new Map(usageRows.map((row) => [row.promotionId, row]));
     // Only an active promotion can apply; the others fail on their status first.
     const activeIds = new Set(parents.filter((parent) => parent.status === "active").map(({ id }) => id));
     const members = await matchCustomerSegments(
@@ -338,7 +329,6 @@ async function loadCandidates(
         now,
     );
     return parents.map((parent) => {
-        const stats = usage.get(parent.id);
         const segments = segmentRows.filter((row) => row.promotionId === parent.id);
         return {
             ...promotionCandidateRecord(
@@ -348,9 +338,8 @@ async function loadCandidates(
                 effectRows.filter((row) => row.promotionId === parent.id),
                 segments,
             ),
-            redemptionCount: Number(stats?.redemptionCount ?? 0),
-            customerRedemptionCount: Number(stats?.customerRedemptionCount ?? 0),
-            discountSpendMinor: Number(stats?.discountSpendMinor ?? 0),
+            ...promotionUsageOf(parent, usageRows),
+            customerRedemptionCount: Number(customerRows.find((row) => row.promotionId === parent.id)?.uses ?? 0),
             customerInSegment: segments.some(({ segmentId }) => members.has(segmentId)),
         };
     });

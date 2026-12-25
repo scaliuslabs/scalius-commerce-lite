@@ -13,10 +13,10 @@ import { useHydrated } from "~/hooks/use-hydrated";
 import { apiData } from "~/lib/api";
 import { useMessages } from "~/i18n";
 import { accountMessages } from "~/i18n/account";
+import { newPasswordError, refusedPasswordKey } from "~/components/auth/auth-error";
 import { accountFailureMessage, type AccountMessage } from "./account-error";
 import { useCommand } from "~/lib/use-command";
 
-const MIN_LENGTH = 12;
 type PasswordKey = "current" | "next" | "confirm";
 
 /**
@@ -37,11 +37,14 @@ export function ChangePasswordForm() {
   const [wrongCurrent, setWrongCurrent] = useState(false);
   const [error, setError] = useState<AccountMessage | null>(null);
 
+  /** The API knows the shop's name and the person's, so it may refuse what the form let through. */
+  const [refusedNext, setRefusedNext] = useState<"passwordCommon" | "passwordPersonal" | null>(null);
+
   const reused = values.next.length > 0 && values.next === values.current;
+  const weak = refusedNext ?? newPasswordError(values.next);
   const errors: Partial<Record<PasswordKey, string>> = {
     current: wrongCurrent ? t("wrongCurrentPassword") : touched.current && !values.current ? t("enterCurrentPassword") : undefined,
-    next: touched.next && values.next.length < MIN_LENGTH
-      ? t("passwordTooShort")
+    next: touched.next && weak ? t(weak)
       : touched.next && reused ? t("passwordReused") : undefined,
     confirm: touched.confirm && values.confirm !== values.next ? t("passwordsDontMatch") : undefined,
   };
@@ -49,13 +52,14 @@ export function ChangePasswordForm() {
   const set = (field: PasswordKey, value: string) => {
     setValues((current) => ({ ...current, [field]: value }));
     if (field === "current") setWrongCurrent(false);
+    if (field === "next") setRefusedNext(null);
   };
 
   const handleSubmit = (event: SyntheticEvent) => {
     event.preventDefault();
     setTouched({ current: true, next: true, confirm: true });
     setError(null);
-    if (!values.current || values.next.length < MIN_LENGTH || reused || values.next !== values.confirm) return;
+    if (!values.current || weak || reused || values.next !== values.confirm) return;
     change.mutate({ currentPassword: values.current, newPassword: values.next }, {
       onSuccess: () => {
         setValues({ current: "", next: "", confirm: "" });
@@ -65,8 +69,9 @@ export function ChangePasswordForm() {
       },
       onError: (err) => {
         const failure = accountFailureMessage(err, ({ code }) =>
-          code === "PASSWORD_INCORRECT" ? "wrongCurrentPassword" : code === "PASSWORD_REUSED" ? "passwordReused" : null);
+          code === "PASSWORD_INCORRECT" ? "wrongCurrentPassword" : code === "PASSWORD_REUSED" ? "passwordReused" : refusedPasswordKey(code));
         if (failure.key === "wrongCurrentPassword") setWrongCurrent(true);
+        else if (failure.key === "passwordCommon" || failure.key === "passwordPersonal") setRefusedNext(failure.key);
         else setError(failure);
       },
       // The passwords sent are the command's last input: never kept once it answered.

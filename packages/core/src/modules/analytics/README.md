@@ -48,7 +48,7 @@ An active script refuses placeholder values (`G-XXXX`, `GTM-XXXX`, `PIXEL_ID`, `
 
 `GET /api/v1/admin/settings/meta-conversions` adds a `pixelParity` diagnostic (a warning, never a block on save). It compares the saved CAPI Pixel ID with the numeric IDs in `fbq('init', '<id>')` of active snippets (statuses: `meta-pixel-parity.ts`). The parser ignores `window.fbq`, placeholder IDs, `fbq('track', ...)` and noscript images.
 
-The storefront's browser events (`POST /api/v1/meta/events`) and their fail-closed circuit are in `packages/core/src/integrations/meta/`.
+The storefront's browser events (posted to `/api/shop-events`, which checks the buyer's consent and calls `POST /api/v1/meta/events`) and their fail-closed circuit are in `packages/core/src/integrations/meta/`.
 
 ## Tracking consent and server events
 
@@ -183,7 +183,7 @@ The catalog has 26 reports in six categories (`sales`, `customers`, `inventory`,
 - The projection (`@scalius/database/analytics-rollup`, migration 0146): one `analytics_order_facts` row per order holds the order's own state (eligibility, FX rate and shift, converted shipping/discount/tax, refunds, COD collection) and running sums of its lines, each line converted on its own. A write moves only the sums its changed rows feed: O(changed rows), never a whole-order recompute (only an FX rate or tax-mode change reconverts every line). Measures derive on read (`analyticsFactMeasureSql`), so one formula serves readers, sealing and drift checks.
 - `analytics_sales_buckets` (full UTC days by dimension, quarter-hour totals) count only for days in `analytics_sealed_days`. The `analytics_seal` sweep builds finished days from their facts; a later write to a fact of a sealed day deletes its seal, and readers take unsealed days from facts. No request writes a bucket, so concurrent checkouts share no projection row on any provider.
 - Customer counts stay exact: the range's identities come from the covering date index, and each one's earlier sale is one probe of the identity index. Identity is the customer record, else the order itself: no phone number reaches the projection, and orders without a customer never merge.
-- `maintainDerivedProjections` (API `scheduled/derived-projections.ts`, nightly and the `dashboard.derived_projections.maintain` operation) compares a sample of facts, sealed days, recommendation pairs and inbox counters with their sources and repairs drift; `rebuild` walks every order in id chunks.
+- `maintainDerivedProjections` (API `scheduled/derived-projections.ts`, nightly and the `dashboard.derived_projections.maintain` operation) compares a sample of facts, sealed days, recommendation pairs, inbox counters and discount code uses with their sources and repairs drift; `rebuild` walks every order in id chunks.
 - Monetary SQL explicitly preserves half-away FX rounding and integer partial-return division on all providers (`round(expr, 0)` and integer accepted-quantity sums).
 - `reports/reports.scale.test.ts` loads a generated store and fails on a full scan of `orders`, `order_items`, `order_payments`, `order_return_lines`, `cod_tracking`, `delivery_shipments` or `customers`, or on an orders index entered on `deleted_at` alone. For a measured run:
 

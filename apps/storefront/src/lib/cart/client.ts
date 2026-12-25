@@ -935,7 +935,9 @@ function cartPresencePayload(): { presence?: string } {
 function cartValidationDeliveryPayload() {
   const mode = readCheckoutDeliveryMode();
   const method = window.lastShippingEventDetail;
-  if (mode === "none" || !method) return {};
+  // Nothing ships: the billing country's market prices the cart, as the quote does.
+  if (mode === "none") return { billingCountryCode: formStringValue("billingCountryCode") ?? undefined };
+  if (!method) return {};
   // A pickup rate is checked on its own: it needs no address.
   if (mode === "pickup") return method.kind === "pickup" ? { shippingMethodId: method.id } : {};
   // Delivery is checked only against a rate chosen for this address, as the quote reads it.

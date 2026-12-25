@@ -22,6 +22,7 @@ import {
   type PluginLifecycleHook,
 } from "@scalius/shared/plugins/handlers";
 import { providerErrorOf, type ProviderErrorCategory } from "@scalius/shared/plugins/providers/kinds";
+import { appTextIn, mapAppText, type AppText } from "@scalius/shared/plugins/reader-text";
 import type { PluginJobStepInput } from "@scalius/shared/plugins/jobs";
 import type { PluginMessageResult } from "@scalius/shared/plugins/messaging";
 // The code names alone: every app bundles the runtime, never the sealed table's meanings and details.
@@ -68,10 +69,11 @@ export interface PluginInvocationResult {
   value: unknown;
   /**
    * `category` and `uncertain`: a `ProviderError` a provider operation raised.
+   * `text`: that error's message by language, when the app gave more than one.
    * `uncertain` on `rate_limited`: the run had sent a message or request
    * before a minute's limit stopped it, so running it again sends that again.
    */
-  error: { code: string | null; message: string; category?: ProviderErrorCategory; uncertain?: boolean } | null;
+  error: { code: string | null; message: string; category?: ProviderErrorCategory; uncertain?: boolean; text?: AppText } | null;
   logs: PluginLogRecord[];
   /** Log lines past the in-memory cap. */
   droppedLogs: number;
@@ -400,7 +402,11 @@ function handlerIn(group: unknown, name: string): Handler | null {
 function errorOf(error: unknown): NonNullable<PluginInvocationResult["error"]> {
   const provider = error instanceof Error && error.name === "ProviderError" ? providerErrorOf(error) : null;
   if (provider) {
-    return { code: provider.code, message: provider.message.slice(0, MAX_ERROR_MESSAGE), category: provider.category, uncertain: provider.uncertain };
+    const text = mapAppText(provider.text, (words) => words.slice(0, MAX_ERROR_MESSAGE));
+    return {
+      code: provider.code, message: appTextIn(text), category: provider.category, uncertain: provider.uncertain,
+      ...(typeof text === "string" ? {} : { text }),
+    };
   }
   const message = error instanceof Error ? `${error.name}: ${error.message}` : String(error);
   const code = error instanceof PluginPlatformError ? error.code : null;

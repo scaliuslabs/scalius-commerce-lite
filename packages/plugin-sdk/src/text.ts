@@ -1,3 +1,4 @@
+import { textByLanguage } from "@scalius/shared/plugins/reader-text";
 import { formatMoney as formatStoreMoney, getDecimalPlaces } from "@scalius/shared/currency";
 
 /**
@@ -9,14 +10,7 @@ import { formatMoney as formatStoreMoney, getDecimalPlaces } from "@scalius/shar
  *   title: textFor(input.language, { en: "Gift wrap", bn: "গিফট র‍্যাপ" })
  */
 export function textFor<T>(language: string | null | undefined, texts: { readonly en: T } & Readonly<Record<string, T>>): T {
-  if (language) {
-    const wanted = language.toLowerCase();
-    for (const tag of [wanted, wanted.split("-")[0]!]) {
-      const match = Object.keys(texts).find((key) => key.toLowerCase() === tag);
-      if (match !== undefined) return texts[match]!;
-    }
-  }
-  return texts.en;
+  return textByLanguage(language, texts) ?? texts.en;
 }
 
 /**

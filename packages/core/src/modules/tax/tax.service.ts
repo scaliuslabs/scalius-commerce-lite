@@ -24,6 +24,7 @@ import {
 import { getDecimalPlaces, normalizeSupportedCurrencyCode } from "@scalius/shared/currency";
 import { isPriceIncrementMinor, type PricingCurrency } from "@scalius/shared/currency-policy";
 import { ValidationError } from "@scalius/core/errors";
+import { taxRateOfColumns } from "@scalius/shared/tax-rate";
 
 const DISABLED_TAX_SETTINGS: TaxSettingsDefinition = {
     enabled: false,
@@ -129,6 +130,7 @@ interface RegionRateRow {
     taxClassId: string | null;
     name: string | null;
     rateBps: number | null;
+    rateBpsHundredths: number | null;
     priority: number | null;
     isCompound: boolean | number | null;
     combinable: boolean | number | null;
@@ -177,6 +179,7 @@ function selectTaxRegionRates(db: Database, countries: readonly string[] | undef
         taxClassId: taxRates.taxClassId,
         name: taxRates.name,
         rateBps: taxRates.rateBps,
+        rateBpsHundredths: taxRates.rateBpsHundredths,
         priority: taxRates.priority,
         isCompound: taxRates.isCompound,
         combinable: taxRates.combinable,
@@ -207,7 +210,7 @@ function foldTaxRegionRates(rows: readonly RegionRateRow[]): { regions: TaxRegio
                 taxClassId: row.taxClassId,
                 taxRegionId: row.regionId,
                 name: row.name,
-                rateBps: row.rateBps,
+                rateBps: taxRateOfColumns({ rateBps: row.rateBps, rateBpsHundredths: row.rateBpsHundredths ?? 0 }),
                 priority: row.priority ?? 0,
                 isCompound: Boolean(row.isCompound),
                 combinable: Boolean(row.combinable),

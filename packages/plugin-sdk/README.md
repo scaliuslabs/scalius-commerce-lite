@@ -328,7 +328,17 @@ Definition keys match the manifest. The host rejects an undeclared handler, and 
 - `log`: `debug`, `info`, `warn`, `error`. The platform keeps the newest 500 lines per app and masks secrets, e-mail addresses and phone numbers.
 - `objects`, `kv`: see Objects and private cache.
 
-A refusal throws an error with a stable `code` (`object_conflict`, `http_not_allowed`, `rate_limited`). Read it as `(error as { code?: string }).code`.
+A refusal throws an error with a stable `code` (`object_conflict`, `http_not_allowed`, `rate_limited`). Read it with `platformErrorCode(error)`: the code, or null for any other error.
+
+### Helpers
+
+Small things most apps that talk to a service need, exported by the SDK root:
+
+- `platformErrorCode(error)`: the platform's code when a `ctx` call was refused, else null.
+- `decimalToMinor("125.50", "BDT")`: a service's decimal amount as exact integer minor units (`12550`) in the currency's own decimals; null for anything that is not exactly an amount.
+- `sameSecret(presented, expected)`: compares a webhook's token or signature in constant time; an empty expected secret never matches.
+- `multipartForm({ api_key, to })`: `{ headers, body }` of a `multipart/form-data` request, for `ctx.http.fetch(url, { method: "POST", ...multipartForm(fields) })`.
+- `textFor`, `moneyFor`: your words and amounts in a reader's language.
 
 ## Objects and private cache
 
@@ -509,7 +519,7 @@ An app with several providers names each provider's own settings: `{ id, name, s
 
 A provider operation's `ctx.http` calls to its provider do not count against the app's outbound limit: the platform paces the operations it calls.
 
-Fail with `ProviderError(category, message, { uncertain?, code? })`:
+Fail with `ProviderError(category, message, { uncertain?, code? })`. The message is an [`AppText`](docs/apps.md#a-sentence-in-several-languages): write `{ en: "Acme refused the API key.", bn: "…" }` and each staff member reads their own language; so may a connection test's `message`, a courier lookup's and a refund probe's `error`. `code` is yours, lower_snake and led by your service's name (`acme_key_refused`).
 
 - `declined`: the provider refused and nothing happened. The platform shows it and does not retry.
 - `retryable`: try again later. Add `uncertain: true` if the call may have reached the provider. The platform retries or reconciles, and never repeats an uncertain call blindly.
@@ -624,7 +634,7 @@ The capacity (`storeLimits().plugins`) sets each app's ceilings. The manifest's 
 - A run over any other limit fails, and the app's log records a breach. Five breaches within an hour (at most one counted each minute) stop the app; the staff get a notice. A Super Admin starts it again by approving it.
 - Storage is measured once a day. Above the limit, writes that add data fail with `quota_storage`; deletes still work.
 - Checkout functions, provider operations and storefront output are paced by the platform, so the runs-per-minute limit does not count them.
-- The emergency switch on the Apps page (and the `dashboard.apps.stop` and `dashboard.apps.stop_third_party` operations) stops one app, or every app not published by Scalius, at once. It runs no app code.
+- The emergency switch on the Apps page (and the `dashboard.apps.stop` and `dashboard.apps.stop_all` operations) stops one app, or every app, ours included, at once. It runs no app code.
 
 ## The stable plugin API
 

@@ -237,19 +237,6 @@ export async function savePlatformSettings(
   return platformDocument.write(db, documentPatch, { kv }, options);
 }
 
-export async function readCachedPlatformConfig(
-  kv: PlatformKv | null | undefined,
-): Promise<PlatformConfig | null> {
-  return platformDocument.readCached({ kv });
-}
-
-export async function cachePlatformConfig(
-  kv: PlatformKv | null | undefined,
-  config: PlatformConfig,
-): Promise<void> {
-  await platformDocument.writeCached({ kv }, config);
-}
-
 export interface ResolvePlatformConfigOptions {
   /** Lazily opens the relational database; only called on a cache miss. */
   getDb: () => Database;
@@ -277,11 +264,6 @@ export async function resolvePlatformConfig(
     );
     return emptyPlatformConfig();
   }
-}
-
-/** Storefront URL alone, for callers that only need the store origin. */
-export async function getConfiguredStorefrontUrl(db: Database): Promise<string> {
-  return (await getPlatformSettings(db)).storefrontUrl;
 }
 
 // ─────────────────────────────────────────

@@ -27,6 +27,19 @@ export function rateLimitIpSubject(address: string): string {
   return `${hextets.slice(0, 4).map((part) => part.toString(16)).join(":")}::/64`;
 }
 
+/** What the `RL_STANDARD` namespace counts to in 60 s, in every Wrangler config: each budget a minute divides it, so each is exact. */
+export const STANDARD_UNITS_PER_WINDOW = 6_000;
+
+/**
+ * A limiter key of one store (`scope`, its host), purpose and subject. The
+ * namespaces' counters are shared by every store in the Cloudflare account,
+ * and the hash keeps phone numbers and addresses out of the limiter.
+ */
+export async function storeRateLimitKey(scope: string, purpose: string, subject: string): Promise<string> {
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(`${scope}\0${purpose}\0${subject}`));
+  return Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, "0")).join("");
+}
+
 /** The eight 16-bit groups of an IPv6 address, or null when it is not one. */
 function expandIpv6(value: string): number[] | null {
   const halves = value.split("::");
