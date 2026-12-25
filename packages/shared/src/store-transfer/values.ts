@@ -4,7 +4,7 @@ import { trimTrailingCharacters } from "../text-scan";
 // (TRUE/FALSE, yes/no, 1/0, Bengali digits, thousands separators, a leading
 // apostrophe that keeps a number as text).
 
-import { toLatinDigits } from "../phone-input";
+import { isNumberText, provesDecimal, readNumber, type NumberStyle } from "../number-text";
 
 /** A parsed CSV: its header cells and its data records (line numbers kept for errors). */
 export interface CsvTable {
@@ -78,49 +78,62 @@ export function parseImportBoolean(value: string): boolean | null {
   return null;
 }
 
-/** `negative`: a number below 0 ("-5"), which no amount, weight or quantity here may be. */
-export type ParsedNumber = { ok: true; value: number | null } | { ok: false; negative?: true };
+/**
+ * `negative`: a number below 0 ("-5"), which no amount, weight or quantity here may be.
+ * `unclear`: a number whose marks do not say which one ("1,250": 1250 or 1.25).
+ */
+export type ParsedNumber = { ok: true; value: number | null } | { ok: false; negative?: true; unclear?: true };
 
-/** Why an amount column was refused, in the row's words: below 0, or not a number at all. */
+/** Why an amount column was refused, in the row's words. */
 export function importNumberProblem(label: string, raw: string, parsed: ParsedNumber): string {
-  return !parsed.ok && parsed.negative ? `${label} "${raw}" must be 0 or more.` : `${label} "${raw}" is not a number.`;
+  if (!parsed.ok && parsed.negative) return `${label} "${raw}" must be 0 or more.`;
+  if (!parsed.ok && parsed.unclear) return `${label} "${raw}" could be read as two different numbers. Write it with a decimal point and no other mark, like 1250.50.`;
+  return `${label} "${raw}" is not a number.`;
+}
+
+/** The issue code of a refused amount: `code`, or that its marks fit two numbers. */
+export function importNumberCode(code: string, parsed: ParsedNumber): string {
+  return !parsed.ok && parsed.unclear ? "number_unclear" : code;
+}
+
+/** A cell's amount without its sign and currency: "-৳ 1,250" is "1,250", below 0. */
+function amountText(value: string): { text: string; negative: boolean } {
+  let text = value.trim();
+  const negative = /^[-\u2212]/.test(text);
+  if (negative) text = text.slice(1).trimStart();
+  text = text.replace(/^(?:৳|tk\.?|bdt|taka|\$|usd|€|eur|£|rs\.?)\s*/i, "");
+  const suffix = /(?:৳|tk\.?|bdt|taka|€|eur)$/i.exec(text);
+  return { text: suffix ? text.slice(0, suffix.index).trimEnd() : text, negative };
 }
 
 /**
- * A decimal amount as spreadsheets write it: "1,250.50", "৳ 1,250", "১২৫০",
- * "1 250", or a decimal comma ("12,50"). Blank is `{ ok: true, value: null }`.
+ * An amount as spreadsheets write it: "1,250.50", "৳ 1,250", "১২৫০", "1 250",
+ * read by the marks its column uses. Blank is `{ ok: true, value: null }`.
  */
-export function parseImportDecimal(value: string): ParsedNumber {
-  let text = toLatinDigits(value).trim();
-  if (!text) return { ok: true, value: null };
-  // A minus sign (ASCII or U+2212) before an otherwise valid amount ("-5", "-৳ 1,250"): a number, but below 0.
-  const negative = /^[-\u2212]/.test(text);
-  if (negative) text = text.slice(1).trimStart();
-  text = text.replace(/^(?:৳|tk\.?|bdt|taka|\$|usd|€|£|rs\.?)\s*/i, "");
-  const suffix = /(?:৳|tk\.?|bdt|taka)$/i.exec(text);
-  if (suffix) text = text.slice(0, suffix.index).trimEnd();
-  text = text.replace(/[\s\u00A0\u202F]/g, "");
-  if (/^\d{1,3}(,\d{2})+,\d{3}(\.\d+)?$/.test(text)) {
-    // Indian/Bangladeshi grouping: 1,25,000
-    text = text.replaceAll(",", "");
-  } else if (/^\d{1,3}(,\d{3})+(\.\d+)?$/.test(text)) {
-    text = text.replaceAll(",", "");
-  } else if (/^\d{1,3}(\.\d{3})+,\d+$/.test(text)) {
-    text = text.replaceAll(".", "").replace(",", ".");
-  } else if (/^\d+,\d{1,2}$/.test(text)) {
-    text = text.replace(",", ".");
-  }
-  if (!/^\d+(\.\d+)?$/.test(text)) return { ok: false };
-  const parsed = Number(text);
-  if (!Number.isFinite(parsed)) return { ok: false };
-  return negative && parsed > 0 ? { ok: false, negative: true } : { ok: true, value: parsed };
+export function parseImportDecimal(value: string, style: NumberStyle): ParsedNumber {
+  if (!value.trim()) return { ok: true, value: null };
+  const { text, negative } = amountText(value);
+  const parsed = readNumber(text, style);
+  if (parsed === null || Number.isNaN(parsed)) return isNumberText(text) ? { ok: false, unclear: true } : { ok: false };
+  return (negative && parsed > 0) || parsed < 0 ? { ok: false, negative: true } : { ok: true, value: parsed };
 }
 
 /** A whole number ("12", "১২", "12.0"); fractions and words fail. */
-export function parseImportInteger(value: string): ParsedNumber {
-  const parsed = parseImportDecimal(value);
+export function parseImportInteger(value: string, style: NumberStyle): ParsedNumber {
+  const parsed = parseImportDecimal(value, style);
   if (!parsed.ok || parsed.value === null) return parsed;
   return Number.isInteger(parsed.value) ? parsed : { ok: false };
+}
+
+/**
+ * How the amounts of a file from another shop are written: as this store
+ * writes them, unless a cell proves the other decimal mark ("12,50" in a store
+ * that writes 12.50). Then "1,250" in the same column is nobody's guess.
+ */
+export function columnNumberStyle(cells: Iterable<string>, store: NumberStyle): NumberStyle {
+  const foreign = store.comma === "decimal" ? "." : ",";
+  for (const cell of cells) if (provesDecimal(amountText(cell).text, foreign)) return { point: null, comma: null };
+  return store;
 }
 
 /** True when Excel turned a long number (a phone, a barcode) into "8.80171E+12". */

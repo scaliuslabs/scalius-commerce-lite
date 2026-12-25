@@ -8,6 +8,7 @@ import {
     parseAttributeNumber,
     type AttributeValueType,
 } from "@scalius/shared/catalog-attributes";
+import type { NumberStyle } from "@scalius/shared/number-text";
 
 /** Display text plus `value_number` (null for text and enum values). */
 export interface EncodedAttributeValue {
@@ -30,7 +31,7 @@ export function parseAttributeBoolean(input: string): 0 | 1 | null {
  * A number, optionally followed by the attribute's unit ("15.6 inch" when the
  * unit is "inch"; "15.6" too). Null when it is not one.
  */
-export function parseAttributeNumberWithUnit(input: string, unit: string | null): number | null {
+export function parseAttributeNumberWithUnit(input: string, unit: string | null, numbers: NumberStyle): number | null {
     let text = input.trim();
     if (unit) {
         const suffix = unit.trim().toLowerCase();
@@ -38,7 +39,7 @@ export function parseAttributeNumberWithUnit(input: string, unit: string | null)
             text = text.slice(0, text.length - suffix.length).trim();
         }
     }
-    return parseAttributeNumber(text);
+    return parseAttributeNumber(text, numbers);
 }
 
 /** The display text of a number: canonical number plus " unit" when there is one. */
@@ -62,6 +63,8 @@ export function encodeAttributeValue(
     type: AttributeValueType,
     input: string,
     unit: string | null,
+    /** What a comma means in the store (`attributeNumberStyle`). */
+    numbers: NumberStyle,
 ): EncodedAttributeValue | null {
     switch (type) {
         case "text":
@@ -70,7 +73,7 @@ export function encodeAttributeValue(
             return value === null ? null : { value, valueNumber: null };
         }
         case "number": {
-            const number = parseAttributeNumberWithUnit(input, unit);
+            const number = parseAttributeNumberWithUnit(input, unit, numbers);
             return number === null ? null : { value: formatAttributeNumber(number, unit), valueNumber: number };
         }
         case "boolean": {

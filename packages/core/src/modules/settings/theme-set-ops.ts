@@ -2,6 +2,7 @@
 // of the draft. The result is saved exactly as a whole-document save is, so
 // these rules only place the values; the theme's own validation judges them.
 import { ValidationError } from "@scalius/core/errors";
+import { isRecord } from "@scalius/shared/record";
 
 /** One value to set: where (an RFC 6901 pointer such as `/tokens/colors/primary`) and what (any JSON). */
 export interface ThemeSetOp {
@@ -29,10 +30,6 @@ function pointerSegments(path: string): string[] | null {
     segments.push(raw.replace(/~1/g, "/").replace(/~0/g, "~"));
   }
   return segments;
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
 /**

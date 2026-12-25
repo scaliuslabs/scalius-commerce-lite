@@ -12,7 +12,7 @@ import { NotFoundError } from "../utils/api-error";
 import { publicTranslation } from "../utils/public-market";
 
 import { ok } from "../utils/api-response";
-import { conflictResponse, errorResponses, jsonResponse, successEnvelope } from "../schemas/responses";
+import { jsonResponse, successEnvelope } from "../schemas/responses";
 
 const app = new OpenAPIHono<{ Bindings: Env }>();
 
@@ -47,9 +47,8 @@ const getNavigationRoute = createRoute({
     200: jsonResponse("Navigation data", successEnvelope(z.object({
       navigation: z.record(z.string(), z.unknown()),
     }))),
-    404: errorResponses[404],
-    500: errorResponses[500],
-  }
+  },
+  onlyErrors: [404, 500],
 });
 
 app.openapi(getNavigationRoute, async (c) => {
@@ -96,8 +95,8 @@ const getCategoryNavigationRoute = createRoute({
       })).max(CATEGORY_NAVIGATION_NODE_LIMIT),
       truncated: z.boolean(),
     }))),
-    500: errorResponses[500],
   },
+  onlyErrors: [500],
 });
 
 app.openapi(getCategoryNavigationRoute, async (c) => ok(c, await readCategoryNavigation(c.get("db"), publicTranslation(c))));
@@ -113,8 +112,8 @@ const getPlacementManifestRoute = createRoute({
     200: jsonResponse("Published navigation placements", successEnvelope(z.object({
       placements: z.array(z.record(z.string(), z.unknown())),
     }))),
-    500: errorResponses[500],
   },
+  onlyErrors: [500],
 });
 
 app.openapi(getPlacementManifestRoute, async (c) => {
@@ -145,10 +144,8 @@ const getPublishedMenuRoute = createRoute({
       checksum: z.string(),
       items: z.array(publicNavigationItemSchema),
     }))),
-    404: errorResponses[404],
-    409: conflictResponse,
-    500: errorResponses[500],
   },
+  onlyErrors: [404, 409, 500],
 });
 
 app.openapi(getPublishedMenuRoute, async (c) => {
@@ -189,9 +186,8 @@ const getPublishedMenuItemsRoute = createRoute({
       })),
       nextCursor: z.string().nullable(),
     }))),
-    404: errorResponses[404],
-    500: errorResponses[500],
   },
+  onlyErrors: [404, 500],
 });
 
 app.openapi(getPublishedMenuItemsRoute, async (c) => {
@@ -246,9 +242,8 @@ const getNavigationByIdRoute = createRoute({
         items: z.array(publicNavigationItemSchema),
       }),
     }))),
-    404: errorResponses[404],
-    500: errorResponses[500],
-  }
+  },
+  onlyErrors: [404, 500],
 });
 
 app.openapi(getNavigationByIdRoute, async (c) => {

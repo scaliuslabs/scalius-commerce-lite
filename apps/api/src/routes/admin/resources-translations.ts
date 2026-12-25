@@ -37,7 +37,7 @@ import { TRANSLATABLE_RESOURCE_TYPES, type TranslatableResourceType } from "@sca
 import { encodeListCursorOrNull, type ListCursorShape } from "@scalius/shared/pagination";
 import { readListCursor } from "@scalius/core/utils/keyset";
 import { ok } from "../../utils/api-response";
-import { conflictResponse, errorResponses, jsonBody, jsonResponse, successEnvelope } from "../../schemas/responses";
+import { jsonBody, jsonResponse, successEnvelope } from "../../schemas/responses";
 import { nullableIsoTimestampSchema } from "../../schemas/timestamps";
 import { nextCursorSchema } from "../../utils/bounded-page";
 import { idempotencyKeyHeaderSchema } from "./idempotency";
@@ -51,9 +51,6 @@ app.use("*", async (c, next) => {
 });
 
 const TAGS = ["App API - Translations"];
-const readResponses = { 400: errorResponses[400], 401: errorResponses[401], 403: errorResponses[403], 404: errorResponses[404], 429: errorResponses[429], 500: errorResponses[500] };
-const writeResponses = { ...errorResponses, 409: conflictResponse };
-
 /** A page stops before its JSON passes this (an app or agent result is 64 KiB). */
 const PAGE_BYTE_BUDGET = 56 * 1024;
 const CURSOR_SHAPE: ListCursorShape = { sort: "id", direction: "asc", kinds: [] };
@@ -139,10 +136,7 @@ app.openapi(createRoute({
       limit: z.coerce.number().int().min(1).max(100).default(50).openapi({ description: "At most this many resources (default 50)." }),
     }),
   },
-  responses: {
-    200: jsonResponse("A page of translations", successEnvelope(z.object({ translations: z.array(TranslationResource), nextCursor: nextCursorSchema }))),
-    ...readResponses,
-  },
+  responses: { 200: jsonResponse("A page of translations", successEnvelope(z.object({ translations: z.array(TranslationResource), nextCursor: nextCursorSchema }))) },
 }), async (c) => {
   const db = c.get("db");
   const query = c.req.valid("query");
@@ -182,7 +176,7 @@ app.openapi(createRoute({
   summary: "Get one resource's translation in a language",
   description: "Its source text, its translation in `locale` (and `marketId`'s adaptation), the Outdated fields, its web address handle in the language and the revision to change it at.",
   request: { params: resourceParams, query: contextQuery },
-  responses: { 200: jsonResponse("The translation", translationEnvelope), ...readResponses },
+  responses: { 200: jsonResponse("The translation", translationEnvelope) },
 }), async (c) => {
   const db = c.get("db");
   const { resourceType, resourceId } = c.req.valid("param");
@@ -221,7 +215,8 @@ app.openapi(createRoute({
   summary: "Set one resource's translation in a language under the revision you read",
   description: "Replaces the resource's translation in `locale` (and `marketId`'s adaptation) in one write; buyers read it at once. Each field records the source it was translated from, so a later source edit marks it Outdated. Empty `fields` with no `slug` removes the translation.",
   request: { params: resourceParams, headers: idempotencyKeyHeaderSchema, body: jsonBody(setBody) },
-  responses: { 200: jsonResponse("The translation", translationEnvelope), ...writeResponses },
+  responses: { 200: jsonResponse("The translation", translationEnvelope) },
+  errors: [409],
 }), async (c) => {
   const db = c.get("db");
   const { resourceType, resourceId } = c.req.valid("param");
@@ -269,8 +264,8 @@ app.openapi(createRoute({
       marketId: z.string().nullable(),
       deleted: z.literal(true),
     }))),
-    ...writeResponses,
   },
+  errors: [409],
 }), async (c) => {
   const { resourceType, resourceId } = c.req.valid("param");
   const query = c.req.valid("query");

@@ -21,7 +21,7 @@ pnpm run deploy --capacity standard --yes    # or SCALIUS_CAPACITY=standard in t
 - **small** is the default and the committed Wrangler configs. Every run fits 50 database calls, and ordinary work is sized for 10 ms of CPU. A 5 MB upload takes 15 to 25 ms and the first page of a fresh copy more: Cloudflare lets a run go over now and then, and stops a Worker that does it all the time.
 - **standard** needs an account that accepts a CPU limit; Cloudflare refuses `limits.cpu_ms` on any other. The deploy adds the CPU limit, larger limits and live installs.
 
-The deploy writes the choice into a generated config (`scripts/capacity.mjs`). With your own `--wrangler-config`, set `limits.cpu_ms` (30,000 or more), `define.__SCALIUS_CAPACITY__` and `worker_loaders` there; the deploy says which capacity it read, and refuses a config whose parts do not agree. `--host` names the host; `cloudflare` is the default and today the only one.
+The deploy writes the choice into a generated config (`scripts/capacity.mjs`). With your own `--wrangler-config`, set `limits.cpu_ms` (30,000 or more), `define.__SCALIUS_CAPACITY__` and `worker_loaders` there; the deploy says which capacity it read, and refuses a config whose parts do not agree. Keep its `compatibility_date` at 2026-11-17 or later: with an older one every isolate would compile the whole API Worker, so the deploy refuses it. `--host` names the host; `cloudflare` is the default and today the only one.
 
 **A store never gets smaller by accident.** When the Worker that serves now has a CPU limit and the next deploy is small, whatever the cause (a forgotten flag, a new shell, a config that lost a line), the deploy stops and says so. It also stops when it cannot read what serves now. `--lower-capacity` does it on purpose. People who set their password at standard keep its stronger hash, so each of their sign-ins costs about 80 ms of CPU at small until they choose a new password.
 
@@ -92,7 +92,7 @@ A store has no queue. Work that must survive a failure is a database row first; 
 | Catalogue rebuild, recommendations | cursors in `system_kv` | each drain continues the lap; a recommendation lap starts at most once a day, only after something it reads changed, and once a week anyway |
 
 - A run takes at most its limit (`background.*`) and leaves the rest due. Rows are claimed with a lease and handlers are idempotent, so nothing is sent twice and a crashed run is picked up again.
-- Maintenance jobs rotate (`MAINTENANCE_SWEEPS`): at small one job a minute, so each runs every 23 minutes; at standard every job runs every 15 minutes. The 02:00 store-time minute runs only the nightly pass.
+- Maintenance jobs rotate (`MAINTENANCE_SWEEPS`): at small one job a minute, so each runs about every 20 minutes; at standard every job runs every 15 minutes. The 02:00 store-time minute runs only the nightly pass.
 - History nothing reads any more is deleted in bounded slices (`packages/core/src/modules/orders/history-retention.ts`), capped a day by `maintenance.retentionRowsPerDay`: about 6% of the small capacity's daily writes.
 
 ## Large lists

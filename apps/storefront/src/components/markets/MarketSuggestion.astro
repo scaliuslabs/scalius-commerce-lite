@@ -29,8 +29,10 @@ const copy = marketSelectorCopy(language);
 </div>
 
 <script>
-  import { initMarketSuggestion } from "@/scripts/market-suggestion";
-  initMarketSuggestion();
+  // Loaded once the page has: nothing of the banner is on the way to the first paint.
+  const start = () => void import("@/scripts/market-suggestion").then(({ initMarketSuggestion }) => initMarketSuggestion()).catch(() => undefined);
+  if (document.readyState === "complete") start();
+  else addEventListener("load", start, { once: true });
 </script>
 
 <style>
