@@ -9,10 +9,10 @@ import { newRequestKey } from "./intent-request-key";
 export const CREATE_PATHS = [
   "agent-access/tokens", "analytics", "attributes", "attributes/+/normalized-values", "attributes/+/values", "attributes/groups",
   "auth/users", "brands", "categories", "collections", "custom-field-definitions", "customers", "customers/+/addresses",
-  "customers/segments", "discounts", "fraud-checker", "inventory/locations", "inventory/purchase-orders", "inventory/suppliers",
-  "inventory/transfers", "media/folders", "media/uploads/import-url", "navigation/menus", "navigation/menus/+/items", "objects/types",
+  "customers/segments", "discounts", "fraud-checker", "inventory/locations",
+  "media/folders", "media/uploads/import-url", "navigation/menus", "navigation/menus/+/items", "objects/types",
   "orders/+/timeline", "pages", "price-lists", "products", "products/+/digital-assets", "products/+/duplicate", "products/+/variants",
-  "rbac/roles", "resources/tax-classes", "resources/tax-rates", "resources/tax-regions", "settings/checkout-languages", "settings/delivery-locations", "settings/delivery-providers", "settings/languages",
+  "rbac/roles", "resources/inventory-transfers", "resources/purchase-orders", "resources/suppliers", "resources/tax-classes", "resources/tax-rates", "resources/tax-regions", "settings/checkout-languages", "settings/delivery-locations", "settings/delivery-providers", "settings/languages",
   "settings/markets", "settings/shipping-methods", "settings/shipping-methods/profiles",
   "url-redirects", "warranty-policies", "webhooks",
 ] as const;

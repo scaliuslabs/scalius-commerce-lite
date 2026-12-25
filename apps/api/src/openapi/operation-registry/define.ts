@@ -19,7 +19,7 @@ export interface ValidatedRequest {
 /* eslint-enable @typescript-eslint/no-explicit-any */
 
 export interface OperationDeclaration<R extends RouteConfig & Refusals & { operationId: string }, Input>
-  extends Required<Omit<OperationPolicy, "optionPermissions">>, Pick<OperationPolicy, "optionPermissions"> {
+  extends Required<Omit<OperationPolicy, "optionPermissions" | "appPermission">>, Pick<OperationPolicy, "optionPermissions"> {
   /** As `createRoute` takes it; `summary` is the approval's change row (mcp/confirm-summary.ts). */
   route: R;
   /** The validated request as the service's input: the handler and the prepare both run it. */

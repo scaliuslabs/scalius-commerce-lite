@@ -58,6 +58,21 @@ export function goneProviderOperationSentence(port: string, operation: string): 
  * with that one. No app could call them: an assistant's saved plan or a script of the command line reads the sentence.
  */
 export const GONE_OPERATIONS: Readonly<Record<string, string>> = {
+  "dashboard.inventory_suppliers.get": "dashboard.resources.suppliers.get",
+  "dashboard.inventory_suppliers.create": "dashboard.resources.suppliers.create",
+  "dashboard.inventory_suppliers.update": "dashboard.resources.suppliers.update",
+  "dashboard.inventory_transfers.get": "dashboard.resources.inventory_transfers.get",
+  "dashboard.inventory_transfers.create": "dashboard.resources.inventory_transfers.create",
+  "dashboard.inventory_transfers.update": "dashboard.resources.inventory_transfers.update",
+  "dashboard.inventory_transfers.ship": "dashboard.resources.inventory_transfers.ship",
+  "dashboard.inventory_transfers.receive": "dashboard.resources.inventory_transfers.receive",
+  "dashboard.inventory_transfers.cancel": "dashboard.resources.inventory_transfers.cancel",
+  "dashboard.purchase_orders.get": "dashboard.resources.purchase_orders.get",
+  "dashboard.purchase_orders.create": "dashboard.resources.purchase_orders.create",
+  "dashboard.purchase_orders.update": "dashboard.resources.purchase_orders.update",
+  "dashboard.purchase_orders.mark_ordered": "dashboard.resources.purchase_orders.mark_ordered",
+  "dashboard.purchase_orders.receive": "dashboard.resources.purchase_orders.receive",
+  "dashboard.purchase_orders.cancel": "dashboard.resources.purchase_orders.cancel",
   "dashboard.taxes.classes_list": "dashboard.resources.tax_classes.list",
   "dashboard.taxes.classes_create": "dashboard.resources.tax_classes.create",
   "dashboard.taxes.classes_update": "dashboard.resources.tax_classes.update",

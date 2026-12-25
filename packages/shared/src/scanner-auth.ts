@@ -18,10 +18,10 @@ const DOCUMENT_ID = "[A-Za-z0-9_-]{1,100}";
 
 /** Receiving by scan (0109): read one open document and receive its lines. */
 const SCANNER_API_PATTERNS: ReadonlyArray<readonly [method: string, path: RegExp]> = [
-  ["GET", new RegExp(`^/api/v1/admin/inventory/purchase-orders/${DOCUMENT_ID}$`)],
-  ["POST", new RegExp(`^/api/v1/admin/inventory/purchase-orders/${DOCUMENT_ID}/receive$`)],
-  ["GET", new RegExp(`^/api/v1/admin/inventory/transfers/${DOCUMENT_ID}$`)],
-  ["POST", new RegExp(`^/api/v1/admin/inventory/transfers/${DOCUMENT_ID}/receive$`)],
+  ["GET", new RegExp(`^/api/v1/admin/resources/purchase-orders/${DOCUMENT_ID}$`)],
+  ["POST", new RegExp(`^/api/v1/admin/resources/purchase-orders/${DOCUMENT_ID}/receive$`)],
+  ["GET", new RegExp(`^/api/v1/admin/resources/inventory-transfers/${DOCUMENT_ID}$`)],
+  ["POST", new RegExp(`^/api/v1/admin/resources/inventory-transfers/${DOCUMENT_ID}/receive$`)],
 ];
 
 export function parseCookie(cookieHeader: string | null | undefined, name: string): string | undefined {

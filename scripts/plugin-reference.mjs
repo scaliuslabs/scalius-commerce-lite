@@ -130,7 +130,7 @@ export function renderOperationsReference(snapshotText) {
     "",
     "# Stable app API reference",
     "",
-    `Every operation an app may call with \`ctx.api.call(name, { path, query, body, idempotencyKey })\`: ${names.length} operations in ${areas.length} areas, generated from the contract this SDK release is sealed with (\`stableContract\` in \`@scalius/plugin-sdk/testing\`, which \`createContractApi\` checks calls against). Each answers \`{ ok, status, data, error }\`; \`data\` is the response below. A scope listed is enough on its own: a \`write_*\` scope includes its \`read_*\`. Money is integer minor units beside a \`currency\`; every list takes \`cursor\` and \`limit\` and answers \`nextCursor\`.`,
+    `Every operation an app may call with \`ctx.api.call(name, { path, query, body, idempotencyKey })\`: ${names.length} operations in ${areas.length} areas, generated from the contract this SDK release is sealed with (\`stableContract\` in \`@scalius/plugin-sdk/testing\`, which \`createContractApi\` checks calls against). Each answers \`{ ok, status, data, error }\`; \`data\` is the response below. A scope listed is enough on its own: a \`write_*\` scope includes its \`read_*\`. An app gets the whole answer (buyer contact fields read \`null\` without their scope) or a refusal, never an answer with fields left out. Money is integer minor units beside a \`currency\`; every list takes \`cursor\` and \`limit\` and answers \`nextCursor\`.`,
     "",
     "## Operations",
     "",
@@ -144,7 +144,7 @@ export function renderOperationsReference(snapshotText) {
     for (const name of names.filter((each) => AREA(each) === area)) {
       const operation = operations[name];
       lines.push(`### ${name}`, "");
-      lines.push(`${code(`${operation.method} ${operation.path}`)}. Scopes: ${operation.scopes.length > 0 ? `any one of ${operation.scopes.map(code).join(", ")}` : "none"}. Risk: ${operation.risk}.`, "");
+      lines.push(`${code(`${operation.method} ${operation.path}`)}. Scopes: ${operation.scopes.length > 0 ? `any one of ${operation.scopes.map(code).join(", ")}` : operation.scopeSets ? operation.scopeSets.map((set) => set.map(code).join(" with ")).join(", or ") : "none"}. Risk: ${operation.risk}.`, "");
       lines.push(`- Idempotency: ${IDEMPOTENCY[operation.idempotency] ?? operation.idempotency}.`);
       if (REVISION[operation.revision]) lines.push(`- Revision: ${REVISION[operation.revision]}.`);
       lines.push("");

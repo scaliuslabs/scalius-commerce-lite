@@ -38,10 +38,10 @@ const RISK_ORDER: readonly AgentRisk[] = ["read", "write", "destructive", "finan
 function rbacPermissions(rbac: AgentOperationRbac): string[] | null {
   switch (rbac.type) {
     case "permission":
-      return [rbac.permission];
+      return [rbac.permission, ...(rbac.app ? [rbac.app] : [])];
     case "anyOf":
     case "allOf":
-      return rbac.permissions;
+      return [...rbac.permissions, ...(rbac.app ? [rbac.app] : [])];
     default:
       return null;
   }
@@ -60,6 +60,8 @@ export function isOperationAvailableToPlugins(operation: AgentOperationPolicy): 
 }
 
 export function pluginRbacSatisfied(rbac: AgentOperationRbac, permissions: ReadonlySet<string>): boolean {
+  // An app's answer is whole: what a field of it asks for, the app needs to call at all.
+  if ("app" in rbac && rbac.app && !permissions.has(rbac.app)) return false;
   switch (rbac.type) {
     case "permission":
       return permissions.has(rbac.permission);

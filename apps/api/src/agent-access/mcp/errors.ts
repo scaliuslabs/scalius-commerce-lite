@@ -82,8 +82,13 @@ export function refusalOperationCandidates(operationId: string | undefined, deta
   if (stem === null) return [];
   return details.allowed
     .filter((command): command is string => typeof command === "string")
-    .map((command) => `${stem}${command}`)
-    .filter((id) => AGENT_OPERATIONS_BY_ID[id] !== undefined);
+    .flatMap((command) => commandOperation(stem, command) ?? []);
+}
+
+/** The operation that makes a record's command: beside the refused one, or on the other side (the app operation, or the dashboard's own for a command apps have not). */
+function commandOperation(stem: string, command: string): string | null {
+  const other = stem.startsWith("dashboard.resources.") ? stem.replace("dashboard.resources.", "dashboard.") : stem.replace("dashboard.", "dashboard.resources.");
+  return [`${stem}${command}`, `${other}${command}`].find((id) => AGENT_OPERATIONS_BY_ID[id] !== undefined) ?? null;
 }
 
 /** A record's commands are named by their operation's last word (`dashboard.purchase_orders.cancel`, `dashboard.orders.return_cancel`). */
@@ -109,9 +114,8 @@ function siblingCommands(operationId: string | undefined, move: unknown, allowed
   const stem = commandStem(operationId, move);
   if (stem === null) return allowed;
   return allowed.map((command) => {
-    const id = `${stem}${command}`;
-    const usable = AGENT_OPERATIONS_BY_ID[id] !== undefined && runnable?.has(id) === true;
-    return usable ? id : command;
+    const id = commandOperation(stem, command);
+    return id && runnable?.has(id) ? id : command;
   });
 }
 

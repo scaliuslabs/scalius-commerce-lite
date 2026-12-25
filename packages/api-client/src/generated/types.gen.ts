@@ -6646,6 +6646,15 @@ export type TaxClassificationResource = {
      */
     id: string;
     productId: string;
+    productName: string;
+    /**
+     * A SKU's options (`Red / M`); null for a product and for a product's only SKU.
+     */
+    variantLabel: string | null;
+    /**
+     * A SKU's code; null for a product.
+     */
+    sku: string | null;
     /**
      * Its class; null: a product uses the store's default class (tax_settings), a SKU its product's class.
      */
@@ -7510,6 +7519,10 @@ export type SupplierResource = {
     notes: string | null;
     status: 'active' | 'archived';
     revision: number;
+    /**
+     * Purchase orders still expected from the supplier; left out of `suppliers.list`.
+     */
+    openPurchaseOrders?: number;
     createdAt: string;
     updatedAt: string;
 };
@@ -7541,6 +7554,136 @@ export type PurchaseOrderResource = {
     updatedAt: string;
 };
 
+export type PurchaseOrderDetailResource = {
+    id: string;
+    number: number;
+    status: string;
+    supplierId: string | null;
+    destinationLocationId: string;
+    reference: string | null;
+    expectedOn: string | null;
+    currency: string;
+    shippingMinor: number;
+    otherCostsMinor: number;
+    taxMinor: number;
+    revision: number;
+    lines: Array<{
+        id: string;
+        variantId: string;
+        quantity: number;
+        receivedQuantity: number;
+        unitCostMinor: number;
+        productId: string;
+        productName: string | null;
+        sku: string;
+        barcode: string | null;
+        /**
+         * The SKU's options (`Red / M`).
+         */
+        optionLabel: string | null;
+        /**
+         * The SKU was removed from its product.
+         */
+        retired: boolean;
+        /**
+         * The SKU's unit cost now, in minor units.
+         */
+        currentCostMinor: number | null;
+    }>;
+    orderedAt: string | null;
+    receivedAt: string | null;
+    cancelledAt: string | null;
+    createdAt: string;
+    updatedAt: string;
+    /**
+     * `PO1001`.
+     */
+    displayNumber: string;
+    supplier: {
+        id: string;
+        name: string;
+        status: string;
+        phone: string | null;
+        email: string | null;
+        contactName: string | null;
+    } | null;
+    destination: {
+        id: string;
+        name: string;
+        code: string;
+        status: string;
+    };
+    /**
+     * The store's own notes.
+     */
+    notes: string | null;
+    /**
+     * Units ordered, every line.
+     */
+    quantity: number;
+    receivedQuantity: number;
+    /**
+     * Every line's quantity at its unit cost, in minor units.
+     */
+    subtotalMinor: number;
+    /**
+     * The subtotal with shipping, other costs and tax, in minor units.
+     */
+    totalMinor: number;
+    createdBy: string | null;
+    /**
+     * Each receipt booked, the first one first.
+     */
+    receipts: Array<{
+        operationKey: string;
+        createdAt: string;
+        /**
+         * The staff member's name, an app's id, "Former admin" or "System": `actorType` says which.
+         */
+        actorName: string;
+        actorType: 'system' | 'admin' | 'former_admin' | 'app';
+        lines: Array<{
+            lineId: string;
+            variantId: string;
+            sku: string;
+            quantity: number;
+            /**
+             * The unit cost received, in minor units.
+             */
+            unitCostMinor: number;
+            /**
+             * The SKU's unit cost before the receipt, in minor units.
+             */
+            costBeforeMinor: number | null;
+            /**
+             * The SKU's unit cost after it, in minor units.
+             */
+            costAfterMinor: number | null;
+            costUpdated: boolean;
+        }>;
+    }>;
+    actions: PurchaseOrderActions;
+};
+
+/**
+ * What may be done to the purchase order now, by command (`dashboard.purchase_orders.<command>`): available, or blocked with its reason.
+ */
+export type PurchaseOrderActions = {
+    update: StockDocumentActionState;
+    mark_ordered: StockDocumentActionState;
+    receive: StockDocumentActionState;
+    cancel: StockDocumentActionState;
+    delete: StockDocumentActionState;
+};
+
+export type StockDocumentActionState = {
+    available: boolean;
+    /**
+     * Null exactly when available. `status`: the record's state refuses it.
+     */
+    reason: 'status' | 'no_lines' | 'location_archived' | 'supplier_archived' | 'nothing_in_transit' | 'stock_short' | 'sku_retired' | null;
+};
+
 export type InventoryTransferResource = {
     id: string;
     number: number;
@@ -7563,6 +7706,106 @@ export type InventoryTransferResource = {
     cancelledAt: string | null;
     createdAt: string;
     updatedAt: string;
+};
+
+export type InventoryTransferDetailResource = {
+    id: string;
+    number: number;
+    status: string;
+    originLocationId: string;
+    destinationLocationId: string;
+    reference: string | null;
+    expectedOn: string | null;
+    revision: number;
+    lines: Array<{
+        id: string;
+        variantId: string;
+        quantity: number;
+        receivedQuantity: number;
+        shippedQuantity: number;
+        returnedQuantity: number;
+        productId: string;
+        productName: string | null;
+        sku: string;
+        barcode: string | null;
+        /**
+         * The SKU's options (`Red / M`).
+         */
+        optionLabel: string | null;
+        /**
+         * The SKU was removed from its product.
+         */
+        retired: boolean;
+        inTransitQuantity: number;
+    }>;
+    shippedAt: string | null;
+    receivedAt: string | null;
+    cancelledAt: string | null;
+    createdAt: string;
+    updatedAt: string;
+    /**
+     * `T1001`.
+     */
+    displayNumber: string;
+    origin: {
+        id: string;
+        name: string;
+        code: string;
+        status: string;
+    };
+    destination: {
+        id: string;
+        name: string;
+        code: string;
+        status: string;
+    };
+    /**
+     * The store's own notes.
+     */
+    notes: string | null;
+    /**
+     * Units on the transfer, every line.
+     */
+    quantity: number;
+    receivedQuantity: number;
+    returnedQuantity: number;
+    /**
+     * Shipped, not yet received or returned: out of both locations and of stock.
+     */
+    inTransitQuantity: number;
+    createdBy: string | null;
+    /**
+     * Each shipment, receipt and return, the first one first.
+     */
+    activity: Array<{
+        operationKey: string;
+        createdAt: string;
+        /**
+         * The staff member's name, an app's id, "Former admin" or "System": `actorType` says which.
+         */
+        actorName: string;
+        actorType: 'system' | 'admin' | 'former_admin' | 'app';
+        kind: 'ship' | 'receive' | 'return';
+        lines: Array<{
+            lineId: string;
+            variantId: string;
+            sku: string;
+            quantity: number;
+            locationId: string;
+        }>;
+    }>;
+    actions: InventoryTransferActions;
+};
+
+/**
+ * What may be done to the transfer now, by command (`dashboard.inventory_transfers.<command>`): available, or blocked with its reason.
+ */
+export type InventoryTransferActions = {
+    update: StockDocumentActionState;
+    ship: StockDocumentActionState;
+    receive: StockDocumentActionState;
+    cancel: StockDocumentActionState;
+    delete: StockDocumentActionState;
 };
 
 export type AttributeResource = {
@@ -7679,223 +7922,6 @@ export type AttributeSetResource = {
          * The ancestor category whose own set lists it; null for the category's own entries.
          */
         inheritedFromCategoryId: string | null;
-    }>;
-};
-
-/**
- * What may be done to the purchase order now, by command (`dashboard.purchase_orders.<command>`): available, or blocked with its reason.
- */
-export type PurchaseOrderActions = {
-    update: StockDocumentActionState;
-    mark_ordered: StockDocumentActionState;
-    receive: StockDocumentActionState;
-    cancel: StockDocumentActionState;
-    delete: StockDocumentActionState;
-};
-
-export type StockDocumentActionState = {
-    available: boolean;
-    /**
-     * Null exactly when available. `status`: the record's state refuses it.
-     */
-    reason: 'status' | 'no_lines' | 'location_archived' | 'supplier_archived' | 'nothing_in_transit' | 'stock_short' | 'sku_retired' | null;
-};
-
-export type PurchaseOrder = {
-    id: string;
-    number: number;
-    /**
-     * PO1001
-     */
-    displayNumber: string;
-    status: 'draft' | 'ordered' | 'partially_received' | 'received' | 'cancelled';
-    supplier: {
-        id: string;
-        name: string;
-        status: string;
-        phone: string | null;
-        email: string | null;
-        contactName: string | null;
-    } | null;
-    destination: {
-        id: string;
-        name: string;
-        code: string;
-        status: string;
-    };
-    /**
-     * Expected arrival date (YYYY-MM-DD)
-     */
-    expectedOn: string | null;
-    reference: string | null;
-    currencyCode: string;
-    lineCount: number;
-    quantity: number;
-    receivedQuantity: number;
-    /**
-     * Σ quantity × unit cost, major units. Left out without the View product costs permission.
-     */
-    subtotal?: number;
-    /**
-     * Subtotal + shipping + other costs + tax. Left out without the View product costs permission. Decimal major units (12.50 means 12.50, not minor units) of the store currency.
-     */
-    total?: number;
-    revision: number;
-    orderedAt: NullableTimestamp;
-    receivedAt: NullableTimestamp;
-    cancelledAt: NullableTimestamp;
-    createdAt: string | number;
-    updatedAt: string | number;
-    actions: PurchaseOrderActions;
-    notes: string | null;
-    /**
-     * Shipping charged by the supplier. Left out without the View product costs permission. Decimal major units (12.50 means 12.50, not minor units) of the store currency.
-     */
-    shipping?: number;
-    /**
-     * Other charges. Left out without the View product costs permission. Decimal major units (12.50 means 12.50, not minor units) of the store currency.
-     */
-    otherCosts?: number;
-    /**
-     * Tax charged by the supplier. Left out without the View product costs permission. Decimal major units (12.50 means 12.50, not minor units) of the store currency.
-     */
-    tax?: number;
-    createdBy: string | null;
-    lines: Array<{
-        id: string;
-        variantId: string;
-        productId: string;
-        productName: string | null;
-        sku: string;
-        barcode: string | null;
-        optionLabel: string | null;
-        /**
-         * The SKU was removed from its product
-         */
-        retired: boolean;
-        position: number;
-        quantity: number;
-        receivedQuantity: number;
-        openQuantity: number;
-        /**
-         * Unit cost on this purchase order. Left out without the View product costs permission. Decimal major units (12.50 means 12.50, not minor units) of the store currency.
-         */
-        unitCost?: number;
-        /**
-         * Quantity × unit cost. Left out without the View product costs permission. Decimal major units (12.50 means 12.50, not minor units) of the store currency.
-         */
-        lineTotal?: number;
-        /**
-         * The SKU's unit cost now. Left out without the View product costs permission. Decimal major units (12.50 means 12.50, not minor units) of the store currency.
-         */
-        currentCost?: number | null;
-    }>;
-    receipts: Array<{
-        operationKey: string;
-        createdAt: string | number;
-        actorName: string;
-        actorType: 'system' | 'admin' | 'former_admin' | 'app';
-        lines: Array<{
-            lineId: string;
-            variantId: string;
-            sku: string;
-            quantity: number;
-            /**
-             * Unit cost received. Left out without the View product costs permission. Decimal major units (12.50 means 12.50, not minor units) of the store currency.
-             */
-            unitCost?: number;
-            /**
-             * The SKU's unit cost before the receipt. Left out without the View product costs permission. Decimal major units (12.50 means 12.50, not minor units) of the store currency.
-             */
-            costBefore?: number | null;
-            /**
-             * The SKU's unit cost after the receipt. Left out without the View product costs permission. Decimal major units (12.50 means 12.50, not minor units) of the store currency.
-             */
-            costAfter?: number | null;
-            costUpdated: boolean;
-        }>;
-    }>;
-};
-
-/**
- * What may be done to the transfer now, by command (`dashboard.inventory_transfers.<command>`): available, or blocked with its reason.
- */
-export type InventoryTransferActions = {
-    update: StockDocumentActionState;
-    ship: StockDocumentActionState;
-    receive: StockDocumentActionState;
-    cancel: StockDocumentActionState;
-    delete: StockDocumentActionState;
-};
-
-export type InventoryTransfer = {
-    id: string;
-    number: number;
-    /**
-     * T1001
-     */
-    displayNumber: string;
-    status: 'draft' | 'in_transit' | 'partially_received' | 'received' | 'cancelled';
-    origin: {
-        id: string;
-        name: string;
-        code: string;
-        status: string;
-    };
-    destination: {
-        id: string;
-        name: string;
-        code: string;
-        status: string;
-    };
-    expectedOn: string | null;
-    reference: string | null;
-    lineCount: number;
-    quantity: number;
-    receivedQuantity: number;
-    returnedQuantity: number;
-    /**
-     * Shipped, not yet received or returned: out of both locations and of stock
-     */
-    inTransitQuantity: number;
-    revision: number;
-    shippedAt: NullableTimestamp;
-    receivedAt: NullableTimestamp;
-    cancelledAt: NullableTimestamp;
-    createdAt: string | number;
-    updatedAt: string | number;
-    actions: InventoryTransferActions;
-    notes: string | null;
-    createdBy: string | null;
-    lines: Array<{
-        id: string;
-        variantId: string;
-        productId: string;
-        productName: string | null;
-        sku: string;
-        barcode: string | null;
-        optionLabel: string | null;
-        retired: boolean;
-        position: number;
-        quantity: number;
-        shippedQuantity: number;
-        receivedQuantity: number;
-        returnedQuantity: number;
-        inTransitQuantity: number;
-    }>;
-    activity: Array<{
-        operationKey: string;
-        kind: 'ship' | 'receive' | 'return';
-        createdAt: string | number;
-        actorName: string;
-        actorType: 'system' | 'admin' | 'former_admin' | 'app';
-        lines: Array<{
-            lineId: string;
-            variantId: string;
-            sku: string;
-            quantity: number;
-            locationId: string;
-        }>;
     }>;
 };
 
@@ -40062,9 +40088,9 @@ export type PostApiV1AdminResourcesTaxRatesData = {
          */
         taxRegionId: string;
         /**
-         * An active tax class (tax_classes.list).
+         * An active tax class (tax_classes.list). Send it or `newTaxClassName`, one of the two.
          */
-        taxClassId: string;
+        taxClassId?: string;
         name: string;
         /**
          * Basis points, 0 to 10000 with up to two decimals: 1500 is 15%, 997.5 is 9.975%.
@@ -40080,6 +40106,10 @@ export type PostApiV1AdminResourcesTaxRatesData = {
          */
         combinable?: boolean;
         isActive?: boolean;
+        /**
+         * Starts a tax class of this name with the rate, in one step; the store's default class when it has none.
+         */
+        newTaxClassName?: string;
     };
     headers?: {
         /**
@@ -40530,6 +40560,14 @@ export type GetApiV1AdminResourcesTaxClassificationsData = {
          * Only products or SKUs put in this class.
          */
         taxClassId?: string;
+        /**
+         * Only products whose name or slug holds it, or SKUs whose code, options or product name does.
+         */
+        search?: string;
+        /**
+         * `oldest`: least recently updated first, for a sync; `newest`: the latest change first.
+         */
+        order?: 'oldest' | 'newest';
     };
     url: '/api/v1/admin/resources/tax-classifications';
 };
@@ -53374,6 +53412,7 @@ export type PostApiV1AdminResourcesPurchaseOrdersData = {
          * The supplier's invoice or order reference.
          */
         reference?: string | null;
+        notes?: string | null;
         /**
          * Shipping charged by the supplier, in minor units. At most 9,000,000,000 in major units of the purchase order's currency (900,000,000,000 minor units for a currency of two decimals); a larger value is refused with validation_error.
          */
@@ -53461,7 +53500,7 @@ export type PostApiV1AdminResourcesPurchaseOrdersResponses = {
     201: {
         success: true;
         data: {
-            purchaseOrder: PurchaseOrderResource;
+            purchaseOrder: PurchaseOrderDetailResource;
         };
     };
 };
@@ -53513,7 +53552,7 @@ export type GetApiV1AdminResourcesPurchaseOrdersByIdResponses = {
     200: {
         success: true;
         data: {
-            purchaseOrder: PurchaseOrderResource;
+            purchaseOrder: PurchaseOrderDetailResource;
         };
     };
 };
@@ -53538,6 +53577,7 @@ export type PatchApiV1AdminResourcesPurchaseOrdersByIdData = {
          * The supplier's invoice or order reference.
          */
         reference?: string | null;
+        notes?: string | null;
         /**
          * Shipping charged by the supplier, in minor units. At most 9,000,000,000 in major units of the purchase order's currency (900,000,000,000 minor units for a currency of two decimals); a larger value is refused with validation_error.
          */
@@ -53630,7 +53670,7 @@ export type PatchApiV1AdminResourcesPurchaseOrdersByIdResponses = {
     200: {
         success: true;
         data: {
-            purchaseOrder: PurchaseOrderResource;
+            purchaseOrder: PurchaseOrderDetailResource;
         };
     };
 };
@@ -53708,7 +53748,7 @@ export type PostApiV1AdminResourcesPurchaseOrdersByIdMarkOrderedResponses = {
     200: {
         success: true;
         data: {
-            purchaseOrder: PurchaseOrderResource;
+            purchaseOrder: PurchaseOrderDetailResource;
         };
     };
 };
@@ -53725,6 +53765,10 @@ export type PostApiV1AdminResourcesPurchaseOrdersByIdReceiveData = {
             quantity: number;
         }>;
         updateCost?: boolean;
+        /**
+         * The revision the units were counted against: a receipt booked since is refused with 409. Left out, the receipt is booked whatever happened since.
+         */
+        expectedRevision?: number;
     };
     headers?: {
         /**
@@ -53790,7 +53834,7 @@ export type PostApiV1AdminResourcesPurchaseOrdersByIdReceiveResponses = {
     200: {
         success: true;
         data: {
-            purchaseOrder: PurchaseOrderResource;
+            purchaseOrder: PurchaseOrderDetailResource;
         };
     };
 };
@@ -53868,7 +53912,7 @@ export type PostApiV1AdminResourcesPurchaseOrdersByIdCancelResponses = {
     200: {
         success: true;
         data: {
-            purchaseOrder: PurchaseOrderResource;
+            purchaseOrder: PurchaseOrderDetailResource;
         };
     };
 };
@@ -53965,6 +54009,7 @@ export type PostApiV1AdminResourcesInventoryTransfersData = {
          */
         expectedOn?: string | null;
         reference?: string | null;
+        notes?: string | null;
         lines?: Array<{
             variantId: string;
             quantity: number;
@@ -54032,7 +54077,7 @@ export type PostApiV1AdminResourcesInventoryTransfersResponses = {
     201: {
         success: true;
         data: {
-            transfer: InventoryTransferResource;
+            transfer: InventoryTransferDetailResource;
         };
     };
 };
@@ -54084,7 +54129,7 @@ export type GetApiV1AdminResourcesInventoryTransfersByIdResponses = {
     200: {
         success: true;
         data: {
-            transfer: InventoryTransferResource;
+            transfer: InventoryTransferDetailResource;
         };
     };
 };
@@ -54107,6 +54152,7 @@ export type PatchApiV1AdminResourcesInventoryTransfersByIdData = {
         destinationLocationId?: string;
         expectedOn?: string | null;
         reference?: string | null;
+        notes?: string | null;
         lines?: Array<{
             variantId: string;
             quantity: number;
@@ -54176,7 +54222,7 @@ export type PatchApiV1AdminResourcesInventoryTransfersByIdResponses = {
     200: {
         success: true;
         data: {
-            transfer: InventoryTransferResource;
+            transfer: InventoryTransferDetailResource;
         };
     };
 };
@@ -54254,7 +54300,7 @@ export type PostApiV1AdminResourcesInventoryTransfersByIdShipResponses = {
     200: {
         success: true;
         data: {
-            transfer: InventoryTransferResource;
+            transfer: InventoryTransferDetailResource;
         };
     };
 };
@@ -54270,6 +54316,10 @@ export type PostApiV1AdminResourcesInventoryTransfersByIdReceiveData = {
             lineId: string;
             quantity: number;
         }>;
+        /**
+         * The revision the units were counted against: a receipt booked since is refused with 409. Left out, the receipt is booked whatever happened since.
+         */
+        expectedRevision?: number;
     };
     headers?: {
         /**
@@ -54335,7 +54385,7 @@ export type PostApiV1AdminResourcesInventoryTransfersByIdReceiveResponses = {
     200: {
         success: true;
         data: {
-            transfer: InventoryTransferResource;
+            transfer: InventoryTransferDetailResource;
         };
     };
 };
@@ -54413,7 +54463,7 @@ export type PostApiV1AdminResourcesInventoryTransfersByIdCancelResponses = {
     200: {
         success: true;
         data: {
-            transfer: InventoryTransferResource;
+            transfer: InventoryTransferDetailResource;
         };
     };
 };
@@ -55749,22 +55799,7 @@ export type GetApiV1AdminInventorySuppliersResponses = {
     200: {
         success: true;
         data: {
-            suppliers: Array<{
-                id: string;
-                name: string;
-                contactName: string | null;
-                phone: string | null;
-                email: string | null;
-                notes: string | null;
-                status: 'active' | 'archived';
-                version: number;
-                /**
-                 * Purchase orders still expected from this supplier
-                 */
-                openPurchaseOrders: number;
-                createdAt: string | number;
-                updatedAt: string | number;
-            }>;
+            suppliers: Array<SupplierResource>;
             pagination: {
                 page: number;
                 limit: number;
@@ -55776,182 +55811,6 @@ export type GetApiV1AdminInventorySuppliersResponses = {
 };
 
 export type GetApiV1AdminInventorySuppliersResponse = GetApiV1AdminInventorySuppliersResponses[keyof GetApiV1AdminInventorySuppliersResponses];
-
-export type PostApiV1AdminInventorySuppliersData = {
-    body: {
-        name: string;
-        contactName?: string | null;
-        phone?: string | null;
-        email?: string | '' | null;
-        notes?: string | null;
-    };
-    path?: never;
-    query?: never;
-    url: '/api/v1/admin/inventory/suppliers';
-};
-
-export type PostApiV1AdminInventorySuppliersErrors = {
-    /**
-     * Validation error
-     */
-    400: ErrorResponse;
-    /**
-     * The request body is larger than this operation takes (`payload_too_large`, `details.maxBytes`)
-     */
-    413: {
-        success: false;
-        error: {
-            code: string;
-            message: string;
-            details?: unknown;
-        };
-    };
-};
-
-export type PostApiV1AdminInventorySuppliersError = PostApiV1AdminInventorySuppliersErrors[keyof PostApiV1AdminInventorySuppliersErrors];
-
-export type PostApiV1AdminInventorySuppliersResponses = {
-    /**
-     * Supplier added
-     */
-    200: {
-        success: true;
-        data: {
-            id: string;
-            name: string;
-            contactName: string | null;
-            phone: string | null;
-            email: string | null;
-            notes: string | null;
-            status: 'active' | 'archived';
-            version: number;
-            /**
-             * Purchase orders still expected from this supplier
-             */
-            openPurchaseOrders: number;
-            createdAt: string | number;
-            updatedAt: string | number;
-        };
-    };
-};
-
-export type PostApiV1AdminInventorySuppliersResponse = PostApiV1AdminInventorySuppliersResponses[keyof PostApiV1AdminInventorySuppliersResponses];
-
-export type GetApiV1AdminInventorySuppliersBySupplierIdData = {
-    body?: never;
-    path: {
-        supplierId: string;
-    };
-    query?: never;
-    url: '/api/v1/admin/inventory/suppliers/{supplierId}';
-};
-
-export type GetApiV1AdminInventorySuppliersBySupplierIdErrors = {
-    /**
-     * Not found
-     */
-    404: ErrorResponse;
-};
-
-export type GetApiV1AdminInventorySuppliersBySupplierIdError = GetApiV1AdminInventorySuppliersBySupplierIdErrors[keyof GetApiV1AdminInventorySuppliersBySupplierIdErrors];
-
-export type GetApiV1AdminInventorySuppliersBySupplierIdResponses = {
-    /**
-     * Supplier
-     */
-    200: {
-        success: true;
-        data: {
-            id: string;
-            name: string;
-            contactName: string | null;
-            phone: string | null;
-            email: string | null;
-            notes: string | null;
-            status: 'active' | 'archived';
-            version: number;
-            /**
-             * Purchase orders still expected from this supplier
-             */
-            openPurchaseOrders: number;
-            createdAt: string | number;
-            updatedAt: string | number;
-        };
-    };
-};
-
-export type GetApiV1AdminInventorySuppliersBySupplierIdResponse = GetApiV1AdminInventorySuppliersBySupplierIdResponses[keyof GetApiV1AdminInventorySuppliersBySupplierIdResponses];
-
-export type PatchApiV1AdminInventorySuppliersBySupplierIdData = {
-    body: {
-        name: string;
-        contactName?: string | null;
-        phone?: string | null;
-        email?: string | '' | null;
-        notes?: string | null;
-        expectedVersion: number;
-    };
-    path: {
-        supplierId: string;
-    };
-    query?: never;
-    url: '/api/v1/admin/inventory/suppliers/{supplierId}';
-};
-
-export type PatchApiV1AdminInventorySuppliersBySupplierIdErrors = {
-    /**
-     * Validation error
-     */
-    400: ErrorResponse;
-    /**
-     * Not found
-     */
-    404: ErrorResponse;
-    /**
-     * Conflict
-     */
-    409: ErrorResponse;
-    /**
-     * The request body is larger than this operation takes (`payload_too_large`, `details.maxBytes`)
-     */
-    413: {
-        success: false;
-        error: {
-            code: string;
-            message: string;
-            details?: unknown;
-        };
-    };
-};
-
-export type PatchApiV1AdminInventorySuppliersBySupplierIdError = PatchApiV1AdminInventorySuppliersBySupplierIdErrors[keyof PatchApiV1AdminInventorySuppliersBySupplierIdErrors];
-
-export type PatchApiV1AdminInventorySuppliersBySupplierIdResponses = {
-    /**
-     * Supplier saved
-     */
-    200: {
-        success: true;
-        data: {
-            id: string;
-            name: string;
-            contactName: string | null;
-            phone: string | null;
-            email: string | null;
-            notes: string | null;
-            status: 'active' | 'archived';
-            version: number;
-            /**
-             * Purchase orders still expected from this supplier
-             */
-            openPurchaseOrders: number;
-            createdAt: string | number;
-            updatedAt: string | number;
-        };
-    };
-};
-
-export type PatchApiV1AdminInventorySuppliersBySupplierIdResponse = PatchApiV1AdminInventorySuppliersBySupplierIdResponses[keyof PatchApiV1AdminInventorySuppliersBySupplierIdResponses];
 
 export type PostApiV1AdminInventorySuppliersBySupplierIdArchiveData = {
     body?: never;
@@ -55982,20 +55841,7 @@ export type PostApiV1AdminInventorySuppliersBySupplierIdArchiveResponses = {
     200: {
         success: true;
         data: {
-            id: string;
-            name: string;
-            contactName: string | null;
-            phone: string | null;
-            email: string | null;
-            notes: string | null;
-            status: 'active' | 'archived';
-            version: number;
-            /**
-             * Purchase orders still expected from this supplier
-             */
-            openPurchaseOrders: number;
-            createdAt: string | number;
-            updatedAt: string | number;
+            supplier: SupplierResource;
         };
     };
 };
@@ -56027,20 +55873,7 @@ export type PostApiV1AdminInventorySuppliersBySupplierIdUnarchiveResponses = {
     200: {
         success: true;
         data: {
-            id: string;
-            name: string;
-            contactName: string | null;
-            phone: string | null;
-            email: string | null;
-            notes: string | null;
-            status: 'active' | 'archived';
-            version: number;
-            /**
-             * Purchase orders still expected from this supplier
-             */
-            openPurchaseOrders: number;
-            createdAt: string | number;
-            updatedAt: string | number;
+            supplier: SupplierResource;
         };
     };
 };
@@ -56072,10 +55905,33 @@ export type GetApiV1AdminInventoryPurchaseOrdersResponses = {
                 id: string;
                 number: number;
                 /**
-                 * PO1001
+                 * `PO1001`.
                  */
                 displayNumber: string;
-                status: 'draft' | 'ordered' | 'partially_received' | 'received' | 'cancelled';
+                status: string;
+                expectedOn: string | null;
+                reference: string | null;
+                currency: string;
+                /**
+                 * Units ordered, every line.
+                 */
+                quantity: number;
+                receivedQuantity: number;
+                /**
+                 * Every line's quantity at its unit cost, in minor units.
+                 */
+                subtotalMinor: number;
+                /**
+                 * The subtotal with shipping, other costs and tax, in minor units.
+                 */
+                totalMinor: number;
+                revision: number;
+                orderedAt: string | null;
+                receivedAt: string | null;
+                cancelledAt: string | null;
+                createdAt: string;
+                updatedAt: string;
+                actions: PurchaseOrderActions;
                 supplier: {
                     id: string;
                     name: string;
@@ -56084,30 +55940,6 @@ export type GetApiV1AdminInventoryPurchaseOrdersResponses = {
                     id: string;
                     name: string;
                 };
-                /**
-                 * Expected arrival date (YYYY-MM-DD)
-                 */
-                expectedOn: string | null;
-                reference: string | null;
-                currencyCode: string;
-                lineCount: number;
-                quantity: number;
-                receivedQuantity: number;
-                /**
-                 * Σ quantity × unit cost, major units. Left out without the View product costs permission.
-                 */
-                subtotal?: number;
-                /**
-                 * Subtotal + shipping + other costs + tax. Left out without the View product costs permission. Decimal major units (12.50 means 12.50, not minor units) of the store currency.
-                 */
-                total?: number;
-                revision: number;
-                orderedAt: NullableTimestamp;
-                receivedAt: NullableTimestamp;
-                cancelledAt: NullableTimestamp;
-                createdAt: string | number;
-                updatedAt: string | number;
-                actions: PurchaseOrderActions;
             }>;
             pagination: {
                 page: number;
@@ -56120,75 +55952,6 @@ export type GetApiV1AdminInventoryPurchaseOrdersResponses = {
 };
 
 export type GetApiV1AdminInventoryPurchaseOrdersResponse = GetApiV1AdminInventoryPurchaseOrdersResponses[keyof GetApiV1AdminInventoryPurchaseOrdersResponses];
-
-export type PostApiV1AdminInventoryPurchaseOrdersData = {
-    body: {
-        supplierId?: string | null;
-        destinationLocationId?: string;
-        expectedOn?: string | null;
-        reference?: string | null;
-        notes?: string | null;
-        /**
-         * Decimal major units (12.50 means 12.50, not minor units) of the store currency.
-         */
-        shipping?: number;
-        /**
-         * Decimal major units (12.50 means 12.50, not minor units) of the store currency.
-         */
-        otherCosts?: number;
-        /**
-         * Decimal major units (12.50 means 12.50, not minor units) of the store currency.
-         */
-        tax?: number;
-        lines?: Array<{
-            variantId: string;
-            quantity: number;
-            /**
-             * Decimal major units (12.50 means 12.50, not minor units) of the store currency.
-             */
-            unitCost: number;
-        }>;
-    };
-    path?: never;
-    query?: never;
-    url: '/api/v1/admin/inventory/purchase-orders';
-};
-
-export type PostApiV1AdminInventoryPurchaseOrdersErrors = {
-    /**
-     * Validation error
-     */
-    400: ErrorResponse;
-    /**
-     * Not found
-     */
-    404: ErrorResponse;
-    /**
-     * The request body is larger than this operation takes (`payload_too_large`, `details.maxBytes`)
-     */
-    413: {
-        success: false;
-        error: {
-            code: string;
-            message: string;
-            details?: unknown;
-        };
-    };
-};
-
-export type PostApiV1AdminInventoryPurchaseOrdersError = PostApiV1AdminInventoryPurchaseOrdersErrors[keyof PostApiV1AdminInventoryPurchaseOrdersErrors];
-
-export type PostApiV1AdminInventoryPurchaseOrdersResponses = {
-    /**
-     * Draft created
-     */
-    200: {
-        success: true;
-        data: PurchaseOrder;
-    };
-};
-
-export type PostApiV1AdminInventoryPurchaseOrdersResponse = PostApiV1AdminInventoryPurchaseOrdersResponses[keyof PostApiV1AdminInventoryPurchaseOrdersResponses];
 
 export type DeleteApiV1AdminInventoryPurchaseOrdersByPurchaseOrderIdData = {
     body?: never;
@@ -56228,312 +55991,6 @@ export type DeleteApiV1AdminInventoryPurchaseOrdersByPurchaseOrderIdResponses = 
 };
 
 export type DeleteApiV1AdminInventoryPurchaseOrdersByPurchaseOrderIdResponse = DeleteApiV1AdminInventoryPurchaseOrdersByPurchaseOrderIdResponses[keyof DeleteApiV1AdminInventoryPurchaseOrdersByPurchaseOrderIdResponses];
-
-export type GetApiV1AdminInventoryPurchaseOrdersByPurchaseOrderIdData = {
-    body?: never;
-    path: {
-        purchaseOrderId: string;
-    };
-    query?: never;
-    url: '/api/v1/admin/inventory/purchase-orders/{purchaseOrderId}';
-};
-
-export type GetApiV1AdminInventoryPurchaseOrdersByPurchaseOrderIdErrors = {
-    /**
-     * Not found
-     */
-    404: ErrorResponse;
-};
-
-export type GetApiV1AdminInventoryPurchaseOrdersByPurchaseOrderIdError = GetApiV1AdminInventoryPurchaseOrdersByPurchaseOrderIdErrors[keyof GetApiV1AdminInventoryPurchaseOrdersByPurchaseOrderIdErrors];
-
-export type GetApiV1AdminInventoryPurchaseOrdersByPurchaseOrderIdResponses = {
-    /**
-     * Purchase order
-     */
-    200: {
-        success: true;
-        data: PurchaseOrder;
-    };
-};
-
-export type GetApiV1AdminInventoryPurchaseOrdersByPurchaseOrderIdResponse = GetApiV1AdminInventoryPurchaseOrdersByPurchaseOrderIdResponses[keyof GetApiV1AdminInventoryPurchaseOrdersByPurchaseOrderIdResponses];
-
-export type PutApiV1AdminInventoryPurchaseOrdersByPurchaseOrderIdData = {
-    body: {
-        supplierId?: string | null;
-        destinationLocationId?: string;
-        expectedOn?: string | null;
-        reference?: string | null;
-        notes?: string | null;
-        /**
-         * Decimal major units (12.50 means 12.50, not minor units) of the store currency.
-         */
-        shipping?: number;
-        /**
-         * Decimal major units (12.50 means 12.50, not minor units) of the store currency.
-         */
-        otherCosts?: number;
-        /**
-         * Decimal major units (12.50 means 12.50, not minor units) of the store currency.
-         */
-        tax?: number;
-        lines?: Array<{
-            variantId: string;
-            quantity: number;
-            /**
-             * Decimal major units (12.50 means 12.50, not minor units) of the store currency.
-             */
-            unitCost: number;
-        }>;
-        expectedRevision: number;
-    };
-    path: {
-        purchaseOrderId: string;
-    };
-    query?: never;
-    url: '/api/v1/admin/inventory/purchase-orders/{purchaseOrderId}';
-};
-
-export type PutApiV1AdminInventoryPurchaseOrdersByPurchaseOrderIdErrors = {
-    /**
-     * Validation error
-     */
-    400: ErrorResponse;
-    /**
-     * Not found
-     */
-    404: ErrorResponse;
-    /**
-     * Conflict
-     */
-    409: ErrorResponse;
-    /**
-     * The request body is larger than this operation takes (`payload_too_large`, `details.maxBytes`)
-     */
-    413: {
-        success: false;
-        error: {
-            code: string;
-            message: string;
-            details?: unknown;
-        };
-    };
-};
-
-export type PutApiV1AdminInventoryPurchaseOrdersByPurchaseOrderIdError = PutApiV1AdminInventoryPurchaseOrdersByPurchaseOrderIdErrors[keyof PutApiV1AdminInventoryPurchaseOrdersByPurchaseOrderIdErrors];
-
-export type PutApiV1AdminInventoryPurchaseOrdersByPurchaseOrderIdResponses = {
-    /**
-     * Purchase order saved
-     */
-    200: {
-        success: true;
-        data: PurchaseOrder;
-    };
-};
-
-export type PutApiV1AdminInventoryPurchaseOrdersByPurchaseOrderIdResponse = PutApiV1AdminInventoryPurchaseOrdersByPurchaseOrderIdResponses[keyof PutApiV1AdminInventoryPurchaseOrdersByPurchaseOrderIdResponses];
-
-export type PostApiV1AdminInventoryPurchaseOrdersByPurchaseOrderIdOrderData = {
-    body: {
-        /**
-         * The document's current revision
-         */
-        expectedRevision: number;
-    };
-    path: {
-        purchaseOrderId: string;
-    };
-    query?: never;
-    url: '/api/v1/admin/inventory/purchase-orders/{purchaseOrderId}/order';
-};
-
-export type PostApiV1AdminInventoryPurchaseOrdersByPurchaseOrderIdOrderErrors = {
-    /**
-     * Validation error
-     */
-    400: ErrorResponse;
-    /**
-     * Not found
-     */
-    404: ErrorResponse;
-    /**
-     * Conflict
-     */
-    409: ErrorResponse;
-    /**
-     * The request body is larger than this operation takes (`payload_too_large`, `details.maxBytes`)
-     */
-    413: {
-        success: false;
-        error: {
-            code: string;
-            message: string;
-            details?: unknown;
-        };
-    };
-};
-
-export type PostApiV1AdminInventoryPurchaseOrdersByPurchaseOrderIdOrderError = PostApiV1AdminInventoryPurchaseOrdersByPurchaseOrderIdOrderErrors[keyof PostApiV1AdminInventoryPurchaseOrdersByPurchaseOrderIdOrderErrors];
-
-export type PostApiV1AdminInventoryPurchaseOrdersByPurchaseOrderIdOrderResponses = {
-    /**
-     * Purchase order ordered
-     */
-    200: {
-        success: true;
-        data: PurchaseOrder;
-    };
-};
-
-export type PostApiV1AdminInventoryPurchaseOrdersByPurchaseOrderIdOrderResponse = PostApiV1AdminInventoryPurchaseOrdersByPurchaseOrderIdOrderResponses[keyof PostApiV1AdminInventoryPurchaseOrdersByPurchaseOrderIdOrderResponses];
-
-export type PostApiV1AdminInventoryPurchaseOrdersByPurchaseOrderIdReceiveData = {
-    body: {
-        operationKey?: string;
-        lines: Array<{
-            lineId: string;
-            quantity: number;
-        }>;
-        updateCost?: boolean;
-        /**
-         * The revision the units were counted against. A receipt someone else booked since refuses with 409; omit to book whatever happened since.
-         */
-        expectedRevision?: number;
-    };
-    headers?: {
-        /**
-         * Retry key for this stock command. May replace body.operationKey; if both are sent they must match.
-         */
-        'idempotency-key'?: string;
-    };
-    path: {
-        purchaseOrderId: string;
-    };
-    query?: never;
-    url: '/api/v1/admin/inventory/purchase-orders/{purchaseOrderId}/receive';
-};
-
-export type PostApiV1AdminInventoryPurchaseOrdersByPurchaseOrderIdReceiveErrors = {
-    /**
-     * Validation error
-     */
-    400: ErrorResponse;
-    /**
-     * Not found
-     */
-    404: ErrorResponse;
-    /**
-     * Conflict
-     */
-    409: ErrorResponse;
-    /**
-     * The request body is larger than this operation takes (`payload_too_large`, `details.maxBytes`)
-     */
-    413: {
-        success: false;
-        error: {
-            code: string;
-            message: string;
-            details?: unknown;
-        };
-    };
-};
-
-export type PostApiV1AdminInventoryPurchaseOrdersByPurchaseOrderIdReceiveError = PostApiV1AdminInventoryPurchaseOrdersByPurchaseOrderIdReceiveErrors[keyof PostApiV1AdminInventoryPurchaseOrdersByPurchaseOrderIdReceiveErrors];
-
-export type PostApiV1AdminInventoryPurchaseOrdersByPurchaseOrderIdReceiveResponses = {
-    /**
-     * Stock received
-     */
-    200: {
-        success: true;
-        data: {
-            purchaseOrderId: string;
-            displayNumber: string;
-            status: 'draft' | 'ordered' | 'partially_received' | 'received' | 'cancelled';
-            revision: number;
-            locationId: string;
-            costUpdated: boolean;
-            lines: Array<{
-                lineId: string;
-                variantId: string;
-                sku: string;
-                quantity: number;
-                movementId: string;
-                /**
-                 * Unit cost received. Left out without the View product costs permission. Decimal major units (12.50 means 12.50, not minor units) of the store currency.
-                 */
-                unitCost?: number;
-                /**
-                 * The SKU's unit cost before the receipt. Left out without the View product costs permission. Decimal major units (12.50 means 12.50, not minor units) of the store currency.
-                 */
-                costBefore?: number | null;
-                /**
-                 * The SKU's unit cost after the receipt. Left out without the View product costs permission. Decimal major units (12.50 means 12.50, not minor units) of the store currency.
-                 */
-                costAfter?: number | null;
-                /**
-                 * The SKU's on-hand across every location after the receipt
-                 */
-                stockAfter: number;
-            }>;
-        };
-    };
-};
-
-export type PostApiV1AdminInventoryPurchaseOrdersByPurchaseOrderIdReceiveResponse = PostApiV1AdminInventoryPurchaseOrdersByPurchaseOrderIdReceiveResponses[keyof PostApiV1AdminInventoryPurchaseOrdersByPurchaseOrderIdReceiveResponses];
-
-export type PostApiV1AdminInventoryPurchaseOrdersByPurchaseOrderIdCancelData = {
-    body: {
-        /**
-         * The document's current revision
-         */
-        expectedRevision: number;
-    };
-    path: {
-        purchaseOrderId: string;
-    };
-    query?: never;
-    url: '/api/v1/admin/inventory/purchase-orders/{purchaseOrderId}/cancel';
-};
-
-export type PostApiV1AdminInventoryPurchaseOrdersByPurchaseOrderIdCancelErrors = {
-    /**
-     * Not found
-     */
-    404: ErrorResponse;
-    /**
-     * Conflict
-     */
-    409: ErrorResponse;
-    /**
-     * The request body is larger than this operation takes (`payload_too_large`, `details.maxBytes`)
-     */
-    413: {
-        success: false;
-        error: {
-            code: string;
-            message: string;
-            details?: unknown;
-        };
-    };
-};
-
-export type PostApiV1AdminInventoryPurchaseOrdersByPurchaseOrderIdCancelError = PostApiV1AdminInventoryPurchaseOrdersByPurchaseOrderIdCancelErrors[keyof PostApiV1AdminInventoryPurchaseOrdersByPurchaseOrderIdCancelErrors];
-
-export type PostApiV1AdminInventoryPurchaseOrdersByPurchaseOrderIdCancelResponses = {
-    /**
-     * Purchase order cancelled
-     */
-    200: {
-        success: true;
-        data: PurchaseOrder;
-    };
-};
-
-export type PostApiV1AdminInventoryPurchaseOrdersByPurchaseOrderIdCancelResponse = PostApiV1AdminInventoryPurchaseOrdersByPurchaseOrderIdCancelResponses[keyof PostApiV1AdminInventoryPurchaseOrdersByPurchaseOrderIdCancelResponses];
 
 export type GetApiV1AdminInventoryPurchaseOrdersByPurchaseOrderIdExportData = {
     body?: never;
@@ -56586,10 +56043,29 @@ export type GetApiV1AdminInventoryTransfersResponses = {
                 id: string;
                 number: number;
                 /**
-                 * T1001
+                 * `T1001`.
                  */
                 displayNumber: string;
-                status: 'draft' | 'in_transit' | 'partially_received' | 'received' | 'cancelled';
+                status: string;
+                expectedOn: string | null;
+                reference: string | null;
+                /**
+                 * Units on the transfer, every line.
+                 */
+                quantity: number;
+                receivedQuantity: number;
+                returnedQuantity: number;
+                /**
+                 * Shipped, not yet received or returned: out of both locations and of stock.
+                 */
+                inTransitQuantity: number;
+                revision: number;
+                shippedAt: string | null;
+                receivedAt: string | null;
+                cancelledAt: string | null;
+                createdAt: string;
+                updatedAt: string;
+                actions: InventoryTransferActions;
                 origin: {
                     id: string;
                     name: string;
@@ -56598,23 +56074,6 @@ export type GetApiV1AdminInventoryTransfersResponses = {
                     id: string;
                     name: string;
                 };
-                expectedOn: string | null;
-                reference: string | null;
-                lineCount: number;
-                quantity: number;
-                receivedQuantity: number;
-                returnedQuantity: number;
-                /**
-                 * Shipped, not yet received or returned: out of both locations and of stock
-                 */
-                inTransitQuantity: number;
-                revision: number;
-                shippedAt: NullableTimestamp;
-                receivedAt: NullableTimestamp;
-                cancelledAt: NullableTimestamp;
-                createdAt: string | number;
-                updatedAt: string | number;
-                actions: InventoryTransferActions;
             }>;
             pagination: {
                 page: number;
@@ -56627,59 +56086,6 @@ export type GetApiV1AdminInventoryTransfersResponses = {
 };
 
 export type GetApiV1AdminInventoryTransfersResponse = GetApiV1AdminInventoryTransfersResponses[keyof GetApiV1AdminInventoryTransfersResponses];
-
-export type PostApiV1AdminInventoryTransfersData = {
-    body: {
-        originLocationId: string;
-        destinationLocationId: string;
-        expectedOn?: string | null;
-        reference?: string | null;
-        notes?: string | null;
-        lines?: Array<{
-            variantId: string;
-            quantity: number;
-        }>;
-    };
-    path?: never;
-    query?: never;
-    url: '/api/v1/admin/inventory/transfers';
-};
-
-export type PostApiV1AdminInventoryTransfersErrors = {
-    /**
-     * Validation error
-     */
-    400: ErrorResponse;
-    /**
-     * Not found
-     */
-    404: ErrorResponse;
-    /**
-     * The request body is larger than this operation takes (`payload_too_large`, `details.maxBytes`)
-     */
-    413: {
-        success: false;
-        error: {
-            code: string;
-            message: string;
-            details?: unknown;
-        };
-    };
-};
-
-export type PostApiV1AdminInventoryTransfersError = PostApiV1AdminInventoryTransfersErrors[keyof PostApiV1AdminInventoryTransfersErrors];
-
-export type PostApiV1AdminInventoryTransfersResponses = {
-    /**
-     * Draft created
-     */
-    200: {
-        success: true;
-        data: InventoryTransfer;
-    };
-};
-
-export type PostApiV1AdminInventoryTransfersResponse = PostApiV1AdminInventoryTransfersResponses[keyof PostApiV1AdminInventoryTransfersResponses];
 
 export type DeleteApiV1AdminInventoryTransfersByTransferIdData = {
     body?: never;
@@ -56719,328 +56125,6 @@ export type DeleteApiV1AdminInventoryTransfersByTransferIdResponses = {
 };
 
 export type DeleteApiV1AdminInventoryTransfersByTransferIdResponse = DeleteApiV1AdminInventoryTransfersByTransferIdResponses[keyof DeleteApiV1AdminInventoryTransfersByTransferIdResponses];
-
-export type GetApiV1AdminInventoryTransfersByTransferIdData = {
-    body?: never;
-    path: {
-        transferId: string;
-    };
-    query?: never;
-    url: '/api/v1/admin/inventory/transfers/{transferId}';
-};
-
-export type GetApiV1AdminInventoryTransfersByTransferIdErrors = {
-    /**
-     * Not found
-     */
-    404: ErrorResponse;
-};
-
-export type GetApiV1AdminInventoryTransfersByTransferIdError = GetApiV1AdminInventoryTransfersByTransferIdErrors[keyof GetApiV1AdminInventoryTransfersByTransferIdErrors];
-
-export type GetApiV1AdminInventoryTransfersByTransferIdResponses = {
-    /**
-     * Transfer
-     */
-    200: {
-        success: true;
-        data: InventoryTransfer;
-    };
-};
-
-export type GetApiV1AdminInventoryTransfersByTransferIdResponse = GetApiV1AdminInventoryTransfersByTransferIdResponses[keyof GetApiV1AdminInventoryTransfersByTransferIdResponses];
-
-export type PutApiV1AdminInventoryTransfersByTransferIdData = {
-    body: {
-        originLocationId?: string;
-        destinationLocationId?: string;
-        expectedOn?: string | null;
-        reference?: string | null;
-        notes?: string | null;
-        lines?: Array<{
-            variantId: string;
-            quantity: number;
-        }>;
-        expectedRevision: number;
-    };
-    path: {
-        transferId: string;
-    };
-    query?: never;
-    url: '/api/v1/admin/inventory/transfers/{transferId}';
-};
-
-export type PutApiV1AdminInventoryTransfersByTransferIdErrors = {
-    /**
-     * Validation error
-     */
-    400: ErrorResponse;
-    /**
-     * Not found
-     */
-    404: ErrorResponse;
-    /**
-     * Conflict
-     */
-    409: ErrorResponse;
-    /**
-     * The request body is larger than this operation takes (`payload_too_large`, `details.maxBytes`)
-     */
-    413: {
-        success: false;
-        error: {
-            code: string;
-            message: string;
-            details?: unknown;
-        };
-    };
-};
-
-export type PutApiV1AdminInventoryTransfersByTransferIdError = PutApiV1AdminInventoryTransfersByTransferIdErrors[keyof PutApiV1AdminInventoryTransfersByTransferIdErrors];
-
-export type PutApiV1AdminInventoryTransfersByTransferIdResponses = {
-    /**
-     * Transfer saved
-     */
-    200: {
-        success: true;
-        data: InventoryTransfer;
-    };
-};
-
-export type PutApiV1AdminInventoryTransfersByTransferIdResponse = PutApiV1AdminInventoryTransfersByTransferIdResponses[keyof PutApiV1AdminInventoryTransfersByTransferIdResponses];
-
-export type PostApiV1AdminInventoryTransfersByTransferIdShipData = {
-    body: {
-        operationKey?: string;
-        /**
-         * The document's current revision
-         */
-        expectedRevision: number;
-    };
-    headers?: {
-        /**
-         * Retry key for this stock command. May replace body.operationKey; if both are sent they must match.
-         */
-        'idempotency-key'?: string;
-    };
-    path: {
-        transferId: string;
-    };
-    query?: never;
-    url: '/api/v1/admin/inventory/transfers/{transferId}/ship';
-};
-
-export type PostApiV1AdminInventoryTransfersByTransferIdShipErrors = {
-    /**
-     * Validation error
-     */
-    400: ErrorResponse;
-    /**
-     * Not found
-     */
-    404: ErrorResponse;
-    /**
-     * Conflict
-     */
-    409: ErrorResponse;
-    /**
-     * The request body is larger than this operation takes (`payload_too_large`, `details.maxBytes`)
-     */
-    413: {
-        success: false;
-        error: {
-            code: string;
-            message: string;
-            details?: unknown;
-        };
-    };
-};
-
-export type PostApiV1AdminInventoryTransfersByTransferIdShipError = PostApiV1AdminInventoryTransfersByTransferIdShipErrors[keyof PostApiV1AdminInventoryTransfersByTransferIdShipErrors];
-
-export type PostApiV1AdminInventoryTransfersByTransferIdShipResponses = {
-    /**
-     * Transfer shipped
-     */
-    200: {
-        success: true;
-        data: {
-            transferId: string;
-            displayNumber: string;
-            kind: 'ship' | 'receive' | 'return';
-            status: 'draft' | 'in_transit' | 'partially_received' | 'received' | 'cancelled';
-            revision: number;
-            locationId: string | null;
-            lines: Array<{
-                lineId: string;
-                variantId: string;
-                sku: string;
-                quantity: number;
-                movementId: string;
-                stockAfter: number;
-            }>;
-        };
-    };
-};
-
-export type PostApiV1AdminInventoryTransfersByTransferIdShipResponse = PostApiV1AdminInventoryTransfersByTransferIdShipResponses[keyof PostApiV1AdminInventoryTransfersByTransferIdShipResponses];
-
-export type PostApiV1AdminInventoryTransfersByTransferIdReceiveData = {
-    body: {
-        operationKey?: string;
-        lines: Array<{
-            lineId: string;
-            quantity: number;
-        }>;
-        /**
-         * The revision the units were counted against. A receipt someone else booked since refuses with 409; omit to book whatever happened since.
-         */
-        expectedRevision?: number;
-    };
-    headers?: {
-        /**
-         * Retry key for this stock command. May replace body.operationKey; if both are sent they must match.
-         */
-        'idempotency-key'?: string;
-    };
-    path: {
-        transferId: string;
-    };
-    query?: never;
-    url: '/api/v1/admin/inventory/transfers/{transferId}/receive';
-};
-
-export type PostApiV1AdminInventoryTransfersByTransferIdReceiveErrors = {
-    /**
-     * Validation error
-     */
-    400: ErrorResponse;
-    /**
-     * Not found
-     */
-    404: ErrorResponse;
-    /**
-     * Conflict
-     */
-    409: ErrorResponse;
-    /**
-     * The request body is larger than this operation takes (`payload_too_large`, `details.maxBytes`)
-     */
-    413: {
-        success: false;
-        error: {
-            code: string;
-            message: string;
-            details?: unknown;
-        };
-    };
-};
-
-export type PostApiV1AdminInventoryTransfersByTransferIdReceiveError = PostApiV1AdminInventoryTransfersByTransferIdReceiveErrors[keyof PostApiV1AdminInventoryTransfersByTransferIdReceiveErrors];
-
-export type PostApiV1AdminInventoryTransfersByTransferIdReceiveResponses = {
-    /**
-     * Units received
-     */
-    200: {
-        success: true;
-        data: {
-            transferId: string;
-            displayNumber: string;
-            kind: 'ship' | 'receive' | 'return';
-            status: 'draft' | 'in_transit' | 'partially_received' | 'received' | 'cancelled';
-            revision: number;
-            locationId: string | null;
-            lines: Array<{
-                lineId: string;
-                variantId: string;
-                sku: string;
-                quantity: number;
-                movementId: string;
-                stockAfter: number;
-            }>;
-        };
-    };
-};
-
-export type PostApiV1AdminInventoryTransfersByTransferIdReceiveResponse = PostApiV1AdminInventoryTransfersByTransferIdReceiveResponses[keyof PostApiV1AdminInventoryTransfersByTransferIdReceiveResponses];
-
-export type PostApiV1AdminInventoryTransfersByTransferIdCancelData = {
-    body: {
-        operationKey?: string;
-        /**
-         * The document's current revision
-         */
-        expectedRevision: number;
-    };
-    headers?: {
-        /**
-         * Retry key for this stock command. May replace body.operationKey; if both are sent they must match.
-         */
-        'idempotency-key'?: string;
-    };
-    path: {
-        transferId: string;
-    };
-    query?: never;
-    url: '/api/v1/admin/inventory/transfers/{transferId}/cancel';
-};
-
-export type PostApiV1AdminInventoryTransfersByTransferIdCancelErrors = {
-    /**
-     * Validation error
-     */
-    400: ErrorResponse;
-    /**
-     * Not found
-     */
-    404: ErrorResponse;
-    /**
-     * Conflict
-     */
-    409: ErrorResponse;
-    /**
-     * The request body is larger than this operation takes (`payload_too_large`, `details.maxBytes`)
-     */
-    413: {
-        success: false;
-        error: {
-            code: string;
-            message: string;
-            details?: unknown;
-        };
-    };
-};
-
-export type PostApiV1AdminInventoryTransfersByTransferIdCancelError = PostApiV1AdminInventoryTransfersByTransferIdCancelErrors[keyof PostApiV1AdminInventoryTransfersByTransferIdCancelErrors];
-
-export type PostApiV1AdminInventoryTransfersByTransferIdCancelResponses = {
-    /**
-     * Transfer cancelled
-     */
-    200: {
-        success: true;
-        data: {
-            transferId: string;
-            displayNumber: string;
-            kind: 'ship' | 'receive' | 'return';
-            status: 'draft' | 'in_transit' | 'partially_received' | 'received' | 'cancelled';
-            revision: number;
-            locationId: string | null;
-            lines: Array<{
-                lineId: string;
-                variantId: string;
-                sku: string;
-                quantity: number;
-                movementId: string;
-                stockAfter: number;
-            }>;
-        };
-    };
-};
-
-export type PostApiV1AdminInventoryTransfersByTransferIdCancelResponse = PostApiV1AdminInventoryTransfersByTransferIdCancelResponses[keyof PostApiV1AdminInventoryTransfersByTransferIdCancelResponses];
 
 export type GetApiV1AdminInventoryData = {
     body?: never;
@@ -92589,1394 +91673,14 @@ export type GetApiV1AdminTaxesResponses = {
     200: {
         success: true;
         data: {
-            settings: {
-                id: 'default';
-                enabled: boolean;
-                taxShipping: boolean;
-                defaultTaxClassId: string | null;
-                shippingTaxClassId: string | null;
-                displayLabel: string;
-                providerId: string;
-                version: number;
-                createdAt: string | number | null;
-                updatedAt: string | number | null;
-            };
-            classes: Array<{
-                id: string;
-                name: string;
-                description: string | null;
-                isExempt: boolean;
-                version: number;
-                createdAt: string | number | null;
-                updatedAt: string | number | null;
-                deletedAt: string | number | null;
-            }>;
-            regions: Array<{
-                id: string;
-                countryCode: string;
-                /**
-                 * `country` is where the store collects tax; the others are regions of it.
-                 */
-                kind: 'country' | 'admin_area' | 'postal_prefix' | 'place';
-                adminArea: string | null;
-                postalPrefix: string | null;
-                placeType: 'city' | 'zone' | 'area' | null;
-                placeId: string | null;
-                placeName: string | null;
-                /**
-                 * A country's tax provider; null uses the store-wide one.
-                 */
-                providerId: string | null;
-                rateCount: number;
-                version: number;
-                createdAt: string | number | null;
-                updatedAt: string | number | null;
-            }>;
-            rates: Array<{
-                id: string;
-                taxClassId: string;
-                /**
-                 * The region the rate applies in.
-                 */
-                taxRegionId: string;
-                name: string;
-                rateBps: number;
-                priority: number;
-                isCompound: boolean;
-                /**
-                 * Applies with the broader regions' rates of its class instead of replacing them.
-                 */
-                combinable: boolean;
-                isActive: boolean;
-                version: number;
-                createdAt: string | number | null;
-                updatedAt: string | number | null;
-            }>;
-            jurisdictions: Array<{
-                id: string;
-                name: string;
-                type: 'city' | 'zone' | 'area';
-                parentId: string | null;
-            }>;
+            taxSettings: TaxSettingsResource;
+            taxClasses: Array<TaxClassResource>;
+            taxRegions: Array<TaxRegionResource>;
         };
     };
 };
 
 export type GetApiV1AdminTaxesResponse = GetApiV1AdminTaxesResponses[keyof GetApiV1AdminTaxesResponses];
-
-export type GetApiV1AdminTaxesSettingsData = {
-    body?: never;
-    path?: never;
-    query?: never;
-    url: '/api/v1/admin/taxes/settings';
-};
-
-export type GetApiV1AdminTaxesSettingsErrors = {
-    /**
-     * Validation error
-     */
-    400: ErrorResponse;
-    /**
-     * Unauthorized
-     */
-    401: ErrorResponse;
-    /**
-     * Forbidden
-     */
-    403: ErrorResponse;
-    /**
-     * Not found
-     */
-    404: ErrorResponse;
-    /**
-     * Rate limit exceeded
-     */
-    429: ErrorResponse;
-    /**
-     * Server error
-     */
-    500: ErrorResponse;
-};
-
-export type GetApiV1AdminTaxesSettingsError = GetApiV1AdminTaxesSettingsErrors[keyof GetApiV1AdminTaxesSettingsErrors];
-
-export type GetApiV1AdminTaxesSettingsResponses = {
-    /**
-     * Tax settings
-     */
-    200: {
-        success: true;
-        data: {
-            settings: {
-                id: 'default';
-                enabled: boolean;
-                taxShipping: boolean;
-                defaultTaxClassId: string | null;
-                shippingTaxClassId: string | null;
-                displayLabel: string;
-                providerId: string;
-                version: number;
-                createdAt: string | number | null;
-                updatedAt: string | number | null;
-            };
-        };
-    };
-};
-
-export type GetApiV1AdminTaxesSettingsResponse = GetApiV1AdminTaxesSettingsResponses[keyof GetApiV1AdminTaxesSettingsResponses];
-
-export type PutApiV1AdminTaxesSettingsData = {
-    body: {
-        expectedVersion: number;
-        enabled: boolean;
-        taxShipping: boolean;
-        defaultTaxClassId: string | null;
-        shippingTaxClassId: string | null;
-        displayLabel: string;
-        /**
-         * The store-wide tax provider; omitted keeps the saved one.
-         */
-        providerId?: string;
-    };
-    path?: never;
-    query?: never;
-    url: '/api/v1/admin/taxes/settings';
-};
-
-export type PutApiV1AdminTaxesSettingsErrors = {
-    /**
-     * Validation error
-     */
-    400: ErrorResponse;
-    /**
-     * Unauthorized
-     */
-    401: ErrorResponse;
-    /**
-     * Forbidden
-     */
-    403: ErrorResponse;
-    /**
-     * Conflict
-     */
-    409: ErrorResponse;
-    /**
-     * The request body is larger than this operation takes (`payload_too_large`, `details.maxBytes`)
-     */
-    413: {
-        success: false;
-        error: {
-            code: string;
-            message: string;
-            details?: unknown;
-        };
-    };
-};
-
-export type PutApiV1AdminTaxesSettingsError = PutApiV1AdminTaxesSettingsErrors[keyof PutApiV1AdminTaxesSettingsErrors];
-
-export type PutApiV1AdminTaxesSettingsResponses = {
-    /**
-     * Tax settings updated
-     */
-    200: {
-        success: true;
-        data: {
-            settings: {
-                id: 'default';
-                enabled: boolean;
-                taxShipping: boolean;
-                defaultTaxClassId: string | null;
-                shippingTaxClassId: string | null;
-                displayLabel: string;
-                providerId: string;
-                version: number;
-                createdAt: string | number | null;
-                updatedAt: string | number | null;
-            };
-        };
-    };
-};
-
-export type PutApiV1AdminTaxesSettingsResponse = PutApiV1AdminTaxesSettingsResponses[keyof PutApiV1AdminTaxesSettingsResponses];
-
-export type GetApiV1AdminTaxesClassesData = {
-    body?: never;
-    path?: never;
-    query?: {
-        page?: number;
-        limit?: number;
-        search?: string;
-    };
-    url: '/api/v1/admin/taxes/classes';
-};
-
-export type GetApiV1AdminTaxesClassesErrors = {
-    /**
-     * Validation error
-     */
-    400: ErrorResponse;
-    /**
-     * Unauthorized
-     */
-    401: ErrorResponse;
-    /**
-     * Forbidden
-     */
-    403: ErrorResponse;
-    /**
-     * Not found
-     */
-    404: ErrorResponse;
-    /**
-     * Rate limit exceeded
-     */
-    429: ErrorResponse;
-    /**
-     * Server error
-     */
-    500: ErrorResponse;
-};
-
-export type GetApiV1AdminTaxesClassesError = GetApiV1AdminTaxesClassesErrors[keyof GetApiV1AdminTaxesClassesErrors];
-
-export type GetApiV1AdminTaxesClassesResponses = {
-    /**
-     * Tax classes
-     */
-    200: {
-        success: true;
-        data: {
-            items: Array<{
-                id: string;
-                name: string;
-                description: string | null;
-                isExempt: boolean;
-                version: number;
-                createdAt: string | number | null;
-                updatedAt: string | number | null;
-                deletedAt: string | number | null;
-            }>;
-            total: number;
-            page: number;
-            limit: number;
-        };
-    };
-};
-
-export type GetApiV1AdminTaxesClassesResponse = GetApiV1AdminTaxesClassesResponses[keyof GetApiV1AdminTaxesClassesResponses];
-
-export type PostApiV1AdminTaxesClassesData = {
-    body: {
-        name: string;
-        description?: string | null;
-        isExempt?: boolean;
-    };
-    path?: never;
-    query?: never;
-    url: '/api/v1/admin/taxes/classes';
-};
-
-export type PostApiV1AdminTaxesClassesErrors = {
-    /**
-     * Validation error
-     */
-    400: ErrorResponse;
-    /**
-     * Unauthorized
-     */
-    401: ErrorResponse;
-    /**
-     * Forbidden
-     */
-    403: ErrorResponse;
-    /**
-     * Conflict
-     */
-    409: ErrorResponse;
-    /**
-     * The request body is larger than this operation takes (`payload_too_large`, `details.maxBytes`)
-     */
-    413: {
-        success: false;
-        error: {
-            code: string;
-            message: string;
-            details?: unknown;
-        };
-    };
-};
-
-export type PostApiV1AdminTaxesClassesError = PostApiV1AdminTaxesClassesErrors[keyof PostApiV1AdminTaxesClassesErrors];
-
-export type PostApiV1AdminTaxesClassesResponses = {
-    /**
-     * Tax class created
-     */
-    201: {
-        success: true;
-        data: {
-            taxClass: {
-                id: string;
-                name: string;
-                description: string | null;
-                isExempt: boolean;
-                version: number;
-                createdAt: string | number | null;
-                updatedAt: string | number | null;
-                deletedAt: string | number | null;
-            };
-        };
-    };
-};
-
-export type PostApiV1AdminTaxesClassesResponse = PostApiV1AdminTaxesClassesResponses[keyof PostApiV1AdminTaxesClassesResponses];
-
-export type DeleteApiV1AdminTaxesClassesByIdData = {
-    body?: never;
-    path: {
-        id: string;
-    };
-    query: {
-        expectedVersion: number;
-    };
-    url: '/api/v1/admin/taxes/classes/{id}';
-};
-
-export type DeleteApiV1AdminTaxesClassesByIdErrors = {
-    /**
-     * Unauthorized
-     */
-    401: ErrorResponse;
-    /**
-     * Forbidden
-     */
-    403: ErrorResponse;
-    /**
-     * Not found
-     */
-    404: ErrorResponse;
-    /**
-     * Conflict
-     */
-    409: ErrorResponse;
-};
-
-export type DeleteApiV1AdminTaxesClassesByIdError = DeleteApiV1AdminTaxesClassesByIdErrors[keyof DeleteApiV1AdminTaxesClassesByIdErrors];
-
-export type DeleteApiV1AdminTaxesClassesByIdResponses = {
-    /**
-     * Tax class deleted
-     */
-    200: {
-        success: true;
-        data: {
-            taxClass: {
-                id: string;
-                name: string;
-                description: string | null;
-                isExempt: boolean;
-                version: number;
-                createdAt: string | number | null;
-                updatedAt: string | number | null;
-                deletedAt: string | number | null;
-            };
-        };
-    };
-};
-
-export type DeleteApiV1AdminTaxesClassesByIdResponse = DeleteApiV1AdminTaxesClassesByIdResponses[keyof DeleteApiV1AdminTaxesClassesByIdResponses];
-
-export type PutApiV1AdminTaxesClassesByIdData = {
-    body: {
-        expectedVersion: number;
-        name: string;
-        description?: string | null;
-        isExempt?: boolean;
-    };
-    path: {
-        id: string;
-    };
-    query?: never;
-    url: '/api/v1/admin/taxes/classes/{id}';
-};
-
-export type PutApiV1AdminTaxesClassesByIdErrors = {
-    /**
-     * Validation error
-     */
-    400: ErrorResponse;
-    /**
-     * Unauthorized
-     */
-    401: ErrorResponse;
-    /**
-     * Forbidden
-     */
-    403: ErrorResponse;
-    /**
-     * Not found
-     */
-    404: ErrorResponse;
-    /**
-     * Conflict
-     */
-    409: ErrorResponse;
-    /**
-     * The request body is larger than this operation takes (`payload_too_large`, `details.maxBytes`)
-     */
-    413: {
-        success: false;
-        error: {
-            code: string;
-            message: string;
-            details?: unknown;
-        };
-    };
-};
-
-export type PutApiV1AdminTaxesClassesByIdError = PutApiV1AdminTaxesClassesByIdErrors[keyof PutApiV1AdminTaxesClassesByIdErrors];
-
-export type PutApiV1AdminTaxesClassesByIdResponses = {
-    /**
-     * Tax class updated
-     */
-    200: {
-        success: true;
-        data: {
-            taxClass: {
-                id: string;
-                name: string;
-                description: string | null;
-                isExempt: boolean;
-                version: number;
-                createdAt: string | number | null;
-                updatedAt: string | number | null;
-                deletedAt: string | number | null;
-            };
-        };
-    };
-};
-
-export type PutApiV1AdminTaxesClassesByIdResponse = PutApiV1AdminTaxesClassesByIdResponses[keyof PutApiV1AdminTaxesClassesByIdResponses];
-
-export type GetApiV1AdminTaxesRatesData = {
-    body?: never;
-    path?: never;
-    query?: {
-        page?: number;
-        limit?: number;
-        search?: string;
-        taxClassId?: string;
-        taxRegionId?: string;
-    };
-    url: '/api/v1/admin/taxes/rates';
-};
-
-export type GetApiV1AdminTaxesRatesErrors = {
-    /**
-     * Validation error
-     */
-    400: ErrorResponse;
-    /**
-     * Unauthorized
-     */
-    401: ErrorResponse;
-    /**
-     * Forbidden
-     */
-    403: ErrorResponse;
-    /**
-     * Not found
-     */
-    404: ErrorResponse;
-    /**
-     * Rate limit exceeded
-     */
-    429: ErrorResponse;
-    /**
-     * Server error
-     */
-    500: ErrorResponse;
-};
-
-export type GetApiV1AdminTaxesRatesError = GetApiV1AdminTaxesRatesErrors[keyof GetApiV1AdminTaxesRatesErrors];
-
-export type GetApiV1AdminTaxesRatesResponses = {
-    /**
-     * Tax rates
-     */
-    200: {
-        success: true;
-        data: {
-            items: Array<{
-                id: string;
-                taxClassId: string;
-                /**
-                 * The region the rate applies in.
-                 */
-                taxRegionId: string;
-                name: string;
-                rateBps: number;
-                priority: number;
-                isCompound: boolean;
-                /**
-                 * Applies with the broader regions' rates of its class instead of replacing them.
-                 */
-                combinable: boolean;
-                isActive: boolean;
-                version: number;
-                createdAt: string | number | null;
-                updatedAt: string | number | null;
-            }>;
-            total: number;
-            page: number;
-            limit: number;
-        };
-    };
-};
-
-export type GetApiV1AdminTaxesRatesResponse = GetApiV1AdminTaxesRatesResponses[keyof GetApiV1AdminTaxesRatesResponses];
-
-export type PostApiV1AdminTaxesRatesData = {
-    body: {
-        /**
-         * The rate's tax class. Send it or `newTaxClassName`, one of the two.
-         */
-        taxClassId?: string;
-        /**
-         * Starts a tax class of this name with the rate, in one step; the store's default class when it has none.
-         */
-        newTaxClassName?: string;
-        taxRegionId: string;
-        name: string;
-        rateBps: number;
-        priority?: number;
-        isCompound?: boolean;
-        combinable?: boolean;
-        isActive?: boolean;
-    };
-    path?: never;
-    query?: never;
-    url: '/api/v1/admin/taxes/rates';
-};
-
-export type PostApiV1AdminTaxesRatesErrors = {
-    /**
-     * Validation error
-     */
-    400: ErrorResponse;
-    /**
-     * Unauthorized
-     */
-    401: ErrorResponse;
-    /**
-     * Forbidden
-     */
-    403: ErrorResponse;
-    /**
-     * Conflict
-     */
-    409: ErrorResponse;
-    /**
-     * The request body is larger than this operation takes (`payload_too_large`, `details.maxBytes`)
-     */
-    413: {
-        success: false;
-        error: {
-            code: string;
-            message: string;
-            details?: unknown;
-        };
-    };
-};
-
-export type PostApiV1AdminTaxesRatesError = PostApiV1AdminTaxesRatesErrors[keyof PostApiV1AdminTaxesRatesErrors];
-
-export type PostApiV1AdminTaxesRatesResponses = {
-    /**
-     * Tax rate created
-     */
-    201: {
-        success: true;
-        data: {
-            taxRate: {
-                id: string;
-                taxClassId: string;
-                /**
-                 * The region the rate applies in.
-                 */
-                taxRegionId: string;
-                name: string;
-                rateBps: number;
-                priority: number;
-                isCompound: boolean;
-                /**
-                 * Applies with the broader regions' rates of its class instead of replacing them.
-                 */
-                combinable: boolean;
-                isActive: boolean;
-                version: number;
-                createdAt: string | number | null;
-                updatedAt: string | number | null;
-            };
-        };
-    };
-};
-
-export type PostApiV1AdminTaxesRatesResponse = PostApiV1AdminTaxesRatesResponses[keyof PostApiV1AdminTaxesRatesResponses];
-
-export type DeleteApiV1AdminTaxesRatesByIdData = {
-    body?: never;
-    path: {
-        id: string;
-    };
-    query: {
-        expectedVersion: number;
-    };
-    url: '/api/v1/admin/taxes/rates/{id}';
-};
-
-export type DeleteApiV1AdminTaxesRatesByIdErrors = {
-    /**
-     * Unauthorized
-     */
-    401: ErrorResponse;
-    /**
-     * Forbidden
-     */
-    403: ErrorResponse;
-    /**
-     * Not found
-     */
-    404: ErrorResponse;
-    /**
-     * Conflict
-     */
-    409: ErrorResponse;
-};
-
-export type DeleteApiV1AdminTaxesRatesByIdError = DeleteApiV1AdminTaxesRatesByIdErrors[keyof DeleteApiV1AdminTaxesRatesByIdErrors];
-
-export type DeleteApiV1AdminTaxesRatesByIdResponses = {
-    /**
-     * Tax rate deleted
-     */
-    200: {
-        success: true;
-        data: {
-            taxRate: {
-                id: string;
-                taxClassId: string;
-                /**
-                 * The region the rate applies in.
-                 */
-                taxRegionId: string;
-                name: string;
-                rateBps: number;
-                priority: number;
-                isCompound: boolean;
-                /**
-                 * Applies with the broader regions' rates of its class instead of replacing them.
-                 */
-                combinable: boolean;
-                isActive: boolean;
-                version: number;
-                createdAt: string | number | null;
-                updatedAt: string | number | null;
-            };
-        };
-    };
-};
-
-export type DeleteApiV1AdminTaxesRatesByIdResponse = DeleteApiV1AdminTaxesRatesByIdResponses[keyof DeleteApiV1AdminTaxesRatesByIdResponses];
-
-export type PutApiV1AdminTaxesRatesByIdData = {
-    body: {
-        expectedVersion: number;
-        taxClassId?: string;
-        name?: string;
-        rateBps?: number;
-        taxRegionId?: string;
-        priority?: number;
-        isCompound?: boolean;
-        combinable?: boolean;
-        isActive?: boolean;
-    };
-    path: {
-        id: string;
-    };
-    query?: never;
-    url: '/api/v1/admin/taxes/rates/{id}';
-};
-
-export type PutApiV1AdminTaxesRatesByIdErrors = {
-    /**
-     * Validation error
-     */
-    400: ErrorResponse;
-    /**
-     * Unauthorized
-     */
-    401: ErrorResponse;
-    /**
-     * Forbidden
-     */
-    403: ErrorResponse;
-    /**
-     * Not found
-     */
-    404: ErrorResponse;
-    /**
-     * Conflict
-     */
-    409: ErrorResponse;
-    /**
-     * The request body is larger than this operation takes (`payload_too_large`, `details.maxBytes`)
-     */
-    413: {
-        success: false;
-        error: {
-            code: string;
-            message: string;
-            details?: unknown;
-        };
-    };
-};
-
-export type PutApiV1AdminTaxesRatesByIdError = PutApiV1AdminTaxesRatesByIdErrors[keyof PutApiV1AdminTaxesRatesByIdErrors];
-
-export type PutApiV1AdminTaxesRatesByIdResponses = {
-    /**
-     * Tax rate updated
-     */
-    200: {
-        success: true;
-        data: {
-            taxRate: {
-                id: string;
-                taxClassId: string;
-                /**
-                 * The region the rate applies in.
-                 */
-                taxRegionId: string;
-                name: string;
-                rateBps: number;
-                priority: number;
-                isCompound: boolean;
-                /**
-                 * Applies with the broader regions' rates of its class instead of replacing them.
-                 */
-                combinable: boolean;
-                isActive: boolean;
-                version: number;
-                createdAt: string | number | null;
-                updatedAt: string | number | null;
-            };
-        };
-    };
-};
-
-export type PutApiV1AdminTaxesRatesByIdResponse = PutApiV1AdminTaxesRatesByIdResponses[keyof PutApiV1AdminTaxesRatesByIdResponses];
-
-export type GetApiV1AdminTaxesRegionsData = {
-    body?: never;
-    path?: never;
-    query?: {
-        countryCode?: string;
-    };
-    url: '/api/v1/admin/taxes/regions';
-};
-
-export type GetApiV1AdminTaxesRegionsErrors = {
-    /**
-     * Validation error
-     */
-    400: ErrorResponse;
-    /**
-     * Unauthorized
-     */
-    401: ErrorResponse;
-    /**
-     * Forbidden
-     */
-    403: ErrorResponse;
-    /**
-     * Not found
-     */
-    404: ErrorResponse;
-    /**
-     * Rate limit exceeded
-     */
-    429: ErrorResponse;
-    /**
-     * Server error
-     */
-    500: ErrorResponse;
-};
-
-export type GetApiV1AdminTaxesRegionsError = GetApiV1AdminTaxesRegionsErrors[keyof GetApiV1AdminTaxesRegionsErrors];
-
-export type GetApiV1AdminTaxesRegionsResponses = {
-    /**
-     * Tax regions
-     */
-    200: {
-        success: true;
-        data: {
-            regions: Array<{
-                id: string;
-                countryCode: string;
-                /**
-                 * `country` is where the store collects tax; the others are regions of it.
-                 */
-                kind: 'country' | 'admin_area' | 'postal_prefix' | 'place';
-                adminArea: string | null;
-                postalPrefix: string | null;
-                placeType: 'city' | 'zone' | 'area' | null;
-                placeId: string | null;
-                placeName: string | null;
-                /**
-                 * A country's tax provider; null uses the store-wide one.
-                 */
-                providerId: string | null;
-                rateCount: number;
-                version: number;
-                createdAt: string | number | null;
-                updatedAt: string | number | null;
-            }>;
-        };
-    };
-};
-
-export type GetApiV1AdminTaxesRegionsResponse = GetApiV1AdminTaxesRegionsResponses[keyof GetApiV1AdminTaxesRegionsResponses];
-
-export type PostApiV1AdminTaxesRegionsData = {
-    body: {
-        countryCode: string;
-        adminArea?: string | null;
-        postalPrefix?: string | null;
-        /**
-         * A Bangladesh delivery location (dashboard.taxes.jurisdictions_list).
-         */
-        placeId?: string | null;
-        /**
-         * `system` (the store's rates by region) or an installed app's tax provider, `<plugin id>:<provider id>`.
-         */
-        providerId?: string | null;
-    };
-    path?: never;
-    query?: never;
-    url: '/api/v1/admin/taxes/regions';
-};
-
-export type PostApiV1AdminTaxesRegionsErrors = {
-    /**
-     * Validation error
-     */
-    400: ErrorResponse;
-    /**
-     * Unauthorized
-     */
-    401: ErrorResponse;
-    /**
-     * Forbidden
-     */
-    403: ErrorResponse;
-    /**
-     * Conflict
-     */
-    409: ErrorResponse;
-    /**
-     * The request body is larger than this operation takes (`payload_too_large`, `details.maxBytes`)
-     */
-    413: {
-        success: false;
-        error: {
-            code: string;
-            message: string;
-            details?: unknown;
-        };
-    };
-};
-
-export type PostApiV1AdminTaxesRegionsError = PostApiV1AdminTaxesRegionsErrors[keyof PostApiV1AdminTaxesRegionsErrors];
-
-export type PostApiV1AdminTaxesRegionsResponses = {
-    /**
-     * Tax region created
-     */
-    201: {
-        success: true;
-        data: {
-            region: {
-                id: string;
-                countryCode: string;
-                /**
-                 * `country` is where the store collects tax; the others are regions of it.
-                 */
-                kind: 'country' | 'admin_area' | 'postal_prefix' | 'place';
-                adminArea: string | null;
-                postalPrefix: string | null;
-                placeType: 'city' | 'zone' | 'area' | null;
-                placeId: string | null;
-                placeName: string | null;
-                /**
-                 * A country's tax provider; null uses the store-wide one.
-                 */
-                providerId: string | null;
-                rateCount: number;
-                version: number;
-                createdAt: string | number | null;
-                updatedAt: string | number | null;
-            };
-        };
-    };
-};
-
-export type PostApiV1AdminTaxesRegionsResponse = PostApiV1AdminTaxesRegionsResponses[keyof PostApiV1AdminTaxesRegionsResponses];
-
-export type DeleteApiV1AdminTaxesRegionsByIdData = {
-    body?: never;
-    path: {
-        id: string;
-    };
-    query: {
-        expectedVersion: number;
-    };
-    url: '/api/v1/admin/taxes/regions/{id}';
-};
-
-export type DeleteApiV1AdminTaxesRegionsByIdErrors = {
-    /**
-     * Unauthorized
-     */
-    401: ErrorResponse;
-    /**
-     * Forbidden
-     */
-    403: ErrorResponse;
-    /**
-     * Not found
-     */
-    404: ErrorResponse;
-    /**
-     * Conflict
-     */
-    409: ErrorResponse;
-};
-
-export type DeleteApiV1AdminTaxesRegionsByIdError = DeleteApiV1AdminTaxesRegionsByIdErrors[keyof DeleteApiV1AdminTaxesRegionsByIdErrors];
-
-export type DeleteApiV1AdminTaxesRegionsByIdResponses = {
-    /**
-     * Tax region deleted
-     */
-    200: {
-        success: true;
-        data: {
-            id: string;
-            countryCode: string;
-        };
-    };
-};
-
-export type DeleteApiV1AdminTaxesRegionsByIdResponse = DeleteApiV1AdminTaxesRegionsByIdResponses[keyof DeleteApiV1AdminTaxesRegionsByIdResponses];
-
-export type GetApiV1AdminTaxesRegionsByIdData = {
-    body?: never;
-    path: {
-        id: string;
-    };
-    query?: never;
-    url: '/api/v1/admin/taxes/regions/{id}';
-};
-
-export type GetApiV1AdminTaxesRegionsByIdErrors = {
-    /**
-     * Validation error
-     */
-    400: ErrorResponse;
-    /**
-     * Unauthorized
-     */
-    401: ErrorResponse;
-    /**
-     * Forbidden
-     */
-    403: ErrorResponse;
-    /**
-     * Not found
-     */
-    404: ErrorResponse;
-    /**
-     * Rate limit exceeded
-     */
-    429: ErrorResponse;
-    /**
-     * Server error
-     */
-    500: ErrorResponse;
-};
-
-export type GetApiV1AdminTaxesRegionsByIdError = GetApiV1AdminTaxesRegionsByIdErrors[keyof GetApiV1AdminTaxesRegionsByIdErrors];
-
-export type GetApiV1AdminTaxesRegionsByIdResponses = {
-    /**
-     * Tax region
-     */
-    200: {
-        success: true;
-        data: {
-            region: {
-                id: string;
-                countryCode: string;
-                /**
-                 * `country` is where the store collects tax; the others are regions of it.
-                 */
-                kind: 'country' | 'admin_area' | 'postal_prefix' | 'place';
-                adminArea: string | null;
-                postalPrefix: string | null;
-                placeType: 'city' | 'zone' | 'area' | null;
-                placeId: string | null;
-                placeName: string | null;
-                /**
-                 * A country's tax provider; null uses the store-wide one.
-                 */
-                providerId: string | null;
-                rateCount: number;
-                version: number;
-                createdAt: string | number | null;
-                updatedAt: string | number | null;
-            };
-            subRegions: Array<{
-                id: string;
-                countryCode: string;
-                /**
-                 * `country` is where the store collects tax; the others are regions of it.
-                 */
-                kind: 'country' | 'admin_area' | 'postal_prefix' | 'place';
-                adminArea: string | null;
-                postalPrefix: string | null;
-                placeType: 'city' | 'zone' | 'area' | null;
-                placeId: string | null;
-                placeName: string | null;
-                /**
-                 * A country's tax provider; null uses the store-wide one.
-                 */
-                providerId: string | null;
-                rateCount: number;
-                version: number;
-                createdAt: string | number | null;
-                updatedAt: string | number | null;
-            }>;
-            rates: Array<{
-                id: string;
-                taxClassId: string;
-                /**
-                 * The region the rate applies in.
-                 */
-                taxRegionId: string;
-                name: string;
-                rateBps: number;
-                priority: number;
-                isCompound: boolean;
-                /**
-                 * Applies with the broader regions' rates of its class instead of replacing them.
-                 */
-                combinable: boolean;
-                isActive: boolean;
-                version: number;
-                createdAt: string | number | null;
-                updatedAt: string | number | null;
-            }>;
-        };
-    };
-};
-
-export type GetApiV1AdminTaxesRegionsByIdResponse = GetApiV1AdminTaxesRegionsByIdResponses[keyof GetApiV1AdminTaxesRegionsByIdResponses];
-
-export type PutApiV1AdminTaxesRegionsByIdData = {
-    body: {
-        expectedVersion: number;
-        /**
-         * Null uses the store-wide provider.
-         */
-        providerId: string | null;
-    };
-    path: {
-        id: string;
-    };
-    query?: never;
-    url: '/api/v1/admin/taxes/regions/{id}';
-};
-
-export type PutApiV1AdminTaxesRegionsByIdErrors = {
-    /**
-     * Validation error
-     */
-    400: ErrorResponse;
-    /**
-     * Unauthorized
-     */
-    401: ErrorResponse;
-    /**
-     * Forbidden
-     */
-    403: ErrorResponse;
-    /**
-     * Not found
-     */
-    404: ErrorResponse;
-    /**
-     * Conflict
-     */
-    409: ErrorResponse;
-    /**
-     * The request body is larger than this operation takes (`payload_too_large`, `details.maxBytes`)
-     */
-    413: {
-        success: false;
-        error: {
-            code: string;
-            message: string;
-            details?: unknown;
-        };
-    };
-};
-
-export type PutApiV1AdminTaxesRegionsByIdError = PutApiV1AdminTaxesRegionsByIdErrors[keyof PutApiV1AdminTaxesRegionsByIdErrors];
-
-export type PutApiV1AdminTaxesRegionsByIdResponses = {
-    /**
-     * Tax region updated
-     */
-    200: {
-        success: true;
-        data: {
-            region: {
-                id: string;
-                countryCode: string;
-                /**
-                 * `country` is where the store collects tax; the others are regions of it.
-                 */
-                kind: 'country' | 'admin_area' | 'postal_prefix' | 'place';
-                adminArea: string | null;
-                postalPrefix: string | null;
-                placeType: 'city' | 'zone' | 'area' | null;
-                placeId: string | null;
-                placeName: string | null;
-                /**
-                 * A country's tax provider; null uses the store-wide one.
-                 */
-                providerId: string | null;
-                rateCount: number;
-                version: number;
-                createdAt: string | number | null;
-                updatedAt: string | number | null;
-            };
-        };
-    };
-};
-
-export type PutApiV1AdminTaxesRegionsByIdResponse = PutApiV1AdminTaxesRegionsByIdResponses[keyof PutApiV1AdminTaxesRegionsByIdResponses];
-
-export type GetApiV1AdminTaxesJurisdictionsData = {
-    body?: never;
-    path?: never;
-    query?: {
-        page?: number;
-        limit?: number;
-        search?: string;
-        type?: 'city' | 'zone' | 'area';
-        parentId?: string;
-    };
-    url: '/api/v1/admin/taxes/jurisdictions';
-};
-
-export type GetApiV1AdminTaxesJurisdictionsErrors = {
-    /**
-     * Validation error
-     */
-    400: ErrorResponse;
-    /**
-     * Unauthorized
-     */
-    401: ErrorResponse;
-    /**
-     * Forbidden
-     */
-    403: ErrorResponse;
-    /**
-     * Not found
-     */
-    404: ErrorResponse;
-    /**
-     * Rate limit exceeded
-     */
-    429: ErrorResponse;
-    /**
-     * Server error
-     */
-    500: ErrorResponse;
-};
-
-export type GetApiV1AdminTaxesJurisdictionsError = GetApiV1AdminTaxesJurisdictionsErrors[keyof GetApiV1AdminTaxesJurisdictionsErrors];
-
-export type GetApiV1AdminTaxesJurisdictionsResponses = {
-    /**
-     * Tax jurisdictions
-     */
-    200: {
-        success: true;
-        data: {
-            items: Array<{
-                id: string;
-                name: string;
-                type: 'city' | 'zone' | 'area';
-                parentId: string | null;
-            }>;
-            total: number;
-            page: number;
-            limit: number;
-        };
-    };
-};
-
-export type GetApiV1AdminTaxesJurisdictionsResponse = GetApiV1AdminTaxesJurisdictionsResponses[keyof GetApiV1AdminTaxesJurisdictionsResponses];
-
-export type GetApiV1AdminTaxesClassificationsData = {
-    body?: never;
-    path?: never;
-    query?: {
-        kind?: 'product' | 'variant';
-        page?: number;
-        limit?: number;
-        search?: string;
-    };
-    url: '/api/v1/admin/taxes/classifications';
-};
-
-export type GetApiV1AdminTaxesClassificationsErrors = {
-    /**
-     * Validation error
-     */
-    400: ErrorResponse;
-    /**
-     * Unauthorized
-     */
-    401: ErrorResponse;
-    /**
-     * Forbidden
-     */
-    403: ErrorResponse;
-    /**
-     * Not found
-     */
-    404: ErrorResponse;
-    /**
-     * Rate limit exceeded
-     */
-    429: ErrorResponse;
-    /**
-     * Server error
-     */
-    500: ErrorResponse;
-};
-
-export type GetApiV1AdminTaxesClassificationsError = GetApiV1AdminTaxesClassificationsErrors[keyof GetApiV1AdminTaxesClassificationsErrors];
-
-export type GetApiV1AdminTaxesClassificationsResponses = {
-    /**
-     * Tax classifications
-     */
-    200: {
-        success: true;
-        data: {
-            items: Array<{
-                kind: 'product' | 'variant';
-                id: string;
-                productId: string;
-                productName: string;
-                label: string;
-                sku: string | null;
-                taxClassId: string | null;
-                taxClassName: string | null;
-                version: number;
-                aggregateRevision: number;
-            }>;
-            total: number;
-        };
-    };
-};
-
-export type GetApiV1AdminTaxesClassificationsResponse = GetApiV1AdminTaxesClassificationsResponses[keyof GetApiV1AdminTaxesClassificationsResponses];
-
-export type PutApiV1AdminTaxesClassificationsByKindByIdData = {
-    body: {
-        taxClassId: string | null;
-        expectedVersion: number;
-        expectedAggregateRevision: number;
-    };
-    path: {
-        kind: 'product' | 'variant';
-        id: string;
-    };
-    query?: never;
-    url: '/api/v1/admin/taxes/classifications/{kind}/{id}';
-};
-
-export type PutApiV1AdminTaxesClassificationsByKindByIdErrors = {
-    /**
-     * Validation error
-     */
-    400: ErrorResponse;
-    /**
-     * Unauthorized
-     */
-    401: ErrorResponse;
-    /**
-     * Forbidden
-     */
-    403: ErrorResponse;
-    /**
-     * Conflict
-     */
-    409: ErrorResponse;
-    /**
-     * The request body is larger than this operation takes (`payload_too_large`, `details.maxBytes`)
-     */
-    413: {
-        success: false;
-        error: {
-            code: string;
-            message: string;
-            details?: unknown;
-        };
-    };
-};
-
-export type PutApiV1AdminTaxesClassificationsByKindByIdError = PutApiV1AdminTaxesClassificationsByKindByIdErrors[keyof PutApiV1AdminTaxesClassificationsByKindByIdErrors];
-
-export type PutApiV1AdminTaxesClassificationsByKindByIdResponses = {
-    /**
-     * Tax classification updated
-     */
-    200: {
-        success: true;
-        data: {
-            classification: {
-                kind: 'product' | 'variant';
-                id: string;
-                taxClassId: string | null;
-                version: number;
-                aggregateRevision: number;
-            };
-        };
-    };
-};
-
-export type PutApiV1AdminTaxesClassificationsByKindByIdResponse = PutApiV1AdminTaxesClassificationsByKindByIdResponses[keyof PutApiV1AdminTaxesClassificationsByKindByIdResponses];
 
 export type PostApiV1AdminTaxesPreviewData = {
     body: {

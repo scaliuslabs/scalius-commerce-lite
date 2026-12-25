@@ -1,5 +1,8 @@
 import type { ReactNode } from "react";
 import { Link } from "@tanstack/react-router";
+import { getDecimalPlaces } from "@scalius/shared/currency";
+import { fromMinor } from "@scalius/shared/money";
+import { useCurrency } from "~/hooks/use-currency";
 import { useMessages } from "~/i18n";
 import { purchasingMessages } from "~/i18n/purchasing";
 
@@ -7,6 +10,12 @@ import { purchasingMessages } from "~/i18n/purchasing";
 export function useUnitsText() {
   const t = useMessages(purchasingMessages);
   return (count: number) => (count === 1 ? t("unitsOne") : t("units", { count }));
+}
+
+/** A purchase order's amounts (minor units of its currency) as money. */
+export function usePurchaseMoney(currency: string) {
+  const { fmt } = useCurrency();
+  return (minor: number) => fmt(fromMinor(minor, getDecimalPlaces(currency)));
 }
 
 /** A document line's product: its name (a link to the product), option values and SKU. */

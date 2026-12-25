@@ -319,11 +319,11 @@ export const MERCHANT_TASKS: readonly MerchantTask[] = [
     n: 10,
     budget: { calls: 7, describes: 1, resultBytes: 10400 },
     prompt: () => "Move 10 units of TS-RED-M from Dhaka to Chittagong",
-    ops: ["dashboard.inventory_transfers.create"],
+    ops: ["dashboard.resources.inventory_transfers.create"],
     writes: ["inventory_*", "product_variants", "product_low_stock_alerts", "search_*"],
     async run(ctx) {
       await ctx.agent.search(this.prompt(ctx.fx), this.ops);
-      await ctx.agent.describe([...this.ops, "dashboard.inventory_transfers.ship", "dashboard.inventory_transfers.receive"]);
+      await ctx.agent.describe([...this.ops, "dashboard.resources.inventory_transfers.ship", "dashboard.resources.inventory_transfers.receive"]);
       const reads = await ctx.agent.readSteps([
         { id: "sku", operationId: "dashboard.resources.variants.lookup", input: { body: { skus: ["TS-RED-M"] } } },
         { id: "locations", operationId: "dashboard.inventory_locations.list" },
@@ -333,9 +333,9 @@ export const MERCHANT_TASKS: readonly MerchantTask[] = [
       const origin = locations.find((location) => location.name === "Dhaka")!.id;
       const destination = locations.find((location) => location.name === "Chittagong")!.id;
       const steps = [
-        { id: "draft", operationId: "dashboard.inventory_transfers.create", input: { body: { originLocationId: origin, destinationLocationId: destination, lines: [{ variantId: variant.id, quantity: 10 }] } } },
-        { id: "ship", operationId: "dashboard.inventory_transfers.ship", input: { path: { transferId: { $step: "draft", pointer: "/data/id" } }, body: { expectedRevision: { $step: "draft", pointer: "/data/revision" } } } },
-        { id: "receive", operationId: "dashboard.inventory_transfers.receive", input: { path: { transferId: { $step: "draft", pointer: "/data/id" } }, body: { lines: [{ lineId: { $step: "draft", pointer: "/data/lines/0/id" }, quantity: 10 }] } } },
+        { id: "draft", operationId: "dashboard.resources.inventory_transfers.create", input: { body: { originLocationId: origin, destinationLocationId: destination, lines: [{ variantId: variant.id, quantity: 10 }] } } },
+        { id: "ship", operationId: "dashboard.resources.inventory_transfers.ship", input: { path: { id: { $step: "draft", pointer: "/data/transfer/id" } }, body: { expectedRevision: { $step: "draft", pointer: "/data/transfer/revision" } } } },
+        { id: "receive", operationId: "dashboard.resources.inventory_transfers.receive", input: { path: { id: { $step: "draft", pointer: "/data/transfer/id" } }, body: { lines: [{ lineId: { $step: "draft", pointer: "/data/transfer/lines/0/id" }, quantity: 10 }] } } },
       ];
       await ctx.agent.changeSteps(steps);
       await ctx.agent.read("dashboard.inventory.list", { query: { section: "variants", search: "TS-RED-M", locationId: destination } }, { select: ["/variants/*/sku", "/variants/*/available"] });

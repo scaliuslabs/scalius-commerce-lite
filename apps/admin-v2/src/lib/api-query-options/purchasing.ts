@@ -9,25 +9,25 @@ import {
   deleteApiV1AdminInventoryPurchaseOrdersByPurchaseOrderId,
   deleteApiV1AdminInventoryTransfersByTransferId,
   getApiV1AdminInventoryPurchaseOrders,
-  getApiV1AdminInventoryPurchaseOrdersByPurchaseOrderId,
   getApiV1AdminInventorySuppliers,
-  getApiV1AdminInventorySuppliersBySupplierId,
   getApiV1AdminInventoryTransfers,
-  getApiV1AdminInventoryTransfersByTransferId,
-  patchApiV1AdminInventorySuppliersBySupplierId,
-  postApiV1AdminInventoryPurchaseOrders,
-  postApiV1AdminInventoryPurchaseOrdersByPurchaseOrderIdCancel,
-  postApiV1AdminInventoryPurchaseOrdersByPurchaseOrderIdOrder,
-  postApiV1AdminInventoryPurchaseOrdersByPurchaseOrderIdReceive,
-  postApiV1AdminInventorySuppliers,
+  getApiV1AdminResourcesInventoryTransfersById,
+  getApiV1AdminResourcesPurchaseOrdersById,
+  getApiV1AdminResourcesSuppliersById,
+  patchApiV1AdminResourcesInventoryTransfersById,
+  patchApiV1AdminResourcesPurchaseOrdersById,
+  patchApiV1AdminResourcesSuppliersById,
   postApiV1AdminInventorySuppliersBySupplierIdArchive,
   postApiV1AdminInventorySuppliersBySupplierIdUnarchive,
-  postApiV1AdminInventoryTransfers,
-  postApiV1AdminInventoryTransfersByTransferIdCancel,
-  postApiV1AdminInventoryTransfersByTransferIdReceive,
-  postApiV1AdminInventoryTransfersByTransferIdShip,
-  putApiV1AdminInventoryPurchaseOrdersByPurchaseOrderId,
-  putApiV1AdminInventoryTransfersByTransferId,
+  postApiV1AdminResourcesInventoryTransfers,
+  postApiV1AdminResourcesInventoryTransfersByIdCancel,
+  postApiV1AdminResourcesInventoryTransfersByIdReceive,
+  postApiV1AdminResourcesInventoryTransfersByIdShip,
+  postApiV1AdminResourcesPurchaseOrders,
+  postApiV1AdminResourcesPurchaseOrdersByIdCancel,
+  postApiV1AdminResourcesPurchaseOrdersByIdMarkOrdered,
+  postApiV1AdminResourcesPurchaseOrdersByIdReceive,
+  postApiV1AdminResourcesSuppliers,
 } from "@scalius/api-client/sdk";
 import { apiData, type ApiBody, type ApiQuery, type ApiResult } from "../api";
 import { queryKeys } from "../query-keys";
@@ -41,20 +41,20 @@ export const PURCHASING_MAX_QUANTITY = 1_000_000;
 
 export type SupplierListQuery = ApiQuery<typeof getApiV1AdminInventorySuppliers>;
 export type Supplier = ApiResult<typeof getApiV1AdminInventorySuppliers>["suppliers"][number];
-export type SupplierBody = ApiBody<typeof postApiV1AdminInventorySuppliers>;
+export type SupplierBody = ApiBody<typeof postApiV1AdminResourcesSuppliers>;
 
 export type PurchaseOrderListQuery = ApiQuery<typeof getApiV1AdminInventoryPurchaseOrders>;
 export type PurchaseOrderSummary = ApiResult<typeof getApiV1AdminInventoryPurchaseOrders>["purchaseOrders"][number];
-export type PurchaseOrder = ApiResult<typeof getApiV1AdminInventoryPurchaseOrdersByPurchaseOrderId>;
+export type PurchaseOrder = ApiResult<typeof getApiV1AdminResourcesPurchaseOrdersById>["purchaseOrder"];
 export type PurchaseOrderStatus = PurchaseOrder["status"];
-export type PurchaseOrderBody = ApiBody<typeof postApiV1AdminInventoryPurchaseOrders>;
-export type PurchaseOrderReceiveBody = ApiBody<typeof postApiV1AdminInventoryPurchaseOrdersByPurchaseOrderIdReceive>;
+export type PurchaseOrderBody = ApiBody<typeof postApiV1AdminResourcesPurchaseOrders>;
+export type PurchaseOrderReceiveBody = ApiBody<typeof postApiV1AdminResourcesPurchaseOrdersByIdReceive>;
 
 export type TransferListQuery = ApiQuery<typeof getApiV1AdminInventoryTransfers>;
 export type TransferSummary = ApiResult<typeof getApiV1AdminInventoryTransfers>["transfers"][number];
-export type Transfer = ApiResult<typeof getApiV1AdminInventoryTransfersByTransferId>;
+export type Transfer = ApiResult<typeof getApiV1AdminResourcesInventoryTransfersById>["transfer"];
 export type TransferStatus = Transfer["status"];
-export type TransferBody = ApiBody<typeof postApiV1AdminInventoryTransfers>;
+export type TransferBody = ApiBody<typeof postApiV1AdminResourcesInventoryTransfers>;
 
 export const purchasingKeys = {
   all: ["purchasing"] as const,
@@ -81,7 +81,7 @@ export const suppliersQueryOptions = (query: SupplierListQuery) =>
 export const supplierQueryOptions = (id: string) =>
   queryOptions({
     queryKey: purchasingKeys.supplier(id),
-    queryFn: () => apiData(getApiV1AdminInventorySuppliersBySupplierId({ path: { supplierId: id } })),
+    queryFn: async () => (await apiData(getApiV1AdminResourcesSuppliersById({ path: { id } }))).supplier,
     staleTime: LIST_STALE_MS,
   });
 
@@ -96,7 +96,7 @@ export const purchaseOrdersQueryOptions = (query: PurchaseOrderListQuery) =>
 export const purchaseOrderQueryOptions = (id: string) =>
   queryOptions({
     queryKey: purchasingKeys.purchaseOrder(id),
-    queryFn: () => apiData(getApiV1AdminInventoryPurchaseOrdersByPurchaseOrderId({ path: { purchaseOrderId: id } })),
+    queryFn: async () => (await apiData(getApiV1AdminResourcesPurchaseOrdersById({ path: { id } }))).purchaseOrder,
     staleTime: 0,
   });
 
@@ -110,7 +110,7 @@ export const transfersQueryOptions = (query: TransferListQuery) =>
 export const transferQueryOptions = (id: string) =>
   queryOptions({
     queryKey: purchasingKeys.transfer(id),
-    queryFn: () => apiData(getApiV1AdminInventoryTransfersByTransferId({ path: { transferId: id } })),
+    queryFn: async () => (await apiData(getApiV1AdminResourcesInventoryTransfersById({ path: { id } }))).transfer,
     staleTime: 0,
   });
 
@@ -122,24 +122,24 @@ function refreshStock(queryClient: QueryClient) {
   ]);
 }
 
-/**
- * After a document write: its lists and suppliers (open purchase order
- * counts) refresh; the document itself takes the returned copy when the API
- * sends one, else it is read again.
- */
-function refreshDocuments(
-  queryClient: QueryClient,
-  kind: "purchaseOrder" | "transfer",
-  id: string | null,
-  stock: boolean,
-) {
-  const group = kind === "purchaseOrder" ? purchasingKeys.purchaseOrders() : purchasingKeys.transfers();
+/** After a document write: its lists and the suppliers' open counts are read again. The document's page shows the copy the write answered. */
+function refreshLists(queryClient: QueryClient, kind: "purchaseOrders" | "transfers", stock: boolean) {
   return Promise.all([
-    queryClient.invalidateQueries({ queryKey: [...group, "list"] }),
-    ...(kind === "purchaseOrder" ? [queryClient.invalidateQueries({ queryKey: purchasingKeys.suppliers() })] : []),
-    ...(id ? [queryClient.invalidateQueries({ queryKey: kind === "purchaseOrder" ? purchasingKeys.purchaseOrder(id) : purchasingKeys.transfer(id) })] : []),
+    queryClient.invalidateQueries({ queryKey: [...purchasingKeys[kind](), "list"] }),
+    ...(kind === "purchaseOrders" ? [queryClient.invalidateQueries({ queryKey: purchasingKeys.suppliers() })] : []),
     ...(stock ? [refreshStock(queryClient)] : []),
   ]);
+}
+
+/** The write's answer on its page, and told to the others who have it open (none do of a new one). */
+function showPurchaseOrder(queryClient: QueryClient, order: PurchaseOrder, created = false) {
+  queryClient.setQueryData(purchasingKeys.purchaseOrder(order.id), order);
+  if (!created) announceSave(presenceKey("purchase-order", order.id), order.revision);
+}
+
+function showTransfer(queryClient: QueryClient, transfer: Transfer, created = false) {
+  queryClient.setQueryData(purchasingKeys.transfer(transfer.id), transfer);
+  if (!created) announceSave(presenceKey("transfer", transfer.id), transfer.revision);
 }
 
 // ─── Suppliers ──────────────────────────────────────────────────────────
@@ -147,15 +147,11 @@ function refreshDocuments(
 export function useSaveSupplier() {
   const queryClient = useQueryClient();
   return useCommand({
-    mutationFn: (input: { id: string | null; version: number | null; body: SupplierBody }) =>
-      input.id
-        ? apiData(patchApiV1AdminInventorySuppliersBySupplierId({
-          path: { supplierId: input.id },
-          body: { ...input.body, expectedVersion: input.version ?? 1 },
-        }))
-        : apiData(postApiV1AdminInventorySuppliers({ body: input.body })),
+    mutationFn: async (input: { id: string | null; revision: number | null; body: SupplierBody }) => (await (input.id
+      ? apiData(patchApiV1AdminResourcesSuppliersById({ path: { id: input.id }, body: { ...input.body, expectedRevision: input.revision ?? 1 } }))
+      : apiData(postApiV1AdminResourcesSuppliers({ body: input.body })))).supplier,
     onSuccess: (supplier, input) => {
-      if (input.id) announceSave(presenceKey("supplier", input.id), supplier.version);
+      if (input.id) announceSave(presenceKey("supplier", input.id), supplier.revision);
     },
     onSettled: () => Promise.all([
       queryClient.invalidateQueries({ queryKey: purchasingKeys.suppliers() }),
@@ -184,18 +180,11 @@ export function useSupplierAction() {
 export function useSavePurchaseOrder() {
   const queryClient = useQueryClient();
   return useCommand({
-    mutationFn: (input: { id: string | null; revision: number | null; body: PurchaseOrderBody }) =>
-      input.id
-        ? apiData(putApiV1AdminInventoryPurchaseOrdersByPurchaseOrderId({
-          path: { purchaseOrderId: input.id },
-          body: { ...input.body, expectedRevision: input.revision ?? 1 },
-        }))
-        : apiData(postApiV1AdminInventoryPurchaseOrders({ body: input.body })),
-    onSuccess: (order, input) => {
-      queryClient.setQueryData(purchasingKeys.purchaseOrder(order.id), order);
-      if (input.id) announceSave(presenceKey("purchase-order", order.id), order.revision);
-    },
-    onSettled: () => refreshDocuments(queryClient, "purchaseOrder", null, false),
+    mutationFn: async (input: { id: string | null; revision: number | null; body: PurchaseOrderBody }) => (await (input.id
+      ? apiData(patchApiV1AdminResourcesPurchaseOrdersById({ path: { id: input.id }, body: { ...input.body, expectedRevision: input.revision ?? 1 } }))
+      : apiData(postApiV1AdminResourcesPurchaseOrders({ body: input.body })))).purchaseOrder,
+    onSuccess: (order, input) => showPurchaseOrder(queryClient, order, !input.id),
+    onSettled: () => refreshLists(queryClient, "purchaseOrders", false),
   });
 }
 
@@ -203,18 +192,15 @@ export function useSavePurchaseOrder() {
 export function usePurchaseOrderStatus() {
   const queryClient = useQueryClient();
   return useCommand({
-    mutationFn: (input: { id: string; revision: number; action: "order" | "cancel" }) => {
-      const options = { path: { purchaseOrderId: input.id }, body: { expectedRevision: input.revision } };
-      return apiData(input.action === "order"
-        ? postApiV1AdminInventoryPurchaseOrdersByPurchaseOrderIdOrder(options)
-        : postApiV1AdminInventoryPurchaseOrdersByPurchaseOrderIdCancel(options));
+    mutationFn: async (input: { id: string; revision: number; action: "order" | "cancel" }) => {
+      const options = { path: { id: input.id }, body: { expectedRevision: input.revision } };
+      return (await apiData(input.action === "order"
+        ? postApiV1AdminResourcesPurchaseOrdersByIdMarkOrdered(options)
+        : postApiV1AdminResourcesPurchaseOrdersByIdCancel(options))).purchaseOrder;
     },
-    onSuccess: (order) => {
-      queryClient.setQueryData(purchasingKeys.purchaseOrder(order.id), order);
-      announceSave(presenceKey("purchase-order", order.id), order.revision);
-    },
+    onSuccess: (order) => showPurchaseOrder(queryClient, order),
     // Ordered lines are incoming stock; cancelling stops them.
-    onSettled: () => refreshDocuments(queryClient, "purchaseOrder", null, true),
+    onSettled: () => refreshLists(queryClient, "purchaseOrders", true),
   });
 }
 
@@ -227,7 +213,7 @@ export function useDeletePurchaseOrder() {
         query: { expectedRevision: input.revision },
       })),
     onSuccess: (_result, input) => queryClient.removeQueries({ queryKey: purchasingKeys.purchaseOrder(input.id), exact: true }),
-    onSettled: () => refreshDocuments(queryClient, "purchaseOrder", null, false),
+    onSettled: () => refreshLists(queryClient, "purchaseOrders", false),
   });
 }
 
@@ -235,15 +221,12 @@ export function useDeletePurchaseOrder() {
 export function useReceivePurchaseOrder() {
   const queryClient = useQueryClient();
   return useCommand({
-    mutationFn: ({ id, ...body }: { id: string; expectedRevision: number } & Omit<PurchaseOrderReceiveBody, "operationKey" | "expectedRevision">, operationKey: string) =>
-      apiData(postApiV1AdminInventoryPurchaseOrdersByPurchaseOrderIdReceive({
-        path: { purchaseOrderId: id },
-        body: { ...body, operationKey },
-      })),
-    onSuccess: (receipt, input) => announceSave(presenceKey("purchase-order", input.id), receipt.revision),
+    mutationFn: async ({ id, ...body }: { id: string; expectedRevision: number } & PurchaseOrderReceiveBody, operationKey: string) =>
+      (await apiData(postApiV1AdminResourcesPurchaseOrdersByIdReceive({ path: { id }, headers: { "idempotency-key": operationKey }, body }))).purchaseOrder,
     // After a failure the page keeps what it showed, so a retry sends the same intent (and key);
     // a receipt that did land then replays instead of counting twice.
-    onSettled: (_result, error, input) => refreshDocuments(queryClient, "purchaseOrder", error ? null : input.id, true),
+    onSuccess: (order) => showPurchaseOrder(queryClient, order),
+    onSettled: () => refreshLists(queryClient, "purchaseOrders", true),
   });
 }
 
@@ -252,18 +235,11 @@ export function useReceivePurchaseOrder() {
 export function useSaveTransfer() {
   const queryClient = useQueryClient();
   return useCommand({
-    mutationFn: (input: { id: string | null; revision: number | null; body: TransferBody }) =>
-      input.id
-        ? apiData(putApiV1AdminInventoryTransfersByTransferId({
-          path: { transferId: input.id },
-          body: { ...input.body, expectedRevision: input.revision ?? 1 },
-        }))
-        : apiData(postApiV1AdminInventoryTransfers({ body: input.body })),
-    onSuccess: (transfer, input) => {
-      queryClient.setQueryData(purchasingKeys.transfer(transfer.id), transfer);
-      if (input.id) announceSave(presenceKey("transfer", transfer.id), transfer.revision);
-    },
-    onSettled: () => refreshDocuments(queryClient, "transfer", null, false),
+    mutationFn: async (input: { id: string | null; revision: number | null; body: TransferBody }) => (await (input.id
+      ? apiData(patchApiV1AdminResourcesInventoryTransfersById({ path: { id: input.id }, body: { ...input.body, expectedRevision: input.revision ?? 1 } }))
+      : apiData(postApiV1AdminResourcesInventoryTransfers({ body: input.body })))).transfer,
+    onSuccess: (transfer, input) => showTransfer(queryClient, transfer, !input.id),
+    onSettled: () => refreshLists(queryClient, "transfers", false),
   });
 }
 
@@ -276,7 +252,7 @@ export function useDeleteTransfer() {
         query: { expectedRevision: input.revision },
       })),
     onSuccess: (_result, input) => queryClient.removeQueries({ queryKey: purchasingKeys.transfer(input.id), exact: true }),
-    onSettled: () => refreshDocuments(queryClient, "transfer", null, false),
+    onSettled: () => refreshLists(queryClient, "transfers", false),
   });
 }
 
@@ -284,29 +260,23 @@ export function useDeleteTransfer() {
 export function useTransferCommand() {
   const queryClient = useQueryClient();
   return useCommand({
-    mutationFn: (input: { id: string; revision: number; action: "ship" | "cancel" }, operationKey: string) => {
-      const options = {
-        path: { transferId: input.id },
-        body: { expectedRevision: input.revision, operationKey },
-      };
-      return apiData(input.action === "ship"
-        ? postApiV1AdminInventoryTransfersByTransferIdShip(options)
-        : postApiV1AdminInventoryTransfersByTransferIdCancel(options));
+    mutationFn: async (input: { id: string; revision: number; action: "ship" | "cancel" }, operationKey: string) => {
+      const options = { path: { id: input.id }, headers: { "idempotency-key": operationKey }, body: { expectedRevision: input.revision } };
+      return (await apiData(input.action === "ship"
+        ? postApiV1AdminResourcesInventoryTransfersByIdShip(options)
+        : postApiV1AdminResourcesInventoryTransfersByIdCancel(options))).transfer;
     },
-    onSuccess: (result, input) => announceSave(presenceKey("transfer", input.id), result.revision),
-    onSettled: (_result, error, input) => refreshDocuments(queryClient, "transfer", error ? null : input.id, true),
+    onSuccess: (transfer) => showTransfer(queryClient, transfer),
+    onSettled: () => refreshLists(queryClient, "transfers", true),
   });
 }
 
 export function useReceiveTransfer() {
   const queryClient = useQueryClient();
   return useCommand({
-    mutationFn: ({ id, ...body }: { id: string; expectedRevision: number; lines: Array<{ lineId: string; quantity: number }> }, operationKey: string) =>
-      apiData(postApiV1AdminInventoryTransfersByTransferIdReceive({
-        path: { transferId: id },
-        body: { ...body, operationKey },
-      })),
-    onSuccess: (result, input) => announceSave(presenceKey("transfer", input.id), result.revision),
-    onSettled: (_result, error, input) => refreshDocuments(queryClient, "transfer", error ? null : input.id, true),
+    mutationFn: async ({ id, ...body }: { id: string; expectedRevision: number; lines: Array<{ lineId: string; quantity: number }> }, operationKey: string) =>
+      (await apiData(postApiV1AdminResourcesInventoryTransfersByIdReceive({ path: { id }, headers: { "idempotency-key": operationKey }, body }))).transfer,
+    onSuccess: (transfer) => showTransfer(queryClient, transfer),
+    onSettled: () => refreshLists(queryClient, "transfers", true),
   });
 }

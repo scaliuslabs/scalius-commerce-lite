@@ -8,13 +8,14 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { ChevronRight, Minus, Plus, RefreshCw } from "lucide-react";
 import {
   getApiV1AdminInventoryPurchaseOrders,
-  getApiV1AdminInventoryPurchaseOrdersByPurchaseOrderId,
   getApiV1AdminInventoryTransfers,
-  getApiV1AdminInventoryTransfersByTransferId,
-  postApiV1AdminInventoryPurchaseOrdersByPurchaseOrderIdReceive,
-  postApiV1AdminInventoryTransfersByTransferIdReceive,
+  getApiV1AdminResourcesInventoryTransfersById,
+  getApiV1AdminResourcesPurchaseOrdersById,
+  postApiV1AdminResourcesInventoryTransfersByIdReceive,
+  postApiV1AdminResourcesPurchaseOrdersByIdReceive,
 } from "@scalius/api-client/sdk";
 import { useCommand } from "~/lib/use-command";
+import type { PurchaseOrder, Transfer } from "~/lib/api-query-options/purchasing";
 import { apiData } from "@/lib/api";
 import { AdminApiResponseError } from "@/lib/admin-api-error";
 import { Label } from "~/components/ui/label";
@@ -109,66 +110,65 @@ async function fetchChoices(locationId: string | null): Promise<{ purchaseOrders
   };
 }
 
-async function fetchReceiveDocument(kind: ReceiveKind, id: string): Promise<ReceiveDocument> {
-  if (kind === "purchaseOrder") {
-    const order = await apiData(getApiV1AdminInventoryPurchaseOrdersByPurchaseOrderId({ path: { purchaseOrderId: id } }));
-    const lines = order.lines.map((line): ReceiveLine => ({
+/** A purchase order's or transfer's lines: the open ones to count, and how many are done. */
+function countable(lines: ReceiveLine[]) {
+  return { lines: lines.filter((line) => line.open > 0), doneLines: lines.filter((line) => line.open <= 0).length };
+}
+
+function purchaseOrderToReceive(order: PurchaseOrder): ReceiveDocument {
+  return {
+    kind: "purchaseOrder",
+    id: order.id,
+    number: order.displayNumber,
+    title: order.supplier?.name ?? null,
+    revision: order.revision,
+    ...countable(order.lines.map((line) => ({
       id: line.id,
       sku: line.sku,
       barcode: line.barcode,
       productName: line.productName,
       optionLabel: line.optionLabel,
-      open: line.openQuantity,
+      open: line.quantity - line.receivedQuantity,
       // A purchase order books only live SKUs.
       blocked: line.retired,
-    }));
-    return {
-      kind,
-      id,
-      number: order.displayNumber,
-      title: order.supplier?.name ?? null,
-      revision: order.revision,
-      lines: lines.filter((line) => line.open > 0),
-      doneLines: lines.filter((line) => line.open <= 0).length,
-    };
-  }
-  const transfer = await apiData(getApiV1AdminInventoryTransfersByTransferId({ path: { transferId: id } }));
-  // Units already on the road arrive even if their SKU was retired meanwhile.
-  const lines = transfer.lines.map((line): ReceiveLine => ({
-    id: line.id,
-    sku: line.sku,
-    barcode: line.barcode,
-    productName: line.productName,
-    optionLabel: line.optionLabel,
-    open: line.inTransitQuantity,
-  }));
-  return {
-    kind,
-    id,
-    number: transfer.displayNumber,
-    title: tr("route", { from: seededName(transfer.origin), to: seededName(transfer.destination) }),
-    revision: transfer.revision,
-    lines: lines.filter((line) => line.open > 0),
-    doneLines: lines.filter((line) => line.open <= 0).length,
+    }))),
   };
 }
 
-/** A receive command; retried once with the same key unless the API refused it. */
+function transferToReceive(transfer: Transfer): ReceiveDocument {
+  return {
+    kind: "transfer",
+    id: transfer.id,
+    number: transfer.displayNumber,
+    title: tr("route", { from: seededName(transfer.origin), to: seededName(transfer.destination) }),
+    revision: transfer.revision,
+    // Units already on the road arrive even if their SKU was retired meanwhile.
+    ...countable(transfer.lines.map((line) => ({
+      id: line.id,
+      sku: line.sku,
+      barcode: line.barcode,
+      productName: line.productName,
+      optionLabel: line.optionLabel,
+      open: line.inTransitQuantity,
+    }))),
+  };
+}
+
+const fetchReceiveDocument = async (kind: ReceiveKind, id: string): Promise<ReceiveDocument> => kind === "purchaseOrder"
+  ? purchaseOrderToReceive((await apiData(getApiV1AdminResourcesPurchaseOrdersById({ path: { id } }))).purchaseOrder)
+  : transferToReceive((await apiData(getApiV1AdminResourcesInventoryTransfersById({ path: { id } }))).transfer);
+
+/** Books a receipt and answers the document as it is then; retried once with the same key unless the API refused it. */
 async function postReceive(
   receiving: Pick<ReceiveDocument, "kind" | "id" | "revision">,
   lines: Array<{ lineId: string; quantity: number }>,
   updateCost: boolean,
   operationKey: string,
-) {
-  const send = () => receiving.kind === "purchaseOrder"
-    ? apiData(postApiV1AdminInventoryPurchaseOrdersByPurchaseOrderIdReceive({
-      path: { purchaseOrderId: receiving.id },
-      body: { operationKey, lines, updateCost, expectedRevision: receiving.revision },
-    }))
-    : apiData(postApiV1AdminInventoryTransfersByTransferIdReceive({
-      path: { transferId: receiving.id },
-      body: { operationKey, lines, expectedRevision: receiving.revision },
-    }));
+): Promise<ReceiveDocument> {
+  const request = { path: { id: receiving.id }, headers: { "idempotency-key": operationKey } };
+  const send = async () => receiving.kind === "purchaseOrder"
+    ? purchaseOrderToReceive((await apiData(postApiV1AdminResourcesPurchaseOrdersByIdReceive({ ...request, body: { lines, updateCost, expectedRevision: receiving.revision } }))).purchaseOrder)
+    : transferToReceive((await apiData(postApiV1AdminResourcesInventoryTransfersByIdReceive({ ...request, body: { lines, expectedRevision: receiving.revision } }))).transfer);
   try {
     return await send();
   } catch (error) {
@@ -296,7 +296,7 @@ export function useReceiveSession({ locationId, feedback, onReceived }: {
     setProblem(null);
     const withCost = current.kind === "purchaseOrder" && updateCost;
     try {
-      await receive.mutateAsync({ kind: current.kind, id: current.id, revision: current.revision, lines, updateCost: withCost });
+      const latest = await receive.mutateAsync({ kind: current.kind, id: current.id, revision: current.revision, lines, updateCost: withCost });
       const units = lines.reduce((total, line) => total + line.quantity, 0);
       setTally({});
       onReceived({ number: current.number, title: current.title, units });
@@ -307,19 +307,6 @@ export function useReceiveSession({ locationId, feedback, onReceived }: {
       });
       feedback.beep("success");
       feedback.haptic("success");
-      let latest: ReceiveDocument;
-      try {
-        latest = await fetchReceiveDocument(current.kind, current.id);
-      } catch {
-        // Couldn't reload: what was booked is no longer open.
-        const booked = new Map(lines.map((line) => [line.lineId, line.quantity]));
-        const remaining = current.lines.map((line) => ({ ...line, open: line.open - (booked.get(line.id) ?? 0) }));
-        latest = {
-          ...current,
-          lines: remaining.filter((line) => line.open > 0),
-          doneLines: current.doneLines + remaining.filter((line) => line.open <= 0).length,
-        };
-      }
       if (latest.lines.every((line) => line.blocked)) {
         // Nothing left to receive: back to the list (it reloads), saying so.
         setReceiving(null);

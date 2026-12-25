@@ -2,7 +2,7 @@
 
 # Stable app API reference
 
-Every operation an app may call with `ctx.api.call(name, { path, query, body, idempotencyKey })`: 277 operations in 67 areas, generated from the contract this SDK release is sealed with (`stableContract` in `@scalius/plugin-sdk/testing`, which `createContractApi` checks calls against). Each answers `{ ok, status, data, error }`; `data` is the response below. A scope listed is enough on its own: a `write_*` scope includes its `read_*`. Money is integer minor units beside a `currency`; every list takes `cursor` and `limit` and answers `nextCursor`.
+Every operation an app may call with `ctx.api.call(name, { path, query, body, idempotencyKey })`: 277 operations in 67 areas, generated from the contract this SDK release is sealed with (`stableContract` in `@scalius/plugin-sdk/testing`, which `createContractApi` checks calls against). Each answers `{ ok, status, data, error }`; `data` is the response below. A scope listed is enough on its own: a `write_*` scope includes its `read_*`. An app gets the whole answer (buyer contact fields read `null` without their scope) or a refusal, never an answer with fields left out. Money is integer minor units beside a `currency`; every list takes `cursor` and `limit` and answers `nextCursor`.
 
 ## Operations
 
@@ -4648,7 +4648,7 @@ Response `data`:
 
 ### purchase_orders.cancel
 
-`POST /api/v1/admin/resources/purchase-orders/{id}/cancel`. Scopes: none. Risk: write.
+`POST /api/v1/admin/resources/purchase-orders/{id}/cancel`. Scopes: `write_inventory` with `read_product_costs`. Risk: write.
 
 - Idempotency: supported: pass `idempotencyKey` to make a retry safe.
 - Revision: required: pass the `revision` you read as `expectedRevision`; a changed resource answers 409.
@@ -4673,7 +4673,7 @@ Response `data`:
 
 ### purchase_orders.create
 
-`POST /api/v1/admin/resources/purchase-orders`. Scopes: none. Risk: write.
+`POST /api/v1/admin/resources/purchase-orders`. Scopes: `write_inventory` with `read_product_costs`. Risk: write.
 
 - Idempotency: supported: pass `idempotencyKey` to make a retry safe.
 
@@ -4698,7 +4698,7 @@ Response `data`:
 
 ### purchase_orders.get
 
-`GET /api/v1/admin/resources/purchase-orders/{id}`. Scopes: none. Risk: read.
+`GET /api/v1/admin/resources/purchase-orders/{id}`. Scopes: `read_inventory` with `read_product_costs`, or `write_inventory` with `read_product_costs`. Risk: read.
 
 - Idempotency: none (a read).
 
@@ -4716,7 +4716,7 @@ Response `data`:
 
 ### purchase_orders.list
 
-`GET /api/v1/admin/resources/purchase-orders`. Scopes: none. Risk: read.
+`GET /api/v1/admin/resources/purchase-orders`. Scopes: `read_inventory` with `read_product_costs`, or `write_inventory` with `read_product_costs`. Risk: read.
 
 - Idempotency: none (a read).
 
@@ -4740,7 +4740,7 @@ Response `data`:
 
 ### purchase_orders.mark_ordered
 
-`POST /api/v1/admin/resources/purchase-orders/{id}/mark-ordered`. Scopes: none. Risk: write.
+`POST /api/v1/admin/resources/purchase-orders/{id}/mark-ordered`. Scopes: `write_inventory` with `read_product_costs`. Risk: write.
 
 - Idempotency: supported: pass `idempotencyKey` to make a retry safe.
 - Revision: required: pass the `revision` you read as `expectedRevision`; a changed resource answers 409.
@@ -4765,7 +4765,7 @@ Response `data`:
 
 ### purchase_orders.receive
 
-`POST /api/v1/admin/resources/purchase-orders/{id}/receive`. Scopes: none. Risk: write.
+`POST /api/v1/admin/resources/purchase-orders/{id}/receive`. Scopes: `write_inventory` with `read_product_costs`. Risk: write.
 
 - Idempotency: required: pass `idempotencyKey` (8 to 200 printable characters); a repeat within 24 hours answers the first result.
 
@@ -4790,7 +4790,7 @@ Response `data`:
 
 ### purchase_orders.update
 
-`PATCH /api/v1/admin/resources/purchase-orders/{id}`. Scopes: none. Risk: write.
+`PATCH /api/v1/admin/resources/purchase-orders/{id}`. Scopes: `write_inventory` with `read_product_costs`. Risk: write.
 
 - Idempotency: supported: pass `idempotencyKey` to make a retry safe.
 - Revision: required: pass the `revision` you read as `expectedRevision`; a changed resource answers 409.
@@ -5817,6 +5817,8 @@ Parameters:
 | `kind` | query | "product" \| "variant" |  | default `"product"` |
 | `productId` | query | string |  | Only this product (kind product) or its SKUs (kind variant); 1 to 180 characters |
 | `taxClassId` | query | string |  | Only products or SKUs put in this class; 1 to 180 characters |
+| `search` | query | string |  | Only products whose name or slug holds it, or SKUs whose code, options or product name does; 1 to 180 characters |
+| `order` | query | "oldest" \| "newest" |  | `oldest`: least recently updated first, for a sync; `newest`: the latest change first; default `"oldest"` |
 
 Response `data`:
 
@@ -5857,13 +5859,14 @@ Body:
 | Field | Type | Required | Notes |
 | --- | --- | --- | --- |
 | `taxRegionId` | string | yes | The region it applies in; 1 to 180 characters |
-| `taxClassId` | string | yes | An active tax class (tax_classes.list); 1 to 180 characters |
+| `taxClassId` | string |  | An active tax class (tax_classes.list). Send it or `newTaxClassName`, one of the two; 1 to 180 characters |
 | `name` | string | yes | 1 to 120 characters |
 | `rateBps` | number | yes | Basis points, 0 to 10000 with up to two decimals: 1500 is 15%, 997.5 is 9.975%; 0 to 10000 |
 | `priority` | integer |  | Lower first (default 0); a compound rate applies on top of the tax before it; 0 to 1000; default `0` |
 | `isCompound` | boolean |  | default `false` |
 | `combinable` | boolean |  | Applies with the broader regions' rates of its class instead of replacing them (default false); default `false` |
 | `isActive` | boolean |  | default `true` |
+| `newTaxClassName` | string |  | Starts a tax class of this name with the rate, in one step; the store's default class when it has none; 1 to 120 characters |
 
 Response `data`:
 
@@ -7925,6 +7928,9 @@ Type: { type: "resource", resourceType: "page" | "category" | "collection" | "pr
 | `kind` | "product" \| "variant" | yes | A product, or one of its SKUs |
 | `id` | string | yes | The product's id, or the SKU's |
 | `productId` | string | yes |  |
+| `productName` | string | yes |  |
+| `variantLabel` | string \| null | yes | A SKU's options (`Red / M`); null for a product and for a product's only SKU |
+| `sku` | string \| null | yes | A SKU's code; null for a product |
 | `taxClassId` | string \| null | yes | Its class; null: a product uses the store's default class (tax_settings), a SKU its product's class |
 | `revision` | integer | yes | The product's revision (a SKU's is its product's): send it as `expectedRevision`. Any product write advances it; at least 0 |
 | `updatedAt` | string | yes | ISO 8601 date-time |

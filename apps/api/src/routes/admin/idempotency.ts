@@ -288,6 +288,9 @@ export const idempotentReplay: MiddlewareHandler<{ Bindings: Env }> = async (c, 
   const { resolveDirectAgentOperation } = await import("../../agent-access/direct-operation");
   const operation = resolveDirectAgentOperation(c.req.method, routedApiPath(c));
   if (!operation || !replaysFirstResponse(operation)) return run();
+  // An operation that cannot run without a key keeps its result under it (its stock command, payment or refund):
+  // staff who send a request again are answered from that record. An app is promised its first response as it was.
+  if (operation.idempotency === "required" && !c.get("pluginPrincipal") && !c.get("agentPrincipal")) return run();
   if (!IDEMPOTENCY_KEY_PATTERN.test(key)) {
     refuse(400, "idempotency_key_invalid", `Idempotency-Key is ${MIN_KEY} to ${MAX_KEY} printable characters.`);
   }

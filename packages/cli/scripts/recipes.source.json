@@ -113,10 +113,10 @@
           "steps": [
             ["read", "dashboard.inventory_locations.list"],
             ["read", "dashboard.resources.variants.lookup", "the SKU id and stock by location"],
-            ["write", "dashboard.inventory_transfers.create", "lines [{variantId, quantity:10}]"],
-            ["write", "dashboard.inventory_transfers.ship"],
-            ["write", "dashboard.inventory_transfers.receive", "when the units arrive"],
-            ["verify", "dashboard.inventory_transfers.get"]
+            ["write", "dashboard.resources.inventory_transfers.create", "lines [{variantId, quantity:10}]"],
+            ["write", "dashboard.resources.inventory_transfers.ship"],
+            ["write", "dashboard.resources.inventory_transfers.receive", "when the units arrive"],
+            ["verify", "dashboard.resources.inventory_transfers.get"]
           ]
         }
       ]

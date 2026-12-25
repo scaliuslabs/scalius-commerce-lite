@@ -88,7 +88,7 @@ export function SupplierList({ tab, onTabChange }: { tab: SupplierTab; onTabChan
       id: "open",
       header: t("colOpenPurchaseOrders"),
       meta: { numeric: true, mobile: "secondary", priority: 70, minWidth: 140 },
-      cell: ({ row }) => row.original.openPurchaseOrders > 0 ? (
+      cell: ({ row }) => row.original.openPurchaseOrders ? (
         <Link
           to="/admin/inventory/purchase-orders"
           search={{ status: "open", supplier: row.original.id }}

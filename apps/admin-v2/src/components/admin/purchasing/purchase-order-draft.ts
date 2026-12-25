@@ -8,6 +8,8 @@ import {
   type PurchaseOrder,
   type PurchaseOrderBody,
 } from "~/lib/api-query-options/purchasing";
+import { fromMinor } from "@scalius/shared/money";
+import { getDecimalPlaces } from "@scalius/shared/currency";
 import { costMinor } from "./document-math";
 
 export interface PurchaseOrderDraftLine {
@@ -37,17 +39,30 @@ export interface PurchaseOrderDraft {
   lines: PurchaseOrderDraftLine[];
 }
 
+type ExtraCosts = Pick<PurchaseOrderDraft, "shipping" | "otherCosts" | "tax">;
+
+/** A purchase order's extra costs as typed: nothing is an empty field. */
+export function extraCostsOf(order: PurchaseOrder | null): ExtraCosts {
+  const typed = (minor: number | undefined) => minor ? fromMinor(minor, getDecimalPlaces(order!.currency)) : null;
+  return { shipping: typed(order?.shippingMinor), otherCosts: typed(order?.otherCostsMinor), tax: typed(order?.taxMinor) };
+}
+
+/** Minor units of a typed cost; one that isn't usable (never sent, the draft is invalid) is no amount a cost can be. */
+const sentCost = (cost: number | null, decimals: number) => costMinor(cost ?? 0, decimals) ?? -1;
+
+export function extraCostsBody(costs: ExtraCosts, decimals: number) {
+  return { shippingMinor: sentCost(costs.shipping, decimals), otherCostsMinor: sentCost(costs.otherCosts, decimals), taxMinor: sentCost(costs.tax, decimals) };
+}
+
 export function draftFromOrder(order: PurchaseOrder | null): PurchaseOrderDraft {
+  const decimals = getDecimalPlaces(order?.currency ?? "BDT");
   return {
     supplier: order?.supplier ? { id: order.supplier.id, name: order.supplier.name } : null,
     destinationId: order?.destination.id ?? "",
     expectedOn: order?.expectedOn ?? "",
     reference: order?.reference ?? "",
     notes: order?.notes ?? "",
-    // The editor opens only for staff who see costs; an amount the API left out is empty.
-    shipping: order?.shipping ? order.shipping : null,
-    otherCosts: order?.otherCosts ? order.otherCosts : null,
-    tax: order?.tax ? order.tax : null,
+    ...extraCostsOf(order),
     lines: (order?.lines ?? []).map((line) => ({
       variantId: line.variantId,
       productId: line.productId,
@@ -55,8 +70,8 @@ export function draftFromOrder(order: PurchaseOrder | null): PurchaseOrderDraft 
       optionLabel: line.optionLabel,
       sku: line.sku,
       quantity: line.quantity,
-      unitCost: line.unitCost ?? null,
-      currentCost: line.currentCost ?? null,
+      unitCost: fromMinor(line.unitCostMinor, decimals),
+      currentCost: line.currentCostMinor === null ? null : fromMinor(line.currentCostMinor, decimals),
       retired: line.retired,
     })),
   };
@@ -120,25 +135,23 @@ export function validateDraft(draft: PurchaseOrderDraft, decimals: number): Draf
 }
 
 /** The API body of a valid draft (create, or a draft's full save with its lines). */
-export function draftBody(draft: PurchaseOrderDraft): PurchaseOrderBody {
+export function draftBody(draft: PurchaseOrderDraft, decimals: number): PurchaseOrderBody {
   return {
     supplierId: draft.supplier?.id ?? null,
     ...(draft.destinationId ? { destinationLocationId: draft.destinationId } : {}),
     expectedOn: draft.expectedOn || null,
     reference: draft.reference.trim() || null,
     notes: draft.notes.trim() || null,
-    shipping: draft.shipping ?? 0,
-    otherCosts: draft.otherCosts ?? 0,
-    tax: draft.tax ?? 0,
+    ...extraCostsBody(draft, decimals),
     lines: draft.lines.map((line) => ({
       variantId: line.variantId,
       quantity: line.quantity ?? 0,
-      unitCost: line.unitCost ?? 0,
+      unitCostMinor: sentCost(line.unitCost, decimals),
     })),
   };
 }
 
 /** What "unsaved changes" compares: the body the draft would send. */
-export function draftFingerprint(draft: PurchaseOrderDraft): string {
-  return JSON.stringify(draftBody(draft));
+export function draftFingerprint(draft: PurchaseOrderDraft, decimals: number): string {
+  return JSON.stringify(draftBody(draft, decimals));
 }
