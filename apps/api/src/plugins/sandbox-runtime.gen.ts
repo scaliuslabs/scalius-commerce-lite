@@ -5,6 +5,6 @@
 // A Text module: a string, not compiled at isolate start.
 import runtime from "./sandbox-runtime.gen.txt";
 
-export const SANDBOX_RUNTIME_SHA256 = "95648845b23bf7062f652ae3f74bd7851b8aff01cc6e7c02d8b4db39fcd69af0";
+export const SANDBOX_RUNTIME_SHA256 = "dd7d85afc696d890687e33929def0673fb334f340f118e27fde14d682a940bc0";
 
 export const SANDBOX_RUNTIME_MODULE: string = runtime;
