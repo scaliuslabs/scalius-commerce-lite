@@ -16,7 +16,7 @@ const KEPT = {
     "SPOKEN", "STABLE_APP_OPERATION_NAME", "STOREFRONT_THEME_SAVE_REFUSALS", "assertAgentOperationManifestLoaderFresh", "assertCliMediaVariantsFresh",
     "assertOpenApiContractModuleFresh", "assertRoutePermissionsFresh", "betaPortsSeal", "buyerChromeCssProblem", "contractComparator",
     "eventRepresentationAppOwnedPaths", "generateAgentOperationManifestSource", "inertChromeHtml", "isCapabilityScope", "isProtectedDataScope",
-    "machineFaults", "manifestSeal", "privatePageAnatomy", "privatePageRouteLines", "privateTokenTypeLines", "protocolSeal", "refusalCensus",
+    "machineFaults", "manifestSeal", "privatePageRouteLines", "privateTokenTypeLines", "protocolSeal", "refusalCensus",
     "routeHandlerCommands", "sdkSharedPublicDeclarations", "sealSdkSnapshot", "sealedSchemaRoots", "snapshotFingerprint",
     "storefrontThemeDocumentJsonSchema", "unacknowledgedBreaks", "unprojectableKeywords", "unusedConstantGrowth",
   ],
