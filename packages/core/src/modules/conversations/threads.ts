@@ -1206,7 +1206,10 @@ export async function listStaffInbox(
   };
 }
 
-/** Bounded search windows keep a no-match query independent of message history size. */
+/** How many conversations one search of the inbox looks through before it hands back a cursor. */
+const INBOX_SEARCH_WINDOW = 2000;
+
+/** One page of the staff inbox. A search looks through a bounded window, so one without a match never reads the whole history. */
 export async function queryStaffInbox(db: Database, userId: string, filters: StaffInboxFilters = {}) {
   const cursor = decodeConversationCursor(filters.cursor);
   const oldest = filters.sort === "waiting_longest";
@@ -1232,13 +1235,15 @@ export async function queryStaffInbox(db: Database, userId: string, filters: Sta
   const unreadMessages = alias(conversationMessages, "unread_message");
   const unreadMatch = filters.unread === undefined ? sql`1 = 1`
     : sql`(${filters.unread ? sql`EXISTS` : sql`NOT EXISTS`} (SELECT 1 FROM ${conversationMessages} AS unread_message WHERE ${staffUnreadMessageCondition(unreadMessages)}))`;
+  // Without a search every row matches: the page is all there is to read.
+  const windowSize = q || filters.unread !== undefined ? INBOX_SEARCH_WINDOW : INBOX_PAGE_SIZE;
   const rows = await db.select({ ...staffRowSelect, matches: sql<boolean>`(${searchMatch}) AND (${unreadMatch})` })
     .from(conversations).leftJoin(orders, eq(orders.id, conversations.orderId))
     .leftJoin(customers, eq(customers.id, conversations.customerId)).leftJoin(user, eq(user.id, conversations.assigneeUserId))
     .where(and(...conditions))
     .orderBy(oldest ? asc(conversations.lastMessageAt) : desc(conversations.lastMessageAt), oldest ? asc(conversations.id) : desc(conversations.id))
-    .limit(2001).all();
-  const window = rows.slice(0, 2000);
+    .limit(windowSize + 1).all();
+  const window = rows.slice(0, windowSize);
   const selected: typeof rows = [];
   let scanned = 0;
   for (const row of window) {
@@ -1246,7 +1251,7 @@ export async function queryStaffInbox(db: Database, userId: string, filters: Sta
     if (row.matches) selected.push(row);
     if (selected.length === INBOX_PAGE_SIZE) break;
   }
-  const hasContinuation = scanned < window.length || rows.length > 2000;
+  const hasContinuation = scanned < window.length || rows.length > windowSize;
   const last = window[scanned - 1]?.thread;
   return {
     items: await staffSummaries(db, selected),
