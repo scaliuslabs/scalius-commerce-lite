@@ -15,6 +15,7 @@ import {
   storefrontThemeColorsAreDark,
   storefrontThemeShowsDarkColors,
 } from "@scalius/shared/storefront-theme";
+import { sectionFrameCss } from "@/lib/section-frame";
 import { productGridFluidCss, productGridSpec } from "@/lib/product-card-layout";
 import { themeFontAssets, type ThemeFontAssets } from "@/lib/theme-fonts";
 
@@ -45,7 +46,8 @@ function darkBlock(root: string, colors: Record<string, string>, dark: boolean):
   return `${root}, ${root} .site-root { color-scheme: ${dark ? "dark" : "light"}; ${declarations(colors)}; }`;
 }
 
-export function themePaint(theme: StorefrontThemeDocument, resolved: ResolvedStorefrontTheme): ThemePaint {
+/** `canvas`: the theme editor's frame, which also holds every section style, so one the merchant picks shows at once. */
+export function themePaint(theme: StorefrontThemeDocument, resolved: ResolvedStorefrontTheme, canvas = false): ThemePaint {
   const layout = resolved.layout;
   const tokens = theme.tokens;
   const productGrid = productGridSpec(layout.grid, tokens.imageRatio);
@@ -70,6 +72,7 @@ export function themePaint(theme: StorefrontThemeDocument, resolved: ResolvedSto
     // The head script resolves `system` to light or dark; this covers a page without JavaScript.
     if (tokens.colorScheme === "system") css += ` @media screen and (prefers-color-scheme: dark) { ${darkBlock(":root[data-color-scheme=system]", colors, dark)} }`;
   }
+  if (canvas) css += ` ${sectionFrameCss(tokens)}`;
   return {
     css,
     attributes: {

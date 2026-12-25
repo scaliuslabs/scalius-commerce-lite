@@ -25,7 +25,7 @@ import { toast } from "~/lib/toast";
 import { formatFileSize } from "../media-manager/utils/formatters";
 import { Fact } from "./AppListingParts";
 import { ThemeAppFallbackNotice } from "./ThemeAppParts";
-import { pluginKeyFingerprint } from "@scalius/shared/plugins/registry";
+import { pluginKeyFingerprint } from "~/lib/plugin-key-fingerprint";
 import { useCommand } from "~/lib/use-command";
 
 function useRefreshApps() {

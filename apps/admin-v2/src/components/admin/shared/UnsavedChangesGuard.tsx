@@ -29,6 +29,8 @@ interface UnsavedChangesGuardProps {
    * A navigation the page knows keeps its draft on screen (a workspace's list
    * paging or search): it passes without asking. Every other one asks.
    */
+  /** What leaving does to the changes, for a page that keeps them; else leaving deletes them. */
+  description?: string;
   keepsDraft?: (current: GuardedLocation, next: GuardedLocation) => boolean;
 }
 
@@ -48,6 +50,7 @@ export function UnsavedChangesGuard({
   isDirty,
   isSubmitting,
   allowSamePathStateNavigation = false,
+  description,
   keepsDraft,
 }: UnsavedChangesGuardProps) {
   const t = useMessages(saveBarMessages);
@@ -96,7 +99,7 @@ export function UnsavedChangesGuard({
       <AlertDialogContent data-leave-guard="">
         <AlertDialogHeader>
           <AlertDialogTitle>{t("leaveTitle")}</AlertDialogTitle>
-          <AlertDialogDescription>{t("leaveDescription")}</AlertDialogDescription>
+          <AlertDialogDescription>{description ?? t("leaveDescription")}</AlertDialogDescription>
         </AlertDialogHeader>
         <AlertDialogFooter>
           <AlertDialogCancel onClick={keepEditing}>{t("stay")}</AlertDialogCancel>
