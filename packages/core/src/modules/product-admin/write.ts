@@ -877,30 +877,22 @@ type ProductSavePlan = {
     clearSkuImageIds: readonly string[];
 };
 
+/** Which parts of the product's details a save changes; `revision` when it changes none of them. */
+type ProductSaveChanges = { sku: boolean; media: boolean; attributes: boolean; content: boolean; revision: number | null };
+
 /**
- * The product's current aggregate revision when saving `data`'s details would
- * change nothing they write (product columns, the default SKU, SKU fulfilment
- * kinds, media, attribute values, rich content), else null. A stale revision
- * or a trashed product is null too, so the guarded batch reports the conflict.
+ * What saving `data`'s details would change of what they write (product
+ * columns, the default SKU, SKU fulfilment kinds, media, attribute values,
+ * rich content), so an unchanged part is not rewritten: the save's revision
+ * guard keeps what was read here true. A stale revision or a trashed product
+ * changes everything, so the guarded batch reports the conflict.
  */
-async function unchangedProductSaveRevision(
+async function productSaveChanges(
     db: Database,
     id: string,
     data: UpdateProductInput,
     plan: ProductSavePlan,
-): Promise<number | null> {
-    if (plan.clearSkuImageIds.length > 0 || plan.mediaPlan.newRows.length > 0) return null;
-    if (data.isActive && plan.activeVariants.length === 0) return null;
-    if (data.fulfillmentKind !== undefined
-        && plan.activeVariants.some((variant) => variant.fulfillmentKind !== data.fulfillmentKind)) return null;
-    // A gift card forces every live SKU digital and untracked.
-    if (data.isGiftCard === true
-        && plan.activeVariants.some((variant) => variant.fulfillmentKind !== "digital" || variant.trackInventory)) return null;
-    if (isSimpleDefaultSkuSet([...plan.activeVariants])) {
-        const sku = plan.activeVariants[0]!;
-        if (sku.priceMinor !== plan.priceMinor || sku.discountType !== "percentage"
-            || sku.discountBps !== 0 || sku.discountAmountMinor !== 0) return null;
-    }
+): Promise<ProductSaveChanges> {
     const [productRows, mediaRows, attributeRows, contentRows] = await db.batch([
         db.select({
             aggregateRevision: products.aggregateRevision,
@@ -949,7 +941,9 @@ async function unchangedProductSaveRevision(
         }).from(productRichContent).where(eq(productRichContent.productId, id)),
     ]);
     const current = productRows[0];
-    if (!current || current.deletedAt !== null || current.aggregateRevision !== data.expectedAggregateRevision) return null;
+    if (!current || current.deletedAt !== null || current.aggregateRevision !== data.expectedAggregateRevision) {
+        return { sku: true, media: true, attributes: true, content: true, revision: null };
+    }
 
     // Product columns: `undefined` is a column the save leaves alone.
     const discountType = data.discountType || "percentage";
@@ -985,34 +979,40 @@ async function unchangedProductSaveRevision(
         emiEligible: data.emiEligible,
     };
     const stored = current as unknown as Record<string, unknown>;
-    for (const [column, value] of Object.entries(expected)) {
-        if (value !== undefined && (stored[column] ?? null) !== (value ?? null)) return null;
-    }
+    const columns = Object.entries(expected).some(([column, value]) => value !== undefined && (stored[column] ?? null) !== (value ?? null));
+
+    // The simple product's one SKU: the product's price, without a discount of its own.
+    const simpleSku = isSimpleDefaultSkuSet([...plan.activeVariants]) ? plan.activeVariants[0]! : null;
+    const sku = simpleSku !== null && (simpleSku.priceMinor !== plan.priceMinor || simpleSku.discountType !== "percentage"
+        || simpleSku.discountBps !== 0 || simpleSku.discountAmountMinor !== 0);
+    const skuKinds = (data.isActive && plan.activeVariants.length === 0)
+        || (data.fulfillmentKind !== undefined && plan.activeVariants.some((variant) => variant.fulfillmentKind !== data.fulfillmentKind))
+        // A gift card forces every live SKU digital and untracked.
+        || (data.isGiftCard === true && plan.activeVariants.some((variant) => variant.fulfillmentKind !== "digital" || variant.trackInventory));
 
     // Media: the same associations, each with the same alt text, flag and place.
-    const submitted = plan.mediaPlan.rows;
-    if (submitted.length !== mediaRows.length) return null;
     const storedMedia = new Map(mediaRows.map((row) => [row.id, row]));
-    for (const row of submitted) {
-        const was = storedMedia.get(row.id);
-        if (!was || (was.altText ?? null) !== (row.altText ?? null)
-            || Boolean(was.isPrimary) !== Boolean(row.isPrimary) || was.sortOrder !== row.sortOrder) return null;
-    }
+    const media = plan.clearSkuImageIds.length > 0 || plan.mediaPlan.newRows.length > 0
+        || plan.mediaPlan.rows.length !== mediaRows.length
+        || plan.mediaPlan.rows.some((row) => {
+            const was = storedMedia.get(row.id);
+            return !was || (was.altText ?? null) !== (row.altText ?? null)
+                || Boolean(was.isPrimary) !== Boolean(row.isPrimary) || was.sortOrder !== row.sortOrder;
+        });
 
     // Attribute values: the same typed rows (a new enum value is a change).
     const valueKey = (row: { attributeId: string; value: string; valueNumber: number | null; valueId: string | null }) =>
         JSON.stringify([row.attributeId, row.value, row.valueNumber === null ? null : Number(row.valueNumber), row.valueId ?? null]);
-    if (plan.attributes.some((row) => row.kind === "enum" && row.valueId === null)) return null;
-    const plannedValues = plan.attributes.map(valueKey).sort();
-    const storedValues = attributeRows.map(valueKey).sort();
-    if (JSON.stringify(plannedValues) !== JSON.stringify(storedValues)) return null;
+    const attributes = plan.attributes.some((row) => row.kind === "enum" && row.valueId === null)
+        || JSON.stringify(plan.attributes.map(valueKey).sort()) !== JSON.stringify(attributeRows.map(valueKey).sort());
 
     // Rich content: the same items.
     const contentKey = (row: { id: string; title: string; content: string; sortOrder: number }) =>
         JSON.stringify([row.id, row.title, row.content, row.sortOrder]);
-    if (JSON.stringify(plan.content.map(contentKey).sort()) !== JSON.stringify(contentRows.map(contentKey).sort())) return null;
+    const content = JSON.stringify(plan.content.map(contentKey).sort()) !== JSON.stringify(contentRows.map(contentKey).sort());
 
-    return current.aggregateRevision;
+    const unchanged = !columns && !sku && !skuKinds && !media && !attributes && !content;
+    return { sku, media, attributes, content, revision: unchanged ? current.aggregateRevision : null };
 }
 
 /**
@@ -1341,9 +1341,9 @@ export async function updateProduct(
         variantIds: composition?.variantIds ?? new Map(activeVariants.map((variant) => [variant.id, variant.id])),
     });
 
-    // Details that change nothing write nothing (no row rewritten, so no cache
+    // A part of the details that does not change is not rewritten (so no cache
     // dependency advances); a save that changes nothing at all bumps nothing.
-    const unchangedRevision = await unchangedProductSaveRevision(db, id, data, {
+    const changes = await productSaveChanges(db, id, data, {
         priceMinor,
         productPrice,
         customizationSchema,
@@ -1353,9 +1353,9 @@ export async function updateProduct(
         mediaPlan,
         clearSkuImageIds,
     });
-    const detailsChanged = unchangedRevision === null;
+    const detailsChanged = changes.revision === null;
     if (!detailsChanged && !composition && sectionStatements.length === 0 && costStatements.length === 0) {
-        return { aggregateRevision: unchangedRevision };
+        return { aggregateRevision: changes.revision! };
     }
 
     // Drizzle D1 batch() requires specific tuple types
@@ -1409,14 +1409,13 @@ export async function updateProduct(
     if (detailsChanged && data.slug !== existingProduct.slug && data.redirectOldUrl !== false) {
         batchOps.push(...buildUrlRedirectStatements(db, productPath(existingProduct.slug), productPath(data.slug)));
     }
-    if (detailsChanged) batchOps.push(
-        ...buildProductMediaUpdateStatements(db, id, mediaPlan, clearSkuImageIds),
+    if (changes.media) batchOps.push(...buildProductMediaUpdateStatements(db, id, mediaPlan, clearSkuImageIds));
+    if (changes.attributes) batchOps.push(
         db.delete(productAttributeValues).where(eq(productAttributeValues.productId, id)),
-        db.delete(productRichContent).where(eq(productRichContent.productId, id)),
         ...attributeRows.statements,
     );
-
-    if (detailsChanged && contentToInsert.length > 0) {
+    if (changes.content) {
+        batchOps.push(db.delete(productRichContent).where(eq(productRichContent.productId, id)));
         for (let index = 0; index < contentToInsert.length; index += PRODUCT_AGGREGATE_INSERT_CHUNK) {
             batchOps.push(db.insert(productRichContent).values(
                 contentToInsert.slice(index, index + PRODUCT_AGGREGATE_INSERT_CHUNK),
@@ -1436,7 +1435,7 @@ export async function updateProduct(
         throw new ValidationError("Product SKU data is invalid: only one default SKU is allowed, and every non-default SKU must include at least one customer option.");
     }
 
-    if (detailsChanged && isSimpleDefaultSkuSet(activeVariants)) {
+    if (changes.sku && isSimpleDefaultSkuSet(activeVariants)) {
         batchOps.push(
             db
                 .update(productVariants)
