@@ -20,6 +20,8 @@ Reflect.set(globalThis, Symbol.for("scalius.test.storeTimeZone"), "Asia/Dhaka");
 import { availableParallelism, loadavg } from "node:os";
 import { afterAll, beforeAll, inject, vi } from "vitest";
 import { unsettledBackground } from "./test-background.mjs";
+// An assertion that fails and is swallowed fails its test (see the file).
+import "./test-swallowed.mjs";
 import { childEntries, installRecorder, newChildLog, RECORD_DIR, recordNativeReaders, recorderState, ROOT, runState } from "./test-read-recorder.mjs";
 
 // With twice as much work as processors a test takes twice as long: its limit (vitest.config.ts) follows.
