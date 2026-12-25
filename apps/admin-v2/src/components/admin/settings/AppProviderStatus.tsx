@@ -16,7 +16,7 @@ import { usePermissions } from "~/contexts/PermissionContext";
 import { ADMIN_PERMISSIONS } from "~/lib/admin-permissions";
 import { useProviderPortAccess } from "~/lib/provider-port-access";
 import { apiData } from "~/lib/api";
-import type { AppProvider } from "~/lib/api-query-options/settings-screens";
+import type { AppProvider } from "~/lib/api-query-options/app-providers";
 import { formatDateTime, useMessages } from "~/i18n";
 import { appProvidersMessages } from "~/i18n/settings-app-providers";
 import { providerLabel, providerSetupReason } from "~/i18n/provider-copy";

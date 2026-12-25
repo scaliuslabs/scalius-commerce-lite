@@ -7,7 +7,8 @@ import { useSaveBar, type SaveBarEntry, type SaveProblem } from "~/components/ad
 import { readSettingsRevisionConflict } from "~/lib/admin-api-error";
 import { translate } from "~/i18n";
 import { saveBarMessages } from "~/i18n/save-bar";
-import { threeWayMerge, type MergeOptions } from "~/lib/three-way-merge";
+import type { MergeOptions } from "~/lib/three-way-merge";
+import { freshDraft, mergeUneditedFields, rebaseSettingsDraft, type SettingsDraft } from "~/lib/draft-rebase";
 import { sameFormValue } from "~/lib/form-values";
 import { useCommand } from "~/lib/use-command";
 
@@ -51,31 +52,6 @@ interface UseSettingsFormOptions<T extends object, SaveResult, R extends Setting
   coupled?: MergeOptions["coupled"];
 }
 
-function isPlainObject(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value)
-    && (Object.getPrototypeOf(value) === Object.prototype || Object.getPrototypeOf(value) === null);
-}
-
-/**
- * The incoming saved version with the draft's edits on top. Nested settings
- * objects merge field by field: an edit to `a.x` keeps the other save's
- * `a.y`, never the whole `a` the draft started from (which a later save would
- * write back over theirs).
- */
-export function mergeUneditedFields<T extends object>(current: T, baseline: T, incoming: T): T {
-  const next = { ...incoming };
-  for (const key of Object.keys({ ...baseline, ...current }) as (keyof T)[]) {
-    const mine: unknown = current[key];
-    const base: unknown = baseline[key];
-    if (sameFormValue(mine, base)) continue;
-    const theirs: unknown = incoming[key];
-    next[key] = (isPlainObject(mine) && isPlainObject(base) && isPlainObject(theirs)
-      ? mergeUneditedFields(mine, base, theirs)
-      : mine) as T[keyof T];
-  }
-  return next;
-}
-
 function readRevision(data: unknown): SettingsRevision | undefined {
   const revision = data && typeof data === "object" ? (data as { revision?: unknown }).revision : undefined;
   return typeof revision === "number" || (revision !== null && typeof revision === "object")
@@ -92,51 +68,6 @@ function withoutRevision<T extends object>(data: T): T {
 function formValues<T extends object>(defaults: T, data: Partial<T> | undefined, toDraft?: (values: T) => T): T {
   const values = { ...defaults, ...withoutRevision(data ?? {}) } as T;
   return toDraft ? toDraft(values) : values;
-}
-
-/**
- * A card's draft: what the merchant typed (`values`), the latest saved
- * version under it (`savedValues`, what Discard returns to), and the version
- * the edits were made against (`base`, `baseRevision`): the save asserts
- * `baseRevision`, so a refetch never moves the version an edit claims.
- */
-export interface SettingsDraft<T, R> {
-  values: T;
-  savedValues: T;
-  savedRevision: R | undefined;
-  base: T;
-  baseRevision: R | undefined;
-}
-
-export function freshDraft<T, R>(values: T, revision: R | undefined): SettingsDraft<T, R> {
-  return { values, savedValues: values, savedRevision: revision, base: values, baseRevision: revision };
-}
-
-/**
- * A newer saved version arrives under the draft (a realtime refetch, another
- * card's save, a focus refetch). Untouched fields take it. The edits move onto
- * it only when the other save changed none of the fields they changed (the
- * three-way merge a refused save would make anyway); otherwise the edits keep
- * the version they were made against, so the save is refused and the merchant
- * chooses field by field, never a silent overwrite of the other save.
- */
-export function rebaseSettingsDraft<T extends object, R>(
-  draft: SettingsDraft<T, R>,
-  incoming: T,
-  revision: R | undefined,
-  coupled?: MergeOptions["coupled"],
-): SettingsDraft<T, R> {
-  if (sameFormValue(draft.values, draft.savedValues)) return freshDraft(incoming, revision);
-  const values = mergeUneditedFields(draft.values, draft.savedValues, incoming);
-  // A group that changes together stays whole: an edit to part of it is never shown inside the other save's version.
-  for (const group of Object.values(coupled ?? {}) as (keyof T)[][]) {
-    if (group.every((key) => sameFormValue(draft.values[key], draft.savedValues[key]))) continue;
-    for (const key of group) values[key] = draft.values[key];
-  }
-  const clean = threeWayMerge(draft.base, incoming, draft.values, { coupled }).clashes.length === 0;
-  return clean
-    ? { values, savedValues: incoming, savedRevision: revision, base: incoming, baseRevision: revision }
-    : { ...draft, values, savedValues: incoming, savedRevision: revision };
 }
 
 /**
