@@ -130,14 +130,3 @@ export async function deriveRuntimeSecrets(
     names.map((name, index) => [name, values[index]!]),
   ) as DerivedRuntimeSecrets;
 }
-
-/**
- * Convenience for Worker entry points: derives every runtime secret from the
- * environment's master secret, or returns `null` when it is not installed.
- */
-export async function deriveRuntimeSecretsFromEnv(
-  env: MasterSecretEnvironment | null | undefined,
-): Promise<DerivedRuntimeSecrets | null> {
-  const master = readMasterSecret(env);
-  return master ? deriveRuntimeSecrets(master) : null;
-}

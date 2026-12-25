@@ -116,12 +116,6 @@ export function getAvailableTransitions(
   return current ? [...ORDER_STATUS_TRANSITIONS[current]] : [];
 }
 
-export function getAvailableOrderStatusTransitions(
-  currentStatus: string,
-): string[] {
-  return getAvailableTransitions("order", currentStatus);
-}
-
 export function canTransitionTo(
   _dimension: StatusDimension,
   currentStatus: string,

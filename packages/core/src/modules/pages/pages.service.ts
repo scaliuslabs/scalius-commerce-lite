@@ -367,26 +367,6 @@ export async function getPageById(
   );
 }
 
-export async function getPageBySlug(
-  db: Database,
-  slug: string,
-  contentType: ContentEntryType = "page",
-) {
-  return (
-    db
-      .select(PAGE_READ_COLUMNS)
-      .from(pages)
-      .where(
-        and(
-          eq(pages.slug, slug),
-          eq(pages.contentType, contentType),
-          isNull(pages.deletedAt),
-        ),
-      )
-      .get() ?? null
-  );
-}
-
 // ─────────────────────────────────────────
 // Public Queries
 // ─────────────────────────────────────────
