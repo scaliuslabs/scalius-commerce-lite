@@ -199,6 +199,17 @@ jobs:
           DVC_TIMEOUT_MS: "900000"
         run: node rules/cli.mjs test $RULES --strict --require postgres
 
+      - name: Every read on PostgreSQL
+        # Every GET the API declares, through the real Worker, on a store that has one of everything: no
+        # read ships that PostgreSQL refuses. About two minutes, only for a change that can break one.
+        if: ${{ github.event.repository.private && env.CHANGE_BASE != '' }}
+        run: |
+          git diff --quiet "$CHANGE_BASE" HEAD -- packages/core packages/database && exit 0
+          docker inspect postgres >/dev/null 2>&1 || docker run -d --name postgres -p 5432:5432 -e POSTGRES_PASSWORD=postgres postgres:15
+          for _ in $(seq 1 60); do docker exec postgres pg_isready -U postgres -h 127.0.0.1 >/dev/null 2>&1 && break; sleep 1; done
+          export SCALIUS_TEST_POSTGRES_URL=postgres://postgres:postgres@127.0.0.1:5432/postgres
+          pnpm exec vitest run apps/api/src/postgres-flows/reads.postgres-native.test.ts
+
       - name: Build
         run: pnpm build
 

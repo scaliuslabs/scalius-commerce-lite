@@ -12,7 +12,7 @@ import {
 import type { CustomerIdentitySettings } from "@scalius/shared/customer-auth-policy";
 import { currencySymbol } from "@scalius/shared/money-format";
 import { isReady } from "@scalius/shared/readiness";
-import { checkoutFlowInCurrency } from "./order-payment";
+import { orderPaymentFlow } from "./order-payment";
 import { isQualifiedProviderId } from "@scalius/shared/plugins/providers/kinds";
 import type { AppProviders } from "../../integrations/provider-port";
 import {
@@ -215,7 +215,7 @@ export async function getCheckoutConfig(
     const localCurrencySymbol = foreignCurrency ? currencySymbol(foreignCurrency) : currency.currencySymbol;
     const currencyDecimalPlaces = getDecimalPlaces(localCurrencyCode);
     const { checkoutMode, partialPaymentAmount } = checkout;
-    const { partialPaymentEnabled } = checkoutFlowInCurrency(checkout, localCurrencyCode, currency.currencyCode);
+    const { partialPaymentEnabled } = orderPaymentFlow(checkout, { currencyCode: localCurrencyCode, shopCurrencyCode: currency.currencyCode, paymentCountryCode: null });
     // Gift card liveness, only on a store whose every method is cash or the
     // invoice (the one case a page uses it): read beside readiness, in the wave
     // it already waits for, and declared (`gc`) only there. A store with a gateway
@@ -275,7 +275,7 @@ export async function getCheckoutConfig(
     const gateways: Array<Record<string, unknown>> = [];
     const storeGateways: Array<Record<string, unknown>> = [];
     const paysIn = (methodId: string, currencyCode: string) => providers.currencyIssue(methodId, currencyCode) === null
-        && isCheckoutGatewayUsableForFlow({ ...checkoutFlowInCurrency(checkout, currencyCode, currency.currencyCode), gatewayId: methodId });
+        && isCheckoutGatewayUsableForFlow({ ...orderPaymentFlow(checkout, { currencyCode, shopCurrencyCode: currency.currencyCode, paymentCountryCode: null }), gatewayId: methodId });
     for (const methodId of activePaymentMethods.enabledMethods) {
         // The checkout mode holds in every currency; the advance only in the shop's.
         if (!isCheckoutGatewayUsableForFlow({ checkoutMode, partialPaymentAmount, partialPaymentEnabled: false, gatewayId: methodId })) continue;

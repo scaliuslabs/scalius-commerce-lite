@@ -20,6 +20,7 @@ import {
 } from "@scalius/database/schema";
 import { NO_PHONE } from "@scalius/shared/customer-auth-policy";
 import { commerceDayStart } from "@scalius/shared/commerce-time";
+import { leftOutLimit, leftOutLimitMessage } from "../../utils/list-limits";
 import { currentStoreTimeZone } from "../../utils/store-time-zone";
 import {
     CUSTOMER_SEGMENT_COUNT_CAP,
@@ -154,6 +155,36 @@ export function segmentWhereSql(
     // `+deleted_at` and never leads the plan onto a deleted_at index.
     const live = options.seekIds ? sql`+${customers.deletedAt} IS NULL` : sql`${customers.deletedAt} IS NULL`;
     return sql`(${live} AND (${joined}))`;
+}
+
+interface EditedDefinition {
+    match?: "all" | "any";
+    conditions: ReadonlyArray<{ field: string }>;
+}
+/** The ends of a range condition in either spelling (`amount_spent` in the app API is in minor units). */
+const RANGE_ENDS = ["min", "max", "minMinor", "maxMinor"];
+
+/**
+ * The definition an edit sends, whole: `match` left out is the segment's own,
+ * a null end of a range is none, and an end the segment has must be said, as
+ * without it more customers are in it. Both in the same contract's spelling.
+ */
+export function editedSegmentDefinition<Definition extends EditedDefinition>(stored: Definition, sent: EditedDefinition): Definition {
+    const left = leftOutLimit(
+        stored.conditions.map((condition) => ({ ...condition })),
+        sent.conditions.map((condition) => ({ ...condition })),
+        (condition) => String(condition.field),
+        () => RANGE_ENDS,
+    );
+    if (left) {
+        const message = leftOutLimitMessage(left.field);
+        throw new ValidationError(message, { issues: [{ path: ["definition", "conditions", left.index, left.field], message }] });
+    }
+    return {
+        ...sent,
+        match: sent.match ?? stored.match,
+        conditions: sent.conditions.map((condition) => Object.fromEntries(Object.entries(condition).filter(([, value]) => value !== null))),
+    } as unknown as Definition;
 }
 
 /** Parses a definition (stored or from a request), with the store's references checked. */

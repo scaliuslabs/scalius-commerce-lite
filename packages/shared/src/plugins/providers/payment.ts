@@ -39,6 +39,7 @@ import {
   providerPositiveMinorSchema,
   providerReasonSchema,
   providerRefSchema,
+  providerTextSchema,
 } from "./common";
 
 export const PAYMENT_TYPES = ["full", "deposit", "balance"] as const;
@@ -249,6 +250,8 @@ export const paymentEventSchema = z.object({
   details: providerDetailsSchema.optional(),
   /** Confirmed and authorized events the provider flagged for review (`paymentReviewSchema`); absent for an ordinary payment. */
   review: paymentReviewSchema.optional(),
+  /** Authorized events: when the provider lets the hold go if it is not captured, when it says. Staff see it on a hold the store could not release. */
+  heldUntil: z.iso.datetime({ offset: true }).optional(),
   /** `dispute` events: the dispute on the captured payment `providerRef` names (`paymentDisputeSchema`). */
   dispute: paymentDisputeSchema.optional(),
 }).strict().superRefine((event, context) => {
@@ -261,6 +264,9 @@ export const paymentEventSchema = z.object({
   }
   if (!holdsMoney && event.savedPaymentMethod !== undefined) {
     context.addIssue({ code: "custom", path: ["savedPaymentMethod"], message: "Only a confirmed or authorized payment names a saved payment method." });
+  }
+  if (event.kind !== "authorized" && event.heldUntil !== undefined) {
+    context.addIssue({ code: "custom", path: ["heldUntil"], message: "Only an authorized payment says until when it is held." });
   }
   if (!holdsMoney && event.review !== undefined) {
     context.addIssue({ code: "custom", path: ["review"], message: "Only a confirmed or authorized payment is flagged for review." });
@@ -356,7 +362,8 @@ export const paymentRefundProbeSchema = z.discriminatedUnion("outcome", [
     outcome: z.enum(["processing", "unknown"]),
     providerRefundId: providerRefSchema.nullable().optional(),
     providerStatus: z.string().max(100).optional(),
-    error: reason.optional(),
+    /** Why, for staff (`AppText`). */
+    error: providerTextSchema.optional(),
     responsePayload: responsePayload.optional(),
     manualReview: z.boolean().optional(),
   }).strict(),
@@ -364,7 +371,7 @@ export const paymentRefundProbeSchema = z.discriminatedUnion("outcome", [
     outcome: z.literal("rejected"),
     providerRefundId: providerRefSchema.nullable().optional(),
     providerStatus: z.string().min(1).max(100),
-    error: reason.optional(),
+    error: providerTextSchema.optional(),
     responsePayload: responsePayload.optional(),
   }).strict(),
 ]);

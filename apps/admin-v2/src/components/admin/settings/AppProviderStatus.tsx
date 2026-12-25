@@ -99,8 +99,9 @@ export function AppProviderStatus({ provider, onTested }: { provider: AppProvide
       <div className="flex flex-wrap items-center gap-2">
         <AppProviderSetupButton provider={provider} />
         {provider.canTestConnection && canManage ? (
-          // Stays in place, labelled, while the test runs (not a bare spinner).
-          <Button type="button" variant="outline" disabled={!usable || test.isPending} aria-busy={test.isPending || undefined} onClick={() => test.mutate()}>
+          // Stays in place, labelled, while the test runs (not a bare spinner); a repeat press is dropped by the command.
+          <Button type="button" variant="outline" disabled={!usable} aria-busy={test.isPending || undefined} aria-disabled={test.isPending || undefined} onClick={() => test.mutate()}>
+            {/* eslint-disable-next-line no-restricted-syntax -- the label changes with it */}
             {test.isPending ? <Loader2 className="animate-spin" aria-hidden="true" /> : null}
             {t(test.isPending ? "testing" : "testConnection")}
           </Button>

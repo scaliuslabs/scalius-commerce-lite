@@ -9,6 +9,7 @@
 import { FOOTER_MENU_FOLD_SCRIPT } from "@/lib/inline-boot-scripts";
 import RecursiveFooterLink from "../RecursiveFooterLink.astro";
 import type { FooterMenu } from "@/lib/api";
+import { balancedColumns } from "@/lib/homepage-sections";
 
 interface Props {
   /** Groups of links: a menu's title and links, or a bare list (policies). */
@@ -22,7 +23,7 @@ const { menus, label } = Astro.props;
 
 {
   menus.length > 0 && (
-    <nav class="footer-menus" aria-label={label} data-footer-menus>
+    <nav class="footer-menus" aria-label={label} data-footer-menus style={`--footer-columns:${balancedColumns(menus.length, 4)}`}>
       {menus.map((menu) => (
         <details class="footer-menu" open>
           <summary>
@@ -95,8 +96,9 @@ const { menus, label } = Astro.props;
 
   @media (min-width: 64rem) {
     .footer-menus {
-      grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr));
-      gap: 2rem;
+      /* As many as fill the last row best (four stand together, six are two rows of three): no group is left alone. */
+      grid-template-columns: repeat(var(--footer-columns), minmax(0, 1fr));
+      gap: 2rem 1.5rem;
       border-block-start: 0;
     }
 

@@ -13,7 +13,7 @@ import { NotFoundError } from "../utils/api-error";
 const app = new OpenAPIHono<{ Bindings: Env }>();
 
 app.openapi(createRoute({
-  when: "Use when reading a product's published reviews and rating.",
+  when: "Use when asked what other people say about a product: its published reviews and rating.",
   method: "get",
   path: "/{id}/reviews",
   tags: ["Products"],

@@ -22,7 +22,6 @@ import {
     orderBillingAddressSelection,
     orderShippingAddressSelection,
     previewOrderPaymentRecoveryLink,
-    appOrderHoldId,
     releaseOrderHold,
     recordOrderEvent,
     restoreOrder,
@@ -51,11 +50,10 @@ import {
     products,
     productVariants,
     media,
-    orderHolds,
     orders,
 } from "@scalius/database/schema";
 import { and, eq, sql } from "drizzle-orm";
-import { ForbiddenError, NotFoundError, ServiceUnavailableError } from "../../../utils/api-error";
+import { NotFoundError, ServiceUnavailableError } from "../../../utils/api-error";
 import { ok, created, noContent } from "../../../utils/api-response";
 import {
   jsonBody,
@@ -86,6 +84,8 @@ import {
     orderLinePropertySchema,
 } from "../../../schemas/order-lines";
 import {
+    lateMoneyOnItsWay,
+    listLateMoney,
     listOrderPaymentSessionAttempts,
     listOrderRefundAttempts,
     listRefundSources,
@@ -112,7 +112,6 @@ import {
 import { notificationSender } from "../../../background/notification-sender";
 import { autoFulfilAfterResponse } from "../../../background/auto-fulfil";
 import { requestActorId, requestStaffId } from "../request-actor";
-import { assertContactWriteAllowed, orderDetailsContactWrites } from "../contact-access";
 import { buyerText } from "@scalius/shared/buyer-text";
 import { PERMISSIONS } from "@scalius/core/auth/rbac/permissions";
 
@@ -417,7 +416,6 @@ const holdSchema = z.object({
 const releaseHoldRoute = createRoute({
     operationId: "dashboard.orders.release_hold",
     permission: PERMISSIONS.ORDERS_CHANGE_STATUS,
-    // An app releases only the holds it placed (routes/admin/orders/detail.ts).
     agent: { risk: "security", batch: "forbidden" },
     when: "Use when staff reviewed an app's hold on an order and it can proceed.",
     method: "post",
@@ -432,18 +430,6 @@ const releaseHoldRoute = createRoute({
 
 app.openapi(releaseHoldRoute, async (c) => {
     const { id, holdId } = c.req.valid("param");
-    // An app releases only the holds it placed; another app's review stays with staff.
-    const plugin = c.get("pluginPrincipal");
-    if (plugin) {
-        const placed = await c.get("db").select({ pluginId: orderHolds.pluginId }).from(orderHolds)
-            .where(and(eq(orderHolds.id, holdId), eq(orderHolds.orderId, id))).get();
-        if (!placed) throw new NotFoundError("Hold not found");
-        // The platform's review of a payment the app recorded carries the app's
-        // name but is not the app's own hold: only staff release it.
-        if (placed.pluginId !== plugin.pluginId || holdId !== await appOrderHoldId(id, plugin.pluginId)) {
-            throw new ForbiddenError("An app can release only the holds it placed.");
-        }
-    }
     const actingStaffId = requestStaffId(c);
     const hold = await releaseOrderHold(c.get("db"), id, holdId, actingStaffId);
     // A settled order's gift cards and downloads go out now, not at the next sweep
@@ -552,6 +538,7 @@ const updateOrderDetailsRoute = createRoute({
         preconditions: [{ input: "/body/expectedVersion", read: "/data/version" }],
         fields: {
           "/body/customerPhone": "/data/customerPhone",
+          "/body/customerEmail": "/data/customerEmail",
           "/body/shippingCountryCode": "/data/shippingCountryCode",
           "/body/shippingAddress": "/data/shippingAddress",
           "/body/shippingAddressLine2": "/data/shippingAddressLine2",
@@ -566,7 +553,7 @@ const updateOrderDetailsRoute = createRoute({
         },
       },
     },
-    when: "Use when correcting the customer or delivery address of an unshipped order.",
+    when: "Use when correcting a wrong name, phone or delivery address of an order before it is sent.",
     method: "put",
     path: "/{id}/details",
     tags: ["Admin - Orders"],
@@ -579,7 +566,6 @@ const updateOrderDetailsRoute = createRoute({
 app.openapi(updateOrderDetailsRoute, async (c) => {
     const body = c.req.valid("json");
     // An app sets no contact field it may not read (as orders.update).
-    assertContactWriteAllowed(c, orderDetailsContactWrites(body));
     // The timeline line is written in the same batch as the change, by staff or the calling app.
     const result = await updateOrderDetails(c.get("db"), c.req.valid("param").id, body, requestActorId(c));
     return ok(c, { id: result.id, version: result.version });
@@ -737,6 +723,21 @@ const refundSourceSchema = z.object({
     refundable: z.number(),
     /** A late payment whose automatic refund failed: staff may return it by hand instead (`returnLatePaymentByHand`). */
     returnableByHand: z.literal(true).optional(),
+    /** Money that came late and is no part of what the order was paid: it can go back whatever the order owes. */
+    setAside: z.literal(true).optional(),
+});
+
+const lateMoneySchema = z.object({
+    paymentId: z.string(),
+    paymentMethod: z.string(),
+    /** What of it has not gone back, and no refund on its way has. */
+    amount: z.number(),
+    /** Held at the provider, not taken: it is let go there, never refunded. */
+    held: z.boolean(),
+    /** Nothing sends it back by itself any more: staff return it. False: the store or its provider is still at it. */
+    asked: z.boolean(),
+    /** A hold: when its provider lets it go if nobody does, when it said. */
+    heldUntil: timestampSchema.nullable(),
 });
 
 const getPaymentsRoute = createRoute({
@@ -758,6 +759,9 @@ const getPaymentsRoute = createRoute({
             paymentSessionAttempts: z.array(paymentSessionAttemptSchema),
             // Where an original-method refund draws from, in refund order (`listRefundSources`).
             refundSources: z.array(refundSourceSchema),
+            lateMoney: z.array(lateMoneySchema).openapi({
+                description: "Payments and holds that came late, for an order that could not take them, and have not gone back to the customer (`listLateMoney`).",
+            }),
             refundLimit: z.number().nullable().openapi({
                 description: "The most a refund naming no lines may give back while the gift cards this order sold bound it (some were spent), in the order's currency; null when only the paid amount bounds it.",
             }),
@@ -802,6 +806,7 @@ app.openapi(getPaymentsRoute, (async (c: AdminRouteContext<typeof getPaymentsRou
     // After the parallel reads, so the handler never holds more than six D1 connections.
     const giftCardLinks = await listGiftCardPaymentLinks(db, orderId, payments);
     const disputeLedger = disputes;
+    const onItsWay = await lateMoneyOnItsWay(db, orderId, payments);
     const refundLimitMinor = await previewGiftCardRefundLimitMinor(db, orderId, payments, disputeLedger);
     return ok(c, {
         payments: payments.map(({ amountMinor, metadata, ...payment }) => ({
@@ -822,9 +827,14 @@ app.openapi(getPaymentsRoute, (async (c: AdminRouteContext<typeof getPaymentsRou
         activeRefundOperation: summarizeActiveRefundOperation(refundAttemptViews, "admin"),
         paymentWebhookIssues,
         paymentSessionAttempts: paymentSessionAttemptViews,
-        refundSources: listRefundSources(payments, disputeLedger).map(({ refundableMinor, ...source }) => ({
+        refundSources: listRefundSources(payments, disputeLedger, onItsWay).map(({ refundableMinor, ...source }) => ({
             ...source,
             refundable: amount(refundableMinor),
+        })),
+        lateMoney: listLateMoney(payments, disputeLedger, onItsWay).map(({ amountMinor, heldUntil, ...late }) => ({
+            ...late,
+            amount: amount(amountMinor),
+            heldUntil: heldUntil === null ? null : new Date(heldUntil * 1000),
         })),
         refundLimit: refundLimitMinor === null ? null : amount(refundLimitMinor),
     });

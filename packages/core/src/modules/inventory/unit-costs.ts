@@ -50,15 +50,6 @@ export function unitCostFromMinor(amountMinor: number | null, decimalPlaces: num
   return amountMinor === null ? null : fromMinor(amountMinor, decimalPlaces);
 }
 
-/**
- * Margin of a price over a cost, as a percentage with one decimal (null
- * without a cost or a positive price). Shown next to price in the editor.
- */
-export function marginPercent(priceMinor: number, costMinor: number | null): number | null {
-  if (costMinor === null || priceMinor <= 0) return null;
-  return Math.round(((priceMinor - costMinor) * 1000) / priceMinor) / 10;
-}
-
 export interface SkuCostResult {
   variantId: string;
   cost: number | null;

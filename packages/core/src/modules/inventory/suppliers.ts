@@ -50,13 +50,15 @@ export interface SupplierRecord {
   updatedAt: Date;
 }
 
+/** Blank text is null; left out: nothing on a new supplier, kept on an edit. */
 function values(input: z.output<typeof supplierInputSchema>) {
+  const text = (value: string | null | undefined) => (value === undefined ? undefined : blankToNull(value));
   return {
     name: input.name,
-    contactName: blankToNull(input.contactName),
-    phone: blankToNull(input.phone),
-    email: blankToNull(input.email),
-    notes: blankToNull(input.notes),
+    contactName: text(input.contactName),
+    phone: text(input.phone),
+    email: text(input.email),
+    notes: text(input.notes),
   };
 }
 

@@ -3,7 +3,7 @@
 // step is checked from the store's own data (GET /admin/dashboard/setup-guide),
 // never because it was clicked. Dismissing hides the card for this staff
 // member only, with Undo in the toast and "Show setup guide" in Home's menu.
-// Code-split: Home loads it after its first render.
+// Code-split: Home's loader fetches it for a staff member who still has the guide.
 import { lazy, Suspense, useState, type CSSProperties, type ReactNode } from "react";
 import { Link } from "@tanstack/react-router";
 import { useQueryClient } from "@tanstack/react-query";

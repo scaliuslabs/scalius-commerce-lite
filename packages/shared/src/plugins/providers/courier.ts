@@ -26,9 +26,11 @@ import {
   providerDetailsSchema,
   providerHttpRequestSchema,
   providerIdempotencyKeySchema,
+  providerMessageSchema,
   providerMinorSchema,
   providerReasonSchema,
   providerRefSchema,
+  providerTextSchema,
 } from "./common";
 // The states themselves live beside the shipment machine (zod-free), so an
 // app's code that reads them never carries this port's schemas.
@@ -152,7 +154,7 @@ export const courierFindInputSchema = z.object({ orderId: providerRefSchema }).s
 /** Positive-only: `found: false` never means "not booked", only "not confirmed". */
 export const courierFindSchema = z.discriminatedUnion("found", [
   z.object({ found: z.literal(true), externalId: providerRefSchema.nullable(), tracking: courierTrackingSchema }).strict(),
-  z.object({ found: z.literal(false), message: providerReasonSchema }).strict(),
+  z.object({ found: z.literal(false), message: providerTextSchema }).strict(),
 ]);
 export type CourierFind = z.infer<typeof courierFindSchema>;
 
@@ -161,7 +163,7 @@ export const courierCancelInputSchema = z.object({
   idempotencyKey: providerIdempotencyKeySchema,
   reason: text(300).nullable(),
 }).strict();
-export const courierCancelSchema = z.object({ cancelled: z.boolean(), message: text(300) }).strict();
+export const courierCancelSchema = z.object({ cancelled: z.boolean(), message: providerMessageSchema }).strict();
 
 export const courierQuoteInputSchema = courierShipmentInputSchema.omit({ idempotencyKey: true, orderId: true }).strict();
 export const courierQuoteSchema = z.object({

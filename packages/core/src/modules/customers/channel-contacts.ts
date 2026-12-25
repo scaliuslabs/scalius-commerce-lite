@@ -54,7 +54,7 @@ export async function resolveChannelContactCustomer(
     const id = `cust_${nanoid()}`;
     try {
         await db.batch([
-            insertCustomer(db, { id, name, email: null, phone: phone ?? NO_PHONE, origin: "merchant", totalOrders: 0 }),
+            insertCustomer(db, { id, name, email: null, phone: phone ?? NO_PHONE, origin: "merchant" }),
             db.insert(customerHistory).values({
                 id: `hist_${nanoid()}`,
                 customerId: id,

@@ -100,6 +100,25 @@ export function orderMoneyBackSql(o: string): string {
 }
 
 /**
+ * The money an order gave back on what it sold: `orderMoneyBackSql` less what
+ * its refunds paid back for gift card lines they name. A gift card is no sale,
+ * so its refund takes nothing off the goods beside it. A refund that names no
+ * line stays the goods' (nothing says otherwise). `back` and `orderId`: SQL
+ * expressions of the money given back and of the order.
+ */
+export function salesMoneyBackSql(back: string, orderId: string): string {
+  return `max(${back} - coalesce((
+    select cast(sum(min(r.amount_minor, g.paid)) as bigint) from (
+      select rl.refund_id, cast(sum(rl.quantity * (i.line_subtotal_minor - i.discount_amount_minor) / i.quantity) as bigint) as paid
+      from order_refund_lines rl join order_items i on i.id = rl.order_item_id
+      where rl.order_id = ${orderId} and i.fulfillment_type = 'gift_card' group by rl.refund_id
+    ) g join order_refunds r on r.id = g.refund_id where r.status in (${SETTLED_REFUNDS})), 0), 0)`;
+}
+
+/** An `order_refunds` status whose money, all or part of it, went back. */
+const SETTLED_REFUNDS = "'refunded', 'partial'";
+
+/**
  * What an order gave back, in shop-currency minor units: the one definition
  * behind the projection's measures (`analyticsFactMeasureSql`), which every
  * reader takes its sales figures from, so they agree with the money the store

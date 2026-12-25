@@ -46,6 +46,7 @@ import {
 import {
     AUTH_PASSWORD_MAX_LENGTH,
     AUTH_PASSWORD_MIN_LENGTH,
+    assertNewPassword,
     claimAdminSetup,
     completeAdminSetupClaimWithCredentialIdentity,
     completeAdminSetupClaimWithUserPromotion,
@@ -68,6 +69,7 @@ import {
     type ClaimedAdminSetup,
 } from "@scalius/core/auth";
 import { RESET_LINK_PREFIX, RESET_TOKEN_MARKER_TTL_MS, liveResetTokenHash, resetTokenMarkerIdentifierForHash } from "@scalius/core/auth/reset-token-markers";
+import { readStoreName } from "@scalius/core/modules/notifications";
 import { createScannerTokenClaim } from "@scalius/core/auth/scanner-token-claims";
 import { SCANNER_TOKEN_TTL_SECONDS } from "@scalius/shared/scanner-auth";
 
@@ -432,7 +434,7 @@ const createUserRoute = createRoute({
     operationId: "dashboard.team.users.invite",
     permission: PERMISSIONS.TEAM_MANAGE,
     agent: { risk: "security", openWorld: true, batch: "forbidden", limits: { response: 16_384 }, stability: "internal" },
-    when: "Use when inviting a new staff member or admin by email (then assign a role).",
+    when: "Use when adding or inviting a new staff member or admin by email; assign a role after for what they may see and do.",
     tags: ["Admin - Auth Management"],
     summary: "Create a new admin user",
     request: { body: jsonBody(createAdminSchema) },
@@ -749,7 +751,7 @@ const setAdminSuspensionRoute = createRoute({
     operationId: "dashboard.team.users.set_suspension",
     permission: PERMISSIONS.TEAM_MANAGE,
     agent: { risk: "security", batch: "forbidden", limits: { response: 16_384 }, stability: "internal" },
-    when: "Use when suspending or reactivating a staff member.",
+    when: "Use when blocking a staff member's login for a time, or letting them back in.",
     tags: ["Admin - Auth Management"],
     summary: "Suspend or reactivate an administrator",
     request: { params: z.object({ id: z.string() }), body: jsonBody(z.object({ suspended: z.boolean() })) },
@@ -908,7 +910,7 @@ const removeStaffRoute = createRoute({
     operationId: "dashboard.team.users.remove",
     permission: PERMISSIONS.TEAM_MANAGE,
     agent: { risk: "destructive", batch: "forbidden", limits: { response: 16_384 }, stability: "internal" },
-    when: "Use when removing a staff member's access for good.",
+    when: "Use when a staff member left: takes away their login and access for good.",
     tags: ["Admin - Auth Management"],
     summary: "Remove a staff member",
     description: "Permanently ends the person's sign-in and access (sessions, password, two-step, roles, permissions). Their name stays on orders and history. The store owner and yourself can't be removed.",
@@ -969,6 +971,7 @@ app.openapi(changePasswordRoute, async (c) => {
         if (proof?.status !== true) throw wrongCurrentPassword();
         throw new AppError(400, "PASSWORD_REUSED", "Choose a password you haven't used here");
     }
+    assertNewPassword(newPassword, { email: sessionUser.email, name: sessionUser.name, storeName: await readStoreName(db) });
 
     let result: BetterAuthHeadersResult<{ token?: string } | null>;
     try {
@@ -2502,6 +2505,8 @@ setupApp.openapi(setupRoute, async (c) => {
 
     const { name, email, password, store } = c.req.valid("json");
     const normalizedEmail = email.trim().toLowerCase();
+    // Before the setup is claimed, so a better password can follow at once.
+    assertNewPassword(password, { name, email: normalizedEmail, storeName: store?.storeName });
     let setupClaim: ClaimedAdminSetup | null = null;
     let promotedUserId: string | null = null;
 

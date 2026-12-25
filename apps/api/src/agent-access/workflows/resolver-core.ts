@@ -46,9 +46,7 @@ export type WorkflowResolverControl = {
   reasonCode: string;
   trigger: {
     allOf: string[][];
-    anyOf?: Array<{ allOf: string[][] }>;
     ignoreWhenNegated: boolean;
-    noneOf?: string[];
   };
   safeOperationIds: string[];
   forbiddenOperationIds: string[];
@@ -1398,20 +1396,9 @@ function matchControl(
   const promptTokens = controlTokens(prompt);
   return controls.find((control) => {
     if (control.surface !== "any" && control.surface !== surface) return false;
-    if (control.trigger.noneOf?.some((phrase) =>
-      matchedControlPhrase(promptTokens, phrase).unnegated
-    )) return false;
     const base = matchControlGroups(promptTokens, control.trigger.allOf);
     if (!base.matched) return false;
-    const branches = control.trigger.anyOf?.map((branch) =>
-      matchControlGroups(promptTokens, branch.allOf)
-    );
-    if (branches && !branches.some((branch) => branch.matched)) return false;
-    if (!control.trigger.ignoreWhenNegated) return true;
-    if (base.hasNegatedGroup) return false;
-    return branches === undefined || branches.some((branch) =>
-      branch.matched && !branch.hasNegatedGroup
-    );
+    return !control.trigger.ignoreWhenNegated || !base.hasNegatedGroup;
   }) ?? null;
 }
 
@@ -2410,7 +2397,7 @@ export function createWorkflowResolver(
         version: sources.catalog.version,
         choices: choicesFromRanked([routes[0]]),
         safetyNotes: [
-          "This write request lacks an informative workflow anchor; clarify the target domain before any mutation.",
+          "No one operation clearly fits this change: compare the hits below, or ask what exactly should change, before writing.",
         ],
       };
     }
@@ -2688,7 +2675,8 @@ function searchVerb(word: string): boolean {
   return stems.some((stem) => stem.length > 2 && SEARCH_MUTATION_VERBS.has(stem));
 }
 
-function requestedMutation(prompt: string): boolean {
+/** Whether the request asks for a change ("raise", "publish"), not only for facts. */
+export function requestedMutation(prompt: string): boolean {
   const words = rawWords(prompt);
   return words.some((word, index) => searchVerb(word) && !controlPrefixIsNegated(words, index));
 }

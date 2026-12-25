@@ -6,7 +6,7 @@
 
 import type { Database } from "@scalius/database/client";
 import { orderTrackingSignals, trackingDeliveries } from "@scalius/database/schema";
-import { eq, lt, sql } from "drizzle-orm";
+import { lt, sql } from "drizzle-orm";
 import type { BatchItem } from "drizzle-orm/batch";
 import {
   consentRegimeFor,
@@ -141,30 +141,16 @@ export function buildOrderTrackingCommitStatements(
 
 export type OrderTrackingSignalsRow = typeof orderTrackingSignals.$inferSelect;
 
-export async function readOrderTrackingSignals(db: Database, orderId: string): Promise<OrderTrackingSignalsRow | undefined> {
-  return await db.select().from(orderTrackingSignals).where(eq(orderTrackingSignals.orderId, orderId)).get();
-}
-
-/**
- * The consent a server sender honours for an order: its snapshot, else (an
- * order placed without one: an agent's, a staff order, one older than the
- * snapshot) the default of the order's country.
- */
+/** The consent the buyer's checkout left with the order. */
 export function orderConsent(
-  row: Pick<OrderTrackingSignalsRow, "consentAnalytics" | "consentMarketing" | "consentSaleOfData" | "consentSource"> | undefined,
-  orderCountry: string | null | undefined,
-  consentSettings: TrackingConsentSettings,
+  row: Pick<OrderTrackingSignalsRow, "consentAnalytics" | "consentMarketing" | "consentSaleOfData" | "consentSource">,
 ): ConsentState {
-  if (row) {
-    const source = row.consentSource === "banner" || row.consentSource === "gpc" ? row.consentSource : "default";
-    return {
-      analytics: Boolean(row.consentAnalytics),
-      marketing: Boolean(row.consentMarketing),
-      saleOfData: Boolean(row.consentSaleOfData),
-      source,
-    };
-  }
-  return resolveConsent({ stored: null, regime: consentRegimeFor([orderCountry], consentSettings), gpc: false });
+  return {
+    analytics: Boolean(row.consentAnalytics),
+    marketing: Boolean(row.consentMarketing),
+    saleOfData: Boolean(row.consentSaleOfData),
+    source: row.consentSource === "banner" || row.consentSource === "gpc" ? row.consentSource : "default",
+  };
 }
 
 /** Deletes snapshots older than the retention, oldest first, at most `limit`. */

@@ -111,8 +111,9 @@ app.openapi(createRoute({
   permission: PERMISSIONS.ORDERS_EDIT,
   // The dashboard's details edit (core updateOrderDetails) under the order's
   // required revision. Like dashboard.orders.update_details, a new phone or
-  // delivery address changes who receives the goods and pays on delivery: an
-  // agent's change of one waits for the owner.
+  // delivery address changes who receives the goods and pays on delivery, and
+  // whoever proves the order's phone or email sees the order: an agent's
+  // change of one waits for the owner.
   agent: {
     revision: "required",
     batch: "forbidden",
@@ -121,6 +122,7 @@ app.openapi(createRoute({
       preconditions: [{ input: "/body/expectedRevision", read: "/data/order/revision" }],
       fields: {
         "/body/contact/phone": "/data/order/contact/phone",
+        "/body/contact/email": "/data/order/contact/email",
         "/body/shippingAddress/countryCode": "/data/order/shippingAddress/countryCode",
         "/body/shippingAddress/line1": "/data/order/shippingAddress/line1",
         "/body/shippingAddress/line2": "/data/order/shippingAddress/line2",

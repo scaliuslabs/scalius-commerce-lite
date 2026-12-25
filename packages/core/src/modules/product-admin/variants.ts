@@ -36,6 +36,7 @@ import {
   skuWarrantyColumns,
   STOCK_CHANGED_MESSAGE,
   updateVariantSchema,
+  withKeptDiscount,
 } from "../products";
 import { toStoreMinor } from "../settings";
 import { readStoreCurrency } from "../markets";
@@ -712,6 +713,9 @@ export async function planVariantUpdate(
             sku: productVariants.sku,
             barcode: productVariants.barcode,
             barcodeType: productVariants.barcodeType,
+            discountType: productVariants.discountType,
+            discountBps: productVariants.discountBps,
+            discountAmountMinor: productVariants.discountAmountMinor,
         })
         .from(productVariants)
         .where(sql`${productVariants.id} = ${variantId} AND ${productVariants.productId} = ${productId} AND ${productVariants.deletedAt} IS NULL`)
@@ -722,6 +726,7 @@ export async function planVariantUpdate(
     }
 
     const existingIsSimpleSku = existingVariant.isDefault;
+    if (!existingIsSimpleSku) data = withKeptDiscount(data, existingVariant, decimalPlaces);
     const selection = existingIsSimpleSku
         ? { valueIds: [], combinationKey: null, assignments: [] }
         : await resolveSelectedOptionValueIds(db, productId, data.selectedOptionValueIds);

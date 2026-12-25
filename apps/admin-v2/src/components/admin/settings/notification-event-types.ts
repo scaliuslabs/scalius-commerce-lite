@@ -1,5 +1,5 @@
 // The notification events each rules table lists, from the shared vocabulary.
-import { ORDER_NOTIFICATION_TYPES, RESOLVED_NOTIFICATION_TYPES, STAFF_ALERT_NOTIFICATION_TYPES, adminChannelsForType, customerChannelsForType, type NotificationType, type OrderNotificationType } from "@scalius/core/modules/notifications/browser";
+import { ORDER_NOTIFICATION_TYPES, RESOLVED_NOTIFICATION_TYPES, STAFF_ALERT_NOTIFICATION_TYPES, STAFF_NOTICE_NOTIFICATION_TYPES, adminChannelsForType, customerChannelsForType, type NotificationType, type OrderNotificationType } from "@scalius/core/modules/notifications/browser";
 
 export {
   adminChannelsForType,
@@ -20,11 +20,12 @@ export const CUSTOMER_NOTIFICATION_TYPES: readonly NotificationType[] = [
 
 /**
  * Staff alerts: every order event, a new customer message (warranty claim and
- * review threads included), a review waiting for approval and a licence key
- * pool running out.
+ * review threads included), a review waiting for approval, a licence key
+ * pool running out and an AI assistant's change waiting for approval.
  */
 export const STAFF_NOTIFICATION_TYPES: readonly NotificationType[] = [
   ...ORDER_NOTIFICATION_TYPES,
   "conversation_message",
   ...STAFF_ALERT_NOTIFICATION_TYPES,
+  ...STAFF_NOTICE_NOTIFICATION_TYPES,
 ];

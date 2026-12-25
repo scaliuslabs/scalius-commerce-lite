@@ -218,31 +218,3 @@ export const phoneNumberSchema = /* @__PURE__ */ z
       return z.NEVER;
     }
   });
-
-/**
- * Updates customer stats based on an order
- */
-export function calculateCustomerStats(
-  orders: {
-    createdAt: Date | number;
-  }[],
-) {
-  const totalOrders = orders.length;
-  const lastOrderAt =
-    orders.length > 0
-      ? Math.max(
-          ...orders.map((o) =>
-            o.createdAt instanceof Date
-              ? o.createdAt.getTime()
-              : o.createdAt < 1_000_000_000_000
-                ? o.createdAt * 1000
-                : o.createdAt,
-          ),
-        )
-      : null;
-
-  return {
-    totalOrders,
-    lastOrderAt: lastOrderAt ? new Date(lastOrderAt) : null,
-  };
-}
