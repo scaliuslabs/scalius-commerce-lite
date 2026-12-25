@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useSyncExternalStore } from "react";
 import { useNavigate } from "@tanstack/react-router";
-import { clearListSearches, LIST_SEARCH_PREFIX, onClear } from "./list-search-clear";
 
 /**
  * A list's search term lives in this tab's session, never in the URL: search
@@ -12,13 +11,20 @@ import { clearListSearches, LIST_SEARCH_PREFIX, onClear } from "./list-search-cl
  * Back and a reload, never the way in: the menu and a typed address open
  * every list whole (`clearListSearches`), or new orders seem missing.
  */
+const PREFIX = "admin.listSearch.";
 const memory = new Map<string, string>();
 const listeners = new Set<() => void>();
 
-onClear.push(() => {
+/** Every list opens whole again. */
+export function clearListSearches(): void {
   memory.clear();
+  try {
+    for (const key of Object.keys(sessionStorage)) if (key.startsWith(PREFIX)) sessionStorage.removeItem(key);
+  } catch {
+    // Storage blocked: the terms lived in memory only.
+  }
   for (const listener of listeners) listener();
-});
+}
 
 /** How the browser opened this document: "navigate" is an address typed or a link followed, not a reload or Back. */
 export function openedFresh(entries: ReadonlyArray<{ type?: string }>): boolean {
@@ -31,7 +37,7 @@ export function readListSearch(list: string): string {
   if (memory.has(list)) return memory.get(list)!;
   let stored = "";
   try {
-    stored = sessionStorage.getItem(LIST_SEARCH_PREFIX + list) ?? "";
+    stored = sessionStorage.getItem(PREFIX + list) ?? "";
   } catch {
     // Storage blocked: the term lives in memory only.
   }
@@ -44,8 +50,8 @@ export function writeListSearch(list: string, term: string): void {
   if (readListSearch(list) === value) return;
   memory.set(list, value);
   try {
-    if (value) sessionStorage.setItem(LIST_SEARCH_PREFIX + list, value);
-    else sessionStorage.removeItem(LIST_SEARCH_PREFIX + list);
+    if (value) sessionStorage.setItem(PREFIX + list, value);
+    else sessionStorage.removeItem(PREFIX + list);
   } catch {
     // Storage blocked: the term lives in memory only.
   }

@@ -1,7 +1,7 @@
 import * as React from "react";
 import { useLinkProps } from "@tanstack/react-router";
 import { isCameraDocumentPath } from "@scalius/shared/scanner-auth";
-import { clearListSearches } from "~/lib/list-search-clear";
+import { clearListSearches } from "~/lib/list-search";
 
 type ShellLinkProps = Omit<React.AnchorHTMLAttributes<HTMLAnchorElement>, "href" | "aria-current"> & {
   to: string;
