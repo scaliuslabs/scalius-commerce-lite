@@ -242,8 +242,11 @@ export function HistoryTab({ filters, onFiltersChange }: HistoryTabProps) {
           change.delta !== null ? `${change.delta > 0 ? "+" : ""}${formatNumber(change.delta)}` : null,
           change.previous !== null && change.next !== null ? `${formatNumber(change.previous)} → ${formatNumber(change.next)}` : null,
         ].filter(Boolean).join(" ");
+        // Units set aside for an order leave the shelf count alone: named, so "+2" never reads as stock arriving.
+        const setAside = main.label === "committed" || main.label === "committedAllLocations" || main.label === "counterPreorder";
         return (
           <span className="block" title={changes.map(describe).join("\n")}>
+            {setAside ? <span className="block text-muted-foreground">{t(main.label)}</span> : null}
             {main.delta !== null ? (
               <span className={cn("block font-medium", main.delta < 0 && "text-destructive")}>
                 {main.delta > 0 ? "+" : ""}{formatNumber(main.delta)}

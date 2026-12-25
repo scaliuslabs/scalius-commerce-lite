@@ -9101,7 +9101,7 @@ export const putApiV1AdminTaxesClassificationsByKindById = <ThrowOnError extends
 /**
  * Preview the tax of a sample order at an address, server-side
  *
- * Uses the saved regions, rates and provider, and the market of the address's country for whether prices include tax. A Bangladesh address names its City and Thana (and Area); another country's names its admin area or postal code. Without an address the order is taxed where the store ships from.
+ * Uses the saved regions, rates and provider, also while tax is turned off, and the market of the address's country for whether prices include tax. A Bangladesh address names its City and Thana (and Area); another country's names its admin area or postal code. Without an address the order is taxed where the store ships from.
  */
 export const postApiV1AdminTaxesPreview = <ThrowOnError extends boolean = false>(options: Options<PostApiV1AdminTaxesPreviewData, ThrowOnError>): RequestResult<PostApiV1AdminTaxesPreviewResponses, PostApiV1AdminTaxesPreviewErrors, ThrowOnError> => (options.client ?? client).post<PostApiV1AdminTaxesPreviewResponses, PostApiV1AdminTaxesPreviewErrors, ThrowOnError>({
     url: '/api/v1/admin/taxes/preview',

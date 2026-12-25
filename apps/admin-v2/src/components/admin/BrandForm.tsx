@@ -7,6 +7,7 @@ import { useHandleSpelling } from "~/lib/handle-spelling";
 import { postApiV1AdminBrands, putApiV1AdminBrandsById } from "@scalius/api-client/sdk";
 import { Card, CardContent, CardHeader, CardTitle } from "../ui/card";
 import { Input } from "../ui/input";
+import { NumberInput } from "../ui/number-input";
 import { SearchableSelect } from "../ui/searchable-select";
 import { FormContainer } from "@/components/admin/shared/FormContainer";
 import { RecordField, RecordImageCard, RichTextRecordField, ViewOnStoreButton } from "@/components/admin/shared/record-fields";
@@ -218,12 +219,7 @@ export function BrandForm({ defaultValues }: { defaultValues?: BrandFormInput })
                 readOnly={!canSave} saved={formatNumber(saved.sortOrder ?? 0)} numeric
               >
                 {(field) => (
-                  <Input
-                    type="number" inputMode="numeric" step={1} aria-label={t("sortOrder")}
-                    value={Number.isFinite(field.value) ? field.value : 0}
-                    onChange={(event) => field.onChange(event.target.value === "" ? 0 : Math.trunc(Number(event.target.value)))}
-                    onBlur={field.onBlur}
-                  />
+                  <NumberInput integer aria-label={t("sortOrder")} value={field.value} onValueChange={(next) => field.onChange(next ?? 0)} onBlur={field.onBlur} />
                 )}
               </RecordField>
             </CardContent>
