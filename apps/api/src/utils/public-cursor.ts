@@ -4,6 +4,7 @@
 // nothing is stored or cached across requests.
 import { ServiceUnavailableError } from "@scalius/core/errors";
 import { deriveRuntimeSecret, encodeBase64Url, readMasterSecret } from "@scalius/shared/runtime-secrets";
+import { constantTimeEqual } from "./timing-safe";
 
 const PUBLIC_CURSOR_SECRET_PURPOSE = "public-discovery-cursor";
 
@@ -18,13 +19,6 @@ export interface PublicCursorSigner {
   sign(scope: string, position: string): Promise<string>;
   /** The position a token signed for this scope carries, or null for any other token. */
   verify(scope: string, token: string): Promise<string | null>;
-}
-
-function constantTimeEqual(left: string, right: string): boolean {
-  if (left.length !== right.length) return false;
-  let difference = 0;
-  for (let index = 0; index < left.length; index += 1) difference |= left.charCodeAt(index) ^ right.charCodeAt(index);
-  return difference === 0;
 }
 
 /** One request's signer: the HMAC key is derived on first use and reused for every token of the request. */

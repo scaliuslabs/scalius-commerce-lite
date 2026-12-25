@@ -3,7 +3,6 @@ import { agentPrincipalMiddleware } from "../middleware/agent-principal";
 import { cookieOriginGuardMiddleware } from "../middleware/cookie-origin-guard";
 import { privateNoStore } from "../middleware/private-no-store";
 import { abandonedCheckoutsRoutes } from "../routes/abandoned-checkouts";
-import { analyticsRoutes } from "../routes/analytics";
 import { customerAuthRoutes } from "../routes/customer-auth";
 import { marketingRoutes } from "../routes/marketing";
 import { metaConversionsRoutes } from "../routes/meta-conversions";
@@ -13,7 +12,6 @@ import { storefrontAgentContinuationRoutes } from "../routes/storefront-agent-co
 
 export const publicBuyerParts: RouteGroupParts<"public-buyer"> = {
   routers: {
-    analyticsRoutes,
     metaConversionsRoutes,
     storefrontAgentContextRoutes,
     storefrontAgentContinuationRoutes,

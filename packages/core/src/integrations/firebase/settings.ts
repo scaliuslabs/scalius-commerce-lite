@@ -117,13 +117,6 @@ export async function readFirebaseSettings(
   };
 }
 
-export async function readFirebaseServiceAccountJson(
-  db: Database,
-  encryptionKey?: string,
-): Promise<string | undefined> {
-  return (await readFirebaseSettings(db, encryptionKey)).serviceAccountJson;
-}
-
 export async function getFirebaseServiceAccountReadiness(
   db: Database,
   encryptionKey?: string,

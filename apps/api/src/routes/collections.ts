@@ -5,7 +5,6 @@ import { collections } from "@scalius/database/schema";
 import { eq, isNull, and } from "drizzle-orm";
 import { NotFoundError } from "../utils/api-error";
 import {
-  errorResponses,
   jsonResponse,
   LISTING_SORT_DESCRIPTION,
   listingCursorQuerySchema,
@@ -163,8 +162,8 @@ const listCollectionsRoute = createRoute({
     200: jsonResponse("Collection list", successEnvelope(z.object({
       collections: z.array(storefrontCollectionSchema),
     }))),
-    500: errorResponses[500],
-  }
+  },
+  onlyErrors: [500],
 });
 
 app.openapi(listCollectionsRoute, async (c) => {
@@ -230,8 +229,8 @@ const collectionDirectoryRoute = createRoute({
         imageAlt: z.string().nullable(),
       })),
     }))),
-    500: errorResponses[500],
   },
+  onlyErrors: [500],
 });
 
 app.openapi(collectionDirectoryRoute, async (c) =>
@@ -261,9 +260,8 @@ const collectionSitemapRoute = createRoute({
       })),
       pagination: paginationSchema,
     }))),
-    400: errorResponses[400],
-    500: errorResponses[500],
   },
+  onlyErrors: [400, 500],
 });
 
 app.openapi(collectionSitemapRoute, async (c) => {
@@ -298,9 +296,8 @@ const getCollectionByIdRoute = createRoute({
       ratingFacet: ratingFacetSchema,
       ...listingReadSortField,
     }))),
-    404: errorResponses[404],
-    500: errorResponses[500],
-  }
+  },
+  onlyErrors: [404, 500],
 });
 
 app.openapi(getCollectionByIdRoute, async (c) => {

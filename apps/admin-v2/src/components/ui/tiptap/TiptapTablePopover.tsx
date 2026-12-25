@@ -3,7 +3,7 @@ import type { Editor } from "@tiptap/react";
 import { useEditorState } from "@tiptap/react";
 import { Table as TableIcon, Eraser, Merge, Split, Rows, Columns, ChevronsLeftRight, type LucideIcon } from "lucide-react";
 import { Button } from "../button";
-import { Input } from "../input";
+import { NumberTextInput } from "../number-input";
 import { Label } from "../label";
 import { Popover, PopoverAnchor, PopoverContent, PopoverTrigger } from "../popover";
 import { Switch } from "../switch";
@@ -140,27 +140,21 @@ export function TiptapTablePopover({
             <div className="grid grid-cols-2 gap-3">
               <div className="space-y-1.5">
                 <Label htmlFor={rowsId}>{t("rows")}</Label>
-                <Input
+                <NumberTextInput
                   id={rowsId}
-                  type="number"
+                  integer
                   value={tableRows}
-                  onChange={(event) => onTableRowsChange(event.target.value)}
-                  min="1"
-                  max="20"
-                  inputMode="numeric"
+                  onValueChange={onTableRowsChange}
                   aria-invalid={Boolean(tableRows) && !rowsValid}
                 />
               </div>
               <div className="space-y-1.5">
                 <Label htmlFor={columnsId}>{t("columns")}</Label>
-                <Input
+                <NumberTextInput
                   id={columnsId}
-                  type="number"
+                  integer
                   value={tableCols}
-                  onChange={(event) => onTableColsChange(event.target.value)}
-                  min="1"
-                  max="10"
-                  inputMode="numeric"
+                  onValueChange={onTableColsChange}
                   aria-invalid={Boolean(tableCols) && !colsValid}
                 />
               </div>
