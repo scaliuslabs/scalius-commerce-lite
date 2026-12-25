@@ -59,8 +59,8 @@ small capacity. The table is generated from `apps/api/src/testing/capacity-budge
 | `admin-order-list-gift-cards` | 3 | 7 | 0 | 53 | 0 | - |
 | `admin-sku-picker` | 4 | 4 | 0 | 23 | 0 | - |
 | `admin-sku-picker-search` | 4 | 4 | 0 | 212 | 2 | - |
-| `admin-bulk-edit-20` | 16 | 53 | 708 | 506 | 12 | - |
-| `admin-product-save` | 15 | 47 | 30 | 267 | 4 | - |
+| `admin-bulk-edit-20` | 15 | 51 | 335 | 429 | 12 | - |
+| `admin-product-save` | 14 | 33 | 30 | 249 | 4 | - |
 | `order-status-change` | 16 | 30 | 8 | 28 | 0 | - |
 | `bulk-confirm` | 9 | 75 | 83 | 50 | 0 | - |
 | `bulk-confirm-repair` | 18 | 95 | 86 | 72 | 11 | - |
