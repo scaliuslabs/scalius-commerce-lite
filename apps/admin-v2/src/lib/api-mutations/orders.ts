@@ -391,8 +391,8 @@ export function useMarkPickupReady() {
 export function useMarkOrderDelivered() {
   const queryClient = useQueryClient();
   return useOrderCommand({
-    mutationFn: ({ orderId }: { orderId: string }) =>
-      apiData(postApiV1AdminOrdersByIdMarkDelivered({ path: { id: orderId }, body: {} })),
+    mutationFn: ({ orderId, notifyCustomer }: { orderId: string; notifyCustomer?: false }) =>
+      apiData(postApiV1AdminOrdersByIdMarkDelivered({ path: { id: orderId }, body: { notifyCustomer } })),
     onSuccess: () => {
       toast.success(msg("toast.status.delivered"));
     },

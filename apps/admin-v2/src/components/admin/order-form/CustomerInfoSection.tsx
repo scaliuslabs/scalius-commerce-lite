@@ -4,6 +4,7 @@ import { useWatch } from "react-hook-form";
 import { ADMIN_PERMISSIONS } from "@/lib/admin-permissions";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { FormField } from "@/components/ui/form";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { useOrderForm } from "./OrderFormContext";
@@ -11,13 +12,16 @@ import { orderNeedsAddress } from "./order-line-properties";
 import { AddressFields, SkipAddressValidation } from "@/components/admin/address/AddressFields";
 import type { AddressDraft, AddressProblemField } from "@/components/admin/address/address-draft";
 import { deliveryLocationByIdQueryOptions } from "@/lib/api-query-options/delivery";
-import { AdminPhoneInput } from "@/components/admin/shared/AdminPhoneInput";
+import { AdminPhoneInput, normalizeAdminPhone } from "@/components/admin/shared/AdminPhoneInput";
+import { SearchableSelect, type SearchableSelectLoader } from "@/components/ui/searchable-select";
+import { queryKeys } from "@/lib/query-keys";
+import type { OrderFormInput } from "./types";
 import { usePermissions } from "@/contexts/PermissionContext";
 import { customersQueryOptions } from "@/lib/api-query-options/customers";
 import { useDebounce } from "@/hooks/use-debounce";
 import { useMessages } from "@/i18n";
 import { orderFormMessages } from "@/i18n/order-form";
-import { customerFill, customerLookupTerm, findCustomerByPhone, isGuestRecord, resolveSavedPlaces, type SavedPlaceIssue } from "./customer-lookup";
+import { customerFill, customerLookupTerm, findCustomerByPhone, isGuestRecord, resolveSavedPlaces, savedCustomerName, type SavedCustomer, type SavedPlaceIssue } from "./customer-lookup";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { locationMessages } from "@/i18n/location";
 import { Field } from "~/components/ui/field";
@@ -37,10 +41,16 @@ export const ORDER_ADDRESS_IDS = {
   area: "order-area",
 } as const;
 
+const ADDRESS_START: Partial<OrderFormInput> = {
+  shippingCountryCode: "BD", shippingAddress: "", shippingAddressLine2: "", shippingDependentLocality: "", shippingLocality: "",
+  shippingAdminArea: "", shippingPostalCode: "", shippingCompany: "", city: "", zone: "", area: null, cityName: "", zoneName: "", areaName: null,
+};
+
 /**
  * New orders only: once the phone is a complete number, finds the saved
  * customer with that number and fills the fields the merchant left empty
  * (name, email, last address). The phone goes to the API, never the URL.
+ * `choose` starts the customer over from one picked by name.
  */
 function useReturningCustomer() {
   const { form, isEdit } = useOrderForm();
@@ -59,64 +69,121 @@ function useReturningCustomer() {
     : null;
   const [filledFor, setFilledFor] = React.useState<{ phone: string; filled: boolean; placeIssue: SavedPlaceIssue | null } | null>(null);
 
+  /** Fills what is empty from the customer's record; nothing once `cancelled` says so. */
+  const fillFrom = React.useCallback(async (customer: SavedCustomer, cancelled: () => boolean) => {
+    // A saved Bangladesh City → Thana → Area is used as far as each is still an active delivery place.
+    const saved = customer.defaultAddress?.countryCode === "BD" ? customer.defaultAddress : null;
+    const read = (id: string | null | undefined) => id
+      ? queryClient.fetchQuery(deliveryLocationByIdQueryOptions(id)).catch(() => null)
+      : Promise.resolve(null);
+    const [cityRecord, zoneRecord, areaRecord] = saved
+      ? await Promise.all([read(saved.city), read(saved.zone), read(saved.area)])
+      : [null, null, null];
+    if (cancelled()) return;
+    const places = saved
+      ? resolveSavedPlaces(saved, { city: cityRecord, zone: zoneRecord, area: areaRecord })
+      : { known: {}, issue: null };
+    const values = form.getValues();
+    const fill = customerFill(customer, {
+      customerName: values.customerName ?? "",
+      customerEmail: values.customerEmail ?? null,
+      shippingCountryCode: values.shippingCountryCode ?? "BD",
+      shippingAddress: values.shippingAddress ?? "",
+      city: values.city ?? "",
+      zone: values.zone ?? "",
+      area: values.area ?? null,
+    }, places.known);
+    const set = { shouldDirty: true, shouldValidate: true };
+    if (fill.customerName !== undefined) form.setValue("customerName", fill.customerName, set);
+    if (fill.customerEmail !== undefined) form.setValue("customerEmail", fill.customerEmail, set);
+    if (fill.shippingCountryCode !== undefined) form.setValue("shippingCountryCode", fill.shippingCountryCode, set);
+    if (fill.shippingAddress !== undefined) form.setValue("shippingAddress", fill.shippingAddress, set);
+    for (const name of ["shippingAddressLine2", "shippingDependentLocality", "shippingLocality", "shippingAdminArea", "shippingPostalCode"] as const) {
+      if (fill[name] !== undefined) form.setValue(name, fill[name], set);
+    }
+    if (fill.city !== undefined) {
+      // Names first: the pickers label the saved choice without searching for it.
+      form.setValue("cityName", places.known.city?.name ?? "");
+      form.setValue("zoneName", places.known.zone?.name ?? "");
+      form.setValue("areaName", places.known.area?.name ?? null);
+      form.setValue("city", fill.city, set);
+    }
+    if (fill.zone !== undefined) form.setValue("zone", fill.zone, set);
+    if (fill.area !== undefined) form.setValue("area", fill.area, set);
+    // Found by its phone, so it has one. A saved place left out is explained only when the address was filled.
+    setFilledFor({
+      phone: customer.phone ?? "",
+      filled: Object.keys(fill).length > 0,
+      placeIssue: fill.shippingAddress !== undefined || fill.city !== undefined ? places.issue : null,
+    });
+  }, [form, queryClient]);
+
   React.useEffect(() => {
     if (!customer || filledFor?.phone === customer.phone) return;
     let cancelled = false;
-    void (async () => {
-      // A saved Bangladesh City → Thana → Area is used as far as each is still an active delivery place.
-      const saved = customer.defaultAddress?.countryCode === "BD" ? customer.defaultAddress : null;
-      const read = (id: string | null | undefined) => id
-        ? queryClient.fetchQuery(deliveryLocationByIdQueryOptions(id)).catch(() => null)
-        : Promise.resolve(null);
-      const [cityRecord, zoneRecord, areaRecord] = saved
-        ? await Promise.all([read(saved.city), read(saved.zone), read(saved.area)])
-        : [null, null, null];
-      if (cancelled) return;
-      const places = saved
-        ? resolveSavedPlaces(saved, { city: cityRecord, zone: zoneRecord, area: areaRecord })
-        : { known: {}, issue: null };
-      const values = form.getValues();
-      const fill = customerFill(customer, {
-        customerName: values.customerName ?? "",
-        customerEmail: values.customerEmail ?? null,
-        shippingCountryCode: values.shippingCountryCode ?? "BD",
-        shippingAddress: values.shippingAddress ?? "",
-        city: values.city ?? "",
-        zone: values.zone ?? "",
-        area: values.area ?? null,
-      }, places.known);
-      const set = { shouldDirty: true, shouldValidate: true };
-      if (fill.customerName !== undefined) form.setValue("customerName", fill.customerName, set);
-      if (fill.customerEmail !== undefined) form.setValue("customerEmail", fill.customerEmail, set);
-      if (fill.shippingCountryCode !== undefined) form.setValue("shippingCountryCode", fill.shippingCountryCode, set);
-      if (fill.shippingAddress !== undefined) form.setValue("shippingAddress", fill.shippingAddress, set);
-      for (const name of ["shippingAddressLine2", "shippingDependentLocality", "shippingLocality", "shippingAdminArea", "shippingPostalCode"] as const) {
-        if (fill[name] !== undefined) form.setValue(name, fill[name], set);
-      }
-      if (fill.city !== undefined) {
-        // Names first: the pickers label the saved choice without searching for it.
-        form.setValue("cityName", places.known.city?.name ?? "");
-        form.setValue("zoneName", places.known.zone?.name ?? "");
-        form.setValue("areaName", places.known.area?.name ?? null);
-        form.setValue("city", fill.city, set);
-      }
-      if (fill.zone !== undefined) form.setValue("zone", fill.zone, set);
-      if (fill.area !== undefined) form.setValue("area", fill.area, set);
-      // Found by its phone, so it has one. A saved place left out is explained only when the address was filled.
-      setFilledFor({
-        phone: customer.phone ?? "",
-        filled: Object.keys(fill).length > 0,
-        placeIssue: fill.shippingAddress !== undefined || fill.city !== undefined ? places.issue : null,
-      });
-    })();
+    void fillFrom(customer, () => cancelled);
     return () => {
       cancelled = true;
     };
-  }, [customer, filledFor, form, queryClient]);
+  }, [customer, filledFor, fillFrom]);
 
-  if (!customer) return null;
-  const current = filledFor?.phone === customer.phone ? filledFor : null;
-  return { customer, filled: current?.filled ?? false, placeIssue: current?.placeIssue ?? null };
+  // The last one chosen wins: a slower read of an earlier choice fills nothing.
+  const chosen = React.useRef<SavedCustomer | null>(null);
+  const choose = (picked: SavedCustomer) => {
+    chosen.current = picked;
+    const set = { shouldDirty: true, shouldValidate: form.formState.isSubmitted };
+    // Another customer's address never stays on this one's order.
+    for (const [name, value] of Object.entries(ADDRESS_START)) form.setValue(name as keyof OrderFormInput, value as never, set);
+    form.setValue("customerName", savedCustomerName(picked), set);
+    form.setValue("customerEmail", picked.email, set);
+    form.setValue("customerPhone", picked.phone ? normalizeAdminPhone(picked.phone) : "", set);
+    // Counted as filled from here on, so finding the same phone again fills nothing twice.
+    setFilledFor({ phone: picked.phone ?? "", filled: true, placeIssue: null });
+    void fillFrom(picked, () => chosen.current !== picked);
+  };
+
+  const current = customer && filledFor?.phone === customer.phone ? filledFor : null;
+  return {
+    canChoose: !isEdit && hasPermission(ADMIN_PERMISSIONS.CUSTOMERS_VIEW),
+    choose,
+    match: customer ? { customer, filled: current?.filled ?? false, placeIssue: current?.placeIssue ?? null } : null,
+  };
+}
+
+const CUSTOMER_PAGE_SIZE = 20;
+
+/** Starts the order from a saved customer found by name, phone or email. */
+function ChooseCustomer({ onChoose }: { onChoose: (customer: SavedCustomer) => void }) {
+  const t = useMessages(orderFormMessages);
+  const queryClient = useQueryClient();
+  const found = React.useRef(new Map<string, SavedCustomer>());
+  const load: SearchableSelectLoader = async ({ search, page }) => {
+    const { customers, pagination } = await queryClient.fetchQuery(customersQueryOptions({ page, limit: CUSTOMER_PAGE_SIZE, ...(search ? { search } : {}) }));
+    for (const customer of customers) found.current.set(customer.id, customer);
+    return {
+      options: customers.map((customer) => ({
+        value: customer.id,
+        label: savedCustomerName(customer) || customer.phone || customer.email || t("name"),
+        description: [customer.phone, customer.email].filter(Boolean).join(" · ") || undefined,
+      })),
+      hasMore: page < pagination.totalPages,
+    };
+  };
+  return (
+    <SearchableSelect
+      value=""
+      triggerClassName="w-full"
+      ariaLabel={t("chooseCustomer")}
+      placeholder={t("chooseCustomer")}
+      searchPlaceholder={t("searchCustomers")}
+      load={load}
+      queryKey={[...queryKeys.customers.all, "order-picker"]}
+      onValueChange={(id) => {
+        const customer = found.current.get(id);
+        if (customer) onChoose(customer);
+      }}
+    />
+  );
 }
 
 /** The order's address fields as the form holds them (flat `shipping*` values plus Bangladesh's ids). */
@@ -199,19 +266,19 @@ function OrderAddressFields() {
 
 /** Side column: Customer, Delivery address and Notes cards. */
 export function CustomerInfoSection() {
-  const { form, refs, handleKeyDown, addressRefused } = useOrderForm();
+  const { form, refs, handleKeyDown, addressRefused, isEdit, notifyCustomer, onNotifyCustomerChange } = useOrderForm();
   const t = useMessages(orderFormMessages);
   const place = useMessages(locationMessages);
-  const [items, shippingMethodKind, skipAddressValidation, city, zone, area] = useWatch({
+  const [items, shippingMethodKind, skipAddressValidation, city, zone, area, customerEmail] = useWatch({
     control: form.control,
-    name: ["items", "shippingMethodKind", "skipAddressValidation", "city", "zone", "area"],
+    name: ["items", "shippingMethodKind", "skipAddressValidation", "city", "zone", "area", "customerEmail"],
   });
   // Pickup orders and orders of services have no delivery address (the phone stays required).
   const needsAddress = orderNeedsAddress({ items: items ?? [], shippingMethodKind });
   const noAddressReason = needsAddress
     ? null
     : shippingMethodKind === "pickup" ? t("pickupNoAddress") : t("noDeliveryNoAddress");
-  const returning = useReturningCustomer();
+  const { canChoose, choose, match: returning } = useReturningCustomer();
   // A saved place that wasn't filled in is explained until the merchant chooses one there.
   const placeIssue = returning?.placeIssue && !{ city, zone, area }[returning.placeIssue.field] ? returning.placeIssue : null;
 
@@ -222,6 +289,7 @@ export function CustomerInfoSection() {
           <CardTitle>{t("customer")}</CardTitle>
         </CardHeader>
         <CardContent className="space-y-4">
+          {canChoose ? <ChooseCustomer onChoose={choose} /> : null}
           <FormField
             control={form.control}
             name="customerName"
@@ -298,6 +366,13 @@ export function CustomerInfoSection() {
               </Field>
             )}
           />
+          {/* An edit asks in its review instead. */}
+          {!isEdit && customerEmail ? (
+            <label className="flex items-start gap-3 text-body">
+              <Checkbox checked={notifyCustomer} onCheckedChange={(checked) => onNotifyCustomerChange?.(checked === true)} className="mt-0.5" />
+              <span>{t("notifyCreated")}</span>
+            </label>
+          ) : null}
         </CardContent>
       </Card>
 

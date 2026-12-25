@@ -77,6 +77,7 @@ const manualOrderIdempotencyHeadersSchema = z.object({
 // Staff orders are channel "admin"; only the app API attributes an order to an app.
 const createOrderRequestSchema = createOrderObjectSchema.omit({ channel: true }).extend({
     requestKey: manualOrderRequestKeySchema.optional(),
+    notifyCustomer: z.boolean().optional().openapi({ description: "Send the customer the confirmed order (order_confirmed): what they bought, what is paid and what is due. Default false." }),
 }).superRefine(refineDeliveryLine);
 
 // ─── POST / (Create) ────────────────────────────────────────────────────────
@@ -340,13 +341,24 @@ const createOrderRoute = createRoute({
 });
 
 app.openapi(createOrderRoute, async (c) => {
-    const { requestKey: bodyRequestKey, ...payload } = c.req.valid("json");
+    const { requestKey: bodyRequestKey, notifyCustomer, ...payload } = c.req.valid("json");
     const requestKey = resolveCanonicalIdempotencyKey(
         c.req.valid("header")["idempotency-key"],
         bodyRequestKey,
         "requestKey",
     );
     const { response } = await placeManualOrder(c, { ...payload, requestKey });
+    // After its payment, so the message says what is paid; once per order, however often the request is repeated.
+    if (notifyCustomer) {
+        await sendOrderNotification({
+            db: c.get("db"),
+            send: notificationSender(c),
+            orderId: response.id,
+            notificationType: "order_confirmed",
+            dedupeKey: `order_confirmed:${response.id}:placed`,
+            source: "orders-create",
+        });
+    }
     return created(c, response);
 });
 

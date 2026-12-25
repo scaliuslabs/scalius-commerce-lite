@@ -41,6 +41,7 @@ import {
 } from "@scalius/shared/order-money-presentation";
 import { formatSavedMajorAmount, formatSavedMinorAmount } from "~/lib/order-money-format";
 import { useCancelRequestGuard } from "./CancelRequestGuard";
+import { useMarkDelivered } from "./MarkDelivered";
 import { LineProperties } from "./LineProperties";
 import { returnedQuantities } from "./OrderItemsCard";
 import { BookCourier } from "./ShipmentCard";
@@ -387,7 +388,9 @@ function FulfilledCard({ order, group, number, money, returned }: {
     fulfillment?.cashCollected != null ? t("fulfilled.cash", { amount: money.major(fulfillment.cashCollected) }) : null,
   ].filter(Boolean).join(" · ");
   const voidLabel = t(group.type === "ship" ? "shipments.cameBack" : "void.menu");
-  const actions = canVoid || blockedReason || canDeliver ? (
+  const cameBack = canVoid && group.type === "ship";
+  const delivered = useMarkDelivered(order);
+  const actions = (canVoid && !cameBack) || blockedReason || canDeliver ? (
     <LazyMenu
       menu={FulfilledActionsMenu}
       trigger={(
@@ -396,9 +399,10 @@ function FulfilledCard({ order, group, number, money, returned }: {
         </Button>
       )}
       props={{
-        orderId: order.id,
+        onDeliver: delivered.ask,
         canDeliver,
-        voidLabel: canVoid || blockedReason ? voidLabel : null,
+        // A parcel that can come back has its own button below; the menu keeps the reason when it can't.
+        voidLabel: (canVoid && !cameBack) || blockedReason ? voidLabel : null,
         blockedReason,
         onVoid: () => setVoiding(true),
       }}
@@ -421,7 +425,11 @@ function FulfilledCard({ order, group, number, money, returned }: {
           ))}
         </ul>
         {fulfillment?.tracking ? <TrackingLine tracking={fulfillment.tracking} /> : null}
+        {cameBack ? (
+          <Button type="button" variant="outline" size="sm" data-came-back="" onClick={() => setVoiding(true)}>{voidLabel}</Button>
+        ) : null}
       </CardContent>
+      {delivered.dialog}
       {fulfillment ? (
         <VoidFulfillmentDialog order={order} fulfillment={fulfillment} units={group.units} open={voiding} onOpenChange={setVoiding} />
       ) : null}

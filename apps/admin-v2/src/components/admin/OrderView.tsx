@@ -13,7 +13,7 @@ import { orderDetailMessages } from "~/i18n/order-detail";
 import { editLockMessageKey, orderEditLockMessages } from "~/i18n/order-edit-locks";
 import { orderChannelText, orderMessages } from "~/i18n/orders";
 import { formatOrderTimestamp } from "./orderview/formatters";
-import { useMarkOrderDelivered, useRestoreOrder, useUpdateOrderStatus } from "~/lib/api-mutations/orders";
+import { useRestoreOrder, useUpdateOrderStatus } from "~/lib/api-mutations/orders";
 import { orderSkipReason } from "./order-list/order-bulk-actions";
 import { clearOrderNotice, useOrderNotice } from "~/lib/order-notice";
 import { useOrderListReturnHref } from "~/lib/order-list-return";
@@ -31,6 +31,7 @@ import { ShipmentCard } from "./orderview/ShipmentCard";
 import { hasDeliveryCard, hasHoldCard } from "./orderview/card-rules";
 import { OrderHeaderBadges } from "./orderview/OrderHeaderBadges";
 import { useCancelRequestGuard } from "./orderview/CancelRequestGuard";
+import { useMarkDelivered } from "./orderview/MarkDelivered";
 import { resolveOrderPrimaryAction, unitsLeftToSend, type OrderActionRequest } from "./orderview/primary-action";
 import { customerContactLinks } from "./orderview/contact-links";
 import { useOrderNeighbours } from "./orderview/order-neighbours";
@@ -65,7 +66,7 @@ export function OrderView({ order }: { order: Order }) {
   const actions = useOrderActionPermissions();
   const statusMutation = useUpdateOrderStatus();
   const restoreMutation = useRestoreOrder();
-  const deliveredMutation = useMarkOrderDelivered();
+  const delivered = useMarkDelivered(order);
   const pickupReady = usePickupReadyAction(order.id);
   const notice = useOrderNotice(order.id);
   const [request, setRequest] = useState<OrderActionRequest | null>(null);
@@ -108,7 +109,7 @@ export function OrderView({ order }: { order: Order }) {
     if (primary === "confirm") {
       cancelRequest.guard("confirm", () => statusMutation.mutate({ orderId: order.id, status: "confirmed" }));
     } else if (primary === "markDelivered") {
-      deliveredMutation.mutate({ orderId: order.id });
+      delivered.ask();
     } else if (primary === "markReadyForPickup") {
       pickupReady.run();
     } else if (primary === "bookCourier" || primary === "sendOwnCourier") {
@@ -119,7 +120,7 @@ export function OrderView({ order }: { order: Order }) {
   };
 
   const primaryPending = (primary === "confirm" && statusMutation.isPending)
-    || (primary === "markDelivered" && deliveredMutation.isPending)
+    || (primary === "markDelivered" && delivered.isPending)
     || (primary === "markReadyForPickup" && pickupReady.isPending);
   // The page's one primary (C3): the header on desktop, the bottom bar on
   // phones. The cards leave that step to it and keep only their other actions.
@@ -273,6 +274,7 @@ export function OrderView({ order }: { order: Order }) {
           ) : null}
         </PhoneActionBar>
         {cancelRequest.dialog}
+        {delivered.dialog}
       </TooltipProvider>
       </OrderBuyerFilesProvider>
     </ErrorBoundary>

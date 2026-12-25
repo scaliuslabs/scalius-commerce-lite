@@ -24,7 +24,6 @@ import {
   orderErrorMessage,
   useCreateOrderShipment,
   useLookupUnknownShipment,
-  useMarkOrderDelivered,
   useReconcileShipment,
 } from "~/lib/api-mutations/orders";
 import { orderCodQueryOptions } from "~/lib/api-query-options/orders";
@@ -35,6 +34,7 @@ import { queryKeys } from "~/lib/query-keys";
 import { cn } from "@scalius/shared/utils";
 import { getOrderItemName } from "./order-returns/shared";
 import { CourierReportApply } from "./CourierReportApply";
+import { useMarkDelivered } from "./MarkDelivered";
 import { OperationalReadNotice } from "./OperationalReadNotice";
 import { formatCurrencyAmount, formatOrderDate } from "./formatters";
 import type { Order, OrderFulfillment, OrderItem, OrderShipment } from "./types";
@@ -372,7 +372,7 @@ export function ShipmentCard({ order }: { order: Order }) {
   const courierCheckMounted = useOpenedOnce(courierCheckShown);
   const permissions = useOrderActionPermissions();
   const canManage = permissions.canManageOrderShipments;
-  const deliveredMutation = useMarkOrderDelivered();
+  const delivered = useMarkDelivered(order);
   const read = order.operationalReads?.shipments ?? { status: "ready" as const, refreshing: false };
   const shipments = order.shipments ?? [];
   const status = order.status.toLowerCase();
@@ -444,7 +444,7 @@ export function ShipmentCard({ order }: { order: Order }) {
         ) : null}
         {canDeliver ? (
           <div className="space-y-1">
-            <Button type="button" variant="outline" className="w-full" loading={deliveredMutation.isPending} onClick={() => deliveredMutation.mutate({ orderId: order.id })}>
+            <Button type="button" variant="outline" className="w-full" loading={delivered.isPending} onClick={delivered.ask}>
               {t("primary.markDelivered")}
             </Button>
             {/* A parcel delivered before the rider or courier hands over the cash. */}
@@ -454,6 +454,7 @@ export function ShipmentCard({ order }: { order: Order }) {
           </div>
         ) : null}
       </CardContent>
+      {delivered.dialog}
       {courierCheckMounted ? (
         <Suspense fallback={null}>
           <CourierCheckDialog
