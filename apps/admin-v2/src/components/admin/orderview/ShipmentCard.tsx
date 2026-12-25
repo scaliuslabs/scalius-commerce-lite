@@ -54,7 +54,7 @@ import { useMarkDelivered } from "./MarkDelivered";
 import { OperationalReadNotice } from "./OperationalReadNotice";
 import { formatCurrencyAmount, formatOrderDate } from "./formatters";
 import type { HeldCourierReport, Order, OrderFulfillment, OrderItem, OrderShipment } from "./types";
-import { isPartSent } from "./primary-action";
+import { isPartSent, type OrderActionRequest } from "./primary-action";
 import { listedActions } from "./order-actions";
 import { Field } from "~/components/ui/field";
 import { saidByCourier } from "~/lib/courier-words";
@@ -509,8 +509,15 @@ export function BookCourier({ order, focusRequest, guard }: {
  * tracking, a courier booking that needs checking, and Mark delivered. What
  * is sent and what is left live on the fulfilment cards above it.
  */
-export function ShipmentCard({ order }: { order: Order }) {
+export function ShipmentCard({ order, request }: { order: Order; request?: OrderActionRequest | null }) {
   const t = useMessages(orderDetailMessages);
+  // "Say what came back" in the header: to the first number it asks for.
+  useEffect(() => {
+    if (request?.action !== "countReturned") return;
+    const asked = document.querySelector<HTMLElement>("[data-testid='parcel-back'] input");
+    asked?.scrollIntoView({ behavior: "smooth", block: "center" });
+    asked?.focus({ preventScroll: true });
+  }, [request?.id, request?.action]);
   const queryClient = useQueryClient();
   const [courierCheckOpen, setCourierCheckOpen] = useState(false);
   const courierCheckShown = courierCheckOpen && Boolean(order.shipmentRecovery?.shipmentId);

@@ -164,6 +164,8 @@ export function orderActionFactsSelection() {
         out: units(null, "out").as("action_units_out"),
         goodsRefunded: sql<number>`CASE WHEN ${orders.paymentStatus} = ${PaymentStatus.PARTIALLY_REFUNDED} AND NOT EXISTS (SELECT 1 FROM ${orderItems}
             WHERE ${orderItems.orderId} = ${OUTER} AND ${orderItems.quantity} > ${refundedUnitsSql()}) THEN 1 ELSE 0 END`.mapWith(Number).as("action_goods_refunded"),
+        restUncounted: sql<number>`EXISTS (SELECT 1 FROM ${deliveryShipments} WHERE ${deliveryShipments.orderId} = ${OUTER}
+            AND ${deliveryShipments.status} = ${ShipmentStatus.PARTIAL_DELIVERED} AND ${deliveryShipments.returningAt} IS NOT NULL)`.mapWith(Number).as("action_rest_uncounted"),
         autoLines: sql<number>`EXISTS (SELECT 1 FROM ${orderItems} WHERE ${orderItems.orderId} = ${OUTER}
             AND ${orderItems.fulfillmentType} IN ('digital', 'gift_card'))`.mapWith(Number).as("action_auto_lines"),
         latestShipmentStatus: sql<string | null>`(SELECT ${deliveryShipments.status} FROM ${deliveryShipments}
@@ -220,6 +222,7 @@ export interface OrderActionFactsRow {
     handedOver: number;
     out: number;
     goodsRefunded: number;
+    restUncounted: number;
     /** Some line is sent once paid (a download, a gift card). */
     autoLines: number;
     latestShipmentStatus: string | null;
@@ -271,6 +274,7 @@ export function orderActionsFromFacts(facts: OrderActionFactsRow, nowSeconds = M
         ]),
         unitsOut: facts.out,
         goodsRefunded: Boolean(facts.goodsRefunded),
+        restUncounted: Boolean(facts.restUncounted),
         latestShipment: latestShipment && { status: latestShipment.status },
         refundLocksOrder: Boolean(facts.refundLocksOrder),
         refundInFlight: Boolean(facts.refundInFlight),

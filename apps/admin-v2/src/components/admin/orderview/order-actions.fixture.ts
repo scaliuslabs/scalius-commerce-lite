@@ -47,6 +47,7 @@ export function pageOrderActions(order: Order, extra: ExtraFacts = {}): OrderAdm
       handedOver: item.fulfilledQuantity,
     }))),
     unitsOut: order.items.reduce((sum, item) => sum + item.fulfilledQuantity, 0),
+    restUncounted: (order.shipments ?? []).some((shipment) => shipment.status === "partial_delivered" && shipment.returningAt != null),
     latestShipment: isOpen(order.shipments?.[0]),
     refundLocksOrder: Boolean(order.activeRefundOperation?.active) && order.activeRefundOperation?.locksOrder !== false,
     refundInFlight: Boolean(order.activeRefundOperation?.active),

@@ -137,6 +137,8 @@ export interface OrderActionFacts extends OrderMoneyFacts {
   unitsOut: number;
   /** Refunds took every item off the order, the delivery's money kept or not. */
   goodsRefunded?: boolean;
+  /** A parcel the buyer kept in part: its rest comes back, and staff have not said how much of it did. */
+  restUncounted?: boolean;
   /** The buyer collects the order at a pickup point. */
   pickupOrder: boolean;
   /** Staff said the pickup order is ready to collect. */
@@ -195,6 +197,7 @@ export interface OrderActionState {
 /** The one next step of an order, as the order page's primary button and the orders list name it. */
 export const ORDER_NEXT_STEPS = [
   "review_cancellation",
+  "count_returned",
   "confirm",
   "send_rest",
   "ship",
@@ -379,7 +382,8 @@ export function orderAdminActions(facts: OrderActionFacts): OrderAdminActions {
 }
 
 /**
- * The one next step: answer a cancellation request → send the rest of a
+ * The one next step: answer a cancellation request → say what came back of a
+ * parcel the buyer kept in part → send the rest of a
  * part-sent order → confirm → hand over (ship it; mark a pickup ready, then
  * picked up; mark a service done) → collect the cash → mark delivered. A held
  * order's next step is the hold notice's Release, so it has none here.
@@ -395,6 +399,8 @@ function nextStep(
   if (orderLock(facts)) return null;
   if (facts.cancellationRequested) return "review_cancellation";
   if (facts.onHold) return null;
+  // What the buyer owes follows from it, so it comes before the cash.
+  if (facts.restUncounted) return "count_returned";
   // Everything went back to the buyer: staff may still send the rest, or say that he has it, but it is not the next thing to do.
   if ((facts.paymentStatus ?? "").trim().toLowerCase() === "refunded") return null;
   const left = facts.unitsLeft;

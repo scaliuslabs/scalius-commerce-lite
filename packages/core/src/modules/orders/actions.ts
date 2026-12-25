@@ -54,6 +54,8 @@ export interface OrderActionReads {
     unitsOut: number;
     /** Refunds took every item off the order. */
     goodsRefunded?: boolean;
+    /** The rest of a partly delivered parcel waits to be counted. */
+    restUncounted?: boolean;
     latestShipment: { status: string } | null;
     /** A refund locks the order (`locksOrder`): its outcome is open or its money is being recorded. */
     refundLocksOrder: boolean;
@@ -81,6 +83,7 @@ export function presentOrderActions(order: OrderActionRow, reads: OrderActionRea
         ...reads.units,
         unitsOut: reads.unitsOut,
         goodsRefunded: reads.goodsRefunded,
+        restUncounted: reads.restUncounted,
         pickupOrder: order.shippingMethodKind === "pickup",
         pickupReady: order.pickupReadyAt !== null && order.pickupReadyAt !== undefined,
         courierBooked: reads.latestShipment !== null && !CLOSED_SHIPMENT_STATUSES.has(reads.latestShipment.status.toLowerCase()),
