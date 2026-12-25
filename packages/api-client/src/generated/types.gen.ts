@@ -63965,6 +63965,10 @@ export type GetApiV1AdminDashboardSetupGuideResponses = {
                 blockedProducts: number;
             };
             /**
+             * The store's own tracking code that runs only for visitors who allow marketing, because nobody said what it is for.
+             */
+            waitingScripts: number;
+            /**
              * Active apps keeping checkout from taking orders: a function approved as blocking that is failing, or a cart rule refusing every recent checkout (a delivery-slot app with no open slot); empty otherwise. One per app, a failing function first.
              */
             refusingApps: Array<{

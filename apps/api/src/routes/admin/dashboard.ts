@@ -277,6 +277,9 @@ const setupGuideSchema = z.object({
             description: "Active gift cards and all-digital products, which only an online payment can pay for (counted up to 1,000).",
         }),
     }).openapi({ description: "Whether buyers can pay for the products cash on delivery can't take." }),
+    waitingScripts: z.number().int().min(0).openapi({
+        description: "The store's own tracking code that runs only for visitors who allow marketing, because nobody said what it is for.",
+    }),
     refusingApps: z.array(z.object({
         appId: z.string(),
         name: z.string(),
@@ -364,6 +367,7 @@ async function readSetupSteps(c: Context<{ Bindings: Env }>) {
             ? null
             : { active: pack?.status === "active" && !pluginNeedsApproval(pack) },
         onlinePayment: { ready: onlinePaymentReady, blockedProducts: onlinePaymentReady === false ? facts.onlinePaidProducts : 0 },
+        waitingScripts: facts.waitingScripts,
     };
 }
 
