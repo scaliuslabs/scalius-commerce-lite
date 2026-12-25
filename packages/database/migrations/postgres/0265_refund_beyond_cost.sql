@@ -57,4 +57,4 @@ WHERE "owes_refund" = 0 AND "status" IN ('receiving', 'completed') AND "order_id
 	AND "o"."id" IN (SELECT "order_id" FROM "order_payments" WHERE "not_forgiven_minor" > 0)
 );
 --> statement-breakpoint
-INSERT INTO scalius_schema_migrations (version, name, source_sha256) VALUES (265, '0265_refund_beyond_cost', 'd6866554ef94b1a82b991a36d00a30b33e728ac6f2e28422b60b5b1a958780d8');
+INSERT INTO scalius_schema_migrations (version, name, source_sha256) VALUES (265, '0265_refund_beyond_cost', '95841b18c3cf4be529136ed5ef1c8e6c54f1dab3638946df2a33dc142fe2d4b2');
