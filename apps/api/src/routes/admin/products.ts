@@ -56,7 +56,6 @@ import { eq } from "drizzle-orm";
 import { importMediaFromUrl, MEDIA_IMPORT_TIMEOUT_MS } from "./media-url-import";
 import { ok, created, noContent } from "../../utils/api-response";
 import {
-  errorResponses,
   jsonBody,
   jsonResponse,
   keysetPaginatedEnvelope,
@@ -291,7 +290,7 @@ const statsRoute = createRoute({
     tags: ["Admin - Products"],
     summary: "Get product and category dashboard statistics",
     description: "Answer quick product, catalog, category, and merchandising count questions.",
-    responses: { 200: jsonResponse("Product stats", successEnvelope(productStatsSchema)), ...errorResponses },
+    responses: { 200: jsonResponse("Product stats", successEnvelope(productStatsSchema)) },
 });
 
 app.openapi(statsRoute, async (c) => {
@@ -409,7 +408,6 @@ const productMutationConflictResponse = jsonResponse("Product revision or domain
 ]).openapi("ProductMutationConflict"));
 
 const conflictMutationErrorResponses = {
-    ...errorResponses,
     409: productMutationConflictResponse,
 } as const;
 
@@ -450,9 +448,9 @@ const barcodeLookupRoute = createRoute({
                 isActive: z.boolean(),
             }).passthrough(),
         }))),
-        404: errorResponses[404],
         409: productMutationConflictResponse,
     },
+    onlyErrors: [404],
 });
 
 app.openapi(barcodeLookupRoute, async (c) => {
@@ -483,7 +481,7 @@ const skuOptionsRoute = createRoute({
             limit: z.coerce.number().int().min(1).max(SKU_OPTIONS_LIMIT_MAX).default(10).openapi({ description: "SKUs per page" }),
         }),
     },
-    responses: { 200: jsonResponse("A page of SKUs", successEnvelope(productSkuOptionsSchema)), ...errorResponses },
+    responses: { 200: jsonResponse("A page of SKUs", successEnvelope(productSkuOptionsSchema)) },
 });
 
 app.openapi(skuOptionsRoute, async (c) => {
@@ -526,7 +524,6 @@ const listRoute = createRoute({
     },
     responses: {
         200: jsonResponse("Cursor-paginated product list with a capped total", keysetPaginatedEnvelope("products", productSummarySchema, { appValues: appListValuesSchema })),
-        ...errorResponses,
     }
 });
 
@@ -577,10 +574,7 @@ const listAgentSummariesRoute = createRoute({
             order: z.enum(["asc", "desc"]).optional().default("desc"),
         }),
     },
-    responses: {
-        200: jsonResponse("Bounded product summaries, cursor-paginated with a capped total", keysetPaginatedEnvelope("products", productAgentSummarySchema)),
-        ...errorResponses,
-    },
+    responses: { 200: jsonResponse("Bounded product summaries, cursor-paginated with a capped total", keysetPaginatedEnvelope("products", productAgentSummarySchema)) },
 });
 
 app.openapi(listAgentSummariesRoute, async (c) => {
@@ -621,7 +615,6 @@ const getByIdsRoute = createRoute({
         200: jsonResponse("Product summaries", successEnvelope(z.object({
             products: z.array(productPickerSummarySchema),
         }))),
-        ...errorResponses,
     },
 });
 
@@ -675,7 +668,6 @@ const bulkEditReadRoute = createRoute({
                 skus: z.array(bulkEditSkuSchema),
             })),
         }))),
-        ...errorResponses,
     },
 });
 
@@ -761,7 +753,6 @@ const bulkEditSaveRoute = createRoute({
             ])),
             remaining: z.array(z.string()).openapi({ description: "Products not saved by this request (the store's per-request share): send them again." }),
         }))),
-        ...errorResponses,
     },
 });
 
@@ -822,7 +813,6 @@ const createProductRoute = createRoute({
             id: z.string(),
             aggregateRevision: z.number().int().min(1),
         }))),
-        ...errorResponses,
     }
 });
 
@@ -1131,7 +1121,6 @@ app.openapi(createRoute({
             channelIds: z.array(z.string()),
             matching: matchingResultSchema.optional(),
         }))),
-        ...errorResponses,
     },
 }), async (c) => {
     const db = c.get("db");
@@ -1163,7 +1152,6 @@ app.openapi(createRoute({
     request: { params: z.object({ id: z.string().min(1).max(64) }), body: jsonBody(productPublicationsSchema) },
     responses: {
         200: jsonResponse("The product and the channels it is published to", successEnvelope(z.object({ product: ProductResource, salesChannelIds: z.array(z.string()) }))),
-        ...errorResponses,
     },
 }), async (c) => {
     const db = c.get("db");
@@ -1221,7 +1209,7 @@ const getProductSectionRoute = createRoute({
         }),
         query: productSemanticSectionQuerySchema,
     },
-    responses: { 200: jsonResponse("Bounded product section", successEnvelope(productSemanticSectionResponseSchema)), ...errorResponses },
+    responses: { 200: jsonResponse("Bounded product section", successEnvelope(productSemanticSectionResponseSchema)) },
 });
 
 app.openapi(getProductSectionRoute, async (c) => {
@@ -1319,7 +1307,8 @@ const getByIdRoute = createRoute({
     tags: ["Admin - Products"],
     summary: "Get a product by ID with all details",
     request: { params: z.object({ id: z.string() }) },
-    responses: { 200: jsonResponse("Product details", successEnvelope(adminProductDetailSchema)), 404: errorResponses[404] }
+    responses: { 200: jsonResponse("Product details", successEnvelope(adminProductDetailSchema)) },
+    onlyErrors: [404],
 });
 
 app.openapi(getByIdRoute, async (c) => {

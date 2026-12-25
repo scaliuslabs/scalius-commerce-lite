@@ -1,3 +1,5 @@
+import { encodeBase64Url } from "@scalius/shared/runtime-secrets";
+
 export type AccountSessionDeviceType =
     | "desktop"
     | "mobile"
@@ -32,15 +34,6 @@ export interface AccountSessionPresentation {
 
 const ACCOUNT_SESSION_COMMAND_ID_PREFIX = "acs_";
 const ACCOUNT_SESSION_COMMAND_ID_CONTEXT = "scalius:account-session-command:v1:";
-
-function encodeBase64Url(bytes: Uint8Array): string {
-    let binary = "";
-    for (const byte of bytes) binary += String.fromCharCode(byte);
-    return btoa(binary)
-        .replace(/\+/g, "-")
-        .replace(/\//g, "_")
-        .replace(/=+$/g, "");
-}
 
 export async function createAccountSessionCommandIdFactory(
     secret: string,

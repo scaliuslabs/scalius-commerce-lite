@@ -10,7 +10,7 @@ import { getTrustedClientAddress } from "../utils/client-ip";
 import { trackingPageUrl } from "@scalius/shared/tracking-url";
 
 import { ok } from "../utils/api-response";
-import { errorResponses, jsonBody, jsonResponse, successEnvelope } from "../schemas/responses";
+import { jsonBody, jsonResponse, successEnvelope } from "../schemas/responses";
 import { ValidationError } from "../utils/api-error";
 import { getCredentialEncryptionKey } from "../utils/encryption-key";
 import { getOptionalExecutionContext } from "../utils/execution-context";
@@ -124,10 +124,8 @@ const postEventRoute = createRoute({
       message: z.string(),
       eventId: z.string(),
     }))),
-    400: errorResponses[400],
-    429: errorResponses[429],
-    500: errorResponses[500],
-  }
+  },
+  onlyErrors: [400, 429, 500],
 });
 
 app.openapi(postEventRoute, async (c) => {

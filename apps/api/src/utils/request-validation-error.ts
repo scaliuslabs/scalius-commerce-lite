@@ -1,4 +1,5 @@
 import type { MiddlewareHandler } from "hono";
+import { isRecord } from "@scalius/shared/record";
 
 // A route's request schema refusal, as @hono/zod-openapi answers it without a
 // hook, is `{ success: false, error: { name: "ZodError", message: "<the
@@ -16,10 +17,6 @@ interface Issue {
   message?: unknown;
   /** A schema's own refusal (a `custom` issue) may name what to do instead; `reason` marks it. */
   params?: unknown;
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
 function issuePath(issue: Issue): string {
