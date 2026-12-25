@@ -416,6 +416,28 @@ export interface PluginRouteResponse {
     body?: unknown;
 }
 
+// packages/plugin-sdk/src/device-testing.d.ts
+import type { PluginTestHarness } from "./testing";
+export interface DeviceTestCall {
+    route: string;
+    method: string;
+    body: unknown;
+    staffId: string;
+    status: number;
+}
+export declare function createDeviceTestHarness(app: PluginTestHarness): {
+    address: string;
+    fetch: (input: string | URL | Request, init?: RequestInit) => Promise<Response>;
+    allow(userCode: string, person?: {
+        id: string;
+    }): void;
+    refuse(userCode: string): void;
+    endSignIns: () => void;
+    offline(): void;
+    online(): void;
+    calls: DeviceTestCall[];
+};
+
 // packages/plugin-sdk/src/fixtures.d.ts
 import type { EventFacts, EventTopic } from "@scalius/shared/events";
 import { type StorefrontUiSlot } from "@scalius/shared/plugins/storefront-protocol";
@@ -2878,6 +2900,7 @@ import { type PluginInvocationResult, type PluginLogRecord } from "./runtime";
 export { parsePluginUiActionResult, parsePluginUiDocument, pluginUiActions, pluginUiNodes, pluginUiRouteActions, sanitizePluginHead, } from "@scalius/shared/plugins";
 export { checkInputDraft, inputDraftToJson, pluginUiConditionHolds, pluginUiFormInputs, pluginUiFormSubmission, type PluginUiFormInput, type PluginUiFormSubmission, type PluginUiInputDraft, type PluginUiInputProblem, } from "@scalius/shared/plugins/ui-form";
 export { fixtures } from "./fixtures";
+export { createDeviceTestHarness, type DeviceTestCall } from "./device-testing";
 export { createPixelTestHarness, type PixelTestHarnessOptions, type PixelTestRequest } from "./pixel-testing";
 export { createScreenTestHarness, type ScreenTestCall, type ScreenTestHarnessOptions } from "./screen-testing";
 export { contractSchemaIssue, createContractApi, stableContract, type ContractApi, type ContractApiOptions, type ContractCall, type ContractHandler, type StableContract, type StableContractOperation, } from "./testing-contract";
@@ -9357,6 +9380,7 @@ export interface PluginGrantRequest {
     storefrontBuyerPages: boolean;
     features: string[];
     messageRecipients: string[];
+    deviceRoutes: string[];
     buyerFiles: boolean;
     requiredQuestions: string[];
 }

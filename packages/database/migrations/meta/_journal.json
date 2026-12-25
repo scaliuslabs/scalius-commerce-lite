@@ -1709,6 +1709,13 @@
       "when": 1798171800154,
       "tag": "0243_message_outcomes",
       "breakpoints": true
+    },
+    {
+      "idx": 244,
+      "version": "6",
+      "when": 1798171800155,
+      "tag": "0244_app_sign_ins",
+      "breakpoints": true
     }
   ]
 }
