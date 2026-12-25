@@ -296,7 +296,7 @@ export function CashInstead({ order }: { order: Order }) {
     <div className="space-y-2">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <p className="text-muted-foreground">
-          {t("shipments.notPaid", { amount: formatCurrencyAmount(Number(order.balanceDue ?? 0), order.currencyCode ?? "BDT") })}
+          {t("shipments.notPaid", { amount: formatCurrencyAmount(Number(order.balanceDue ?? 0), order.currencyCode) })}
           {cash.impossible ? ` ${t("shipments.cashImpossible")}` : null}
         </p>
         {cash.offered ? <Button type="button" variant="outline" loading={cash.isPending} onClick={() => cash.start()}>{t("shipments.takeCash")}</Button> : null}
@@ -408,7 +408,7 @@ export function BookCourier({ order, focusRequest, guard }: {
           <AlertDialogHeader>
             <AlertDialogTitle>{t("shipments.unpaidTitle")}</AlertDialogTitle>
             <AlertDialogDescription>
-              {t("shipments.unpaid", { amount: formatCurrencyAmount(due, order.currencyCode ?? "BDT") })}
+              {t("shipments.unpaid", { amount: formatCurrencyAmount(due, order.currencyCode) })}
               {cash.offered ? ` ${t("shipments.cashPossible")}` : cash.impossible ? ` ${t("shipments.cashImpossible")}` : null}
             </AlertDialogDescription>
           </AlertDialogHeader>
