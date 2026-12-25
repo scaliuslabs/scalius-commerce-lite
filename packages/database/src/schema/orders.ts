@@ -662,7 +662,7 @@ export const orderReturns = sqliteTable("order_returns", {
     activeCommandHash: text("active_command_hash"),
     activeCommandType: text("active_command_type"),
     activeCommandStartedAt: integer("active_command_started_at"),
-    /** The order may still owe for returned goods: a candidate for Money to return (`markReturnDebt`). */
+    /** The order may still owe for returned goods: a candidate for Money to return (`markMoneyOwedBack`). */
     owesRefund: integer("owes_refund", { mode: "boolean" }).notNull().default(false),
     requestedAt: integer("requested_at", { mode: "timestamp" }).notNull().default(UNIX_NOW),
     approvedAt: integer("approved_at", { mode: "timestamp" }),
@@ -1175,12 +1175,16 @@ export const orderRefunds = sqliteTable("order_refunds", {
     settlement: text("settlement", { enum: ["original", "store_credit"] }).notNull().default("original"),
     /** Money for no item, said so: it settles nothing the store owes for returned goods. */
     goodwill: integer("goodwill", { mode: "boolean" }).notNull().default(false),
+    /** The order may still owe money back after this refund: a candidate for Money to return. */
+    owesRest: integer("owes_rest", { mode: "boolean" }).notNull().default(false),
     createdAt: integer("created_at").notNull().default(UNIX_NOW),
     updatedAt: integer("updated_at").notNull().default(UNIX_NOW),
 }, (table) => [
     index("order_refunds_order_created_idx").on(table.orderId, table.createdAt),
     // Refunds that ended without all their money going back: Money to return reads these, never the history.
     index("order_refunds_unsettled_idx").on(table.orderId).where(sql`${table.status} IN ('failed', 'partial')`),
+    // Refunds after which the order may still owe money back.
+    index("order_refunds_owes_rest_idx").on(table.orderId).where(sql`${table.owesRest} = 1`),
     check("order_refunds_status_check", sql`${table.status} IN ('pending', 'refunded', 'failed', 'partial')`),
     check("order_refunds_settlement_check", sql`${table.settlement} IN ('original', 'store_credit')`),
     check("order_refunds_amount_nonnegative", sql`${table.amountMinor} >= 0`),

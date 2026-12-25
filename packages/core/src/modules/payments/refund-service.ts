@@ -46,7 +46,7 @@ import {
   canTransitionTo,
   noActivePaymentSessionAttemptForOrderIdCondition,
   noActiveRefundAttemptForOrderIdCondition,
-  markReturnDebt,
+  markMoneyOwedBack,
   returnOwedMinorSql,
   REFUND_ATTEMPT_CLAIM_LOST,
   REFUND_IN_PROGRESS_MESSAGE,
@@ -1071,7 +1071,7 @@ export async function finalizeAcceptedRefundAttemptIds(
                     ...settlements.flatMap((settlement) => settlement.statements),
                     ...(inventory?.statements ?? []),
                     ...(stockHeldLine ? [stockHeldLine] : []),
-                    markReturnDebt(db, orderId),
+                    ...markMoneyOwedBack(db, orderId),
                 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- Drizzle D1 batch typing limitation
                 ] as any);
             } catch (error: unknown) {

@@ -551,10 +551,10 @@ export const MUTATIONS = {
   },
   // Round three: the after-order draws' forced states.
   "after-order: the account's tabs ring outside the strip": {
-    why: "a tab's focus ring drawn outside its edge: the strip that scrolls sideways clips it, and a keyboard buyer loses their place",
-    rewrites: [rewrite("apps/storefront/src/components/account/AccountShell.astro", "focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring", "focus-visible:ring-2 focus-visible:ring-ring")],
-    cases: ["the account's account-inbox in a hostile look"],
-    expect: /^account focus: control .*nav-item\]: its focus ring reads at 3:1 on \d+ pixels/,
+    why: "a tab's or Sign out's focus ring drawn outside its edge: the strip that scrolls sideways beside a conversation clips it, and a keyboard buyer loses their place",
+    rewrites: [rewrite("apps/storefront/src/components/account/AccountShell.astro", " [--focus-ring-offset:-2px]", "")],
+    cases: ["the account's account-thread in a hostile look"],
+    expect: /^account focus: control .*sign-out\]: its focus ring reads at 3:1 on \d+ pixels/,
   },
   "after-order: an edit dialog drawn through to its backdrop": {
     why: "a card in the top layer paints nothing where the page beneath paints the same: its words stand on the dialog's backdrop",
