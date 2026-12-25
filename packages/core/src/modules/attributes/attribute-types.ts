@@ -13,12 +13,14 @@ import { safeBatch, type Database } from "@scalius/database/client";
 import { and, asc, count, eq, isNull, sql, type SQL } from "drizzle-orm";
 import { ValidationError } from "@scalius/core/errors";
 import {
+    attributeNumberStyle,
     defaultAttributeFacetDisplay,
     isAttributeFacetDisplayAllowed,
     normalizeAttributeValue,
     type AttributeFacetDisplay,
     type AttributeValueType,
 } from "@scalius/shared/catalog-attributes";
+import { readStoreCountry } from "../../utils/store-country";
 
 import { encodeAttributeValue } from "./attribute-value-codec";
 import {
@@ -195,6 +197,7 @@ export async function convertAttributeValueType(
         return result;
     }
 
+    const numbers = attributeNumberStyle(await readStoreCountry(db));
     // 1. Validate every value that still has to move, before anything changes.
     const totalRow = await db.select({ rows: count() }).from(productAttributeValues).where(wrong).get();
     const rows = Number(totalRow?.rows ?? 0);
@@ -213,7 +216,7 @@ export async function convertAttributeValueType(
             .all();
         for (const { value } of page) {
             distinctValues += 1;
-            const encoded = encodeAttributeValue(target, value, unit);
+            const encoded = encodeAttributeValue(target, value, unit, numbers);
             if (encoded === null) {
                 unconvertibleCount += 1;
                 if (unconvertibleSamples.length < SAMPLE_LIMIT) unconvertibleSamples.push(value);
@@ -322,7 +325,7 @@ export async function convertAttributeValueType(
 
         const convertible: Array<{ productId: string; value: string; valueNumber: number | null }> = [];
         for (const row of chunk) {
-            const encoded = encodeAttributeValue(target, row.value, unit);
+            const encoded = encodeAttributeValue(target, row.value, unit, numbers);
             if (encoded === null) {
                 result.skipped += 1;
                 if (result.skippedSamples.length < SAMPLE_LIMIT) result.skippedSamples.push(row.value);
