@@ -655,6 +655,7 @@ With the Sensitive `write_webhooks` scope, an app keeps up to 5 webhook endpoint
 | An admin route answers something the dashboard cannot read | Staff are told: for a button or form also that it may have been done. The reason is in the app's log |
 | Buyer UI extension fails | Omitted; it never blocks checkout |
 | Storefront component or skin fails or is late | Core draws its own unit (or nothing for a section); the page is not cached |
+| An app's page (`/apps/<id>/…`) has a mistake in its `{ page }` or `{ redirect }`, or its route fails | The buyer sees the store's own error page, never JSON |
 | Provider operation fails | Follows the `ProviderError` category: `declined`, `retryable` (with `uncertain`), `misconfigured`. Anything else counts as retryable and uncertain. |
 | Provider settings incomplete or unreadable | That provider is not ready; its siblings keep working |
 | Data update fails | The previous version is restored (bundled: `failed`) |
