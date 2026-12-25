@@ -25,6 +25,7 @@
 import { and, asc, eq, gt, gte, isNull, lt, ne, sql, type SQL } from "drizzle-orm";
 import type { BatchItem } from "drizzle-orm/batch";
 import { buildBatchGuard, isBatchGuardError, safeBatch, withCoarseCacheClock, type Database } from "@scalius/database/client";
+import { isDatabaseError } from "@scalius/database/errors";
 import { APP_JOB_RUN_KIND, bulkRuns, customerTagLinks, customers, inventoryLevels, productVariants, products, type BulkRunKind } from "@scalius/database/schema";
 import { filterNull } from "@scalius/core/utils/in-json-array";
 import type { AppJobRuntime } from "../plugins/jobs";
@@ -731,14 +732,34 @@ function isRetryable(error: unknown): boolean {
     error instanceof ServiceUnavailableError;
 }
 
+/** Seconds a run waits after a failure that passes by itself, and how long it may make no progress before it is failed. */
+const PASSING_FAILURE_WAIT_SECONDS = 60;
+const NO_PROGRESS_LIMIT_SECONDS = 24 * 60 * 60;
+
+/**
+ * A failure that says nothing about the chunk: the database was unreachable or
+ * overloaded, the connection dropped (`unknown`: the write may have landed,
+ * which the run's chunk count then shows), or others kept moving the rows.
+ */
+function passesByItself(error: unknown): boolean {
+  return isDatabaseError(error, ["unavailable", "write_conflict", "unknown"]) ||
+    error instanceof StockCommandSubjectMovedError ||
+    isBatchGuardError(error, RUN_MOVED) ||
+    isBatchGuardError(error, PRICE_CAS) ||
+    error instanceof ServiceUnavailableError;
+}
+
 async function readRun(db: Database, id: string): Promise<BulkRunRow | undefined> {
   return db.select().from(bulkRuns).where(eq(bulkRuns.id, id)).get();
 }
 
 /**
  * Commits up to `maxChunks` chunks of one run. A lost race re-reads the run
- * and tries the chunk again (a few times); any other error stops the run as
- * failed with its code. Returns the run as it stands. An app job runs its
+ * and tries the chunk again (a few times). A failure that passes by itself
+ * hands the run back, to go on from its last committed chunk in a minute: a run
+ * stopped part way invites a second one, which would raise the finished prices
+ * again. Any other error, or a day without progress, stops the run as failed
+ * with its code. Returns the run as it stands. An app job runs its
  * steps only with a Worker `runtime` (left as it is without one).
  */
 export async function advanceBulkRun(db: Database, id: string, maxChunks: number, runtime?: AppJobRuntime): Promise<BulkRunRow | undefined> {
@@ -760,6 +781,12 @@ export async function advanceBulkRun(db: Database, id: string, maxChunks: number
       races = 0;
     } catch (error) {
       if (!isRetryable(error) || races >= 3) {
+        if (passesByItself(error) && nowSeconds() - row.updatedAt.getTime() / 1000 < NO_PROGRESS_LIMIT_SECONDS) {
+          console.warn("[bulk-runs] run waits", { kind: row.kind, chunks: row.chunks });
+          await db.update(bulkRuns).set(handBack(nowSeconds() + PASSING_FAILURE_WAIT_SECONDS))
+            .where(and(eq(bulkRuns.id, row.id), eq(bulkRuns.status, "running"), eq(bulkRuns.chunks, row.chunks)));
+          return readRun(db, row.id);
+        }
         const code = error instanceof AppError ? error.code : "chunk_failed";
         console.warn("[bulk-runs] run stopped", { kind: row.kind, code });
         await db.update(bulkRuns).set({
