@@ -1,8 +1,9 @@
 -- Two figures of the sales reports, at their source, and the balances they need.
 -- Orders staff made before July 2026 kept no balance (0, though nothing was paid):
 -- they get what is due, and staff can record a payment on them. Cash orders marked paid at
--- delivery kept no amount: they get their total as paid and nothing due, unless a payment
--- row says another amount came in, and never one with money back or a dispute. It is
+-- delivery kept no amount, or only their deposit: they get their total as paid and nothing
+-- due, since the rest was collected at the door and could not be written down then. An
+-- order with a refund or a dispute row keeps what those left it. It is
 -- a correction, not news: event demand is held for the update, as migration 0207 did.
 -- Money given back (given_sum): an order's total less what the store holds of it and
 -- is still owed, so the return of a payment that came twice is no lost sale. Kept by
@@ -28,13 +29,13 @@ INSERT INTO `migration_event_demand_hold` (`filter`) SELECT `filter` FROM `event
 DELETE FROM `event_demand`;
 --> statement-breakpoint
 UPDATE orders SET paid_amount_minor = total_amount_minor, balance_due_minor = 0
-WHERE payment_status = 'paid' AND status IN ('delivered', 'completed') AND paid_amount_minor < total_amount_minor AND disputed_minor = 0
-  AND total_amount_minor = coalesce((SELECT sum(p.amount_minor) FROM order_payments p
-    WHERE p.order_id = orders.id AND p.payment_type <> 'refund' AND p.status IN ('succeeded', 'refunded')), total_amount_minor);
+WHERE payment_status = 'paid' AND status IN ('delivered', 'completed') AND paid_amount_minor < total_amount_minor AND NOT EXISTS (SELECT 1 FROM order_payments p WHERE p.order_id = orders.id AND p.payment_type = 'refund')
+  AND NOT EXISTS (SELECT 1 FROM payment_disputes d WHERE d.order_id = orders.id);
 --> statement-breakpoint
 UPDATE orders SET balance_due_minor = total_amount_minor - paid_amount_minor
-WHERE balance_due_minor = 0 AND paid_amount_minor < total_amount_minor AND disputed_minor = 0
-  AND payment_status NOT IN ('refunded', 'partially_refunded') AND status NOT IN ('returned', 'refunded');
+WHERE balance_due_minor = 0 AND paid_amount_minor < total_amount_minor
+  AND payment_status NOT IN ('refunded', 'partially_refunded') AND status NOT IN ('returned', 'refunded') AND NOT EXISTS (SELECT 1 FROM order_payments p WHERE p.order_id = orders.id AND p.payment_type = 'refund')
+  AND NOT EXISTS (SELECT 1 FROM payment_disputes d WHERE d.order_id = orders.id);
 --> statement-breakpoint
 INSERT INTO `event_demand` (`filter`) SELECT `filter` FROM `migration_event_demand_hold`;
 --> statement-breakpoint
@@ -78,4 +79,4 @@ DELETE FROM analytics_sealed_days WHERE day IN (
 UPDATE analytics_order_facts SET given_sum = (SELECT (case when (o.total_amount_minor - o.balance_due_minor - o.paid_amount_minor + o.disputed_minor) > 0 then (o.total_amount_minor - o.balance_due_minor - o.paid_amount_minor + o.disputed_minor) else 0 end) FROM orders o WHERE o.id = analytics_order_facts.order_id)
 WHERE order_id IN (SELECT o.id FROM orders o WHERE (case when (o.total_amount_minor - o.balance_due_minor - o.paid_amount_minor + o.disputed_minor) > 0 then (o.total_amount_minor - o.balance_due_minor - o.paid_amount_minor + o.disputed_minor) else 0 end) > 0);
 --> statement-breakpoint
-INSERT INTO scalius_schema_migrations (version, name, source_sha256) VALUES (239, '0239_analytics_delivery_place', 'ced539ebe890dd96fcc74916046df932c186b93f50ceb9e4afe9b238a212b750');
+INSERT INTO scalius_schema_migrations (version, name, source_sha256) VALUES (239, '0239_analytics_delivery_place', '0d81e2bce2e8f9badbd2341ee43d20f2d82ccbcaa26d3e657680ad6f87389191');
