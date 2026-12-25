@@ -39,7 +39,6 @@ import { ok } from "../../utils/api-response";
 import { jsonBody, jsonResponse, successEnvelope } from "../../schemas/responses";
 import { requestActorId } from "./request-actor";
 import { majorMoney } from "@scalius/shared/money-field";
-import { encodeJsonToken } from "@scalius/shared/pagination";
 import { PERMISSIONS } from "@scalius/core/auth/rbac/permissions";
 
 const navigationResourceTypeSchema = z.enum([
