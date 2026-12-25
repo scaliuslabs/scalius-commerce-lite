@@ -99,9 +99,10 @@ export async function checkAgentRateLimit(
   env: Env,
   key: string,
   perMinute?: number,
+  calls = 1,
 ): Promise<boolean> {
   if (!env.RL_STANDARD) return false;
-  return isWithinRateLimit(env, "RL_STANDARD", "agent", key, perMinute);
+  return isWithinRateLimit(env, "RL_STANDARD", "agent", key, perMinute, calls);
 }
 
 export function agentNoStoreResponse(
