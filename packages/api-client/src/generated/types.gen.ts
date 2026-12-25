@@ -18348,7 +18348,7 @@ export type GetApiV1CustomerAuthOrdersByIdResponses = {
                 shippingCharge: number;
                 discountAmount: number | null;
                 currencyCode: string | null;
-                currencyDecimalPlaces: number;
+                currencyDecimalPlaces: number | null;
                 subtotalAmountMinor: number | null;
                 shippingAmountMinor: number | null;
                 shippingMethodId: string | null;
@@ -22803,12 +22803,20 @@ export type PostApiV1AbandonedCheckoutsRecoverResponses = {
         success: true;
         data: {
             presence: string | null;
+            discountCodes: Array<string>;
             lines: Array<{
                 productId: string;
                 variantId: string | null;
                 quantity: number;
                 title: string;
                 slug: string | null;
+                properties: Array<{
+                    key: string;
+                    value: string;
+                    label: string;
+                    revision?: string;
+                }>;
+                purchaseOptions: Array<string>;
             }>;
         };
     };
@@ -26573,7 +26581,7 @@ export type PostApiV1OrdersLookupStatusResponses = {
                 shippingMethodKind: string | null;
                 shippingMethodName: string | null;
                 currencyCode: string | null;
-                currencyDecimalPlaces: number;
+                currencyDecimalPlaces: number | null;
                 subtotal: number;
                 shipping: number;
                 discount: number;
@@ -27781,7 +27789,7 @@ export type GetApiV1OrdersReceiptByIdResponses = {
                 shippingCharge: number;
                 discountAmount: number | null;
                 currencyCode: string | null;
-                currencyDecimalPlaces: number;
+                currencyDecimalPlaces: number | null;
                 subtotalAmountMinor: number | null;
                 shippingAmountMinor: number | null;
                 shippingMethodId: string | null;
@@ -48549,7 +48557,6 @@ export type GetApiV1AdminCustomersByIdHistoryResponses = {
                 orderNumber: number | null;
                 customerName: string;
                 totalAmount: number;
-                currencyCode: string;
                 status: string;
                 createdAt: string | number;
             }>;
@@ -63198,7 +63205,6 @@ export type GetApiV1AdminDashboardHomeSummaryResponses = {
                 orderNumber: number | null;
                 customerName: string;
                 totalAmount: number;
-                currencyCode: string;
                 status: string;
                 createdAt: string | number;
             }>;
@@ -76469,7 +76475,7 @@ export type GetApiV1AdminOrdersByIdInvoiceResponses = {
                 shippingCharge: number;
                 discountAmount: number | null;
                 currencyCode: string | null;
-                currencyDecimalPlaces: number;
+                currencyDecimalPlaces: number | null;
                 subtotalAmountMinor: number | null;
                 shippingAmountMinor: number | null;
                 shippingMethodId: string | null;
@@ -76714,7 +76720,7 @@ export type PostApiV1AdminOrdersByIdInvoiceResponses = {
                 shippingCharge: number;
                 discountAmount: number | null;
                 currencyCode: string | null;
-                currencyDecimalPlaces: number;
+                currencyDecimalPlaces: number | null;
                 subtotalAmountMinor: number | null;
                 shippingAmountMinor: number | null;
                 shippingMethodId: string | null;
@@ -77990,7 +77996,7 @@ export type GetApiV1AdminOrdersResponses = {
                 customerEmail: string | null;
                 customerId: string | null;
                 totalAmount: number;
-                currencyCode: string;
+                currencyCode?: string;
                 shippingCharge: number;
                 discountAmount: number;
                 status: string;
@@ -78537,7 +78543,7 @@ export type GetApiV1AdminOrdersPaymentRecoveryResponses = {
                 customerEmail: string | null;
                 customerId: string | null;
                 totalAmount: number;
-                currencyCode: string;
+                currencyCode?: string;
                 shippingCharge: number;
                 discountAmount: number;
                 status: string;
@@ -80059,8 +80065,8 @@ export type GetApiV1AdminOrdersByIdResponses = {
             totalAmount: number;
             shippingCharge: number;
             discountAmount: number;
-            currencyCode: string;
-            currencyDecimalPlaces: number;
+            currencyCode: string | null;
+            currencyDecimalPlaces: number | null;
             paymentTerms: {
                 kind: 'net';
                 days: number;
@@ -80640,10 +80646,6 @@ export type GetApiV1AdminOrdersByIdItemsResponses = {
             discountAmountMinor: number | null;
             taxableAmountMinor: number | null;
             taxAmountMinor: number;
-            /**
-             * The order's currency: the line's amounts are in it.
-             */
-            currencyCode: string;
         }>;
     };
 };
@@ -101690,10 +101692,6 @@ export type GetApiV1AdminAbandonedCheckoutsSummariesResponses = {
                 stage: 'session_created' | 'cart_started' | 'info_captured' | 'archived_hosted_payment' | 'unreadable';
                 itemCount: number;
                 total: number;
-                /**
-                 * What `total` is in; null: the store's currency (an older snapshot).
-                 */
-                currencyCode: string | null;
                 hasCustomerContact: boolean;
                 orderId: string | null;
                 paymentMethod: string | null;
