@@ -1,3 +1,4 @@
+import { formatNumber } from "@scalius/shared/locale-format";
 import type { PolicyWords } from "./policy-templates";
 
 /** The policy templates in Bangla: the same facts and promises as the English. */
@@ -5,7 +6,7 @@ export const POLICY_WORDS_BN: PolicyWords = {
   ourStore: "আমাদের স্টোর",
   postalCodes: (country, prefix) => `${country}, পোস্টাল কোড ${prefix}`,
   restOf: (country) => `${country}: বাকি সব জায়গা`,
-  more: (shown, count) => `${shown} এবং আরও ${new Intl.NumberFormat("bn").format(count)}টি`,
+  more: (shown, count) => `${shown} এবং আরও ${formatNumber(count, "bn")}টি`,
   free: "ফ্রি",
   freeOver: (amount) => `, ${amount} বা তার বেশি অর্ডারে ফ্রি`,
   stop: "।",

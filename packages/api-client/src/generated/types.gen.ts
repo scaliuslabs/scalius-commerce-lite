@@ -63543,7 +63543,7 @@ export type GetApiV1AdminDashboardSetupGuideResponses = {
                  */
                 product: boolean;
                 /**
-                 * The store has a name.
+                 * The store has a name, and a phone or an email buyers can reach.
                  */
                 details: boolean;
                 /**
@@ -63558,6 +63558,10 @@ export type GetApiV1AdminDashboardSetupGuideResponses = {
                  * A buyer can be reached: local pickup is on, or a live delivery rate serves a place a buyer can enter (in Bangladesh, a City and Thana exist to choose).
                  */
                 shipping: boolean;
+                /**
+                 * A page is linked as the return and refund policy.
+                 */
+                policy: boolean;
                 /**
                  * The storefront web address is set.
                  */
@@ -63697,7 +63701,7 @@ export type GetApiV1AdminDashboardSetupChecklistResponses = {
              */
             total: number;
             steps: Array<{
-                id: 'details' | 'product' | 'payments' | 'shipping' | 'theme' | 'domain' | 'order';
+                id: 'details' | 'product' | 'payments' | 'shipping' | 'theme' | 'policy' | 'domain' | 'order';
                 title: string;
                 done: boolean;
                 /**
