@@ -118,6 +118,15 @@ const rawTable = {
 };
 const sonnerToast = { name: "sonner", importNames: ["toast"], message: "Import toast from ~/lib/toast: sonner loads after a page's first render." };
 
+// An order or a checkout keeps its own currency: its screens format with the currency that came
+// with the amount (`fmtIn(amount, currencyCode)`, `useOrderMoney(order)`), never with the store's.
+const ORDER_SCREENS = ["src/components/admin/orderview/**/*.{ts,tsx}", "src/components/admin/order-list/**/*.{ts,tsx}"];
+const storeMoney = {
+  group: ["**/hooks/use-currency"],
+  importNames: ["useCurrency"],
+  message: "An order's amounts are in its own currency: use ~/hooks/use-order-currency.",
+};
+
 const designSystem = (level) => ({
   "shadcn/no-restyle": [
     level,
@@ -195,5 +204,10 @@ export default [
     files: ["src/**/*.{ts,tsx}"],
     ignores: ["src/**/*.test.{ts,tsx}", "src/lib/toast.ts", ...TABLE_OWNERS],
     rules: restrictedImports([sonnerToast], [rawTable]),
+  },
+  {
+    files: ORDER_SCREENS,
+    ignores: ["src/**/*.test.{ts,tsx}"],
+    rules: restrictedImports([sonnerToast], [rawTable, storeMoney]),
   },
 ];

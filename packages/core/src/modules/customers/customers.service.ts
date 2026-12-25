@@ -16,6 +16,7 @@ import { sql, isNull, asc, eq, and, or, inArray, getTableColumns, type SQL, type
 import { BULK_MATCHING_SLICE, matchingSliceCondition, nextMatchingCursor } from "../../utils/bulk-matching";
 import { alias } from "drizzle-orm/sqlite-core";
 import { nanoid } from "nanoid";
+import { currencyExponent } from "@scalius/shared/currency-policy";
 import { fromMinor } from "@scalius/shared/money";
 import { customerKind, guestRecordForContact, normalizeContactEmail } from "./customer-identity";
 import { insertCustomer, isSignInChangedError, SIGN_IN_RECOVERY_DAYS, signInChangedConflict, trashCustomers, writeCustomerWhere, writeSignIn } from "./sign-in-writes";
@@ -32,6 +33,7 @@ import { listCustomerTags } from "./customer-tags";
 import { searchKeyColumn, searchKeys, searchPrefixKeys } from "../../search";
 import { buildPhoneSearchTerms, isLikelyPhoneSearch } from "../../utils/phone-search";
 import { anySetIsSmall } from "../../utils/list-lead";
+import { qualifiedColumn } from "../../utils/qualified-column";
 import type { CursorValueKind } from "@scalius/shared/pagination";
 import {
     COUNT_PROBE_COLUMN,
@@ -63,30 +65,24 @@ import type { CreateCustomerInput, UpdateCustomerInput } from "./customers.valid
 const defaultAddress = alias(customerAddresses, "default_address");
 
 /**
- * Paid spend summed exactly in minor units: each order's paid amount less
- * what banks withdrew from it in disputes and kept, never below zero (the
- * definition `customer_order_stats` keeps: @scalius/database/customer-spend).
- * A store has one currency (it is locked once orders exist), so the orders'
- * own decimal places convert it.
+ * A customer's order count, spend and last order, for a select over
+ * `customer_order_stats` (joined, or alone): the list, the customer's page and
+ * the export read the same kept row (@scalius/database/customer-spend). The
+ * spend is one amount in the shop's currency whatever currency each order was
+ * paid in, so that currency names its decimals; a customer without an order
+ * has none, and has spent nothing.
  */
-export function paidSpendProjection() {
-    const spend = sql`(${orders.paidAmountMinor} - ${orders.disputedMinor})`;
+export function customerOrderFacts() {
     return {
-        totalSpentMinor: sql<number>`COALESCE(SUM(CASE WHEN ${spend} > 0 THEN ${spend} ELSE 0 END), 0)`,
-        spendDecimalPlaces: sql<number>`COALESCE(MAX(${orders.currencyDecimalPlaces}), 2)`,
+        totalOrders: sql<number>`COALESCE(${qualifiedColumn(customerOrderStats.ordersCount)}, 0)`,
+        totalSpentMinor: sql<number>`COALESCE(${qualifiedColumn(customerOrderStats.totalSpentMinor)}, 0)`,
+        spendCurrency: sql<string | null>`(SELECT spent_order.shop_currency FROM ${orders} AS spent_order WHERE spent_order.customer_id = ${qualifiedColumn(customerOrderStats.customerId)} LIMIT 1)`.as("spend_currency"),
+        lastOrderAt: sql<number | null>`${qualifiedColumn(customerOrderStats.lastOrderAt)}`,
     };
 }
 
-export function paidSpendAmount(row: { totalSpentMinor: number; spendDecimalPlaces: number }): number {
-    return fromMinor(Number(row.totalSpentMinor), Number(row.spendDecimalPlaces));
-}
-
-export function buildCustomerOrderMetricsProjection() {
-    return {
-        totalOrders: sql<number>`CAST(count(${orders.id}) AS INTEGER)`,
-        ...paidSpendProjection(),
-        lastOrderAt: sql<number | null>`max(CAST(${orders.createdAt} AS INTEGER))`,
-    };
+export function paidSpendAmount(row: { totalSpentMinor: number; spendCurrency: string | null }): number {
+    return row.spendCurrency ? fromMinor(Number(row.totalSpentMinor), currencyExponent(row.spendCurrency)) : 0;
 }
 
 // Drizzle renders a column unqualified in a single-table select, and an
@@ -310,8 +306,7 @@ export async function listCustomers(
             ? sql`${sql.join(whereConditions, sql` AND `)}`
             : undefined;
 
-    const totalOrders = sql<number>`COALESCE(${customerOrderStats.ordersCount}, 0)`;
-    const totalSpentMinor = sql<number>`COALESCE(${customerOrderStats.totalSpentMinor}, 0)`;
+    const { totalOrders, totalSpentMinor } = customerOrderFacts();
     // Every sort walks by keyset (sort value + id). Only `lastOrderAt` can be NULL
     // (a customer with no orders): first ascending, last descending. The name is
     // personal data: its cursors are references (they name the customer and never
@@ -402,11 +397,7 @@ export async function listCustomers(
             accountClaimedAt: sql<number | null>`CAST(${customers.accountClaimedAt} AS INTEGER)`,
             origin: customers.origin,
             latestOrderName: latestOrderNameSql().as("latest_order_name"),
-            totalOrders,
-            totalSpentMinor,
-            // One store currency (locked once orders exist): any of the customer's orders converts it.
-            spendDecimalPlaces: sql<number>`COALESCE((SELECT ${orders.currencyDecimalPlaces} FROM ${orders} WHERE ${orders.customerId} = ${customers.id} LIMIT 1), 2)`,
-            lastOrderAt: sql<number | null>`${customerOrderStats.lastOrderAt}`,
+            ...customerOrderFacts(),
             createdAt: sql<number>`CAST(${customers.createdAt} AS INTEGER)`,
             updatedAt: sql<number>`CAST(${customers.updatedAt} AS INTEGER)`,
             // The sort column as stored: a cursor compares what the ORDER BY compared.
@@ -428,13 +419,13 @@ export async function listCustomers(
     if (positionWhere) statements.push(countProbe(positionWhere));
     const batchResult = await db.batch(statements as unknown as Parameters<Database["batch"]>[0]) as unknown as [
         { count: number }[],
-        { id: string; name: string; email: string | null; phone: string | null; defaultCountryCode: string | null; defaultLine1: string | null; defaultLine2: string | null; defaultDependentLocality: string | null; defaultLocality: string | null; defaultAdminArea: string | null; defaultPostalCode: string | null; defaultCity: string | null; defaultZone: string | null; defaultArea: string | null; defaultCityName: string | null; defaultZoneName: string | null; defaultAreaName: string | null; accountClaimedAt: number | null; origin: string; latestOrderName: string | null; totalOrders: number; totalSpentMinor: number; spendDecimalPlaces: number; lastOrderAt: number | null; createdAt: number; updatedAt: number; keysetValue: number | string | null }[],
+        { id: string; name: string; email: string | null; phone: string | null; defaultCountryCode: string | null; defaultLine1: string | null; defaultLine2: string | null; defaultDependentLocality: string | null; defaultLocality: string | null; defaultAdminArea: string | null; defaultPostalCode: string | null; defaultCity: string | null; defaultZone: string | null; defaultArea: string | null; defaultCityName: string | null; defaultZoneName: string | null; defaultAreaName: string | null; accountClaimedAt: number | null; origin: string; latestOrderName: string | null; totalOrders: number; totalSpentMinor: number; spendCurrency: string | null; lastOrderAt: number | null; createdAt: number; updatedAt: number; keysetValue: number | string | null }[],
         { count: number }[]?,
     ];
     const { rows: results, pageInfo, pageStart } = plan.finish(batchResult[1], batchResult[2]?.[0]?.count);
 
     const formattedCustomers = results.map(({
-        totalSpentMinor, spendDecimalPlaces, origin, keysetValue: _keysetValue,
+        totalSpentMinor, spendCurrency, origin, keysetValue: _keysetValue,
         defaultCountryCode, defaultLine1, defaultLine2, defaultDependentLocality, defaultLocality, defaultAdminArea, defaultPostalCode,
         defaultCity, defaultZone, defaultArea, defaultCityName, defaultZoneName, defaultAreaName,
         ...c
@@ -460,7 +451,7 @@ export async function listCustomers(
             : null,
         kind: customerKind({ accountClaimedAt: c.accountClaimedAt, origin }),
         totalOrders: Number(c.totalOrders),
-        totalSpent: paidSpendAmount({ totalSpentMinor: Number(totalSpentMinor), spendDecimalPlaces: Number(spendDecimalPlaces) }),
+        totalSpent: paidSpendAmount({ totalSpentMinor, spendCurrency }),
         accountClaimedAt: c.accountClaimedAt ? new Date(c.accountClaimedAt * 1000).toISOString() : null,
         lastOrderAt: c.lastOrderAt ? new Date(Number(c.lastOrderAt) * 1000).toISOString() : null,
         createdAt: new Date(c.createdAt * 1000).toISOString(),
@@ -545,9 +536,7 @@ export async function getCustomerDetail(db: Database, id: string, relatedObjects
     const [customer, spend, latest, tags, consentRows, addresses] = await Promise.all([
         db.select({ ...getTableColumns(customers), relatedObjectsJson: relatedObjectsProjection ?? sql<string | null>`null` })
             .from(customers).where(eq(customers.id, id)).get(),
-        db.select(paidSpendProjection()).from(orders)
-            .where(and(eq(orders.customerId, id), isNull(orders.deletedAt)))
-            .get(),
+        db.select(customerOrderFacts()).from(customerOrderStats).where(eq(customerOrderStats.customerId, id)).get(),
         db.select({ name: latestOrderNameSql() }).from(customers).where(eq(customers.id, id)).get(),
         listCustomerTags(db, id),
         db.select({

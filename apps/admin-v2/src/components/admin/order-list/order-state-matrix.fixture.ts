@@ -85,6 +85,7 @@ function row(index: number, dims: {
     customerEmail: null,
     customerId: null,
     totalAmount: TOTALS[index % TOTALS.length]!,
+    currencyCode: "BDT",
     shippingCharge: 60,
     discountAmount: null,
     status: dims.status,

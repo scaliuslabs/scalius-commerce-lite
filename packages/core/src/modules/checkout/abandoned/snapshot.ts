@@ -1,4 +1,5 @@
 import { validateAndFormatPhone } from "@scalius/shared/customer-utils";
+import { fromMinor } from "@scalius/shared/money";
 import { MAX_ORDER_LINES } from "@scalius/shared/order-limits";
 import { readSavedCart } from "@scalius/shared/saved-cart";
 import { isOnlinePaymentMethod } from "../../payments";
@@ -28,6 +29,8 @@ export interface AbandonedCheckoutAgentSummary {
     stage: "session_created" | "cart_started" | "info_captured" | "archived_hosted_payment" | "unreadable";
     itemCount: number;
     total: number;
+    /** What `total` is in; null when an older snapshot did not say (the store's). */
+    currencyCode: string | null;
     hasCustomerContact: boolean;
     orderId: string | null;
     /** An online payment gateway id. */
@@ -67,7 +70,11 @@ export function projectAbandonedCheckoutAgentSummary(
                 kind: "stale_hosted_payment_order",
                 stage: "archived_hosted_payment",
                 itemCount: 0,
-                total: finiteMoney(data.totalAmount) ?? 0,
+                // The archived order row: minor units of its own currency.
+                total: typeof data.totalAmountMinor === "number" && typeof data.currencyDecimalPlaces === "number"
+                    ? finiteMoney(fromMinor(data.totalAmountMinor, data.currencyDecimalPlaces)) ?? 0
+                    : 0,
+                currencyCode: cleanText(data.currencyCode, 3) ?? null,
                 hasCustomerContact: hasStoredPhone || Boolean(
                     normalizeOptionalPhone(data.customerPhone) || cleanText(data.customerEmail, 320),
                 ),
@@ -96,6 +103,7 @@ export function projectAbandonedCheckoutAgentSummary(
                     : "session_created",
             itemCount,
             total: finiteMoney(cart?.totalAmount) ?? 0,
+            currencyCode: cleanText(data.currency, 3) ?? null,
             hasCustomerContact,
             orderId: null,
             paymentMethod: null,
@@ -107,6 +115,7 @@ export function projectAbandonedCheckoutAgentSummary(
             stage: "unreadable",
             itemCount: 0,
             total: 0,
+            currencyCode: null,
             hasCustomerContact: hasStoredPhone,
             orderId: null,
             paymentMethod: null,

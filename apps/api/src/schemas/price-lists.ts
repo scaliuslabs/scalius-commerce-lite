@@ -118,12 +118,12 @@ export const priceListVariantSchema = z.object({
   })),
 }).openapi("PriceListVariant");
 
-export function presentPriceListVariant(variant: PriceListVariantPrices, currencyCode: string) {
+/** A SKU of a list: its own price in the store's currency (`shopCurrencyCode`), its list prices in the list's. */
+export function presentPriceListVariant(variant: PriceListVariantPrices, shopCurrencyCode: string) {
   const { basePriceMinor, prices, ...rest } = variant;
-  const places = getDecimalPlaces(currencyCode);
   return {
     ...rest,
-    basePrice: fromMinor(basePriceMinor, places),
+    basePrice: fromMinor(basePriceMinor, getDecimalPlaces(shopCurrencyCode)),
     prices: prices.map((price) => ({
       currencyCode: price.currencyCode,
       amount: fromMinor(price.amountMinor, getDecimalPlaces(price.currencyCode)),

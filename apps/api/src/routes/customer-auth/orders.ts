@@ -191,7 +191,7 @@ const customerOrderDetailSchema = z.object({
     shippingCharge: z.number(),
     discountAmount: z.number().nullable(),
     currencyCode: z.string().nullable(),
-    currencyDecimalPlaces: z.number().int().nullable(),
+    currencyDecimalPlaces: z.number().int(),
     subtotalAmountMinor: z.number().int().nullable(),
     shippingAmountMinor: z.number().int().nullable(),
     shippingMethodId: z.string().nullable(),

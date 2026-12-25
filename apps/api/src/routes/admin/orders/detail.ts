@@ -533,7 +533,7 @@ app.openapi(getOrderRoute, (async (c: AdminRouteContext<typeof getOrderRoute>) =
             orderId,
             orderItemIds: result.items.map((item) => item.id),
             audience: "staff",
-            currencyDecimalPlaces: result.currencyDecimalPlaces ?? 2,
+            currencyDecimalPlaces: result.currencyDecimalPlaces,
             deliveryMessages: true,
         }),
         // The words of its app checkout answers (none: no read).
@@ -656,7 +656,9 @@ const getItemsRoute = createRoute({
     tags: ["Admin - Orders"],
     summary: "Get order items with product details",
     request: { params: z.object({ id: z.string() }) },
-    responses: { 200: jsonResponse("Order items", successEnvelope(z.array(orderItemSchema))) }
+    responses: { 200: jsonResponse("Order items", successEnvelope(z.array(orderItemSchema.extend({
+        currencyCode: z.string().openapi({ description: "The order's currency: the line's amounts are in it." }),
+    })))) }
 });
 
 app.openapi(getItemsRoute, async (c) => {
@@ -673,6 +675,7 @@ app.openapi(getItemsRoute, async (c) => {
             variantId: orderItems.variantId,
             variantLabel: orderItems.variantLabel,
             quantity: orderItems.quantity,
+            currencyCode: orders.currencyCode,
             currencyDecimalPlaces: orders.currencyDecimalPlaces,
             inventoryTracked: orderItems.inventoryTracked,
             unitPriceMinor: orderItems.unitPriceMinor,

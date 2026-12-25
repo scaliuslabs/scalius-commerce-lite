@@ -85,7 +85,9 @@ const recentOrderSchema = z.object({
     id: z.string().max(DASHBOARD_ORDER_ID_MAX_LENGTH),
     orderNumber: z.number().int().nullable(),
     customerName: pii("name", z.string().max(DASHBOARD_CUSTOMER_NAME_MAX_LENGTH)),
+    /** In the order's own currency (`currencyCode`). */
     totalAmount: z.number(),
+    currencyCode: z.string(),
     status: z.string().max(DASHBOARD_ORDER_STATUS_MAX_LENGTH),
     createdAt: timestampSchema,
 });
@@ -152,6 +154,7 @@ app.openapi(dashboardHomeSummaryRoute, async (c) => {
             orderNumber: order.orderNumber ?? null,
             customerName: boundedText(order.customerName, DASHBOARD_CUSTOMER_NAME_MAX_LENGTH),
             totalAmount: order.totalAmount,
+            currencyCode: order.currencyCode,
             status: boundedText(order.status, DASHBOARD_ORDER_STATUS_MAX_LENGTH),
             createdAt: order.createdAt,
         })),
