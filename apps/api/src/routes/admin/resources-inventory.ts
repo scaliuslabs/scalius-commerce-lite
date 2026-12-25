@@ -550,7 +550,7 @@ app.openapi(createRoute({
   path: "/purchase-orders/{id}/receive",
   tags: [TAG],
   summary: "Receive stock on a purchase order",
-  description: "Books some or all of the open quantities at the destination in one atomic write: a ledger `received` movement per SKU with its stock version, the receipt's unit costs and the new status. `updateCost` moves each SKU's unit cost to the weighted average of its on-hand units and the received ones. One Idempotency-Key receives once: a repeat returns the first result and moves nothing.",
+  description: "Books some or all of the open quantities at the destination in one atomic write: a ledger `received` movement per SKU with its stock version, the receipt's unit costs and the new status. `updateCost` moves each SKU's unit cost to the weighted average of its on-hand units and the received ones, which bring their share of the order's shipping and other costs (spread by line value; not its tax). One Idempotency-Key receives once: a repeat returns the first result and moves nothing.",
   request: {
     params: idParam,
     headers: stockCommandHeaders,

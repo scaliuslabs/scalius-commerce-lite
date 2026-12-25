@@ -12,6 +12,7 @@ import { Button } from "~/components/ui/button";
 import { Checkbox } from "~/components/ui/checkbox";
 import { ChoiceField } from "~/components/ui/field";
 import { Input } from "~/components/ui/input";
+import { NumberTextInput } from "~/components/ui/number-input";
 import { useHasPermission } from "~/contexts/PermissionContext";
 import { useCurrency } from "~/hooks/use-currency";
 import { useRecordDraft } from "~/hooks/use-record-draft";
@@ -21,7 +22,7 @@ import { formatWeight } from "~/components/admin/product-form/variants/weight-fo
 import { ADMIN_PERMISSIONS } from "~/lib/admin-permissions";
 import { AdminApiResponseError } from "~/lib/admin-api-error";
 import { apiClient, apiData } from "~/lib/api";
-import { parseAmountInput } from "~/lib/money-input";
+import { draftAmount } from "~/lib/money-input";
 import {
   PROFILES_URL,
   deliveryZonesQuery,
@@ -181,7 +182,7 @@ type RateError = "feeInvalid" | "feeTooHigh" | "wholeTaka" | "profileBandInverte
 
 function amountError(raw: string, wholeTaka: boolean, required: boolean): RateError | null {
   if (!raw.trim()) return required ? "feeInvalid" : null;
-  const amount = parseAmountInput(raw);
+  const amount = draftAmount(raw);
   if (amount === null) return "feeInvalid";
   if (amount > MAX_AMOUNT) return "feeTooHigh";
   return wholeTaka && !Number.isInteger(amount) ? "wholeTaka" : null;
@@ -198,13 +199,13 @@ export function profileRateErrors(rate: RateDraft, wholeTaka = false): Partial<R
   const weightsOk = [rate.minWeightGrams, rate.maxWeightGrams].every((grams) => grams === null || Number.isFinite(grams));
   if (!weightsOk) errors.maxWeightGrams = "feeInvalid";
   else if (rate.minWeightGrams !== null && rate.maxWeightGrams !== null && rate.minWeightGrams > rate.maxWeightGrams) errors.maxWeightGrams = "profileBandInverted";
-  const minValue = parseAmountInput(rate.minSubtotal);
-  const maxValue = parseAmountInput(rate.maxSubtotal);
+  const minValue = draftAmount(rate.minSubtotal);
+  const maxValue = draftAmount(rate.maxSubtotal);
   if (!errors.maxSubtotal && minValue !== null && maxValue !== null && minValue > maxValue) errors.maxSubtotal = "profileBandInverted";
   return errors;
 }
 
-const amount = (raw: string) => (raw.trim() ? parseAmountInput(raw) : null);
+const amount = (raw: string) => (raw.trim() ? draftAmount(raw) : null);
 const grams = (value: number | null) => (value === null ? null : Math.round(value));
 
 /** One charge as the API takes it: whole grams, decimal major units. */
@@ -309,7 +310,7 @@ function ProfileForm({ profile, options, storeWeightGrams }: {
     const error = profileRateErrors(rate, wholeTaka)[field];
     return (
       <SettingsField id={id} label={label} optional={field !== "fee"} error={error ? t(error, { max: formatNumber(MAX_AMOUNT) }) : null}>
-        <Input id={id} prefix={symbol} inputMode={wholeTaka ? "numeric" : "decimal"} autoComplete="off" value={rate[field]} onChange={(event) => update(rate.key, { [field]: event.target.value })} />
+        <NumberTextInput id={id} prefix={symbol} inputMode={wholeTaka ? "numeric" : "decimal"} value={rate[field]} onValueChange={(amount) => update(rate.key, { [field]: amount })} />
       </SettingsField>
     );
   };
