@@ -72,6 +72,8 @@ export interface AppProviderSettings {
   missingFields: string[];
   /** Secrets that could not be opened (key rotated or missing). Never call the provider then. */
   credentialErrors: string[];
+  /** One of those secrets was saved and cannot be opened any more (`credentialErrors` also counts placeholders). */
+  unreadableKey: boolean;
   /** From the provider's `environmentSetting` (else the app's `environment` setting): `sandbox` or `live`, when it has one. */
   environment: "test" | "live" | "unknown";
   /** Why the provider cannot be used, in the merchant's words. */
@@ -129,7 +131,7 @@ export async function readAppProviderSettings(
     ?? (!approved ? `Activate ${name} in Apps to use it.` : undefined)
     ?? (ownMissing.length > 0 ? setUp(ownMissing) : undefined)
     ?? (!runnable ? `${name} cannot run here: this store runs only built-in apps, and this one is not built in.` : undefined);
-  return { enabled: approved && runnable, missingFields, credentialErrors, environment, ...(blockedReason ? { blockedReason } : {}) };
+  return { enabled: approved && runnable, missingFields, credentialErrors, unreadableKey: unreadable.length > 0, environment, ...(blockedReason ? { blockedReason } : {}) };
 }
 
 /** Rejects when the signal aborts first: the kernel's deadline applies to app calls too. */

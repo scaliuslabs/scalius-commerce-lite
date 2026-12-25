@@ -55,8 +55,8 @@ import {
   emailResultToDeliveryResult,
   maskEmail,
   maskPhone,
-  notSetUpDelivery,
-  smsNotSetUpReason,
+  notReadyDelivery,
+  smsNotReadyReason,
   pausedDelivery,
   recordSkippedDelivery,
   sendAdminPush,
@@ -530,13 +530,13 @@ async function sendReplySms(
     const readiness = await getSmsProviderReadiness(db, options.encryptionKey, options.appProviders);
     const providerName = readiness.activeProvider ?? "sms";
     if (!isReady(readiness)) {
-      return notSetUpDelivery({
+      return notReadyDelivery({
         ...base,
         channel: "sms",
         provider: providerName,
         recipient: `sms-setup:${thread.id}`,
         recipientMasked: "sms-setup",
-        reason: smsNotSetUpReason(readiness),
+        reason: smsNotReadyReason(readiness),
       });
     }
     const provider = await getActiveSmsProvider(db, options.encryptionKey, options.appProviders);

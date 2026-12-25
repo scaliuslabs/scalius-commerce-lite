@@ -4,7 +4,10 @@
 
 import type { Database } from "@scalius/database/client";
 import { paymentSessionAttempts } from "@scalius/database/schema";
+import { numberLocale } from "@scalius/shared/locale-format";
+import { formatOrderNumberIn } from "@scalius/shared/order-utils";
 import { eq } from "drizzle-orm";
+import { SAVED_KEY_UNREADABLE } from "../../integrations/provider-port";
 import { claimSystemKv } from "../../utils/system-kv";
 import { MESSAGE_COPY } from "./message-copy";
 import { takeNotificationProviderBlockNotice, type NotificationProviderHealthChannel } from "./notification-provider-health";
@@ -35,21 +38,43 @@ export async function sendWebhookDisabledNotice(
 
 /**
  * A message channel was blocked: the provider refused the store's own setup,
- * so buyers' messages wait. Once per block; best effort, like the others.
+ * or its saved key cannot be opened, so buyers' messages wait. Once per block; best effort, like the others.
  */
 export async function sendChannelBlockedNotice(
   db: Database,
   env: Env,
   block: { channel: NotificationProviderHealthChannel; provider: string },
 ): Promise<void> {
-  if (!(await takeNotificationProviderBlockNotice(db, block))) return;
+  const taken = await takeNotificationProviderBlockNotice(db, block);
+  if (!taken) return;
   const store = await readStoreIdentity(db);
   const copy = MESSAGE_COPY[store.language].channelBlocked;
   await sendAdminPushNotice(db, env, {
     title: copy.title(copy.channel[block.channel]),
-    body: copy.body(copy.channel[block.channel]),
+    body: (taken.reason === SAVED_KEY_UNREADABLE ? copy.keyUnreadable : copy.body)(copy.channel[block.channel]),
     link: resolveDashboardLink(env, "/admin/settings/notifications"),
     data: { channel: block.channel, notificationType: "message_channel_blocked" },
+  });
+}
+
+/**
+ * Bought goods (download links, gift cards) that waited their last day for a
+ * message channel and were given up. The sweep calls it at most once a day,
+ * with every one of them.
+ */
+export async function sendGoodsNotSentNotice(
+  db: Database,
+  env: Env,
+  given: { messages: number; orders: readonly { id: string; orderNumber: number | null }[] },
+): Promise<void> {
+  const store = await readStoreIdentity(db);
+  const copy = MESSAGE_COPY[store.language].goodsNotSent;
+  const named = given.orders.slice(0, 10).map((order) => formatOrderNumberIn(order.orderNumber, order.id, numberLocale(store.language)));
+  await sendAdminPushNotice(db, env, {
+    title: copy.title(given.messages),
+    body: copy.body(named.join(", "), given.orders.length - named.length),
+    link: resolveDashboardLink(env, given.orders.length === 1 ? `/admin/orders/${encodeURIComponent(given.orders[0]!.id)}` : "/admin/orders"),
+    data: { notificationType: "goods_not_sent" },
   });
 }
 

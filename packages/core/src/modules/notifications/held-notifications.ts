@@ -6,7 +6,7 @@
 import type { Database } from "@scalius/database/client";
 import { giftCards, notificationDeliveryReceipts, notificationOutbox, orders, refundAttempts } from "@scalius/database/schema";
 import { timeZoneOffsetSeconds } from "@scalius/shared/commerce-time";
-import { and, asc, eq, gte, inArray, lt, not, or, sql, type SQL } from "drizzle-orm";
+import { and, asc, eq, gte, inArray, lt, not, sql, type SQL } from "drizzle-orm";
 import {
     heldFor,
     heldNotifications,
@@ -18,12 +18,16 @@ import { listNotificationProviderBlocks, PROVIDER_TRIAL_AFTER_SECONDS } from "./
 import { skipOpenOrderNotificationDeliveryReceipts, type OrderNotificationDeliveryChannel } from "./order-notification-delivery-receipts";
 import { recordSkippedDelivery } from "./notifications.service";
 import type { OrderNotificationType, OutboxNotificationType } from "./notification-types";
+import { inJsonArray } from "../../utils/in-json-array";
+import { claimSystemKv } from "../../utils/system-kv";
 
 /** How long a message may wait for its channel. */
 export const HELD_NOTIFICATION_MAX_DAYS = 7;
 /** Bought goods arrive by message, so they wait longer and go out at any hour. */
 const BOUGHT_GOODS: readonly OutboxNotificationType[] = ["order_digital_delivered", "gift_card_issued", "gift_card_sent"];
 export const HELD_GOODS_MAX_DAYS = 30;
+/** Goods one notice counts; more wait for the next day's. */
+const GOODS_PER_NOTICE = 500;
 /** No message that waited goes out between these hours of the store's day. */
 const NIGHT = { from: 22, until: 8 };
 
@@ -149,6 +153,24 @@ export async function recordHeldNotificationNotSent(db: Database, claim: Claimed
     }
 }
 
+export interface GoodsGivenUp {
+    messages: number;
+    orders: { id: string; orderNumber: number | null }[];
+}
+
+/** Lets the goods past their last date go, once a day, and answers whose they were. */
+async function giveUpGoods(db: Database, expired: SQL, now: number): Promise<GoodsGivenUp | null> {
+    const rows = await db.select({ id: notificationOutbox.id, orderId: orders.id, orderNumber: orders.orderNumber })
+        .from(notificationOutbox)
+        .leftJoin(giftCards, and(eq(notificationOutbox.subjectType, "gift_card"), eq(giftCards.id, notificationOutbox.subjectId)))
+        .leftJoin(orders, eq(orders.id, sql`COALESCE(${notificationOutbox.orderId}, ${giftCards.sourceOrderId})`))
+        .where(expired).orderBy(asc(notificationOutbox.createdAt)).limit(GOODS_PER_NOTICE);
+    if (rows.length === 0 || !(await claimSystemKv(db, "notice:goods-not-sent", new Date(now * 1000).toISOString().slice(0, 10)))) return null;
+    await releaseHeldNotifications(db, inJsonArray(notificationOutbox.id, rows.map((row) => row.id)));
+    const named = new Map(rows.flatMap((row) => (row.orderId ? [[row.orderId, { id: row.orderId, orderNumber: row.orderNumber }] as const] : [])));
+    return { messages: rows.length, orders: [...named.values()] };
+}
+
 function isNight(timeZone: string, now: number): boolean {
     const hour = Math.floor((now + timeZoneOffsetSeconds(timeZone, now)) / 3_600) % 24;
     return hour >= NIGHT.from || hour < NIGHT.until;
@@ -159,29 +181,27 @@ function isNight(timeZone: string, now: number): boolean {
  * probe on a store with none). A channel whose block is over gives its oldest
  * rows, as many as that drain sends; one whose block is old enough for a
  * trial gives one, so a quiet store tries again without a new message. At
- * night only bought goods go. Rows past their last date go at any hour: the
- * sender records why they were not sent.
+ * night only bought goods go. Rows past their last date go too, and the
+ * sender records why they were not sent: goods once a day, all together, so
+ * that staff hear of them in one notice (`goodsGivenUp`).
  */
 export async function sweepHeldNotifications(
     db: Database,
     { limit, timeZone, now = Math.floor(Date.now() / 1000) }: { limit: number; timeZone: string; now?: number },
-): Promise<number> {
+): Promise<{ released: number; goodsGivenUp: GoodsGivenUp | null }> {
     const [waiting] = await db.select({ id: notificationOutbox.id }).from(notificationOutbox).where(heldNotifications()).limit(1);
-    if (!waiting) return 0;
+    if (!waiting) return { released: 0, goodsGivenUp: null };
     const goods = inArray(notificationOutbox.notificationType, [...BOUGHT_GOODS]);
-    const allowed = isNight(timeZone, now) ? goods : undefined;
+    const night = isNight(timeZone, now);
+    const goodsUntil = now - HELD_GOODS_MAX_DAYS * 86_400;
+    const allowed = and(gte(notificationOutbox.heldAt, goodsUntil), night ? goods : undefined);
     const release = async (where: SQL | undefined, most: number) => (await releaseHeldNotifications(db, inArray(
         notificationOutbox.id,
         db.select({ id: notificationOutbox.id }).from(notificationOutbox).where(where).orderBy(asc(notificationOutbox.createdAt)).limit(most),
     )).returning({ id: notificationOutbox.id })).length;
 
-    let released = await release(and(
-        heldNotifications(),
-        or(
-            lt(notificationOutbox.heldAt, now - HELD_GOODS_MAX_DAYS * 86_400),
-            and(lt(notificationOutbox.heldAt, now - HELD_NOTIFICATION_MAX_DAYS * 86_400), not(goods)),
-        ),
-    ), limit);
+    const goodsGivenUp = night ? null : await giveUpGoods(db, and(heldNotifications(), goods, lt(notificationOutbox.heldAt, goodsUntil))!, now);
+    let released = await release(and(heldNotifications(), lt(notificationOutbox.heldAt, now - HELD_NOTIFICATION_MAX_DAYS * 86_400), not(goods)), limit);
     const blocks = await listNotificationProviderBlocks(db);
     for (const channel of ["email", "sms", "whatsapp", "push"]) {
         const standing = blocks.filter((block) => block.channel === channel);
@@ -189,5 +209,5 @@ export async function sweepHeldNotifications(
         const most = standing.length > 0 ? 1 : limit - released;
         if (most > 0) released += await release(and(heldFor(channel), allowed), most);
     }
-    return released;
+    return { released, goodsGivenUp };
 }

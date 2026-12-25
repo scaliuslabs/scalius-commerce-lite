@@ -78,7 +78,11 @@ export interface MessageCopy {
     channel: Record<"email" | "sms" | "whatsapp" | "push", string>;
     title: (channel: string) => string;
     body: (channel: string) => string;
+    /** The provider was not asked: the saved key cannot be opened any more. */
+    keyUnreadable: (channel: string) => string;
   };
+  /** Staff push when download links or gift cards waited 30 days for a channel and were given up. `orders` lists the first ones ("" for none), `more` counts the rest. */
+  goodsNotSent: { title: (messages: number) => string; body: (orders: string, more: number) => string };
   /** Staff push when a gateway's payment events cannot be verified: its settings are missing or unreadable. */
   paymentCallbacksRefused: { title: (gateway: string) => string; body: (gateway: string) => string };
   /** Staff push when the platform revoked an AI connection because one of its refresh tokens was used twice. `name` is the connection's name. */
@@ -211,6 +215,11 @@ const EN: MessageCopy = {
     channel: { email: "Email", sms: "SMS", whatsapp: "WhatsApp", push: "Push" },
     title: (channel) => `${channel} messages are not going out`,
     body: (channel) => `The ${channel} provider refused your store's settings. Customer messages are waiting and go out once it works again. Check it in Settings → Notifications.`,
+    keyUnreadable: (channel) => `The saved ${channel} key can no longer be opened. Customer messages are waiting and go out once you save the key again. Start in Settings → Notifications.`,
+  },
+  goodsNotSent: {
+    title: (messages) => `${formatNumber(messages, "en")} download or gift card ${pluralCategory(messages, "en") === "one" ? "message was" : "messages were"} never sent`,
+    body: (orders, more) => `They waited 30 days for a message channel that did not work.${orders ? ` Orders: ${orders}${more > 0 ? ` and ${formatNumber(more, "en")} more` : ""}.` : ""} Give these customers what they bought another way, and check Settings → Notifications.`,
   },
   webhookDisabled: {
     title: "Webhook turned off",
@@ -344,6 +353,11 @@ const BN: MessageCopy = {
     channel: { email: "ইমেইল", sms: "এসএমএস", whatsapp: "হোয়াটসঅ্যাপ", push: "পুশ" },
     title: (channel) => `${channel} মেসেজ যাচ্ছে না`,
     body: (channel) => `${channel} সেবাদাতা আপনার স্টোরের সেটিংস গ্রহণ করেনি। ক্রেতাদের মেসেজ অপেক্ষায় আছে, আবার ঠিক হলে চলে যাবে। সেটিংস → নোটিফিকেশন থেকে দেখে নিন।`,
+    keyUnreadable: (channel) => `সেভ করা ${channel} কী আর খোলা যাচ্ছে না। ক্রেতাদের মেসেজ অপেক্ষায় আছে, কী আবার সেভ করলে চলে যাবে। সেটিংস → নোটিফিকেশন থেকে শুরু করুন।`,
+  },
+  goodsNotSent: {
+    title: (messages) => `${formatNumber(messages, "bn-BD")}টি ডাউনলোড বা গিফট কার্ডের মেসেজ যায়নি`,
+    body: (orders, more) => `মেসেজের মাধ্যম কাজ না করায় এগুলো ৩০ দিন অপেক্ষায় ছিল।${orders ? ` অর্ডার: ${orders}${more > 0 ? ` এবং আরও ${formatNumber(more, "bn-BD")}টি` : ""}।` : ""} ক্রেতাদের কেনা জিনিস অন্যভাবে পৌঁছে দিন এবং সেটিংস → নোটিফিকেশন দেখে নিন।`,
   },
   webhookDisabled: {
     title: "ওয়েবহুক বন্ধ করা হয়েছে",

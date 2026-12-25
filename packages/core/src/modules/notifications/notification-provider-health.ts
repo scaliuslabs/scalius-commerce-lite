@@ -3,6 +3,7 @@ import { safeBatch } from "@scalius/database/client";
 import { settings } from "@scalius/database/schema";
 import { and, eq, sql } from "drizzle-orm";
 import type { BatchItem } from "drizzle-orm/batch";
+import { SAVED_KEY_UNREADABLE } from "../../integrations/provider-port";
 import { startsWithText } from "../../utils/text-match";
 import { forgetScopedRead, readOnce } from "../../settings-store";
 
@@ -88,22 +89,22 @@ export async function resumeNotificationProvider(
     if (await getNotificationProviderBlock(db, options)) await clearNotificationProviderBlocks(db, options);
 }
 
-/** Whether this caller is the one that tells staff of a block: once from when it is set until it ends. */
+/** The block, for the one caller that tells staff of it: once from when it is set until it ends; else null. */
 export async function takeNotificationProviderBlockNotice(
   db: Database,
   options: {
     channel: NotificationProviderHealthChannel;
     provider: string;
   },
-): Promise<boolean> {
+): Promise<NotificationProviderBlock | null> {
     const marker = await readMarker(db, options);
-    if (!marker || marker.block.noticedAt) return false;
+    if (!marker || marker.block.noticedAt) return null;
     const taken = await db.update(settings)
         .set({ value: JSON.stringify({ ...marker.block, noticedAt: Math.floor(Date.now() / 1000) }), updatedAt: sql`unixepoch()` })
         .where(and(blockRow(options), eq(settings.value, marker.stored)))
         .returning({ id: settings.id });
     forgetScopedRead(db, providerHealthReadKey(options.channel, options.provider));
-    return taken.length > 0;
+    return taken.length > 0 ? marker.block : null;
 }
 
 /** Every block that stands (the sweep of waiting messages). */
@@ -191,13 +192,14 @@ export function buildClearNotificationProviderBlocksStatements(
  * Anything else, a 400, 404 or 422 above all, is about that one message: its
  * recipient or its text. A buyer chooses the recipient, so such an answer must
  * never stop the channel for the others. Only what a provider answered is
- * read here: a channel that is not set up was never asked, and is skipped.
+ * read here, or that the key it needs cannot be opened: a channel that is not
+ * set up was never asked, and is skipped.
  */
 export function isNotificationProviderBreakerFailure(value: string | null | undefined): boolean {
     const status = value?.trim();
     if (!status) return false;
 
-    return PROVIDER_BREAKER_PATTERNS.some((pattern) => pattern.test(status));
+    return status === SAVED_KEY_UNREADABLE || PROVIDER_BREAKER_PATTERNS.some((pattern) => pattern.test(status));
 }
 
 export function describeNotificationProviderBlock(

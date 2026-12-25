@@ -16,7 +16,7 @@ import {
   orderHistoryRowsDeleted,
   pruneOrderHistory,
 } from "@scalius/core/modules/orders";
-import { notificationOutboxDueProbes, pruneStaffAlerts, sweepHeldNotifications } from "@scalius/core/modules/notifications";
+import { notificationOutboxDueProbes, pruneStaffAlerts } from "@scalius/core/modules/notifications";
 import { sealAnalyticsDays } from "@scalius/core/modules/analytics";
 import { sweepAutoFulfilment, sweepExpiredShipmentClaims } from "@scalius/core/modules/fulfilment";
 import { sweepOrphanConversationAttachments } from "@scalius/core/modules/conversations";
@@ -36,7 +36,6 @@ import {
 } from "@scalius/core/auth";
 import { dueIdleSessionProbes, dueSessionCancelProbes, reconcileDueRefundAttempts, reconcileExternalRefundWebhooks } from "@scalius/core/modules/payments";
 import { storeLimits, tickCallRoom } from "@scalius/shared/capacity";
-import { normalizeTimeZone } from "@scalius/shared/commerce-time";
 import { sweepExpiredStaffAttempts } from "@scalius/core/auth/staff-attempts";
 import { sweepExpiredStorefrontContexts } from "@scalius/core/modules/agent-storefront";
 import { getCredentialEncryptionKey } from "./utils/encryption-key";
@@ -894,12 +893,8 @@ export const BACKGROUND_DRAINS: ReadonlyArray<BackgroundDrain> = [
     name: "notification_drain",
     due: (db) => notificationOutboxDueProbes(db),
     async run({ db, env, executionCtx }) {
-      const { drainNotificationOutbox } = await import("./background/notifications");
-      // Messages that waited for a blocked channel and may go now join this drain.
-      await sweepHeldNotifications(db, {
-        limit: storeLimits().background.notificationsPerDrain,
-        timeZone: normalizeTimeZone(env.PLATFORM_CONFIG?.timeZone),
-      });
+      const { drainNotificationOutbox, releaseWaitingNotifications } = await import("./background/notifications");
+      await releaseWaitingNotifications(db, env);
       return drainNotificationOutbox(db, env, executionCtx);
     },
   },

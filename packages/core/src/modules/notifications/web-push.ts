@@ -15,7 +15,7 @@ import { ValidationError } from "@scalius/core/errors";
 import { readMasterSecret } from "@scalius/shared/runtime-secrets";
 import { providerErrorOf, type PushNotification, type PushSendInput } from "@scalius/shared/plugins/providers";
 import { isQualifiedProviderId } from "@scalius/shared/plugins/providers/kinds";
-import { resolveAppProvider, type AppProviders } from "../../integrations/provider-port";
+import { resolveAppProvider, SAVED_KEY_UNREADABLE, type AppProviders } from "../../integrations/provider-port";
 import { notificationsDocument } from "./documents";
 import {
   deriveVapidKeys,
@@ -416,7 +416,11 @@ export interface AppPushResult {
  */
 export async function sendAppPush(appProviders: AppProviders | undefined, providerId: string, input: PushSendInput): Promise<AppPushResult> {
   const choice = await resolveAppProvider(appProviders, "push", providerId);
-  if (!choice.provider) return { success: false, rawStatus: choice.issue.slice(0, 300), retryable: false, notSetUp: true };
+  if (!choice.provider) {
+    return choice.unreadableKey
+      ? { success: false, rawStatus: SAVED_KEY_UNREADABLE, retryable: false }
+      : { success: false, rawStatus: choice.issue.slice(0, 300), retryable: false, notSetUp: true };
+  }
   const provider = choice.provider;
   try {
     const answer = await provider.send(input, {});

@@ -27,7 +27,8 @@ import {
   sendChannelBlockedNotice,
 } from "@scalius/core/modules/notifications";
 import { sendEmail } from "@scalius/core/integrations/email";
-import { getActiveSmsProvider } from "@scalius/core/integrations/sms";
+import { SAVED_KEY_UNREADABLE } from "@scalius/core/integrations/provider-port";
+import { getActiveSmsProvider, getSmsProviderReadiness } from "@scalius/core/integrations/sms";
 import { resolveWhatsAppSender } from "@scalius/core/integrations/whatsapp-sender";
 import {
   deriveCustomerAuthOtpDeliveryCode,
@@ -447,7 +448,7 @@ async function sendAuthOtpWhatsApp(
       },
       {
         terminal: true,
-        blockProvider: null,
+        blockProvider: sender.unreadableKey ? { channel: "whatsapp", provider: sender.provider, reason: SAVED_KEY_UNREADABLE } : null,
       },
     );
   }
@@ -499,14 +500,16 @@ async function sendAuthOtpSms(
   ctx: ExecutionContext,
 ): Promise<AuthOtpDeliveryReceiptResult> {
   const encryptionKey = getCredentialEncryptionKey(env as unknown as Record<string, unknown>);
-  const smsProvider = await getActiveSmsProvider(db, encryptionKey, backgroundAppProviders(env, db, ctx, encryptionKey));
+  const apps = backgroundAppProviders(env, db, ctx, encryptionKey);
+  const smsProvider = await getActiveSmsProvider(db, encryptionKey, apps);
   if (!smsProvider) {
+    const { activeProvider, unreadableKey } = await getSmsProviderReadiness(db, encryptionKey, apps);
     throw createAuthOtpDeliveryError(
       "SMS OTP requested but no SMS provider is configured. Configure an SMS provider in Auth & Access settings.",
       { provider: "sms", providerStatus: "not_configured" },
       {
         terminal: true,
-        blockProvider: null,
+        blockProvider: unreadableKey ? { channel: "sms", provider: activeProvider ?? "sms", reason: SAVED_KEY_UNREADABLE } : null,
       },
     );
   }

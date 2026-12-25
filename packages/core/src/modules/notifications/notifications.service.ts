@@ -7,12 +7,13 @@ import { recordStaffAlert } from "./staff-alerts";
 import { staffPushPermission } from "./staff-push-policy";
 import type { Database } from "@scalius/database/client";
 import { adminFcmTokens } from "@scalius/database/schema";
-import { isReady, type Readiness } from "@scalius/shared/readiness";
+import { isReady } from "@scalius/shared/readiness";
 import { and, eq, sql } from "drizzle-orm";
 import { inJsonArray } from "../../utils/in-json-array";
 import { getEmailRuntimeSettings, sendEmail } from "../../integrations/email";
 import type { EmailRuntimeContext, EmailRuntimeSettings, SendEmailResult } from "../../integrations/email";
-import type { AppProviders } from "../../integrations/provider-port";
+import { SAVED_KEY_UNREADABLE, type AppProviders } from "../../integrations/provider-port";
+import type { SmsProviderReadiness } from "../../integrations/sms";
 import { getFirebaseAdminMessaging } from "../../integrations/firebase/admin";
 import { pushCollapseKey } from "../../integrations/push-collapse-key";
 import { readFirebaseSettings } from "../../integrations/firebase/settings";
@@ -948,9 +949,9 @@ export async function sendOrderNotificationEmail(
                 const readinessProviderName = smsReadiness.activeProvider ?? "sms";
 
                 if (!isReady(smsReadiness)) {
-                    const reason = smsNotSetUpReason(smsReadiness);
+                    const reason = smsNotReadyReason(smsReadiness);
                     if (outboxId) {
-                        outcomes.push(await notSetUpDelivery({
+                        outcomes.push(await notReadyDelivery({
                             db,
                             outboxId,
                             orderId,
@@ -1109,7 +1110,7 @@ export async function sendOrderNotificationEmail(
                     if (!sender.ready) {
                         const providerName = sender.provider;
                         if (outboxId) {
-                            outcomes.push(await notSetUpDelivery({
+                            outcomes.push(await notReadyDelivery({
                                 db,
                                 outboxId,
                                 orderId,
@@ -1118,7 +1119,7 @@ export async function sendOrderNotificationEmail(
                                 provider: providerName,
                                 recipient: `whatsapp:${whatsappRecipient}`,
                                 recipientMasked: maskPhone(customerPhone),
-                                reason: providerName === "whatsapp" ? "missing_whatsapp_credentials" : "whatsapp_provider_not_ready",
+                                reason: sender.unreadableKey ? SAVED_KEY_UNREADABLE : providerName === "whatsapp" ? "missing_whatsapp_credentials" : "whatsapp_provider_not_ready",
                             }));
                         } else {
                             console.warn(`[Notifications] WhatsApp channel enabled for ${type} but the sender is not ready: ${compactProviderLogDetail(sender.reason)}`);
@@ -1616,17 +1617,25 @@ export async function pausedDelivery(options: DeliveryReceiptTarget): Promise<Or
 }
 
 /**
- * A channel the store never set up, or turned off: nothing to wait for, so the
- * message is skipped there and a block left from before ends.
+ * A channel that cannot send. One the store never set up, or turned off, has
+ * nothing to wait for: the message is skipped there and a block left from
+ * before ends. A saved key that cannot be opened any more blocks it.
  */
-export async function notSetUpDelivery(options: DeliveryReceiptTarget & { reason: string }): Promise<OrderNotificationChannelOutcome> {
-    await endBlock(options);
-    return recordSkippedDelivery(options);
+export async function notReadyDelivery(options: DeliveryReceiptTarget & { reason: string }): Promise<OrderNotificationChannelOutcome> {
+    if (options.reason !== SAVED_KEY_UNREADABLE) {
+        await endBlock(options);
+        return recordSkippedDelivery(options);
+    }
+    const paused = await pausedDelivery(options);
+    if (paused) return paused;
+    await blockProviderForMerchantActionableFailure(options.db, options);
+    return blockedOutcome(options, options.reason);
 }
 
-/** Why no SMS can go: no provider chosen, or what the chosen one lacks. */
-export function smsNotSetUpReason(readiness: Readiness & { activeProvider: string | null }): string {
-    return readiness.activeProvider ? readiness.issues[0]?.message ?? "SMS provider is not configured" : "missing_sms_provider";
+/** Why no SMS can go: no provider chosen, a key that cannot be opened, or what the chosen one lacks. */
+export function smsNotReadyReason(readiness: SmsProviderReadiness): string {
+    if (!readiness.activeProvider) return "missing_sms_provider";
+    return readiness.unreadableKey ? SAVED_KEY_UNREADABLE : readiness.issues[0]?.message ?? "SMS provider is not configured";
 }
 
 /** Best effort: a later trial ends it otherwise. */

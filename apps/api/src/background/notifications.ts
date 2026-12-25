@@ -22,10 +22,12 @@ import {
   recordNothingToSend,
   sendChannelBlockedNotice,
   sendConversationNotification,
+  sendGoodsNotSentNotice,
   sendOrderNotificationEmail,
   sendOrderStaffNotifications,
   sendResolvedNotification,
   sendStaffAlertNotification,
+  sweepHeldNotifications,
   type ClaimedNotificationOutbox,
   type NotificationProviderHealthChannel,
   type OrderMessageContext,
@@ -39,6 +41,7 @@ import {
 } from "@scalius/core/modules/notifications/browser";
 import { formatOrderNumber } from "@scalius/shared/order-utils";
 import { storeLimits } from "@scalius/shared/capacity";
+import { normalizeTimeZone } from "@scalius/shared/commerce-time";
 import { resolveDigitalDeliveryContent } from "../notification-content/digital";
 import { resolveGiftCardIssuedContent, resolveGiftCardSentContent } from "../notification-content/gift-card";
 import { resolveReviewRequestContent } from "../notification-content/review-request";
@@ -400,6 +403,18 @@ export async function sendNotifications(db: Db, env: Env, ctx: ExecutionContext,
   const ids = [...new Set(outboxIds)].slice(0, storeLimits().background.notificationsPerDrain);
   for (const outboxId of ids) await deliverNotification(outboxId, db, env, ctx);
   return ids.length;
+}
+
+/** Before the scheduled drain: messages that waited for a blocked channel and may go now join it. */
+export async function releaseWaitingNotifications(db: Db, env: Env): Promise<void> {
+  const { goodsGivenUp } = await sweepHeldNotifications(db, {
+    limit: storeLimits().background.notificationsPerDrain,
+    timeZone: normalizeTimeZone(env.PLATFORM_CONFIG?.timeZone),
+  });
+  if (!goodsGivenUp) return;
+  await sendGoodsNotSentNotice(db, env, goodsGivenUp).catch((error: unknown) => {
+    console.error("[notifications] Staff notice of goods never sent failed:", error instanceof Error ? error.name : "error");
+  });
 }
 
 /** The scheduled drain: every due row, within the store's limit. */
