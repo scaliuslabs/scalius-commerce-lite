@@ -45,6 +45,7 @@ import { fromMinor, toMinor } from "@scalius/shared/money";
 
 // The refund form loads the first time it opens.
 const RefundDialog = lazy(() => import("./RefundDialog"));
+const KeepRest = lazy(() => import("./KeepRest").then((module) => ({ default: module.KeepRest })));
 // So do the cash-on-delivery dialogs (collected, failed, returned).
 const CodDialogs = lazy(() => import("./CodDialogs").then((module) => ({ default: module.CodDialogs })));
 // And the record-a-payment dialog.
@@ -153,6 +154,8 @@ export function PaymentCard({ order, request }: { order: Order; request?: OrderA
   // A refund its provider took and is completing is on its way: it locks nothing on the order.
   const isRefundLocked = Boolean(activeRefund?.active) && activeRefund?.locksOrder !== false;
   const plan = paymentsResult?.plan ?? null;
+  // All that goes back, as Money to return says it, beside what is owed for returned goods.
+  const backBesideGoods = Number(((order.moneyToReturn ?? 0) - order.refundDue).toFixed(6));
   // paidAmount is net of refunds; the gross is what came in.
   const refundedAmount = Number(order.refundedAmount ?? 0);
   const grossPaid = paid + refundedAmount;
@@ -317,10 +320,10 @@ export function PaymentCard({ order, request }: { order: Order; request?: OrderA
               <dd>{money(order.refundDue)}</dd>
             </div>
           ) : null}
-          {(order.overpaid ?? 0) > 0 ? (
+          {backBesideGoods > 0 ? (
             <div className="flex justify-between gap-4 border-t pt-1 font-medium">
               <dt>{t("payment.giveBack")}</dt>
-              <dd>{money(order.overpaid!)}</dd>
+              <dd>{money(backBesideGoods)}</dd>
             </div>
           ) : null}
           {plan ? (
@@ -340,6 +343,13 @@ export function PaymentCard({ order, request }: { order: Order; request?: OrderA
             </>
           ) : null}
         </dl>
+
+        {canRefund && !isRefundLocked && (order.failedRefund ?? 0) > 0 && order.refundDue <= 0 ? (
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <p className="text-muted-foreground">{t("payment.refundNotBack", { amount: money(order.failedRefund!) })}</p>
+            <Suspense fallback={null}><KeepRest orderId={order.id} amount={money(order.failedRefund!)} /></Suspense>
+          </div>
+        ) : null}
 
         {/* A dispute is money the bank may take back: shown first, before anything else to do. */}
         {disputesResult && (disputesResult.disputes.length > 0 || (canRefund && disputesResult.handDisputePayments.length > 0)) ? (
