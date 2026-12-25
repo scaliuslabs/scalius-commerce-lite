@@ -22,7 +22,7 @@ pnpm run deploy --capacity standard --yes    # or SCALIUS_CAPACITY=standard in t
 - **standard** needs an account that accepts a CPU limit; Cloudflare refuses `limits.cpu_ms` on any other. The deploy adds the CPU limit, larger limits and live installs.
 - **large** is standard with five minutes of CPU a run. Choose it for heavy bulk work.
 
-The deploy writes the choice into a generated config (`scripts/capacity.mjs`). With your own `--wrangler-config`, set `limits.cpu_ms`, `define.__SCALIUS_CAPACITY__` and `worker_loaders` there. `--host` names the host; `cloudflare` is the default and today the only one.
+The deploy writes the choice into a generated config (`scripts/capacity.mjs`). With your own `--wrangler-config`, set `limits.cpu_ms`, `define.__SCALIUS_CAPACITY__` and `worker_loaders` there, and keep `compatibility_date` at 2026-11-17 or later (an older one is refused: every isolate would compile the whole API Worker). `--host` names the host; `cloudflare` is the default and today the only one.
 
 **On your own servers, today:** the database can already be yours ([DATABASE-PORTABILITY.md](./DATABASE-PORTABILITY.md)), but the shop cannot. `pnpm dev` runs both Workers in `workerd`, for development only. A server still needs its own file storage, page cache, rate limits, live updates, email and minute schedule in place of Cloudflare's, and a row of facts; none exists yet. Node cannot run the Workers.
 

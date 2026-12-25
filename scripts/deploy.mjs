@@ -65,7 +65,7 @@ import { getArgValue, resolvePnpmExecutable, shellQuote } from "./dev-local-util
 import { readLockfile } from "./plugin-build.mjs";
 import { apiWranglerConfig } from "./plugins.mjs";
 import { isCommittedHost, renamedOption, resolveHost, withHost } from "./capacity.mjs";
-import { splitConfigPath } from "./split-api-bundle.mjs";
+import { splitConfigPath, splitRefusal } from "./split-api-bundle.mjs";
 import { readHiddenLine } from "./hidden-line.mjs";
 import { readinessChecksOf, readinessHeaders, readinessOperatorToken, readinessSummary } from "./readiness-operator.mjs";
 import { describeDeploySource, readDeploySource, versionAnnotationArgs } from "./deploy-source.mjs";
@@ -1470,8 +1470,25 @@ export function getDistSecretCommands(targets, { skipVerified = false } = {}) {
   ];
 }
 
-function checkDistSecrets(targets = deployTargets, options = {}) {
-  for (const { cmd, label } of getDistSecretCommands(targets, options)) run(cmd, label);
+/**
+ * Loads every part of the API Worker once, bundled with the config being
+ * deployed. Cloudflare starts only the entry when it takes an upload: a part
+ * that cannot load (a built-in app that draws a random value at the top of a
+ * file) would be found by the first buyer who needs it.
+ */
+export function getPartsCheckCommand(apiWranglerConfigPath = null) {
+  return {
+    cmd: `node scripts/check-worker-boot.mjs --only api --parts-only${apiWranglerConfigPath ? ` --config ${shellQuote(apiWranglerConfigPath)}` : ""}`,
+    label: "Load every part of the API Worker once, the built-in apps included",
+  };
+}
+
+/** What every deploy proves about its build before a database or a Worker changes. */
+function checkBuild(targets = deployTargets, { skipVerified = false, apiWranglerConfigPath = null } = {}) {
+  for (const { cmd, label } of getDistSecretCommands(targets, { skipVerified })) run(cmd, label);
+  if (!targets.includes("api") || skipVerified) return;
+  const { cmd, label } = getPartsCheckCommand(apiWranglerConfigPath);
+  run(cmd, label);
 }
 
 /** Cloudflare account ids are 32 hex characters. */
@@ -1641,6 +1658,12 @@ export async function main() {
     config = readWranglerConfig(customWranglerConfigPath ?? (local ? resolve(apiDir, "wrangler.local.jsonc") : undefined));
   } catch (e) {
     console.error(`✗ Could not parse ${customWranglerConfigPath ?? "apps/api/wrangler.jsonc"}:`, e.message);
+    process.exit(1);
+  }
+
+  const refusal = local || migrateOnly || args.includes("--rollback") ? null : splitRefusal(config, customWranglerConfigPath ?? "apps/api/wrangler.jsonc");
+  if (refusal) {
+    console.error(`✗ ${refusal} Nothing was deployed.`);
     process.exit(1);
   }
 
@@ -2166,7 +2189,7 @@ export async function main() {
 
     if (requestedTarget) {
       buildTarget(requestedTarget);
-      checkDistSecrets([requestedTarget], { skipVerified: verified });
+      checkBuild([requestedTarget], { skipVerified: verified, apiWranglerConfigPath: apiDeployConfigPath });
 
       if (dryRun) {
         validateDeployBundles([requestedTarget], apiDeployConfigPath, host);
@@ -2198,7 +2221,7 @@ export async function main() {
 
     // 2. Build: all workspaces via Turbo
     run(getSequentialWorkspaceCommand("build"), "Build all workspaces sequentially");
-    checkDistSecrets(deployTargets, { skipVerified: verified });
+    checkBuild(deployTargets, { skipVerified: verified, apiWranglerConfigPath: apiDeployConfigPath });
 
     if (dryRun) {
       validateDeployBundles(deployTargets, apiDeployConfigPath, host);
