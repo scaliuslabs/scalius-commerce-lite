@@ -3,18 +3,20 @@
 // record was theirs. So a field says that it holds a contact and what goes with
 // its person (`contact` in objects.ts), and the store looks for the erased one's
 // contacts there. The mark stands in the stored type, so the records of an app
-// that was removed are found too. A store without such a field reads no record.
-import { buildBatchGuard, type Database } from "@scalius/database/client";
+// that was removed are found too. After the commit it looks once more at what
+// was written since the read. A store without such a field reads no record.
+import { buildBatchGuard, isBatchGuardError, safeBatch, type Database } from "@scalius/database/client";
 import { objectRecords, objectTypes } from "@scalius/database/schema";
 import { objectStorageRules } from "@scalius/shared/plugins/app-storage";
 import type { ObjectTypeDeclaration } from "@scalius/shared/plugins/objects";
 import { compactPhone } from "@scalius/shared/phone-input";
-import { and, asc, eq, gt, sql, type SQL } from "drizzle-orm";
+import { and, asc, eq, gt, gte, sql, type SQL } from "drizzle-orm";
 import { inJsonArray } from "../../utils/in-json-array";
 
 // The values were indexed when the app wrote them: a record with one less cannot be refused.
 const { recordIndexColumns } = objectStorageRules((_code, message) => { throw new Error(message); });
 const PAGE = 5_000;
+const RECORD_CHANGED = "CUSTOMER_ERASURE_RECORD_CHANGED";
 /** The longest country code: what a number typed without it may lack. */
 const COUNTRY_CODE_DIGITS = 3;
 
@@ -83,10 +85,29 @@ export async function eraseRecordContacts(db: Database, types: readonly ContactT
       const record = and(eq(objectRecords.typeId, type.id), eq(objectRecords.id, row.id));
       statements.push(
         // The app wrote it since the read: the erasure changes nothing and is done again.
-        buildBatchGuard(db, sql`EXISTS (SELECT 1 FROM ${objectRecords} WHERE ${record} AND ${objectRecords.revision} = ${row.revision})`, "CUSTOMER_ERASURE_RECORD_CHANGED"),
+        buildBatchGuard(db, sql`EXISTS (SELECT 1 FROM ${objectRecords} WHERE ${record} AND ${objectRecords.revision} = ${row.revision})`, RECORD_CHANGED),
         db.update(objectRecords).set({ dataJson: JSON.stringify(data), revision: sql`${objectRecords.revision} + 1`, updatedAt: sql`unixepoch()`, ...recordIndexColumns(type, data) }).where(record),
       );
     }
   }
   return statements;
+}
+
+/**
+ * What an app wrote between the erasure's read and its commit. Nothing leads to it later, not even a
+ * repeat: the contacts are gone from the customer and the orders. So the types written since `readAt` are
+ * searched once more, and again if the app writes the same record meanwhile. One statement when nothing was written.
+ */
+export async function eraseLateRecordContacts(db: Database, { types, contacts, readAt }: { types: readonly ContactType[]; contacts: readonly string[]; readAt: number }, looks = 3): Promise<void> {
+  if (types.length === 0 || contacts.length === 0) return;
+  const written = await db.selectDistinct({ id: objectRecords.typeId }).from(objectRecords)
+    .where(and(inJsonArray(objectRecords.typeId, types.map((type) => type.id)), gte(objectRecords.updatedAt, readAt))).all();
+  const statements = await eraseRecordContacts(db, types.filter((type) => written.some((row) => row.id === type.id)), contacts);
+  if (statements.length === 0) return;
+  try {
+    await safeBatch(db, statements as Parameters<typeof safeBatch>[1]);
+  } catch (error) {
+    if (looks === 1 || !isBatchGuardError(error, RECORD_CHANGED)) throw error;
+    await eraseLateRecordContacts(db, { types, contacts, readAt }, looks - 1);
+  }
 }

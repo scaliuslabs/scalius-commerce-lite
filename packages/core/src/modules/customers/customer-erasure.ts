@@ -44,7 +44,8 @@
 // - how many messages each app sent to those contacts today (`app-message-limit.ts`):
 //   deleted, found the same way;
 // - records of apps, and the merchant's own, whose type says that a field holds a
-//   contact (customer-erasure-records.ts): deleted, or that field emptied.
+//   contact (customer-erasure-records.ts): deleted, or that field emptied, and once
+//   more after the commit for what an app wrote meanwhile.
 //
 // Outside the database (migration 0186, `customer_erasure_tasks`): the batch
 // also records one task a buyer image to delete from storage and one a saved
@@ -109,7 +110,7 @@ import { NotFoundError, ValidationError } from "@scalius/core/errors";
 import { filterNull, inJsonArray } from "../../utils/in-json-array";
 import { forgetAppMessageDays } from "./app-message-limit";
 import { buyerContacts } from "./buyer-contacts";
-import { contactTypesOf, contactTypesSql, eraseRecordContacts } from "./customer-erasure-records";
+import { contactTypesOf, contactTypesSql, eraseLateRecordContacts, eraseRecordContacts } from "./customer-erasure-records";
 import { hashCustomerAuthOtpIdentifier } from "./customer-auth-otp-challenges";
 import { foundByAny, scrubOrderText, scrubStorefrontCarts } from "./customer-erasure-text";
 import { eraseOptOutContacts } from "./marketing-opt-outs";
@@ -159,7 +160,8 @@ export interface ErasureKeys {
 /** The records erasure covers: the customer and every guest record merged into it. */
 async function erasureScope(db: Database, subjectId: string, { encryptionKey, env }: ErasureKeys) {
   const records = await db
-    .select({ id: customers.id, phone: customers.phone, email: customers.email, contactTypes: contactTypesSql() })
+    // `readAt`: a write that began just before this read may show only after it.
+    .select({ id: customers.id, phone: customers.phone, email: customers.email, contactTypes: contactTypesSql(), readAt: sql<number>`unixepoch() - 5` })
     .from(customers)
     .where(or(eq(customers.id, subjectId), eq(customers.mergedIntoCustomerId, subjectId)))
     .all();
@@ -184,8 +186,9 @@ async function erasureScope(db: Database, subjectId: string, { encryptionKey, en
   const otpReceiptHashes = encryptionKey?.trim() ? await Promise.all(contacts.map((contact) => hashCustomerAuthOtpIdentifier(contact, encryptionKey))) : [];
   const appMessageDays = await forgetAppMessageDays(db, encryptionKey, contacts);
   const optOuts = await eraseOptOutContacts(db, env ?? {}, contacts);
-  const recordContacts = await eraseRecordContacts(db, contactTypesOf(records[0]?.contactTypes), contacts);
-  return { records, inIds, theirOrders, orderIdSet, inTheirConversations, blockingOrder, otpReceiptHashes, appMessageDays, optOuts, recordContacts };
+  const inRecords = { types: contactTypesOf(records[0]?.contactTypes), contacts, readAt: Number(records[0]?.readAt ?? 0) };
+  const recordContacts = await eraseRecordContacts(db, inRecords.types, contacts);
+  return { records, inIds, theirOrders, orderIdSet, inTheirConversations, blockingOrder, otpReceiptHashes, appMessageDays, optOuts, inRecords, recordContacts };
 }
 
 type ErasureScope = Awaited<ReturnType<typeof erasureScope>>;
@@ -534,6 +537,7 @@ export async function eraseCustomer(
     throw error;
   }
 
+  await eraseLateRecordContacts(db, scope.inRecords);
   return resultOf({
     customerId: subject.id,
     erased: true,

@@ -415,7 +415,23 @@ Say which field holds a person's email or phone, and what goes when the store er
 fields: [{ key: "phone", name: "Phone", type: "single_line_text", contact: { onErase: "delete" } }, …]
 ```
 
-`"delete"` removes the record. `"clear"` empties only the field and is for a record whose other fields say nothing about the person, such as a seller's shop: the store cannot see a name or an address standing beside it. The store finds the person however they typed it (`01711-111111`, `+880 1711 111111`), also after your app was removed with its data kept. The field holds the contact alone, no words around it. A field in `messaging.recipients` must have the mark. Fields without it, `ctx.kv` and what you keep elsewhere are yours to erase on `customer.erased`.
+`"delete"` removes the record. `"clear"` empties only the field and is for a record whose other fields say nothing about the person, such as a seller's shop: the store cannot see a name or an address standing beside it. The store finds the person however they typed it (`01711-111111`, `+880 1711 111111`), also after your app was removed with its data kept. The field holds the contact alone, no words around it. A field in `messaging.recipients` must have the mark.
+
+What you keep anywhere else (fields without the mark, `ctx.kv`, a service of yours) is yours to erase. The event comes after the store has erased the person: it names an id, and nothing can tell you their phone or email any more. So keep an id beside each copy from the day you make it:
+
+```ts fragment
+events: {
+  // Somebody with an order or a customer record: keep their `customerId` beside the copy.
+  "customer.erased": (event, ctx) => forget(ctx, { customerId: event.facts.customerId }),
+  // Somebody who only typed it to you: first put it in a record of a type with `events: true` and
+  // `onErase: "delete"`, then keep that record's id beside the copy.
+  "object.deleted": async (event, ctx) => {
+    if (event.facts.objectType === "oty_acme.restock.waiting") await forget(ctx, { recordId: event.facts.objectId });
+  },
+}
+```
+
+A copy without either id cannot be found again. Nor can the contact of somebody who never became a customer of the store: it erases customers, so a request from anybody else is yours to answer.
 
 ### Custom fields
 
