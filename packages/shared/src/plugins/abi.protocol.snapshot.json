@@ -15406,6 +15406,18 @@
        "minLength": 1,
        "maxLength": 256
       },
+      "orderNumber": {
+       "anyOf": [
+        {
+         "type": "integer",
+         "exclusiveMinimum": 0,
+         "maximum": 9007199254740991
+        },
+        {
+         "type": "null"
+        }
+       ]
+      },
       "recipient": {
        "type": "object",
        "properties": {
@@ -23858,7 +23870,7 @@
   },
   "messaging_recipient_not_allowed": {
    "status": 400,
-   "meaning": "The recipient is neither a customer, staff nor a declared recipient, and the app lacks send_messages_any."
+   "meaning": "The address is neither a staff member's nor held in a declared recipient field, and the app lacks send_messages_any."
   },
   "messaging_invalid": {
    "status": 400,
@@ -24192,7 +24204,8 @@
         "enum": [
          "pending",
          "partial",
-         "complete"
+         "complete",
+         "refunded"
         ]
        },
        {
@@ -24209,7 +24222,8 @@
         "enum": [
          "pending",
          "partial",
-         "complete"
+         "complete",
+         "refunded"
         ]
        },
        {

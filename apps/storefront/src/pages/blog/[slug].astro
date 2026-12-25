@@ -89,7 +89,7 @@ const copy = pagesCopy(language).blog;
 const blogName = menuLabelFor(layoutData, "/blog") ?? copy.title;
 const home = catalogCopy(language).breadcrumb;
 const displayDate = publishedDate
-  ? formatStoreDateTime(publishedDate, language, { dateStyle: "long" })
+  ? formatStoreDateTime(publishedDate, { dateStyle: "long" })
   : null;
 const readingMinutes = Math.max(
   1,

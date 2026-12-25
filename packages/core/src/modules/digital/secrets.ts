@@ -11,6 +11,7 @@
 //
 // Nothing here logs, and no plaintext leaves these functions except as the
 // return value of a `decrypt`.
+import { bytesToBase64Url } from "@scalius/shared/base64url";
 import {
     DIGITAL_DOWNLOAD_TICKET_PURPOSE,
     LICENCE_KEY_CIPHER_PURPOSE,
@@ -35,10 +36,6 @@ function base64FromBytes(bytes: Uint8Array): string {
     let binary = "";
     for (const byte of bytes) binary += String.fromCharCode(byte);
     return btoa(binary);
-}
-
-function base64Url(bytes: Uint8Array): string {
-    return base64FromBytes(bytes).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/g, "");
 }
 
 /** The installed CREDENTIAL_ENCRYPTION_KEY as bytes, or a 503 (strict: no fallback). */
@@ -170,7 +167,7 @@ export async function signDownloadTicket(
 ): Promise<string> {
     const key = await ticketHmacKey(env);
     const message = `${input.entitlementId}|${input.expiresAt}|${await sha256Hex(input.proof)}`;
-    return base64Url(new Uint8Array(await crypto.subtle.sign("HMAC", key, encoder.encode(message))));
+    return bytesToBase64Url(new Uint8Array(await crypto.subtle.sign("HMAC", key, encoder.encode(message))));
 }
 
 /** Constant-time check of a ticket signature for this proof. */

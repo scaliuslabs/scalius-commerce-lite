@@ -1028,11 +1028,12 @@ const listLocationsRoute = createRoute({
     path: "/locations",
     operationId: "dashboard.inventory_locations.list",
     // =============================================
-    // Locations. Stock screens list them by name (products.view); their
+    // Locations. Stock screens (products.view) and orders (orders.view: which
+    // one it is packed from) list them by name; their
     // addresses and phone numbers need inventory.view or settings.general.view
     // (the handler leaves them out otherwise).
     // =============================================
-    permission: { anyOf: [PERMISSIONS.PRODUCTS_VIEW, PERMISSIONS.INVENTORY_VIEW, PERMISSIONS.SETTINGS_GENERAL_VIEW] },
+    permission: { anyOf: [PERMISSIONS.PRODUCTS_VIEW, PERMISSIONS.INVENTORY_VIEW, PERMISSIONS.ORDERS_VIEW, PERMISSIONS.SETTINGS_GENERAL_VIEW] },
     when: "Use when asked where stock is held: the store's inventory locations.",
     tags: ["Admin - Inventory"],
     summary: "List inventory locations",

@@ -399,7 +399,8 @@ function planPrices(rows: readonly PriceRow[], input: BulkSetPricesInput, increm
   return { plan, items };
 }
 
-function planStock(rows: readonly StockRow[], location: InventoryLocationRef) {
+/** `moving`: SKUs whose stock never held still long enough to count (`runStockChunk`). */
+function planStock(rows: readonly StockRow[], location: InventoryLocationRef, moving: ReadonlySet<string> = new Set()) {
   const plan: ChunkPlan = { ids: rows.map((row) => row.id), sample: [], failures: [], changed: 0, unchanged: 0 };
   const lines: Array<{ row: StockRow; delta: number }> = [];
   for (const row of rows) {
@@ -407,7 +408,7 @@ function planStock(rows: readonly StockRow[], location: InventoryLocationRef) {
       : row.deletedAt ? "retired"
         : row.fulfillmentKind && isDigitalKind(row.fulfillmentKind) ? "digital_stock"
           : row.fulfillmentKind !== "physical" ? "not_physical"
-            : row.expectedStockVersion !== undefined && row.expectedStockVersion !== row.stockVersion ? "stock_version_conflict"
+            : moving.has(row.id) || (row.expectedStockVersion !== undefined && row.expectedStockVersion !== row.stockVersion) ? "stock_version_conflict"
               : null;
     if (refusal) {
       plan.failures.push({ id: row.id, code: refusal });
@@ -743,12 +744,27 @@ async function runPriceChunk(db: Database, row: BulkRunRow, input: BulkSetPrices
   return done;
 }
 
+/** Times a chunk is planned again for stock that moved under it, before the SKU that moved is left out as a failure. */
+const STOCK_MOVES_FOLLOWED = 3;
+
 async function runStockChunk(db: Database, row: BulkRunRow, input: BulkSetStockInput): Promise<boolean> {
+  const moving = new Set<string>();
+  for (let moves = 1; ; moves += 1) {
+    try {
+      return await countStockChunk(db, row, input, moving);
+    } catch (error) {
+      if (!(error instanceof AppError) || error.code !== "stock_version_conflict") throw error;
+      if (moves > STOCK_MOVES_FOLLOWED) moving.add((error.details as { variantId: string }).variantId);
+    }
+  }
+}
+
+async function countStockChunk(db: Database, row: BulkRunRow, input: BulkSetStockInput, moving: ReadonlySet<string>): Promise<boolean> {
   const location = await resolveActiveInventoryLocation(db, input.locationId);
   type Read = { planned: ReturnType<typeof planStock>; done: boolean };
   const read = async (): Promise<Read> => {
     const rows = await stockPage(db, input, location, row.cursor, BULK_CHUNK_ITEMS);
-    return { planned: planStock(rows, location), done: rows.length < BULK_CHUNK_ITEMS };
+    return { planned: planStock(rows, location, moving), done: rows.length < BULK_CHUNK_ITEMS };
   };
   const first = await read();
   if (first.planned.lines.length === 0) {
@@ -777,6 +793,8 @@ async function runStockChunk(db: Database, row: BulkRunRow, input: BulkSetStockI
         location,
         type: "adjusted",
         quantity: line.delta,
+        // The delta is the count less the on-hand of this read, so it books only on that stock: after a sale the chunk is planned again.
+        expectedStockVersion: line.row.stockVersion,
         notes: `${reason}: ${location.name} counted ${line.row.quantity}`,
       }));
       return {

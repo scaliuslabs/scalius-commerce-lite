@@ -14,7 +14,6 @@ import { listPluginInstallations, type PluginInstallation } from "@scalius/core/
 import {
   PROVIDER_KINDS,
   parseQualifiedProviderId,
-  providerErrorOf,
   qualifiedProviderId,
   type ProviderKind,
 } from "@scalius/shared/plugins/providers/kinds";
@@ -29,7 +28,7 @@ import { jsonResponse, successEnvelope } from "../../../schemas/responses";
 import { readAppProviderSettings, requestProviderRuntime } from "../../../plugins/providers/runtime";
 import { pluginAssetUrl, providerIconUrl } from "../../../plugins/listing";
 import { providerConnectionSchema } from "../../../schemas/app-settings";
-import { failedConnectionTest, providerConnections, recordProviderConnectionTest } from "../../../plugins/provider-connection";
+import { providerConnections, providerSetup, recordProviderConnectionTest, testProviderConnection } from "../../../plugins/provider-connection";
 import { PERMISSIONS } from "@scalius/core/auth/rbac/permissions";
 
 const app = adminRouter();
@@ -200,24 +199,12 @@ app.openapi(testRoute, async (c) => {
     throw new ValidationError(`${declaration.name} does not offer a connection test.`);
   }
   const runtime = requestProviderRuntime(c);
-  const settings = await readAppProviderSettings(runtime, installation, declaration, getCredentialEncryptionKey(c.env as Record<string, unknown>));
   // Never call an app that could not run its real operations either.
-  if (!settings.enabled || settings.missingFields.length > 0 || settings.credentialErrors.length > 0) {
-    return ok(c, { ok: false, message: settings.blockedReason ?? `${declaration.name} is not ready.` });
-  }
-  try {
-    const host = await runtime.host();
-    const result = await host.invokeProvider(installation, declaration.kind, declaration.id, "testConnection", {});
-    await recordProviderConnectionTest(c.get("db"), installation, declaration, result);
-    return ok(c, { ok: result.ok, message: appTextIn(result.message, runtime.language) });
-  } catch (error) {
-    const failure = providerErrorOf(error);
-    if (!failure) throw error;
-    // The host masks provider messages: they are merchant-safe.
-    const outcome = failedConnectionTest(failure);
-    await recordProviderConnectionTest(c.get("db"), installation, declaration, outcome);
-    return ok(c, { ...outcome, message: failure.message });
-  }
+  const setup = await providerSetup(runtime, installation, declaration, getCredentialEncryptionKey(c.env as Record<string, unknown>));
+  if (!setup.ready) return ok(c, { ok: false, message: setup.reason });
+  const outcome = await testProviderConnection(runtime, installation, declaration);
+  await recordProviderConnectionTest(c.get("db"), installation, declaration, outcome);
+  return ok(c, { ...outcome, message: appTextIn(outcome.message, runtime.language) });
 });
 
 export { app as appProviderSettingsRoutes };

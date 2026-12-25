@@ -516,6 +516,7 @@ export function PaymentMethodsCard() {
               // "Ready" needs a passing connection test where the app offers one; it never runs on load.
               outcome.state === "visible" && row.connection?.status === "untested" ? t("notTested") : null,
               outcome.state === "visible" && row.connection?.status === "failed" ? t("testFailed") : null,
+              row.kind === "app" && outcome.state === "visible" && row.connection?.status === "none" ? t("notTestable") : null,
               method !== "cod" && environment === "mixed" ? t("keyMismatch") : null,
             ].filter(Boolean).join(" · ");
     const position = values.enabledMethods.indexOf(method);

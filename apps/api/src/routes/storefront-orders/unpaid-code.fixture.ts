@@ -6,7 +6,7 @@ import { expect, it } from "vitest";
 import { sql } from "drizzle-orm";
 import type { Database } from "@scalius/database/client";
 import { promotionUsageDriftSql } from "@scalius/database/derived-projections";
-import { archiveStaleIncompleteOrders, updateOrderStatus } from "@scalius/core/modules/orders";
+import { archiveStaleIncompleteOrders, startCheckoutOver, updateOrderStatus } from "@scalius/core/modules/orders";
 import { processPaymentConfirmed, processPaymentFailed } from "@scalius/core/modules/payments";
 import { activatePromotion, createPromotionDraft, getPromotionOrderUsage } from "@scalius/core/modules/promotions";
 import { checkoutDocument, currencyDocument, paymentMethodsDocument, stripeDocument } from "@scalius/core/modules/settings";
@@ -234,6 +234,55 @@ export function unpaidCodeTests(open: () => Promise<UnpaidCodeStore> | UnpaidCod
     expect(["pending", "cancelled"]).toContain(status);
     expect(await shop.checkout(KARIM, "LAST", "cod")).toMatchObject(status === "cancelled" ? ACCEPTED : REFUSED);
     expect(await shop.checkout(MINA, "LAST", "cod")).toMatchObject(REFUSED);
+  });
+
+  const stateOf = async (shop: Shop, orderId: string) => (await shop.db.all<{ status: string; archived: number }>(sql`
+    SELECT status, CASE WHEN deleted_at IS NULL THEN 0 ELSE 1 END AS archived FROM orders WHERE id = ${orderId}`))[0]!;
+  const shelf = async (shop: Shop) => (await shop.db.all<{ stock: number; held: number }>(sql`SELECT stock, reserved_stock AS held FROM product_variants WHERE id = 'v_tea'`))[0]!;
+
+  it("f1. a buyer whose payment was cancelled starts over and pays cash at once, with the code and the units back", async () => {
+    const shop = await shopWith("ONCE", { maxRedemptionsPerCustomer: 1 });
+    const first = await shop.checkout(RINA, "ONCE");
+    await processPaymentFailed(shop.db, { orderId: first.orderId!, provider: "stripe", providerRef: "pi_first" });
+    expect(await startCheckoutOver(shop.db, first.orderId!)).toBe(true);
+    expect(await stateOf(shop, first.orderId!)).toEqual({ status: "cancelled", archived: 1 });
+    expect(await shelf(shop)).toEqual({ stock: 50, held: 0 });
+    const cash = await shop.checkout(RINA, "ONCE", "cod");
+    expect(cash).toMatchObject(ACCEPTED);
+    expect(await shelf(shop)).toEqual({ stock: 50, held: 1 });
+    // Ended once; a placed order never ends this way.
+    expect([await startCheckoutOver(shop.db, first.orderId!), await startCheckoutOver(shop.db, cash.orderId!)]).toEqual([false, false]);
+    // The first payment lands all the same: it pays nothing and goes back, as any late one, and the cash order stands.
+    const late = await processPaymentConfirmed(shop.db, { orderId: first.orderId!, provider: "stripe", amountMinor: 51_000, currency: "BDT", providerRef: "pi_first", secondaryRef: "ch_first" });
+    expect(late.latePayment).toBeTruthy();
+    expect((await stateOf(shop, first.orderId!)).status).toBe("cancelled");
+    expect(await stateOf(shop, cash.orderId!)).toMatchObject({ archived: 0 });
+    expect(await shelf(shop)).toEqual({ stock: 50, held: 1 });
+  });
+
+  it.each(["before", "beside"] as const)("f2. a payment %s the buyer starting over leaves one or the other, never both", async (when) => {
+    const shop = await shopWith("LAST", { maxRedemptions: 1 });
+    const order = await shop.checkout(RINA, "LAST");
+    const pay = () => processPaymentConfirmed(shop.db, { orderId: order.orderId!, provider: "stripe", amountMinor: 51_000, currency: "BDT", providerRef: "pi_race", secondaryRef: "ch_race" });
+    if (when === "before") await pay();
+    const [over] = await Promise.all([startCheckoutOver(shop.db, order.orderId!).catch(() => false), ...(when === "beside" ? [pay().catch(() => null)] : [])]);
+    const { status } = await stateOf(shop, order.orderId!);
+    expect(status).toBe(over ? "cancelled" : "pending");
+    if (when === "before") expect(over).toBe(false);
+    expect((await shelf(shop)).held).toBe(over ? 0 : 1);
+    expect(await shop.checkout(KARIM, "LAST", "cod")).toMatchObject(over ? ACCEPTED : REFUSED);
+  });
+
+  it("f3. a checkout whose payment the provider is completing does not end", async () => {
+    const shop = await shopWith("LAST", { maxRedemptions: 1 });
+    const order = await shop.checkout(RINA, "LAST");
+    await shop.run(`INSERT INTO payment_session_attempts (id, attempt_key, order_id, gateway, payment_type, amount_minor, currency, request_hash, status, provider_session_id)
+      VALUES ('psa_1', 'payment_session:1', '${order.orderId}', 'stripe', 'full', 51000, 'BDT', 'hash', 'provider_processing', 'cs_1')`);
+    expect(await startCheckoutOver(shop.db, order.orderId!)).toBe(false);
+    await shop.run("UPDATE payment_session_attempts SET status = 'created'");
+    // A page left open does not keep it: it is closed after.
+    expect(await startCheckoutOver(shop.db, order.orderId!)).toBe(true);
+    expect(await shop.db.all(sql`SELECT status FROM payment_session_attempts`)).toEqual([{ status: "cancelling" }]);
   });
 
   it("shows the merchant the uses and savings of placed orders, and the nightly check agrees", async () => {

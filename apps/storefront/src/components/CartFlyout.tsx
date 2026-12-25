@@ -8,7 +8,7 @@ import {
   addToCart,
   cartLineKeyFor,
   cartLinePropertyInputs,
-  adoptCheckedLinePrices,
+  adoptCheckedLines,
   repriceCartForCurrency,
   cartLineCheckPrice,
   type CartStore,
@@ -23,12 +23,11 @@ import { cartCurrencyCode, formatMoney, getDecimalPlaces } from "@/lib/cart/mone
 import { fromMinor, toMinor } from "@scalius/shared/money";
 import { addOnRowsOver, readAddOnRows, type AddOnTotalRow } from "@scalius/shared/add-on-totals";
 import type { AddOnRowsShown } from "@/lib/add-on-row";
-import { formatCount, pageLanguage, storeRegion } from "@/lib/store-time-zone";
+import { formatCount, pageLanguage } from "@/lib/store-time-zone";
 import { cartDrawerCopy, type CartDrawerCopy } from "@/lib/cart-drawer-copy";
 import { cartLineCopy, isLongAnswer } from "@/lib/cart-line-copy";
 import { buyerApiErrorTextNow, loadBuyerApiErrors } from "@/lib/buyer-api-error-text-later";
 import { lineEntryWords } from "@scalius/shared/line-entry-words";
-import { formatNumber, numberLocale } from "@scalius/shared/locale-format";
 import { PRODUCT_IMAGE_FALLBACK, productImageSources, resolveProductImageUrl } from "@/lib/product-media";
 import type { ImageSlot } from "@/lib/responsive-image";
 import type { readCartCheckDiscount } from "@/lib/cart/browser-api";
@@ -178,8 +177,8 @@ function useDrawerCartFacts(cart: CartStore, isOpen: boolean) {
   /** Bumped when a block changed what the check reads (an answer it set). */
   const [revision, setRevision] = useState(0);
   const recheck = useCallback(() => setRevision((value) => value + 1), []);
-  // What a check reads: the lines and their quantities. A line taking the store's price from the
-  // check (`adoptCheckedLinePrices`) changes neither, so it never asks for a second check.
+  // What a check reads: the lines and their quantities. A line taking its words and price from
+  // the check (`adoptCheckedLines`) changes neither, so it never asks for a second check.
   const checkKey = useMemo(() => JSON.stringify(Object.entries(cart.items).map(([key, item]) => [key, item.quantity])), [cart.items]);
   useEffect(() => {
     const items = Object.entries(cart.items);
@@ -229,7 +228,7 @@ function useDrawerCartFacts(cart: CartStore, isOpen: boolean) {
           const { issues: found, revalidate } = repriceCartForCurrency(json?.data, json?.data?.issues ?? json?.details?.itemIssues ?? []);
           if (revalidate) return recheck();
           // An edited line takes the store's price from this check.
-          if (json?.data?.items) adoptCheckedLinePrices(json.data.items);
+          if (json?.data?.items) adoptCheckedLines(json.data.items);
           setLineInputs(json?.data ? cartLineInputFacts(json.data, found) : NO_LINE_INPUTS);
           setLimits(Object.fromEntries((json?.data?.items ?? []).flatMap((line) => {
             const key = line.cartKey ?? items[line.index]?.[0];
@@ -388,7 +387,7 @@ function drawerNodes(
 /** An offer's saving in the page's digits: "20% off", "২০% ছাড়", or "free". */
 function offerSaving(percentOff: number, copy: CartDrawerCopy): string {
   if (percentOff >= 100) return copy.offerFree;
-  return copy.offerPercent(formatNumber(percentOff / 100, numberLocale(pageLanguage(), storeRegion()), { style: "percent", maximumFractionDigits: 0 }));
+  return copy.offerPercent(formatCount(percentOff / 100, { style: "percent", maximumFractionDigits: 0 }));
 }
 
 export default function CartFlyout({ onReady }: Props) {

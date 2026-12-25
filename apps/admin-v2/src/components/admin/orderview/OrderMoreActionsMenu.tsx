@@ -21,7 +21,6 @@ export function OrderMoreActionsMenu({
   order,
   trigger,
   defaultOpen,
-  canPrintInvoices,
   canArchive,
   canRestoreOrders,
   appEntries,
@@ -30,7 +29,6 @@ export function OrderMoreActionsMenu({
   onCancel,
 }: {
   order: Order;
-  canPrintInvoices: boolean;
   canArchive: boolean;
   canRestoreOrders: boolean;
   appEntries: AppActionEntry[];
@@ -44,15 +42,14 @@ export function OrderMoreActionsMenu({
     <DropdownMenu defaultOpen={defaultOpen}>
       <DropdownMenuTrigger asChild>{trigger}</DropdownMenuTrigger>
       <DropdownMenuContent align="end">
-        {canPrintInvoices ? (
-          <DropdownMenuItem asChild>
-            <Link to="/invoice/$orderId" params={{ orderId: order.id }} target="_blank" rel="noopener noreferrer">
-              {t("printInvoice")}
-            </Link>
-          </DropdownMenuItem>
-        ) : null}
+        {/* Whoever may read the order may print it. */}
+        <DropdownMenuItem asChild>
+          <Link to="/invoice/$orderId" params={{ orderId: order.id }} target="_blank" rel="noopener noreferrer">
+            {t("printInvoice")}
+          </Link>
+        </DropdownMenuItem>
         {/* Goods handed over, delivered or at a pickup point, are picked and packed: the slip goes with them. */}
-        {canPrintInvoices && offersPackingSlip(order) ? (
+        {offersPackingSlip(order) ? (
           <DropdownMenuItem asChild>
             <Link to="/invoice/$orderId" params={{ orderId: order.id }} search={{ slip: "1" }} target="_blank" rel="noopener noreferrer">
               {t("printPackingSlip")}

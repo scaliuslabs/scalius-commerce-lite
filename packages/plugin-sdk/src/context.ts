@@ -8,14 +8,14 @@ import type { EventFacts, EventTopic, EventsApiVersion } from "@scalius/shared/e
 import type { PluginSettingValue } from "@scalius/shared/plugins";
 import type { PluginCustomerRole, PluginCustomerRoleGrant } from "@scalius/shared/plugins/customer-roles";
 import type { PluginJob } from "@scalius/shared/plugins/jobs";
-import type { PluginMessageResult } from "@scalius/shared/plugins/messaging";
+import type { Buyer, Person, PluginMessageResult } from "@scalius/shared/plugins/messaging";
 import type { PluginUpload, PluginUploadSlice } from "@scalius/shared/plugins/uploads";
 import type { StableOperations } from "./operations.gen";
 
 export type { StableInputSchemas, StableOperations, StableSchemas } from "./operations.gen";
 export type { PluginCustomerRole, PluginCustomerRoleGrant } from "@scalius/shared/plugins/customer-roles";
 export type { PluginJob, PluginJobStatus, PluginJobStepInput, PluginJobStepResult } from "@scalius/shared/plugins/jobs";
-export type { PluginMessageLater, PluginMessageRefusal, PluginMessageRefused, PluginMessageResult, PluginMessageSent } from "@scalius/shared/plugins/messaging";
+export type { Buyer, Person, PluginMessageLater, PluginMessageRefusal, PluginMessageRefused, PluginMessageResult, PluginMessageSent } from "@scalius/shared/plugins/messaging";
 export type { PluginUpload, PluginUploadSlice } from "@scalius/shared/plugins/uploads";
 
 /** Store facts every handler may read. */
@@ -209,14 +209,16 @@ export interface PluginCustomFields {
 
 export interface PluginMessaging {
   /**
-   * Sends through the store's configured providers, from the store's sender. Pass one of:
-   * - `customerId` (needs `read_customers`): the platform resolves the address and never returns it;
-   * - `to`: a staff member's email, or an address held in a `messaging.recipients` field of
+   * Sends through the store's configured providers, from the store's sender. `to` names one person;
+   * the platform finds the address and never returns it:
+   * - `{ customer: id }` (needs `read_customers`): their own address;
+   * - `{ order: id }` (needs `read_orders` too): the contact of that order, a guest's included;
+   * - `{ address }`: a staff member's email, or an address held in a `messaging.recipients` field of
    *   your own records, exactly as the record holds it; any other address needs the sensitive
    *   `send_messages_any` scope (`messaging_recipient_not_allowed` otherwise).
-   * `marketing: true` (with `customerId`) sends only when the customer is subscribed on that
-   * channel now (`refused` otherwise); e-mail then carries the store's unsubscribe
-   * footer and RFC 8058 List-Unsubscribe headers. Transactional mail leaves it unset.
+   * `marketing: true` goes to a customer, or the customer of an order, only while they are subscribed on
+   * that channel (`refused` otherwise), at the address they subscribed; e-mail then carries the store's
+   * unsubscribe footer and RFC 8058 List-Unsubscribe headers. Transactional mail leaves it unset.
    * Marketing also keeps the store's quiet hours on the customer's own clock and its weekly
    * limit per customer, over every app: the answer is then `status: "later"` with the time to
    * call again. It needs an `idempotencyKey`, under which it goes at most once: a send that may
@@ -224,8 +226,7 @@ export interface PluginMessaging {
    * Limits: `PLUGIN_MESSAGE_LIMITS` per message, `messagesPerMinute` of the store.
    */
   email(input: {
-    customerId?: string;
-    to?: string;
+    to: Person;
     subject: string;
     html: string;
     text?: string;
@@ -247,16 +248,16 @@ export interface PluginMessaging {
    * store's SMS gateway gets a key of its own for it. A failed send releases
    * the key. Derive it from what the message is about (`pickup-ready-${orderId}`).
    */
-  sms(input: { customerId?: string; to?: string; text: string; marketing?: boolean; idempotencyKey?: string; translations?: Record<string, { text: string }> }): Promise<PluginMessageResult>;
+  sms(input: { to: Person; text: string; marketing?: boolean; idempotencyKey?: string; translations?: Record<string, { text: string }> }): Promise<PluginMessageResult>;
   /** A dashboard notification for staff. */
   notifyStaff(input: { title: string; body?: string; url?: string }): Promise<void>;
   /**
-   * A browser notification to one signed-in buyer (needs `read_customers`):
-   * Web Push to the browsers they subscribed on their account page, or the
-   * store's app push provider. `url` is a store path (`/account/orders`).
-   * `delivered: false` when the buyer has no subscribed browser.
+   * A browser notification to a customer, or to the signed-in buyer of an order (rights as above):
+   * Web Push to the browsers they subscribed on their account page, or the store's app push
+   * provider. `url` is a store path (`/account/orders`). `delivered: false` when there is no
+   * subscribed browser; a guest has none.
    */
-  pushCustomer(input: { customerId: string; title: string; body?: string; url?: string; tag?: string }): Promise<{ delivered: boolean }>;
+  push(input: { to: Buyer; title: string; body?: string; url?: string; tag?: string }): Promise<{ delivered: boolean }>;
 }
 
 /**

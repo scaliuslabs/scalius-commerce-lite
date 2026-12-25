@@ -101,8 +101,8 @@ import {
   providerIconUrl,
 } from "../../plugins/listing";
 import { syncBundledPlugin, syncBundledPlugins } from "../../plugins/bundled-sync";
-import { providerUse, publishedThemeAppReferences, putServicesToUse } from "../../plugins/provider-adoption";
-import { providerConnections } from "../../plugins/provider-connection";
+import { providerUse, publishedThemeAppReferences, putServicesToUse, tryServicesInUse } from "../../plugins/provider-adoption";
+import { providerConnections, recordProviderConnectionTest } from "../../plugins/provider-connection";
 import { takesDevices } from "../../plugins/app-sign-in";
 import { staffLanguage } from "../../plugins/providers/runtime";
 import { staffHoldsScope } from "../../plugins/staff-scope";
@@ -1422,13 +1422,18 @@ const settingsRoute = createRoute({
 app.openapi(settingsRoute, async (c) => {
   const { id } = c.req.valid("param");
   const body = c.req.valid("json");
+  const context = lifecycleContext(c);
+  // The services buyers already meet keep working: new keys are tried before they replace the old ones.
+  let tried: Awaited<ReturnType<typeof tryServicesInUse>> = [];
   const installation = await writePluginSettings(c.get("db"), id, body.values, {
     expectedRevision: body.expectedRevision,
+    check: async (candidate, current) => { tried = await tryServicesInUse({ ...context, language: staffLanguage(c.req.raw) }, candidate, current); },
     ...(body.translations !== undefined ? { translations: body.translations } : {}),
     credentialEncryptionKey: getCredentialEncryptionKey(c.env as unknown as Record<string, unknown>),
   });
+  for (const { declaration, result } of tried) await recordProviderConnectionTest(c.get("db"), installation, declaration, result);
   // Saving keys can make a waiting SMS provider ready; features adopt in the lifecycle.
-  await putServicesToUse(lifecycleContext(c), installation, []);
+  await putServicesToUse(context, installation);
   return ok(c, { app: await detail(c, installation) });
 });
 

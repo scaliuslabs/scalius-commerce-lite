@@ -72,7 +72,7 @@ async function remind(ctx: PluginContext, checkoutId: string): Promise<Partial<R
   const checkout = read.data.abandonedCheckout;
   if (!checkout.customerId || !checkout.recoveryUrl || checkout.lines.length === 0) return { status: "unreachable" };
   const sent = await ctx.messaging.email({
-    customerId: checkout.customerId,
+    to: { customer: checkout.customerId },
     marketing: true,
     idempotencyKey: `cart-recovery-${checkoutId}`,
     ...reminderEmail({ ...checkout, recoveryUrl: checkout.recoveryUrl }),

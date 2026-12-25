@@ -1,5 +1,6 @@
+import { readLastPlacedOrderId } from "../checkout/submitted-cart";
 import { installCartCalls } from "./cart-calls";
-import { checkoutText } from "@/lib/checkout-text";
+import { checkoutText, pageOrderNumber } from "@/lib/checkout-text";
 import { holdFocus, redraw, redrawHtml } from "@/lib/redraw";
 import { buyerApiErrorTextNow, loadBuyerApiErrors } from "../buyer-api-error-text-later";
 import { readBuyerAttributes } from "@/lib/buyer-ui/state";
@@ -105,6 +106,7 @@ import {
   type DeliveryLocationLevel,
   type ItemsDeliveryRefusal,
 } from "../checkout/tax-quote-error-contract";
+import type { LocationSelection } from "../checkout/location-select";
 import { onTextEdit } from "@/lib/text-edits";
 
 /**
@@ -260,14 +262,7 @@ const LINE_SLOTS = storefrontUiSlotsOn("cart");
 const QUOTE_SLOTS = storefrontUiSlotsOn("checkout");
 /** The names of the validated lines cash can't pay for (digital items, gift cards): the cart's payment words name them. */
 let latestCashUnpayableNames: string[] = [];
-let latestCheckoutLocation: {
-  cityId: string;
-  cityName: string;
-  zoneId: string;
-  zoneName: string;
-  areaId: string;
-  areaName: string;
-} | null = null;
+let latestCheckoutLocation: LocationSelection | null = null;
 let hostedPaymentRecoverySession: HostedPaymentRecoverySession | null = null;
 let undoTimer: ReturnType<typeof setTimeout> | null = null;
 
@@ -293,9 +288,13 @@ function clearExpiredCheckoutAttempt(checkoutId: string): void {
 async function refreshCheckoutRecovery(signal: AbortSignal): Promise<void> {
   const recovery = hostedPaymentRecoverySession;
   if (!recovery) return;
-  const status = await inspectCheckoutRecovery(recovery);
-  if (signal.aborted || status !== "expired"
-    || JSON.stringify(readHostedPaymentRecoverySession()) !== JSON.stringify(recovery)) return;
+  const checkout = await inspectCheckoutRecovery(recovery);
+  if (signal.aborted || JSON.stringify(readHostedPaymentRecoverySession()) !== JSON.stringify(recovery)) return;
+  if (checkout.status === "active") {
+    const reference = document.getElementById("checkoutRecoveryReference");
+    if (reference) reference.textContent = pageOrderNumber(checkout.orderNumber, recovery.orderId, pageCheckoutLanguage().code);
+  }
+  if (checkout.status !== "expired") return;
   clearHostedPaymentRecoverySession();
   hostedPaymentRecoverySession = null;
   if (recovery.checkoutId) clearExpiredCheckoutAttempt(recovery.checkoutId);
@@ -320,8 +319,15 @@ function renderCheckoutRecoveryNotice(): void {
     return;
   }
 
-  reference.textContent = hostedPaymentRecoverySession.orderId;
+  // The number the buyer knows the order by comes with its state (`refreshCheckoutRecovery`).
+  if (notice.dataset.orderId !== hostedPaymentRecoverySession.orderId) reference.textContent = "";
+  notice.dataset.orderId = hostedPaymentRecoverySession.orderId;
   link.href = hostedPaymentRecoverySession.href;
+  const startOver = notice.querySelector<HTMLFormElement>("form[data-start-over]");
+  if (startOver) {
+    (startOver.elements.namedItem("orderId") as HTMLInputElement).value = hostedPaymentRecoverySession.orderId;
+    startOver.hidden = false;
+  }
   notice.classList.remove("hidden");
   notice.setAttribute("aria-hidden", "false");
 }
@@ -1977,14 +1983,15 @@ export async function renderCartItems(reprice = true) {
 
   if (Object.keys(items).length === 0) {
     // The empty state is the page's own markup, shown by the cart state; the lazy file only adds
-    // (or takes back) a payment recovery link, so a file that cannot load still leaves the state.
+    // (or takes back) a link to the payment or to the order just placed, so a file that cannot load still leaves the state.
     redraw(cartItemsContainer, []);
     renderDiscountFacts(null);
     syncCartPagePresentation(true);
     const pendingCheckout = pendingCheckoutForThisTab();
-    if (pendingCheckout || document.querySelector("[data-cart-empty-recovery]")) {
+    const placedOrderId = readLastPlacedOrderId();
+    if (pendingCheckout || placedOrderId || document.querySelector("[data-cart-empty-recovery]")) {
       await loadLazyScript(() => import("./empty-state"), { draftRestores: true }).then(
-        ({ renderEmptyCartState }) => renderEmptyCartState(lang, pendingCheckout),
+        ({ renderEmptyCartState }) => renderEmptyCartState(lang, pendingCheckout, placedOrderId),
         () => undefined,
       );
     }
@@ -2403,24 +2410,7 @@ export async function initCartFunctionality() {
   window.addEventListener(
     "checkout-location-change",
     (event) => {
-      const detail = (
-        event as CustomEvent<{
-          cityId?: unknown;
-          cityName?: unknown;
-          zoneId?: unknown;
-          zoneName?: unknown;
-          areaId?: unknown;
-          areaName?: unknown;
-        }>
-      ).detail;
-      latestCheckoutLocation = {
-        cityId: typeof detail?.cityId === "string" ? detail.cityId : "",
-        cityName: typeof detail?.cityName === "string" ? detail.cityName : "",
-        zoneId: typeof detail?.zoneId === "string" ? detail.zoneId : "",
-        zoneName: typeof detail?.zoneName === "string" ? detail.zoneName : "",
-        areaId: typeof detail?.areaId === "string" ? detail.areaId : "",
-        areaName: typeof detail?.areaName === "string" ? detail.areaName : "",
-      };
+      latestCheckoutLocation = (event as CustomEvent<LocationSelection>).detail;
       if (latestCheckoutLocation.zoneId) attemptToTrackInitiateCheckout();
       // Totals follow the delivery options, which re-read the rates for this
       // address and announce the choice with `shippingLocationChange`.

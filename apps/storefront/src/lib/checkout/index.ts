@@ -8,8 +8,10 @@ import { codHandler } from "./handlers/cod";
 import { resetStripePaymentElement, stripeHandler } from "./handlers/stripe";
 import { createHostedGatewayHandler } from "./handlers/hosted";
 import { createDeferredGatewayHandler } from "./handlers/deferred";
-import { formatPageNumber, formatStoreDateTime, pageLanguage, storeRegion } from "@/lib/store-time-zone";
+import { formatCount, formatStoreDateTime, pageLanguage, storeRegion } from "@/lib/store-time-zone";
 import { numberLocale } from "@scalius/shared/locale-format";
+import { storefrontLanguage } from "@/lib/storefront-language";
+import { isLocationCountry, shippingCountryName } from "./shipping-country";
 import { formatList } from "@scalius/shared/locale-words";
 import { cashUnpayableNames, pageBuyerSignedIn, storeMethods, whatCanPayText } from "./what-can-pay";
 import { noMethodText, storeCantTakePaymentText } from "@/lib/cart-payment-copy";
@@ -65,7 +67,7 @@ import {
   paymentChoiceStyle,
   placePaymentChoice,
 } from "./payment-choices";
-import { readLastPlacedOrderId, rememberSubmittedCart } from "./receipt-finalization";
+import { readLastPlacedOrderId, rememberSubmittedCart } from "./submitted-cart";
 import { cashOnDeliveryDescription, cashOnDeliveryLabel, type CheckoutDeliveryMode } from "./delivery-mode";
 import { cartLinePropertyText } from "../cart/line-properties-view";
 import { quoteAmountDue } from "./tax-quote-contract";
@@ -136,10 +138,9 @@ function deferredPresentation(
   presentation: GatewayPresentation,
 ): GatewayPresentation {
   const days = typeof gateway.dueInDays === "number" && gateway.dueInDays > 0 ? gateway.dueInDays : null;
-  const language = pageLanguage();
   const description = days === null ? presentation.description : checkoutText(checkoutCopy.invoicePaymentDescriptionText, {
-    days: formatPageNumber(days, language),
-    date: formatStoreDateTime(Date.now() + days * 86_400_000, language, { dateStyle: "long" }),
+    days: formatCount(days),
+    date: formatStoreDateTime(Date.now() + days * 86_400_000, { dateStyle: "long" }),
   });
   return {
     ...presentation,
@@ -318,7 +319,7 @@ async function recoverExistingCheckout(recovery: HostedPaymentRecoverySession): 
   const checkoutId = checkoutData?.checkoutRequestId ?? checkoutData?.checkoutId;
   if (!recovery.checkoutId || recovery.checkoutId !== checkoutId) return false;
   const version = initVersion;
-  const status = await inspectCheckoutRecovery(recovery);
+  const { status } = await inspectCheckoutRecovery(recovery);
   if (version !== initVersion) return true;
   const current = readHostedPaymentRecoverySession();
   if (JSON.stringify(current) !== JSON.stringify(recovery)) {
@@ -579,6 +580,15 @@ function appendCheckoutReview(
       displayString(data.areaName),
       displayString(data.zoneName),
       displayString(data.cityName),
+      // Another country's address: the rest of it, so the buyer sees the whole before paying.
+      displayString(data.shippingAddressLine2),
+      displayString(data.shippingDependentLocality),
+      displayString(data.shippingLocality),
+      displayString(data.shippingAdminArea),
+      displayString(data.shippingPostalCode),
+      displayString(data.shippingCountryCode) && !isLocationCountry(String(data.shippingCountryCode))
+        ? shippingCountryName(String(data.shippingCountryCode), storefrontLanguage(pageLanguage()))
+        : null,
     ].filter((value): value is string => Boolean(value)))].join(", ");
     appendReviewRow(review, checkoutCopy.shipToReviewText, [
       displayString(data.shippingAddress) ?? "",

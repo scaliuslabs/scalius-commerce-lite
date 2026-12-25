@@ -23,6 +23,13 @@ import {
 
 // Configuration constants
 const UPLOAD_TIMEOUT = 30_000; // 30 s
+/**
+ * What a public file says wherever it is served from the media address. A
+ * browser keeps it for a year. A shared cache asks again after a week, as the
+ * storefront's own copies do (its lib/media-proxy.ts), so a deleted or
+ * re-made photo does not stay there.
+ */
+export const PUBLIC_MEDIA_CACHE_CONTROL = "public, max-age=31536000, s-maxage=604800, immutable";
 const CUSTOM_METADATA_MAX_ENTRIES = 16;
 const CUSTOM_METADATA_MAX_KEY_LENGTH = 64;
 const CUSTOM_METADATA_MAX_VALUE_LENGTH = 512;
@@ -391,7 +398,7 @@ export async function uploadFile(
   const uploadPromise = r2.put(key, fileBuffer, {
     httpMetadata: {
       contentType: media.mimeType,
-      cacheControl: "public, max-age=31536000, immutable",
+      cacheControl: PUBLIC_MEDIA_CACHE_CONTROL,
     },
     customMetadata: objectMetadata({
       filename: media.filename,
@@ -476,7 +483,7 @@ export async function createMediaMultipartUpload(
     const upload = await r2.createMultipartUpload(key, {
       httpMetadata: {
         contentType: media.mimeType,
-        cacheControl: "public, max-age=31536000, immutable",
+        cacheControl: PUBLIC_MEDIA_CACHE_CONTROL,
       },
       customMetadata: objectMetadata({
         filename: media.filename,
@@ -663,7 +670,7 @@ export async function putMediaVariant(
     await r2.put(key, body, {
       httpMetadata: {
         contentType: "image/webp",
-        cacheControl: "public, max-age=31536000, immutable",
+        cacheControl: PUBLIC_MEDIA_CACHE_CONTROL,
       },
     });
   } catch {

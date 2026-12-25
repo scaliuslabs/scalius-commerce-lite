@@ -77425,6 +77425,10 @@ export type GetApiV1AdminOrdersByIdInvoiceResponses = {
              * The language the buyer's copy prints in: the order's presence's, else the store's (as the buyer's emails speak it). A staff copy prints in the staff member's.
              */
             buyerLanguage: 'en' | 'bn';
+            /**
+             * The name an installed app gives the order's payment method (`SSLCommerz`); null for the platform's own methods and for an app that is gone.
+             */
+            paymentMethodName: string | null;
         };
     };
 };
@@ -77692,6 +77696,10 @@ export type PostApiV1AdminOrdersByIdInvoiceResponses = {
              * The language the buyer's copy prints in: the order's presence's, else the store's (as the buyer's emails speak it). A staff copy prints in the staff member's.
              */
             buyerLanguage: 'en' | 'bn';
+            /**
+             * The name an installed app gives the order's payment method (`SSLCommerz`); null for the platform's own methods and for an app that is gone.
+             */
+            paymentMethodName: string | null;
         };
     };
 };

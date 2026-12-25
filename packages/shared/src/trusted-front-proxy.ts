@@ -25,6 +25,7 @@
  * does not forward one). Signatures older or newer than five minutes are
  * rejected. This module is dependency-free so every Worker entry shares it.
  */
+import { bytesToBase64Url } from "./base64url";
 
 export const FRONT_PROXY_SIGNATURE_HEADER = "X-Scalius-Proxy-Signature";
 export const FRONT_PROXY_SIGNATURE_VERSION = "v1";
@@ -53,12 +54,6 @@ export interface TrustedFrontProxyResult {
   request: Request;
   /** True only when a valid, fresh signature covered the forwarded values. */
   trusted: boolean;
-}
-
-function encodeBase64Url(bytes: Uint8Array): string {
-  let binary = "";
-  for (const byte of bytes) binary += String.fromCharCode(byte);
-  return btoa(binary).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/g, "");
 }
 
 function constantTimeEqual(a: string, b: string): boolean {
@@ -128,7 +123,7 @@ async function hmacBase64Url(secret: string, payload: string): Promise<string> {
     ["sign"],
   );
   const signature = await crypto.subtle.sign("HMAC", key, encoder.encode(payload));
-  return encodeBase64Url(new Uint8Array(signature));
+  return bytesToBase64Url(new Uint8Array(signature));
 }
 
 /** Produces the header value a front proxy sends. Used by proxies, tooling, and tests. */

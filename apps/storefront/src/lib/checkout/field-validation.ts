@@ -7,8 +7,7 @@
  */
 import { whenPressEnds } from "../press-end";
 import { checkoutText } from "@/lib/checkout-text";
-import { isEmailAddress } from "@scalius/shared/text-scan";
-import { toLatinDigits } from "@scalius/shared/phone-input";
+import { isAcceptedEmail } from "@scalius/shared/text-scan";
 import type { CheckoutLanguageData } from "@scalius/shared/checkout-language";
 
 import { MIN_SHIPPING_ADDRESS_LENGTH } from "./shipping-address";
@@ -17,10 +16,11 @@ import {
   type CheckoutDeliveryMode,
   type CheckoutRequiredField,
 } from "./delivery-mode";
-import { isLocationCountry, shippingCountryOf } from "./shipping-country";
-import type { AddressRules } from "@scalius/shared/address";
-import type { BillingAddressField } from "./billing-address";
-import { billingAddressAsked, billingAddressProblems, billingProblemMessage } from "./billing-validation";
+import { FOREIGN_FIELD_RULE, isLocationCountry, shippingCountryOf } from "./shipping-country";
+import type { AddressFieldProblem } from "./address-problems";
+import { BILLING_FIELD_RULE, formBillingAsked } from "./billing-address";
+import { knownAddressCheck, type AddressCheck } from "./country-address";
+import { contactPhoneResult } from "./phone-field";
 import { onTextEdit } from "@/lib/text-edits";
 
 export interface CheckoutField {
@@ -60,8 +60,8 @@ export function checkoutInformationFields(
   root: ParentNode,
   copy: CheckoutLanguageData,
   readMode: () => CheckoutDeliveryMode = () => "delivery",
-  /** The billing country's rules once loaded (`enhanceBillingAddress`). */
-  readBillingRules: () => AddressRules | null = () => null,
+  /** The check of a country's addresses once the page read its rules. */
+  readCheck: (countryCode: string) => AddressCheck | null = knownAddressCheck,
 ): CheckoutField[] {
   const fields: CheckoutField[] = [];
   const add = (controlId: string, errorId: string, check: () => string) => {
@@ -77,17 +77,17 @@ export function checkoutInformationFields(
   add("customerEmail", "customerEmail-error", () => {
     const email = value(root, "customerEmail");
     if (!email) return root.querySelector("#customerEmail[required]") ? copy.emailRequiredText : "";
-    return isEmailAddress(email, { minSuffixLength: 2 }) ? "" : copy.emailInvalidText;
+    return isAcceptedEmail(email) ? "" : copy.emailInvalidText;
   });
   add("customerWhatsapp", "customerWhatsapp-error", () => {
-    const digits = toLatinDigits(value(root, "customerWhatsapp")).replace(/\D/g, "");
-    return digits && (digits.length < 10 || digits.length > 15) ? copy.whatsappInvalidText : "";
+    const typed = contactPhoneResult(value(root, "customerWhatsapp"));
+    return typed.ok || typed.pending || typed.message === "required" ? "" : copy.whatsappInvalidText;
   });
   add("shippingAddress", "shippingAddressError", () => {
     if (!required("shippingAddress")) return "";
     const address = value(root, "shippingAddress");
     if (!address) return copy.addressRequiredText;
-    // Bangladesh's line keeps its minimum; another country's rules are checked by the API.
+    // Bangladesh's line keeps its minimum; another country's asks only for one.
     return isLocationCountry(country()) && address.length < MIN_SHIPPING_ADDRESS_LENGTH
       ? checkoutText(copy.addressIncompleteText, { minimum: MIN_SHIPPING_ADDRESS_LENGTH })
       : "";
@@ -100,6 +100,11 @@ export function checkoutInformationFields(
     if (!value(root, "city")) return copy.cityZoneRequiredText;
     return value(root, "zone") ? "" : copy.zoneRequiredText;
   });
+  // Another country's address: its own rules.
+  fields.push(...countryRuleFields(root, copy, [...root.querySelectorAll<HTMLInputElement>("[data-foreign-address] input")], FOREIGN_FIELD_RULE, (values) => {
+    const check = readMode() === "delivery" && !isLocationCountry(country()) ? readCheck(country()) : null;
+    return check && [check, check.problems.foreignAddressProblems(check.rules, values)];
+  }));
   // The delivery options are re-rendered for each address, so the field is their fieldset.
   const methods = root.querySelector<HTMLElement>("#shippingMethods");
   const methodError = root.querySelector<HTMLElement>("#shippingMethodError");
@@ -126,47 +131,39 @@ export function checkoutInformationFields(
       },
     });
   }
-  fields.push(...billingFields(root, copy, readMode, readBillingRules));
+  // The billing address, when checkout asks for one.
+  fields.push(...countryRuleFields(root, copy, [...root.querySelectorAll<HTMLInputElement>("input[data-billing-field]")], BILLING_FIELD_RULE, (values) => {
+    const asked = formBillingAsked(root, readMode());
+    const check = asked.asked ? readCheck(value(root, "billingCountryCode")) : null;
+    return asked.asked && check ? [check, check.problems.billingAddressProblems(check.rules, asked.mode, values)] : null;
+  }));
   return fields;
 }
 
 /**
- * The billing address fields, when checkout asks for one (billing-
- * validation.ts): each checked by the billing country's rules once they
- * are loaded; before that the API checks them when the order is placed.
+ * Fields a country's rules decide (address-problems.ts): checked once the
+ * rules are read; a press waits for them (`missingAddressRules`).
  */
-function billingFields(
+function countryRuleFields(
   root: ParentNode,
   copy: CheckoutLanguageData,
-  readMode: () => CheckoutDeliveryMode,
-  readRules: () => AddressRules | null,
+  inputs: HTMLInputElement[],
+  fieldRule: Readonly<Record<string, string>>,
+  /** The country's check and what it says of these values; null when there is nothing to check (yet). */
+  read: (values: Record<string, string>) => [AddressCheck, Partial<Record<string, AddressFieldProblem>>] | null,
 ): CheckoutField[] {
-  const section = root.querySelector<HTMLElement>("[data-billing-section]");
-  if (!section) return [];
-  const inputs = [...section.querySelectorAll<HTMLInputElement>("input[data-billing-field]")];
-  const problems = () => {
-    const asked = billingAddressAsked({
-      path: readMode(),
-      requireFullBillingAddress: section.dataset.billingFull === "true",
-      sameAsShipping: section.querySelector<HTMLInputElement>("[data-billing-same]")?.checked === true,
-    });
-    const rules = readRules();
-    if (!asked.asked || !rules) return [];
-    const values = Object.fromEntries(inputs.map((input) => [input.name, input.value]));
-    return billingAddressProblems(rules, asked.mode, values);
-  };
   return inputs.flatMap((input) => {
     const error = root.querySelector<HTMLElement>(`#${input.id}-error`);
     if (!error) return [];
-    const field = input.dataset.billingField as BillingAddressField;
-    const label = () => root.querySelector(`label[for="${input.id}"]`)?.firstChild?.textContent?.trim() ?? "";
     return [{
       control: input,
       error,
       check: () => {
         if (input.closest<HTMLElement>("[data-address-rule]")?.hidden) return "";
-        const problem = problems().find((entry) => entry.field === field)?.problem;
-        return problem ? billingProblemMessage(field, problem, label(), copy) : "";
+        const [check, problems] = read(Object.fromEntries(inputs.map((entry) => [entry.name, entry.value]))) ?? [];
+        const problem = problems?.[input.name];
+        const label = root.querySelector(`label[for="${input.id}"]`)?.firstChild?.textContent?.trim() ?? "";
+        return check && problem ? check.problems.addressProblemMessage(fieldRule[input.name]!, problem, label, copy) : "";
       },
     }];
   });
@@ -206,7 +203,8 @@ export function enhanceCheckoutFields(
     checkFilled() {
       for (const field of fields) {
         const control = field.control;
-        const typed = (control instanceof HTMLInputElement || control instanceof HTMLTextAreaElement) && control.value.trim();
+        // Not the one being typed in: leaving it checks it.
+        const typed = (control instanceof HTMLInputElement || control instanceof HTMLTextAreaElement) && control !== document.activeElement && control.value.trim();
         if (typed) setFieldError(field, field.check());
       }
     },

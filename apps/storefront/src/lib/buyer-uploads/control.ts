@@ -18,7 +18,7 @@
  * place ("Uploaded file 1").
  */
 import { buyerUploadCopy, type BuyerUploadCopy } from "@/lib/buyer-upload-copy";
-import { formatPageNumber, pageLanguage } from "@/lib/store-time-zone";
+import { formatCount } from "@/lib/store-time-zone";
 import { BUYER_UPLOAD_SELECTOR } from "./load";
 import {
   BUYER_UPLOAD_ENDPOINT,
@@ -78,10 +78,6 @@ const states = new Map<string, UploadState>();
 const uploaded = new Map<string, { name: string; size: number }>();
 let nextUid = 1;
 
-function text(): { copy: BuyerUploadCopy; language: string } {
-  const language = pageLanguage();
-  return { copy: buyerUploadCopy(language), language };
-}
 
 function partsOf(root: HTMLElement): Parts | null {
   const input = root.querySelector<HTMLInputElement>("input[type=file][data-buyer-upload-input]");
@@ -99,12 +95,12 @@ function partsOf(root: HTMLElement): Parts | null {
   };
 }
 
-function keptEntry(id: string, position: number, copy: BuyerUploadCopy, language: string): Entry {
+function keptEntry(id: string, position: number, copy: BuyerUploadCopy): Entry {
   const known = uploaded.get(id);
   return {
     uid: nextUid++,
     id,
-    name: known?.name || copy.keptFile(formatPageNumber(position, language)),
+    name: known?.name || copy.keptFile(formatCount(position)),
     size: known?.size ?? 0,
     status: "done",
     percent: 100,
@@ -136,10 +132,10 @@ function sameIds(left: readonly string[], right: readonly string[]): boolean {
 function reconcile(state: UploadState): void {
   const ids = buyerUploadAnswerIds(state.parts.answer.value, state.field.maxFiles);
   if (sameIds(ids, doneIds(state))) return;
-  const { copy, language } = text();
+  const copy = buyerUploadCopy();
   const byId = new Map(state.entries.flatMap((entry) => (entry.status === "done" && entry.id ? [[entry.id, entry] as const] : [])));
   const pending = state.entries.filter((entry) => entry.status !== "done");
-  state.entries = [...ids.map((id, index) => byId.get(id) ?? keptEntry(id, index + 1, copy, language)), ...pending];
+  state.entries = [...ids.map((id, index) => byId.get(id) ?? keptEntry(id, index + 1, copy)), ...pending];
 }
 
 function announce(state: UploadState, message: string): void {
@@ -158,7 +154,7 @@ function fieldLabel(state: UploadState): string {
 
 /** The picker's state and the message a form check reports: wait for an upload, or upload a required file. */
 function syncControl(state: UploadState): void {
-  const { copy } = text();
+  const copy = buyerUploadCopy();
   const { input, root, pick, pickLabel } = state.parts;
   const full = held(state) >= state.field.maxFiles;
   if (pickLabel) pickLabel.textContent = state.field.maxFiles > 1 ? copy.chooseFiles : copy.chooseFile;
@@ -221,7 +217,7 @@ function entryNode(state: UploadState, entry: Entry): HTMLLIElement {
 }
 
 function paintEntry(state: UploadState, entry: Entry): void {
-  const { copy, language } = text();
+  const copy = buyerUploadCopy();
   const item = entryNode(state, entry);
   const name = item.querySelector<HTMLElement>("[data-upload-name]")!;
   const meta = item.querySelector<HTMLElement>("[data-upload-meta]")!;
@@ -229,9 +225,9 @@ function paintEntry(state: UploadState, entry: Entry): void {
   const error = item.querySelector<HTMLElement>("[data-upload-error]")!;
   const remove = item.querySelector<HTMLButtonElement>("[data-upload-remove]");
   name.textContent = entry.name;
-  const size = entry.size > 0 ? formatBuyerUploadSize(entry.size, language) : "";
+  const size = entry.size > 0 ? formatBuyerUploadSize(entry.size) : "";
   const sending = entry.status === "queued" || entry.status === "uploading";
-  const progressText = copy.uploading(`${formatPageNumber(entry.percent, language)}%`);
+  const progressText = copy.uploading(`${formatCount(entry.percent)}%`);
   meta.textContent = sending
     ? [size, progressText].filter(Boolean).join(" · ")
     : entry.status === "done" ? [size, copy.uploaded].filter(Boolean).join(" · ") : size;
@@ -242,7 +238,7 @@ function paintEntry(state: UploadState, entry: Entry): void {
   progress.setAttribute("aria-valuetext", progressText);
   error.hidden = entry.status !== "error";
   error.textContent = entry.status === "error" && entry.problem
-    ? buyerUploadProblemText(copy, entry.problem, state.field, language)
+    ? buyerUploadProblemText(copy, entry.problem, state.field)
     : "";
   item.toggleAttribute("aria-invalid", entry.status === "error");
   if (remove) {
@@ -314,8 +310,8 @@ function send(state: UploadState, entry: Entry): Promise<void> {
         if (problem) {
           entry.status = "error";
           entry.problem = problem;
-          const { copy, language } = text();
-          announce(state, `${entry.name}: ${buyerUploadProblemText(copy, problem, state.field, language)}`);
+          const copy = buyerUploadCopy();
+          announce(state, `${entry.name}: ${buyerUploadProblemText(copy, problem, state.field)}`);
         }
         paint(state);
         commit(state);
@@ -347,7 +343,7 @@ function send(state: UploadState, entry: Entry): Promise<void> {
       entry.status = "done";
       entry.percent = 100;
       entry.own = true;
-      announce(state, `${entry.name}: ${text().copy.uploaded}`);
+      announce(state, `${entry.name}: ${buyerUploadCopy().uploaded}`);
       finish(null);
     });
     xhr.addEventListener("error", () => finish("failed"));
@@ -396,11 +392,11 @@ function choose(state: UploadState): void {
     ...plan.refused.map(({ file, problem }) => entry(file, "error", problem)),
   );
   paint(state);
-  const { copy, language } = text();
+  const copy = buyerUploadCopy();
   const first = plan.refused[0];
   announce(state, first
-    ? `${first.file.name}: ${buyerUploadProblemText(copy, first.problem, state.field, language)}`
-    : plan.send.length > 0 ? `${plan.send[0]!.name}: ${copy.uploading(`${formatPageNumber(0, language)}%`)}` : "");
+    ? `${first.file.name}: ${buyerUploadProblemText(copy, first.problem, state.field)}`
+    : plan.send.length > 0 ? `${plan.send[0]!.name}: ${copy.uploading(`${formatCount(0)}%`)}` : "");
   void pump(state);
 }
 
@@ -419,7 +415,7 @@ function removeEntry(state: UploadState, entry: Entry): void {
   }
   paint(state);
   commit(state);
-  const { copy } = text();
+  const copy = buyerUploadCopy();
   announce(state, copy.removed(entry.name));
   // Focus stays in the control: the next file's Remove, else the previous one's, else the picker.
   const neighbour = state.entries[index] ?? state.entries[index - 1];
@@ -459,8 +455,8 @@ function enhance(root: HTMLElement): void {
       if (held(current) < current.field.maxFiles) return;
       // Full: the picker stays closed and says why.
       event.preventDefault();
-      const { copy, language } = text();
-      announce(current, copy.full(formatPageNumber(current.field.maxFiles, language)));
+      const copy = buyerUploadCopy();
+      announce(current, copy.full(formatCount(current.field.maxFiles)));
     });
     parts.input.addEventListener("change", (event) => {
       // The picker's own change is the control's, not the form's: the answer's change follows.

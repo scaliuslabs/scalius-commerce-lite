@@ -393,7 +393,7 @@ const NO_CUSTOMERS = { customers: 0, new_customers: 0, returning_customers: 0, o
  * any currency; new in the bucket of their first order), the rest (returning),
  * and what new customers' first orders brought.
  */
-export async function readCustomersByBucket(ctx: AnalyticsContext, range: AnalyticsRange, granularity: AnalyticsGranularity): Promise<Map<string, typeof NO_CUSTOMERS>> {
+async function readCustomersByBucket(ctx: AnalyticsContext, range: AnalyticsRange, granularity: AnalyticsGranularity): Promise<Map<string, typeof NO_CUSTOMERS>> {
   const bucket = bucketStartSql(rangeDaySql(ctx, range, "cf.created_at"), granularity, range, ctx.weekStart);
   const rows = await selectRows(ctx, sql`with ${rangeSalesOrders(ctx, range)},
     nth as (
@@ -422,6 +422,26 @@ export async function readCustomersByBucket(ctx: AnalyticsContext, range: Analyt
       new_customer_sales: num(row.new_customer_sales),
     }];
   }));
+}
+
+/**
+ * The new customers of each day of a range, as `readCustomersByBucket` counts
+ * them: one index entry and one seek an order, never its figures. Two first
+ * orders of one instant are one customer.
+ */
+export async function readNewCustomersByDay(ctx: AnalyticsContext, range: AnalyticsRange): Promise<Map<string, number>> {
+  const { start, endExclusive } = rangeInstants(ctx, range);
+  const day = bucketStartSql(rangeDaySql(ctx, range, "f.created_at"), "day", range, ctx.weekStart);
+  const rows = await selectRows(ctx, sql`select ${day} as day, count(distinct f.identity) as new_customers
+    from analytics_order_facts f
+    where f.shop_currency = ${ctx.currency.code} and f.order_count = 1 and f.created_at >= ${start} and f.created_at < ${endExclusive}
+      and not exists (
+        select 1 from analytics_order_facts p
+        where p.identity = f.identity and p.order_count = 1 and p.created_at < f.created_at
+          and (p.created_at < ${start} or p.shop_currency = f.shop_currency)
+      )
+    group by ${day}`, ["day", "new_customers"]);
+  return new Map(rows.map((row) => [bucketKeyOf(row.day), num(row.new_customers)]));
 }
 
 const customersOverTime: ReportImplementation = {

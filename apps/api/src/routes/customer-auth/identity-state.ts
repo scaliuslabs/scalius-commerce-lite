@@ -5,6 +5,7 @@
 // from SCALIUS_SECRET (purpose `customer-identity-state`). Nothing is stored
 // server side, so the callback can run on any isolate.
 
+import { base64UrlToBytes, bytesToBase64Url } from "@scalius/shared/base64url";
 import { deriveRuntimeSecret, readMasterSecret } from "@scalius/shared/runtime-secrets";
 
 export const IDENTITY_STATE_COOKIE = "scalius_idp";
@@ -31,17 +32,10 @@ export interface IdentityFlowState {
 
 const encoder = new TextEncoder();
 
-function base64UrlEncode(bytes: Uint8Array): string {
-  let binary = "";
-  for (const byte of bytes) binary += String.fromCharCode(byte);
-  return btoa(binary).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/g, "");
-}
-
 function base64UrlDecode(value: string): Uint8Array<ArrayBuffer> | null {
   if (!/^[A-Za-z0-9_-]*$/.test(value)) return null;
   try {
-    const binary = atob(value.replace(/-/g, "+").replace(/_/g, "/").padEnd(Math.ceil(value.length / 4) * 4, "="));
-    return Uint8Array.from(binary, (char) => char.charCodeAt(0));
+    return base64UrlToBytes(value);
   } catch {
     return null;
   }
@@ -49,12 +43,12 @@ function base64UrlDecode(value: string): Uint8Array<ArrayBuffer> | null {
 
 /** 32 random bytes as base64url (43 characters). */
 export function randomToken(): string {
-  return base64UrlEncode(crypto.getRandomValues(new Uint8Array(32)));
+  return bytesToBase64Url(crypto.getRandomValues(new Uint8Array(32)));
 }
 
 /** The PKCE S256 challenge of a verifier. */
 export async function pkceChallenge(verifier: string): Promise<string> {
-  return base64UrlEncode(new Uint8Array(await crypto.subtle.digest("SHA-256", encoder.encode(verifier))));
+  return bytesToBase64Url(new Uint8Array(await crypto.subtle.digest("SHA-256", encoder.encode(verifier))));
 }
 
 /**
@@ -99,9 +93,9 @@ async function signingKey(env: { SCALIUS_SECRET?: unknown }): Promise<CryptoKey 
 export async function sealIdentityState(env: { SCALIUS_SECRET?: unknown }, flow: IdentityFlowState): Promise<string | null> {
   const key = await signingKey(env);
   if (!key) return null;
-  const body = base64UrlEncode(encoder.encode(JSON.stringify(flow)));
+  const body = bytesToBase64Url(encoder.encode(JSON.stringify(flow)));
   const signature = await crypto.subtle.sign("HMAC", key, encoder.encode(body));
-  return `${body}.${base64UrlEncode(new Uint8Array(signature))}`;
+  return `${body}.${bytesToBase64Url(new Uint8Array(signature))}`;
 }
 
 /** The flow a cookie value carries; null when it is malformed, tampered with or expired. */

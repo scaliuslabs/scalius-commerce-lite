@@ -4,6 +4,7 @@
 // CREDENTIAL_ENCRYPTION_KEY, never SCALIUS_SECRET: rotating the master secret
 // must not orphan a single live card. The key is read strictly: a missing key
 // means "gift cards are unavailable", never a weaker fallback.
+import { base64UrlToBytes, bytesToBase64Url } from "@scalius/shared/base64url";
 import {
     GIFT_CARD_CODE_CIPHER_PURPOSE,
     GIFT_CARD_CODE_HASH_PURPOSE,
@@ -49,20 +50,6 @@ async function hkdfBits(credentialEncryptionKey: string, purpose: string): Promi
     );
 }
 
-function base64Url(bytes: Uint8Array): string {
-    let binary = "";
-    for (const byte of bytes) binary += String.fromCharCode(byte);
-    return btoa(binary).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/g, "");
-}
-
-function fromBase64Url(value: string): Uint8Array<ArrayBuffer> {
-    const padded = value.replace(/-/g, "+").replace(/_/g, "/").padEnd(Math.ceil(value.length / 4) * 4, "=");
-    const binary = atob(padded);
-    const bytes = new Uint8Array(new ArrayBuffer(binary.length));
-    for (let index = 0; index < binary.length; index += 1) bytes[index] = binary.charCodeAt(index);
-    return bytes;
-}
-
 /** One set of derived keys for a batch of operations (derive once per request). */
 export interface GiftCardKeys {
     hashKey: CryptoKey;
@@ -85,7 +72,7 @@ export async function deriveGiftCardKeys(credentialEncryptionKey: string | null 
 /** `code_hash` for a canonical code (base64url HMAC-SHA256). */
 export async function hashGiftCardCode(keys: GiftCardKeys, canonicalCode: string): Promise<string> {
     const signature = await crypto.subtle.sign("HMAC", keys.hashKey, encoder.encode(canonicalCode));
-    return base64Url(new Uint8Array(signature));
+    return bytesToBase64Url(new Uint8Array(signature));
 }
 
 /** `code_ciphertext`: `gc1:<iv>:<ciphertext>` (base64url), AAD-bound to the purpose. */
@@ -96,7 +83,7 @@ async function encryptGiftCardCode(keys: GiftCardKeys, canonicalCode: string): P
         keys.cipherKey,
         encoder.encode(canonicalCode),
     );
-    return `${CIPHERTEXT_VERSION}:${base64Url(iv)}:${base64Url(new Uint8Array(sealed))}`;
+    return `${CIPHERTEXT_VERSION}:${bytesToBase64Url(iv)}:${bytesToBase64Url(new Uint8Array(sealed))}`;
 }
 
 /** The canonical code behind a stored ciphertext; throws `GiftCardsUnavailableError` when unreadable. */
@@ -107,9 +94,9 @@ export async function decryptGiftCardCode(keys: GiftCardKeys, ciphertext: string
     }
     try {
         const plain = await crypto.subtle.decrypt(
-            { name: "AES-GCM", iv: fromBase64Url(ivPart), additionalData: encoder.encode(GIFT_CARD_CODE_CIPHER_PURPOSE) },
+            { name: "AES-GCM", iv: base64UrlToBytes(ivPart), additionalData: encoder.encode(GIFT_CARD_CODE_CIPHER_PURPOSE) },
             keys.cipherKey,
-            fromBase64Url(sealedPart),
+            base64UrlToBytes(sealedPart),
         );
         const code = normalizeGiftCardCode(new TextDecoder().decode(plain));
         if (!code) throw new Error("not a code");
@@ -145,7 +132,7 @@ export async function sealNewGiftCardCode(keys: GiftCardKeys): Promise<SealedGif
 /** A deterministic `gc_` id from a request key (manual issue idempotency). */
 export async function giftCardIdFromRequestKey(scope: string, requestKey: string): Promise<string> {
     const digest = await crypto.subtle.digest("SHA-256", encoder.encode(`${scope}:${requestKey}`));
-    return `gc_${base64Url(new Uint8Array(digest)).slice(0, 24)}`;
+    return `gc_${bytesToBase64Url(new Uint8Array(digest)).slice(0, 24)}`;
 }
 
-export const giftCardBase64Url = { encode: base64Url, decode: fromBase64Url };
+export const giftCardBase64Url = { encode: bytesToBase64Url, decode: base64UrlToBytes };

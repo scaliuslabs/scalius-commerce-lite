@@ -7,7 +7,7 @@ import { trimTrailingCharacter } from "@scalius/shared/text-scan";
  * client: window.__CDN_DOMAIN__ injected by Layout.astro), and picks
  * pre-generated renditions (see @scalius/shared/media-variants).
  */
-import { resolveMediaUrl as sharedResolveMediaUrl } from "@scalius/shared/media-url";
+import { isMediaObjectKey, resolveMediaUrl as sharedResolveMediaUrl } from "@scalius/shared/media-url";
 import { cspSourcesAllowImage } from "@scalius/shared/security-csp";
 import {
   mediaImageSrcSet as sharedMediaImageSrcSet,
@@ -129,72 +129,45 @@ function trimTrailingSlashes(value: string): string {
 }
 
 /**
- * The platform media address whose files the storefront serves on its own
- * origin (`/media/<key>`, lib/media-proxy.ts), so a page's images reuse the
- * connection that carried the page: the LCP image costs no second DNS lookup
- * or TLS handshake. Empty when they are not served that way: the store
- * profile keeps the direct media address (`storeLimits().sameOriginMedia`,
- * carried by the layout: every photo is a Worker request here, which small capacity
- * cannot afford), no platform media address, a merchant-chosen canonical CDN
- * (that choice stays), or a media address already on the store's origin.
- *
- * SSR reads the request context; the browser reads `window.__MEDIA_SOURCE_URL__`
- * (written by Layout.astro only when this is active) and its own origin.
+ * The media address whose first-screen photos the page fetches from the
+ * store's own address (lib/first-screen-photos.ts, applied to the finished
+ * page by the middleware). Empty when none are: small capacity
+ * (`storeLimits().sameOriginMedia`, carried by the layout), no media address,
+ * a merchant-chosen canonical CDN (that choice stays), or a media address
+ * already on the store's origin.
  */
 export function getSameOriginMediaSource(): string {
-  if (import.meta.env.SSR) {
-    if (!getRuntimeSameOriginMedia()) return "";
-    const source = trimTrailingSlashes(getRuntimeMediaUrl()?.trim() ?? "");
-    const storefront = getRuntimeStorefrontUrl();
-    if (!source || !storefront) return "";
-    try {
-      // A merchant CDN on another origin keeps its own address; a "CDN" that
-      // is just the platform media origin is served from the store origin.
-      const cdn = getRuntimeImageCdnBaseUrl()?.trim();
-      // The CDN setting may be a bare host ("cdn.example.com").
-      const cdnOrigin = cdn ? new URL(/^https?:\/\//i.test(cdn) ? cdn : `https://${cdn}`).origin : "";
-      if (cdnOrigin && cdnOrigin !== new URL(source).origin) return "";
-      return new URL(source).origin === new URL(storefront).origin ? "" : source;
-    } catch {
-      return "";
-    }
+  if (!getRuntimeSameOriginMedia()) return "";
+  const source = trimTrailingSlashes(getRuntimeMediaUrl()?.trim() ?? "");
+  const storefront = getRuntimeStorefrontUrl();
+  if (!source || !storefront) return "";
+  try {
+    // A "CDN" that is just the media address changes nothing.
+    const cdn = getRuntimeImageCdnBaseUrl()?.trim();
+    // The CDN setting may be a bare host ("cdn.example.com").
+    const cdnOrigin = cdn ? new URL(/^https?:\/\//i.test(cdn) ? cdn : `https://${cdn}`).origin : "";
+    if (cdnOrigin && cdnOrigin !== new URL(source).origin) return "";
+    return new URL(source).origin === new URL(storefront).origin ? "" : source;
+  } catch {
+    return "";
   }
-  if (typeof window === "undefined") return "";
-  return trimTrailingSlashes(
-    (window as typeof window & { __MEDIA_SOURCE_URL__?: string }).__MEDIA_SOURCE_URL__ ?? "",
-  );
 }
 
-/** The origin the storefront serves its own media from. */
-function sameOriginMediaTarget(): string {
-  if (import.meta.env.SSR) return getRuntimeStorefrontUrl();
+/** The store's own origin, which answers `/media/<key>` too (lib/media-proxy.ts). */
+function storeOrigin(): string {
+  if (import.meta.env.SSR) return trimTrailingSlashes(getRuntimeStorefrontUrl());
   return typeof window === "undefined" ? "" : window.location.origin;
 }
 
 /**
- * `url` on the store's own origin when it is a file of the platform media
- * address (`<media address>/media/<key>` becomes `<store origin>/media/<key>`;
- * query and fragment kept); any other URL is returned unchanged. The result
- * is absolute, so social tags, JSON-LD and feeds stay valid.
- */
-function mediaUrlOnStoreOrigin(url: string): string {
-  if (!url) return url;
-  const source = getSameOriginMediaSource();
-  if (!source || !url.startsWith(`${source}/media/`)) return url;
-  const target = trimTrailingSlashes(sameOriginMediaTarget());
-  return target ? `${target}/${url.slice(source.length + 1)}` : url;
-}
-
-/**
- * Resolve a media URL using the storefront's runtime CDN base, then serve it
- * from the store's own origin (see `getSameOriginMediaSource`).
+ * The address of a stored file: the media address, or the store's own when it
+ * has no media address yet (a bare object key would resolve against the page).
  */
 export function resolveMediaUrl(url: string | null | undefined): string {
-  const resolved = mediaUrlOnStoreOrigin(
-    sharedResolveMediaUrl(url, getCdnBase(), {
-      cdnHostAliases: getCdnCanonicalHostAliases(),
-    }),
-  );
+  const base = getCdnBase() || (isMediaObjectKey(url?.trim() ?? "") ? storeOrigin() : "");
+  const resolved = sharedResolveMediaUrl(url, base, {
+    cdnHostAliases: getCdnCanonicalHostAliases(),
+  });
   // A private page loads images only from its allowed origins: anything else is
   // no image here, so callers draw their placeholder instead of a blocked request.
   if (import.meta.env.SSR && resolved) {

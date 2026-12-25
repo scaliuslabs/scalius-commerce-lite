@@ -57,6 +57,7 @@ import {
 } from "../checkout/location-select";
 import {
   checkoutPhoneResult,
+  contactPhoneResult,
   initCheckoutPhoneField,
   loadCheckoutPhoneValidator,
 } from "../checkout/phone-field";
@@ -76,12 +77,12 @@ import {
   writeCheckoutFormDraft,
   writeCheckoutTransferSession,
 } from "../checkout/session-state";
-import { rememberSubmittedCart } from "../checkout/receipt-finalization";
+import { rememberSubmittedCart } from "../checkout/submitted-cart";
 import { readStoredGiftCards } from "../checkout/gift-card-storage";
 import { codPaymentStep } from "../checkout/payment-step";
 import { findNamedCheckoutControl } from "../checkout/form-controls";
-import { LOCATION_COUNTRY, savedAddressCountry, shippingCountryName, shippingCountryOf } from "../checkout/shipping-country";
-import { enhanceShippingCountry } from "../checkout/country-address";
+import { FOREIGN_ADDRESS_FIELDS, FOREIGN_FIELD_RULE, LOCATION_COUNTRY, savedAddressCountry, shippingCountryName, shippingCountryOf } from "../checkout/shipping-country";
+import { ADDRESS_RULES_EVENT, enhanceShippingCountry, missingAddressRules } from "../checkout/country-address";
 import {
   checkoutInformationFields,
   enhanceCheckoutFields,
@@ -119,12 +120,15 @@ const realImports: Record<string, unknown> = {
   offersDeferredPayment,
   checkoutInformationFields,
   checkoutPhoneResult,
+  contactPhoneResult,
   clearCheckoutFormDraft,
   discardCheckoutFormDraftOfOtherOwner,
   enhanceCheckoutFields,
   enhanceBillingAddress,
   enhanceLocationSelects,
+  ADDRESS_RULES_EVENT,
   enhanceShippingCountry,
+  missingAddressRules,
   enhanceShippingMethods,
   fetchDeliveryRates,
   fetchLocationOptions,
@@ -156,6 +160,8 @@ const realImports: Record<string, unknown> = {
   rememberSubmittedCart,
   resumeCartPageFromHistory,
   setFieldError,
+  FOREIGN_ADDRESS_FIELDS,
+  FOREIGN_FIELD_RULE,
   LOCATION_COUNTRY,
   savedAddressCountry,
   shippingCountryName,

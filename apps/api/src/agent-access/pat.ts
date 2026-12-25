@@ -1,4 +1,4 @@
-import { encodeBase64Url } from "@scalius/shared/runtime-secrets";
+import { bytesToBase64Url } from "@scalius/shared/base64url";
 import { constantTimeEqual } from "../utils/timing-safe";
 
 const CREDENTIAL_ID_PATTERN = /^agc_[A-Za-z0-9_-]{20}$/;
@@ -111,7 +111,7 @@ export async function issueAgentCredential(
   if (!CREDENTIAL_ID_PATTERN.test(credentialId)) {
     throw new Error("Agent credential ID has an invalid format");
   }
-  const secret = encodeBase64Url(crypto.getRandomValues(new Uint8Array(32)));
+  const secret = bytesToBase64Url(crypto.getRandomValues(new Uint8Array(32)));
   const parsed: ParsedAgentCredential = { kind, credentialId, secret };
   const prefix = kind === "cli" ? "sc_cli" : "sc_pat";
   return {

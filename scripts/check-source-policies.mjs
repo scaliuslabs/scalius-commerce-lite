@@ -106,6 +106,22 @@ const JSON_MEMBER_PATH_LITERAL = {
 
 export const policies = [
   {
+    rule: "bytes and text become base64url, and come back, only through @scalius/shared/base64url",
+    why: "every copy was the same five lines, and one that forgets the padding or the alphabet breaks a signature or a cursor on some values only",
+    paths: ["apps/api/src", storefront, "apps/admin-v2/src", "packages/core/src", "packages/shared/src"],
+    allow: {
+      "packages/shared/src/base64url.ts": "the one place",
+      "packages/shared/src/runtime-secrets.ts": "scripts/deploy.mjs loads it in plain Node, so it has no imports",
+      "apps/api/src/plugins/testing/identity-fixture.ts": "the source of a test app, which has no imports",
+    },
+    forbid: [
+      /\.replace(?:All)?\(\s*(?:\/\\+\+\/gu?|["']\+["'])\s*,\s*["']-["']\s*\)/,
+      /\.replace(?:All)?\(\s*(?:\/-\/gu?|["']-["'])\s*,\s*["']\+["']\s*\)/,
+      /\bbtoa\([\s\S]{0,200}?\)\s*\.replace\(\s*\/=/,
+    ],
+    sample: 'return btoa(binary).replace(/\\+/g, "-").replace(/\\//g, "_");',
+  },
+  {
     rule: "what a write changed is read from the rows it returns, never from the driver's count",
     why: "each provider reports its own number of changed rows under its own name, or none; RETURNING answers the same on all of them",
     paths: ["apps/api/src", "packages/core/src"],
@@ -251,12 +267,18 @@ export const policies = [
     sample: "const progress = relabelOrderProgress(tracking.progress, order, copy);",
   },
   {
-    rule: "a storefront component that reads its request's language writes its counts in that language",
-    why: "formatCount reads the page language the layout seeded, so a card rendered on its own (a fragment, a test render) read '১২৮টি' as '128টি' beside a Bangla rating; a component holding the request's language passes it (formatPageNumber(n, language)); browser scripts after <script keep formatCount",
+    rule: "the storefront writes every number, amount and date in the page's language, through store-time-zone.ts and currency.ts",
+    why: "a format that took a language was handed the language of the store's words, English where it has none of its own: a German page read €18,99 beside €3.99, and 'Dec 25' stood on a Japanese one",
     paths: [storefront],
-    extensions: [".astro"],
-    forbid: [/^(?=[\s\S]*\bcurrentRequestTheme\()(?:(?!<script)[\s\S])*?\bformatCount\(/],
-    sample: 'const { language } = await currentRequestTheme(Astro.locals);\nconst shown = formatCount(count);\n',
+    allow: {
+      "apps/storefront/src/lib/store-time-zone.ts": "numbers and dates in the page's language",
+      "apps/storefront/src/lib/currency.ts": "amounts in the page's language",
+    },
+    forbid: [
+      /import \{[^}]*\b(?:formatNumber|formatDateTime|localeDigits|formatRelativeTime)\b[^}]*\} from "@scalius\/shared\/locale-/,
+      /import \{[^}]*\b(?:formatMoney|formatPrice|formatAmount|placeMoneySymbol)\b[^}]*\} from "@scalius\/shared\/(?:currency|money-format)"/,
+    ],
+    sample: 'import { formatNumber } from "@scalius/shared/locale-format";\n',
   },
   {
     rule: "storefront pages keep no unload or beforeunload listener, so Back restores them from the back/forward cache",

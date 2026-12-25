@@ -26,6 +26,8 @@ export const FULFILLMENT_STATUSES = [
   "pending",
   "partial",
   "complete",
+  /** Every unit was refunded before any left: nothing was sent, and nothing is left to send. */
+  "refunded",
 ] as const;
 
 export type OrderStatusValue = (typeof ORDER_STATUSES)[number];

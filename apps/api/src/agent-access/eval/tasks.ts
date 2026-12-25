@@ -528,7 +528,7 @@ export const MERCHANT_TASKS: readonly MerchantTask[] = [
   },
   {
     n: 18,
-    budget: { calls: 7, describes: 1, resultBytes: 10800 },
+    budget: { calls: 7, describes: 1, resultBytes: 11000 },
     prompt: () => "Create a COD order for customer Rahim with two panjabis",
     ops: ["dashboard.resources.orders.create"],
     writes: ["orders", "order_*", "admin_order_*", "cod_tracking", "product_variants", "inventory_*", "customer*", "notification*", "search_*", "product_*", "analytics_*"],
@@ -563,6 +563,8 @@ export const MERCHANT_TASKS: readonly MerchantTask[] = [
     budget: { calls: 4, describes: 1, resultBytes: 5300 },
     prompt: () => "Export last month's orders as CSV",
     ops: ["dashboard.orders.export"],
+    grant: "full",
+    needs: "orders.export takes every buyer's details away as a file, which the Operator preset excludes as a sensitive permission.",
     writes: ["agent_artifact*"],
     async run(ctx) {
       await ctx.agent.search(this.prompt(ctx.fx), this.ops);

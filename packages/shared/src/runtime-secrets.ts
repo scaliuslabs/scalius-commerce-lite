@@ -68,8 +68,8 @@ export interface MasterSecretEnvironment {
 
 const encoder = new TextEncoder();
 
-/** A derived secret's text form: base64url without padding (43 characters). */
-export function encodeBase64Url(bytes: Uint8Array): string {
+/** `bytesToBase64Url`, written again: scripts/deploy.mjs loads this file in plain Node, which needs it without imports. */
+function encodeBase64Url(bytes: Uint8Array): string {
   let binary = "";
   for (const byte of bytes) binary += String.fromCharCode(byte);
   return btoa(binary).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/g, "");

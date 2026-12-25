@@ -93,8 +93,14 @@ export type CourierParcel = z.infer<typeof courierParcelSchema>;
 export const courierShipmentInputSchema = z.object({
   /** The local shipment id: stable across retries of this booking. */
   idempotencyKey: providerIdempotencyKeySchema,
-  /** The order number the courier records (its "merchant order id" or invoice), unique per booking: a later one of the order adds a code. */
+  /**
+   * This booking's reference, for machines: record it as your merchant order id
+   * or invoice, as it is. It is the order's id, unique per booking (a later one
+   * of the order adds a code), and what `findShipment` asks for and a push echoes.
+   */
   orderId: providerRefSchema,
+  /** The number staff and the buyer call the order by (1001 is read "#1001"): put it where a person reads it, a label or the rider's note. */
+  orderNumber: z.number().int().positive().nullable().optional(),
   recipient: courierRecipientSchema,
   /** Cash the courier collects on delivery, in minor units of `currency` (0 for prepaid). */
   codAmountMinor: providerMinorSchema,
@@ -216,7 +222,7 @@ export type CourierWebhookReply = z.infer<typeof courierWebhookReplySchema>;
  * by the shipment, state and time the push reports.
  *
  * - `update`: a new state of the shipment `externalId`. With `orderId` (the
- *   order number the courier echoes), the platform refuses a push whose order
+ *   booking's reference, echoed), the platform refuses a push whose order
  *   differs from the shipment's, and binds the booking id to a shipment of
  *   that order whose booking the courier confirmed by lookup
  *   (`findShipment`) but whose id it never learned.

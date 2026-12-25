@@ -35,7 +35,12 @@ type SystemRoleSeed = {
   permissions: string[];
 };
 
-/** The roles every store starts with, and what each may do. */
+/**
+ * The roles every store starts with, and what each may do: enough for that
+ * person's whole day (reading, printing, sending), and nothing the shop would
+ * miss if they left with it (every buyer's details as a file, money, keys).
+ * `role-days.test.ts` walks each day through the real routes.
+ */
 export function builtInRoles(): SystemRoleSeed[] {
   return [
     {
@@ -95,6 +100,8 @@ export function builtInRoles(): SystemRoleSeed[] {
         PERMISSIONS.ORDERS_RESTORE,
         PERMISSIONS.ORDERS_CHANGE_STATUS,
         PERMISSIONS.ORDERS_MANAGE_SHIPMENTS,
+        // Whether to send a cash order: the courier history of the buyer's phone.
+        PERMISSIONS.SETTINGS_FRAUD_CHECKER_VIEW,
         PERMISSIONS.CONVERSATIONS_VIEW,
         PERMISSIONS.CONVERSATIONS_REPLY,
         PERMISSIONS.CUSTOMERS_VIEW,

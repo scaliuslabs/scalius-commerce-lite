@@ -1,6 +1,7 @@
 // The store's media on its own origin: `/media/<id>.<ext>[/<width>.webp]`.
-// A page's images then reuse the connection that carried the page (no second
-// DNS lookup, TLS handshake or HTTP/2 connection ahead of the LCP image).
+// A page's first-screen photos (lib/first-screen-photos.ts) then reuse the
+// connection that carried the page (no second DNS lookup, TLS handshake or
+// HTTP/2 connection ahead of the LCP image).
 // The bytes come from the API Worker over the service binding (it reads R2).
 // Browsers get a year-long immutable header; this data center's cache keeps
 // a copy. An object key's bytes can change (renditions are re-made under the
@@ -11,9 +12,9 @@
 // week is gone (`MEDIA_EDGE_MAX_AGE_SECONDS`). The gateway answers these paths
 // before Astro: no page render, no layout read.
 //
-// The path is the R2 object key, so rewriting a media URL to this origin is
-// swapping the origin (`mediaUrlOnStoreOrigin`). `/media` alone (a CMS page)
-// and every other path are not this route.
+// The path is the R2 object key, so moving a photo to this origin swaps only
+// the media address before it. `/media` alone (a CMS page) and every other
+// path are not this route.
 
 import { INTERNAL_SERVICE_ORIGIN } from "@scalius/shared/platform-config";
 
