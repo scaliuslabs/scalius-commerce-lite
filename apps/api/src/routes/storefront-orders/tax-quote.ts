@@ -66,7 +66,7 @@ import {
 import { buildStorefrontTaxAllocationLineId } from "@scalius/core/modules/tax";
 import { ValidationError } from "../../utils/api-error";
 import { getOptionalExecutionContext } from "../../utils/execution-context";
-import { enforceCheckoutPreparationLimit } from "../../utils/checkout-rate-limit";
+import { enforceCheckoutStepLimit } from "../../utils/checkout-rate-limit";
 import { createCheckoutAppFunctions, requestBuyerLanguage } from "../../plugins/checkout-functions";
 import { checkoutPaymentMethods } from "../../plugins/providers/payment";
 import { getCustomerSessionHashKey } from "../../utils/encryption-key";
@@ -240,7 +240,7 @@ export async function quoteContextCheckout(
   // A quote taxes at the billing location only when nothing ships, so an agent's fallback is safe to quote with always.
   const data = { ...quoted, ...contextBillingFallback(call, quoted), ...contextCartFields(call) };
   if (data.items.length === 0) throw new ValidationError("Add at least one item before checkout.");
-  if (call.buyerRequest) await enforceCheckoutPreparationLimit(c.env, call.buyerRequest);
+  if (call.buyerRequest) await enforceCheckoutStepLimit(c.env, call.buyerRequest, call.state.row.id, "prepare");
   // A signed-in buyer is quoted as the order will be: their per-customer
   // limits and the promotions limited to their customer segments. A missing
   // or stale session quotes as a guest (checkout itself reports it).

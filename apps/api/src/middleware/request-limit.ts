@@ -10,6 +10,7 @@ import { matchedRoutes } from "hono/route";
 import { storeLimits } from "@scalius/shared/capacity";
 import { RateLimitError } from "../utils/api-error";
 import { getClientNetworkForLog, getTrustedClientAddress, getTrustedClientIp } from "../utils/client-ip";
+import { enforceCheckoutStepLimit } from "../utils/checkout-rate-limit";
 import { isWithinRateLimit, RATE_LIMIT_WINDOW_SECONDS, rateLimitKey } from "../utils/rate-limit";
 import { routeLimitOf, type RouteLimit } from "../runtime/route-limits";
 
@@ -97,6 +98,11 @@ async function withinReadBudget(env: Env, subject: string): Promise<boolean> {
   }
 }
 
+/** One parameter of the matched template, read from the request's path (middleware runs before Hono names them). */
+function pathParameter(template: string, path: string, name: string): string {
+  return path.split("/")[template.split("/").indexOf(`:${name}`)] ?? "";
+}
+
 async function chargeBudget(c: LimitContext, limit: RouteLimit, route: { method: string; path: string }, address: string | null): Promise<void> {
   const { budget } = limit;
   switch (budget.kind) {
@@ -130,6 +136,12 @@ async function chargeBudget(c: LimitContext, limit: RouteLimit, route: { method:
       }
       return;
     }
+    case "cart":
+      if (!address) return;
+      // As `refuse`: a refusal is never stored by any cache.
+      c.header("Cache-Control", "private, no-store");
+      await enforceCheckoutStepLimit(c.env, c.req.raw, pathParameter(route.path, c.req.path, "contextId"), "save");
+      return;
     case "provider":
       // Charged after the route verified the callback (chargeRefusedCallback).
       return;

@@ -27,6 +27,8 @@ import { classifyRouteGroup, type RouteGroup } from "./route-table";
  * - `provider`: a provider's server-to-server callback, keyed by the
  *   provider and its source network, never by buyer traffic, so a flood from
  *   elsewhere cannot throttle a gateway into dropping a payment event.
+ * - `cart`: a save of the cart named by the path's `:contextId`: that cart's own
+ *   budget and its address's (utils/checkout-rate-limit.ts).
  * - `exempt`: the reason the route needs no budget here (its own finer
  *   budget, or an authority this layer cannot see).
  */
@@ -35,6 +37,7 @@ type RouteBudget =
   | { readonly kind: "standard"; readonly bucket?: string }
   | { readonly kind: "strict"; readonly bucket?: string }
   | { readonly kind: "provider" }
+  | { readonly kind: "cart" }
   | { readonly kind: "exempt"; readonly reason: string };
 
 export interface RouteLimit {
@@ -56,6 +59,7 @@ const read: RouteLimit = { budget: { kind: "read" } };
 const standard = (bucket?: string): RouteLimit => ({ budget: { kind: "standard", ...(bucket ? { bucket } : {}) } });
 const strict = (bucket?: string): RouteLimit => ({ budget: { kind: "strict", ...(bucket ? { bucket } : {}) } });
 const provider: RouteLimit = { budget: { kind: "provider" } };
+const cart: RouteLimit = { budget: { kind: "cart" } };
 const exempt = (reason: string): RouteLimit => ({ budget: { kind: "exempt", reason } });
 const guessing = (limit: RouteLimit, field: string, bucket: string, normalize: (value: string) => string): RouteLimit =>
   ({ ...limit, guesses: { field, bucket, normalize } });
@@ -75,7 +79,7 @@ export const LIMITED_ROUTE_GROUPS: ReadonlySet<RouteGroup> = new Set<RouteGroup>
   "public-buyer",
 ]);
 
-const CHECKOUT_PREPARATION = "checkout-prepare budget in the route, after idempotency replay (utils/checkout-rate-limit.ts)";
+const CHECKOUT_PREPARATION = "the cart's and its address's budgets in the route, after idempotency replay (utils/checkout-rate-limit.ts)";
 const AGENT_GRANT = "the agent grant's own budget (middleware/agent-request-boundary.ts); an agent platform's address serves many buyers";
 
 /**
@@ -109,10 +113,10 @@ export const ROUTE_LIMIT_RULES: ReadonlyArray<readonly [pattern: string, limit: 
   // context is a row, per address. Codes reach a context's checkout through
   // the browser's cart check and the cart it puts before a quote: each new one
   // is a strict guess (an agent's validate reads its context's codes; its body
-  // carries none). The steps themselves take the checkout-prepare budget in the
+  // carries none). The steps themselves take the cart's budgets in the
   // route, as an agent's take its grant's.
   ["POST /storefront/agent-contexts/browser", standard("storefront-context-create")],
-  ["PUT /storefront/agent-contexts/:contextId/state", guessing(standard(), "discountCodes", "discount-code", discountCode)],
+  ["PUT /storefront/agent-contexts/:contextId/state", guessing(cart, "discountCodes", "discount-code", discountCode)],
   ["POST /storefront/agent-contexts/:contextId/checkout/check", guessing(exempt(CHECKOUT_PREPARATION), "discountCodes", "discount-code", discountCode)],
   // Agents: one grant budget per agent.
   ["* /storefront/agent-contexts", exempt(AGENT_GRANT)],

@@ -60,7 +60,8 @@ import {
 import { getCredentialEncryptionKey, getCustomerSessionHashKey } from "../../utils/encryption-key";
 import { getTrustedClientIpFromRequest } from "../../utils/client-ip";
 import { isWithinRateLimit, RATE_LIMIT_WINDOW_SECONDS } from "../../utils/rate-limit";
-import { enforceCheckoutPreparationLimit } from "../../utils/checkout-rate-limit";
+import { storeLimits } from "@scalius/shared/capacity";
+import { enforceCheckoutStepLimit } from "../../utils/checkout-rate-limit";
 import { created } from "../../utils/api-response";
 import { errorResponses, serviceUnavailableResponse, conflictResponse } from "../../schemas/responses";
 import { cartInputBudget, linePropertiesInputSchema, linePurchaseOptionsInputSchema } from "../../schemas/order-lines";
@@ -133,7 +134,7 @@ async function enforceCheckoutRateLimits(
 ): Promise<void> {
   // The buyer's phone, or their email for an order placed without one.
   const [ipAllowed, phoneAllowed] = await Promise.all([
-    isWithinRateLimit(env, "RL_STANDARD", "checkout-ip", getTrustedClientIpFromRequest(request, env)),
+    isWithinRateLimit(env, "RL_STANDARD", "checkout-ip", getTrustedClientIpFromRequest(request, env), storeLimits().requests.ordersPerMinute),
     contact.customerPhone
       ? isWithinRateLimit(env, "RL_STRICT", "checkout-phone", contact.customerPhone)
       : isWithinRateLimit(env, "RL_STRICT", "checkout-email", contact.customerEmail?.trim().toLowerCase() ?? ""),
@@ -632,7 +633,7 @@ export async function submitContextCheckout(
       },
       getCredentialEncryptionKey(c.env as Record<string, unknown>),
       {
-        beforePrepare: () => call.buyerRequest ? enforceCheckoutPreparationLimit(c.env, call.buyerRequest) : Promise.resolve(),
+        beforePrepare: () => call.buyerRequest ? enforceCheckoutStepLimit(c.env, call.buyerRequest, call.state.row.id, "place") : Promise.resolve(),
         session: sessionInput,
         // App payment providers join from the registrations the read batch carries.
         paymentProviders: (registrations) => paymentProvidersFromRegistrations(requestProviderRuntime(c), registrations),
@@ -822,7 +823,7 @@ export async function submitContextCheckout(
     diagnostics?.mark("prepare");
 
     // Only authoritative, policy-valid checkouts consume the strict buyer
-    // quota; the coarse IP budget already bounded their preparation work.
+    // quota; the cart's and its address's budgets already bounded their preparation.
     // All database writes still remain in the single commit below.
     if (call.buyerRequest) await enforceCheckoutRateLimits(c.env, call.buyerRequest, data);
     diagnostics?.mark("rate_limit");

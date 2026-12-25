@@ -608,6 +608,18 @@ export const LIMITS = /* @__PURE__ */ (() => ({
       from: "Estimate: an address at its cap for 100 minutes leaves 40,000 requests of the day",
       floor: 60, ceiling: 3_000, ceilingWhy: "a flood, not shopping",
     }),
+    checkoutStepsPerMinute: limit({
+      means: "Cart saves, checks and quotes one address makes a minute, beside each cart's own 60; and, counted apart, its order attempts.",
+      costs: { dbRowsWrittenPerDay: [40_000, 200] },
+      from: `${BUDGETS}, checkout-20-quote (2 rows written). Estimate: at the cap for 100 minutes a day`,
+      floor: 60, ceiling: 1_200, ceilingWhy: "a flood, not a network of buyers",
+    }),
+    ordersPerMinute: limit({
+      means: "Orders one address places a minute.",
+      costs: { dbRowsWrittenPerDay: [40_000, 17_300] },
+      from: `${BUDGETS}, checkout-20-commit (173 rows written). Estimate: at the cap for 100 minutes a day`,
+      floor: 60, ceiling: 600, ceilingWhy: "more orders a minute from one address are not buyers",
+    }),
     providerCallbacksPerMinute: limit({
       means: "Payment and courier callbacks a minute from one network that fail their check.",
       costs: { requestsPerDay: [70_000, 100] },
