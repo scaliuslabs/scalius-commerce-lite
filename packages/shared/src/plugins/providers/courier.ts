@@ -159,9 +159,15 @@ export const courierShipmentInputSchema = z.object({
 }).strict();
 export type CourierShipmentInput = z.infer<typeof courierShipmentInputSchema>;
 
+/**
+ * Any string passes here: a paper is never worth its parcel, so one the store
+ * cannot use is reported as missing (`../../shipment-documents.ts`) and the
+ * booking stands. A usable link is https, at most 2048 characters; a usable
+ * PDF begins with `%PDF-` and is at most 1 MiB before base64.
+ */
 const courierLabelSchema = z.union([
-  z.object({ url: z.string().url().max(2048).refine((value) => value.startsWith("https://"), "Use an https URL.") }).strict(),
-  z.object({ pdfBase64: z.string().min(8).max(1_400_000).regex(/^[A-Za-z0-9+/]+={0,2}$/) }).strict(),
+  z.object({ url: z.string() }).strict(),
+  z.object({ pdfBase64: z.string() }).strict(),
 ]);
 
 /** A booking as the courier confirmed it. */
@@ -175,7 +181,13 @@ export const courierShipmentSchema = z.object({
   rawStatus: text(100),
   /** The delivery charge the courier quoted for this booking, in minor units of the order currency. */
   chargeMinor: providerMinorSchema.nullable(),
-  /** A printable label: a URL the courier hosts, or a PDF the platform stores privately. */
+  /**
+   * A printable label: an https URL the courier hosts, or a PDF of at most
+   * 1 MiB (base64; line breaks are fine) the store keeps privately. One it
+   * cannot keep is missing, and the parcel is booked. Ask the courier for it
+   * in a request of its own, after the booking, and answer null when only the
+   * label failed: raise here and staff must look for a parcel that is booked.
+   */
   label: courierLabelSchema.nullable(),
   /** The courier's own booking facts kept with the shipment for staff (fee, invoice): never contact data or secrets. */
   details: providerDetailsSchema.optional(),

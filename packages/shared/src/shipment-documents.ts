@@ -1,0 +1,44 @@
+/**
+ * A parcel's papers: what a courier app sends with a booking (its label, and
+ * the papers of a parcel abroad), as a link it hosts or as a PDF the store
+ * keeps privately (`shipment_documents`).
+ *
+ * A paper is never worth its parcel: the parcel is booked at the courier
+ * whatever its paper looks like, so one the store cannot keep is recorded as
+ * missing with why, and the booking stands.
+ */
+import { base64UrlToBytes } from "./base64url";
+
+export const SHIPMENT_DOCUMENT_KINDS = ["label", "commercial_invoice", "customs_declaration", "other"] as const;
+export type ShipmentDocumentKind = (typeof SHIPMENT_DOCUMENT_KINDS)[number];
+
+/** Why a paper is missing. The first three are the app's to mend. */
+export const SHIPMENT_DOCUMENT_FAULTS = ["too_large", "not_pdf", "bad_link", "not_stored"] as const;
+export type ShipmentDocumentFault = (typeof SHIPMENT_DOCUMENT_FAULTS)[number];
+
+/** The largest PDF the store keeps: 1 MiB, before base64. */
+export const SHIPMENT_DOCUMENT_MAX_BYTES = 1024 * 1024;
+/** The R2 prefix; the media hostname never serves `private/`. */
+export const SHIPMENT_DOCUMENT_R2_PREFIX = "private/shipment-documents/";
+
+export type ShipmentPaper = { url: string } | { pdfBase64: string };
+export type ReadShipmentPaper = { url: string } | { pdf: Uint8Array<ArrayBuffer> } | { missing: ShipmentDocumentFault };
+
+/** What a courier sent, judged by itself: an https link, a PDF within the limit, or why it is neither. Never throws. */
+export function readShipmentPaper(paper: ShipmentPaper): ReadShipmentPaper {
+  if ("url" in paper) {
+    const link = paper.url.length <= 2048 && URL.canParse(paper.url) ? new URL(paper.url) : null;
+    return link?.protocol === "https:" ? { url: paper.url } : { missing: "bad_link" };
+  }
+  // Base64 is a third longer than its bytes, and lines add a little: past twice the limit nothing needs decoding.
+  if (paper.pdfBase64.length > 2 * SHIPMENT_DOCUMENT_MAX_BYTES) return { missing: "too_large" };
+  let pdf: Uint8Array<ArrayBuffer>;
+  try {
+    // Line breaks and spaces are no part of base64: `atob` passes over them.
+    pdf = base64UrlToBytes(paper.pdfBase64);
+  } catch {
+    return { missing: "not_pdf" };
+  }
+  if (pdf.byteLength > SHIPMENT_DOCUMENT_MAX_BYTES) return { missing: "too_large" };
+  return String.fromCharCode(...pdf.subarray(0, 5)) === "%PDF-" ? { pdf } : { missing: "not_pdf" };
+}

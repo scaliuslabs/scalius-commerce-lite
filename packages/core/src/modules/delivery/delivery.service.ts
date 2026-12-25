@@ -49,6 +49,7 @@ import { readinessMessages } from "@scalius/shared/readiness";
 import { shippingWeightGrams } from "./profile-pricing";
 import { shipmentMove } from "./shipment-move";
 import { applyCourierReport } from "./courier-report";
+import { deleteShipmentDocuments, keepLabel, presentShipmentDocuments, shipmentAwaiting, shipmentDocumentsSql } from "./shipment-documents";
 
 type ShipmentInternalOptions = {
   shipmentId?: string;
@@ -489,6 +490,11 @@ export async function lookupShipmentByMerchantOrderId(
   }
   if (!found.found) return { confirmed: false, reason: "not_found", message: found.message };
   const trackingId = found.trackingId ?? found.externalId;
+  // A cancelled booking, or one in no known state, is not taken over: its label is nobody's.
+  const taken = found.tracking.status !== ShipmentStatus.CANCELLED && found.tracking.status !== ShipmentStatus.UNKNOWN;
+  const labelUrl = taken
+    ? await keepLabel(db, courier, found.label, () => shipmentAwaiting(db, providerId, merchantOrderId, COURIER_REFERENCE_CODE_LENGTH))
+    : undefined;
   return {
     confirmed: true,
     courier: courier.label,
@@ -498,7 +504,7 @@ export async function lookupShipmentByMerchantOrderId(
       ...(found.externalId ? { externalId: found.externalId } : {}),
       ...(trackingId ? { trackingId, ...(courier.trackingUrl ? { trackingUrl: courier.trackingUrl(trackingId) } : {}) } : {}),
       ...(typeof found.chargeMinor === "number" ? { courierChargeMinor: found.chargeMinor } : {}),
-      ...(found.label && "url" in found.label ? { labelUrl: found.label.url } : {}),
+      ...(labelUrl ? { labelUrl } : {}),
     },
   };
 }
@@ -716,6 +722,7 @@ export async function createShipment(
   if (booked && shipmentResult.data) {
     const { trackingId } = shipmentResult.data;
     const trackingUrl = trackingId && courier.trackingUrl ? courier.trackingUrl(trackingId) : null;
+    const labelUrl = await keepLabel(db, courier, booked.label, () => shipmentId);
     return {
       ...shipmentResult,
       shipmentId,
@@ -727,7 +734,7 @@ export async function createShipment(
         trackingId,
         ...(trackingUrl ? { trackingUrl } : {}),
         ...(booked.chargeMinor === null ? {} : { courierChargeMinor: booked.chargeMinor }),
-        ...(booked.label && "url" in booked.label ? { labelUrl: booked.label.url } : {}),
+        ...(labelUrl ? { labelUrl } : {}),
       },
     };
   }
@@ -752,28 +759,32 @@ export async function createShipment(
   }
 }
 
-/** Shipment columns plus the order currency decimals that convert its amount. */
+/** Shipment columns plus the order currency decimals that convert its amount, and the parcel's papers. */
 function shipmentViewColumns() {
   return {
     ...getTableColumns(deliveryShipments),
     currencyDecimalPlaces: orders.currencyDecimalPlaces,
+    documents: shipmentDocumentsSql(),
   };
 }
 
-/** A shipment in the decimal HTTP contract. */
-export function presentShipment<T extends { shipmentAmountMinor: number | null; courierChargeMinor: number | null; currencyDecimalPlaces: number }>(
+type ShipmentViewRow = typeof deliveryShipments.$inferSelect & { currencyDecimalPlaces: number; documents: string };
+
+/** A shipment in the decimal HTTP contract. Its label is one link, whether the courier hosts it or the store keeps the PDF. */
+function presentShipment<T extends ShipmentViewRow>(
   { shipmentAmountMinor, courierChargeMinor, currencyDecimalPlaces, ...shipment }: T,
 ) {
+  const documents = presentShipmentDocuments(shipment);
   return {
     ...shipment,
+    labelUrl: shipment.labelUrl ?? documents.find(({ kind }) => kind === "label")?.url ?? null,
+    documents,
     courierCharge: courierChargeMinor === null ? null : fromMinor(courierChargeMinor, currencyDecimalPlaces),
     shipmentAmount: shipmentAmountMinor === null ? null : fromMinor(shipmentAmountMinor, currencyDecimalPlaces),
   };
 }
 
-export type ShipmentView = ReturnType<
-  typeof presentShipment<typeof deliveryShipments.$inferSelect & { currencyDecimalPlaces: number }>
->;
+export type ShipmentView = ReturnType<typeof presentShipment<ShipmentViewRow>>;
 
 /**
  * Get shipment by ID
@@ -975,7 +986,8 @@ export async function deleteDeliveryProvider(db: Database, id: string): Promise<
   }
 }
 
-export async function deleteShipmentRecord(db: Database, id: string) {
+/** `files`: the store's private files, for a paper the shipment keeps there. */
+export async function deleteShipmentRecord(db: Database, id: string, files?: R2Bucket) {
   const shipment = await db
     .select({
       id: deliveryShipments.id,
@@ -1038,6 +1050,7 @@ export async function deleteShipmentRecord(db: Database, id: string) {
     );
   }
 
+  await deleteShipmentDocuments(db, files, id);
   await db.delete(deliveryShipments).where(eq(deliveryShipments.id, id));
 
   return true;
