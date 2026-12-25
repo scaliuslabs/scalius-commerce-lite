@@ -3,8 +3,8 @@ import { IdText } from "~/components/admin/data-table/cells";
 import { createFileRoute } from "@tanstack/react-router";
 import { ListTree } from "lucide-react";
 import {
-  deleteApiV1AdminAttributesById,
   deleteApiV1AdminAttributesByIdPermanent,
+  deleteApiV1AdminResourcesAttributesById,
   postApiV1AdminAttributesBulkDelete,
   postApiV1AdminAttributesBulkRestore,
 } from "@scalius/api-client/sdk";
@@ -174,7 +174,7 @@ function AttributesPage() {
             if (rows.length > 1) return apiData(postApiV1AdminAttributesBulkDelete({ body: { ids, permanent: action === "delete" } }));
             return action === "delete"
               ? apiData(deleteApiV1AdminAttributesByIdPermanent({ path: { id: ids[0]! } }))
-              : apiData(deleteApiV1AdminAttributesById({ path: { id: ids[0]! } }));
+              : apiData(deleteApiV1AdminResourcesAttributesById({ path: { id: ids[0]! }, query: { expectedRevision: rows[0]!.revision } }));
           },
         }}
       />

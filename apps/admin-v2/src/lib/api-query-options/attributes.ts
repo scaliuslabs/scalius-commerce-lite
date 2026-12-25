@@ -2,8 +2,8 @@ import { queryOptions } from "@tanstack/react-query";
 import {
   getApiV1AdminAttributes,
   getApiV1AdminAttributesByIdValues,
-  getApiV1AdminAttributesCategorySetsByCategoryId,
   getApiV1AdminAttributesGroups,
+  getApiV1AdminResourcesAttributeSetsByCategoryId,
 } from "@scalius/api-client/sdk";
 import { apiData, type ApiQuery, type ApiResult } from "../api";
 import { queryKeys } from "../query-keys";
@@ -47,6 +47,6 @@ export type AttributeGroupDto = ApiResult<typeof getApiV1AdminAttributesGroups>[
 export const categoryAttributeSetQueryOptions = (categoryId: string) =>
   queryOptions({
     queryKey: [...queryKeys.attributes.all, "category-set", categoryId] as const,
-    queryFn: () => apiData(getApiV1AdminAttributesCategorySetsByCategoryId({ path: { categoryId } })),
+    queryFn: async () => (await apiData(getApiV1AdminResourcesAttributeSetsByCategoryId({ path: { categoryId } }))).attributeSet,
     staleTime: 0,
   });

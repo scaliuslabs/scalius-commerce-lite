@@ -3,9 +3,9 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowDown, ArrowUp, Pencil, Trash2 } from "lucide-react";
 import { toast } from "~/lib/toast";
 import {
-  deleteApiV1AdminAttributesGroupsByGroupId,
-  patchApiV1AdminAttributesGroupsByGroupId,
-  postApiV1AdminAttributesGroups,
+  deleteApiV1AdminResourcesAttributeGroupsById,
+  patchApiV1AdminResourcesAttributeGroupsById,
+  postApiV1AdminResourcesAttributeGroups,
   putApiV1AdminAttributesGroupsOrder,
 } from "@scalius/api-client/sdk";
 import { ATTRIBUTE_GROUP_NAME_MAX_LENGTH } from "@scalius/shared/attribute-types";
@@ -16,6 +16,7 @@ import { Field } from "~/components/ui/field";
 import { Skeleton } from "~/components/ui/skeleton";
 import { ConfirmDialog } from "~/components/admin/shared/ConfirmDialog";
 import { apiData } from "~/lib/api";
+import { readAdminApiError } from "~/lib/admin-api-error";
 import { getServerFnError } from "~/lib/api-helpers";
 import { queryKeys } from "~/lib/query-keys";
 import { attributeGroupsQueryOptions, type AttributeGroupDto } from "~/lib/api-query-options/attributes";
@@ -34,7 +35,7 @@ export function AttributeGroupsDialog({ open, onClose, canEdit }: { open: boolea
   const { data, isPending } = useQuery({ ...attributeGroupsQueryOptions(), enabled: open });
   const groups = data?.groups ?? [];
   const [newName, setNewName] = useState("");
-  const [renaming, setRenaming] = useState<{ id: string; name: string } | null>(null);
+  const [renaming, setRenaming] = useState<Pick<AttributeGroupDto, "id" | "name" | "revision"> | null>(null);
   const [deleting, setDeleting] = useState<AttributeGroupDto | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -42,7 +43,14 @@ export function AttributeGroupsDialog({ open, onClose, canEdit }: { open: boolea
   const run = useCommand({
     mutationFn: (action: () => Promise<unknown>) => action(),
     onSuccess: () => setError(null),
-    onError: (failure) => setError(getServerFnError(failure, t("actionFailed"))),
+    onError: (failure) => {
+      setError(getServerFnError(failure, t("actionFailed")));
+      // A group someone else changed: the list below shows it as it is now, to start again from there.
+      if (readAdminApiError(failure)?.code === "attribute_group_revision_conflict") {
+        setRenaming(null);
+        setDeleting(null);
+      }
+    },
     onSettled: () => void refresh(),
   });
 
@@ -50,16 +58,16 @@ export function AttributeGroupsDialog({ open, onClose, canEdit }: { open: boolea
     const name = newName.trim();
     if (!name) return;
     run.mutate(async () => {
-      await apiData(postApiV1AdminAttributesGroups({ body: { name } }));
+      await apiData(postApiV1AdminResourcesAttributeGroups({ body: { name } }));
       setNewName("");
       toast.success(t("groupSaved"));
     });
   };
   const rename = () => {
     if (!renaming?.name.trim()) return;
-    const { id, name } = renaming;
+    const { id, name, revision } = renaming;
     run.mutate(async () => {
-      await apiData(patchApiV1AdminAttributesGroupsByGroupId({ path: { groupId: id }, body: { name: name.trim() } }));
+      await apiData(patchApiV1AdminResourcesAttributeGroupsById({ path: { id }, body: { name: name.trim(), expectedRevision: revision } }));
       setRenaming(null);
       toast.success(t("groupSaved"));
     });
@@ -102,7 +110,7 @@ export function AttributeGroupsDialog({ open, onClose, canEdit }: { open: boolea
                         aria-label={t("groupName")}
                         maxLength={ATTRIBUTE_GROUP_NAME_MAX_LENGTH}
                         value={renaming.name}
-                        onChange={(event) => setRenaming({ id: group.id, name: event.target.value })}
+                        onChange={(event) => setRenaming({ ...renaming, name: event.target.value })}
                       />
                       <Button type="submit" loading={run.isPending}>{t("save")}</Button>
                       <Button type="button" variant="ghost" onClick={() => setRenaming(null)}>{t("cancel")}</Button>
@@ -121,7 +129,7 @@ export function AttributeGroupsDialog({ open, onClose, canEdit }: { open: boolea
                           <Button type="button" variant="ghost" size="icon" disabled={index === groups.length - 1 || run.isPending} aria-label={t("moveDown", { name: group.name })} onClick={() => move(index, 1)}>
                             <ArrowDown className="h-4 w-4" />
                           </Button>
-                          <Button type="button" variant="ghost" size="icon" aria-label={t("renameGroup", { name: group.name })} onClick={() => setRenaming({ id: group.id, name: group.name })}>
+                          <Button type="button" variant="ghost" size="icon" aria-label={t("renameGroup", { name: group.name })} onClick={() => setRenaming(group)}>
                             <Pencil className="h-4 w-4" />
                           </Button>
                           <Button type="button" variant="ghost" size="icon" aria-label={t("deleteGroup", { name: group.name })} onClick={() => setDeleting(group)}>
@@ -176,7 +184,7 @@ export function AttributeGroupsDialog({ open, onClose, canEdit }: { open: boolea
           const target = deleting;
           if (!target) return;
           run.mutate(async () => {
-            await apiData(deleteApiV1AdminAttributesGroupsByGroupId({ path: { groupId: target.id } }));
+            await apiData(deleteApiV1AdminResourcesAttributeGroupsById({ path: { id: target.id }, query: { expectedRevision: target.revision } }));
             setDeleting(null);
             toast.success(t("groupDeleted"));
           });

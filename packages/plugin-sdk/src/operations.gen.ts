@@ -11,7 +11,7 @@ export interface StableSchemas {
   AppWebhookSubscription: { id: string; url: string; topics: Array<string>; apiVersion: string; customerData: Array<"name" | "email" | "phone" | "address" | (string & {})>; description: string | null; status: "active" | "disabled" | (string & {}); disabledReason: "manual" | "failing" | (string & {}) | null; failureStreak: number; failingSince: string | null; lastSuccessAt: string | null; lastFailureAt: string | null; secretHint: string; revision: number; createdAt: string; updatedAt: string };
   AttributeGroupResource: { id: string; name: string; sortOrder: number; revision: number; createdAt: string; updatedAt: string };
   AttributeResource: { id: string; name: string; slug: string; valueType: "text" | "number" | "boolean" | "enum" | (string & {}); unit: string | null; groupId: string | null; sortOrder: number; filterable: boolean; keySpec: boolean; highlight: boolean; facetDisplay: "checkbox" | "range" | "swatch" | "search_list" | (string & {}); revision: number; createdAt: string; updatedAt: string; deletedAt: string | null };
-  AttributeSetResource: { categoryId: string; revision: number; attributes: Array<{ attributeId: string; sortOrder: number; inheritedFromCategoryId: string | null }> };
+  AttributeSetResource: { categoryId: string; revision: number; attributes: Array<{ attributeId: string; name: string; valueType: "text" | "number" | "boolean" | "enum" | (string & {}); unit: string | null; sortOrder: number; inheritedFromCategoryId: string | null }> };
   AttributeValueResource: { id: string; attributeId: string; value: string; sortOrder: number; swatchHex: string | null; revision: number; createdAt: string; updatedAt: string };
   BrandResource: { id: string; name: string; slug: string; status: "draft" | "published" | (string & {}); sortOrder: number; revision: number; noIndex: boolean; excludeFromSitemap: boolean; productCount: number; logo: { mediaId: string; url: string; alt: string; width: number | null; height: number | null } | null; createdAt: string | null; updatedAt: string | null; deletedAt: string | null; description: string | null; metaTitle: string | null; metaDescription: string | null; canonicalPath: string | null; listingTemplate: string | null; logoMediaId: string | null };
   BulkRun: { id: string | null; kind: "variants.set_prices" | "variants.set_stock" | "customers.tag" | "products.set_status" | "products.publish" | (string & {}); status: "preview" | "running" | "done" | "failed" | (string & {}); dryRun: boolean; total: number; processed: number; changed: number; unchanged: number; failed: number; currency: string | null; sample: Array<Record<string, (string) | (number) | (boolean) | null>>; failures: Array<{ id: string; code: string }>; errorCode: string | null; createdAt: string | null; finishedAt: string | null };
@@ -524,7 +524,7 @@ export interface StableOperations {
   };
   /** GET /api/v1/admin/resources/attributes */
   "attributes.list": {
-    input: { query?: { cursor?: string; limit?: number; updatedSince?: string; groupId?: string; trashed?: "true" | "false" } };
+    input: { query?: { cursor?: string; limit?: number; updatedSince?: string; groupId?: string; search?: string; trashed?: "true" | "false" } };
     data: { attributes: Array<StableSchemas["AttributeResource"]>; nextCursor: string | null };
   };
   /** POST /api/v1/admin/resources/attributes/{id}/restore */
@@ -539,7 +539,7 @@ export interface StableOperations {
   };
   /** PATCH /api/v1/admin/resources/attributes/{id} */
   "attributes.update": {
-    input: { path: { id: string }; body: { expectedRevision: number; name?: string; slug?: string; unit?: string | null; groupId?: string | null; sortOrder?: number; filterable?: boolean; keySpec?: boolean; highlight?: boolean; facetDisplay?: "checkbox" | "range" | "swatch" | "search_list" }; idempotencyKey?: string };
+    input: { path: { id: string }; body: { expectedRevision: number; name?: string; slug?: string; unit?: string | null; groupId?: string | null; sortOrder?: number; filterable?: boolean; keySpec?: boolean; highlight?: boolean; facetDisplay?: "checkbox" | "range" | "swatch" | "search_list"; values?: Array<string> }; idempotencyKey?: string };
     data: { attribute: StableSchemas["AttributeResource"] };
   };
   /** GET /api/v1/admin/resources/brands */

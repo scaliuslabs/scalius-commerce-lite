@@ -92,24 +92,10 @@ export function revisionGuards(
     return expectedRevision === undefined ? [] : [revisionGuard(db, kind, id, expectedRevision)];
 }
 
-/**
- * Throws the kind's revision conflict (or not_found) when `expectedRevision`
- * is not the record's current one. Used before a write (a fast refusal) and
- * after a guard refused one.
- */
-export async function assertRevisionCurrent(
-    db: Database,
-    kind: AttributeRevisionKind,
-    id: string,
-    expectedRevision: number | undefined,
-): Promise<void> {
-    if (expectedRevision === undefined) return;
-    const spec = KINDS[kind];
-    const row = await db.select({ revision: spec.revision }).from(spec.table).where(eq(spec.id, id)).get();
-    if (!row) throw new NotFoundError(`The ${spec.noun} was not found`);
-    if (Number(row.revision) !== expectedRevision) {
-        throw new AttributeRevisionConflictError(kind, id, expectedRevision, Number(row.revision));
-    }
+/** Refuses a write, before it starts, whose `expectedRevision` is not the one its own read found. */
+export function refuseStaleRevision(kind: AttributeRevisionKind, record: { id: string; revision: number }, expectedRevision: number | undefined): void {
+    if (expectedRevision === undefined || Number(record.revision) === expectedRevision) return;
+    throw new AttributeRevisionConflictError(kind, record.id, expectedRevision, Number(record.revision));
 }
 
 /** Whether a batch was refused by the kind's revision guard. */
@@ -126,9 +112,10 @@ export async function rethrowRevisionConflict(
     error: unknown,
 ): Promise<never> {
     if (expectedRevision !== undefined && isRevisionGuardError(kind, error)) {
-        await assertRevisionCurrent(db, kind, id, expectedRevision);
-        // Current again by the time it was read: another write came and went; still refuse.
-        throw new AttributeRevisionConflictError(kind, id, expectedRevision, null);
+        const spec = KINDS[kind];
+        const row = await db.select({ revision: spec.revision }).from(spec.table).where(eq(spec.id, id)).get();
+        if (!row) throw new NotFoundError(`The ${spec.noun} was not found`);
+        throw new AttributeRevisionConflictError(kind, id, expectedRevision, Number(row.revision));
     }
     throw error;
 }

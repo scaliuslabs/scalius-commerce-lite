@@ -19,13 +19,14 @@
 // A product's values are part of the product (`ProductResource.attributes`,
 // `products.update`). Every write answers the written resource and takes the
 // revision it read (stale: 409 with the kind's `*_revision_conflict`). The
-// dashboard's own page-numbered lists, bulk trash/restore, permanent delete,
-// reorders and type conversion stay its beta `dashboard.attribute*` operations.
+// dashboard saves with them too; only its page-numbered lists, bulk trash and
+// restore, permanent delete, group order, renames by text and type conversion
+// are its own (./attributes.ts).
 import { nameSchema } from "@scalius/shared/name";
 import { z } from "@hono/zod-openapi";
 import { createRoute } from "../../openapi/route";
 import { adminRouter } from "./admin-router";
-import { eq, gte, isNotNull, isNull, sql, type SQL } from "drizzle-orm";
+import { eq, gte, isNotNull, isNull, or, sql, type SQL } from "drizzle-orm";
 import { attributeGroups, attributeValues, productAttributes } from "@scalius/database/schema";
 import type { Database } from "@scalius/database/client";
 import {
@@ -57,6 +58,7 @@ import {
   ATTRIBUTE_VALUE_TYPES,
 } from "@scalius/shared/catalog-attributes";
 import { keysetOrderBy } from "@scalius/core/utils/keyset";
+import { containsText } from "@scalius/core/utils/text-match";
 import { created, ok } from "../../utils/api-response";
 import { NotFoundError } from "../../utils/api-error";
 import { jsonBody, jsonResponse, successEnvelope } from "../../schemas/responses";
@@ -64,7 +66,7 @@ import { isoTimestampSchema, nullableIsoTimestampSchema } from "../../schemas/ti
 import { nextCursorSchema } from "../../utils/bounded-page";
 import { epochSeconds, resourcePage, resourcePageQuery, resourcePageQueryWith, updatedOrder } from "../../utils/resource-page";
 import { idempotencyKeyHeaderSchema } from "./idempotency";
-import { projectionRefresh } from "./attributes-typed";
+import { projectionRefresh } from "./attributes";
 import { PERMISSIONS } from "@scalius/core/auth/rbac/permissions";
 
 const app = adminRouter();
@@ -143,7 +145,7 @@ app.openapi(createRoute({
   // sets (read_products, write_products). Every write that is not a create
   // takes the record's required revision; deleting a value or a group, or
   // trashing an attribute, is destructive.
-  when: "Use when a PIM or feed app syncs the store's product attributes (spec fields and filters) page by page by updatedAt.",
+  when: "Use when finding or syncing product attributes (spec fields, filters) by name, group or last change.",
   method: "get",
   path: "/attributes",
   tags: [TAG],
@@ -153,6 +155,7 @@ app.openapi(createRoute({
     query: z.object({
       ...resourcePageQuery,
       groupId: recordId.optional().openapi({ description: "Only the attributes of this group." }),
+      search: z.string().trim().min(1).max(120).optional().openapi({ description: "Only attributes whose name or slug contains this text (any case)." }),
       trashed: z.enum(["true", "false"]).optional().openapi({ description: "true lists trashed attributes instead." }),
     }),
   },
@@ -163,6 +166,7 @@ app.openapi(createRoute({
   const where: SQL[] = [query.trashed === "true" ? isNotNull(productAttributes.deletedAt) : isNull(productAttributes.deletedAt)];
   if (query.updatedSince) where.push(gte(sql`${productAttributes.updatedAt}`, epochSeconds(query.updatedSince)));
   if (query.groupId) where.push(eq(productAttributes.groupId, query.groupId));
+  if (query.search) where.push(or(containsText(productAttributes.name, query.search), containsText(productAttributes.slug, query.search))!);
   const order = updatedOrder(productAttributes.updatedAt, productAttributes.id);
   const page = await resourcePage({
     order,
@@ -178,7 +182,7 @@ app.openapi(createRoute({
 app.openapi(createRoute({
   operationId: "dashboard.resources.attributes.get",
   permission: PERMISSIONS.ATTRIBUTES_VIEW,
-  when: "Use when an app reads one product attribute's type, unit, group and filter settings.",
+  when: "Use when reading one product attribute's type, unit, group and filter settings.",
   method: "get",
   path: "/attributes/{id}",
   tags: [TAG],
@@ -211,8 +215,7 @@ const createAttributeBody = z.object({
 app.openapi(createRoute({
   operationId: "dashboard.resources.attributes.create",
   permission: PERMISSIONS.ATTRIBUTES_CREATE,
-  agent: { batch: "forbidden" },
-  when: "Use when an app adds a product spec attribute (screen size in inches, material, colour) with its first values.",
+  when: "Use when adding something buyers can filter products by or read in the spec table (fabric, screen size, fit), with its first values.",
   method: "post",
   path: "/attributes",
   tags: [TAG],
@@ -223,21 +226,9 @@ app.openapi(createRoute({
   errors: [409],
 }), async (c) => {
   const db = c.get("db");
-  const { values, ...body } = c.req.valid("json");
-  const { attribute } = await createAttribute(db, { ...body, ...(values ? { options: dedupeValues(values) } : {}) });
-  return created(c, { attribute: await readAttributeResource(db, attribute.id) });
+  const { attribute } = await createAttribute(db, c.req.valid("json"));
+  return created(c, { attribute: attributeResource(attribute) });
 });
-
-/** Values kept once each, any case, in the order given. */
-function dedupeValues(values: readonly string[]): string[] {
-  const seen = new Set<string>();
-  return values.filter((value) => {
-    const key = value.toLowerCase();
-    if (seen.has(key)) return false;
-    seen.add(key);
-    return true;
-  });
-}
 
 const updateAttributeBody = z.object({
   expectedRevision: revisionField("attribute"),
@@ -250,13 +241,16 @@ const updateAttributeBody = z.object({
   keySpec: z.boolean().optional(),
   highlight: z.boolean().optional(),
   facetDisplay: z.enum(ATTRIBUTE_FACET_DISPLAYS).optional(),
+  values: z.array(valueText).max(500).optional().openapi({
+    description: "A text or enum attribute's whole list of values, in order: one it has (any case) stays the same value under the text sent, a new one is added, one left out is deleted. An enum value products have cannot be left out (409 `conflict`): merge it first with `attribute_values.delete`.",
+  }),
 }).strict().refine(changesSomething, NOTHING_TO_CHANGE);
 
 app.openapi(createRoute({
   operationId: "dashboard.resources.attributes.update",
   permission: PERMISSIONS.ATTRIBUTES_EDIT,
-  agent: { revision: "required", batch: "forbidden" },
-  when: "Use when an app renames a product attribute or changes its unit, group, order or filter settings at the revision it read.",
+  agent: { revision: "required" },
+  when: "Use when renaming a product attribute, changing its unit, group, filter or spec settings, or replacing or reordering its list of values.",
   method: "patch",
   path: "/attributes/{id}",
   tags: [TAG],
@@ -269,15 +263,15 @@ app.openapi(createRoute({
   const db = c.get("db");
   const { id } = c.req.valid("param");
   const { expectedRevision, ...patch } = c.req.valid("json");
-  await updateAttribute(db, id, patch, projectionRefresh(db), { expectedRevision });
-  return ok(c, { attribute: await readAttributeResource(db, id) });
+  const { attribute } = await updateAttribute(db, id, patch, projectionRefresh(db), { expectedRevision });
+  return ok(c, { attribute: attributeResource(attribute) });
 });
 
 app.openapi(createRoute({
   operationId: "dashboard.resources.attributes.trash",
   permission: PERMISSIONS.ATTRIBUTES_DELETE,
-  agent: { risk: "destructive", revision: "required", batch: "forbidden" },
-  when: "Use when an app moves a product attribute no product uses to the trash.",
+  agent: { risk: "destructive", revision: "required" },
+  when: "Use when moving one product attribute no product uses to the trash.",
   method: "delete",
   path: "/attributes/{id}",
   tags: [TAG],
@@ -289,15 +283,14 @@ app.openapi(createRoute({
 }), async (c) => {
   const db = c.get("db");
   const { id } = c.req.valid("param");
-  await deleteAttribute(db, id, { expectedRevision: c.req.valid("query").expectedRevision });
-  return ok(c, { attribute: await readAttributeResource(db, id) });
+  return ok(c, { attribute: attributeResource(await deleteAttribute(db, id, { expectedRevision: c.req.valid("query").expectedRevision })) });
 });
 
 app.openapi(createRoute({
   operationId: "dashboard.resources.attributes.restore",
   permission: PERMISSIONS.ATTRIBUTES_EDIT,
-  agent: { revision: "required", batch: "forbidden" },
-  when: "Use when an app brings a trashed product attribute back.",
+  agent: { revision: "required" },
+  when: "Use when bringing one trashed product attribute back.",
   method: "post",
   path: "/attributes/{id}/restore",
   tags: [TAG],
@@ -313,8 +306,7 @@ app.openapi(createRoute({
 }), async (c) => {
   const db = c.get("db");
   const { id } = c.req.valid("param");
-  await restoreAttribute(db, id, { expectedRevision: c.req.valid("json").expectedRevision });
-  return ok(c, { attribute: await readAttributeResource(db, id) });
+  return ok(c, { attribute: attributeResource(await restoreAttribute(db, id, { expectedRevision: c.req.valid("json").expectedRevision })) });
 });
 
 // ─── Attribute values ────────────────────────────────────────────────────────
@@ -365,7 +357,7 @@ const valueParams = z.object({ id: recordId, valueId: recordId });
 app.openapi(createRoute({
   operationId: "dashboard.resources.attribute_values.list",
   permission: PERMISSIONS.ATTRIBUTES_VIEW,
-  when: "Use when an app syncs the allowed values of a text or list attribute (sizes, materials) page by page.",
+  when: "Use when listing or syncing the allowed values of a text or list attribute (sizes, materials).",
   method: "get",
   path: "/attributes/{id}/values",
   tags: [TAG],
@@ -396,7 +388,7 @@ app.openapi(createRoute({
 app.openapi(createRoute({
   operationId: "dashboard.resources.attribute_values.get",
   permission: PERMISSIONS.ATTRIBUTES_VIEW,
-  when: "Use when an app reads one value of a product attribute with its order and swatch colour.",
+  when: "Use when reading one value of a product attribute with its order and swatch colour.",
   method: "get",
   path: "/attributes/{id}/values/{valueId}",
   tags: [TAG],
@@ -415,8 +407,7 @@ const swatchHex = z.string().regex(/^#[0-9a-fA-F]{6}$/u).nullable()
 app.openapi(createRoute({
   operationId: "dashboard.resources.attribute_values.create",
   permission: PERMISSIONS.ATTRIBUTES_EDIT,
-  agent: { batch: "forbidden" },
-  when: "Use when an app adds an allowed value to a product attribute, such as a new material or colour.",
+  when: "Use when adding an allowed value to a product attribute, such as a new material or colour.",
   method: "post",
   path: "/attributes/{id}/values",
   tags: [TAG],
@@ -437,14 +428,14 @@ app.openapi(createRoute({
   const db = c.get("db");
   const { id } = c.req.valid("param");
   const { value } = await createAttributeValueRow(db, id, c.req.valid("json"));
-  return created(c, { attributeValue: await readAttributeValueResource(db, id, value.id) });
+  return created(c, { attributeValue: attributeValueResource(value) });
 });
 
 app.openapi(createRoute({
   operationId: "dashboard.resources.attribute_values.update",
   permission: PERMISSIONS.ATTRIBUTES_EDIT,
-  agent: { revision: "required", batch: "forbidden" },
-  when: "Use when an app renames, recolours or reorders one attribute value; products that have it follow a rename.",
+  agent: { revision: "required" },
+  when: "Use when renaming, recolouring or reordering one attribute value; products that have it follow a rename.",
   method: "patch",
   path: "/attributes/{id}/values/{valueId}",
   tags: [TAG],
@@ -466,15 +457,15 @@ app.openapi(createRoute({
   const db = c.get("db");
   const { id, valueId } = c.req.valid("param");
   const { expectedRevision, ...patch } = c.req.valid("json");
-  await updateAttributeValueRow(db, id, valueId, patch, projectionRefresh(db), { expectedRevision });
-  return ok(c, { attributeValue: await readAttributeValueResource(db, id, valueId) });
+  const { value } = await updateAttributeValueRow(db, id, valueId, patch, projectionRefresh(db), { expectedRevision });
+  return ok(c, { attributeValue: attributeValueResource(value) });
 });
 
 app.openapi(createRoute({
   operationId: "dashboard.resources.attribute_values.delete",
   permission: PERMISSIONS.ATTRIBUTES_EDIT,
-  agent: { risk: "destructive", revision: "required", batch: "forbidden" },
-  when: "Use when an app deletes an attribute value, moving the products that have it to another value first.",
+  agent: { risk: "destructive", revision: "required" },
+  when: "Use when deleting an attribute value, moving the products that have it to another value first.",
   method: "delete",
   path: "/attributes/{id}/values/{valueId}",
   tags: [TAG],
@@ -540,7 +531,7 @@ const groupName = z.string().trim().min(1).max(ATTRIBUTE_GROUP_NAME_MAX_LENGTH);
 app.openapi(createRoute({
   operationId: "dashboard.resources.attribute_groups.list",
   permission: PERMISSIONS.ATTRIBUTES_VIEW,
-  when: "Use when an app syncs the spec table's attribute groups (Display, Processor) page by page.",
+  when: "Use when syncing the spec table's attribute groups (Display, Processor) page by page.",
   method: "get",
   path: "/attribute-groups",
   tags: [TAG],
@@ -570,7 +561,7 @@ const groupParams = z.object({ id: recordId });
 app.openapi(createRoute({
   operationId: "dashboard.resources.attribute_groups.get",
   permission: PERMISSIONS.ATTRIBUTES_VIEW,
-  when: "Use when an app reads one attribute group's name and order.",
+  when: "Use when reading one attribute group's name and order.",
   method: "get",
   path: "/attribute-groups/{id}",
   tags: [TAG],
@@ -583,8 +574,7 @@ app.openapi(createRoute({
 app.openapi(createRoute({
   operationId: "dashboard.resources.attribute_groups.create",
   permission: PERMISSIONS.ATTRIBUTES_CREATE,
-  agent: { batch: "forbidden" },
-  when: "Use when an app adds a section to the product spec table, such as Dimensions.",
+  when: "Use when adding a group that organises product spec attributes (for example Dimensions).",
   method: "post",
   path: "/attribute-groups",
   tags: [TAG],
@@ -598,15 +588,15 @@ app.openapi(createRoute({
   errors: [409],
 }), async (c) => {
   const db = c.get("db");
-  const result = await createAttributeGroup(db, c.req.valid("json"));
-  return created(c, { attributeGroup: await readAttributeGroupResource(db, result!.group.id) });
+  const { group } = await createAttributeGroup(db, c.req.valid("json"));
+  return created(c, { attributeGroup: attributeGroupResource(group) });
 });
 
 app.openapi(createRoute({
   operationId: "dashboard.resources.attribute_groups.update",
   permission: PERMISSIONS.ATTRIBUTES_EDIT,
-  agent: { revision: "required", batch: "forbidden" },
-  when: "Use when an app renames or reorders one attribute group at the revision it read.",
+  agent: { revision: "required" },
+  when: "Use when renaming or moving one product spec attribute group.",
   method: "patch",
   path: "/attribute-groups/{id}",
   tags: [TAG],
@@ -627,15 +617,15 @@ app.openapi(createRoute({
   const db = c.get("db");
   const { id } = c.req.valid("param");
   const { expectedRevision, ...patch } = c.req.valid("json");
-  await updateAttributeGroup(db, id, patch, { expectedRevision });
-  return ok(c, { attributeGroup: await readAttributeGroupResource(db, id) });
+  const { group } = await updateAttributeGroup(db, id, patch, { expectedRevision });
+  return ok(c, { attributeGroup: attributeGroupResource(group) });
 });
 
 app.openapi(createRoute({
   operationId: "dashboard.resources.attribute_groups.delete",
   permission: PERMISSIONS.ATTRIBUTES_DELETE,
-  agent: { risk: "destructive", revision: "required", batch: "forbidden" },
-  when: "Use when an app deletes an attribute group; its attributes become ungrouped.",
+  agent: { risk: "destructive", revision: "required" },
+  when: "Use when deleting an attribute group; its attributes become ungrouped.",
   method: "delete",
   path: "/attribute-groups/{id}",
   tags: [TAG],
@@ -657,6 +647,9 @@ const AttributeSetResource = z.object({
   revision: z.number().int().min(1).openapi({ description: "The revision of the category's own set (not the category's): send it as `expectedRevision` to set it; every change advances it." }),
   attributes: z.array(z.object({
     attributeId: z.string(),
+    name: z.string(),
+    valueType: z.enum(ATTRIBUTE_VALUE_TYPES),
+    unit: z.string().nullable(),
     sortOrder: z.number().int().openapi({ description: "Its place within the set it comes from." }),
     inheritedFromCategoryId: z.string().nullable().openapi({ description: "The ancestor category whose own set lists it; null for the category's own entries." }),
   })).openapi({
@@ -664,28 +657,13 @@ const AttributeSetResource = z.object({
   }),
 }).openapi("AttributeSetResource");
 
-type AttributeSetResourceData = z.infer<typeof AttributeSetResource>;
-
-async function readAttributeSetResource(db: Database, categoryId: string): Promise<AttributeSetResourceData> {
-  const set = await getCategoryAttributeSet(db, categoryId);
-  return {
-    categoryId: set.categoryId,
-    revision: set.revision,
-    attributes: set.attributes.map((entry) => ({
-      attributeId: entry.attributeId,
-      sortOrder: entry.sortOrder,
-      inheritedFromCategoryId: entry.inheritedFromCategoryId,
-    })),
-  };
-}
-
 const setEnvelope = successEnvelope(z.object({ attributeSet: AttributeSetResource }));
 const setParams = z.object({ categoryId: recordId });
 
 app.openapi(createRoute({
   operationId: "dashboard.resources.attribute_sets.get",
   permission: PERMISSIONS.ATTRIBUTES_VIEW,
-  when: "Use when an app reads which attributes describe a category's products, its own and inherited.",
+  when: "Use when asked which spec attributes apply to products of a category (its own set plus inherited).",
   method: "get",
   path: "/attribute-sets/{categoryId}",
   tags: [TAG],
@@ -693,13 +671,13 @@ app.openapi(createRoute({
   description: "The attributes that describe the category's products, its own and inherited, with the revision of its own set. A trashed category still answers.",
   request: { params: setParams },
   responses: { 200: jsonResponse("The attribute set", setEnvelope) },
-}), async (c) => ok(c, { attributeSet: await readAttributeSetResource(c.get("db"), c.req.valid("param").categoryId) }));
+}), async (c) => ok(c, { attributeSet: await getCategoryAttributeSet(c.get("db"), c.req.valid("param").categoryId) }));
 
 app.openapi(createRoute({
   operationId: "dashboard.resources.attribute_sets.set",
   permission: PERMISSIONS.ATTRIBUTES_EDIT,
-  agent: { revision: "required", batch: "forbidden" },
-  when: "Use when an app chooses which attributes a category's products are described by (replaces its own set).",
+  agent: { revision: "required" },
+  when: "Use when choosing which spec attributes a category's products show (replaces the category's own set).",
   method: "put",
   path: "/attribute-sets/{categoryId}",
   tags: [TAG],
@@ -722,8 +700,7 @@ app.openapi(createRoute({
   const db = c.get("db");
   const { categoryId } = c.req.valid("param");
   const { expectedRevision, attributes } = c.req.valid("json");
-  await replaceCategoryAttributeSet(db, categoryId, attributes, { expectedRevision });
-  return ok(c, { attributeSet: await readAttributeSetResource(db, categoryId) });
+  return ok(c, { attributeSet: await replaceCategoryAttributeSet(db, categoryId, attributes, { expectedRevision }) });
 });
 
 export { app as adminResourceAttributeRoutes };

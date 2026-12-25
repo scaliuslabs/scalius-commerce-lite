@@ -10,11 +10,11 @@ import { nanoid } from "nanoid";
 import { ConflictError, NotFoundError, ValidationError } from "@scalius/core/errors";
 
 import { jsonIdSet } from "./projection-refresh";
-import type { CreateAttributeGroupInput, UpdateAttributeGroupInput } from "./attributes.validation";
+import { attributeGroupColumns, type AttributeGroupRecord } from "./attribute-records";
 import {
-    assertRevisionCurrent,
     isRevisionGuardError,
     nextRevision,
+    refuseStaleRevision,
     rethrowRevisionConflict,
     revisionGuards,
 } from "./revisions";
@@ -23,25 +23,6 @@ import {
 export const MAX_ATTRIBUTE_GROUPS = 500;
 /** An expression index: every engine names it. */
 const GROUP_UNIQUE = ["attribute_groups_live_name_unique"];
-
-const groupColumns = {
-    id: attributeGroups.id,
-    name: attributeGroups.name,
-    sortOrder: attributeGroups.sortOrder,
-    revision: attributeGroups.revision,
-    createdAt: attributeGroups.createdAt,
-    updatedAt: attributeGroups.updatedAt,
-};
-
-/** A group as its writes return it. */
-export type AttributeGroupRow = {
-    id: string;
-    name: string;
-    sortOrder: number;
-    revision: number;
-    createdAt: Date;
-    updatedAt: Date;
-};
 
 async function assertGroupNameFree(db: Database, name: string, excludeId?: string): Promise<void> {
     const clash = await db
@@ -67,7 +48,12 @@ function rethrowGroupConflict(error: unknown, name: string | undefined): never {
 export async function listAttributeGroups(db: Database) {
     const groups = await db
         .select({
-            ...groupColumns,
+            id: attributeGroups.id,
+            name: attributeGroups.name,
+            sortOrder: attributeGroups.sortOrder,
+            revision: attributeGroups.revision,
+            createdAt: attributeGroups.createdAt,
+            updatedAt: attributeGroups.updatedAt,
             // Aliased and table-qualified: a single-table select renders its
             // columns unqualified, which the subquery would resolve to itself.
             attributeCount: sql<number>`(
@@ -84,7 +70,7 @@ export async function listAttributeGroups(db: Database) {
     return { groups: groups.map((group) => ({ ...group, attributeCount: Number(group.attributeCount) })) };
 }
 
-export async function createAttributeGroup(db: Database, input: CreateAttributeGroupInput) {
+export async function createAttributeGroup(db: Database, input: { name: string; sortOrder?: number }) {
     const name = input.name.trim();
     await assertGroupNameFree(db, name);
     const live = await db
@@ -102,8 +88,8 @@ export async function createAttributeGroup(db: Database, input: CreateAttributeG
                 name,
                 sortOrder: input.sortOrder ?? sql`(SELECT COALESCE(MAX(existing.sort_order) + 1, 0) FROM ${attributeGroups} AS existing WHERE existing.deleted_at IS NULL)`,
             })
-            .returning(groupColumns);
-        return { group: { ...group!, attributeCount: 0 } };
+            .returning(attributeGroupColumns);
+        return { group: group! };
     } catch (error) {
         rethrowGroupConflict(error, name);
     }
@@ -112,11 +98,10 @@ export async function createAttributeGroup(db: Database, input: CreateAttributeG
 export async function updateAttributeGroup(
     db: Database,
     groupId: string,
-    input: UpdateAttributeGroupInput,
+    input: { name?: string; sortOrder?: number },
     options: { expectedRevision?: number } = {},
 ) {
     const name = input.name?.trim();
-    await assertRevisionCurrent(db, "attribute_group", groupId, options.expectedRevision);
     if (name !== undefined) await assertGroupNameFree(db, name, groupId);
     let results: unknown[];
     try {
@@ -130,7 +115,7 @@ export async function updateAttributeGroup(
                     updatedAt: sql`unixepoch()`,
                 })
                 .where(and(eq(attributeGroups.id, groupId), isNull(attributeGroups.deletedAt)))
-                .returning(groupColumns),
+                .returning(attributeGroupColumns),
         ] as never) as unknown[];
     } catch (error) {
         if (isRevisionGuardError("attribute_group", error)) {
@@ -138,7 +123,7 @@ export async function updateAttributeGroup(
         }
         rethrowGroupConflict(error, name);
     }
-    const [group] = results.at(-1) as AttributeGroupRow[];
+    const [group] = results.at(-1) as AttributeGroupRecord[];
     if (!group) throw new NotFoundError("Attribute group not found");
     return { group };
 }
@@ -149,12 +134,12 @@ export async function updateAttributeGroup(
  */
 export async function trashAttributeGroup(db: Database, groupId: string, options: { expectedRevision?: number } = {}) {
     const group = await db
-        .select({ id: attributeGroups.id })
+        .select({ id: attributeGroups.id, revision: attributeGroups.revision })
         .from(attributeGroups)
         .where(and(eq(attributeGroups.id, groupId), isNull(attributeGroups.deletedAt)))
         .get();
     if (!group) throw new NotFoundError("Attribute group not found");
-    await assertRevisionCurrent(db, "attribute_group", groupId, options.expectedRevision);
+    refuseStaleRevision("attribute_group", group, options.expectedRevision);
     try {
         await safeBatch(db, [
             ...revisionGuards(db, "attribute_group", groupId, options.expectedRevision),

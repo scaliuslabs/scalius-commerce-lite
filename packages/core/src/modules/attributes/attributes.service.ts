@@ -30,6 +30,8 @@ import {
     defaultAttributeFacetDisplay,
     isAttributeFacetDisplayAllowed,
     parseAttributeNumber,
+    type AttributeFacetDisplay,
+    type AttributeValueType,
 } from "@scalius/shared/catalog-attributes";
 import { POINT_DECIMAL } from "@scalius/shared/number-text";
 import { readStoreCountry } from "../../utils/store-country";
@@ -37,18 +39,14 @@ import { canonicalAttributeNumberSql } from "../../utils/attribute-number-sql";
 import type { BatchItem } from "drizzle-orm/batch";
 
 import { insertWithDerivedHandle } from "../../utils/derived-handle";
-import {
-    isReservedAttributeSlug,
-    type CreateAttributeInput,
-    type UpdateAttributeInput,
-} from "./attributes.validation";
+import { isReservedAttributeSlug } from "./attributes.validation";
+import { attributeColumns, readAttributeRecords, type AttributeRecord } from "./attribute-records";
 import { encodeAttributeValue } from "./attribute-value-codec";
 import { attributeValueInsertStatement, readLiveAttributeDefinition } from "./attribute-definition";
 import { convertAttributeValueType } from "./attribute-types";
 import { numberDisplayWithUnitInForce } from "./number-display";
 import { assertLiveAttributeGroup } from "./attribute-groups";
 import {
-    createAttributeValueRow,
     newAttributeValueId,
     planAttributeValuePresets,
     readAttributePresetTexts,
@@ -60,13 +58,12 @@ import {
     productRevisionBumpStatement,
     type CatalogProjectionRefresh,
 } from "./projection-refresh";
-import { assertRevisionCurrent, isRevisionGuardError, nextRevision, rethrowRevisionConflict, revisionGuards } from "./revisions";
+import { isRevisionGuardError, nextRevision, refuseStaleRevision, rethrowRevisionConflict, revisionGuards } from "./revisions";
 import { filterNull } from "../../utils/in-json-array";
 
 type SQLiteBatchItem = BatchItem<"sqlite">;
 const MAX_ATTRIBUTE_BULK_IDS = 90;
 const MAX_ATTRIBUTE_PAGE_SIZE = 500;
-const MAX_ATTRIBUTE_AGENT_PAGE_SIZE = 50;
 const MAX_ATTRIBUTE_VALUE_LENGTH = 100;
 /** Preset values the legacy list returns per attribute as `options`. */
 const MAX_LISTED_OPTIONS = 500;
@@ -80,14 +77,6 @@ const typedDefinitionColumns = {
     keySpec: productAttributes.keySpec,
     highlight: productAttributes.highlight,
     facetDisplay: productAttributes.facetDisplay,
-};
-
-const attributeMutationColumns = {
-    id: productAttributes.id,
-    name: productAttributes.name,
-    slug: productAttributes.slug,
-    filterable: productAttributes.filterable,
-    ...typedDefinitionColumns,
 };
 
 async function findAttributeIdentityConflict(
@@ -121,10 +110,8 @@ async function findAttributeIdentityConflict(
     return rows.find((row) => row.deletedAt === null) ?? rows[0];
 }
 
-/** Live preset values per attribute (first 500 each, in order), for the legacy `options` field. */
-async function presetOptionsByAttribute(db: Database, attributeIds: string[]): Promise<Map<string, string[]>> {
-    const map = new Map<string, string[]>();
-    if (attributeIds.length === 0) return map;
+/** Live preset values per attribute (first 500 each, in order), for the list's `options` field. */
+function selectPresetOptions(db: Database, attributeIds: string[]) {
     const ranked = db
         .select({
             attributeId: attributeValues.attributeId,
@@ -140,18 +127,11 @@ async function presetOptionsByAttribute(db: Database, attributeIds: string[]): P
             sql`${attributeValues.attributeId} IN ${jsonIdSet(attributeIds)}`,
         ))
         .as("ranked_attribute_options");
-    const rows = await db
+    return db
         .select({ attributeId: ranked.attributeId, value: ranked.value })
         .from(ranked)
         .where(sql`${ranked.rank} <= ${MAX_LISTED_OPTIONS}`)
-        .orderBy(ranked.attributeId, sql`${ranked.rank}`)
-        .all();
-    for (const row of rows) {
-        const list = map.get(row.attributeId) ?? [];
-        list.push(row.value);
-        map.set(row.attributeId, list);
-    }
-    return map;
+        .orderBy(ranked.attributeId, sql`${ranked.rank}`);
 }
 
 // ─────────────────────────────────────────
@@ -213,19 +193,14 @@ export async function listAttributes(
     const combinedWhereClause =
         whereConditions.length > 0 ? and(...whereConditions) : undefined;
 
-    const totalResult = await db
-        .select({ count: count(productAttributes.id) })
-        .from(productAttributes)
-        .where(combinedWhereClause)
-        .get();
-
-    const total = totalResult?.count ?? 0;
-
     const ALLOWED_SORT_FIELDS = ["name", "slug", "filterable", "createdAt", "updatedAt", "sortOrder"] as const;
     type SortField = typeof ALLOWED_SORT_FIELDS[number];
     const safeSortField: SortField = ALLOWED_SORT_FIELDS.includes(sort as SortField) ? sort as SortField : "name";
     const sortColumn = productAttributes[safeSortField];
-    const attributes = await db
+    const [[totalResult], attributes] = await db.batch([db
+        .select({ count: count(productAttributes.id) })
+        .from(productAttributes)
+        .where(combinedWhereClause), db
         .select({
             id: productAttributes.id,
             name: productAttributes.name,
@@ -234,6 +209,7 @@ export async function listAttributes(
             createdAt: productAttributes.createdAt,
             updatedAt: productAttributes.updatedAt,
             deletedAt: productAttributes.deletedAt,
+            revision: productAttributes.revision,
             ...typedDefinitionColumns,
         })
         .from(productAttributes)
@@ -244,33 +220,26 @@ export async function listAttributes(
                 : desc(sortColumn),
         )
         .limit(limit)
-        .offset(offset);
+        .offset(offset)]);
+    const total = Number(totalResult?.count ?? 0);
 
     const attributeIds = attributes.map((attr) => attr.id);
-    const attributeIdsJson = JSON.stringify(attributeIds);
-    const valueCounts =
-        attributeIds.length > 0
-            ? await db
-                .select({
-                    attributeId: productAttributeValues.attributeId,
-                    valueCount: count(sql`DISTINCT ${productAttributeValues.value}`)
-                })
-                .from(productAttributeValues)
-                .where(sql`${productAttributeValues.attributeId} IN (
-                    SELECT CAST(value AS TEXT) FROM json_each(${attributeIdsJson})
-                )`)
-                .groupBy(productAttributeValues.attributeId)
-                .all()
-            : [];
-
-    const valueCountMap = new Map(
-        valueCounts.map((item) => [item.attributeId, item.valueCount]),
-    );
-
-    const presetOptions = await presetOptionsByAttribute(db, attributeIds);
+    const [valueCounts, presets] = attributeIds.length === 0 ? [[], []] : await db.batch([
+        db.select({
+            attributeId: productAttributeValues.attributeId,
+            valueCount: count(sql`DISTINCT ${productAttributeValues.value}`),
+        })
+            .from(productAttributeValues)
+            .where(sql`${productAttributeValues.attributeId} IN ${jsonIdSet(attributeIds)}`)
+            .groupBy(productAttributeValues.attributeId),
+        selectPresetOptions(db, attributeIds),
+    ]);
+    const valueCountMap = new Map(valueCounts.map((item) => [item.attributeId, item.valueCount]));
+    const valuesOf = new Map<string, string[]>(attributeIds.map((id) => [id, []]));
+    for (const row of presets) valuesOf.get(row.attributeId)!.push(row.value);
     const enrichedAttributes = attributes.map((attr) => ({
         ...attr,
-        options: presetOptions.get(attr.id) ?? [],
+        options: valuesOf.get(attr.id)!,
         valueCount: valueCountMap.get(attr.id) || 0
     }));
 
@@ -285,92 +254,43 @@ export async function listAttributes(
     };
 }
 
-/**
- * Compact attribute discovery for agent clients. The dashboard list retains
- * preset options for its editor, but those options can legitimately contain
- * 500 x 100-character values per row and therefore cannot be advertised as a
- * bounded structured agent response.
- */
-export async function listAttributeAgentSummaries(
-    db: Database,
-    options: {
-        page?: number;
-        limit?: number;
-        search?: string;
-        sort?: string;
-        order?: "asc" | "desc";
-        showTrashed?: boolean;
-        ids?: string[];
-    } = {},
-) {
-    const page = Math.max(1, Math.floor(options.page ?? 1));
-    const limit = Math.min(
-        MAX_ATTRIBUTE_AGENT_PAGE_SIZE,
-        Math.max(1, Math.floor(options.limit ?? 20)),
-    );
-    const conditions: SQL[] = [
-        options.showTrashed
-            ? sql`${productAttributes.deletedAt} IS NOT NULL`
-            : sql`${productAttributes.deletedAt} IS NULL`,
-    ];
-    const search = options.search?.trim();
-    if (search) {
-        conditions.push(or(
-            containsText(productAttributes.name, search),
-            containsText(productAttributes.slug, search),
-        )!);
-    }
-    if (options.ids !== undefined) {
-        const ids = normalizeAttributeIds(options.ids);
-        conditions.push(ids.length > 0
-            ? sql`${productAttributes.id} IN (
-                SELECT CAST(value AS TEXT) FROM json_each(${JSON.stringify(ids)})
-            )`
-            : sql`0 = 1`);
-    }
-    const where = and(...conditions);
-    const allowedSortFields = ["name", "slug", "filterable", "createdAt", "updatedAt", "sortOrder"] as const;
-    type SortField = typeof allowedSortFields[number];
-    const sort = allowedSortFields.includes(options.sort as SortField)
-        ? options.sort as SortField
-        : "name";
-    const sortColumn = productAttributes[sort];
-    const countRows = await db.select({ count: count(productAttributes.id) })
-        .from(productAttributes)
-        .where(where);
-    const attributes = await db
-        .select({
-            id: productAttributes.id,
-            name: productAttributes.name,
-            slug: productAttributes.slug,
-            filterable: productAttributes.filterable,
-            deletedAt: productAttributes.deletedAt,
-            ...typedDefinitionColumns,
-        })
-        .from(productAttributes)
-        .where(where)
-        .orderBy(options.order === "desc" ? desc(sortColumn) : asc(sortColumn))
-        .limit(limit)
-        .offset((page - 1) * limit);
-    const total = Number(countRows[0]?.count ?? 0);
-    return {
-        attributes,
-        pagination: { page, limit, total, totalPages: Math.ceil(total / limit) },
-    };
-}
-
 // ─────────────────────────────────────────
 // Mutations
 // ─────────────────────────────────────────
 
+/** Values kept once each, any case, in the order given. */
+function dedupeAttributeValues(values: readonly string[]): string[] {
+    const seen = new Set<string>();
+    return values.map((value) => value.trim()).filter((value) => {
+        const key = identityKey(value);
+        if (!key || seen.has(key)) return false;
+        seen.add(key);
+        return true;
+    });
+}
+
+/** An attribute's fields as a caller sends them; `values` is the whole list, in order. */
+interface AttributeInput {
+    name?: string;
+    slug?: string;
+    filterable?: boolean;
+    groupId?: string | null;
+    unit?: string | null;
+    sortOrder?: number;
+    keySpec?: boolean;
+    highlight?: boolean;
+    facetDisplay?: AttributeFacetDisplay;
+    values?: readonly string[];
+}
+
 export async function createAttribute(
     db: Database,
-    data: CreateAttributeInput,
-) {
+    data: AttributeInput & { name: string; valueType?: AttributeValueType },
+): Promise<{ attribute: AttributeRecord }> {
     const { name, slug } = data;
     const filterable = data.filterable ?? true;
     const valueType = data.valueType ?? "text";
-    const options = data.options ?? [];
+    const values = dedupeAttributeValues(data.values ?? []);
     if (slug && isReservedAttributeSlug(slug)) {
         throw new ValidationError("That slug is a storefront listing query key. Choose another.", { field: "slug" });
     }
@@ -381,8 +301,8 @@ export async function createAttribute(
     if (data.unit && valueType !== "number") {
         throw new ValidationError("Only number attributes have a unit.", { field: "unit" });
     }
-    if ((valueType === "number" || valueType === "boolean") && options.length > 0) {
-        throw new ValidationError("Number and yes/no attributes have no preset values.", { field: "options" });
+    if ((valueType === "number" || valueType === "boolean") && values.length > 0) {
+        throw new ValidationError("Number and yes/no attributes have no preset values.", { field: "values" });
     }
     await assertLiveAttributeGroup(db, data.groupId);
 
@@ -398,7 +318,7 @@ export async function createAttribute(
     }
 
     const newAttributeId = "attr_" + nanoid();
-    const presetRows = options.map((value, index) => ({ id: newAttributeValueId(), value, sortOrder: index }));
+    const presetRows = values.map((value, index) => ({ id: newAttributeValueId(), value, sortOrder: index }));
     const insertWithSlug = async (handle: string) => {
         const results = await safeBatch(db, [
             db
@@ -418,10 +338,10 @@ export async function createAttribute(
                     createdAt: sql`(cast(strftime('%s','now') as int))`,
                     updatedAt: sql`(cast(strftime('%s','now') as int))`
                 })
-                .returning(attributeMutationColumns),
+                .returning(attributeColumns),
             ...(presetRows.length > 0 ? [attributeValueInsertStatement(db, newAttributeId, presetRows)] : []),
         ] as never) as unknown[];
-        return results[0] as Array<Record<keyof typeof attributeMutationColumns, unknown>>;
+        return results[0] as AttributeRecord[];
     };
     const [insertedAttribute] = slug
         ? await insertWithSlug(slug)
@@ -439,40 +359,26 @@ export async function createAttribute(
         );
     if (!insertedAttribute) throw new Error("Attribute insert did not return a row");
 
-    return { attribute: insertedAttribute as AttributeMutationResult };
+    return { attribute: insertedAttribute };
 }
-
-export type AttributeMutationResult = {
-    id: string;
-    name: string;
-    slug: string;
-    filterable: boolean;
-    groupId: string | null;
-    valueType: "text" | "number" | "boolean" | "enum";
-    unit: string | null;
-    sortOrder: number;
-    keySpec: boolean;
-    highlight: boolean;
-    facetDisplay: "checkbox" | "range" | "swatch" | "search_list";
-};
 
 /**
  * Updates the definition. `valueType` is not editable here (see
  * `convertAttributeValueType`); unit and filter widget are checked against the
- * stored type. `options` replaces the value vocabulary (attribute_values):
+ * stored type. `values` replaces the value vocabulary (attribute_values):
  * enum values that products use cannot be removed, and renaming or reordering
  * an enum value rewrites its products in bounded batches with their refresh.
  */
 export async function updateAttribute(
     db: Database,
     id: string,
-    data: UpdateAttributeInput,
+    data: AttributeInput,
     refresh: CatalogProjectionRefresh,
     precondition: { expectedRevision?: number } = {},
 ) {
     const { expectedRevision } = precondition;
     const current = await readLiveAttributeDefinition(db, id);
-    await assertRevisionCurrent(db, "attribute", id, expectedRevision);
+    refuseStaleRevision("attribute", current, expectedRevision);
 
     if (data.slug && data.slug !== current.slug && isReservedAttributeSlug(data.slug)) {
         throw new ValidationError("That slug is a storefront listing query key. Choose another.", { field: "slug" });
@@ -499,14 +405,14 @@ export async function updateAttribute(
     }
     if (data.groupId !== undefined) await assertLiveAttributeGroup(db, data.groupId);
 
-    const { options, unit, ...rest } = data;
+    const { values, unit, ...rest } = data;
     // A number attribute's new unit is written by the conversion, after its values.
     const unitChange = current.valueType === "number" && unit !== undefined && (unit?.trim() || null) !== current.unit
         ? { unit: unit?.trim() || null }
         : null;
     const definition = unit === undefined || unitChange ? rest : { ...rest, unit };
-    const plan = options !== undefined
-        ? await planAttributeValuePresets(db, current, options ?? [])
+    const plan = values !== undefined
+        ? await planAttributeValuePresets(db, current, values)
         : undefined;
 
     let results: unknown[];
@@ -521,7 +427,7 @@ export async function updateAttribute(
                     updatedAt: sql`(cast(strftime('%s','now') as int))`
                 })
                 .where(and(eq(productAttributes.id, id), isNull(productAttributes.deletedAt)))
-                .returning(attributeMutationColumns),
+                .returning(attributeColumns),
             ...(plan?.statements ?? []),
         ] as never) as unknown[];
     } catch (error) {
@@ -530,7 +436,7 @@ export async function updateAttribute(
         }
         return rethrowRevisionConflict(db, "attribute", id, expectedRevision, error);
     }
-    const [updatedAttribute] = results[expectedRevision === undefined ? 0 : 1] as AttributeMutationResult[];
+    const [updatedAttribute] = results[expectedRevision === undefined ? 0 : 1] as AttributeRecord[];
     if (!updatedAttribute) throw new NotFoundError("Attribute not found");
 
     if (plan && plan.changedEnumValueIds.length > 0) {
@@ -544,7 +450,8 @@ export async function updateAttribute(
     // unit reads no value.
     if (unitChange) {
         await convertAttributeValueType(db, { attributeId: id, valueType: "number", unit: unitChange.unit }, refresh);
-        return { attribute: { ...updatedAttribute, unit: unitChange.unit } };
+        const [converted] = await readAttributeRecords(db, [id]);
+        return { attribute: converted ?? updatedAttribute };
     }
 
     return { attribute: updatedAttribute };
@@ -563,15 +470,17 @@ async function assertAttributesDeletable(
     db: Database,
     ids: string[],
     permanent: boolean,
+    expectedRevision: number | undefined,
 ): Promise<void> {
     const existing = await db
-        .select({ id: productAttributes.id, deletedAt: productAttributes.deletedAt })
+        .select({ id: productAttributes.id, deletedAt: productAttributes.deletedAt, revision: productAttributes.revision })
         .from(productAttributes)
         .where(inArray(productAttributes.id, ids));
 
     if (existing.length !== ids.length) {
         throw new NotFoundError("One or more attributes no longer exist. Refresh and try again.");
     }
+    refuseStaleRevision("attribute", existing[0]!, expectedRevision);
     if (permanent && existing.some((attribute) => attribute.deletedAt === null)) {
         throw new ConflictError("Move attributes to trash before permanently deleting them.");
     }
@@ -630,14 +539,12 @@ async function deleteAttributes(
     rawIds: string[],
     permanent: boolean,
     expectedRevision?: number,
-): Promise<void> {
+): Promise<AttributeRecord[]> {
     const ids = normalizeAttributeIds(rawIds);
-    if (ids.length === 0) return;
+    if (ids.length === 0) return [];
     // A revision names one attribute.
     const claimed = expectedRevision !== undefined && ids.length === 1 ? ids[0]! : null;
-    if (claimed) await assertRevisionCurrent(db, "attribute", claimed, expectedRevision);
-
-    await assertAttributesDeletable(db, ids, permanent);
+    await assertAttributesDeletable(db, ids, permanent, claimed ? expectedRevision : undefined);
 
     // A permanent delete removes the product values, then the value
     // vocabulary (product values name it ON DELETE RESTRICT), then the
@@ -656,15 +563,17 @@ async function deleteAttributes(
             db
                 .update(productAttributes)
                 .set({ deletedAt: sql`unixepoch()`, updatedAt: sql`unixepoch()`, revision: nextRevision("attribute") })
-                .where(inArray(productAttributes.id, ids)),
+                .where(inArray(productAttributes.id, ids))
+                .returning(attributeColumns),
         ];
 
     try {
-        await safeBatch(db, [
+        const results = await safeBatch(db, [
             ...(claimed ? revisionGuards(db, "attribute", claimed, expectedRevision) : []),
             attributeDeleteGuard(db, ids, permanent),
             ...writes,
-        ] as never);
+        ] as never) as unknown[];
+        return permanent ? [] : results.at(-1) as AttributeRecord[];
     } catch (error) {
         if (claimed && isRevisionGuardError("attribute", error)) {
             await rethrowRevisionConflict(db, "attribute", claimed, expectedRevision, error);
@@ -680,7 +589,9 @@ async function deleteAttributes(
 
 /** Moves the attribute to the trash (refused while product values use it); `expectedRevision` guards it. */
 export async function deleteAttribute(db: Database, id: string, options: { expectedRevision?: number } = {}) {
-    await deleteAttributes(db, [id], false, options.expectedRevision);
+    const [attribute] = await deleteAttributes(db, [id], false, options.expectedRevision);
+    if (!attribute) throw new NotFoundError("Attribute not found");
+    return attribute;
 }
 
 export async function permanentlyDeleteAttribute(db: Database, id: string) {
@@ -693,7 +604,9 @@ async function permanentlyDeleteAttributes(db: Database, ids: string[]): Promise
 
 /** Brings the attribute back from the trash; `expectedRevision` guards it. */
 export async function restoreAttribute(db: Database, id: string, options: { expectedRevision?: number } = {}) {
-    await restoreAttributes(db, [id], options.expectedRevision);
+    const [attribute] = await restoreAttributes(db, [id], options.expectedRevision);
+    if (!attribute) throw new NotFoundError("Attribute not found");
+    return attribute;
 }
 
 export async function bulkDeleteAttributes(db: Database, ids: string[], permanent = false) {
@@ -727,11 +640,10 @@ function attributeRestoreGuard(db: Database, ids: string[]): SQLiteBatchItem {
     `, "attribute_restore_conflict");
 }
 
-async function restoreAttributes(db: Database, rawIds: string[], expectedRevision?: number): Promise<void> {
+async function restoreAttributes(db: Database, rawIds: string[], expectedRevision?: number): Promise<AttributeRecord[]> {
     const ids = normalizeAttributeIds(rawIds);
-    if (ids.length === 0) return;
+    if (ids.length === 0) return [];
     const claimed = expectedRevision !== undefined && ids.length === 1 ? ids[0]! : null;
-    if (claimed) await assertRevisionCurrent(db, "attribute", claimed, expectedRevision);
 
     const attributes = await db
         .select({
@@ -739,6 +651,7 @@ async function restoreAttributes(db: Database, rawIds: string[], expectedRevisio
             name: productAttributes.name,
             slug: productAttributes.slug,
             deletedAt: productAttributes.deletedAt,
+            revision: productAttributes.revision,
         })
         .from(productAttributes)
         .where(inArray(productAttributes.id, ids));
@@ -746,6 +659,7 @@ async function restoreAttributes(db: Database, rawIds: string[], expectedRevisio
     if (attributes.length !== ids.length) {
         throw new NotFoundError("One or more attributes no longer exist. Refresh and try again.");
     }
+    if (claimed) refuseStaleRevision("attribute", attributes[0]!, expectedRevision);
     if (attributes.some((attribute) => attribute.deletedAt === null)) {
         throw new ConflictError("Restore only attributes that are in trash. Refresh and try again.");
     }
@@ -794,14 +708,16 @@ async function restoreAttributes(db: Database, rawIds: string[], expectedRevisio
         .where(and(
             inArray(productAttributes.id, ids),
             sql`${productAttributes.deletedAt} IS NOT NULL`,
-        ));
+        ))
+        .returning(attributeColumns);
 
     try {
-        await safeBatch(db, [
+        const results = await safeBatch(db, [
             ...(claimed ? revisionGuards(db, "attribute", claimed, expectedRevision) : []),
             attributeRestoreGuard(db, ids),
             write,
-        ] as never);
+        ] as never) as unknown[];
+        return results.at(-1) as AttributeRecord[];
     } catch (error) {
         if (claimed && isRevisionGuardError("attribute", error)) {
             await rethrowRevisionConflict(db, "attribute", claimed, expectedRevision, error);
@@ -820,19 +736,6 @@ async function restoreAttributes(db: Database, rawIds: string[], expectedRevisio
 // ─────────────────────────────────────────
 
 const ATTRIBUTE_VALUE_PAGE_LIMIT = 100;
-
-function dedupeAttributeOptions(options: string[]): string[] {
-    const uniqueOptions: string[] = [];
-    const seenKeys = new Set<string>();
-    for (const option of options) {
-        const normalizedOption = option.trim();
-        const key = identityKey(normalizedOption);
-        if (!key || seenKeys.has(key)) continue;
-        seenKeys.add(key);
-        uniqueOptions.push(normalizedOption);
-    }
-    return uniqueOptions;
-}
 
 function normalizeAttributeValue(value: string): string {
     const normalizedValue = value.trim();
@@ -893,7 +796,7 @@ export async function listAttributeValues(
 
     const offset = (page - 1) * limit;
     // Presets are the attribute's live attribute_values rows, in their order.
-    const attrOptions = dedupeAttributeOptions(await readAttributePresetTexts(db, attributeId));
+    const attrOptions = dedupeAttributeValues(await readAttributePresetTexts(db, attributeId));
     const attrOptionKeys = new Set(attrOptions.map(identityKey));
 
     // Build WHERE conditions for DB-level filtering
@@ -1062,15 +965,6 @@ export async function listAttributeValues(
     };
 }
 
-
-/** Adds a preset (text) or a value (enum) to the attribute's vocabulary. */
-export async function addAttributeValue(
-    db: Database,
-    attributeId: string,
-    value: string,
-) {
-    await createAttributeValueRow(db, attributeId, { value: normalizeAttributeValue(value) });
-}
 
 /** A live vocabulary row of the attribute with this normalised text. */
 async function findPresetRow(db: Database, attributeId: string, value: string) {
