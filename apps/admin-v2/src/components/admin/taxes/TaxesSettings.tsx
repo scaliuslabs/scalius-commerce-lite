@@ -22,6 +22,7 @@ import { SYSTEM_TAX_PROVIDER_ID } from "@scalius/shared/plugins/providers/kinds"
 import { Button } from "~/components/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "~/components/ui/dialog";
 import { Input } from "~/components/ui/input";
+import { NumberTextInput } from "~/components/ui/number-input";
 import { SearchableSelect } from "~/components/ui/searchable-select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "~/components/ui/table";
 import { EMPTY_LOCATION, LocationPicker, type LocationValue } from "~/components/admin/location/LocationPicker";
@@ -561,10 +562,10 @@ export function TryItRow({ config }: { config: TaxConfigurationPayload }) {
         <div className="space-y-4">
           <FieldRow>
             <Field id={TRY_IT_IDS.price} label={t("price")} error={shownProblem("price") ? t(shownProblem("price")!) : undefined} onBlur={() => leave("price")}>
-              <Input id={TRY_IT_IDS.price} type="number" min="0" step="0.01" inputMode="decimal" value={price} onChange={(event) => setPrice(event.target.value)} />
+              <NumberTextInput id={TRY_IT_IDS.price} value={price} onValueChange={setPrice} />
             </Field>
             <Field id={TRY_IT_IDS.delivery} label={t("deliveryCharge")} error={shownProblem("delivery") ? t(shownProblem("delivery")!) : undefined} onBlur={() => leave("delivery")}>
-              <Input id={TRY_IT_IDS.delivery} type="number" min="0" step="0.01" inputMode="decimal" value={delivery} onChange={(event) => setDelivery(event.target.value)} />
+              <NumberTextInput id={TRY_IT_IDS.delivery} value={delivery} onValueChange={setDelivery} />
             </Field>
           </FieldRow>
           <SettingsField id="tax-try-group" label={t("rateGroup")}>

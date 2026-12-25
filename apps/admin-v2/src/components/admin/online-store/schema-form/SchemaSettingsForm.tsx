@@ -269,17 +269,12 @@ function NumberSetting({ id, label, help, error, value, spec, onChange }: {
           <Label htmlFor={id}>{label}</Label>
           {/* The exact value can be typed too; the slider shows its range. */}
           {/* eslint-disable-next-line no-restricted-syntax -- a range: its typed value sits on the label line, as in Shopify's theme editor */}
-          <Input
-            type="number"
-            inputMode="numeric"
+          <NumberInput
+            integer={spec.int}
             aria-label={label}
-            min={spec.min}
-            max={spec.max}
-            step={spec.int ? 1 : "any"}
             value={number}
-            onChange={(event) => {
-              const next = Number(event.target.value);
-              if (event.target.value !== "" && Number.isFinite(next)) onChange(clamp(next));
+            onValueChange={(next) => {
+              if (next !== null && Number.isFinite(next)) onChange(clamp(next));
             }}
             className="w-20"
           />

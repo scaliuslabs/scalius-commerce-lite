@@ -11,6 +11,8 @@
 import { z } from "zod";
 import { normalizeProductOptionIdentity } from "./product-options";
 import { OPTION_FACET_KEY_PREFIX } from "./catalog-filter-keys";
+import { DEFAULT_STORE_REGION } from "./locale-format";
+import { numberStyle, readNumber, type NumberStyle } from "./number-text";
 
 export const ATTRIBUTE_VALUE_TYPES = ["text", "number", "boolean", "enum"] as const;
 export type AttributeValueType = (typeof ATTRIBUTE_VALUE_TYPES)[number];
@@ -85,12 +87,23 @@ export function canonicalAttributeNumber(value: number): string {
   return `${sign}${magnitude / million}${decimals}`;
 }
 
-/** A merchant-typed number ("15.6", "1,000", "2.4") or null when it is not one. */
-export function parseAttributeNumber(input: string): number | null {
-  const text = input.trim().replace(/,/g, "");
-  if (!/^-?(?:\d+(?:\.\d+)?|\.\d+)$/.test(text)) return null;
-  const value = Number(text);
-  return Number.isFinite(value) && Math.abs(value) < 1e12 ? value : null;
+/**
+ * What marks in a specification's number mean in a store: a point is always
+ * the decimal mark, because a stored value ("1.125 kg") is shown and sent back
+ * as it is; a comma means what it means in the store's country.
+ */
+export function attributeNumberStyle(country: string | null): NumberStyle {
+  return { point: "decimal", comma: numberStyle("en", country ?? DEFAULT_STORE_REGION).comma };
+}
+
+/**
+ * The number in a specification's text, or null when it is not one, or could be
+ * two. `style`: the store's for what a person typed (`attributeNumberStyle`),
+ * `POINT_DECIMAL` for stored text and links.
+ */
+export function parseAttributeNumber(input: string, style: NumberStyle): number | null {
+  const value = readNumber(input, style);
+  return value !== null && Math.abs(value) < 1e12 ? value : null;
 }
 
 /** The stored columns of one product attribute value. */

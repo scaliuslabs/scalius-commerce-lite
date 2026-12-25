@@ -17,7 +17,24 @@ const classRule = (pattern, message) => [
   { selector: `${CLASS_SITES} TemplateElement[value.raw=/${pattern}/]`, message },
 ];
 
+// One reader for every typed number (F4): only it knows that "12,50" is 12.5 in Germany and 1250 nowhere.
+const numberReaderRules = [
+  {
+    // A comma in the pattern, not one of a count such as {1,8}.
+    selector: "CallExpression[callee.property.name=/^replace(All)?$/][arguments.1.value='']:matches([arguments.0.value=','], [arguments.0.regex.pattern=/^(?!.*[{][0-9]*,).*,/])",
+    message: "Removing commas reads 12,50 as 1250: use NumberInput, MoneyInput or NumberTextInput, or parseLocaleNumber for text (DESIGN.md F4).",
+  },
+];
+const numberFieldRules = [
+  {
+    selector: ":matches(JSXAttribute[name.name='type'] > Literal[value='number'], JSXAttribute[name.name='inputMode'] > Literal[value='decimal'])",
+    message: "A typed number has one reader: use NumberInput, NumberTextInput, MoneyInput or PercentInput (DESIGN.md F4).",
+  },
+];
+
 const designRules = [
+  ...numberReaderRules,
+  ...numberFieldRules,
   ...classRule(`(^|\\s)container(\\s|$)`, "Use explicit w-full max-w-* sizing instead of container; dashboard widths have one authority."),
   {
     selector: ":matches(Identifier, JSXIdentifier)[name='NativeSelect']",
@@ -184,6 +201,11 @@ export default [
     rules: {
       "no-restricted-syntax": ["error", ...designRules, ...fieldRules, ...buttonRules],
     },
+  },
+  {
+    files: ["src/**/*.ts"],
+    ignores: ["src/**/*.test.ts"],
+    rules: { "no-restricted-syntax": ["error", ...numberReaderRules] },
   },
   {
     files: ["src/**/*.{ts,tsx}"],

@@ -21,6 +21,7 @@ import { SYSTEM_TAX_PROVIDER_ID } from "@scalius/shared/plugins/providers/kinds"
 import { StatusBadge } from "~/components/admin/resource/StatusBadge";
 import { Button } from "~/components/ui/button";
 import { Input } from "~/components/ui/input";
+import { NumberTextInput } from "~/components/ui/number-input";
 import { SearchableSelect } from "~/components/ui/searchable-select";
 import { useMessages } from "~/i18n";
 import { settingsMessages, settingsNavMessages } from "~/i18n/settings";
@@ -214,14 +215,13 @@ function RateForm({ rate, country, regions, config }: {
           label={t("ratePercent")}
           error={draft.percent.trim() && rateBps === null ? t("percentInvalid") : undefined}
         >
-          <Input
+          <NumberTextInput
             id="tax-rate-percent"
-            inputMode="decimal"
             suffix="%"
             value={draft.percent}
             placeholder="15"
             aria-describedby="tax-rate-percent-note"
-            onChange={(event) => set("percent", event.target.value)}
+            onValueChange={(percent) => set("percent", percent)}
           />
         </SettingsField>
       </FieldRow>
@@ -258,13 +258,13 @@ function RateForm({ rate, country, regions, config }: {
         help={t("orderHelp")}
         error={priority === null ? t("orderInvalid") : undefined}
       >
-        <Input
+        <NumberTextInput
           id="tax-rate-order"
-          inputMode="numeric"
+          integer
           className="sm:w-32"
           value={draft.priority}
           aria-describedby="tax-rate-order-note"
-          onChange={(event) => set("priority", event.target.value)}
+          onValueChange={(priority) => set("priority", priority)}
         />
       </SettingsField>
       <CheckRow label={t("compound")} checked={draft.isCompound} onCheckedChange={(on) => set("isCompound", on)} />
