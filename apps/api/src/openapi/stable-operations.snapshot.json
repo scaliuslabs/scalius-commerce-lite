@@ -13101,10 +13101,10 @@
        "type": "string",
        "maxLength": 254,
        "format": "email",
-       "description": "The customer's email, matched whole. Needs read_customer_emails."
+       "description": "The customer's email, matched whole; an account that did not prove it is left out, since it may be somebody else's. Needs read_customer_emails."
       },
       "required": false,
-      "description": "The customer's email, matched whole. Needs read_customer_emails.",
+      "description": "The customer's email, matched whole; an account that did not prove it is left out, since it may be somebody else's. Needs read_customer_emails.",
       "name": "email",
       "in": "query"
      },
@@ -13112,10 +13112,10 @@
       "schema": {
        "type": "string",
        "pattern": "^\\+[1-9]\\d{6,14}$",
-       "description": "The customer's phone in E.164, matched whole. Needs read_customer_phones."
+       "description": "The customer's phone in E.164, matched whole; an account that did not prove it is left out, since it may be somebody else's. Needs read_customer_phones."
       },
       "required": false,
-      "description": "The customer's phone in E.164, matched whole. Needs read_customer_phones.",
+      "description": "The customer's phone in E.164, matched whole; an account that did not prove it is left out, since it may be somebody else's. Needs read_customer_phones.",
       "name": "phone",
       "in": "query"
      },
