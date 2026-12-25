@@ -10,7 +10,8 @@ import { InventoryPool } from "@scalius/database/schema";
 import { readStoreCurrency } from "@scalius/core/modules/markets";
 import { translationScope } from "@scalius/core/modules/translations";
 import { readStoreOriginCountry } from "@scalius/core/modules/tax";
-import { getActivePaymentMethods } from "@scalius/core/modules/payments";
+import { storeOffersPickup } from "@scalius/core/modules/delivery";
+import { getCheckoutPaymentRules } from "@scalius/core/modules/payments";
 import {
   buyerUiCartLines,
   checkoutLineInputs,
@@ -23,8 +24,9 @@ import {
   presentStorefrontDeliveryPreflight,
   offeredDeferredMethods,
   paymentCountryIsStore,
+  checkoutFlowInCurrency,
+  payableMethods,
   paymentCountryOf,
-  resolveCartPaymentMethods,
   resolveDeferredPaymentEligibility,
   storefrontLinePropertiesHashes,
   summarizeStorefrontCartFulfilment,
@@ -39,6 +41,8 @@ import { getCredentialEncryptionKey } from "../../utils/encryption-key";
 import {
   addOnTotalsSchema,
   allowedPaymentMethodsSchema,
+  noPaymentMethodSchema,
+  presentNoPaymentMethod,
   appLineInputViewSchema,
   deliveryMethodKindSchema,
   fulfillmentKindSchema,
@@ -65,7 +69,7 @@ import type { Database } from "@scalius/database/client";
 import type { StorefrontGiftCardIssue } from "@scalius/core/modules/orders";
 import { readQuotePhone } from "@scalius/core/utils/store-country";
 import { shopPresentment, type PresentmentMoney } from "@scalius/shared/presentment";
-import { DELIVERY_HIERARCHY_COUNTRY } from "@scalius/shared/markets";
+import { DELIVERY_HIERARCHY_COUNTRY, normalizeMarketCountry } from "@scalius/shared/markets";
 
 
 /**
@@ -246,6 +250,7 @@ export const cartValidationResponseSchema = z.object({
             /** Some line ships to an address (a delivery method was chosen for physical lines). */
             requiresShipping: z.boolean(),
             allowedPaymentMethods: allowedPaymentMethodsSchema,
+            noPaymentMethod: noPaymentMethodSchema,
             /** Applied gift cards that can no longer pay (the tax quote prices the ones that can). */
             giftCardIssues: z.array(giftCardIssueSchema),
             /** Answered when the request sent `discountCodes`. */
@@ -313,13 +318,13 @@ export async function validateContextCart(
   if (call.buyerRequest) await enforceCheckoutPreparationLimit(c.env, call.buyerRequest);
   // The apps' checkout functions ride the first read wave: none, no app work.
   const encryptionKey = getCredentialEncryptionKey(c.env as Record<string, unknown>);
-  const [currency, builtInPaymentMethods, registrations] = await Promise.all([
+  const [currency, paymentRules, registrations] = await Promise.all([
     readStoreCurrency(db),
-    getActivePaymentMethods(db, encryptionKey),
+    getCheckoutPaymentRules(db, encryptionKey),
     listActiveCheckoutRegistrations(db),
   ]);
   // App payment methods join only when an app provides payment (then one more read).
-  const { providers: paymentProviders, paymentMethods } = await checkoutPaymentMethods(c, registrations, builtInPaymentMethods, encryptionKey);
+  const { providers: paymentProviders, paymentMethods } = await checkoutPaymentMethods(c, registrations, paymentRules.methods, encryptionKey);
   const apps = createCheckoutAppFunctions({
     env: c.env,
     // The buyer's language: every app word and function run speaks it.
@@ -437,8 +442,9 @@ export async function validateContextCart(
   // pay-later method) is listed for the signed-in buyer it may reach, as the
   // quote lists it, so a cart of keys the buyer pays by invoice is never
   // refused here (read only when such a method is enabled and a buyer is signed in).
-  const allowedPaymentMethods = async (
+  const payment = async (
     fulfilment: StorefrontCartFulfilmentSummary,
+    /** Where a cart that ships goes; null while it is not known. */
     deliveryCountryCode: string | null,
   ) => {
     const [storeCountry, deferred] = await Promise.all([
@@ -455,16 +461,26 @@ export async function validateContextCart(
         }))
         : null,
     ]);
-    return resolveCartPaymentMethods(
-      paymentMethods.enabledMethods,
-      fulfilment,
-      paymentCountryOf(fulfilment, deliveryCountryCode, storeCountry),
-      paymentProviders,
-      money.currencyCode,
-      deferred ? offeredDeferredMethods(deferred) : undefined,
-    );
+    const { methods, none } = payableMethods(paymentMethods.enabledMethods, {
+      flow: checkoutFlowInCurrency(paymentRules.settings, money.currencyCode, currency.code),
+      currencyCode: money.currencyCode,
+      cashFits: fulfilment.allowsCashOnDelivery,
+      paymentCountryCode: paymentCountryOf(fulfilment, deliveryCountryCode, storeCountry) ?? deliveryCountryCode,
+      deferredOffered: deferred ? offeredDeferredMethods(deferred) : undefined,
+      // The total waits for delivery and tax: the quote judges amounts.
+      due: null,
+    }, paymentProviders);
+    return { allowedPaymentMethods: methods, noPaymentMethod: none ? presentNoPaymentMethod(none, money.decimalPlaces) : null };
   };
   const cartOnly = summarizeStorefrontCartFulfilment(result, null);
+  // Before an address: a cart that ships goes to the country chosen, unless it may be collected. Read
+  // only where that country rules a method out (cash on delivery abroad), so the cart says it at once.
+  const chosenCountry = cartOnly.requiresDeliveryMethod ? normalizeMarketCountry(data.shippingCountryCode) : null;
+  const deliveredTo = async () => chosenCountry !== null
+    && paymentMethods.enabledMethods.some((method) => paymentProviders.countryIssue(method, chosenCountry) !== null)
+    && !await storeOffersPickup(db)
+    ? chosenCountry
+    : null;
   // The applied codes' effect, when asked: this check's own cart, delivery and buyer price it.
   const discountFor = async (delivery: Parameters<typeof priceCartDiscount>[1]["delivery"]) => data.discountCodes
     ? priceCartDiscount(db, {
@@ -495,7 +511,7 @@ export async function validateContextCart(
       ...presentCart(cartOnly, propertiesHashes),
       valid: cartValid && ruleErrors.length === 0,
       ruleErrors,
-      allowedPaymentMethods: await allowedPaymentMethods(cartOnly, null),
+      ...await payment(cartOnly, await deliveredTo()),
       giftCardIssues,
       ...(discount ? { discount } : {}),
     };
@@ -531,7 +547,7 @@ export async function validateContextCart(
     ...presentCart(delivery.fulfilment, propertiesHashes),
     valid: cartValid && ruleErrors.length === 0,
     ruleErrors,
-    allowedPaymentMethods: await allowedPaymentMethods(delivery.fulfilment, delivery.address?.countryCode ?? null),
+    ...await payment(delivery.fulfilment, delivery.address?.countryCode ?? null),
     giftCardIssues,
     ...(discount ? { discount } : {}),
     ...(delivery.kind && delivery.shippingMethod

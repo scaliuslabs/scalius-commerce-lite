@@ -532,7 +532,7 @@ await ctx.jobs.cancel({ name: "payment_reminder", key: `payment-reminder:${order
 
 ## Cron
 
-A schedule has five fields and runs in the store's time zone. The platform checks schedules every 15 minutes at standard capacity and about every 23 minutes at small capacity. A slot runs once and never overlaps the job's previous run. After downtime only the latest missed slot runs, within 24 hours. Use `scheduledAt`, not the clock, for time windows.
+A schedule has five fields and runs in the store's time zone. The platform checks schedules every 15 minutes at standard capacity and about every 20 minutes at small capacity. A slot runs once and never overlaps the job's previous run. After downtime only the latest missed slot runs, within 24 hours. Use `scheduledAt`, not the clock, for time windows.
 
 ## Events
 

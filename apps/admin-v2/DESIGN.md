@@ -246,7 +246,7 @@ Harness hooks. Shared components carry these `data-slot` names; the harness sele
 | F1 | One `Field` primitive (`components/ui/field.tsx`): label, control, help, error. Never write a local `Field`, a label stack with `space-y-*`, or a bare `<Label>` beside a control. | lint (`fieldRules` in `eslint.config.js`) → no `*Field` function outside `components/ui` that renders a `Label` with a text control; no `Label` directly inside a `space-y-*` parent; no `Label` followed by a sibling text control |
 | F2 | The label is above the control, sentence case, 1–3 words, `text-body font-medium`. A single checkbox or switch puts its label after the control on the same line. | review |
 | F3 | Units and currency are a prefix or suffix inside the control (`৳`, `g`, `%`), never in the label ("Price (৳)"). | harness → no visible `label` text matches `/\(.{1,3}\)$/` |
-| F4 | Money, quantities, weights and percentages use `MoneyInput`/`NumberInput`: tabular digits, a fixed width (`w-40`, `w-32` for quantities) in dense rows, full column width in forms. | review |
+| F4 | Money, quantities, weights and percentages use `MoneyInput`/`NumberInput` (`NumberTextInput` when the form keeps text): one reader that knows the store's decimal mark, tabular digits, a fixed width (`w-40`, `w-32` for quantities) in dense rows, full column width in forms. No `type="number"`, no removing of commas. | lint |
 | F5 | Codes (SKU, barcode, order number, tracking) are `font-mono` in fields and subtitles, never bold. | review |
 | F6 | Placeholder shows an example, never the label or an instruction. | review |
 | F7 | Optional fields say "(optional)" in the label; required fields have no star. | review |

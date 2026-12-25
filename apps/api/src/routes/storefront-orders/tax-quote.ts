@@ -37,8 +37,10 @@ import {
     NO_DEFERRED_ELIGIBILITY,
     offeredDeferredMethods,
     resolveAppPaymentMethods,
+    checkoutFlowInCurrency,
+    orderDue,
+    payableMethods,
     paymentCountryOf,
-    resolveCartPaymentMethods,
     resolveDeferredPaymentEligibility,
     storefrontLinePropertiesHashes,
     validateStorefrontDeliveryPreflight,
@@ -52,11 +54,13 @@ import { GIFT_CARD_PAYMENT_METHOD } from "@scalius/core/modules/gift-cards";
 import { readMasterSecret } from "@scalius/shared/runtime-secrets";
 import { workerCacheHint } from "@scalius/shared/worker-cache-hint";
 import { requestCourierProviders } from "../../plugins/providers/courier";
-import { getActivePaymentMethods } from "@scalius/core/modules/payments";
+import { getCheckoutPaymentRules } from "@scalius/core/modules/payments";
 import { getCredentialEncryptionKey } from "../../utils/encryption-key";
 import {
     addOnTotalsSchema,
     allowedPaymentMethodsSchema,
+    noPaymentMethodSchema,
+    presentNoPaymentMethod,
     deliveryMethodKindSchema,
     fulfillmentTypeSchema,
     cartInputBudget,
@@ -131,6 +135,16 @@ const taxQuoteResponseSchema = z.object({
   allowedPaymentMethods: allowedPaymentMethodsSchema.openapi({
     description: "Payment methods for the amount due. Exactly [\"gift_card\"] when gift cards cover the whole order; cash on delivery only when something is shipped, collected or performed, and only for a delivery to a country it serves (Bangladesh).",
   }),
+  due: z.object({
+    type: z.enum(["full", "deposit", "balance"]),
+    nowMinor: z.number().int().nonnegative(),
+    now: z.number().nonnegative(),
+    onDeliveryMinor: z.number().int().nonnegative(),
+    onDelivery: z.number().nonnegative(),
+  }).openapi({
+    description: "What an online payment started now charges, in the quote's currency: the whole order (`full`), the store's advance (`deposit`, the rest `onDelivery` in cash) or what gift cards left (`balance`). The order and its payment ask exactly this.",
+  }),
+  noPaymentMethod: noPaymentMethodSchema,
   discounts: z.array(quotedDiscountLineSchema).openapi({
     description: "One line per applied discount (automatic and code), with its own amount.",
   }),
@@ -250,9 +264,9 @@ export async function quoteContextCheckout(
   // beside the signed-in buyer: their per-customer limits, their segments for
   // segment-limited promotions (automatic ones need no code) and apps' facts.
   const encryptionKey = getCredentialEncryptionKey(c.env as Record<string, unknown>);
-  const [currency, builtInPaymentMethods, registrations, sessionCustomer] = await Promise.all([
+  const [currency, paymentRules, registrations, sessionCustomer] = await Promise.all([
     readStoreCurrency(db),
-    getActivePaymentMethods(db, encryptionKey),
+    getCheckoutPaymentRules(db, encryptionKey),
     listActiveCheckoutRegistrations(db),
     sessionCustomerOf(c, call),
   ]);
@@ -269,7 +283,7 @@ export async function quoteContextCheckout(
   });
   const attributes = validateCheckoutAttributes(apps, data.attributes);
   // App payment methods join only when an app provides payment (then one more read).
-  const { providers: paymentProviders, paymentMethods } = await checkoutPaymentMethods(c, registrations, builtInPaymentMethods, encryptionKey);
+  const { providers: paymentProviders, paymentMethods } = await checkoutPaymentMethods(c, registrations, paymentRules.methods, encryptionKey);
   const appContext = {
     attributes,
     channel: call.channel,
@@ -384,20 +398,24 @@ export async function quoteContextCheckout(
       customerId: sessionCustomer?.customerId ?? null,
       providers: paymentProviders,
     });
+  // What the order owes now, and which methods can pay exactly that: the order and the payment's
+  // start apply the same rule (`payableMethods`), so what is offered here is never refused there.
+  const flow = checkoutFlowInCurrency(paymentRules.settings, quote.currencyCode, currency.code);
+  const cashFits = delivery.fulfilment.allowsCashOnDelivery;
+  const due = orderDue({ flow, currencyCode: quote.currencyCode, totalMinor: quote.totalMinor, giftCardMinor: giftCardTender.appliedTotalMinor, cashFits });
+  const payable = payableMethods(paymentMethods.enabledMethods, {
+    flow,
+    currencyCode: quote.currencyCode,
+    cashFits,
+    // Where the order is handed over: the delivery's country, else the store's (cash on delivery: Bangladesh).
+    paymentCountryCode: paymentCountryOf(delivery.fulfilment, delivery.address?.countryCode, pricing.storeCountryCode),
+    deferredOffered: offeredDeferredMethods(deferred),
+    due,
+  }, paymentProviders);
   // Apps narrow and present the methods checkout allows; gift-card cover is tender, not a method.
   const payment = coveredByGiftCards
     ? { methods: [], changed: false }
-    : await resolveAppPaymentMethods(apps, pricing.appCart, resolveCartPaymentMethods(
-      paymentMethods.enabledMethods,
-      delivery.fulfilment,
-      // A method that doesn't serve the country the order is handed over in
-      // (the delivery's, else the store's) is not offered (cash on delivery: Bangladesh).
-      paymentCountryOf(delivery.fulfilment, delivery.address?.countryCode, pricing.storeCountryCode),
-      paymentProviders,
-      // A gateway that can't charge the order's currency is not offered.
-      quote.currencyCode,
-      offeredDeferredMethods(deferred),
-    ), paymentProviders, deferred.gated);
+    : await resolveAppPaymentMethods(apps, pricing.appCart, payable.methods, paymentProviders, deferred.gated);
   const toAmount = (minor: number) => fromMinor(minor, quote.decimalPlaces);
   // Each priced line's share of the discounts, by its allocation id (what the order line keeps).
   const discountByLine = new Map(quote.lines.map((line) => [line.lineId, line.discountMinor]));
@@ -447,6 +465,10 @@ export async function quoteContextCheckout(
     allowedPaymentMethods: coveredByGiftCards
       ? [GIFT_CARD_PAYMENT_METHOD]
       : payment.methods.map((method) => method.methodId),
+    due: { ...due, now: toAmount(due.nowMinor), onDelivery: toAmount(due.onDeliveryMinor) },
+    noPaymentMethod: coveredByGiftCards || payment.methods.length > 0
+      ? null
+      : presentNoPaymentMethod(payable.none ?? { reason: "store", atLeastMinor: null, atMostMinor: null }, quote.decimalPlaces),
     paymentMethods: payment.changed
       ? payment.methods.map((method) => ({ id: method.methodId, name: method.name }))
       : null,

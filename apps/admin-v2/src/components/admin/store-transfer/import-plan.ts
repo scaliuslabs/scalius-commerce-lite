@@ -4,6 +4,7 @@
 // the preview can re-plan instantly when an option changes.
 import { IMPORT_FORMAT_KIND, type FormatDetection, type ImportFormat } from "@scalius/shared/store-transfer/detect";
 import type { ImportIssue, UnsupportedSummary } from "@scalius/shared/store-transfer/issues";
+import type { NumberStyle } from "@scalius/shared/number-text";
 import type { CsvTable } from "@scalius/shared/store-transfer/values";
 import { mapShopifyProducts } from "@scalius/shared/store-transfer/shopify-products";
 import { mapWooCommerceProducts } from "@scalius/shared/store-transfer/woocommerce-products";
@@ -26,6 +27,8 @@ export interface PlanOptions {
   categorySource: "auto" | "type" | "product_category";
   /** The store currency at its price increment. */
   currency: { code: string; decimalPlaces: number; priceIncrementMinor: number };
+  /** How the store writes numbers. */
+  numbers: NumberStyle;
   allowedPhoneCountries?: readonly string[];
 }
 
@@ -52,6 +55,7 @@ export type ImportPlan =
 function mapProducts(table: CsvTable, format: ImportFormat, options: PlanOptions): ProductMappingResult {
   const mapping = {
     currency: options.currency,
+    numbers: options.numbers,
     extraOptions: options.extraOptions,
     roundPrices: options.roundPrices,
     categorySource: options.categorySource,
@@ -76,7 +80,7 @@ export function planImport(file: { table: CsvTable; detection: FormatDetection }
   const wantsInventory = options.kind === "inventory" || options.productMode === "inventory";
   if (wantsInventory || fileKind === "inventory") {
     if (fileKind === "inventory") {
-      const mapped = mapInventory(file.table);
+      const mapped = mapInventory(file.table, options.numbers);
       return { kind: "inventory", format, items: mapped.items, issues: mapped.issues, unsupported: mapped.unsupported, rows };
     }
     if (fileKind !== "products") return { kind: "mismatch", format, expected: options.kind };

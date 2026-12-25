@@ -1,4 +1,3 @@
-import { toLatinDigits } from "@scalius/shared/phone-input";
 import { SYSTEM_TAX_PROVIDER_ID } from "@scalius/shared/plugins/providers/kinds";
 import type {
   TaxConfigurationPayload,
@@ -13,9 +12,8 @@ export function basisPointsToPercent(rateBps: number): string {
 }
 
 export function percentToBasisPoints(value: string): number | null {
-  const normalized = toLatinDigits(value).trim();
-  if (!/^\d{1,3}(?:\.\d{1,2})?$/.test(normalized)) return null;
-  const percent = Number(normalized);
+  if (!/^\d{1,3}(?:\.\d{1,2})?$/.test(value)) return null;
+  const percent = Number(value);
   if (!Number.isFinite(percent) || percent < 0 || percent > 100) return null;
   return Math.round(percent * 100);
 }
