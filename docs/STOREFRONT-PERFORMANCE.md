@@ -53,17 +53,17 @@ Code: `apps/api/src/routes/storefront.ts`, `apps/api/src/storefront-batch.ts`, `
 
 ### API placement
 
-`apps/api/wrangler.jsonc` sets `"placement": { "region": "aws:ap-east-1" }`, so the API fetch handler runs beside the D1 primary (Hong Kong), not beside the visitor. A render reads D1 in several dependent waves, and from a distant data center each wave costs a full database round trip (about 200 ms from Europe, 1-5 ms beside it). The storefront Worker stays unplaced, so cached pages are still served at the visitor's edge.
+The API runs beside the store's database, not beside the visitor. A render reads the database in several dependent waves, and from a distant data center each wave costs a full round trip (about 200 ms from Europe to a database in Hong Kong, 1-5 ms beside it). The storefront Worker stays unplaced, so cached pages are still served at the visitor's edge.
 
-**The deploy does not change the placement.** The committed value is the demo database's. A store whose database is elsewhere sets its own value by hand before it deploys, and `pnpm check:env` does not check it. Deploy cannot choose one: the database's location shows only as a Cloudflare data center (`served_by_colo` from `wrangler d1 execute <db> --remote --json --command "SELECT 1"`), not the cloud region `placement.region` takes, and no table maps one to the other. Smart Placement (`mode: "smart"`) needs no location but takes up to 15 minutes of traffic from several data centers to settle.
+Each deploy decides the region (`scripts/api-region.mjs`) and prints it, in the plan too:
 
-| Database | Set in `apps/api/wrangler.jsonc` (exactly one placement key) |
+| Database | Region |
 | --- | --- |
-| D1 | `"placement": { "region": "<provider>:<region>" }` for the cloud region nearest the colo that `served_by_colo` reports (for example `aws:ap-east-1` for `HKG`) |
-| Turso (HTTP) | `"placement": { "hostname": "<database host>" }` |
-| PostgreSQL (TCP) | `"placement": { "host": "<host>:<port>" }` (Cloudflare marks host placement experimental) |
+| D1 | The cloud region in or next to the data center that serves the database (`served_by_colo` of a one-row query) |
+| Turso | The region its host names (`<database>.aws-eu-west-1.turso.io`) |
+| PostgreSQL, or a place the deploy does not know | Cloudflare chooses (`"placement": { "mode": "smart" }`, the committed value); it needs up to 15 minutes of traffic from several data centers to settle |
 
-For a standard capacity or sandbox deploy, edit the committed file: the generated `wrangler.deploy.gen.json` copies it. Cloudflare's placement docs say `mode`, `region`, `host` and `hostname` are mutually exclusive and that probing does not work for replicated or anycast targets.
+`--api-region aws:eu-central-1` names one instead. `apps/api/wrangler.jsonc` never holds a region (`pnpm check:env`): every new store would inherit it. Your own `--wrangler-config` keeps the placement it has.
 
 ## Page cache
 
