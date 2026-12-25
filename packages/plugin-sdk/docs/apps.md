@@ -244,6 +244,18 @@ One module and one handler contract run in both loaders. Harness tests prove the
 | Bindings | None passed to app code | None |
 | CPU limit | Not enforced (a timeout cannot stop synchronous code) | `limits.cpuMs` within the store's ceiling |
 
+### Nothing happens while a file loads
+
+Code outside your handlers runs once, when a file of your app is first loaded, and not inside a request. There Cloudflare refuses `crypto.randomUUID()` and other random values from `crypto`, timers and `fetch`. A file that does one of these at its top level never loads: the app is marked failed and everything it offers, a payment method included, is gone until it is fixed.
+
+```ts
+const id = crypto.randomUUID();            // refused: runs while the file loads
+
+function requestId() { return crypto.randomUUID(); } // fine: runs when a handler calls it
+```
+
+This holds in both loaders, and for the packages your app imports. A deploy loads every built-in app once before it changes anything, and stops with the app, the file and the line.
+
 A store without the sandbox cannot run uploaded apps: their calls fail as `unavailable` (provider calls as `misconfigured`).
 
 Third-party apps call only `stable` app API operations. A bundled first-party app may also call `beta` ones. No app calls `internal` ones.
