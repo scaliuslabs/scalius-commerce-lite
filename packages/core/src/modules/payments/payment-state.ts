@@ -210,10 +210,12 @@ export function refundClosesOrder(
  * Money the order does not cost: it was paid more than its total asks (an
  * edit lowered it, a payment came twice), less what already went back for
  * that and what a bank gave the buyer. Refunds for returned goods or as
- * goodwill never lower it: they were for something else.
+ * goodwill never lower it: they were for something else. Never more than the
+ * store still holds.
  */
 export function overpaidMinor(totalAmountMinor: number, ledger: PaymentLedgerTotals): number {
-  return Math.max(0, ledger.receivedMinor - ledger.notForgivenMinor - ledger.withdrawnMinor - totalAmountMinor);
+  const keptMinor = ledger.receivedMinor - ledger.withdrawnMinor;
+  return Math.max(0, Math.min(keptMinor - ledger.notForgivenMinor - totalAmountMinor, keptMinor - ledger.returnedMinor));
 }
 
 /**
