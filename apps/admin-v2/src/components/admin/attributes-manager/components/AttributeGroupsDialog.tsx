@@ -8,7 +8,7 @@ import {
   postApiV1AdminAttributesGroups,
   putApiV1AdminAttributesGroupsOrder,
 } from "@scalius/api-client/sdk";
-import { ATTRIBUTE_GROUP_NAME_MAX_LENGTH } from "@scalius/shared/catalog-attributes";
+import { ATTRIBUTE_GROUP_NAME_MAX_LENGTH } from "@scalius/shared/attribute-types";
 import { Button } from "~/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "~/components/ui/dialog";
 import { Input } from "~/components/ui/input";

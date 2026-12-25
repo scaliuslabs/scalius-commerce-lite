@@ -24,7 +24,7 @@ import {
 import { apiData } from "@/lib/api";
 import { getServerFnError } from "@/lib/api-helpers";
 import { readApiFieldIssues } from "@/lib/api-field-errors";
-import { readProductRevisionConflict, type ProductRevisionConflict } from "@/lib/admin-api-conflicts";
+import { readProductRevisionConflict, type RevisionConflict } from "@/lib/admin-api-conflicts";
 import { queryKeys } from "@/lib/query-keys";
 import {
   hasSeveralLocations,
@@ -139,7 +139,7 @@ type OptionMatrixEditorProps = {
   /** The variants' price range while the product has options (they carry the prices), else null. */
   onPricesChange?: (range: VariantPriceRange | null) => void;
   onSavingChange?: (saving: boolean) => void;
-  onRevisionConflict?: (conflict: ProductRevisionConflict) => void;
+  onRevisionConflict?: (conflict: RevisionConflict) => void;
   /** The product's Fulfilment select: one kind for every SKU, or per variant (a column). */
   fulfilmentMode?: ProductFulfilmentMode;
   /** A new product's kept draft (`useCreateDraft`): the editor starts from it, as unsaved changes. */

@@ -209,12 +209,13 @@ export function CustomerActivity({ customerId }: { customerId: string }) {
     initialPageParam: 1,
     getNextPageParam: (last) => (last.pagination.orders.hasNextPage ? last.pagination.orders.page + 1 : undefined),
   });
+  // The first read above brings the newest changes too; this reads the older ones when asked.
   const history = useInfiniteQuery({
     queryKey: queryKeys.customers.history(customerId, { part: "history" }),
     queryFn: ({ pageParam }) => fetchCustomerHistory(customerId, { historyPage: pageParam, historyLimit: PAGE.history, ordersPage: 1, ordersLimit: 1 }),
-    initialPageParam: 1,
+    initialPageParam: 2,
     getNextPageParam: (last) => (last.pagination.history.hasNextPage ? last.pagination.history.page + 1 : undefined),
-    enabled: orders.isSuccess,
+    enabled: ({ state }) => state.data !== undefined,
   });
 
   if (orders.isError) {
@@ -229,7 +230,8 @@ export function CustomerActivity({ customerId }: { customerId: string }) {
 
   const first = orders.data?.pages[0];
   const orderRows = orders.data?.pages.flatMap((page) => page.orders) ?? [];
-  const changes = history.data?.pages.flatMap((page) => page.history) ?? [];
+  const changes = [...(first?.history ?? []), ...(history.data?.pages.flatMap((page) => page.history) ?? [])];
+  const hasOlderChanges = history.data ? history.hasNextPage : first?.pagination.history.hasNextPage;
 
   return (
     <>
@@ -286,7 +288,7 @@ export function CustomerActivity({ customerId }: { customerId: string }) {
           <CardTitle>{t("history")}</CardTitle>
         </CardHeader>
         <CardContent>
-          {history.isSuccess && changes.length === 0 ? <p className="text-body text-muted-foreground">{t("noHistory")}</p> : null}
+          {first && changes.length === 0 ? <p className="text-body text-muted-foreground">{t("noHistory")}</p> : null}
           <ol className="space-y-3">
             {changes.map((change, index) => {
               if (change.changeType === "erased") return <ErasedEvent key={change.id} entry={change} />;
@@ -318,7 +320,7 @@ export function CustomerActivity({ customerId }: { customerId: string }) {
               );
             })}
           </ol>
-          {history.hasNextPage ? (
+          {hasOlderChanges ? (
             <Button variant="ghost" size="sm" disabled={history.isFetchingNextPage} onClick={() => void history.fetchNextPage()}>
               {t("loadMore")}
             </Button>
