@@ -90,7 +90,7 @@ export async function priceCartCheck(
   const currency = presentmentPricingCurrency(money);
   const shippingMinor = delivery?.shippingMinor ?? 0;
   // The same authority as the tax quote and the order (pricing.ts quotePlatformDiscount).
-  const platform = codes ? await quotePlatformDiscount(db, {
+  const pricePlatform = async () => (codes ? quotePlatformDiscount(db, {
     items: cart.items,
     currency: { code: currency.code, priceIncrementMinor: currency.priceIncrementMinor },
     money,
@@ -102,20 +102,23 @@ export async function priceCartCheck(
     ...(delivery?.shippingShares ? { shippingShares: delivery.shippingShares } : {}),
     // Before a delivery option, delivery discounts wait (`needs_delivery`) instead of failing.
     shippingKnown: delivery !== null || input.shipsNothing,
-  }) : null;
+  }) : null);
   const points = [
     ...(valid ? ["cart.validate", PLUGIN_EXTENSION_RUN] as const : []),
-    ...(platform ? ["checkout.discounts"] as const : []),
+    ...(codes ? ["checkout.discounts"] as const : []),
   ];
-  const appCart = wantsAppCart(apps, points) ? await readAppCart(db, apps, points, {
+  // The cart's facts are read while the discounts are priced; the apps are asked once both are known.
+  const pricing = pricePlatform();
+  const readCart = async () => (cart.items.length > 0 && wantsAppCart(apps, points) ? readAppCart(db, apps, points, {
     cart: { ...cart, money },
     channel: input.channel,
     customerId: await input.customerId,
     destination: delivery ? appCartDestinationOf(delivery) : input.shipsNothing ? null : input.destination,
     discountCodes: codes ?? [],
     attributes: input.attributes,
-    platform: platform?.allocation,
-  }) : null;
+    platform: pricing.then((priced) => priced?.allocation),
+  }) : null);
+  const [platform, appCart] = await Promise.all([pricing, readCart()]);
   const [ruleErrors, appDiscounts] = await Promise.all([
     valid ? checkStorefrontCartRules(apps, appCart) : [],
     platform ? previewStorefrontAppDiscounts(apps, appCart, { allocation: platform.allocation, classes: platformDiscountClasses(platform), shippingMinor }) : null,

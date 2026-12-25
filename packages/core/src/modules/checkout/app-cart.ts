@@ -48,8 +48,8 @@ export interface AppCartSource {
   /** The codes the buyer entered. */
   discountCodes: readonly string[];
   attributes?: Record<string, string>;
-  /** What the store's own discounts take off; absent before they are priced. */
-  platform?: TaxDiscountAllocationInput;
+  /** What the store's own discounts take off (or their pricing under way, which the facts are then read beside); absent before they are priced. */
+  platform?: TaxDiscountAllocationInput | PromiseLike<TaxDiscountAllocationInput | undefined>;
 }
 
 export interface AppCart {
@@ -86,17 +86,20 @@ export async function readAppCart(
 ): Promise<AppCart | null> {
   const { items, money } = source.cart;
   if (!apps || items.length === 0 || !wantsAppCart(apps, points)) return null;
-  const facts = await loadAppFunctionCartFacts(db, {
-    ...appCartFactIds(items),
-    customerId: source.customerId,
-    marketCountry: appCartMarketCountry(source.destination, source.billingCountry),
-    market: source.cart.marketContext,
-    apps,
-    points,
-    attributes: source.attributes,
-  });
+  const [facts, platform] = await Promise.all([
+    loadAppFunctionCartFacts(db, {
+      ...appCartFactIds(items),
+      customerId: source.customerId,
+      marketCountry: appCartMarketCountry(source.destination, source.billingCountry),
+      market: source.cart.marketContext,
+      apps,
+      points,
+      attributes: source.attributes,
+    }),
+    source.platform,
+  ]);
   const lineIds = items.map((item) => item.lineId ?? buildStorefrontTaxAllocationLineId(item.index, item.variantId));
-  const discounted = minorByLine(source.platform);
+  const discounted = minorByLine(platform);
   const build = (kits: "line" | "items"): FunctionCart | null => {
     try {
       return buildAppFunctionCart({
