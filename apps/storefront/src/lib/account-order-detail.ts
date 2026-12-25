@@ -548,7 +548,7 @@ function renderDelivery(detail: AccountOrderDetail): void {
         courier: shipment.providerName || shipment.courierName,
         trackingId: shipment.trackingId,
         trackingUrl: trackingUrl(shipment),
-        contents: parcelContentsText(shipment.items, pageLanguage()),
+        contents: parcelContentsText(shipment.items),
         updated: updated ? words.updated(updated) : null,
       }, trackingText());
     }).join("");
@@ -575,7 +575,7 @@ function renderPayment(detail: AccountOrderDetail): void {
       // An invoice still owed: "Payment due by November 20, 2026 (30 days to pay)", as the receipt says it.
       order.paymentTerms && line.balanceDue > 0
         ? `<p class="text-muted-foreground" data-payment-terms>${escapeHtml(checkoutText(order.paymentTerms.overdue ? copy.invoiceOverdueText : copy.invoiceDueText, {
-          date: formatStoreDateTime(new Date(order.paymentTerms.dueAt), pageLanguage(), { dateStyle: "long" }),
+          date: formatStoreDateTime(new Date(order.paymentTerms.dueAt), { dateStyle: "long" }),
           days: formatCount(order.paymentTerms.days),
         }))}</p>`
         : "",

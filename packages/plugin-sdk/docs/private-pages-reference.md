@@ -275,7 +275,7 @@ account style dialog-back [data-private="dialog"] [data-part="dialog-back"] toke
 account style dialog-confirm [data-private="dialog"] [data-part="dialog-confirm"] tokens=background,gradient,text,border,border-width,border-style,radius,shadow,ring,inset,font,weight,size,case,tracking boundary=fill outranks=dialog-back:size+weight
 tabBar root data-private=tab-bar
 tabBar part bar hooks=tab-bar,tab,tab-label,tab-icon,tab-badge
-tabBar layouts 
+tabBar layouts none
 tabBar style bar [data-private="tab-bar"] tokens=background,border,height,backdrop
 tabBar style label [data-private="tab-bar"] [data-part="tab-label"] tokens=text,size,weight,case,tracking,clamp
 tabBar style current [data-private="tab-bar"] [data-part="tab"][aria-current] tokens=text,weight,background,padding,ring,ring-width

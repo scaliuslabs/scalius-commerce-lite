@@ -77420,6 +77420,10 @@ export type GetApiV1AdminOrdersByIdInvoiceResponses = {
              */
             returnedNotCharged?: number;
             /**
+             * What was paid for items that came back and is not given back yet
+             */
+            returnedToRefund?: number;
+            /**
              * The order was cancelled or came back since; nothing unpaid on it is due
              */
             orderClosedAs?: 'cancelled' | 'returned';
@@ -77690,6 +77694,10 @@ export type PostApiV1AdminOrdersByIdInvoiceResponses = {
              * What the items that came back before they were paid for were worth: no part of what the buyer pays
              */
             returnedNotCharged?: number;
+            /**
+             * What was paid for items that came back and is not given back yet
+             */
+            returnedToRefund?: number;
             /**
              * The order was cancelled or came back since; nothing unpaid on it is due
              */

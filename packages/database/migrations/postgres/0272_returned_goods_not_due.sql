@@ -1,11 +1,13 @@
--- See ../0270_returned_goods_not_due.sql.
+-- See ../0272_returned_goods_not_due.sql.
 UPDATE "orders" SET
 	"balance_due_minor" = CASE WHEN "less"."minor" < "orders"."balance_due_minor" THEN "orders"."balance_due_minor" - "less"."minor" ELSE 0 END,
 	"payment_status" = CASE WHEN "less"."minor" < "orders"."balance_due_minor" OR "orders"."paid_amount_minor" <= 0 THEN "orders"."payment_status"
 		WHEN "less"."forgiven" > 0 AND "orders"."paid_amount_minor" < "orders"."total_amount_minor" THEN 'partially_refunded' ELSE 'paid' END,
 	"version" = "orders"."version" + 1
 FROM (
-	SELECT "goods"."order_id" AS "order_id", "goods"."forgiven" AS "forgiven", "goods"."returned" - "goods"."forgiven" + "goods"."other" - "goods"."kept" AS "minor" FROM (
+	SELECT "goods"."order_id" AS "order_id", "goods"."forgiven" AS "forgiven",
+		CASE WHEN "goods"."returned" - "goods"."forgiven" + "goods"."other" > "goods"."kept" THEN "goods"."returned" - "goods"."forgiven" + "goods"."other" - "goods"."kept" ELSE 0 END
+			+ "goods"."forgiven" - "goods"."told" AS "minor" FROM (
 		SELECT "orders"."id" AS "order_id",
 			(SELECT sum(("back"."net") * "back"."units" / "back"."quantity") FROM (
 				SELECT "item"."line_subtotal_minor" - "item"."discount_amount_minor" + CASE WHEN "orders"."prices_include_tax" = 1 THEN 0 ELSE "item"."tax_amount_minor" END AS "net", "item"."quantity" AS "quantity",
@@ -15,6 +17,12 @@ FROM (
 			coalesce((SELECT sum("off"."amount_minor" - "off"."not_forgiven_minor") FROM "order_payments" AS "off"
 				WHERE "off"."order_id" = "orders"."id" AND "off"."payment_type" = 'refund' AND "off"."status" = 'refunded'
 					AND NOT EXISTS (SELECT 1 FROM "order_payments" AS "late" WHERE "late"."id" = "off"."metadata"::jsonb ->> 'sourcePaymentId' AND coalesce("late"."metadata"::jsonb -> 'latePayment' ->> 'counts', '') = 'no')), 0) AS "forgiven",
+			coalesce((SELECT sum("out"."amount_minor" - "out"."not_forgiven_minor") FROM "order_refunds" AS "made"
+				INNER JOIN "refund_attempts" AS "try" ON "try"."refund_group_id" = "made"."id"
+				INNER JOIN "order_payments" AS "out" ON "out"."id" = "try"."refund_payment_id" AND "out"."status" = 'refunded'
+				INNER JOIN "order_payments" AS "late" ON "late"."id" = "try"."source_payment_id" AND NOT coalesce("late"."metadata"::jsonb -> 'latePayment' ->> 'counts', '') = 'no'
+				WHERE "made"."order_id" = "orders"."id" AND "made"."status" <> 'failed'
+					AND ("made"."goodwill" = 1 OR EXISTS (SELECT 1 FROM "order_refund_lines" AS "names" WHERE "names"."refund_id" = "made"."id"))), 0) AS "told",
 			(SELECT coalesce(sum(CASE WHEN "gave"."goodwill" = 1 OR "gave"."left_out" > 0 THEN "gave"."beside" ELSE 0 END), 0)
 				+ CASE WHEN coalesce(sum(CASE WHEN "gave"."goodwill" = 0 AND "gave"."left_out" = 0 AND "gave"."units" > 0 THEN "gave"."beside" ELSE 0 END), 0) < "orders"."shipping_amount_minor"
 					THEN coalesce(sum(CASE WHEN "gave"."goodwill" = 0 AND "gave"."left_out" = 0 AND "gave"."units" > 0 THEN "gave"."beside" ELSE 0 END), 0) ELSE "orders"."shipping_amount_minor" END
@@ -50,8 +58,8 @@ FROM (
 				WHERE "kept"."order_id" = "orders"."id" AND "kept"."kind" = 'refund_kept'), 0) AS "kept"
 		FROM "orders" WHERE "orders"."balance_due_minor" > 0 AND "orders"."status" <> 'cancelled'
 			AND "orders"."id" IN (SELECT "order_id" FROM "order_return_lines" WHERE "received_quantity" > 0)
-	) AS "goods" WHERE "goods"."returned" - "goods"."forgiven" + "goods"."other" > "goods"."kept"
+	) AS "goods"
 ) AS "less"
-WHERE "less"."order_id" = "orders"."id";
+WHERE "less"."order_id" = "orders"."id" AND "less"."minor" > 0;
 --> statement-breakpoint
-INSERT INTO scalius_schema_migrations (version, name, source_sha256) VALUES (270, '0270_returned_goods_not_due', 'fd8ed6f38589d44264a7305e5e02f40e502b4beb108cb30bc2103db4f48e1f3d');
+INSERT INTO scalius_schema_migrations (version, name, source_sha256) VALUES (272, '0272_returned_goods_not_due', '52496252d7eab056237f1119703871060bd1f83cb4bc3f7ff8c1f1d6b29f1212');

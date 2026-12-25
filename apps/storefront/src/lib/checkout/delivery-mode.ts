@@ -16,7 +16,7 @@
  * (`lib/cart/server.ts`).
  */
 import type { DeliveryMethodKind } from "@scalius/shared/fulfilment";
-import { isLocationCountry, readForeignAddressFields, shippingCountryOf } from "./shipping-country";
+import { FOREIGN_ADDRESS_FIELDS, isLocationCountry, readForeignAddressFields, shippingCountryOf } from "./shipping-country";
 
 const CHECKOUT_DELIVERY_MODES = ["delivery", "pickup", "none"] as const;
 export type CheckoutDeliveryMode = (typeof CHECKOUT_DELIVERY_MODES)[number];
@@ -143,11 +143,7 @@ const CHECKOUT_PATH_FIELDS = [
   "deliveryMode",
   "shippingCountryCode",
   "shippingAddress",
-  "shippingAddressLine2",
-  "shippingDependentLocality",
-  "shippingLocality",
-  "shippingAdminArea",
-  "shippingPostalCode",
+  ...FOREIGN_ADDRESS_FIELDS,
   "city",
   "zone",
   "area",

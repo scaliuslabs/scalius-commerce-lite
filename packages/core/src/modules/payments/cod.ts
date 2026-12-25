@@ -26,7 +26,7 @@ import type {
 } from "./types";
 import { AppError, NotFoundError, StateConflictError, ValidationError } from "@scalius/core/errors";
 import { COD_MACHINE, type OrderCodAction } from "@scalius/shared/order-state";
-import { cashOnDeliveryIncrementMinor } from "@scalius/shared/currency-policy";
+import { cashForDueMinor, cashOnDeliveryIncrementMinor } from "@scalius/shared/currency-policy";
 import { chargeKind } from "@scalius/shared/payment-record-state";
 import { presentedSettlement } from "@scalius/shared/money-chain";
 import { assertMinorAmount, fromMinor, isIncrementMultipleMinor, priceIncrementMessage } from "@scalius/shared/money";
@@ -136,7 +136,8 @@ export function validateCODCollectionDetails(
     collectedBy,
     collectedAmountMinor: params.collectedAmountMinor,
     paysMinor: expectedAmountMinor,
-    aboveMinor: params.collectedAmountMinor - expectedAmountMinor,
+    // A rest between two cash steps is paid with the next one: that rounding is no money of the buyer's to return.
+    aboveMinor: params.collectedAmountMinor - cashForDueMinor(expectedAmountMinor, currency.code),
   };
 }
 
@@ -257,7 +258,7 @@ export async function prepareCODCollection(
     const collectedAmountMinor = params.collectedAmountMinor;
     assertPositiveMinor(collectedAmountMinor);
     const recordedMinor = existingPayments.reduce((sum, payment) => sum + payment.amountMinor, 0);
-    if (recordedMinor !== collectedAmountMinor) {
+    if (cashForDueMinor(recordedMinor, currency.code) !== collectedAmountMinor) {
       throw new ValidationError("COD collection was already recorded with a different amount.", {
         recordedAmount: fromMinor(recordedMinor, currency.decimalPlaces),
         collectedAmount: fromMinor(collectedAmountMinor, currency.decimalPlaces),
@@ -295,10 +296,8 @@ export async function prepareCODCollection(
     deferred: order.paymentTermsDays !== null,
     ledger: withReceived(order, receivedMinor),
   });
-  // Goods that came back can leave a rest cash cannot pay exactly: less than one step above it is rounding, not money to return.
-  const rounding = aboveMinor < cashOnDeliveryIncrementMinor(currency.code);
   // What is above counts as received, like any money that comes late, unless the order was given money back.
-  const countsAbove = !rounding && countsLateMoney({ status: order.status, paymentStatus: stateAfter(paysMinor).paymentStatus });
+  const countsAbove = countsLateMoney({ status: order.status, paymentStatus: stateAfter(paysMinor).paymentStatus });
   const next = stateAfter(countsAbove ? collection.collectedAmountMinor : paysMinor);
   const isBalanceCollection = paymentPlan != null && paysMinor > 0 && paymentPlan.status !== PaymentPlanStatus.COMPLETED;
   if (isBalanceCollection) {
@@ -380,11 +379,11 @@ export async function prepareCODCollection(
 
     ...(paysMinor > 0 ? [cashRow(paymentId, paysMinor, paymentType, null)] : []),
     ...(aboveMinor > 0 ? [
-      cashRow(aboveId, aboveMinor, paymentType, withLateMark(null, rounding
-        ? { reason: "Cash rounded up", counts: "no" }
-        : { reason: "Cash above what the order owed", ...(countsAbove ? {} : { counts: "no" as const }), refund: "manual" })),
-    ] : []),
-    ...(aboveMinor > 0 && !rounding ? [
+      cashRow(aboveId, aboveMinor, paymentType, withLateMark(null, {
+        reason: "Cash above what the order owed",
+        ...(countsAbove ? {} : { counts: "no" as const }),
+        refund: "manual",
+      })),
       (await latePaymentEventStatement(db, {
         orderId: params.orderId,
         paymentId: aboveId,

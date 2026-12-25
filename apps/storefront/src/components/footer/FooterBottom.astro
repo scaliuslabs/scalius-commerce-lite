@@ -20,7 +20,7 @@ const { model, showPolicies = true, marketplace = false } = Astro.props;
 const { policyLinks, copyrightName, trackOrderInBottomRow, social } = model;
 const { language } = await currentRequestTheme(Astro.locals);
 const copy = storefrontCopy(language).chrome;
-const year = formatPageYear(new Date().getFullYear(), language);
+const year = formatPageYear(new Date().getFullYear());
 const rights = copyrightName ? copy.footer.rights(year, copyrightName) : copy.footer.rightsNoName(year);
 ---
 

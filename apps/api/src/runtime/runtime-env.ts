@@ -9,6 +9,7 @@
 // those fields are filled here, never by Wrangler vars: the origins once per
 // invocation, each derived secret on its first read.
 
+import { bytesToBase64Url } from "@scalius/shared/base64url";
 import { getDb, type Database } from "@scalius/database/client";
 import { deps } from "@scalius/core/cache-deps";
 import { getPlatformSettings, resolvePlatformConfig } from "@scalius/core/modules/platform";
@@ -19,7 +20,6 @@ import {
   RUNTIME_SECRET_BYTES,
   RUNTIME_SECRET_HKDF_SALT,
   RUNTIME_SECRET_PURPOSES,
-  encodeBase64Url,
   readMasterSecret,
   type RuntimeSecretName,
 } from "@scalius/shared/runtime-secrets";
@@ -46,7 +46,7 @@ function optional(value: string): string | undefined {
  * (`@scalius/shared/runtime-secrets`), so the value is identical.
  */
 export function deriveRuntimeSecretSync(master: string, purpose: string): string {
-  return encodeBase64Url(new Uint8Array(
+  return bytesToBase64Url(new Uint8Array(
     hkdfSync("sha256", master, RUNTIME_SECRET_HKDF_SALT, purpose, RUNTIME_SECRET_BYTES),
   ));
 }

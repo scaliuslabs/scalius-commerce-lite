@@ -200,7 +200,7 @@ A section, component placement or skin may store `bindings` beside its literal s
 - The literal value is the fallback when a source is missing or incompatible.
 - Unused sources add no reads.
 
-A section, or a component whose one target is a product slot, may declare `reads: [{ object, where?, limit }]` (at most 2; `limit` up to 24; up to four indexed filters). A filter's value is a literal, one of the section's settings (`{ setting: "<key>" }`) or the id of the page's resource (`{ resource: "product" }`; a section may also bind `collection`, `category`, `brand` or `page`). The host checks the type, its visibility and the indexed filter, and passes the published records as `objects` in the props (`objects["<app id>.<type>"].records`). A read never returns private records or another app's private types.
+A section, or a component whose one target is a product slot, may declare `reads: [{ object, where?, limit }]` (at most 4; `limit` up to 24; up to four indexed filters). A filter's value is a literal, one of the section's settings (`{ setting: "<key>" }`) or a key of the page: `{ key: "product" }`, `{ key: "product.brandId" }` or `{ key: "product.categoryId" }` (the product's own category; a parent is not matched) where the page shows a product; a section may also use `collection`, `category`, `brand` or `page` on such a page. The keys of the buyer (`customer`, `order`) do not exist here, since every buyer sees the same public page ([Keys](commerce-hooks.md#keys)). The host checks the type, its visibility and the indexed filter, and passes the published records as `objects` in the props (`objects["<app id>.<type>"].records`). A read never returns private records or another app's private types.
 
 Records per product (reviews, questions, size charts) are a type whose index leads with the product field, read with the product shown:
 
@@ -214,13 +214,14 @@ objects: {
 storefront: {
   components: [{
     type: "questions", name: "Questions", targets: ["product.below"],
-    reads: [{ object: "questions", where: { product: { resource: "product" } }, limit: 10 }],
+    reads: [{ object: "questions", where: { product: { key: "product" } }, limit: 10 }],
   }],
 },
 ```
 
 - A filter must lead one of the type's indexes (`pnpm plugin validate` names the missing index). Records appear once published (`status: "published"`). They come by `position`, which `objects.upsert` can set and the dashboard's form does not, then by a random id: sort them in your component, by a field of yours or by the product's own options.
-- A page without that resource (the homepage under a product binding) gets no records, never every record.
+- A key that names nothing (the homepage under a product key, a product without a brand) gives no records, never every record.
+- Two reads of one type give one list, in the order you declare them: the brand's size charts, then the category's.
 - The product page reads them with its template part, after the page's first batch: one more read only on a store that places such a component; a store that does not pays nothing.
 - Freshness is per product: a read filtered by a text value (an id) depends on that value's records and the type's own definition, so publishing one product's answer refreshes that product's page only. A read without a text filter depends on every record of its type.
 - A variant cannot be bound: the product page renders every variant at once and the buyer picks one in the browser, so filter by the product and choose by a `variant` field in your component.

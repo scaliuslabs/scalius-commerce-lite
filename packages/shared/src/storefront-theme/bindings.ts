@@ -105,6 +105,8 @@ export function hasSettingBindings(value: unknown): boolean {
 }
 
 export interface BindingResource {
+  /** The shown product's own brand and category (`product.brandId`, `product.categoryId`), when a read may name them. */
+  brandId?: string | null; categoryId?: string | null;
   title?: unknown; description?: unknown; image?: unknown; url?: unknown;
   imageAsset?: { id: string; url: string; alt: string; width: number | null; height: number | null };
   customFields?: readonly {

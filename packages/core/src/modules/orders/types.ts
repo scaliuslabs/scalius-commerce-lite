@@ -359,7 +359,6 @@ export interface OrderDetails extends OrderListItem, OrderBillingAddressFields {
     conversation: { id: string; unread: boolean } | null;
     /** The customer record the order is filed under; its title can differ from the order's own name. */
     customerRecord: { id: string; name: string; phone: string | null; kind: "account" | "guest" | "merchant" } | null;
-    balanceDue: number | null;
     deletedAt: Date | null;
     currencyCode: string;
     currencyDecimalPlaces: number;

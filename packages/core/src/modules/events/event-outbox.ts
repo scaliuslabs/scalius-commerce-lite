@@ -12,6 +12,7 @@
 // every target is idempotent by event id. Event
 // triggers only enqueue topics with demand, so an unused store has no rows.
 
+import { goneEventSentence, isGoneEvent } from "@scalius/shared/gone";
 import { safeBatch, type Database } from "@scalius/database/client";
 import type { BatchItem } from "drizzle-orm/batch";
 import { eventOutbox, type EventOutboxRow } from "@scalius/database/schema";
@@ -186,6 +187,8 @@ export async function dispatchPendingEvents(options: {
       result.dispatched += 1;
       result.deliveries.push(...outcome.deliveries);
       flushed.push(outcome.event);
+    } else if (outcome.status === "skipped") {
+      result.skipped += 1;
     } else {
       result.failed += 1;
       console.warn(`[events] Dispatch of ${outcome.eventId} ${outcome.status}: ${outcome.reason}`);
@@ -218,7 +221,7 @@ export function toOutboxEvent(row: Pick<EventOutboxRow, "id" | "topic" | "resour
 
 export type EventDispatchOutcome =
   | { status: "dispatched"; eventId: string; event: OutboxEvent; deliveries: EventDelivery[] }
-  | { status: "skipped"; eventId: string; reason: "missing" | "already_dispatched" | "busy" }
+  | { status: "skipped"; eventId: string; reason: "missing" | "already_dispatched" | "busy" | "gone" }
   | { status: "dead_lettered"; eventId: string; reason: string }
   | { status: "failed"; eventId: string; reason: string };
 
@@ -254,7 +257,7 @@ async function claimAndDispatch(
   lapsed?: { limit: number; rows: Array<{ id: string; attempts: number }> },
   /** The claim takes one row by itself (an event that keeps dying). */
   alone = false,
-): Promise<Array<Exclude<EventDispatchOutcome, { status: "skipped" }>>> {
+): Promise<EventDispatchOutcome[]> {
   const token = newClaimToken();
   // The claim re-checks each row: a concurrent drain cannot take it twice.
   const claim = EVENT_QUEUE.claim(db, which, { token, alone }).returning();
@@ -272,7 +275,7 @@ async function claimAndDispatch(
   } else {
     taken = await claim;
   }
-  const outcomes: Array<Exclude<EventDispatchOutcome, { status: "skipped" }>> = taken
+  const outcomes: EventDispatchOutcome[] = taken
     .filter((row) => row.status !== EVENT_QUEUE.states.running)
     .map((row) => ({ status: "dead_lettered", eventId: row.id, reason: RUNNER_NEVER_FINISHED }));
   const claimed = taken.filter((row) => row.status === EVENT_QUEUE.states.running);
@@ -322,6 +325,12 @@ async function claimAndDispatch(
   const underClaim = EVENT_QUEUE.heldByToken(token);
   const statements: SQLiteBatchItem[] = [];
   for (const row of unreadable) {
+    // It waited while its topic left the platform: nobody can listen to it any more, so it ends, and says why.
+    if (isGoneEvent(row.topic)) {
+      statements.push(EVENT_QUEUE.finish(db, eq(eventOutbox.id, row.id), underClaim, { lastError: goneEventSentence(row.topic) }));
+      outcomes.push({ status: "skipped", eventId: row.id, reason: "gone" });
+      continue;
+    }
     statements.push(EVENT_QUEUE.giveUp(db, eq(eventOutbox.id, row.id), underClaim, "unreadable_event: topic, resource or facts do not match the catalog"));
     outcomes.push({ status: "dead_lettered", eventId: row.id, reason: "unreadable_event" });
   }

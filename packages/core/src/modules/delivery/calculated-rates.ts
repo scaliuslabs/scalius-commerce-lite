@@ -1,3 +1,4 @@
+import { base64UrlToBytes, bytesToBase64Url } from "@scalius/shared/base64url";
 import type { Database } from "@scalius/database/client";
 import { sha256Hex as sha256 } from "@scalius/shared/hash";
 import { deriveRuntimeSecret } from "@scalius/shared/runtime-secrets";
@@ -24,23 +25,21 @@ type RateProof = {
   destHash: string; parcelHash: string; cod: boolean; exp: number;
 };
 const encoder = new TextEncoder();
-const encode = (bytes: Uint8Array) => btoa(String.fromCharCode(...bytes)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
-const decode = (value: string) => Uint8Array.from(atob(value.replace(/-/g, "+").replace(/_/g, "/")), (char) => char.charCodeAt(0));
 
 async function signingKey(master: string): Promise<CryptoKey> {
   const secret = await deriveRuntimeSecret(master, "checkout-rate-quote");
   return crypto.subtle.importKey("raw", encoder.encode(secret), { name: "HMAC", hash: "SHA-256" }, false, ["sign", "verify"]);
 }
 async function signRate(proof: RateProof, key: CryptoKey): Promise<string> {
-  const payload = encode(encoder.encode(JSON.stringify(proof)));
-  return `${payload}.${encode(new Uint8Array(await crypto.subtle.sign("HMAC", key, encoder.encode(payload))))}`;
+  const payload = bytesToBase64Url(encoder.encode(JSON.stringify(proof)));
+  return `${payload}.${bytesToBase64Url(new Uint8Array(await crypto.subtle.sign("HMAC", key, encoder.encode(payload))))}`;
 }
 async function readRate(token: string | null | undefined, key: CryptoKey, match: Omit<RateProof, "amountMinor" | "exp" | "service" | "cod"> & { cod?: boolean }, service: string | null): Promise<RateProof | null> {
   if (!token || token.length > 2048) return null;
   try {
     const parts = token.split(".");
-    if (parts.length !== 2 || !await crypto.subtle.verify("HMAC", key, decode(parts[1]!), encoder.encode(parts[0]!))) return null;
-    const proof = JSON.parse(new TextDecoder().decode(decode(parts[0]!))) as RateProof;
+    if (parts.length !== 2 || !await crypto.subtle.verify("HMAC", key, base64UrlToBytes(parts[1]!), encoder.encode(parts[0]!))) return null;
+    const proof = JSON.parse(new TextDecoder().decode(base64UrlToBytes(parts[0]!))) as RateProof;
     if (typeof proof.cod !== "boolean" || !Number.isSafeInteger(proof.amountMinor) || proof.amountMinor < 0 || !Number.isSafeInteger(proof.exp)
       || proof.exp <= Math.floor(Date.now() / 1000) || proof.exp > Math.floor(Date.now() / 1000) + 900
       || (service !== null && proof.service !== service)

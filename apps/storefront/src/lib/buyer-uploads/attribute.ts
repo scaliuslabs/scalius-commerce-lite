@@ -6,7 +6,6 @@
  */
 import type { CheckoutAttribute } from "@scalius/shared/plugins/buyer-ui";
 import { buyerUploadCopy } from "@/lib/buyer-upload-copy";
-import { pageLanguage } from "@/lib/store-time-zone";
 import { enhanceBuyerUploads } from "./control";
 import { buildBuyerUploadControl } from "./markup";
 import { buyerUploadField } from "./model";
@@ -30,7 +29,6 @@ export function mountBuyerUploadAttribute(wrapper: HTMLElement, options: {
     required: options.attribute.required === true,
   });
   if (!field || !wrapper.isConnected) return;
-  const language = pageLanguage();
   const control = buildBuyerUploadControl({
     field,
     id: options.id,
@@ -38,8 +36,7 @@ export function mountBuyerUploadAttribute(wrapper: HTMLElement, options: {
     value: options.value,
     readonly: options.readonly,
     describedBy: options.describedBy,
-    copy: buyerUploadCopy(language),
-    language,
+    copy: buyerUploadCopy(),
   });
   const answer = control.querySelector<HTMLInputElement>("input[data-buyer-upload-answer]")!;
   // Checkout checks every question before it pays: the picker says "wait" while a file is sending, or that a required file is missing.

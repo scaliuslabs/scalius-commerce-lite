@@ -290,7 +290,7 @@ The lists behind [Design the buyer's private pages](private-pages.md).
 The contract a test pins: a renamed or removed part, hook or label fails the store's build. Each page's root carries \`data-private\`, each part's elements \`data-part\`, each host layout \`data-layout\` (with your hook on \`data-hook\`). Money rows carry \`data-summary-row\` (\`subtotal\`, \`add-on\`, \`delivery\`, \`discount\`, \`tax\`, \`total\`) on every surface, and \`items\` where the summary starts with that row. An app's block is drawn in a wrapper with \`data-buyer-ui-app\` inside its target's \`data-buyer-ui-target\`, and each of its nodes carries its kind on \`data-ui\` and its tone on \`data-tone\`. These hooks are for reading the page and for tests: you reach the store's parts and the apps' blocks only through tokens. A \`style\` line is a style target: the selector the store writes it at (\`<root>\` is the page's \`data-private\` root), the tokens it takes, \`fields\` where it holds fields, \`targets\` the apps' targets it draws inside itself, \`outside-when\` the variants that stand it on what its part stands on, \`bare\` a box of words only (no control drawn anywhere is checked on it), and \`outranks\` the rows it is never drawn smaller than.
 
 \`\`\`text
-${anatomy.join("\n")}
+${anatomy.map((line) => line.replace(/ layouts $/, " layouts none")).join("\n")}
 \`\`\`
 
 ## A theme's private pages

@@ -1,4 +1,5 @@
 // The order status kernel: validated status changes, inventory reconciliation, COD gates and cancel guards. Fulfilment actions call it.
+import { cashForDueMinor } from "@scalius/shared/currency-policy";
 import { buildBatchGuard, chunkForD1, isBatchGuardError, safeBatch, type Database } from "@scalius/database/client";
 import { orderHoldsNoMoney, orderMoneyDue, type OrderActionBlock, type OrderMoneyDue } from "@scalius/shared/order-admin-actions";
 import type { BatchItem } from "drizzle-orm/batch";
@@ -243,21 +244,6 @@ export function assertOrderCodActionAllowed(
         : COD_ACTION_REFUSALS[action]);
 }
 
-/**
- * A provider-less fulfillment is operated entirely by the merchant, so a
- * merchant-confirmed delivered order is also its delivery authority. Keep
- * provider shipments untouched: their status remains owned by provider sync.
- *
- * Idempotent: COD/status retries can repair a delivered order whose manual
- * parcel still said processing.
- */
-export async function markManualDeliveryEvidence(
-    db: Database,
-    orderId: string,
-): Promise<void> {
-    await safeBatch(db, [manualDeliveryEvidenceUpdate(db, orderId)] as never);
-}
-
 /** `markManualDeliveryEvidence` as a statement for the delivered status's own batch. */
 export function manualDeliveryEvidenceUpdate(db: Database, orderId: string): SQLiteBatchItem {
     // Staff are the parcel's courier: a courier report of the shipment machine,
@@ -299,7 +285,7 @@ export async function getRecordedCodCollection(
     const collectedBy = rows[0]?.collectedBy?.trim();
     if (!collectedBy) return null;
     for (const row of rows) assertOrderPaymentCurrency(row.currency, currency, "Recorded COD payment");
-    return { amountMinor: rows.reduce((total, row) => total + row.amountMinor, 0), collectedBy };
+    return { amountMinor: cashForDueMinor(rows.reduce((total, row) => total + row.amountMinor, 0), currency.code), collectedBy };
 }
 
 /**

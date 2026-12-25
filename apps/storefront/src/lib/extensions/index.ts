@@ -20,8 +20,7 @@ import { resolveStoreDisplayName } from "@/lib/store-identity";
 import { getAbsoluteStorefrontSeoBaseUrl } from "@/lib/seo-base-url";
 import { appComponentsRenderOn, storefrontAppPage } from "@/lib/app-scripts";
 import { pageKind } from "./page-kind";
-import { storeRegion, storeTimeZone } from "@/lib/store-time-zone";
-import { dateLocale } from "@scalius/shared/locale-format";
+import { pageLocale, storeTimeZone } from "@/lib/store-time-zone";
 import { markRenderDegraded } from "@/lib/page-dependencies";
 import { currentRequestTheme } from "@/lib/storefront-theme-context";
 import { ExtensionHost, warnOnce } from "./host";
@@ -132,7 +131,7 @@ function buildExtensions(
         currency,
         // The store's own (an app's settings amounts are in it): the shop currency a market's page names.
         storeCurrency: layout?.currency?.shopCode || currency,
-        locale: dateLocale(language, storeRegion()),
+        locale: pageLocale(),
         language,
         timeZone: storeTimeZone(),
         logo: storeLogo(theme, page.storeName || null),

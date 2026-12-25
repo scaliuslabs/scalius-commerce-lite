@@ -517,7 +517,7 @@ BEGIN
 END`,
 ];
 
-/** `CLOCK_TRIGGERS_SQLITE` as 0262 replaces them, for a batch that holds the clock (`holdCacheClock`). */
+/** `CLOCK_TRIGGERS_SQLITE` as 0267_held_cache_clock replaces them, for a batch that holds the clock (`holdCacheClock`). */
 export const CACHE_DEP_HELD_CLOCK_SQLITE: readonly string[] = [
   ...CLOCK_TRIGGERS_SQLITE.map((trigger) => trigger.replace(
     "\nBEGIN\n",
