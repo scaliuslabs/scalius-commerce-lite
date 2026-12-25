@@ -65,7 +65,7 @@ Every key is in the pack's settings. Secrets are sealed with `CREDENTIAL_ENCRYPT
 
 - SMS.net.bd gets a multipart form. MIM SMS and GenNet get the number without `+`. BDBulkSMS gets it with `+`.
 - GenNet gets the message's receipt key as `csms_id` (20 characters). A duplicate (`4023`) counts as already sent.
-- A refusal is an answer (`success: false`), retryable only when the same message can pass later (`src/sms-diagnostics.ts`).
+- A refusal throws a `ProviderError`: `declined` for that one message, `misconfigured` for the store's account (key, sender, balance), so its messages wait, and `retryable` when it can pass later. The gateways say which only in words; `src/sms-diagnostics.ts` reads them.
 - A timeout or a network failure throws a retryable, uncertain `ProviderError`. The platform retries it only with the message's idempotency key.
 - Answers keep no phone number, e-mail address or credential. The app logs no request or response.
 - Sign-in codes are sent after the response from opaque references only. The platform derives the code at send time and gives the app the number and the text.

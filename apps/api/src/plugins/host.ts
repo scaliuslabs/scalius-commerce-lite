@@ -295,7 +295,8 @@ export class PluginHost {
     if (!parsed.success) {
       const issue = parsed.error.issues[0];
       // The path only: an invalid answer can hold provider payloads or buyer data.
-      await this.incident(installation, source, `Invalid ${operation} answer${issue ? ` at ${issue.path.join(".") || "(root)"}` : ""}.`);
+      const rule = issue?.message === SEND_ANSWER_RULE ? `: ${SEND_ANSWER_RULE}` : "";
+      await this.incident(installation, source, `Invalid ${operation} answer${issue ? ` at ${issue.path.join(".") || "(root)"}` : ""}${rule}.`);
       throw new ProviderError("retryable", `${declaration.name} returned an invalid answer.`, { uncertain: true, code: "provider_invalid_response" });
     }
     return (operation === "testConnection" ? parsed.data : answerFor(parsed.data, this.language)) as HostAnswer<K, M>;

@@ -1,16 +1,34 @@
 // The SMS and email ports. Every send port (sms, email, messaging, push)
 // names the recipient `to`, the plain text `text` and the per-message key
-// `idempotencyKey`. A send that the provider refused or could not take
-// answers `success: false` (with `retryable: false` for account,
-// template or recipient errors the same message can never pass); the
-// notification queue retries the rest. An answer that failed after the message
-// may have gone says so (`uncertain: true`). Throwing a `ProviderError` means
-// the same: `retryable` stays retryable, `declined` and `misconfigured` do not.
+// `idempotencyKey`. A `send` answers only when the provider took the message;
+// a message that did not go is a thrown `ProviderError`, as in every port:
+// - `declined`: this one message (its recipient or its text); final;
+// - `misconfigured`: the store's own account, key, sender, balance or quota:
+//   the channel pauses and its messages wait until it works again;
+// - `retryable`: nothing went; the platform sends it again;
+// - `retryable` with `uncertain`: it may have gone; sent again only when the
+//   provider declares `dedupesOnIdempotencyKey` and the message has a key.
+// Any other throw, a timeout or an invalid answer counts as the last.
 
 import { z } from "zod";
 import { providerIdempotencyKeySchema, providerRefSchema } from "./common";
 
 const rawStatus = z.string().max(300);
+
+/** The one rule an app built before 2.0.0 breaks, said where its author sees it. */
+export const SEND_ANSWER_RULE = "a send answers { providerRef?, rawStatus? } once the provider took the message; throw a ProviderError when it did not go";
+const onlyWhenTaken = { error: (issue: { code?: string }) => (issue.code === "unrecognized_keys" ? SEND_ANSWER_RULE : undefined) };
+
+/** What a send answers: the provider took the message. */
+export const messageSentShape = {
+  providerRef: providerRefSchema.optional(),
+  /** The provider's own word for it. */
+  rawStatus: rawStatus.optional(),
+};
+export const messageSentSchema = z.strictObject(messageSentShape, onlyWhenTaken);
+export type MessageSent = z.infer<typeof messageSentSchema>;
+/** `messageSentSchema` with a port's own fields. */
+export const messageSentWith = <T extends z.ZodRawShape>(shape: T) => z.strictObject({ ...messageSentShape, ...shape }, onlyWhenTaken);
 
 export const smsSendInputSchema = z.object({
   /** E.164 (`+8801XXXXXXXXX`). */
@@ -21,17 +39,6 @@ export const smsSendInputSchema = z.object({
   idempotencyKey: providerIdempotencyKeySchema.optional(),
 }).strict();
 export type SmsSendInput = z.infer<typeof smsSendInputSchema>;
-
-export const smsSendSchema = z.object({
-  success: z.boolean(),
-  providerRef: providerRefSchema.optional(),
-  rawStatus: rawStatus.optional(),
-  /** False for errors a retry can never fix (bad credentials, invalid number). */
-  retryable: z.boolean().optional(),
-  /** True when the message may have gone although the send failed: it is never sent again. Absent, nothing was sent. */
-  uncertain: z.boolean().optional(),
-}).strict();
-export type SmsSend = z.infer<typeof smsSendSchema>;
 
 export const emailSendInputSchema = z.object({
   to: z.string().min(3).max(320),
@@ -48,16 +55,6 @@ export const emailSendInputSchema = z.object({
 }).strict();
 export type EmailSendInput = z.infer<typeof emailSendInputSchema>;
 
-export const emailSendSchema = z.object({
-  success: z.boolean(),
-  providerRef: providerRefSchema.optional(),
-  rawStatus: rawStatus.optional(),
-  retryable: z.boolean().optional(),
-  /** True when the message may have gone although the send failed: it is never sent again. Absent, nothing was sent. */
-  uncertain: z.boolean().optional(),
-}).strict();
-export type EmailSend = z.infer<typeof emailSendSchema>;
-
 export const messageStatusInputSchema = z.object({ providerRef: providerRefSchema }).strict();
 export const messageStatusSchema = z.object({
   status: z.enum(["queued", "sent", "delivered", "failed", "unknown"]),
@@ -66,11 +63,11 @@ export const messageStatusSchema = z.object({
 export type MessageStatus = z.infer<typeof messageStatusSchema>;
 
 export const SMS_PORT = {
-  send: { input: smsSendInputSchema, output: smsSendSchema },
+  send: { input: smsSendInputSchema, output: messageSentSchema },
   deliveryStatus: { input: messageStatusInputSchema, output: messageStatusSchema },
 } as const;
 
 export const EMAIL_PORT = {
-  send: { input: emailSendInputSchema, output: emailSendSchema },
+  send: { input: emailSendInputSchema, output: messageSentSchema },
   deliveryStatus: { input: messageStatusInputSchema, output: messageStatusSchema },
 } as const;

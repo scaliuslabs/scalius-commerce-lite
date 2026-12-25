@@ -1,5 +1,5 @@
 // An app provider of a port whose operations core calls as they are
-// (translation, AI, messaging, push, search, address, FX, identity): each
+// (translation, AI, SMS, email, messaging, push, search, address, FX, identity): each
 // declared operation runs through the plugin host, which validates both
 // sides of the port. A failure is the port's `ProviderError`; each consumer
 // decides what it means (an editor shows it, search falls back to built-in
@@ -14,6 +14,7 @@ import {
   type PluginProviderDeclaration,
   type ProviderKind,
 } from "@scalius/shared/plugins/providers";
+import { isSendPort, sendThroughApp } from "./messaging";
 import { withSignal, type AppProviderRuntime } from "./runtime";
 
 /** One app provider as its port: exactly the required and the declared operations. */
@@ -31,11 +32,11 @@ export function appPortProvider<K extends ProviderKind>(kind: K) {
         ...("customChannels" in declaration ? declaration.customChannels ?? [] : []).map((channel) => customChannelId(installation.pluginId, channel.key)),
       ];
     }
-    if ("dedupesOnIdempotencyKey" in declaration && declaration.dedupesOnIdempotencyKey === true) provider.dedupesOnIdempotencyKey = true;
     for (const operation of declaredProviderOperations(declaration)) {
       provider[operation] = async (input: unknown, { signal }: { signal?: AbortSignal } = {}) => {
         const host = await runtime.host();
-        return withSignal(host.invokeProvider(installation, kind, declaration.id, operation as never, input as never), signal);
+        const run = () => withSignal(host.invokeProvider(installation, kind, declaration.id, operation as never, input as never), signal);
+        return operation === "send" && isSendPort(kind) ? sendThroughApp(kind, declaration, input, run, signal) : run();
       };
     }
     return provider as BoundProvider<K>;

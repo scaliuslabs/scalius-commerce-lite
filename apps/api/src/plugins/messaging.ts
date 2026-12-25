@@ -26,6 +26,8 @@ import { PLUGIN_MARKETING_KEY_SECONDS, PLUGIN_MESSAGE_KEY_RULE, PLUGIN_MESSAGE_K
 import type { ObjectTypeDeclaration } from "@scalius/shared/plugins/objects";
 import type { MarketingSendPermission } from "@scalius/core/modules/customer-marketing";
 import { PluginError } from "@scalius/core/modules/plugins";
+import { mayHaveGone, sendFailureOf } from "@scalius/core/integrations/provider-port";
+import type { ProviderError } from "@scalius/shared/plugins/providers";
 import type { Database } from "@scalius/database/client";
 import { and, eq, lte, sql } from "drizzle-orm";
 import { pluginWithinRate } from "./authority";
@@ -160,11 +162,11 @@ function requireOneRecipient(input: { customerId?: unknown; to?: unknown }): voi
 const PLUGIN_EMAIL_SEND_CLAIM_SECONDS = 120;
 /** When a message the provider could not take may be tried again. */
 const PROVIDER_RETRY_SECONDS = 5 * 60;
+/** The same when only the merchant can repair the store's sender. */
+const PROVIDER_REPAIR_SECONDS = 60 * 60;
 const IDEMPOTENCY_KEY = /^[\x20-\x7E]{8,200}$/u;
 
 type Channel = "email" | "sms";
-/** The provider's own answer: `uncertain` may have gone and is never sent again. */
-interface Sent { success: boolean; retryable?: boolean; uncertain?: boolean }
 
 const nowSeconds = () => Math.floor(Date.now() / 1000);
 const isoAt = (seconds: number) => new Date(seconds * 1000).toISOString();
@@ -211,26 +213,40 @@ const later = (reason: PluginMessageRefusal, seconds: number): PluginMessageResu
 const refused = (reason: PluginMessageRefusal): PluginMessageResult => ({ status: "refused", reason });
 
 /**
- * What the app is told of a send, once its key says the same: a message that
- * went or may have gone keeps the key for `seconds`; any other gives back
+ * Sends, and what the app is told of it once its key says the same: a message
+ * that went or may have gone keeps the key for `seconds`; any other gives back
  * what it had claimed (`release`), and may be sent again.
  */
-async function settle(
+async function sendAndSettle(
   context: PluginMessagingContext,
   row: string | null,
-  sent: Sent,
+  send: () => Promise<unknown>,
   at: { now: number; seconds: number },
   release: () => Promise<void>,
 ): Promise<PluginMessageResult> {
-  if (sent.success || sent.uncertain) {
-    const value: KeyState = sent.success ? "sent" : "unconfirmed";
+  let failure: ProviderError | null = null;
+  try {
+    await send();
+  } catch (error) {
+    // The app's own mistake or limit, found before the send.
+    if (error instanceof PluginError) {
+      await release();
+      throw error;
+    }
+    failure = sendFailureOf(error);
+  }
+  if (!failure || mayHaveGone(failure)) {
+    const value: KeyState = failure ? "unconfirmed" : "sent";
     if (row) {
       await quietly(context, () => context.runtime.db().update(systemKv).set({ value, expiresAt: at.now + at.seconds }).where(eq(systemKv.key, row)).run());
     }
-    return sent.success ? { status: "sent" } : refused("unconfirmed");
+    return failure ? refused("unconfirmed") : { status: "sent" };
   }
   await release();
-  return sent.retryable === false ? refused("provider_failed") : later("provider_failed", at.now + PROVIDER_RETRY_SECONDS);
+  if (failure.category === "declined") return refused("provider_failed");
+  return failure.category === "misconfigured"
+    ? later("provider_misconfigured", at.now + PROVIDER_REPAIR_SECONDS)
+    : later("provider_failed", at.now + PROVIDER_RETRY_SECONDS);
 }
 
 /**
@@ -245,7 +261,7 @@ async function settle(
 async function sendOnce(
   context: PluginMessagingContext,
   key: unknown,
-  send: (providerKey: string | undefined) => Promise<Sent>,
+  send: (providerKey: string | undefined) => Promise<unknown>,
   channel: Channel,
 ): Promise<PluginMessageResult> {
   const db = context.runtime.db();
@@ -258,15 +274,10 @@ async function sendOnce(
     if (claim.state === "unconfirmed") return { ...refused("unconfirmed"), duplicate: true };
   }
   const release = async () => { if (named) await quietly(context, () => releaseKey(db, named.row)); };
-  let sent: Sent;
-  try {
+  return sendAndSettle(context, named?.row ?? null, async () => {
     await requireRate(context);
-    sent = await send(named?.provider);
-  } catch (error) {
-    await release();
-    throw error;
-  }
-  return settle(context, named?.row ?? null, sent, { now, seconds: PLUGIN_MESSAGE_KEY_SECONDS }, release);
+    await send(named?.provider);
+  }, { now, seconds: PLUGIN_MESSAGE_KEY_SECONDS }, release);
 }
 
 /**
@@ -283,7 +294,7 @@ async function sendMarketing(
   input: { customerId?: string; idempotencyKey?: string },
   channel: Channel,
   permission: MarketingSendPermission,
-  send: (providerKey: string) => Promise<Sent>,
+  send: (providerKey: string) => Promise<unknown>,
 ): Promise<PluginMessageResult> {
   const { claimMarketingSend, claimSingleUseMarketingSend, marketingSendTime, readMarketingConsentSettings, releaseMarketingSend, releaseSingleUseMarketingSend } = await import("@scalius/core/modules/customer-marketing");
   const db = context.runtime.db();
@@ -321,15 +332,7 @@ async function sendMarketing(
     await release();
     throw error;
   }
-  let sent: Sent;
-  try {
-    sent = await send(key.provider);
-  } catch (error) {
-    // A sender throws only what cannot have gone, or what its provider dedupes on the key.
-    console.warn("[plugins] marketing send failed", { pluginId: context.pluginId, channel, error: error instanceof Error ? error.name : typeof error });
-    sent = { success: false };
-  }
-  return settle(context, key.row, sent, { now, seconds: PLUGIN_MARKETING_KEY_SECONDS }, release);
+  return sendAndSettle(context, key.row, () => send(key.provider), { now, seconds: PLUGIN_MARKETING_KEY_SECONDS }, release);
 }
 
 /** The words in the customer's language when the app gave them, else its own. */

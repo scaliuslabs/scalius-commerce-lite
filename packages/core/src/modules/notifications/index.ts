@@ -33,7 +33,6 @@ export {
   buildClearNotificationProviderBlocksStatements,
   clearNotificationProviderBlocks,
   getNotificationProviderBlock,
-  isNotificationProviderBreakerFailure,
   markNotificationProviderBlocked,
   notificationProviderPause,
   resumeNotificationProvider,
@@ -91,7 +90,6 @@ export { amountToPayText, findOrderMessageContext, type OrderMessageContext } fr
 export {
   buildDispatchResult,
   dispatchWithReceipt,
-  emailResultToDeliveryResult,
   maskEmail,
   maskPhone,
   pausedDelivery,

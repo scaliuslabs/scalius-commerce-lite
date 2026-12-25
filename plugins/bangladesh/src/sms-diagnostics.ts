@@ -1,13 +1,18 @@
-import { replaceEmailAddresses } from "@scalius/plugin-sdk";
+import { replaceEmailAddresses, type ProviderErrorCategory } from "@scalius/plugin-sdk";
 
-// What an SMS gateway's refusal means and what of it may be kept. The
-// gateways answer refusals as text; these rules decide whether the same
-// message can pass later (a retry) and strip phone numbers, e-mail addresses
-// and credentials before the text reaches a delivery receipt or a log.
-// Moved from core (packages/core/src/integrations/sms/retryability.ts); core
-// keeps only the sanitizer, which the platform applies to every app's answer too.
+// What an SMS gateway's refusal means and what of it may be kept. These
+// gateways explain a refusal only in words, so this is the one place that
+// reads them: it knows the gateways, and the platform reads the category.
 
-const NON_RETRYABLE_STATUS_PATTERNS = [
+/** About this one message: its number or its text. */
+const MESSAGE_WORDS = [
+  /invalid\s+(?:number|mobile|recipient|msisdn)/i,
+  /blacklist/i,
+  /message\s+(?:empty|too\s+long|length)/i,
+];
+
+/** About the store's account: every message fails until the merchant acts. */
+const ACCOUNT_WORDS = [
   /auth(?:orization|entication)?\s+(?:required|failed|error)/i,
   /unauthori[sz]ed/i,
   /forbidden/i,
@@ -15,38 +20,17 @@ const NON_RETRYABLE_STATUS_PATTERNS = [
   /api\s*(?:key|token)\s+(?:invalid|expired|missing)/i,
   /permission/i,
   /sender/i,
-  /insufficient\s+(?:balance|credit)/i,
-  /\bbalance\b/i,
+  /\bbalance\b|insufficient\s+credit/i,
   /account\s+(?:expired|suspended|inactive|disabled)/i,
-  /invalid\s+(?:number|mobile|recipient|msisdn)/i,
-  /blacklist/i,
-  /message\s+(?:empty|too\s+long|length)/i,
 ];
 
-const RETRYABLE_STATUS_PATTERNS = [
-  /timeout/i,
-  /temporar/i,
-  /try\s+again/i,
-  /rate\s+limit/i,
-  /too\s+many/i,
-  /server/i,
-  /unavailable/i,
-  /gateway/i,
-  /network/i,
-];
-
-export function isRetryableSmsHttpStatus(status: number): boolean {
-  return status === 408 || status === 409 || status === 425 || status === 429 || status >= 500;
-}
-
-/** Whether a refusal may pass on a later try: the HTTP status decides when there is one, else the gateway's words. */
-export function classifySmsProviderFailure(rawStatus: string | undefined, httpStatus?: number): boolean {
-  if (httpStatus !== undefined) return isRetryableSmsHttpStatus(httpStatus);
-  const status = rawStatus?.trim();
-  if (!status) return true;
-  if (NON_RETRYABLE_STATUS_PATTERNS.some((pattern) => pattern.test(status))) return false;
-  if (RETRYABLE_STATUS_PATTERNS.some((pattern) => pattern.test(status))) return true;
-  return true;
+/** The category of a refusal: a passing HTTP status first, then the gateway's words, then what is left of the status. */
+export function smsRefusal(words: string | undefined, httpStatus?: number): ProviderErrorCategory {
+  if (httpStatus !== undefined && ([408, 409, 425, 429].includes(httpStatus) || httpStatus >= 500)) return "retryable";
+  if (words && MESSAGE_WORDS.some((pattern) => pattern.test(words))) return "declined";
+  if (httpStatus === 401 || httpStatus === 402 || httpStatus === 403) return "misconfigured";
+  if (words && ACCOUNT_WORDS.some((pattern) => pattern.test(words))) return "misconfigured";
+  return httpStatus === undefined ? "retryable" : "declined";
 }
 
 /** The gateway's text with contact data and credentials removed, at most 240 characters. */

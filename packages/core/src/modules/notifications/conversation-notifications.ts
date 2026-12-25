@@ -40,8 +40,8 @@ import { numberLocale } from "@scalius/shared/locale-format";
 import { isReady } from "@scalius/shared/readiness";
 import { and, eq } from "drizzle-orm";
 import { sendEmail, type EmailRuntimeContext } from "../../integrations/email";
-import { resolveAppProvider, type AppProviders } from "../../integrations/provider-port";
-import { messagingSendSchema, providerErrorOf, type MessagingChannel } from "@scalius/shared/plugins/providers";
+import { mayHaveGone, resolveAppProvider, sendFailureOf, type AppProviders } from "../../integrations/provider-port";
+import type { MessageSent, MessagingChannel } from "@scalius/shared/plugins/providers";
 import { notificationsDocument } from "./documents";
 import { getAdminNotificationChannels, getNotificationChannels } from "./channel-settings";
 import { MESSAGE_COPY, type MessageLanguage } from "./message-copy";
@@ -52,7 +52,6 @@ import {
   buildDispatchResult,
   compactProviderLogDetail,
   dispatchWithReceipt,
-  emailResultToDeliveryResult,
   maskEmail,
   maskPhone,
   notReadyDelivery,
@@ -413,12 +412,12 @@ async function sendReplyToBuyer(
             store,
             ...renderEmailTemplate("conversation_reply", language, templates.email.conversation_reply, variables(party?.email)),
           });
-          return emailResultToDeliveryResult(await sendEmail({
+          return sendEmail({
             ...rendered,
             to: email,
             fromName: store.name ?? undefined,
             idempotencyKey: delivery.receiptKey,
-          }, emailContext));
+          }, emailContext);
         },
       }));
     }
@@ -436,10 +435,9 @@ const CHANNEL_SEND_TIMEOUT_MS = 15_000;
 
 /**
  * A staff reply in a chat-channel thread, as text through the thread's
- * messaging provider. Sent once: only a `pending` outbound row is sent, the
- * message id is the provider's idempotency key, and a send that may have
- * gone (an uncertain failure) is repeated only by a provider that dedupes on
- * that key; otherwise the line ends `failed` for staff to resend.
+ * messaging provider. Sent once: only a `pending` outbound row is sent, under
+ * the message id as the provider's idempotency key; a send that was refused or
+ * may have gone ends the line `failed` for staff to resend.
  */
 async function sendReplyOnChannel(db: Database, thread: ThreadFacts, options: ConversationNotificationOptions): Promise<OrderNotificationDispatchResult> {
   const row = await db
@@ -469,39 +467,36 @@ async function sendReplyOnChannel(db: Database, thread: ThreadFacts, options: Co
   const language = (await readStoreIdentity(db)).language;
   const text = (displayBody(thread, language) ?? "").slice(0, 4096);
   if (!text) return fail("The reply has no text to send.");
+  let sent: MessageSent;
   try {
-    const answer = messagingSendSchema.safeParse(await provider.send({
+    sent = await provider.send({
       channel: thread.channel as MessagingChannel,
       to: row.to,
       text,
       idempotencyKey: thread.messageId,
-    }, { signal: AbortSignal.timeout(CHANNEL_SEND_TIMEOUT_MS) }));
-    if (!answer.success) throw new Error("The messaging app answered outside the port.");
-    if (answer.data.success) {
-      const now = Math.floor(Date.now() / 1000);
-      try {
-        await db.update(conversationChannelMessages)
-          .set({ status: "sent", providerMessageId: answer.data.providerRef ?? null, updatedAt: now }).where(pending);
-      } catch {
-        // A reference another line already holds: the reply went, its receipts cannot be matched.
-        await db.update(conversationChannelMessages).set({ status: "sent", updatedAt: now }).where(pending);
-      }
-      return buildDispatchResult([outcome("accepted", false)]);
-    }
-    if (answer.data.retryable === false) return fail("The channel refused the reply.");
-    return buildDispatchResult([outcome("failed", true, "channel_send_failed")]);
+    }, { signal: AbortSignal.timeout(CHANNEL_SEND_TIMEOUT_MS) });
   } catch (error: unknown) {
-    const failure = providerErrorOf(error);
-    const mayHaveGone = !failure || failure.uncertain === true;
-    if (failure?.category === "retryable" && (!mayHaveGone || provider.dedupesOnIdempotencyKey === true)) {
-      return buildDispatchResult([outcome("failed", true, failure.code ?? "channel_send_failed")]);
+    const failure = sendFailureOf(error);
+    if (failure.category === "retryable" && !failure.uncertain) {
+      return buildDispatchResult([outcome("failed", true, failure.code)]);
     }
-    console.warn(JSON.stringify({ event: "conversation_channel_reply_failed", conversationId: thread.id, messageId: thread.messageId, code: failure?.code ?? "provider_call_failed" }));
-    return fail(failure?.category === "retryable"
-      ? "The channel may not have delivered this reply. Check with the buyer before sending it again."
-      : "The channel refused the reply.");
+    console.warn(JSON.stringify({ event: "conversation_channel_reply_failed", conversationId: thread.id, messageId: thread.messageId, code: failure.code }));
+    return fail(mayHaveGone(failure) ? REPLY_UNCONFIRMED : "The channel refused the reply.");
   }
+  const now = Math.floor(Date.now() / 1000);
+  const markSent = (providerMessageId?: string) => db.update(conversationChannelMessages)
+    .set({ status: "sent", ...(providerMessageId ? { providerMessageId } : {}), updatedAt: now }).where(pending);
+  try {
+    // A reference another line already holds: the reply went, its receipts cannot be matched.
+    await markSent(sent.providerRef).catch(() => markSent());
+  } catch {
+    // The reply is out: a line left pending would send it again.
+    return fail(REPLY_UNCONFIRMED);
+  }
+  return buildDispatchResult([outcome("accepted", false)]);
 }
+
+const REPLY_UNCONFIRMED = "The channel may not have delivered this reply. Check with the buyer before sending it again.";
 
 async function sendReplySms(
   db: Database,
@@ -526,42 +521,24 @@ async function sendReplySms(
   try {
     const { getActiveSmsProvider, getSmsProviderReadiness } = await import("../../integrations/sms");
     const readiness = await getSmsProviderReadiness(db, options.encryptionKey, options.appProviders);
-    const providerName = readiness.activeProvider ?? "sms";
-    if (!isReady(readiness)) {
+    const provider = isReady(readiness) ? await getActiveSmsProvider(db, options.encryptionKey, options.appProviders) : null;
+    if (!provider) {
       return notReadyDelivery({
         ...base,
         channel: "sms",
-        provider: providerName,
+        provider: readiness.activeProvider ?? "sms",
         recipient: `sms-setup:${thread.id}`,
         recipientMasked: "sms-setup",
         reason: smsNotReadyReason(readiness),
       });
     }
-    const provider = await getActiveSmsProvider(db, options.encryptionKey, options.appProviders);
-    const target = { ...base, channel: "sms" as const, provider: provider?.id ?? providerName, recipient: phone, recipientMasked: maskPhone(phone), receiptKey: await replyReceiptKey(db, base.outboxId, thread, "sms", phone, CONVERSATION_SMS_COALESCE_SECONDS) };
+    const target = { ...base, channel: "sms" as const, provider: provider.id, recipient: phone, recipientMasked: maskPhone(phone), receiptKey: await replyReceiptKey(db, base.outboxId, thread, "sms", phone, CONVERSATION_SMS_COALESCE_SECONDS) };
     const blocked = await pausedDelivery(target);
     if (blocked) return blocked;
     return await dispatchWithReceipt({
       ...target,
-      send: async (delivery) => {
-        if (!provider) {
-          return { success: false, provider: "sms", providerStatus: "missing_sms_provider", rawResponse: "No active SMS provider configured", retryable: false };
-        }
-        // The receipt's reference keys the provider's idempotency, as for every other SMS.
-        const result = await provider.send({
-          to: phone,
-          text,
-          idempotencyKey: createProviderClientReference(delivery),
-        }, {});
-        return {
-          success: result.success,
-          provider: provider.id,
-          providerMessageId: result.providerRef,
-          providerStatus: result.rawStatus,
-          rawResponse: result.rawStatus,
-          retryable: result.retryable,
-        };
-      },
+      // The receipt's reference keys the provider's idempotency, as for every other SMS.
+      send: async (delivery) => provider.send({ to: phone, text, idempotencyKey: createProviderClientReference(delivery) }, {}),
     });
   } catch (error: unknown) {
     console.error(`[Notifications] Reply SMS failed for conversation ${thread.id}: ${compactProviderLogDetail(error)}`);
@@ -633,7 +610,7 @@ async function sendMessageToStaff(
       const blocked = await pausedDelivery(target);
       outcomes.push(blocked ?? await dispatchWithReceipt({
         ...target,
-        send: async (delivery) => emailResultToDeliveryResult(await sendEmail({
+        send: async (delivery) => sendEmail({
           ...renderConversationEmail({
             language: store.language,
             store,
@@ -645,7 +622,7 @@ async function sendMessageToStaff(
           to: recipient,
           fromName: store.name ?? undefined,
           idempotencyKey: delivery.receiptKey,
-        }, emailContext)),
+        }, emailContext),
       }));
     }
   }
