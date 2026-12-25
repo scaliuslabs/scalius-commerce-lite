@@ -1,8 +1,8 @@
 // The context every plugin handler receives (packages/plugin-sdk/docs/apps.md). It is
 // the whole surface a plugin can reach: each call crosses the host bridge,
 // which checks the plugin's granted manifest before doing anything. The same
-// context is built for a sandboxed plugin (Dynamic Worker, Workers Paid) and a
-// bundled one (in-process, Workers Free). Part of the versioned plugin API.
+// context is built for a sandboxed plugin (Dynamic Worker, live installs) and a
+// bundled one (in-process, on every host). Part of the versioned plugin API.
 
 import type { EventFacts, EventTopic, EventsApiVersion } from "@scalius/shared/events";
 import type { PluginSettingValue } from "@scalius/shared/plugins";
@@ -196,7 +196,7 @@ export interface PluginMessaging {
    * `marketing: true` (with `customerId`) sends only when the customer is subscribed on that
    * channel now (`queued: false` otherwise); e-mail then carries the store's unsubscribe
    * footer and RFC 8058 List-Unsubscribe headers. Transactional mail leaves it unset.
-   * Limits: `PLUGIN_MESSAGE_LIMITS` per message, `messagesPerMinute` of the store's plan.
+   * Limits: `PLUGIN_MESSAGE_LIMITS` per message, `messagesPerMinute` of the store.
    */
   email(input: {
     customerId?: string;

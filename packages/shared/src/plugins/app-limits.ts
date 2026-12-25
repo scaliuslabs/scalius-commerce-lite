@@ -5,7 +5,7 @@
 // change or a new contract version, never a routine release. The numbers stay
 // where they are defined (each module owns its own); this file only names
 // them, plus the two checkout budgets the API runs functions under.
-import { PLAN_LIMITS, type WorkersPlan } from "../plan-limits";
+import { CAPACITY_LIMITS, type Capacity } from "../capacity";
 import { PLUGIN_UI_LIMITS } from "./ui";
 import { BUYER_UI_BLOCKS_MAX, BUYER_UI_LINES_MAX_BYTES, BUYER_UI_RESPONSE_MAX_BYTES, CHECKOUT_ATTRIBUTES_MAX_BYTES } from "./buyer-ui";
 import { PLUGIN_PAGE_PROPS_MAX_BYTES } from "./storefront";
@@ -76,21 +76,21 @@ function themeLimits(): Record<string, SealedLimit> {
   };
 }
 
-/** One plan's per-app quotas (plan-limits.ts `plugins`, apps.md "Quotas") and the buyer uploads an app may declare. */
-function planLimits(plan: WorkersPlan): Record<string, SealedLimit> {
-  const limits = PLAN_LIMITS[plan];
+/** One capacity's per-app quotas (capacity.ts `plugins`, apps.md "Quotas") and the buyer uploads an app may declare. */
+function capacityLimits(capacity: Capacity): Record<string, SealedLimit> {
+  const limits = CAPACITY_LIMITS[capacity];
   return {
-    ...Object.fromEntries(Object.entries(limits.plugins).map(([name, value]) => [`plan.${plan}.${name}`, up(value)])),
-    [`plan.${plan}.uploads.maxBytes`]: up(limits.uploads.maxBytes),
-    [`plan.${plan}.uploads.maxFiles`]: up(limits.uploads.maxFiles),
+    ...Object.fromEntries(Object.entries(limits.plugins).map(([name, value]) => [`capacity.${capacity}.${name}`, up(value)])),
+    [`capacity.${capacity}.uploads.maxBytes`]: up(limits.uploads.maxBytes),
+    [`capacity.${capacity}.uploads.maxFiles`]: up(limits.uploads.maxFiles),
   };
 }
 
 /** Every sealed limit by name. The storefront component limits are sealed with the protocol's constants (`STOREFRONT_COMPONENT_LIMITS`: they only rise). */
 export function appSealedLimits(): Record<string, SealedLimit> {
   return {
-    ...planLimits("free"),
-    ...planLimits("paid"),
+    ...capacityLimits("small"),
+    ...capacityLimits("standard"),
     "functions.wallMs": up(PLUGIN_FUNCTION_WALL_MS),
     "functions.checkoutBudgetMs": up(CHECKOUT_APP_BUDGET_MS),
     "functions.reads": up(FUNCTION_READS_MAX),

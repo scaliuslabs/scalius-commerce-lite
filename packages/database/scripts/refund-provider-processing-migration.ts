@@ -61,14 +61,5 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1] && pro
   const result = renderRefundProviderProcessingMigration(ddl);
   writeFileSync(path, result.sqlite);
   writeFileSync(new URL(`../migrations/postgres/${REFUND_PROVIDER_PROCESSING_MIGRATION}.sql`, import.meta.url), result.postgres);
-  const contractPath = new URL("../src/schema-contract.ts", import.meta.url);
-  let contract = readFileSync(contractPath, "utf8").replace(
-    /export const CURRENT_DATABASE_SCHEMA = \{\n {2}version: \d+,\n {2}name: "[^"]+",/,
-    `export const CURRENT_DATABASE_SCHEMA = {\n  version: ${REFUND_PROVIDER_PROCESSING_VERSION},\n  name: "${REFUND_PROVIDER_PROCESSING_MIGRATION}",`,
-  );
-  const entry = `  {\n    version: ${REFUND_PROVIDER_PROCESSING_VERSION},\n    name: "${REFUND_PROVIDER_PROCESSING_MIGRATION}",\n    sourceSha256: "${result.digest}",\n  },\n`;
-  const existing = new RegExp(` {2}\\{\\n {4}version: ${REFUND_PROVIDER_PROCESSING_VERSION},[\\s\\S]*?\\n {2}\\},\\n`);
-  contract = existing.test(contract) ? contract.replace(existing, entry) : contract.replace(/\] as const;\n\nexport interface DatabaseSchemaState/, `${entry}] as const;\n\nexport interface DatabaseSchemaState`);
-  writeFileSync(contractPath, contract);
   process.stdout.write(`Generated ${REFUND_PROVIDER_PROCESSING_MIGRATION}: ${ddl.length} DDL statements, digest ${result.digest}\n`);
 }

@@ -1,5 +1,6 @@
 import type { Context } from "hono";
-import { OpenAPIHono, createRoute, z } from "@hono/zod-openapi";
+import { OpenAPIHono, z } from "@hono/zod-openapi";
+import { createRoute } from "../openapi/route";
 import {
   claimAgentArtifact,
   deleteAgentArtifactRecords,
@@ -23,8 +24,6 @@ app.use("*", async (c, next) => {
   try {
     await next();
   } finally {
-    c.header("Cache-Control", "private, no-store");
-    c.header("Pragma", "no-cache");
     c.header("X-Content-Type-Options", "nosniff");
   }
 });
@@ -106,6 +105,30 @@ const downloadRoute = createRoute({
   method: "get",
   path: "/{artifactId}",
   operationId: "system.agent_artifacts.download",
+  agent: {
+    exposure: "excluded",
+    principals: ["admin", "visitor", "customer"],
+    limits: { request: 16_384 },
+    artifact: {
+      mediaTypes: [
+        "application/json",
+        "application/pdf",
+        "application/zip",
+        "image/jpeg",
+        "image/png",
+        "image/svg+xml",
+        "image/webp",
+        "text/csv",
+        "text/html",
+        "text/plain",
+      ],
+      disposition: "attachment",
+      filenamePolicy: "content-disposition",
+      maxArtifactBytes: 16_777_216,
+      delivery: "direct-stream",
+    },
+    reason: "Dedicated authenticated one-use artifact transfer; not an operations.execute capability.",
+  },
   tags: ["Agent Artifacts"],
   summary: "Download a one-use authenticated agent artifact",
   request: { params: z.object({ artifactId: z.string().regex(/^aah_[A-Za-z0-9_-]{20}$/) }) },

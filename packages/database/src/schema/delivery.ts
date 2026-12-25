@@ -227,7 +227,6 @@ export const deliveryShipments = sqliteTable("delivery_shipments", {
         .notNull()
         .default(UNIX_NOW),
 }, (table) => [
-    index("delivery_shipments_provider_status_idx").on(table.providerId, table.status),
     index("delivery_shipments_order_id_idx").on(table.orderId),
     index("delivery_shipments_external_id_idx").on(table.externalId),
     // The order list's search by the courier's tracking or consignment id.

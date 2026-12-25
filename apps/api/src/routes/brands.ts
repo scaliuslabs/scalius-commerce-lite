@@ -2,7 +2,8 @@ import { sitemapQuerySchema } from "../schemas/sitemap";
 // Public brand routes: the brand list (brand wall, agents), the brand page,
 // its product listing and the brand sitemap entries. Only published, live
 // brands exist here; public cache entries validate their declared brand dependencies.
-import { OpenAPIHono, createRoute, z } from "@hono/zod-openapi";
+import { OpenAPIHono, z } from "@hono/zod-openapi";
+import { createRoute } from "../openapi/route";
 import {
   BRAND_SITEMAP_LIMIT,
   PUBLIC_BRAND_PAGE_LIMIT,
@@ -17,7 +18,18 @@ import { publicMarketPricing, publicTranslation } from "../utils/public-market";
 import { localizedHandleFields } from "../schemas/translations";
 import { appliedFacetFilterSchema, appliedFacetFilters, productFacetSchema } from "../schemas/catalog-facets";
 import { NotFoundError } from "../utils/api-error";
-import { successEnvelope, paginationSchema, listingPaginationSchema, listingPageInfoSchema, listingCursorQuerySchema, listingSortSchema, listingReadSortField, LISTING_SORT_DESCRIPTION, errorResponses } from "../schemas/responses";
+import {
+  errorResponses,
+  jsonResponse,
+  LISTING_SORT_DESCRIPTION,
+  listingCursorQuerySchema,
+  listingPageInfoSchema,
+  listingPaginationSchema,
+  listingReadSortField,
+  listingSortSchema,
+  paginationSchema,
+  successEnvelope,
+} from "../schemas/responses";
 import { ok } from "../utils/api-response";
 import {
   normalizePublicFtsSearchQuery,
@@ -47,7 +59,7 @@ const minRatingQuerySchema = z.coerce.number().int().min(1).max(4).optional().op
 
 const brandProductFilterSchema = z.object({
   presence: marketPresenceQueryField,
-  page: z.coerce.number().int().min(1).max(1000).optional().default(1).openapi({ description: "Page number; empty past the first 1,000 products (10,000 on a Paid deployment): use `cursor` to go deeper" }),
+  page: z.coerce.number().int().min(1).max(1000).optional().default(1).openapi({ description: "Page number; empty past the first 1,000 products (10,000 at standard capacity): use `cursor` to go deeper" }),
   limit: z.coerce.number().int().min(1).max(100).optional().default(20).openapi({ description: "Items per page" }),
   ...listingCursorQuerySchema,
   sort: listingSortSchema.optional().openapi({ description: LISTING_SORT_DESCRIPTION }),
@@ -143,6 +155,8 @@ const listBrandsRoute = createRoute({
   method: "get",
   path: "/",
   operationId: "storefront.brands.list",
+  agent: { limits: { request: 16_384 } },
+  when: "Use when listing the store's published brands.",
   tags: ["Brands"],
   summary: "List published brands",
   request: {
@@ -152,13 +166,10 @@ const listBrandsRoute = createRoute({
     }),
   },
   responses: {
-    200: {
-      description: "Published brands, sort order then name",
-      content: { "application/json": { schema: successEnvelope(z.object({
-        brands: z.array(brandSummarySchema).max(PUBLIC_BRAND_PAGE_LIMIT),
-        pagination: paginationSchema,
-      })) } },
-    },
+    200: jsonResponse("Published brands, sort order then name", successEnvelope(z.object({
+      brands: z.array(brandSummarySchema).max(PUBLIC_BRAND_PAGE_LIMIT),
+      pagination: paginationSchema,
+    }))),
     500: errorResponses[500],
   },
 });
@@ -172,22 +183,24 @@ const brandSitemapRoute = createRoute({
   method: "get",
   path: "/sitemap",
   operationId: "storefront.brands.sitemap",
+  agent: {
+    exposure: "excluded",
+    limits: { request: 16_384 },
+    reason: "XML discovery source of up to 5,000 brand URLs for the storefront sitemap; use storefront.brands.list.",
+  },
   tags: ["Brands"],
   summary: "List brand pages for the sitemap",
   description: "Published brands without noIndex or excludeFromSitemap, filtered before the limit.",
   request: { query: sitemapQuerySchema },
   responses: {
-    200: {
-      description: "Brand sitemap entries",
-      content: { "application/json": { schema: successEnvelope(z.object({
-        brands: z.array(z.object({
-          slug: z.string(),
-          canonicalPath: z.string().nullable(),
-          updatedAt: z.string().nullable(),
-        })).max(BRAND_SITEMAP_LIMIT),
-        pagination: paginationSchema,
-      })) } },
-    },
+    200: jsonResponse("Brand sitemap entries", successEnvelope(z.object({
+      brands: z.array(z.object({
+        slug: z.string(),
+        canonicalPath: z.string().nullable(),
+        updatedAt: z.string().nullable(),
+      })).max(BRAND_SITEMAP_LIMIT),
+      pagination: paginationSchema,
+    }))),
     400: errorResponses[400],
     500: errorResponses[500],
   },
@@ -203,14 +216,13 @@ const getBrandRoute = createRoute({
   method: "get",
   path: "/{slug}",
   operationId: "storefront.brands.get",
+  agent: { limits: { request: 16_384 } },
+  when: "Use when reading one published brand by its slug.",
   tags: ["Brands"],
   summary: "Get a published brand by slug",
   request: { params: slugParams },
   responses: {
-    200: {
-      description: "Brand",
-      content: { "application/json": { schema: successEnvelope(z.object({ brand: brandDetailSchema })) } },
-    },
+    200: jsonResponse("Brand", successEnvelope(z.object({ brand: brandDetailSchema }))),
     404: errorResponses[404],
     500: errorResponses[500],
   },
@@ -227,24 +239,26 @@ const getBrandProductsRoute = createRoute({
   method: "get",
   path: "/{slug}/products",
   operationId: "storefront.brands.list_products",
+  agent: {
+    exposure: "excluded",
+    limits: { request: 16_384 },
+    reason: "Browser brand listing embeds the brand description (up to 20,000 characters) beside up to 100 cards; use storefront.brands.get and storefront.products.list.",
+  },
   tags: ["Brands"],
   summary: "Get a brand's products with filtering",
   request: { params: slugParams, query: brandProductFilterSchema },
   responses: {
-    200: {
-      description: "Brand products with pagination and filters",
-      content: { "application/json": { schema: successEnvelope(z.object({
-        brand: brandDetailSchema,
-        products: z.array(brandProductSchema),
-        pagination: listingPaginationSchema,
-        pageInfo: listingPageInfoSchema,
-        priceRange: z.object({ min: z.number().min(0), max: z.number().min(0) }),
-        facets: z.array(productFacetSchema),
-        ratingFacet: ratingFacetSchema,
-        appliedFilters: appliedFiltersSchema,
-        ...listingReadSortField,
-      })) } },
-    },
+    200: jsonResponse("Brand products with pagination and filters", successEnvelope(z.object({
+      brand: brandDetailSchema,
+      products: z.array(brandProductSchema),
+      pagination: listingPaginationSchema,
+      pageInfo: listingPageInfoSchema,
+      priceRange: z.object({ min: z.number().min(0), max: z.number().min(0) }),
+      facets: z.array(productFacetSchema),
+      ratingFacet: ratingFacetSchema,
+      appliedFilters: appliedFiltersSchema,
+      ...listingReadSortField,
+    }))),
     400: errorResponses[400],
     404: errorResponses[404],
     500: errorResponses[500],

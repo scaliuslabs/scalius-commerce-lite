@@ -15,7 +15,7 @@ import type { STOREFRONT_PRIVATE_TEMPLATE_REASON } from "./pages";
 import type { STOREFRONT_PAGE_SLIDE_PRODUCTS_REFUSAL } from "./sections";
 import type { STOREFRONT_INVALID_LINK } from "./links";
 
-/** Largest stored theme document: bounds each D1 row and the retained history on Workers Free. */
+/** Largest stored theme document: bounds each D1 row and the retained history at small capacity. */
 export const STOREFRONT_THEME_DOCUMENT_MAX_BYTES = 512 * 1024;
 
 /**

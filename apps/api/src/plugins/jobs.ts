@@ -32,7 +32,7 @@ import { buildBatchGuard, isBatchGuardError, safeBatch } from "@scalius/database
 import { APP_JOB_RUN_KIND, bulkRuns } from "@scalius/database/schema";
 import { and, desc, eq, sql, type SQL } from "drizzle-orm";
 import { appJobDueAt, appJobKeyPrefix, appJobRowsCondition, getPluginInstallation, holdTimedAppJobsStatement, openAppJobsCondition, postponeTimedAppJobsStatement, PluginError, type PluginInstallation } from "@scalius/core/modules/plugins";
-import { planLimits } from "@scalius/shared/plan-limits";
+import { storeLimits } from "@scalius/shared/capacity";
 import {
   checkPluginJobTime,
   PLUGIN_JOB_ID_PATTERN,
@@ -199,7 +199,7 @@ export async function startPluginJob(
     const earlier = await existing();
     if (earlier) return earlier;
   }
-  const { runningJobs, waitingJobs } = planLimits().plugins;
+  const { runningJobs, waitingJobs } = storeLimits().plugins;
   const fewerThan = (limit: number, scope?: SQL) => sql`(SELECT count(*) FROM (${
     db.select({ id: bulkRuns.id }).from(bulkRuns).where(and(openAppJobsCondition(pluginId), scope)).limit(limit)
   }) AS open_jobs) < ${limit}`;
@@ -469,7 +469,7 @@ export async function advanceAppJob(db: Database, id: string, maxSteps: number, 
 export async function drainAfterJobStart(db: Database, runtime: AppJobRuntime): Promise<void> {
   try {
     const { drainBulkRuns } = await import("../bulk-runs/engine");
-    await drainBulkRuns(db, planLimits().background.bulkRunChunksPerDrain, runtime);
+    await drainBulkRuns(db, storeLimits().background.bulkRunChunksPerDrain, runtime);
   } catch (error) {
     console.warn("[plugins] job drain failed", { error: error instanceof Error ? error.name : typeof error });
   }

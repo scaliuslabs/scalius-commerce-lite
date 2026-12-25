@@ -69,7 +69,7 @@ import {
   type PluginUpload,
 } from "@scalius/shared/plugins/uploads";
 import { buyerUploadFilename, sniffAdminUploadType, type AdminUploadType } from "@scalius/shared/buyer-uploads";
-import { PLAN_LIMITS, type WorkersPlan } from "@scalius/shared/plan-limits";
+import { CAPACITY_LIMITS, type Capacity } from "@scalius/shared/capacity";
 import { STOREFRONT_CORE_ROUTES } from "@scalius/shared/storefront-routes";
 import { localizePluginSettingValues, PLUGIN_SETTING_TRANSLATIONS_KEY, type PluginSettingTranslations } from "@scalius/shared/plugins/settings-schema";
 import { appLineInputsInLanguage } from "@scalius/shared/plugins/line-input-text";
@@ -144,15 +144,15 @@ export interface PluginTestHarnessOptions {
   /** The store's default language (default `en`): where a translatable setting falls back. */
   defaultLanguage?: string;
   /**
-   * The store's plan, whose per-app limits the harness enforces as the
-   * platform does (`@scalius/shared/plan-limits`): platform calls per run
-   * (every `ctx.*` call, `ctx.api.call` and `ctx.http.fetch` included; 50 on
-   * `free`, 1,000 on `paid`), refused past the limit with `quota_subrequests`
+   * The store's capacity, whose per-app limits the harness enforces as the
+   * platform does (`@scalius/shared/capacity`): platform calls per run
+   * (every `ctx.*` call, `ctx.api.call` and `ctx.http.fetch` included; 50 at
+   * `small`, 1,000 at `standard`), refused past the limit with `quota_subrequests`
    * and counted as a breach, and `ctx.api.call` and `ctx.http.fetch` at most
-   * 60 a minute each (`rate_limited`). Default `free`, the default deploy
-   * plan: an app that passes its tests here runs on every store.
+   * 60 a minute each (`rate_limited`). Default `small`, the default
+   * deploy: an app that passes its tests here runs on every store.
    */
-  plan?: WorkersPlan;
+  capacity?: Capacity;
   /** The harness's clock in milliseconds, for the per-minute limits (default `Date.now`): advance it to let a minute pass. */
   clock?: () => number;
   /**
@@ -362,8 +362,8 @@ export function createPluginTestHarness(module: unknown, options: PluginTestHarn
     return whereFields.length === 0 && (orderField === undefined || orderField === "id");
   };
 
-  // The plan's per-app limits, enforced on every run as the host's bridge does.
-  const caps = PLAN_LIMITS[options.plan ?? "free"].plugins;
+  // The store's per-app limits, enforced on every run as the host's bridge does.
+  const caps = CAPACITY_LIMITS[options.capacity ?? "small"].plugins;
   const clock = options.clock ?? Date.now;
   /** Limit breaches the app caused (the platform stops an app after `breachesBeforeStop` in an hour). */
   const breaches: Array<{ kind: "subrequests"; at: number }> = [];
@@ -1185,7 +1185,7 @@ export function createPluginTestHarness(module: unknown, options: PluginTestHarn
      * value. `route` is the admin route the form posts to (one the manifest
      * declares for POST, PUT or PATCH). The file is typed from its bytes
      * (`text/csv`: UTF-8 text without control characters or markup) and held
-     * to the plan's upload size; anything else throws, naming the upload
+     * to the store's upload size; anything else throws, naming the upload
      * route's refusal (`upload_type_not_accepted: …`, `upload_too_large: …`).
      */
     upload: (content: string | Uint8Array, uploadOptions: { route: string; filename?: string }): PluginUpload => {
@@ -1194,7 +1194,7 @@ export function createPluginTestHarness(module: unknown, options: PluginTestHarn
         throw new Error(`The manifest declares no admin route ${uploadOptions.route} that takes a form.`);
       }
       const bytes = typeof content === "string" ? new TextEncoder().encode(content) : content.slice();
-      const maxBytes = PLAN_LIMITS[options.plan ?? "free"].uploads.maxBytes;
+      const maxBytes = CAPACITY_LIMITS[options.capacity ?? "small"].uploads.maxBytes;
       // The upload route's refusals reach staff in the dashboard, never the app: plain errors naming the route's code.
       if (bytes.byteLength < 1 || bytes.byteLength > maxBytes) throw new Error(`upload_too_large: files must be ${maxBytes} bytes or smaller.`);
       const mediaType = sniffAdminUploadType(bytes);
@@ -1214,12 +1214,12 @@ export function createPluginTestHarness(module: unknown, options: PluginTestHarn
       const upload = liveUpload(id);
       return upload ? [uploadView(upload)] : [];
     }),
-    /** The limit breaches the app's runs caused (a run past the plan's platform calls); the platform stops an app after five in an hour. */
+    /** The limit breaches the app's runs caused (a run past its platform calls); the platform stops an app after five in an hour. */
     get breaches(): ReadonlyArray<{ kind: "subrequests"; at: number }> {
       return breaches.map((breach) => ({ ...breach }));
     },
-    /** The plan the harness enforces (`options.plan`, default `free`). */
-    plan: options.plan ?? "free",
+    /** The capacity the harness enforces (`options.capacity`, default `small`). */
+    capacity: options.capacity ?? "small",
     /** Runs one step of a job the app started, as the platform's drain does; a waiting job runs once `clock` reaches its `dueAt`. */
     jobStep: (id: string) => stepJob(id),
     /**

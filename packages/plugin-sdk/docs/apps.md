@@ -185,8 +185,8 @@ An installed app has one of four states:
 
 ### Install
 
-- **Bundled (every plan).** An operator adds the app to the store's code and deploys. The Apps page then lists it as installed, not active.
-- **Upload or registry (Workers Paid with the sandbox on).** A Super Admin installs a release from a registry or uploads the ZIP that `pnpm plugin pack` writes. The store checks the release's SHA-256, its compatibility, its signature and its images, then stores it privately.
+- **Bundled (every host).** An operator adds the app to the store's code and deploys. The Apps page then lists it as installed, not active.
+- **Upload or registry (a store with live installs).** A Super Admin installs a release from a registry or uploads the ZIP that `pnpm plugin pack` writes. The store checks the release's SHA-256, its compatibility, its signature and its images, then stores it privately.
 
 Nothing of the app runs after an install. Install refuses a manifest built for an `apiVersion` the store does not support, or a `minPlatformVersion` newer than the store, with a plain reason.
 
@@ -236,12 +236,12 @@ One module and one handler contract run in both loaders. Harness tests prove the
 
 | | Bundled | Uploaded or registry |
 | --- | --- | --- |
-| Plan | Every plan, including Workers Free | Workers Paid with the sandbox on |
+| Where | Every host | A store with live installs: on by default wherever the host supports them |
 | Install | Added to the store's code, then deployed | Verified, stored privately, activated from the dashboard; no deploy |
 | Execution | In process, as trusted deployment code | A Dynamic Worker isolate per app version |
 | Network | Through `ctx.http`; a best-effort guard refuses a plain `fetch` | No outbound network at all; only the platform bridge |
 | Bindings | None passed to app code | None |
-| CPU limit | Not enforced (a timeout cannot stop synchronous code) | `limits.cpuMs` within the plan's ceiling |
+| CPU limit | Not enforced (a timeout cannot stop synchronous code) | `limits.cpuMs` within the store's ceiling |
 
 A store without the sandbox cannot run uploaded apps: their calls fail as `unavailable` (provider calls as `misconfigured`).
 
@@ -276,9 +276,9 @@ What it does not guarantee:
 
 ## Limits
 
-The plan sets each app's ceilings. Your manifest's `limits` apply inside them.
+The store's capacity sets each app's ceilings. Your manifest's `limits` apply inside them.
 
-| Limit | Free | Paid |
+| Limit | Small capacity | Standard capacity |
 | --- | --- | --- |
 | CPU per run (sandbox) | 50 ms | 200 ms |
 | Wall time per run | 10 s | 30 s |
@@ -296,7 +296,7 @@ The plan sets each app's ceilings. Your manifest's `limits` apply inside them.
 - Checkout functions, provider operations and storefront output are paced by the platform and do not count against runs per minute.
 - `ctx.api.call` allows 60 calls a minute. `ctx.http.fetch` allows 60 requests a minute; a provider operation's calls to its own provider do not count.
 - Every `ctx` call that reaches the platform counts as a platform call: records, key/value, custom fields, messages, jobs, `ctx.api.call` and `ctx.http.fetch`. Work bigger than one run (a bulk action on 250 products, a long import) continues in a background job whose steps each stay inside it.
-- The SDK's test harness keeps these limits (Free unless you pass `plan: "paid"`), so a test fails where the platform would refuse; see the SDK README.
+- The SDK's test harness keeps these limits (small capacity unless you pass `capacity: "standard"`), so a test fails where the platform would refuse; see the SDK README.
 
 ## Storage
 
@@ -493,7 +493,7 @@ await ctx.jobs.cancel({ name: "payment_reminder", key: `payment-reminder:${order
 
 ## Cron
 
-A schedule has five fields and runs in the store's time zone. The platform checks schedules every 15 minutes on Workers Paid and about every 23 minutes on Free. A slot runs once and never overlaps the job's previous run. After downtime only the latest missed slot runs, within 24 hours. Use `scheduledAt`, not the clock, for time windows.
+A schedule has five fields and runs in the store's time zone. The platform checks schedules every 15 minutes at standard capacity and about every 23 minutes at small capacity. A slot runs once and never overlaps the job's previous run. After downtime only the latest missed slot runs, within 24 hours. Use `scheduledAt`, not the clock, for time windows.
 
 ## Events
 
@@ -517,7 +517,7 @@ SQL triggers write event facts in the same transaction as the change, so a commi
 - At least once. `event.id` is stable across attempts: use it as your idempotency key.
 - A handler that throws or times out is retried after 1 min, 5 min, 30 min, 1 h, 3 h, 6 h and 12 h. After 8 attempts the delivery is exhausted; the merchant can retry it from the app's page.
 - An app gets only events after its first activation, including those its own writes cause. Write only when something changes, so the handler converges.
-- While the app is not running (off, stopped, failed, waiting for approval), its events wait and are delivered oldest first when it runs again, up to the plan's bound (7 days and 2,000 events on Free, 30 days and 50,000 on Paid). Past it the oldest are dropped. To catch up after a longer gap, read with `updatedSince`.
+- While the app is not running (off, stopped, failed, waiting for approval), its events wait and are delivered oldest first when it runs again, up to the store's bound (7 days and 2,000 events at small capacity, 30 days and 50,000 at standard capacity). Past it the oldest are dropped. To catch up after a longer gap, read with `updatedSince`.
 
 ### Your own webhook endpoints
 

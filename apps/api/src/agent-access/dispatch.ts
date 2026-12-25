@@ -1,8 +1,6 @@
 import { AGENT_COMPONENT_SCHEMAS } from "../generated/agent-operations.gen";
 import { labelUntrustedResponse } from "./mcp/untrusted";
 import type { AgentOperationManifestEntry } from "../openapi/agent-operation-manifest";
-// The registry rows that declare `oneTimeSecret` are the one reviewed list.
-import { ONE_TIME_SECRET_OPERATION_IDS } from "../openapi/operation-registry";
 import { resolveComponentSchemaRef } from "@scalius/shared/openapi-schema-refs";
 import { loadAgentAccessBackend } from "./backend";
 import {
@@ -407,7 +405,6 @@ export function getAgentOperationOutputPolicy(
     return operation.sensitiveOutput ? "redacted" : "normal";
   }
   if (
-    !ONE_TIME_SECRET_OPERATION_IDS.has(operation.operationId) ||
     !operation.sensitiveOutput ||
     operation.surface !== "dashboard" ||
     operation.exposure !== "execute" ||

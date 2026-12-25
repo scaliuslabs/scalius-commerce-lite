@@ -75,7 +75,7 @@ packages/
   tsconfig/     Shared TypeScript configs
 plugins/        Bundled plugins: bangladesh (bKash, Nagad, SSLCommerz, couriers, places), noor (editorial theme)
 scripts/        Dev tooling, deploy pipeline, release and ops checks
-docs/           Architecture, plan profile, database portability, performance, providers
+docs/           Architecture, capacity, database portability, performance, providers
 tests/          Cross-package tests (not in the public repository)
 scalius.plugins.json   Lockfile of the plugins compiled into the API Worker (`pnpm plugin`)
 ```
@@ -164,14 +164,14 @@ Run every command from the repository root.
 | `pnpm check:env` | Fail on Wrangler `vars`, bindings outside the allowed set, and a missing `CF_VERSION_METADATA` |
 | `pnpm generate:sdk` | Regenerate the agent operation manifest and `@scalius/api-client`; commit the output |
 | `pnpm build` | Build every workspace |
-| `pnpm plugin <command>` | Create, add, remove, list, and build bundled plugins; `pnpm plugin sandbox on\|off` |
+| `pnpm plugin <command>` | Create, add, remove, list, and build bundled plugins; `pnpm plugin live-installs on\|off` |
 | `pnpm run deploy` | Print the deploy plan; with `--yes`, deploy the API Worker (with the dashboard) and the storefront Worker |
 | `pnpm ops:check` | Read-only production API smoke check |
 | `pnpm release:check` | Read-only release smoke check: API, dashboard, storefront, discovery files, UCP |
 
 Use `pnpm run deploy`, not `pnpm deploy`, which is a different pnpm command. `pnpm ops:check` and `pnpm release:check` default to the maintainers' hosts. Pass your own URLs ([Verify](#5-verify)).
 
-The root `package.json` lists the other scripts. Their docs: `perf:storefront` and `catalog-scale-seed.mjs` in [docs/STOREFRONT-PERFORMANCE.md](docs/STOREFRONT-PERFORMANCE.md); `free-plan:budget` in [docs/FREE-PLAN.md](docs/FREE-PLAN.md); `secret:derive`, `auth:handoff-token`, and `demo:store` in [docs/AUTOMATED-DEPLOYMENTS.md](docs/AUTOMATED-DEPLOYMENTS.md).
+The root `package.json` lists the other scripts. Their docs: `perf:storefront` and `catalog-scale-seed.mjs` in [docs/STOREFRONT-PERFORMANCE.md](docs/STOREFRONT-PERFORMANCE.md); `capacity:budget` in [docs/HOSTING.md](docs/HOSTING.md); `secret:derive`, `auth:handoff-token`, and `demo:store` in [docs/AUTOMATED-DEPLOYMENTS.md](docs/AUTOMATED-DEPLOYMENTS.md).
 
 ## Configuration
 
@@ -271,11 +271,11 @@ The pipeline runs these steps in order:
 | Option | Effect |
 |--------|--------|
 | `--only api` or `--only storefront` | Deploy one Worker (`pnpm run deploy:api`, `deploy:storefront`) |
-| `--plan paid` | Workers Paid profile: CPU limit and larger per-invocation batches. The default is Free ([docs/FREE-PLAN.md](docs/FREE-PLAN.md)) |
-| `--plugin-sandbox` | Bind the Worker Loader for sandboxed plugins (Workers Paid; implies `--plan paid`) |
+| `--capacity standard` | For a host that allows more than the smallest: its CPU limit, larger limits and live installs. The default is `small` ([docs/HOSTING.md](docs/HOSTING.md)) |
+| `--no-live-installs` | Apps arrive only by a deploy (live installs are on wherever the host supports them) |
 | `--yes` | Required for anything that changes Cloudflare (a deploy, `--migrate-only`) |
 | `--allow-dirty` | Deploy a tree with uncommitted or untracked changes (the version tag gets `-dirty`) |
-| `--dry-run` | Typecheck, build, run the dist checks and `check:env`, and bundle each Worker with the chosen plan's Wrangler config (`wrangler deploy --dry-run`); uploads nothing |
+| `--dry-run` | Typecheck, build, run the dist checks and `check:env`, and bundle each Worker with its generated Wrangler config (`wrangler deploy --dry-run`); uploads nothing |
 
 The Wrangler configs carry no `vars`, so the script learns your origins from its arguments:
 
@@ -337,7 +337,7 @@ Take the new release, keep your Wrangler names and IDs, commit, and run the same
 | Document | Covers |
 |----------|--------|
 | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | Domains, layers, runtime configuration, order lifecycle, invariants |
-| [docs/FREE-PLAN.md](docs/FREE-PLAN.md) | Workers Free and Paid plan profile, limits, live checks |
+| [docs/HOSTING.md](docs/HOSTING.md) | Capacity, every limit and how to set your own, live installs |
 | [docs/AUTOMATED-DEPLOYMENTS.md](docs/AUTOMATED-DEPLOYMENTS.md) | Opt-in contracts for managed installs |
 | [docs/DATABASE-PORTABILITY.md](docs/DATABASE-PORTABILITY.md) | Database runtime contract and provider cutover |
 | [docs/STOREFRONT-PERFORMANCE.md](docs/STOREFRONT-PERFORMANCE.md) | Page render path, per-page budgets, `pnpm perf:storefront` |

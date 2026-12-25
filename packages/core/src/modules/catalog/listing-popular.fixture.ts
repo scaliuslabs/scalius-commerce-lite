@@ -1,7 +1,7 @@
 // Test-only: the `popular` order on a randomised catalogue (facets-live.fixture),
 // read through every listing (shop-all, a search, `?category=`, a category, a
 // subtree, a brand, manual, dynamic and mixed collections) under random
-// filters, markets and page sizes 1 to 7, once per plan (read whole, walk).
+// filters, markets and page sizes 1 to 7, once per capacity (read whole, walk).
 // Each listing's popular order must be its newest membership sorted by
 // (tier, value, id), page by page and cursor by cursor, and both plans must
 // give the same pages, so the size threshold never changes what a buyer sees. One body for D1
@@ -29,7 +29,7 @@ export type PopularPlanForce = "driven" | "walking" | undefined;
 const POPULAR_PLANS = ["driven", "walking"] as const;
 
 export interface PopularOrderResult {
-    /** Listings compared, per plan. */
+    /** Listings compared, per capacity. */
     compared: Record<(typeof POPULAR_PLANS)[number], number>;
     nonEmpty: number;
     /** Cursor pages that cross from the popular tier into the rest. */
@@ -40,7 +40,7 @@ export interface PopularOrderResult {
 }
 
 /**
- * `requests` random requests through every listing, each read once per plan
+ * `requests` random requests through every listing, each read once per capacity
  * (`setForce`): popular by page and by cursor equals the newest membership
  * sorted by tier, value and id, and both plans give the same pages.
  */

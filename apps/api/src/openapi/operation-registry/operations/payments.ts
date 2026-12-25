@@ -32,7 +32,6 @@ const recordPaymentBody = z.object({
 }).strict();
 
 export const RECORD_PAYMENT = defineOperation({
-  mount: "/admin/resources",
   route: {
     operationId: "dashboard.resources.payments.create",
     method: "post",
@@ -59,7 +58,7 @@ export const RECORD_PAYMENT = defineOperation({
   // them over (an app's word holds them for staff), so it has its own
   // sensitive permission.
   permission: { permission: PERMISSIONS.ORDERS_RECORD_PAYMENT },
-  agent: { risk: "financial", idempotency: "required", revision: "optional", batch: "forbidden", uncurated: true },
+  agent: { risk: "financial", idempotency: "required", revision: "optional", batch: "forbidden" },
   when: "Use when recording money received against an invoice (net terms) order: a bank transfer, cheque or cash, in minor units.",
   input: async (c, db, { param, json: body, header }: { param: { id: string }; json: z.infer<typeof recordPaymentBody>; header: { "idempotency-key": string } }): Promise<RecordOrderPaymentInput> => {
     const orderId = param.id;

@@ -1,8 +1,9 @@
 import type { Context, Next } from "hono";
 
 /**
- * Dashboard responses carry merchant data, including refusals: no browser,
- * proxy or back/forward cache may keep them. Set before next() so an error
+ * Dashboard responses carry merchant data and a buyer's own routes theirs,
+ * refusals included: no browser, proxy or back/forward cache may keep them
+ * (which paths: runtime/route-table.ts). Set before next() so an error
  * response built from this context (onError) carries it too.
  */
 export async function privateNoStore(c: Context, next: Next): Promise<void> {

@@ -7,7 +7,8 @@
 // delivery re-checks that grant (plugins/webhook-access.ts), and uninstalling
 // the app deletes its subscriptions. Deliveries are signed like every webhook
 // (COMMERCE-HOOKS H3); the secret is returned once, at create.
-import { createRoute, z } from "@hono/zod-openapi";
+import { z } from "@hono/zod-openapi";
+import { createRoute } from "../../openapi/route";
 import { adminRouter } from "./admin-router";
 import { isoTimestampSchema, nullableIsoTimestampSchema } from "../../schemas/timestamps";
 import type { Context } from "hono";
@@ -28,16 +29,16 @@ import { PROTECTED_CUSTOMER_DATA } from "@scalius/shared/plugins/protected-data"
 import { AppError } from "@scalius/core/errors";
 import { created, ok } from "../../utils/api-response";
 import { getCredentialEncryptionKey } from "../../utils/encryption-key";
-import { conflictResponse, errorResponses, successEnvelope } from "../../schemas/responses";
+import { conflictResponse, errorResponses, jsonBody, jsonResponse, successEnvelope } from "../../schemas/responses";
 import { idempotencyKeyHeaderSchema } from "./idempotency";
 import { readAppWebhookAccess } from "../../plugins/webhook-access";
 import { requestStaffId } from "./request-actor";
+import { PERMISSIONS } from "@scalius/core/auth/rbac/permissions";
 
 const app = adminRouter();
 
 app.use("*", async (c, next) => {
   await next();
-  c.header("Cache-Control", "private, no-store");
 });
 
 const isoOrNull = (seconds: number | null) => (seconds === null ? null : new Date(seconds * 1000).toISOString());
@@ -112,6 +113,13 @@ const writeResponses = { ...errorResponses, 409: conflictResponse };
 
 app.openapi(createRoute({
   operationId: "dashboard.resources.webhook_subscriptions.list",
+  // An app's own webhook subscriptions (the route refuses any other caller).
+  permission: PERMISSIONS.WEBHOOKS_VIEW,
+  // An app's own webhook subscriptions (routes/admin/resources-webhooks.ts):
+  // apps only (write_webhooks), within their approved hosts, topics and
+  // customer data. Create returns the signing secret to the app once and
+  // never replays it.
+  when: "Use when an app checks which webhook endpoints it has and whether they are failing.",
   method: "get",
   path: "/webhook-subscriptions",
   tags: ["App API - Webhooks"],
@@ -119,13 +127,10 @@ app.openapi(createRoute({
   description: `Only the calling app's subscriptions (at most ${MAX_APP_WEBHOOK_SUBSCRIPTIONS}), oldest first, with their health. The store's other webhooks are never visible.`,
   request: { query: z.object(boundedPageQuery(MAX_APP_WEBHOOK_SUBSCRIPTIONS)) },
   responses: {
-    200: {
-      description: "The app's subscriptions",
-      content: { "application/json": { schema: successEnvelope(z.object({
-        subscriptions: z.array(AppWebhookSubscription).max(MAX_APP_WEBHOOK_SUBSCRIPTIONS),
-        nextCursor: nextCursorSchema,
-      })) } },
-    },
+    200: jsonResponse("The app's subscriptions", successEnvelope(z.object({
+      subscriptions: z.array(AppWebhookSubscription).max(MAX_APP_WEBHOOK_SUBSCRIPTIONS),
+      nextCursor: nextCursorSchema,
+    }))),
     ...errorResponses,
   },
 }), async (c) => {
@@ -145,6 +150,9 @@ app.openapi(createRoute({
 
 app.openapi(createRoute({
   operationId: "dashboard.resources.webhook_subscriptions.create",
+  permission: PERMISSIONS.WEBHOOKS_MANAGE,
+  agent: { impact: "security", batch: "forbidden", limits: { request: 16_384, response: 16_384 } },
+  when: "Use when an app subscribes its own endpoint to store events (order, product, inventory topics); returns the signing secret once.",
   method: "post",
   path: "/webhook-subscriptions",
   tags: ["App API - Webhooks"],
@@ -152,21 +160,15 @@ app.openapi(createRoute({
   description: "Deliveries are signed with the returned `secret`, shown only in this response: keep it to verify them. A repeat with the same Idempotency-Key is refused (409 idempotency_secret_not_replayed): the secret is never stored to replay.",
   request: {
     headers: idempotencyKeyHeaderSchema,
-    body: {
-      required: true,
-      content: { "application/json": { schema: z.object({
-        url,
-        topics,
-        description: description.optional(),
-        customerData: customerData.optional(),
-      }).strict() } },
-    },
+    body: jsonBody(z.object({
+      url,
+      topics,
+      description: description.optional(),
+      customerData: customerData.optional(),
+    }).strict()),
   },
   responses: {
-    201: {
-      description: "The subscription and its signing secret (shown once)",
-      content: { "application/json": { schema: successEnvelope(z.object({ subscription: AppWebhookSubscription, secret: z.string() })) } },
-    },
+    201: jsonResponse("The subscription and its signing secret (shown once)", successEnvelope(z.object({ subscription: AppWebhookSubscription, secret: z.string() }))),
     ...writeResponses,
   },
 }), async (c) => {
@@ -182,6 +184,9 @@ app.openapi(createRoute({
 
 app.openapi(createRoute({
   operationId: "dashboard.resources.webhook_subscriptions.update",
+  permission: PERMISSIONS.WEBHOOKS_MANAGE,
+  agent: { impact: "security", revision: "required", batch: "forbidden", limits: { request: 16_384, response: 16_384 } },
+  when: "Use when an app changes, pauses or turns back on one of its own webhook endpoints.",
   method: "patch",
   path: "/webhook-subscriptions/{id}",
   tags: ["App API - Webhooks"],
@@ -189,22 +194,16 @@ app.openapi(createRoute({
   description: "Fields left out keep their value. `status: active` turns it back on and clears its failure streak.",
   request: {
     params: subscriptionId,
-    body: {
-      required: true,
-      content: { "application/json": { schema: z.object({
-        expectedRevision,
-        url: url.optional(),
-        topics: topics.optional(),
-        description: description.optional(),
-        customerData: customerData.optional(),
-        status: z.enum(["active", "disabled"]).optional(),
-      }).strict() } },
-    },
+    body: jsonBody(z.object({
+      expectedRevision,
+      url: url.optional(),
+      topics: topics.optional(),
+      description: description.optional(),
+      customerData: customerData.optional(),
+      status: z.enum(["active", "disabled"]).optional(),
+    }).strict()),
   },
-  responses: {
-    200: { description: "The subscription", content: { "application/json": { schema: subscriptionEnvelope } } },
-    ...writeResponses,
-  },
+  responses: { 200: jsonResponse("The subscription", subscriptionEnvelope), ...writeResponses },
 }), async (c) => {
   const owner = await appOwner(c);
   const { expectedRevision, ...changes } = c.req.valid("json");
@@ -214,18 +213,15 @@ app.openapi(createRoute({
 
 app.openapi(createRoute({
   operationId: "dashboard.resources.webhook_subscriptions.delete",
+  permission: PERMISSIONS.WEBHOOKS_MANAGE,
+  agent: { risk: "destructive", revision: "required", batch: "forbidden" },
+  when: "Use when an app removes one of its own webhook endpoints.",
   method: "delete",
   path: "/webhook-subscriptions/{id}",
   tags: ["App API - Webhooks"],
   summary: "Delete one of the app's webhook subscriptions and its delivery log",
-  request: {
-    params: subscriptionId,
-    query: z.object({ expectedRevision: z.coerce.number().int().positive() }),
-  },
-  responses: {
-    200: { description: "Deleted", content: { "application/json": { schema: successEnvelope(z.object({ id: z.string(), deleted: z.literal(true) })) } } },
-    ...writeResponses,
-  },
+  request: { params: subscriptionId, query: z.object({ expectedRevision: z.coerce.number().int().positive() }) },
+  responses: { 200: jsonResponse("Deleted", successEnvelope(z.object({ id: z.string(), deleted: z.literal(true) }))), ...writeResponses },
 }), async (c) => {
   const owner = await appOwner(c);
   const { id } = c.req.valid("param");

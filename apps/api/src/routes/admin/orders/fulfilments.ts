@@ -2,7 +2,8 @@
 // your own rider, hand a pickup order over at the counter, mark a service
 // done, void a fulfilment whose parcel came back, and mark a pickup order
 // ready to collect. Courier bookings stay on POST /{id}/shipments.
-import { createRoute, z } from "@hono/zod-openapi";
+import { z } from "@hono/zod-openapi";
+import { createRoute } from "../../../openapi/route";
 import { adminRouter } from "../admin-router";
 import { isoTimestampSchema } from "../../../schemas/timestamps";
 import { MAX_LINE_QUANTITY, MAX_ORDER_LINES } from "@scalius/shared/order-limits";
@@ -23,7 +24,13 @@ import {
     sendOrderNotificationsForStatus,
     sendOrderStatusChangeNotification,
 } from "../../../utils/order-notifications";
-import { namedSharedSchema, successEnvelope, serviceUnavailableResponse } from "../../../schemas/responses";
+import {
+  jsonBody,
+  jsonResponse,
+  namedSharedSchema,
+  serviceUnavailableResponse,
+  successEnvelope,
+} from "../../../schemas/responses";
 import {
     fulfillmentTypeSchema,
     orderFulfilmentLineSchema,
@@ -40,6 +47,7 @@ import { requestStaffId } from "../request-actor";
 import { principalBodyKey } from "../idempotency-key";
 import { minorMoney } from "@scalius/shared/money-field";
 import { MAX_MINOR_AMOUNT } from "@scalius/shared/money";
+import { PERMISSIONS } from "@scalius/core/auth/rbac/permissions";
 
 const app = adminRouter();
 
@@ -59,8 +67,8 @@ const orderRevisionBodySchema = z.object({
 const fulfilmentLinesInputSchema = z.array(z.object({
     orderItemId: z.string().min(1).max(180).openapi({ description: "The order line (`lines[].id` from dashboard.orders.get)." }),
     quantity: z.number().int().min(1).max(MAX_LINE_QUANTITY),
-})).min(1).max(MAX_ORDER_LINES).optional().openapi({
-    description: "Which units to hand over; part of a line is fine. Omit for every unit of this kind not handed over yet.",
+}), { error: "Name the lines and how many units of each you hand over (dashboard.orders.get lists them)." }).min(1).max(MAX_ORDER_LINES).openapi({
+    description: "Which units to hand over; part of a line is fine. For the whole order, name every line with the units not handed over yet.",
 });
 
 const fulfilmentTrackingInputSchema = z.object({
@@ -105,20 +113,17 @@ const fulfilmentResultSchema = z.object({
 
 const createFulfilmentRoute = createRoute({
     operationId: "dashboard.orders.fulfillment_create",
+    permission: PERMISSIONS.ORDERS_MANAGE_SHIPMENTS,
+    agent: { impact: "money", idempotency: "required", batch: "forbidden" },
+    when: "Use when fulfilling an order yourself: handed to your own rider, picked up at the counter, or service done.",
     method: "post",
     path: "/{id}/fulfillments",
     tags: ["Admin - Orders"],
     summary: "Hand over order lines: send with your own rider, picked up at the counter, or service done",
     description: "The only way units are marked handed over. When the last line that blocks delivery is handed over and the money is settled, the order becomes delivered (pickup and service); the last ship line makes it shipped.",
-    request: {
-        params: z.object({ id: z.string() }),
-        body: { required: true, content: { "application/json": { schema: createFulfilmentBodySchema } } },
-    },
+    request: { params: z.object({ id: z.string() }), body: jsonBody(createFulfilmentBodySchema) },
     responses: {
-        201: {
-            description: "Fulfilment recorded",
-            content: { "application/json": { schema: successEnvelope(fulfilmentResultSchema) } },
-        },
+        201: jsonResponse("Fulfilment recorded", successEnvelope(fulfilmentResultSchema)),
         ...adminOrderResourceMutationErrorResponses,
         503: serviceUnavailableResponse,
     },
@@ -233,33 +238,23 @@ export async function handOverOrderLines(c: Context<{ Bindings: Env }>, orderId:
 
 const voidFulfilmentRoute = createRoute({
     operationId: "dashboard.orders.fulfillment_void",
+    permission: PERMISSIONS.ORDERS_MANAGE_SHIPMENTS,
+    agent: { revision: "optional", batch: "forbidden" },
+    when: "Use when an own-rider parcel came back and its units should go back to unsent.",
     method: "post",
     path: "/{id}/fulfillments/{fulfillmentId}/void",
     tags: ["Admin - Orders"],
     summary: "Void an own-rider parcel that came back: its units go back on the unsent list",
-    request: {
-        params: z.object({ id: z.string(), fulfillmentId: z.string() }),
-        body: {
-            required: true,
-            content: { "application/json": { schema: orderRevisionBodySchema } },
-        },
-    },
+    request: { params: z.object({ id: z.string(), fulfillmentId: z.string() }), body: jsonBody(orderRevisionBodySchema) },
     responses: {
-        200: {
-            description: "The voided fulfilment and the order after it",
-            content: {
-                "application/json": {
-                    schema: successEnvelope(orderResourceSchema.extend({
-                        fulfillment: FulfillmentResource,
-                        orderId: z.string(),
-                        fulfillmentId: z.string(),
-                        /** Units put back on the unsent list. */
-                        quantity: z.number().int(),
-                        replayed: z.boolean(),
-                    })),
-                },
-            },
-        },
+        200: jsonResponse("The voided fulfilment and the order after it", successEnvelope(orderResourceSchema.extend({
+            fulfillment: FulfillmentResource,
+            orderId: z.string(),
+            fulfillmentId: z.string(),
+            /** Units put back on the unsent list. */
+            quantity: z.number().int(),
+            replayed: z.boolean(),
+        }))),
         ...adminOrderResourceMutationErrorResponses,
         503: serviceUnavailableResponse,
     },
@@ -295,30 +290,21 @@ app.openapi(voidFulfilmentRoute, async (c) => {
 
 const pickupReadyRoute = createRoute({
     operationId: "dashboard.orders.pickup_ready",
+    permission: PERMISSIONS.ORDERS_MANAGE_SHIPMENTS,
+    // A repeat returns the first mark; the Idempotency-Key is optional.
+    agent: { revision: "optional", batch: "forbidden" },
+    when: "Use when a pickup order is ready to collect and the buyer should be told.",
     method: "post",
     path: "/{id}/pickup-ready",
     tags: ["Admin - Orders"],
     summary: "Mark a pickup order ready to collect and tell the buyer",
-    request: {
-        params: z.object({ id: z.string() }),
-        body: {
-            required: true,
-            content: { "application/json": { schema: orderRevisionBodySchema } },
-        },
-    },
+    request: { params: z.object({ id: z.string() }), body: jsonBody(orderRevisionBodySchema) },
     responses: {
-        200: {
-            description: "The order, marked ready for pickup",
-            content: {
-                "application/json": {
-                    schema: successEnvelope(orderResourceSchema.extend({
-                        orderId: z.string(),
-                        pickupReadyAt: isoTimestampSchema,
-                        replayed: z.boolean(),
-                    })),
-                },
-            },
-        },
+        200: jsonResponse("The order, marked ready for pickup", successEnvelope(orderResourceSchema.extend({
+            orderId: z.string(),
+            pickupReadyAt: isoTimestampSchema,
+            replayed: z.boolean(),
+        }))),
         ...adminOrderResourceMutationErrorResponses,
         503: serviceUnavailableResponse,
     },

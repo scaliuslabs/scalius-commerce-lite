@@ -290,7 +290,7 @@ const STRIPE_LISTED_REFUNDS_MAX = 100;
 /**
  * Pages of a charge's refunds one list reads (100 each, 500 refunds): five
  * Stripe requests, read once per event, beside the intent lookup and a status
- * check per refund turned back, well inside the Free plan's 50 subrequests
+ * check per refund turned back, well inside small capacity's 50 subrequests
  * per invocation. A charge with more refunds than that is very rare.
  */
 const STRIPE_REFUND_LIST_PAGES = 5;

@@ -39,7 +39,8 @@ export async function readCartCheckDiscount(
   json: unknown,
   lineCount: number,
 ): Promise<DiscountPreview> {
-  const data = (json as { data?: { discount?: unknown } } | null)?.data?.discount;
+  const check = (json as { data?: { discount?: unknown; currencyCode?: string } } | null)?.data;
+  const data = check?.discount;
   if (!response.ok || !data || typeof data !== "object" || Array.isArray(data)) {
     return { ok: false, message: response.ok ? null : await buyerApiErrorTextLater(json, { status: response.status }) };
   }
@@ -55,6 +56,7 @@ export async function readCartCheckDiscount(
       totalDiscount: Number.isFinite(totalDiscount) && totalDiscount > 0 ? totalDiscount : 0,
       lineDiscountsMinor: parseLineDiscounts(discount.lineDiscounts, lineCount),
       ...facts,
+      ...(check?.currencyCode ? { currencyCode: check.currencyCode } : {}),
     };
   } catch {
     return { ok: false, message: null };

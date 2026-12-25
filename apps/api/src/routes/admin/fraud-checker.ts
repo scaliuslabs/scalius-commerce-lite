@@ -4,7 +4,8 @@
 // order page's manual lookup through the first active one. Advice for the
 // merchant, never automatic blocking.
 
-import { createRoute, z } from "@hono/zod-openapi";
+import { z } from "@hono/zod-openapi";
+import { createRoute } from "../../openapi/route";
 import { adminRouter } from "./admin-router";
 import {
     getFraudProviders,
@@ -19,7 +20,14 @@ import { assertAppProviderInstalled, requestAppProviders } from "../../plugins/p
 import { NotFoundError } from "../../utils/api-error";
 
 import { ok, created } from "../../utils/api-response";
-import { successEnvelope, errorResponses, serviceUnavailableResponse } from "../../schemas/responses";
+import {
+  errorResponses,
+  jsonBody,
+  jsonResponse,
+  serviceUnavailableResponse,
+  successEnvelope,
+} from "../../schemas/responses";
+import { PERMISSIONS } from "@scalius/core/auth/rbac/permissions";
 const app = adminRouter();
 const FRAUD_PROVIDER_PAGE_LIMIT = 20;
 /** An installed app's fraud provider (`<plugin id>:<provider id>`). */
@@ -98,6 +106,8 @@ const listRoute = createRoute({
     method: "get",
     path: "/",
     operationId: "dashboard.fraud_providers.list",
+    permission: PERMISSIONS.SETTINGS_FRAUD_CHECKER_VIEW,
+    when: "Use when asked which fraud-check providers are connected.",
     tags: ["Admin - Fraud Checker"],
     summary: "List all fraud checker providers",
     request: {
@@ -107,14 +117,14 @@ const listRoute = createRoute({
         }),
     },
     responses: {
-        200: { description: "Provider list", content: { "application/json": { schema: successEnvelope(z.object({
+        200: jsonResponse("Provider list", successEnvelope(z.object({
             providers: z.array(fraudProviderSchema).max(FRAUD_PROVIDER_PAGE_LIMIT),
             pagination: z.object({
                 page: z.number().int().min(1),
                 limit: z.number().int().min(1).max(FRAUD_PROVIDER_PAGE_LIMIT),
                 hasMore: z.boolean(),
             }),
-        })) } } },
+        }))),
         ...errorResponses,
     }
 });
@@ -148,16 +158,13 @@ const createProviderRoute = createRoute({
     method: "post",
     path: "/",
     operationId: "dashboard.fraud_providers.create",
+    permission: PERMISSIONS.SETTINGS_FRAUD_CHECKER_EDIT,
+    agent: { risk: "security", batch: "forbidden", limits: { response: 16_384 } },
+    when: "Use when connecting a fraud-check provider account.",
     tags: ["Admin - Fraud Checker"],
     summary: "Create a fraud checker provider",
-    request: {
-        body: { content: { "application/json": { schema: createProviderSchema } } }
-    },
-    responses: {
-        201: { description: "Provider created", content: { "application/json": { schema: successEnvelope(fraudProviderSchema) } } },
-        ...errorResponses,
-        503: serviceUnavailableResponse,
-    }
+    request: { body: jsonBody(createProviderSchema) },
+    responses: { 201: jsonResponse("Provider created", successEnvelope(fraudProviderSchema)), ...errorResponses, 503: serviceUnavailableResponse }
 });
 
 app.openapi(createProviderRoute, async (c) => {
@@ -177,16 +184,13 @@ const updateProviderRoute = createRoute({
     method: "put",
     path: "/",
     operationId: "dashboard.fraud_providers.update",
+    permission: PERMISSIONS.SETTINGS_FRAUD_CHECKER_EDIT,
+    agent: { risk: "security", batch: "forbidden", limits: { response: 16_384 } },
+    when: "Use when changing a fraud-check provider's credentials or options.",
     tags: ["Admin - Fraud Checker"],
     summary: "Update a fraud checker provider",
-    request: {
-        body: { content: { "application/json": { schema: updateProviderSchema } } }
-    },
-    responses: {
-        200: { description: "Provider updated", content: { "application/json": { schema: successEnvelope(fraudProviderSchema) } } },
-        ...errorResponses,
-        503: serviceUnavailableResponse,
-    }
+    request: { body: jsonBody(updateProviderSchema) },
+    responses: { 200: jsonResponse("Provider updated", successEnvelope(fraudProviderSchema)), ...errorResponses, 503: serviceUnavailableResponse }
 });
 
 app.openapi(updateProviderRoute, async (c) => {
@@ -202,15 +206,13 @@ const deleteProviderRoute = createRoute({
     method: "delete",
     path: "/{id}",
     operationId: "dashboard.fraud_providers.delete",
+    permission: PERMISSIONS.SETTINGS_FRAUD_CHECKER_EDIT,
+    agent: { risk: "destructive", limits: { response: 16_384 } },
+    when: "Use when disconnecting a fraud-check provider.",
     tags: ["Admin - Fraud Checker"],
     summary: "Delete a fraud checker provider",
-    request: {
-        params: z.object({ id: z.string() }),
-    },
-    responses: {
-        200: { description: "Provider deleted", content: { "application/json": { schema: successEnvelope(z.object({})) } } },
-        ...errorResponses,
-    }
+    request: { params: z.object({ id: z.string() }) },
+    responses: { 200: jsonResponse("Provider deleted", successEnvelope(z.object({}))), ...errorResponses }
 });
 
 app.openapi(deleteProviderRoute, async (c) => {
@@ -226,15 +228,13 @@ const testProviderRoute = createRoute({
     method: "post",
     path: "/{id}/test",
     operationId: "dashboard.fraud_providers.test",
+    permission: PERMISSIONS.SETTINGS_FRAUD_CHECKER_VIEW,
+    agent: { risk: "security", openWorld: true, batch: "forbidden", limits: { response: 16_384 } },
+    when: "Use when checking that a fraud-check provider's credentials work.",
     tags: ["Admin - Fraud Checker"],
     summary: "Test a fraud checker provider connection",
-    request: {
-        params: z.object({ id: z.string() }),
-    },
-    responses: {
-        200: { description: "Test result", content: { "application/json": { schema: successEnvelope(z.object({ success: z.boolean(), message: z.string() })) } } },
-        ...errorResponses,
-    }
+    request: { params: z.object({ id: z.string() }) },
+    responses: { 200: jsonResponse("Test result", successEnvelope(z.object({ success: z.boolean(), message: z.string() }))), ...errorResponses }
 });
 
 app.openapi(testProviderRoute, async (c) => {
@@ -284,16 +284,13 @@ const lookupRoute = createRoute({
     method: "post",
     path: "/lookup",
     operationId: "dashboard.fraud_lookup.run",
+    permission: PERMISSIONS.SETTINGS_FRAUD_CHECKER_VIEW,
+    agent: { risk: "read", openWorld: true, batch: "forbidden", limits: { response: 16_384 } },
+    when: "Use when checking a phone number's courier delivery and return history before confirming a COD order.",
     tags: ["Admin - Fraud Checker"],
     summary: "Lookup fraud data for a phone number",
-    request: {
-        body: { content: { "application/json": { schema: lookupSchema } } }
-    },
-    responses: {
-        200: { description: "Lookup result", content: { "application/json": { schema: successEnvelope(lookupResponseSchema) } } },
-        ...errorResponses,
-        503: serviceUnavailableResponse,
-    }
+    request: { body: jsonBody(lookupSchema) },
+    responses: { 200: jsonResponse("Lookup result", successEnvelope(lookupResponseSchema)), ...errorResponses, 503: serviceUnavailableResponse }
 });
 
 app.openapi(lookupRoute, async (c) => {
