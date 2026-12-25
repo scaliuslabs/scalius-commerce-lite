@@ -8,7 +8,7 @@ import { SLOW_REDIRECT_AFTER_MS } from "@/lib/checkout/loading-overlay";
 import { normalizeCheckoutRedirectUrl, normalizeHostedCheckoutUrl } from "@/lib/checkout/redirect-url";
 import { writeHostedPaymentRecoverySession } from "@/lib/checkout/session-state";
 import type { CheckoutConfig, PaymentContext } from "@/lib/checkout/types";
-import { ENGLISH_CHECKOUT_LANGUAGE_DATA, type CheckoutLanguageData } from "@scalius/shared/checkout-language";
+import type { CheckoutLanguageData } from "@scalius/shared/checkout-language";
 import { checkoutText } from "@/lib/checkout-text";
 import { buyerPaymentRefusalText } from "@/lib/buyer-order-words";
 import { isPassingPaymentRefusal } from "@scalius/shared/buyer-order-view";
@@ -37,8 +37,8 @@ async function readRetryRefusal(orderId: string): Promise<string | null> {
 }
 
 export function setupReceiptPaymentRetry(root: Document = document): void {
-  const checkoutLanguage = window.__CHECKOUT_LANGUAGE__ as { languageData?: CheckoutLanguageData } | undefined;
-  const copy = checkoutLanguage?.languageData ?? ENGLISH_CHECKOUT_LANGUAGE_DATA;
+  // The receipt always writes its words before its scripts run.
+  const copy = (window.__CHECKOUT_LANGUAGE__ as { languageData: CheckoutLanguageData }).languageData;
   const buttons = Array.from(root.querySelectorAll<HTMLButtonElement>("[data-payment-retry-button]"));
   const message = root.getElementById("retryPaymentMessage");
   const stripeSection = root.getElementById("stripeSection");
@@ -124,10 +124,7 @@ export function setupReceiptPaymentRetry(root: Document = document): void {
     const slowRedirect = providerName
       ? window.setTimeout(() => {
           if (message) {
-            message.textContent = checkoutText(
-              copy.redirectSlowMessage || ENGLISH_CHECKOUT_LANGUAGE_DATA.redirectSlowMessage,
-              { provider: providerName },
-            );
+            message.textContent = checkoutText(copy.redirectSlowMessage, { provider: providerName });
           }
         }, SLOW_REDIRECT_AFTER_MS)
       : undefined;

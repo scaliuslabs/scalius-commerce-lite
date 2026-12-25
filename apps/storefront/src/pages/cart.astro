@@ -33,6 +33,7 @@ import { marketingConsentCheckbox } from "@/lib/checkout/marketing-consent";
 import { cashOrderNeedsSignIn, cashUnpayableRefused, processOrder } from "@/lib/cart/server";
 import { pendingStorefrontContextCookie } from "@/lib/checkout/context-session";
 import { CheckoutCopyError, checkoutFailureText } from "@/lib/checkout/error-messages";
+import { pageWords } from "@/lib/checkout/page-words";
 import { checkoutAttemptRecoveryHref } from "@/lib/checkout/attempt-recovery";
 import {
   getCities,
@@ -1212,9 +1213,9 @@ const dialogLabels = Object.fromEntries(Object.entries(cartPlan.labels).filter((
   message={copy.processingOrderMessage}
 />
 
-{/* The page scripts' config and copy (about 40 KB), after the content so the
+{/* The page scripts' config and the phrases they read, after the content so the
     cart paints without waiting for it; only the module scripts read it. */}
-<WindowGlobals values={{ __CHECKOUT_CONFIG__: checkoutConfig, __CHECKOUT_LANGUAGE__: lang }} />
+<WindowGlobals values={{ __CHECKOUT_CONFIG__: checkoutConfig, __CHECKOUT_LANGUAGE__: pageWords("cart", lang) }} />
 
 <script>
   import { readBuyerAttributes } from "@/lib/buyer-ui/state";
