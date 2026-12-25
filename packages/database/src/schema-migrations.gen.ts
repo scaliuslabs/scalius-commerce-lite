@@ -197,6 +197,6 @@ export const SCHEMA_MIGRATIONS = [
   { version: 244, name: "0244_card_currencies_dependency", sourceSha256: "25fb69779b569f6a7ea13a55a4bbd41158154a01e591d06b0f43a71e802eedc7" },
   { version: 245, name: "0245_erasure_clears_line_words", sourceSha256: "a3f934568030242fcf0bc5fa08aeeaa590e392df1949b6bc9f03286d567e3676" },
   { version: 246, name: "0246_script_consent_type", sourceSha256: "0d759853f8d42d2fc60efe26320535d7ae2b82ed545a15d9aca6b8831dbe03d8" },
-  { version: 247, name: "0247_opt_outs_by_contact", sourceSha256: "320501bb664b24eb87601df1cc0467617e73d0c65b695b08f60d85ab739cff8c" },
+  { version: 247, name: "0247_opt_outs_by_contact", sourceSha256: "05f70614de1b9c4466d9bf777d436524c33db3906cd77e8549da8316fcfdc3fc" },
   { version: 248, name: "0248_unconfirmed_phone_numbers", sourceSha256: "5224da1497f7c89e09e91cbf024a43d81d65b7dd7d7a17b7cd97807f8ecf6a83" },
 ] as const;

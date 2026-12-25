@@ -5,6 +5,7 @@
 // orders, in integer minor units. Lists page by cursor in (updatedAt, id)
 // order and stop early before a page passes the response budget, so a sync
 // walks every change once without offsets or counts.
+import { emailIsTheirs, phoneIsTheirs } from "@scalius/core/modules/customers";
 import { linePropertyInputSchema, linePurchaseOptionsInputSchema } from "../../schemas/order-lines";
 import { orderBillingAddressInputSchema, orderBillingFieldsOf, orderShippingFieldsOf, postalAddressLinesInputSchema } from "../../schemas/postal-address";
 import { boundedPage, boundedPageQuery, nextCursorSchema } from "../../utils/bounded-page";
@@ -968,9 +969,9 @@ app.openapi(createRoute({
 const customersQuery = z.object({
   ...resourcePageQuery,
   email: z.string().trim().email().max(254).optional()
-    .openapi({ description: "The customer's email, matched whole. Needs read_customer_emails." }),
+    .openapi({ description: "The customer's email, matched whole; an account that did not prove it is left out, since it may be somebody else's. Needs read_customer_emails." }),
   phone: z.string().trim().regex(/^\+[1-9]\d{6,14}$/u, "Use the E.164 number, such as +8801712345678.").optional()
-    .openapi({ description: "The customer's phone in E.164, matched whole. Needs read_customer_phones." }),
+    .openapi({ description: "The customer's phone in E.164, matched whole; an account that did not prove it is left out, since it may be somebody else's. Needs read_customer_phones." }),
   ids: listIdsQuery,
   tag: z.string().trim().min(1).max(40).optional().openapi({ description: "Customers with this tag (any case)." }),
   trashed: z.enum(["true", "false"]).optional().openapi({ description: "true lists trashed and merged customers instead." }),
@@ -994,8 +995,9 @@ app.openapi(createRoute({
   const db = c.get("db");
   const where: SQL[] = [trashFilter(customers.deletedAt, query.trashed === "true", query.ids !== undefined)];
   if (query.updatedSince) where.push(gte(sql`${customers.updatedAt}`, epochSeconds(query.updatedSince)));
-  if (query.email) where.push(inArray(customers.email, [...new Set([query.email, query.email.toLowerCase()])]));
-  if (query.phone) where.push(sql`${customers.phone} = ${query.phone}`);
+  // An app acts for the person behind the contact (a chat, points, a call): never on an account that only typed it.
+  if (query.email) where.push(inArray(customers.email, [...new Set([query.email, query.email.toLowerCase()])]), emailIsTheirs());
+  if (query.phone) where.push(sql`${customers.phone} = ${query.phone}`, phoneIsTheirs());
   const customerIds = idsCondition(customers.id, query.ids);
   if (customerIds) where.push(customerIds);
   if (query.tag) {

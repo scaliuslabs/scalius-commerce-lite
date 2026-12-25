@@ -163,6 +163,12 @@ export const customerMarketingConsents = sqliteTable("customer_marketing_consent
      * was claimed (the cart reminder); null while it is still available.
      */
     reminderSentAt: integer("reminder_sent_at"),
+    /**
+     * An opt-out by whoever the address reaches (its signed link, an account
+     * that had proved it) or by staff: it holds for the address on every
+     * record. Any other stops its own record alone.
+     */
+    optOutCoversAddress: integer("opt_out_covers_address", { mode: "boolean" }).notNull().default(false),
 }, (table) => [
     primaryKey({ columns: [table.customerId, table.channel] }),
     index("customer_marketing_consents_checkout_idx").on(table.checkoutSessionId).where(sql`${table.checkoutSessionId} IS NOT NULL`),

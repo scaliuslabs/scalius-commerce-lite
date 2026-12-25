@@ -105,6 +105,14 @@ export function guestRecordForContact(contact: OrderContact): SQL {
     )!;
 }
 
+/** A record's phone is its own: an account proved it, or a guest record is keyed by it. An account can carry one it only typed. */
+export const phoneIsTheirs = (): SQL =>
+    or(and(isNotNull(customers.phoneVerifiedAt), isNotNull(customers.accountClaimedAt)), isNull(customers.accountClaimedAt))!;
+
+/** The same of a record's e-mail. */
+export const emailIsTheirs = (): SQL =>
+    or(and(isNotNull(customers.emailVerifiedAt), isNotNull(customers.accountClaimedAt)), isNull(customers.accountClaimedAt))!;
+
 /**
  * The only rows a guest order's contact can resolve to: the account that
  * proved this phone, the account that proved this email, and the one guest
@@ -120,11 +128,7 @@ export function selectContactCustomerCandidates(db: Database, contact: OrderCont
     const live = isNull(customers.deletedAt);
     const matches: SQL[] = phone
         ? [
-            and(
-                eq(customers.phone, phone),
-                live,
-                or(and(isNotNull(customers.phoneVerifiedAt), isNotNull(customers.accountClaimedAt)), isNull(customers.accountClaimedAt)),
-            )!,
+            and(eq(customers.phone, phone), live, phoneIsTheirs())!,
         ]
         : [];
     if (email) {
@@ -143,6 +147,8 @@ export function selectContactCustomerCandidates(db: Database, contact: OrderCont
     return db
         .select({
             id: customers.id,
+            name: customers.name,
+            origin: customers.origin,
             phone: customers.phone,
             email: customers.email,
             accountClaimedAt: customers.accountClaimedAt,
@@ -151,6 +157,18 @@ export function selectContactCustomerCandidates(db: Database, contact: OrderCont
         })
         .from(customers)
         .where(or(...matches));
+}
+
+/**
+ * The customer a contact belongs to (`chooseOrderCustomer`), or null. Whatever
+ * is filed under, sent to or named for the person behind a phone or an e-mail
+ * finds them here (or by the same choice over a read of its own): a second way
+ * would find an account that only typed it (`contact-owner.test.ts`).
+ */
+export async function findContactCustomer(db: Database, contact: OrderContact) {
+    const candidates = await selectContactCustomerCandidates(db, contact);
+    const chosen = chooseOrderCustomer(candidates, contact);
+    return candidates.find((row) => row.id === chosen?.customerId) ?? null;
 }
 
 /**

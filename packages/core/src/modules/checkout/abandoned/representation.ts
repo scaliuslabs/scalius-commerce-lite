@@ -14,7 +14,7 @@ import { readSavedCart, type SavedCartLine, type SavedCartProperty } from "@scal
 import { buildEventRepresentation, type EventRepresentation } from "@scalius/shared/events";
 import { allProtectedData } from "@scalius/shared/plugins/protected-data";
 import { filterNull, inJsonArray } from "../../../utils/in-json-array";
-import { normalizeContactEmail } from "../../customers";
+import { chooseOrderCustomer, normalizeContactEmail, type OrderContact } from "../../customers";
 import { readStoreCurrency } from "../../markets";
 import { checkoutRecoveryLink, type CheckoutRecoveryEnv } from "./recovery";
 
@@ -83,8 +83,9 @@ export async function readAbandonedCheckoutRepresentations(
       id: customers.id,
       phone: customers.phone,
       email: customers.email,
-      claimed: sql<number>`${customers.accountClaimedAt} IS NOT NULL`,
-      emailProven: sql<number>`${customers.emailVerifiedAt} IS NOT NULL`,
+      accountClaimedAt: customers.accountClaimedAt,
+      phoneVerifiedAt: customers.phoneVerifiedAt,
+      emailVerifiedAt: customers.emailVerifiedAt,
       channel: customerMarketingConsents.channel,
       state: customerMarketingConsents.state,
       source: customerMarketingConsents.source,
@@ -101,25 +102,11 @@ export async function readAbandonedCheckoutRepresentations(
       )),
   ]);
   type Consent = EventRepresentation<"checkout">["marketingConsents"][number];
-  type Person = { id: string; claimed: boolean; consents: Consent[] };
+  type Person = { id: string; consents: Consent[] };
   const persons = new Map<string, Person>();
-  // The phone's record as checkout files a guest under it: the unclaimed
-  // profile first, else the account (COMMERCE-HOOKS H16).
-  const byPhone = new Map<string, Person>();
-  // The e-mail's own record: the account that proved it, else its guest
-  // record without a phone (where a ticked e-mail box files, `flows.ts`).
-  const byEmail = new Map<string, Person>();
   for (const person of people) {
-    const claimed = Boolean(Number(person.claimed));
-    let entry = persons.get(person.id);
-    if (!entry) {
-      entry = { id: person.id, claimed, consents: [] };
-      persons.set(person.id, entry);
-      const phoneHolder = person.phone ? byPhone.get(person.phone) : undefined;
-      if (person.phone && (!phoneHolder || (phoneHolder.claimed && !claimed))) byPhone.set(person.phone, entry);
-      const email = normalizeContactEmail(person.email);
-      if (email && (claimed ? Number(person.emailProven) : !person.phone) && !byEmail.get(email)?.claimed) byEmail.set(email, entry);
-    }
+    const entry = persons.get(person.id) ?? { id: person.id, consents: [] };
+    persons.set(person.id, entry);
     if (person.channel && person.state && person.source) {
       const subscribedAt = person.state === "subscribed" && person.subscribedAt !== null ? new Date(Number(person.subscribedAt) * 1000) : null;
       entry.consents.push({
@@ -132,11 +119,13 @@ export async function readAbandonedCheckoutRepresentations(
       });
     }
   }
+  /** Each typed contact's own record, as an order files under it: never an account that only typed it, whose mailbox would get the cart. */
+  const ownerOf = (contact: OrderContact): Person | undefined => persons.get(chooseOrderCustomer(people, contact)?.customerId ?? "");
   /** Who a message about this checkout goes to: the e-mail's record when only it may be e-mailed, else the phone's. */
   const recipientOf = (row: (typeof rows)[number]): Person | null => {
     const email = typedEmails.get(row.id);
-    const phoneRecord = row.customerPhone ? byPhone.get(row.customerPhone) : undefined;
-    const emailRecord = email ? byEmail.get(email) : undefined;
+    const phoneRecord = ownerOf({ phone: row.customerPhone, email: null });
+    const emailRecord = ownerOf({ phone: null, email: email ?? null });
     const mayEmail = (person?: Person) => person?.consents.some((consent) => consent.channel === "email" && consent.messageAllowed) ?? false;
     return (mayEmail(emailRecord) && !mayEmail(phoneRecord) ? emailRecord : phoneRecord ?? emailRecord) ?? null;
   };

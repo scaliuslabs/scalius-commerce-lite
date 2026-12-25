@@ -19,7 +19,7 @@ import { alias } from "drizzle-orm/sqlite-core";
 import { nanoid } from "nanoid";
 import { currencyExponent } from "@scalius/shared/currency-policy";
 import { fromMinor } from "@scalius/shared/money";
-import { customerKind, guestRecordForContact, normalizeContactEmail } from "./customer-identity";
+import { customerKind, findContactCustomer, guestRecordForContact, normalizeContactEmail } from "./customer-identity";
 import { insertCustomer, isSignInChangedError, SIGN_IN_RECOVERY_DAYS, signInChangedConflict, trashCustomers, writeCustomerWhere, writeSignIn } from "./sign-in-writes";
 import { storedPhone } from "@scalius/shared/customer-auth-policy";
 import { currentMarketingContactSql, segmentWhereSql } from "./customer-segments";
@@ -870,20 +870,10 @@ async function assertPhonelessCustomerAllowed(db: Database, email: string | null
     }
 }
 
-/** The active customer already using a phone, for a dashboard "uses this phone" link. */
+/** The customer a phone already belongs to, for a dashboard "uses this phone" link; an account that only typed it is not in the way. */
 async function findActiveCustomerWithPhone(db: Database, phone: string, exceptId?: string) {
-    const row = await db
-        .select({ id: customers.id, name: customers.name, phone: customers.phone, accountClaimedAt: customers.accountClaimedAt, origin: customers.origin })
-        .from(customers)
-        .where(and(
-            eq(customers.phone, phone),
-            isNull(customers.deletedAt),
-            exceptId ? sql`${customers.id} != ${exceptId}` : undefined,
-        ))
-        // The account before the guest record that shares its phone.
-        .orderBy(sql`${customers.accountClaimedAt} DESC NULLS LAST`)
-        .get();
-    return row ? { id: row.id, name: row.name, phone: row.phone, kind: customerKind(row) } : null;
+    const row = await findContactCustomer(db, { phone });
+    return row && row.id !== exceptId ? { id: row.id, name: row.name, phone: row.phone, kind: customerKind(row) } : null;
 }
 
 export async function bulkDeleteCustomers(db: Database, ids: string[], permanent = false, actorId: string | null = null): Promise<void> {

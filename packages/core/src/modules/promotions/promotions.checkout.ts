@@ -33,7 +33,7 @@ import {
     type PromotionScope,
     MAX_ACTIVE_AUTOMATIC_PROMOTIONS,
 } from "./promotions.evaluator";
-import { matchCustomerSegments } from "../customers";
+import { matchCustomerSegments, phoneIsTheirs } from "../customers";
 import { budgetSpendSql, promotionCandidateRecord, redeemedBySql } from "./promotions.service";
 import type { AppliedPromotion, PromotionCheckoutSnapshot, StorefrontDiscountCart } from "./checkout-snapshot";
 import { deps } from "../../cache-deps";
@@ -291,7 +291,7 @@ async function loadCandidates(
     const customerMatch = input.customerId
         ? redeemedBySql(sql`(${input.customerId})`)
         : input.customerPhone
-            ? redeemedBySql(sql`(SELECT ${customers.id} FROM ${customers} WHERE ${customers.phone} = ${input.customerPhone})`)
+            ? redeemedBySql(sql`(SELECT ${customers.id} FROM ${customers} WHERE ${customers.phone} = ${input.customerPhone} AND ${phoneIsTheirs()})`)
             : sql`1 = 0`;
     // Redemption counts limit code discounts only; a cart without codes reads none.
     const usageStatements = codes.length > 0

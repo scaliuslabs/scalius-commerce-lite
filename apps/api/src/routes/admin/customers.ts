@@ -555,7 +555,7 @@ const confirmPhoneRoute = createRoute({
     permission: PERMISSIONS.CUSTOMERS_EDIT,
     // Whoever proves the number gets the record: never an app, and an agent always waits for approval.
     agent: { stability: "internal", impact: "security", confirmation: "required", batch: "forbidden" },
-    when: "Use when staff checked that a customer's saved phone marked phoneUnconfirmed is really theirs.",
+    when: "Use when staff checked that a customer's saved phone, marked as possibly somebody else's, is really theirs.",
     method: "post",
     path: "/{id}/confirm-phone",
     tags: ["Admin - Customers"],
