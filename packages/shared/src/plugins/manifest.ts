@@ -490,6 +490,8 @@ export type PluginCategory = (typeof PLUGIN_CATEGORIES)[number];
 export const PLUGIN_ICON_TYPES = { svg: "image/svg+xml", png: "image/png" } as const;
 export const PLUGIN_SCREENSHOT_TYPES = { png: "image/png", jpg: "image/jpeg", jpeg: "image/jpeg", webp: "image/webp" } as const;
 export const PLUGIN_ICON_MAX_BYTES = 64 * 1024;
+/** A payment provider's icon at checkout: every buyer who gets there downloads it. */
+export const PLUGIN_PAYMENT_MARK_MAX_BYTES = 16 * 1024;
 export const PLUGIN_SCREENSHOT_MAX_BYTES = 512 * 1024;
 export const PLUGIN_SCREENSHOTS_MAX = 6;
 /** Data updates a manifest may declare. */
@@ -566,6 +568,8 @@ const pluginTranslationSchema = z.object({
     help: z.string().trim().min(1).max(280).optional(),
     options: z.record(z.string().min(1).max(64), z.string().trim().min(1).max(80)).optional(),
   }).strict()).optional(),
+  /** The providers' names by provider id; a payment provider's name and line at checkout too. */
+  providers: z.record(urlName, z.object({ name: title.optional(), checkoutName: title.optional(), checkoutDescription: title.optional() }).strict()).optional(),
   /** Feature names and descriptions by feature id. */
   features: z.record(urlName, pluginFeatureTranslationSchema).optional(),
   /** What a buyer sees at checkout, by key: attributes and line inputs (label, help, choice labels by value) and purchase options (title, description). */
@@ -948,6 +952,13 @@ export const pluginManifestSchema = z.object({
     const featureIds = new Set(manifest.features.map((feature) => feature.id));
     for (const id of Object.keys(translation.features ?? {})) {
       if (!featureIds.has(id)) context.addIssue({ code: "custom", path: ["translations", locale, "features", id], message: `No feature ${id} to translate.` });
+    }
+    for (const [id, text] of Object.entries(translation.providers ?? {})) {
+      const provider = manifest.providers.find((entry) => entry.id === id);
+      if (!provider) context.addIssue({ code: "custom", path: ["translations", locale, "providers", id], message: `No provider ${id} to translate.` });
+      else if (provider.kind !== "payment" && (text.checkoutName !== undefined || text.checkoutDescription !== undefined)) {
+        context.addIssue({ code: "custom", path: ["translations", locale, "providers", id], message: "Only a payment provider has words at checkout." });
+      }
     }
     const groups = new Set(manifest.admin.settingsGroups.map((group) => group.id));
     for (const id of Object.keys(translation.settingsGroups ?? {})) {

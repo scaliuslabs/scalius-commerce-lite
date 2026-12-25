@@ -4,7 +4,6 @@ import { refundRecordedByHand } from "@scalius/shared/order-payment-methods";
 import { RECORDED_PAYMENT_METHOD } from "@scalius/shared/recorded-payment";
 import { isQualifiedProviderId } from "@scalius/shared/plugins/providers/ids";
 import { SETTLED_SHIPMENT_STATUSES } from "@scalius/shared/shipment-state";
-import { providerLabel } from "~/i18n/provider-copy";
 import { useOpenedOnce } from "~/hooks/use-opened-once";
 import { InlineError } from "~/components/admin/states/InlineError";
 import { pollWhileOffline } from "~/lib/admin-query-client";
@@ -257,7 +256,7 @@ export function PaymentCard({ order, request }: { order: Order; request?: OrderA
       <CardContent className="space-y-4">
         {inactiveApp ? (
           <Alert>
-            <AlertDescription>{t("payment.appInactive", { app: providerLabel(inactiveApp), method: methodLabel(order.paymentMethod ?? "") })}</AlertDescription>
+            <AlertDescription>{t("payment.appInactive", { app: inactiveApp, method: methodLabel(order.paymentMethod ?? "") })}</AlertDescription>
           </Alert>
         ) : null}
         {flaggedPayments.length > 0 ? (

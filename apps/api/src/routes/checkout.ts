@@ -45,6 +45,14 @@ const checkoutGatewaySchema = z.object({
   countries: z.array(z.string().length(2)).max(250).optional(),
   testMode: z.boolean().optional(),
   publishableKey: z.string().optional(),
+  /** An app's method: the provider the buyer goes to, where the name does not say it. */
+  provider: z.string().optional(),
+  /** An app's method: one line on what the buyer can pay with. */
+  description: z.string().optional(),
+  /** `name` and `description` in the languages the app speaks beside English. */
+  words: z.record(z.string(), z.object({ name: z.string().optional(), description: z.string().optional() })).optional(),
+  /** An app's method: its mark, a path on the storefront's own address; null: none. */
+  mark: z.string().nullable().optional(),
   amountLimits: z.object({
     currency: z.string(),
     min: z.number().positive(),

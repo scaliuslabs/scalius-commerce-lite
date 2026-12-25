@@ -52,7 +52,7 @@ const SIMPLE_PRODUCTS: Array<{ key: string; name: string; price: number; stock: 
   { key: "cap", name: "Cotton Cap", price: 400, stock: 25 },
 ];
 
-const BANGLADESH_PACK = "scalius.bangladesh";
+const BANGLADESH_PACK = bangladeshPack.id;
 
 /**
  * Pathao as the merchant connects it in the browser (a security change no

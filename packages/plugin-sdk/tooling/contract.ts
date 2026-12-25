@@ -4,7 +4,7 @@
 // carries it built in (scripts/plugin-host.sdk.mjs).
 export * from "@scalius/shared/plugins";
 export { pluginManifestGoneIssues, pluginManifestPolicyIssues } from "@scalius/shared/plugins/manifest-policy";
-export { checkPluginAsset, checkStorefrontPublicFile, pluginAssetFiles } from "@scalius/shared/plugins/assets";
+export { checkPaymentMark, checkPluginAsset, checkStorefrontPublicFile, pluginAssetFiles } from "@scalius/shared/plugins/assets";
 export { screenScriptFile, screenStyleFile } from "@scalius/shared/plugins/screens";
 export { storefrontTemplateCardFieldNotes } from "@scalius/shared/plugins/storefront-template-fields";
 // The store's own template check (install, library, apply): each template applied and run through the save checker.

@@ -6,7 +6,8 @@ import type {
 } from "./api/types";
 import type { CheckoutLanguageData } from "@scalius/shared/checkout-language";
 import { NO_PAYMENT_METHOD } from "@scalius/shared/order-payment-methods";
-import { appGatewayName, SSLCOMMERZ_GATEWAY_ID } from "./checkout/gateway-presentation";
+import { orderPaymentKind } from "@scalius/shared/order-payment-methods";
+import { appGatewayName, type ServedGateway } from "./checkout/gateway-presentation";
 
 /**
  * `orders.payment_method` of an order paid as it was placed (staff marked it
@@ -40,6 +41,12 @@ export function formatOrderReceiptDay(
   return formatStoreDateTime(date, { dateStyle: "long" }, timeZone);
 }
 
+function appMethodName(id: string, gateways?: readonly ServedGateway[] | null): string | null {
+  const name = appGatewayName(id, gateways);
+  const provider = gateways?.find((gateway) => gateway.id === id)?.provider;
+  return name && provider ? `${name} (${provider})` : name;
+}
+
 /**
  * The order's payment method in the buyer's words. Cash is named for where it
  * is paid: on delivery, at pickup, or on service (nothing is delivered).
@@ -49,7 +56,7 @@ export function formatOrderSuccessPaymentMethod(
   copy: CheckoutLanguageData,
   delivery?: { shippingMethodKind?: string | null; requiresShipping?: boolean | null },
   /** The store's checkout gateways, for an app wallet's checkout name. */
-  gateways?: readonly { id: string; name?: unknown }[] | null,
+  gateways?: readonly ServedGateway[] | null,
 ): string {
   switch (normalize(value)) {
     case "cod":
@@ -65,13 +72,11 @@ export function formatOrderSuccessPaymentMethod(
     // Paid as it was placed (staff marked it paid, or it was bought in person): never "pay later".
     case RECORDED_PAYMENT_METHOD:
       return copy.orderReceiptPaymentMethodPaidToStoreText;
-    // SSLCommerz, the Bangladesh pack's (stored as `sslcommerz` before it moved there).
-    case "sslcommerz":
-    case SSLCOMMERZ_GATEWAY_ID:
-      return copy.orderReceiptPaymentMethodSslcommerzText;
     default:
-      // An app's wallet (`<plugin id>:<provider id>`) by its checkout name.
-      return appGatewayName(normalize(value), gateways) ?? copy.orderReceiptStatusNotAvailableText;
+      // An app's method by its checkout name, with the provider where the name does not say it ("Pay online (SSLCommerz)").
+      return appMethodName(normalize(value), gateways)
+        // A gateway the platform itself once had: the order was paid online.
+        ?? (orderPaymentKind(normalize(value)) === "online" ? copy.onlinePaymentText : copy.orderReceiptStatusNotAvailableText);
   }
 }
 
