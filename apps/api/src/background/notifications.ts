@@ -31,6 +31,7 @@ import {
   type ClaimedNotificationOutbox,
   type NotificationProviderHealthChannel,
   type OrderMessageContext,
+  withRunStoreIdentity,
 } from "@scalius/core/modules/notifications";
 import { withScopedReads } from "@scalius/core/settings-store";
 import {
@@ -401,7 +402,8 @@ async function dispatchClaimedNotification(
 /** Sends rows one at a time, at most the store's `notificationsPerDrain`; the rest stay due. */
 export async function sendNotifications(db: Db, env: Env, ctx: ExecutionContext, outboxIds: readonly string[]): Promise<number> {
   const ids = [...new Set(outboxIds)].slice(0, storeLimits().background.notificationsPerDrain);
-  for (const outboxId of ids) await deliverNotification(outboxId, db, env, ctx);
+  const run = withRunStoreIdentity(db);
+  for (const outboxId of ids) await deliverNotification(outboxId, run, env, ctx);
   return ids.length;
 }
 

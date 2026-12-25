@@ -39,14 +39,14 @@ small capacity. The table is generated from `apps/api/src/testing/capacity-budge
 | `checkout-3-commit-signed-in` | 14 | 64 | 46 | 51 | 13 | - |
 | `order-refund-signed-in` | 24 | 44 | 21 | 25 | 3 | - |
 | `order-refund-signed-in-300` | 24 | 44 | 21 | 25 | 3 | - |
-| `page-home-miss` | 11 | 25 | 0 | 43 | 11 | - |
+| `page-home-miss` | 11 | 26 | 0 | 44 | 11 | - |
 | `page-home-hit` | 1 | 1 | 0 | 1 | 0 | - |
-| `page-home-miss-hero-products` | 11 | 29 | 0 | 52 | 13 | - |
+| `page-home-miss-hero-products` | 11 | 30 | 0 | 53 | 13 | - |
 | `page-product-miss` | 19 | 36 | 0 | 50 | 10 | - |
 | `page-product-hit` | 1 | 1 | 0 | 1 | 0 | - |
-| `page-category-miss` | 6 | 19 | 0 | 52 | 5 | - |
+| `page-category-miss` | 6 | 20 | 0 | 53 | 5 | - |
 | `page-category-hit` | 1 | 1 | 0 | 1 | 0 | - |
-| `page-search-miss` | 6 | 16 | 0 | 633 | 16 | - |
+| `page-search-miss` | 6 | 17 | 0 | 634 | 16 | - |
 | `page-search-hit` | 1 | 1 | 0 | 1 | 0 | - |
 | `checkout-20-quote` | 14 | 21 | 2 | 52 | 3 | - |
 | `checkout-20-commit` | 14 | 62 | 173 | 150 | 13 | - |
@@ -62,10 +62,10 @@ small capacity. The table is generated from `apps/api/src/testing/capacity-budge
 | `admin-bulk-edit-20` | 16 | 51 | 974 | 506 | 12 | - |
 | `admin-product-save` | 15 | 47 | 30 | 266 | 4 | - |
 | `order-status-change` | 16 | 32 | 8 | 30 | 1 | - |
-| `bulk-confirm` | 9 | 75 | 83 | 48 | 0 | - |
-| `bulk-confirm-repair` | 18 | 95 | 86 | 62 | 3 | - |
+| `bulk-confirm` | 9 | 75 | 83 | 49 | 0 | - |
+| `bulk-confirm-repair` | 18 | 95 | 86 | 63 | 3 | - |
 | `order-refund` | 24 | 44 | 20 | 25 | 3 | - |
-| `order-refund-gift-card` | 23 | 57 | 21 | 39 | 2 | - |
+| `order-refund-gift-card` | 23 | 57 | 21 | 40 | 2 | - |
 | `sku-stock-change` | 9 | 17 | 6 | 14 | 2 | - |
 | `cron-idle` | 10 | 14 | 92 | 7,020 | 7 | 0 / 1.37 |
 | `cron-nightly` | 23 | 48 | 194 | 20,213 | 35 | - |
