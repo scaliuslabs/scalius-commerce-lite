@@ -283,7 +283,6 @@ async function runSearch(
       ...(nextPage?.statements ?? []),
     ]);
     nextPage?.declare(nextPageResult, 0);
-    const decimalPlaces = storeDecimalPlacesFromCode(productsResult[0]?.storeCurrencyCode);
     const images = await loadProductCardImages(db, productsResult.map((row) => row.id));
     if (productsResult.length === 0) declareNoProductRow();
     // The hits in the page's market (as read at the root or in a neutral market).
@@ -293,6 +292,7 @@ async function runSearch(
       discountBps: 0,
       discountAmountMinor: 0,
     })));
+    const decimalPlaces = storeDecimalPlacesFromCode(pricedHits[0]?.storeCurrencyCode);
 
     const formattedProducts: ProductSearchResult[] = pricedHits.map(({
       discountType: _discountType,

@@ -109,6 +109,7 @@ export function enhanceLocationCombobox(
 
   const wrapper = doc.createElement("div");
   wrapper.className = "relative";
+  wrapper.dataset.invalidAnchor = "";
   // The field a failed post asked the buyer to fix keeps the focus.
   const hadFocus = doc.activeElement === select || select.autofocus;
   select.autofocus = false;

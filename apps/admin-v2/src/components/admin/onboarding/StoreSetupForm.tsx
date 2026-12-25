@@ -31,7 +31,7 @@ import { BangladeshPackStep } from "./BangladeshPackStep";
 import { SampleCatalogStep } from "./SampleCatalogStep";
 import { usePermissions } from "~/contexts/PermissionContext";
 import { ADMIN_PERMISSIONS } from "~/lib/admin-permissions";
-import { SAMPLE_CATALOG_CURRENCY } from "@scalius/shared/store-transfer/sample-catalog";
+import { SAMPLE_CATALOG_CURRENCY } from "@scalius/shared/store-transfer/sample-limits";
 
 interface Draft {
   storeName: string;
