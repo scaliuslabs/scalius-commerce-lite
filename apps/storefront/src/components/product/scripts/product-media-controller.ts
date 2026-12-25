@@ -777,25 +777,8 @@ function bindMobileZoom(root: HTMLElement, signal: AbortSignal): void {
   const container = root.querySelector<HTMLElement>("[data-panzoom-container]");
   if (!opener || !modal || !close || !image || !container) return;
 
-  let scale = 1;
-  let pointX = 0;
-  let pointY = 0;
-  let startX = 0;
-  let startY = 0;
-  let dragging = false;
-  let initialPinchDistance = 0;
-  let initialScale = 1;
-  let lastTap = 0;
-
-  const transform = () => {
-    image.style.transform = `translate(${pointX}px, ${pointY}px) scale(${scale})`;
-  };
-  const reset = () => {
-    scale = 1;
-    pointX = 0;
-    pointY = 0;
-    transform();
-  };
+  /** The fingers' and the keys' zoom, loaded when a photo is first opened: a buyer who opens none downloads none of it. */
+  let gestures: Promise<{ reset(): void }> | undefined;
   const closeModal = () => {
     closeMobileZoom(root);
     opener?.focus();
@@ -820,7 +803,9 @@ function bindMobileZoom(root: HTMLElement, signal: AbortSignal): void {
     image.alt = alt
       ? (image.dataset.zoomedView || "{name} — zoomed view").replace("{name}", alt)
       : image.dataset.zoomedImage || "Zoomed product image";
-    reset();
+    gestures ??= import("./product-photo-gestures").then(({ bindPhotoGestures }) => bindPhotoGestures(modal, container, image, signal));
+    // Without it (no connection) the photo still opens, at its own size; the next opening asks again.
+    gestures.then((bound) => bound.reset(), () => { gestures = undefined; });
     bodyOverflowBeforeMobileZoom = document.body.style.overflow;
     setMobileZoomBackgroundInert(modal, true);
     modal.inert = false;
@@ -841,81 +826,6 @@ function bindMobileZoom(root: HTMLElement, signal: AbortSignal): void {
         event.preventDefault();
         close.focus();
       }
-      // What two fingers do, by key: + and - zoom, the arrows move.
-      const zoom = /[+=]/.test(event.key) ? 1.5 : event.key === "-" ? 1 / 1.5 : 0;
-      const arrow = scale > 1 ? ["ArrowLeft", "ArrowUp", "ArrowRight", "ArrowDown"].indexOf(event.key) : -1;
-      if (!zoom && arrow < 0) return;
-      event.preventDefault();
-      if (zoom) scale = Math.min(4, scale * zoom);
-      else if (arrow % 2) pointY += arrow < 2 ? 80 : -80;
-      else pointX += arrow < 2 ? 80 : -80;
-      if (scale < 1.1) reset();
-      else transform();
-    },
-    { signal },
-  );
-
-  container.addEventListener(
-    "touchstart",
-    (event) => {
-      if (event.touches.length === 2) {
-        event.preventDefault();
-        initialPinchDistance = Math.hypot(
-          event.touches[0]!.clientX - event.touches[1]!.clientX,
-          event.touches[0]!.clientY - event.touches[1]!.clientY,
-        );
-        initialScale = scale;
-      } else if (event.touches.length === 1 && scale > 1) {
-        dragging = true;
-        startX = event.touches[0]!.clientX - pointX;
-        startY = event.touches[0]!.clientY - pointY;
-      }
-    },
-    { passive: false, signal },
-  );
-  container.addEventListener(
-    "touchmove",
-    (event) => {
-      if (event.touches.length === 2 && initialPinchDistance > 0) {
-        event.preventDefault();
-        const distance = Math.hypot(
-          event.touches[0]!.clientX - event.touches[1]!.clientX,
-          event.touches[0]!.clientY - event.touches[1]!.clientY,
-        );
-        scale = Math.min(
-          Math.max(1, initialScale * (distance / initialPinchDistance)),
-          4,
-        );
-        transform();
-      } else if (event.touches.length === 1 && dragging) {
-        event.preventDefault();
-        pointX = event.touches[0]!.clientX - startX;
-        pointY = event.touches[0]!.clientY - startY;
-        transform();
-      }
-    },
-    { passive: false, signal },
-  );
-  container.addEventListener(
-    "touchend",
-    () => {
-      dragging = false;
-      if (scale < 1.1) reset();
-    },
-    { signal },
-  );
-  container.addEventListener(
-    "click",
-    () => {
-      const now = Date.now();
-      if (now - lastTap < 300) {
-        if (scale > 1) reset();
-        else {
-          scale = 2.5;
-          transform();
-        }
-      }
-      lastTap = now;
     },
     { signal },
   );

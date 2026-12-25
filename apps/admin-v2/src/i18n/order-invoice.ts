@@ -48,7 +48,7 @@ export const orderInvoiceMessages = defineMessages({
     "invoice.closed.returned": "অর্ডার ফেরত এসেছে",
     "invoice.nothingDue": "কিছু দিতে হবে না",
     "invoice.pickupPoint": "পিকআপ পয়েন্ট",
-    "invoice.item": "প্রোডাক্ট",
+    "invoice.item": "পণ্য",
     "invoice.qty": "পরিমাণ",
     "invoice.price": "দাম",
     "invoice.taxId": "TIN/BIN",
@@ -66,7 +66,7 @@ export const orderInvoiceMessages = defineMessages({
     "invoice.count": "ইনভয়েস: {count}টি",
     "invoice.slipCount": "প্যাকিং স্লিপ: {count}টি",
     "invoice.noneSelected": "কোনো অর্ডার বাছাই করা হয়নি।",
-    "invoice.buyerCopy": "ক্রেতার কপি ({language})",
+    "invoice.buyerCopy": "কাস্টমারের কপি ({language})",
     "invoice.staffCopy": "স্টাফ কপি ({language})",
   },
 });

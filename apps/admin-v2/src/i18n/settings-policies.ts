@@ -78,7 +78,7 @@ export const policiesMessages = defineMessages({
     contact: "যোগাযোগের তথ্য",
     linkedPage: "যুক্ত পেজ",
     page: "পেজ",
-    pageHelp: "পেজটি পাবলিশ হলে কাস্টমার দেখতে পায়।",
+    pageHelp: "পেজটি প্রকাশ হলে কাস্টমার দেখতে পায়।",
     choosePage: "একটি পেজ বাছুন",
     searchPages: "পেজ খুঁজুন",
     noPages: "কোনো পেজ পাওয়া যায়নি।",
@@ -90,7 +90,7 @@ export const policiesMessages = defineMessages({
     templateFailed: "পেজ তৈরি করা যায়নি। আবার চেষ্টা করুন।",
     templateLinkFailed: "খসড়া পেজটি তৈরি হয়েছে, কিন্তু এই পলিসির সঙ্গে যুক্ত করা যায়নি। যুক্ত করতে আবার চেষ্টা করুন।",
     templateCreated: "পেজ তৈরি হয়েছে",
-    templateCreatedHelp: "একটি খসড়া পেজ যুক্ত হয়েছে। পড়ে দেখে পাবলিশ করুন, তাহলে কাস্টমার দেখতে পাবে।",
+    templateCreatedHelp: "একটি খসড়া পেজ যুক্ত হয়েছে। পড়ে দেখে প্রকাশ করুন, তাহলে কাস্টমার দেখতে পাবে।",
     needPagesAccess: "এটি বদলাতে পেজ দেখার অনুমতি লাগবে।",
   },
 });

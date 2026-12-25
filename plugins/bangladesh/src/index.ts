@@ -273,22 +273,22 @@ const FEATURES = {
   fraudbd: {
     name: "FraudBD",
     description: "Check a Bangladesh buyer's courier history with FraudBD from the order page. Needs its API key. Advice only: it never blocks an order.",
-    bn: { name: "FraudBD", description: "অর্ডার পেজ থেকে FraudBD দিয়ে ক্রেতার কুরিয়ার ইতিহাস দেখুন। এর API কী লাগবে। শুধু পরামর্শ: কোনো অর্ডার আটকায় না।" },
+    bn: { name: "FraudBD", description: "অর্ডার পেজ থেকে FraudBD দিয়ে কাস্টমারের কুরিয়ার ইতিহাস দেখুন। এর API কী লাগবে। শুধু পরামর্শ: কোনো অর্ডার আটকায় না।" },
   },
   fraudguard: {
     name: "FraudGuard",
     description: "Check a Bangladesh buyer's courier history with FraudGuard from the order page. Needs its API key. Advice only: it never blocks an order.",
-    bn: { name: "FraudGuard", description: "অর্ডার পেজ থেকে FraudGuard দিয়ে ক্রেতার কুরিয়ার ইতিহাস দেখুন। এর API কী লাগবে। শুধু পরামর্শ: কোনো অর্ডার আটকায় না।" },
+    bn: { name: "FraudGuard", description: "অর্ডার পেজ থেকে FraudGuard দিয়ে কাস্টমারের কুরিয়ার ইতিহাস দেখুন। এর API কী লাগবে। শুধু পরামর্শ: কোনো অর্ডার আটকায় না।" },
   },
   ecourier: {
     name: "eCourier Fraud Alert",
     description: "Check a Bangladesh buyer's courier history with eCourier from the order page. Needs its API key. Advice only: it never blocks an order.",
-    bn: { name: "eCourier Fraud Alert", description: "অর্ডার পেজ থেকে eCourier দিয়ে ক্রেতার কুরিয়ার ইতিহাস দেখুন। এর API কী লাগবে। শুধু পরামর্শ: কোনো অর্ডার আটকায় না।" },
+    bn: { name: "eCourier Fraud Alert", description: "অর্ডার পেজ থেকে eCourier দিয়ে কাস্টমারের কুরিয়ার ইতিহাস দেখুন। এর API কী লাগবে। শুধু পরামর্শ: কোনো অর্ডার আটকায় না।" },
   },
   fraudchecker: {
     name: "FraudChecker (custom API)",
     description: "Check a Bangladesh buyer's courier history with the fraudchecker.link API from the order page. Needs its API key. Advice only: it never blocks an order.",
-    bn: { name: "FraudChecker (কাস্টম API)", description: "অর্ডার পেজ থেকে fraudchecker.link API দিয়ে ক্রেতার কুরিয়ার ইতিহাস দেখুন। এর API কী লাগবে। শুধু পরামর্শ: কোনো অর্ডার আটকায় না।" },
+    bn: { name: "FraudChecker (কাস্টম API)", description: "অর্ডার পেজ থেকে fraudchecker.link API দিয়ে কাস্টমারের কুরিয়ার ইতিহাস দেখুন। এর API কী লাগবে। শুধু পরামর্শ: কোনো অর্ডার আটকায় না।" },
   },
 } satisfies Record<string, FeatureCopy>;
 
@@ -436,7 +436,7 @@ export const manifest = {
     bn: {
       name: "বাংলাদেশ প্যাক",
       tagline: "বিকাশ, নগদ, SSLCommerz, কুরিয়ার, এসএমএস, ফ্রড চেক ও এলাকা",
-      description: "বাংলাদেশের দোকানের যা দরকার, এক অ্যাপে, প্রতিটি সেবা আলাদা করে চালু হয়: বিকাশ, নগদ বা SSLCommerz দিয়ে পেমেন্ট নিন (কার্ড, ওয়ালেট ও ইন্টারনেট ব্যাংকিং); Pathao আর Steadfast দিয়ে ডেলিভারি বুক করুন ও ট্র্যাক করুন; SMS.net.bd, BDBulkSMS, MIM SMS বা GenNet দিয়ে অর্ডারের মেসেজ আর সাইন-ইন কোড পাঠান; অর্ডার পেজ থেকে FraudBD, FraudGuard, eCourier বা FraudChecker দিয়ে ক্রেতার কুরিয়ার ইতিহাস দেখুন; আর ঠিকানা ও শিপিং জোনের জন্য শহর, থানা ও এলাকার তালিকা লোড করুন।",
+      description: "বাংলাদেশের দোকানের যা দরকার, এক অ্যাপে, প্রতিটি সেবা আলাদা করে চালু হয়: বিকাশ, নগদ বা SSLCommerz দিয়ে পেমেন্ট নিন (কার্ড, ওয়ালেট ও ইন্টারনেট ব্যাংকিং); Pathao আর Steadfast দিয়ে ডেলিভারি বুক করুন ও ট্র্যাক করুন; SMS.net.bd, BDBulkSMS, MIM SMS বা GenNet দিয়ে অর্ডারের মেসেজ আর সাইন-ইন কোড পাঠান; অর্ডার পেজ থেকে FraudBD, FraudGuard, eCourier বা FraudChecker দিয়ে কাস্টমারের কুরিয়ার ইতিহাস দেখুন; আর ঠিকানা ও শিপিং জোনের জন্য শহর, থানা ও এলাকার তালিকা লোড করুন।",
       pages: { places: "বাংলাদেশের এলাকা" },
       jobs: { load_places: "বাংলাদেশের এলাকা লোড করুন" },
       features: Object.fromEntries(Object.entries(FEATURES).map(([id, copy]) => [id, copy.bn])),

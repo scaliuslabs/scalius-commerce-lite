@@ -115,7 +115,7 @@ export const richTextMessages = defineMessages({
     imageUrl: "ছবির URL",
     imageUrlInvalid: "https:// দিয়ে শুরু হওয়া নিরাপদ ছবির URL দিন।",
     altText: "ছবির বিবরণ",
-    altPlaceholder: "ছবিটি বর্ণনা করুন",
+    altPlaceholder: "ছবিতে কী আছে লিখুন",
     altHelp: "ছবিটি শুধু সাজানোর জন্য হলে তবেই খালি রাখুন।",
     insertImage: "ছবি যোগ করুন",
     mediaLibrary: "মিডিয়া লাইব্রেরি",

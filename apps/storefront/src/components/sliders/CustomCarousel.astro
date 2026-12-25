@@ -55,7 +55,7 @@ const {
 } = Astro.props;
 const { language } = await currentRequestTheme(Astro.locals);
 const copy = storefrontCopy(language).home;
-const arrowsBelow = look?.placement === "start" || look?.placement === "end";
+const arrowsBelow = overlay !== "editorial" && (look?.placement === "start" || look?.placement === "end");
 const corner = rounded ? (layout === "wide-editorial" ? " rounded-2xl" : " rounded-xl") : "";
 const canRotate = autoRotate && images.length > 1;
 const presentation = HERO_SLIDE_PRESENTATION[type];

@@ -63,7 +63,7 @@ export interface LandingHeroSettings {
 
 export function LandingHero({ settings, context, instanceId }: SectionProps<LandingHeroSettings>) {
   const product = settings.product;
-  if (!product) return <Empty context={context} words={{ en: "Choose the product this page sells in the section's settings.", bn: "সেকশনের সেটিংসে এই পেজের প্রোডাক্টটি বাছুন।" }} />;
+  if (!product) return <Empty context={context} words={{ en: "Choose the product this page sells in the section's settings.", bn: "সেকশনের সেটিংসে এই পেজের পণ্যটি বাছুন।" }} />;
   const photos = [...settings.photos.map((photo) => photo.image), product.image, product.hoverImage]
     .filter((image): image is StorefrontImage => image !== null)
     .filter((image, index, all) => all.findIndex((other) => other.url === image.url) === index)
@@ -214,7 +214,7 @@ export interface LandingOrderSettings {
 
 export function LandingOrder({ settings, context, instanceId }: SectionProps<LandingOrderSettings>) {
   const product = settings.product;
-  if (!product) return <Empty context={context} words={{ en: "Choose the product to order in the section's settings.", bn: "সেকশনের সেটিংসে অর্ডারের প্রোডাক্টটি বাছুন।" }} />;
+  if (!product) return <Empty context={context} words={{ en: "Choose the product to order in the section's settings.", bn: "সেকশনের সেটিংসে অর্ডারের পণ্যটি বাছুন।" }} />;
   const assurances = settings.assurances.filter((item) => text(item.text));
   const call = phoneHref(text(settings.phone));
   const barLabel = text(settings.bar_label) ?? t(context, { en: "Order now", bn: "অর্ডার করুন" });

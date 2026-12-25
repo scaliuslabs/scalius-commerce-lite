@@ -151,9 +151,9 @@ export const NOTIFICATION_DEFAULT_COPY: Record<MessageLanguage, { greeting: stri
         sms: "আপনার অর্ডার {{order_number}} আমরা পেয়েছি। শিগগিরই প্রস্তুত করব।",
       },
       order_confirmed: {
-        subject: "অর্ডার {{order_number}} কনফার্ম হয়েছে",
-        message: "আপনার অর্ডার কনফার্ম হয়েছে, আমরা এটি প্রস্তুত করছি।",
-        sms: "আপনার অর্ডার {{order_number}} কনফার্ম হয়েছে, আমরা এটি প্রস্তুত করছি।",
+        subject: "অর্ডার {{order_number}} নিশ্চিত হয়েছে",
+        message: "আপনার অর্ডার নিশ্চিত হয়েছে, আমরা এটি প্রস্তুত করছি।",
+        sms: "আপনার অর্ডার {{order_number}} নিশ্চিত হয়েছে, আমরা এটি প্রস্তুত করছি।",
       },
       order_processing: {
         subject: "অর্ডার {{order_number}} প্রস্তুত হচ্ছে",
@@ -197,13 +197,13 @@ export const NOTIFICATION_DEFAULT_COPY: Record<MessageLanguage, { greeting: stri
       },
       return_approved: {
         subject: "অর্ডার {{order_number}}-এর ফেরত অনুমোদিত হয়েছে",
-        message: "আমরা আপনার ফেরত অনুমোদন করেছি। প্রোডাক্টগুলো ফেরত পাঠান, পৌঁছালে আমরা জানাব।\nযা ফেরত পাঠাবেন: {{items}}",
-        sms: "অর্ডার {{order_number}}-এর ফেরত অনুমোদিত হয়েছে। প্রোডাক্টগুলো ফেরত পাঠান।\nযা ফেরত পাঠাবেন: {{items}}",
+        message: "আমরা আপনার ফেরত অনুমোদন করেছি। পণ্যগুলো ফেরত পাঠান, পৌঁছালে আমরা জানাব।\nযা ফেরত পাঠাবেন: {{items}}",
+        sms: "অর্ডার {{order_number}}-এর ফেরত অনুমোদিত হয়েছে। পণ্যগুলো ফেরত পাঠান।\nযা ফেরত পাঠাবেন: {{items}}",
       },
       return_received: {
         subject: "অর্ডার {{order_number}}-এর ফেরত আমরা পেয়েছি",
-        message: "আপনার ফেরত পাঠানো প্রোডাক্টগুলো পৌঁছেছে।\nযা পেয়েছি: {{items}}\nএই অর্ডারে আপনি {{paid_amount}} পরিশোধ করেছেন; রিফান্ডের খবর আমরা জানাব।",
-        sms: "অর্ডার {{order_number}}-এর ফেরত পাঠানো প্রোডাক্টগুলো আমরা পেয়েছি।\nযা পেয়েছি: {{items}}",
+        message: "আপনার ফেরত পাঠানো পণ্যগুলো পৌঁছেছে।\nযা পেয়েছি: {{items}}\nএই অর্ডারে আপনি {{paid_amount}} পরিশোধ করেছেন; রিফান্ডের খবর আমরা জানাব।",
+        sms: "অর্ডার {{order_number}}-এর ফেরত পাঠানো পণ্যগুলো আমরা পেয়েছি।\nযা পেয়েছি: {{items}}",
       },
       refund_processing: {
         subject: "অর্ডার {{order_number}}-এর রিফান্ড প্রক্রিয়াধীন",

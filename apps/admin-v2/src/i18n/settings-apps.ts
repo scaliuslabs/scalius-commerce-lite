@@ -138,7 +138,7 @@ export const appsMessages = defineMessages({
     custom: "কাস্টম কোড",
 
     facebookTitle: salesChannelNamesMessages.bn["channel.sc_meta"],
-    facebookDescription: "মেটাকে আপনার অর্ডার পাঠান, যাতে আপনার অ্যাড বুঝতে পারে কী বিক্রি হয়। ফেসবুক ও ইনস্টাগ্রামে প্রোডাক্ট দেখানো সেলস চ্যানেল-এ।",
+    facebookDescription: "মেটাকে আপনার অর্ডার পাঠান, যাতে আপনার অ্যাড বুঝতে পারে কী বিক্রি হয়। ফেসবুক ও ইনস্টাগ্রামে পণ্য দেখানো সেলস চ্যানেল-এ।",
     connection: "কানেকশন",
     connectionOn: "চালু · পিক্সেল {pixel}",
     notSetUp: "সেট আপ করা হয়নি",

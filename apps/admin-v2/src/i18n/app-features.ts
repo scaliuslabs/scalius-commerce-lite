@@ -130,7 +130,7 @@ export const appFeaturesMessages = defineMessages({
     testConnection: "কানেকশন পরীক্ষা করুন",
     testAgain: "আবার পরীক্ষা করুন",
     testError: "পরীক্ষা চালানো যায়নি। আবার চেষ্টা করুন।",
-    unusedHelp_hidden: "ক্রেতারা এটি দেখেন না: সেটিংস → পেমেন্ট-এ এটি লুকানো আছে।",
+    unusedHelp_hidden: "কাস্টমাররা এটি দেখেন না: সেটিংস → পেমেন্ট-এ এটি লুকানো আছে।",
     unusedHelp_currency: "এটি আপনার স্টোরের মুদ্রায় পেমেন্ট নিতে পারে না, তাই চেকআউটে দেখানো হয় না।",
     unusedHelp_notChosen: "নোটিফিকেশন অন্য একটি এসএমএস সার্ভিস দিয়ে যায়।",
     showAtCheckout: "সেটিংস → পেমেন্ট-এ এটি চেকআউটে দেখান",
@@ -183,7 +183,7 @@ export const appFeaturesMessages = defineMessages({
 
     disableTitle: "{name} বন্ধ করবেন?",
     disableBody: "{app} সঙ্গে সঙ্গে {name} বন্ধ করে এবং এর অনুমতি হারায়। সংরক্ষিত সেটিংস থেকে যায়, তাই পরে আবার চালু করতে পারবেন।",
-    disableEffect_payment: "ক্রেতারা আর এটি দিয়ে পেমেন্ট করতে পারবেন না।",
+    disableEffect_payment: "কাস্টমাররা আর এটি দিয়ে পেমেন্ট করতে পারবেন না।",
     disableEffect_courier: "এটি দিয়ে আর ডেলিভারি বুক বা ট্র্যাক করতে পারবেন না।",
     disableEffect_sms: "এটি দিয়ে আর মেসেজ যাবে না।",
     disableEffect_fraud: "অর্ডার পেজে এর চেক আর দেখাবে না।",

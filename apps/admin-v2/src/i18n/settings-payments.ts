@@ -194,7 +194,7 @@ export const paymentsMessages = defineMessages({
     removeBlocked: "{method} মুছে ফেলার আগে চেকআউটে আরেকটি পেমেন্ট মেথড চালু করুন।",
     keysRemoved: "কী মুছে ফেলা হয়েছে",
 
-    optionsTitle: "ক্রেতারা যেভাবে পেমেন্ট করবেন",
+    optionsTitle: "কাস্টমাররা যেভাবে পেমেন্ট করবেন",
     modeAll: "চালু করা সব পদ্ধতি",
     modeAllDesc: "কাস্টমার পেমেন্টের উপায় বেছে নেয়।",
     modeCod: "শুধু ক্যাশ অন ডেলিভারি",

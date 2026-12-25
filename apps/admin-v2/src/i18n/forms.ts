@@ -45,7 +45,7 @@ export const formMessages = defineMessages({
     addressLength: "ওয়েব ঠিকানায় ৩ থেকে ১০০ অক্ষর দিন।",
     addressFormat: "ছোট হাতের ইংরেজি অক্ষর, সংখ্যা ও ড্যাশ দিন, যেমন summer-sale।",
     addressReserved: "এই ওয়েব ঠিকানাটি স্টোর নিজে ব্যবহার করে। অন্যটি দিন।",
-    searchTitleTooLong: "সার্চ টাইটেল ৭০ অক্ষরের মধ্যে রাখুন।",
+    searchTitleTooLong: "সার্চ শিরোনাম ৭০ অক্ষরের মধ্যে রাখুন।",
     searchDescriptionTooLong: "সার্চ বিবরণ ২০০ অক্ষরের মধ্যে রাখুন।",
     ownAddressOnly: "এটির নিজের ওয়েব ঠিকানাই ব্যবহার করুন।",
     excerptTooLong: "সারাংশ ৫০০ অক্ষরের মধ্যে রাখুন।",

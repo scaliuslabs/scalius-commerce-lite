@@ -145,7 +145,7 @@ export const customerPageMessages = defineMessages({
     loadFailed: "লোড করা যায়নি। আবার চেষ্টা করুন।",
     changeRestored: "ট্র্যাশ থেকে ফিরিয়ে আনা হয়েছে",
     byActor: "{name} করেছেন",
-    byBuyer: "ক্রেতা করেছেন",
+    byBuyer: "কাস্টমার করেছেন",
     inTrash: "ট্র্যাশে আছে",
     inTrashBody: "এডিট করতে এই কাস্টমারকে ফিরিয়ে আনুন।",
     phoneUsedBy: "ব্যবহার করছেন {name}",
