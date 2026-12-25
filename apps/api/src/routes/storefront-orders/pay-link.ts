@@ -12,7 +12,7 @@ import { createRoute } from "../../openapi/route";
 import { eq } from "drizzle-orm";
 import { media, orderItems, orders } from "@scalius/database/schema";
 import { maskPhone } from "@scalius/core/modules/notifications";
-import { foldBuyerOrderLines, returnedNotChargedMinor } from "@scalius/core/modules/order-kernel";
+import { foldBuyerOrderLines, returnedNotChargedMinorSql } from "@scalius/core/modules/order-kernel";
 import { isPayLinkToken, orderLineTypesSql, readPayLink, startCheckoutOver } from "@scalius/core/modules/orders";
 import { orderMoneyAmounts, orderMoneySelection } from "@scalius/core/modules/orders/browser";
 import { publishedMediaObjectKey } from "@scalius/core/modules/media-references";
@@ -135,6 +135,7 @@ app.openapi(createRoute({
       taxAmountMinor: orders.taxAmountMinor,
       deletedAt: orders.deletedAt,
       lineTypes: orderLineTypesSql(),
+      returnedMinor: returnedNotChargedMinorSql(),
       ...orderMoneySelection(orders),
     }).from(orders).where(eq(orders.id, orderId)).get(),
     db.select({
@@ -175,7 +176,7 @@ app.openapi(createRoute({
       total: money.totalAmount,
       paid: money.paidAmount,
       balanceDue: money.balanceDue,
-      returnedNotCharged: fromMinor(await returnedNotChargedMinor(db, order.id, order), places),
+      returnedNotCharged: fromMinor(order.returnedMinor, places),
       // A kit's item split into two lines is one row.
       items: foldBuyerOrderLines(items).map((item) => ({
         productName: item.productName,
