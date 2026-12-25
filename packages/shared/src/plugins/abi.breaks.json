@@ -4786,5 +4786,12 @@
   "change": "manifest admin: the default changed from {\"pages\":[],\"cards\":[],\"actions\":[],\"widgets\":[],\"listColumns\":[],\"settingsGroups\":[],\"timeline\":[]} to {\"pages\":[],\"cards\":[],\"actions\":[],\"widgets\":[],\"screens\":[],\"listColumns\":[],\"settingsGroups\":[],\"timeline\":[]}.",
   "reason": "Pre-release (full screens, Dec 25, 2026): an app may declare full screens (`admin.screens`), and one that declares no `admin` has none of them, as it has no pages. Nothing to change in a manifest you have.",
   "type": "break"
+ },
+ {
+  "snapshot": "./abi.sdk.snapshot.txt",
+  "from": "c68b95648c5713c8",
+  "change": "sdk.packages/plugin-sdk/src/manifest-types.d.ts#FunctionDeclaration:defineManifest: an existing signature changed or gained a required member.",
+  "reason": "Pre-release (the exact manifest, Dec 25, 2026): `defineManifest` refuses a key the manifest does not have, at that key, as every store already refused it when it read the app. Remove or rename the key the error points at. An app that validates needs no change.",
+  "type": "break"
  }
 ]

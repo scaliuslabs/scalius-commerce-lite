@@ -29,6 +29,7 @@ import { LINE_INPUT_CHANGE_KEY_PATTERN, LINE_INPUT_CHANGE_LIMITS } from "./line-
 import { isBlankWords, storeWordsIssues, type StoreWordsLabel } from "../store-words";
 import { cleanAppLine, cleanAppText, stripBidiMarks } from "./app-text";
 import { PLUGIN_ADMIN_TARGETS } from "./admin-targets";
+import { nameKnownKeys } from "./unknown-keys";
 import { MAX_MINOR_AMOUNT } from "../money";
 
 export const PLUGIN_UI_VERSION = 1 as const;
@@ -1232,7 +1233,7 @@ export function parsePluginUiDocument(value: unknown, surface: PluginUiSurface =
   if (typeof version === "number" && version > PLUGIN_UI_VERSION) {
     return { ok: false, reason: "version", issues: [{ path: "version", message: `UI version ${version} is newer than this host.` }] };
   }
-  const parsed = pluginUiDocumentSchema(surface).safeParse(value);
+  const parsed = pluginUiDocumentSchema(surface).safeParse(value, { error: nameKnownKeys });
   if (parsed.success) return { ok: true, document: parsed.data as PluginUiDocument };
   return {
     ok: false,
