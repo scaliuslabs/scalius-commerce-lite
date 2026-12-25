@@ -283,6 +283,7 @@
               "type": "string",
               "enum": [
                "customer",
+               "order",
                "line.variantId",
                "line.productId"
               ]
@@ -359,6 +360,7 @@
               "type": "string",
               "enum": [
                "customer",
+               "order",
                "line.variantId",
                "line.productId"
               ]
@@ -435,15 +437,61 @@
               "additionalProperties": {
                "anyOf": [
                 {
-                 "type": "string",
-                 "minLength": 1,
-                 "maxLength": 200
+                 "anyOf": [
+                  {
+                   "type": "string",
+                   "minLength": 1,
+                   "maxLength": 200
+                  },
+                  {
+                   "type": "number"
+                  },
+                  {
+                   "type": "boolean"
+                  }
+                 ]
                 },
                 {
-                 "type": "number"
-                },
-                {
-                 "type": "boolean"
+                 "type": "object",
+                 "properties": {
+                  "key": {
+                   "anyOf": [
+                    {
+                     "type": "string",
+                     "enum": [
+                      "customer",
+                      "order"
+                     ]
+                    },
+                    {
+                     "type": "string",
+                     "pattern": "^attribute\\.[a-z][a-z0-9_-]{0,47}$"
+                    },
+                    {
+                     "type": "object",
+                     "properties": {
+                      "join": {
+                       "minItems": 2,
+                       "maxItems": 4,
+                       "type": "array",
+                       "items": {
+                        "type": "string",
+                        "pattern": "^attribute\\.[a-z][a-z0-9_-]{0,47}$"
+                       }
+                      }
+                     },
+                     "required": [
+                      "join"
+                     ],
+                     "additionalProperties": false
+                    }
+                   ]
+                  }
+                 },
+                 "required": [
+                  "key"
+                 ],
+                 "additionalProperties": false
                 }
                ]
               }
@@ -6058,6 +6106,7 @@
                 "type": "string",
                 "enum": [
                  "customer",
+                 "order",
                  "line.variantId",
                  "line.productId"
                 ]
@@ -6134,6 +6183,7 @@
                 "type": "string",
                 "enum": [
                  "customer",
+                 "order",
                  "line.variantId",
                  "line.productId"
                 ]
@@ -6210,15 +6260,61 @@
                 "additionalProperties": {
                  "anyOf": [
                   {
-                   "type": "string",
-                   "minLength": 1,
-                   "maxLength": 200
+                   "anyOf": [
+                    {
+                     "type": "string",
+                     "minLength": 1,
+                     "maxLength": 200
+                    },
+                    {
+                     "type": "number"
+                    },
+                    {
+                     "type": "boolean"
+                    }
+                   ]
                   },
                   {
-                   "type": "number"
-                  },
-                  {
-                   "type": "boolean"
+                   "type": "object",
+                   "properties": {
+                    "key": {
+                     "anyOf": [
+                      {
+                       "type": "string",
+                       "enum": [
+                        "customer",
+                        "order"
+                       ]
+                      },
+                      {
+                       "type": "string",
+                       "pattern": "^attribute\\.[a-z][a-z0-9_-]{0,47}$"
+                      },
+                      {
+                       "type": "object",
+                       "properties": {
+                        "join": {
+                         "minItems": 2,
+                         "maxItems": 4,
+                         "type": "array",
+                         "items": {
+                          "type": "string",
+                          "pattern": "^attribute\\.[a-z][a-z0-9_-]{0,47}$"
+                         }
+                        }
+                       },
+                       "required": [
+                        "join"
+                       ],
+                       "additionalProperties": false
+                      }
+                     ]
+                    }
+                   },
+                   "required": [
+                    "key"
+                   ],
+                   "additionalProperties": false
                   }
                  ]
                 }

@@ -4786,5 +4786,54 @@
   "change": "manifest admin: the default changed from {\"pages\":[],\"cards\":[],\"actions\":[],\"widgets\":[],\"listColumns\":[],\"settingsGroups\":[],\"timeline\":[]} to {\"pages\":[],\"cards\":[],\"actions\":[],\"widgets\":[],\"screens\":[],\"listColumns\":[],\"settingsGroups\":[],\"timeline\":[]}.",
   "reason": "Pre-release (full screens, Dec 25, 2026): an app may declare full screens (`admin.screens`), and one that declares no `admin` has none of them, as it has no pages. Nothing to change in a manifest you have.",
   "type": "break"
+ },
+ {
+  "snapshot": "./abi.sdk.snapshot.txt",
+  "from": "c68b95648c5713c8",
+  "change": "sdk.packages/plugin-sdk/src/pixel-testing.d.ts#FunctionDeclaration:createPixelTestHarness: an existing signature changed or gained a required member.",
+  "reason": "Pre-release (keyed list reads, Dec 25, 2026): a list read's `where` value may be a key the store fills in (`{ key: \"customer\" }`, `{ key: \"order\" }`), and a read may be keyed by `order` on an order's page. A manifest you have needs no change; code that reads a manifest's `reads` meets the new form.",
+  "type": "break"
+ },
+ {
+  "snapshot": "./abi.sdk.snapshot.txt",
+  "from": "c68b95648c5713c8",
+  "change": "sdk.packages/plugin-sdk/src/testing.d.ts#FunctionDeclaration:createPluginTestHarness: an existing signature changed or gained a required member.",
+  "reason": "Pre-release (keyed list reads, Dec 25, 2026): a list read's `where` value may be a key the store fills in (`{ key: \"customer\" }`, `{ key: \"order\" }`), and a read may be keyed by `order` on an order's page. A manifest you have needs no change; code that reads a manifest's `reads` meets the new form.",
+  "type": "break"
+ },
+ {
+  "snapshot": "./abi.sdk.snapshot.txt",
+  "from": "c68b95648c5713c8",
+  "change": "sdk.packages/shared/src/plugins/manifest.d.ts#TypeAliasDeclaration:PluginManifest: an existing signature changed or gained a required member.",
+  "reason": "Pre-release (keyed list reads, Dec 25, 2026): a list read's `where` value may be a key the store fills in (`{ key: \"customer\" }`, `{ key: \"order\" }`), and a read may be keyed by `order` on an order's page. A manifest you have needs no change; code that reads a manifest's `reads` meets the new form.",
+  "type": "break"
+ },
+ {
+  "snapshot": "./abi.sdk.snapshot.txt",
+  "from": "c68b95648c5713c8",
+  "change": "sdk.packages/shared/src/plugins/manifest.d.ts#TypeAliasDeclaration:PluginManifestInput: an existing signature changed or gained a required member.",
+  "reason": "Pre-release (keyed list reads, Dec 25, 2026): a list read's `where` value may be a key the store fills in (`{ key: \"customer\" }`, `{ key: \"order\" }`), and a read may be keyed by `order` on an order's page. A manifest you have needs no change; code that reads a manifest's `reads` meets the new form.",
+  "type": "break"
+ },
+ {
+  "snapshot": "./abi.sdk.snapshot.txt",
+  "from": "c68b95648c5713c8",
+  "change": "sdk.packages/shared/src/plugins/translation-coverage.d.ts#TypeAliasDeclaration:Manifest: an existing signature changed or gained a required member.",
+  "reason": "Pre-release (keyed list reads, Dec 25, 2026): a list read's `where` value may be a key the store fills in (`{ key: \"customer\" }`, `{ key: \"order\" }`), and a read may be keyed by `order` on an order's page. A manifest you have needs no change; code that reads a manifest's `reads` meets the new form.",
+  "type": "break"
+ },
+ {
+  "snapshot": "./abi.sdk.snapshot.txt",
+  "from": "c68b95648c5713c8",
+  "change": "sdk.packages/plugin-sdk/src/manifest-types.d.ts#FunctionDeclaration:defineManifest: an existing signature changed or gained a required member.",
+  "reason": "Pre-release (the exact manifest, Dec 25, 2026): `defineManifest` refuses a key the manifest does not have, at that key, as every store already refused it when it read the app. Remove or rename the key the error points at. An app that validates needs no change.",
+  "type": "break"
+ },
+ {
+  "snapshot": "./abi.sdk.snapshot.txt",
+  "from": "c68b95648c5713c8",
+  "change": "sdk.packages/shared/src/plugins/ui.d.ts#FunctionDeclaration:parsePluginUiActionResult: an existing signature changed or gained a required member.",
+  "reason": "Pre-release (an app's answer that cannot be read is said, Dec 25, 2026): the check answers `{ ok: true, result }` or `{ ok: false, issues }`, as `parsePluginUiDocument` does, instead of an empty result for anything it could not read. A test that compares its answer reads `.result`. The answer of a button or form is `ui.result(...)` or an empty body: any other JSON, such as `{ ok: true }`, now tells staff that it could not be read.",
+  "type": "break"
  }
 ]

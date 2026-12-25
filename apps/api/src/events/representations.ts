@@ -188,6 +188,7 @@ export async function readOrderRepresentations(db: Database, ids: readonly strin
       quantity: orderItems.quantity,
       fulfilledQuantity: orderItems.fulfilledQuantity,
       fulfillableQuantity: unitsLeftSql(),
+      addedAt: orderItems.createdAt,
       unitPriceMinor: orderItems.unitPriceMinor,
       subtotalMinor: orderItems.lineSubtotalMinor,
       discountMinor: orderItems.discountAmountMinor,
@@ -342,6 +343,7 @@ type OrderLineRow = {
   quantity: number;
   fulfilledQuantity: number | null;
   fulfillableQuantity: number;
+  addedAt: Date;
   unitPriceMinor: number | null;
   subtotalMinor: number | null;
   discountMinor: number | null;
@@ -395,6 +397,7 @@ function orderFrom(
       discountMinor: line.discountMinor ?? 0,
       taxMinor: line.taxMinor ?? 0,
       fulfilledQuantity: line.fulfilledQuantity ?? 0,
+      addedAt: isoRequired(line.addedAt),
       };
     }),
     attributes: readCheckoutAttributes(order.attributes),

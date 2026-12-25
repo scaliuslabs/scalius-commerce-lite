@@ -125,9 +125,12 @@ function orderStatements(row: Pick<RefundCase, "id" | "status" | "archived" | "p
   const received = row.paid === false ? [] : row.received ?? [total];
   const sum = (amounts: readonly number[]) => amounts.reduce((all, amount) => all + amount, 0);
   // The money of its row, as every writer keeps it.
+  const receivedMinor = sum(received);
+  const returnedMinor = sum(refunds.map((refund) => refund.minor));
   const money = deriveOrderPaymentState({
-    totalAmountMinor: total, deferred: row.invoice,
-    ledger: { receivedMinor: sum(received), returnedMinor: sum(refunds.map((refund) => refund.minor)), withdrawnMinor: row.withdrawn ?? 0 },
+    totalAmountMinor: total, deferred: row.invoice === true,
+    // Part of a deposit or of a part-paid invoice that goes back is owed again; any other refund here lets the buyer off.
+    ledger: { receivedMinor, returnedMinor, notForgivenMinor: receivedMinor < total && (row.invoice || returnedMinor < receivedMinor) ? returnedMinor : 0, withdrawnMinor: row.withdrawn ?? 0 },
   });
   const statements = [
     `INSERT INTO orders (id, customer_name, customer_phone, shipping_address, city, zone, city_name,

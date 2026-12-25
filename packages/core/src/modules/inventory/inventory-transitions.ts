@@ -39,7 +39,7 @@ import {
     type InventoryLedgerV2Event,
   ledgerVersionKeyRead,
 } from "./ledger-v2";
-import { unitsKeptBackSql, unitsLeft } from "../order-kernel";
+import { unitsLeft, unitsNeverSentSql, unitsRefundedAfterSql } from "../order-kernel";
 import { mapWithBoundedConcurrency } from "../../utils/bounded-concurrency";
 import { resolveTrackedBuyerAvailabilityBand } from "@scalius/shared/buyer-availability";
 import { ONLINE_STORE_CHANNEL_ID } from "@scalius/shared/sales-channels";
@@ -952,7 +952,7 @@ const unitsGone = (line: OrderInventoryLine, back = 0): number => Math.max(line.
 
 /** A line's units still to leave, once `back` of those handed over are back: never one a refund gave the money back for. */
 const unitsToLeave = (line: OrderInventoryLine, back = 0): number =>
-    unitsLeft({ quantity: line.entry.quantity, handedOver: unitsGone(line, back), keptBack: line.keptBack });
+    unitsLeft({ quantity: line.entry.quantity, handedOver: unitsGone(line, back), neverSent: line.neverSent, refundedAfter: line.refundedAfter });
 
 /** Every unit of a line the order sends in all: gone, or still to leave. */
 const unitsSent = (line: OrderInventoryLine): number => unitsGone(line) + unitsToLeave(line);
@@ -1956,8 +1956,9 @@ type OrderInventoryLine = {
     handedOver: number;
     /** Units whose licence key was handed to the buyer: their keys never return to the pool. */
     keyed: number;
-    /** Units refunds keep in the store (`unitsKeptBackSql`). */
-    keptBack: number;
+    /** Units refunded before they left, and units refunded after (`units-left.ts`). */
+    neverSent: number;
+    refundedAfter: number;
     /** The line's assigned keys as read (before capping at its quantity). */
     assigned: number;
     /** A digital SKU's line (licence keys, downloads): its units are not on a shipping shelf. */
@@ -1980,7 +1981,8 @@ function orderInventoryLineQuery(db: Database, orderId: string) {
             quantity: orderItems.quantity,
             fulfilledQuantity: orderItems.fulfilledQuantity,
             inventoryTracked: orderItems.inventoryTracked,
-            keptBack: unitsKeptBackSql(),
+            neverSent: unitsNeverSentSql(),
+            refundedAfter: unitsRefundedAfterSql(),
             // The outer line named in full: a bare "id" here is the key's own.
             keyed: sql<number>`(SELECT count(*) FROM ${digitalLicenceKeys}
                 WHERE ${digitalLicenceKeys.orderItemId} = ${sql.raw('"order_items"."id"')}
@@ -2005,7 +2007,8 @@ function orderInventoryLinesFrom(
                 id: item.id,
                 entry: { variantId: item.variantId as string, quantity: item.quantity, pool },
                 handedOver: item.fulfilledQuantity,
-                keptBack: item.keptBack,
+                neverSent: item.neverSent,
+                refundedAfter: item.refundedAfter,
                 keyed: Math.min(item.quantity, assigned),
                 assigned,
                 digital: Number(item.digital) === 1,

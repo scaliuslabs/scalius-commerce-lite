@@ -27,10 +27,13 @@ import type { Database } from "@scalius/database/client";
 import { qualifiedColumn } from "../../utils/qualified-column";
 import { setAsideMarkSql, setAsideRowSql } from "./set-aside";
 
+/** The units a refund's line names that had left the store when it was made: only they can be units that came back. */
+export const UNITS_THAT_HAD_LEFT = sql`${qualifiedColumn(orderRefundLines.quantity)} - ${qualifiedColumn(orderRefundLines.unsentQuantity)}`;
+
 /** Units of an order line (`itemId`) that refunds which did not fail already name. */
-export function refundedUnitsSql(itemId: SQL): SQL<number> {
+export function refundedUnitsSql(itemId: SQL, units: SQL = qualifiedColumn(orderRefundLines.quantity)): SQL<number> {
   return sql<number>`COALESCE((
-    SELECT CAST(SUM(${qualifiedColumn(orderRefundLines.quantity)}) AS BIGINT) FROM ${orderRefundLines}
+    SELECT CAST(SUM(${units}) AS BIGINT) FROM ${orderRefundLines}
     INNER JOIN ${orderRefunds} ON ${qualifiedColumn(orderRefunds.id)} = ${qualifiedColumn(orderRefundLines.refundId)}
     WHERE ${qualifiedColumn(orderRefundLines.orderItemId)} = ${itemId} AND ${qualifiedColumn(orderRefunds.status)} <> 'failed'
   ), 0)`.mapWith(Number);
@@ -46,16 +49,10 @@ function receivedUnitsSql(itemId: SQL): SQL<number> {
   ), 0)`;
 }
 
-/** Units of an order line that came back and no refund names yet: what a refund of the owed money suggests. */
+/** Units of an order line that came back and no refund names yet (one made before a unit left is not for one that came back): what a refund of the owed money suggests. */
 export function returnOwedUnitsSql(itemId: SQL): SQL<number> {
   return sql<number>`(SELECT CASE WHEN back.units > 0 THEN back.units ELSE 0 END
-    FROM (SELECT ${receivedUnitsSql(itemId)} - ${refundedUnitsSql(itemId)} AS units) AS back)`.mapWith(Number);
-}
-
-/** Units of an order line refunds name that never came back: before the parcel is packed, units it must not carry. */
-export function refundedNotReturnedUnitsSql(itemId: SQL): SQL<number> {
-  return sql<number>`(SELECT CASE WHEN kept.units > 0 THEN kept.units ELSE 0 END
-    FROM (SELECT ${refundedUnitsSql(itemId)} - ${receivedUnitsSql(itemId)} AS units) AS kept)`.mapWith(Number);
+    FROM (SELECT ${receivedUnitsSql(itemId)} - ${refundedUnitsSql(itemId, UNITS_THAT_HAD_LEFT)} AS units) AS back)`.mapWith(Number);
 }
 
 /** The order's own money refunded so far (never money set aside), minor units. Correlated to the outer select's `orders` row. */
@@ -118,9 +115,9 @@ const fromGoodsSql = (answer: SQL): SQL => {
       CASE WHEN ${qualifiedColumn(orderRefunds.status)} = 'refunded' THEN ${qualifiedColumn(orderRefunds.amountMinor)} ELSE ${sent(sql`1 = 1`)} END - ${sent(sql`EXISTS (
         SELECT 1 FROM ${orderPayments} AS aside_paid
         WHERE aside_paid.id = ${qualifiedColumn(refundAttempts.sourcePaymentId)} AND ${setAsideMarkSql(sql`aside_paid.metadata`)})`)} AS given,
-      COALESCE(${qualifiedColumn(orderRefundLines.quantity)}, 0) AS units, ${lineNetSql()} AS net, ${qualifiedColumn(orderItems.quantity)} AS quantity,
+      COALESCE(${qualifiedColumn(orderRefundLines.quantity)}, 0) AS units, COALESCE(${UNITS_THAT_HAD_LEFT}, 0) AS had_left, ${lineNetSql()} AS net, ${qualifiedColumn(orderItems.quantity)} AS quantity,
       COALESCE((
-        SELECT CAST(SUM(earlier_line.quantity) AS BIGINT) FROM ${orderRefundLines} AS earlier_line
+        SELECT CAST(SUM(earlier_line.quantity - earlier_line.unsent_quantity) AS BIGINT) FROM ${orderRefundLines} AS earlier_line
         INNER JOIN ${orderRefunds} AS earlier ON earlier.id = earlier_line.refund_id
         WHERE earlier_line.order_item_id = ${qualifiedColumn(orderRefundLines.orderItemId)} AND earlier.status <> 'failed'
           AND (earlier.created_at < ${qualifiedColumn(orderRefunds.createdAt)}
@@ -147,7 +144,7 @@ const fromGoodsSql = (answer: SQL): SQL => {
         SUM(CASE WHEN split.units > 0 THEN ${sql.raw(refundLineValueSql({ net: "split.net", quantity: "split.quantity", refunded: "split.named_before", units: "split.units" }))} ELSE 0 END) AS named_value
       FROM (
         SELECT named.*, CASE WHEN named.received <= named.named_before THEN 0
-          WHEN named.received - named.named_before < named.units THEN named.received - named.named_before ELSE named.units END AS back
+          WHEN named.received - named.named_before < named.had_left THEN named.received - named.named_before ELSE named.had_left END AS back
         FROM (${named}) AS named
       ) AS split
       GROUP BY split.refund_id

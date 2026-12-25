@@ -136,6 +136,14 @@ async function installedStoreTemplate(runner: SchemaRunner, artifacts: unknown):
   }
 }
 
+/** A connection to the store at `path`, each its own as every Worker invocation's is. */
+export async function openTursoEngineStore(path: string): Promise<TursoEngineDatabase> {
+  const database = await connect(path);
+  // Foreign keys are a connection setting on SQLite engines; enforce them as D1 does.
+  await database.exec("PRAGMA foreign_keys = ON");
+  return database;
+}
+
 /** A fresh, current store on the Turso engine (at `path`, or a private temporary file). */
 export async function freshTursoEngineStore(path = ":memory:"): Promise<TursoEngineDatabase> {
   const runner = await import(/* @vite-ignore */ RUNNER_SCRIPT) as SchemaRunner;
@@ -144,7 +152,7 @@ export async function freshTursoEngineStore(path = ":memory:"): Promise<TursoEng
   const target = temporary ? join(temporary, "store.db") : path;
   // The main file and its write-ahead log: the engine leaves both.
   for (const name of readdirSync(template)) copyFileSync(join(template, name), `${target}${name.slice("store.db".length)}`);
-  const database = await connect(target);
+  const database = await openTursoEngineStore(target);
   if (temporary) {
     const close = database.close.bind(database);
     database.close = async () => {
@@ -152,8 +160,6 @@ export async function freshTursoEngineStore(path = ":memory:"): Promise<TursoEng
       rmSync(temporary, { recursive: true, force: true });
     };
   }
-  // Foreign keys are a connection setting on SQLite engines; enforce them as D1 does.
-  await database.exec("PRAGMA foreign_keys = ON");
   return database;
 }
 

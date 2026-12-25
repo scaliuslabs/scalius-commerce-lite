@@ -17,7 +17,7 @@ measure again before you compare, and do not present lab figures as field data.
 | Public pages report their cache lane | `X-Cache-Status` is `HIT` or `MISS`, also for the checkout shell, whose browser copy stays `private, no-store` | `pnpm release:check` |
 | Every Worker declares `CF_VERSION_METADATA`; the API keeps Workers Cache off | n/a | `pnpm check:env` |
 
-Run the heavy gates one at a time on a 16 GB host. `pnpm typecheck` (`scripts/typecheck.mjs`) runs one `tsc --build` with two builders and two checkers (about 4 GB peak), then `astro check`.
+Run the heavy gates one at a time on a 16 GB host. `pnpm typecheck` (`scripts/typecheck.mjs`) runs one `tsc --build` with two builders and two checkers (about 4 GB peak).
 
 Policy (decided 2026-08; no script enforces it):
 

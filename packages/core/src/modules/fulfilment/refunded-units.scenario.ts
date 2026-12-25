@@ -13,7 +13,7 @@ import { createCourierProviders } from "../delivery/couriers/registry";
 import { getDeliveryProviderReadinessSummary } from "../delivery/provider-readiness";
 import { seedOrderReservationSql } from "../inventory/testing";
 import { unitsLeftSql } from "../order-kernel";
-import { approveOrderReturn, createOrderReturn, getOrderReturn, receiveOrderReturn, updateOrderStatus } from "../orders";
+import { approveOrderReturn, createOrderReturn, getOrderDetails, getOrderReturn, receiveOrderReturn, updateOrderStatus } from "../orders";
 import { createFakeGateway, FAKE_GATEWAY_ID } from "../payments/gateways/testing";
 import { processRefund } from "../payments/refund-service";
 import { bulkFulfillOrders, bulkShipOrders } from "./bulk";
@@ -90,7 +90,7 @@ export async function readOrder(db: Database, id: string) {
   const [order, lines, refunds, returns, stock] = await Promise.all([
     db.select({ status: orders.status, badge: orders.fulfillmentStatus, stock: orders.inventoryAction, version: orders.version }).from(orders).where(eq(orders.id, id)).get(),
     db.select({ id: orderItems.id, quantity: orderItems.quantity, sent: orderItems.fulfilledQuantity, left: unitsLeftSql() }).from(orderItems).where(eq(orderItems.orderId, id)).orderBy(orderItems.id),
-    db.select({ item: orderRefundLines.orderItemId, units: orderRefundLines.quantity, state: orderRefunds.status }).from(orderRefundLines)
+    db.select({ item: orderRefundLines.orderItemId, units: orderRefundLines.quantity, unsent: orderRefundLines.unsentQuantity, state: orderRefunds.status }).from(orderRefundLines)
       .innerJoin(orderRefunds, eq(orderRefunds.id, orderRefundLines.refundId)).where(eq(orderRefundLines.orderId, id)),
     db.select({ item: orderReturnLines.orderItemId, units: orderReturnLines.receivedQuantity, state: orderReturns.status }).from(orderReturnLines)
       .innerJoin(orderReturns, eq(orderReturns.id, orderReturnLines.returnId)).where(eq(orderReturnLines.orderId, id)),
@@ -106,8 +106,26 @@ export async function readOrder(db: Database, id: string) {
       refunded: sum(refunds.filter((row) => row.state !== "failed"), line.id),
       back: sum(returns.filter((row) => row.state !== "cancelled" && row.state !== "rejected"), line.id),
     }])),
+    /** Of the refunded units, those that had not left. */
+    unsent: Object.fromEntries(lines.map((line) => [line.id.slice(id.length + 1), refunds.reduce((total, row) => total + (row.item === line.id && row.state !== "failed" ? row.unsent : 0), 0)])),
     shelf: Object.fromEntries(stock.map((row) => [row.id.slice(2), { onHand: row.onHand - SHELF, reserved: row.reserved }])),
   };
+}
+
+/** The buyer sends these back: asked, accepted, received and on the shelf again. */
+export async function sendBack(db: Database, id: string, units: Units) {
+  const { version: expectedOrderVersion } = await readOrder(db, id);
+  const { returnId } = await createOrderReturn(db, id, {
+    commandKey: key("return-create"), expectedOrderVersion, reason: "Size", lines: linesOf(id, units).map((line) => ({ orderItemId: line.id, quantity: line.quantity })),
+  }, STAFF);
+  const asked = await getOrderReturn(db, id, returnId);
+  const { version } = await approveOrderReturn(db, id, returnId, {
+    commandKey: key("return-approve"), expectedVersion: asked.version, lines: asked.lines.map((line) => ({ lineId: line.id, approvedQuantity: line.requestedQuantity, rejectedQuantity: 0 })),
+  }, STAFF);
+  await receiveOrderReturn(db, id, returnId, {
+    commandKey: key("return-receive"), expectedVersion: version,
+    lines: asked.lines.map((line) => ({ lineId: line.id, receivedQuantity: line.requestedQuantity, restockQuantity: line.requestedQuantity, damagedQuantity: 0 })),
+  }, STAFF);
 }
 
 /** Two of one, one refunded by name: each way of sending takes the one that is left. */
@@ -146,12 +164,12 @@ export async function assertRacesNeverSendARefundedUnit(db: Database, open: (sql
     await open(refundedUnitsOrder(id, { kurta: 2 }));
     const [refunded, sent] = await Promise.allSettled([refund(db, id, { kurta: 1 }), round % 2 ? send(db, id, { kurta: 2 }) : book(db, id)]);
     for (const outcome of [refunded, sent]) if (outcome.status === "rejected") expect(outcome.reason, String(outcome.reason)).toBeInstanceOf(AppError);
-    const { lines: { kurta }, shelf } = await readOrder(db, id);
+    const { lines: { kurta }, shelf, unsent } = await readOrder(db, id);
     const refundFirst = refunded.status === "fulfilled" && kurta!.sent < 2;
     seen.add(refunded.status === "fulfilled" ? (kurta!.sent === 2 ? "sent, then refunded" : "refunded, then sent") : "refund refused");
     // Two went only when the refund came after them, or not at all.
     if (refundFirst) expect(kurta!.sent + kurta!.refunded, id).toBeLessThanOrEqual(2);
-    expect(kurta!.left, id).toBe(Math.max(0, 2 - kurta!.sent - kurta!.refunded));
+    expect(kurta!.left, id).toBe(Math.max(0, 2 - kurta!.sent - unsent.kurta!));
     expect(shelf.kurta!.reserved, id).toBeGreaterThanOrEqual(0);
     // The next round reads its own stock: what this order still holds goes.
     if (kurta!.left > 0) await send(db, id);
@@ -159,9 +177,19 @@ export async function assertRacesNeverSendARefundedUnit(db: Database, open: (sql
   return seen;
 }
 
-/** The rule in plain numbers. */
-const modelLeft = (line: { quantity: number; sent: number; refunded: number; back: number }) =>
-  Math.max(0, line.quantity - line.sent - Math.max(0, line.refunded - line.back));
+/**
+ * The rule in plain numbers. A refund is for units already back, then for those
+ * not sent, then for those the buyer has; the money of the first and last kind
+ * is for units that left, which settle what comes back.
+ */
+interface Refunded { unsent: number; left: number }
+type Line = { quantity: number; sent: number; back: number };
+const modelLeft = (line: Line, refunded: Refunded) => Math.max(0, line.quantity - line.sent - refunded.unsent - Math.max(0, refunded.left - line.sent));
+const modelOwed = (line: Line, refunded: Refunded) => Math.max(0, line.back - refunded.left);
+function modelRefund(line: Line, before: Refunded, units: number): Refunded {
+  const unsent = Math.min(units - Math.min(units, modelOwed(line, before)), modelLeft(line, before));
+  return { unsent: before.unsent + unsent, left: before.left + units - unsent };
+}
 
 /** Random orders through every move; after each, what may leave, what is held and what stands on the shelf are the model's. */
 export async function assertRefundedUnitsWalk(db: Database, open: (sql: string) => Promise<unknown>, input: { seed: number; orders: number; steps: number }) {
@@ -178,6 +206,7 @@ export async function assertRefundedUnitsWalk(db: Database, open: (sql: string) 
     const ordered: Units = { kurta: 1 + random(4), ...(random(2) ? { mug: 1 + random(3) } : {}) };
     await open(refundedUnitsOrder(id, ordered));
     const log: string[] = [];
+    let refunded: Record<string, Refunded> = { kurta: { unsent: 0, left: 0 }, mug: { unsent: 0, left: 0 } };
     for (let step = 0; step < input.steps; step += 1) {
       const now = await readOrder(db, id);
       const some = (most: (line: (typeof now.lines)[string]) => number): Units => Object.fromEntries(Object.entries(now.lines)
@@ -188,6 +217,7 @@ export async function assertRefundedUnitsWalk(db: Database, open: (sql: string) 
           const units = pickSome(some((line) => line.quantity - line.refunded));
           if (!units) return "skip";
           await refund(db, id, units);
+          refunded = { ...refunded, ...Object.fromEntries(Object.entries(units).map(([sku, count]) => [sku, modelRefund(now.lines[sku]!, refunded[sku]!, count!)])) };
           return units;
         },
         async refundDeclined() {
@@ -228,17 +258,7 @@ export async function assertRefundedUnitsWalk(db: Database, open: (sql: string) 
         async sendBack() {
           const units = pickSome(some((line) => line.sent - line.back));
           if (!units) return "skip";
-          const { returnId } = await createOrderReturn(db, id, {
-            commandKey: key("return-create"), expectedOrderVersion: now.version, reason: "Size", lines: linesOf(id, units).map((line) => ({ orderItemId: line.id, quantity: line.quantity })),
-          }, STAFF);
-          const asked = await getOrderReturn(db, id, returnId);
-          const { version } = await approveOrderReturn(db, id, returnId, {
-            commandKey: key("return-approve"), expectedVersion: asked.version, lines: asked.lines.map((line) => ({ lineId: line.id, approvedQuantity: line.requestedQuantity, rejectedQuantity: 0 })),
-          }, STAFF);
-          await receiveOrderReturn(db, id, returnId, {
-            commandKey: key("return-receive"), expectedVersion: version,
-            lines: asked.lines.map((line) => ({ lineId: line.id, receivedQuantity: line.requestedQuantity, restockQuantity: line.requestedQuantity, damagedQuantity: 0 })),
-          }, STAFF);
+          await sendBack(db, id, units);
           return units;
         },
         cancel: () => updateOrderStatus(db, id, "cancelled"),
@@ -261,13 +281,16 @@ export async function assertRefundedUnitsWalk(db: Database, open: (sql: string) 
       const at = `${id}: ${log.join(" | ")}\n${JSON.stringify(after)}`;
       for (const [sku, line] of Object.entries(after.lines)) {
         const closed = after.status === "cancelled";
-        expect(line.left, `${sku} left, ${at}`).toBe(modelLeft(line));
+        expect(line.left, `${sku} left, ${at}`).toBe(modelLeft(line, refunded[sku]!));
         // Sent now and never before: within what was left.
         if (line.sent > now.lines[sku]!.sent) expect(line.sent - now.lines[sku]!.sent, `${sku} sent, ${at}`).toBeLessThanOrEqual(now.lines[sku]!.left);
         // On the shelf: all but what is out. Held: what may still leave, while the order is open.
         const own = { onHand: after.shelf[sku]!.onHand - before[sku]!.onHand - shelf[sku as Sku], reserved: after.shelf[sku]!.reserved - before[sku]!.reserved };
         expect(own, `${sku} stock, ${at}`).toEqual({ onHand: line.back - line.sent, reserved: closed || after.stock !== "reserved" ? 0 : line.left });
       }
+      // Nobody loses a unit and its money: what came back and no refund was for is owed.
+      expect((await getOrderDetails(db, id))!.refundDue, `owed, ${at}`)
+        .toBe(Object.entries(after.lines).reduce((sum, [sku, line]) => sum + modelOwed(line, refunded[sku]!) * PRICE, 0) / 100);
       if (after.status !== "cancelled") {
         const rows = Object.values(after.lines);
         const badge = rows.every((line) => line.left === 0) ? "complete" : rows.every((line) => line.sent === 0) ? "pending" : "partial";
