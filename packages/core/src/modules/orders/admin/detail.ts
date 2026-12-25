@@ -23,6 +23,7 @@ import { sql, desc, eq, type SQL } from "drizzle-orm";
 import { customerKind } from "../../customers";
 import { fromMinor } from "@scalius/shared/money";
 import { getDecimalPlaces } from "@scalius/shared/currency";
+import { refundLineValueMinor } from "@scalius/shared/refund-line-value";
 import { unixToDate } from "@scalius/shared/utils";
 import type { OrderDetails, OrderShipmentSummary } from "../types";
 import { orderMoneyAmounts, orderMoneySelection } from "../money";
@@ -333,8 +334,10 @@ async function getOrderDetailsOnce(
         }
         : null;
     const nowSeconds = Math.floor(Date.now() / 1000);
-    // What the returned items still owed for paid for delivery: suggested with their refund.
-    const returnDeliveryShareMinor = order.returnOwedMinor > 0
+    // What the returned items still owed for paid for delivery: suggested with their refund. Not while their price is
+    // owed only in part, for the rest lowered what the buyer had to pay: more than that part would be asked again.
+    const owedPriceMinor = items.reduce((sum, item) => sum + refundLineValueMinor(item, item.returnOwedQuantity, order.pricesIncludeTax), 0);
+    const returnDeliveryShareMinor = order.returnOwedMinor > 0 && order.returnOwedMinor >= owedPriceMinor
         ? await returnedDeliveryShareMinor(db, order, items)
         : 0;
     // Its own read, and only for an order that received more than its total: this page's read is at D1's column limit.

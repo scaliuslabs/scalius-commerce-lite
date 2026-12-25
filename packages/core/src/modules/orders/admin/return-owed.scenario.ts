@@ -158,6 +158,8 @@ const CASES: ReadonlyArray<{ id: string; why: string; lines?: readonly Line[]; d
   { id: "fee_rest_delivery", why: "and the 60 of delivery too: nothing, then the cap: its whole 300", delivery: 6_000, steps: [{ back: { shirt: 1, mug: 1 } }, { refund: 70_000, names: shirt }, { refund: 66_000, names: mug }, { back: cap }], owed: 30_000 },
   { id: "fee_kept_delivery", why: "the 100 kept first: the 60 beside the mug is delivery", delivery: 6_000, steps: [{ back: { shirt: 1, mug: 1 } }, { refund: 70_000, names: shirt }, { kept: 10_000 }, { refund: 56_000, names: mug }, { back: cap }], owed: 30_000 },
   { id: "fee_after_delivery", why: "delivery given back with the shirt, then 100 short for the mug: that 100", delivery: 6_000, steps: [{ back: { shirt: 1, mug: 1 } }, { refund: 86_000, names: shirt }, { refund: 40_000, names: mug }], owed: 10_000 },
+  // A limit, written down: nobody can tell what a bank's money was for, so it makes up for no fee, and the 60 beside the mug does.
+  { id: "fee_bank_delivery", why: "100 short for the shirt, 100 taken by the bank, the mug with its delivery, then the cap: 240 of its 300", delivery: 6_000, steps: [{ back: { shirt: 1, mug: 1 } }, { refund: 70_000, names: shirt }, { bankTook: 10_000 }, { refund: 56_000, names: mug }, { back: cap }], owed: 24_000 },
   { id: "never_paid", why: "cash never collected: nothing to give back", paid: 0, steps: [{ back: shirt }], owed: 0 },
   // Delivery was 130 when it was paid and is 70 since the address moved: 60 beyond the total.
   { id: "moved", why: "nothing back: the 60", delivery: 7_000, paid: 173_000, steps: [], owed: 0, giveBack: 6_000 },
