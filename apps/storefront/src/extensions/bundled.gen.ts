@@ -7,7 +7,7 @@ import type { BundledStorefrontExtension } from "../lib/extensions/loaders";
 
 export const BUNDLED_STOREFRONT_EXTENSIONS: Readonly<Record<string, BundledStorefrontExtension>> = {
   "scalius.noor": {
-    release: "815835eb9eec6b595624eac49b3615c4c85a1ed62ba867b60a207b05f7311a78",
+    release: "2421fbbefcf75ed4d18ce67bcc7cee2c48ec0811b8b4584b273bf6ea99630da8",
     module: () => import("./bundled/scalius-noor/storefront.gen.js"),
     files: () => import("./bundled/scalius-noor/files.gen"),
   },
