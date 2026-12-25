@@ -12,7 +12,7 @@
 //   products first and removes their rows.
 import type { Database } from "@scalius/database/client";
 import { productBuyerState, systemKv } from "@scalius/database/schema";
-import { asc, inArray, sql } from "drizzle-orm";
+import { inArray, sql } from "drizzle-orm";
 import { startsWithText } from "../../utils/text-match";
 import { RECOMMENDATION_REQUEST_LIMIT } from "../../utils/recommendation-requests";
 
@@ -67,15 +67,6 @@ export async function readRecommendationRotation(
         queued: rows.filter((row) => row.key.startsWith(RECOMMENDATION_QUEUE_PREFIX))
             .map((row) => row.key.slice(RECOMMENDATION_QUEUE_PREFIX.length)),
     };
-}
-
-/** The oldest-keyed queued products, at most `limit`. */
-export async function queuedRecommendationRefresh(db: Database, limit: number): Promise<string[]> {
-    const count = Math.max(0, Math.trunc(limit));
-    if (count === 0) return [];
-    const rows = await db.select({ key: systemKv.key }).from(systemKv)
-        .where(queued).orderBy(asc(systemKv.key)).limit(count).all();
-    return rows.map((row) => row.key.slice(RECOMMENDATION_QUEUE_PREFIX.length));
 }
 
 /** Removes refreshed products from the queue. */

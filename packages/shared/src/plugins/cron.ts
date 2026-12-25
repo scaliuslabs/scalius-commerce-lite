@@ -96,10 +96,6 @@ export function parsePluginCronSchedule(expression: string): PluginCronSchedule 
   return { minute: parsed[0]!, hour: parsed[1]!, dayOfMonth: parsed[2]!, month: parsed[3]!, dayOfWeek };
 }
 
-export function isPluginCronSchedule(expression: string): boolean {
-  return typeof parsePluginCronSchedule(expression) !== "string";
-}
-
 function dayMatches(schedule: PluginCronSchedule, local: Date): boolean {
   const dom = schedule.dayOfMonth.allowed[local.getUTCDate()] === true;
   const dow = schedule.dayOfWeek.allowed[local.getUTCDay()] === true;

@@ -400,9 +400,9 @@ export const manifest = {
       },
     ],
     sms: [
-      { id: "smsnetbd", name: "SMS.net.bd", settings: ["smsnetbd_api_key"] },
-      { id: "bdbulksms", name: "BDBulkSMS (GreenWeb)", settings: ["bdbulksms_token"] },
-      { id: "mimsms", name: "MIM SMS", settings: ["mimsms_username", "mimsms_api_key", "mimsms_sender_name"] },
+      { id: "smsnetbd", name: "SMS.net.bd", operations: ["testConnection"], settings: ["smsnetbd_api_key"] },
+      { id: "bdbulksms", name: "BDBulkSMS (GreenWeb)", operations: ["testConnection"], settings: ["bdbulksms_token"] },
+      { id: "mimsms", name: "MIM SMS", operations: ["testConnection"], settings: ["mimsms_username", "mimsms_api_key", "mimsms_sender_name"] },
       // GenNet dedupes on csms_id (the message's key), so a lost answer may be sent again; the other gateways do not.
       { id: "gennet", name: "GenNet iSMS", dedupesOnIdempotencyKey: true, settings: ["gennet_api_token", "gennet_base_url", "gennet_sid"] },
     ],

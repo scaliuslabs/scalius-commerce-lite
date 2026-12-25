@@ -15,7 +15,8 @@ import { customizationViewSchema } from "../../../schemas/order-lines";
 import { getOptionalExecutionContext } from "../../../utils/execution-context";
 import { staffAppLineInputs } from "./app-line-inputs";
 import { fromMinor } from "@scalius/shared/money";
-import { FulfillmentStatus, PaymentStatus, orders, productVariants, products } from "@scalius/database/schema";
+import { FULFILLMENT_STATUSES } from "@scalius/shared/order-state";
+import { PaymentStatus, orders, productVariants, products } from "@scalius/database/schema";
 import { and, inArray, isNull, sql } from "drizzle-orm";
 import { ValidationError } from "../../../utils/api-error";
 import { ok } from "../../../utils/api-response";
@@ -72,11 +73,7 @@ const discountCodeQuerySchema = z.string().trim().min(1).max(64).openapi({
     description: "Only orders that redeemed this discount code at checkout (case and surrounding spaces ignored).",
 });
 
-const fulfillmentStatusQuerySchema = z.enum([
-    FulfillmentStatus.PENDING,
-    FulfillmentStatus.PARTIAL,
-    FulfillmentStatus.COMPLETE,
-]);
+const fulfillmentStatusQuerySchema = z.enum(FULFILLMENT_STATUSES);
 
 const deliveryMethodQuerySchema = z.enum(ORDER_DELIVERY_METHOD_FILTERS).openapi({
     description: "How the order reaches the buyer: delivery (ships to an address), pickup, or none (nothing physical).",
@@ -303,7 +300,7 @@ const listOrdersRoute = createRoute({
     // Orders API
     // =============================================
     permission: PERMISSIONS.ORDERS_VIEW,
-    when: "Use when finding orders: by number, status, unfulfilled/unshipped, unpaid, overdue invoices (view=overdue), date or customer.",
+    when: "Use when finding the order of a buyer, or orders by number or date (today's, last night's); new, unfulfilled or unshipped, unpaid, cash to collect, overdue invoices (view=overdue).",
     method: "get",
     path: "/",
     tags: ["Admin - Orders"],
@@ -386,7 +383,7 @@ app.openapi(listOrdersRoute, async (c) => {
 
 const exportOrdersRoute = createRoute({
     operationId: "dashboard.orders.export",
-    permission: PERMISSIONS.ORDERS_VIEW,
+    permission: PERMISSIONS.ORDERS_EXPORT,
     agent: {
       batch: "forbidden",
       artifact: {
@@ -397,7 +394,7 @@ const exportOrdersRoute = createRoute({
         delivery: "authenticated-handle",
       },
     },
-    when: "Use when exporting orders (filtered by date, status...) as a CSV file.",
+    when: "Use when downloading orders (all, or by date or status) as a CSV file for Excel.",
     method: "get",
     path: "/export",
     tags: ["Admin - Orders"],
@@ -561,7 +558,7 @@ app.openapi(paymentRecoveryListRoute, async (c) => {
 
 const paymentRecoveryExportRoute = createRoute({
     operationId: "dashboard.orders.payment_recovery_export",
-    permission: PERMISSIONS.ORDERS_VIEW,
+    permission: PERMISSIONS.ORDERS_EXPORT,
     agent: {
       batch: "forbidden",
       artifact: {

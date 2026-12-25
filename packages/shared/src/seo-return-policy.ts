@@ -148,15 +148,3 @@ export function mergeSeoReturnPolicySettings(
     ...asRecord(patch),
   });
 }
-
-export function parseSeoReturnPolicySettings(
-  value: string | null | undefined,
-): SeoReturnPolicySettings {
-  if (!value) return DEFAULT_SEO_RETURN_POLICY_SETTINGS;
-
-  try {
-    return normalizeSeoReturnPolicySettings(JSON.parse(value));
-  } catch {
-    return DEFAULT_SEO_RETURN_POLICY_SETTINGS;
-  }
-}

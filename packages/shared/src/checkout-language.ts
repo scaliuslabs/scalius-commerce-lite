@@ -223,5 +223,14 @@ export function resolveCheckoutLanguageData(
   return resolved;
 }
 
+/**
+ * The words of a language form whose code the merchant changes: a word still
+ * the old language's preset becomes the new language's, one they wrote stays.
+ */
+export function moveCheckoutLanguageData(from: unknown, to: unknown, words: Record<string, string>): CheckoutLanguageData {
+  const old: Record<string, string> = getCheckoutLanguagePreset(checkoutLanguageBaseCode(from));
+  return resolveCheckoutLanguageData(to, Object.fromEntries(Object.entries(words).filter(([key, value]) => value !== old[key])));
+}
+
 // Separate module so browser bundles can format copy without the presets.
 export { formatCheckoutLanguageText } from "./checkout-language-format";

@@ -17,6 +17,7 @@ import {
   type MarketMatrix,
   type PublicMarket,
 } from "@scalius/shared/markets";
+import { countryChoices } from "./country-name";
 
 export interface MarketCountryOption {
   code: string;
@@ -25,21 +26,11 @@ export interface MarketCountryOption {
   currencyCode?: string;
 }
 
-function regionName(code: string, language: string): string {
-  try {
-    return new Intl.DisplayNames([language, "en"], { type: "region" }).of(code) ?? code;
-  } catch {
-    return code;
-  }
-}
-
-/** Every country an active market sells to, by name in the page's language. */
-export function marketCountryOptions(matrix: MarketMatrix, language: string, shopCurrencyCode?: string): MarketCountryOption[] {
+/** Every country an active market sells to, by name in the language of the words around them (`countryName`). */
+export function marketCountryOptions(matrix: MarketMatrix, words: string, shopCurrencyCode?: string): MarketCountryOption[] {
   const currencyOf = new Map(matrix.markets.flatMap((market) => market.countries.map((code) => [code, market.currencyCode ?? shopCurrencyCode] as const)));
   const codes = new Set(matrix.markets.flatMap((market) => market.countries));
-  return [...codes]
-    .map((code) => ({ code, name: regionName(code, language), currencyCode: currencyOf.get(code) }))
-    .sort((left, right) => left.name.localeCompare(right.name, language));
+  return countryChoices(codes, words).map((choice) => ({ ...choice, currencyCode: currencyOf.get(choice.code) }));
 }
 
 /** The market a page is in: its presence's, else (the root) the backup market. */

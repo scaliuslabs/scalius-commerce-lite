@@ -16,6 +16,25 @@ export interface StorefrontCheckoutSettingsSnapshot {
   partialPaymentAmount: number;
 }
 
+/** `details.reason` when the store takes no numbers from the phone's country. */
+export const PHONE_COUNTRY_NOT_ACCEPTED_REASON = "phone_country_not_accepted";
+
+/** Refuses an order phone from a country the store takes no numbers from. */
+export function assertCheckoutPhoneCountry(
+  customerPhone: string | null,
+  allowed: StorefrontCheckoutAuthoritySnapshot["allowedCountries"],
+): void {
+  if (!customerPhone) return;
+  try {
+    assertPhoneCountryAllowed(customerPhone, { countries: allowed.allowedCountries, mode: allowed.allowedCountriesMode });
+  } catch (error) {
+    throw new ValidationError(
+      error instanceof Error ? error.message : "Phone number is not accepted for checkout.",
+      { field: "customerPhone", reason: PHONE_COUNTRY_NOT_ACCEPTED_REASON },
+    );
+  }
+}
+
 export function assertStorefrontCheckoutPolicy(
   /** Null for an order placed without a phone (the shared contact rule decides later). */
   customerPhone: string | null,
@@ -34,18 +53,7 @@ export function assertStorefrontCheckoutPolicy(
     partialPaymentAmount: checkoutSettings.partialPaymentAmount,
   };
 
-  try {
-    if (customerPhone) {
-      assertPhoneCountryAllowed(customerPhone, {
-        countries: authority.allowedCountries.allowedCountries,
-        mode: authority.allowedCountries.allowedCountriesMode,
-      });
-    }
-  } catch (error) {
-    throw new ValidationError(
-      error instanceof Error ? error.message : "Phone number is not accepted for checkout.",
-    );
-  }
+  assertCheckoutPhoneCountry(customerPhone, authority.allowedCountries);
 
   if (!(authority.activePaymentMethods.enabledMethods as readonly string[]).includes(paymentMethod)) {
     throw new ServiceUnavailableError(

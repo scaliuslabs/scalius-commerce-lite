@@ -292,7 +292,7 @@ export async function assertRefundedUnitsWalk(db: Database, open: (sql: string) 
         .toBe(Object.entries(after.lines).reduce((sum, [sku, line]) => sum + modelOwed(line, refunded[sku]!) * PRICE, 0) / 100);
       if (after.status !== "cancelled") {
         const rows = Object.values(after.lines);
-        const badge = rows.every((line) => line.left === 0) ? "complete" : rows.every((line) => line.sent === 0) ? "pending" : "partial";
+        const badge = rows.every((line) => line.left === 0) ? (rows.some((line) => line.sent > 0) ? "complete" : "refunded") : rows.every((line) => line.sent === 0) ? "pending" : "partial";
         expect(after.badge, `badge, ${at}`).toBe(badge);
         // Nothing left and something sent: the order has gone on.
         if (rows.every((line) => line.left === 0) && rows.some((line) => line.sent > 0)) expect(after.status, `status, ${at}`).not.toBe("confirmed");

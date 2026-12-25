@@ -247,13 +247,15 @@ export function OrderList({
     onSelect: () => appActions.start(entry, selectedIds, clearAll),
   }));
   const moreActions = [
-    !allSelected && orderActions.canPrintInvoices
+    !allSelected
       ? { key: "print", icon: Printer, label: t("printInvoices"), disabled: selectedIds.length > PRINT_LIMIT, hint: undefined, onSelect: () => printDocuments(false) }
       : null,
-    !allSelected && orderActions.canPrintInvoices
+    !allSelected
       ? { key: "slips", icon: Package, label: t("printSlips"), disabled: selectedIds.length > PRINT_LIMIT, hint: undefined, onSelect: () => printDocuments(true) }
       : null,
-    { key: "export", icon: Download, label: t("export"), disabled: false, hint: undefined, onSelect: () => exportDialog.setOpen(true) },
+    orderActions.canExportOrders
+      ? { key: "export", icon: Download, label: t("export"), disabled: false, hint: undefined, onSelect: () => exportDialog.setOpen(true) }
+      : null,
     !showArchived && orderActions.canBulkDeleteOrders
       ? {
           key: "archive",

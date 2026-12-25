@@ -345,7 +345,7 @@ export function generateRecipeFiles(manifest, source) {
 function workflowFiles(operations, skill, spec, header, routes) {
   if (routes.length === 0) return [];
   const title = spec.title.replace(/recipes$/, "workflows");
-  const intro = "scalius_search ranks these; a confident hit inlines its plan and all its rules. [approval] marks a step that needs the merchant's approval.";
+  const intro = "scalius_search finds these with the operations; scalius_describe <id> gives a workflow's steps and all its rules. [approval] marks a step that needs the merchant's approval.";
   const blocks = routes.map((route) => renderRoute(operations, route));
   const parts = [[]];
   const room = REFERENCE_MAX_BYTES - Buffer.byteLength(`# ${title} (part 10)\n\n${header}\n${intro}\n\nMore: workflows-10.md\n`) - 64;

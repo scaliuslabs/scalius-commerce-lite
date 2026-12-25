@@ -1,5 +1,5 @@
 import { translate } from "~/i18n";
-import { apiRefusalKey, apiRefusalMessages } from "~/i18n/api-refusals";
+import { apiRefusalKey, apiRefusalMessages, serviceRefusal } from "~/i18n/api-refusals";
 import { saveBarMessages } from "~/i18n/save-bar";
 import { classifyAdminError, readAdminApiError } from "./admin-api-error";
 import { readApiFieldIssues } from "./api-field-errors";
@@ -27,6 +27,8 @@ export function getServerFnError(error: unknown, fallback?: string): string {
     if (api.status === 401) return translate(saveBarMessages, "sessionLost");
     const issues = readApiFieldIssues(error);
     if (issues && hasIssueList(error)) return issues[0]!.message;
+    const service = serviceRefusal(api.code, api.details);
+    if (service) return translate(apiRefusalMessages, service.key, service.params);
     const key = apiRefusalKey(api.code);
     // `conflict` is every refusal without a code of its own: its reason is in the words, when it gives one.
     const reason = key && key !== "conflict" ? null : merchantReason(api.status, error);

@@ -281,6 +281,14 @@ export const policies = [
     sample: 'import { formatNumber } from "@scalius/shared/locale-format";\n',
   },
   {
+    rule: "the storefront names countries and currencies through country-name.ts, in the language of the words around them",
+    why: "a German page whose words are English asked \"Shopping from Bangladesch?\" and offered \"Deutschland (EUR)\" under \"Country/region\"",
+    paths: [storefront],
+    allow: { "apps/storefront/src/lib/country-name.ts": "the one place" },
+    forbid: [/DisplayNames\([^)]*type(?:: "(?:region|currency)"|\s*\})/, /\b(?:countryName|countryChoices|currencyName|formatOrderPlaces|formatAddressLines)\([^;\n]*(?<!storefrontLanguage\()pageLanguage\(\)/],
+    sample: 'const name = countryName(code, pageLanguage());\n',
+  },
+  {
     rule: "storefront pages keep no unload or beforeunload listener, so Back restores them from the back/forward cache",
     why: "an unload listener, and in Firefox a beforeunload one, makes a page ineligible for the back/forward cache, so Back reloads it; the lazy-script loader once added one on every page (apps/storefront/src/scripts/lazy-script.ts listens only for the moment a stale page reloads)",
     paths: [storefront, "plugins"],

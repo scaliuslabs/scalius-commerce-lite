@@ -187,40 +187,11 @@ export async function listActiveFunctionRegistrations(db: Database): Promise<Reg
 }
 
 /**
- * Approved plugins subscribed to a topic through its exact name, its
- * resource wildcard or `*` (one row per plugin), running or not: an app that
- * is stopped, failed or waiting for an update's approval keeps its events
- * as held deliveries (event-deliveries.ts), as event demand does.
- */
-export async function listApprovedEventPlugins(db: Database, topic: string, event?: Pick<OutboxEvent, "id" | "occurredAt">): Promise<RegisteredPlugin[]> {
-  const prefix = topic.split(".", 1)[0];
-  const rows = await db.select({ priority: pluginRegistrations.priority, name: pluginRegistrations.name, installation: pluginInstallations })
-    .from(pluginRegistrations)
-    .innerJoin(pluginInstallations, eq(pluginInstallations.pluginId, pluginRegistrations.pluginId))
-    .where(and(
-      eq(pluginRegistrations.kind, "event"),
-      inArray(pluginRegistrations.name, [topic, `${prefix}.*`, "*"]),
-      isNotNull(pluginInstallations.grantJson),
-      event ? eventAfterSubscriptionStart(event, pluginInstallations.activatedAt, pluginInstallations.eventStartExclusions) : undefined,
-    ))
-    .orderBy(asc(pluginRegistrations.priority), asc(pluginRegistrations.pluginId))
-    .all();
-  const seen = new Set<string>();
-  const result: RegisteredPlugin[] = [];
-  for (const row of rows) {
-    if (seen.has(row.installation.pluginId)) continue;
-    const installation = toPluginInstallation(row.installation);
-    if (!installation) continue;
-    seen.add(installation.pluginId);
-    result.push({ installation, priority: row.priority, name: row.name });
-  }
-  return result;
-}
-
-/**
- * `listApprovedEventPlugins` for every event of one drain in one read: each
- * event's approved subscribers (one per plugin, by priority), each fenced at
- * its own first approval.
+ * Who each event of one drain goes to, in one read: the approved subscribers
+ * of its exact name, its resource wildcard or `*` (one row per plugin, by
+ * priority), each fenced at its own first approval. An app that is stopped,
+ * failed or waiting for an update's approval keeps its events as held
+ * deliveries (event-deliveries.ts), as event demand does.
  */
 export async function listApprovedEventPluginsForEvents(
   db: Database,
