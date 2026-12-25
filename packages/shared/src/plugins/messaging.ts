@@ -45,7 +45,8 @@ export const PLUGIN_MESSAGE_ANY_SCOPE = "send_messages_any" as const;
  * Why a message did not go. New reasons may be added:
  *  - `no_consent`: marketing may not go to this person now. One answer whether they never said yes, said
  *    no, have no address or are unknown;
- *  - `no_contact`: there is no address on this channel, or the order was never placed (never for marketing);
+ *  - `no_contact`: there is no address on this channel, or no order was ever placed: the
+ *    `{ order }` is a checkout, the `{ customer }` known only from one (never for marketing);
  *  - `quiet_hours`: it is night where the customer is (marketing only);
  *  - `limit`: the person had the day's messages of this app (`PLUGIN_MESSAGE_LIMITS.personPerDay`); for
  *    marketing, the week's from every app together, or this app sent its messages of the minute;
