@@ -51,7 +51,7 @@ import {
 } from "~/lib/api-query-options/settings-screens";
 import { useLocale, useMessages } from "~/i18n";
 import { SearchableSelect } from "~/components/ui/searchable-select";
-import { languageName } from "~/components/admin/translations/translation-form";
+import { languageName } from "~/lib/language-name";
 import { settingsMessages } from "~/i18n/settings";
 import { notificationEventMessages } from "~/i18n/notification-events";
 import { notificationTemplateMessages, notificationsMessages } from "~/i18n/settings-notifications";

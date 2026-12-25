@@ -747,9 +747,10 @@ export async function compileCanonicalPostgresSchema(
       sql,
       sha256: createHash("sha256").update(sql).digest("hex"),
       applicationTables: tableObjects.length,
-      derivedTables: searchIndex ? 1 : 0,
+      derivedTables: searchIndex?.table.join("\n").match(/^\s*CREATE TABLE\b/gm)?.length ?? 0,
       indexes: allIndexObjects.length,
-      triggers: compiledTriggers.length,
+      // A status guard compiles to a CHECK: count what is a trigger, as the target's catalog does.
+      triggers: [...compiledTriggers, ...changeLog].join("\n").match(/^CREATE (?:CONSTRAINT )?TRIGGER\b/gm)?.length ?? 0,
     };
   } finally {
     database.close();
