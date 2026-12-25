@@ -108,6 +108,7 @@ import { providerConnections, recordProviderConnectionTest } from "../../plugins
 import { takesDevices } from "../../plugins/app-sign-in";
 import { staffLanguage } from "../../plugins/providers/runtime";
 import { staffHoldsScope } from "../../plugins/staff-scope";
+import { wordsIn, type AppWords } from "@scalius/shared/plugins/reader-text";
 
 import { canInstallLive } from "../../plugins/loaders/sandbox-availability";
 import { storeLimits } from "@scalius/shared/capacity";
@@ -644,14 +645,15 @@ async function featureRows(installation: PluginInstallation) {
 }
 
 /** The parts of the published theme an app draws, named by its manifest. */
-async function themeUsage(db: Database, installation: PluginInstallation) {
+async function themeUsage(db: Database, installation: PluginInstallation, reader: string | null) {
   const references = (await publishedThemeAppReferences(db)).filter((reference) => reference.pluginId === installation.pluginId);
-  return storefrontThemeAppParts(references, [{ pluginId: installation.pluginId, manifest: installation.declaredManifest }]);
+  return storefrontThemeAppParts(references, [{ pluginId: installation.pluginId, manifest: installation.declaredManifest }], { reader });
 }
 
 async function detail(c: Context<{ Bindings: Env }>, installation: PluginInstallation) {
   const db = c.get("db");
   const { manifest } = installation;
+  const reader = staffLanguage(c.req.raw);
   // What approval would approve: blockings the store turned off are given back only by the store.
   const request = pluginApprovableRequest(installation, installation.features);
   const described = describePluginSettings(installation);
@@ -665,8 +667,8 @@ async function detail(c: Context<{ Bindings: Env }>, installation: PluginInstall
     installation.signerKeyId ? pluginRegistrySettingsDocument.read(db) : Promise.resolve({ registries: [], trustedKeys: [] }),
     featureRows(installation),
     providerUse(db, [installation]),
-    providerConnections(db, installation, manifest.providers, staffLanguage(c.req.raw)),
-    themeUsage(db, installation),
+    providerConnections(db, installation, manifest.providers, reader),
+    themeUsage(db, installation, reader),
     listFunctionCircuits(db, installation.pluginId),
     listRefusingFunctions(db, installation.pluginId, { includeFailedOnce: true }),
     countPeopleAtAppMessageLimit(db, installation.pluginId),
@@ -674,6 +676,7 @@ async function detail(c: Context<{ Bindings: Env }>, installation: PluginInstall
   const available = runtimeAvailable(c, installation);
   const nowSeconds = Math.floor(Date.now() / 1000);
   const themeProblems = storefrontAppThemeProblems(manifest.storefront, manifest.id);
+  const said = (words: AppWords) => wordsIn(words, reader);
   return {
     ...summary(installation),
     ...listingDetail(installation.pluginId, manifest, installation.bundleSha256),
@@ -760,13 +763,13 @@ async function detail(c: Context<{ Bindings: Env }>, installation: PluginInstall
     storefront: {
       proxy: manifest.storefront.proxy,
       head: manifest.storefront.head,
-      sections: manifest.storefront.sections.map((section) => ({ type: section.type, name: section.name })),
-      components: manifest.storefront.components.map((component) => ({ type: component.type, name: component.name, targets: [...component.targets] })),
-      skins: manifest.storefront.skins.map((skin) => ({ id: skin.id, name: skin.name, target: skin.target })),
+      sections: manifest.storefront.sections.map((section) => ({ type: section.type, name: said(section.name) })),
+      components: manifest.storefront.components.map((component) => ({ type: component.type, name: said(component.name), targets: [...component.targets] })),
+      skins: manifest.storefront.skins.map((skin) => ({ id: skin.id, name: said(skin.name), target: skin.target })),
       // Only the ones the template library lists (a template the theme cannot use is a theme problem instead).
       templates: manifest.storefront.templates
         .filter((template) => !themeProblems.some((problem) => problem.kind === "template" && problem.id === template.id))
-        .map((template) => ({ id: template.id, name: template.name, description: template.description ?? null })),
+        .map((template) => ({ id: template.id, name: said(template.name), description: template.description ? said(template.description) : null })),
       scripts: manifest.storefront.scripts.map((script) => ({ src: script.src, placement: script.placement, pages: [...script.pages] })),
       // The first reason each; the app's developer sees every refused value in `scalius-plugin validate`.
       themeProblems: themeProblems.map(({ kind, id, name, problem }) => ({ kind, id, name, problem })),

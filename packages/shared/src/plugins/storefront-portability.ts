@@ -22,6 +22,7 @@
 // developer's, `warn` where it depends on the store or on a judgement.
 
 import type { PluginManifest } from "./manifest";
+import { isAppText } from "./reader-text";
 import { storefrontClaim } from "./storefront-claims";
 
 export type StorefrontPortabilityRule =
@@ -180,7 +181,8 @@ function eachValue(value: unknown, visit: (value: string | number, path: readonl
   if (skip?.(path)) return;
   if (typeof value === "string" || typeof value === "number") visit(value, path);
   else if (Array.isArray(value)) value.forEach((item, index) => eachValue(item, visit, skip, [...path, String(index)]));
-  else if (isRecord(value)) for (const [key, child] of Object.entries(value)) eachValue(child, visit, skip, [...path, key]);
+  // Words by language sit at their own key, not at `en`.
+  else if (isRecord(value)) for (const [key, child] of Object.entries(value)) eachValue(child, visit, skip, isAppText(value) ? path : [...path, key]);
 }
 
 type PortabilityManifest = Pick<PluginManifest, "id" | "name"> & {

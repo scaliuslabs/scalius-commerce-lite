@@ -230,6 +230,7 @@ Right:
 ### 7. Every language, and logical CSS
 
 - Every word your theme writes goes through `t(context, { en: "Sold out", bn: "বিক্রি শেষ" })`. English is required; add each language you translate (`bn`, `pt-BR`, …). A store runs in up to 20 languages, and a language you leave out falls back to English.
+- The words of your manifest's `storefront` part take the same form, in place: `name`, `description`, a setting's `label`, `help`, option labels, `itemLabel` and text `default`, and every word of a template or page preset (`title: { en: "New arrivals", bn: "নতুন এসেছে" }`). The theme editor shows them in the staff member's language. Applying your template writes its words in the store's language and keeps the others as the theme's translations; the merchant's own translations stay. A link, an id or a choice is not a word and stays one value.
 - Format with the SDK: `formatNumber`, `plural`, `formatMoney`, `formatDate`. Money arrives as `StorefrontMoney` (`{ amountMinor, currency, formatted }`); show `formatted` or `<Price />`, never arithmetic on floats.
 - Write sides as logical properties so a right-to-left page mirrors without a second stylesheet: `margin-inline-start` (not `margin-left`), `padding-inline`, `inset-inline-start`, `border-inline-end`, `text-align: start`.
 - Style on the store's tokens so the merchant's colours and type still apply (`var(--primary)`). The store writes these on every page and keeps each one for good (`STOREFRONT_HOST_CSS_VARIABLES`, sealed: the list only grows):

@@ -15,6 +15,7 @@ import { GIFT_CARD_PAYMENT_METHOD } from "@scalius/core/modules/gift-cards";
 import { EVENT_REPRESENTATION_SCHEMAS } from "@scalius/shared/events";
 import { MAX_MINOR_AMOUNT } from "@scalius/shared/money";
 import { minorMoney } from "@scalius/shared/money-field";
+import { NAMED_UNITS_AFTER_REFUND } from "@scalius/shared/refund-line-value";
 import { MAX_LINE_QUANTITY, MAX_ORDER_LINES } from "@scalius/shared/order-limits";
 import { namedSharedSchema, successEnvelope } from "../../../schemas/responses";
 import { getCredentialEncryptionKey } from "../../../utils/encryption-key";
@@ -46,7 +47,7 @@ const refundLinesSchema = z.array(z.object({
   orderItemId: z.string().min(1).max(180),
   quantity: z.number().int().min(1).max(MAX_LINE_QUANTITY),
 }).strict()).min(1).max(MAX_ORDER_LINES).openapi({
-  description: "Which order lines (and how many units of each) the refund is for; each at most its quantity less what earlier refunds named. They set no amount. They say what the refund's documents show, not what the order owes: money for units that have not come back settles no returned goods, any other refund does unless it is marked `goodwill`.",
+  description: "Which order lines (and how many units of each) the refund is for; each at most its quantity less what earlier refunds took off the order. They set no amount. Units not sent yet stay in the store when the refund gives back what they cost the buyer; when it gives less it only lowers their price, and they are still sent. They say what the refund's documents show, not what the order owes: money for units that have not come back settles no returned goods, any other refund does unless it is marked `goodwill`.",
 });
 
 const refundResultSchema = z.object({
@@ -59,6 +60,9 @@ const refundResultSchema = z.object({
     description: "Of amountMinor, what the provider accepted and is still completing (a refund waiting on the merchant's balance or the buyer's bank details). It counts as paid until the provider reports it done; absent when none.",
   }),
   isFullRefund: z.boolean(),
+  unsentUnits: z.enum(NAMED_UNITS_AFTER_REFUND).optional().openapi({
+    description: "What becomes of the named units not sent yet. kept_back: the refund gave back what they cost the buyer, so they stay in the store. still_sent: it gave less, so it only lowered their price.",
+  }),
   manualSettlementRecorded: z.boolean().optional(),
   replayed: z.boolean().optional(),
   settlement: z.enum(REFUND_SETTLEMENTS).optional(),

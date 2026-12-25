@@ -29,6 +29,7 @@ import {
     orderFulfilmentShape,
     orderLineBundleSchema,
     orderLineFulfilmentShape,
+    unitsToHandOverSchema,
 } from "../../schemas/order-lines";
 import { created, ok } from "../../utils/api-response";
 import {
@@ -244,6 +245,7 @@ const customerOrderDetailSchema = z.object({
     taxableAmountMinor: z.number().int().nullable(),
     taxAmountMinor: z.number().int(),
     ...orderLineFulfilmentShape,
+    fulfillableQuantity: unitsToHandOverSchema,
     ...orderLineExtrasShape,
     /** The bundle the line was bought in: a store kit's lines name its SKU and product, so Buy again puts the kit back. */
     bundle: orderLineBundleSchema.nullable().optional(),

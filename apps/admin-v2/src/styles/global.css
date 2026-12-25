@@ -208,13 +208,15 @@
 
   --scrollbar-thumb-hover: #b5b5b5;
 
-  /* A step dimmer than white, so the bar does not glare on the dark canvas. */
-  --save-bar: #e3e3e3;
-  --save-bar-foreground: #1a1a1a;
-  --save-bar-secondary: #cccccc;
-  --save-bar-secondary-hover: #bdbdbd;
-  --save-bar-primary: #1a1a1a;
-  --save-bar-primary-hover: #000000;
+  /* Raised on the near-black frame, with Save the one light thing on it: a light strip glared on dark pages. */
+  --save-bar: #3d3d3d;
+  --save-bar-foreground: #f3f3f3;
+  --save-bar-secondary: #565656;
+  --save-bar-secondary-hover: #626262;
+  --save-bar-primary: #f3f3f3;
+  --save-bar-primary-hover: #ffffff;
+  --save-bar-primary-foreground: #1a1a1a;
+  --save-bar-ring: #7cb5ff;
 
   /* The frame goes a step darker than the dark canvas, so the canvas still reads as a sheet. */
   --sidebar: #0d0d0d;

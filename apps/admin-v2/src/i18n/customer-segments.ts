@@ -161,7 +161,7 @@ export const customerSegmentMessages = defineMessages({
     nameRequired: "সেগমেন্টের একটি নাম দিন।",
     nameTooLong: "নাম {count} অক্ষরের মধ্যে রাখুন।",
     nameTaken: "এই নামে আরেকটি সেগমেন্ট আছে।",
-    description: "বর্ণনা",
+    description: "বিবরণ",
     descriptionHelp: "ঐচ্ছিক। গ্রুপটি কীসের জন্য।",
     filters: "ফিল্টার",
     matchLabel: "কাস্টমার মিলবে",

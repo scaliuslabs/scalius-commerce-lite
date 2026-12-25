@@ -564,7 +564,7 @@ export default defineScreen(async (screen) => {
 
 ## Translations
 
-The manifest is English. `translations.<tag>` (a BCP 47 tag: `bn`, `pt-BR`) gives its words in another language; anything left out shows in English, and a translation of something the manifest does not declare fails to parse.
+The manifest is English. `translations.<tag>` (a BCP 47 tag: `bn`, `pt-BR`) gives its words in another language; anything left out shows in English, and a translation of something the manifest does not declare fails to parse. The words under `storefront` are written by language in place instead ([themes](themes.md#7-every-language-and-logical-css)).
 
 ```ts fragment
 translations: {

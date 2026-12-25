@@ -92,6 +92,15 @@ export async function readDefaultStoreLanguage(db: Database): Promise<string> {
   return row?.locale ?? "en";
 }
 
+/** The default language and every other the store has, published or not yet, for words written into the store's own content. */
+export async function readStoreLocales(db: Database): Promise<{ defaultLocale: string; locales: string[] }> {
+  const [defaultLocale, rows] = await Promise.all([
+    readDefaultStoreLanguage(db),
+    db.select({ locale: storeLanguages.locale }).from(storeLanguages).orderBy(asc(storeLanguages.locale)),
+  ]);
+  return { defaultLocale, locales: rows.map((row) => row.locale) };
+}
+
 /** One store language; a 404 when the store has none by that code. */
 export async function getStoreLanguage(db: Database, locale: string): Promise<StoreLanguage> {
   const language = (await listStoreLanguages(db)).find((each) => each.locale === locale);

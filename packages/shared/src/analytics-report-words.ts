@@ -203,7 +203,7 @@ export const ANALYTICS_REPORT_WORDS_BN: Record<ReportWordKey, string> = {
   "report.finance_gift_cards": "গিফট কার্ড",
   "report.taxes": "ট্যাক্স",
   "report.delivery_performance": "ডেলিভারির পারফরম্যান্স",
-  "report.abandoned_checkouts": "অসম্পূর্ণ চেকআউট উদ্ধার",
+  "report.abandoned_checkouts": "অসমাপ্ত চেকআউট উদ্ধার",
   "report.profit_by_product": "পণ্য অনুযায়ী লাভ",
   "column.period": "সময়",
   "column.product": "পণ্য",

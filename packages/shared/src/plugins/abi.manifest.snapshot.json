@@ -4650,14 +4650,58 @@
          "pattern": "^[a-z][a-z0-9_]{0,47}$"
         },
         "name": {
-         "type": "string",
-         "minLength": 1,
-         "maxLength": 80
+         "anyOf": [
+          {
+           "type": "string",
+           "minLength": 1,
+           "maxLength": 80
+          },
+          {
+           "type": "object",
+           "properties": {
+            "en": {
+             "type": "string",
+             "minLength": 1,
+             "maxLength": 80
+            }
+           },
+           "required": [
+            "en"
+           ],
+           "additionalProperties": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80
+           }
+          }
+         ]
         },
         "description": {
-         "type": "string",
-         "minLength": 1,
-         "maxLength": 500
+         "anyOf": [
+          {
+           "type": "string",
+           "minLength": 1,
+           "maxLength": 500
+          },
+          {
+           "type": "object",
+           "properties": {
+            "en": {
+             "type": "string",
+             "minLength": 1,
+             "maxLength": 500
+            }
+           },
+           "required": [
+            "en"
+           ],
+           "additionalProperties": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 500
+           }
+          }
+         ]
         },
         "settings": {
          "default": [],
@@ -4673,14 +4717,58 @@
               "pattern": "^[a-z][a-z0-9_]{0,47}$"
              },
              "label": {
-              "type": "string",
-              "minLength": 1,
-              "maxLength": 80
+              "anyOf": [
+               {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 80
+               },
+               {
+                "type": "object",
+                "properties": {
+                 "en": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 80
+                 }
+                },
+                "required": [
+                 "en"
+                ],
+                "additionalProperties": {
+                 "type": "string",
+                 "minLength": 1,
+                 "maxLength": 80
+                }
+               }
+              ]
              },
              "help": {
-              "type": "string",
-              "minLength": 1,
-              "maxLength": 280
+              "anyOf": [
+               {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 280
+               },
+               {
+                "type": "object",
+                "properties": {
+                 "en": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 280
+                 }
+                },
+                "required": [
+                 "en"
+                ],
+                "additionalProperties": {
+                 "type": "string",
+                 "minLength": 1,
+                 "maxLength": 280
+                }
+               }
+              ]
              },
              "required": {
               "default": false,
@@ -4698,8 +4786,30 @@
               "const": "text"
              },
              "default": {
-              "type": "string",
-              "maxLength": 500
+              "anyOf": [
+               {
+                "type": "string",
+                "maxLength": 500
+               },
+               {
+                "type": "object",
+                "properties": {
+                 "en": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 500
+                 }
+                },
+                "required": [
+                 "en"
+                ],
+                "additionalProperties": {
+                 "type": "string",
+                 "minLength": 1,
+                 "maxLength": 500
+                }
+               }
+              ]
              },
              "maxLength": {
               "default": 200,
@@ -4726,14 +4836,58 @@
               "pattern": "^[a-z][a-z0-9_]{0,47}$"
              },
              "label": {
-              "type": "string",
-              "minLength": 1,
-              "maxLength": 80
+              "anyOf": [
+               {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 80
+               },
+               {
+                "type": "object",
+                "properties": {
+                 "en": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 80
+                 }
+                },
+                "required": [
+                 "en"
+                ],
+                "additionalProperties": {
+                 "type": "string",
+                 "minLength": 1,
+                 "maxLength": 80
+                }
+               }
+              ]
              },
              "help": {
-              "type": "string",
-              "minLength": 1,
-              "maxLength": 280
+              "anyOf": [
+               {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 280
+               },
+               {
+                "type": "object",
+                "properties": {
+                 "en": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 280
+                 }
+                },
+                "required": [
+                 "en"
+                ],
+                "additionalProperties": {
+                 "type": "string",
+                 "minLength": 1,
+                 "maxLength": 280
+                }
+               }
+              ]
              },
              "required": {
               "default": false,
@@ -4751,8 +4905,30 @@
               "const": "textarea"
              },
              "default": {
-              "type": "string",
-              "maxLength": 5000
+              "anyOf": [
+               {
+                "type": "string",
+                "maxLength": 5000
+               },
+               {
+                "type": "object",
+                "properties": {
+                 "en": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 5000
+                 }
+                },
+                "required": [
+                 "en"
+                ],
+                "additionalProperties": {
+                 "type": "string",
+                 "minLength": 1,
+                 "maxLength": 5000
+                }
+               }
+              ]
              },
              "maxLength": {
               "default": 2000,
@@ -4779,14 +4955,58 @@
               "pattern": "^[a-z][a-z0-9_]{0,47}$"
              },
              "label": {
-              "type": "string",
-              "minLength": 1,
-              "maxLength": 80
+              "anyOf": [
+               {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 80
+               },
+               {
+                "type": "object",
+                "properties": {
+                 "en": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 80
+                 }
+                },
+                "required": [
+                 "en"
+                ],
+                "additionalProperties": {
+                 "type": "string",
+                 "minLength": 1,
+                 "maxLength": 80
+                }
+               }
+              ]
              },
              "help": {
-              "type": "string",
-              "minLength": 1,
-              "maxLength": 280
+              "anyOf": [
+               {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 280
+               },
+               {
+                "type": "object",
+                "properties": {
+                 "en": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 280
+                 }
+                },
+                "required": [
+                 "en"
+                ],
+                "additionalProperties": {
+                 "type": "string",
+                 "minLength": 1,
+                 "maxLength": 280
+                }
+               }
+              ]
              },
              "required": {
               "default": false,
@@ -4832,14 +5052,58 @@
               "pattern": "^[a-z][a-z0-9_]{0,47}$"
              },
              "label": {
-              "type": "string",
-              "minLength": 1,
-              "maxLength": 80
+              "anyOf": [
+               {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 80
+               },
+               {
+                "type": "object",
+                "properties": {
+                 "en": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 80
+                 }
+                },
+                "required": [
+                 "en"
+                ],
+                "additionalProperties": {
+                 "type": "string",
+                 "minLength": 1,
+                 "maxLength": 80
+                }
+               }
+              ]
              },
              "help": {
-              "type": "string",
-              "minLength": 1,
-              "maxLength": 280
+              "anyOf": [
+               {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 280
+               },
+               {
+                "type": "object",
+                "properties": {
+                 "en": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 280
+                 }
+                },
+                "required": [
+                 "en"
+                ],
+                "additionalProperties": {
+                 "type": "string",
+                 "minLength": 1,
+                 "maxLength": 280
+                }
+               }
+              ]
              },
              "required": {
               "default": false,
@@ -4876,14 +5140,58 @@
               "pattern": "^[a-z][a-z0-9_]{0,47}$"
              },
              "label": {
-              "type": "string",
-              "minLength": 1,
-              "maxLength": 80
+              "anyOf": [
+               {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 80
+               },
+               {
+                "type": "object",
+                "properties": {
+                 "en": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 80
+                 }
+                },
+                "required": [
+                 "en"
+                ],
+                "additionalProperties": {
+                 "type": "string",
+                 "minLength": 1,
+                 "maxLength": 80
+                }
+               }
+              ]
              },
              "help": {
-              "type": "string",
-              "minLength": 1,
-              "maxLength": 280
+              "anyOf": [
+               {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 280
+               },
+               {
+                "type": "object",
+                "properties": {
+                 "en": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 280
+                 }
+                },
+                "required": [
+                 "en"
+                ],
+                "additionalProperties": {
+                 "type": "string",
+                 "minLength": 1,
+                 "maxLength": 280
+                }
+               }
+              ]
              },
              "required": {
               "default": false,
@@ -4913,9 +5221,31 @@
                  "maxLength": 64
                 },
                 "label": {
-                 "type": "string",
-                 "minLength": 1,
-                 "maxLength": 80
+                 "anyOf": [
+                  {
+                   "type": "string",
+                   "minLength": 1,
+                   "maxLength": 80
+                  },
+                  {
+                   "type": "object",
+                   "properties": {
+                    "en": {
+                     "type": "string",
+                     "minLength": 1,
+                     "maxLength": 80
+                    }
+                   },
+                   "required": [
+                    "en"
+                   ],
+                   "additionalProperties": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 80
+                   }
+                  }
+                 ]
                 }
                },
                "required": [
@@ -4945,14 +5275,58 @@
               "pattern": "^[a-z][a-z0-9_]{0,47}$"
              },
              "label": {
-              "type": "string",
-              "minLength": 1,
-              "maxLength": 80
+              "anyOf": [
+               {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 80
+               },
+               {
+                "type": "object",
+                "properties": {
+                 "en": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 80
+                 }
+                },
+                "required": [
+                 "en"
+                ],
+                "additionalProperties": {
+                 "type": "string",
+                 "minLength": 1,
+                 "maxLength": 80
+                }
+               }
+              ]
              },
              "help": {
-              "type": "string",
-              "minLength": 1,
-              "maxLength": 280
+              "anyOf": [
+               {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 280
+               },
+               {
+                "type": "object",
+                "properties": {
+                 "en": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 280
+                 }
+                },
+                "required": [
+                 "en"
+                ],
+                "additionalProperties": {
+                 "type": "string",
+                 "minLength": 1,
+                 "maxLength": 280
+                }
+               }
+              ]
              },
              "required": {
               "default": false,
@@ -4982,9 +5356,31 @@
                  "maxLength": 64
                 },
                 "label": {
-                 "type": "string",
-                 "minLength": 1,
-                 "maxLength": 80
+                 "anyOf": [
+                  {
+                   "type": "string",
+                   "minLength": 1,
+                   "maxLength": 80
+                  },
+                  {
+                   "type": "object",
+                   "properties": {
+                    "en": {
+                     "type": "string",
+                     "minLength": 1,
+                     "maxLength": 80
+                    }
+                   },
+                   "required": [
+                    "en"
+                   ],
+                   "additionalProperties": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 80
+                   }
+                  }
+                 ]
                 }
                },
                "required": [
@@ -5017,14 +5413,58 @@
               "pattern": "^[a-z][a-z0-9_]{0,47}$"
              },
              "label": {
-              "type": "string",
-              "minLength": 1,
-              "maxLength": 80
+              "anyOf": [
+               {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 80
+               },
+               {
+                "type": "object",
+                "properties": {
+                 "en": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 80
+                 }
+                },
+                "required": [
+                 "en"
+                ],
+                "additionalProperties": {
+                 "type": "string",
+                 "minLength": 1,
+                 "maxLength": 80
+                }
+               }
+              ]
              },
              "help": {
-              "type": "string",
-              "minLength": 1,
-              "maxLength": 280
+              "anyOf": [
+               {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 280
+               },
+               {
+                "type": "object",
+                "properties": {
+                 "en": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 280
+                 }
+                },
+                "required": [
+                 "en"
+                ],
+                "additionalProperties": {
+                 "type": "string",
+                 "minLength": 1,
+                 "maxLength": 280
+                }
+               }
+              ]
              },
              "required": {
               "default": false,
@@ -5057,14 +5497,58 @@
               "pattern": "^[a-z][a-z0-9_]{0,47}$"
              },
              "label": {
-              "type": "string",
-              "minLength": 1,
-              "maxLength": 80
+              "anyOf": [
+               {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 80
+               },
+               {
+                "type": "object",
+                "properties": {
+                 "en": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 80
+                 }
+                },
+                "required": [
+                 "en"
+                ],
+                "additionalProperties": {
+                 "type": "string",
+                 "minLength": 1,
+                 "maxLength": 80
+                }
+               }
+              ]
              },
              "help": {
-              "type": "string",
-              "minLength": 1,
-              "maxLength": 280
+              "anyOf": [
+               {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 280
+               },
+               {
+                "type": "object",
+                "properties": {
+                 "en": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 280
+                 }
+                },
+                "required": [
+                 "en"
+                ],
+                "additionalProperties": {
+                 "type": "string",
+                 "minLength": 1,
+                 "maxLength": 280
+                }
+               }
+              ]
              },
              "required": {
               "default": false,
@@ -5104,14 +5588,58 @@
               "pattern": "^[a-z][a-z0-9_]{0,47}$"
              },
              "label": {
-              "type": "string",
-              "minLength": 1,
-              "maxLength": 80
+              "anyOf": [
+               {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 80
+               },
+               {
+                "type": "object",
+                "properties": {
+                 "en": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 80
+                 }
+                },
+                "required": [
+                 "en"
+                ],
+                "additionalProperties": {
+                 "type": "string",
+                 "minLength": 1,
+                 "maxLength": 80
+                }
+               }
+              ]
              },
              "help": {
-              "type": "string",
-              "minLength": 1,
-              "maxLength": 280
+              "anyOf": [
+               {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 280
+               },
+               {
+                "type": "object",
+                "properties": {
+                 "en": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 280
+                 }
+                },
+                "required": [
+                 "en"
+                ],
+                "additionalProperties": {
+                 "type": "string",
+                 "minLength": 1,
+                 "maxLength": 280
+                }
+               }
+              ]
              },
              "required": {
               "default": false,
@@ -5149,14 +5677,58 @@
               "pattern": "^[a-z][a-z0-9_]{0,47}$"
              },
              "label": {
-              "type": "string",
-              "minLength": 1,
-              "maxLength": 80
+              "anyOf": [
+               {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 80
+               },
+               {
+                "type": "object",
+                "properties": {
+                 "en": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 80
+                 }
+                },
+                "required": [
+                 "en"
+                ],
+                "additionalProperties": {
+                 "type": "string",
+                 "minLength": 1,
+                 "maxLength": 80
+                }
+               }
+              ]
              },
              "help": {
-              "type": "string",
-              "minLength": 1,
-              "maxLength": 280
+              "anyOf": [
+               {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 280
+               },
+               {
+                "type": "object",
+                "properties": {
+                 "en": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 280
+                 }
+                },
+                "required": [
+                 "en"
+                ],
+                "additionalProperties": {
+                 "type": "string",
+                 "minLength": 1,
+                 "maxLength": 280
+                }
+               }
+              ]
              },
              "required": {
               "default": false,
@@ -5193,14 +5765,58 @@
               "pattern": "^[a-z][a-z0-9_]{0,47}$"
              },
              "label": {
-              "type": "string",
-              "minLength": 1,
-              "maxLength": 80
+              "anyOf": [
+               {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 80
+               },
+               {
+                "type": "object",
+                "properties": {
+                 "en": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 80
+                 }
+                },
+                "required": [
+                 "en"
+                ],
+                "additionalProperties": {
+                 "type": "string",
+                 "minLength": 1,
+                 "maxLength": 80
+                }
+               }
+              ]
              },
              "help": {
-              "type": "string",
-              "minLength": 1,
-              "maxLength": 280
+              "anyOf": [
+               {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 280
+               },
+               {
+                "type": "object",
+                "properties": {
+                 "en": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 280
+                 }
+                },
+                "required": [
+                 "en"
+                ],
+                "additionalProperties": {
+                 "type": "string",
+                 "minLength": 1,
+                 "maxLength": 280
+                }
+               }
+              ]
              },
              "required": {
               "default": false,
@@ -5233,14 +5849,58 @@
               "pattern": "^[a-z][a-z0-9_]{0,47}$"
              },
              "label": {
-              "type": "string",
-              "minLength": 1,
-              "maxLength": 80
+              "anyOf": [
+               {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 80
+               },
+               {
+                "type": "object",
+                "properties": {
+                 "en": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 80
+                 }
+                },
+                "required": [
+                 "en"
+                ],
+                "additionalProperties": {
+                 "type": "string",
+                 "minLength": 1,
+                 "maxLength": 80
+                }
+               }
+              ]
              },
              "help": {
-              "type": "string",
-              "minLength": 1,
-              "maxLength": 280
+              "anyOf": [
+               {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 280
+               },
+               {
+                "type": "object",
+                "properties": {
+                 "en": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 280
+                 }
+                },
+                "required": [
+                 "en"
+                ],
+                "additionalProperties": {
+                 "type": "string",
+                 "minLength": 1,
+                 "maxLength": 280
+                }
+               }
+              ]
              },
              "required": {
               "default": false,
@@ -5283,14 +5943,58 @@
               "pattern": "^[a-z][a-z0-9_]{0,47}$"
              },
              "label": {
-              "type": "string",
-              "minLength": 1,
-              "maxLength": 80
+              "anyOf": [
+               {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 80
+               },
+               {
+                "type": "object",
+                "properties": {
+                 "en": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 80
+                 }
+                },
+                "required": [
+                 "en"
+                ],
+                "additionalProperties": {
+                 "type": "string",
+                 "minLength": 1,
+                 "maxLength": 80
+                }
+               }
+              ]
              },
              "help": {
-              "type": "string",
-              "minLength": 1,
-              "maxLength": 280
+              "anyOf": [
+               {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 280
+               },
+               {
+                "type": "object",
+                "properties": {
+                 "en": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 280
+                 }
+                },
+                "required": [
+                 "en"
+                ],
+                "additionalProperties": {
+                 "type": "string",
+                 "minLength": 1,
+                 "maxLength": 280
+                }
+               }
+              ]
              },
              "required": {
               "default": false,
@@ -5323,14 +6027,58 @@
               "pattern": "^[a-z][a-z0-9_]{0,47}$"
              },
              "label": {
-              "type": "string",
-              "minLength": 1,
-              "maxLength": 80
+              "anyOf": [
+               {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 80
+               },
+               {
+                "type": "object",
+                "properties": {
+                 "en": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 80
+                 }
+                },
+                "required": [
+                 "en"
+                ],
+                "additionalProperties": {
+                 "type": "string",
+                 "minLength": 1,
+                 "maxLength": 80
+                }
+               }
+              ]
              },
              "help": {
-              "type": "string",
-              "minLength": 1,
-              "maxLength": 280
+              "anyOf": [
+               {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 280
+               },
+               {
+                "type": "object",
+                "properties": {
+                 "en": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 280
+                 }
+                },
+                "required": [
+                 "en"
+                ],
+                "additionalProperties": {
+                 "type": "string",
+                 "minLength": 1,
+                 "maxLength": 280
+                }
+               }
+              ]
              },
              "required": {
               "default": false,
@@ -5368,14 +6116,58 @@
               "pattern": "^[a-z][a-z0-9_]{0,47}$"
              },
              "label": {
-              "type": "string",
-              "minLength": 1,
-              "maxLength": 80
+              "anyOf": [
+               {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 80
+               },
+               {
+                "type": "object",
+                "properties": {
+                 "en": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 80
+                 }
+                },
+                "required": [
+                 "en"
+                ],
+                "additionalProperties": {
+                 "type": "string",
+                 "minLength": 1,
+                 "maxLength": 80
+                }
+               }
+              ]
              },
              "help": {
-              "type": "string",
-              "minLength": 1,
-              "maxLength": 280
+              "anyOf": [
+               {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 280
+               },
+               {
+                "type": "object",
+                "properties": {
+                 "en": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 280
+                 }
+                },
+                "required": [
+                 "en"
+                ],
+                "additionalProperties": {
+                 "type": "string",
+                 "minLength": 1,
+                 "maxLength": 280
+                }
+               }
+              ]
              },
              "required": {
               "default": false,
@@ -5406,14 +6198,58 @@
                    "pattern": "^[a-z][a-z0-9_]{0,47}$"
                   },
                   "label": {
-                   "type": "string",
-                   "minLength": 1,
-                   "maxLength": 80
+                   "anyOf": [
+                    {
+                     "type": "string",
+                     "minLength": 1,
+                     "maxLength": 80
+                    },
+                    {
+                     "type": "object",
+                     "properties": {
+                      "en": {
+                       "type": "string",
+                       "minLength": 1,
+                       "maxLength": 80
+                      }
+                     },
+                     "required": [
+                      "en"
+                     ],
+                     "additionalProperties": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 80
+                     }
+                    }
+                   ]
                   },
                   "help": {
-                   "type": "string",
-                   "minLength": 1,
-                   "maxLength": 280
+                   "anyOf": [
+                    {
+                     "type": "string",
+                     "minLength": 1,
+                     "maxLength": 280
+                    },
+                    {
+                     "type": "object",
+                     "properties": {
+                      "en": {
+                       "type": "string",
+                       "minLength": 1,
+                       "maxLength": 280
+                      }
+                     },
+                     "required": [
+                      "en"
+                     ],
+                     "additionalProperties": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 280
+                     }
+                    }
+                   ]
                   },
                   "required": {
                    "default": false,
@@ -5431,8 +6267,30 @@
                    "const": "text"
                   },
                   "default": {
-                   "type": "string",
-                   "maxLength": 500
+                   "anyOf": [
+                    {
+                     "type": "string",
+                     "maxLength": 500
+                    },
+                    {
+                     "type": "object",
+                     "properties": {
+                      "en": {
+                       "type": "string",
+                       "minLength": 1,
+                       "maxLength": 500
+                      }
+                     },
+                     "required": [
+                      "en"
+                     ],
+                     "additionalProperties": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 500
+                     }
+                    }
+                   ]
                   },
                   "maxLength": {
                    "default": 200,
@@ -5459,14 +6317,58 @@
                    "pattern": "^[a-z][a-z0-9_]{0,47}$"
                   },
                   "label": {
-                   "type": "string",
-                   "minLength": 1,
-                   "maxLength": 80
+                   "anyOf": [
+                    {
+                     "type": "string",
+                     "minLength": 1,
+                     "maxLength": 80
+                    },
+                    {
+                     "type": "object",
+                     "properties": {
+                      "en": {
+                       "type": "string",
+                       "minLength": 1,
+                       "maxLength": 80
+                      }
+                     },
+                     "required": [
+                      "en"
+                     ],
+                     "additionalProperties": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 80
+                     }
+                    }
+                   ]
                   },
                   "help": {
-                   "type": "string",
-                   "minLength": 1,
-                   "maxLength": 280
+                   "anyOf": [
+                    {
+                     "type": "string",
+                     "minLength": 1,
+                     "maxLength": 280
+                    },
+                    {
+                     "type": "object",
+                     "properties": {
+                      "en": {
+                       "type": "string",
+                       "minLength": 1,
+                       "maxLength": 280
+                      }
+                     },
+                     "required": [
+                      "en"
+                     ],
+                     "additionalProperties": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 280
+                     }
+                    }
+                   ]
                   },
                   "required": {
                    "default": false,
@@ -5484,8 +6386,30 @@
                    "const": "textarea"
                   },
                   "default": {
-                   "type": "string",
-                   "maxLength": 5000
+                   "anyOf": [
+                    {
+                     "type": "string",
+                     "maxLength": 5000
+                    },
+                    {
+                     "type": "object",
+                     "properties": {
+                      "en": {
+                       "type": "string",
+                       "minLength": 1,
+                       "maxLength": 5000
+                      }
+                     },
+                     "required": [
+                      "en"
+                     ],
+                     "additionalProperties": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 5000
+                     }
+                    }
+                   ]
                   },
                   "maxLength": {
                    "default": 2000,
@@ -5512,14 +6436,58 @@
                    "pattern": "^[a-z][a-z0-9_]{0,47}$"
                   },
                   "label": {
-                   "type": "string",
-                   "minLength": 1,
-                   "maxLength": 80
+                   "anyOf": [
+                    {
+                     "type": "string",
+                     "minLength": 1,
+                     "maxLength": 80
+                    },
+                    {
+                     "type": "object",
+                     "properties": {
+                      "en": {
+                       "type": "string",
+                       "minLength": 1,
+                       "maxLength": 80
+                      }
+                     },
+                     "required": [
+                      "en"
+                     ],
+                     "additionalProperties": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 80
+                     }
+                    }
+                   ]
                   },
                   "help": {
-                   "type": "string",
-                   "minLength": 1,
-                   "maxLength": 280
+                   "anyOf": [
+                    {
+                     "type": "string",
+                     "minLength": 1,
+                     "maxLength": 280
+                    },
+                    {
+                     "type": "object",
+                     "properties": {
+                      "en": {
+                       "type": "string",
+                       "minLength": 1,
+                       "maxLength": 280
+                      }
+                     },
+                     "required": [
+                      "en"
+                     ],
+                     "additionalProperties": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 280
+                     }
+                    }
+                   ]
                   },
                   "required": {
                    "default": false,
@@ -5565,14 +6533,58 @@
                    "pattern": "^[a-z][a-z0-9_]{0,47}$"
                   },
                   "label": {
-                   "type": "string",
-                   "minLength": 1,
-                   "maxLength": 80
+                   "anyOf": [
+                    {
+                     "type": "string",
+                     "minLength": 1,
+                     "maxLength": 80
+                    },
+                    {
+                     "type": "object",
+                     "properties": {
+                      "en": {
+                       "type": "string",
+                       "minLength": 1,
+                       "maxLength": 80
+                      }
+                     },
+                     "required": [
+                      "en"
+                     ],
+                     "additionalProperties": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 80
+                     }
+                    }
+                   ]
                   },
                   "help": {
-                   "type": "string",
-                   "minLength": 1,
-                   "maxLength": 280
+                   "anyOf": [
+                    {
+                     "type": "string",
+                     "minLength": 1,
+                     "maxLength": 280
+                    },
+                    {
+                     "type": "object",
+                     "properties": {
+                      "en": {
+                       "type": "string",
+                       "minLength": 1,
+                       "maxLength": 280
+                      }
+                     },
+                     "required": [
+                      "en"
+                     ],
+                     "additionalProperties": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 280
+                     }
+                    }
+                   ]
                   },
                   "required": {
                    "default": false,
@@ -5609,14 +6621,58 @@
                    "pattern": "^[a-z][a-z0-9_]{0,47}$"
                   },
                   "label": {
-                   "type": "string",
-                   "minLength": 1,
-                   "maxLength": 80
+                   "anyOf": [
+                    {
+                     "type": "string",
+                     "minLength": 1,
+                     "maxLength": 80
+                    },
+                    {
+                     "type": "object",
+                     "properties": {
+                      "en": {
+                       "type": "string",
+                       "minLength": 1,
+                       "maxLength": 80
+                      }
+                     },
+                     "required": [
+                      "en"
+                     ],
+                     "additionalProperties": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 80
+                     }
+                    }
+                   ]
                   },
                   "help": {
-                   "type": "string",
-                   "minLength": 1,
-                   "maxLength": 280
+                   "anyOf": [
+                    {
+                     "type": "string",
+                     "minLength": 1,
+                     "maxLength": 280
+                    },
+                    {
+                     "type": "object",
+                     "properties": {
+                      "en": {
+                       "type": "string",
+                       "minLength": 1,
+                       "maxLength": 280
+                      }
+                     },
+                     "required": [
+                      "en"
+                     ],
+                     "additionalProperties": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 280
+                     }
+                    }
+                   ]
                   },
                   "required": {
                    "default": false,
@@ -5646,9 +6702,31 @@
                       "maxLength": 64
                      },
                      "label": {
-                      "type": "string",
-                      "minLength": 1,
-                      "maxLength": 80
+                      "anyOf": [
+                       {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 80
+                       },
+                       {
+                        "type": "object",
+                        "properties": {
+                         "en": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 80
+                         }
+                        },
+                        "required": [
+                         "en"
+                        ],
+                        "additionalProperties": {
+                         "type": "string",
+                         "minLength": 1,
+                         "maxLength": 80
+                        }
+                       }
+                      ]
                      }
                     },
                     "required": [
@@ -5678,14 +6756,58 @@
                    "pattern": "^[a-z][a-z0-9_]{0,47}$"
                   },
                   "label": {
-                   "type": "string",
-                   "minLength": 1,
-                   "maxLength": 80
+                   "anyOf": [
+                    {
+                     "type": "string",
+                     "minLength": 1,
+                     "maxLength": 80
+                    },
+                    {
+                     "type": "object",
+                     "properties": {
+                      "en": {
+                       "type": "string",
+                       "minLength": 1,
+                       "maxLength": 80
+                      }
+                     },
+                     "required": [
+                      "en"
+                     ],
+                     "additionalProperties": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 80
+                     }
+                    }
+                   ]
                   },
                   "help": {
-                   "type": "string",
-                   "minLength": 1,
-                   "maxLength": 280
+                   "anyOf": [
+                    {
+                     "type": "string",
+                     "minLength": 1,
+                     "maxLength": 280
+                    },
+                    {
+                     "type": "object",
+                     "properties": {
+                      "en": {
+                       "type": "string",
+                       "minLength": 1,
+                       "maxLength": 280
+                      }
+                     },
+                     "required": [
+                      "en"
+                     ],
+                     "additionalProperties": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 280
+                     }
+                    }
+                   ]
                   },
                   "required": {
                    "default": false,
@@ -5725,14 +6847,58 @@
                    "pattern": "^[a-z][a-z0-9_]{0,47}$"
                   },
                   "label": {
-                   "type": "string",
-                   "minLength": 1,
-                   "maxLength": 80
+                   "anyOf": [
+                    {
+                     "type": "string",
+                     "minLength": 1,
+                     "maxLength": 80
+                    },
+                    {
+                     "type": "object",
+                     "properties": {
+                      "en": {
+                       "type": "string",
+                       "minLength": 1,
+                       "maxLength": 80
+                      }
+                     },
+                     "required": [
+                      "en"
+                     ],
+                     "additionalProperties": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 80
+                     }
+                    }
+                   ]
                   },
                   "help": {
-                   "type": "string",
-                   "minLength": 1,
-                   "maxLength": 280
+                   "anyOf": [
+                    {
+                     "type": "string",
+                     "minLength": 1,
+                     "maxLength": 280
+                    },
+                    {
+                     "type": "object",
+                     "properties": {
+                      "en": {
+                       "type": "string",
+                       "minLength": 1,
+                       "maxLength": 280
+                      }
+                     },
+                     "required": [
+                      "en"
+                     ],
+                     "additionalProperties": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 280
+                     }
+                    }
+                   ]
                   },
                   "required": {
                    "default": false,
@@ -5769,14 +6935,58 @@
                    "pattern": "^[a-z][a-z0-9_]{0,47}$"
                   },
                   "label": {
-                   "type": "string",
-                   "minLength": 1,
-                   "maxLength": 80
+                   "anyOf": [
+                    {
+                     "type": "string",
+                     "minLength": 1,
+                     "maxLength": 80
+                    },
+                    {
+                     "type": "object",
+                     "properties": {
+                      "en": {
+                       "type": "string",
+                       "minLength": 1,
+                       "maxLength": 80
+                      }
+                     },
+                     "required": [
+                      "en"
+                     ],
+                     "additionalProperties": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 80
+                     }
+                    }
+                   ]
                   },
                   "help": {
-                   "type": "string",
-                   "minLength": 1,
-                   "maxLength": 280
+                   "anyOf": [
+                    {
+                     "type": "string",
+                     "minLength": 1,
+                     "maxLength": 280
+                    },
+                    {
+                     "type": "object",
+                     "properties": {
+                      "en": {
+                       "type": "string",
+                       "minLength": 1,
+                       "maxLength": 280
+                      }
+                     },
+                     "required": [
+                      "en"
+                     ],
+                     "additionalProperties": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 280
+                     }
+                    }
+                   ]
                   },
                   "required": {
                    "default": false,
@@ -5809,14 +7019,58 @@
                    "pattern": "^[a-z][a-z0-9_]{0,47}$"
                   },
                   "label": {
-                   "type": "string",
-                   "minLength": 1,
-                   "maxLength": 80
+                   "anyOf": [
+                    {
+                     "type": "string",
+                     "minLength": 1,
+                     "maxLength": 80
+                    },
+                    {
+                     "type": "object",
+                     "properties": {
+                      "en": {
+                       "type": "string",
+                       "minLength": 1,
+                       "maxLength": 80
+                      }
+                     },
+                     "required": [
+                      "en"
+                     ],
+                     "additionalProperties": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 80
+                     }
+                    }
+                   ]
                   },
                   "help": {
-                   "type": "string",
-                   "minLength": 1,
-                   "maxLength": 280
+                   "anyOf": [
+                    {
+                     "type": "string",
+                     "minLength": 1,
+                     "maxLength": 280
+                    },
+                    {
+                     "type": "object",
+                     "properties": {
+                      "en": {
+                       "type": "string",
+                       "minLength": 1,
+                       "maxLength": 280
+                      }
+                     },
+                     "required": [
+                      "en"
+                     ],
+                     "additionalProperties": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 280
+                     }
+                    }
+                   ]
                   },
                   "required": {
                    "default": false,
@@ -5850,9 +7104,31 @@
               }
              },
              "itemLabel": {
-              "type": "string",
-              "minLength": 1,
-              "maxLength": 80
+              "anyOf": [
+               {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 80
+               },
+               {
+                "type": "object",
+                "properties": {
+                 "en": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 80
+                 }
+                },
+                "required": [
+                 "en"
+                ],
+                "additionalProperties": {
+                 "type": "string",
+                 "minLength": 1,
+                 "maxLength": 80
+                }
+               }
+              ]
              },
              "min": {
               "default": 0,
@@ -6390,14 +7666,58 @@
          "pattern": "^[a-z][a-z0-9_]{0,47}$"
         },
         "name": {
-         "type": "string",
-         "minLength": 1,
-         "maxLength": 80
+         "anyOf": [
+          {
+           "type": "string",
+           "minLength": 1,
+           "maxLength": 80
+          },
+          {
+           "type": "object",
+           "properties": {
+            "en": {
+             "type": "string",
+             "minLength": 1,
+             "maxLength": 80
+            }
+           },
+           "required": [
+            "en"
+           ],
+           "additionalProperties": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80
+           }
+          }
+         ]
         },
         "description": {
-         "type": "string",
-         "minLength": 1,
-         "maxLength": 500
+         "anyOf": [
+          {
+           "type": "string",
+           "minLength": 1,
+           "maxLength": 500
+          },
+          {
+           "type": "object",
+           "properties": {
+            "en": {
+             "type": "string",
+             "minLength": 1,
+             "maxLength": 500
+            }
+           },
+           "required": [
+            "en"
+           ],
+           "additionalProperties": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 500
+           }
+          }
+         ]
         },
         "targets": {
          "minItems": 1,
@@ -6431,14 +7751,58 @@
               "pattern": "^[a-z][a-z0-9_]{0,47}$"
              },
              "label": {
-              "type": "string",
-              "minLength": 1,
-              "maxLength": 80
+              "anyOf": [
+               {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 80
+               },
+               {
+                "type": "object",
+                "properties": {
+                 "en": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 80
+                 }
+                },
+                "required": [
+                 "en"
+                ],
+                "additionalProperties": {
+                 "type": "string",
+                 "minLength": 1,
+                 "maxLength": 80
+                }
+               }
+              ]
              },
              "help": {
-              "type": "string",
-              "minLength": 1,
-              "maxLength": 280
+              "anyOf": [
+               {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 280
+               },
+               {
+                "type": "object",
+                "properties": {
+                 "en": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 280
+                 }
+                },
+                "required": [
+                 "en"
+                ],
+                "additionalProperties": {
+                 "type": "string",
+                 "minLength": 1,
+                 "maxLength": 280
+                }
+               }
+              ]
              },
              "required": {
               "default": false,
@@ -6456,8 +7820,30 @@
               "const": "text"
              },
              "default": {
-              "type": "string",
-              "maxLength": 500
+              "anyOf": [
+               {
+                "type": "string",
+                "maxLength": 500
+               },
+               {
+                "type": "object",
+                "properties": {
+                 "en": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 500
+                 }
+                },
+                "required": [
+                 "en"
+                ],
+                "additionalProperties": {
+                 "type": "string",
+                 "minLength": 1,
+                 "maxLength": 500
+                }
+               }
+              ]
              },
              "maxLength": {
               "default": 200,
@@ -6484,14 +7870,58 @@
               "pattern": "^[a-z][a-z0-9_]{0,47}$"
              },
              "label": {
-              "type": "string",
-              "minLength": 1,
-              "maxLength": 80
+              "anyOf": [
+               {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 80
+               },
+               {
+                "type": "object",
+                "properties": {
+                 "en": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 80
+                 }
+                },
+                "required": [
+                 "en"
+                ],
+                "additionalProperties": {
+                 "type": "string",
+                 "minLength": 1,
+                 "maxLength": 80
+                }
+               }
+              ]
              },
              "help": {
-              "type": "string",
-              "minLength": 1,
-              "maxLength": 280
+              "anyOf": [
+               {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 280
+               },
+               {
+                "type": "object",
+                "properties": {
+                 "en": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 280
+                 }
+                },
+                "required": [
+                 "en"
+                ],
+                "additionalProperties": {
+                 "type": "string",
+                 "minLength": 1,
+                 "maxLength": 280
+                }
+               }
+              ]
              },
              "required": {
               "default": false,
@@ -6509,8 +7939,30 @@
               "const": "textarea"
              },
              "default": {
-              "type": "string",
-              "maxLength": 5000
+              "anyOf": [
+               {
+                "type": "string",
+                "maxLength": 5000
+               },
+               {
+                "type": "object",
+                "properties": {
+                 "en": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 5000
+                 }
+                },
+                "required": [
+                 "en"
+                ],
+                "additionalProperties": {
+                 "type": "string",
+                 "minLength": 1,
+                 "maxLength": 5000
+                }
+               }
+              ]
              },
              "maxLength": {
               "default": 2000,
@@ -6537,14 +7989,58 @@
               "pattern": "^[a-z][a-z0-9_]{0,47}$"
              },
              "label": {
-              "type": "string",
-              "minLength": 1,
-              "maxLength": 80
+              "anyOf": [
+               {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 80
+               },
+               {
+                "type": "object",
+                "properties": {
+                 "en": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 80
+                 }
+                },
+                "required": [
+                 "en"
+                ],
+                "additionalProperties": {
+                 "type": "string",
+                 "minLength": 1,
+                 "maxLength": 80
+                }
+               }
+              ]
              },
              "help": {
-              "type": "string",
-              "minLength": 1,
-              "maxLength": 280
+              "anyOf": [
+               {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 280
+               },
+               {
+                "type": "object",
+                "properties": {
+                 "en": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 280
+                 }
+                },
+                "required": [
+                 "en"
+                ],
+                "additionalProperties": {
+                 "type": "string",
+                 "minLength": 1,
+                 "maxLength": 280
+                }
+               }
+              ]
              },
              "required": {
               "default": false,
@@ -6590,14 +8086,58 @@
               "pattern": "^[a-z][a-z0-9_]{0,47}$"
              },
              "label": {
-              "type": "string",
-              "minLength": 1,
-              "maxLength": 80
+              "anyOf": [
+               {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 80
+               },
+               {
+                "type": "object",
+                "properties": {
+                 "en": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 80
+                 }
+                },
+                "required": [
+                 "en"
+                ],
+                "additionalProperties": {
+                 "type": "string",
+                 "minLength": 1,
+                 "maxLength": 80
+                }
+               }
+              ]
              },
              "help": {
-              "type": "string",
-              "minLength": 1,
-              "maxLength": 280
+              "anyOf": [
+               {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 280
+               },
+               {
+                "type": "object",
+                "properties": {
+                 "en": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 280
+                 }
+                },
+                "required": [
+                 "en"
+                ],
+                "additionalProperties": {
+                 "type": "string",
+                 "minLength": 1,
+                 "maxLength": 280
+                }
+               }
+              ]
              },
              "required": {
               "default": false,
@@ -6634,14 +8174,58 @@
               "pattern": "^[a-z][a-z0-9_]{0,47}$"
              },
              "label": {
-              "type": "string",
-              "minLength": 1,
-              "maxLength": 80
+              "anyOf": [
+               {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 80
+               },
+               {
+                "type": "object",
+                "properties": {
+                 "en": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 80
+                 }
+                },
+                "required": [
+                 "en"
+                ],
+                "additionalProperties": {
+                 "type": "string",
+                 "minLength": 1,
+                 "maxLength": 80
+                }
+               }
+              ]
              },
              "help": {
-              "type": "string",
-              "minLength": 1,
-              "maxLength": 280
+              "anyOf": [
+               {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 280
+               },
+               {
+                "type": "object",
+                "properties": {
+                 "en": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 280
+                 }
+                },
+                "required": [
+                 "en"
+                ],
+                "additionalProperties": {
+                 "type": "string",
+                 "minLength": 1,
+                 "maxLength": 280
+                }
+               }
+              ]
              },
              "required": {
               "default": false,
@@ -6671,9 +8255,31 @@
                  "maxLength": 64
                 },
                 "label": {
-                 "type": "string",
-                 "minLength": 1,
-                 "maxLength": 80
+                 "anyOf": [
+                  {
+                   "type": "string",
+                   "minLength": 1,
+                   "maxLength": 80
+                  },
+                  {
+                   "type": "object",
+                   "properties": {
+                    "en": {
+                     "type": "string",
+                     "minLength": 1,
+                     "maxLength": 80
+                    }
+                   },
+                   "required": [
+                    "en"
+                   ],
+                   "additionalProperties": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 80
+                   }
+                  }
+                 ]
                 }
                },
                "required": [
@@ -6703,14 +8309,58 @@
               "pattern": "^[a-z][a-z0-9_]{0,47}$"
              },
              "label": {
-              "type": "string",
-              "minLength": 1,
-              "maxLength": 80
+              "anyOf": [
+               {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 80
+               },
+               {
+                "type": "object",
+                "properties": {
+                 "en": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 80
+                 }
+                },
+                "required": [
+                 "en"
+                ],
+                "additionalProperties": {
+                 "type": "string",
+                 "minLength": 1,
+                 "maxLength": 80
+                }
+               }
+              ]
              },
              "help": {
-              "type": "string",
-              "minLength": 1,
-              "maxLength": 280
+              "anyOf": [
+               {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 280
+               },
+               {
+                "type": "object",
+                "properties": {
+                 "en": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 280
+                 }
+                },
+                "required": [
+                 "en"
+                ],
+                "additionalProperties": {
+                 "type": "string",
+                 "minLength": 1,
+                 "maxLength": 280
+                }
+               }
+              ]
              },
              "required": {
               "default": false,
@@ -6740,9 +8390,31 @@
                  "maxLength": 64
                 },
                 "label": {
-                 "type": "string",
-                 "minLength": 1,
-                 "maxLength": 80
+                 "anyOf": [
+                  {
+                   "type": "string",
+                   "minLength": 1,
+                   "maxLength": 80
+                  },
+                  {
+                   "type": "object",
+                   "properties": {
+                    "en": {
+                     "type": "string",
+                     "minLength": 1,
+                     "maxLength": 80
+                    }
+                   },
+                   "required": [
+                    "en"
+                   ],
+                   "additionalProperties": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 80
+                   }
+                  }
+                 ]
                 }
                },
                "required": [
@@ -6775,14 +8447,58 @@
               "pattern": "^[a-z][a-z0-9_]{0,47}$"
              },
              "label": {
-              "type": "string",
-              "minLength": 1,
-              "maxLength": 80
+              "anyOf": [
+               {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 80
+               },
+               {
+                "type": "object",
+                "properties": {
+                 "en": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 80
+                 }
+                },
+                "required": [
+                 "en"
+                ],
+                "additionalProperties": {
+                 "type": "string",
+                 "minLength": 1,
+                 "maxLength": 80
+                }
+               }
+              ]
              },
              "help": {
-              "type": "string",
-              "minLength": 1,
-              "maxLength": 280
+              "anyOf": [
+               {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 280
+               },
+               {
+                "type": "object",
+                "properties": {
+                 "en": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 280
+                 }
+                },
+                "required": [
+                 "en"
+                ],
+                "additionalProperties": {
+                 "type": "string",
+                 "minLength": 1,
+                 "maxLength": 280
+                }
+               }
+              ]
              },
              "required": {
               "default": false,
@@ -6815,14 +8531,58 @@
               "pattern": "^[a-z][a-z0-9_]{0,47}$"
              },
              "label": {
-              "type": "string",
-              "minLength": 1,
-              "maxLength": 80
+              "anyOf": [
+               {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 80
+               },
+               {
+                "type": "object",
+                "properties": {
+                 "en": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 80
+                 }
+                },
+                "required": [
+                 "en"
+                ],
+                "additionalProperties": {
+                 "type": "string",
+                 "minLength": 1,
+                 "maxLength": 80
+                }
+               }
+              ]
              },
              "help": {
-              "type": "string",
-              "minLength": 1,
-              "maxLength": 280
+              "anyOf": [
+               {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 280
+               },
+               {
+                "type": "object",
+                "properties": {
+                 "en": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 280
+                 }
+                },
+                "required": [
+                 "en"
+                ],
+                "additionalProperties": {
+                 "type": "string",
+                 "minLength": 1,
+                 "maxLength": 280
+                }
+               }
+              ]
              },
              "required": {
               "default": false,
@@ -6862,14 +8622,58 @@
               "pattern": "^[a-z][a-z0-9_]{0,47}$"
              },
              "label": {
-              "type": "string",
-              "minLength": 1,
-              "maxLength": 80
+              "anyOf": [
+               {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 80
+               },
+               {
+                "type": "object",
+                "properties": {
+                 "en": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 80
+                 }
+                },
+                "required": [
+                 "en"
+                ],
+                "additionalProperties": {
+                 "type": "string",
+                 "minLength": 1,
+                 "maxLength": 80
+                }
+               }
+              ]
              },
              "help": {
-              "type": "string",
-              "minLength": 1,
-              "maxLength": 280
+              "anyOf": [
+               {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 280
+               },
+               {
+                "type": "object",
+                "properties": {
+                 "en": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 280
+                 }
+                },
+                "required": [
+                 "en"
+                ],
+                "additionalProperties": {
+                 "type": "string",
+                 "minLength": 1,
+                 "maxLength": 280
+                }
+               }
+              ]
              },
              "required": {
               "default": false,
@@ -6907,14 +8711,58 @@
               "pattern": "^[a-z][a-z0-9_]{0,47}$"
              },
              "label": {
-              "type": "string",
-              "minLength": 1,
-              "maxLength": 80
+              "anyOf": [
+               {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 80
+               },
+               {
+                "type": "object",
+                "properties": {
+                 "en": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 80
+                 }
+                },
+                "required": [
+                 "en"
+                ],
+                "additionalProperties": {
+                 "type": "string",
+                 "minLength": 1,
+                 "maxLength": 80
+                }
+               }
+              ]
              },
              "help": {
-              "type": "string",
-              "minLength": 1,
-              "maxLength": 280
+              "anyOf": [
+               {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 280
+               },
+               {
+                "type": "object",
+                "properties": {
+                 "en": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 280
+                 }
+                },
+                "required": [
+                 "en"
+                ],
+                "additionalProperties": {
+                 "type": "string",
+                 "minLength": 1,
+                 "maxLength": 280
+                }
+               }
+              ]
              },
              "required": {
               "default": false,
@@ -6951,14 +8799,58 @@
               "pattern": "^[a-z][a-z0-9_]{0,47}$"
              },
              "label": {
-              "type": "string",
-              "minLength": 1,
-              "maxLength": 80
+              "anyOf": [
+               {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 80
+               },
+               {
+                "type": "object",
+                "properties": {
+                 "en": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 80
+                 }
+                },
+                "required": [
+                 "en"
+                ],
+                "additionalProperties": {
+                 "type": "string",
+                 "minLength": 1,
+                 "maxLength": 80
+                }
+               }
+              ]
              },
              "help": {
-              "type": "string",
-              "minLength": 1,
-              "maxLength": 280
+              "anyOf": [
+               {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 280
+               },
+               {
+                "type": "object",
+                "properties": {
+                 "en": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 280
+                 }
+                },
+                "required": [
+                 "en"
+                ],
+                "additionalProperties": {
+                 "type": "string",
+                 "minLength": 1,
+                 "maxLength": 280
+                }
+               }
+              ]
              },
              "required": {
               "default": false,
@@ -6991,14 +8883,58 @@
               "pattern": "^[a-z][a-z0-9_]{0,47}$"
              },
              "label": {
-              "type": "string",
-              "minLength": 1,
-              "maxLength": 80
+              "anyOf": [
+               {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 80
+               },
+               {
+                "type": "object",
+                "properties": {
+                 "en": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 80
+                 }
+                },
+                "required": [
+                 "en"
+                ],
+                "additionalProperties": {
+                 "type": "string",
+                 "minLength": 1,
+                 "maxLength": 80
+                }
+               }
+              ]
              },
              "help": {
-              "type": "string",
-              "minLength": 1,
-              "maxLength": 280
+              "anyOf": [
+               {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 280
+               },
+               {
+                "type": "object",
+                "properties": {
+                 "en": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 280
+                 }
+                },
+                "required": [
+                 "en"
+                ],
+                "additionalProperties": {
+                 "type": "string",
+                 "minLength": 1,
+                 "maxLength": 280
+                }
+               }
+              ]
              },
              "required": {
               "default": false,
@@ -7041,14 +8977,58 @@
               "pattern": "^[a-z][a-z0-9_]{0,47}$"
              },
              "label": {
-              "type": "string",
-              "minLength": 1,
-              "maxLength": 80
+              "anyOf": [
+               {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 80
+               },
+               {
+                "type": "object",
+                "properties": {
+                 "en": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 80
+                 }
+                },
+                "required": [
+                 "en"
+                ],
+                "additionalProperties": {
+                 "type": "string",
+                 "minLength": 1,
+                 "maxLength": 80
+                }
+               }
+              ]
              },
              "help": {
-              "type": "string",
-              "minLength": 1,
-              "maxLength": 280
+              "anyOf": [
+               {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 280
+               },
+               {
+                "type": "object",
+                "properties": {
+                 "en": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 280
+                 }
+                },
+                "required": [
+                 "en"
+                ],
+                "additionalProperties": {
+                 "type": "string",
+                 "minLength": 1,
+                 "maxLength": 280
+                }
+               }
+              ]
              },
              "required": {
               "default": false,
@@ -7081,14 +9061,58 @@
               "pattern": "^[a-z][a-z0-9_]{0,47}$"
              },
              "label": {
-              "type": "string",
-              "minLength": 1,
-              "maxLength": 80
+              "anyOf": [
+               {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 80
+               },
+               {
+                "type": "object",
+                "properties": {
+                 "en": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 80
+                 }
+                },
+                "required": [
+                 "en"
+                ],
+                "additionalProperties": {
+                 "type": "string",
+                 "minLength": 1,
+                 "maxLength": 80
+                }
+               }
+              ]
              },
              "help": {
-              "type": "string",
-              "minLength": 1,
-              "maxLength": 280
+              "anyOf": [
+               {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 280
+               },
+               {
+                "type": "object",
+                "properties": {
+                 "en": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 280
+                 }
+                },
+                "required": [
+                 "en"
+                ],
+                "additionalProperties": {
+                 "type": "string",
+                 "minLength": 1,
+                 "maxLength": 280
+                }
+               }
+              ]
              },
              "required": {
               "default": false,
@@ -7126,14 +9150,58 @@
               "pattern": "^[a-z][a-z0-9_]{0,47}$"
              },
              "label": {
-              "type": "string",
-              "minLength": 1,
-              "maxLength": 80
+              "anyOf": [
+               {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 80
+               },
+               {
+                "type": "object",
+                "properties": {
+                 "en": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 80
+                 }
+                },
+                "required": [
+                 "en"
+                ],
+                "additionalProperties": {
+                 "type": "string",
+                 "minLength": 1,
+                 "maxLength": 80
+                }
+               }
+              ]
              },
              "help": {
-              "type": "string",
-              "minLength": 1,
-              "maxLength": 280
+              "anyOf": [
+               {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 280
+               },
+               {
+                "type": "object",
+                "properties": {
+                 "en": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 280
+                 }
+                },
+                "required": [
+                 "en"
+                ],
+                "additionalProperties": {
+                 "type": "string",
+                 "minLength": 1,
+                 "maxLength": 280
+                }
+               }
+              ]
              },
              "required": {
               "default": false,
@@ -7164,14 +9232,58 @@
                    "pattern": "^[a-z][a-z0-9_]{0,47}$"
                   },
                   "label": {
-                   "type": "string",
-                   "minLength": 1,
-                   "maxLength": 80
+                   "anyOf": [
+                    {
+                     "type": "string",
+                     "minLength": 1,
+                     "maxLength": 80
+                    },
+                    {
+                     "type": "object",
+                     "properties": {
+                      "en": {
+                       "type": "string",
+                       "minLength": 1,
+                       "maxLength": 80
+                      }
+                     },
+                     "required": [
+                      "en"
+                     ],
+                     "additionalProperties": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 80
+                     }
+                    }
+                   ]
                   },
                   "help": {
-                   "type": "string",
-                   "minLength": 1,
-                   "maxLength": 280
+                   "anyOf": [
+                    {
+                     "type": "string",
+                     "minLength": 1,
+                     "maxLength": 280
+                    },
+                    {
+                     "type": "object",
+                     "properties": {
+                      "en": {
+                       "type": "string",
+                       "minLength": 1,
+                       "maxLength": 280
+                      }
+                     },
+                     "required": [
+                      "en"
+                     ],
+                     "additionalProperties": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 280
+                     }
+                    }
+                   ]
                   },
                   "required": {
                    "default": false,
@@ -7189,8 +9301,30 @@
                    "const": "text"
                   },
                   "default": {
-                   "type": "string",
-                   "maxLength": 500
+                   "anyOf": [
+                    {
+                     "type": "string",
+                     "maxLength": 500
+                    },
+                    {
+                     "type": "object",
+                     "properties": {
+                      "en": {
+                       "type": "string",
+                       "minLength": 1,
+                       "maxLength": 500
+                      }
+                     },
+                     "required": [
+                      "en"
+                     ],
+                     "additionalProperties": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 500
+                     }
+                    }
+                   ]
                   },
                   "maxLength": {
                    "default": 200,
@@ -7217,14 +9351,58 @@
                    "pattern": "^[a-z][a-z0-9_]{0,47}$"
                   },
                   "label": {
-                   "type": "string",
-                   "minLength": 1,
-                   "maxLength": 80
+                   "anyOf": [
+                    {
+                     "type": "string",
+                     "minLength": 1,
+                     "maxLength": 80
+                    },
+                    {
+                     "type": "object",
+                     "properties": {
+                      "en": {
+                       "type": "string",
+                       "minLength": 1,
+                       "maxLength": 80
+                      }
+                     },
+                     "required": [
+                      "en"
+                     ],
+                     "additionalProperties": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 80
+                     }
+                    }
+                   ]
                   },
                   "help": {
-                   "type": "string",
-                   "minLength": 1,
-                   "maxLength": 280
+                   "anyOf": [
+                    {
+                     "type": "string",
+                     "minLength": 1,
+                     "maxLength": 280
+                    },
+                    {
+                     "type": "object",
+                     "properties": {
+                      "en": {
+                       "type": "string",
+                       "minLength": 1,
+                       "maxLength": 280
+                      }
+                     },
+                     "required": [
+                      "en"
+                     ],
+                     "additionalProperties": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 280
+                     }
+                    }
+                   ]
                   },
                   "required": {
                    "default": false,
@@ -7242,8 +9420,30 @@
                    "const": "textarea"
                   },
                   "default": {
-                   "type": "string",
-                   "maxLength": 5000
+                   "anyOf": [
+                    {
+                     "type": "string",
+                     "maxLength": 5000
+                    },
+                    {
+                     "type": "object",
+                     "properties": {
+                      "en": {
+                       "type": "string",
+                       "minLength": 1,
+                       "maxLength": 5000
+                      }
+                     },
+                     "required": [
+                      "en"
+                     ],
+                     "additionalProperties": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 5000
+                     }
+                    }
+                   ]
                   },
                   "maxLength": {
                    "default": 2000,
@@ -7270,14 +9470,58 @@
                    "pattern": "^[a-z][a-z0-9_]{0,47}$"
                   },
                   "label": {
-                   "type": "string",
-                   "minLength": 1,
-                   "maxLength": 80
+                   "anyOf": [
+                    {
+                     "type": "string",
+                     "minLength": 1,
+                     "maxLength": 80
+                    },
+                    {
+                     "type": "object",
+                     "properties": {
+                      "en": {
+                       "type": "string",
+                       "minLength": 1,
+                       "maxLength": 80
+                      }
+                     },
+                     "required": [
+                      "en"
+                     ],
+                     "additionalProperties": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 80
+                     }
+                    }
+                   ]
                   },
                   "help": {
-                   "type": "string",
-                   "minLength": 1,
-                   "maxLength": 280
+                   "anyOf": [
+                    {
+                     "type": "string",
+                     "minLength": 1,
+                     "maxLength": 280
+                    },
+                    {
+                     "type": "object",
+                     "properties": {
+                      "en": {
+                       "type": "string",
+                       "minLength": 1,
+                       "maxLength": 280
+                      }
+                     },
+                     "required": [
+                      "en"
+                     ],
+                     "additionalProperties": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 280
+                     }
+                    }
+                   ]
                   },
                   "required": {
                    "default": false,
@@ -7323,14 +9567,58 @@
                    "pattern": "^[a-z][a-z0-9_]{0,47}$"
                   },
                   "label": {
-                   "type": "string",
-                   "minLength": 1,
-                   "maxLength": 80
+                   "anyOf": [
+                    {
+                     "type": "string",
+                     "minLength": 1,
+                     "maxLength": 80
+                    },
+                    {
+                     "type": "object",
+                     "properties": {
+                      "en": {
+                       "type": "string",
+                       "minLength": 1,
+                       "maxLength": 80
+                      }
+                     },
+                     "required": [
+                      "en"
+                     ],
+                     "additionalProperties": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 80
+                     }
+                    }
+                   ]
                   },
                   "help": {
-                   "type": "string",
-                   "minLength": 1,
-                   "maxLength": 280
+                   "anyOf": [
+                    {
+                     "type": "string",
+                     "minLength": 1,
+                     "maxLength": 280
+                    },
+                    {
+                     "type": "object",
+                     "properties": {
+                      "en": {
+                       "type": "string",
+                       "minLength": 1,
+                       "maxLength": 280
+                      }
+                     },
+                     "required": [
+                      "en"
+                     ],
+                     "additionalProperties": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 280
+                     }
+                    }
+                   ]
                   },
                   "required": {
                    "default": false,
@@ -7367,14 +9655,58 @@
                    "pattern": "^[a-z][a-z0-9_]{0,47}$"
                   },
                   "label": {
-                   "type": "string",
-                   "minLength": 1,
-                   "maxLength": 80
+                   "anyOf": [
+                    {
+                     "type": "string",
+                     "minLength": 1,
+                     "maxLength": 80
+                    },
+                    {
+                     "type": "object",
+                     "properties": {
+                      "en": {
+                       "type": "string",
+                       "minLength": 1,
+                       "maxLength": 80
+                      }
+                     },
+                     "required": [
+                      "en"
+                     ],
+                     "additionalProperties": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 80
+                     }
+                    }
+                   ]
                   },
                   "help": {
-                   "type": "string",
-                   "minLength": 1,
-                   "maxLength": 280
+                   "anyOf": [
+                    {
+                     "type": "string",
+                     "minLength": 1,
+                     "maxLength": 280
+                    },
+                    {
+                     "type": "object",
+                     "properties": {
+                      "en": {
+                       "type": "string",
+                       "minLength": 1,
+                       "maxLength": 280
+                      }
+                     },
+                     "required": [
+                      "en"
+                     ],
+                     "additionalProperties": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 280
+                     }
+                    }
+                   ]
                   },
                   "required": {
                    "default": false,
@@ -7404,9 +9736,31 @@
                       "maxLength": 64
                      },
                      "label": {
-                      "type": "string",
-                      "minLength": 1,
-                      "maxLength": 80
+                      "anyOf": [
+                       {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 80
+                       },
+                       {
+                        "type": "object",
+                        "properties": {
+                         "en": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 80
+                         }
+                        },
+                        "required": [
+                         "en"
+                        ],
+                        "additionalProperties": {
+                         "type": "string",
+                         "minLength": 1,
+                         "maxLength": 80
+                        }
+                       }
+                      ]
                      }
                     },
                     "required": [
@@ -7436,14 +9790,58 @@
                    "pattern": "^[a-z][a-z0-9_]{0,47}$"
                   },
                   "label": {
-                   "type": "string",
-                   "minLength": 1,
-                   "maxLength": 80
+                   "anyOf": [
+                    {
+                     "type": "string",
+                     "minLength": 1,
+                     "maxLength": 80
+                    },
+                    {
+                     "type": "object",
+                     "properties": {
+                      "en": {
+                       "type": "string",
+                       "minLength": 1,
+                       "maxLength": 80
+                      }
+                     },
+                     "required": [
+                      "en"
+                     ],
+                     "additionalProperties": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 80
+                     }
+                    }
+                   ]
                   },
                   "help": {
-                   "type": "string",
-                   "minLength": 1,
-                   "maxLength": 280
+                   "anyOf": [
+                    {
+                     "type": "string",
+                     "minLength": 1,
+                     "maxLength": 280
+                    },
+                    {
+                     "type": "object",
+                     "properties": {
+                      "en": {
+                       "type": "string",
+                       "minLength": 1,
+                       "maxLength": 280
+                      }
+                     },
+                     "required": [
+                      "en"
+                     ],
+                     "additionalProperties": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 280
+                     }
+                    }
+                   ]
                   },
                   "required": {
                    "default": false,
@@ -7483,14 +9881,58 @@
                    "pattern": "^[a-z][a-z0-9_]{0,47}$"
                   },
                   "label": {
-                   "type": "string",
-                   "minLength": 1,
-                   "maxLength": 80
+                   "anyOf": [
+                    {
+                     "type": "string",
+                     "minLength": 1,
+                     "maxLength": 80
+                    },
+                    {
+                     "type": "object",
+                     "properties": {
+                      "en": {
+                       "type": "string",
+                       "minLength": 1,
+                       "maxLength": 80
+                      }
+                     },
+                     "required": [
+                      "en"
+                     ],
+                     "additionalProperties": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 80
+                     }
+                    }
+                   ]
                   },
                   "help": {
-                   "type": "string",
-                   "minLength": 1,
-                   "maxLength": 280
+                   "anyOf": [
+                    {
+                     "type": "string",
+                     "minLength": 1,
+                     "maxLength": 280
+                    },
+                    {
+                     "type": "object",
+                     "properties": {
+                      "en": {
+                       "type": "string",
+                       "minLength": 1,
+                       "maxLength": 280
+                      }
+                     },
+                     "required": [
+                      "en"
+                     ],
+                     "additionalProperties": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 280
+                     }
+                    }
+                   ]
                   },
                   "required": {
                    "default": false,
@@ -7527,14 +9969,58 @@
                    "pattern": "^[a-z][a-z0-9_]{0,47}$"
                   },
                   "label": {
-                   "type": "string",
-                   "minLength": 1,
-                   "maxLength": 80
+                   "anyOf": [
+                    {
+                     "type": "string",
+                     "minLength": 1,
+                     "maxLength": 80
+                    },
+                    {
+                     "type": "object",
+                     "properties": {
+                      "en": {
+                       "type": "string",
+                       "minLength": 1,
+                       "maxLength": 80
+                      }
+                     },
+                     "required": [
+                      "en"
+                     ],
+                     "additionalProperties": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 80
+                     }
+                    }
+                   ]
                   },
                   "help": {
-                   "type": "string",
-                   "minLength": 1,
-                   "maxLength": 280
+                   "anyOf": [
+                    {
+                     "type": "string",
+                     "minLength": 1,
+                     "maxLength": 280
+                    },
+                    {
+                     "type": "object",
+                     "properties": {
+                      "en": {
+                       "type": "string",
+                       "minLength": 1,
+                       "maxLength": 280
+                      }
+                     },
+                     "required": [
+                      "en"
+                     ],
+                     "additionalProperties": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 280
+                     }
+                    }
+                   ]
                   },
                   "required": {
                    "default": false,
@@ -7567,14 +10053,58 @@
                    "pattern": "^[a-z][a-z0-9_]{0,47}$"
                   },
                   "label": {
-                   "type": "string",
-                   "minLength": 1,
-                   "maxLength": 80
+                   "anyOf": [
+                    {
+                     "type": "string",
+                     "minLength": 1,
+                     "maxLength": 80
+                    },
+                    {
+                     "type": "object",
+                     "properties": {
+                      "en": {
+                       "type": "string",
+                       "minLength": 1,
+                       "maxLength": 80
+                      }
+                     },
+                     "required": [
+                      "en"
+                     ],
+                     "additionalProperties": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 80
+                     }
+                    }
+                   ]
                   },
                   "help": {
-                   "type": "string",
-                   "minLength": 1,
-                   "maxLength": 280
+                   "anyOf": [
+                    {
+                     "type": "string",
+                     "minLength": 1,
+                     "maxLength": 280
+                    },
+                    {
+                     "type": "object",
+                     "properties": {
+                      "en": {
+                       "type": "string",
+                       "minLength": 1,
+                       "maxLength": 280
+                      }
+                     },
+                     "required": [
+                      "en"
+                     ],
+                     "additionalProperties": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 280
+                     }
+                    }
+                   ]
                   },
                   "required": {
                    "default": false,
@@ -7608,9 +10138,31 @@
               }
              },
              "itemLabel": {
-              "type": "string",
-              "minLength": 1,
-              "maxLength": 80
+              "anyOf": [
+               {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 80
+               },
+               {
+                "type": "object",
+                "properties": {
+                 "en": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 80
+                 }
+                },
+                "required": [
+                 "en"
+                ],
+                "additionalProperties": {
+                 "type": "string",
+                 "minLength": 1,
+                 "maxLength": 80
+                }
+               }
+              ]
              },
              "min": {
               "default": 0,
@@ -7745,14 +10297,58 @@
          "maxLength": 64
         },
         "name": {
-         "type": "string",
-         "minLength": 1,
-         "maxLength": 80
+         "anyOf": [
+          {
+           "type": "string",
+           "minLength": 1,
+           "maxLength": 80
+          },
+          {
+           "type": "object",
+           "properties": {
+            "en": {
+             "type": "string",
+             "minLength": 1,
+             "maxLength": 80
+            }
+           },
+           "required": [
+            "en"
+           ],
+           "additionalProperties": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80
+           }
+          }
+         ]
         },
         "description": {
-         "type": "string",
-         "minLength": 1,
-         "maxLength": 500
+         "anyOf": [
+          {
+           "type": "string",
+           "minLength": 1,
+           "maxLength": 500
+          },
+          {
+           "type": "object",
+           "properties": {
+            "en": {
+             "type": "string",
+             "minLength": 1,
+             "maxLength": 500
+            }
+           },
+           "required": [
+            "en"
+           ],
+           "additionalProperties": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 500
+           }
+          }
+         ]
         },
         "settings": {
          "default": [],
@@ -7768,14 +10364,58 @@
               "pattern": "^[a-z][a-z0-9_]{0,47}$"
              },
              "label": {
-              "type": "string",
-              "minLength": 1,
-              "maxLength": 80
+              "anyOf": [
+               {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 80
+               },
+               {
+                "type": "object",
+                "properties": {
+                 "en": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 80
+                 }
+                },
+                "required": [
+                 "en"
+                ],
+                "additionalProperties": {
+                 "type": "string",
+                 "minLength": 1,
+                 "maxLength": 80
+                }
+               }
+              ]
              },
              "help": {
-              "type": "string",
-              "minLength": 1,
-              "maxLength": 280
+              "anyOf": [
+               {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 280
+               },
+               {
+                "type": "object",
+                "properties": {
+                 "en": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 280
+                 }
+                },
+                "required": [
+                 "en"
+                ],
+                "additionalProperties": {
+                 "type": "string",
+                 "minLength": 1,
+                 "maxLength": 280
+                }
+               }
+              ]
              },
              "required": {
               "default": false,
@@ -7793,8 +10433,30 @@
               "const": "text"
              },
              "default": {
-              "type": "string",
-              "maxLength": 500
+              "anyOf": [
+               {
+                "type": "string",
+                "maxLength": 500
+               },
+               {
+                "type": "object",
+                "properties": {
+                 "en": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 500
+                 }
+                },
+                "required": [
+                 "en"
+                ],
+                "additionalProperties": {
+                 "type": "string",
+                 "minLength": 1,
+                 "maxLength": 500
+                }
+               }
+              ]
              },
              "maxLength": {
               "default": 200,
@@ -7821,14 +10483,58 @@
               "pattern": "^[a-z][a-z0-9_]{0,47}$"
              },
              "label": {
-              "type": "string",
-              "minLength": 1,
-              "maxLength": 80
+              "anyOf": [
+               {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 80
+               },
+               {
+                "type": "object",
+                "properties": {
+                 "en": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 80
+                 }
+                },
+                "required": [
+                 "en"
+                ],
+                "additionalProperties": {
+                 "type": "string",
+                 "minLength": 1,
+                 "maxLength": 80
+                }
+               }
+              ]
              },
              "help": {
-              "type": "string",
-              "minLength": 1,
-              "maxLength": 280
+              "anyOf": [
+               {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 280
+               },
+               {
+                "type": "object",
+                "properties": {
+                 "en": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 280
+                 }
+                },
+                "required": [
+                 "en"
+                ],
+                "additionalProperties": {
+                 "type": "string",
+                 "minLength": 1,
+                 "maxLength": 280
+                }
+               }
+              ]
              },
              "required": {
               "default": false,
@@ -7846,8 +10552,30 @@
               "const": "textarea"
              },
              "default": {
-              "type": "string",
-              "maxLength": 5000
+              "anyOf": [
+               {
+                "type": "string",
+                "maxLength": 5000
+               },
+               {
+                "type": "object",
+                "properties": {
+                 "en": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 5000
+                 }
+                },
+                "required": [
+                 "en"
+                ],
+                "additionalProperties": {
+                 "type": "string",
+                 "minLength": 1,
+                 "maxLength": 5000
+                }
+               }
+              ]
              },
              "maxLength": {
               "default": 2000,
@@ -7874,14 +10602,58 @@
               "pattern": "^[a-z][a-z0-9_]{0,47}$"
              },
              "label": {
-              "type": "string",
-              "minLength": 1,
-              "maxLength": 80
+              "anyOf": [
+               {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 80
+               },
+               {
+                "type": "object",
+                "properties": {
+                 "en": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 80
+                 }
+                },
+                "required": [
+                 "en"
+                ],
+                "additionalProperties": {
+                 "type": "string",
+                 "minLength": 1,
+                 "maxLength": 80
+                }
+               }
+              ]
              },
              "help": {
-              "type": "string",
-              "minLength": 1,
-              "maxLength": 280
+              "anyOf": [
+               {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 280
+               },
+               {
+                "type": "object",
+                "properties": {
+                 "en": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 280
+                 }
+                },
+                "required": [
+                 "en"
+                ],
+                "additionalProperties": {
+                 "type": "string",
+                 "minLength": 1,
+                 "maxLength": 280
+                }
+               }
+              ]
              },
              "required": {
               "default": false,
@@ -7927,14 +10699,58 @@
               "pattern": "^[a-z][a-z0-9_]{0,47}$"
              },
              "label": {
-              "type": "string",
-              "minLength": 1,
-              "maxLength": 80
+              "anyOf": [
+               {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 80
+               },
+               {
+                "type": "object",
+                "properties": {
+                 "en": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 80
+                 }
+                },
+                "required": [
+                 "en"
+                ],
+                "additionalProperties": {
+                 "type": "string",
+                 "minLength": 1,
+                 "maxLength": 80
+                }
+               }
+              ]
              },
              "help": {
-              "type": "string",
-              "minLength": 1,
-              "maxLength": 280
+              "anyOf": [
+               {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 280
+               },
+               {
+                "type": "object",
+                "properties": {
+                 "en": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 280
+                 }
+                },
+                "required": [
+                 "en"
+                ],
+                "additionalProperties": {
+                 "type": "string",
+                 "minLength": 1,
+                 "maxLength": 280
+                }
+               }
+              ]
              },
              "required": {
               "default": false,
@@ -7971,14 +10787,58 @@
               "pattern": "^[a-z][a-z0-9_]{0,47}$"
              },
              "label": {
-              "type": "string",
-              "minLength": 1,
-              "maxLength": 80
+              "anyOf": [
+               {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 80
+               },
+               {
+                "type": "object",
+                "properties": {
+                 "en": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 80
+                 }
+                },
+                "required": [
+                 "en"
+                ],
+                "additionalProperties": {
+                 "type": "string",
+                 "minLength": 1,
+                 "maxLength": 80
+                }
+               }
+              ]
              },
              "help": {
-              "type": "string",
-              "minLength": 1,
-              "maxLength": 280
+              "anyOf": [
+               {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 280
+               },
+               {
+                "type": "object",
+                "properties": {
+                 "en": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 280
+                 }
+                },
+                "required": [
+                 "en"
+                ],
+                "additionalProperties": {
+                 "type": "string",
+                 "minLength": 1,
+                 "maxLength": 280
+                }
+               }
+              ]
              },
              "required": {
               "default": false,
@@ -8008,9 +10868,31 @@
                  "maxLength": 64
                 },
                 "label": {
-                 "type": "string",
-                 "minLength": 1,
-                 "maxLength": 80
+                 "anyOf": [
+                  {
+                   "type": "string",
+                   "minLength": 1,
+                   "maxLength": 80
+                  },
+                  {
+                   "type": "object",
+                   "properties": {
+                    "en": {
+                     "type": "string",
+                     "minLength": 1,
+                     "maxLength": 80
+                    }
+                   },
+                   "required": [
+                    "en"
+                   ],
+                   "additionalProperties": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 80
+                   }
+                  }
+                 ]
                 }
                },
                "required": [
@@ -8040,14 +10922,58 @@
               "pattern": "^[a-z][a-z0-9_]{0,47}$"
              },
              "label": {
-              "type": "string",
-              "minLength": 1,
-              "maxLength": 80
+              "anyOf": [
+               {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 80
+               },
+               {
+                "type": "object",
+                "properties": {
+                 "en": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 80
+                 }
+                },
+                "required": [
+                 "en"
+                ],
+                "additionalProperties": {
+                 "type": "string",
+                 "minLength": 1,
+                 "maxLength": 80
+                }
+               }
+              ]
              },
              "help": {
-              "type": "string",
-              "minLength": 1,
-              "maxLength": 280
+              "anyOf": [
+               {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 280
+               },
+               {
+                "type": "object",
+                "properties": {
+                 "en": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 280
+                 }
+                },
+                "required": [
+                 "en"
+                ],
+                "additionalProperties": {
+                 "type": "string",
+                 "minLength": 1,
+                 "maxLength": 280
+                }
+               }
+              ]
              },
              "required": {
               "default": false,
@@ -8077,9 +11003,31 @@
                  "maxLength": 64
                 },
                 "label": {
-                 "type": "string",
-                 "minLength": 1,
-                 "maxLength": 80
+                 "anyOf": [
+                  {
+                   "type": "string",
+                   "minLength": 1,
+                   "maxLength": 80
+                  },
+                  {
+                   "type": "object",
+                   "properties": {
+                    "en": {
+                     "type": "string",
+                     "minLength": 1,
+                     "maxLength": 80
+                    }
+                   },
+                   "required": [
+                    "en"
+                   ],
+                   "additionalProperties": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 80
+                   }
+                  }
+                 ]
                 }
                },
                "required": [
@@ -8112,14 +11060,58 @@
               "pattern": "^[a-z][a-z0-9_]{0,47}$"
              },
              "label": {
-              "type": "string",
-              "minLength": 1,
-              "maxLength": 80
+              "anyOf": [
+               {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 80
+               },
+               {
+                "type": "object",
+                "properties": {
+                 "en": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 80
+                 }
+                },
+                "required": [
+                 "en"
+                ],
+                "additionalProperties": {
+                 "type": "string",
+                 "minLength": 1,
+                 "maxLength": 80
+                }
+               }
+              ]
              },
              "help": {
-              "type": "string",
-              "minLength": 1,
-              "maxLength": 280
+              "anyOf": [
+               {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 280
+               },
+               {
+                "type": "object",
+                "properties": {
+                 "en": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 280
+                 }
+                },
+                "required": [
+                 "en"
+                ],
+                "additionalProperties": {
+                 "type": "string",
+                 "minLength": 1,
+                 "maxLength": 280
+                }
+               }
+              ]
              },
              "required": {
               "default": false,
@@ -8152,14 +11144,58 @@
               "pattern": "^[a-z][a-z0-9_]{0,47}$"
              },
              "label": {
-              "type": "string",
-              "minLength": 1,
-              "maxLength": 80
+              "anyOf": [
+               {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 80
+               },
+               {
+                "type": "object",
+                "properties": {
+                 "en": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 80
+                 }
+                },
+                "required": [
+                 "en"
+                ],
+                "additionalProperties": {
+                 "type": "string",
+                 "minLength": 1,
+                 "maxLength": 80
+                }
+               }
+              ]
              },
              "help": {
-              "type": "string",
-              "minLength": 1,
-              "maxLength": 280
+              "anyOf": [
+               {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 280
+               },
+               {
+                "type": "object",
+                "properties": {
+                 "en": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 280
+                 }
+                },
+                "required": [
+                 "en"
+                ],
+                "additionalProperties": {
+                 "type": "string",
+                 "minLength": 1,
+                 "maxLength": 280
+                }
+               }
+              ]
              },
              "required": {
               "default": false,
@@ -8199,14 +11235,58 @@
               "pattern": "^[a-z][a-z0-9_]{0,47}$"
              },
              "label": {
-              "type": "string",
-              "minLength": 1,
-              "maxLength": 80
+              "anyOf": [
+               {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 80
+               },
+               {
+                "type": "object",
+                "properties": {
+                 "en": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 80
+                 }
+                },
+                "required": [
+                 "en"
+                ],
+                "additionalProperties": {
+                 "type": "string",
+                 "minLength": 1,
+                 "maxLength": 80
+                }
+               }
+              ]
              },
              "help": {
-              "type": "string",
-              "minLength": 1,
-              "maxLength": 280
+              "anyOf": [
+               {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 280
+               },
+               {
+                "type": "object",
+                "properties": {
+                 "en": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 280
+                 }
+                },
+                "required": [
+                 "en"
+                ],
+                "additionalProperties": {
+                 "type": "string",
+                 "minLength": 1,
+                 "maxLength": 280
+                }
+               }
+              ]
              },
              "required": {
               "default": false,
@@ -8244,14 +11324,58 @@
               "pattern": "^[a-z][a-z0-9_]{0,47}$"
              },
              "label": {
-              "type": "string",
-              "minLength": 1,
-              "maxLength": 80
+              "anyOf": [
+               {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 80
+               },
+               {
+                "type": "object",
+                "properties": {
+                 "en": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 80
+                 }
+                },
+                "required": [
+                 "en"
+                ],
+                "additionalProperties": {
+                 "type": "string",
+                 "minLength": 1,
+                 "maxLength": 80
+                }
+               }
+              ]
              },
              "help": {
-              "type": "string",
-              "minLength": 1,
-              "maxLength": 280
+              "anyOf": [
+               {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 280
+               },
+               {
+                "type": "object",
+                "properties": {
+                 "en": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 280
+                 }
+                },
+                "required": [
+                 "en"
+                ],
+                "additionalProperties": {
+                 "type": "string",
+                 "minLength": 1,
+                 "maxLength": 280
+                }
+               }
+              ]
              },
              "required": {
               "default": false,
@@ -8288,14 +11412,58 @@
               "pattern": "^[a-z][a-z0-9_]{0,47}$"
              },
              "label": {
-              "type": "string",
-              "minLength": 1,
-              "maxLength": 80
+              "anyOf": [
+               {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 80
+               },
+               {
+                "type": "object",
+                "properties": {
+                 "en": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 80
+                 }
+                },
+                "required": [
+                 "en"
+                ],
+                "additionalProperties": {
+                 "type": "string",
+                 "minLength": 1,
+                 "maxLength": 80
+                }
+               }
+              ]
              },
              "help": {
-              "type": "string",
-              "minLength": 1,
-              "maxLength": 280
+              "anyOf": [
+               {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 280
+               },
+               {
+                "type": "object",
+                "properties": {
+                 "en": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 280
+                 }
+                },
+                "required": [
+                 "en"
+                ],
+                "additionalProperties": {
+                 "type": "string",
+                 "minLength": 1,
+                 "maxLength": 280
+                }
+               }
+              ]
              },
              "required": {
               "default": false,
@@ -8328,14 +11496,58 @@
               "pattern": "^[a-z][a-z0-9_]{0,47}$"
              },
              "label": {
-              "type": "string",
-              "minLength": 1,
-              "maxLength": 80
+              "anyOf": [
+               {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 80
+               },
+               {
+                "type": "object",
+                "properties": {
+                 "en": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 80
+                 }
+                },
+                "required": [
+                 "en"
+                ],
+                "additionalProperties": {
+                 "type": "string",
+                 "minLength": 1,
+                 "maxLength": 80
+                }
+               }
+              ]
              },
              "help": {
-              "type": "string",
-              "minLength": 1,
-              "maxLength": 280
+              "anyOf": [
+               {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 280
+               },
+               {
+                "type": "object",
+                "properties": {
+                 "en": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 280
+                 }
+                },
+                "required": [
+                 "en"
+                ],
+                "additionalProperties": {
+                 "type": "string",
+                 "minLength": 1,
+                 "maxLength": 280
+                }
+               }
+              ]
              },
              "required": {
               "default": false,
@@ -8378,14 +11590,58 @@
               "pattern": "^[a-z][a-z0-9_]{0,47}$"
              },
              "label": {
-              "type": "string",
-              "minLength": 1,
-              "maxLength": 80
+              "anyOf": [
+               {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 80
+               },
+               {
+                "type": "object",
+                "properties": {
+                 "en": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 80
+                 }
+                },
+                "required": [
+                 "en"
+                ],
+                "additionalProperties": {
+                 "type": "string",
+                 "minLength": 1,
+                 "maxLength": 80
+                }
+               }
+              ]
              },
              "help": {
-              "type": "string",
-              "minLength": 1,
-              "maxLength": 280
+              "anyOf": [
+               {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 280
+               },
+               {
+                "type": "object",
+                "properties": {
+                 "en": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 280
+                 }
+                },
+                "required": [
+                 "en"
+                ],
+                "additionalProperties": {
+                 "type": "string",
+                 "minLength": 1,
+                 "maxLength": 280
+                }
+               }
+              ]
              },
              "required": {
               "default": false,
@@ -8418,14 +11674,58 @@
               "pattern": "^[a-z][a-z0-9_]{0,47}$"
              },
              "label": {
-              "type": "string",
-              "minLength": 1,
-              "maxLength": 80
+              "anyOf": [
+               {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 80
+               },
+               {
+                "type": "object",
+                "properties": {
+                 "en": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 80
+                 }
+                },
+                "required": [
+                 "en"
+                ],
+                "additionalProperties": {
+                 "type": "string",
+                 "minLength": 1,
+                 "maxLength": 80
+                }
+               }
+              ]
              },
              "help": {
-              "type": "string",
-              "minLength": 1,
-              "maxLength": 280
+              "anyOf": [
+               {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 280
+               },
+               {
+                "type": "object",
+                "properties": {
+                 "en": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 280
+                 }
+                },
+                "required": [
+                 "en"
+                ],
+                "additionalProperties": {
+                 "type": "string",
+                 "minLength": 1,
+                 "maxLength": 280
+                }
+               }
+              ]
              },
              "required": {
               "default": false,
@@ -8463,14 +11763,58 @@
               "pattern": "^[a-z][a-z0-9_]{0,47}$"
              },
              "label": {
-              "type": "string",
-              "minLength": 1,
-              "maxLength": 80
+              "anyOf": [
+               {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 80
+               },
+               {
+                "type": "object",
+                "properties": {
+                 "en": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 80
+                 }
+                },
+                "required": [
+                 "en"
+                ],
+                "additionalProperties": {
+                 "type": "string",
+                 "minLength": 1,
+                 "maxLength": 80
+                }
+               }
+              ]
              },
              "help": {
-              "type": "string",
-              "minLength": 1,
-              "maxLength": 280
+              "anyOf": [
+               {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 280
+               },
+               {
+                "type": "object",
+                "properties": {
+                 "en": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 280
+                 }
+                },
+                "required": [
+                 "en"
+                ],
+                "additionalProperties": {
+                 "type": "string",
+                 "minLength": 1,
+                 "maxLength": 280
+                }
+               }
+              ]
              },
              "required": {
               "default": false,
@@ -8501,14 +11845,58 @@
                    "pattern": "^[a-z][a-z0-9_]{0,47}$"
                   },
                   "label": {
-                   "type": "string",
-                   "minLength": 1,
-                   "maxLength": 80
+                   "anyOf": [
+                    {
+                     "type": "string",
+                     "minLength": 1,
+                     "maxLength": 80
+                    },
+                    {
+                     "type": "object",
+                     "properties": {
+                      "en": {
+                       "type": "string",
+                       "minLength": 1,
+                       "maxLength": 80
+                      }
+                     },
+                     "required": [
+                      "en"
+                     ],
+                     "additionalProperties": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 80
+                     }
+                    }
+                   ]
                   },
                   "help": {
-                   "type": "string",
-                   "minLength": 1,
-                   "maxLength": 280
+                   "anyOf": [
+                    {
+                     "type": "string",
+                     "minLength": 1,
+                     "maxLength": 280
+                    },
+                    {
+                     "type": "object",
+                     "properties": {
+                      "en": {
+                       "type": "string",
+                       "minLength": 1,
+                       "maxLength": 280
+                      }
+                     },
+                     "required": [
+                      "en"
+                     ],
+                     "additionalProperties": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 280
+                     }
+                    }
+                   ]
                   },
                   "required": {
                    "default": false,
@@ -8526,8 +11914,30 @@
                    "const": "text"
                   },
                   "default": {
-                   "type": "string",
-                   "maxLength": 500
+                   "anyOf": [
+                    {
+                     "type": "string",
+                     "maxLength": 500
+                    },
+                    {
+                     "type": "object",
+                     "properties": {
+                      "en": {
+                       "type": "string",
+                       "minLength": 1,
+                       "maxLength": 500
+                      }
+                     },
+                     "required": [
+                      "en"
+                     ],
+                     "additionalProperties": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 500
+                     }
+                    }
+                   ]
                   },
                   "maxLength": {
                    "default": 200,
@@ -8554,14 +11964,58 @@
                    "pattern": "^[a-z][a-z0-9_]{0,47}$"
                   },
                   "label": {
-                   "type": "string",
-                   "minLength": 1,
-                   "maxLength": 80
+                   "anyOf": [
+                    {
+                     "type": "string",
+                     "minLength": 1,
+                     "maxLength": 80
+                    },
+                    {
+                     "type": "object",
+                     "properties": {
+                      "en": {
+                       "type": "string",
+                       "minLength": 1,
+                       "maxLength": 80
+                      }
+                     },
+                     "required": [
+                      "en"
+                     ],
+                     "additionalProperties": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 80
+                     }
+                    }
+                   ]
                   },
                   "help": {
-                   "type": "string",
-                   "minLength": 1,
-                   "maxLength": 280
+                   "anyOf": [
+                    {
+                     "type": "string",
+                     "minLength": 1,
+                     "maxLength": 280
+                    },
+                    {
+                     "type": "object",
+                     "properties": {
+                      "en": {
+                       "type": "string",
+                       "minLength": 1,
+                       "maxLength": 280
+                      }
+                     },
+                     "required": [
+                      "en"
+                     ],
+                     "additionalProperties": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 280
+                     }
+                    }
+                   ]
                   },
                   "required": {
                    "default": false,
@@ -8579,8 +12033,30 @@
                    "const": "textarea"
                   },
                   "default": {
-                   "type": "string",
-                   "maxLength": 5000
+                   "anyOf": [
+                    {
+                     "type": "string",
+                     "maxLength": 5000
+                    },
+                    {
+                     "type": "object",
+                     "properties": {
+                      "en": {
+                       "type": "string",
+                       "minLength": 1,
+                       "maxLength": 5000
+                      }
+                     },
+                     "required": [
+                      "en"
+                     ],
+                     "additionalProperties": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 5000
+                     }
+                    }
+                   ]
                   },
                   "maxLength": {
                    "default": 2000,
@@ -8607,14 +12083,58 @@
                    "pattern": "^[a-z][a-z0-9_]{0,47}$"
                   },
                   "label": {
-                   "type": "string",
-                   "minLength": 1,
-                   "maxLength": 80
+                   "anyOf": [
+                    {
+                     "type": "string",
+                     "minLength": 1,
+                     "maxLength": 80
+                    },
+                    {
+                     "type": "object",
+                     "properties": {
+                      "en": {
+                       "type": "string",
+                       "minLength": 1,
+                       "maxLength": 80
+                      }
+                     },
+                     "required": [
+                      "en"
+                     ],
+                     "additionalProperties": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 80
+                     }
+                    }
+                   ]
                   },
                   "help": {
-                   "type": "string",
-                   "minLength": 1,
-                   "maxLength": 280
+                   "anyOf": [
+                    {
+                     "type": "string",
+                     "minLength": 1,
+                     "maxLength": 280
+                    },
+                    {
+                     "type": "object",
+                     "properties": {
+                      "en": {
+                       "type": "string",
+                       "minLength": 1,
+                       "maxLength": 280
+                      }
+                     },
+                     "required": [
+                      "en"
+                     ],
+                     "additionalProperties": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 280
+                     }
+                    }
+                   ]
                   },
                   "required": {
                    "default": false,
@@ -8660,14 +12180,58 @@
                    "pattern": "^[a-z][a-z0-9_]{0,47}$"
                   },
                   "label": {
-                   "type": "string",
-                   "minLength": 1,
-                   "maxLength": 80
+                   "anyOf": [
+                    {
+                     "type": "string",
+                     "minLength": 1,
+                     "maxLength": 80
+                    },
+                    {
+                     "type": "object",
+                     "properties": {
+                      "en": {
+                       "type": "string",
+                       "minLength": 1,
+                       "maxLength": 80
+                      }
+                     },
+                     "required": [
+                      "en"
+                     ],
+                     "additionalProperties": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 80
+                     }
+                    }
+                   ]
                   },
                   "help": {
-                   "type": "string",
-                   "minLength": 1,
-                   "maxLength": 280
+                   "anyOf": [
+                    {
+                     "type": "string",
+                     "minLength": 1,
+                     "maxLength": 280
+                    },
+                    {
+                     "type": "object",
+                     "properties": {
+                      "en": {
+                       "type": "string",
+                       "minLength": 1,
+                       "maxLength": 280
+                      }
+                     },
+                     "required": [
+                      "en"
+                     ],
+                     "additionalProperties": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 280
+                     }
+                    }
+                   ]
                   },
                   "required": {
                    "default": false,
@@ -8704,14 +12268,58 @@
                    "pattern": "^[a-z][a-z0-9_]{0,47}$"
                   },
                   "label": {
-                   "type": "string",
-                   "minLength": 1,
-                   "maxLength": 80
+                   "anyOf": [
+                    {
+                     "type": "string",
+                     "minLength": 1,
+                     "maxLength": 80
+                    },
+                    {
+                     "type": "object",
+                     "properties": {
+                      "en": {
+                       "type": "string",
+                       "minLength": 1,
+                       "maxLength": 80
+                      }
+                     },
+                     "required": [
+                      "en"
+                     ],
+                     "additionalProperties": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 80
+                     }
+                    }
+                   ]
                   },
                   "help": {
-                   "type": "string",
-                   "minLength": 1,
-                   "maxLength": 280
+                   "anyOf": [
+                    {
+                     "type": "string",
+                     "minLength": 1,
+                     "maxLength": 280
+                    },
+                    {
+                     "type": "object",
+                     "properties": {
+                      "en": {
+                       "type": "string",
+                       "minLength": 1,
+                       "maxLength": 280
+                      }
+                     },
+                     "required": [
+                      "en"
+                     ],
+                     "additionalProperties": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 280
+                     }
+                    }
+                   ]
                   },
                   "required": {
                    "default": false,
@@ -8741,9 +12349,31 @@
                       "maxLength": 64
                      },
                      "label": {
-                      "type": "string",
-                      "minLength": 1,
-                      "maxLength": 80
+                      "anyOf": [
+                       {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 80
+                       },
+                       {
+                        "type": "object",
+                        "properties": {
+                         "en": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 80
+                         }
+                        },
+                        "required": [
+                         "en"
+                        ],
+                        "additionalProperties": {
+                         "type": "string",
+                         "minLength": 1,
+                         "maxLength": 80
+                        }
+                       }
+                      ]
                      }
                     },
                     "required": [
@@ -8773,14 +12403,58 @@
                    "pattern": "^[a-z][a-z0-9_]{0,47}$"
                   },
                   "label": {
-                   "type": "string",
-                   "minLength": 1,
-                   "maxLength": 80
+                   "anyOf": [
+                    {
+                     "type": "string",
+                     "minLength": 1,
+                     "maxLength": 80
+                    },
+                    {
+                     "type": "object",
+                     "properties": {
+                      "en": {
+                       "type": "string",
+                       "minLength": 1,
+                       "maxLength": 80
+                      }
+                     },
+                     "required": [
+                      "en"
+                     ],
+                     "additionalProperties": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 80
+                     }
+                    }
+                   ]
                   },
                   "help": {
-                   "type": "string",
-                   "minLength": 1,
-                   "maxLength": 280
+                   "anyOf": [
+                    {
+                     "type": "string",
+                     "minLength": 1,
+                     "maxLength": 280
+                    },
+                    {
+                     "type": "object",
+                     "properties": {
+                      "en": {
+                       "type": "string",
+                       "minLength": 1,
+                       "maxLength": 280
+                      }
+                     },
+                     "required": [
+                      "en"
+                     ],
+                     "additionalProperties": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 280
+                     }
+                    }
+                   ]
                   },
                   "required": {
                    "default": false,
@@ -8820,14 +12494,58 @@
                    "pattern": "^[a-z][a-z0-9_]{0,47}$"
                   },
                   "label": {
-                   "type": "string",
-                   "minLength": 1,
-                   "maxLength": 80
+                   "anyOf": [
+                    {
+                     "type": "string",
+                     "minLength": 1,
+                     "maxLength": 80
+                    },
+                    {
+                     "type": "object",
+                     "properties": {
+                      "en": {
+                       "type": "string",
+                       "minLength": 1,
+                       "maxLength": 80
+                      }
+                     },
+                     "required": [
+                      "en"
+                     ],
+                     "additionalProperties": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 80
+                     }
+                    }
+                   ]
                   },
                   "help": {
-                   "type": "string",
-                   "minLength": 1,
-                   "maxLength": 280
+                   "anyOf": [
+                    {
+                     "type": "string",
+                     "minLength": 1,
+                     "maxLength": 280
+                    },
+                    {
+                     "type": "object",
+                     "properties": {
+                      "en": {
+                       "type": "string",
+                       "minLength": 1,
+                       "maxLength": 280
+                      }
+                     },
+                     "required": [
+                      "en"
+                     ],
+                     "additionalProperties": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 280
+                     }
+                    }
+                   ]
                   },
                   "required": {
                    "default": false,
@@ -8864,14 +12582,58 @@
                    "pattern": "^[a-z][a-z0-9_]{0,47}$"
                   },
                   "label": {
-                   "type": "string",
-                   "minLength": 1,
-                   "maxLength": 80
+                   "anyOf": [
+                    {
+                     "type": "string",
+                     "minLength": 1,
+                     "maxLength": 80
+                    },
+                    {
+                     "type": "object",
+                     "properties": {
+                      "en": {
+                       "type": "string",
+                       "minLength": 1,
+                       "maxLength": 80
+                      }
+                     },
+                     "required": [
+                      "en"
+                     ],
+                     "additionalProperties": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 80
+                     }
+                    }
+                   ]
                   },
                   "help": {
-                   "type": "string",
-                   "minLength": 1,
-                   "maxLength": 280
+                   "anyOf": [
+                    {
+                     "type": "string",
+                     "minLength": 1,
+                     "maxLength": 280
+                    },
+                    {
+                     "type": "object",
+                     "properties": {
+                      "en": {
+                       "type": "string",
+                       "minLength": 1,
+                       "maxLength": 280
+                      }
+                     },
+                     "required": [
+                      "en"
+                     ],
+                     "additionalProperties": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 280
+                     }
+                    }
+                   ]
                   },
                   "required": {
                    "default": false,
@@ -8904,14 +12666,58 @@
                    "pattern": "^[a-z][a-z0-9_]{0,47}$"
                   },
                   "label": {
-                   "type": "string",
-                   "minLength": 1,
-                   "maxLength": 80
+                   "anyOf": [
+                    {
+                     "type": "string",
+                     "minLength": 1,
+                     "maxLength": 80
+                    },
+                    {
+                     "type": "object",
+                     "properties": {
+                      "en": {
+                       "type": "string",
+                       "minLength": 1,
+                       "maxLength": 80
+                      }
+                     },
+                     "required": [
+                      "en"
+                     ],
+                     "additionalProperties": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 80
+                     }
+                    }
+                   ]
                   },
                   "help": {
-                   "type": "string",
-                   "minLength": 1,
-                   "maxLength": 280
+                   "anyOf": [
+                    {
+                     "type": "string",
+                     "minLength": 1,
+                     "maxLength": 280
+                    },
+                    {
+                     "type": "object",
+                     "properties": {
+                      "en": {
+                       "type": "string",
+                       "minLength": 1,
+                       "maxLength": 280
+                      }
+                     },
+                     "required": [
+                      "en"
+                     ],
+                     "additionalProperties": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 280
+                     }
+                    }
+                   ]
                   },
                   "required": {
                    "default": false,
@@ -8945,9 +12751,31 @@
               }
              },
              "itemLabel": {
-              "type": "string",
-              "minLength": 1,
-              "maxLength": 80
+              "anyOf": [
+               {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 80
+               },
+               {
+                "type": "object",
+                "properties": {
+                 "en": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 80
+                 }
+                },
+                "required": [
+                 "en"
+                ],
+                "additionalProperties": {
+                 "type": "string",
+                 "minLength": 1,
+                 "maxLength": 80
+                }
+               }
+              ]
              },
              "min": {
               "default": 0,
@@ -8998,14 +12826,58 @@
          "pattern": "^[a-z][a-z0-9_]{0,47}$"
         },
         "name": {
-         "type": "string",
-         "minLength": 1,
-         "maxLength": 80
+         "anyOf": [
+          {
+           "type": "string",
+           "minLength": 1,
+           "maxLength": 80
+          },
+          {
+           "type": "object",
+           "properties": {
+            "en": {
+             "type": "string",
+             "minLength": 1,
+             "maxLength": 80
+            }
+           },
+           "required": [
+            "en"
+           ],
+           "additionalProperties": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80
+           }
+          }
+         ]
         },
         "description": {
-         "type": "string",
-         "minLength": 1,
-         "maxLength": 500
+         "anyOf": [
+          {
+           "type": "string",
+           "minLength": 1,
+           "maxLength": 500
+          },
+          {
+           "type": "object",
+           "properties": {
+            "en": {
+             "type": "string",
+             "minLength": 1,
+             "maxLength": 500
+            }
+           },
+           "required": [
+            "en"
+           ],
+           "additionalProperties": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 500
+           }
+          }
+         ]
         },
         "themeVersion": {
          "type": "integer",
@@ -9041,14 +12913,58 @@
          "pattern": "^[a-z][a-z0-9_]{0,47}$"
         },
         "name": {
-         "type": "string",
-         "minLength": 1,
-         "maxLength": 80
+         "anyOf": [
+          {
+           "type": "string",
+           "minLength": 1,
+           "maxLength": 80
+          },
+          {
+           "type": "object",
+           "properties": {
+            "en": {
+             "type": "string",
+             "minLength": 1,
+             "maxLength": 80
+            }
+           },
+           "required": [
+            "en"
+           ],
+           "additionalProperties": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80
+           }
+          }
+         ]
         },
         "description": {
-         "type": "string",
-         "minLength": 1,
-         "maxLength": 500
+         "anyOf": [
+          {
+           "type": "string",
+           "minLength": 1,
+           "maxLength": 500
+          },
+          {
+           "type": "object",
+           "properties": {
+            "en": {
+             "type": "string",
+             "minLength": 1,
+             "maxLength": 500
+            }
+           },
+           "required": [
+            "en"
+           ],
+           "additionalProperties": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 500
+           }
+          }
+         ]
         },
         "themeVersion": {
          "type": "integer",
@@ -9089,9 +13005,31 @@
          "pattern": "^[a-z][a-z0-9_-]{0,47}$"
         },
         "description": {
-         "type": "string",
-         "minLength": 1,
-         "maxLength": 500
+         "anyOf": [
+          {
+           "type": "string",
+           "minLength": 1,
+           "maxLength": 500
+          },
+          {
+           "type": "object",
+           "properties": {
+            "en": {
+             "type": "string",
+             "minLength": 1,
+             "maxLength": 500
+            }
+           },
+           "required": [
+            "en"
+           ],
+           "additionalProperties": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 500
+           }
+          }
+         ]
         }
        },
        "required": [

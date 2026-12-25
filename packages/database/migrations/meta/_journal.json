@@ -1940,6 +1940,13 @@
       "when": 1798149600006,
       "tag": "0276_order_line_buyer_text",
       "breakpoints": true
+    },
+    {
+      "idx": 277,
+      "version": "6",
+      "when": 1798149600007,
+      "tag": "0277_price_reductions_are_sent",
+      "breakpoints": true
     }
   ]
 }

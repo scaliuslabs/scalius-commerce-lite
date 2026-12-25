@@ -126,7 +126,7 @@ interface DialogContentProps extends React.ComponentPropsWithoutRef<typeof Dialo
  * the button that opened the menu, since the item is gone by then. Radix
  * would otherwise drop focus on <body> (WCAG 2.4.3).
  */
-function overlayOpener(active: Element | null = typeof document === "undefined" ? null : document.activeElement): HTMLElement | null {
+function overlayOpener(active: Element | null): HTMLElement | null {
   if (!(active instanceof HTMLElement) || active === document.body) return null;
   const menu = active.closest<HTMLElement>('[role="menu"]');
   const triggerId = menu?.getAttribute("aria-labelledby");
@@ -155,7 +155,7 @@ const triggerOf = (panel: EventTarget | null) => panel instanceof HTMLElement &&
   : null;
 
 function recordOpener(panel: EventTarget | null): OpenerRecord {
-  const element = overlayOpener() ?? triggerOf(panel);
+  const element = overlayOpener(typeof document === "undefined" ? null : document.activeElement) ?? triggerOf(panel);
   const named = element?.closest<HTMLElement>(`[${FOCUS_RETURN_ATTRIBUTE}]`);
   return {
     element,
@@ -184,8 +184,12 @@ function returnFocusTarget(record: OpenerRecord): HTMLElement | null {
 export function useReturnFocus(
   onOpenAutoFocus?: (event: Event) => void,
   onCloseAutoFocus?: (event: Event) => void,
+  /** False where the hook outlives an opening: what had the focus as it was mounted opened nothing. */
+  mountedPerOpen = true,
 ): { onOpenAutoFocus: (event: Event) => void; onCloseAutoFocus: (event: Event) => void } {
-  const opener = React.useRef<OpenerRecord>({ element: null, key: null, overlay: null });
+  // Taken as the overlay is first drawn: where a field of its own has `autoFocus`, Radix never asks (`onOpenAutoFocus`).
+  const [drawn] = React.useState(() => (mountedPerOpen ? recordOpener(null) : { element: null, key: null, overlay: null }));
+  const opener = React.useRef<OpenerRecord>(drawn);
   return {
     onOpenAutoFocus: (event) => {
       // A loading panel its loaded one replaces is gone by the second open, and

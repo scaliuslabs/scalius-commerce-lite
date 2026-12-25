@@ -1,6 +1,6 @@
 // Order lookup OTP, the guest receipt, and the account-owner receipt proof.
 import { checkoutAttributeAppsSchema } from "../../schemas/checkout-attribute-apps";
-import { buyerLineNames, buyerLineUnitPrice, foldBuyerOrderLines, readCheckoutAttributeApps, returnedNotChargedMinorSql } from "@scalius/core/modules/order-kernel";
+import { buyerLineNames, buyerLineUnitPrice, foldBuyerOrderLines, readCheckoutAttributeApps, returnedNotChargedMinorSql, unitsLeftSql } from "@scalius/core/modules/order-kernel";
 import { OpenAPIHono, z } from "@hono/zod-openapi";
 import { createRoute } from "../../openapi/route";
 import { orders, orderItems, media } from "@scalius/database/schema";
@@ -62,6 +62,7 @@ import {
   orderFulfilmentShape,
   orderLineBundleSchema,
   orderLineFulfilmentShape,
+  unitsToHandOverSchema,
 } from "../../schemas/order-lines";
 import { fromMinor } from "@scalius/shared/money";
 import { buyerUiBlockSchema, PLUGIN_EXTENSION_RUN, readCheckoutAttributes } from "@scalius/shared/plugins";
@@ -193,6 +194,7 @@ const orderReceiptSchema = z.object({
     taxableAmountMinor: z.number().int().nullable(),
     taxAmountMinor: z.number().int(),
     ...orderLineFulfilmentShape,
+    fulfillableQuantity: unitsToHandOverSchema,
     ...orderLineExtrasShape,
     /** The kit or app bundle the row was bought in: a kit's items are the rows sharing its `id`. Null for a plain line. */
     bundle: orderLineBundleSchema.nullable(),
@@ -656,6 +658,7 @@ app.openapi(getOrderReceiptRoute, async (c) => {
         taxAmountMinor: orderItems.taxAmountMinor,
         fulfillmentType: orderItems.fulfillmentType,
         fulfilledQuantity: orderItems.fulfilledQuantity,
+        fulfillableQuantity: unitsLeftSql(),
         properties: orderItems.properties,
         propertiesPriceMinor: orderItems.propertiesPriceMinor,
         baseUnitPriceMinor: orderItems.baseUnitPriceMinor,
@@ -693,7 +696,7 @@ app.openapi(getOrderReceiptRoute, async (c) => {
 
   // A kit's item split into two lines is one row (`foldBuyerOrderLines`), with its frozen facts.
   const rows = foldBuyerOrderLines(items, {
-    sum: ["lineSubtotalMinor", "discountAmountMinor", "taxableAmountMinor", "taxAmountMinor", "fulfilledQuantity"],
+    sum: ["lineSubtotalMinor", "discountAmountMinor", "taxableAmountMinor", "taxAmountMinor", "fulfilledQuantity", "fulfillableQuantity"],
     perUnit: ["baseUnitPriceMinor"],
   }).map((row) => ({
     row,
