@@ -47632,7 +47632,7 @@ export type GetApiV1AdminCustomersResponses = {
                 page: number;
                 limit: number;
                 /**
-                 * Matching rows: exact up to the store's count cap, otherwise the cap with totalIsCapped true.
+                 * Matching rows: exact, or a lower bound with totalIsCapped true.
                  */
                 total: number;
                 totalPages: number;
@@ -47646,7 +47646,7 @@ export type GetApiV1AdminCustomersResponses = {
                 offset: number | null;
             };
             /**
-             * Large lists are walked with opaque cursors: pass pageInfo.endCursor as `after` for the next page and pageInfo.startCursor as `before` for the previous one. `page` still works for the first rows, up to the store's count cap. `total` is exact up to that many rows and a lower bound above it (see totalIsCapped).
+             * Large lists are walked with opaque cursors: pass pageInfo.endCursor as `after` for the next page and pageInfo.startCursor as `before` for the previous one. `page` still works for the first rows, up to the store's limit. `total` is exact up to 1,000 rows and a lower bound above that, or for a search that matches thousands of rows (see totalIsCapped).
              */
             pageInfo: {
                 hasNextPage: boolean;
@@ -50282,7 +50282,7 @@ export type GetApiV1AdminDiscountsResponses = {
                 page: number;
                 limit: number;
                 /**
-                 * Matching rows: exact up to the store's count cap, otherwise the cap with totalIsCapped true.
+                 * Matching rows: exact, or a lower bound with totalIsCapped true.
                  */
                 total: number;
                 totalPages: number;
@@ -56949,7 +56949,7 @@ export type GetApiV1AdminInventoryData = {
          */
         section?: 'variants' | 'movements' | 'alerts';
         /**
-         * Product or SKU search term
+         * Words of the product name or the SKU (each from its start), or an exact barcode
          */
         search?: string;
         /**
@@ -56997,7 +56997,7 @@ export type GetApiV1AdminInventoryData = {
          */
         movementHealthOnly?: 'true';
         /**
-         * Sort field
+         * Sort field of the variants section. `available` reads every SKU: use `status` to find what is low or sold out.
          */
         sort?: 'productName' | 'sku' | 'available';
         /**
@@ -57123,14 +57123,24 @@ export type GetApiV1AdminInventoryResponses = {
                 limit: number;
                 total: number;
                 totalPages: number;
+                /**
+                 * More rows match than were counted (up to 1,000, or to the page shown when that is further): show "1,000+".
+                 */
+                totalIsCapped: boolean;
             };
-            stats?: {
-                totalVariants: number;
-                totalOnHand: number;
-                totalReserved: number;
-                totalAvailable: number;
-                outOfStockCount: number;
-                lowStockCount: number;
+            totals?: {
+                /**
+                 * Products with at least one SKU in this status: what a merchant restocks.
+                 */
+                products: number;
+                /**
+                 * SKUs in this status (every alert, not only the listed ones), counted up to 1,000.
+                 */
+                skus: number;
+                /**
+                 * More SKUs are in this status than were counted: show both numbers as "1,000+".
+                 */
+                atLeast: boolean;
             };
             ledgerHealth?: {
                 v2Rows: number;
@@ -57262,9 +57272,13 @@ export type GetApiV1AdminInventoryAlertsResponses = {
                  */
                 products: number;
                 /**
-                 * SKUs in this status (every alert, not only the first 50).
+                 * SKUs in this status (every alert, not only the listed ones), counted up to 1,000.
                  */
                 skus: number;
+                /**
+                 * More SKUs are in this status than were counted: show both numbers as "1,000+".
+                 */
+                atLeast: boolean;
             };
         };
     };
@@ -73008,6 +73022,7 @@ export type GetApiV1AdminSettingsDeliveryProvidersResponses = {
                 courierName: string;
                 requiredLocations: Array<'city' | 'zone' | 'area'>;
                 canFindShipment: boolean;
+                canCancelShipment: boolean;
                 isActive: boolean;
                 countries: 'any' | Array<string>;
                 readiness?: {
@@ -73115,6 +73130,7 @@ export type PostApiV1AdminSettingsDeliveryProvidersResponses = {
             courierName: string;
             requiredLocations: Array<'city' | 'zone' | 'area'>;
             canFindShipment: boolean;
+            canCancelShipment: boolean;
             isActive: boolean;
             countries: 'any' | Array<string>;
             readiness?: {
@@ -73217,6 +73233,7 @@ export type PutApiV1AdminSettingsDeliveryProvidersResponses = {
             courierName: string;
             requiredLocations: Array<'city' | 'zone' | 'area'>;
             canFindShipment: boolean;
+            canCancelShipment: boolean;
             isActive: boolean;
             countries: 'any' | Array<string>;
             readiness?: {
@@ -73255,6 +73272,7 @@ export type PutApiV1AdminSettingsDeliveryProvidersResponses = {
             courierName: string;
             requiredLocations: Array<'city' | 'zone' | 'area'>;
             canFindShipment: boolean;
+            canCancelShipment: boolean;
             isActive: boolean;
             countries: 'any' | Array<string>;
             readiness?: {
@@ -73388,6 +73406,7 @@ export type GetApiV1AdminSettingsDeliveryProvidersByIdResponses = {
             courierName: string;
             requiredLocations: Array<'city' | 'zone' | 'area'>;
             canFindShipment: boolean;
+            canCancelShipment: boolean;
             isActive: boolean;
             countries: 'any' | Array<string>;
             readiness?: {
@@ -76830,6 +76849,68 @@ export type PostApiV1AdminOrdersByIdShipmentsByShipmentIdRefreshResponses = {
 
 export type PostApiV1AdminOrdersByIdShipmentsByShipmentIdRefreshResponse = PostApiV1AdminOrdersByIdShipmentsByShipmentIdRefreshResponses[keyof PostApiV1AdminOrdersByIdShipmentsByShipmentIdRefreshResponses];
 
+export type PostApiV1AdminOrdersByIdShipmentsByShipmentIdCancelData = {
+    body?: never;
+    path: {
+        id: string;
+        shipmentId: string;
+    };
+    query?: never;
+    url: '/api/v1/admin/orders/{id}/shipments/{shipmentId}/cancel';
+};
+
+export type PostApiV1AdminOrdersByIdShipmentsByShipmentIdCancelErrors = {
+    /**
+     * Validation error
+     */
+    400: ErrorResponse;
+    /**
+     * Unauthorized
+     */
+    401: ErrorResponse;
+    /**
+     * Forbidden
+     */
+    403: ErrorResponse;
+    /**
+     * Not found
+     */
+    404: ErrorResponse;
+    /**
+     * Conflict
+     */
+    409: ErrorResponse;
+    /**
+     * Service unavailable
+     */
+    503: ErrorResponse;
+};
+
+export type PostApiV1AdminOrdersByIdShipmentsByShipmentIdCancelError = PostApiV1AdminOrdersByIdShipmentsByShipmentIdCancelErrors[keyof PostApiV1AdminOrdersByIdShipmentsByShipmentIdCancelErrors];
+
+export type PostApiV1AdminOrdersByIdShipmentsByShipmentIdCancelResponses = {
+    /**
+     * What the courier answered
+     */
+    200: {
+        success: true;
+        data: {
+            /**
+             * `cancelled`: done. `refused`: the courier goes on with the parcel and collects its cash. `requested`: it decides later. `no_answer`: nobody knows whether it heard. `moved`: it reported another state while it was asked (`shipmentStatus`).
+             */
+            outcome: 'cancelled' | 'refused' | 'requested' | 'no_answer' | 'moved';
+            courierName: string;
+            /**
+             * The courier's own words, when it gave any.
+             */
+            message: string | null;
+            shipmentStatus: string;
+        };
+    };
+};
+
+export type PostApiV1AdminOrdersByIdShipmentsByShipmentIdCancelResponse = PostApiV1AdminOrdersByIdShipmentsByShipmentIdCancelResponses[keyof PostApiV1AdminOrdersByIdShipmentsByShipmentIdCancelResponses];
+
 export type PostApiV1AdminOrdersByIdShipmentsByShipmentIdReconcileData = {
     body: {
         courierReport?: 'apply' | 'keep';
@@ -78765,7 +78846,7 @@ export type GetApiV1AdminOrdersCatalogProductsResponses = {
                 page: number;
                 limit: number;
                 /**
-                 * Matching rows: exact up to the store's count cap, otherwise the cap with totalIsCapped true.
+                 * Matching rows: exact, or a lower bound with totalIsCapped true.
                  */
                 total: number;
                 totalPages: number;
@@ -78779,7 +78860,7 @@ export type GetApiV1AdminOrdersCatalogProductsResponses = {
                 offset: number | null;
             };
             /**
-             * Large lists are walked with opaque cursors: pass pageInfo.endCursor as `after` for the next page and pageInfo.startCursor as `before` for the previous one. `page` still works for the first rows, up to the store's count cap. `total` is exact up to that many rows and a lower bound above it (see totalIsCapped).
+             * Large lists are walked with opaque cursors: pass pageInfo.endCursor as `after` for the next page and pageInfo.startCursor as `before` for the previous one. `page` still works for the first rows, up to the store's limit. `total` is exact up to 1,000 rows and a lower bound above that, or for a search that matches thousands of rows (see totalIsCapped).
              */
             pageInfo: {
                 hasNextPage: boolean;
@@ -79094,7 +79175,7 @@ export type GetApiV1AdminOrdersResponses = {
                 page: number;
                 limit: number;
                 /**
-                 * Matching rows: exact up to the store's count cap, otherwise the cap with totalIsCapped true.
+                 * Matching rows: exact, or a lower bound with totalIsCapped true.
                  */
                 total: number;
                 totalPages: number;
@@ -79108,7 +79189,7 @@ export type GetApiV1AdminOrdersResponses = {
                 offset: number | null;
             };
             /**
-             * Large lists are walked with opaque cursors: pass pageInfo.endCursor as `after` for the next page and pageInfo.startCursor as `before` for the previous one. `page` still works for the first rows, up to the store's count cap. `total` is exact up to that many rows and a lower bound above it (see totalIsCapped).
+             * Large lists are walked with opaque cursors: pass pageInfo.endCursor as `after` for the next page and pageInfo.startCursor as `before` for the previous one. `page` still works for the first rows, up to the store's limit. `total` is exact up to 1,000 rows and a lower bound above that, or for a search that matches thousands of rows (see totalIsCapped).
              */
             pageInfo: {
                 hasNextPage: boolean;
@@ -79645,7 +79726,7 @@ export type GetApiV1AdminOrdersPaymentRecoveryResponses = {
                 page: number;
                 limit: number;
                 /**
-                 * Matching rows: exact up to the store's count cap, otherwise the cap with totalIsCapped true.
+                 * Matching rows: exact, or a lower bound with totalIsCapped true.
                  */
                 total: number;
                 totalPages: number;
@@ -79659,7 +79740,7 @@ export type GetApiV1AdminOrdersPaymentRecoveryResponses = {
                 offset: number | null;
             };
             /**
-             * Large lists are walked with opaque cursors: pass pageInfo.endCursor as `after` for the next page and pageInfo.startCursor as `before` for the previous one. `page` still works for the first rows, up to the store's count cap. `total` is exact up to that many rows and a lower bound above it (see totalIsCapped).
+             * Large lists are walked with opaque cursors: pass pageInfo.endCursor as `after` for the next page and pageInfo.startCursor as `before` for the previous one. `page` still works for the first rows, up to the store's limit. `total` is exact up to 1,000 rows and a lower bound above that, or for a search that matches thousands of rows (see totalIsCapped).
              */
             pageInfo: {
                 hasNextPage: boolean;
@@ -85568,7 +85649,7 @@ export type GetApiV1AdminProductsResponses = {
                 page: number;
                 limit: number;
                 /**
-                 * Matching rows: exact up to the store's count cap, otherwise the cap with totalIsCapped true.
+                 * Matching rows: exact, or a lower bound with totalIsCapped true.
                  */
                 total: number;
                 totalPages: number;
@@ -85582,7 +85663,7 @@ export type GetApiV1AdminProductsResponses = {
                 offset: number | null;
             };
             /**
-             * Large lists are walked with opaque cursors: pass pageInfo.endCursor as `after` for the next page and pageInfo.startCursor as `before` for the previous one. `page` still works for the first rows, up to the store's count cap. `total` is exact up to that many rows and a lower bound above it (see totalIsCapped).
+             * Large lists are walked with opaque cursors: pass pageInfo.endCursor as `after` for the next page and pageInfo.startCursor as `before` for the previous one. `page` still works for the first rows, up to the store's limit. `total` is exact up to 1,000 rows and a lower bound above that, or for a search that matches thousands of rows (see totalIsCapped).
              */
             pageInfo: {
                 hasNextPage: boolean;
@@ -85962,7 +86043,7 @@ export type GetApiV1AdminProductsSummariesResponses = {
                 page: number;
                 limit: number;
                 /**
-                 * Matching rows: exact up to the store's count cap, otherwise the cap with totalIsCapped true.
+                 * Matching rows: exact, or a lower bound with totalIsCapped true.
                  */
                 total: number;
                 totalPages: number;
@@ -85976,7 +86057,7 @@ export type GetApiV1AdminProductsSummariesResponses = {
                 offset: number | null;
             };
             /**
-             * Large lists are walked with opaque cursors: pass pageInfo.endCursor as `after` for the next page and pageInfo.startCursor as `before` for the previous one. `page` still works for the first rows, up to the store's count cap. `total` is exact up to that many rows and a lower bound above it (see totalIsCapped).
+             * Large lists are walked with opaque cursors: pass pageInfo.endCursor as `after` for the next page and pageInfo.startCursor as `before` for the previous one. `page` still works for the first rows, up to the store's limit. `total` is exact up to 1,000 rows and a lower bound above that, or for a search that matches thousands of rows (see totalIsCapped).
              */
             pageInfo: {
                 hasNextPage: boolean;
@@ -101567,7 +101648,7 @@ export type GetApiV1AdminGiftCardsResponses = {
             items: Array<AdminGiftCardSummary>;
             nextCursor: string | null;
             /**
-             * Cards the filter matches: exact up to the store's count cap, else the cap with totalIsCapped.
+             * Cards the filter matches: exact up to 1,000, else 1,000 with totalIsCapped.
              */
             total: number;
             totalIsCapped: boolean;

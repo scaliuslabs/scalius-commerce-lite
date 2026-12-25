@@ -17,6 +17,8 @@ import { resolveWhatsAppSender, type WhatsAppSender } from "../../integrations/w
 import { getSmsProviderReadiness } from "../../integrations/sms";
 import { getEmailProviderReadiness } from "../../integrations/email";
 import type { AppProviders } from "../../integrations/provider-port";
+import { readSettingsDocuments } from "../../settings-store";
+import { firebaseDocument } from "../settings";
 import {
     ADMIN_CHANNEL_ALLOWANCE,
     CUSTOMER_CHANNEL_ALLOWANCE,
@@ -177,7 +179,9 @@ function normalizeWhatsAppTemplate(input: OrderWhatsAppTemplateSettings): OrderW
 
 /** Event -> enabled staff channels. Defaults to push for new/cancelled orders and support requests. */
 export async function getAdminNotificationChannels(db: Database): Promise<NotificationChannelRules> {
-    return (await notificationsDocument.read(db)).adminChannels;
+    // With the document the push these channels lead to reads next: a scoped handle keeps it.
+    const rows = await readSettingsDocuments(db, [notificationsDocument, firebaseDocument]);
+    return (await notificationsDocument.fromRows(rows)).value.adminChannels;
 }
 
 /** A new store's owner gets each new order by email from the start, until somebody saves these settings. */

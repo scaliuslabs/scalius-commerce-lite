@@ -43,6 +43,7 @@ import {
   readSettingsDocumentStrict,
   SETTINGS_DOCUMENT_ROW_KEY,
   type StrictSettingsRead,
+  type SettingsDocumentReadResult,
 } from "../../settings-store";
 import { majorMoney } from "@scalius/shared/money-field";
 import { DEFAULT_STORE_COUNTRY_NAME, DEFAULT_STORE_CURRENCY, DEFAULT_STORE_CURRENCY_SYMBOL } from "@scalius/shared/store-defaults";
@@ -616,6 +617,11 @@ export const firebaseDocument = defineSettingsDocument<FirebaseSettings>({
   defaults: { serviceAccount: "", publicConfig: {} },
   secretFields: { serviceAccount: "Firebase service account" },
 });
+
+/** Whether a service account is stored at all, readable or not: a store without one has no Firebase device to push to. */
+export function firebaseAccountStored(read: SettingsDocumentReadResult<FirebaseSettings>): boolean {
+  return Boolean(read.value.serviceAccount) || Boolean(read.secretErrors.serviceAccount);
+}
 
 export interface WhatsAppSettings {
   accessToken: string;
