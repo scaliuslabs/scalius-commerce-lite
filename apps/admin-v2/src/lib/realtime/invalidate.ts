@@ -13,13 +13,13 @@ import { reviewKeys } from "~/lib/api-query-options/reviews";
 /**
  * What a notice refreshes. `prefix`: every read under it (`staleBefore`, epoch
  * ms: only those read before it, a resync's catch-up). `orderId`: one order's
- * own reads. `orderVersions`: every open order page re-reads its order, and
- * an order whose version moved re-reads all its cards.
+ * own reads. `openOrders`: every open order page re-reads its order, and one
+ * that reads differently re-reads all its cards.
  */
 export type KeyMatch =
   | { prefix: QueryKey; staleBefore?: number }
   | { orderId: string }
-  | { orderVersions: true };
+  | { openOrders: true };
 
 /**
  * Each topic's reads: the key roots its notices refresh (`roots`, minus the
@@ -47,7 +47,7 @@ const orderReads: TopicReads = {
   record: (id) => [{ orderId: id }],
   // A table-level notice names no order: each open order page checks its own.
   // Courier updates move a parcel without moving the order: shipments refresh as they are.
-  anyRecord: [{ orderVersions: true }, { prefix: ["orders", "shipments"] }],
+  anyRecord: [{ openOrders: true }, { prefix: ["orders", "shipments"] }],
   home: true,
 };
 
@@ -57,12 +57,13 @@ export const TOPIC_READS: Readonly<Record<RealtimeTopic, TopicReads>> = {
     roots: [queryKeys.orders.all],
     record: (id) => [{ orderId: id }],
     // Payments and disputes (chargebacks): a dispute's status can move without the order moving.
-    anyRecord: [{ orderVersions: true }, { prefix: ["orders", "payments"] }, { prefix: ["orders", "disputes"] }],
+    anyRecord: [{ openOrders: true }, { prefix: ["orders", "payments"] }, { prefix: ["orders", "disputes"] }],
     home: true,
   },
   // A return's notice names the return; its order's own notice names the order.
   returns: { roots: [["orders", "returns"]], home: true },
-  inbox: { roots: [inboxKeys.all] },
+  // A buyer's message or request shows on its order's page too.
+  inbox: { roots: [inboxKeys.all], anyRecord: [{ prefix: inboxKeys.all }, { openOrders: true }] },
   reviews: { roots: [reviewKeys.all] },
   products: {
     roots: [queryKeys.products.all],
@@ -122,7 +123,6 @@ export function resyncKeys(topics: readonly RealtimeTopic[], staleBefore?: numbe
 }
 
 const ORDER_DETAIL_PREFIX = ["orders", "detail"] as const;
-const orderVersion = (data: unknown): unknown => (data as { version?: unknown } | undefined)?.version;
 
 /** One order's own reads (`["orders", <part>, id]`), never the list. */
 function isOrderRead(key: QueryKey, orderId: string): boolean {
@@ -221,8 +221,8 @@ export function createInvalidator(queryClient: QueryClient, delayMs = 250, optio
       .findAll({ predicate: dashboardPredicate })
       .some((query) => query.state.dataUpdatedAt < staleBefore);
     if (matches.some((match) => isDashboardMatch(match) && ("prefix" in match && match.staleBefore !== undefined ? dashboardOlderThan(match.staleBefore) : true))) refreshDashboard();
-    if (matches.some((match) => "orderVersions" in match)) void refreshOpenOrders();
-    const others = matches.filter((match) => !isDashboardMatch(match) && !("orderVersions" in match));
+    if (matches.some((match) => "openOrders" in match)) void refreshOpenOrders();
+    const others = matches.filter((match) => !isDashboardMatch(match) && !("openOrders" in match));
     if (others.length === 0) return;
     void queryClient.invalidateQueries({
       refetchType: "active",
@@ -234,18 +234,19 @@ export function createInvalidator(queryClient: QueryClient, delayMs = 250, optio
 
   /**
    * A notice that names no order: each order page on screen re-reads its
-   * order (one read), and one whose version moved re-reads every card, so a
-   * page never shows actions for a state the order has left. Pages of orders
-   * that did not move cost that one read.
+   * order (one read), and one that reads differently (its state, a request, a
+   * new timeline line) re-reads every card, so a page never shows actions for
+   * a state the order has left. An equal answer keeps the cached object
+   * (structural sharing): a page nothing happened to costs that one read.
    */
   const refreshOpenOrders = async () => {
     const open = queryClient.getQueryCache().findAll({ queryKey: ORDER_DETAIL_PREFIX, type: "active" });
     await Promise.all(open.map(async (query) => {
       const orderId = query.queryKey[2];
       if (typeof orderId !== "string") return;
-      const before = orderVersion(query.state.data);
+      const before = query.state.data;
       await queryClient.invalidateQueries({ queryKey: query.queryKey, exact: true, refetchType: "active" }, { cancelRefetch: false });
-      if (disposed || orderVersion(query.state.data) === before) return;
+      if (disposed || query.state.data === before) return;
       await queryClient.invalidateQueries({
         refetchType: "active",
         predicate: (other) => isOrderRead(other.queryKey, orderId) && other.queryKey[1] !== ORDER_DETAIL_PREFIX[1],

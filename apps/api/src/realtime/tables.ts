@@ -12,6 +12,13 @@ import type { RealtimeTopic } from "@scalius/shared/realtime";
 export const REALTIME_TABLE_TOPICS: Readonly<Record<string, RealtimeTopic>> = {
   orders: "orders",
   order_fulfillments: "orders",
+  // What an order page shows that can change without the order's own row: a note, a buyer's request, an app's hold.
+  order_events: "orders",
+  order_support_requests: "orders",
+  order_holds: "orders",
+  order_invoices: "orders",
+  digital_entitlements: "orders",
+  cod_tracking: "orders",
   order_returns: "returns",
   products: "products",
   product_channel_publications: "products",
@@ -29,6 +36,8 @@ export const REALTIME_TABLE_TOPICS: Readonly<Record<string, RealtimeTopic>> = {
   order_payments: "payments",
   payment_disputes: "payments",
   payment_session_attempts: "payments",
+  refund_attempts: "payments",
+  payment_plans: "payments",
 };
 
 /**
