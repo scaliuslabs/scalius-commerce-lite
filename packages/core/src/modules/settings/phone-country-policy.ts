@@ -4,7 +4,7 @@ import { ValidationError } from "@scalius/core/errors";
 import { acceptedPhoneCountryPolicy, validateAndFormatPhone } from "@scalius/shared/customer-utils";
 import { sql } from "drizzle-orm";
 import { settingsDocumentsJoin, type SettingsDocumentRow } from "../../settings-store";
-import { sellingCountriesFromSql, sellingCountriesSql } from "../../utils/selling-countries";
+import { marketCurrenciesFromSql, sellingCountriesFromSql, sellingCountriesSql } from "../../utils/selling-countries";
 import { customerCountriesDocument, type CustomerCountries } from "./documents";
 
 /**
@@ -27,14 +27,15 @@ export function acceptedCustomerCountries(
 }
 
 /**
- * Settings documents beside the countries the active markets sell to, in ONE
+ * Settings documents beside the countries the active markets sell to and the
+ * markets' currencies, in ONE
  * statement (a one-row source joined with the documents), so a read that needs
  * both costs the call it already made. Declares `mk:selling`.
  */
 export async function selectDocumentsWithSellingCountries(
     db: Database,
     documents: readonly { key: string }[],
-): Promise<{ rows: SettingsDocumentRow[]; sellingCountries: string[] }> {
+): Promise<{ rows: SettingsDocumentRow[]; sellingCountries: string[]; marketCurrencies: string[] }> {
     const found = await db.select({
         selling: sellingCountriesSql(),
         category: settings.category,
@@ -49,6 +50,7 @@ export async function selectDocumentsWithSellingCountries(
             ? []
             : [{ category: row.category, value: row.value, revision: row.revision ?? 0 }]),
         sellingCountries: sellingCountriesFromSql(list[0]?.selling),
+        marketCurrencies: marketCurrenciesFromSql(list[0]?.selling),
     };
 }
 

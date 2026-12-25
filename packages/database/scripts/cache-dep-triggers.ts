@@ -105,6 +105,10 @@ export const CACHE_DEP_LATER_TRIGGERS: Readonly<Record<string, string>> = {
   // The set of countries the active markets sell to (`mk:selling`).
   cdep_markets_selling_upd: "0115_selling_countries_dependency",
   cdep_markets_selling_del: "0115_selling_countries_dependency",
+  // A currency a market starts or stops selling in: whether a live gift card can pay (`gc`).
+  cdep_markets_card_currency_ins: "0244_card_currencies_dependency",
+  cdep_markets_card_currency_del: "0244_card_currencies_dependency",
+  cdep_markets_card_currency_upd: "0244_card_currencies_dependency",
   cdep_market_countries_selling_ins: "0115_selling_countries_dependency",
   cdep_market_countries_selling_del: "0115_selling_countries_dependency",
   cdep_market_countries_selling_upd: "0115_selling_countries_dependency",
