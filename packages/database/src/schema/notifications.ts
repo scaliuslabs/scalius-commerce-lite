@@ -12,7 +12,8 @@ import { user } from "./auth";
 import { orders } from "./orders";
 import { conversations } from "./conversations";
 
-const NOTIFICATION_SUBJECT_TYPES = ["order", "conversation", "gift_card", "digital", "customer", "marketing_run"] as const;
+// The CHECKs below still allow `marketing_run`, which old rows may carry and nothing writes any more.
+const NOTIFICATION_SUBJECT_TYPES = ["order", "conversation", "gift_card", "digital", "customer"] as const;
 
 // Each status list is enforced by 0221's guard triggers on SQLite and a CHECK on PostgreSQL (status-guards.ts).
 export const NOTIFICATION_OUTBOX_STATUSES = ["pending", "processing", "sent", "failed", "dead_lettered"] as const;
