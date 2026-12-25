@@ -1551,6 +1551,8 @@ export function planPublishedNavigationPlacements(db: Database, translation: Tra
             return {
                 /** Every placed item, for the resource read. */
                 targets: [...targetsByPlacement.values()].flat(),
+                /** Whether a menu fills the header. */
+                header: validPlacements.some((placement) => placement.surface === "header" && placement.slot === "primary"),
                 publish(resources: NavigationResourceSnapshotMap) {
                     return validPlacements.map((placement) => ({
                         ...placement,

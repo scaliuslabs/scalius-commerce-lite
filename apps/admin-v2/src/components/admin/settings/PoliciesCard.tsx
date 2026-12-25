@@ -19,10 +19,11 @@ import {
   policiesQuery,
   type PoliciesPayload,
 } from "~/lib/api-query-options/settings-screens";
+import { storeLanguagesQueryOptions } from "~/lib/api-query-options/store-languages";
 import { storefrontUrlQueryOptions } from "~/lib/api-query-options/storefront-url";
 import { pageQueryOptions } from "~/lib/api-query-options/pages";
 import { queryKeys } from "~/lib/query-keys";
-import { useMessages } from "~/i18n";
+import { getLocale, useMessages } from "~/i18n";
 import { settingsMessages } from "~/i18n/settings";
 import { policiesMessages } from "~/i18n/settings-policies";
 import { policyTemplate, type PolicyKind } from "./policy-templates";
@@ -184,12 +185,13 @@ function PolicyFields({ kind, canEdit }: { kind: PolicyKind; canEdit: boolean })
   /** Creates the draft page from the template; the store's facts fill it. */
   async function createTemplatePage(): Promise<string> {
     // The store's name and contact, and its shipping zones, fill the text; missing ones keep placeholders.
-    const [store, storefront, zones] = await Promise.all([
+    const [store, storefront, zones, languages] = await Promise.all([
       queryClient.ensureQueryData(businessQuery).catch(() => null),
       queryClient.ensureQueryData(storefrontUrlQueryOptions()).catch(() => null),
       kind === "shipping" && canViewShipping
         ? queryClient.fetchQuery({ ...deliveryZonesQuery, staleTime: 0 }).catch(() => null)
         : null,
+      queryClient.ensureQueryData(storeLanguagesQueryOptions()).catch(() => null),
     ]);
     const template = policyTemplate(
       kind,
@@ -202,6 +204,8 @@ function PolicyFields({ kind, canEdit }: { kind: PolicyKind; canEdit: boolean })
         storefrontUrl: (storefront as { storefrontUrl?: string } | null)?.storefrontUrl ?? "",
       },
       zones ? { zones, currencySymbol: symbol } : null,
+      // Buyers read it: the store's language (the default comes first), not the dashboard's.
+      languages?.[0]?.locale ?? getLocale(),
     );
     const page = await createPolicyPage({ ...template, metaTitle: null, metaDescription: null, canonicalPath: null, isPublished: false });
     return page.id;

@@ -348,19 +348,6 @@ function resolveItem(
     };
 }
 
-export function resolveNavigationItemsForAdmin(
-    items: readonly NavigationTargetItem[],
-    resources: NavigationResourceSnapshotMap,
-): NavigationTargetItem[] {
-    return items.map((item) => ({
-        ...item,
-        resolution: resolveItem(item, resources),
-        ...(item.subMenu?.length
-            ? { subMenu: resolveNavigationItemsForAdmin(item.subMenu, resources) }
-            : {}),
-    }));
-}
-
 export function resolveNavigationItemsForPublic(
     items: readonly NavigationTargetItem[],
     resources: NavigationResourceSnapshotMap,
@@ -393,49 +380,4 @@ export function resolveNavigationItemsForPublic(
         });
     }
     return result;
-}
-
-function projectConfig(
-    type: "header" | "footer",
-    config: Record<string, unknown>,
-    resources: NavigationResourceSnapshotMap,
-    audience: "admin" | "public",
-): Record<string, unknown> {
-    if (type === "header") {
-        const navigation = configItems("header", config);
-        return {
-            ...config,
-            navigation: audience === "admin"
-                ? resolveNavigationItemsForAdmin(navigation, resources)
-                : resolveNavigationItemsForPublic(navigation, resources),
-        };
-    }
-
-    const menus = Array.isArray(config.menus) ? config.menus : [];
-    return {
-        ...config,
-        menus: menus.map((value) => {
-            const menu = value as Record<string, unknown> & { links?: NavigationTargetItem[] };
-            const links = Array.isArray(menu.links) ? menu.links : [];
-            return {
-                ...menu,
-                links: audience === "admin"
-                    ? resolveNavigationItemsForAdmin(links, resources)
-                    : resolveNavigationItemsForPublic(links, resources),
-            };
-        }),
-    };
-}
-
-export async function resolveNavigationConfigs(
-    db: Database,
-    headerConfig: Record<string, unknown>,
-    footerConfig: Record<string, unknown>,
-    audience: "admin" | "public",
-): Promise<{ headerConfig: Record<string, unknown>; footerConfig: Record<string, unknown> }> {
-    const resources = await loadNavigationResourceSnapshots(db, headerConfig, footerConfig);
-    return {
-        headerConfig: projectConfig("header", headerConfig, resources, audience),
-        footerConfig: projectConfig("footer", footerConfig, resources, audience),
-    };
 }

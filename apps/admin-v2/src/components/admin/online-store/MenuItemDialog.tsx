@@ -1,8 +1,7 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { announceSave, presenceKey } from "~/lib/realtime/store";
 import { queryOptions, useQuery, useQueryClient } from "@tanstack/react-query";
 import { CircleAlert } from "lucide-react";
-import { toast } from "~/lib/toast";
 import {
   getApiV1AdminNavigationMenusByMenuIdItemsByItemId,
   patchApiV1AdminNavigationMenusByMenuIdItemsByItemId,
@@ -126,13 +125,14 @@ function ItemForm({
   target: MenuItemTarget;
   record: MenuItemRecord;
   onClose: () => void;
-  onSaved: () => void;
+  onSaved: (revision: number) => void;
   /** Tells the dialog whether closing would lose edits. */
   onStateChange: (state: { dirty: boolean; busy: boolean }) => void;
 }) {
   const t = useMessages(onlineStoreMessages);
   const editing = itemId !== "new";
   const queryClient = useQueryClient();
+  const savedRevision = useRef(0);
   const { draft, setDraft, entry } = useRecordDraft(record, {
     toDraft: (from) => from?.item ? draftFromRow(from.item) : EMPTY_DRAFT,
     revisionOf: (from) => from.revision,
@@ -150,6 +150,7 @@ function ItemForm({
         ? patchApiV1AdminNavigationMenusByMenuIdItemsByItemId({ path: { menuId, itemId }, body })
         : postApiV1AdminNavigationMenusByMenuIdItems({ path: { menuId }, body: { ...body, parentId: parentId ?? null } }));
       announceSave(presenceKey("menu", menuId), saved.revision);
+      savedRevision.current = saved.revision;
     },
     // A link's kind and its address are one choice.
     coupled: { target: ["target"] },
@@ -175,8 +176,7 @@ function ItemForm({
     setError(undefined);
     try {
       await entry.save();
-      toast.success(t(editing ? "itemSaved" : "itemAdded"));
-      onSaved();
+      onSaved(savedRevision.current);
     } catch (failure) {
       // Errors that block the edit stay in the dialog, above the fields.
       setError(failure instanceof SaveConflict ? failure.message : actionErrorText(failure));
@@ -317,7 +317,8 @@ export function MenuItemDialog({
   /** The item being edited; null closes the dialog (it stays mounted). */
   target: MenuItemTarget | null;
   onClose: () => void;
-  onSaved: () => void;
+  /** The menu's revision that holds the saved item. */
+  onSaved: (revision: number) => void;
 }) {
   const t = useMessages(onlineStoreMessages);
   // Keep the last item while the dialog animates closed.

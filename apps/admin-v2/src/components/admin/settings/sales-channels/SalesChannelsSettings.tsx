@@ -32,8 +32,8 @@ import { SettingsCard, SettingsCardLoading } from "../SettingsPage";
 import { SettingsLoadFailure } from "../SettingsLoadFailure";
 
 const ONLINE_STORE = "sc_online_store";
-/** Sold through a product feed the merchant registers there: the store can't tell whether they did. */
-const FEED_CHANNELS: ReadonlySet<string> = new Set(["sc_google", "sc_meta"]);
+/** Sold through a product feed the merchant registers there: the store can't tell whether they did, so it never says the channel itself is on. */
+const isFeed = (channel: Pick<SalesChannel, "kind">) => channel.kind === "catalog_feed";
 
 /** One line about a channel: what it is, or the app that added it. */
 function salesChannelAbout(channel: Pick<SalesChannel, "id" | "pluginId">): string {
@@ -95,12 +95,12 @@ export function SalesChannelsSettings() {
                   <p className="flex flex-wrap items-center gap-2">
                     <span className="break-words text-body font-medium">{salesChannelName(channel)}</span>
                     <StatusBadge status={channel.status === "active" ? "active" : "inactive"}>
-                      {channel.status === "active" ? t("on") : t("off")}
+                      {channel.status === "active" ? t(isFeed(channel) ? "feedOn" : "on") : t("off")}
                     </StatusBadge>
                   </p>
                   <p className="break-words text-body text-muted-foreground">
                     {salesChannelAbout(channel)}
-                    {FEED_CHANNELS.has(channel.id) && channel.status === "active" ? (
+                    {isFeed(channel) && channel.status === "active" ? (
                       <> <Link to="/admin/online-store/preferences" className="text-link hover:underline">{t("feedLink")}</Link></>
                     ) : null}
                   </p>
