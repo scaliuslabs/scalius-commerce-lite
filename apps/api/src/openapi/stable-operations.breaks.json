@@ -4980,7 +4980,7 @@
   "snapshot": "stable-operations.snapshot.json",
   "from": "8f1f6837b037cc34",
   "change": "behaviour: webhook_subscriptions.create and webhook_subscriptions.update refuse a topic whose records the app may not read (403 app_scope_required).",
-  "reason": "Pre-release (who may read it may hear of it, Dec 26, 2026): a delivery carries the whole record, so a topic needs the scope its record's own read needs (`read_orders` for `order.*`, `read_products` or `read_inventory` for `variant.*`), and `*` needs them all. Ask for the scope, or name only the topics you may read. `object.*` needs none: it brings your own records, and the merchant's with `read_objects`.",
+  "reason": "Pre-release (who may read it may hear of it, Dec 26, 2026): a delivery carries the whole record, so a topic needs the scope its record's own read needs (`read_orders` for `order.*`, `read_products` or `read_inventory` for `variant.*`), and `*` needs them all. Ask for the scope, or name only the topics you may read. `object.*` needs none: it brings your own records, and the merchant's with `read_objects`. `customer.erased` needs any one scope that shows customers or their contact data.",
   "type": "break"
  }
 ]

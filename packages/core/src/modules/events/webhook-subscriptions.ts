@@ -76,20 +76,44 @@ export interface AppWebhookAccess {
 }
 
 /**
- * What a filter reaches that the app may not read (`*` reaches every
- * resource). An object record is judged one by one (event-readers.ts): the
- * app's own types need no scope.
+ * Whether an app's endpoint may carry a topic's records whole: only what the
+ * app may read through the API. An object record is judged one by one
+ * (event-readers.ts): the app's own types need no scope. That a customer was
+ * erased also reaches an app that sees buyers' contact data by any scope: it
+ * must erase its copies, and the record carries none any more.
  */
-function unreadableResourcesOf(filter: EventTopicFilter, access: AppWebhookAccess): EventResourceType[] {
-  const reached = (Object.keys(EVENT_TOPIC_RESOURCE) as EventTopic[])
-    .filter((topic) => eventFilterCovered(topic, [filter]))
-    .map((topic) => EVENT_TOPIC_RESOURCE[topic]);
-  return [...new Set(reached)].filter((type) => !appReceivesResource(access, type));
+function appReceivesTopic(access: AppWebhookAccess, topic: EventTopic): boolean {
+  if (topic === "customer.erased" && access.customerData.length > 0) return true;
+  const resource = EVENT_TOPIC_RESOURCE[topic];
+  return resource === "object" || access.reads.has(resource);
 }
 
-/** Whether an app's endpoint may carry a resource's representation: only what the app may read through the API. */
-export function appReceivesResource(access: AppWebhookAccess, type: EventResourceType): boolean {
-  return type === "object" || access.reads.has(type);
+const topicsOf = (filters: readonly EventTopicFilter[]) =>
+  (Object.keys(EVENT_TOPIC_RESOURCE) as EventTopic[]).filter((topic) => eventFilterCovered(topic, filters));
+
+/** Why an app's endpoint gets nothing of a topic, as its cancelled deliveries record it. */
+export const APP_TOPIC_REFUSALS = ["app_topic_not_granted", "app_read_not_granted", "app_host_not_granted"] as const;
+export type AppTopicRefusal = (typeof APP_TOPIC_REFUSALS)[number];
+
+/** Why an app's endpoint may not send a topic under the app's live grant, or null when it may. */
+export function appTopicRefusal(access: AppWebhookAccess, url: string, topic: EventTopic): AppTopicRefusal | null {
+  if (!eventFilterCovered(topic, access.topics)) return "app_topic_not_granted";
+  if (!appReceivesTopic(access, topic)) return "app_read_not_granted";
+  let parsed: URL;
+  try {
+    parsed = new URL(url);
+  } catch {
+    return "app_host_not_granted";
+  }
+  return isPluginHostAllowed(parsed.hostname, access.allowedHosts, parsed.port) ? null : "app_host_not_granted";
+}
+
+/** The topics an app's endpoint lists and does not get today, each with why. */
+export function silentTopicsOf(subscription: Pick<WebhookSubscriptionView, "url" | "topics">, access: AppWebhookAccess): Array<{ topic: EventTopic; reason: AppTopicRefusal }> {
+  return topicsOf(subscription.topics).flatMap((topic) => {
+    const reason = appTopicRefusal(access, subscription.url, topic);
+    return reason ? [{ topic, reason }] : [];
+  });
 }
 
 /** Whose subscriptions a call reaches: an app's own, or (omitted) every one, for staff. */
@@ -282,7 +306,9 @@ function assertWithinAppAccess(
   if (ungranted.length > 0) {
     throw new ValidationError(`The app's grant does not cover ${ungranted.join(", ")}: request the events in its manifest.`, { field: "topics" });
   }
-  const unreadable = [...new Set(values.topics?.flatMap((topic) => unreadableResourcesOf(topic, owner.access)) ?? [])];
+  const unreadable = [...new Set(topicsOf(values.topics ?? [])
+    .filter((topic) => !appReceivesTopic(owner.access, topic))
+    .map((topic) => EVENT_TOPIC_RESOURCE[topic]))];
   if (unreadable.length > 0) {
     throw new AppError(403, "app_scope_required", `These events deliver ${unreadable.join(", ")} records, which the app may not read: request the scopes that read them, or name the topics it receives without them.`, { field: "topics" });
   }

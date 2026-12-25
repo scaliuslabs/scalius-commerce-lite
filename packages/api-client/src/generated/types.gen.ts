@@ -5896,6 +5896,13 @@ export type AppWebhookSubscription = {
      * Send it as `expectedRevision` to change or delete it.
      */
     revision: number;
+    /**
+     * Topics it lists and does not get today, each with why: the app's approved access does not hold the topic (`app_topic_not_granted`), may not read its records (`app_read_not_granted`) or no longer names the endpoint's host (`app_host_not_granted`). Nothing is queued for them. Empty when it gets all it lists.
+     */
+    silentTopics: Array<{
+        topic: string;
+        reason: 'app_topic_not_granted' | 'app_read_not_granted' | 'app_host_not_granted';
+    }>;
     createdAt: string;
     updatedAt: string;
 };

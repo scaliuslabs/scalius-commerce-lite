@@ -10,7 +10,7 @@ import { appScopeMessages } from "~/i18n/app-scopes";
 import { installedAppsMessages } from "~/i18n/apps";
 import { customFieldMessages, type CustomFieldMessageKey } from "~/i18n/custom-fields";
 import { APP_FUNCTION_POINTS, type AppDetail, type AppGrant } from "~/lib/api-query-options/apps";
-import { topicLabel } from "../settings/webhooks/webhook-format";
+import { appEventLabel } from "./app-events";
 import { RISK_VARIANT } from "./app-status";
 
 const PROVIDER_KINDS = [
@@ -119,7 +119,8 @@ export function AppAccess({ app, consent }: { app: AppDetail; consent?: ReactNod
   if (request.events.length > 0) {
     sections.push(
       <Section key="events" title={t("access_events")}>
-        {request.events.map((topic) => row(topic, topicLabel(topic), isNew("events", topic)))}
+        {request.events.map((topic) => row(topic, appEventLabel(topic), isNew("events", topic)))}
+        <li className="text-caption text-muted-foreground">{t("access_events_help")}</li>
       </Section>,
     );
   }

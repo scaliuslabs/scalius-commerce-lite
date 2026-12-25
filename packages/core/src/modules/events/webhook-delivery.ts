@@ -18,7 +18,6 @@ import {
   eventOutbox,
   type EventOutboxRow,
   pluginEventDeliveries,
-  pluginInstallations,
   webhookDeliveries,
   webhookSubscriptions,
   type WebhookDelivery,
@@ -38,7 +37,6 @@ import {
   type EventRepresentation,
 } from "@scalius/shared/events";
 import type { ProtectedCustomerData } from "@scalius/shared/plugins/protected-data";
-import { pluginScopePermissions } from "@scalius/shared/plugins/scopes";
 import { checkOutboundUrl } from "@scalius/shared/outbound-url";
 import { providerFetch } from "../../integrations/provider-fetch";
 import { and, asc, desc, eq, gte, inArray, lt, lte, or, sql, type SQL } from "drizzle-orm";
@@ -51,8 +49,7 @@ import {
   type OutboxEvent,
 } from "./event-outbox";
 import { mayHearOf } from "./event-readers";
-import { appReceivesResource, parseStoredCustomerData, parseStoredTopicFilters, readWebhookSecret, type AppWebhookAccess } from "./webhook-subscriptions";
-import { eventFilterCovered, isPluginHostAllowed } from "@scalius/shared/plugins/manifest";
+import { appTopicRefusal, parseStoredCustomerData, parseStoredTopicFilters, readWebhookSecret, type AppWebhookAccess } from "./webhook-subscriptions";
 import { drainEvent, drainEventsSource, eventAfterSubscriptionStart } from "./event-start-fence";
 import { leasedQueue, NEVER_DUE, type QueueSet } from "../../utils/leased-queue";
 import { jsonChunks } from "../../utils/json-chunks";
@@ -281,19 +278,15 @@ export function buildWebhookBody(
 
 // ── Fan-out target ────────────────────────────────────────────────────────
 
-/** The permissions each app's grant confers (none without one). */
-async function grantedPermissions(db: Database, pluginIds: readonly string[]): Promise<Map<string, ReadonlySet<string>>> {
-  if (pluginIds.length === 0) return new Map();
-  const rows = await db.select({ pluginId: pluginInstallations.pluginId, grantJson: pluginInstallations.grantJson })
-    .from(pluginInstallations)
-    .where(inArray(pluginInstallations.pluginId, [...new Set(pluginIds)]));
-  return new Map(rows.map((row) => {
-    const { scopes } = JSON.parse(row.grantJson ?? "{}") as { scopes?: unknown };
-    return [row.pluginId, pluginScopePermissions(Array.isArray(scopes) ? scopes.map(String) : [])];
-  }));
-}
+/** Reads an app's live webhook access (null: the app is not running under a live approval). */
+export type AppWebhookAccessReader = (pluginId: string) => Promise<AppWebhookAccess | null>;
 
-export const webhookFanOutTarget: EventFanOutTarget = {
+/**
+ * The webhook fan-out. `appAccess` reads what each app's endpoints may send
+ * now, so an event an app may not get is never queued; without it (nobody
+ * checks) only the store's own endpoints get deliveries.
+ */
+export const webhookFanOutTarget = (appAccess?: (db: Database) => AppWebhookAccessReader): EventFanOutTarget => ({
   name: "webhooks",
   async hasSubscribers(db) {
     const row = await db
@@ -308,21 +301,14 @@ export const webhookFanOutTarget: EventFanOutTarget = {
     if (events.length === 0) return [];
     // One read for the whole drain: each active endpoint paired with each
     // event it started before. Endpoints created after an event never receive
-    // it, and an app's only while the app is active (each delivery re-checks
-    // its grant).
+    // it, and an app's only what its live grant lets it send.
     const pairs = await db
-      .select({ id: webhookSubscriptions.id, topics: webhookSubscriptions.topics, pluginId: webhookSubscriptions.pluginId, eventId: drainEvent.id })
+      .select({ id: webhookSubscriptions.id, url: webhookSubscriptions.url, topics: webhookSubscriptions.topics, pluginId: webhookSubscriptions.pluginId, eventId: drainEvent.id })
       .from(webhookSubscriptions)
       .innerJoin(drainEventsSource(events), eventAfterSubscriptionStart(
         drainEvent, webhookSubscriptions.createdAt, webhookSubscriptions.eventStartExclusions,
       ))
-      .where(and(
-        eq(webhookSubscriptions.status, "active"),
-        sql`(${webhookSubscriptions.pluginId} IS NULL OR EXISTS (
-          SELECT 1 FROM ${pluginInstallations}
-          WHERE ${pluginInstallations.pluginId} = ${webhookSubscriptions.pluginId} AND ${pluginInstallations.status} = 'active'
-        ))`,
-      ))
+      .where(eq(webhookSubscriptions.status, "active"))
       .all();
     const byId = new Map(events.map((event) => [event.id, event]));
     const nowMs = Date.now();
@@ -330,10 +316,11 @@ export const webhookFanOutTarget: EventFanOutTarget = {
       const event = byId.get(pair.eventId);
       return event && topicMatchesAnyFilter(event.topic, parseStoredTopicFilters(pair.topics)) ? [{ pair, event }] : [];
     });
-    // Which apps may hear of an object record is their grant's to say: read only when one listens to one.
-    const permissions = await grantedPermissions(db, wanted.flatMap(({ pair, event }) => (pair.pluginId && event.resourceType === "object" ? [pair.pluginId] : [])));
+    const readAccess = appAccess?.(db);
+    const apps = [...new Set(wanted.flatMap(({ pair }) => pair.pluginId ?? []))];
+    const access = new Map(await Promise.all(apps.map(async (id) => [id, await readAccess?.(id) ?? null] as const)));
     const rows = wanted.flatMap(({ pair, event }) => {
-      if (!mayHearOf(pair.pluginId ? { pluginId: pair.pluginId, permissions: permissions.get(pair.pluginId) ?? new Set() } : null, event)) return [];
+      if (pair.pluginId ? appDeliveryRefusal(access.get(pair.pluginId) ?? null, pair.pluginId, pair.url, event) : !mayHearOf(null, event)) return [];
       return [{ i: pair.id, e: event.id, t: event.topic, rt: event.resourceType, r: event.resourceId }];
     }).map((row, index) => ({ ...row, d: newDeliveryId(nowMs + index) }));
     if (rows.length === 0) return [];
@@ -361,7 +348,7 @@ export const webhookFanOutTarget: EventFanOutTarget = {
     return (pending as Array<{ id: string; eventId: string }>)
       .map((row): FannedOutDelivery => ({ type: "webhooks.deliver", deliveryId: row.id, eventId: row.eventId }));
   },
-};
+});
 
 // ── Delivery processing ───────────────────────────────────────────────────
 
@@ -407,7 +394,7 @@ export async function processWebhookDelivery(options: {
    * Without it, app-owned deliveries are cancelled: they never send on a
    * grant nobody checked.
    */
-  appAccess?: (pluginId: string) => Promise<AppWebhookAccess | null>;
+  appAccess?: AppWebhookAccessReader;
   /** Sent by itself (a delivery that keeps dying): no other send shares its invocation's fate. */
   alone?: boolean;
 }): Promise<WebhookDeliveryOutcome> {
@@ -509,19 +496,11 @@ export async function processWebhookDelivery(options: {
   });
 }
 
-/** Why an app's delivery may not send under its live grant, or null when it may. */
+/** Why an event may not go to an app's endpoint under the app's live grant, or null when it may: asked at fan-out and again at each delivery. */
 function appDeliveryRefusal(access: AppWebhookAccess | null, pluginId: string, url: string, event: OutboxEvent): string | null {
   if (!access) return "app_inactive";
-  if (!eventFilterCovered(event.topic, access.topics)) return "app_topic_not_granted";
-  // The body carries the whole record: only while the live grant may read it.
-  if (!appReceivesResource(access, event.resourceType) || !mayHearOf({ pluginId, permissions: access.permissions }, event)) return "app_read_not_granted";
-  let parsed: URL;
-  try {
-    parsed = new URL(url);
-  } catch {
-    return "app_host_not_granted";
-  }
-  return isPluginHostAllowed(parsed.hostname, access.allowedHosts, parsed.port) ? null : "app_host_not_granted";
+  return appTopicRefusal(access, url, event.topic)
+    ?? (mayHearOf({ pluginId, permissions: access.permissions }, event) ? null : "app_read_not_granted");
 }
 
 async function cancelDelivery(db: Database, delivery: WebhookDelivery, claimId: string, reason: string): Promise<void> {

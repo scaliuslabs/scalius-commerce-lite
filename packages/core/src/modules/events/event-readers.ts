@@ -1,8 +1,7 @@
-// Which app may hear of which record: who may read it may hear of it. Fan-out
-// asks before it writes a delivery, and the delivery asks again under the
-// app's live grant (its handlers, its own webhook endpoints and the object
-// routes all ask here), so a right taken away also ends what already waits.
-import type { EventTopic } from "@scalius/shared/events";
+// Which app may hear of which record. Fan-out asks before it writes a
+// delivery, and the delivery asks again under the app's live grant (its
+// handlers, its own webhook endpoints and the object routes all ask here).
+import { EVENT_TOPIC_RESOURCE, type EventResourceType, type EventTopic } from "@scalius/shared/events";
 import { OBJECT_MERCHANT_NAMESPACE, OBJECT_TYPE_ID_PREFIX, parseObjectTypeHandle } from "@scalius/shared/plugins/objects";
 import { PERMISSIONS } from "../../auth/rbac/permissions";
 
@@ -19,19 +18,51 @@ export function appReadsObjectsOf(app: AppReader, namespace: string): boolean {
 }
 
 /**
- * Whether an event's record may be told to `app`, or (null) to an endpoint of
- * the store's own. An object record goes to the apps that may read its type
- * and to the store. A payout is the business of the app that sent it: it goes
- * to that app alone, never to the store's endpoints. Every other record is
- * the store's, and the topics of the grant decide.
+ * Who hears of each kind of record. A new kind does not compile without an answer.
+ * - `store`: the store's own endpoints, and every app whose grant holds the topic;
+ * - `sender`: the app the record names (`facts.appId`) alone, never the store's endpoints;
+ * - `type_readers`: the store's endpoints, and the apps that may read the record's object type.
  */
+const HEARD_BY: Readonly<Record<EventResourceType, "store" | "sender" | "type_readers">> = {
+  order: "store",
+  return: "store",
+  product: "store",
+  variant: "store",
+  customer: "store",
+  purchase_order: "store",
+  inventory_transfer: "store",
+  fulfillment: "store",
+  refund: "store",
+  shipment: "store",
+  payment: "store",
+  checkout: "store",
+  discount: "store",
+  review: "store",
+  gift_card: "store",
+  gift_card_transaction: "store",
+  object: "type_readers",
+  conversation: "store",
+  payout: "sender",
+  warranty: "store",
+};
+
+/** Whether an event may be told to `app`, or (null) to an endpoint of the store's own. */
 export function mayHearOf(app: AppReader | null, event: { topic: EventTopic; facts: unknown }): boolean {
   const facts = (event.facts ?? {}) as { appId?: unknown; objectType?: unknown };
-  if (event.topic.startsWith("payout.")) return app !== null && facts.appId === app.pluginId;
-  if (app === null || !event.topic.startsWith("object.")) return true;
-  const type = typeof facts.objectType === "string" && facts.objectType.startsWith(OBJECT_TYPE_ID_PREFIX)
-    ? parseObjectTypeHandle(facts.objectType.slice(OBJECT_TYPE_ID_PREFIX.length))
-    : null;
-  // A record whose type cannot be told reaches no app.
-  return type !== null && appReadsObjectsOf(app, type.namespace);
+  switch (HEARD_BY[EVENT_TOPIC_RESOURCE[event.topic]]) {
+    case "store":
+      return true;
+    case "sender":
+      return app !== null && facts.appId === app.pluginId;
+    case "type_readers": {
+      if (app === null) return true;
+      const type = typeof facts.objectType === "string" && facts.objectType.startsWith(OBJECT_TYPE_ID_PREFIX)
+        ? parseObjectTypeHandle(facts.objectType.slice(OBJECT_TYPE_ID_PREFIX.length))
+        : null;
+      // A record whose type cannot be told reaches no app.
+      return type !== null && appReadsObjectsOf(app, type.namespace);
+    }
+    default:
+      return false;
+  }
 }
