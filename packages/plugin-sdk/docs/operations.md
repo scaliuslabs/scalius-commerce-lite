@@ -7811,6 +7811,8 @@ Type: { type: "resource", resourceType: "page" | "category" | "collection" | "pr
 | `courierName` | string \| null | yes | at most 4000 characters |
 | `currency` | string | yes | 3 to 3 characters |
 | `amountMinor` | integer \| null | yes |  |
+| `courierChargeMinor` | integer \| null | yes |  |
+| `labelUrl` | string \| null | yes | at most 4000 characters |
 | `isFinal` | boolean | yes |  |
 | `lastCheckedAt` | string \| null | yes | 1 to 40 characters; ISO 8601 date-time |
 | `createdAt` | string | yes | 1 to 40 characters; ISO 8601 date-time |

@@ -41444,6 +41444,15 @@
      "type": "integer",
      "nullable": true
     },
+    "courierChargeMinor": {
+     "type": "integer",
+     "nullable": true
+    },
+    "labelUrl": {
+     "type": "string",
+     "nullable": true,
+     "maxLength": 4000
+    },
     "isFinal": {
      "type": "boolean"
     },
@@ -41480,6 +41489,8 @@
     "courierName",
     "currency",
     "amountMinor",
+    "courierChargeMinor",
+    "labelUrl",
     "isFinal",
     "lastCheckedAt",
     "createdAt",

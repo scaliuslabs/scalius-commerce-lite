@@ -5337,6 +5337,8 @@ export type ShipmentResource = {
     courierName: string | null;
     currency: string;
     amountMinor: number | null;
+    courierChargeMinor: number | null;
+    labelUrl: string | null;
     isFinal: boolean;
     lastCheckedAt: string | null;
     createdAt: string;
@@ -9225,6 +9227,9 @@ export type AppTranslations = {
         widgets?: {
             [key: string]: string;
         };
+        screens?: {
+            [key: string]: string;
+        };
         listColumns?: {
             [key: string]: string;
         };
@@ -9392,6 +9397,14 @@ export type AppAdminSurfaces = {
         id: string;
         title: string;
         route: string;
+    }>;
+    /**
+     * Full screens (the app's own code in a sealed frame) the caller may open, each at /app-screen/<app id>/<screen id> of the dashboard.
+     */
+    screens: Array<{
+        id: string;
+        title: string;
+        placement: 'apps' | 'orders' | 'products' | 'customers' | 'marketing' | 'content' | 'analytics' | 'settings';
     }>;
     listColumns: Array<{
         /**
@@ -9810,6 +9823,11 @@ export type AppDetail = AppSummary & {
             id: string;
             title: string;
         }>;
+        screens: Array<{
+            id: string;
+            title: string;
+            placement: 'apps' | 'orders' | 'products' | 'customers' | 'marketing' | 'content' | 'analytics' | 'settings';
+        }>;
     };
     /**
      * What one run may use: the app's own limits within the store's.
@@ -9897,6 +9915,10 @@ export type AppGrant = {
      */
     storefrontConnect: Array<string>;
     /**
+     * Runs its own code in full screens of the dashboard, each in a sealed frame without the dashboard's cookies, storage or network.
+     */
+    adminScreens: boolean;
+    /**
      * Runs a pixel that hears buyer events on every page, checkout included, in a sandboxed frame, once the buyer's consent allows it.
      */
     storefrontPixel: boolean;
@@ -9977,6 +9999,10 @@ export type AppFeature = {
          * Adds pages, cards or actions to the dashboard.
          */
         admin: boolean;
+        /**
+         * Adds a full screen that runs the app's own code in the dashboard, in a sealed frame.
+         */
+        screens: boolean;
         /**
          * Scheduled jobs it runs.
          */
@@ -76264,6 +76290,14 @@ export type GetApiV1AdminOrdersByIdShipmentsResponses = {
             metadata: string | null;
             lastChecked: NullableTimestamp;
             shipmentAmount: number | null;
+            /**
+             * What the courier charges the store for this parcel, as it answered the booking.
+             */
+            courierCharge: number | null;
+            /**
+             * The courier's printable label.
+             */
+            labelUrl: string | null;
             isFinalShipment: boolean | null;
             createdAt: string | number;
             updatedAt: string | number;
@@ -76353,6 +76387,14 @@ export type PostApiV1AdminOrdersByIdShipmentsResponses = {
             metadata: string | null;
             lastChecked: NullableTimestamp;
             shipmentAmount: number | null;
+            /**
+             * What the courier charges the store for this parcel, as it answered the booking.
+             */
+            courierCharge: number | null;
+            /**
+             * The courier's printable label.
+             */
+            labelUrl: string | null;
             isFinalShipment: boolean | null;
             createdAt: string | number;
             updatedAt: string | number;
@@ -76453,6 +76495,14 @@ export type GetApiV1AdminOrdersByIdShipmentsByShipmentIdResponses = {
             metadata: string | null;
             lastChecked: NullableTimestamp;
             shipmentAmount: number | null;
+            /**
+             * What the courier charges the store for this parcel, as it answered the booking.
+             */
+            courierCharge: number | null;
+            /**
+             * The courier's printable label.
+             */
+            labelUrl: string | null;
             isFinalShipment: boolean | null;
             createdAt: string | number;
             updatedAt: string | number;
@@ -76522,6 +76572,14 @@ export type PostApiV1AdminOrdersByIdShipmentsByShipmentIdRefreshResponses = {
             metadata: string | null;
             lastChecked: string;
             shipmentAmount: number | null;
+            /**
+             * What the courier charges the store for this parcel, as it answered the booking.
+             */
+            courierCharge: number | null;
+            /**
+             * The courier's printable label.
+             */
+            labelUrl: string | null;
             isFinalShipment: boolean | null;
             createdAt: string | number;
             updatedAt: string | number;
@@ -93991,6 +94049,125 @@ export type PostApiV1AdminAgentAccessConnectionsByGrantIdDismissSecurityNoticeRe
 
 export type PostApiV1AdminAgentAccessConnectionsByGrantIdDismissSecurityNoticeResponse = PostApiV1AdminAgentAccessConnectionsByGrantIdDismissSecurityNoticeResponses[keyof PostApiV1AdminAgentAccessConnectionsByGrantIdDismissSecurityNoticeResponses];
 
+export type DeleteApiV1AdminAgentAccessAllowedHostsData = {
+    body: {
+        host: string;
+    };
+    path?: never;
+    query?: never;
+    url: '/api/v1/admin/agent-access/allowed-hosts';
+};
+
+export type DeleteApiV1AdminAgentAccessAllowedHostsErrors = {
+    /**
+     * Validation error
+     */
+    400: ErrorResponse;
+    /**
+     * Unauthorized
+     */
+    401: ErrorResponse;
+    /**
+     * Forbidden
+     */
+    403: ErrorResponse;
+    /**
+     * Not found
+     */
+    404: ErrorResponse;
+    /**
+     * The request body is larger than this operation takes (`payload_too_large`, `details.maxBytes`)
+     */
+    413: {
+        success: false;
+        error: {
+            code: string;
+            message: string;
+            details?: unknown;
+        };
+    };
+    /**
+     * Rate limit exceeded
+     */
+    429: ErrorResponse;
+    /**
+     * Server error
+     */
+    500: ErrorResponse;
+};
+
+export type DeleteApiV1AdminAgentAccessAllowedHostsError = DeleteApiV1AdminAgentAccessAllowedHostsErrors[keyof DeleteApiV1AdminAgentAccessAllowedHostsErrors];
+
+export type DeleteApiV1AdminAgentAccessAllowedHostsResponses = {
+    /**
+     * Taken back
+     */
+    200: {
+        success: true;
+        data: {
+            host: string;
+        };
+    };
+};
+
+export type DeleteApiV1AdminAgentAccessAllowedHostsResponse = DeleteApiV1AdminAgentAccessAllowedHostsResponses[keyof DeleteApiV1AdminAgentAccessAllowedHostsResponses];
+
+export type GetApiV1AdminAgentAccessAllowedHostsData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/v1/admin/agent-access/allowed-hosts';
+};
+
+export type GetApiV1AdminAgentAccessAllowedHostsErrors = {
+    /**
+     * Validation error
+     */
+    400: ErrorResponse;
+    /**
+     * Unauthorized
+     */
+    401: ErrorResponse;
+    /**
+     * Forbidden
+     */
+    403: ErrorResponse;
+    /**
+     * Not found
+     */
+    404: ErrorResponse;
+    /**
+     * Rate limit exceeded
+     */
+    429: ErrorResponse;
+    /**
+     * Server error
+     */
+    500: ErrorResponse;
+};
+
+export type GetApiV1AdminAgentAccessAllowedHostsError = GetApiV1AdminAgentAccessAllowedHostsErrors[keyof GetApiV1AdminAgentAccessAllowedHostsErrors];
+
+export type GetApiV1AdminAgentAccessAllowedHostsResponses = {
+    /**
+     * The allowed hosts
+     */
+    200: {
+        success: true;
+        data: {
+            hosts: Array<{
+                /**
+                 * The host, or on a site anyone can have a page on, the one address.
+                 */
+                host: string;
+                allowedAt: string;
+            }>;
+        };
+    };
+};
+
+export type GetApiV1AdminAgentAccessAllowedHostsResponse = GetApiV1AdminAgentAccessAllowedHostsResponses[keyof GetApiV1AdminAgentAccessAllowedHostsResponses];
+
 export type DeleteApiV1AdminAgentAccessConnectionsRevokedData = {
     body?: never;
     path?: never;
@@ -94580,7 +94757,7 @@ export type GetApiV1AdminAgentAccessApprovalsResponses = {
             approvals: Array<{
                 approvalId: string;
                 rows: Array<{
-                    kind: 'change' | 'price' | 'money' | 'target' | 'setting' | 'words' | 'note';
+                    kind: 'change' | 'address' | 'price' | 'money' | 'target' | 'setting' | 'words' | 'note';
                     operationId: string;
                     field: string | null;
                     text: string;
@@ -94662,7 +94839,7 @@ export type GetApiV1AdminAgentAccessApprovalsByApprovalIdResponses = {
             status: 'pending' | 'approved';
             summary: string;
             rows: Array<{
-                kind: 'change' | 'price' | 'money' | 'target' | 'setting' | 'words' | 'note';
+                kind: 'change' | 'address' | 'price' | 'money' | 'target' | 'setting' | 'words' | 'note';
                 operationId: string;
                 field: string | null;
                 text: string;
@@ -96364,6 +96541,64 @@ export type PostApiV1AdminAppsByIdUploadsResponses = {
 };
 
 export type PostApiV1AdminAppsByIdUploadsResponse = PostApiV1AdminAppsByIdUploadsResponses[keyof PostApiV1AdminAppsByIdUploadsResponses];
+
+export type GetApiV1AdminAppsByIdScreensByScreenData = {
+    body?: never;
+    path: {
+        /**
+         * The app's id (vendor.name).
+         */
+        id: string;
+        /**
+         * The screen's id in the manifest.
+         */
+        screen: string;
+    };
+    query?: never;
+    url: '/api/v1/admin/apps/{id}/screens/{screen}';
+};
+
+export type GetApiV1AdminAppsByIdScreensByScreenErrors = {
+    /**
+     * Validation error
+     */
+    400: ErrorResponse;
+    /**
+     * Unauthorized
+     */
+    401: ErrorResponse;
+    /**
+     * Forbidden
+     */
+    403: ErrorResponse;
+    /**
+     * Not found
+     */
+    404: ErrorResponse;
+    /**
+     * Rate limit exceeded
+     */
+    429: ErrorResponse;
+    /**
+     * Server error
+     */
+    500: ErrorResponse;
+    /**
+     * Service unavailable
+     */
+    503: ErrorResponse;
+};
+
+export type GetApiV1AdminAppsByIdScreensByScreenError = GetApiV1AdminAppsByIdScreensByScreenErrors[keyof GetApiV1AdminAppsByIdScreensByScreenErrors];
+
+export type GetApiV1AdminAppsByIdScreensByScreenResponses = {
+    /**
+     * The document
+     */
+    200: string;
+};
+
+export type GetApiV1AdminAppsByIdScreensByScreenResponse = GetApiV1AdminAppsByIdScreensByScreenResponses[keyof GetApiV1AdminAppsByIdScreensByScreenResponses];
 
 export type GetApiV1AdminAppsByIdData = {
     body?: never;
