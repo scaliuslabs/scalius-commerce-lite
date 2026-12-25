@@ -245,6 +245,8 @@ export const SCREEN_FRAME_RUNTIME = `(function (w) {
     try { Promise.resolve(module.setup(api)).catch(failed); } catch (x) { failed(x); }
   }
   function failed(x) { console.error(x); ask("failed", []).catch(function () {}); }
+  // A form here is the screen's own to read: the browser would try to send it and end the page.
+  w.addEventListener("submit", function (e) { e.preventDefault(); });
   w.addEventListener("message", function (e) {
     if (port || e.source !== w.parent || !e.data || e.data.type !== "${SCREEN_CONNECT_MESSAGE}" || !e.ports || !e.ports[0]) return;
     port = e.ports[0];
