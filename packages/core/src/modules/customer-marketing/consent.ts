@@ -314,6 +314,25 @@ function unsubscribeStatement(db: Database, customerId: string, change: Extract<
     }).returning({ state: consents.state });
 }
 
+/**
+ * What an opt-out that covers its address does to every other record subscribed
+ * there: it stops them too, each with its own audit row and event. Nothing for
+ * one that stops its own record alone. Runs after `unsubscribeStatement`.
+ */
+function unsubscribeOthersStatements(db: Database, customerId: string, change: Extract<ConsentChange, { action: "unsubscribe" }>, at: number) {
+    const covered = coveredAddress(change, sql`own_opt_out.contact`);
+    if (!covered) return [];
+    return [db.update(consents)
+        .set({ ...optedOutAt(at), source: change.source, actor: change.actor, actorId: change.actorId ?? null, note: cleanNote(change.note), optOutCoversAddress: true })
+        .where(and(
+            eq(consents.channel, change.channel),
+            sql`${consents.contact} = (SELECT own_opt_out.contact FROM customer_marketing_consents AS own_opt_out INNER JOIN ${customers} ON ${customers.id} = own_opt_out.customer_id
+                WHERE own_opt_out.customer_id = ${customerId} AND own_opt_out.channel = ${change.channel}
+                    AND own_opt_out.state = 'unsubscribed' AND own_opt_out.opt_out_covers_address = 1 AND own_opt_out.contact = ${covered})`,
+            sql`(${consents.state} <> 'unsubscribed' OR ${consents.optOutCoversAddress} = 0)`,
+        ))];
+}
+
 /** The opt-in outbox row, written only when the pending row carries this request's hash. */
 function optInOutboxStatement(db: Database, customerId: string, nonce: string, confirmationHash: string, source: string) {
     return buildNotificationOutboxInsertWhen(db, {
@@ -355,7 +374,7 @@ export async function prepareConsentChanges(
         seen.add(change.channel);
         if (change.action === "unsubscribe") {
             resultIndexes.push({ channel: change.channel, index: offset + statements.length, pending: false });
-            statements.push(unsubscribeStatement(db, input.customerId, change, at));
+            statements.push(unsubscribeStatement(db, input.customerId, change, at), ...unsubscribeOthersStatements(db, input.customerId, change, at));
             continue;
         }
         const pending = change.channel === "email" && change.doubleOptIn === true;
@@ -445,12 +464,10 @@ export async function unsubscribeWithLink(
 ): Promise<{ status: "unsubscribed" }> {
     const at = options.at ?? nowSeconds();
     const contact = await linkedAddress(db, link, options.env);
+    const change = { channel: link.channel, action: "unsubscribe", source: "link", actor: "buyer", ...(contact ? { contact } : {}) } as const;
     await safeBatch(db, [
-        unsubscribeStatement(db, link.customerId, { channel: link.channel, action: "unsubscribe", source: "link", actor: "buyer", ...(contact ? { contact } : {}) }, at),
-        ...(contact ? [db.update(consents)
-            .set({ ...optedOutAt(at), source: "link", optOutCoversAddress: true })
-            .where(and(eq(consents.channel, link.channel), eq(consents.contact, contact),
-                sql`(${consents.state} <> 'unsubscribed' OR ${consents.optOutCoversAddress} = 0)`))] : []),
+        unsubscribeStatement(db, link.customerId, change, at),
+        ...unsubscribeOthersStatements(db, link.customerId, change, at),
     ] as unknown as Parameters<typeof safeBatch>[1]);
     return { status: "unsubscribed" };
 }
