@@ -257,8 +257,22 @@ function stepInputs(operationIds: readonly string[]): { inputs?: Record<string, 
 }
 
 /** Whether a hit only reads: what may answer a question. */
-export function answersQuestion(hit: SearchHit): boolean {
+function answersQuestion(hit: SearchHit): boolean {
   return (hit.operationIds ?? [hit.id]).every((operationId) => AGENT_OPERATIONS_BY_ID[operationId]?.risk === "read");
+}
+
+/**
+ * The reads that may answer a question, each ready for scalius_read: what it takes and an example
+ * input, so the next call is the read itself. The later ones go without when they are too long together.
+ */
+export function readsReadyToRun(hits: readonly SearchHit[]) {
+  let room = PLAN_MAX_BYTES;
+  return hits.filter(answersQuestion).slice(0, 4).map((hit) => {
+    if (hit.kind === "workflow") return hit;
+    const { inputs, example } = describeOperationBrief(AGENT_OPERATIONS_BY_ID[hit.id]!, "compact");
+    room -= jsonBytes({ inputs, example });
+    return room < 0 ? hit : { ...hit, inputs, example };
+  });
 }
 
 /** Up to `limit` hits this connection can run, best first, within 6 KiB. */

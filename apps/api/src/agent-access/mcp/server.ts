@@ -82,7 +82,7 @@ import {
   resolveStepReferences,
 } from "./references";
 import { registerAgentResources } from "./resources";
-import { answersQuestion, searchCapabilities } from "./search";
+import { readsReadyToRun, searchCapabilities } from "./search";
 import { amountUnitsMeta } from "./amount-units";
 import {
   AGENT_MAX_SELECT_POINTERS,
@@ -1668,7 +1668,7 @@ export function createAgentMcpServer(deps: McpServerDependencies, options: Agent
   }));
 
   server.registerTool("scalius_answer", {
-    description: "Run a reviewed read by its id or title, such as \"daily operations snapshot\" (today's sales, orders, stock and checkout). Any other question returns the reads that can answer it.",
+    description: "Run a reviewed read by its id or title, such as \"daily operations snapshot\" (today's sales, orders, stock, checkout). Any other question returns the reads for it, with their inputs.",
     inputSchema: listed(only("scalius_answer", { question: z.string().trim().min(1).max(4_000) }), {
       type: "object",
       required: ["question"],
@@ -1689,12 +1689,12 @@ export function createAgentMcpServer(deps: McpServerDependencies, options: Agent
       if (answer.kind === "result") return toolResult({ ok: true, ...answer });
       // A question is answered by reads, never by a change that happens to share its words.
       const search = await tracePhase("answer.search", () => searchCapabilities({ query: question, surface: deps.surface, principal }));
-      const hits = search.hits.filter(answersQuestion).slice(0, 4);
+      const hits = readsReadyToRun(search.hits);
       return toolResult({
         ok: true,
         kind: "unavailable",
         message: hits.length > 0
-          ? "These reads can answer it: scalius_describe one, then scalius_read it (a workflow says there when scalius_answer runs it whole)."
+          ? "These reads can answer it. Call scalius_read now with a hit's id as operationId and an input like its example (inputs lists what it takes, ! is required); ask scalius_answer for a workflow by its id."
           : "No read matched this question. Try scalius_search with other words, or list an area.",
         hits,
       });
