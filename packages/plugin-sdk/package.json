@@ -16,7 +16,8 @@
     "./storefront/jsx-dev-runtime": "./src/storefront/jsx-dev-runtime.ts",
     "./storefront/testing": "./src/storefront/testing.ts",
     "./island": "./src/storefront/island.ts",
-    "./pixel": "./src/storefront/pixel.ts"
+    "./pixel": "./src/storefront/pixel.ts",
+    "./screen": "./src/screen.ts"
   },
   "scripts": {
     "lint": "oxlint -c ../../.oxlintrc.json src/",
@@ -104,6 +105,11 @@
         "types": "./dist/types/plugin-sdk/src/storefront/pixel.d.ts",
         "import": "./dist/storefront/pixel.js",
         "default": "./dist/storefront/pixel.js"
+      },
+      "./screen": {
+        "types": "./dist/types/plugin-sdk/src/screen.d.ts",
+        "import": "./dist/screen.js",
+        "default": "./dist/screen.js"
       }
     }
   }

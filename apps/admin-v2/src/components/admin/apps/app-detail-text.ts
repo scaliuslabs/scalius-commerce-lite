@@ -54,6 +54,7 @@ export function localizedAppDetail(app: AppDetail, locale: Locale): AppDetail {
     admin: {
       ...app.admin,
       pages: app.admin.pages.map((page) => localizedPage(page, text)),
+      screens: app.admin.screens.map((screen) => ({ ...screen, title: text.screens?.[screen.id] ?? screen.title })),
       cards: app.admin.cards.map((card) => ({ ...card, title: text.cards?.[card.id] ?? card.title })),
       actions: app.admin.actions.map((action) => ({ ...action, label: text.actions?.[action.id] ?? action.label })),
       widgets: app.admin.widgets.map((widget) => ({ ...widget, title: text.widgets?.[widget.id] ?? widget.title })),

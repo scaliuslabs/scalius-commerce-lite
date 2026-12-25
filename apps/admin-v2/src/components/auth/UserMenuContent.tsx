@@ -37,7 +37,7 @@ export default function UserMenuContent({ user, side, children, defaultOpen }: {
   const signOut = async () => {
     setSigningOut(true);
     try {
-      await signOutOfDashboard();
+      if (!await signOutOfDashboard()) setSigningOut(false);
     } catch {
       toast.error(t("signOutFailed"));
       setSigningOut(false);

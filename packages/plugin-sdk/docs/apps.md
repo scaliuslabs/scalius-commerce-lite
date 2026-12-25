@@ -37,6 +37,7 @@ The platform has six primitives: **Objects**, **Custom fields**, **Functions**, 
 | Checkout functions | `functions: [{ point, priority, onError, reads }]` | `functions[point](input, settings)` |
 | Providers | `providers.<port>` | `define<Port>Provider({ … })` |
 | Admin pages, cards, actions, widgets | `routes.admin`, `admin.*` | `routes.admin[name]` answering with `ui.*` |
+| Full screens (a till, a label station) | `admin.screens` | `src/screens/<id>.ts` (`defineScreen`), reaching your `routes.admin` |
 | Admin list columns and filters | `admin.listColumns` | No code: object records or your custom fields |
 | Order timeline lines | `admin.timeline` | `ctx.timeline.add(…)` |
 | Order risk and holds | `events: ["order.created"]`, `write_orders` | `ctx.orders.assessRisk(…)`, `ctx.orders.hold(…)` |
@@ -158,7 +159,7 @@ Buyer contact data is protected field by field. `address` means the street: addr
 
 ### Consent and approvals
 
-- Activation shows a Super Admin everything the manifest asks for: scopes, hosts, provider ports, message recipients, objects, storefront code, browser hosts and Buyer UI slots.
+- Activation shows a Super Admin everything the manifest asks for: scopes, hosts, provider ports, message recipients, objects, storefront code, full screens, browser hosts and Buyer UI slots.
 - An update never pauses the app: the new code runs at once with the access already approved (anything the new manifest no longer asks for ends with the update), and whatever it asks for beyond that stays off, exactly as if it never asked, until a Super Admin approves it. Build each release to run under the previous grant: a call outside it is refused, a function point, event, provider, route or storefront part outside it is absent, and a blocking function not yet approved as blocking runs as an optional one. An update that asks for the same or less needs no approval.
 - Each feature asks for its own access when it is turned on (see [Features](#features)).
 
@@ -373,7 +374,7 @@ Declare versioned updates of your own data in `manifest.migrations` and one hand
 
 - `methods` lists each of `GET POST PUT PATCH DELETE` at most once. Admin and public route names are unique together.
 - A handler is `(request, ctx) => { status?, headers?, body? }`. Only active apps answer, and only declared routes and methods.
-- Cookies never reach a handler. Admin and public handlers see only `accept`, `accept-language`, `content-type`, `if-none-match`, `user-agent` and `x-requested-with`. Webhook handlers see every header except credentials and network headers; `rawBody` holds the exact body for signature checks.
+- Cookies never reach a handler. Admin and public handlers see only `accept`, `accept-language`, `content-type`, `idempotency-key`, `if-none-match`, `user-agent` and `x-requested-with`. Webhook handlers see every header except credentials and network headers; `rawBody` holds the exact body for signature checks.
 - Responses are JSON. An app cannot set cookies, CSP, CORS, `content-type` or redirect headers. A public or webhook response is `no-store` unless it sets exactly `cache-control: public, max-age=N` with N at most 300.
 
 **Storefront proxy.** With `storefront.proxy`, `/apps/<id>/*` on the store's origin reaches your public routes. `request.customer` holds the signed-in customer's id and the roles your app gave them, never a session cookie, and only for a navigation or a script's fetch: an image, stylesheet, font or other subresource request (its `Sec-Fetch-Dest`) arrives with no customer, and one from a buyer's own page (account, receipt, checkout, …) never arrives. So a personalised `<img src="/apps/<your app>/…">` cannot show a signed-in buyer's own picture or count: fetch personal data from an island (`fetchApp`) instead. For a page navigation, answer `{ page: { title, description?, component, props, index? } }` (the store draws your `page` component from `props`, at most 64 KiB) or `{ redirect: "/a/store/path" }`. Proxy pages are `noindex` unless `index: true`.
@@ -407,10 +408,11 @@ if (answer.status === 200) save((await answer.json()).token);
 - It ends after 90 days without use, after a year in any case, when the person or whoever manages apps signs the device out, when the person changes their password, signs out everywhere, is suspended or removed, and with the app. Your routes then answer 401: ask for a new code. 403 means the person may not do this.
 - `POST /api/v1/app-sign-in/end` with the token signs the device out: call it from your app's own "Sign out".
 - Codes are limited to 10 a minute per address and 60 per store, and calls with a token to 600 a minute per address; past it the answer is 429 with `Retry-After`.
+- Test the device's own code with `createDeviceTestHarness(app)` from `@scalius/plugin-sdk/testing`: its `fetch` answers as a store does, `allow(code)` and `refuse(code)` decide as a staff member, `endSignIns()` makes the next call 401, `offline()` and `online()` cut and restore the line. The [`pos` example](../examples/pos)'s `src/device/phone.ts` is a seller's phone: it signs in, sells as the person who allowed it, and sells once when an answer is lost.
 
 ## Admin UI
 
-Admin pages, cards, actions and widgets are drawn by the dashboard from a declarative UI tree your admin route answers. No app code runs in the dashboard's own page: no HTML, style or JavaScript of yours.
+Admin pages, cards, actions and widgets are drawn by the dashboard from a declarative UI tree your admin route answers. No app code runs in the dashboard's own page: no HTML, style or JavaScript of yours. Work a page of blocks cannot do is a [full screen](#full-screens).
 
 - **Pages** (10) appear under a navigation group (`apps`, `orders`, `products`, `customers`, `marketing`, `content`, `analytics`, `settings`), optionally with 2 to 8 tabs, each its own route.
 - **Cards** (20) and **actions** (20) appear on a resource's detail page: `product`, `variant`, `order`, `customer`, `category`, `collection`, `brand`, `page` or `return`. An action may be `bulk` (up to 250 ids) or `destructive`.
@@ -437,6 +439,36 @@ Admin pages, cards, actions and widgets are drawn by the dashboard from a declar
 - `ui.fileField(name, label, { accept?, maxBytes? })`: the dashboard uploads the file first and the form sends its upload id; read it with `ctx.uploads.read`.
 - **`visibleWhen`.** Any input, and a `ui.section` inside a form, takes `visibleWhen: ui.when(field).equals(value)` (also `.notEquals(value)`, `.in([values])`, `.truthy()` and `.truthy(false)`), naming an input before it in the same form. While it does not hold, the input (or every input in the section) is not drawn, not checked and **not sent**: its key is absent from `values`, so your route never sees a stale answer staff could not see, and must not require it. Conditions compare the value the form would send: a list equals a value it holds and is `in` a list it shares one with, money compares its `amountMinor`, and a hidden input reads as null, so a chain of conditions hides together.
 - **Test it.** `adminUi(harness, route)` from `@scalius/plugin-sdk/testing` runs an admin route and checks its answer as the dashboard does (throwing with the issues staff would see); `nodes("chart")` finds blocks. `submitForm(harness, document, answers, { form?, resource? })` fills in a form, applies `visibleWhen` and the dashboard's checks, and sends exactly the body the dashboard would (or reports `problems` and sends nothing).
+
+### Full screens
+
+A till, a label station or a floor plan is your own browser code over the whole window. Declare it and write `src/screens/<id>.ts`:
+
+```ts fragment
+admin: { screens: [{ id: "till", title: "Till", placement: "orders" }] },
+```
+
+```ts fragment
+// src/screens/till.ts
+import { defineScreen } from "@scalius/plugin-sdk/screen";
+
+export default defineScreen(async (screen) => {
+  const { body } = await screen.call<{ products: { id: string; name: string }[] }>("catalog");
+  const list = document.createElement("ul");
+  for (const product of body.products) list.append(Object.assign(document.createElement("li"), { textContent: product.name }));
+  screen.root.append(list);
+});
+```
+
+- Up to 5, at most 1 MiB of script and 256 KiB of style (`src/screens/<id>.css`) each. Any library that draws in an element works; `pack` bundles it. Helpers go in folders below `src/screens`. `scope` on a screen also asks the staff member for that scope's permission, as on a route.
+- It appears in the navigation under its `placement` and opens at an address of its own, under a bar the dashboard draws: your app's name, who is signed in, Close.
+- It runs in a sealed frame: no cookies, no storage, no network, no pop-ups, no form posts (handle `submit` yourself), pictures only as `data:`, `blob:` or from the store's media. Installing the app asks for it on a line of its own. What it may do is the `screen` it is given:
+- `screen.call(route, { method?, subpath?, query?, body?, id? })` calls one of your own `routes.admin` as the signed-in person, within their permissions. `subpath` is plain parts such as `orders/17` (letters, digits, `.`, `_`, `~`, `-`, none starting with a dot); anything else is refused. It resolves with `{ status, ok, body }`, your route's answer whatever its status, and rejects with an error whose `code` says why when your app did not answer: `offline`, `not_declared`, `app_timeout`.
+- `screen.queue.add(route, options)` is for work that must not be lost. The call is written to the device before the promise resolves, survives a closed browser, and is sent in order while a screen of your app is open, again under the same id until your app answers. Your route reads the id as `request.headers["idempotency-key"]`: do the work once per id. Answer 2xx when it is done; 429 or 503 makes it wait; any other 4xx, or your fifth 5xx, sets it aside as `refused` (`queue.list()`), to `retry(id)` or `remove(id)`; the dashboard's bar offers to try again too. While your app is off, crashes or does not answer, calls wait and none is set aside, except one that keeps crashing it while others get through. `remove` ends a call for good: one on its way may still reach your route, and is not sent again. `screen.on("answered", …)` hears each outcome. Queued work belongs to the person who queued it, and stays on the device when they sign out.
+- `screen.storage` keeps 100 values of 1 MiB on the device for this person, until they sign out: a catalogue to go on selling from. `screen.online()` and `screen.on("connection", …)` tell you about the line.
+- `screen.print(html)` prints a page of yours: styles and pictures, no scripts. `screen.scan()` opens the dashboard's camera and resolves with `{ code }`, or null when the person closes it; a barcode reader that types works without it. `screen.close()` leaves.
+- An open screen goes on working without a connection. Opening or reloading one needs a connection.
+- Test it with `createScreenTestHarness(app, "till", screenModule, { root })` from `@scalius/plugin-sdk/testing`, in a DOM test environment: its calls run your routes in the plugin harness, `offline()` and `online()` cut and restore the line, `queued()`, `prints` and `scan(code)` do what they say. The [`pos` example](../examples/pos) is a complete till.
 
 ## Translations
 

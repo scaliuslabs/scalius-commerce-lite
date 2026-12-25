@@ -16,7 +16,7 @@
 // event. The pixel's own code arrives as `var __scaliusPixel = …` (the
 // package build's IIFE).
 
-import { cspHashSource } from "@scalius/shared/http-security";
+import { appFrameDocument } from "@scalius/shared/plugins/app-frame";
 import {
   PIXEL_CONNECT_MESSAGE,
   PIXEL_CONSENT_CATEGORIES,
@@ -72,29 +72,10 @@ export const PIXEL_FRAME_RUNTIME =
   'else if(d.type==="event"&&d.event){if(api)deliver(d.event);else queue.push(d.event)}}})' +
   "}(self);";
 
-/** Inline script text the HTML parser cannot end early. */
-function inlineScript(code: string): string {
-  return code.replace(/<\/(script)/gi, "<\\/$1").replace(/<!--/g, "<\\!--");
-}
-
 /** The frame document around a pixel's code, and its policy. */
-export async function pixelFrameDocument(pixelCode: string, connect: readonly string[]): Promise<{ html: string; policy: string }> {
-  const app = inlineScript(pixelCode);
-  const runtime = PIXEL_FRAME_RUNTIME;
-  const sources = connect.length > 0 ? connect.map((host) => `https://${host}`).join(" ") : "'none'";
-  const policy = [
-    "sandbox allow-scripts",
-    "default-src 'none'",
-    `script-src ${await cspHashSource(app)} ${await cspHashSource(runtime)}`,
-    `connect-src ${sources}`,
-    `img-src ${sources}`,
-    "base-uri 'none'",
-    "form-action 'none'",
-  ].join("; ");
-  return {
-    html: `<!doctype html><html><head><meta charset="utf-8"><title>pixel</title><script>${app}</script><script>${runtime}</script></head></html>`,
-    policy,
-  };
+export function pixelFrameDocument(pixelCode: string, connect: readonly string[]): Promise<{ html: string; policy: string }> {
+  const hosts = connect.map((host) => `https://${host}`);
+  return appFrameDocument({ title: "pixel", code: pixelCode, runtime: PIXEL_FRAME_RUNTIME, connect: hosts, images: hosts });
 }
 
 /** The pixel's file in its release (read only to build its frame; never served on its own). */

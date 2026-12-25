@@ -338,6 +338,9 @@ const DYNAMIC_PAGE_PERMISSIONS: Array<{
     config: { permission: PERMISSIONS.PAGES_VIEW },
   },
 
+  // An app's full screen (outside the shell): as the app's pages. The API also asks for the screen's own scope.
+  { pattern: /^\/app-screen\/[^/]+\/[^/]+$/, config: { permission: PERMISSIONS.APPS_VIEW } },
+
   // One market (saving needs settings.markets.edit, which settings.general.edit includes).
   {
     pattern: /^\/admin\/settings\/markets\/[^/]+$/,
