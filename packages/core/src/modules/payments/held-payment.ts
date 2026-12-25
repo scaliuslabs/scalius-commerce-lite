@@ -91,7 +91,14 @@ const RELEASE_RETRY_SECONDS = 5 * 60;
  * event; one asked moments ago waits.
  */
 export function dueHoldReleases(db: Database, limit: number) {
-  return db.select({ id: orderPayments.id, orderId: orderPayments.orderId, markedAt: sql<number>`${orderPayments.updatedAt}`.mapWith(Number) })
+  return db.select({
+    id: orderPayments.id,
+    orderId: orderPayments.orderId,
+    markedAt: sql<number>`${orderPayments.updatedAt}`.mapWith(Number),
+    /** Its provider was asked before, and still keeps it. */
+    tried: sql<number>`EXISTS (SELECT 1 FROM ${paymentSessionAttempts}
+      WHERE ${paymentSessionAttempts.attemptKey} = 'void:' || ${qualifiedColumn(orderPayments.id)})`.mapWith(Number),
+  })
     .from(orderPayments)
     .where(sql`json_extract(${orderPayments.metadata}, '$.latePayment.refund') IN ('manual', 'retry')
       AND json_extract(${orderPayments.metadata}, '$.latePayment.sending') IS NOT NULL

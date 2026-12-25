@@ -1,7 +1,11 @@
 {
   "version": "6",
   "dialect": "sqlite",
+<<<<<<<< HEAD:packages/database/migrations/meta/0246_snapshot.json
   "id": "ad0448fc-d8d6-443a-82f9-1b39ebfce0d9",
+========
+  "id": "c66de1af-0834-494b-9696-6431e3a9dbe7",
+>>>>>>>> 7c159b4ed9:packages/database/migrations/meta/0245_snapshot.json
   "prevId": "0cadbe14-8cec-4c59-8a9b-5a7020bf5ab2",
   "tables": {
     "account": {
