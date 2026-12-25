@@ -209,6 +209,7 @@ export const ROUTE_PERMISSIONS: RoutePermissionTable = {
   "/api/v1/admin/customers/tags": { GET: "customers.view" },
   "/api/v1/admin/customers/tags/bulk": { POST: "customers.edit" },
   "/api/v1/admin/dashboard/activity": { GET: "dashboard.view" },
+  "/api/v1/admin/dashboard/home-orders": { GET: "orders.view" },
   "/api/v1/admin/dashboard/home-summary": { GET: "dashboard.view" },
   "/api/v1/admin/dashboard/setup-checklist": { GET: "dashboard.view" },
   "/api/v1/admin/dashboard/setup-guide": { GET: "dashboard.view" },

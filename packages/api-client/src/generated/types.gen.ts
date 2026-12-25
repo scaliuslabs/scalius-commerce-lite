@@ -63293,6 +63293,55 @@ export type GetApiV1AdminDashboardHomeSummaryResponses = {
 
 export type GetApiV1AdminDashboardHomeSummaryResponse = GetApiV1AdminDashboardHomeSummaryResponses[keyof GetApiV1AdminDashboardHomeSummaryResponses];
 
+export type GetApiV1AdminDashboardHomeOrdersData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/v1/admin/dashboard/home-orders';
+};
+
+export type GetApiV1AdminDashboardHomeOrdersResponses = {
+    /**
+     * Newest orders and waiting order work
+     */
+    200: {
+        success: true;
+        data: {
+            recentOrders: Array<{
+                id: string;
+                orderNumber: number | null;
+                customerName: string;
+                totalAmount: number;
+                currencyCode: string;
+                status: string;
+                createdAt: string | number;
+            }>;
+            toFulfil: {
+                count: number;
+                atLeast: boolean;
+            };
+            overdueInvoices: {
+                count: number;
+                atLeast: boolean;
+            };
+            moneyToReturn: {
+                count: number;
+                atLeast: boolean;
+            };
+            refundsToResolve: {
+                count: number;
+                atLeast: boolean;
+            };
+            disputes: {
+                awaitingResponse: number;
+                nextEvidenceDueAt: string | null;
+            };
+        };
+    };
+};
+
+export type GetApiV1AdminDashboardHomeOrdersResponse = GetApiV1AdminDashboardHomeOrdersResponses[keyof GetApiV1AdminDashboardHomeOrdersResponses];
+
 export type GetApiV1AdminDashboardActivityData = {
     body?: never;
     path?: never;
