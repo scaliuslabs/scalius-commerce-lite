@@ -193,6 +193,8 @@ export function encodeDvcEntry(response: Response, meta: DvcEntryMeta, retention
   // Cache API copy. Restore it only when returning the validated response.
   headers.delete("Cloudflare-CDN-Cache-Control");
   headers.delete("CDN-Cache-Control");
+  // The first reader's request id names nobody else's request.
+  headers.delete("X-Request-Id");
   headers.set(DEPS_HEADER, joined);
   headers.set(DEP_COUNT_HEADER, String(meta.deps.length));
   headers.set(DEP_SEQ_HEADER, String(meta.s0));
