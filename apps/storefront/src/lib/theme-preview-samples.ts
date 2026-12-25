@@ -127,6 +127,7 @@ export function themePreviewSampleCheckout(
     config: {
       ...config,
       gateways,
+      storeGateways: gateways,
       activeDefaultMethod: gateways[0]?.id,
       partialPaymentEnabled: false,
       partialPaymentAmount: 0,
@@ -166,6 +167,8 @@ export function themePreviewSampleCheckout(
       requiresShipping: true,
       pickup: null,
       allowedPaymentMethods: gateways.map((gateway) => gateway.id),
+      due: { type: "full", nowMinor: amounts.total, now: major(amounts.total), onDeliveryMinor: 0, onDelivery: 0 },
+      noPaymentMethod: null,
       discounts: [],
       offers: [],
       rejectedCodes: [],

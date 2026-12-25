@@ -32,7 +32,7 @@ import {
 } from "@scalius/shared/line-properties";
 import { discountedPriceMinor, isIncrementMultipleMinor, priceIncrementMessage } from "@scalius/shared/money";
 import { isLineAmountInRange } from "@scalius/shared/order-limits";
-import type { QuoteManualOrderInput } from "../validation";
+import { MAX_ORDER_LINE_ITEMS, type QuoteManualOrderInput } from "../validation";
 import {
     checkoutListPricesSql,
     checkoutMarketCountry,
@@ -855,6 +855,13 @@ async function expandAdminOrderKits<T extends QuoteManualOrderInput["items"][num
         });
     });
     if (issues.length > 0) throwAdminOrderSkuIssues(issues);
+    // A kit counts as its items' lines, an item at two prices as two.
+    if (outItems.length > MAX_ORDER_LINE_ITEMS) {
+        const index = resolved.map((item) => Boolean(item.kitComponents)).lastIndexOf(true);
+        addAdminOrderSkuIssue(issues, resolved[index]!, index, "product_unavailable",
+            `A kit is sold as its items, and this order would have ${outItems.length} lines. Keep it to ${MAX_ORDER_LINE_ITEMS} or fewer.`);
+        throwAdminOrderSkuIssues(issues);
+    }
     return { items: outItems, resolved: outResolved };
 }
 

@@ -13,7 +13,6 @@ import {
     inventoryLevels,
     inventoryLocations,
     inventoryTransfers,
-    orderFulfillments,
     orders,
     productVariants,
     purchaseOrders,
@@ -750,21 +749,4 @@ export function locationOnHandSql(locationId: string): SQL<number> {
         WHERE ${inventoryLevels.variantId} = ${productVariants.id}
           AND ${inventoryLevels.locationId} = ${locationId}
     ), 0)`;
-}
-
-// ─────────────────────────────────────────
-// Order fulfilment location
-// ─────────────────────────────────────────
-
-/**
- * Whether an order's fulfilment location can still change: nothing has been
- * deducted for it and no ship/pickup fulfilment has left.
- */
-export function orderFulfillmentLocationChangeBlockedSql(orderId: string): SQL {
-    return sql`EXISTS (
-        SELECT 1 FROM ${orderFulfillments}
-        WHERE ${orderFulfillments.orderId} = ${orderId}
-          AND ${orderFulfillments.status} = 'active'
-          AND ${orderFulfillments.kind} IN ('ship', 'pickup')
-    )`;
 }

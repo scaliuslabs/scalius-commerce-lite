@@ -49,6 +49,7 @@ export const GENERATORS = [
   { name: "Plugin SDK stable contract", node: ["scripts/plugin-contract.mjs"] },
   { name: "CLI recipes", pnpm: ["--filter", "scalius", "generate:recipes"] },
   { name: "Bundled plugins", node: ["scripts/plugins.mjs", "build"] },
+  { name: "Storefront page phrases", node: ["apps/storefront/scripts/page-phrases.mjs"] },
   { name: "Dashboard route tree", run: generateRouteTree },
   {
     name: "Plugin SDK ABI declarations",

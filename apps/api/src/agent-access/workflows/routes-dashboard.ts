@@ -1522,7 +1522,7 @@ export const DASHBOARD_AGENT_WORKFLOW_ROUTES = [
       "Increase all Kurti prices by 10 percent but let me check the new prices first.",
       "Put every item in the Sale category down by ৳100.",
       "Set the price of these 40 SKUs to ৳999.",
-      "Here is my new price list: CAP-RED 399, CAP-BLUE 449.",
+      "Set each SKU to its price in this price list.",
     ],
     tags: ["bulk", "prices", "pricing", "raise", "increase", "decrease", "percent", "category", "brand"],
     operationIds: ["dashboard.resources.variants.bulk_set_prices", "dashboard.resources.bulk_runs.get"],

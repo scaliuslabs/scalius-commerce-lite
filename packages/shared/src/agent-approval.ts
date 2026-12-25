@@ -19,6 +19,8 @@ export * from "./agent-approval-class";
  */
 export const NO_EFFECT_FIELDS: ReadonlySet<string> = new Set([
   "requestKey", "idempotencyKey", "commandKey", "operationKey", "cursor", "offset", "dryRun",
+  // Finishes a stopped run of this very change, whose items the page already names.
+  "continueRunId",
   "revision", "aggregateRevision", "basePublishedRevision", "quoteFingerprint",
   "expected", "expectedRevision", "expectedVersion", "expectedAggregateRevision", "expectedStockVersion",
   "expectedDraftRevision", "expectedPublishedRevision", "expectedPriceMinor", "expectedCost",

@@ -46,7 +46,7 @@ import { created, ok } from "../../utils/api-response";
 import { jsonBody, jsonResponse, successEnvelope } from "../../schemas/responses";
 import { isoTimestampSchema } from "../../schemas/timestamps";
 import { nextCursorSchema } from "../../utils/bounded-page";
-import { epochSeconds, keysetRowsPage, resourcePage, resourcePageQuery, updatedOrder, updatedSeconds } from "../../utils/resource-page";
+import { epochSeconds, keysetRowsPage, resourcePage, resourcePageQuery, resourceRowFields, updatedOrder } from "../../utils/resource-page";
 import type { ListCursorShape } from "@scalius/shared/pagination";
 import { projectSeoSettings, saveSeoSchema, seoSettingsSchema } from "../../schemas/seo-settings";
 import { idempotencyKeyHeaderSchema } from "./idempotency";
@@ -152,7 +152,7 @@ app.openapi(createRoute({
     cursor: query.cursor,
     limit: query.limit,
     where,
-    ids: (condition, limit) => db.select({ id: urlRedirects.id }).from(urlRedirects).where(condition).orderBy(...keysetOrderBy(order)).limit(limit).all(),
+    ids: (fields, condition, limit) => db.select(fields).from(urlRedirects).where(condition).orderBy(...keysetOrderBy(order)).limit(limit).all(),
     load: async (ids) => {
       const byId = new Map((await getUrlRedirectsByIds(db, ids)).map((redirect) => [redirect.id, redirect]));
       return ids.flatMap((id) => (byId.has(id) ? [byId.get(id)!] : []));
@@ -387,9 +387,10 @@ app.openapi(createRoute({
     cursor: query.cursor,
     limit: query.limit,
     where,
-    rows: (condition, limit) => db.select({ id: table.id }).from(table).where(condition).orderBy(...keysetOrderBy(order)).limit(limit).all(),
+    rows: (condition, limit) => db.select(resourceRowFields(order)).from(table).where(condition).orderBy(...keysetOrderBy(order)).limit(limit).all(),
     load: (rows) => readSeoFields(db, query.resourceType, rows.map((row) => row.id)),
-    position: (item) => ({ values: [updatedSeconds(item.updatedAt)], id: item.resourceId }),
+    position: (row) => ({ values: [row.updatedAt], id: row.id }),
+    key: { row: (row) => row.id, item: (item) => item.resourceId },
   });
   return ok(c, { seoFields: page.items, nextCursor: page.nextCursor });
 });
