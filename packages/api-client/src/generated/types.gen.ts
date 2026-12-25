@@ -63727,12 +63727,18 @@ export type GetApiV1AdminDashboardHomeSummaryResponses = {
             stats: {
                 currentMonth: {
                     orders: number | null;
+                    /**
+                     * Decimal major units (12.50 means 12.50, not minor units) of the store currency.
+                     */
                     revenue: number | null;
                     orderGrowth: number | null;
                     revenueGrowth: number | null;
                 };
                 lastMonth: {
                     orders: number | null;
+                    /**
+                     * Decimal major units (12.50 means 12.50, not minor units) of the store currency.
+                     */
                     revenue: number | null;
                 };
             };
@@ -63851,6 +63857,9 @@ export type GetApiV1AdminDashboardActivityResponses = {
             dailyActivityData: Array<{
                 date: string;
                 orders: number | null;
+                /**
+                 * Decimal major units (12.50 means 12.50, not minor units) of the store currency.
+                 */
                 revenue: number | null;
                 newCustomers: number | null;
             }>;
@@ -95087,7 +95096,7 @@ export type GetApiV1AdminAgentAccessApprovalsResponses = {
                     type?: 'enum' | 'text' | 'number' | 'boolean' | 'id' | 'empty' | 'masked';
                     code?: 'money_field' | 'step_reference' | 'body_not_shown' | 'refund_all' | 'refund_part' | 'whole_balance' | 'no_amount' | 'contact_opens';
                     count?: number;
-                    record?: 'product' | 'variant' | 'order' | 'order_item' | 'customer' | 'saved_payment_method' | 'discount' | 'category' | 'collection' | 'brand' | 'page' | 'menu' | 'staff' | 'role' | 'payment' | 'dispute' | 'delivery_zone' | 'shipping_method' | 'shipping_profile' | 'place' | 'market' | 'location' | 'sales_channel' | 'price_list' | 'segment' | 'tax_class' | 'tax_region' | 'tax_rate' | 'webhook' | 'gift_card' | 'warranty_policy' | 'app' | 'agent_connection' | 'supplier' | 'purchase_order' | 'transfer' | 'media' | 'analytics_tag' | 'checkout_language' | 'custom_field' | 'digital_asset' | 'delivery_provider' | 'attribute' | 'attribute_group' | 'media_folder' | 'url_redirect' | 'order_return' | 'shopping_session' | 'object' | 'part';
+                    record?: 'product' | 'variant' | 'order' | 'order_item' | 'customer' | 'saved_payment_method' | 'discount' | 'category' | 'collection' | 'brand' | 'page' | 'menu' | 'staff' | 'role' | 'payment' | 'dispute' | 'delivery_zone' | 'shipping_method' | 'shipping_profile' | 'place' | 'market' | 'location' | 'sales_channel' | 'price_list' | 'segment' | 'tax_class' | 'tax_region' | 'tax_rate' | 'webhook' | 'gift_card' | 'warranty_policy' | 'app' | 'agent_connection' | 'supplier' | 'purchase_order' | 'transfer' | 'media' | 'analytics_tag' | 'checkout_language' | 'custom_field' | 'digital_asset' | 'delivery_provider' | 'attribute' | 'attribute_group' | 'media_folder' | 'url_redirect' | 'order_return' | 'shopping_session' | 'abandoned_checkout' | 'digital_access' | 'fraud_provider' | 'payout' | 'app_provider' | 'removed_app' | 'product_option' | 'product_option_value' | 'payment_method' | 'custom_object' | 'part';
                     entries?: Array<number>;
                     prices?: Array<[
                         string | null | string | number,
@@ -95170,7 +95179,7 @@ export type GetApiV1AdminAgentAccessApprovalsByApprovalIdResponses = {
                 type?: 'enum' | 'text' | 'number' | 'boolean' | 'id' | 'empty' | 'masked';
                 code?: 'money_field' | 'step_reference' | 'body_not_shown' | 'refund_all' | 'refund_part' | 'whole_balance' | 'no_amount' | 'contact_opens';
                 count?: number;
-                record?: 'product' | 'variant' | 'order' | 'order_item' | 'customer' | 'saved_payment_method' | 'discount' | 'category' | 'collection' | 'brand' | 'page' | 'menu' | 'staff' | 'role' | 'payment' | 'dispute' | 'delivery_zone' | 'shipping_method' | 'shipping_profile' | 'place' | 'market' | 'location' | 'sales_channel' | 'price_list' | 'segment' | 'tax_class' | 'tax_region' | 'tax_rate' | 'webhook' | 'gift_card' | 'warranty_policy' | 'app' | 'agent_connection' | 'supplier' | 'purchase_order' | 'transfer' | 'media' | 'analytics_tag' | 'checkout_language' | 'custom_field' | 'digital_asset' | 'delivery_provider' | 'attribute' | 'attribute_group' | 'media_folder' | 'url_redirect' | 'order_return' | 'shopping_session' | 'object' | 'part';
+                record?: 'product' | 'variant' | 'order' | 'order_item' | 'customer' | 'saved_payment_method' | 'discount' | 'category' | 'collection' | 'brand' | 'page' | 'menu' | 'staff' | 'role' | 'payment' | 'dispute' | 'delivery_zone' | 'shipping_method' | 'shipping_profile' | 'place' | 'market' | 'location' | 'sales_channel' | 'price_list' | 'segment' | 'tax_class' | 'tax_region' | 'tax_rate' | 'webhook' | 'gift_card' | 'warranty_policy' | 'app' | 'agent_connection' | 'supplier' | 'purchase_order' | 'transfer' | 'media' | 'analytics_tag' | 'checkout_language' | 'custom_field' | 'digital_asset' | 'delivery_provider' | 'attribute' | 'attribute_group' | 'media_folder' | 'url_redirect' | 'order_return' | 'shopping_session' | 'abandoned_checkout' | 'digital_access' | 'fraud_provider' | 'payout' | 'app_provider' | 'removed_app' | 'product_option' | 'product_option_value' | 'payment_method' | 'custom_object' | 'part';
                 entries?: Array<number>;
                 prices?: Array<[
                     string | null | string | number,
@@ -95187,7 +95196,7 @@ export type GetApiV1AdminAgentAccessApprovalsByApprovalIdResponses = {
                 kind: 'oauth' | 'pat' | 'cli';
             } | null;
             targets: Array<{
-                kind: 'product' | 'variant' | 'order' | 'order_item' | 'customer' | 'saved_payment_method' | 'discount' | 'category' | 'collection' | 'brand' | 'page' | 'menu' | 'staff' | 'role' | 'payment' | 'dispute' | 'delivery_zone' | 'shipping_method' | 'shipping_profile' | 'place' | 'market' | 'location' | 'sales_channel' | 'price_list' | 'segment' | 'tax_class' | 'tax_region' | 'tax_rate' | 'webhook' | 'gift_card' | 'warranty_policy' | 'app' | 'agent_connection' | 'supplier' | 'purchase_order' | 'transfer' | 'media' | 'analytics_tag' | 'checkout_language' | 'custom_field' | 'digital_asset' | 'delivery_provider' | 'attribute' | 'attribute_group' | 'media_folder' | 'url_redirect' | 'order_return' | 'shopping_session' | 'object';
+                kind: 'product' | 'variant' | 'order' | 'order_item' | 'customer' | 'saved_payment_method' | 'discount' | 'category' | 'collection' | 'brand' | 'page' | 'menu' | 'staff' | 'role' | 'payment' | 'dispute' | 'delivery_zone' | 'shipping_method' | 'shipping_profile' | 'place' | 'market' | 'location' | 'sales_channel' | 'price_list' | 'segment' | 'tax_class' | 'tax_region' | 'tax_rate' | 'webhook' | 'gift_card' | 'warranty_policy' | 'app' | 'agent_connection' | 'supplier' | 'purchase_order' | 'transfer' | 'media' | 'analytics_tag' | 'checkout_language' | 'custom_field' | 'digital_asset' | 'delivery_provider' | 'attribute' | 'attribute_group' | 'media_folder' | 'url_redirect' | 'order_return' | 'shopping_session' | 'abandoned_checkout' | 'digital_access' | 'fraud_provider' | 'payout' | 'app_provider' | 'removed_app' | 'product_option' | 'product_option_value' | 'payment_method' | 'custom_object';
                 total: number;
                 records: Array<{
                     id: string;
@@ -104639,6 +104648,10 @@ export type GetApiV1AdminSettingsCheckoutLanguagesData = {
          * Show trashed items
          */
         trashed?: 'true' | 'false';
+        /**
+         * Include every language's whole text (languageData), for an editor; too large for an agent
+         */
+        withText?: 'true' | 'false';
     };
     url: '/api/v1/admin/settings/checkout-languages';
 };
@@ -104686,7 +104699,7 @@ export type GetApiV1AdminSettingsCheckoutLanguagesResponses = {
                 /**
                  * Buyer-facing checkout copy. Responses contain the complete resolved locale; writes may include only merchant overrides.
                  */
-                languageData: {
+                languageData?: {
                     [key: string]: string;
                 };
                 fieldVisibility: {
