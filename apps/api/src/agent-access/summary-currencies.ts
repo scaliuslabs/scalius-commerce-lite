@@ -31,13 +31,19 @@ export async function summaryCurrencies(env: Env, steps: readonly ConfirmStep[])
     store = undefined;
   }
   const byOperation: Record<string, string> = {};
+  const paidMinor: Record<string, number> = {};
+  const balanceMinor: Record<string, number> = {};
   for (const step of steps) {
     try {
       const body = step.input.body as { orderId?: unknown } | undefined;
       const orderId = idFor(step, /^orders$/) ?? (typeof body?.orderId === "string" ? body.orderId : null);
       if (orderId) {
-        const order = await db.select({ code: orders.currencyCode }).from(orders).where(eq(orders.id, orderId)).get();
+        const order = await db.select({ code: orders.currencyCode, paidMinor: orders.paidAmountMinor, balanceMinor: orders.balanceDueMinor }).from(orders).where(eq(orders.id, orderId)).get();
         if (order?.code) byOperation[step.operation.operationId] = order.code;
+        if (order) {
+          paidMinor[step.operation.operationId] = order.paidMinor;
+          balanceMinor[step.operation.operationId] = order.balanceMinor;
+        }
         continue;
       }
       // A buyer checkout: the order it places takes its cart's currency (its market's).
@@ -61,5 +67,5 @@ export async function summaryCurrencies(env: Env, steps: readonly ConfirmStep[])
       // An unread currency shows as unknown, never as a guess.
     }
   }
-  return { ...(store ? { store } : {}), byOperation };
+  return { ...(store ? { store } : {}), byOperation, paidMinor, balanceMinor };
 }

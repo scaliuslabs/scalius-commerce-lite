@@ -25,3 +25,8 @@ export function formatMoney(amount: number | string, opts?: MoneyOptions): strin
 export function formatMinorMoney(money: { amountMinor: number; currency: string }, opts?: Omit<MoneyOptions, "code">): string {
   return formatMoney(fromMinor(money.amountMinor, getDecimalPlaces(money.currency)), { ...opts, code: money.currency });
 }
+
+/** Formats the page's amounts with its own symbol, and an amount that came in another currency (a delivery rate's, a quote's) in that one. */
+export function pageMoney(page: { code: string; symbol?: string }): (amount: number, code?: string) => string {
+  return (amount, code) => formatMoney(amount, code && code !== page.code ? { code } : page);
+}

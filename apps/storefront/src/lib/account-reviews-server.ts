@@ -102,7 +102,7 @@ export async function readBuyerReviewsForRequest(request: Request, access: Revie
 export async function readProductReviewStateForRequest(request: Request, productId: string): Promise<ProductReviewState> {
   const headers = buyerProofHeaders(request, { kind: "account" });
   if (!headers) return { state: "signed_out" };
-  const response = await callBuyerApi("reviews", 
+  const response = await callBuyerApi("reviews",
     `/api/v1/customer-auth/reviews/products/${encodeURIComponent(productId)}`,
     { method: "GET", headers },
     READ_TIMEOUT_MS,

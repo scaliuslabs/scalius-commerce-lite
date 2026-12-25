@@ -4060,6 +4060,370 @@
   "type": "pre-lock"
  },
  {
+  "snapshot": "./abi.protocol.snapshot.json",
+  "from": "c58a0c130a270414",
+  "change": "tables.limits.capacity.small.cpuMs: a new limit on apps (50).",
+  "reason": "The app limits are named by the store's capacity, no longer by a vendor's price plan; every value is the same, so what passed still passes.",
+  "type": "break"
+ },
+ {
+  "snapshot": "./abi.protocol.snapshot.json",
+  "from": "c58a0c130a270414",
+  "change": "tables.limits.capacity.small.wallMs: a new limit on apps (10000).",
+  "reason": "The app limits are named by the store's capacity, no longer by a vendor's price plan; every value is the same, so what passed still passes.",
+  "type": "break"
+ },
+ {
+  "snapshot": "./abi.protocol.snapshot.json",
+  "from": "c58a0c130a270414",
+  "change": "tables.limits.capacity.small.subrequests: a new limit on apps (50).",
+  "reason": "The app limits are named by the store's capacity, no longer by a vendor's price plan; every value is the same, so what passed still passes.",
+  "type": "break"
+ },
+ {
+  "snapshot": "./abi.protocol.snapshot.json",
+  "from": "c58a0c130a270414",
+  "change": "tables.limits.capacity.small.storageBytes: a new limit on apps (52428800).",
+  "reason": "The app limits are named by the store's capacity, no longer by a vendor's price plan; every value is the same, so what passed still passes.",
+  "type": "break"
+ },
+ {
+  "snapshot": "./abi.protocol.snapshot.json",
+  "from": "c58a0c130a270414",
+  "change": "tables.limits.capacity.small.invocationsPerMinute: a new limit on apps (600).",
+  "reason": "The app limits are named by the store's capacity, no longer by a vendor's price plan; every value is the same, so what passed still passes.",
+  "type": "break"
+ },
+ {
+  "snapshot": "./abi.protocol.snapshot.json",
+  "from": "c58a0c130a270414",
+  "change": "tables.limits.capacity.small.breachesBeforeStop: a new limit on apps (5).",
+  "reason": "The app limits are named by the store's capacity, no longer by a vendor's price plan; every value is the same, so what passed still passes.",
+  "type": "break"
+ },
+ {
+  "snapshot": "./abi.protocol.snapshot.json",
+  "from": "c58a0c130a270414",
+  "change": "tables.limits.capacity.small.messagesPerMinute: a new limit on apps (60).",
+  "reason": "The app limits are named by the store's capacity, no longer by a vendor's price plan; every value is the same, so what passed still passes.",
+  "type": "break"
+ },
+ {
+  "snapshot": "./abi.protocol.snapshot.json",
+  "from": "c58a0c130a270414",
+  "change": "tables.limits.capacity.small.runningJobs: a new limit on apps (3).",
+  "reason": "The app limits are named by the store's capacity, no longer by a vendor's price plan; every value is the same, so what passed still passes.",
+  "type": "break"
+ },
+ {
+  "snapshot": "./abi.protocol.snapshot.json",
+  "from": "c58a0c130a270414",
+  "change": "tables.limits.capacity.small.heldEventDays: a new limit on apps (7).",
+  "reason": "The app limits are named by the store's capacity, no longer by a vendor's price plan; every value is the same, so what passed still passes.",
+  "type": "break"
+ },
+ {
+  "snapshot": "./abi.protocol.snapshot.json",
+  "from": "c58a0c130a270414",
+  "change": "tables.limits.capacity.small.heldEvents: a new limit on apps (2000).",
+  "reason": "The app limits are named by the store's capacity, no longer by a vendor's price plan; every value is the same, so what passed still passes.",
+  "type": "break"
+ },
+ {
+  "snapshot": "./abi.protocol.snapshot.json",
+  "from": "c58a0c130a270414",
+  "change": "tables.limits.capacity.small.uploads.maxBytes: a new limit on apps (5242880).",
+  "reason": "The app limits are named by the store's capacity, no longer by a vendor's price plan; every value is the same, so what passed still passes.",
+  "type": "break"
+ },
+ {
+  "snapshot": "./abi.protocol.snapshot.json",
+  "from": "c58a0c130a270414",
+  "change": "tables.limits.capacity.small.uploads.maxFiles: a new limit on apps (3).",
+  "reason": "The app limits are named by the store's capacity, no longer by a vendor's price plan; every value is the same, so what passed still passes.",
+  "type": "break"
+ },
+ {
+  "snapshot": "./abi.protocol.snapshot.json",
+  "from": "c58a0c130a270414",
+  "change": "tables.limits.capacity.standard.cpuMs: a new limit on apps (200).",
+  "reason": "The app limits are named by the store's capacity, no longer by a vendor's price plan; every value is the same, so what passed still passes.",
+  "type": "break"
+ },
+ {
+  "snapshot": "./abi.protocol.snapshot.json",
+  "from": "c58a0c130a270414",
+  "change": "tables.limits.capacity.standard.wallMs: a new limit on apps (30000).",
+  "reason": "The app limits are named by the store's capacity, no longer by a vendor's price plan; every value is the same, so what passed still passes.",
+  "type": "break"
+ },
+ {
+  "snapshot": "./abi.protocol.snapshot.json",
+  "from": "c58a0c130a270414",
+  "change": "tables.limits.capacity.standard.subrequests: a new limit on apps (1000).",
+  "reason": "The app limits are named by the store's capacity, no longer by a vendor's price plan; every value is the same, so what passed still passes.",
+  "type": "break"
+ },
+ {
+  "snapshot": "./abi.protocol.snapshot.json",
+  "from": "c58a0c130a270414",
+  "change": "tables.limits.capacity.standard.storageBytes: a new limit on apps (1073741824).",
+  "reason": "The app limits are named by the store's capacity, no longer by a vendor's price plan; every value is the same, so what passed still passes.",
+  "type": "break"
+ },
+ {
+  "snapshot": "./abi.protocol.snapshot.json",
+  "from": "c58a0c130a270414",
+  "change": "tables.limits.capacity.standard.invocationsPerMinute: a new limit on apps (6000).",
+  "reason": "The app limits are named by the store's capacity, no longer by a vendor's price plan; every value is the same, so what passed still passes.",
+  "type": "break"
+ },
+ {
+  "snapshot": "./abi.protocol.snapshot.json",
+  "from": "c58a0c130a270414",
+  "change": "tables.limits.capacity.standard.breachesBeforeStop: a new limit on apps (5).",
+  "reason": "The app limits are named by the store's capacity, no longer by a vendor's price plan; every value is the same, so what passed still passes.",
+  "type": "break"
+ },
+ {
+  "snapshot": "./abi.protocol.snapshot.json",
+  "from": "c58a0c130a270414",
+  "change": "tables.limits.capacity.standard.messagesPerMinute: a new limit on apps (300).",
+  "reason": "The app limits are named by the store's capacity, no longer by a vendor's price plan; every value is the same, so what passed still passes.",
+  "type": "break"
+ },
+ {
+  "snapshot": "./abi.protocol.snapshot.json",
+  "from": "c58a0c130a270414",
+  "change": "tables.limits.capacity.standard.runningJobs: a new limit on apps (10).",
+  "reason": "The app limits are named by the store's capacity, no longer by a vendor's price plan; every value is the same, so what passed still passes.",
+  "type": "break"
+ },
+ {
+  "snapshot": "./abi.protocol.snapshot.json",
+  "from": "c58a0c130a270414",
+  "change": "tables.limits.capacity.standard.heldEventDays: a new limit on apps (30).",
+  "reason": "The app limits are named by the store's capacity, no longer by a vendor's price plan; every value is the same, so what passed still passes.",
+  "type": "break"
+ },
+ {
+  "snapshot": "./abi.protocol.snapshot.json",
+  "from": "c58a0c130a270414",
+  "change": "tables.limits.capacity.standard.heldEvents: a new limit on apps (50000).",
+  "reason": "The app limits are named by the store's capacity, no longer by a vendor's price plan; every value is the same, so what passed still passes.",
+  "type": "break"
+ },
+ {
+  "snapshot": "./abi.protocol.snapshot.json",
+  "from": "c58a0c130a270414",
+  "change": "tables.limits.capacity.standard.uploads.maxBytes: a new limit on apps (20971520).",
+  "reason": "The app limits are named by the store's capacity, no longer by a vendor's price plan; every value is the same, so what passed still passes.",
+  "type": "break"
+ },
+ {
+  "snapshot": "./abi.protocol.snapshot.json",
+  "from": "c58a0c130a270414",
+  "change": "tables.limits.capacity.standard.uploads.maxFiles: a new limit on apps (10).",
+  "reason": "The app limits are named by the store's capacity, no longer by a vendor's price plan; every value is the same, so what passed still passes.",
+  "type": "break"
+ },
+ {
+  "snapshot": "./abi.protocol.snapshot.json",
+  "from": "c58a0c130a270414",
+  "change": "tables.limits.plan.free.cpuMs: the limit was removed from the seal.",
+  "reason": "The app limits are named by the store's capacity, no longer by a vendor's price plan; every value is the same, so what passed still passes.",
+  "type": "break"
+ },
+ {
+  "snapshot": "./abi.protocol.snapshot.json",
+  "from": "c58a0c130a270414",
+  "change": "tables.limits.plan.free.wallMs: the limit was removed from the seal.",
+  "reason": "The app limits are named by the store's capacity, no longer by a vendor's price plan; every value is the same, so what passed still passes.",
+  "type": "break"
+ },
+ {
+  "snapshot": "./abi.protocol.snapshot.json",
+  "from": "c58a0c130a270414",
+  "change": "tables.limits.plan.free.subrequests: the limit was removed from the seal.",
+  "reason": "The app limits are named by the store's capacity, no longer by a vendor's price plan; every value is the same, so what passed still passes.",
+  "type": "break"
+ },
+ {
+  "snapshot": "./abi.protocol.snapshot.json",
+  "from": "c58a0c130a270414",
+  "change": "tables.limits.plan.free.storageBytes: the limit was removed from the seal.",
+  "reason": "The app limits are named by the store's capacity, no longer by a vendor's price plan; every value is the same, so what passed still passes.",
+  "type": "break"
+ },
+ {
+  "snapshot": "./abi.protocol.snapshot.json",
+  "from": "c58a0c130a270414",
+  "change": "tables.limits.plan.free.invocationsPerMinute: the limit was removed from the seal.",
+  "reason": "The app limits are named by the store's capacity, no longer by a vendor's price plan; every value is the same, so what passed still passes.",
+  "type": "break"
+ },
+ {
+  "snapshot": "./abi.protocol.snapshot.json",
+  "from": "c58a0c130a270414",
+  "change": "tables.limits.plan.free.breachesBeforeStop: the limit was removed from the seal.",
+  "reason": "The app limits are named by the store's capacity, no longer by a vendor's price plan; every value is the same, so what passed still passes.",
+  "type": "break"
+ },
+ {
+  "snapshot": "./abi.protocol.snapshot.json",
+  "from": "c58a0c130a270414",
+  "change": "tables.limits.plan.free.messagesPerMinute: the limit was removed from the seal.",
+  "reason": "The app limits are named by the store's capacity, no longer by a vendor's price plan; every value is the same, so what passed still passes.",
+  "type": "break"
+ },
+ {
+  "snapshot": "./abi.protocol.snapshot.json",
+  "from": "c58a0c130a270414",
+  "change": "tables.limits.plan.free.runningJobs: the limit was removed from the seal.",
+  "reason": "The app limits are named by the store's capacity, no longer by a vendor's price plan; every value is the same, so what passed still passes.",
+  "type": "break"
+ },
+ {
+  "snapshot": "./abi.protocol.snapshot.json",
+  "from": "c58a0c130a270414",
+  "change": "tables.limits.plan.free.heldEventDays: the limit was removed from the seal.",
+  "reason": "The app limits are named by the store's capacity, no longer by a vendor's price plan; every value is the same, so what passed still passes.",
+  "type": "break"
+ },
+ {
+  "snapshot": "./abi.protocol.snapshot.json",
+  "from": "c58a0c130a270414",
+  "change": "tables.limits.plan.free.heldEvents: the limit was removed from the seal.",
+  "reason": "The app limits are named by the store's capacity, no longer by a vendor's price plan; every value is the same, so what passed still passes.",
+  "type": "break"
+ },
+ {
+  "snapshot": "./abi.protocol.snapshot.json",
+  "from": "c58a0c130a270414",
+  "change": "tables.limits.plan.free.uploads.maxBytes: the limit was removed from the seal.",
+  "reason": "The app limits are named by the store's capacity, no longer by a vendor's price plan; every value is the same, so what passed still passes.",
+  "type": "break"
+ },
+ {
+  "snapshot": "./abi.protocol.snapshot.json",
+  "from": "c58a0c130a270414",
+  "change": "tables.limits.plan.free.uploads.maxFiles: the limit was removed from the seal.",
+  "reason": "The app limits are named by the store's capacity, no longer by a vendor's price plan; every value is the same, so what passed still passes.",
+  "type": "break"
+ },
+ {
+  "snapshot": "./abi.protocol.snapshot.json",
+  "from": "c58a0c130a270414",
+  "change": "tables.limits.plan.paid.cpuMs: the limit was removed from the seal.",
+  "reason": "The app limits are named by the store's capacity, no longer by a vendor's price plan; every value is the same, so what passed still passes.",
+  "type": "break"
+ },
+ {
+  "snapshot": "./abi.protocol.snapshot.json",
+  "from": "c58a0c130a270414",
+  "change": "tables.limits.plan.paid.wallMs: the limit was removed from the seal.",
+  "reason": "The app limits are named by the store's capacity, no longer by a vendor's price plan; every value is the same, so what passed still passes.",
+  "type": "break"
+ },
+ {
+  "snapshot": "./abi.protocol.snapshot.json",
+  "from": "c58a0c130a270414",
+  "change": "tables.limits.plan.paid.subrequests: the limit was removed from the seal.",
+  "reason": "The app limits are named by the store's capacity, no longer by a vendor's price plan; every value is the same, so what passed still passes.",
+  "type": "break"
+ },
+ {
+  "snapshot": "./abi.protocol.snapshot.json",
+  "from": "c58a0c130a270414",
+  "change": "tables.limits.plan.paid.storageBytes: the limit was removed from the seal.",
+  "reason": "The app limits are named by the store's capacity, no longer by a vendor's price plan; every value is the same, so what passed still passes.",
+  "type": "break"
+ },
+ {
+  "snapshot": "./abi.protocol.snapshot.json",
+  "from": "c58a0c130a270414",
+  "change": "tables.limits.plan.paid.invocationsPerMinute: the limit was removed from the seal.",
+  "reason": "The app limits are named by the store's capacity, no longer by a vendor's price plan; every value is the same, so what passed still passes.",
+  "type": "break"
+ },
+ {
+  "snapshot": "./abi.protocol.snapshot.json",
+  "from": "c58a0c130a270414",
+  "change": "tables.limits.plan.paid.breachesBeforeStop: the limit was removed from the seal.",
+  "reason": "The app limits are named by the store's capacity, no longer by a vendor's price plan; every value is the same, so what passed still passes.",
+  "type": "break"
+ },
+ {
+  "snapshot": "./abi.protocol.snapshot.json",
+  "from": "c58a0c130a270414",
+  "change": "tables.limits.plan.paid.messagesPerMinute: the limit was removed from the seal.",
+  "reason": "The app limits are named by the store's capacity, no longer by a vendor's price plan; every value is the same, so what passed still passes.",
+  "type": "break"
+ },
+ {
+  "snapshot": "./abi.protocol.snapshot.json",
+  "from": "c58a0c130a270414",
+  "change": "tables.limits.plan.paid.runningJobs: the limit was removed from the seal.",
+  "reason": "The app limits are named by the store's capacity, no longer by a vendor's price plan; every value is the same, so what passed still passes.",
+  "type": "break"
+ },
+ {
+  "snapshot": "./abi.protocol.snapshot.json",
+  "from": "c58a0c130a270414",
+  "change": "tables.limits.plan.paid.heldEventDays: the limit was removed from the seal.",
+  "reason": "The app limits are named by the store's capacity, no longer by a vendor's price plan; every value is the same, so what passed still passes.",
+  "type": "break"
+ },
+ {
+  "snapshot": "./abi.protocol.snapshot.json",
+  "from": "c58a0c130a270414",
+  "change": "tables.limits.plan.paid.heldEvents: the limit was removed from the seal.",
+  "reason": "The app limits are named by the store's capacity, no longer by a vendor's price plan; every value is the same, so what passed still passes.",
+  "type": "break"
+ },
+ {
+  "snapshot": "./abi.protocol.snapshot.json",
+  "from": "c58a0c130a270414",
+  "change": "tables.limits.plan.paid.uploads.maxBytes: the limit was removed from the seal.",
+  "reason": "The app limits are named by the store's capacity, no longer by a vendor's price plan; every value is the same, so what passed still passes.",
+  "type": "break"
+ },
+ {
+  "snapshot": "./abi.protocol.snapshot.json",
+  "from": "c58a0c130a270414",
+  "change": "tables.limits.plan.paid.uploads.maxFiles: the limit was removed from the seal.",
+  "reason": "The app limits are named by the store's capacity, no longer by a vendor's price plan; every value is the same, so what passed still passes.",
+  "type": "break"
+ },
+ {
+  "snapshot": "./abi.sdk.snapshot.txt",
+  "from": "ca859910ac13dd0d",
+  "change": "sdk.packages/plugin-sdk/src/testing.d.ts#import:WorkersPlan: the declaration was removed.",
+  "reason": "The test harness takes `capacity: \"small\" | \"standard\" | \"large\"` (default small) where it took a vendor's price plan, and `harness.capacity` says which; the limits it enforces are the same.",
+  "type": "break"
+ },
+ {
+  "snapshot": "./abi.sdk.snapshot.txt",
+  "from": "ca859910ac13dd0d",
+  "change": "sdk.packages/plugin-sdk/src/testing.d.ts#InterfaceDeclaration:PluginTestHarnessOptions: an existing signature changed or gained a required member.",
+  "reason": "The test harness takes `capacity: \"small\" | \"standard\" | \"large\"` (default small) where it took a vendor's price plan, and `harness.capacity` says which; the limits it enforces are the same.",
+  "type": "break"
+ },
+ {
+  "snapshot": "./abi.sdk.snapshot.txt",
+  "from": "ca859910ac13dd0d",
+  "change": "sdk.packages/plugin-sdk/src/testing.d.ts#FunctionDeclaration:createPluginTestHarness: an existing signature changed or gained a required member.",
+  "reason": "The test harness takes `capacity: \"small\" | \"standard\" | \"large\"` (default small) where it took a vendor's price plan, and `harness.capacity` says which; the limits it enforces are the same.",
+  "type": "break"
+ },
+ {
+  "snapshot": "./abi.sdk.snapshot.txt",
+  "from": "ca859910ac13dd0d",
+  "change": "sdk.packages/shared/src/plan-limits.d.ts: the declaration file was removed.",
+  "reason": "The test harness takes `capacity: \"small\" | \"standard\" | \"large\"` (default small) where it took a vendor's price plan, and `harness.capacity` says which; the limits it enforces are the same.",
+  "type": "break"
+ },
+ {
   "snapshot": "./abi.manifest.snapshot.json",
   "from": "cd18b46d3c4e6047",
   "change": "manifest providers[variant 1][].kind: no longer accepts \"shipping\", \"fraud\".",
@@ -4125,14 +4489,14 @@
  {
   "snapshot": "./abi.protocol.snapshot.json",
   "from": "c58a0c130a270414",
-  "change": "tables.limits.plan.free.callsPerMinute: a new limit on apps (60).",
+  "change": "tables.limits.capacity.small.callsPerMinute: a new limit on apps (60).",
   "reason": "Pre-release (app limits, Dec 25, 2026): the calls and outbound requests one app makes a minute are now a sealed limit. The smaller set keeps the 60 that applied before; the larger rises from 60 to 300.",
   "type": "break"
  },
  {
   "snapshot": "./abi.protocol.snapshot.json",
   "from": "c58a0c130a270414",
-  "change": "tables.limits.plan.paid.callsPerMinute: a new limit on apps (300).",
+  "change": "tables.limits.capacity.standard.callsPerMinute: a new limit on apps (300).",
   "reason": "Pre-release (app limits, Dec 25, 2026): the calls and outbound requests one app makes a minute are now a sealed limit. The smaller set keeps the 60 that applied before; the larger rises from 60 to 300.",
   "type": "break"
  },

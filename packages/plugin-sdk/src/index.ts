@@ -1,5 +1,5 @@
-// @scalius/plugin-sdk: write a Scalius plugin once; it runs sandboxed on
-// Workers Paid and bundled on Workers Free with the same behaviour.
+// @scalius/plugin-sdk: write a Scalius plugin once; it runs built
+// into a store or added while the store runs, with the same behaviour.
 //
 //   export default definePlugin({
 //     manifest,
@@ -279,8 +279,8 @@ export function readList<T extends Record<string, unknown> = Record<string, unkn
 export type PluginRouteHandler<Ctx = PluginContext> = (request: PluginRouteRequest, ctx: Ctx) => Promise<PluginRouteResponse> | PluginRouteResponse;
 /**
  * A cron job run. Schedules are five-field cron in the store's time zone,
- * checked by the platform's maintenance (every 15 minutes on Workers Paid,
- * every 23 minutes on Free): a slot runs
+ * checked by the platform's maintenance (every 15 minutes at standard capacity,
+ * every 23 minutes at small capacity): a slot runs
  * once (never twice, never overlapping the job's previous run), a finer
  * schedule runs once per tick, and after downtime only the latest missed
  * slot runs (within 24 hours). `scheduledAt` is the slot, so use it, not the

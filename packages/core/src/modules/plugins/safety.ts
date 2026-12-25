@@ -182,7 +182,7 @@ export async function listPluginMigrations(db: Database, pluginId: string): Prom
 
 /**
  * Measures one app's stored bytes (records and key/value data) and saves the
- * figure: the bridge refuses new writes while it is at or above the plan's
+ * figure: the bridge refuses new writes while it is at or above the store's
  * limit. One app a scheduled tick, each at most once a day, so the read cost
  * stays one pass over each app's rows a day.
  */

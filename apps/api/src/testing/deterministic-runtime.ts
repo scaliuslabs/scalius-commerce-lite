@@ -1,5 +1,5 @@
 /**
- * A runtime whose counters cannot move between runs (test-only, for the plan budget): every random
+ * A runtime whose counters cannot move between runs (test-only, for the capacity budget): every random
  * draw comes from one seeded sequence, and Web Crypto answers in the order it was asked.
  *
  * - Randomness: `Math.random`, Web Crypto's `getRandomValues` and `randomUUID` (ids, tokens, keys)

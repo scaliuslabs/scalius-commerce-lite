@@ -1,8 +1,8 @@
 // The context every plugin handler receives (packages/plugin-sdk/docs/apps.md). It is
 // the whole surface a plugin can reach: each call crosses the host bridge,
 // which checks the plugin's granted manifest before doing anything. The same
-// context is built for a sandboxed plugin (Dynamic Worker, Workers Paid) and a
-// bundled one (in-process, Workers Free). Part of the versioned plugin API.
+// context is built for a sandboxed plugin (Dynamic Worker, live installs) and a
+// bundled one (in-process, on every host). Part of the versioned plugin API.
 
 import type { EventFacts, EventTopic, EventsApiVersion } from "@scalius/shared/events";
 import type { PluginSettingValue } from "@scalius/shared/plugins";
@@ -215,7 +215,7 @@ export interface PluginMessaging {
    * `marketing: true` (with `customerId`) sends only when the customer is subscribed on that
    * channel now (`queued: false` otherwise); e-mail then carries the store's unsubscribe
    * footer and RFC 8058 List-Unsubscribe headers. Transactional mail leaves it unset.
-   * Limits: `PLUGIN_MESSAGE_LIMITS` per message, `messagesPerMinute` of the store's plan.
+   * Limits: `PLUGIN_MESSAGE_LIMITS` per message, `messagesPerMinute` of the store.
    */
   email(input: {
     customerId?: string;
@@ -361,8 +361,8 @@ export interface PluginJobs {
   /**
    * Starts a declared job with `input` (16 KiB of JSON). With `key` (8 to
    * 200 printable characters) a second start under it answers the first
-   * job instead of starting another. At most the plan's running jobs per app
-   * (3 on Workers Free): another start is refused with `jobs_limit`.
+   * job instead of starting another. At most the store's running jobs per app
+   * (3 at small capacity): another start is refused with `jobs_limit`.
    */
   start(name: string, options?: { input?: unknown; key?: string }): Promise<{ id: string; status: PluginJob["status"] }>;
   /** One of the app's jobs, or null. */

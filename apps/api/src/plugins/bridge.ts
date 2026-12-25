@@ -24,7 +24,7 @@ import type { PluginCustomerRoleGrant } from "@scalius/shared/plugins/customer-r
 import type { PluginJob } from "@scalius/shared/plugins/jobs";
 import type { PluginUpload, PluginUploadSlice } from "@scalius/shared/plugins/uploads";
 import { pluginWithinRate, resolvePluginPrincipal } from "./authority";
-import { planLimits } from "@scalius/shared/plan-limits";
+import { storeLimits } from "@scalius/shared/capacity";
 
 /** What the host lets one installation do, derived from its manifest and approved grant. */
 export interface PluginBridgeAuthority {
@@ -54,7 +54,7 @@ export interface PluginBridgeProps {
   /** Private host metadata, never accepted from plugin input. */
   operator?: { userId: string };
   /**
-   * The plan's quotas for this run (packages/plugin-sdk/docs/apps.md, "Quotas"):
+   * The store's quotas for this run (packages/plugin-sdk/docs/apps.md, "Quotas"):
    * calls per run (counted here for bundled apps; the sandbox counts its
    * own), and whether the app's measured storage is at its size limit, when
    * writes that add data are refused and recorded as a breach.
@@ -361,7 +361,7 @@ export class PluginBridgeHost implements PluginBridgeApi {
       // lookup, a booking), paced by the request or background run that needs it, so its
       // calls to its own provider are not the app's to limit: an SMS gateway
       // must keep up with a burst of sign-in codes.
-      const perMinute = planLimits().plugins.callsPerMinute;
+      const perMinute = storeLimits().plugins.callsPerMinute;
       if (!this.props.provider && !(await pluginWithinRate(this.runtime.env, "http", this.pluginId, perMinute))) {
         fail("rate_limited", `Over ${perMinute} outbound requests a minute; try again in a minute.`);
       }

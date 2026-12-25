@@ -1,4 +1,3 @@
-import { randomInteger } from "@scalius/shared/random";
 // Plugin principals (packages/plugin-sdk/docs/apps.md, "Execution boundary"): a plugin
 // calls `/api/v1` operations through the same dispatcher and admin
 // authorization as agents (agent-access/dispatch.ts), as itself.
@@ -163,24 +162,14 @@ export async function resolvePluginPrincipal(db: Database, pluginId: string, ope
 
 /**
  * Whether the app may do one more `purpose` this minute, of the `perMinute`
- * its plan gives it (`planLimits().plugins`). The standard limiter allows 60
- * a minute per key, so the budget is `perMinute / 60` keys: a call starts at
- * one picked at random and tries the others before it is refused, so an app
- * gets its whole budget and never more. Fails closed: without the binding, or
- * when it fails, nothing is allowed. A refused app waits
+ * the store gives it (`storeLimits().plugins`). Fails closed: without the
+ * binding, or when it fails, nothing is allowed. A refused app waits
  * `RATE_LIMIT_WINDOW_SECONDS`.
  */
 export async function pluginWithinRate(env: Env, purpose: "api" | "http" | "messaging", pluginId: string, perMinute: number): Promise<boolean> {
-  if (!env.RL_STANDARD) return false;
-  const shards = Math.max(1, Math.ceil(perMinute / 60));
-  const first = randomInteger(shards);
   try {
-    for (let tried = 0; tried < shards; tried += 1) {
-      const shard = (first + tried) % shards;
-      if (await isWithinRateLimit(env, "RL_STANDARD", `plugin-${purpose}`, shards === 1 ? pluginId : `${pluginId}:${shard}`)) return true;
-    }
+    return await isWithinRateLimit(env, "RL_STANDARD", `plugin-${purpose}`, pluginId, perMinute);
   } catch {
-    // Refused below.
+    return false;
   }
-  return false;
 }

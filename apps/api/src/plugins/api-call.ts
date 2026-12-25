@@ -31,7 +31,7 @@ import { IDEMPOTENCY_KEY_PATTERN } from "../routes/admin/idempotency";
 import { appOperationName, resolveAppOperation } from "./app-operations";
 import { APP_ERROR_CODES, isAppErrorCode, type AppErrorCode } from "@scalius/shared/plugins/app-errors";
 import { appErrorDetails } from "@scalius/shared/plugins/app-error-details";
-import { planLimits } from "@scalius/shared/plan-limits";
+import { storeLimits } from "@scalius/shared/capacity";
 import { RATE_LIMIT_WINDOW_SECONDS } from "../utils/rate-limit";
 
 /**
@@ -113,7 +113,7 @@ function createPluginDispatchAuthority(db: Database): OperationDispatchAuthority
     },
     authorize: async (principal, operation) => authorizePluginOperation(principal, operation),
     surface: () => "dashboard",
-    withinRateLimit: (principal, env) => pluginWithinRate(env, "api", principal.pluginId, planLimits().plugins.callsPerMinute),
+    withinRateLimit: (principal, env) => pluginWithinRate(env, "api", principal.pluginId, storeLimits().plugins.callsPerMinute),
     inactive: { code: "installation_inactive", message: "The app is not active." },
     auditActor: (principal) => ({
       grantId: null,
@@ -244,7 +244,7 @@ export async function callPluginOperation(options: {
       }
       const code = dispatchRefusalCode(error.code);
       if (code === "rate_limited") {
-        return refusal(429, code, `Over ${planLimits().plugins.callsPerMinute} calls a minute; try again in a minute.`, { retryAfterSeconds: RATE_LIMIT_WINDOW_SECONDS });
+        return refusal(429, code, `Over ${storeLimits().plugins.callsPerMinute} calls a minute; try again in a minute.`, { retryAfterSeconds: RATE_LIMIT_WINDOW_SECONDS });
       }
       return refusal(APP_ERROR_CODES[code].status, code, error.message);
     }

@@ -166,7 +166,7 @@ export async function importMediaFromUrl(input: {
     /**
      * The largest file this import takes, below the media policy's own: a
      * caller that bounds its D1 queries by the file's upload parts (a product
-     * create, `planLimits().productImageImports`) refuses a larger one before
+     * create, `storeLimits().productImageImports`) refuses a larger one before
      * anything is stored.
      */
     maxBytes?: number;
