@@ -45,6 +45,11 @@ export const notificationOutbox = sqliteTable("notification_outbox", {
     /** Unused since 0148 (queue retirement); the Turso engine cannot drop the column. */
     queuedAt: integer("queued_at"),
     sentAt: integer("sent_at"),
+    /**
+     * What each customer channel answered (`[{channel, status, error}]`), written when the
+     * receipts of a sent message are deleted (orders/history-retention.ts); null while they exist.
+     */
+    outcomes: text("outcomes"),
     createdAt: integer("created_at").notNull().default(UNIX_NOW),
     updatedAt: integer("updated_at").notNull().default(UNIX_NOW),
 }, (table) => [

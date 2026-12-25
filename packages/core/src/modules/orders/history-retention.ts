@@ -1,17 +1,19 @@
 // Retention of the per-order history that only grows: checkout idempotency
-// rows, order receipt proofs, sent notifications and finished review
-// requests. small capacity caps a D1 database at 500 MB, so each is deleted once
+// rows, order receipt proofs, sent notifications with their delivery
+// receipts, courier updates and finished review requests. small capacity caps a D1 database at 500 MB, so each is deleted once
 // every window that reads it has closed. Each statement walks an index range
 // that starts at the oldest expired row and stops at its limit, so a run
 // reads about the rows it deletes, never the store's history.
-import { and, asc, eq, inArray, lt, sql } from "drizzle-orm";
+import { and, asc, eq, inArray, like, lt, notInArray, sql, type SQLWrapper } from "drizzle-orm";
 import { safeBatch, type Database } from "@scalius/database/client";
 import {
     checkoutAttempts,
+    notificationDeliveryReceipts,
     notificationOutbox,
     orderReceipts,
     orderReviewRequests,
     orders,
+    webhookEvents,
 } from "@scalius/database/schema";
 
 const DAY = 86_400;
@@ -31,6 +33,13 @@ const DAY = 86_400;
  *   apart), payment webhooks and refund reconciliation within days; 180 days
  *   also keeps the order page's notification history for every order a
  *   merchant still handles.
+ * - A sent message's delivery receipts say which channel took it and what its
+ *   provider answered; retries end within hours. After 30 days the message
+ *   keeps each customer channel's answer (`outcomes`) in their place.
+ * - A courier update's row stops the same push from applying twice; couriers
+ *   repeat one within days. The parcel keeps its status. The updates that say
+ *   how a parcel ended stay with the order: a card dispute can come months
+ *   later, and they are the proof of delivery.
  * - A queued or skipped review request is the one request its order gets (a
  *   later delivery of the same order adds none while it exists): kept a year.
  */
@@ -38,6 +47,8 @@ export const ORDER_HISTORY_RETENTION_DAYS = {
     checkoutAttempts: 30,
     receiptsAfterExpiry: 1,
     notifications: 180,
+    notificationReceipts: 30,
+    courierUpdates: 90,
     reviewRequests: 365,
 } as const;
 
@@ -54,6 +65,8 @@ export const ORDER_HISTORY_RETENTION_DAYS = {
 export const ORDER_HISTORY_RETENTION_LIMIT = 250;
 
 const FINISHED_NOTIFICATION_STATUSES = ["sent", "dead_lettered"] as const;
+/** Courier updates kept as long as their order: how the parcel ended. */
+const KEPT_COURIER_UPDATES = ["courier.delivered", "courier.partial_delivered", "courier.returned"] as const;
 const FINISHED_REVIEW_REQUEST_STATUSES = ["queued", "skipped"] as const;
 
 export interface OrderHistoryRetentionResult {
@@ -61,39 +74,59 @@ export interface OrderHistoryRetentionResult {
     receipts: number;
     notifications: number;
     reviewRequests: number;
-    /** The checkout-attempt walk's position (`<created_at>:<order id>` of the last order passed): pass it back next run. */
-    checkoutCursor: string | null;
+    notificationReceipts: number;
+    courierUpdates: number;
+    /** Each walk's position (`<time>:<id>` of the last row passed): pass them back next run. */
+    cursors: OrderHistoryCursors;
+}
+
+/** The tables whose expired rows are not all deleted, so each is walked once instead of read again every run. */
+export type OrderHistoryCursors = Record<"checkoutAttempts" | "notificationReceipts" | "courierUpdates", string | null>;
+
+/** The rows after a walk's position and before its window ends: the range on `at` drives the index, `id` splits a tie. */
+function walkCondition(at: SQLWrapper, id: SQLWrapper, cursor: string | null | undefined, before: number) {
+    const [afterAt, afterId = ""] = (cursor ?? "").split(/:(.*)/s);
+    const parsed = Number(afterAt);
+    const from = Number.isSafeInteger(parsed) && parsed > 0 ? parsed : 0;
+    return and(sql`${at} >= ${from}`, sql`(${at} > ${from} OR ${id} > ${afterId})`, sql`${at} < ${before}`);
+}
+
+function walkedTo(page: unknown, cursor: string | null | undefined): string | null {
+    const last = (page as Array<{ id: string; at: number }>).at(-1);
+    return last ? `${Number(last.at)}:${last.id}` : cursor ?? null;
 }
 
 /**
  * One bounded retention pass, one D1 round trip. Checkout attempts carry no
  * time index of their own: they commit in their order's batch, so the pass
- * walks orders by (`created_at`, `id`) from `checkoutCursor` and deletes the
+ * walks orders by (`created_at`, `id`) from its cursor and deletes the
  * attempts of the orders it passes (by `order_id`); orders sharing a second
  * are never skipped.
  */
 export async function pruneOrderHistory(
     db: Database,
-    options: { nowSeconds: number; limit: number; checkoutCursor?: string | null },
+    options: { nowSeconds: number; limit: number; cursors?: Partial<Record<keyof OrderHistoryCursors, string | null>> },
 ): Promise<OrderHistoryRetentionResult> {
     const limit = Math.max(1, Math.floor(options.limit));
     const now = Math.floor(options.nowSeconds);
-    const [afterAt, afterId = ""] = (options.checkoutCursor ?? "").split(/:(.*)/s);
-    const parsedAt = Number(afterAt);
-    const cursorAt = Number.isSafeInteger(parsedAt) && parsedAt > 0 ? parsedAt : 0;
-    const attemptCutoff = now - ORDER_HISTORY_RETENTION_DAYS.checkoutAttempts * DAY;
+    const { cursors = {} } = options;
     const notificationCutoff = now - ORDER_HISTORY_RETENTION_DAYS.notifications * DAY;
 
-    // The same page twice in one batch (one transaction): read, then its attempts
-    // deleted. Keyset on (created_at, id): the created_at range drives the index.
-    const pageWhere = and(
-        sql`${orders.createdAt} >= ${cursorAt}`,
-        sql`(${orders.createdAt} > ${cursorAt} OR ${orders.id} > ${afterId})`,
-        sql`${orders.createdAt} < ${attemptCutoff}`,
+    // Each walk's page twice in one batch (one transaction): read, then its rows deleted.
+    const pageWhere = walkCondition(orders.createdAt, orders.id, cursors.checkoutAttempts, now - ORDER_HISTORY_RETENTION_DAYS.checkoutAttempts * DAY);
+    const messageWhere = and(
+        eq(notificationOutbox.status, "sent"),
+        walkCondition(notificationOutbox.nextAttemptAt, notificationOutbox.id, cursors.notificationReceipts, now - ORDER_HISTORY_RETENTION_DAYS.notificationReceipts * DAY),
+    );
+    const messages = () => db.select({ id: notificationOutbox.id }).from(notificationOutbox).where(messageWhere)
+        .orderBy(asc(notificationOutbox.nextAttemptAt), asc(notificationOutbox.id)).limit(limit);
+    const updateWhere = and(
+        eq(webhookEvents.status, "processed"),
+        walkCondition(webhookEvents.processedAt, webhookEvents.id, cursors.courierUpdates, now - ORDER_HISTORY_RETENTION_DAYS.courierUpdates * DAY),
     );
 
-    const [page, attempts, receipts, notifications, reviewRequests] = await safeBatch(db, [
-        db.select({ id: orders.id, createdAt: sql<number>`${orders.createdAt}`.as("created_at") })
+    const [page, attempts, receipts, messagePage, , notificationReceipts, notifications, updatePage, courierUpdates, reviewRequests] = await safeBatch(db, [
+        db.select({ id: orders.id, at: sql<number>`${orders.createdAt}`.as("walked_at") })
             .from(orders).where(pageWhere).orderBy(asc(orders.createdAt), asc(orders.id)).limit(limit),
         db.delete(checkoutAttempts)
             .where(inArray(checkoutAttempts.orderId, db.select({ id: orders.id })
@@ -107,6 +140,18 @@ export async function pruneOrderHistory(
                 ))
                 .limit(limit)))
             .returning({ tokenHash: orderReceipts.tokenHash }),
+        db.select({ id: notificationOutbox.id, at: sql<number>`${notificationOutbox.nextAttemptAt}`.as("walked_at") })
+            .from(notificationOutbox).where(messageWhere).orderBy(asc(notificationOutbox.nextAttemptAt), asc(notificationOutbox.id)).limit(limit),
+        // The order page still says which channel took the message, or why none did.
+        db.update(notificationOutbox).set({
+            outcomes: sql`(SELECT json_group_array(json_object('channel', receipt.channel, 'status', receipt.status,
+                'error', substr(COALESCE(receipt.last_error, receipt.provider_status), 1, 120)))
+                FROM ${notificationDeliveryReceipts} AS receipt
+                WHERE receipt.outbox_id = ${notificationOutbox.id} AND receipt.channel <> 'push')`,
+        }).where(and(inArray(notificationOutbox.id, messages()), eq(notificationOutbox.subjectType, "order"))),
+        db.delete(notificationDeliveryReceipts)
+            .where(inArray(notificationDeliveryReceipts.outboxId, messages()))
+            .returning({ id: notificationDeliveryReceipts.id }),
         db.delete(notificationOutbox)
             .where(inArray(notificationOutbox.id, db.select({ id: notificationOutbox.id }).from(notificationOutbox)
                 .where(and(
@@ -116,6 +161,16 @@ export async function pruneOrderHistory(
                 ))
                 .limit(limit)))
             .returning({ id: notificationOutbox.id }),
+        db.select({ id: webhookEvents.id, at: sql<number>`${webhookEvents.processedAt}`.as("walked_at") })
+            .from(webhookEvents).where(updateWhere).orderBy(asc(webhookEvents.processedAt), asc(webhookEvents.id)).limit(limit),
+        db.delete(webhookEvents)
+            .where(and(
+                inArray(webhookEvents.id, db.select({ id: webhookEvents.id }).from(webhookEvents).where(updateWhere)
+                    .orderBy(asc(webhookEvents.processedAt), asc(webhookEvents.id)).limit(limit)),
+                like(webhookEvents.eventType, "courier.%"),
+                notInArray(webhookEvents.eventType, [...KEPT_COURIER_UPDATES]),
+            ))
+            .returning({ id: webhookEvents.id }),
         db.delete(orderReviewRequests)
             .where(inArray(orderReviewRequests.orderId, db.select({ orderId: orderReviewRequests.orderId }).from(orderReviewRequests)
                 .where(and(
@@ -126,25 +181,29 @@ export async function pruneOrderHistory(
             .returning({ orderId: orderReviewRequests.orderId }),
     ] as const);
 
-    const passed = page as Array<{ id: string; createdAt: number }>;
-    const last = passed.at(-1);
-    const nextCursor = last ? `${Number(last.createdAt)}:${last.id}` : options.checkoutCursor ?? null;
     return {
         checkoutAttempts: (attempts as unknown[]).length,
         receipts: (receipts as unknown[]).length,
         notifications: (notifications as unknown[]).length,
         reviewRequests: (reviewRequests as unknown[]).length,
-        checkoutCursor: nextCursor,
+        notificationReceipts: (notificationReceipts as unknown[]).length,
+        courierUpdates: (courierUpdates as unknown[]).length,
+        cursors: {
+            checkoutAttempts: walkedTo(page, cursors.checkoutAttempts),
+            notificationReceipts: walkedTo(messagePage, cursors.notificationReceipts),
+            courierUpdates: walkedTo(updatePage, cursors.courierUpdates),
+        },
     };
 }
 
-/** Rows one pass deletes: a notification takes its delivery receipt (about one each) with it. */
+/** Rows one pass deletes. */
 export function orderHistoryRowsDeleted(result: OrderHistoryRetentionResult): number {
-    return result.checkoutAttempts + result.receipts + 2 * result.notifications + result.reviewRequests;
+    return result.checkoutAttempts + result.receipts + result.notifications + result.reviewRequests
+        + result.notificationReceipts + result.courierUpdates;
 }
 
 /** The row-deleting statements of a pass, and the most rows one of its pages takes per row limit. */
-const ROWS_PER_LIMIT = 6;
+const ROWS_PER_LIMIT = 8;
 
 /**
  * A pass's per-table limit under a daily allowance of deleted rows (`rowsPerDay`,
