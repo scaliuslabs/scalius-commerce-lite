@@ -9,11 +9,13 @@
 // - an address on a host that is not the shop's own, that no owner allowed
 //   (`@scalius/core/modules/agent-access` allowed hosts) and that the record
 //   does not already carry, word for word;
+// - a phone or an email that is not the shop's own, in any words but those of
+//   a record about the person it belongs to: a buyer's phone offers to call it;
 // - a message to a contact that is not the one the agent acts for.
 import type { Database } from "@scalius/database/client";
 import { getDb } from "@scalius/database/client";
 import { inventoryLocations, user } from "@scalius/database/schema";
-import { addressesIn, callable, hostOfAddress, isSharedHost, type FoundAddress } from "@scalius/shared/outside-address";
+import { addressesIn, addressesInText, hostOfAddress, isSharedHost, type FoundAddress } from "@scalius/shared/outside-address";
 import { eq } from "drizzle-orm";
 import type { AgentOperationPolicy } from "../openapi/agent-operation-manifest";
 import type { AgentOperationInput } from "./dispatch-error";
@@ -39,28 +41,77 @@ export const SENDS_TO: Readonly<Record<string, readonly string[]>> = {
 };
 
 /**
- * Operations whose words a buyer reads on a phone, which offers to call every
- * number and write to every email address in them: those that are not the
- * shop's ask too.
+ * Writes that keep the phones and emails of people the shop knows, where only
+ * staff read them. Every other write counts them: a page, a product, a policy,
+ * a message or a theme is read by buyers, and so is what is added tomorrow.
+ * A key is an operation, or the start of its name up to a dot.
  */
-export const READ_BY_BUYERS: ReadonlySet<string> = new Set([
-  "dashboard.conversations.post",
-  "dashboard.conversations.order_post",
-  "dashboard.conversations.saved_replies.create",
-  "dashboard.conversations.saved_replies.update",
-  "dashboard.resources.conversations.messages_create",
-  "dashboard.reviews.reply",
-  "dashboard.resources.reviews.reply",
-]);
+export const KEPT_FOR_STAFF: Readonly<Record<string, string>> = {
+  "dashboard.customers.": "the customer's own record",
+  "dashboard.resources.customers.": "the customer's own record",
+  "dashboard.resources.customer_segments.": "a filter over customers",
+  "dashboard.import.customers_batch": "the customers' own records",
+  "dashboard.custom_fields.set_customer_values": "the customer's own record",
+  "dashboard.custom_fields.set_order_values": "staff's details of one order",
+  "dashboard.inventory_suppliers.": "the supplier's own record",
+  "dashboard.resources.suppliers.": "the supplier's own record",
+  "dashboard.purchase_orders.": "a paper between staff and a supplier",
+  "dashboard.resources.purchase_orders.": "a paper between staff and a supplier",
+  "dashboard.inventory_transfers.": "a paper between branches",
+  "dashboard.resources.inventory_transfers.": "a paper between branches",
+  "dashboard.orders.comment_add": "a staff note",
+  "dashboard.orders.dispute_record": "a staff note",
+  "dashboard.orders.shipment_unknown_resolve": "a staff note",
+  "dashboard.settings.email_update": "the sender's address, which waits for the owner by its class",
+  "dashboard.team.": "a staff account, which waits for the owner by its class",
+};
 
-/** The read whose answer holds what a write replaces, where it is not the resource's own `.get`. */
+/** Writes of one order: its contact and addresses are the buyer's own, its notes are read by that buyer. */
+export const OF_ONE_ORDER: ReadonlySet<string> = new Set([
+  "dashboard.orders.create",
+  "dashboard.orders.update_details",
+  "dashboard.orders.amendment_confirm",
+  "dashboard.resources.orders.create",
+  "dashboard.resources.orders.update",
+]);
+const NOTE = /\.notes?$/u;
+
+/** Whether a phone or an email in this field of the write is one a buyer could call or write to. */
+export function countsContacts(operationId: string, field: string): boolean {
+  if (OF_ONE_ORDER.has(operationId)) return NOTE.test(field);
+  return !Object.keys(KEPT_FOR_STAFF).some((key) => (key.endsWith(".") ? operationId.startsWith(key) : operationId === key));
+}
+
+/**
+ * The phones and emails that pass as the shop's own, and every write that sets
+ * them. Those writes count contacts themselves, so an assistant cannot first
+ * make a stranger's number the shop's and then send it to buyers;
+ * outside.census.test.ts holds each source to its writers.
+ */
+export const SHOP_CONTACTS: ReadonlyArray<{
+  writers: Readonly<Record<string, readonly string[]>>;
+  read(db: Database): Promise<Array<string | null>>;
+}> = [
+  {
+    writers: { "dashboard.settings.business_update": ["phone", "email"] },
+    read: async (db) => {
+      const { getBusinessSettings } = await import("@scalius/core/modules/settings");
+      const { phone, email } = await getBusinessSettings(db);
+      return [phone, email];
+    },
+  },
+  {
+    writers: { "dashboard.inventory_locations.create": ["phone"], "dashboard.inventory_locations.update": ["phone"] },
+    read: async (db) => (await db.select({ phone: inventoryLocations.phone }).from(inventoryLocations)).map(({ phone }) => phone),
+  },
+];
+
+/** The read whose answer holds what a write replaces, where its name does not say so (`x.update` and `x.get`, `x_update` and `x_get`). */
 export const STORED_BY: Readonly<Record<string, string>> = {
   "dashboard.theme.page_draft_update": "dashboard.theme.page_draft_get",
   "dashboard.theme.draft_save": "dashboard.theme.document_get",
   "dashboard.theme.draft_patch": "dashboard.theme.document_get",
   "dashboard.navigation.items_update": "dashboard.navigation.menus_get",
-  "dashboard.settings.business_update": "dashboard.settings.business_get",
-  "dashboard.seo.settings_update": "dashboard.seo.settings_get",
 };
 
 /** The addresses and contacts this request names outside the shop, or null when it asks nothing. */
@@ -88,11 +139,11 @@ async function unknownAddresses(
   env: Env,
   ctx: ExecutionContext,
 ): Promise<FoundAddress[]> {
-  const contacts = READ_BY_BUYERS.has(operation.operationId);
+  const contacts = (field: string) => countsContacts(operation.operationId, field);
   const named = [...addressesIn(input.body, "body", contacts), ...addressesIn(input.query, "query")];
   // Most writes name none: they cost this scan and nothing else.
   if (named.length === 0) return [];
-  const known = await knownNames(db, env, contacts);
+  const known = await knownNames(db, env, named.some(({ address }) => /^(?:tel|mailto):/u.test(address)));
   const unknown = named.filter(({ host, address }) => !known.has(address) && (isSharedHost(host) || address.startsWith("mailto:") || !known.has(host)));
   if (unknown.length === 0) return [];
   const stored = await storedAddresses(operation, input, principal, env, ctx);
@@ -115,12 +166,10 @@ async function knownNames(db: Database, env: Env, contacts: boolean): Promise<Re
   return new Set([...allowed.map(allowedName), ...own, ...addresses.flatMap((address) => (address && hostOfAddress(address)) || [])]);
 }
 
-/** The phones and emails the shop shows buyers itself: its own details and its branches'. */
+/** The phones and emails the shop shows buyers itself, read as they are found in a write. */
 async function shopContacts(db: Database): Promise<string[]> {
-  const { getBusinessSettings } = await import("@scalius/core/modules/settings");
-  const [business, branches] = await Promise.all([getBusinessSettings(db), db.select({ phone: inventoryLocations.phone }).from(inventoryLocations)]);
-  const phones = [business.phone, ...branches.map(({ phone }) => phone)].flatMap((phone) => (phone && callable(phone)) || []);
-  return [...phones.map((phone) => `tel:${phone}`), ...(business.email ? [`mailto:${business.email.toLowerCase()}`] : [])];
+  const values = await Promise.all(SHOP_CONTACTS.map((source) => source.read(db)));
+  return values.flat().flatMap((value) => (value ? addressesInText(value, { contacts: true }).map(({ address }) => address) : []));
 }
 
 /** Every address the record already carries in the shop's own words: sent again as it is, it asks nothing. */
@@ -132,15 +181,16 @@ async function storedAddresses(
   ctx: ExecutionContext,
 ): Promise<ReadonlySet<string>> {
   const none = new Set<string>();
-  // A create replaces nothing.
-  if (!STORED_BY[operation.operationId] && Object.keys(input.path ?? {}).length === 0) return none;
   try {
     const [{ AGENT_OPERATIONS_BY_ID }, { dispatchAgentOperation }] = await Promise.all([
       import("../generated/agent-operations.gen"),
       import("./dispatch"),
     ]);
-    const read = AGENT_OPERATIONS_BY_ID[STORED_BY[operation.operationId] ?? `${operation.operationId.slice(0, operation.operationId.lastIndexOf("."))}.get`];
-    if (!read || read.risk !== "read") return none;
+    const { operationId } = operation;
+    // A create replaces nothing: the read of its resource takes an id it does not send.
+    const read = [STORED_BY[operationId], operationId.replace(/_(?:update|save)$/u, "_get"), `${operationId.slice(0, operationId.lastIndexOf("."))}.get`]
+      .map((id) => id && id !== operationId ? AGENT_OPERATIONS_BY_ID[id] : undefined).find((found) => found?.risk === "read");
+    if (!read) return none;
     const path: Record<string, string | number | boolean> = {};
     for (const name of read.pathTemplate.match(/\{([^}]+)\}/g)?.map((part) => part.slice(1, -1)) ?? []) {
       const value = input.path?.[name];
@@ -149,7 +199,7 @@ async function storedAddresses(
     }
     const result = await dispatchAgentOperation({ operation: read, input: { path }, principal, env, ctx });
     if (!result.ok) return none;
-    return new Set(addressesIn(withoutStrangers(result.data), "", READ_BY_BUYERS.has(operation.operationId)).map(({ address }) => address));
+    return new Set(addressesIn(withoutStrangers(result.data), "", () => true).map(({ address }) => address));
   } catch {
     // What cannot be compared is new.
     return none;

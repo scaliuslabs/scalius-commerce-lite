@@ -8,6 +8,8 @@
 // breaks inside an attribute), and errs towards finding one: an address missed
 // is data gone, one found too many is a question asked.
 
+import { isWebEnding } from "./web-endings";
+
 /** An address on a host, and where in the input it stands. */
 export interface FoundAddress {
   /** The host as a browser resolves it (lower case, punycode); `scheme:` for an app link without one (`whatsapp:`). */
@@ -63,10 +65,10 @@ const ATTRIBUTE = /[\s"'/](?:href|src|srcset|action|formaction|poster|data|backg
 const ADDRESS_KEY = /(?:url|uri|link|href|host|domain|origin|website|endpoint|src|alias(?:es)?)s?$/iu;
 /**
  * A name with a dot in plain words, as a phone makes a link of it: with a
- * path (`bit.ly/3abc`) under any country's or known ending, without one only
- * under an ending that is not also a word or a file (`photo.zip`).
+ * path (`bit.ly/3abc`, `evil.zip/pay`) under every ending there is, without
+ * one only under a known ending that is not also a word or a file (`photo.zip`).
  */
-const IN_WORDS = new RegExp(`(?<![\\p{L}\\p{N}_@/\\\\.-])((?:[\\p{L}\\p{N}][\\p{L}\\p{N}-]*\\.)+)([a-z]{2,24})(?![\\p{L}\\p{N}@-])(:\\d{1,5})?([/?#][^${END}]*)?`, "giu");
+const IN_WORDS = new RegExp(`(?<![\\p{L}\\p{M}\\p{N}_@/\\\\.-])((?:[\\p{L}\\p{N}][\\p{L}\\p{M}\\p{N}-]*\\.)+)([\\p{L}\\p{M}]{2,24}|xn--[a-z0-9-]{2,30})(?![\\p{L}\\p{M}\\p{N}@-])(:\\d{1,5})?([/?#][^${END}]*)?`, "giu");
 const ENDINGS = new Set((
   "com net org info biz shop store online site website xyz top app dev io co me ly tv cc to gg ai link click live pro club vip page web cloud tech space fun win bet life world today " +
   "news blog media email support help services solutions company agency group center digital finance money cash pay loan credit bank trade market sale deals gift gifts icu buzz cyou sbs rest quest lol " +
@@ -74,9 +76,25 @@ const ENDINGS = new Set((
 ).split(" "));
 /** Endings that are words of a sentence with the space forgotten ("Friday.In", "is.It"): a link only with a path. */
 const ALSO_WORDS = new Set("in is it to me my at be no us am so id la".split(" "));
+/** A dot put in words or set apart, which a reader closes up again: `evil(dot)com`, `evil dot com`, `evil .com/pay`. */
+const DOT_IN_BRACKETS = /\s?[([{]\s?(?:dot|\.)\s?[)\]}]\s?/giu;
+const DOT_AS_A_WORD = /(?<=[\p{L}\p{N}])\s{1,3}dot\s{1,3}(?=(?:com|org|info|xyz|bd)(?![\p{L}\p{N}]))/giu;
+const DOT_SET_APART = /(?<=[\p{L}\p{N}])(?:\s{1,3}\.(?=(?:net(?![\p{L}\p{N}])|[a-z]{2,24}\/))|\s{0,3}\.\s{0,3}(?=(?:com|org|xyz)(?![\p{L}\p{N}])))/giu;
+/** A computer's number, with a port or a path or alone. */
+const IP = new RegExp(`(?<![\\p{L}\\p{N}.])((?:\\d{1,3}\\.){3}\\d{1,3})(?![\\p{L}\\p{N}]|\\.\\d)(:\\d{2,5})?([/?#][^${END}]*)?`, "gu");
 const EMAIL = /(?<![\w.+-])[\w.+-]{1,64}@((?:[\p{L}\p{N}-]+\.)+[\p{L}]{2,24})/giu;
-/** A number a phone offers to call: international, or a national one from 0 of 10 or 11 digits, spaced or not. */
-const PHONE = /(?<![\d.,/#-])(?:\+|00)?\d(?:[\s().-]{0,2}\d){8,14}(?!\d|[,/]\d)/gu;
+/** Digits in a row, whatever stands between them: `01999,999999`, `01999 / 999999`. */
+const DIGITS = /\d(?:[^\p{L}\p{N}+]{0,3}\d)*/gu;
+/** A mobile number of Bangladesh, with the country's code or without: known by its shape wherever it stands. */
+const MOBILE = /^(?:(?:00)?88)?01[3-9]\d{8}$/u;
+/** Any other number a phone offers to call: international, or a national one from 0 of 10 or 11 digits, spaced or not. */
+const PHONE = /(?<!\d|\d[.,/-]|#)(?:\+|00)?\d(?:[\s().-]{0,2}\d){8,14}(?!\d|[,/]\d)/gu;
+/** Letters that pass for digits: `O1999…`. */
+const LETTER_DIGITS = /(?<!\p{L})[OoIl]+(?!\p{L})/gu;
+/** Dates, times and identifiers are digits that no phone calls. */
+const NOT_NUMBERS = /(?<![\w-])(?:[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}|[0-9a-f]{64}|[0-9a-f]{40}|[0-9a-f]{32})(?![\w-])|(?<!\d)(?:20\d\d-[01]\d-[0-3]\d(?:T[\d:.]{5,12}(?:Z|[+-]\d\d:\d\d)?)?|[0-3]\d([/.-])[0-3]\d\1(?:20[2-4]\d)|[0-2]?\d:[0-5]\d(?::[0-5]\d)?|(?:0[6-9]|1\d)\.[0-5]\d\s?[-–]\s?[0-2]\d\.[0-5]\d)(?!\d)/giu;
+/** Fields of a code that is read by a machine. */
+const CODE_KEY = /(?:^id|Ids?|Key|barcode|gtin)$/u;
 const BARE_DOMAIN = /^[\p{L}\p{N}-]+(?:\.[\p{L}\p{N}-]+)*\.\p{L}{2,}(?::\d+)?(?:[/?#].*)?$/u;
 
 /** The host an address leads to, as a browser reads it; null when it leads to none. */
@@ -143,6 +161,51 @@ const plainDigits = (text: string) => text.replace(/\p{Nd}/gu, (digit) => {
   return String((code - zero) % 10);
 });
 
+/** 0, 1, 3, 4 … or 36, 38, 40: sizes, not a number to call. */
+const climbs = (parts: readonly string[]) => parts.length > 2 && parts.every((part, index) => part.length < 3 && (index === 0 || Number(part) > Number(parts[index - 1])));
+
+/** Every number in a text that a phone would call. */
+function numbersIn(words: string): string[] {
+  const text = plainDigits(words).replace(NOT_NUMBERS, " x ")
+    .replace(LETTER_DIGITS, (letters) => letters.replace(/[Oo]/gu, "0").replace(/[Il]/gu, "1"));
+  const found: string[] = [];
+  // A mobile number first, wherever it starts in a row of digits ("Pay 500 01999999999"); then what is left.
+  const rest = text.replace(DIGITS, (row) => {
+    const parts = [...row.matchAll(/\d+/gu)];
+    let left = "";
+    let kept = 0;
+    for (let first = 0; first < parts.length; first += 1) {
+      // A zero alone starts a number only when the whole number is spelled out or follows: "0-1,350" is a range.
+      if (parts[first]![0] === "0" && parts[first + 1]?.[0] === "1" && (parts[first + 2]?.[0].length ?? 0) > 2) continue;
+      let number = "";
+      for (let last = first; last < parts.length && number.length < 15; last += 1) {
+        number += parts[last]![0];
+        if (!MOBILE.test(number)) continue;
+        if (climbs(parts.slice(first, last + 1).map(([digits]) => digits))) break;
+        found.push(`+880${number.slice(-10)}`);
+        left += `${row.slice(kept, parts[first]!.index)} x `;
+        kept = parts[last]!.index + parts[last]![0].length;
+        first = last;
+        break;
+      }
+    }
+    return left + row.slice(kept);
+  });
+  for (const match of rest.matchAll(PHONE)) {
+    if (climbs(match[0].match(/\d+/gu)!)) continue;
+    const number = callable(match[0]);
+    if (number) found.push(number);
+  }
+  return found;
+}
+
+/** Four numbers that are a computer's address, not sizes (38.40.42.44) or a version (2.0.1.0). */
+function isComputer(numbers: string, followed: boolean): boolean {
+  const [a, b, c, d] = numbers.split(".").map(Number) as [number, number, number, number];
+  if ([a, b, c, d].some((part) => part > 255)) return false;
+  return followed || !((b - a === c - b && c - b === d - c) || Math.max(a, b, c, d) < 20);
+}
+
 /**
  * Sites where anyone can have a page, a form, a file, a script or a number of
  * their own: allowing one address there says nothing of the next.
@@ -193,24 +256,28 @@ export function addressesInText(value: string, { key = "", contacts = false }: A
     add(trimmed(address));
     return " ";
   }), part);
+  let dialled = "";
   // An attribute is one address, line breaks dropped; what stands around them is text.
   const around = scan(text.replace(ATTRIBUTE, (_whole, double: string | undefined, single: string | undefined, bare: string | undefined) => {
-    scan((double ?? single ?? bare ?? "").replace(/[\t\n\r]/gu, "").trim());
+    const left = scan((double ?? single ?? bare ?? "").replace(/[\t\n\r]/gu, "").trim());
+    // A link that calls or texts holds a number as words do.
+    if (/^\s*(?:tel|sms|smsto|callto):/iu.test(left)) dialled += ` x ${decodeURIComponentSafe(left)}`;
     return " ";
   }));
   // What a phone makes a link of in plain words. Tags are not words.
   const words = around.replace(/<[^<>]*>/gu, " ");
-  for (const match of words.matchAll(IN_WORDS)) {
-    const ending = match[2]!.toLowerCase();
-    if (!ENDINGS.has(ending) || (ALSO_WORDS.has(ending) && !match[4])) continue;
-    add(trimmed(match[0]));
+  const closed = words.replace(DOT_IN_BRACKETS, ".").replace(DOT_AS_A_WORD, ".").replace(DOT_SET_APART, ".");
+  const unlinked = closed.replace(IN_WORDS, (link, _name, ending: string, _port, path: string | undefined) => {
+    if (!(path ? isWebEnding(ending.toLowerCase()) : ENDINGS.has(ending.toLowerCase()) && !ALSO_WORDS.has(ending.toLowerCase()))) return link;
+    add(trimmed(link));
+    return " x ";
+  });
+  for (const match of plainDigits(closed).matchAll(IP)) {
+    if (isComputer(match[1]!, match[2] !== undefined || match[3] !== undefined)) add(trimmed(match[0]));
   }
   if (contacts) {
-    for (const match of words.matchAll(EMAIL)) found.set(`mailto:${match[0].toLowerCase()}`, { host: match[1]!.toLowerCase(), address: `mailto:${match[0].toLowerCase()}` });
-    for (const match of plainDigits(words).matchAll(PHONE)) {
-      const number = callable(match[0]);
-      if (number) found.set(`tel:${number}`, { host: "tel:", address: `tel:${number}` });
-    }
+    for (const match of closed.matchAll(EMAIL)) found.set(`mailto:${match[0].toLowerCase()}`, { host: match[1]!.toLowerCase(), address: `mailto:${match[0].toLowerCase()}` });
+    if (!CODE_KEY.test(key)) for (const number of numbersIn(unlinked + dialled)) found.set(`tel:${number}`, { host: "tel:", address: `tel:${number}` });
   }
   const whole = text.replace(/[\t\n\r]/gu, "").trim();
   if (ADDRESS_KEY.test(key)) {
@@ -221,11 +288,11 @@ export function addressesInText(value: string, { key = "", contacts = false }: A
 }
 
 /** Every address in a request's input, by the field it stands in. */
-export function addressesIn(input: unknown, field = "", contacts = false): FoundAddress[] {
+export function addressesIn(input: unknown, field = "", contacts: (field: string) => boolean = () => false): FoundAddress[] {
   const out: FoundAddress[] = [];
   const walk = (value: unknown, path: string, key: string) => {
     if (typeof value === "string") {
-      for (const { host, address } of addressesInText(value, { key, contacts })) out.push({ host, address, field: path });
+      for (const { host, address } of addressesInText(value, { key, contacts: contacts(path) })) out.push({ host, address, field: path });
     } else if (Array.isArray(value)) {
       for (const item of value) walk(item, path ? `${path}.*` : "*", key);
     } else if (value && typeof value === "object") {
