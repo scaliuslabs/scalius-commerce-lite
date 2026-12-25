@@ -11,7 +11,7 @@ import {
   agentGrants, analytics, attributeGroups, mediaFolders, orderReturns, urlRedirects, brands, categories, checkoutLanguages, collections, customFieldDefinitions, customerPaymentMethods,
   customerSegments, customers, deliveryProviders, deliveryZones, digitalAssets, giftCards, inventoryLocations, inventoryTransfers,
   markets, media, navigationMenus, orderItems, orderPayments, orders, pages, paymentDisputes, permissions, places, pluginInstallations,
-  priceLists, productAttributes, productVariants, products, promotions, purchaseOrders, rolePermissions, roles, salesChannels,
+  priceLists, productAttributes, productMedia, productVariants, products, promotions, purchaseOrders, rolePermissions, roles, salesChannels,
   shippingMethods, shippingProfiles, suppliers, taxClasses, taxRates, taxRegions, user, warrantyPolicies, webhookSubscriptions,
 } from "@scalius/database/schema";
 import { cleanAgentLabel } from "@scalius/shared/agent-label";
@@ -44,6 +44,9 @@ interface Found {
 
 /** Ids per read: D1 binds at most 100 parameters to a statement. */
 const CHUNK = 90;
+
+/** A product's image entry, as opposed to the file in the library (`med_…`). */
+const PRODUCT_MEDIA_PREFIX = "pmed_";
 
 type Reader = (db: Database, ids: string[]) => Promise<Found[]>;
 
@@ -126,7 +129,12 @@ const READERS: Readonly<Record<ApprovalRecordKind, Reader>> = {
     .map((row) => ({ id: row.id, name: `#${row.number}` })),
   transfer: async (db, ids) => (await db.select({ id: inventoryTransfers.id, number: inventoryTransfers.number }).from(inventoryTransfers).where(inArray(inventoryTransfers.id, ids)))
     .map((row) => ({ id: row.id, name: `#${row.number}` })),
-  media: named(media, media.id, media.filename),
+  // A product's image entry (`pmed_…`, what a variant's `imageId` names) is known by its file.
+  media: async (db, ids) => [
+    ...await named(media, media.id, media.filename)(db, ids.filter((id) => !id.startsWith(PRODUCT_MEDIA_PREFIX))),
+    ...await db.select({ id: productMedia.id, name: media.filename }).from(productMedia).innerJoin(media, eq(media.id, productMedia.mediaId))
+      .where(inArray(productMedia.id, ids.filter((id) => id.startsWith(PRODUCT_MEDIA_PREFIX)))),
+  ],
   analytics_tag: named(analytics, analytics.id, analytics.name),
   checkout_language: named(checkoutLanguages, checkoutLanguages.id, checkoutLanguages.name),
   custom_field: named(customFieldDefinitions, customFieldDefinitions.id, customFieldDefinitions.name),

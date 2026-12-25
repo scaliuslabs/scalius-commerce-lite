@@ -638,6 +638,7 @@ export const ROUTE_PERMISSIONS: RoutePermissionTable = {
   "/api/v1/admin/settings/store-setup/sample-catalog/trash": { POST: "products.bulk_operations" },
   "/api/v1/admin/settings/storefront-url": { GET: RULE_16, POST: "settings.general.edit" },
   "/api/v1/admin/settings/stripe": { DELETE: "settings.payment_keys.edit", GET: "settings.general.view", POST: "settings.payment_keys.edit" },
+  "/api/v1/admin/settings/stripe/test": { POST: "settings.general.edit" },
   "/api/v1/admin/settings/theme/ai-draft": { POST: "settings.theme.edit" },
   "/api/v1/admin/settings/theme/ai-providers": { GET: "settings.general.view" },
   "/api/v1/admin/settings/theme/discard": { POST: "settings.theme.edit" },
