@@ -91,6 +91,33 @@ export function storefrontBlocksWithTemplate(
   return next;
 }
 
+type Blocks = StorefrontThemeDocument["blocks"];
+const settingsOf = (blocks: Partial<Blocks> | undefined, slot: ContentSlot): Record<string, unknown> => blocks?.[slot]?.settings ?? {};
+
+/** The words that go together: an announcement with its link, each of the footer's alone. */
+const WORD_GROUPS: ReadonlyArray<{ slot: ContentSlot; keys: readonly string[] }> = [
+  { slot: "topBar", keys: ["text", "link"] },
+  ...STOREFRONT_BLOCK_CONTENT_KEYS.footer.map((key) => ({ slot: "footer" as const, keys: [key] })),
+];
+
+/** The announcement and footer words in `blocks` that are still exactly the ones an app template (`template`, its blocks) brought. */
+function templateWords(blocks: Blocks, template: Partial<Blocks> | undefined) {
+  return WORD_GROUPS.filter(({ slot, keys }) => {
+    const [own, now] = [settingsOf(template, slot), settingsOf(blocks, slot)];
+    return keys.some((key) => hasContent(own[key])) && keys.every((key) => sameValue(now[key], own[key]));
+  });
+}
+
+/** The document without the words its app template brought: they are the theme's, not the merchant's, and do not follow them to another. */
+export function storefrontThemeWithoutTemplateWords(theme: StorefrontThemeDocument, template: Partial<Blocks> | undefined): StorefrontThemeDocument {
+  const blocks = structuredClone(theme.blocks);
+  for (const { slot, keys } of templateWords(blocks, template)) {
+    const { defaults } = storefrontVariantSpec(slot, blocks[slot].variant);
+    for (const key of keys) settingsOf(blocks, slot)[key] = structuredClone(defaults[key]);
+  }
+  return { ...theme, blocks };
+}
+
 /** Whether a value holds something: not absent, null, empty text or an empty list or object. */
 function hasContent(value: unknown): boolean {
   if (value === undefined || value === null) return false;
@@ -182,6 +209,13 @@ function sameValue(left: unknown, right: unknown): boolean {
   return JSON.stringify(canonical(left)) === JSON.stringify(canonical(right));
 }
 
+/** A section's content alone: an app section's values, else the keys of its type's content. */
+function sectionContent(section: StorefrontSection): unknown {
+  if (section.type === "app") return section.settings.values;
+  const settings = section.settings as Record<string, unknown>;
+  return STOREFRONT_SECTION_CONTENT_KEYS[section.type].map((key) => settings[key] ?? null);
+}
+
 /** A section id free on the page: the id, then -2, -3… */
 function freeSectionId(id: string, taken: ReadonlySet<string>): string {
   if (!taken.has(id)) return id;
@@ -208,7 +242,9 @@ export interface StorefrontHomeCarry {
  * first, then in page order) and takes the content the merchant filled in
  * there, so the hero's slides, an editorial's words and quotes and a
  * newsletter's words follow their type whatever the ids; what the merchant
- * left empty stays the template's. A merchant section no new section takes stays after the new ones,
+ * left empty stays the template's. Content that is still the old theme's own
+ * (a sample quote, its hero's words) is not the merchant's and gives nothing,
+ * also where they restyled or hid the section. A merchant section no new section takes stays after the new ones,
  * hidden and marked with the theme it came from (`keptFrom`), when the
  * themes differ; restyling the same theme keeps it as it was. Left out (it
  * stays in the theme it was in): a section of that theme's own homepage the
@@ -222,12 +258,16 @@ export function carryStorefrontHome(
 ): StorefrontHomeCarry {
   const sameTheme = options.from === options.to;
   const fromHome = options.fromHome === undefined ? storefrontTemplateHome(options.from) : options.fromHome;
+  /** The section of the old theme's own homepage this one is, while the merchant leaves that theme. */
+  const ownOf = (section: StorefrontSection) => sameTheme ? undefined
+    : fromHome?.find((own) => own.id === section.id && sectionKind(own) === sectionKind(section));
+  const untouched = (section: StorefrontSection) => sameValue(ownOf(section), section);
   const pairs = new Map<number, number>();
   const used = new Set<number>();
   const pair = (match: (section: StorefrontSection, candidate: StorefrontSection) => boolean) => {
     target.forEach((section, index) => {
       if (pairs.has(index)) return;
-      const found = source.findIndex((candidate, at) => !used.has(at) && match(section, candidate));
+      const found = source.findIndex((candidate, at) => !used.has(at) && !untouched(candidate) && match(section, candidate));
       if (found < 0) return;
       pairs.set(index, found);
       used.add(found);
@@ -239,7 +279,10 @@ export function carryStorefrontHome(
   const home = target.map((section, index) => {
     const at = pairs.get(index);
     if (at === undefined) return structuredClone(section);
-    const carried = withMerchantContent(structuredClone(section), source[at]!);
+    const own = ownOf(source[at]!);
+    const carried = own && sameValue(sectionContent(own), sectionContent(source[at]!))
+      ? { section: structuredClone(section), moved: false }
+      : withMerchantContent(structuredClone(section), source[at]!);
     // The merchant's section style is named by role (soft, dark, narrow), so it takes the new theme's colours.
     if (!carried.section.style && source[at]!.style) carried.section = { ...carried.section, style: structuredClone(source[at]!.style) };
     if (carried.moved) moved.push({ from: source[at]!.id, to: section.id });
@@ -250,8 +293,7 @@ export function carryStorefrontHome(
   const left: string[] = [];
   source.forEach((section, index) => {
     if (used.has(index)) return;
-    const untouched = !sameTheme && fromHome?.some((own) => own.id === section.id && sameValue(own, section));
-    if (untouched || (!sameTheme && storefrontSectionKeptHidden(section)) || home.length >= STOREFRONT_MAX_SECTIONS) {
+    if (untouched(section) || (!sameTheme && storefrontSectionKeptHidden(section)) || home.length >= STOREFRONT_MAX_SECTIONS) {
       left.push(section.id);
       return;
     }
@@ -321,10 +363,18 @@ function lookWithContent(target: StorefrontThemeDocument, source: StorefrontThem
 /**
  * A design the store had on another theme (`design`, a whole document) back,
  * with the store's content now (`current`): the design's look, homepage and
- * app parts, the current brand, words, landing pages and colour scheme.
+ * app parts, the current brand, words, landing pages and colour scheme. The
+ * words the design's own app template brought (`template`, its blocks) come
+ * back with it where the merchant has written none.
  */
-export function storefrontThemeWithDesign(design: StorefrontThemeDocument, current: StorefrontThemeDocument): StorefrontThemeDocument {
-  return lookWithContent(design, current, structuredClone(design.pages.home));
+export function storefrontThemeWithDesign(design: StorefrontThemeDocument, current: StorefrontThemeDocument, template?: Partial<Blocks>): StorefrontThemeDocument {
+  const theme = lookWithContent(design, current, structuredClone(design.pages.home));
+  const blocks = structuredClone(theme.blocks);
+  for (const { slot, keys } of templateWords(design.blocks, template)) {
+    if (keys.some((key) => hasContent(settingsOf(current.blocks, slot)[key]))) continue;
+    for (const key of keys) settingsOf(blocks, slot)[key] = settingsOf(design.blocks, slot)[key];
+  }
+  return { ...theme, blocks };
 }
 
 /** `storefrontThemeWithContent` with what happened to the merchant's homepage sections. */

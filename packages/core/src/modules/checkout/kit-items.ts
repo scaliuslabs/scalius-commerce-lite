@@ -31,18 +31,11 @@ export function cartProductTranslationsSql(read: CartBuyerRead | undefined, prod
 }
 
 /**
- * Each SKU's option label ("Red / L"). In a buyer's cart check the cart's own
- * SKUs answer their option values instead, the same rows (`translateCartRows`
- * words the label from them), so no SKU's options are read twice.
+ * Each SKU's option label ("Red / L"); in a buyer's cart check its option
+ * values instead, the same rows (`translateCartRows` words the label from them).
  */
-export function cartVariantOptionsSql(read: CartBuyerRead | undefined, variantId: SQL, cartVariantIds: readonly string[]): { optionLabel: SQL<string | null>; optionValues?: SQL<string | null> } {
-    const optionLabel = variantOptionLabelSql(variantId);
-    if (!read) return { optionLabel };
-    const inCart = sql`${variantId} IN (SELECT CAST(value AS TEXT) FROM json_each(${JSON.stringify([...new Set(cartVariantIds)])}))`;
-    return {
-        optionLabel: sql<string | null>`CASE WHEN ${inCart} THEN NULL ELSE ${optionLabel} END`,
-        optionValues: sql<string | null>`CASE WHEN ${inCart} THEN ${variantOptionValuesSql(variantId)} END`,
-    };
+export function cartVariantOptionsSql(read: CartBuyerRead | undefined, variantId: SQL): { optionLabel: SQL<string | null>; optionValues?: SQL<string | null> } {
+    return read ? { optionLabel: sql<string | null>`NULL`, optionValues: variantOptionValuesSql(variantId) } : { optionLabel: variantOptionLabelSql(variantId) };
 }
 
 type Chains = Map<string, TranslationRow[]>;

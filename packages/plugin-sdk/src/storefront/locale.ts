@@ -36,7 +36,7 @@ export function formatNumber(context: Context, value: number, options?: Intl.Num
  * `StorefrontMoney.formatted`.
  */
 export function formatMoney(context: Context, money: { amountMinor: number; currency: string }): string {
-  return formatStoreMoney(money.amountMinor / 10 ** getDecimalPlaces(money.currency), { code: money.currency, language: context.store.language });
+  return formatStoreMoney(money.amountMinor / 10 ** getDecimalPlaces(money.currency), { code: money.currency, language: context.store.language, region: region(context) });
 }
 
 /**

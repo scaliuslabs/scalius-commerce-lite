@@ -1,4 +1,4 @@
-import { brands, categories, collections, customFieldDefinitions, customFieldValues, pages, productBuyerState } from "@scalius/database/schema";
+import { brands, categories, collections, customFieldDefinitions, customFieldValues, pages, productBuyerState, products } from "@scalius/database/schema";
 import { sql, type SQL } from "drizzle-orm";
 import type { BindingResource, BindingResourceSelector } from "@scalius/shared/storefront-theme/bindings";
 import { deps } from "../../cache-deps";
@@ -30,10 +30,17 @@ export function resourceProductFieldsSql(resource: BindingResourceSelector): SQL
       AND binding_definition.type IN ('product_reference', 'list.product_reference', 'collection_reference'))`;
 }
 
-export function readResourceProductFields(value: string | undefined): BindingResource | undefined {
+/** The shown product's own brand and category, for the reads that name them (one row, in the statement the page sends anyway). */
+export function resourceProductOwnersSql(resource: BindingResourceSelector): SQL<string | null> {
+  return resource.ownerType === "product"
+    ? sql<string | null>`(SELECT json_object('brandId', shown.brand_id, 'categoryId', shown.category_id) FROM ${products} AS shown WHERE shown.id = ${resource.id})`
+    : sql<null>`NULL`;
+}
+
+export function readResourceProductFields(value: string | undefined, owners?: string | null): BindingResource | undefined {
   if (!value) return undefined;
   try {
     const rows = JSON.parse(value) as Array<{ namespace: string; key: string; type: string; value: string }>;
-    return { customFields: rows.map((field) => ({ ...field, value: field.type === "list.product_reference" ? JSON.parse(field.value) as unknown : field.value })) };
+    return { ...(owners ? JSON.parse(owners) as Pick<BindingResource, "brandId" | "categoryId"> : {}), customFields: rows.map((field) => ({ ...field, value: field.type === "list.product_reference" ? JSON.parse(field.value) as unknown : field.value })) };
   } catch { return undefined; }
 }

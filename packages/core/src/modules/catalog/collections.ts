@@ -1,4 +1,4 @@
-import { SITEMAP_PAGE_SIZE, sitemapPageBounds, sitemapPagination, type SitemapPageOptions } from "@scalius/shared/sitemap-pagination";
+import { sitemapPageBounds, sitemapPagination, type SitemapPageOptions } from "@scalius/shared/sitemap-pagination";
 // src/modules/catalog/collections.ts
 // Buyer-facing collection reads: a collection's page catalog and its
 // product cards, the batched collection-product resolvers storefront sections
@@ -251,9 +251,6 @@ export async function listCollectionProductOptions(
 // ─────────────────────────────────────────
 // Storefront: XML discovery
 // ─────────────────────────────────────────
-
-/** Collection URLs one sitemap document lists at most (the sitemap protocol allows 50k). */
-export const COLLECTION_SITEMAP_LIMIT = SITEMAP_PAGE_SIZE;
 
 /**
  * Collection pages for XML discovery: active, live, not `noIndex` and not

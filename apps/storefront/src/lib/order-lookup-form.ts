@@ -194,7 +194,7 @@ export function enhanceOrderCodeForm(
         setMessage(sentMessage);
         const orderNumber = orderLine?.querySelector("[data-order-number]");
         if (orderLine && orderNumber && typeof data.orderNumber === "number") {
-          orderNumber.textContent = pageOrderNumber(data.orderNumber, "", pageLanguage());
+          orderNumber.textContent = pageOrderNumber(data.orderNumber, "");
           orderLine.hidden = false;
         }
         waitToResend(positiveSeconds(data.resendAfterSeconds) ?? DEFAULT_RESEND_AFTER_SECONDS);

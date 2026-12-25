@@ -5871,7 +5871,7 @@
         },
         "reads": {
          "default": [],
-         "maxItems": 2,
+         "maxItems": 4,
          "type": "array",
          "items": {
           "type": "object",
@@ -5919,10 +5919,12 @@
               {
                "type": "object",
                "properties": {
-                "resource": {
+                "key": {
                  "type": "string",
                  "enum": [
                   "product",
+                  "product.brandId",
+                  "product.categoryId",
                   "collection",
                   "category",
                   "brand",
@@ -5931,7 +5933,7 @@
                 }
                },
                "required": [
-                "resource"
+                "key"
                ],
                "additionalProperties": false
               }
@@ -7627,7 +7629,7 @@
         },
         "reads": {
          "default": [],
-         "maxItems": 2,
+         "maxItems": 4,
          "type": "array",
          "items": {
           "type": "object",
@@ -7675,10 +7677,12 @@
               {
                "type": "object",
                "properties": {
-                "resource": {
+                "key": {
                  "type": "string",
                  "enum": [
                   "product",
+                  "product.brandId",
+                  "product.categoryId",
                   "collection",
                   "category",
                   "brand",
@@ -7687,7 +7691,7 @@
                 }
                },
                "required": [
-                "resource"
+                "key"
                ],
                "additionalProperties": false
               }

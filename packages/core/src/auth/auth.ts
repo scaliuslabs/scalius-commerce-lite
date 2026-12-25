@@ -396,15 +396,3 @@ export function createAuth(env: Env, options: CreateAuthOptions = {}) {
 
 // Type for the auth instance
 export type Auth = ReturnType<typeof createAuth>;
-
-/**
- * Backward-compatible request-scoped auth factory.
- *
- * Better Auth closes over the request's database adapter and Worker bindings,
- * so retaining an instance in module scope can leak stale bindings or I/O
- * context into a later request. Keep this alias request-scoped like
- * `createAuth()`.
- */
-export function getAuth(env: Env, options: CreateAuthOptions = {}): Auth {
-  return createAuth(env, options);
-}

@@ -1,5 +1,6 @@
 import { installCartCalls } from "./cart-calls";
 import { checkoutText } from "@/lib/checkout-text";
+import { holdFocus, redraw, redrawHtml } from "@/lib/redraw";
 import { buyerApiErrorTextNow, loadBuyerApiErrors } from "../buyer-api-error-text-later";
 import { readBuyerAttributes } from "@/lib/buyer-ui/state";
 import { buyerUiDrawn, renderBuyerUiWhenNeeded } from "@/lib/buyer-ui/lazy";
@@ -104,6 +105,7 @@ import {
   type DeliveryLocationLevel,
   type ItemsDeliveryRefusal,
 } from "../checkout/tax-quote-error-contract";
+import type { LocationSelection } from "../checkout/location-select";
 import { onTextEdit } from "@/lib/text-edits";
 
 /**
@@ -259,14 +261,7 @@ const LINE_SLOTS = storefrontUiSlotsOn("cart");
 const QUOTE_SLOTS = storefrontUiSlotsOn("checkout");
 /** The names of the validated lines cash can't pay for (digital items, gift cards): the cart's payment words name them. */
 let latestCashUnpayableNames: string[] = [];
-let latestCheckoutLocation: {
-  cityId: string;
-  cityName: string;
-  zoneId: string;
-  zoneName: string;
-  areaId: string;
-  areaName: string;
-} | null = null;
+let latestCheckoutLocation: LocationSelection | null = null;
 let hostedPaymentRecoverySession: HostedPaymentRecoverySession | null = null;
 let undoTimer: ReturnType<typeof setTimeout> | null = null;
 
@@ -796,7 +791,7 @@ function renderShippingLine(
     codes.textContent = `(${delivery.map(({ code, title }) => code ?? title).join(", ")})`;
     parts.push(codes);
   }
-  element.replaceChildren(...parts);
+  redraw(element, parts);
 }
 
 /** "Add ৳500 more for free delivery." while the chosen rate's threshold is not reached. */
@@ -834,7 +829,9 @@ function renderAddOnRows(subtotal: HTMLElement, addOns: AddOnTotals, currency: s
     subtotal.textContent = formatMoney(fromMinor(addOns.itemsSubtotalMinor, getDecimalPlaces(currency)), { code: currency });
     if (!container) return;
     if (rows) {
+      const restore = holdFocus(container);
       rows.drawAddOnRows(container, addOns.rows, currency, "cart", addOnRowsShown, checked);
+      restore();
     } else if (checked) addOnRowsShown.keys = new Set();
     container.hidden = addOns.rows.length === 0;
   };
@@ -909,7 +906,7 @@ function showTotal({ total }: TotalsElements, amount: number, currency = cartCur
 function setTaxStatus(elements: TotalsElements, message: string): void {
   const status = elements.taxStatus;
   if (!status) return;
-  status.replaceChildren();
+  redraw(status, []);
   status.classList.toggle("hidden", !message);
   if (!message) return;
   status.append(document.createTextNode(`${message} `));
@@ -1889,9 +1886,9 @@ function paintCartLines(): void {
   paintedLineRuleErrors = JSON.stringify(lineRules);
   // A cart that ships some lines says which ones don't (the receipt groups them the same way).
   const mixed = cartHasMixedFulfilment(items);
-  container.innerHTML = `<ul class="divide-y divide-border">${cartLineEntries(items)
+  redrawHtml(container, `<ul class="divide-y divide-border">${cartLineEntries(items)
     .map(([cartKey, item], position) => renderCartLine(cartKey, item, position, lineRules[cartKey] ?? [], mixed))
-    .join("")}</ul>`;
+    .join("")}</ul>`);
   keepReservedBlockHeights(container);
   paintLineInputs();
 }
@@ -1975,7 +1972,7 @@ export async function renderCartItems(reprice = true) {
   if (Object.keys(items).length === 0) {
     // The empty state is the page's own markup, shown by the cart state; the lazy file only adds
     // (or takes back) a payment recovery link, so a file that cannot load still leaves the state.
-    cartItemsContainer.replaceChildren();
+    redraw(cartItemsContainer, []);
     renderDiscountFacts(null);
     syncCartPagePresentation(true);
     const pendingCheckout = pendingCheckoutForThisTab();
@@ -2203,7 +2200,7 @@ function offerUndo(message: string, before: ReturnType<typeof cartStore.get>): v
   const status = document.getElementById("cartUndo");
   if (!status) return;
   if (undoTimer !== null) clearTimeout(undoTimer);
-  status.replaceChildren(document.createTextNode(`${message} · `));
+  redraw(status, [`${message} · `]);
   const undo = document.createElement("button");
   undo.type = "button";
   undo.className = "font-medium text-foreground underline underline-offset-2";
@@ -2220,8 +2217,8 @@ function offerUndo(message: string, before: ReturnType<typeof cartStore.get>): v
 function hideUndo(): void {
   const status = document.getElementById("cartUndo");
   if (status) {
+    redraw(status, []);
     status.hidden = true;
-    status.replaceChildren();
   }
   if (undoTimer !== null) clearTimeout(undoTimer);
   undoTimer = null;
@@ -2400,24 +2397,7 @@ export async function initCartFunctionality() {
   window.addEventListener(
     "checkout-location-change",
     (event) => {
-      const detail = (
-        event as CustomEvent<{
-          cityId?: unknown;
-          cityName?: unknown;
-          zoneId?: unknown;
-          zoneName?: unknown;
-          areaId?: unknown;
-          areaName?: unknown;
-        }>
-      ).detail;
-      latestCheckoutLocation = {
-        cityId: typeof detail?.cityId === "string" ? detail.cityId : "",
-        cityName: typeof detail?.cityName === "string" ? detail.cityName : "",
-        zoneId: typeof detail?.zoneId === "string" ? detail.zoneId : "",
-        zoneName: typeof detail?.zoneName === "string" ? detail.zoneName : "",
-        areaId: typeof detail?.areaId === "string" ? detail.areaId : "",
-        areaName: typeof detail?.areaName === "string" ? detail.areaName : "",
-      };
+      latestCheckoutLocation = (event as CustomEvent<LocationSelection>).detail;
       if (latestCheckoutLocation.zoneId) attemptToTrackInitiateCheckout();
       // Totals follow the delivery options, which re-read the rates for this
       // address and announce the choice with `shippingLocationChange`.

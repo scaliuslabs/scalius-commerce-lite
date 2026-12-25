@@ -1,3 +1,4 @@
+import { bytesToBase64Url } from "@scalius/shared/base64url";
 import { AGENTS_CHANNEL_ID } from "@scalius/shared/sales-channels";
 import { addressCountry } from "@scalius/shared/place-fields";
 import type { Database } from "@scalius/database/client";
@@ -106,10 +107,7 @@ export async function browserStorefrontContextOwner(token: string | null | undef
 }
 
 function randomBrowserContextToken(): string {
-  const bytes = crypto.getRandomValues(new Uint8Array(32));
-  let binary = "";
-  for (const byte of bytes) binary += String.fromCharCode(byte);
-  return `sbt_${btoa(binary).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/u, "")}`;
+  return `sbt_${bytesToBase64Url(crypto.getRandomValues(new Uint8Array(32)))}`;
 }
 
 export class AgentStorefrontContextRevisionConflictError extends AppError {

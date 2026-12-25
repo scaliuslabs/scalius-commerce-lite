@@ -139,7 +139,7 @@ function create(id, args) {
     console.log(`Created ${paths.app}: a standalone app on the SDK build ${SDK_VENDOR_DIR}/${sdkTarballName(version)}.
 @scalius/plugin-sdk is not on npm yet: keep the tarball in the app's repository. Then:
 ${steps.map(([command, purpose]) => `  ${purpose}:\n    ${command}`).join("\n")}
-For a newer SDK, replace the tarball, point package.json at the new file and npm install${repo ? `:\n    ${sdkRefreshCommand(paths)}` : " (the SDK README, Upgrade the SDK)."}`);
+For a newer SDK, replace the tarball, point package.json at the new file and npm install${repo ? `:\n    ${sdkRefreshCommand(paths)}` : " (the SDK's docs/cli.md, Upgrade the SDK)."}`);
     return;
   }
   const where = relative(CHECKOUT, directory);

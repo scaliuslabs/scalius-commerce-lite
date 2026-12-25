@@ -260,7 +260,7 @@ export interface LayoutData {
     apiUrl?: string;
     dashboardUrl?: string;
     mediaUrl?: string;
-    /** The capacity serves photos from the store's own origin (`/media/...`). */
+    /** First-screen photos come from the store's own origin (`/media/...`). */
     sameOriginMedia?: boolean;
     /** Most products one catalogue feed request may ask for (`limit`). */
     feedProductsPerRequest?: number;

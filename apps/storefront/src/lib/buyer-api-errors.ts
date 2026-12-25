@@ -81,7 +81,7 @@ export function buyerApiErrorKind(payload: unknown, status?: number): BuyerApiEr
  */
 export function rateLimitedText(seconds: number | undefined, locale: string = pageLanguage()): string {
   const copy = buyerApiErrorCopy(locale);
-  return seconds ? checkoutText(copy.rateLimitedWait, { time: pageWait(seconds, locale) }) : copy.rateLimited;
+  return seconds ? checkoutText(copy.rateLimitedWait, { time: pageWait(seconds) }) : copy.rateLimited;
 }
 
 /**

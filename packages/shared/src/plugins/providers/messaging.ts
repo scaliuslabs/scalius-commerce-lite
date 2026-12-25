@@ -55,19 +55,10 @@ export const emailSendInputSchema = z.object({
 }).strict();
 export type EmailSendInput = z.infer<typeof emailSendInputSchema>;
 
-export const messageStatusInputSchema = z.object({ providerRef: providerRefSchema }).strict();
-export const messageStatusSchema = z.object({
-  status: z.enum(["queued", "sent", "delivered", "failed", "unknown"]),
-  rawStatus: rawStatus.optional(),
-}).strict();
-export type MessageStatus = z.infer<typeof messageStatusSchema>;
-
 export const SMS_PORT = {
   send: { input: smsSendInputSchema, output: messageSentSchema },
-  deliveryStatus: { input: messageStatusInputSchema, output: messageStatusSchema },
 } as const;
 
 export const EMAIL_PORT = {
   send: { input: emailSendInputSchema, output: messageSentSchema },
-  deliveryStatus: { input: messageStatusInputSchema, output: messageStatusSchema },
 } as const;

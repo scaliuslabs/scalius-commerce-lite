@@ -73,8 +73,6 @@ export type ReviewListCopy = Pick<
 /** How a review list is rendered: the language of dates and the store name in "Response from …". */
 export interface ReviewRenderOptions {
   copy: ReviewListCopy;
-  /** Base language code ("en", "bn") for dates. */
-  language: string;
   /** The store's name from Business settings; null uses "Response from the store". */
   storeName: string | null;
 }
@@ -189,11 +187,11 @@ export function reviewHistogram(summary: ProductReviewSummary): ReviewHistogramR
   });
 }
 
-export function formatReviewDate(iso: string, language: string, timeZone: string = storeTimeZone()): string {
+export function formatReviewDate(iso: string, timeZone: string = storeTimeZone()): string {
   const date = new Date(iso);
   if (!Number.isFinite(date.getTime())) return "";
   // The store's calendar day, not the server's (UTC) or the buyer's device.
-  return formatStoreDateTime(date, language, { day: "numeric", month: "long", year: "numeric" }, timeZone);
+  return formatStoreDateTime(date, { day: "numeric", month: "long", year: "numeric" }, timeZone);
 }
 
 // ─── Markup (server and "Show more" render the same HTML) ───────────────
@@ -219,9 +217,9 @@ function paragraphs(body: string): string {
  * under it.
  */
 export function publicReviewMarkup(review: PublicProductReview, options: ReviewRenderOptions): string {
-  const { copy, language, storeName } = options;
+  const { copy, storeName } = options;
   const rated = checkoutText(copy.reviewsRatedText, { average: review.rating });
-  const date = formatReviewDate(review.publishedAt, language);
+  const date = formatReviewDate(review.publishedAt);
   const meta = [
     `<time datetime="${escapeHtml(review.publishedAt)}">${escapeHtml(date)}</time>`,
     review.editedAt ? `<span>${escapeHtml(copy.reviewsEditedText)}</span>` : "",
@@ -236,7 +234,7 @@ export function publicReviewMarkup(review: PublicProductReview, options: ReviewR
     ? checkoutText(copy.reviewsReplyText, { store: storeName })
     : copy.reviewsReplyFallbackText;
   const reply = review.reply
-    ? `<div class="review-reply"><p class="review-reply-title">${escapeHtml(replyTitle)}<span class="review-reply-date"> · <time datetime="${escapeHtml(review.reply.repliedAt)}">${escapeHtml(formatReviewDate(review.reply.repliedAt, language))}</time></span></p><div class="review-body">${paragraphs(review.reply.body)}</div></div>`
+    ? `<div class="review-reply"><p class="review-reply-title">${escapeHtml(replyTitle)}<span class="review-reply-date"> · <time datetime="${escapeHtml(review.reply.repliedAt)}">${escapeHtml(formatReviewDate(review.reply.repliedAt))}</time></span></p><div class="review-body">${paragraphs(review.reply.body)}</div></div>`
     : "";
   return `<li class="review" data-review-id="${escapeHtml(review.id)}">`
     + `<p class="review-author">${escapeHtml(review.authorName)}</p>`

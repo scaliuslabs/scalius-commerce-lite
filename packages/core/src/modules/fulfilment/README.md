@@ -11,7 +11,7 @@ The `fulfilment` domain records the actions that hand an order's units to the bu
 | `order_line_messages` | A line's delivery message (a sign-in, an instruction, an https link), sealed like a licence key: `body_ciphertext` (null once removed), `has_link`, `revision`. One per buyer row; `line-messages.ts` is its only writer (rules/orders/buyer-line-delivery-message.md). |
 
 - `ledger.ts` is the only writer of both tables. `order_items.fulfilled_quantity` is a trigger projection of the active lines. Never write it.
-- `(order_id, request_key)` is unique, so a retry returns the first result. `shipment_id` is unique. A fulfilment only moves `active` to `voided`, and its lines never change. A row linked to a parcel cannot be deleted. Triggers refuse a line beyond `quantity - fulfilled_quantity`.
+- `(order_id, request_key)` is unique, so a retry returns the first result. `shipment_id` is unique. A fulfilment only moves `active` to `voided`, and its lines never change. A row linked to a parcel cannot be deleted. Triggers refuse a line beyond what is left to send.
 - The tables are private to staff (no DVC dependency).
 
 ## Actions
@@ -41,8 +41,8 @@ Courier status checks (`POST /{id}/shipments/{shipmentId}/refresh`) live in the 
 
 1. A repeated `requestKey` (a UUID) returns the first fulfilment with `replayed: true`.
 2. The order must be `confirmed`, `shipped` or `delivered`, with no shipment claim, refund or payment-session attempt in flight and no open hold.
-3. The requested lines, or every unsent unit of that kind, must fit `quantity - fulfilled_quantity`.
-4. One batch: the order version CAS with the derived `fulfillment_status`, the own-rider `delivery_shipments` row for `ship` (`provider_type = manual`, status `in_transit`), and the fulfilment with its lines.
+3. The requested lines, or every unsent unit of that kind, must fit what is left to send (`unitsLeftSql`: never a unit whose money went back).
+4. One batch: the order version CAS, the own-rider `delivery_shipments` row for `ship` (`provider_type = manual`, status `in_transit`), the fulfilment with its lines, and the order's derived `fulfillment_status` after them.
 5. The units leave stock in the same batch (`prepareHandOverStock()`, `inventory`), for a part of the order too: rules/inventory/stock-leaves-with-its-parcel.md. The last `ship` line moves a `confirmed` order to `shipped`. The result carries `statusChange` for the shipped notification.
 6. The last `pickup` or `service` line of an order that ships nothing delivers it through the money gate. `cashReceivedMinor` (COD only, integer minor units) is recorded with it. The hand-over, its cash, the status it brings the order to and the stock are one batch, so a repeated request key never finds a step missing. When money is still due, the result says `awaitingPayment`.
 7. Before the last physical handover, `assertOrderStockCoverable()` refuses when the order's location lacks the physical units (digital units are checked where they are).

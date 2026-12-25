@@ -1,5 +1,6 @@
 import { collectObjectBindingRequests, resolvePluginSettingBindings, type BindingResource, type BindingResourceSelector, type SettingBindings } from "@scalius/shared/storefront-theme/bindings";
 import type { StorefrontObjectRead } from "@scalius/shared/plugins/storefront-components";
+import type { PageRecordKey } from "@scalius/shared/plugins/record-keys";
 import { planStorefrontObjects, type PublicObjectBindings, type StorefrontObjectLoader } from "../objects";
 import { objectTypeId, parseObjectTypeHandle } from "@scalius/shared/plugins/objects";
 // The data of app component sections (packages/plugin-sdk/docs/storefront.md): a
@@ -43,28 +44,55 @@ export interface AppComponentPlacement {
   values: unknown;
   bindings?: SettingBindings;
   resource?: BindingResource;
-  /** The page's resource (`product:<id>`, `category:<id>`, ...): what a read's `{ resource }` filter binds to. */
+  /** The page's resource (`product:<id>`, `category:<id>`, ...): what a read's `{ key }` filter names. */
   resourceSelector?: BindingResourceSelector;
   reads?: readonly StorefrontObjectRead[];
 }
 
 type ReadScalar = string | number | boolean | null;
 
+/** The id a page key names here, or undefined: the page shows no such thing, or its product has no brand or category. */
+function pageKeyId(key: PageRecordKey, { resource, resourceSelector: shown }: Pick<AppComponentPlacement, "resource" | "resourceSelector">): string | undefined {
+  if (key === "product.brandId") return (shown?.ownerType === "product" && resource?.brandId) || undefined;
+  if (key === "product.categoryId") return (shown?.ownerType === "product" && resource?.categoryId) || undefined;
+  return shown?.ownerType === key ? shown.id : undefined;
+}
+
 /**
- * A read's filters with their values: a literal, the section's setting, or the
- * page's resource id. Null when a filter names a resource the page does not
- * show (the read then has no records), or a setting that holds no scalar.
+ * A read's filters with their values: a literal, the section's setting, or
+ * what a key of the page names. Null when a key names nothing here (the read
+ * then has no records), or a setting that holds no scalar.
  */
-function readFilters(read: StorefrontObjectRead, values: PluginSettingValues, resource: BindingResourceSelector | undefined): Record<string, ReadScalar> | null {
+function readFilters(read: StorefrontObjectRead, values: PluginSettingValues, page: Pick<AppComponentPlacement, "resource" | "resourceSelector">): Record<string, ReadScalar> | null {
   const where: Record<string, ReadScalar> = {};
   for (const [key, filter] of Object.entries(read.where ?? {})) {
     const value: unknown = filter !== null && typeof filter === "object"
-      ? "resource" in filter ? (resource?.ownerType === filter.resource ? resource.id : undefined) : values[filter.setting]
+      ? "key" in filter ? pageKeyId(filter.key, page) : values[filter.setting]
       : filter;
     if (value === undefined || (value !== null && !["string", "number", "boolean"].includes(typeof value))) return null;
     where[key] = value as ReadScalar;
   }
   return where;
+}
+
+/**
+ * A placement's own records, by type: each of its reads' matches, in the
+ * order the reads are declared. Two reads of one type (a brand's charts, then
+ * a category's) give one list. The values are those the read was planned with
+ * (the literal settings): a binding resolved later never widens it.
+ */
+function readRecords(placement: AppComponentPlacement, literal: PluginSettingValues, objects: PublicObjectBindings): PublicObjectBindings {
+  const own: PublicObjectBindings = {};
+  for (const read of placement.reads ?? []) {
+    const type = read.object.includes(".") ? read.object : `${placement.pluginId}.${read.object}`;
+    const data = objects[type];
+    const where = readFilters(read, literal, placement);
+    if (!data || !where) continue;
+    const records = data.records.filter((record) => Object.entries(where).every(([key, value]) => (record.data[key] ?? null) === value)).slice(0, read.limit);
+    const before = own[type]?.records ?? [];
+    own[type] = { ...data, records: [...before, ...records.filter((record) => !before.some(({ id }) => id === record.id))] };
+  }
+  return own;
 }
 
 /** What the storefront needs to draw one component section. */
@@ -98,7 +126,7 @@ export async function readAppComponentData(
   const objectRequests = initial.flatMap(({ placement, values }) => (placement.reads ?? []).flatMap((read) => {
     const qualified = read.object.includes(".") ? read.object : `${placement.pluginId}.${read.object}`;
     const type = parseObjectTypeHandle(qualified);
-    const where = readFilters(read, values, placement.resourceSelector);
+    const where = readFilters(read, values, placement);
     if (!type || !where) return [];
     return [{ typeId: objectTypeId(type.namespace, type.type), limit: read.limit, where }];
   }));
@@ -219,16 +247,7 @@ export async function readAppComponentData(
       pluginId: placement.pluginId,
       type: placement.type,
       values,
-      ...((placement.reads?.length ?? 0) > 0 ? { objects: Object.fromEntries((placement.reads ?? []).flatMap((read) => {
-        const type = read.object.includes(".") ? read.object : `${placement.pluginId}.${read.object}`;
-        const data = objects[type];
-        // The values the read was planned with (the literal settings): a
-        // binding resolved later never widens it.
-        const where = readFilters(read, literal, placement.resourceSelector);
-        if (!data || !where) return [];
-        const records = data.records.filter((record) => Object.entries(where).every(([key, value]) => (record.data[key] ?? null) === value)).slice(0, read.limit);
-        return [[type, { ...data, records }]];
-      })) } : {}),
+      ...((placement.reads?.length ?? 0) > 0 ? { objects: readRecords(placement, literal, objects) } : {}),
       media: [...new Set([...needs.mediaIds, ...objectData.mediaIds])].slice(0, HOME_MAX_MEDIA).flatMap((id) => media.get(id) ?? []),
       lists: needs.products.map(({ source }) => ({ source, products: products.get(source) ?? [] })),
     },

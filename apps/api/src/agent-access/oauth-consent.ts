@@ -1,3 +1,4 @@
+import { bytesToBase64Url } from "@scalius/shared/base64url";
 import { nanoid } from "nanoid";
 import { and, eq, gt, isNull, lte, or, sql } from "drizzle-orm";
 import { agentAuthorizationRequests, agentGrants } from "@scalius/database/schema";
@@ -51,10 +52,7 @@ function requireTokenPepper(env: Env): string {
 }
 
 function randomClaimToken(): string {
-  const bytes = crypto.getRandomValues(new Uint8Array(32));
-  let binary = "";
-  for (const byte of bytes) binary += String.fromCharCode(byte);
-  return btoa(binary).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/g, "");
+  return bytesToBase64Url(crypto.getRandomValues(new Uint8Array(32)));
 }
 
 export async function beginAgentAuthorization(

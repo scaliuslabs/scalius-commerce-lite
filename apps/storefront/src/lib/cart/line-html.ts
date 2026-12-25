@@ -45,9 +45,10 @@ export interface CartLineHtmlSlots {
   ruleBlock: string;
 }
 
-// Each stepper button keeps 24px (WCAG 2.5.8's least target) where a narrow column squeezes it.
+// Each stepper button keeps 24px (WCAG 2.5.8's least target) where a narrow column squeezes it. A "+" that is off says
+// so (`aria-disabled`, cart-calls.ts) and keeps the focus: a `disabled` one drops the keyboard that just pressed it.
 const STEPPER_BUTTON =
-  "flex h-full w-11 min-w-6 items-center justify-center text-sm text-foreground hover:bg-muted focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring disabled:cursor-not-allowed disabled:text-muted-foreground disabled:hover:bg-transparent sm:w-9";
+  "flex h-full w-11 min-w-6 items-center justify-center text-sm text-foreground hover:bg-muted focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring aria-disabled:cursor-not-allowed aria-disabled:text-muted-foreground aria-disabled:hover:bg-transparent sm:w-9";
 
 /** One fact of a line's details, its text escaped, as a variant draws it (here: a block of its own). */
 export type LineFact = (text: string, attribute: string, className?: string) => string;
@@ -133,7 +134,7 @@ export function hostLineParts(view: CartLineView, slots: CartLineHtmlSlots): Rec
     quantity: `<div class="flex h-11 min-w-22 shrink-0 items-center justify-center overflow-hidden rounded-md border border-border sm:h-9" data-part="line-quantity">
                 <button type="button" aria-label="${escapeHtml(words.decrease)}"${describedBy} class="${STEPPER_BUTTON}" ${cartCallAttributes("updateCartQuantity", cartKey, view.decreaseTo)}>−</button>
                 <span class="flex h-full min-w-8 items-center justify-center px-1 text-center text-sm tabular-nums text-foreground" aria-live="polite" data-cart-line-quantity>${escapeHtml(view.quantityText)}</span>
-                <button type="button" aria-label="${escapeHtml(words.increase)}"${describedBy} ${view.increaseBlocked ? "disabled" : ""} class="${STEPPER_BUTTON}" ${cartCallAttributes("updateCartQuantity", cartKey, view.increaseTo)}>+</button>
+                <button type="button" aria-label="${escapeHtml(words.increase)}"${describedBy} ${view.increaseBlocked ? 'aria-disabled="true"' : ""} class="${STEPPER_BUTTON}" ${cartCallAttributes("updateCartQuantity", cartKey, view.increaseTo)}>+</button>
               </div>`,
     price: priceHtml(view, words),
     limit: view.stock?.state === "at-limit" && words.stock ? `<p class="mt-1 text-xs text-muted-foreground" data-cart-line-limit data-part="line-limit">${escapeHtml(words.stock)}</p>` : "",

@@ -23,12 +23,11 @@ import { cartCurrencyCode, formatMoney, getDecimalPlaces } from "@/lib/cart/mone
 import { fromMinor, toMinor } from "@scalius/shared/money";
 import { addOnRowsOver, readAddOnRows, type AddOnTotalRow } from "@scalius/shared/add-on-totals";
 import type { AddOnRowsShown } from "@/lib/add-on-row";
-import { formatCount, pageLanguage, storeRegion } from "@/lib/store-time-zone";
+import { formatCount, pageLanguage } from "@/lib/store-time-zone";
 import { cartDrawerCopy, type CartDrawerCopy } from "@/lib/cart-drawer-copy";
 import { cartLineCopy, isLongAnswer } from "@/lib/cart-line-copy";
 import { buyerApiErrorTextNow, loadBuyerApiErrors } from "@/lib/buyer-api-error-text-later";
 import { lineEntryWords } from "@scalius/shared/line-entry-words";
-import { formatNumber, numberLocale } from "@scalius/shared/locale-format";
 import { PRODUCT_IMAGE_FALLBACK, productImageSources, resolveProductImageUrl } from "@/lib/product-media";
 import type { ImageSlot } from "@/lib/responsive-image";
 import type { readCartCheckDiscount } from "@/lib/cart/browser-api";
@@ -388,7 +387,7 @@ function drawerNodes(
 /** An offer's saving in the page's digits: "20% off", "২০% ছাড়", or "free". */
 function offerSaving(percentOff: number, copy: CartDrawerCopy): string {
   if (percentOff >= 100) return copy.offerFree;
-  return copy.offerPercent(formatNumber(percentOff / 100, numberLocale(pageLanguage(), storeRegion()), { style: "percent", maximumFractionDigits: 0 }));
+  return copy.offerPercent(formatCount(percentOff / 100, { style: "percent", maximumFractionDigits: 0 }));
 }
 
 export default function CartFlyout({ onReady }: Props) {
@@ -859,11 +858,12 @@ export default function CartFlyout({ onReady }: Props) {
           <button
             aria-label={copy.increase(view.lineName)}
             aria-describedby={describedBy}
-            disabled={view.increaseBlocked !== null}
+            // Off, not `disabled`: a disabled button drops the keyboard that just pressed it.
+            aria-disabled={view.increaseBlocked !== null || undefined}
             onClick={() => {
-              updateCartItemByKey(key, { quantity: view.increaseTo });
+              if (view.increaseBlocked === null) updateCartItemByKey(key, { quantity: view.increaseTo });
             }}
-            className="flex h-full w-11 items-center justify-center text-muted-foreground transition-colors hover:bg-background hover:text-foreground active:bg-muted sm:w-8 cursor-pointer"
+            className="flex h-full w-11 items-center justify-center text-muted-foreground transition-colors hover:bg-background hover:text-foreground active:bg-muted aria-disabled:cursor-not-allowed aria-disabled:opacity-50 aria-disabled:hover:bg-transparent sm:w-8 cursor-pointer"
           >
             <Plus className="h-3 w-3" />
           </button>
