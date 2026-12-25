@@ -5213,5 +5213,12 @@
   "change": "sdk.packages/shared/src/plugins/storefront-protocol.d.ts#variable:STOREFRONT_COMPONENT_TARGETS: an existing signature changed or gained a required member.",
   "reason": "Pre-release (the shapes of rights, totals and ranges, Dec 26, 2026): the list has the three floating slots, and `page` now comes first, so that a later slot is only an addition at the end. Look a target up by name, never by its place in the list.",
   "type": "break"
+ },
+ {
+  "snapshot": "./abi.sdk.snapshot.txt",
+  "from": "b694ad678310802b",
+  "change": "sdk.packages/plugin-sdk/src/storefront/testing.d.ts#FunctionDeclaration:mountIsland: an existing signature changed or gained a required member.",
+  "reason": "Pre-release (what apps let float over the page, Dec 26, 2026): what `mountIsland` answers also has `isOpen()` and `close()`, for an island in a floating slot (`{ float: { slot } }`). A test you have needs no change.",
+  "type": "break"
  }
 ]

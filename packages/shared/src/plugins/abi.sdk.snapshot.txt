@@ -2842,7 +2842,7 @@ export { BUYER_EVENT_NAMES, PIXEL_EVENT_NAMES, experimentVariant } from "@scaliu
 export declare function definePixel(setup: (pixel: PixelApi) => void): PixelModule;
 
 // packages/plugin-sdk/src/storefront/testing.d.ts
-import { type StorefrontComponentTarget, type StorefrontFooterData, type StorefrontHeaderData, type StorefrontImage, type StorefrontIslandContext, type StorefrontIslandModule, type StorefrontListingPage, type StorefrontModule, type StorefrontProductCard, type StorefrontProductCardData, type StorefrontProductPage, type StorefrontProductState, type StorefrontSearchSuggestion, type StorefrontRenderContext, type StorefrontResolvedSettings, type StorefrontSectionSkinData, type StorefrontSectionSkinSettings, type StorefrontSkinJob, type StorefrontSkinnableSection, type StorefrontSkinTarget, type StorefrontSkinUnit } from "@scalius/shared/plugins/storefront-protocol";
+import { type StorefrontComponentTarget, type StorefrontFloatSlot, type StorefrontFooterData, type StorefrontHeaderData, type StorefrontImage, type StorefrontIslandContext, type StorefrontIslandModule, type StorefrontListingPage, type StorefrontModule, type StorefrontProductCard, type StorefrontProductCardData, type StorefrontProductPage, type StorefrontProductState, type StorefrontSearchSuggestion, type StorefrontRenderContext, type StorefrontResolvedSettings, type StorefrontSectionSkinData, type StorefrontSectionSkinSettings, type StorefrontSkinJob, type StorefrontSkinnableSection, type StorefrontSkinTarget, type StorefrontSkinUnit } from "@scalius/shared/plugins/storefront-protocol";
 import type { PluginManifestInput } from "@scalius/shared/plugins";
 import type { ProductSlotComponentProps } from "./define";
 import { type StorefrontHeaderCheckOptions } from "@scalius/shared/plugins/storefront-html-check";
@@ -2907,11 +2907,17 @@ export declare function renderProductCard(module: StorefrontModule, component: s
 export interface MountIslandOptions {
     product?: Partial<StorefrontProductState>;
     fetchApp?: (path: string, init?: RequestInit) => Response | Promise<Response>;
+    float?: {
+        slot: StorefrontFloatSlot;
+        busy?: boolean;
+    };
     context?: Partial<StorefrontIslandContext>;
 }
 export declare function mountIsland<Props>(island: StorefrontIslandModule<Props>, html: string, options?: MountIslandOptions): {
     element: HTMLElement;
     choose(change: Partial<StorefrontProductState>): void;
+    isOpen(): boolean;
+    close(): void;
     unmount(): void;
 };
 

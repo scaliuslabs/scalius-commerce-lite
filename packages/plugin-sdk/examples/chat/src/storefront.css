@@ -1,0 +1,31 @@
+.acme-chat {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-block-size: 3rem;
+  padding-inline: 0.875rem;
+  border-radius: 1.5rem;
+  background: var(--primary);
+  color: var(--primary-foreground);
+  font-weight: 600;
+}
+
+.acme-chat[hidden] {
+  display: none;
+}
+
+.acme-chat-icon {
+  flex: none;
+}
+
+/* Beside other apps' buttons on a phone the box is narrow: the words give way, the icon stays, a screen reader reads both. */
+.acme-chat-words {
+  min-inline-size: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.acme-chat-panel {
+  padding: 0 1rem 1rem;
+}

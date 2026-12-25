@@ -176,7 +176,7 @@ export async function validatePlugin(directory, options = {}) {
 
   // Whether the storefront part works on any store, not only the developer's (docs/themes.md).
   if (files) {
-    const notes = [...await portabilityNotes(contract, manifest, files), ...islandWordNotes(manifest, directory)];
+    const notes = [...await portabilityNotes(contract, manifest, files), ...islandWordNotes(manifest, directory), ...fixedPositionNotes(manifest, files)];
     for (const note of notes) add(note.level, PORTABILITY_LABELS[note.rule], `${note.where}: ${note.message}`);
     if (notes.length === 0 && files.length > 0) add("pass", "Works on any store", "no store-specific links, merchant fields, fixed store name, claims to buyers or third-party artwork");
   }
@@ -253,6 +253,7 @@ const PORTABILITY_LABELS = {
   artwork_mark: "Artwork rights",
   island_props_url: "Island props",
   island_words: "Island words",
+  fixed_position: "Position fixed",
   inert_buy_control: "Buy controls",
   unlisted_module: "Product modules",
 };
@@ -340,6 +341,22 @@ function islandWordNotes(manifest, directory) {
       message: "imports t. Words come with the markup from the server: an island changes state, not language. Put a word that appears only after a click into a data- attribute or a hidden element.",
     }];
   });
+}
+
+/**
+ * An app without a skin that fixes something to the window: it lands on the buy button, the store's bars or another
+ * app. A floating slot is a box the store keeps clear of them. A skin (a theme) may own the window, so it is not asked.
+ */
+function fixedPositionNotes(manifest, files) {
+  const { components, sections, skins } = manifest.storefront;
+  const inThePage = sections.length > 0 || components.some(({ targets }) => targets.some((target) => !target.startsWith("float.")));
+  if (skins.length > 0 || !inThePage) return [];
+  return files.filter((file) => file.path.endsWith(".css") && /position\s*:\s*fixed/i.test(Buffer.from(file.bytes).toString("utf8"))).map(() => ({
+    level: "warn",
+    rule: "fixed_position",
+    where: "src/storefront.css",
+    message: "position: fixed can cover the buy button, the store's own bars or another app. Give the component a floating slot (float.button, float.bar or float.dialog): the store draws its box and keeps it clear of them.",
+  }));
 }
 
 /** A store name and logo no fixture uses, so a skin that draws them shows them and a fixed wordmark does not. */

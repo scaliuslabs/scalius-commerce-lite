@@ -29,6 +29,9 @@ export const appSurfacesMessages = defineMessages({
     productBlock: "Product page component",
     "slot_header.actions": "In the store header",
     "slot_footer.columns": "In the store footer",
+    "slot_float.button": "A button over the store's pages. With more than three such apps, the first three show.",
+    "slot_float.bar": "A bar along the bottom of the store's pages. One app's bar shows at a time.",
+    "slot_float.dialog": "A message over the store's pages, at most one in a visit from all apps.",
     appPage: "Store page",
 
     target_product: "product",
@@ -86,6 +89,9 @@ export const appSurfacesMessages = defineMessages({
     productBlock: "পণ্য পেজের কম্পোনেন্ট",
     "slot_header.actions": "স্টোরের হেডারে",
     "slot_footer.columns": "স্টোরের ফুটারে",
+    "slot_float.button": "স্টোরের পেজের ওপর একটি বাটন। এমন অ্যাপ তিনটির বেশি হলে প্রথম তিনটি দেখা যায়।",
+    "slot_float.bar": "স্টোরের পেজের নিচে একটি বার। একবারে একটি অ্যাপের বার দেখা যায়।",
+    "slot_float.dialog": "স্টোরের পেজের ওপর একটি বার্তা, সব অ্যাপ মিলিয়ে এক ভিজিটে সর্বোচ্চ একটি।",
     appPage: "স্টোরের পেজ",
 
     target_product: "পণ্য",

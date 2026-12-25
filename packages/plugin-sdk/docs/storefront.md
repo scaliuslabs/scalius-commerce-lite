@@ -61,7 +61,7 @@ A slot is a named place where apps add their piece.
 | `product.below` | After the product page's modules | the product page, `instanceId` |
 | `product_card.badges` | Every product card, over the photo | the card (`data`) |
 | `product_card.meta` | Every product card, under the price | the card (`data`) |
-| `float.button`, `float.bar`, `float.dialog` | Over the page, in a box the store draws ([Floating components](#floating-components)); not yet in this version | settings, context |
+| `float.button`, `float.bar`, `float.dialog` | Over the page, in a box the store draws ([Floating components](#floating-components)) | settings, context |
 | `page` | An app page the proxy answers | `props` |
 
 - The product slots are placed by the merchant in the theme's product page (at most 10 app components on one product page), with their own values. A component has at most one product slot among its targets.
@@ -72,11 +72,47 @@ A slot is a named place where apps add their piece.
 
 ### Floating components
 
-> Not yet in this version: `validate` and every store refuse a component with a `float.*` target.
+A chat button, a bar along the edge or a dialog stands over the page in a box the store draws. The store sizes the box and stacks it above its own bars, so it never covers the buy button, the store's bars or another app's box, and you never work out a distance or a `z-index`. Name one of `float.button`, `float.bar` and `float.dialog` among the component's `targets` and draw what goes inside; draw nothing on a page (`context.page.kind`) that should not have it, and there is no box.
 
-A chat button, a bar along the edge or a dialog stands over the page in a box the store draws, so it never covers the buy button, the store's own bars or another app's box. Name one of `float.button`, `float.bar` and `float.dialog` among the component's `targets` and draw what goes inside; draw nothing on a page (`context.page.kind`) that should not have it. Nothing you position leaves the box.
+| Slot | The box at rest | Opened |
+| --- | --- | --- |
+| `float.button` | As wide as what you draw, at most 14rem by 3.5rem. On a phone the buttons stand in one row, each at most an equal share of it; on a computer they stand on each other in the corner. At most three show, by app id. | A panel of at most 24rem by 36rem (a phone: the row's width), the only thing there |
+| `float.bar` | Open as the page arrives, one line of at most 4rem. On a phone it has the row to itself. One shows. | |
+| `float.dialog` | Closed and unseen | In the middle, over the dimmed page, with the store's close button. One in a visit over all apps, and `open()` answers false until the buyer has done something on the page or has stayed ten seconds: call it from something they do, or later. |
 
-The box works without JavaScript (a link to a chat service needs none). An island in it gets `context.float`: `open()` turns the button's box into a panel or shows the dialog, and answers false when something else is open or this visit has had its dialog; `close()` closes it; `onChange(listener)` calls you now and whenever it opens or closes. A bar starts open, the other two closed. The cart, checkout, the receipt and the account have no floating components: no app code runs there.
+Nothing you position leaves the box: a `position: fixed; inset: 0` inside it fills the box. While the cookie question is up, or the page's own buy button passes underneath, the boxes stand aside.
+
+On a phone your button's share can be as narrow as 100px. Let the words give way and keep the icon; a screen reader still reads the whole name:
+
+```css
+.acme-chat { display: flex; align-items: center; gap: 0.5rem; min-block-size: 3rem; padding-inline: 0.875rem; }
+.acme-chat-icon { flex: none; }
+.acme-chat-words { min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+```
+
+(A container query cannot do it here: the box takes its width from what is in it, and a box that asks for its own width in a query has none of its content's.)
+
+The box works without JavaScript: draw a link to a chat service, and it is one. An island in it gets `context.float`:
+
+- `open()` turns the button's box into a panel, shows the dialog, or brings a closed bar back. It answers false, and nothing changes, when something else is open or this visit has had its dialog; let the link do its work then.
+- `close()` closes it. The buyer can always do the same, with the store's button or Escape.
+- `onChange(listener)` calls you now and whenever it opens or closes, whoever did it: show the button or the panel there.
+
+```ts fragment
+// src/islands/contact.ts
+import { defineIsland } from "@scalius/plugin-sdk/island";
+
+export default defineIsland((element, _props, context) => {
+  const link = element.querySelector<HTMLAnchorElement>(".acme-chat")!;
+  const panel = element.querySelector<HTMLElement>(".acme-chat-panel")!;
+  link.addEventListener("click", (event) => { if (context.float?.open()) event.preventDefault(); });
+  return context.float?.onChange((open) => { link.hidden = open; panel.hidden = !open; });
+});
+```
+
+The store moves the focus into the panel and back to the button, and names the panel after the button's words and the dialog after its heading. A bar the buyer closed stays closed for the visit until your app opens it. The boxes appear and grow without animation. The [`chat` example](../examples/chat/src/storefront.tsx) has the whole of it, and its test mounts the island with `mountIsland(contact, html, { float: { slot: "float.button" } })` (`page.isOpen()`, `page.close()`; `busy: true` for an `open()` that is refused).
+
+The cart, checkout, the receipt and the account have no floating components: no app code runs there. A script you load from another service (`storefront.scripts`) draws where it likes, and the store cannot keep it clear of anything. `pnpm plugin validate` warns about `position: fixed` in the stylesheet of an app without a skin.
 
 **UI slots** are on the buyer's own pages (cart, checkout, receipt, account, order tracking, the payment page, warranty claims, the gift-card balance), filled by storefront extensions (`storefront.extensions`) with a `ui` tree that core draws. A Super Admin approves each of them by itself: an update that moves a block to another slot shows it in neither until then. No app HTML or JavaScript runs there. A theme designs the cart page, the drawer and the payment step, and styles the receipt and the account, from data the store draws: [private pages](private-pages.md).
 

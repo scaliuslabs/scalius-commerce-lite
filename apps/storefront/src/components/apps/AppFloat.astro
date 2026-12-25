@@ -1,0 +1,141 @@
+---
+// What apps let stand over the page (packages/plugin-sdk/docs/storefront.md, "Floating components"): the store draws one
+// box per component, sizes it, and stacks the boxes above its own bars (`--page-bottom-room`, MobileTabBar.astro). A box
+// contains its app: nothing positioned inside leaves it. At most three buttons, one bar and one dialog of the components
+// that drew something, by app id. A page without one has no byte of this: the style and the script stand inside the condition.
+import type { StorefrontFloatSlot } from "@scalius/shared/plugins/storefront-protocol";
+import AppComponent from "./AppComponent.astro";
+import { appMarkup, appSlotComponents, requestExtensions } from "@/lib/extensions";
+
+interface Props {
+  /** The close button's word. */
+  close: string;
+}
+
+const AT_MOST = { "float.button": 3, "float.bar": 1, "float.dialog": 1 } as const satisfies Record<StorefrontFloatSlot, number>;
+
+const boxes = (await Promise.all((Object.keys(AT_MOST) as StorefrontFloatSlot[]).map(async (slot) => {
+  const components = await appSlotComponents(Astro.locals, Astro.url, slot);
+  if (components.length === 0) return [];
+  const { host } = await requestExtensions(Astro.locals, Astro.url);
+  const drawn = await Promise.all(components.map(async ({ extension, type, settings }) =>
+    ({ id: `${extension.pluginId}/${type}`, markup: appMarkup(extension, "component", await host.render(extension, { kind: "component", type, target: slot, settings } as never, { jsonLd: false })) })));
+  return drawn.flatMap(({ id, markup }) => markup ? [{ slot, id, markup }] : []).slice(0, AT_MOST[slot]);
+}))).flat();
+const standing = boxes.filter(({ slot }) => slot !== "float.dialog");
+const buttons = boxes.filter(({ slot }) => slot === "float.button").length;
+const { close } = Astro.props;
+---
+
+{boxes.length > 0 && (
+  <div class="app-floats" data-app-floats style={buttons > 1 ? `--app-buttons:${buttons}` : undefined}>
+    {standing.map(({ slot, id, markup }) => (
+      <div class="app-float" data-app-float={slot} data-app-float-id={id} data-open={slot === "float.bar" ? "" : undefined}>
+        <div class="app-float-in"><AppComponent markup={markup} /></div>
+        <button type="button" class="app-float-close" data-app-float-close aria-label={close}><span aria-hidden="true">×</span></button>
+      </div>
+    ))}
+  </div>
+)}
+{boxes.filter(({ slot }) => slot === "float.dialog").map(({ slot, id, markup }) => (
+  <dialog class="app-float app-float-dialog" data-app-float={slot} data-app-float-id={id}>
+    <div class="app-float-in"><AppComponent markup={markup} /></div>
+    <button type="button" class="app-float-close" data-app-float-close aria-label={close}><span aria-hidden="true">×</span></button>
+  </dialog>
+))}
+{boxes.length > 0 && (
+  <style is:inline>
+    /* The strip lets taps through; only its boxes take them. */
+    .app-floats {
+      position: fixed;
+      inset-inline: 0.5rem;
+      inset-block-end: calc(0.5rem + var(--page-bottom-room, env(safe-area-inset-bottom, 0px)));
+      z-index: var(--scalius-z-content-bar, 40);
+      display: flex;
+      align-items: flex-end;
+      justify-content: flex-end;
+      pointer-events: none;
+    }
+    .app-floats > * { pointer-events: auto; }
+    /* The banner asks first; nothing of an app stands beside it. */
+    html[data-consent-banner] .app-floats { visibility: hidden; }
+    /* The page's own buy button has come under them (scripts/app-float.ts): they stand aside, but not from under the focus. */
+    .app-floats[data-yield] > :not([data-app-float="float.button"][data-open], :focus-within) { visibility: hidden; }
+    .app-float { contain: layout paint; box-sizing: border-box; }
+    .app-float-in { min-inline-size: 0; }
+    .app-float-close {
+      min-inline-size: 2.75rem;
+      min-block-size: 2.75rem;
+      border: 0;
+      background: none;
+      color: inherit;
+      font: 1.5rem/1 sans-serif;
+      cursor: pointer;
+    }
+    .app-float-close:focus-visible { outline: 2px solid var(--ring, currentColor); outline-offset: -4px; }
+
+    /* A button: as wide as what is in it, at most its share of the row. The padding is room for its focus ring and shadow. */
+    [data-app-float="float.button"] {
+      flex: 0 1 auto;
+      min-inline-size: 0;
+      max-inline-size: min(14.5rem, 100% / var(--app-buttons, 1));
+      max-block-size: 4rem;
+      padding: 0.25rem;
+    }
+    [data-app-float="float.button"]:not([data-open]) .app-float-close { display: none; }
+
+    /* A bar, and what an open button and a dialog grow to: surfaces of the store's. */
+    [data-app-float="float.bar"], [data-app-float="float.button"][data-open], .app-float-dialog {
+      border: 1px solid var(--border);
+      border-radius: var(--radius, 0.4rem);
+      background: var(--background);
+      color: var(--foreground);
+    }
+    [data-app-float="float.bar"] {
+      display: flex;
+      flex: 1 1 0;
+      align-items: center;
+      min-inline-size: 0;
+      max-block-size: 4rem;
+    }
+    [data-app-float="float.bar"] > .app-float-in { flex: 1; }
+    [data-app-float="float.bar"]:not([data-open]) { display: none; }
+    /* Until the script knows whether the buyer closed it in this visit, only the space is kept. */
+    @media (scripting: enabled) { .app-floats:not([data-live]) > [data-app-float="float.bar"] { visibility: hidden; } }
+
+    /* Open, a button's box is a panel, and the only thing here. */
+    [data-app-float="float.button"][data-open] {
+      display: flex;
+      flex-direction: column;
+      inline-size: min(24rem, 100%);
+      max-inline-size: none;
+      max-block-size: min(36rem, 100dvh - var(--header-height, 0px) - var(--page-bottom-room, 0px) - 1rem);
+      padding: 0;
+    }
+    .app-floats:has(> [data-app-float="float.button"][data-open]) > :not([data-open]),
+    .app-floats:has(> [data-app-float="float.button"][data-open]) > [data-app-float="float.bar"] { display: none; }
+    [data-app-float="float.button"][data-open] > .app-float-close, .app-float-dialog > .app-float-close { order: -1; align-self: flex-end; }
+    [data-app-float="float.button"][data-open] > .app-float-in, .app-float-dialog > .app-float-in { flex: 1 1 auto; min-block-size: 0; overflow: auto; }
+
+    .app-float-dialog { inline-size: min(28rem, 100vw - 1.5rem); max-block-size: calc(100dvh - 3rem); margin: auto; padding: 0; }
+    .app-float-dialog[open] { display: flex; flex-direction: column; }
+    .app-float-dialog::backdrop { background: rgb(0 0 0 / 0.5); }
+
+    /* A phone: one row above the store's bars, never higher than one button. An open bar has the row to itself. */
+    @media (max-width: 63.999rem) {
+      .app-floats:has(> [data-app-float="float.bar"][data-open]) > [data-app-float="float.button"]:not([data-open]) { display: none; }
+    }
+    /* A wide screen: they stand on each other in the corner, the bar below them. */
+    @media (min-width: 64rem) {
+      .app-floats { flex-direction: column; inset-inline: 0.75rem; inset-block-end: calc(1.25rem + var(--page-bottom-room, 0px)); }
+      [data-app-float="float.button"] { max-inline-size: 14.5rem; }
+      [data-app-float="float.bar"] { flex: none; align-self: stretch; order: 1; margin: 0.25rem; }
+    }
+  </style>
+)}
+{boxes.length > 0 && (
+  <script>
+    import { startAppFloats } from "@/scripts/app-float";
+    startAppFloats();
+  </script>
+)}

@@ -15,6 +15,7 @@ import {
   storefrontEmbedRule,
   type StorefrontComponentJob,
   type StorefrontComponentTarget,
+  type StorefrontFloatSlot,
   type StorefrontFooterData,
   type StorefrontHeaderData,
   type StorefrontImage,
@@ -734,8 +735,8 @@ export function renderSection(module: StorefrontModule, type: string, settings: 
 /**
  * A component's HTML at one of its targets: in a product slot over the
  * fixture product page (or `data`) with the records it reads as `objects`
- * (`fixtureObjects`), in a card slot over the fixture card (or `data`), on
- * `page` with `props` (what the proxy route answers). Throws
+ * (`fixtureObjects`), in a card slot over the fixture card (or `data`), in a
+ * header, footer or floating slot with its settings alone, on `page` with `props` (what the proxy route answers). Throws
  * when the storefront would drop it: a component places no embed (not even
  * a slot).
  */
@@ -809,6 +810,11 @@ export interface MountIslandOptions {
   product?: Partial<StorefrontProductState>;
   /** What your public routes answer (`context.fetchApp`); without it a call fails the test. */
   fetchApp?: (path: string, init?: RequestInit) => Response | Promise<Response>;
+  /**
+   * The floating slot the component is in: `context.float` is then its box, as the store opens and closes it.
+   * `busy`: something else is open (or this visit had its dialog), so `open()` answers false.
+   */
+  float?: { slot: StorefrontFloatSlot; busy?: boolean };
   /** Anything else of the context your island uses. */
   context?: Partial<StorefrontIslandContext>;
 }
@@ -823,11 +829,18 @@ export interface MountIslandOptions {
  *   page.element.querySelector("button")!.click();
  *   page.choose({ variantId: "v_m" });   // the buyer picks another SKU
  *   page.unmount();
+ *
+ *   const chat = mountIsland(contact, renderComponent(storefront, "contact", "float.button"), { float: { slot: "float.button" } });
+ *   chat.element.querySelector("a")!.click();   // chat.isOpen(), then chat.close() as the buyer does
  */
 export function mountIsland<Props>(island: StorefrontIslandModule<Props>, html: string, options: MountIslandOptions = {}): {
   element: HTMLElement;
   /** The buyer changes the buy form: `context.product.onChange` listeners hear the new state. */
   choose(change: Partial<StorefrontProductState>): void;
+  /** Whether the floating box is open (`float`). */
+  isOpen(): boolean;
+  /** The buyer closes the floating box, with the store's button or Escape: `context.float.onChange` listeners hear it. */
+  close(): void;
   /** The store removes the island: its cleanup runs, its listeners stop. */
   unmount(): void;
 } {
@@ -839,6 +852,14 @@ export function mountIsland<Props>(island: StorefrontIslandModule<Props>, html: 
   document.body.appendChild(page);
   let state: StorefrontProductState = { variantId: null, quantity: 1, inputs: {}, purchaseOptions: [], available: false, busy: false, error: null, ...options.product };
   const listeners = new Set<(next: StorefrontProductState) => void>();
+  let open = options.float?.slot === "float.bar";
+  const floatListeners = new Set<(open: boolean) => void>();
+  const setOpen = (next: boolean) => {
+    if (open === next) return;
+    open = next;
+    for (const listener of floatListeners) listener(open);
+  };
+  const { float } = options;
   const render = fixtureContext();
   const cleanup = island.mount(element, (element.dataset.props ? JSON.parse(element.dataset.props) : undefined) as Props, {
     pluginId: "acme.app",
@@ -861,10 +882,17 @@ export function mountIsland<Props>(island: StorefrontIslandModule<Props>, html: 
       state: () => structuredClone(state),
       onChange: (listener) => { listeners.add(listener); return () => { listeners.delete(listener); }; },
     } } : {}),
+    ...(float ? { float: {
+      open: () => { if (!open && float.busy) return false; setOpen(true); return true; },
+      close: () => setOpen(false),
+      onChange: (listener) => { floatListeners.add(listener); listener(open); return () => { floatListeners.delete(listener); }; },
+    } } : {}),
     ...options.context,
   });
   return {
     element,
+    isOpen: () => open,
+    close: () => setOpen(false),
     choose(change) {
       state = { ...state, ...change };
       for (const listener of listeners) listener(structuredClone(state));
@@ -872,6 +900,7 @@ export function mountIsland<Props>(island: StorefrontIslandModule<Props>, html: 
     unmount() {
       cleanup?.();
       listeners.clear();
+      floatListeners.clear();
       page.remove();
     },
   };

@@ -100,7 +100,7 @@ export function appearsEntries(app: AppDetail): AppearsEntry[] {
   }
   for (const component of app.storefront.components) {
     for (const target of component.targets) {
-      const message: Message = target === "header.actions" || target === "footer.columns" ? `slot_${target}` : target === "page" ? "appPage" : "productBlock";
+      const message: Message = target === "header.actions" || target === "footer.columns" || target === "float.button" || target === "float.bar" || target === "float.dialog" ? `slot_${target}` : target === "page" ? "appPage" : "productBlock";
       entries.push({ key: `component:${component.type}:${target}`, group: "store", label: component.name, detail: { message }, to: live("/admin/online-store/theme") });
     }
   }
