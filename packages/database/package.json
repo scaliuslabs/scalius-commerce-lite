@@ -15,6 +15,7 @@
     "./cache-dep-writes": "./src/cache-dep-writes.ts",
     "./provider": "./src/provider.ts",
     "./postgres-adapter": "./src/postgres-adapter.ts",
+    "./postgres-jit": "./src/postgres-jit.ts",
     "./read-observer": "./src/read-observer.ts",
     "./read-freshness": "./src/read-freshness.ts",
     "./migration-artifacts": "./src/migration-artifacts.ts",

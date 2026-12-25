@@ -8,6 +8,7 @@ import {
 } from "@tursodatabase/serverless";
 
 import { connectPostgres, type PostgresHttpConnection } from "../src/postgres-adapter";
+import { POSTGRES_JIT_OFF_SQL } from "../src/postgres-jit";
 import {
   CURRENT_DATABASE_SCHEMA,
   DATABASE_SCHEMA_CONTRACT_VERSION,
@@ -391,7 +392,10 @@ export async function applyPostgresSchemaUpgrades(
   while (true) {
     const state = await readPostgresSchemaState(connection, artifacts);
     const artifact = nextArtifact(state, artifacts);
-    if (!artifact) return { before, after: state, applied };
+    if (!artifact) {
+      await connection.query(POSTGRES_JIT_OFF_SQL, []);
+      return { before, after: state, applied };
+    }
     const previous = previousSchemaIdentity(artifacts, artifact);
     const queries = [
       connection.query(buildPostgresSchemaUpgradeGuard(

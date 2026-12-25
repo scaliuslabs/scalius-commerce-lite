@@ -348,6 +348,8 @@ export async function createNativePostgres(options: NativePostgresOptions): Prom
     }
     await admin.query(`CREATE DATABASE ${name} TEMPLATE ${await template}`);
     created = true;
+    // A copy does not take its template's settings: as every store has it (postgres-jit.ts).
+    await admin.query(`ALTER DATABASE ${name} SET jit = off`);
     await client.connect();
     return { db, client, url: url.toString(), name, close };
   } catch (error) {
