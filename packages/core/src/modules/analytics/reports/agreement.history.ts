@@ -351,9 +351,8 @@ export async function writeHistory(store: HistoryStore, seed: string, options: {
       const [line] = await store.all<{ id: string; unit: number; quantity: number }>(`SELECT id, unit_price_minor AS unit, quantity FROM order_items WHERE order_id = ${q(order.id)} AND fulfillment_type = 'ship' AND discount_amount_minor = 0 AND tax_amount_minor = 0 ORDER BY id LIMIT 1`);
       if (!line) return;
       order.total += Number(line.unit);
-      const own = order.lines.find((entry) => entry.id === line.id);
-      if (own) own.quantity += 1;
-      await store.run(`UPDATE order_items SET quantity = quantity + 1, fulfilled_quantity = fulfilled_quantity + 1, line_subtotal_minor = line_subtotal_minor + unit_price_minor WHERE id = ${q(line.id)}`);
+      // The added unit has not left the shop, so no return takes it: `order.lines` keeps what was sent.
+      await store.run(`UPDATE order_items SET quantity = quantity + 1, line_subtotal_minor = line_subtotal_minor + unit_price_minor WHERE id = ${q(line.id)}`);
       await store.run(`UPDATE orders SET subtotal_amount_minor = subtotal_amount_minor + ${line.unit}, total_amount_minor = ${order.total}, balance_due_minor = ${order.total} WHERE id = ${q(order.id)}`);
     },
     async trash(order) { if (dice.chance(0.2)) await store.run(`UPDATE orders SET deleted_at = ${order.at + DAY} WHERE id = ${q(order.id)}`); },
