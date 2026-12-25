@@ -10,7 +10,7 @@ import { PLUGIN_ID_PATTERN } from "@scalius/shared/plugins";
 import {
   APP_SIGN_IN_CODE_SECONDS,
   APP_SIGN_IN_POLL_SECONDS,
-  DEVICE_CODE_LENGTH,
+  DEVICE_CODE_PATTERN,
   collectAppSignIn,
   endAppSignIn,
   startAppSignIn,
@@ -33,7 +33,7 @@ const startRoute = createRoute({
   operationId: "system.app_sign_in.start",
   agent: { exposure: "device", risk: "security", limits: { request: 4096, response: 4096 }, sensitive: true },
   summary: "Ask for a code that signs a device in to an app",
-  description: "For an app's own phone app, card reader or other device outside the dashboard. Show `userCode` and `verificationUri` to the person holding the device, keep `deviceCode` to yourself, and ask `/app-sign-in/token` every `intervalSeconds` until they allowed it. The code lives ten minutes and works once.",
+  description: "For an app's own phone app, card reader or other device outside the dashboard. Show `userCode` and `verificationUri` to the person holding the device, keep `deviceCode` to yourself, and ask `/app-sign-in/token` every `intervalSeconds` until they allowed it. The code lives ten minutes and works once. Nothing is stored until a person typed it.",
   request: { body: jsonBody(z.object({
     appId: z.string().regex(PLUGIN_ID_PATTERN),
     // The name the device gives itself: cleaned as it enters, shown to the person who allows it.
@@ -56,7 +56,7 @@ app.openapi(startRoute, async (c) => {
   if (!(await deviceAppName(c.get("db"), appId))) throw new NotFoundError("This store has no app with this id that takes devices");
   const dashboard = c.env.BETTER_AUTH_URL?.trim();
   if (!dashboard) throw new ServiceUnavailableError("The dashboard's address is not set up on this store");
-  const { deviceCode, userCode } = await startAppSignIn(c.get("db"), await appSignInKey(c.env), { pluginId: appId, deviceName });
+  const { deviceCode, userCode } = await startAppSignIn(await appSignInKey(c.env), { pluginId: appId, deviceName });
   return c.json({
     deviceCode,
     userCode,
@@ -71,8 +71,8 @@ const tokenRoute = createRoute({
   operationId: "system.app_sign_in.token",
   agent: { exposure: "device", risk: "security", limits: { request: 4096, response: 4096 }, sensitive: true },
   summary: "Collect a device's token once a person allowed it",
-  description: "Answers 202 while the person has not decided, the token once they allowed the device (the same one again for ten minutes after that, so a lost answer is asked again), and 410 when the code was refused, used up or is over. Send the token as `Authorization: Bearer` to the app's admin routes that its manifest marks `external`; keep it where the device keeps its secrets.",
-  request: { body: jsonBody(z.object({ deviceCode: z.string().regex(new RegExp(`^[A-Za-z0-9]{${DEVICE_CODE_LENGTH}}$`)) }).strict()) },
+  description: "Answers 202 while nobody typed the code or decided, the token once they allowed the device (the same one again for ten minutes after that, so a lost answer is asked again), and 410 when the code was refused, used up or is over. Send the token as `Authorization: Bearer` to the app's admin routes that its manifest marks `external`; keep it where the device keeps its secrets.",
+  request: { body: jsonBody(z.object({ deviceCode: z.string().regex(DEVICE_CODE_PATTERN) }).strict()) },
   onlyErrors: [400, 429, 500],
   responses: {
     200: jsonResponse("The device is signed in", z.object({ status: z.literal("allowed"), token: z.string() })),

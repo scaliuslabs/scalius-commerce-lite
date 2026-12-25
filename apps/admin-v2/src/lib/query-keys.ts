@@ -232,6 +232,7 @@ export const queryKeys = {
     sessions: () => ["auth", "sessions"] as const,
     /** Your own devices signed in to apps. */
     appSignIns: () => ["auth", "app-sign-ins"] as const,
+    typedAppSignIn: (id: string) => ["auth", "app-sign-in-typed", id] as const,
     twoFaInfo: () => ["auth", "2fa-info"] as const,
   },
 

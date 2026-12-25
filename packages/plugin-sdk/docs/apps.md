@@ -380,11 +380,11 @@ Declare versioned updates of your own data in `manifest.migrations` and one hand
 
 ### Devices outside the dashboard
 
-Your app's phone app, card reader or till calls your admin routes as a staff member. Mark each route it needs `external: true`; every other route answers it 403.
+Your app's phone app, card reader or till calls your admin routes as a staff member. Mark each route it needs `external: true`; every other route answers it 403. The merchant approves each such route by name, when they install the app and when an update opens another: until then it answers the dashboard only.
 
 1. The device asks for a code: `POST /api/v1/app-sign-in/start` with `{ "appId": "acme.pos", "deviceName": "Till 2" }`. The answer has `userCode`, `verificationUri`, `deviceCode`, `intervalSeconds` and `expiresInSeconds`.
-2. It shows (or prints) `userCode` and `verificationUri`. A staff member opens that page of their dashboard, types the code, sees your app's name and the device's, and allows it. Do not put the code in the link: the page never reads one, so that a link someone is sent can sign nothing in. They need two-step verification, as for giving an agent access.
-3. Meanwhile it asks every `intervalSeconds`: `POST /api/v1/app-sign-in/token` with `{ "deviceCode": "…" }`. 202 means nobody decided yet. 200 has `token`: store it where the device keeps its secrets. A lost answer is asked again, within ten minutes, and gets the same token. 410 (`sign_in_over`) means the code was refused or its ten minutes are over: start again.
+2. It shows (or prints) `userCode` and `verificationUri`. A staff member opens that page of their dashboard and types the code; within seconds, once your device asked again, they read your app's name and the device's, and allow it. Keep asking while the code shows. Do not put the code in the link: the page never reads one, so that a link someone is sent can sign nothing in. They need two-step verification, as for giving an agent access.
+3. Meanwhile it asks every `intervalSeconds`: `POST /api/v1/app-sign-in/token` with `{ "deviceCode": "…" }`. 202 means nobody typed it or decided yet. 200 has `token`: store it where the device keeps its secrets. A lost answer is asked again, within ten minutes, and gets the same token. 410 (`sign_in_over`) means the code was refused or its ten minutes are over: start again.
 4. It calls your route with `Authorization: Bearer <token>`: `/api/v1/plugins/acme.pos/admin/<name>`. `request.staffId` is the person, and every call acts within their permissions, as from the dashboard.
 
 ```ts fragment
