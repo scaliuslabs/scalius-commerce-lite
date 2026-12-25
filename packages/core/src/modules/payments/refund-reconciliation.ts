@@ -42,7 +42,9 @@ import {
   type GiftCardClawbackSettlement,
 } from "./refund-gift-card-clawback";
 import {
+  beyondTotalMinorSql,
   noActiveRefundAttemptForOrderIdCondition,
+  returnOwedMinorSql,
   REFUND_ATTEMPT_CLAIM_LOST,
   refundAttemptHeldCondition,
 } from "../order-kernel";
@@ -674,17 +676,12 @@ async function insertExternalRefundAttempt(
   });
 
   const order = await db.select({
-    totalAmountMinor: orders.totalAmountMinor,
-    paidAmountMinor: orders.paidAmountMinor,
-    disputedMinor: orders.disputedMinor,
-    paymentStatus: orders.paymentStatus,
-    paymentTermsDays: orders.paymentTermsDays,
-    ...paymentLedgerTotalsSql(params.sourcePayment.orderId),
+    balanceDueMinor: orders.balanceDueMinor,
+    owedForGoodsMinor: returnOwedMinorSql(),
+    beyondMinor: beyondTotalMinorSql(),
   }).from(orders).where(eq(orders.id, params.sourcePayment.orderId)).get();
   // A refund of money set aside is none of the order's: the mark on its payment leaves both out.
-  const notForgivenMinor = order
-    ? notForgivenOf({ amountMinor: params.amountMinor, totalAmountMinor: order.totalAmountMinor, deferred: order.paymentTermsDays !== null, ledger: order, namesGoods: false, goodwill: false })
-    : 0;
+  const notForgivenMinor = order ? notForgivenOf({ ...order, amountMinor: params.amountMinor, namedValueMinor: null, goodwill: false }) : 0;
 
   try {
     await db.batch([

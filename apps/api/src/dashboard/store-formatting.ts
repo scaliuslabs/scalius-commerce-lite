@@ -1,3 +1,4 @@
+import { homeCountry } from "@scalius/shared/place-fields";
 import { readMainMarketCountries } from "@scalius/core/utils/store-country";
 import { retryTransientD1 } from "@scalius/core/utils/transient-d1";
 import type { Database } from "@scalius/database/client";
@@ -8,5 +9,5 @@ export interface StoreFormatting { timeZone: string; countryCode: string | null;
 
 export async function storeFormatting(env: Env, db: Database): Promise<StoreFormatting> {
   const phoneCountries = await retryTransientD1(() => readMainMarketCountries(db));
-  return { timeZone: storeTimeZoneOf(env), countryCode: phoneCountries[0] ?? null, phoneCountries };
+  return { timeZone: storeTimeZoneOf(env), countryCode: homeCountry(phoneCountries), phoneCountries };
 }

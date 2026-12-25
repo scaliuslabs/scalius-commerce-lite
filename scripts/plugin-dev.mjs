@@ -1,6 +1,6 @@
 // The developer loop uses the same packer and fixture projections as a store.
 // It writes a static preview, so it needs neither a server nor store credentials.
-import { mkdirSync, readFileSync, watch, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, watch, writeFileSync } from "node:fs";
 import { dirname, join, relative } from "node:path";
 import { pathToFileURL } from "node:url";
 import { componentJobs, loadPluginContract, packPlugin, smokeSettings } from "./plugin-build.mjs";
@@ -12,19 +12,20 @@ const FIXTURE_KEYS = ["product", "settings", "objects", "context"];
 const isRecord = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
 
 /**
- * A preview fixture (`--fixture <json>`): what the default fixtures leave
- * out, such as the custom fields a component reads.
+ * A preview fixture (the app's `preview.json`, or `--fixture <json>`): what
+ * the default fixtures leave out, such as the records a component reads.
  *
  *   {
  *     "product": { "fields": { "engraving": true } },          // over the fixture product page
  *     "settings": { "component:preview": { "maxLetters": 12 } },   // over a view's default settings
- *     "objects": { "section:lookbook": { "looks": { "records": [], "fields": {} } } },
+ *     "objects": { "component:questions": { "questions": [{ "product": "p1", "question": "Is it cotton?" }] } },   // records a view reads
  *     "context": { "page": { "kind": "product", "path": "/products/shirt" } }
  *   }
  *
  * Views are keyed like the preview's headings: `section:<type>`, `component:<type>`, `skin:<id>`.
  */
-export function readPreviewFixture(path) {
+export function readPreviewFixture(path, optional = false) {
+  if (optional && !existsSync(path)) return {};
   let fixture;
   try {
     fixture = JSON.parse(readFileSync(path, "utf8"));
@@ -70,6 +71,7 @@ export async function previewPlugin(directory, output = join(directory, "dist/pr
   // beside it. A relative base would be dropped by the check, with every asset().
   const storeAssetBase = `/_x/${packed.id}/${"0".repeat(64)}/`;
   const localAssets = (html) => html.split(storeAssetBase).join(assetPath);
+  const objectsFor = (id) => (fixture.objects?.[id] ? { objects: contract.fixtureObjects(packed.manifest, fixture.objects[id]) } : {});
   const empty = {};
   let count = 0;
   const blocks = names.map((name) => {
@@ -79,12 +81,12 @@ export async function previewPlugin(directory, output = join(directory, "dist/pr
     const jobs = [
       ...storefront.sections.map((section) => ({
         id: `section:${section.type}`, kind: "section", type: section.type, instanceId: `preview-${section.type}`, settings: settingsFor(`section:${section.type}`, section.settings),
-        ...(fixture.objects?.[`section:${section.type}`] ? { objects: fixture.objects[`section:${section.type}`] } : {}),
+        ...objectsFor(`section:${section.type}`),
       })),
       ...componentJobs(contract, storefront.components, "preview").map((job) => ({
         ...job,
         settings: { ...smokeSettings(contract, storefront.components.find((component) => component.type === job.type).settings, store), ...(fixture.settings?.[`component:${job.type}`] ?? {}) },
-        ...(job.target.startsWith("product.") ? { data: product } : {}),
+        ...(job.target.startsWith("product.") ? { data: product, ...objectsFor(`component:${job.type}`) } : {}),
         ...(job.target.startsWith("product_card.") ? { data: store.skinData("product_card") } : {}),
       })),
       ...storefront.skins.map((skin) => ({
@@ -103,7 +105,7 @@ export async function previewPlugin(directory, output = join(directory, "dist/pr
       const note = shown.html.trim()
         ? ""
         : name === "sample"
-          ? "<p><strong>Rendered nothing with these fixtures.</strong> A component that reads custom fields, records or settings the defaults leave empty draws nothing without them: pass them with <code>--fixture &lt;json&gt;</code>.</p>"
+          ? "<p><strong>Rendered nothing with these fixtures.</strong> A component that reads custom fields, records or settings the defaults leave empty draws nothing without them: put them in the app's <code>preview.json</code>.</p>"
           : "<p><strong>Rendered nothing on this store.</strong> Right for a part with nothing to show (a skin then gives way to the store's own unit); wrong if buyers lose something they need.</p>";
       return `<section class="preview"><h3>${escapeHtml(result.id)}</h3>${note}${shown.dropped ? `<p>${shown.dropped} unsupported elements or attributes removed by the host.</p>` : ""}<div>${localAssets(shown.html)}</div></section>`;
     });

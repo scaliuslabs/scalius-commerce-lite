@@ -1,7 +1,7 @@
 import { drizzleD1 } from "./drizzle-clients";
 import { refuseNulValues, sqliteDatabaseError } from "./errors";
 import { registerDatabaseProvider } from "./provider";
-import { countDatabaseCall, observeD1Prepare, observeD1Statement, WRITE_STATEMENT } from "./read-observer";
+import { countDatabaseCall, observeD1Prepare, observeD1Statement, savesChange } from "./read-observer";
 import type { Database } from "./types";
 
 type D1SessionFactory = (
@@ -52,7 +52,7 @@ function mappedStatement(statement: D1PreparedStatement, writes: boolean): D1Pre
 export function withD1Errors(binding: D1Database): D1Database {
   return new Proxy(binding, {
     get(target, property) {
-      if (property === "prepare") return (query: string) => mappedStatement(target.prepare(query), WRITE_STATEMENT.test(query));
+      if (property === "prepare") return (query: string) => mappedStatement(target.prepare(query), savesChange(query));
       if (property === "batch") {
         return (statements: D1PreparedStatement[]) => {
           const originals = statements.map((statement) => originalStatements.get(statement));

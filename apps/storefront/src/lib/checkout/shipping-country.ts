@@ -13,6 +13,7 @@
  * "we don't deliver there yet".
  */
 import { presenceMarketCountry, type MarketMatrix } from "@scalius/shared/markets";
+import { addressCountry, homeCountry } from "@scalius/shared/place-fields";
 
 /** Bangladesh: City → Thana → Area, the delivery locations couriers book with. */
 export const LOCATION_COUNTRY = "BD";
@@ -91,10 +92,23 @@ export function defaultShippingCountry(
     ?? markets.find((candidate) => candidate.isBackup);
   const sold = market?.countries.filter((country) => countries.includes(country)) ?? [];
   if (market && sold.length > 0) {
-    if (market.isBackup && sold.includes(LOCATION_COUNTRY)) return LOCATION_COUNTRY;
-    return presenceMarketCountry({ ...market, countries: sold }, presence)!;
+    return market.isBackup ? homeCountry(sold)! : presenceMarketCountry({ ...market, countries: sold }, presence)!;
   }
-  return countries.includes(LOCATION_COUNTRY) ? LOCATION_COUNTRY : countries[0] ?? LOCATION_COUNTRY;
+  return homeCountry(countries) ?? LOCATION_COUNTRY;
+}
+
+/**
+ * The country a buyer's saved address chooses on a checkout form, of the ones
+ * the form offers: null without a saved address (the page's own country
+ * stays) and for one in a country the store does not sell to.
+ */
+export function savedAddressCountry(
+  saved: { countryCode?: string | null } | null | undefined,
+  offered: readonly string[],
+): string | null {
+  if (!saved) return null;
+  const country = addressCountry(saved.countryCode);
+  return offered.includes(country) ? country : null;
 }
 
 /** A country's name in a language (`Intl.DisplayNames`), else its code. */

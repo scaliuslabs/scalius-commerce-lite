@@ -14,6 +14,7 @@ import {
 } from "@scalius/shared/store-defaults";
 import { ValidationError } from "@scalius/core/errors";
 import type { SettingsStoreKv } from "../../settings-store";
+import { homeCountry } from "@scalius/shared/place-fields";
 import { readMainMarketCountries } from "../../utils/store-country";
 import { platformDocument } from "./document";
 
@@ -66,7 +67,7 @@ export async function getStoreDefaults(db: Database): Promise<StoreDefaults & { 
  */
 export async function getStoreFormatting(db: Database): Promise<StoreDefaults & { revision: number; countryCode: string | null; phoneCountries: string[] }> {
   const [defaults, phoneCountries] = await Promise.all([getStoreDefaults(db), readMainMarketCountries(db)]);
-  return { ...defaults, countryCode: phoneCountries[0] ?? null, phoneCountries };
+  return { ...defaults, countryCode: homeCountry(phoneCountries), phoneCountries };
 }
 
 /** Saves a patch against the platform revision the editor loaded; the mirror is written through. */

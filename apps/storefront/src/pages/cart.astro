@@ -49,7 +49,7 @@ import {
   isCodOnly,
   canPlaceCashHere,
 } from "@/lib/api";
-import { DEFAULT_CURRENCY } from "@scalius/shared/currency";
+import { layoutCurrency } from "@/lib/currency";
 import { THEME_EDITOR_MARKS } from "@scalius/shared/theme-editor-bridge";
 import { shopCopy } from "@/lib/storefront-shop-copy";
 import { resolveRequestTheme } from "@/lib/storefront-theme-context";
@@ -756,8 +756,8 @@ const dialogLabels = Object.fromEntries(Object.entries(cartPlan.labels).filter((
           <EmptyCartPopular
             title={cartWords.popularNow}
             recommendations={popularProducts}
-            currencySymbol={layoutData?.currency?.symbol ?? DEFAULT_CURRENCY.symbol}
-            currencyCode={layoutData?.currency?.code ?? DEFAULT_CURRENCY.code}
+            currencySymbol={layoutCurrency(layoutData).symbol}
+            currencyCode={layoutCurrency(layoutData).code}
           />
       </Fragment>
       <Fragment slot="details">
@@ -1290,7 +1290,7 @@ const dialogLabels = Object.fromEntries(Object.entries(cartPlan.labels).filter((
   import { codPaymentStep } from "@/lib/checkout/payment-step";
   import { findNamedCheckoutControl } from "@/lib/checkout/form-controls";
   
-  import { shippingCountryName } from "@/lib/checkout/shipping-country";
+  import { LOCATION_COUNTRY, savedAddressCountry, shippingCountryName, shippingCountryOf } from "@/lib/checkout/shipping-country";
   import { enhanceShippingCountry } from "@/lib/checkout/country-address";
   import { addressAutocompleteService, pageLocale } from "@/lib/app-services";
   import {
@@ -1353,7 +1353,12 @@ const dialogLabels = Object.fromEntries(Object.entries(cartPlan.labels).filter((
   })();
   /** The country the form posts: Bangladesh unless the store sells elsewhere and the buyer chose it. */
   const chosenShippingCountry = () =>
-    findNamedCheckoutControl(document, "shippingCountryCode")?.value || "BD";
+    shippingCountryOf(findNamedCheckoutControl(document, "shippingCountryCode")?.value);
+  /** The countries this form can post: the select's, else the one it always posts. */
+  const offeredCountries = () => {
+    const select = countrySelect();
+    return select ? [...select.options].map((option) => option.value) : [chosenShippingCountry()];
+  };
   /** Chooses a country the store sells to, as if the buyer had (the address blocks and options follow). */
   const chooseShippingCountry = (countryCode: string | null | undefined) => {
     const select = countrySelect();
@@ -1613,15 +1618,13 @@ const dialogLabels = Object.fromEntries(Object.entries(cartPlan.labels).filter((
     if (!buyerEditedFields.has("customerName")) setFieldValue("customerName", pick("customerName", customer.name), overwrite);
     if (!buyerEditedFields.has("customerEmail")) setFieldValue("customerEmail", pick("customerEmail", customer.email), overwrite);
     const saved = customer.defaultAddress ?? null;
-    // A saved address in another country fills only where the store sells there.
-    const savedCountry = saved?.countryCode || "BD";
-    const savedFits = savedCountry === "BD" ? !countrySelect() || [...countrySelect()!.options].some((option) => option.value === "BD")
-      : Boolean(countrySelect() && [...countrySelect()!.options].some((option) => option.value === savedCountry));
-    if (savedFits && !buyerEditedFields.has("shippingCountryCode") && !(draft && "shippingCountryCode" in draft)) {
+    // A saved address fills only where the store sells; with none saved the page's own country stays.
+    const savedCountry = savedAddressCountry(saved, offeredCountries());
+    if (savedCountry && !buyerEditedFields.has("shippingCountryCode") && !(draft && "shippingCountryCode" in draft)) {
       chooseShippingCountry(savedCountry);
     }
-    if (!buyerEditedFields.has("shippingAddress")) setFieldValue("shippingAddress", pick("shippingAddress", savedFits ? saved?.line1 : null), overwrite);
-    if (savedFits && savedCountry !== "BD") {
+    if (!buyerEditedFields.has("shippingAddress")) setFieldValue("shippingAddress", pick("shippingAddress", savedCountry ? saved?.line1 : null), overwrite);
+    if (savedCountry && savedCountry !== LOCATION_COUNTRY) {
       const foreign = {
         shippingAddressLine2: saved?.line2,
         shippingDependentLocality: saved?.dependentLocality,
@@ -1883,7 +1886,7 @@ const dialogLabels = Object.fromEntries(Object.entries(cartPlan.labels).filter((
             areaName: draft?.areaName,
           }
         // The default address fills City/Thana/Area only when it is in Bangladesh.
-        : (customer.defaultAddress?.countryCode ?? "BD") === "BD" ? customer.defaultAddress : null;
+        : savedAddressCountry(customer.defaultAddress, offeredCountries()) === LOCATION_COUNTRY ? customer.defaultAddress : null;
       if (!preferred?.cityName && !preferred?.city) return;
       if (!overwrite) {
         const existingCity =

@@ -532,8 +532,6 @@
     "packages/core/src/utils/derived-handle.d1.test.ts": null,
     "packages/core/src/utils/keyset.test.ts": null,
     "packages/core/src/utils/leased-queue.test.ts": null,
-    "packages/core/src/utils/maintenance-sweeps.d1.test.ts": null,
-    "packages/core/src/utils/session-sweep-plan.d1.test.ts": null,
     "packages/core/src/utils/system-kv.d1.test.ts": null,
     "packages/core/src/utils/text-match.d1.test.ts": null,
     "packages/core/src/utils/truthful-updated-at.d1.test.ts": null,

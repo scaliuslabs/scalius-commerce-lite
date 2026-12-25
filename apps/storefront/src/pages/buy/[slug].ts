@@ -1,4 +1,5 @@
 import { MAX_LINE_QUANTITY } from "@scalius/shared/order-limits";
+import { layoutCurrency } from "@/lib/currency";
 import type { APIRoute } from "astro";
 import { getProductBySlug } from "@/lib/api";
 import { getLayoutData } from "@/lib/api/storefront";
@@ -264,7 +265,7 @@ async function checkQuickBuy({
       return productRedirect(slug, "product_unavailable");
     }
     setRuntimeImageCdnPolicy(layoutData?.media);
-    const currencyCode = layoutData?.currency?.code ?? "BDT";
+    const currencyCode = layoutCurrency(layoutData).code;
     const quantity = parseQuickBuyQuantity(requestedQuantity);
     if (quantity === null) {
       return productRedirect(slug, "invalid_quantity");

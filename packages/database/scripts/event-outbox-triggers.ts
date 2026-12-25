@@ -362,23 +362,7 @@ const LEGACY_EVENT_TRIGGER_SPECS: readonly EventTriggerSpec[] = [
       ["previousStatus", OLD("status")],
     ],
   },
-  // ── fulfilments, refunds, returns ─────────────────────────────────────
-  {
-    name: "order_fulfillments_created",
-    table: "order_fulfillments",
-    event: "insert",
-    when: eq(NEW("status"), text("active")),
-    topic: "order.fulfilled",
-    resourceId: NEW("order_id"),
-    facts: [
-      ["orderId", NEW("order_id")],
-      ["fulfillmentId", NEW("id")],
-      ["kind", NEW("kind")],
-      ["locationId", NEW("location_id")],
-      // Written after the fulfilment in its batch: filled by the line amendment (0172).
-      ["lines", lines("fulfillment", NEW("id"))],
-    ],
-  },
+  // ── refunds, returns ─────────────────────────────────────
   {
     name: "order_payments_refunded_insert",
     table: "order_payments",
@@ -901,7 +885,7 @@ export interface EventAmendmentSpec {
   name: string;
   table: string;
   event: "insert";
-  topics: readonly EventTopic[];
+  topics: readonly string[];
   /** The events' resource ids (any of them; the resource types are the topics'). */
   resourceIds: readonly EventExpr[];
   matchFact: string;
@@ -915,8 +899,8 @@ export const EVENT_AMENDMENT_SPECS: readonly EventAmendmentSpec[] = [
     name: "order_fulfillment_lines_facts",
     table: "order_fulfillment_lines",
     event: "insert",
-    topics: ["order.fulfilled", "fulfillment.created"],
-    resourceIds: [NEW("order_id"), NEW("fulfillment_id")],
+    topics: ["fulfillment.created"],
+    resourceIds: [NEW("fulfillment_id")],
     matchFact: "fulfillmentId",
     matchValue: NEW("fulfillment_id"),
     fact: "lines",
@@ -1036,7 +1020,6 @@ interface RenderedSpec extends Omit<EventTriggerSpec, "topic"> {
  */
 export const LINE_FACTS_MIGRATION = "0172_line_level_facts";
 export const EVENT_FACTS_ADDED_IN_0172: Readonly<Record<string, readonly string[]>> = {
-  order_fulfillments_created: ["lines"],
   fulfillments_created: ["lines"],
   fulfillments_voided: ["lines"],
 };
@@ -1092,6 +1075,39 @@ export const EVENT_WHEN_BEFORE_0254: Readonly<Record<string, EventCondition>> = 
 export const ORDER_EXPIRED_MIGRATION = "0258_order_expired";
 const INSTALLED_IN_0255: ReadonlySet<string> = new Set(ORDER_EXPIRED_EVENT_TRIGGER_SPECS.map((spec) => spec.name));
 
+/**
+ * 0263 dropped `order.fulfilled`: it wrote, on the same insert, what
+ * `fulfillment.created` says, and its name promised a whole order. The line
+ * amendment is re-created for the one topic left. The dropped trigger and the
+ * amendment's earlier form stay here: their migrations must carry them
+ * verbatim, and a schema compiled before 0263 still holds them.
+ */
+export const ONE_HANDOVER_EVENT_MIGRATION = "0264_one_handover_event";
+const INSTALLED_IN_0263: ReadonlySet<string> = new Set(["order_fulfillment_lines_facts"]);
+const ORDER_FULFILLED_BEFORE_0263: RenderedSpec = {
+  name: "order_fulfillments_created",
+  table: "order_fulfillments",
+  event: "insert",
+  when: eq(NEW("status"), text("active")),
+  topic: "order.fulfilled",
+  resourceType: "order",
+  resourceId: NEW("order_id"),
+  facts: [
+    ["orderId", NEW("order_id")],
+    ["fulfillmentId", NEW("id")],
+    ["kind", NEW("kind")],
+    ["locationId", NEW("location_id")],
+    ["lines", lines("fulfillment", NEW("id"))],
+  ],
+};
+const ORDER_FULFILLED_BEFORE_0172: RenderedSpec = {
+  ...ORDER_FULFILLED_BEFORE_0263,
+  facts: ORDER_FULFILLED_BEFORE_0263.facts.filter(([key]) => key !== "lines"),
+};
+const LINE_AMENDMENTS_BEFORE_0263: readonly EventAmendmentSpec[] = EVENT_AMENDMENT_SPECS
+  .filter((spec) => INSTALLED_IN_0263.has(spec.name))
+  .map((spec) => ({ ...spec, topics: ["order.fulfilled", ...spec.topics], resourceIds: [NEW("order_id"), ...spec.resourceIds] }));
+
 const current = (spec: EventTriggerSpec): RenderedSpec => ({ ...spec, resourceType: EVENT_TOPIC_RESOURCE[spec.topic] });
 /** A spec as the migrations before 0179 (and before 0254) installed it: with its earlier guard. */
 const before0179 = (spec: EventTriggerSpec): EventTriggerSpec => {
@@ -1115,6 +1131,7 @@ export const EVENT_TRIGGER_MIGRATIONS: Readonly<Record<string, string>> = Object
 
 /** The migration file name (without `.sql`) that installs the current trigger. */
 export function eventTriggerMigration(spec: Pick<EventTriggerSpec, "name">): string {
+  if (INSTALLED_IN_0263.has(spec.name)) return ONE_HANDOVER_EVENT_MIGRATION;
   if (INSTALLED_IN_0255.has(spec.name)) return ORDER_EXPIRED_MIGRATION;
   if (EVENT_WHEN_BEFORE_0254[spec.name]) return ORDER_PAID_MIGRATION;
   if (INSTALLED_IN_0240.has(spec.name)) return LINE_CHANGE_EVENT_MIGRATION;
@@ -1249,7 +1266,8 @@ function amendmentUpdateSql(dialect: Dialect, spec: EventAmendmentSpec): string 
   const matched = dialect === "sqlite"
     ? `json_extract(${q("data")}, ${literal(`$.${spec.matchFact}`)})`
     : `(${q("data")}::jsonb ->> ${literal(spec.matchFact)})`;
-  const resourceTypes = [...new Set(spec.topics.map((topic) => EVENT_TOPIC_RESOURCE[topic]))];
+  // A topic's prefix names its resource.
+  const resourceTypes = [...new Set(spec.topics.map((topic) => topic.split(".")[0]!))];
   return `UPDATE ${q("event_outbox")} SET ${q("data")} = ${set} WHERE ${[
     `${q("resource_type")} IN (${resourceTypes.map(literal).join(", ")})`,
     `${q("resource_id")} IN (${spec.resourceIds.map((expr) => renderExpr(dialect, expr)).join(", ")})`,
@@ -1442,7 +1460,7 @@ export function generateEventOutboxTriggers(): GeneratedEventTrigger[] {
         throw new Error(`${name}: no ${topic} trigger writes both ${spec.fact} and ${spec.matchFact}.`);
       }
     }
-    return { name, table: spec.table, topic: spec.topics[0]!, sqlite: sqliteAmendment(spec), postgres: postgresAmendment(spec) };
+    return { name, table: spec.table, topic: spec.topics[0] as EventTopic, sqlite: sqliteAmendment(spec), postgres: postgresAmendment(spec) };
   });
   return [...events, ...amendments];
 }
@@ -1475,12 +1493,21 @@ const superseded = [
     spec: current(before0179(spec)),
     demandGated: true,
   })),
+  // The trigger 0263 dropped, as 0103, 0155 and 0172 installed it.
+  { migration: "0103_order_channel_event_outbox", spec: ORDER_FULFILLED_BEFORE_0172, demandGated: false },
+  { migration: EVENT_DEMAND_MIGRATION, spec: ORDER_FULFILLED_BEFORE_0172, demandGated: true },
+  { migration: LINE_FACTS_MIGRATION, spec: ORDER_FULFILLED_BEFORE_0263, demandGated: true },
 ].map(({ migration, spec, demandGated }) => ({
   migration,
   name: eventTriggerName(spec),
   sqlite: sqliteTrigger(spec, demandGated),
   postgres: postgresTrigger(spec, demandGated),
-}));
+})).concat(LINE_AMENDMENTS_BEFORE_0263.map((spec) => ({
+  migration: LINE_FACTS_MIGRATION,
+  name: eventTriggerName(spec),
+  sqlite: sqliteAmendment(spec),
+  postgres: postgresAmendment(spec),
+})));
 
 /** The superseded SQLite statements (each ends with `;`) a migration installed. */
 export function supersededEventOutboxSqliteStatements(migration: string): string[] {

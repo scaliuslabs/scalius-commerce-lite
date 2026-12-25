@@ -12,7 +12,7 @@
 import { getActiveCheckoutLanguage, getCheckoutConfig, getCities, getLayoutData, getProductBySlug } from "@/lib/api";
 import { ENGLISH_CHECKOUT_LANGUAGE_DATA } from "@scalius/shared/checkout-language";
 import { DEFAULT_CUSTOMER_IDENTITY, checkoutContactFields } from "@scalius/shared/customer-auth-policy";
-import { DEFAULT_CURRENCY } from "@scalius/shared/currency";
+import { layoutCurrency } from "@/lib/currency";
 import { formatMoney } from "@/lib/currency";
 import { ORDER_FORM_MAX_QUANTITY, orderFormOptionName, orderFormOptions } from "@/lib/checkout/order-form";
 import { QUICK_CHECKOUT_PATH } from "@/lib/checkout/quick-checkout";
@@ -45,7 +45,7 @@ const [data, layoutData, languageResponse, checkoutConfig, citiesResponse] = awa
 ]);
 const copy = languageResponse?.languageData ?? ENGLISH_CHECKOUT_LANGUAGE_DATA;
 const fallbackWords = shopCopy((await currentRequestTheme(Astro.locals)).language).orderForm;
-const currency = { symbol: layoutData?.currency?.symbol ?? DEFAULT_CURRENCY.symbol, code: layoutData?.currency?.code ?? DEFAULT_CURRENCY.code };
+const currency = layoutCurrency(layoutData);
 const options = data ? orderFormOptions(data, currency.code) : [];
 const cod = checkoutConfig.unavailable !== true && checkoutConfig.gateways.some((gateway) => gateway.flow === "cod" || gateway.id === "cod");
 const contact = checkoutContactFields(checkoutConfig.customerIdentity ?? DEFAULT_CUSTOMER_IDENTITY);

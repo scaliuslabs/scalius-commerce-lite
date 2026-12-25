@@ -2,7 +2,6 @@ import { and, eq, gt, lt, lte, or, sql } from "drizzle-orm";
 import type { Database } from "@scalius/database/client";
 import { staffAuthAttempts as attempts } from "@scalius/database/schema";
 import { sha256Hex } from "@scalius/shared/hash";
-import { sweepExpiredRows } from "../utils/sweep-expired-rows";
 
 /**
  * Staff password and code attempts counted in the database, the store's one
@@ -45,11 +44,6 @@ export const STAFF_SIGN_IN_NETWORK_ATTEMPTS: StaffAttemptPolicy = { scope: "staf
 export const STAFF_TWO_STEP_CODE_SENDS: StaffAttemptPolicy = { scope: "staff-two-step-send", maxAttempts: 10, windowMs: WINDOW_MS };
 /** Password-reset links one email may ask for, any email alike. */
 export const STAFF_PASSWORD_RESET_REQUESTS: StaffAttemptPolicy = { scope: "staff-password-reset", maxAttempts: 5, windowMs: WINDOW_MS };
-/** The sweep keeps every window until the longest one has lapsed (a shorter one is already refused nothing). */
-const LONGEST_WINDOW_MS = Math.max(
-  ...[STAFF_PROOF_ATTEMPTS, STAFF_SIGN_IN_ATTEMPTS, STAFF_SIGN_IN_NETWORK_ATTEMPTS, STAFF_TWO_STEP_CODE_SENDS, STAFF_PASSWORD_RESET_REQUESTS]
-    .map((policy) => policy.windowMs),
-);
 
 /** One reserved attempt: refused (with the honest wait) or held until `refund`. */
 export interface StaffAttempt {
@@ -113,27 +107,6 @@ export async function reserveStaffAttempt(
 
 function waitUntil(startedAt: number, policy: StaffAttemptPolicy, nowMs: number): number {
   return Math.max(1, Math.ceil((startedAt + policy.windowMs - nowMs) / 1000));
-}
-
-export interface SweepExpiredStaffAttemptsResult {
-  scanned: number;
-  deleted: number;
-  limit: number;
-  hasMore: boolean;
-}
-
-/**
- * Deletes lapsed attempt windows in bounded batches: every row whose window
- * started before the longest window, by `staff_auth_attempts_window_idx`, so
- * live windows (an email spray leaves many) are never walked.
- */
-export async function sweepExpiredStaffAttempts(
-  db: Database,
-  nowMs = Date.now(),
-  options: { limit?: number } = {},
-): Promise<SweepExpiredStaffAttemptsResult> {
-  const limit = Math.max(1, Math.min(options.limit ?? 200, 500));
-  return sweepExpiredRows(db, attempts, attempts.key, lte(attempts.windowStartedAt, nowMs - LONGEST_WINDOW_MS), limit);
 }
 
 /** For tests and reports: the subject's live count in its window, 0 when none. */

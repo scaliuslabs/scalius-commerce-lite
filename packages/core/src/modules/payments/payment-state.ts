@@ -210,36 +210,29 @@ export function refundClosesOrder(
 }
 
 /**
- * Money the order does not cost: it was paid more than its total asks (an
- * edit lowered it, a payment came twice), less what already went back for
- * that and what a bank gave the buyer. Refunds for returned goods or as
- * goodwill never lower it: they were for something else. Never more than the
- * store still holds.
- */
-export function overpaidMinor(totalAmountMinor: number, ledger: PaymentLedgerTotals): number {
-  const keptMinor = ledger.receivedMinor - ledger.withdrawnMinor;
-  return Math.max(0, Math.min(keptMinor - ledger.notForgivenMinor - totalAmountMinor, keptMinor - ledger.returnedMinor));
-}
-
-/**
  * How much of a refund being claimed forgives nothing, decided once and kept
  * with it, as if the order goes on (one that gives everything back ends it by
- * itself, `deriveOrderPaymentState`): all of it while the buyer still owes
- * (part of a deposit or of a part-paid invoice goes back, and is owed again),
- * else the money the order does not cost. A refund that names goods is for
- * them and forgives everything; so does goodwill while the buyer still owes: a
- * gift is never asked back.
+ * itself, `deriveOrderPaymentState`).
+ *
+ * A refund is for the goods it names; one that names none is for the goods
+ * that came back and are not paid for yet (`owedForGoodsMinor`). What it gives
+ * beyond them first returns what the order does not cost (`beyondMinor`). While
+ * the buyer still owes, one that names nothing gives back part of a deposit or
+ * of a part-paid invoice, which is owed again. Neither lets the buyer off, the
+ * rest does. Goodwill is for no goods, and is never asked back.
  */
 export function notForgivenOf(input: {
   amountMinor: number;
-  totalAmountMinor: number;
-  deferred: boolean;
-  ledger: PaymentLedgerTotals;
-  namesGoods: boolean;
+  balanceDueMinor: number;
+  /** What the store owes for returned goods, and was paid beyond the total, before this refund (order-kernel/return-owed.ts). */
+  owedForGoodsMinor: number;
+  beyondMinor: number;
+  /** What the units it names are worth; null when it names none. */
+  namedValueMinor: number | null;
   goodwill: boolean;
 }): number {
-  if (input.namesGoods) return 0;
-  const { balanceDueMinor } = deriveOrderPaymentState(input);
-  if (balanceDueMinor > 0) return input.goodwill ? 0 : input.amountMinor;
-  return Math.min(input.amountMinor, overpaidMinor(input.totalAmountMinor, input.ledger));
+  const { amountMinor, namedValueMinor, goodwill } = input;
+  const restMinor = Math.max(0, amountMinor - (goodwill ? 0 : namedValueMinor ?? input.owedForGoodsMinor));
+  if (input.balanceDueMinor > 0) return goodwill || namedValueMinor !== null ? 0 : restMinor;
+  return Math.min(restMinor, input.beyondMinor);
 }

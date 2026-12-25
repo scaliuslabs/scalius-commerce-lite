@@ -1,5 +1,5 @@
 // The store's country: the backup market's country (the one the store setup
-// step chose; the first, sorted, when the backup market sells to several).
+// step chose; `homeCountry` of them when the backup market sells to several).
 // Formatting and the merchant calendar's week start follow it (CLDR), so the
 // dashboard's store defaults and the analytics context read it. A phone number
 // typed without its country code is read in the main market's country only when
@@ -10,10 +10,11 @@ import type { Database } from "@scalius/database/client";
 import { BACKUP_MARKET_ID, marketCountries } from "@scalius/database/schema";
 import { parseContactPhone, phoneNamesItsCountry } from "@scalius/shared/customer-utils";
 import { normalizeMarketCountry } from "@scalius/shared/markets";
+import { DELIVERY_HIERARCHY_COUNTRY, homeCountry } from "@scalius/shared/place-fields";
 
-/** The store's country as one scalar a statement a read already runs can carry; NULL before it has one. */
+/** The store's country (`homeCountry` in SQL) as one scalar a statement a read already runs can carry; NULL before it has one. */
 export function storeCountrySql(): SQL<string | null> {
-    return sql<string | null>`(SELECT min(store_country.country_code) FROM market_countries AS store_country
+    return sql<string | null>`(SELECT coalesce(min(CASE WHEN store_country.country_code = ${sql.raw(`'${DELIVERY_HIERARCHY_COUNTRY}'`)} THEN store_country.country_code END), min(store_country.country_code)) FROM market_countries AS store_country
         WHERE store_country.market_id = ${sql.raw(`'${BACKUP_MARKET_ID}'`)})`;
 }
 
@@ -33,7 +34,7 @@ export async function readPhoneCountry(db: Database): Promise<string | null> {
     return rows[0]?.countryCode ?? null;
 }
 
-/** The countries the main market sells to, sorted: the first is the store's country, an only one its phones' (`phoneCountrySql`). */
+/** The countries the main market sells to, sorted: `homeCountry` of them is the store's, an only one its phones' (`phoneCountrySql`). */
 export async function readMainMarketCountries(db: Database): Promise<string[]> {
     const rows = await db.select({ countryCode: marketCountries.countryCode }).from(marketCountries)
         .where(eq(marketCountries.marketId, BACKUP_MARKET_ID)).orderBy(marketCountries.countryCode);
@@ -42,8 +43,7 @@ export async function readMainMarketCountries(db: Database): Promise<string[]> {
 
 /** The store's ISO 3166-1 alpha-2 country, or null before it has one. */
 export async function readStoreCountry(db: Database): Promise<string | null> {
-    const rows = await db.select({ countryCode: storeCountrySql() }).from(sql`(SELECT 1 AS one) AS store_country_row`);
-    return rows[0]?.countryCode ?? null;
+    return homeCountry(await readMainMarketCountries(db));
 }
 
 /**

@@ -25,6 +25,7 @@ import {
   type EventTopic,
   type EventTopicFilter,
 } from "@scalius/shared/events";
+import { goneEventSentence, isGoneEvent, type GoneEvent } from "@scalius/shared/gone";
 import { checkOutboundUrl, describeOutboundUrlIssue } from "@scalius/shared/outbound-url";
 import { eventFilterCovered, isPluginHostAllowed } from "@scalius/shared/plugins/manifest";
 import {
@@ -106,6 +107,8 @@ export interface WebhookSubscriptionView {
   id: string;
   url: string;
   topics: EventTopicFilter[];
+  /** Topics it lists that left the platform (`@scalius/shared/gone`): they never come. */
+  goneTopics: GoneEvent[];
   apiVersion: string;
   /** The protected customer data its deliveries include (`name`, `email`, `phone`, `address`). */
   customerData: ProtectedCustomerData[];
@@ -125,19 +128,22 @@ export interface WebhookSubscriptionView {
   updatedAt: number;
 }
 
-/**
- * A stored topic list, normalized. A topic the catalogue no longer has (one
- * the platform removed, such as the reserved privacy-request names) is
- * dropped on its own and the others keep delivering; a write still refuses
- * an unknown topic (`validateWebhookTopics`).
- */
-export function parseStoredTopicFilters(value: string): EventTopicFilter[] {
+function storedTopics(value: string): unknown[] {
   try {
     const parsed = JSON.parse(value) as unknown;
-    return Array.isArray(parsed) ? normalizeEventTopicFilters(parsed.filter(isEventTopicFilter)) ?? [] : [];
+    return Array.isArray(parsed) ? parsed : [];
   } catch {
     return [];
   }
+}
+
+/**
+ * A stored topic list, normalized. A topic that left the platform is dropped
+ * on its own and the others keep delivering; a write naming one is refused
+ * (`validateWebhookTopics`).
+ */
+export function parseStoredTopicFilters(value: string): EventTopicFilter[] {
+  return normalizeEventTopicFilters(storedTopics(value).filter(isEventTopicFilter)) ?? [];
 }
 
 /** A stored category list, catalog order; anything unreadable reads as none (fail closed). */
@@ -163,6 +169,7 @@ export function toWebhookSubscriptionView(row: WebhookSubscription): WebhookSubs
     id: row.id,
     url: row.url,
     topics: parseStoredTopicFilters(row.topics),
+    goneTopics: storedTopics(row.topics).filter(isGoneEvent),
     apiVersion: row.apiVersion,
     customerData: parseStoredCustomerData(row.customerData),
     description: row.description,
@@ -228,6 +235,8 @@ export function validateWebhookUrl(value: unknown): string {
 }
 
 export function validateWebhookTopics(values: unknown): EventTopicFilter[] {
+  const gone = Array.isArray(values) ? values.find(isGoneEvent) : undefined;
+  if (gone) throw new ValidationError(goneEventSentence(gone), { field: "topics" });
   const normalized = Array.isArray(values) ? normalizeEventTopicFilters(values) : null;
   if (!normalized || normalized.length === 0) {
     throw new ValidationError("Choose at least one event from the catalog.", { field: "topics" });

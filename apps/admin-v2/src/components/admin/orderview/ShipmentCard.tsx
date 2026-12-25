@@ -1,4 +1,5 @@
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
+import { addressCountry } from "@scalius/shared/place-fields";
 import { Link } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Button } from "~/components/ui/button";
@@ -382,7 +383,7 @@ export function BookCourier({ order, focusRequest, guard }: {
   const leftOut = elsewhere.length > 0 ? (
     <p className="text-muted-foreground">
       {t("shipments.couriersElsewhere", {
-        country: countryName(order.shippingCountryCode || "BD"),
+        country: countryName(addressCountry(order.shippingCountryCode)),
         couriers: elsewhere.map((provider) => provider.name).join(", "),
       })}
     </p>

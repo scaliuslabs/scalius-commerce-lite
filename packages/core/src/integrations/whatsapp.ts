@@ -222,10 +222,11 @@ function parseWhatsAppResponse(responseText: string): WhatsAppMessageResponse | 
 /**
  * Graph error codes that mean Meta took nothing: 4 (API too many calls),
  * 80007 (rate limit issues), 130429 (Cloud API throughput reached), 131056
- * (pair rate limit) and 131016 (service unavailable). They usually arrive as
- * HTTP 400.
+ * (pair rate limit), 131048 (the number may send few messages for a while),
+ * 131016 and 133004 (service unavailable) and 131057 (the account is under
+ * maintenance). They usually arrive as HTTP 400.
  */
-const NOT_PROCESSED_GRAPH_CODES = new Set([4, 80007, 130429, 131056, 131016]);
+const NOT_PROCESSED_GRAPH_CODES = new Set([4, 80007, 130429, 131016, 131048, 131056, 131057, 133004]);
 
 /**
  * Graph error codes about the store's own token, permission, account or

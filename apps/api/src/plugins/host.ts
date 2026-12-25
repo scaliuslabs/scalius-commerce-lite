@@ -26,6 +26,7 @@ import {
   type PluginInstallation,
   type PluginLogInput,
 } from "@scalius/core/modules/plugins";
+import { isGoneEvent } from "@scalius/shared/gone";
 import { storeLimits } from "@scalius/shared/capacity";
 import { isWithinRateLimit } from "../utils/rate-limit";
 import { readStoreNameAndLanguage } from "@scalius/core/modules/notifications";
@@ -415,7 +416,11 @@ export class PluginHost {
         store: store ?? { name: "", url: null, currency: "", decimalPlaces: 0, timezone: storeTimeZoneOf(this.env), locale: "en" },
         settings: settings.values,
         objects: Object.keys(installation.manifest.objects),
-        inventory: pluginHandlerInventory(installation.manifest, installation.declaredManifest),
+        // The handler of an event that is gone stays listed: what a release is handed does not move when the platform stops sending one.
+        inventory: pluginHandlerInventory({
+          ...installation.manifest,
+          events: installation.declaredManifest.events.filter((name) => installation.manifest.events.includes(name) || isGoneEvent(name)),
+        }, installation.declaredManifest),
         features: installation.features,
       },
       secrets,

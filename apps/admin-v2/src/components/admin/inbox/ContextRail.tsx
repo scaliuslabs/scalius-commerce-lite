@@ -1,4 +1,5 @@
 import { formatOrderNumber } from "~/lib/order-number";
+import { useCurrency } from "~/hooks/use-currency";
 import { useQuery } from "@tanstack/react-query";
 import { getApiV1AdminConversationsByIdContext } from "@scalius/api-client/sdk";
 import { PERMISSIONS } from "@scalius/core/auth/rbac/permissions";
@@ -37,7 +38,7 @@ export function ContextRail({ thread, className }: { thread: StaffThread; classN
   const orders = canViewOrders ? context.data?.recentOrders : null;
   const cart = context.data?.cartShare;
   const order = canViewOrders ? thread.order : null;
-  const currency = order?.currencyCode ?? "BDT";
+  const shop = useCurrency();
 
   return (
     <aside aria-label={t("rail")} className={cn("flex flex-col divide-y overflow-y-auto", className)}>
@@ -76,7 +77,7 @@ export function ContextRail({ thread, className }: { thread: StaffThread; classN
             <Badge variant={statusBadgeVariant(order.status, "order")}>{orderStatusLabel(o, order.status)}</Badge>
           </div>
           <p className="tabular-nums">
-            {formatSavedMinorAmount(order.totalAmountMinor, { currencyCode: currency, decimalPlaces: getDecimalPlaces(currency) })}
+            {formatSavedMinorAmount(order.totalAmountMinor, { currencyCode: order.currencyCode ?? shop.code, decimalPlaces: getDecimalPlaces(order.currencyCode ?? shop.code) })}
           </p>
           {order.createdAt ? <p className="text-body text-muted-foreground">{t("placedOn", { date: formatOrderDate(order.createdAt) ?? "" })}</p> : null}
           <Link to="/admin/orders/$orderId" params={{ orderId: order.id }} className="inline-flex min-h-11 min-w-6 items-center text-body text-link hover:underline sm:pointer-fine:min-h-6">

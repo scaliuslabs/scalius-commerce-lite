@@ -19,7 +19,7 @@ import AppComponent from "./AppComponent.astro";
 import { appMarkup, appSlotComponents, requestExtensions, type AppMarkup } from "@/lib/extensions";
 import { sectionObjectsOf } from "@/lib/extensions/data";
 import { getLayoutData } from "@/lib/api/storefront";
-import { DEFAULT_CURRENCY } from "@scalius/shared/currency";
+import { layoutCurrency } from "@/lib/currency";
 
 type SlotData = StorefrontProductPage | StorefrontProductCardData;
 
@@ -40,7 +40,8 @@ if (components.length > 0) {
   const unit = needsData ? await data?.() : undefined;
   // A product component's object records carry money as the page shows it.
   const layoutData = product && components.some((component) => component.objects) ? await getLayoutData() : null;
-  const money = { currencyCode: layoutData?.currency?.code ?? DEFAULT_CURRENCY.code, currencySymbol: layoutData?.currency?.symbol ?? DEFAULT_CURRENCY.symbol };
+  const { code: currencyCode, symbol: currencySymbol } = layoutCurrency(layoutData);
+  const money = { currencyCode, currencySymbol };
   if (!needsData || unit) {
     const rendered = await Promise.all(components.map(async (component) => {
       const base = { kind: "component", type: component.type, target: name, settings: component.settings };

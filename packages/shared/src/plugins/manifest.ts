@@ -8,7 +8,7 @@
 import { z } from "zod";
 import { LANGUAGE_TAG } from "./reader-text-schema";
 import { CUSTOM_FIELD_TYPES, isCustomFieldKey, isCustomFieldObjectTarget } from "../custom-fields";
-import { isEventTopicFilter, topicMatchesAnyFilter, type EventTopic, type EventTopicFilter } from "../events";
+import { topicMatchesAnyFilter, type EventTopic, type EventTopicFilter } from "../events";
 import { SCALIUS_PLATFORM_VERSION, SUPPORTED_PLUGIN_API_VERSIONS } from "./api-version";
 import { parsePluginCronSchedule } from "./cron";
 import { PLUGIN_JOBS_MAX } from "./jobs";
@@ -35,6 +35,7 @@ import { nameKnownKeys } from "./unknown-keys";
 import { comparePluginVersions } from "./versions";
 import {
   PLUGIN_FEATURES_MAX,
+  declaredEventSchema,
   pluginFeatureOwners,
   pluginFeatureIssues,
   pluginFeatureSchema,
@@ -702,7 +703,7 @@ export const pluginManifestSchema = z.object({
   /** Outbound hosts for `ctx.http.fetch` (none means no network). */
   allowedHosts: z.array(z.string().toLowerCase().regex(PLUGIN_HOST_PATTERN)).max(20).default([]),
 
-  events: z.array(z.string().refine(isEventTopicFilter, "Unknown event topic.")).max(40).default([])
+  events: z.array(declaredEventSchema).max(40).default([])
     .transform((topics) => topics as EventTopicFilter[]),
   functions: z.array(z.object({
     point: z.enum(PLUGIN_FUNCTION_POINTS),

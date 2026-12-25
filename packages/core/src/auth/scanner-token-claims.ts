@@ -1,4 +1,3 @@
-import { sweepExpiredRows } from "../utils/sweep-expired-rows";
 import type { Database } from "@scalius/database/client";
 import { scannerTokenClaims } from "@scalius/database/schema";
 import {
@@ -6,7 +5,7 @@ import {
   SCANNER_TOKEN_TTL_SECONDS,
 } from "@scalius/shared/scanner-auth";
 import { sha256Hex } from "@scalius/shared/hash";
-import { and, eq, gt, isNotNull, isNull, lte, or } from "drizzle-orm";
+import { and, eq, gt, isNull } from "drizzle-orm";
 import { ConflictError, UnauthorizedError } from "../errors";
 import { liveStaffSql } from "./rbac/helpers";
 
@@ -29,13 +28,6 @@ export interface ConsumedScannerTokenClaim {
   tokenHash: string;
   adminId: string;
   adminName: string;
-}
-
-export interface ScannerTokenCleanupResult {
-  scanned: number;
-  deleted: number;
-  limit: number;
-  hasMore: boolean;
 }
 
 export async function createScannerTokenClaim(
@@ -133,28 +125,6 @@ export async function readScannerSession(
       .returning(session)
     : await db.select(session).from(scannerTokenClaims).where(live).limit(1);
   return rows[0] ?? null;
-}
-
-export async function cleanupExpiredScannerTokenClaims(
-  db: Database,
-  options: { nowSeconds?: number; limit?: number } = {},
-): Promise<ScannerTokenCleanupResult> {
-  const nowSeconds = options.nowSeconds ?? toUnixSeconds(Date.now());
-  const limit = Math.max(1, Math.min(options.limit ?? 200, 500));
-  const expired = or(
-    and(
-      isNull(scannerTokenClaims.consumedAt),
-      lte(scannerTokenClaims.expiresAt, nowSeconds),
-    ),
-    and(
-      isNotNull(scannerTokenClaims.consumedAt),
-      or(
-        isNull(scannerTokenClaims.sessionExpiresAt),
-        lte(scannerTokenClaims.sessionExpiresAt, nowSeconds),
-      ),
-    ),
-  );
-  return sweepExpiredRows(db, scannerTokenClaims, scannerTokenClaims.tokenHash, expired, limit);
 }
 
 function toUnixSeconds(timestampMs: number): number {

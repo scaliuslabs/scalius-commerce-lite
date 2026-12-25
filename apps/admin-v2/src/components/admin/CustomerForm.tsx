@@ -1,4 +1,5 @@
 import { presenceKey } from "~/lib/realtime/store";
+import { getStoreRegion } from "~/lib/store-time-zone";
 import { lazy, Suspense, useState } from "react";
 import { Lock } from "lucide-react";
 import { useQueryClient } from "@tanstack/react-query";
@@ -197,7 +198,7 @@ export function CustomerForm({ defaultValues, isEdit = false, record }: Customer
   const savedPhone = defaultValues?.phone;
   const address = useWatch({ control: form.control, name: "address" });
   const skipAddressValidation = useWatch({ control: form.control, name: "skipAddressValidation" }) ?? false;
-  const addressErrors = useAddressErrors(addressProblems, address?.countryCode ?? "BD");
+  const addressErrors = useAddressErrors(addressProblems, address?.countryCode ?? getStoreRegion());
 
   const { isSubmitting, handleSubmit: submitEntity } = useEntityFormSubmit<CustomerFormValues>({
     isEdit,

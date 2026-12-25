@@ -1,4 +1,6 @@
 import React from "react";
+import { getStoreRegion } from "~/lib/store-time-zone";
+import { addressCountry } from "@scalius/shared/place-fields";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useWatch } from "react-hook-form";
 import { ADMIN_PERMISSIONS } from "@/lib/admin-permissions";
@@ -42,10 +44,10 @@ export const ORDER_ADDRESS_IDS = {
   area: "order-area",
 } as const;
 
-const ADDRESS_START: Partial<OrderFormInput> = {
-  shippingCountryCode: "BD", shippingAddress: "", shippingAddressLine2: "", shippingDependentLocality: "", shippingLocality: "",
+const addressStart = (): Partial<OrderFormInput> => ({
+  shippingCountryCode: getStoreRegion(), shippingAddress: "", shippingAddressLine2: "", shippingDependentLocality: "", shippingLocality: "",
   shippingAdminArea: "", shippingPostalCode: "", shippingCompany: "", city: "", zone: "", area: null, cityName: "", zoneName: "", areaName: null,
-};
+});
 
 /**
  * New orders only: once the phone is a complete number, finds the saved
@@ -89,7 +91,7 @@ function useReturningCustomer() {
     const fill = customerFill(customer, {
       customerName: values.customerName ?? "",
       customerEmail: values.customerEmail ?? null,
-      shippingCountryCode: values.shippingCountryCode ?? "BD",
+      shippingCountryCode: values.shippingCountryCode ?? getStoreRegion(),
       shippingAddress: values.shippingAddress ?? "",
       city: values.city ?? "",
       zone: values.zone ?? "",
@@ -135,7 +137,7 @@ function useReturningCustomer() {
     chosen.current = picked;
     const set = { shouldDirty: true, shouldValidate: form.formState.isSubmitted };
     // Another customer's address never stays on this one's order.
-    for (const [name, value] of Object.entries(ADDRESS_START)) form.setValue(name as keyof OrderFormInput, value as never, set);
+    for (const [name, value] of Object.entries(addressStart())) form.setValue(name as keyof OrderFormInput, value as never, set);
     form.setValue("customerName", savedCustomerName(picked), set);
     form.setValue("customerEmail", picked.email, set);
     form.setValue("customerPhone", picked.phone ? normalizeAdminPhone(picked.phone) : "", set);
@@ -215,7 +217,7 @@ function OrderAddressFields() {
   });
   const [countryCode, line1, line2, dependentLocality, locality, adminArea, postalCode, company, city, zone, area, cityName, zoneName, areaName] = values;
   const draft: AddressDraft = {
-    countryCode: countryCode || "BD",
+    countryCode: addressCountry(countryCode),
     name: "",
     company: company ?? "",
     line1: line1 ?? "",

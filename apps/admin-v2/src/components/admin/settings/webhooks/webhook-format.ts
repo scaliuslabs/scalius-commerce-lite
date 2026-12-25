@@ -1,4 +1,5 @@
 import { isEventTopicFilter } from "@scalius/shared/event-topics";
+import { GONE_EVENTS, isGoneEvent } from "@scalius/shared/gone";
 import type { BadgeVariant } from "~/components/ui/badge";
 import { formatDateTime, formatNumber, translate } from "~/i18n";
 import { webhookTopicMessages, webhooksMessages } from "~/i18n/settings-webhooks";
@@ -7,6 +8,14 @@ import type { WebhookDeliveryStatus, WebhookSubscription } from "~/lib/api-query
 /** A topic filter in plain words; an unknown one (a newer API) as sent. */
 export function topicLabel(topic: string): string {
   return isEventTopicFilter(topic) ? translate(webhookTopicMessages, topic) : topic;
+}
+
+/** That a topic a webhook lists is no longer sent, and which to choose instead. */
+export function goneTopicText(event: string): string {
+  const instead = isGoneEvent(event) ? GONE_EVENTS[event] : null;
+  return instead
+    ? translate(webhooksMessages, "goneTopicInstead", { event, instead: topicLabel(instead) })
+    : translate(webhooksMessages, "goneTopic", { event });
 }
 
 /**

@@ -14,7 +14,7 @@ import { EMPTY_HOMEPAGE_SECTION_DATA } from "@/lib/homepage-sections";
 import { buildDeliveryFacts } from "@/lib/delivery-facts";
 import { pageMoney } from "@/lib/currency";
 import { buildAbsoluteStorefrontSeoUrl } from "@/lib/seo-base-url";
-import { DEFAULT_CURRENCY } from "@scalius/shared/currency";
+import { layoutCurrency } from "@/lib/currency";
 import { homeSectionsShowDeliveryFacts, storefrontLandingSlugSchema } from "@scalius/shared/storefront-theme";
 import { storefrontDataUnavailableResponse } from "@/lib/storefront-unavailable-response";
 
@@ -39,7 +39,7 @@ if (data === null) return storefrontDataUnavailableResponse();
 if (data.bindingObjects) applyRequestThemeBindings(requestTheme, { objects: data.bindingObjects, mediaIds: new Set(data.media.map((asset) => asset.id)) });
 landing = requestTheme.resolved.pages.landing[slug]!;
 const sections = landing.sections;
-const currency = layoutData.currency ?? DEFAULT_CURRENCY;
+const currency = layoutCurrency(layoutData);
 const [shippingMethods, checkoutConfig] = await Promise.all([shippingPromise, checkoutPromise]);
 if (requestTheme.preview && homeSectionsShowDeliveryFacts(sections) && (shippingMethods === null || isCheckoutConfigReadFailure(checkoutConfig))) {
   return storefrontDataUnavailableResponse();

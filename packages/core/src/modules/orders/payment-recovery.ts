@@ -1,4 +1,3 @@
-import { sweepExpiredRows } from "../../utils/sweep-expired-rows";
 import { and, desc, eq, gt, isNull, lte, ne, or, sql, type SQL } from "drizzle-orm";
 import { startsWithText } from "../../utils/text-match";
 import type { Database } from "@scalius/database/client";
@@ -72,13 +71,6 @@ export interface VerifyOrderPaymentRecoveryOtpResult {
     expiresAt: number;
     /** The order's own payment method. */
     gateway: string;
-}
-
-export interface CleanupExpiredOrderPaymentRecoveryChallengesResult {
-    scanned: number;
-    deleted: number;
-    limit: number;
-    hasMore: boolean;
 }
 
 type RecoveryOrderContact = {
@@ -230,23 +222,6 @@ export async function consumeLatestOrderOtpChallenge(
         .returning({ codeHash: orderPaymentRecoveryChallenges.codeHash });
     if (!challenge || checked?.codeHash !== codeHash) throw codeRefused();
     return challenge.orderId;
-}
-
-export async function cleanupExpiredOrderPaymentRecoveryChallenges(
-    db: Database,
-    nowSeconds = currentUnixSeconds(),
-    options: { limit?: number } = {},
-): Promise<CleanupExpiredOrderPaymentRecoveryChallengesResult> {
-    const limit = Math.max(1, Math.min(options.limit ?? 200, 500));
-    const staleTerminalCutoff = nowSeconds - 60 * 60;
-    const expired = or(
-        lte(orderPaymentRecoveryChallenges.expiresAt, nowSeconds),
-        and(
-            ne(orderPaymentRecoveryChallenges.status, "pending"),
-            lte(orderPaymentRecoveryChallenges.updatedAt, staleTerminalCutoff),
-        ),
-    );
-    return sweepExpiredRows(db, orderPaymentRecoveryChallenges, orderPaymentRecoveryChallenges.challengeKey, expired, limit);
 }
 
 /** The saved contact of an order that can still be paid; null for any other. */
