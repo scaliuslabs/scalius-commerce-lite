@@ -3,6 +3,7 @@
 // contract generator writes them here by path (routes.gen.ts), so the admin
 // boundary, the dashboard's page tests and the agent contract read one answer.
 
+import { trimTrailingCharacter } from "@scalius/shared/text-scan";
 import { MethodNotAllowedError, NotFoundError } from "../../../errors";
 import { PERMISSIONS } from "../permissions";
 import { ROUTE_PERMISSIONS } from "./routes.gen";
@@ -26,13 +27,13 @@ interface RouteNode {
   rules?: RoutePermissionTable[string];
 }
 
-let table: RouteNode | undefined;
+/** Filled by the first lookup, so an isolate that never asks builds nothing. */
+const TABLE: RouteNode = { literals: new Map() };
 
 function routeTable(): RouteNode {
-  if (table) return table;
-  table = { literals: new Map() };
+  if (TABLE.literals.size > 0) return TABLE;
   for (const [template, rules] of Object.entries(ROUTE_PERMISSIONS)) {
-    let node = table;
+    let node = TABLE;
     for (const segment of template.split("/").slice(1)) {
       let next = segment === "*" ? node.parameter : node.literals.get(segment);
       if (!next) {
@@ -44,7 +45,7 @@ function routeTable(): RouteNode {
     }
     node.rules = rules;
   }
-  return table;
+  return TABLE;
 }
 
 /** The rule of the most specific route taking this path and method: at each segment a literal wins over a parameter. */
@@ -60,7 +61,7 @@ function find(node: RouteNode, segments: readonly string[], index: number, metho
 }
 
 export function getRoutePermission(pathname: string, method: HttpMethod): RoutePermission | null {
-  const path = `/${pathname.replace(/^\//, "").replace(/\/+$/, "")}`;
+  const path = `/${trimTrailingCharacter(pathname.replace(/^\//, ""), "/")}`;
   if (APP_ADMIN_ROUTE.test(path)) return HTTP_METHODS.includes(method) ? (method === "GET" ? APP_ADMIN_READ : APP_ADMIN_WRITE) : null;
   return find(routeTable(), path.split("/").slice(1), 0, method);
 }
