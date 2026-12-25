@@ -62,7 +62,7 @@ export function isOperationAvailableToPlugins(operation: AgentOperationPolicy): 
   if (operation.stability === "internal") return false;
   if (operation.surface !== "dashboard" || operation.exposure !== "execute") return false;
   if (!operation.pathTemplate.startsWith("/api/v1/admin/")) return false;
-  if (!operation.principals.includes("admin")) return false;
+  if (!operation.principals.includes("admin") && !operation.principals.includes("app")) return false;
   if (operation.transport !== "json" || operation.artifactOutput || operation.continuationOutput || operation.requiredClientAction) return false;
   if (operation.risk === "security" || operation.sensitiveOutput || operation.oneTimeSecretOutput) return false;
   const permissions = rbacPermissions(operation.rbac);

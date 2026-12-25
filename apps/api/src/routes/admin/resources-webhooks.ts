@@ -119,6 +119,7 @@ app.openapi(createRoute({
   // apps only (write_webhooks), within their approved hosts, topics and
   // customer data. Create returns the signing secret to the app once and
   // never replays it.
+  agent: { principals: ["app"] },
   when: "Use when an app checks which webhook endpoints it has and whether they are failing.",
   method: "get",
   path: "/webhook-subscriptions",
@@ -151,7 +152,7 @@ app.openapi(createRoute({
 app.openapi(createRoute({
   operationId: "dashboard.resources.webhook_subscriptions.create",
   permission: PERMISSIONS.WEBHOOKS_MANAGE,
-  agent: { impact: "security", batch: "forbidden", limits: { request: 16_384, response: 16_384 } },
+  agent: { principals: ["app"], impact: "security", batch: "forbidden", limits: { request: 16_384, response: 16_384 } },
   when: "Use when an app subscribes its own endpoint to store events (order, product, inventory topics); returns the signing secret once.",
   method: "post",
   path: "/webhook-subscriptions",
@@ -185,7 +186,7 @@ app.openapi(createRoute({
 app.openapi(createRoute({
   operationId: "dashboard.resources.webhook_subscriptions.update",
   permission: PERMISSIONS.WEBHOOKS_MANAGE,
-  agent: { impact: "security", revision: "required", batch: "forbidden", limits: { request: 16_384, response: 16_384 } },
+  agent: { principals: ["app"], impact: "security", revision: "required", batch: "forbidden", limits: { request: 16_384, response: 16_384 } },
   when: "Use when an app changes, pauses or turns back on one of its own webhook endpoints.",
   method: "patch",
   path: "/webhook-subscriptions/{id}",
@@ -214,7 +215,7 @@ app.openapi(createRoute({
 app.openapi(createRoute({
   operationId: "dashboard.resources.webhook_subscriptions.delete",
   permission: PERMISSIONS.WEBHOOKS_MANAGE,
-  agent: { risk: "destructive", revision: "required", batch: "forbidden" },
+  agent: { principals: ["app"], risk: "destructive", revision: "required", batch: "forbidden" },
   when: "Use when an app removes one of its own webhook endpoints.",
   method: "delete",
   path: "/webhook-subscriptions/{id}",

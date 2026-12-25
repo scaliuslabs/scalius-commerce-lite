@@ -105,6 +105,7 @@ function continuationOutput(id: string, value: unknown): AgentContinuationOutput
 function runnableMetadata(id: string, value: unknown): AgentMetadata | undefined {
   const metadata = agentMetadata(value);
   if (metadata?.exposure !== "execute" && metadata?.exposure !== "continuation") return undefined;
+  if (metadata.principals?.includes("app")) return undefined; // Only an app may call it.
   if (isObjectOperationId(id) && (metadata.surface !== "dashboard" || metadata.principals?.length !== 1 || metadata.principals[0] !== "admin")) {
     throw new CliError(8, "invalid_openapi", `Object operation '${id}' must be dashboard/admin only.`);
   }

@@ -42,6 +42,7 @@ export type AgentOperationPrincipal =
   | "admin"
   | "visitor"
   | "customer"
+  | "app"
   | "internal";
 export type AgentOperationRisk =
   | "read"
@@ -261,6 +262,7 @@ const AGENT_OPERATION_PRINCIPALS = new Set<AgentOperationPrincipal>([
   "admin",
   "visitor",
   "customer",
+  "app",
   "internal",
 ]);
 const AGENT_OPERATION_RISKS = new Set<AgentOperationRisk>([
@@ -1166,7 +1168,7 @@ export function buildAgentOperationManifest(
         metadata.surface === "dashboard" &&
         (
           metadata.principals.length !== 1 ||
-          metadata.principals[0] !== "admin" ||
+          !["admin", "app"].includes(metadata.principals[0] ?? "") ||
           ["public", "agentGrant", "unmapped"].includes(rbac.type)
         )
       ) {

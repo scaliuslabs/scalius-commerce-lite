@@ -551,7 +551,7 @@ app.openapi(createRoute({
   // An app releases its own hold (staff are refused: app_principal_required)
   // under the order's required revision; a repeat answers the released hold
   // (`replayed`).
-  agent: { revision: "required", batch: "forbidden" },
+  agent: { principals: ["app"], revision: "required", batch: "forbidden" },
   when: "Use when an app approves an order it held for review (a company manager said yes) and releases its own hold.",
   method: "post",
   path: "/orders/{id}/release-hold",
