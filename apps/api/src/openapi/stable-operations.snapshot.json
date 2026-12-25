@@ -23368,7 +23368,7 @@
           },
           "minItems": 1,
           "maxItems": 99,
-          "description": "Which order lines (and how many units of each) the refund is for; each at most its quantity less what earlier refunds named. They set no amount. They say what the refund's documents show, not what the order owes: money for units that have not come back settles no returned goods, any other refund does unless it is marked `goodwill`."
+          "description": "Which order lines (and how many units of each) the refund is for; each at most its quantity less what earlier refunds took off the order. They set no amount. Units not sent yet stay in the store when the refund gives back what they cost the buyer; when it gives less it only lowers their price, and they are still sent. They say what the refund's documents show, not what the order owes: money for units that have not come back settles no returned goods, any other refund does unless it is marked `goodwill`."
          },
          "goodwill": {
           "type": "boolean",
@@ -40884,6 +40884,9 @@
       "original",
       "store_credit"
      ]
+    },
+    "priceReduction": {
+     "type": "boolean"
     },
     "lines": {
      "type": "array",

@@ -17,7 +17,7 @@ import {
   ServiceUnavailableError,
   ValidationError,
 } from "@scalius/core/errors";
-import { foldBuyerOrderLines, unitsKeptBackSql, unitsLeftSql } from "../../order-kernel";
+import { foldBuyerOrderLines, unitsLeftSql } from "../../order-kernel";
 import { getBusinessSettings } from "../../settings";
 import { readInvoiceOrderSource, readInvoiceOrderToday } from "./order-reader";
 import {
@@ -163,16 +163,16 @@ async function notToPack(db: Database, orderId: string): Promise<Pick<InvoiceDoc
   const lines = foldBuyerOrderLines(await db
     .select({
       id: orderItems.id, variantId: orderItems.variantId, quantity: orderItems.quantity, properties: orderItems.properties, unitPriceMinor: orderItems.unitPriceMinor,
-      refunded: unitsKeptBackSql(), sent: orderItems.fulfilledQuantity, left: unitsLeftSql(),
+      sent: orderItems.fulfilledQuantity, left: unitsLeftSql(),
     })
     .from(orderItems)
     .where(eq(orderItems.orderId, orderId))
-    .orderBy(asc(orderItems.createdAt), asc(orderItems.id)), { sum: ["refunded", "sent", "left"] });
+    .orderBy(asc(orderItems.createdAt), asc(orderItems.id)), { sum: ["sent", "left"] });
   const units = (pick: (line: (typeof lines)[number]) => number) => {
     const some = lines.flatMap((line) => pick(line) > 0 ? [{ itemId: line.id, quantity: pick(line) }] : []);
     return some.length > 0 ? some : undefined;
   };
-  const refundedUnits = units((line) => line.refunded);
+  const refundedUnits = units((line) => line.quantity - line.sent - line.left);
   const sentUnits = lines.some((line) => line.left > 0) ? units((line) => line.sent) : undefined;
   return { ...(refundedUnits ? { refundedUnits } : {}), ...(sentUnits ? { sentUnits } : {}) };
 }
