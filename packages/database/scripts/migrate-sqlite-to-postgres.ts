@@ -1140,7 +1140,7 @@ async function readPostgresTargetMigrationState(
           'name', receipt.table_name,
           'rows', receipt.row_count::text,
           'contentSha256', receipt.content_sha256
-        ) ORDER BY receipt.table_name)
+        ) ORDER BY receipt.table_name COLLATE "C")
         FROM ${controlTable(POSTGRES_MIGRATION_RECEIPTS_TABLE)} AS receipt
         WHERE receipt.migration_id = state.migration_id
       ), '[]'::json)

@@ -1,6 +1,7 @@
-// What a Stripe webhook endpoint must send for Scalius to apply payments,
-// refunds and disputes. One list: the Stripe adapter handles exactly these events, and the
-// dashboard's setup help names them. Browser-safe.
+// The one Stripe version (API, webhook endpoint, card form), and what a webhook
+// endpoint must send for Scalius to apply payments, refunds and disputes. One
+// list: the Stripe adapter handles exactly these events, and the dashboard's
+// setup help names them. Browser-safe.
 
 /** The events the adapter applies; any other is acknowledged and ignored. */
 export const STRIPE_WEBHOOK_EVENTS = [
@@ -26,11 +27,22 @@ export const STRIPE_WEBHOOK_EVENTS = [
 export type StripeWebhookEvent = (typeof STRIPE_WEBHOOK_EVENTS)[number];
 
 /**
- * The Stripe API version every request carries and the version to choose for
- * the webhook endpoint. A new `stripe` package must not move it silently:
- * change it here, after reading the version's changelog.
+ * Stripe's own "add a webhook destination" page with every event above already
+ * ticked. It takes no version, payload style or address: the merchant enters those.
  */
-export const STRIPE_API_VERSION = "2026-08-26.dahlia";
+export const STRIPE_WEBHOOK_CREATE_URL =
+  `https://dashboard.stripe.com/workbench/webhooks/create?events=${encodeURIComponent(STRIPE_WEBHOOK_EVENTS.join(","))}`;
+
+/**
+ * The Stripe API version every request carries and the version to choose for
+ * the webhook endpoint. A new `stripe` package whose types describe another
+ * one fails the adapter's typecheck: change it here, after reading the
+ * version's changelog.
+ */
+export const STRIPE_API_VERSION = "2026-12-16.endive";
+
+/** The card form's script, of the same release as the API version, as Stripe asks (docs.stripe.com/sdks/stripejs-versioning). */
+export const STRIPE_JS_URL = `https://js.stripe.com/${STRIPE_API_VERSION.split(".")[1]}/stripe.js`;
 
 /**
  * The adapter reads each event's whole object (`data.object`), so the

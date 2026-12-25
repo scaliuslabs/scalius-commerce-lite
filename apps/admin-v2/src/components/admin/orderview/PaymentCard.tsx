@@ -505,7 +505,7 @@ export function PaymentCard({ order, request }: { order: Order; request?: OrderA
             <ul className="divide-y">
               {refundAttempts.map((attempt) => {
                 const checking = refundCheckMutation.isPending && refundCheckMutation.variables?.attemptId === attempt.id;
-                const when = time(attempt.refundedAt ?? attempt.failedAt ?? attempt.nextProbeAt ?? attempt.createdAt);
+                const when = time(attempt.refundedAt ?? attempt.failedAt ?? attempt.createdAt);
                 const copy = refundStateCopy(t, attempt.status, attempt.gateway, methodLabel(attempt.gateway));
                 return (
                   <li key={attempt.id} className="space-y-1 py-2">

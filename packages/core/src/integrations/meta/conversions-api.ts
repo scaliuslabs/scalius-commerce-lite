@@ -9,7 +9,7 @@ import { providerFetch } from "../provider-fetch";
 /** As GA4 and TikTok: a Meta that has not answered in 8 s is down, and the event is retried. */
 const CAPI_TIMEOUT_MS = 8_000;
 
-export const META_GRAPH_API_VERSION = "v25.0";
+export const META_GRAPH_API_VERSION = "v27.0";
 
 // --- META API TYPES ---
 interface UserData {
