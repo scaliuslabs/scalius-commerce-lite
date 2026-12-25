@@ -6,7 +6,6 @@
  */
 import { ArrowDown, ArrowUp } from "lucide-react";
 import {
-  STOREFRONT_DENSITIES,
   STOREFRONT_LISTING_FILTER_STYLES,
   STOREFRONT_LISTING_PAGING,
   STOREFRONT_LISTING_TOOLBAR,
@@ -24,7 +23,7 @@ import { onlineStoreMessages } from "~/i18n/online-store";
 import { themeEditorFull } from "~/i18n/theme-editor-panes";
 import type { MediaPreviews } from "../schema-form/resource-fields";
 import { BlockSettingsFields, type SetTheme, type Theme } from "../theme-fields";
-import { DensitySketch, Sketch, VisualChoice } from "../ThemeChoices";
+import { Sketch, VisualChoice } from "../ThemeChoices";
 import { Field, ChoiceField } from "~/components/ui/field";
 
 type MessageKey = keyof (typeof onlineStoreMessages)["en"];
@@ -245,7 +244,7 @@ export function ListingFilterSettings({ theme, setDraft, search }: { theme: Them
   );
 }
 
-/** The product grid: arrangement, density, phone layout, paging and, for search, its own layout. */
+/** The product grid: arrangement, phone layout, paging and, for search, its own layout. */
 export function ListingGridSettings({ theme, setDraft, media, search }: { theme: Theme; setDraft: SetTheme; media: MediaPreviews; search: boolean }) {
   const t = useMessages(onlineStoreMessages);
   const editor = useMessages(themeEditorFull);
@@ -303,20 +302,6 @@ export function ListingGridSettings({ theme, setDraft, media, search }: { theme:
           triggerClassName="w-full"
         />
       </Field>
-      <VisualChoice
-        label={t("density")}
-        showLabel
-        value={theme.tokens.density}
-        className="grid-cols-2"
-        options={STOREFRONT_DENSITIES.map((value) => ({
-          value,
-          label: t(`density_${value}` as MessageKey),
-          help: t(`density_${value}Help` as MessageKey),
-          sketch: <DensitySketch density={value} />,
-        }))}
-        onChange={(density) => setDraft((current) => ({ ...current, tokens: { ...current.tokens, density } }))}
-      />
-      <p className="text-body text-muted-foreground">{t("densityHelp")}</p>
     </div>
   );
 }

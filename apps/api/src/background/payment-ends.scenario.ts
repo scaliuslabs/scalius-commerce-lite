@@ -35,7 +35,7 @@ import { processCodAction, recordOrderFulfilment, voidOrderFulfilment } from "@s
 import { createFakeGateway, FAKE_GATEWAY_ID, seedOrderReservationSql } from "@scalius/core/testing";
 import type { Database } from "@scalius/database/client";
 import type { Faults } from "@scalius/database/testing/faults";
-import { orderItems, orderPayments, orders, paymentPlans, paymentSessionAttempts, productVariants, refundAttempts, webhookEvents } from "@scalius/database/schema";
+import { analyticsOrderFacts, orderItems, orderPayments, orders, paymentPlans, paymentSessionAttempts, productVariants, refundAttempts, webhookEvents } from "@scalius/database/schema";
 import { ProviderError } from "@scalius/shared/plugins/providers/kinds";
 import { claimAndApplyPaymentEventNow } from "../routes/payment/payment-events";
 import { drainPaymentEvents } from "./payment-events";
@@ -271,6 +271,9 @@ async function assertPaymentEnds(world: EndsWorld, provider: EndsProvider, order
   const state = deriveOrderPaymentState({ totalAmountMinor: order.total, ledger: { receivedMinor, returnedMinor, withdrawnMinor: 0 } });
   expect({ paid: order.paid, due: order.due }, step).toEqual({ paid: state.paidAmountMinor, due: state.balanceDueMinor });
   if (receivedMinor > 0) expect(order.paymentStatus, step).toBe(state.paymentStatus);
+  // The reports take off the sale only what of its own money went back: nothing for late money, or for a second payment returned.
+  const facts = await db.select({ given: analyticsOrderFacts.givenSum }).from(analyticsOrderFacts).where(eq(analyticsOrderFacts.orderId, orderId)).get();
+  if (facts) expect(facts.given, `${step}: what the reports count as given back`).toBe(returnedMinor === 0 || order.due > 0 ? 0 : Math.max(0, order.total - order.paid));
   const closed = ["cancelled", "refunded", "returned"].includes(order.status);
   // An order that owes, owes the rest of its total: nothing late ever pays, forgives or cancels it.
   if (!closed && returnedMinor === 0) expect(order.due, step).toBe(Math.max(0, order.total - order.paid));

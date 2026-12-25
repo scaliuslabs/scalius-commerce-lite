@@ -63,11 +63,29 @@ function scaledLength(length: string, factor: number): string {
  * rendition at the width actually drawn.
  */
 export function scaleSizes(sizes: string, factor: number): string {
-  if (!(factor > 0) || factor >= 1) return sizes;
-  const scale = Number(factor.toFixed(3));
-  return splitTopLevel(sizes).map((entry) => {
+  return factor > 0 && factor < 1 ? scaled(sizes, () => factor) : sizes;
+}
+
+/**
+ * `sizes` of a photo that covers a frame of another shape. A photo wider than
+ * its frame is drawn as tall as the frame and cropped at the sides, so it
+ * needs the frame's height times its own ratio, not the frame's width: asked
+ * by width alone, a wide photo in a tall frame is stretched. `frame` is the
+ * frame's ratio (width / height), one for every entry of `sizes` or a list
+ * with each entry's own: a phone's tall frame must not make a computer fetch
+ * more. `most` caps the extra width. A photo of unknown size keeps the slot.
+ */
+export function coverSizes(sizes: string, frame: number | readonly number[], photo: { width?: number | null; height?: number | null }, most = 2): string {
+  const { width, height } = photo;
+  if (!width || !height) return sizes;
+  return scaled(sizes, (index) => Math.max(1, Math.min(most, width / height / (typeof frame === "number" ? frame : frame[index]!))));
+}
+
+function scaled(sizes: string, factor: (index: number) => number): string {
+  return splitTopLevel(sizes).map((entry, index) => {
     const { condition, length } = splitSizesEntry(entry);
-    return `${condition ? `${condition} ` : ""}${scaledLength(length, scale)}`;
+    const scale = Number(factor(index).toFixed(3));
+    return `${condition ? `${condition} ` : ""}${scale === 1 ? length : scaledLength(length, scale)}`;
   }).join(", ");
 }
 
