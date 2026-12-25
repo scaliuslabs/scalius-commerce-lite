@@ -20,10 +20,11 @@ import { themeSettingMessages } from "~/i18n/theme-settings";
 import { sectionLabelScope } from "../schema-form/label-keys";
 import { settingLabelKey } from "../schema-form/labels";
 import { settingFieldId } from "../schema-form/SchemaSettingsForm";
+import { appSkinsByKey } from "../theme-settings";
 import type { ThemeApp } from "~/lib/api-query-options/online-store";
 import { lazy } from "~/lib/lazy";
 import type { MediaPreviews } from "../schema-form/media-previews";
-import { BlockSettingsForm, HeroAddSlides, SectionSettingsForm, sectionFieldPrefix, useSectionErrors } from "../SectionSettings";
+import { BlockSettingsForm, HeroAddSlides, SectionSettingsForm, sectionFieldPrefix, undrawnWords, useSectionErrors } from "../SectionSettings";
 import { blockId } from "./editor-selection";
 import { blockListSpec } from "./editor-state";
 import { useBlockName } from "./use-editor-tree";
@@ -99,7 +100,7 @@ export function SectionPane({ section, media, apps, canEdit, reveal, onSelectBlo
   return (
     <div className="space-y-4" onBlurCapture={onBlur}>
       <SectionSkinSettings section={section} apps={apps} media={media} onChange={onSkinChange}>
-        <SectionSettingsForm key={section.id} section={section} media={media} errors={errors} onChange={onChange} />
+        <SectionSettingsForm key={section.id} section={section} undrawn={undrawnWords(section, appSkinsByKey(apps))} media={media} errors={errors} onChange={onChange} />
         <BlockLinks section={section} onSelectBlock={onSelectBlock} onAddBlock={canEdit ? onAddBlock : null} />
         {section.type === "hero" && canEdit ? (
           <HeroAddSlides slides={section.settings.slides} media={media} onChange={(slides) => onChange({ ...section.settings, slides })} />
@@ -159,8 +160,9 @@ function BlockLinks({ section, onSelectBlock, onAddBlock }: { section: Storefron
 }
 
 /** One block of a section on its own. */
-export function BlockPane({ section, path, index, media, reveal, onChange }: {
+export function BlockPane({ section, apps, path, index, media, reveal, onChange }: {
   section: StorefrontPlatformSection;
+  apps: readonly ThemeApp[];
   path: string;
   index: number;
   media: MediaPreviews;
@@ -170,7 +172,7 @@ export function BlockPane({ section, path, index, media, reveal, onChange }: {
   const { errors, onBlur } = useShownErrors(section, reveal);
   return (
     <div onBlurCapture={onBlur}>
-      <BlockSettingsForm key={`${section.id}/${path}/${index}`} section={section} path={path} index={index} media={media} errors={errors} onChange={onChange} />
+      <BlockSettingsForm key={`${section.id}/${path}/${index}`} section={section} undrawn={undrawnWords(section, appSkinsByKey(apps))} path={path} index={index} media={media} errors={errors} onChange={onChange} />
     </div>
   );
 }

@@ -5132,6 +5132,90 @@
  },
  {
   "snapshot": "./abi.protocol.snapshot.json",
+  "from": "fc49aa098964611c",
+  "change": "errors.cost_scope_required: the error code was removed.",
+  "reason": "Pre-release (who may read it may hear of it, Dec 26, 2026): an app's webhook endpoint gets only records the app may read, so one refusal says it for every topic. A subscription to purchase orders without `read_product_costs`, or to conversations without `read_conversations`, is refused as before, now with 403 `app_scope_required`.",
+  "type": "break"
+ },
+ {
+  "snapshot": "./abi.protocol.snapshot.json",
+  "from": "fc49aa098964611c",
+  "change": "errors.conversation_scope_required: the error code was removed.",
+  "reason": "Pre-release (who may read it may hear of it, Dec 26, 2026): an app's webhook endpoint gets only records the app may read, so one refusal says it for every topic. A subscription to purchase orders without `read_product_costs`, or to conversations without `read_conversations`, is refused as before, now with 403 `app_scope_required`.",
+  "type": "break"
+ },
+ {
+  "snapshot": "./abi.sdk.snapshot.txt",
+  "from": "b694ad678310802b",
+  "change": "sdk.packages/shared/src/plugins/app-errors.d.ts#variable:APP_ERROR_CODES: an existing signature changed or gained a required member.",
+  "reason": "Pre-release (who may read it may hear of it, Dec 26, 2026): an app's webhook endpoint gets only records the app may read, so one refusal says it for every topic. A subscription to purchase orders without `read_product_costs`, or to conversations without `read_conversations`, is refused as before, now with 403 `app_scope_required`.",
+  "type": "break"
+ },
+ {
+  "snapshot": "./abi.sdk.snapshot.txt",
+  "from": "b694ad678310802b",
+  "change": "sdk.packages/shared/src/plugins/app-errors.d.ts#TypeAliasDeclaration:AppErrorCode: an existing signature changed or gained a required member.",
+  "reason": "Pre-release (who may read it may hear of it, Dec 26, 2026): an app's webhook endpoint gets only records the app may read, so one refusal says it for every topic. A subscription to purchase orders without `read_product_costs`, or to conversations without `read_conversations`, is refused as before, now with 403 `app_scope_required`.",
+  "type": "break"
+ },
+ {
+  "snapshot": "./abi.sdk.snapshot.txt",
+  "from": "b694ad678310802b",
+  "change": "sdk.packages/plugin-sdk/src/context.d.ts#InterfaceDeclaration:PluginObjectQuery: an existing signature changed or gained a required member.",
+  "reason": "Pre-release (the shapes of rights, totals and ranges, Dec 26, 2026): a `where` value may also be a range (`{ gte, lt }`). A query you write is unchanged; code that reads a `PluginObjectQuery` apart must expect one. The store refuses a range until it can answer it.",
+  "type": "break"
+ },
+ {
+  "snapshot": "./abi.sdk.snapshot.txt",
+  "from": "b694ad678310802b",
+  "change": "sdk.packages/plugin-sdk/src/context.d.ts#InterfaceDeclaration:PluginObjectCollection: an existing signature changed or gained a required member.",
+  "reason": "Pre-release (the shapes of rights, totals and ranges, Dec 26, 2026): a collection has `totals(name, query)`. Only a stand-in you build for `ctx.objects.<type>` needs it: use `createPluginTestHarness` instead. The store refuses the call until it keeps totals.",
+  "type": "break"
+ },
+ {
+  "snapshot": "./abi.sdk.snapshot.txt",
+  "from": "b694ad678310802b",
+  "change": "sdk.packages/plugin-sdk/src/context.d.ts#InterfaceDeclaration:PluginRouteRequest: an existing signature changed or gained a required member.",
+  "reason": "Pre-release (the shapes of rights, totals and ranges, Dec 26, 2026): a route request always carries `rights`, the app's rights the person has. A test that builds a request adds `rights: []`, or uses `fixtures.adminRouteRequest()`.",
+  "type": "break"
+ },
+ {
+  "snapshot": "./abi.sdk.snapshot.txt",
+  "from": "b694ad678310802b",
+  "change": "sdk.packages/plugin-sdk/src/manifest-types.d.ts#TypeAliasDeclaration:PluginObjectsOf: an existing signature changed or gained a required member.",
+  "reason": "Pre-release (the shapes of rights, totals and ranges, Dec 26, 2026): `ctx.objects.<type>.totals` is typed by the totals the manifest declares. Nothing to change.",
+  "type": "break"
+ },
+ {
+  "snapshot": "./abi.sdk.snapshot.txt",
+  "from": "b694ad678310802b",
+  "change": "sdk.packages/plugin-sdk/src/runtime.d.ts#InterfaceDeclaration:PluginRuntimeBridge: an existing signature changed or gained a required member.",
+  "reason": "Pre-release (the shapes of rights, totals and ranges, Dec 26, 2026): the bridge has `objectsTotals`. Only a bridge you build yourself needs it; `createPluginTestHarness` has it.",
+  "type": "break"
+ },
+ {
+  "snapshot": "./abi.sdk.snapshot.txt",
+  "from": "b694ad678310802b",
+  "change": "sdk.packages/shared/src/plugins/manifest.d.ts#InterfaceDeclaration:PluginGrantRequest: an existing signature changed or gained a required member.",
+  "reason": "Pre-release (the shapes of rights, totals and ranges, Dec 26, 2026): what an app asks for has two more lists, `lentScopes` and `readAppObjects`, empty for an app that uses neither. Nothing to change unless you build one.",
+  "type": "break"
+ },
+ {
+  "snapshot": "./abi.sdk.snapshot.txt",
+  "from": "b694ad678310802b",
+  "change": "sdk.packages/shared/src/plugins/screens.d.ts#InterfaceDeclaration:ScreenApi: an existing signature changed or gained a required member.",
+  "reason": "Pre-release (the shapes of rights, totals and ranges, Dec 26, 2026): a full screen gets `screen.rights`, the app's rights the person has. A stand-in you build for `screen` adds `rights: []`; `createScreenTestHarness` has it.",
+  "type": "break"
+ },
+ {
+  "snapshot": "./abi.sdk.snapshot.txt",
+  "from": "b694ad678310802b",
+  "change": "sdk.packages/shared/src/plugins/storefront-protocol.d.ts#variable:STOREFRONT_COMPONENT_TARGETS: an existing signature changed or gained a required member.",
+  "reason": "Pre-release (the shapes of rights, totals and ranges, Dec 26, 2026): the list has the three floating slots, and `page` now comes first, so that a later slot is only an addition at the end. Look a target up by name, never by its place in the list.",
+  "type": "break"
+ },
+ {
+  "snapshot": "./abi.protocol.snapshot.json",
   "from": "6b664d5bac9b8e1c",
   "change": "machines.shipment.moves.returned: it no longer leaves \"delivered\".",
   "reason": "Pre-release (a parcel's units are on sale only once it is in the shop, Dec 25, 2026): a delivered parcel its courier brings back is `returning` until staff have it, and `returned` then. A courier app reports as before; the store decides where its word lands.",

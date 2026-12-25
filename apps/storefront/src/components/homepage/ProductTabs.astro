@@ -15,17 +15,20 @@ import ProductGrid from "@/components/cards/ProductGrid.astro";
 import { currentRequestTheme } from "@/lib/storefront-theme-context";
 import { storefrontCopy } from "@/lib/storefront-copy";
 import Container from "@/components/ui/Container.astro";
+import SectionWords from "./SectionWords.astro";
 
 interface Props {
   sectionId: string;
   title: string;
+  /** The section's settings, for the merchant's words around the heading. */
+  words: { cta?: object | null };
   tabs: HomepageProductTab[];
   currencySymbol: string;
   currencyCode: string;
   aboveFold: boolean;
 }
 
-const { sectionId, title, tabs, currencySymbol, currencyCode, aboveFold } = Astro.props;
+const { sectionId, title, words, tabs, currencySymbol, currencyCode, aboveFold } = Astro.props;
 const { language } = await currentRequestTheme(Astro.locals);
 const copy = storefrontCopy(language).section;
 const base = `home-${sectionId}`;
@@ -42,7 +45,7 @@ const labelled = Boolean(heading) || single;
   data-product-tabs
 >
   <Container>
-    {labelled && <SectionHeader id={headingId} title={heading || tabs[0]!.title} href={single ? tabs[0]!.href : null} />}
+    {labelled ? <SectionHeader id={headingId} title={heading || tabs[0]!.title} words={words} href={single ? tabs[0]!.href : null} /> : <SectionWords settings={words} />}
     <div class="home-tabs">
       {!single && tabs.map((tab, index) => (
         <input
@@ -81,7 +84,7 @@ const labelled = Boolean(heading) || single;
                   ))}
                 </ProductGrid>
               )}
-              {!single && tab.href && (
+              {!single && tab.href && words.cta !== null && (
                 <p class="mt-2 text-end">
                   <a href={tab.href} class="-my-3 inline-block py-3 text-sm font-semibold text-primary hover:underline" aria-label={namedActionLabel(copy.viewAll, tab.title)}>{copy.viewAll}</a>
                 </p>

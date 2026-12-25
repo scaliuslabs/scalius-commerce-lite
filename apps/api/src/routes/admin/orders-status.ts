@@ -33,10 +33,13 @@ import {
     getShipment,
     deleteShipmentRecord,
     getLatestShipment,
+    PARCEL_WAITS_FOR,
+    whatWaits,
 } from "@scalius/core/modules/delivery";
 import { deliveryShipments, codTracking, notificationOutbox, orders } from "@scalius/database/schema";
 import { PERMISSIONS } from "@scalius/core/auth/rbac/permissions";
 import { and, eq } from "drizzle-orm";
+import { COURIER_SHIPMENT_STATUSES } from "@scalius/shared/shipment-state";
 import { MAX_MINOR_AMOUNT } from "@scalius/shared/money";
 import { NotFoundError, ForbiddenError, ValidationError } from "../../utils/api-error";
 import { ok, created } from "../../utils/api-response";
@@ -449,6 +452,8 @@ const getShipmentsRoute = createRoute({
     summary: "Get order shipments",
     request: { params: z.object({ id: z.string() }) },
     responses: { 200: jsonResponse("Order shipments", successEnvelope(z.array(enhancedShipmentSchema.extend({
+        waiting: z.object({ parcelStatus: z.enum(COURIER_SHIPMENT_STATUSES).nullable(), waitsFor: z.enum(PARCEL_WAITS_FOR) }).nullable()
+            .openapi({ description: "Of a parcel that waits for staff (`reconcile_required`), both facts: where its courier says it is now, and what waits: staff's answer to a report (`courier_report`), the order that could not follow it (`order`) or its booking (`booking`). Null for any other." }),
         closedOrder: z.object({ orderStatus: z.string(), returnedAmount: z.number(), totalAmount: z.number(), neverLeft: z.array(z.object({ orderItemId: z.string(), quantity: z.number().int() })), takenIn: z.object({ at: nullableTimestampSchema, by: z.string().nullable() }).nullable() }).optional()
             .openapi({ description: "Only on a parcel its courier delivered although the order was over, or staff have its items: who has it is staff's to say (shipment_reconcile)." }),
     })))) },
@@ -467,6 +472,7 @@ app.openapi(getShipmentsRoute, async (c) => {
         ...shipment,
         providerName: shipment.providerName || shipment.providerType,
         lastChecked: shipment.lastChecked || shipment.updatedAt,
+        waiting: whatWaits(shipment),
         ...(closedOrder && shipment.id === held!.id ? { closedOrder } : {}),
     }));
 

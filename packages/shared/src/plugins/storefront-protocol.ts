@@ -59,6 +59,13 @@ export const STOREFRONT_COMPONENT_SLOTS = [
   // skin): a row of badges over the photo, and a line under the price.
   "product_card.badges",
   "product_card.meta",
+  // Over the page, in a box the store draws, sizes and stacks clear of its
+  // own bars and of other apps: a button in the corner (a chat), a bar along
+  // the edge, a dialog in the middle. A component that draws nothing on a
+  // page (`context.page.kind`) has no box there.
+  "float.button",
+  "float.bar",
+  "float.dialog",
 ] as const;
 export type StorefrontComponentSlot = (typeof STOREFRONT_COMPONENT_SLOTS)[number];
 
@@ -70,13 +77,17 @@ export type StorefrontProductSlot = (typeof STOREFRONT_PRODUCT_SLOTS)[number];
 export const STOREFRONT_PRODUCT_CARD_SLOTS = ["product_card.badges", "product_card.meta"] as const satisfies readonly StorefrontComponentSlot[];
 export type StorefrontProductCardSlot = (typeof STOREFRONT_PRODUCT_CARD_SLOTS)[number];
 
+/** The component slots over the page (`StorefrontIslandContext.float`): a component has at most one. */
+export const STOREFRONT_FLOAT_SLOTS = ["float.button", "float.bar", "float.dialog"] as const satisfies readonly StorefrontComponentSlot[];
+export type StorefrontFloatSlot = (typeof STOREFRONT_FLOAT_SLOTS)[number];
+
 /** The product slot a component targets, if any: where its product-page placements render (a component has at most one). */
 export function storefrontComponentProductSlot(targets: readonly string[]): StorefrontProductSlot | null {
   return (targets.find((target) => (STOREFRONT_PRODUCT_SLOTS as readonly string[]).includes(target)) as StorefrontProductSlot | undefined) ?? null;
 }
 
-/** Where an app component renders: a component slot, or `page` (an app page its proxy route answers). */
-export const STOREFRONT_COMPONENT_TARGETS = /* @__PURE__ */ (() => [...STOREFRONT_COMPONENT_SLOTS, "page"] as const)();
+/** Where an app component renders: `page` (an app page its proxy route answers), or a component slot. The slots come last: a new one is added at the end. */
+export const STOREFRONT_COMPONENT_TARGETS = /* @__PURE__ */ (() => ["page", ...STOREFRONT_COMPONENT_SLOTS] as const)();
 export type StorefrontComponentTarget = (typeof STOREFRONT_COMPONENT_TARGETS)[number];
 
 /** Slots on the buyer's own pages that storefront extensions (`storefront.extensions`) fill, with the page group that draws each. */
@@ -1137,6 +1148,20 @@ export interface StorefrontPromotionEnd {
   endsAt: string;
 }
 
+/**
+ * The words around a section's heading, the same on every type that has them:
+ * a few small ones above it, a sentence under it and one button. Absent while
+ * the merchant left them empty. Draw them, and the theme editor offers them
+ * under your design; it offers none a design does not draw. `cta` null: the
+ * merchant wants no link; absent on a section of products: draw its list's
+ * own (`products.url`).
+ */
+export interface StorefrontSectionWords {
+  eyebrow?: string;
+  text?: string;
+  cta?: { label: string; href: string } | null;
+}
+
 export interface StorefrontHeroSkinSettings {
   /** The list may grow: treat an unknown value as `full-bleed`. */
   layout: "full-bleed" | "contained-banners" | "split" | "full-screen" | "wide-editorial";
@@ -1146,6 +1171,7 @@ export interface StorefrontHeroSkinSettings {
     focalPoint: StorefrontFocalPoint;
     phoneFocalPoint?: StorefrontFocalPoint;
     alt: string;
+    eyebrow?: string;
     heading?: string;
     text?: string;
     buttonLabel?: string;
@@ -1160,12 +1186,15 @@ export interface StorefrontHeroSkinSettings {
 }
 
 export interface StorefrontUspStripSkinSettings {
+  eyebrow?: string; text?: string;
+  heading?: string;
   /** The list may grow: treat an unknown value as `icons`. */
   style: "icons" | "ticker";
   source: StorefrontDeliveryFacts | { kind: "custom"; items: Array<{ title: string; detail: string }> };
 }
 
 export interface StorefrontCategoryTilesSkinSettings {
+  eyebrow?: string; text?: string; cta?: { label: string; href: string } | null;
   /** The list may grow: treat an unknown value as `photo`. */
   style: "photo" | "photo-grid" | "round" | "round-small" | "round-row" | "icons" | "quad" | "square";
   title: string;
@@ -1181,12 +1210,14 @@ export interface StorefrontCollectionsSkinSettings {
 }
 
 export interface StorefrontProductRailSkinSettings {
+  eyebrow?: string; text?: string; cta?: { label: string; href: string } | null;
   title: string;
   products: StorefrontProductList;
   limit: number;
 }
 
 export interface StorefrontProductGridSkinSettings {
+  eyebrow?: string; text?: string; cta?: { label: string; href: string } | null;
   title: string;
   products: StorefrontProductList;
   columns: number;
@@ -1194,6 +1225,7 @@ export interface StorefrontProductGridSkinSettings {
 }
 
 export interface StorefrontDealBlockSkinSettings {
+  eyebrow?: string; text?: string; cta?: { label: string; href: string } | null;
   title: string;
   products: StorefrontProductList;
   promotion?: StorefrontPromotionEnd | null;
@@ -1201,21 +1233,26 @@ export interface StorefrontDealBlockSkinSettings {
 }
 
 export interface StorefrontProductTabsSkinSettings {
+  eyebrow?: string; text?: string; cta?: { label: string; href: string } | null;
   title: string;
   tabs: Array<{ label: string; products: StorefrontProductList }>;
   limit: number;
 }
 
 export interface StorefrontShopBySkinSettings {
+  eyebrow?: string; text?: string; cta?: { label: string; href: string } | null;
   title: string;
   cards: Array<{ image: StorefrontImage | null; title: string; subtitle?: string; href: string }>;
 }
 
 export interface StorefrontBannerMosaicSkinSettings {
+  eyebrow?: string; text?: string; cta?: { label: string; href: string } | null;
+  heading?: string;
   tiles: Array<{ image: StorefrontImage | null; alt: string; href: string | null }>;
 }
 
 export interface StorefrontLookbookSkinSettings {
+  eyebrow?: string; text?: string; cta?: { label: string; href: string } | null;
   title: string;
   image: StorefrontImage | null;
   products: StorefrontProductList;
@@ -1224,6 +1261,7 @@ export interface StorefrontLookbookSkinSettings {
 }
 
 export interface StorefrontBannerSkinSettings {
+  eyebrow?: string;
   /** The list may grow: treat an unknown value as `full`. */
   layout: "full" | "two-up" | "four-up";
   heading: string;
@@ -1233,6 +1271,7 @@ export interface StorefrontBannerSkinSettings {
 }
 
 export interface StorefrontBrandWallSkinSettings {
+  eyebrow?: string; text?: string; cta?: { label: string; href: string } | null;
   title: string;
   /** The list may grow: treat an unknown value as `rail`. */
   style: "grid" | "rail";
@@ -1244,17 +1283,19 @@ export interface StorefrontBrandWallSkinSettings {
  * treat an unknown value as `start`.
  */
 export type StorefrontEditorialSkinSettings =
-  | { layout: "rich-text"; heading: string; body: string }
-  | { layout: "image-with-text"; heading: string; body: string; image: StorefrontImage | null; imageSide: "start" | "end" }
-  | { layout: "multicolumn"; heading: string; columns: Array<{ title: string; text: string }> }
+  | { layout: "rich-text"; heading: string; body: string; eyebrow?: string; cta?: { label: string; href: string } | null }
+  | { layout: "image-with-text"; heading: string; body: string; image: StorefrontImage | null; imageSide: "start" | "end"; eyebrow?: string; cta?: { label: string; href: string } | null }
+  | { layout: "multicolumn"; heading: string; columns: Array<{ title: string; text: string }>; eyebrow?: string; cta?: { label: string; href: string } | null }
   | { layout: "testimonial"; quotes: Array<{ quote: string; author: string }> };
 
 export interface StorefrontFaqSkinSettings {
+  eyebrow?: string; text?: string; cta?: { label: string; href: string } | null;
   heading: string;
   items: Array<{ question: string; answer: string }>;
 }
 
 export interface StorefrontSpecificationsSkinSettings {
+  eyebrow?: string; text?: string;
   heading: string;
   /** The connected custom field's object fields, when the section names one (they replace `rows`). */
   objectFields?: StorefrontObjectFieldView[];
@@ -1262,15 +1303,19 @@ export interface StorefrontSpecificationsSkinSettings {
 }
 
 export interface StorefrontUtilityCardsSkinSettings {
+  eyebrow?: string; text?: string;
+  heading?: string;
   cards: Array<{ title: string; text: string; href: string }>;
 }
 
 export interface StorefrontSeoTextSkinSettings {
+  eyebrow?: string; cta?: { label: string; href: string } | null;
   heading: string;
   body: string;
 }
 
 export interface StorefrontNewsletterSkinSettings {
+  eyebrow?: string;
   heading: string;
   text: string;
   image?: StorefrontImage | null;
@@ -1708,6 +1753,22 @@ export interface StorefrontIslandContext {
    * Absent from older stores.
    */
   visitorId?(): string | null;
+  /** The box of a component in a floating slot (`float.*`). Absent in every other slot. */
+  float?: StorefrontFloatBox;
+}
+
+/**
+ * The store's box around a floating component. A `float.button` starts
+ * closed, as large as a button, and grows to a panel while it is open; a
+ * `float.dialog` starts closed and unseen; a `float.bar` starts open.
+ */
+export interface StorefrontFloatBox {
+  /** Opens it. False, and nothing changes, while something else is open or once this visit has had its dialog. */
+  open(): boolean;
+  /** Closes it. The buyer can always do the same, with the store's own button or Escape. */
+  close(): void;
+  /** Calls the listener now and whenever it opens or closes, whoever did it; returns the unsubscribe. */
+  onChange(listener: (open: boolean) => void): () => void;
 }
 
 /** An island's view of the buyer event bus (`StorefrontIslandContext.events`). */

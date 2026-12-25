@@ -68,7 +68,7 @@ const columns = {
   <Container>
     <div class:list={["grid gap-3 md:gap-4", columns]}>
       {banners.map(({ section, photo }) => {
-        const { heading, text, cta } = section.settings;
+        const { eyebrow, heading, text, cta } = section.settings;
         const title = heading.trim();
         const body = text.trim();
         const Frame = cta ? "a" : "div";
@@ -105,6 +105,7 @@ const columns = {
             )}
             <HeroCopy
               previewFields={previewMarks}
+              eyebrow={eyebrow}
               heading={title}
               text={body}
               buttonLabel={cta?.label}

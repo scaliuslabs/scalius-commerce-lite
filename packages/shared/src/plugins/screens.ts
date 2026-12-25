@@ -111,6 +111,8 @@ export interface ScreenApi {
   readonly screenId: string;
   /** The person signed in: every call acts as them, within their permissions. */
   readonly person: { readonly id: string; readonly name: string };
+  /** The app's rights this person has (`rights` in the manifest), by id: what to show them. The routes a call reaches decide again. */
+  readonly rights: readonly string[];
   /** The dashboard's language (`en`, `bn`). */
   readonly locale: string;
   /** Whether the device has a connection. */
@@ -175,6 +177,7 @@ export interface ScreenInit {
   appId: string;
   screenId: string;
   person: { id: string; name: string };
+  rights: string[];
   locale: string;
   online: boolean;
 }
@@ -228,7 +231,7 @@ export const SCREEN_FRAME_RUNTIME = `(function (w) {
     if (!module || typeof module.setup !== "function") return failed(new Error("The screen has no default export (export default defineScreen(...))."));
     var api = Object.freeze({
       root: document.getElementById("${ROOT_ID}"), appId: init.appId, screenId: init.screenId,
-      person: Object.freeze(init.person), locale: init.locale,
+      person: Object.freeze(init.person), rights: Object.freeze(init.rights), locale: init.locale,
       online: function () { return connected; },
       call: method("call"),
       queue: Object.freeze({ add: method("queue.add"), list: method("queue.list"), retry: method("queue.retry"), remove: method("queue.remove") }),

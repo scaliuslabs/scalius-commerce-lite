@@ -12,13 +12,13 @@
 // nothing left to do. So does a parcel staff have again and will send again
 // (`sendParcelAgain`): its units never stop being the order's.
 import { buildBatchGuard, isBatchGuardError, safeBatch, type Database } from "@scalius/database/client";
-import { deliveryShipments, orderFulfillmentLines, orderFulfillments, orderItems, orders, OrderStatus, PaymentStatus, ShipmentStatus } from "@scalius/database/schema";
+import { deliveryShipments, orderFulfillmentLines, orderFulfillments, orders, OrderStatus, ShipmentStatus } from "@scalius/database/schema";
 import { and, eq, isNull, sql } from "drizzle-orm";
 import type { BatchItem } from "drizzle-orm/batch";
 import { CANCELLABLE_SHIPMENT_STATUSES, isSettledShipment } from "@scalius/shared/shipment-state";
 import { isOrderOver } from "@scalius/shared/order-due";
 import { AppError, ConflictError, NotFoundError, ValidationError } from "@scalius/core/errors";
-import { askCourierToCancel, holdUnfollowed, shipmentMove, updateOrderStatusFromShipment, type CourierProvidersSource } from "../delivery";
+import { askCourierToCancel, holdUnfollowed, shipmentMove, updateOrderStatusFromShipment, type CourierProvidersSource, type PassedState } from "../delivery";
 import { isOrderInventoryConflictError, prepareTakenBackStock } from "../inventory";
 import {
     assertNoActivePaymentSessionAttempt,
@@ -28,14 +28,12 @@ import {
     noActivePaymentSessionAttemptForOrderIdCondition,
     noActiveShipmentClaimCondition,
     noRefundLocksOrderForIdCondition,
-    orderEndByUnits,
     orderFulfilmentStatusSql,
     shipmentClaimShipmentStatusSql,
-    unitsKeptBackSql,
 } from "../order-kernel";
 import { buildOrderEventInsert, endParcelsWithNothingOut, newOrderEventId, recordOrderEvent } from "../orders";
 import { syncCourierFulfilmentFromShipment } from "./ledger";
-import { askWhereUnitsAre, PARCEL_ENDED, unitsOnceBack } from "./parcel-units";
+import { askWhereUnitsAre, onceTakenBack, PARCEL_ENDED } from "./parcel-units";
 
 type Statement = BatchItem<"sqlite">;
 const PARCEL_CANCEL_GUARD = "order_parcel_cancel_conflict";
@@ -72,15 +70,14 @@ export interface TakenBack {
  * nothing about the courier's yes); without it the courier's own "cancelled"
  * already moved it.
  *
- * The order goes back to confirmed, waiting to be sent again. With nothing
- * left to send (the rest was refunded) it ends where the units of its other
- * parcels are (`orderEndByUnits`). One of which nothing ever left and all the
- * money is back is cancelled, whether the refund named its items or not, as that refund cancels it when it comes second.
+ * The order then stands as `onceTakenBack` says.
  */
 export async function takeBackHandOver(
     db: Database,
     shipmentId: string,
     press?: HandOverPress,
+    /** It was cancelled and has moved on since, before its order followed that. */
+    calledOffBefore = false,
 ): Promise<TakenBack> {
     for (let attempt = 1; ; attempt += 1) {
         const parcel = await db.select({ orderId: deliveryShipments.orderId, status: deliveryShipments.status, pickedUpAt: deliveryShipments.pickedUpAt, returningAt: deliveryShipments.returningAt })
@@ -92,9 +89,10 @@ export async function takeBackHandOver(
         const ends = press && parcel.status !== press.to ? press : null;
         const from = parcel.status;
         if (ends ? !(ends.to === ShipmentStatus.CANCELLED ? canStillBeCancelled(parcel) : isParcelOut(from) || from === ShipmentStatus.CANCELLED)
-            : from !== (press ? press.to : ShipmentStatus.CANCELLED) || (!press && parcel.returningAt !== null)) return nothing;
+            : !calledOffBefore && (from !== (press ? press.to : ShipmentStatus.CANCELLED) || (!press && parcel.returningAt !== null))) return nothing;
 
         const order = await db.select({
+            id: orders.id,
             status: orders.status,
             version: orders.version,
             paymentStatus: orders.paymentStatus,
@@ -105,16 +103,13 @@ export async function takeBackHandOver(
         if (!order) throw new NotFoundError("Order not found");
         const handOver = TAKES_UNITS_BACK.has(order.status) ? await readHandOver(db, orderId, shipmentId) : null;
         if (!handOver && (!ends || PARCEL_ENDED.has(from))) return nothing;
-        if (press?.to === ShipmentStatus.RETURNED && (!handOver?.leftToSend || isOrderOver(order))) throw new ConflictError(NOTHING_TO_SEND_AGAIN);
+        const once = handOver ? await onceTakenBack(db, order, handOver.lines) : null;
+        if (press?.to === ShipmentStatus.RETURNED && (!once?.leftToSend || isOrderOver(order))) throw new ConflictError(NOTHING_TO_SEND_AGAIN);
         assertNoActiveShipmentClaim(order);
         await assertNoRefundLocksOrder(db, orderId);
         await assertNoActivePaymentSessionAttempt(db, orderId);
 
-        // Nothing of it left and its money is back: over. More to send, or nothing ever left: it waits. Else its other units say where it ends.
-        const nextStatus = !handOver ? order.status
-            : !handOver.gaveMore && order.paymentStatus === PaymentStatus.REFUNDED ? OrderStatus.CANCELLED
-            : handOver.leftToSend > 0 || !handOver.sentMore ? OrderStatus.CONFIRMED
-                : orderEndByUnits(order.status, await unitsOnceBack(db, orderId, handOver.lines)) as typeof OrderStatus.RETURNED;
+        const nextStatus = (once?.status ?? order.status) as typeof OrderStatus.CONFIRMED;
         const stands = and(eq(deliveryShipments.id, shipmentId), eq(deliveryShipments.status, from), ...(ends?.to === ShipmentStatus.CANCELLED ? [isNull(deliveryShipments.pickedUpAt)] : []));
         const unchanged = and(
             eq(orders.id, orderId),
@@ -124,7 +119,7 @@ export async function takeBackHandOver(
             noActivePaymentSessionAttemptForOrderIdCondition(orderId),
         )!;
         const stock = handOver
-            ? await prepareTakenBackStock(db, orderId, handOver.lines, handOver.locationId, nextStatus === OrderStatus.CONFIRMED || nextStatus === OrderStatus.CANCELLED ? nextStatus : OrderStatus.SHIPPED)
+            ? await prepareTakenBackStock(db, orderId, handOver.lines, handOver.locationId, nextStatus)
             : null;
         const statements: Statement[] = [
             buildBatchGuard(db, sql`EXISTS (SELECT 1 FROM ${orders} WHERE ${unchanged})
@@ -179,7 +174,7 @@ export async function takeBackHandOver(
     }
 }
 
-/** The parcel's active hand-over, and what its order looks like once those units are back. */
+/** The parcel's active hand-over. */
 async function readHandOver(db: Database, orderId: string, shipmentId: string) {
     const lines = await db.select({
         fulfillmentId: orderFulfillments.id,
@@ -192,55 +187,46 @@ async function readHandOver(db: Database, orderId: string, shipmentId: string) {
         .all();
     const [first] = lines;
     if (!first) return null;
-    const back = new Map(lines.map((line) => [line.orderItemId, line.quantity]));
-    const items = await db.select({
-        id: orderItems.id,
-        ships: sql<number>`${orderItems.fulfillmentType} = 'ship'`.mapWith(Boolean),
-        quantity: orderItems.quantity,
-        handedOver: orderItems.fulfilledQuantity,
-        keptBack: unitsKeptBackSql(),
-    }).from(orderItems).where(eq(orderItems.orderId, orderId)).all();
-    const ship = items.filter((item) => item.ships);
-    const more = (item: typeof items[number]) => item.handedOver > (back.get(item.id) ?? 0);
-    return {
-        id: first.fulfillmentId,
-        locationId: first.locationId,
-        lines,
-        /** Units left in another parcel too, back since or not. */
-        sentMore: ship.some(more),
-        /** Anything else left the store: another parcel, a pickup, a service, a download. */
-        gaveMore: items.some(more),
-        leftToSend: ship.reduce((sum, item) => sum + Math.max(0, item.quantity - item.handedOver + (back.get(item.id) ?? 0) - item.keptBack), 0),
-    };
+    return { id: first.fulfillmentId, locationId: first.locationId, lines };
 }
 
 /**
  * The order and its stock follow a parcel's new state, whoever reported it.
  * The ledger goes first (the delivered gate reads it); a cancelled parcel is
  * one write of its own, and one the store has again is staff's
- * (`takeParcelBack`).
+ * (`takeParcelBack`). `first`: states it passed while its order waited, which
+ * the order follows before this one.
  */
-export async function followParcel(db: Database, shipmentId: string, status: string) {
+export async function followParcel(db: Database, shipmentId: string, status: string, first: readonly PassedState[] = []) {
     // Staff have it: the press moved everything.
     if (status === ShipmentStatus.RETURNED) return null;
+    let followed = 0;
     try {
+        for (const passed of first) {
+            if (passed === ShipmentStatus.CANCELLED) await takeBackHandOver(db, shipmentId, undefined, true);
+            else {
+                await syncCourierFulfilmentFromShipment(db, shipmentId, passed);
+                await updateOrderStatusFromShipment(db, shipmentId, passed);
+            }
+            followed += 1;
+        }
         if (status === ShipmentStatus.CANCELLED) {
             const taken = await takeBackHandOver(db, shipmentId);
             if (!taken.unitsBack) await askWhereUnitsAre(db, shipmentId);
             return taken;
         }
         await syncCourierFulfilmentFromShipment(db, shipmentId, status);
-        const followed = await updateOrderStatusFromShipment(db, shipmentId, status);
+        const synced = await updateOrderStatusFromShipment(db, shipmentId, status);
         // A late word that it comes back, of a parcel whose units all came in on a return: nobody is asked about it.
         if (status === ShipmentStatus.RETURNING || status === ShipmentStatus.PARTIAL_DELIVERED) {
             const parcel = await db.select({ orderId: deliveryShipments.orderId }).from(deliveryShipments).where(eq(deliveryShipments.id, shipmentId)).get();
             if (parcel) await safeBatch(db, endParcelsWithNothingOut(db, parcel.orderId) as never);
         }
-        return followed;
+        return synced;
     } catch (error) {
         // Its word is true whatever our side of it says (units the shelf no longer has, a refund in flight): that is ours to put right.
         if (!(error instanceof AppError)) throw error;
-        await holdUnfollowed(db, shipmentId, status, error);
+        await holdUnfollowed(db, shipmentId, status, error, first.slice(followed));
         return null;
     }
 }

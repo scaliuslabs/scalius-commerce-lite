@@ -90,6 +90,38 @@ export const courierParcelSchema = z.object({
 }).strict();
 export type CourierParcel = z.infer<typeof courierParcelSchema>;
 
+/** The store's place a parcel leaves from. */
+const courierOriginSchema = z.object({ locationId: text(128), country: providerCountrySchema, postalCode: text(40).nullable() }).strict();
+
+/** The facts of a line a courier may not do without for a parcel abroad (`customs.required` in its manifest entry). */
+export const COURIER_CUSTOMS_FACTS = ["code", "originCountry", "description", "weightGrams"] as const;
+
+/** What customs asks about a parcel that leaves the country it is sent from. */
+export const courierCustomsSchema = z.object({
+  origin: courierOriginSchema,
+  /** What this parcel holds, a line of the order each. A fact is null when the merchant gave none. */
+  lines: z.array(z.object({
+    orderItemId: text(128),
+    sku: text(200).nullable(),
+    /** The line's name as the buyer saw it, in the order's language. */
+    title: text(500),
+    /** The SKU's own words for customs, in English. */
+    description: text(100).nullable(),
+    /** The customs tariff (HS) code: 6 to 14 digits. */
+    code: z.string().regex(/^\d{6,14}$/).nullable(),
+    /** Where the goods were made (ISO 3166-1 alpha-2), which may not be where the parcel leaves from. */
+    originCountry: providerCountrySchema.nullable(),
+    quantity: z.number().int().min(1).max(1_000_000),
+    /** One unit's weight. */
+    weightGrams: z.number().min(0).max(10_000_000).nullable(),
+    /** What the buyer pays for all these units, after discounts and without tax, in minor units of the booking's `currency`. */
+    valueMinor: providerMinorSchema,
+  }).strict()).max(500),
+  /** What the buyer pays for the delivery, without tax, in minor units of the booking's `currency`. */
+  shippingMinor: providerMinorSchema,
+}).strict();
+export type CourierCustoms = z.infer<typeof courierCustomsSchema>;
+
 export const courierShipmentInputSchema = z.object({
   /** The local shipment id: stable across retries of this booking. */
   idempotencyKey: providerIdempotencyKeySchema,
@@ -112,6 +144,8 @@ export const courierShipmentInputSchema = z.object({
   itemDescription: text(500).nullable(),
   /** What this parcel holds: the units of the order still to ship. */
   parcel: courierParcelSchema,
+  /** Only for a courier whose manifest entry declares `customs`, and only for a parcel that leaves the country it is sent from. */
+  customs: courierCustomsSchema.optional(),
   /** The `service` of your rate the buyer chose at checkout (`rates`); null when the order's delivery option was not priced by you. */
   service: text(128).nullable().optional(),
   /**
@@ -283,7 +317,7 @@ export const courierRatesInputSchema = z.object({
     postalCode: text(40).nullable(),
     placeIds: z.object({ city: text(128).nullable(), zone: text(128).nullable(), area: text(128).nullable() }).strict().optional(),
   }).strict(),
-  origin: z.object({ locationId: text(128), country: providerCountrySchema, postalCode: text(40).nullable() }).strict().nullable(),
+  origin: courierOriginSchema.nullable(),
   parcel: z.object({
     lines: z.array(z.object({
       variantId: text(128), quantity: z.number().int().min(1).max(1_000_000),

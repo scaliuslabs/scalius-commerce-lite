@@ -143,8 +143,6 @@ export const APP_ERROR_CODES = {
   stock_committed: { status: 409, meaning: "Fewer units are free to move than the move takes: the rest are committed to orders." },
   variant_retired: { status: 409, meaning: "The SKU was retired from its product; restore it or leave it out." },
   supplier_has_open_purchase_orders: { status: 409, meaning: "Purchase orders are still expected from the supplier; receive or cancel them first." },
-  cost_scope_required: { status: 403, meaning: "Purchase order events carry costs: the app's endpoint needs read_product_costs to receive them." },
-  conversation_scope_required: { status: 403, meaning: "Conversation events carry buyers' messages: the app's endpoint needs read_conversations to receive them." },
   menu_in_trash: { status: 409, meaning: "The menu is in the trash." },
   handle_unresolved: {
     status: 422,

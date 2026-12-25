@@ -686,6 +686,8 @@ const PILL = { radius: "rounded", buttonShape: "pill" };
 const DEFAULT_STYLE = { radius: "subtle", buttonShape: "radius" };
 /** A theme whose filled buttons draw square while the store's button shape is the default radius. */
 const SQUARE_ACTIONS = { submit: { background: "#7c3aed", text: "#ffffff", radius: 0 }, "dialog-confirm": { background: "#7c3aed", text: "#ffffff", radius: 0 }, action: { radius: 0 }, input: { radius: 0 } };
+/** The details a buyer typed on an earlier view (the form's draft, in this browser): Dhanmondi, Dhaka. */
+const SAVED_ADDRESS = { customerName: "Anika Rahman", customerPhone: "01712345678", deliveryMode: "delivery", shippingAddress: "House 12, Road 5, Dhanmondi", city: "dhaka", cityName: "Dhaka", zone: "dhanmondi", zoneName: "Dhanmondi" };
 const HYGIENE_CASES = {
   // A token's radius outranks the store's button shape on Place order, Confirm and every filled button (`radiusDrawn`).
   "a theme's square corners on the filled buttons, over the store's rounded button shape": { states: ["lines"], request: { scheme: "light" }, privatePages: { tokens: { cart: SQUARE_ACTIONS } } },
@@ -743,6 +745,13 @@ const HYGIENE_CASES = {
   // The customer's cart arrives without moving under the buyer: what shifts from the first paint until the page is
   // still (`layoutShift`: the layout-shift score, as Chrome counts it) stays under 0.05, on a phone and a wide screen.
   "the customer's cart arrives without moving": { states: ["customer"], layoutShift: 0.05, request: REFERENCE },
+  // The late order built in (`SAVED_ADDRESS`, `slowQuoteMs`): a buyer back with an address gets a quote, which the first
+  // view waits for after the check, so the app's blocks are drawn 400ms before the lines and the summary show. Nothing
+  // that stands under those is drawn before them: not the summary's block, nor the form under them on a wide screen.
+  "the customer's cart, its blocks drawn before its lines": { states: ["customer"], layoutShift: 0.05, savedAddress: true, slowQuoteMs: 400, request: REFERENCE },
+  // An app's blocks inside the form (after the contact fields and after delivery), 650ms after the page: the form stands
+  // beside the lines on a wide screen and is drawn at once, but what is under a block still to come is not.
+  "the store's own cart with late blocks in the form, and the next view": { states: ["base"], layoutShift: 0.05, revisitShift: 0.05, request: { slowCheckMs: 650 }, privatePages: {} },
   // A slow cart check and a slow download of the blocks' renderer (`slowRendererMs`), 650ms each: side by side they fit
   // in the first view's wait (FIRST_REVEAL_WAIT_MS, 1200ms) with half a second to spare for a slow machine, so the
   // blocks land before the lines show and nothing moves (`layoutShift`); one after the other they never fit, and the
@@ -2384,6 +2393,8 @@ async function draw({ context, id, state, width, height, focus, hover, interact,
   if (request?.page === "sample-checkout") return drawCheckout({ context, id, width, height, request, entry });
   if (entry?.blockLazy) await context.route(entry.blockLazy, (route) => route.abort());
   if (entry?.slowRendererMs) await context.route(/\/buyer-ui\/index\.ts/, async (route) => { await new Promise((done) => setTimeout(done, entry.slowRendererMs)); await route.continue(); });
+  if (entry?.savedAddress) await context.addInitScript((values) => localStorage.setItem("scalius_checkout_form_draft", JSON.stringify({ version: 1, updatedAt: Date.now(), values })), SAVED_ADDRESS);
+  if (entry?.slowQuoteMs) await context.route(/\/api\/checkout\/tax-quote$/, async (route) => { await new Promise((done) => setTimeout(done, entry.slowQuoteMs)); await route.continue(); });
   if (AFTER_ORDER_PAGES[request?.page]) return drawAfterOrder({ context, id, width, rows, request, drawn, entry, focus, hover });
   const page = await timed("load", () => open(context, id, width, server5xx, height));
   // A slow cart check (`slowCheckMs`): the page is measured once it has answered, as a buyer then sees it.

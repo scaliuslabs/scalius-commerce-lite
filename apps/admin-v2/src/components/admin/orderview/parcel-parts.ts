@@ -5,4 +5,5 @@ export { CourierReportApply } from "./CourierReportApply";
 export { CourierReportDecision } from "./CourierReportDecision";
 export { ParcelActionsMenu } from "./ParcelActionsMenu";
 export { ParcelBack } from "./ParcelBack";
+export { ParcelWaits } from "./ParcelWaits";
 export { parcelRefusal } from "~/lib/api-mutations/parcels";

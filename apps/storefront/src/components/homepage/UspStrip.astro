@@ -9,6 +9,8 @@
 import Icon from "@/components/icons/Icon.astro";
 import type { LucideIconName } from "@/components/icons/lucide-icons";
 import Container from "@/components/ui/Container.astro";
+import SectionHeader from "@/components/ui/SectionHeader.astro";
+import SectionWords from "./SectionWords.astro";
 import type { StorefrontSectionOf } from "@scalius/shared/storefront-theme";
 import type { DeliveryFact } from "@/lib/delivery-facts";
 import { HOME_USP_MIN_FACTS } from "@/lib/homepage-sections";
@@ -24,6 +26,8 @@ const { section, deliveryFacts } = Astro.props;
 const { language } = await currentRequestTheme(Astro.locals);
 const copy = storefrontCopy(language).home;
 const { style, source } = section.settings;
+const heading = section.settings.heading?.trim();
+const headingId = `home-${section.id}-title`;
 const ICONS: Record<DeliveryFact["kind"], LucideIconName> = { delivery: "truck", pickup: "store", cod: "banknote", returns: "rotate-ccw" };
 const items: Array<{ title: string; detail: string; icon: LucideIconName; href?: string }> = source.kind === "delivery-facts"
   ? (deliveryFacts.length >= HOME_USP_MIN_FACTS ? deliveryFacts.map((fact) => ({ title: fact.title, detail: fact.detail, icon: ICONS[fact.kind], href: fact.href })) : [])
@@ -31,8 +35,9 @@ const items: Array<{ title: string; detail: string; icon: LucideIconName; href?:
 ---
 
 {style === "icons" && items.length === 1 && (
-  <section class="home-section w-full" aria-label={copy.whyShop}>
+  <section class="home-section w-full" aria-labelledby={heading ? headingId : undefined} aria-label={heading ? undefined : copy.whyShop}>
     <Container>
+      {heading ? <SectionHeader id={headingId} title={heading} words={section.settings} /> : <SectionWords settings={section.settings} />}
       <p class="usp-single">
         <Icon name={items[0]!.icon} class="size-4" aria-hidden="true" />
         <span><strong>{items[0]!.title}</strong>{items[0]!.detail && ` ${items[0]!.detail}`}</span>
@@ -42,8 +47,9 @@ const items: Array<{ title: string; detail: string; icon: LucideIconName; href?:
 )}
 
 {style === "icons" && items.length > 1 && (
-  <section class="home-section w-full" aria-label={copy.whyShop}>
+  <section class="home-section w-full" aria-labelledby={heading ? headingId : undefined} aria-label={heading ? undefined : copy.whyShop}>
     <Container>
+      {heading ? <SectionHeader id={headingId} title={heading} words={section.settings} /> : <SectionWords settings={section.settings} />}
       <ul class="usp-grid" data-count={items.length}>
         {items.map((item) => {
           const content = (

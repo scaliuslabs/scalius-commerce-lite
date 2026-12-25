@@ -21,6 +21,7 @@ import {
 } from "../../schemas/responses";
 import { EVENT_REPRESENTATION_SCHEMAS } from "@scalius/shared/events";
 import { PERMISSIONS } from "@scalius/core/auth/rbac/permissions";
+import { appReadsObjectsOf, type AppReader } from "@scalius/core/modules/events";
 
 const app = adminRouter();
 const TAG = "Admin - Objects";
@@ -64,8 +65,8 @@ app.use("*", async (c, next) => {
 async function accessibleType(c: Context, handle: string, edit = false) {
   const type = await getObjectType(c.get("db"), handle);
   if (!type || type.admin === "none") throw new NotFoundError("Object type not found");
-  const principal = c.get("pluginPrincipal") as { pluginId: string } | undefined;
-  if (principal && type.namespace !== "custom" && type.namespace !== principal.pluginId) throw new ForbiddenError("An app may access only its own or custom object types");
+  const principal = c.get("pluginPrincipal") as AppReader | undefined;
+  if (principal && !appReadsObjectsOf(principal, type.namespace)) throw new ForbiddenError("An app may access only its own or custom object types");
   if (edit && type.admin !== "edit") throw new ForbiddenError("This object type is read-only");
   return type;
 }
@@ -132,10 +133,10 @@ app.openapi(createRoute({
   request: { query: z.object(boundedPageQuery(OBJECT_TYPES_MAX)) },
   responses: { 200: jsonResponse("Object types", successEnvelope(z.object({ types: z.array(typeSchema), nextCursor: nextCursorSchema }))) },
 }), async (c) => {
-  const principal = c.get("pluginPrincipal") as { pluginId: string } | undefined;
+  const principal = c.get("pluginPrincipal") as AppReader | undefined;
   const query = c.req.valid("query");
   const types = (await listObjectTypes(c.get("db")))
-    .filter((type) => type.admin !== "none" && (!principal || type.namespace === "custom" || type.namespace === principal.pluginId))
+    .filter((type) => type.admin !== "none" && (!principal || appReadsObjectsOf(principal, type.namespace)))
     .sort((left, right) => left.createdAt.localeCompare(right.createdAt) || left.id.localeCompare(right.id));
   const page = boundedPage(types, { name: "object_types", cursor: query.cursor, limit: query.limit, id: (type) => type.id, sort: { kind: "text", value: (type) => type.createdAt } });
   return ok(c, { types: page.items, nextCursor: page.nextCursor });

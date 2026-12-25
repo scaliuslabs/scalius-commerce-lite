@@ -864,6 +864,7 @@ export function ThemeEditor({ workspace, refetch, staffId = null }: {
     const item = list[block.index] as { hidden?: boolean } | undefined;
     paneContent = (
       <BlockPane
+        apps={workspace.apps}
         section={selectedSection}
         path={block.path}
         index={block.index}

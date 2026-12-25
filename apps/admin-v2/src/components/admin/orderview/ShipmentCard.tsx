@@ -127,6 +127,22 @@ function toIsoTimestamp(value: OrderShipment["lastChecked"]): string | undefined
   return undefined;
 }
 
+/** What staff can press for the one parcel the order waits for: all of it stands in the notice over the parcels. */
+function recoveryPresses(order: Order, canManage: boolean) {
+  const recovery = order.shipmentRecovery;
+  const blocking = canManage && recovery?.state === "needs_attention" && recovery.activeLock && Boolean(recovery.shipmentId);
+  const needsCourierCheck = blocking && recovery.status === "reconcile_required" && !recovery.canRepair && recovery.unknownOutcome === true;
+  const courier = order.deliveryProviders?.find((provider) => provider.type === recovery?.providerType);
+  return {
+    shipmentId: blocking ? recovery.shipmentId : null,
+    canRepair: blocking && recovery.canRepair,
+    needsCourierCheck,
+    // A courier that finds a booking by the order number can confirm a lost answer itself.
+    lookUpAt: needsCourierCheck && courier?.canFindShipment ? courier.courierName : null,
+    asksReport: blocking && recovery.reason === "courier_report" ? recovery.courierReport ?? null : null,
+  };
+}
+
 function ShipmentRecoveryNotice({ order, canManage, onCourierCheck }: {
   order: Order;
   canManage: boolean;
@@ -139,15 +155,8 @@ function ShipmentRecoveryNotice({ order, canManage, onCourierCheck }: {
   const copy = recovery ? shipmentRecoveryCopy(t, recovery.reason) : null;
   if (!recovery || recovery.state === "none" || !copy) return null;
 
-  const blocking = recovery.state === "needs_attention" && recovery.activeLock && Boolean(recovery.shipmentId);
-  const canRepair = canManage && blocking && recovery.canRepair;
-  const needsCourierCheck = canManage && blocking && recovery.status === "reconcile_required"
-    && !recovery.canRepair && recovery.unknownOutcome === true;
+  const { canRepair, needsCourierCheck, lookUpAt, asksReport } = recoveryPresses(order, canManage);
   const shipmentId = recovery.shipmentId ?? "";
-  // A courier that finds a booking by the order number can confirm a lost answer itself.
-  const recoveryCourier = order.deliveryProviders?.find((provider) => provider.type === recovery.providerType);
-
-  const asksReport = canManage && blocking && recovery.reason === "courier_report" ? recovery.courierReport : null;
   const closed = order.shipments?.find((shipment) => shipment.id === shipmentId)?.closedOrder;
 
   const lookup = () => lookupMutation.mutate({ orderId: order.id, shipmentId, expectedOrderVersion: order.version });
@@ -159,9 +168,9 @@ function ShipmentRecoveryNotice({ order, canManage, onCourierCheck }: {
       {asksReport && closed ? null : <p className="text-muted-foreground">{copy.help}</p>}
       {needsCourierCheck || canRepair ? (
         <div className="flex flex-wrap gap-2">
-          {needsCourierCheck && recoveryCourier?.canFindShipment ? (
+          {lookUpAt ? (
             <Button type="button" size="sm" variant="outline" loading={lookupMutation.isPending} onClick={lookup}>
-              {t("courier.checkWith", { courier: recoveryCourier.courierName })}
+              {t("courier.checkWith", { courier: lookUpAt })}
             </Button>
           ) : null}
           {needsCourierCheck ? (
@@ -215,6 +224,7 @@ function ShipmentRow({
   failureNote,
   cancel,
   back,
+  press,
   askedFor,
   money,
   onUpdated,
@@ -233,6 +243,8 @@ function ShipmentRow({
   cancel: { courier: string; cash: string | null } | null;
   /** Staff can say that this parcel is in the shop, and whether its items can be sent again. */
   back: { again: boolean } | null;
+  /** The button over the parcels that ends this one's wait, by its words ("" for a question's own); null without one. */
+  press: string | null;
   /** The press that asked for this parcel's numbers. */
   askedFor: number | undefined;
   money: (amount: number) => string;
@@ -240,6 +252,7 @@ function ShipmentRow({
 }) {
   const t = useMessages(orderDetailMessages);
   const [expanded, setExpanded] = useState(false);
+  const { waiting } = shipment;
   const refreshable = Boolean(shipment.providerId);
   const trackingUrl = trackingUrlFor(shipment);
   const words = courierWords(shipment, couriers);
@@ -268,6 +281,11 @@ function ShipmentRow({
           {back && !asksForStaff(shipment) ? <ParcelMenuButton orderId={shipment.orderId} shipmentId={shipment.id} again={back.again} courier={provider ?? t("fulfill.defaultCourier")} /> : null}
         </span>
       </div>
+      {waiting ? (
+        <ParcelPart waiting={<div aria-hidden="true" className="h-10 sm:h-5" />}>{({ ParcelWaits }) => (
+          <ParcelWaits waiting={waiting} press={press} />
+        )}</ParcelPart>
+      ) : null}
       {failureNote ? <p className="whitespace-pre-wrap text-muted-foreground">{failureNote}</p> : null}
       {words ? <p className="break-words text-muted-foreground">{t("shipments.courierSays", { courier: provider ?? t("fulfill.defaultCourier"), words })}</p> : null}
       {newWord ? <p className="break-words text-muted-foreground">{t("shipments.courierNewWord", { courier: provider ?? t("fulfill.defaultCourier"), words: newWord })}</p> : null}
@@ -504,6 +522,8 @@ export function ShipmentCard({ order, request }: { order: Order; request?: Order
   const shipments = order.shipments ?? [];
   // "Say what came back" in the header: to the first parcel that asks for numbers.
   const counted = request?.action === "countReturned" ? shipments.find((shipment) => shipment.status === "partial_delivered" && asksForStaff(shipment))?.id : undefined;
+  const presses = recoveryPresses(order, canManage);
+  const pressOver = presses.canRepair ? t("shipments.repair") : presses.lookUpAt ? t("courier.checkWith", { courier: presses.lookUpAt }) : presses.needsCourierCheck ? t("courier.checkTitle") : presses.asksReport ? "" : null;
   const status = order.status.toLowerCase();
   const saved = resolveSavedOrderMoneySummary(order);
   const money = (amount: number) => (saved ? formatSavedMajorAmount(amount, saved) : formatCurrencyAmount(amount, order.currencyCode));
@@ -567,6 +587,7 @@ export function ShipmentCard({ order, request }: { order: Order; request?: Order
                   failureNote={shipment.id === openShipmentId ? failure?.failureNote : null}
                   cancel={courier ? { courier, cash: order.paymentMethod === "cod" && Number(order.balanceDue ?? 0) > 0 ? money(Number(order.balanceDue)) : null } : null}
                   back={canManage && !refreshBlockedReason && canBeBack(order, shipment, shipmentLines(shipment.id, order.fulfillments ?? [], order.items).length > 0) ? { again: canSendAgain(order, shipment) } : null}
+                  press={shipment.id === presses.shipmentId ? pressOver : null}
                   askedFor={shipment.id === counted ? request?.id : undefined}
                   money={money}
                   onUpdated={refresh}

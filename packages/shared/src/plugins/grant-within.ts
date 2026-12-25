@@ -6,7 +6,7 @@
 // on features, narrowed to the grant (`pluginManifestWithinGrant`), and a
 // grant only ever narrows without a person (`pluginGrantWithin`).
 
-import { eventFilterCovered, pluginGrantAdditions, pluginMessageRecipientKey, PLUGIN_GRANT_FLAG_DIMENSIONS, PLUGIN_GRANT_LIST_DIMENSIONS, type PluginGrantRequest, type PluginManifest } from "./manifest";
+import { eventFilterCovered, pluginGrantAdditions, pluginLentScopeKey, pluginMessageRecipientKey, PLUGIN_GRANT_FLAG_DIMENSIONS, PLUGIN_GRANT_LIST_DIMENSIONS, type PluginGrantRequest, type PluginManifest } from "./manifest";
 import type { EventTopicFilter } from "../events";
 
 const sorted = <T extends string>(values: Iterable<T>): T[] => [...new Set(values)].sort();
@@ -75,6 +75,7 @@ export function pluginGrantApproving(granted: PluginGrantRequest, before: Plugin
  * - no `adminScreens`: no full screens in the dashboard;
  * - no `storefrontPixel`: no pixel; no `storefrontBuyerPages`: no skin on the buyer's pages;
  * - no `buyerFiles`: no checkout attribute or line input of type `file`;
+ * - a right lends only the granted scopes; only the granted types of other apps are read;
  * - a buyer question the grant does not approve as required is asked as an
  *   optional one: it never stops a checkout.
  *
@@ -105,8 +106,13 @@ export function pluginManifestWithinGrant(manifest: PluginManifest, grant: Plugi
   const notFile = <T extends { type?: string }>(field: T) => grant.buyerFiles || field.type !== "file";
   const questions = new Set(grant.requiredQuestions);
   const { pixel, ...storefrontRest } = storefront;
+  const lent = new Set(grant.lentScopes);
+  const readable = new Set(grant.readAppObjects);
   return {
     ...manifest,
+    ...(manifest.rights ? { rights: manifest.rights.map((right) => (right.lends
+      ? { ...right, lends: right.lends.filter((scope) => scopes.has(scope) && lent.has(pluginLentScopeKey(right.id, scope))) } : right)) } : {}),
+    ...(manifest.readAppObjects ? { readAppObjects: manifest.readAppObjects.filter((name) => readable.has(name)) } : {}),
     scopes: manifest.scopes.filter((scope) => scopes.has(scope)),
     allowedHosts: manifest.allowedHosts.filter((host) => hosts.has(host)),
     events: manifest.events.filter((filter) => eventFiltersOverlap(filter, grant.events)),

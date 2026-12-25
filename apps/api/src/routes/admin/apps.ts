@@ -178,6 +178,8 @@ const grantSchema = z.object({
   features: z.array(z.string()).openapi({ description: "The app's features that are on (empty for apps that declare none)." }),
   messageRecipients: z.array(z.string()).openapi({ description: "Fields of the app's own records (<object>.<field>) whose email addresses or phone numbers it may message." }),
   deviceRoutes: z.array(z.string()).openapi({ description: "Dashboard routes of the app that also answer its own phone app, card reader or other device a staff member signed in to it." }),
+  lentScopes: z.array(z.string()).openapi({ description: "Access the app's rights lend (<right>.<scope>): its own pages may use the scope for a person given that right by name, also where that person may not in the dashboard." }),
+  readAppObjects: z.array(z.string()).openapi({ description: "Object types of other apps the app reads (<app id>.<type>). It never writes them." }),
 }).openapi("AppGrant", { description: "What an app may do; the consent screen lists it in plain words." });
 
 /** The manifest's text in other languages (BCP 47 tag → text); the dashboard picks its own. */

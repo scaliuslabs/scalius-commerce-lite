@@ -22,14 +22,14 @@ import type { AppObjectCommit } from "@scalius/shared/checkout-app-facts";
 import { ObjectError } from "./errors";
 import { objectTypeId, prepareObjectData, objectDataWire, OBJECT_HANDLE_PATTERN, type ObjectTypeDeclaration, type ObjectStatus, type ObjectField } from "@scalius/shared/plugins/objects";
 import { objectRecordStatuses } from "@scalius/shared/plugins/object-status";
-import { customFieldMoney, isCustomFieldMoney, type CustomFieldCodecContext, type CustomFieldMoney } from "@scalius/shared/custom-fields";
+import { customFieldMoney, isCustomFieldMoney, type CustomFieldCodecContext } from "@scalius/shared/custom-fields";
 import { readStoreCurrency } from "../markets";
 import { storeCurrencyCodeSql, storeCurrencyFromCode, storeDecimalPlacesFromCode } from "../settings";
 import { OBJECT_BATCH_MAX_OPS, OBJECT_INDEX_COLUMNS, OBJECT_UNIQUE_COLUMNS } from "@scalius/shared/plugins/app-storage";
-import { encodeIndexTuple, indexedValue, indexPrefixUpperBound, recordIndexColumns, requireRecord, requireRecordId, type IndexScalar } from "./index-encoding";
+import { encodeIndexTuple, indexedValue, indexPrefixUpperBound, recordIndexColumns, requireNoRange, requireRecord, requireRecordId, type IndexScalar } from "./index-encoding";
 
-/** Equality filters; a money field matches `{ amountMinor, currency }` or its integer minor units. */
-export type ObjectWhere = Record<string, string | number | boolean | null | CustomFieldMoney>;
+/** Filters by field, as the caller gave them: equality on a value; a money field matches `{ amountMinor, currency }` or its integer minor units. */
+export type ObjectWhere = Record<string, unknown>;
 
 export interface ObjectQueryInput {
   where?: ObjectWhere;
@@ -569,6 +569,7 @@ function decodeCursor(value: string, fingerprint: string): Cursor {
 
 async function storedWhere(db: Database, declaration: ObjectTypeDeclaration, where: ObjectWhere | undefined): Promise<ObjectWhere | undefined> {
   if (!where) return where;
+  requireNoRange(where);
   const money = declaration.fields.filter((field) => field.type === "money" && where[field.key] !== undefined && where[field.key] !== null);
   if (!money.length) return where;
   const currency = await readStoreCurrency(db);

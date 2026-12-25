@@ -4,6 +4,7 @@ import { customFieldsReadFields, functionClock, functionReadHop, functionReadKey
 import { recordId, recordKeyId } from "@scalius/shared/plugins/record-keys";
 import { kvStorageRules, OBJECT_BATCH_MAX_OPS, objectStorageRules, PLUGIN_KV_LIST_LIMIT } from "@scalius/shared/plugins/app-storage";
 import { pluginManifestGoneIssues, pluginManifestPolicyIssues } from "@scalius/shared/plugins/manifest-policy";
+import { TOTALS_NOT_YET } from "@scalius/shared/plugins/not-yet";
 import { PLUGIN_MARKETING_KEY_SECONDS, PLUGIN_MESSAGE_KEY_SECONDS, type Buyer, type Person } from "@scalius/shared/plugins/messaging";
 import { customFieldWireValue, isCustomFieldMoney, parseCustomFieldValidations, parseCustomFieldValue, type CustomFieldType } from "@scalius/shared/custom-fields";
 // `@scalius/plugin-sdk/testing`: run a plugin's handlers in a unit test with
@@ -268,7 +269,7 @@ function refuse(code: AppErrorCode, message: string): never {
 }
 
 // What the platform's own stores check, told to refuse in this kit's way.
-const { requireRecordId, requireRecord, recordIndexColumns } = objectStorageRules(refuse);
+const { requireRecordId, requireRecord, requireNoRange, indexScalar, recordIndexColumns } = objectStorageRules(refuse);
 const { requireKvKey, requireKvPrefix, requireKvRevision, requireKvValue, requireKvTtl } = kvStorageRules(refuse);
 
 function rank(value: Scalar): [number, Scalar] {
@@ -309,10 +310,13 @@ export function createPluginTestHarness(module: unknown, options: PluginTestHarn
   // Records are kept in the wire form every read returns (money as `{ amountMinor, currency }`), so `harness.records` shows what `ctx.objects` reads.
   const wire = (name: string, data: Record<string, unknown>) => objectDataWire(manifest.objects[name]!, data, codec);
   // A money filter matches the stored minor units, as the platform's index does.
-  const storedWhere = (name: string, where: Record<string, unknown>): Record<string, Scalar> => Object.fromEntries(Object.entries(where).map(([key, value]) => {
-    const money = manifest.objects[name]!.fields.some((field) => field.key === key && field.type === "money");
-    return [key, (money && isCustomFieldMoney(value) ? value.amountMinor : value) as Scalar];
-  }));
+  const storedWhere = (name: string, where: Record<string, unknown>): Record<string, Scalar> => {
+    requireNoRange(where);
+    return Object.fromEntries(Object.entries(where).map(([key, value]) => {
+      const money = manifest.objects[name]!.fields.some((field) => field.key === key && field.type === "money");
+      return [key, indexScalar(money && isCustomFieldMoney(value) ? value.amountMinor : value, key)];
+    }));
+  };
   /** Every refund id a payment provider gave, and the refund (its idempotency key) it named. */
   const refundIds = new Map<string, string>();
   /** A refund's own id tells it from every other: one that names the payment or another refund tells nothing. */
@@ -635,6 +639,10 @@ export function createPluginTestHarness(module: unknown, options: PluginTestHarn
       if (!indexFor(name, filter, undefined)) refuse("object_unindexed_query", "Count by the leading fields of a declared index.");
       return [...object(name).values()].filter((data) => Object.entries(filter).every(([key, value]) => compare(scalar(data[key]), scalar(value)) === 0)).length;
     },
+    objectsTotals: async (name) => {
+      object(name);
+      return refuse("object_unindexed_query", TOTALS_NOT_YET);
+    },
     kvGet: async (key) => {
       const revision = kvLive(requireKvKey(key));
       return revision === null ? null : copy({ value: kv.get(key), revision });
@@ -642,7 +650,7 @@ export function createPluginTestHarness(module: unknown, options: PluginTestHarn
     kvSet: async (key, value, options) => {
       const expected = options?.expectedRevision === undefined ? undefined : requireKvRevision(options.expectedRevision);
       requireKvKey(key);
-      const stored = JSON.parse(requireKvValue(value)) as unknown;
+      const stored = JSON.parse(requireKvValue(value, options?.secret === true)) as unknown;
       const ttl = requireKvTtl(options?.ttlSeconds);
       const current = kvLive(key);
       if (expected !== undefined && current !== expected) {
@@ -1252,7 +1260,7 @@ export function createPluginTestHarness(module: unknown, options: PluginTestHarn
         surface,
         name,
         request: {
-          method: "GET", subpath: "", query: {}, headers: {}, body: null, rawBody: null, staffId: null,
+          method: "GET", subpath: "", query: {}, headers: {}, body: null, rawBody: null, staffId: null, rights: [],
           // The platform's core routes (`@scalius/shared/storefront-routes`), on public routes.
           routes: surface === "public" ? STOREFRONT_CORE_ROUTES : null,
           ...rest,

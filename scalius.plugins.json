@@ -5,15 +5,15 @@
   "plugins": [
     {
       "id": "scalius.bangladesh",
-      "version": "2.1.7",
+      "version": "2.2.0",
       "source": "plugins/bangladesh",
-      "sha256": "3bb3fa439cde50d2f217d05fed5974ff48b024b28d2bcb25a6ad0e88d810fe4a"
+      "sha256": "13e581a189c5dfb348a7951cecf6d3564e5509cf7e48e202a980fbd1e310d962"
     },
     {
       "id": "scalius.noor",
       "version": "2.1.0",
       "source": "plugins/noor",
-      "sha256": "b879cb2cfc33e9fdafc48aaee0ba0e47f8865c7199ea8e516cf5f99a8e882e3e"
+      "sha256": "35b43eac757c912b33ec92204abbff4e5401ad7edafb1612f7046bc78f41dd16"
     }
   ]
 }

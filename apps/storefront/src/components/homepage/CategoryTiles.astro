@@ -49,7 +49,7 @@ const named = photo && categories.every((category) => !category.imageUrl);
 {shown && (
   <section class="home-section w-full" aria-labelledby={headingId}>
     <Container>
-      <SectionHeader id={headingId} title={title} />
+      <SectionHeader id={headingId} title={title} words={section.settings} />
 
       {named && (
         <ul class="cat-names" style={columns(2, 3, 4)}>

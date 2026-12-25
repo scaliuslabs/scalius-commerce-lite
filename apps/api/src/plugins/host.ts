@@ -27,6 +27,7 @@ import {
   type PluginLogInput,
 } from "@scalius/core/modules/plugins";
 import { isGoneEvent } from "@scalius/shared/gone";
+import { MAX_IN_REQUEST_TIMEOUT_MS } from "@scalius/core/integrations/provider-fetch";
 import { storeLimits } from "@scalius/shared/capacity";
 import { isWithinRateLimit } from "../utils/rate-limit";
 import { readStoreNameAndLanguage } from "@scalius/core/modules/notifications";
@@ -609,10 +610,12 @@ export class PluginHost {
     let error: string | null = null;
     let failure: PluginInvocationFailure = "error";
     try {
-      result = await Promise.race([
-        this.loaderFor(installation).invoke({ installation, invocation, seed, bridgeProps: this.bridgeProps(installation, mode) }),
-        timeout,
-      ]);
+      const running = this.loaderFor(installation).invoke({ installation, invocation, seed, bridgeProps: this.bridgeProps(installation, mode) });
+      // Nobody may be waiting any more (a closed tab, a time limit), but what an outside service
+      // just answered may exist nowhere else: a booking, a renewed one-use token. The other two
+      // kinds reach no service.
+      if (invocation.kind !== "function" && invocation.kind !== "check") this.ctx.waitUntil(untilOver(running, wallMs + HELD_PAST_LIMIT_MS));
+      result = await Promise.race([running, timeout]);
     } catch (thrown) {
       if (thrown instanceof PluginTimeoutError && budgetCut) {
         error = `${source} was stopped after ${timerMs} ms: checkout's time for apps ran out.`;
@@ -842,6 +845,26 @@ function providerFailureOf(outcome: Extract<RunOutcome, { ok: false }>, provider
       // A throw that was not a ProviderError: the provider may have acted before it.
       return new ProviderError("retryable", { en: `${providerName} could not complete the operation.`, bn: `${providerName} কাজটি শেষ করতে পারেনি।` }, { uncertain: true, code: "provider_error" });
   }
+}
+
+/**
+ * How long a run is held past its wall limit: the longest outside call it may have begun just before
+ * (`timeoutMs` up to MAX_IN_REQUEST_TIMEOUT_MS), and 5 s to keep what that answered. (Behind an HTTP
+ * request, Cloudflare itself ends the run 30 s after the response.) A queue batch and a scheduled tick are
+ * over only when all they hold is, so a run that never ends must not hold them for good.
+ */
+const HELD_PAST_LIMIT_MS = MAX_IN_REQUEST_TIMEOUT_MS + 5_000;
+
+/** Settles with the run, however it ends, and at the latest after `mostMs`. */
+function untilOver(running: Promise<unknown>, mostMs: number): Promise<void> {
+  return new Promise((resolve) => {
+    const timer = setTimeout(resolve, mostMs);
+    const over = () => {
+      clearTimeout(timer);
+      resolve();
+    };
+    running.then(over, over);
+  });
 }
 
 /**

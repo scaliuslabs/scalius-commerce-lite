@@ -261,6 +261,9 @@ export function parseStoredPluginGrant(value: string | null, installed: PluginMa
     ? installed ? pluginRequiredQuestions(installed).map((question) => question.id).sort() : []
     : stringList(raw.requiredQuestions);
   if (requiredQuestions === null) return null;
+  const lentScopes = raw.lentScopes === undefined ? [] : stringList(raw.lentScopes);
+  const readAppObjects = raw.readAppObjects === undefined ? [] : stringList(raw.readAppObjects);
+  if (lentScopes === null || readAppObjects === null) return null;
   return {
     ...(parsed as Record<(typeof lists)[number], string[]>),
     publicRoutes: raw.publicRoutes,
@@ -276,6 +279,8 @@ export function parseStoredPluginGrant(value: string | null, installed: PluginMa
     deviceRoutes,
     extensions,
     requiredQuestions,
+    lentScopes,
+    readAppObjects,
   } as PluginGrantRequest;
 }
 
