@@ -407,37 +407,37 @@ export interface ChargeSavedPaymentMethodInput extends CommandDeps {
   expectedVersion?: number;
 }
 
-/**
- * Charge a customer's saved payment method for an order with money due: the
- * order is not cancelled, belongs to the method's customer, and takes a
- * provider payment (`acceptsProviderPayment`: its own gateway, or an
- * invoice with nothing paid yet, which the landed payment switches to the
- * provider). Idempotent by `requestKey`; see the file header.
- */
-export async function chargeSavedPaymentMethod(
-  db: Database,
-  input: ChargeSavedPaymentMethodInput,
-): Promise<SavedMethodPaymentOutcome> {
+/** The charge's own key and what it asks, from the request alone. */
+async function chargeIdentity(input: ChargeSavedPaymentMethodInput) {
   const requestKey = input.requestKey.trim();
   if (requestKey.length < 8 || requestKey.length > 200) throw new ValidationError("An Idempotency-Key of 8 to 200 characters is required.");
   const capture = input.capture ?? "automatic";
   if (input.amountMinor !== undefined && (!Number.isSafeInteger(input.amountMinor) || input.amountMinor <= 0)) {
     throw new ValidationError("Enter a positive amount in minor units.");
   }
-  const attemptKey = `pcharge_${(await sha256Hex(`${input.orderId}\n${requestKey}`)).slice(0, 48)}`;
-  const requestHash = await sha256Hex(JSON.stringify([input.orderId, input.paymentMethodId, input.amountMinor ?? null, capture]));
+  return {
+    capture,
+    attemptKey: `pcharge_${(await sha256Hex(`${input.orderId}\n${requestKey}`)).slice(0, 48)}`,
+    requestHash: await sha256Hex(JSON.stringify([input.orderId, input.paymentMethodId, input.amountMinor ?? null, capture])),
+  };
+}
 
-  let existing = await readAttempt(db, attemptKey);
-  if (existing) {
-    if (existing.requestHash !== requestHash) {
-      throw new AppError(422, "idempotency_key_reused", "This Idempotency-Key was used for a different charge.");
-    }
-    const replayed = await replay(db, existing);
-    if (replayed && !replayed.recheck) return replayed.outcome;
-    if (!replayed && isFreshProcessing(existing)) throw inProgress();
-    existing = (await readAttempt(db, attemptKey)) ?? existing;
+function assertSameCharge(existing: AttemptRow | undefined, requestHash: string): void {
+  if (existing && existing.requestHash !== requestHash) {
+    throw new AppError(422, "idempotency_key_reused", "This Idempotency-Key was used for a different charge.");
   }
+}
 
+/**
+ * What a charge would take and from whom, or its refusal; writes nothing and
+ * calls no provider. `existing` is the same key's earlier attempt.
+ */
+async function chargeTerms(
+  db: Database,
+  input: ChargeSavedPaymentMethodInput,
+  capture: "automatic" | "manual",
+  existing: AttemptRow | undefined,
+) {
   const method = await readCustomerPaymentMethod(db, input.paymentMethodId);
   if (!method || !savedMethodVisibleTo(method, input.actor)) throw new NotFoundError("Saved payment method not found");
   // A charge whose outcome is unknown, or still pending, is asked again exactly as it was sent.
@@ -469,9 +469,9 @@ export async function chargeSavedPaymentMethod(
 
   let paymentType: PaymentType;
   let amountMinor: number;
-  if (resuming) {
-    paymentType = existing!.paymentType as PaymentType;
-    amountMinor = existing!.amountMinor;
+  if (existing && resuming) {
+    paymentType = existing.paymentType as PaymentType;
+    amountMinor = existing.amountMinor;
   } else {
     if (method.status !== "active") throw new NotFoundError("Saved payment method not found");
     if (input.expectedVersion !== undefined && input.expectedVersion !== order.version) {
@@ -492,10 +492,6 @@ export async function chargeSavedPaymentMethod(
     const stateError = await validateIncomingPaymentState(db, order, inferred, amountMinor);
     if (stateError) throw new ValidationError(stateError);
     paymentType = inferred;
-    // Commands whose provider facts already landed (before this journal
-    // converged, or by an invocation that died after its batch) no longer
-    // hold the order.
-    await convergePaymentCommands(db, { orderId: input.orderId });
   }
 
   const { gateway, providers, settings } = await commandGateway(db, input, method.providerId, "vault", "newPayment");
@@ -508,6 +504,47 @@ export async function chargeSavedPaymentMethod(
       ?? providers.amountIssue(gateway.id, amountMinor, currency);
     if (issue) throw new ValidationError(issue);
   }
+  return { method, order, currency, paymentType, amountMinor, resuming, gateway, providers, settings };
+}
+
+/**
+ * Every read and refusal of a charge, writing nothing. A repeat of a charge
+ * that already reached its provider is let through: the charge itself answers it.
+ */
+export async function prepareSavedMethodCharge(db: Database, input: ChargeSavedPaymentMethodInput): Promise<void> {
+  const { capture, attemptKey, requestHash } = await chargeIdentity(input);
+  const existing = await readAttempt(db, attemptKey);
+  assertSameCharge(existing, requestHash);
+  if (existing && existing.status !== "failed") return;
+  await chargeTerms(db, input, capture, existing);
+}
+
+/**
+ * Charge a customer's saved payment method for an order with money due: the
+ * order is not cancelled, belongs to the method's customer, and takes a
+ * provider payment (`acceptsProviderPayment`: its own gateway, or an
+ * invoice with nothing paid yet, which the landed payment switches to the
+ * provider). Idempotent by `requestKey`; see the file header.
+ */
+export async function chargeSavedPaymentMethod(
+  db: Database,
+  input: ChargeSavedPaymentMethodInput,
+): Promise<SavedMethodPaymentOutcome> {
+  const { capture, attemptKey, requestHash } = await chargeIdentity(input);
+  let existing = await readAttempt(db, attemptKey);
+  assertSameCharge(existing, requestHash);
+  if (existing) {
+    const replayed = await replay(db, existing);
+    if (replayed && !replayed.recheck) return replayed.outcome;
+    if (!replayed && isFreshProcessing(existing)) throw inProgress();
+    existing = (await readAttempt(db, attemptKey)) ?? existing;
+  }
+
+  const { method, order, currency, paymentType, amountMinor, resuming, gateway, providers, settings } = await chargeTerms(db, input, capture, existing);
+  // Commands whose provider facts already landed (before this journal
+  // converged, or by an invocation that died after its batch) no longer
+  // hold the order.
+  if (!resuming) await convergePaymentCommands(db, { orderId: input.orderId });
   const encoded = providers.encodeAmount(gateway.id, amountMinor, currency);
   const correlationId = buildPaymentCorrelationId(input.orderId, paymentType, attemptKey.slice(-8));
 

@@ -132,7 +132,7 @@ function VersionItem({ version, live, draft, previewing, busy, sectionName, onPr
   // Named by what the sections were in that version (their kind until it is loaded), never by today's headings.
   const text = useChangeText(document.data ? [document.data] : [], sectionName);
   const publisher = themePublisher(version);
-  const kept = version.source === "migration" && version.publishedBy === null;
+  const kept = version.source === "migration" && publisher.kind === "system";
   const actorText = useActorText(publisher);
   return (
     <li className="space-y-2 border-b border-border px-4 py-4 last:border-b-0" data-theme-version={version.revision}>

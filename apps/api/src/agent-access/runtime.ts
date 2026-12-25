@@ -6,6 +6,7 @@ import {
   withAgentNoStoreHeaders,
 } from "./limits";
 import { completeOAuthAuthorization, handleOAuthRequest } from "./oauth";
+import { storeLimits } from "@scalius/shared/capacity";
 import { getTrustedClientIpFromRequest } from "../utils/client-ip";
 import {
   DASHBOARD_MCP_PATH,
@@ -124,6 +125,23 @@ function preAuthRateLimitClass(pathname: string): string {
   return "agent.unknown";
 }
 
+function isMcpPath(pathname: string): boolean {
+  return pathname === DASHBOARD_MCP_PATH || pathname === STOREFRONT_MCP_PATH;
+}
+
+/** An HTTP refusal of an MCP call, as the JSON-RPC error a client shows its model instead of a blank message. */
+function mcpErrorResponse(status: number, code: number, message: string, headers: HeadersInit): Response {
+  const refusal = new Headers(headers);
+  refusal.set("Content-Type", "application/json");
+  refusal.delete("Content-Length");
+  return agentNoStoreResponse(JSON.stringify({ jsonrpc: "2.0", id: null, error: { code, message } }), { status, headers: refusal });
+}
+
+/** The provider's 401 (its `WWW-Authenticate` starts the sign-in) with words for a client that cannot sign in again by itself. */
+function withReason(response: Response): Response {
+  return mcpErrorResponse(401, -32_000, "This connection is not signed in: its credential is missing, expired or revoked. Nothing ran. Ask the store owner to reconnect it in Settings > Agent access.", response.headers);
+}
+
 export async function handleAgentAccessRequest(
   request: Request,
   env: Env,
@@ -144,14 +162,21 @@ export async function handleAgentAccessRequest(
   }
 
   if (isUnauthenticatedAgentEndpoint(url.pathname)) {
-    const key = `unauth:${preAuthRateLimitClass(url.pathname)}:${getTrustedClientIpFromRequest(request, env)}`;
+    // A call that carries a credential is held to its connection's own limit once the credential is
+    // checked; before that, its address gets the plan's ordinary read ceiling, so one agent at work
+    // never refuses itself. One without a credential, and every sign-in endpoint, keeps the strict limit.
+    const carries = isMcpPath(url.pathname) && request.headers.has("Authorization");
+    const key = `${carries ? "credential" : "unauth"}:${preAuthRateLimitClass(url.pathname)}:${getTrustedClientIpFromRequest(request, env)}`;
     let allowed: boolean;
     try {
-      allowed = await checkAgentRateLimit(env, key);
+      allowed = await checkAgentRateLimit(env, key, carries ? storeLimits().requests.readsPerMinute : undefined);
     } catch {
       return agentNoStoreResponse("Agent access is temporarily unavailable", {
         status: 503,
       });
+    }
+    if (!allowed && isMcpPath(url.pathname)) {
+      return mcpErrorResponse(429, -32_000, "Too many requests from this network. Nothing ran: wait 60 s, then send the same call again.", { "Retry-After": "60" });
     }
     if (!allowed) {
       return agentNoStoreResponse("Too Many Requests", {
@@ -178,6 +203,7 @@ export async function handleAgentAccessRequest(
     const response = completionRequestId
       ? await completeOAuthAuthorization(completionRequestId, env)
       : await handleOAuthRequest(boundedRequest, env, ctx);
+    if (response.status === 401 && isMcpPath(url.pathname)) return withReason(response);
     return withAgentNoStoreHeaders(response);
   } catch {
     return agentNoStoreResponse("Agent access request failed", { status: 409 });

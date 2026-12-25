@@ -50,7 +50,7 @@ app.openapi(createRoute({
   path: "/",
   operationId: "dashboard.url_redirects.create",
   permission: { anyOf: [PERMISSIONS.SETTINGS_HEADER_EDIT, PERMISSIONS.SETTINGS_SEO_EDIT] },
-  when: "Use when an old store address (a renamed product, a removed page) should lead to another.",
+  when: "Use when an old link or store address (a renamed product, a removed page) should go to a new one.",
   tags: TAGS,
   summary: "Add a URL redirect",
   description: "Makes an old store address lead to another. A target that itself redirects is followed (one hop), redirects that led to the old address now lead to the new one, and an existing redirect from the same address is re-pointed.",
