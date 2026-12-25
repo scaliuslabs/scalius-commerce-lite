@@ -357,7 +357,7 @@ export const ROUTE_PERMISSIONS: RoutePermissionTable = {
   "/api/v1/admin/orders/*/notifications": { GET: "orders.view" },
   "/api/v1/admin/orders/*/notifications/*/resend": { POST: "orders.edit" },
   "/api/v1/admin/orders/*/notifications/*/retry": { POST: "orders.edit" },
-  "/api/v1/admin/orders/*/payment-recovery-link": { POST: "orders.edit" },
+  "/api/v1/admin/orders/*/payment-link": { DELETE: "orders.edit", GET: "orders.view", POST: "orders.edit" },
   "/api/v1/admin/orders/*/payments": { GET: "orders.view" },
   "/api/v1/admin/orders/*/payments/*/disputes": { POST: "orders.refund" },
   "/api/v1/admin/orders/*/pickup-ready": { POST: "orders.manage_shipments" },

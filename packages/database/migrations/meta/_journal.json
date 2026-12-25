@@ -1758,6 +1758,13 @@
       "when": 1798171800157,
       "tag": "0250_idle_payment_pages",
       "breakpoints": true
+    },
+    {
+      "idx": 251,
+      "version": "6",
+      "when": 1798171800158,
+      "tag": "0251_app_sign_ins",
+      "breakpoints": true
     }
   ]
 }
