@@ -81,7 +81,7 @@ export function contentNames(files) {
 }
 
 /** `text` with every built file's old name replaced by its new one. */
-export const withContentNames = (text, names) => text.replace(FILE_TOKEN, (token) => names.get(token) ?? token);
+const withContentNames = (text, names) => text.replace(FILE_TOKEN, (token) => names.get(token) ?? token);
 
 /**
  * Names every file under the build's asset directory by its content, and

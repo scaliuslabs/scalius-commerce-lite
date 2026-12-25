@@ -3,9 +3,9 @@
  * Writes src/config/build-id.ts: BUILD_ID, a hash of everything that shapes
  * the storefront's JS and CSS, before a build, typecheck or `pnpm dev`.
  *
- * It names the asset folder (`/_astro/<BUILD_ID>/`), which browsers keep for
- * a year. So it moves only when those files can: a commit id would make every
- * returning buyer download them all again after a deploy that changed none.
+ * It names the page cache's entries and the build a page came from
+ * (`<html data-build>`, `/health`, speed reports). The built files are named
+ * by their own content instead (integrations/content-names.mjs).
  * Bundled apps and themes count too: they are compiled into
  * src/extensions/bundled/. An uploaded one has its own release hash (`/_x/`).
  */

@@ -135,7 +135,7 @@ function linkAttributes(tag: string): Map<string, string> {
  * Cloudflare answers the next request for the URL with them as 103 Early
  * Hints before the Worker runs, so the browser fetches the render-blocking
  * CSS and the heading font while a hit waits for its frontier. Only
- * build-scoped `/_astro/` files and content-addressed theme and app release
+ * `/_astro/` files (named by their content) and content-addressed theme and app release
  * files (`/_x/<id>/<release hash>/…`) qualify: immutable under their URL,
  * so a hint remembered from an older response costs at most a wasted fetch.
  */
