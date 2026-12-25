@@ -16,7 +16,7 @@ import {
   toPublicCacheRequest,
 } from "@/lib/cache-policy";
 import { STOREFRONT_ROUTE_SEGMENTS } from "@scalius/shared/storefront-route-segments";
-import { applyBrowserCachePolicyForPublicResponse } from "@/lib/public-discovery-cache";
+import { applyBrowserCachePolicyForPublicResponse, pageEntityTag } from "@/lib/public-discovery-cache";
 import {
   CACHE_FRONTIER_DELTA_MS,
   CACHE_FRONTIER_STALE_MS,
@@ -730,6 +730,7 @@ async function serveFrontierValidated(
         const { policyOfWrittenPage } = await import("./inline-script-policy");
         page.headers.set("Content-Security-Policy", await policyOfWrittenPage(policy, html));
       }
+      if (page.status === 200) page.headers.set("ETag", await pageEntityTag(page.headers, body));
       // Joiners take the bytes whether or not the render proved its reads (they are as fresh as its
       // start), but never a render that fell back on a failed read: that page is its buyer's only.
       share(dependencies.degraded ? null : { status: page.status, headers: [...page.headers], body: body.slice(0) });
