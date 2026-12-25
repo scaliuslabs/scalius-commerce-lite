@@ -483,6 +483,7 @@ app.openapi(movementsExportRoute, async (c) => {
     c.header("X-Content-Type-Options", "nosniff");
     c.header("X-Export-Max-Rows", String(input.maxRows));
     c.header("X-Export-Row-Count", String(artifact.rowCount));
+    c.header("X-Export-Limited", artifact.limited ? "true" : "false");
     c.header("X-Artifact-Max-Bytes", String(INVENTORY_MOVEMENT_EXPORT_MAX_BYTES));
     return c.body(artifact.body);
 });
@@ -494,7 +495,7 @@ const alertsRoute = createRoute({
     path: "/alerts",
     operationId: "dashboard.inventory_alerts.list",
     permission: PERMISSIONS.PRODUCTS_VIEW,
-    when: "Use when asked which products are low on stock or out of stock and need restocking (alert list).",
+    when: "Use when asked which products are running out, low on stock or sold out and need restocking (alert list).",
     tags: ["Admin - Inventory"],
     summary: "Get low-stock and out-of-stock product inventory alerts",
     description: "Find low-stock, out-of-stock, and other inventory issues needing attention.",
@@ -962,7 +963,7 @@ const productLevelsRoute = createRoute({
     path: "/levels",
     operationId: "dashboard.inventory.product_levels",
     permission: { anyOf: [PERMISSIONS.PRODUCTS_VIEW, PERMISSIONS.INVENTORY_VIEW] },
-    when: "Use when asked how a product's SKUs are spread across locations.",
+    when: "Use when asked how many of a product are left in each shop or warehouse (location), by SKU.",
     tags: ["Admin - Inventory"],
     summary: "Get the on-hand stock of a product's SKUs at each location",
     description: "One bounded read for the product editor: every live SKU's units at each location holding some. A SKU's levels sum to its on-hand stock; locations without units are omitted.",
@@ -1003,7 +1004,7 @@ const variantLevelsRoute = createRoute({
     path: "/{variantId}/levels",
     operationId: "dashboard.inventory.levels",
     permission: { anyOf: [PERMISSIONS.PRODUCTS_VIEW, PERMISSIONS.INVENTORY_VIEW] },
-    when: "Use when asked how many units of one SKU sit at each location.",
+    when: "Use when asked how many units of one SKU are left at each shop or warehouse (location).",
     tags: ["Admin - Inventory"],
     summary: "Get a SKU's on-hand stock at each location",
     description: "On-hand at every active location (0 where it holds none). The levels sum to the SKU's on-hand stock.",

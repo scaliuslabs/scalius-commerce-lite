@@ -21,9 +21,7 @@ import { getCheckoutConfig } from "@scalius/core/modules/checkout";
 import { getSetupGuideFacts, getStoreSetupStatus } from "@scalius/core/modules/onboarding";
 import { getPaymentGatewaySettingsSnapshot } from "@scalius/core/modules/payments";
 import { FUNCTION_FAILURES, getPluginInstallation, listRefusingFunctions, pluginNeedsApproval, type FunctionFailure } from "@scalius/core/modules/plugins";
-import { getPlatformSettings, readD1DatabaseStorage } from "@scalius/core/modules/platform";
-import { getDatabaseProviderForClient } from "@scalius/database/client";
-import { dismissSetupGuide, getCurrencySettings, readSetupGuideDismissed, showSetupGuide } from "@scalius/core/modules/settings";
+import { dismissSetupGuide, readSetupGuideDismissed, showSetupGuide } from "@scalius/core/modules/settings";
 
 import { BUNDLED_PLUGINS } from "../../plugins/bundled.gen";
 import { PLUGIN_CATALOG } from "../../plugins/catalog.gen";
@@ -31,6 +29,7 @@ import { requestPaymentProviders } from "../../plugins/providers/payment";
 import { openPaymentMethods } from "@scalius/shared/open-payment";
 import { requestAppProviders } from "../../plugins/providers/app-providers";
 import { getCredentialEncryptionKey } from "../../utils/encryption-key";
+import { readDatabaseRoom } from "../../scheduled/database-size";
 import { ok } from "../../utils/api-response";
 import { jsonResponse, successEnvelope } from "../../schemas/responses";
 import { protectedField as pii } from "../../schemas/protected";
@@ -250,7 +249,9 @@ const setupGuideSchema = z.object({
     databaseStorage: z.object({
         usedBytes: z.number().int().min(0),
         capBytes: z.number().int().min(0).openapi({ description: "The largest D1 database the deployment's capacity allows." }),
-        state: z.enum(["ok", "warning", "critical"]).openapi({ description: "warning from 70% of the cap, critical from 90%. At the cap D1 refuses writes, orders included." }),
+        state: z.enum(["ok", "warning", "critical"]).openapi({ description: "warning from 70% of the cap or with less than six months of room, critical from 90%. At the cap D1 refuses writes, orders included." }),
+        roomUntil: z.string().nullable().openapi({ description: "The day (YYYY-MM-DD) the cap is reached at the last month's pace; null when that is over ten years away or the pace is not known yet." }),
+        paceKnown: z.boolean().openapi({ description: "Whether the size was saved on enough days (14) to know the pace." }),
     }).nullable().openapi({ description: "The D1 database's size against the store's cap; null on Turso and PostgreSQL, or when D1 reports no size." }),
 });
 
@@ -274,11 +275,10 @@ const setupGuideRoute = createRoute({
 async function readSetupSteps(c: Context<{ Bindings: Env }>) {
     const db = c.get("db");
     const encryptionKey = getCredentialEncryptionKey(c.env as Record<string, unknown>);
-    const [facts, setup, platform, currency, providers, pack] = await Promise.all([
+    // The store's setup carries its currency and web address: no read of their own.
+    const [facts, setup, providers, pack] = await Promise.all([
         getSetupGuideFacts(db),
         getStoreSetupStatus(db),
-        getPlatformSettings(db),
-        getCurrencySettings(db),
         requestPaymentProviders(c),
         getPluginInstallation(db, BANGLADESH_PACK_ID),
     ]);
@@ -296,11 +296,11 @@ async function readSetupSteps(c: Context<{ Bindings: Env }>) {
         : openPaymentMethods(checkout.gateways).some((gateway) => gateway.id !== "cod" && gateway.flow !== "cod");
     // Ready means an ordinary buyer at home can pay: an invoice for chosen customers doesn't open the shop.
     const open = openPaymentMethods(
-        providers.filterForCurrency(snapshot.activePaymentMethods.enabledMethods, currency.currencyCode)
+        providers.filterForCurrency(snapshot.activePaymentMethods.enabledMethods, setup.current.currencyCode)
             .map((id) => ({ id, flow: providers.get(id)?.flow, countries: providers.countries(id) })),
         setup.current.countryCode,
     );
-    const storefrontOrigin = trimTrailingCharacter(platform.storefrontUrl.trim(), "/");
+    const storefrontOrigin = trimTrailingCharacter(setup.storefrontUrl, "/");
     return {
         countryCode,
         setupNeeded: setup.needed,
@@ -315,7 +315,7 @@ async function readSetupSteps(c: Context<{ Bindings: Env }>) {
             theme: facts.themePublished,
             payments: open.length > 0,
             shipping: facts.shippingReady,
-            domain: platform.storefrontUrl.trim() !== "",
+            domain: setup.storefrontUrl !== "",
             order: facts.hasOrders,
         },
         shippingNeedsPlaces: facts.shippingNeedsPlaces,
@@ -332,8 +332,7 @@ app.openapi(setupGuideRoute, async (c) => {
         readSetupSteps(c),
         readSetupGuideDismissed(db, requireStaffId(c, "Sign in again.")),
         listRefusingFunctions(db),
-        // One `SELECT 1`: D1 reports the database's size with every result.
-        getDatabaseProviderForClient(db) === "d1" && c.env.DB ? readD1DatabaseStorage(c.env.DB).catch(() => null) : null,
+        readDatabaseRoom(db, c.env).catch(() => null),
     ]);
     // One per app: the first listed (a failing function before a refusing rule).
     const refusingApps = [...refusing.reduce((apps, entry) => apps.has(entry.pluginId) ? apps : apps.set(entry.pluginId, {

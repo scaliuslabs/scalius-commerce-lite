@@ -606,8 +606,8 @@ export function countryDraftsOf(zone: Pick<Zone, "regions" | "locations"> | null
 
 /** The regions and Bangladesh delivery areas the API takes for a zone. */
 export function zoneRegionsBody(countries: readonly CountryDraft[], places: readonly Place[]) {
-  const regions = countries.flatMap((country): Array<{ countryCode: string; adminArea?: string; postalPrefix?: string }> => {
-    if (country.whole) return [{ countryCode: country.code }];
+  const regions = countries.flatMap((country): Array<{ countryCode: string; adminArea?: string | null; postalPrefix?: string | null }> => {
+    if (country.whole) return [{ countryCode: country.code, adminArea: null, postalPrefix: null }];
     if (country.code === BD) return [];
     return [
       ...country.adminAreas.map((adminArea) => ({ countryCode: country.code, adminArea })),

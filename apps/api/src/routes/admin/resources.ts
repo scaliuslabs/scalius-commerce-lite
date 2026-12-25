@@ -22,7 +22,7 @@ import { EVENT_REPRESENTATION_SCHEMAS } from "@scalius/shared/events";
 import { MANUAL_FULFILLMENT_TYPES } from "@scalius/shared/fulfilment";
 import { encodeListCursorOrNull, type ListCursorShape } from "@scalius/shared/pagination";
 import { fromMinor, MAX_MINOR_AMOUNT } from "@scalius/shared/money";
-import { keysetCondition, keysetOrderBy, readListCursor, type KeysetOrder } from "@scalius/core/utils/keyset";
+import { keysetOrderBy, readListCursor } from "@scalius/core/utils/keyset";
 import { inJsonArray } from "@scalius/core/utils/in-json-array";
 import { NotFoundError, ValidationError } from "../../utils/api-error";
 import { createOrderSchema, manualOrderPaymentMethodSchema, pointOfSaleInputSchema, pointOfSaleQuoteInputSchema, quoteManualOrderPlacementSchema, overdueOrderCondition, redeemedCodeCondition, releaseAppOrderHold } from "@scalius/core/modules/orders";
@@ -33,6 +33,7 @@ import { validatedRequest } from "../../openapi/operation-registry/define";
 import { paymentTermsSchema } from "@scalius/shared/payment-terms";
 import { placeManualOrder, quoteManualOrderPlacementOfRequest } from "./orders/create";
 import { created, ok } from "../../utils/api-response";
+import { epochSeconds, resourcePage, resourcePageQuery, updatedOrder } from "../../utils/resource-page";
 import {
   jsonBody,
   jsonResponse,
@@ -86,19 +87,7 @@ const FulfillmentResource = namedSharedSchema(EVENT_REPRESENTATION_SCHEMAS.fulfi
 const ShipmentResource = namedSharedSchema(EVENT_REPRESENTATION_SCHEMAS.shipment, "ShipmentResource");
 const ReturnResource = namedSharedSchema(EVENT_REPRESENTATION_SCHEMAS.return, "ReturnResource");
 
-/** A page stops before its JSON passes this, so a list always fits an app or agent result (64 KiB). */
-const PAGE_BYTE_BUDGET = 56 * 1024;
-const DEFAULT_PAGE = 20;
-const MAX_PAGE = 50;
-
 const idParam = z.object({ id: z.string().min(1).max(128) });
-const pageQuery = {
-  cursor: z.string().max(1024).optional().openapi({ description: "The `nextCursor` of the page before; leave it out for the first page." }),
-  limit: z.coerce.number().int().min(1).max(MAX_PAGE).default(DEFAULT_PAGE)
-    .openapi({ description: "At most this many records; a page may hold fewer to stay within the response budget." }),
-  updatedSince: z.string().datetime({ offset: true }).optional()
-    .openapi({ description: "Only records updated at or after this ISO 8601 time: keep the last `updatedAt` you saw to resume a sync." }),
-};
 
 /** Records one `ids` filter names: one bound list within D1's 100 parameters. */
 const LIST_IDS_MAX = 90;
@@ -152,55 +141,10 @@ function orderChildPage<T extends { id: string; createdAt: string }>(name: strin
   });
 }
 
-function seconds(iso: string): number {
-  return Math.floor(Date.parse(iso) / 1000);
-}
-
-const UPDATED_ORDER = (column: KeysetOrder["column"], id: KeysetOrder["id"]): KeysetOrder => ({ column, id, direction: "asc" });
-const CURSOR_SHAPE: ListCursorShape = { sort: "updatedAt", direction: "asc", kinds: ["number"] };
-
-/**
- * One page of a resource list: the page's ids in (updatedAt, id) order, then
- * their representations in one batched read, cut before the response budget.
- */
-async function resourcePage<T extends { id: string; updatedAt: string }>(
-  options: {
-    order: KeysetOrder;
-    cursor: string | undefined;
-    limit: number;
-    where: SQL[];
-    ids: (where: SQL | undefined, limit: number) => Promise<{ id: string }[]>;
-    load: (ids: string[]) => Promise<T[]>;
-  },
-): Promise<{ items: T[]; nextCursor: string | null }> {
-  const where = [...options.where];
-  if (options.cursor) where.push(keysetCondition(options.order, readListCursor(options.cursor, CURSOR_SHAPE)));
-  const rows = await options.ids(where.length > 0 ? and(...where) : undefined, options.limit + 1);
-  const more = rows.length > options.limit;
-  const items = await options.load(rows.slice(0, options.limit).map((row) => row.id));
-  const kept: T[] = [];
-  let bytes = 0;
-  const encoder = new TextEncoder();
-  for (const item of items) {
-    const size = encoder.encode(JSON.stringify(item)).byteLength + 1;
-    if (kept.length > 0 && bytes + size > PAGE_BYTE_BUDGET) break;
-    kept.push(item);
-    bytes += size;
-  }
-  const last = kept.at(-1);
-  const cut = more || kept.length < items.length;
-  return {
-    items: kept,
-    nextCursor: cut && last
-      ? encodeListCursorOrNull({ sort: CURSOR_SHAPE.sort, direction: "asc", values: [seconds(last.updatedAt)], id: last.id })
-      : null,
-  };
-}
-
 // ─── Orders ──────────────────────────────────────────────────────────────────
 
 const ordersQuery = z.object({
-  ...pageQuery,
+  ...resourcePageQuery,
   status: z.string().min(1).max(64).optional(),
   paymentStatus: z.string().min(1).max(64).optional(),
   fulfillmentStatus: z.string().min(1).max(64).optional(),
@@ -237,7 +181,7 @@ app.openapi(createRoute({
   if (query.phone) assertContactFilterAllowed(c, "phone", "phone");
   const db = c.get("db");
   const where: SQL[] = [trashFilter(orders.deletedAt, query.trashed === "true", query.ids !== undefined || query.discountCode !== undefined)];
-  if (query.updatedSince) where.push(gte(sql`${orders.updatedAt}`, seconds(query.updatedSince)));
+  if (query.updatedSince) where.push(gte(sql`${orders.updatedAt}`, epochSeconds(query.updatedSince)));
   if (query.status) where.push(eq(orders.status, query.status as typeof orders.$inferSelect.status));
   if (query.paymentStatus) where.push(eq(orders.paymentStatus, query.paymentStatus as typeof orders.$inferSelect.paymentStatus));
   if (query.fulfillmentStatus) where.push(eq(orders.fulfillmentStatus, query.fulfillmentStatus as typeof orders.$inferSelect.fulfillmentStatus));
@@ -249,13 +193,13 @@ app.openapi(createRoute({
   if (query.phone) where.push(eq(orders.customerPhone, query.phone));
   if (query.overdue === "true") where.push(overdueOrderCondition());
   if (query.discountCode) where.push(redeemedCodeCondition(query.discountCode));
-  const order = UPDATED_ORDER(orders.updatedAt, orders.id);
+  const order = updatedOrder(orders.updatedAt, orders.id);
   const page = await resourcePage({
     order,
     cursor: query.cursor,
     limit: query.limit,
     where,
-    ids: (condition, limit) => db.select({ id: orders.id }).from(orders).where(condition).orderBy(...keysetOrderBy(order)).limit(limit).all(),
+    ids: (fields, condition, limit) => db.select(fields).from(orders).where(condition).orderBy(...keysetOrderBy(order)).limit(limit).all(),
     load: (ids) => readOrderRepresentations(db, ids),
   });
   return ok(c, { orders: page.items, nextCursor: page.nextCursor });
@@ -900,7 +844,7 @@ app.openapi(createRoute({
 // ─── Products and variants ───────────────────────────────────────────────────
 
 const productsQuery = z.object({
-  ...pageQuery,
+  ...resourcePageQuery,
   status: z.enum(["active", "draft", "trashed"]).optional().openapi({ description: "Omit for active and draft products." }),
   ids: listIdsQuery,
   sku: z.string().trim().min(1).max(100).optional().openapi({ description: "The product with this SKU (any case)." }),
@@ -913,7 +857,7 @@ app.openapi(createRoute({
   operationId: "dashboard.resources.products.list",
   // PIM sync creates and edits products as the editor does; stock stays with inventory.
   permission: PERMISSIONS.PRODUCTS_VIEW,
-  when: "Use when syncing products page by page by updatedAt, with SKU prices.",
+  when: "Use when listing products by status (draft, active), SKU, barcode, category or brand, or syncing them by updatedAt, with SKU prices.",
   method: "get",
   path: "/products",
   tags: ["App API - Products"],
@@ -930,7 +874,7 @@ app.openapi(createRoute({
     where.push(trashFilter(products.deletedAt, false, query.ids !== undefined));
     if (query.status) where.push(eq(products.isActive, query.status === "active"));
   }
-  if (query.updatedSince) where.push(gte(sql`${products.updatedAt}`, seconds(query.updatedSince)));
+  if (query.updatedSince) where.push(gte(sql`${products.updatedAt}`, epochSeconds(query.updatedSince)));
   const productIds = idsCondition(products.id, query.ids);
   if (productIds) where.push(productIds);
   if (query.categoryId) where.push(eq(products.categoryId, query.categoryId));
@@ -946,13 +890,13 @@ app.openapi(createRoute({
         sql`${productVariants.barcode} IS NOT NULL AND trim(${productVariants.barcode}) <> ''`,
       ))));
   }
-  const order = UPDATED_ORDER(products.updatedAt, products.id);
+  const order = updatedOrder(products.updatedAt, products.id);
   const page = await resourcePage({
     order,
     cursor: query.cursor,
     limit: query.limit,
     where,
-    ids: (condition, limit) => db.select({ id: products.id }).from(products).where(condition).orderBy(...keysetOrderBy(order)).limit(limit).all(),
+    ids: (fields, condition, limit) => db.select(fields).from(products).where(condition).orderBy(...keysetOrderBy(order)).limit(limit).all(),
     load: (ids) => readProductRepresentations(db, ids),
   });
   return ok(c, { products: page.items, nextCursor: page.nextCursor });
@@ -1022,7 +966,7 @@ app.openapi(createRoute({
 // ─── Customers ───────────────────────────────────────────────────────────────
 
 const customersQuery = z.object({
-  ...pageQuery,
+  ...resourcePageQuery,
   email: z.string().trim().email().max(254).optional()
     .openapi({ description: "The customer's email, matched whole. Needs read_customer_emails." }),
   phone: z.string().trim().regex(/^\+[1-9]\d{6,14}$/u, "Use the E.164 number, such as +8801712345678.").optional()
@@ -1049,7 +993,7 @@ app.openapi(createRoute({
   if (query.phone) assertContactFilterAllowed(c, "phone", "phone");
   const db = c.get("db");
   const where: SQL[] = [trashFilter(customers.deletedAt, query.trashed === "true", query.ids !== undefined)];
-  if (query.updatedSince) where.push(gte(sql`${customers.updatedAt}`, seconds(query.updatedSince)));
+  if (query.updatedSince) where.push(gte(sql`${customers.updatedAt}`, epochSeconds(query.updatedSince)));
   if (query.email) where.push(inArray(customers.email, [...new Set([query.email, query.email.toLowerCase()])]));
   if (query.phone) where.push(sql`${customers.phone} = ${query.phone}`);
   const customerIds = idsCondition(customers.id, query.ids);
@@ -1058,13 +1002,13 @@ app.openapi(createRoute({
     where.push(inArray(customers.id, db.select({ id: customerTagLinks.customerId }).from(customerTagLinks)
       .where(eq(customerTagLinks.tag, query.tag.toLowerCase().replace(/\s+/gu, " ")))));
   }
-  const order = UPDATED_ORDER(customers.updatedAt, customers.id);
+  const order = updatedOrder(customers.updatedAt, customers.id);
   const page = await resourcePage({
     order,
     cursor: query.cursor,
     limit: query.limit,
     where,
-    ids: (condition, limit) => db.select({ id: customers.id }).from(customers).where(condition).orderBy(...keysetOrderBy(order)).limit(limit).all(),
+    ids: (fields, condition, limit) => db.select(fields).from(customers).where(condition).orderBy(...keysetOrderBy(order)).limit(limit).all(),
     load: (ids) => readCustomerRepresentations(db, ids),
   });
   return ok(c, { customers: page.items, nextCursor: page.nextCursor });
@@ -1265,7 +1209,7 @@ app.openapi(createRoute({
   request: {
     params: priceListId,
     query: z.object({
-      cursor: pageQuery.cursor,
+      cursor: resourcePageQuery.cursor,
       limit: z.coerce.number().int().min(1).max(100).default(50),
       search: z.string().trim().max(120).optional(),
     }),
@@ -1311,7 +1255,7 @@ const PRICE_LIST_CURSOR: ListCursorShape = { sort: "productName", direction: "as
 const priceTierMinor = z.object({
   amountMinor: minorMoney(z.number().int().positive().max(MAX_MINOR_AMOUNT), "market").openapi({ description: "The price of one unit, in minor units of the list's currency, at its price increment." }),
   compareAtMinor: minorMoney(z.number().int().positive().max(MAX_MINOR_AMOUNT), "market").nullable().optional().openapi({ description: "The struck-through price, above the amount; null for none." }),
-  minQuantity: z.number().int().min(1).max(PRICE_LIST_MIN_QUANTITY_MAX).default(1).openapi({ description: "1 is the list's price; a larger value is a quantity break from that many units." }),
+  minQuantity: z.number().int().min(1).max(PRICE_LIST_MIN_QUANTITY_MAX).optional().openapi({ description: "1 (the default) is the list's price; a larger value is a quantity break from that many units. A SKU that has quantity breaks needs it said." }),
 });
 
 app.openapi(createRoute({

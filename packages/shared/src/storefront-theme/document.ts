@@ -29,6 +29,7 @@ import {
 } from "./blocks";
 import { storefrontAppValuesSchema, storefrontSkinRefSchemaOf, storefrontThemeAppsSchemaOf } from "./apps";
 import { storefrontThemeBrandSchema } from "./brand";
+import { storefrontSectionStyleSchema } from "./section-style";
 import { storefrontProductSourceSchema, storefrontSectionListSchemaOf } from "./sections";
 import { storefrontSettingBindingsSchema } from "./bindings";
 import { storefrontLandingPageSchemaOf, storefrontLandingPagesSchemaOf, storefrontPageTemplateSchemaOf, storefrontPageTemplatesSchemaOf } from "./pages";
@@ -158,7 +159,8 @@ export function buildStorefrontThemeDocumentSchemas(name: StorefrontSchemaNamer 
   // An app's setting values: one shape for its sections, skins and product blocks.
   const appValues = name("StorefrontAppSettingValues", storefrontAppValuesSchema);
   const skin = name("StorefrontSkinRef", storefrontSkinRefSchemaOf(appValues, bindings));
-  const sections = name("StorefrontSectionList", storefrontSectionListSchemaOf(skin, bindings, productSource, appValues));
+  const style = name("StorefrontSectionStyle", storefrontSectionStyleSchema);
+  const sections = name("StorefrontSectionList", storefrontSectionListSchemaOf({ skin, bindings, productSource, appValues, style }));
   const landingPage = name("StorefrontLandingPage", storefrontLandingPageSchemaOf(sections));
   const pageTemplate = name("StorefrontPageTemplate", storefrontPageTemplateSchemaOf(sections));
   const tokens = storefrontThemeTokensSchemaOf(name("StorefrontThemeColors", storefrontThemeColorsSchema));

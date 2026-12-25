@@ -1,5 +1,5 @@
 import { createContext, useContext } from "react";
-import { withDashboardBasePath } from "~/lib/dashboard-base-path";
+import { downloadExport, type ExportResult } from "~/lib/download-export";
 import { adminCalendarDateKey } from "~/lib/admin-time";
 import type { OrdersQuery } from "~/lib/api-query-options/orders";
 
@@ -32,25 +32,9 @@ export function buildOrderExportParams(input: {
   return params;
 }
 
-/** Downloads the orders CSV; `limited` means the server stopped at its cap. */
-export async function downloadOrderExport(
-  params: URLSearchParams,
-): Promise<{ rowCount: number | null; limited: boolean }> {
-  const response = await fetch(`${withDashboardBasePath("/api/v1/admin/orders/export")}?${params.toString()}`);
-  if (!response.ok) throw new Error(`Export failed with ${response.status}`);
-  const url = URL.createObjectURL(await response.blob());
-  const link = document.createElement("a");
-  link.href = url;
-  link.download = `orders-${adminCalendarDateKey()}.csv`;
-  document.body.appendChild(link);
-  link.click();
-  link.remove();
-  URL.revokeObjectURL(url);
-  const rowCount = response.headers.get("X-Export-Row-Count");
-  return {
-    rowCount: rowCount && Number.isFinite(Number(rowCount)) ? Number(rowCount) : null,
-    limited: response.headers.get("X-Export-Limited") === "true",
-  };
+/** Downloads the orders CSV. */
+export function downloadOrderExport(params: URLSearchParams): Promise<ExportResult> {
+  return downloadExport(`/api/v1/admin/orders/export?${params.toString()}`, `orders-${adminCalendarDateKey()}.csv`);
 }
 
 /** Lets the Orders page header's Export button open the list's export dialog. */

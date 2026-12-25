@@ -4,6 +4,7 @@
 import type { Database } from "@scalius/database/client";
 import { bpsToPercent, discountedPriceMinor, fromMinor, percentToBps, toMinor } from "@scalius/shared/money";
 import { sql, type SQL } from "drizzle-orm";
+import { ValidationError } from "@scalius/core/errors";
 import {
     DEFAULT_CURRENCY,
     getDecimalPlaces,
@@ -168,4 +169,29 @@ export function catalogPriceColumns(input: CatalogPriceInput, currency: StoreCur
             ? { discountAmountMinor: input.discountAmount == null ? 0 : toStoreMinor(input.discountAmount, currency) }
             : {}),
     };
+}
+
+interface StoredDiscount {
+    discountType: string | null;
+    discountBps: number | null;
+    discountAmountMinor: number | null;
+}
+
+/**
+ * A price edit with the stored discount under it when it names none of the
+ * discount's fields: a new price or title never ends a sale by leaving the
+ * sale out. Naming any of the three replaces the discount.
+ */
+export function withKeptDiscount<T extends CatalogPriceInput & { price: number; discountType?: "percentage" | "flat" }>(
+    input: T,
+    stored: StoredDiscount,
+    decimalPlaces: number,
+): T {
+    if (input.discountType !== undefined || input.discountPercentage !== undefined || input.discountAmount !== undefined) return input;
+    const flat = stored.discountType === "flat";
+    const discountAmount = flat ? fromMinor(stored.discountAmountMinor ?? 0, decimalPlaces) : 0;
+    if (discountAmount > input.price) {
+        throw new ValidationError("The current discount is more than this price. Send the discount it should have too.", { field: "discountAmount" });
+    }
+    return { ...input, discountType: flat ? "flat" : "percentage", discountPercentage: flat ? 0 : bpsToPercent(stored.discountBps ?? 0), discountAmount };
 }

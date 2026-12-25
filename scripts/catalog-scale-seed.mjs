@@ -342,7 +342,9 @@ const insBrand = insert(`INSERT INTO brands (id, name, slug, status, sort_order,
 // The seeded media rows point at real (placeholder) objects in the local R2 state, so every image
 // answers 200: the original only (`variant_width` NULL means no pre-generated renditions).
 const insMedia = insert(`INSERT INTO media (id, filename, kind, object_key, size, mime_type, alt_text, width, height, variant_width, status, created_at, updated_at) VALUES (?, ?, 'image', ?, ?, 'image/webp', ?, 96, 96, NULL, 'ready', ?, ?)`);
-const insProduct = insert(`INSERT INTO products (id, name, description, price_minor, category_id, slug, meta_title, meta_description, no_index, exclude_from_sitemap, product_condition, is_active, discount_bps, discount_type, discount_amount_minor, free_delivery, created_at, updated_at, deleted_at, brand_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'percentage', 0, ?, ?, ?, ?, ?)`);
+const insProduct = insert(`INSERT INTO products (id, name, description, price_minor, category_id, slug, meta_title, meta_description, no_index, exclude_from_sitemap, product_condition, is_active, discount_bps, discount_type, discount_amount_minor, free_delivery, created_at, updated_at, deleted_at, brand_id, shipping_profile_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'percentage', 0, ?, ?, ?, ?, ?, ?)`);
+// A product delivers free because its shipping profile does.
+db.exec("INSERT INTO shipping_profiles (id, name, free_delivery) VALUES ('shp_free_delivery', 'Free delivery', 1) ON CONFLICT DO NOTHING");
 // A product inserted is published to every sales channel (0122); some leave the feeds and AI agents.
 const unpublishFromFeeds = insert(`UPDATE product_channel_publications SET unpublished_at = unixepoch() WHERE product_id = ? AND channel_id <> 'sc_online_store'`);
 const insProductMedia = insert(`INSERT INTO product_media (id, product_id, media_id, alt_text, is_primary, sort_order, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`);
@@ -614,9 +616,10 @@ function seedProduct(index) {
   const excludeFromSitemap = chance(0.01) ? 1 : 0;
   const offFeeds = chance(0.02);
   const condition = chance(0.9) ? "new" : chance(0.5) ? "refurbished" : null;
+  const freeDelivery = chance(0.05);
   insProduct.run(id, name, description, priceMinor, category.id, `${slugify(name).slice(0, 80)}-${index}`,
     metaTitle, `Buy ${name} at the best price in Bangladesh.`, noIndex, excludeFromSitemap, condition,
-    isActive, optioned ? 0 : discountBps, chance(0.05) ? 1 : 0, createdAt, updatedAt, deletedAt, brandIds.get(brand));
+    isActive, optioned ? 0 : discountBps, freeDelivery ? 1 : 0, createdAt, updatedAt, deletedAt, brandIds.get(brand), freeDelivery ? "shp_free_delivery" : null);
   if (offFeeds) unpublishFromFeeds.run(id);
   productRows.push({ id, name, optioned, deletedAt, isActive });
 

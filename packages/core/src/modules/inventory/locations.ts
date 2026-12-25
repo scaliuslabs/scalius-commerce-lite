@@ -13,7 +13,6 @@ import {
     inventoryLevels,
     inventoryLocations,
     inventoryTransfers,
-    orderFulfillments,
     orders,
     productVariants,
     purchaseOrders,
@@ -277,19 +276,21 @@ export const updateInventoryLocationSchema = inventoryLocationInputSchema.extend
 });
 export type UpdateInventoryLocationInput = z.input<typeof updateInventoryLocationSchema>;
 
-/** The stored shape of a location form: blank optional text is null. */
+const blankIsNull = (value: string | null | undefined) => (value === undefined ? undefined : blankToNull(value));
+
+/** The stored shape of a location form: blank optional text is null. Left out: nothing on a new location, kept on an edit. */
 function locationValues(input: z.output<typeof inventoryLocationInputSchema>) {
     return {
         name: input.name,
         code: input.code,
-        kind: input.kind ?? "warehouse",
-        addressLine1: blankToNull(input.addressLine1),
-        addressLine2: blankToNull(input.addressLine2),
-        city: blankToNull(input.city),
-        postalCode: blankToNull(input.postalCode),
+        kind: input.kind,
+        addressLine1: blankIsNull(input.addressLine1),
+        addressLine2: blankIsNull(input.addressLine2),
+        city: blankIsNull(input.city),
+        postalCode: blankIsNull(input.postalCode),
         // Omitted: a new location takes the store's country, an edit keeps its own.
         countryCode: input.countryCode?.toUpperCase(),
-        phone: blankToNull(input.phone),
+        phone: blankIsNull(input.phone),
     };
 }
 
@@ -406,6 +407,7 @@ export async function createInventoryLocation(
         await db.insert(inventoryLocations).values({
             id,
             ...data,
+            kind: data.kind ?? "warehouse",
             countryCode,
             isDefault: false,
             status: "active",
@@ -747,21 +749,4 @@ export function locationOnHandSql(locationId: string): SQL<number> {
         WHERE ${inventoryLevels.variantId} = ${productVariants.id}
           AND ${inventoryLevels.locationId} = ${locationId}
     ), 0)`;
-}
-
-// ─────────────────────────────────────────
-// Order fulfilment location
-// ─────────────────────────────────────────
-
-/**
- * Whether an order's fulfilment location can still change: nothing has been
- * deducted for it and no ship/pickup fulfilment has left.
- */
-export function orderFulfillmentLocationChangeBlockedSql(orderId: string): SQL {
-    return sql`EXISTS (
-        SELECT 1 FROM ${orderFulfillments}
-        WHERE ${orderFulfillments.orderId} = ${orderId}
-          AND ${orderFulfillments.status} = 'active'
-          AND ${orderFulfillments.kind} IN ('ship', 'pickup')
-    )`;
 }

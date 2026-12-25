@@ -27,6 +27,7 @@ import {
   getCustomerSegmentsByIds,
   scanSegmentMembers,
   SEGMENT_MEMBER_SCAN_ROWS,
+  editedSegmentDefinition,
   parseSegmentDefinition,
   segmentForeignFieldIds,
   segmentNamesOnlyMerchantFieldsSql,
@@ -37,6 +38,7 @@ import { readStoreCurrency } from "@scalius/core/modules/markets";
 import { keysetOrderBy, readListCursor } from "@scalius/core/utils/keyset";
 import { EVENT_REPRESENTATION_SCHEMAS } from "@scalius/shared/events";
 import {
+  customerSegmentDefinitionAppEditSchema,
   customerSegmentDefinitionAppSchema,
   segmentDefinitionFromApp,
   segmentDefinitionToApp,
@@ -63,6 +65,7 @@ const app = adminRouter();
 
 const CustomerResource = namedSharedSchema(EVENT_REPRESENTATION_SCHEMAS.customer, "CustomerResource");
 const CustomerSegmentRules = namedSharedSchema(customerSegmentDefinitionAppSchema, "CustomerSegmentRules");
+const CustomerSegmentRulesEdit = namedSharedSchema(customerSegmentDefinitionAppEditSchema, "CustomerSegmentRulesEdit");
 
 const CustomerSegmentResource = z.object({
   id: z.string(),
@@ -183,7 +186,7 @@ app.openapi(createRoute({
     cursor: query.cursor,
     limit: query.limit,
     where,
-    ids: (condition, limit) => db.select({ id: customerSegments.id }).from(customerSegments).where(condition).orderBy(...keysetOrderBy(order)).limit(limit).all(),
+    ids: (fields, condition, limit) => db.select(fields).from(customerSegments).where(condition).orderBy(...keysetOrderBy(order)).limit(limit).all(),
     load: async (ids) => (await getCustomerSegmentsByIds(db, ids)).map((record) => segmentResource(record, currency)),
   });
   return ok(c, { segments: page.items, nextCursor: page.nextCursor });
@@ -244,11 +247,12 @@ app.openapi(createRoute({
   path: "/customer-segments/{id}",
   tags: ["App API - Customers"],
   summary: "Change a saved customer segment",
-  description: "Changes the fields sent (name, description, the whole rules) under the revision read; a segment changed since is refused with 409 and nothing changes. A segment a live discount or a price list uses changes only with write_discounts or write_products respectively (403 `forbidden` otherwise).",
+  description: "Changes the fields sent (name, description, the whole rules) under the revision read; an end of a range the rules have (`minMinor`, `max`...) is sent too, or null to take it off; a segment changed since is refused with 409 and nothing changes. A segment a live discount or a price list uses changes only with write_discounts or write_products respectively (403 `forbidden` otherwise).",
   request: {
     params: idParam,
     headers: idempotencyKeyHeaderSchema,
     body: jsonBody(segmentBody.partial().extend({
+      definition: CustomerSegmentRulesEdit.optional(),
       expectedRevision: z.number().int().min(1).openapi({ description: "The segment's `revision` you read." }),
     }).strict()),
   },
@@ -258,12 +262,13 @@ app.openapi(createRoute({
   const db = c.get("db");
   const body = c.req.valid("json");
   const id = c.req.valid("param").id;
-  await assertAppMayRetarget(c, await visibleSegment(c, id));
+  const stored = await visibleSegment(c, id);
+  await assertAppMayRetarget(c, stored);
   const record = await updateCustomerSegment(db, id, {
     expectedRevision: body.expectedRevision,
     name: body.name,
     description: body.description,
-    definition: body.definition ? await storedDefinition(c, body.definition) : undefined,
+    definition: body.definition ? await storedDefinition(c, editedSegmentDefinition(segmentDefinitionToApp(stored.definition), body.definition)) : undefined,
   });
   return ok(c, { segment: segmentResource(record, await storeCurrency(db)) });
 });

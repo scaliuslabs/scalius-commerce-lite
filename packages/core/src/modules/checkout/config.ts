@@ -94,7 +94,7 @@ export interface CheckoutConfig {
     market?: PresenceMarket;
     /**
      * Whether the store holds a live gift card (active, unexpired, with a
-     * balance, in a currency this page sells in). A store that lists no gateway
+     * balance, in the shop's or a market's currency). A store that lists no gateway
      * (every enabled method is the built-in cash or the invoice) offers a guest
      * cash alone or nothing: a live card is their other way to pay. Read only
      * there; false on any other store.
@@ -104,17 +104,24 @@ export interface CheckoutConfig {
 
 /**
  * Until when a live gift card exists (active, a balance above zero, not
- * expired, in one of `currencies`): null when none does, 0 when one never
+ * expired, in a currency of the store): null when none does, 0 when one never
  * expires, else the latest expiry among the live cards, the instant the answer
  * turns false with no write. Both probes walk only the live cards' partial
- * index (`gift_cards_live_idx`, 0228). The `gc` key follows a card's issue,
- * removal, status, expiry and balance reaching or leaving zero.
+ * index (`gift_cards_live_idx`, 0228), one currency at a time. The currencies
+ * come from the markets the settings statement already read, so a store
+ * without a live card reads no row here. The `gc` key follows a card's issue,
+ * removal, status, expiry and balance reaching or leaving zero, and a currency
+ * a market starts or stops selling in. A card pays in any market's page (`giftCardUsability`);
+ * its rate's freshness is left to the step that accepts the code.
  */
-function giftCardsLiveUntilSql(nowSeconds: number, currencies: readonly string[]): SQL<number | null> {
-    const live = sql`${giftCards.status} = 'active' AND ${giftCards.balanceMinor} > 0
-        AND ${giftCards.currencyCode} IN (${sql.join(currencies.map((code) => sql`${code}`), sql`, `)})`;
-    return sql<number | null>`CASE WHEN EXISTS (SELECT 1 FROM ${giftCards} WHERE ${live} AND ${giftCards.expiresAt} IS NULL) THEN 0
-        ELSE (SELECT MAX(${giftCards.expiresAt}) FROM ${giftCards} WHERE ${live} AND ${giftCards.expiresAt} > ${nowSeconds}) END`;
+function giftCardsLiveUntilSql(nowSeconds: number, currencyCodes: readonly string[]): SQL<number | null> {
+    // CROSS JOIN keeps the currencies first: the other way round SQLite reads every active card.
+    const live = sql`${currencyCodes.length === 1
+        ? sql`${giftCards} AS card WHERE card.currency_code = ${currencyCodes[0]}`
+        : sql`json_each(${JSON.stringify(currencyCodes)}) AS store_currency CROSS JOIN ${giftCards} AS card WHERE card.currency_code = CAST(store_currency.value AS TEXT)`
+    } AND card.status = 'active' AND card.balance_minor > 0`;
+    return sql<number | null>`CASE WHEN EXISTS (SELECT 1 FROM ${live} AND card.expires_at IS NULL) THEN 0
+        ELSE (SELECT MAX(card.expires_at) FROM ${live} AND card.expires_at > ${nowSeconds}) END`;
 }
 
 function liveUntilOf(value: unknown): number | null {
@@ -169,15 +176,17 @@ export async function getCheckoutConfig(
     ];
     let rows: SettingsDocumentRow[];
     let sellingCountries: string[];
+    let marketCurrencies: string[];
     let market: PresenceMarket | undefined;
     if (presence === undefined) {
-        ({ rows, sellingCountries } = await selectDocumentsWithSellingCountries(db, documents));
+        ({ rows, sellingCountries, marketCurrencies } = await selectDocumentsWithSellingCountries(db, documents));
     } else {
         const read = await readPresenceMarketWithDocuments(db, presence, documents);
         // No active market holds the presence: a 404, and nothing else is read.
         if (!read.market) throw new NotFoundError("Market not found");
         rows = read.documentRows;
         sellingCountries = read.sellingCountries;
+        marketCurrencies = read.marketCurrencies;
         market = read.market;
     }
     const [checkout, currency, customerAuth, merchantCountries, marketing] = await Promise.all([
@@ -219,7 +228,7 @@ export async function getCheckoutConfig(
         // option and destination in delivery preflight, for both quote and order.
         // The live gift cards ride its shipping statement: no D1 call of their own.
         getCheckoutReadinessAlongside(db, { encryptionKey, runtimeEnv, appProviders, requireDeliverySetup: false },
-            noGateway ? giftCardsLiveUntilSql(nowSeconds, [...new Set([localCurrencyCode, currency.currencyCode])]) : undefined),
+            noGateway ? giftCardsLiveUntilSql(nowSeconds, [...new Set([currency.currencyCode, ...marketCurrencies])]) : undefined),
     ]);
     const liveUntil = noGateway ? liveUntilOf(liveRead) : null;
     if (noGateway) deps.giftCardsLive();

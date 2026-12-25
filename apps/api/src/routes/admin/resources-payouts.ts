@@ -63,7 +63,7 @@ const PayoutResource = namedSharedSchema(EVENT_REPRESENTATION_SCHEMAS.payout, "P
 const payoutEnvelope = successEnvelope(z.object({ payout: PayoutResource }));
 const idParam = z.object({ id: z.string().min(1).max(128) });
 /** The calling app: payouts are sent and read by apps only. */
-function appIdOf(c: Context): string {
+export function appIdOf(c: Context): string {
   const appId = requestAppId(c);
   if (!appId) throw new AppError(403, "app_principal_required", "Only an app sends and reads its payouts.");
   return appId;
@@ -112,7 +112,8 @@ app.openapi(createRoute({
       limit,
     }),
     load: (rows) => payoutRepresentations(db, rows),
-    position: (payout) => ({ values: [epochSeconds(payout.updatedAt)], id: payout.id }),
+    position: (row) => ({ values: [row.updatedAt], id: row.id }),
+    key: { row: (row) => row.id, item: (item) => item.id },
   });
   return ok(c, { payouts: page.items, nextCursor: page.nextCursor });
 });

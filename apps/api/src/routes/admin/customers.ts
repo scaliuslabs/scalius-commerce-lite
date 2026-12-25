@@ -80,7 +80,7 @@ const listRoute = createRoute({
     // Customers API
     // =============================================
     permission: PERMISSIONS.CUSTOMERS_VIEW,
-    when: "Use when finding customers by name, phone or email to get a customer id, or listing recent ones.",
+    when: "Use when finding customers by name, phone or email to get a customer id, or listing recent or best ones.",
     method: "get",
     path: "/",
     tags: ["Admin - Customers"],
@@ -362,7 +362,11 @@ const updateCustomerRoute = createRoute({
       moneyFields: {
         read: "dashboard.customers.get",
         preconditions: [{ input: "/body/expectedTaxExempt", read: "/data/taxExempt" }, { input: "/body/expectedTaxExemptionId", read: "/data/taxExemptionId" }],
-        fields: { "/body/taxExempt": "/data/taxExempt", "/body/taxExemptionId": "/data/taxExemptionId" },
+        // Whoever proves the contact a record is kept under gets its gift cards and orders.
+        fields: {
+          "/body/taxExempt": "/data/taxExempt", "/body/taxExemptionId": "/data/taxExemptionId",
+          "/body/phone": "/data/phone", "/body/email": "/data/email",
+        },
       },
     },
     when: "Use when editing a customer's name, phone, email or notes.",
@@ -737,7 +741,7 @@ const getHistoryRoute = createRoute({
     operationId: "dashboard.customers.history",
     // Orders, spend and edits, beside the contact the customer view already shows.
     permission: { allOf: [PERMISSIONS.CUSTOMERS_VIEW, PERMISSIONS.CUSTOMERS_VIEW_HISTORY] },
-    when: "Use when asked about one customer's order history, lifetime spend and recent orders.",
+    when: "Use when asked what one customer bought before: their orders, lifetime spend and recent orders.",
     method: "get",
     path: "/{id}/history",
     tags: ["Admin - Customers"],

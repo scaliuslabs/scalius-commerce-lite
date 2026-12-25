@@ -8,20 +8,14 @@ import type { Database } from "@scalius/database/client";
 import { buildBatchGuard, isBatchGuardError, safeBatch } from "@scalius/database/client";
 import { pluginKv } from "@scalius/database/schema";
 import { and, asc, eq, gt, inArray, isNull, lte, or, sql } from "drizzle-orm";
+import { kvStorageRules, PLUGIN_KV_LIST_LIMIT } from "@scalius/shared/plugins/app-storage";
+import { startsWithText } from "../../utils/text-match";
 import { PluginError } from "./errors";
 
-export const PLUGIN_KV_KEY_MAX_LENGTH = 256;
-export const PLUGIN_KV_VALUE_MAX_BYTES = 64 * 1024;
-export const PLUGIN_KV_MAX_TTL_SECONDS = 365 * 24 * 60 * 60;
-export const PLUGIN_KV_LIST_LIMIT = 1000;
 const PRUNE_PER_WRITE = 20;
-
-export function requireKvKey(key: unknown): string {
-  if (typeof key !== "string" || key.length < 1 || key.length > PLUGIN_KV_KEY_MAX_LENGTH || /\p{Cc}/u.test(key)) {
-    throw new PluginError("kv_invalid_key", `KV keys are 1 to ${PLUGIN_KV_KEY_MAX_LENGTH} printable characters.`);
-  }
-  return key;
-}
+const { requireKvKey, requireKvPrefix, requireKvRevision, requireKvValue, requireKvTtl } = kvStorageRules((code, message) => {
+  throw new PluginError(code, message);
+});
 
 const live = () => or(isNull(pluginKv.expiresAt), gt(pluginKv.expiresAt, sql`unixepoch()`));
 
@@ -64,10 +58,7 @@ export async function compareAndSetPluginKv(
   value: unknown,
   options: { ttlSeconds?: number } = {},
 ): Promise<{ revision: number }> {
-  if (expectedRevision !== null && !(typeof expectedRevision === "number" && Number.isSafeInteger(expectedRevision) && expectedRevision >= 1)) {
-    throw new PluginError("kv_invalid_revision", "expectedRevision is a revision you read (a whole number from 1), or null for an absent entry.");
-  }
-  return writePluginKv(db, pluginId, key, value, options, expectedRevision);
+  return writePluginKv(db, pluginId, key, value, options, requireKvRevision(expectedRevision));
 }
 
 async function writePluginKv(
@@ -79,21 +70,9 @@ async function writePluginKv(
   expectedRevision: number | null | undefined,
 ): Promise<{ revision: number }> {
   const kvKey = requireKvKey(key);
-  let json: string | undefined;
-  try {
-    json = JSON.stringify(value);
-  } catch {
-    json = undefined;
-  }
-  if (json === undefined) throw new PluginError("kv_value_too_large", "KV values must be JSON-serializable.");
-  if (new TextEncoder().encode(json).byteLength > PLUGIN_KV_VALUE_MAX_BYTES) {
-    throw new PluginError("kv_value_too_large", `KV values are at most ${PLUGIN_KV_VALUE_MAX_BYTES} bytes of JSON.`);
-  }
-  const ttl = options.ttlSeconds;
-  if (ttl !== undefined && (!Number.isInteger(ttl) || ttl < 1 || ttl > PLUGIN_KV_MAX_TTL_SECONDS)) {
-    throw new PluginError("kv_invalid_ttl", `ttlSeconds is a whole number from 1 to ${PLUGIN_KV_MAX_TTL_SECONDS}.`);
-  }
-  const expiresAt = ttl === undefined ? null : sql`unixepoch() + ${ttl}`;
+  const json = requireKvValue(value);
+  const ttl = requireKvTtl(options.ttlSeconds);
+  const expiresAt = ttl === null ? null : sql`unixepoch() + ${ttl}`;
   const entry = and(eq(pluginKv.pluginId, pluginId), eq(pluginKv.key, kvKey));
   const guards = expectedRevision === undefined ? [] : [buildBatchGuard(
     db,
@@ -141,14 +120,12 @@ export async function deletePluginKv(db: Database, pluginId: string, key: string
 
 /** Live keys with the prefix (all keys without one), in key order, at most 1000. */
 export async function listPluginKv(db: Database, pluginId: string, prefix = ""): Promise<string[]> {
-  if (typeof prefix !== "string" || prefix.length > PLUGIN_KV_KEY_MAX_LENGTH) {
-    throw new PluginError("kv_invalid_key", "The prefix is at most 256 characters.");
-  }
+  requireKvPrefix(prefix);
   const rows = await db.select({ key: pluginKv.key }).from(pluginKv)
     .where(and(
       eq(pluginKv.pluginId, pluginId),
       live(),
-      prefix ? sql`substr(${pluginKv.key}, 1, ${sql.raw(String([...prefix].length))}) = ${prefix}` : undefined,
+      prefix ? startsWithText(pluginKv.key, prefix) : undefined,
     ))
     .orderBy(asc(pluginKv.key))
     .limit(PLUGIN_KV_LIST_LIMIT)
