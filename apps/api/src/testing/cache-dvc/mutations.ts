@@ -119,13 +119,15 @@ export const STRUCTURAL_OP_GAPS: Readonly<Record<string, string>> = {
  * written instead. `recommendation_order_products` is private: kept by
  * triggers on orders and order_items and read only by the background
  * recommendation refresh, never by a public read, so the generator leaves
- * it to those triggers as well.
+ * it to those triggers as well. So is `object_totals`, what an app's records
+ * add up to: only `ctx.objects.<type>.totals` reads it.
  */
 export const TRIGGER_OWNED_TABLES: ReadonlySet<string> = new Set([
   "category_closure",
   "product_facet_public_counts",
   "product_facet_scope_counts",
   "recommendation_order_products",
+  "object_totals",
 ]);
 const TRIGGER_OWNED_COLUMNS: ReadonlySet<string> = new Set([
   // A facet row's SKU and product are its owner's, written together by the catalogue's own projection
@@ -609,6 +611,10 @@ export class RowMutator {
       let next = colour();
       while (next === current) next = colour();
       return next;
+    }
+    // What a record adds to its type's totals: the triggers read it, so any other text is refused and the column would go untested.
+    if (table.name === "object_records" && column.name === "totals_json") {
+      return JSON.stringify([{ t: "kind:amount", k: `05${this.rng.pick(["61", "62"])}0001`, by: ["a"], s1: this.rng.int(1, 99_999), s2: 0, s3: 0, s4: 0 }]);
     }
     const peers = rows.map((row) => row[column.name]).filter((value) => value !== null && value !== current) as SQLInputValue[];
     if (column.shape === "boolean") return current === null ? 1 : Number(current) === 0 ? 1 : 0;
