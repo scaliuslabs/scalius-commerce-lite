@@ -15,6 +15,7 @@ import {
     updateCustomerSchema,
     deleteCustomer,
     permanentlyDeleteCustomer,
+    confirmCustomerPhone,
     eraseCustomer,
     restoreCustomer,
     bulkDeleteCustomers,
@@ -547,6 +548,31 @@ app.openapi(resetSignInRoute, async (c) => {
     }
     const result = await resetCustomerSignIn(c.get("db"), c.req.valid("param").id, { contact, actorId });
     return ok(c, { ...result, recoveryDays: SIGN_IN_RECOVERY_DAYS });
+});
+
+const confirmPhoneRoute = createRoute({
+    operationId: "dashboard.customers.confirm_phone",
+    permission: PERMISSIONS.CUSTOMERS_EDIT,
+    // Whoever proves the number gets the record: never an app, and an agent always waits for approval.
+    agent: { stability: "internal", impact: "security", confirmation: "required", batch: "forbidden" },
+    when: "Use when staff checked that a customer's saved phone marked phoneUnconfirmed is really theirs.",
+    method: "post",
+    path: "/{id}/confirm-phone",
+    tags: ["Admin - Customers"],
+    summary: "Confirm that the saved phone is the customer's",
+    description: "For a customer whose phone reads `phoneUnconfirmed`: it may be somebody else's (a foreign number once read as a Bangladeshi one), so proving it gives nobody this record. After this, whoever proves it with a code gets the record and its orders. Saving another number clears the mark too. Changes nothing when the phone is not marked. Never an app; an agent always waits for approval.",
+    request: { params: z.object({ id: z.string().min(1).max(128) }) },
+    responses: {
+        200: jsonResponse("The customer as updated", customerEnvelope),
+    },
+    errors: [409],
+});
+
+app.openapi(confirmPhoneRoute, async (c) => {
+    if (requestAppId(c)) throw new ForbiddenError("Only staff can confirm that a number is this customer's.");
+    const { id } = c.req.valid("param");
+    await confirmCustomerPhone(c.get("db"), id, staffId(c)!);
+    return ok(c, { customer: await readCustomerResource(c.get("db"), id) });
 });
 
 // ── The address book (MARKETS-DESIGN D7, Shopify's customer addresses) ──

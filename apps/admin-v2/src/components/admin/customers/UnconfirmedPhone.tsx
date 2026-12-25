@@ -1,5 +1,5 @@
 import { useQueryClient } from "@tanstack/react-query";
-import { putApiV1AdminCustomersById } from "@scalius/api-client/sdk";
+import { postApiV1AdminCustomersByIdConfirmPhone } from "@scalius/api-client/sdk";
 import { Alert, AlertDescription } from "~/components/ui/alert";
 import { Button } from "~/components/ui/button";
 import { useMessages } from "~/i18n";
@@ -17,7 +17,7 @@ export function UnconfirmedPhone({ customerId }: { customerId: string }) {
   const t = useMessages(customerPageMessages);
   const queryClient = useQueryClient();
   const confirm = useCommand({
-    mutationFn: () => apiData(putApiV1AdminCustomersById({ path: { id: customerId }, body: { phoneConfirmed: true } })),
+    mutationFn: () => apiData(postApiV1AdminCustomersByIdConfirmPhone({ path: { id: customerId } })),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: queryKeys.customers.all }),
     onError: () => toast.error(t("phoneConfirmFailed")),
   });

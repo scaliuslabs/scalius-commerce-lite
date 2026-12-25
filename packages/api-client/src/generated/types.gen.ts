@@ -12966,6 +12966,7 @@ export type GetApiV1StorefrontLayoutResponses = {
                 usePartytown: boolean;
                 config: string;
                 location: string;
+                consentType: 'necessary' | 'analytics' | 'marketing' | null;
             }>;
             navigation: Array<StorefrontNavigationItem>;
             categoryTree: {
@@ -47638,6 +47639,10 @@ export type GetApiV1AdminCustomersByIdResponses = {
             kind: 'account' | 'guest' | 'merchant';
             latestOrderName: string | null;
             /**
+             * On the customer read: the number may be somebody else's (a foreign number once read as a Bangladeshi one). The record joins no account by it until staff confirm (`phoneConfirmed`) or change it.
+             */
+            phoneUnconfirmed?: boolean;
+            /**
              * On the customer read (not the history page's header).
              */
             signIn?: {
@@ -47717,6 +47722,7 @@ export type PutApiV1AdminCustomersByIdData = {
         name?: string;
         email?: string | null;
         phone?: string;
+        phoneConfirmed?: true;
         taxExempt?: boolean;
         taxExemptionId?: string | null;
         expectedTaxExempt?: boolean;
@@ -48642,6 +48648,10 @@ export type GetApiV1AdminCustomersByIdHistoryResponses = {
                 accountClaimedAt: NullableTimestamp;
                 kind: 'account' | 'guest' | 'merchant';
                 latestOrderName: string | null;
+                /**
+                 * On the customer read: the number may be somebody else's (a foreign number once read as a Bangladeshi one). The record joins no account by it until staff confirm (`phoneConfirmed`) or change it.
+                 */
+                phoneUnconfirmed?: boolean;
                 /**
                  * On the customer read (not the history page's header).
                  */
@@ -62488,6 +62498,7 @@ export type GetApiV1AdminAnalyticsResponses = {
                 isActive: boolean;
                 usePartytown: boolean;
                 location: string;
+                consentType: 'necessary' | 'analytics' | 'marketing' | null;
                 revision: number;
                 identifier: string | null;
                 readiness: string;
@@ -62514,6 +62525,10 @@ export type PostApiV1AdminAnalyticsData = {
         type: 'google_analytics' | 'google_tag_manager' | 'facebook_pixel' | 'tiktok_pixel' | 'cloudflare_web_analytics' | 'custom';
         config: string;
         location: 'head' | 'body_start' | 'body_end';
+        /**
+         * Custom code only: what it is for. necessary runs without consent, analytics and marketing wait until the buyer allows that category. Without it the code waits as marketing.
+         */
+        consentType?: 'necessary' | 'analytics' | 'marketing' | null;
         isActive?: boolean;
         usePartytown?: boolean;
         allowDuplicateProvider?: boolean;
@@ -62583,6 +62598,7 @@ export type PostApiV1AdminAnalyticsResponses = {
                 isActive: boolean;
                 usePartytown: boolean;
                 location: string;
+                consentType: 'necessary' | 'analytics' | 'marketing' | null;
                 revision: number;
                 createdAt: string | null;
                 updatedAt: string | null;
@@ -62885,6 +62901,7 @@ export type GetApiV1AdminAnalyticsByIdSourceResponses = {
             isActive: boolean;
             usePartytown: boolean;
             location: string;
+            consentType: 'necessary' | 'analytics' | 'marketing' | null;
             revision: number;
             createdAt: string | null;
             updatedAt: string | null;
@@ -62964,6 +62981,7 @@ export type DeleteApiV1AdminAnalyticsByIdResponses = {
             isActive: boolean;
             usePartytown: boolean;
             location: string;
+            consentType: 'necessary' | 'analytics' | 'marketing' | null;
             revision: number;
             identifier: string | null;
             readiness: string;
@@ -62985,6 +63003,10 @@ export type PutApiV1AdminAnalyticsByIdData = {
         type: 'google_analytics' | 'google_tag_manager' | 'facebook_pixel' | 'tiktok_pixel' | 'cloudflare_web_analytics' | 'custom';
         config: string;
         location: 'head' | 'body_start' | 'body_end';
+        /**
+         * Custom code only: what it is for. necessary runs without consent, analytics and marketing wait until the buyer allows that category. Without it the code waits as marketing.
+         */
+        consentType?: 'necessary' | 'analytics' | 'marketing' | null;
         isActive: boolean;
         usePartytown: boolean;
         allowDuplicateProvider?: boolean;
@@ -63054,6 +63076,7 @@ export type PutApiV1AdminAnalyticsByIdResponses = {
                 isActive: boolean;
                 usePartytown: boolean;
                 location: string;
+                consentType: 'necessary' | 'analytics' | 'marketing' | null;
                 revision: number;
                 createdAt: string | null;
                 updatedAt: string | null;
@@ -63138,6 +63161,7 @@ export type PostApiV1AdminAnalyticsByIdToggleResponses = {
                 isActive: boolean;
                 usePartytown: boolean;
                 location: string;
+                consentType: 'necessary' | 'analytics' | 'marketing' | null;
                 revision: number;
                 createdAt: string | null;
                 updatedAt: string | null;
@@ -63218,6 +63242,7 @@ export type PostApiV1AdminAnalyticsByIdRestoreResponses = {
             isActive: boolean;
             usePartytown: boolean;
             location: string;
+            consentType: 'necessary' | 'analytics' | 'marketing' | null;
             revision: number;
             identifier: string | null;
             readiness: string;
@@ -69781,6 +69806,10 @@ export type GetApiV1AdminSettingsStoreDefaultsResponses = {
              * The store's country (the backup market's, ISO 3166-1 alpha-2): numbers and dates are written, and weeks start, as there (CLDR). Null before the store has a market country.
              */
             countryCode: string | null;
+            /**
+             * The countries the main market sells to. With one, a phone typed without its country code is read in it; with several the number must name its country (`+33…`).
+             */
+            phoneCountries: Array<string>;
         };
     };
 };

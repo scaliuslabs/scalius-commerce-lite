@@ -63,8 +63,6 @@ const TAX_EXEMPTION_ID_MAX_LENGTH = 64;
  */
 export const updateCustomerSchema = createCustomerSchema.omit({ address: true, phone: true }).partial().extend({
     phone: phoneNumberSchema.optional(),
-    /** Staff checked that the saved number is this customer's (`phoneUnconfirmed`). Not for apps. */
-    phoneConfirmed: z.literal(true).optional(),
     /** The buyer pays no tax on their orders (a VAT-registered company, a reseller). */
     taxExempt: z.boolean().optional(),
     /** The certificate or registration number; kept only while `taxExempt`. Blank or null: none. */
