@@ -1,4 +1,4 @@
-import { isEventTopicFilter } from "@scalius/shared/events";
+import { isEventTopicFilter } from "@scalius/shared/event-topics";
 import type { BadgeVariant } from "~/components/ui/badge";
 import { formatDateTime, formatNumber, translate } from "~/i18n";
 import { webhookTopicMessages, webhooksMessages } from "~/i18n/settings-webhooks";

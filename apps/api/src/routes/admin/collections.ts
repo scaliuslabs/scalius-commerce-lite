@@ -1,7 +1,8 @@
 // src/server/routes/admin/collections.ts
 // Admin OpenAPI routes for collections.
 
-import { createRoute, z } from "@hono/zod-openapi";
+import { z } from "@hono/zod-openapi";
+import { createRoute } from "../../openapi/route";
 import { adminRouter } from "./admin-router";
 import {
     listCollections,
@@ -30,17 +31,20 @@ import { fromMinor } from "@scalius/shared/money";
 import { NotFoundError } from "../../utils/api-error";
 import { ok, created, noContent } from "../../utils/api-response";
 import {
-    successEnvelope,
-    paginatedEnvelope,
-    paginationSchema,
-    errorResponses,
-    conflictResponse,
-    noContentResponse,
+  conflictResponse,
+  errorResponses,
+  jsonBody,
+  jsonResponse,
+  noContentResponse,
+  paginatedEnvelope,
+  paginationSchema,
+  successEnvelope,
 } from "../../schemas/responses";
 import { buyerPriceRangeSchema, collectionSchema, collectionSummarySchema } from "../../schemas/entities";
 import { CollectionResource, presentCollection, readCollectionResource } from "./resources-catalog-content";
 
 import { categoryStatusSchema } from "@scalius/shared/category-publication";
+import { PERMISSIONS } from "@scalius/core/auth/rbac/permissions";
 const app = adminRouter();
 
 const collectionOptionSchema = z.object({
@@ -107,21 +111,20 @@ const formOptionsRoute = createRoute({
     method: "get",
     path: "/form-options",
     operationId: "dashboard.collections.form_options",
+    permission: PERMISSIONS.COLLECTIONS_VIEW,
+    when: "Use when filling a collection form: the categories and products to choose from.",
     tags: ["Admin - Collections"],
     summary: "Get categories and products for collection form",
     responses: {
-        200: {
-            description: "Form options",
-            content: { "application/json": { schema: successEnvelope(z.object({
-                categories: z.array(collectionCategoryOptionSchema),
-                products: z.array(z.object({
-                    id: z.string(),
-                    name: z.string(),
-                    price: z.number(),
-                    categoryId: z.string().nullable(),
-                })),
-            })) } },
-        },
+        200: jsonResponse("Form options", successEnvelope(z.object({
+            categories: z.array(collectionCategoryOptionSchema),
+            products: z.array(z.object({
+                id: z.string(),
+                name: z.string(),
+                price: z.number(),
+                categoryId: z.string().nullable(),
+            })),
+        }))),
         ...errorResponses,
     }
 });
@@ -159,19 +162,14 @@ const categoryOptionsRoute = createRoute({
     method: "get",
     path: "/category-options",
     operationId: "dashboard.collections.category_options",
+    permission: PERMISSIONS.COLLECTIONS_VIEW,
+    when: "Use when choosing categories for a category-based collection.",
     tags: ["Admin - Collections"],
     summary: "Get categories for collection forms",
     responses: {
-        200: {
-            description: "Category options",
-            content: {
-                "application/json": {
-                    schema: successEnvelope(z.object({
-                        categories: z.array(collectionCategoryOptionSchema),
-                    })),
-                },
-            },
-        },
+        200: jsonResponse("Category options", successEnvelope(z.object({
+            categories: z.array(collectionCategoryOptionSchema),
+        }))),
         ...errorResponses,
     },
 });
@@ -188,6 +186,8 @@ const productOptionsRoute = createRoute({
     method: "get",
     path: "/product-options",
     operationId: "dashboard.collections.product_options",
+    permission: PERMISSIONS.COLLECTIONS_VIEW,
+    when: "Use when searching products to put in a collection.",
     tags: ["Admin - Collections"],
     summary: "Search products for collection forms",
     request: {
@@ -204,20 +204,13 @@ const productOptionsRoute = createRoute({
         }),
     },
     responses: {
-        200: {
-            description: "Paginated product options",
-            content: {
-                "application/json": {
-                    schema: successEnvelope(z.object({
-                        products: z.array(collectionProductOptionSchema),
-                        pagination: paginationSchema,
-                        visibleOnline: z.number().int().nullable().openapi({
-                            description: "With categoryIds: how many of their products buyers see on the storefront. Null without categories.",
-                        }),
-                    })),
-                },
-            },
-        },
+        200: jsonResponse("Paginated product options", successEnvelope(z.object({
+            products: z.array(collectionProductOptionSchema),
+            pagination: paginationSchema,
+            visibleOnline: z.number().int().nullable().openapi({
+                description: "With categoryIds: how many of their products buyers see on the storefront. Null without categories.",
+            }),
+        }))),
         ...errorResponses,
     },
 });
@@ -241,6 +234,12 @@ const listRoute = createRoute({
     method: "get",
     path: "/",
     operationId: "dashboard.collections.list",
+    // =============================================
+    // Collections API
+    // =============================================
+    permission: PERMISSIONS.COLLECTIONS_VIEW,
+    // Page-numbered (dashboard-shaped): beta until a cursor list joins the stable API.
+    when: "Use when listing or searching the store's collections.",
     tags: ["Admin - Collections"],
     summary: "List all collections",
     request: {
@@ -253,13 +252,7 @@ const listRoute = createRoute({
             order: z.enum(["asc", "desc"]).optional().default("asc").openapi({ description: "Sort order" })
         })
     },
-    responses: {
-        200: {
-            description: "Collection list with pagination",
-            content: { "application/json": { schema: paginatedEnvelope("collections", collectionSummarySchema) } },
-        },
-        ...errorResponses,
-    }
+    responses: { 200: jsonResponse("Collection list with pagination", paginatedEnvelope("collections", collectionSummarySchema)), ...errorResponses }
 });
 
 app.openapi(listRoute, async (c) => {
@@ -282,6 +275,8 @@ const getByIdsRoute = createRoute({
     method: "get",
     path: "/by-ids",
     operationId: "dashboard.collections.get_by_ids",
+    permission: PERMISSIONS.COLLECTIONS_VIEW,
+    when: "Use when you already hold collection IDs and need their names and status.",
     tags: ["Admin - Collections"],
     summary: "Get lightweight collection summaries for known IDs",
     request: {
@@ -292,16 +287,9 @@ const getByIdsRoute = createRoute({
         }),
     },
     responses: {
-        200: {
-            description: "Collection summaries",
-            content: {
-                "application/json": {
-                    schema: successEnvelope(z.object({
-                        collections: z.array(collectionPickerSummarySchema),
-                    })),
-                },
-            },
-        },
+        200: jsonResponse("Collection summaries", successEnvelope(z.object({
+            collections: z.array(collectionPickerSummarySchema),
+        }))),
         ...errorResponses,
     },
 });
@@ -319,18 +307,12 @@ const createCollectionRoute = createRoute({
     method: "post",
     path: "/",
     operationId: "dashboard.collections.create",
+    permission: PERMISSIONS.COLLECTIONS_CREATE,
+    when: "Use when creating a collection of products (manual picks or by category), such as a seasonal edit or a sale.",
     tags: ["Admin - Collections"],
     summary: "Create a collection",
-    request: {
-        body: { content: { "application/json": { schema: createCollectionSchema } } }
-    },
-    responses: {
-        201: {
-            description: "The new collection",
-            content: { "application/json": { schema: collectionEnvelope } },
-        },
-        ...errorResponses,
-    }
+    request: { body: jsonBody(createCollectionSchema) },
+    responses: { 201: jsonResponse("The new collection", collectionEnvelope), ...errorResponses }
 });
 
 app.openapi(createCollectionRoute, async (c) => {
@@ -346,24 +328,19 @@ const bulkDeleteRoute = createRoute({
     method: "post",
     path: "/bulk-delete",
     operationId: "dashboard.collections.bulk_delete",
+    permission: PERMISSIONS.COLLECTIONS_DELETE,
+    optionPermissions: { permanent: PERMISSIONS.COLLECTIONS_DELETE },
+    agent: { risk: "destructive" },
+    when: "Use when moving several collections to trash at once.",
     tags: ["Admin - Collections"],
     summary: "Bulk delete collections",
     request: {
-        body: {
-            content: {
-                "application/json": {
-                    schema: z.object({
-                        collectionIds: collectionIdsSchema,
-                        permanent: z.boolean().default(false)
-                    })
-                }
-            }
-        }
+        body: jsonBody(z.object({
+            collectionIds: collectionIdsSchema,
+            permanent: z.boolean().default(false)
+        }))
     },
-    responses: {
-        204: noContentResponse,
-        ...errorResponses,
-    }
+    responses: { 204: noContentResponse, ...errorResponses }
 });
 
 app.openapi(bulkDeleteRoute, async (c) => {
@@ -380,16 +357,12 @@ const bulkActivateRoute = createRoute({
     method: "post",
     path: "/bulk-activate",
     operationId: "dashboard.collections.bulk_activate",
+    permission: PERMISSIONS.COLLECTIONS_TOGGLE_STATUS,
+    when: "Use when making several collections visible on the storefront at once.",
     tags: ["Admin - Collections"],
     summary: "Bulk activate collections",
-    request: {
-        body: { content: { "application/json": { schema: z.object({ ids: collectionIdsSchema }) } } }
-    },
-    responses: {
-        204: noContentResponse,
-        409: conflictResponse,
-        ...errorResponses,
-    }
+    request: { body: jsonBody(z.object({ ids: collectionIdsSchema })) },
+    responses: { 204: noContentResponse, 409: conflictResponse, ...errorResponses }
 });
 
 app.openapi(bulkActivateRoute, async (c) => {
@@ -406,15 +379,12 @@ const bulkDeactivateRoute = createRoute({
     method: "post",
     path: "/bulk-deactivate",
     operationId: "dashboard.collections.bulk_deactivate",
+    permission: PERMISSIONS.COLLECTIONS_TOGGLE_STATUS,
+    when: "Use when hiding several collections from the storefront at once.",
     tags: ["Admin - Collections"],
     summary: "Bulk deactivate collections",
-    request: {
-        body: { content: { "application/json": { schema: z.object({ ids: collectionIdsSchema }) } } }
-    },
-    responses: {
-        204: noContentResponse,
-        ...errorResponses,
-    }
+    request: { body: jsonBody(z.object({ ids: collectionIdsSchema })) },
+    responses: { 204: noContentResponse, ...errorResponses }
 });
 
 app.openapi(bulkDeactivateRoute, async (c) => {
@@ -431,16 +401,12 @@ const bulkRestoreRoute = createRoute({
     method: "post",
     path: "/bulk-restore",
     operationId: "dashboard.collections.bulk_restore",
+    permission: PERMISSIONS.COLLECTIONS_RESTORE,
+    when: "Use when restoring several trashed collections at once.",
     tags: ["Admin - Collections"],
     summary: "Bulk restore collections",
-    request: {
-        body: { content: { "application/json": { schema: z.object({ ids: collectionIdsSchema }) } } }
-    },
-    responses: {
-        204: noContentResponse,
-        409: conflictResponse,
-        ...errorResponses,
-    }
+    request: { body: jsonBody(z.object({ ids: collectionIdsSchema })) },
+    responses: { 204: noContentResponse, 409: conflictResponse, ...errorResponses }
 });
 
 app.openapi(bulkRestoreRoute, async (c) => {
@@ -457,21 +423,14 @@ const restoreRoute = createRoute({
     method: "post",
     path: "/{id}/restore",
     operationId: "dashboard.collections.restore",
+    permission: PERMISSIONS.COLLECTIONS_RESTORE,
+    agent: { revision: "required" },
+    when: "Use when bringing one trashed collection back.",
     tags: ["Admin - Collections"],
     summary: "Restore a collection from the trash",
     description: "Answers the restored collection.",
-    request: {
-        params: z.object({ id: z.string() }),
-        body: { required: true, content: { "application/json": { schema: z.object({ expectedRevision: expectedRevisionField }) } } },
-    },
-    responses: {
-        200: {
-            description: "The restored collection",
-            content: { "application/json": { schema: collectionEnvelope } },
-        },
-        409: conflictResponse,
-        ...errorResponses,
-    }
+    request: { params: z.object({ id: z.string() }), body: jsonBody(z.object({ expectedRevision: expectedRevisionField })) },
+    responses: { 200: jsonResponse("The restored collection", collectionEnvelope), 409: conflictResponse, ...errorResponses }
 });
 
 app.openapi(restoreRoute, async (c) => {
@@ -487,31 +446,21 @@ const reorderRoute = createRoute({
     method: "post",
     path: "/reorder",
     operationId: "dashboard.collections.reorder",
+    permission: PERMISSIONS.COLLECTIONS_EDIT,
+    agent: { revision: "required" },
+    when: "Use when changing the order collections appear in.",
     tags: ["Admin - Collections"],
     summary: "Reorder collections",
     request: {
-        body: {
-            content: {
-                "application/json": {
-                    schema: z.object({
-                        items: z.array(z.object({
-                            id: z.string().trim().min(1).max(180),
-                            sortOrder: z.number().int().min(0),
-                            expectedRevision: expectedRevisionField,
-                        })).min(1).max(90)
-                    })
-                }
-            }
-        }
+        body: jsonBody(z.object({
+            items: z.array(z.object({
+                id: z.string().trim().min(1).max(180),
+                sortOrder: z.number().int().min(0),
+                expectedRevision: expectedRevisionField,
+            })).min(1).max(90)
+        }))
     },
-    responses: {
-        200: {
-            description: "Collections reordered",
-            content: { "application/json": { schema: successEnvelope(z.object({})) } },
-        },
-        409: conflictResponse,
-        ...errorResponses,
-    }
+    responses: { 200: jsonResponse("Collections reordered", successEnvelope(z.object({}))), 409: conflictResponse, ...errorResponses }
 });
 
 app.openapi(reorderRoute, async (c) => {
@@ -528,6 +477,9 @@ const getCollectionSectionRoute = createRoute({
     method: "get",
     path: "/{id}/sections/{section}",
     operationId: "dashboard.collections.get_section",
+    permission: PERMISSIONS.COLLECTIONS_VIEW,
+    // Editor-shaped (offset into one rich-text field): beta.
+    when: "Use when reading one part of a collection (details, products, SEO) before editing it.",
     tags: ["Admin - Collections"],
     summary: "Get a bounded collection section",
     request: {
@@ -538,29 +490,26 @@ const getCollectionSectionRoute = createRoute({
         }),
     },
     responses: {
-        200: {
-            description: "Bounded collection section",
-            content: { "application/json": { schema: successEnvelope(z.union([
-                z.object({
-                    section: z.literal("summary"),
-                    collection: collectionSummarySchema.extend({
-                        metaTitle: z.string().nullable(),
-                        metaDescription: z.string().nullable(),
-                        descriptionCharacters: z.number().int().min(0),
-                        contentCharacters: z.number().int().min(0),
-                    }),
+        200: jsonResponse("Bounded collection section", successEnvelope(z.union([
+            z.object({
+                section: z.literal("summary"),
+                collection: collectionSummarySchema.extend({
+                    metaTitle: z.string().nullable(),
+                    metaDescription: z.string().nullable(),
+                    descriptionCharacters: z.number().int().min(0),
+                    contentCharacters: z.number().int().min(0),
                 }),
-                z.object({
-                    section: z.literal("text"),
-                    field: collectionTextFieldSchema,
-                    value: z.string().max(12_000),
-                    totalCharacters: z.number().int().min(0),
-                    offset: z.number().int().min(0),
-                    nextOffset: z.number().int().min(0).nullable(),
-                    isNull: z.boolean(),
-                }),
-            ])) } },
-        },
+            }),
+            z.object({
+                section: z.literal("text"),
+                field: collectionTextFieldSchema,
+                value: z.string().max(12_000),
+                totalCharacters: z.number().int().min(0),
+                offset: z.number().int().min(0),
+                nextOffset: z.number().int().min(0).nullable(),
+                isNull: z.boolean(),
+            }),
+        ]))),
         404: errorResponses[404],
     },
 });
@@ -579,18 +528,12 @@ const getByIdRoute = createRoute({
     method: "get",
     path: "/{id}",
     operationId: "dashboard.collections.get",
+    permission: PERMISSIONS.COLLECTIONS_VIEW,
+    agent: { exposure: "excluded", reason: "Legacy oversized aggregate projection; use dashboard.collections.get_section." },
     tags: ["Admin - Collections"],
     summary: "Get a collection by ID",
-    request: {
-        params: z.object({ id: z.string() }),
-    },
-    responses: {
-        200: {
-            description: "Collection details",
-            content: { "application/json": { schema: successEnvelope(collectionSchema) } },
-        },
-        404: errorResponses[404],
-    }
+    request: { params: z.object({ id: z.string() }) },
+    responses: { 200: jsonResponse("Collection details", successEnvelope(collectionSchema)), 404: errorResponses[404] }
 });
 
 app.openapi(getByIdRoute, async (c) => {
@@ -607,20 +550,13 @@ const updateCollectionRoute = createRoute({
     method: "put",
     path: "/{id}",
     operationId: "dashboard.collections.update",
+    permission: PERMISSIONS.COLLECTIONS_EDIT,
+    agent: { moneyFields: { fields: {}, references: { collection: "id", collectionWhen: ["/body/config"] } }, revision: "required" },
+    when: "Use when editing a collection's name, description, image, rules or SEO.",
     tags: ["Admin - Collections"],
     summary: "Update a collection",
-    request: {
-        params: z.object({ id: z.string() }),
-        body: { content: { "application/json": { schema: updateCollectionBody } } }
-    },
-    responses: {
-        200: {
-            description: "The collection as updated",
-            content: { "application/json": { schema: collectionEnvelope } },
-        },
-        409: conflictResponse,
-        ...errorResponses,
-    }
+    request: { params: z.object({ id: z.string() }), body: jsonBody(updateCollectionBody) },
+    responses: { 200: jsonResponse("The collection as updated", collectionEnvelope), 409: conflictResponse, ...errorResponses }
 });
 
 app.openapi(updateCollectionRoute, async (c) => {
@@ -637,20 +573,13 @@ const updateCollectionProductsRoute = createRoute({
     method: "post",
     path: "/{id}/products",
     operationId: "dashboard.collections.update_products",
+    permission: PERMISSIONS.COLLECTIONS_EDIT,
+    agent: { moneyFields: { fields: {}, references: { collection: "id" } }, revision: "required" },
+    when: "Use when adding products to or removing products from a manual collection.",
     tags: ["Admin - Collections"],
     summary: "Add or remove products in a manual collection",
-    request: {
-        params: z.object({ id: z.string() }),
-        body: { content: { "application/json": { schema: updateCollectionProductsBody } } },
-    },
-    responses: {
-        200: {
-            description: "The collection with its new products",
-            content: { "application/json": { schema: collectionEnvelope } },
-        },
-        409: conflictResponse,
-        ...errorResponses,
-    },
+    request: { params: z.object({ id: z.string() }), body: jsonBody(updateCollectionProductsBody) },
+    responses: { 200: jsonResponse("The collection with its new products", collectionEnvelope), 409: conflictResponse, ...errorResponses },
 });
 
 app.openapi(updateCollectionProductsRoute, async (c) => {
@@ -667,6 +596,9 @@ const deleteCollectionRoute = createRoute({
     method: "delete",
     path: "/{id}",
     operationId: "dashboard.collections.trash",
+    permission: PERMISSIONS.COLLECTIONS_DELETE,
+    agent: { risk: "destructive", revision: "required" },
+    when: "Use when moving one collection to trash.",
     tags: ["Admin - Collections"],
     summary: "Move a collection to the trash",
     description: "Answers the trashed collection.",
@@ -678,14 +610,7 @@ const deleteCollectionRoute = createRoute({
             }),
         }),
     },
-    responses: {
-        200: {
-            description: "The trashed collection",
-            content: { "application/json": { schema: collectionEnvelope } },
-        },
-        409: conflictResponse,
-        ...errorResponses,
-    }
+    responses: { 200: jsonResponse("The trashed collection", collectionEnvelope), 409: conflictResponse, ...errorResponses }
 });
 
 app.openapi(deleteCollectionRoute, async (c) => {
@@ -701,15 +626,13 @@ const permanentDeleteRoute = createRoute({
     method: "delete",
     path: "/{id}/permanent",
     operationId: "dashboard.collections.delete_permanently",
+    permission: PERMISSIONS.COLLECTIONS_DELETE,
+    agent: { risk: "destructive" },
+    when: "Use when a trashed collection must be deleted for good.",
     tags: ["Admin - Collections"],
     summary: "Permanently delete a collection",
-    request: {
-        params: z.object({ id: z.string() }),
-    },
-    responses: {
-        204: noContentResponse,
-        ...errorResponses,
-    }
+    request: { params: z.object({ id: z.string() }) },
+    responses: { 204: noContentResponse, ...errorResponses }
 });
 
 app.openapi(permanentDeleteRoute, async (c) => {

@@ -185,8 +185,8 @@ An installed app has one of four states:
 
 ### Install
 
-- **Bundled (every plan).** An operator adds the app to the store's code and deploys. The Apps page then lists it as installed, not active.
-- **Upload or registry (Workers Paid with the sandbox on).** A Super Admin installs a release from a registry or uploads the ZIP that `pnpm plugin pack` writes. The store checks the release's SHA-256, its compatibility, its signature and its images, then stores it privately.
+- **Bundled (every host).** An operator adds the app to the store's code and deploys. The Apps page then lists it as installed, not active.
+- **Upload or registry (a store with live installs).** A Super Admin installs a release from a registry or uploads the ZIP that `pnpm plugin pack` writes. The store checks the release's SHA-256, its compatibility, its signature and its images, then stores it privately.
 
 Nothing of the app runs after an install. Install refuses a manifest built for an `apiVersion` the store does not support, or a `minPlatformVersion` newer than the store, with a plain reason.
 
@@ -236,12 +236,12 @@ One module and one handler contract run in both loaders. Harness tests prove the
 
 | | Bundled | Uploaded or registry |
 | --- | --- | --- |
-| Plan | Every plan, including Workers Free | Workers Paid with the sandbox on |
+| Where | Every host | A store with live installs: on by default wherever the host supports them |
 | Install | Added to the store's code, then deployed | Verified, stored privately, activated from the dashboard; no deploy |
 | Execution | In process, as trusted deployment code | A Dynamic Worker isolate per app version |
 | Network | Through `ctx.http`; a best-effort guard refuses a plain `fetch` | No outbound network at all; only the platform bridge |
 | Bindings | None passed to app code | None |
-| CPU limit | Not enforced (a timeout cannot stop synchronous code) | `limits.cpuMs` within the plan's ceiling |
+| CPU limit | Not enforced (a timeout cannot stop synchronous code) | `limits.cpuMs` within the store's ceiling |
 
 A store without the sandbox cannot run uploaded apps: their calls fail as `unavailable` (provider calls as `misconfigured`).
 
@@ -276,9 +276,9 @@ What it does not guarantee:
 
 ## Limits
 
-The plan sets each app's ceilings. Your manifest's `limits` apply inside them.
+The store's capacity sets each app's ceilings. Your manifest's `limits` apply inside them.
 
-| Limit | Free | Paid |
+| Limit | Small capacity | Standard capacity |
 | --- | --- | --- |
 | CPU per run (sandbox) | 50 ms | 200 ms |
 | Wall time per run | 10 s | 30 s |
@@ -287,15 +287,17 @@ The plan sets each app's ceilings. Your manifest's `limits` apply inside them.
 | Event, route and cron runs per minute | 600 | 6,000 |
 | Messages per minute | 60 | 300 |
 | Running background jobs | 3 | 10 |
+| Jobs waiting for their time, running ones included | 1,000 | 10,000 |
 | Job steps per drain | 3 | 12 |
 | Held events while not running | 7 days, 2,000 | 30 days, 50,000 |
 
-- A run over a limit fails and the app's log records a breach. A function the merchant approved as blocking (`onError: "block"`) is the exception: its run over a limit, like its throw, refuses that checkout and is logged, but never counts as a breach, so a failing blocking app is never stopped for it; staff get a notice about it at most once an hour per app and function point.
+- A run past the runs-per-minute limit is refused (a route answers 429) and never counts toward stopping the app; the app's log says so at most once an hour.
+- A run over any other limit fails and the app's log records a breach. A function the merchant approved as blocking (`onError: "block"`) is the exception: its run over a limit, like its throw, refuses that checkout and is logged, but never counts as a breach, so a failing blocking app is never stopped for it; staff get a notice about it at most once an hour per app and function point.
 - Storage is measured once a day. Above the limit, writes that add data fail with `quota_storage`; deletes still work.
 - Checkout functions, provider operations and storefront output are paced by the platform and do not count against runs per minute.
 - `ctx.api.call` allows 60 calls a minute. `ctx.http.fetch` allows 60 requests a minute; a provider operation's calls to its own provider do not count.
 - Every `ctx` call that reaches the platform counts as a platform call: records, key/value, custom fields, messages, jobs, `ctx.api.call` and `ctx.http.fetch`. Work bigger than one run (a bulk action on 250 products, a long import) continues in a background job whose steps each stay inside it.
-- The SDK's test harness keeps these limits (Free unless you pass `plan: "paid"`), so a test fails where the platform would refuse; see the SDK README.
+- The SDK's test harness keeps these limits (small capacity unless you pass `capacity: "standard"`), so a test fails where the platform would refuse; see the SDK README.
 
 ## Storage
 
@@ -456,18 +458,43 @@ A recipient field is a `single_line_text` field of your own object that leads an
 
 ## Background jobs
 
-An admin action one run cannot finish is a job. Declare it (`jobs: [{ name, title }]`), start it with `ctx.jobs.start(name, { input, key })` and answer at once.
+An admin action one run cannot finish is a job. Declare it (`jobs: [{ name, title }]`), start it with `ctx.jobs.start(name, { input, key })` and answer at once. Work that must happen later, such as a reminder, is the same job [with a time](#timed-jobs).
 
 - The platform runs `jobs[name](ctx, job)` one step at a time: right after the response, then every minute. Each step is a run with the normal run limits.
-- A step gets `{ id, name, input, state, step }` and answers `{ state?, progress?: { done, total }, message?, done? }`. `state` is at most 64 KiB, `input` 16 KiB, `message` 200 characters (never buyer contact data).
+- A step gets `{ id, name, input, state, step, dueAt }` and answers `{ state?, progress?: { done, total }, message?, done?, at? }`. `state` is at most 64 KiB, `input` 16 KiB, `message` 200 characters (never buyer contact data).
 - A step commits with a compare-and-set on the step counter, so a crash repeats at most that step. Derive idempotency keys from `job.id` and `job.step`.
-- A failing step is tried three times, then the job fails with `job_step_failed` or `job_invalid_step`.
+- A failing step is tried three times, a minute apart, then the job fails with `job_step_failed` or `job_invalid_step`.
+- A step stopped by a limit a minute (it does not catch a `rate_limited` error from `ctx.messaging` or `ctx.http.fetch`) before it sent anything spends no try: it runs again after a minute, then after longer waits, for about an hour. A step that had already sent something spends one, because it would send that again. So send one message a step, or catch the error and answer your place: `{ state, at }` with the next minute.
 - A second start with the same `key` answers the first job (`jobs_key_reused` for another input). Too many running jobs is `jobs_limit`.
 - `get`, `list` and `cancel` see only your own jobs. Show progress with `ui.progress(...)`; while a live progress is on screen the dashboard re-reads the page every 3 seconds, for at most 10 minutes.
 
+### Timed jobs
+
+```ts
+// On order.created: remind in a day, if it is still unpaid then.
+await ctx.jobs.start("payment_reminder", {
+  input: { orderId },
+  key: `payment-reminder:${orderId}`,
+  at: new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString(),
+});
+
+// On order.paid: nothing to remind about.
+await ctx.jobs.cancel({ name: "payment_reminder", key: `payment-reminder:${orderId}` });
+```
+
+- `at` is an ISO 8601 time with its offset. A past time runs at once. A step may answer `{ at }` too, and the next step runs then: "after a day, then after three" is one job.
+- **The promise.** A step never runs before its time. It normally runs within a minute or two of it, and later after an outage or behind a backlog. It runs at least once: it may run twice, so give a message or a write an idempotency key made from `job.id` and `job.step`.
+- **Check before you act.** Between the start and the step, the order may be paid, changed or cancelled: read it again in the step. `job.dueAt` is the time that was asked for; when the clock is far past it, leave out what no longer makes sense. Quiet hours are your rule too: answer `{ at }` with the next morning.
+- `ctx.jobs.cancel` takes an id, or the `{ name, key }` the job was started under and answers `null` when there is none. Events may arrive out of order, so a cancel can come before its start: the check in the step is what keeps the reminder from going out.
+- **Two bounds.** A time is at most 60 days ahead. A `key` lives as long as its job is kept: while it waits or runs, and at least 90 days after it ends, a cancelled one included. In that time a second start under it answers the first job and does not move its time, so to start again use another key. After that the job may be gone and the same key starts a new one: for "once ever", keep a record of your own.
+- While its time has not come and its step has not run, a job is `waiting` (`dueAt` says until when) and does not count as running. An app may have [so many jobs](#limits) waiting and running together; one more is refused with `jobs_limit`, whose message names the limit.
+- Several of your jobs may run at the same moment, two reminders of one buyer included: a step must not assume it is the only one.
+- While the app is off, stopped or failed, its timed jobs wait; those whose time has passed run when it is back. When it is on but the store cannot run it, they wait too, staff are told, and they run within minutes of it working again. Uninstalling it ends them.
+- One job per buyer or order suits a message about that order. For many at once ("everyone who has not bought for 30 days"), use a cron job over an indexed `ctx.objects.query`, many buyers a step.
+
 ## Cron
 
-A schedule has five fields and runs in the store's time zone. The platform checks schedules every 15 minutes on Workers Paid and about every 23 minutes on Free. A slot runs once and never overlaps the job's previous run. After downtime only the latest missed slot runs, within 24 hours. Use `scheduledAt`, not the clock, for time windows.
+A schedule has five fields and runs in the store's time zone. The platform checks schedules every 15 minutes at standard capacity and about every 23 minutes at small capacity. A slot runs once and never overlaps the job's previous run. After downtime only the latest missed slot runs, within 24 hours. Use `scheduledAt`, not the clock, for time windows.
 
 ## Events
 
@@ -491,7 +518,7 @@ SQL triggers write event facts in the same transaction as the change, so a commi
 - At least once. `event.id` is stable across attempts: use it as your idempotency key.
 - A handler that throws or times out is retried after 1 min, 5 min, 30 min, 1 h, 3 h, 6 h and 12 h. After 8 attempts the delivery is exhausted; the merchant can retry it from the app's page.
 - An app gets only events after its first activation, including those its own writes cause. Write only when something changes, so the handler converges.
-- While the app is not running (off, stopped, failed, waiting for approval), its events wait and are delivered oldest first when it runs again, up to the plan's bound (7 days and 2,000 events on Free, 30 days and 50,000 on Paid). Past it the oldest are dropped. To catch up after a longer gap, read with `updatedSince`.
+- While the app is not running (off, stopped, failed, waiting for approval), its events wait and are delivered oldest first when it runs again, up to the store's bound (7 days and 2,000 events at small capacity, 30 days and 50,000 at standard capacity). Past it the oldest are dropped. To catch up after a longer gap, read with `updatedSince`.
 
 ### Your own webhook endpoints
 
@@ -515,7 +542,8 @@ With the Sensitive `write_webhooks` scope, an app keeps up to 5 webhook endpoint
 | Provider operation fails | Follows the `ProviderError` category: `declined`, `retryable` (with `uncertain`), `misconfigured`. Anything else counts as retryable and uncertain. |
 | Provider settings incomplete or unreadable | That provider is not ready; its siblings keep working |
 | Data update fails | The previous version is restored (bundled: `failed`) |
-| Limits exceeded | The run fails; five breaches in an hour stop the app |
+| Runs per minute exceeded | The run is refused; it never counts toward stopping the app |
+| Any other limit exceeded | The run fails; five breaches in an hour stop the app |
 | Storage over quota | Adding writes fail with `quota_storage`; deletes work |
 | Theme draws with an inactive app's parts | Publishing is refused with `theme_apps_unavailable` |
 

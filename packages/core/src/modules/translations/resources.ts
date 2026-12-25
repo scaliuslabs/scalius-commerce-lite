@@ -102,7 +102,7 @@ export async function readTableSources(db: Database, type: TranslatableResourceT
   const source = TABLE_SOURCES[type];
   if (!source || ids.length === 0) return [];
   const rows = await namedRows<Record<string, unknown>>(db.all(sql`SELECT ${selectColumns(source)} FROM ${ident(source.table)}
-    WHERE "id" IN (SELECT value FROM json_each(${JSON.stringify([...new Set(ids)])}))${source.live ? sql.raw(` AND ${source.live}`) : sql``}`), columnNames(source));
+    WHERE "id" IN (SELECT value FROM json_each(${JSON.stringify([...new Set(ids)])}))${source.live ? sql.raw(` AND +${source.live}`) : sql``}`), columnNames(source));
   return rows.map((row) => toSource(type, source, row));
 }
 

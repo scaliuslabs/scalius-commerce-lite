@@ -1,11 +1,19 @@
-import { createRoute, z } from "@hono/zod-openapi";
+import { z } from "@hono/zod-openapi";
+import { createRoute } from "../../../openapi/route";
 import { adminRouter } from "../admin-router";
 import type { Database } from "@scalius/database/client";
 import { ok } from "../../../utils/api-response";
 import { ValidationError } from "../../../utils/api-error";
 import { getCredentialEncryptionKey, requireEncryptionKey } from "../../../utils/encryption-key";
 
-import { successEnvelope, conflictResponse, errorResponses, serviceUnavailableResponse } from "../../../schemas/responses";
+import {
+  conflictResponse,
+  errorResponses,
+  jsonBody,
+  jsonResponse,
+  serviceUnavailableResponse,
+  successEnvelope,
+} from "../../../schemas/responses";
 import {
     BUILT_IN_PAYMENT_GATEWAY_IDS,
     BUILT_IN_PAYMENT_PROVIDERS,
@@ -37,6 +45,7 @@ import { writeSettingsDocuments } from "@scalius/core/settings-store";
 import { getCheckoutFlowValidationIssues, isCheckoutGatewayUsableForFlow } from "@scalius/core/modules/checkout";
 import { readSegmentDefinitions } from "@scalius/core/modules/customers";
 import { NET_TERMS_PAYMENT_METHOD, netTermsNamesAnyone, netTermsSettingsSchema } from "@scalius/shared/payment-terms";
+import { PERMISSIONS } from "@scalius/core/auth/rbac/permissions";
 
 const NET_TERMS_NOBODY_MESSAGE = "Choose who may pay by invoice: a customer tag, a segment, or let apps decide.";
 
@@ -231,12 +240,11 @@ const getPaymentMethodsRoute = createRoute({
     method: "get",
     path: "/payment-methods",
     operationId: "dashboard.payments.methods_get",
+    permission: PERMISSIONS.SETTINGS_GENERAL_VIEW,
+    when: "Use when reading the payment methods: cash on delivery (COD), bKash, SSLCommerz, Stripe... and their countries.",
     tags: ["Admin - Settings"],
     summary: "Get active payment methods",
-    responses: {
-        200: { description: "Payment methods config", content: { "application/json": { schema: successEnvelope(paymentMethodsResponseSchema) } } },
-        ...errorResponses,
-    }
+    responses: { 200: jsonResponse("Payment methods config", successEnvelope(paymentMethodsResponseSchema)), ...errorResponses }
 });
 
 app.openapi(getPaymentMethodsRoute, async (c) => {
@@ -348,14 +356,13 @@ const savePaymentMethodsRoute = createRoute({
     method: "post",
     path: "/payment-methods",
     operationId: "dashboard.payments.methods_update",
+    permission: PERMISSIONS.SETTINGS_GENERAL_EDIT,
+    agent: { impact: "money", revision: "required" },
+    when: "Use when turning payment methods on or off, such as enabling cash on delivery (COD) for one country.",
     tags: ["Admin - Settings"],
     summary: "Save payment methods configuration",
-    request: { body: { required: true, content: { "application/json": { schema: updateMethodsSchema } } } },
-    responses: {
-        200: { description: "Payment methods saved", content: { "application/json": { schema: savedRevisionResponse } } },
-        ...errorResponses,
-        409: conflictResponse,
-    }
+    request: { body: jsonBody(updateMethodsSchema) },
+    responses: { 200: jsonResponse("Payment methods saved", savedRevisionResponse), ...errorResponses, 409: conflictResponse }
 });
 
 app.openapi(savePaymentMethodsRoute, async (c) => {
@@ -459,12 +466,11 @@ const getStripeRoute = createRoute({
     method: "get",
     path: "/stripe",
     operationId: "dashboard.payments.stripe_get",
+    permission: PERMISSIONS.SETTINGS_GENERAL_VIEW,
+    when: "Use when reading Stripe card payment settings.",
     tags: ["Admin - Settings"],
     summary: "Get Stripe settings",
-    responses: {
-        200: { description: "Stripe settings", content: { "application/json": { schema: successEnvelope(stripeSettingsResponseSchema) } } },
-        ...errorResponses,
-    }
+    responses: { 200: jsonResponse("Stripe settings", successEnvelope(stripeSettingsResponseSchema)), ...errorResponses }
 });
 
 app.openapi(getStripeRoute, async (c) => {
@@ -484,11 +490,14 @@ const saveStripeRoute = createRoute({
     method: "post",
     path: "/stripe",
     operationId: "dashboard.payments.stripe_update",
+    permission: PERMISSIONS.SETTINGS_PAYMENT_KEYS_EDIT,
+    agent: { revision: "required", risk: "security", batch: "forbidden" },
+    when: "Use when connecting or changing Stripe card payments (keys, webhook).",
     tags: ["Admin - Settings"],
     summary: "Save Stripe settings",
-    request: { body: { required: true, content: { "application/json": { schema: saveStripeSchema } } } },
+    request: { body: jsonBody(saveStripeSchema) },
     responses: {
-        200: { description: "Stripe settings saved", content: { "application/json": { schema: savedRevisionResponse } } },
+        200: jsonResponse("Stripe settings saved", savedRevisionResponse),
         ...errorResponses,
         409: conflictResponse,
         503: serviceUnavailableResponse,
@@ -598,14 +607,13 @@ for (const gateway of ["stripe"] as const) {
         method: "delete",
         path: `/${gateway}`,
         operationId: `dashboard.payments.${gateway}_remove`,
+        permission: PERMISSIONS.SETTINGS_PAYMENT_KEYS_EDIT,
+        agent: { revision: "required", risk: "destructive", batch: "forbidden" },
+        when: `Use when removing ${label} keys and turning card payments off.`,
         tags: ["Admin - Settings"],
         summary: `Remove the saved ${label} keys and turn ${label} off`,
-        request: { body: { required: true, content: { "application/json": { schema: removeKeysSchema } } } },
-        responses: {
-            200: { description: `${label} keys removed`, content: { "application/json": { schema: savedRevisionResponse } } },
-            ...errorResponses,
-            409: conflictResponse,
-        },
+        request: { body: jsonBody(removeKeysSchema) },
+        responses: { 200: jsonResponse(`${label} keys removed`, savedRevisionResponse), ...errorResponses, 409: conflictResponse },
     }), async (c) => {
         const { expectedRevision } = c.req.valid("json");
         const revision = await removeGatewayKeys(c.get("db"), c.env, gateway, expectedRevision, await requestPaymentProviders(c));

@@ -8,7 +8,7 @@ import {
   type CartLineItemUpdate,
   type CartLineProperty,
 } from "../../store/cart";
-import type { CartValidationIssue, CartValidationItem, CartValidationResult } from "../api/orders";
+import type { CartValidationItem, CartValidationResult } from "../api/orders";
 import { resolveCartKeyForValidatedLine } from "./cart-key-resolution";
 
 function serverProperties(item: CartValidationItem): CartLineProperty[] | undefined {
@@ -119,52 +119,4 @@ export function reconcileValidatedCartSnapshot(
     rekeyed = rekeyCartLine(key, hash, properties) || rekeyed;
   }
   return adopted || updated || rekeyed;
-}
-
-const CART_CURRENCY_KEY = "scalius_cart_currency";
-
-function readCartCurrency(): string | null {
-  try {
-    return localStorage.getItem(CART_CURRENCY_KEY);
-  } catch {
-    return null;
-  }
-}
-
-function writeCartCurrency(code: string): void {
-  try {
-    localStorage.setItem(CART_CURRENCY_KEY, code);
-  } catch {
-    // A cart without storage re-prices with the buyer's repair actions instead.
-  }
-}
-
-/**
- * A cart moved to a market in another currency re-prices (MARKETS-DESIGN
- * step 6, Shopify's rule): every line whose price changed only because the
- * currency did takes the server's price at once, without a "price changed"
- * warning. Its add-ons were amounts in the old currency, so they go until the
- * next check prices them in the new one (`revalidate`: the caller checks the
- * cart again). Returns the issues left for the buyer. The currency the cart
- * was last priced in is a per-browser convenience (localStorage); without it
- * the buyer repairs the lines as usual.
- */
-export function repriceCartForCurrency(
-  validation: Pick<CartValidationResult, "currencyCode">,
-  issues: readonly CartValidationIssue[],
-): { issues: CartValidationIssue[]; revalidate: boolean } {
-  const code = validation.currencyCode;
-  if (!code) return { issues: [...issues], revalidate: false };
-  const previous = readCartCurrency();
-  writeCartCurrency(code);
-  if (!previous || previous === code) return { issues: [...issues], revalidate: false };
-  const repriced = issues.filter((issue) =>
-    issue.code === "price_changed" && typeof issue.currentPrice === "number" && typeof issue.cartKey === "string" && cartStore.get().items[issue.cartKey]);
-  if (repriced.length === 0) return { issues: [...issues], revalidate: false };
-  updateCartItemsByKeyAtomically(repriced.map((issue) => ({
-    lineKey: issue.cartKey!,
-    // An add-on of $0.41 is never shown as ৳0.41: it is priced again by the next check.
-    updates: { price: issue.currentPrice!, adjustments: [] },
-  })));
-  return { issues: issues.filter((issue) => !repriced.includes(issue)), revalidate: true };
 }

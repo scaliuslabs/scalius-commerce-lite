@@ -1,5 +1,6 @@
 import { productVariants, products, inventoryLocations, inventoryMovements, inventoryOperations, orders, productLowStockAlerts, user as adminUsers } from "@scalius/database/schema";
 import { eq, sql, and, isNull, desc, asc, or, inArray } from "drizzle-orm";
+import { filterEquals, filterNull } from "../../utils/in-json-array";
 import { containsText } from "../../utils/text-match";
 import type { Database } from "@scalius/database/client";
 import type { SQL, SQLWrapper } from "drizzle-orm";
@@ -345,8 +346,8 @@ export async function getInventoryLabelVariants(
             sql`${productVariants.id} IN (
                 SELECT CAST(value AS TEXT) FROM json_each(${variantIdSet})
             )`,
-            isNull(productVariants.deletedAt),
-            isNull(products.deletedAt),
+            filterNull(productVariants.deletedAt),
+            filterNull(products.deletedAt),
             operationalSkuRowPredicate(),
         ))
         .all();
@@ -441,10 +442,12 @@ export async function getInventoryOverview(db: Database, params: {
             if (!location) throw new ValidationError("Unknown inventory location");
         }
         // The tracked SKUs the section covers; the stats summarize all of them.
+        // Nearly every SKU is live and tracked: one pass over the table, not an
+        // index entry, a SKU and a product for each.
         const baseConditions: SQL[] = [
-            isNull(productVariants.deletedAt),
-            isNull(products.deletedAt),
-            eq(productVariants.trackInventory, true),
+            filterNull(productVariants.deletedAt),
+            filterNull(products.deletedAt),
+            filterEquals(productVariants.trackInventory, true),
             operationalSkuRowPredicate(),
         ];
         const filters: SQL[] = [];
@@ -468,8 +471,8 @@ export async function getInventoryOverview(db: Database, params: {
         const availableSql = availableStockSql;
         const sortDirection = order === "desc" ? "desc" : "asc";
         const byDirection = (column: SQLWrapper) => sortDirection === "desc" ? desc(column) : asc(column);
-        // The id tie-break follows the sort, so the available sort walks
-        // product_variants_available_idx (track_inventory, deleted_at, available, id) in order.
+        // No index serves the available sort: every stock change of every order
+        // would write its entry, which costs far more than this list's reads.
         const orderBy = [
             sort === "productName"
                 ? byDirection(products.name)
@@ -610,7 +613,7 @@ export async function getInventoryOverview(db: Database, params: {
         }
         // Live stock decides what needs review; a stored alert row only
         // remembers that the merchant marked it as seen (or that it was low).
-        if (aStatus === "active") alertConditions.push(sql`(${needs} AND COALESCE(${acknowledged}, 0) = 0)`);
+        if (aStatus === "active") alertConditions.push(sql`(${needs} AND (${productLowStockAlerts.alertStatus} IS NULL OR NOT ${acknowledged}))`);
         else if (aStatus === "acknowledged") alertConditions.push(sql`(${needs} AND ${acknowledged})`);
         else if (aStatus === "resolved") alertConditions.push(sql`(NOT ${needs} AND ${productLowStockAlerts.id} IS NOT NULL)`);
         else alertConditions.push(sql`(${needs} OR ${productLowStockAlerts.id} IS NOT NULL)`);

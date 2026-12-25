@@ -15,9 +15,9 @@
 // the Sensitive write_markets (settings.markets.edit). The backup market's
 // language is the store's default language: changing it needs
 // settings.general.edit, which no app scope confers (403).
-import { createRoute, z } from "@hono/zod-openapi";
+import { z } from "@hono/zod-openapi";
+import { createRoute } from "../../openapi/route";
 import { adminRouter } from "./admin-router";
-import type { MiddlewareHandler } from "hono";
 import { createMarket, deleteMarket } from "@scalius/core/modules/markets";
 import { MARKET_HANDLE_MAX_LENGTH, MARKET_NAME_MAX_LENGTH, MAX_MARKET_COUNTRIES } from "@scalius/shared/markets";
 import { MARKET_PRICE_ADJUSTMENT_MAX_BPS, MARKET_PRICE_ADJUSTMENT_MIN_BPS, MARKET_PRICE_MODES } from "@scalius/shared/market-pricing";
@@ -25,18 +25,13 @@ import { MAX_FX_LOCK_MINUTES, MIN_FX_LOCK_MINUTES } from "@scalius/shared/presen
 import { MAX_MINOR_AMOUNT } from "@scalius/shared/money";
 import { minorMoney } from "@scalius/shared/money-field";
 import { created, ok } from "../../utils/api-response";
-import { conflictResponse, errorResponses, successEnvelope } from "../../schemas/responses";
+import { conflictResponse, errorResponses, jsonBody, jsonResponse, successEnvelope } from "../../schemas/responses";
 import { idempotencyKeyHeaderSchema } from "./idempotency";
 import { MarketResource, marketResource } from "./resources-settings";
 import { saveMarketEdit } from "./settings/market-writes";
+import { MARKETS_EDIT } from "@scalius/core/auth/rbac/route-permissions/shared";
 
 const app = adminRouter();
-
-const noStore: MiddlewareHandler = async (c, next) => {
-  await next();
-  c.header("Cache-Control", "private, no-store");
-};
-app.use("*", noStore);
 
 const TAG = "App API - Markets";
 const idParam = z.object({ id: z.string().min(1).max(64) });
@@ -81,19 +76,16 @@ const updateBody = z.object({
 
 app.openapi(createRoute({
   operationId: "dashboard.resources.markets.create",
+  permission: MARKETS_EDIT,
+  agent: { impact: "money", batch: "forbidden" },
+  when: "Use when an app adds a market selling to new countries, with an optional web address subfolder.",
   method: "post",
   path: "/markets",
   tags: [TAG],
   summary: "Create a market",
   description: "A market sells to its countries (each country belongs to one market) in the shop currency until an edit gives it its own (markets.update). It may have a subfolder presence such as /en-in. A store has at most 50 markets. Only an active market resolves for buyers.",
-  request: {
-    headers: idempotencyKeyHeaderSchema,
-    body: { required: true, content: { "application/json": { schema: createBody } } },
-  },
-  responses: {
-    201: { description: "The market", content: { "application/json": { schema: marketEnvelope } } },
-    ...writeResponses,
-  },
+  request: { headers: idempotencyKeyHeaderSchema, body: jsonBody(createBody) },
+  responses: { 201: jsonResponse("The market", marketEnvelope), ...writeResponses },
 }), async (c) => {
   const market = await createMarket(c.get("db"), c.req.valid("json"));
   return created(c, { market: marketResource(market) });
@@ -101,20 +93,16 @@ app.openapi(createRoute({
 
 app.openapi(createRoute({
   operationId: "dashboard.resources.markets.update",
+  permission: MARKETS_EDIT,
+  agent: { impact: "money", revision: "required", batch: "forbidden" },
+  when: "Use when an app changes a market's countries, currency, exchange rate, price adjustment, rounding, web address or status.",
   method: "patch",
   path: "/markets/{id}",
   tags: [TAG],
   summary: "Edit a market",
   description: "Changes the fields sent under the revision read; fields left out keep their value. Another market may sell in its own currency at its exchange rate, priced from the product prices converted, adjusted, rounded up to a step and ending in an amount, unless a price list fixes them. The backup market sells in the shop currency at the product prices; only its name, handle, countries, whether its prices include tax and its price increment change.",
-  request: {
-    headers: idempotencyKeyHeaderSchema,
-    params: idParam,
-    body: { required: true, content: { "application/json": { schema: updateBody } } },
-  },
-  responses: {
-    200: { description: "The market", content: { "application/json": { schema: marketEnvelope } } },
-    ...writeResponses,
-  },
+  request: { headers: idempotencyKeyHeaderSchema, params: idParam, body: jsonBody(updateBody) },
+  responses: { 200: jsonResponse("The market", marketEnvelope), ...writeResponses },
 }), async (c) => {
   const { currency, ...edit } = c.req.valid("json");
   const market = await saveMarketEdit(c, c.req.valid("param").id, {
@@ -126,6 +114,9 @@ app.openapi(createRoute({
 
 app.openapi(createRoute({
   operationId: "dashboard.resources.markets.delete",
+  permission: MARKETS_EDIT,
+  agent: { risk: "destructive", revision: "required", batch: "forbidden" },
+  when: "Use when an app deletes a market that took no orders.",
   method: "delete",
   path: "/markets/{id}",
   tags: [TAG],
@@ -136,10 +127,7 @@ app.openapi(createRoute({
     params: idParam,
     query: z.object({ expectedRevision: z.coerce.number().int().min(1).openapi({ description: "The market's `revision` you read." }) }),
   },
-  responses: {
-    200: { description: "Deleted", content: { "application/json": { schema: successEnvelope(z.object({ id: z.string(), deleted: z.literal(true) })) } } },
-    ...writeResponses,
-  },
+  responses: { 200: jsonResponse("Deleted", successEnvelope(z.object({ id: z.string(), deleted: z.literal(true) }))), ...writeResponses },
 }), async (c) => {
   const { id } = c.req.valid("param");
   await deleteMarket(c.get("db"), id, c.req.valid("query").expectedRevision);

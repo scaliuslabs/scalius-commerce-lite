@@ -5,7 +5,11 @@ const LOCAL_DEVELOPMENT_HOSTNAMES = new Set([
   "::1",
 ]);
 
-const HSTS_VALUE = "max-age=31536000; includeSubDomains";
+/**
+ * HTTPS for a year on this host alone. Never `includeSubDomains`: a store on
+ * the merchant's own domain would force HTTPS on their other sites too.
+ */
+export const HSTS_VALUE = "max-age=31536000";
 
 function isLocalDevelopmentUrl(url: URL): boolean {
   return LOCAL_DEVELOPMENT_HOSTNAMES.has(url.hostname)

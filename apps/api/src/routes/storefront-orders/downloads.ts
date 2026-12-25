@@ -10,7 +10,8 @@
 // reads it from the order's httpOnly cookie); URLs carry ids and a signature.
 // A ticket is bound to the proof it was minted with, so the stream needs that
 // same proof again: a logged or forwarded URL alone is a 404.
-import { OpenAPIHono, createRoute, z } from "@hono/zod-openapi";
+import { OpenAPIHono, z } from "@hono/zod-openapi";
+import { createRoute } from "../../openapi/route";
 import {
     listBuyerDownloads,
     mintDownloadTicket,
@@ -101,11 +102,6 @@ export function presentDownloadTicket(ticket: DownloadTicket, access: DigitalBuy
     };
 }
 
-export function setNoStore(c: Context): void {
-    c.header("Cache-Control", "private, no-store");
-    c.header("Pragma", "no-cache");
-}
-
 export const downloadTicketResponses = {
     200: { description: "Ticket minted", content: { "application/json": { schema: successEnvelope(downloadTicketSchema) } } },
     ...errorResponses,
@@ -130,6 +126,11 @@ async function receiptAccess(c: Context<{ Bindings: Env }>, orderId: string): Pr
 const receiptParam = z.object({ id: z.string().min(1).max(80) });
 
 app.openapi(createRoute({
+    agent: {
+      exposure: "excluded",
+      sensitive: true,
+      reason: "Requires raw receipt proof in the request. Download tickets and licence keys are bound to the buyer's browser cookie proof and never pass through agent I/O.",
+    },
     method: "get",
     path: "/receipt/{id}/downloads",
     tags: ["Orders"],
@@ -140,12 +141,16 @@ app.openapi(createRoute({
         ...errorResponses,
     },
 }), async (c) => {
-    setNoStore(c);
     const { access } = await receiptAccess(c, c.req.valid("param").id);
     return ok(c, { lines: presentBuyerDigitalLines(await listBuyerDownloads(c.get("db"), access)) });
 });
 
 app.openapi(createRoute({
+    agent: {
+      exposure: "excluded",
+      sensitive: true,
+      reason: "Requires raw receipt proof and counts a download. Download tickets and licence keys are bound to the buyer's browser cookie proof and never pass through agent I/O.",
+    },
     method: "post",
     path: "/receipt/{id}/downloads/{entitlementId}/ticket",
     tags: ["Orders"],
@@ -153,7 +158,6 @@ app.openapi(createRoute({
     request: { params: receiptParam.extend({ entitlementId: z.string().min(1).max(80) }) },
     responses: downloadTicketResponses,
 }), async (c) => {
-    setNoStore(c);
     const { id, entitlementId } = c.req.valid("param");
     const { access, proof } = await receiptAccess(c, id);
     const ticket = await mintDownloadTicket(c.get("db"), c.env, { entitlementId, access, proof });
@@ -161,6 +165,12 @@ app.openapi(createRoute({
 });
 
 app.openapi(createRoute({
+    agent: {
+      exposure: "excluded",
+      risk: "security",
+      sensitive: true,
+      reason: "Requires raw receipt proof and returns a plaintext licence key. Download tickets and licence keys are bound to the buyer's browser cookie proof and never pass through agent I/O.",
+    },
     method: "post",
     path: "/receipt/{id}/licence-keys/{keyId}/reveal",
     tags: ["Orders"],
@@ -168,7 +178,6 @@ app.openapi(createRoute({
     request: { params: receiptParam.extend({ keyId: z.string().min(1).max(80) }) },
     responses: revealResponses,
 }), async (c) => {
-    setNoStore(c);
     const { id, keyId } = c.req.valid("param");
     const { access } = await receiptAccess(c, id);
     return ok(c, await revealLicenceKey(c.get("db"), getCredentialEncryptionKey(c.env as unknown as Record<string, unknown>), { keyId, access }));
@@ -194,6 +203,10 @@ export function parseByteRange(header: string | undefined, size: number): { offs
 }
 
 app.openapi(createRoute({
+    agent: {
+      exposure: "excluded",
+      reason: "Streams a purchased file for the browser holding the ticket's cookie proof. Download tickets and licence keys are bound to the buyer's browser cookie proof and never pass through agent I/O.",
+    },
     method: "get",
     path: "/downloads/{entitlementId}/{exp}/{sig}",
     tags: ["Orders"],

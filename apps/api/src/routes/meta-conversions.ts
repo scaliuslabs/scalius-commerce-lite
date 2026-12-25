@@ -1,6 +1,7 @@
 // src/server/routes/meta-conversions.ts
 
-import { OpenAPIHono, createRoute, z } from "@hono/zod-openapi";
+import { OpenAPIHono, z } from "@hono/zod-openapi";
+import { createRoute } from "../openapi/route";
 import { createId } from "@paralleldrive/cuid2";
 import {
   sendCapiEvent,
@@ -9,7 +10,7 @@ import { getTrustedClientAddress } from "../utils/client-ip";
 import { trackingPageUrl } from "@scalius/shared/tracking-url";
 
 import { ok } from "../utils/api-response";
-import { errorResponses, successEnvelope } from "../schemas/responses";
+import { errorResponses, jsonBody, jsonResponse, successEnvelope } from "../schemas/responses";
 import { ValidationError } from "../utils/api-error";
 import { getCredentialEncryptionKey } from "../utils/encryption-key";
 import { getOptionalExecutionContext } from "../utils/execution-context";
@@ -108,25 +109,21 @@ function isTrustedEventSource(eventSourceUrl: string, storefrontUrl?: string): b
 // ─── POST /events ────────────────────────────────────────────────────────────
 
 const postEventRoute = createRoute({
+  agent: {
+    exposure: "excluded",
+    openWorld: true,
+    reason: "Browser analytics ingestion forwards browser-derived events and user data to Meta CAPI; agents must not fabricate browser telemetry.",
+  },
   method: "post",
   path: "/events",
   tags: ["Meta Conversions"],
   summary: "Send a Meta Conversions API event",
-  request: {
-    body: {
-      content: {
-        "application/json": { schema: eventPayloadSchema }
-      }
-    }
-  },
+  request: { body: jsonBody(eventPayloadSchema) },
   responses: {
-    200: {
-      description: "Event received and processing",
-      content: { "application/json": { schema: successEnvelope(z.object({
-        message: z.string(),
-        eventId: z.string(),
-      })) } },
-    },
+    200: jsonResponse("Event received and processing", successEnvelope(z.object({
+      message: z.string(),
+      eventId: z.string(),
+    }))),
     400: errorResponses[400],
     429: errorResponses[429],
     500: errorResponses[500],

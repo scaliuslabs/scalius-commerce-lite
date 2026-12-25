@@ -19,7 +19,8 @@
 // key and records the outcome, so a repeat answers the first outcome and
 // never charges twice. A decline is 422 `payment_declined`; a lost provider
 // answer is 503 `payment_outcome_unknown` (repeat the same request).
-import { createRoute, z } from "@hono/zod-openapi";
+import { z } from "@hono/zod-openapi";
+import { createRoute } from "../../openapi/route";
 import { adminRouter } from "./admin-router";
 import type { Context } from "hono";
 import { and, eq, isNull } from "drizzle-orm";
@@ -42,7 +43,15 @@ import { EVENT_REPRESENTATION_SCHEMAS } from "@scalius/shared/events";
 import { AppError, NotFoundError } from "../../utils/api-error";
 import { created, ok } from "../../utils/api-response";
 import { getCredentialEncryptionKey } from "../../utils/encryption-key";
-import { conflictResponse, errorResponses, namedSharedSchema, serviceUnavailableResponse, successEnvelope } from "../../schemas/responses";
+import {
+  conflictResponse,
+  errorResponses,
+  jsonBody,
+  jsonResponse,
+  namedSharedSchema,
+  serviceUnavailableResponse,
+  successEnvelope,
+} from "../../schemas/responses";
 import { boundedPage, boundedPageQuery, nextCursorSchema } from "../../utils/bounded-page";
 import { readPaymentRepresentation } from "../../events/representations";
 import { requestPaymentProviders } from "../../plugins/providers/payment";
@@ -51,12 +60,12 @@ import { executionContextOf } from "../../background/after-response";
 import { idempotencyKeyHeaderSchema, scopedRequestKey } from "./idempotency";
 import { optionalOrderRevisionSchema } from "./order-resource";
 import { minorMoney } from "@scalius/shared/money-field";
+import { PERMISSIONS } from "@scalius/core/auth/rbac/permissions";
 
 const app = adminRouter();
 
 app.use("*", async (c, next) => {
   await next();
-  c.header("Cache-Control", "private, no-store");
 });
 
 const iso = (seconds: number) => new Date(seconds * 1000).toISOString();
@@ -124,7 +133,7 @@ const requiredKeyHeaders = z.object({
 
 const writeResponses = {
   ...errorResponses,
-  422: { description: "Declined by the provider (`payment_declined`), or a key reused for another request", content: { "application/json": { schema: errorResponses[400].content["application/json"].schema } } },
+  422: jsonResponse("Declined by the provider (`payment_declined`), or a key reused for another request", errorResponses[400].content["application/json"].schema),
   409: conflictResponse,
   503: serviceUnavailableResponse,
 };
@@ -171,6 +180,9 @@ async function outcomeBody(c: Context, outcome: SavedMethodPaymentOutcome) {
 
 app.openapi(createRoute({
   operationId: "dashboard.resources.payment_methods.list",
+  permission: PERMISSIONS.ORDERS_CHARGE_SAVED_METHODS,
+  // A customer's saved methods; the provider's reference never leaves the store.
+  when: "Use when listing the cards or wallets a customer saved for later charges (brand and last four digits only).",
   method: "get",
   path: "/payment-methods",
   tags: ["App API - Payments"],
@@ -178,7 +190,7 @@ app.openapi(createRoute({
   description: "The customer's active payment methods kept by their providers (a card or wallet saved with a subscription's first payment), oldest first, at most 50. An app sees only the methods kept for its own purchase options. The provider's own reference never leaves the store.",
   request: { query: z.object({ customerId: z.string().min(1).max(128), ...boundedPageQuery(CUSTOMER_PAYMENT_METHODS_LIST_LIMIT) }) },
   responses: {
-    200: { description: "The saved methods, oldest first", content: { "application/json": { schema: successEnvelope(z.object({ paymentMethods: z.array(PaymentMethodResource), nextCursor: nextCursorSchema })) } } },
+    200: jsonResponse("The saved methods, oldest first", successEnvelope(z.object({ paymentMethods: z.array(PaymentMethodResource), nextCursor: nextCursorSchema }))),
     ...errorResponses,
   },
 }), async (c) => {
@@ -199,16 +211,16 @@ app.openapi(createRoute({
 
 app.openapi(createRoute({
   operationId: "dashboard.resources.payment_methods.delete",
+  permission: PERMISSIONS.ORDERS_CHARGE_SAVED_METHODS,
+  agent: { risk: "destructive", openWorld: true, idempotency: "required", batch: "forbidden" },
+  when: "Use when removing a customer's saved card or wallet so it is never charged again.",
   method: "delete",
   path: "/payment-methods/{id}",
   tags: ["App API - Payments"],
   summary: "Remove a saved payment method",
   description: "Detaches the method at its provider, then removes it: it can no longer be charged. A repeat returns the removed method. Send an Idempotency-Key.",
   request: { params: z.object({ id: z.string().min(1).max(128) }), headers: requiredKeyHeaders },
-  responses: {
-    200: { description: "The removed method", content: { "application/json": { schema: successEnvelope(z.object({ paymentMethod: PaymentMethodResource })) } } },
-    ...writeResponses,
-  },
+  responses: { 200: jsonResponse("The removed method", successEnvelope(z.object({ paymentMethod: PaymentMethodResource }))), ...writeResponses },
 }), async (c) => {
   const removed = await removeCustomerPaymentMethod(c.get("db"), {
     methodId: c.req.valid("param").id,
@@ -231,20 +243,26 @@ const chargeBody = z.object({
 
 app.openapi(createRoute({
   operationId: "dashboard.resources.payments.charge",
+  // Payments without the buyer (a saved method charged, an authorization
+  // captured or voided) take a card's money without its owner: their own
+  // sensitive permission, separate from recording a payment (an app:
+  // write_payment_methods; security audit N3). Reading a customer's
+  // saved methods belongs to the same permission: whoever may charge them
+  // lists them, and no other scope sees them.
+  permission: PERMISSIONS.ORDERS_CHARGE_SAVED_METHODS,
+  // Payments without the buyer (routes/admin/resources-payment-methods.ts):
+  // a saved method charged off-session, an authorization captured or voided.
+  // Each claims locally before the provider call under a key derived from
+  // the required Idempotency-Key, so a repeat answers the first outcome.
+  agent: { risk: "financial", openWorld: true, idempotency: "required", batch: "forbidden", revision: "optional" },
+  when: "Use when charging a customer's saved card or wallet for an order without the buyer (a subscription renewal), in minor units.",
   method: "post",
   path: "/orders/{id}/payments/charge",
   tags: ["App API - Payments"],
   summary: "Charge a customer's saved payment method for an order",
   description: "Charges the order's customer's saved payment method without the buyer (a subscription renewal). An app may charge only a method kept for its own purchase option (`ownerAppId`); any other reads as 404. The order must have money due, not be cancelled, and take a provider payment (its own provider, or an invoice with nothing paid yet, which the payment switches to the provider). The payment lands through the same kernel as a webhook: `payment.updated`, and `order.paid` once nothing is due. A decline is 422 `payment_declined`. When the provider gave no answer, 503 `payment_outcome_unknown`: send the same request again with the same Idempotency-Key; until then the order takes no other charge. Amounts are minor units of the order's currency.",
-  request: {
-    params: z.object({ id: z.string().min(1).max(128) }),
-    headers: requiredKeyHeaders,
-    body: { required: true, content: { "application/json": { schema: chargeBody } } },
-  },
-  responses: {
-    201: { description: "The outcome", content: { "application/json": { schema: successEnvelope(paymentOutcomeSchema) } } },
-    ...writeResponses,
-  },
+  request: { params: z.object({ id: z.string().min(1).max(128) }), headers: requiredKeyHeaders, body: jsonBody(chargeBody) },
+  responses: { 201: jsonResponse("The outcome", successEnvelope(paymentOutcomeSchema)), ...writeResponses },
 }), async (c) => {
   const body = c.req.valid("json");
   const outcome = await chargeSavedPaymentMethod(c.get("db"), {
@@ -264,16 +282,16 @@ const paymentIdParam = z.object({ id: z.string().min(1).max(128).openapi({ descr
 
 app.openapi(createRoute({
   operationId: "dashboard.resources.payments.capture",
+  permission: PERMISSIONS.ORDERS_CHARGE_SAVED_METHODS,
+  agent: { risk: "financial", openWorld: true, idempotency: "required", batch: "forbidden" },
+  when: "Use when capturing a payment that was only authorized (authorize at order, capture at shipping).",
   method: "post",
   path: "/payments/{id}/capture",
   tags: ["App API - Payments"],
   summary: "Capture an authorized payment",
   description: "Captures an authorization in full: the payment becomes `succeeded` and is credited to its order (`payment.updated`, `order.paid` once nothing is due). One capture per authorization whatever the key: a repeat answers the first outcome. Send an Idempotency-Key.",
   request: { params: paymentIdParam, headers: requiredKeyHeaders },
-  responses: {
-    200: { description: "The outcome", content: { "application/json": { schema: successEnvelope(paymentOutcomeSchema) } } },
-    ...writeResponses,
-  },
+  responses: { 200: jsonResponse("The outcome", successEnvelope(paymentOutcomeSchema)), ...writeResponses },
 }), async (c) => {
   const outcome = await captureAuthorizedPayment(c.get("db"), { paymentId: c.req.valid("param").id, ...deps(c) });
   return ok(c, await outcomeBody(c, outcome));
@@ -281,16 +299,16 @@ app.openapi(createRoute({
 
 app.openapi(createRoute({
   operationId: "dashboard.resources.payments.void",
+  permission: PERMISSIONS.ORDERS_CHARGE_SAVED_METHODS,
+  agent: { risk: "financial", openWorld: true, idempotency: "required", batch: "forbidden" },
+  when: "Use when releasing a payment that was only authorized, without charging it.",
   method: "post",
   path: "/payments/{id}/void",
   tags: ["App API - Payments"],
   summary: "Void an authorized payment",
   description: "Releases an authorization at its provider: the payment becomes `cancelled` (`payment.updated`) and the order stays unpaid. A captured payment is refunded instead. Send an Idempotency-Key.",
   request: { params: paymentIdParam, headers: requiredKeyHeaders },
-  responses: {
-    200: { description: "The outcome", content: { "application/json": { schema: successEnvelope(paymentOutcomeSchema) } } },
-    ...writeResponses,
-  },
+  responses: { 200: jsonResponse("The outcome", successEnvelope(paymentOutcomeSchema)), ...writeResponses },
 }), async (c) => {
   const outcome = await voidAuthorizedPayment(c.get("db"), { paymentId: c.req.valid("param").id, ...deps(c) });
   return ok(c, await outcomeBody(c, outcome));

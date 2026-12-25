@@ -369,13 +369,5 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1] && pro
   const result = renderCheckoutFenceMigration();
   writeFileSync(new URL(`../migrations/${CHECKOUT_FENCE_MIGRATION}.sql`, import.meta.url), result.sqlite);
   writeFileSync(new URL(`../migrations/postgres/${CHECKOUT_FENCE_MIGRATION}.sql`, import.meta.url), result.postgres);
-  const contractPath = new URL("../src/schema-contract.ts", import.meta.url);
-  const entry = `  {\n    version: ${CHECKOUT_FENCE_VERSION},\n    name: "${CHECKOUT_FENCE_MIGRATION}",\n    sourceSha256: "${result.digest}",\n  },\n`;
-  let contract = readFileSync(contractPath, "utf8")
-    .replace(/version: 198,\n {2}name: "0198_order_event_app_actor"/, `version: ${CHECKOUT_FENCE_VERSION},\n  name: "${CHECKOUT_FENCE_MIGRATION}"`);
-  contract = contract.includes(`version: ${CHECKOUT_FENCE_VERSION},\n    name:`)
-    ? contract.replace(new RegExp(` {2}\\{\\n {4}version: ${CHECKOUT_FENCE_VERSION},[\\s\\S]*?\\n {2}\\},\\n`), entry)
-    : contract.replace("] as const;", `${entry}] as const;`);
-  writeFileSync(contractPath, contract);
   process.stdout.write(`Generated ${CHECKOUT_FENCE_MIGRATION}: ${result.sqlite.split(BREAKPOINT).length} statements, digest ${result.digest}\n`);
 }

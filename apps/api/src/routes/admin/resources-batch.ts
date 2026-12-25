@@ -25,7 +25,7 @@
 //   read (so a replayed item shows the resource as it is now): the resource
 //   the single create answers (`BrandResource`, `CategoryResource`), or a
 //   slim ref `{ id, slug, revision }` where a route passes none.
-// - The bound is a plan value (`planLimits().batchCreates`): see the
+// - The bound is a store limit (`storeLimits().batchCreates`): see the
 //   measurement beside each route.
 import { z } from "@hono/zod-openapi";
 import type { Context } from "hono";
@@ -53,7 +53,7 @@ export type BatchRef = z.infer<typeof refSchema>;
 export function batchRequestSchema<T extends z.ZodType>(item: T, maxItems: number) {
   return z.object({
     items: z.array(item).min(1).max(maxItems).openapi({
-      description: "The items to create, each the single create's body plus `key`. At most the plan's bound per call (Free fewer than Paid): over it is refused with 400 and nothing is created.",
+      description: "The items to create, each the single create's body plus `key`. At most the store's own bound per call: over it is refused with 400 and nothing is created.",
     }),
   }).strict();
 }
@@ -90,7 +90,7 @@ export interface BatchCreateSpec<Item extends { key: string }, R = BatchRef> {
   /** The resource's id prefix (`prod_`, `cat_`, `brd_`): an item's id is this plus a digest of its scoped key. */
   idPrefix: string;
   items: readonly Item[];
-  /** The plan's bound for this call. */
+  /** The store's bound for this call. */
   bound: number;
   /** Creates one item under `id`. A refusal (an AppError below 500) fails only that item. */
   create: (item: Item, id: string) => Promise<unknown>;
@@ -124,7 +124,7 @@ export async function runBatchCreate<Item extends { key: string }, R = BatchRef>
   const { items } = spec;
   if (items.length > spec.bound) {
     throw new ValidationError(
-      `This plan creates at most ${spec.bound} ${spec.plural} per call; send ${items.length} in ${Math.ceil(items.length / spec.bound)} calls.`,
+      `This store creates at most ${spec.bound} ${spec.plural} per call; send ${items.length} in ${Math.ceil(items.length / spec.bound)} calls.`,
       { field: "items", limit: spec.bound },
     );
   }

@@ -67,7 +67,7 @@ import {
 import { and, asc, eq, inArray, ne, notInArray, sql } from "drizzle-orm";
 import { appSalesChannelId } from "@scalius/shared/sales-channels";
 import { PluginError } from "./errors";
-import { appJobRowsCondition } from "./app-jobs";
+import { openAppJobsCondition, releaseTimedAppJobsStatement } from "./app-jobs";
 import { PLUGIN_DELIVERY_QUEUE, releaseHeldPluginDeliveriesStatement } from "./held-deliveries";
 import {
   appDataDeleteStatements,
@@ -868,6 +868,7 @@ export async function activatePlugin(
       ...salesChannelStatusStatements(db, pluginId, installation.manifest, true),
       // The events kept while it was off become due.
       releaseHeldPluginDeliveriesStatement(db, pluginId),
+      releaseTimedAppJobsStatement(db, pluginId),
     ] as never);
   } catch (error) {
     if (isBatchGuardError(error, REVISION_GUARD)) await requireRevision(db, pluginId, options.expectedRevision, []);
@@ -1167,7 +1168,7 @@ export async function updatePluginInstallation(
       ...registrationInserts(db, pluginId, manifest, features, grant),
       ...salesChannelStatements(db, pluginId, manifest.salesChannels, status === "active", (current.manifest?.salesChannels.length ?? 1) > 0),
       // A failed app the update resumes receives the events kept while it was off.
-      ...(status === "active" ? [releaseHeldPluginDeliveriesStatement(db, pluginId)] : []),
+      ...(status === "active" ? [releaseHeldPluginDeliveriesStatement(db, pluginId), releaseTimedAppJobsStatement(db, pluginId)] : []),
       ...templateBases,
     ] as never);
   } catch (error) {
@@ -1237,7 +1238,7 @@ export async function restorePluginRelease(
         db.delete(pluginRegistrations).where(eq(pluginRegistrations.pluginId, pluginId)),
         ...registrationInserts(db, pluginId, declared, features, previous.grant && withoutContinued(previous.grant, current.checkoutContinues)),
         ...salesChannelStatements(db, pluginId, declared.salesChannels, status === "active", current.manifest.salesChannels.length > 0),
-        ...(status === "active" ? [releaseHeldPluginDeliveriesStatement(db, pluginId)] : []),
+        ...(status === "active" ? [releaseHeldPluginDeliveriesStatement(db, pluginId), releaseTimedAppJobsStatement(db, pluginId)] : []),
       ] as never);
       break;
     } catch (error) {
@@ -1295,14 +1296,14 @@ export async function uninstallPlugin(
       db.delete(webhookSubscriptions).where(eq(webhookSubscriptions.pluginId, pluginId)),
       // Its channels go (or, when orders name them, stay switched off).
       ...salesChannelStatements(db, pluginId, [], false, hadChannels),
-      // Its running jobs stop with it (kept or deleted below).
+      // Its waiting and running jobs stop with it (kept or deleted below).
       db.update(bulkRuns).set({
         status: "failed",
         errorCode: "app_inactive",
         finishedAt: sql`unixepoch()`,
         leaseUntil: null,
         updatedAt: sql`unixepoch()`,
-      }).where(and(appJobRowsCondition(pluginId), eq(bulkRuns.status, "running"))),
+      }).where(openAppJobsCondition(pluginId)),
       ...(options.keepData
         ? [
           // Every delivery not yet settled ends, a running one too: its runner's outcome then writes nothing.

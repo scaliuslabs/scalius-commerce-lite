@@ -10,7 +10,7 @@ import { DataTableToolbar, IndexBulkBar } from "~/components/admin/data-table/Da
 import { FilterControl } from "~/components/admin/data-table/FilterControl";
 import { ListDate } from "~/components/admin/data-table/ListDate";
 import { createSelectColumn } from "~/components/admin/data-table/columns/column-factories";
-import { serverTableFeatures, useTable, type ColumnDef, type RowSelectionState } from "~/components/admin/data-table/table-config";
+import { useTable, type ColumnDef, type RowSelectionState } from "~/components/admin/data-table/table-config";
 import { EmptyState, FilteredEmptyState } from "~/components/admin/states";
 import { IndexTabs } from "~/components/admin/resource/IndexTabs";
 import { PageHeader } from "~/components/admin/resource/PageHeader";
@@ -88,7 +88,12 @@ export function ReviewsPage({ search, onSearchChange }: { search: ReviewSearch; 
   const moderate = useModerateReviews();
 
   const announce = (action: ModerationAction, result: ModerateResult) => {
-    const skipped = result.skipped.length ? t("skipped", { count: result.skipped.length }) : undefined;
+    // Why each one stayed as it was: its buyer has a newer review, or it changed meanwhile.
+    const changed = result.skipped.length - result.replaced.length;
+    const skipped = [
+      result.replaced.length ? t("replaced", { count: result.replaced.length }) : null,
+      changed ? t("skipped", { count: changed }) : null,
+    ].filter(Boolean).join(" ") || undefined;
     if (result.updated.length === 0) {
       toast(skipped ?? t("actionFailed"));
       return;
@@ -150,16 +155,13 @@ export function ReviewsPage({ search, onSearchChange }: { search: ReviewSearch; 
   ], [canModerate, t, search.productId, search.status]);
 
   const table = useTable({
-    features: serverTableFeatures,
     data: items,
     columns,
     getRowId: (row) => row.id,
-    manualPagination: true,
-    manualSorting: true,
     rowCount: -1,
     state: { pagination: { pageIndex: cursors.length - 1, pageSize: REVIEW_PAGE_SIZE }, sorting: [], rowSelection: selection },
     enableRowSelection: canModerate,
-    onRowSelectionChange: (updater) => setSelection((current) => (typeof updater === "function" ? updater(current) : updater)),
+    onRowSelectionChange: setSelection,
   });
 
   const bulkActions = (

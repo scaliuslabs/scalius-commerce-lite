@@ -351,7 +351,7 @@ export interface ProductCustomizationField {
   help: string | null;
   /** text/textarea only. */
   maxLength: number | null;
-  /** `file` only: the types, largest file and most files it takes (bounded by the plan). */
+  /** `file` only: the types, largest file and most files it takes (bounded by the store). */
   accept?: BuyerUploadType[];
   maxBytes?: number;
   maxFiles?: number;
@@ -935,6 +935,8 @@ export interface ShippingMethod {
   id: string;
   name: string;
   fee: number;
+  /** The currency of every amount here. Absent from older APIs: the page's. */
+  currencyCode?: string;
   /** Calculated courier fees become known only after a checkout quote. */
   rateSource?: string;
   /** Delivery is free once the items subtotal (before discounts) reaches this. */

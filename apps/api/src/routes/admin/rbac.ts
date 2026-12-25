@@ -1,7 +1,8 @@
 // src/server/routes/admin/rbac.ts
 // Admin OpenAPI routes for RBAC (roles, permissions, user roles).
 
-import { createRoute, z, type RouteConfig, type RouteHandler } from "@hono/zod-openapi";
+import { z, type RouteConfig, type RouteHandler } from "@hono/zod-openapi";
+import { createRoute } from "../../openapi/route";
 import { adminRouter } from "./admin-router";
 import { eq, inArray, and, count } from "drizzle-orm";
 import { chunkForD1, type Database } from "@scalius/database/client";
@@ -24,8 +25,8 @@ import { getPermissionsByCategory } from "@scalius/core/auth/rbac/permission-met
 
 import { ok, created } from "../../utils/api-response";
 import { UnauthorizedError, ForbiddenError, NotFoundError, ValidationError, ConflictError } from "../../utils/api-error";
-import { successEnvelope, errorResponses, conflictResponse } from "../../schemas/responses";
-import { delegatingUser } from "./delegation";
+import { conflictResponse, errorResponses, jsonBody, jsonResponse, successEnvelope } from "../../schemas/responses";
+import { assertMayTakePermission, assertPermissionSubset, delegatingUser } from "./delegation";
 const app = adminRouter();
 const ROLE_LIST_PAGE_LIMIT = 1;
 const ROLE_PERMISSION_LIMIT = 200;
@@ -65,20 +66,6 @@ async function permissionRowsFor(db: Database, names: readonly string[]): Promis
     const unknown = wanted.find((name) => !found.has(name));
     if (unknown) throw new ValidationError(`Unknown permission: ${unknown}`);
     return rows;
-}
-
-export function assertPermissionSubset(
-    sessionUser: { isSuperAdmin?: boolean },
-    callerPermissions: Set<string>,
-    requestedPermissions: Iterable<string>,
-    message = "You cannot grant or restore permissions you do not have",
-): void {
-    if (sessionUser.isSuperAdmin === true) return;
-    for (const permission of requestedPermissions) {
-        if (!callerPermissions.has(permission)) {
-            throw new ForbiddenError(message);
-        }
-    }
 }
 
 /** A role is saved only with what each permission needs ("Edit products" needs "View products"). */
@@ -154,6 +141,12 @@ const listRolesRoute = createRoute({
     method: "get",
     path: "/roles",
     operationId: "dashboard.team.roles.list",
+    // =============================================
+    // RBAC API
+    // =============================================
+    permission: { anyOf: [PERMISSIONS.TEAM_VIEW, PERMISSIONS.TEAM_MANAGE_ROLES] },
+    agent: { stability: "internal" },
+    when: "Use when listing staff roles and their permissions.",
     tags: ["Admin - RBAC"],
     summary: "List all roles with permissions",
     request: {
@@ -163,14 +156,14 @@ const listRolesRoute = createRoute({
         }),
     },
     responses: {
-        200: { description: "Role list", content: { "application/json": { schema: successEnvelope(z.object({
+        200: jsonResponse("Role list", successEnvelope(z.object({
             roles: z.array(roleSchema),
             pagination: z.object({
                 page: z.number().int().min(1),
                 limit: z.number().int().min(1).max(ROLE_LIST_PAGE_LIMIT),
                 hasMore: z.boolean(),
             }),
-        })) } } },
+        }))),
         ...errorResponses,
     }
 });
@@ -205,16 +198,13 @@ const createRoleRoute = createRoute({
     method: "post",
     path: "/roles",
     operationId: "dashboard.team.roles.create",
+    permission: PERMISSIONS.TEAM_MANAGE_ROLES,
+    agent: { risk: "security", batch: "forbidden", limits: { response: 16_384 }, stability: "internal" },
+    when: "Use when creating a staff role, such as one that can only manage orders.",
     tags: ["Admin - RBAC"],
     summary: "Create a new role",
-    request: {
-        body: { content: { "application/json": { schema: createRoleSchema } } }
-    },
-    responses: {
-        201: { description: "Role created", content: { "application/json": { schema: successEnvelope(z.object({ role: roleSchema })) } } },
-        ...errorResponses,
-        409: conflictResponse,
-    }
+    request: { body: jsonBody(createRoleSchema) },
+    responses: { 201: jsonResponse("Role created", successEnvelope(z.object({ role: roleSchema }))), ...errorResponses, 409: conflictResponse }
 });
 
 app.openapi(createRoleRoute, (async (c: AdminRouteContext<typeof createRoleRoute>) => {
@@ -283,15 +273,13 @@ const getRoleRoute = createRoute({
     method: "get",
     path: "/roles/{id}",
     operationId: "dashboard.team.roles.get",
+    permission: { anyOf: [PERMISSIONS.TEAM_VIEW, PERMISSIONS.TEAM_MANAGE_ROLES] },
+    agent: { limits: { response: 16_384 }, stability: "internal" },
+    when: "Use when reading one staff role's permissions.",
     tags: ["Admin - RBAC"],
     summary: "Get a single role with permissions",
-    request: {
-        params: z.object({ id: z.string() }),
-    },
-    responses: {
-        200: { description: "Role details", content: { "application/json": { schema: successEnvelope(z.object({ role: roleSchema })) } } },
-        ...errorResponses,
-    }
+    request: { params: z.object({ id: z.string() }) },
+    responses: { 200: jsonResponse("Role details", successEnvelope(z.object({ role: roleSchema }))), ...errorResponses }
 });
 
 app.openapi(getRoleRoute, (async (c: AdminRouteContext<typeof getRoleRoute>) => {
@@ -338,16 +326,13 @@ const updateRoleRoute = createRoute({
     method: "put",
     path: "/roles/{id}",
     operationId: "dashboard.team.roles.update",
+    permission: PERMISSIONS.TEAM_MANAGE_ROLES,
+    agent: { risk: "security", batch: "forbidden", limits: { response: 16_384 }, stability: "internal" },
+    when: "Use when changing a staff role's permissions.",
     tags: ["Admin - RBAC"],
     summary: "Update a role",
-    request: {
-        params: z.object({ id: z.string() }),
-        body: { content: { "application/json": { schema: updateRoleSchema } } }
-    },
-    responses: {
-        200: { description: "Role updated", content: { "application/json": { schema: successEnvelope(z.object({ role: roleSchema })) } } },
-        ...errorResponses,
-    }
+    request: { params: z.object({ id: z.string() }), body: jsonBody(updateRoleSchema) },
+    responses: { 200: jsonResponse("Role updated", successEnvelope(z.object({ role: roleSchema }))), ...errorResponses }
 });
 
 app.openapi(updateRoleRoute, async (c) => {
@@ -376,6 +361,13 @@ app.openapi(updateRoleRoute, async (c) => {
                 delegatingUser(c),
                 c.get("adminPermissions"),
                 data.permissions,
+            );
+            // What the role holds now is taken from its staff unless it is kept.
+            assertPermissionSubset(
+                delegatingUser(c),
+                c.get("adminPermissions"),
+                await getRolePermissions(db, roleId),
+                "You cannot change a role with permissions you do not have",
             );
         }
         const permRecords = data.permissions === undefined ? null : await permissionRowsFor(db, data.permissions);
@@ -442,16 +434,13 @@ const deleteRoleRoute = createRoute({
     method: "delete",
     path: "/roles/{id}",
     operationId: "dashboard.team.roles.delete",
+    permission: PERMISSIONS.TEAM_MANAGE_ROLES,
+    agent: { risk: "destructive", batch: "forbidden", limits: { response: 16_384 }, stability: "internal" },
+    when: "Use when deleting a staff role.",
     tags: ["Admin - RBAC"],
     summary: "Delete a role",
-    request: {
-        params: z.object({ id: z.string() }),
-    },
-    responses: {
-        200: { description: "Role deleted", content: { "application/json": { schema: successEnvelope(z.object({})) } } },
-        ...errorResponses,
-        409: conflictResponse,
-    }
+    request: { params: z.object({ id: z.string() }) },
+    responses: { 200: jsonResponse("Role deleted", successEnvelope(z.object({}))), ...errorResponses, 409: conflictResponse }
 });
 
 app.openapi(deleteRoleRoute, async (c) => {
@@ -484,6 +473,12 @@ app.openapi(deleteRoleRoute, async (c) => {
         if (usersWithRole.length > 0) {
             throw new ConflictError("Cannot delete role that is assigned to users");
         }
+        assertPermissionSubset(
+            delegatingUser(c),
+            c.get("adminPermissions"),
+            await getRolePermissions(db, roleId),
+            "You cannot delete a role with permissions you do not have",
+        );
 
         await db.delete(rolePermissions).where(eq(rolePermissions.roleId, roleId));
         await db.delete(roles).where(eq(roles.id, roleId));
@@ -501,16 +496,13 @@ const assignRoleRoute = createRoute({
     method: "post",
     path: "/user-roles",
     operationId: "dashboard.team.user_roles.assign",
+    permission: PERMISSIONS.TEAM_MANAGE_ROLES,
+    agent: { risk: "security", batch: "forbidden", limits: { response: 16_384 }, stability: "internal" },
+    when: "Use when giving a staff member a role.",
     tags: ["Admin - RBAC"],
     summary: "Assign a role to a user",
-    request: {
-        body: { content: { "application/json": { schema: userRoleSchema } } }
-    },
-    responses: {
-        201: { description: "Role assigned", content: { "application/json": { schema: successEnvelope(z.object({})) } } },
-        ...errorResponses,
-        409: conflictResponse,
-    }
+    request: { body: jsonBody(userRoleSchema) },
+    responses: { 201: jsonResponse("Role assigned", successEnvelope(z.object({}))), ...errorResponses, 409: conflictResponse }
 });
 
 app.openapi(assignRoleRoute, async (c) => {
@@ -573,15 +565,13 @@ const removeRoleRoute = createRoute({
     method: "delete",
     path: "/user-roles",
     operationId: "dashboard.team.user_roles.remove",
+    permission: PERMISSIONS.TEAM_MANAGE_ROLES,
+    agent: { risk: "security", batch: "forbidden", limits: { response: 16_384 }, stability: "internal" },
+    when: "Use when taking a role away from a staff member.",
     tags: ["Admin - RBAC"],
     summary: "Remove a role from a user",
-    request: {
-        body: { content: { "application/json": { schema: userRoleSchema } } }
-    },
-    responses: {
-        200: { description: "Role removed", content: { "application/json": { schema: successEnvelope(z.object({})) } } },
-        ...errorResponses,
-    }
+    request: { body: jsonBody(userRoleSchema) },
+    responses: { 200: jsonResponse("Role removed", successEnvelope(z.object({}))), ...errorResponses }
 });
 
 app.openapi(removeRoleRoute, async (c) => {
@@ -645,15 +635,13 @@ const setOverrideRoute = createRoute({
     method: "post",
     path: "/user-permissions",
     operationId: "dashboard.team.permission_overrides.set",
+    permission: PERMISSIONS.TEAM_MANAGE_ROLES,
+    agent: { risk: "security", batch: "forbidden", limits: { response: 16_384 }, stability: "internal" },
+    when: "Use when granting or denying one permission to one staff member.",
     tags: ["Admin - RBAC"],
     summary: "Set a permission override for a user",
-    request: {
-        body: { content: { "application/json": { schema: setOverrideSchema } } }
-    },
-    responses: {
-        200: { description: "Override set", content: { "application/json": { schema: successEnvelope(z.object({})) } } },
-        ...errorResponses,
-    }
+    request: { body: jsonBody(setOverrideSchema) },
+    responses: { 200: jsonResponse("Override set", successEnvelope(z.object({}))), ...errorResponses }
 });
 
 app.openapi(setOverrideRoute, async (c) => {
@@ -683,6 +671,7 @@ app.openapi(setOverrideRoute, async (c) => {
             c.get("adminPermissions"),
             [data.permission],
         );
+        if (!data.granted) await assertMayTakePermission(c, data.userId, data.permission);
 
         try {
             await setUserPermissionOverride(db, data.userId, data.permission, data.granted, sessionUser.id);
@@ -706,15 +695,13 @@ const removeOverrideRoute = createRoute({
     method: "delete",
     path: "/user-permissions",
     operationId: "dashboard.team.permission_overrides.remove",
+    permission: PERMISSIONS.TEAM_MANAGE_ROLES,
+    agent: { risk: "security", batch: "forbidden", limits: { response: 16_384 }, stability: "internal" },
+    when: "Use when removing one staff member's permission override.",
     tags: ["Admin - RBAC"],
     summary: "Remove a permission override",
-    request: {
-        body: { content: { "application/json": { schema: removeOverrideSchema } } }
-    },
-    responses: {
-        200: { description: "Override removed", content: { "application/json": { schema: successEnvelope(z.object({})) } } },
-        ...errorResponses,
-    }
+    request: { body: jsonBody(removeOverrideSchema) },
+    responses: { 200: jsonResponse("Override removed", successEnvelope(z.object({}))), ...errorResponses }
 });
 
 app.openapi(removeOverrideRoute, async (c) => {
@@ -744,6 +731,7 @@ app.openapi(removeOverrideRoute, async (c) => {
             c.get("adminPermissions"),
             [data.permission],
         );
+        await assertMayTakePermission(c, data.userId, data.permission);
 
         await removeUserPermissionOverride(db, data.userId, data.permission);
 
@@ -760,10 +748,13 @@ const listPermissionsRoute = createRoute({
     method: "get",
     path: "/permissions",
     operationId: "dashboard.team.permissions.list",
+    permission: { anyOf: [PERMISSIONS.TEAM_VIEW, PERMISSIONS.TEAM_MANAGE_ROLES] },
+    agent: { stability: "internal" },
+    when: "Use when listing every permission a role can hold.",
     tags: ["Admin - RBAC"],
     summary: "List all available permissions",
     responses: {
-        200: { description: "Permissions list", content: { "application/json": { schema: successEnvelope(z.object({
+        200: jsonResponse("Permissions list", successEnvelope(z.object({
             permissions: z.array(z.object({
                 id: z.string().max(100),
                 name: z.string().max(150),
@@ -779,7 +770,7 @@ const listPermissionsRoute = createRoute({
                 category: z.string().max(100),
                 isSensitive: z.boolean(),
             })).max(100)),
-        })) } } },
+        }))),
         ...errorResponses,
     }
 });
@@ -828,10 +819,13 @@ const myPermissionsRoute = createRoute({
     method: "get",
     path: "/my-permissions",
     operationId: "dashboard.account.permissions.get",
+    permission: { allowAnyAdmin: true },
+    agent: { limits: { response: 16_384 }, stability: "internal" },
+    when: "Use when you need to know what the connected staff account (or this agent) is allowed to do: its roles and effective permissions.",
     tags: ["Admin - RBAC"],
     summary: "Get current user's permission context",
     responses: {
-        200: { description: "User permission context", content: { "application/json": { schema: successEnvelope(z.object({
+        200: jsonResponse("User permission context", successEnvelope(z.object({
             userId: z.string().max(100),
             isSuperAdmin: z.boolean(),
             roles: z.array(z.object({ id: z.string().max(100), name: z.string().max(50), displayName: z.string().max(100) })).max(ACCOUNT_ROLE_LIMIT),
@@ -846,7 +840,7 @@ const myPermissionsRoute = createRoute({
             storeOwnerName: z.string().max(100).nullable().openapi({
                 description: "The store owner's name (the first active super admin), so a view-only or no-access screen can say who grants access.",
             }),
-        })) } } },
+        }))),
         ...errorResponses,
     }
 });

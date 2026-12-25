@@ -1,4 +1,5 @@
-import { createRoute, z, type RouteConfig, type RouteHandler } from "@hono/zod-openapi";
+import { z, type RouteConfig, type RouteHandler } from "@hono/zod-openapi";
+import { createRoute } from "../../../openapi/route";
 import { adminRouter } from "../admin-router";
 import {
   PRODUCT_FEED_ROW_PREVIEW_HARD_RESPONSE_BYTES,
@@ -17,10 +18,8 @@ import {
 } from "@scalius/core/modules/settings";
 import { readStoreCurrency } from "@scalius/core/modules/markets";
 import { ok } from "../../../utils/api-response";
-import {
-  errorResponses,
-  successEnvelope,
-} from "../../../schemas/responses";
+import { errorResponses, jsonResponse, successEnvelope } from "../../../schemas/responses";
+import { PERMISSIONS } from "@scalius/core/auth/rbac/permissions";
 
 const app = adminRouter();
 type AppRouteHandler<R extends RouteConfig> = RouteHandler<
@@ -171,6 +170,9 @@ const route = createRoute({
   description:
     "Projects current saved product state through the same Google/Meta row authority. It does not prove cache propagation or provider acceptance.",
   operationId: "dashboard.seo.feed_row_preview",
+  permission: { allOf: [PERMISSIONS.SETTINGS_GENERAL_VIEW, PERMISSIONS.PRODUCTS_VIEW] },
+  agent: { batch: "sequential", limits: { request: 16_384, response: 47_104 } },
+  when: "Use when checking exactly what one product sends to the Google/Meta feed.",
   request: {
     params: z.object({
       productId: z
@@ -200,15 +202,7 @@ const route = createRoute({
     }),
   },
   responses: {
-    200: {
-      description:
-        "Bounded current-state emitted, omitted, or oversize outcomes in stable candidate order",
-      content: {
-        "application/json": {
-          schema: successEnvelope(productFeedRowPreviewResponseSchema),
-        },
-      },
-    },
+    200: jsonResponse("Bounded current-state emitted, omitted, or oversize outcomes in stable candidate order", successEnvelope(productFeedRowPreviewResponseSchema)),
     ...errorResponses,
   },
 });
@@ -216,7 +210,6 @@ const route = createRoute({
 app.openapi(
   route,
   (async (c) => {
-    c.header("Cache-Control", "private, no-store");
     const db = c.get("db");
     const { productId } = c.req.valid("param");
     const query = c.req.valid("query");

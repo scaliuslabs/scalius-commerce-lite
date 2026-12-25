@@ -1,4 +1,4 @@
-import { getRoutePermission } from "./openapi/operation-registry/route-permissions";
+import type { RoutePermission } from "@scalius/core/auth/rbac/route-permissions/shared";
 import { MONEY_UNIT_SENTENCE, moneyMarkerOf } from "@scalius/shared/money-field";
 import {
   buildAgentWorkflowCatalog,
@@ -10,21 +10,18 @@ import {
   type AgentOperationMetadata,
   type AgentOperationRbac,
 } from "./openapi/agent-operation-manifest";
-import {
-  operationMetadata,
-  registryEntry,
-} from "./openapi/operation-registry";
+import { operationMetadata } from "./openapi/operation-registry";
+import { takeOperationPolicy, type OperationPolicy } from "./openapi/route";
 
 /**
  * Finalizes the `/api/v1` OpenAPI document.
  *
- * This module holds no operation policy. Every per-operation fact is derived:
- * agent metadata expands from the `openapi/operation-registry/` tables (one file per domain),
- * RBAC from `getRoutePermission()`, and identity from the route itself. What
- * stays here is the document-level seam: security schemes, the shared error
- * responses, the security requirement each route family uses, operation-ID
- * derivation for routes that do not declare one, and the fail-closed fallback
- * for a route that has no registry row yet.
+ * This module holds no operation policy: each route declares its permission,
+ * agent row and "Use when" line (`openapi/route.ts`), and the metadata expands
+ * from them. What stays here is the document-level seam: security schemes, the
+ * shared error responses, the security requirement each route family uses,
+ * operation-ID derivation for routes that do not declare one, and the
+ * fail-closed fallback for a route that declares no policy yet.
  */
 
 type OpenApiSecurityRequirement = Record<string, string[]>;
@@ -236,9 +233,9 @@ function generatedOperationId(path: string, method: string): string {
 }
 
 /**
- * Fail-closed metadata for a route with no `operation-registry/` row. It is
- * deliberately generic so `assertNoGenericPendingAgentOperations()` rejects the
- * generated manifest until the route is registered.
+ * Fail-closed metadata for a route that declares neither `agent` nor `when`. It
+ * is deliberately generic so `assertNoGenericPendingAgentOperations()` rejects
+ * the generated manifest until the route says who may call it.
  */
 function excludedMetadata(path: string, method: string): AgentOperationMetadata {
   const surface = agentSurface(path);
@@ -272,11 +269,7 @@ function excludedMetadata(path: string, method: string): AgentOperationMetadata 
   };
 }
 
-function concreteRbacPath(path: string): string {
-  return `/api/v1${path}`.replace(/\{[^}]+\}/g, "contract_parameter");
-}
-
-function operationRbac(path: string, method: string): AgentOperationRbac {
+function operationRbac(path: string, { permission, optionPermissions }: Pick<OperationPolicy, "permission" | "optionPermissions">): AgentOperationRbac {
   if (path === "/agent-artifacts" || path.startsWith("/agent-artifacts/")) {
     return { type: "agentGrant" };
   }
@@ -306,20 +299,18 @@ function operationRbac(path: string, method: string): AgentOperationRbac {
   if (!dashboardPath) {
     return { type: "public" };
   }
-  const routePermission = getRoutePermission(
-    concreteRbacPath(path),
-    method.toUpperCase() as "GET" | "POST" | "PUT" | "PATCH" | "DELETE",
-  );
-  if (!routePermission) return { type: "unmapped" };
+  if (!permission) return { type: "unmapped" };
+  const options = optionPermissions ? { options: { ...optionPermissions } } : {};
+  const routePermission: RoutePermission = typeof permission === "string" ? { permission } : permission;
   if (routePermission.allowAnyAdmin) return { type: "allowAnyAdmin" };
   if (routePermission.permission) {
-    return { type: "permission", permission: routePermission.permission };
+    return { type: "permission", permission: routePermission.permission, ...options };
   }
   if (routePermission.anyOf) {
-    return { type: "anyOf", permissions: [...routePermission.anyOf].sort() };
+    return { type: "anyOf", permissions: [...routePermission.anyOf].sort(), ...options };
   }
   if (routePermission.allOf) {
-    return { type: "allOf", permissions: [...routePermission.allOf].sort() };
+    return { type: "allOf", permissions: [...routePermission.allOf].sort(), ...options };
   }
   return { type: "unmapped" };
 }
@@ -477,9 +468,10 @@ function applyOperationContract(spec: OpenApiDocument): void {
       }
 
       const operationId = operation.operationId ?? generatedOperationId(path, method);
-      const entry = registryEntry(operationId);
-      const metadata = entry
-        ? operationMetadata(operationId, method, entry, operationRbac(path, method))
+      const { permission, optionPermissions, agent, when } = takeOperationPolicy(operation);
+      const rbac = operationRbac(path, { permission, optionPermissions });
+      const metadata = agent || when
+        ? operationMetadata(operationId, method, { agent, when }, rbac)
         : excludedMetadata(path, method);
       if (
         (metadata.exposure === "execute" || metadata.exposure === "continuation") &&
@@ -492,7 +484,7 @@ function applyOperationContract(spec: OpenApiDocument): void {
       if (metadata.stability === "stable" && metadata.risk !== "read") documentIdempotencyKeyHeader(operation);
       operation.operationId ??= operationId;
       operation["x-scalius-agent"] ??= metadata;
-      operation["x-scalius-rbac"] ??= operationRbac(path, method);
+      operation["x-scalius-rbac"] ??= rbac;
       // OpenAPI has no root security requirement. Make intentional public
       // access explicit instead of relying on the implicit empty default.
       // Proof-bearing receipt/payment endpoints still document their proof

@@ -1209,6 +1209,9 @@ const compiledSqliteText = textMemo(2_000_000, (compiled: CompiledPostgresStatem
   let previousWord = "";
   let previousWordWasAlias = false;
   let output = "";
+  /** The open parentheses: a subquery after FROM or JOIN, the argument of lower() or upper(), or any other. */
+  const parentheses: Array<"table" | "case" | null> = [];
+  let unnamedTables = 0;
 
   while (cursor < source.length) {
     const character = source[cursor]!;
@@ -1318,6 +1321,13 @@ const compiledSqliteText = textMemo(2_000_000, (compiled: CompiledPostgresStatem
         parameterCount += 1;
         output += `$${parameterCount}`;
         cursor += 1;
+        // `? IS NULL` alone gives PostgreSQL nothing to read the parameter's type from.
+        const is = readFollowingWord(source, cursor);
+        if (is?.normalized === "is") {
+          const next = readFollowingWord(source, is.end);
+          const operand = next?.normalized === "not" ? readFollowingWord(source, next.end) : next;
+          if (operand?.normalized === "null") output += "::text";
+        }
       }
       previousWord = "";
       previousWordWasAlias = false;
@@ -1327,7 +1337,7 @@ const compiledSqliteText = textMemo(2_000_000, (compiled: CompiledPostgresStatem
     // true, PostgreSQL wants a boolean.
     if ((character === "0" || character === "1") && NUMERIC_PREDICATE_WORDS.has(previousWord)) {
       const rest = source.slice(cursor + 1);
-      if (/^(?:\s*$|\s*[);]|\s+(?:and|or|order|group|limit|returning)\b)/i.test(rest)) {
+      if (/^(?:\s*$|\s*[);]|\s+(?:and|or|order|group|limit|returning|on|union|except|intersect)\b)/i.test(rest)) {
         output += character === "1" ? "(1 = 1)" : "(1 = 0)";
         cursor += 1;
         previousWord = "";
@@ -1397,6 +1407,20 @@ const compiledSqliteText = textMemo(2_000_000, (compiled: CompiledPostgresStatem
 
     output += character;
     cursor += 1;
+    const closed = character === ")" ? parentheses.pop() : null;
+    if (character === "(") {
+      // SQLite's lower() and upper() change ASCII letters only, as "C" does. A column is "C" already; a
+      // bound value or text read from JSON takes the database's language, where É becomes é.
+      const folds = previousWord === "lower" || previousWord === "upper";
+      if (folds) output += "(";
+      parentheses.push(folds ? "case" : (previousWord === "from" || previousWord === "join") && readFollowingWord(source, cursor)?.normalized === "select" ? "table" : null);
+    } else if (closed === "case") {
+      output += ' COLLATE "C")';
+    } else if (closed === "table") {
+      // PostgreSQL 15 wants a name for a subquery in FROM; SQLite does not.
+      const next = /^\s*(?:(["`[])|([\p{L}_$][\p{L}\p{N}_$]*))?/u.exec(source.slice(cursor))!;
+      if (!next[1] && (!next[2] || NOT_AN_ALIAS.has(next[2].toLowerCase()))) output += ` AS unnamed_${unnamedTables += 1}`;
+    }
     if (!/\s/.test(character)) previousWordWasAlias = false;
     if (!/\s/.test(character) && character !== ".") previousWord = "";
   }

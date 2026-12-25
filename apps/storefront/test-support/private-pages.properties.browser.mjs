@@ -51,7 +51,7 @@
 //   a style target names is drawn by a row of that target); with no tokens,
 //   to a surface the anatomy names, and the page shows no paint of its own;
 // - every text at its contrast floor against its worst pixel behind it, no
-//   budget (the text hidden, the page photographed); a field's value or
+//   budget (the text hidden, the page photographed, blanks left out); a field's value or
 //   placeholder at its 5th-percentile pixel less 0.05 (its box holds its ring);
 // - every text whole: nothing cut sideways, no glyph cut by a clip, no word
 //   broken inside itself that fits whole on a line of its box; an app's
@@ -182,7 +182,8 @@ function random(seed) {
 }
 
 const ROLES = ["background", "foreground", "card", "card-foreground", "primary", "primary-foreground", "muted", "muted-foreground", "border", "input", "secondary"];
-const LONG = "Supercalifragilisticexpialidocious".repeat(8);
+/** One word as long as the cart's intro may be (200 letters). */
+const LONG = "Supercalifragilisticexpialidocious".repeat(8).slice(0, 200);
 const PALETTES = ["retail", "marketplace", "boutique", "fresh", "beauty", "heritage", "midnight"];
 const TONES = ["neutral", "info", "success", "warning", "critical"];
 const UI_TARGETS = ["cart.page.summary", "cart.page.below", "cart.line.after", "checkout.contact.after", "checkout.delivery.after"];
@@ -197,6 +198,9 @@ const PAIRS = [
   ["card", "card-foreground"], ["background", "foreground"], ["#1e1831", "#f4f1ff"], ["#ffffff", "#111111"], ["#111111", "#ffffff"], ["#0f2a1d", "#ecfdf5"],
   [SCHEMED("#ffffff", "#111111"), SCHEMED("#111111", "#f4f4f5")], [SCHEMED("card", "#1e1831"), SCHEMED("card-foreground", "#f4f1ff")], [SCHEMED("#f2ebd9", "#35282c"), SCHEMED("#000000", "#fef3c6")],
 ];
+/** A violet that reads on light surfaces and, in the dark colours, on dark ones: a ring, and a filled action with its words. */
+const VIOLET = SCHEMED("#7c3aed", "#a78bfa");
+const ON_VIOLET = SCHEMED("#ffffff", "#111111");
 /** The theme's own files the generator names: the gallery draws any `pp/<name>.svg` of the theme's app. */
 const NOOR = "scalius.noor";
 
@@ -264,8 +268,8 @@ function generate(seed) {
   maybe("line-details", { size: int(12, 20) });
   maybe("line-price", { size: int(12, 28), weight: pick(["400", "700"]), align: pick(["start", "center", "end"]) });
   // The stepper, the fold's bar and a field are found by their edge: a seed draws one (none and its fill is a named break).
-  maybe("line-quantity", { radius: int(0, 32), "border-width": int(1, 4), "border-style": pick(["solid", "dashed"]), ring: "#7c3aed" });
-  maybe("line-remove", { radius: int(0, 32), ring: "#7c3aed", size: int(12, 18), weight: pick(["400", "600"]) });
+  maybe("line-quantity", { radius: int(0, 32), "border-width": int(1, 4), "border-style": pick(["solid", "dashed"]), ring: VIOLET });
+  maybe("line-remove", { radius: int(0, 32), ring: VIOLET, size: int(12, 18), weight: pick(["400", "600"]) });
   maybe("line-image", { width: pick([40, 240]), height: pick([40, 320]), "width-wide": pick([40, 240]), radius: int(0, 32), fit: pick(["contain", "cover"]) });
   maybe("fold-toggle", { radius: int(0, 32), shadow: pick(["none", "md"]), "border-width": int(1, 4) });
   // The total outranks every other summary row (the save refuses a smaller one): rows to 18px, the total from 20.
@@ -276,7 +280,7 @@ function generate(seed) {
   const price = tokens["line-price"]?.size;
   if (price !== undefined && price > (tokens["summary-total"]?.size ?? 20)) set("summary-total", { size: price, weight: "800" });
   maybe("summary-total-label", { ...text(), size: int(18, 20) });
-  maybe("summary-add-on", { radius: int(0, 12), ring: "#7c3aed" });
+  maybe("summary-add-on", { radius: int(0, 12), ring: VIOLET });
   maybe("section-heading", text());
   maybe("field-label", { size: int(12, 16), weight: pick(["500", "600"]), case: pick(["none", "uppercase"]), tracking: pick(["normal", "wide"]) });
   maybe("dialog-title", { ...text(), size: int(18, 28) });
@@ -288,7 +292,7 @@ function generate(seed) {
   maybe("frame", { "max-width": pick([480, 1600]) });
   // Confirm is never lighter than Go back.
   maybe("dialog-back", { radius: int(0, 32), weight: "500" });
-  maybe("dialog-confirm", { background: "#7c3aed", text: "#ffffff", radius: int(0, 32), weight: "600" });
+  maybe("dialog-confirm", { background: VIOLET, text: ON_VIOLET, radius: int(0, 32), weight: "600" });
   maybe("cart-empty", { text: "foreground" });
   // The apps' nodes by kind, narrowed by tone, app and target.
   for (let count = int(0, 5); count > 0; count -= 1) {
@@ -305,6 +309,16 @@ function generate(seed) {
                   : { background: "#fffbeb", text: "#111111", border: colour(), radius: int(0, 32) };
     set(key, values);
   }
+  // What the save ranks, met where a draft would break it: the total over the apps' words beside it, its label over the
+  // rows, an app's button no heavier than the store's own. No random number is drawn for it.
+  const total = () => tokens["summary-total"]?.size ?? 20;
+  for (const [key, values] of Object.entries(tokens)) {
+    if (!key.startsWith("ui.")) continue;
+    if (values.size > total() && (!key.includes("/") || key.endsWith("/cart.page.summary"))) set("summary-total", { size: values.size, weight: "800" });
+    if (key.startsWith("ui.button")) set(key, { weight: tokens.action?.weight ?? "600" });
+  }
+  const rows = tokens["summary-rows"]?.size;
+  if (rows > (tokens["summary-total-label"]?.size ?? tokens["summary-total"]?.size ?? 14)) set("summary-total-label", { size: rows });
   const labels = {
     ...(chance(0.3) ? { "cart.continue": pick(["continue-shopping", "keep-shopping", "back-to-store"]) } : {}),
     ...(chance(0.3) ? { "cart.subtotal": pick(["subtotal", "items-total"]) } : {}),
@@ -462,6 +476,35 @@ const REGRESSIONS = {
     "field-label": { size: 12, weight: "600", case: "uppercase", tracking: "wide" }, "summary-add-on-detail": { font: "mono", size: 12, background: SCHEMED("#f5f3ff", "#1e1831"), text: SCHEMED("#111111", "#f4f1ff"), muted: SCHEMED("#3f3f46", "#d4d4d8"), padding: 8 },
     "dialog-title": { size: 24, weight: "800", leading: "tight" }, "dialog-text": { background: SCHEMED("#f5f3ff", "#110d1e"), text: SCHEMED("#111111", "#d4d4d8"), muted: SCHEMED("#3f3f46", "#d4d4d8"), padding: 16 }, "dialog-agree": { background: SCHEMED("#ede9fe", "#241b39"), text: SCHEMED("#111111", "#e4e4e7"), padding: 16 },
   } }, labels: { "cart.heading": { en: "Your Cart", bn: "আপনার কার্ট" }, "cart.intro": { en: "Review your items before checkout.", bn: "চেকআউটের আগে পণ্যগুলো দেখে নিন।" }, "cart.summaryHeading": { en: "Order Summary", bn: "অর্ডারের সারাংশ" } } } },
+  // What the weekly run found in seeds 101 to 124, in one look: a label at 20px over a total the theme leaves to the
+  // store, padded nodes in padded nodes, chips and the stepper in narrow tracks, an app's rows far apart, the popular
+  // products in a narrow frame, and the market forms in the header.
+  "weekly seeds 101 to 124: a large label, padded nodes, narrow tracks and wide rows in a narrow frame": { states: ["base", "empty"], request: { localization: true, scheme: "system" }, privatePages: { controls: "header", pages: { cart: {
+    frame: "narrow",
+    layout: [{ type: "part", part: "notices" }, { type: "layout", layout: "grid", hook: "outer", children: [
+      { type: "layout", layout: "stack", hook: "inner", children: [{ type: "layout", layout: "fold", children: [{ type: "part", part: "lines" }, { type: "part", part: "summary" }, { type: "target", target: "cart.page.summary" }] }, { type: "target", target: "cart.page.below" }] },
+      { type: "part", part: "details" },
+    ] }],
+    items: { line: [{ type: "layout", layout: "grid", hook: "line", children: [
+      { type: "part", part: "image" },
+      { type: "layout", layout: "columns", hook: "line-words", children: [{ type: "part", part: "title" }, { type: "part", part: "details", variant: "chips" }, { type: "part", part: "inputs" }, { type: "part", part: "limit" }, { type: "part", part: "issue" }, { type: "part", part: "rule" }] },
+      { type: "layout", layout: "columns", hook: "line-side", children: [{ type: "part", part: "price" }, { type: "part", part: "quantity" }, { type: "part", part: "remove" }] },
+    ] }, { type: "target", target: "cart.line.after" }] },
+  } }, tokens: { cart: {
+    "@outer": { background: "muted", padding: 48 }, "@inner": { background: "card", padding: 48, "border-width": 4, radius: 32 }, "@line": { columns: [40, "1fr", "min-content"], gap: 0 },
+    "summary-total-label": { size: 20 }, action: { size: 20, weight: "700" }, "ui.row": { gap: 48 },
+  } } } },
+  "weekly seeds 108 and 114: columns in a narrower column, and a word longer than the page": { viewports: [{ width: 320, scheme: "dark" }, { width: 1280, scheme: "light" }], privatePages: { pages: { cart: { layout: [
+    { type: "part", part: "notices" },
+    { type: "layout", layout: "columns", hook: "outer", children: [
+      { type: "layout", layout: "columns", hook: "inner", children: [{ type: "layout", layout: "fold", children: [{ type: "part", part: "lines" }, { type: "part", part: "summary" }, { type: "target", target: "cart.page.summary" }] }, { type: "target", target: "cart.page.below" }] },
+      { type: "part", part: "details" },
+    ] },
+  ] } }, tokens: { cart: { "@outer": { "columns-wide": [480, "auto"] }, "@inner": { "columns-wide": ["2fr", "2fr"], background: "card", padding: 48 } } }, labels: { "cart.intro": { en: "W".repeat(200) } } } },
+  // The offer's sentence ends a line in a blank that hangs over its row's border: nothing a buyer reads.
+  "weekly seed 229: a sentence that fills its row to the border": { states: ["customer"], viewports: [{ width: 390, scheme: "dark" }], request: { palette: "fresh" }, privatePages: { pages: { cart: { frame: "narrow" } }, tokens: { cart: {
+    lines: { background: "background", padding: 0 }, line: { background: "#f8f5ff", radius: 22, padding: 48, "border-width": 3, "border-style": "solid" }, "line-image": { width: 40, height: 40, "width-wide": 40 }, "ui.stack": { background: "#fffbeb", text: "#111111", radius: 7, padding: 4, gap: 1 },
+  } } } },
   "a line's details as its values on one line": { privatePages: { pages: { cart: { items: { line: [{ type: "part", part: "image" }, { type: "layout", layout: "stack", children: [{ type: "part", part: "details", variant: "values" }, { type: "part", part: "title" }, { type: "part", part: "inputs" }, { type: "target", target: "cart.line.after" }, { type: "part", part: "price" }, { type: "part", part: "quantity" }, { type: "part", part: "remove" }, { type: "part", part: "limit" }, { type: "part", part: "issue" }, { type: "part", part: "rule" }] }] } } } } },
   // Where the theme places the store's controls (`privatePages.controls`), in a store with the light or dark switch
   // and two markets: in its checkout header, in a strip at the page's end, or not at all.
@@ -1306,6 +1349,18 @@ function prominence(scope) {
   return problems;
 }
 
+/** A text's boxes, word by word: a blank draws nothing, and the one that ends a `pre-wrap` line hangs over whatever is beside it. */
+function installWordBoxes() {
+  window.__ptWordBoxes = (node) => {
+    const range = document.createRange();
+    return [...node.data.matchAll(/\S+/g)].flatMap((word) => {
+      range.setStart(node, word.index);
+      range.setEnd(node, word.index + word[0].length);
+      return [...range.getClientRects()];
+    });
+  };
+}
+
 /**
  * Installed in every page before its scripts: whether a filled action (Place order, Pay, Confirm) is found on what is
  * behind it (WCAG 1.4.11), as the save's `boundary: "fill"` rows are: by its fill at 3:1, or by a drawn edge, every
@@ -1833,8 +1888,6 @@ async function textContrast(page, texts) {
           const pad = (side) => Number.parseFloat(style[`padding${side}`]) + Number.parseFloat(style[`border${side}Width`]);
           return { element, rects: [{ x: box.left + pad("Left"), y: box.top + pad("Top"), w: box.width - pad("Left") - pad("Right") - (field.tagName === "SELECT" ? 24 : 0), h: box.height - pad("Top") - pad("Bottom") }].filter((rect) => rect.w >= 4 && rect.h >= 4) };
         }
-        const range = document.createRange();
-        range.selectNodeContents(node);
         // Only what is drawn: each line cut to the boxes that clip it (a clamped title's hidden lines are not words a buyer reads).
         const clips = [];
         for (let at = element; at && at !== document.body; at = at.parentElement) {
@@ -1843,7 +1896,7 @@ async function textContrast(page, texts) {
         }
         return {
           element,
-          rects: [...range.getClientRects()].map((rect) => {
+          rects: window.__ptWordBoxes(node).map((rect) => {
             let [left, top, right, bottom] = [rect.left, rect.top, rect.right, rect.bottom];
             for (const clip of clips) [left, top, right, bottom] = [Math.max(left, clip.left), Math.max(top, clip.top), Math.min(right, clip.right), Math.min(bottom, clip.bottom)];
             return { x: left, y: top, w: right - left, h: bottom - top };
@@ -2067,11 +2120,9 @@ async function hovers(page, controls) {
       for (let node = walker.nextNode(); node; node = walker.nextNode()) {
         const parent = node.parentElement;
         if (!node.textContent.trim() || !parent || parent.closest(".sr-only") || getComputedStyle(parent).clipPath !== "none") continue;
-        const range = document.createRange();
-        range.selectNodeContents(node);
         const style = getComputedStyle(parent);
         const size = Number.parseFloat(style.fontSize);
-        const rects = [...range.getClientRects()].map((rect) => ({ x: rect.left - clip.x, y: rect.top - clip.y, w: rect.width, h: rect.height })).filter((rect) => rect.w >= 2 && rect.h >= 4);
+        const rects = window.__ptWordBoxes(node).map((rect) => ({ x: rect.left - clip.x, y: rect.top - clip.y, w: rect.width, h: rect.height })).filter((rect) => rect.w >= 2 && rect.h >= 4);
         if (rects.length > 0) out.push({ text: node.textContent.trim().slice(0, 30), color: style.color, large: size >= 24 || (size >= 18.6 && Number(style.fontWeight) >= 700), rects });
       }
       return { words: out, underlined };
@@ -2839,6 +2890,7 @@ try {
           if (plan.length === 0) continue;
           const context = await browser.newContext({ colorScheme: scheme, viewport: { width: 1280, height: 900 }, hasTouch: touch });
           await context.addInitScript(installActionFound);
+          await context.addInitScript(installWordBoxes);
           await context.addInitScript(installLayoutShifts);
           await context.addInitScript((entries) => { for (const [key, value] of Object.entries(entries)) localStorage.setItem(key, value); }, storage);
           for (const each of plan) {

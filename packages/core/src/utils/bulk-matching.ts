@@ -8,7 +8,7 @@
  * per-row writes of one slice share one batch), and the walk is by id, not
  * by the list's sort: rows the action moves out of the filter (trashed,
  * set as draft) never shift the rows still to come, and a sort by relevance
- * cannot seek. Each request stays inside the plan's queries per invocation.
+ * cannot seek. Each request stays inside the store's queries per invocation.
  */
 import { sql, type SQL, type SQLWrapper } from "drizzle-orm";
 import { ValidationError } from "../errors";

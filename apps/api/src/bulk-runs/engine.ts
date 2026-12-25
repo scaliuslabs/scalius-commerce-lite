@@ -26,6 +26,7 @@ import { and, asc, eq, gt, gte, isNull, lt, ne, sql, type SQL } from "drizzle-or
 import type { BatchItem } from "drizzle-orm/batch";
 import { buildBatchGuard, isBatchGuardError, safeBatch, withCoarseCacheClock, type Database } from "@scalius/database/client";
 import { APP_JOB_RUN_KIND, bulkRuns, customerTagLinks, customers, inventoryLevels, productVariants, products, type BulkRunKind } from "@scalius/database/schema";
+import { filterNull } from "@scalius/core/utils/in-json-array";
 import type { AppJobRuntime } from "../plugins/jobs";
 import { roundToIncrementMinor } from "@scalius/shared/money";
 import { BULK_RUN_MAX_STALLS, dueBulkRunCondition, handBack } from "./due";
@@ -117,8 +118,8 @@ type PriceRow = { id: string; productId: string; sku: string; priceMinor: number
 
 async function priceWhere(db: Database, input: BulkSetPricesInput, cursor: string | null): Promise<SQL | undefined> {
   return and(
-    isNull(productVariants.deletedAt),
-    isNull(products.deletedAt),
+    input.variants ? filterNull(productVariants.deletedAt) : isNull(productVariants.deletedAt),
+    input.variants ? filterNull(products.deletedAt) : isNull(products.deletedAt),
     cursor ? gt(productVariants.id, cursor) : undefined,
     input.variants ? inJson(productVariants.id, input.variants.map((variant) => variant.id)) : undefined,
     ...(input.filter ? await productConditions(db, input.filter) : []),
@@ -213,7 +214,7 @@ type CustomerRow = { id: string; totalOrders: number };
 function customerWhere(input: BulkTagCustomersInput, cursor: string | null): SQL | undefined {
   const filter = input.filter;
   return and(
-    isNull(customers.deletedAt),
+    input.customerIds ? filterNull(customers.deletedAt) : isNull(customers.deletedAt),
     cursor ? gt(customers.id, cursor) : undefined,
     input.customerIds ? inJson(sql`${customers.id}`, input.customerIds) : undefined,
     filter?.minOrders !== undefined ? sql`${customers.totalOrders} >= ${filter.minOrders}` : undefined,
@@ -243,7 +244,7 @@ async function productWhere(
     ? input.products.map((product) => product.id)
     : "productIds" in input ? input.productIds : undefined;
   return and(
-    isNull(products.deletedAt),
+    ids ? filterNull(products.deletedAt) : isNull(products.deletedAt),
     cursor ? gt(products.id, cursor) : undefined,
     ids ? inJson(sql`${products.id}`, ids) : undefined,
     ...(input.filter ? await productConditions(db, input.filter) : []),
@@ -615,7 +616,7 @@ async function runPriceChunk(db: Database, row: BulkRunRow, input: BulkSetPrices
     writes.push(buildBatchGuard(db, sql`NOT EXISTS (
       SELECT 1 FROM json_each(${landed}) AS planned
       JOIN ${productVariants} AS sku ON sku.id = json_extract(planned.value, '$.id')
-      WHERE sku.price_minor <> json_extract(planned.value, '$.p') OR sku.deleted_at IS NOT NULL
+      WHERE sku.price_minor <> CAST(json_extract(planned.value, '$.p') AS INTEGER) OR sku.deleted_at IS NOT NULL
     )`, PRICE_CAS));
     writes.push(productPriceRefresh(db, [...new Set(items.map((item) => item.row.productId))]));
     writes.push(...catalogBuyerStateRefreshStatementsForSkus(db, items.map((item) => item.row.id)) as BatchItem<"sqlite">[]);
@@ -752,7 +753,7 @@ export async function advanceBulkRun(db: Database, id: string, maxChunks: number
     try {
       // Coarse cache clock (as the projection rebuild): a chunk of 90 items
       // advances `store` a few times instead of every row's keys, so a
-      // 5,000-item run fits Free's daily writes.
+      // 5,000-item run fits small capacity's daily writes.
       const current = row;
       await withCoarseCacheClock(() => runChunk(db, current));
       chunk += 1;
