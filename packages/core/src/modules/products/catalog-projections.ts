@@ -37,7 +37,7 @@ import { chunkForD1, type Database, holdCacheClock, safeBatch } from "@scalius/d
 import { advanceCacheDeps } from "@scalius/database/cache-dep-writes";
 import { facetScopeCountsSelect } from "@scalius/database/derived-projections";
 import type { BatchItem } from "drizzle-orm/batch";
-import { and, asc, eq, gt, isNull, lte, sql, type SQL } from "drizzle-orm";
+import { and, asc, eq, gt, isNull, lte, sql, type SQL, type SQLWrapper } from "drizzle-orm";
 import { alias } from "drizzle-orm/sqlite-core";
 import { OPTION_FACET_KEY_PREFIX } from "@scalius/shared/catalog-attributes";
 import { buildBuyerCatalogPricingProjection } from "./buyer-projection";
@@ -122,7 +122,7 @@ const EVERY_PRODUCT: ProductScope = { on: () => sql`1 = 1`, pricing: undefined }
  * store default, over the units the online store sells.
  */
 function cardAvailabilityBandSql(
-    cardSku: ReturnType<typeof alias<typeof productVariants, string>>,
+    cardSku: { id: SQLWrapper; lowStockThreshold: SQLWrapper },
     cardUnits: SQL,
 ): SQL<string> {
     // The card SKU's sellable units from the pricing projection (-1 untracked; a kit's from its items).
@@ -397,6 +397,37 @@ export function catalogBuyerStateRefreshStatementsForSkus(
     skuIds: readonly string[],
 ): SQLiteBatchItem[] {
     return refreshStatementsForIds(db, "sku", skuIds, { facets: false });
+}
+
+/**
+ * Buyer-state refresh after a reservation took units of the given SKUs (each
+ * checkout). Taking units changes a product's row only when a SKU just ran
+ * out, or when its card SKU left its band: a SKU that still has units had
+ * them before, and nothing else in the row reads stock. So a product is
+ * recomputed from all its SKUs only then (or while it has no row yet).
+ */
+export function catalogBuyerStateRefreshStatementsAfterReservation(
+    db: Database,
+    skuIds: readonly string[],
+): SQLiteBatchItem[] {
+    return chunkForD1(uniqueIds(skuIds), CATALOG_PROJECTION_PRODUCTS_PER_CALL).map((ids) => {
+        const units = sellableUnitsSql({
+            id: sql`taken_sku.id`, stock: sql`taken_sku.stock`, reservedStock: sql`taken_sku.reserved_stock`,
+            track: sql`taken_sku.track_inventory`, fulfillmentKind: sql`taken_sku.fulfillment_kind`,
+        });
+        const band = cardAvailabilityBandSql({ id: sql`taken.id`, lowStockThreshold: sql`taken.low_stock_threshold` }, sql`taken.units`);
+        const on = (column: SQL) => sql`${column} IN (
+            SELECT taken.product_id FROM (
+                SELECT taken_sku.id, taken_sku.product_id, taken_sku.low_stock_threshold, ${units} AS units
+                FROM product_variants AS taken_sku
+                WHERE taken_sku.id IN (SELECT CAST(value AS TEXT) FROM json_each(${JSON.stringify(ids)}))
+            ) AS taken
+            LEFT JOIN product_buyer_state AS kept_state ON kept_state.product_id = taken.product_id
+            WHERE kept_state.product_id IS NULL OR taken.units = 0
+               OR (kept_state.sku_id = taken.id AND kept_state.availability_band <> ${band})
+        )`;
+        return buyerStateUpsert(db, { on, pricing: on(sql`${products.id}`) });
+    });
 }
 
 /**
