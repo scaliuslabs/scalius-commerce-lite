@@ -1,7 +1,7 @@
 import * as React from "react";
 import { cn } from "@scalius/shared/utils";
 import { Input, type InputProps } from "./input";
-import { numberText, POINT_DECIMAL, readNumber, readNumberText } from "@scalius/shared/number-text";
+import { numberText, POINT_DECIMAL, provesDecimal, readNumber, readNumberText, type NumberStyle } from "@scalius/shared/number-text";
 import { formatNumber } from "~/i18n";
 import { dashboardNumberStyle } from "~/lib/number-style";
 
@@ -13,6 +13,20 @@ import { dashboardNumberStyle } from "~/lib/number-style";
  */
 export function parseLocaleNumber(text: string): number | null {
   return readNumber(text, dashboardNumberStyle());
+}
+
+/** A decimal comma, whatever the store's own marks. */
+const COMMA_DECIMAL: NumberStyle = { point: "group", comma: "decimal" };
+
+/**
+ * What was typed, as a number in plain text. Where the store groups with a
+ * comma, "24,99" is still 24.99: no grouping leaves two digits, and the field
+ * shows at once how it was read. A number without fractions (`integer`) and
+ * one that could be two ("1,250") keep the store's marks.
+ */
+function typedNumber(typed: string, integer: boolean): string {
+  const number = readNumberText(typed, dashboardNumberStyle());
+  return number === "NaN" && !integer && provesDecimal(typed.replace(/^\s*[-−]\s*/, ""), ",") ? readNumberText(typed, COMMA_DECIMAL) : number;
 }
 
 /** Plain number text with the decimal mark the dashboard prints, no grouping. */
@@ -76,7 +90,7 @@ export const NumberTextInput = React.forwardRef<HTMLInputElement, NumberTextInpu
       setText(next);
       setOwn({ text: next, number });
     };
-    const read = (typed: string) => (typed !== "" && typed === own.text ? own.number : readNumberText(typed, dashboardNumberStyle()));
+    const read = (typed: string) => (typed !== "" && typed === own.text ? own.number : typedNumber(typed, integer));
     /** What the field reports for this text: a fraction in a whole-unit amount is `NaN`. */
     const understood = (typed: string) => {
       const number = read(typed);
