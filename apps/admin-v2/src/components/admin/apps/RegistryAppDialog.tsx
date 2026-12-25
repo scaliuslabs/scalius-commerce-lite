@@ -16,7 +16,7 @@ import { installRegistryApp, type RegistryApp } from "~/lib/api-query-options/ap
 import { queryKeys } from "~/lib/query-keys";
 import { toast } from "~/lib/toast";
 import { AppIcon } from "./AppIcon";
-import { pluginKeyFingerprint } from "@scalius/shared/plugins/registry";
+import { pluginKeyFingerprint } from "~/lib/plugin-key-fingerprint";
 import { useCommand } from "~/lib/use-command";
 
 interface RegistryAppDialogProps {

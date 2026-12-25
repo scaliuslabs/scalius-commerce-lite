@@ -1,0 +1,43 @@
+---
+// The style any section can take (`section.style`): its colours, a picture
+// behind it, its width, the space around it and the screens it shows on
+// (lib/section-frame.ts). A section without a style draws as it is.
+import { storefrontSectionFrameCss, storefrontSectionStyleScheme, type StorefrontSectionStyle } from "@scalius/shared/storefront-theme";
+import type { HomepageMediaAsset } from "@/lib/api/storefront";
+import { mediaImageSrcSet, mediaImageUrl } from "@/lib/media-url";
+
+interface Props {
+  style: StorefrontSectionStyle | undefined;
+  picture: HomepageMediaAsset | null;
+  phonePicture: HomepageMediaAsset | null;
+}
+
+const { style, picture, phonePicture } = Astro.props;
+---
+
+{style && Object.keys(style).length > 0 ? (
+  <div
+    data-section-scheme={storefrontSectionStyleScheme(style)}
+    data-section-picture={picture ? "" : undefined}
+    data-section-hide={style.hideOn}
+    style={storefrontSectionFrameCss(style) || undefined}
+  >
+    {picture && (
+      <picture>
+      {phonePicture && <source media="(max-width: 767px)" srcset={mediaImageSrcSet(phonePicture.url) ?? mediaImageUrl(phonePicture.url, 960)} sizes="100vw" />}
+      <img
+        class="section-picture"
+        src={mediaImageUrl(picture.url, 1280)}
+        srcset={mediaImageSrcSet(picture.url)}
+        sizes="100vw"
+        alt=""
+        width={picture.width ?? 1600}
+        height={picture.height ?? 900}
+        loading="lazy"
+        decoding="async"
+      />
+      </picture>
+    )}
+    <slot />
+  </div>
+) : <slot />}

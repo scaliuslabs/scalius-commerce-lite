@@ -168,6 +168,8 @@ export type CartValidationResult = {
   requiresShipping?: boolean;
   /** Payment methods this cart may use (no cash on delivery when nothing is handed over). */
   allowedPaymentMethods?: string[];
+  /** Why none of them can pay it (`readNoPaymentMethod`); null when one can. */
+  noPaymentMethod?: unknown;
   /** The cart's discounts, answered when the check sent `discountCodes` (read by `readCartCheckDiscount`). */
   discount?: unknown;
   delivery?: {

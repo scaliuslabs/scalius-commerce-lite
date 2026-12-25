@@ -208,9 +208,7 @@ export function createCheckoutAppFunctions(options: CheckoutAppFunctionsOptions)
   const requestDeadline = () => deadline ??= Date.now() + budgetMs;
   const budgetShare = checkoutAppShare(budgetMs, new Set(registrations.map((registration) => registration.installation.pluginId)).size);
   // Points run concurrently; the request's sandboxed runs share one bounded set of slots (functions.ts).
-  const sandboxRuns = createSandboxRuns(registrations
-    .filter((registration) => registration.installation.source !== "bundled")
-    .map((registration) => registration.installation.pluginId));
+  const sandboxRuns = createSandboxRuns();
   // Declared reads, one cache per request: facts batches fill it, calls read from it.
   const reads = createAppReadsCache(options.db);
   // The signed-in buyer's roles for every app of the request: one read, at the first app run that needs it.

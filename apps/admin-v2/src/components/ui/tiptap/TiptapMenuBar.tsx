@@ -115,9 +115,7 @@ export const TiptapMenuBar = ({
       alignCenter: currentEditor?.isActive({ textAlign: "center" }) ?? false,
       alignRight: currentEditor?.isActive({ textAlign: "right" }) ?? false,
       justify: currentEditor?.isActive({ textAlign: "justify" }) ?? false,
-      heading1: currentEditor?.isActive("heading", { level: 1 }) ?? false,
-      heading2: currentEditor?.isActive("heading", { level: 2 }) ?? false,
-      heading3: currentEditor?.isActive("heading", { level: 3 }) ?? false,
+      heading: currentEditor?.isActive("heading") ? Number(currentEditor.getAttributes("heading").level) : 0,
       bulletList: currentEditor?.isActive("bulletList") ?? false,
       orderedList: currentEditor?.isActive("orderedList") ?? false,
       blockquote: currentEditor?.isActive("blockquote") ?? false,
@@ -231,8 +229,8 @@ export const TiptapMenuBar = ({
     else insertAnchor.current?.focus();
     inserted.current = false;
   };
-  const heading = toolbarState.heading1 ? "1" : toolbarState.heading2 ? "2" : toolbarState.heading3 ? "3" : "paragraph";
-  const styleLabel = heading === "paragraph" ? t("paragraph") : t("heading", { level: Number(heading) });
+  const heading = toolbarState.heading ? String(toolbarState.heading) : "paragraph";
+  const styleLabel = toolbarState.heading ? t("heading", { level: toolbarState.heading }) : t("paragraph");
   const alignment = toolbarState.alignCenter ? "center" : toolbarState.alignRight ? "right" : toolbarState.justify ? "justify" : "left";
   const alignmentLabel = `${t("alignment")}: ${t(alignment === "center" ? "alignCenter" : alignment === "right" ? "alignRight" : alignment === "justify" ? "justify" : "alignLeft")}`;
   const AlignmentIcon = alignment === "center" ? AlignCenter : alignment === "right" ? AlignRight : alignment === "justify" ? AlignJustify : AlignLeft;
@@ -259,10 +257,10 @@ export const TiptapMenuBar = ({
           <DropdownMenuContent align="start" className="z-[10001]" onCloseAutoFocus={finishMenu}>
             <DropdownMenuRadioGroup value={heading} onValueChange={(value) => runFromMenu(() => {
               if (value === "paragraph") editor.chain().focus().setParagraph().run();
-              else editor.chain().focus().toggleHeading({ level: Number(value) as 1 | 2 | 3 }).run();
+              else editor.chain().focus().toggleHeading({ level: Number(value) as 1 | 2 | 3 | 4 | 5 | 6 }).run();
             })}>
               <DropdownMenuRadioItem value="paragraph">{t("paragraph")}</DropdownMenuRadioItem>
-              {([1, 2, 3] as const).map((level) => <DropdownMenuRadioItem key={level} value={String(level)}>{t("heading", { level })}</DropdownMenuRadioItem>)}
+              {[...new Set([1, 2, 3, toolbarState.heading || 1])].map((level) => <DropdownMenuRadioItem key={level} value={String(level)}>{t("heading", { level })}</DropdownMenuRadioItem>)}
             </DropdownMenuRadioGroup>
             <DropdownMenuCheckboxItem checked={toolbarState.blockquote} disabled={!toolbarState.canToggleBlockquote} onSelect={() => runFromMenu(() => { toggleRichTextBlockquote(editor); })}>
               <TextQuote />{t("blockquote")}

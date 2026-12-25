@@ -43,7 +43,7 @@ import { listPluginInstallations } from "@scalius/core/modules/plugins";
 import { offeredAppTemplateHome, readOfferedAppTemplate, readTemplateUpdateSources } from "../theme-app-templates";
 import { requestAppProviders } from "../../../plugins/providers/app-providers";
 import { ok } from "../../../utils/api-response";
-import { conflictResponse, errorResponses, jsonBody, jsonResponse, successEnvelope } from "../../../schemas/responses";
+import { jsonBody, jsonResponse, successEnvelope } from "../../../schemas/responses";
 import { storefrontSectionListApiSchema, themeUnresolvedHandleApiSchema } from "../../../schemas/storefront-theme";
 import { boundedThemeStatus, themeDraftReceipt, themeDraftReceiptSchema, themeStatusSchema, themeIso } from "./theme-contract";
 import { requestActorId } from "../request-actor";
@@ -84,9 +84,8 @@ app.openapi(createRoute({
   request: { body: jsonBody(z.object({ ...draftRevisionFields, template: templateKeySchema }).strict()) },
   responses: {
     200: jsonResponse("The draft's new revision, what the switch did and the template's handles the store lacks", successEnvelope(themeDraftReceiptSchema.extend({ plan: templateSwitchPlanSchema, unresolved: z.array(themeUnresolvedHandleApiSchema).max(200) }))),
-    409: conflictResponse,
-    ...errorResponses,
   },
+  errors: [409],
 }), async (c) => {
   const body = c.req.valid("json");
   const db = c.get("db");
@@ -200,10 +199,7 @@ app.openapi(createRoute({
   agent: { limits: { response: 65_536 } },
   when: "Use when checking what a theme app's new release would change in the store's theme, item by item.",
   request: { query: templateUpdateQuerySchema },
-  responses: {
-    200: jsonResponse("The update, or null", successEnvelope(z.object({ update: z.union([templateUpdateSchema, z.null()]) }))),
-    ...errorResponses,
-  },
+  responses: { 200: jsonResponse("The update, or null", successEnvelope(z.object({ update: z.union([templateUpdateSchema, z.null()]) }))) },
 }), async (c) => {
   const db = c.get("db");
   const query = c.req.valid("query");
@@ -252,9 +248,8 @@ app.openapi(createRoute({
   },
   responses: {
     200: jsonResponse("The draft's revision (new unless a dry run or nothing taken), how many changes it took, and a dry run's issues", successEnvelope(themeDraftReceiptSchema.extend({ taken: z.number().int().nonnegative(), issues: z.array(templateUpdateIssueSchema).max(20) }))),
-    409: conflictResponse,
-    ...errorResponses,
   },
+  errors: [409],
 }), async (c) => {
   const body = c.req.valid("json");
   const db = c.get("db");
@@ -287,10 +282,7 @@ app.openapi(createRoute({
   permission: PERMISSIONS.SETTINGS_GENERAL_VIEW,
   agent: { limits: { response: 16_384 } },
   when: "Use when listing the theme draft's restore points.",
-  responses: {
-    200: jsonResponse("Restore points", successEnvelope(z.object({ restorePoints: z.array(restorePointSchema).max(THEME_RESTORE_POINT_LIMIT) }))),
-    ...errorResponses,
-  },
+  responses: { 200: jsonResponse("Restore points", successEnvelope(z.object({ restorePoints: z.array(restorePointSchema).max(THEME_RESTORE_POINT_LIMIT) }))) },
 }), async (c) => {
   const points = await listThemeRestorePoints(c.get("db"));
   return ok(c, {
@@ -320,7 +312,8 @@ app.openapi(createRoute({
       withoutMissingImages: z.boolean().optional(),
     }).strict()),
   },
-  responses: { 200: jsonResponse("Theme revisions", successEnvelope(themeStatusSchema)), 409: conflictResponse, ...errorResponses },
+  responses: { 200: jsonResponse("Theme revisions", successEnvelope(themeStatusSchema)) },
+  errors: [409],
 }), async (c) => {
   const body = c.req.valid("json");
   const actor = requestActorId(c);
@@ -352,6 +345,7 @@ const SECTION_PURPOSE: Record<(typeof STOREFRONT_SECTION_RENDERERS)[number], str
   specifications: "Product details as label and value rows, optionally connected to the product's custom fields.",
   "utility_cards": "Small link cards (track an order, contact us).",
   "endless_grid": "A long grid of the newest products that keeps loading.",
+  video: "One YouTube or Vimeo video, as its link, with an optional cover image; leave the link empty when you have none.",
   "seo_text": "Long copy below everything, for search engines and readers.",
   "recently_viewed": "The products this buyer viewed (filled in their browser).",
   objects: "The published entries of one content type (an FAQ, a size chart, store locations): a content type id from Content types; leave it empty when you have none.",
@@ -439,7 +433,6 @@ app.openapi(createRoute({
       rejected: z.number().int().nonnegative(),
       note: z.string().max(500).nullable(),
     }))),
-    ...errorResponses,
   },
 }), async (c) => {
   const input = c.req.valid("json");
@@ -482,7 +475,6 @@ app.openapi(createRoute({
   when: "Use when asked which AI providers can draft theme sections.",
   responses: {
     200: jsonResponse("Providers", successEnvelope(z.object({ items: z.array(z.object({ id: z.string(), name: z.string(), appName: z.string(), appId: z.string() })) }))),
-    ...errorResponses,
   },
 }), async (c) => {
   const installations = await listActiveProviderPlugins(c.get("db"), "ai");
@@ -523,9 +515,8 @@ app.openapi(createRoute({
       added: z.array(z.string()).max(THEME_DRAFT_SECTIONS_MAX),
       rejected: z.number().int().nonnegative(),
     }))),
-    409: conflictResponse,
-    ...errorResponses,
   },
+  errors: [409],
 }), async (c) => {
   const body = c.req.valid("json");
   const actor = requestActorId(c);

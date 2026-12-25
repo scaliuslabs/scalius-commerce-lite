@@ -6,8 +6,9 @@ import { scannerMessages } from "~/i18n/scanner";
 import { searchFieldProps } from "~/components/ui/input";
 import { cameraContext, cameraProblem, type CameraProblem } from "./camera-problem";
 
+/** The camera and the typed code; a keyboard scanner is the page's (`useScanInput`). */
 interface BarcodeScannerProps {
-  onScan: (code: string, format: string) => void;
+  onScan: (code: string) => void;
   isActive: boolean;
   showTorchButton?: boolean;
 }
@@ -42,10 +43,7 @@ export function BarcodeScanner({
 
   // ---- Debounced scan handler ----
   const handleDecodedText = useCallback(
-    (
-      decodedText: string,
-      result: { result: { format?: { formatName: string } } },
-    ) => {
+    (decodedText: string) => {
       const now = Date.now();
       if (
         decodedText === lastScanRef.current.code &&
@@ -54,8 +52,7 @@ export function BarcodeScanner({
         return;
       }
       lastScanRef.current = { code: decodedText, time: now };
-      const formatName = result?.result?.format?.formatName ?? "unknown";
-      onScanRef.current(decodedText, formatName);
+      onScanRef.current(decodedText);
     },
     [],
   );
@@ -99,8 +96,8 @@ export function BarcodeScanner({
         await scanner.start(
           { facingMode: "environment" },
           SCAN_CONFIG,
-          (decodedText, result) => {
-            if (!cancelled) handleDecodedText(decodedText, result);
+          (decodedText) => {
+            if (!cancelled) handleDecodedText(decodedText);
           },
           () => {
             // No code in frame — silent
@@ -140,35 +137,6 @@ export function BarcodeScanner({
     };
   }, [isActive, handleDecodedText]);
 
-  // ---- USB/Bluetooth keyboard-wedge scanner ----
-  useEffect(() => {
-    let buffer = "";
-    let timeout: ReturnType<typeof setTimeout>;
-
-    const handler = (e: KeyboardEvent) => {
-      if ((e.target as HTMLElement)?.tagName === "INPUT") return;
-
-      if (e.key === "Enter" && buffer.length > 3) {
-        onScanRef.current(buffer, "keyboard");
-        buffer = "";
-        return;
-      }
-      if (e.key.length === 1) {
-        buffer += e.key;
-        clearTimeout(timeout);
-        timeout = setTimeout(() => {
-          buffer = "";
-        }, 100);
-      }
-    };
-
-    window.addEventListener("keydown", handler);
-    return () => {
-      window.removeEventListener("keydown", handler);
-      clearTimeout(timeout);
-    };
-  }, [showManual]);
-
   // ---- Torch toggle ----
   const toggleTorch = useCallback(async () => {
     const scanner = scannerRef.current;
@@ -189,7 +157,7 @@ export function BarcodeScanner({
     e.preventDefault();
     const code = manualInput.trim();
     if (code.length > 0) {
-      onScan(code, "manual");
+      onScan(code);
       setManualInput("");
     }
   };
