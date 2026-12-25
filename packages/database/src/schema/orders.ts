@@ -290,7 +290,8 @@ export const orders = sqliteTable("orders", {
     // `id`, inside the live (`deleted_at`) and archive (`archived_at`) state.
     index("orders_list_updated_idx").on(table.deletedAt, table.archivedAt, table.updatedAt, table.id),
     index("orders_list_created_idx").on(table.deletedAt, table.archivedAt, table.createdAt, table.id),
-    index("orders_list_total_idx").on(table.deletedAt, table.archivedAt, table.totalAmountMinor, table.id),
+    // By what each order is worth in the shop's currency: totals in two currencies have no order of their own.
+    index("orders_list_shop_total_idx").on(table.deletedAt, table.archivedAt, table.totalShopMinor, table.id),
     index("orders_list_customer_name_idx").on(table.deletedAt, table.archivedAt, table.customerName, table.id),
     index("orders_list_status_idx").on(table.deletedAt, table.archivedAt, table.status, table.createdAt, table.id),
     index("orders_list_payment_status_idx").on(
