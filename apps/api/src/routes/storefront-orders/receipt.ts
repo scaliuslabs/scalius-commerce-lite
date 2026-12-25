@@ -26,7 +26,7 @@ import {
   orderLineTypesSql,
   presentBuyerPaymentTerms,
 } from "@scalius/core/modules/orders";
-import { checkoutHoldExpiredSql } from "@scalius/core/modules/payments";
+import { checkoutHoldExpiredSql, paymentHeldSql } from "@scalius/core/modules/payments";
 import { resolvePaymentSessionRecovery } from "../payment/payment-session-create";
 import {
   buyerOrderDetailViewSchema,
@@ -615,6 +615,7 @@ app.openapi(getOrderReceiptRoute, async (c) => {
       shipmentClaimId: orders.shipmentClaimId,
       shipmentClaimExpiresAt: orders.shipmentClaimExpiresAt,
       holdExpired: checkoutHoldExpiredSql(),
+      paymentHeld: paymentHeldSql(id),
       lineTypes: orderLineTypesSql(),
       ...buyerOrderViewSelection(),
       createdAt: sql<number>`CAST(${orders.createdAt} AS INTEGER)`,

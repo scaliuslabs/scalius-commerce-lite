@@ -22,7 +22,6 @@ import {
 } from "@scalius/database/schema";
 import { isOrderPaymentRateExpired, orderPaymentRateDeadline } from "@scalius/shared/presentment";
 import { readLinePurchaseOptions } from "@scalius/shared/line-properties";
-import { currencyDocument } from "@scalius/core/modules/settings";
 import {
   getUnpayableOrderReason,
   isOnlinePaymentMethod,
@@ -43,6 +42,7 @@ import {
   MAX_PAYMENT_SESSIONS_PER_ORDER,
   paymentSessionsExhausted,
   PaymentProviderError,
+  paymentHeldSql,
   requestSessionCancelStatement,
   retireOpenSessions,
   sessionTransition,
@@ -60,11 +60,11 @@ import {
   type OrderCurrencySnapshot,
 } from "@scalius/core/modules/payments/browser";
 import { assertNoActiveShipmentClaim, noActiveShipmentClaimCondition, shipmentClaimShipmentStatusSql } from "@scalius/core/modules/order-kernel";
-import { normalizeSupportedCurrencyCode } from "@scalius/shared/currency";
 import type { FulfillmentType } from "@scalius/shared/fulfilment";
 import { orderLineTypesSql, parseOrderLineTypes } from "@scalius/core/modules/orders";
 import {
   assertPaymentSessionOrderPayable,
+  loadCurrentCurrencyCode,
   resolvePaymentSessionPolicy,
   type PaymentSessionPolicy,
   type PaymentSessionType,
@@ -127,7 +127,7 @@ export const shownPaymentSchema = z.object({
 }).strict().openapi({
   description: "The amount (in the order's currency) and the currency the buyer was shown. The payment starts only for exactly this: otherwise 409 `payment_amount_changed`, with the amount and currency the order asks for now.",
 });
-export type ShownPayment = z.infer<typeof shownPaymentSchema>;
+type ShownPayment = z.infer<typeof shownPaymentSchema>;
 
 export interface CreateCustomerAccountPaymentSessionInput {
   orderId: string;
@@ -229,6 +229,8 @@ type PaymentSessionOrderRow = {
    * `PAYMENT_HOLD_MAX_SECONDS`, decided on the database's clock in the read.
    */
   holdExpired: number;
+  /** 1 while a payment is held for the order (`paymentHeldSql`): it asks for no other. */
+  paymentHeld: number;
 };
 
 function resolveAuthoritativeOrderCurrency(
@@ -272,18 +274,8 @@ export type CustomerPaymentSessionRecoveryOrder = Pick<
   | "fxLockedUntil"
   | "version"
   | "holdExpired"
+  | "paymentHeld"
 >;
-
-async function loadCurrentCurrencyCode(db: Database): Promise<string> {
-  const stored = await currencyDocument.readDetailed(db);
-  const code = stored.stored ? normalizeSupportedCurrencyCode(stored.value.currencyCode) : null;
-  if (!code) {
-    throw new ValidationError(
-      "Current store currency settings are incomplete. Save the currency settings before applying them to an order payment.",
-    );
-  }
-  return code;
-}
 
 function createCurrentCurrencyReader(db: Database) {
   let codePromise: Promise<string> | undefined;
@@ -356,6 +348,9 @@ async function planPaymentSession(
 ): Promise<PaymentSessionPlan> {
   const db = c.get("db");
   assertOrderCanReachGatewayReadinessCheck(order, gateway.id, gateway.label);
+  if (order.paymentHeld) {
+    throw new AppError(409, "payment_held", "A card is already authorized for this order. The store will confirm the payment.");
+  }
   const orderCurrency = resolveAuthoritativeOrderCurrency(order);
   const currencyIssue = providers.currencyIssue(gateway.id, orderCurrency.code);
   if (currencyIssue) throw new ValidationError(currencyIssue);
@@ -700,6 +695,7 @@ export async function resolvePaymentSessionRecovery(
   }
   // Paid, closed or deleted: no gateway is read.
   if (getUnpayableOrderReason(order)) return inactiveRecovery("not_payable");
+  if (order.paymentHeld) return inactiveRecovery("payment_held");
   if (checkoutExpiredReason(order)) return inactiveRecovery("checkout_expired");
   const own = getOrderPaymentGateway(order);
   const isBalancePayment = shouldRequestBalancePayment(order);
@@ -806,6 +802,7 @@ async function loadPaymentSessionOrder(
       version: orders.version,
       deletedAt: orders.deletedAt,
       holdExpired: checkoutHoldExpiredSql(),
+      paymentHeld: paymentHeldSql(orderId),
       shipmentClaimId: orders.shipmentClaimId,
       shipmentClaimExpiresAt: orders.shipmentClaimExpiresAt,
       // The claim's own attempt row: an expired claim with none (or a failed one) does not lock.

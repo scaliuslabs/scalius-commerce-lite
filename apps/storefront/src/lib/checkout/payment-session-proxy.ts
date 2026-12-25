@@ -77,7 +77,7 @@ function isAbortLikeError(error: unknown): boolean {
   );
 }
 
-export function getPaymentSessionProxyExceptionMessage(error: unknown): string {
+function getPaymentSessionProxyExceptionMessage(error: unknown): string {
   return isAbortLikeError(error)
     ? "Payment gateway is taking longer than expected. Please try again shortly."
     : "Payment gateway error";

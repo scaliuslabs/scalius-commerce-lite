@@ -6,14 +6,14 @@ import { z } from "@hono/zod-openapi";
 import { createRoute } from "../../../openapi/route";
 import { PERMISSIONS } from "@scalius/core/auth/rbac/permissions";
 import { PAYMENT_REFUSAL_CODES } from "@scalius/shared/buyer-order-view";
-import { and, eq, exists, isNotNull, notInArray, or } from "drizzle-orm";
+import { and, eq, exists, notInArray, or } from "drizzle-orm";
 import { nanoid } from "nanoid";
 import type { Database } from "@scalius/database/client";
 import { codTracking, deliveryShipments, orders, paymentPlans } from "@scalius/database/schema";
 import { getEmailProviderReadiness } from "@scalius/core/integrations/email";
 import { getSmsProviderReadiness } from "@scalius/core/integrations/sms";
 import { buyerStorefrontLink, getNotificationChannels, maskEmail, maskPhone, recordAndSendNotification } from "@scalius/core/modules/notifications";
-import { activePayLinks, issuePayLink, recordOrderEvent, turnOffPayLinks } from "@scalius/core/modules/orders";
+import { allowPayLinks, issuePayLink, payLinksOf, recordOrderEvent, turnOffPayLinks } from "@scalius/core/modules/orders";
 import { isReady } from "@scalius/shared/readiness";
 import { SETTLED_SHIPMENT_STATUSES } from "@scalius/shared/shipment-state";
 import { notificationSender } from "../../../background/notification-sender";
@@ -36,7 +36,7 @@ const PAYMENT_LINK_VIAS = ["copy", "email", "sms"] as const;
 const paymentLinkSchema = z.object({
   payable: z.boolean().openapi({ description: "The order can be paid online now; when false, `refusal` says why." }),
   refusal: z.enum(PAYMENT_REFUSAL_CODES).nullable().openapi({
-    description: "Why a link would not take a payment: `not_payable` (paid, cancelled or refunded), `no_online_method` (the store has no online payment method turned on), `checkout_expired` (an unpaid checkout ran out: place the order again), `payment_in_progress` and `order_busy` (try again soon), `method_unavailable` and `method_not_accepted` (no turned-on method can take this order).",
+    description: "Why a link would not take a payment: `not_payable` (paid, cancelled or refunded), `no_online_method` (the store has no online payment method turned on), `checkout_expired` (an unpaid checkout ran out: place the order again), `payment_held` (a card is authorized for the order: charge or cancel it first), `payment_in_progress` and `order_busy` (try again soon), `method_unavailable` and `method_not_accepted` (no turned-on method can take this order).",
   }),
   amountDue: z.number().openapi({ description: "What the buyer pays now, in the order's currency: all of it, a deposit, or the rest." }),
   currency: z.string(),
@@ -48,8 +48,9 @@ const paymentLinkSchema = z.object({
   }).openapi({ description: "Where a message would go, masked; null when the order has no such contact, the store cannot send by it, or its notification rule is off." }),
   activeLinks: z.number().int().openapi({ description: "Links already sent or copied that still open the order." }),
   expiresAt: nullableIsoTimestampSchema.openapi({ description: "When the last active link stops working." }),
+  off: z.boolean().openapi({ description: "Staff turned the order's links off: no order email or message still waiting makes one. Sending a link turns them on again." }),
   courier: z.string().nullable().openapi({
-    description: "The courier that has the parcel and was told what cash to collect. Paying online does not change that: ask the courier to collect less.",
+    description: "The courier or the store's own rider that has the parcel and was told what cash to collect; empty when it has no name. Paying online does not change that: ask them to collect less.",
   }),
 }).openapi("OrderPaymentLink");
 
@@ -62,15 +63,15 @@ const response = (description: string) => ({
 type LinkContext = Parameters<typeof resolvePaymentSessionRecovery>[0];
 
 /**
- * The courier holding an open parcel of the order it was told to collect cash
- * for, by name: a cash order, or the rest of a plan whose deposit is paid.
+ * Who has an open parcel of the order and was told to collect cash for it, a
+ * courier company or the store's own rider: a cash order, or the rest of a
+ * plan whose deposit is paid. Their name, empty when staff gave none.
  */
 async function courierCollecting(db: Database, orderId: string): Promise<string | null> {
-  const parcel = await db.select({ courierName: deliveryShipments.courierName, providerType: deliveryShipments.providerType })
+  const parcel = await db.select({ courierName: deliveryShipments.courierName, providerId: deliveryShipments.providerId, providerType: deliveryShipments.providerType })
     .from(deliveryShipments)
     .where(and(
       eq(deliveryShipments.orderId, orderId),
-      isNotNull(deliveryShipments.providerId),
       notInArray(deliveryShipments.status, [...SETTLED_SHIPMENT_STATUSES]),
       or(
         exists(db.select({ id: codTracking.orderId }).from(codTracking).where(eq(codTracking.orderId, orderId))),
@@ -78,7 +79,7 @@ async function courierCollecting(db: Database, orderId: string): Promise<string 
       ),
     ))
     .limit(1).get();
-  return parcel ? parcel.courierName ?? parcel.providerType : null;
+  return parcel ? parcel.courierName?.trim() || (parcel.providerId ? parcel.providerType : "") : null;
 }
 
 async function readPaymentLink(c: LinkContext, orderId: string): Promise<{ link: z.infer<typeof paymentLinkSchema>; presence: string | null }> {
@@ -101,7 +102,7 @@ async function readPaymentLink(c: LinkContext, orderId: string): Promise<{ link:
   const [emailReady, smsReady, links, courier] = await Promise.all([
     order.email && rule.includes("email") ? getEmailProviderReadiness({ db, encryptionKey, env, appProviders }).then(isReady) : false,
     order.phone && rule.includes("sms") ? getSmsProviderReadiness(db, encryptionKey, appProviders).then(isReady) : false,
-    activePayLinks(db, orderId),
+    payLinksOf(db, orderId),
     order.paymentTermsDays ? null : courierCollecting(db, orderId),
   ]);
   return {
@@ -116,6 +117,7 @@ async function readPaymentLink(c: LinkContext, orderId: string): Promise<{ link:
       sendTo: { email: emailReady ? maskEmail(order.email!) : null, sms: smsReady ? maskPhone(order.phone!) : null },
       activeLinks: links.count,
       expiresAt: links.expiresAt === null ? null : new Date(links.expiresAt * 1000).toISOString(),
+      off: links.off,
       courier,
     },
   };
@@ -195,7 +197,7 @@ app.openapi(sendPaymentLinkRoute, async (c) => {
   if (via === "copy") {
     // The token rests nowhere: not in the retry record either.
     c.set("idempotencySecretResponse", true);
-    const issued = await issuePayLink(db, { orderId });
+    const issued = (await issuePayLink(db, { orderId, for: "staff" }))!;
     await recordOrderEvent(db, sent);
     return ok(c, {
       url: buyerStorefrontLink(c.env.STOREFRONT_URL, presence, issued.path),
@@ -210,6 +212,8 @@ app.openapi(sendPaymentLinkRoute, async (c) => {
       ? "This order can't be emailed: it has no email, or email messages are off or not set up."
       : "This order can't be texted: it has no phone, or SMS is off or not set up.");
   }
+  // The message carries how often the links were off before it: turned off once more, it is not sent.
+  const { turnedOff } = await allowPayLinks(db, orderId);
   await recordAndSendNotification({
     db,
     send: notificationSender(c),
@@ -221,7 +225,7 @@ app.openapi(sendPaymentLinkRoute, async (c) => {
       dedupeKey: `payment_request:${orderId}:${requestKey}`,
       source: "dashboard-payment-link",
       // The link itself is made when the message goes out.
-      data: { channel: via },
+      data: { channel: via, turnedOff },
     },
   });
   await recordOrderEvent(db, sent);
@@ -237,7 +241,7 @@ const turnOffPaymentLinkRoute = createRoute({
   path: "/{id}/payment-link",
   tags: ["Admin - Orders"],
   summary: "Turn off every payment link of an order",
-  description: "The links stop opening the order at once. A payment the buyer already started still lands on the order.",
+  description: "The links stop opening the order at once, no order email carries one, and a message with one that is still waiting is not sent, until staff send a new link. A payment the buyer already started still lands on the order.",
   request: { params: paramsSchema },
   responses: response("The order's payment link state, with no active links"),
 });
@@ -245,8 +249,7 @@ const turnOffPaymentLinkRoute = createRoute({
 app.openapi(turnOffPaymentLinkRoute, async (c) => {
   const db = c.get("db");
   const orderId = c.req.valid("param").id;
-  const turnedOff = await turnOffPayLinks(db, orderId);
-  if (turnedOff > 0) await recordOrderEvent(db, { orderId, kind: "payment_link", actorId: requestActorId(c), data: { change: "off" } });
+  if (await turnOffPayLinks(db, orderId)) await recordOrderEvent(db, { orderId, kind: "payment_link", actorId: requestActorId(c), data: { change: "off" } });
   return ok(c, (await readPaymentLink(c, orderId)).link);
 });
 

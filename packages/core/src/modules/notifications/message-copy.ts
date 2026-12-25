@@ -52,6 +52,8 @@ export interface MessageCopy {
   paymentNotCompleted: string;
   deliveryAddress: string;
   payNow: (amount: string) => string;
+  /** A deposit asked for now, and the rest paid where the order's cash is. */
+  nowAndLater: (now: string, later: string, at: CashCollectionPoint) => string;
   /** Heads the buyer's name and phone when nothing is delivered. */
   contact: string;
   viewOrder: string;
@@ -179,6 +181,7 @@ const EN: MessageCopy = {
   paymentNotCompleted: "Payment not completed",
   deliveryAddress: "Delivery address",
   payNow: (amount) => `Pay ${amount} now`,
+  nowAndLater: (now, later, at) => `${now} now, ${later} ${{ delivery: "on delivery", pickup: "at pickup", service: "on service" }[at]}`,
   contact: "Contact",
   viewOrder: "View your order",
   trackOrder: "Track your order",
@@ -318,6 +321,7 @@ const BN: MessageCopy = {
   paymentNotCompleted: "পেমেন্ট সম্পন্ন হয়নি",
   deliveryAddress: "ডেলিভারি ঠিকানা",
   payNow: (amount) => `এখনই ${amount} পরিশোধ করুন`,
+  nowAndLater: (now, later, at) => `এখন ${now}, ${{ delivery: "ডেলিভারির সময়", pickup: "সংগ্রহের সময়", service: "সেবার সময়" }[at]} ${later}`,
   contact: "যোগাযোগ",
   viewOrder: "আপনার অর্ডার দেখুন",
   trackOrder: "অর্ডার ট্র্যাক করুন",

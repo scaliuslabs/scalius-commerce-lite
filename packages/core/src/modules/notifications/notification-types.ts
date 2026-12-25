@@ -137,7 +137,7 @@ export const ORDER_NOTIFICATION_LABELS: Record<OrderNotificationType, string> = 
     refund_failed: "Refund Failed",
     order_refunded: "Order Refunded",
     order_partially_refunded: "Partial Refund",
-    payment_balance_paid: "Balance Paid",
+    payment_balance_paid: "Payment Received",
     support_request_submitted: "Support Request Submitted",
     support_request_status_updated: "Support Request Updated",
 };

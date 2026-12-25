@@ -55,6 +55,7 @@ export {
   isPayLinkToken,
   issuePayLink,
   readPayLink,
-  activePayLinks,
+  payLinksOf,
+  allowPayLinks,
   turnOffPayLinks,
 } from "../order-kernel";

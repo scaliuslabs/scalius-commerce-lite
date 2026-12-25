@@ -1,7 +1,7 @@
 import { eq } from "drizzle-orm";
 import type { Database } from "@scalius/database/client";
 import { OrderStatus, PaymentPlanStatus, PaymentStatus, paymentPlans } from "@scalius/database/schema";
-import { checkoutDocument } from "@scalius/core/modules/settings";
+import { checkoutDocument, currencyDocument } from "@scalius/core/modules/settings";
 import { checkoutFlowInCurrency, orderDue } from "@scalius/core/modules/checkout";
 import { getUnpayableOrderReason, type PayableOrderState } from "@scalius/core/modules/payments";
 import {
@@ -182,6 +182,26 @@ async function paymentOwed(
     }
   }
   return { owed: { paymentType: "full", chargeAmount: present(orderTotalMinor), chargeAmountMinor: orderTotalMinor }, planned: false };
+}
+
+export async function loadCurrentCurrencyCode(db: Database): Promise<string> {
+  const stored = await currencyDocument.readDetailed(db);
+  const code = stored.stored ? normalizeSupportedCurrencyCode(stored.value.currencyCode) : null;
+  if (!code) {
+    throw new ValidationError(
+      "Current store currency settings are incomplete. Save the currency settings before applying them to an order payment.",
+    );
+  }
+  return code;
+}
+
+/**
+ * What a message asks the buyer for: what the payment page asks now
+ * (`paymentOwed`), and what is left for the order's cash after it.
+ */
+export async function orderAsksFor(db: Database, order: PaymentSessionOrder): Promise<{ nowMinor: number; laterMinor: number }> {
+  const { owed } = await paymentOwed(db, order, resolveOrderCurrencySnapshot(order), () => checkoutDocument.read(db), () => loadCurrentCurrencyCode(db));
+  return { nowMinor: owed.chargeAmountMinor, laterMinor: owed.paymentType === "deposit" ? owed.balanceDueMinor : 0 };
 }
 
 /**

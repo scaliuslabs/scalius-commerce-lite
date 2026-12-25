@@ -38,7 +38,16 @@ export async function createPayStore(db: Database, env: Env, ctx: ExecutionConte
   const gateways = { [METHOD_A]: createFakeGateway(METHOD_A), [METHOD_B]: createFakeGateway(METHOD_B) };
   // A session's reference names it at its provider: unique over the whole store, as a provider's is.
   let sessions = 0;
+  /** The holds each provider let go, by reference; `refusing` ones it does not. */
+  const holds = { released: [] as string[], refusing: false };
   for (const [id, { gateway, state }] of Object.entries(gateways)) {
+    Object.assign(gateway, { capabilities: ["manualCapture"] });
+    gateway.capture = async () => { throw new Error("not used"); };
+    gateway.void = async ({ providerRef }) => {
+      if (holds.refusing) return { status: "declined", reason: "The hold cannot be released" };
+      holds.released.push(providerRef);
+      return { status: "voided" };
+    };
     const refs = new Map<string, string>();
     gateway.createSession = async (input) => {
       state.sessions.push(input);
@@ -67,7 +76,7 @@ export async function createPayStore(db: Database, env: Env, ctx: ExecutionConte
   }, env, ctx);
 
   return {
-    app, gateways, providers,
+    app, gateways, providers, holds,
     /** A cash order of `quantity` cases (500 taka each, 60 delivery), and the buyer's proof for it. */
     async order(quantity = 1): Promise<{ id: string; proof: string }> {
       const { id } = await createOrder(db, createOrderSchema.parse({
@@ -96,8 +105,8 @@ export async function createPayStore(db: Database, env: Env, ctx: ExecutionConte
     cancel: (orderId: string) => updateOrderStatus(db, orderId, "cancelled"),
     send: (orderId: string) => recordOrderFulfilment(db, orderId, { kind: "ship", requestKey: crypto.randomUUID() }, { type: "admin", id: STAFF }),
     /** The provider's word on a session, as its webhook, applied. */
-    async say(method: string, ref: string, orderId: string, event: { kind: "confirmed"; amountMinor: number } | { kind: "failed" | "processing" }, eventId = `evt_${event.kind}_${ref}`) {
-      const paid = event.kind === "confirmed" ? { amountMinor: event.amountMinor, currency: "BDT", paymentType: "full" as const, secondaryRef: `txn_${ref}` } : {};
+    async say(method: string, ref: string, orderId: string, event: { kind: "confirmed" | "authorized"; amountMinor: number } | { kind: "failed" | "processing" }, eventId = `evt_${event.kind}_${ref}`) {
+      const paid = "amountMinor" in event ? { amountMinor: event.amountMinor, currency: "BDT", paymentType: "full" as const, secondaryRef: `txn_${ref}` } : {};
       const body = { eventType: `payment.${event.kind}`, eventId, orderId, providerRef: ref, kind: event.kind, ...paid } as PaymentEvent;
       const response = await post(`/webhooks/${method}`, body, { "x-fake-signature": "live_key" });
       await settleTestBackground();

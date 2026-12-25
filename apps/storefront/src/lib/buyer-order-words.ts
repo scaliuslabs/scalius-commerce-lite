@@ -44,6 +44,7 @@ export function buyerPaymentRefusalText(refusal: PaymentRecoveryRefusal | null |
 
 const REFUSAL_KIND: Record<PaymentRecoveryRefusal, BuyerApiErrorKind | null> = {
   not_payable: null,
+  payment_held: "paymentHeld",
   no_online_method: "paymentMethodNotAccepted",
   checkout_expired: "checkoutExpired",
   payment_attempts_exhausted: "paymentAttemptsExhausted",

@@ -97,8 +97,8 @@ export const NOTIFICATION_DEFAULT_COPY: Record<MessageLanguage, { greeting: stri
       },
       payment_balance_paid: {
         subject: "Payment received for order {{order_number}}",
-        message: "We've received the remaining payment for this order.",
-        sms: "we received the remaining payment for order {{order_number}}. Your order is now fully paid.",
+        message: "We received your payment of {{payment_amount}}.\nLeft to pay: {{balance_due}}",
+        sms: "we received your payment of {{payment_amount}} for order {{order_number}}.\nLeft to pay: {{balance_due}}",
       },
       support_request_submitted: {
         subject: "We received your {{support_request}} for order {{order_number}}",
@@ -227,8 +227,8 @@ export const NOTIFICATION_DEFAULT_COPY: Record<MessageLanguage, { greeting: stri
       },
       payment_balance_paid: {
         subject: "অর্ডার {{order_number}}-এর পেমেন্ট পেয়েছি",
-        message: "এই অর্ডারের বাকি টাকা আমরা পেয়েছি।",
-        sms: "অর্ডার {{order_number}}-এর বাকি টাকা আমরা পেয়েছি। এখন পুরো টাকা পরিশোধ হয়েছে।",
+        message: "আপনার দেওয়া {{payment_amount}} আমরা পেয়েছি।\nবাকি আছে: {{balance_due}}",
+        sms: "অর্ডার {{order_number}}-এর {{payment_amount}} আমরা পেয়েছি।\nবাকি আছে: {{balance_due}}",
       },
       support_request_submitted: {
         subject: "অর্ডার {{order_number}}-এর {{support_request}} আমরা পেয়েছি",
@@ -267,7 +267,7 @@ export const NOTIFICATION_DEFAULT_COPY: Record<MessageLanguage, { greeting: stri
       },
       payment_request: {
         subject: "অর্ডার {{order_number}}-এর টাকা পরিশোধ করুন",
-        message: "আপনার অর্ডারের টাকা এখন অনলাইনে পরিশোধ করতে পারবেন।\nবাকি: {{amount_due}}\nএখানে পরিশোধ করুন: {{payment_link}}\nলিংকটি শুধু এই অর্ডারের জন্য। যিনি আপনার হয়ে টাকা দেবেন, শুধু তাঁকেই দিন।",
+        message: "আপনার অর্ডারের টাকা এখন অনলাইনে পরিশোধ করতে পারবেন।\nদিতে হবে: {{amount_due}}\nএখানে পরিশোধ করুন: {{payment_link}}\nলিংকটি শুধু এই অর্ডারের জন্য। যিনি আপনার হয়ে টাকা দেবেন, শুধু তাঁকেই দিন।",
         sms: "{{store_name}}-এর অর্ডার {{order_number}}-এর {{amount_due}} পরিশোধ করুন: {{payment_link}}",
       },
     },

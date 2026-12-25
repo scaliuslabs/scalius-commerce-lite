@@ -68,7 +68,7 @@ Courier status checks (`POST /{id}/shipments/{shipmentId}/refresh`) live in the 
 
 | Action | Allowed when | Effect |
 |--------|--------------|--------|
-| `collected` | order `shipped` or `delivered` (`confirmed` when nothing ships) | Records the cash (`prepareCODCollection()`), moves the order to `delivered`, takes its stock and marks provider-less parcels delivered, in one batch: all of it or none. An existing record is a retry signal, except on an already delivered order (conflict). |
+| `collected` | order `shipped`, `delivered` or `completed` (`confirmed` when nothing ships) | Records all the cash the rider brought (`prepareCODCollection()`): what the order owed pays it, the rest is money to return. Moves the order to `delivered` (a completed one stays so), takes its stock and marks provider-less parcels delivered, in one batch: all of it or none. An existing record is a retry signal, except on an already delivered order (conflict). |
 | `failed` | order `shipped`, or `confirmed` with a part-sent order | Records the attempt (`not_home`, `refused`, `no_cash`, `wrong_address`, `other`) and fails every own-courier parcel still out. |
 | `returned` | order `shipped` or `delivered` | Creates and approves a return of every sent unit (`cod_return_to_sender`), marks COD returned and moves the order to `returned`. Stock comes back with the return receipt. |
 

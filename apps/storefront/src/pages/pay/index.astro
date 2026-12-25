@@ -154,9 +154,9 @@ const row = "flex justify-between gap-4";
           <div class="mt-5 flex flex-wrap gap-3">
             {canRetry && orderId && <a href={serverPagePath(`/pay?orderId=${encodeURIComponent(orderId)}`)} class={quietButton}>{words.tryAgain}</a>}
             {message === "checkout_expired" && <a href={serverPagePath("/")} class={quietButton}>{words.shop}</a>}
-            {(needsOrder || message === "paid") && <a href={serverPagePath("/track-order")} class={quietButton}>{needsOrder ? words.trackOrder : words.viewOrder}</a>}
+            {(needsOrder || message === "paid" || message === "held") && <a href={serverPagePath("/track-order")} class={quietButton}>{needsOrder ? words.trackOrder : words.viewOrder}</a>}
           </div>
-          {message !== "paid" && message !== "checking" && <StoreContact layoutData={layoutData} label={copy.storeContactLabelText} class="mt-4 text-sm text-muted-foreground" />}
+          {message !== "paid" && message !== "held" && message !== "checking" && <StoreContact layoutData={layoutData} label={copy.storeContactLabelText} class="mt-4 text-sm text-muted-foreground" />}
         </div>
       )}
 

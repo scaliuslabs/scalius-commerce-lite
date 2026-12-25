@@ -1,12 +1,11 @@
 // src/modules/payments/process-payment.ts
 // Applies provider-authenticated payment events to orders, for every gateway.
 
-import { orderEventData } from "../../utils/agent-attribution";
 import { gatewayPaymentKind } from "@scalius/shared/order-payment-methods";
 import { and, desc, eq, inArray, isNull, ne, notInArray, sql, type SQL } from "drizzle-orm";
 import {
+  notificationOutbox,
   orders,
-  orderEvents,
   orderPayments,
   paymentPlans,
   paymentSessionAttempts,
@@ -58,20 +57,20 @@ import {
   PAYMENT_BLOCKED_ORDER_STATUSES,
   PAYMENT_BLOCKED_PAYMENT_STATUSES,
 } from "./payable-order";
+import { heldPaymentIdSql, latePaymentEventStatement, letHoldGoStatements } from "./held-payment";
 import { latePaymentOf, setAsideRowSql, withLateMark } from "./late-mark";
 import { deriveOrderPaymentState, ledgerTotalsCondition, paymentLedgerTotalsSql, withReceived } from "./payment-state";
-import { sessionNamedBy, sessionTransition } from "./session-lifecycle";
+import { requestSessionCancelStatement, sessionNamedBy, sessionTransition } from "./session-lifecycle";
 import { paymentSettlement, presentedSettlement } from "@scalius/shared/money-chain";
 import { assertOrderPaymentCurrency, resolveOrderCurrencySnapshot } from "./order-currency";
 import {
-  buildOrderBalancePaidNotificationDedupeKey,
   buildOrderCreatedNotificationDedupeKey,
   buildOrderNotificationOutboxInsertOnce,
-  orderBalancePaidNotificationOutboxId,
+  buildOrderPaymentReceivedNotificationDedupeKey,
   orderCreatedNotificationOutboxId,
+  orderPaymentReceivedNotificationOutboxId,
 } from "../notifications";
 import { fromMinor } from "@scalius/shared/money";
-import { sha256Hex } from "@scalius/shared/hash";
 
 const PAYMENT_CONFIRMATION_MAX_CAS_ATTEMPTS = 3;
 const PAYMENT_FAILURE_SHIPMENT_CLAIM_GUARD = "PAYMENT_FAILURE_SHIPMENT_CLAIM";
@@ -83,23 +82,30 @@ function isPaymentType(value: unknown): value is PaymentType {
 }
 
 /**
- * The customer message a landed payment announces: a balance's
- * `payment_balance_paid`, otherwise `order_created` (one per order, so a
- * checkout that already wrote it keeps its row). Its id is fixed by the
- * order, so a retried event sends the same row without reading it back.
+ * The customer message a landed payment announces: the order itself when the
+ * payment places it, otherwise the payment and what is left to pay. Its id is
+ * fixed by the order or the payment, so a retried event sends the same row
+ * without reading it back.
  */
-function landedPaymentNotification(orderId: string, paymentType: PaymentType) {
-  return paymentType === "balance"
+function landedPaymentNotification(orderId: string, paymentId: string, placed: boolean) {
+  return placed
     ? {
-      id: orderBalancePaidNotificationOutboxId(orderId),
-      dedupeKey: buildOrderBalancePaidNotificationDedupeKey(orderId),
-      notificationType: "payment_balance_paid" as const,
-    }
-    : {
       id: orderCreatedNotificationOutboxId(orderId),
       dedupeKey: buildOrderCreatedNotificationDedupeKey(orderId),
       notificationType: "order_created" as const,
+    }
+    : {
+      id: orderPaymentReceivedNotificationOutboxId(paymentId),
+      dedupeKey: buildOrderPaymentReceivedNotificationDedupeKey(paymentId),
+      notificationType: "payment_balance_paid" as const,
     };
+}
+
+/** The message a landed payment's batch wrote, for a replay to send: null once it was swept. */
+async function landedPaymentMessage(db: Database, orderId: string, paymentId: string): Promise<{ notificationOutboxId?: string }> {
+  const received = landedPaymentNotification(orderId, paymentId, false).id;
+  const wrote = await db.select({ id: notificationOutbox.id }).from(notificationOutbox).where(eq(notificationOutbox.id, received)).get();
+  return { notificationOutboxId: wrote?.id ?? orderCreatedNotificationOutboxId(orderId) };
 }
 
 function inferFailedPaymentType(input: {
@@ -331,28 +337,8 @@ async function landedPaymentReplay(db: Database, orderId: string, paymentId: str
   return {
     success: true,
     alreadyProcessed: true,
-    ...(isPaymentType(row.paymentType) ? { notificationOutboxId: landedPaymentNotification(orderId, row.paymentType).id } : {}),
+    ...await landedPaymentMessage(db, orderId, paymentId),
   };
-}
-
-/**
- * The order's `late_payment` timeline line for one payment: `automatic` when
- * it is recorded, `failed` when its refund could not be made. One id per
- * payment and outcome, so a retry adds nothing.
- */
-export async function latePaymentEventStatement(
-  db: Database,
-  input: { orderId: string; paymentId: string; refund: "automatic" | "failed" | "by_hand"; data: Record<string, unknown> },
-): Promise<{ statement: SQLiteBatchItem }> {
-  const id = `oev_k${(await sha256Hex(`order-event\0${input.orderId}\0late_payment\0${input.paymentId}:${input.refund}`)).slice(0, 32)}`;
-  // Wrapped: a query builder handed through a promise would run on its own.
-  return { statement: db.insert(orderEvents).values({
-    id,
-    orderId: input.orderId,
-    kind: "late_payment",
-    data: orderEventData({ ...input.data, refund: input.refund }),
-    createdAt: sql`unixepoch()`,
-  }).onConflictDoNothing() as unknown as SQLiteBatchItem };
 }
 
 /**
@@ -610,9 +596,7 @@ export async function processPaymentConfirmed(
         return {
           success: true,
           alreadyProcessed: true,
-          ...(isPaymentType(existing.paymentType)
-            ? { notificationOutboxId: landedPaymentNotification(params.orderId, existing.paymentType).id }
-            : {}),
+          ...await landedPaymentMessage(db, params.orderId, existing.id),
         };
       }
       paymentId = existing.id;
@@ -637,6 +621,7 @@ export async function processPaymentConfirmed(
         paymentTermsDays: orders.paymentTermsDays,
         // The payment ledger, read with the row its CAS pins.
         ...paymentLedgerTotalsSql(params.orderId),
+        heldPaymentId: heldPaymentIdSql(params.orderId),
       })
       .from(orders)
       .where(eq(orders.id, params.orderId))
@@ -736,6 +721,7 @@ export async function processPaymentConfirmed(
             currencyDecimalPlaces: orders.currencyDecimalPlaces,
             paymentTermsDays: orders.paymentTermsDays,
             ...paymentLedgerTotalsSql(params.orderId),
+            heldPaymentId: heldPaymentIdSql(params.orderId),
           })
           .from(orders)
           .where(eq(orders.id, params.orderId))
@@ -866,14 +852,18 @@ export async function processPaymentConfirmed(
 
       // The buyer's message, committed with the money: a retry after this
       // batch (alreadyProcessed) sends the same row instead of losing it.
-      const message = landedPaymentNotification(params.orderId, paymentType);
+      const placed = order.status === OrderStatus.INCOMPLETE;
+      const message = landedPaymentNotification(params.orderId, paymentId, placed);
       batchStatements.push(buildOrderNotificationOutboxInsertOnce(db, {
         ...message,
         orderId: params.orderId,
-        source: paymentType === "balance" ? `payment-${params.provider}-balance-paid` : `payment-${params.provider}-confirmed`,
-        data: paymentType === "balance"
-          ? { amount: fromMinor(incomingAmountMinor, currency.decimalPlaces), gateway: params.provider }
-          : undefined,
+        source: `payment-${params.provider}-confirmed`,
+        data: placed ? undefined : { amount: fromMinor(incomingAmountMinor, currency.decimalPlaces), gateway: params.provider },
+      }));
+
+      // A card held for the order has nothing left to pay.
+      batchStatements.push(...await letHoldGoStatements(db, {
+        orderId: params.orderId, heldPaymentId: order.heldPaymentId, landing: paymentId, reason: "The order was paid another way",
       }));
 
       // Off-session commands waiting for this payment end with it.
@@ -1204,7 +1194,9 @@ export async function releaseAuthorization(
   if (row.orderId !== input.orderId) return false;
   const [released] = await safeBatch(db, [
     // Only the authorization is released here: a pending charge is not.
-    paymentMove(db, "cancelled", and(eq(orderPayments.id, row.id), eq(orderPayments.status, PaymentRecordStatus.AUTHORIZED)))
+    paymentMove(db, "cancelled", and(eq(orderPayments.id, row.id), eq(orderPayments.status, PaymentRecordStatus.AUTHORIZED)), {
+      metadata: sql`json_remove(${orderPayments.metadata}, '$.latePayment.refund')`,
+    })
       .returning({ id: orderPayments.id }),
     db.update(orders)
       .set({ version: sql`${orders.version} + 1`, updatedAt: sql`unixepoch()` })
@@ -1260,6 +1252,10 @@ async function landLateHold(
         }),
       db.update(orders).set({ version: sql`${orders.version} + 1`, updatedAt: sql`unixepoch()` }).where(eq(orders.id, params.orderId)),
       line,
+      // The buyer is done on the page that took it: the hold itself is what is let go.
+      sessionTransition(db, "provider_confirmed", sessionNamedBy({
+        orderId: params.orderId, provider: params.provider, providerRef: params.providerRef, correlationId: params.correlationId,
+      })),
       // A manual-capture charge waiting for this authorization ends with it.
       buildSettlePendingCommands(db, {
         orderId: params.orderId,
@@ -1281,9 +1277,9 @@ async function landLateHold(
 /**
  * Apply a provider-authorized payment: money held at the provider, not
  * captured. The row is recorded `authorized` (it counts as nothing paid; the
- * ledger counts `succeeded` only), the order switches to the provider and,
- * when it was an open checkout (`incomplete`), is placed (`pending`), in one
- * batch under the order's version. One authorization per order at a time.
+ * ledger counts `succeeded` only) and an open checkout (`incomplete`)
+ * switches to the provider and is placed (`pending`), in one batch under the
+ * order's version. A placed order keeps its method: nothing was paid. One authorization per order at a time.
  * A capture later applies the provider's confirmed event through
  * `processPaymentConfirmed`, which promotes this row (same provider
  * reference); a void or the provider's expiry marks it `cancelled`.
@@ -1427,8 +1423,10 @@ export async function processPaymentAuthorized(
       orderStillIs(db, claim),
       db.update(orders).set({
         status: newStatus,
-        paymentMethod: params.provider,
-        ...(order.paymentMethod !== params.provider ? { paymentKind: gatewayPaymentKind(params.provider) } : {}),
+        // A placed order keeps its method until money arrives.
+        ...(order.status === OrderStatus.INCOMPLETE && order.paymentMethod !== params.provider
+          ? { paymentMethod: params.provider, paymentKind: gatewayPaymentKind(params.provider) }
+          : {}),
         version: order.version + 1,
         updatedAt: sql`unixepoch()`,
       }).where(claim),
@@ -1485,6 +1483,13 @@ export async function processPaymentAuthorized(
         source: `payment-${params.provider}-authorized`,
       }));
     }
+    // The buyer is done on the page that took the hold, and any other page of the order closes: it asks for no second payment.
+    statements.push(
+      sessionTransition(db, "provider_confirmed", sessionNamedBy({
+        orderId: params.orderId, provider: params.provider, providerRef: params.providerRef, correlationId: params.correlationId,
+      })) as SQLiteBatchItem,
+      requestSessionCancelStatement(db, params.orderId, sql`1 = 1`) as unknown as SQLiteBatchItem,
+    );
     // A manual-capture charge waiting for this authorization ends with it.
     statements.push(buildSettlePendingCommands(db, {
       orderId: params.orderId,

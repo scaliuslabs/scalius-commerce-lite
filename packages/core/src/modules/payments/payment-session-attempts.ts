@@ -310,6 +310,8 @@ export async function claimPaymentSessionAttempt<TResponse>(
   const latest = await selectPaymentSessionAttemptByKey(db, input.attemptKey);
   const now = latest && standingAttempt<TResponse>(latest);
   if (now) return now;
+  // Its page was closed after its slot was chosen (another tab opened a page by another method): the next try takes the next slot.
+  if (latest) throw new PaymentClaimLostError();
   throw new ServiceUnavailableError("Payment session attempt state is unavailable. Please try again.");
 }
 

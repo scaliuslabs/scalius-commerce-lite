@@ -20,7 +20,7 @@ import { createOrderNotificationOutboxInsertValues } from "../notifications";
 import { paymentProvidersFor, type PaymentProvidersSource } from "./gateways/registry";
 import { heldUntilOf, latePaymentOf, withLateMark, type LatePaymentMark } from "./late-mark";
 import { DISPUTE_FUNDS_WITHDRAWN } from "./payment-state";
-import { latePaymentEventStatement } from "./process-payment";
+import { dueHoldReleases, latePaymentEventStatement } from "./held-payment";
 import { processRefund, refundNotificationOutboxId, refundRequestAttemptKeyPrefix, type RefundResult } from "./refund-service";
 import { voidAuthorizedPayment, type AuthorizationCommandInput } from "./saved-method-charges";
 
@@ -290,4 +290,29 @@ export async function releaseLateHold(
     if (deps.lastAttempt) return manual(error instanceof Error ? error.message : "The hold could not be released");
     throw error;
   }
+}
+
+/** How long the drain asks a provider to release a hold before staff are asked instead. */
+const RELEASE_GIVES_UP_SECONDS = 3 * 60 * 60;
+
+/** The tick's part: each marked hold nobody has released yet is let go at its provider. */
+export async function releaseDueHolds(
+  db: Database,
+  deps: Omit<AuthorizationCommandInput, "paymentId" | "actor">,
+  limit: number,
+): Promise<{ scanned: number; released: number }> {
+  const due = await dueHoldReleases(db, Math.max(1, Math.min(limit, 100))).all();
+  let released = 0;
+  for (const hold of due) {
+    try {
+      const outcome = await releaseLateHold(db, { orderId: hold.orderId, paymentId: hold.id }, {
+        ...deps,
+        lastAttempt: Math.floor(Date.now() / 1000) - hold.markedAt > RELEASE_GIVES_UP_SECONDS,
+      });
+      if (outcome.status === "released") released += 1;
+    } catch (error: unknown) {
+      console.warn("[payments] A held payment could not be released; a later tick retries:", error instanceof Error ? error.name : "error");
+    }
+  }
+  return { scanned: due.length, released };
 }

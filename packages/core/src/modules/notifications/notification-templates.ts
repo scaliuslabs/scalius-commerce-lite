@@ -52,6 +52,9 @@ export const NOTIFICATION_VARIABLES = [
   "gift_card_recipient",
   // Where the buyer reads a staff reply (their account inbox, or the order's tracking page).
   "conversation_link",
+  // What a payment brought and what is left to pay after it.
+  "payment_amount",
+  "balance_due",
   // What an order owes and its private payment link.
   "amount_due",
   "payment_link",
@@ -100,6 +103,7 @@ export function variablesForEvent(event: TemplatedNotificationType): readonly No
   if (event === "order_refunded" || event === "order_partially_refunded" || event === "refund_processing" || event === "refund_failed") {
     return [...ORDER_VARIABLES, "refund_amount"];
   }
+  if (event === "payment_balance_paid") return [...ORDER_VARIABLES, "payment_amount", "balance_due"];
   if (event === "support_request_submitted") return [...ORDER_VARIABLES, "support_request"];
   if (event === "support_request_status_updated") {
     return [...ORDER_VARIABLES, "support_request", "support_status"];
@@ -580,6 +584,8 @@ export function sampleVariables(storeName: string, language: MessageLanguage): N
     gift_card_sender: "Karim",
     gift_card_link: "https://example.com/",
     conversation_link: "https://example.com/account/inbox",
+    payment_amount: money(1250),
+    balance_due: "",
     amount_due: money(1250),
     payment_link: "https://example.com/pay/sample",
   };

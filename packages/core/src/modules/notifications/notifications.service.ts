@@ -868,7 +868,9 @@ export async function sendOrderNotificationEmail(
         const composeEmail = async () => {
             const facts = await context();
             // The email that offers paying carries a fresh link: only its hash is ever stored.
-            const payLink = facts.payable && facts.facts.origin ? `${facts.facts.origin}${(await issuePayLink(db, { orderId })).path}` : null;
+            // None while staff have the order's links turned off.
+            const link = facts.payable && facts.facts.origin ? await issuePayLink(db, { orderId, for: "message" }) : null;
+            const payLink = link ? `${facts.facts.origin}${link.path}` : null;
             return composeOrderEmail(facts, (await templates()).email[type], payLink);
         };
 

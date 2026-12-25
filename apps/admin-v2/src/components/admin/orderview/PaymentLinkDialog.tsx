@@ -112,6 +112,7 @@ export function PaymentLinkDialog({ open, onClose, orderId }: { open: boolean; o
               ) : <p className="text-muted-foreground">{t("copyHelp")}</p>}
             </>
           ) : null}
+          {link?.payable && link.off ? <p className="text-muted-foreground">{t("off")}</p> : null}
           {link && link.activeLinks > 0 ? (
             <div className="flex items-center justify-between gap-4 border-t pt-4">
               <p className="text-muted-foreground">{t("active", { count: link.activeLinks, date: formatOrderDate(link.expiresAt) ?? "" })}</p>

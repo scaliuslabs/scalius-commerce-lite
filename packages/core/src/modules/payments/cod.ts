@@ -31,12 +31,16 @@ import { chargeKind } from "@scalius/shared/payment-record-state";
 import { presentedSettlement } from "@scalius/shared/money-chain";
 import { assertMinorAmount, fromMinor, isIncrementMultipleMinor, priceIncrementMessage } from "@scalius/shared/money";
 import { deriveOrderPaymentState, ledgerTotalsCondition, paymentLedgerTotalsSql, withReceived } from "./payment-state";
-import { closedOrderPaymentReason, PAYMENT_BLOCKED_ORDER_STATUSES } from "./payable-order";
+import { heldPaymentIdSql, latePaymentEventStatement, letHoldGoStatements } from "./held-payment";
+import { withLateMark } from "./late-mark";
+import { closedOrderPaymentReason, countsLateMoney, PAYMENT_BLOCKED_ORDER_STATUSES } from "./payable-order";
 import { requestSessionCancelStatement } from "./session-lifecycle";
 import { assertOrderPaymentCurrency, resolveOrderCurrencySnapshot } from "./order-currency";
 import { formatAmount, moneyLocale } from "@scalius/shared/money-format";
 
 interface CodCollectionOrderSnapshot {
+  status?: string;
+  paymentStatus?: string;
   totalAmountMinor: number;
   paidAmountMinor: number;
   balanceDueMinor: number;
@@ -46,7 +50,12 @@ interface CodCollectionOrderSnapshot {
 
 interface NormalizedCodCollection {
   collectedBy: string;
+  /** All the cash that was handed over. */
   collectedAmountMinor: number;
+  /** What of it pays the order: its balance. */
+  paysMinor: number;
+  /** What is above the balance: recorded, and to be given back by hand. */
+  aboveMinor: number;
 }
 
 const COD_COLLECTION_BATCH_GUARD = "cod_collection_state_changed";
@@ -54,6 +63,11 @@ type SQLiteBatchItem = BatchItem<"sqlite">;
 
 function codCollectionPaymentId(orderId: string): string {
   return `cod_collection:${orderId}`;
+}
+
+/** The cash above what the order owed, a payment of its own: it goes back to the buyer. */
+function codAbovePaymentId(orderId: string): string {
+  return `cod_above:${orderId}`;
 }
 
 function assertPositiveMinor(amountMinor: number): void {
@@ -88,6 +102,11 @@ export function onCashOnDeliveryIncrementMinor(amountMinor: number, currency: { 
   return amountMinor;
 }
 
+/**
+ * Who has the cash and how much: at least what the order still owes. Money a
+ * rider brings is money the store has, so an order paid online meanwhile, or
+ * cash above the balance, is recorded all the same and goes back.
+ */
 export function validateCODCollectionDetails(
   order: CodCollectionOrderSnapshot,
   params: Pick<RecordCODCollectionParams, "collectedBy" | "collectedAmountMinor">,
@@ -104,11 +123,11 @@ export function validateCODCollectionDetails(
 
   assertPositiveMinor(params.collectedAmountMinor);
 
-  const expectedAmountMinor = Math.max(0, order.totalAmountMinor - order.paidAmountMinor);
-  if (expectedAmountMinor <= 0) {
-    throw new ValidationError("This order has no outstanding COD balance to collect.");
-  }
-  if (params.collectedAmountMinor !== expectedAmountMinor) {
+  // An order given money back owes nothing more, whatever it keeps.
+  const expectedAmountMinor = order.paymentStatus && closedOrderPaymentReason({ status: order.status ?? "", paymentStatus: order.paymentStatus })
+    ? 0
+    : Math.max(0, order.totalAmountMinor - order.paidAmountMinor);
+  if (params.collectedAmountMinor < expectedAmountMinor) {
     const expectedAmount = fromMinor(expectedAmountMinor, currency.decimalPlaces);
     throw new ValidationError(
       `Record the full cash balance of ${formatOrderMoney(expectedAmountMinor, currency)}.`,
@@ -116,7 +135,12 @@ export function validateCODCollectionDetails(
     );
   }
 
-  return { collectedBy, collectedAmountMinor: params.collectedAmountMinor };
+  return {
+    collectedBy,
+    collectedAmountMinor: params.collectedAmountMinor,
+    paysMinor: expectedAmountMinor,
+    aboveMinor: params.collectedAmountMinor - expectedAmountMinor,
+  };
 }
 
 /**
@@ -181,6 +205,7 @@ export async function prepareCODCollection(
       paymentTermsDays: orders.paymentTermsDays,
       // The payment ledger, read with the row the write's CAS pins.
       ...paymentLedgerTotalsSql(params.orderId),
+      heldPaymentId: heldPaymentIdSql(params.orderId),
     })
     .from(orders)
     .where(eq(orders.id, params.orderId))
@@ -189,10 +214,8 @@ export async function prepareCODCollection(
   if (!order) {
     throw new NotFoundError(`Order ${params.orderId} not found`);
   }
-  // Cash is never recorded as paid on an order that was cancelled,
-  // returned or refunded: the money owed there is closed.
-  const closedReason = closedOrderPaymentReason(order);
-  if (closedReason) throw new ValidationError(closedReason);
+  // A cancelled, returned or refunded order takes no cash at the door.
+  if ((PAYMENT_BLOCKED_ORDER_STATUSES as readonly string[]).includes(order.status)) throw new ValidationError(closedOrderPaymentReason(order)!);
   const currency = resolveOrderCurrencySnapshot(order);
   const paymentPlan = await db
     .select({
@@ -204,14 +227,13 @@ export async function prepareCODCollection(
     .where(eq(paymentPlans.orderId, params.orderId))
     .get();
 
-  // A successful COD row is the durable idempotency claim for both a full
-  // COD order and the cash balance of an advance-payment plan.
-  const existingPayment = await db
+  // The collection's rows (what paid the order, and what was above it) are
+  // the durable idempotency claim, for a full cash order and for the cash
+  // balance of an advance-payment plan.
+  const existingPayments = await db
     .select({
-      id: orderPayments.id,
       amountMinor: orderPayments.amountMinor,
       currency: orderPayments.currency,
-      paymentType: orderPayments.paymentType,
       codCollectedBy: orderPayments.codCollectedBy,
     })
     .from(orderPayments)
@@ -222,7 +244,7 @@ export async function prepareCODCollection(
         eq(orderPayments.status, PaymentRecordStatus.SUCCEEDED),
       ),
     )
-    .get();
+    .all();
   const tracking = await db
     .select({
       id: codTracking.id,
@@ -234,13 +256,14 @@ export async function prepareCODCollection(
     .where(eq(codTracking.orderId, params.orderId))
     .get();
 
-  if (existingPayment) {
-    assertOrderPaymentCurrency(existingPayment.currency, currency, "Existing COD payment");
+  if (existingPayments.length > 0) {
+    for (const payment of existingPayments) assertOrderPaymentCurrency(payment.currency, currency, "Existing COD payment");
     const collectedAmountMinor = params.collectedAmountMinor;
     assertPositiveMinor(collectedAmountMinor);
-    if (existingPayment.amountMinor !== collectedAmountMinor) {
+    const recordedMinor = existingPayments.reduce((sum, payment) => sum + payment.amountMinor, 0);
+    if (recordedMinor !== collectedAmountMinor) {
       throw new ValidationError("COD collection was already recorded with a different amount.", {
-        recordedAmount: fromMinor(existingPayment.amountMinor, currency.decimalPlaces),
+        recordedAmount: fromMinor(recordedMinor, currency.decimalPlaces),
         collectedAmount: fromMinor(collectedAmountMinor, currency.decimalPlaces),
       });
     }
@@ -250,17 +273,11 @@ export async function prepareCODCollection(
     if (!collectedBy) {
       throw new ValidationError("Collector name is required for COD collection.");
     }
-    const expectedPaymentType = paymentPlan ? "balance" : "full";
     const hasCompleteEvidence =
-      existingPayment.paymentType === expectedPaymentType &&
-      existingPayment.codCollectedBy === collectedBy &&
+      existingPayments.every((payment) => payment.codCollectedBy === collectedBy) &&
       tracking?.codStatus === CodStatus.COLLECTED &&
       tracking.collectedBy === collectedBy &&
-      tracking.collectedAmountMinor === collectedAmountMinor &&
-      order.paymentStatus === PaymentStatus.PAID &&
-      order.paidAmountMinor === order.totalAmountMinor &&
-      order.balanceDueMinor === 0 &&
-      (!paymentPlan || paymentPlan.status === PaymentPlanStatus.COMPLETED);
+      tracking.collectedAmountMinor === collectedAmountMinor;
     if (!hasCompleteEvidence) {
       throw new ValidationError(
         "Cash collection evidence is incomplete or conflicts with the saved order. Review the payment before retrying.",
@@ -276,19 +293,23 @@ export async function prepareCODCollection(
   }
 
   const collection = validateCODCollectionDetails(order, params);
-  const next = deriveOrderPaymentState({
+  const { paysMinor, aboveMinor } = collection;
+  const stateAfter = (receivedMinor: number) => deriveOrderPaymentState({
     totalAmountMinor: order.totalAmountMinor,
     deferred: order.paymentTermsDays !== null,
-    ledger: withReceived(order, collection.collectedAmountMinor),
+    ledger: withReceived(order, receivedMinor),
   });
-  const isBalanceCollection = Boolean(paymentPlan);
-  if (paymentPlan) {
+  // What is above counts as received, like any money that comes late, unless the order was given money back.
+  const countsAbove = countsLateMoney({ status: order.status, paymentStatus: stateAfter(paysMinor).paymentStatus });
+  const next = stateAfter(countsAbove ? collection.collectedAmountMinor : paysMinor);
+  const isBalanceCollection = paymentPlan !== undefined && paysMinor > 0 && paymentPlan.status !== PaymentPlanStatus.COMPLETED;
+  if (isBalanceCollection) {
     if (paymentPlan.status !== PaymentPlanStatus.DEPOSIT_PAID) {
       throw new ValidationError(
         "The online deposit must be paid before collecting the cash balance on delivery.",
       );
     }
-    if (paymentPlan.balanceDueMinor !== collection.collectedAmountMinor) {
+    if (paymentPlan.balanceDueMinor !== paysMinor) {
       throw new ValidationError(
         "Cash collected must match the remaining balance in the payment plan.",
         {
@@ -297,13 +318,14 @@ export async function prepareCODCollection(
         },
       );
     }
-  } else if (order.paymentMethod !== PaymentMethod.COD) {
+  } else if (order.paymentMethod !== PaymentMethod.COD && !tracking && !paymentPlan) {
     throw new ValidationError(
       "Cash collection is available only for cash-on-delivery orders or a paid-deposit balance.",
     );
   }
 
   const paymentId = codCollectionPaymentId(params.orderId);
+  const aboveId = codAbovePaymentId(params.orderId);
   const paymentType = isBalanceCollection ? "balance" : "full";
   const claim = and(
     eq(orders.id, params.orderId),
@@ -319,12 +341,12 @@ export async function prepareCODCollection(
           SELECT 1 FROM ${paymentPlans}
           WHERE ${paymentPlans.orderId} = ${params.orderId}
             AND ${paymentPlans.status} = ${PaymentPlanStatus.DEPOSIT_PAID}
-            AND ${paymentPlans.balanceDueMinor} = ${collection.collectedAmountMinor}
+            AND ${paymentPlans.balanceDueMinor} = ${paysMinor}
         )`
       : undefined,
     // The rows the new state counts: as read, the cash not among them yet.
     ledgerTotalsCondition(params.orderId, order),
-    sql`NOT EXISTS (SELECT 1 FROM ${orderPayments} WHERE ${orderPayments.id} = ${paymentId})`,
+    sql`NOT EXISTS (SELECT 1 FROM ${orderPayments} WHERE ${orderPayments.id} IN (${paymentId}, ${aboveId}))`,
     sql`NOT EXISTS (
       SELECT 1 FROM ${codTracking}
       WHERE ${codTracking.orderId} = ${params.orderId}
@@ -332,6 +354,25 @@ export async function prepareCODCollection(
     )`,
   );
 
+  const cashRow = (id: string, amountMinor: number, kind: ReturnType<typeof chargeKind>, metadata: string | null) => db
+    .insert(orderPayments)
+    .values({
+      id,
+      orderId: params.orderId,
+      amountMinor,
+      currency: currency.code,
+      // Cash in hand is settled as collected.
+      ...presentedSettlement(amountMinor, currency.code),
+      paymentMethod: PaymentMethod.COD,
+      paymentType: kind,
+      status: PaymentRecordStatus.SUCCEEDED,
+      codCollectedBy: collection.collectedBy,
+      codCollectedAt: sql`unixepoch()`,
+      codReceiptUrl: params.receiptUrl ?? null,
+      metadata,
+      createdAt: sql`unixepoch()`,
+      updatedAt: sql`unixepoch()`,
+    });
   const statements: SQLiteBatchItem[] = [
     // The order as read, proven before anything is written. The version and
     // amounts it ends with would prove nothing: an online payment of the same
@@ -349,24 +390,21 @@ export async function prepareCODCollection(
       })
       .where(claim),
 
-    db
-      .insert(orderPayments)
-      .values({
-        id: paymentId,
+    ...(paysMinor > 0 ? [cashRow(paymentId, paysMinor, chargeKind(paymentType), null)] : []),
+    ...(aboveMinor > 0 ? [
+      cashRow(aboveId, aboveMinor, chargeKind(isBalanceCollection ? "balance" : "full"), withLateMark(null, {
+        reason: "Cash above what the order owed",
+        ...(countsAbove ? {} : { counts: "no" as const }),
+        refund: "manual",
+        asked: true,
+      })),
+      (await latePaymentEventStatement(db, {
         orderId: params.orderId,
-        amountMinor: collection.collectedAmountMinor,
-        currency: currency.code,
-        // Cash in hand is settled as collected.
-        ...presentedSettlement(collection.collectedAmountMinor, currency.code),
-        paymentMethod: PaymentMethod.COD,
-        paymentType: chargeKind(paymentType),
-        status: PaymentRecordStatus.SUCCEEDED,
-        codCollectedBy: collection.collectedBy,
-        codCollectedAt: sql`unixepoch()`,
-        codReceiptUrl: params.receiptUrl ?? null,
-        createdAt: sql`unixepoch()`,
-        updatedAt: sql`unixepoch()`,
-      }),
+        paymentId: aboveId,
+        refund: "failed",
+        data: { amount: fromMinor(aboveMinor, currency.decimalPlaces), provider: PaymentMethod.COD, cash: true },
+      })).statement,
+    ] : []),
 
     db
       .insert(codTracking)
@@ -391,7 +429,8 @@ export async function prepareCODCollection(
       )),
   ];
 
-  // The cash settles the order: a payment page the buyer left open would take the money again.
+  // The cash settles the order: a payment page the buyer left open would take the money again, and a card held for it is let go.
+  statements.push(...await letHoldGoStatements(db, { orderId: params.orderId, heldPaymentId: order.heldPaymentId, reason: "The order was paid in cash" }));
   statements.push(requestSessionCancelStatement(db, params.orderId, sql`1 = 1`) as unknown as SQLiteBatchItem);
   if (isBalanceCollection) {
     statements.push(

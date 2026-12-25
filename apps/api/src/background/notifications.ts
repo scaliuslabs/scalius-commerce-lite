@@ -263,7 +263,7 @@ async function dispatchResolvedOrderNotification(
   const extraTemplateData = claim.notificationType === "order_digital_delivered"
     ? await resolveDigitalDeliveryContent(db, env, input)
     : claim.notificationType === "payment_request"
-      ? await resolvePaymentRequestContent(db, env, claim.subjectId)
+      ? await resolvePaymentRequestContent(db, env, { ...input, outboxId: claim.outboxId })
       : await resolveReviewRequestContent(db, env, input);
   if (!extraTemplateData) return nothingToSend(db, claim, claim.subjectId);
 

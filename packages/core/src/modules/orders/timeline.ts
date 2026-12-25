@@ -61,9 +61,10 @@ export const ORDER_EVENT_KINDS = [
      */
     "late_payment",
     /**
-     * Staff sent or turned off the order's payment links (pay-links.ts).
-     * `data`: `change` (`sent`, `off`) and `via` (`copy`, `email`, `sms`);
-     * never the link.
+     * Staff sent or turned off the order's payment links (pay-links.ts), or a
+     * message with one was not sent. `data`: `change` (`sent`, `off`,
+     * `not_sent`), `via` (`copy`, `email`, `sms`) and why it was not sent,
+     * `reason` (`turned_off`, `nothing_due`, `held`); never the link.
      */
     "payment_link",
     /**

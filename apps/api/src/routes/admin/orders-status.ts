@@ -349,7 +349,7 @@ const codActionSchema = z.discriminatedUnion("action", [
         action: z.literal("collected"),
         collectedBy: z.string().trim().min(1, "Collector name is required"),
         collectedAmountMinor: minorMoney(z.number().int("Send the collected amount in whole minor units").positive("Collected amount must be greater than zero").max(MAX_MINOR_AMOUNT), "order").openapi({
-            description: "The cash collected, in minor units of the order's currency; the whole balance due.",
+            description: "All the cash the rider brought, in minor units of the order's currency: at least the balance due. What is above it, or all of it when the order was paid online meanwhile, is listed as money to return to the customer.",
         }),
         receiptUrl: z.string().trim().optional(),
     }),

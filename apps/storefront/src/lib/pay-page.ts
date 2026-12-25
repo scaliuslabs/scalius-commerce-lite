@@ -13,7 +13,7 @@ import type { PayMessage, PayNotice } from "@/lib/pay-copy";
 const VIEW_TIMEOUT_MS = 15_000;
 /** How many times the page asks again after a buyer comes back, before it says the payment is not here yet. */
 export const PAY_CHECKS = 6;
-export const PAY_LINK_TOKEN = /^pay_[A-Za-z0-9_-]{21}$/;
+const PAY_LINK_TOKEN = /^pay_[A-Za-z0-9_-]{21}$/;
 export const PAY_ORDER_ID = /^[A-Za-z0-9_-]{1,128}$/;
 
 interface PayOrder {
@@ -65,7 +65,7 @@ export async function openPayLink(request: Request, token: string): Promise<{ li
 }
 
 /** What the order owes, for one proof. A link the API does not know, and a proof it refuses, read the same. */
-export async function readPayView(request: Request, token: string, orderId: string): Promise<PayView> {
+async function readPayView(request: Request, token: string, orderId: string): Promise<PayView> {
   try {
     const response = await askPaymentView(request, { token, orderId });
     if (response.status === 404 || response.status === 400) return { link: "unknown" };
@@ -161,6 +161,7 @@ export type PayPageState =
 
 const REFUSAL_MESSAGE: Record<PaymentRefusal, PayMessage> = {
   not_payable: "closed",
+  payment_held: "held",
   no_online_method: "no_online_method",
   checkout_expired: "checkout_expired",
   payment_attempts_exhausted: "attempts",
@@ -176,6 +177,8 @@ export function payPageState(view: PayView, back: PayReturn): PayPageState {
   if (view.link !== "active") return { kind: "message", message: view.link };
   const { order, payment } = view;
   if (order.balanceDue <= 0 && order.paid > 0) return { kind: "message", message: "paid" };
+  // A card is authorized: nothing to wait for on this page, and nothing more to pay.
+  if (payment.refusal === "payment_held") return { kind: "message", message: "held" };
   // A buyer back from paying: the payment lands within seconds of it, so no second one is offered meanwhile.
   const landed = back.paymentType === "deposit" ? order.paid > 0 : order.balanceDue <= 0;
   const waiting = back.gateway !== null && !back.failed && !landed;

@@ -28,7 +28,7 @@ export interface PayCopy {
 /** A line above the payment form. */
 export type PayNotice = "failed" | "received" | "unconfirmed" | "start_failed" | "amount_changed" | "card_script";
 /** A page with no form: what happened and what to do next. */
-export type PayMessage = "paid" | "checking" | "expired" | "off" | "unknown" | "closed" | "no_online_method" | "checkout_expired" | "attempts" | "busy" | "method_unavailable" | "method_not_accepted" | "unavailable";
+export type PayMessage = "paid" | "held" | "checking" | "expired" | "off" | "unknown" | "closed" | "no_online_method" | "checkout_expired" | "attempts" | "busy" | "method_unavailable" | "method_not_accepted" | "unavailable";
 
 const COPY: Record<StorefrontLanguage, PayCopy> = {
   en: {
@@ -54,6 +54,7 @@ const COPY: Record<StorefrontLanguage, PayCopy> = {
     },
     state: {
       paid: { title: "This order is paid", body: "Thank you. There is nothing left to pay." },
+      held: { title: "Your card is authorized", body: "Nothing was charged yet, and there is nothing more to do. The store will confirm the payment." },
       checking: { title: "Checking your payment", body: "This takes a few seconds. The page updates by itself." },
       expired: { title: "This link has expired", body: "Ask the store for a new one, or open your order with its number." },
       off: { title: "This link was turned off", body: "Nothing can be paid with it. Ask the store for a new one, or open your order with its number." },
@@ -95,6 +96,7 @@ const COPY: Record<StorefrontLanguage, PayCopy> = {
     },
     state: {
       paid: { title: "এই অর্ডারের টাকা পরিশোধ হয়েছে", body: "ধন্যবাদ। আর কিছু দিতে হবে না।" },
+      held: { title: "আপনার কার্ড অনুমোদিত হয়েছে", body: "এখনো কোনো টাকা কাটা হয়নি, আপনাকে আর কিছু করতে হবে না। দোকান পেমেন্টটি নিশ্চিত করবে।" },
       checking: { title: "আপনার পেমেন্ট দেখা হচ্ছে", body: "কয়েক সেকেন্ড লাগবে। পেজটি নিজে থেকেই আপডেট হবে।" },
       expired: { title: "লিংকটির মেয়াদ শেষ", body: "দোকানের কাছে নতুন লিংক চান, অথবা অর্ডার নম্বর দিয়ে অর্ডারটি খুলুন।" },
       off: { title: "লিংকটি বন্ধ করা হয়েছে", body: "এটি দিয়ে আর টাকা দেওয়া যাবে না। দোকানের কাছে নতুন লিংক চান, অথবা অর্ডার নম্বর দিয়ে অর্ডারটি খুলুন।" },

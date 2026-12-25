@@ -2,7 +2,7 @@ import { isEmailAddress } from "@scalius/shared/text-scan";
 import { countryDisplayName, usesDeliveryHierarchy } from "@scalius/shared/address";
 import { addressRulesFor, formatAddressLines } from "@scalius/shared/address-metadata";
 import { safeBatch, type Database } from "@scalius/database/client";
-import { deliveryShipments, orders, orderItems } from "@scalius/database/schema";
+import { deliveryShipments, orderPayments, orders, orderItems, paymentPlans } from "@scalius/database/schema";
 import { foldBuyerOrderLines } from "../order-kernel";
 import { orderGiftCardTendersColumn, orderGiftCardTendersFromJson } from "../gift-cards";
 import { orderDiscountLineStatements, resolveOrderDiscountLines } from "../promotions";
@@ -19,7 +19,7 @@ import { buyerOrderAddOnTotals } from "@scalius/shared/add-on-folding";
 import { currentStoreTimeZone } from "../../utils/store-time-zone";
 import { formatOrderNumberIn } from "@scalius/shared/order-utils";
 import { formatBdMobile } from "@scalius/shared/phone-input";
-import { asc, desc, eq } from "drizzle-orm";
+import { asc, desc, eq, sql } from "drizzle-orm";
 import { MESSAGE_COPY, requestCopy, type MessageLanguage } from "./message-copy";
 import type { OrderNotificationType } from "./notification-types";
 import {
@@ -154,6 +154,11 @@ function orderFactStatements(db: Database, orderId: string) {
     balanceDueMinor: orders.balanceDueMinor,
     paymentTermsDays: orders.paymentTermsDays,
     paymentDueAt: orders.paymentDueAt,
+    // A deposit not paid yet is what the order asks for now, and a payment held for it asks for no other.
+    depositDueMinor: sql<number | null>`(SELECT ${paymentPlans.depositAmountMinor} FROM ${paymentPlans}
+      WHERE ${paymentPlans.orderId} = ${orderId} AND ${paymentPlans.status} = 'pending')`.mapWith((value) => value === null ? null : Number(value)),
+    paymentHeld: sql<number>`(SELECT count(*) FROM ${orderPayments} WHERE ${orderPayments.orderId} = ${orderId}
+      AND ${orderPayments.status} = 'authorized' AND coalesce(json_extract(${orderPayments.metadata}, '$.latePayment.counts'), '') <> 'no')`.mapWith(Number),
     currencyCode: orders.currencyCode,
     currencyDecimalPlaces: orders.currencyDecimalPlaces,
     subtotalAmountMinor: orders.subtotalAmountMinor,
@@ -413,6 +418,8 @@ export async function findOrderMessageContext(input: OrderMessageInput, db: Data
         courier_name: shipment?.courierName ?? "",
         tracking_url: shipment?.trackingUrl ?? "",
         refund_amount: refundAmount(input.data?.amount, currency, lang, input.data),
+        payment_amount: input.type === "payment_balance_paid" ? refundAmount(input.data?.amount, currency, lang) : "",
+        balance_due: money && owes && order.balanceDueMinor > 0 ? money(order.balanceDueMinor) : "",
         support_request: request,
         support_status: status,
         pickup_address: order.pickupAddress?.trim() ?? "",
@@ -464,7 +471,7 @@ export async function findOrderMessageContext(input: OrderMessageInput, db: Data
   };
   const buyer = presentIn(language);
   const owes = PAY_NOW_EVENTS.has(input.type) && !CLOSED_STATUSES.has(order.status) && order.paymentStatus !== "refunded"
-    && order.balanceDueMinor > 0 && currency !== null;
+    && order.balanceDueMinor > 0 && order.paymentHeld === 0 && currency !== null;
   const takesOnlinePayment = owes && ((await paymentMethodsDocument.read(db)).enabledMethods ?? []).some(isOnlinePaymentMethod);
   return {
     event: input.type,
@@ -474,12 +481,24 @@ export async function findOrderMessageContext(input: OrderMessageInput, db: Data
     locale: scope.locale,
     contact: { email: order.customerEmail, phone: order.customerPhone, customerId: order.customerId },
     payable: takesOnlinePayment
-      ? { amount: formatMoney(fromMinor(order.balanceDueMinor, order.currencyDecimalPlaces), { code: currency!, language }) }
+      ? { amount: formatMoney(fromMinor(order.depositDueMinor ?? order.balanceDueMinor, order.currencyDecimalPlaces), { code: currency!, language }) }
       : null,
     ...buyer,
     // Staff read the store's language: the same facts in it, when the buyer's differs.
     staff: language === store.language ? buyer : presentIn(store.language),
   };
+}
+
+/** What a message asks the buyer to pay: the amount, or a deposit now and the rest where the order's cash is paid. */
+export function amountToPayText(
+  order: { currencyCode: string; currencyDecimalPlaces: number; shippingMethodKind?: string | null; requiresShipping?: boolean | null },
+  owed: { nowMinor: number; laterMinor: number },
+  language: MessageLanguage,
+): string {
+  const money = (minor: number) => formatMoney(fromMinor(minor, order.currencyDecimalPlaces), { code: order.currencyCode, language });
+  return owed.laterMinor > 0
+    ? MESSAGE_COPY[language].nowAndLater(money(owed.nowMinor), money(owed.laterMinor), cashCollectionPoint(order))
+    : money(owed.nowMinor);
 }
 
 /** Called only after the email target is eligible (and its receipt is claimed). */

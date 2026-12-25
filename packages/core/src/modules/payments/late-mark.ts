@@ -148,11 +148,17 @@ export function lateReturnDueSql(paymentId: SQL): SQL {
     WHERE late_due.id = ${paymentId} AND json_extract(late_due.metadata, '$.latePayment.refund') IN ('manual', 'retry'))`;
 }
 
+/** The payment row (its columns) is a hold its provider still keeps: until it said, or as long as card networks allow. */
+export function heldNowSql(row: { status: unknown; metadata: unknown; createdAt: unknown }): SQL {
+  return sql`(${row.status} = ${PaymentRecordStatus.AUTHORIZED}
+    AND coalesce(CAST(json_extract(${row.metadata}, '$.heldUntil') AS INTEGER), ${row.createdAt} + ${HOLD_MAX_DAYS * 86_400}) > unixepoch())`;
+}
+
 /**
  * An order (its id column) holds money that came late and has not gone back:
  * a payment marked `refund` with less of it refunded or withdrawn by a bank
- * than came in, or a hold marked so that nothing is releasing and its provider
- * still keeps (until it said, or as long as card networks allow). Reads the
+ * than came in, or a hold marked so that its provider still keeps and that is
+ * not being released, or that staff were asked to release. Reads the
  * order's own rows only; the marked ones have a partial index
  * (`order_payments_late_refund_idx`, 0220).
  */
@@ -166,10 +172,9 @@ export function lateMoneyToReturnSql(orderId: SQL): SQL {
               WHERE ${refundAttempts.sourcePaymentId} = late.id AND ${refundAttempts.status} = 'refunded'), 0)
             + coalesce((SELECT sum(${paymentDisputes.countedMinor}) FROM ${paymentDisputes}
               WHERE ${paymentDisputes.paymentId} = late.id AND ${paymentDisputes.funds} = 'withdrawn'), 0))
-        OR (late.status = ${PaymentRecordStatus.AUTHORIZED}
-          AND coalesce(CAST(json_extract(late.metadata, '$.heldUntil') AS INTEGER), late.created_at + ${HOLD_MAX_DAYS * 86_400}) > unixepoch()
-          AND NOT EXISTS (SELECT 1 FROM ${paymentSessionAttempts}
-            WHERE ${paymentSessionAttempts.attemptKey} = 'void:' || late.id AND ${paymentSessionAttempts.status} IN ('uncertain', 'pending'))))
+        OR (${heldNowSql({ status: sql`late.status`, metadata: sql`late.metadata`, createdAt: sql`late.created_at` })}
+          AND (json_extract(late.metadata, '$.latePayment.asked') IS NOT NULL OR NOT EXISTS (SELECT 1 FROM ${paymentSessionAttempts}
+            WHERE ${paymentSessionAttempts.attemptKey} = 'void:' || late.id AND ${paymentSessionAttempts.status} IN ('uncertain', 'pending')))))
   )`;
 }
 

@@ -101,6 +101,7 @@ export const SESSION_TRANSITIONS = {
     /** A session with no provider reference a gateway switch leaves behind. */
     superseded_unopened: { from: ["created"], to: "cancelled" },
     provider_processing: { from: ["created", "failed", "cancelling"], to: "provider_processing" },
+    /** The provider took the money, or holds it: the page is done. */
     provider_confirmed: { from: ["processing", "created", "failed", "provider_processing", "cancelling"], to: "paid" },
     /** One declined try: the page itself may still take the next card, so one being closed goes on being closed. */
     provider_failed: { from: ["processing", "created", "provider_processing"], to: "failed" },

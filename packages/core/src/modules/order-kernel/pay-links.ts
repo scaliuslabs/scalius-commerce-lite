@@ -6,13 +6,20 @@
 //
 // Only the token's SHA-256 is stored, and a link is found by it: the token is
 // random, so there is nothing to compare character by character.
-import type { Database } from "@scalius/database/client";
+//
+// "Off" is a state of the order: a row with no link of its own stands while
+// staff have the order's links turned off, so an order email or a message
+// still queued makes none. Only staff sending a new link turns them on again.
+import { buildBatchGuard, isBatchGuardError, safeBatch, type Database } from "@scalius/database/client";
 import { orderReceipts } from "@scalius/database/schema";
-import { and, desc, eq, gt, sql } from "drizzle-orm";
+import { and, desc, eq, gt, sql, type SQL } from "drizzle-orm";
 import { nanoid } from "nanoid";
-import { hashOrderReceiptToken, recordOrderReceipt } from "./receipts";
+import { hashOrderReceiptToken } from "./receipts";
 
 export const PAY_LINK_SOURCE = "pay_link";
+const PAY_LINKS_OFF_SOURCE = "pay_link_off";
+/** A turn-off never runs out (the largest time the column holds on every database). */
+const NEVER = 2_147_483_647;
 /** Long enough for a buyer who pays at the end of the month; staff can turn a link off at any time. */
 export const PAY_LINK_TTL_SECONDS = 60 * 60 * 24 * 30;
 
@@ -22,20 +29,63 @@ export function isPayLinkToken(value: string | null | undefined): value is strin
   return typeof value === "string" && /^pay_[A-Za-z0-9_-]{21}$/.test(value);
 }
 
-/** A new link for the order, as its storefront path. The token is returned once and never stored or logged. */
+const timesOff = (orderId: string) => sql<number>`(SELECT count(*) FROM ${orderReceipts}
+  WHERE ${orderReceipts.orderId} = ${orderId} AND ${orderReceipts.source} = ${PAY_LINKS_OFF_SOURCE})`.mapWith(Number);
+const linksOff = (orderId: string): SQL => sql`EXISTS (SELECT 1 FROM ${orderReceipts}
+  WHERE ${orderReceipts.orderId} = ${orderId} AND ${orderReceipts.source} = ${PAY_LINKS_OFF_SOURCE} AND ${orderReceipts.status} = 'active')`;
+
+const turnOnStatement = (db: Database, orderId: string) => db.update(orderReceipts)
+  .set({ status: "cancelled", updatedAt: sql`unixepoch()` })
+  .where(and(eq(orderReceipts.orderId, orderId), eq(orderReceipts.source, PAY_LINKS_OFF_SOURCE), eq(orderReceipts.status, "active")));
+
+const PAY_LINKS_OFF_GUARD = "pay_links_off";
+
+/**
+ * A new link for the order, as its storefront path. The token is returned
+ * once and never stored or logged. Staff's own (`for: "staff"`) turns the
+ * order's links on; one a message carries is made only while they are on, and
+ * for a queued message only if nobody turned them off since (`turnedOff`,
+ * `allowPayLinks`): null when it may not be.
+ */
 export async function issuePayLink(
   db: Database,
-  input: { orderId: string; nowSeconds?: number },
-): Promise<{ path: string; expiresAt: number }> {
+  input: { orderId: string; for: "staff" | "message"; turnedOff?: number; nowSeconds?: number },
+): Promise<{ path: string; expiresAt: number } | null> {
   const token = `pay_${nanoid()}`;
-  const { expiresAt } = await recordOrderReceipt(db, {
-    orderId: input.orderId,
-    token,
-    source: PAY_LINK_SOURCE,
-    nowSeconds: input.nowSeconds,
-    ttlSeconds: PAY_LINK_TTL_SECONDS,
-  });
+  const expiresAt = (input.nowSeconds ?? Math.floor(Date.now() / 1000)) + PAY_LINK_TTL_SECONDS;
+  try {
+    await safeBatch(db, [
+      input.for === "staff"
+        ? turnOnStatement(db, input.orderId)
+        : buildBatchGuard(db, and(
+          sql`NOT ${linksOff(input.orderId)}`,
+          input.turnedOff === undefined ? undefined : sql`${timesOff(input.orderId)} = ${input.turnedOff}`,
+        )!, PAY_LINKS_OFF_GUARD),
+      db.insert(orderReceipts).values({
+        tokenHash: await hashOrderReceiptToken(token),
+        orderId: input.orderId,
+        source: PAY_LINK_SOURCE,
+        status: "active",
+        expiresAt,
+        createdAt: sql`unixepoch()`,
+        updatedAt: sql`unixepoch()`,
+      }),
+    ] as never);
+  } catch (error) {
+    if (isBatchGuardError(error, PAY_LINKS_OFF_GUARD)) return null;
+    throw error;
+  }
   return { path: `/pay/${token}`, expiresAt };
+}
+
+/** Staff send a link by message: the order's links are on, and the message carries how often they were off before it. */
+export async function allowPayLinks(db: Database, orderId: string): Promise<{ turnedOff: number }> {
+  const [, rows] = await safeBatch(db, [
+    turnOnStatement(db, orderId),
+    db.select({ turnedOff: sql<number>`count(*)`.mapWith(Number) }).from(orderReceipts)
+      .where(and(eq(orderReceipts.orderId, orderId), eq(orderReceipts.source, PAY_LINKS_OFF_SOURCE))),
+  ] as never) as unknown as [unknown, Array<{ turnedOff: number }>];
+  return { turnedOff: rows[0]?.turnedOff ?? 0 };
 }
 
 /** The order a link is for and whether it still opens it; null when no such link was ever made (or it was swept). */
@@ -61,25 +111,43 @@ const activeLinksOf = (orderId: string, nowSeconds: number) => and(
   gt(orderReceipts.expiresAt, nowSeconds),
 );
 
-/** The order's links that still open, for staff: how many, and until when. */
-export async function activePayLinks(
+/** The order's links for staff: how many still open it and until when, and whether staff turned them off. */
+export async function payLinksOf(
   db: Database,
   orderId: string,
   nowSeconds = Math.floor(Date.now() / 1000),
-): Promise<{ count: number; expiresAt: number | null }> {
-  const rows = await db.select({ expiresAt: orderReceipts.expiresAt }).from(orderReceipts)
-    .where(activeLinksOf(orderId, nowSeconds)).orderBy(desc(orderReceipts.expiresAt)).all();
-  return { count: rows.length, expiresAt: rows[0]?.expiresAt ?? null };
+): Promise<{ count: number; expiresAt: number | null; off: boolean }> {
+  const rows = await db.select({ source: orderReceipts.source, expiresAt: orderReceipts.expiresAt }).from(orderReceipts)
+    .where(and(eq(orderReceipts.orderId, orderId), eq(orderReceipts.status, "active"), gt(orderReceipts.expiresAt, nowSeconds)))
+    .orderBy(desc(orderReceipts.expiresAt)).all();
+  const links = rows.filter((row) => row.source === PAY_LINK_SOURCE);
+  return { count: links.length, expiresAt: links[0]?.expiresAt ?? null, off: rows.some((row) => row.source === PAY_LINKS_OFF_SOURCE) };
 }
 
-/** Turns off every link of the order, in the batch of the change that ends paying it online; a payment already started with one still lands. */
-export function turnOffPayLinksStatement(db: Database, orderId: string, nowSeconds = Math.floor(Date.now() / 1000)) {
-  return db.update(orderReceipts)
-    .set({ status: "cancelled", updatedAt: sql`unixepoch()` })
-    .where(activeLinksOf(orderId, nowSeconds))
-    .returning({ tokenHash: orderReceipts.tokenHash });
+/**
+ * Turns off the order's links, those a message has yet to carry included, in
+ * the batch of the change that ends paying it online. A payment already
+ * started with one still lands.
+ */
+export function turnOffPayLinksStatements(db: Database, orderId: string, nowSeconds = Math.floor(Date.now() / 1000)) {
+  return [
+    db.update(orderReceipts).set({ status: "cancelled", updatedAt: sql`unixepoch()` }).where(activeLinksOf(orderId, nowSeconds)),
+    turnOnStatement(db, orderId),
+    db.insert(orderReceipts).values({
+      tokenHash: `${PAY_LINKS_OFF_SOURCE}:${nanoid()}`,
+      orderId,
+      source: PAY_LINKS_OFF_SOURCE,
+      status: "active",
+      expiresAt: NEVER,
+      createdAt: sql`unixepoch()`,
+      updatedAt: sql`unixepoch()`,
+    }),
+  ] as const;
 }
 
-export async function turnOffPayLinks(db: Database, orderId: string): Promise<number> {
-  return (await turnOffPayLinksStatement(db, orderId)).length;
+/** False when they were off already. */
+export async function turnOffPayLinks(db: Database, orderId: string): Promise<boolean> {
+  if ((await payLinksOf(db, orderId)).off) return false;
+  await safeBatch(db, [...turnOffPayLinksStatements(db, orderId)] as never);
+  return true;
 }

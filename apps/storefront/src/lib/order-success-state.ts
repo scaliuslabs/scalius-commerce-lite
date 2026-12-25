@@ -75,7 +75,7 @@ export function formatOrderSuccessPaymentMethod(
 const FAILED_PAYMENT_RESULTS = new Set(["failed", "cancelled"]);
 
 /** The return says the payment failed or was cancelled. */
-export function isFailedPaymentResult(result: string | null | undefined): boolean {
+function isFailedPaymentResult(result: string | null | undefined): boolean {
   return FAILED_PAYMENT_RESULTS.has(normalize(result));
 }
 export type OrderSuccessStateKind = BuyerOrderKind;

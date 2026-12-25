@@ -187,12 +187,13 @@ export function PaymentCard({ order, request }: { order: Order; request?: OrderA
   const hasCashBalanceDueOnDelivery = plan?.status === "deposit_paid"
     && order.paymentStatus === "partial"
     && Number(order.balanceDue ?? 0) > 0;
-  const usesCashCollection = isCOD || hasCashBalanceDueOnDelivery;
-  const cashCollectionAmount = Number(order.balanceDue ?? 0) > 0 ? Number(order.balanceDue) : order.totalAmount;
   const sentUnits = order.items.reduce((sum, item) => sum + item.fulfilledQuantity, 0);
 
   // The cash actions the server lists for the order (at the door once it is out; at the counter or visit from confirmed on).
   const codActions = listedActions(order).cod;
+  // An order that was to be paid at the door and was paid online meanwhile: its rider may still bring the cash.
+  const wasCash = !isCOD && !hasCashBalanceDueOnDelivery && codActions.collect.available;
+  const usesCashCollection = isCOD || hasCashBalanceDueOnDelivery || wasCash;
   const canRecordCodCollection = canRecordPayment && isOffered(codActions.collect);
   const canRecordCodFailure = orderActions.canEditOrders && isOffered(codActions.fail);
   const canRecordCodReturn = orderActions.canEditOrders && isOffered(codActions.return);
@@ -241,7 +242,7 @@ export function PaymentCard({ order, request }: { order: Order; request?: OrderA
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [request?.id]);
 
-  const collectTitle = t(hasCashBalanceDueOnDelivery ? "cod.recordBalance" : "cod.markCollected");
+  const collectTitle = t(hasCashBalanceDueOnDelivery ? "cod.recordBalance" : presentation.amountDue > 0 ? "cod.markCollected" : "cod.recordBrought");
   // Collecting is the page's next step (header, phone bar) when it's due: it has one place.
   const showCollect = canRecordCodCollection && resolveOrderPrimaryAction(order, orderActions) !== "collectCod";
 
@@ -388,8 +389,8 @@ export function PaymentCard({ order, request }: { order: Order; request?: OrderA
           <Alert variant="warning" data-testid="courier-cash-changed">
             <AlertDescription>
               {presentation.amountDue > 0
-                ? t("paymentLink.courierCash", { courier: courierToTell, amount: money(presentation.amountDue) })
-                : t("paymentLink.courierNothing", { courier: courierToTell })}
+                ? t("paymentLink.courierCash", { courier: courierToTell || t("paymentLink.yourRider"), amount: money(presentation.amountDue) })
+                : t("paymentLink.courierNothing", { courier: courierToTell || t("paymentLink.yourRider") })}
             </AlertDescription>
           </Alert>
         ) : null}
@@ -574,7 +575,6 @@ export function PaymentCard({ order, request }: { order: Order; request?: OrderA
             hasBalanceDue={hasCashBalanceDueOnDelivery}
             delivered={["delivered", "completed"].includes(order.status.toLowerCase())}
             collectTitle={collectTitle}
-            cashAmount={cashCollectionAmount}
             currencyCode={order.currencyCode}
             amountDue={presentation.amountDue}
             sentUnits={sentUnits}
@@ -625,17 +625,16 @@ export function PaymentCard({ order, request }: { order: Order; request?: OrderA
 const momentOf = (value: OrderTimestamp): number => new Date(typeof value === "number" ? value * 1000 : value).getTime();
 
 /**
- * The courier service holding a parcel it was booked for before the customer
- * paid online: it still collects what it was told then. Null when there is none.
+ * The courier service or own rider holding a parcel sent before the customer
+ * paid online: they still collect what they were told then. Null when there is none.
  */
 function courierToldCashBefore(order: Pick<Order, "shipments">, payments: ReadonlyArray<Pick<Payment, "paymentMethod" | "paymentType" | "status" | "createdAt">>): string | null {
   const online = payments.filter((payment) => payment.status === "succeeded" && payment.paymentType !== "refund"
     && (payment.paymentMethod === "stripe" || isQualifiedProviderId(payment.paymentMethod)));
   const parcel = (order.shipments ?? []).find((shipment) =>
-    shipment.providerType !== "manual"
-    && !(SETTLED_SHIPMENT_STATUSES as readonly string[]).includes(shipment.status)
+    !(SETTLED_SHIPMENT_STATUSES as readonly string[]).includes(shipment.status)
     && online.some((payment) => momentOf(payment.createdAt) > momentOf(shipment.createdAt)));
-  return parcel ? parcel.providerName ?? parcel.courierName ?? "" : null;
+  return parcel ? (parcel.providerType === "manual" ? parcel.courierName : parcel.providerName ?? parcel.courierName) ?? "" : null;
 }
 
 /** Who took the most recent parcel: your rider's name, or the courier service. */
