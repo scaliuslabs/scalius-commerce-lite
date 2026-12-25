@@ -557,7 +557,7 @@ Declare `{ id, name, countries?, trackingUrl?, locations?, bookingOptions?, icon
 1. **`createShipment(input, ctx)`.** The platform inserts its own shipment row first and passes its id as `input.idempotencyKey`. A retry after a lost answer reuses it, so book at most once per key.
    - `codAmountMinor` is the cash to collect (0 for prepaid), in minor units of `currency`.
    - Return `externalId`, `trackingId`, a normalized `status`, your `rawStatus`, the quoted `chargeMinor`, an optional label (https URL, or a base64 PDF the platform stores privately) and flat `details` for staff.
-   - If the call may have reached the courier but you got no answer, raise `retryable` with `uncertain`. With `findShipment` (by order number) the platform then finds the booking instead of booking twice.
+   - If the call may have reached the courier but you got no answer, raise `retryable` with `uncertain`. `orderId` differs for each booking of an order (the second adds `-2`), so send it as the courier's invoice as it is. With `findShipment` (by that number) the platform then finds the booking instead of booking twice.
 2. **`trackShipment`** maps your courier's status onto `COURIER_SHIPMENT_STATUSES` with an ISO timestamp. The platform moves the order from it.
 3. **`verifyWebhook`** authenticates a tracking push to `POST /api/v1/webhooks/couriers/<plugin id>:<provider id>`, the URL the merchant copies into the courier's settings. You get every header (with `authorization`) and the exact body. Answer:
    - `{ status: "update", externalId, tracking, eventId?, orderId? }`: a new state. With `orderId` (the order number the courier echoes) the platform refuses a booking of another order and binds a booking `findShipment` confirmed without its id.

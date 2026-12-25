@@ -513,6 +513,15 @@ export function refusedBookingOptions(
     : `${courier.label} does not take ${refused.map((key) => `"${key}"`).join(", ")} as given. Choose only the booking options it offers.`;
 }
 
+/**
+ * The order ID a courier records with a booking. A courier takes one only
+ * once (Steadfast refuses a repeated invoice) and looks a booking up by it,
+ * so an order's second booking adds "-2", its third "-3".
+ */
+function courierReference(orderId: string, booking: number): string {
+  return booking > 1 ? `${orderId}-${booking}` : orderId;
+}
+
 export async function createShipment(
   db: Database,
   orderId: string,
@@ -563,7 +572,11 @@ export async function createShipment(
     throw error;
   }
 
-  const { itemCount: totalItemCount, itemDescription } = await readCourierItems(db, orderId);
+  const [{ itemCount: totalItemCount, itemDescription }, earlier] = await Promise.all([
+    readCourierItems(db, orderId),
+    db.$count(deliveryShipments, eq(deliveryShipments.orderId, orderId)),
+  ]);
+  const reference = courierReference(order.id, earlier + 1);
 
   // The local shipment id is the booking's idempotency key: a retry after a
   // lost answer names the same booking.
@@ -574,7 +587,7 @@ export async function createShipment(
   // overwrite every commerce fact with the fresh saved order projection.
   const input: CourierShipmentInput = {
     idempotencyKey: shipmentId,
-    orderId: order.id,
+    orderId: reference,
     recipient,
     // The rider collects what is due, except on an invoice: it is paid by
     // its due date, never in cash at the door.
@@ -598,7 +611,7 @@ export async function createShipment(
     courierName: courier.label,
     status: "creating",
     rawStatus: "creating",
-    metadata: JSON.stringify({ initiatedAt: new Date().toISOString() }),
+    metadata: JSON.stringify({ initiatedAt: new Date().toISOString(), merchantOrderId: reference }),
     createdAt: sql`unixepoch()`,
     updatedAt: sql`unixepoch()`,
   });

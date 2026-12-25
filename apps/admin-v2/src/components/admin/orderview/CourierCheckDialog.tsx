@@ -26,6 +26,18 @@ type EvidenceSource = "courier_portal" | "courier_support";
 const OUTCOMES: Outcome[] = ["confirmed_existing", "confirmed_not_created", "confirmed_cancelled"];
 const EVIDENCE_SOURCES: EvidenceSource[] = ["courier_portal", "courier_support"];
 
+/** The order ID the courier was given for this booking: the order's own, with "-2" on its second. */
+function bookedOrderId(order: Order, shipmentId: string): string {
+  const metadata = order.shipments?.find((shipment) => shipment.id === shipmentId)?.metadata;
+  try {
+    const facts = typeof metadata === "string" ? JSON.parse(metadata) as Record<string, unknown> | null : metadata;
+    if (typeof facts?.merchantOrderId === "string") return facts.merchantOrderId;
+  } catch {
+    // Unreadable details: the order's own ID.
+  }
+  return order.id;
+}
+
 /**
  * The courier may or may not have booked this order. The merchant must check
  * the courier account and confirm before anything can be booked again.
@@ -70,9 +82,10 @@ export function CourierCheckDialog({
   // "Not created" and "cancelled" rest on the staff's own search of the
   // courier (a lookup can only veto them), so the note names the order ID searched.
   const needsOrderNumber = outcome !== "confirmed_existing";
+  const searchedId = bookedOrderId(order, shipmentId);
   const ready = confirmed
     && evidenceNote.trim().length >= 8
-    && (!needsOrderNumber || evidenceNote.toLowerCase().includes(order.id.toLowerCase()))
+    && (!needsOrderNumber || evidenceNote.toLowerCase().includes(searchedId.toLowerCase()))
     && (outcome !== "confirmed_existing" || externalId.trim().length > 0);
   const submit = () => {
     if (!ready) return;
@@ -131,7 +144,7 @@ export function CourierCheckDialog({
           <Field
             id="courier-evidence"
             label={t("courier.details")}
-            help={needsOrderNumber ? t("courier.notCreatedEvidence", { order: order.id }) : undefined}
+            help={needsOrderNumber ? t("courier.notCreatedEvidence", { order: searchedId }) : undefined}
           >
             <Textarea
               id="courier-evidence"

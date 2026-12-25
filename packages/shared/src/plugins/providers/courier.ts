@@ -91,7 +91,7 @@ export type CourierParcel = z.infer<typeof courierParcelSchema>;
 export const courierShipmentInputSchema = z.object({
   /** The local shipment id: stable across retries of this booking. */
   idempotencyKey: providerIdempotencyKeySchema,
-  /** The order number the courier records (its "merchant order id" or invoice). */
+  /** The order number the courier records (its "merchant order id" or invoice), unique per booking: an order's second booking adds "-2". */
   orderId: providerRefSchema,
   recipient: courierRecipientSchema,
   /** Cash the courier collects on delivery, in minor units of `currency` (0 for prepaid). */
