@@ -25,7 +25,8 @@ import { fromMinor } from "@scalius/shared/money";
 import { getDecimalPlaces } from "@scalius/shared/currency";
 import { unixToDate } from "@scalius/shared/utils";
 import type { OrderDetails, OrderShipmentSummary } from "../types";
-import { orderMoneyAmounts, orderMoneySelection, returnedNotChargedMinor } from "../money";
+import { orderMoneyAmounts, orderMoneySelection } from "../money";
+import { returnedNotChargedMinor } from "../returned-not-charged";
 import { returnedDeliveryShareMinor } from "./return-delivery-share";
 import {
   listOrderPaymentSessionAttempts,

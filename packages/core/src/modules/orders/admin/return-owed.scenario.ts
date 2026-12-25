@@ -299,7 +299,7 @@ export async function assertDepositPartSettlesNoGoods(db: Database, run: (statem
 }
 
 /** An invoice of 1,000 in two items, `paid` of it, one item of 500 back: what is due and what goes back, on every surface. */
-export const PART_PAID_RETURNS = [
+const PART_PAID_RETURNS = [
   { id: "paid_none", paid: 0, due: 500, back: 0, status: "unpaid" },
   { id: "paid_some", paid: 10_000, due: 400, back: 0, status: "partial" },
   { id: "paid_half", paid: 50_000, due: 0, back: 0, status: "paid" },

@@ -20,7 +20,7 @@ import {
 import { foldBuyerOrderLines, unitsKeptBackSql, unitsLeftSql } from "../../order-kernel";
 import { getBusinessSettings } from "../../settings";
 import { readInvoiceOrderSource, readInvoiceOrderToday } from "./order-reader";
-import { returnedNotChargedMinor } from "../money";
+import { returnedNotChargedMinor } from "../returned-not-charged";
 import {
   INVOICE_RENDER_VERSION,
   INVOICE_SNAPSHOT_SCHEMA_VERSION,
