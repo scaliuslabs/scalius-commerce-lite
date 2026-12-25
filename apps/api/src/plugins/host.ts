@@ -653,7 +653,7 @@ export class PluginHost {
       for (const line of result.logs) lines.push({ level: line.level, source, message: line.message, fields: line.fields });
       if (result.droppedLogs > 0) lines.push({ level: "warn", source: "host", message: `${result.droppedLogs} log lines past the limit were dropped.` });
       if (!result.ok) {
-        error = result.error?.message ?? `${source} failed.`;
+        error = (result.error?.text ? appTextIn(result.error.text) : result.error?.message) ?? `${source} failed.`;
         if (result.error?.code === "plugin_handlers_mismatch" || result.error?.code === "plugin_identity_mismatch") {
           await markPluginFailed(this.db, installation.pluginId, error);
           failure = "load_failed";

@@ -11,7 +11,7 @@ import {
   SUPPORTED_CURRENCY_CODES,
   type SupportedCurrencyCode,
 } from "./currency-policy";
-import { currencySymbol, formatAmount, moneyLocale, placeMoneySymbol } from "./money-format";
+import { formatAmount, moneyLocale, moneyText, placeMoneySymbol } from "./money-format";
 import { baseLanguage } from "./locale-format";
 import { DEFAULT_STORE_CURRENCY, DEFAULT_STORE_CURRENCY_SYMBOL } from "./store-defaults";
 
@@ -131,17 +131,12 @@ export function formatMoney(
   opts?: { symbol?: string; code?: string; language?: string; region?: string | null },
 ): string {
   const code = (opts?.code ?? getCurrencyCode()).toUpperCase();
-  const value = Currency(amount, { precision: getDecimalPlaces(code) });
-  const locale = moneyLocale(code, opts?.language, opts?.region);
-  const grouped = formatAmount(Math.abs(value.value), locale, getDecimalPlaces(code), true);
-  return placeMoneySymbol(grouped, opts?.symbol ?? currencySymbolFor(code), locale, value.value < 0);
+  const digits = getDecimalPlaces(code);
+  return moneyText(Currency(amount, { precision: digits }).value, code, digits, { ...opts, symbol: opts?.symbol ?? pageSymbol(code) });
 }
 
-/** The page's symbol for its own currency, else the narrow symbol Intl knows. */
-function currencySymbolFor(code: string): string {
-  if (code === getCurrencyCode() && typeof window !== "undefined" && window.__CURRENCY_SYMBOL__) {
-    return window.__CURRENCY_SYMBOL__;
-  }
-  if (code === DEFAULT_CURRENCY.code) return DEFAULT_CURRENCY.symbol;
-  return currencySymbol(code);
+/** The symbol the page set for its own currency, and the default currency's; undefined: the one Intl knows (./money-format). */
+function pageSymbol(code: string): string | undefined {
+  if (code === getCurrencyCode() && typeof window !== "undefined" && window.__CURRENCY_SYMBOL__) return window.__CURRENCY_SYMBOL__;
+  return code === DEFAULT_CURRENCY.code ? DEFAULT_CURRENCY.symbol : undefined;
 }
