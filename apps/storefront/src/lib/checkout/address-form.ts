@@ -3,7 +3,6 @@
  * store that sells beyond Bangladesh); an address goes into the form whole and under its own country, or not at all. The ways in, and what each may
  * write, are listed in rules/markets/one-country-in-the-checkout.md.
  */
-import { abroad } from "./abroad-part";
 import { findNamedCheckoutControl } from "./form-controls";
 import type { LocationSelection, LocationSelectsController } from "./location-select";
 import { COUNTRY_ADDRESS_FIELDS, readCheckoutFormDraft, type CheckoutFormDraft } from "./session-state";
@@ -24,6 +23,8 @@ const fieldsOf = (country: string) => ADDRESS_FIELDS.filter((field) =>
 export type CheckoutAddressForm = ReturnType<typeof checkoutAddressForm>;
 
 export function checkoutAddressForm(options: {
+  /** What a store that sells beyond Bangladesh hands over; null elsewhere. */
+  abroad: typeof import("./abroad") | null;
   /** The fields the buyer changed himself: nothing is filled in over them. */
   edited: Set<string>;
   /** Bangladesh's city, thana and area lists, once the page has them. */
@@ -43,6 +44,8 @@ export function checkoutAddressForm(options: {
   const country = () => shippingCountryOf(posted());
   /** The place its lists are being read for: until they came it stands for them, or a press meanwhile would lose it. */
   let coming: AddressValues | null = null;
+  /** The draft was taken over: a signed-in buyer's once his account confirmed it. Till then it is his word, and not ours to change. */
+  let taken = false;
   /** City, thana and area as their lists last said, cleared ones included. */
   let place: AddressValues = {};
 
@@ -80,7 +83,7 @@ export function checkoutAddressForm(options: {
   };
 
   /** The buyer's country among several; null in a store that sells to Bangladesh alone, which has nothing to choose. */
-  const choice = abroad()?.countryChoice({ ...options, fields: ADDRESS_FIELDS, isLocationField, control, country, empty, emptyPlace }) ?? null;
+  const choice = options.abroad?.countryChoice({ ...options, fields: ADDRESS_FIELDS, isLocationField, control, country, empty, emptyPlace }) ?? null;
   window.addEventListener("checkout-location-change", (event) => {
     const { cityId: city, cityName, zoneId: zone, zoneName, areaId: area, areaName } = (event as CustomEvent<LocationSelection>).detail;
     place = { city, cityName, zone, zoneName, area, areaName };
@@ -109,6 +112,7 @@ export function checkoutAddressForm(options: {
     /** The draft's address, in its own country. A street left over from another country comes without a place. */
     restoreDraft(): void {
       const draft = readCheckoutFormDraft();
+      taken = true;
       if (!draft) return;
       if (draft.shippingCountryCode) choice?.restore(draft.shippingCountryCode);
       const own = draft.shippingCountryCode ? draft.shippingCountryCode === country() : !posted();
@@ -140,8 +144,16 @@ export function checkoutAddressForm(options: {
 
     /** What of the shared draft may stand beside this form: no place of another country, whichever tab wrote it. */
     own: (draft: CheckoutFormDraft | null): CheckoutFormDraft | null => draft && choice ? choice.own(draft) : draft,
-    /** City, thana and area as chosen, for the draft. */
-    place: (): AddressValues => country() !== LOCATION_COUNTRY ? {} : coming && (!place.city || place.city === coming.city) ? { ...place, ...coming } : place,
+    /**
+     * City, thana and area as chosen, for the draft. A city that stands there without its thana (its list is on the way,
+     * or a browser put it back before the account confirmed the draft) takes nothing from what is known of the same city.
+     */
+    place(): AddressValues {
+      if (country() !== LOCATION_COUNTRY) return {};
+      const known = coming ?? (taken ? null : readCheckoutFormDraft());
+      return known?.city && !place.zone && (!place.city || place.city === known.city)
+        ? { ...place, ...Object.fromEntries(LOCATION_FIELDS.flatMap((field) => known[field] ? [[field, known[field]]] : [])) } : place;
+    },
     /** The country the page began in, with no address and no choice behind it: not kept, for it is nobody's wish. */
     unchosen: (values: Readonly<Record<string, string | undefined>>) => choice?.unchosen(values) ?? false,
   };

@@ -21,7 +21,7 @@ import { CONSENT_REGIMES } from "@scalius/shared/tracking-consent";
 import islandScript from "@astrojs/runtime/_internal/server/astro-island.prebuilt.js";
 import islandScriptDev from "@astrojs/runtime/_internal/server/astro-island.prebuilt-dev.js";
 import loadDirective from "@astrojs/runtime/client/load.prebuilt.js";
-import { CART_COLUMN_PLACE_SCRIPT, CART_EARLY_CONTROLS_SCRIPT, CART_FIRST_PAINT_SCRIPT, CART_LOADING_LINES_SCRIPT, CHECKOUT_PART_WATCH_SCRIPT, CART_PICKUP_CHOICE_SCRIPT, CART_QUICK_BUY_NOTICE_SCRIPT, CART_SUMMARY_FOLD_SCRIPT } from "./cart/cart-page-scripts";
+import { CART_COLUMN_PLACE_SCRIPT, CART_EARLY_CONTROLS_SCRIPT, CART_FIRST_PAINT_SCRIPT, CART_LOADING_LINES_SCRIPT, CART_PICKUP_CHOICE_SCRIPT, CART_QUICK_BUY_NOTICE_SCRIPT, CART_SUMMARY_FOLD_SCRIPT } from "./cart/cart-page-scripts";
 import { CATALOG_SHELF_VIEW_RESTORE_SCRIPT, CATALOG_VIEW_RESTORE_SCRIPT } from "./catalog-paging";
 import { colorSchemeBootScript } from "./color-scheme";
 import {
@@ -72,7 +72,6 @@ export function storefrontInlineScripts(development = import.meta.env.DEV): stri
     CART_QUICK_BUY_NOTICE_SCRIPT,
     CART_LOADING_LINES_SCRIPT,
     CART_PICKUP_CHOICE_SCRIPT,
-    CHECKOUT_PART_WATCH_SCRIPT,
     CART_COLUMN_PLACE_SCRIPT,
     CART_SUMMARY_FOLD_SCRIPT,
     CATALOG_SHELF_VIEW_RESTORE_SCRIPT,

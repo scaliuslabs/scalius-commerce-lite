@@ -70,7 +70,6 @@ import { findNamedCheckoutControl } from "@/lib/checkout/form-controls";
 
 import { ADDRESS_FIELDS, checkoutAddressForm } from "@/lib/checkout/address-form";
 import { ADDRESS_RULES_EVENT } from "@/lib/checkout/address-checks";
-import { abroad } from "@/lib/checkout/abroad-part";
 import { addressAutocompleteService, pageLocale } from "@/lib/app-services";
 import {
   checkoutInformationFields,
@@ -83,7 +82,11 @@ import type { CheckoutLanguageData as CheckoutLanguageStrings } from "@scalius/s
 import type { QuotedShippingRate } from "@/lib/checkout/tax-quote-contract";
 import type { ItemsDeliveryRefusal } from "@/lib/checkout/tax-quote-error-contract";
 
-export function startCartPage(): void {
+/** What a store that sells beyond Bangladesh needs besides (components/cart/CartScriptAbroad.astro hands it over). */
+type Abroad = typeof import("@/lib/checkout/abroad");
+
+/** Starts the page. `abroad`: null in a store that sells to Bangladesh alone, which never downloads that part. */
+export function startCartPage(abroad: Abroad | null = null): void {
   type CustomerAutofillProfile = {
     customerId?: string | null;
     name?: string | null;
@@ -107,8 +110,6 @@ export function startCartPage(): void {
     } | null;
   };
 
-  // Half a checkout would sell in the wrong country: without its part this page stops, and CheckoutAbroad.astro says so.
-  if (!abroad() && document.querySelector("[data-checkout-part-missing]")) throw new Error("The checkout's part for other countries did not load");
   window.__scaliusCartPageAbortController?.abort();
   const cartPageAbortController = new AbortController();
   window.__scaliusCartPageAbortController = cartPageAbortController;
@@ -117,6 +118,7 @@ export function startCartPage(): void {
   const buyerEditedFields = new Set<string>();
   // The one writer of the delivery address, whichever way it comes in.
   const addressForm = checkoutAddressForm({
+    abroad,
     edited: buyerEditedFields,
     locations: () => locationSelects,
     onCountry: (leaving) => {
@@ -140,7 +142,7 @@ export function startCartPage(): void {
   const guestCheckoutEnabled = meta?.dataset.guestCheckoutEnabled !== "false"; // default true
   // The frontmatter always serializes a fully resolved language (English
   // fallback included), so the browser never ships the default copy tables.
-  const { code: checkoutWords, languageData: checkoutCopy } = window.__CHECKOUT_LANGUAGE__ as { code: string; languageData: CheckoutLanguageStrings };
+  const { languageData: checkoutCopy } = window.__CHECKOUT_LANGUAGE__ as { languageData: CheckoutLanguageStrings };
   const checkoutUnavailableMessage =
     meta?.dataset.checkoutUnavailableMessage ||
     checkoutCopy.checkoutUnavailableMessage;
@@ -168,7 +170,7 @@ export function startCartPage(): void {
   // Before anything reads the country: the phone, the delivery options, the prices.
   addressForm.begin();
 
-  initCheckoutPhoneField(cartPageSignal, { copy: checkoutCopy });
+  initCheckoutPhoneField(cartPageSignal, { copy: checkoutCopy, abroad });
 
   void initCartFunctionality();
 
@@ -183,7 +185,7 @@ export function startCartPage(): void {
     isFeeWaived: () => cartShipsAllFree(cartStore.get().items),
     formatMoney,
     readMode: () => readCheckoutDeliveryMode(),
-    readNoDeliveryReason: () => abroad()?.noDeliveryReason(addressForm.country(), checkoutCopy.deliveryCountryUnavailableText, checkoutWords) ?? null,
+    readNoDeliveryReason: () => abroad?.noDeliveryReason(addressForm.country(), checkoutCopy.deliveryCountryUnavailableText) ?? null,
     signal: cartPageSignal,
   });
 
@@ -211,21 +213,16 @@ export function startCartPage(): void {
       countryCode: readCheckoutDeliveryMode() === "none" ? orderCountry : null,
     }));
   };
-  // The billing country's rules (full, or the minimal region and postal code) follow the country and the path. A store that
-  // sells abroad has them with that part; one that sells to Bangladesh alone loads it once a billing address is asked.
-  let rulesPart = abroad();
-  let rulesAsked: Promise<void> | null = null;
-  const followBillingRules = () => rulesPart?.enhanceBillingAddress(document, {
-    readMode: () => (requireFullBillingAddress ? "full" : "minimal"),
-    signal: cartPageSignal,
-  });
-  followBillingRules();
+  // The billing country's rules (full, or the minimal region and postal code) follow the country and the path. They load
+  // once a billing address is asked: with nothing to ship, or when "Same as delivery address" is unticked.
+  let billingRules: typeof import("@/lib/checkout/billing-address-rules") | null = null;
+  let billingRulesAsked: Promise<void> | null = null;
   const needBillingRules = (): Promise<void> | null => {
-    if (rulesPart || !formBillingAsked(document, readCheckoutDeliveryMode()).asked) return null;
-    return rulesAsked ??= loadLazyScript(() => import("@/lib/checkout/abroad"), { needed: false }).then((loaded) => {
-      rulesPart = loaded;
-      followBillingRules();
-    }, () => { rulesAsked = null; });
+    if (billingRules || !formBillingAsked(document, readCheckoutDeliveryMode()).asked) return null;
+    return billingRulesAsked ??= loadLazyScript(() => import("@/lib/checkout/billing-address-rules"), { needed: false }).then((loaded) => {
+      billingRules = loaded;
+      loaded.enhanceBillingAddress(document, { readMode: () => (requireFullBillingAddress ? "full" : "minimal"), signal: cartPageSignal });
+    }, () => { billingRulesAsked = null; });
   };
   const syncDeliveryPath = () => {
     const root = document.getElementById("cartPageRoot");
@@ -246,6 +243,7 @@ export function startCartPage(): void {
     (event) => {
       const name = (event.target as HTMLInputElement | null)?.name;
       if (name === "deliveryMode") syncDeliveryPath();
+      if (name === "billingSameAsShipping") void needBillingRules();
       // A cart with nothing physical is taxed at its billing country, region
       // and postal code, and placed in that country (the contact rule reads it).
       if (name === "billingCountryCode" || name === "billingAdminArea" || name === "billingPostalCode") {
@@ -904,7 +902,7 @@ export function startCartPage(): void {
       // before the buyer types a card number. Unread after this wait: the API's check says it.
       const rulesComing = needBillingRules();
       if (rulesComing) await answer(press, rulesComing);
-      const addressRules = rulesPart?.missingAddressRules(form, readCheckoutDeliveryMode());
+      const addressRules = (abroad ?? billingRules)?.missingAddressRules(form, readCheckoutDeliveryMode());
       if (addressRules) {
         submit.move("step", { step: "address" });
         await answer(press, addressRules);
@@ -1167,7 +1165,7 @@ export function startCartPage(): void {
   // ── Address country ──
   // The chosen country's rules hide the fields it doesn't use and mark the
   // required ones (the form already works without this).
-  abroad()?.enhanceShippingCountry(document, { signal: cartPageSignal });
+  abroad?.enhanceShippingCountry(document, { signal: cartPageSignal });
 
   // ── Address autocomplete ──
   // Only when an active app completes addresses (the layout names it): the

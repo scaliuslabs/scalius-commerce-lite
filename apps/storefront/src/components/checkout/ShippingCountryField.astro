@@ -35,7 +35,7 @@ const options = countryChoices(countries, language);
       <p id="cartPricesNote" class="mt-1 text-sm text-muted-foreground" role="status" hidden></p>
     </div>
   ) : countries[0] && countries[0] !== LOCATION_COUNTRY ? (
-    <input type="hidden" name="shippingCountryCode" value={countries[0]} />
+    <input type="hidden" name="shippingCountryCode" value={countries[0]} data-country-name={options[0]?.name} />
   ) : null
 }
 

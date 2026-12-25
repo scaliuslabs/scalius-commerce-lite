@@ -52,7 +52,7 @@ import {
 import * as accountAddress from "../checkout/account-address";
 import * as addressAutocomplete from "../checkout/address-autocomplete";
 import * as abroadPart from "../checkout/abroad";
-import { abroad, giveAbroad } from "../checkout/abroad-part";
+import * as billingAddressRules from "../checkout/billing-address-rules";
 import { enhanceLocationSelects, fetchLocationOptions } from "../checkout/location-select";
 import * as whatsappCountry from "../checkout/whatsapp-country";
 import {
@@ -123,7 +123,6 @@ const realImports: Record<string, unknown> = {
   clearCheckoutFormDraft,
   discardCheckoutFormDraftOfOtherOwner,
   enhanceCheckoutFields,
-  abroad,
   enhanceLocationSelects,
   fetchLocationOptions,
   formBillingAsked,
@@ -170,7 +169,7 @@ const realImports: Record<string, unknown> = {
 
 /** The parts the page script loads later, by the path it names: here already, and a test's overrides are in them too. */
 const laterParts: Record<string, Record<string, unknown>> = {
-  "@/lib/checkout/abroad": abroadPart,
+  "@/lib/checkout/billing-address-rules": billingAddressRules,
   "@/lib/checkout/account-address": accountAddress,
   "@/lib/checkout/address-autocomplete": addressAutocomplete,
   "@/lib/checkout/whatsapp-country": whatsappCountry,
@@ -235,17 +234,15 @@ export function cartPageDependencies(overrides: Record<string, unknown> = {}): R
   return dependencies;
 }
 
-// What CheckoutAbroad.astro does where the store sells beyond Bangladesh. `giveAbroad(null)`: a store that does not.
-giveAbroad(abroadPart);
-
 /** Run the page script (up to `stopBefore`) with these dependencies; returns what `returning` names. */
 export function runCartPageScript(
   overrides: Record<string, unknown> = {},
-  options: { stopBefore?: string; returning?: string } = {},
+  /** `home`: a store that sells to Bangladesh alone, whose page starts without the part for other countries. */
+  options: { stopBefore?: string; returning?: string; home?: boolean } = {},
 ): unknown {
   const dependencies = cartPageDependencies(overrides);
   const body = options.returning
     ? `${cartPageScript(options.stopBefore)}\nreturn ${options.returning};`
     : cartPageScript(options.stopBefore);
-  return new Function("loadLater", ...Object.keys(dependencies), body)(loadLater(overrides), ...Object.values(dependencies));
+  return new Function("loadLater", "abroad", ...Object.keys(dependencies), body)(loadLater(overrides), options.home ? null : abroadPart, ...Object.values(dependencies));
 }

@@ -26,7 +26,6 @@ import type { PhoneCountryPolicy } from "@scalius/shared/customer-utils";
 import { whenPressEnds } from "../press-end";
 import { compactPhone } from "@scalius/shared/phone-input";
 import type { PhoneHintLanguage } from "./phone-hint";
-import { abroad } from "./abroad-part";
 import type { PhoneAbroad, PhoneState } from "./phone-abroad";
 import { loadLazyScript } from "@/scripts/lazy-script";
 import {
@@ -156,6 +155,8 @@ export interface CheckoutPhoneFieldOptions {
    * Without them the hint and placeholder stay as the server rendered them.
    */
   copy?: PhoneHintLanguage;
+  /** What a store that sells beyond Bangladesh hands over (scripts/cart-page.ts). */
+  abroad?: typeof import("./abroad") | null;
 }
 
 /** Wires the server-rendered phone field. Safe to call once per page run. */
@@ -292,7 +293,7 @@ export function initCheckoutPhoneField(signal?: AbortSignal, options: CheckoutPh
     }
   };
 
-  away = abroad()?.phoneAbroad({
+  away = options.abroad?.phoneAbroad({
     root, input, signal, state, copy: options.copy, holdsKnown, result, syncCanonical, persist,
     allowed: (each) => phoneCountryAllowed(each, policy),
     lazyPart,

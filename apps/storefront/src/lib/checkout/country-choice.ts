@@ -4,7 +4,6 @@
  */
 import { readMarketSelectionCookie } from "@scalius/shared/market-selection";
 import { checkoutText } from "@/lib/checkout-text";
-import { countryName } from "@/lib/country-name";
 import { currentPresence } from "@/lib/presence-url";
 import { readCheckoutDeliveryMode } from "./delivery-mode";
 import type { findNamedCheckoutControl } from "./form-controls";
@@ -28,10 +27,16 @@ function zoneCountries(): Set<string> | null {
   return served;
 }
 
+/** The country's name as the server wrote it into the form: in its list, or beside the one country such a store sells to. */
+function nameOf(country: string): string {
+  const field = document.querySelector<HTMLSelectElement | HTMLInputElement>('[name="shippingCountryCode"]');
+  return (field instanceof HTMLSelectElement ? [...field.options].find((option) => option.value === country)?.text.trim() : field?.dataset.countryName) || country;
+}
+
 /** A country no shipping zone serves says so by name (MARKETS-DESIGN step 3b); null where one does. */
-export function noDeliveryReason(country: string, text: string, language: string): string | null {
+export function noDeliveryReason(country: string, text: string): string | null {
   const zones = zoneCountries();
-  return country === LOCATION_COUNTRY || !zones || zones.has(country) ? null : checkoutText(text, { country: countryName(country, language) });
+  return country === LOCATION_COUNTRY || !zones || zones.has(country) ? null : checkoutText(text, { country: nameOf(country) });
 }
 
 export function countryChoice(form: {

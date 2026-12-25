@@ -64,20 +64,6 @@ export const CART_LOADING_LINES_SCRIPT = `(function () {
   } catch (error) {}
 })();`;
 
-/**
- * Beside CheckoutAbroad.astro: the page's own script runs only after that part, so one that fails, or never comes, would
- * leave a page without a word. It says so once the page has loaded without it, or after eight seconds, with a way on.
- */
-export const CHECKOUT_PART_WATCH_SCRIPT = `(function () {
-  var box = document.querySelector("[data-checkout-part-missing]");
-  if (!box) return;
-  var say = function () { box.hidden = window.__checkoutPartReady === true; };
-  box.querySelector("button").addEventListener("click", function () { location.reload(); });
-  addEventListener("load", say);
-  addEventListener("checkout-part-ready", say);
-  setTimeout(say, 8000);
-})();`;
-
 /** Checks the pickup choice the first-paint script restored. */
 export const CART_PICKUP_CHOICE_SCRIPT = `(function () {
   var root = document.getElementById("cartPageRoot");

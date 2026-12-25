@@ -4,7 +4,7 @@ import { compactPhone, toLatinDigits } from "@scalius/shared/phone-input";
 import type { PhoneCountryMeta } from "@scalius/shared/phone-example";
 import { loadLazyScript } from "@/scripts/lazy-script";
 import type { CheckoutPhoneResult, lazyPart } from "./phone-field";
-import { showPhoneHints, type PhoneHintLanguage } from "./phone-hint";
+import type { PhoneHintLanguage } from "./phone-hint";
 import type { SeveralCountries } from "./phone-several-countries";
 
 export interface PhoneState {
@@ -62,7 +62,11 @@ export function phoneAbroad(field: {
     const code = root.querySelector("[data-phone-code]");
     // Bangladesh is typed locally (01…), so it shows the country, not +880.
     if (code) code.textContent = next === "BD" ? "BD" : meta?.code ?? "+";
-    if (field.copy) showPhoneHints(input, field.copy, next, meta);
+    // The hint and the example follow a moment later: few buyers ever change the code.
+    const { copy } = field;
+    if (copy) void loadLazyScript(() => import("./phone-hint"), { needed: false }).then(({ showPhoneHints }) => {
+      if (!signal?.aborted && state.country === next) showPhoneHints(input, copy, next, meta);
+    }, () => undefined);
     const current = field.syncCanonical();
     if (input.value.trim()) field.persist(current.ok ? current.value : "");
   };

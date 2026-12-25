@@ -15,10 +15,11 @@ import MarketingConsentField from "@/components/checkout/MarketingConsentField.a
 import ShippingCountryField from "@/components/checkout/ShippingCountryField.astro";
 import ForeignAddressFields from "@/components/checkout/ForeignAddressFields.astro";
 import BillingAddressFields from "@/components/checkout/BillingAddressFields.astro";
-import CheckoutAbroad from "@/components/checkout/CheckoutAbroad.astro";
 import BuyerField from "@/components/apps/BuyerField.astro";
 import EmptyCartPopular from "@/components/checkout/EmptyCartPopular.astro";
 import CartPageLayout from "@/components/cart/CartPageLayout.astro";
+import CartScriptAbroad from "@/components/cart/CartScriptAbroad.astro";
+import CartScriptHome from "@/components/cart/CartScriptHome.astro";
 import { privateAssetUrls } from "@/lib/private-pages/html";
 import { privatePagePlan, privateStyle } from "@/lib/private-pages/plan";
 import { privateVariantWord, withCartLabels } from "@/lib/private-pages/labels";
@@ -1243,9 +1244,4 @@ const dialogLabels = Object.fromEntries(Object.entries(cartPlan.labels).filter((
 {/* The page scripts' config and the phrases they read, after the content so the
     cart paints without waiting for it; only the module scripts read it. */}
 <WindowGlobals values={{ __CHECKOUT_CONFIG__: pageConfig, __CHECKOUT_LANGUAGE__: pageWords("cart", lang) }} />
-{shipsAbroad && <CheckoutAbroad language={checkoutLanguageBaseCode(lang.code)} retry={copy.retryText} />}
-
-<script>
-  import { startCartPage } from "@/scripts/cart-page";
-  startCartPage();
-</script>
+{shipsAbroad ? <CartScriptAbroad /> : <CartScriptHome />}
