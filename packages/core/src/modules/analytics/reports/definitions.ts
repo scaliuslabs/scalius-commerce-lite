@@ -1,7 +1,8 @@
-// What each catalogued report reads. Every sales figure goes through the
-// shared expressions in sales-sql.ts or their stored projections. Reports that name
+// What each catalogued report reads. Every sales figure comes from the
+// projection the overview reads (sales-sql.ts). Reports that name
 // customers are gated by the caller (the route), not here.
 import { sql, type SQL } from "drizzle-orm";
+import { factTotalSalesSql } from "@scalius/database/analytics-rollup";
 import { collections, productVariants } from "@scalius/database/schema";
 import { isNull, asc } from "drizzle-orm";
 import {
@@ -23,22 +24,18 @@ import {
 } from "../../products";
 import {
   bucketStartSql,
-  isFirstSalesOrderSql,
   lineMeasuresSql,
   merchantDaySql,
   NON_SALES_STATUSES,
-  orderIdentitySql,
-  orderMeasuresSql,
-  orderMetricsCtes,
   orderShopMinorSql,
   salesLinesCtes,
-  shopMinorSql,
   salesOrdersCte,
   scopeOffsets,
+  shopMinorSql,
   type SalesLineOptions,
 } from "./sales-sql";
 import { num, type AnalyticsContext } from "./context";
-import { averageOrderValueMinor, percentOf } from "./overview";
+import { averageOrderValueMinor, percentOf, readOrderBreakdown, type OrderBreakdown, type OverviewBreakdownRow } from "./overview";
 import { salesOverTimeSql } from "./sales-over-time-sql";
 import type { ReportCell, ReportImplementation, ReportParams, ReportRow, SqlReport } from "./engine";
 
@@ -72,45 +69,14 @@ function rangeDaySql(ctx: AnalyticsContext, range: AnalyticsRange, column: strin
   return merchantDaySql(column, scopeOffsets(ctx.timeZone, rangeInstants(ctx, range)));
 }
 
-/** The sales CTE chain for a range: `so`, `sl`/`sv`/`lv`, `lo`/`om`. */
+/** The sales orders of a range and their lines: `so`, `lv`. */
 function salesCtes(ctx: AnalyticsContext, range: AnalyticsRange, options: SalesLineOptions = {}): SQL {
-  const scope = { ...rangeInstants(ctx, range), currency: ctx.currency.code };
-  return sql`${salesOrdersCte(scope)}, ${salesLinesCtes(options)}, ${orderMetricsCtes()}`;
+  return sql`${rangeSalesOrders(ctx, range)}, ${salesLinesCtes(options)}`;
 }
 
-/** The zone of an order's address place (area, else zone, else city: checkout's order), one at most. */
-const ADDRESS_ZONE_SQL = ["area", "zone", "city"]
-  .map((place) => `(select min(zl.zone_id) from delivery_zone_locations zl where zl.location_id = om.${place})`)
-  .join(", ");
-
-/**
- * `od`: sales orders with their delivery zone and stock location keys. An
- * order with a rate is in its rate's zone; one with none (a manual order) is
- * in the zone its address place belongs to now, `__unknown` when none.
- */
-const ORDER_DIMENSIONS_CTE = sql`od as (
-  select om.*,
-    case
-      when om.requires_shipping = 0 then '__no_delivery'
-      when om.shipping_method_kind = 'pickup' then '__pickup'
-      when dz.id is not null then dz.id
-      when om.shipping_method_id is null then '__unknown'
-      else '__everywhere_else'
-    end as zone_key,
-    coalesce(dz.name, '') as zone_label,
-    coalesce(om.fulfillment_location_id, (
-      select dl.id from inventory_locations dl where dl.is_default = 1
-    ), '') as location_key
-  from om
-  left join shipping_methods sm on sm.id = om.shipping_method_id
-  left join delivery_zones dz on dz.id = (case
-    when om.shipping_method_id is null and om.requires_shipping = 1 and coalesce(om.shipping_method_kind, '') <> 'pickup'
-      then coalesce(${sql.raw(ADDRESS_ZONE_SQL)})
-    else sm.zone_id
-  end)
-)`;
-
-const AOV_SQL = sql.raw("case when count(*) > 0 then (sum(od.gross) - sum(od.disc)) * 1.0 / count(*) end as average_order_value");
+function rangeSalesOrders(ctx: AnalyticsContext, range: AnalyticsRange): SQL {
+  return salesOrdersCte({ ...rangeInstants(ctx, range), currency: ctx.currency.code });
+}
 
 function finishOrderRow(values: Record<string, ReportCell>): void {
   values.average_order_value = averageOrderValueMinor(num(values.gross_sales), num(values.discounts), num(values.orders));
@@ -120,34 +86,60 @@ function finishOrderTotals(totals: Record<string, ReportCell>): void {
   totals.average_order_value = averageOrderValueMinor(num(totals.gross_sales), num(totals.discounts), num(totals.orders));
 }
 
-/** An order-level breakdown: each order counted once, in the row its dimension names. */
-function orderDimensionReport(spec: { id: string; columns: string; joins?: string; groupBy: string }): SqlReport {
+/** An order-level breakdown, each order counted once: the overview's own groups, all of them. */
+function orderBreakdownReport(breakdown: OrderBreakdown, row: (group: OverviewBreakdownRow) => { id: string; labels: Record<string, string> }): ReportImplementation {
   return {
-    kind: "sql",
-    async build(ctx, params) {
+    kind: "rows",
+    async rows(ctx, params) {
+      const groups = await readOrderBreakdown(ctx, requireRange(params), breakdown);
       return {
-        ctes: sql`${salesCtes(ctx, requireRange(params))}, ${ORDER_DIMENSIONS_CTE}`,
-        select: sql`select ${sql.raw(spec.id)} as id, ${sql.raw(spec.columns)}, ${orderMeasuresSql("od")}, ${AOV_SQL}
-          from od ${sql.raw(spec.joins ?? "")}
-          group by ${sql.raw(spec.groupBy)}`,
+        rows: groups.map((group) => {
+          const { id, labels } = row(group);
+          return {
+            id,
+            values: {
+              ...labels,
+              orders: group.orders,
+              gross_sales: group.grossSales,
+              discounts: group.discounts,
+              returns: group.returns,
+              net_sales: group.netSales,
+              shipping: group.shipping,
+              taxes: group.taxes,
+              total_sales: group.totalSales,
+              average_order_value: group.averageOrderValue,
+            },
+          };
+        }),
       };
     },
-    finishRow: finishOrderRow,
     finishTotals: finishOrderTotals,
   };
 }
 
-/** A line-level breakdown over merchandise lines. */
-function lineDimensionReport(spec: { id: string; columns: string; joins?: string; groupBy: string }): SqlReport {
+/**
+ * The row of a line-level report for money given back beside the returned
+ * goods: a goodwill refund or a lost dispute names no product, so it is shown
+ * as what it is, and the report adds up to the overview's returns and net sales.
+ */
+const BESIDE_GOODS = "__beside_goods";
+const BESIDE_GOODS_SQL = sql.raw("(select coalesce(sum(so.beside), 0) as beside from so) as given where given.beside <> 0");
+
+/** A line-level breakdown over merchandise lines. `labels`: the report's text columns and their expressions. */
+function lineDimensionReport(spec: { id: string; labels: Record<string, string>; linked?: true; joins: string; groupBy: string }): SqlReport {
+  const labels = Object.entries(spec.labels).map(([key, expression]) => `${expression} as ${key}`).join(", ");
+  const besideLabels = Object.keys(spec.labels).map((_, index) => index === 0 ? `'${BESIDE_GOODS}'` : "''").join(", ");
   return {
     kind: "sql",
     async build(ctx, params) {
       return {
         ctes: salesCtes(ctx, requireRange(params)),
-        select: sql`select ${sql.raw(spec.id)} as id, ${sql.raw(spec.columns)}, ${lineMeasuresSql("lv")}
-          from lv ${sql.raw(spec.joins ?? "")}
-          where lv.gc = 0
-          group by ${sql.raw(spec.groupBy)}`,
+        select: sql`select ${sql.raw(spec.id)} as id, ${sql.raw(labels)}${sql.raw(spec.linked ? ", lv.product_id as link_product_id" : "")}, ${lineMeasuresSql("lv")}
+          from lv ${sql.raw(spec.joins)}
+          group by ${sql.raw(spec.groupBy)}
+          union all
+          select '${sql.raw(BESIDE_GOODS)}', ${sql.raw(besideLabels)}${sql.raw(spec.linked ? ", null" : "")}, 0, 0, 0, 0, given.beside, -1 * given.beside
+          from ${BESIDE_GOODS_SQL}`,
       };
     },
   };
@@ -220,29 +212,30 @@ const PRODUCT_NAME = "coalesce(p.name, max(lv.product_name), '')";
 
 const salesByProduct = lineDimensionReport({
   id: "lv.product_id",
-  columns: `${PRODUCT_NAME} as product, lv.product_id as link_product_id`,
+  labels: { product: PRODUCT_NAME },
+  linked: true,
   joins: "left join products p on p.id = lv.product_id",
   groupBy: "lv.product_id, p.name",
 });
 
 const salesByVariant = lineDimensionReport({
   id: "coalesce(lv.variant_id, 'product:' || lv.product_id)",
-  columns: `${PRODUCT_NAME} as product, coalesce(max(lv.variant_label), '') as variant,
-    coalesce(pv.sku, '') as sku, lv.product_id as link_product_id`,
+  labels: { product: PRODUCT_NAME, variant: "coalesce(max(lv.variant_label), '')", sku: "coalesce(pv.sku, '')" },
+  linked: true,
   joins: "left join products p on p.id = lv.product_id left join product_variants pv on pv.id = lv.variant_id",
   groupBy: "coalesce(lv.variant_id, 'product:' || lv.product_id), lv.product_id, p.name, pv.sku",
 });
 
 const salesByCategory = lineDimensionReport({
   id: "coalesce(p.category_id, '')",
-  columns: "coalesce(c.name, '') as category",
+  labels: { category: "coalesce(c.name, '')" },
   joins: "left join products p on p.id = lv.product_id left join categories c on c.id = p.category_id",
   groupBy: "coalesce(p.category_id, ''), coalesce(c.name, '')",
 });
 
 const salesByBrand = lineDimensionReport({
   id: "coalesce(p.brand_id, '')",
-  columns: "coalesce(b.name, '') as brand",
+  labels: { brand: "coalesce(b.name, '')" },
   joins: "left join products p on p.id = lv.product_id left join brands b on b.id = p.brand_id",
   groupBy: "coalesce(p.brand_id, ''), coalesce(b.name, '')",
 });
@@ -289,12 +282,11 @@ const salesByCollection: SqlReport = {
           from json_each(${JSON.stringify(dynamic)})
         ),
         cl as (
-          select mp.collection_id, lv.* from lv join mp on mp.product_id = lv.product_id where lv.gc = 0
+          select mp.collection_id, lv.* from lv join mp on mp.product_id = lv.product_id
           union all
           select mc.collection_id, lv.* from lv
           join products cp on cp.id = lv.product_id
           join mc on mc.category_id = cp.category_id
-          where lv.gc = 0
         )`,
       select: sql`select cl.collection_id as id, coalesce(col.name, '') as collection, ${lineMeasuresSql("cl")}
         from cl left join collections col on col.id = cl.collection_id
@@ -306,74 +298,53 @@ const salesByCollection: SqlReport = {
 /**
  * Discounts by promotion and code: the orders that used each, the discount
  * they got and those orders' sales. Discounts with no promotion behind them
- * (a manual amount on a dashboard order, an app's discount) form one row.
+ * (a manual amount on a dashboard order, an app's discount) form one row. An
+ * order with two promotions is in both rows, so only the discounts add up.
  */
 const salesByDiscount: SqlReport = {
   kind: "sql",
   async build(ctx, params) {
     return {
-      // One discount row per order and promotion, and one per order with a manual amount
-      // (its discount less its promotions'), so the orders' measures (om) are read once:
-      // om written into a branch per kind repeated the line and refund chain past SQLite's
-      // nesting limits.
-      ctes: sql`${salesCtes(ctx, requireRange(params))},
-        dl as (
-          select a.order_id, 0 as manual, a.promotion_id, coalesce(a.promotion_code, '') as code,
-            max(a.promotion_name) as name, max(a.method) as method, case when max(so.fx) = 0 then sum(a.discount_amount_minor) else cast(round(sum(a.discount_amount_minor) * max(so.fxm)) as bigint) end as amount
-          from order_discount_allocations a
-          join so on so.id = a.order_id
+      // One discount row per order and promotion, and one per order with a manual amount: its
+      // discount less its promotions'.
+      ctes: sql`${rangeSalesOrders(ctx, requireRange(params))},
+        ap as (
+          select a.order_id, a.promotion_id, coalesce(a.promotion_code, '') as code,
+            max(a.promotion_name) as name, max(a.method) as method, cast(sum(a.discount_amount_minor) as bigint) as minor
+          from so cross join order_discount_allocations a
+          where a.order_id = so.id
           group by a.order_id, a.promotion_id, coalesce(a.promotion_code, '')
+        ),
+        dl as (
+          select ap.order_id, 0 as manual, ap.promotion_id, ap.code, ap.name, ap.method, ${sql.raw(shopMinorSql("ap.minor"))} as amount
+          from ap join so on so.id = ap.order_id
           union all
           select m.order_id, 1, null, '', '', 'manual', m.amount
           from (
-            select so.id as order_id, so.discount_amount_minor - coalesce(${sql.raw(shopMinorSql(`(
-              select sum(a2.discount_amount_minor) from order_discount_allocations a2 where a2.order_id = so.id
-            )`, "so"))}, 0) as amount
-            from so
+            select so.id as order_id, so.order_discount - ${sql.raw(shopMinorSql("coalesce(promoted.minor, 0)"))} as amount
+            from so left join (select ap.order_id, sum(ap.minor) as minor from ap group by ap.order_id) as promoted on promoted.order_id = so.id
           ) as m
           where m.amount > 0
         )`,
       select: sql`select case when dl.manual = 1 then '__manual' else dl.promotion_id || '|' || dl.code end as id,
           max(dl.name) as discount, dl.code as code, max(dl.method) as method, count(*) as orders,
-          sum(dl.amount) as discount_amount, sum(om.gross) as gross_sales, sum(om.gross - om.disc - om.returns) as net_sales,
-          sum(om.gross - om.disc - om.returns + om.shipping + om.taxes) as total_sales
-        from dl join om on om.id = dl.order_id
+          sum(dl.amount) as discount_amount, sum(so.gross) as gross_sales, sum(so.gross - so.disc - so.returns) as net_sales,
+          sum(so.gross - so.disc - so.returns + so.shipping + so.taxes) as total_sales
+        from dl join so on so.id = dl.order_id
         group by dl.manual, dl.promotion_id, dl.code`,
     };
   },
 };
 
-const salesByChannel = orderDimensionReport({
-  id: "od.channel || '|' || coalesce(od.channel_source, '')",
-  columns: "od.channel as channel, coalesce(od.channel_source, '') as source",
-  groupBy: "od.channel, coalesce(od.channel_source, '')",
-});
+const salesByChannel = orderBreakdownReport("channel", (group) => ({ id: `${group.key}|${group.label}`, labels: { channel: group.key, source: group.label } }));
 
-const salesByPaymentMethod = orderDimensionReport({
-  id: "od.payment_method",
-  columns: "od.payment_method as payment_method",
-  groupBy: "od.payment_method",
-});
+const salesByPaymentMethod = orderBreakdownReport("paymentMethod", (group) => ({ id: group.key, labels: { payment_method: group.key } }));
 
-const salesByCity = orderDimensionReport({
-  id: "coalesce(od.city_name, '')",
-  columns: "coalesce(od.city_name, '') as city",
-  groupBy: "coalesce(od.city_name, '')",
-});
+const salesByCity = orderBreakdownReport("city", (group) => ({ id: group.key, labels: { city: group.key } }));
 
-const salesByDeliveryZone = orderDimensionReport({
-  // One row per group: a key (`__no_delivery`) can have several zone names, so the id carries both.
-  id: "od.zone_key || '|' || od.zone_label",
-  columns: "case when od.zone_label = '' then od.zone_key else od.zone_label end as delivery_zone",
-  groupBy: "od.zone_key, od.zone_label",
-});
+const salesByDeliveryZone = orderBreakdownReport("deliveryZone", (group) => ({ id: `${group.key}|${group.label}`, labels: { delivery_zone: group.label || group.key } }));
 
-const salesByLocation = orderDimensionReport({
-  id: "od.location_key",
-  columns: "coalesce(il.name, '') as location",
-  joins: "left join inventory_locations il on il.id = od.location_key",
-  groupBy: "od.location_key, coalesce(il.name, '')",
-});
+const salesByLocation = orderBreakdownReport("location", (group) => ({ id: group.key, labels: { location: group.label } }));
 
 // ─── Customers ──────────────────────────────────────────────────────────────
 
@@ -382,76 +353,84 @@ const customersTop: SqlReport = {
   kind: "sql",
   async build(ctx, params) {
     return {
-      ctes: sql`${salesCtes(ctx, requireRange(params))},
-        ci as (select ${orderIdentitySql("om")} as identity, om.* from om),
+      ctes: sql`${rangeSalesOrders(ctx, requireRange(params))},
         cg as (
-          select ci.identity, max(ci.customer_id) as customer_id, max(ci.customer_phone) as order_phone,
-            max(ci.customer_name) as order_name, count(*) as orders,
-            sum(ci.gross - ci.disc - ci.returns + ci.shipping + ci.taxes) as total_sales,
-            sum(ci.gross - ci.disc - ci.returns) as net_sales,
-            sum(ci.gross) as gross_sales, sum(ci.disc) as discounts,
-            min(ci.created_at) as first_in_range, max(ci.created_at) as last_in_range
-          from ci group by ci.identity
+          select so.identity, count(*) as orders,
+            sum(so.gross - so.disc - so.returns + so.shipping + so.taxes) as total_sales,
+            sum(so.gross - so.disc - so.returns) as net_sales,
+            sum(so.gross - so.disc) * 1.0 / count(*) as average_order_value,
+            max(so.created_at) as last_order
+          from so group by so.identity
         )`,
-      // First order ever: an index probe per customer (orders_customer_activity_idx); an order
-      // without a customer record is its own customer.
+      // An identity is the customer record (c:), else the order itself (o:), which carries its own name.
+      // The first order ever is one probe of the identity index.
       select: sql`select cg.identity as id,
-          coalesce(cust.name, cg.order_name, '') as customer,
-          coalesce(cust.phone, cg.order_phone, '') as phone,
+          coalesce(cust.name, own.customer_name, '') as customer,
+          coalesce(cust.phone, own.customer_phone, '') as phone,
           cg.orders as orders, cg.total_sales as total_sales, cg.net_sales as net_sales,
-          case when cg.orders > 0 then (cg.gross_sales - cg.discounts) * 1.0 / cg.orders end as average_order_value,
-          cg.gross_sales as gross_sales, cg.discounts as discounts,
-          coalesce((
-            select min(p.created_at) from orders p
-            where p.customer_id = cg.customer_id and p.deleted_at is null
-              and p.status not in ('incomplete', 'cancelled')), cg.first_in_range) as first_order,
-          cg.last_in_range as last_order
-        from cg left join customers cust on cust.id = cg.customer_id`,
+          cg.average_order_value as average_order_value,
+          (select min(p.created_at) from analytics_order_facts p where p.identity = cg.identity and p.order_count = 1) as first_order,
+          cg.last_order as last_order
+        from cg
+        left join customers cust on cust.id = (case when substr(cg.identity, 1, 2) = 'c:' then substr(cg.identity, 3) end)
+        left join orders own on own.id = (case when substr(cg.identity, 1, 2) = 'o:' then substr(cg.identity, 3) end)`,
     };
   },
   // First and last order arrive as instants (the first may predate the
   // range, any offset of the zone): dated here, in the store's zone.
   finishRow(values, ctx) {
-    values.average_order_value = averageOrderValueMinor(num(values.gross_sales), num(values.discounts), num(values.orders));
+    values.average_order_value = Math.round(num(values.average_order_value));
     values.first_order = dateOf(values.first_order, ctx);
     values.last_order = dateOf(values.last_order, ctx);
   },
 };
 
+const NO_CUSTOMERS = { customers: 0, new_customers: 0, returning_customers: 0, orders: 0, new_customer_sales: 0 };
+
 /**
- * Per bucket: distinct customers who ordered, how many of them placed their
- * first-ever order in it (new), the rest (returning), and new customers' sales.
+ * Per bucket (its first day): distinct customers who ordered, how many of them
+ * are new (as the overview counts them: no sales order before the range, in
+ * any currency; new in the bucket of their first order), the rest (returning),
+ * and what new customers' first orders brought.
  */
+export async function readCustomersByBucket(ctx: AnalyticsContext, range: AnalyticsRange, granularity: AnalyticsGranularity): Promise<Map<string, typeof NO_CUSTOMERS>> {
+  const bucket = bucketStartSql(rangeDaySql(ctx, range, "cf.created_at"), granularity, range, ctx.weekStart);
+  const rows = await selectRows(ctx, sql`with ${rangeSalesOrders(ctx, range)},
+    nth as (
+      select so.*, row_number() over (partition by so.identity order by so.created_at, so.id) as n from so
+    ),
+    cf as (
+      select nth.*, case when nth.n = 1 and not exists (
+        select 1 from analytics_order_facts p
+        where p.identity = nth.identity and p.order_count = 1 and p.created_at < ${rangeInstants(ctx, range).start}
+      ) then 1 else 0 end as is_first
+      from nth
+    )
+    select ${bucket} as bucket, count(distinct cf.identity) as customers,
+      coalesce(sum(cf.is_first), 0) as new_customers, count(*) as orders,
+      coalesce(sum(case when cf.is_first = 1
+        then cf.gross - cf.disc - cf.returns + cf.shipping + cf.taxes else 0 end), 0) as new_customer_sales
+    from cf group by ${bucket}`, ["bucket", "customers", "new_customers", "orders", "new_customer_sales"]);
+  return new Map(rows.map((row) => {
+    const customers = num(row.customers);
+    const newCustomers = num(row.new_customers);
+    return [bucketKeyOf(row.bucket), {
+      customers,
+      new_customers: newCustomers,
+      returning_customers: customers - newCustomers,
+      orders: num(row.orders),
+      new_customer_sales: num(row.new_customer_sales),
+    }];
+  }));
+}
+
 const customersOverTime: ReportImplementation = {
   kind: "rows",
   async rows(ctx, params) {
     const range = requireRange(params);
     const granularity = requireGranularity(params);
-    const bucket = bucketStartSql(rangeDaySql(ctx, range, "cf.created_at"), granularity, range, ctx.weekStart);
-    const fields = ["bucket", "customers", "new_customers", "orders", "new_customer_sales"] as const;
-    const rows = await selectRows(ctx, sql`with ${salesCtes(ctx, range)},
-      cf as (
-        select om.*, ${orderIdentitySql("om")} as identity, ${isFirstSalesOrderSql("om")} as is_first
-        from om
-      )
-      select ${bucket} as bucket, count(distinct cf.identity) as customers,
-        coalesce(sum(cf.is_first), 0) as new_customers, count(*) as orders,
-        coalesce(sum(case when cf.is_first = 1
-          then cf.gross - cf.disc - cf.returns + cf.shipping + cf.taxes else 0 end), 0) as new_customer_sales
-      from cf group by ${bucket}`, fields);
-    const found = new Map(rows.map((row) => {
-      const customers = num(row.customers);
-      const newCustomers = num(row.new_customers);
-      return [bucketKeyOf(row.bucket), {
-        customers,
-        new_customers: newCustomers,
-        returning_customers: customers - newCustomers,
-        orders: num(row.orders),
-        new_customer_sales: num(row.new_customer_sales),
-      } as Record<string, ReportCell>];
-    }));
-    const empty = () => ({ customers: 0, new_customers: 0, returning_customers: 0, orders: 0, new_customer_sales: 0 });
-    return { rows: bucketRows(ctx, range, granularity, found, empty) };
+    const found = await readCustomersByBucket(ctx, range, granularity);
+    return { rows: bucketRows<Record<string, ReportCell>>(ctx, range, granularity, found, () => NO_CUSTOMERS) };
   },
 };
 
@@ -501,17 +480,25 @@ const inventoryOnHand: SqlReport = {
   },
 };
 
+/** `vs`: net units sold per variant, from `lv`. */
+const VARIANT_UNITS_CTE = sql.raw(`vs as (
+          select lv.variant_id, sum(lv.quantity - lv.returned_qty) as units_sold
+          from lv where lv.variant_id is not null
+          group by lv.variant_id
+        )`);
+
 /**
- * Tracked SKUs at or under their alert level (or sold out), with the units
- * sold in the last 30 days and how many days the available stock lasts at
- * that pace.
+ * Tracked SKUs at or under their alert level (or sold out), with the net
+ * units sold in the last 30 days (counted as sell-through counts them) and how
+ * many days the available stock lasts at that pace.
  */
 const inventoryLowStock: SqlReport = {
   kind: "sql",
   async build(ctx) {
-    const since = Math.floor(ctx.now.getTime() / 1000) - 30 * DAY_SECONDS;
+    const now = Math.floor(ctx.now.getTime() / 1000);
+    const lastMonth = { start: now - 30 * DAY_SECONDS, endExclusive: now + 1, currency: ctx.currency.code };
     return {
-      ctes: null,
+      ctes: sql`${salesOrdersCte(lastMonth)}, ${salesLinesCtes()}, ${VARIANT_UNITS_CTE}`,
       select: sql`select x.*,
           case when x.units_sold_30_days > 0 then x.available * 30.0 / x.units_sold_30_days end as days_of_cover
         from (
@@ -519,15 +506,11 @@ const inventoryLowStock: SqlReport = {
             product_variants.sku as sku,
             product_variants.stock - product_variants.reserved_stock as available,
             ${effectiveLowStockThresholdSql()} as threshold,
-            coalesce((
-              select sum(oi.quantity) from order_items oi
-              join orders o on o.id = oi.order_id
-              where oi.variant_id = product_variants.id and o.deleted_at is null
-                and o.created_at >= ${since} and o.status not in (${NON_SALES})
-            ), 0) as units_sold_30_days,
+            coalesce(vs.units_sold, 0) as units_sold_30_days,
             p.id as link_product_id
           from product_variants
           join products p on p.id = product_variants.product_id
+          left join vs on vs.variant_id = product_variants.id
           where ${LIVE_VARIANT} and product_variants.track_inventory = 1
             and ${operationalSkuRowPredicate()} and ${buildNeedsRestockCondition()}
         ) x`,
@@ -547,11 +530,7 @@ const inventorySellThrough: SqlReport = {
     const days = analyticsRangeDays(range);
     return {
       ctes: sql`${salesCtes(ctx, range)},
-        vs as (
-          select lv.variant_id, sum(lv.quantity - lv.returned_qty) as units_sold
-          from lv where lv.gc = 0 and lv.variant_id is not null
-          group by lv.variant_id
-        )`,
+        ${VARIANT_UNITS_CTE}`,
       select: sql`select x.*,
           case when x.units_sold + x.units_on_hand > 0
             then x.units_sold * 100.0 / (x.units_sold + x.units_on_hand) end as sell_through_rate,
@@ -613,7 +592,7 @@ const financePayments: ReportImplementation = {
   },
 };
 
-/** Refunds on the orders placed in the range: done, in flight and failed, by method. */
+/** Refunds on the range's placed orders (an unfinished checkout is none, as in the overview's Refunded): done, in flight and failed, by method. */
 const financeRefunds: ReportImplementation = {
   kind: "rows",
   async rows(ctx, params) {
@@ -625,7 +604,7 @@ const financeRefunds: ReportImplementation = {
         coalesce(sum(case when p.status = 'pending' then ${orderShopMinorSql("p.amount_minor", ctx.currency.code)} else 0 end), 0) as pending,
         coalesce(sum(case when p.status in ('failed', 'cancelled') then ${orderShopMinorSql("p.amount_minor", ctx.currency.code)} else 0 end), 0) as failed
       from orders o join order_payments p on p.order_id = o.id
-      where ${ordersInRange(ctx, range)} and p.payment_type = 'refund' and p.currency = o.currency_code
+      where ${ordersInRange(ctx, range)} and o.status <> 'incomplete' and p.payment_type = 'refund' and p.currency = o.currency_code
       group by p.payment_method`, fields);
     return {
       rows: rows.map((row) => ({
@@ -643,40 +622,39 @@ const financeRefunds: ReportImplementation = {
   },
 };
 
-const COD_STATES = ["collected", "delivered_unpaid", "with_courier", "not_shipped", "returned_to_sender", "refunded"] as const;
+const COD_STATES = ["collected", "delivered_unpaid", "with_courier", "not_shipped", "returned_to_sender"] as const;
 
 /**
  * Cash-on-delivery sales orders of the range by where their cash stands:
  * collected, delivered with its cash not recorded yet (the rider or courier
- * still owes it), still out with the courier, not shipped yet, returned to
- * the sender (nothing owed) or refunded. Outstanding is the balance still
+ * still owes it), still out with the courier, not shipped yet, or returned to
+ * the sender uncollected (`returned` or `refunded`: the overview's
+ * returned-to-sender orders; nothing owed). Outstanding is the balance still
  * due on orders that can yet be collected.
  */
 const financeCod: ReportImplementation = {
   kind: "rows",
   async rows(ctx, params) {
     const range = requireRange(params);
-    const scope = { ...rangeInstants(ctx, range), currency: ctx.currency.code };
     const fields = ["cod_state", "orders", "order_value", "collected", "outstanding"] as const;
-    const rows = await selectRows(ctx, sql`with ${salesOrdersCte(scope)},
-      cs as (
+    const money = (column: string) => orderShopMinorSql(column, ctx.currency.code);
+    const rows = await selectRows(ctx, sql`with cs as (
         select
           case
             when coalesce(ct.cod_status, '') = 'collected' then 'collected'
-            when so.status = 'returned' then 'returned_to_sender'
-            when so.status = 'refunded' then 'refunded'
-            when so.status in ('delivered', 'completed') then 'delivered_unpaid'
-            when so.status = 'shipped' or so.fulfillment_status <> 'pending' then 'with_courier'
+            when o.status in ('returned', 'refunded') then 'returned_to_sender'
+            when o.status in ('delivered', 'completed') then 'delivered_unpaid'
+            when o.status = 'shipped' or o.fulfillment_status <> 'pending' then 'with_courier'
             else 'not_shipped'
           end as cod_state,
-          so.total_amount_minor, so.balance_due_minor,
-          case when ct.cod_status = 'collected' then ${sql.raw(shopMinorSql("coalesce(ct.collected_amount_minor, 0)"))} else 0 end as collected
-        from so left join cod_tracking ct on ct.order_id = so.id
-        where so.payment_method = 'cod'
+          ${money("o.total_amount_minor")} as total, ${money("o.balance_due_minor")} as due,
+          case when ct.cod_status = 'collected' then ${money("coalesce(ct.collected_amount_minor, 0)")} else 0 end as collected
+        from orders o left join cod_tracking ct on ct.order_id = o.id
+        where ${ordersInRange(ctx, range)} and o.payment_method = 'cod' and o.status not in (${NON_SALES})
       )
-      select cs.cod_state as cod_state, count(*) as orders, coalesce(sum(cs.total_amount_minor), 0) as order_value,
+      select cs.cod_state as cod_state, count(*) as orders, coalesce(sum(cs.total), 0) as order_value,
         coalesce(sum(cs.collected), 0) as collected,
-        coalesce(sum(case when cs.cod_state in ('delivered_unpaid', 'with_courier', 'not_shipped') then cs.balance_due_minor else 0 end), 0) as outstanding
+        coalesce(sum(case when cs.cod_state in ('delivered_unpaid', 'with_courier', 'not_shipped') then cs.due else 0 end), 0) as outstanding
       from cs group by cs.cod_state`, fields);
     const found = new Map(rows.map((row) => [String(row.cod_state), row]));
     return {
@@ -748,7 +726,7 @@ const financeGiftCards: ReportImplementation = {
   },
 };
 
-/** Tax kept on the range's sales by line tax class, plus the tax on shipping. */
+/** Tax kept on the range's sales by line tax class, plus the tax on shipping; the sales column adds up to net sales plus shipping. */
 const taxes: ReportImplementation = {
   kind: "rows",
   async rows(ctx, params) {
@@ -758,11 +736,13 @@ const taxes: ReportImplementation = {
         coalesce(sum(lv.gross - lv.disc - lv.returns), 0) as taxable_sales,
         coalesce(sum(lv.kept_tax), 0) as tax_collected
       from lv left join order_item_tax_snapshots ts on ts.order_item_id = lv.line_id
-      where lv.gc = 0
       group by coalesce(ts.tax_class_name, '')
       union all
-      select '__shipping', coalesce(sum(om.shipping), 0), coalesce(sum(om.shipping_tax), 0)
-      from om`, ["tax_class", "taxable_sales", "tax_collected"]);
+      select '__shipping', coalesce(sum(so.shipping), 0), coalesce(sum(so.shipping_tax), 0)
+      from so
+      union all
+      select '${sql.raw(BESIDE_GOODS)}', -1 * given.beside, given.tax
+      from (select coalesce(sum(so.beside), 0) as beside, coalesce(sum(so.beside_tax), 0) as tax from so) as given where given.beside <> 0 or given.tax <> 0`, ["tax_class", "taxable_sales", "tax_collected"]);
     return {
       rows: rows
         .filter((row) => String(row.tax_class) !== "__shipping" || num(row.taxable_sales) !== 0 || num(row.tax_collected) !== 0)
@@ -780,6 +760,9 @@ const taxes: ReportImplementation = {
 
 // ─── Operations ─────────────────────────────────────────────────────────────
 
+/** Who carried a parcel: the name staff or the courier gave, else its provider; `__own_courier` is the store's own rider, unnamed. */
+const PARCEL_COURIER = sql.raw("coalesce(nullif(trim(ds.courier_name), ''), case when ds.provider_type = 'manual' then '__own_courier' else ds.provider_type end)");
+
 /**
  * Parcels booked for orders placed in the range, by courier: outcomes,
  * delivery and return rates (of parcels with an outcome), days from order to
@@ -792,7 +775,7 @@ const deliveryPerformance: ReportImplementation = {
     const range = requireRange(params);
     const fields = ["courier", "parcels", "delivered", "returned", "failed", "in_transit", "dispatch_days", "collect_days"] as const;
     const rows = await selectRows(ctx, sql`select
-        coalesce(nullif(trim(ds.courier_name), ''), ds.provider_type) as courier,
+        ${PARCEL_COURIER} as courier,
         count(*) as parcels,
         coalesce(sum(case when ds.status in ('delivered', 'partial_delivered') then 1 else 0 end), 0) as delivered,
         coalesce(sum(case when ds.status = 'returned' then 1 else 0 end), 0) as returned,
@@ -806,7 +789,7 @@ const deliveryPerformance: ReportImplementation = {
       left join cod_tracking ct on ct.order_id = o.id
       where ${ordersInRange(ctx, range)} and o.status <> 'incomplete'
         and ds.status not in ('cancelled', 'creating')
-      group by coalesce(nullif(trim(ds.courier_name), ''), ds.provider_type)`, fields);
+      group by ${PARCEL_COURIER}`, fields);
     return {
       rows: rows.map((row) => {
         const delivered = num(row.delivered);
@@ -840,7 +823,9 @@ const deliveryPerformance: ReportImplementation = {
 /**
  * Abandoned checkouts started in the range; reachable ones left a phone;
  * recovered ones were followed by a sales order from that phone within
- * {@link ABANDONED_RECOVERY_WINDOW_DAYS} days of the buyer's last activity.
+ * {@link ABANDONED_RECOVERY_WINDOW_DAYS} days of the buyer's last activity, an
+ * order recovering only the shopper's latest checkout before it. Recovered
+ * sales are those orders' total sales.
  * A checkout the buyer finished is deleted at once, so every row here was
  * really abandoned. Rows older than the retention window are gone.
  */
@@ -866,9 +851,14 @@ const abandonedCheckouts: ReportImplementation = {
       )
       select ${bucket} as bucket, count(*) as abandoned,
         coalesce(sum(case when ac.customer_phone is not null then 1 else 0 end), 0) as reachable,
-        count(ac.order_id) as recovered,
-        coalesce(sum(case when ro.shop_currency = ${ctx.currency.code} then ro.total_shop_minor else 0 end), 0) as recovered_sales
-      from ac left join orders ro on ro.id = ac.order_id
+        count(rf.order_id) as recovered,
+        coalesce(sum(case when rf.shop_currency = ${ctx.currency.code} then ${sql.raw(factTotalSalesSql("rf"))} else 0 end), 0) as recovered_sales
+      from ac left join analytics_order_facts rf on rf.order_id = ac.order_id and not exists (
+        select 1 from abandoned_checkouts later
+        where later.customer_phone = ac.customer_phone
+          and (later.created_at > ac.created_at or (later.created_at = ac.created_at and later.id > ac.id))
+          and later.created_at <= rf.created_at and rf.created_at < later.updated_at + ${window}
+      )
       group by ${bucket}`, fields);
     const found = new Map(rows.map((row) => {
       const reachable = num(row.reachable);
@@ -899,6 +889,7 @@ const abandonedCheckouts: ReportImplementation = {
  * Gross profit by product from the unit cost recorded on each order line at
  * the time of sale. Lines without a recorded cost are left out of cost and
  * profit (never priced at today's cost); coverage says how much was costed.
+ * Money given back beside the returned goods lowers profit by its whole amount.
  */
 const profitByProduct: SqlReport = {
   kind: "sql",
@@ -920,8 +911,10 @@ const profitByProduct: SqlReport = {
             coalesce(sum(case when lv.unit_cost is not null then lv.gross - lv.disc - lv.returns else 0 end), 0) as costed_net_sales,
             lv.product_id as link_product_id
           from lv left join products p on p.id = lv.product_id
-          where lv.gc = 0
           group by lv.product_id, p.name
+          union all
+          select '${sql.raw(BESIDE_GOODS)}', '${sql.raw(BESIDE_GOODS)}', 0, 0, -1 * given.beside, 0, -1 * given.beside, 0, null
+          from ${BESIDE_GOODS_SQL}
         ) x`,
     };
   },

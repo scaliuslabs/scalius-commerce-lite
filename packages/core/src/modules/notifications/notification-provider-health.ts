@@ -1,6 +1,9 @@
 import type { Database } from "@scalius/database/client";
+import { safeBatch } from "@scalius/database/client";
 import { settings } from "@scalius/database/schema";
 import { and, eq, sql } from "drizzle-orm";
+import type { BatchItem } from "drizzle-orm/batch";
+import { SAVED_KEY_UNREADABLE } from "../../integrations/provider-port";
 import { startsWithText } from "../../utils/text-match";
 import { forgetScopedRead, readOnce } from "../../settings-store";
 
@@ -12,6 +15,8 @@ export interface NotificationProviderBlock {
     reason: string;
     /** When it was set, or last given a trial send (epoch seconds). */
     blockedAt: number;
+    /** When staff were told of it; absent until then. */
+    noticedAt?: number;
 }
 
 /** A block lets one message through this long after it was set or last tried: a provider that works again resumes by itself. */
@@ -84,6 +89,30 @@ export async function resumeNotificationProvider(
     if (await getNotificationProviderBlock(db, options)) await clearNotificationProviderBlocks(db, options);
 }
 
+/** The block, for the one caller that tells staff of it: once from when it is set until it ends; else null. */
+export async function takeNotificationProviderBlockNotice(
+  db: Database,
+  options: {
+    channel: NotificationProviderHealthChannel;
+    provider: string;
+  },
+): Promise<NotificationProviderBlock | null> {
+    const marker = await readMarker(db, options);
+    if (!marker || marker.block.noticedAt) return null;
+    const taken = await db.update(settings)
+        .set({ value: JSON.stringify({ ...marker.block, noticedAt: Math.floor(Date.now() / 1000) }), updatedAt: sql`unixepoch()` })
+        .where(and(blockRow(options), eq(settings.value, marker.stored)))
+        .returning({ id: settings.id });
+    forgetScopedRead(db, providerHealthReadKey(options.channel, options.provider));
+    return taken.length > 0 ? marker.block : null;
+}
+
+/** Every block that stands (the sweep of waiting messages). */
+export async function listNotificationProviderBlocks(db: Database): Promise<NotificationProviderBlock[]> {
+    const rows = await db.select({ value: settings.value }).from(settings).where(eq(settings.category, PROVIDER_HEALTH_CATEGORY));
+    return rows.flatMap((row) => parseProviderBlock(row.value) ?? []);
+}
+
 const blockRow = (options: { channel: NotificationProviderHealthChannel; provider: string }) => and(
     eq(settings.category, PROVIDER_HEALTH_CATEGORY),
     eq(settings.key, providerHealthKey(options.channel, options.provider)),
@@ -102,11 +131,14 @@ export async function markNotificationProviderBlocked(
   },
 ): Promise<void> {
     const now = Math.floor(Date.now() / 1000);
+    // A block set again after a failed trial is the one staff already heard of.
+    const { noticedAt } = await getNotificationProviderBlock(db, options) ?? {};
     const value: NotificationProviderBlock = {
         channel: options.channel,
         provider: normalizeProvider(options.provider),
         reason: normalizeReason(options.reason),
         blockedAt: now,
+        ...(noticedAt ? { noticedAt } : {}),
     };
 
     await db
@@ -132,26 +164,26 @@ export async function clearNotificationProviderBlocks(
     provider?: string;
   },
 ): Promise<void> {
-    await buildClearNotificationProviderBlocksStatement(db, options);
+    await safeBatch(db, buildClearNotificationProviderBlocksStatements(db, options));
     if (options.provider) forgetScopedRead(db, providerHealthReadKey(options.channel, options.provider));
 }
 
-export function buildClearNotificationProviderBlocksStatement(
+/** The statement that ends a channel's blocks (a settings save runs it in its batch); the next drain sends what waited (`sweepHeldNotifications`). */
+export function buildClearNotificationProviderBlocksStatements(
   db: Database,
   options: {
     channel: NotificationProviderHealthChannel;
     provider?: string;
   },
-) {
-
-    return db
-        .delete(settings)
-        .where(and(
+): [BatchItem<"sqlite">, ...BatchItem<"sqlite">[]] {
+    return [
+        db.delete(settings).where(and(
             eq(settings.category, PROVIDER_HEALTH_CATEGORY),
             options.provider
                 ? eq(settings.key, providerHealthKey(options.channel, options.provider))
                 : startsWithText(settings.key, `${options.channel}:`),
-        ));
+        )),
+    ];
 }
 
 /**
@@ -159,13 +191,15 @@ export function buildClearNotificationProviderBlocksStatement(
  * permission or sender), so every other message on the channel would fail too.
  * Anything else, a 400, 404 or 422 above all, is about that one message: its
  * recipient or its text. A buyer chooses the recipient, so such an answer must
- * never stop the channel for the others.
+ * never stop the channel for the others. Only what a provider answered is
+ * read here, or that the key it needs cannot be opened: a channel that is not
+ * set up was never asked, and is skipped.
  */
 export function isNotificationProviderBreakerFailure(value: string | null | undefined): boolean {
     const status = value?.trim();
     if (!status) return false;
 
-    return PROVIDER_BREAKER_PATTERNS.some((pattern) => pattern.test(status));
+    return status === SAVED_KEY_UNREADABLE || PROVIDER_BREAKER_PATTERNS.some((pattern) => pattern.test(status));
 }
 
 export function describeNotificationProviderBlock(
@@ -212,6 +246,7 @@ function parseProviderBlock(value: string): NotificationProviderBlock | null {
             blockedAt: Number.isFinite(Number(parsed.blockedAt))
                 ? Number(parsed.blockedAt)
                 : 0,
+            ...(Number(parsed.noticedAt) > 0 ? { noticedAt: Number(parsed.noticedAt) } : {}),
         };
     } catch {
         return null;
@@ -329,13 +364,9 @@ function isPhoneCandidateCharacter(character: string | undefined): boolean {
 }
 
 const PROVIDER_BREAKER_PATTERNS = [
-    /no (?:configured|active) .*provider/i,
-    /provider .*not ready/i,
     /not[_\s]configured/i,
     /missing[_\s-]?credentials/i,
     /mismatch(?:ed)?\s+credential/i,
-    /could not be decrypted/i,
-    /looks like a placeholder/i,
     /auth(?:orization|entication)?\s+(?:required|failed|error)/i,
     /unauthori[sz]ed/i,
     /forbidden/i,

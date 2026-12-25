@@ -8,6 +8,8 @@ import {
   FULFILLMENT_RECORD_STATUSES,
   FULFILLMENT_TYPES,
 } from "@scalius/shared/fulfilment";
+import { NO_PAYMENT_METHOD_REASONS, type NoPaymentMethod } from "@scalius/shared/checkout-payment";
+import { fromMinor } from "@scalius/shared/money";
 import { BUYER_UPLOAD_TYPES } from "@scalius/shared/buyer-uploads";
 import { CART_LINE_INPUT_LIMITS, LINE_ADD_ONS_MAX } from "@scalius/shared/line-identity";
 import { ADD_ON_DETAILS_MAX, ADD_ON_ROWS_MAX, ADD_ON_TITLE_MAX } from "@scalius/shared/add-on-totals";
@@ -162,6 +164,7 @@ export const appLineInputViewSchema = z.object({
   help: z.string().optional(),
   type: z.enum(LINE_INPUT_FIELD_TYPES),
   maxLength: z.number().int().optional(),
+  digits: z.boolean().optional().openapi({ description: "`text`: numbers and nothing else; Bangla digits are saved as 0-9." }),
   options: z.array(z.object({
     value: z.string(),
     label: z.string(),
@@ -204,7 +207,7 @@ export const orderLineBundleSchema = z.object({
   id: z.string(),
   title: z.string(),
   kind: z.enum(["expand", "merge", "kit"]),
-  kit: z.object({ variantId: z.string(), productId: z.string() }).nullable(),
+  parent: z.object({ variantId: z.string(), productId: z.string() }).nullable(),
   anchor: z.boolean(),
   units: z.number().int().nullable(),
   perUnit: z.number().int().nullable(),
@@ -310,6 +313,7 @@ export const customizationViewSchema = z.object({
     help: z.string().nullable(),
     /** text/textarea only; null otherwise. */
     maxLength: z.number().int().nullable(),
+    digits: z.literal(true).optional().openapi({ description: "text only: numbers and nothing else; Bangla digits are saved as 0-9." }),
     /** text/textarea/checkbox surcharge per unit, in major units; 0 for selects. */
     price: z.number(),
     priceMinor: z.number().int(),
@@ -334,3 +338,16 @@ export const customizationViewSchema = z.object({
 export const allowedPaymentMethodsSchema = z.array(z.string()).openapi({
   description: "Payment methods this cart may use. Cash on delivery is offered only when something is shipped, collected or performed.",
 });
+
+export const noPaymentMethodSchema = z.object({
+  reason: z.enum(NO_PAYMENT_METHOD_REASONS),
+  atLeast: z.number().nullable(),
+  atMost: z.number().nullable(),
+}).nullable().openapi({
+  description: "Why no payment method can take this order; null when one can. `amount`: outside what the methods charge (`atLeast`, `atMost`, in this answer's currency, when known); `currency`: none charges it; `country`: none serves the delivery country; `lines`: only cash is left and an item is sent once paid; `buyer`: only for buyers the store approved; `store`: the store takes no payment.",
+});
+
+export function presentNoPaymentMethod(none: NoPaymentMethod, decimalPlaces: number): NonNullable<z.infer<typeof noPaymentMethodSchema>> {
+  const amount = (minor: number | null) => minor === null ? null : fromMinor(minor, decimalPlaces);
+  return { reason: none.reason, atLeast: amount(none.atLeastMinor), atMost: amount(none.atMostMinor) };
+}

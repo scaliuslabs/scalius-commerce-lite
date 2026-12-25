@@ -31,8 +31,6 @@ import { fromMinor } from "@scalius/shared/money";
 import { NotFoundError } from "../../utils/api-error";
 import { ok, created, noContent } from "../../utils/api-response";
 import {
-  conflictResponse,
-  errorResponses,
   jsonBody,
   jsonResponse,
   noContentResponse,
@@ -125,7 +123,6 @@ const formOptionsRoute = createRoute({
                 categoryId: z.string().nullable(),
             })),
         }))),
-        ...errorResponses,
     }
 });
 
@@ -170,7 +167,6 @@ const categoryOptionsRoute = createRoute({
         200: jsonResponse("Category options", successEnvelope(z.object({
             categories: z.array(collectionCategoryOptionSchema),
         }))),
-        ...errorResponses,
     },
 });
 
@@ -211,7 +207,6 @@ const productOptionsRoute = createRoute({
                 description: "With categoryIds: how many of their products buyers see on the storefront. Null without categories.",
             }),
         }))),
-        ...errorResponses,
     },
 });
 
@@ -252,7 +247,7 @@ const listRoute = createRoute({
             order: z.enum(["asc", "desc"]).optional().default("asc").openapi({ description: "Sort order" })
         })
     },
-    responses: { 200: jsonResponse("Collection list with pagination", paginatedEnvelope("collections", collectionSummarySchema)), ...errorResponses }
+    responses: { 200: jsonResponse("Collection list with pagination", paginatedEnvelope("collections", collectionSummarySchema)) }
 });
 
 app.openapi(listRoute, async (c) => {
@@ -290,7 +285,6 @@ const getByIdsRoute = createRoute({
         200: jsonResponse("Collection summaries", successEnvelope(z.object({
             collections: z.array(collectionPickerSummarySchema),
         }))),
-        ...errorResponses,
     },
 });
 
@@ -312,7 +306,7 @@ const createCollectionRoute = createRoute({
     tags: ["Admin - Collections"],
     summary: "Create a collection",
     request: { body: jsonBody(createCollectionSchema) },
-    responses: { 201: jsonResponse("The new collection", collectionEnvelope), ...errorResponses }
+    responses: { 201: jsonResponse("The new collection", collectionEnvelope) }
 });
 
 app.openapi(createCollectionRoute, async (c) => {
@@ -340,7 +334,7 @@ const bulkDeleteRoute = createRoute({
             permanent: z.boolean().default(false)
         }))
     },
-    responses: { 204: noContentResponse, ...errorResponses }
+    responses: { 204: noContentResponse }
 });
 
 app.openapi(bulkDeleteRoute, async (c) => {
@@ -362,7 +356,8 @@ const bulkActivateRoute = createRoute({
     tags: ["Admin - Collections"],
     summary: "Bulk activate collections",
     request: { body: jsonBody(z.object({ ids: collectionIdsSchema })) },
-    responses: { 204: noContentResponse, 409: conflictResponse, ...errorResponses }
+    responses: { 204: noContentResponse },
+    errors: [409],
 });
 
 app.openapi(bulkActivateRoute, async (c) => {
@@ -384,7 +379,7 @@ const bulkDeactivateRoute = createRoute({
     tags: ["Admin - Collections"],
     summary: "Bulk deactivate collections",
     request: { body: jsonBody(z.object({ ids: collectionIdsSchema })) },
-    responses: { 204: noContentResponse, ...errorResponses }
+    responses: { 204: noContentResponse }
 });
 
 app.openapi(bulkDeactivateRoute, async (c) => {
@@ -406,7 +401,8 @@ const bulkRestoreRoute = createRoute({
     tags: ["Admin - Collections"],
     summary: "Bulk restore collections",
     request: { body: jsonBody(z.object({ ids: collectionIdsSchema })) },
-    responses: { 204: noContentResponse, 409: conflictResponse, ...errorResponses }
+    responses: { 204: noContentResponse },
+    errors: [409],
 });
 
 app.openapi(bulkRestoreRoute, async (c) => {
@@ -430,7 +426,8 @@ const restoreRoute = createRoute({
     summary: "Restore a collection from the trash",
     description: "Answers the restored collection.",
     request: { params: z.object({ id: z.string() }), body: jsonBody(z.object({ expectedRevision: expectedRevisionField })) },
-    responses: { 200: jsonResponse("The restored collection", collectionEnvelope), 409: conflictResponse, ...errorResponses }
+    responses: { 200: jsonResponse("The restored collection", collectionEnvelope) },
+    errors: [409],
 });
 
 app.openapi(restoreRoute, async (c) => {
@@ -460,7 +457,8 @@ const reorderRoute = createRoute({
             })).min(1).max(90)
         }))
     },
-    responses: { 200: jsonResponse("Collections reordered", successEnvelope(z.object({}))), 409: conflictResponse, ...errorResponses }
+    responses: { 200: jsonResponse("Collections reordered", successEnvelope(z.object({}))) },
+    errors: [409],
 });
 
 app.openapi(reorderRoute, async (c) => {
@@ -510,8 +508,8 @@ const getCollectionSectionRoute = createRoute({
                 isNull: z.boolean(),
             }),
         ]))),
-        404: errorResponses[404],
     },
+    onlyErrors: [404],
 });
 
 app.openapi(getCollectionSectionRoute, async (c) => {
@@ -533,7 +531,8 @@ const getByIdRoute = createRoute({
     tags: ["Admin - Collections"],
     summary: "Get a collection by ID",
     request: { params: z.object({ id: z.string() }) },
-    responses: { 200: jsonResponse("Collection details", successEnvelope(collectionSchema)), 404: errorResponses[404] }
+    responses: { 200: jsonResponse("Collection details", successEnvelope(collectionSchema)) },
+    onlyErrors: [404],
 });
 
 app.openapi(getByIdRoute, async (c) => {
@@ -556,7 +555,8 @@ const updateCollectionRoute = createRoute({
     tags: ["Admin - Collections"],
     summary: "Update a collection",
     request: { params: z.object({ id: z.string() }), body: jsonBody(updateCollectionBody) },
-    responses: { 200: jsonResponse("The collection as updated", collectionEnvelope), 409: conflictResponse, ...errorResponses }
+    responses: { 200: jsonResponse("The collection as updated", collectionEnvelope) },
+    errors: [409],
 });
 
 app.openapi(updateCollectionRoute, async (c) => {
@@ -579,7 +579,8 @@ const updateCollectionProductsRoute = createRoute({
     tags: ["Admin - Collections"],
     summary: "Add or remove products in a manual collection",
     request: { params: z.object({ id: z.string() }), body: jsonBody(updateCollectionProductsBody) },
-    responses: { 200: jsonResponse("The collection with its new products", collectionEnvelope), 409: conflictResponse, ...errorResponses },
+    responses: { 200: jsonResponse("The collection with its new products", collectionEnvelope) },
+    errors: [409],
 });
 
 app.openapi(updateCollectionProductsRoute, async (c) => {
@@ -610,7 +611,8 @@ const deleteCollectionRoute = createRoute({
             }),
         }),
     },
-    responses: { 200: jsonResponse("The trashed collection", collectionEnvelope), 409: conflictResponse, ...errorResponses }
+    responses: { 200: jsonResponse("The trashed collection", collectionEnvelope) },
+    errors: [409],
 });
 
 app.openapi(deleteCollectionRoute, async (c) => {
@@ -632,7 +634,7 @@ const permanentDeleteRoute = createRoute({
     tags: ["Admin - Collections"],
     summary: "Permanently delete a collection",
     request: { params: z.object({ id: z.string() }) },
-    responses: { 204: noContentResponse, ...errorResponses }
+    responses: { 204: noContentResponse }
 });
 
 app.openapi(permanentDeleteRoute, async (c) => {

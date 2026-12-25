@@ -28,7 +28,6 @@ import type {
   FunctionReadRecord,
   FunctionReads,
   PluginFunctionAnswer,
-  PluginFunctionInput,
   PluginFunctionRunInput,
   PluginFunctionPoint,
   PluginManifestInput,
@@ -143,8 +142,8 @@ import type { EventRepresentation } from "@scalius/shared/events";
  * An order as `orders.get`, `orders.list` and order webhooks carry it: money
  * in integer minor units of `currency`, each line's buyer answers
  * (`properties`, yours and the store's), add-ons (`addOns`, `LineAddOn`) and purchase
- * options, and the discounts it used. Type your reads with it instead of
- * describing the order by hand: `ctx.api.call<{ order: OrderRepresentation }>("orders.get", ...)`.
+ * options, and the discounts it used. `ctx.api.call("orders.get", ...)` and
+ * webhook deliveries are typed with it already; name it in your own functions.
  */
 export type OrderRepresentation = EventRepresentation<"order">;
 /** One line of an `OrderRepresentation`. */
@@ -280,7 +279,7 @@ export type PluginRouteHandler<Ctx = PluginContext> = (request: PluginRouteReque
 /**
  * A cron job run. Schedules are five-field cron in the store's time zone,
  * checked by the platform's maintenance (every 15 minutes at standard capacity,
- * every 23 minutes at small capacity): a slot runs
+ * about every 20 minutes at small capacity): a slot runs
  * once (never twice, never overlapping the job's previous run), a finer
  * schedule runs once per tick, and after downtime only the latest missed
  * slot runs (within 24 hours). `scheduledAt` is the slot, so use it, not the

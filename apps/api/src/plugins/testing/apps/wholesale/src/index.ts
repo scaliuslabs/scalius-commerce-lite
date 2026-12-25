@@ -106,7 +106,7 @@ export default definePlugin({
       if (!code) return { discounts: [] };
       const { [code]: _spent, ...rest } = quotes;
       return {
-        discounts: [{ title: `Quote ${code}`, code, target: { kind: "order" as const }, value: { type: "fixed_amount" as const, amountMinor: whole(quotes[code])! } }],
+        discounts: [{ title: `Quote ${code}`, code, target: { kind: "order" as const }, value: { type: "fixed_amount" as const, amountMinor: whole(quotes[code])! }, combinesWith: { product: true, order: true, shipping: true } }],
         // Spent with the order, at the revision read: a quote is used once.
         commit: [{ as: "company", record: { ...record.data, approved_quotes: rest } }],
       };

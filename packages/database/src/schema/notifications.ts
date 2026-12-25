@@ -12,7 +12,8 @@ import { user } from "./auth";
 import { orders } from "./orders";
 import { conversations } from "./conversations";
 
-const NOTIFICATION_SUBJECT_TYPES = ["order", "conversation", "gift_card", "digital", "customer", "marketing_run"] as const;
+// The CHECKs below still allow `marketing_run`, which old rows may carry and nothing writes any more.
+const NOTIFICATION_SUBJECT_TYPES = ["order", "conversation", "gift_card", "digital", "customer"] as const;
 
 // Each status list is enforced by 0221's guard triggers on SQLite and a CHECK on PostgreSQL (status-guards.ts).
 export const NOTIFICATION_OUTBOX_STATUSES = ["pending", "processing", "sent", "failed", "dead_lettered"] as const;
@@ -42,9 +43,14 @@ export const notificationOutbox = sqliteTable("notification_outbox", {
     claimId: text("claim_id"),
     claimExpiresAt: integer("claim_expires_at"),
     lastError: text("last_error"),
-    /** Unused since 0148 (queue retirement); the Turso engine cannot drop the column. */
-    queuedAt: integer("queued_at"),
+    /** Since when the row waits for a blocked channel (notifications/held-notifications.ts); null when it never did. */
+    heldAt: integer("queued_at"),
     sentAt: integer("sent_at"),
+    /**
+     * What each customer channel answered (`[{channel, status, error}]`), written when the
+     * receipts of a sent message are deleted (orders/history-retention.ts); null while they exist.
+     */
+    outcomes: text("outcomes"),
     createdAt: integer("created_at").notNull().default(UNIX_NOW),
     updatedAt: integer("updated_at").notNull().default(UNIX_NOW),
 }, (table) => [
@@ -100,11 +106,6 @@ export const notificationDeliveryReceipts = sqliteTable("notification_delivery_r
     index("notification_delivery_receipts_order_id_created_at_idx")
         .on(table.orderId, table.createdAt)
         .where(sql`${table.orderId} IS NOT NULL`),
-    // A provider's latest failures (provider health, before every send): a
-    // delivered message writes no entry. Readers repeat this WHERE verbatim.
-    index("notification_delivery_receipts_provider_failure_idx")
-        .on(table.channel, table.provider, table.updatedAt)
-        .where(sql`${table.status} IN ('skipped', 'failed')`),
     check("notification_delivery_receipts_subject_type_check", sql`${table.subjectType} IN ('order', 'conversation', 'gift_card', 'digital', 'customer', 'marketing_run')`),
     check("notification_delivery_receipts_order_shape", sql`${table.subjectType} <> 'order' OR ${table.orderId} IS ${table.subjectId}`),
 ]);

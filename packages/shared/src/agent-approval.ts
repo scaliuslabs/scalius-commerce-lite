@@ -334,20 +334,5 @@ export function isApprovalIdField(field: string): boolean {
   return /^(?:id|ids)$|Ids?$/.test(key) || key === "city" || key === "zone" || key === "area";
 }
 
-/**
- * Fields of a money or stock write that cover everything when they are left
- * out (each entry: the inputs of which none was sent). The approval page says
- * so in words, since it can only list what a request carries. A census over
- * the contract (left-out-means.test.ts) fails a new one that is neither here
- * nor reviewed as harmless; giving money back is never one: it names its amount.
- */
-const DISCOUNT_LEFT_OUT = [["effects.*.config.productIds", "effects.*.config.collectionIds"], ["customerSegmentIds"]] as const;
-export const APPROVAL_LEFT_OUT_MEANS_ALL: Readonly<Record<string, ReadonlyArray<readonly string[]>>> = {
-  "dashboard.discounts.create": DISCOUNT_LEFT_OUT,
-  "dashboard.discounts.update": DISCOUNT_LEFT_OUT,
-  "dashboard.resources.fulfillments.create": [["lines"]],
-  "dashboard.resources.payments.charge": [["amountMinor"]],
-};
-
 /** The dashboard languages the approval vocabulary is written in (the dashboard's `Locale`). */
 export type ApprovalLocale = "en" | "bn";

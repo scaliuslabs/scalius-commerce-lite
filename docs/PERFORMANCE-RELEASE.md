@@ -31,12 +31,15 @@ Policy (decided 2026-08; no script enforces it):
 - **Distance to the database dominates a miss.** A render reads D1 in dependent waves; from a distant data
   center each wave is a full round trip. Hence one batch per page, the API placed beside the database,
   and the internal-origin deadline rule.
-- **workerd compiles every uploaded module at isolate start**, whatever the request runs. A large dataset
-  as a JSON or object literal costs start-up on every isolate (about 120 ms for the Bangladesh places
-  directory); the same bytes as a Text module cost almost nothing. Measure start-up in workerd, not Node.
-- **Splitting the API bundle does not help** under workerd's default module registry (a split upload
-  starts as slowly as one bundle); only code that is not uploaded is free. Retest when the new module
-  registry is stable.
+- **workerd compiles a module when something first imports it** (the module registry that is the default
+  from compatibility date 2026-11-17). Before it, every uploaded module was compiled at isolate start and
+  splitting did not help. So the API uploads as chunks (`scripts/split-api-bundle.mjs`), and an isolate
+  compiles the entry's static imports, then only the route families it serves. Measured 2026-12-25: 318 ms of
+  CPU to start an isolate became 143 ms, and a family's own first request costs no more than before. An isolate
+  that goes on to serve every family pays most of the difference back, a little at each one's first request.
+  Measure in workerd, not Node.
+- **A large dataset ships as a Text module.** As a JSON or object literal it is compiled with the module
+  that holds it (about 120 ms for the Bangladesh places directory); as text it costs almost nothing.
 - **Images without renditions are the worst LCP case.** A missing rendition serves the original (a
   1 MB original took phone LCP from about 3.3 s to 6.8 s); renditions heal in the background.
 - **The Bangladesh network path varies.** Some ISPs reach European data centers as often as SIN or HKG;

@@ -12,7 +12,9 @@ import {
   MapPin,
 } from "lucide-react";
 import { cn } from "@scalius/shared/utils";
+import { NumberInput } from "~/components/ui/number-input";
 import { SearchableSelect } from "~/components/ui/searchable-select";
+import { AdminApiResponseError } from "~/lib/admin-api-error";
 import { formatNumber, useMessages } from "~/i18n";
 import { readKitLineRefusal } from "~/i18n/kit-line-refusals";
 import { scannerMessages } from "~/i18n/scanner";
@@ -25,13 +27,9 @@ type AdjustmentReason =
   | "Correction"
   | "Transfer";
 
-const REASONS: AdjustmentReason[] = [
-  "Receiving",
-  "Damaged",
-  "Returned",
-  "Correction",
-  "Transfer",
-];
+/** The reasons that fit a change's direction, the usual one first. An exact count is always a correction. */
+const INCREASE_REASONS: AdjustmentReason[] = ["Receiving", "Returned", "Correction", "Transfer"];
+const DECREASE_REASONS: AdjustmentReason[] = ["Damaged", "Correction", "Transfer"];
 
 const QUICK_BUTTONS = [-10, -5, -1, 1, 5, 10] as const;
 const LARGE_THRESHOLD = 50;
@@ -59,8 +57,8 @@ export function ManualSheet({
   const t = useMessages(scannerMessages);
   const [adjustment, setAdjustment] = useState(0);
   const [isAbsolute, setIsAbsolute] = useState(false);
-  const [absoluteValue, setAbsoluteValue] = useState("");
-  const [reason, setReason] = useState<AdjustmentReason>("Receiving");
+  const [counted, setCounted] = useState<number | null>(null);
+  const [reasonChoice, setReasonChoice] = useState<AdjustmentReason>("Receiving");
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const operationIntentRef = useRef<{ fingerprint: string; key: string } | null>(null);
@@ -68,8 +66,11 @@ export function ManualSheet({
   // With several locations the sheet counts the scanner's location; reservations stay the SKU's.
   const onHand = product.locationStock ?? product.stock;
   const newStock = isAbsolute
-    ? Number(absoluteValue) || 0
+    ? counted || 0
     : onHand + adjustment;
+
+  const reasons = adjustment < 0 ? DECREASE_REASONS : INCREASE_REASONS;
+  const reason = isAbsolute ? "Correction" : reasons.includes(reasonChoice) ? reasonChoice : reasons[0]!;
 
   const isLargeAdjustment =
     !isAbsolute && Math.abs(adjustment) > LARGE_THRESHOLD;
@@ -77,7 +78,7 @@ export function ManualSheet({
   const canSubmit =
     !isSubmitting &&
     (isAbsolute
-      ? absoluteValue !== "" && !isNaN(Number(absoluteValue))
+      ? Number.isInteger(counted) && counted! >= 0
       : adjustment !== 0);
 
   const handleQuick = useCallback(
@@ -103,7 +104,7 @@ export function ManualSheet({
       const fingerprint = JSON.stringify({
         variantId: product.variantId,
         isAbsolute,
-        adjustment: isAbsolute ? Number(absoluteValue) : adjustment,
+        adjustment: isAbsolute ? counted! : adjustment,
         reason,
       });
       if (operationIntentRef.current?.fingerprint !== fingerprint) {
@@ -114,7 +115,7 @@ export function ManualSheet({
       }
       await onSubmit({
         variantId: product.variantId,
-        adjustment: isAbsolute ? Number(absoluteValue) : adjustment,
+        adjustment: isAbsolute ? counted! : adjustment,
         reason,
         isAbsolute,
         operationKey: operationIntentRef.current.key,
@@ -122,19 +123,25 @@ export function ManualSheet({
       });
     } catch (err) {
       // A bundle holds no stock: the dashboard's sentence, in its language, not the server's text.
-      setError(readKitLineRefusal(err)?.message ?? (err instanceof Error ? err.message : t("changeFailed")));
+      setError(err instanceof AdminApiResponseError && (err.details as { reason?: unknown } | undefined)?.reason === "stock_count_changed"
+        ? t("stockChangedCounting")
+        : readKitLineRefusal(err)?.message ?? (err instanceof Error ? err.message : t("changeFailed")));
     } finally {
       setIsSubmitting(false);
     }
     // `t` only formats the fallback error text.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [canSubmit, isLargeAdjustment, onHaptic, onSubmit, product, isAbsolute, absoluteValue, adjustment, reason]);
+  }, [canSubmit, isLargeAdjustment, onHaptic, onSubmit, product, isAbsolute, counted, adjustment, reason]);
 
   const available = product.stock - product.reserved;
+  // The answer to a change on its way closes the sheet it was made in.
+  const cancel = () => {
+    if (!isSubmitting) onCancel();
+  };
 
   return (
     <div className="fixed inset-0 z-30 flex flex-col justify-end">
-      <div className="flex-1 bg-background/60" onClick={onCancel} />
+      <div className="flex-1 bg-background/60" onClick={cancel} />
 
       <div className="max-h-dvh overflow-y-auto rounded-t-2xl border-t bg-card animate-in slide-in-from-bottom duration-200">
         <div className="flex justify-center pb-1 pt-3">
@@ -177,12 +184,13 @@ export function ManualSheet({
           <dl className="grid grid-cols-3 gap-2 rounded-lg bg-muted px-4 py-3">
             {([
               [product.location ? "onHandHere" : "onHand", onHand],
-              ["committed", product.reserved],
-              ["available", available],
+              // Orders hold and sell the SKU's units, wherever they are.
+              [product.location ? "committedEverywhere" : "committed", product.reserved],
+              [product.location ? "availableEverywhere" : "available", available],
             ] as const).map(([key, value]) => (
               <div key={key} className="space-y-1">
                 <dt className="text-body text-muted-foreground">{t(key)}</dt>
-                <dd className={cn("text-body font-medium tabular-nums", key === "available" && available <= 0 && "text-destructive")}>
+                <dd className={cn("text-body font-medium tabular-nums", key.startsWith("available") && available <= 0 && "text-destructive")}>
                   {formatNumber(value)}
                 </dd>
               </div>
@@ -196,7 +204,7 @@ export function ManualSheet({
               onClick={() => {
                 setIsAbsolute(!isAbsolute);
                 setAdjustment(0);
-                setAbsoluteValue("");
+                setCounted(null);
               }}
               className="flex h-11 items-center gap-2 rounded-full bg-muted px-4 text-body text-muted-foreground active:bg-accent"
             >
@@ -212,6 +220,7 @@ export function ManualSheet({
                   <button
                     key={amt}
                     type="button"
+                    aria-label={`${amt < 0 ? "−" : "+"}${formatNumber(Math.abs(amt))}`}
                     onClick={() => handleQuick(amt)}
                     className={cn(
                       "flex h-12 items-center justify-center rounded-lg text-body font-medium transition-transform active:scale-95",
@@ -239,34 +248,35 @@ export function ManualSheet({
             </>
           ) : (
             <div className="space-y-2">
-              <input
-                type="number"
-                value={absoluteValue}
-                onChange={(e) => setAbsoluteValue(e.target.value)}
+              <NumberInput
+                integer
+                value={counted}
+                onValueChange={setCounted}
                 placeholder={t("newStock")}
                 aria-label={t("newStock")}
-                inputMode="numeric"
-                min={0}
                 autoFocus
-                className="h-14 w-full rounded-lg border bg-muted px-4 text-center text-body font-medium placeholder:text-muted-foreground focus:border-ring focus:outline-none"
+                // eslint-disable-next-line shadcn/no-restyle -- the one number of the sheet, typed on a phone while counting
+                className="h-14 text-center font-medium"
               />
-              {absoluteValue !== "" ? (
+              {counted !== null ? (
                 <div className="flex items-center justify-center gap-3 rounded-lg bg-muted py-2 text-body">
                   <span className="text-muted-foreground">{formatNumber(onHand)}</span>
                   <span className="text-muted-foreground">→</span>
-                  <span className="font-medium">{formatNumber(Number(absoluteValue) || 0)}</span>
+                  <span className="font-medium">{formatNumber(newStock)}</span>
                 </div>
               ) : null}
             </div>
           )}
 
-          <SearchableSelect
-            triggerClassName="w-full"
-            value={reason}
-            onValueChange={(value) => setReason(value as AdjustmentReason)}
-            ariaLabel={t("reason")}
-            options={REASONS.map((value) => ({ value, label: t(`reason_${value}`) }))}
-          />
+          {isAbsolute ? null : (
+            <SearchableSelect
+              triggerClassName="w-full"
+              value={reason}
+              onValueChange={(value) => setReasonChoice(value as AdjustmentReason)}
+              ariaLabel={t("reason")}
+              options={reasons.map((value) => ({ value, label: t(`reason_${value}`) }))}
+            />
+          )}
 
           {isLargeAdjustment ? (
             <div className="flex items-start gap-2 rounded-lg bg-destructive/10 px-3 py-2 text-body text-destructive">
@@ -284,8 +294,9 @@ export function ManualSheet({
           <div className="flex gap-3">
             <button
               type="button"
-              onClick={onCancel}
-              className="flex h-14 flex-1 items-center justify-center gap-2 rounded-lg bg-muted text-body font-semibold active:bg-accent"
+              onClick={cancel}
+              disabled={isSubmitting}
+              className="flex h-14 flex-1 items-center justify-center gap-2 rounded-lg bg-muted text-body font-semibold active:bg-accent disabled:opacity-40"
             >
               <X className="size-4" />
               {t("cancel")}

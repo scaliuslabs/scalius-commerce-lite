@@ -19,7 +19,7 @@ import { Alert } from "~/components/ui/alert";
 import { Button } from "~/components/ui/button";
 import { Checkbox } from "~/components/ui/checkbox";
 import { Input } from "~/components/ui/input";
-import { SecretInput } from "~/components/admin/shared/SecretInput";
+import { SAVED_SECRET, SecretField } from "./SecretField";
 import { RadioGroup, RadioGroupItem } from "~/components/ui/radio-group";
 import { SearchableSelect } from "~/components/ui/searchable-select";
 import { useHasPermission, usePermissions } from "~/contexts/PermissionContext";
@@ -27,13 +27,12 @@ import { useSettingsForm } from "~/hooks/use-settings-form";
 import { ADMIN_PERMISSIONS } from "~/lib/admin-permissions";
 import { useProviderPortAccess } from "~/lib/provider-port-access";
 import { apiData, type ApiBody, type ApiResult } from "~/lib/api";
+import { appProvidersQuery, type AppProvider } from "~/lib/api-query-options/app-providers";
 import {
-  appProvidersQuery,
   authQuery,
   customerRulesQuery,
   emailQuery,
   smsQuery,
-  type AppProvider,
 } from "~/lib/api-query-options/settings-screens";
 import { useMessages } from "~/i18n";
 import { settingsMessages } from "~/i18n/settings";
@@ -58,12 +57,10 @@ import { AppProviderStatus, appProviderOption } from "./AppProviderStatus";
 import { SettingsLoadFailure } from "./SettingsLoadFailure";
 import { webPushMessages } from "~/i18n/settings-web-push";
 import { SettingsCard, SettingsDialog, SettingsField, SettingsRow, SettingsCardLoading } from "./SettingsPage";
+import { SwitchedOffServices } from "./SwitchedOffServices";
 import { SENDING_DIALOG } from "./sending-dialogs";
 import { FieldRow } from "~/components/ui/field";
 import { appProviderSetupPath } from "~/components/admin/apps/app-sections";
-
-/** Saved secrets come back masked; sending the mask back keeps them. */
-const MASKED_VALUE = "••••••••••••";
 
 type EmailSettings = ApiResult<typeof getApiV1AdminSettingsEmail>;
 type SmsSettings = ApiResult<typeof getApiV1AdminSettingsSms>;
@@ -368,7 +365,7 @@ export function StaffNotificationsCard() {
 function EmailFields() {
   const t = useMessages(notificationsMessages);
   const common = useMessages(settingsMessages);
-  const { values, setValue } = useSettingsForm<EmailSettings>({
+  const { values, savedValues, setValue } = useSettingsForm<EmailSettings>({
     queryKey: emailQuery.queryKey,
     fetchFn: emailQuery.queryFn,
     saveFn: (draft, expectedRevision) => {
@@ -377,7 +374,7 @@ function EmailFields() {
         sender: draft.sender.trim(),
         expectedRevision,
       };
-      if (draft.apiKey !== MASKED_VALUE) body.apiKey = draft.apiKey;
+      if (draft.apiKey !== SAVED_SECRET) body.apiKey = draft.apiKey;
       return apiData(postApiV1AdminSettingsEmail({ body }));
     },
     invalidateQueryKeys: [customerRulesQuery.queryKey, authQuery.queryKey],
@@ -416,22 +413,17 @@ function EmailFields() {
           ))}
         </RadioGroup>
       </SettingsField>
+      <SwitchedOffServices kind="email" onTurnedOn={(id) => setValue("provider", id as EmailSettings["provider"])} />
       {app ? <AppProviderStatus provider={app} /> : null}
       {values.provider === "resend" ? (
-        <SettingsField
+        <SecretField
           id="email-resend-key"
           label={t("resendKey")}
-          help={values.apiKey === MASKED_VALUE ? t("keySaved") : undefined}
-        >
-          <SecretInput
-            id="email-resend-key"
-            value={values.apiKey}
-            placeholder="re_..."
-            aria-describedby="email-resend-key-note"
-            onFocus={() => values.apiKey === MASKED_VALUE && setValue("apiKey", "")}
-            onChange={(event) => setValue("apiKey", event.target.value)}
-          />
-        </SettingsField>
+          value={values.apiKey}
+          saved={savedValues.apiKey}
+          placeholder="re_..."
+          onChange={(value) => setValue("apiKey", value)}
+        />
       ) : null}
       <SettingsField id="email-sender" label={t("sender")} help={t("senderHelp")}>
         <Input
@@ -493,6 +485,7 @@ function SmsFields() {
         />
       </SettingsField>
       {app ? <AppProviderStatus provider={app} /> : null}
+      <SwitchedOffServices kind="sms" onTurnedOn={(id) => setValue("activeProvider", id)} />
       {provider && !app && values.activeProviderError ? (
         <Alert variant="warning">{values.activeProviderError}</Alert>
       ) : null}
@@ -545,19 +538,16 @@ function WhatsAppFields() {
   const template = rules.values.whatsappTemplate;
   const setTemplate = (key: keyof typeof template, value: string) =>
     rules.setValues((draft) => ({ ...draft, whatsappTemplate: { ...draft.whatsappTemplate, [key]: value } }));
-  const token = auth.values.whatsappAccessToken;
   return (
     <>
       <p className="text-body text-muted-foreground">{t("waHelp")}</p>
-      <SettingsField id="wa-token" label={t("waAccessToken")} help={token === MASKED_VALUE ? t("secretSaved") : undefined}>
-        <SecretInput
-          id="wa-token"
-          value={token}
-          aria-describedby="wa-token-note"
-          onFocus={() => token === MASKED_VALUE && auth.setValue("whatsappAccessToken", "")}
-          onChange={(event) => auth.setValue("whatsappAccessToken", event.target.value)}
-        />
-      </SettingsField>
+      <SecretField
+        id="wa-token"
+        label={t("waAccessToken")}
+        value={auth.values.whatsappAccessToken}
+        saved={auth.savedValues.whatsappAccessToken}
+        onChange={(value) => auth.setValue("whatsappAccessToken", value)}
+      />
       <SettingsField id="wa-phone" label={t("waPhoneNumberId")}>
         <Input
           id="wa-phone"

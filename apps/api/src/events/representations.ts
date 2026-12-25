@@ -381,7 +381,6 @@ function orderFrom(
     shippingMethodId: order.shippingMethodId ?? null,
     shippingAddress: order.requiresShipping ? shippingAddress(order) : null,
     billingAddress: billingAddress(order),
-    fulfillmentLocationId: order.fulfillmentLocationId ?? null,
     revision: order.version,
     lines: lines.map(({ orderId: _orderId, properties, ...line }) => {
       const entries = orderLineEntries(properties, line.quantity);
@@ -1146,7 +1145,7 @@ export async function readGiftCardRepresentation(db: Database, giftCardId: strin
 
 /** An object record as `objects.get` answers it and an object delivery carries it, or null. */
 async function readObjectRepresentation(db: Database, objectType: string, objectId: string): Promise<EventRepresentation<"object"> | null> {
-  const record = await getObjectEventRepresentation(db, objectType, objectId).catch(() => null);
+  const record = await getObjectEventRepresentation(db, objectType, objectId);
   return record ? sealed("object", record) : null;
 }
 

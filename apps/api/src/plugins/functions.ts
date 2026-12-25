@@ -13,7 +13,10 @@
 // buyer-safe message). Each failed answer counts toward the app's circuit at
 // that point (core plugins/function-circuit.ts): after repeated failures the
 // circuit opens, checkout applies the same policy without calling the app,
-// and the staff are told; a good answer closes it.
+// and the staff are told; a good answer closes it. An invalid answer is the
+// app's to fix, however seldom it comes: the staff hear of it once a day, by
+// the app's name, and the app's page says it until a good answer
+// (`invalidAnswerNotice`).
 //
 // Declared reads (manifest `reads`, core checkout/app-reads.ts): each app
 // gets its own as `input.reads`, from the request's reads cache (filled by
@@ -62,16 +65,13 @@ import { appVisibleLineProperties } from "@scalius/shared/line-properties";
 import type { Database } from "@scalius/database/client";
 import { getDb } from "@scalius/database/client";
 import {
-  clearFunctionInflight,
   FUNCTION_CIRCUIT,
   functionCircuitDirty,
   functionCircuitOpen,
-  functionHung,
-  functionSuspect,
   listActiveFunctionPlugins,
-  markFunctionInflight,
   orderFunctionRegistrations,
   PluginError,
+  PLUGIN_STAFF_NOTICE_KEPT_MS,
   recordFunctionFailure,
   recordFunctionSuccess,
   recordFunctionRefusal,
@@ -80,7 +80,6 @@ import {
   clearFunctionRefusals,
   functionRefusalDue,
   functionRefusalDirty,
-  stopPlugin,
   type RegisteredPlugin,
 } from "@scalius/core/modules/plugins";
 import { prepareAppObjectCommit, ObjectError } from "@scalius/core/modules/objects";
@@ -226,65 +225,28 @@ export const SANDBOX_CONCURRENCY = 4;
 
 /**
  * One request's sandboxed function runs: up to SANDBOX_CONCURRENCY at once,
- * so checkout latency does not grow with every added app. Answers merge in the
- * merchant's order (`functionRunOrder`), never in the order they arrive.
- *
- * A sandboxed run is marked in flight before it starts and cleared after
- * (function-circuit.ts). A run that holds the thread (a busy loop the
- * isolate's CPU limit does not end, as local development's Worker Loader
- * enforces none) freezes every run beside it, so after the restart each of
- * their marks is stale. A mark therefore says whether its run shared the
- * request with another app's sandboxed run: a stale shared mark makes the app
- * a suspect, which runs alone (no other sandboxed run beside it) with a mark
- * that says so; a stale mark of a run alone names the app that never
- * returned, and that app is stopped. An innocent app thus costs one run
- * alone, never a stop. A request whose sandboxed runs are all one app's marks
- * them alone. Runs start in arrival order; a suspect's run waits for the runs
- * in flight and holds back the ones after it. Bundled runs are in-process
- * code, never marked, and never wait here. Runs belong to one request
- * (checkout makes one per request; a call without one gets its own), never
- * to the module.
+ * in the order they arrive, so checkout latency does not grow with every
+ * added app. Answers merge in the merchant's order (`functionRunOrder`),
+ * never in the order they come back. Bundled runs are in-process code and
+ * never wait here. Runs belong to one request (checkout makes one per
+ * request; a call without one gets its own), never to the module.
  */
-export interface SandboxRuns {
-  /** Runs `task` when a slot is free (`alone`: when no other sandboxed run is in flight); `shared` tells it how to mark itself. */
-  run<T>(alone: boolean, task: (shared: boolean) => Promise<T>): Promise<T>;
-}
+export type SandboxRuns = <T>(task: () => Promise<T>) => Promise<T>;
 
-/** `apps`: every sandboxed app the request may run (one app alone shares with no one). */
-export function createSandboxRuns(apps: Iterable<string>, limit = SANDBOX_CONCURRENCY): SandboxRuns {
-  const single = new Set(apps).size <= 1;
-  const waiting: Array<{ alone: boolean; start: () => void }> = [];
+export function createSandboxRuns(limit = SANDBOX_CONCURRENCY): SandboxRuns {
+  const waiting: Array<() => void> = [];
   let active = 0;
-  let exclusive = false;
-  const pump = () => {
-    while (waiting.length > 0) {
-      const head = waiting[0]!;
-      if (exclusive || (head.alone ? active > 0 : active >= limit)) return;
-      waiting.shift();
-      active += 1;
-      if (head.alone) exclusive = true;
-      head.start();
+  return async (task) => {
+    if (active < limit) active += 1;
+    // A run that ends hands its slot to the next one waiting.
+    else await new Promise<void>((resolve) => waiting.push(resolve));
+    try {
+      return await task();
+    } finally {
+      const next = waiting.shift();
+      if (next) next();
+      else active -= 1;
     }
-  };
-  return {
-    run<T>(alone: boolean, task: (shared: boolean) => Promise<T>): Promise<T> {
-      return new Promise<T>((resolve, reject) => {
-        waiting.push({
-          alone,
-          start: () => {
-            Promise.resolve()
-              .then(() => task(!alone && !single))
-              .then(resolve, reject)
-              .finally(() => {
-                active -= 1;
-                if (alone) exclusive = false;
-                pump();
-              });
-          },
-        });
-        pump();
-      });
-    },
   };
 }
 
@@ -353,7 +315,7 @@ export async function runPluginFunctions<P extends PluginRunPoint>(
     /**
      * A run outside the order's own path (an offer price for a cart line):
      * never blocking, and neither its failures nor its successes touch the
-     * app's failure circuit (it is still marked in flight: a hung run is a hang).
+     * app's failure circuit.
      */
     uncounted?: boolean;
 
@@ -391,8 +353,7 @@ export async function runPluginFunctions<P extends PluginRunPoint>(
       : import("./customer-roles").then(({ pluginCustomerRolesByApp }) => pluginCustomerRolesByApp(db, customerId, apps));
     return (await rolesByApp).get(pluginId) ?? [];
   };
-  const sandboxRuns = options.sandboxRuns
-    ?? createSandboxRuns(registered.filter((registration) => registration.installation.source !== "bundled").map((registration) => registration.installation.pluginId));
+  const sandboxRuns = options.sandboxRuns ?? createSandboxRuns();
   const results: Array<PluginFunctionResult<P> | null> = new Array(registered.length).fill(null);
   const blocked: string[] = [];
   const deadline = options.deadline;
@@ -426,10 +387,12 @@ export async function runPluginFunctions<P extends PluginRunPoint>(
       // the app's page say since when and how (function-circuit.ts).
       const count = (failure: FunctionFailure) => {
         if (options.uncounted) return;
+        const invalid = failure === "invalid_answer";
+        if (invalid) host.noticeStaff(installation, point, invalidAnswerNotice(installation.manifest.name, point, blocking));
         settle(recordFunctionFailure(db, { pluginId: installation.pluginId, point }).then((state) => (
-          state.opened ? noticeOpenCircuit(db, env, host, installation, point, state, blocking) : undefined
+          state.opened ? noticeOpenCircuit(db, env, host, installation, point, state, blocking, !invalid) : undefined
         )));
-        if (blocking && functionRefusalDue(registration.refusals, nowSeconds)) {
+        if ((blocking || invalid) && functionRefusalDue(registration.refusals, nowSeconds)) {
           settle(recordFunctionRefusal(db, { pluginId: installation.pluginId, point, reason: functionFailureRecord(failure) }));
         }
       };
@@ -489,14 +452,6 @@ export async function runPluginFunctions<P extends PluginRunPoint>(
         const offers = (scopedInput as { offers: Array<{ key: string }> }).offers.filter((offer) => offer.key.startsWith(`${installation.pluginId}.`));
         scopedInput = { ...scopedInput, offers };
       }
-      // A run alone that never returned (it held its thread): stop the app rather than freeze the store again.
-      // A stopped app neither answers nor blocks, so it is left out here too.
-      if (functionHung(registration.circuit, nowSeconds)) {
-        await stopHungApp(db, env, host, installation, point);
-        continue;
-      }
-      // A shared run that never returned: this app, or one beside it, held the thread. It runs alone to tell.
-      const suspect = functionSuspect(registration.circuit, nowSeconds);
       // An open circuit: the failure policy at once, without calling the app (or logging again).
       if (functionCircuitOpen(registration.circuit, nowSeconds)) {
         fail();
@@ -526,21 +481,14 @@ export async function runPluginFunctions<P extends PluginRunPoint>(
       });
       // What the app had left of the budget when it started: a cut after its share is its own failure.
       let hadAtStart = Number.POSITIVE_INFINITY;
-      // A sandboxed run is marked in flight first (function-circuit.ts): if it never returns, the next checkout knows,
-      // and the mark says whether other apps' runs shared the request with it (then it only names a suspect).
-      const outcome = installation.source === "bundled" ? await (async () => {
+      const start = () => {
         if (appDeadline !== undefined) hadAtStart = appDeadline - Date.now();
         return invoke();
-      })() : await sandboxRuns.run(suspect, async (shared) => {
-        // The wait for a slot may have spent the budget: no mark, no run.
-        if (budgetSpentForApp()) return null;
-        // Every sandboxed run is marked in flight, an offer run too: hang detection is not failure counting.
-        await markFunctionInflight(db, { pluginId: installation.pluginId, point, shared });
-        if (appDeadline !== undefined) hadAtStart = appDeadline - Date.now();
-        const answer = await invoke();
-        await clearFunctionInflight(db, { pluginId: installation.pluginId, point }).catch(() => console.warn("[plugins] function in-flight clear failed"));
-        return answer;
-      });
+      };
+      const outcome = installation.source === "bundled"
+        ? await start()
+        // The wait for a slot may have spent the budget: no run.
+        : await sandboxRuns(async () => (budgetSpentForApp() ? null : start()));
       if (!outcome) {
         leftOut();
         continue;
@@ -625,9 +573,33 @@ async function prepareCommits(
   return prepared;
 }
 
+/** What buyers go without while an app's answers there cannot be used, as staff read it: "<app>'s discounts are not applied". */
+const UNUSED_ANSWER: Record<PluginRunPoint, string> = {
+  "cart.transform": "changes to carts are not applied",
+  "cart.line_prices": "prices are not applied",
+  "cart.validate": "order checks are not applied",
+  "checkout.discounts": "discounts are not applied",
+  "checkout.shipping_rates": "delivery rates are not applied",
+  "checkout.payment_methods": "payment rules are not applied",
+  [PLUGIN_EXTENSION_RUN]: "parts of the store's pages are not shown",
+};
+
+/** The staff notice of an answer refused as invalid: the app was built for another release of the store, or has a fault, so it stays until the app changes. */
+function invalidAnswerNotice(name: string, point: PluginRunPoint, blocking: boolean) {
+  const why = "The app needs an update: its answers are not ones this store can use.";
+  return {
+    title: blocking ? `${name} is stopping orders` : `${name}'s ${UNUSED_ANSWER[point]}`,
+    body: blocking
+      ? `${why} It is approved to stop checkout, so orders wait for it. Update it, or on its page let checkout continue when it fails, or pause it.`
+      : `${why} Until then buyers shop without them.`,
+    repeatMs: PLUGIN_STAFF_NOTICE_KEPT_MS,
+  };
+}
+
 /**
  * A function's circuit just opened (function-circuit.ts): the app's log says
- * so and the staff are told, once per opening. A blocking function keeps
+ * so and the staff are told, once per opening (`push`: not where they already
+ * hear of its invalid answers once a day). A blocking function keeps
  * checkout refusing meanwhile, so the notice names the way out.
  */
 async function noticeOpenCircuit(
@@ -638,6 +610,7 @@ async function noticeOpenCircuit(
   point: PluginRunPoint,
   state: { failures: number; openUntil: number | null },
   blocking: boolean,
+  push: boolean,
 ): Promise<void> {
   const name = installation.manifest.name;
   const minutes = Math.round(FUNCTION_CIRCUIT.openSeconds / 60);
@@ -649,6 +622,7 @@ async function noticeOpenCircuit(
     `function:${point}`,
     `${point} failed ${state.failures} times; checkout stops calling it for ${minutes} minutes, then tries it once. ${consequence}`,
   );
+  if (!push) return;
   try {
     const { resolveDashboardLink, sendAdminPushNotice } = await import("@scalius/core/modules/notifications");
     await sendAdminPushNotice(db, env, {
@@ -659,34 +633,5 @@ async function noticeOpenCircuit(
     });
   } catch {
     console.warn(`[plugins] ${installation.pluginId} circuit notice failed`);
-  }
-}
-
-/**
- * A sandboxed function run never returned (function-circuit.ts): the app is
- * stopped with its reason, its log says why, and the staff are told. Starting
- * it again (after a fix) is the merchant's call.
- */
-async function stopHungApp(
-  db: Database,
-  env: Env,
-  host: PluginHost,
-  installation: RegisteredPlugin["installation"],
-  point: PluginRunPoint,
-): Promise<void> {
-  const reason = `Its ${point} function started and never returned, holding the store's Worker. It was stopped so it cannot freeze checkout again.`;
-  const stopped = await stopPlugin(db, installation.pluginId, reason).catch(() => false);
-  if (!stopped) return;
-  await host.incident(installation, `function:${point}`, reason);
-  try {
-    const { resolveDashboardLink, sendAdminPushNotice } = await import("@scalius/core/modules/notifications");
-    await sendAdminPushNotice(db, env, {
-      title: `${installation.manifest.name} was stopped`,
-      body: `Its ${point} answer never came back. Fix the app, then start it again.`,
-      link: resolveDashboardLink(env, `/admin/apps/${installation.pluginId}`),
-      data: { pluginId: installation.pluginId, notificationType: "plugin_stopped" },
-    });
-  } catch {
-    console.warn(`[plugins] ${installation.pluginId} stop notice failed`);
   }
 }

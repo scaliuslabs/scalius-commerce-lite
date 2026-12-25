@@ -33,17 +33,20 @@ export function safeTrackingUrl(url: string | null | undefined, base?: string): 
   }
 }
 
-/** The four steps, or the outcome (cancelled, returned…) in their place. */
+/** One column a step: a digital order has two, and a word never breaks in half beside empty columns. */
+const STEP_COLUMNS: Record<number, string> = { 1: "grid-cols-1", 2: "grid-cols-2", 3: "grid-cols-3" };
+
+/** The steps, or the outcome (cancelled, returned…) in their place. */
 export function orderProgressMarkup(progress: CustomerOrderProgress, text: OrderTrackingText): string {
   const { steps, outcome } = progress;
   if (outcome) {
     return `<p class="text-base font-semibold text-foreground">${escapeHtml(outcome.label)}</p>${outcome.happenedAt ? `<p class="text-sm text-muted-foreground">${escapeHtml(text.formatDate(outcome.happenedAt))}</p>` : ""}`;
   }
   const current = steps.reduce((last, step, index) => (step.done ? index : last), 0);
-  return `<ol class="grid grid-cols-4 gap-2">${steps.map((step, index) => `
+  return `<ol class="grid ${STEP_COLUMNS[steps.length] ?? "grid-cols-4"} gap-2">${steps.map((step, index) => `
     <li class="flex flex-col gap-2" ${index === current ? 'aria-current="step"' : ""}>
       <span class="h-1.5 rounded-full ${step.done ? "bg-primary" : "bg-muted"}" aria-hidden="true"></span>
-      <span class="text-sm ${step.done ? "font-medium text-foreground" : "text-muted-foreground"}">${escapeHtml(step.label)}${step.done && index !== current ? `<span class="sr-only"> (${escapeHtml(text.done)})</span>` : ""}</span>
+      <span class="text-sm max-[22rem]:text-xs ${step.done ? "font-medium text-foreground" : "text-muted-foreground"}">${escapeHtml(step.label)}${step.done && index !== current ? `<span class="sr-only"> (${escapeHtml(text.done)})</span>` : ""}</span>
     </li>`).join("")}</ol>`;
 }
 

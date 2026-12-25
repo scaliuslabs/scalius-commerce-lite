@@ -8,7 +8,7 @@
 //
 // - A check with a save reason (`params.reason`): a link a stricter link
 //   check refuses reads as no link (`invalid_link`: the slide or the
-//   announcement is not a link); a bottom bar tab a stricter tab or
+//   announcement is not a link, a video section has no video); a bottom bar tab a stricter tab or
 //   store-path check refuses is left out (`tab_*`), the bar the store's own
 //   when too few remain; a slide's product past the page's bound reads as no
 //   product; an arrangement nested past the bound is left out (that page
@@ -170,6 +170,8 @@ export function repairStoredStorefrontTheme(
 
   for (const issue of unionKeyIssues(issues)) {
     const path = issue.path;
+    // An earlier repair took the whole object this value was in (a landing page left out): nothing is left to repair.
+    if (path.length > 1 && at(next, path.slice(0, -1)) === undefined && at(document, path.slice(0, -1)) !== undefined) continue;
     const reason = typeof issue.params?.reason === "string" ? issue.params.reason : null;
     const record = (why: string) => repairs.push({ path: path.map(String).join("."), reason: why });
     let done = false;
@@ -214,7 +216,8 @@ export function repairStoredStorefrontTheme(
       continue;
     }
     if (reason === "invalid_link" || reason === "slide_products_over_limit") {
-      done = set(path, null);
+      // No link, as the field says it: "" where that is its default (a video section keeps its title and cover).
+      done = set(path, missingDefault(path) === "" ? "" : null);
     } else if (issue.code === "invalid_type" && nulledLinks.has(path.map(String).join("."))) {
       // A link refused where the field takes no null (a card's, a call to action's): one level up, the card is
       // left out of its list, or the call to action reads as none; never a working link.
@@ -305,6 +308,7 @@ export function repairStoredStorefrontTheme(
 
   for (const { list, indexes } of drops.values()) {
     const entries = at(next, list);
+    if (entries === undefined) continue;
     if (!Array.isArray(entries)) return null;
     const kept = entries.filter((_, index) => !indexes.has(index));
     if (list.at(-1) === "tabs") {

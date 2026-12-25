@@ -28,7 +28,7 @@
       "vitest": false,
       "entry": [
         "vitest.config.ts",
-        "scripts/**/*.{mjs,ts,js}",
+        "scripts/**/*.{mjs,cjs,ts,js}",
         "internal/**/*.{mjs,ts}",
         "rules/**/*.{mjs,ts}",
         "tests/**/*.{ts,mjs}",
@@ -69,6 +69,8 @@
         // Built by path: the app sandbox (scripts/plugin-build.mjs), test apps and workerd harnesses.
         "src/plugins/runtime/sandbox-entry.ts",
         "src/plugins/testing/apps/**/*.{ts,tsx}",
+        // Loaded by path from the storefront's bn-order-language.test.ts.
+        "src/testing/order-language-store.ts",
         "src/**/*.worker.ts"
       ],
       // The bundled app the sandbox entry imports, written beside it at build time.

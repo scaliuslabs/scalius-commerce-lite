@@ -9,6 +9,7 @@ import { createRequire } from "node:module";
 import { dirname, extname, relative, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { collectCoreBoundaryViolations } from "./core-boundaries.mjs";
+import { collectStorefrontClientViolations } from "./storefront-client-boundaries.mjs";
 import { escapeRegExp } from "./text-escape.mjs";
 
 const root = resolve(import.meta.dirname, "..");
@@ -78,6 +79,17 @@ export const policies = [
     paths: ["apps/api/src", "packages/core/src"],
     forbid: [/\bmeta\s*\??\.\s*changes\b/, /\.rowsAffected\b/],
     sample: "const voided = result.meta?.changes ?? 0;",
+  },
+  {
+    rule: "a dashboard route writes roles, who holds them, and a person's grants and denials only through apps/api/src/routes/admin/access-changes.ts (changeAccess)",
+    why: "it alone works out what everyone may do before and after and refuses a change that moves a right the caller lacks; a write beside it lets a lead give or take what they do not hold",
+    paths: ["apps/api/src"],
+    allow: { "apps/api/src/routes/admin/access-changes.ts": "the one place" },
+    forbid: [
+      /\.(?:insert|update|delete)\(\s*(?:userRoles|userPermissions|rolePermissions|roles)\s*\)/,
+      /\b(?:assignRoleToUser|removeRoleFromUser|setUserPermissionOverride|removeUserPermissionOverride)\(/,
+    ],
+    sample: "await db.delete(userRoles).where(eq(userRoles.userId, id));",
   },
   {
     rule: "a database failure is read by its kind, marker or constraint (DatabaseError), never by its message text",
@@ -346,6 +358,7 @@ export const policies = [
       "apps/storefront/src/components/header/nav-panels.ts": "HTML the storefront's own server rendered (Astro escapes every value), fetched from its own route",
       "apps/storefront/src/components/conversation/conversation-live.ts": "HTML the storefront's own server rendered (Astro escapes every value), fetched from its own route",
       "apps/storefront/src/components/conversation/inbox-live.ts": "HTML the storefront's own server rendered (Astro escapes every value), fetched from its own route",
+      "apps/admin-v2/src/components/ui/tiptap/kept-formatting.ts": "sanitizeHtml's output parsed into an inert document and only counted, never inserted",
       "apps/storefront/src/components/homepage/endless-grid.ts": "HTML the storefront's own server rendered (Astro escapes every value), fetched from its own route",
       "apps/storefront/src/lib/catalog-paging.ts": "HTML the storefront's own server rendered (Astro escapes every value), fetched from its own route",
       "apps/storefront/src/lib/receipt-download-poll.ts": "HTML the storefront's own server rendered (Astro escapes every value), fetched from its own route",
@@ -681,7 +694,7 @@ export const policies = [
     rule: "orders are never hard-deleted",
     why: "orders own payment, refund, and inventory audit history; they are archived, not deleted",
     paths: ["apps/api/src", "packages/core/src"],
-    forbid: [/\.delete\(\s*orders\s*\)/],
+    forbid: [/\.delete\(\s*orders\s*\)/, /\bDELETE\s+FROM\s+["`]?orders\b/i],
     sample: "await db.delete(orders).where(eq(orders.id, id));",
   },
   {
@@ -820,11 +833,13 @@ const HTML_SINK = new RegExp([
  *     template whose every slot is such JSON.
  * Either may sit behind a `const` of the same file, a condition or `&&`, with
  * an empty value (`""`, `null`) as the other branch. A `<style>` element may
- * take only the theme's generated stylesheets (STYLE_SINK_EXPRESSIONS).
+ * take only the theme's generated stylesheets (STYLE_SINK_EXPRESSIONS):
+ * fonts, the theme's paint, and the styled sections' colours (`frameCss`, from
+ * sectionFrameCss: #rrggbb colours, closed choices and numbers, never text).
  */
 const INLINE_SCRIPT_POLICY = "apps/storefront/src/lib/inline-script-policy.ts";
 const JSON_SERIALIZER = "serializeJsonForInlineScript";
-const STYLE_SINK_EXPRESSIONS = new Set(["fonts.css", "paint.css"]);
+const STYLE_SINK_EXPRESSIONS = new Set(["fonts.css", "paint.css", "frameCss"]);
 
 /** A file's value imports: local name -> "<module's last path segment>#<exported name>". */
 function importedNames(text) {
@@ -1243,6 +1258,7 @@ export const CUSTOMER_UPDATE_ALLOW = {
 /** Test-only seeders that write customers straight into a test database, each with why. */
 export const SIGN_IN_TEST_SEEDERS = {
   "apps/api/src/routes/__tests__/conversation-harness.ts": "seeds a test database for the conversation route tests",
+  "packages/core/src/modules/analytics/reports/agreement.history.ts": "removes customers from a test database for the reports' agreement tests",
   "packages/core/src/modules/analytics/reports/reports.fixture.ts": "seeds a test database for the report metric tests",
   "packages/core/src/modules/analytics/reports/reports.scale-store.ts": "bulk-loads a test database for the report scale run",
 };
@@ -1606,6 +1622,7 @@ export function collectSourcePolicyViolations() {
     ...collectWallClockBoundViolations().map((v) => `a test bounds counted work (statements, rows, iterations) or its growth (scripts/test-growth.mjs), never milliseconds on the clock\n    ${v}`),
     ...collectWholeModuleMockViolations().map((v) => `a test mock of an internal module spreads the real module (async (importOriginal) => ({ ...(await importOriginal()), ... })) or says why it replaces it (// whole-module mock: <reason>)\n    ${v}`),
     ...collectCoreBoundaryViolations().map((v) => `core domain boundaries (scripts/core-boundaries.mjs)\n    ${v}`),
+    ...collectStorefrontClientViolations().map((v) => `a buyer page's scripts never load the storefront Worker's own code; move what both need to its own module (scripts/storefront-client-boundaries.mjs)\n    ${v}`),
     ...collectSignInWriteViolations().map((v) => `how a customer signs in is written only by ${SIGN_IN_WRITER}, which names the version each write read\n    ${v}`),
   ];
 }
@@ -1617,6 +1634,6 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
     for (const violation of violations) console.error(`- ${violation}`);
     process.exitCode = 1;
   } else {
-    console.log(`Source policy check: OK (${policies.length + 8} policies)`);
+    console.log(`Source policy check: OK (${policies.length + 9} policies)`);
   }
 }

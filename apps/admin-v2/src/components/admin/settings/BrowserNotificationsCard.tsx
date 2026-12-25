@@ -18,13 +18,14 @@ import { appProvidersMessages } from "~/i18n/settings-app-providers";
 import { settingsMessages } from "~/i18n/settings";
 import { ADMIN_PERMISSIONS } from "~/lib/admin-permissions";
 import { apiData } from "~/lib/api";
-import { appProvidersQuery, customerRulesQuery } from "~/lib/api-query-options/settings-screens";
+import { appProvidersQuery } from "~/lib/api-query-options/app-providers";
+import { customerRulesQuery } from "~/lib/api-query-options/settings-screens";
 import { useProviderPortAccess } from "~/lib/provider-port-access";
 import { AppProviderStatus, appProviderOption } from "./AppProviderStatus";
-import { NoAppsLine } from "./AppKindCard";
 import { pushProviderBody, type CustomerRules } from "./notification-channel-policy";
 import { SettingsCard, SettingsCardLoading, SettingsField } from "./SettingsPage";
 import { SettingsLoadFailure } from "./SettingsLoadFailure";
+import { SwitchedOffServices } from "./SwitchedOffServices";
 
 /** The built-in sender's value in the select: an app provider's id is never empty. */
 const BUILT_IN = "";
@@ -76,7 +77,7 @@ export function BrowserNotificationsCard() {
         />
       </SettingsField>
       {app ? <AppProviderStatus provider={app} /> : null}
-      {apps.length === 0 ? <NoAppsLine>{t("browserEmpty")}</NoAppsLine> : null}
+      <SwitchedOffServices kind="push" onTurnedOn={(id) => setValue("pushProvider", id)} />
     </SettingsCard>
   );
 }

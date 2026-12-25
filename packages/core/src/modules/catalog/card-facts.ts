@@ -14,8 +14,10 @@ import { selectProductCardFields, resolveProductCardFields, type ProductCardFiel
 import type { StorefrontCustomFieldRow } from "../custom-fields";
 import { sql, type SQL, type SQLWrapper } from "drizzle-orm";
 import { safeBatch, type Database } from "@scalius/database/client";
+import { BACKUP_MARKET_ID } from "@scalius/database/schema";
 import { fromMinor } from "@scalius/shared/money";
 import { CARD_KEY_SPECS_MAX } from "@scalius/shared/card-facts";
+import { isLanguageSubfolder } from "@scalius/shared/markets";
 import {
   PRODUCT_MEDIA_QUERY_CHUNK,
   type ProductMediaProjection,
@@ -58,8 +60,9 @@ export interface ProductCardFacts {
     soldLast30Days: number | null;
     packSize: string | null;
     /**
-     * The store's delivery line: free for this product, or the cheapest
-     * active delivery rate (major units). Null when the store has no rate.
+     * The delivery line: free for this product, or the cheapest active rate
+     * that delivers to a country of the page's market (major units). Null when
+     * no rate does.
      */
     delivery: { free: true } | { free: false; feeFrom: number } | null;
 }
@@ -76,7 +79,7 @@ export const EMPTY_PRODUCT_CARD_FACTS: ProductCardFacts = Object.freeze({
 /**
  * One row per fact, `kind` says which. A `product` row carries the brand
  * (label, value = slug), units sold (amount), the pack size (extra) and the
- * store's cheapest delivery rate in minor units (fee); `spec`, `axis` and
+ * cheapest delivery rate to the page's market in minor units (fee); `spec`, `axis` and
  * `swatch` rows one each.
  */
 export interface ProductCardFactRow {
@@ -109,9 +112,11 @@ function cardIdsCte(productIds: readonly string[] | SQLWrapper): SQL {
             SELECT CAST(value AS TEXT) FROM json_each(${JSON.stringify(ids)}) LIMIT ${sql.raw(String(ids.length))}
         )`;
     }
-    // An embedded query renders parenthesized, which a CTE body cannot be; as
-    // a derived table it needs an alias on PostgreSQL.
-    return sql`card_ids(id) AS MATERIALIZED (SELECT * FROM ${productIds as SQLWrapper} AS card_id_source)`;
+    // Read as the ids of an IN: the Turso engine refuses the query itself as this
+    // CTE's body or in its FROM when it carries subqueries (a home list, a collection).
+    return sql`card_ids(id) AS MATERIALIZED (
+            SELECT card_id."id" FROM "products" card_id WHERE card_id."id" IN ${productIds as SQLWrapper}
+        )`;
 }
 
 function idScope(column: string): SQL {
@@ -134,19 +139,33 @@ const VALUE_ON_LIVE_SKU = sql.raw(`EXISTS (
     WHERE assignment."option_value_id" = axis_value."id"
 )`);
 
+/** The rate delivers to a country of the page's market; the root and a language subfolder (`bn`) are the backup market. */
+function deliversToMarket(presence: string | null): SQL {
+    const market = presence && !isLanguageSubfolder(presence)
+        ? sql`(SELECT rate_presence."market_id" FROM "market_presences" rate_presence WHERE rate_presence."kind" = 'subfolder' AND rate_presence."value" = ${presence})`
+        : sql.raw(`'${BACKUP_MARKET_ID}'`);
+    return sql`EXISTS (
+        SELECT 1 FROM "market_countries" rate_country WHERE rate_country."market_id" = ${market} AND (
+            EXISTS (SELECT 1 FROM "delivery_zone_regions" rate_region
+                WHERE rate_region."zone_id" = rate."zone_id" AND rate_region."country_code" = rate_country."country_code")
+            OR (rate_country."country_code" = 'BD' AND EXISTS (SELECT 1 FROM "delivery_zone_locations" rate_place WHERE rate_place."zone_id" = rate."zone_id"))
+        ))`;
+}
+
 /**
  * The card facts of the products `productIds` names (a list, or the id
  * subquery of a card statement), one fact per row. Batchable. Column names
  * are qualified by hand: drizzle renders column references inside a raw
- * subquery unqualified.
+ * subquery unqualified. `presence` is the page's (`en-gb`), null at the root.
  */
-export function selectProductCardFactRows(db: Database, productIds: readonly string[] | SQLWrapper) {
+export function selectProductCardFactRows(db: Database, productIds: readonly string[] | SQLWrapper, presence: string | null) {
     // Beyond each card's own `p:` key: the brand row it names, attribute
     // definitions (pack size, key specs, swatches) and the cheapest delivery
-    // fee. Visible sold counts declare sold:<id> while resolving the fact rows.
+    // fee to the market's countries. Visible sold counts declare sold:<id> while resolving the fact rows.
     deps.anyBrand();
     deps.anyAttribute();
     deps.shipping();
+    deps.sellingCountries();
     const packSlugs = CARD_PACK_SIZE_SLUGS.map((slug) => `'${slug}'`).join(", ");
     const packRank = CARD_PACK_SIZE_SLUGS.map((slug, index) => `WHEN '${slug}' THEN ${index}`).join(" ");
     // Four terms: D1 refuses a compound SELECT of more than five. Key specs
@@ -170,6 +189,7 @@ export function selectProductCardFactRows(db: Database, productIds: readonly str
             CAST((
                 SELECT min(rate."fee_minor") FROM "shipping_methods" rate
                 WHERE rate."is_active" = 1 AND rate."deleted_at" IS NULL AND rate."kind" = 'delivery'
+                    AND ${deliversToMarket(presence)}
             ) AS INTEGER) AS fee,
             CAST(NULL AS DOUBLE PRECISION) AS spec_number
         FROM "products" card_product
@@ -251,7 +271,7 @@ function clean(text: string | null | undefined): string {
 
 /**
  * Each product's card facts from the rows of `selectProductCardFactRows`; a
- * product without stored facts still gets the store's delivery line.
+ * product without stored facts still gets the delivery line.
  * `freeDelivery` names the products whose own flag makes delivery free.
  */
 export function resolveProductCardFacts(
@@ -351,6 +371,7 @@ export function resolveProductCardFacts(
 export async function loadCatalogCardData(
     db: Database,
     products: ReadonlyArray<{ id: string; freeDelivery?: boolean | number | null }>,
+    presence: string | null,
     decimalPlaces: number,
     presentShopAmount?: (shopMinor: number) => number,
     cardFields: readonly string[] = [],
@@ -363,7 +384,7 @@ export async function loadCatalogCardData(
         const chunk = uniqueIds.slice(index, index + PRODUCT_MEDIA_QUERY_CHUNK);
         const [mediaRows, chunkFacts, chunkFields] = await safeBatch(db, [
             selectProductMediaProjectionRows(db, chunk),
-            selectProductCardFactRows(db, chunk),
+            selectProductCardFactRows(db, chunk, presence),
             ...(cardFields.length ? [selectProductCardFields(db, chunk, cardFields)] : []),
         ] as Parameters<typeof safeBatch>[1]);
         for (const [productId, projections] of resolveProductMediaProjectionRows(mediaRows as ProductMediaProjectionRow[])) {

@@ -8,6 +8,7 @@
 // the store has applied the change and `state()` then equals its state.
 // Until the controller runs, the state is the form as the server drew it.
 // Only pages with app islands load this.
+import { toLatinDigits } from "@scalius/shared/phone-input";
 import type { StorefrontIslandContext, StorefrontProductState } from "@scalius/shared/plugins/storefront-protocol";
 import { BUYER_INPUT_FIELD_PREFIX } from "@/components/product/lib/buy-form";
 import { buyFormPart, buyFormQuery, buyFormQueryAll, buyFormScopes } from "@/components/product/lib/buy-scope";
@@ -27,7 +28,7 @@ function drawnState(summary: Element, form: HTMLFormElement): StorefrontProductS
   // the same container; a part a skin placed apart is still the form's.
   const scopes = buyFormScopes(summary.ownerDocument, summary);
   const quantityInput = buyFormPart(scopes, "quantity");
-  const quantity = Number.parseInt(quantityInput instanceof HTMLInputElement ? quantityInput.value : "1", 10);
+  const quantity = Number.parseInt(quantityInput instanceof HTMLInputElement ? toLatinDigits(quantityInput.value) : "1", 10);
   const inputs: Record<string, string> = {};
   for (const element of Array.from(form.elements)) {
     if (!(element instanceof HTMLInputElement || element instanceof HTMLTextAreaElement || element instanceof HTMLSelectElement)) continue;

@@ -54,8 +54,6 @@ import { adminRouter } from "./admin-router";
 import { idempotencyKeyHeaderSchema, scopedRequestKey } from "./idempotency";
 import { readInventoryTransferRepresentations, readPurchaseOrderRepresentations } from "../../events/representations";
 import {
-  conflictResponse,
-  errorResponses,
   jsonBody,
   jsonResponse,
   namedSharedSchema,
@@ -65,7 +63,7 @@ import { isoTimestampSchema } from "../../schemas/timestamps";
 import { nextCursorSchema } from "../../utils/bounded-page";
 import { created, ok } from "../../utils/api-response";
 import { NotFoundError, ValidationError } from "../../utils/api-error";
-import { epochSeconds, keysetRowsPage, resourcePage, resourcePageQueryWith, updatedOrder, updatedSeconds } from "../../utils/resource-page";
+import { epochSeconds, keysetRowsPage, resourcePage, resourcePageQueryWith, updatedOrder, updatedSeconds, type ResourceRowFields } from "../../utils/resource-page";
 import { requestActorId } from "./request-actor";
 import { minorMoney } from "@scalius/shared/money-field";
 import { PERMISSIONS } from "@scalius/core/auth/rbac/permissions";
@@ -80,9 +78,6 @@ const InventoryTransferResource = namedSharedSchema(EVENT_REPRESENTATION_SCHEMAS
 const MAX_LEVEL_VARIANT_IDS = 90;
 
 const idParam = z.object({ id: z.string().min(1).max(128) });
-const readResponses = { 400: errorResponses[400], 401: errorResponses[401], 403: errorResponses[403], 404: errorResponses[404], 429: errorResponses[429], 500: errorResponses[500] };
-const writeResponses = { ...errorResponses, 409: conflictResponse };
-
 const expectedRevision = z.number().int().min(1).openapi({ description: "The `revision` you read: a write to a record that changed since is refused with 409 and changes nothing." });
 
 /** A stock command's key: required, one key moves stock once. */
@@ -165,10 +160,7 @@ app.openapi(createRoute({
   summary: "List stock levels per SKU per location, least recently changed first",
   description: "Each SKU's on-hand units at each location that has held them, in (updatedAt, SKU and location) order. A level moves only through stock movements (adjustments, receipts, transfers, fulfilments); start a sync with updatedSince and follow nextCursor.",
   request: { query: levelsQuery },
-  responses: {
-    200: jsonResponse("A page of levels", successEnvelope(z.object({ levels: z.array(InventoryLevelResource), nextCursor: nextCursorSchema }))),
-    ...readResponses,
-  },
+  responses: { 200: jsonResponse("A page of levels", successEnvelope(z.object({ levels: z.array(InventoryLevelResource), nextCursor: nextCursorSchema }))) },
 }), async (c) => {
   const query = c.req.valid("query");
   const db = c.get("db");
@@ -197,7 +189,8 @@ app.openapi(createRoute({
       .orderBy(asc(inventoryLevels.updatedAt), asc(inventoryLevels.variantId), asc(inventoryLevels.locationId))
       .limit(limit).all(),
     load: (rows) => rows.map((row) => ({ ...row, updatedAt: row.updatedAt.toISOString() })),
-    position: (level) => ({ values: [updatedSeconds(level.updatedAt), level.variantId], id: level.locationId }),
+    position: (row) => ({ values: [updatedSeconds(row.updatedAt), row.variantId], id: row.locationId }),
+    key: { row: (row) => `${row.variantId} ${row.locationId}`, item: (level) => `${level.variantId} ${level.locationId}` },
   });
   return ok(c, { levels: page.items, nextCursor: page.nextCursor });
 });
@@ -258,10 +251,7 @@ app.openapi(createRoute({
       status: z.enum(SUPPLIER_STATUSES).optional().openapi({ description: "Only suppliers in this status." }),
     }),
   },
-  responses: {
-    200: jsonResponse("A page of suppliers", successEnvelope(z.object({ suppliers: z.array(SupplierResource), nextCursor: nextCursorSchema }))),
-    ...readResponses,
-  },
+  responses: { 200: jsonResponse("A page of suppliers", successEnvelope(z.object({ suppliers: z.array(SupplierResource), nextCursor: nextCursorSchema }))) },
 }), async (c) => {
   const query = c.req.valid("query");
   const db = c.get("db");
@@ -277,7 +267,8 @@ app.openapi(createRoute({
     where,
     rows: (condition, limit) => db.select().from(suppliers).where(condition).orderBy(...keysetOrderBy(order)).limit(limit).all(),
     load: (rows) => rows.map(supplierResource),
-    position: (supplier) => ({ values: [updatedSeconds(supplier.updatedAt)], id: supplier.id }),
+    position: (row) => ({ values: [updatedSeconds(row.updatedAt)], id: row.id }),
+    key: { row: (row) => row.id, item: (item) => item.id },
   });
   return ok(c, { suppliers: page.items, nextCursor: page.nextCursor });
 });
@@ -291,7 +282,7 @@ app.openapi(createRoute({
   tags: [TAG],
   summary: "Get a supplier",
   request: { params: idParam },
-  responses: { 200: jsonResponse("The supplier", supplierEnvelope), ...readResponses },
+  responses: { 200: jsonResponse("The supplier", supplierEnvelope) },
 }), async (c) => ok(c, { supplier: supplierResource(await getSupplier(c.get("db"), c.req.valid("param").id)) }));
 
 app.openapi(createRoute({
@@ -305,7 +296,8 @@ app.openapi(createRoute({
   summary: "Add a supplier",
   description: "A business the store buys stock from, for purchase orders to name.",
   request: { headers: idempotencyKeyHeaderSchema, body: jsonBody(z.object({ name: z.string().trim().min(1).max(120), ...supplierFields }).strict()) },
-  responses: { 201: jsonResponse("The supplier", supplierEnvelope), ...writeResponses },
+  responses: { 201: jsonResponse("The supplier", supplierEnvelope) },
+  errors: [409],
 }), async (c) => created(c, { supplier: supplierResource(await createSupplier(c.get("db"), c.req.valid("json"))) }));
 
 app.openapi(createRoute({
@@ -323,7 +315,8 @@ app.openapi(createRoute({
     headers: idempotencyKeyHeaderSchema,
     body: jsonBody(z.object({ expectedRevision, name: z.string().trim().min(1).max(120).optional(), ...supplierFields }).strict()),
   },
-  responses: { 200: jsonResponse("The supplier", supplierEnvelope), ...writeResponses },
+  responses: { 200: jsonResponse("The supplier", supplierEnvelope) },
+  errors: [409],
 }), async (c) => {
   const db = c.get("db");
   const id = c.req.valid("param").id;
@@ -415,7 +408,6 @@ app.openapi(createRoute({
   },
   responses: {
     200: jsonResponse("A page of purchase orders", successEnvelope(z.object({ purchaseOrders: z.array(PurchaseOrderResource), nextCursor: nextCursorSchema }))),
-    ...readResponses,
   },
 }), async (c) => {
   const query = c.req.valid("query");
@@ -431,7 +423,7 @@ app.openapi(createRoute({
     cursor: query.cursor,
     limit: query.limit,
     where,
-    ids: (condition, limit) => db.select({ id: purchaseOrders.id }).from(purchaseOrders).where(condition).orderBy(...keysetOrderBy(order)).limit(limit).all(),
+    ids: (fields, condition, limit) => db.select(fields).from(purchaseOrders).where(condition).orderBy(...keysetOrderBy(order)).limit(limit).all(),
     load: (ids) => readPurchaseOrderRepresentations(db, ids),
   });
   return ok(c, { purchaseOrders: page.items, nextCursor: page.nextCursor });
@@ -447,7 +439,7 @@ app.openapi(createRoute({
   summary: "Get a purchase order",
   description: "The purchase order as webhooks carry it: its lines with ordered and received quantities and unit costs in minor units of `currency`.",
   request: { params: idParam },
-  responses: { 200: jsonResponse("The purchase order", purchaseOrderEnvelope), ...readResponses },
+  responses: { 200: jsonResponse("The purchase order", purchaseOrderEnvelope) },
 }), async (c) => ok(c, await purchaseOrderAnswer(c, c.req.valid("param").id)));
 
 app.openapi(createRoute({
@@ -468,7 +460,8 @@ app.openapi(createRoute({
       lines: z.array(purchaseOrderLineInput).max(PURCHASE_ORDER_MAX_LINES).optional(),
     }).strict()),
   },
-  responses: { 201: jsonResponse("The purchase order", purchaseOrderEnvelope), ...writeResponses },
+  responses: { 201: jsonResponse("The purchase order", purchaseOrderEnvelope) },
+  errors: [409],
 }), async (c) => {
   const db = c.get("db");
   const body = c.req.valid("json");
@@ -504,7 +497,8 @@ app.openapi(createRoute({
       lines: z.array(purchaseOrderLineInput).max(PURCHASE_ORDER_MAX_LINES).optional().openapi({ description: "Drafts only: replaces every line." }),
     }).strict()),
   },
-  responses: { 200: jsonResponse("The purchase order", purchaseOrderEnvelope), ...writeResponses },
+  responses: { 200: jsonResponse("The purchase order", purchaseOrderEnvelope) },
+  errors: [409],
 }), async (c) => {
   const db = c.get("db");
   const id = c.req.valid("param").id;
@@ -534,7 +528,8 @@ app.openapi(createRoute({
   summary: "Mark a draft purchase order as ordered",
   description: "The order went to the supplier: its lines become incoming stock at the destination and can no longer change.",
   request: { params: idParam, headers: idempotencyKeyHeaderSchema, body: jsonBody(revisionBody) },
-  responses: { 200: jsonResponse("The purchase order", purchaseOrderEnvelope), ...writeResponses },
+  responses: { 200: jsonResponse("The purchase order", purchaseOrderEnvelope) },
+  errors: [409],
 }), async (c) => {
   const id = c.req.valid("param").id;
   await markPurchaseOrderOrdered(c.get("db"), id, c.req.valid("json").expectedRevision);
@@ -555,7 +550,7 @@ app.openapi(createRoute({
   path: "/purchase-orders/{id}/receive",
   tags: [TAG],
   summary: "Receive stock on a purchase order",
-  description: "Books some or all of the open quantities at the destination in one atomic write: a ledger `received` movement per SKU with its stock version, the receipt's unit costs and the new status. `updateCost` moves each SKU's unit cost to the weighted average of its on-hand units and the received ones. One Idempotency-Key receives once: a repeat returns the first result and moves nothing.",
+  description: "Books some or all of the open quantities at the destination in one atomic write: a ledger `received` movement per SKU with its stock version, the receipt's unit costs and the new status. `updateCost` moves each SKU's unit cost to the weighted average of its on-hand units and the received ones, which bring their share of the order's shipping and other costs (spread by line value; not its tax). One Idempotency-Key receives once: a repeat returns the first result and moves nothing.",
   request: {
     params: idParam,
     headers: stockCommandHeaders,
@@ -564,7 +559,8 @@ app.openapi(createRoute({
       updateCost: z.boolean().default(false),
     }).strict()),
   },
-  responses: { 200: jsonResponse("The purchase order", purchaseOrderEnvelope), ...writeResponses },
+  responses: { 200: jsonResponse("The purchase order", purchaseOrderEnvelope) },
+  errors: [409],
 }), async (c) => {
   const id = c.req.valid("param").id;
   const body = c.req.valid("json");
@@ -585,7 +581,8 @@ app.openapi(createRoute({
   summary: "Cancel a purchase order",
   description: "Stops what is still to come; units already received stay in stock.",
   request: { params: idParam, headers: idempotencyKeyHeaderSchema, body: jsonBody(revisionBody) },
-  responses: { 200: jsonResponse("The purchase order", purchaseOrderEnvelope), ...writeResponses },
+  responses: { 200: jsonResponse("The purchase order", purchaseOrderEnvelope) },
+  errors: [409],
 }), async (c) => {
   const id = c.req.valid("param").id;
   await cancelPurchaseOrder(c.get("db"), id, c.req.valid("json").expectedRevision);
@@ -614,15 +611,14 @@ const locationId = (description: string) => z.string().trim().min(1).max(128).op
  * would sort the table), merged. A transfer has two different locations, so
  * no id is in both.
  */
-async function transfersAtLocation(db: Database, locationId: string, condition: SQL | undefined, limit: number): Promise<{ id: string }[]> {
+async function transfersAtLocation(db: Database, locationId: string, fields: ResourceRowFields, condition: SQL | undefined, limit: number): Promise<{ id: string; updatedAt: number }[]> {
   const order = updatedOrder(inventoryTransfers.updatedAt, inventoryTransfers.id);
-  const arm = (column: typeof inventoryTransfers.originLocationId | typeof inventoryTransfers.destinationLocationId) => db.select({ id: inventoryTransfers.id, updatedAt: inventoryTransfers.updatedAt })
+  const arm = (column: typeof inventoryTransfers.originLocationId | typeof inventoryTransfers.destinationLocationId) => db.select(fields)
     .from(inventoryTransfers).where(and(eq(column, locationId), condition)).orderBy(...keysetOrderBy(order)).limit(limit);
   const [from, to] = await db.batch([arm(inventoryTransfers.originLocationId), arm(inventoryTransfers.destinationLocationId)]);
   return [...from, ...to]
-    .sort((left, right) => left.updatedAt.getTime() - right.updatedAt.getTime() || (left.id < right.id ? -1 : left.id > right.id ? 1 : 0))
-    .slice(0, limit)
-    .map((row) => ({ id: row.id }));
+    .sort((left, right) => left.updatedAt - right.updatedAt || (left.id < right.id ? -1 : left.id > right.id ? 1 : 0))
+    .slice(0, limit);
 }
 
 app.openapi(createRoute({
@@ -641,10 +637,7 @@ app.openapi(createRoute({
       locationId: z.string().min(1).max(128).optional().openapi({ description: "Only transfers from or to this location." }),
     }),
   },
-  responses: {
-    200: jsonResponse("A page of transfers", successEnvelope(z.object({ transfers: z.array(InventoryTransferResource), nextCursor: nextCursorSchema }))),
-    ...readResponses,
-  },
+  responses: { 200: jsonResponse("A page of transfers", successEnvelope(z.object({ transfers: z.array(InventoryTransferResource), nextCursor: nextCursorSchema }))) },
 }), async (c) => {
   const query = c.req.valid("query");
   const db = c.get("db");
@@ -657,9 +650,9 @@ app.openapi(createRoute({
     cursor: query.cursor,
     limit: query.limit,
     where,
-    ids: (condition, limit) => query.locationId
-      ? transfersAtLocation(db, query.locationId, condition, limit)
-      : db.select({ id: inventoryTransfers.id }).from(inventoryTransfers).where(condition).orderBy(...keysetOrderBy(order)).limit(limit).all(),
+    ids: (fields, condition, limit) => query.locationId
+      ? transfersAtLocation(db, query.locationId, fields, condition, limit)
+      : db.select(fields).from(inventoryTransfers).where(condition).orderBy(...keysetOrderBy(order)).limit(limit).all(),
     load: (ids) => readInventoryTransferRepresentations(db, ids),
   });
   return ok(c, { transfers: page.items, nextCursor: page.nextCursor });
@@ -675,7 +668,7 @@ app.openapi(createRoute({
   summary: "Get a stock transfer",
   description: "The transfer as webhooks carry it: its lines with shipped, received and returned quantities.",
   request: { params: idParam },
-  responses: { 200: jsonResponse("The transfer", transferEnvelope), ...readResponses },
+  responses: { 200: jsonResponse("The transfer", transferEnvelope) },
 }), async (c) => ok(c, await transferAnswer(c, c.req.valid("param").id)));
 
 app.openapi(createRoute({
@@ -698,7 +691,8 @@ app.openapi(createRoute({
       lines: z.array(transferLineInput).max(INVENTORY_TRANSFER_MAX_LINES).optional(),
     }).strict()),
   },
-  responses: { 201: jsonResponse("The transfer", transferEnvelope), ...writeResponses },
+  responses: { 201: jsonResponse("The transfer", transferEnvelope) },
+  errors: [409],
 }), async (c) => {
   const draft = await createTransfer(c.get("db"), c.req.valid("json"), actorId(c));
   return created(c, await transferAnswer(c, draft.id));
@@ -726,7 +720,8 @@ app.openapi(createRoute({
       lines: z.array(transferLineInput).max(INVENTORY_TRANSFER_MAX_LINES).optional(),
     }).strict()),
   },
-  responses: { 200: jsonResponse("The transfer", transferEnvelope), ...writeResponses },
+  responses: { 200: jsonResponse("The transfer", transferEnvelope) },
+  errors: [409],
 }), async (c) => {
   const id = c.req.valid("param").id;
   await updateTransfer(c.get("db"), id, c.req.valid("json"));
@@ -744,7 +739,8 @@ app.openapi(createRoute({
   summary: "Ship a stock transfer",
   description: "Every line leaves the origin in one atomic write (ledger `transfer_out` movements). Units in transit are out of both locations and of the SKU's stock, so buyers cannot buy them. Refused before writing when the origin lacks a line's units or they are committed to orders.",
   request: { params: idParam, headers: stockCommandHeaders, body: jsonBody(revisionBody) },
-  responses: { 200: jsonResponse("The transfer", transferEnvelope), ...writeResponses },
+  responses: { 200: jsonResponse("The transfer", transferEnvelope) },
+  errors: [409],
 }), async (c) => {
   const id = c.req.valid("param").id;
   const operationKey = await scopedRequestKey(c, "dashboard.resources.inventory_transfers.ship", c.req.valid("header")["idempotency-key"]);
@@ -767,7 +763,8 @@ app.openapi(createRoute({
     headers: stockCommandHeaders,
     body: jsonBody(z.object({ lines: receiptLines(INVENTORY_TRANSFER_MAX_LINES) }).strict()),
   },
-  responses: { 200: jsonResponse("The transfer", transferEnvelope), ...writeResponses },
+  responses: { 200: jsonResponse("The transfer", transferEnvelope) },
+  errors: [409],
 }), async (c) => {
   const id = c.req.valid("param").id;
   const operationKey = await scopedRequestKey(c, "dashboard.resources.inventory_transfers.receive", c.req.valid("header")["idempotency-key"]);
@@ -786,7 +783,8 @@ app.openapi(createRoute({
   summary: "Cancel a stock transfer",
   description: "A draft just closes. One in transit returns every unit still on the road to the origin (ledger `transfer_in` there) in one atomic write.",
   request: { params: idParam, headers: stockCommandHeaders, body: jsonBody(revisionBody) },
-  responses: { 200: jsonResponse("The transfer", transferEnvelope), ...writeResponses },
+  responses: { 200: jsonResponse("The transfer", transferEnvelope) },
+  errors: [409],
 }), async (c) => {
   const id = c.req.valid("param").id;
   const operationKey = await scopedRequestKey(c, "dashboard.resources.inventory_transfers.cancel", c.req.valid("header")["idempotency-key"]);

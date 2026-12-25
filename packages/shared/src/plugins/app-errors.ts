@@ -63,7 +63,7 @@ export const APP_ERROR_CODES = {
   not_found: { status: 404, meaning: "The resource does not exist (or is not visible to the caller)." },
   conflict: { status: 409, meaning: "The resource is in a state that refuses the write; read it again." },
   payload_too_large: { status: 413, meaning: "The request body is over the operation's limit." },
-  rate_limited: { status: 429, meaning: "Too many calls; retry later. An app's limits are per minute; an HTTP answer's Retry-After header says when." },
+  rate_limited: { status: 429, meaning: "Too many calls. Wait details.retryAfterSeconds, then retry with the same Idempotency-Key; an HTTP answer's Retry-After header says the same. An app's own limits are per minute, so one a ctx method throws (ctx.http.fetch, ctx.messaging) has passed after 60 seconds.", details: fields({ retryAfterSeconds: { type: "integer" } }) },
   internal_error: { status: 500, meaning: "The platform failed; nothing was promised. Retry with the same Idempotency-Key." },
   service_unavailable: { status: 503, meaning: "A dependency is unavailable right now; retry later." },
 

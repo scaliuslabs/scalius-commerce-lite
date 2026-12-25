@@ -2,7 +2,7 @@ import { useRef, useState } from "react";
 import { providerLabel, providerSetupReason } from "~/i18n/provider-copy";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { ArrowDown, ArrowUp, Banknote, FileText, Wallet } from "lucide-react";
+import { ArrowDown, ArrowUp, Banknote, FileText, TriangleAlert, Wallet } from "lucide-react";
 import { toast } from "~/lib/toast";
 import {
   deleteApiV1AdminSettingsStripe,
@@ -17,7 +17,7 @@ import { cn } from "@scalius/shared/utils";
 import { Badge } from "~/components/ui/badge";
 import { Button } from "~/components/ui/button";
 import { Input } from "~/components/ui/input";
-import { SecretInput } from "~/components/admin/shared/SecretInput";
+import { SecretField } from "./SecretField";
 import { useCurrency } from "~/hooks/use-currency";
 import { RadioGroup, RadioGroupItem } from "~/components/ui/radio-group";
 import { SearchableSelect } from "~/components/ui/searchable-select";
@@ -63,7 +63,7 @@ import {
 } from "./payment-method-outcome";
 import { COD_METHOD, NET_TERMS_METHOD, paymentMethodRows, type PaymentMethodRow } from "./payment-method-rows";
 import { NetTermsPanel } from "./NetTermsPanel";
-import { DEFAULT_NET_TERMS_SETTINGS, netTermsNamesAnyone, type NetTermsSettings } from "@scalius/shared/payment-terms";
+import { DEFAULT_NET_TERMS_SETTINGS, netTermsNamesAnyone, type NetTermsSettings } from "@scalius/shared/net-terms";
 import { OfficialProviderMark, PROVIDER_MARKS, type ProviderMarkId } from "./provider-marks";
 import { AppIcon } from "~/components/admin/apps/AppIcon";
 import { appProviderSetupPath } from "~/components/admin/apps/app-sections";
@@ -73,13 +73,14 @@ import { ConfirmDialog } from "../shared/ConfirmDialog";
 import { MoneyInput, useWholeUnitPrices } from "../shared/MoneyInput";
 import { AppProviderConnectionNote, ProvidedByChip } from "./AppProviderStatus";
 import { SettingsCard, SettingsDialog, SettingsField, SettingsCardLoading, useCloseSettingsDialog } from "./SettingsPage";
+import { SwitchedOffServices } from "./SwitchedOffServices";
+import { openPaymentMethods } from "@scalius/shared/open-payment";
+import { getStoreRegion } from "~/lib/store-time-zone";
+import { Alert, AlertDescription, AlertTitle } from "~/components/ui/alert";
 import { useCommand } from "~/lib/use-command";
 
 /** An app provider whose last test is unknown: only a test run here has anything to say. */
 const NOT_TESTABLE = { status: "none", testedAt: null, message: null } as const;
-
-/** Saved secrets come back masked; sending the mask back keeps them. */
-const MASKED = "••••••••••••";
 
 type CheckoutFlow = Omit<ApiResult<typeof getApiV1AdminSettingsCheckoutFlow>, "revision">;
 type GatewayKey = "secretKey" | "publishableKey" | "webhookSecret";
@@ -202,41 +203,6 @@ function hasKeyForm(id: string): id is keyof typeof GATEWAY_KEYS {
 }
 
 /**
- * A write-only key. A saved one never comes back: the field shows the mask as
- * its placeholder and says it's saved; typing replaces it, and clearing the
- * field keeps the saved key.
- */
-function PasswordField({
-  id,
-  label,
-  value,
-  saved,
-  error,
-  onChange,
-}: {
-  id: string;
-  label: string;
-  value: string;
-  saved: boolean;
-  error?: string | null;
-  onChange: (value: string) => void;
-}) {
-  const t = useMessages(paymentsMessages);
-  const keepsSaved = saved && value === MASKED;
-  return (
-    <SettingsField id={id} label={label} help={keepsSaved ? t("secretSaved") : undefined} error={error}>
-      <SecretInput
-        id={id}
-        value={keepsSaved ? "" : value}
-        placeholder={keepsSaved ? MASKED : undefined}
-        aria-describedby={`${id}-note`}
-        onChange={(event) => onChange(event.target.value || (saved ? MASKED : ""))}
-      />
-    </SettingsField>
-  );
-}
-
-/**
  * A gateway's keys. They can be saved a few at a time; the gateway turns on
  * once every key is there. `turnOn` (the merchant ticked it for checkout)
  * requires every key, marks the missing ones, and offers the gateway at
@@ -288,11 +254,13 @@ function GatewayFields({
   const turnOnError = (key: GatewayKey) =>
     missing.includes(key) ? t("turnOnNeeds", { fields: keyList(missing), method: t(gateway) }) : null;
   const secret = (id: string, key: GatewayKey, label: string) => (
-    <PasswordField
+    <SecretField
       id={id}
       label={label}
       value={text(key)}
-      saved={saved[key] === MASKED}
+      saved={String(saved[key] ?? "")}
+      // Stripe's keys go together, with Remove keys.
+      removable={false}
       error={turnOnError(key)}
       onChange={(value) => setValue(key, value)}
     />
@@ -475,6 +443,11 @@ export function PaymentMethodsCard() {
   // Currency badges only once a market sells in its own currency: a one-currency store sees none.
   const multiCurrency = (marketCurrencies.data?.marketCurrencies.length ?? 0) > 0;
   const eligibleDefaults = defaults(values);
+  // Checkout as an ordinary buyer meets it: an invoice reaches only the customers it names.
+  const closedToBuyers = eligibleDefaults.length > 0 && openPaymentMethods(eligibleDefaults.map((id) => {
+    const gateway = values.gateways?.find((candidate) => candidate.id === id);
+    return { id, flow: gateway?.flow, countries: gateway?.countries ?? values.gatewayStatus?.[id]?.countries };
+  }), getStoreRegion()).length === 0;
   const methodRows = rowsFor(values);
   // Built-in methods read in the dashboard language; an app's provider by its own name.
   const nameOf = (row: PaymentMethodRow) =>
@@ -695,8 +668,18 @@ export function PaymentMethodsCard() {
       description={t("methodsDescription")}
       rows={
         <>
+          {closedToBuyers ? (
+            <div className="border-b border-border p-4">
+              <Alert variant="warning">
+                <TriangleAlert aria-hidden="true" />
+                <AlertTitle>{t("closedToBuyers")}</AlertTitle>
+                <AlertDescription>{t("closedToBuyersHelp")}</AlertDescription>
+              </Alert>
+            </div>
+          ) : null}
           <ul className="divide-y divide-border">{rows}</ul>
-          <div className="border-t border-border px-4 py-4">
+          <div className="space-y-4 border-t border-border px-4 py-4">
+            <SwitchedOffServices kind="payment" />
             {eligibleDefaults.length > 0 ? (
               <SettingsField
                 id="default-payment-method"

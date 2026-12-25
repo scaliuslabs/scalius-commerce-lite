@@ -85,7 +85,6 @@ export function createSelectColumn<T extends TableRowData>(
       </CheckboxHitArea>
     ),
     enableSorting: false,
-    enableHiding: false,
     size: PINNED_SELECT_WIDTH,
   };
 }

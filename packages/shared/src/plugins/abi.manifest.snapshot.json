@@ -327,7 +327,7 @@
            "max": {
             "type": "integer",
             "minimum": 1,
-            "maximum": 100
+            "maximum": 200
            }
           },
           "required": [
@@ -403,7 +403,7 @@
            "max": {
             "type": "integer",
             "minimum": 1,
-            "maximum": 100
+            "maximum": 200
            }
           },
           "required": [
@@ -662,6 +662,9 @@
          "type": "integer",
          "minimum": 1,
          "maximum": 1000
+        },
+        "digits": {
+         "type": "boolean"
         },
         "options": {
          "minItems": 1,
@@ -1993,9 +1996,7 @@
           "address",
           "fx",
           "identity",
-          "payout",
-          "shipping",
-          "fraud"
+          "payout"
          ]
         }
        },
@@ -6003,7 +6004,7 @@
              "max": {
               "type": "integer",
               "minimum": 1,
-              "maximum": 100
+              "maximum": 200
              }
             },
             "required": [
@@ -6079,7 +6080,7 @@
              "max": {
               "type": "integer",
               "minimum": 1,
-              "maximum": 100
+              "maximum": 200
              }
             },
             "required": [

@@ -2,6 +2,7 @@ import { lazy, Suspense, useEffect, useMemo, useState } from "react";
 import { seededName } from "~/lib/seeded-names";
 import { Link } from "@tanstack/react-router";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
+import { downloadExport } from "~/lib/download-export";
 import { toast } from "~/lib/toast";
 import { Calendar as CalendarIcon, Download } from "lucide-react";
 import type { DateRange } from "react-day-picker";
@@ -9,7 +10,7 @@ import { DataTable } from "~/components/admin/data-table/DataTable";
 import { DataTableToolbar } from "~/components/admin/data-table/DataTableToolbar";
 import { FilterControl } from "~/components/admin/data-table/FilterControl";
 import { ListDate } from "~/components/admin/data-table/ListDate";
-import { serverTableFeatures, useTable, type ColumnDef } from "~/components/admin/data-table/table-config";
+import { useTable, type ColumnDef } from "~/components/admin/data-table/table-config";
 import { FilteredEmptyState } from "~/components/admin/states";
 import { useActorText } from "~/components/admin/shared/ActorName";
 import { typedActor } from "~/lib/actor";
@@ -19,7 +20,6 @@ import { SearchableSelect } from "~/components/ui/searchable-select";
 import { inventoryQueryOptions, type InventoryMovement } from "~/lib/api-query-options/inventory";
 import { hasSeveralLocations, inventoryLocationsQueryOptions } from "~/lib/api-query-options/inventory-locations";
 import { adminCalendarDateKey } from "~/lib/admin-time";
-import { withDashboardBasePath } from "~/lib/dashboard-base-path";
 import { formatDateOnly, parseDateOnly } from "~/lib/date-only";
 import { cn } from "@scalius/shared/utils";
 import { IdText } from "~/components/admin/data-table/cells";
@@ -37,7 +37,6 @@ import {
   type MovementFilter,
   type MovementType,
 } from "./inventory-search";
-
 
 type CounterChange = {
   label: "counterStock" | "onHand" | "committed" | "counterPreorder" | "onHandAtLocation" | "onHandAllLocations" | "committedAllLocations";
@@ -243,8 +242,11 @@ export function HistoryTab({ filters, onFiltersChange }: HistoryTabProps) {
           change.delta !== null ? `${change.delta > 0 ? "+" : ""}${formatNumber(change.delta)}` : null,
           change.previous !== null && change.next !== null ? `${formatNumber(change.previous)} → ${formatNumber(change.next)}` : null,
         ].filter(Boolean).join(" ");
+        // Units set aside for an order leave the shelf count alone: named, so "+2" never reads as stock arriving.
+        const setAside = main.label === "committed" || main.label === "committedAllLocations" || main.label === "counterPreorder";
         return (
           <span className="block" title={changes.map(describe).join("\n")}>
+            {setAside ? <span className="block text-muted-foreground">{t(main.label)}</span> : null}
             {main.delta !== null ? (
               <span className={cn("block font-medium", main.delta < 0 && "text-destructive")}>
                 {main.delta > 0 ? "+" : ""}{formatNumber(main.delta)}
@@ -266,12 +268,9 @@ export function HistoryTab({ filters, onFiltersChange }: HistoryTabProps) {
   ], [severalLocations, t]);
 
   const table = useTable({
-    features: serverTableFeatures,
     data: movements,
     columns,
     getRowId: (row) => row.id,
-    manualPagination: true,
-    manualSorting: true,
     rowCount: -1,
     state: { pagination: { pageIndex: cursors.length - 1, pageSize: MOVEMENT_PAGE_SIZE }, sorting: [] },
   });
@@ -280,7 +279,7 @@ export function HistoryTab({ filters, onFiltersChange }: HistoryTabProps) {
     if (exporting) return;
     setExporting(true);
     try {
-      const response = await fetch(withDashboardBasePath("/api/v1/admin/inventory/movements/export"), {
+      const { rowCount, limited } = await downloadExport("/api/v1/admin/inventory/movements/export", `inventory-movements-${adminCalendarDateKey()}.csv`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -289,18 +288,9 @@ export function HistoryTab({ filters, onFiltersChange }: HistoryTabProps) {
           movementLocationId: locationId || undefined,
           movementStartDate: startDate || undefined,
           movementEndDate: endDate || undefined,
-          maxRows: 5_000,
         }),
       });
-      if (!response.ok) throw new Error("export failed");
-      const url = URL.createObjectURL(await response.blob());
-      const link = document.createElement("a");
-      link.href = url;
-      link.download = `inventory-movements-${adminCalendarDateKey()}.csv`;
-      document.body.appendChild(link);
-      link.click();
-      link.remove();
-      URL.revokeObjectURL(url);
+      toast.success(t("exported"), limited && rowCount !== null ? { description: t("exportCapped", { count: rowCount }) } : undefined);
     } catch {
       toast.error(t("exportFailed"));
     } finally {

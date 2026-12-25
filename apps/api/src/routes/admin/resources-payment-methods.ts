@@ -11,7 +11,8 @@
 //   an app charges only a method it owns.
 // - `payments.charge`: charges a saved method for an order with money due,
 //   off-session; `capture: "manual"` only authorizes.
-// - `payments.capture` / `payments.void`: settle or release an authorization.
+// - `payments.capture` / `payments.void`: settle or release an authorization;
+//   an app only what its own charges hold.
 //
 // Every write is financial and takes the required Idempotency-Key: the core
 // command (payments/saved-method-charges.ts) claims locally before the
@@ -36,7 +37,7 @@ import {
   type ApplyProviderPaymentEvent,
   type CustomerPaymentMethodView,
   type PaymentProvidersSource,
-  type SavedMethodActor,
+  type PaymentCommandActor,
   type SavedMethodPaymentOutcome,
 } from "@scalius/core/modules/payments";
 import { EVENT_REPRESENTATION_SCHEMAS } from "@scalius/shared/events";
@@ -44,12 +45,10 @@ import { AppError, NotFoundError } from "../../utils/api-error";
 import { created, ok } from "../../utils/api-response";
 import { getCredentialEncryptionKey } from "../../utils/encryption-key";
 import {
-  conflictResponse,
   errorResponses,
   jsonBody,
   jsonResponse,
   namedSharedSchema,
-  serviceUnavailableResponse,
   successEnvelope,
 } from "../../schemas/responses";
 import { boundedPage, boundedPageQuery, nextCursorSchema } from "../../utils/bounded-page";
@@ -132,18 +131,15 @@ const requiredKeyHeaders = z.object({
 });
 
 const writeResponses = {
-  ...errorResponses,
   422: jsonResponse("Declined by the provider (`payment_declined`), or a key reused for another request", errorResponses[400].content["application/json"].schema),
-  409: conflictResponse,
-  503: serviceUnavailableResponse,
 };
 
 /**
  * Who asks, from the request's principal (security audit N3): an app reaches
- * only the methods kept for its own purchase options; staff and agents
- * acting for them reach every method.
+ * only the methods kept for its own purchase options and the money its own
+ * charges hold; staff and agents acting for them reach everything.
  */
-function actorOf(c: Context<{ Bindings: Env }>): Exclude<SavedMethodActor, { kind: "customer" }> {
+function actorOf(c: Context<{ Bindings: Env }>): PaymentCommandActor {
   const plugin = c.get("pluginPrincipal");
   return plugin ? { kind: "app", pluginId: plugin.pluginId } : { kind: "staff" };
 }
@@ -191,7 +187,6 @@ app.openapi(createRoute({
   request: { query: z.object({ customerId: z.string().min(1).max(128), ...boundedPageQuery(CUSTOMER_PAYMENT_METHODS_LIST_LIMIT) }) },
   responses: {
     200: jsonResponse("The saved methods, oldest first", successEnvelope(z.object({ paymentMethods: z.array(PaymentMethodResource), nextCursor: nextCursorSchema }))),
-    ...errorResponses,
   },
 }), async (c) => {
   const db = c.get("db");
@@ -221,6 +216,7 @@ app.openapi(createRoute({
   description: "Detaches the method at its provider, then removes it: it can no longer be charged. A repeat returns the removed method. Send an Idempotency-Key.",
   request: { params: z.object({ id: z.string().min(1).max(128) }), headers: requiredKeyHeaders },
   responses: { 200: jsonResponse("The removed method", successEnvelope(z.object({ paymentMethod: PaymentMethodResource }))), ...writeResponses },
+  errors: [409, 503],
 }), async (c) => {
   const removed = await removeCustomerPaymentMethod(c.get("db"), {
     methodId: c.req.valid("param").id,
@@ -232,8 +228,11 @@ app.openapi(createRoute({
 
 const chargeBody = z.object({
   paymentMethodId: z.string().min(1).max(128).openapi({ description: "A saved method of the order's customer (payment_methods.list)." }),
-  amountMinor: minorMoney(z.number().int().min(1).max(MAX_MINOR_AMOUNT), "order").optional().openapi({
-    description: "What to charge, in minor units of the order's `currency`. Default: its `balanceDueMinor`; another amount must be one the order takes (a deposit).",
+  amountMinor: minorMoney(z.union([
+    z.literal("balance"),
+    minorMoney(z.number().int().min(1).max(MAX_MINOR_AMOUNT), "order"),
+  ], { error: "Say what to charge: `amountMinor` is an amount in minor units of the order's currency, or \"balance\" for all that is due. Leaving it out meant \"balance\" before 2.0.0." }), "order").openapi({
+    description: "What to charge: an amount in minor units of the order's `currency` that the order takes (a deposit), or `balance`: its whole `balanceDueMinor`.",
   }),
   capture: z.enum(["automatic", "manual"]).default("automatic").openapi({
     description: "`manual` only authorizes (money held): capture it with payments.capture or release it with payments.void. Needs a provider that authorizes.",
@@ -263,13 +262,14 @@ app.openapi(createRoute({
   description: "Charges the order's customer's saved payment method without the buyer (a subscription renewal). An app may charge only a method kept for its own purchase option (`ownerAppId`); any other reads as 404. The order must have money due, not be cancelled, and take a provider payment (its own provider, or an invoice with nothing paid yet, which the payment switches to the provider). The payment lands through the same kernel as a webhook: `payment.updated`, and `order.paid` once nothing is due. A decline is 422 `payment_declined`. When the provider gave no answer, 503 `payment_outcome_unknown`: send the same request again with the same Idempotency-Key; until then the order takes no other charge. Amounts are minor units of the order's currency.",
   request: { params: z.object({ id: z.string().min(1).max(128) }), headers: requiredKeyHeaders, body: jsonBody(chargeBody) },
   responses: { 201: jsonResponse("The outcome", successEnvelope(paymentOutcomeSchema)), ...writeResponses },
+  errors: [409, 503],
 }), async (c) => {
   const body = c.req.valid("json");
   const outcome = await chargeSavedPaymentMethod(c.get("db"), {
     orderId: c.req.valid("param").id,
     paymentMethodId: body.paymentMethodId,
     actor: actorOf(c),
-    ...(body.amountMinor !== undefined ? { amountMinor: body.amountMinor } : {}),
+    ...(body.amountMinor === "balance" ? {} : { amountMinor: body.amountMinor }),
     capture: body.capture,
     ...(body.expectedRevision !== undefined ? { expectedVersion: body.expectedRevision } : {}),
     requestKey: await scopedRequestKey(c, "dashboard.resources.payments.charge", c.req.valid("header")["idempotency-key"]),
@@ -289,11 +289,12 @@ app.openapi(createRoute({
   path: "/payments/{id}/capture",
   tags: ["App API - Payments"],
   summary: "Capture an authorized payment",
-  description: "Captures an authorization in full: the payment becomes `succeeded` and is credited to its order (`payment.updated`, `order.paid` once nothing is due). One capture per authorization whatever the key: a repeat answers the first outcome. Send an Idempotency-Key.",
+  description: "Captures an authorization in full: the payment becomes `succeeded` and is credited to its order (`payment.updated`, `order.paid` once nothing is due). One capture per authorization whatever the key: a repeat answers the first outcome. An app captures only what its own payments.charge holds; any other payment reads as 404. Send an Idempotency-Key.",
   request: { params: paymentIdParam, headers: requiredKeyHeaders },
   responses: { 200: jsonResponse("The outcome", successEnvelope(paymentOutcomeSchema)), ...writeResponses },
+  errors: [409, 503],
 }), async (c) => {
-  const outcome = await captureAuthorizedPayment(c.get("db"), { paymentId: c.req.valid("param").id, ...deps(c) });
+  const outcome = await captureAuthorizedPayment(c.get("db"), { paymentId: c.req.valid("param").id, actor: actorOf(c), ...deps(c) });
   return ok(c, await outcomeBody(c, outcome));
 });
 
@@ -306,11 +307,12 @@ app.openapi(createRoute({
   path: "/payments/{id}/void",
   tags: ["App API - Payments"],
   summary: "Void an authorized payment",
-  description: "Releases an authorization at its provider: the payment becomes `cancelled` (`payment.updated`) and the order stays unpaid. A captured payment is refunded instead. Send an Idempotency-Key.",
+  description: "Releases an authorization at its provider: the payment becomes `cancelled` (`payment.updated`) and the order stays unpaid. A captured payment is refunded instead. An app releases only what its own payments.charge holds; any other payment reads as 404. Send an Idempotency-Key.",
   request: { params: paymentIdParam, headers: requiredKeyHeaders },
   responses: { 200: jsonResponse("The outcome", successEnvelope(paymentOutcomeSchema)), ...writeResponses },
+  errors: [409, 503],
 }), async (c) => {
-  const outcome = await voidAuthorizedPayment(c.get("db"), { paymentId: c.req.valid("param").id, ...deps(c) });
+  const outcome = await voidAuthorizedPayment(c.get("db"), { paymentId: c.req.valid("param").id, actor: actorOf(c), ...deps(c) });
   return ok(c, await outcomeBody(c, outcome));
 });
 

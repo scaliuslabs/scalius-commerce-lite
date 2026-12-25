@@ -397,6 +397,7 @@ export const MERCHANT_TASKS: readonly MerchantTask[] = [
           effects: [{ target: "order", allocation: "once", kind: "percentage_off", config: { basisPoints: 1000 } }],
           conditions: [{ kind: "minimum_merchandise_subtotal", config: { amountMinor: 200_000, currency: "BDT" } }],
           startsAt: new Date(starts * 1_000).toISOString(), endsAt: new Date((starts + 3 * 86_400 - 1) * 1_000).toISOString(), timeZone: "Asia/Dhaka",
+          customerSegmentIds: "all",
         },
       });
       const discount = (data as { discount: { id: string; revision: number } }).discount;

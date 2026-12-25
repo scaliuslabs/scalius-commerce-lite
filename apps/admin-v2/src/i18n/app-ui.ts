@@ -197,5 +197,3 @@ export const appUiMessages = defineMessages({
     confirmMany: "{app} বেছে নেওয়া {count}টির জন্য এটি করবে। পরে ফেরানো নাও যেতে পারে।",
   },
 });
-
-export type AppUiMessageKey = keyof (typeof appUiMessages)["en"];

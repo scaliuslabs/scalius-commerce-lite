@@ -21,15 +21,16 @@ import { getCheckoutConfig } from "@scalius/core/modules/checkout";
 import { getSetupGuideFacts, getStoreSetupStatus } from "@scalius/core/modules/onboarding";
 import { getPaymentGatewaySettingsSnapshot } from "@scalius/core/modules/payments";
 import { FUNCTION_FAILURES, getPluginInstallation, listRefusingFunctions, pluginNeedsApproval, type FunctionFailure } from "@scalius/core/modules/plugins";
-import { getPlatformSettings, readD1DatabaseStorage } from "@scalius/core/modules/platform";
-import { getDatabaseProviderForClient } from "@scalius/database/client";
+import { getPlatformSettings } from "@scalius/core/modules/platform";
 import { dismissSetupGuide, getCurrencySettings, readSetupGuideDismissed, showSetupGuide } from "@scalius/core/modules/settings";
 
 import { BUNDLED_PLUGINS } from "../../plugins/bundled.gen";
 import { PLUGIN_CATALOG } from "../../plugins/catalog.gen";
 import { requestPaymentProviders } from "../../plugins/providers/payment";
+import { openPaymentMethods } from "@scalius/shared/open-payment";
 import { requestAppProviders } from "../../plugins/providers/app-providers";
 import { getCredentialEncryptionKey } from "../../utils/encryption-key";
+import { readDatabaseRoom } from "../../scheduled/database-size";
 import { ok } from "../../utils/api-response";
 import { jsonResponse, successEnvelope } from "../../schemas/responses";
 import { protectedField as pii } from "../../schemas/protected";
@@ -65,6 +66,7 @@ const counted = <T>(value: T, orders: boolean): T | null => (orders ? value : nu
 // ─── Response schemas ──
 
 const dashboardStatsSchema = z.object({
+    /** Orders and revenue are the Analytics overview's sales orders and total sales. */
     currentMonth: z.object({
         /** Null without the "View orders" permission. */
         orders: z.number().nullable(),
@@ -72,13 +74,6 @@ const dashboardStatsSchema = z.object({
         revenue: z.number().nullable(),
         orderGrowth: z.number().nullable(),
         revenueGrowth: z.number().nullable(),
-        /** Null without the "View orders" permission. */
-        orderStatus: z.object({
-            delivered: z.number(),
-            processing: z.number(),
-            shipping: z.number(),
-            cancelled: z.number(),
-        }).nullable(),
     }),
     lastMonth: z.object({
         orders: z.number().nullable(),
@@ -90,7 +85,9 @@ const recentOrderSchema = z.object({
     id: z.string().max(DASHBOARD_ORDER_ID_MAX_LENGTH),
     orderNumber: z.number().int().nullable(),
     customerName: pii("name", z.string().max(DASHBOARD_CUSTOMER_NAME_MAX_LENGTH)),
+    /** In the order's own currency (`currencyCode`). */
     totalAmount: z.number(),
+    currencyCode: z.string(),
     status: z.string().max(DASHBOARD_ORDER_STATUS_MAX_LENGTH),
     createdAt: timestampSchema,
 });
@@ -101,7 +98,8 @@ const dailyActivitySchema = z.object({
     orders: z.number().nullable(),
     /** Null without the "View sales numbers" permission. */
     revenue: z.number().nullable(),
-    newCustomers: z.number(),
+    /** Customers whose first sales order was that day. */
+    newCustomers: z.number().nullable(),
 });
 
 const dashboardHomeSummaryResponseSchema = successEnvelope(z.object({
@@ -126,6 +124,7 @@ const dashboardHomeSummaryRoute = createRoute({
     agent: { limits: { request: 16_384 } },
     when: "Use when asked for this month's order and customer counts and the most recent orders.",
     responses: { 200: jsonResponse("Dashboard home summary data", dashboardHomeSummaryResponseSchema) },
+    onlyErrors: [],
 });
 
 app.openapi(dashboardHomeSummaryRoute, async (c) => {
@@ -142,7 +141,6 @@ app.openapi(dashboardHomeSummaryRoute, async (c) => {
                 ...stats.currentMonth,
                 orders: counted(stats.currentMonth.orders, access.orders),
                 orderGrowth: counted(stats.currentMonth.orderGrowth, access.orders),
-                orderStatus: counted(stats.currentMonth.orderStatus, access.orders),
                 revenue: money(stats.currentMonth.revenue, access.sales),
                 revenueGrowth: access.sales ? stats.currentMonth.revenueGrowth : null,
             },
@@ -157,6 +155,7 @@ app.openapi(dashboardHomeSummaryRoute, async (c) => {
             orderNumber: order.orderNumber ?? null,
             customerName: boundedText(order.customerName, DASHBOARD_CUSTOMER_NAME_MAX_LENGTH),
             totalAmount: order.totalAmount,
+            currencyCode: order.currencyCode,
             status: boundedText(order.status, DASHBOARD_ORDER_STATUS_MAX_LENGTH),
             createdAt: order.createdAt,
         })),
@@ -182,6 +181,7 @@ const dashboardActivityRoute = createRoute({
         }),
     },
     responses: { 200: jsonResponse("Dashboard daily activity data", dashboardActivityResponseSchema) },
+    onlyErrors: [],
 });
 
 app.openapi(dashboardActivityRoute, async (c) => {
@@ -194,7 +194,7 @@ app.openapi(dashboardActivityRoute, async (c) => {
             date: boundedText(entry.date, 10),
             orders: counted(entry.orders, orders),
             revenue: money(entry.revenue, sales),
-            newCustomers: entry.newCustomers,
+            newCustomers: counted(entry.newCustomers, orders),
         })),
     });
 });
@@ -250,7 +250,9 @@ const setupGuideSchema = z.object({
     databaseStorage: z.object({
         usedBytes: z.number().int().min(0),
         capBytes: z.number().int().min(0).openapi({ description: "The largest D1 database the deployment's capacity allows." }),
-        state: z.enum(["ok", "warning", "critical"]).openapi({ description: "warning from 70% of the cap, critical from 90%. At the cap D1 refuses writes, orders included." }),
+        state: z.enum(["ok", "warning", "critical"]).openapi({ description: "warning from 70% of the cap or with less than six months of room, critical from 90%. At the cap D1 refuses writes, orders included." }),
+        roomUntil: z.string().nullable().openapi({ description: "The day (YYYY-MM-DD) the cap is reached at the last month's pace; null when that is over ten years away or the pace is not known yet." }),
+        paceKnown: z.boolean().openapi({ description: "Whether the size was saved on enough days (14) to know the pace." }),
     }).nullable().openapi({ description: "The D1 database's size against the store's cap; null on Turso and PostgreSQL, or when D1 reports no size." }),
 });
 
@@ -267,6 +269,7 @@ const setupGuideRoute = createRoute({
       reason: "The setup guide is the signed-in staff member's own Home card; its dismissal is a personal preference, and the facts it shows are available through the settings, catalog and order operations.",
     },
     responses: { 200: jsonResponse("Setup guide", successEnvelope(setupGuideSchema)) },
+    onlyErrors: [],
 });
 
 /** The store's own first-step facts: Home's guide and the store-wide checklist read the same. */
@@ -292,10 +295,13 @@ async function readSetupSteps(c: Context<{ Bindings: Env }>) {
     ]);
     const onlinePaymentReady = checkout === null || checkout.unavailable
         ? null
-        : checkout.gateways.some((gateway) => gateway.id !== "cod" && gateway.flow !== "cod");
-    const offered = providers
-        .filterForCurrency(snapshot.activePaymentMethods.enabledMethods, currency.currencyCode)
-        .filter((method) => providers.countryIssue(method, setup.current.countryCode) === null);
+        : openPaymentMethods(checkout.gateways).some((gateway) => gateway.id !== "cod" && gateway.flow !== "cod");
+    // Ready means an ordinary buyer at home can pay: an invoice for chosen customers doesn't open the shop.
+    const open = openPaymentMethods(
+        providers.filterForCurrency(snapshot.activePaymentMethods.enabledMethods, currency.currencyCode)
+            .map((id) => ({ id, flow: providers.get(id)?.flow, countries: providers.countries(id) })),
+        setup.current.countryCode,
+    );
     const storefrontOrigin = trimTrailingCharacter(platform.storefrontUrl.trim(), "/");
     return {
         countryCode,
@@ -309,7 +315,7 @@ async function readSetupSteps(c: Context<{ Bindings: Env }>) {
             product: facts.hasProducts,
             details: setup.current.storeName.trim() !== "",
             theme: facts.themePublished,
-            payments: offered.length > 0,
+            payments: open.length > 0,
             shipping: facts.shippingReady,
             domain: platform.storefrontUrl.trim() !== "",
             order: facts.hasOrders,
@@ -328,8 +334,7 @@ app.openapi(setupGuideRoute, async (c) => {
         readSetupSteps(c),
         readSetupGuideDismissed(db, requireStaffId(c, "Sign in again.")),
         listRefusingFunctions(db),
-        // One `SELECT 1`: D1 reports the database's size with every result.
-        getDatabaseProviderForClient(db) === "d1" && c.env.DB ? readD1DatabaseStorage(c.env.DB).catch(() => null) : null,
+        readDatabaseRoom(db, c.env).catch(() => null),
     ]);
     // One per app: the first listed (a failing function before a refusing rule).
     const refusingApps = [...refusing.reduce((apps, entry) => apps.has(entry.pluginId) ? apps : apps.set(entry.pluginId, {
@@ -352,7 +357,7 @@ app.openapi(setupGuideRoute, async (c) => {
 const SETUP_CHECKLIST_STEPS = [
     { id: "details", title: "Name the store and choose its country and currency", operationId: "dashboard.settings.store_setup_apply" },
     { id: "product", title: "Add a product of your own and make it active (sample products do not count)", operationId: "dashboard.products.create" },
-    { id: "payments", title: "Offer a payment method buyers in the store's country can use", operationId: "dashboard.payments.methods_update" },
+    { id: "payments", title: "Offer a payment method every buyer in the store's country can use (an invoice reaches only the customers you choose)", operationId: "dashboard.payments.methods_update" },
     { id: "shipping", title: "Set delivery rates or local pickup", operationId: "dashboard.shipping_zones.create" },
     { id: "theme", title: "Publish the theme", operationId: "dashboard.theme.publish" },
     { id: "domain", title: "Set the storefront web address", operationId: "dashboard.settings.platform_update" },
@@ -393,6 +398,7 @@ const setupChecklistRoute = createRoute({
     agent: { limits: { request: 16_384 } },
     when: "Use when asked what is left to set up before launch: the store-wide setup checklist and what each open step needs.",
     responses: { 200: jsonResponse("Setup checklist", successEnvelope(setupChecklistSchema)) },
+    onlyErrors: [],
 });
 
 app.openapi(setupChecklistRoute, async (c) => {
@@ -424,6 +430,7 @@ const dismissSetupGuideRoute = createRoute({
     permission: PERMISSIONS.DASHBOARD_VIEW,
     agent: { exposure: "excluded", reason: "Dismissing the setup guide is the signed-in staff member's own Home preference." },
     responses: { 200: jsonResponse("Setup guide dismissed", successEnvelope(z.object({ dismissed: z.literal(true) }))) },
+    onlyErrors: [],
 });
 
 app.openapi(dismissSetupGuideRoute, async (c) => {
@@ -441,6 +448,7 @@ const showSetupGuideRoute = createRoute({
     permission: PERMISSIONS.DASHBOARD_VIEW,
     agent: { exposure: "excluded", reason: "Showing the setup guide again is the signed-in staff member's own Home preference." },
     responses: { 200: jsonResponse("Setup guide shown", successEnvelope(z.object({ dismissed: z.literal(false) }))) },
+    onlyErrors: [],
 });
 
 app.openapi(showSetupGuideRoute, async (c) => {

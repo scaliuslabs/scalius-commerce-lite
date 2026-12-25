@@ -57,12 +57,10 @@ import {
   PURCHASE_ORDER_STATUSES,
   SUPPLIER_STATUSES,
 } from "@scalius/database/schema";
-import { ForbiddenError, ValidationError } from "../../utils/api-error";
+import { ForbiddenError } from "../../utils/api-error";
 import { principalIdempotencyKey } from "./idempotency-key";
 import { ok } from "../../utils/api-response";
 import {
-  conflictResponse,
-  errorResponses,
   jsonBody,
   jsonResponse,
   paginationSchema,
@@ -147,6 +145,7 @@ adminSupplierRoutes.openapi(createRoute({
     }),
   },
   responses: { 200: jsonResponse("Suppliers", successEnvelope(z.object({ suppliers: z.array(supplierSchema), pagination: paginationSchema }))) },
+  onlyErrors: [],
 }), async (c) => ok(c, await listSuppliers(c.get("db"), c.req.valid("query"))));
 
 adminSupplierRoutes.openapi(createRoute({
@@ -158,7 +157,8 @@ adminSupplierRoutes.openapi(createRoute({
   tags: [TAG],
   summary: "Add a supplier",
   request: { body: jsonBody(supplierInputSchema) },
-  responses: { 200: jsonResponse("Supplier added", supplierEnvelope), 400: errorResponses[400] },
+  responses: { 200: jsonResponse("Supplier added", supplierEnvelope) },
+  onlyErrors: [400],
 }), async (c) => ok(c, await createSupplier(c.get("db"), c.req.valid("json"))));
 
 adminSupplierRoutes.openapi(createRoute({
@@ -170,7 +170,8 @@ adminSupplierRoutes.openapi(createRoute({
   tags: [TAG],
   summary: "Get a supplier",
   request: { params: supplierParams },
-  responses: { 200: jsonResponse("Supplier", supplierEnvelope), 404: errorResponses[404] },
+  responses: { 200: jsonResponse("Supplier", supplierEnvelope) },
+  onlyErrors: [404],
 }), async (c) => ok(c, await getSupplier(c.get("db"), c.req.valid("param").supplierId)));
 
 adminSupplierRoutes.openapi(createRoute({
@@ -184,7 +185,8 @@ adminSupplierRoutes.openapi(createRoute({
   summary: "Edit a supplier",
   description: "Replaces the supplier's details; expectedVersion must be its current version.",
   request: { params: supplierParams, body: jsonBody(updateSupplierSchema) },
-  responses: { 200: jsonResponse("Supplier saved", supplierEnvelope), 400: errorResponses[400], 404: errorResponses[404], 409: conflictResponse },
+  responses: { 200: jsonResponse("Supplier saved", supplierEnvelope) },
+  onlyErrors: [400, 404, 409],
 }), async (c) => ok(c, await updateSupplier(c.get("db"), c.req.valid("param").supplierId, c.req.valid("json"))));
 
 adminSupplierRoutes.openapi(createRoute({
@@ -198,7 +200,8 @@ adminSupplierRoutes.openapi(createRoute({
   summary: "Archive a supplier",
   description: "Refused while purchase orders are still expected from the supplier.",
   request: { params: supplierParams },
-  responses: { 200: jsonResponse("Supplier archived", supplierEnvelope), 404: errorResponses[404], 409: conflictResponse },
+  responses: { 200: jsonResponse("Supplier archived", supplierEnvelope) },
+  onlyErrors: [404, 409],
 }), async (c) => ok(c, await archiveSupplier(c.get("db"), c.req.valid("param").supplierId)));
 
 adminSupplierRoutes.openapi(createRoute({
@@ -210,7 +213,8 @@ adminSupplierRoutes.openapi(createRoute({
   tags: [TAG],
   summary: "Make an archived supplier active again",
   request: { params: supplierParams },
-  responses: { 200: jsonResponse("Supplier active", supplierEnvelope), 404: errorResponses[404] },
+  responses: { 200: jsonResponse("Supplier active", supplierEnvelope) },
+  onlyErrors: [404],
 }), async (c) => ok(c, await unarchiveSupplier(c.get("db"), c.req.valid("param").supplierId)));
 
 // ─── Purchase orders ────────────────────────────────────────────────────
@@ -316,9 +320,8 @@ adminPurchaseOrderRoutes.openapi(createRoute({
       limit: z.coerce.number().int().min(1).max(100).optional().default(50),
     }),
   },
-  responses: {
-    200: jsonResponse("Purchase orders", successEnvelope(z.object({ purchaseOrders: z.array(purchaseOrderSummarySchema), pagination: paginationSchema }))),
-  },
+  responses: { 200: jsonResponse("Purchase orders", successEnvelope(z.object({ purchaseOrders: z.array(purchaseOrderSummarySchema), pagination: paginationSchema }))) },
+  onlyErrors: [],
 }), async (c) => {
   const result = await listPurchaseOrders(c.get("db"), c.req.valid("query"));
   return ok(c, { ...result, purchaseOrders: result.purchaseOrders.map((summary) => presentSummary(c, summary)) });
@@ -334,7 +337,8 @@ adminPurchaseOrderRoutes.openapi(createRoute({
   summary: "Create a draft purchase order",
   description: `Lines are live physical SKUs, each once, at most ${PURCHASE_ORDER_MAX_LINES}; costs are major units. The destination is the default location when omitted.`,
   request: { body: jsonBody(createPurchaseOrderSchema) },
-  responses: { 200: jsonResponse("Draft created", purchaseOrderEnvelope), 400: errorResponses[400], 404: errorResponses[404] },
+  responses: { 200: jsonResponse("Draft created", purchaseOrderEnvelope) },
+  onlyErrors: [400, 404],
 }), async (c) => ok(c, presentOrder(c, await createPurchaseOrder(c.get("db"), c.req.valid("json"), requestActorId(c)))));
 
 adminPurchaseOrderRoutes.openapi(createRoute({
@@ -346,7 +350,8 @@ adminPurchaseOrderRoutes.openapi(createRoute({
   tags: [TAG],
   summary: "Get a purchase order with its lines and receipts",
   request: { params: poParams },
-  responses: { 200: jsonResponse("Purchase order", purchaseOrderEnvelope), 404: errorResponses[404] },
+  responses: { 200: jsonResponse("Purchase order", purchaseOrderEnvelope) },
+  onlyErrors: [404],
 }), async (c) => ok(c, presentOrder(c, await getPurchaseOrder(c.get("db"), c.req.valid("param").purchaseOrderId))));
 
 adminPurchaseOrderRoutes.openapi(createRoute({
@@ -360,12 +365,8 @@ adminPurchaseOrderRoutes.openapi(createRoute({
   summary: "Edit a purchase order",
   description: "A draft takes any change (sent lines replace its lines). Once ordered only the supplier, expected date, reference, notes, shipping, other costs and tax change. expectedRevision must be current.",
   request: { params: poParams, body: jsonBody(updatePurchaseOrderSchema) },
-  responses: {
-    200: jsonResponse("Purchase order saved", purchaseOrderEnvelope),
-    400: errorResponses[400],
-    404: errorResponses[404],
-    409: conflictResponse,
-  },
+  responses: { 200: jsonResponse("Purchase order saved", purchaseOrderEnvelope) },
+  onlyErrors: [400, 404, 409],
 }), async (c) => ok(c, presentOrder(c, await updatePurchaseOrder(c.get("db"), c.req.valid("param").purchaseOrderId, c.req.valid("json")))));
 
 adminPurchaseOrderRoutes.openapi(createRoute({
@@ -379,12 +380,8 @@ adminPurchaseOrderRoutes.openapi(createRoute({
   summary: "Mark a draft purchase order as ordered",
   description: "Its lines become incoming stock at the destination and can no longer change.",
   request: { params: poParams, body: jsonBody(revisionBody) },
-  responses: {
-    200: jsonResponse("Purchase order ordered", purchaseOrderEnvelope),
-    400: errorResponses[400],
-    404: errorResponses[404],
-    409: conflictResponse,
-  },
+  responses: { 200: jsonResponse("Purchase order ordered", purchaseOrderEnvelope) },
+  onlyErrors: [400, 404, 409],
 }), async (c) => ok(c, presentOrder(c, await markPurchaseOrderOrdered(c.get("db"), c.req.valid("param").purchaseOrderId, c.req.valid("json").expectedRevision))));
 
 const receiptResultSchema = z.object({
@@ -416,7 +413,7 @@ adminPurchaseOrderRoutes.openapi(createRoute({
   when: "Use when supplier stock arrived: receive it on the purchase order.",
   tags: [TAG],
   summary: "Receive stock on a purchase order",
-  description: "Books some or all of the open quantities at the PO's destination: one ledger `received` movement per SKU with its stock compare-and-set, the receipt's unit costs (cost history) and the new PO status, in one atomic write. updateCost moves each SKU's unit cost to the weighted average of its on-hand units and the received ones. An exact retry with the same Idempotency-Key replays the result.",
+  description: "Books some or all of the open quantities at the PO's destination: one ledger `received` movement per SKU with its stock compare-and-set, the receipt's unit costs (cost history) and the new PO status, in one atomic write. updateCost moves each SKU's unit cost to the weighted average of its on-hand units and the received ones, which bring their share of the order's shipping and other costs (spread by line value; not its tax). An exact retry with the same Idempotency-Key replays the result.",
   request: {
     params: poParams,
     headers: idempotencyHeaders,
@@ -427,14 +424,11 @@ adminPurchaseOrderRoutes.openapi(createRoute({
         quantity: z.number().int().min(1).max(1_000_000),
       })).min(1).max(PURCHASE_ORDER_MAX_LINES),
       updateCost: z.boolean().optional().default(false),
+      expectedRevision: z.number().int().min(1).optional().openapi({ description: "The revision the units were counted against. A receipt someone else booked since refuses with 409; omit to book whatever happened since." }),
     })),
   },
-  responses: {
-    200: jsonResponse("Stock received", successEnvelope(receiptResultSchema)),
-    400: errorResponses[400],
-    404: errorResponses[404],
-    409: conflictResponse,
-  },
+  responses: { 200: jsonResponse("Stock received", successEnvelope(receiptResultSchema)) },
+  onlyErrors: [400, 404, 409],
 }), async (c) => {
   const { operationKey, ...body } = c.req.valid("json");
   // Moving a SKU's unit cost writes a cost: only for those who can see them.
@@ -458,7 +452,8 @@ adminPurchaseOrderRoutes.openapi(createRoute({
   summary: "Cancel a purchase order",
   description: "Stops what is still to come; units already received stay in stock.",
   request: { params: poParams, body: jsonBody(revisionBody) },
-  responses: { 200: jsonResponse("Purchase order cancelled", purchaseOrderEnvelope), 404: errorResponses[404], 409: conflictResponse },
+  responses: { 200: jsonResponse("Purchase order cancelled", purchaseOrderEnvelope) },
+  onlyErrors: [404, 409],
 }), async (c) => ok(c, presentOrder(c, await cancelPurchaseOrder(c.get("db"), c.req.valid("param").purchaseOrderId, c.req.valid("json").expectedRevision))));
 
 adminPurchaseOrderRoutes.openapi(createRoute({
@@ -472,11 +467,8 @@ adminPurchaseOrderRoutes.openapi(createRoute({
   summary: "Delete a draft purchase order",
   description: "Drafts only; an ordered purchase order is cancelled instead.",
   request: { params: poParams, query: z.object({ expectedRevision: z.coerce.number().int().min(1) }) },
-  responses: {
-    200: jsonResponse("Draft deleted", successEnvelope(z.object({ id: z.string(), deleted: z.literal(true) }))),
-    404: errorResponses[404],
-    409: conflictResponse,
-  },
+  responses: { 200: jsonResponse("Draft deleted", successEnvelope(z.object({ id: z.string(), deleted: z.literal(true) }))) },
+  onlyErrors: [404, 409],
 }), async (c) => ok(c, await deletePurchaseOrder(c.get("db"), c.req.valid("param").purchaseOrderId, c.req.valid("query").expectedRevision)));
 
 adminPurchaseOrderRoutes.openapi(createRoute({
@@ -498,7 +490,8 @@ adminPurchaseOrderRoutes.openapi(createRoute({
   tags: [TAG],
   summary: "Download a purchase order as CSV",
   request: { params: poParams },
-  responses: { 200: { description: "Purchase order CSV attachment", content: { "text/csv": { schema: z.string() } } }, 404: errorResponses[404] },
+  responses: { 200: { description: "Purchase order CSV attachment", content: { "text/csv": { schema: z.string() } } } },
+  onlyErrors: [404],
 }), async (c) => {
   const artifact = await buildPurchaseOrderCsv(c.get("db"), c.req.valid("param").purchaseOrderId);
   c.header("Content-Type", artifact.contentType);
@@ -607,9 +600,8 @@ adminTransferRoutes.openapi(createRoute({
       limit: z.coerce.number().int().min(1).max(100).optional().default(50),
     }),
   },
-  responses: {
-    200: jsonResponse("Transfers", successEnvelope(z.object({ transfers: z.array(transferSummarySchema), pagination: paginationSchema }))),
-  },
+  responses: { 200: jsonResponse("Transfers", successEnvelope(z.object({ transfers: z.array(transferSummarySchema), pagination: paginationSchema }))) },
+  onlyErrors: [],
 }), async (c) => ok(c, await listTransfers(c.get("db"), c.req.valid("query"))));
 
 adminTransferRoutes.openapi(createRoute({
@@ -622,7 +614,8 @@ adminTransferRoutes.openapi(createRoute({
   summary: "Create a draft transfer",
   description: `Between two different active locations; lines are live physical SKUs, each once, at most ${INVENTORY_TRANSFER_MAX_LINES}.`,
   request: { body: jsonBody(createTransferSchema) },
-  responses: { 200: jsonResponse("Draft created", transferEnvelope), 400: errorResponses[400], 404: errorResponses[404] },
+  responses: { 200: jsonResponse("Draft created", transferEnvelope) },
+  onlyErrors: [400, 404],
 }), async (c) => ok(c, await createTransfer(c.get("db"), c.req.valid("json"), requestActorId(c))));
 
 adminTransferRoutes.openapi(createRoute({
@@ -634,7 +627,8 @@ adminTransferRoutes.openapi(createRoute({
   tags: [TAG],
   summary: "Get a transfer with its lines and activity",
   request: { params: transferParams },
-  responses: { 200: jsonResponse("Transfer", transferEnvelope), 404: errorResponses[404] },
+  responses: { 200: jsonResponse("Transfer", transferEnvelope) },
+  onlyErrors: [404],
 }), async (c) => ok(c, await getTransfer(c.get("db"), c.req.valid("param").transferId)));
 
 adminTransferRoutes.openapi(createRoute({
@@ -648,7 +642,8 @@ adminTransferRoutes.openapi(createRoute({
   summary: "Edit a draft transfer",
   description: "Drafts only; sent lines replace its lines. expectedRevision must be current.",
   request: { params: transferParams, body: jsonBody(updateTransferSchema) },
-  responses: { 200: jsonResponse("Transfer saved", transferEnvelope), 400: errorResponses[400], 404: errorResponses[404], 409: conflictResponse },
+  responses: { 200: jsonResponse("Transfer saved", transferEnvelope) },
+  onlyErrors: [400, 404, 409],
 }), async (c) => ok(c, await updateTransfer(c.get("db"), c.req.valid("param").transferId, c.req.valid("json"))));
 
 adminTransferRoutes.openapi(createRoute({
@@ -662,12 +657,8 @@ adminTransferRoutes.openapi(createRoute({
   summary: "Ship a transfer",
   description: "Every line leaves the origin in one atomic write (ledger `transfer_out` movements). Units in transit are out of both locations and of the SKU's stock, so buyers cannot buy them. Refused before writing when the origin lacks a line's units or they are committed to orders.",
   request: { params: transferParams, headers: idempotencyHeaders, body: jsonBody(keyBody.merge(revisionBody)) },
-  responses: {
-    200: jsonResponse("Transfer shipped", successEnvelope(transferCommandSchema)),
-    400: errorResponses[400],
-    404: errorResponses[404],
-    409: conflictResponse,
-  },
+  responses: { 200: jsonResponse("Transfer shipped", successEnvelope(transferCommandSchema)) },
+  onlyErrors: [400, 404, 409],
 }), async (c) => {
   const { operationKey, expectedRevision } = c.req.valid("json");
   const key = await operationKeyFrom(c, "dashboard.inventory_transfers.ship", c.req.valid("header")["idempotency-key"], operationKey);
@@ -692,18 +683,15 @@ adminTransferRoutes.openapi(createRoute({
         lineId: z.string().trim().min(1).max(100),
         quantity: z.number().int().min(1).max(1_000_000),
       })).min(1).max(INVENTORY_TRANSFER_MAX_LINES),
+      expectedRevision: z.number().int().min(1).optional().openapi({ description: "The revision the units were counted against. A receipt someone else booked since refuses with 409; omit to book whatever happened since." }),
     })),
   },
-  responses: {
-    200: jsonResponse("Units received", successEnvelope(transferCommandSchema)),
-    400: errorResponses[400],
-    404: errorResponses[404],
-    409: conflictResponse,
-  },
+  responses: { 200: jsonResponse("Units received", successEnvelope(transferCommandSchema)) },
+  onlyErrors: [400, 404, 409],
 }), async (c) => {
-  const { operationKey, lines } = c.req.valid("json");
+  const { operationKey, ...body } = c.req.valid("json");
   const key = await operationKeyFrom(c, "dashboard.inventory_transfers.receive", c.req.valid("header")["idempotency-key"], operationKey);
-  return ok(c, await receiveTransfer(c.get("db"), c.req.valid("param").transferId, { operationKey: key, lines }, requestActorId(c)));
+  return ok(c, await receiveTransfer(c.get("db"), c.req.valid("param").transferId, { ...body, operationKey: key }, requestActorId(c)));
 });
 
 adminTransferRoutes.openapi(createRoute({
@@ -717,12 +705,8 @@ adminTransferRoutes.openapi(createRoute({
   summary: "Cancel a transfer",
   description: "A draft just closes. One in transit returns every unit still on the road to the origin (ledger `transfer_in` there) in one atomic write.",
   request: { params: transferParams, headers: idempotencyHeaders, body: jsonBody(keyBody.merge(revisionBody)) },
-  responses: {
-    200: jsonResponse("Transfer cancelled", successEnvelope(transferCommandSchema)),
-    400: errorResponses[400],
-    404: errorResponses[404],
-    409: conflictResponse,
-  },
+  responses: { 200: jsonResponse("Transfer cancelled", successEnvelope(transferCommandSchema)) },
+  onlyErrors: [400, 404, 409],
 }), async (c) => {
   const { operationKey, expectedRevision } = c.req.valid("json");
   const key = await operationKeyFrom(c, "dashboard.inventory_transfers.cancel", c.req.valid("header")["idempotency-key"], operationKey);
@@ -739,9 +723,6 @@ adminTransferRoutes.openapi(createRoute({
   tags: [TAG],
   summary: "Delete a draft transfer",
   request: { params: transferParams, query: z.object({ expectedRevision: z.coerce.number().int().min(1) }) },
-  responses: {
-    200: jsonResponse("Draft deleted", successEnvelope(z.object({ id: z.string(), deleted: z.literal(true) }))),
-    404: errorResponses[404],
-    409: conflictResponse,
-  },
+  responses: { 200: jsonResponse("Draft deleted", successEnvelope(z.object({ id: z.string(), deleted: z.literal(true) }))) },
+  onlyErrors: [404, 409],
 }), async (c) => ok(c, await deleteTransfer(c.get("db"), c.req.valid("param").transferId, c.req.valid("query").expectedRevision)));

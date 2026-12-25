@@ -17,7 +17,7 @@ import {
 } from "@scalius/core/modules/conversations";
 import { createRoute } from "../openapi/route";
 import { notificationSender } from "../background/notification-sender";
-import { conflictResponse, errorResponses, jsonBody, jsonResponse, serviceUnavailableResponse, successEnvelope } from "../schemas/responses";
+import { jsonBody, jsonResponse, successEnvelope } from "../schemas/responses";
 import {
   buyerConversationThreadSchema,
   buyerMessagePageQuerySchema,
@@ -66,8 +66,6 @@ export interface ThreadDoor {
 }
 
 const readMarker = jsonResponse("Read marker", successEnvelope(z.object({ readSeq: z.number().int() })));
-const writeResponses = { ...errorResponses, 409: conflictResponse, 503: serviceUnavailableResponse };
-
 const agentOf = (door: ThreadDoor) => ({ exposure: "excluded", principals: [door.principal], sensitive: true, reason: NOT_FOR_AGENTS }) as const;
 const requestOf = (door: ThreadDoor) => ({ params: door.params, ...(door.headers ? { headers: door.headers } : {}) });
 
@@ -92,7 +90,7 @@ export function registerThreadRoutes(app: BuyerApp, door: ThreadDoor): void {
     tags: [door.tag],
     summary: `Mark the conversation of ${door.thread} read up to a displayed message`,
     request: { ...requestOf(door), body: jsonBody(bodyOf(door, readBodySchema)) },
-    responses: { 200: readMarker, ...errorResponses },
+    responses: { 200: readMarker },
   }), async (c) => {
     const body = c.req.valid("json");
     const thread = await existing(await door.open(c, c.req.valid("param").id, tokenIn(body)));
@@ -107,7 +105,7 @@ export function registerThreadRoutes(app: BuyerApp, door: ThreadDoor): void {
     tags: [door.tag],
     summary: `Read the explicitly shared cart for ${door.thread}`,
     request: requestOf(door),
-    responses: { 200: jsonResponse("Shared cart or null", successEnvelope(z.object({ cartShare: cartShareSchema.nullable() }))), ...errorResponses },
+    responses: { 200: jsonResponse("Shared cart or null", successEnvelope(z.object({ cartShare: cartShareSchema.nullable() }))) },
   }), async (c) => {
     const db = c.get("db");
     const opened = await door.open(c, c.req.valid("param").id);
@@ -124,7 +122,8 @@ export function registerThreadRoutes(app: BuyerApp, door: ThreadDoor): void {
     tags: [door.tag],
     summary: `Explicitly share or update cart details for ${door.thread}`,
     request: { ...requestOf(door), body: jsonBody(cartSharePutBodySchema) },
-    responses: { 200: jsonResponse("The shared cart", successEnvelope(z.object({ cartShare: cartShareSchema }))), ...writeResponses },
+    responses: { 200: jsonResponse("The shared cart", successEnvelope(z.object({ cartShare: cartShareSchema }))) },
+    errors: [409, 503],
   }), async (c) => {
     const db = c.get("db");
     const { actor, buyer, orderId, start } = await door.open(c, c.req.valid("param").id);
@@ -143,7 +142,8 @@ export function registerThreadRoutes(app: BuyerApp, door: ThreadDoor): void {
     tags: [door.tag],
     summary: `Withdraw the shared cart for ${door.thread}`,
     request: { ...requestOf(door), body: jsonBody(cartShareDeleteBodySchema) },
-    responses: { 200: jsonResponse("The withdrawn cart", successEnvelope(z.object({ cartShare: cartShareSchema }))), ...writeResponses },
+    responses: { 200: jsonResponse("The withdrawn cart", successEnvelope(z.object({ cartShare: cartShareSchema }))) },
+    errors: [409, 503],
   }), async (c) => {
     const db = c.get("db");
     const opened = await door.open(c, c.req.valid("param").id);
@@ -165,7 +165,7 @@ export function registerOrderThreadRoutes(app: BuyerApp, door: ThreadDoor): void
     tags: [door.tag],
     summary: `Read the conversation of ${door.thread}, or null before anyone wrote`,
     request: { ...requestOf(door), query: buyerMessagePageQuerySchema },
-    responses: { 200: jsonResponse("The order thread", successEnvelope(z.object({ conversation: buyerConversationThreadSchema.nullable() }))), ...errorResponses },
+    responses: { 200: jsonResponse("The order thread", successEnvelope(z.object({ conversation: buyerConversationThreadSchema.nullable() }))) },
   }), async (c) => {
     const db = c.get("db");
     const thread = await (await door.open(c, c.req.valid("param").id)).find();
@@ -182,7 +182,8 @@ export function registerOrderThreadRoutes(app: BuyerApp, door: ThreadDoor): void
     tags: [door.tag],
     summary: `Post on the conversation of ${door.thread} (starts it on the first message)`,
     request: { ...requestOf(door), body: jsonBody(bodyOf(door, buyerPostBodySchema)) },
-    responses: { 201: jsonResponse("Posted; the thread after the post", successEnvelope(z.object({ conversation: buyerConversationThreadSchema }))), ...writeResponses },
+    responses: { 201: jsonResponse("Posted; the thread after the post", successEnvelope(z.object({ conversation: buyerConversationThreadSchema }))) },
+    errors: [409, 503],
   }), async (c) => {
     const db = c.get("db");
     const body = c.req.valid("json");
