@@ -446,7 +446,7 @@ function nameWrites(db: Database, entries: ReadonlyArray<{ type: string; id: str
  */
 function oldHandleRedirects(db: Database, source: ResourceSource, oldSlug: string): SQLiteBatchItem[] {
   if (!isSluggedResourceType(source.type) || !source.slug) return [];
-  const path = (slug: string) => source.type === "page" ? contentEntryPath(source.subtitle, slug) : `${HANDLE_PATHS[source.type as keyof typeof HANDLE_PATHS]}${slug}`;
+  const path = (slug: string) => source.type === "page" ? contentEntryPath(source.subtitle === "article" ? "article" : "page", slug) : `${HANDLE_PATHS[source.type as keyof typeof HANDLE_PATHS]}${slug}`;
   return buildUrlRedirectStatements(db, path(oldSlug), path(source.slug));
 }
 const HANDLE_PATHS = { product: "/products/", category: "/categories/", brand: "/brands/" } as const;

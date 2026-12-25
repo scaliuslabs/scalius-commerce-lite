@@ -232,7 +232,7 @@ export interface OrderBillingAddressFields {
 export interface OrderListItem {
     id: string;
     /** The order's currency (its market's, MARKETS-DESIGN step 6). */
-    currencyCode?: string | null;
+    currencyCode: string;
     customerName: string;
     customerPhone: string | null;
     customerEmail: string | null;
