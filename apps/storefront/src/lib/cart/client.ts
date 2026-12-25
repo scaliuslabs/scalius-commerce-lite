@@ -20,7 +20,6 @@ import {
   addDiscountCode,
   removeCartItemByKey,
   removeDiscountCode,
-  restoreCart,
   clearCart,
   updateCartItemByKey,
   getEffectiveCartShippingFee,
@@ -37,6 +36,7 @@ import { purchaseOptionsField } from "./purchase-option";
 import { cartLineInputsId } from "./line-properties-view";
 import { cartEstimate, cartHasMixedFulfilment, cartLineDiscountsOf, cartLineEntries, cartLineIssues, cartLineView, cartPreviewLines, estimableCartLines, type CartLineView } from "./line-view";
 import { cartLineHtml, cartLinePending } from "./line-html";
+import { undoCartChange } from "./undo";
 import { loadLazyScript } from "@/scripts/lazy-script";
 import { cartLineInputFacts, NO_LINE_INPUTS, undecidedLineInputs, type CartLineInputFacts } from "./line-inputs";
 import type {
@@ -194,6 +194,14 @@ let isApplyingCartSnapshot = false;
 let cartTaxQuoteSequence = 0;
 /** The latest quote answered or is on its way: a cart check that changes nothing it priced leaves it alone. */
 let quoteStands = false;
+/** The lines the latest cart check accepted (`pricedLines`); null: none yet, or it refused them. */
+let checkedLines: string | null = null;
+/** Stops the quote on its way when the cart asks again. */
+let cartQuoteAbort: AbortController | null = null;
+/** How often the buyer changed the lines since a total was shown (what a check adopts is not a change of theirs). */
+let changesSinceTotal = 0;
+/** A cart being changed is quoted once it rests this long: taps on plus are one quote, not one each. */
+const QUOTE_REST_MS = 300;
 let cartTotalsInFlight: Promise<void> = Promise.resolve();
 /**
  * The cart lines a refused quote already sent back to the availability check.
@@ -323,6 +331,9 @@ function resetCartRuntimeListeners(): AbortSignal {
   const hadPendingDiscountValidation = pendingDiscountValidation !== null;
   cartTaxQuoteSequence += 1;
   quoteStands = false;
+  cartQuoteAbort?.abort();
+  checkedLines = null;
+  changesSinceTotal = 0;
   discountValidationSequence += 1;
   pendingDiscountValidation = null;
   latestDiscountFacts = null;
@@ -1314,7 +1325,7 @@ function cartCheckRequest(discountCodes?: readonly string[]) {
 }
 
 /** The latest cart check: what it sent and its run, so a caller for the same cart joins it. */
-let latestCartCheck: { body: string; run: Promise<boolean>; done: boolean } | null = null;
+let latestCartCheck: { body: string; items: string; run: Promise<boolean>; done: boolean } | null = null;
 
 function validateCartSnapshot(
   options: {
@@ -1327,17 +1338,24 @@ function validateCartSnapshot(
   } = {},
 ): Promise<boolean> {
   const request = cartCheckRequest(options.discountCodes);
-  const check = { body: JSON.stringify(request.body), run: runCartCheck(options.renderUnchanged ?? true, options.quoteAgain ?? options.renderUnchanged ?? true, request), done: false };
+  const check = { body: JSON.stringify(request.body), items: JSON.stringify(request.body.items), run: runCartCheck(options.renderUnchanged ?? true, options.quoteAgain ?? options.renderUnchanged ?? true, request), done: false };
   latestCartCheck = check;
   const done = () => { check.done = true; };
   check.run.then(done, done);
   return check.run;
 }
 
-/** The cart check for the cart as it is now: the one in flight for it (the totals may have asked already), else a new one. */
+/**
+ * The cart check for the cart as it is now: the one in flight for it (the totals may have asked already), else a
+ * new one. Where a quote answers for the delivery, a check of the same lines before it was chosen is enough.
+ */
 function checkCartNow(): Promise<boolean> {
   const latest = latestCartCheck;
-  return latest && !latest.done && latest.body === JSON.stringify(cartCheckRequest().body) ? latest.run : validateCartSnapshot({ quoteAgain: false });
+  const { body } = cartCheckRequest();
+  const quoted = cartTaxQuoteInput() !== null;
+  if (latest && !latest.done && (latest.body === JSON.stringify(body) || (quoted && latest.items === JSON.stringify(body.items)))) return latest.run;
+  if (quoted && checkedLines === pricedLines()) return Promise.resolve(!hasBlockingCartIssues());
+  return validateCartSnapshot({ quoteAgain: false });
 }
 
 /** What the lines cost: what a quote is asked with, and their prices. Pictures, stock limits and free delivery (the quote prices it) are not in it. */
@@ -1348,6 +1366,7 @@ async function runCartCheck(renderUnchanged: boolean, quoteAgain: boolean, { att
   const attributesInput = document.getElementById("attributesInput") as HTMLInputElement | null;
   if (attributesInput) attributesInput.value = JSON.stringify(attributes);
   const payloadItems = body.items;
+  const delivery = JSON.stringify(cartValidationDeliveryPayload());
   const discountKey = pricedCodes ? cartDiscountKey(body) : null;
   if (discountKey) claimCartCheckDiscount(discountKey);
   else settleCartCheckDiscount(null, STALE_CART_CHECK_DISCOUNT);
@@ -1448,7 +1467,8 @@ async function runCartCheck(renderUnchanged: boolean, quoteAgain: boolean, { att
       } finally {
         isApplyingCartSnapshot = false;
       }
-      if (Array.isArray(json.data.allowedPaymentMethods)) {
+      // A quote on its way or here decides who can pay: it knows the delivery chosen since this check was sent.
+      if (Array.isArray(json.data.allowedPaymentMethods) && !quoteStands) {
         latestAllowedPaymentMethods = json.data.allowedPaymentMethods;
       }
       latestCashUnpayableNames = cashUnpayableNames(json.data.items, pageGateways());
@@ -1495,13 +1515,17 @@ async function runCartCheck(renderUnchanged: boolean, quoteAgain: boolean, { att
     }
     updateCheckoutButtonState();
 
+    const accepted = response.ok && json?.success === true && json.data?.valid !== false && !hasBlockingCartIssues();
+    checkedLines = accepted ? pricedLines() : null;
+    // A refusal may be about a delivery choice made over since this check was sent: ask about the one shown.
+    if (!accepted && delivery !== JSON.stringify(cartValidationDeliveryPayload())) scheduleCartValidation();
     if (!response.ok || !json?.success) {
       return false;
     }
     // The lines now carry the new currency's prices: this check prices their add-ons.
     if (revalidate) return validateCartSnapshot({ renderUnchanged: false });
 
-    return json.data?.valid !== false && !hasBlockingCartIssues();
+    return accepted;
   } catch (error) {
     // A newer check (or a page reset) replaced this one; it speaks for itself (and for its discounts).
     if (sequence !== cartValidationSequence || controller.signal.aborted) return !hasBlockingCartIssues();
@@ -1599,9 +1623,23 @@ async function cartTotalsSettled(): Promise<void> {
   } while (current !== cartTotalsInFlight);
 }
 
+/**
+ * Place order's one question about the cart: a fresh quote, which checks the lines, the apps' rules and the
+ * delivery as it prices them. True when it stands; false when only the cart check can say what is wrong, or
+ * these lines were never checked (their inputs and limits are the check's to tell).
+ */
+async function quoteCartForOrder(): Promise<boolean> {
+  if (checkedLines !== pricedLines() || hasBlockingCartIssues() || !cartTaxQuoteInput()) return false;
+  void updateTotals();
+  await cartTotalsSettled();
+  return quoteStands && !hasBlockingCartIssues();
+}
+
 async function refreshTotals() {
   const quoteSequence = ++cartTaxQuoteSequence;
   quoteStands = false;
+  cartQuoteAbort?.abort();
+  const { signal } = cartQuoteAbort = new AbortController();
   const { items: cartItems, discountCodes } = cartStore.get();
   // The estimate counts only what can be bought now (the quote refuses the rest):
   // the drawer's subtotal is the same `cartEstimate`.
@@ -1672,6 +1710,7 @@ async function refreshTotals() {
     }
     elements.taxRow?.classList.add("hidden");
     showTotal(elements, Math.max(0, totalAmount + shippingFee - discount));
+    changesSinceTotal = 0;
     // No quote, so no buyer's methods: the cart page keeps its payment step.
     window.dispatchEvent(new CustomEvent("cart-quote-payment-methods", { detail: null }));
     if (elements.totalLabel) elements.totalLabel.textContent = activeCheckoutCopy().estimatedTotalText;
@@ -1685,22 +1724,28 @@ async function refreshTotals() {
     return;
   }
 
-  // The last total and its tax stay until the new ones are here; only a first total says it is being worked out.
+  // The last total and its tax stay until the new ones are here; a first total, and one more than a change behind the cart, says it is being worked out.
   quoteStands = true;
   totalEl.setAttribute("aria-busy", "true");
-  if (!/\p{Nd}/u.test(totalEl.textContent ?? "")) totalEl.textContent = activeCheckoutCopy().calculatingText;
+  if (changesSinceTotal > 1 || !/\p{Nd}/u.test(totalEl.textContent ?? "")) totalEl.textContent = activeCheckoutCopy().calculatingText;
   try {
+    if (changesSinceTotal > 0) await new Promise((resolve) => setTimeout(resolve, QUOTE_REST_MS));
+    if (signal.aborted) return;
     const { fetchAuthoritativeTaxQuote } = await loadTaxQuoteClient();
-    const quote = await fetchAuthoritativeTaxQuote(quoteInput, fetch, QUOTE_RETRY_DELAYS_MS);
+    const quote = await fetchAuthoritativeTaxQuote(quoteInput, fetch, QUOTE_RETRY_DELAYS_MS, signal);
     if (!refusalWords && noMethodForCart(quote.allowedPaymentMethods)) await loadRefusalWords();
     if (quoteSequence !== cartTaxQuoteSequence) return;
+    changesSinceTotal = 0;
     if (expectedQuoteFingerprintInput) {
       expectedQuoteFingerprintInput.value = quote.quoteFingerprint;
     }
     writeReviewedCheckoutQuote(quote);
     setQuoteRuleErrors([]);
-    updateCheckoutButtonState();
+    // The address moved the cart to another market: the check brings its lines and discounts into the quote's currency.
+    if (quote.currencyCode !== cartCurrencyCode()) scheduleCartValidation();
     renderAuthoritativeCartQuote(quote, elements);
+    // Who can pay is the quote's answer: the message and the button say it now.
+    updateCartValidationMessage();
     setQuotedLineDiscounts(quote);
     void renderBuyerUiWhenNeeded(quote.buyerUi, { onChange: refreshBuyerUi, targets: QUOTE_SLOTS, lineInputs: () => latestLineInputs });
   } catch (error) {
@@ -2145,7 +2190,8 @@ async function handleApplyDiscount() {
 // --- Undo for removals ---
 
 /** "Item removed · Undo" for 10 seconds, instead of a silent removal. */
-function offerUndo(message: string, snapshot: ReturnType<typeof cartStore.get>): void {
+function offerUndo(message: string, before: ReturnType<typeof cartStore.get>): void {
+  const after = cartStore.get();
   const status = document.getElementById("cartUndo");
   if (!status) return;
   if (undoTimer !== null) clearTimeout(undoTimer);
@@ -2155,7 +2201,7 @@ function offerUndo(message: string, snapshot: ReturnType<typeof cartStore.get>):
   undo.className = "font-medium text-foreground underline underline-offset-2";
   undo.textContent = activeCheckoutCopy().undoText;
   undo.addEventListener("click", () => {
-    restoreCart(snapshot);
+    undoCartChange(before, after);
     hideUndo();
   });
   status.append(undo);
@@ -2208,6 +2254,7 @@ export async function initCartFunctionality() {
   window.handleAbandonedCheckout = handleAbandonedCheckout;
   window.validateCartSnapshot = validateCartSnapshot;
   window.cartTotalsSettled = cartTotalsSettled;
+  window.quoteCartForOrder = quoteCartForOrder;
   window.hasCartValidationIssues = () => hasBlockingCartIssues();
   window.hasCartRuleErrors = () => hasCartRuleErrors();
   window.getCartBlockedMessage = () => cartBlockedMessage();
@@ -2317,6 +2364,7 @@ export async function initCartFunctionality() {
     const itemsJson = JSON.stringify(state.items);
     const itemsChanged = itemsJson !== lastItemsJson;
     lastItemsJson = itemsJson;
+    if (itemsChanged) changesSinceTotal += 1;
     void renderCartItems();
     updateCheckoutButtonState();
     handleAbandonedCheckout();
@@ -2334,8 +2382,9 @@ export async function initCartFunctionality() {
       window.lastShippingEventDetail = detail ?? undefined;
       void updateTotals();
       handleAbandonedCheckout();
-      // A delivery refusal belongs to the previous choice: check the new one.
-      if (detail) scheduleCartValidation();
+      // The quote prices and checks the new choice. A refusal on screen may belong to the previous one, and
+      // without an address nothing is quoted: only then the cart check asks too.
+      if (detail && (hasBlockingCartIssues() || !cartTaxQuoteInput())) scheduleCartValidation();
     },
     { signal: runtimeSignal },
   );
