@@ -3,6 +3,7 @@
 // (opt-outs.d1.test.ts) and on PostgreSQL (opt-outs.postgres-native.test.ts).
 import { expect } from "vitest";
 import type { Database } from "@scalius/database/client";
+import { NO_PHONE } from "@scalius/shared/customer-auth-policy";
 import { eraseCustomer, hasOptedOut, linkVerifiedContactOrders } from "../../customers";
 import { importCustomers } from "../../store-transfer/customer-import";
 import { unsubscribeWithLink } from "../consent";
@@ -49,7 +50,7 @@ export async function walkOptOuts(store: WalkStore, seed: number, steps: number)
     const says = (phone: unknown, yes: boolean) => void (yes ? saidNo.delete(String(phone)) : saidNo.add(String(phone)));
 
     for (let step = 0; step < steps; step += 1) {
-        const live = await store.rows("SELECT id, phone, email, account_claimed_at AS claimed FROM customers WHERE deleted_at IS NULL AND phone <> '' ORDER BY phone, id");
+        const live = await store.rows(`SELECT id, phone, email, account_claimed_at AS claimed FROM customers WHERE deleted_at IS NULL AND phone <> '${NO_PHONE}' ORDER BY phone, id`);
         if (live.length === 0) break;
         const someone = pick(live), phone = pick(PHONES), id = String(someone.id);
         const account = live.filter((row) => row.claimed !== null), guest = live.filter((row) => row.claimed === null);
