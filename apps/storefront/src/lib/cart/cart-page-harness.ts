@@ -76,6 +76,7 @@ import {
   writeCheckoutFormDraft,
   writeCheckoutTransferSession,
 } from "../checkout/session-state";
+import { keepPress, pressEnded } from "../press-end";
 import { rememberSubmittedCart } from "../checkout/submitted-cart";
 import { readStoredGiftCards } from "../checkout/gift-card-storage";
 import { codPaymentStep } from "../checkout/payment-step";
@@ -143,6 +144,8 @@ const realImports: Record<string, unknown> = {
   initCartFunctionality,
   initCheckoutPhoneField,
   isDiscountValidationPending,
+  keepPress,
+  pressEnded,
   loadCheckoutPhoneValidator,
   pageLocale,
   pagePath,

@@ -411,9 +411,10 @@ function customerUnitPrice(entry: GalleryEntry, variantId: string): number | nul
   return variantId === redeem.variantId ? redeem.price : null;
 }
 
-/** A store that delivers in Bangladesh: two delivery rates whose zone serves every address there. */
-function deliveringMethods() {
-  return fixtureShippingMethods().map((method) => ({ ...method, kind: "delivery" as const, countries: [{ code: "BD", entire: true }] }));
+/** A store that delivers in Bangladesh (and the United Kingdom, where it sells there): two delivery rates whose zone serves every address there. */
+function deliveringMethods(entry: GalleryEntry) {
+  const countries = (entry.scenario.addressApp ? ["BD", "GB"] : ["BD"]).map((code) => ({ code, entire: true }));
+  return fixtureShippingMethods().map((method) => ({ ...method, kind: "delivery" as const, countries }));
 }
 
 const TONES = ["neutral", "info", "success", "warning", "critical"] as const;
@@ -482,7 +483,7 @@ function answer(entry: GalleryEntry, path: string, search: URLSearchParams): unk
     const kind = template[1] as keyof StorefrontThemeDocument["pages"]["templates"];
     return { sections: sectionData(entry, theme.pages.templates[kind]?.sections ?? []) };
   }
-  if (path === "/api/v1/shipping-methods") return { shippingMethods: entry.scenario.delivering ? deliveringMethods() : fixtureShippingMethods() };
+  if (path === "/api/v1/shipping-methods") return { shippingMethods: entry.scenario.delivering ? deliveringMethods(entry) : fixtureShippingMethods() };
   if (path === "/api/v1/checkout/config") {
     const gateways = entry.scenario.checkout === "no-cod" ? [] : [{ id: "cod", name: "Cash on delivery", countries: ["BD"] }];
     // A store that delivers: a Bangladesh zone serves every address and a city has its thanas, so Place order is on.
