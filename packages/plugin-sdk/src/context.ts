@@ -104,8 +104,8 @@ export type PluginIndexValue = string | number | boolean | null | PluginMoney;
 
 /**
  * Everything between two values of one field, or from one on: `{ gte: "2026-12-01", lt: "2027-01-01" }`
- * is December. It never matches a record that has no value there. Not yet in this version: `where`
- * takes values only.
+ * is December. It never matches a record that has no value there. Each bound is read as a value of
+ * the field: `lte: "2026-02-30"` is refused, so write the end as `lt` the next month.
  */
 export interface PluginRange {
   gte?: string | number | PluginMoney;
@@ -189,7 +189,8 @@ export interface PluginObjectCollection<T extends Record<string, unknown> = Reco
    * store keeps with every write: a month's sums cost the same however many
    * records there are. Without `groupBy` there is always one row, of zeros
    * when nothing matches; with it, a row for each group that has records, in
-   * the order of its key. Not yet in this version.
+   * the order of its key. A total an update just added is built over the
+   * records there were first (`object_index_building`: try again later).
    */
   totals<Name extends keyof Totals & string>(name: Name, query?: PluginTotalsQuery): Promise<{ rows: Array<Totals[Name]> }>;
 }

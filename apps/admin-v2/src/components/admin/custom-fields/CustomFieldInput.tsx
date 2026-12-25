@@ -186,6 +186,8 @@ function ItemInput(props: ItemProps) {
         <MoneyInput
           {...common}
           currencyCode={code}
+          // An amount that may be below zero is an entry in a ledger, not a price: no price step holds it.
+          exact={Number(props.validations.min ?? 0) < 0}
           value={props.value.trim() === "" || Number.isNaN(Number(props.value)) ? null : Number(props.value)}
           onValueChange={(value) => props.onChange(value === null ? "" : String(value))}
         />

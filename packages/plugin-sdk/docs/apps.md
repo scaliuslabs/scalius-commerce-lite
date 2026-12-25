@@ -410,10 +410,10 @@ Small things most apps that talk to a service need, exported by the SDK root:
 
 ### Objects
 
-`ctx.objects.<type>` holds typed records of your declared object types (`<app id>.<type>`). Methods: `get`, `getVersion`, `getByHandle`, `put`, `update`, `increment`, `delete`, `query`, `count`. The type name `batch` is reserved.
+`ctx.objects.<type>` holds typed records of your declared object types (`<app id>.<type>`). Methods: `get`, `getVersion`, `getByHandle`, `put`, `update`, `increment`, `delete`, `query`, `count`, `totals`. The type name `batch` is reserved.
 
 - A type declares up to 40 fields, up to 4 `indexes` and up to 2 `unique` sets. A record is at most 64 KiB; its id is 1 to 128 printable characters.
-- An index entry is one field or a list of 1 to 4 fields. `json` and `list.*` fields cannot be indexed. A query uses equality on the leading fields of one index and orders by its next field. A `unique` set also answers an exact lookup on all its fields. `limit` is at most 100 (default 50).
+- An index entry is one field or a list of 1 to 4 fields. `json` and `list.*` fields cannot be indexed. A query gives values for the leading fields of one index, then a range or the order on its next field. A `unique` set also answers an exact lookup on all its fields. `limit` is at most 100 (default 50).
 - Every write advances the record's revision. A conditional write passes `expectedRevision` (`null` means "must not exist"). A conflict throws `object_conflict` and changes nothing.
 - `update` merges top-level fields and, without a pinned revision, retries the merge so no update is lost. `increment` adds to a whole-number field within optional `min`/`max` bounds (`object_out_of_range`).
 - `ctx.objects.batch([...])` writes up to 25 `put`, `delete` and `check` operations across types, all or nothing.
@@ -432,9 +432,7 @@ await ctx.objects.balances.put(customerId, next, { expectedRevision: current?.re
 
 ### Ranges and totals
 
-> Not yet in this version. `validate` and every store refuse a type with `totals`, or a money field whose `min` is below zero; a range in `where` and a call of `totals` fail with `object_unindexed_query`. Until then, order by an index and stop where you need to, and keep a sum in a record of its own.
-
-A `where` takes values for an index's leading fields and then at most one range, on its next field: `gte`, `gt`, `lte`, `lt`. A record without a value there never matches. December, for the index `["account", "day"]`:
+A `where` takes values for an index's leading fields and then at most one range, on its next field: `gte`, `gt`, `lte`, `lt`. The page is then in that field's order. A record without a value there never matches, and a bound is checked as a value of the field is: end a month with `lt` the first of the next. December, for the index `["account", "day"]`:
 
 ```ts fragment
 await ctx.objects.expenses.query({ where: { account: "rent", day: { gte: "2026-12-01", lt: "2027-01-01" } } });
@@ -451,9 +449,17 @@ const { rows } = await ctx.objects.expenses.totals("by_month", { where: { month:
 // [{ key: { account: "rent" }, count: 1, sums: { amount: { amountMinor: 4500000, currency: "BDT" } } }, …]
 ```
 
-- Without `groupBy` there is always exactly one row, of zeros when nothing matches.
+- `where` follows `by` as it follows an index: values for its first fields, then at most one range, on the next. For a span of days by account declare `by: ["day", "account"]`, not the other way round.
+- Without `groupBy` there is always exactly one row, of zeros when nothing matches. With it the rows come in the order of the key.
+- Writing the same record again changes no sum, so a handler that hears an event twice counts it once. A deleted record, one erased with its customer too, leaves the sum.
+- One call adds up at most 10,000 kept rows (days × accounts) and answers at most 500 groups; past either it fails with `object_totals_too_wide`. A sum past 9,007,199,254,740,991 fails with `object_out_of_range`. Neither is ever cut or rounded.
 - `by` takes no contact field, no `json` and no `list.*`. A type a `cart.validate` or `checkout.discounts` function reads by key has no totals: every buyer would wait for the same row.
-- A money field takes amounts below zero when its declaration says so: `validations: { min: -9000000000000 }`.
+- A money field takes amounts below zero when its declaration says so: `validations: { min: -9000000000000 }`. Such a field holds any minor unit; every other money field keeps the step the store prices in (a BDT store: whole taka).
+
+An update may add an index, a unique set or a total to a type that has records. The store builds it in the background: a few hundred records at once, the rest within minutes (a store at small capacity spends at most 24,000 written rows a day on it, about 8,000 records). Until it is built, a read through it fails with `object_index_building`; everything else goes on, and writes fill it at once.
+
+- Add new indexes and unique sets **at the end** of their lists. The store knows them by their place, so one that moves up or down is built again. Totals are known by what they add up: name and order them as you like.
+- Records that already share a value of a new unique set, or hold more than 256 bytes in a text to be indexed, stop the update with the reason.
 
 ### Another app's records
 

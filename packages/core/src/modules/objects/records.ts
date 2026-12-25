@@ -590,7 +590,8 @@ export async function queryObjectRecords(
   const statement = db.select({
     id: objectRecords.id,
     dataJson: objectRecords.dataJson,
-    sort: sortColumn ?? objectRecords.id,
+    // Named apart from `id`: a batch on D1 answers one value for a name.
+    sort: (sortColumn ? sql<string | null>`${sortColumn}` : sql<string | null>`NULL`).as("sort"),
     currencyCode: storeCurrencyCodeSql(),
     revision: objectRecords.revision, handle: objectRecords.handle, status: objectRecords.status,
   }).from(objectRecords)
