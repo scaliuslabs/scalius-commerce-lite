@@ -32,6 +32,7 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { DataTableHeadCell, type RowDensity } from "./DataTableBodyRow";
+import { useListDragWords } from "../shared/drag-words";
 import { getSortableStyle } from "../shared/sortable-style";
 import { useMessages } from "~/i18n";
 import { dataTableMessages } from "~/i18n/data-table";
@@ -113,6 +114,11 @@ export function SortableDataTableContent<TData extends TableRowData>({
   );
 
   const sortableIds = useMemo(() => rows.map((row) => row.id), [rows]);
+  const accessibility = useListDragWords(sortableIds, (id) => {
+    const index = sortableIds.indexOf(id);
+    const row = rows[index];
+    return row && getRowLabel ? getRowLabel(row.original) : t("rowNumber", { number: index + 1 });
+  });
   const hasSelect = columns.some((column) => column.id === SELECT_COLUMN);
 
   const handleDragEnd = useCallback(
@@ -134,6 +140,7 @@ export function SortableDataTableContent<TData extends TableRowData>({
       sensors={sensors}
       collisionDetection={closestCenter}
       onDragEnd={handleDragEnd}
+      accessibility={accessibility}
     >
       <SortableContext
         items={sortableIds}

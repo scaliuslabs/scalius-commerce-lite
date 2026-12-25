@@ -99,7 +99,7 @@ function InvoicesPage() {
         <p className="p-6 text-center text-body text-muted-foreground">{t("invoice.noneSelected")}</p>
       ) : (
         documents.map((document) => (
-          <LocaleScope key={document.order.id} locale={invoiceLanguage(document.buyerLanguage, staffCopy, dashboard)}>
+          <LocaleScope key={document.order.id} locale={invoiceLanguage(document.buyerLanguage, staffCopy, dashboard)} reader={staffCopy ? undefined : document.buyerReader}>
             <InvoiceSheet document={document} packingSlip={packingSlip} />
           </LocaleScope>
         ))

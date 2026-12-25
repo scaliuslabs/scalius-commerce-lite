@@ -23,6 +23,8 @@ export interface AnalyticsContext {
    * report's own words, else the stored id.
    */
   paymentMethodName?: (id: string) => string;
+  /** The staff member's language, for exports (the screen words itself). Absent: English. */
+  language?: string | null;
 }
 
 export async function createAnalyticsContext(db: Database, timeZone: string, now: Date = new Date()): Promise<AnalyticsContext> {

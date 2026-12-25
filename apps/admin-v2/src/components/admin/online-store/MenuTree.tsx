@@ -31,6 +31,7 @@ import type { NavigationMenuRecord } from "~/lib/api-query-options/online-store"
 import { queryKeys } from "~/lib/query-keys";
 import { useMessages } from "~/i18n";
 import { onlineStoreMessages } from "~/i18n/online-store";
+import { useDragWords } from "~/components/admin/shared/drag-words";
 
 /** Menus nest at most three levels deep. */
 const MAX_DEPTH = 3;
@@ -39,6 +40,13 @@ export interface MoveDestination {
   parentId: string | null;
   beforeId?: string;
   afterId?: string;
+}
+
+/** What a drop zone does, and the words a screen reader hears over it. */
+interface DropData {
+  destination: MoveDestination;
+  where: "before" | "inside" | "after";
+  target: string;
 }
 
 interface TreeHandlers {
@@ -57,17 +65,17 @@ const collision: CollisionDetection = (args) => {
 function DropZones({ item, active }: { item: NavigationMenuItemRow; active: boolean }) {
   const before = useDroppable({
     id: `before:${item.id}`,
-    data: { destination: { parentId: item.parentId, beforeId: item.id } },
+    data: { destination: { parentId: item.parentId, beforeId: item.id }, where: "before", target: item.label } satisfies DropData,
     disabled: !active,
   });
   const inside = useDroppable({
     id: `inside:${item.id}`,
-    data: { destination: { parentId: item.id } },
+    data: { destination: { parentId: item.id }, where: "inside", target: item.label } satisfies DropData,
     disabled: !active,
   });
   const after = useDroppable({
     id: `after:${item.id}`,
-    data: { destination: { parentId: item.parentId, afterId: item.id } },
+    data: { destination: { parentId: item.parentId, afterId: item.id }, where: "after", target: item.label } satisfies DropData,
     disabled: !active,
   });
   if (!active) return null;
@@ -144,6 +152,7 @@ function MenuRow({
           size="icon"
           className="cursor-grab touch-none"
           aria-label={t("reorderItem", { name: item.label })}
+          data-focus-key={`menu-item:${item.id}`}
           {...draggable.attributes}
           {...draggable.listeners}
         >
@@ -320,9 +329,16 @@ export function MenuTree({
     useSensor(PointerSensor, { activationConstraint: { distance: 6 } }),
     useSensor(KeyboardSensor),
   );
+  const accessibility = useDragWords(
+    (dragged) => (dragged.data.current?.item as NavigationMenuItemRow | undefined)?.label ?? "",
+    (over, words) => {
+      const drop = over.data.current as DropData | undefined;
+      return drop ? words(drop.where, { target: drop.target }) : null;
+    },
+  );
   const finish = (event: DragEndEvent) => {
     setDragging(null);
-    const destination = event.over?.data.current?.destination as MoveDestination | undefined;
+    const destination = (event.over?.data.current as DropData | undefined)?.destination;
     const itemId = String(event.active.id);
     if (!destination || destination.parentId === itemId) return;
     handlers.onMove(itemId, destination);
@@ -335,6 +351,7 @@ export function MenuTree({
       onDragStart={(event) => setDragging(String(event.active.id))}
       onDragCancel={() => setDragging(null)}
       onDragEnd={finish}
+      accessibility={accessibility}
     >
       <div className="-mx-1">
         <MenuLevel

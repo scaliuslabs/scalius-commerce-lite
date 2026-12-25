@@ -23,12 +23,15 @@ import {
 import { Button } from "~/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "~/components/ui/dialog";
 import { RadioGroup, RadioGroupItem } from "~/components/ui/radio-group";
-import { useMessages } from "~/i18n";
+import { formatList } from "@scalius/shared/locale-words";
+import { useLocale, useMessages } from "~/i18n";
 import { installedAppsMessages } from "~/i18n/apps";
+import { appsLifecycleMessages } from "~/i18n/apps-lifecycle";
 import { type AppDetail } from "~/lib/api-query-options/apps";
 import { activateApp, appErrorCode, appFieldInTheme, deactivateApp, isAppChangedError, uninstallApp } from "~/lib/api-mutations/apps";
 import { queryKeys } from "~/lib/query-keys";
 import { AppAccess } from "./AppAccess";
+import { providerConfigured } from "./app-settings-draft";
 import { ThemeAppFallbackNotice } from "./ThemeAppParts";
 import { useCommand } from "~/lib/use-command";
 
@@ -36,6 +39,25 @@ interface DialogProps {
   app: AppDetail;
   open: boolean;
   onOpenChange: (open: boolean) => void;
+}
+
+/** What buyers lose with this app: the ways to pay checkout offers now, and the store's text messages. */
+function AppServicesLost({ app }: { app: AppDetail }) {
+  const t = useMessages(appsLifecycleMessages);
+  const locale = useLocale();
+  const running = (app.providers ?? []).filter((provider) => app.status === "active" && providerConfigured(app, provider));
+  const named = (use: "offered" | "chosen") => formatList(running.filter((provider) => provider.use === use).map((provider) => provider.name), locale);
+  const lines = [["stopAllPayments", named("offered")], ["stopAllSms", named("chosen")]].filter((line): line is ["stopAllPayments" | "stopAllSms", string] => Boolean(line[1]));
+  if (lines.length === 0) return null;
+  return (
+    <Alert variant="warning" data-app-services-lost>
+      <TriangleAlert aria-hidden="true" />
+      <AlertTitle>{t("stopAllLoses")}</AlertTitle>
+      <AlertDescription>
+        <ul className="list-disc space-y-0.5 ps-5">{lines.map(([key, names]) => <li key={key}>{t(key, { names })}</li>)}</ul>
+      </AlertDescription>
+    </Alert>
+  );
 }
 
 /** Shared outcome handling: the fresh app, the list, and an app hook that failed without stopping the change. */
@@ -146,6 +168,7 @@ export function DeactivateAppDialog({ app, open, onOpenChange }: DialogProps) {
           <AlertDialogTitle>{t("deactivateTitle", { name: app.name })}</AlertDialogTitle>
           <AlertDialogDescription>{t("deactivateBody", { name: app.name })}</AlertDialogDescription>
         </AlertDialogHeader>
+        <AppServicesLost app={app} />
         <ThemeAppFallbackNotice name={app.name} usage={app.themeUsage} action="deactivate" />
         <AlertDialogFooter>
           <AlertDialogCancel disabled={deactivate.isPending}>{t("cancel")}</AlertDialogCancel>
@@ -202,6 +225,7 @@ export function UninstallAppDialog({ app, open, onOpenChange }: DialogProps) {
             {app.runtime === "bundled" ? t("uninstallBundled", { name: app.name }) : t("uninstallBody", { name: app.name })}
           </AlertDialogDescription>
         </AlertDialogHeader>
+        <AppServicesLost app={app} />
         <ThemeAppFallbackNotice name={app.name} usage={app.themeUsage} action="uninstall" />
         <RadioGroup
           aria-label={t("dataChoice")}

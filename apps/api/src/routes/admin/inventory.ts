@@ -131,13 +131,11 @@ const inventoryVariantSchema = z.object({
     incoming: z.number().int().openapi({ description: "Open purchase order units plus transfers in transit (to the `locationId` filter, if any); not on hand" }),
 }).passthrough();
 
-const inventoryStatsSchema = z.object({
-    totalVariants: z.number(),
-    totalOnHand: z.number(),
-    totalReserved: z.number(),
-    totalAvailable: z.number(),
-    outOfStockCount: z.number(),
-    lowStockCount: z.number(),
+/** Alerts section: the SKUs in this status (every alert, not only the page's) and their products. */
+const inventoryAlertTotalsSchema = z.object({
+    products: z.number().int().min(0).openapi({ description: "Products with at least one SKU in this status: what a merchant restocks." }),
+    skus: z.number().int().min(0).openapi({ description: "SKUs in this status (every alert, not only the listed ones), counted up to 1,000." }),
+    atLeast: z.boolean().openapi({ description: "More SKUs are in this status than were counted: show both numbers as \"1,000+\"." }),
 });
 
 const inventoryMovementSchema = z.object({
@@ -209,8 +207,10 @@ const inventoryOverviewSchema = z.object({
     variants: z.array(inventoryVariantSchema).optional(),
     movements: z.array(inventoryMovementSchema).optional(),
     alerts: z.array(inventoryAlertSchema).optional(),
-    pagination: paginationSchema.optional(),
-    stats: inventoryStatsSchema.optional(),
+    pagination: paginationSchema.extend({
+        totalIsCapped: z.boolean().openapi({ description: "More rows match than were counted (up to 1,000, or to the page shown when that is further): show \"1,000+\"." }),
+    }).optional(),
+    totals: inventoryAlertTotalsSchema.optional(),
     ledgerHealth: inventoryLedgerHealthSchema.optional(),
     pageInfo: inventoryMovementPageInfoSchema.optional(),
     defaultLowStockThreshold: z.number().int().nullable().optional().openapi({ description: "Store-wide alert level for SKUs without their own (variants and alerts sections)" }),
@@ -359,7 +359,7 @@ const listRoute = createRoute({
     request: {
         query: z.object({
             section: z.enum(["variants", "movements", "alerts"]).optional().default("variants").openapi({ description: "Section type" }),
-            search: z.string().trim().max(120).optional().default("").openapi({ description: "Product or SKU search term" }),
+            search: z.string().trim().max(120).optional().default("").openapi({ description: "Words of the product name or the SKU (each from its start), or an exact barcode" }),
             status: z.enum(["all", "low", "out", "reserved"]).optional().default("all").openapi({ description: "Variant stock status filter" }),
             page: z.coerce.number().int().min(1).default(1).openapi({ description: "Page number" }),
             limit: z.coerce.number().int().min(1).max(100).default(50).openapi({ description: "Items per page" }),
@@ -371,7 +371,7 @@ const listRoute = createRoute({
             movementEndDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional().openapi({ description: "Movement end date (YYYY-MM-DD, Bangladesh calendar day)" }),
             movementCursor: z.string().max(512).optional().openapi({ description: "Opaque cursor for the next movement page" }),
             movementHealthOnly: z.enum(["true"]).optional().openapi({ description: "Return only ledger health diagnostics" }),
-            sort: z.enum(["productName", "sku", "available"]).optional().default("available").openapi({ description: "Sort field" }),
+            sort: z.enum(["productName", "sku", "available"]).optional().default("productName").openapi({ description: "Sort field of the variants section. `available` reads every SKU: use `status` to find what is low or sold out." }),
             order: z.enum(["asc", "desc"]).optional().default("asc").openapi({ description: "Sort order" }),
             locationId: z.string().trim().min(1).max(100).optional().openapi({ description: "Variants section: also return each SKU's on-hand at this location (locationOnHand)" }),
         })
@@ -507,10 +507,7 @@ const alertsRoute = createRoute({
     responses: {
         200: jsonResponse("Inventory alerts", successEnvelope(z.object({
             alerts: z.array(inventoryAlertSchema).openapi({ description: "The first 50 alerts, one per SKU, lowest available first." }),
-            totals: z.object({
-                products: z.number().int().min(0).openapi({ description: "Products with at least one SKU in this status: what a merchant restocks." }),
-                skus: z.number().int().min(0).openapi({ description: "SKUs in this status (every alert, not only the first 50)." }),
-            }),
+            totals: inventoryAlertTotalsSchema,
         }))),
     },
     onlyErrors: [],

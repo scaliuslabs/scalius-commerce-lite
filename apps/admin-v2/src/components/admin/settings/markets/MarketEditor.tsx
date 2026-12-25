@@ -11,7 +11,7 @@ import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { getDecimalPlaces, SUPPORTED_CURRENCY_CODES } from "@scalius/shared/currency";
-import { currencySymbol, formatAmount, moneyLocale } from "@scalius/shared/money-format";
+import { currencySymbol, formatAmount, moneyLocale, placeMoneySymbol } from "@scalius/shared/money-format";
 import { marketCurrencyIncrementMinor } from "@scalius/shared/presentment";
 import {
   cashOnDeliveryIncrementMinor,
@@ -213,7 +213,8 @@ export function MarketEditor({ marketId }: { marketId: string }) {
 /** An amount of any currency in the dashboard language: its symbol, then its digits. */
 function money(code: string, minor: number): string {
   const places = getDecimalPlaces(code);
-  return `${minor < 0 ? "-" : ""}${currencySymbol(code)}${formatAmount(Math.abs(minor) / 10 ** places, moneyLocale(code, getLocale()), places)}`;
+  const locale = moneyLocale(code, getLocale());
+  return placeMoneySymbol(formatAmount(Math.abs(minor) / 10 ** places, locale, places), currencySymbol(code), locale, minor < 0);
 }
 
 /**

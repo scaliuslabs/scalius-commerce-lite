@@ -7,6 +7,7 @@ import { RouteErrorComponent, RouteNotFoundComponent, RoutePendingComponent } fr
 import { getDashboardBasePath } from "./lib/dashboard-base-path";
 import { BootGate } from "./lib/boot-gate";
 import { ROUTER_LOADING_OPTIONS } from "./lib/router-loading";
+import { forgetSearchOnFreshOpen } from "./lib/list-search";
 import { createDashboardHistory } from "./lib/popstate-before-router";
 
 export { ROUTE_PENDING_MIN_MS, ROUTE_PENDING_MS } from "./lib/router-loading";
@@ -21,11 +22,14 @@ function DefaultErrorComponent(props: ErrorComponentProps): JSX.Element {
 
 export function getRouter() {
   const queryClient = createAdminQueryClient();
+  const history = createDashboardHistory();
+  // Before the router hears of a step, so the list's loader already reads the cleared term.
+  forgetSearchOnFreshOpen(history);
 
   const router = createRouter({
     routeTree,
     // Back that only closes a dialog is heard before the router's own listener.
-    history: createDashboardHistory(),
+    history,
     context: { queryClient },
     // Runtime dashboard base path (Platform Dashboard URL), read from the
     // shell's meta tag; "" at a host root.

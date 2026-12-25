@@ -29,6 +29,8 @@ export const PLUGIN_MESSAGE_LIMITS = {
   textBytes: 50 * 1024,
   /** SMS text, in characters. */
   smsChars: 1000,
+  /** Emails and SMS, marketing aside, one app sends one person (their address) in 24 hours; staff are not counted. */
+  personPerDay: 10,
 } as const;
 
 /** How long a sent email's or SMS's idempotency key is remembered: a repeat within it sends nothing. */
@@ -43,10 +45,10 @@ export const PLUGIN_MESSAGE_ANY_SCOPE = "send_messages_any" as const;
  * Why a message did not go. New reasons may be added:
  *  - `no_consent`: marketing may not go to this person now. One answer whether they never said yes, said
  *    no, have no address or are unknown;
- *  - `no_contact`: there is no address on this channel (never for marketing);
+ *  - `no_contact`: there is no address on this channel, or the order was never placed (never for marketing);
  *  - `quiet_hours`: it is night where the customer is (marketing only);
- *  - `limit`: the customer had the store's marketing messages of the week, from every app
- *    together, or this app sent its messages of the minute (marketing only);
+ *  - `limit`: the person had the day's messages of this app (`PLUGIN_MESSAGE_LIMITS.personPerDay`); for
+ *    marketing, the week's from every app together, or this app sent its messages of the minute;
  *  - `provider_failed`: the provider certainly did not take it: `refused` when it never takes this
  *    message, `later` when it may, for one once the merchant corrects the store's own sender;
  *  - `unconfirmed`: it may have gone, now or in an earlier send under this key, so it is not

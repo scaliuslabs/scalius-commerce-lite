@@ -11,8 +11,9 @@
 // units a refund's gift-card settlement withheld. A buyer's return leaves
 // them as they are: what comes back is owed money, never another unit.
 import type { Database } from "@scalius/database/client";
-import { orderItems, orderRefundLines, orders, orderWithheldUnits } from "@scalius/database/schema";
+import { orderItems, orderRefundLines, orderRefunds, orders, orderWithheldUnits } from "@scalius/database/schema";
 import { and, eq, sql, type SQL } from "drizzle-orm";
+import type { SQLiteColumn } from "drizzle-orm/sqlite-core";
 import { qualifiedColumn } from "../../utils/qualified-column";
 import { refundedUnitsSql, returnOwedUnitsSql, UNITS_THAT_HAD_LEFT } from "./return-owed";
 
@@ -60,6 +61,30 @@ export function refundedBeforeLeavingSql(orderItemId: string, quantity: number):
   return sql<number>`(SELECT CASE WHEN named.units - named.back <= 0 THEN 0 WHEN named.units - named.back < named.unsent THEN named.units - named.back ELSE named.unsent END
     FROM (SELECT ${units} AS units, ${returnOwedUnitsSql(qualifiedColumn(orderItems.id))} AS back, ${unitsLeftSql()} AS unsent
       FROM ${orderItems} WHERE ${qualifiedColumn(orderItems.id)} = ${orderItemId}) AS named)`;
+}
+
+/**
+ * Units a refund took for ones the buyer had, and that are in the store after
+ * all: from now on they count as never sent, so sending the rest does not let
+ * them go again, and they settle nothing the buyer returns later. For the
+ * batch that voids a hand-over, after it. Each line takes what the lines before
+ * it leave, whatever order the rows are written in.
+ */
+export function keepRefundedUnitsBackStatement(db: Database, orderId: string) {
+  const line = (column: SQLiteColumn) => qualifiedColumn(column);
+  const named = sql`(${line(orderRefundLines.quantity)} - ${line(orderRefundLines.unsentQuantity)})`;
+  const back = sql`(SELECT ${unitsRefundedAfterSql()} - ${line(orderItems.fulfilledQuantity)} FROM ${orderItems}
+      WHERE ${line(orderItems.id)} = ${line(orderRefundLines.orderItemId)})
+    - COALESCE((SELECT CAST(SUM(earlier.quantity - earlier.unsent_quantity) AS BIGINT) FROM ${orderRefundLines} AS earlier
+      INNER JOIN ${orderRefunds} AS its_refund ON its_refund.id = earlier.refund_id AND its_refund.status <> 'failed'
+      WHERE earlier.order_item_id = ${line(orderRefundLines.orderItemId)} AND earlier.id < ${line(orderRefundLines.id)}), 0)`;
+  return db.update(orderRefundLines).set({
+    unsentQuantity: sql`${line(orderRefundLines.unsentQuantity)} + CASE WHEN ${back} < ${named} THEN ${back} ELSE ${named} END`,
+  }).where(and(
+    eq(orderRefundLines.orderId, orderId),
+    sql`${named} > 0 AND ${back} > 0`,
+    sql`EXISTS (SELECT 1 FROM ${orderRefunds} AS of_line WHERE of_line.id = ${line(orderRefundLines.refundId)} AND of_line.status <> 'failed')`,
+  ));
 }
 
 /**

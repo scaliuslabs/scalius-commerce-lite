@@ -21,19 +21,24 @@
 // Its words go out in the reader's language: that of the order, of the customer's
 // latest order, else the store's.
 // Every send counts against `storeLimits().plugins.messagesPerMinute`, and a
-// message is at most `PLUGIN_MESSAGE_LIMITS`.
+// message is at most `PLUGIN_MESSAGE_LIMITS`. One app sends one person at most
+// `personPerDay` messages that are not marketing; staff are not counted, and
+// what core itself sends (codes, order mails, replies in a conversation) never
+// passes here.
 
 import { customers, orders, systemKv, user } from "@scalius/database/schema";
 import { sha256Hex } from "@scalius/shared/hash";
 import { compactPhone, normalizeBdMobile } from "@scalius/shared/phone-input";
 import { storeLimits } from "@scalius/shared/capacity";
-import { PLUGIN_MARKETING_KEY_SECONDS, PLUGIN_MESSAGE_KEY_SECONDS, PLUGIN_MESSAGE_RECIPIENT_RULE, pluginMessageProblem, pluginMessageTextFits, pluginMessageTexts, type Buyer, type Person, type PluginMessageHtml, type PluginMessageRefusal, type PluginMessageResult } from "@scalius/shared/plugins/messaging";
+import { PLUGIN_MARKETING_KEY_SECONDS, PLUGIN_MESSAGE_KEY_SECONDS, PLUGIN_MESSAGE_LIMITS, PLUGIN_MESSAGE_RECIPIENT_RULE, pluginMessageProblem, pluginMessageTextFits, pluginMessageTexts, type Buyer, type Person, type PluginMessageHtml, type PluginMessageRefusal, type PluginMessageResult } from "@scalius/shared/plugins/messaging";
 import type { AppText } from "@scalius/shared/plugins/reader-text";
 import type { ObjectTypeDeclaration } from "@scalius/shared/plugins/objects";
 import type { MarketingSendPermission } from "@scalius/core/modules/customer-marketing";
 import { PluginError } from "@scalius/core/modules/plugins";
 import { mayHaveGone, sendFailureOf, SENDER_NOT_SET_UP } from "@scalius/core/integrations/provider-port";
 import type { ProviderError } from "@scalius/shared/plugins/providers";
+import { claimSend, releaseSend, type SendWindow } from "@scalius/core/utils/send-limit";
+import { wasPlacedSql } from "@scalius/core/modules/order-kernel";
 import type { Database } from "@scalius/database/client";
 import { and, eq, isNull, lte, sql } from "drizzle-orm";
 import { pluginWithinRate } from "./authority";
@@ -82,20 +87,20 @@ async function requireRate(context: PluginMessagingContext): Promise<void> {
   }
 }
 
-/** A buyer as a message finds them: the contact, the customer whose consent counts, the account whose browsers a push reaches, and the language they shopped in. Undefined for an unknown one or a trashed order. */
+/** A buyer as a message finds them: the contact, the customer whose consent counts, the account whose browsers a push reaches, and the language they shopped in. Undefined for an unknown one or a trashed order. A checkout that was never placed has no contact here: reminding its buyer is marketing, which asks its customer's consent. */
 async function readBuyer(context: PluginMessagingContext, buyer: Buyer) {
   const { buyerLanguage, buyerLocaleSql, latestOrderPresenceSql } = await import("@scalius/core/modules/notifications");
   const db = context.runtime.db();
   const row = "order" in buyer
     ? await db.select({
         email: orders.customerEmail, phone: orders.customerPhone, customerId: orders.customerId, accountId: orders.accountOwnerCustomerId,
-        locale: buyerLocaleSql(orders.presence),
+        locale: buyerLocaleSql(orders.presence), placed: wasPlacedSql(),
       }).from(orders).where(and(eq(orders.id, buyer.order), isNull(orders.deletedAt))).get()
     : await db.select({
         email: customers.email, phone: customers.phone, customerId: customers.id, accountId: customers.id,
-        locale: buyerLocaleSql(latestOrderPresenceSql(customers.id)),
+        locale: buyerLocaleSql(latestOrderPresenceSql(customers.id)), placed: sql<number>`1`,
       }).from(customers).where(eq(customers.id, buyer.customer)).get();
-  return row && { ...row, language: buyerLanguage(row.locale) };
+  return row && { ...row, ...(Number(row.placed) === 1 ? {} : { email: null, phone: null, accountId: null }), language: buyerLanguage(row.locale) };
 }
 
 async function contactOf(context: PluginMessagingContext, buyer: Buyer) {
@@ -109,29 +114,22 @@ const storeLanguage = async (context: PluginMessagingContext): Promise<string> =
   (await (await import("@scalius/core/modules/notifications")).readStoreLocales(context.runtime.db())).defaultLocale;
 
 /**
- * Whether an address (as the app passed it, trimmed) may be messaged: any address
- * with `send_messages_any`, a staff member's email, or a value one of the
- * granted recipient fields holds (one indexed row read per field).
+ * Who an address (as the app passed it, trimmed) belongs to: a staff member's
+ * email, or `person`: any other with `send_messages_any`, else a value one of
+ * the granted recipient fields holds (one indexed row read per field). Refuses
+ * the rest.
  */
-async function recipientAllowed(context: PluginMessagingContext, channel: "email" | "sms", to: string): Promise<boolean> {
-  if (context.recipients.anyAddress) return true;
+async function requireRecipient(context: PluginMessagingContext, channel: "email" | "sms", to: string): Promise<"staff" | "person"> {
   const db = context.runtime.db();
-  if (channel === "email") {
-    const staff = await db.select({ id: user.id }).from(user)
-      .where(and(eq(user.email, to.toLowerCase()), eq(user.banned, false))).get();
-    if (staff) return true;
-  }
-  if (context.recipients.fields.length === 0) return false;
+  if (channel === "email" && await db.select({ id: user.id }).from(user)
+    .where(and(eq(user.email, to.toLowerCase()), eq(user.banned, false))).get()) return "staff";
+  if (context.recipients.anyAddress) return "person";
   const { objectRecordExists } = await import("@scalius/core/modules/objects");
   for (const { object, field } of context.recipients.fields) {
     const declaration = context.objects[object];
-    if (declaration && await objectRecordExists(db, context.pluginId, object, declaration, { [field]: to })) return true;
+    if (declaration && await objectRecordExists(db, context.pluginId, object, declaration, { [field]: to })) return "person";
   }
-  return false;
-}
-
-async function requireRecipient(context: PluginMessagingContext, channel: "email" | "sms", to: string): Promise<void> {
-  if (!(await recipientAllowed(context, channel, to))) throw new PluginError("messaging_recipient_not_allowed", PLUGIN_MESSAGE_RECIPIENT_RULE);
+  throw new PluginError("messaging_recipient_not_allowed", PLUGIN_MESSAGE_RECIPIENT_RULE);
 }
 
 /**
@@ -248,11 +246,6 @@ async function sendAndSettle(
   try {
     await send();
   } catch (error) {
-    // The app's own mistake or limit, found before the send.
-    if (error instanceof PluginError) {
-      await release();
-      throw error;
-    }
     failure = sendFailureOf(error);
   }
   if (!failure || mayHaveGone(failure)) {
@@ -275,13 +268,16 @@ async function sendAndSettle(
  * went or may have gone keeps the key; any other gives it back. A run that
  * died between claiming and sending leaves a claim that ends after two
  * minutes (`later`), so its retry sends then (at most one duplicate, never a
- * loss).
+ * loss). `person` (their address; null for staff) has at most so many of the
+ * app's messages a day: the place is taken before the send and given back with
+ * the key.
  */
 async function sendOnce(
   context: PluginMessagingContext,
   key: unknown,
   send: (providerKey: string | undefined) => Promise<unknown>,
   channel: Channel,
+  person: string | null,
 ): Promise<PluginMessageResult> {
   const db = context.runtime.db();
   const now = nowSeconds();
@@ -292,11 +288,29 @@ async function sendOnce(
     if (claim.state === "sending") return { ...later("unconfirmed", claim.until), duplicate: true };
     if (claim.state === "unconfirmed") return { ...refused("unconfirmed"), duplicate: true };
   }
-  const release = async () => { if (named) await quietly(context, () => releaseKey(db, named.row)); };
-  return sendAndSettle(context, named?.row ?? null, async () => {
+  let day: SendWindow | null = null;
+  const release = async () => {
+    const taken = day;
+    if (taken) await quietly(context, () => releaseSend(db, taken, now));
+    if (named) await quietly(context, () => releaseKey(db, named.row));
+  };
+  try {
     await requireRate(context);
-    await send(named?.provider);
-  }, { now, seconds: PLUGIN_MESSAGE_KEY_SECONDS }, release);
+    if (person !== null) {
+      const { appMessageDay } = await import("@scalius/core/modules/customers");
+      const window = await appMessageDay((await context.runtime.composedEnv()).CREDENTIAL_ENCRYPTION_KEY, context.pluginId, person);
+      const place = await claimSend(db, window, PLUGIN_MESSAGE_LIMITS.personPerDay, now);
+      if (!place.ok) {
+        await release();
+        return later("limit", place.freeAt);
+      }
+      day = window;
+    }
+  } catch (error) {
+    await release();
+    throw error;
+  }
+  return sendAndSettle(context, named?.row ?? null, () => send(named?.provider), { now, seconds: PLUGIN_MESSAGE_KEY_SECONDS }, release);
 }
 
 /**
@@ -388,10 +402,11 @@ export async function sendPluginEmail(context: PluginMessagingContext, input: Em
   }
   let to: string;
   let language: string;
+  let staff = false;
   if ("address" in person) {
     to = person.address.trim();
     if (!EMAIL.test(to)) throw new PluginError("messaging_invalid", "to: { address } is an e-mail address.");
-    await requireRecipient(context, "email", to);
+    staff = await requireRecipient(context, "email", to) === "staff";
     language = await storeLanguage(context);
   } else {
     const contact = await contactOf(context, person);
@@ -406,7 +421,7 @@ export async function sendPluginEmail(context: PluginMessagingContext, input: Em
     html: html!,
     ...(text ? { text } : {}),
     ...(providerKey ? { idempotencyKey: providerKey } : {}),
-  }), "email");
+  }), "email", staff ? null : to);
 }
 
 /** A phone number the SMS providers take (E.164, or a Bangladesh mobile), or null. */
@@ -441,7 +456,7 @@ export async function sendPluginSms(context: PluginMessagingContext, input: SmsI
   if (!provider) throw new PluginError("messaging_unavailable", "No SMS provider is configured.");
   const send = (text: string) => (providerKey: string | undefined) =>
     provider.send({ to: phone, text, ...(providerKey ? { idempotencyKey: providerKey } : {}) }, {});
-  if (!allowed) return sendOnce(context, input.idempotencyKey, send(words), "sms");
+  if (!allowed) return sendOnce(context, input.idempotencyKey, send(words), "sms", phone);
   const { footer, unsubscribeUrl } = allowed.permission;
   return sendMarketing(context, allowed, input.idempotencyKey, "sms", send(`${words}\n\n${footer.text}\n${footer.unsubscribeLabel}: ${unsubscribeUrl}`));
 }

@@ -7,7 +7,7 @@ import {
   type Readiness,
   type ReadinessIssue,
 } from "@scalius/shared/readiness";
-import { firebaseDocument } from "../../modules/settings";
+import { firebaseAccountStored, firebaseDocument } from "../../modules/settings";
 
 interface FirebaseServiceAccount {
   client_email?: unknown;
@@ -93,8 +93,6 @@ export async function readFirebaseSettings(
   encryptionKey?: string,
 ): Promise<StoredFirebaseSettings> {
   const stored = await firebaseDocument.readDetailed(db, { encryptionKey });
-  const serviceAccountStored = Boolean(stored.value.serviceAccount)
-    || Boolean(stored.secretErrors.serviceAccount);
 
   let serviceAccountJson: string | undefined;
   if (stored.value.serviceAccount) {
@@ -110,7 +108,7 @@ export async function readFirebaseSettings(
   }
 
   return {
-    serviceAccountStored,
+    serviceAccountStored: firebaseAccountStored(stored),
     serviceAccountJson,
     publicConfig: stored.value.publicConfig,
     revision: stored.revision,
