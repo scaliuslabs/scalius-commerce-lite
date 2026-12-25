@@ -374,7 +374,7 @@ export function normalizeTaxQuoteRequest(value: unknown): TaxQuoteRequest {
     ...(inventoryPool ? { inventoryPool } : {}),
     ...(city && zone ? { city, zone } : {}),
     ...(area ? { area } : {}),
-    ...(foreign ? { shippingCountryCode: country } : {}),
+    ...(country && !billingCountry ? { shippingCountryCode: country } : {}),
     ...(shippingAdminArea ? { shippingAdminArea } : {}),
     ...(shippingPostalCode ? { shippingPostalCode } : {}),
     ...(billingCountry ? { billingCountryCode: billingCountry } : {}),

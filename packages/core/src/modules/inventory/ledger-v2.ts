@@ -309,10 +309,10 @@ export function getOrderHeldUnits(
  * never consumes units another order holds.
  */
 export function orderHoldCoversSql(input: {
-  orderId: string;
-  variantId: string;
+  orderId: SQL | string;
+  variantId: SQL | string;
   pool: InventoryLedgerPool;
-  quantity: number;
+  quantity: SQL | number;
 }): SQL {
   return sql`AND (
     SELECT COALESCE(SUM("order_hold"."reserved_stock_delta"), 0) FROM "inventory_movements" AS "order_hold"

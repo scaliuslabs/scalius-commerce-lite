@@ -111,6 +111,12 @@ function newQuickCheckoutId(): string {
   return `chk_session_${nanoid()}`;
 }
 
+/** The posted country, if the store sells there; none posted ("Buy now" names none): the page's own (`begins`), never a fixed one. */
+export function quickCheckoutCountry(posted: FormData, sold: readonly string[], begins: () => string): string {
+  const country = posted.get("shippingCountryCode") ? shippingCountryOf(posted.get("shippingCountryCode")) : "";
+  return sold.includes(country) ? country : begins();
+}
+
 export function readQuickCheckoutForm(form: FormData): QuickCheckoutForm {
   const checkoutId = text(form, "checkoutId", 80);
   const fingerprint = text(form, "expectedQuoteFingerprint", 40);
@@ -325,7 +331,7 @@ export function quickCheckoutQuoteInput(
           shippingAdminArea: form.foreign.shippingAdminArea,
           shippingPostalCode: form.foreign.shippingPostalCode,
         }
-        : { city: form.city, zone: form.zone }
+        : { shippingCountryCode: form.shippingCountryCode, city: form.city, zone: form.zone }
       : {}),
     ...(mode === "none" ? {} : { shippingMethodId: rateId }),
     // Nothing physical: taxed at the billing country, region and postal code.
@@ -407,7 +413,7 @@ export function quickCheckoutOrderForm(
           shippingCountryCode: form.shippingCountryCode,
           ...Object.fromEntries(FOREIGN_ADDRESS_FIELDS.flatMap((field) => (form.foreign[field] ? [[field, form.foreign[field]]] : []))),
         }
-        : { shippingAddress: form.shippingAddress, city: form.city, zone: form.zone }
+        : { shippingAddress: form.shippingAddress, shippingCountryCode: form.shippingCountryCode, city: form.city, zone: form.zone }
       : {}),
     // The billing address as posted: the order keeps only what checkout asked for.
     ...Object.fromEntries(Object.entries(form.billing).filter(([, value]) => value)),

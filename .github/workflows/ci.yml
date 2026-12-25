@@ -7,6 +7,8 @@ on:
     branches: [cloudflare-only, mono-repo, main]
   push:
     branches: [mono-repo]
+    # Copies of agent settings: no code; the next push of code checks them with the rest.
+    paths-ignore: [internal/agent-setup/**]
   workflow_dispatch:
   # The whole private suite, sharded, at the release tier, with every rule's proof judged from that
   # run's own results, once a week and on demand: about 150 runner minutes, so never per push. The
@@ -140,9 +142,10 @@ jobs:
 
       - name: Size the tests and proofs
         # A change that selects more than a quarter of the test files (every file when no records
-        # were restored), or the proofs of more than a quarter of the enforced rules, is too much
+        # were restored), or the proofs of more than one in twenty enforced rules, is too much
         # for one runner in the time a push may take: it is left to `pnpm ci:local` and the weekly
-        # run, which also writes the records that make the next push narrow.
+        # run, which also writes the records that make the next push narrow. Proofs run at the
+        # release tier: 61 rules took 36 minutes here on 2026-12-26 and the job ended at its limit.
         id: size
         if: ${{ github.event.repository.private }}
         run: |
@@ -155,7 +158,7 @@ jobs:
             const rules = JSON.parse(fs.readFileSync(`${temp}/rules.json`, "utf8"));
             const enforced = (Array.isArray(rules) ? rules : rules.rules).filter((rule) => rule.status === "enforced").length;
             const proofs = fs.existsSync(`${temp}/impact.json`) ? JSON.parse(fs.readFileSync(`${temp}/impact.json`, "utf8")).run.length : 0;
-            const broadProofs = proofs > enforced * 0.25;
+            const broadProofs = proofs > enforced * 0.05;
             console.log(`${tests.selected} of ${tests.total} test files${tests.all ? " (no records restored)" : ""}: ${tests.broad ? "too many for a push, left to ci:local and the weekly run" : "run here"}`);
             console.log(`${proofs} of ${enforced} enforced rules to prove: ${broadProofs ? "too many for a push, left to ci:local and the weekly run" : "run here"}`);
             fs.appendFileSync(process.env.GITHUB_OUTPUT, `tests=${tests.broad ? "skip" : "run"}\nproofs=${broadProofs ? "skip" : "run"}\n`);

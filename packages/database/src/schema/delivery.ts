@@ -231,8 +231,19 @@ export const deliveryShipments = sqliteTable("delivery_shipments", {
     updatedAt: integer("updated_at", { mode: "timestamp" })
         .notNull()
         .default(UNIX_NOW),
+    /**
+     * The courier has the parcel: since its first word only a holder can say
+     * (COURIER_HAS_PARCEL_STATUSES). Empty again once a cancelled booking's
+     * units, or the parcel itself, are the store's again. The hand-over cannot
+     * say it: a booking records that before anybody picks the parcel up.
+     */
+    pickedUpAt: integer("picked_up_at"),
+    /** The parcel, or the rest of a partly delivered one, is on its way back, since then: until staff have it, or it reaches the buyer after all. */
+    returningAt: integer("returning_at"),
 }, (table) => [
     index("delivery_shipments_order_id_idx").on(table.orderId),
+    // What is coming back, oldest first: a store with none reads no row.
+    index("delivery_shipments_returning_idx").on(table.returningAt).where(sql`${table.returningAt} IS NOT NULL`),
     index("delivery_shipments_external_id_idx").on(table.externalId),
     // The order list's search by the courier's tracking or consignment id.
     index("delivery_shipments_tracking_lookup_idx").on(sql`lower(${table.trackingId})`),

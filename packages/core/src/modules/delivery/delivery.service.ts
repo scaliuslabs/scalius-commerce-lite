@@ -26,7 +26,7 @@ import {
   type ShipmentOptions,
   type ShipmentResult,
 } from "./types";
-import { and, eq, desc, getTableColumns, sql } from "drizzle-orm";
+import { and, eq, desc, getTableColumns, isNull, sql } from "drizzle-orm";
 import { nanoid } from "nanoid";
 import { NotFoundError, ValidationError, ServiceUnavailableError, ConflictError } from "@scalius/core/errors";
 import {
@@ -808,7 +808,7 @@ export async function getLatestShipment(db: Database, orderId: string): Promise<
     .from(deliveryShipments)
     .innerJoin(orders, eq(orders.id, deliveryShipments.orderId))
     .where(eq(deliveryShipments.orderId, orderId))
-    .orderBy(desc(deliveryShipments.createdAt))
+    .orderBy(desc(deliveryShipments.createdAt), desc(deliveryShipments.id))
     .limit(1);
 
   return shipment ? presentShipment(shipment) : undefined;
@@ -912,12 +912,12 @@ export async function checkShipmentStatus(
       // The courier's answer is its report, applied as a push is: a settled
       // parcel takes only a correction, and any other report holds it for
       // staff with the report; a shipment held meanwhile keeps waiting.
-      const applied = await applyCourierReport(db, shipmentId, {
+      await applyCourierReport(db, shipmentId, {
         status: statusResult.status,
         rawStatus: statusResult.rawStatus,
         details: statusResult.metadata,
       });
-      if (applied.outcome !== "applied") stored = await storedStatus(db, shipmentId);
+      stored = await storedStatus(db, shipmentId);
     } else {
       // No answer is no report: an open shipment reads `unknown`, a settled or held one keeps its last word.
       const written = await shipmentMove(db, ShipmentStatus.UNKNOWN, "courier", eq(deliveryShipments.id, shipmentId), {
@@ -993,6 +993,7 @@ export async function deleteShipmentRecord(db: Database, id: string, files?: R2B
       id: deliveryShipments.id,
       orderId: deliveryShipments.orderId,
       status: deliveryShipments.status,
+      externalId: deliveryShipments.externalId,
     })
     .from(deliveryShipments)
     .where(eq(deliveryShipments.id, id))
@@ -1007,6 +1008,10 @@ export async function deleteShipmentRecord(db: Database, id: string, files?: R2B
   }
   if (shipment.status === ShipmentStatus.RECONCILE_REQUIRED) {
     throw new ConflictError("Cannot delete a shipment that requires reconciliation");
+  }
+  // One the courier took and then gave up: it may still turn up, and what the courier charged for it stays on the order.
+  if (shipment.status === ShipmentStatus.FAILED && shipment.externalId) {
+    throw new ConflictError("The courier took this parcel, so it stays on the order: the courier may still find it, and its charge is part of what the order cost.", { reason: "courier_took_parcel" });
   }
   const orderClaim = await db
     .select({
@@ -1051,7 +1056,7 @@ export async function deleteShipmentRecord(db: Database, id: string, files?: R2B
   }
 
   await deleteShipmentDocuments(db, files, id);
-  await db.delete(deliveryShipments).where(eq(deliveryShipments.id, id));
+  await db.delete(deliveryShipments).where(and(eq(deliveryShipments.id, id), eq(deliveryShipments.status, ShipmentStatus.FAILED), isNull(deliveryShipments.externalId)));
 
   return true;
 }

@@ -5072,6 +5072,7 @@ export declare const EVENT_REPRESENTATION_SCHEMAS: {
             app: "app";
             support_request: "support_request";
             cod_return_to_sender: "cod_return_to_sender";
+            courier_return: "courier_return";
         }>;
         appId: z.ZodNullable<z.ZodString>;
         revision: z.ZodNumber;

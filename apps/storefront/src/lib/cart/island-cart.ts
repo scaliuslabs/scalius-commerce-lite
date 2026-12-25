@@ -21,7 +21,7 @@ import type { CartValidationIssue, CartValidationResult } from "@/lib/api/orders
 import { cartItemVariantLabel } from "./item-options";
 import { purchaseOptionsField } from "./purchase-option";
 import { cartLineInputFacts, confirmedChoice, lineAnswerFor, sameAnswer, lineAnswer, undecidedLineInputs, withLineAnswer, type CartLineInputFacts } from "./line-inputs";
-import { adoptCheckedLines, cartCurrencyCode, cartLineCheckPrice, cartLinePropertyInputs, repriceCartForCurrency } from "@/store/cart";
+import { adoptCheckedLines, cartCurrencyCode, cartLineCheckPrice, cartLinePropertyInputs, repriceCartForMarket } from "@/store/cart";
 import { undoCartChange } from "./undo";
 import { isLineInputChange } from "@scalius/shared/plugins/line-input-change";
 
@@ -56,7 +56,7 @@ async function checkCart(items: Readonly<Record<string, VariantCartItem>>): Prom
   }).catch(() => null);
   const json = (await response?.json().catch(() => null)) as { data?: CartValidationResult; details?: { itemIssues?: CartValidationIssue[] } } | null;
   if (!json?.data) return null;
-  const { issues, revalidate } = repriceCartForCurrency(json.data, json.data.issues ?? []);
+  const { issues, revalidate } = repriceCartForMarket(json.data, json.data.issues ?? []);
   // The lines moved to the check's currency: this check prices their add-ons.
   if (revalidate) return checkCart(cartStore.get().items);
   adoptCheckedLines(json.data.items ?? []);

@@ -5216,6 +5216,83 @@
  },
  {
   "snapshot": "./abi.protocol.snapshot.json",
+  "from": "6b664d5bac9b8e1c",
+  "change": "machines.shipment.moves.returned: it no longer leaves \"delivered\".",
+  "reason": "Pre-release (a parcel's units are on sale only once it is in the shop, Dec 25, 2026): a delivered parcel its courier brings back is `returning` until staff have it, and `returned` then. A courier app reports as before; the store decides where its word lands.",
+  "type": "break"
+ },
+ {
+  "snapshot": "./abi.protocol.snapshot.json",
+  "from": "fc49aa098964611c",
+  "change": "machines.shipment.moves.pending: it no longer leaves \"returning\".",
+  "reason": "Pre-release (a parcel on its way back stays so, Dec 26, 2026): a parcel that comes back is `returning` until staff have it or the customer does after all. Any other word only refreshes what the courier says of it. A courier app reports as before.",
+  "type": "break"
+ },
+ {
+  "snapshot": "./abi.protocol.snapshot.json",
+  "from": "fc49aa098964611c",
+  "change": "machines.shipment.moves.pickup_assigned: it no longer leaves \"returning\".",
+  "reason": "Pre-release (a parcel on its way back stays so, Dec 26, 2026): a parcel that comes back is `returning` until staff have it or the customer does after all. Any other word only refreshes what the courier says of it. A courier app reports as before.",
+  "type": "break"
+ },
+ {
+  "snapshot": "./abi.protocol.snapshot.json",
+  "from": "fc49aa098964611c",
+  "change": "machines.shipment.moves.picked_up: it no longer leaves \"returning\".",
+  "reason": "Pre-release (a parcel on its way back stays so, Dec 26, 2026): a parcel that comes back is `returning` until staff have it or the customer does after all. Any other word only refreshes what the courier says of it. A courier app reports as before.",
+  "type": "break"
+ },
+ {
+  "snapshot": "./abi.protocol.snapshot.json",
+  "from": "fc49aa098964611c",
+  "change": "machines.shipment.moves.pickup_failed: it no longer leaves \"returning\".",
+  "reason": "Pre-release (a parcel on its way back stays so, Dec 26, 2026): a parcel that comes back is `returning` until staff have it or the customer does after all. Any other word only refreshes what the courier says of it. A courier app reports as before.",
+  "type": "break"
+ },
+ {
+  "snapshot": "./abi.protocol.snapshot.json",
+  "from": "fc49aa098964611c",
+  "change": "machines.shipment.moves.in_transit: it no longer leaves \"returning\".",
+  "reason": "Pre-release (a parcel on its way back stays so, Dec 26, 2026): a parcel that comes back is `returning` until staff have it or the customer does after all. Any other word only refreshes what the courier says of it. A courier app reports as before.",
+  "type": "break"
+ },
+ {
+  "snapshot": "./abi.protocol.snapshot.json",
+  "from": "fc49aa098964611c",
+  "change": "machines.shipment.moves.out_for_delivery: it no longer leaves \"returning\".",
+  "reason": "Pre-release (a parcel on its way back stays so, Dec 26, 2026): a parcel that comes back is `returning` until staff have it or the customer does after all. Any other word only refreshes what the courier says of it. A courier app reports as before.",
+  "type": "break"
+ },
+ {
+  "snapshot": "./abi.protocol.snapshot.json",
+  "from": "fc49aa098964611c",
+  "change": "machines.shipment.moves.delivery_failed: it no longer leaves \"returning\".",
+  "reason": "Pre-release (a parcel on its way back stays so, Dec 26, 2026): a parcel that comes back is `returning` until staff have it or the customer does after all. Any other word only refreshes what the courier says of it. A courier app reports as before.",
+  "type": "break"
+ },
+ {
+  "snapshot": "./abi.protocol.snapshot.json",
+  "from": "fc49aa098964611c",
+  "change": "machines.shipment.moves.on_hold: it no longer leaves \"returning\".",
+  "reason": "Pre-release (a parcel on its way back stays so, Dec 26, 2026): a parcel that comes back is `returning` until staff have it or the customer does after all. Any other word only refreshes what the courier says of it. A courier app reports as before.",
+  "type": "break"
+ },
+ {
+  "snapshot": "./abi.protocol.snapshot.json",
+  "from": "fc49aa098964611c",
+  "change": "machines.shipment.moves.failed: it no longer leaves \"returning\".",
+  "reason": "Pre-release (a parcel on its way back stays so, Dec 26, 2026): a parcel that comes back is `returning` until staff have it or the customer does after all. Any other word only refreshes what the courier says of it. A courier app reports as before.",
+  "type": "break"
+ },
+ {
+  "snapshot": "./abi.protocol.snapshot.json",
+  "from": "fc49aa098964611c",
+  "change": "machines.shipment.moves.unknown: it no longer leaves \"returning\".",
+  "reason": "Pre-release (a parcel on its way back stays so, Dec 26, 2026): a parcel that comes back is `returning` until staff have it or the customer does after all. Any other word only refreshes what the courier says of it. A courier app reports as before.",
+  "type": "break"
+ },
+ {
+  "snapshot": "./abi.protocol.snapshot.json",
   "from": "fc49aa098964611c",
   "change": "providers.courier.createShipment output label[variant 0].url: maxLength 2048 left the schema (a refinement may hold it now).",
   "reason": "Pre-release (a paper is never worth its parcel, Dec 26, 2026): an answer that fits as before still fits, and one that did not no longer fails a parcel that is booked: the label is missing and staff are told. A usable link is https and at most 2048 characters; a usable PDF begins with `%PDF-` and is at most 1 MiB before base64, line breaks allowed.",

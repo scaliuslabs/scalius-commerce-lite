@@ -51,6 +51,7 @@ export * from "./inventory.service";
 export * from "./inventory.validation";
 export * from "./inventory-operations";
 export * from "./inventory-transitions";
+export { putCountedUnitsBack, unitsCountedOut, type LeavingUnits } from "./counted-out";
 export { adjustStock, setStock, lookupByBarcodeOrSku } from "./stock-adjustment";
 export type { StockAdjustResult, StockSetResult } from "./stock-adjustment";
 export * from "./inventory-label-artifacts";

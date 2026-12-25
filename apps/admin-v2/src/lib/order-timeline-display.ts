@@ -85,6 +85,14 @@ export function describeTimelineEvent(
     case "status_changed": {
       const to = text(data.to) ?? "";
       const reason = text(data.reason);
+      if (data.buyerHasIt === true) {
+        const returned = count(data.returned);
+        const counted = count(data.countedOut);
+        return {
+          text: returned > 0 ? t("timeline.buyerHasItRefunded", { amount: money(returned) }) : t("timeline.buyerHasIt"),
+          detail: counted > 0 ? t("timeline.countedOut", { count: counted }) : null,
+        };
+      }
       // A hand-over (service done, picked up) is said as what happened, with
       // the delivery it completed, never as a status that did not change.
       const handedOver = text(data.fulfilment);
@@ -250,6 +258,9 @@ export function describeTimelineEvent(
         detail: count(data.restocked) > 0 ? t("returns.qtyRestocked", { count: count(data.restocked) }) : null,
       };
     case "parcel_returned":
+      if (data.received !== undefined) {
+        return { text: t("timeline.parcelIsBack", { count: count(data.restocked) }), detail: count(data.damaged) > 0 ? t("timeline.parcelIsBackDamaged", { count: count(data.damaged) }) : body };
+      }
       return {
         text: count(data.quantity) === 1
           ? t("timeline.parcelReturnedOne")
@@ -270,7 +281,8 @@ export function describeTimelineEvent(
       }
       if (outcome === "not_delivered") return { text: t("timeline.courierNotDelivered", vars), detail: null };
       if (outcome === "coming_back") return { text: t("timeline.courierComingBack", vars), detail: null };
-      if (outcome === "recorded") return { text: t(data.previousStatus === "returning" ? "timeline.courierCancelledComingBack" : "timeline.courierReportLate", vars), detail: null };
+      if (outcome === "says_back") return { text: t("timeline.courierSaysBack", vars), detail: null };
+      if (outcome === "recorded") return { text: t("timeline.courierReportLate", vars), detail: null };
       if (outcome === "dismissed") return { text: t("timeline.courierReportDismissed", vars), detail: null };
       return { text: t("timeline.courierReport", vars), detail: t("timeline.courierReportDetail") };
     }

@@ -357,11 +357,10 @@ const orderAdminActionsSchema = z.object({
     start: orderActionStateSchema,
     collect: orderActionStateSchema,
     fail: orderActionStateSchema,
-    return: orderActionStateSchema,
-  }).openapi({ description: "`POST /{id}/cod` actions: start (an unpaid online order becomes cash on delivery), collected, failed, returned." }),
+  }).openapi({ description: "`POST /{id}/cod` actions: start (an unpaid online order becomes cash on delivery), collected, failed." }),
   refund: orderActionStateSchema.openapi({ description: "`POST /{id}/refund`." }),
   next: z.enum(ORDER_NEXT_STEPS).nullable().openapi({
-    description: "The one next step the order page offers: review_cancellation, confirm, send_rest, ship, mark_ready_for_pickup, mark_picked_up, mark_service_done, collect_cash, mark_delivered; null when nothing is waiting on staff (or a hold is).",
+    description: "The one next step the order page offers: review_cancellation, count_returned (say how much of a partly delivered parcel came back), confirm, send_rest, ship, mark_ready_for_pickup, mark_picked_up, mark_service_done, collect_cash, mark_delivered; null when nothing is waiting on staff (or a hold is).",
   }),
 }).openapi("OrderAdminActions");
 
@@ -1084,6 +1083,8 @@ export const deliveryShipmentSchema = z.object({
     missing: z.enum(SHIPMENT_DOCUMENT_FAULTS).nullable(),
   })).openapi({ description: "The papers the courier sent for the store to keep. One with `missing` could not be kept (the parcel is booked all the same): get it from the courier's own page." }),
   isFinalShipment: z.boolean().nullable(),
+  pickedUpAt: z.number().int().nullable().openapi({ description: "The courier has the parcel, since then (Unix seconds)." }),
+  returningAt: z.number().int().nullable().openapi({ description: "The parcel, or the rest of a partly delivered one, is on its way back, since then (Unix seconds). Empty once staff have it." }),
   createdAt: timestampSchema,
   updatedAt: timestampSchema,
 });

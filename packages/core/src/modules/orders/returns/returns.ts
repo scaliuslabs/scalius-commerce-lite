@@ -6,12 +6,17 @@ import {
   isNotNull,
   isNull,
   notExists,
+  notInArray,
   sql,
+  type SQL,
 } from "drizzle-orm";
 import { nanoid } from "nanoid";
 
 import { buildBatchGuard, isBatchGuardError, safeBatch, isDatabaseError, CONSTRAINT_KINDS, type Database } from "@scalius/database/client";
 import {
+  deliveryShipments,
+  orderFulfillmentLines,
+  orderFulfillments,
   OrderStatus,
   orderItems,
   orderItemWarranties,
@@ -20,6 +25,7 @@ import {
   orderReturnReceiptLines,
   orderReturns,
   orders,
+  ShipmentStatus,
 } from "@scalius/database/schema";
 import {
   ConflictError,
@@ -31,7 +37,8 @@ import {
 import { commandRefusal, commandSources } from "@scalius/shared/record-commands";
 import { RETURN_LIFECYCLE, returnActions, type ReturnActions, type ReturnCommand } from "@scalius/shared/record-lifecycles";
 import { applyClaimedInventoryEntryBatchWithImpact } from "../../inventory";
-import { markMoneyOwedBack, owesLessForReturnedGoods } from "../../order-kernel";
+import { shipmentMove } from "../../delivery";
+import { markMoneyOwedBack, owesLessForReturnedGoods, unitsOutSql } from "../../order-kernel";
 import { heldPaymentIdSql, letHoldGoStatements, PAYMENT_BLOCKED_ORDER_STATUSES, requestSessionCancelStatement } from "../../payments";
 import { inJsonArray } from "../../../utils/in-json-array";
 import { qualifiedColumn } from "../../../utils/qualified-column";
@@ -43,6 +50,8 @@ import type {
 } from "./validation";
 import { receiveOrderReturnSchema } from "./validation";
 import { sha256Hex } from "@scalius/shared/hash";
+import type { RETURN_SOURCES } from "@scalius/shared/resource-states";
+import { timeId } from "../../../utils/time-id";
 
 export const ORDER_RETURN_STATUSES = RETURN_LIFECYCLE.machine.states;
 
@@ -88,12 +97,8 @@ export type OrderReturnActor = {
   type: "admin" | "customer" | "guest_receipt" | "system";
   id?: string | null;
 };
-export type OrderReturnSource =
-  | "admin"
-  | "support_request"
-  | "cod_return_to_sender"
-  /** An app requested it (`returns.create`); its actor is `app:<id>`. */
-  | "app";
+/** Who opened the return: `app` names its app as the actor (`app:<id>`), `courier_return` its parcel (`sourceReferenceId`). */
+export type OrderReturnSource = typeof RETURN_SOURCES[number];
 
 export interface OrderReturnLineView {
   id: string;
@@ -185,14 +190,13 @@ function commandStartedAt(seconds: number | null): string | null {
 /** Batch-guard marker: the order's status moved since a receipt decided to return it. */
 const RETURN_ORDER_MOVED = "return_order_moved";
 
-/** A receipt returns the whole order only from these; a courier return already did, and a refunded order stays refunded. */
+/** What came back whole returns the order only from these: a refunded or cancelled order stays so. */
 const WHOLE_RETURN_FROM_STATUSES = [
   OrderStatus.SHIPPED,
   OrderStatus.DELIVERED,
   OrderStatus.COMPLETED,
 ] as const;
 
-const COURIER_RETURNABLE_STATUSES = new Set<string>(WHOLE_RETURN_FROM_STATUSES);
 const BUYER_RETURNABLE_STATUSES = new Set<string>([OrderStatus.DELIVERED, OrderStatus.COMPLETED, OrderStatus.REFUNDED]);
 
 function stableStringify(value: unknown): string {
@@ -361,6 +365,11 @@ function handedOverQuantity(item: {
 }
 
 /** What is still returnable per order item, and whether a receipt on one of the order's returns is claimed. */
+/**
+ * How many units can still be asked back: those sent, less every unit a return
+ * names, one only asked for included. It is no measure of what is back: a unit
+ * is back when it was received (`receivedUnitsSql`), so this stays in here.
+ */
 async function loadOrderReturnState(
   db: Database,
   orderId: string,
@@ -531,12 +540,6 @@ async function buyerKeepsSome(db: Database, orderId: string, lines: CreateOrderR
   return units(remainingByItem.values()) > units(lines.map((line) => line.quantity));
 }
 
-/** The units that were sent and neither came back nor are coming back on a return already: what "Mark returned" brings back. */
-export async function unitsStillWithBuyer(db: Database, orderId: string): Promise<Array<{ orderItemId: string; quantity: number }>> {
-  const { remainingByItem } = await loadOrderReturnState(db, orderId);
-  return [...remainingByItem].flatMap(([orderItemId, quantity]) => quantity > 0 ? [{ orderItemId, quantity }] : []);
-}
-
 export async function createOrderReturn(
   db: Database,
   orderId: string,
@@ -546,7 +549,7 @@ export async function createOrderReturn(
 ): Promise<OrderReturnCommandResult> {
   uniqueIds(input.lines.map((line) => line.orderItemId), "Return lines");
   const source = options.source ?? "admin";
-  const returnId = `ret_${nanoid(20)}`;
+  const returnId = timeId("ret", nanoid(12));
   const identity = await buildCommandIdentity(
     orderId,
     "new",
@@ -569,16 +572,15 @@ export async function createOrderReturn(
   if (order.version !== input.expectedOrderVersion) {
     throw orderChanged("Order changed while the return was being prepared. Reload and try again.");
   }
-  // A whole parcel still with the courier comes back with Mark returned; a
+  // A whole parcel still with the courier comes back as that parcel; a
   // return is for goods the customer received (R3-ORD-14), or for some items
   // the rider brought back from the door while the buyer kept the rest. They
   // may come back after the money did: a refunded order takes a return of
   // what it handed over.
   const partFromTheDoor = source === "admin" && order.status === OrderStatus.SHIPPED && await buyerKeepsSome(db, orderId, input.lines);
-  const returnable = source === "cod_return_to_sender" ? COURIER_RETURNABLE_STATUSES : BUYER_RETURNABLE_STATUSES;
-  if (!returnable.has(order.status) && !partFromTheDoor) {
+  if (!BUYER_RETURNABLE_STATUSES.has(order.status) && !partFromTheDoor) {
     throw new ValidationError(order.status === OrderStatus.SHIPPED
-      ? "This order hasn't been delivered yet. If the whole parcel is coming back, use Mark returned."
+      ? "This order hasn't been delivered yet. If the whole parcel came back, press \"It is here\" on the parcel."
       : "Returns can be requested only after an order is delivered.");
   }
 
@@ -923,6 +925,25 @@ export async function approveOrderReturn(
   return resultWithOrderStatus(db, baseResult);
 }
 
+/**
+ * The parcels of an order whose units are all in the shop, whichever return
+ * brought them, for the batch that received the last: nobody is asked about
+ * them any more. One that shares an item with units still out waits for the
+ * press, which finds nothing in it.
+ */
+export function endParcelsWithNothingOut(db: Database, orderId: string) {
+  const empty = sql`EXISTS (SELECT 1 FROM ${orderFulfillments} WHERE ${qualifiedColumn(orderFulfillments.shipmentId)} = ${qualifiedColumn(deliveryShipments.id)} AND ${qualifiedColumn(orderFulfillments.status)} = 'active')
+    AND NOT EXISTS (SELECT 1 FROM ${orderFulfillments}
+      INNER JOIN ${orderFulfillmentLines} ON ${qualifiedColumn(orderFulfillmentLines.fulfillmentId)} = ${qualifiedColumn(orderFulfillments.id)}
+      INNER JOIN ${orderItems} ON ${qualifiedColumn(orderItems.id)} = ${qualifiedColumn(orderFulfillmentLines.orderItemId)}
+      WHERE ${qualifiedColumn(orderFulfillments.shipmentId)} = ${qualifiedColumn(deliveryShipments.id)} AND ${qualifiedColumn(orderFulfillments.status)} = 'active' AND ${unitsOutSql()} > 0)`;
+  return [
+    shipmentMove(db, ShipmentStatus.RETURNED, "courier", and(eq(deliveryShipments.orderId, orderId), notInArray(deliveryShipments.status, [ShipmentStatus.DELIVERED, ShipmentStatus.RETURNED]), empty), { returningAt: null, pickedUpAt: null }),
+    // One that ended by name, or was delivered in part, keeps its state.
+    db.update(deliveryShipments).set({ returningAt: null, pickedUpAt: null }).where(and(eq(deliveryShipments.orderId, orderId), isNotNull(deliveryShipments.returningAt), empty)),
+  ];
+}
+
 /** A download, a service or a gift card stays with the buyer: an order that has one is never returned as a whole. */
 async function shouldMarkWholeOrderReturned(
   db: Database,
@@ -979,6 +1000,92 @@ function endReturnedWarranties(db: Database, orderId: string) {
     sql`(SELECT sum(back.received_quantity) FROM ${orderReturnLines} AS back WHERE back.order_item_id = ${itemId})
       >= (SELECT sold.fulfilled_quantity FROM ${orderItems} AS sold WHERE sold.id = ${itemId})`,
   ));
+}
+
+/** What is due, held and owed once goods came back, for the batch that receives them, after its receipt. */
+async function moneyAfterGoodsCameBack(db: Database, orderId: string, heldPaymentId: string | null) {
+  return [
+    // What came back is not part of what the buyer pays for: a page open for the amount before is closed.
+    requestSessionCancelStatement(db, orderId, sql`EXISTS (SELECT 1 FROM ${orders} WHERE ${orders.id} = ${orderId} AND ${orders.balanceDueMinor} > 0)`),
+    owesLessForReturnedGoods(db, orderId),
+    ...await letHoldGoStatements(db, {
+      orderId,
+      heldPaymentId,
+      reason: "Nothing is due once the goods came back",
+      when: sql`EXISTS (SELECT 1 FROM ${orders} WHERE ${orders.id} = ${orderId} AND (${orders.balanceDueMinor} = 0 OR ${inArray(orders.status, [...PAYMENT_BLOCKED_ORDER_STATUSES])}))`,
+    }),
+    ...markMoneyOwedBack(db, orderId),
+  ];
+}
+
+/** Units of a parcel in the store's hands again. */
+export interface ReceivedParcelLine {
+  orderItemId: string;
+  variantId: string | null;
+  inventoryTracked: boolean;
+  receivedQuantity: number;
+  /** Of them, those on the shelf again (a tracked item); the rest is damaged or missing. */
+  restockQuantity: number;
+  movementId: string | null;
+  locationId: string | null;
+}
+
+const backText = (key: string): SQL => sql.raw(`CAST(json_extract(back_line.value, '$.${key}') AS TEXT)`);
+const backUnits = (key: string): SQL => sql.raw(`CAST(json_extract(back_line.value, '$.${key}') AS INTEGER)`);
+const item = { id: qualifiedColumn(orderItems.id), variantId: qualifiedColumn(orderItems.variantId), inventoryTracked: qualifiedColumn(orderItems.inventoryTracked) };
+
+/**
+ * A parcel the courier brought back, as a return received whole in the
+ * caller's own batch: asked for, approved and received at once, then the
+ * warranties and the money that follow it. The caller proves the order and
+ * the parcel, and moves both.
+ */
+export async function receivedParcelReturn(
+  db: Database,
+  input: { orderId: string; shipmentId: string; commandKey: string; heldPaymentId: string | null; notes: string | null; actorId: string | null; lines: readonly ReceivedParcelLine[] },
+) {
+  const { orderId, shipmentId, commandKey } = input;
+  const returnId = timeId("ret", nanoid(12));
+  const actor = { actorType: input.actorId ? "admin" as const : "system" as const, actorId: input.actorId };
+  const identity = await buildCommandIdentity(orderId, returnId, "receive", commandKey, input.lines);
+  const now = sql`unixepoch()`;
+  const lines = input.lines.map((line) => ({ ...line, id: `rtl_${nanoid(20)}` }));
+  const rows = JSON.stringify(lines.map((line) => ({
+    id: line.id, receipt: `rrl_${nanoid(20)}`, item: line.orderItemId, units: line.receivedQuantity, good: line.restockQuantity,
+    damaged: line.inventoryTracked ? line.receivedQuantity - line.restockQuantity : 0, untracked: line.inventoryTracked ? 0 : line.receivedQuantity,
+    by: input.actorId, movement: line.movementId, location: line.locationId,
+  })));
+  const total = (pick: (line: ReceivedParcelLine) => number) => input.lines.reduce((sum, line) => sum + pick(line), 0);
+  const result: OrderReturnCommandResult = {
+    orderId, returnId, status: "completed", version: 2, restockedQuantity: total((line) => line.restockQuantity), wholeOrderReturned: false,
+  };
+  const statements = [
+    db.insert(orderReturns).values({ id: returnId, orderId, status: "requested", reason: "Returned by the courier", notes: input.notes, ...actor, source: "courier_return", sourceReferenceId: shipmentId }),
+    // One statement each for all the lines, as the order's own commit writes them.
+    db.insert(orderReturnLines).select(sql`
+      SELECT ${backText("id")}, ${returnId}, ${orderId}, ${item.id}, ${item.variantId}, ${item.inventoryTracked}, ${backUnits("units")}, ${backUnits("units")}, 0, 0, 0, 0, NULL, NULL, ${now}, ${now}, 0
+      FROM json_each(${rows}) AS back_line CROSS JOIN ${orderItems} WHERE ${item.id} = ${backText("item")}`),
+    db.update(orderReturns).set({
+      status: "approved", approvedAt: now, receivingStartedAt: now, activeOrderKey: orderId, activeCommandKey: commandKey,
+      activeCommandHash: identity.requestHash, activeCommandType: "receive", activeCommandStartedAt: now,
+    }).where(eq(orderReturns.id, returnId)),
+    db.insert(orderReturnCommands).values({
+      id: identity.commandId, orderId, returnId, commandKey, commandType: "receive", requestHash: identity.requestHash,
+      requestPayload: stableStringify(input.lines), status: "processing", ...actor,
+    }),
+    db.insert(orderReturnReceiptLines).select(sql`
+      SELECT ${backText("receipt")}, ${identity.commandId}, ${returnId}, ${backText("id")}, ${orderId}, ${item.variantId}, ${backUnits("units")}, ${backUnits("good")}, ${backUnits("damaged")},
+        ${actor.actorType}, ${backText("by")}, ${backText("movement")}, NULL, ${now}, ${backText("location")}, ${backUnits("untracked")}
+      FROM json_each(${rows}) AS back_line CROSS JOIN ${orderItems} WHERE ${item.id} = ${backText("item")}`),
+    db.update(orderReturns).set({
+      status: "completed", version: 2, completedAt: now, updatedAt: now,
+      activeOrderKey: null, activeCommandKey: null, activeCommandHash: null, activeCommandType: null, activeCommandStartedAt: null,
+    }).where(eq(orderReturns.id, returnId)),
+    db.update(orderReturnCommands).set({ status: "committed", responsePayload: JSON.stringify(result), updatedAt: now }).where(eq(orderReturnCommands.id, identity.commandId)),
+    endReturnedWarranties(db, orderId),
+    ...await moneyAfterGoodsCameBack(db, orderId, input.heldPaymentId),
+  ];
+  return { returnId, statements };
 }
 
 /** An untracked item's received units that are neither restocked nor marked damaged. */
@@ -1247,6 +1354,7 @@ export async function receiveOrderReturn(
     headerFinalize,
     commandFinalize,
     endReturnedWarranties(db, orderId),
+    ...endParcelsWithNothingOut(db, orderId),
     ...(wholeOrderReturned
       ? [
           buildBatchGuard(db, sql`EXISTS (SELECT 1 FROM ${orders} WHERE ${orderStillReturnable})`, RETURN_ORDER_MOVED),
@@ -1258,16 +1366,7 @@ export async function receiveOrderReturn(
           requestSessionCancelStatement(db, orderId, sql`1 = 1`),
         ]
       : []),
-    // What came back is not part of what the buyer pays for: a page open for the amount before is closed.
-    requestSessionCancelStatement(db, orderId, sql`EXISTS (SELECT 1 FROM ${orders} WHERE ${orders.id} = ${orderId} AND ${orders.balanceDueMinor} > 0)`),
-    owesLessForReturnedGoods(db, orderId),
-    ...await letHoldGoStatements(db, {
-      orderId,
-      heldPaymentId: context.order.heldPaymentId,
-      reason: "Nothing is due once the goods came back",
-      when: sql`EXISTS (SELECT 1 FROM ${orders} WHERE ${orders.id} = ${orderId} AND (${orders.balanceDueMinor} = 0 OR ${inArray(orders.status, [...PAYMENT_BLOCKED_ORDER_STATUSES])}))`,
-    }),
-    ...markMoneyOwedBack(db, orderId),
+    ...await moneyAfterGoodsCameBack(db, orderId, context.order.heldPaymentId),
   ];
   let finalizeResults: { id: string }[][];
   try {

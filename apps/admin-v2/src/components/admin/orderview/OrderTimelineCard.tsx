@@ -29,9 +29,9 @@ import { formatSavedMajorAmount } from "~/lib/order-money-format";
 import { describeTimelineEvent, dismissedCourierReport } from "~/lib/order-timeline-display";
 import { timelineActor } from "~/lib/actor";
 import { useActorText } from "~/components/admin/shared/ActorName";
+import { ParcelPart } from "./ParcelPart";
 import { formatOrderDay, formatOrderTime, formatOrderTimestamp } from "./formatters";
 import type { Order } from "./types";
-import { CourierReportApply } from "./CourierReportApply";
 import { matchesShortcut } from "../layout/shortcuts";
 
 const COMMENT_MAX_LENGTH = 2000;
@@ -240,17 +240,19 @@ function OrderTimeline({ order }: { order: Order }) {
                           {applicable.has(event.id) ? (() => {
                             const report = dismissedCourierReport(event)!;
                             return (
-                              <CourierReportApply
-                                reportedStatus={report.reportedStatus}
-                                label={t("timeline.courierReportApplyAfterAll")}
-                                pending={reconcile.isPending}
-                                apply={() => reconcile.mutate({
-                                  orderId: order.id,
-                                  shipmentId: report.shipmentId,
-                                  courierReport: "apply",
-                                  report: { status: report.reportedStatus, rawStatus: report.rawStatus },
-                                })}
-                              />
+                              <ParcelPart waiting={<span aria-hidden="true" className="h-8" />}>{({ CourierReportApply }) => (
+                                <CourierReportApply
+                                  reportedStatus={report.reportedStatus}
+                                  label={t("timeline.courierReportApplyAfterAll")}
+                                  pending={reconcile.isPending}
+                                  apply={() => reconcile.mutate({
+                                    orderId: order.id,
+                                    shipmentId: report.shipmentId,
+                                    courierReport: "apply",
+                                    report: { status: report.reportedStatus, rawStatus: report.rawStatus },
+                                  })}
+                                />
+                              )}</ParcelPart>
                             );
                           })() : null}
                           {comment && event.own ? (

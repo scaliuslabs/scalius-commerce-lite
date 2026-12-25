@@ -7,18 +7,20 @@
 //   or staff recording an own-courier parcel, where the store is its own
 //   courier) may move an open shipment to any state it reports, in any order.
 //   A report of the state the shipment is already in is not a move; it only
-//   refreshes the courier's words. One report over an open shipment is none:
-//   a parcel on its way back (`returning`) called `cancelled` is still with
-//   the courier, so its units wait for `returned` (OPEN_KEEPS).
+//   refreshes the courier's words. What a report makes of a shipment is not
+//   always the word itself (`courierReportLanding`): a parcel the courier has
+//   and calls `cancelled` or `returned` is `returning`.
+// - A parcel on its way back stays `returning` until the store has it, which
+//   only staff say (`returned`), or until it reaches the buyer after all. Any
+//   other word only refreshes what the courier says.
 // - A settled shipment's courier part is over, but couriers correct
-//   themselves. Two corrections are moves: a delivered parcel the buyer
-//   refused at the door comes back `returned`, and a cancelled booking the
-//   rider picked up anyway goes on (to any open state, and from there as any
-//   open shipment). Any other report over a settled shipment is no move
-//   (`courierReportOutcome`): a late or vague one (an open state, `unknown`,
-//   or `delivered` over a partial delivery) is recorded and acknowledged; one
-//   naming another settled state holds the shipment for staff, who apply it
-//   or keep the shipment as it was (`applyCourierReport` in core).
+//   themselves: a delivered parcel comes back, and a cancelled booking the
+//   rider picked up anyway goes on (SHIPMENT_CORRECTIONS). Any other report
+//   over a settled shipment is no move: a late or vague one (an open state,
+//   `unknown`, or `delivered` over a partial delivery) is recorded and
+//   acknowledged; one naming another settled state holds the shipment for
+//   staff, who apply it or keep the shipment as it was (`applyCourierReport`
+//   in core).
 // - The store holds any shipment for staff (`reconcile_required`: a booking
 //   whose outcome is unknown, an order or stock update that failed after the
 //   courier's word, a courier's report the settled shipment takes no move
@@ -100,29 +102,41 @@ const OPEN_COURIER = COURIER_SHIPMENT_STATUSES.filter((status) => !SHIPMENT_STAT
 /** The states a booked parcel can still be cancelled in with its courier: nobody has picked it up. */
 export const CANCELLABLE_SHIPMENT_STATUSES = ["pending", "pickup_assigned", "pickup_failed"] as const satisfies readonly CourierShipmentStatus[];
 
+/**
+ * The words only a courier who has the parcel can say. `on_hold` and
+ * `unknown` prove nothing: they are said before a pick-up too.
+ */
+export const COURIER_HAS_PARCEL_STATUSES = [
+  "picked_up", "in_transit", "out_for_delivery", "delivered", "partial_delivered", "delivery_failed", "returning", "returned",
+] as const satisfies readonly CourierShipmentStatus[];
+
+/**
+ * Days without news after which staff are asked whether a parcel is back: some
+ * couriers name no state between the booking and the end, and some parcels are
+ * forgotten. A parcel inside the country has arrived or made news within a
+ * week. A courier's own time would need the days of the rate the order was
+ * priced with kept on the order.
+ */
+export const SILENT_PARCEL_DAYS = 7;
+
 /** The states a courier report may move: the open courier states and the booking still waiting for the courier's answer. */
 const REPORTABLE: readonly ShipmentStatus[] = ["creating", ...OPEN_COURIER];
 
-/**
- * The couriers' corrections of a settled shipment, which are moves: the
- * settled state, and the reports that move it. A delivered parcel refused at
- * the door comes back; a cancelled booking the rider picked up anyway goes on
- * (`unknown` is no correction: it says nothing happened). Any other report of
- * another state over a settled shipment holds it for staff.
- */
-export const SHIPMENT_CORRECTIONS: Readonly<Partial<Record<CourierShipmentStatus, readonly CourierShipmentStatus[]>>> = {
-  delivered: ["returned"],
-  cancelled: OPEN_COURIER.filter((status) => status !== "unknown"),
-};
+/** Where a parcel on its way back may go: to the buyer after all, or into the store's hands. */
+const FROM_RETURNING: readonly CourierShipmentStatus[] = ["returning", "delivered", "partial_delivered", "returned"];
 
 /**
- * The reports over an open shipment that move nothing. A courier that calls
- * off the delivery of a parcel it is bringing back has not brought it: a
- * cancelled parcel's units are the store's to sell again, and these are not
- * there yet.
+ * The couriers' corrections of a settled shipment, which are moves: the
+ * settled state, and the reports that move it. A delivered parcel comes back;
+ * one the courier gave up, or a cancelled booking, goes on once a rider has it
+ * after all (`unknown` is no correction: it says nothing happened). Any other
+ * report of another state over a settled shipment holds it for staff.
  */
-const OPEN_KEEPS: Readonly<Partial<Record<CourierShipmentStatus, readonly CourierShipmentStatus[]>>> = {
-  returning: ["cancelled"],
+export const SHIPMENT_CORRECTIONS: Readonly<Partial<Record<CourierShipmentStatus, readonly CourierShipmentStatus[]>>> = {
+  delivered: ["returning"],
+  failed: COURIER_HAS_PARCEL_STATUSES,
+  // `returned`: staff have the parcel of a booking that was called off.
+  cancelled: [...OPEN_COURIER.filter((status) => status !== "unknown"), "delivered", "partial_delivered", "returned"],
 };
 
 /**
@@ -136,7 +150,7 @@ const moves = {} as Record<ShipmentMove, MachineMove<ShipmentStatus>>;
 for (const to of COURIER_SHIPMENT_STATUSES) {
   // A report of the state the shipment is in names it among the sources: it refreshes the courier's words.
   const corrected = SETTLED_SHIPMENT_STATUSES.filter((from) => SHIPMENT_CORRECTIONS[from]?.includes(to));
-  const open = REPORTABLE.filter((from) => !OPEN_KEEPS[from as CourierShipmentStatus]?.includes(to));
+  const open = REPORTABLE.filter((from) => from !== "returning" || FROM_RETURNING.includes(to));
   moves[to] = { from: [...open, ...corrected, ...(REPORTABLE.includes(to) ? [] : [to])], to, by: ["courier"] };
 }
 moves.hold = { from: Object.keys(SHIPMENT_STATES) as ShipmentStatus[], to: "reconcile_required", by: ["store"] };
@@ -185,21 +199,36 @@ export function isCourierShipmentStatus(value: string | null | undefined): value
 
 /**
  * What a courier's report of `to` does to a shipment in `from`:
- * - `move`: a declared move (an open shipment, a correction, a re-report);
+ * - `move`: a declared move (an open shipment, a correction, a re-report),
+ *   to `status`;
  * - `record`: a late or vague report over a settled shipment (an open state,
  *   `unknown`, or `delivered` over a partial delivery, which Pathao's
- *   `order.paid` sends), or `cancelled` over a parcel on its way back: its
- *   words are kept, nothing moves, nothing waits;
- * - `hold`: another settled state no correction allows (`returned` over a
- *   partial delivery, `cancelled` over a delivered one): staff decide.
+ *   `order.paid` sends): its words are kept, nothing moves, nothing waits;
+ * - `hold`: another settled state no correction allows (`failed` over a
+ *   delivered parcel, `delivered` over one staff have back): staff decide.
  */
-export type CourierReportOutcome = "move" | "record" | "hold";
+export type CourierReportLanding =
+  | { outcome: "move"; status: CourierShipmentStatus }
+  | { outcome: "record" | "hold" };
 
-export function courierReportOutcome(from: string, to: string): CourierReportOutcome {
-  if (isCourierShipmentStatus(from) && isCourierShipmentStatus(to) && OPEN_KEEPS[from]?.includes(to)) return "record";
-  if (canWriteShipmentStatus(from, to, "courier") || !isSettledShipment(from) || !isCourierShipmentStatus(to)) return "move";
-  if (!isSettledShipment(to) || (from === "partial_delivered" && to === "delivered")) return "record";
-  return "hold";
+/**
+ * `hasParcel`: the courier has said that it has this parcel. Then `cancelled`
+ * calls off the delivery, not the parcel; and whatever it says, only staff
+ * can say that a parcel is back in the store.
+ */
+export function courierReportLanding(from: string, to: CourierShipmentStatus, hasParcel: boolean): CourierReportLanding {
+  const move = (status: CourierShipmentStatus): CourierReportLanding => ({ outcome: "move", status });
+  const comesBack = to === "returned" || to === "returning" || (to === "cancelled" && (hasParcel || from === "delivered" || from === "partial_delivered"));
+  switch (from) {
+    case "returning": return move(to === "delivered" || to === "partial_delivered" ? to : "returning");
+    // The rest of a partly delivered parcel comes back: the state stays, its words are newer.
+    case "partial_delivered": if (comesBack) return move("partial_delivered"); break;
+    // Staff have the parcel: only that the buyer has it contradicts them.
+    case "returned": return to === "returned" ? move("returned") : { outcome: to === "delivered" || to === "partial_delivered" ? "hold" : "record" };
+    default: if (comesBack) return move("returning");
+  }
+  if (canWriteShipmentStatus(from, to, "courier") || !isSettledShipment(from)) return move(to);
+  return { outcome: !isSettledShipment(to) || (from === "partial_delivered" && to === "delivered") ? "record" : "hold" };
 }
 
 /** One spelling for a courier's status code, however an answer or a notice writes it ("Partial_Delivery", "partial-delivery"). */

@@ -50,4 +50,4 @@ CREATE INDEX `customer_erasure_tasks_due_idx` ON `customer_erasure_tasks` (`next
 --> statement-breakpoint
 CREATE INDEX `customer_erasure_tasks_customer_idx` ON `customer_erasure_tasks` (`customer_id`);
 --> statement-breakpoint
-INSERT INTO scalius_schema_migrations (version, name, source_sha256) VALUES (285, '0285_shipment_documents', 'a313dd326c94206b696b2860bb0733689cb0f6017d9c8031b08e9979a343abc5');
+INSERT INTO scalius_schema_migrations (version, name, source_sha256) VALUES (286, '0286_shipment_documents', 'a313dd326c94206b696b2860bb0733689cb0f6017d9c8031b08e9979a343abc5');

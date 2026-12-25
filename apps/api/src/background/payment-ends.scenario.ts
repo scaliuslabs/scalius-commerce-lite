@@ -371,8 +371,8 @@ export async function assertHeldAfterReturn(world: EndsWorld, provider: EndsProv
 }
 
 /** What each run of the walk met, so a test can prove it went through the cases it claims. */
-export interface EndsSeen { late: number; aside: number; parked: number; asked: number; heldLate: number; released: number; recordedTwice: number; returned: number; returnedWhileHeld: number; silent: number; silentLate: number; sweptOwing: number; sweptThenOwing: number; faults: number; faultsAfterAnswer: number }
-export const nothingSeen = (): EndsSeen => ({ late: 0, aside: 0, parked: 0, asked: 0, heldLate: 0, released: 0, recordedTwice: 0, returned: 0, returnedWhileHeld: 0, silent: 0, silentLate: 0, sweptOwing: 0, sweptThenOwing: 0, faults: 0, faultsAfterAnswer: 0 });
+export interface EndsSeen { late: number; aside: number; parked: number; asked: number; heldLate: number; released: number; recordedTwice: number; returned: number; returnedWhileOut: number; silent: number; silentLate: number; sweptOwing: number; sweptThenOwing: number; faults: number; faultsAfterAnswer: number }
+export const nothingSeen = (): EndsSeen => ({ late: 0, aside: 0, parked: 0, asked: 0, heldLate: 0, released: 0, recordedTwice: 0, returned: 0, returnedWhileOut: 0, silent: 0, silentLate: 0, sweptOwing: 0, sweptThenOwing: 0, faults: 0, faultsAfterAnswer: 0 });
 
 /** Every amount the provider holds of the buyer's is on the order, on its way back, or on a list staff see. */
 async function assertPaymentEnds(world: EndsWorld, provider: EndsProvider, orderId: string, step: string, seen?: EndsSeen) {
@@ -524,7 +524,9 @@ type EndsUnits = Awaited<ReturnType<typeof readEndsUnits>>;
 
 /**
  * Units leave the shelf only in a parcel, and go back on sale only when the
- * order is cancelled or the last of the money paid for it goes back. A
+ * order is cancelled, the last of the money paid for it goes back, or a parcel
+ * of it comes back after that: nobody will send those again. An order that has
+ * nothing out and all its money back is over, whichever came last. A
  * payment that comes late, and its return, move nothing.
  */
 function assertUnitsMoved(before: EndsUnits, after: EndsUnits, step: string) {
@@ -535,8 +537,10 @@ function assertUnitsMoved(before: EndsUnits, after: EndsUnits, step: string) {
     // A refund made and turned back within one step gave the units back all the same.
     const lastMoneyBack = before.paymentStatus !== "refunded" && after.refundsMade > before.refundsMade
       && (after.paymentStatus === "refunded" || after.turnedBack > before.turnedBack);
-    expect(cancelled || lastMoneyBack, `${step}: ${after.onSale - before.onSale} on sale again, the order ${before.status}/${before.paymentStatus} to ${after.status}/${after.paymentStatus}`).toBe(true);
+    const cameBackPaidOut = before.paymentStatus === "refunded" && after.onSale - before.onSale === before.sent - after.sent;
+    expect(cancelled || lastMoneyBack || cameBackPaidOut, `${step}: ${after.onSale - before.onSale} on sale again, the order ${before.status}/${before.paymentStatus} to ${after.status}/${after.paymentStatus}`).toBe(true);
   }
+  if (after.sent < before.sent && after.sent === 0 && after.paymentStatus === "refunded") expect(after.status, `${step}: nothing out, the money back`).toBe("cancelled");
   if (after.onSale < before.onSale) expect(after.sent, `${step}: fewer on sale`).toBeGreaterThan(before.sent);
 }
 
@@ -737,7 +741,7 @@ async function liveOneOrder(world: EndsWorld, seed: number, steps: number, seen:
     if (swept && name !== "two weeks pass" && await listedToReturn(db, id)) seen.sweptThenOwing += 1;
     const moved = await readEndsUnits(db, id);
     assertUnitsMoved(units, moved, where);
-    if (units.held > 0 && moved.held > 0 && units.paymentStatus === "refunded" && returnedByProvider(provider) > returnedBefore) seen.returnedWhileHeld += 1;
+    if (units.sent > 0 && moved.sent > 0 && units.paymentStatus === "refunded" && returnedByProvider(provider) > returnedBefore) seen.returnedWhileOut += 1;
   }
 
   // The provider and the database answer everything now, and time passes until nothing is on its way.

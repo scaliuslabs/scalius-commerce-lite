@@ -36,9 +36,11 @@ export const orderFulfillments = sqliteTable("order_fulfillments", {
 }, (table) => [
     uniqueIndex("order_fulfillments_order_request_key_unique").on(table.orderId, table.requestKey),
     index("order_fulfillments_order_created_idx").on(table.orderId, table.createdAt),
-    uniqueIndex("order_fulfillments_shipment_unique")
+    // One hand-over at a time: a cancelled booking the courier carried anyway hands its units over again.
+    uniqueIndex("order_fulfillments_shipment_active_unique")
         .on(table.shipmentId)
-        .where(sql`${table.shipmentId} IS NOT NULL`),
+        .where(sql`${table.shipmentId} IS NOT NULL AND ${table.status} = 'active'`),
+    index("order_fulfillments_shipment_idx").on(table.shipmentId).where(sql`${table.shipmentId} IS NOT NULL`),
     check("order_fulfillments_kind_check", sql`${table.kind} IN ('ship', 'pickup', 'digital', 'gift_card', 'service')`),
     check("order_fulfillments_status_check", sql`${table.status} IN ('active', 'voided')`),
     check("order_fulfillments_void_shape", sql`(${table.status} = 'active' AND ${table.voidedAt} IS NULL) OR (${table.status} = 'voided' AND ${table.voidedAt} IS NOT NULL)`),

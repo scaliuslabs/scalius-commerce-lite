@@ -21,6 +21,7 @@ import {
 import { sha256Hex } from "@scalius/shared/hash";
 import { AppError, NotFoundError } from "../../errors";
 import { payoutFailureCode, payoutFailureMessage } from "./payouts";
+import { timeId } from "../../utils/time-id";
 
 export type { PayoutReversal, PayoutReversalStatus };
 export { PAYOUT_REVERSALS_MAX };
@@ -48,7 +49,7 @@ export interface PayoutReversalAnswer {
 }
 
 export function newPayoutReversalId(): string {
-    return `pyr_${Date.now().toString(36).padStart(9, "0")}${nanoid(14)}`;
+    return timeId("pyr", nanoid(14));
 }
 
 const nowSeconds = () => Math.floor(Date.now() / 1000);

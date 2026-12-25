@@ -29225,10 +29225,7 @@
     "pending",
     "confirmed"
    ],
-   "final": [
-    "cancelled",
-    "refunded"
-   ],
+   "final": [],
    "moves": {
     "pending": {
      "from": [
@@ -29269,12 +29266,15 @@
     "delivered": {
      "from": [
       "confirmed",
-      "shipped"
+      "shipped",
+      "cancelled",
+      "refunded"
      ],
      "to": "delivered"
     },
     "returned": {
      "from": [
+      "confirmed",
       "shipped",
       "delivered",
       "completed"
@@ -29372,7 +29372,6 @@
       "out_for_delivery",
       "delivery_failed",
       "on_hold",
-      "returning",
       "unknown",
       "cancelled"
      ],
@@ -29392,7 +29391,6 @@
       "out_for_delivery",
       "delivery_failed",
       "on_hold",
-      "returning",
       "unknown",
       "cancelled"
      ],
@@ -29412,8 +29410,8 @@
       "out_for_delivery",
       "delivery_failed",
       "on_hold",
-      "returning",
       "unknown",
+      "failed",
       "cancelled"
      ],
      "to": "picked_up",
@@ -29432,7 +29430,6 @@
       "out_for_delivery",
       "delivery_failed",
       "on_hold",
-      "returning",
       "unknown",
       "cancelled"
      ],
@@ -29452,8 +29449,8 @@
       "out_for_delivery",
       "delivery_failed",
       "on_hold",
-      "returning",
       "unknown",
+      "failed",
       "cancelled"
      ],
      "to": "in_transit",
@@ -29472,8 +29469,8 @@
       "out_for_delivery",
       "delivery_failed",
       "on_hold",
-      "returning",
       "unknown",
+      "failed",
       "cancelled"
      ],
      "to": "out_for_delivery",
@@ -29494,6 +29491,8 @@
       "on_hold",
       "returning",
       "unknown",
+      "failed",
+      "cancelled",
       "delivered"
      ],
      "to": "delivered",
@@ -29514,6 +29513,8 @@
       "on_hold",
       "returning",
       "unknown",
+      "failed",
+      "cancelled",
       "partial_delivered"
      ],
      "to": "partial_delivered",
@@ -29532,8 +29533,8 @@
       "out_for_delivery",
       "delivery_failed",
       "on_hold",
-      "returning",
       "unknown",
+      "failed",
       "cancelled"
      ],
      "to": "delivery_failed",
@@ -29552,7 +29553,6 @@
       "out_for_delivery",
       "delivery_failed",
       "on_hold",
-      "returning",
       "unknown",
       "cancelled"
      ],
@@ -29574,6 +29574,8 @@
       "on_hold",
       "returning",
       "unknown",
+      "delivered",
+      "failed",
       "cancelled"
      ],
      "to": "returning",
@@ -29592,7 +29594,6 @@
       "out_for_delivery",
       "delivery_failed",
       "on_hold",
-      "returning",
       "unknown",
       "failed"
      ],
@@ -29633,7 +29634,8 @@
       "on_hold",
       "returning",
       "unknown",
-      "delivered",
+      "failed",
+      "cancelled",
       "returned"
      ],
      "to": "returned",
@@ -29652,7 +29654,6 @@
       "out_for_delivery",
       "delivery_failed",
       "on_hold",
-      "returning",
       "unknown"
      ],
      "to": "unknown",

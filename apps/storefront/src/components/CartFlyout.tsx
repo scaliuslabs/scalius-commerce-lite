@@ -9,7 +9,7 @@ import {
   cartLineKeyFor,
   cartLinePropertyInputs,
   adoptCheckedLines,
-  repriceCartForCurrency,
+  repriceCartForMarket,
   cartLineCheckPrice,
   type CartStore,
 } from "@/store/cart";
@@ -225,7 +225,7 @@ function useDrawerCartFacts(cart: CartStore, isOpen: boolean) {
           else addOnRowsShown.keys = new Set();
           if (!current) return;
           // The page's market prices the cart: one last priced in another currency moves to this check's.
-          const { issues: found, revalidate } = repriceCartForCurrency(json?.data, json?.data?.issues ?? json?.details?.itemIssues ?? []);
+          const { issues: found, revalidate } = repriceCartForMarket(json?.data, json?.data?.issues ?? json?.details?.itemIssues ?? []);
           if (revalidate) return recheck();
           // An edited line takes the store's price from this check.
           if (json?.data?.items) adoptCheckedLines(json.data.items);

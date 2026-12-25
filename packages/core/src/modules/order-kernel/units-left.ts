@@ -16,19 +16,22 @@ import { orderFulfillmentLines, orderItems, orderReturnLines, orderReturns, orde
 import { and, eq, sql, type SQL } from "drizzle-orm";
 import type { SQLiteColumn } from "drizzle-orm/sqlite-core";
 import { qualifiedColumn } from "../../utils/qualified-column";
+import { unitsOutSql } from "./handed-over";
 import { receivedUnitsSql, refundedForBackSql, refundedUnitsSql } from "./return-owed";
 
 /**
  * A hand-over with an item of which units came back, or are coming back, on a
- * return: undone, they could be back in the store twice. No record says which
- * parcel a returned unit was in, so none that holds the item is undone,
- * whatever its courier says later; its units come back on a return too.
+ * return: undone, they could be back in the store twice. Only the return of a
+ * parcel that came back says which parcel its units were in; for any other
+ * none that holds the item is undone, whatever its courier says later, and its
+ * units come back on a return too.
  */
-export function handOverReturnedSql(fulfillmentId: SQLiteColumn): SQL<boolean> {
+export function handOverReturnedSql(fulfillmentId: SQLiteColumn, shipmentId: SQLiteColumn): SQL<boolean> {
   return sql<boolean>`EXISTS (SELECT 1 FROM ${orderFulfillmentLines}
     INNER JOIN ${orderReturnLines} ON ${qualifiedColumn(orderReturnLines.orderItemId)} = ${qualifiedColumn(orderFulfillmentLines.orderItemId)}
     INNER JOIN ${orderReturns} ON ${qualifiedColumn(orderReturns.id)} = ${qualifiedColumn(orderReturnLines.returnId)}
     WHERE ${qualifiedColumn(orderFulfillmentLines.fulfillmentId)} = ${qualifiedColumn(fulfillmentId)} AND ${qualifiedColumn(orderReturns.status)} NOT IN ('cancelled', 'rejected')
+      AND NOT (${qualifiedColumn(orderReturns.source)} = 'courier_return' AND ${qualifiedColumn(orderReturns.sourceReferenceId)} <> COALESCE(${qualifiedColumn(shipmentId)}, ''))
       AND CASE WHEN ${qualifiedColumn(orderReturns.status)} = 'requested' THEN ${qualifiedColumn(orderReturnLines.requestedQuantity)} ELSE ${qualifiedColumn(orderReturnLines.approvedQuantity)} END > 0)`;
 }
 
@@ -87,16 +90,18 @@ export function orderFulfilmentStatusSql(orderId: string): SQL<string> {
  * The status a confirmed order reaches when its last unsent units are refunded
  * instead of handed over: `shipped` once parcels took all it still ships,
  * `delivered` once everything was picked up or done on an order that ships
- * nothing; null while something is left, or nothing left at all.
+ * nothing, `returned` once all of it that left came back; null while something
+ * is left, or nothing left at all.
  */
-export function statusWithNothingLeftSql(orderId: string, allMoneyBack = false): SQL<"shipped" | "delivered" | null> {
+export function statusWithNothingLeftSql(orderId: string, allMoneyBack = false): SQL<"shipped" | "delivered" | "returned" | null> {
   const type = qualifiedColumn(orderItems.fulfillmentType);
   const units = (amount: SQL, types: SQL) => sql`coalesce(sum(CASE WHEN ${type} IN (${types}) THEN ${amount} ELSE 0 END), 0)`;
   const handedOver = qualifiedColumn(orderItems.fulfilledQuantity);
   const ship = sql`'ship'`;
   const counter = sql`'pickup', 'service'`;
-  return sql<"shipped" | "delivered" | null>`(SELECT CASE
+  return sql<"shipped" | "delivered" | "returned" | null>`(SELECT CASE
     WHEN ${units(unitsLeftSql(allMoneyBack), ship)} > 0 THEN NULL
+    WHEN coalesce(sum(${handedOver}), 0) > 0 AND coalesce(sum(${unitsOutSql()}), 0) <= 0 AND ${units(unitsLeftSql(allMoneyBack), counter)} <= 0 THEN 'returned'
     WHEN ${units(handedOver, ship)} > 0 THEN 'shipped'
     WHEN ${units(qualifiedColumn(orderItems.quantity), ship)} > 0 OR ${units(unitsLeftSql(allMoneyBack), counter)} > 0 THEN NULL
     WHEN ${units(handedOver, counter)} > 0 THEN 'delivered' END
