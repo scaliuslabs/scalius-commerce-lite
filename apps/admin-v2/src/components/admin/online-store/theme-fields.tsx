@@ -26,7 +26,7 @@ import { Input } from "~/components/ui/input";
 import { SearchableSelect } from "~/components/ui/searchable-select";
 import { Switch } from "~/components/ui/switch";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "~/components/ui/tabs";
-import { useServerFieldError } from "~/components/admin/shared/SaveBar";
+import { useFieldProblem } from "~/components/admin/shared/SaveBar";
 import { formatNumber, useMessages } from "~/i18n";
 import { onlineStoreMessages } from "~/i18n/online-store";
 import { themeSettingMessages } from "~/i18n/theme-settings";
@@ -99,7 +99,7 @@ function ColorField({
   const [left, setLeft] = useState(false);
   // What a merchant left half typed, said aloud once the field shows the kept colour again.
   const [discarded, setDiscarded] = useState<string | null>(null);
-  const server = useServerFieldError(id);
+  const server = useFieldProblem(id);
   const asked = useThemeReveal() !== null;
   const errors = [
     server.error ?? (!valid && (left || server.revealed || asked) ? t("colorInvalid") : undefined),

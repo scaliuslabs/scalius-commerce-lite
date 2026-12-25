@@ -49,6 +49,21 @@ export function isShipmentClaimHeld(snapshot: ShipmentClaimSnapshot): boolean {
     return Boolean(snapshot.shipmentClaimId) && toUnixSeconds(snapshot.shipmentClaimExpiresAt) === null;
 }
 
+/**
+ * When a booking running right now gives up its lease (unix seconds), or
+ * null: none is running (no claim, a lease run out, or a claim held for staff
+ * to check). For writers that only must not cross a running booking.
+ */
+export function courierBookedUntil(snapshot: ShipmentClaimSnapshot, nowSeconds = Math.floor(Date.now() / 1000)): number | null {
+    const expiresAt = snapshot.shipmentClaimId ? toUnixSeconds(snapshot.shipmentClaimExpiresAt) : null;
+    return expiresAt !== null && expiresAt > nowSeconds ? expiresAt : null;
+}
+
+/** The SQL form of `courierBookedUntil(order) !== null` for an order row. */
+export function bookingNowCondition(): SQL {
+    return sql`(${orders.shipmentClaimId} IS NOT NULL AND ${orders.shipmentClaimExpiresAt} IS NOT NULL AND ${orders.shipmentClaimExpiresAt} > unixepoch())`;
+}
+
 /** Shipment row states that prove an attempt left nothing booked. */
 const RELEASED_SHIPMENT_STATUSES = new Set(["failed", "cancelled"]);
 

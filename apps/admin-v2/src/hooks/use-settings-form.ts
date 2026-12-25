@@ -31,15 +31,9 @@ interface UseSettingsFormOptions<T extends object, SaveResult, R extends Setting
   successMessage?: string;
   errorMessage?: string;
   invalidateQueryKeys?: readonly (readonly unknown[])[];
-  /** Inside a page save bar: false blocks saving (the card shows why). */
-  isValid?: (values: T) => boolean;
-  /**
-   * Inside a page save bar: what blocks saving when no field on screen shows
-   * it (a default that no longer fits). Save lists each in the banner and
-   * moves to its `target`. Any problem blocks saving, like `isValid`.
-   */
+  /** What to fix before Save, each with its words and its control (`SaveBarEntry.problems`). */
   problems?: (values: T) => SaveProblem[];
-  /** Inside a page save bar: false blocks saving for this role. */
+  /** False: this person may not save it. */
   canEdit?: boolean;
   /** Names this card in the page's "couldn't save" banner. */
   label?: string;
@@ -90,7 +84,6 @@ export function useSettingsForm<
   successMessage = translate(saveBarMessages, "saved"),
   errorMessage = translate(saveBarMessages, "notSavedOne"),
   invalidateQueryKeys = [],
-  isValid,
   problems,
   canEdit = true,
   label,
@@ -303,8 +296,9 @@ export function useSettingsForm<
   inSaveBarRef.current = useSaveBar({
     dirty: isDirty,
     saving: mutation.isPending,
-    invalid: !canEdit || !hasLoaded || (isValid ? !isValid(values) : false),
-    problems: canEdit && hasLoaded && problems ? problems(values) : undefined,
+    locked: !canEdit,
+    // Kept edits whose document could not be read again: nothing says what they would overwrite.
+    problems: hasLoaded ? problems?.(values) : [{ message: translate(saveBarMessages, "reloadFirst") }],
     label,
     fields,
     save: () => mutation.mutateAsync(values).then(({ result }) => result),

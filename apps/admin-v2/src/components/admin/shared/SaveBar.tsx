@@ -82,11 +82,31 @@ export class SaveConflict extends SaveNotCompleted {
   }
 }
 
-/** A reason an entry can't be saved yet, and the control that fixes it. */
+/**
+ * The form's own check refused the save and marked its fields: Save names
+ * each of them, as for `problems`, instead of saying that something failed.
+ */
+export class SaveNeedsFixes extends SaveNotCompleted {}
+
+/**
+ * A reason an entry can't be saved yet, in words, and the control that fixes
+ * it. An entry can't refuse a save without one: there is no bare "invalid".
+ */
 export interface SaveProblem {
   message: string;
-  /** The DOM id of the control to fix it in. */
+  /**
+   * The DOM id of the control to fix it in: a `SettingsField` or
+   * `SettingsCheckbox` with that id shows the message. For a problem several
+   * controls share (from and to), the id of the text they all point to.
+   */
   target?: string;
+  /** Names the field for when its control is not on this screen (another dialog edits the same document). */
+  where?: string;
+}
+
+/** The problems that hold, from what is wrong at each control (its DOM id); a control with nothing wrong is left out. */
+export function problemsAt(controls: Record<string, string | null | undefined | false>): SaveProblem[] {
+  return Object.entries(controls).flatMap(([target, message]) => (message ? [{ target, message }] : []));
 }
 
 /** One editable card (or dialog form) registered with a save scope. */
@@ -95,13 +115,19 @@ export interface SaveBarEntry {
   /** Protect retained edits even when permission revocation hides the save controls. Defaults to dirty. */
   navigationDirty?: boolean;
   saving?: boolean;
-  /** Dirty but not savable yet (inline validation, fail-closed lock, role). */
-  invalid?: boolean;
   /**
-   * Why it is invalid when no field on screen is marked for it (a choice
-   * that no longer fits, a list that needs one item). Pressing Save lists
-   * each one in the banner; one with a `target` (a control's DOM id) is a
-   * link that moves focus there. Any problem makes the entry invalid.
+   * This person may not save it (role, a lock): it asks for no save, and edits
+   * made before the permission went still ask before the page is left.
+   */
+  locked?: boolean;
+  /**
+   * A new record that is complete as it opens (a courier under its own name):
+   * a dialog's Save is ready before the first edit, and closing asks nothing.
+   */
+  ready?: boolean;
+  /**
+   * Everything to fix before it can be saved. Pressing Save marks each one's
+   * control and lists them all in the banner, each a link to its control.
    */
   problems?: readonly SaveProblem[];
   /** Names the card in the "couldn't save" banner, e.g. "Business details". */
@@ -156,8 +182,15 @@ function saveFailureKind(error: unknown): SaveFailureKind {
 /** One failure kind for a save of several cards: what the merchant must do first. */
 const KIND_PRECEDENCE: readonly SaveFailureKind[] = ["validation", "conflict", "refused", "connection"];
 
+interface SaveProblemLine extends SaveProblem {
+  /** The message as the banner lists it. */
+  line: string;
+}
+
 export interface SaveScopeState {
   dirty: boolean;
+  /** Save has something to do: an edit, or a new record that is complete as it opened. */
+  savable: boolean;
   navigationDirty: boolean;
   busy: boolean;
   invalid: boolean;
@@ -171,10 +204,10 @@ export interface SaveScopeState {
   failure: SaveFailureKind | null;
   /** Save was pressed while fields were invalid; their messages are showing. */
   revealed: boolean;
-  /** The invalid entries' `problems`, one line each, prefixed with the card's label. */
-  problems: Array<{ line: string; target?: string }>;
-  /** The labels of invalid entries that named no problem (their fields are marked, or should be). */
-  invalidCards: Array<string | undefined>;
+  /** What stops a save right now, one line each, prefixed with the card's label. */
+  problems: SaveProblemLine[];
+  /** The same, from the entries as they are at the moment of the call. */
+  readProblems: () => SaveProblemLine[];
   /**
    * Saves every dirty entry; false when any failed (their edits are kept).
    * `all` also saves untouched entries: Save on a new record before any edit,
@@ -221,13 +254,15 @@ interface SaveFailure {
   /** The failure that decides the bar's words (`saveFailureKind`, the first by `KIND_PRECEDENCE`). */
   kind: SaveFailureKind | null;
   attempt: number;
+  /** The last Save was for a record nobody had edited yet: its problems count although it is not dirty. */
+  untouched: boolean;
   /**
    * Inline validation shows once a field is left (blur). Pressing Save with
    * invalid fields reveals every field's message at once; this counts presses.
    */
   reveal: number;
 }
-const NO_FAILURE: SaveFailure = { errors: [], focus: {}, fieldErrors: {}, conflicts: [], kind: null, attempt: 0, reveal: 0 };
+const NO_FAILURE: SaveFailure = { errors: [], focus: {}, fieldErrors: {}, conflicts: [], kind: null, attempt: 0, untouched: false, reveal: 0 };
 /** Kept apart from the registry so a failed save re-renders only the banner and marked fields. */
 const SaveErrorsContext = createContext<SaveFailure & {
   clearField: (id: string) => void;
@@ -237,6 +272,8 @@ const SaveErrorsContext = createContext<SaveFailure & {
   clearField: () => {},
   reloadConflicts: async () => {},
 });
+/** Control id → what must be fixed there before Save, from every entry's `problems`. */
+const SaveProblemsContext = createContext<Record<string, string>>({});
 
 /** What went wrong, in words a merchant can act on. */
 function describeSaveError(error: unknown): string {
@@ -258,12 +295,20 @@ function failureKind(failure: SaveFailure): SaveFailureKind | null {
   return failure.errors.length > 0 || Object.keys(failure.fieldErrors).length > 0 || failure.conflicts.length > 0 ? failure.kind : null;
 }
 
-function isInvalid(entry: SaveBarEntry): boolean {
-  return Boolean(entry.invalid) || Boolean(entry.problems?.length);
+function problemKey(problems: readonly SaveProblem[] = []): string {
+  return problems.map((problem) => `${problem.target ?? ""}\u0000${problem.message}`).join("\u0001");
 }
 
-function problemKey(entry: SaveBarEntry): string {
-  return (entry.problems ?? []).map((problem) => `${problem.target ?? ""}\u0000${problem.message}`).join("\u0001");
+const waitsForSave = (entry: SaveBarEntry) => entry.dirty && !entry.locked;
+
+/** What stops the entries a save takes, one line each. */
+function problemLines(entries: Iterable<SaveBarEntry>, all: boolean): SaveProblemLine[] {
+  return [...entries]
+    .filter((entry) => waitsForSave(entry) || (all && !entry.locked))
+    .flatMap((entry) => (entry.problems ?? []).map((problem) => ({
+      ...problem,
+      line: entry.label ? `${entry.label}: ${problem.message}` : problem.message,
+    })));
 }
 
 /** The on-screen control (and its label) that shows an API body path. */
@@ -361,8 +406,9 @@ export function SaveScope({
         previous.dirty !== entry.dirty ||
         (previous.navigationDirty ?? previous.dirty) !== (entry.navigationDirty ?? entry.dirty) ||
         Boolean(previous.saving) !== Boolean(entry.saving) ||
-        Boolean(previous.invalid) !== Boolean(entry.invalid) ||
-        problemKey(previous) !== problemKey(entry)
+        Boolean(previous.locked) !== Boolean(entry.locked) ||
+        Boolean(previous.ready) !== Boolean(entry.ready) ||
+        problemKey(previous.problems) !== problemKey(entry.problems)
       ) {
         rerender();
       }
@@ -373,28 +419,36 @@ export function SaveScope({
   }), []);
 
   const list = [...entries.current.values()];
-  const blocked = list.filter((entry) => entry.dirty && isInvalid(entry));
+  const problems = problemLines(list, failure.untouched);
+  // Fields read theirs apart from the scope, so they draw again only when a problem comes or goes.
+  const targeted = list.flatMap((entry) => entry.problems ?? []).filter((problem) => problem.target !== undefined);
+  const targetedKey = problemKey(targeted);
+  const fieldProblems = useMemo(
+    () => Object.fromEntries([...targeted].reverse().map((problem) => [problem.target!, problem.message])),
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- the problems' content, not the list's identity
+    [targetedKey],
+  );
+  const dirty = list.some(waitsForSave);
   const state: SaveScopeState = {
-    dirty: list.some((entry) => entry.dirty),
+    dirty,
+    savable: dirty || list.some((entry) => entry.ready && !entry.locked),
     navigationDirty: list.some((entry) => entry.navigationDirty ?? entry.dirty),
     busy: saving || list.some((entry) => entry.saving),
-    invalid: blocked.length > 0,
+    invalid: problems.length > 0,
     errors: failure.errors,
     fieldErrors: failure.fieldErrors,
     failed: failure.errors.length > 0 || Object.keys(failure.fieldErrors).length > 0,
     failure: failureKind(failure),
     revealed: failure.reveal > 0,
-    problems: blocked.flatMap((entry) => (entry.problems ?? []).map((problem) => ({
-      line: entry.label ? `${entry.label}: ${problem.message}` : problem.message,
-      ...(problem.target ? { target: problem.target } : {}),
-    }))),
-    invalidCards: blocked.filter((entry) => !entry.problems?.length).map((entry) => entry.label),
+    problems,
+    readProblems: () => problemLines(entries.current.values(), failure.untouched),
     async saveAll(options) {
       const all = options?.all === true;
-      if (list.some((entry) => (all || entry.dirty) && isInvalid(entry))) {
-        // Shopify: Save stays pressable; it shows what to fix instead of saving. This attempt is
-        // about the fields now: what an earlier attempt failed with (a 500, a conflict) no longer speaks.
-        setFailure((previous) => ({ ...NO_FAILURE, attempt: previous.attempt, reveal: previous.reveal + 1 }));
+      // Shopify: Save stays pressable; it shows what to fix instead of saving. This attempt is
+      // about the fields now: what an earlier attempt failed with (a 500, a conflict) no longer speaks.
+      const showFixes = () => setFailure((previous) => ({ ...NO_FAILURE, attempt: previous.attempt, untouched: all, reveal: previous.reveal + 1 }));
+      if (problemLines(list, all).length > 0) {
+        showFixes();
         return false;
       }
       setSaving(true);
@@ -404,14 +458,19 @@ export function SaveScope({
       const conflicts: SaveFailure["conflicts"] = [];
       let kind: SaveFailure["kind"] = null;
       let failed = false;
+      let needsFixes = false;
       try {
         // Cards are separate documents: save each, keep the edits of any that fail.
         for (const entry of [...entries.current.values()]) {
-          if (!entry.dirty && !all) continue;
+          if (entry.locked || (!entry.dirty && !all)) continue;
           try {
             await entry.save();
           } catch (error) {
             failed = true;
+            if (error instanceof SaveNeedsFixes) {
+              needsFixes = true;
+              continue;
+            }
             const lines = readFailure(entry, error, fieldErrors);
             errors.push(...lines);
             if (error instanceof SaveNotCompleted) {
@@ -428,14 +487,19 @@ export function SaveScope({
       } finally {
         setSaving(false);
       }
+      if (needsFixes && errors.length === 0 && Object.keys(fieldErrors).length === 0) {
+        showFixes();
+        return false;
+      }
       setFailure((previous) => ({
+        untouched: all,
         errors,
         focus,
         fieldErrors,
         conflicts,
         kind,
         attempt: previous.attempt + 1,
-        reveal: failed ? previous.reveal : 0,
+        reveal: !failed ? 0 : needsFixes ? previous.reveal + 1 : previous.reveal,
       }));
       if (!failed) {
         toast.success(savedMessage ?? t("saved"));
@@ -445,7 +509,7 @@ export function SaveScope({
     },
     discardAll() {
       for (const entry of entries.current.values()) {
-        if (entry.dirty) entry.discard();
+        if (waitsForSave(entry)) entry.discard();
       }
       setFailure((previous) => ({ ...NO_FAILURE, attempt: previous.attempt }));
       for (const listener of draftListeners.current) listener.discarded();
@@ -456,34 +520,39 @@ export function SaveScope({
   return (
     <SaveBarContext.Provider value={registry}>
       <SaveErrorsContext.Provider value={errorsValue}>
-        <SaveStateContext.Provider value={state}>
-          <SaveScopeDraftContext.Provider value={draftSlot}>
-            <DraftOfferContext.Provider value={draftOffer}>
-              {children}
-              {render(state)}
-            </DraftOfferContext.Provider>
-          </SaveScopeDraftContext.Provider>
-        </SaveStateContext.Provider>
+        <SaveProblemsContext.Provider value={fieldProblems}>
+          <SaveStateContext.Provider value={state}>
+            <SaveScopeDraftContext.Provider value={draftSlot}>
+              <DraftOfferContext.Provider value={draftOffer}>
+                {children}
+                {render(state)}
+              </DraftOfferContext.Provider>
+            </SaveScopeDraftContext.Provider>
+          </SaveStateContext.Provider>
+        </SaveProblemsContext.Provider>
       </SaveErrorsContext.Provider>
     </SaveBarContext.Provider>
   );
 }
 
 /**
- * The last save's verdict on one control, and a way to clear it once the
- * merchant edits it. `SettingsField` does this for its `id`.
+ * What is wrong with one control: `problem` is what its card says must be
+ * fixed before Save (shown once the field is left, or Save `revealed` it),
+ * `error` the last save's verdict, cleared with `clear` when the merchant
+ * edits it. `SettingsField` does this for its `id`.
  */
-export function useServerFieldError(id: string): { error: string | undefined; clear: () => void; revealed: boolean } {
+export function useFieldProblem(id: string): { problem: string | undefined; error: string | undefined; clear: () => void; revealed: boolean } {
   const { fieldErrors, clearField, reveal } = useContext(SaveErrorsContext);
-  return { error: fieldErrors[id], clear: () => clearField(id), revealed: reveal > 0 };
+  const problem = useContext(SaveProblemsContext)[id];
+  return { problem, error: fieldErrors[id], clear: () => clearField(id), revealed: reveal > 0 };
 }
 
 /** A problem Save revealed: a marked field, or what a card said is wrong. */
 interface RevealedProblem {
   line: string;
   element?: HTMLElement;
-  /** From a card's `problems` (else a marked field, or the card's name). */
-  problem?: boolean;
+  /** From a card's `problems` (else a marked field). */
+  problem?: SaveProblemLine;
 }
 
 /** Brings a control into view below the top bar and puts the cursor there. */
@@ -500,11 +569,18 @@ function invalidControls(container: ParentNode): HTMLElement[] {
     .filter((element) => !element.closest(`[${OWN_SAVE_ATTRIBUTE}]`));
 }
 
+const FOCUSABLE = "input,select,textarea,button,a[href],[tabindex]";
+
 function moveTo(element: HTMLElement | null) {
   if (!element) return;
-  element.scrollIntoView?.({ block: "center" });
-  element.focus({ preventScroll: true });
+  // A group of choices is named by its box: the cursor goes to the first one in it.
+  const control = element.matches(FOCUSABLE) ? element : element.querySelector<HTMLElement>(`:is(${FOCUSABLE}):not([disabled])`) ?? element;
+  control.scrollIntoView?.({ block: "center" });
+  control.focus({ preventScroll: true });
 }
+
+const messageOf = (element: HTMLElement) =>
+  element.closest('[data-slot="field"]')?.querySelector('[data-slot="field-error"]')?.textContent?.trim();
 
 /** "Default method: Choose a method checkout offers.": the field's label and its message. */
 function describeControl(element: HTMLElement, t: (key: "unnamedField") => string): string {
@@ -513,7 +589,7 @@ function describeControl(element: HTMLElement, t: (key: "unnamedField") => strin
     ?? element.getAttribute("aria-label")
     ?? field?.querySelector('[data-slot="field-label"]')?.textContent
     ?? null;
-  const message = field?.querySelector('[data-slot="field-error"]')?.textContent?.trim();
+  const message = messageOf(element);
   const name = label?.trim() || t("unnamedField");
   return message ? `${name}: ${message}` : name;
 }
@@ -570,15 +646,29 @@ export function SaveErrorBanner() {
     // A field the last save marked is already counted.
     const fields = invalidControls(container)
       .filter((element) => !(element.id && element.id in serverMarked.current));
-    const lines: RevealedProblem[] = fields.map((element) => ({ line: describeControl(element, t), element }));
-    for (const problem of current?.problems ?? []) {
+    const problems = current?.readProblems() ?? [];
+    const listed = new Set<SaveProblemLine>();
+    const lines = fields.flatMap((element): RevealedProblem[] => {
+      const notes = element.getAttribute("aria-describedby")?.split(" ") ?? [];
+      const own = problems.find((problem) => problem.target !== undefined && problem.target === element.id);
+      const shared = own ? undefined : problems.find((problem) => problem.target !== undefined && notes.includes(problem.target));
+      if (shared) {
+        if (listed.has(shared)) return [];
+        listed.add(shared);
+        return [{ line: shared.line, problem: shared, element }];
+      }
+      if (own) listed.add(own);
+      const message = messageOf(element);
+      // A form's error names no control: the field that shows its words is it.
+      const said = message && problems.find((problem) => problem.target === undefined && problem.message === message);
+      if (said) listed.add(said);
+      const line = describeControl(element, t);
+      return [{ line: own && !message ? `${line}: ${own.message}` : line, element }];
+    });
+    for (const problem of problems) {
+      if (listed.has(problem)) continue;
       const target = problem.target ? document.getElementById(problem.target) : null;
-      // Its control is marked and already listed with its own message.
-      if (target && fields.includes(target)) continue;
-      lines.push({ line: problem.line, problem: true, ...(target ? { element: target } : {}) });
-    }
-    if (lines.length === 0) {
-      for (const card of current?.invalidCards ?? []) lines.push({ line: card ? t("checkCard", { card }) : t("checkPage") });
+      lines.push({ line: target || !problem.where ? problem.line : `${problem.where}: ${problem.message}`, problem, ...(target ? { element: target } : {}) });
     }
     const unique = lines.filter((line, index) => lines.findIndex((other) => other.line === line.line) === index);
     setRevealed(unique);
@@ -587,8 +677,8 @@ export function SaveErrorBanner() {
     else if (unique.length > 0) requestAnimationFrame(() => moveTo(ref.current));
   }, [reveal, t]);
   // A line goes once it's fixed: its field is no longer marked, its problem gone.
-  const shownRevealed = !scope?.invalid ? [] : revealed.filter((line) => line.problem
-    ? scope.problems.some((problem) => problem.line === line.line)
+  const shownRevealed = revealed.filter((line) => line.problem
+    ? scope?.problems.some((problem) => problem.line === line.problem!.line)
     : line.element
       ? line.element.isConnected && line.element.getAttribute("aria-invalid") === "true"
       : true);
@@ -602,6 +692,8 @@ export function SaveErrorBanner() {
   useEffect(() => {
     if (attempt === seenAttempt.current) return;
     seenAttempt.current = attempt;
+    // The save got past what an earlier Save revealed: a field marked again now has another message.
+    setRevealed([]);
     if (errors.length === 0 && Object.keys(fieldErrors).length === 0) return;
     const container = anchor.current?.closest("[role=dialog]") ?? document;
     const field = invalidControls(container)[0] ?? null;

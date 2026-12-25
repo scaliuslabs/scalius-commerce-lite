@@ -10,7 +10,7 @@ import type { Readiness } from "@scalius/shared/readiness";
 import { paymentMethodFits } from "@scalius/shared/fulfilment";
 import { storeMethods } from "@/lib/checkout/what-can-pay";
 
-export interface GatewayConfig {
+interface GatewayConfig {
   /** A registered gateway id or "cod". */
   id: string;
   name: string;

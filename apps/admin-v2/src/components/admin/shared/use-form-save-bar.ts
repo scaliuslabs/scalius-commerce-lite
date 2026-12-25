@@ -2,8 +2,9 @@ import * as React from "react";
 import type { FieldErrors, FieldValues, Path, PathValue, UseFormReturn } from "react-hook-form";
 import { translate } from "~/i18n";
 import { resourceMessages } from "~/i18n/resource";
+import { fieldErrorMessages } from "~/i18n/save-bar";
 import { sameFormValue } from "~/lib/form-values";
-import { SaveNotCompleted, useSaveBar, useSaveScope } from "./SaveBar";
+import { SaveNeedsFixes, SaveNotCompleted, useSaveBar, useSaveScope, type SaveProblem } from "./SaveBar";
 
 export { SaveNotCompleted };
 
@@ -49,6 +50,27 @@ export function rebaseForm<T extends FieldValues, C, R extends FieldValues>(
     // Marks the edits dirty again (reset cleared the list) and puts saved values in place.
     if (!sameFormValue(next, current[key]) || !sameFormValue(next, saved[key])) form.setValue(key, next, { shouldDirty: true });
   }
+}
+
+/**
+ * Every message in a form's errors, rows and nested fields included: a value
+ * that is refused where no control shows it (a row in a closed section) is
+ * still said, and one without words gets the general ones.
+ */
+export function formProblems(errors: FieldErrors | undefined): SaveProblem[] {
+  const problems: SaveProblem[] = [];
+  const read = (node: unknown) => {
+    if (!node || typeof node !== "object") return;
+    const { type, message } = node as { type?: unknown; message?: unknown };
+    if (typeof type === "string" || typeof message === "string") {
+      problems.push({ message: typeof message === "string" && message ? message : translate(fieldErrorMessages, "invalid") });
+      return;
+    }
+    // A field's own element is no error.
+    for (const [key, value] of Object.entries(node)) if (key !== "ref") read(value);
+  };
+  read(errors);
+  return problems;
 }
 
 /**
@@ -109,13 +131,14 @@ export function useFormSaveBar<T extends FieldValues, R extends FieldValues>({
   const latestLocked = React.useRef(locked);
   latestLocked.current = locked;
   useSaveBar({
-    dirty: isDirty && !locked,
-    navigationDirty: isDirty,
+    dirty: isDirty,
+    locked,
     saving,
-    invalid: locked || Object.keys(errors).length > 0,
+    problems: formProblems(errors),
     save: () =>
       new Promise<void>((resolve, reject) => {
         if (latestLocked.current) { reject(new SaveNotCompleted(translate(resourceMessages, "readOnly")).as("refused")); return; }
+        let refused = false;
         form
           .handleSubmit(
             async (values) => {
@@ -125,9 +148,10 @@ export function useFormSaveBar<T extends FieldValues, R extends FieldValues>({
               rebaseForm(form, sent, { ...sent, ...savedValues?.(result) });
               resolve();
             },
-            () => reject(new SaveNotCompleted(translate(resourceMessages, "fixFields"))),
+            () => { refused = true; },
           )()
-          .catch(reject);
+          // Once the form has marked its fields: Save names them.
+          .then(() => { if (refused) reject(new SaveNeedsFixes()); }, reject);
       }),
     discard: () => form.reset(),
     reload,

@@ -60,6 +60,7 @@ import { SettingsLoadFailure } from "./SettingsLoadFailure";
 import { Field } from "~/components/ui/field";
 import { SENDING_DIALOG } from "./sending-dialogs";
 import { useCommand } from "~/lib/use-command";
+import { problemsAt } from "~/components/admin/shared/SaveBar";
 
 const JSON_HEADERS = { "Content-Type": "application/json" };
 
@@ -254,6 +255,11 @@ export function NotificationTemplateEditor({ event, locale }: { event: Templated
     ...inLanguage,
     select: ({ language, store, locale: shown, defaultLocale, locales }) => ({ language, store, shown, defaultLocale, locales }),
   });
+  const describe = (problem: Problem | null) =>
+    !problem ? null
+      : problem.key === "tooLong" ? t("tooLong", { max: problem.max })
+      : problem.key === "unknownVariables" ? t("unknownVariables", { names: problem.names })
+      : t("required");
   const { values, setValues, isLoadError, refetch } = useSettingsForm<{ templates: NotificationTemplates }>({
     label: events(event),
     queryKey: inLanguage.queryKey,
@@ -273,11 +279,11 @@ export function NotificationTemplateEditor({ event, locale }: { event: Templated
     defaultValues: {} as { templates: NotificationTemplates },
     errorMessage: common("saveFailed"),
     canEdit,
-    isValid: (draft) =>
-      Boolean(draft.templates)
-      && !templateProblem(draft.templates.email[event].subject, TEMPLATE_LIMITS.subject, event)
-      && !templateProblem(draft.templates.email[event].body, TEMPLATE_LIMITS.emailBody, event)
-      && !templateProblem(draft.templates.sms[event].body, TEMPLATE_LIMITS.smsBody, event),
+    problems: ({ templates }) => !templates ? [] : problemsAt({
+      "template-email-subject": describe(templateProblem(templates.email[event].subject, TEMPLATE_LIMITS.subject, event)),
+      "template-email-body": describe(templateProblem(templates.email[event].body, TEMPLATE_LIMITS.emailBody, event)),
+      "template-sms-body": describe(templateProblem(templates.sms[event].body, TEMPLATE_LIMITS.smsBody, event)),
+    }),
     fields: { "email.subject": "template-email-subject", "email.body": "template-email-body", "sms.body": "template-sms-body" },
   });
 
@@ -305,11 +311,6 @@ export function NotificationTemplateEditor({ event, locale }: { event: Templated
     emailBody: templateProblem(email.body, TEMPLATE_LIMITS.emailBody, event),
     smsBody: templateProblem(sms.body, TEMPLATE_LIMITS.smsBody, event),
   };
-  const describe = (problem: Problem | null) =>
-    !problem ? null
-      : problem.key === "tooLong" ? t("tooLong", { max: problem.max })
-      : problem.key === "unknownVariables" ? t("unknownVariables", { names: problem.names })
-      : t("required");
 
   const setEmail = (patch: Partial<EmailTemplate>) => {
     setEmailTestError(null);
@@ -387,7 +388,6 @@ export function NotificationTemplateEditor({ event, locale }: { event: Templated
           id="template-email-subject"
           label={t("subject")}
           help={t("subjectRule")}
-          error={describe(problems.subject)}
         >
           <Input
             id="template-email-subject"
@@ -402,7 +402,6 @@ export function NotificationTemplateEditor({ event, locale }: { event: Templated
           id="template-email-body"
           label={t("message")}
           help={t("lineRule")}
-          error={describe(problems.emailBody)}
         >
           <Textarea
             id="template-email-body"
@@ -476,7 +475,6 @@ export function NotificationTemplateEditor({ event, locale }: { event: Templated
           id="template-sms-body"
           label={t("message")}
           help={t("lineRule")}
-          error={describe(problems.smsBody)}
         >
           <Textarea
             id="template-sms-body"

@@ -18,8 +18,9 @@ export interface PaymentContext {
   copy: CheckoutLanguageData;
   orderId: string;
   totalAmount: number;
+  /** What the button asks for now; a payment starts only for this amount. */
   advanceAmount: number;
-  currencySymbol: string;
+  currency: string;
   /** What this payment is, as the quote or the order said it. */
   paymentType?: OrderDue["type"];
   depositAmount?: number;

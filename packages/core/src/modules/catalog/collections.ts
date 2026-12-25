@@ -586,13 +586,12 @@ export function planCollectionProducts(
                 if (resolved) specificProductsById.set(prod.id, resolved);
             }
 
-            // Every member of a category's window has one `product` fact row
-            // (the fact statement reads the window's ids), shown or not.
+            // Every member of a category's window has one fact row (the fact
+            // statement reads the window's ids), shown or not.
             const windowIdsByCategoryId = new Map<string, string[]>();
             const categoryProductsByCategoryId = new Map<string, ResolvedProduct[]>();
             categoryProductLimits.forEach(({ categoryId }, index) => {
                 windowIdsByCategoryId.set(categoryId, (results[factSlots[categoryLists[index]!]!] as ProductCardFactRow[])
-                    .filter((fact) => fact.kind === "product")
                     .map((fact) => fact.productId));
                 const resolvedProducts = rowsOf(categoryLists[index]!)
                     .filter((prod) => prod.id && prod.categoryId === categoryId)

@@ -36,6 +36,7 @@ import {
 } from "../../../schemas/responses";
 import { majorMoney } from "@scalius/shared/money-field";
 import { PERMISSIONS } from "@scalius/core/auth/rbac/permissions";
+import { DELIVERY_METHODS_READ } from "@scalius/core/auth/rbac/route-permissions/shared";
 
 // Shipping zones (Shopify's model, MARKETS-DESIGN step 3b): the countries,
 // admin areas, postal-code prefixes and Bangladesh delivery areas each zone
@@ -147,7 +148,7 @@ const listRoute = createRoute({
     path: "/",
     operationId: "dashboard.shipping_methods.list",
     // Admin Settings
-    permission: PERMISSIONS.SETTINGS_SHIPPING_METHODS_VIEW,
+    permission: DELIVERY_METHODS_READ,
     when: "Use when reading delivery zones and each zone's rates with their fees (zones[].rates[].fee), and local pickup.",
     tags: TAGS,
     summary: "List shipping zones (their regions, delivery areas and rates) and local pickup",
@@ -215,12 +216,17 @@ const templateRoute = createRoute({
     request: {
         body: jsonBody(z.object({
             template: z.enum(DELIVERY_ZONE_TEMPLATES as [DeliveryZoneTemplate, ...DeliveryZoneTemplate[]]),
-            language: z.enum(["en", "bn"]).optional().openapi({ description: "The language of the zone names and delivery promises; default the store's default language (English when it is neither)." }),
+            language: z.enum(["en", "bn"]).optional().openapi({ description: "The language of the zone names; default the store's default language (English when it is neither)." }),
             fees: z.object({
                 inside: amount("Enter a charge up to 1,00,000.").optional(),
                 near: amount("Enter a charge up to 1,00,000.").optional(),
                 outside: amount("Enter a charge up to 1,00,000.").optional(),
             }).optional().openapi({ description: "Charges in major units (taka) instead of the template's: inside Dhaka 70, near Dhaka 110, outside Dhaka 130." }),
+            deliveryTimes: z.object({
+                inside: z.string().trim().max(120).optional(),
+                near: z.string().trim().max(120).optional(),
+                outside: z.string().trim().max(120).optional(),
+            }).optional().openapi({ description: "How long delivery takes, in the merchant's words (\"1–2 days\"): buyers read it at checkout and in their messages. Left out, nothing is promised." }),
         })),
     },
     responses: { 204: noContentResponse },
@@ -229,7 +235,7 @@ const templateRoute = createRoute({
 
 app.openapi(templateRoute, async (c) => {
     const db = c.get("db");
-    const { template, language, fees } = c.req.valid("json");
+    const { template, language, fees, deliveryTimes } = c.req.valid("json");
     // Zone and rate names are buyer-facing: the storefront's default language unless asked otherwise.
     const storeLanguage = language ?? await readDefaultStoreLanguage(db);
     await applyDeliveryZoneTemplate(
@@ -238,6 +244,7 @@ app.openapi(templateRoute, async (c) => {
         await readStoreCurrency(db),
         isDeliveryZoneTemplateLanguage(storeLanguage) ? storeLanguage : "en",
         fees,
+        deliveryTimes,
     );
 
     return noContent(c);

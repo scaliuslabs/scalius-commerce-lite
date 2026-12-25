@@ -9,5 +9,5 @@
 export const STOREFRONT_ROUTE_SEGMENTS: ReadonlySet<string> = new Set([
   "404", "500", "account", "agent", "api", "apps", "blog", "brands", "buy", "cart", "categories", "checkout", "collections",
   "compare", "gift-card-balance", "health", "localization", "navigation", "newsletter", "order-success",
-  "pages", "payment-recovery", "products", "search", "theme-preview", "track-order", "ucp", "warranty-claims",
+  "pages", "pay", "products", "search", "theme-preview", "track-order", "ucp", "warranty-claims",
 ]);

@@ -3,6 +3,7 @@ import { categories, products, productVariants } from "@scalius/database/schema"
 import { and, eq, isNull, min, or, sql, type SQL } from "drizzle-orm";
 
 import { publicCategoryConditions } from "../categories";
+import { searchTerms } from "@scalius/shared/search-text";
 import { searchMatch, searchRank } from "../../search";
 import { deps } from "./declare-deps";
 
@@ -14,15 +15,18 @@ const MAX_CATEGORY_SLUG_SEARCH_LENGTH = 160;
 /**
  * Matches products whose published category name (or exact slug) matches the
  * query, so "bags" finds products filed under a "Bags" category even when the
- * product title omits the word.
+ * product title omits the word. On a page in another language (`locale`) its
+ * name there counts too: that name sits in the category's own search text, so
+ * the index finds the few categories to look at.
  */
-export function productCategoryNameMatch(db: Database, query: string): SQL | undefined {
+export function productCategoryNameMatch(db: Database, query: string, locale?: string): SQL | undefined {
   const normalizedSlug = query.trim().toLowerCase();
   const categoryMatch = or(
     searchMatch(db, "categories", query, { column: "name" }),
     normalizedSlug.length <= MAX_CATEGORY_SLUG_SEARCH_LENGTH
       ? eq(categories.slug, normalizedSlug)
       : undefined,
+    locale ? translatedCategoryNameMatch(db, query, locale) : undefined,
   );
   if (!categoryMatch) return undefined;
 
@@ -37,6 +41,15 @@ export function productCategoryNameMatch(db: Database, query: string): SQL | und
   )`;
 }
 
+/** Every word of the query starts a word of the category's name in `locale`. */
+function translatedCategoryNameMatch(db: Database, query: string, locale: string): SQL | undefined {
+  const text = searchMatch(db, "categories", query);
+  return text && sql`(${text} AND EXISTS (
+    SELECT 1 FROM translations AS category_name
+    WHERE category_name.resource_type = 'category' AND category_name.resource_id = ${categories.id} AND category_name.locale = ${locale}
+      AND ${sql.join(searchTerms(query).map((word) => sql`instr(' ' || category_name.search_name, ${` ${word}`}) > 0`), sql` AND `)}
+  ))`;
+}
 
 /**
  * Relevance order for product search (Baymard: title and product-type matches
@@ -45,9 +58,9 @@ export function productCategoryNameMatch(db: Database, query: string): SQL | und
  * title weighted 10x the description (`productSearchRank`, on every
  * provider), then the title.
  */
-export function productSearchRelevanceOrder(db: Database, query: string): SQL[] {
+export function productSearchRelevanceOrder(db: Database, query: string, locale?: string): SQL[] {
   const titleMatch = searchMatch(db, "products", query, { column: "name" });
-  const categoryMatch = productCategoryNameMatch(db, query);
+  const categoryMatch = productCategoryNameMatch(db, query, locale);
   const tier = sql`CASE
     WHEN ${titleMatch ?? sql`0 = 1`} THEN 0
     WHEN ${categoryMatch ?? sql`0 = 1`} THEN 1

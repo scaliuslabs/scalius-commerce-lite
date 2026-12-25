@@ -18,6 +18,8 @@ export interface TimelineLine {
 
 const text = (value: unknown): string | null => (typeof value === "string" && value.trim() ? value.trim() : null);
 const count = (value: unknown): number => (typeof value === "number" && Number.isFinite(value) ? value : 0);
+/** Another order as a line names it: "#1201", or its id when it has no number. */
+const orderNamed = (value: unknown): string => (typeof value === "number" ? `#${value}` : text(value) ?? "");
 
 /** A courier's report staff set aside: what "apply after all" sends back, or null for any other line. */
 export function dismissedCourierReport(event: Pick<OrderTimelineEvent, "kind" | "data">): {
@@ -112,8 +114,31 @@ export function describeTimelineEvent(
           amount: money(count(data.amount)),
           via: orderDetailLabel(t, "netTerms.via.", text(data.via) ?? "other"),
         }),
+        detail: [
+          text(data.reference) ? t("timeline.paymentReference", { reference: text(data.reference)! }) : null,
+          data.alsoPaid ? t("timeline.paymentAlsoOn", { order: orderNamed(data.alsoPaid) }) : null,
+        ].filter(Boolean).join(" · ") || null,
+      };
+    case "payment_shared":
+      return {
+        text: t("timeline.paymentShared", { order: orderNamed(data.alsoPaid), amount: money(count(data.amount)) }),
         detail: text(data.reference) ? t("timeline.paymentReference", { reference: text(data.reference)! }) : null,
       };
+    case "payment_link": {
+      const via = text(data.via);
+      if (text(data.change) === "not_sent") {
+        const reason = text(data.reason);
+        return {
+          text: t("timeline.paymentLinkNotSent"),
+          detail: reason === "turned_off" || reason === "nothing_due" || reason === "held" ? t(`timeline.paymentLinkNotSent.${reason}`) : null,
+        };
+      }
+      return {
+        text: t(text(data.change) === "off" ? "timeline.paymentLinksOff"
+          : via === "email" ? "timeline.paymentLinkEmailed" : via === "sms" ? "timeline.paymentLinkTexted" : "timeline.paymentLinkCopied"),
+        detail: null,
+      };
+    }
     case "pos_sale": {
       // An in-person sale: the counter it was handed over at, and the change given back.
       const named = text(data.locationName);
@@ -149,7 +174,7 @@ export function describeTimelineEvent(
     case "late_payment":
       // Money a provider took or held that the order did not owe: given back automatically, or (failed) for staff to return.
       return {
-        text: t(data.held === true
+        text: t(data.cash === true ? "timeline.lateCash" : data.held === true
           ? text(data.refund) === "failed" ? "timeline.lateHoldUnreleased" : "timeline.lateHold"
           : text(data.refund) === "failed" ? "timeline.latePaymentUnrefunded" : "timeline.latePayment", { amount: money(count(data.amount)) }),
         detail: count(data.heldUntil) > 0 ? t("timeline.lateHoldUntil", { date: formatOrderDate(count(data.heldUntil)) ?? "" }) : null,
@@ -172,7 +197,7 @@ export function describeTimelineEvent(
     }
     case "refund_recorded":
       return {
-        text: t("timeline.refunded", { amount: money(count(data.amount)) }),
+        text: t(data.cancelled === true ? "timeline.refundedAndCancelled" : "timeline.refunded", { amount: money(count(data.amount)) }),
         detail: body ? orderDetailLabel(t, "refund.reason.", body) : null,
       };
     case "return_created":

@@ -18,12 +18,24 @@ export interface PagePartRead {
   part: string;
   read: { method: "GET"; path: string; query: Record<string, string> };
   /** What the API checks for the read beyond its route rule: any one of these. */
-  permissions: readonly PermissionName[];
+  permissions?: readonly PermissionName[];
   /** Whether the page shows the part to a role with these permissions. */
   shown: (hasPermission: (permission: string) => boolean) => boolean;
 }
 
+/** The lists a form's pickers load when opened: whoever opens the form may read them. */
+const PICKERS: ReadonlyArray<{ pages: readonly string[]; file: string; path: string }> = [
+  { pages: ["/admin/orders/new", "/admin/orders/x1/edit", "/admin/customers/new"], file: "components/admin/location/LocationPicker.tsx", path: "/api/v1/admin/settings/delivery-locations" },
+  { pages: ["/admin/orders/new", "/admin/orders/x1/edit"], file: "components/admin/order-form/SummarySection.tsx", path: "/api/v1/admin/settings/shipping-methods" },
+  { pages: ["/admin/orders/new", "/admin/orders/x1/edit"], file: "components/admin/order-form/OrderItemsSection.tsx", path: "/api/v1/admin/orders/catalog-products" },
+  { pages: ["/admin/customers/segments/new"], file: "components/admin/customers/LocationIdsPicker.tsx", path: "/api/v1/admin/settings/delivery-locations" },
+  { pages: ["/admin/collections/new"], file: "components/admin/collection-form/ProductPickerDialog.tsx", path: "/api/v1/admin/collections/product-options" },
+];
+
 export const PAGE_PART_READS: readonly PagePartRead[] = [
+  ...PICKERS.flatMap(({ pages, file, path }) => pages.map((page): PagePartRead => ({
+    page, file, part: "picker", read: { method: "GET", path, query: {} }, shown: () => true,
+  }))),
   // Translate & adapt: one tab per kind of resource, each listed by translations.view or the kind's own view permission.
   ...TRANSLATION_RESOURCE_TYPES.map((type): PagePartRead => ({
     page: "/admin/translations",

@@ -63,7 +63,8 @@ const ORDER_COD_ACTION_STATUSES: Readonly<
   Record<OrderCodAction, readonly OrderStatusValue[]>
 > = {
   // Cash changes hands only at the door: the order must be out for delivery.
-  collected: ["shipped", "delivered"],
+  // An order paid online and completed meanwhile may still have a rider bring it.
+  collected: ["shipped", "delivered", "completed"],
   failed: ["shipped"],
   returned: ["shipped", "delivered"],
 };

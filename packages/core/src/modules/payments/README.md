@@ -234,11 +234,11 @@ each. Built-in Stripe declares only `disputes`.
 - **Turning a gateway off** stops checkout and new charges only:
   refunds, captures, voids, lookups and callbacks need readable credentials
   (`canOperateExistingPayments`).
-- **Invoices**: a provider payment lands on a `net_terms` order while nothing
-  is paid on it (`acceptsProviderPayment`); the landed payment switches the
-  order to the provider in its own batch, a decline changes nothing. An
-  invoice partly paid by recorded payments keeps taking recorded payments;
-  cash on delivery never switches.
+- **Cash, invoices and balances paid online**: opening a session changes only
+  an unfinished checkout. A placed order (cash on delivery, an invoice, a
+  deposit's rest) keeps its method until the money lands; the landing batch
+  switches it to the provider the store opened a payment with. A decline or an
+  abandoned payment changes nothing.
 
 ## Refund records and lines (0172)
 
@@ -269,11 +269,11 @@ count, list and App API read; `overdueOrderCondition` repeats its WHERE and
   for cash on delivery, no COD tracking, no advance deposit, no rider cash
   (`codAmountMinor` 0); it may be marked delivered before it is paid, and
   completes once paid.
-- `recordOrderPayment()` (`recorded-payment.ts`) records money received
-  against an invoice, or against an order paid as it was placed (staff's
-  Mark as paid, a point-of-sale sale: `orders.payment_method` `manual`, no
-  terms, never an invoice): an `order_payments` row with `payment_method`
-  `manual` (`RECORDED_PAYMENT_METHOD`) and the order's new paid amount in one
+- `recordOrderPayment()` (`recorded-payment.ts`) records money received by
+  hand on any open order that owes it: an `order_payments` row with
+  `payment_method` `manual` (`RECORDED_PAYMENT_METHOD`), the order's new paid
+  amount and what else asked for the money (cash record, deposit plan, pay
+  links) in one
   guarded batch, idempotent by the caller's key. An open payment attempt
   (`openPaymentAttemptCondition`: a claim running, or a hosted session the
   buyer could still pay) refuses it (409 `payment_in_progress`) unless the

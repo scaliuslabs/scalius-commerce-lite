@@ -590,7 +590,7 @@ export const BUDGETS: Record<Capacity, Record<string, Budget>> = {
     "order-refund": { d1Calls: 24, d1Statements: 44, externalFetches: 0, rowsWritten: 20, rowsRead: 25, fullScans: 3 },
     "order-refund-gift-card": { d1Calls: 23, d1Statements: 57, externalFetches: 0, rowsWritten: 21, rowsRead: 40, fullScans: 2 },
     "sku-stock-change": { d1Calls: 9, d1Statements: 17, externalFetches: 0, rowsWritten: 6, rowsRead: 14, fullScans: 2 },
-    "cron-idle": { d1Calls: 63, d1Statements: 73, externalFetches: 0, rowsWritten: 96, rowsRead: 7032, fullScans: 15, meanRowsWritten: 0, meanRowsRead: 1.67 },
+    "cron-idle": { d1Calls: 63, d1Statements: 73, externalFetches: 0, rowsWritten: 96, rowsRead: 7032, fullScans: 15, meanRowsWritten: 0, meanRowsRead: 1.69 },
     "cron-nightly": { d1Calls: 29, d1Statements: 344, externalFetches: 0, rowsWritten: 194, rowsRead: 20986, fullScans: 38 },
     "drain-busy": { d1Calls: 9, d1Statements: 24, externalFetches: 0, rowsWritten: 15, rowsRead: 632, fullScans: 15 },
     "drain-idle-pages": { d1Calls: 77, d1Statements: 89, externalFetches: 0, rowsWritten: 126, rowsRead: 7632, fullScans: 15 },
@@ -644,10 +644,12 @@ export const BUYER_ORDER_READ_BUDGETS = {
  * two when the order has one (its lines, for a split kit item's shared message).
  * Both orders read the buyer's reviews as two indexed statements of one batch (2026-12-25): +1 statement, no call.
  * An app's runs are counted on the rate limiter, not in the database (2026-12-25): 2 calls less a run.
+ * The order is cash on delivery: each read that offers a payment takes two more (2026-12-25, pay
+ * links) for the store's online methods, since a placed cash order may be paid online too.
  */
 export const BUYER_ORDER_KIT_APP_READ_BUDGETS = {
-  receiptKitApp: { d1Calls: 21, d1Statements: 24 },
+  receiptKitApp: { d1Calls: 23, d1Statements: 26 },
   receiptKitAppPoll: { d1Calls: 21, d1Statements: 24 },
-  receiptKitAppRetryPoll: { d1Calls: 21, d1Statements: 24 },
-  accountKitApp: { d1Calls: 17, d1Statements: 25 },
+  receiptKitAppRetryPoll: { d1Calls: 23, d1Statements: 26 },
+  accountKitApp: { d1Calls: 19, d1Statements: 27 },
 } as const;

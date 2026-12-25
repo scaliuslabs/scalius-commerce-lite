@@ -11,7 +11,7 @@ import {
 } from "node:sqlite";
 import { drizzle } from "drizzle-orm/d1";
 
-import { sqliteDatabaseError } from "../errors";
+import { refuseNulValues, sqliteDatabaseError } from "../errors";
 import { observeD1Prepare } from "../read-observer";
 import * as schema from "../schema";
 import { createTursoDatabase } from "../turso-adapter";
@@ -232,7 +232,10 @@ function statement(
   return {
     query,
     values,
-    bind: (...next) => statement(sqlite, query, sqliteValues(next), hooks),
+    bind: (...next) => {
+      refuseNulValues(next, "d1");
+      return statement(sqlite, query, sqliteValues(next), hooks);
+    },
     all: () => d1Errors(() => execute(sqlite, query, values, hooks)),
     run: () => d1Errors(() => execute(sqlite, query, values, hooks)),
     raw: () => d1Errors(() => {

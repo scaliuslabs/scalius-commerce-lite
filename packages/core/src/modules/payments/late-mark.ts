@@ -5,8 +5,10 @@
 import { eq, inArray, sql, type SQL } from "drizzle-orm";
 import type { Database } from "@scalius/database/client";
 import { orderPayments, paymentDisputes, paymentSessionAttempts, PaymentRecordStatus, refundAttempts, webhookEvents } from "@scalius/database/schema";
-import { ACTIVE_REFUND_ATTEMPT_STATUSES } from "../order-kernel";
+import { ACTIVE_REFUND_ATTEMPT_STATUSES, setAsideMarkSql, setAsideRowSql } from "../order-kernel";
 import { qualifiedColumn } from "../../utils/qualified-column";
+
+export { setAsideRowSql };
 
 const LATE_PAYMENT_METADATA_KEY = "latePayment";
 
@@ -83,15 +85,18 @@ export async function lateMoneyOnItsWay(
   const id = qualifiedColumn(orderPayments.id);
   const rows = await db.select({
     id: orderPayments.id,
+    status: orderPayments.status,
     event: sql<number>`EXISTS (SELECT 1 FROM ${webhookEvents} WHERE ${qualifiedColumn(webhookEvents.orderId)} = ${orderId}
       AND ${qualifiedColumn(webhookEvents.status)} IN ('processing', 'retrying')
       AND json_extract(${qualifiedColumn(webhookEvents.payload)}, '$.event.providerRef') = ${qualifiedColumn(orderPayments.providerRef)})`,
     sent: sql<number>`(EXISTS (SELECT 1 FROM ${refundAttempts} WHERE ${qualifiedColumn(refundAttempts.sourcePaymentId)} = ${id}
         AND ${inArray(qualifiedColumn(refundAttempts.status), [...ACTIVE_REFUND_ATTEMPT_STATUSES])})
       OR (${qualifiedColumn(orderPayments.status)} = ${PaymentRecordStatus.AUTHORIZED} AND EXISTS (SELECT 1 FROM ${paymentSessionAttempts}
-        WHERE ${qualifiedColumn(paymentSessionAttempts.attemptKey)} = 'void:' || ${id} AND ${qualifiedColumn(paymentSessionAttempts.status)} IN ('uncertain', 'pending'))))`,
+        WHERE ${qualifiedColumn(paymentSessionAttempts.attemptKey)} = 'void:' || ${id} AND ${qualifiedColumn(paymentSessionAttempts.status)} = 'pending')))`,
   }).from(orderPayments).where(eq(orderPayments.orderId, orderId)).all();
-  return new Set(rows.filter((row) => marked.has(row.id) && (Number(row.sent) === 1 || (Number(row.event) === 1 && marked.get(row.id)!.sending === true))).map((row) => row.id));
+  // A hold the store releases itself is the payment drain's until it is gone or staff's (`releaseDueHolds`), event or none.
+  const sending = (row: (typeof rows)[number]) => marked.get(row.id)!.sending === true && (Number(row.event) === 1 || row.status === PaymentRecordStatus.AUTHORIZED);
+  return new Set(rows.filter((row) => marked.has(row.id) && (Number(row.sent) === 1 || sending(row))).map((row) => row.id));
 }
 
 /** Nothing sends the late payment back any more, and its provider may still do it: staff refund it, or return it by hand and say so. */
@@ -151,22 +156,10 @@ export function setAsideRowIds(payments: ReadonlyArray<{ id: string; paymentType
   return aside;
 }
 
-const asideMark = (metadata: SQL) => sql`coalesce(json_extract(${metadata}, '$.latePayment.counts'), '') = 'no'`;
-
-/**
- * The `order_payments` row of the statement is set aside: a charge marked so,
- * or a refund of one. The row must be named by its table's own name.
- */
-export function setAsideRowSql(): SQL {
-  return sql`((${qualifiedColumn(orderPayments.paymentType)} <> 'refund' AND ${asideMark(qualifiedColumn(orderPayments.metadata))})
-    OR (${qualifiedColumn(orderPayments.paymentType)} = 'refund' AND EXISTS (SELECT 1 FROM ${orderPayments} AS aside_source
-      WHERE aside_source.id = json_extract(${qualifiedColumn(orderPayments.metadata)}, '$.sourcePaymentId') AND ${asideMark(sql`aside_source.metadata`)})))`;
-}
-
 /** The payment a dispute row names is set aside: what a bank took of it is not the order's loss. */
 export function disputeOfSetAsideSql(): SQL {
   return sql`EXISTS (SELECT 1 FROM ${orderPayments} AS aside_paid
-    WHERE aside_paid.id = ${qualifiedColumn(paymentDisputes.paymentId)} AND ${asideMark(sql`aside_paid.metadata`)})`;
+    WHERE aside_paid.id = ${qualifiedColumn(paymentDisputes.paymentId)} AND ${setAsideMarkSql(sql`aside_paid.metadata`)})`;
 }
 
 /**
@@ -190,11 +183,17 @@ export function lateReturnDueSql(paymentId: SQL): SQL {
     WHERE late_due.id = ${paymentId} AND json_extract(late_due.metadata, '$.latePayment.refund') IN ('manual', 'retry'))`;
 }
 
+/** The payment row (its columns) is a hold its provider still keeps: until it said, or as long as card networks allow. */
+export function heldNowSql(row: { status: unknown; metadata: unknown; createdAt: unknown }): SQL {
+  return sql`(${row.status} = ${PaymentRecordStatus.AUTHORIZED}
+    AND coalesce(CAST(json_extract(${row.metadata}, '$.heldUntil') AS INTEGER), ${row.createdAt} + ${HOLD_MAX_DAYS * 86_400}) > unixepoch())`;
+}
+
 /**
  * An order (its id column) holds money that came late and has not gone back:
  * a payment marked `refund` with less of it refunded or withdrawn by a bank
- * than came in, or a hold marked so that nothing is releasing and its provider
- * still keeps (until it said, or as long as card networks allow). Reads the
+ * than came in, or a hold marked so that its provider still keeps and that is
+ * not being released, or that is left to staff. Reads the
  * order's own rows only; the marked ones have a partial index
  * (`order_payments_late_refund_idx`, 0220).
  */
@@ -208,10 +207,10 @@ export function lateMoneyToReturnSql(orderId: SQL): SQL {
               WHERE ${refundAttempts.sourcePaymentId} = late.id AND ${refundAttempts.status} = 'refunded'), 0)
             + coalesce((SELECT sum(${paymentDisputes.countedMinor}) FROM ${paymentDisputes}
               WHERE ${paymentDisputes.paymentId} = late.id AND ${paymentDisputes.funds} = 'withdrawn'), 0))
-        OR (late.status = ${PaymentRecordStatus.AUTHORIZED}
-          AND coalesce(CAST(json_extract(late.metadata, '$.heldUntil') AS INTEGER), late.created_at + ${HOLD_MAX_DAYS * 86_400}) > unixepoch()
+        OR (${heldNowSql({ status: sql`late.status`, metadata: sql`late.metadata`, createdAt: sql`late.created_at` })}
           AND NOT EXISTS (SELECT 1 FROM ${paymentSessionAttempts}
-            WHERE ${paymentSessionAttempts.attemptKey} = 'void:' || late.id AND ${paymentSessionAttempts.status} IN ('uncertain', 'pending'))))
+            WHERE ${paymentSessionAttempts.attemptKey} = 'void:' || late.id AND (${paymentSessionAttempts.status} = 'pending'
+              OR (${paymentSessionAttempts.status} = 'uncertain' AND json_extract(late.metadata, '$.latePayment.sending') IS NOT NULL)))))
   )`;
 }
 

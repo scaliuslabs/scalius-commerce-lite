@@ -94,6 +94,11 @@ export function isGuestRecord(customer: SavedCustomer): boolean {
   return customer.kind === "guest";
 }
 
+/** Who to call the customer: a guest record's stored name may be an earlier buyer's, so its latest order's is used. */
+export function savedCustomerName(customer: SavedCustomer): string {
+  return ((isGuestRecord(customer) ? customer.latestOrderName : null) ?? customer.name).trim();
+}
+
 export interface CustomerFormFields {
   customerName: string;
   customerEmail: string | null;
