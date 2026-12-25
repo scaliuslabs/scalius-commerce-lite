@@ -9,9 +9,7 @@ import {
     deliveryProviders,
     paymentSessionAttempts,
     orderPayments,
-    refundAttempts,
     orderRefunds,
-    PaymentRecordStatus,
     codTracking,
     CodStatus,
     promotionCodes,
@@ -21,6 +19,7 @@ import {
     PaymentStatus,
     FulfillmentStatus,
     ShipmentStatus,
+    webhookEvents,
 } from "@scalius/database/schema";
 import { and, asc, sql, desc, eq, inArray, notInArray, type SQL, type SQLWrapper } from "drizzle-orm";
 import { BULK_MATCHING_SLICE, matchingSliceCondition, nextMatchingCursor } from "../../../utils/bulk-matching";
@@ -54,11 +53,14 @@ import {
   type RefundAttemptVisibilityRow,
   resolveActiveRefundOperationsForOrders,
   selectActiveRefundAttemptRowsForOrders,
+  lateMoneyToReturnSql,
+  setAsideHeldSql,
 } from "../../payments";
 import { activePaymentSessionAttemptExistsCondition, noActiveRefundAttemptForOrderColumnCondition, noActiveShipmentClaimCondition, refundsNeedingStaffOrderIds } from "../../order-kernel";
 import {
     onlinePaymentMethod,
     paymentRecoveryLifecycleCondition,
+    unappliedPaymentEventCondition,
     orderListFactsSelection,
     type OrderListFactsRow,
     type OrderListPaymentAttemptRow,
@@ -129,12 +131,17 @@ function paymentRecoveryFilterCondition(filter: OrderPaymentRecoveryFilter) {
     const activeAttempt = activePaymentSessionAttemptExistsCondition(orderIdSql);
     const staleOrFailedAttempt = staleOrFailedPaymentSessionAttemptExistsCondition(orderIdSql);
     const hostedMethod = onlinePaymentMethod(orders.paymentMethod);
+    // As the row's own summary says it (buildPaymentRecoverySummary): money the store could not apply counts on any
+    // order, one paid in cash or closed included.
     const needsAttention = sql`(
-        ${hostedMethod}
-        AND ${paymentRecoveryLifecycleCondition()} > 0
-        AND (
-          ${orders.paymentStatus} = ${PaymentStatus.FAILED}
-          OR ${staleOrFailedAttempt}
+        ${orders.id} IN (SELECT ${webhookEvents.orderId} FROM ${webhookEvents} WHERE ${unappliedPaymentEventCondition()})
+        OR (
+          ${hostedMethod}
+          AND ${paymentRecoveryLifecycleCondition()} > 0
+          AND (
+            ${orders.paymentStatus} = ${PaymentStatus.FAILED}
+            OR ${staleOrFailedAttempt}
+          )
         )
     )`;
     const awaitingPayment = sql`(
@@ -252,41 +259,31 @@ function openCustomerRequestExists(db: Database): SQL {
 
 /**
  * The store holds money on an order that should not keep it, and nothing is
- * already sending it back: what it holds (paid, net of refunds, less what
- * banks withdrew in disputes and kept) is above zero; no refund on the order
- * is in flight (an automatic late-payment refund the provider has not
- * answered yet is money already on its way: one that ends failed brings the
- * order back); and either the order is cancelled (whatever way the money came
- * back, a dispute won after the cancel included) or a late payment its
- * provider could not refund automatically (late-payment.ts marks it: `manual`
- * when the provider has no refund, `retry` when the failure may heal) has
- * less of it gone back than came in: a part returned keeps the order here
- * until all of it is, and money a bank took back leaves nothing to return;
- * or, whatever its status, its latest refund ended without all its money
- * going back and staff have not kept it since (`failedRefundOwedSql`).
+ * already sending it back: no refund on the order is in flight (money the
+ * provider has not answered yet is on its way: one that ends failed brings
+ * the order back), and one of
+ * - the order is cancelled and still holds money (paid, net of refunds, less
+ *   what banks withdrew in disputes and kept), whatever way it came back, a
+ *   dispute won after the cancel included;
+ * - its latest refund ended without all its money going back, the store holds
+ *   some, and staff have not kept it since (`failedRefundOwedSql`);
+ * - a payment that came late has not gone back in full, or a hold the order
+ *   could not take is still held (`lateMoneyToReturnSql`), whatever the order
+ *   is and whether or not that money counts as paid on it.
  */
 function moneyToReturnCondition(db: Database): SQL {
+    const orderId = qualifiedColumn(orders.id);
     return sql`${ordersAmong(db, moneyToReturnCandidateIds())}
-        AND ${orders.paidAmountMinor} - ${orders.disputedMinor} > 0
         AND ${noActiveRefundAttemptForOrderColumnCondition()}
-        AND (${orders.status} = ${OrderStatus.CANCELLED} OR ${failedRefundOwedSql(qualifiedColumn(orders.id))} > 0 OR EXISTS (
-        SELECT 1 FROM ${orderPayments} AS late
-        WHERE late.order_id = ${qualifiedColumn(orders.id)}
-          AND late.payment_type <> 'refund'
-          AND late.status = ${PaymentRecordStatus.SUCCEEDED}
-          AND json_extract(late.metadata, '$.latePayment.refund') IN ('manual', 'retry')
-          AND coalesce((
-            SELECT sum(${refundAttempts.amountMinor}) FROM ${refundAttempts}
-            WHERE ${refundAttempts.sourcePaymentId} = late.id
-              AND ${refundAttempts.status} = 'refunded'
-          ), 0) < late.amount_minor
-    ))`;
+        AND ((${orders.status} = ${OrderStatus.CANCELLED} AND ${orders.paidAmountMinor} > ${orders.disputedMinor})
+            OR (${failedRefundOwedSql(orderId)} > 0 AND ${orders.paidAmountMinor} - ${orders.disputedMinor} + ${setAsideHeldSql(orderId)} > 0)
+            OR ${lateMoneyToReturnSql(orderId)})`;
 }
 
 /**
  * The orders Money to return may list, each part from its own partial index:
  * cancelled orders the store holds money on (`orders_money_to_return_idx`),
- * late payments put before staff (`order_payments_late_refund_idx`, both
+ * late payments and holds not gone back (`order_payments_late_refund_idx`, both
  * 0220) and refunds that ended failed or partial (`order_refunds_unsettled_idx`, 0222). The read is proportional to these,
  * never to the order history; the literals match the indexes' predicates.
  */

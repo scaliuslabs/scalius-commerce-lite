@@ -49,6 +49,12 @@ function getEmailRuntimeContext(env: Env, appProviders: AppProviders | undefined
 export interface CreateAuthOptions {
   /** The request's app providers: staff email (sign-in codes, invites, resets) goes through an app sender the merchant chose. */
   appProviders?: AppProviders;
+  /**
+   * A two-step code reached no sender. Better Auth answers "sent" whatever
+   * its sender does, so the caller must tell the person itself; it only asks
+   * for a code after a right password or inside a session.
+   */
+  onStaffCodeNotSent?: () => void;
 }
 
 function readString(env: Env, key: string): string | undefined {
@@ -351,11 +357,19 @@ export function createAuth(env: Env, options: CreateAuthOptions = {}) {
         },
         otpOptions: {
           async sendOTP({ user, otp }, ctx) {
-            const { sendEmail } = await import("../integrations/email");
-            // The email says why the code came: turning two-step on, a sign-in, or a change.
-            const purpose = await twoStepCodePurpose(user, ctx);
-            const message = staffTwoStepCodeEmail({ store: await readStoreName(db), name: user.name, code: otp, purpose });
-            await sendEmail({ to: user.email, ...message }, emailRuntimeContext);
+            try {
+              const { sendEmail } = await import("../integrations/email");
+              // The email says why the code came: turning two-step on, a sign-in, or a change.
+              const purpose = await twoStepCodePurpose(user, ctx);
+              const message = staffTwoStepCodeEmail({ store: await readStoreName(db), name: user.name, code: otp, purpose });
+              const delivery = await sendEmail({ to: user.email, ...message }, emailRuntimeContext);
+              // An unsure send may have gone: the code may still arrive.
+              if (delivery.success || delivery.uncertain) return;
+              console.error("[auth] Staff two-step code not sent", { provider: delivery.provider });
+            } catch (error) {
+              console.error("[auth] Staff two-step code not sent", { error: error instanceof Error ? error.name : typeof error });
+            }
+            options.onStaffCodeNotSent?.();
           },
           // OTP expires in 5 minutes
           period: 5,

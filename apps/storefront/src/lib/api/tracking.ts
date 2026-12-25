@@ -15,7 +15,6 @@ export interface MetaCapiEventPayload {
   | "AddToCart"
   | "InitiateCheckout"
   | "AddPaymentInfo"
-  | "Purchase"
   | "Lead"
   | "CompleteRegistration";
   eventSourceUrl: string;

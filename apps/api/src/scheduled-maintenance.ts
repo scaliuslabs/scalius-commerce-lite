@@ -15,7 +15,7 @@ import {
   orderHistoryRowsDeleted,
   pruneOrderHistory,
 } from "@scalius/core/modules/orders";
-import { notificationOutboxDueProbes, pruneStaffAlerts } from "@scalius/core/modules/notifications";
+import { notificationOutboxDueProbes, pruneStaffAlerts, sendAdPurchasesHeldNotice } from "@scalius/core/modules/notifications";
 import { sealAnalyticsDays } from "@scalius/core/modules/analytics";
 import { sweepAutoFulfilment, sweepExpiredShipmentClaims } from "@scalius/core/modules/fulfilment";
 import { sweepOrphanConversationAttachments } from "@scalius/core/modules/conversations";
@@ -422,7 +422,7 @@ export const MAINTENANCE_SWEEPS: readonly MaintenanceSweep[] = [
         console.log(
           `[scheduled] Meta Purchase outbox flush: scanned=${metaPurchaseOutbox.scanned}, ` +
             `sent=${metaPurchaseOutbox.sent}, failed=${metaPurchaseOutbox.failed}, ` +
-            `skipped=${metaPurchaseOutbox.skipped}, busy=${metaPurchaseOutbox.busy}`,
+            `skipped=${metaPurchaseOutbox.skipped}, held=${metaPurchaseOutbox.held}, busy=${metaPurchaseOutbox.busy}`,
         );
       }
       const tracking = await timed("tracking_delivery_flush", () =>
@@ -434,6 +434,11 @@ export const MAINTENANCE_SWEEPS: readonly MaintenanceSweep[] = [
             `failed=${tracking.failed}, skipped=${tracking.skipped}, deferred=${tracking.deferred}, ` +
             `signalsPurged=${tracking.signalsPurged}, deliveriesPurged=${tracking.deliveriesPurged}`,
         );
+      }
+      for (const destination of tracking.waitingForSettings) {
+        await sendAdPurchasesHeldNotice(db, env, destination).catch((error: unknown) => {
+          console.error("[scheduled] Staff notice of held ad purchases failed:", error instanceof Error ? error.name : "error");
+        });
       }
     },
   },
@@ -1181,10 +1186,10 @@ async function runNightlyPass({ db, runContext, timed }: Pick<SweepContext, "db"
   await timed("plugin_storage_measure", () => measurePluginStorage(db));
   // A sampled drift check of the derived projections, repaired in place.
   const projections = await timed("derived_projection_check", () => maintainDerivedProjections(db, { now: tickDate(runContext) }));
-  if (projections.analytics.drift || projections.recommendations.drift || projections.inbox.drift) {
+  if (projections.analytics.drift || projections.recommendations.drift || projections.inbox.drift || projections.discountUses.drift) {
     console.log(
       `[scheduled] Derived projections repaired: analytics=${projections.analytics.drift}, ` +
-        `recommendations=${projections.recommendations.drift}, inbox=${projections.inbox.drift}`,
+        `recommendations=${projections.recommendations.drift}, inbox=${projections.inbox.drift}, discountUses=${projections.discountUses.drift}`,
     );
   }
 }

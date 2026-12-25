@@ -16,6 +16,7 @@ import {
   tiktokEventsDocument,
   trackingConsentDocument,
 } from "@scalius/core/integrations/tracking/settings";
+import { releaseHeldTrackingDeliveries } from "@scalius/core/integrations/tracking/deliveries";
 import { CONSENT_REGIMES } from "@scalius/shared/tracking-consent";
 import { ok } from "../../../utils/api-response";
 import { ValidationError } from "../../../utils/api-error";
@@ -176,7 +177,7 @@ app.openapi(saveRoute, async (c) => {
       measurementId,
       ...(apiSecret !== undefined ? { apiSecret } : {}),
       debugMode: body.ga4.debugMode ?? existing.ga4.value.debugMode,
-    }, { encryptionKey: apiSecret ? requireEncryptionKey(env) : getCredentialEncryptionKey(env) }, { expectedRevision: body.ga4.expectedRevision });
+    }, { encryptionKey: apiSecret ? requireEncryptionKey(env) : getCredentialEncryptionKey(env) }, { expectedRevision: body.ga4.expectedRevision, after: [releaseHeldTrackingDeliveries(db, "ga4")] });
   }
 
   if (body.tiktok) {
@@ -195,7 +196,7 @@ app.openapi(saveRoute, async (c) => {
       pixelCode,
       ...(accessToken !== undefined ? { accessToken } : {}),
       testEventCode: body.tiktok.testEventCode ?? existing.tiktok.value.testEventCode,
-    }, { encryptionKey: accessToken ? requireEncryptionKey(env) : getCredentialEncryptionKey(env) }, { expectedRevision: body.tiktok.expectedRevision });
+    }, { encryptionKey: accessToken ? requireEncryptionKey(env) : getCredentialEncryptionKey(env) }, { expectedRevision: body.tiktok.expectedRevision, after: [releaseHeldTrackingDeliveries(db, "tiktok")] });
     await clearTikTokBrowserCircuit(db, c.env);
   }
 
