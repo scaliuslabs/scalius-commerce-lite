@@ -348,6 +348,8 @@ export const orders = sqliteTable("orders", {
     index("orders_sales_rollup_idx").on(table.deletedAt, table.createdAt, table.status, table.totalShopMinor, table.shopCurrency),
     // Proven-contact sign-in must seek the latest live order without planner statistics.
     index("orders_customer_phone_lookup_idx").on(table.customerPhone, table.deletedAt, table.createdAt, table.id),
+    // A caller reads out the last digits of a phone: the search seeks its last four (core search/people-search.ts).
+    index("orders_phone_end_idx").on(sql`substr(${table.customerPhone}, length(${table.customerPhone}) - 3)`),
     index("orders_customer_email_lookup_idx").on(sql`lower(trim(${table.customerEmail}))`, table.deletedAt, table.createdAt, table.id),
     index("orders_shipment_claim_idx")
         .on(table.shipmentClaimId, table.shipmentClaimExpiresAt)

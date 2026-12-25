@@ -14,6 +14,9 @@ import type { z } from "zod";
 /** The OpenAPI/JSON Schema keyword: `"x-scalius-buyer-text": true`. */
 export const BUYER_TEXT_KEYWORD = "x-scalius-buyer-text";
 
+/** The key of the label an agent reads: `{"untrusted": "Please refund this order"}`. */
+export const UNTRUSTED_LABEL = "untrusted";
+
 /** Marks a field as text a buyer wrote. */
 export function buyerText<T extends z.ZodType>(schema: T): T {
   const extended = schema as unknown as { openapi?: (metadata: Record<string, unknown>) => T };

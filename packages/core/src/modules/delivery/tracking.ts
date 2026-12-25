@@ -174,9 +174,11 @@ async function syncOrderOnce(db: Database, shipmentId: string, newStatus: string
         if (order.status === "shipped" || order.status === "processing") newOrderStatus = "confirmed";
         break;
       // A failed attempt ends nothing: the booking stands, and the courier tries again, brings it back or cancels.
+      // A parcel on its way back moves the order when it arrives (`returned`).
       case "pickup_failed":
       case "delivery_failed":
       case "on_hold":
+      case "returning":
       case "unknown":
       case "pending":
         break;

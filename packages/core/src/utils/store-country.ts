@@ -13,7 +13,7 @@ import { normalizeMarketCountry } from "@scalius/shared/markets";
 import { DELIVERY_HIERARCHY_COUNTRY, homeCountry } from "@scalius/shared/place-fields";
 
 /** The store's country (`homeCountry` in SQL) as one scalar a statement a read already runs can carry; NULL before it has one. */
-export function storeCountrySql(): SQL<string | null> {
+function storeCountrySql(): SQL<string | null> {
     return sql<string | null>`(SELECT coalesce(min(CASE WHEN store_country.country_code = ${sql.raw(`'${DELIVERY_HIERARCHY_COUNTRY}'`)} THEN store_country.country_code END), min(store_country.country_code)) FROM market_countries AS store_country
         WHERE store_country.market_id = ${sql.raw(`'${BACKUP_MARKET_ID}'`)})`;
 }

@@ -2,7 +2,7 @@
 // GIFT_CARDS_VIEW, writes GIFT_CARDS_MANAGE (checked by the route map). Staff
 // see `last4` only; the code is shown once, at manual issue.
 import { and, desc, eq, isNull, lt, or, sql, type SQL } from "drizzle-orm";
-import { contactSearchMatch, readTypedSearch } from "../../utils/phone-search";
+import { peopleSearch, searchKeyColumn } from "../../search";
 import { COUNT_PROBE_COLUMN, cappedCountQuery } from "../../utils/keyset";
 import { capTotal } from "@scalius/shared/pagination";
 import type { BatchItem } from "drizzle-orm/batch";
@@ -150,12 +150,11 @@ export async function listGiftCardsForStaff(
         if (LAST4_QUERY.test(upper)) {
             conditions.push(eq(giftCards.codeLast4, upper));
         } else {
-            // The buyer's name, phone or email words through the customer search
-            // index (a scan of every customer otherwise, 200,000 in a large store).
-            const search = await readTypedSearch(db, q);
+            // The buyer, found as the customer list finds one: index lookups, never a scan of every customer.
+            const people = peopleSearch(db, "customers", q);
             conditions.push(sql`${giftCards.customerId} IN (
                 SELECT ${customers.id} FROM ${customers}
-                WHERE ${(search && contactSearchMatch(db, "customers", search)) ?? sql`1 = 0`}
+                WHERE ${people ? sql`customers.${sql.raw(searchKeyColumn(db))} IN (${people.keys})` : sql`1 = 0`}
                 LIMIT 200
             )`);
         }

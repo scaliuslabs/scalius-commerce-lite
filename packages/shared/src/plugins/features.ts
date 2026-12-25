@@ -55,6 +55,15 @@ export const pluginFeatureSchema = z.object({
    * starts off: only a person turns a feature on.
    */
   recommended: z.boolean().default(false),
+  /**
+   * The countries (ISO 3166-1 alpha-2) whose delivery places, the regions,
+   * cities and areas a buyer picks at checkout, this feature loads into the
+   * store once it is on. A store that delivers there and has none yet offers
+   * the feature in one press. It imports them with `delivery_locations.import`,
+   * so the feature or the app asks for `write_places`.
+   */
+  deliveryPlaces: z.array(z.string().regex(/^[A-Z]{2}$/, "Use ISO 3166-1 alpha-2 codes, upper case.")).min(1).max(250)
+    .refine((codes) => new Set(codes).size === codes.length, "List each country once.").optional(),
   /** Store access this feature asks for beyond the app's base `scopes`. */
   scopes: z.array(z.enum(PLUGIN_SCOPE_NAMES)).max(PLUGIN_SCOPE_NAMES.length).default([])
     .refine((scopes) => new Set(scopes).size === scopes.length, "Scopes must be unique."),
@@ -311,6 +320,9 @@ export function pluginFeatureIssues(manifest: PluginManifest): Issue[] {
     feature.scopes.forEach((scope, scopeIndex) => {
       if (manifest.scopes.includes(scope)) issues.push({ path: at("scopes", scopeIndex), message: `${scope} is already a base scope of the app.` });
     });
+    if (feature.deliveryPlaces && !feature.scopes.includes("write_places") && !manifest.scopes.includes("write_places")) {
+      issues.push({ path: at("deliveryPlaces"), message: "A feature that supplies delivery places asks for the write_places scope." });
+    }
     feature.allowedHosts.forEach((host, hostIndex) => {
       if (manifest.allowedHosts.includes(host)) issues.push({ path: at("allowedHosts", hostIndex), message: `${host} is already a base host of the app.` });
     });

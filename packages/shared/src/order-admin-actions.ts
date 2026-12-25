@@ -97,15 +97,12 @@ export type OrderMoneyDue = "cash_not_collected" | "invoice_payment" | "rest_of_
 
 /**
  * Money still due before delivered or completed can be recorded, or null.
- * A refunded order was paid: its net paid amount is below the total because
- * money went back, not because any is owed.
+ * The balance says it: goods that came back and money let off are not owed.
  */
 export function orderMoneyDue(facts: OrderMoneyFacts): OrderMoneyDue | null {
   const status = (facts.paymentStatus ?? "").trim().toLowerCase();
-  const refunded = status === "partially_refunded" || status === "refunded";
-  const due = (facts.balanceDue ?? 0) > 0 || (!refunded && (facts.total ?? 0) > (facts.paid ?? 0));
-  const settled = status === "paid" || refunded;
-  if (!due && settled) return null;
+  const settled = status === "paid" || status === "partially_refunded" || status === "refunded";
+  if ((facts.balanceDue ?? (settled ? 0 : 1)) <= 0) return null;
   if (facts.paymentMethod === "cod") return "cash_not_collected";
   if (typeof facts.paymentTermsDays === "number") return "invoice_payment";
   if (status === "partial") return "rest_of_payment";
@@ -249,11 +246,8 @@ function moveState(facts: OrderActionFacts, target: GenericAdminOrderStatusTarge
   }
   if (target === "completed") {
     const due = orderMoneyDue(facts);
-    // A cash order completes once its collection is recorded, whatever the amounts say.
-    if (due === "cash_not_collected" || (facts.paymentMethod === "cod" && facts.codStatus !== "collected")) {
-      return blocked("cash_not_collected");
-    }
-    if (due) return blocked("money_due");
+    // Cash is asked for only while something is due: an advance may have covered all the buyer kept.
+    if (due) return blocked(due === "cash_not_collected" ? due : "money_due");
   }
   return OK;
 }

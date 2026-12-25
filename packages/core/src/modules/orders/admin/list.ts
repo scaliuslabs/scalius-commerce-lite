@@ -39,14 +39,13 @@ import {
     planKeysetPage,
     resolveReferencedBoundary,
 } from "../../../utils/keyset";
-import { matchesSearchPrefix, searchKeyColumn, searchKeys, searchMatcher, searchPrefixKeys } from "../../../search";
+import { peopleSearch, searchKeyColumn } from "../../../search";
 import { fromMinor } from "@scalius/shared/money";
 import { unixToDate } from "@scalius/shared/utils";
 import type { OrderChannel } from "@scalius/shared/order-channel";
 import type { OrderBillingAddressFields, OrderPaymentRecoveryFilter, OrderShipmentSummary } from "../types";
 import { orderBillingAddressFields, orderBillingAddressSelection } from "../billing-address";
 import { orderNumberSearchCondition } from "../number";
-import { isEmailSearch, readTypedSearch, type TypedSearch } from "../../../utils/phone-search";
 import { orderMoneyAmounts, orderMoneySelection } from "../money";
 import { failedRefundOwedSql } from "./refund-kept";
 import { formatOrderCsvLineProperties } from "../csv-export";
@@ -423,38 +422,35 @@ interface OrderSearch extends ListSearch<{ id: string; customerName: string; cus
 }
 
 /**
- * The orders a search finds: the order number, a word of the buyer's name,
- * phone or email (the text index), a whole email, a phone written any way,
- * a discount code, or the courier's consignment or tracking id. Every source
- * is an index lookup, so a search reads its matches only, never every order
- * (a million-order store); a phone matches from its start (with or without
- * the country code), as Shopify's search does.
+ * The orders a search finds: the order number, its buyer (`peopleSearch`: the
+ * name in either script, the phone or its last digits, the e-mail), a
+ * discount code, or the courier's consignment or tracking id. Every source
+ * is an index lookup, so a search reads its matches only, never every order.
  */
-function orderSearch(db: Database, { term, phones }: TypedSearch): OrderSearch {
+function orderSearch(db: Database, term: string): OrderSearch {
     const key = sql.raw(searchKeyColumn(db));
-    // A full email finds that address only: "rahim@x.com" must not also
-    // find "rahima@x.com" through word matching (R2-ORD-14).
-    const emailCondition = isEmailSearch(term)
-        ? sql`lower(trim(${orders.customerEmail})) = lower(trim(${term}))`
-        : undefined;
     const orderNumberCondition = orderNumberSearchCondition(term);
-    const words = emailCondition ? undefined : searchKeys(db, "orders", term);
-    const hasWords = emailCondition ? undefined : searchMatcher(db, term);
+    // "#1516" is an order and nothing else; "1516" may also end a phone.
+    if (orderNumberCondition && term.startsWith("#")) {
+        return {
+            set: { key: sql`orders.${key}`, keys: sql`SELECT ${key} FROM ${orders} WHERE ${orderNumberCondition}` },
+            identified: sql<number>`CASE WHEN ${orderNumberCondition} THEN 1 ELSE 0 END`,
+            matches: (order) => Number(order.identified) === 1,
+        };
+    }
+    const people = peopleSearch(db, "orders", term);
     // A discount code finds the orders that redeemed it, typed in any case.
     const code = looksLikeDiscountCode(term) ? term : undefined;
     // Merchants also look orders up by the courier's consignment or tracking id.
     const tracked = sql`(lower(${deliveryShipments.trackingId}) = lower(${term}) OR lower(${deliveryShipments.externalId}) = lower(${term}))`;
     const sources: SQL[] = [
         ...(orderNumberCondition ? [sql`SELECT ${key} FROM ${orders} WHERE ${orderNumberCondition}`] : []),
-        ...(emailCondition ? [sql`SELECT ${key} FROM ${orders} WHERE ${emailCondition}`] : []),
-        ...(words ? [words] : []),
-        ...(phones.length > 0 ? [searchPrefixKeys(db, "orders", "customer_phone", phones)] : []),
+        ...(people ? [people.keys] : []),
         // One source: D1 takes five terms in a compound SELECT, and the list's plan adds one.
         sql`SELECT ${key} FROM ${orders} WHERE ${orders.id} IN (${code ? sql`${redeemedCodeOrderIds(code)} UNION ALL ` : sql``}SELECT ${deliveryShipments.orderId} FROM ${deliveryShipments} WHERE ${tracked})`,
     ];
     const identities: SQL[] = [
         ...(orderNumberCondition ? [orderNumberCondition] : []),
-        ...(emailCondition ? [emailCondition] : []),
         ...(code ? [orderRedeemedCode(code)] : []),
         // The unary `+` keeps SQLite on the two id indexes, which hold no such id for nearly every order.
         sql`EXISTS (SELECT 1 FROM ${deliveryShipments} WHERE +${deliveryShipments.orderId} = ${qualifiedColumn(orders.id)} AND ${tracked})`,
@@ -463,8 +459,7 @@ function orderSearch(db: Database, { term, phones }: TypedSearch): OrderSearch {
         set: { key: sql`orders.${key}`, keys: sql.join(sources, sql` UNION ALL `) },
         identified: sql<number>`CASE WHEN ${sql.join(identities, sql` OR `)} THEN 1 ELSE 0 END`,
         matches: (order) => Number(order.identified) === 1
-            || (hasWords?.([order.customerName, order.customerPhone, order.customerEmail, order.id]) ?? false)
-            || (phones.length > 0 && matchesSearchPrefix(order.customerPhone, phones)),
+            || (people?.matches({ text: [order.customerName, order.customerPhone, order.customerEmail, order.id], phone: order.customerPhone, email: order.customerEmail }) ?? false),
     };
 }
 
@@ -490,9 +485,6 @@ export interface OrderListFilter {
     appCondition?: SQL;
 }
 
-/** The filter with its search box read (`readTypedSearch`). */
-type OrderListQuery = Omit<OrderListFilter, "search"> & { search: TypedSearch | null };
-
 /** An order list's filter as SQL. */
 interface OrderListConditions {
     /** Every condition but the live rows and the sets. */
@@ -511,7 +503,7 @@ interface OrderListConditions {
  * definition for the rows the list shows and the rows an "all matching"
  * bulk action acts on.
  */
-function orderListConditions(db: Database, filter: OrderListQuery): OrderListConditions {
+function orderListConditions(db: Database, filter: OrderListFilter): OrderListConditions {
     const {
         search,
         status,
@@ -545,9 +537,10 @@ function orderListConditions(db: Database, filter: OrderListQuery): OrderListCon
     }
 
     let rankExpression: SQL | undefined = undefined;
-    const found = search ? orderSearch(db, search) : undefined;
-    if (search) {
-        const orderNumberCondition = orderNumberSearchCondition(search.term);
+    const trimmedSearch = search?.trim();
+    const found = trimmedSearch ? orderSearch(db, trimmedSearch) : undefined;
+    if (trimmedSearch && found) {
+        const orderNumberCondition = orderNumberSearchCondition(trimmedSearch);
         // "#1001" puts that order first; the other matches read newest first.
         if (orderNumberCondition) rankExpression = sql`CASE WHEN ${orderNumberCondition} THEN 0 ELSE 1 END ASC`;
     }
@@ -633,7 +626,7 @@ function planOrderListRead(db: Database, list: OrderListConditions) {
 
 /** The orders of a tab whose condition stands alone, for a count that stops at the lists' cap (Home counts these four). */
 export function orderViewWhere(db: Database, view: "unfulfilled" | "overdue" | "money_to_return" | "refunds_to_resolve"): SQL {
-    const list = orderListConditions(db, { search: null, view });
+    const list = orderListConditions(db, { view });
     return and(liveOrders(list.named), ...list.filters)!;
 }
 
@@ -654,7 +647,7 @@ export async function listMatchingArchivableOrders(
     cursor: string | undefined,
     limit: number = BULK_MATCHING_SLICE,
 ): Promise<{ claims: Array<{ id: string; expectedVersion: number }>; next: string | null }> {
-    const list = orderListConditions(db, { ...filter, search: await readTypedSearch(db, filter.search), showArchived: false, ids: undefined });
+    const list = orderListConditions(db, { ...filter, showArchived: false, ids: undefined });
     const read = await planOrderListRead(db, list);
     const slice = (where: SQL) => and(
         where,
@@ -717,6 +710,7 @@ export async function listOrders(db: Database, options: {
 }) {
     const {
         counts = true,
+        search,
         status,
         view,
         openRequest = false,
@@ -743,7 +737,7 @@ export async function listOrders(db: Database, options: {
     const limit = normalizeListPositiveInteger(rawLimit, 10, MAX_ORDER_LIST_LIMIT);
 
     const list = orderListConditions(db, {
-        search: await readTypedSearch(db, options.search),
+        search,
         status,
         view,
         openRequest,
@@ -867,7 +861,7 @@ export async function listOrders(db: Database, options: {
     // large one, neither is counted. The list indexes hold the live orders by
     // one of these fields, then by date (list-scale.d1.test.ts).
     const fields = [status, paymentStatus, paymentMethod, fulfillmentStatus, channel].filter(Boolean).length;
-    const indexAlone = fields <= 1 && !(ids || options.search?.trim() || view || openRequest || paymentRecovery || deliveryMethod || channelSource || discountCode?.trim() || showArchived || options.appCondition);
+    const indexAlone = fields <= 1 && !(ids || search?.trim() || view || openRequest || paymentRecovery || deliveryMethod || channelSource || discountCode?.trim() || showArchived || options.appCondition);
     const totalCap = listCountCap(indexAlone);
     const positionCap = listCountCap(indexAlone && (keysetSort === "createdAt" || (fields === 0 && !startDate && !endDate)));
     const countProbe = (where: SQL | undefined, cap: number) =>

@@ -1,5 +1,6 @@
 import type { StorefrontObjectLoader } from "@scalius/core/modules/objects";
 import { appLineInputViewSchema } from "../schemas/order-lines";
+import { PRODUCT_CONDITION_VALUES } from "@scalius/shared/product-condition";
 import type { BindingResource, BindingResourceSelector } from "@scalius/shared/storefront-theme/bindings";
 import { parseBindingResourceSelector } from "@scalius/shared/storefront-theme/bindings";
 // src/server/routes/storefront.ts
@@ -107,6 +108,7 @@ const storefrontProductCardSchema = z.object({
   rating: z.object({ average: z.number(), count: z.number().int() }).nullable().openapi({
     description: "Published-review average and count; null without a published review.",
   }),
+  productCondition: z.enum(PRODUCT_CONDITION_VALUES).nullable(),
   cardFacts: optionalProductCardFacts,
   fields: storefrontCardFieldsSchema.optional(),
 });

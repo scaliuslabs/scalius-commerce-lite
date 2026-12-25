@@ -12,7 +12,7 @@ import {
   type InvoiceDocument,
 } from "~/components/admin/orderview/InvoiceSheet";
 import { LocaleScope, useLocale, useMessages } from "~/i18n";
-import { InvoiceCopyToggle, invoiceLanguage } from "~/components/admin/invoice-copy-language";
+import { InvoiceCopyToggle, invoiceLanguage, invoiceReader } from "~/components/admin/invoice-copy-language";
 import { parseInvoiceCopy, type InvoiceCopySearch } from "~/components/admin/invoice-copy-search";
 import { orderInvoiceMessages as orderDetailMessages } from "~/i18n/order-invoice";
 import { apiData } from "~/lib/api";
@@ -99,7 +99,7 @@ function InvoicesPage() {
         <p className="p-6 text-center text-body text-muted-foreground">{t("invoice.noneSelected")}</p>
       ) : (
         documents.map((document) => (
-          <LocaleScope key={document.order.id} locale={invoiceLanguage(document.buyerLanguage, staffCopy, dashboard)} reader={staffCopy ? undefined : document.buyerReader}>
+          <LocaleScope key={document.order.id} locale={invoiceLanguage(document.buyerLanguage, staffCopy, dashboard)} reader={invoiceReader(document, staffCopy)}>
             <InvoiceSheet document={document} packingSlip={packingSlip} />
           </LocaleScope>
         ))

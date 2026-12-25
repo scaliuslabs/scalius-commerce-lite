@@ -286,7 +286,19 @@ export function InvoiceSheet({ document, packingSlip = false }: { document: Invo
             <dd>−{amount(refunds.refundedSinceIssueMinor)}</dd>
           </div>
         ) : null}
-        {refunds.totalRefundedMinor > 0 ? (
+        {refunds.returnedNotChargedMinor > 0 ? (
+          <div>
+            <dt>{t("payment.returnedNotCharged")}</dt>
+            <dd>−{amount(refunds.returnedNotChargedMinor)}</dd>
+          </div>
+        ) : null}
+        {refunds.returnedToRefundMinor > 0 ? (
+          <div>
+            <dt>{t("invoice.returnedToRefund")}</dt>
+            <dd>−{amount(refunds.returnedToRefundMinor)}</dd>
+          </div>
+        ) : null}
+        {refunds.reduced ? (
           <div className="strong">
             <dt>{t("invoice.netPaid")}</dt>
             <dd>{amount(refunds.netTotalMinor)}</dd>

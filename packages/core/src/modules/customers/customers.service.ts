@@ -36,8 +36,7 @@ import {
     type MarketingChannel,
 } from "@scalius/shared/customer-marketing";
 import { listCustomerTags } from "./customer-tags";
-import { contactSearchKeys, readTypedSearch, type TypedSearch } from "../../utils/phone-search";
-import { matchesSearchPrefix, searchKeyColumn, searchMatcher } from "../../search";
+import { peopleSearch, searchKeyColumn } from "../../search";
 import { listTotal, planListRead, walkMatches, type ListSearch, type NamedSet } from "../../utils/list-lead";
 import { qualifiedColumn } from "../../utils/qualified-column";
 import type { CursorValueKind } from "@scalius/shared/pagination";
@@ -139,21 +138,12 @@ export interface CustomerListFilter {
     appCondition?: SQL;
 }
 
-/** The filter with its search box read (`readTypedSearch`). */
-type CustomerListQuery = Omit<CustomerListFilter, "search"> & { search: TypedSearch | null };
-
-/**
- * The customers a search finds: a word of the name, phone or email, or the
- * phone in any of its forms as a prefix ("01712" finds +8801712…). Index
- * lookups only, never a scan of every customer.
- */
-function customerSearch(db: Database, search: TypedSearch): ListSearch<{ name: string; phone: string | null; email: string | null }> | undefined {
-    const keys = contactSearchKeys(db, "customers", search);
-    if (!keys) return undefined;
-    const hasWords = searchMatcher(db, search.term);
-    return {
-        set: { key: sql`customers.${sql.raw(searchKeyColumn(db))}`, keys },
-        matches: ({ name, phone, email }) => (hasWords?.([name, phone, email]) ?? false) || matchesSearchPrefix(phone, search.phones),
+/** The customers a search finds (`peopleSearch`): index lookups only, never a scan of every customer. */
+function customerSearch(db: Database, term: string): ListSearch<{ name: string; phone: string | null; email: string | null }> | undefined {
+    const people = peopleSearch(db, "customers", term);
+    return people && {
+        set: { key: sql`customers.${sql.raw(searchKeyColumn(db))}`, keys: people.keys },
+        matches: ({ name, phone, email }) => people.matches({ text: [name, phone, email], phone, email }),
     };
 }
 
@@ -185,7 +175,8 @@ function customerFilterSets(filters: CustomerListFilters = {}): NamedSet[] {
 }
 
 /** How a customers list reads its rows (`utils/list-lead.ts`): the same rows for the list and for an "all matching" bulk action. */
-function planCustomerListRead(db: Database, filter: CustomerListQuery) {
+function planCustomerListRead(db: Database, filter: CustomerListFilter) {
+    const term = filter.search?.trim();
     return planListRead(db, {
         table: sql`customers`,
         // Segments read the order facts.
@@ -193,12 +184,12 @@ function planCustomerListRead(db: Database, filter: CustomerListQuery) {
         conditions: (named) => customerListConditions(filter, named),
         // PostgreSQL's planner orders the filters' own conditions itself.
         sets: getDatabaseProviderForClient(db) === "postgres" ? [] : customerFilterSets(filter.filters),
-        search: filter.search ? customerSearch(db, filter.search) : undefined,
+        search: term ? customerSearch(db, term) : undefined,
     });
 }
 
 /** The list's conditions but its sets and its search. `named`: a set of customers is read first. */
-function customerListConditions(filter: Omit<CustomerListFilter, "search">, named: boolean): SQL[] {
+function customerListConditions(filter: CustomerListFilter, named: boolean): SQL[] {
     const { showTrashed = false } = filter;
     const whereConditions: SQL[] = filter.appCondition ? [filter.appCondition] : [];
     // The list indexes start with `deleted_at`: the unary `+` keeps SQLite
@@ -230,7 +221,7 @@ export async function listMatchingCustomerIds(
     limit: number = BULK_MATCHING_SLICE,
     options: { deletableOnly?: boolean } = {},
 ): Promise<{ ids: string[]; next: string | null }> {
-    const read = await planCustomerListRead(db, { ...filter, search: await readTypedSearch(db, filter.search) });
+    const read = await planCustomerListRead(db, filter);
     const slice = (where: SQL) => and(
         where,
         matchingSliceCondition(customers.id, cursor),
@@ -305,7 +296,7 @@ export async function listCustomers(
     } = options;
     const limit = Math.min(Math.max(rawLimit, 1), 100);
 
-    const listFilter: CustomerListQuery = { search: await readTypedSearch(db, search), showTrashed, filters: options.filters, appCondition: options.appCondition };
+    const listFilter: CustomerListFilter = { search, showTrashed, filters: options.filters, appCondition: options.appCondition };
     const read = await planCustomerListRead(db, listFilter);
 
     const { totalOrders, totalSpentMinor } = customerOrderFacts();

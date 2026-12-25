@@ -232,7 +232,12 @@ export function TranslationsWorkspace({ search: rawSearch }: { search: Record<st
                       )}
                       onClick={() => update({ id: item.id })}
                     >
-                      <span className="min-w-0 flex-1 truncate text-body" title={item.title}>{item.title}</span>
+                      <span className="min-w-0 flex-1">
+                        <span className="block truncate text-body" title={item.title}>{item.title}</span>
+                        {item.type === "shipping_method" && item.subtitle
+                          ? <span className="block truncate text-body text-muted-foreground" title={item.subtitle}>{item.subtitle}</span>
+                          : null}
+                      </span>
                       <Badge variant={status.variant}>{t(status.key as "statusTranslated")}</Badge>
                     </button>
                   </li>

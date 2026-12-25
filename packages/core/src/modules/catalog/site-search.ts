@@ -32,7 +32,7 @@ import { marketPriceContextOf, priceProductCards, type MarketPricing } from "../
 import { loadProductCardImages, priceFilterBoundsMinor } from "./shared";
 import { fromMinor } from "@scalius/shared/money";
 import { suggestSearchCorrection } from "./search-correction";
-import { productCategoryNameMatch, productIdsBySku, productSearchRank, productSearchRelevanceOrder } from "./search-relevance";
+import { productCategoryNameMatch, productIdsBySku, productSearchBestMatches, productSearchRank, productSearchRelevanceOrder } from "./search-relevance";
 
 // Types for search results
 export type ProductSearchResult = {
@@ -148,10 +148,14 @@ async function runSearch(
     // was bring in a product the answer had declared no key of.
     const productConditions: SQL[] = [publicBuyerStateCondition({ drivenByIdSet: true })];
     const ranked = options?.productIds ? JSON.stringify(options.productIds.slice(0, 50)) : null;
+    // Read as the buyer types, one letter matching half the catalogue: its best matches, as a listing's search.
+    const best = hasValidQuery && !ranked && !options?.categoryId && typeof options?.minPrice !== "number" && typeof options?.maxPrice !== "number"
+      ? productSearchBestMatches(db, query, translation?.locale)?.page(sql`LIMIT ${limit}`)
+      : undefined;
     if (ranked) {
       declareRequestedProducts(options!.productIds!.slice(0, 50));
       productConditions.push(sql`${products.id} IN (SELECT CAST(value AS TEXT) FROM json_each(${ranked}))`);
-    } else if (hasValidQuery) {
+    } else if (hasValidQuery && !best) {
       const cond = or(searchMatch(db, "products", query), productCategoryNameMatch(db, query, translation?.locale));
       if (cond) productConditions.push(cond);
     }
@@ -217,12 +221,14 @@ async function runSearch(
         ...publicCategoryConditions(),
       ))
       .$dynamic();
-    const rankJoin = hasValidQuery && !ranked ? productSearchRank(db, query)?.join : undefined;
+    const rankJoin = hasValidQuery && !ranked && !best ? productSearchRank(db, query)?.join : undefined;
     if (rankJoin) productQuery.leftJoin(rankJoin.table, rankJoin.on);
+    if (best) productQuery.innerJoin(sql`(${best}) AS best_page`, sql`best_page.page_product_id = ${products.id}`);
     productQuery
       .where(and(...productConditions))
       .orderBy(...(ranked
         ? [sql`(SELECT CAST(ranked_id.key AS INTEGER) FROM json_each(${ranked}) AS ranked_id WHERE CAST(ranked_id.value AS TEXT) = ${products.id})`]
+        : best ? [sql`best_page.relevance_tier`, sql`best_page.relevance_score`, products.name]
         : hasValidQuery ? productSearchRelevanceOrder(db, query, translation?.locale) : [products.name]),
         // Equal ranks read newest first, then by id, as on a listing.
         desc(buyerState.productCreatedAt), buyerState.productId)

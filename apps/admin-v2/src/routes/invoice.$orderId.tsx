@@ -14,7 +14,7 @@ import {
   type InvoiceDocument,
 } from "~/components/admin/orderview/InvoiceSheet";
 import { LocaleScope, translate, useLocale, useMessages } from "~/i18n";
-import { InvoiceCopyToggle, invoiceLanguage } from "~/components/admin/invoice-copy-language";
+import { InvoiceCopyToggle, invoiceLanguage, invoiceReader } from "~/components/admin/invoice-copy-language";
 import { parseInvoiceCopy, type InvoiceCopySearch } from "~/components/admin/invoice-copy-search";
 import { orderInvoiceMessages as orderDetailMessages } from "~/i18n/order-invoice";
 import { apiData } from "~/lib/api";
@@ -69,7 +69,7 @@ function InvoicePage() {
         packingSlip={packingSlip}
         languageToggle={<InvoiceCopyToggle staffCopy={staffCopy} buyerLanguages={[document.buyerLanguage]} dashboard={dashboard} search={packingSlip ? { slip: "1" } : {}} />}
       />
-      <LocaleScope locale={invoiceLanguage(document.buyerLanguage, staffCopy, dashboard)} reader={staffCopy ? undefined : document.buyerReader}>
+      <LocaleScope locale={invoiceLanguage(document.buyerLanguage, staffCopy, dashboard)} reader={invoiceReader(document, staffCopy)}>
         <InvoiceSheet document={document} packingSlip={packingSlip} />
       </LocaleScope>
     </div>

@@ -59,6 +59,7 @@ import {
   orderEventIdForRequest,
   type OrderStatusChangeOptions,
   type StatusUpdateResult,
+  unitsStillWithBuyer,
 } from "../orders";
 import { buildOrderNotificationOutboxInsert } from "../notifications";
 import { shipmentMove } from "../delivery";
@@ -174,19 +175,12 @@ export async function prepareCodAction(db: Database, orderId: string, body: Reco
                 (candidate) => candidate.source === "cod_return_to_sender"
                     && candidate.sourceReferenceId === sourceReferenceId,
             );
-            let sentItems: Array<{ id: string; fulfilledQuantity: number }> = [];
+            let sentItems: Array<{ orderItemId: string; quantity: number }> = [];
             if (!returnRecord) {
-                // What was handed over, by the ledger, is what can come back.
-                sentItems = await db.select({
-                    id: orderItems.id,
-                    fulfilledQuantity: orderItems.fulfilledQuantity,
-                }).from(orderItems).where(and(
-                    eq(orderItems.orderId, orderId),
-                    inArray(orderItems.fulfillmentType, ["ship", "pickup"]),
-                    sql`${orderItems.fulfilledQuantity} > 0`,
-                )).all();
+                // An item may have come back at the door before the rest did.
+                sentItems = await unitsStillWithBuyer(db, orderId);
                 if (sentItems.length === 0) {
-                    throw new ValidationError("Nothing from this order was sent, so nothing can come back.");
+                    throw new ValidationError("Nothing that was sent is still with the buyer, so nothing more can come back.");
                 }
             }
             return { action: "returned" as const, order, currency, sourceReferenceId, returnRecord, sentItems };
@@ -268,11 +262,7 @@ export async function processCodAction(
                     expectedOrderVersion: order.version,
                     reason: COURIER_RETURN_REASON,
                     notes: typeof body.notes === "string" ? body.notes : null,
-                    lines: sentItems.map((item) => ({
-                        orderItemId: item.id,
-                        quantity: item.fulfilledQuantity,
-                        reason: COURIER_RETURN_REASON,
-                    })),
+                    lines: sentItems.map((line) => ({ ...line, reason: COURIER_RETURN_REASON })),
                 }, { type: "system", id: "cod" }, {
                     source: "cod_return_to_sender",
                     sourceReferenceId,

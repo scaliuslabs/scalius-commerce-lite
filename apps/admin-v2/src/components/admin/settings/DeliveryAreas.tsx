@@ -36,7 +36,7 @@ import { Tabs, TabsList, TabsTrigger } from "~/components/ui/tabs";
 import { useHasPermission } from "~/contexts/PermissionContext";
 import { ADMIN_PERMISSIONS } from "~/lib/admin-permissions";
 import { apiData } from "~/lib/api";
-import { BANGLADESH_PACK_ID } from "~/lib/bangladesh-pack";
+import { usePlacesApp } from "./use-places-app";
 import { addressCountriesQueryOptions } from "~/lib/api-query-options/address-rules";
 import {
   deliveryLocationLoader,
@@ -257,7 +257,7 @@ export function DeliveryAreasManager() {
   // The countries with places, the ones added this visit and the one shown.
   const listed = [...new Set([...(countries ?? []).map((entry) => entry.countryCode), ...added, country])];
   const countryCount = countries?.find((entry) => entry.countryCode === country)?.places ?? 0;
-  const bangladesh = country === PLACE_ADDRESS_COUNTRY;
+  const placesApp = usePlacesApp(country);
   const levels = placeLevels(country).map((_, index) => index + 1);
   const names = useLevelNames(country);
   const placesUnder = usePlacesUnder(country);
@@ -351,10 +351,10 @@ export function DeliveryAreasManager() {
         }
         action={
           <>
-            {canEdit && bangladesh ? (
-              // The Bangladesh pack loads the places and refreshes them from Pathao's live list.
+            {canEdit && placesApp ? (
+              // The app that loads this country's places, at the feature that does it.
               <Button asChild variant="outline">
-                <Link to="/admin/apps/$pluginId/pages/$pageId" params={{ pluginId: BANGLADESH_PACK_ID, pageId: "places" }}>{t("bangladeshPlaces")}</Link>
+                <Link to="/admin/apps/$pluginId/$section" params={{ pluginId: placesApp.id, section: placesApp.feature }}>{t("placesFrom", { app: placesApp.name })}</Link>
               </Button>
             ) : null}
             {canEdit ? (
@@ -441,22 +441,17 @@ export function DeliveryAreasManager() {
                 />
               ) : null}
             </div>
-            {bangladesh && level === 2 ? (
-              <p className="px-4 pb-3 text-body text-muted-foreground">{t("pathaoThanas")}</p>
-            ) : null}
             {locations.length === 0 ? (
               <div className="space-y-2 border-t border-border px-4 py-8 text-center text-body text-muted-foreground">
                 <p>
                   {!noPlaces
                     ? t("empty")
-                    : bangladesh
-                      ? t("noPlacesYet")
+                    : placesApp
+                      ? t("noPlacesApp", { country: countryName(country), app: placesApp.name })
                       : t("noPlacesCountry", { country: countryName(country), name: names.word(1, 2) })}
                 </p>
-                {canEdit && bangladesh && noPlaces ? (
-                  // The pack's Places feature, not its places page: that page exists only once the
-                  // pack is active and the feature is on, and turning the feature on loads the list.
-                  <Link to="/admin/apps/$pluginId/$section" params={{ pluginId: BANGLADESH_PACK_ID, section: "places" }} className="text-link hover:underline">{t("loadBangladeshPlaces")}</Link>
+                {canEdit && placesApp && noPlaces ? (
+                  <Link to="/admin/apps/$pluginId/$section" params={{ pluginId: placesApp.id, section: placesApp.feature }} className="text-link hover:underline">{t("loadPlacesWith", { app: placesApp.name })}</Link>
                 ) : null}
               </div>
             ) : (

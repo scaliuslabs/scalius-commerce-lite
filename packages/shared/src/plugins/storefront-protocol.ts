@@ -511,28 +511,23 @@ export interface StorefrontProductCard {
   /** Has options to choose on its page. */
   needsOptions: boolean;
   /**
-   * Short facts the store shows on cards, as text: the `keySpecs` lines,
-   * then the pack size and the condition. Prefer the typed `keySpecs` and
-   * `cardFacts`.
-   */
-  facts: string[];
-  /**
-   * The card's other facts, split from the key specs and typed by `kind`
+   * The card's facts beside its key specs, typed by `kind`
    * (`STOREFRONT_CARD_FACT_KINDS`: `pack_size`, `condition` for a used or
    * refurbished product, `delivery` "Free delivery" or from the cheapest
-   * rate), each with the store card's own words in the page's language and
+   * rate), each in the store card's own words, the page's language and its
    * digits, in that order; only those the product has. Treat a kind you do
    * not know as text to show or skip. Absent from older stores.
    */
   cardFacts?: Array<{ kind: StorefrontCardFactKind; text: string }>;
   /**
-   * The key specs among `facts` as rows, in the same order, three at most:
-   * `value` as stored (a number in canonical form, ASCII digits and a "."
-   * decimal, with its unit), `unit` a number attribute's unit, else null.
-   * The card's `facts` line writes a number in the page's digits. Absent
-   * from older stores.
+   * The product's key specs, three at most: `key` the attribute's handle
+   * (`StorefrontSpecification.key`), `value` as stored (a number in canonical
+   * form, ASCII digits and a "." decimal, with its unit), `unit` a number
+   * attribute's unit, else null. Absent from older stores. Related and
+   * suggested products carry key specs, pack size, delivery and `fields` only
+   * while the theme's card shows a facts line or a skin draws the card.
    */
-  keySpecs?: Array<{ label: string; value: string; unit: string | null }>;
+  keySpecs?: Array<{ key?: string; label: string; value: string; unit: string | null }>;
   /** Requested storefront-visible custom fields, keyed by namespace.key (money as `StorefrontMoney`). */
   fields: Record<string, CustomFieldWireValue | StorefrontMoney | StorefrontMoney[]>;
 }
@@ -967,6 +962,13 @@ export interface StorefrontProductPage {
 
 /** One row of a product's specifications (`StorefrontProductPage.product.specifications`). */
 export interface StorefrontSpecification {
+  /**
+   * The attribute's handle ("author"): the same in every language, and kept
+   * when the merchant renames the attribute. Ask for the attribute you know by
+   * it and never require it: another shop has none, or gave it another handle.
+   * Absent from older stores.
+   */
+  key?: string;
   /** The attribute group; null outside one. */
   group: string | null;
   label: string;

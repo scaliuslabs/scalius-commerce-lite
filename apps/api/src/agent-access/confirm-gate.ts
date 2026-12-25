@@ -202,6 +202,11 @@ export async function enforceAgentConfirmation(
   const { outsideReach } = await import("./outside");
   const outside = await outsideReach(operation, input, principal, env, executionContextOf(c));
   if (!outside && !confirm.isConfirmGated(operation) && operation.impact !== "money_fields") return null;
+  const { changeMark, runMark } = await import("./change-mark");
+  /** The request as its mark reads it: with the retry key its header carries. */
+  const keyed = (sent: AgentOperationInput): AgentOperationInput => ({ ...sent, idempotencyKey: c.req.header("Idempotency-Key") });
+  // The dispatcher marks its own runs; this lane's is marked here, also when its grant needs no approval.
+  if (!clearance && !isNativeDryRun(operation, c.req.method, input)) c.set("agentChange", await runMark(operation, keyed(input)));
   // A grant's policy may waive an approval, never a security one.
   if (confirm.confirmPolicyWaives(await confirm.readAgentConfirmPolicy(env, principal), [{ operation, outside }])) return null;
   // A write that sets money in only some fields waits only when this request changes one.
@@ -244,11 +249,8 @@ export async function enforceAgentConfirmation(
     raw.bodySha256,
   ]));
   const approvalId = c.req.header(approvals.APPROVAL_HEADER)?.trim();
-  /** 403: the owner declined; 409: used up; anything else does not match. */
-  const approvalRefusal = (error: unknown) => {
-    const { status, code } = error as { status?: number; code?: string };
-    return new AppError(status === 403 || status === 409 ? status : 400, code ?? "approval_invalid", error instanceof Error ? error.message : "The approval is not valid");
-  };
+  /** The approval's own refusal, as it says it; a fault is not one. */
+  const approvalRefusal = (error: unknown) => error instanceof AgentDispatchError ? new AppError(error.status, error.code, error.message) : error;
   // An approval used up says so before its order is priced again: the price may have moved since that order was placed.
   if (approvalId) await approvals.peekAgentApproval(db, env, principal, approvalId, binding).catch((error: unknown) => { throw approvalRefusal(error); });
   // An order says what it comes to now, and is held to it.
@@ -273,6 +275,7 @@ export async function enforceAgentConfirmation(
     ...(Object.keys(storedMoney).length > 0 ? { storedMoney } : {}),
   }];
   const reason = confirm.approvalReason(principal, steps);
+  const changes = [await changeMark(operation, keyed(runs))];
   // A body the dashboard cannot show is still bound; the owner is told it is there.
   const [{ confirmSummaryRows, noteRow }, { summaryCurrencies }] = await Promise.all([
     import("./mcp/confirm-summary"),
@@ -285,9 +288,10 @@ export async function enforceAgentConfirmation(
   let outdated = false;
   if (approvalId) {
     try {
-      await approvals.redeemAgentApproval(db, env, principal, approvalId, binding, refused ? null : rows);
+      await approvals.redeemAgentApproval(db, env, principal, approvalId, binding, refused ? null : rows, changes);
       // Only the grant's owner approves (approvals.ts decideAgentApproval): the write names them as approver.
       c.set("agentApproval", { approvalId, approvedBy: principal.ownerUserId });
+      c.set("agentChange", await runMark(operation, keyed(runs)));
       if (runs !== input) runSettled(c, runs);
       return null;
     } catch (error) {
@@ -306,6 +310,7 @@ export async function enforceAgentConfirmation(
       binding,
       rows,
       operationIds: [operation.operationId],
+      changes,
     }, executionContextOf(c));
   } catch (error) {
     if (error instanceof AgentDispatchError) throw new AppError(error.status, error.code, error.message);

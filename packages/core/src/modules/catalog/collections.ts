@@ -8,7 +8,7 @@ import { sitemapPageBounds, sitemapPagination, type SitemapPageOptions } from "@
 // in modules/collections.
 
 import { filterNull } from "../../utils/in-json-array";
-import { cardFieldsOfTheme, cardFieldsThemeSql, selectProductCardFields, resolveProductCardFields } from "./card-fields";
+import { cardFieldsThemeSql, cardReadsOfTheme } from "./card-fields";
 import { collections, products, categories, productVariants } from "@scalius/database/schema";
 import { sql, and, isNull, eq, inArray, asc, desc, max, getTableColumns, type SQL, type SQLWrapper } from "drizzle-orm";
 import { safeBatch, type Database } from "@scalius/database/client";
@@ -31,7 +31,7 @@ import {
 } from "../products";
 import { catalogDocument, storeCurrencyCodeSql, storeDecimalPlacesFromCode } from "../settings";
 import { selectSettingsDocuments, type SettingsDocumentRow } from "../../settings-store";
-import { marketPriceContextOf, priceProductCards, type MarketPricing } from "../price-lists";
+import { marketDecimalPlaces, marketPriceContextOf, marketShopAmounts, priceProductCards, type MarketPricing } from "../price-lists";
 import { publicCategoryConditions, publishedCategoryIdExists } from "../categories";
 import {
   presentStorefrontCustomFields,
@@ -39,7 +39,7 @@ import {
   type StorefrontCustomFieldRow,
 } from "../custom-fields";
 import { getStorefrontCollectionProducts, listingSortWithoutDefault, storefrontCollectionVisibleCountQuery } from "./listing";
-import { cardDeliveryFeeOf, resolveProductCardFacts, selectCardDeliveryFee, selectProductCardFactRows, type PageCardFacts, type ProductCardFactRow } from "./card-facts";
+import { cardDeliveryFeeOf, catalogCardFacts, readCatalogCardRows, resolveProductCardFacts, selectCardDeliveryFee, selectProductCardFactRows, type PageCardFacts, type ProductCardFactRow } from "./card-facts";
 import {
     buildCollectionProductSelect,
     resolveProductCards,
@@ -378,11 +378,21 @@ export async function getPublicCollectionCatalog(
         catalogPromise,
     ]);
     const categoryById = new Map(categoryRows.map((category) => [category.id, category]));
-    const featuredProducts = await enrichProductsWithMedia(
-        db,
-        await priceProductCards(db, await marketPriceContextOf(pricing), featuredRows),
+    const cardReads = cardReadsOfTheme(cardFieldsTheme);
+    const market = await marketPriceContextOf(pricing);
+    const [pricedFeatured, cardRows] = await Promise.all([
+        priceProductCards(db, market, featuredRows),
+        readCatalogCardRows(db, featuredRows.map((row) => row.id), pricing?.presence ?? null, cardReads),
+    ]);
+    declareProductCards(featuredRows.map((row) => row.id), cardRows.media);
+    const featuredProducts = resolveProductCards(
+        pricedFeatured,
+        cardRows.media,
+        cardReads.facts
+            ? catalogCardFacts(cardRows, featuredRows, marketDecimalPlaces(market, storeDecimalPlacesFromCode(featuredRows[0]?.storeCurrencyCode)), marketShopAmounts(market, "fee"))
+            : undefined,
         translation,
-        cardFieldsOfTheme(cardFieldsTheme),
+        cardRows.fields,
     );
 
     return {
@@ -397,24 +407,6 @@ export async function getPublicCollectionCatalog(
             ? featuredProducts.get(featuredRows[0].id) ?? null
             : null,
     };
-}
-
-async function enrichProductsWithMedia(
-    db: Database,
-    rows: readonly RawProduct[],
-    translation: TranslationScope | null,
-    cardFields: readonly string[] = [],
-): Promise<Map<string, ResolvedProduct>> {
-    const ids = rows.map((row) => row.id);
-    if (cardFields.length && ids.length) {
-        const [mediaRows, fieldRows] = await safeBatch(db, [selectProductMediaProjectionRows(db, ids), selectProductCardFields(db, ids, cardFields)]);
-        const mediaByProduct = resolveProductMediaProjectionRows(mediaRows as ProductMediaProjectionRow[]);
-        declareProductCards(ids, mediaByProduct);
-        return resolveProductCards(rows, mediaByProduct, undefined, translation, resolveProductCardFields(fieldRows as StorefrontCustomFieldRow[]));
-    }
-    const mediaByProduct = await loadProductMediaProjections(db, ids);
-    declareProductCards(rows.map((row) => row.id), mediaByProduct);
-    return resolveProductCards(rows, mediaByProduct, undefined, translation);
 }
 
 export interface CollectionProductResult {

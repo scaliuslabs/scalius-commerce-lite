@@ -171,7 +171,7 @@ export async function validatePlugin(directory, options = {}) {
   if (files) {
     const notes = await portabilityNotes(contract, manifest, files);
     for (const note of notes) add(note.level, PORTABILITY_LABELS[note.rule], `${note.where}: ${note.message}`);
-    if (notes.length === 0 && files.length > 0) add("pass", "Works on any store", "no store-specific links, merchant fields, fixed store name or third-party artwork");
+    if (notes.length === 0 && files.length > 0) add("pass", "Works on any store", "no store-specific links, merchant fields, fixed store name, claims to buyers or third-party artwork");
   }
 
   // What the store's build, deploy or upload would refuse in the packed code (plugin-package.mjs).
@@ -241,6 +241,7 @@ const PORTABILITY_LABELS = {
   header_link: "Header links",
   merchant_field: "Merchant fields",
   fixed_identity: "Store name and logo",
+  buyer_claim: "Claims to buyers",
   artwork_size: "Artwork size",
   artwork_mark: "Artwork rights",
   island_props_url: "Island props",

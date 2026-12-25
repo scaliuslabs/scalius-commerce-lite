@@ -34,8 +34,8 @@ const ReceiveReturnDialog = lazy(() => import("./order-returns/ReceiveReturnDial
 
 type DialogType = "create" | ReturnDialogAction["type"];
 const EMPTY_RETURNS: readonly OrderReturnDto[] = [];
-// A parcel still out is "Mark returned", not a return request (R3-ORD-14). Goods may come back after a full refund.
-const RETURNABLE_ORDER_STATUSES = new Set(["delivered", "completed", "refunded"]);
+// A whole parcel still out is "Mark returned", which the server says (R3-ORD-14); some of its items may come back with the rider. Goods may come back after a full refund.
+const RETURNABLE_ORDER_STATUSES = new Set(["shipped", "delivered", "completed", "refunded"]);
 
 export function OrderReturnsCard({ order, onRefund }: { order: Order; onRefund: () => void }) {
   const t = useMessages(orderReturnMessages);

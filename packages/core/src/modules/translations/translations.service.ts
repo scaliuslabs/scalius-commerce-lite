@@ -100,7 +100,7 @@ export interface TranslatableResource {
 
 export interface ResourceTranslationsView {
   resource: TranslatableResource;
-  /** A product's options, option values and SKUs, each with its own translation. */
+  /** A product's options and option values, each with its own translation. */
   parts: TranslatableResource[];
 }
 
@@ -137,6 +137,23 @@ function statusOf(resource: ResourceSource, translation: ResourceTranslation | n
   if (!translation || Object.keys(translation.fields).length === 0) return "untranslated";
   if (translation.outdated.length > 0) return "outdated";
   return keys.every((key) => typeof translation.fields[key] === "string") ? "translated" : "partial";
+}
+
+/** An option value that reads the same in every language: numbers and capitals alone ("M", "XL", "128 GB"). */
+const SAME_EVERYWHERE = /^[\p{N}\p{Lu}\p{P}\p{S}\s]*$/u;
+
+/** A product's status with its options and values: "translated" only when buyers read no word of the source. */
+function withParts(product: TranslatableResource, parts: readonly TranslatableResource[]): TranslatableResource {
+  const statuses = [product, ...parts.filter((part) => part.translation || part.type !== "product_option_value" || !SAME_EVERYWHERE.test(part.title))]
+    .map((part) => part.status);
+  const status = statuses.includes("outdated") ? "outdated" : statuses.every((each) => each === product.status) ? product.status : "partial";
+  return { ...product, status };
+}
+
+const PART_TYPES = ["product_option", "product_option_value"];
+
+function presentParts(parts: readonly ResourceSource[], stored: readonly StoredTranslation[], context: { locale: string; marketId: string | null }): TranslatableResource[] {
+  return parts.map((part) => present(part, stored.find((row) => row.resourceType === part.type && row.resourceId === part.id), null, context));
 }
 
 function paymentSources(paymentMethods: readonly PaymentMethodSource[] | undefined, ids?: readonly string[]): ResourceSource[] {
@@ -287,14 +304,18 @@ export async function listTranslatableResources(
     total = result.total;
     sources = await withMenuItems(db, result.items);
   }
-  const [stored, slugs] = await readStored(db, type, sources.map((source) => source.id), context);
+  const parts = await readProductParts(db, type === "product" ? sources.map((source) => source.id) : []);
+  const [[stored, slugs], [partStored]] = await Promise.all([
+    readStored(db, type, sources.map((source) => source.id), context),
+    readStored(db, null, [...parts.values()].flat().map((part) => part.id), context, PART_TYPES),
+  ]);
   return {
-    items: sources.map((source) => present(
+    items: sources.map((source) => withParts(present(
       source,
       stored.find((row) => row.resourceId === source.id),
       slugs.find((row) => row.resourceId === source.id && row.resourceType === type)?.slug ?? null,
       context,
-    )),
+    ), presentParts(parts.get(source.id) ?? [], partStored, context))),
     total,
     page,
     limit,
@@ -355,15 +376,15 @@ export async function getResourceTranslations(
   const context = cleanContext(input);
   const [source] = await readSources(db, type, [id], input.paymentMethods);
   if (!source) throw new NotFoundError("Nothing to translate here: the resource does not exist or is in the trash.");
-  const parts = type === "product" ? await readProductParts(db, id) : [];
-  const partTypes = ["product_option", "product_option_value", "product_variant"];
+  const parts = (await readProductParts(db, type === "product" ? [id] : [])).get(id) ?? [];
   const [[stored, slugs], [partStored]] = await Promise.all([
     readStored(db, type, [id], context),
-    readStored(db, null, parts.map((part) => part.id), context, partTypes),
+    readStored(db, null, parts.map((part) => part.id), context, PART_TYPES),
   ]);
+  const presented = presentParts(parts, partStored, context);
   return {
-    resource: present(source, stored[0], slugs.find((row) => row.resourceType === type)?.slug ?? null, context),
-    parts: parts.map((part) => present(part, partStored.find((row) => row.resourceType === part.type && row.resourceId === part.id), null, context)),
+    resource: withParts(present(source, stored[0], slugs.find((row) => row.resourceType === type)?.slug ?? null, context), presented),
+    parts: presented,
   };
 }
 

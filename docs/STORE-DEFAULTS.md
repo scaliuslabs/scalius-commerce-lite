@@ -17,7 +17,7 @@ no tax region and no shipping zone. Headless installs send the same fields as `s
 
 ## A new store in Bangladesh
 
-Setup with Bangladesh as the country is followed by the Bangladesh step (`BangladeshPackStep`), so the
+Setup with Bangladesh as the country is followed by the step for the country's apps (`CountryAppsStep`), so the
 store can take a cash-on-delivery order as soon as setup ends. Nothing in it is a demo record: every
 value is one a merchant keeps or edits. Products, customers and pages stay empty; the welcome flow then offers sample products, which the merchant may
 decline (see Sample products).

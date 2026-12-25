@@ -6,7 +6,6 @@
 // with LIKE or instr (PostgreSQL, which has no FTS5, uses the bounded
 // fallback the list searches use).
 import { normalizeDiscountCode } from "@scalius/shared/discount-code";
-import { isEmailAddress } from "@scalius/shared/text-scan";
 import { and, desc, eq, inArray, isNull, or, sql, type SQL, type SQLWrapper } from "drizzle-orm";
 import type { Database } from "@scalius/database/client";
 import {
@@ -20,11 +19,9 @@ import {
     promotionCodes,
     promotions,
 } from "@scalius/database/schema";
-import { searchKeys, searchMatch, isFts5SearchEnabled } from "@scalius/core/search";
+import { isFts5SearchEnabled, peopleSearch, searchKeys, searchMatch, type PeopleSource } from "@scalius/core/search";
 import { containsText } from "@scalius/core/utils/text-match";
 import { parseOrderNumberSearch } from "@scalius/shared/order-utils";
-import { compactPhone } from "@scalius/shared/phone-input";
-import { type TypedSearch, readTypedSearch } from "@scalius/core/utils/phone-search";
 
 export const GLOBAL_SEARCH_LIMIT = 5;
 /** FTS5 candidates read per kind, newest first; trashed rows drop out after. */
@@ -54,28 +51,21 @@ const live = (column: SQLWrapper) => sql`+${column} IS NULL`;
 /** Newest first, sorted after the lookup (at most a few rows) instead of along a date index. */
 const newestFirst = (column: SQLWrapper) => sql`+${column} DESC`;
 
-/** The stored phones a typed one may be. Only a whole number (8 digits or more) is looked up, exactly. */
-function wholePhones({ term, phones }: TypedSearch): string[] {
-    const compact = compactPhone(term);
-    return /^\+?\d{8,17}$/.test(compact) ? phones.map((digits) => `+${digits}`) : [];
-}
-
-/** Rowids of the newest FTS5 matches, or null when this database has no FTS5. */
-async function ftsRowids(
-    db: Database,
-    table: "orders_fts" | "customers_fts" | "products_fts" | "categories_fts" | "pages_fts",
-    term: string,
-    column?: "name" | "title",
-): Promise<number[] | null> {
+/** The rowids of the newest matches, or null when this database has no FTS5. */
+async function ftsRowids(db: Database, keys: SQL | undefined): Promise<number[] | null> {
     if (!isFts5SearchEnabled(db)) return null;
-    // The shared key set (`searchKeys`: rows the FTS5 fill has not reached also match as before 0219).
-    const keys = searchKeys(db, table.replace(/_fts$/, "") as "orders" | "customers" | "products" | "categories" | "pages", term, column ? { column: column as never } : {});
     if (!keys) return [];
     // FTS5 walks its rowids in descending order and stops at the limit: the
     // cost does not grow with the number of matching rows.
     const rows: unknown[] = await db.all(sql`SELECT rowid FROM (${keys}) ORDER BY rowid DESC LIMIT ${FTS_CANDIDATES}`);
     // Some providers return rows as arrays, others as objects.
     return rows.map((row) => Number(Array.isArray(row) ? row[0] : (row as { rowid: unknown }).rowid));
+}
+
+/** The people a term names (`peopleSearch`, as their lists read it): their newest rowids, or their ids where no FTS5 is. */
+async function peopleCondition(db: Database, source: PeopleSource, term: string): Promise<SQL | undefined> {
+    const keys = peopleSearch(db, source, term)?.keys;
+    return textCondition(db, await ftsRowids(db, keys), () => keys && sql`${sql.raw(source)}.id IN (${keys})`, source);
 }
 
 /** `table.rowid IN (…)` for FTS5 candidates, or the provider's bounded text fallback. */
@@ -94,36 +84,24 @@ function anyOf(conditions: Array<SQL | undefined>): SQL | undefined {
     return present.length ? or(...present) : undefined;
 }
 
-async function searchOrders(db: Database, search: TypedSearch): Promise<GlobalSearchResult["orders"]> {
-    const { term } = search;
+async function searchOrders(db: Database, term: string): Promise<GlobalSearchResult["orders"]> {
     const orderNumber = parseOrderNumberSearch(term);
-    const phones = wholePhones(search);
-    const email = isEmailAddress(term) ? term.toLowerCase() : null;
-    const rowids = orderNumber === null && phones.length === 0 && !email ? await ftsRowids(db, "orders_fts", term) : [];
     const match = anyOf([
         orderNumber === null ? undefined : eq(orders.orderNumber, orderNumber),
-        phones.length ? inArray(orders.customerPhone, phones) : undefined,
-        email ? sql`lower(trim(${orders.customerEmail})) = ${email}` : undefined,
-        textCondition(db, rowids, () => searchMatch(db, "orders", term), "orders"),
+        // "#1516" is an order and nothing else; "1516" may also end a phone.
+        orderNumber !== null && term.startsWith("#") ? undefined : await peopleCondition(db, "orders", term),
     ]);
     if (!match) return [];
     return db.select({ id: orders.id, orderNumber: orders.orderNumber, customerName: orders.customerName, status: orders.status })
         .from(orders)
         .where(and(live(orders.deletedAt), match))
-        .orderBy(newestFirst(orders.createdAt))
+        // The order of that number leads.
+        .orderBy(...(orderNumber === null ? [] : [sql`CASE WHEN ${orders.orderNumber} = ${orderNumber} THEN 0 ELSE 1 END`]), newestFirst(orders.createdAt))
         .limit(GLOBAL_SEARCH_LIMIT);
 }
 
-async function searchCustomers(db: Database, search: TypedSearch): Promise<GlobalSearchResult["customers"]> {
-    const { term } = search;
-    const phones = wholePhones(search);
-    const email = isEmailAddress(term) ? term.toLowerCase() : null;
-    const rowids = phones.length === 0 && !email ? await ftsRowids(db, "customers_fts", term) : [];
-    const match = anyOf([
-        phones.length ? inArray(customers.phone, phones) : undefined,
-        email ? inArray(customers.email, [...new Set([term, email])]) : undefined,
-        textCondition(db, rowids, () => searchMatch(db, "customers", term), "customers"),
-    ]);
+async function searchCustomers(db: Database, term: string): Promise<GlobalSearchResult["customers"]> {
+    const match = await peopleCondition(db, "customers", term);
     if (!match) return [];
     const rows = await db.select({
         id: customers.id,
@@ -154,7 +132,7 @@ async function searchCustomers(db: Database, search: TypedSearch): Promise<Globa
     return result;
 }
 
-async function searchProducts(db: Database, { term }: TypedSearch): Promise<GlobalSearchResult["products"]> {
+async function searchProducts(db: Database, term: string): Promise<GlobalSearchResult["products"]> {
     const key = term.trim().toLowerCase();
     // A SKU or barcode is one exact, indexed lookup (`lower(trim(…))` unique indexes).
     const variantRows = await db.select({ productId: productVariants.productId, sku: productVariants.sku })
@@ -169,7 +147,7 @@ async function searchProducts(db: Database, { term }: TypedSearch): Promise<Glob
         ))
         .limit(GLOBAL_SEARCH_LIMIT);
     const skuByProduct = new Map(variantRows.map((row) => [row.productId, row.sku]));
-    const rowids = await ftsRowids(db, "products_fts", term, "name");
+    const rowids = await ftsRowids(db, searchKeys(db, "products", term, { column: "name" }));
     const match = anyOf([
         skuByProduct.size ? inArray(products.id, [...skuByProduct.keys()]) : undefined,
         textCondition(db, rowids, () => searchMatch(db, "products", term, { column: "name" }), "products"),
@@ -191,7 +169,7 @@ function prefixEnd(prefix: string): string {
     return prefix.slice(0, -1) + String.fromCharCode(prefix.charCodeAt(prefix.length - 1) + 1);
 }
 
-async function searchDiscounts(db: Database, { term }: TypedSearch): Promise<GlobalSearchResult["discounts"]> {
+async function searchDiscounts(db: Database, term: string): Promise<GlobalSearchResult["discounts"]> {
     // Codes are stored upper-case: a prefix is an index range on the unique code index.
     const code = normalizeDiscountCode(term);
     const codeRows = /^[A-Z0-9_-]{2,50}$/.test(code)
@@ -217,7 +195,7 @@ async function searchDiscounts(db: Database, { term }: TypedSearch): Promise<Glo
     return rows.map((row) => ({ ...row, code: codeByPromotion.get(row.id) ?? null }));
 }
 
-async function searchCollections(db: Database, { term }: TypedSearch): Promise<GlobalSearchResult["collections"]> {
+async function searchCollections(db: Database, term: string): Promise<GlobalSearchResult["collections"]> {
     // Collections are a small table (hundreds at most): a direct name match is bounded.
     return db.select({ id: collections.id, name: collections.name })
         .from(collections)
@@ -226,8 +204,8 @@ async function searchCollections(db: Database, { term }: TypedSearch): Promise<G
         .limit(GLOBAL_SEARCH_LIMIT);
 }
 
-async function searchCategories(db: Database, { term }: TypedSearch): Promise<GlobalSearchResult["categories"]> {
-    const rowids = await ftsRowids(db, "categories_fts", term, "name");
+async function searchCategories(db: Database, term: string): Promise<GlobalSearchResult["categories"]> {
+    const rowids = await ftsRowids(db, searchKeys(db, "categories", term, { column: "name" }));
     const match = textCondition(db, rowids, () => searchMatch(db, "categories", term, { column: "name" }), "categories");
     if (!match) return [];
     return db.select({ id: categories.id, name: categories.name })
@@ -236,8 +214,8 @@ async function searchCategories(db: Database, { term }: TypedSearch): Promise<Gl
         .limit(GLOBAL_SEARCH_LIMIT);
 }
 
-async function searchPages(db: Database, { term }: TypedSearch): Promise<GlobalSearchResult["pages"]> {
-    const rowids = await ftsRowids(db, "pages_fts", term, "title");
+async function searchPages(db: Database, term: string): Promise<GlobalSearchResult["pages"]> {
+    const rowids = await ftsRowids(db, searchKeys(db, "pages", term, { column: "title" }));
     const match = textCondition(db, rowids, () => searchMatch(db, "pages", term, { column: "title" }), "pages");
     if (!match) return [];
     return db.select({ id: pages.id, title: pages.title, contentType: pages.contentType })
@@ -246,7 +224,7 @@ async function searchPages(db: Database, { term }: TypedSearch): Promise<GlobalS
         .limit(GLOBAL_SEARCH_LIMIT);
 }
 
-const SEARCHERS: { [K in GlobalSearchKind]: (db: Database, search: TypedSearch) => Promise<GlobalSearchResult[K]> } = {
+const SEARCHERS: { [K in GlobalSearchKind]: (db: Database, term: string) => Promise<GlobalSearchResult[K]> } = {
     orders: searchOrders,
     customers: searchCustomers,
     products: searchProducts,
@@ -262,10 +240,8 @@ const SEARCHERS: { [K in GlobalSearchKind]: (db: Database, search: TypedSearch) 
  */
 export async function globalSearch(db: Database, term: string, kinds: readonly GlobalSearchKind[]): Promise<GlobalSearchResult> {
     const result: GlobalSearchResult = { orders: [], customers: [], products: [], discounts: [], collections: [], categories: [], pages: [] };
-    const typed = term.normalize("NFC").trim();
-    if (typed.length < 2) return result;
-    const query = await readTypedSearch(db, typed);
-    if (!query) return result;
+    const query = term.normalize("NFC").trim();
+    if (query.length < 2) return result;
     for (const kind of kinds) {
         (result as Record<GlobalSearchKind, unknown>)[kind] = await SEARCHERS[kind](db, query);
     }

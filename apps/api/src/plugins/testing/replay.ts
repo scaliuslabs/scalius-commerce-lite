@@ -159,6 +159,15 @@ function sampleValues(schema: PluginSettingsSchema): Record<string, unknown> {
   }));
 }
 
+/** Each card with its facts as one text list too, as the store still hands a released bundle (`productCardData`); the types and the kit no longer have it. */
+function withCardFactLines(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map(withCardFactLines);
+  if (value === null || typeof value !== "object") return value;
+  const own = Object.fromEntries(Object.entries(value).map(([key, child]) => [key, withCardFactLines(child)]));
+  if (!("quickAdd" in own && "cardFacts" in own)) return own;
+  return { ...own, facts: ((own.keySpecs ?? []) as Array<{ label: string; value: string }>).map((row) => `${row.label}: ${row.value}`) };
+}
+
 /**
  * What the storefront asks the app to draw, over the SDK's sample fixture
  * store, twice: on the applied template's pages (every declared skin with the
@@ -240,5 +249,5 @@ export function replayRenderJobs(installation: PluginInstallation, theme: Storef
       ask: { kind: "section", type, instanceId: `replay-sample-${type}`, settings: sectionSettings(type, sampleValues(extension.sectionSettings[type] ?? [])) },
     });
   }
-  return { extension, context, jobs };
+  return { extension, context, jobs: jobs.map((job) => ({ ...job, ask: withCardFactLines(job.ask) as RenderAsk })) };
 }
