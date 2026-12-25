@@ -42,6 +42,13 @@ export interface ListLead {
 export interface ListSearch<Row> {
     set: NamedSet;
     matches(row: Row): boolean;
+    /** A search with several parts, each a set of its own that holds every match. */
+    parts?: {
+        /** The list's rows that `where` keeps, as `matches` reads them. */
+        rows: (where: SQL) => Promise<Row[]>;
+        /** The search's set read from the rarest part's rows; `among`, that part alone, when each names more than `LIST_LEAD_LIMIT` rows. */
+        narrow: () => Promise<{ found: NamedSet } | { among: NamedSet }>;
+    };
 }
 
 /** Whether a set (a SELECT) holds at most `LIST_LEAD_LIMIT` rows. */
@@ -102,10 +109,22 @@ export async function planListRead<Row>(db: Database, list: {
     /** No index holds the list's order: with nothing to walk, a set is read first whatever its size. */
     unindexedOrder?: boolean;
 }): Promise<ListRead<Row>> {
-    const { search } = list;
+    const narrowed = await list.search?.parts?.narrow();
+    const search = list.search && narrowed && "found" in narrowed ? { ...list.search, set: narrowed.found } : list.search;
     const sets = [...(search ? [search.set] : []), ...list.sets];
     if (sets.length === 0 || getDatabaseProviderForClient(db) === "postgres") {
         return { lead: null, where: and(...list.conditions(false), ...sets.map(inNamedSet))!, walk: null };
+    }
+    if (search && narrowed && "among" in narrowed && list.sets.length === 0 && !list.unindexedOrder) {
+        // Reading the whole set would read each part's: the total is what the first of the rarest part's rows show.
+        const { key, keys } = narrowed.among;
+        const first = sql`SELECT DISTINCT named_key FROM (SELECT NULL AS named_key WHERE 1 = 0 UNION ALL ${keys}) AS named LIMIT ${LIST_LEAD_LIMIT + 1}`;
+        const sample = await search.parts!.rows(and(...list.conditions(true), inNamedSet({ key, keys: first }))!);
+        return {
+            lead: { first: null, matching: sample.filter((row) => search.matches(row)).length },
+            where: and(...list.conditions(false))!,
+            walk: { matches: (row) => search.matches(row), where: and(...list.conditions(true), inNamedSet(search.set))! },
+        };
     }
     const lead = await readListLead(db, { table: list.table, joins: list.joins, filters: list.conditions(true), sets });
     const setFirst = (set: NamedSet) =>
@@ -162,7 +181,8 @@ export function listTotal(
     const { counted, walked, page } = read;
     // The page that ends the list says how long it is.
     if (lead && !lead.first && page.start !== null && !page.more && (page.rows > 0 || page.start === 0)) return { counted: page.start + page.rows };
-    const shown = (page.start ?? 0) + page.rows + (page.more ? 1 : 0);
+    // An empty page lies past the end: the rows it skipped may not be there.
+    const shown = page.rows === 0 ? 0 : (page.start ?? 0) + page.rows + (page.more ? 1 : 0);
     if (!lead) return counted === undefined ? { counted: shown, atLeast: true } : { counted };
     if (lead.first) return { counted: lead.matching };
     if (walked?.ended && page.start !== null) return { counted: walked.rows.length };

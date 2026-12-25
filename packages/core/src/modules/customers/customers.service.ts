@@ -141,8 +141,19 @@ export interface CustomerListFilter {
 /** The customers a search finds (`peopleSearch`): index lookups only, never a scan of every customer. */
 function customerSearch(db: Database, term: string): ListSearch<{ name: string; phone: string | null; email: string | null }> | undefined {
     const people = peopleSearch(db, "customers", term);
+    const setOf = (keys: SQL): NamedSet => ({ key: sql`customers.${sql.raw(searchKeyColumn(db))}`, keys });
+    const narrow = people?.narrow;
     return people && {
-        set: { key: sql`customers.${sql.raw(searchKeyColumn(db))}`, keys: people.keys },
+        set: setOf(people.keys),
+        parts: narrow && {
+            // Segments read the order facts.
+            rows: async (where) => await db.select({ name: customers.name, phone: customers.phone, email: customers.email })
+                .from(customers).leftJoin(customerOrderStats, eq(customerOrderStats.customerId, customers.id)).where(where),
+            narrow: async () => {
+                const narrowed = await narrow();
+                return "found" in narrowed ? { found: setOf(narrowed.found) } : { among: setOf(narrowed.rarest) };
+            },
+        },
         matches: ({ name, phone, email }) => people.matches({ text: [name, phone, email], phone, email }),
     };
 }
