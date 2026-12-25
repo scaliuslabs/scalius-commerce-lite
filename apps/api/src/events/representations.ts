@@ -1028,7 +1028,7 @@ async function discountRepresentation(db: Database, promotionId: string) {
 }
 
 /** Reviews one read takes: a page of `reviews.list` (bound as one JSON value). */
-export const REVIEW_REPRESENTATIONS_MAX = 90;
+const REVIEW_REPRESENTATIONS_MAX = 90;
 
 /** These reviews as their webhooks carry them, in the order asked; unknown ids are left out. */
 export async function readReviewRepresentations(db: Database, ids: readonly string[]): Promise<EventRepresentation<"review">[]> {
@@ -1145,7 +1145,7 @@ export async function readGiftCardRepresentation(db: Database, giftCardId: strin
 }
 
 /** An object record as `objects.get` answers it and an object delivery carries it, or null. */
-export async function readObjectRepresentation(db: Database, objectType: string, objectId: string): Promise<EventRepresentation<"object"> | null> {
+async function readObjectRepresentation(db: Database, objectType: string, objectId: string): Promise<EventRepresentation<"object"> | null> {
   const record = await getObjectEventRepresentation(db, objectType, objectId).catch(() => null);
   return record ? sealed("object", record) : null;
 }

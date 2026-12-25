@@ -73,7 +73,7 @@ export interface HomepageBrand {
 }
 
 /** A deal countdown's promotion: running, ending at `endsAt`. */
-export interface HomepagePromotionEnd {
+interface HomepagePromotionEnd {
   id: string;
   endsAt: string;
 }

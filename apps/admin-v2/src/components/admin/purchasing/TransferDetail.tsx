@@ -14,13 +14,15 @@ import { Progress } from "~/components/ui/progress";
 import { useCatalogActionPermissions } from "~/hooks/use-catalog-action-permissions";
 import { formatNumber, useMessages } from "~/i18n";
 import { purchasingMessages } from "~/i18n/purchasing";
-import { useTransferCommand, type Transfer, type TransferLine } from "~/lib/api-query-options/purchasing";
+import { useTransferCommand, type Transfer } from "~/lib/api-query-options/purchasing";
 import { formatDay, formatMoment, lineName } from "./purchasing-format";
 import { isOpenTransfer, TransferStatusBadge } from "./purchasing-status";
 import { Fact, LineProduct, useUnitsText } from "./purchasing-ui";
 import { DocumentColumns, DocumentLines, NotesCard, useDocumentProblem, type LineColumn } from "./stock-document";
 import { Page } from "~/components/admin/resource/Page";
 import { CommandKeyNotice } from "~/components/admin/shared/CommandKeyNotice";
+
+type TransferLine = Transfer["lines"][number];
 
 /**
  * A transfer once shipped (or a draft for staff who can't edit): what left,

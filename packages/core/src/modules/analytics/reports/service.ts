@@ -41,7 +41,7 @@ export interface ReportCatalogEntry extends AnalyticsReportDefinition {
   unavailableReason: ReportUnavailableReason | null;
 }
 
-export interface AnalyticsRangeQuery {
+interface AnalyticsRangeQuery {
   from?: string | null;
   to?: string | null;
   granularity?: string | null;

@@ -10,10 +10,11 @@
 
 import { normalizeGiftCardCode } from "@scalius/shared/gift-card-code";
 import { apiFetch } from "@/lib/api/transport";
+import { buyerHeaders, buyerProofHeaders } from "@/lib/buyer-api";
 import { refusalWaitSeconds } from "@/lib/rate-limit-wait";
+import { isRecord } from "@/lib/is-record";
 
 const GIFT_CARD_TIMEOUT_MS = 8_000;
-const SESSION_COOKIE_PATTERN = /(?:^|;\s*)(cs_tok=[^;]+)/;
 const LAST4_PATTERN = /^[0-9A-Z]{4}$/;
 const CURRENCY_PATTERN = /^[A-Z]{3}$/;
 
@@ -52,7 +53,7 @@ export interface GiftCardBalance {
   status: GiftCardBalanceStatus;
 }
 
-export type AccountGiftCardTransactionKind = "issue" | "redeem" | "release" | "refund" | "adjust";
+type AccountGiftCardTransactionKind = "issue" | "redeem" | "release" | "refund" | "adjust";
 
 export interface AccountGiftCardTransaction {
   id: string;
@@ -85,10 +86,6 @@ export interface AccountGiftCard {
 
 // ── Parsing ──────────────────────────────────────────────────────────────────
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-
 function str(value: unknown, max = 200): string | null {
   return typeof value === "string" && value.trim() && value.length <= max ? value.trim() : null;
 }
@@ -115,7 +112,7 @@ function readCurrency(value: unknown): string | null {
   return typeof value === "string" && CURRENCY_PATTERN.test(value) ? value : null;
 }
 
-export function readAppliedGiftCard(value: unknown): AppliedGiftCard | null {
+function readAppliedGiftCard(value: unknown): AppliedGiftCard | null {
   if (!isRecord(value)) return null;
   const handle = str(value.handle, 200);
   const handleExpiresAt = nullableIso(value.handleExpiresAt);
@@ -225,11 +222,6 @@ export function readAccountGiftCard(value: unknown): AccountGiftCard | null {
 
 // ── Transport ────────────────────────────────────────────────────────────────
 
-/** Only the account session cookie, never the rest of the buyer's cookies. */
-export function giftCardSessionCookie(request: Request): string | null {
-  return request.headers.get("cookie")?.match(SESSION_COOKIE_PATTERN)?.[1] ?? null;
-}
-
 function failureReason(status: number, code: string): GiftCardFailureReason {
   if (status === 401) return "signed_out";
   if (status === 429) return "rate_limited";
@@ -243,16 +235,9 @@ async function callGiftCardApi(
   request: Request,
   init: { method: "GET" | "POST"; body?: Record<string, unknown>; session?: boolean },
 ): Promise<GiftCardApiResult<Record<string, unknown>>> {
-  const headers = new Headers({ Accept: "application/json" });
+  const headers = init.session ? buyerProofHeaders(request, { kind: "account" }) : buyerHeaders(request);
+  if (!headers) return { ok: false, reason: "signed_out", status: 401 };
   if (init.body) headers.set("Content-Type", "application/json");
-  // The API's per-IP limiter sees the buyer, not the storefront Worker.
-  const connectingIp = request.headers.get("cf-connecting-ip");
-  if (connectingIp) headers.set("cf-connecting-ip", connectingIp);
-  if (init.session) {
-    const session = giftCardSessionCookie(request);
-    if (!session) return { ok: false, reason: "signed_out", status: 401 };
-    headers.set("Cookie", session);
-  }
   try {
     const response = await apiFetch(
       path,
@@ -342,7 +327,7 @@ export async function saveAccountGiftCard(rawCode: unknown, request: Request): P
 
 const GIFT_CARD_ID_PATTERN = /^gc_[A-Za-z0-9_-]{1,77}$/;
 
-export function isGiftCardId(value: unknown): value is string {
+function isGiftCardId(value: unknown): value is string {
   return typeof value === "string" && GIFT_CARD_ID_PATTERN.test(value);
 }
 

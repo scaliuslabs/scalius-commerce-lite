@@ -3,7 +3,7 @@ import { vi } from "vitest";
 /** The Worker version the stubbed Cache API mirror is keyed under. */
 export const TEST_WORKER_VERSION = "test-v1";
 
-export function settingsMirrorUrl(key: string): string {
+function settingsMirrorUrl(key: string): string {
   return `https://settings.internal/${TEST_WORKER_VERSION}/${encodeURIComponent(key)}`;
 }
 

@@ -46,7 +46,7 @@ async function withRevisionRetry(work: () => Promise<void>): Promise<void> {
 }
 
 /** Adds the turned-on features' payment providers to the checkout's methods (see the file comment). */
-export async function offerTurnedOnPaymentProviders(
+async function offerTurnedOnPaymentProviders(
   db: Database,
   installation: PluginInstallation,
   turnedOn: readonly string[],
@@ -83,7 +83,7 @@ async function providerReady(
 }
 
 /** Chooses this app's first ready SMS provider as the notification SMS service when none is chosen. */
-export async function chooseReadySmsProvider(
+async function chooseReadySmsProvider(
   db: Database,
   runtime: AppProviderRuntime,
   installation: PluginInstallation,

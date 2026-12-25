@@ -89,9 +89,9 @@ const STATUS_TOASTS: Partial<Record<string, OrderToastMessageKey>> = {
  * product ids are not available to narrow this further.
  */
 function invalidateOrderInventoryQueries(queryClient: QueryClient) {
-  queryClient.invalidateQueries({ queryKey: queryKeys.inventory.list() });
-  queryClient.invalidateQueries({ queryKey: queryKeys.products.all });
-  queryClient.invalidateQueries({ queryKey: ["orders", "catalog-products"] });
+  void queryClient.invalidateQueries({ queryKey: queryKeys.inventory.list() });
+  void queryClient.invalidateQueries({ queryKey: queryKeys.products.all });
+  void queryClient.invalidateQueries({ queryKey: ["orders", "catalog-products"] });
 }
 
 /**
@@ -101,12 +101,12 @@ function invalidateOrderInventoryQueries(queryClient: QueryClient) {
  * e.g. "Mark returned" changes the status, the balance and the Returns card.
  */
 export function invalidateOrder(queryClient: QueryClient, orderId: string): Promise<unknown> {
+  invalidateDashboardQueries(queryClient);
   return Promise.all([
     queryClient.invalidateQueries({
       predicate: (query) => query.queryKey[0] === "orders" && query.queryKey[2] === orderId,
     }),
     queryClient.invalidateQueries({ queryKey: queryKeys.orders.list() }),
-    invalidateDashboardQueries(queryClient),
   ]);
 }
 
@@ -236,7 +236,7 @@ export function useCreateOrder() {
     mutationFn: (body: ApiBody<typeof postApiV1AdminOrders>) =>
       apiData(postApiV1AdminOrders({ body })),
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: queryKeys.orders.list() });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.orders.list() });
       invalidateDashboardQueries(queryClient);
       invalidateOrderInventoryQueries(queryClient);
     },

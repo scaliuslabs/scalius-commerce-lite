@@ -47,7 +47,7 @@ export const priceListChoicesQueryOptions = () =>
     staleTime: 30_000,
   });
 
-export async function fetchPriceList(id: string): Promise<PriceList> {
+async function fetchPriceList(id: string): Promise<PriceList> {
   return (await apiData(getApiV1AdminPriceListsById({ path: { id } }))).priceList;
 }
 
@@ -72,7 +72,7 @@ export async function savePriceList(id: string, body: UpdatePriceListBody): Prom
   return (await apiData(patchApiV1AdminPriceListsById({ path: { id }, body }))).priceList;
 }
 
-export async function savePriceListPrices(id: string, body: SetPriceListPricesBody): Promise<PriceList> {
+async function savePriceListPrices(id: string, body: SetPriceListPricesBody): Promise<PriceList> {
   return (await apiData(putApiV1AdminPriceListsByIdPrices({ path: { id }, body }))).priceList;
 }
 

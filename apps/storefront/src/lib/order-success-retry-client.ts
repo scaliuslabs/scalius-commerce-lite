@@ -83,7 +83,7 @@ export function setupReceiptPaymentRetry(root: Document = document): void {
     return pagePath(`/order-success?${params.toString()}`);
   };
 
-  buttons.forEach((button) => button.addEventListener("click", async () => {
+  buttons.forEach((button) => button.addEventListener("click", () => void (async () => {
     const endpoint = button.dataset.endpoint;
     const gateway = button.dataset.gateway;
     const orderId = button.dataset.orderId;
@@ -172,9 +172,9 @@ export function setupReceiptPaymentRetry(root: Document = document): void {
           : copy.orderReceiptStartPaymentFailedText;
       }
     }
-  }));
+  })()));
 
-  stripePayButton?.addEventListener("click", async () => {
+  stripePayButton?.addEventListener("click", () => void (async () => {
     if (!stripeSection) return;
     const orderId = stripeSection.dataset.orderId;
     const paymentType = stripeSection.dataset.paymentType || "full";
@@ -214,5 +214,5 @@ export function setupReceiptPaymentRetry(root: Document = document): void {
       setRetryButtonsBusy(false);
       if (message) message.textContent = copy.orderReceiptCardPaymentFailedText;
     }
-  });
+  })());
 }

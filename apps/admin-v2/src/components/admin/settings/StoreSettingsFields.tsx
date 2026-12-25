@@ -384,16 +384,16 @@ async function storefrontAnswers(): Promise<boolean | null> {
 export function WebAddressFields() {
   const t = useMessages(storeSettingsMessages);
   const common = useMessages(settingsMessages);
-  // The developer's addresses (payment return, image hosting) are the store owner's to change.
+  // Where staff links open, payments return and images load from is the store owner's to change; staff change the store's own address.
   const isOwner = usePermissions().isSuperAdmin;
+  const editable: readonly UrlKey[] = isOwner ? URL_KEYS : ["storefrontUrl"];
   const { values, setValue } = useSettingsForm<Platform, Platform>({
     queryKey: platformQuery.queryKey,
     fetchFn: platformQuery.queryFn,
     // PUT is a partial update: only the web addresses this person may change travel.
     saveFn: async (draft, expectedRevision) => {
-      const keys = isOwner ? URL_KEYS : MAIN_URL_KEYS;
       const saved = await apiData(putApiV1AdminSettingsPlatform({
-        body: { ...Object.fromEntries(keys.map((key) => [key, draft[key].trim()])), expectedRevision },
+        body: { ...Object.fromEntries(editable.map((key) => [key, draft[key].trim()])), expectedRevision },
       }));
       const storeUrl = draft.storefrontUrl.trim();
       if (storeUrl && (await storefrontAnswers()) === false) toast.warning(t("storeUnreachable", { url: storeUrl }));
@@ -404,11 +404,12 @@ export function WebAddressFields() {
     defaultValues: {} as Platform,
     errorMessage: common("saveFailed"),
     canEdit: useCanEditStore(),
-    isValid: (draft) => (isOwner ? URL_KEYS : MAIN_URL_KEYS).every((key) => !urlError(key, draft[key] ?? "")),
+    isValid: (draft) => editable.every((key) => !urlError(key, draft[key] ?? "")),
     fields: (path) => `platform-${path}`,
   });
   const field = (key: UrlKey) => {
     const [label, help] = URL_LABELS[key];
+    if (!editable.includes(key)) return <ReadOnlyValue key={key} label={t(label)} value={values[key] || t("notSet")} help={common("ownerOnly")} />;
     const error = urlError(key, values[key] ?? "");
     return (
       <SettingsField key={key} id={`platform-${key}`} label={t(label)} help={t(help)} error={error ? t(error) : null}>
@@ -438,11 +439,7 @@ export function WebAddressFields() {
           forceOpen={isOwner && ADVANCED_URL_KEYS.some((key) => Boolean(urlError(key, values[key] ?? "")))}
           defaultOpen={ADVANCED_URL_KEYS.some((key) => Boolean(values[key]))}
         >
-          {isOwner
-            ? ADVANCED_URL_KEYS.map(field)
-            : ADVANCED_URL_KEYS.map((key) => (
-              <ReadOnlyValue key={key} label={t(URL_LABELS[key][0])} value={values[key] || t("notSet")} help={t("ownerOnly")} />
-            ))}
+          {ADVANCED_URL_KEYS.map(field)}
         </SettingsAdvanced>
       </Suspense>
     </>

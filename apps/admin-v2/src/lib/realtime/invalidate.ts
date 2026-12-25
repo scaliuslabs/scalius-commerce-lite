@@ -135,7 +135,7 @@ function isDashboardMatch(match: KeyMatch): boolean {
 }
 
 /** At most one dashboard refetch per window while the tab is in view. */
-export const DASHBOARD_REFETCH_WINDOW_MS = 30_000;
+const DASHBOARD_REFETCH_WINDOW_MS = 30_000;
 
 export interface InvalidatorOptions {
   /** Milliseconds now (tests inject a clock). */

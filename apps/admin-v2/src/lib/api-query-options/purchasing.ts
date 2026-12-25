@@ -53,7 +53,6 @@ export type PurchaseOrderReceiveBody = ApiBody<typeof postApiV1AdminInventoryPur
 export type TransferListQuery = ApiQuery<typeof getApiV1AdminInventoryTransfers>;
 export type TransferSummary = ApiResult<typeof getApiV1AdminInventoryTransfers>["transfers"][number];
 export type Transfer = ApiResult<typeof getApiV1AdminInventoryTransfersByTransferId>;
-export type TransferLine = Transfer["lines"][number];
 export type TransferStatus = Transfer["status"];
 export type TransferBody = ApiBody<typeof postApiV1AdminInventoryTransfers>;
 

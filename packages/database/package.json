@@ -28,27 +28,19 @@
     "./testing/turso-engine": "./src/testing/turso-engine.ts"
   },
   "scripts": {
-    "compile:data-export": "tsx scripts/compile-sqlite-data-export.ts",
-    "add:checkout-load-hot-fixture": "tsx scripts/add-live-checkout-hot-fixture.ts",
     "export:d1-portable": "tsx scripts/export-d1-portable.ts",
     "export:turso-portable": "tsx scripts/export-turso-portable.ts",
-    "load:checkout-live": "tsx scripts/live-checkout-load.ts",
     "migrate:sqlite-to-postgres": "tsx scripts/migrate-sqlite-to-postgres.ts",
-    "prepare:checkout-load-target": "tsx scripts/prepare-live-checkout-target.ts",
-    "seed:checkout-load-target": "tsx scripts/seed-live-checkout-target.ts",
-    "probe:turso-concurrency": "tsx scripts/turso-concurrency-probe.ts",
-    "rehearse:near-limit": "tsx scripts/near-limit-migration-rehearsal.ts",
     "normalize:d1-export": "tsx scripts/normalize-d1-export.ts",
     "prepare:turso-upload": "tsx scripts/prepare-turso-upload.ts",
     "provision-upload:turso": "tsx scripts/provision-and-upload-turso.ts",
     "upload:turso-bundle": "tsx scripts/upload-turso-bundle.ts",
+    "store:backup": "tsx scripts/store-backup.ts",
     "upgrade:schema": "tsx scripts/upgrade-provider-schema.ts",
-    "compile:migrations": "tsx scripts/compile-provider-migrations.ts",
     "migration-plan": "tsx scripts/print-migration-plan.ts",
     "lint": "oxlint -c ../../.oxlintrc.json src/",
     "typecheck": "../../node_modules/typescript7/bin/tsc --build",
-    "check:migrations": "node scripts/check-migration-metadata.mjs",
-    "verify:portability-export": "tsx scripts/verify-sqlite-export.ts"
+    "check:migrations": "node scripts/check-migration-metadata.mjs"
   },
   "dependencies": {
     "@scalius/shared": "workspace:*",
@@ -64,7 +56,7 @@
     "@scalius/tsconfig": "workspace:*",
     "@types/pg": "catalog:",
     "drizzle-kit": "catalog:",
-    "undici": "^8.12.3"
+    "tsx": "catalog:"
   },
   "license": "AGPL-3.0-only"
 }

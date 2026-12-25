@@ -16,13 +16,14 @@ import { giftCardRequestFields } from "./gift-card-storage";
 import { parseCheckoutAttributes } from "./tax-quote-contract";
 import { marketingConsentOrderField } from "./marketing-consent";
 import { termsAcceptedOrderField } from "./terms-text";
+import { isRecord } from "@/lib/is-record";
 
 /**
  * The order body the storefront sends: the generated request plus the
  * gift-card tender (apply handles and the amount due the buyer was shown).
  * `paymentMethod` may also be `gift_card` when the cards cover everything.
  */
-export type CheckoutOrderRequest = Omit<CreateOrderPayload, "paymentMethod"> & {
+type CheckoutOrderRequest = Omit<CreateOrderPayload, "paymentMethod"> & {
   paymentMethod: string;
   /** The storefront context revision of the reviewed quote. */
   expectedRevision?: number;
@@ -32,7 +33,7 @@ export type CheckoutOrderRequest = Omit<CreateOrderPayload, "paymentMethod"> & {
 };
 
 /** The tender fields of an order body; none without cards (the old payload). */
-export function giftCardOrderFields(
+function giftCardOrderFields(
   checkoutData: Record<string, unknown>,
 ): Pick<CheckoutOrderRequest, "giftCards" | "expectedAmountDueMinor"> {
   const { giftCards } = giftCardRequestFields(checkoutData.giftCards);
@@ -106,10 +107,6 @@ function readString(value: unknown): string {
 function readOptionalString(value: unknown): string | null {
   const str = readString(value).trim();
   return str ? str : null;
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
 function variantLabelForCartLine(item: CheckoutCartLine): string | null {

@@ -35,7 +35,7 @@ export type WebhookDeliveryStatus = WebhookDelivery["status"];
 /** A delivery that ended without success can be sent again. */
 export const RETRYABLE_DELIVERY_STATUSES: ReadonlySet<string> = new Set<WebhookDeliveryStatus>(["failed", "exhausted", "cancelled"]);
 
-export const WEBHOOK_DELIVERIES_PAGE_SIZE = 25;
+const WEBHOOK_DELIVERIES_PAGE_SIZE = 25;
 
 export const webhooksQueryOptions = () =>
   queryOptions({

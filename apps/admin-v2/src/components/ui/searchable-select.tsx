@@ -22,7 +22,7 @@ export interface SearchableSelectOption {
 }
 
 /** One page of a server-searched list. */
-export interface SearchableSelectPage {
+interface SearchableSelectPage {
   options: SearchableSelectOption[];
   hasMore: boolean;
 }

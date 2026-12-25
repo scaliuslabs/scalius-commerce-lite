@@ -40,7 +40,7 @@ export interface PageDependencies {
 }
 
 /** Most dependency hashes one stored page carries (about 13 bytes each in a header). */
-export const MAX_PAGE_DEPENDENCIES = 1_024;
+const MAX_PAGE_DEPENDENCIES = 1_024;
 
 export function createPageDependencies(): PageDependencies {
   return { apiVersion: null, s0: null, deps: new Set(), validUntil: null, softUntil: null, renderedAt: null, unproven: false, degraded: false, notFoundReads: { admitted: 0, unadmitted: 0 } };

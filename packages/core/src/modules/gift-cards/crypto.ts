@@ -89,7 +89,7 @@ export async function hashGiftCardCode(keys: GiftCardKeys, canonicalCode: string
 }
 
 /** `code_ciphertext`: `gc1:<iv>:<ciphertext>` (base64url), AAD-bound to the purpose. */
-export async function encryptGiftCardCode(keys: GiftCardKeys, canonicalCode: string): Promise<string> {
+async function encryptGiftCardCode(keys: GiftCardKeys, canonicalCode: string): Promise<string> {
     const iv = crypto.getRandomValues(new Uint8Array(IV_BYTES));
     const sealed = await crypto.subtle.encrypt(
         { name: "AES-GCM", iv, additionalData: encoder.encode(GIFT_CARD_CODE_CIPHER_PURPOSE) },
@@ -120,7 +120,7 @@ export async function decryptGiftCardCode(keys: GiftCardKeys, ciphertext: string
 }
 
 /** A fresh 80-bit code (Crockford base32) from the platform CSPRNG. */
-export function newGiftCardCode(): string {
+function newGiftCardCode(): string {
     return generateGiftCardCode((length) => crypto.getRandomValues(new Uint8Array(length)));
 }
 

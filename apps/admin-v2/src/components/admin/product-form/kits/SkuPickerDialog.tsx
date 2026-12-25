@@ -22,7 +22,7 @@ export type SkuOption = ApiResult<typeof getApiV1AdminProductsSkuOptions>["items
 const PAGE_SIZE = 20;
 const SEARCH_DEBOUNCE_MS = 300;
 
-export const skuOptionsQueryOptions = (search: string) =>
+const skuOptionsQueryOptions = (search: string) =>
   infiniteQueryOptions({
     queryKey: ["products", "sku-options", search] as const,
     queryFn: ({ pageParam }) => apiData(getApiV1AdminProductsSkuOptions({ query: { search: search || undefined, page: pageParam, limit: PAGE_SIZE } })),
@@ -32,7 +32,7 @@ export const skuOptionsQueryOptions = (search: string) =>
   });
 
 /** "Size: M · Colour: Red", a SKU's options on one line. */
-export function optionLine(options: ReadonlyArray<{ name: string; value: string }>): string {
+function optionLine(options: ReadonlyArray<{ name: string; value: string }>): string {
   return options.map((option) => `${option.name}: ${option.value}`).join(" · ");
 }
 
@@ -43,7 +43,7 @@ export function skuName(sku: { productName: string | null; options: ReadonlyArra
   return values ? `${product} – ${values}` : product;
 }
 
-export function SkuThumbnail({ image }: { image: string | null }) {
+function SkuThumbnail({ image }: { image: string | null }) {
   return (
     <span className="flex size-10 shrink-0 items-center justify-center overflow-hidden rounded-md border bg-muted">
       {image ? (

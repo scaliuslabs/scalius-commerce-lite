@@ -54,7 +54,7 @@ export const RELEASE_STORE = {
   paidOrderRequest: "release-store-order-1",
 } as const;
 
-export const PROTECTION_PLANS = objectTypeDeclarationSchema.parse({
+const PROTECTION_PLANS = objectTypeDeclarationSchema.parse({
   name: "Protection plans",
   fields: [
     { key: "title", name: "Title", type: "single_line_text" },
@@ -75,7 +75,7 @@ const PROTECTION_MANIFEST: PluginManifestInput = {
   limits: { cpuMs: 50, wallMs: 100 },
 };
 
-export const STORE_CURRENCY = { code: "BDT", decimalPlaces: 2, priceIncrementMinor: 100 } as const;
+const STORE_CURRENCY = { code: "BDT", decimalPlaces: 2, priceIncrementMinor: 100 } as const;
 
 const ok = (value: unknown): PluginInvocationResult => ({ ok: true, value, error: null, logs: [], droppedLogs: 0 });
 
@@ -96,7 +96,7 @@ function protectionLoader(): () => PluginLoader {
 }
 
 /** The store's app functions as a checkout request builds them, with the protection app's answers. */
-export async function storeAppFunctions(db: Database, binding: D1Database): Promise<CheckoutAppFunctions> {
+async function storeAppFunctions(db: Database, binding: D1Database): Promise<CheckoutAppFunctions> {
   return createCheckoutAppFunctions({
     buyerRequest: null,
     env: pluginTestEnv(binding),

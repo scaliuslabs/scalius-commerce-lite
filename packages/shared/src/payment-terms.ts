@@ -14,7 +14,7 @@
 //   (placement + days). It is paid later by a recorded payment (staff or the
 //   app API) and is overdue once its due date passes with money still due.
 import { z } from "zod";
-import { NET_TERMS_DAYS, type NetTermsDays, type NetTermsSettings, NET_TERMS_TAGS_MAX, NET_TERMS_SEGMENTS_MAX, DEFAULT_NET_TERMS_SETTINGS } from "./net-terms";
+import { type NetTermsSettings, NET_TERMS_TAGS_MAX, NET_TERMS_SEGMENTS_MAX, DEFAULT_NET_TERMS_SETTINGS } from "./net-terms";
 
 export * from "./net-terms";
 
@@ -26,8 +26,6 @@ export const NET_TERMS_LABEL = "Invoice / net terms";
 /** The longest terms any deferred order carries (staff, apps and app methods). */
 export const PAYMENT_TERMS_MAX_DAYS = 365;
 
-const DAY_SECONDS = 86_400;
-
 /** An order's terms on the wire: `{ kind: "net", days }`. */
 export const paymentTermsSchema = z.object({
   kind: z.literal("net"),
@@ -37,10 +35,6 @@ export type PaymentTerms = z.infer<typeof paymentTermsSchema>;
 
 export function isPaymentTermsDays(value: unknown): value is number {
   return typeof value === "number" && Number.isSafeInteger(value) && value >= 1 && value <= PAYMENT_TERMS_MAX_DAYS;
-}
-
-export function isNetTermsDays(value: unknown): value is NetTermsDays {
-  return (NET_TERMS_DAYS as readonly unknown[]).includes(value);
 }
 
 /** A customer tag as Customers → Tags stores it: lowercase, at most 40 characters. */
@@ -59,11 +53,6 @@ export const netTermsSettingsSchema = z.object({
 export function readNetTermsSettings(value: unknown): NetTermsSettings {
   const parsed = netTermsSettingsSchema.safeParse(value);
   return parsed.success ? parsed.data : { ...DEFAULT_NET_TERMS_SETTINGS };
-}
-
-/** The due date of terms of `days` from `placedAtSeconds` (unix seconds). */
-export function paymentDueAtSeconds(placedAtSeconds: number, days: number): number {
-  return placedAtSeconds + days * DAY_SECONDS;
 }
 
 /** Whether a deferred order is overdue: its due date passed and money is still due. */

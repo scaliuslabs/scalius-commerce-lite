@@ -24,7 +24,7 @@ import { formatRangeLabel } from "./analytics-format";
 const COMPACT_PICKER_QUERY = "(max-width: 639px)";
 
 /** The trigger's words: the preset's name while the range is one, else its dates. */
-export function useAnalyticsRangeLabel(range: AnalyticsRange, today: string): string {
+function useAnalyticsRangeLabel(range: AnalyticsRange, today: string): string {
   const t = useMessages(analyticsMessages);
   const preset = analyticsPresetFor(range, today);
   return preset ? t(`preset.${preset}`) : formatRangeLabel(range);

@@ -14,7 +14,7 @@ pnpm generate:sdk
 
 The script runs two steps:
 
-1. `pnpm generate:agent-contract` loads the API app and finalizes the OpenAPI contract. It writes `apps/api/src/generated/agent-operations.gen.ts`, `apps/api/src/generated/openapi-contract.gen.txt` and `.gen.ts` (served at `GET /api/v1/openapi.json`) and `packages/cli/src/generated/workflow-resolver-core.gen.ts`. It fails when a path uses `:param` instead of `{param}`.
+1. `pnpm generate:agent-contract` loads the API app and finalizes the OpenAPI contract. It writes `apps/api/src/generated/agent-operations.gen.ts`, `apps/api/src/generated/openapi-contract.gen.txt` and `.gen.ts` (served at `GET /api/v1/openapi.json`) and `packages/cli/src/generated/media-variants.gen.ts`. It fails when a path uses `:param` instead of `{param}`.
 2. The `generate` task of this package (`pnpm --filter @scalius/api-client generate`) runs `openapi-ts` on that same contract and writes `src/generated/**`.
 
 Never edit `src/generated/**` or the contract by hand. Only routes defined with `createRoute()` from `@hono/zod-openapi` appear in the contract. Routes registered with plain Hono methods do not.

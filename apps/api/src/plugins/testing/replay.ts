@@ -112,7 +112,7 @@ export function replayTheme(manifest: PluginManifest): ReplayTheme {
 type RenderAsk = StorefrontRenderJob extends infer Job ? Job extends unknown ? Omit<Job, "id"> : never : never;
 
 /** One part the storefront would draw, as its render host is asked for it. */
-export interface ReplayRenderJob {
+interface ReplayRenderJob {
   /** `skin <id> (<target>)` or `section <type> #<instance>`. */
   label: string;
   /** The unit `appMarkup` cuts its markup under. */

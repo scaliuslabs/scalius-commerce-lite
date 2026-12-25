@@ -14,7 +14,7 @@ interface SurfaceLocals {
 }
 
 /** The surface's sheet URL in this build: none outside a production build, whose page CSS keeps the styles. */
-export function surfaceSheetHref(surface: SurfaceSheet): string | null {
+function surfaceSheetHref(surface: SurfaceSheet): string | null {
   return import.meta.env.PROD ? `/_astro/${BUILD_ID}/surface-${surface}.css` : null;
 }
 

@@ -57,7 +57,7 @@ export async function executablesOnPath(runtime: Runtime, name: string): Promise
 }
 
 /** A throwaway copy: npx, npm exec, pnpm dlx or a package cache, gone after the command (or never kept). */
-export function isEphemeralScript(script: string): boolean {
+function isEphemeralScript(script: string): boolean {
   return /[\\/](?:_npx|\.npm|npm-cache|dlx-[^\\/]*|pnpm[\\/]dlx)[\\/]/.test(script);
 }
 

@@ -13,7 +13,7 @@ const HANDLE_PREFIX = "gch_";
 const IV_BYTES = 12;
 /** Longest handle accepted as input; anything longer is not one. */
 export const GIFT_CARD_APPLY_HANDLE_MAX_LENGTH = 200;
-export const GIFT_CARD_APPLY_HANDLE_PATTERN = /^gch_[A-Za-z0-9_-]{40,196}$/;
+const GIFT_CARD_APPLY_HANDLE_PATTERN = /^gch_[A-Za-z0-9_-]{40,196}$/;
 
 const encoder = new TextEncoder();
 

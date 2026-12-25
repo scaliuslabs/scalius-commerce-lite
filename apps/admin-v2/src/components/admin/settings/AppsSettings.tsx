@@ -108,13 +108,13 @@ const SCRIPT_MARKS: Partial<Record<string, ProviderMarkId>> = {
 const PLACEMENTS: readonly Placement[] = ["head", "body_start", "body_end"];
 
 /** The tags no destination card owns (`DESTINATION_SCRIPT_TYPES`): your own code and Cloudflare Web Analytics. */
-export const OTHER_SCRIPT_TYPES: readonly AnalyticsScriptType[] = ["custom", "cloudflare_web_analytics"];
+const OTHER_SCRIPT_TYPES: readonly AnalyticsScriptType[] = ["custom", "cloudflare_web_analytics"];
 
 function scriptType(type: string): AnalyticsScriptType {
   return analyticsScriptTypes.includes(type as AnalyticsScriptType) ? (type as AnalyticsScriptType) : "custom";
 }
 
-export function ScriptMark({ type }: { type: string }) {
+function ScriptMark({ type }: { type: string }) {
   return <Mark provider={SCRIPT_MARKS[type]} fallback={<Code2 className="size-4" />} />;
 }
 

@@ -5,7 +5,8 @@
 // product id the only thing in the URL, and never stored by any cache.
 import type { APIRoute } from "astro";
 import { isReviewId } from "@/lib/account-reviews";
-import { privateJson, readProductReviewStateForRequest } from "@/lib/account-reviews-server";
+import { readProductReviewStateForRequest } from "@/lib/account-reviews-server";
+import { privateJson } from "@/lib/buyer-api";
 
 export const prerender = false;
 
@@ -14,7 +15,7 @@ export const GET: APIRoute = async ({ request, params }) => {
   const state = isReviewId(productId)
     ? await readProductReviewStateForRequest(request, productId)
     : { state: "unavailable" as const };
-  const response = privateJson(isReviewId(productId) ? 200 : 400, state);
+  const response = privateJson(state, isReviewId(productId) ? 200 : 400);
   response.headers.set("Vary", "Cookie");
   return response;
 };

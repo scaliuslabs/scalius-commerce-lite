@@ -144,7 +144,7 @@ export function fitWithStandIns(
 }
 
 /** A stand-in column (`meta.combines`): never in the menu, shown only for its columns. */
-export function isStandIn<TData extends TableRowData>(column: Column<TData, unknown>): boolean {
+function isStandIn<TData extends TableRowData>(column: Column<TData, unknown>): boolean {
   return Boolean(column.columnDef.meta?.combines?.length);
 }
 
@@ -168,7 +168,7 @@ export function layoutColumnOf<TData extends TableRowData>(column: Column<TData,
 }
 
 /** Whether the merchant may move or hide this column in the column menu. */
-export function isConfigurable<TData extends TableRowData>(column: Column<TData, unknown>): boolean {
+function isConfigurable<TData extends TableRowData>(column: Column<TData, unknown>): boolean {
   return column.id !== SELECT_COLUMN && column.id !== ACTIONS_COLUMN && !isStandIn(column);
 }
 

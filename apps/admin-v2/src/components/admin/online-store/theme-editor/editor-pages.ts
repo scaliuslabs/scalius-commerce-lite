@@ -35,13 +35,13 @@ export type EditorPage =
 
 /** Pages previewed with one of the store's own resources (a product, a collection...). */
 export type ResourcePageKind = "product" | "collection" | "category" | "page";
-export const RESOURCE_PAGE_KINDS: readonly ResourcePageKind[] = ["product", "collection", "category", "page"];
+const RESOURCE_PAGE_KINDS: readonly ResourcePageKind[] = ["product", "collection", "category", "page"];
 
 /** The store's pages in the page switcher, in Shopify's order. */
 export const STORE_PAGE_KINDS = ["home", "product", "collection", "category", "search", "cart", "page", "checkout", "receipt", "account"] as const;
 
 /** The buyer's pages the editor previews with a sample order. */
-export const SAMPLE_PAGE_KINDS = ["checkout", "receipt", "account"] as const;
+const SAMPLE_PAGE_KINDS = ["checkout", "receipt", "account"] as const;
 export type SamplePageKind = (typeof SAMPLE_PAGE_KINDS)[number];
 
 export function isSamplePage(page: EditorPage): page is { kind: SamplePageKind } {

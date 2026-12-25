@@ -17,7 +17,7 @@ import {
 } from "@tanstack/react-query";
 import type { PageInfo } from "~/lib/list-helpers";
 
-export interface ServerTablePagination {
+interface ServerTablePagination {
   total: number;
   page: number;
   limit: number;
@@ -35,7 +35,8 @@ const defaultPagination: ServerTablePagination = {
   totalPages: 0,
 };
 
-export function shouldRefetchServerTableOnMount(query: {
+
+function shouldRefetchServerTableOnMount(query: {
   state: { dataUpdatedAt: number; isInvalidated: boolean };
   isStale: () => boolean;
 }): false | "always" {
@@ -53,7 +54,7 @@ export function shouldRefetchServerTableOnMount(query: {
 }
 
 /** The previous rows may stand in for the next ones only within one row scope (`rowScope`). */
-export function keepRowsAcross(previousScope: unknown, nextScope: string | undefined): boolean {
+function keepRowsAcross(previousScope: unknown, nextScope: string | undefined): boolean {
   return (previousScope ?? undefined) === nextScope;
 }
 

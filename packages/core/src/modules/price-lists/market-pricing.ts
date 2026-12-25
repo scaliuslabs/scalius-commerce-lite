@@ -359,7 +359,7 @@ export interface CatalogDiscountColumns {
  * the resolved price in the catalogue's shape (a flat discount from the
  * compare-at), so the product page's pricing engine, the feed and every
  * reader that applies `discountedPriceMinor` arrive at the market price. The
- * product's own discount no longer applies to them (`neutralProductDiscount`).
+ * product's own discount no longer applies to them.
  * `effectiveMinor` is the row's base buyer price (`discountedPriceMinor` of
  * its own and its product's discount).
  */
@@ -394,8 +394,9 @@ export interface MarketSkuRow extends CatalogDiscountColumns {
  * SKU's price columns become its resolved market price in the catalogue's
  * shape (its base buyer price takes its own discount, else its product's);
  * each product's own price becomes its card's over its SKUs (the buyable ones
- * first, as the projection picks), so readers that let a SKU without a
- * discount fall back to its product's arrive at the market price too. A
+ * first, as the projection picks), with a reduction only when every SKU has its
+ * own, so readers that let a SKU without a discount fall back to its
+ * product's arrive at the market price too. A
  * neutral market (and the root) returns the rows as read, the folded column
  * removed.
  */
@@ -430,14 +431,13 @@ export function priceProductSkus<TSku extends MarketSkuRow>(
     for (const [productId, all] of pools) {
         const pool = optioned.has(productId) ? all.filter((sku) => !defaults.has(sku.skuId)) : all;
         const card = cardPriceOf(pool);
-        if (card) productPrices.set(productId, resolvedPriceAsCatalogPrice(card.card.resolved));
+        if (!card) continue;
+        // One SKU's reduction must not fall back onto another that has none.
+        const { resolved } = card.card;
+        const allReduced = all.every((sku) => sku.resolved.compareAtMinor !== null);
+        productPrices.set(productId, resolvedPriceAsCatalogPrice(allReduced ? resolved : { ...resolved, compareAtMinor: null }));
     }
     return { skus: priced, productPrices };
-}
-
-/** A product row whose own discount must no longer apply to its market-priced SKUs. */
-export function neutralProductDiscount<T extends CatalogDiscountColumns>(row: T, priceMinor: number): T {
-    return { ...row, priceMinor, discountType: null, discountBps: 0, discountAmountMinor: 0 };
 }
 
 /** One buyer SKU of a card's pool with its base price, availability and the market's list prices. */

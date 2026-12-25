@@ -6,6 +6,7 @@ import { buildOrderEventInsert, newOrderEventId, orderEventIdForRequest, type Or
 import {
     GIFT_CARD_PAYMENT_METHOD,
     buildGiftCardReleaseStatements,
+    listHeldGiftCardTenders,
     type HeldGiftCardTender,
 } from "../../gift-cards";
 import {
@@ -37,6 +38,7 @@ import {
   noActivePaymentSessionAttemptForOrderIdCondition,
   noRefundLocksOrderForIdCondition,
   noActiveShipmentClaimCondition,
+  nothingHandedOverCondition,
   validateTransition,
   shipmentClaimShipmentStatusSql,
 } from "../../order-kernel";
@@ -88,13 +90,13 @@ const CANCELLATION_REQUIRES_PAYMENT_RECONCILIATION_MESSAGE =
     "A payment for this order is still being processed. Check the payment before cancelling.";
 
 /**
- * The order holds no money: nothing was paid, or all it was paid a bank took
- * back in a dispute (`disputed_minor`; its payment status stays what the
+ * The order holds no money: nothing was paid, all of it was refunded, or all
+ * it was paid a bank took back in a dispute (`disputed_minor`; its payment status stays what the
  * buyer paid, the store's loss is not theirs to owe). The CAS form of
  * `orderHoldsNoMoney` (@scalius/shared/order-admin-actions).
  */
 function noUnsafeCancellationPaymentCondition(orderId: string): SQL {
-    return sql`((${orders.paymentStatus} IN (${PaymentStatus.UNPAID}, ${PaymentStatus.FAILED}) AND ${orders.paidAmountMinor} = 0)
+    return sql`((${orders.paymentStatus} IN (${PaymentStatus.UNPAID}, ${PaymentStatus.FAILED}, ${PaymentStatus.REFUNDED}) AND ${orders.paidAmountMinor} = 0)
             OR (${orders.disputedMinor} > 0 AND ${orders.paidAmountMinor} = ${orders.disputedMinor}))
         AND ${cancellationPaymentRecordsSafeCondition(orderId)}`;
 }
@@ -111,7 +113,7 @@ async function assertGenericCancellationPaymentSafe(
     orderId: string,
     payment: { paymentStatus: string; paidAmountMinor: number; disputedMinor: number },
 ): Promise<void> {
-    // Nothing paid, or everything paid lost to a dispute: the store holds nothing to refund
+    // Nothing paid, or everything paid refunded or lost to a dispute: the store holds nothing to refund
     // (the dashboard offers Cancel by the same rule).
     if (!orderHoldsNoMoney({ paymentStatus: payment.paymentStatus, paid: payment.paidAmountMinor, disputed: payment.disputedMinor })) {
         throw new ValidationError(CANCELLATION_REQUIRES_REFUND_MESSAGE);
@@ -157,10 +159,12 @@ function giftCardOnlyCancellationPaymentCondition(orderId: string, paidAmountMin
 }
 
 /**
- * Gives a cancelled order's gift cards back in one batch: the order row
- * (nothing paid, nothing owed, refunded) moves first under its version, a
- * guard aborts the batch when it did not, then each card's `release` (keyed
- * per order and card, so a replay adds nothing) and its tender row.
+ * Gives a cancelled order's gift cards back in one batch: a guard proves the
+ * order still holds exactly this money and no refund is giving it back (that
+ * refund credited the card already), then the order row (nothing paid, nothing
+ * owed, refunded), each card's `release` (keyed per order and card, so a
+ * replay adds nothing) and its tender row. A release that lost to another one
+ * has nothing left to do.
  */
 export async function releaseCancelledOrderGiftCards(
     db: Database,
@@ -181,34 +185,28 @@ export async function releaseCancelledOrderGiftCards(
         totalAmountMinor: expected.totalAmountMinor,
         ledger: { receivedMinor: release.releasedMinor, returnedMinor: release.releasedMinor, withdrawnMinor: 0 },
     });
+    const claim = and(
+        eq(orders.id, orderId),
+        eq(orders.version, expected.version),
+        eq(orders.status, OrderStatus.CANCELLED),
+        giftCardOnlyCancellationPaymentCondition(orderId, expected.paidAmountMinor),
+        noRefundLocksOrderForIdCondition(orderId),
+    );
     try {
         await safeBatch(db, [
+            buildBatchGuard(db, sql`EXISTS (SELECT 1 FROM ${orders} WHERE ${claim})`, GIFT_CARD_CANCEL_RELEASE_CONFLICT),
             db.update(orders).set({
                 paidAmountMinor: settled.paidAmountMinor,
                 balanceDueMinor: settled.balanceDueMinor,
                 paymentStatus: settled.paymentStatus,
                 version: expected.version + 1,
                 updatedAt: sql`unixepoch()`,
-            }).where(and(
-                eq(orders.id, orderId),
-                eq(orders.version, expected.version),
-                eq(orders.status, OrderStatus.CANCELLED),
-                giftCardOnlyCancellationPaymentCondition(orderId, expected.paidAmountMinor),
-            )),
-            buildBatchGuard(db, sql`EXISTS (
-                SELECT 1 FROM ${orders}
-                WHERE ${orders.id} = ${orderId}
-                  AND ${orders.version} = ${expected.version + 1}
-                  AND ${orders.status} = ${OrderStatus.CANCELLED}
-                  AND ${orders.paymentStatus} = ${settled.paymentStatus}
-            )`, GIFT_CARD_CANCEL_RELEASE_CONFLICT),
+            }).where(claim),
             ...release.statements,
         ] as never);
     } catch (error) {
-        if (isBatchGuardError(error, GIFT_CARD_CANCEL_RELEASE_CONFLICT)) {
-            throw new ConflictError("This order changed. Reload to see the latest.");
-        }
-        throw error;
+        if (!isBatchGuardError(error, GIFT_CARD_CANCEL_RELEASE_CONFLICT)) throw error;
+        if ((await listHeldGiftCardTenders(db, orderId)).length > 0) throw new ConflictError(ORDER_CHANGED_MESSAGE);
     }
 }
 
@@ -306,12 +304,34 @@ export async function getRecordedCodCollection(
     return { amountMinor: payment.amountMinor, collectedBy };
 }
 
-async function hasRecordedCodCollection(
+/**
+ * Why the order's money keeps it from being delivered or completed yet, in
+ * the merchant's words, or null: money still due, or a cash order whose cash
+ * is not recorded. An invoice (net terms) is delivered before it is paid and
+ * completes once paid; only recorded terms open this.
+ */
+export async function orderMoneyRefusal(
     db: Database,
     orderId: string,
-    currency: OrderCurrencySnapshot,
-): Promise<boolean> {
-    return Boolean(await getRecordedCodCollection(db, orderId, currency));
+    order: OrderMoneyFactsRow & { currencyCode: string; currencyDecimalPlaces: number },
+    nextStatus: string,
+): Promise<string | null> {
+    if (nextStatus === OrderStatus.DELIVERED && typeof order.paymentTermsDays === "number") return null;
+    const currency = resolveOrderCurrencySnapshot(order);
+    // The dashboard shows Mark delivered and Completed by the same rule.
+    const due = orderMoneyDue({
+        paymentStatus: order.paymentStatus,
+        paid: order.paidAmountMinor,
+        total: order.totalAmountMinor,
+        balanceDue: order.balanceDueMinor,
+        paymentMethod: order.paymentMethod,
+        paymentTermsDays: order.paymentTermsDays,
+    });
+    if (due) return MONEY_DUE_MESSAGES[due];
+    if (order.paymentMethod !== PaymentMethod.COD) return null;
+    return order.paidAmountMinor > 0 && await getRecordedCodCollection(db, orderId, currency)
+        ? null
+        : "Mark the cash as collected first.";
 }
 
 // Statuses that warrant a customer notification email
@@ -445,11 +465,14 @@ export interface OrderStatusChangeOptions {
     codCashPending?: boolean;
     /**
      * Writes that come first in the batch and that the change depends on (a
-     * cash collection, prepared for each attempt; null when already written):
-     * `nextVersion` is the order's version once they ran. The money checks
-     * then leave the money to them.
+     * cash collection, a hand-over; prepared for each attempt, null when
+     * already written): `fromVersion` is the order version they were prepared
+     * from and `nextVersion` the one they leave. Their caller answers for the
+     * order's money.
      */
-    before?: () => Promise<{ statements: SQLiteBatchItem[]; nextVersion: number } | null>;
+    before?: () => Promise<{ statements: SQLiteBatchItem[]; fromVersion: number; nextVersion: number } | null>;
+    /** `before` hands over what the status needs handed over (its caller checked the lines). */
+    handsOver?: true;
     /** The timeline line of the change. Without a request key its id comes from the new version. */
     event?: {
         kind?: Exclude<OrderEventKind, "placed">;
@@ -519,39 +542,19 @@ async function attemptOrderStatusChange(
     await assertNoRefundLocksOrder(db, orderId);
     await assertNoActivePaymentSessionAttempt(db, orderId);
     const isDeliveredOrCompleted = nextStatus === OrderStatus.DELIVERED || nextStatus === OrderStatus.COMPLETED;
-    // An invoice (net terms) is delivered before it is paid; it completes once paid.
-    // Only recorded terms open this: a missing value keeps the money-due guard.
-    const onTerms = typeof existingOrder.paymentTermsDays === "number";
-    const deliveredOnTerms = nextStatus === OrderStatus.DELIVERED && onTerms;
     const deliveredBeforeCash = nextStatus === OrderStatus.DELIVERED && (
         (options.codCashPending === true && existingOrder.paymentMethod === PaymentMethod.COD)
-        // The cash is recorded in this same batch (Collect cash).
+        // The money is recorded in this same batch, or was checked by the hand-over in it.
         || options.before !== undefined
     );
-    if (nextStatus === OrderStatus.DELIVERED && changed) {
+    if (nextStatus === OrderStatus.DELIVERED && changed && !options.handsOver) {
         // Delivered only once every line that is handed over by a real
         // action was (F7); digital and gift-card lines never block.
         await assertOrderLinesHandedOver(db, orderId, existingOrder.requiresShipping);
     }
-    if (isDeliveredOrCompleted && !deliveredOnTerms && !deliveredBeforeCash) {
-        const currency = resolveOrderCurrencySnapshot(existingOrder);
-        // The dashboard shows Mark delivered and Completed by the same rule.
-        const due = orderMoneyDue({
-            paymentStatus: existingOrder.paymentStatus,
-            paid: existingOrder.paidAmountMinor,
-            total: existingOrder.totalAmountMinor,
-            balanceDue: existingOrder.balanceDueMinor,
-            paymentMethod: existingOrder.paymentMethod,
-            paymentTermsDays: existingOrder.paymentTermsDays,
-        });
-        if (due) throw new ValidationError(MONEY_DUE_MESSAGES[due]);
-
-        if (existingOrder.paymentMethod === PaymentMethod.COD) {
-            const hasCodCollection = await hasRecordedCodCollection(db, orderId, currency);
-            if (!hasCodCollection || existingOrder.paidAmountMinor <= 0) {
-                throw new ValidationError("Mark the cash as collected first.");
-            }
-        }
+    if (isDeliveredOrCompleted && !deliveredBeforeCash) {
+        const refusal = await orderMoneyRefusal(db, orderId, existingOrder, nextStatus);
+        if (refusal) throw new ValidationError(refusal);
     }
 
     // Paid only by gift cards (no gateway or cash taken): cancelling gives
@@ -572,7 +575,7 @@ async function attemptOrderStatusChange(
     const before = options.before ? await options.before() : null;
     // What `before` writes was prepared from its own read: the order must be
     // the one this change validated (a return to sender in between is a conflict).
-    if (before && before.nextVersion !== existingOrder.version + 1) {
+    if (before && before.fromVersion !== existingOrder.version) {
         throw new ConflictError(ORDER_CHANGED_MESSAGE);
     }
     const baseVersion = before?.nextVersion ?? existingOrder.version;
@@ -595,7 +598,7 @@ async function attemptOrderStatusChange(
                 giftCardTenders
                     ? giftCardOnlyCancellationPaymentCondition(orderId, existingOrder.paidAmountMinor)
                     : noUnsafeCancellationPaymentCondition(orderId),
-                nothingSentCondition(orderId),
+                nothingHandedOverCondition(orderId),
             ]
             : []),
     )!;
@@ -745,14 +748,6 @@ async function assertNothingHandedOver(db: Database, orderId: string): Promise<v
     if (delivered > 0) {
         throw new ValidationError(`${delivered === 1 ? "1 item was" : `${delivered} items were`} already delivered to the buyer.`);
     }
-}
-
-function nothingSentCondition(orderId: string) {
-    return sql`NOT EXISTS (
-        SELECT 1 FROM ${orderItems}
-        WHERE ${orderItems.orderId} = ${orderId}
-          AND ${orderItems.fulfilledQuantity} > 0
-    )`;
 }
 
 /**

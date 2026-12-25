@@ -43,7 +43,7 @@ const AppBulkActionsMenu = lazy(() => loadAppActions().then((module) => ({ defau
 export type ResourceAction = "trash" | "restore" | "delete";
 
 /** Rows per bulk request: D1 allows 100 bound parameters, so stay at 90. */
-export const BULK_CHUNK = 90;
+const BULK_CHUNK = 90;
 
 /** Runs a bulk request over rows in D1-sized chunks, one after another. */
 export async function inChunks<T>(rows: T[], run: (chunk: T[]) => Promise<unknown>) {
@@ -316,8 +316,8 @@ export function ResourceListPage<T extends { id: string }>(props: ResourceListPa
     currentLimit: search.limit,
     currentSort: search.sort,
     currentOrder: search.order,
-    onPaginationChange: (page, limit) => setSearch({ page: cursorPaging ? 1 : page, limit }),
-    onSortingChange: (sort, order) => setSearch({ sort, order, page: 1 }),
+    onPaginationChange: (page, limit) => void setSearch({ page: cursorPaging ? 1 : page, limit }),
+    onSortingChange: (sort, order) => void setSearch({ sort, order, page: 1 }),
     enableRowSelection: props.canSelectRow ? (row) => props.canSelectRow!(row.original) : true,
   });
 
@@ -325,7 +325,7 @@ export function ResourceListPage<T extends { id: string }>(props: ResourceListPa
   // list whose sort changed) starts the list again from its first page.
   const refused = isPagingRefusal(error);
   useEffect(() => {
-    if (refused) setSearch({ page: 1, ...NO_CURSOR });
+    if (refused) void setSearch({ page: 1, ...NO_CURSOR });
   }, [refused, setSearch]);
 
   // "Select all N matching" (Polaris IndexTable): offered once the whole page
@@ -356,7 +356,7 @@ export function ResourceListPage<T extends { id: string }>(props: ResourceListPa
     ...(lifecycle ? [{ value: "trash", label: t("trash") }] : []),
   ];
   const onTabChange = (value: string) =>
-    setSearch({
+    void setSearch({
       trashed: value === "trash" ? true : undefined,
       ...(viewParam ? { [viewParam]: value === "all" || value === "trash" ? undefined : value } : {}),
       page: 1,
@@ -365,7 +365,7 @@ export function ResourceListPage<T extends { id: string }>(props: ResourceListPa
   const filterParams = props.filterParams ?? [];
   const filterCount = filterParams.filter((param) => search[param] !== undefined).length;
   const clearFilters = () =>
-    setSearch({ ...Object.fromEntries(filterParams.map((param) => [param, undefined])), page: 1 });
+    void setSearch({ ...Object.fromEntries(filterParams.map((param) => [param, undefined])), page: 1 });
   const filtered = Boolean(term) || currentView !== "all" || filterCount > 0;
   const Icon = props.empty.icon;
   const emptyState = trashed ? (
@@ -449,82 +449,82 @@ export function ResourceListPage<T extends { id: string }>(props: ResourceListPa
   const nothingYet = !filtered && !trashed && !isLoading && !error && pagination.total === 0 && rowCount === 0;
 
   return (
-  <div className="pb-8">
-    <PageHeader title={props.title} actions={trashed || nothingYet ? undefined : props.actions} />
-    {nothingYet ? (
-      <Suspense fallback={null}>
-        <EmptyState icon={Icon} title={props.empty.title} description={props.empty.description} action={props.empty.action ?? props.actions} />
-      </Suspense>
-    ) : (
-    <DataTable
-      variant="card"
-      table={table}
-      isFetching={isFetching}
-      isLoading={isLoading}
-      error={error}
-      onRetry={() => void refetch()}
-      what={props.what}
-      layoutKey={props.list}
-      density={props.density}
-      defaultSortLabel={props.defaultSortLabel ?? tableCopy("recentlyUpdated")}
-      getRowHref={trashed ? undefined : rowTo}
-      emptyState={emptyState}
-      // Reorder only when the whole list is on screen (at most 90 rows per
-      // write): renumbering a partial page would duplicate positions.
-      sortable={Boolean(props.sortable) && pagination.page === 1 && rowCount > 1 && pagination.total === rowCount && pagination.total <= 90}
-      onReorder={props.onReorder ? (from, to) => props.onReorder!(from, to, table.getRowModel().rows.map((row) => row.original)) : undefined}
-      getRowLabel={rowLabel}
-      cursorPaging={cursorPaging ? {
-        total: pagination.total,
-        totalIsCapped: pagination.totalIsCapped,
-        offset: pagination.offset,
-        pageInfo,
-        onNext: (endCursor) => setSearch({ after: endCursor, before: undefined, page: 1 }),
-        onPrevious: (startCursor) => setSearch({ before: startCursor, after: undefined, page: 1 }),
-      } : undefined}
-      toolbar={
-        <>
-          {tabs.length > 1 ? <IndexTabs tabs={tabs} value={currentView} onChange={onTabChange} /> : null}
-          <DataTableToolbar
-            searchValue={pendingTerm ?? term}
-            onSearchChange={changeTerm}
-            searchPlaceholder={props.searchPlaceholder ?? t("search")}
-            bulkBar={bulkBar}
-            filters={props.filters}
-            filterCount={filterCount}
-            onClearFilters={clearFilters}
+    <div className="pb-8">
+      <PageHeader title={props.title} actions={trashed || nothingYet ? undefined : props.actions} />
+      {nothingYet ? (
+        <Suspense fallback={null}>
+          <EmptyState icon={Icon} title={props.empty.title} description={props.empty.description} action={props.empty.action ?? props.actions} />
+        </Suspense>
+      ) : (
+      <DataTable
+        variant="card"
+        table={table}
+        isFetching={isFetching}
+        isLoading={isLoading}
+        error={error}
+        onRetry={() => void refetch()}
+        what={props.what}
+        layoutKey={props.list}
+        density={props.density}
+        defaultSortLabel={props.defaultSortLabel ?? tableCopy("recentlyUpdated")}
+        getRowHref={trashed ? undefined : rowTo}
+        emptyState={emptyState}
+        // Reorder only when the whole list is on screen (at most 90 rows per
+        // write): renumbering a partial page would duplicate positions.
+        sortable={Boolean(props.sortable) && pagination.page === 1 && rowCount > 1 && pagination.total === rowCount && pagination.total <= 90}
+        onReorder={props.onReorder ? (from, to) => props.onReorder!(from, to, table.getRowModel().rows.map((row) => row.original)) : undefined}
+        getRowLabel={rowLabel}
+        cursorPaging={cursorPaging ? {
+          total: pagination.total,
+          totalIsCapped: pagination.totalIsCapped,
+          offset: pagination.offset,
+          pageInfo,
+          onNext: (endCursor) => void setSearch({ after: endCursor, before: undefined, page: 1 }),
+          onPrevious: (startCursor) => void setSearch({ before: startCursor, after: undefined, page: 1 }),
+        } : undefined}
+        toolbar={
+          <>
+            {tabs.length > 1 ? <IndexTabs tabs={tabs} value={currentView} onChange={onTabChange} /> : null}
+            <DataTableToolbar
+              searchValue={pendingTerm ?? term}
+              onSearchChange={(value) => void changeTerm(value)}
+              searchPlaceholder={props.searchPlaceholder ?? t("search")}
+              bulkBar={bulkBar}
+              filters={props.filters}
+              filterCount={filterCount}
+              onClearFilters={clearFilters}
+            />
+          </>
+        }
+      />
+      )}
+      {confirmLoaded ? (
+        <Suspense fallback={null}>
+          <ConfirmDialog
+            open={confirm !== null}
+            onOpenChange={(open) => {
+              if (!open && !mutation.isPending) setConfirm(null);
+            }}
+            title={confirmTitle}
+            description={[
+              t(confirm?.action === "delete" ? "deleteBody" : count === 1 ? "trashBodyOne" : "trashBody"),
+              confirm?.kept ? lifecycle?.deleteBlockedNote?.(confirm.kept) : undefined,
+            ].filter(Boolean).join(" ")}
+            confirmLabel={t(confirm?.action === "delete" ? "deletePermanently" : "moveToTrash")}
+            loadingLabel={t("working")}
+            cancelLabel={t("cancel")}
+            variant={confirm?.action === "delete" ? "destructive" : "default"}
+            isLoading={mutation.isPending}
+            onConfirm={() => {
+              if (!confirm) return;
+              // A matching action shows its progress in the bulk bar, not behind a dialog.
+              if (confirm.target.kind === "matching") setConfirm(null);
+              mutation.mutate({ action: confirm.action, target: confirm.target });
+            }}
           />
-        </>
-      }
-    />
-    )}
-    {confirmLoaded ? (
-      <Suspense fallback={null}>
-        <ConfirmDialog
-          open={confirm !== null}
-          onOpenChange={(open) => {
-            if (!open && !mutation.isPending) setConfirm(null);
-          }}
-          title={confirmTitle}
-          description={[
-            t(confirm?.action === "delete" ? "deleteBody" : count === 1 ? "trashBodyOne" : "trashBody"),
-            confirm?.kept ? lifecycle?.deleteBlockedNote?.(confirm.kept) : undefined,
-          ].filter(Boolean).join(" ")}
-          confirmLabel={t(confirm?.action === "delete" ? "deletePermanently" : "moveToTrash")}
-          loadingLabel={t("working")}
-          cancelLabel={t("cancel")}
-          variant={confirm?.action === "delete" ? "destructive" : "default"}
-          isLoading={mutation.isPending}
-          onConfirm={() => {
-            if (!confirm) return;
-            // A matching action shows its progress in the bulk bar, not behind a dialog.
-            if (confirm.target.kind === "matching") setConfirm(null);
-            mutation.mutate({ action: confirm.action, target: confirm.target });
-          }}
-        />
-      </Suspense>
-    ) : null}
-  </div>
+        </Suspense>
+      ) : null}
+    </div>
   );
 }
 

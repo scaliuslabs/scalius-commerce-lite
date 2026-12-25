@@ -1,6 +1,6 @@
 import { ValidationError } from "../../errors";
 
-export const MAX_DELIVERY_LOCATION_NAME_LENGTH = 120;
+const MAX_DELIVERY_LOCATION_NAME_LENGTH = 120;
 
 /**
  * Preserve merchant/provider spelling while removing whitespace that creates

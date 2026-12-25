@@ -11,7 +11,6 @@
  */
 export const SERIAL_TESTS = [
   "packages/database/__tests__/export-turso-portable.test.ts",
-  "packages/database/__tests__/prepare-live-checkout-target.test.ts",
   "packages/database/__tests__/turso-upload-bundle.test.ts",
 ];
 

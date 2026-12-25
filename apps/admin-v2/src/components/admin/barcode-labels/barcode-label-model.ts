@@ -165,7 +165,7 @@ export function resolveBarcodeSymbol(
  * 80% minimum magnification (0.264 mm modules), which is what 38 × 25 mm
  * retail thermal labels print; Code 128 assumes 0.2 mm modules.
  */
-export function estimateBarcodeWidthMm(symbol: BarcodeSymbol): number | null {
+function estimateBarcodeWidthMm(symbol: BarcodeSymbol): number | null {
   if (!symbol.format) return null;
   if (symbol.format === "EAN13" || symbol.format === "UPC") return 29.9;
   if (symbol.format === "EAN8") return 21.4;

@@ -27,9 +27,9 @@ import {
 import { hasFrontierKey } from "../cache-frontier";
 
 /** The same incident line is written again only after this long. */
-export const STOREFRONT_INCIDENT_REPEAT_MS = 10 * 60 * 1000;
+const STOREFRONT_INCIDENT_REPEAT_MS = 10 * 60 * 1000;
 /** How far back the dashboard looks for an app's storefront problem. */
-export const STOREFRONT_INCIDENT_RECENT_MS = 24 * 60 * 60 * 1000;
+const STOREFRONT_INCIDENT_RECENT_MS = 24 * 60 * 60 * 1000;
 
 const SKIN_UNIT_WORDS: Record<string, string> = {
   header: "header",
@@ -78,7 +78,7 @@ export function storefrontIncidentLine(incident: StorefrontIncident): PluginLogI
 const reply = (status: number) => new Response(null, { status, headers: { "Cache-Control": "private, no-store" } });
 
 /** Writes each reported incident of an installed app once per repeat window. */
-export async function recordStorefrontIncidents(db: Database, incidents: readonly StorefrontIncident[], now = Date.now()): Promise<number> {
+async function recordStorefrontIncidents(db: Database, incidents: readonly StorefrontIncident[], now = Date.now()): Promise<number> {
   let written = 0;
   for (const incident of incidents) {
     if (!(await getPluginInstallation(db, incident.pluginId))) continue;

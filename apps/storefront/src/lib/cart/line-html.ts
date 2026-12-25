@@ -10,18 +10,10 @@ import { cspSourcesAllowImage } from "@scalius/shared/security-csp";
 import { longAnswerHtml, type LongAnswerWords } from "@/lib/long-answer";
 import { loadLazyScript } from "@/scripts/lazy-script";
 import type { CartLineView } from "./line-view";
-
-export function escapeHtml(value: string): string {
-  return value
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;")
-    .replace(/'/g, "&#039;");
-}
+import { escapeHtml } from "@scalius/shared/html-escape";
 
 /** The cart page's words on a line, already filled in with the line's name where they name it. */
-export interface CartLineHtmlWords {
+interface CartLineHtmlWords {
   remove: string;
   decrease: string;
   increase: string;

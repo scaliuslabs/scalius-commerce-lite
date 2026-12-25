@@ -3,9 +3,8 @@
  * and input order for ties. Allocate complete increments before converting
  * back to minor units so components are non-negative and sum to the amount.
  *
- * Weights are ratios, not caps. To split a discount bounded by its prices,
- * keep the amount at or below their sum and use an increment that divides
- * every price as well as the amount; otherwise use individual minor units.
+ * Weights are ratios, not caps: a discount bounded by its prices splits with
+ * `allocateCappedMinor`.
  */
 export function allocateProportionalMinor(
   amountMinor: number,
@@ -40,4 +39,18 @@ export function allocateProportionalMinor(
     remaining -= 1n;
   }
   return shares.map((share) => Number(share * BigInt(unitMinor)));
+}
+
+/**
+ * Split an amount over the amounts it may not exceed (a discount over the
+ * prices it reduces), in proportion to them: at most their sum, never more
+ * than each. Whole increments when the amount and every cap are on the
+ * increment (whole taka: no paisa per line), else individual minor units.
+ */
+export function allocateCappedMinor(amountMinor: number, capsMinor: readonly number[], incrementMinor: number): number[] {
+  const total = capsMinor.reduce((sum, cap) => sum + cap, 0);
+  if (!Number.isSafeInteger(total)) throw new RangeError("Allocation caps exceed the safe integer range.");
+  const amount = Math.min(amountMinor, total);
+  const aligned = amount % incrementMinor === 0 && capsMinor.every((cap) => cap % incrementMinor === 0);
+  return allocateProportionalMinor(amount, capsMinor.map(BigInt), aligned ? incrementMinor : 1);
 }

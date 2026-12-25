@@ -9,9 +9,9 @@
  * These functions build what `drizzle()` builds, with that copy
  * (drizzle-clients.test.ts holds them to drizzle's own output).
  */
-import { createTableRelationsHelpers, extractTablesRelationalConfig } from "drizzle-orm";
+import { createTableRelationsHelpers, DrizzleQueryError, extractTablesRelationalConfig } from "drizzle-orm";
 import { DrizzleD1Database, SQLiteD1Session } from "drizzle-orm/d1";
-import { SQLiteAsyncDialect } from "drizzle-orm/sqlite-core";
+import { SQLiteAsyncDialect, SQLitePreparedQuery } from "drizzle-orm/sqlite-core";
 import {
   SqliteRemoteDatabase,
   SQLiteRemoteSession,
@@ -19,6 +19,20 @@ import {
   type AsyncRemoteCallback,
 } from "drizzle-orm/sqlite-proxy";
 import * as schema from "./schema";
+
+/**
+ * Drizzle's error prints every bound value (names, phones, emails, tokens),
+ * and callers log and store error text, so a failure names its SQL alone.
+ * Drizzle's query cache, which this replaces, is never configured here.
+ */
+type RunQuery = { queryWithCache(sql: string, params: unknown[], query: () => Promise<unknown>): Promise<unknown> };
+(SQLitePreparedQuery.prototype as unknown as RunQuery).queryWithCache = async (sql, _params, query) => {
+  try {
+    return await query();
+  } catch (error) {
+    throw new DrizzleQueryError(sql, [], error as Error);
+  }
+};
 
 type RelationalSchema = {
   fullSchema: typeof schema;

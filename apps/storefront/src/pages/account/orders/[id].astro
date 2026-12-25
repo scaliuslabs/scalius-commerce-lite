@@ -22,7 +22,7 @@ import { checkoutLanguageBaseCode } from "@scalius/shared/checkout-language-form
 import { getCheckoutLanguagePreset, resolveCheckoutLanguageData } from "@scalius/shared/checkout-language";
 import { storefrontLanguage } from "@/lib/storefront-language";
 import { pageLanguage } from "@/lib/store-time-zone";
-import { sessionCookieOf } from "@/lib/account-inbox-server";
+import { sessionCookieOf } from "@/lib/buyer-api";
 import { isOrderId } from "@/lib/account-inbox";
 import { readAccountOrderPayment, readAccountSummaryForRequest } from "@/lib/account-server";
 import { accountUi as ui } from "@/lib/account-ui";
@@ -72,7 +72,7 @@ const look = privateRouteLook(Astro, (await resolveRequestTheme(Astro, layoutDat
     back={{ href: "/account", label: words.shell.orders }}
     signedOut={{ title: orderWords.signInTitle }}
   >
-    <a slot="signed-out" href={trackHref} data-astro-prefetch="false" class={ui.secondaryButton}>{orderWords.trackInstead}</a>
+    <a slot="signed-out" href={trackHref} class={ui.secondaryButton}>{orderWords.trackInstead}</a>
 
     <div data-order-detail-page data-order-id={orderId} data-payment-step={paymentStep ? "" : undefined}>
       {signedIn && <script type="application/json" id="orderCheckoutCopy" set:html={serializeJsonForInlineScript(checkoutCopy)}></script>}
@@ -97,7 +97,7 @@ const look = privateRouteLook(Astro, (await resolveRequestTheme(Astro, layoutDat
           <h1 class="mb-6 text-2xl font-semibold text-foreground">{orderWords.signInTitle}</h1>
           <div class="flex flex-col justify-center gap-3 sm:flex-row">
             <button type="button" data-open-auth class={ui.primaryButton}>{words.shell.signIn}</button>
-            <a href={trackHref} data-astro-prefetch="false" class={ui.secondaryButton}>{orderWords.trackInstead}</a>
+            <a href={trackHref} class={ui.secondaryButton}>{orderWords.trackInstead}</a>
           </div>
         </div>
       </div>
@@ -108,7 +108,7 @@ const look = privateRouteLook(Astro, (await resolveRequestTheme(Astro, layoutDat
           <p id="orderErrorMessage" class="mb-6 text-muted-foreground"></p>
           <div class="flex flex-col justify-center gap-3 sm:flex-row">
             <button type="button" id="orderRetry" class={ui.primaryButton}>{words.shell.retry}</button>
-            <a href="/account" data-astro-prefetch="false" class={ui.secondaryButton}>{orderWords.backToOrders}</a>
+            <a href="/account" class={ui.secondaryButton}>{orderWords.backToOrders}</a>
           </div>
         </div>
       </div>
@@ -122,7 +122,7 @@ const look = privateRouteLook(Astro, (await resolveRequestTheme(Astro, layoutDat
             </div>
             <p id="orderSubtitle" data-part="heading-intro" class="mt-1 text-sm text-muted-foreground"></p>
           </div>
-          {receiptHref && <a href={receiptHref} data-astro-prefetch="false" data-order-receipt class={`${ui.secondaryButton} min-h-10`}>{orderWords.receipt}</a>}
+          {receiptHref && <a href={receiptHref} data-order-receipt class={`${ui.secondaryButton} min-h-10`}>{orderWords.receipt}</a>}
         </header>
 
         <div id="orderPaymentReturnNotice" role="status" class={`${ui.notice} mb-4 hidden`}></div>

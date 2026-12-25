@@ -155,42 +155,6 @@ async function resolveUserPermissionsFromD1(
 }
 
 /**
- * Check if a user has a specific permission
- */
-export async function hasPermission(
-  db: Database,
-  userId: string,
-  permission: PermissionName | string
-): Promise<boolean> {
-  const permissions = await getUserPermissions(db, userId);
-  return permissions.has(permission);
-}
-
-/**
- * Check if a user has any of the specified permissions
- */
-export async function hasAnyPermission(
-  db: Database,
-  userId: string,
-  permissionList: (PermissionName | string)[]
-): Promise<boolean> {
-  const permissions = await getUserPermissions(db, userId);
-  return permissionList.some((p) => permissions.has(p));
-}
-
-/**
- * Check if a user has all of the specified permissions
- */
-export async function hasAllPermissions(
-  db: Database,
-  userId: string,
-  permissionList: (PermissionName | string)[]
-): Promise<boolean> {
-  const permissions = await getUserPermissions(db, userId);
-  return permissionList.every((p) => permissions.has(p));
-}
-
-/**
  * Get full permission context for a user (for frontend use)
  */
 export async function getUserPermissionContext(

@@ -7,8 +7,8 @@
  * logs a file, its name or its id.
  */
 import { BUYER_UPLOAD_DECLARATION_LIMITS, BUYER_UPLOAD_ID_PATTERN } from "@scalius/shared/buyer-upload-value";
-import { resolveBackendTarget } from "@/lib/api/transport";
 import { readBoundedBytes } from "@/lib/bounded-body";
+import { buyerHeaders, callBuyerApi } from "@/lib/buyer-api";
 import { relayApiAnswer } from "@/lib/rate-limited";
 
 const UPLOAD_TIMEOUT_MS = 120_000;
@@ -41,27 +41,9 @@ export function crossSiteUpload(request: Request): boolean {
   }
 }
 
-function apiHeaders(request: Request, extra: Record<string, string> = {}): Headers {
-  const headers = new Headers({ Accept: "application/json", ...extra });
-  const ip = request.headers.get("cf-connecting-ip");
-  if (ip) headers.set("cf-connecting-ip", ip);
-  return headers;
-}
-
 async function relay(response: Response | null): Promise<Response> {
   if (!response) return answer(503, "upload_unavailable", "Uploads are unavailable right now. Try again.");
   return relayApiAnswer(response, await response.text(), HEADERS);
-}
-
-async function call(path: string, init: RequestInit, timeoutMs: number): Promise<Response | null> {
-  const target = resolveBackendTarget(path);
-  if (!target) return null;
-  try {
-    return await target.fetch(target.url, { ...init, signal: AbortSignal.timeout(timeoutMs) });
-  } catch (error) {
-    console.warn("[buyer-uploads] API call failed:", error instanceof Error ? error.name : "unknown");
-    return null;
-  }
 }
 
 /** POST /api/uploads: one file, passed through as the buyer's browser sent it. */
@@ -74,17 +56,14 @@ export async function proxyBuyerUpload(request: Request): Promise<Response> {
   if (declared > BUYER_UPLOAD_MAX_BODY_BYTES) return answer(413, "upload_too_large", "This file is too large.");
   const read = await readBoundedBytes(request, BUYER_UPLOAD_MAX_BODY_BYTES);
   if (!read.ok) return read.reason === "too_large" ? answer(413, "upload_too_large", "This file is too large.") : answer(400, "validation_error", "Upload one file as multipart form data.");
-  const body = read.value;
-  return relay(await call("/api/v1/orders/uploads", {
-    method: "POST",
-    headers: apiHeaders(request, { "Content-Type": type }),
-    body,
-  }, UPLOAD_TIMEOUT_MS));
+  const headers = buyerHeaders(request);
+  headers.set("Content-Type", type);
+  return relay(await callBuyerApi("buyer-uploads", "/api/v1/orders/uploads", { method: "POST", headers, body: read.value }, UPLOAD_TIMEOUT_MS));
 }
 
 /** DELETE /api/uploads/<id>: the buyer takes back a file no order holds yet. */
 export async function proxyBuyerUploadRemove(request: Request, id: string | undefined): Promise<Response> {
   if (crossSiteUpload(request)) return answer(403, "forbidden", "Uploads come from the store's own pages.");
   if (!id || !BUYER_UPLOAD_ID_PATTERN.test(id)) return answer(404, "not_found", "Upload not found");
-  return relay(await call(`/api/v1/orders/uploads/${id}`, { method: "DELETE", headers: apiHeaders(request) }, REMOVE_TIMEOUT_MS));
+  return relay(await callBuyerApi("buyer-uploads", `/api/v1/orders/uploads/${id}`, { method: "DELETE", headers: buyerHeaders(request) }, REMOVE_TIMEOUT_MS));
 }

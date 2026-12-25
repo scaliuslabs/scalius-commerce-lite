@@ -8,9 +8,9 @@ import {
 
 import { apiData, type ApiQuery, type ApiResult } from "../api";
 
-export type GiftCardListPayload = ApiResult<typeof getApiV1AdminGiftCards>;
+type GiftCardListPayload = ApiResult<typeof getApiV1AdminGiftCards>;
 export type GiftCardSummary = GiftCardListPayload["items"][number];
-export type GiftCardDetailPayload = ApiResult<typeof getApiV1AdminGiftCardsByGiftCardId>;
+type GiftCardDetailPayload = ApiResult<typeof getApiV1AdminGiftCardsByGiftCardId>;
 export type GiftCardDetail = GiftCardDetailPayload["giftCard"];
 export type GiftCardTransaction = GiftCardDetailPayload["transactions"][number];
 export type GiftCardListQuery = ApiQuery<typeof getApiV1AdminGiftCards>;

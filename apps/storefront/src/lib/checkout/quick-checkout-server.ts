@@ -74,7 +74,7 @@ export type QuickCheckoutQuoteResult =
  * holding both `content-type` and `Content-Type` became a doubled
  * "application/json, application/json" that the API could not read (buyer QA B2).
  */
-export function quoteHeaders(clientHeaders: HeadersInit | undefined, customerSessionToken: string | null): Headers {
+function quoteHeaders(clientHeaders: HeadersInit | undefined, customerSessionToken: string | null): Headers {
   const headers = new Headers(clientHeaders);
   headers.set("Accept", "application/json");
   headers.set("Content-Type", "application/json");

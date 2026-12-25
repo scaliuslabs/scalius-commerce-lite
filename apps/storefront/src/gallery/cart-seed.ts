@@ -83,7 +83,7 @@ export const GALLERY_CUSTOMER = {
 } as const;
 
 /** The protected account line's inputs hash (its plan answered `lifetime`), as the cart store computes it (api.test.ts holds it to that). */
-export const CUSTOMER_PROTECTED_HASH = "d71752b2a6a3b969";
+const CUSTOMER_PROTECTED_HASH = "d71752b2a6a3b969";
 export const GALLERY_CUSTOMER_PROTECTED_KEY = `line:v3:prod_gta5:variant:var_gta5_account:p:${CUSTOMER_PROTECTED_HASH}`;
 
 /** More of the reference store's games, each with its four options as the store sells them (taller lines than a plain product's). */

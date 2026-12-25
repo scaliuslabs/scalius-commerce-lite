@@ -7,7 +7,7 @@
 // truly carry. Test-only: nothing in the storefront imports this.
 
 /** What a buyer reads or hears: the title, the meta description, visible text, and the labels assistive technology reads. */
-export function buyerText(root: Document | Element): string[] {
+function buyerText(root: Document | Element): string[] {
   const document = "documentElement" in root ? root : root.ownerDocument;
   const scope = ("body" in root ? root.body : root).cloneNode(true) as HTMLElement;
   for (const hidden of scope.querySelectorAll("script, style, template, noscript, [hidden]")) hidden.remove();
@@ -26,7 +26,7 @@ export function buyerText(root: Document | Element): string[] {
   return [...head, ...texts, ...labels];
 }
 
-export const KNOWN_ENGLISH = new Set([
+const KNOWN_ENGLISH = new Set([
   "Home", "Breadcrumb", "All", "categories", "Search", "results", "products", "Delivery", "delivery", "Cash", "Free",
   "Pickup", "Returns", "Sort", "Filter", "Filters", "Price", "Add", "cart", "Buy", "now", "Quantity", "Reviews",
   "Description", "Details", "Previous", "Next", "Page", "Show", "more", "less", "Clear", "Apply", "Remove", "Browse",
@@ -36,7 +36,7 @@ export const KNOWN_ENGLISH = new Set([
   "Status", "Items", "Payment", "Total", "Placed", "Retry", "Try", "again", "Store", "You", "New",
 ]);
 /** A gift-card code is Latin letters in every language: its field shows that shape. */
-export const ALLOWED = new Set<string>(["XXXX"]);
+const ALLOWED = new Set<string>(["XXXX"]);
 const LATIN_WORD = /(?<![\p{L}\p{N}])([A-Za-z]{2,})(?![\p{L}\p{N}])/gu;
 
 /** Each English text with its words: `"Sort by:" (known: Sort)`. */

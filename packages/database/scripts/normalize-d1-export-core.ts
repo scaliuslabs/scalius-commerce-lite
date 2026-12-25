@@ -108,6 +108,7 @@ export interface SqliteSnapshotSchemaUpgradeReceipt {
 export interface NormalizeD1ExportOptions {
   input: string;
   targetDatabasePath: string;
+  targetJournalMode?: "delete" | "wal";
   sqliteBinary: string;
   retiredSchemaArchivePath?: string;
 }
@@ -1548,6 +1549,7 @@ export async function normalizeD1ExportToTursoDatabase(
       sourceDatabaseBytes: sourceDatabase.bytes,
       sourceDatabaseSha256: sourceDatabase.sha256,
       targetDatabasePath: options.targetDatabasePath,
+      targetJournalMode: options.targetJournalMode,
       retiredSchemaArchivePath: options.retiredSchemaArchivePath,
     });
   } finally {

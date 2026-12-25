@@ -149,14 +149,17 @@ export async function readMeta(apiUrl, { fetchImpl = fetch, timeoutMs = 10_000 }
 
 /**
  * Whether the store's API answers ordinary requests with the freeze refusal:
- * true or false from an answer, null when nothing answered. A probe path
+ * true or false from the API's own JSON envelope (`success`), null when the
+ * API did not answer: no connection, an edge error page, another site at a
+ * mistyped origin. Those say nothing about the freeze. A probe path
  * (/health, /readyz, /meta) stays open during a freeze, so this reads
  * `/api/v1/platform`, a public read.
  */
 export async function readFreezeState(apiUrl, { fetchImpl = fetch, timeoutMs = 10_000 } = {}) {
   try {
     const { status, payload } = await getJson(new URL("/api/v1/platform", apiUrl).toString(), { fetchImpl, timeoutMs });
-    return status === 503 && payload?.code === FREEZE_RESPONSE_CODE;
+    if (typeof payload?.success !== "boolean") return null;
+    return status === 503 && payload.code === FREEZE_RESPONSE_CODE;
   } catch {
     return null;
   }
@@ -468,6 +471,65 @@ export function rollbackCommands(receipt, { wranglerPrefix = wranglerCommand(), 
 }
 
 /**
+ * Whether `--rollback` may take a store back to a receipt's recovery point. It
+ * restores only a store its receipt froze and the API is seen refusing now: no
+ * write was taken since the bookmark, so nothing is lost. Any other restore
+ * deletes writes, and stays a person's own commands.
+ */
+export function decideRollback({ receipt, frozen, seenServingAt = null, commands = [] }) {
+  const byHand = commands.length > 0 ? ` To do it by hand anyway:\n${commands.map((command) => `  ${command}`).join("\n")}` : "";
+  if (!receipt) return refuse("no_receipt", `No deploy receipt for this database is in ${RECEIPT_DIRECTORY}. Copy it from the machine that ran the deploy.`);
+  if (frozen === null) return refuse("freeze_unobservable", "The API could not be asked whether the store is frozen. Pass --api-url with the store's API origin, reachable from here.");
+  if (frozen === false || !receiptHoldsFreeze(receipt) || (seenServingAt && receipt.startedAt < seenServingAt)) {
+    return refuse("served_since_bookmark", `The store has served requests since the deploy of ${receipt.startedAt} (${receipt.outcome}): a restore would delete every order, payment and edit since its bookmark. Fix forward if you can.${byHand}`);
+  }
+  if (!receipt.recoveryPoint?.bookmark || !receipt.apiVersionBefore) {
+    return refuse("no_recovery_point", `The receipt of ${receipt.startedAt} records no ${receipt.recoveryPoint?.bookmark ? "API Worker version from before the freeze" : "bookmark, so no migration ran"}.${byHand}`);
+  }
+  return { ok: true };
+}
+
+/**
+ * The four steps of `rollbackCommands`, each proved before the next. Every
+ * failure says what is true and how to go on: until the Worker rolls back the
+ * store is still frozen, so running `--rollback` again repeats the restore and
+ * loses nothing; after it the store serves, and only the clearing is left.
+ *
+ * steps: { restore(), servingVersion() -> id, rollbackWorker(), clearFreeze(),
+ *   freezeState() -> true | false | null, awaitRelease() (throws unless the API is seen serving), saveReceipt(receipt), now() -> ISO }
+ */
+export async function runRollback({ receipt, steps, commands }) {
+  const [, , clear] = commands;
+  const step = async (name, run, whatIsTrue) => {
+    try {
+      await run();
+      receipt.steps.push({ step: name, at: steps.now(), ok: true });
+    } catch (error) {
+      receipt.steps.push({ step: name, at: steps.now(), ok: false, detail: errorText(error) });
+      await steps.saveReceipt(receipt);
+      throw new Error(`${name} failed: ${errorText(error)}\n${await whatIsTrue()}`);
+    }
+    await steps.saveReceipt(receipt);
+  };
+  const frozenStill = async () => (await steps.freezeState() === true
+    ? "The store is still frozen and has taken no write. Fix the cause and run --rollback again: it starts from the restore, which is safe to repeat."
+    : `The store was not seen frozen any more, so it may be taking writes: never restore again. Check which version serves (${wranglerCommand()} deployments list), then finish by hand:\n${commands.slice(1).map((command) => `  ${command}`).join("\n")}`);
+  await step("rollback-restore", steps.restore, frozenStill);
+  await step("rollback-worker", async () => {
+    await steps.rollbackWorker();
+    // Wrangler exits 0 when a rollback is declined: only the version serving says it happened.
+    const serving = await steps.servingVersion();
+    if (serving !== receipt.apiVersionBefore) throw new Error(`${serving ?? "no version"} serves 100%, not ${receipt.apiVersionBefore}`);
+  }, frozenStill);
+  await step("rollback-clear-freeze", steps.clearFreeze, () => `The database and the API Worker are back and the store serves. Only the unused latest version still carries the freeze. Clear it before the next deploy:\n  ${clear}`);
+  await step("rollback-release-seen", steps.awaitRelease, () => `The database and the API Worker are back, but the API was not seen serving. Check it (pnpm ops:check), then:\n  ${commands[3]}`);
+  receipt.freeze.released = true;
+  receipt.outcome = "rolled-back";
+  receipt.finishedAt = steps.now();
+  await steps.saveReceipt(receipt);
+}
+
+/**
  * Whether the API Worker's versions let this deploy go on: `serving` is the
  * version at 100%, `latest` the newest uploaded one, `latestHoldsFreeze`
  * whether that one carries the freeze secret. A deploy that sets a freeze, or
@@ -629,8 +691,11 @@ export async function awaitObservedFreeze({ probe, sleep, now, firstWithinMs = 9
 export async function awaitObservedRelease({ probe, sleep, now, withinMs = 60_000, intervalMs = 3_000 }) {
   const started = now();
   for (;;) {
-    if (await probe() === false) return;
-    if (now() - started >= withinMs) throw new Error(`The API still answered database_migration_in_progress ${Math.round(withinMs / 1000)}s after the release.`);
+    const state = await probe();
+    if (state === false) return;
+    if (now() - started >= withinMs) {
+      throw new Error(`The API ${state === null ? "gave no readable answer" : "still answered database_migration_in_progress"} ${Math.round(withinMs / 1000)}s after the release.`);
+    }
     await sleep(intervalMs);
   }
 }
@@ -660,7 +725,7 @@ const errorText = (error) => (error instanceof Error ? error.message : String(er
  *   saveReceipt(receipt), now() -> ISO string,
  * }
  * `migrateOnly` (`--migrate-only`): no freeze, no deploy, no verification.
- * `commands`: { rollback(receipt) -> string[], release() -> string }.
+ * `commands`: { rollback(receipt) -> string[], rollbackAll: string, release() -> string }.
  *
  * Outcomes written to the receipt (and on the thrown error):
  *   deployed                 new code verified on the new schema; any freeze released and seen released
@@ -674,6 +739,7 @@ const errorText = (error) => (error instanceof Error ? error.message : String(er
  *   failed-unverified        a code-only deploy's new code serves but did not verify
  *   failed-migrate-partial   --migrate-only applied some files, not all: the running code serves a schema part way
  *   failed-first-install     a new database stopped part way; nothing served from it
+ *   rolled-back              `--rollback` took the store back to before the upgrade (runRollback)
  */
 export async function runGuardedUpgrade({ decision, receipt, steps, log = console.log, migrateOnly = false, commands = {} }) {
   const rollback = commands.rollback ?? ((next) => rollbackCommands(next));
@@ -721,11 +787,19 @@ export async function runGuardedUpgrade({ decision, receipt, steps, log = consol
         "The schema changed but the new code is not verified, so the store stays frozen: the old code must not write to the new schema, and nothing has been written since the bookmark.",
         "Either fix the cause and deploy again (the pre-flight sees this freeze, finds the receipt and finishes the upgrade),",
         "or roll back, losing nothing (the rollback also releases the store):",
+        `  ${commands.rollbackAll ?? "node scripts/deploy.mjs --rollback --api-url <the API origin> --yes"}`,
+        "which runs these, checking each:",
         rollbackText(),
       ].join("\n"));
     }
     if (decision.firstInstall && schemaChanged) {
-      return stop(step, "failed-first-install", `${cause}\nThe new database is part way migrated and nothing serves from it yet. Fix the cause and deploy again: Wrangler continues from the last applied file.`);
+      const state = {
+        migrate: "The new database is part way migrated and nothing serves from it yet. Fix the cause and deploy again: Wrangler continues from the last applied file.",
+        "deploy-api": "The new database is migrated; the API Worker's upload failed. Fix the cause and deploy again.",
+        "verify-api": "The new database is migrated and the API Worker is deployed, but it did not answer as expected at its address. On a first deploy that is usually the address: "
+          + "attach the API's custom domain to this Worker in the Cloudflare dashboard, wait for its certificate, then deploy again.",
+      }[step];
+      return stop(step, "failed-first-install", `${cause}\n${state}`);
     }
     if (migrateOnly && schemaChanged) {
       return stop(step, "failed-migrate-partial", `${cause}\nSome migrations applied and some did not; the running API now serves a schema it was not built for. `

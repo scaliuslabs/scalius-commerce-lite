@@ -11,10 +11,10 @@ import { packageVersion } from "./version.js";
 // `scalius doctor`: every link between the merchant's agent and the store,
 // checked in order, each failure with the one command that fixes it.
 
-export const MCP_TOOL_NAMES = ["scalius_search", "scalius_describe", "scalius_answer", "scalius_read", "scalius_write"] as const;
+const MCP_TOOL_NAMES = ["scalius_search", "scalius_describe", "scalius_answer", "scalius_read", "scalius_write"] as const;
 const EXPIRY_WARNING_MS = 7 * 24 * 60 * 60 * 1_000;
 
-export interface DoctorCheck extends HarnessCheck {
+interface DoctorCheck extends HarnessCheck {
   exitCode?: CliExitCode;
 }
 

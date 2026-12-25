@@ -5,7 +5,7 @@ import { IntentRequestKey } from "./intent-request-key";
 export type KeyNotice = "may-have-landed" | "outcome-unknown" | "landed";
 
 /** The callbacks of one call: they run when that call settles, while its screen is still there. */
-export interface CommandCallbacks<TData, TInput> {
+interface CommandCallbacks<TData, TInput> {
   onSuccess?: (data: TData, input: TInput) => unknown;
   onError?: (error: Error, input: TInput) => unknown;
   onSettled?: (data: TData | undefined, error: Error | null, input: TInput) => unknown;

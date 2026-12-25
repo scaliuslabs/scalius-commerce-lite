@@ -1,6 +1,6 @@
 // The discount list's views and sorts and the four discount types: the route
 // tree validates URLs with these, so they stay free of the list and editor.
-export const DISCOUNT_TABS = ["all", "active", "scheduled", "expired"] as const;
+const DISCOUNT_TABS = ["all", "active", "scheduled", "expired"] as const;
 export const DISCOUNT_VIEWS = DISCOUNT_TABS.filter((tab) => tab !== "all");
 
 /** The list's sorts on the server: recently updated (the default), or by title. */

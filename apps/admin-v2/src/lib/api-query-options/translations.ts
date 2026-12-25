@@ -24,7 +24,7 @@ export type SaveTranslationBody = ApiBody<typeof putApiV1AdminTranslationsByType
 import { STORE_LANGUAGES_QUERY_KEY, type TranslationEditorType } from "../translation-types";
 import { useCommand } from "~/lib/use-command";
 
-export { TRANSLATION_EDITOR_TYPES, isTranslationEditorType, type TranslationEditorType } from "../translation-types";
+export { TRANSLATION_EDITOR_TYPES, type TranslationEditorType } from "../translation-types";
 
 export const translationKeys = {
   all: ["translations"] as const,

@@ -21,7 +21,6 @@ import {
   getMobileHeaderLogoWidth,
   normalizeHeaderLogoWidth,
 } from "@scalius/shared/brand-presentation";
-import { getStorefrontPrefetchAttribute } from "@/lib/prefetch-policy";
 import { currentRequestTheme } from "@/lib/storefront-theme-context";
 import { storefrontCopy } from "@/lib/storefront-copy";
 import HeaderSearch from "../HeaderSearch.astro";
@@ -66,7 +65,6 @@ const logoSrcSet = mediaImageSrcSet(logo.src);
 const darkLogoSrcSet = logo.darkSrc ? mediaImageSrcSet(logo.darkSrc) : undefined;
 const inlineMenu = hasMenu && menuPlacement === "inline";
 const menuRow = hasMenu && menuPlacement === "row";
-const accountPrefetch = getStorefrontPrefetchAttribute("/account", Astro.url);
 // A search icon sits with the account and cart icons (one gap); a field has its own place.
 const searchIcon = spec.search === "icon";
 const iconsTogether = searchIcon && spec.layout !== "centered-logo";
@@ -197,7 +195,6 @@ const style = `--hdr-main: ${spec.mainHeight}rem; --hdr-menu: ${spec.menuHeight 
           href="/account"
           class="hdr-util"
           data-header-account
-          data-astro-prefetch={accountPrefetch}
         >
           <span class="hdr-util-icon" aria-hidden="true">
             <svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4" /><path d="M20 21a8 8 0 0 0-16 0" /></svg>

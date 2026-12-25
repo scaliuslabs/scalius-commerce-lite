@@ -97,7 +97,7 @@ function subscriptionResponse(view: WebhookSubscriptionView) {
   };
 }
 
-export function deliveryResponse(view: WebhookDeliveryView) {
+function deliveryResponse(view: WebhookDeliveryView) {
   return {
     ...view,
     nextAttemptAt: isoOrNull(view.nextAttemptAt),

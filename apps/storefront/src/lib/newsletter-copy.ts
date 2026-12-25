@@ -16,7 +16,7 @@ export type NewsletterLanguage = "en" | "bn";
  * Outcomes the result page (`/newsletter?status=…`) shows. Only this enum
  * ever enters a URL: never a phone, an e-mail or a token.
  */
-export const NEWSLETTER_STATUSES = [
+const NEWSLETTER_STATUSES = [
   "subscribed",
   "pending",
   "invalid",

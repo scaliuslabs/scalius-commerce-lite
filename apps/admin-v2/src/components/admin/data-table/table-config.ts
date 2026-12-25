@@ -53,7 +53,7 @@ export interface PaginationState { pageIndex: number; pageSize: number }
 export type SortingState = { id: string; desc: boolean }[];
 export type RowSelectionState = Record<string, boolean>;
 
-export interface HeaderContext<TData extends TableRowData> { table: Table<TData>; column: Column<TData> }
+interface HeaderContext<TData extends TableRowData> { table: Table<TData>; column: Column<TData> }
 export interface CellContext<TData extends TableRowData, TValue = unknown> extends HeaderContext<TData> {
   row: Row<TData>;
   cell: Cell<TData, TValue>;

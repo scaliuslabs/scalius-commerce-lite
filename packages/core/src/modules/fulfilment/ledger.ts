@@ -23,7 +23,8 @@ import { nanoid } from "nanoid";
 import { isFulfillmentType, type FulfillmentType } from "@scalius/shared/fulfilment";
 import { AppError, ConflictError, NotFoundError, OrderRevisionConflictError, ValidationError } from "@scalius/core/errors";
 import {
-    recordCODCollection,
+    isCODCollectionConflictError,
+    prepareCODCollection,
     resolveOrderCurrencySnapshot,
     onCashOnDeliveryIncrementMinor,
     validateCODCollectionDetails,
@@ -35,7 +36,6 @@ import {
   noActivePaymentSessionAttemptForOrderIdCondition,
   noRefundLocksOrderForIdCondition,
   noActiveShipmentClaimCondition,
-  validateTransition,
   shipmentClaimShipmentStatusSql,
   orderWriteConflict,
 } from "../order-kernel";
@@ -44,7 +44,7 @@ import {
   assertOrderNotOnHold,
   noOpenOrderHoldCondition,
   fulfilmentVoidBlockedReason,
-  reconcileInventoryForStatus,
+  orderMoneyRefusal,
   type StatusUpdateResult,
 } from "../orders";
 import { assertOrderStockCoverable, defaultInventoryLocationIdSql } from "../inventory";
@@ -55,6 +55,7 @@ type Statement = BatchItem<"sqlite">;
 /** Bound values per fulfilment line row (id, fulfilment, order, line, quantity); created_at is SQL. */
 export const FULFILMENT_LINE_INSERT_PARAMETERS_PER_ROW = 5;
 const FULFILMENT_CLAIM_GUARD = "order_fulfilment_conflict";
+const ORDER_CHANGED_MESSAGE = "This order changed. Reload to see the latest.";
 const PARCEL_SETTLED_GUARD = "order_fulfilment_parcel_settled";
 
 export type ManualFulfilmentKind = "ship" | "pickup" | "service";
@@ -102,14 +103,6 @@ export function orderFulfilmentStatusSql(orderId: string, quantityDelta = 0): SQ
         FROM ${orderItems} WHERE ${orderItems.orderId} = ${orderId})`;
 }
 
-/** The badge the claim's order update (the batch's second statement, after its guard) wrote. */
-function projectedFulfilmentStatus(results: readonly unknown[]): string {
-    const written = results[1] as Array<{ fulfillmentStatus: string }> | undefined;
-    const status = written?.[0]?.fulfillmentStatus;
-    if (!status) throw new ConflictError("This order changed. Reload to see the latest.");
-    return status;
-}
-
 /** Every line of a type is handed over (auto lines never block `delivered`). */
 function allHandedOver(
     items: ReadonlyArray<LedgerItemRow>,
@@ -119,6 +112,23 @@ function allHandedOver(
     return items
         .filter((item) => types.includes(lineType(item)))
         .every((item) => (fulfilled.get(item.id) ?? item.fulfilledQuantity) >= item.quantity);
+}
+
+/** Nothing of the order is left to hand over by hand, seen from `kind`: a parcel closes the ship lines, a pickup or service an order that ships nothing. */
+function completesHandOver(kind: FulfillmentType, items: ReadonlyArray<LedgerItemRow>, fulfilled: ReadonlyMap<string, number>): boolean {
+    if (kind === "ship") return allHandedOver(items, fulfilled, ["ship"]);
+    return !items.some((item) => lineType(item) === "ship") && allHandedOver(items, fulfilled, ["pickup", "service"]);
+}
+
+/** A confirmed pickup or service order fully handed over is delivered once its money is settled: whether it still waits for it. */
+async function waitsForMoney(
+    db: Database,
+    order: Awaited<ReturnType<typeof readOrderForFulfilment>>,
+    kind: FulfillmentType,
+    complete: boolean,
+): Promise<boolean> {
+    return complete && kind !== "ship" && order.status === OrderStatus.CONFIRMED
+        && await orderMoneyRefusal(db, order.id, order, OrderStatus.DELIVERED) !== null;
 }
 
 const KIND_WORDING: Record<ManualFulfilmentKind, { verb: string; noun: string }> = {
@@ -346,6 +356,7 @@ async function readOrderForFulfilment(db: Database, orderId: string) {
         totalAmountMinor: orders.totalAmountMinor,
         paidAmountMinor: orders.paidAmountMinor,
         balanceDueMinor: orders.balanceDueMinor,
+        paymentTermsDays: orders.paymentTermsDays,
         currencyCode: orders.currencyCode,
         currencyDecimalPlaces: orders.currencyDecimalPlaces,
         shipmentClaimId: orders.shipmentClaimId,
@@ -415,7 +426,7 @@ async function replayResult(
         replayed: true,
         isFinalShipment: order.fulfillmentStatus === FulfillmentStatus.COMPLETE,
         availabilityTransitionVariantIds: [],
-        awaitingPayment: false,
+        awaitingPayment: await waitsForMoney(db, order, replay.kind, completesHandOver(replay.kind, await selectLedgerItems(db, orderId), new Map())),
     };
 }
 
@@ -427,11 +438,12 @@ function normalizeRequestKey(value: string): string {
 
 /**
  * Hands order lines over (Wave A §2.2–§2.5): one CAS on the order version,
- * the fulfilment, its lines and — for an own-rider parcel — the parcel row,
- * in one batch. The last ship line moves a confirmed order to shipped (and
- * deducts stock); the last pickup or service line of an order that ships
- * nothing delivers it through the status kernel's money gate, after any cash
- * taken at the counter is recorded. `prepareOrderFulfilment` does every read
+ * the fulfilment, its lines, the cash taken at the counter and — for an
+ * own-rider parcel — the parcel row, in one batch. The last ship line moves a
+ * confirmed order to shipped; the last pickup or service line of an order that
+ * ships nothing delivers it once its money is settled. That status and its
+ * stock commit in the same batch, so a repeat of the request key never finds
+ * a hand-over with a step missing. `prepareOrderFulfilment` does every read
  * and refusal and writes nothing: an agent's hand-over is prepared before the
  * merchant is asked to approve it, and `recordOrderFulfilment` runs its plan.
  */
@@ -493,20 +505,17 @@ export async function prepareOrderFulfilment(db: Database, orderId: string, inpu
     for (const line of lines) {
         fulfilledAfter.set(line.orderItemId, (fulfilledAfter.get(line.orderItemId) ?? 0) + line.quantity);
     }
-    const shipLinesDone = allHandedOver(items, fulfilledAfter, ["ship"]);
-    const shouldShip = input.kind === "ship" && shipLinesDone && order.status === OrderStatus.CONFIRMED;
-    if (shouldShip) validateTransition("order", order.status, OrderStatus.SHIPPED);
     // The last physical hand-over deducts the order's stock at its location:
     // refuse before recording anything when that location lacks the units.
-    const completesHandOver = (input.kind === "ship" && shipLinesDone)
-        || (input.kind !== "ship"
-            && !items.some((item) => lineType(item) === "ship")
-            && allHandedOver(items, fulfilledAfter, ["pickup", "service"]));
-    if (completesHandOver) await assertOrderStockCoverable(db, orderId);
-    return {
-        kind: "record" as const,
-        requestKey, order, shipmentAmountMinor, items, lines, cashCollection, fulfilledAfter, shipLinesDone, shouldShip,
-    };
+    const complete = completesHandOver(input.kind, items, fulfilledAfter);
+    if (complete) await assertOrderStockCoverable(db, orderId);
+    const awaitingPayment = !cashCollection && await waitsForMoney(db, order, input.kind, complete);
+    // The status this hand-over brings the order to, or null: units or money
+    // are still missing, or the order is delivered already.
+    let reaches: typeof OrderStatus.SHIPPED | typeof OrderStatus.DELIVERED | null = null;
+    if (complete && input.kind === "ship" && order.status !== OrderStatus.DELIVERED) reaches = OrderStatus.SHIPPED;
+    if (complete && input.kind !== "ship" && order.status === OrderStatus.CONFIRMED && !awaitingPayment) reaches = OrderStatus.DELIVERED;
+    return { kind: "record" as const, requestKey, order, shipmentAmountMinor, lines, cashCollection, complete, reaches, awaitingPayment };
 }
 
 /**
@@ -521,142 +530,112 @@ export async function recordOrderFulfilment(
 ): Promise<RecordOrderFulfilmentResult> {
     const plan = await prepareOrderFulfilment(db, orderId, input);
     if (plan.kind === "replay") return plan.result;
-    const { requestKey, order, shipmentAmountMinor, items, lines, cashCollection, fulfilledAfter, shipLinesDone, shouldShip } = plan;
+    const { requestKey, order, shipmentAmountMinor, lines, cashCollection, complete, reaches, awaitingPayment } = plan;
 
     const fulfillmentId = createFulfilmentId();
     const shipmentId = input.kind === "ship"
         ? `shp_${crypto.randomUUID().replace(/-/g, "").slice(0, 12)}`
         : null;
-    const claimedVersion = order.version + 1;
-    const claimCondition = and(
-        eq(orders.id, orderId),
-        eq(orders.version, order.version),
-        eq(orders.status, order.status),
-        noActiveShipmentClaimCondition(),
-        noRefundLocksOrderForIdCondition(orderId),
-        noActivePaymentSessionAttemptForOrderIdCondition(orderId),
-        noOpenOrderHoldCondition(orderId),
-    )!;
-    const statements: Statement[] = [
-        // Test the original authority before writing. Observing version N+1
-        // afterwards cannot prove this command won: another writer may own it.
-        buildBatchGuard(db, sql`EXISTS (SELECT 1 FROM ${orders} WHERE ${claimCondition})`, FULFILMENT_CLAIM_GUARD),
-        db.update(orders).set({
-            fulfillmentStatus: orderFulfilmentStatusSql(orderId, lines.reduce((total, line) => total + line.quantity, 0)),
-            ...(shouldShip ? { status: OrderStatus.SHIPPED } : {}),
-            version: claimedVersion,
-            updatedAt: sql`unixepoch()`,
-        }).where(claimCondition).returning({ fulfillmentStatus: orders.fulfillmentStatus }) as Statement,
-    ];
-    if (shipmentId) {
-        statements.push(db.insert(deliveryShipments).values({
-            id: shipmentId,
+    const prepareWrites = async () => {
+        // The cash comes first, prepared from the order this hand-over read; the hand-over follows on its version.
+        const cash = cashCollection ? await prepareCODCollection(db, { orderId, ...cashCollection }) : null;
+        if (cash && (cash.alreadyRecorded || cash.fromVersion !== order.version)) throw new ConflictError(ORDER_CHANGED_MESSAGE);
+        const version = cash?.nextVersion ?? order.version;
+        const claimCondition = and(
+            eq(orders.id, orderId),
+            eq(orders.version, version),
+            eq(orders.status, order.status),
+            noActiveShipmentClaimCondition(),
+            noRefundLocksOrderForIdCondition(orderId),
+            noActivePaymentSessionAttemptForOrderIdCondition(orderId),
+            noOpenOrderHoldCondition(orderId),
+        )!;
+        const statements: Statement[] = [
+            ...(cash?.statements ?? []),
+            // Test the original authority before writing. Observing version N+1
+            // afterwards cannot prove this command won: another writer may own it.
+            buildBatchGuard(db, sql`EXISTS (SELECT 1 FROM ${orders} WHERE ${claimCondition})`, FULFILMENT_CLAIM_GUARD),
+            db.update(orders).set({
+                fulfillmentStatus: orderFulfilmentStatusSql(orderId, lines.reduce((total, line) => total + line.quantity, 0)),
+                version: version + 1,
+                updatedAt: sql`unixepoch()`,
+            }).where(claimCondition) as Statement,
+        ];
+        if (shipmentId) {
+            statements.push(db.insert(deliveryShipments).values({
+                id: shipmentId,
+                orderId,
+                providerType: "manual",
+                trackingId: input.parcel?.trackingId?.trim() || null,
+                trackingUrl: input.parcel?.trackingUrl?.trim() || null,
+                courierName: input.parcel?.courierName?.trim() || null,
+                status: ShipmentStatus.IN_TRANSIT,
+                rawStatus: ShipmentStatus.IN_TRANSIT,
+                note: input.parcel?.note?.trim() || null,
+                shipmentAmountMinor,
+                isFinalShipment: complete,
+                metadata: JSON.stringify({ requestKey }),
+                createdAt: sql`unixepoch()`,
+                updatedAt: sql`unixepoch()`,
+            }) as Statement);
+        }
+        statements.push(...buildFulfilmentInsertStatements(db, {
+            fulfillmentId,
             orderId,
-            providerType: "manual",
-            trackingId: input.parcel?.trackingId?.trim() || null,
-            trackingUrl: input.parcel?.trackingUrl?.trim() || null,
-            courierName: input.parcel?.courierName?.trim() || null,
-            status: ShipmentStatus.IN_TRANSIT,
-            rawStatus: ShipmentStatus.IN_TRANSIT,
-            note: input.parcel?.note?.trim() || null,
-            shipmentAmountMinor,
-            isFinalShipment: shipLinesDone,
-            metadata: JSON.stringify({ requestKey }),
-            createdAt: sql`unixepoch()`,
-            updatedAt: sql`unixepoch()`,
-        }) as Statement);
-    }
-    statements.push(...buildFulfilmentInsertStatements(db, {
-        fulfillmentId,
-        orderId,
-        kind: input.kind,
-        requestKey,
-        actor,
-        shipmentId,
-        cashCollectedMinor: cashCollection?.collectedAmountMinor ?? null,
-        lines,
-    }));
+            kind: input.kind,
+            requestKey,
+            actor,
+            shipmentId,
+            cashCollectedMinor: cashCollection?.collectedAmountMinor ?? null,
+            lines,
+        }));
+        return { statements, fromVersion: order.version, nextVersion: version + 1 };
+    };
 
-    let nextFulfillmentStatus: string;
+    let change: StatusUpdateResult | undefined;
     try {
-        nextFulfillmentStatus = projectedFulfilmentStatus(await safeBatch(db, statements));
+        if (reaches) {
+            change = await applyOrderStatusChange(db, orderId, reaches, undefined, { generic: false, before: prepareWrites, handsOver: true });
+        } else {
+            await safeBatch(db, (await prepareWrites()).statements);
+        }
     } catch (error) {
         const raced = await findFulfilmentByRequestKey(db, orderId, requestKey).catch(() => null);
         if (raced) {
             await assertSameHandOver(db, orderId, raced, input);
             return replayResult(db, orderId, raced);
         }
-        if (isBatchGuardError(error, FULFILMENT_CLAIM_GUARD) || isLedgerBoundsError(error)) {
-            throw new ConflictError("This order changed. Reload to see the latest.");
+        if (isBatchGuardError(error, FULFILMENT_CLAIM_GUARD) || isCODCollectionConflictError(error) || isLedgerBoundsError(error)) {
+            throw new ConflictError(ORDER_CHANGED_MESSAGE);
         }
         throw error;
     }
 
-    let orderStatus: string = shouldShip ? OrderStatus.SHIPPED : order.status;
-    let availabilityTransitionVariantIds: string[] = [];
-    if (input.kind === "ship" && shipLinesDone && orderStatus !== OrderStatus.CONFIRMED) {
-        // The last parcel left: deduct the reserved stock (idempotent retry
-        // for orders already shipped or delivered).
-        availabilityTransitionVariantIds = await reconcileInventoryForStatus(
-            db,
-            orderId,
-            orderStatus === OrderStatus.DELIVERED ? OrderStatus.DELIVERED : OrderStatus.SHIPPED,
-        );
-    }
-
-    if (cashCollection) {
-        const collected = await recordCODCollection(db, {
-            orderId,
-            collectedBy: cashCollection.collectedBy,
-            collectedAmountMinor: cashCollection.collectedAmountMinor,
-        });
-        if (!collected.success) throw new ValidationError(collected.error ?? "Couldn't record the cash.");
-    }
-
-    let delivered: StatusUpdateResult | undefined;
-    let awaitingPayment = false;
-    const nothingShips = !items.some((item) => lineType(item) === "ship");
-    if (input.kind !== "ship" && nothingShips && order.status === OrderStatus.CONFIRMED) {
-        const blockingTypes: FulfillmentType[] = ["pickup", "service"];
-        if (allHandedOver(items, fulfilledAfter, blockingTypes)) {
-            try {
-                delivered = await applyOrderStatusChange(db, orderId, OrderStatus.DELIVERED, undefined, { generic: false });
-                availabilityTransitionVariantIds = [
-                    ...availabilityTransitionVariantIds,
-                    ...delivered.availabilityTransitionVariantIds,
-                ];
-                orderStatus = OrderStatus.DELIVERED;
-            } catch (error) {
-                // Everything is handed over; the money gate decides when the
-                // order is delivered (record the payment or the cash next).
-                if (!(error instanceof ValidationError)) throw error;
-                awaitingPayment = true;
-            }
-        }
-    }
-
+    // The badge as the batch's own ledger rows left it.
+    const { fulfillmentStatus } = await readOrderForFulfilment(db, orderId);
     return {
         orderId,
         fulfillmentId,
         kind: input.kind,
         lines,
         shipmentId,
-        orderStatus,
-        fulfillmentStatus: nextFulfillmentStatus,
+        orderStatus: reaches ?? order.status,
+        fulfillmentStatus,
         replayed: false,
-        isFinalShipment: input.kind === "ship" && shipLinesDone,
-        availabilityTransitionVariantIds,
-        ...(shouldShip
+        isFinalShipment: input.kind === "ship" && complete,
+        availabilityTransitionVariantIds: change?.availabilityTransitionVariantIds ?? [],
+        ...(reaches === OrderStatus.SHIPPED && order.status !== OrderStatus.SHIPPED
             ? {
                 statusChange: {
                     orderId,
                     previousStatus: order.status,
                     newStatus: OrderStatus.SHIPPED,
-                    version: claimedVersion,
+                    // The hand-over's own version, then the status's.
+                    version: order.version + 2,
                 },
             }
             : {}),
-        ...(delivered ? { delivered } : {}),
+        ...(reaches === OrderStatus.DELIVERED ? { delivered: change } : {}),
         awaitingPayment,
     };
 }
@@ -780,7 +759,9 @@ export async function voidOrderFulfilment(
     }
     let fulfillmentStatus: string;
     try {
-        fulfillmentStatus = projectedFulfilmentStatus(await safeBatch(db, statements));
+        // The claim's update (after its guard) reports the badge it wrote.
+        const [, claimed] = await safeBatch(db, statements) as unknown as [unknown, Array<{ fulfillmentStatus: string }>];
+        fulfillmentStatus = claimed[0]!.fulfillmentStatus;
     } catch (error) {
         if (isBatchGuardError(error, FULFILMENT_CLAIM_GUARD)) {
             throw await orderWriteConflict(db, orderId, options.expectedVersion);
