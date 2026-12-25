@@ -1,6 +1,7 @@
 import { buildRouteGroupApp, type RouteGroupParts } from "./route-groups";
 import { agentPrincipalMiddleware } from "../middleware/agent-principal";
 import { cookieOriginGuardMiddleware } from "../middleware/cookie-origin-guard";
+import { privateNoStore } from "../middleware/private-no-store";
 import { abandonedCheckoutsRoutes } from "../routes/abandoned-checkouts";
 import { analyticsRoutes } from "../routes/analytics";
 import { customerAuthRoutes } from "../routes/customer-auth";
@@ -22,6 +23,7 @@ export const publicBuyerParts: RouteGroupParts<"public-buyer"> = {
     orderRoutes,
   },
   middleware: {
+    privateNoStore,
     agentPrincipal: agentPrincipalMiddleware,
     cookieOriginGuard: cookieOriginGuardMiddleware,
   },

@@ -34,7 +34,7 @@ import {
     MAX_ACTIVE_AUTOMATIC_PROMOTIONS,
 } from "./promotions.evaluator";
 import { matchCustomerSegments } from "../customers";
-import { promotionCandidateRecord, redeemedBySql } from "./promotions.service";
+import { budgetSpendSql, promotionCandidateRecord, redeemedBySql } from "./promotions.service";
 import type { AppliedPromotion, PromotionCheckoutSnapshot, StorefrontDiscountCart } from "./checkout-snapshot";
 import { deps } from "../../cache-deps";
 import { isForeignPresentment, type PresentmentMoney } from "@scalius/shared/presentment";
@@ -298,9 +298,10 @@ async function loadCandidates(
         ? [db.select({
             promotionId: promotionRedemptions.promotionId,
             redemptionCount: sql<number>`count(*)`,
-            discountSpendMinor: sql<number>`coalesce(sum(${promotionRedemptions.discountAmountMinor}), 0)`,
+            discountSpendMinor: budgetSpendSql(),
             customerRedemptionCount: sql<number>`coalesce(sum(CASE WHEN ${customerMatch} THEN 1 ELSE 0 END), 0)`,
         }).from(promotionRedemptions)
+            .innerJoin(promotions, eq(promotions.id, promotionRedemptions.promotionId))
             .where(sql`${promotionRedemptions.promotionId} IN (${promotionCodeIdsSql(codes)})`)
             .groupBy(promotionRedemptions.promotionId)]
         : [];

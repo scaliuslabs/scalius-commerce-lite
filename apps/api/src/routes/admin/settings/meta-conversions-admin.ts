@@ -1,4 +1,5 @@
-import { createRoute, z, type RouteConfig, type RouteHandler } from "@hono/zod-openapi";
+import { z, type RouteConfig, type RouteHandler } from "@hono/zod-openapi";
+import { createRoute } from "../../../openapi/route";
 import { adminRouter } from "../admin-router";
 import { metaConversionsLogs } from "@scalius/database/schema";
 import type { Database } from "@scalius/database/client";
@@ -14,15 +15,18 @@ import { metaConversionsDocument, type MetaConversionsSettings } from "@scalius/
 import { ok, created } from "../../../utils/api-response";
 import { ValidationError } from "../../../utils/api-error";
 import {
-    successEnvelope,
-    messageResponse,
-    conflictResponse,
-    errorResponses,
-    serviceUnavailableResponse,
+  conflictResponse,
+  errorResponses,
+  jsonBody,
+  jsonResponse,
+  messageResponse,
+  serviceUnavailableResponse,
+  successEnvelope,
 } from "../../../schemas/responses";
 
 import { getCredentialEncryptionKey, requireEncryptionKey } from "../../../utils/encryption-key";
 import { clearMetaCapiBrowserCircuit } from "../../../utils/meta-capi-circuit";
+import { PERMISSIONS } from "@scalius/core/auth/rbac/permissions";
 const app = adminRouter();
 const MASKED_VALUE = "••••••••••••";
 const PLACEHOLDER_CREDENTIALS = new Set([
@@ -121,14 +125,17 @@ const getSettingsRoute = createRoute({
     method: "get",
     path: "/",
     operationId: "dashboard.meta_conversions.get",
+    permission: PERMISSIONS.ANALYTICS_VIEW,
+    agent: { limits: { response: 16_384 } },
+    when: "Use when reading Meta Pixel and Conversions API (CAPI) settings: pixel id, test event code, status.",
     tags: ["Admin - Meta Conversions"],
     summary: "Get Meta Conversions API settings",
     responses: {
-        200: { description: "Settings", content: { "application/json": { schema: successEnvelope(z.object({
+        200: jsonResponse("Settings", successEnvelope(z.object({
             settings: metaConversionsSettingsResponseSchema.nullable(),
             pixelParity: metaPixelParityResponseSchema,
             revision: z.number().int().nonnegative(),
-        })) } } },
+        }))),
         ...errorResponses,
     }
 });
@@ -160,12 +167,15 @@ const saveSettingsRoute = createRoute({
     method: "post",
     path: "/",
     operationId: "dashboard.meta_conversions.update",
+    permission: PERMISSIONS.ANALYTICS_EDIT,
+    agent: { revision: "required", risk: "security", batch: "forbidden", limits: { response: 16_384 } },
+    when: "Use when connecting or changing Meta Pixel + Conversions API: pixel id, access token, test event code.",
     tags: ["Admin - Meta Conversions"],
     summary: "Save Meta Conversions API settings",
-    request: { body: { required: true, content: { "application/json": { schema: metaConversionsSettingsSchema } } } },
+    request: { body: jsonBody(metaConversionsSettingsSchema) },
     responses: {
-        200: { description: "Settings saved", content: { "application/json": { schema: successEnvelope(savedMetaConversionsSchema) } } },
-        201: { description: "Settings created", content: { "application/json": { schema: successEnvelope(savedMetaConversionsSchema) } } },
+        200: jsonResponse("Settings saved", successEnvelope(savedMetaConversionsSchema)),
+        201: jsonResponse("Settings created", successEnvelope(savedMetaConversionsSchema)),
         ...errorResponses,
         409: conflictResponse,
         503: serviceUnavailableResponse,
@@ -260,6 +270,8 @@ const getLogsRoute = createRoute({
     method: "get",
     path: "/logs",
     operationId: "dashboard.meta_conversions.logs_list",
+    permission: PERMISSIONS.ANALYTICS_VIEW,
+    when: "Use when checking whether Meta CAPI events (Purchase, AddToCart...) were sent or failed.",
     tags: ["Admin - Meta Conversions"],
     summary: "Get Meta Conversions API logs",
     request: {
@@ -269,11 +281,11 @@ const getLogsRoute = createRoute({
         })
     },
     responses: {
-        200: { description: "Logs with pagination", content: { "application/json": { schema: successEnvelope(z.object({
+        200: jsonResponse("Logs with pagination", successEnvelope(z.object({
             logs: z.array(metaConversionsLogSchema),
             pagination: z.object({ page: z.number(), limit: z.number(), total: z.number(), totalPages: z.number() }),
             retention: z.object({ days: z.number(), hours: z.number() }),
-        })) } } },
+        }))),
         ...errorResponses,
     }
 });
@@ -316,12 +328,12 @@ const clearLogsRoute = createRoute({
     method: "delete",
     path: "/logs",
     operationId: "dashboard.meta_conversions.logs_clear",
+    permission: PERMISSIONS.ANALYTICS_EDIT,
+    agent: { risk: "destructive", limits: { response: 16_384 } },
+    when: "Use when every Meta Conversions API log should be cleared.",
     tags: ["Admin - Meta Conversions"],
     summary: "Clear all Meta Conversions API logs",
-    responses: {
-        200: { description: "Logs cleared", content: { "application/json": { schema: messageResponse } } },
-        ...errorResponses,
-    }
+    responses: { 200: jsonResponse("Logs cleared", messageResponse), ...errorResponses }
 });
 
 app.openapi(clearLogsRoute, async (c) => {
@@ -336,12 +348,12 @@ const manualCleanupRoute = createRoute({
     method: "post",
     path: "/logs",
     operationId: "dashboard.meta_conversions.logs_cleanup",
+    permission: PERMISSIONS.ANALYTICS_EDIT,
+    agent: { risk: "destructive", limits: { response: 16_384 } },
+    when: "Use when old Meta Conversions API logs should be trimmed now.",
     tags: ["Admin - Meta Conversions"],
     summary: "Trigger manual log cleanup",
-    responses: {
-        200: { description: "Cleanup result", content: { "application/json": { schema: messageResponse } } },
-        ...errorResponses,
-    }
+    responses: { 200: jsonResponse("Cleanup result", messageResponse), ...errorResponses }
 });
 
 app.openapi(manualCleanupRoute, async (c) => {

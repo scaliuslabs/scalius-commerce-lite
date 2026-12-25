@@ -69,10 +69,5 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1] && pro
   const result = renderRecommendationOrderProductsMigration(ddl);
   writeFileSync(path, result.sqlite);
   writeFileSync(new URL(`../migrations/postgres/${RECOMMENDATION_ORDER_PRODUCTS_MIGRATION}.sql`, import.meta.url), result.postgres);
-  const contractPath = new URL("../src/schema-contract.ts", import.meta.url);
-  let contract = readFileSync(contractPath, "utf8").replace(/version: 138,\n {2}name: "0138_facet_public_counts"/, `version: 139,\n  name: "${RECOMMENDATION_ORDER_PRODUCTS_MIGRATION}"`);
-  const entry = `  {\n    version: 139,\n    name: "${RECOMMENDATION_ORDER_PRODUCTS_MIGRATION}",\n    sourceSha256: "${result.digest}",\n  },\n`;
-  contract = contract.includes('version: 139,\n    name:') ? contract.replace(/ {2}\{\n {4}version: 139,[\s\S]*?\n {2}\},\n/, entry) : contract.replace("] as const;", `${entry}] as const;`);
-  writeFileSync(contractPath, contract);
   process.stdout.write(`Generated ${RECOMMENDATION_ORDER_PRODUCTS_MIGRATION}: ${result.sqlite.split(BREAKPOINT).length} statements, digest ${result.digest}\n`);
 }

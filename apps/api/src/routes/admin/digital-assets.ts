@@ -2,11 +2,11 @@
 // §7.2): a product's files and licence-key pools (mounted at /admin/products),
 // multipart uploads and key pools (/admin/digital-assets), and what an order
 // line received (/admin/digital-entitlements: allow more downloads, revoke).
-// Permissions: packages/core/src/auth/rbac/route-permissions/digital.ts.
 //
 // Staff never see a plaintext licence key after import: pools list keys by
 // their last 4 characters only.
-import { createRoute, z } from "@hono/zod-openapi";
+import { z } from "@hono/zod-openapi";
+import { createRoute } from "../../openapi/route";
 import { adminRouter } from "./admin-router";
 import {
     completeDigitalAssetUpload,
@@ -38,13 +38,16 @@ import { ValidationError } from "../../utils/api-error";
 import { getCredentialEncryptionKey } from "../../utils/encryption-key";
 
 import {
-    conflictResponse,
-    errorResponses,
-    serviceUnavailableResponse,
-    successEnvelope,
+  conflictResponse,
+  errorResponses,
+  jsonBody,
+  jsonResponse,
+  serviceUnavailableResponse,
+  successEnvelope,
 } from "../../schemas/responses";
 import { requestActorId } from "./request-actor";
 import { principalBodyKey } from "./idempotency-key";
+import { PERMISSIONS } from "@scalius/core/auth/rbac/permissions";
 
 export const adminDigitalAssetRoutes = adminRouter();
 export const adminProductDigitalAssetRoutes = adminRouter();
@@ -138,31 +141,26 @@ adminProductDigitalAssetRoutes.openapi(createRoute({
     method: "get",
     path: "/{id}/digital-assets",
     operationId: "dashboard.digital_assets.list",
+    permission: PERMISSIONS.PRODUCTS_VIEW,
+    when: "Use when listing a product's downloadable files and licence-key pools.",
     tags: [TAG],
     summary: "List a product's downloadable files and licence-key pools",
     request: { params: idParam },
-    responses: {
-        200: { description: "Digital items", content: { "application/json": { schema: successEnvelope(z.object({ assets: z.array(digitalAssetSchema) })) } } },
-        ...errorResponses,
-    },
+    responses: { 200: jsonResponse("Digital items", successEnvelope(z.object({ assets: z.array(digitalAssetSchema) }))), ...errorResponses },
 }), async (c) => ok(c, { assets: await listProductDigitalAssets(c.get("db"), c.req.valid("param").id) }));
 
 adminProductDigitalAssetRoutes.openapi(createRoute({
     method: "post",
     path: "/{id}/digital-assets",
     operationId: "dashboard.digital_assets.create",
+    permission: PERMISSIONS.PRODUCTS_EDIT,
+    when: "Use when adding a downloadable file or a licence-key pool to a digital product.",
     tags: [TAG],
     summary: "Add a downloadable file (starts its upload) or a licence-key pool to a product",
     description: "A file starts as `draft` with an upload session: send each part with dashboard.digital_assets.upload_part, then dashboard.digital_assets.upload_complete. A key pool belongs to one digital variant whose quantity is tracked: imported keys become its stock.",
-    request: {
-        params: idParam,
-        body: { required: true, content: { "application/json": { schema: createAssetBodySchema } } },
-    },
+    request: { params: idParam, body: jsonBody(createAssetBodySchema) },
     responses: {
-        201: {
-            description: "Digital item added",
-            content: { "application/json": { schema: successEnvelope(z.object({ asset: digitalAssetSchema, upload: z.union([uploadSessionSchema, z.null()]) })) } },
-        },
+        201: jsonResponse("Digital item added", successEnvelope(z.object({ asset: digitalAssetSchema, upload: z.union([uploadSessionSchema, z.null()]) }))),
         ...assetErrorResponses,
     },
 }), async (c) => {
@@ -176,44 +174,37 @@ adminDigitalAssetRoutes.openapi(createRoute({
     method: "patch",
     path: "/{id}",
     operationId: "dashboard.digital_assets.update",
+    permission: PERMISSIONS.PRODUCTS_EDIT,
+    agent: { revision: "required" },
+    when: "Use when renaming a digital item, changing its download limits, or archiving it.",
     tags: [TAG],
     summary: "Rename a digital item, change its limits, or archive or restore it",
     description: "Limits apply to new deliveries; lines already delivered keep what they got.",
     request: {
         params: idParam,
-        body: {
-            required: true,
-            content: {
-                "application/json": {
-                    schema: z.object({
-                        version: z.number().int().min(1),
-                        displayName: z.string().trim().max(200).optional(),
-                        downloadLimit: downloadLimitSchema.optional(),
-                        accessDays: accessDaysSchema.optional(),
-                        status: z.enum(["ready", "archived"]).optional(),
-                    }).strict(),
-                },
-            },
-        },
+        body: jsonBody(z.object({
+            version: z.number().int().min(1),
+            displayName: z.string().trim().max(200).optional(),
+            downloadLimit: downloadLimitSchema.optional(),
+            accessDays: accessDaysSchema.optional(),
+            status: z.enum(["ready", "archived"]).optional(),
+        }).strict()),
     },
-    responses: {
-        200: { description: "Digital item saved", content: { "application/json": { schema: successEnvelope(z.object({ asset: digitalAssetSchema })) } } },
-        ...assetErrorResponses,
-    },
+    responses: { 200: jsonResponse("Digital item saved", successEnvelope(z.object({ asset: digitalAssetSchema }))), ...assetErrorResponses },
 }), async (c) => ok(c, { asset: await updateDigitalAsset(c.get("db"), c.req.valid("param").id, c.req.valid("json")) }));
 
 adminDigitalAssetRoutes.openapi(createRoute({
     method: "delete",
     path: "/{id}",
     operationId: "dashboard.digital_assets.delete",
+    permission: PERMISSIONS.PRODUCTS_EDIT,
+    agent: { risk: "destructive" },
+    when: "Use when deleting a digital file or key pool nobody received yet.",
     tags: [TAG],
     summary: "Delete a digital item nobody received",
     description: "Delivered files and pools holding keys are records: archive them instead.",
     request: { params: idParam },
-    responses: {
-        200: { description: "Deleted", content: { "application/json": { schema: successEnvelope(z.object({ deleted: z.literal(true) })) } } },
-        ...assetErrorResponses,
-    },
+    responses: { 200: jsonResponse("Deleted", successEnvelope(z.object({ deleted: z.literal(true) }))), ...assetErrorResponses },
 }), async (c) => ok(c, await deleteDigitalAsset(c.get("db"), c.env.BUCKET, c.req.valid("param").id)));
 
 // ─── Uploads ─────────────────────────────────────────────────────────────
@@ -222,17 +213,13 @@ adminDigitalAssetRoutes.openapi(createRoute({
     method: "post",
     path: "/{id}/uploads",
     operationId: "dashboard.digital_assets.upload_start",
+    permission: PERMISSIONS.PRODUCTS_EDIT,
+    when: "Use when replacing a digital product's file with a new upload.",
     tags: [TAG],
     summary: "Replace a digital file: start a new upload",
     description: "The current file keeps downloading until the new upload completes; then everyone who bought it gets the new file.",
-    request: {
-        params: idParam,
-        body: { required: true, content: { "application/json": { schema: fileInputSchema.strict() } } },
-    },
-    responses: {
-        201: { description: "Upload started", content: { "application/json": { schema: successEnvelope(z.object({ upload: uploadSessionSchema })) } } },
-        ...assetErrorResponses,
-    },
+    request: { params: idParam, body: jsonBody(fileInputSchema.strict()) },
+    responses: { 201: jsonResponse("Upload started", successEnvelope(z.object({ upload: uploadSessionSchema }))), ...assetErrorResponses },
 }), async (c) => created(c, {
     upload: await startDigitalAssetUpload(c.get("db"), c.env.BUCKET, c.req.valid("param").id, c.req.valid("json")),
 }));
@@ -241,14 +228,13 @@ adminDigitalAssetRoutes.openapi(createRoute({
     method: "get",
     path: "/{id}/uploads/{uploadId}",
     operationId: "dashboard.digital_assets.upload_get",
+    permission: PERMISSIONS.PRODUCTS_EDIT,
+    when: "Use when resuming a digital file upload: which parts arrived.",
     tags: [TAG],
     summary: "Read an upload session (to resume it)",
     request: { params: uploadParam },
     responses: {
-        200: {
-            description: "Upload session",
-            content: { "application/json": { schema: successEnvelope(z.object({ upload: uploadSessionSchema.extend({ status: z.string() }) })) } },
-        },
+        200: jsonResponse("Upload session", successEnvelope(z.object({ upload: uploadSessionSchema.extend({ status: z.string() }) }))),
         ...errorResponses,
     },
 }), async (c) => {
@@ -260,6 +246,11 @@ adminDigitalAssetRoutes.openapi(createRoute({
     method: "put",
     path: "/{id}/uploads/{uploadId}/parts/{partNumber}",
     operationId: "dashboard.digital_assets.upload_part",
+    permission: PERMISSIONS.PRODUCTS_EDIT,
+    agent: {
+      exposure: "excluded",
+      reason: "Browser-only 50 MiB file parts exceed the agent request ceiling; the dashboard's Digital delivery card uploads them.",
+    },
     tags: [TAG],
     summary: "Send one 50 MiB part of a digital file",
     description: "Raw application/octet-stream with an exact Content-Length. Every part but the last is exactly session.partSize bytes; re-sending a part replaces it.",
@@ -275,10 +266,7 @@ adminDigitalAssetRoutes.openapi(createRoute({
         },
     },
     responses: {
-        200: {
-            description: "Part stored",
-            content: { "application/json": { schema: successEnvelope(z.object({ partNumber: z.number().int(), size: z.number().int() })) } },
-        },
+        200: jsonResponse("Part stored", successEnvelope(z.object({ partNumber: z.number().int(), size: z.number().int() }))),
         ...assetErrorResponses,
     },
 }), async (c) => {
@@ -310,14 +298,13 @@ adminDigitalAssetRoutes.openapi(createRoute({
     method: "post",
     path: "/{id}/uploads/{uploadId}/complete",
     operationId: "dashboard.digital_assets.upload_complete",
+    permission: PERMISSIONS.PRODUCTS_EDIT,
+    when: "Use when every part of a digital file upload is sent and the file should go live.",
     tags: [TAG],
     summary: "Finish a digital file upload",
     description: "Assembles the parts; the item becomes `ready` (delivered to new orders) and buyers who already own it get this file. Safe to repeat.",
     request: { params: uploadParam },
-    responses: {
-        200: { description: "Upload complete", content: { "application/json": { schema: successEnvelope(z.object({ asset: digitalAssetSchema })) } } },
-        ...assetErrorResponses,
-    },
+    responses: { 200: jsonResponse("Upload complete", successEnvelope(z.object({ asset: digitalAssetSchema }))), ...assetErrorResponses },
 }), async (c) => {
     const { id, uploadId } = c.req.valid("param");
     return ok(c, { asset: await completeDigitalAssetUpload(c.get("db"), c.env.BUCKET, { assetId: id, uploadId }) });
@@ -339,6 +326,8 @@ adminDigitalAssetRoutes.openapi(createRoute({
     method: "get",
     path: "/{id}/licence-keys",
     operationId: "dashboard.digital_assets.licence_keys_list",
+    permission: PERMISSIONS.PRODUCTS_EDIT,
+    when: "Use when listing a key pool's licence keys (masked).",
     tags: [TAG],
     summary: "List a pool's licence keys (masked), oldest first",
     request: {
@@ -350,10 +339,7 @@ adminDigitalAssetRoutes.openapi(createRoute({
         }),
     },
     responses: {
-        200: {
-            description: "Licence keys",
-            content: { "application/json": { schema: successEnvelope(z.object({ items: z.array(licenceKeyAdminSchema), nextCursor: z.string().nullable() })) } },
-        },
+        200: jsonResponse("Licence keys", successEnvelope(z.object({ items: z.array(licenceKeyAdminSchema), nextCursor: z.string().nullable() }))),
         ...errorResponses,
     },
 }), async (c) => {
@@ -365,38 +351,31 @@ adminDigitalAssetRoutes.openapi(createRoute({
     method: "post",
     path: "/{id}/licence-keys",
     operationId: "dashboard.digital_assets.licence_keys_import",
+    permission: PERMISSIONS.PRODUCTS_EDIT,
+    agent: {
+      exposure: "excluded",
+      sensitive: true,
+      idempotency: "required",
+      reason: "Carries plaintext licence keys; keys are imported by staff in the dashboard so they never pass through agent I/O.",
+    },
     tags: [TAG],
     summary: "Import licence keys into a pool (they become the variant's stock)",
     description: `One key per entry, at most ${LICENCE_KEY_IMPORT_MAX_KEYS} per request and ${LICENCE_KEY_MAX_LENGTH} characters each. Keys already in the pool are skipped. The keys and the stock increase commit together.`,
     request: {
         params: idParam,
-        body: {
-            required: true,
-            content: {
-                "application/json": {
-                    schema: z.object({
-                        requestKey: requestKeySchema,
-                        keys: z.array(z.string().max(LICENCE_KEY_MAX_LENGTH * 4)).min(1).max(LICENCE_KEY_IMPORT_MAX_KEYS),
-                    }).strict(),
-                },
-            },
-        },
+        body: jsonBody(z.object({
+            requestKey: requestKeySchema,
+            keys: z.array(z.string().max(LICENCE_KEY_MAX_LENGTH * 4)).min(1).max(LICENCE_KEY_IMPORT_MAX_KEYS),
+        }).strict()),
     },
     responses: {
-        200: {
-            description: "Keys imported",
-            content: {
-                "application/json": {
-                    schema: successEnvelope(z.object({
-                        imported: z.number().int(),
-                        alreadyInPool: z.number().int(),
-                        rejected: z.array(z.object({ line: z.number().int(), reason: z.enum(["too_long", "invalid_characters", "duplicate"]) })),
-                        replayed: z.boolean(),
-                        stock: z.number().int(),
-                    })),
-                },
-            },
-        },
+        200: jsonResponse("Keys imported", successEnvelope(z.object({
+            imported: z.number().int(),
+            alreadyInPool: z.number().int(),
+            rejected: z.array(z.object({ line: z.number().int(), reason: z.enum(["too_long", "invalid_characters", "duplicate"]) })),
+            replayed: z.boolean(),
+            stock: z.number().int(),
+        }))),
         ...assetErrorResponses,
     },
 }), async (c) => {
@@ -422,28 +401,21 @@ adminDigitalAssetRoutes.openapi(createRoute({
     method: "post",
     path: "/{id}/licence-keys/revoke",
     operationId: "dashboard.digital_assets.licence_keys_revoke",
+    permission: PERMISSIONS.PRODUCTS_EDIT,
+    agent: { idempotency: "required" },
+    when: "Use when removing unused licence keys from a pool (they leave the SKU's stock).",
     tags: [TAG],
     summary: "Remove unused licence keys from a pool (and from the variant's stock)",
     description: "Only unused keys; keys held by checkouts in progress can't be removed.",
     request: {
         params: idParam,
-        body: {
-            required: true,
-            content: {
-                "application/json": {
-                    schema: z.object({
-                        requestKey: requestKeySchema,
-                        keyIds: z.array(z.string().min(1).max(80)).min(1).max(90),
-                    }).strict(),
-                },
-            },
-        },
+        body: jsonBody(z.object({
+            requestKey: requestKeySchema,
+            keyIds: z.array(z.string().min(1).max(80)).min(1).max(90),
+        }).strict()),
     },
     responses: {
-        200: {
-            description: "Keys removed",
-            content: { "application/json": { schema: successEnvelope(z.object({ revoked: z.number().int(), stock: z.number().int(), replayed: z.boolean() })) } },
-        },
+        200: jsonResponse("Keys removed", successEnvelope(z.object({ revoked: z.number().int(), stock: z.number().int(), replayed: z.boolean() }))),
         ...assetErrorResponses,
     },
 }), async (c) => {
@@ -461,10 +433,7 @@ adminDigitalAssetRoutes.openapi(createRoute({
 // ─── Entitlements (what an order line received) ─────────────────────────
 
 const entitlementActionResponse = {
-    200: {
-        description: "Saved",
-        content: { "application/json": { schema: successEnvelope(z.object({ entitlementId: z.string(), orderId: z.string() })) } },
-    },
+    200: jsonResponse("Saved", successEnvelope(z.object({ entitlementId: z.string(), orderId: z.string() }))),
     ...errorResponses,
 };
 
@@ -472,6 +441,8 @@ adminDigitalEntitlementRoutes.openapi(createRoute({
     method: "post",
     path: "/{id}/reset",
     operationId: "dashboard.digital_entitlements.reset",
+    permission: PERMISSIONS.ORDERS_MANAGE_DIGITAL_ACCESS,
+    when: "Use when a buyer ran out of downloads and should get more.",
     tags: [TAG],
     summary: "Allow more downloads: reset a delivered file's download count",
     request: { params: idParam },
@@ -486,6 +457,9 @@ adminDigitalEntitlementRoutes.openapi(createRoute({
     method: "post",
     path: "/{id}/revoke",
     operationId: "dashboard.digital_entitlements.revoke",
+    permission: PERMISSIONS.ORDERS_MANAGE_DIGITAL_ACCESS,
+    agent: { risk: "destructive" },
+    when: "Use when a buyer's access to a delivered file or licence key must be taken away.",
     tags: [TAG],
     summary: "Revoke a buyer's access to a delivered file or licence keys",
     request: { params: idParam },

@@ -1664,8 +1664,15 @@
     {
       "idx": 237,
       "version": "6",
-      "when": 1798159815810,
-      "tag": "0237_inventory_restock",
+      "when": 1798149600000,
+      "tag": "0237_promotion_budget_currency",
+      "breakpoints": true
+    },
+    {
+      "idx": 238,
+      "version": "6",
+      "when": 1798149600001,
+      "tag": "0238_inventory_restock",
       "breakpoints": true
     }
   ]

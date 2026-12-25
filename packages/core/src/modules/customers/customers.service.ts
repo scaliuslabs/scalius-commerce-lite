@@ -724,9 +724,20 @@ function historyFromLiveRow(
     actorId: string | null,
     condition: SQL,
 ) {
+    return historyFromRows(db, changeType, actorId, and(eq(customers.id, customerId), condition)!);
+}
+
+/** `historyFromLiveRow` for every customer `where` matches, one entry each. */
+function historyFromRows(
+    db: Database,
+    changeType: "updated" | "deleted" | "restored",
+    actorId: string | null,
+    where: SQL,
+) {
     const value = (input: string | null) => sql<string | null>`${input}`;
     return db.insert(customerHistory).select(db.select({
-        id: value(`hist_${nanoid()}`).as("id"),
+        // The row's id keeps a many-customer insert unique on every provider.
+        id: sql<string>`${`hist_${nanoid()}_`} || ${customers.id}`.as("id"),
         customerId: customers.id,
         name: customers.name,
         email: customers.email,
@@ -738,7 +749,7 @@ function historyFromLiveRow(
         actor: value(historyActor(actorId)).as("actor"),
         actorId: value(actorId).as("actor_id"),
         createdAt: sql<number>`unixepoch()`.as("created_at"),
-    }).from(customers).where(and(eq(customers.id, customerId), condition)));
+    }).from(customers).where(where));
 }
 
 type GuardedRecord = { erasedAt: Date | null; deletedAt: Date | null; mergedIntoCustomerId: string | null };
@@ -874,7 +885,7 @@ async function findActiveCustomerWithPhone(db: Database, phone: string, exceptId
     return row ? { id: row.id, name: row.name, phone: row.phone, kind: customerKind(row) } : null;
 }
 
-export async function bulkDeleteCustomers(db: Database, ids: string[], permanent = false): Promise<void> {
+export async function bulkDeleteCustomers(db: Database, ids: string[], permanent = false, actorId: string | null = null): Promise<void> {
     if (ids.length === 0) return;
     // One bound value for the whole id set: a list of 90 ids used twice would
     // bind 180 values, over D1's 100.
@@ -896,8 +907,11 @@ export async function bulkDeleteCustomers(db: Database, ids: string[], permanent
             db.delete(customers).where(inSet(customers.id)),
         ] as Parameters<Database["batch"]>[0]);
     } else {
+        // Already trashed, merged or erased records keep their own last word; logged before the write that hides who was live.
+        const live = and(inSet(customers.id), isNull(customers.deletedAt), isNull(customers.erasedAt))!;
         await db.batch([
-            trashCustomers(db, inSet(customers.id)),
+            historyFromRows(db, "deleted", actorId, live),
+            trashCustomers(db, live),
             db
                 .update(customerSessions)
                 .set({ revokedAt: sql`unixepoch()`, updatedAt: sql`unixepoch()` })

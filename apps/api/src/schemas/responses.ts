@@ -20,6 +20,19 @@ export function namedSharedSchema<Schema extends z.ZodType>(schema: Schema, name
   return typeof (schema as { openapi?: unknown }).openapi === "function" ? schema.openapi(name) : schema;
 }
 
+/** A JSON response of a route: `responses: { 200: jsonResponse("The brand", brandEnvelope), ...errorResponses }`. */
+export const jsonResponse = <S extends z.ZodTypeAny>(description: string, schema: S) =>
+  ({ description, content: { "application/json": { schema } } });
+
+/**
+ * A JSON request body: `request: { body: jsonBody(createBrandSchema) }`. Always
+ * `required`: without it `@hono/zod-openapi` hands a request sent with no body
+ * to the handler as an unchecked `{}`; with it, that `{}` runs the schema, so
+ * only a schema whose every field is optional takes an empty request.
+ */
+export const jsonBody = <S extends z.ZodTypeAny>(schema: S) =>
+  ({ required: true as const, content: { "application/json": { schema } } });
+
 /** Wraps any data schema in the standard { success: true, data: T } envelope. */
 export const successEnvelope = <T extends z.ZodTypeAny>(dataSchema: T) =>
   z.object({ success: z.literal(true), data: dataSchema });

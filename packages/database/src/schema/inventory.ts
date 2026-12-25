@@ -395,7 +395,7 @@ export const productLowStockAlerts = sqliteTable("product_low_stock_alerts", {
 /**
  * The live, tracked SKUs whose available stock is at or under the alert level
  * that applies (their own, else the store default, else 0: sold out). Three
- * triggers on `product_variants` (0237) write it, only when a SKU crosses its
+ * triggers on `product_variants` (0238) write it, only when a SKU crosses its
  * level; saving the store default rebuilds it. Every "what to restock" read
  * starts here instead of reading each SKU's stock.
  */

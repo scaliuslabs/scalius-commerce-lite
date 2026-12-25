@@ -1,4 +1,5 @@
-import { OpenAPIHono, createRoute, z } from "@hono/zod-openapi";
+import { OpenAPIHono, z } from "@hono/zod-openapi";
+import { createRoute } from "../openapi/route";
 import { deps } from "@scalius/core/cache-deps";
 
 import type { Database } from "@scalius/database/client";
@@ -7,7 +8,7 @@ import { PLACE_ADDRESS_COUNTRY, deliveryHierarchyLevel } from "@scalius/shared/p
 import { eq, and, isNull, asc, count, type SQL } from "drizzle-orm";
 import { rankPlaces } from "@scalius/shared/place-search";
 import { ok } from "../utils/api-response";
-import { successEnvelope, errorResponses } from "../schemas/responses";
+import { errorResponses, jsonResponse, successEnvelope } from "../schemas/responses";
 const app = new OpenAPIHono<{ Bindings: Env }>();
 // Every read here is of Bangladesh's places (City, Thana, Area: the address
 // adapter's fields, by level): one key covers them all.
@@ -78,15 +79,10 @@ const listCitiesRoute = createRoute({
   method: "get",
   path: "/cities",
   operationId: "storefront.locations.cities",
+  agent: { exposure: "excluded", limits: { request: 16_384 }, reason: "Unbounded browser location aggregate; use storefront.locations.city_summaries." },
   tags: ["Locations"],
   summary: "Get all active cities",
-  responses: {
-    200: {
-      description: "City list",
-      content: { "application/json": { schema: successEnvelope(z.array(publicDeliveryLocationSchema).max(1_000)) } },
-    },
-    500: errorResponses[500],
-  }
+  responses: { 200: jsonResponse("City list", successEnvelope(z.array(publicDeliveryLocationSchema).max(1_000))), 500: errorResponses[500] }
 });
 
 app.openapi(listCitiesRoute, async (c) => {
@@ -141,13 +137,12 @@ const listCitySummariesRoute = createRoute({
   method: "get",
   path: "/cities/summaries",
   operationId: "storefront.locations.city_summaries",
+  agent: { limits: { request: 16_384, response: 32_768 } },
+  when: "Use when finding delivery cities.",
   tags: ["Locations"],
   summary: "Search bounded active city summaries",
   request: { query: locationSummaryQuerySchema },
-  responses: {
-    200: { description: "Paginated city summaries", content: { "application/json": { schema: locationSummaryEnvelope } } },
-    500: errorResponses[500],
-  },
+  responses: { 200: jsonResponse("Paginated city summaries", locationSummaryEnvelope), 500: errorResponses[500] },
 });
 
 app.openapi(listCitySummariesRoute, async (c) => {
@@ -161,6 +156,7 @@ const listZonesRoute = createRoute({
   method: "get",
   path: "/zones",
   operationId: "storefront.locations.zones",
+  agent: { exposure: "excluded", limits: { request: 16_384 }, reason: "Unbounded browser location aggregate; use storefront.locations.zone_summaries." },
   tags: ["Locations"],
   summary: "Get all active zones for a given city",
   request: {
@@ -169,10 +165,7 @@ const listZonesRoute = createRoute({
     })
   },
   responses: {
-    200: {
-      description: "Zone list",
-      content: { "application/json": { schema: successEnvelope(z.array(publicDeliveryLocationSchema).max(1_000)) } },
-    },
+    200: jsonResponse("Zone list", successEnvelope(z.array(publicDeliveryLocationSchema).max(1_000))),
     400: errorResponses[400],
     500: errorResponses[500],
   }
@@ -195,16 +188,14 @@ const listZoneSummariesRoute = createRoute({
   method: "get",
   path: "/zones/summaries",
   operationId: "storefront.locations.zone_summaries",
+  agent: { limits: { request: 16_384, response: 32_768 } },
+  when: "Use when finding delivery zones of a city.",
   tags: ["Locations"],
   summary: "Search bounded active zone summaries for a city",
   request: { query: locationSummaryQuerySchema.extend({
     cityId: z.string().trim().min(1).max(128),
   }) },
-  responses: {
-    200: { description: "Paginated zone summaries", content: { "application/json": { schema: locationSummaryEnvelope } } },
-    400: errorResponses[400],
-    500: errorResponses[500],
-  },
+  responses: { 200: jsonResponse("Paginated zone summaries", locationSummaryEnvelope), 400: errorResponses[400], 500: errorResponses[500] },
 });
 
 app.openapi(listZoneSummariesRoute, async (c) => {
@@ -218,6 +209,7 @@ const listAreasRoute = createRoute({
   method: "get",
   path: "/areas",
   operationId: "storefront.locations.areas",
+  agent: { exposure: "excluded", limits: { request: 16_384 }, reason: "Unbounded browser location aggregate; use storefront.locations.area_summaries." },
   tags: ["Locations"],
   summary: "Get all active areas for a given zone",
   request: {
@@ -226,10 +218,7 @@ const listAreasRoute = createRoute({
     })
   },
   responses: {
-    200: {
-      description: "Area list",
-      content: { "application/json": { schema: successEnvelope(z.array(publicDeliveryLocationSchema).max(1_000)) } },
-    },
+    200: jsonResponse("Area list", successEnvelope(z.array(publicDeliveryLocationSchema).max(1_000))),
     400: errorResponses[400],
     500: errorResponses[500],
   }
@@ -252,16 +241,14 @@ const listAreaSummariesRoute = createRoute({
   method: "get",
   path: "/areas/summaries",
   operationId: "storefront.locations.area_summaries",
+  agent: { limits: { request: 16_384, response: 32_768 } },
+  when: "Use when finding delivery areas of a zone.",
   tags: ["Locations"],
   summary: "Search bounded active area summaries for a zone",
   request: { query: locationSummaryQuerySchema.extend({
     zoneId: z.string().trim().min(1).max(128),
   }) },
-  responses: {
-    200: { description: "Paginated area summaries", content: { "application/json": { schema: locationSummaryEnvelope } } },
-    400: errorResponses[400],
-    500: errorResponses[500],
-  },
+  responses: { 200: jsonResponse("Paginated area summaries", locationSummaryEnvelope), 400: errorResponses[400], 500: errorResponses[500] },
 });
 
 app.openapi(listAreaSummariesRoute, async (c) => {
