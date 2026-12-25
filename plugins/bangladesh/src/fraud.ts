@@ -464,8 +464,6 @@ export const FRAUD_CHECKERS: Readonly<Record<"fraudchecker" | "fraudbd" | "fraud
       headers: {
         ...json,
         api_key: secret(ctx, "fraudbd_api_key", "FraudBD API key"),
-        user_name: secret(ctx, "fraudbd_username", "FraudBD username"),
-        password: secret(ctx, "fraudbd_password", "FraudBD password"),
       },
       body: JSON.stringify({ phone_number: toLocalPhone(phone) }),
     }),

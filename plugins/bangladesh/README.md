@@ -47,7 +47,7 @@ Every key is in the pack's settings. Secrets are sealed with `CREDENTIAL_ENCRYPT
 | BDBulkSMS | Token |
 | MIM SMS | Username (email), API key, sender name |
 | GenNet iSMS | API token, account address (`https://<name>.gennet.com.bd`), SID |
-| FraudBD | API URL, API key, username, password |
+| FraudBD | API URL, API key |
 | FraudGuard | API URL, API key, API secret |
 | eCourier Fraud Alert | API URL, API key, API secret, user ID |
 | FraudChecker (custom API) | API URL, bearer token |

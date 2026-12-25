@@ -97,8 +97,6 @@ const SETTINGS = [
   secret("fraudchecker", "fraudchecker_token", "Bearer token"),
   url("fraudbd", "fraudbd_api_url", "API URL", "https://fraudbd.com/api/check-courier-info"),
   secret("fraudbd", "fraudbd_api_key", "API key"),
-  text("fraudbd", "fraudbd_username", "Username", 200),
-  secret("fraudbd", "fraudbd_password", "Password"),
   url("fraudguard", "fraudguard_api_url", "API URL", "https://fraudguard.slope.com.bd/api/v1/fraud-check"),
   secret("fraudguard", "fraudguard_api_key", "API key"),
   secret("fraudguard", "fraudguard_api_secret", "API secret"),
@@ -411,7 +409,7 @@ export const manifest = {
       { id: "gennet", name: "GenNet iSMS", dedupesOnIdempotencyKey: true, settings: ["gennet_api_token", "gennet_base_url", "gennet_sid"] },
     ],
     courier_history: [
-      { id: "fraudbd", name: "FraudBD", countries: ["BD"], operations: ["testConnection"], settings: ["fraudbd_api_url", "fraudbd_api_key", "fraudbd_username", "fraudbd_password"] },
+      { id: "fraudbd", name: "FraudBD", countries: ["BD"], operations: ["testConnection"], settings: ["fraudbd_api_url", "fraudbd_api_key"] },
       { id: "fraudguard", name: "FraudGuard", countries: ["BD"], operations: ["testConnection"], settings: ["fraudguard_api_url", "fraudguard_api_key", "fraudguard_api_secret"] },
       { id: "ecourier", name: "eCourier Fraud Alert", countries: ["BD"], operations: ["testConnection"], settings: ["ecourier_api_url", "ecourier_api_key", "ecourier_api_secret", "ecourier_user_id"] },
       { id: "fraudchecker", name: "FraudChecker (custom API)", countries: ["BD"], operations: ["testConnection"], settings: ["fraudchecker_api_url", "fraudchecker_token"] },
