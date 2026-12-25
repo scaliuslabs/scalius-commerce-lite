@@ -14,7 +14,7 @@ import {
     updateCustomerAddress,
 } from "@scalius/core/modules/customers";
 import { customerAddressSchema } from "../../schemas/entities";
-import { errorResponses, jsonBody, jsonResponse, successEnvelope } from "../../schemas/responses";
+import { jsonBody, jsonResponse, successEnvelope } from "../../schemas/responses";
 import { ok } from "../../utils/api-response";
 import { requireAccountId } from "./shared";
 
@@ -25,7 +25,6 @@ const app = new OpenAPIHono<{ Bindings: Env }>();
 const bookSchema = z.object({ addresses: z.array(customerAddressSchema) });
 const bookResponses = {
     200: jsonResponse("The address book, the default first", successEnvelope(bookSchema)),
-    ...errorResponses,
 };
 const addressBodySchema = addressInputSchema.extend({ isDefault: z.boolean().optional(), isDefaultBilling: z.boolean().optional() }).strict();
 const addressPathSchema = z.object({ addressId: z.string().min(1).max(64) });

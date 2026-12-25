@@ -19,7 +19,7 @@ import { FulfillmentStatus, PaymentStatus, orders, productVariants, products } f
 import { and, inArray, isNull, sql } from "drizzle-orm";
 import { ValidationError } from "../../../utils/api-error";
 import { ok } from "../../../utils/api-response";
-import { errorResponses, jsonResponse, keysetPaginatedEnvelope, keysetQuerySchema } from "../../../schemas/responses";
+import { jsonResponse, keysetPaginatedEnvelope, keysetQuerySchema } from "../../../schemas/responses";
 import { orderSummarySchema, productSummarySchema } from "../../../schemas/entities";
 import { parseStoreDateOnlyBoundary } from "../order-date-filter";
 import {
@@ -188,7 +188,6 @@ const catalogProductsRoute = createRoute({
              */
             customization: customizationViewSchema.nullable(),
         }))),
-        ...errorResponses,
     },
 });
 
@@ -300,7 +299,6 @@ const listOrdersRoute = createRoute({
     },
     responses: {
         200: jsonResponse("Cursor-paginated order list with a capped total", keysetPaginatedEnvelope("orders", orderSummarySchema, { appValues: appListValuesSchema })),
-        ...errorResponses,
     }
 });
 
@@ -399,7 +397,6 @@ const exportOrdersRoute = createRoute({
             description: "Private spreadsheet-safe order CSV",
             content: { "text/csv": { schema: z.string() } },
         },
-        ...errorResponses,
     },
 });
 
@@ -535,10 +532,7 @@ const paymentRecoveryListRoute = createRoute({
                 .openapi({ description: "End date filter (YYYY-MM-DD, Bangladesh calendar day)" }),
         }),
     },
-    responses: {
-        200: jsonResponse("Cursor-paginated hosted-payment recovery order list with a capped total", keysetPaginatedEnvelope("orders", orderSummarySchema)),
-        ...errorResponses,
-    },
+    responses: { 200: jsonResponse("Cursor-paginated hosted-payment recovery order list with a capped total", keysetPaginatedEnvelope("orders", orderSummarySchema)) },
 });
 
 app.openapi(paymentRecoveryListRoute, async (c) => {
@@ -613,7 +607,6 @@ const paymentRecoveryExportRoute = createRoute({
             description: "Hosted-payment recovery CSV",
             content: { "text/csv": { schema: z.string() } },
         },
-        ...errorResponses,
     },
 });
 

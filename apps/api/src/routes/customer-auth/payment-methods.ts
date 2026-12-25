@@ -7,7 +7,7 @@
 import { OpenAPIHono, z } from "@hono/zod-openapi";
 import { createRoute } from "../../openapi/route";
 import { listCustomerPaymentMethods, removeCustomerPaymentMethod } from "@scalius/core/modules/payments";
-import { errorResponses, jsonResponse, successEnvelope } from "../../schemas/responses";
+import { jsonResponse, successEnvelope } from "../../schemas/responses";
 import { customerSavedPaymentMethod, customerSavedPaymentMethodSchema } from "../../schemas/saved-payment-methods";
 import { ok } from "../../utils/api-response";
 import { getCredentialEncryptionKey } from "../../utils/encryption-key";
@@ -19,7 +19,6 @@ const app = new OpenAPIHono<{ Bindings: Env }>();
 const listSchema = z.object({ paymentMethods: z.array(customerSavedPaymentMethodSchema) });
 const listResponses = {
     200: jsonResponse("The account's saved payment methods, oldest first", successEnvelope(listSchema)),
-    ...errorResponses,
 };
 
 async function listFor(c: Parameters<typeof requireCustomerSession>[0], customerId: string) {

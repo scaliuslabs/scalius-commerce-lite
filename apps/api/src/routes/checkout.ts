@@ -6,7 +6,7 @@ import { createRoute } from "../openapi/route";
 import { getCheckoutConfig } from "@scalius/core/modules/checkout";
 import { requestPaymentProviders } from "../plugins/providers/payment";
 import { requestAppProviders } from "../plugins/providers/app-providers";
-import { errorResponses, errorResponseSchema, jsonResponse, successEnvelope } from "../schemas/responses";
+import { errorResponseSchema, jsonResponse, successEnvelope } from "../schemas/responses";
 import { readinessSchema } from "../schemas/readiness";
 
 import { ok } from "../utils/api-response";
@@ -135,10 +135,9 @@ const getCheckoutConfigRoute = createRoute({
   },
   responses: {
     200: jsonResponse("Checkout configuration", successEnvelope(checkoutConfigSchema)),
-    404: errorResponses[404],
     503: jsonResponse("Checkout configuration temporarily unavailable", errorResponseSchema),
-    500: errorResponses[500],
-  }
+  },
+  onlyErrors: [404, 500],
 });
 
 app.openapi(getCheckoutConfigRoute, async (c) => {

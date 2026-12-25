@@ -5,7 +5,7 @@ import { analytics } from "@scalius/database/schema";
 import { and, eq, isNull } from "drizzle-orm";
 import { deps } from "@scalius/core/cache-deps";
 import { ok } from "../utils/api-response";
-import { errorResponses, jsonResponse, successEnvelope } from "../schemas/responses";
+import { jsonResponse, successEnvelope } from "../schemas/responses";
 import {
   normalizeCloudflareWebAnalyticsConfig,
   processAnalyticsScript,
@@ -36,8 +36,8 @@ const getConfigurationsRoute = createRoute({
         location: z.string(),
       }).passthrough()),
     }))),
-    500: errorResponses[500],
-  }
+  },
+  onlyErrors: [500],
 });
 
 app.openapi(getConfigurationsRoute, async (c) => {

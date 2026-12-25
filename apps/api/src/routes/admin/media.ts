@@ -3,12 +3,9 @@ import { createRoute } from "../../openapi/route";
 import { adminRouter } from "./admin-router";
 import { created, noContent, ok } from "../../utils/api-response";
 import {
-  conflictResponse,
-  errorResponses,
   jsonBody,
   jsonResponse,
   noContentResponse,
-  serviceUnavailableResponse,
   successEnvelope,
 } from "../../schemas/responses";
 import { mediaFolderSchema, mediaSchema } from "../../schemas/entities";
@@ -54,7 +51,6 @@ import { importMediaFromUrl } from "./media-url-import";
 import { PERMISSIONS } from "@scalius/core/auth/rbac/permissions";
 
 const app = adminRouter();
-const mediaErrorResponses = { ...errorResponses, 409: conflictResponse };
 const idParam = z.object({ id: z.string().min(8).max(160) });
 
 // A file exposes `revision` and every file write takes `expectedRevision`
@@ -139,8 +135,8 @@ const listRoute = createRoute({
             })),
             nextCursor: z.string().nullable().openapi({ description: "Pass it as `cursor` for the next page; null on the last page." }),
         }))),
-        ...mediaErrorResponses,
     },
+    errors: [409],
 });
 app.openapi(listRoute, async (c) => {
     const page = await listMediaFiles(c.get("db"), c.req.valid("query"));
@@ -169,8 +165,8 @@ const pendingRenditionsRoute = createRoute({
             files: z.array(mediaSchema),
             nextCursor: z.string().nullable().openapi({ description: "Pass it as `cursor` for the next page; null on the last page." }),
         }))),
-        ...mediaErrorResponses,
     },
+    errors: [409],
 });
 app.openapi(pendingRenditionsRoute, async (c) => {
     const page = await listMediaPendingRenditions(c.get("db"), c.req.valid("query"));
@@ -188,11 +184,8 @@ const initiateRoute = createRoute({
     agent: { limits: { response: 16_384 } },
     when: "Use when uploading local photos or videos (product gallery images): starts a resumable upload.",
     request: { body: jsonBody(initiateMediaUploadSchema) },
-    responses: {
-        201: jsonResponse("Upload initiated", successEnvelope(z.object({ session: uploadSessionSchema }))),
-        ...mediaErrorResponses,
-        503: serviceUnavailableResponse,
-    },
+    responses: { 201: jsonResponse("Upload initiated", successEnvelope(z.object({ session: uploadSessionSchema }))) },
+    errors: [409, 503],
 });
 app.openapi(initiateRoute, async (c) => created(c, { session: await initiateMediaUpload(c.get("db"), c.req.valid("json"), c.env.BUCKET) }));
 
@@ -214,11 +207,8 @@ const importUrlRoute = createRoute({
         filename: z.string().trim().min(1).max(255).optional(),
         folderId: z.string().min(8).max(160).nullable().optional(),
     })) },
-    responses: {
-        201: jsonResponse("Remote media committed", successEnvelope(z.object({ file: mediaSchema }))),
-        ...mediaErrorResponses,
-        503: serviceUnavailableResponse,
-    },
+    responses: { 201: jsonResponse("Remote media committed", successEnvelope(z.object({ file: mediaSchema }))) },
+    errors: [409, 503],
 });
 app.openapi(importUrlRoute, async (c) => {
     const input = c.req.valid("json");
@@ -242,7 +232,8 @@ const getUploadRoute = createRoute({
     agent: { limits: { response: 16_384 } },
     when: "Use when resuming a media upload: which parts arrived.",
     request: { params: idParam },
-    responses: { 200: jsonResponse("Upload status", successEnvelope(z.object({ session: uploadSessionSchema }))), ...mediaErrorResponses },
+    responses: { 200: jsonResponse("Upload status", successEnvelope(z.object({ session: uploadSessionSchema }))) },
+    errors: [409],
 });
 app.openapi(getUploadRoute, async (c) => ok(c, { session: await getMediaUploadSession(c.get("db"), c.req.valid("param").id) }));
 
@@ -275,9 +266,8 @@ const uploadPartRoute = createRoute({
             partNumber: z.number().int().positive(),
             size: z.number().int().positive(),
         }))),
-        ...mediaErrorResponses,
-        503: serviceUnavailableResponse,
     },
+    errors: [409, 503],
 });
 app.openapi(uploadPartRoute, async (c) => {
     if (c.req.header("content-type")?.split(";", 1)[0]?.trim().toLowerCase() !== "application/octet-stream") {
@@ -316,11 +306,8 @@ const completeRoute = createRoute({
     permission: PERMISSIONS.MEDIA_UPLOAD,
     when: "Use when every part of a media upload is sent: finishes it and returns the media id for product galleries.",
     request: { params: idParam },
-    responses: {
-        200: jsonResponse("Media committed", successEnvelope(z.object({ file: mediaSchema }))),
-        ...mediaErrorResponses,
-        503: serviceUnavailableResponse,
-    },
+    responses: { 200: jsonResponse("Media committed", successEnvelope(z.object({ file: mediaSchema }))) },
+    errors: [409, 503],
 });
 app.openapi(completeRoute, async (c) => {
     const file = await completeMediaUpload(c.get("db"), c.req.valid("param").id, c.env.BUCKET);
@@ -337,7 +324,8 @@ const abortRoute = createRoute({
     agent: { limits: { response: 16_384 } },
     when: "Use when abandoning a media upload that will not finish.",
     request: { params: idParam },
-    responses: { 204: noContentResponse, ...mediaErrorResponses, 503: serviceUnavailableResponse },
+    responses: { 204: noContentResponse },
+    errors: [409, 503],
 });
 app.openapi(abortRoute, async (c) => {
     await abortMediaUpload(c.get("db"), c.req.valid("param").id, c.env.BUCKET);
@@ -357,8 +345,8 @@ const reconcileRoute = createRoute({
         200: jsonResponse("Reconciliation result", successEnvelope(z.object({
             scanned: z.number().int(), expired: z.number().int(), retrySessionIds: z.array(z.string()), hasMore: z.boolean(),
         }))),
-        ...mediaErrorResponses,
     },
+    errors: [409],
 });
 app.openapi(reconcileRoute, async (c) => ok(c, await reconcileExpiredMediaUploads(c.get("db"), c.env.BUCKET, c.req.valid("query").limit)));
 
@@ -371,7 +359,8 @@ const getMediaRoute = createRoute({
     permission: PERMISSIONS.MEDIA_VIEW,
     when: "Use when reading one media file's details (alt text, size, URL).",
     request: { params: idParam },
-    responses: { 200: jsonResponse("Current file", successEnvelope(z.object({ file: mediaSchema }))), ...mediaErrorResponses },
+    responses: { 200: jsonResponse("Current file", successEnvelope(z.object({ file: mediaSchema }))) },
+    errors: [409],
 });
 
 
@@ -385,7 +374,8 @@ const patchMediaRoute = createRoute({
     agent: { revision: "required" },
     when: "Use when changing a media file's alt text, title or folder.",
     request: { params: idParam, body: jsonBody(updateMediaBody) },
-    responses: { 200: jsonResponse("Media updated", successEnvelope(z.object({ file: mediaSchema }))), ...mediaErrorResponses },
+    responses: { 200: jsonResponse("Media updated", successEnvelope(z.object({ file: mediaSchema }))) },
+    errors: [409],
 });
 app.openapi(patchMediaRoute, async (c) => {
     const db = c.get("db");
@@ -416,7 +406,8 @@ for (const [path, summary, operationId, policy, action] of [
         operationId,
         ...policy,
         request: { params: idParam, body: jsonBody(mediaRevisionBody) },
-        responses: { 200: jsonResponse(summary, successEnvelope(z.object({ file: mediaSchema }))), ...mediaErrorResponses },
+        responses: { 200: jsonResponse(summary, successEnvelope(z.object({ file: mediaSchema }))) },
+        errors: [409],
     });
     app.openapi(route, async (c) => {
         const db = c.get("db");
@@ -444,11 +435,8 @@ const saveVariantsRoute = createRoute({
         width: z.string(),
         height: z.string(),
     }).catchall(z.any().openapi({ type: "string", format: "binary" })) } } } },
-    responses: {
-        200: jsonResponse("Renditions stored", successEnvelope(z.object({ file: mediaSchema }))),
-        ...mediaErrorResponses,
-        503: serviceUnavailableResponse,
-    },
+    responses: { 200: jsonResponse("Renditions stored", successEnvelope(z.object({ file: mediaSchema }))) },
+    errors: [409, 503],
 });
 app.openapi(saveVariantsRoute, async (c) => {
     const db = c.get("db");
@@ -470,8 +458,8 @@ const originalRoute = createRoute({
     request: { params: idParam },
     responses: {
         200: { description: "Original media bytes", content: { "application/octet-stream": { schema: z.string().openapi({ format: "binary" }) } } },
-        ...mediaErrorResponses,
     },
+    errors: [409],
 });
 app.openapi(originalRoute, async (c) => {
     const file = await readMediaOriginal(c.get("db"), c.req.valid("param").id, c.env.BUCKET);
@@ -505,8 +493,8 @@ const usageRoute = createRoute({
             })),
             orderCount: z.number().int().nonnegative(),
         }))),
-        ...mediaErrorResponses,
     },
+    errors: [409],
 });
 app.openapi(usageRoute, async (c) => ok(c, await loadMediaUsage(c.get("db"), c.req.valid("param").id)));
 
@@ -521,7 +509,8 @@ const permanentDeleteRoute = createRoute({
     agent: { risk: "destructive", revision: "required", limits: { response: 16_384 } },
     when: "Use when a trashed, unused media file must be deleted for good.",
     request: { params: idParam, query: z.object({ expectedRevision: z.coerce.number().int().min(1) }) },
-    responses: { 204: noContentResponse, ...mediaErrorResponses, 503: serviceUnavailableResponse },
+    responses: { 204: noContentResponse },
+    errors: [409, 503],
 });
 app.openapi(permanentDeleteRoute, async (c) => {
     await permanentlyDeleteMediaFile(c.get("db"), c.req.valid("param").id, c.req.valid("query").expectedRevision, c.env.BUCKET);
@@ -538,7 +527,8 @@ const moveRoute = createRoute({
     agent: { revision: "required" },
     when: "Use when moving media files into another folder.",
     request: { body: jsonBody(moveMediaBody) },
-    responses: { 200: jsonResponse("Media moved", successEnvelope(z.object({ movedCount: z.number().int() }))), ...mediaErrorResponses },
+    responses: { 200: jsonResponse("Media moved", successEnvelope(z.object({ movedCount: z.number().int() }))) },
+    errors: [409],
 });
 app.openapi(moveRoute, async (c) => {
     const body = c.req.valid("json");
@@ -559,7 +549,8 @@ const listFoldersRoute = createRoute({
     }) },
     responses: { 200: jsonResponse("Folder page", successEnvelope(z.object({
         folders: z.array(mediaFolderSchema), pagination: cursorPaginationSchema,
-    }))), ...mediaErrorResponses },
+    }))), },
+    errors: [409],
 });
 app.openapi(listFoldersRoute, async (c) => ok(c, await listMediaFolders(c.get("db"), c.req.valid("query"))));
 
@@ -569,7 +560,8 @@ const createFolderRoute = createRoute({
     permission: PERMISSIONS.MEDIA_MANAGE_FOLDERS,
     when: "Use when creating a media library folder.",
     request: { body: jsonBody(createFolderSchema) },
-    responses: { 201: jsonResponse("Folder created", successEnvelope(z.object({ folder: mediaFolderSchema }))), ...mediaErrorResponses },
+    responses: { 201: jsonResponse("Folder created", successEnvelope(z.object({ folder: mediaFolderSchema }))) },
+    errors: [409],
 });
 app.openapi(createFolderRoute, async (c) => created(c, { folder: await createMediaFolder(c.get("db"), c.req.valid("json").name) }));
 
@@ -580,7 +572,8 @@ const updateFolderRoute = createRoute({
     agent: { revision: "required" },
     when: "Use when renaming a media library folder.",
     request: { params: idParam, body: jsonBody(updateFolderSchema) },
-    responses: { 200: jsonResponse("Folder renamed", successEnvelope(z.object({ folder: mediaFolderSchema }))), ...mediaErrorResponses },
+    responses: { 200: jsonResponse("Folder renamed", successEnvelope(z.object({ folder: mediaFolderSchema }))) },
+    errors: [409],
 });
 app.openapi(updateFolderRoute, async (c) => {
     const body = c.req.valid("json");
@@ -594,7 +587,8 @@ const deleteFolderRoute = createRoute({
     agent: { risk: "destructive", revision: "required", limits: { response: 16_384 } },
     when: "Use when deleting a media library folder.",
     request: { params: idParam, query: z.object({ expectedVersion: z.coerce.number().int().min(1) }) },
-    responses: { 204: noContentResponse, ...mediaErrorResponses },
+    responses: { 204: noContentResponse },
+    errors: [409],
 });
 app.openapi(deleteFolderRoute, async (c) => {
     await deleteMediaFolder(c.get("db"), c.req.valid("param").id, c.req.valid("query").expectedVersion);

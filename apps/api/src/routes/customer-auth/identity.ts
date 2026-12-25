@@ -105,6 +105,7 @@ app.openapi(createRoute({
     }),
   },
   responses: redirectResponses,
+  onlyErrors: [],
 }), async (c) => {
   const base = storefrontBase(c);
   const { providerId } = c.req.valid("param");
@@ -174,6 +175,7 @@ app.openapi(createRoute({
     }),
   },
   responses: redirectResponses,
+  onlyErrors: [],
 }), async (c) => {
   const base = storefrontBase(c);
   const { providerId } = c.req.valid("param");

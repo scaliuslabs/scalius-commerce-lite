@@ -23,7 +23,7 @@ import { getCredentialEncryptionKey } from "../../../utils/encryption-key";
 import { canUseProviderPort } from "@scalius/core/auth/rbac/provider-permissions";
 import { ForbiddenError, NotFoundError, ValidationError } from "../../../utils/api-error";
 import { ok } from "../../../utils/api-response";
-import { errorResponses, jsonResponse, successEnvelope } from "../../../schemas/responses";
+import { jsonResponse, successEnvelope } from "../../../schemas/responses";
 import { readAppProviderSettings, requestProviderRuntime } from "../../../plugins/providers/runtime";
 import { pluginAssetUrl, providerIconUrl } from "../../../plugins/listing";
 import { providerConnectionSchema } from "../../../schemas/app-settings";
@@ -79,7 +79,7 @@ const listRoute = createRoute({
   tags: ["Admin - Settings"],
   summary: "List the app providers of a port with their readiness",
   request: { query: z.object({ kind: z.enum(PROVIDER_KINDS) }) },
-  responses: { 200: jsonResponse("App providers", successEnvelope(z.object({ providers: z.array(appProviderSchema) }))), ...errorResponses },
+  responses: { 200: jsonResponse("App providers", successEnvelope(z.object({ providers: z.array(appProviderSchema) }))) },
 });
 
 app.openapi(listRoute, async (c) => {
@@ -140,7 +140,6 @@ const testRoute = createRoute({
       message: z.string(),
       timedOut: z.boolean().optional().openapi({ description: "True when the provider gave no answer in time (nothing in the answer to fix)." }),
     }))),
-    ...errorResponses,
   },
 });
 

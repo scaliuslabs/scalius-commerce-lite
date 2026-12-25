@@ -29,7 +29,7 @@ import { resolveActiveDeliveryLocationNames } from "@scalius/core/modules/delive
 import { readStoreCurrency } from "@scalius/core/modules/markets";
 import { assertProviderChoiceInstalled, requestAppProviders } from "../../plugins/providers/app-providers";
 import { created, ok } from "../../utils/api-response";
-import { conflictResponse, errorResponses, jsonBody, jsonResponse, successEnvelope } from "../../schemas/responses";
+import { jsonBody, jsonResponse, successEnvelope } from "../../schemas/responses";
 import { majorMoney, minorMoney } from "@scalius/shared/money-field";
 import { PERMISSIONS } from "@scalius/core/auth/rbac/permissions";
 
@@ -176,7 +176,7 @@ const getConfigurationRoute = createRoute({
   },
   tags: ["Admin - Taxes"],
   summary: "Get the legacy aggregate tax configuration",
-  responses: { 200: jsonResponse("Tax configuration", successEnvelope(taxConfigurationSchema)), ...errorResponses },
+  responses: { 200: jsonResponse("Tax configuration", successEnvelope(taxConfigurationSchema)) },
 });
 
 app.openapi(getConfigurationRoute, async (c) => {
@@ -204,7 +204,7 @@ const getSettingsRoute = createRoute({
   when: "Use when reading tax settings (prices include tax, shipping taxed...).",
   tags: ["Admin - Taxes"],
   summary: "Get versioned tax settings",
-  responses: { 200: jsonResponse("Tax settings", successEnvelope(z.object({ settings: taxSettingsSchema }))), ...errorResponses },
+  responses: { 200: jsonResponse("Tax settings", successEnvelope(z.object({ settings: taxSettingsSchema }))) },
 });
 
 app.openapi(getSettingsRoute, async (c) => {
@@ -232,13 +232,8 @@ const updateSettingsRoute = createRoute({
   tags: ["Admin - Taxes"],
   summary: "Update versioned tax settings",
   request: { body: jsonBody(updateSettingsBodySchema) },
-  responses: {
-    200: jsonResponse("Tax settings updated", successEnvelope(z.object({ settings: taxSettingsSchema }))),
-    400: errorResponses[400],
-    401: errorResponses[401],
-    403: errorResponses[403],
-    409: conflictResponse,
-  },
+  responses: { 200: jsonResponse("Tax settings updated", successEnvelope(z.object({ settings: taxSettingsSchema }))) },
+  onlyErrors: [400, 401, 403, 409],
 });
 
 app.openapi(updateSettingsRoute, async (c) => {
@@ -271,7 +266,6 @@ const listClassesRoute = createRoute({
       page: z.number().int().positive(),
       limit: z.number().int().min(1).max(50),
     }))),
-    ...errorResponses,
   },
 });
 
@@ -302,13 +296,8 @@ const createClassRoute = createRoute({
   tags: ["Admin - Taxes"],
   summary: "Create a tax class",
   request: { body: jsonBody(createClassBodySchema) },
-  responses: {
-    201: jsonResponse("Tax class created", successEnvelope(z.object({ taxClass: taxClassSchema }))),
-    400: errorResponses[400],
-    401: errorResponses[401],
-    403: errorResponses[403],
-    409: conflictResponse,
-  },
+  responses: { 201: jsonResponse("Tax class created", successEnvelope(z.object({ taxClass: taxClassSchema }))) },
+  onlyErrors: [400, 401, 403, 409],
 });
 app.openapi(createClassRoute, async (c) => {
   const taxClass = await createTaxClass(c.get("db"), c.req.valid("json"));
@@ -326,14 +315,8 @@ const updateClassRoute = createRoute({
   tags: ["Admin - Taxes"],
   summary: "Update a versioned tax class",
   request: { params: z.object({ id: z.string().min(1).max(180) }), body: jsonBody(updateClassBodySchema) },
-  responses: {
-    200: jsonResponse("Tax class updated", successEnvelope(z.object({ taxClass: taxClassSchema }))),
-    400: errorResponses[400],
-    401: errorResponses[401],
-    403: errorResponses[403],
-    404: errorResponses[404],
-    409: conflictResponse,
-  },
+  responses: { 200: jsonResponse("Tax class updated", successEnvelope(z.object({ taxClass: taxClassSchema }))) },
+  onlyErrors: [400, 401, 403, 404, 409],
 });
 app.openapi(updateClassRoute, async (c) => {
   const taxClass = await updateTaxClass(c.get("db"), c.req.valid("param").id, c.req.valid("json"));
@@ -352,13 +335,8 @@ const deleteClassRoute = createRoute({
   tags: ["Admin - Taxes"],
   summary: "Soft-delete an unused tax class",
   request: { params: z.object({ id: z.string().min(1).max(180) }), query: versionQuerySchema },
-  responses: {
-    200: jsonResponse("Tax class deleted", successEnvelope(z.object({ taxClass: taxClassSchema }))),
-    401: errorResponses[401],
-    403: errorResponses[403],
-    404: errorResponses[404],
-    409: conflictResponse,
-  },
+  responses: { 200: jsonResponse("Tax class deleted", successEnvelope(z.object({ taxClass: taxClassSchema }))) },
+  onlyErrors: [401, 403, 404, 409],
 });
 app.openapi(deleteClassRoute, async (c) => {
   const taxClass = await deleteTaxClass(c.get("db"), c.req.valid("param").id, c.req.valid("query").expectedVersion);
@@ -396,7 +374,6 @@ const listRatesRoute = createRoute({
       page: z.number().int().positive(),
       limit: z.number().int().min(1).max(50),
     }))),
-    ...errorResponses,
   },
 });
 
@@ -432,13 +409,8 @@ const createRateRoute = createRoute({
   tags: ["Admin - Taxes"],
   summary: "Create a merchant-configured tax rate",
   request: { body: jsonBody(rateBodySchema) },
-  responses: {
-    201: jsonResponse("Tax rate created", successEnvelope(z.object({ taxRate: taxRateSchema }))),
-    400: errorResponses[400],
-    401: errorResponses[401],
-    403: errorResponses[403],
-    409: conflictResponse,
-  },
+  responses: { 201: jsonResponse("Tax rate created", successEnvelope(z.object({ taxRate: taxRateSchema }))) },
+  onlyErrors: [400, 401, 403, 409],
 });
 app.openapi(createRateRoute, async (c) => {
   const taxRate = await createTaxRate(c.get("db"), c.req.valid("json"));
@@ -456,14 +428,8 @@ const updateRateRoute = createRoute({
   tags: ["Admin - Taxes"],
   summary: "Update a versioned tax rate",
   request: { params: z.object({ id: z.string().min(1).max(180) }), body: jsonBody(updateRateBodySchema) },
-  responses: {
-    200: jsonResponse("Tax rate updated", successEnvelope(z.object({ taxRate: taxRateSchema }))),
-    400: errorResponses[400],
-    401: errorResponses[401],
-    403: errorResponses[403],
-    404: errorResponses[404],
-    409: conflictResponse,
-  },
+  responses: { 200: jsonResponse("Tax rate updated", successEnvelope(z.object({ taxRate: taxRateSchema }))) },
+  onlyErrors: [400, 401, 403, 404, 409],
 });
 app.openapi(updateRateRoute, async (c) => {
   const taxRate = await updateTaxRate(c.get("db"), c.req.valid("param").id, c.req.valid("json"));
@@ -481,13 +447,8 @@ const deleteRateRoute = createRoute({
   tags: ["Admin - Taxes"],
   summary: "Delete a tax rate (orders keep their own copy)",
   request: { params: z.object({ id: z.string().min(1).max(180) }), query: versionQuerySchema },
-  responses: {
-    200: jsonResponse("Tax rate deleted", successEnvelope(z.object({ taxRate: taxRateSchema }))),
-    401: errorResponses[401],
-    403: errorResponses[403],
-    404: errorResponses[404],
-    409: conflictResponse,
-  },
+  responses: { 200: jsonResponse("Tax rate deleted", successEnvelope(z.object({ taxRate: taxRateSchema }))) },
+  onlyErrors: [401, 403, 404, 409],
 });
 app.openapi(deleteRateRoute, async (c) => {
   const taxRate = await deleteTaxRate(c.get("db"), c.req.valid("param").id, c.req.valid("query").expectedVersion);
@@ -510,7 +471,6 @@ const listRegionsRoute = createRoute({
     200: jsonResponse("Tax regions", successEnvelope(z.object({
       regions: z.array(taxRegionSchema).max(2_000),
     }))),
-    ...errorResponses,
   },
 });
 app.openapi(listRegionsRoute, async (c) => ok(c, {
@@ -532,7 +492,6 @@ const getRegionRoute = createRoute({
       subRegions: z.array(taxRegionSchema),
       rates: z.array(taxRateSchema),
     }))),
-    ...errorResponses,
   },
 });
 app.openapi(getRegionRoute, async (c) => {
@@ -562,13 +521,8 @@ const createRegionRoute = createRoute({
       .openapi({ description: "A Bangladesh delivery location (dashboard.taxes.jurisdictions_list)." }),
     providerId: providerIdSchema.nullable().optional(),
   }).strict()) },
-  responses: {
-    201: jsonResponse("Tax region created", successEnvelope(z.object({ region: taxRegionSchema }))),
-    400: errorResponses[400],
-    401: errorResponses[401],
-    403: errorResponses[403],
-    409: conflictResponse,
-  },
+  responses: { 201: jsonResponse("Tax region created", successEnvelope(z.object({ region: taxRegionSchema }))) },
+  onlyErrors: [400, 401, 403, 409],
 });
 app.openapi(createRegionRoute, async (c) => {
   const body = c.req.valid("json");
@@ -592,14 +546,8 @@ const updateRegionRoute = createRoute({
       providerId: providerIdSchema.nullable().openapi({ description: "Null uses the store-wide provider." }),
     }).strict()),
   },
-  responses: {
-    200: jsonResponse("Tax region updated", successEnvelope(z.object({ region: taxRegionSchema }))),
-    400: errorResponses[400],
-    401: errorResponses[401],
-    403: errorResponses[403],
-    404: errorResponses[404],
-    409: conflictResponse,
-  },
+  responses: { 200: jsonResponse("Tax region updated", successEnvelope(z.object({ region: taxRegionSchema }))) },
+  onlyErrors: [400, 401, 403, 404, 409],
 });
 app.openapi(updateRegionRoute, async (c) => {
   const body = c.req.valid("json");
@@ -622,11 +570,8 @@ const deleteRegionRoute = createRoute({
       id: z.string(),
       countryCode: z.string(),
     }))),
-    401: errorResponses[401],
-    403: errorResponses[403],
-    404: errorResponses[404],
-    409: conflictResponse,
   },
+  onlyErrors: [401, 403, 404, 409],
 });
 app.openapi(deleteRegionRoute, async (c) => ok(c, await deleteTaxRegion(
   c.get("db"),
@@ -653,7 +598,6 @@ const listJurisdictionsRoute = createRoute({
       page: z.number().int().positive(),
       limit: z.number().int().min(1).max(50),
     }))),
-    ...errorResponses,
   },
 });
 
@@ -699,7 +643,6 @@ const listClassificationsRoute = createRoute({
       items: z.array(classificationItemSchema),
       total: z.number().int(),
     }))),
-    ...errorResponses,
   },
 });
 app.openapi(listClassificationsRoute, async (c) => ok(c, await listTaxClassifications(c.get("db"), c.req.valid("query"))));
@@ -731,11 +674,8 @@ const updateClassificationRoute = createRoute({
         aggregateRevision: z.number().int().min(1),
       }),
     }))),
-    400: errorResponses[400],
-    401: errorResponses[401],
-    403: errorResponses[403],
-    409: conflictResponse,
   },
+  onlyErrors: [400, 401, 403, 409],
 });
 app.openapi(updateClassificationRoute, async (c) => {
   const params = c.req.valid("param");
@@ -780,10 +720,8 @@ const previewRoute = createRoute({
       taxRegionId: z.string().nullable().openapi({ description: "The most specific region whose rates applied to the item." }),
       components: z.array(z.object({ name: z.string(), rateBps: z.number().int(), amountMinor: z.number().int() }).passthrough()),
     }))),
-    400: errorResponses[400],
-    401: errorResponses[401],
-    403: errorResponses[403],
   },
+  onlyErrors: [400, 401, 403],
 });
 
 app.openapi(previewRoute, async (c) => {

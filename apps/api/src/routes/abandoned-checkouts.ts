@@ -6,7 +6,7 @@ import { eq } from "drizzle-orm";
 import { authMiddleware } from "../middleware/auth";
 import { getTrustedClientIp } from "../utils/client-ip";
 import { ValidationError } from "../utils/api-error";
-import { errorResponses, jsonBody, jsonResponse, messageResponse } from "../schemas/responses";
+import { jsonBody, jsonResponse, messageResponse } from "../schemas/responses";
 import { abandonedCheckoutConsentBox, normalizeAbandonedCheckoutSnapshot, readAbandonedCheckoutConsentBox, readAbandonedCheckoutRecovery, saveAbandonedCheckoutSnapshot, verifyCheckoutRecoveryToken } from "@scalius/core/modules/checkout";
 import { applyUnsubmittedCheckoutConsent } from "@scalius/core/modules/customer-marketing";
 import { notificationSender } from "../background/notification-sender";
@@ -36,7 +36,7 @@ const saveAbandonedCheckoutRoute = createRoute({
   tags: ["Abandoned Checkouts"],
   summary: "Save or update an abandoned checkout",
   request: { body: jsonBody(abandonedCheckoutSchema) },
-  responses: { 200: jsonResponse("Abandoned checkout saved", messageResponse), ...errorResponses },
+  responses: { 200: jsonResponse("Abandoned checkout saved", messageResponse) },
 });
 
 app.openapi(saveAbandonedCheckoutRoute, async (c) => {
@@ -96,7 +96,6 @@ const recoverRoute = createRoute({
         slug: z.string().nullable(),
       })),
     }))),
-    ...errorResponses,
   },
 });
 
@@ -127,7 +126,7 @@ const cleanupRoute = createRoute({
   tags: ["Abandoned Checkouts"],
   summary: "Delete abandoned checkout after successful order",
   request: { body: jsonBody(cleanupSchema) },
-  responses: { 200: jsonResponse("Abandoned checkout cleaned up", messageResponse), ...errorResponses },
+  responses: { 200: jsonResponse("Abandoned checkout cleaned up", messageResponse) },
 });
 
 // Auth middleware for cleanup

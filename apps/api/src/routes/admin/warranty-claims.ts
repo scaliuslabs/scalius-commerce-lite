@@ -11,7 +11,7 @@ import type {  } from "hono";
 import { getWarrantyClaim, listWarrantyClaims, updateWarrantyClaim } from "@scalius/core/modules/warranty";
 import { WARRANTY_CLAIM_STATUSES } from "@scalius/shared/warranty";
 import { ok } from "../../utils/api-response";
-import { conflictResponse, errorResponses, jsonBody, jsonResponse, successEnvelope } from "../../schemas/responses";
+import { jsonBody, jsonResponse, successEnvelope } from "../../schemas/responses";
 import {
   presentStaffClaim,
   staffClaimUpdateBodySchema,
@@ -43,10 +43,7 @@ app.openapi(createRoute({
       cursor: z.string().max(100).optional(),
     }),
   },
-  responses: {
-    200: jsonResponse("Claims", successEnvelope(z.object({ items: z.array(staffWarrantyClaimSchema), nextCursor: z.string().nullable() }))),
-    ...errorResponses,
-  },
+  responses: { 200: jsonResponse("Claims", successEnvelope(z.object({ items: z.array(staffWarrantyClaimSchema), nextCursor: z.string().nullable() }))) },
 }), async (c) => {
   const page = await listWarrantyClaims(c.get("db"), c.req.valid("query"));
   const now = Math.floor(Date.now() / 1000);
@@ -62,7 +59,7 @@ app.openapi(createRoute({
   tags: [TAG],
   summary: "One claim with its warranty, the policy revision the buyer bought, the order and the item",
   request: { params: claimParam },
-  responses: { 200: jsonResponse("The claim", claimEnvelope), ...errorResponses },
+  responses: { 200: jsonResponse("The claim", claimEnvelope) },
 }), async (c) => {
   return ok(c, { claim: presentStaffClaim(await getWarrantyClaim(c.get("db"), c.req.valid("param").id)) });
 });
@@ -80,7 +77,8 @@ app.openapi(createRoute({
   tags: [TAG],
   summary: "Move a claim (in progress, resolved with how, declined, reopened), optionally replying to the buyer",
   request: { params: claimParam, body: jsonBody(staffClaimUpdateBodySchema) },
-  responses: { 200: jsonResponse("The claim", claimEnvelope), ...errorResponses, 409: conflictResponse },
+  responses: { 200: jsonResponse("The claim", claimEnvelope) },
+  errors: [409],
 }), async (c) => {
   const body = c.req.valid("json");
   const claim = await updateWarrantyClaim(c.get("db"), c.req.valid("param").id, {

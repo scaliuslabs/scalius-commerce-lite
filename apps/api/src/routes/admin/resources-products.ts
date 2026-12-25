@@ -42,8 +42,6 @@ import { readStoreCurrency } from "@scalius/core/modules/markets";
 import { created, ok } from "../../utils/api-response";
 import { NotFoundError, ValidationError } from "../../utils/api-error";
 import {
-  conflictResponse,
-  errorResponses,
   jsonBody,
   jsonResponse,
   namedSharedSchema,
@@ -69,8 +67,6 @@ app.use("*", async (c, next) => {
 
 const ProductResource = namedSharedSchema(EVENT_REPRESENTATION_SCHEMAS.product, "ProductResource");
 const productEnvelope = successEnvelope(z.object({ product: ProductResource }));
-const writeResponses = { ...errorResponses, 409: conflictResponse };
-
 const priceMinor = minorMoney(z.number().int().min(0).max(MAX_MINOR_AMOUNT));
 const barcodeTypes = ["ean13", "upc", "isbn", "gtin", "code128", "custom"] as const;
 const slug = z.string().min(3).max(100).regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/u);
@@ -253,7 +249,8 @@ app.openapi(createRoute({
   summary: "Create a product with its options and SKUs",
   description: "Creates a product the way the editor does, prices in minor units of the store currency. Its SKUs start with 0 on hand: set stock through inventory (`dashboard.resources.variants.bulk_set_stock`). Send an Idempotency-Key: a repeat returns the first product.",
   request: { headers: idempotencyKeyHeaderSchema, body: jsonBody(createBody) },
-  responses: { 201: jsonResponse("The product", productEnvelope), ...writeResponses },
+  responses: { 201: jsonResponse("The product", productEnvelope) },
+  errors: [409],
 }), async (c) => {
   const db = c.get("db");
   const body = c.req.valid("json");
@@ -296,7 +293,8 @@ app.openapi(createRoute({
   summary: "Create many products in one call",
   description: "Creates up to the plan's bound of products (20 on Paid, fewer on Free), each the body of `products.create` plus a `key` of yours. Items run in order and one refusal never stops the others: each result is `created`, `replayed` (that key already created its product earlier; nothing is created again) or `failed` with the refusal's code. Results carry `{ id, slug, revision }`; read a full product with `products.get`. Send an Idempotency-Key too: a repeat of the whole request returns the first response.",
   request: { headers: idempotencyKeyHeaderSchema, body: jsonBody(batchBody) },
-  responses: { 200: jsonResponse("One result per item, in request order", batchResult), ...writeResponses },
+  responses: { 200: jsonResponse("One result per item, in request order", batchResult) },
+  errors: [409],
 }), async (c) => {
   const db = c.get("db");
   const { items } = c.req.valid("json");
@@ -353,7 +351,8 @@ app.openapi(createRoute({
   summary: "Change a product's fields under the revision you read",
   description: "Patch semantics: fields left out keep their value, null clears. Base fields, the gallery (`mediaIds`) and the sales channels change in one write that advances the revision once. SKUs change with `variants.create`, `variants.update`, `variants.retire` and `variants.restore`; stock never changes here.",
   request: { params: z.object({ id: z.string().min(1).max(128) }), headers: idempotencyKeyHeaderSchema, body: jsonBody(updateBody) },
-  responses: { 200: jsonResponse("The product", productEnvelope), ...writeResponses },
+  responses: { 200: jsonResponse("The product", productEnvelope) },
+  errors: [409],
 }), async (c) => {
   const db = c.get("db");
   const { id } = c.req.valid("param");
@@ -432,7 +431,8 @@ app.openapi(createRoute({
   summary: "Add a SKU to a product with options",
   description: "Adds one SKU for a new combination of the product's options, named by value; a value an option lacks is added to it. A combination a retired SKU had brings that SKU back (its stock and history) under this code and price; otherwise it starts with 0 on hand (set stock through inventory). A product sold as one SKU takes no other. Answers the product with its new revision.",
   request: { params: idParamSchema, headers: idempotencyKeyHeaderSchema, body: jsonBody(createVariantBody) },
-  responses: { 201: jsonResponse("The product with the new SKU", productEnvelope), ...writeResponses },
+  responses: { 201: jsonResponse("The product with the new SKU", productEnvelope) },
+  errors: [409],
 }), async (c) => {
   const db = c.get("db");
   const { id } = c.req.valid("param");
@@ -468,7 +468,8 @@ app.openapi(createRoute({
   summary: "Change a SKU under the product's revision",
   description: "Patch semantics: fields left out keep their value. Changes a live SKU's code, price, barcode, weight, tracking, image or option values (another combination; a value an option lacks is added). SKU codes and barcodes are unique in the store, any case. Stock never changes here. Answers the product with its new revision.",
   request: { params: variantParams, headers: idempotencyKeyHeaderSchema, body: jsonBody(updateVariantBody) },
-  responses: { 200: jsonResponse("The product", productEnvelope), ...writeResponses },
+  responses: { 200: jsonResponse("The product", productEnvelope) },
+  errors: [409],
 }), async (c) => {
   const db = c.get("db");
   const { id, variantId } = c.req.valid("param");
@@ -492,7 +493,8 @@ app.openapi(createRoute({
   summary: "Bring a retired SKU back",
   description: "The inverse of `variants.retire`: the same SKU (id, code, barcode, stock and history) sells again under its old combination. Refused when the product's options no longer have that combination's options, or a live SKU already sells it. Answers the product with its new revision.",
   request: { params: variantParams, headers: idempotencyKeyHeaderSchema, body: jsonBody(z.object({ expectedRevision: productRevision }).strict()) },
-  responses: { 200: jsonResponse("The product with the SKU back", productEnvelope), ...writeResponses },
+  responses: { 200: jsonResponse("The product with the SKU back", productEnvelope) },
+  errors: [409],
 }), async (c) => {
   const db = c.get("db");
   const { id, variantId } = c.req.valid("param");
@@ -558,7 +560,6 @@ app.openapi(createRoute({
   },
   responses: {
     200: jsonResponse("A page of products' values", successEnvelope(z.object({ productSpecs: z.array(ProductSpecResource), nextCursor: nextCursorSchema }))),
-    ...errorResponses,
   },
 }), async (c) => {
   const db = c.get("db");
@@ -603,7 +604,8 @@ app.openapi(createRoute({
       attributes: attributeValuesInput,
     }).strict()),
   },
-  responses: { 200: jsonResponse("The product's values", successEnvelope(z.object({ productSpec: ProductSpecResource }))), ...writeResponses },
+  responses: { 200: jsonResponse("The product's values", successEnvelope(z.object({ productSpec: ProductSpecResource }))) },
+  errors: [409],
 }), async (c) => {
   const db = c.get("db");
   const { productId } = c.req.valid("param");

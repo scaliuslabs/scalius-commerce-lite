@@ -30,8 +30,6 @@ import {
 } from "@scalius/core/modules/attributes";
 import { ok, created, noContent } from "../../utils/api-response";
 import {
-  conflictResponse,
-  errorResponses,
   jsonBody,
   jsonResponse,
   messageResponse,
@@ -99,7 +97,6 @@ const listRoute = createRoute({
     },
     responses: {
         200: jsonResponse("Attribute list with pagination", paginatedEnvelope("attributes", attributeSchema.extend({ valueCount: z.number(), ...typedAttributeFields }))),
-        ...errorResponses,
     }
 });
 
@@ -137,10 +134,7 @@ const listAgentSummariesRoute = createRoute({
             trashed: z.enum(["true", "false"]).optional(),
         }),
     },
-    responses: {
-        200: jsonResponse("Bounded attribute summaries with pagination", paginatedEnvelope("attributes", attributeAgentSummarySchema)),
-        ...errorResponses,
-    },
+    responses: { 200: jsonResponse("Bounded attribute summaries with pagination", paginatedEnvelope("attributes", attributeAgentSummarySchema)) },
 });
 
 app.openapi(listAgentSummariesRoute, async (c) => {
@@ -167,11 +161,8 @@ const createAttributeRoute = createRoute({
     tags: ["Admin - Attributes"],
     summary: "Create a product attribute",
     request: { body: jsonBody(createAttributeSchema) },
-    responses: {
-        201: jsonResponse("Attribute created", successEnvelope(z.object({ attribute: attributeMutationResultSchema }))),
-        ...errorResponses,
-        409: conflictResponse,
-    }
+    responses: { 201: jsonResponse("Attribute created", successEnvelope(z.object({ attribute: attributeMutationResultSchema }))) },
+    errors: [409],
 });
 
 app.openapi(createAttributeRoute, async (c) => {
@@ -193,11 +184,8 @@ const updateAttributeRoute = createRoute({
     tags: ["Admin - Attributes"],
     summary: "Update a product attribute",
     request: { params: z.object({ id: z.string() }), body: jsonBody(updateAttributeSchema) },
-    responses: {
-        200: jsonResponse("Attribute updated", successEnvelope(z.object({ attribute: attributeMutationResultSchema }))),
-        ...errorResponses,
-        409: conflictResponse,
-    }
+    responses: { 200: jsonResponse("Attribute updated", successEnvelope(z.object({ attribute: attributeMutationResultSchema }))) },
+    errors: [409],
 });
 
 app.openapi(updateAttributeRoute, async (c) => {
@@ -221,7 +209,8 @@ const deleteAttributeRoute = createRoute({
     tags: ["Admin - Attributes"],
     summary: "Soft-delete a product attribute",
     request: { params: z.object({ id: z.string() }) },
-    responses: { 204: noContentResponse, ...errorResponses, 409: conflictResponse }
+    responses: { 204: noContentResponse },
+    errors: [409],
 });
 
 app.openapi(deleteAttributeRoute, async (c) => {
@@ -244,7 +233,7 @@ const permanentDeleteRoute = createRoute({
     tags: ["Admin - Attributes"],
     summary: "Permanently delete a product attribute",
     request: { params: z.object({ id: z.string() }) },
-    responses: { 204: noContentResponse, ...errorResponses }
+    responses: { 204: noContentResponse }
 });
 
 app.openapi(permanentDeleteRoute, async (c) => {
@@ -267,7 +256,7 @@ const bulkDeleteRoute = createRoute({
     tags: ["Admin - Attributes"],
     summary: "Bulk delete attributes",
     request: { body: jsonBody(bulkActionSchema) },
-    responses: { 204: noContentResponse, ...errorResponses }
+    responses: { 204: noContentResponse }
 });
 
 app.openapi(bulkDeleteRoute, async (c) => {
@@ -289,7 +278,7 @@ const bulkRestoreRoute = createRoute({
     tags: ["Admin - Attributes"],
     summary: "Bulk restore attributes",
     request: { body: jsonBody(bulkActionSchema) },
-    responses: { 204: noContentResponse, ...errorResponses }
+    responses: { 204: noContentResponse }
 });
 
 app.openapi(bulkRestoreRoute, async (c) => {
@@ -311,7 +300,8 @@ const restoreRoute = createRoute({
     tags: ["Admin - Attributes"],
     summary: "Restore a soft-deleted product attribute",
     request: { params: z.object({ id: z.string() }) },
-    responses: { 200: jsonResponse("Attribute restored", messageResponse), ...errorResponses, 409: conflictResponse }
+    responses: { 200: jsonResponse("Attribute restored", messageResponse) },
+    errors: [409],
 });
 
 app.openapi(restoreRoute, async (c) => {
@@ -358,7 +348,6 @@ const listValuesRoute = createRoute({
             limit: z.number(),
             totalPages: z.number(),
         }))),
-        ...errorResponses,
     }
 });
 
@@ -386,7 +375,8 @@ const addValueRoute = createRoute({
     tags: ["Admin - Attributes"],
     summary: "Add a preset value to an attribute",
     request: { params: z.object({ id: z.string() }), body: jsonBody(addValueSchema) },
-    responses: { 200: jsonResponse("Value added", successEnvelope(z.object({}))), ...errorResponses, 409: conflictResponse }
+    responses: { 200: jsonResponse("Value added", successEnvelope(z.object({}))) },
+    errors: [409],
 });
 
 app.openapi(addValueRoute, async (c) => {
@@ -409,7 +399,8 @@ const updateValueRoute = createRoute({
     tags: ["Admin - Attributes"],
     summary: "Rename an attribute value across all products",
     request: { params: z.object({ id: z.string() }), body: jsonBody(updateValueSchema) },
-    responses: { 200: jsonResponse("Value updated", messageResponse), ...errorResponses, 409: conflictResponse }
+    responses: { 200: jsonResponse("Value updated", messageResponse) },
+    errors: [409],
 });
 
 app.openapi(updateValueRoute, async (c) => {
@@ -435,7 +426,7 @@ const deleteValueRoute = createRoute({
     tags: ["Admin - Attributes"],
     summary: "Delete an attribute value from all products",
     request: { params: z.object({ id: z.string() }), body: jsonBody(deleteValueSchema) },
-    responses: { 200: jsonResponse("Value deleted", messageResponse), ...errorResponses }
+    responses: { 200: jsonResponse("Value deleted", messageResponse) }
 });
 
 app.openapi(deleteValueRoute, async (c) => {

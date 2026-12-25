@@ -25,7 +25,7 @@ import { getPermissionsByCategory } from "@scalius/core/auth/rbac/permission-met
 
 import { ok, created } from "../../utils/api-response";
 import { UnauthorizedError, ForbiddenError, NotFoundError, ValidationError, ConflictError } from "../../utils/api-error";
-import { conflictResponse, errorResponses, jsonBody, jsonResponse, successEnvelope } from "../../schemas/responses";
+import { jsonBody, jsonResponse, successEnvelope } from "../../schemas/responses";
 import { delegatingUser } from "./delegation";
 const app = adminRouter();
 const ROLE_LIST_PAGE_LIMIT = 1;
@@ -178,7 +178,6 @@ const listRolesRoute = createRoute({
                 hasMore: z.boolean(),
             }),
         }))),
-        ...errorResponses,
     }
 });
 
@@ -213,7 +212,8 @@ const createRoleRoute = createRoute({
     tags: ["Admin - RBAC"],
     summary: "Create a new role",
     request: { body: jsonBody(createRoleSchema) },
-    responses: { 201: jsonResponse("Role created", successEnvelope(z.object({ role: roleSchema }))), ...errorResponses, 409: conflictResponse }
+    responses: { 201: jsonResponse("Role created", successEnvelope(z.object({ role: roleSchema }))) },
+    errors: [409],
 });
 
 app.openapi(createRoleRoute, (async (c: AdminRouteContext<typeof createRoleRoute>) => {
@@ -283,7 +283,7 @@ const getRoleRoute = createRoute({
     tags: ["Admin - RBAC"],
     summary: "Get a single role with permissions",
     request: { params: z.object({ id: z.string() }) },
-    responses: { 200: jsonResponse("Role details", successEnvelope(z.object({ role: roleSchema }))), ...errorResponses }
+    responses: { 200: jsonResponse("Role details", successEnvelope(z.object({ role: roleSchema }))) }
 });
 
 app.openapi(getRoleRoute, (async (c: AdminRouteContext<typeof getRoleRoute>) => {
@@ -331,7 +331,7 @@ const updateRoleRoute = createRoute({
     tags: ["Admin - RBAC"],
     summary: "Update a role",
     request: { params: z.object({ id: z.string() }), body: jsonBody(updateRoleSchema) },
-    responses: { 200: jsonResponse("Role updated", successEnvelope(z.object({ role: roleSchema }))), ...errorResponses }
+    responses: { 200: jsonResponse("Role updated", successEnvelope(z.object({ role: roleSchema }))) }
 });
 
 app.openapi(updateRoleRoute, async (c) => {
@@ -427,7 +427,8 @@ const deleteRoleRoute = createRoute({
     tags: ["Admin - RBAC"],
     summary: "Delete a role",
     request: { params: z.object({ id: z.string() }) },
-    responses: { 200: jsonResponse("Role deleted", successEnvelope(z.object({}))), ...errorResponses, 409: conflictResponse }
+    responses: { 200: jsonResponse("Role deleted", successEnvelope(z.object({}))) },
+    errors: [409],
 });
 
 app.openapi(deleteRoleRoute, async (c) => {
@@ -478,7 +479,8 @@ const assignRoleRoute = createRoute({
     tags: ["Admin - RBAC"],
     summary: "Assign a role to a user",
     request: { body: jsonBody(userRoleSchema) },
-    responses: { 201: jsonResponse("Role assigned", successEnvelope(z.object({}))), ...errorResponses, 409: conflictResponse }
+    responses: { 201: jsonResponse("Role assigned", successEnvelope(z.object({}))) },
+    errors: [409],
 });
 
 app.openapi(assignRoleRoute, async (c) => {
@@ -542,7 +544,7 @@ const removeRoleRoute = createRoute({
     tags: ["Admin - RBAC"],
     summary: "Remove a role from a user",
     request: { body: jsonBody(userRoleSchema) },
-    responses: { 200: jsonResponse("Role removed", successEnvelope(z.object({}))), ...errorResponses }
+    responses: { 200: jsonResponse("Role removed", successEnvelope(z.object({}))) }
 });
 
 app.openapi(removeRoleRoute, async (c) => {
@@ -607,7 +609,7 @@ const setOverrideRoute = createRoute({
     tags: ["Admin - RBAC"],
     summary: "Set a permission override for a user",
     request: { body: jsonBody(setOverrideSchema) },
-    responses: { 200: jsonResponse("Override set", successEnvelope(z.object({}))), ...errorResponses }
+    responses: { 200: jsonResponse("Override set", successEnvelope(z.object({}))) }
 });
 
 app.openapi(setOverrideRoute, async (c) => {
@@ -661,7 +663,7 @@ const removeOverrideRoute = createRoute({
     tags: ["Admin - RBAC"],
     summary: "Remove a permission override",
     request: { body: jsonBody(removeOverrideSchema) },
-    responses: { 200: jsonResponse("Override removed", successEnvelope(z.object({}))), ...errorResponses }
+    responses: { 200: jsonResponse("Override removed", successEnvelope(z.object({}))) }
 });
 
 app.openapi(removeOverrideRoute, async (c) => {
@@ -725,7 +727,6 @@ const listPermissionsRoute = createRoute({
                 isSensitive: z.boolean(),
             })).max(100)),
         }))),
-        ...errorResponses,
     }
 });
 
@@ -790,7 +791,6 @@ const myPermissionsRoute = createRoute({
                 description: "The store owner's name (the first active super admin), so a view-only or no-access screen can say who grants access.",
             }),
         }))),
-        ...errorResponses,
     }
 });
 

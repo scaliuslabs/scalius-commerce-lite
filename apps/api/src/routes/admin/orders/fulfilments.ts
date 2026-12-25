@@ -28,14 +28,12 @@ import {
   jsonBody,
   jsonResponse,
   namedSharedSchema,
-  serviceUnavailableResponse,
   successEnvelope,
 } from "../../../schemas/responses";
 import {
     fulfillmentTypeSchema,
     orderFulfilmentLineSchema,
 } from "../../../schemas/order-lines";
-import { adminOrderResourceMutationErrorResponses } from "./shared";
 import { optionalOrderRevisionSchema, orderResourceSchema, readOrderResource } from "../order-resource";
 import { readFulfillmentRepresentation } from "../../../events/representations";
 import { EVENT_REPRESENTATION_SCHEMAS } from "@scalius/shared/events";
@@ -118,11 +116,8 @@ const createFulfilmentRoute = createRoute({
     summary: "Hand over order lines: send with your own rider, picked up at the counter, or service done",
     description: "The only way units are marked handed over. When the last line that blocks delivery is handed over and the money is settled, the order becomes delivered (pickup and service); the last ship line makes it shipped.",
     request: { params: z.object({ id: z.string() }), body: jsonBody(createFulfilmentBodySchema) },
-    responses: {
-        201: jsonResponse("Fulfilment recorded", successEnvelope(fulfilmentResultSchema)),
-        ...adminOrderResourceMutationErrorResponses,
-        503: serviceUnavailableResponse,
-    },
+    responses: { 201: jsonResponse("Fulfilment recorded", successEnvelope(fulfilmentResultSchema)) },
+    onlyErrors: [400, 401, 403, 404, 409, 503],
 });
 
 app.openapi(createFulfilmentRoute, async (c) => {
@@ -251,9 +246,8 @@ const voidFulfilmentRoute = createRoute({
             quantity: z.number().int(),
             replayed: z.boolean(),
         }))),
-        ...adminOrderResourceMutationErrorResponses,
-        503: serviceUnavailableResponse,
     },
+    onlyErrors: [400, 401, 403, 404, 409, 503],
 });
 
 app.openapi(voidFulfilmentRoute, async (c) => {
@@ -301,9 +295,8 @@ const pickupReadyRoute = createRoute({
             pickupReadyAt: isoTimestampSchema,
             replayed: z.boolean(),
         }))),
-        ...adminOrderResourceMutationErrorResponses,
-        503: serviceUnavailableResponse,
     },
+    onlyErrors: [400, 401, 403, 404, 409, 503],
 });
 
 app.openapi(pickupReadyRoute, async (c) => {

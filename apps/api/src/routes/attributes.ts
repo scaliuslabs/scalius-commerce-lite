@@ -15,7 +15,7 @@ import { productFacetSchema } from "../schemas/catalog-facets";
 import { NotFoundError } from "../utils/api-error";
 
 import { ok } from "../utils/api-response";
-import { errorResponses, jsonResponse, successEnvelope } from "../schemas/responses";
+import { jsonResponse, successEnvelope } from "../schemas/responses";
 import { normalizePublicFtsSearchQuery } from "../utils/public-search-query";
 import { getPublicCategoryById } from "@scalius/core/modules/categories";
 import { deps } from "@scalius/core/cache-deps";
@@ -46,7 +46,8 @@ const categoryAttributesRoute = createRoute({
       categoryId: z.string().trim().min(1).max(180),
     }),
   },
-  responses: { 200: jsonResponse("Category-specific filterable attributes", filterResponseSchema), 500: errorResponses[500] }
+  responses: { 200: jsonResponse("Category-specific filterable attributes", filterResponseSchema) },
+  onlyErrors: [500],
 });
 
 app.openapi(categoryAttributesRoute, async (c) => {
@@ -74,11 +75,8 @@ const categorySlugAttributesRoute = createRoute({
       categorySlug: publicAttributeCategorySlugSchema,
     }),
   },
-  responses: {
-    200: jsonResponse("Category-specific filterable attributes", filterResponseSchema),
-    404: errorResponses[404],
-    500: errorResponses[500],
-  }
+  responses: { 200: jsonResponse("Category-specific filterable attributes", filterResponseSchema) },
+  onlyErrors: [404, 500],
 });
 
 app.openapi(categorySlugAttributesRoute, async (c) => {
@@ -117,7 +115,8 @@ const searchFiltersRoute = createRoute({
       categoryId: z.string().trim().min(1).max(180).optional().openapi({ description: "Optional category filter" })
     })
   },
-  responses: { 200: jsonResponse("Search-specific filterable attributes", filterResponseSchema), 500: errorResponses[500] }
+  responses: { 200: jsonResponse("Search-specific filterable attributes", filterResponseSchema) },
+  onlyErrors: [500],
 });
 
 app.openapi(searchFiltersRoute, async (c) => {

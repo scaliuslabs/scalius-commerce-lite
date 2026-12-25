@@ -31,7 +31,6 @@ import { NotFoundError, ValidationError } from "../../../utils/api-error";
 import { ok } from "../../../utils/api-response";
 import { jsonBody, jsonResponse, successEnvelope } from "../../../schemas/responses";
 import { isoTimestampSchema, nullableIsoTimestampSchema } from "../../../schemas/timestamps";
-import { adminOrderResourceMutationErrorResponses } from "./shared";
 import { notificationSender } from "../../../background/notification-sender";
 import { PERMISSIONS } from "@scalius/core/auth/rbac/permissions";
 
@@ -110,10 +109,8 @@ app.openapi(createRoute({
                 heldMinor: minorMoney(z.number().int(), "order").openapi({ description: "What the payment still holds after its refunds and other disputes: the most a chargeback on it may take." }),
             })),
         }))),
-        401: adminOrderResourceMutationErrorResponses[401],
-        403: adminOrderResourceMutationErrorResponses[403],
-        404: adminOrderResourceMutationErrorResponses[404],
     },
+    onlyErrors: [401, 403, 404],
 }), async (c) => {
     const orderId = c.req.valid("param").id;
     const db = c.get("db");
@@ -153,9 +150,8 @@ app.openapi(createRoute({
             awaitingResponse: z.number().int().min(0),
             nextEvidenceDueAt: nullableIsoTimestampSchema,
         }))),
-        401: adminOrderResourceMutationErrorResponses[401],
-        403: adminOrderResourceMutationErrorResponses[403],
     },
+    onlyErrors: [401, 403],
 }), async (c) => {
     const summary = await readDisputesAwaitingResponse(c.get("db"));
     return ok(c, { awaitingResponse: summary.count, nextEvidenceDueAt: summary.nextEvidenceDueAt?.toISOString() ?? null });
@@ -185,7 +181,8 @@ const recordDisputeRoute = createRoute({
             evidenceDueAt: isoTimestampSchema.optional().openapi({ description: "The last day to answer, if the bank gave one." }),
         }).strict()),
     },
-    responses: { 200: jsonResponse("The dispute", disputeResultSchema), ...adminOrderResourceMutationErrorResponses },
+    responses: { 200: jsonResponse("The dispute", disputeResultSchema) },
+    onlyErrors: [400, 401, 403, 404, 409],
 });
 
 app.openapi(recordDisputeRoute, async (c) => {
@@ -229,7 +226,8 @@ const resolveDisputeRoute = createRoute({
     summary: "Record the outcome of a chargeback recorded by hand",
     description: "`won` gives the withdrawn money back to what the order was paid; `lost` keeps it taken for good. A provider's dispute is decided by its provider's events and is refused here. Repeating the same outcome changes nothing.",
     request: { params: z.object({ id: z.string(), disputeId: z.string() }), body: jsonBody(z.object({ outcome: z.enum(["won", "lost"]) }).strict()) },
-    responses: { 200: jsonResponse("The dispute", disputeResultSchema), ...adminOrderResourceMutationErrorResponses },
+    responses: { 200: jsonResponse("The dispute", disputeResultSchema) },
+    onlyErrors: [400, 401, 403, 404, 409],
 });
 
 app.openapi(resolveDisputeRoute, async (c) => {

@@ -12,7 +12,7 @@ import { handOverRemovedAppData, listRemovedAppData } from "@scalius/core/module
 import { PLUGIN_ID_PATTERN } from "@scalius/shared/plugins";
 import { PLUGIN_KEY_ID } from "@scalius/shared/plugins/registry";
 import { BUNDLED_PLUGINS } from "../../plugins/bundled.gen";
-import { conflictResponse, errorResponses, jsonBody, jsonResponse, successEnvelope } from "../../schemas/responses";
+import { jsonBody, jsonResponse, successEnvelope } from "../../schemas/responses";
 import { ForbiddenError } from "../../utils/api-error";
 import { requireStoreOwner } from "./request-actor";
 import { ok } from "../../utils/api-response";
@@ -62,11 +62,8 @@ export function registerRemovedAppDataRoutes(app: OpenAPIHono<{ Bindings: Env }>
     tags: ["Admin - Apps"],
     summary: "Data left by apps that are no longer installed",
     description: "One group per app that is not installed but left object types, custom fields, key/value data, customer roles, jobs, catalogue ownership or settings. Reinstalling the app reclaims its group; dashboard.apps.removed_data_delete deletes it.",
-    responses: {
-      200: jsonResponse("Removed apps' data", successEnvelope(z.object({ apps: z.array(removedAppDataSchema) }))),
-      401: errorResponses[401],
-      403: errorResponses[403],
-    },
+    responses: { 200: jsonResponse("Removed apps' data", successEnvelope(z.object({ apps: z.array(removedAppDataSchema) }))) },
+    onlyErrors: [401, 403],
   }), async (c) => {
     const db = c.get("db");
     // A bundled app in this deployment is installed, not removed.
@@ -107,11 +104,8 @@ export function registerRemovedAppDataRoutes(app: OpenAPIHono<{ Bindings: Env }>
         catalogDeleted: z.number().int().openapi({ description: "Trashed catalogue items it created that were permanently deleted." }),
         catalogKept: z.number().int().openapi({ description: "Trashed ones the store must keep; they stay in the trash." }),
       }))),
-      400: errorResponses[400],
-      401: errorResponses[401],
-      403: errorResponses[403],
-      409: conflictResponse,
     },
+    onlyErrors: [400, 401, 403, 409],
   }), async (c) => {
     const actor = requireStoreOwner(c, "Only the store owner can delete data left by an uninstalled app.");
     const { id } = c.req.valid("param");
@@ -153,11 +147,8 @@ export function registerRemovedAppDataRoutes(app: OpenAPIHono<{ Bindings: Env }>
         revision: z.number().int().openapi({ description: "The group's new revision (0: the store kept no record, so any release reclaims it already)." }),
         installed: z.boolean().openapi({ description: "Whether a bundled release of this app was waiting and is now installed with the data." }),
       }))),
-      400: errorResponses[400],
-      401: errorResponses[401],
-      403: errorResponses[403],
-      409: conflictResponse,
     },
+    onlyErrors: [400, 401, 403, 409],
   }), async (c) => {
     const actor = c.get("user") as { id?: string; isSuperAdmin?: boolean } | undefined;
     // Who may read an app's data is a trust decision, like trusting a developer key: a person's, in the dashboard.

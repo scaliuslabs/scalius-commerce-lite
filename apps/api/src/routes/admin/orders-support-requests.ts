@@ -19,7 +19,7 @@ import {
 } from "../../utils/order-notifications";
 
 import { ok } from "../../utils/api-response";
-import { conflictResponse, errorResponses, jsonBody, jsonResponse, successEnvelope } from "../../schemas/responses";
+import { jsonBody, jsonResponse, successEnvelope } from "../../schemas/responses";
 import { orderSupportRequestSchema } from "../../schemas/entities";
 import { ForbiddenError, NotFoundError, ValidationError } from "../../utils/api-error";
 import { PERMISSIONS } from "@scalius/core/auth/rbac/permissions";
@@ -58,9 +58,8 @@ const updateSupportRequestStatusRoute = createRoute({
             request: orderSupportRequestSchema,
             supportRequests: z.array(orderSupportRequestSchema),
         }))),
-        409: conflictResponse,
-        ...errorResponses,
     },
+    errors: [409],
 });
 
 const updateSupportRequestStatusHandler: AdminRouteHandler<

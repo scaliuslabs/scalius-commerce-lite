@@ -30,12 +30,9 @@ import { pluginCompatibility, PLUGIN_ID_PATTERN } from "@scalius/shared/plugins"
 import { ForbiddenError, ValidationError } from "../../utils/api-error";
 import { ok } from "../../utils/api-response";
 import {
-  conflictResponse,
-  errorResponses,
   errorResponseSchema,
   jsonBody,
   jsonResponse,
-  serviceUnavailableResponse,
   successEnvelope,
 } from "../../schemas/responses";
 import { isPluginSandboxAvailable } from "../../plugins/loaders/sandbox-availability";
@@ -61,15 +58,6 @@ const versionSchema = z.string().min(5).max(80).optional().openapi({ description
 /** A release whose hash, signature or package does not check out. */
 const unverifiable = jsonResponse("The release failed verification", errorResponseSchema);
 const registryUnavailable = jsonResponse("The registry could not be read", errorResponseSchema);
-
-const mutationErrors = {
-  400: errorResponses[400],
-  401: errorResponses[401],
-  403: errorResponses[403],
-  404: errorResponses[404],
-  409: conflictResponse,
-  503: serviceUnavailableResponse,
-} as const;
 
 function sandboxAvailable(c: AppContext): boolean {
   try {
@@ -152,9 +140,8 @@ export function registerAppLifecycleRoutes(app: OpenAPIHono<{ Bindings: Env }>, 
         registries: z.array(registryStateSchema),
         apps: z.array(registryAppSchema),
       }))),
-      401: errorResponses[401],
-      403: errorResponses[403],
     },
+    onlyErrors: [401, 403],
   }), async (c) => {
     const db = c.get("db");
     const { fetchRegistryIndex, readRegistrySettings, hasUpdate } = await releases();
@@ -249,7 +236,8 @@ export function registerAppLifecycleRoutes(app: OpenAPIHono<{ Bindings: Env }>, 
     when: "Use when checking which app registries the store browses and which developer keys it trusts.",
     tags: ["Admin - Apps"],
     summary: "The registries this store browses and the developer keys it trusts",
-    responses: { 200: jsonResponse("Registry settings", successEnvelope(registrySettingsView)), 401: errorResponses[401], 403: errorResponses[403] },
+    responses: { 200: jsonResponse("Registry settings", successEnvelope(registrySettingsView)) },
+    onlyErrors: [401, 403],
   }), async (c) => {
     return ok(c, await registrySettingsResponse(c));
   });
@@ -278,7 +266,8 @@ export function registerAppLifecycleRoutes(app: OpenAPIHono<{ Bindings: Env }>, 
         trustedKeys: z.array(z.object({ name: z.string().trim().min(1).max(80), publicKey: z.string().min(40).max(64) })).max(50),
       })),
     },
-    responses: { 200: jsonResponse("Saved", successEnvelope(registrySettingsView)), ...mutationErrors },
+    responses: { 200: jsonResponse("Saved", successEnvelope(registrySettingsView)) },
+    onlyErrors: [400, 401, 403, 404, 409, 503],
   }), async (c) => {
     if (!isSuperAdminPerson(c)) throw new ForbiddenError("Only the store owner can change which developers this store trusts.");
     const body = c.req.valid("json");
@@ -311,10 +300,10 @@ export function registerAppLifecycleRoutes(app: OpenAPIHono<{ Bindings: Env }>, 
     request: { body: jsonBody(z.object({ registryId: registryIdSchema, id: z.string().regex(PLUGIN_ID_PATTERN), version: versionSchema })) },
     responses: {
       200: jsonResponse("Installed, waiting for approval", detailEnvelope()),
-      ...mutationErrors,
       422: unverifiable,
       502: registryUnavailable,
     },
+    onlyErrors: [400, 401, 403, 404, 409, 503],
   }), async (c) => {
     requireSandbox(c);
     const db = c.get("db");
@@ -353,10 +342,10 @@ export function registerAppLifecycleRoutes(app: OpenAPIHono<{ Bindings: Env }>, 
     },
     responses: {
       200: jsonResponse("Updated, waiting for approval, or rolled back", detailEnvelope({ rolledBack: z.boolean(), error: z.string().nullable() })),
-      ...mutationErrors,
       422: unverifiable,
       502: registryUnavailable,
     },
+    onlyErrors: [400, 401, 403, 404, 409, 503],
   }), async (c) => {
     requireSandbox(c);
     const db = c.get("db");
@@ -410,9 +399,9 @@ export function registerAppLifecycleRoutes(app: OpenAPIHono<{ Bindings: Env }>, 
     },
     responses: {
       200: jsonResponse("Installed (waiting for approval), updated, or rolled back", detailEnvelope({ updated: z.boolean(), rolledBack: z.boolean(), error: z.string().nullable() })),
-      ...mutationErrors,
       422: unverifiable,
     },
+    onlyErrors: [400, 401, 403, 404, 409, 503],
   }), async (c) => {
     requireSandbox(c);
     const query = c.req.valid("query");
@@ -461,7 +450,8 @@ export function registerAppLifecycleRoutes(app: OpenAPIHono<{ Bindings: Env }>, 
     tags: ["Admin - Apps"],
     summary: "Emergency stop: every running third-party app",
     description: "Stops every active app not published by Scalius at once, without running their code. Their data and settings stay; a Super Admin starts each again by approving it.",
-    responses: { 200: jsonResponse("Stopped", successEnvelope(z.object({ stopped: z.array(z.string()) }))), ...mutationErrors },
+    responses: { 200: jsonResponse("Stopped", successEnvelope(z.object({ stopped: z.array(z.string()) }))) },
+    onlyErrors: [400, 401, 403, 404, 409, 503],
   }), async (c) => {
     const stopped = await stopThirdPartyPlugins(c.get("db"), "Stopped with the emergency switch for all third-party apps.");
     return ok(c, { stopped });
@@ -478,7 +468,8 @@ export function registerAppLifecycleRoutes(app: OpenAPIHono<{ Bindings: Env }>, 
     summary: "Emergency stop: one app, at once",
     description: "Stops the app without running its code and without a revision check. Its data and settings stay; a Super Admin starts it again by approving it.",
     request: { params: idParams },
-    responses: { 200: jsonResponse("Stopped", detailEnvelope({ stopped: z.boolean() })), ...mutationErrors },
+    responses: { 200: jsonResponse("Stopped", detailEnvelope({ stopped: z.boolean() })) },
+    onlyErrors: [400, 401, 403, 404, 409, 503],
   }), async (c) => {
     const db = c.get("db");
     const { id } = c.req.valid("param");

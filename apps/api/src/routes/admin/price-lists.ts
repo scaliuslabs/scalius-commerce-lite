@@ -18,7 +18,7 @@ import {
   updatePriceList,
 } from "@scalius/core/modules/price-lists";
 import { created, ok } from "../../utils/api-response";
-import { conflictResponse, errorResponses, jsonBody, jsonResponse, successEnvelope } from "../../schemas/responses";
+import { jsonBody, jsonResponse, successEnvelope } from "../../schemas/responses";
 import {
   createPriceListSchema,
   presentPriceList,
@@ -36,8 +36,6 @@ const app = adminRouter();
 const TAG = "Admin - Price lists";
 const idParam = z.object({ id: z.string().min(1).max(64) });
 const listEnvelope = successEnvelope(z.object({ priceList: priceListSchema }));
-const writeResponses = { ...errorResponses, 409: conflictResponse };
-
 app.openapi(createRoute({
   operationId: "dashboard.price_lists.list",
   // =============================================
@@ -52,7 +50,7 @@ app.openapi(createRoute({
   summary: "Price lists, by name",
   description: "Every price list (a store keeps at most 100) with its market, segment, schedule state and how many SKUs it prices. `marketId` narrows to one market.",
   request: { query: z.object({ marketId: z.string().min(1).max(64).optional() }) },
-  responses: { 200: jsonResponse("Price lists", successEnvelope(z.object({ items: z.array(priceListSchema) }))), ...errorResponses },
+  responses: { 200: jsonResponse("Price lists", successEnvelope(z.object({ items: z.array(priceListSchema) }))) },
 }), async (c) => {
   const { marketId } = c.req.valid("query");
   return ok(c, { items: (await listPriceLists(c.get("db"), { marketId })).map(presentPriceList) });
@@ -69,7 +67,8 @@ app.openapi(createRoute({
   summary: "Create a price list",
   description: "A market list prices a non-backup market for every buyer; a sale list does too, between its start and end, only when it lowers the eligible price; an override list deliberately replaces other list prices; a segment list prices the signed-in members of one customer segment in a market (the backup market included). A new list is a draft until set active.",
   request: { body: jsonBody(createPriceListSchema) },
-  responses: { 201: jsonResponse("The new price list", listEnvelope), ...writeResponses },
+  responses: { 201: jsonResponse("The new price list", listEnvelope) },
+  errors: [409],
 }), async (c) => {
   const { startsAt, endsAt, ...input } = c.req.valid("json");
   const priceList = await createPriceList(c.get("db"), {
@@ -96,7 +95,7 @@ app.openapi(createRoute({
   tags: [TAG],
   summary: "Markets and customer segments a price list can price",
   description: "Every market (the backup first) and every customer segment, by name: the choices for a new price list.",
-  responses: { 200: jsonResponse("The choices", successEnvelope(choicesSchema)), ...errorResponses },
+  responses: { 200: jsonResponse("The choices", successEnvelope(choicesSchema)) },
 }), async (c) => {
   return ok(c, await priceListChoices(c.get("db")));
 });
@@ -110,7 +109,7 @@ app.openapi(createRoute({
   tags: [TAG],
   summary: "One price list",
   request: { params: idParam },
-  responses: { 200: jsonResponse("The price list", listEnvelope), ...errorResponses },
+  responses: { 200: jsonResponse("The price list", listEnvelope) },
 }), async (c) => {
   return ok(c, { priceList: presentPriceList(await getPriceList(c.get("db"), c.req.valid("param").id)) });
 });
@@ -126,7 +125,8 @@ app.openapi(createRoute({
   summary: "Edit a price list under the revision the editor loaded",
   description: "Fields left out keep their value. Setting `status` to `active` starts pricing (within its schedule); `draft` stops it.",
   request: { params: idParam, body: jsonBody(updatePriceListSchema) },
-  responses: { 200: jsonResponse("The saved price list", listEnvelope), ...writeResponses },
+  responses: { 200: jsonResponse("The saved price list", listEnvelope) },
+  errors: [409],
 }), async (c) => {
   const { startsAt, endsAt, ...update } = c.req.valid("json");
   const priceList = await updatePriceList(c.get("db"), c.req.valid("param").id, {
@@ -148,7 +148,8 @@ app.openapi(createRoute({
   summary: "Delete a price list and its prices",
   description: "Orders keep the prices they were placed at; the list's SKUs price by the next rule (another list, FX or the product price).",
   request: { params: idParam, query: z.object({ expectedRevision: z.coerce.number().int().positive() }) },
-  responses: { 200: jsonResponse("Deleted", successEnvelope(z.object({ id: z.string() }))), ...writeResponses },
+  responses: { 200: jsonResponse("Deleted", successEnvelope(z.object({ id: z.string() }))) },
+  errors: [409],
 }), async (c) => {
   const { id } = c.req.valid("param");
   await deletePriceList(c.get("db"), id, c.req.valid("query").expectedRevision);
@@ -179,7 +180,6 @@ app.openapi(createRoute({
       page: z.number().int(),
       limit: z.number().int(),
     }))),
-    ...errorResponses,
   },
 }), async (c) => {
   const db = c.get("db");
@@ -202,7 +202,8 @@ app.openapi(createRoute({
   summary: "Set or remove SKU prices of a price list",
   description: "`set` replaces each named SKU's prices (its price for one unit and up to four quantity breaks); `remove` takes SKUs out. At most 100 SKUs per save, at most 5,000 prices per list. Prices are in the market's currency at its price increment.",
   request: { params: idParam, body: jsonBody(setPriceListPricesSchema) },
-  responses: { 200: jsonResponse("The saved price list", listEnvelope), ...writeResponses },
+  responses: { 200: jsonResponse("The saved price list", listEnvelope) },
+  errors: [409],
 }), async (c) => {
   const priceList = await setPriceListPrices(c.get("db"), c.req.valid("param").id, c.req.valid("json"));
   return ok(c, { priceList: presentPriceList(priceList) });

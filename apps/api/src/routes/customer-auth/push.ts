@@ -12,7 +12,7 @@ import {
   webPushPublicKey,
   webPushSender,
 } from "@scalius/core/modules/notifications";
-import { errorResponses, jsonBody, jsonResponse, successEnvelope } from "../../schemas/responses";
+import { jsonBody, jsonResponse, successEnvelope } from "../../schemas/responses";
 import { ok } from "../../utils/api-response";
 import { requireAccountId } from "./shared";
 
@@ -36,7 +36,7 @@ app.openapi(createRoute({
   summary: "Web Push for this account and browser",
   description: "POST so the browser's endpoint stays out of URLs and logs.",
   request: { body: jsonBody(z.object({ endpoint: z.string().max(2048).optional() }).strict()) },
-  responses: { 200: jsonResponse("Web Push state", successEnvelope(stateSchema)), ...errorResponses },
+  responses: { 200: jsonResponse("Web Push state", successEnvelope(stateSchema)) },
 }), async (c) => {
   const customerId = await requireAccountId(c);
   const { endpoint } = c.req.valid("json");
@@ -66,7 +66,7 @@ app.openapi(createRoute({
       deviceLabel: z.string().max(200).optional(),
     })),
   },
-  responses: { 200: jsonResponse("Subscribed", successEnvelope(z.object({ subscribed: z.literal(true) }))), ...errorResponses },
+  responses: { 200: jsonResponse("Subscribed", successEnvelope(z.object({ subscribed: z.literal(true) }))) },
 }), async (c) => {
   const customerId = await requireAccountId(c);
   await savePushSubscription(c.get("db"), { audience: "customer", customerId }, parsePushSubscription(c.req.valid("json")));
@@ -81,7 +81,7 @@ app.openapi(createRoute({
   tags: ["Customer Auth"],
   summary: "Stop this account's notifications in this browser",
   request: { body: jsonBody(z.object({ endpoint: z.string().max(2048) }).strict()) },
-  responses: { 200: jsonResponse("Unsubscribed", successEnvelope(z.object({ subscribed: z.literal(false) }))), ...errorResponses },
+  responses: { 200: jsonResponse("Unsubscribed", successEnvelope(z.object({ subscribed: z.literal(false) }))) },
 }), async (c) => {
   const customerId = await requireAccountId(c);
   await deletePushSubscription(c.get("db"), { audience: "customer", customerId }, c.req.valid("json").endpoint);

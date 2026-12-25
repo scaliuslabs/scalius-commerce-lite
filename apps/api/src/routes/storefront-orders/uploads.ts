@@ -34,7 +34,7 @@ import { contentDispositionAttachment } from "@scalius/shared/digital";
 import { created, ok } from "../../utils/api-response";
 import { NotFoundError, ValidationError } from "../../utils/api-error";
 import { getTrustedClientIp } from "../../utils/client-ip";
-import { errorResponses, serviceUnavailableResponse, successEnvelope } from "../../schemas/responses";
+import { successEnvelope } from "../../schemas/responses";
 import { createCheckoutAppFunctions } from "../../plugins/checkout-functions";
 
 const app = new OpenAPIHono<{ Bindings: Env }>();
@@ -104,9 +104,8 @@ app.openapi(createRoute({
     },
     responses: {
         201: { description: "The stored upload", content: { "application/json": { schema: successEnvelope(z.object({ upload: stagedBuyerUploadSchema })) } } },
-        ...errorResponses,
-        503: serviceUnavailableResponse,
     },
+    errors: [503],
 }), async (c) => {
     const ip = getTrustedClientIp(c);
     const declaredLength = Number(c.req.header("content-length") ?? "0");
@@ -159,7 +158,6 @@ app.openapi(createRoute({
     request: { params: z.object({ id: uploadIdSchema }) },
     responses: {
         200: { description: "Removed", content: { "application/json": { schema: successEnvelope(z.object({ removed: z.literal(true) })) } } },
-        ...errorResponses,
     },
 }), async (c) => {
     const ip = getTrustedClientIp(c);
@@ -185,8 +183,8 @@ app.openapi(createRoute({
     request: { params: z.object({ id: z.string().max(40), exp: z.string().max(12), sig: z.string().max(64) }) },
     responses: {
         200: { description: "The file, as an attachment", content: { "application/octet-stream": { schema: z.string().openapi({ format: "binary" }) } } },
-        404: errorResponses[404],
     },
+    onlyErrors: [404],
 }), (async (c: Context<{ Bindings: Env }>) => {
     const params = c.req.param() as { id: string; exp: string; sig: string };
     const expiresAt = /^\d{1,12}$/u.test(params.exp) ? Number(params.exp) : Number.NaN;

@@ -28,11 +28,8 @@ import { PROTECTED_CUSTOMER_DATA } from "@scalius/shared/plugins/protected-data"
 import { created, ok } from "../../utils/api-response";
 import { getCredentialEncryptionKey } from "../../utils/encryption-key";
 import {
-  conflictResponse,
-  errorResponses,
   jsonBody,
   jsonResponse,
-  serviceUnavailableResponse,
   successEnvelope,
 } from "../../schemas/responses";
 import { afterResponse, executionContextOf } from "../../background/after-response";
@@ -123,15 +120,6 @@ const urlSchema = z.string().trim().min(1).max(OUTBOUND_URL_MAX_LENGTH).openapi(
 const topicsSchema = z.array(topicFilterSchema).min(1).max(WEBHOOK_TOPICS_MAX);
 const descriptionSchema = z.string().max(WEBHOOK_DESCRIPTION_MAX_LENGTH).nullable();
 
-const mutationErrors = {
-  400: errorResponses[400],
-  401: errorResponses[401],
-  403: errorResponses[403],
-  404: errorResponses[404],
-  409: conflictResponse,
-  503: serviceUnavailableResponse,
-} as const;
-
 // ── List ──
 
 const listRoute = createRoute({
@@ -150,9 +138,8 @@ const listRoute = createRoute({
       apiVersion: z.string(),
       topicFilters: z.array(z.string()),
     }))),
-    401: errorResponses[401],
-    403: errorResponses[403],
   },
+  onlyErrors: [401, 403],
 });
 
 app.openapi(listRoute, async (c) => {
@@ -186,8 +173,8 @@ const createWebhookRoute = createRoute({
   },
   responses: {
     201: jsonResponse("Endpoint created. `secret` is shown only in this response.", successEnvelope(z.object({ subscription: webhookSubscriptionSchema, secret: z.string() }))),
-    ...mutationErrors,
   },
+  onlyErrors: [400, 401, 403, 404, 409, 503],
 });
 
 app.openapi(createWebhookRoute, async (c) => {
@@ -211,12 +198,8 @@ const getWebhookRoute = createRoute({
   tags: ["Admin - Webhooks"],
   summary: "Get a webhook endpoint",
   request: { params: idParams },
-  responses: {
-    200: jsonResponse("Webhook endpoint", successEnvelope(z.object({ subscription: webhookSubscriptionSchema }))),
-    401: errorResponses[401],
-    403: errorResponses[403],
-    404: errorResponses[404],
-  },
+  responses: { 200: jsonResponse("Webhook endpoint", successEnvelope(z.object({ subscription: webhookSubscriptionSchema }))) },
+  onlyErrors: [401, 403, 404],
 });
 
 app.openapi(getWebhookRoute, async (c) => {
@@ -247,7 +230,8 @@ const updateWebhookRoute = createRoute({
       status: z.enum(["active", "disabled"]).optional(),
     })),
   },
-  responses: { 200: jsonResponse("Endpoint saved", successEnvelope(z.object({ subscription: webhookSubscriptionSchema }))), ...mutationErrors },
+  responses: { 200: jsonResponse("Endpoint saved", successEnvelope(z.object({ subscription: webhookSubscriptionSchema }))) },
+  onlyErrors: [400, 401, 403, 404, 409, 503],
 });
 
 app.openapi(updateWebhookRoute, async (c) => {
@@ -267,7 +251,8 @@ const deleteWebhookRoute = createRoute({
   tags: ["Admin - Webhooks"],
   summary: "Delete a webhook endpoint and its delivery log",
   request: { params: idParams },
-  responses: { 200: jsonResponse("Endpoint deleted", successEnvelope(z.object({ id: z.string(), deleted: z.literal(true) }))), ...mutationErrors },
+  responses: { 200: jsonResponse("Endpoint deleted", successEnvelope(z.object({ id: z.string(), deleted: z.literal(true) }))) },
+  onlyErrors: [400, 401, 403, 404, 409, 503],
 });
 
 app.openapi(deleteWebhookRoute, async (c) => {
@@ -291,8 +276,8 @@ const rotateSecretRoute = createRoute({
   request: { params: idParams },
   responses: {
     200: jsonResponse("Secret rotated. `secret` is shown only in this response.", successEnvelope(z.object({ subscription: webhookSubscriptionSchema, secret: z.string() }))),
-    ...mutationErrors,
   },
+  onlyErrors: [400, 401, 403, 404, 409, 503],
 });
 
 app.openapi(rotateSecretRoute, async (c) => {
@@ -315,7 +300,8 @@ const testWebhookRoute = createRoute({
   summary: "Send a signed `webhook.test` delivery now",
   description: "One attempt, no retries; recorded in the delivery log and never counted against the endpoint's health.",
   request: { params: idParams, body: jsonBody(z.object({}).strict()) },
-  responses: { 200: jsonResponse("The test delivery's result", successEnvelope(z.object({ delivery: webhookDeliverySchema }))), ...mutationErrors },
+  responses: { 200: jsonResponse("The test delivery's result", successEnvelope(z.object({ delivery: webhookDeliverySchema }))) },
+  onlyErrors: [400, 401, 403, 404, 409, 503],
 });
 
 app.openapi(testWebhookRoute, async (c) => {
@@ -349,11 +335,8 @@ const deliveriesRoute = createRoute({
       deliveries: z.array(webhookDeliverySchema).max(DELIVERY_LIST_MAX_LIMIT),
       nextCursor: z.string().nullable(),
     }))),
-    400: errorResponses[400],
-    401: errorResponses[401],
-    403: errorResponses[403],
-    404: errorResponses[404],
   },
+  onlyErrors: [400, 401, 403, 404],
 });
 
 app.openapi(deliveriesRoute, async (c) => {
@@ -372,10 +355,8 @@ const retryDeliveryRoute = createRoute({
   tags: ["Admin - Webhooks"],
   summary: "Retry a failed, exhausted or cancelled delivery now",
   request: { params: z.object({ id: z.string().min(1).max(64), deliveryId: z.string().min(1).max(64) }) },
-  responses: {
-    200: jsonResponse("The delivery, queued for a fresh retry cycle", successEnvelope(z.object({ delivery: webhookDeliverySchema }))),
-    ...mutationErrors,
-  },
+  responses: { 200: jsonResponse("The delivery, queued for a fresh retry cycle", successEnvelope(z.object({ delivery: webhookDeliverySchema }))) },
+  onlyErrors: [400, 401, 403, 404, 409, 503],
 });
 
 app.openapi(retryDeliveryRoute, async (c) => {

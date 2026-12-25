@@ -43,7 +43,7 @@ import { commerceCalendarDateKey, commerceDayStart, shiftCommerceCalendarDateKey
 import { MAX_MARKETS, MAX_MARKET_COUNTRIES } from "@scalius/shared/markets";
 import { ok } from "../../utils/api-response";
 import { NotFoundError, ValidationError } from "../../utils/api-error";
-import { errorResponses, jsonResponse, successEnvelope } from "../../schemas/responses";
+import { jsonResponse, successEnvelope } from "../../schemas/responses";
 import { isoTimestampSchema, nullableIsoTimestampSchema } from "../../schemas/timestamps";
 import { boundedPage, boundedPageQuery, nextCursorSchema } from "../../utils/bounded-page";
 import { storeTimeZoneOf } from "../../utils/store-time-zone";
@@ -52,7 +52,6 @@ import { MARKETS_VIEW } from "@scalius/core/auth/rbac/route-permissions/shared";
 
 const app = adminRouter();
 
-const readResponses = { 400: errorResponses[400], 401: errorResponses[401], 403: errorResponses[403], 404: errorResponses[404], 429: errorResponses[429], 500: errorResponses[500] };
 const idParam = z.object({ id: z.string().min(1).max(180) });
 
 /** The most a page holds in JSON before it stops early: an app or agent result is 64 KiB. */
@@ -187,10 +186,7 @@ app.openapi(createRoute({
   summary: "List the store's markets, the backup market first",
   description: "Each market with its countries, selling currency, price adjustment and rounding facts, web presence and locale, and status. A buyer belongs to the active market of their country, else the backup market. At most 50 markets; the default page holds them all.",
   request: { query: z.object(boundedPageQuery(MAX_MARKETS)) },
-  responses: {
-    200: jsonResponse("Markets", successEnvelope(z.object({ markets: z.array(MarketResource), nextCursor: nextCursorSchema }))),
-    ...readResponses,
-  },
+  responses: { 200: jsonResponse("Markets", successEnvelope(z.object({ markets: z.array(MarketResource), nextCursor: nextCursorSchema }))) },
 }), async (c) => {
   const query = c.req.valid("query");
   const markets = await readMarkets(c.get("db"));
@@ -213,7 +209,7 @@ app.openapi(createRoute({
   tags: ["App API - Markets"],
   summary: "Get one market",
   request: { params: idParam },
-  responses: { 200: jsonResponse("The market", successEnvelope(z.object({ market: MarketResource }))), ...readResponses },
+  responses: { 200: jsonResponse("The market", successEnvelope(z.object({ market: MarketResource }))) },
 }), async (c) => {
   const { id } = c.req.valid("param");
   const market = (await readMarkets(c.get("db"))).find((candidate) => candidate.id === id);
@@ -366,10 +362,7 @@ app.openapi(createRoute({
       limit: z.coerce.number().int().min(1).max(50).default(20).openapi({ description: "At most this many zones (default 20, maximum 50)." }),
     }),
   },
-  responses: {
-    200: jsonResponse("Shipping zones", successEnvelope(z.object({ shippingZones: z.array(ShippingZoneResource), nextCursor: nextCursorSchema }))),
-    ...readResponses,
-  },
+  responses: { 200: jsonResponse("Shipping zones", successEnvelope(z.object({ shippingZones: z.array(ShippingZoneResource), nextCursor: nextCursorSchema }))) },
 }), async (c) => {
   const query = c.req.valid("query");
   const zones = (await readShippingZones(c.get("db"))).sort(byKey<ShippingZone>(zoneSortKey, (zone) => zone.id));
@@ -393,7 +386,7 @@ app.openapi(createRoute({
   summary: "Get one shipping zone, or local pickup",
   description: "A delivery zone by id, or the store's pickup points as zone `pickup`.",
   request: { params: idParam },
-  responses: { 200: jsonResponse("The shipping zone", successEnvelope(z.object({ shippingZone: ShippingZoneResource }))), ...readResponses },
+  responses: { 200: jsonResponse("The shipping zone", successEnvelope(z.object({ shippingZone: ShippingZoneResource }))) },
 }), async (c) => {
   const { id } = c.req.valid("param");
   const zone = (await readShippingZones(c.get("db"))).find((candidate) => candidate.id === id);
@@ -501,10 +494,7 @@ app.openapi(createRoute({
       countryCode: z.string().trim().length(2).optional().openapi({ description: "Only this country's regions (ISO 3166-1 alpha-2)." }),
     }),
   },
-  responses: {
-    200: jsonResponse("Tax regions", successEnvelope(z.object({ taxRegions: z.array(TaxRegionResource), nextCursor: nextCursorSchema }))),
-    ...readResponses,
-  },
+  responses: { 200: jsonResponse("Tax regions", successEnvelope(z.object({ taxRegions: z.array(TaxRegionResource), nextCursor: nextCursorSchema }))) },
 }), async (c) => {
   const query = c.req.valid("query");
   const db = c.get("db");
@@ -530,7 +520,7 @@ app.openapi(createRoute({
   tags: ["App API - Tax"],
   summary: "Get one tax region with its rates",
   request: { params: idParam },
-  responses: { 200: jsonResponse("The tax region", successEnvelope(z.object({ taxRegion: TaxRegionResource }))), ...readResponses },
+  responses: { 200: jsonResponse("The tax region", successEnvelope(z.object({ taxRegion: TaxRegionResource }))) },
 }), async (c) => {
   const { id } = c.req.valid("param");
   const db = c.get("db");
@@ -604,7 +594,7 @@ app.openapi(createRoute({
       granularity: z.enum(ANALYTICS_GRANULARITIES).optional().openapi({ description: "Bucket size. Day needs a period of 92 days or less; omitted: day up to 92 days, week up to a year." }),
     }),
   },
-  responses: { 200: jsonResponse("Sales summary", successEnvelope(z.object({ summary: AnalyticsSummary }))), ...readResponses },
+  responses: { 200: jsonResponse("Sales summary", successEnvelope(z.object({ summary: AnalyticsSummary }))) },
 }), async (c) => {
   const query = c.req.valid("query");
   const timeZone = storeTimeZoneOf(c.env);

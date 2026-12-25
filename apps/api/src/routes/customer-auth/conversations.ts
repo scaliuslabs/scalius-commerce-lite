@@ -26,11 +26,8 @@ import {
 import { CONVERSATION_LIMITS } from "@scalius/shared/conversation";
 import { created, ok } from "../../utils/api-response";
 import {
-  conflictResponse,
-  errorResponses,
   jsonBody,
   jsonResponse,
-  serviceUnavailableResponse,
   successEnvelope,
 } from "../../schemas/responses";
 import {
@@ -73,8 +70,6 @@ const conversationParam = z.object({ id: conversationIdSchema });
 const presenceQuerySchema = z.string().max(16).optional().openapi({ description: "The page's presence (`bn-bd`): the store's topics are named in its language." });
 const orderParam = z.object({ id: z.string().trim().min(1).max(128) });
 const threadEnvelope = successEnvelope(z.object({ conversation: buyerConversationThreadSchema }));
-const writeResponses = { ...errorResponses, 409: conflictResponse, 503: serviceUnavailableResponse };
-
 app.openapi(createRoute({
   agent: { exposure: "excluded", principals: ["customer"], sensitive: true, reason: NOT_FOR_AGENTS },
   method: "get",
@@ -89,7 +84,6 @@ app.openapi(createRoute({
       canStartStoreConversation: z.boolean(),
       topics: z.array(conversationTopicSchema),
     }))),
-    ...errorResponses,
   },
 }), async (c) => {
   const { customerId } = await customerActor(c);
@@ -109,7 +103,7 @@ app.openapi(createRoute({
   path: "/conversations/unread",
   tags: ["Customer Auth"],
   summary: "Unread replies across the account's conversations (the Inbox badge)",
-  responses: { 200: jsonResponse("Unread count", successEnvelope(z.object({ unread: z.number().int() }))), ...errorResponses },
+  responses: { 200: jsonResponse("Unread count", successEnvelope(z.object({ unread: z.number().int() }))) },
 }), async (c) => {
   const { customerId } = await customerActor(c);
   return ok(c, { unread: await countBuyerUnread(c.get("db"), customerId) });
@@ -129,7 +123,8 @@ app.openapi(createRoute({
       clientMessageKey: clientMessageKeySchema,
     }).strict()),
   },
-  responses: { 201: jsonResponse("The new conversation", threadEnvelope), ...writeResponses },
+  responses: { 201: jsonResponse("The new conversation", threadEnvelope) },
+  errors: [409, 503],
 }), async (c) => {
   const { customerId, actor } = await customerActor(c);
   const db = c.get("db");
@@ -147,7 +142,7 @@ app.openapi(createRoute({
   tags: ["Customer Auth"],
   summary: "Read one conversation (50 messages per page, public lines only)",
   request: { params: conversationParam, query: buyerMessagePageQuerySchema },
-  responses: { 200: jsonResponse("The conversation", threadEnvelope), ...errorResponses },
+  responses: { 200: jsonResponse("The conversation", threadEnvelope) },
 }), async (c) => {
   const { actor } = await customerActor(c);
   const db = c.get("db");
@@ -164,7 +159,8 @@ app.openapi(createRoute({
   summary: "Close one of the account's conversations (the buyer's next message reopens it)",
   description: "Moves the conversation to `closed` by the machine's `close` move (from `open` or `pending`). Closing a closed conversation changes nothing. Posting a message later reopens it for the store.",
   request: { params: conversationParam, query: z.object({ presence: presenceQuerySchema }) },
-  responses: { 200: jsonResponse("The conversation, closed", threadEnvelope), ...writeResponses },
+  responses: { 200: jsonResponse("The conversation, closed", threadEnvelope) },
+  errors: [409, 503],
 }), async (c) => {
   const { actor } = await customerActor(c);
   const db = c.get("db");
@@ -179,7 +175,8 @@ app.openapi(createRoute({
   tags: ["Customer Auth"],
   summary: "Post a message on a conversation",
   request: { params: conversationParam, body: jsonBody(buyerPostBodySchema) },
-  responses: { 201: jsonResponse("Posted; the conversation after the post", threadEnvelope), ...writeResponses },
+  responses: { 201: jsonResponse("Posted; the conversation after the post", threadEnvelope) },
+  errors: [409, 503],
 }), async (c) => {
   const { customerId, actor } = await customerActor(c);
   const db = c.get("db");
@@ -205,7 +202,8 @@ app.openapi(createRoute({
   summary: "Upload one image (JPEG, PNG or WebP, 5 MB or less) for a conversation",
   description: "Multipart form with `file` and either `conversationId` or `orderId` (the owned order whose thread to use). The image is re-encoded to WebP (metadata removed) and stays private; attach it by id on the next post within an hour.",
   request: { body: { required: true, ...attachmentUploadRequest } },
-  responses: { 201: jsonResponse("Staged attachment", successEnvelope(attachmentUploadResponseSchema)), ...writeResponses },
+  responses: { 201: jsonResponse("Staged attachment", successEnvelope(attachmentUploadResponseSchema)) },
+  errors: [409, 503],
 }), async (c) => {
   const { customerId, actor } = await customerActor(c);
   const db = c.get("db");
@@ -234,7 +232,7 @@ app.openapi(createRoute({
   summary: "Release one of the buyer's own uploaded images that no message or claim took",
   description: "The storefront releases what a refused send staged, so unsent images never hold new ones back. An image already sent, or another buyer's, is not found.",
   request: { params: z.object({ attachmentId: conversationAttachmentIdSchema }) },
-  responses: { 200: jsonResponse("Released", successEnvelope(z.object({ released: z.literal(true) }))), ...errorResponses },
+  responses: { 200: jsonResponse("Released", successEnvelope(z.object({ released: z.literal(true) }))) },
 }), async (c) => {
   const { actor } = await customerActor(c);
   await discardStagedConversationAttachment(c.get("db"), c.env.BUCKET, { attachmentId: c.req.valid("param").attachmentId, actor });
@@ -250,7 +248,6 @@ app.openapi(createRoute({
   request: { params: conversationParam.extend({ attachmentId: conversationAttachmentIdSchema }) },
   responses: {
     200: { description: "The re-encoded image", content: { "image/webp": { schema: z.string().openapi({ format: "binary" }) } } },
-    ...errorResponses,
   },
 }), async (c) => {
   const { actor } = await customerActor(c);

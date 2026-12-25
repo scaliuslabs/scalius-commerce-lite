@@ -7,7 +7,14 @@
 import { createRoute as createOpenApiRoute, type RouteConfig } from "@hono/zod-openapi";
 import type { RoutePermission } from "@scalius/core/auth/rbac/route-permissions/shared";
 import type { PermissionName } from "@scalius/core/auth/rbac/types";
+import { conflictResponse, errorResponses, serviceUnavailableResponse } from "../schemas/responses";
 import type { OperationRegistryEntry } from "./operation-registry/entry";
+
+/** The refusals a route can name by status alone; one with its own body or description goes in `responses`. */
+const REFUSALS = { ...errorResponses, 409: conflictResponse, 503: serviceUnavailableResponse };
+type RefusalStatus = keyof typeof REFUSALS;
+/** What any route may answer: a bad request, no access, nothing there, too fast, a fault of ours. */
+const COMMON = Object.keys(errorResponses).map(Number) as RefusalStatus[];
 
 /** What a route says about its operation beside its OpenAPI config. */
 export interface OperationPolicy {
@@ -19,10 +26,19 @@ export interface OperationPolicy {
   when?: string;
 }
 
-export function createRoute<P extends string, R extends Omit<RouteConfig, "path"> & { path: P } & OperationPolicy>(
-  config: R,
+/** The refusals a route documents beside its `responses`. */
+interface Refusals {
+  /** Statuses it answers besides the common ones: `errors: [409]`. */
+  errors?: readonly RefusalStatus[];
+  /** Exactly these, for a route that cannot answer every common one. */
+  onlyErrors?: readonly RefusalStatus[];
+}
+
+export function createRoute<P extends string, R extends Omit<RouteConfig, "path"> & { path: P } & OperationPolicy & Refusals>(
+  { errors = [], onlyErrors, ...config }: R,
 ): R & { getRoutingPath(): string } {
-  return createOpenApiRoute(config);
+  const refusals = Object.fromEntries((onlyErrors ?? [...COMMON, ...errors]).map((status) => [status, REFUSALS[status]]));
+  return createOpenApiRoute({ ...config, responses: { ...refusals, ...config.responses } } as unknown as R);
 }
 
 /** Takes the policy fields off a generated OpenAPI operation, which spreads every field of its route's config. */

@@ -6,7 +6,7 @@ import {
     updateAccountMarketingPreferences,
 } from "@scalius/core/modules/customer-marketing";
 import { MARKETING_CHANNELS, MARKETING_CONSENT_STATUSES } from "@scalius/shared/customer-marketing";
-import { errorResponses, jsonBody, jsonResponse, successEnvelope } from "../../schemas/responses";
+import { jsonBody, jsonResponse, successEnvelope } from "../../schemas/responses";
 import { ok } from "../../utils/api-response";
 import { requireAccountId } from "./shared";
 import { notificationSender } from "../../background/notification-sender";
@@ -33,7 +33,7 @@ const getRoute = createRoute({
     },
     tags: ["Customer Auth"],
     summary: "Get the account's marketing preferences",
-    responses: { 200: jsonResponse("Marketing preferences", successEnvelope(preferencesSchema)), ...errorResponses },
+    responses: { 200: jsonResponse("Marketing preferences", successEnvelope(preferencesSchema)) },
 });
 
 app.openapi(getRoute, async (c) => {
@@ -62,10 +62,7 @@ const updateRoute = createRoute({
             language: z.string().max(16).optional(),
         }).strict()),
     },
-    responses: {
-        200: jsonResponse("Preferences saved", successEnvelope(preferencesSchema.extend({ confirmationRequested: z.boolean() }))),
-        ...errorResponses,
-    },
+    responses: { 200: jsonResponse("Preferences saved", successEnvelope(preferencesSchema.extend({ confirmationRequested: z.boolean() }))) },
 });
 
 app.openapi(updateRoute, async (c) => {

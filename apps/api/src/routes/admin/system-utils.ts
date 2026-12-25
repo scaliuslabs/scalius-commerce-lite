@@ -21,7 +21,6 @@ import { projectAbandonedCheckoutAgentSummary } from "@scalius/core/modules/chec
 import { ok, noContent } from "../../utils/api-response";
 import { UnauthorizedError, ForbiddenError, NotFoundError } from "../../utils/api-error";
 import {
-  errorResponses,
   jsonBody,
   jsonResponse,
   messageResponse,
@@ -131,7 +130,6 @@ const listAbandonedCheckoutsRoute = createRoute({
     },
     responses: {
         200: jsonResponse("Abandoned checkout list", successEnvelope(z.object({ checkouts: z.array(abandonedCheckoutSchema), pagination: abandonedCheckoutPaginationSchema }))),
-        ...errorResponses,
     }
 });
 
@@ -197,7 +195,6 @@ const listAbandonedCheckoutSummariesRoute = createRoute({
             checkouts: z.array(abandonedCheckoutAgentSummarySchema).max(100),
             pagination: abandonedCheckoutPaginationSchema,
         }))),
-        ...errorResponses,
     },
 });
 
@@ -244,7 +241,7 @@ const getAbandonedCheckoutRoute = createRoute({
     tags: ["Admin - System Utils"],
     summary: "Get one abandoned checkout",
     request: { params: z.object({ id: z.string().min(1).max(160) }) },
-    responses: { 200: jsonResponse("Abandoned checkout", successEnvelope(z.object({ checkout: abandonedCheckoutSchema }))), ...errorResponses },
+    responses: { 200: jsonResponse("Abandoned checkout", successEnvelope(z.object({ checkout: abandonedCheckoutSchema }))) },
 });
 
 app.openapi(getAbandonedCheckoutRoute, async (c) => {
@@ -270,7 +267,8 @@ const deleteCheckoutsRoute = createRoute({
     tags: ["Admin - System Utils"],
     summary: "Delete abandoned checkouts by IDs",
     request: { body: jsonBody(bulkDeleteSchema) },
-    responses: { 204: noContentResponse }
+    responses: { 204: noContentResponse },
+    onlyErrors: [],
 });
 
 app.openapi(deleteCheckoutsRoute, async (c) => {
@@ -300,7 +298,7 @@ const registerFcmTokenRoute = createRoute({
     tags: ["Admin - System Utils"],
     summary: "Register an FCM push notification token",
     request: { body: jsonBody(fcmTokenSchema) },
-    responses: { 200: jsonResponse("Token registered", messageResponse), ...errorResponses }
+    responses: { 200: jsonResponse("Token registered", messageResponse) }
 });
 
 app.openapi(registerFcmTokenRoute, async (c) => {
@@ -357,10 +355,7 @@ const cleanupFcmTokensRoute = createRoute({
     tags: ["Admin - System Utils"],
     summary: "Clean up invalid FCM tokens",
     request: { body: jsonBody(cleanupSchema) },
-    responses: {
-        200: jsonResponse("Cleanup result", successEnvelope(z.object({ message: z.string(), cleanedCount: z.number() }))),
-        ...errorResponses,
-    }
+    responses: { 200: jsonResponse("Cleanup result", successEnvelope(z.object({ message: z.string(), cleanedCount: z.number() }))) },
 });
 
 app.openapi(cleanupFcmTokensRoute, async (c) => {
