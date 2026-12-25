@@ -155,7 +155,7 @@ export type ProductCardFacts = {
     soldLast30Days: number | null;
     packSize: string | null;
     /**
-     * Free when the product ships free, else the cheapest active delivery rate; null without a rate.
+     * Free when the product ships free, else the cheapest active rate that delivers to the page's market; null without one.
      */
     delivery: {
         free: true;
