@@ -19,7 +19,7 @@ import { getProductImageUrl } from "@/lib/product-media";
 import { MEDIA_DISCOVERY_IMAGE_WIDTH } from "@scalius/shared/media-variants";
 import { serializeJsonForInlineScript } from "@/lib/safe-json";
 import { storefrontDataUnavailableResponse } from "@/lib/storefront-unavailable-response";
-import { DEFAULT_CURRENCY } from "@scalius/shared/currency";
+import { layoutCurrency } from "@/lib/currency";
 import { htmlToPlainText } from "@scalius/shared/html-sanitize";
 import RichTextStyles from "@/components/RichTextStyles.astro";
 import { catalogCopy } from "@/lib/catalog-copy";
@@ -103,8 +103,7 @@ const collectionUrl = buildResourceCanonicalSeoUrl(
   collection.canonicalPath,
 );
 const canonicalUrl = productListCanonicalUrl(collectionUrl, pagination.page);
-const currencySymbol = layoutData?.currency?.symbol ?? DEFAULT_CURRENCY.symbol;
-const currencyCode = layoutData?.currency?.code ?? DEFAULT_CURRENCY.code;
+const { symbol: currencySymbol, code: currencyCode } = layoutCurrency(layoutData);
 const firstProductImage =
   products.find((product) => product.imageUrl)?.imageUrl ?? null;
 const activeFilterCount = countActiveProductListFilters(currentFilters);

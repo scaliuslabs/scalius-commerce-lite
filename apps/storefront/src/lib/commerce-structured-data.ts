@@ -342,16 +342,27 @@ export function buildOnlineStoreJsonLd({
   };
 }
 
+/** The most countries Google reads in one return policy. */
+const MAX_POLICY_COUNTRIES = 50;
+
 export function buildMerchantReturnPolicyJsonLd({
-  settings,
+  settings: saved,
   storefrontUrl,
   fallbackCountry,
+  soldTo = [],
 }: {
   settings?: StorefrontReturnPolicySettings | null;
   storefrontUrl?: string | null;
   fallbackCountry?: string | null;
+  /** The countries the page's market sells to. */
+  soldTo?: readonly string[];
 }): MerchantReturnPolicyJsonLd | null {
-  if (!settings || settings.enabled !== true) return null;
+  if (!saved || saved.enabled !== true) return null;
+  // The settings page asks for no country, so the saved one is the launch market's unless an app or agent wrote it:
+  // one the page's market does not sell to gives way to the countries it does.
+  const settings = soldTo.length === 0 || (typeof saved.country === "string" && soldTo.includes(saved.country))
+    ? saved
+    : { ...saved, country: soldTo.slice(0, MAX_POLICY_COUNTRIES) };
 
   const merchantReturnLink = resolveMerchantReturnLink(
     settings.policyUrl ?? settings.merchantReturnLink,

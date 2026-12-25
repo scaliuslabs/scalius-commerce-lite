@@ -24511,7 +24511,6 @@
    "order.paid": "order",
    "order.cancelled": "order",
    "order.expired": "order",
-   "order.fulfilled": "order",
    "order.refunded": "order",
    "return.updated": "return",
    "product.created": "product",
@@ -24878,84 +24877,6 @@
     },
     "required": [
      "orderId"
-    ],
-    "additionalProperties": false
-   },
-   "order.fulfilled": {
-    "$schema": "https://json-schema.org/draft/2020-12/schema",
-    "type": "object",
-    "properties": {
-     "orderId": {
-      "type": "string",
-      "minLength": 1,
-      "maxLength": 128
-     },
-     "fulfillmentId": {
-      "type": "string",
-      "minLength": 1,
-      "maxLength": 128
-     },
-     "kind": {
-      "type": "string",
-      "minLength": 1,
-      "maxLength": 64
-     },
-     "locationId": {
-      "anyOf": [
-       {
-        "type": "string",
-        "minLength": 1,
-        "maxLength": 128
-       },
-       {
-        "type": "null"
-       }
-      ]
-     },
-     "lines": {
-      "maxItems": 500,
-      "type": "array",
-      "items": {
-       "type": "object",
-       "properties": {
-        "orderItemId": {
-         "type": "string",
-         "minLength": 1,
-         "maxLength": 128
-        },
-        "variantId": {
-         "anyOf": [
-          {
-           "type": "string",
-           "minLength": 1,
-           "maxLength": 128
-          },
-          {
-           "type": "null"
-          }
-         ]
-        },
-        "quantity": {
-         "type": "integer",
-         "exclusiveMinimum": 0,
-         "maximum": 9007199254740991
-        }
-       },
-       "required": [
-        "orderItemId",
-        "variantId",
-        "quantity"
-       ],
-       "additionalProperties": false
-      }
-     }
-    },
-    "required": [
-     "orderId",
-     "fulfillmentId",
-     "kind",
-     "locationId",
-     "lines"
     ],
     "additionalProperties": false
    },

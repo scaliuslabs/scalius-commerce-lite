@@ -122,8 +122,8 @@ await esbuild.build({
   }],
 });
 chmodSync(join(dist, "cli.js"), 0o755);
-// The theme starter's templates, where the bundled scaffold reads them (beside cli.js).
-cpSync(join(root, "scripts/plugin-scaffold/theme"), join(dist, "plugin-scaffold/theme"), { recursive: true });
+// The starters' files, where the bundled scaffold reads them (beside cli.js).
+cpSync(join(root, "scripts/plugin-scaffold"), join(dist, "plugin-scaffold"), { recursive: true });
 const cli = spawnSync(process.execPath, [join(dist, "cli.js"), "--version"], { encoding: "utf8" });
 if (cli.status !== 0 || cli.stdout.trim() !== metadata.version) throw new Error(`The SDK's CLI does not start: ${cli.stderr || cli.stdout}`);
 copyFileSync(join(root, "LICENSE"), join(directory, "LICENSE"));

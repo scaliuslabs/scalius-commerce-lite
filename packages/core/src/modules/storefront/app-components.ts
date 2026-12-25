@@ -170,7 +170,8 @@ export async function readAppComponentData(
   };
   const media = new Map(mediaPlan.resolve(results, 0).map((asset) => [asset.id, asset]));
   const products = new Map<string, unknown[]>(
-    listPlan.resolve(results, listOffset, { ...pageCards, fields }).map((list) => [list.key, list.products]),
+    // Nothing is sold: a popular list holds only the newest products, and an app's section has no way to say so.
+    listPlan.resolve(results, listOffset, { ...pageCards, fields }).map((list) => [list.key, list.nothingSold ? [] : list.products]),
   );
   const pickedResults = results.slice(pickedOffset, pickedOffset + pickedPlan.statements.length);
   for (const [key, result] of pickedPlan.resolve(pickedResults, { ...pageCards, fields })) products.set(key, result.products);

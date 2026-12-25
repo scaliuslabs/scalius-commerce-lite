@@ -84,7 +84,7 @@ small capacity. The table is generated from `apps/api/src/testing/capacity-budge
 | `order-3-line-commit-subscribers-3` | 27 | 78 | 72 | 69 | 12 | - |
 | `order-3-line-commit-subscribers-8` | 25 | 77 | 82 | 89 | 12 | - |
 | `order-status-change-subscribers-1` | 24 | 42 | 15 | 37 | 0 | - |
-| `order-refund-subscribers-1` | 37 | 64 | 51 | 50 | 2 | - |
+| `order-refund-subscribers-1` | 37 | 64 | 51 | 52 | 2 | - |
 | `order-status-change-subscribers-3` | 27 | 47 | 20 | 44 | 0 | - |
 | `order-refund-subscribers-3` | 36 | 63 | 63 | 75 | 2 | - |
 | `order-3-line-commit-app-subscriber` | 24 | 74 | 61 | 54 | 12 | - |

@@ -13,7 +13,7 @@ import {
   type CustomFieldCodecContext,
   type CustomFieldType,
 } from "@scalius/shared/custom-fields";
-import { DEFAULT_CURRENCY, getDecimalPlaces } from "@scalius/shared/currency";
+import { getDecimalPlaces } from "@scalius/shared/currency";
 import { resolvePriceIncrementMinor } from "@scalius/shared/currency-policy";
 import { toast } from "~/lib/toast";
 import { ErrorBoundary } from "~/components/admin/ErrorBoundary";
@@ -79,7 +79,7 @@ function EntryFormPage({ definition, initial }: { definition: ObjectType; initia
   const scope = useSaveScope();
   const revealed = Boolean(scope?.revealed);
   const currency = useCurrency();
-  const currencyCode = currency.code ?? DEFAULT_CURRENCY.code;
+  const currencyCode = currency.code;
   const priceIncrementMinor = resolvePriceIncrementMinor(currencyCode, currency.priceIncrementMinor);
   // Money values are checked against the store's price increment, as the server does.
   const context = useMemo<CustomFieldCodecContext>(

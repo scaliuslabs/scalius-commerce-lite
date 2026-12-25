@@ -65,12 +65,21 @@ export interface DatabaseCalls {
   made: number;
   /** To services outside the host (`providerFetch`). */
   outside?: number;
-  /** Those that saved something or may have: a write under way, answered, or cut off, never one the database refused whole. */
+  /** Those that saved something or may have: a write under way, answered, or cut off, never one the database refused whole, nor a rate counter's. */
   wrote?: number;
 }
 
 /** A statement that changes rows, in any provider's dialect. */
 export const WRITE_STATEMENT = /^\s*(?:WITH\b[\s\S]*?\b)?(?:INSERT|UPDATE(?:\s+OR\s+\w+)?|DELETE|REPLACE)\b/i;
+
+/** Counters of tries within a window: writing one is no change a caller could save twice. */
+export const RATE_COUNTER_TABLES: ReadonlySet<string> = new Set(["customer_auth_otp_rate_limits", "rate_limit", "staff_auth_attempts", "admin_setup_rate_limits"]);
+const WRITTEN_TABLE = /^\s*(?:(?:insert|replace)(?:\s+or\s+[a-z]+)?\s+into|update(?:\s+or\s+[a-z]+)?|delete\s+from)\s+["`]?(\w+)/i;
+
+/** Whether a statement saves something of the work it is part of: a write, to anything but a rate counter. */
+export function savesChange(sql: string): boolean {
+  return WRITE_STATEMENT.test(sql) && !RATE_COUNTER_TABLES.has(WRITTEN_TABLE.exec(sql)?.[1]?.toLowerCase() ?? "");
+}
 
 const callStorage = new AsyncLocalStorage<readonly DatabaseCalls[]>();
 
@@ -83,7 +92,7 @@ export function runCountingDatabaseCalls<T>(calls: DatabaseCalls, callback: () =
   return callStorage.run([...(callStorage.getStore() ?? []), calls], callback);
 }
 
-/** Transport hook around each trip (a statement, or a batch, which is saved whole or not at all); `writes`: it carries a write. */
+/** Transport hook around each trip (a statement, or a batch, which is saved whole or not at all); `writes`: a statement of it `savesChange`. */
 export async function countDatabaseCall<T>(writes: boolean, trip: () => Promise<T>): Promise<T> {
   const scopes = callStorage.getStore() ?? [];
   for (const calls of scopes) {

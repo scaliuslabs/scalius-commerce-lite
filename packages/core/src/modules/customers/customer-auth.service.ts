@@ -8,6 +8,7 @@
 // guest types at checkout never change who an account belongs to, and never
 // block anyone from signing in.
 
+import { addressCountry } from "@scalius/shared/place-fields";
 import { isEmailAddress, trimTrailingCharacter } from "@scalius/shared/text-scan";
 import { nanoid } from "nanoid";
 import { customerAddresses, customerIdentities, customers, customerSessions, firstCustomerAddressId, orders } from "@scalius/database/schema";
@@ -1238,7 +1239,7 @@ async function prepareNewAccount(
             customerId: values.id,
             isDefault: true,
             isDefaultBilling: false,
-            countryCode: latestOrder.shippingCountryCode ?? "BD",
+            countryCode: addressCountry(latestOrder.shippingCountryCode),
             name: latestOrder.shippingName,
             company: latestOrder.shippingCompany,
             line1: orderLine,

@@ -80,7 +80,7 @@ import { rememberSubmittedCart } from "../checkout/receipt-finalization";
 import { readStoredGiftCards } from "../checkout/gift-card-storage";
 import { codPaymentStep } from "../checkout/payment-step";
 import { findNamedCheckoutControl } from "../checkout/form-controls";
-import { shippingCountryName } from "../checkout/shipping-country";
+import { LOCATION_COUNTRY, savedAddressCountry, shippingCountryName, shippingCountryOf } from "../checkout/shipping-country";
 import { enhanceShippingCountry } from "../checkout/country-address";
 import {
   checkoutInformationFields,
@@ -156,7 +156,10 @@ const realImports: Record<string, unknown> = {
   rememberSubmittedCart,
   resumeCartPageFromHistory,
   setFieldError,
+  LOCATION_COUNTRY,
+  savedAddressCountry,
   shippingCountryName,
+  shippingCountryOf,
   syncCheckoutTransferSession,
   updateCheckoutButtonState,
   updateTotals,
