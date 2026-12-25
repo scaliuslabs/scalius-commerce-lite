@@ -18,7 +18,7 @@ import { PRICE_LIST_PAGE_SIZE, priceListPricesQueryOptions, type PriceList } fro
 export function PriceListPrices({ list, canEdit, onEdit }: { list: PriceList; canEdit: boolean; onEdit: () => void }) {
   const t = useMessages(priceListMessages);
   // Product prices are in the store's currency, list prices in the list's.
-  const { fmt, fmtIn } = useOrderCurrency();
+  const { fmtIn, storeCurrencyCode } = useOrderCurrency();
   const listMoney = (amount: number) => fmtIn(amount, list.currencyCode);
   const [page, setPage] = useState(1);
   const [typed, setTyped] = useState("");
@@ -87,7 +87,7 @@ export function PriceListPrices({ list, canEdit, onEdit }: { list: PriceList; ca
                           {variant.variantLabel ? `${variant.variantLabel} · ` : ""}{variant.sku}
                         </span>
                       </TableCell>
-                      <TableCell data-numeric=""><span className="text-muted-foreground">{fmt(variant.basePrice)}</span></TableCell>
+                      <TableCell data-numeric=""><span className="text-muted-foreground">{fmtIn(variant.basePrice, storeCurrencyCode)}</span></TableCell>
                       <TableCell data-numeric="">
                         {unit ? listMoney(unit.amount) : <span className="text-muted-foreground">{t("notPricedIn", { currency: list.currencyCode })}</span>}
                         {unit?.compareAt ? <s className="block text-muted-foreground">{listMoney(unit.compareAt)}</s> : null}
