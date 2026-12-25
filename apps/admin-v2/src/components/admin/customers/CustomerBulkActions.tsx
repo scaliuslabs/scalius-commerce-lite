@@ -45,7 +45,8 @@ export function CustomerBulkActions({
   run: BulkRun;
   done: () => void;
   canEdit: boolean;
-  onExport: () => void;
+  /** Absent without the right to take customers away as a file. */
+  onExport?: () => void;
 }) {
   const t = useMessages(customersMessages);
   const b = useMessages(customerBulkMessages);
@@ -108,7 +109,7 @@ export function CustomerBulkActions({
           <Button type="button" variant="outline" onClick={() => open("remove")}>{b("removeTags")}</Button>
         </>
       ) : null}
-      <Button type="button" variant="outline" onClick={onExport}>{t("export")}</Button>
+      {onExport ? <Button type="button" variant="outline" onClick={onExport}>{t("export")}</Button> : null}
 
       <Dialog open={mode !== null} onOpenChange={(next) => { if (!next) close(); }}>
         <DialogContent>

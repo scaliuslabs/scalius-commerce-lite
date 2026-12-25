@@ -425,7 +425,8 @@ async function testConnection(_input: unknown, ctx: PluginContext): Promise<{ ok
     await merchantApi(ctx, account, { tran_id: `SCALIUSTEST${Date.now()}` }, false);
     return { ok: true, message: `Connected to SSLCommerz ${account.environment}.` };
   } catch (error) {
-    if (error instanceof ProviderError) return { ok: false, message: error.message };
+    // Busy or silent is no answer about the keys: that stays thrown. "FAILED" and "INACTIVE" are its answer about them.
+    if (error instanceof ProviderError && (error.category !== "retryable" || error.code === "sslcommerz_api_connect")) return { ok: false, message: error.message };
     throw error;
   }
 }

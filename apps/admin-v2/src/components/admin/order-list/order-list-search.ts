@@ -1,5 +1,5 @@
 import { normalizeDiscountCode } from "@scalius/shared/discount-code";
-import { PAYMENT_STATUSES as ORDER_PAYMENT_STATUSES } from "@scalius/shared/order-state";
+import { FULFILLMENT_STATUSES, PAYMENT_STATUSES as ORDER_PAYMENT_STATUSES } from "@scalius/shared/order-state";
 import { ORDER_CHANNELS, type OrderChannel } from "@scalius/shared/order-channel";
 import { isQualifiedProviderId } from "@scalius/shared/plugins/providers/kinds";
 import {
@@ -26,7 +26,6 @@ export const PAYMENT_STATUSES = ORDER_PAYMENT_STATUSES;
  * placed (`manual`); an app's method filters by its `<plugin id>:<provider id>`.
  */
 export const PAYMENT_METHODS = ["cod", "net_terms", "manual", "gift_card", "none", "stripe"] as const;
-export const FULFILLMENT_STATUSES = ["pending", "partial", "complete"] as const;
 /** How the order reaches the buyer: shipped to an address, picked up, or nothing physical (a service). */
 export const DELIVERY_METHODS = ["delivery", "pickup", "none"] as const;
 /** Where the order came from: online store, dashboard, POS, AI agent or app. */

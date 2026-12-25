@@ -201,14 +201,3 @@ export function measureDuePluginStorageStatement(db: Database, nowSeconds = Math
     storageMeasuredAt: nowSeconds,
   }).where(or(isNull(pluginInstallations.storageMeasuredAt), lt(pluginInstallations.storageMeasuredAt, nowSeconds - PLUGIN_STORAGE_MEASURE_INTERVAL_SECONDS))).returning({ pluginId: pluginInstallations.pluginId, bytes: pluginInstallations.storageBytes });
 }
-
-/** The app whose storage is the longest unmeasured, when its last measurement is older than a day (null: none due). */
-export async function pluginDueForStorageMeasurement(db: Database): Promise<string | null> {
-  const now = Math.floor(Date.now() / 1000);
-  const row = await db.select({ pluginId: pluginInstallations.pluginId }).from(pluginInstallations)
-    .where(or(isNull(pluginInstallations.storageMeasuredAt), lt(pluginInstallations.storageMeasuredAt, now - PLUGIN_STORAGE_MEASURE_INTERVAL_SECONDS)))
-    .orderBy(sql`COALESCE(${pluginInstallations.storageMeasuredAt}, 0)`, asc(pluginInstallations.pluginId))
-    .limit(1)
-    .get();
-  return row?.pluginId ?? null;
-}

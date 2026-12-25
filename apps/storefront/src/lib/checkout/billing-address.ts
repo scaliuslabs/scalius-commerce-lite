@@ -8,7 +8,7 @@
  * (components/checkout/BillingAddressFields.astro) works without JavaScript;
  * with it, the country's rules hide the fields it does not use.
  */
-import { billingAddressNeed } from "@scalius/shared/billing-address";
+import { billingAddressNeed, type BillingAddressMode, type BillingCheckoutPath } from "@scalius/shared/billing-address";
 import type { CheckoutDeliveryMode } from "./delivery-mode";
 
 /** The billing form fields, in form order, and the canonical field each fills. */
@@ -122,4 +122,31 @@ export function storedCheckoutBillingFields(data: Record<string, unknown>): Chec
     if (value) fields[field] = value;
   }
   return fields;
+}
+
+/**
+ * Whether checkout asks this order for a billing address it must check: an
+ * order that ships nothing always; one that ships or is picked up only when
+ * the merchant requires a full billing address, and a shipped one only with
+ * "Same as shipping address" unticked.
+ */
+export function billingAddressAsked(input: {
+  path: BillingCheckoutPath;
+  requireFullBillingAddress: boolean;
+  sameAsShipping: boolean;
+}): { asked: false } | { asked: true; mode: BillingAddressMode } {
+  const need = billingAddressNeed({ path: input.path, requireFullBillingAddress: input.requireFullBillingAddress });
+  if (!need.asked || (need.sameAsShippingOffered && input.sameAsShipping)) return { asked: false };
+  return { asked: true, mode: need.mode };
+}
+
+/** `billingAddressAsked` of the cart page's form: its "Same as delivery address" box and the store's setting. */
+export function formBillingAsked(root: ParentNode, path: CheckoutDeliveryMode): ReturnType<typeof billingAddressAsked> {
+  const section = root.querySelector<HTMLElement>("[data-billing-section]");
+  if (!section) return { asked: false };
+  return billingAddressAsked({
+    path,
+    requireFullBillingAddress: section.dataset.billingFull === "true",
+    sameAsShipping: section.querySelector<HTMLInputElement>("[data-billing-same]")?.checked === true,
+  });
 }

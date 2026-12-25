@@ -135,6 +135,7 @@ export { NAGAD_HOSTS };
 const NAGAD_ORDER_ID_LENGTH = 20;
 /** A buyer return has no deadline of its own; answer well within the invocation's wall time. */
 const RETURN_VERIFY_TIMEOUT_MS = 8_000;
+const CONNECTION_TIMEOUT_MS = 10_000;
 const EVENT_TYPE = "nagad.payment";
 
 type PaymentFacts = {
@@ -409,15 +410,17 @@ const nagad = definePaymentProvider({
     return assessment.kind === "event" && assessment.event.kind === "confirmed" ? { providerStatus, event: assessment.event } : { providerStatus };
   },
 
+  // Nagad has no test call, so this is a payment's first step under an order id of its own: Nagad checks the merchant
+  // and both keys and gives a reference. No payment exists until the second step, which is never made.
   async testConnection(_input, ctx) {
     try {
       const credentials = await nagadCredentials(ctx.settings);
-      return {
-        ok: true,
-        message: `The merchant ID and both keys are valid (${credentials.environment}). Nagad has no test call, so only a real payment proves the connection: place a small order to confirm.`,
-      };
+      const orderId = `TEST${crypto.randomUUID().replaceAll("-", "")}`.slice(0, NAGAD_ORDER_ID_LENGTH);
+      await initializePayment(ctx.http, credentials, orderId, CONNECTION_TIMEOUT_MS);
+      return { ok: true, message: `Connected to Nagad (${credentials.environment}).` };
     } catch (error) {
-      if (error instanceof ProviderError) return { ok: false, message: error.message };
+      // Busy or silent is no answer about the keys: that stays thrown.
+      if (error instanceof ProviderError && error.category !== "retryable") return { ok: false, message: error.message };
       throw error;
     }
   },

@@ -31,7 +31,7 @@ const listRoute = createRoute({
   operationId: "dashboard.events.list",
   permission: PERMISSIONS.WEBHOOKS_VIEW,
   agent: { limits: { response: 65_536 }, stability: "internal" },
-  when: "Use when asked what changed recently in the store (orders, products, inventory events), newest first.",
+  when: "Use when asked what changed or happened in the store lately (orders, products, stock), newest first.",
   tags: ["Admin - Webhooks"],
   summary: "List recent store events, newest first",
   request: {

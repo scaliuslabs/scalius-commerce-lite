@@ -1,8 +1,8 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "4a4756fa-4d96-46c6-a25f-6d5726a3923b",
-  "prevId": "2044204a-f107-47a3-be5b-e40101ae8dba",
+  "id": "b03cf856-6c67-4dc8-982f-81f55125e05b",
+  "prevId": "4a4756fa-4d96-46c6-a25f-6d5726a3923b",
   "tables": {
     "account": {
       "name": "account",
@@ -11086,8 +11086,16 @@
           "notNull": true,
           "autoincrement": false
         },
-        "unsent_quantity": {
-          "name": "unsent_quantity",
+        "back_quantity": {
+          "name": "back_quantity",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": 0
+        },
+        "lowered_minor": {
+          "name": "lowered_minor",
           "type": "integer",
           "primaryKey": false,
           "notNull": true,
@@ -11226,6 +11234,14 @@
         },
         "goodwill": {
           "name": "goodwill",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": false
+        },
+        "price_reduction": {
+          "name": "price_reduction",
           "type": "integer",
           "primaryKey": false,
           "notNull": true,

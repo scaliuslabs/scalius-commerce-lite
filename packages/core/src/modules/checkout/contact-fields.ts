@@ -2,7 +2,7 @@
 // customer_auth document, read with the checkout authority). The phone's
 // format is validated at the edge; whether the order needs one is the shared
 // contact rule (`orderContactNeeds`). This owns email, WhatsApp and that rule.
-import { isEmailAddress } from "@scalius/shared/text-scan";
+import { isAcceptedEmail } from "@scalius/shared/text-scan";
 import { ValidationError } from "@scalius/core/errors";
 import { parseContactPhone } from "@scalius/shared/customer-utils";
 import {
@@ -69,7 +69,7 @@ export function resolveCheckoutContact(
   input: { customerPhone: string | null; customerEmail?: string | null; customerWhatsapp?: string | null },
 ): { customerEmail: string | null; customerWhatsapp: string | null } {
   const email = input.customerEmail?.trim().toLowerCase() || null;
-  if (email && !isEmailAddress(email, { minSuffixLength: 2 }) && settings?.email !== "hidden") {
+  if (email && !isAcceptedEmail(email) && settings?.email !== "hidden") {
     throw new ValidationError("Enter a valid email address.", { field: "customerEmail" });
   }
   const mode = settings?.email ?? "optional";

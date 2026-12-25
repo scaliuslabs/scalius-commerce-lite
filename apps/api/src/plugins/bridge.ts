@@ -23,6 +23,7 @@ import { isPluginHostAllowed } from "@scalius/shared/plugins/manifest";
 import type { PluginCustomerRoleGrant } from "@scalius/shared/plugins/customer-roles";
 import type { PluginJob } from "@scalius/shared/plugins/jobs";
 import type { PluginMessageResult } from "@scalius/shared/plugins/messaging";
+import type { EmailInput, PushInput, SmsInput } from "./messaging";
 import type { PluginUpload, PluginUploadSlice } from "@scalius/shared/plugins/uploads";
 import { pluginWithinRate, resolvePluginPrincipal } from "./authority";
 import { storeLimits } from "@scalius/shared/capacity";
@@ -103,11 +104,11 @@ export interface PluginBridgeApi {
   httpFetch(url: string, init?: PluginHttpInit): Promise<PluginHttpResult>;
   customFieldsGet(ownerType: string, ownerId: string): Promise<Record<string, unknown>>;
   customFieldsSet(ownerType: string, ownerId: string, values: Record<string, unknown>): Promise<void>;
-  messagingEmail(input: { customerId?: string; to?: string; subject: string; html: string; text?: string; marketing?: boolean; idempotencyKey?: string; translations?: Record<string, { subject: string; html: string; text?: string }> }): Promise<PluginMessageResult>;
-  messagingSms(input: { customerId?: string; to?: string; text: string; marketing?: boolean; idempotencyKey?: string; translations?: Record<string, { text: string }> }): Promise<PluginMessageResult>;
+  messagingEmail(input: EmailInput): Promise<PluginMessageResult>;
+  messagingSms(input: SmsInput): Promise<PluginMessageResult>;
   messagingNotifyStaff(input: { title: string; body?: string; url?: string }): Promise<void>;
   /** A push to one buyer (`customers.view`): Web Push or the store's app push provider. */
-  messagingPush(input: { customerId: string; title: string; body?: string; url?: string; tag?: string }): Promise<{ delivered: boolean }>;
+  messagingPush(input: PushInput): Promise<{ delivered: boolean }>;
   /** A typed line on an order's timeline (`orders.edit`, a declared kind). */
   timelineAdd(input: { orderId: string; kind: string; message: string; fields?: Record<string, string | number | boolean>; idempotencyKey?: string }): Promise<{ id: string }>;
   /** Holds an order for staff review (`orders.edit`): one per order and app. */
@@ -468,14 +469,14 @@ export class PluginBridgeHost implements PluginBridgeApi {
 
   // ── messaging ──────────────────────────────────────────────────────────
 
-  async messagingEmail(input: { customerId?: string; to?: string; subject: string; html: string; text?: string; marketing?: boolean; idempotencyKey?: string; translations?: Record<string, { subject: string; html: string; text?: string }> }): Promise<PluginMessageResult> {
+  async messagingEmail(input: EmailInput): Promise<PluginMessageResult> {
     return this.guard("messagingEmail", async () => {
       const { sendPluginEmail } = await import("./messaging");
       return withQueued(await sendPluginEmail(await this.messagingContext(), input));
     });
   }
 
-  async messagingSms(input: { customerId?: string; to?: string; text: string; marketing?: boolean; idempotencyKey?: string; translations?: Record<string, { text: string }> }): Promise<PluginMessageResult> {
+  async messagingSms(input: SmsInput): Promise<PluginMessageResult> {
     return this.guard("messagingSms", async () => {
       const { sendPluginSms } = await import("./messaging");
       return withQueued(await sendPluginSms(await this.messagingContext(), input));
@@ -489,10 +490,10 @@ export class PluginBridgeHost implements PluginBridgeApi {
     });
   }
 
-  async messagingPush(input: { customerId: string; title: string; body?: string; url?: string; tag?: string }): Promise<{ delivered: boolean }> {
+  async messagingPush(input: PushInput): Promise<{ delivered: boolean }> {
     return this.guard("messagingPush", async () => {
-      const { pushPluginCustomer } = await import("./messaging");
-      return pushPluginCustomer(await this.messagingContext(), input);
+      const { pushPluginBuyer } = await import("./messaging");
+      return pushPluginBuyer(await this.messagingContext(), input);
     });
   }
 

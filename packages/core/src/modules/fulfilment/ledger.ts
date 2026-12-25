@@ -1002,16 +1002,6 @@ const COURIER_HANDED_OVER_STATUSES = new Set<string>([
     ShipmentStatus.ON_HOLD,
 ]);
 
-/**
- * Shipment statuses at which the units are in the store while their order
- * goes on: the booking was cancelled, or this parcel came back (an order
- * whose last parcel came back is `returned`, and its stock follows the order).
- */
-const UNITS_IN_STORE_STATUSES = new Set<string>([
-    ShipmentStatus.CANCELLED,
-    ShipmentStatus.RETURNED,
-]);
-
 /** An order past these takes no units back from a courier's parcel here. */
 const ORDER_KEEPS_PARCEL_STATUSES = new Set<string>([
     OrderStatus.SHIPPED,
@@ -1024,8 +1014,10 @@ const ORDER_KEEPS_PARCEL_STATUSES = new Set<string>([
 /**
  * Keeps the ledger in step with a courier's parcel status (webhooks and
  * status refreshes). Call it with a handed-over status BEFORE moving the
- * order, so the delivered gate sees the lines; with a cancelled or returned
- * status AFTER the order went back to confirmed, so the units are unsent again.
+ * order, so the delivered gate sees the lines; with a returned one AFTER the
+ * order went back to confirmed, so the units are unsent again (an order whose
+ * last parcel came back is `returned`, and its stock follows the order). A
+ * cancelled parcel is `takeBackCancelledParcel`; `followParcel` calls them all.
  */
 export async function syncCourierFulfilmentFromShipment(
     db: Database,
@@ -1043,7 +1035,7 @@ export async function syncCourierFulfilmentFromShipment(
         const result = await recordCourierBookingFulfilment(db, shipment.orderId, shipment.id);
         return { recorded: result.recorded, voided: false };
     }
-    if (UNITS_IN_STORE_STATUSES.has(status)) {
+    if (status === ShipmentStatus.RETURNED) {
         for (let attempt = 1; ; attempt += 1) {
             const order = await db.select({ status: orders.status, version: orders.version })
                 .from(orders).where(eq(orders.id, shipment.orderId)).get();

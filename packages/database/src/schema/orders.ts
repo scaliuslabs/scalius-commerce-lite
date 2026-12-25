@@ -182,7 +182,7 @@ export const orders = sqliteTable("orders", {
     paymentTermsDays: integer("payment_terms_days"),
     /** When a deferred order's payment is due: placement + its terms. Null when not deferred. */
     paymentDueAt: integer("payment_due_at", { mode: "timestamp" }),
-    /** Valid: pending | partial | complete (see FulfillmentStatus enum) */
+    /** Valid: pending | partial | complete | refunded (see FulfillmentStatus enum) */
     fulfillmentStatus: text("fulfillment_status").notNull().default(FulfillmentStatus.PENDING),
     /** Valid: regular | preorder | backorder (see InventoryPool enum) */
     inventoryPool: text("inventory_pool").notNull().default(InventoryPool.REGULAR),

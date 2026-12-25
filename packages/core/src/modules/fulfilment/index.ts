@@ -7,6 +7,7 @@ export * from "./bulk";
 export * from "./delivery-outcomes";
 export * from "./registry";
 export * from "./ledger";
+export * from "./parcel-cancel";
 export * from "./pickup";
 export * from "./auto-fulfil";
 export * from "./hold-window";

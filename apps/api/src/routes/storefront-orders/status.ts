@@ -32,6 +32,7 @@ const getOrderStatusRoute = createRoute({
       content: { "application/json": { schema: successEnvelope(z.object({
         status: z.string(),
         orderId: z.string().optional(),
+        orderNumber: z.number().int().nullable().optional(),
         error: z.string().optional(),
         message: z.string().optional(),
       })) } },
@@ -65,6 +66,7 @@ app.openapi(getOrderStatusRoute, async (c) => {
       status: checkoutAttempts.status,
       orderId: checkoutAttempts.orderId,
       persistedOrderId: orders.id,
+      orderNumber: orders.orderNumber,
       orderStatus: sql<string | null>`${orders.status}`.as("order_status"),
       deletedAt: orders.deletedAt,
       paymentStatus: orders.paymentStatus,
@@ -91,7 +93,7 @@ app.openapi(getOrderStatusRoute, async (c) => {
     }
 
     if (attempt.deletedAt === null) {
-      return ok(c, { status: "completed", orderId: attempt.orderId });
+      return ok(c, { status: "completed", orderId: attempt.orderId, orderNumber: attempt.orderNumber });
     }
   } else if (attempt?.status === "failed") {
     const error = "Order creation failed. Please review your checkout and try again.";

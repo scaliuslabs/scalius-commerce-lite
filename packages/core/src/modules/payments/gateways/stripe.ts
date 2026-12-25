@@ -23,6 +23,9 @@ import {
   type PaymentGateway,
   type PaymentType,
 } from "./port";
+import { PROVIDER_TIMEOUT_MS } from "../../../integrations/provider-fetch";
+import { safeProviderText } from "../../../integrations/provider-text";
+import type { ServiceCheck } from "../../../integrations/service-check";
 import type { PaymentDispute, PaymentDisputeStatus } from "@scalius/shared/plugins/providers";
 
 /**
@@ -97,10 +100,42 @@ export interface StripeKeyCheck {
   message: string;
 }
 
+/** One read with one key: whether Stripe knows it. A key it knows without the right to this read is known. */
+async function askStripe(name: string, key: string, read: (stripe: Stripe) => Promise<unknown>): Promise<ServiceCheck> {
+  try {
+    await read(stripeClient(key));
+  } catch (error) {
+    const { errors } = Stripe;
+    if (error instanceof errors.StripeAuthenticationError) {
+      return { ok: false, // Stripe quotes the key it refused.
+        reason: `${name}: ${safeProviderText(error.message.split(key).join("…")) ?? "Stripe does not know this key."}` };
+    }
+    if (!(error instanceof errors.StripePermissionError || error instanceof errors.StripeInvalidRequestError)) {
+      return { ok: false, reason: "", timedOut: true };
+    }
+  }
+  return { ok: true, reason: "" };
+}
+
 /**
- * Asks Stripe whether it knows the saved secret key, by reading the account's
- * balance: nothing is charged or changed, and the amount is not returned.
+ * Whether Stripe takes payments with these keys, by two reads that change and
+ * charge nothing: the balance with the secret key, and a payment that does not
+ * exist with the publishable one (the read a card form makes). Stripe has no
+ * read for a webhook secret, so that one is only known by its form.
  */
+export async function askStripeAboutKeys(settings: Pick<StripeSettings, "secretKey" | "publishableKey" | "webhookSecret">): Promise<ServiceCheck> {
+  if (!settings.webhookSecret.startsWith("whsec_")) {
+    return { ok: false, reason: "Webhook secret: it starts with whsec_ (Stripe > Developers > Webhooks > your endpoint > Signing secret)." };
+  }
+  const once = { timeout: PROVIDER_TIMEOUT_MS, maxNetworkRetries: 0 };
+  const [secret, publishable] = await Promise.all([
+    askStripe("Secret key", settings.secretKey, (stripe) => stripe.balance.retrieve({}, once)),
+    askStripe("Publishable key", settings.publishableKey, (stripe) => stripe.paymentIntents.retrieve("pi_check", { client_secret: "pi_check_secret_check" }, once)),
+  ]);
+  return secret.ok ? publishable : secret;
+}
+
+/** What the saved keys are worth, for "check the Stripe keys": Stripe's answer in the merchant's words. */
 export async function checkStripeKeys(settings: Partial<StripeSettings> | null): Promise<StripeKeyCheck> {
   const readiness = getStripeCheckoutReadiness(settings);
   const environment = getStripeCredentialEnvironment(settings);
@@ -108,23 +143,22 @@ export async function checkStripeKeys(settings: Partial<StripeSettings> | null):
   if (!settings?.secretKey || !readiness.configured) {
     return { success: false, mode, message: readiness.blockedReason ?? "Save the Stripe keys first." };
   }
-  try {
-    await stripeClient(settings.secretKey).balance.retrieve();
-  } catch (error) {
-    if (error instanceof Stripe.errors.StripeAuthenticationError) {
-      return { success: false, mode, message: "Stripe does not know this secret key. Copy it again from Stripe > Developers > API keys." };
-    }
-    // A restricted key Stripe knows, without the right to read the balance.
-    if (!(error instanceof Stripe.errors.StripePermissionError)) {
-      return { success: false, mode, message: "Stripe did not answer, so the keys are not checked. Try again in a minute." };
-    }
+  const check = await askStripeAboutKeys(settings as StripeSettings);
+  if (!check.ok) {
+    return {
+      success: false,
+      mode,
+      message: check.timedOut
+        ? "Stripe did not answer, so the keys are not checked. Try again in a minute."
+        : `Stripe does not accept these keys. ${check.reason} Copy them again from Stripe > Developers.`,
+    };
   }
   return {
     success: true,
     mode,
     message: mode === "test"
-      ? "Stripe accepted the secret key, in test mode: no real money moves. Place an order with a Stripe test card to try checkout, then save the live keys."
-      : "Stripe accepted the secret key, in live mode: checkout charges real cards.",
+      ? "Stripe accepted the keys, in test mode: no real money moves. Place an order with a Stripe test card to try checkout, then save the live keys."
+      : "Stripe accepted the keys, in live mode: checkout charges real cards.",
   };
 }
 

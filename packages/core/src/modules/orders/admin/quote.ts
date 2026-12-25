@@ -91,6 +91,8 @@ interface AdminOrderKitLine { index: number; productId: string; variantId: strin
 type AdminOrderItemWithInventory<T extends AdminOrderSkuItem> = T & {
     variantId: string;
     inventoryTracked: boolean;
+    /** Units on every shelf less those held, as the read found them. */
+    freeUnits: number;
     productName: string;
     variantLabel: string | null;
     productImageMediaId: string | null;
@@ -117,6 +119,8 @@ type AdminOrderSkuIssueCode =
     /** A choice that needs the buyer's agreement was sent without the agreement's current revision. */
     | "confirmation_required"
     | "fulfilment_unavailable"
+    /** More units than the store has free. */
+    | "quantity_unavailable"
     /** The line's purchase option is not offered by any active app. */
     | "purchase_option_unavailable";
 
@@ -305,6 +309,12 @@ export interface ManualOrderQuoteOptions {
      * tax-exempt customer's order pays no tax); none: a guest.
      */
     taxCustomer?: TaxQuoteCustomer | null;
+    /**
+     * A quote refuses more units than are free, as the create will: nobody is
+     * asked for an order that cannot be placed. The create's own reservation
+     * decides; an amendment's units include those its order holds.
+     */
+    refusesShortStock?: boolean;
 }
 
 /** The customer an order is filed under, as tax sees them (one read, only for a named customer). */
@@ -600,6 +610,17 @@ export async function prepareManualOrderQuote(
         ...(item.bundle ? { properties: serializeOrderLineProperties([...readOrderLineProperties(lineProperties[index]!.properties), lineBundleProperty(item.bundle)]) } : {}),
         fulfillmentType: plan.lineTypes[index]!,
     }));
+    if (options.refusesShortStock) {
+        const asked = new Map<string, number>();
+        for (const item of trackedItems) asked.set(item.variantId, (asked.get(item.variantId) ?? 0) + item.quantity);
+        const short: AdminOrderSkuIssue[] = [];
+        trackedItems.forEach((item, index) => {
+            if (item.inventoryTracked && asked.get(item.variantId)! > item.freeUnits) {
+                addAdminOrderSkuIssue(short, item, index, "quantity_unavailable", item.freeUnits > 0 ? `Only ${item.freeUnits} available.` : "Out of stock.");
+            }
+        });
+        if (short.length > 0) throwAdminOrderSkuIssues(short);
+    }
     const outOfRange = trackedItems.findIndex((item) => !isLineAmountInRange(item.unitPriceMinor, item.quantity));
     if (outOfRange >= 0) {
         throw new ValidationError("That line comes to more than one order can hold. Lower its quantity.", {
@@ -710,7 +731,7 @@ export async function quoteManualOrder(
     data: QuoteManualOrderInput,
     options: Pick<ManualOrderQuoteOptions, "apps" | "appProviders"> = {},
 ): Promise<ManualOrderQuote> {
-    return (await prepareManualOrderQuote(db, data, undefined, undefined, { apps: options.apps, appProviders: options.appProviders })).quote;
+    return (await prepareManualOrderQuote(db, data, undefined, undefined, { apps: options.apps, appProviders: options.appProviders, refusesShortStock: true })).quote;
 }
 
 interface AdminOrderSkuIssue {
@@ -951,6 +972,8 @@ export async function resolveAdminOrderItemInventory<T extends AdminOrderSkuItem
             id: productVariants.id,
             productId: productVariants.productId,
             trackInventory: productVariants.trackInventory,
+            stock: productVariants.stock,
+            reservedStock: productVariants.reservedStock,
             imageId: productVariants.imageId,
             productName: products.name,
             productDiscountType: products.discountType,
@@ -1084,6 +1107,7 @@ export async function resolveAdminOrderItemInventory<T extends AdminOrderSkuItem
             ...item,
             variantId,
             inventoryTracked: sku.trackInventory,
+            freeUnits: sku.stock - sku.reservedStock,
             productName: sku.productName,
             variantLabel: sku.variantLabel,
             productImageMediaId: resolveSkuImageRepresentation(

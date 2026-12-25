@@ -35,6 +35,7 @@ import {
   assertNoActivePaymentSessionAttempt,
   assertNoRefundLocksOrder,
   assertNoActiveShipmentClaim,
+  checkoutPlacedLine,
   noActivePaymentSessionAttemptForOrderIdCondition,
   noRefundLocksOrderForIdCondition,
   noActiveShipmentClaimCondition,
@@ -607,7 +608,8 @@ async function attemptOrderStatusChange(
             version: newVersion,
             updatedAt: sql`unixepoch()`,
         }).where(casCondition) as SQLiteBatchItem);
-        if (unplaced) statements.push(abandonedCheckoutInsert(db, unplaced) as SQLiteBatchItem);
+        if (unplaced) statements.push(abandonedCheckoutInsert(db, unplaced, { byStaff: true }) as SQLiteBatchItem);
+        else if (currentStatus === OrderStatus.INCOMPLETE) statements.push(checkoutPlacedLine(db, orderId) as SQLiteBatchItem);
     }
     statements.push(...inventory.statements);
     if (isDeliveredOrCompleted) statements.push(manualDeliveryEvidenceUpdate(db, orderId));
@@ -730,7 +732,7 @@ async function assertNothingHandedOver(db: Database, orderId: string): Promise<v
     const count = (type: string) => byType.get(type) ?? 0;
     const units = (quantity: number) => (quantity === 1 ? "1 item is" : `${quantity} items are`);
     if (count("ship") > 0) {
-        throw new ValidationError(`${units(count("ship"))} with the courier. Mark ${count("ship") === 1 ? "it" : "them"} returned or delivered first.`);
+        throw new ValidationError(`${units(count("ship"))} with the courier. Cancel the booking with the courier if nobody has picked it up, or mark ${count("ship") === 1 ? "it" : "them"} returned or delivered first.`);
     }
     if (count("pickup") > 0) {
         throw new ValidationError(`${count("pickup") === 1 ? "1 item was" : `${count("pickup")} items were`} picked up. Take ${count("pickup") === 1 ? "it" : "them"} back as a return first.`);

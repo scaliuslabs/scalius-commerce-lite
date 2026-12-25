@@ -102,9 +102,11 @@ export function SegmentList() {
             <DropdownMenuItem onSelect={() => void navigate({ to: "/admin/customers", search: { segmentId: row.original.id } as never })}>
               {t("viewCustomers")}
             </DropdownMenuItem>
-            <DropdownMenuItem disabled={exporter.busy !== null} onSelect={() => void exporter.run(row.original.id)}>
-              {t("export")}
-            </DropdownMenuItem>
+            {exporter.allowed ? (
+              <DropdownMenuItem disabled={exporter.busy !== null} onSelect={() => void exporter.run(row.original.id)}>
+                {t("export")}
+              </DropdownMenuItem>
+            ) : null}
             {canEdit ? (
               <>
                 <DropdownMenuSeparator />
@@ -119,7 +121,7 @@ export function SegmentList() {
     },
     // `exporter.busy` re-renders the menus; `t` follows the language.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  ], [canEdit, exporter.busy, t]);
+  ], [canEdit, exporter.allowed, exporter.busy, t]);
   const page = { ...pagination, pageIndex };
   const table = useTable({
     data: filtered.slice(pageIndex * page.pageSize, (pageIndex + 1) * page.pageSize),

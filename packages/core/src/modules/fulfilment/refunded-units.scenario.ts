@@ -2,13 +2,13 @@
 // (refunded-units.d1.test.ts) and PostgreSQL (refunded-units.postgres-native.test.ts).
 // The orders are sent, booked, refunded, taken back, returned and cancelled by
 // the services the dashboard, bulk actions and apps call.
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { expect } from "vitest";
 import type { Database } from "@scalius/database/client";
 import { deliveryShipments, orderFulfillments, orderItems, orderRefundLines, orderRefunds, orderReturnLines, orderReturns, orders, productVariants } from "@scalius/database/schema";
 import { AppError } from "@scalius/core/errors";
 import { ProviderError } from "@scalius/shared/plugins/providers";
-import { readParcel } from "../delivery";
+import { applyCourierReport, readParcel, type Courier } from "../delivery";
 import { createCourierProviders } from "../delivery/couriers/registry";
 import { getDeliveryProviderReadinessSummary } from "../delivery/provider-readiness";
 import { seedOrderReservationSql } from "../inventory/testing";
@@ -19,6 +19,7 @@ import { processRefund } from "../payments/refund-service";
 import { bulkFulfillOrders, bulkShipOrders } from "./bulk";
 import { markOrderDelivered } from "./delivery-outcomes";
 import { recordOrderFulfilment, voidOrderFulfilment } from "./ledger";
+import { cancelCourierParcel, followParcel } from "./parcel-cancel";
 
 const STAFF = { type: "admin" as const, id: null };
 const COURIER = "acme.parcel:parcel";
@@ -57,6 +58,8 @@ const key = (what: string) => `${what}-${crypto.randomUUID()}`;
 /** What the courier was told to carry. */
 const booked: Array<number | null> = [];
 export const gateway = createFakeGateway();
+/** What the courier answers when it is asked to cancel; a test sets another. */
+export const courier: { cancel: NonNullable<Courier["cancelShipment"]> } = { cancel: async () => ({ outcome: "cancelled" }) };
 const couriers = createCourierProviders([{
   id: COURIER, label: "Parcel", countries: ["BD"], bookingOptions: [],
   setup: async (provider) => ({ settings: {}, readiness: getDeliveryProviderReadinessSummary({ type: provider.type, activationBlockers: [], isActive: provider.isActive }) }),
@@ -65,6 +68,7 @@ const couriers = createCourierProviders([{
     return { externalId: key("X"), trackingId: key("T"), status: "pending" as const, rawStatus: "Pending", chargeMinor: null, label: null };
   },
   trackShipment: async () => ({ status: "in_transit", rawStatus: "In transit", updatedAt: "2026-01-01T00:00:00.000Z" }),
+  cancelShipment: (input, call) => courier.cancel(input, call),
   testConnection: async () => ({ ok: true, message: "" }),
 }]);
 
@@ -84,6 +88,19 @@ export const send = (db: Database, id: string, units?: Units) => recordOrderFulf
 }, STAFF);
 const sendInBulk = async (db: Database, id: string) => (await bulkFulfillOrders(db, [id], {}))[0]!;
 const book = async (db: Database, id: string) => (await bulkShipOrders(db, [id], "prov_1", {}, undefined, couriers))[0]!;
+/** Books what is left, and answers the parcel. */
+export async function bookParcel(db: Database, id: string): Promise<string> {
+  expect(await book(db, id)).toMatchObject({ success: true });
+  return (await db.select({ id: deliveryShipments.id }).from(deliveryShipments).where(and(eq(deliveryShipments.orderId, id), eq(deliveryShipments.status, "pending"))).get())!.id;
+}
+/** Staff press Cancel booking. */
+export const cancelBooking = (db: Database, id: string, shipmentId: string) => cancelCourierParcel(db, { orderId: id, shipmentId, actorId: null, couriers });
+/** The courier's push, applied as its webhook applies it. */
+export async function push(db: Database, shipmentId: string, status: "cancelled" | "picked_up" | "delivered" | "in_transit", rawStatus: string = status) {
+  const applied = await applyCourierReport(db, shipmentId, { status, rawStatus });
+  if (applied.outcome === "applied") await followParcel(db, shipmentId, status);
+  return applied.outcome;
+}
 
 /** The whole of an order as its own rows say it. */
 export async function readOrder(db: Database, id: string) {
@@ -173,6 +190,51 @@ export async function assertRacesNeverSendARefundedUnit(db: Database, open: (sql
     if (kurta!.left > 0) await send(db, id);
   }
   return seen;
+}
+
+/** A booked parcel is cancelled by staff and by the courier's own push, whoever is first, after some of its units were refunded: they are back once, and only the paid ones go again. */
+export async function assertCancelledBookingComesBackOnce(db: Database, open: (sql: string) => Promise<unknown>) {
+  let onHand = 0;
+  for (const [index, [first, second]] of [[cancelBooking, push], [push, cancelBooking]].entries()) {
+    for (const refunded of [0, 1, 2]) {
+      const id = `cancel_${index}_${refunded}`;
+      await open(refundedUnitsOrder(id, { kurta: 2 }));
+      const parcel = await bookParcel(db, id);
+      if (refunded) await refund(db, id, { kurta: refunded });
+      const ask = (way: typeof cancelBooking | typeof push | undefined) => way === push ? push(db, parcel, "cancelled") : cancelBooking(db, id, parcel);
+      await ask(first);
+      const back = await readOrder(db, id);
+      expect(back, id).toMatchObject({ status: "confirmed", lines: { kurta: { sent: 0, left: 2 - refunded } }, shelf: { kurta: { onHand, reserved: 2 - refunded } } });
+      await Promise.resolve(ask(second)).catch((error: unknown) => { if (!(error instanceof AppError)) throw error; });
+      expect(await readOrder(db, id), id).toEqual(back);
+      if (refunded === 2) continue;
+      await send(db, id);
+      onHand -= 2 - refunded;
+      // The refunded unit stays for good, whatever was sent since.
+      expect(await readOrder(db, id), id).toMatchObject({ status: "shipped", badge: "complete", lines: { kurta: { sent: 2 - refunded, left: 0 } }, shelf: { kurta: { onHand, reserved: 0 } } });
+    }
+  }
+}
+
+/** Staff press and the courier picks up at the same moment: either the units are back and the parcel is cancelled, or neither. */
+export async function assertCancelRacesPickup(db: Database, open: (sql: string) => Promise<unknown>, rounds: number) {
+  for (let round = 0; round < rounds; round += 1) {
+    const id = `pickup_${round}`;
+    await open(refundedUnitsOrder(id, { kurta: 1 }));
+    const parcel = await bookParcel(db, id);
+    courier.cancel = async () => {
+      if (round % 3) await new Promise((resolve) => setTimeout(resolve, round % 3 * 4));
+      return { outcome: "cancelled" };
+    };
+    const moved = applyCourierReport(db, parcel, { status: "picked_up", rawStatus: "picked_up" });
+    const pressed = cancelBooking(db, id, parcel).then((answer) => answer.outcome, (error: unknown) => { if (error instanceof AppError) return "refused before asking"; throw error; });
+    await moved;
+    const outcome = await pressed;
+    const order = await readOrder(db, id);
+    if (outcome === "cancelled") expect(order, id).toMatchObject({ status: "confirmed", lines: { kurta: { sent: 0 } } });
+    else expect(order, `${id} ${outcome}`).toMatchObject({ status: "shipped", lines: { kurta: { sent: 1 } } });
+  }
+  courier.cancel = async () => ({ outcome: "cancelled" });
 }
 
 /**
@@ -302,6 +364,17 @@ export async function assertRefundedUnitsWalk(db: Database, open: (sql: string) 
             .where(eq(orderFulfillments.orderId, id)).orderBy(orderFulfillments.id).all();
           if (parcel.length === 0) return "skip";
           return (await voidOrderFulfilment(db, id, parcel[random(parcel.length)]!.id)).replayed ? "skip" : "taken back";
+        },
+        /** Asked by staff, said by the courier, or both, whoever is first. */
+        async cancelBooking() {
+          const parcels = await db.select({ id: deliveryShipments.id }).from(deliveryShipments)
+            .where(and(eq(deliveryShipments.orderId, id), eq(deliveryShipments.status, "pending"))).orderBy(deliveryShipments.id).all();
+          if (parcels.length === 0 || !["confirmed", "shipped"].includes(now.status)) return "skip";
+          const parcel = parcels[random(parcels.length)]!.id;
+          const ways = [[cancelBooking], [push], [cancelBooking, push], [push, cancelBooking]][random(4)]!;
+          await (ways[0] === push ? push(db, parcel, "cancelled") : cancelBooking(db, id, parcel));
+          if (ways[1]) await (ways[1] === push ? push(db, parcel, "cancelled") : cancelBooking(db, id, parcel).catch((error: unknown) => { if (!(error instanceof AppError)) throw error; }));
+          return ways.map((way) => way.name).join(", then ");
         },
         deliver: () => markOrderDelivered(db, id),
         async sendBack() {

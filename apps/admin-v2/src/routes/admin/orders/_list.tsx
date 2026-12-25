@@ -54,7 +54,7 @@ function OrdersFrame() {
         title={tab === "abandoned" ? t("abandonedTitle") : to("orders")}
         actions={nothingYet ? undefined : (
           <>
-            {search ? (
+            {search && orderActions.canExportOrders ? (
               <Button variant="outline" onClick={() => setExportOpen(true)}>
                 <Download className="h-4 w-4" />
                 {t("export")}
