@@ -167,6 +167,8 @@ function noteText(code: SummaryNoteCode, field: string | null, count?: number): 
     case "step_reference": return "Some values come from earlier steps and are not known yet";
     case "refund_all": return "This is everything the customer has paid on the order and not been refunded";
     case "refund_part": return "This is part of what the customer has paid on the order";
+    case "units_still_sent": return "This is less than what the customer paid for the items it names: they are still sent";
+    case "units_kept_back": return "The items it names that are not sent yet stay in the store";
     case "no_amount": return "The request names no amount of money, so this page cannot say how much it comes to";
     case "contact_opens": return "Whoever has the new phone or email may be able to sign in with a code and see this as their own";
     case "whole_balance": return "This takes the whole balance the order owes when it runs";
@@ -281,7 +283,7 @@ function stepRows(step: ConfirmStep, currencies: SummaryCurrencies): SummaryRow[
   }
 
   // The records its late names meant, and each price beside the price now.
-  for (const late of step.lateRows ?? []) rows.push({ ...late, operationId });
+  for (const late of step.lateRows ?? []) rows.push(late.kind === "note" && late.code ? noteRow(operationId, late.code) : { ...late, operationId });
   // An order names products, not prices: each unit's price now (one set by hand stands above), then the total. A
   // buyer checkout names its quote; an order staff would place carries its total itself, shown with its own fields.
   if (step.orderPrice) {

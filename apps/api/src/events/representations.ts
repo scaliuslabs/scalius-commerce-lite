@@ -1012,6 +1012,7 @@ async function readRefundRepresentations(db: Database, where: { id: string } | {
     currency: row.currency,
     amountMinor: row.amountMinor,
     settlement: row.settlement,
+    priceReduction: row.priceReduction,
     lines: (lines.get(row.id) ?? []).slice(0, MAX_LINES).map(({ refundId: _refundId, ...line }) => ({ ...line, variantId: line.variantId ?? null })),
     paymentIds: (payments.get(row.id) ?? []).map((payment) => payment.paymentId),
     createdAt: isoRequired(row.createdAt),

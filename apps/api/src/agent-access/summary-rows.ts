@@ -15,7 +15,7 @@ export const SUMMARY_VALUE_TYPES = ["enum", "text", "number", "boolean", "id", "
 export type SummaryValueType = (typeof SUMMARY_VALUE_TYPES)[number];
 
 /** What a note says; the page words it by its code, never by its text. */
-export const SUMMARY_NOTE_CODES = ["money_field", "step_reference", "body_not_shown", "refund_all", "refund_part", "whole_balance", "no_amount", "contact_opens"] as const;
+export const SUMMARY_NOTE_CODES = ["money_field", "step_reference", "body_not_shown", "refund_all", "refund_part", "whole_balance", "no_amount", "contact_opens", "units_still_sent", "units_kept_back"] as const;
 export type SummaryNoteCode = (typeof SUMMARY_NOTE_CODES)[number];
 
 /**

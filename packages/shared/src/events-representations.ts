@@ -538,6 +538,8 @@ export const refundRepresentationSchema = z.object({
   amountMinor: minor,
   /** `original` (back to the payments) or `store_credit` (one new gift card). */
   settlement: z.enum(REFUND_SETTLEMENTS),
+  /** True when it gave less than its units cost the buyer: it lowered their price, and those not sent yet are still sent. Otherwise its units are off the order. */
+  priceReduction: z.boolean().optional(),
   lines: z.array(z.object({ orderItemId: id, variantId: id.nullable(), quantity: z.number().int() })),
   paymentIds: z.array(id),
   createdAt: iso,

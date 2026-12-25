@@ -38,6 +38,7 @@ import {
   refundableLines,
   suggestedRefundAmount,
   unitsLeftToRefund,
+  unsentAfterRefund,
 } from "./refund-lines";
 import type { Order } from "./types";
 import type { OrderPaymentsPayload } from "~/lib/api-query-options/orders";
@@ -167,6 +168,7 @@ export default function RefundDialog({ order, open, onOpenChange, paid: ownPaid,
   const manualConfirmed = manual && confirmedManualMinor === manualMinor;
   const manualAmount = money(manualMinor / 10 ** decimalPlaces);
   const cancelsOrder = valid && toMinor(value, decimalPlaces) >= toMinor(paid, decimalPlaces) && fullRefundCancelsOrder(order);
+  const unsent = valid ? unsentAfterRefund(order, lineQuantities, toMinor(value, decimalPlaces), toMinor(ownPaid, decimalPlaces)) : null;
   const asksPurpose = !namesLines && asksWhatRefundIsFor(order, amount);
   const problem = (): string | null => (valid ? null : t("refund.amountInvalid", { amount: money(limit) }));
   // The confirm button echoes the live amount, e.g. "Record ৳500 cash refund", only while it is valid.
@@ -329,6 +331,9 @@ export default function RefundDialog({ order, open, onOpenChange, paid: ownPaid,
                 })}
               </ul>
               <p className="text-body text-muted-foreground">{t("refund.linesHelp")}</p>
+              <p role="status" className="text-body font-medium empty:hidden">
+                {unsent?.unsent === "still_sent" ? t("refund.stillSent", { cost: money(unsent.costMinor / 10 ** decimalPlaces) }) : unsent?.unsent === "kept_back" && !cancelsOrder ? t("refund.keptBack") : null}
+              </p>
               {asksPurpose ? (
                 <ChoiceField
                   id="refundGoodwill"

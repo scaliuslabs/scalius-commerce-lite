@@ -16,7 +16,7 @@ import {
     orderEvents,
 } from "@scalius/database/schema";
 import { listOrderDiscountLines } from "../../promotions";
-import { beyondTotalMinorSql, type OrderAppFactRow, refundedUnitsSql, resolveOrderAppFacts, returnOwedUnitsSql, selectOrderAppFactRows, STOCK_HELD_REASONS, type StockHeldReason, unitsLeftSql } from "../../order-kernel";
+import { backToRefundSql, beyondTotalMinorSql, loweredForLineMinorSql, type OrderAppFactRow, refundedUnitsSql, resolveOrderAppFacts, returnOwedUnitsSql, selectOrderAppFactRows, STOCK_HELD_REASONS, type StockHeldReason, unitsLeftSql } from "../../order-kernel";
 import { qualifiedColumn } from "../../../utils/qualified-column";
 import { listOrderHolds } from "../holds";
 import { sql, desc, eq, type SQL } from "drizzle-orm";
@@ -162,7 +162,9 @@ async function getOrderDetailsOnce(
                 propertiesPriceMinor: orderItems.propertiesPriceMinor,
                 baseUnitPriceMinor: orderItems.baseUnitPriceMinor,
                 refundedQuantity: refundedUnitsSql(qualifiedColumn(orderItems.id)),
-                returnOwedQuantity: returnOwedUnitsSql(qualifiedColumn(orderItems.id)),
+                returnOwedQuantity: returnOwedUnitsSql(),
+                backToRefundQuantity: backToRefundSql(),
+                loweredMinor: loweredForLineMinorSql(qualifiedColumn(orderItems.id)),
                 fulfillableQuantity: unitsLeftSql(),
             })
             .from(orderItems)
@@ -305,6 +307,8 @@ async function getOrderDetailsOnce(
         taxAmountMinor: item.taxAmountMinor,
         refundedQuantity: item.refundedQuantity,
         returnOwedQuantity: item.returnOwedQuantity,
+        backToRefundQuantity: item.backToRefundQuantity,
+        loweredMinor: item.loweredMinor,
         fulfillableQuantity: item.fulfillableQuantity,
         ...presentOrderLineFulfilment(item, order.currencyDecimalPlaces),
     }));

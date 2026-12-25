@@ -520,9 +520,11 @@ export const orderItemSchema = z.object({
   discountAmountMinor: z.number().int().nullable(),
   taxableAmountMinor: z.number().int().nullable(),
   taxAmountMinor: z.number().int(),
-  /** Units that refunds which did not fail already name. */
+  /** Units refunds took off the order: named by one that did not fail and gave back what they cost the buyer. */
   refundedQuantity: z.number().int().optional(),
-  returnOwedQuantity: z.number().int().optional().openapi({ description: "Returned units no refund names yet." }),
+  returnOwedQuantity: z.number().int().optional().openapi({ description: "Returned units whose money is owed." }),
+  backToRefundQuantity: z.number().int().optional().openapi({ description: "Units back, or asked back in an open return, that no refund was for yet." }),
+  loweredMinor: z.number().int().optional().openapi({ description: "What price reductions took off its units still on the order." }),
   fulfillableQuantity: z.number().int().openapi({ description: "Units left to hand over: ordered, less handed over, less those a refund gave the money back for." }),
 });
 

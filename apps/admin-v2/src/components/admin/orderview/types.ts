@@ -34,9 +34,13 @@ export interface OrderItem {
   discountAmountMinor?: number | null;
   taxableAmountMinor?: number | null;
   taxAmountMinor?: number | null;
-  /** Units refunds already name, and units back that none names yet. */
+  /** Units refunds took off the order, and units back whose money is owed. */
   refundedQuantity?: number;
   returnOwedQuantity?: number;
+  /** Units back, or asked back, that no refund was for. */
+  backToRefundQuantity?: number;
+  /** What price reductions took off its units still on the order. */
+  loweredMinor?: number;
   /** Units left to hand over: never one whose money went back. */
   fulfillableQuantity: number;
   /**

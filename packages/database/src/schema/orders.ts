@@ -1181,6 +1181,8 @@ export const orderRefunds = sqliteTable("order_refunds", {
     settlement: text("settlement", { enum: ["original", "store_credit"] }).notNull().default("original"),
     /** Money for no item, said so: it settles nothing the store owes for returned goods. */
     goodwill: integer("goodwill", { mode: "boolean" }).notNull().default(false),
+    /** It names units and gave less than they cost the buyer: they are still sent, and may be named again. */
+    priceReduction: integer("price_reduction", { mode: "boolean" }).notNull().default(false),
     /** The order may still owe money back after this refund: a candidate for Money to return. */
     owesRest: integer("owes_rest", { mode: "boolean" }).notNull().default(false),
     createdAt: integer("created_at").notNull().default(UNIX_NOW),
@@ -1199,7 +1201,7 @@ export const orderRefunds = sqliteTable("order_refunds", {
     // order_refund_lines_bounds_insert, order_refund_lines_update_blocked.
 ]);
 
-/** The order lines a refund is for: append-only, at most each line's quantity across live refunds. */
+/** The order lines a refund is for: append-only, at most each line's quantity across live refunds that gave the units' price back. */
 export const orderRefundLines = sqliteTable("order_refund_lines", {
     id: text("id").primaryKey(),
     refundId: text("refund_id")
@@ -1212,8 +1214,10 @@ export const orderRefundLines = sqliteTable("order_refund_lines", {
         .notNull()
         .references(() => orderItems.id, { onDelete: "restrict" }),
     quantity: integer("quantity").notNull(),
-    /** Of them, units that had not left the store when the refund was made: they never settle goods that come back. */
-    unsentQuantity: integer("unsent_quantity").notNull().default(0),
+    /** Of them, units that were back, or asked back in an open return, when the refund was made: it was for those. */
+    backQuantity: integer("back_quantity").notNull().default(0),
+    /** What it took off the price of the line's units still on the order: a price reduction's share; below zero, the reductions that units it took off the order had. */
+    loweredMinor: integer("lowered_minor").notNull().default(0),
     createdAt: integer("created_at").notNull().default(UNIX_NOW),
 }, (table) => [
     uniqueIndex("order_refund_lines_refund_item_unique").on(table.refundId, table.orderItemId),
