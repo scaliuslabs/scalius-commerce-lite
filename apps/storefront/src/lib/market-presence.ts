@@ -24,6 +24,7 @@ import {
   isCrawlerUserAgent,
   isMarketSubfolder,
   isPresenceServedPath,
+  isStorefrontPagePath,
   isTopLevelNavigation,
   presenceHref,
   presenceOfPath,
@@ -32,6 +33,7 @@ import {
   stripPresencePath,
   type MarketMatrix,
 } from "@scalius/shared/markets";
+import { PRIVATE_NO_STORE_CACHE_CONTROL } from "./cache-policy";
 import { canonicalRedirect } from "./canonical-redirect";
 
 /** The presence of a render request. Only the gateway sets it; an inbound copy is dropped. */
@@ -81,6 +83,24 @@ export function presenceRenderTarget(request: Request): { presence: string; rend
   const render = new Request(url.toString(), request);
   render.headers.set(PRESENCE_HEADER, presence);
   return { presence, render };
+}
+
+/** Marks a redirect out of a presence no active market holds; only `localizePresenceResponse` reads it. */
+const PRESENCE_GONE_HEADER = "X-Scalius-Presence-Gone";
+
+/**
+ * What a presence no active market holds answers: a market the merchant
+ * paused, deleted or moved leaves its links in mails, ads and open tabs, so a
+ * page's address leads to the same page at the root (302: the market may come
+ * back). Anything else (a form post, a sitemap, a feed) is a 404.
+ */
+export function gonePresenceResponse(method: string, logical: URL): Response {
+  const headers = { "Cache-Control": PRIVATE_NO_STORE_CACHE_CONTROL };
+  if ((method !== "GET" && method !== "HEAD") || !isStorefrontPagePath(logical.pathname)) return new Response(null, { status: 404, headers });
+  return new Response(null, {
+    status: 302,
+    headers: { ...headers, Location: `${logical.pathname}${logical.search}`, [PRESENCE_GONE_HEADER]: "1" },
+  });
 }
 
 /** The minimum of the Workers HTMLRewriter this module uses. */
@@ -133,6 +153,12 @@ export function localizePresenceResponse(
 ): Response {
   const headers = new Headers(response.headers);
   const location = headers.get("Location");
+  if (location && headers.has(PRESENCE_GONE_HEADER)) {
+    headers.delete(PRESENCE_GONE_HEADER);
+    // On this origin even when the path starts with "//".
+    headers.set("Location", `${origin}${location}`);
+    return new Response(null, { status: response.status, headers });
+  }
   if (location) headers.set("Location", presenceHref(presence, location, origin));
   const link = headers.get("Link");
   if (link) {
