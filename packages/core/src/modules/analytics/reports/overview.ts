@@ -243,15 +243,17 @@ function selectFrom<const F extends readonly string[]>(ctx: AnalyticsContext, fi
  */
 const ADDRESS_ZONE = (() => {
   // The key's four parts, between bars.
-  const rest = (text: string) => `substr(${text}, instr(${text}, '|') + 1)`;
-  const head = (text: string) => `substr(${text}, 1, instr(${text}, '|') - 1)`;
+  // PostgreSQL's substr takes an int and refuses a length below zero: a part without its bar ends where the text does.
+  const bar = (text: string) => `cast(instr(${text} || '|', '|') as int)`;
+  const rest = (text: string) => `substr(${text}, ${bar(text)} + 1)`;
+  const head = (text: string) => `substr(${text}, 1, ${bar(text)} - 1)`;
   const second = rest("px.key2");
   const third = rest(second);
   const zoneOf = (place: string) => `(select zl.zone_id from delivery_zone_locations zl where ${head("px.key2")} = 'BD' and zl.location_id = ${place})`;
   return sql.raw(`coalesce(${[head(second), head(third), rest(third)].map(zoneOf).join(", ")},
     (select zr.zone_id from delivery_zone_regions zr where zr.country_code = ${head("px.key2")}
         and case when zr.postal_prefix = '' and zr.admin_area = '' then 1 = 1 when zr.country_code = 'BD' then 1 = 0
-          when zr.postal_prefix <> '' then substr(${head(second)}, 1, length(zr.postal_prefix)) = zr.postal_prefix
+          when zr.postal_prefix <> '' then substr(${head(second)}, 1, cast(length(zr.postal_prefix) as int)) = zr.postal_prefix
           else upper(zr.admin_area) = upper(${head(third)}) end
       order by length(zr.postal_prefix) desc, length(zr.admin_area) desc limit 1))`);
 })();
