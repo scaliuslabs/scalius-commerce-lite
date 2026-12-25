@@ -197,6 +197,13 @@ let isApplyingCartSnapshot = false;
 let cartTaxQuoteSequence = 0;
 /** The latest quote answered or is on its way: a cart check that changes nothing it priced leaves it alone. */
 let quoteStands = false;
+/** Stops the quote on its way when the cart asks again. */
+let cartQuoteAbort: AbortController | null = null;
+/** The lines the last total was asked for, and how often they changed since a total was shown. */
+let askedLines: string | null = null;
+let changesSinceTotal = 0;
+/** A cart being changed is quoted once it rests this long: taps on plus are one quote, not one each. */
+const QUOTE_REST_MS = 300;
 let cartTotalsInFlight: Promise<void> = Promise.resolve();
 /**
  * The cart lines a refused quote already sent back to the availability check.
@@ -326,6 +333,9 @@ function resetCartRuntimeListeners(): AbortSignal {
   const hadPendingDiscountValidation = pendingDiscountValidation !== null;
   cartTaxQuoteSequence += 1;
   quoteStands = false;
+  cartQuoteAbort?.abort();
+  askedLines = null;
+  changesSinceTotal = 0;
   discountValidationSequence += 1;
   pendingDiscountValidation = null;
   latestDiscountFacts = null;
@@ -1588,6 +1598,11 @@ async function cartTotalsSettled(): Promise<void> {
 async function refreshTotals() {
   const quoteSequence = ++cartTaxQuoteSequence;
   quoteStands = false;
+  cartQuoteAbort?.abort();
+  const { signal } = cartQuoteAbort = new AbortController();
+  const lines = pricedLines();
+  if (askedLines !== null && lines !== askedLines) changesSinceTotal += 1;
+  askedLines = lines;
   const { items: cartItems, discountCodes } = cartStore.get();
   // The estimate counts only what can be bought now (the quote refuses the rest):
   // the drawer's subtotal is the same `cartEstimate`.
@@ -1658,6 +1673,7 @@ async function refreshTotals() {
     }
     elements.taxRow?.classList.add("hidden");
     showTotal(elements, Math.max(0, totalAmount + shippingFee - discount));
+    changesSinceTotal = 0;
     // No quote, so no buyer's methods: the cart page keeps its payment step.
     window.dispatchEvent(new CustomEvent("cart-quote-payment-methods", { detail: null }));
     if (elements.totalLabel) elements.totalLabel.textContent = activeCheckoutCopy().estimatedTotalText;
@@ -1671,14 +1687,17 @@ async function refreshTotals() {
     return;
   }
 
-  // The last total and its tax stay until the new ones are here; only a first total says it is being worked out.
+  // The last total and its tax stay until the new ones are here; a first total, and one more than a change behind the cart, says it is being worked out.
   quoteStands = true;
   totalEl.setAttribute("aria-busy", "true");
-  if (!/\p{Nd}/u.test(totalEl.textContent ?? "")) totalEl.textContent = activeCheckoutCopy().calculatingText;
+  if (changesSinceTotal > 1 || !/\p{Nd}/u.test(totalEl.textContent ?? "")) totalEl.textContent = activeCheckoutCopy().calculatingText;
   try {
+    if (changesSinceTotal > 0) await new Promise((resolve) => setTimeout(resolve, QUOTE_REST_MS));
+    if (signal.aborted) return;
     const { fetchAuthoritativeTaxQuote } = await loadTaxQuoteClient();
-    const quote = await fetchAuthoritativeTaxQuote(quoteInput, fetch, QUOTE_RETRY_DELAYS_MS);
+    const quote = await fetchAuthoritativeTaxQuote(quoteInput, fetch, QUOTE_RETRY_DELAYS_MS, signal);
     if (quoteSequence !== cartTaxQuoteSequence) return;
+    changesSinceTotal = 0;
     if (expectedQuoteFingerprintInput) {
       expectedQuoteFingerprintInput.value = quote.quoteFingerprint;
     }
