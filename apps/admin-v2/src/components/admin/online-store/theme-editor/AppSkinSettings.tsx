@@ -1,11 +1,12 @@
 /**
- * Which design the store draws for a part: the theme's own, or an installed
+ * Which design the store draws for a part: the store's own, or an installed
  * app's skin of it. A unit (header, footer, product card, product page,
  * product listing) keeps its choice in `apps.skins.<unit>`; a core section
  * (a delivery and trust strip, a banner) on its placement, `section.skin`.
  *
  * With an app's design chosen, its settings come first. For a unit the
- * theme's own settings fold below as what the store shows while the app is
+ * store's own settings fold below: some still count under a skin
+ * (packages/plugin-sdk/docs/theme-template.md), all of them while the app is
  * off or cannot draw. A section's own settings stay open below: the app's
  * design draws the same content (its words, items and links), only styled
  * its way. Where no app offers a design for the part, its settings show
@@ -39,7 +40,7 @@ export type SkinSettingsPlace = "alone" | "below" | "fallback";
 
 type UpdateSkin = (update: (current: StorefrontSkinRef | null) => StorefrontSkinRef | null) => void;
 
-/** The built-in settings as the store's fallback, folded until opened. */
+/** The store's own settings under an app's design, folded until opened. */
 function Fallback({ children }: { children: ReactNode }) {
   const t = useMessages(themeEditorFull);
   const id = useId();
@@ -68,7 +69,7 @@ function Fallback({ children }: { children: ReactNode }) {
   );
 }
 
-/** The choice between the theme's design and the apps' designs of one part, with the chosen app's settings. */
+/** The choice between the store's design and the apps' designs of one part, with the chosen app's settings. */
 function SkinPicker({ target, offered, chosen, update, media, idPrefix, choiceLabel, builtInLabel, children, keepBelow, chosenNote }: {
   /** The skin target: a unit or `section:<type>`. */
   target: string;
@@ -184,14 +185,14 @@ export function AppSkinSettings({ unit, theme, apps, media, setDraft, children }
 const sectionSkinFieldPrefix = (sectionId: string) => `theme-section-skin-${sectionId}`;
 
 /**
- * A core section's design: the theme's own, or an app's skin of the section
+ * A core section's design: the store's own, or an app's skin of the section
  * type (`section:<type>`), with the section's own settings below either way.
  */
 export function SectionSkinSettings({ section, apps, media, onChange, children }: {
   section: StorefrontPlatformSection;
   apps: readonly ThemeApp[];
   media: MediaPreviews;
-  /** Applies the section's new skin (null: the theme's own design). */
+  /** Applies the section's new skin (null: the store's own design). */
   onChange: (update: (current: StorefrontSkinRef | null) => StorefrontSkinRef | null) => void;
   children: ReactNode;
 }) {
