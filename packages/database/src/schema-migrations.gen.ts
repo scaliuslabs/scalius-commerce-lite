@@ -199,4 +199,5 @@ export const SCHEMA_MIGRATIONS = [
   { version: 246, name: "0246_tax_rate_decimals", sourceSha256: "51b69c8425d06d46cebf8cb9bf73acabc86db37276774078e499f18779aa1932" },
   { version: 247, name: "0247_gift_card_refund_sales", sourceSha256: "7965b61052aabb7dad53bfb68e7db6f45bc7c1015e39c324c4b2f4924d6f27d5" },
   { version: 248, name: "0248_promotion_usage", sourceSha256: "9bc1b96e88dfee0824da8a355946a060cf1c160920782f21362f05d0d343e7f6" },
+  { version: 249, name: "0249_tax_reverses_the_sale", sourceSha256: "7ca12d446dbbb94ed10a60c71a11bdc4f3b85487bed4a458b61c7ff7b16c6b05" },
 ] as const;
