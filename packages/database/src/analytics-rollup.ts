@@ -450,7 +450,7 @@ export function generateAnalyticsRollupTriggers(): AnalyticsRollupTrigger[] {
     trigger("analytics_orders_insert", "INSERT", "orders", upsertOrder),
     trigger("analytics_orders_update", `UPDATE OF ${orderColumns.join(", ")}`, "orders", upsertOrder, changed(orderColumns)),
     // A payment or a sealed day's order edited changes no fact until money was given back.
-    trigger("analytics_orders_money", "UPDATE OF total_amount_minor, balance_due_minor, paid_amount_minor, disputed_minor, payment_status", "orders",
+    trigger("analytics_orders_money", "UPDATE OF total_amount_minor, balance_due_minor, paid_amount_minor, disputed_minor", "orders",
       `UPDATE analytics_order_facts SET given_sum = ${orderMoneyBackSql("NEW")} WHERE order_id = NEW.id`,
       `${orderMoneyBackSql("OLD")} <> ${orderMoneyBackSql("NEW")}`),
     trigger("analytics_orders_reconvert", `UPDATE OF ${fxColumns.join(", ")}`, "orders", reconvert, changed(fxColumns)),

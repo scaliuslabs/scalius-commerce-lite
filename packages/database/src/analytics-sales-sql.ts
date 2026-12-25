@@ -92,12 +92,12 @@ export function lineKeptTaxSql(tax: string, quantity: string, returned: string):
  * order row alone says it, for whatever the money was for: a refund and a
  * bank's withdrawal are given back; the return of a payment that came twice is
  * not (the store still holds the total), nor is one the buyer owes again (a
- * part-paid invoice). Only an order whose payment status or dispute says money
- * left it: a row from before balances were kept has none, and gave nothing back.
+ * part-paid invoice). Every row holds its balance (`deriveOrderPaymentState`;
+ * migration 0239 filled the ones placed before it was kept).
  */
 export function orderMoneyBackSql(o: string): string {
   const lacks = `(${o}.total_amount_minor - ${o}.balance_due_minor - ${o}.paid_amount_minor + ${o}.disputed_minor)`;
-  return `(case when (${o}.payment_status in ('refunded', 'partially_refunded') or ${o}.disputed_minor > 0) and ${lacks} > 0 then ${lacks} else 0 end)`;
+  return `(case when ${lacks} > 0 then ${lacks} else 0 end)`;
 }
 
 /**
