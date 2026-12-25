@@ -1,3 +1,4 @@
+import { isTaxRateBps, TAX_RATE_WHOLE, taxRateHundredths } from "@scalius/shared/tax-rate";
 import { SYSTEM_TAX_PROVIDER_ID } from "@scalius/shared/plugins/providers/kinds";
 import type {
   TaxConfigurationPayload,
@@ -7,15 +8,14 @@ import type {
 } from "~/lib/api-query-options/taxes";
 
 export function basisPointsToPercent(rateBps: number): string {
-  if (!Number.isInteger(rateBps) || rateBps < 0) return "0";
-  return (rateBps / 100).toFixed(2).replace(/\.00$/, "");
+  if (!isTaxRateBps(rateBps)) return "0";
+  return String(taxRateHundredths(rateBps) / 10_000);
 }
 
 export function percentToBasisPoints(value: string): number | null {
-  if (!/^\d{1,3}(?:\.\d{1,2})?$/.test(value)) return null;
-  const percent = Number(value);
-  if (!Number.isFinite(percent) || percent < 0 || percent > 100) return null;
-  return Math.round(percent * 100);
+  if (!/^\d{1,3}(?:\.\d{1,4})?$/.test(value)) return null;
+  const hundredths = Math.round(Number(value) * 10_000);
+  return hundredths <= TAX_RATE_WHOLE ? hundredths / 100 : null;
 }
 
 export type TaxSettingsIssue =

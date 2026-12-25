@@ -1,8 +1,8 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "3cf9e398-b123-41c0-889d-722374450562",
-  "prevId": "55ff686f-d2ec-469d-a3f4-aeb843627849",
+  "id": "31690e3f-03d5-4f14-9fb6-5da24f70cf1d",
+  "prevId": "3cf9e398-b123-41c0-889d-722374450562",
   "tables": {
     "account": {
       "name": "account",
@@ -25416,6 +25416,14 @@
           "primaryKey": false,
           "notNull": true,
           "autoincrement": false
+        },
+        "rate_bps_hundredths": {
+          "name": "rate_bps_hundredths",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": 0
         },
         "priority": {
           "name": "priority",

@@ -50,6 +50,7 @@ import { readTaxClassifications, setTaxClassifications, type TaxClassificationRe
 import { keysetOrderBy } from "@scalius/core/utils/keyset";
 import { created, ok } from "../../utils/api-response";
 import { jsonBody, jsonResponse, successEnvelope } from "../../schemas/responses";
+import { rateBpsSchema } from "../../schemas/tax-rate";
 import { isoTimestampSchema, nullableIsoTimestampSchema } from "../../schemas/timestamps";
 import { nextCursorSchema } from "../../utils/bounded-page";
 import { epochSeconds, resourcePage, resourcePageQuery, updatedOrder } from "../../utils/resource-page";
@@ -175,7 +176,7 @@ const TaxRateResource = z.object({
     name: z.string(),
     isExempt: z.boolean().openapi({ description: "Products of an exempt class pay no tax." }),
   }).openapi({ description: "The tax class the rate applies to." }),
-  rateBps: z.number().int().openapi({ description: "The rate in basis points: 1500 is 15.00%." }),
+  rateBps: z.number().openapi({ description: "The rate in basis points, with up to two decimals: 1500 is 15%, 997.5 is 9.975%." }),
   priority: z.number().int().openapi({ description: "Lower first; a compound rate applies on top of the tax before it." }),
   isCompound: z.boolean(),
   combinable: z.boolean().openapi({ description: "Applies together with the broader regions' rates of its class instead of replacing them." }),
@@ -209,7 +210,7 @@ const rateFields = {
   taxRegionId: z.string().trim().min(1).max(180).openapi({ description: "The region it applies in." }),
   taxClassId: z.string().trim().min(1).max(180).openapi({ description: "An active tax class (tax_classes.list)." }),
   name: z.string().trim().min(1).max(120),
-  rateBps: z.number().int().min(0).max(10_000).openapi({ description: "Basis points, 0 to 10000: 1500 is 15.00%." }),
+  rateBps: rateBpsSchema.openapi({ description: "Basis points, 0 to 10000 with up to two decimals: 1500 is 15%, 997.5 is 9.975%." }),
   priority: z.number().int().min(0).max(1_000).openapi({ description: "Lower first (default 0); a compound rate applies on top of the tax before it." }),
   isCompound: z.boolean(),
   combinable: z.boolean().openapi({ description: "Applies with the broader regions' rates of its class instead of replacing them (default false)." }),
