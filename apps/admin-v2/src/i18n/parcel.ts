@@ -91,6 +91,7 @@ export const parcelMessages = defineMessages({
     "toast.parcelBackAlready": "This parcel was already taken back",
     "error.parcelTakenIn": "Your staff already took this parcel's items back, so the customer can't have them. If that was a mistake, make a new order for the customer: it takes the items off the shelf and records the cash.",
     "error.openReturn": "The return of {date} on this order already asks for {count, plural, one {# item} other {# items}} of this parcel. Receive it under Returns or cancel it there, then press It is here.",
+    "error.recordsRefuse": "This could not be saved, and nothing was changed. Trying again will not help. Please tell whoever looks after your shop's software.",
     "error.courierReportChanged": "The courier's report changed since you looked. Look at the shipment again before deciding.",
   },
   bn: {
@@ -177,6 +178,7 @@ export const parcelMessages = defineMessages({
     "toast.parcelBackAlready": "পার্সেলটি আগেই ফেরত নেওয়া হয়েছে",
     "error.parcelTakenIn": "আপনার স্টাফ এই পার্সেলের পণ্যগুলো আগেই ফেরত নিয়েছেন, তাই সেগুলো কাস্টমারের কাছে থাকতে পারে না। ফেরত নেওয়াটা ভুল হয়ে থাকলে কাস্টমারের জন্য নতুন অর্ডার করুন: তাতে পণ্যগুলো স্টক থেকে কমবে এবং নগদ টাকা লেখা হবে।",
     "error.openReturn": "এই অর্ডারের {date}-এর রিটার্নে এই পার্সেলের {count}টি পণ্য আগেই চাওয়া আছে। রিটার্ন অংশে সেটি গ্রহণ করুন বা বাতিল করুন, তারপর \"এসে গেছে\" চাপুন।",
+    "error.recordsRefuse": "এটি সেভ করা যায়নি, কিছুই বদলায়নি। আবার চেষ্টা করলেও কাজ হবে না। আপনার দোকানের সফটওয়্যার যিনি দেখেন, তাঁকে জানান।",
     "error.courierReportChanged": "আপনি দেখার পর কুরিয়ারের জানানো অবস্থা বদলে গেছে। সিদ্ধান্ত নেওয়ার আগে শিপমেন্টটি আবার দেখুন।",
   },
 });

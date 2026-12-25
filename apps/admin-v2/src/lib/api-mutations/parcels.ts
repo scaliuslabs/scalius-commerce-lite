@@ -13,6 +13,7 @@ const msg = (key: keyof typeof parcelMessages.en, vars?: Record<string, string |
 export function parcelRefusal(error: unknown): string | null {
   const details = readAdminApiError(error)?.details as { reason?: unknown; quantity?: unknown; requestedAt?: unknown } | undefined;
   if (details?.reason === "courier_report_changed") return msg("error.courierReportChanged");
+  if (details?.reason === "records_refuse") return msg("error.recordsRefuse");
   if (details?.reason === "parcel_taken_in") return msg("error.parcelTakenIn");
   if (details?.reason === "open_return" && typeof details.requestedAt === "string") {
     return msg("error.openReturn", { count: Number(details.quantity), date: formatDateTime(new Date(details.requestedAt), { dateStyle: "medium" }) });
