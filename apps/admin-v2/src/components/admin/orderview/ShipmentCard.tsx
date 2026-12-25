@@ -47,13 +47,12 @@ import { queryKeys } from "~/lib/query-keys";
 import { cn } from "@scalius/shared/utils";
 import { getOrderItemName } from "./order-returns/shared";
 import { CancelBooking, cancellableCourier } from "./CancelBooking";
-import { asksForStaff, canBeBack, canSendAgain, ParcelBack, ParcelBackMenu, silentDays } from "./ParcelBack";
-import { ClosedOrderQuestion } from "./ClosedOrderQuestion";
-import { CourierReportApply } from "./CourierReportApply";
+import { asksForStaff, canBeBack, canSendAgain, silentDays } from "./parcel-asks";
+import { ParcelMenuButton } from "./ParcelMenuButton";
 import { useMarkDelivered } from "./MarkDelivered";
 import { OperationalReadNotice } from "./OperationalReadNotice";
 import { formatCurrencyAmount, formatOrderDate } from "./formatters";
-import type { HeldCourierReport, Order, OrderFulfillment, OrderItem, OrderShipment } from "./types";
+import type { Order, OrderFulfillment, OrderItem, OrderShipment } from "./types";
 import { isPartSent, type OrderActionRequest } from "./primary-action";
 import { listedActions } from "./order-actions";
 import { Field } from "~/components/ui/field";
@@ -62,6 +61,12 @@ import { courierStatusKey, isSettledShipment } from "@scalius/shared/shipment-st
 
 // The courier check: its form loads when the merchant first opens it.
 const CourierCheckDialog = lazy(() => import("./CourierCheckDialog").then((module) => ({ default: module.CourierCheckDialog })));
+// What a parcel asks, with its words: only for one that does.
+const ParcelBack = lazy(() => import("./parcel-parts").then((module) => ({ default: module.ParcelBack })));
+const CourierReportDecision = lazy(() => import("./parcel-parts").then((module) => ({ default: module.CourierReportDecision })));
+
+/** The room of a question and its buttons while they load, so what stands below stays where it is. */
+const AskRoom = () => <div aria-hidden="true" className="h-40 sm:h-20" />;
 
 /** The courier's name for a shipment's provider type, from the store's couriers. */
 export function courierName(order: Order, providerType: string | null | undefined): string {
@@ -141,12 +146,16 @@ function ShipmentRecoveryNotice({ order, canManage, onCourierCheck }: {
   // A courier that finds a booking by the order number can confirm a lost answer itself.
   const recoveryCourier = order.deliveryProviders?.find((provider) => provider.type === recovery.providerType);
 
+  const asksReport = canManage && blocking && recovery.reason === "courier_report" ? recovery.courierReport : null;
+  const closed = order.shipments?.find((shipment) => shipment.id === shipmentId)?.closedOrder;
+
   const lookup = () => lookupMutation.mutate({ orderId: order.id, shipmentId, expectedOrderVersion: order.version });
 
   return (
     <div role="status" className="space-y-2">
       <p className={cn("font-medium", recovery.severity === "danger" && "text-destructive")}>{copy.label}</p>
-      <p className="text-muted-foreground">{copy.help}</p>
+      {/* Of an order that was over staff say who has the parcel: this sentence is about the other buttons. */}
+      {asksReport && closed ? null : <p className="text-muted-foreground">{copy.help}</p>}
       {needsCourierCheck || canRepair ? (
         <div className="flex flex-wrap gap-2">
           {needsCourierCheck && recoveryCourier?.canFindShipment ? (
@@ -172,59 +181,24 @@ function ShipmentRecoveryNotice({ order, canManage, onCourierCheck }: {
           ) : null}
         </div>
       ) : null}
-      {canManage && blocking && recovery.reason === "courier_report" && recovery.courierReport ? (
-        <CourierReportDecision
-          order={order}
-          shipmentId={shipmentId}
-          words={saidByCourier(recovery.courierReport.rawStatus, recovery.providerType, order.deliveryProviders)}
-          report={recovery.courierReport}
-          pending={repairMutation.isPending}
-          decide={(courierReport) => repairMutation.mutate({
-            orderId: order.id,
-            shipmentId,
-            courierReport,
-            report: { status: recovery.courierReport!.reportedStatus, rawStatus: recovery.courierReport!.rawStatus },
-          })}
-        />
+      {asksReport ? (
+        <Suspense fallback={<AskRoom />}>
+          <CourierReportDecision
+            order={order}
+            items={shipmentLines(shipmentId, order.fulfillments ?? [], order.items).map((line) => `${formatNumber(line.quantity)} × ${line.name}`)}
+            words={saidByCourier(asksReport.rawStatus, recovery.providerType, order.deliveryProviders)}
+            report={asksReport}
+            closed={closed}
+            pending={repairMutation.isPending}
+            decide={(courierReport) => repairMutation.mutate({
+              orderId: order.id,
+              shipmentId,
+              courierReport,
+              report: { status: asksReport.reportedStatus, rawStatus: asksReport.rawStatus },
+            })}
+          />
+        </Suspense>
       ) : null}
-    </div>
-  );
-}
-
-/**
- * A courier's report the shipment is held for: staff apply it (after a
- * confirmation that names what it does to the order and its stock) or keep
- * the shipment as it was. Of an order that was over, they say who has the parcel.
- */
-function CourierReportDecision({ order, shipmentId, words, report, pending, decide }: {
-  order: Order;
-  shipmentId: string;
-  /** What the courier said, when it said more than a state. */
-  words: string | null;
-  report: HeldCourierReport;
-  pending: boolean;
-  decide: (courierReport: "apply" | "keep" | "back") => void;
-}) {
-  const t = useMessages(orderDetailMessages);
-  const reported = orderDetailLabel(t, "courierReport.state.", report.reportedStatus);
-  const previous = orderDetailLabel(t, "courierReport.state.", report.previousStatus);
-  const closed = order.shipments?.find((shipment) => shipment.id === shipmentId)?.closedOrder;
-  return (
-    <div className="space-y-2">
-      <p className="text-muted-foreground">{words ? t("courierReport.saw", { reported, previous, words }) : t("courierReport.sawState", { reported, previous })}</p>
-      {closed ? (
-        <ClosedOrderQuestion
-          order={order} closed={closed} pending={pending} decide={decide}
-          items={shipmentLines(shipmentId, order.fulfillments ?? [], order.items).map((line) => `${formatNumber(line.quantity)} × ${line.name}`)}
-        />
-      ) : (
-        <div className="flex flex-wrap gap-2">
-          <CourierReportApply reportedStatus={report.reportedStatus} pending={pending} apply={() => decide("apply")} />
-          <Button type="button" size="sm" variant="outline" disabled={pending} onClick={() => decide("keep")}>
-            {t("courierReport.keep", { previous })}
-          </Button>
-        </div>
-      )}
     </div>
   );
 }
@@ -240,6 +214,7 @@ function ShipmentRow({
   failureNote,
   cancel,
   back,
+  askedFor,
   money,
   onUpdated,
 }: {
@@ -257,6 +232,8 @@ function ShipmentRow({
   cancel: { courier: string; cash: string | null } | null;
   /** Staff can say that this parcel is in the shop, and whether its items can be sent again. */
   back: { again: boolean } | null;
+  /** The press that asked for this parcel's numbers. */
+  askedFor: number | undefined;
   money: (amount: number) => string;
   onUpdated: () => void;
 }) {
@@ -287,7 +264,7 @@ function ShipmentRow({
         />
         <span className="flex items-center gap-1 text-muted-foreground">
           {formatOrderDate(shipment.createdAt)}
-          {back && !asksForStaff(shipment) ? <ParcelBackMenu orderId={shipment.orderId} shipmentId={shipment.id} again={back.again} courier={provider ?? t("fulfill.defaultCourier")} /> : null}
+          {back && !asksForStaff(shipment) ? <ParcelMenuButton orderId={shipment.orderId} shipmentId={shipment.id} again={back.again} courier={provider ?? t("fulfill.defaultCourier")} /> : null}
         </span>
       </div>
       {failureNote ? <p className="whitespace-pre-wrap text-muted-foreground">{failureNote}</p> : null}
@@ -337,7 +314,11 @@ function ShipmentRow({
         </>
       ) : null}
       {cancel ? <CancelBooking orderId={shipment.orderId} shipmentId={shipment.id} {...cancel} /> : null}
-      {back && asksForStaff(shipment) ? <ParcelBack orderId={shipment.orderId} shipment={shipment} again={back.again} courier={provider ?? t("fulfill.defaultCourier")} lines={shipmentLines(shipment.id, fulfillments, items)} /> : null}
+      {back && asksForStaff(shipment) ? (
+        <Suspense fallback={<AskRoom />}>
+          <ParcelBack orderId={shipment.orderId} shipment={shipment} again={back.again} courier={provider ?? t("fulfill.defaultCourier")} lines={shipmentLines(shipment.id, fulfillments, items)} askedFor={askedFor} />
+        </Suspense>
+      ) : null}
     </li>
   );
 }
@@ -511,13 +492,6 @@ export function BookCourier({ order, focusRequest, guard }: {
  */
 export function ShipmentCard({ order, request }: { order: Order; request?: OrderActionRequest | null }) {
   const t = useMessages(orderDetailMessages);
-  // "Say what came back" in the header: to the first number it asks for.
-  useEffect(() => {
-    if (request?.action !== "countReturned") return;
-    const asked = document.querySelector<HTMLElement>("[data-testid='parcel-back'] input");
-    asked?.scrollIntoView({ behavior: "smooth", block: "center" });
-    asked?.focus({ preventScroll: true });
-  }, [request?.id, request?.action]);
   const queryClient = useQueryClient();
   const [courierCheckOpen, setCourierCheckOpen] = useState(false);
   const courierCheckShown = courierCheckOpen && Boolean(order.shipmentRecovery?.shipmentId);
@@ -527,6 +501,8 @@ export function ShipmentCard({ order, request }: { order: Order; request?: Order
   const delivered = useMarkDelivered(order);
   const read = order.operationalReads?.shipments ?? { status: "ready" as const, refreshing: false };
   const shipments = order.shipments ?? [];
+  // "Say what came back" in the header: to the first parcel that asks for numbers.
+  const counted = request?.action === "countReturned" ? shipments.find((shipment) => shipment.status === "partial_delivered" && asksForStaff(shipment))?.id : undefined;
   const status = order.status.toLowerCase();
   const saved = resolveSavedOrderMoneySummary(order);
   const money = (amount: number) => (saved ? formatSavedMajorAmount(amount, saved) : formatCurrencyAmount(amount, order.currencyCode));
@@ -590,6 +566,7 @@ export function ShipmentCard({ order, request }: { order: Order; request?: Order
                   failureNote={shipment.id === openShipmentId ? failure?.failureNote : null}
                   cancel={courier ? { courier, cash: order.paymentMethod === "cod" && Number(order.balanceDue ?? 0) > 0 ? money(Number(order.balanceDue)) : null } : null}
                   back={canManage && !refreshBlockedReason && canBeBack(order, shipment, shipmentLines(shipment.id, order.fulfillments ?? [], order.items).length > 0) ? { again: canSendAgain(order, shipment) } : null}
+                  askedFor={shipment.id === counted ? request?.id : undefined}
                   money={money}
                   onUpdated={refresh}
                 />

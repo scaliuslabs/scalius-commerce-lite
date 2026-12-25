@@ -1,5 +1,5 @@
 import { InlineError } from "~/components/admin/states/InlineError";
-import { useEffect, useLayoutEffect, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
+import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
 import { useInfiniteQuery, useQueryClient } from "@tanstack/react-query";
 import { Button } from "~/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "~/components/ui/card";
@@ -31,8 +31,10 @@ import { timelineActor } from "~/lib/actor";
 import { useActorText } from "~/components/admin/shared/ActorName";
 import { formatOrderDay, formatOrderTime, formatOrderTimestamp } from "./formatters";
 import type { Order } from "./types";
-import { CourierReportApply } from "./CourierReportApply";
 import { matchesShortcut } from "../layout/shortcuts";
+
+// Only a set-aside report is offered again: its button comes with what a parcel asks.
+const CourierReportApply = lazy(() => import("./parcel-parts").then((module) => ({ default: module.CourierReportApply })));
 
 const COMMENT_MAX_LENGTH = 2000;
 
@@ -240,17 +242,19 @@ function OrderTimeline({ order }: { order: Order }) {
                           {applicable.has(event.id) ? (() => {
                             const report = dismissedCourierReport(event)!;
                             return (
-                              <CourierReportApply
-                                reportedStatus={report.reportedStatus}
-                                label={t("timeline.courierReportApplyAfterAll")}
-                                pending={reconcile.isPending}
-                                apply={() => reconcile.mutate({
-                                  orderId: order.id,
-                                  shipmentId: report.shipmentId,
-                                  courierReport: "apply",
-                                  report: { status: report.reportedStatus, rawStatus: report.rawStatus },
-                                })}
-                              />
+                              <Suspense fallback={<span aria-hidden="true" className="h-8" />}>
+                                <CourierReportApply
+                                  reportedStatus={report.reportedStatus}
+                                  label={t("timeline.courierReportApplyAfterAll")}
+                                  pending={reconcile.isPending}
+                                  apply={() => reconcile.mutate({
+                                    orderId: order.id,
+                                    shipmentId: report.shipmentId,
+                                    courierReport: "apply",
+                                    report: { status: report.reportedStatus, rawStatus: report.rawStatus },
+                                  })}
+                                />
+                              </Suspense>
                             );
                           })() : null}
                           {comment && event.own ? (

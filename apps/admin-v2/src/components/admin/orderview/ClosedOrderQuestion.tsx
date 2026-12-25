@@ -4,7 +4,7 @@ import { Button } from "~/components/ui/button";
 import { useOpenedOnce } from "~/hooks/use-opened-once";
 import { useOrderMoney } from "~/hooks/use-order-currency";
 import { formatDateTime, formatNumber, useMessages } from "~/i18n";
-import { orderDetailMessages } from "~/i18n/order-detail";
+import { parcelMessages } from "~/i18n/parcel";
 import { getOrderItemName } from "./order-returns/shared";
 import type { ClosedOrder, Order } from "./types";
 
@@ -24,7 +24,7 @@ export function ClosedOrderQuestion({ order, closed, items, pending, decide }: {
   pending: boolean;
   decide: (courierReport: "apply" | "back") => void;
 }) {
-  const t = useMessages(orderDetailMessages);
+  const t = useMessages(parcelMessages);
   const { fmt } = useOrderMoney(order);
   const [asked, setAsked] = useState<"apply" | "back">("back");
   const [open, setOpen] = useState(false);

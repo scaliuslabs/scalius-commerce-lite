@@ -26,7 +26,6 @@ import {
   postApiV1AdminOrdersByIdReturnsByReturnIdReceive,
   postApiV1AdminOrdersByIdReturnsByReturnIdReconcile,
   postApiV1AdminOrdersByIdShipments,
-  postApiV1AdminOrdersByIdShipmentsByShipmentIdBack,
   postApiV1AdminOrdersByIdShipmentsByShipmentIdCancel,
   postApiV1AdminOrdersByIdShipmentsByShipmentIdReconcile,
   postApiV1AdminOrdersByIdShipmentsByShipmentIdResolveUnknown,
@@ -40,7 +39,7 @@ import {
   putApiV1AdminOrdersByIdStatus,
   putApiV1AdminOrdersByIdSupportRequestsByRequestIdStatus,
 } from "@scalius/api-client/sdk";
-import { formatDateTime, translate } from "~/i18n";
+import { translate } from "~/i18n";
 import { classifyAdminError, readAdminApiError } from "../admin-api-error";
 import { orderToastMessages, type OrderToastMessageKey } from "~/i18n/order-toasts";
 import { apiData, type ApiBody, type ApiResult } from "../api";
@@ -134,6 +133,8 @@ interface OrderCommandOptions<TInput, TData> extends CommandOptions<TInput, TDat
   reloadOnFailure?: boolean;
   /** Keep the server's reason for a 409 in the banner. */
   explainConflict?: boolean;
+  /** Words for refusals only this command gets, loaded when it is refused: null for any other. */
+  refusal?: () => Promise<(error: unknown) => string | null>;
 }
 
 /** `stock` for a command that moved it only if it went through. */
@@ -147,7 +148,7 @@ const onceLanded = (_input: unknown, result: unknown) => result !== undefined;
  * again on the old figures (ADM-07: a refund recorded twice).
  */
 export function useOrderCommand<TInput, TData = unknown>({
-  order = subjectOf, done, stock = false, failure, reloadOnFailure, explainConflict, onSuccess, onError, ...options
+  order = subjectOf, done, stock = false, failure, reloadOnFailure, explainConflict, refusal, onSuccess, onError, ...options
 }: OrderCommandOptions<TInput, TData>) {
   const queryClient = useQueryClient();
   const refreshStock = (input: TInput, result?: TData) => {
@@ -163,7 +164,7 @@ export function useOrderCommand<TInput, TData = unknown>({
     },
     onError: (error, input) => {
       const reloaded = failure && onOrderError(queryClient, order(input), error, {
-        banner: failure === "banner", refresh: reloadOnFailure, explainConflict,
+        banner: failure === "banner", refresh: reloadOnFailure, explainConflict, refusal,
       });
       refreshStock(input);
       return Promise.all([reloaded, onError?.(error, input)]);
@@ -193,9 +194,10 @@ async function onOrderError(
   queryClient: QueryClient,
   orderId: string,
   error: unknown,
-  { banner, refresh = false, explainConflict = false }: { banner: boolean; refresh?: boolean; explainConflict?: boolean },
+  { banner, refresh = false, explainConflict = false, refusal }: { banner: boolean; refresh?: boolean } & Pick<OrderCommandOptions<never, never>, "explainConflict" | "refusal">,
 ): Promise<void> {
-  if (banner) showOrderNotice(orderId, orderErrorMessage(error));
+  const words = (refusal ? (await refusal().catch(() => null))?.(error) : null) ?? orderErrorMessage(error);
+  if (banner) showOrderNotice(orderId, words);
   const status = errorStatus(error);
   const refused = status === 400 || status === 409;
   if (!refused && !refresh) return;
@@ -203,7 +205,7 @@ async function onOrderError(
   await invalidateOrder(queryClient, orderId);
   const after = cachedOrderVersion(queryClient, orderId);
   if (status === 409 && explainConflict) {
-    showOrderNotice(orderId, orderErrorMessage(error));
+    showOrderNotice(orderId, words);
   } else if (status === 409 ||(refused && before !== undefined && after !== undefined && after !== before)) {
     showOrderNotice(orderId, msg("error.orderChanged"));
   }
@@ -216,12 +218,7 @@ export function isOrderConflict(error: unknown): boolean {
 
 /** A refusal the API names by its reason, worded from the dashboard's own catalog. */
 function reasonMessage(error: unknown): string | null {
-  const details = readAdminApiError(error)?.details as { reason?: unknown; collectedBy?: unknown; quantity?: unknown; requestedAt?: unknown } | undefined;
-  if (details?.reason === "courier_report_changed") return msg("error.courierReportChanged");
-  if (details?.reason === "parcel_taken_in") return msg("error.parcelTakenIn");
-  if (details?.reason === "open_return" && typeof details.requestedAt === "string") {
-    return msg("error.openReturn", { count: Number(details.quantity), date: formatDateTime(new Date(details.requestedAt), { dateStyle: "medium" }) });
-  }
+  const details = readAdminApiError(error)?.details as { reason?: unknown; collectedBy?: unknown } | undefined;
   if (details?.reason === "cod_already_collected" && typeof details.collectedBy === "string") {
     return msg("error.codAlreadyCollectedBy", { name: details.collectedBy });
   }
@@ -433,6 +430,7 @@ export const useReconcileRefundAttempt = () => useOrderCommand({
 
 export const useReconcileShipment = () => useOrderCommand({
   done: "toast.shipmentRepaired", failure: "banner", stock: true,
+  refusal: () => import("~/components/admin/orderview/parcel-parts").then((module) => module.parcelRefusal),
   // `courierReport`: staff's decision on a courier's report the shipment is held for.
   // `report`: the courier's report staff saw (its state and words); a different one is refused as changed.
   mutationFn: ({ orderId, shipmentId, courierReport, report }: OrderShipmentRef & { courierReport?: "apply" | "keep" | "back"; report?: { status: string; rawStatus: string } }) =>
@@ -440,21 +438,6 @@ export const useReconcileShipment = () => useOrderCommand({
       path: { id: orderId, shipmentId },
       body: courierReport && report ? { courierReport, report } : {},
     })),
-});
-
-/** Takes a parcel back into the shop, whole and good unless `lines` say otherwise, or to send it to the same customer again. */
-export const useParcelBack = () => useOrderCommand({
-  subject: ({ shipmentId }) => shipmentId, failure: "banner", explainConflict: true, stock: true,
-  mutationFn: ({ orderId, shipmentId, lines, sendAgain }: OrderShipmentRef & Pick<ApiBody<typeof postApiV1AdminOrdersByIdShipmentsByShipmentIdBack>, "lines" | "sendAgain">) =>
-    apiData(postApiV1AdminOrdersByIdShipmentsByShipmentIdBack({ path: { id: orderId, shipmentId }, body: { ...(lines ? { lines } : {}), ...(sendAgain ? { sendAgain } : {}) } })),
-  onSuccess: ({ outcome, ended, restockedQuantity }, { sendAgain, lines }) => {
-    if (outcome === "taken" && sendAgain) toast.success(msg("toast.parcelAgain"));
-    else if (outcome === "taken" && lines?.every((line) => line.quantity === 0)) toast.success(msg("toast.parcelNothingBack"));
-    else if (outcome === "taken") toast.success(msg("toast.parcelBack", { count: restockedQuantity }));
-    // Two people at once: both read the end that won.
-    else if (ended) toast.info(msg(ended.by ? `toast.parcelEnded.${ended.as}` : `toast.parcelEnded.${ended.as}.nobody`, { name: ended.by ?? "", time: formatDateTime(new Date(ended.at), { dateStyle: "medium", timeStyle: "short" }) }));
-    else toast.info(msg("toast.parcelBackAlready"));
-  },
 });
 
 /** Asks the courier to cancel a booked parcel; the card says every answer but its yes. */

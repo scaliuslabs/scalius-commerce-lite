@@ -6,17 +6,13 @@ import { useOrderCurrency, useOrderMoney } from "~/hooks/use-order-currency";
 import type { OrderReturnDto } from "~/lib/order-return-workflow";
 import { useMessages } from "~/i18n";
 import { orderDetailMessages } from "~/i18n/order-detail";
+import { taxLabelText } from "~/i18n/order-document";
 import { resolveSavedOrderMoneySummary } from "@scalius/shared/order-money-presentation";
 import { formatSavedMinorAmount } from "~/lib/order-money-format";
 import { resolveDeliveryMethodPresentation } from "~/lib/delivery-method-presentation";
 import { summarizeOrderDiscounts } from "~/lib/order-discount-summary";
 import type { Order, OrderDiscount } from "./types";
 import { standaloneLinkClassName } from "~/components/ui/link";
-
-/** The store's default tax label is ours to translate; a merchant's own label is shown as typed. */
-export function taxLabelText(label: string, t: (key: "summary.tax") => string): string {
-  return label.trim().toLowerCase() === "tax" ? t("summary.tax") : label;
-}
 
 type SummaryRow = { label: ReactNode; value: ReactNode; detail?: ReactNode };
 
