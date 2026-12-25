@@ -85,7 +85,7 @@ export {
 } from "./gateways/registry";
 export type { PaymentProviders, PaymentProvidersSource } from "./gateways/registry";
 
-export { checkStripeKeys } from "./gateways/stripe";
+export { askStripeAboutKeys, checkStripeKeys } from "./gateways/stripe";
 
 // --- Gateway settings ---
 export {

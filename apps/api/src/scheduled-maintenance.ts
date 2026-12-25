@@ -48,7 +48,6 @@ import { readMaintenanceCursor } from "./scheduled/cursor";
 import { maintainDerivedProjections } from "./scheduled/derived-projections";
 import { storeTimeZoneOf } from "./utils/store-time-zone";
 
-export const STALE_INCOMPLETE_ORDER_SWEEP_LIMIT = 25;
 export const STALE_INCOMPLETE_ORDER_MAX_AGE_MINUTES = 60;
 export const ABANDONED_CHECKOUT_SWEEP_LIMIT = 100;
 export const ABANDONED_CHECKOUT_RETENTION_DAYS = 30;

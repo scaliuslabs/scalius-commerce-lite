@@ -59,6 +59,7 @@ import { confirmSummaryRows } from "./confirm-summary";
 import { summaryCurrencies } from "../summary-currencies";
 import { loadStoreContext, storeContextLine } from "./context";
 import { settleLateNames, type LateRow } from "../late-names";
+import { approvedOrderAnswers, priceOrder, type OrderPrice } from "../order-price";
 import { changedMoneyFields } from "../money-change";
 import { outsideReach, type OutsideReach } from "../outside";
 import { describeForAgent, describeOperationBrief, dryRunSupportOf, filledRepeatKey } from "./describe";
@@ -82,7 +83,7 @@ import {
   resolveStepReferences,
 } from "./references";
 import { registerAgentResources } from "./resources";
-import { answersQuestion, searchCapabilities, SEARCH_MAX_LIMIT } from "./search";
+import { readsReadyToRun, searchCapabilities } from "./search";
 import { amountUnitsMeta } from "./amount-units";
 import {
   AGENT_MAX_SELECT_POINTERS,
@@ -564,8 +565,8 @@ interface PreparedStep {
   asked?: AgentOperationInput;
   lateRows?: readonly LateRow[];
   lateCovers?: readonly string[];
-  /** A buyer checkout: what its order comes to at the quote it names. */
-  orderTotal?: { amountMinor: number; currency: string };
+  /** An order: what it comes to now. */
+  orderPrice?: OrderPrice;
 }
 
 /** Whether this step needs a person's approval (the operation's class, a money field it changes, or what it reaches outside the shop). */
@@ -810,43 +811,26 @@ async function validateBeforeApproval(
   return null;
 }
 
-const CHECKOUT_SUBMIT = "storefront.checkout.submit";
-const CHECKOUT_QUOTE = "storefront.checkout.quote";
-/** The submit's fields a quote prices by. */
-const QUOTED_CHECKOUT_FIELDS = [
-  "attributes", "shippingRateToken", "billingCountryCode", "billingAdminArea", "billingPostalCode", "customerPhone", "giftCards", "expectedRevision",
-] as const;
-
 /**
- * Prices a buyer checkout before its approval is asked, through the buyer's
- * own quote: a cart that cannot be ordered, or that moved since the quote, is
- * refused before anyone is asked, and the owner reads the order's total with
- * delivery and tax. A total is shown only for the very quote the submit names;
- * any other is left out (the submit itself decides whether that quote stands).
+ * Prices each order before its approval is asked (../order-price.ts): one
+ * its quote refuses is refused before anyone is asked, and the owner reads
+ * what it comes to with delivery and tax.
  */
-async function priceCheckouts(
+async function priceOrders(
   deps: McpServerDependencies,
   principal: AgentPrincipal,
   prepared: readonly PreparedStep[],
   options: ShapeOptions,
 ): Promise<ReturnType<typeof agentErrorResult> | null> {
   for (const step of prepared) {
-    if (step.operation.operationId !== CHECKOUT_SUBMIT || containsStepReference(step.input)) continue;
-    const quote = AGENT_OPERATIONS_BY_ID[CHECKOUT_QUOTE];
-    const body = step.input.body as Record<string, unknown> | undefined;
-    if (!quote || !body) continue;
-    const quoted = Object.fromEntries(QUOTED_CHECKOUT_FIELDS.flatMap((field) => body[field] === undefined ? [] : [[field, body[field]]]));
     try {
-      const result = await dispatchAgentOperation({
-        operation: quote, input: { path: step.input.path, body: quoted }, principal, env: deps.env, ctx: deps.ctx,
-      });
-      if (!result.ok) return agentErrorResult((await shapeOperationResult(quote, result, options, principal)).error!);
-      const priced = unwrapRouteBody(result.data) as { quoteFingerprint?: unknown; totalMinor?: unknown; currencyCode?: unknown } | null;
-      if (priced?.quoteFingerprint === body.expectedQuoteFingerprint && typeof priced?.totalMinor === "number" && typeof priced.currencyCode === "string") {
-        step.orderTotal = { amountMinor: priced.totalMinor, currency: priced.currencyCode };
-      }
+      const priced = await priceOrder(step.operation, step.input, principal, deps.env, deps.ctx);
+      if (!priced) continue;
+      if ("refused" in priced) return agentErrorResult((await shapeOperationResult(step.operation, priced.refused, options, principal)).error!);
+      step.orderPrice = priced.price;
+      if (priced.input !== step.input) Object.assign(step, { asked: step.asked ?? step.input, input: priced.input });
     } catch (error) {
-      return agentErrorResult(errorFromUnknown(error, CHECKOUT_SUBMIT));
+      return agentErrorResult(errorFromUnknown(error, step.operation.operationId));
     }
   }
   return null;
@@ -1333,15 +1317,13 @@ async function runWrite(deps: McpServerDependencies, args: WriteArgs, ctx: ToolC
   // With an approval too: its total is part of what the owner approved, and is compared as it reads now.
   let quoteRefused = false;
   if (!waived) {
-    const unpriced = await tracePhase("write.price_checkout", () => priceCheckouts(deps, principal, prepared, options));
+    const unpriced = await tracePhase("write.price_order", () => priceOrders(deps, principal, prepared, options));
     if (unpriced) {
-      // An approved order answers for itself (placed already, or refused): the quote speaks only while nobody approved, or when it is only busy.
-      const status = unpriced.structuredContent.error.status;
-      quoteRefused = args.approvalId !== undefined && !args.dryRun && prepared.length === 1 && status < 500 && status !== 429;
+      quoteRefused = args.approvalId !== undefined && !args.dryRun && prepared.length === 1 && approvedOrderAnswers(prepared[0]!.operation, unpriced.structuredContent.error.status);
       if (!quoteRefused) return unpriced;
     }
   }
-  const confirmSteps: ConfirmStep[] = prepared.map(({ operation, input, changedMoneyFields: changed, storedMoney, asked, lateRows, lateCovers, outside, orderTotal }) => ({
+  const confirmSteps: ConfirmStep[] = prepared.map(({ operation, input, changedMoneyFields: changed, storedMoney, asked, lateRows, lateCovers, outside, orderPrice }) => ({
     operation,
     input,
     ...(changed ? { changedMoneyFields: changed } : {}),
@@ -1350,7 +1332,7 @@ async function runWrite(deps: McpServerDependencies, args: WriteArgs, ctx: ToolC
     ...(asked ? { asked } : {}),
     ...(lateRows ? { lateRows } : {}),
     ...(lateCovers ? { lateCovers } : {}),
-    ...(orderTotal ? { orderTotal } : {}),
+    ...(orderPrice ? { orderPrice } : {}),
   }));
 
   if (args.dryRun) {
@@ -1589,7 +1571,7 @@ export function createAgentMcpServer(deps: McpServerDependencies, options: Agent
 
   const areas = areaNames(deps.surface);
   server.registerTool("scalius_search", {
-    description: `Find how to do a goal. query: the goal in plain English (translate it first), answered with ranked workflows (a confident one inlines its plan) and operations this connection can run; confirm means the owner approves it. area: every operation of one area, when no hit fits. Areas: ${areas.join(", ")}.`,
+    description: `Find how to do a goal. query: the goal in plain English (translate it first). Best first: operations this connection can run, and reviewed workflows with their steps; confirm: the owner approves. area: every operation of one area, when no hit fits. Areas: ${areas.join(", ")}.`,
     inputSchema: listed(only("scalius_search", {
       query: z.string().trim().min(1).max(500).optional(),
       area: z.string().trim().min(1).max(60).optional(),
@@ -1668,7 +1650,7 @@ export function createAgentMcpServer(deps: McpServerDependencies, options: Agent
   }));
 
   server.registerTool("scalius_answer", {
-    description: "Answer a common store-data question in one bounded call. If unavailable, the top scalius_search hits come back instead.",
+    description: "Run a reviewed read by its id or title, such as \"daily operations snapshot\" (today's sales, orders, stock, checkout). Any other question returns reads for it.",
     inputSchema: listed(only("scalius_answer", { question: z.string().trim().min(1).max(4_000) }), {
       type: "object",
       required: ["question"],
@@ -1680,23 +1662,22 @@ export function createAgentMcpServer(deps: McpServerDependencies, options: Agent
     try {
       const principal = await requireToolPrincipal(deps);
       const answer = await tracePhase("answer.workflow_read", () => executeAuthorizedWorkflowRead({
-        prompt: question,
+        question,
         surface: deps.surface,
         principal,
         env: deps.env,
         ctx: deps.ctx,
       }));
       if (answer.kind === "result") return toolResult({ ok: true, ...answer });
-      // A question is answered by reads: the closest reads (and any control to
-      // honour), never a change that happens to share its words.
-      const search = await tracePhase("answer.search", () => searchCapabilities({ query: question, limit: SEARCH_MAX_LIMIT, surface: deps.surface, principal }));
-      const hits = search.hits.filter(answersQuestion).slice(0, 3);
+      // A question is answered by reads, never by a change that happens to share its words.
+      const search = await tracePhase("answer.search", () => searchCapabilities({ query: question, surface: deps.surface, principal }));
+      const hits = readsReadyToRun(search.hits);
       return toolResult({
         ok: true,
         kind: "unavailable",
         message: hits.length > 0
-          ? "No reviewed answer covers this question. These reads can answer it: scalius_describe one, then scalius_read it."
-          : "No reviewed answer covers this question, and no read matched it. Try scalius_search with other words.",
+          ? "These reads can answer it. Call scalius_read now with a hit's id as operationId and an input like its example (inputs lists what it takes, ! is required); ask scalius_answer for a workflow by its id."
+          : "No read matched this question. Try scalius_search with other words, or list an area.",
         hits,
       });
     } catch (error) {

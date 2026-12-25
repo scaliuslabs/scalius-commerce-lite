@@ -236,20 +236,43 @@ export async function enforceAgentConfirmation(
   const db = getDb(env);
   // What the request names by a code, "all" or "the balance" is settled first: the owner reads, and the route runs, what it means now.
   const settled = await settleLateNames(db, operation.operationId, input);
+  // The words of the request as it was sent: what it is settled to is shown, and compared, beside them.
+  const binding = await sha256Hex(JSON.stringify([
+    await confirm.confirmBinding([{ operation, input }]),
+    raw.search,
+    raw.contentType,
+    raw.bodySha256,
+  ]));
+  const approvalId = c.req.header(approvals.APPROVAL_HEADER)?.trim();
+  /** 403: the owner declined; 409: used up; anything else does not match. */
+  const approvalRefusal = (error: unknown) => {
+    const { status, code } = error as { status?: number; code?: string };
+    return new AppError(status === 403 || status === 409 ? status : 400, code ?? "approval_invalid", error instanceof Error ? error.message : "The approval is not valid");
+  };
+  // An approval used up says so before its order is priced again: the price may have moved since that order was placed.
+  if (approvalId) await approvals.peekAgentApproval(db, env, principal, approvalId, binding).catch((error: unknown) => { throw approvalRefusal(error); });
+  // An order says what it comes to now, and is held to it.
+  const { approvedOrderAnswers, priceOrder } = await import("./order-price");
+  let priced: Awaited<ReturnType<typeof priceOrder>>;
+  try {
+    priced = await priceOrder(operation, settled.input, principal, env, executionContextOf(c));
+  } catch (error) {
+    if (error instanceof AgentDispatchError) throw new AppError(error.status, error.code, error.message);
+    throw error;
+  }
+  const refused = priced && "refused" in priced ? priced.refused : null;
+  if (refused && !(approvalId && approvedOrderAnswers(operation, refused.status))) return c.json(refused.data as object, refused.status as 400);
+  const order = priced && "price" in priced ? priced : null;
+  const runs = order?.input ?? settled.input;
   const steps = [{
-    operation, input: settled.input, changedMoneyFields, outside,
-    ...(settled.input === input ? {} : { asked: input }),
+    operation, input: runs, changedMoneyFields, outside,
+    ...(runs === input ? {} : { asked: input }),
+    ...(order ? { orderPrice: order.price } : {}),
     ...(settled.rows ? { lateRows: settled.rows } : {}),
     ...(settled.covers ? { lateCovers: settled.covers } : {}),
     ...(Object.keys(storedMoney).length > 0 ? { storedMoney } : {}),
   }];
   const reason = confirm.approvalReason(principal, steps);
-  const binding = await sha256Hex(JSON.stringify([
-    await confirm.confirmBinding(steps),
-    raw.search,
-    raw.contentType,
-    raw.bodySha256,
-  ]));
   // A body the dashboard cannot show is still bound; the owner is told it is there.
   const [{ confirmSummaryRows, noteRow }, { summaryCurrencies }] = await Promise.all([
     import("./mcp/confirm-summary"),
@@ -259,14 +282,13 @@ export async function enforceAgentConfirmation(
   if (raw.bodySha256 && input.body === undefined) {
     rows.push(noteRow(operation.operationId, "body_not_shown", null, raw.bodyBytes));
   }
-  const approvalId = c.req.header(approvals.APPROVAL_HEADER)?.trim();
   let outdated = false;
   if (approvalId) {
     try {
-      await approvals.redeemAgentApproval(db, env, principal, approvalId, binding, rows);
+      await approvals.redeemAgentApproval(db, env, principal, approvalId, binding, refused ? null : rows);
       // Only the grant's owner approves (approvals.ts decideAgentApproval): the write names them as approver.
       c.set("agentApproval", { approvalId, approvedBy: principal.ownerUserId });
-      if (settled.input !== input) runSettled(c, settled.input);
+      if (runs !== input) runSettled(c, runs);
       return null;
     } catch (error) {
       if (error instanceof approvals.AgentApprovalPendingError) {
@@ -275,10 +297,7 @@ export async function enforceAgentConfirmation(
         });
       }
       outdated = error instanceof approvals.AgentApprovalOutdatedError;
-      const status = (error as { status?: number }).status;
-      const code = (error as { code?: string }).code ?? "approval_invalid";
-      // 403: the owner declined; 409: used up; anything else does not match.
-      if (!outdated) throw new AppError(status === 403 || status === 409 ? status : 400, code, error instanceof Error ? error.message : "The approval is not valid");
+      if (!outdated) throw approvalRefusal(error);
     }
   }
   let link: Awaited<ReturnType<typeof approvals.requestAgentApproval>>;

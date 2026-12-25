@@ -84,6 +84,8 @@ export function renderPrintableInvoice(
   language: InvoiceLanguage = "en",
   /** Whose numbers, money and dates it writes (`readerFormat`): the order's page's, also where its words fall back. */
   reader: ReaderLocale = { language, region: null },
+  /** What an installed app calls the order's payment method; null for the platform's own. */
+  appMethodName: string | null = null,
 ): string {
   const { order, businessInfo } = document;
   const decimals = order.currencyDecimalPlaces;
@@ -167,7 +169,7 @@ export function renderPrintableInvoice(
   const discountMinor = order.discountAmountMinor ?? Math.round((order.discountAmount ?? 0) * (10 ** decimals));
   const { totalMinor, refundedMinor, refundedSinceIssueMinor, totalRefundedMinor, netTotalMinor } = invoiceRefundSummary(document);
 
-  const payment = order.paymentMethod === "cod" ? copy.cash[cashPoint] : order.paymentMethod ? paymentMethodLabel(order.paymentMethod) : null;
+  const payment = order.paymentMethod === "cod" ? copy.cash[cashPoint] : order.paymentMethod ? appMethodName ?? paymentMethodLabel(order.paymentMethod) : null;
   const paymentStatus = nothingDue ? copy.nothingDue : order.paymentStatus ? copy.paymentStatus[order.paymentStatus] ?? order.paymentStatus : null;
   // The order number in the invoice's digits (formatOrderNumberIn), as the storefront and messages write it.
   const orderNumber = formatOrderNumberIn(order.orderNumber, order.id, format.locale);

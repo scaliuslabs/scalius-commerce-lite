@@ -26,6 +26,8 @@ export const homeMessages = defineMessages({
     lowStockOne: "1 product low on stock",
     /** Products to restock, then the SKUs (each a row of the alerts list it opens). */
     lowStockSkus: "{count, plural, one {# product} other {# products}} low on stock ({skus, plural, one {# SKU} other {# SKUs}})",
+    /** More SKUs than Home counts. */
+    lowStockAtLeast: "More than {count, plural, one {# SKU} other {# SKUs}} low on stock",
     notInFeed: "{count, plural, one {# product} other {# products}} missing from your product feed",
     notInFeedOne: "1 product missing from your product feed",
     // The feed check stops at its scan limit: past it the count is a floor.
@@ -69,6 +71,7 @@ export const homeMessages = defineMessages({
     lowStock: "{count}টি পণ্যের স্টক কম",
     lowStockOne: "১টি পণ্যের স্টক কম",
     lowStockSkus: "{count}টি পণ্যের স্টক কম ({skus}টি SKU)",
+    lowStockAtLeast: "{count}টির বেশি SKU-র স্টক কম",
     notInFeed: "{count}টি পণ্য প্রোডাক্ট ফিডে নেই",
     notInFeedOne: "১টি পণ্য প্রোডাক্ট ফিডে নেই",
     // The feed check stops at its scan limit: past it the count is a floor.

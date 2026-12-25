@@ -171,7 +171,7 @@ export function roundToIncrementMinor(amountMinor: number, incrementMinor: numbe
  * A share of an amount (`percent` with at most two decimals: 12.5 is 12.5%),
  * exact in integers, then half-up to the increment. A positive share of a
  * positive amount never rounds to nothing: it takes one increment, as a
- * converted fee does (`presentShopMinor`).
+ * converted fee does (`storeAmountMinor`).
  */
 export function addOnShareMinor(amountMinor: number, percent: number, incrementMinor: number): number {
   assertIncrement(incrementMinor);

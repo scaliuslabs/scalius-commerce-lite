@@ -148,7 +148,7 @@ export const PLUGIN_SCOPES = {
    * is `read_orders`.
    */
   write_warranties: { rbac: ["orders.view", "orders.manage_warranties"], staff: "orders.manage_warranties" },
-  /** Customers, their tags, saved segments and marketing consent; email, text or push a customer by id (`ctx.messaging`). Contact fields need the protected data scopes. */
+  /** Customers, their tags, saved segments and marketing consent; email, text or push a customer and, with `read_orders`, the contact of an order (`ctx.messaging`). Contact fields need the protected data scopes. */
   read_customers: { rbac: ["customers.view"], staff: "customers.view" },
   /** Create and edit customers, their tags and custom fields; save and change customer segments (not one a live discount or price list uses, without that area's write scope). */
   write_customers: { rbac: ["customers.view", "customers.create", "customers.edit"], staff: "customers.edit" },
@@ -156,8 +156,9 @@ export const PLUGIN_SCOPES = {
   write_marketing: { rbac: ["marketing.send"], staff: "marketing.send" },
   /**
    * Email and text any address from the store's sender (`ctx.messaging` with
-   * any `to`). Without it an app reaches customers by id, the store's staff
-   * and the addresses in its declared `messaging.recipients` fields only.
+   * any `to: { address }`). Without it an app reaches customers, the contacts
+   * of orders, the store's staff and the addresses in its declared
+   * `messaging.recipients` fields only.
    * Sensitive: mail from the store's own domain to anyone. Confers no RBAC.
    */
   send_messages_any: { rbac: [], staff: "marketing.send", sensitive: true },

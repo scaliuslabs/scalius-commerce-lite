@@ -87,7 +87,7 @@ export interface AgentMetadata {
   exposure?: "execute" | "continuation" | "device" | "excluded";
   /** The app-API tier: stable changes only additively; beta (every storefront operation) may change. */
   stability?: "stable" | "beta" | "internal";
-  principals?: Array<"admin" | "visitor" | "customer" | "internal">;
+  principals?: Array<"admin" | "visitor" | "customer" | "app" | "internal">;
   risk?: "read" | "write" | "destructive" | "financial" | "security";
   openWorld?: boolean;
   idempotency?: "none" | "supported" | "required";

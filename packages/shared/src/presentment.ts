@@ -114,33 +114,6 @@ export function presentmentPricingCurrency(money: PresentmentMoney): PricingCurr
 }
 
 /**
- * A shop-currency amount in the presentment currency: exact at the rate,
- * then half-up (`nearest`) or down (`down`) to the market's price increment.
- * A positive amount that rounds to zero stays one increment when rounding to
- * the nearest (a fee or threshold never vanishes); zero stays zero.
- */
-export function presentShopMinor(money: PresentmentMoney, shopMinor: number, mode: "nearest" | "down" = "nearest"): number {
-  assertMinorAmount(shopMinor);
-  if (!isForeignPresentment(money) || shopMinor === 0) return shopMinor;
-  const negative = shopMinor < 0;
-  const [whole, fraction = ""] = money.rate.split(".");
-  const shift = money.decimalPlaces - money.shopDecimalPlaces;
-  // amount × rate in presentment minor units, as the fraction top / bottom.
-  const top = BigInt(Math.abs(shopMinor)) * BigInt(`${whole}${fraction}`) * (shift > 0 ? 10n ** BigInt(shift) : 1n);
-  const bottom = 10n ** BigInt(fraction.length) * (shift < 0 ? 10n ** BigInt(-shift) : 1n);
-  const increment = BigInt(money.incrementMinor);
-  // Round the exact fraction once: to whole increments of top / bottom.
-  const units = mode === "down"
-    ? top / (bottom * increment)
-    : (top * 2n + bottom * increment) / (bottom * increment * 2n);
-  let rounded = units * increment;
-  if (rounded === 0n && mode === "nearest") rounded = increment;
-  const value = Number(rounded);
-  assertMinorAmount(value);
-  return negative ? -value : value;
-}
-
-/**
  * The order's rate (shop units per presentment unit): the inverse of the
  * market rate, half-up at 12 fraction digits; "1" for the shop currency.
  */

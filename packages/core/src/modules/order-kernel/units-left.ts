@@ -11,8 +11,9 @@
 // units a refund's gift-card settlement withheld. A buyer's return leaves
 // them as they are: what comes back is owed money, never another unit.
 import type { Database } from "@scalius/database/client";
-import { orderItems, orderRefundLines, orders, orderWithheldUnits } from "@scalius/database/schema";
+import { orderItems, orderRefundLines, orderRefunds, orders, orderWithheldUnits } from "@scalius/database/schema";
 import { and, eq, sql, type SQL } from "drizzle-orm";
+import type { SQLiteColumn } from "drizzle-orm/sqlite-core";
 import { qualifiedColumn } from "../../utils/qualified-column";
 import { refundedUnitsSql, returnOwedUnitsSql, UNITS_THAT_HAD_LEFT } from "./return-owed";
 
@@ -63,17 +64,43 @@ export function refundedBeforeLeavingSql(orderItemId: string, quantity: number):
 }
 
 /**
+ * Units a refund took for ones the buyer had, and that are in the store after
+ * all: from now on they count as never sent, so sending the rest does not let
+ * them go again, and they settle nothing the buyer returns later. For the
+ * batch that voids a hand-over, after it. Each line takes what the lines before
+ * it leave, whatever order the rows are written in.
+ */
+export function keepRefundedUnitsBackStatement(db: Database, orderId: string) {
+  const line = (column: SQLiteColumn) => qualifiedColumn(column);
+  const named = sql`(${line(orderRefundLines.quantity)} - ${line(orderRefundLines.unsentQuantity)})`;
+  const back = sql`(SELECT ${unitsRefundedAfterSql()} - ${line(orderItems.fulfilledQuantity)} FROM ${orderItems}
+      WHERE ${line(orderItems.id)} = ${line(orderRefundLines.orderItemId)})
+    - COALESCE((SELECT CAST(SUM(earlier.quantity - earlier.unsent_quantity) AS BIGINT) FROM ${orderRefundLines} AS earlier
+      INNER JOIN ${orderRefunds} AS its_refund ON its_refund.id = earlier.refund_id AND its_refund.status <> 'failed'
+      WHERE earlier.order_item_id = ${line(orderRefundLines.orderItemId)} AND earlier.id < ${line(orderRefundLines.id)}), 0)`;
+  return db.update(orderRefundLines).set({
+    unsentQuantity: sql`${line(orderRefundLines.unsentQuantity)} + CASE WHEN ${back} < ${named} THEN ${back} ELSE ${named} END`,
+  }).where(and(
+    eq(orderRefundLines.orderId, orderId),
+    sql`${named} > 0 AND ${back} > 0`,
+    sql`EXISTS (SELECT 1 FROM ${orderRefunds} AS of_line WHERE of_line.id = ${line(orderRefundLines.refundId)} AND of_line.status <> 'failed')`,
+  ));
+}
+
+/**
  * `orders.fulfillment_status`, the one definition every writer uses: a
  * projection of the committed ledger and refunds (nothing left to hand over →
- * complete, nothing handed over → pending, otherwise partial), never a
- * transition. A writer evaluates it after its own ledger or refund rows, in
+ * complete, or refunded when nothing ever left; nothing handed over →
+ * pending; otherwise partial), never a transition. A writer evaluates it after its own ledger or refund rows, in
  * the same batch, and one that reports it reads it back from its own update
  * (`returning`).
  */
 export function orderFulfilmentStatusSql(orderId: string): SQL<string> {
+  const handedOver = sql`coalesce(sum(${qualifiedColumn(orderItems.fulfilledQuantity)}), 0)`;
   return sql<string>`(SELECT CASE
-    WHEN coalesce(sum(${unitsLeftSql()}), 0) <= 0 THEN 'complete'
-    WHEN coalesce(sum(${qualifiedColumn(orderItems.fulfilledQuantity)}), 0) <= 0 THEN 'pending'
+    WHEN count(*) = 0 THEN 'pending'
+    WHEN coalesce(sum(${unitsLeftSql()}), 0) <= 0 THEN CASE WHEN ${handedOver} > 0 THEN 'complete' ELSE 'refunded' END
+    WHEN ${handedOver} <= 0 THEN 'pending'
     ELSE 'partial' END
     FROM ${orderItems} WHERE ${qualifiedColumn(orderItems.orderId)} = ${orderId})`;
 }

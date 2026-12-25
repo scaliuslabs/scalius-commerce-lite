@@ -131,7 +131,7 @@ export const ORDER_REFUND = defineOperation({
   permission: { permission: PERMISSIONS.ORDERS_REFUND },
   // Money that leaves through a gateway can't be taken back: one key per refund.
   agent: { risk: "financial", openWorld: true, idempotency: "required", batch: "forbidden" },
-  when: "Use when refunding money on an order (part or full amount, to the original payment or as cash).",
+  when: "Use when giving a buyer money back on an order: all of it, half or part, for one item, to the card or wallet they paid with or as cash.",
   input: async (c, _db, { param, json, header }: { param: { id: string }; json: z.infer<typeof refundOrderBodySchema>; header: { "idempotency-key"?: string } }) => {
     const orderId = param.id;
     // A refund with no key is refused: its retry would refund again.

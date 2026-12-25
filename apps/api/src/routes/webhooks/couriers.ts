@@ -20,8 +20,8 @@ import type { Context } from "hono";
 import { and, desc, eq, inArray, isNull, sql } from "drizzle-orm";
 import type { Database } from "@scalius/database/client";
 import { deliveryProviders, deliveryShipments, ShipmentStatus } from "@scalius/database/schema";
-import { applyCourierReport, COURIER_REFERENCE_CODE_LENGTH, courierFor, updateOrderStatusFromShipment } from "@scalius/core/modules/delivery";
-import { settleShipmentClaimForCourierPush, syncCourierFulfilmentFromShipment } from "@scalius/core/modules/fulfilment";
+import { applyCourierReport, COURIER_REFERENCE_CODE_LENGTH, courierFor } from "@scalius/core/modules/delivery";
+import { followParcel, settleShipmentClaimForCourierPush } from "@scalius/core/modules/fulfilment";
 import {
   isQualifiedProviderId,
   providerErrorOf,
@@ -291,11 +291,7 @@ async function handleCourierWebhook(c: Context<{ Bindings: Env }>, courierId: st
       return accepted(c, reply, { received: true, status: ShipmentStatus.RECONCILE_REQUIRED });
     }
 
-    // The ledger follows the parcel (F11): before the order moves for units
-    // the courier holds, after it for units the courier never took.
-    await syncCourierFulfilmentFromShipment(db, shipment.id, tracking.status);
-    const statusResult = await updateOrderStatusFromShipment(db, shipment.id, tracking.status);
-    await syncCourierFulfilmentFromShipment(db, shipment.id, tracking.status);
+    const statusResult = await followParcel(db, shipment.id, tracking.status);
     await sendOrderStatusChangeNotification({
       db,
       send: notificationSender(c),

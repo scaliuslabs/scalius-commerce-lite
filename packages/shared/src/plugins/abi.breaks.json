@@ -5017,5 +5017,61 @@
   "change": "sdk.packages/shared/src/plugins/providers/messaging.d.ts#TypeAliasDeclaration:MessageStatus: the declaration was removed.",
   "reason": "Pre-release (operations nobody calls, Dec 25, 2026): it was the answer of `deliveryStatus`, which the store never called and which left the sms, email and messaging ports. Drop the import.",
   "type": "break"
+ },
+ {
+  "snapshot": "./abi.sdk.snapshot.txt",
+  "from": "c68b95648c5713c8",
+  "change": "sdk.packages/shared/src/events-representations.d.ts#variable:EVENT_REPRESENTATION_SCHEMAS: an existing signature changed or gained a required member.",
+  "reason": "Pre-release (when an order was placed, Dec 25, 2026): the order gains `placedAt`, always sent, null where it was never placed or it is not known. Nothing to change in an app that reads orders; a test that builds an order by hand adds the field.",
+  "type": "break"
+ },
+ {
+  "snapshot": "./abi.sdk.snapshot.txt",
+  "from": "c68b95648c5713c8",
+  "change": "sdk.packages/plugin-sdk/src/context.d.ts#InterfaceDeclaration:PluginMessaging: an existing signature changed or gained a required member.",
+  "reason": "Pre-release (one person in every message, Dec 25, 2026): `email` and `sms` take `to: { customer: id }`, `{ order: id }` or `{ address }` instead of `customerId` or a bare `to`, and `push({ to })` takes the place of `pushCustomer({ customerId })`. Write a text in several languages in its place, `text: { en, bn }`, instead of `translations` beside it. An app built already goes on sending the same words to the same people.",
+  "type": "break"
+ },
+ {
+  "snapshot": "./abi.sdk.snapshot.txt",
+  "from": "c68b95648c5713c8",
+  "change": "sdk.packages/plugin-sdk/src/testing.d.ts#InterfaceDeclaration:PluginTestHarnessOptions: an existing signature changed or gained a required member.",
+  "reason": "Pre-release (one person in every message, Dec 25, 2026): `refuseMessage` gets the message with its `to`; read `input.to.customer` where a test read `input.customerId`.",
+  "type": "break"
+ },
+ {
+  "snapshot": "./abi.protocol.snapshot.json",
+  "from": "6b664d5bac9b8e1c",
+  "change": "errors.messaging_recipient_not_allowed: the meaning changed.",
+  "reason": "Pre-release (one person in every message, Dec 25, 2026): the sentence names the address, the only form of `to` it is about. The code, its status and when an app gets it are unchanged.",
+  "type": "wording"
+ },
+ {
+  "snapshot": "./abi.sdk.snapshot.txt",
+  "from": "c68b95648c5713c8",
+  "change": "sdk.packages/shared/src/events-representations.d.ts#variable:EVENT_REPRESENTATION_SCHEMAS: an existing signature changed or gained a required member.",
+  "reason": "Pre-release (a message in its reader's language, Dec 25, 2026): an order carries `language`, the one the buyer shopped in. A receiver changes nothing; a test that writes an order by hand adds it.",
+  "type": "break"
+ },
+ {
+  "snapshot": "./abi.protocol.snapshot.json",
+  "from": "6b664d5bac9b8e1c",
+  "change": "tables.limits.messages.personPerDay: a new limit on apps (10).",
+  "reason": "Pre-release (ten messages a person a day, Dec 25, 2026): one app sends one person at most ten emails and SMS in 24 hours that are not marketing. The next answers `later` with the time: repeat the call then, or put what belongs together into one message.",
+  "type": "break"
+ },
+ {
+  "snapshot": "./abi.protocol.snapshot.json",
+  "from": "6b664d5bac9b8e1c",
+  "change": "providers.courier.cancelShipment output cancelled: the field is no longer accepted.",
+  "reason": "Pre-release (the store cancels a booking, Dec 25, 2026): the store calls `cancelShipment` now, for the first time, and a yes or no could not say \"I decide later\". Answer `{ outcome: \"cancelled\" | \"refused\" | \"requested\", message? }`. An app built with `{ cancelled, message }` goes on working: true reads as cancelled, false as refused.",
+  "type": "break"
+ },
+ {
+  "snapshot": "./abi.protocol.snapshot.json",
+  "from": "6b664d5bac9b8e1c",
+  "change": "providers.courier.cancelShipment output outcome: a new required field.",
+  "reason": "Pre-release (the store cancels a booking, Dec 25, 2026): the store calls `cancelShipment` now, for the first time, and a yes or no could not say \"I decide later\". Answer `{ outcome: \"cancelled\" | \"refused\" | \"requested\", message? }`. An app built with `{ cancelled, message }` goes on working: true reads as cancelled, false as refused.",
+  "type": "break"
  }
 ]
