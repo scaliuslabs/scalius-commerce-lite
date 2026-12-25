@@ -887,6 +887,8 @@ export interface OrderReceipt extends OrderFulfilmentFacts {
   paymentTerms?: { kind: "net"; days: number; dueAt: string; overdue: boolean } | null;
   paidAmount: number;
   balanceDue: number;
+  /** Items that came back before they were paid for: the total less this is what the order costs. */
+  returnedNotCharged?: number;
   createdAt: string | null;
   updatedAt: string | null;
   items: OrderItem[];

@@ -3,7 +3,7 @@ import { countryDisplayName, usesDeliveryHierarchy } from "@scalius/shared/addre
 import { addressRulesFor, formatAddressLines } from "@scalius/shared/address-metadata";
 import { safeBatch, type Database } from "@scalius/database/client";
 import { deliveryShipments, orderPayments, orderReturnLines, orders, orderItems, paymentPlans } from "@scalius/database/schema";
-import { cameBackSql, foldBuyerOrderLines, parcelItemsSql, type ParcelItem, readParcelItems, refundedMinorSql, returnOwedMinorSql, unitsLeftSql } from "../order-kernel";
+import { cameBackSql, foldBuyerOrderLines, parcelItemsSql, type ParcelItem, readParcelItems, refundedMinorSql, returnedNotChargedMinor, returnOwedMinorSql, unitsLeftSql } from "../order-kernel";
 import { orderGiftCardTendersColumn, orderGiftCardTendersFromJson } from "../gift-cards";
 import { orderDiscountLineStatements, resolveOrderDiscountLines } from "../promotions";
 import { normalizeSupportedCurrencyCode } from "@scalius/shared/currency";
@@ -359,7 +359,8 @@ export async function readOrderMessageContext(input: OrderMessageInput, db: Data
 
 /**
  * The order's message context in one round trip (its facts, the store's
- * identity and, for a shipped message, its parcel); null when the order is gone.
+ * identity and, for a shipped message, its parcel), and one more for an order
+ * with part of its total neither paid nor due; null when the order is gone.
  */
 export async function findOrderMessageContext(input: OrderMessageInput, db: Database): Promise<OrderMessageContext | null> {
   const queuedTrackingId = String(input.data?.trackingId ?? "").trim();
@@ -383,6 +384,7 @@ export async function findOrderMessageContext(input: OrderMessageInput, db: Data
   const shipmentRows = input.type === "order_shipped" ? results[documentsAt + 1] as unknown as Awaited<ReturnType<typeof shipmentStatement>> : null;
   const shipment = shipmentRows ? resolveShipment(shipmentRows, String(input.data?.shipmentId ?? ""), queuedTrackingId) : null;
   const { order, items, lines, discounts, giftCards } = facts;
+  const returnedMinor = await returnedNotChargedMinor(db, input.orderId, order);
   const returned = tellsOfReturn(input.type) ? (results.at(-1) as unknown as Awaited<ReturnType<typeof refundOwedStatement>>)[0] : undefined;
   const refundOwed = returned && returned.owedMinor > 0 ? returned : null;
   // What the message is about when that is not the whole order: one parcel of several, or a return's items.
@@ -455,6 +457,7 @@ export async function findOrderMessageContext(input: OrderMessageInput, db: Data
       discountMinor: order.discountAmountMinor,
       discounts,
       giftCards,
+      returnedMinor,
     }, orderSummaryRowWords(lang), money) : null;
     // A closed order owes nothing, whatever its balance column says.
     const owes = !["refunded", "partially_refunded", "nothing_due", "paid"].includes(payment.state);
@@ -514,8 +517,9 @@ export async function findOrderMessageContext(input: OrderMessageInput, db: Data
             ? { label: order.taxLabel, amount: money(order.taxAmountMinor), included: Boolean(order.pricesIncludeTax) }
             : null,
           total: money(order.totalAmountMinor),
+          returned: rows.returned,
           giftCards: rows.giftCards,
-          due: giftCards.length > 0 && owes && order.balanceDueMinor > 0 ? money(order.balanceDueMinor) : null,
+          due: (giftCards.length > 0 || rows.returned) && owes && order.balanceDueMinor > 0 ? money(order.balanceDueMinor) : null,
         } : null,
         payment,
         recipient: { mode, lines: recipientLines(order, mode, lang, format) },

@@ -480,6 +480,7 @@ export const orderSummarySchema = z.object({
   status: z.string(),
   paymentStatus: z.string().nullable(),
   paidAmount: z.number(),
+  balanceDue: z.number().openapi({ description: "What the order still owes. Never the total less what was paid: items that came back and money let off are not owed." }),
   paymentMethod: orderPaymentMethodSchema,
   fulfillmentStatus: z.string().nullable(),
   createdAt: timestampSchema,
@@ -740,6 +741,7 @@ export const orderDetailSchema = z.object({
   ...orderListFactsShape,
   returnDeliveryShare: z.number().optional().openapi({ description: "Delivery suggested with refundDue: the returned items' share of what was charged." }),
   overpaid: z.number().optional().openapi({ description: "To give back beside `refundDue`: held beyond the total." }),
+  returnedNotCharged: z.number().optional().openapi({ description: "What the items that came back before they were paid for were worth: no part of what the buyer pays, so `balanceDue` is that much less." }),
   editReadiness: orderEditReadinessSchema,
   /** The order's own fulfilment location; null means the store default. */
   fulfillmentLocationId: z.string().nullable(),

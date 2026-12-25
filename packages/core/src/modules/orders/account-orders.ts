@@ -26,6 +26,7 @@ import {
     OrderStatus,
     paymentDisputes,
     paymentPlans,
+    PaymentPlanStatus,
     PaymentRecordStatus,
     PaymentStatus,
     products,
@@ -33,7 +34,7 @@ import {
 import { and, desc, eq, inArray, isNotNull, isNull, sql, type SQL } from "drizzle-orm";
 import type { Database } from "@scalius/database/client";
 import { fromMinor } from "@scalius/shared/money";
-import { buyerLineUnitPrice, foldBuyerOrderLines, parcelItemsSql, readParcelItems } from "../order-kernel";
+import { buyerLineUnitPrice, foldBuyerOrderLines, parcelItemsSql, readParcelItems, returnedNotChargedMinor } from "../order-kernel";
 import { presentBuyerPaymentTerms } from "./payment-terms-columns";
 import { NotFoundError, ValidationError } from "@scalius/core/errors";
 import { storedObjectKeyUrl } from "../../integrations/storage";
@@ -1204,7 +1205,8 @@ export async function getCustomerOrderDetailForOrder(
         ? {
             totalAmount: amount(plan.totalAmountMinor),
             depositAmount: amount(plan.depositAmountMinor),
-            balanceDue: amount(plan.balanceDueMinor),
+            // A deposit's rest is what the order owes now, whatever it was when the plan was made.
+            balanceDue: amount(plan.status === PaymentPlanStatus.DEPOSIT_PAID ? order.balanceDueMinor : plan.balanceDueMinor),
             balanceDueDate: plan.balanceDueDate,
             status: plan.status,
             depositPaidAt: timestampToIso(plan.depositPaidAt),
@@ -1259,6 +1261,7 @@ export async function getCustomerOrderDetailForOrder(
             statusLabel: customerOrderStatusLabel(buyerOrderView(buyerOrderFacts(order), "account").status),
             ...orderMoneyAmounts(order),
             balanceDue: amount(getCustomerVisibleBalanceDueMinor(order)),
+            returnedNotCharged: amount(await returnedNotChargedMinor(db, order.id, order)),
             currencyCode: order.currencyCode,
             currencyDecimalPlaces: order.currencyDecimalPlaces,
             subtotalAmountMinor: order.subtotalAmountMinor,

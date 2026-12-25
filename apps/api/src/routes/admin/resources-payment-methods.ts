@@ -300,7 +300,7 @@ app.openapi(createRoute({
   path: "/payments/{id}/capture",
   tags: ["App API - Payments"],
   summary: "Capture an authorized payment",
-  description: "Captures an authorization in full: the payment becomes `succeeded` and is credited to its order (`payment.updated`, `order.paid` once nothing is due). One capture per authorization whatever the key: a repeat answers the first outcome. An app captures only what its own payments.charge holds; any other payment reads as 404. Send an Idempotency-Key.",
+  description: "Captures an authorization for what its order still owes, at most what is held (less when goods came back since; `amountMinor` says what was taken): the payment becomes `succeeded` and is credited to its order (`payment.updated`, `order.paid` once nothing is due). When the order owes nothing any more the hold is released instead: `voided`. One capture per authorization whatever the key: a repeat answers the first outcome. An app captures only what its own payments.charge holds; any other payment reads as 404. Send an Idempotency-Key.",
   request: { params: paymentIdParam, headers: requiredKeyHeaders },
   responses: { 200: jsonResponse("The outcome", successEnvelope(paymentOutcomeSchema)), ...writeResponses },
   errors: [409, 503],

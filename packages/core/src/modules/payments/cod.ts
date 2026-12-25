@@ -26,7 +26,7 @@ import type {
 } from "./types";
 import { AppError, NotFoundError, StateConflictError, ValidationError } from "@scalius/core/errors";
 import { COD_MACHINE, type OrderCodAction } from "@scalius/shared/order-state";
-import { cashOnDeliveryIncrementMinor } from "@scalius/shared/currency-policy";
+import { cashForDueMinor, cashOnDeliveryIncrementMinor } from "@scalius/shared/currency-policy";
 import { chargeKind } from "@scalius/shared/payment-record-state";
 import { presentedSettlement } from "@scalius/shared/money-chain";
 import { assertMinorAmount, fromMinor, isIncrementMultipleMinor, priceIncrementMessage } from "@scalius/shared/money";
@@ -136,7 +136,8 @@ export function validateCODCollectionDetails(
     collectedBy,
     collectedAmountMinor: params.collectedAmountMinor,
     paysMinor: expectedAmountMinor,
-    aboveMinor: params.collectedAmountMinor - expectedAmountMinor,
+    // A rest between two cash steps is paid with the next one: that rounding is no money of the buyer's to return.
+    aboveMinor: Math.max(0, params.collectedAmountMinor - cashForDueMinor(expectedAmountMinor, currency.code)),
   };
 }
 
@@ -218,7 +219,6 @@ export async function prepareCODCollection(
     .select({
       id: paymentPlans.id,
       status: paymentPlans.status,
-      balanceDueMinor: paymentPlans.balanceDueMinor,
     })
     .from(paymentPlans)
     .where(eq(paymentPlans.orderId, params.orderId))
@@ -258,7 +258,7 @@ export async function prepareCODCollection(
     const collectedAmountMinor = params.collectedAmountMinor;
     assertPositiveMinor(collectedAmountMinor);
     const recordedMinor = existingPayments.reduce((sum, payment) => sum + payment.amountMinor, 0);
-    if (recordedMinor !== collectedAmountMinor) {
+    if (cashForDueMinor(recordedMinor, currency.code) !== collectedAmountMinor) {
       throw new ValidationError("COD collection was already recorded with a different amount.", {
         recordedAmount: fromMinor(recordedMinor, currency.decimalPlaces),
         collectedAmount: fromMinor(collectedAmountMinor, currency.decimalPlaces),
@@ -298,21 +298,12 @@ export async function prepareCODCollection(
   });
   // What is above counts as received, like any money that comes late, unless the order was given money back.
   const countsAbove = countsLateMoney({ status: order.status, paymentStatus: stateAfter(paysMinor).paymentStatus });
-  const next = stateAfter(countsAbove ? collection.collectedAmountMinor : paysMinor);
+  const next = stateAfter(countsAbove ? paysMinor + aboveMinor : paysMinor);
   const isBalanceCollection = paymentPlan != null && paysMinor > 0 && paymentPlan.status !== PaymentPlanStatus.COMPLETED;
   if (isBalanceCollection) {
     if (paymentPlan.status !== PaymentPlanStatus.DEPOSIT_PAID) {
       throw new ValidationError(
         "The online deposit must be paid before collecting the cash balance on delivery.",
-      );
-    }
-    if (paymentPlan.balanceDueMinor !== paysMinor) {
-      throw new ValidationError(
-        "Cash collected must match the remaining balance in the payment plan.",
-        {
-          expectedAmount: fromMinor(paymentPlan.balanceDueMinor, currency.decimalPlaces),
-          collectedAmount: fromMinor(collection.collectedAmountMinor, currency.decimalPlaces),
-        },
       );
     }
   } else if (order.paymentMethod !== PaymentMethod.COD && !tracking && !paymentPlan) {
@@ -338,7 +329,6 @@ export async function prepareCODCollection(
           SELECT 1 FROM ${paymentPlans}
           WHERE ${paymentPlans.orderId} = ${params.orderId}
             AND ${paymentPlans.status} = ${PaymentPlanStatus.DEPOSIT_PAID}
-            AND ${paymentPlans.balanceDueMinor} = ${paysMinor}
         )`
       : undefined,
     // The rows the new state counts: as read, the cash not among them yet.

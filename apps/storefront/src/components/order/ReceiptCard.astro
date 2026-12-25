@@ -131,6 +131,10 @@ const lineBlocks = new Set(((order as { buyerUi?: Array<{ target?: unknown; line
             <span class="font-semibold text-foreground" data-part="summary-total-label">{copy.totalText}</span>
             <span class="font-semibold text-foreground">{formatReceiptAmount(receiptMoney.total)}</span>
           </div>
+          {receiptRows.returned && <div class="flex justify-between gap-4" data-summary-row="returned">
+            <span class="text-muted-foreground">{receiptRows.returned.label}</span>
+            <span class="shrink-0 whitespace-nowrap font-medium text-foreground">{receiptRows.returned.value}</span>
+          </div>}
         </div>
       )}
       {receiptRows.giftCards.map((card) => (

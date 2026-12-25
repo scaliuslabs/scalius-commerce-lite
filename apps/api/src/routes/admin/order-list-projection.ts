@@ -1,7 +1,10 @@
+import type { OrderListItem } from "@scalius/core/modules/orders/browser";
 import { orderSummarySchema } from "../../schemas/entities";
 
 type OrderSummary = ReturnType<typeof orderSummarySchema.parse>;
-const orderSummaryKeys = Object.keys(orderSummarySchema.shape);
+/** Every key the dashboard's row type promises: one the schema lacks is dropped below, and the list fails to draw. */
+const promised: Record<keyof OrderListItem, unknown> = orderSummarySchema.shape;
+const orderSummaryKeys = Object.keys(promised);
 
 type OrderListResult = {
   orders: Array<Record<string, unknown>>;

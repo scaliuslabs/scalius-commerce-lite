@@ -138,9 +138,11 @@ function orderStatements(row: Pick<RefundCase, "id" | "status" | "archived" | "p
     if (!partPaid) beyondMinor -= minor;
     return minor;
   });
+  // Goods back that no refund paid for: the buyer owes that much less.
+  const unsettledGoodsMinor = Math.max(0, (row.returned ?? 0) * (50_000 + tax / 2) - sum(refunds.map((refund, index) => refund.goodwill ? 0 : refund.minor - notForgiven[index]!)) - (row.kept ?? 0));
   const money = deriveOrderPaymentState({
     totalAmountMinor: total, deferred: row.invoice === true,
-    ledger: { receivedMinor, returnedMinor, notForgivenMinor: sum(notForgiven), withdrawnMinor: row.withdrawn ?? 0 },
+    ledger: { receivedMinor, returnedMinor, notForgivenMinor: sum(notForgiven), withdrawnMinor: row.withdrawn ?? 0, unsettledGoodsMinor },
   });
   const statements = [
     `INSERT INTO orders (id, customer_name, customer_phone, shipping_address, city, zone, city_name,
