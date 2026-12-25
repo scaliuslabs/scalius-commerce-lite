@@ -12,16 +12,17 @@ import { useShowSetupGuide } from "./use-show-setup-guide";
 import { Button } from "~/components/ui/button";
 import { Card, CardDescription, CardHeader, CardTitle } from "~/components/ui/card";
 import { useMediaQuery } from "~/hooks/use-media-query";
-import { formatNumber, useMessages } from "~/i18n";
+import { formatNumber, useLocale, useMessages } from "~/i18n";
 import { setupGuideMessages } from "~/i18n/setup-guide";
 import { apiData, type ApiResult } from "~/lib/api";
-import { BANGLADESH_PACK_ID } from "~/lib/bangladesh-pack";
 import { queryKeys } from "~/lib/query-keys";
 import { toast } from "~/lib/toast";
 import type { getApiV1AdminDashboardSetupGuide } from "@scalius/api-client/sdk";
 import { useCommand } from "~/lib/use-command";
 import { usePermissions } from "~/contexts/PermissionContext";
 import { ADMIN_PERMISSIONS } from "~/lib/admin-permissions";
+import { formatList } from "@scalius/shared/locale-words";
+import { translationFor } from "../apps/app-text";
 
 /**
  * The card is built from what Home's first download already holds (Button,
@@ -66,12 +67,14 @@ interface Step {
   access: string;
   /** Rates serve Bangladesh but buyers there have no City and Thana: the step offers loading them instead. */
   needsPlaces?: boolean;
+  /** The apps made for the store's country: the step names them. */
+  apps?: SetupGuideData["countryApps"];
   body: "detailsBody" | "productBody" | "themeBody" | "paymentsBody" | "paymentsBodyBd" | "shippingBody" | "packBody" | "policyBody" | "domainBody" | "orderBody" | "orderBodyManual";
 }
 
 /** The guide's steps for this store, in the order a new store needs them. */
 export function setupGuideSteps(guide: SetupGuideData, canOpen: (to: string) => boolean): Step[] {
-  const { steps, bangladeshPack, countryCode, setupNeeded, drafts, testOrderUrl } = guide;
+  const { steps, countryApps, countryCode, setupNeeded, drafts, testOrderUrl } = guide;
   // Only drafts so far: the step says so and opens them (the one draft, or the Draft view) to make them active.
   const draftsOnly = !steps.product && drafts.count > 0;
   const productStep: Step = draftsOnly
@@ -98,9 +101,14 @@ export function setupGuideSteps(guide: SetupGuideData, canOpen: (to: string) => 
       body: countryCode === "BD" ? "paymentsBodyBd" : "paymentsBody",
     },
     { key: "shipping", done: steps.shipping, to: "/admin/settings/shipping", access: "/admin/settings/shipping", body: "shippingBody", needsPlaces: guide.shippingNeedsPlaces },
-    // Regional steps show for their country only, whatever else the data says.
-    ...(bangladeshPack && countryCode === "BD"
-      ? [{ key: "pack" as const, done: bangladeshPack.active, to: "/admin/apps/$pluginId", params: { pluginId: BANGLADESH_PACK_ID }, access: "/admin/apps", body: "packBody" as const }]
+    // The apps made for the store's country, whoever made them; one opens its own page.
+    ...(countryApps.length > 0
+      ? [{
+        key: "pack" as const, done: countryApps.some((app) => app.status === "active"), access: "/admin/apps", body: "packBody" as const, apps: countryApps,
+        ...(countryApps.length === 1 && countryApps[0]!.status !== "available"
+          ? { to: "/admin/apps/$pluginId", params: { pluginId: countryApps[0]!.id } }
+          : { to: "/admin/apps" }),
+      }]
       : []),
     { key: "policy", done: steps.policy, to: "/admin/settings/policies", access: "/admin/settings/policies", body: "policyBody" },
     { key: "domain", done: steps.domain, to: "/admin/settings/store", access: "/admin/settings/store", body: "domainBody" },
@@ -111,6 +119,9 @@ export function setupGuideSteps(guide: SetupGuideData, canOpen: (to: string) => 
 
 export default function SetupGuide({ guide, canOpen }: { guide: SetupGuideData; canOpen: (to: string) => boolean }) {
   const t = useMessages(setupGuideMessages);
+  const locale = useLocale();
+  const appWords = (step: Step, word: "name" | "tagline") =>
+    (step.apps ?? []).map((app) => translationFor(app.translations, locale)?.[word] ?? app[word] ?? "").filter(Boolean);
   const queryClient = useQueryClient();
   const steps = setupGuideSteps(guide, canOpen);
   const done = steps.filter((step) => step.done).length;
@@ -217,13 +228,13 @@ export default function SetupGuide({ guide, canOpen }: { guide: SetupGuideData; 
                     )}
                   </span>
                   <span className="sr-only">{step.done ? t("stepDone") : t("stepTodo")}:</span>
-                  <span className="flex-1">{t(step.key)}</span>
+                  <span className="flex-1">{step.key === "pack" ? t("pack", { apps: formatList(appWords(step, "name"), locale) }) : t(step.key)}</span>
                   <Glyph className="size-4 shrink-0 text-muted-foreground">{isOpen ? <path d="m18 15-6-6-6 6" /> : <path d="m6 9 6 6 6-6" />}</Glyph>
                 </button>
                 {isOpen ? (
                   <div id={`setup-step-${step.key}`} className="flex flex-col items-start gap-3 pb-4 ps-7">
                     <div className="flex flex-col gap-1">
-                      <p className="text-body text-muted-foreground">{t(step.body)}</p>
+                      <p className="text-body text-muted-foreground">{(step.apps?.length === 1 && appWords(step, "tagline")[0]) || t(step.body)}</p>
                       {step.draftCount ? (
                         <p className="text-body font-medium">
                           {step.draftCount >= DRAFT_COUNT_CAP

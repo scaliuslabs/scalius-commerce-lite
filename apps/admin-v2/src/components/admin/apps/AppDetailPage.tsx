@@ -24,7 +24,6 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "~/com
 import { usePermissions } from "~/contexts/PermissionContext";
 import { formatList } from "@scalius/shared/locale-words";
 import { getLocale, useLocale, useMessages } from "~/i18n";
-import { providerLabel } from "~/i18n/provider-copy";
 import { installedAppsMessages } from "~/i18n/apps";
 import { appsLifecycleMessages } from "~/i18n/apps-lifecycle";
 import { localizedAppDetail } from "./app-detail-text";
@@ -131,7 +130,7 @@ function CheckoutFunctions({ functions }: { functions: AppFunction[] }) {
 }
 
 /** The app's own scheduled jobs (a feature's jobs show with the feature). */
-function Jobs({ app, jobs }: { app: AppDetail; jobs: AppDetail["cron"] }) {
+function Jobs({ jobs }: { jobs: AppDetail["cron"] }) {
   const t = useMessages(installedAppsMessages);
   return (
     <Card>
@@ -147,7 +146,7 @@ function Jobs({ app, jobs }: { app: AppDetail; jobs: AppDetail["cron"] }) {
           return (
             <li key={job.name} className="flex flex-col gap-1 border-t border-border px-4 py-3 text-body">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <span>{app.id === "scalius.bangladesh" ? providerLabel(job.name) : job.name}</span>
+                <span>{job.name}</span>
                 {run ? <Badge variant={JOB_VARIANT[run.status]}>{t(`job_${run.status}`)}</Badge> : <Badge variant="secondary">{t("job_never")}</Badge>}
               </div>
               <p className="text-muted-foreground">
@@ -318,7 +317,7 @@ function AppMore({ app }: { app: AppDetail }) {
   return (
     <>
       {functions.length > 0 ? <CheckoutFunctions functions={functions} /> : null}
-      {jobs.length > 0 ? <Jobs app={app} jobs={jobs} /> : null}
+      {jobs.length > 0 ? <Jobs jobs={jobs} /> : null}
     </>
   );
 }
