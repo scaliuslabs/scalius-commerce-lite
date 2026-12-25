@@ -31,4 +31,4 @@ BEGIN
   SELECT RAISE(ABORT, 'return receipt dispositions are immutable');
 END;
 --> statement-breakpoint
-INSERT INTO scalius_schema_migrations (version, name, source_sha256) VALUES (238, '0238_erasure_clears_line_words', 'c7f35dbd47458b6784b46a57dbd61318ec825273ad73bf43c52833f853e2f724');
+INSERT INTO scalius_schema_migrations (version, name, source_sha256) VALUES (240, '0240_erasure_clears_line_words', 'c7f35dbd47458b6784b46a57dbd61318ec825273ad73bf43c52833f853e2f724');
