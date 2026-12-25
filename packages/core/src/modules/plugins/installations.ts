@@ -1363,6 +1363,8 @@ export async function writePluginSettings(
      * the stored translations stay.
      */
     translations?: unknown;
+    /** Looks at the app as this save would leave it, before anything is written; throwing refuses the save. */
+    check?: (candidate: PluginInstallation, current: PluginInstallation) => Promise<void>;
   },
 ): Promise<PluginInstallation> {
   const installation = await requirePluginInstallation(db, pluginId);
@@ -1420,8 +1422,10 @@ export async function writePluginSettings(
     }
     if (value !== undefined && value !== null) next[field.key] = value;
   }
+  const storedSettings = withSettingTranslations(next, keepDormantTranslations(translated.translations, installation, live));
+  if (options.check && installation.revision === options.expectedRevision) await options.check({ ...installation, storedSettings }, installation);
   const updated = await db.update(pluginInstallations).set({
-    settingsJson: JSON.stringify(withSettingTranslations(next, keepDormantTranslations(translated.translations, installation, live))),
+    settingsJson: JSON.stringify(storedSettings),
     revision: sql`${pluginInstallations.revision} + 1`,
     updatedAt: sql`unixepoch()`,
   }).where(and(

@@ -46,7 +46,8 @@
      "enum": [
       "pending",
       "partial",
-      "complete"
+      "complete",
+      "refunded"
      ]
     },
     "channel": {
@@ -872,6 +873,13 @@
       "changeMinor"
      ]
     },
+    "placedAt": {
+     "nullable": true,
+     "type": "string",
+     "minLength": 1,
+     "maxLength": 40,
+     "format": "date-time"
+    },
     "createdAt": {
      "type": "string",
      "minLength": 1,
@@ -924,6 +932,7 @@
     "attributes",
     "discountApplications",
     "pointOfSale",
+    "placedAt",
     "createdAt",
     "updatedAt",
     "deletedAt"

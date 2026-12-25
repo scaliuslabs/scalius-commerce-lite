@@ -259,7 +259,7 @@ export async function customerListFiltersFromQuery(
 
 const exportRoute = createRoute({
     operationId: "dashboard.customers.export",
-    permission: PERMISSIONS.CUSTOMERS_VIEW,
+    permission: PERMISSIONS.CUSTOMERS_EXPORT,
     // Customers & marketing.
     agent: {
       batch: "forbidden",

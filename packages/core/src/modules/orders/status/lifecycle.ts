@@ -35,6 +35,7 @@ import {
   assertNoActivePaymentSessionAttempt,
   assertNoRefundLocksOrder,
   assertNoActiveShipmentClaim,
+  checkoutPlacedLine,
   noActivePaymentSessionAttemptForOrderIdCondition,
   noRefundLocksOrderForIdCondition,
   noActiveShipmentClaimCondition,
@@ -608,6 +609,7 @@ async function attemptOrderStatusChange(
             updatedAt: sql`unixepoch()`,
         }).where(casCondition) as SQLiteBatchItem);
         if (unplaced) statements.push(abandonedCheckoutInsert(db, unplaced) as SQLiteBatchItem);
+        else if (currentStatus === OrderStatus.INCOMPLETE) statements.push(checkoutPlacedLine(db, orderId) as SQLiteBatchItem);
     }
     statements.push(...inventory.statements);
     if (isDeliveredOrCompleted) statements.push(manualDeliveryEvidenceUpdate(db, orderId));

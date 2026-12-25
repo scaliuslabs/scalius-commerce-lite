@@ -327,7 +327,7 @@ function orderListViewCondition(db: Database, view: OrderListView): SQL {
     switch (view) {
         case "unfulfilled":
             return sql`${inArray(orders.status, [OrderStatus.PENDING, OrderStatus.PROCESSING, OrderStatus.CONFIRMED])}
-                AND ${orders.fulfillmentStatus} <> ${FulfillmentStatus.COMPLETE}`;
+                AND ${notInArray(orders.fulfillmentStatus, [FulfillmentStatus.COMPLETE, FulfillmentStatus.REFUNDED])}`;
         case "unpaid":
             return sql`${inArray(orders.paymentStatus, [PaymentStatus.UNPAID, PaymentStatus.PARTIAL])}
                 AND ${notInArray(orders.status, [
@@ -362,7 +362,7 @@ function orderListViewCondition(db: Database, view: OrderListView): SQL {
             // are mostly shipped ones (PostgreSQL's compiler drops the `+`).
             return sql`${orders.shippingMethodKind} = 'pickup'
                 AND ${orders.pickupReadyAt} IS NOT NULL
-                AND ${orders.fulfillmentStatus} <> ${FulfillmentStatus.COMPLETE}
+                AND ${notInArray(orders.fulfillmentStatus, [FulfillmentStatus.COMPLETE, FulfillmentStatus.REFUNDED])}
                 AND +${orders.status} IN (${sql.join([OrderStatus.PENDING, OrderStatus.PROCESSING, OrderStatus.CONFIRMED].map((value) => sql`${value}`), sql`, `)})`;
         }
     }

@@ -132,6 +132,7 @@ export const ROUTE_LIMIT_RULES: ReadonlyArray<readonly [pattern: string, limit: 
   ["POST /orders/lookup/status", strict("order-lookup")],
   // The payment page, read again while a payment settles; a link's token is 126 random bits.
   ["POST /orders/payment-view", standard("payment-view")],
+  ["POST /orders/start-over", standard("start-over")],
   // A buyer's file goes to storage: the strict budget per address.
   ["POST /orders/uploads", strict()],
   ["DELETE /orders/uploads/*", strict()],

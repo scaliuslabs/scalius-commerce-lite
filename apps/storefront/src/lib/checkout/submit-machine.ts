@@ -40,7 +40,7 @@ export const SUBMIT_MACHINE = defineMachine({
 export type SubmitEvent = keyof typeof SUBMIT_MACHINE.moves & string;
 
 /** What a validating press waits on. */
-export type SubmitStep = "start" | "buyer_ui" | "phone" | "account" | "quote" | "cart" | "recovery" | "reprice";
+export type SubmitStep = "start" | "buyer_ui" | "phone" | "address" | "account" | "quote" | "cart" | "recovery" | "reprice";
 
 interface SubmitOverlay {
   title: string;

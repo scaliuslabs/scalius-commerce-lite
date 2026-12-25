@@ -1,4 +1,4 @@
-import { hydrateCartFromStorage, type VariantCartItem } from "@/store/cart";
+import { cartStore, hydrateCartFromStorage, type VariantCartItem } from "@/store/cart";
 import { cartItemVariantLabel } from "@/lib/cart/item-options";
 import { pagePath } from "@/lib/presence-url";
 import { formatCount, pageLanguage } from "@/lib/store-time-zone";
@@ -90,7 +90,8 @@ function bind(root: HTMLElement): () => void {
   });
   const render = () => {
     const isActive = active();
-    opener.hidden = share === undefined || isActive;
+    // Nothing to share (the cart of an order just placed is empty): no button that opens on an empty list.
+    opener.hidden = share === undefined || isActive || Object.keys(cartStore.get().items).length === 0;
     get("row").hidden = !share;
     update.hidden = !isActive; stop.hidden = !isActive;
     expand.disabled = !isActive;
@@ -233,6 +234,9 @@ function bind(root: HTMLElement): () => void {
   };
   window.addEventListener("customer-login", changed, options);
   window.addEventListener("customer-logout", changed, options);
+  hydrateCartFromStorage();
+  const stopCart = cartStore.listen(() => render());
+  lifetime.signal.addEventListener("abort", stopCart);
   void load();
   return () => { lifetime.abort(); close(); };
 }

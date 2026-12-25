@@ -1,15 +1,21 @@
 // App messaging (`ctx.messaging`, COMMERCE-HOOKS H5 "Messaging"): the limits
 // the host and the SDK's test harness share. Part of the versioned plugin API.
 //
-// Who a message may reach:
-//   - a customer by `customerId` (`read_customers`); the platform resolves
-//     the address and never returns it;
-//   - by `to`: a staff member's email address, or an address held in one of
-//     the app's declared `messaging.recipients` fields (its own Objects);
-//   - any other `to` only with the sensitive `send_messages_any` scope;
-//   - marketing (`marketing: true`) only to a subscribed customer by id
-//     (`write_marketing`).
+// `to` names one person (`Person`), and the platform finds the address and
+// never returns it:
+//   - `{ customer }` needs `read_customers`;
+//   - `{ order }`, the contact of that order, needs `read_orders` as well;
+//   - `{ address }`: a staff member's email address, or one held in the app's
+//     declared `messaging.recipients` fields (its own Objects); any other
+//     only with the sensitive `send_messages_any` scope;
+//   - marketing (`marketing: true`) goes to a customer, or the customer of an
+//     order, only while they are subscribed (`write_marketing`).
 // Every send counts against the app's `messagesPerMinute` (plan limits).
+
+/** A customer, or the contact of one order. */
+export type Buyer = { customer: string } | { order: string };
+/** Whom a message goes to. */
+export type Person = Buyer | { address: string };
 
 /** The largest message an app sends, measured as the provider receives it. */
 export const PLUGIN_MESSAGE_LIMITS = {
@@ -33,8 +39,9 @@ export const PLUGIN_MESSAGE_ANY_SCOPE = "send_messages_any" as const;
 
 /**
  * Why a message did not go. New reasons may be added:
- *  - `no_consent`: the customer is not subscribed on this channel now;
- *  - `no_contact`: the customer has no address on this channel;
+ *  - `no_consent`: marketing may not go to this person now. One answer whether they never said yes, said
+ *    no, have no address or are unknown;
+ *  - `no_contact`: there is no address on this channel (never for marketing);
  *  - `quiet_hours`: it is night where the customer is (marketing only);
  *  - `limit`: the customer had the store's marketing messages of the week, from every app
  *    together, or this app sent its messages of the minute (marketing only);
@@ -67,13 +74,48 @@ export interface PluginMessageRefused { status: "refused"; reason: PluginMessage
 /** Why a marketing message without a key is refused, in the words the host and the harness both use. */
 export const PLUGIN_MESSAGE_KEY_RULE = "A marketing message needs an idempotencyKey made from what it is about, so that no customer gets it twice.";
 
-/** Why a `to` is refused, in the words the host and the harness both use. */
+/** Why an address is refused, in the words the host and the harness both use. */
 export const PLUGIN_MESSAGE_RECIPIENT_RULE =
-  "to must be a staff member's email or an address held in a messaging.recipients field of the app's own records; any other address needs the send_messages_any scope.";
+  "to: { address } must be a staff member's email or an address held in a messaging.recipients field of the app's own records; any other address needs the send_messages_any scope.";
 
 /** Whether `value` is text within the character and UTF-8 byte limits (and not blank). */
 export function pluginMessageTextFits(value: unknown, limit: { chars?: number; bytes?: number }): value is string {
   if (typeof value !== "string" || !value.trim()) return false;
   if (limit.chars !== undefined && value.length > limit.chars) return false;
   return limit.bytes === undefined || new TextEncoder().encode(value).byteLength <= limit.bytes;
+}
+
+/** Whether `value` names exactly one person, in one of the forms `to` takes. */
+function isPerson(value: unknown): value is Person {
+  if (typeof value !== "object" || value === null) return false;
+  const entries = Object.entries(value);
+  const [form, name] = entries[0] ?? [];
+  return entries.length === 1 && typeof name === "string"
+    && (form === "address" ? name.trim() !== "" : (form === "customer" || form === "order") && name.length >= 1 && name.length <= 128);
+}
+
+/** What the app's grant lets it do, as `pluginMessageProblem` asks. */
+export interface PluginMessageRights { customers: boolean; orders: boolean; marketing: boolean }
+
+/**
+ * Why a message may not go to whom it names, before anyone is looked up, or
+ * null. Its words name the form of `to`, never what is in it.
+ */
+export function pluginMessageProblem(
+  channel: "email" | "sms" | "push",
+  { to, marketing, idempotencyKey }: { to?: unknown; marketing?: unknown; idempotencyKey?: unknown },
+  may: PluginMessageRights,
+): { code: "messaging_invalid" | "messaging_not_allowed"; message: string } | null {
+  const invalid = (message: string) => ({ code: "messaging_invalid" as const, message });
+  const denied = (message: string) => ({ code: "messaging_not_allowed" as const, message });
+  if (marketing === true && !may.marketing) return denied("Marketing messages need the write_marketing scope.");
+  if (!isPerson(to)) return invalid("to names one person: { customer: id }, { order: id } or { address }.");
+  if ("address" in to) {
+    if (marketing === true) return invalid("Marketing goes to a customer or an order: consent is per customer.");
+    return channel === "push" ? invalid("A push goes to a customer or an order.") : null;
+  }
+  if (marketing === true && idempotencyKey === undefined) return invalid(PLUGIN_MESSAGE_KEY_RULE);
+  if (marketing !== true && !may.customers) return denied("Sending to customers needs the read_customers scope.");
+  if ("order" in to && !may.orders) return denied("Sending to the contact of an order needs the read_orders scope.");
+  return null;
 }

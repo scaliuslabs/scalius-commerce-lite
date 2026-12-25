@@ -1,5 +1,6 @@
+import { readLastPlacedOrderId } from "../checkout/submitted-cart";
 import { installCartCalls } from "./cart-calls";
-import { checkoutText } from "@/lib/checkout-text";
+import { checkoutText, pageOrderNumber } from "@/lib/checkout-text";
 import { holdFocus, redraw, redrawHtml } from "@/lib/redraw";
 import { buyerApiErrorTextNow, loadBuyerApiErrors } from "../buyer-api-error-text-later";
 import { readBuyerAttributes } from "@/lib/buyer-ui/state";
@@ -287,9 +288,13 @@ function clearExpiredCheckoutAttempt(checkoutId: string): void {
 async function refreshCheckoutRecovery(signal: AbortSignal): Promise<void> {
   const recovery = hostedPaymentRecoverySession;
   if (!recovery) return;
-  const status = await inspectCheckoutRecovery(recovery);
-  if (signal.aborted || status !== "expired"
-    || JSON.stringify(readHostedPaymentRecoverySession()) !== JSON.stringify(recovery)) return;
+  const checkout = await inspectCheckoutRecovery(recovery);
+  if (signal.aborted || JSON.stringify(readHostedPaymentRecoverySession()) !== JSON.stringify(recovery)) return;
+  if (checkout.status === "active") {
+    const reference = document.getElementById("checkoutRecoveryReference");
+    if (reference) reference.textContent = pageOrderNumber(checkout.orderNumber, recovery.orderId, pageCheckoutLanguage().code);
+  }
+  if (checkout.status !== "expired") return;
   clearHostedPaymentRecoverySession();
   hostedPaymentRecoverySession = null;
   if (recovery.checkoutId) clearExpiredCheckoutAttempt(recovery.checkoutId);
@@ -314,8 +319,15 @@ function renderCheckoutRecoveryNotice(): void {
     return;
   }
 
-  reference.textContent = hostedPaymentRecoverySession.orderId;
+  // The number the buyer knows the order by comes with its state (`refreshCheckoutRecovery`).
+  if (notice.dataset.orderId !== hostedPaymentRecoverySession.orderId) reference.textContent = "";
+  notice.dataset.orderId = hostedPaymentRecoverySession.orderId;
   link.href = hostedPaymentRecoverySession.href;
+  const startOver = notice.querySelector<HTMLFormElement>("form[data-start-over]");
+  if (startOver) {
+    (startOver.elements.namedItem("orderId") as HTMLInputElement).value = hostedPaymentRecoverySession.orderId;
+    startOver.hidden = false;
+  }
   notice.classList.remove("hidden");
   notice.setAttribute("aria-hidden", "false");
 }
@@ -1971,14 +1983,15 @@ export async function renderCartItems(reprice = true) {
 
   if (Object.keys(items).length === 0) {
     // The empty state is the page's own markup, shown by the cart state; the lazy file only adds
-    // (or takes back) a payment recovery link, so a file that cannot load still leaves the state.
+    // (or takes back) a link to the payment or to the order just placed, so a file that cannot load still leaves the state.
     redraw(cartItemsContainer, []);
     renderDiscountFacts(null);
     syncCartPagePresentation(true);
     const pendingCheckout = pendingCheckoutForThisTab();
-    if (pendingCheckout || document.querySelector("[data-cart-empty-recovery]")) {
+    const placedOrderId = readLastPlacedOrderId();
+    if (pendingCheckout || placedOrderId || document.querySelector("[data-cart-empty-recovery]")) {
       await loadLazyScript(() => import("./empty-state"), { draftRestores: true }).then(
-        ({ renderEmptyCartState }) => renderEmptyCartState(lang, pendingCheckout),
+        ({ renderEmptyCartState }) => renderEmptyCartState(lang, pendingCheckout, placedOrderId),
         () => undefined,
       );
     }

@@ -22,6 +22,7 @@ import type { AgentOperationPolicy } from "../../openapi/agent-operation-manifes
 import { AgentDispatchError, type AgentOperationInput } from "../dispatch-error";
 import type { OutsideReach } from "../outside";
 import type { LateRow } from "../late-names";
+import type { OrderPrice } from "../order-price";
 import type { AgentGrantKind, AgentPrincipal } from "../types";
 import { APPROVAL_CLASSES, approvalClassOf as sharedApprovalClassOf, type ApprovalClass } from "@scalius/shared/agent-approval";
 
@@ -192,8 +193,8 @@ export interface ConfirmStep {
   outside?: OutsideReach | null;
   /** The stored values those fields replace (input pointer → value in the input's unit), when read. */
   storedMoney?: Readonly<Record<string, unknown>>;
-  /** A buyer checkout: what its order comes to, priced now at the quote it names (minor units). */
-  orderTotal?: Readonly<{ amountMinor: number; currency: string }>;
+  /** An order: what it comes to, priced now (../order-price.ts). */
+  orderPrice?: Readonly<OrderPrice>;
 }
 
 function canonical(value: unknown): unknown {
