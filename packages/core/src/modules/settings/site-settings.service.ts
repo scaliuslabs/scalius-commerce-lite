@@ -61,7 +61,6 @@ import {
   upgradeStorefrontThemeDocument,
   withHeldRefusals,
   storefrontRenderPrivatePages,
-  STOREFRONT_THEME_DOCUMENT_MAX_BYTES,
   storefrontThemeAppIssues,
   storefrontThemeAppProblems,
   storefrontThemeAppReferences,
@@ -108,7 +107,6 @@ import {
   normalizeMediaHost,
   seoDocument,
   type CurrencySettings,
-  type CustomerCountries,
   type MediaOptimizationSettings,
 } from "./documents";
 import type { SettingsDocument, SettingsDocumentWriteResult } from "../../settings-store";
@@ -211,8 +209,6 @@ const THEME_SETTINGS_ID = "default";
 export const THEME_VERSION_HISTORY_LIMIT = 20;
 /** Most versions one history page lists: metadata only, and five worst-case entries stay under the 64 KiB agent result ceiling. */
 export const THEME_VERSION_PAGE_LIMIT = 5;
-/** Largest stored theme document: bounds each D1 row and the retained history at small capacity. */
-export const THEME_DOCUMENT_MAX_BYTES = STOREFRONT_THEME_DOCUMENT_MAX_BYTES;
 /** A publication note's length. */
 export const THEME_PUBLISH_NOTE_MAX = 500;
 
@@ -1822,10 +1818,6 @@ export async function saveSeoSettings(
 // ─────────────────────────────────────────
 // Customer countries
 // ─────────────────────────────────────────
-
-export async function getAllowedCountries(db: Database): Promise<CustomerCountries> {
-  return customerCountriesDocument.read(db);
-}
 
 export async function saveAllowedCountries(
   db: Database,
