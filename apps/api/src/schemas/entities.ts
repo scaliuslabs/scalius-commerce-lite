@@ -638,7 +638,7 @@ export const orderDetailSchema = z.object({
   discountAmount: z.number(),
   currencyCode: z.string(),
   currencyDecimalPlaces: z.number().int(),
-  cashAtDoor: z.boolean().optional().openapi({ description: "Placed to be paid at the door or by a plan: a courier may collect its balance." }),
+  cashAtDoor: z.boolean().optional().openapi({ description: "To be paid at the door or by a plan: a courier may collect its balance." }),
   /** An invoice's terms (pay later): due `dueAt`, `overdue` once it passes with money due. Null when not paid by invoice. */
   paymentTerms: z.object({
     kind: z.literal("net"),
@@ -745,9 +745,9 @@ export const orderDetailSchema = z.object({
   refundAttempts: z.array(orderRefundAttemptSchema),
   activeRefundOperation: activeRefundOperationSchema.nullable(),
   ...orderListFactsShape,
-  returnDeliveryShare: z.number().optional().openapi({ description: "The returned items' share of the delivery charge." }),
+  returnDeliveryShare: z.number().optional().openapi({ description: "Returned items' share of the delivery charge." }),
   overpaid: z.number().optional().openapi({ description: "To give back beside `refundDue`: held beyond the total." }),
-  returnedNotCharged: z.number().optional().openapi({ description: "Worth of items that came back unpaid for: `balanceDue` is that much less." }),
+  returnedNotCharged: z.number().optional().openapi({ description: "Worth of items back unpaid for: `balanceDue` is that much less." }),
   editReadiness: orderEditReadinessSchema,
   /** The order's own fulfilment location; null means the store default. */
   fulfillmentLocationId: z.string().nullable(),
@@ -886,7 +886,7 @@ export const customerDetailSchema = z.object({
     phoneProven: z.boolean(),
     emailProven: z.boolean(),
     recovery: z.object({
-      method: z.enum(["phone", "email"]).openapi({ description: "Which of the customer's contacts recovers the account." }),
+      method: z.enum(["phone", "email"]).openapi({ description: "Which of the customer's contacts recovers the account (the phone or the email shown above)." }),
       expiresAt: z.number().int().openapi({ description: "Unix seconds: after it the recovery contact reaches nothing." }),
     }).nullable(),
   }).optional().openapi({ description: "On the customer read (not the history page's header)." }),
@@ -1073,7 +1073,7 @@ export const deliveryShipmentSchema = z.object({
   metadata: z.string().nullable(),
   lastChecked: nullableTimestampSchema,
   shipmentAmount: z.number().nullable(),
-  courierCharge: z.number().nullable().openapi({ description: "What the courier charges for this parcel, as it answered the booking." }),
+  courierCharge: z.number().nullable().openapi({ description: "What the courier charges the store for this parcel, as it answered the booking." }),
   labelUrl: z.string().nullable().openapi({ description: "The courier's printable label." }),
   isFinalShipment: z.boolean().nullable(),
   createdAt: timestampSchema,

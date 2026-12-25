@@ -48364,7 +48364,7 @@ export type GetApiV1AdminCustomersByIdResponses = {
                 emailProven: boolean;
                 recovery: {
                     /**
-                     * Which of the customer's contacts recovers the account (the phone or the email shown above).
+                     * Which of the customer's contacts recovers the account.
                      */
                     method: 'phone' | 'email';
                     /**
@@ -49429,7 +49429,7 @@ export type GetApiV1AdminCustomersByIdHistoryResponses = {
                     emailProven: boolean;
                     recovery: {
                         /**
-                         * Which of the customer's contacts recovers the account (the phone or the email shown above).
+                         * Which of the customer's contacts recovers the account.
                          */
                         method: 'phone' | 'email';
                         /**
@@ -75409,7 +75409,7 @@ export type GetApiV1AdminOrdersByIdShipmentsResponses = {
             lastChecked: NullableTimestamp;
             shipmentAmount: number | null;
             /**
-             * What the courier charges the store for this parcel, as it answered the booking.
+             * What the courier charges for this parcel, as it answered the booking.
              */
             courierCharge: number | null;
             /**
@@ -75506,7 +75506,7 @@ export type PostApiV1AdminOrdersByIdShipmentsResponses = {
             lastChecked: NullableTimestamp;
             shipmentAmount: number | null;
             /**
-             * What the courier charges the store for this parcel, as it answered the booking.
+             * What the courier charges for this parcel, as it answered the booking.
              */
             courierCharge: number | null;
             /**
@@ -75614,7 +75614,7 @@ export type GetApiV1AdminOrdersByIdShipmentsByShipmentIdResponses = {
             lastChecked: NullableTimestamp;
             shipmentAmount: number | null;
             /**
-             * What the courier charges the store for this parcel, as it answered the booking.
+             * What the courier charges for this parcel, as it answered the booking.
              */
             courierCharge: number | null;
             /**
@@ -75691,7 +75691,7 @@ export type PostApiV1AdminOrdersByIdShipmentsByShipmentIdRefreshResponses = {
             lastChecked: string;
             shipmentAmount: number | null;
             /**
-             * What the courier charges the store for this parcel, as it answered the booking.
+             * What the courier charges for this parcel, as it answered the booking.
              */
             courierCharge: number | null;
             /**
