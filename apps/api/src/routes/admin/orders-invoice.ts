@@ -11,6 +11,9 @@ import {
 } from "@scalius/core/modules/orders";
 import { readOrderMessageScope } from "@scalius/core/modules/notifications";
 import { checkoutAttributeAppsSchema } from "../../schemas/checkout-attribute-apps";
+import { isAppPaymentMethod } from "@scalius/core/modules/payments";
+import { requestPaymentProviders } from "../../plugins/providers/payment";
+import type { RequestLike } from "../../plugins/providers/runtime";
 import { NotFoundError } from "../../utils/api-error";
 import { appOwnedField, protectedField as pii } from "../../schemas/protected";
 import { ok } from "../../utils/api-response";
@@ -193,6 +196,7 @@ const invoiceDataSchema = z.object({
   deliveryNote: pii("address", z.string()).optional().openapi({ description: "The buyer's note on the order, for the packing slip" }),
   refundedUnits: z.array(z.object({ itemId: z.string(), quantity: z.number().int().positive() })).optional()
     .openapi({ description: "Units refunded that never came back, by line: the packing slip leaves them out" }),
+  paymentMethodName: z.string().max(200).nullable().openapi({ description: "An app's payment method by its provider's own name; null for a built-in one." }),
   buyerLanguage: z.enum(["en", "bn"]).openapi({
     description: "The language the buyer's copy prints in: the order's presence's, else the store's (as the buyer's emails speak it). A staff copy prints in the staff member's.",
   }),
@@ -282,11 +286,16 @@ async function buyerLanguageOf(db: Parameters<typeof readOrderMessageScope>[0], 
   return (await readOrderMessageScope(db, orderId)).language;
 }
 
+/** An app's method by its provider's own name, as the order page has it; nothing is read for a built-in one. */
+async function appPaymentMethodNameOf(c: RequestLike, method: string | null | undefined): Promise<string | null> {
+  return isAppPaymentMethod(method) ? (await requestPaymentProviders(c, method)).label(method!) : null;
+}
+
 app.openapi(getInvoiceRoute, async (c) => {
   const id = c.req.valid("param").id;
   const [document, buyerLanguage] = await Promise.all([getInvoiceDocument(c.get("db"), id), buyerLanguageOf(c.get("db"), id)]);
   if (!document) throw new NotFoundError("Order not found");
-  return ok(c, { ...document, buyerLanguage });
+  return ok(c, { ...document, buyerLanguage, paymentMethodName: await appPaymentMethodNameOf(c, document.order.paymentMethod) });
 });
 
 app.openapi(issueInvoiceRoute, async (c) => {
@@ -311,7 +320,11 @@ app.openapi(issueInvoiceRoute, async (c) => {
     actorId: actingStaffId,
     data: { number: document.invoiceNumber },
   });
-  return ok(c, { ...document, buyerLanguage: await buyerLanguageOf(c.get("db"), c.req.valid("param").id) });
+  return ok(c, {
+    ...document,
+    buyerLanguage: await buyerLanguageOf(c.get("db"), c.req.valid("param").id),
+    paymentMethodName: await appPaymentMethodNameOf(c, document.order.paymentMethod),
+  });
 });
 
 app.openapi(printInvoiceRoute, async (c) => {
@@ -322,7 +335,7 @@ app.openapi(printInvoiceRoute, async (c) => {
   const basename = (document.invoiceNumber ?? `draft-${document.order.id}`)
     .replace(/[^a-zA-Z0-9._-]/g, "-")
     .slice(0, 100);
-  const artifact = renderPrintableInvoice(document, storeTimeZoneOf(c.env), language);
+  const artifact = renderPrintableInvoice(document, storeTimeZoneOf(c.env), language, await appPaymentMethodNameOf(c, document.order.paymentMethod));
   const artifactBytes = new TextEncoder().encode(artifact).byteLength;
   return c.html(artifact, 200, {
     "Cache-Control": "private, no-store",

@@ -165,7 +165,7 @@ export function InvoiceSheet({ document, packingSlip = false }: { document: Invo
           <p>{o("order", { number: formatOrderNumberIn(order.orderNumber, order.id, numberLocale(locale, getStoreRegion())) })}</p>
           {document.orderClosedAs ? <p className="strong">{t(`invoice.closed.${document.orderClosedAs}`)}</p> : null}
           <p>
-            {paymentMethodLabel(o, order.paymentMethod ?? "cod", cashPlace)}
+            {document.paymentMethodName ?? paymentMethodLabel(o, order.paymentMethod ?? "cod", cashPlace)}
             {nothingDue ? ` · ${t("invoice.nothingDue")}` : order.paymentStatus ? ` · ${paymentStatusLabel(o, order.paymentStatus, { method: order.paymentMethod ?? "cod", place: cashPlace })}` : ""}
           </p>
           {/* An invoice paid later prints its terms and the day payment is due, as placed. */}
