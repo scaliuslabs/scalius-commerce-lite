@@ -15,6 +15,7 @@ import { storedObjectKeyUrl } from "../../integrations/storage";
 import { businessDocument, type BusinessInfo, storeDisplayName } from "../settings";
 import { platformDocument } from "../platform";
 import { rememberSettingsDocuments, selectSettingsDocuments } from "../../settings-store";
+import { qualifiedColumn } from "../../utils/qualified-column";
 import { MESSAGE_COPY, type MessageCopy, type MessageLanguage } from "./message-copy";
 import { storeHeaderHtml, type EmailStore } from "./notification-templates";
 
@@ -44,7 +45,7 @@ function selectStoreLanguage(db: Database) {
     locale: marketPresences.locale,
     // The store's own country, as its pages take it (`homeCountry`).
     country: sql<string | null>`(SELECT home.country_code FROM ${marketCountries} AS home
-      WHERE home.market_id = ${marketPresences.marketId} ORDER BY home.country_code = ${DELIVERY_HIERARCHY_COUNTRY} DESC, home.country_code LIMIT 1)`,
+      WHERE home.market_id = ${qualifiedColumn(marketPresences.marketId)} ORDER BY home.country_code = ${DELIVERY_HIERARCHY_COUNTRY} DESC, home.country_code LIMIT 1)`,
   }).from(marketPresences)
     .where(and(eq(marketPresences.kind, "subfolder"), eq(marketPresences.value, "")))
     .limit(1);
