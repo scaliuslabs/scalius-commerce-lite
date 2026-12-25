@@ -851,7 +851,10 @@ if (pendingContextCookie) Astro.response.headers.append("Set-Cookie", pendingCon
   const root = document.querySelector<HTMLElement>("[data-location-fields]");
   const form = root?.closest("form");
   if (root && form) {
-    const shownZone = root.querySelector<HTMLSelectElement>('select[name="zone"]')?.value ?? "";
+    const zone = () => root.querySelector<HTMLSelectElement>('select[name="zone"]')?.value ?? "";
+    let shownZone = zone();
+    // Back: a thana the browser puts back is no choice of a new one, and sends nothing.
+    window.addEventListener("pageshow", () => { shownZone = zone(); });
     enhanceLocationSelects(root, {
       load: (level, parentId) => fetchLocationOptions(browserApiUrl(""), level, parentId),
       // This page prices delivery on the server: a new thana's options come

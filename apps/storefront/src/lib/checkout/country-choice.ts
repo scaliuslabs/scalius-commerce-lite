@@ -129,7 +129,7 @@ export function countryChoice(form: {
     if (!field) return;
     if (field.value !== decidedOn) {
       field.value = decidedOn;
-      empty(COUNTRY_ADDRESS_FIELDS);
+      form.emptyPlace();
       showAbove();
       form.onPutBack();
     }
