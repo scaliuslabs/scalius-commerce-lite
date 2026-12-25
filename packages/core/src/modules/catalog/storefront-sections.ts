@@ -435,6 +435,9 @@ async function identityInMarket(db: Database, identity: PublicProductIdentity, p
     }]);
     return {
         ...identity,
+        // The amounts below are in the market's currency, at its increment.
+        storeCurrencyCode: market.currencyCode,
+        storePriceIncrementMinor: market.incrementMinor,
         priceMinor: card!.basePriceMinor,
         discountType: card!.discountType as typeof identity.discountType,
         discountBps: Number(card!.discountBps ?? 0),
