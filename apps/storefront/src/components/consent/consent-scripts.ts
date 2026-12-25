@@ -83,7 +83,7 @@ export const CONSENT_RUNTIME_SCRIPT =
   // A cookie is deleted only under the domain it was set for, which nobody can read: Meta sets the
   // site's own (`.shop.com` from www.shop.com), so the host and every parent are tried.
   `var clean=function(){var c=C(),R={marketing:${CONSENT_CATEGORY_COOKIES.marketing},analytics:${CONSENT_CATEGORY_COOKIES.analytics}},h=location.hostname.split(".");` +
-  'd.cookie.split("; ").forEach(function(x){var n=x.split("=")[0],end=n+"=; path=/; max-age=0";for(var k in R)if(!c[k]&&R[k].test(n)){' +
+  'd.cookie.split("; ").forEach(function(x){var n=x.split("=")[0],end=n+"=; path=/; max-age=-1";for(var k in R)if(!c[k]&&R[k].test(n)){' +
   'd.cookie=end;h.forEach(function(_,i){d.cookie=end+"; domain="+h.slice(i).join(".")})}})};' +
   "var apply=function(c,store){" +
   'c.source="banner";c.regime=C().regime;c.stored=true;' +
