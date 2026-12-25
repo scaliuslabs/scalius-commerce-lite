@@ -27555,7 +27555,7 @@
              "nullable": true,
              "minLength": 1,
              "maxLength": 180,
-             "description": "A SKU of the product; omitted or null: the product itself."
+             "description": "A SKU of the product; null: the product itself, and with it every SKU without a class of its own."
             },
             "taxClassId": {
              "type": "string",
@@ -27572,6 +27572,7 @@
            },
            "required": [
             "productId",
+            "variantId",
             "taxClassId"
            ],
            "additionalProperties": false

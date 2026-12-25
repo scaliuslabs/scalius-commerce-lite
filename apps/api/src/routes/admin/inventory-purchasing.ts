@@ -413,7 +413,7 @@ adminPurchaseOrderRoutes.openapi(createRoute({
   when: "Use when supplier stock arrived: receive it on the purchase order.",
   tags: [TAG],
   summary: "Receive stock on a purchase order",
-  description: "Books some or all of the open quantities at the PO's destination: one ledger `received` movement per SKU with its stock compare-and-set, the receipt's unit costs (cost history) and the new PO status, in one atomic write. updateCost moves each SKU's unit cost to the weighted average of its on-hand units and the received ones. An exact retry with the same Idempotency-Key replays the result.",
+  description: "Books some or all of the open quantities at the PO's destination: one ledger `received` movement per SKU with its stock compare-and-set, the receipt's unit costs (cost history) and the new PO status, in one atomic write. updateCost moves each SKU's unit cost to the weighted average of its on-hand units and the received ones, which bring their share of the order's shipping and other costs (spread by line value; not its tax). An exact retry with the same Idempotency-Key replays the result.",
   request: {
     params: poParams,
     headers: idempotencyHeaders,

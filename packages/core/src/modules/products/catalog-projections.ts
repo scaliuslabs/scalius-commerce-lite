@@ -637,13 +637,14 @@ export async function rebuildCatalogProjections(
             // Drifted counts change public facets: advance `store` once.
             advanceCacheDeps(db, ["store"], {
                 with: sql`expected AS MATERIALIZED (${counts.getSQL()})`,
-                when: sql`EXISTS (
+                // Each EXCEPT stands in a FROM: the Turso engine refuses one directly in EXISTS.
+                when: sql`EXISTS (SELECT 1 FROM (
                     SELECT * FROM expected EXCEPT
                     SELECT facet_kind, facet_key, value_key, product_count FROM product_facet_public_counts WHERE product_count > 0
-                ) OR EXISTS (
+                ) AS missing) OR EXISTS (SELECT 1 FROM (
                     SELECT facet_kind, facet_key, value_key, product_count FROM product_facet_public_counts WHERE product_count > 0
                     EXCEPT SELECT * FROM expected
-                )`,
+                ) AS extra)`,
             }),
             db.delete(productFacetPublicCounts),
             db.insert(productFacetPublicCounts).select(counts),
@@ -651,13 +652,13 @@ export async function rebuildCatalogProjections(
             advanceCacheDeps(db, ["store"], {
                 with: sql`expected_scope AS MATERIALIZED (${sql.raw(facetScopeCountsSelect)})`,
                 // The counts alone: a kept sample is any product of the scope with the value.
-                when: sql`EXISTS (
+                when: sql`EXISTS (SELECT 1 FROM (
                     SELECT scope_kind, scope_id, facet_kind, facet_key, value_key, product_count FROM expected_scope EXCEPT
                     SELECT scope_kind, scope_id, facet_kind, facet_key, value_key, product_count FROM product_facet_scope_counts WHERE product_count > 0
-                ) OR EXISTS (
+                ) AS missing) OR EXISTS (SELECT 1 FROM (
                     SELECT scope_kind, scope_id, facet_kind, facet_key, value_key, product_count FROM product_facet_scope_counts WHERE product_count > 0
                     EXCEPT SELECT scope_kind, scope_id, facet_kind, facet_key, value_key, product_count FROM expected_scope
-                )`,
+                ) AS extra)`,
             }),
             db.delete(productFacetScopeCounts),
             db.insert(productFacetScopeCounts).select(sql.raw(facetScopeCountsSelect) as never),

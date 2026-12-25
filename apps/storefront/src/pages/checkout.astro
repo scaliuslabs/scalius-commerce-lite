@@ -26,6 +26,7 @@ import { giftCardCheckoutCopy } from "@/lib/checkout/gift-cards";
 import { termsAgreement } from "@/lib/checkout/terms-text";
 import { checkoutLanguageBaseCode } from "@scalius/shared/checkout-language-format";
 import { ENGLISH_CHECKOUT_LANGUAGE_DATA } from "@scalius/shared/checkout-language";
+import { pageWords } from "@/lib/checkout/page-words";
 
 const [layoutData, checkoutConfig, checkoutLanguageResponse] = await Promise.all([
   getLayoutData(),
@@ -87,7 +88,7 @@ markPaymentPage(Astro.locals);
   message={copy.processingPaymentMessage}
 />
 
-<WindowGlobals values={{ __CHECKOUT_CONFIG__: checkoutConfig, __CHECKOUT_LANGUAGE__: checkoutLanguage }} />
+<WindowGlobals values={{ __CHECKOUT_CONFIG__: checkoutConfig, __CHECKOUT_LANGUAGE__: pageWords("checkout", checkoutLanguage) }} />
 <script>
   import { startCheckoutPage } from "@/lib/checkout";
 

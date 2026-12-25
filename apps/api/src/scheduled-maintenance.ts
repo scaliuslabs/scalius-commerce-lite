@@ -3,7 +3,6 @@ import { runCountingDatabaseCalls, runWithReadObserver, type DatabaseCalls } fro
 import { createEventWriteObserver } from "./middleware/event-dispatch";
 import { publishRealtime, tableChanges } from "./realtime/publish";
 import { compactCacheDeps } from "@scalius/database/cache-dep-writes";
-import { releaseExpiredReservations, sweepExpiredReservationHistory } from "@scalius/core/modules/inventory";
 import { sweepReviewRequests } from "@scalius/core/modules/reviews";
 import { sweepDigitalUploads } from "@scalius/core/modules/digital";
 import { finishStalledMediaDeletes, reconcileExpiredMediaUploads } from "@scalius/core/modules/media";
@@ -246,25 +245,6 @@ export interface MaintenanceSweep {
  * everything has run.
  */
 export const MAINTENANCE_SWEEPS: readonly MaintenanceSweep[] = [
-  {
-    // A reservation expires after 30 minutes; stock waits at most one more rotation.
-    name: "inventory_expiry_sweep",
-    cost: { own: 3, limits: ["maintenance.inventoryExpiryPerRun"] },
-    async run({ db, timed, share }) {
-      const result = await timed("inventory_expiry_sweep", () =>
-        releaseExpiredReservations(db, 30, {
-          limit: share.of("maintenance.inventoryExpiryPerRun"),
-        }),
-      );
-      if (result.found > 0 || result.hasMore || result.errors.length > 0) {
-        console.log(
-          `[scheduled] Inventory expiry sweep: found=${result.found}, released=${result.released}` +
-            `, limit=${result.limit}, hasMore=${result.hasMore}` +
-            (result.errors.length > 0 ? `, errors=${result.errors.length}` : ""),
-        );
-      }
-    },
-  },
   {
     // Each order is a bounded repair (inventory, gift cards), a few per run at small capacity.
     name: "stale_incomplete_order_cleanup",
@@ -1176,23 +1156,6 @@ async function runNightlyPass({ db, runContext, timed }: Pick<SweepContext, "db"
       `soldRecommendations=${nightly.soldRecommendations}, projectionsChecked=${nightly.projectionsChecked}, ` +
       `projectionsRepaired=${nightly.projectionsRepaired}`,
   );
-  // The routine expiry sweep reads only recent reservations; once a day the
-  // history pass reads a bounded span of older ones from its cursor (e.g.
-  // holds left while the sweep was down), moving past what it read.
-  const historyCursor = await readMaintenanceCursor(db, "inventory-expiry-history");
-  const history = await timed("inventory_expiry_history_pass", () =>
-    sweepExpiredReservationHistory(db, {
-      after: historyCursor.value.after ? { at: Number(historyCursor.value.after), key: historyCursor.value.afterKey ?? null } : null,
-      limit: storeLimits().maintenance.inventoryExpiryPerRun,
-    }),
-  );
-  await historyCursor.save(history.next === null ? {} : { after: String(history.next.at), afterKey: history.next.key });
-  if (history.result && history.result.found > 0) {
-    console.log(
-      `[scheduled] Inventory expiry history pass: found=${history.result.found}, released=${history.result.released}, ` +
-        `hasMore=${history.result.hasMore}`,
-    );
-  }
   const { measurePluginStorage } = await import("./plugins/scheduled");
   await timed("plugin_storage_measure", () => measurePluginStorage(db));
   // A sampled drift check of the derived projections, repaired in place.

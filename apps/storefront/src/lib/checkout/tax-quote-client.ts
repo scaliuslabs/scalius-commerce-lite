@@ -211,6 +211,7 @@ async function postTaxQuote(
   request: TaxQuoteRequest,
   fetcher: typeof fetch,
   delays: readonly number[],
+  signal?: AbortSignal,
 ): Promise<Response> {
   return fetchWithTransientRetry(
     fetcher,
@@ -227,7 +228,7 @@ async function postTaxQuote(
       credentials: "same-origin",
     },
     delays,
-    { timeoutMs: TAX_QUOTE_TIMEOUT_MS },
+    { timeoutMs: TAX_QUOTE_TIMEOUT_MS, ...(signal ? { signal } : {}) },
   );
 }
 
@@ -236,11 +237,13 @@ export async function fetchAuthoritativeTaxQuote(
   fetcher: typeof fetch = fetch,
   /** Waits between repeats of a quote that failed in transit; none by default (the caller owns the recovery). */
   delays: readonly number[] = [],
+  /** Ends the request (and its repeats) when its cart is no longer the one shown. */
+  signal?: AbortSignal,
 ): Promise<CheckoutTaxQuote> {
   const request = buildTaxQuoteRequest(data);
 
   try {
-    const response = await postTaxQuote(request, fetcher, delays);
+    const response = await postTaxQuote(request, fetcher, delays, signal);
     if (!response.ok) {
       const payload = await response.json().catch(() => null);
       const issues = parseTaxQuoteCartIssues(payload);
