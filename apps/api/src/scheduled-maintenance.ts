@@ -15,7 +15,7 @@ import {
   orderHistoryRowsDeleted,
   pruneOrderHistory,
 } from "@scalius/core/modules/orders";
-import { notificationOutboxDueProbes, pruneStaffAlerts } from "@scalius/core/modules/notifications";
+import { notificationOutboxDueProbes, pruneStaffAlerts, sendAdPurchasesHeldNotice } from "@scalius/core/modules/notifications";
 import { sealAnalyticsDays } from "@scalius/core/modules/analytics";
 import { sweepAutoFulfilment, sweepExpiredShipmentClaims } from "@scalius/core/modules/fulfilment";
 import { sweepOrphanConversationAttachments } from "@scalius/core/modules/conversations";
@@ -421,7 +421,7 @@ export const MAINTENANCE_SWEEPS: readonly MaintenanceSweep[] = [
         console.log(
           `[scheduled] Meta Purchase outbox flush: scanned=${metaPurchaseOutbox.scanned}, ` +
             `sent=${metaPurchaseOutbox.sent}, failed=${metaPurchaseOutbox.failed}, ` +
-            `skipped=${metaPurchaseOutbox.skipped}, busy=${metaPurchaseOutbox.busy}`,
+            `skipped=${metaPurchaseOutbox.skipped}, held=${metaPurchaseOutbox.held}, busy=${metaPurchaseOutbox.busy}`,
         );
       }
       const tracking = await timed("tracking_delivery_flush", () =>
@@ -433,6 +433,11 @@ export const MAINTENANCE_SWEEPS: readonly MaintenanceSweep[] = [
             `failed=${tracking.failed}, skipped=${tracking.skipped}, deferred=${tracking.deferred}, ` +
             `signalsPurged=${tracking.signalsPurged}, deliveriesPurged=${tracking.deliveriesPurged}`,
         );
+      }
+      for (const destination of tracking.waitingForSettings) {
+        await sendAdPurchasesHeldNotice(db, env, destination).catch((error: unknown) => {
+          console.error("[scheduled] Staff notice of held ad purchases failed:", error instanceof Error ? error.name : "error");
+        });
       }
     },
   },
