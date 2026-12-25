@@ -45,6 +45,7 @@ import {
   parsePluginManifest,
   pluginCompatibility,
   pluginGrantExpands,
+  pluginRequiredQuestions,
   pluginGrantKey,
   pluginGrantRequest,
   pluginFeatureOwners,
@@ -224,9 +225,12 @@ function stringList(value: unknown): string[] | null {
 
 /**
  * A stored grant, or null when absent or malformed (a malformed grant grants
- * nothing: the app waits for a Super Admin to approve it).
+ * nothing: the app waits for a Super Admin to approve it). `installed` is the
+ * manifest beside it (null when it no longer reads): a grant written before
+ * it named the buyer questions an order cannot be placed without approved
+ * those the installed release asks.
  */
-export function parseStoredPluginGrant(value: string | null): PluginGrantRequest | null {
+export function parseStoredPluginGrant(value: string | null, installed: PluginManifest | null): PluginGrantRequest | null {
   const raw = parseJsonObject(value);
   if (!raw) return null;
   const lists = ["scopes", "allowedHosts", "events", "functions", "blockingFunctions", "providers", "storefrontScripts", "customFieldOwners"] as const;
@@ -250,7 +254,9 @@ export function parseStoredPluginGrant(value: string | null): PluginGrantRequest
   if (messageRecipients === null) return null;
   const extensions = raw.extensions === undefined ? [] : stringList(raw.extensions);
   if (extensions === null) return null;
-  const requiredQuestions = raw.requiredQuestions === undefined ? [] : stringList(raw.requiredQuestions);
+  const requiredQuestions = raw.requiredQuestions === undefined
+    ? installed ? pluginRequiredQuestions(installed).map((question) => question.id).sort() : []
+    : stringList(raw.requiredQuestions);
   if (requiredQuestions === null) return null;
   return {
     ...(parsed as Record<(typeof lists)[number], string[]>),
@@ -358,7 +364,7 @@ export function toPluginInstallation(row: PluginInstallationRow): PluginInstalla
   const manifestJson = storedManifest ? upgradeStoredPluginManifest(storedManifest) : null;
   const parsed = manifestJson ? parsePluginManifest(manifestJson) : null;
   if (!parsed?.ok || parsed.manifest.id !== row.pluginId) return null;
-  const grant = parseStoredPluginGrant(row.grantJson);
+  const grant = parseStoredPluginGrant(row.grantJson, parsed.manifest);
   const features = knownPluginFeatures(parsed.manifest, grant?.features ?? []);
   return {
     pluginId: row.pluginId,
@@ -490,7 +496,7 @@ async function installationBeforeUpdate(db: Database, pluginId: string): Promise
   if (!row) throw new PluginError("installation_not_found", `Plugin ${pluginId} is not installed.`);
   const installation = toPluginInstallation(row);
   if (installation) return installation;
-  const grant = parseStoredPluginGrant(row.grantJson);
+  const grant = parseStoredPluginGrant(row.grantJson, null);
   return {
     status: row.status,
     grant,
