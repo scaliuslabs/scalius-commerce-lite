@@ -1,4 +1,4 @@
-import { SITEMAP_PAGE_SIZE, sitemapPageBounds, sitemapPagination, type SitemapPageOptions } from "@scalius/shared/sitemap-pagination";
+import { sitemapPageBounds, sitemapPagination, type SitemapPageOptions } from "@scalius/shared/sitemap-pagination";
 // src/modules/categories/categories.storefront.ts
 // Public/storefront category queries for use by API routes.
 
@@ -41,9 +41,6 @@ export const STOREFRONT_CATEGORY_TEXT_CHUNK = 12_000;
 
 export type StorefrontCategorySection = "summary" | "text";
 export type StorefrontCategoryTextField = "description" | "content";
-
-/** Category URLs one sitemap document lists at most (the sitemap protocol allows 50k). */
-export const CATEGORY_SITEMAP_LIMIT = SITEMAP_PAGE_SIZE;
 
 /**
  * Category pages for XML discovery: published, live, not `noIndex` and not

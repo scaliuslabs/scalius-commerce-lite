@@ -282,10 +282,14 @@ function stepRows(step: ConfirmStep, currencies: SummaryCurrencies): SummaryRow[
 
   // The records its late names meant, and each price beside the price now.
   for (const late of step.lateRows ?? []) rows.push({ ...late, operationId });
-  // A buyer checkout names its quote, not its amount: the total that quote comes to.
-  if (step.orderTotal) {
-    const { amountMinor, currency } = step.orderTotal;
-    rows.push(row("money", "expectedTotalMinor", "", { amount: majorText(amountMinor, "minor", currency), currency }));
+  // An order names products, not prices: each unit's price now (one set by hand stands above), then the total. A
+  // buyer checkout names its quote; an order staff would place carries its total itself, shown with its own fields.
+  if (step.orderPrice) {
+    const { amountMinor, currency, unitPricesMinor } = step.orderPrice;
+    const byHand = new Set(all.filter((leaf) => leaf.path === "body.items.*.unitPriceMinor" && typeof leaf.value === "number").map((leaf) => leaf.entry));
+    const units = (unitPricesMinor ?? []).flatMap((value, entry): Leaf[] => byHand.has(entry) ? [] : [{ path: "body.items.*.unitPriceMinor", value, parent: null, entry }]);
+    if (units.length > 0) moneyRows("body.items.*.unitPriceMinor", "items.*.unitPriceMinor", { unit: "minor" } as MoneyFieldMarker, currency, units, false);
+    if (!all.some((leaf) => leaf.path === "body.expectedTotalMinor")) rows.push(row("money", "expectedTotalMinor", "", { amount: majorText(amountMinor, "minor", currency), currency }));
   }
 
   // A money change is never silent about money: its amounts above, or that it names none.

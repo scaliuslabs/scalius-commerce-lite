@@ -19,6 +19,7 @@ packages/shared/src/plugins/abi.sdk.snapshot.txt merge=scalius-generated linguis
 packages/plugin-sdk/docs/operations.md merge=scalius-generated linguist-generated=true
 packages/plugin-sdk/docs/events.md merge=scalius-generated linguist-generated=true
 packages/plugin-sdk/docs/theme-template.md merge=scalius-generated linguist-generated=true
+packages/plugin-sdk/docs/private-pages-reference.md merge=scalius-generated linguist-generated=true
 # The migration journal has no driver: two branches that both added a migration
 # both end it, so git stops there, and the numbers must be compared.
 packages/database/migrations/meta/_journal.json linguist-generated=true

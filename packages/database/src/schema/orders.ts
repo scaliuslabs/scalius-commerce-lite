@@ -1214,6 +1214,8 @@ export const orderRefundLines = sqliteTable("order_refund_lines", {
         .notNull()
         .references(() => orderItems.id, { onDelete: "restrict" }),
     quantity: integer("quantity").notNull(),
+    /** Of them, units that had not left the store when the refund was made: they never settle goods that come back. */
+    unsentQuantity: integer("unsent_quantity").notNull().default(0),
     createdAt: integer("created_at").notNull().default(UNIX_NOW),
 }, (table) => [
     uniqueIndex("order_refund_lines_refund_item_unique").on(table.refundId, table.orderItemId),

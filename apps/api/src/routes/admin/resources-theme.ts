@@ -41,7 +41,7 @@ import { pluginSurfaceKey } from "@scalius/shared/plugins";
 import { getThemeWorkspace, saveThemeDraft, switchThemeTemplate } from "@scalius/core/modules/settings";
 import { listPluginInstallations } from "@scalius/core/modules/plugins";
 import { readThemeHandleLookup } from "@scalius/core/modules/storefront";
-import { appTemplateKeyParts, offeredAppTemplateHome, readOfferedAppTemplate } from "./theme-app-templates";
+import { appTemplateKeyParts, offeredAppTemplateTheme, readOfferedAppTemplate } from "./theme-app-templates";
 import { ConflictError } from "@scalius/core/errors";
 import { ok } from "../../utils/api-response";
 import { AppError, NotFoundError, ValidationError } from "../../utils/api-error";
@@ -213,7 +213,7 @@ app.openapi(createRoute({
   const { key, read, installations } = await prepareApplyTemplate(c, db, body);
   await switchThemeTemplate(db, { kind: "app", key, theme: read.theme }, body.expectedRevision, body.basePublishedRevision, actorOf(c), {
     reason: "app",
-    fromHome: (template) => offeredAppTemplateHome(db, template, installations),
+    fromTheme: (template) => offeredAppTemplateTheme(db, template, installations),
     declaration: read.declaration,
   });
   return ok(c, {

@@ -27,6 +27,7 @@ import {
     insertDigitalEntitlementStatement,
     reinstateDigitalEntitlementStatement,
 } from "../digital";
+import { unitsLeftSql } from "../order-kernel";
 import { noOpenOrderHoldCondition } from "../orders";
 import { AppError, ConflictError, NotFoundError } from "../../errors";
 import { AUTO_HANDOVER_CLOSED_ORDER_STATUSES, AUTO_HANDOVER_SETTLED_PAYMENT_STATUSES, autoFulfilOrder } from "./auto-fulfil";
@@ -94,8 +95,7 @@ export async function grantDigitalAccess(
     const line = await db.select({
         productId: orderItems.productId,
         variantId: orderItems.variantId,
-        quantity: orderItems.quantity,
-        fulfilledQuantity: orderItems.fulfilledQuantity,
+        left: unitsLeftSql(),
         fulfillmentType: orderItems.fulfillmentType,
     }).from(orderItems).where(and(eq(orderItems.id, input.orderItemId), eq(orderItems.orderId, input.orderId))).get();
     if (!line) throw new NotFoundError("Order line not found");
@@ -122,7 +122,7 @@ export async function grantDigitalAccess(
     }
     if (asset.status !== "ready") throw new AppError(409, "digital_asset_not_ready", "This digital item isn't ready to deliver (a file still uploading, or archived).");
 
-    if (line.fulfilledQuantity < line.quantity) {
+    if (line.left > 0) {
         // Owed units: the order's automatic handover delivers them, or says why not.
         let failure: unknown = null;
         try {

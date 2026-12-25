@@ -712,9 +712,3 @@ export function projectCatalogFeedRows(
 export function catalogFeedRowUtf8Bytes(row: CatalogFeedRow): number {
   return new TextEncoder().encode(JSON.stringify(row)).byteLength;
 }
-
-export function catalogFeedRowsUtf8Bytes(
-  rows: readonly CatalogFeedRow[],
-): number {
-  return new TextEncoder().encode(JSON.stringify(rows)).byteLength;
-}

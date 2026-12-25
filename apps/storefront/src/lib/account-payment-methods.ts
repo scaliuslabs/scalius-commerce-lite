@@ -5,10 +5,9 @@
 // JavaScript, Post/Redirect/Get): the provider detaches it, then nothing can
 // charge it again. The method id travels only in the POST body; only an
 // outcome flag enters the URL, never a brand, digits or an id.
-import { formatNumber, numberLocale } from "@scalius/shared/locale-format";
 import type { AccountSavedPaymentMethod } from "@/lib/account-server";
 import { storefrontLanguage } from "@/lib/storefront-language";
-import { pageLanguage, storeRegion } from "@/lib/store-time-zone";
+import { formatCount, pageLanguage } from "@/lib/store-time-zone";
 
 export const ACCOUNT_PAYMENT_METHOD_INTENT = "remove-payment-method";
 export const ACCOUNT_PAYMENT_METHODS_ANCHOR = "payment-methods";
@@ -111,8 +110,7 @@ export function paymentMethodExpiry(
 ): { text: string; expired: boolean } | null {
   const { expiryMonth: month, expiryYear: year } = method;
   if (!month || !year || month < 1 || month > 12 || year < 2000 || year > 2200) return null;
-  const locale = numberLocale(pageLanguage(), storeRegion());
-  const two = (value: number) => formatNumber(value, locale, { minimumIntegerDigits: 2, useGrouping: false });
+  const two = (value: number) => formatCount(value, { minimumIntegerDigits: 2, useGrouping: false });
   const date = `${two(month)}/${two(year % 100)}`;
   const expired = year < now.getUTCFullYear() || (year === now.getUTCFullYear() && month < now.getUTCMonth() + 1);
   const copy = accountPaymentMethodCopy();

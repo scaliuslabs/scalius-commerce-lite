@@ -12,11 +12,12 @@
  * URL, and are never logged. The module loads only when the layout names an
  * address app (pages/cart.astro).
  */
+import { bytesToBase64Url } from "@scalius/shared/base64url";
 import { checkoutText } from "@/lib/checkout-text";
 import type { CheckoutLanguageData } from "@scalius/shared/checkout-language";
 
 import { serviceCoversCountry, type AddressAutocompleteService } from "@/lib/app-services";
-import { formatPageNumber } from "@/lib/store-time-zone";
+import { formatCount } from "@/lib/store-time-zone";
 import { LOCATION_COUNTRY, shippingCountryOf } from "./shipping-country";
 import { onTextEdit } from "@/lib/text-edits";
 
@@ -81,11 +82,7 @@ export interface AddressAutocomplete {
 
 /** 32 base64url characters from the browser's random source: one per form, never the buyer's data. */
 export function newSessionToken(): string {
-  const bytes = new Uint8Array(24);
-  crypto.getRandomValues(bytes);
-  let binary = "";
-  for (const byte of bytes) binary += String.fromCharCode(byte);
-  return btoa(binary).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+  return bytesToBase64Url(crypto.getRandomValues(new Uint8Array(24)));
 }
 
 /** The country the form posts: its select or hidden field, else Bangladesh. */
@@ -269,7 +266,7 @@ export function enhanceAddressAutocomplete(options: AddressAutocompleteOptions):
     input.setAttribute("aria-expanded", "true");
     status.textContent = suggestions.length === 1
       ? copy.addressSuggestionText
-      : checkoutText(copy.addressSuggestionsText, { count: formatPageNumber(suggestions.length, locale) });
+      : checkoutText(copy.addressSuggestionsText, { count: formatCount(suggestions.length) });
     setActive(-1);
   };
 

@@ -10,7 +10,7 @@
 // buy route, so an offer buys without JavaScript; product-controller.ts adds
 // it in place with it. They never carry the page's own options or inputs.
 import type { StorefrontPlacedOffer } from "@scalius/shared/plugins/storefront-protocol";
-import { formatNumber } from "@scalius/shared/locale-format";
+import { formatCount } from "@/lib/store-time-zone";
 import type { CatalogCopy } from "@/lib/catalog-copy";
 import { OFFER_FORM_ID, offerBuyPath } from "./lib/buy-form";
 import KitContents from "./KitContents.astro";
@@ -66,7 +66,7 @@ const headingId = "placed-offers-title";
                   {offer.compareAt && <s class="text-muted-foreground" data-price-regular>{offer.compareAt.formatted}</s>}
                   {saving && (
                     <span class="rounded-md bg-primary/10 px-1.5 py-0.5 text-xs font-semibold text-primary-ink" data-offer-part="saving">
-                      {words.save(saving.saving.formatted, formatNumber(saving.savingPercent, language))}
+                      {words.save(saving.saving.formatted, formatCount(saving.savingPercent))}
                     </span>
                   )}
                 </p>

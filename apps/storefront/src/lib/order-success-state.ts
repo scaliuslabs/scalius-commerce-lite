@@ -16,6 +16,7 @@ import type { CheckoutLanguageData } from "@scalius/shared/checkout-language";
 
 import { baseLanguage, numberLocale } from "@scalius/shared/locale-format";
 import { formatUnitRange } from "@scalius/shared/locale-words";
+import { storefrontLanguage } from "./storefront-language";
 import { pageLanguage, storeRegion } from "./store-time-zone";
 import { isPaymentMethodIdShape } from "./payment-method-id";
 import { orderPaymentKind } from "@scalius/shared/order-payment-methods";
@@ -350,7 +351,7 @@ export function getOrderSuccessNextSteps(
   if (mode === "none") {
     return [paid ? copy.orderReceiptNextStepsServicePaidText : copy.orderReceiptNextStepsServiceCodText];
   }
-  const estimate = localizedDeliveryEstimate(order.shippingMethodDescription ?? "", pageLanguage(), storeRegion());
+  const estimate = localizedDeliveryEstimate(order.shippingMethodDescription ?? "", storefrontLanguage(pageLanguage()), storeRegion());
   return [
     paid ? copy.orderReceiptNextStepsPaidText : copy.orderReceiptNextStepsCodText,
     ...(estimate ? [checkoutText(copy.orderReceiptDeliveryEstimateText, { estimate })] : []),

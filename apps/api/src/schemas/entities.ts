@@ -523,6 +523,7 @@ export const orderItemSchema = z.object({
   /** Units that refunds which did not fail already name. */
   refundedQuantity: z.number().int().optional(),
   returnOwedQuantity: z.number().int().optional().openapi({ description: "Returned units no refund names yet." }),
+  fulfillableQuantity: z.number().int().openapi({ description: "Units left to hand over: ordered, less handed over, less those a refund gave the money back for." }),
 });
 
 export const orderRefundAttemptSchema = z.object({

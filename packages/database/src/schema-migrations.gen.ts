@@ -216,5 +216,11 @@ export const SCHEMA_MIGRATIONS = [
   { version: 263, name: "0263_discount_guards_trust_revision", sourceSha256: "a1faf6895c9ba1b549e2e54410b61b7c7e4a4cc8cda836b1ddc8e1a11a705ffd" },
   { version: 264, name: "0264_one_handover_event", sourceSha256: "fe3b853f08611652f94c98e5b2a98bbc7cc773efa88ad1ad8e41f10865ea197b" },
   { version: 265, name: "0265_refund_beyond_cost", sourceSha256: "95841b18c3cf4be529136ed5ef1c8e6c54f1dab3638946df2a33dc142fe2d4b2" },
-  { version: 266, name: "0266_phone_found_by_its_end", sourceSha256: "8e5d14e515c9099647d915663281c6174c9829664517b5342e1264c5204978fc" },
+  { version: 266, name: "0266_unpaid_cancels_put_away", sourceSha256: "026b94f513d23b3b895b911fefcf6de2836d822272b7a0ce889b9d4837274eef" },
+  { version: 267, name: "0267_held_cache_clock", sourceSha256: "1f4fc177b32581e18d8d5ce7af83d1bd7a13a11eab0de0002d95441bc4274988" },
+  { version: 268, name: "0268_bulk_runs_staff_status", sourceSha256: "090c22d452c4dfcaef74431f73dc172b6ceb977cafcdbe5be4c4d879abd72cc7" },
+  { version: 269, name: "0269_refunded_units_stay", sourceSha256: "bca6b50aaa533c867214e7a5db4189e4af683a55e5ab9d2cc9ae77f5bca0c950" },
+  { version: 270, name: "0270_drop_unused_tables", sourceSha256: "09e68950f2dd7fd72e4ba453a5d2f6d152eee0fc5f72daf37215f904eb851460" },
+  { version: 271, name: "0271_say_order_star_lost_handover", sourceSha256: "b2fa11ed1c173de4283f71949f3db4c8f1162b5fbadbe2a3c8766d32fb31218f" },
+  { version: 272, name: "0272_phone_found_by_its_end", sourceSha256: "8e5d14e515c9099647d915663281c6174c9829664517b5342e1264c5204978fc" },
 ] as const;

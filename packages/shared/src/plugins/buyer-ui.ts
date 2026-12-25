@@ -271,17 +271,6 @@ export function readCheckoutAttributes(serialized: string | null | undefined): R
   try { const parsed = checkoutAttributesSchema.safeParse(JSON.parse(serialized)); return parsed.success ? parsed.data : {}; }
   catch { return {}; }
 }
-export function groupCheckoutAttributes(serialized: string | null | undefined): Array<{ appId: string; attributes: Array<{ key: string; value: string }> }> {
-  const groups = new Map<string, Array<{ key: string; value: string }>>();
-  for (const [key, value] of Object.entries(readCheckoutAttributes(serialized))) {
-    const boundary = key.lastIndexOf(".");
-    if (boundary < 1) continue;
-    const appId = key.slice(0, boundary);
-    const fields = groups.get(appId) ?? [];
-    fields.push({ key: key.slice(boundary + 1), value }); groups.set(appId, fields);
-  }
-  return [...groups].map(([appId, attributes]) => ({ appId, attributes }));
-}
 
 /** One checkout question to draw: an app's attribute under `<app id>.<key>`, with the choices its extension computed. */
 export interface CheckoutAttributeField {

@@ -41,6 +41,7 @@ import {
   nothingHandedOverCondition,
   validateTransition,
   shipmentClaimShipmentStatusSql,
+  unitsLeftSql,
 } from "../../order-kernel";
 import { sql, eq, and, inArray, ne, type SQL } from "drizzle-orm";
 import { shipmentMove } from "../../delivery";
@@ -70,6 +71,7 @@ import {
 import { assertGenericAdminOrderStatusTransition } from "./policy";
 import { assertOrderNotOnHold, noOpenOrderHoldCondition } from "../holds";
 import { inJsonArray } from "../../../utils/in-json-array";
+import { abandonedCheckoutInsert, putAwaySql } from "../unplaced";
 import { cancellationPaymentRecordsSafeCondition, giftCardOnlyTenders } from "./action-facts";
 import { orderActionFactsSelection, orderActionsFromFacts, type OrderActionFactsRow } from "./action-facts";
 
@@ -238,21 +240,6 @@ export function assertOrderCodActionAllowed(
     throw new ValidationError(action === "collected" && context.requiresShipping === false
         ? "Confirm the order before recording the cash."
         : COD_ACTION_REFUSALS[action]);
-}
-
-/**
- * A provider-less fulfillment is operated entirely by the merchant, so a
- * merchant-confirmed delivered order is also its delivery authority. Keep
- * provider shipments untouched: their status remains owned by provider sync.
- *
- * Idempotent: COD/status retries can repair a delivered order whose manual
- * parcel still said processing.
- */
-export async function markManualDeliveryEvidence(
-    db: Database,
-    orderId: string,
-): Promise<void> {
-    await safeBatch(db, [manualDeliveryEvidenceUpdate(db, orderId)] as never);
 }
 
 /** `markManualDeliveryEvidence` as a statement for the delivered status's own batch. */
@@ -577,6 +564,10 @@ async function attemptOrderStatusChange(
     }
     const baseVersion = before?.nextVersion ?? existingOrder.version;
     const newVersion = changed ? baseVersion + 1 : baseVersion;
+    // An online checkout nobody paid was never an order: it is put away, and its buyer hears nothing of it.
+    const unplaced = changed && currentStatus === OrderStatus.INCOMPLETE && nextStatus === OrderStatus.CANCELLED
+        ? await db.select().from(orders).where(eq(orders.id, orderId)).get()
+        : undefined;
     const inventory = await prepareInventoryForStatusChange(db, orderId, nextStatus);
     // The change took effect: every dependent write after the CAS is conditioned on it.
     const landed = sql`EXISTS (
@@ -612,9 +603,11 @@ async function attemptOrderStatusChange(
         // customer message are one batch: they commit together or not at all.
         statements.push(db.update(orders).set({
             status: nextStatus,
+            ...(unplaced ? { deletedAt: putAwaySql() } : {}),
             version: newVersion,
             updatedAt: sql`unixepoch()`,
         }).where(casCondition) as SQLiteBatchItem);
+        if (unplaced) statements.push(abandonedCheckoutInsert(db, unplaced) as SQLiteBatchItem);
     }
     statements.push(...inventory.statements);
     if (isDeliveredOrCompleted) statements.push(manualDeliveryEvidenceUpdate(db, orderId));
@@ -622,7 +615,7 @@ async function attemptOrderStatusChange(
     if (changed && (PAYMENT_BLOCKED_ORDER_STATUSES as readonly string[]).includes(nextStatus)) statements.push(requestSessionCancelStatement(db, orderId, landed) as unknown as SQLiteBatchItem);
 
     // Build notification payload if the new status warrants one
-    const notificationType = options.notify?.notificationType ?? (changed ? NOTIFICATION_STATUSES[nextStatus] : undefined);
+    const notificationType = options.notify?.notificationType ?? (changed && !unplaced ? NOTIFICATION_STATUSES[nextStatus] : undefined);
     const notification = notificationType
         ? {
             orderId,
@@ -749,7 +742,7 @@ async function assertNothingHandedOver(db: Database, orderId: string): Promise<v
 }
 
 /**
- * A line is handed over once the ledger covers its quantity. `ship` and
+ * A line is handed over once none of its units is left to (`unitsLeftSql`). `ship` and
  * `pickup` lines always gate delivered;
  * `service` lines gate it when nothing ships (a courier's delivered is not
  * held back by an installation still to do); digital and gift-card lines
@@ -762,11 +755,10 @@ export async function assertOrderLinesHandedOver(
 ): Promise<void> {
     const gatingTypes = requiresShipping ? ["ship", "pickup"] : ["ship", "pickup", "service"];
     const row = await db.select({
-        missing: sql<number>`coalesce(sum(${orderItems.quantity} - ${orderItems.fulfilledQuantity}), 0)`,
+        missing: sql<number>`coalesce(sum(${unitsLeftSql()}), 0)`,
     }).from(orderItems).where(and(
         eq(orderItems.orderId, orderId),
         inArray(orderItems.fulfillmentType, gatingTypes as ["ship", "pickup", "service"]),
-        sql`${orderItems.fulfilledQuantity} < ${orderItems.quantity}`,
     )).get();
     const missing = Number(row?.missing ?? 0);
     if (missing > 0) {

@@ -4,7 +4,7 @@
 //   asks about (an index led by `product`), public on the storefront once
 //   staff answer it (`status: "published"`).
 // - Storefront: a `product.below` component that declares one read bound to
-//   the page's product (`where: { product: { resource: "product" } }`): each
+//   the page's product (`where: { product: { key: "product" } }`): each
 //   product page shows its own answered questions, read with the product
 //   template's part in the page's one batch. An answer to one product's
 //   question refreshes that product's page only.
@@ -44,7 +44,7 @@ export const manifest = {
     components: [{
       type: "questions", name: "Questions and answers", targets: ["product.below"],
       settings: [{ key: "heading", label: "Heading", type: "text", default: "Questions and answers", maxLength: 80 }],
-      reads: [{ object: "questions", where: { product: { resource: "product" } }, limit: 10 }],
+      reads: [{ object: "questions", where: { product: { key: "product" } }, limit: 10 }],
     }],
   },
 } satisfies PluginManifestInput;

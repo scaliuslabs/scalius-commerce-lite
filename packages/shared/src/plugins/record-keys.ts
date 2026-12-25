@@ -20,8 +20,21 @@ const attributeKey = z.string().regex(ATTRIBUTE_RECORD_KEY, "Use attribute.<chec
 export const joinedRecordKeySchema = z.object({ join: z.array(attributeKey).min(2).max(RECORD_KEY_JOIN_MAX) }).strict();
 
 /** The keys that name one thing: what a list's `where` may match a field with (`{ key: "customer" }`). */
-export const oneRecordKeySchema = z.union([z.enum(["customer", "order"]), attributeKey, joinedRecordKeySchema]);
+export const oneRecordKeySchema = z.union([
+  z.enum(["customer", "order"]),
+  z.string().regex(ATTRIBUTE_RECORD_KEY, "Use customer, order or attribute.<checkout attribute key>. A key that names several (line.variantId, discountCode) reads records by `key`, not a list."),
+  joinedRecordKeySchema,
+]);
 export type OneRecordKey = z.infer<typeof oneRecordKeySchema>;
+
+/**
+ * The keys of a public page: what a section's or a product component's read
+ * matches a field with. `product.brandId` and `product.categoryId` are the
+ * shown product's own brand and category (a parent category is not matched).
+ */
+export const PAGE_RECORD_KEYS = ["product", "product.brandId", "product.categoryId", "collection", "category", "brand", "page"] as const;
+export type PageRecordKey = (typeof PAGE_RECORD_KEYS)[number];
+export const pageRecordKeySchema = z.enum(PAGE_RECORD_KEYS);
 
 /** What the platform knows where a read runs. */
 export interface RecordKeyFacts {
