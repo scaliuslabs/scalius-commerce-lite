@@ -1720,8 +1720,15 @@
     {
       "idx": 245,
       "version": "6",
-      "when": 1798149600002,
+      "when": 1798149600006,
       "tag": "0245_approval_waits_longer",
+      "breakpoints": true
+    },
+    {
+      "idx": 246,
+      "version": "6",
+      "when": 1798149600003,
+      "tag": "0246_tax_rate_decimals",
       "breakpoints": true
     }
   ]
