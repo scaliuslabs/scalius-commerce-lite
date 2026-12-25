@@ -57,8 +57,8 @@ export function refundedUnitsSql(allMoneyBack = false): SQL<number> {
   const taken = sql`CASE WHEN ${qualifiedColumn(orderRefunds.priceReduction)} = 1 AND ${allMoneyBackSql(allMoneyBack)} THEN ${qualifiedColumn(orderRefundLines.quantity)} ELSE ${UNITS_TAKEN_OFF} END`;
   const ordered = qualifiedColumn(orderItems.quantity);
   // Two price reductions may have named the same unit.
-  return sql<number>`(SELECT CASE WHEN taken.units > ${ordered} THEN ${ordered} ELSE taken.units END
-    FROM (SELECT ${overRefundLinesSql(qualifiedColumn(orderItems.id), taken)} AS units) AS taken)`.mapWith(Number);
+  return sql<number>`(SELECT CASE WHEN off_order.units > ${ordered} THEN ${ordered} ELSE off_order.units END
+    FROM (SELECT ${overRefundLinesSql(qualifiedColumn(orderItems.id), taken)} AS units) AS off_order)`.mapWith(Number);
 }
 
 /** Of them, those that were back when their refund was made: it was for those. */
