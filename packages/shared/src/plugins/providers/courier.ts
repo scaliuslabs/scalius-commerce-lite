@@ -179,13 +179,6 @@ export const courierCancelInputSchema = z.object({
 }).strict();
 export const courierCancelSchema = z.object({ cancelled: z.boolean(), message: providerMessageSchema }).strict();
 
-export const courierQuoteInputSchema = courierShipmentInputSchema.omit({ idempotencyKey: true, orderId: true, service: true }).strict();
-export const courierQuoteSchema = z.object({
-  amountMinor: providerMinorSchema,
-  currency: providerCurrencySchema,
-  estimatedDays: z.number().int().min(0).max(365).nullable(),
-}).strict();
-
 const HEADER_NAME = /^[a-z0-9!#$%&'*+.^_`|~-]{1,128}$/;
 /** Headers a courier's answer may carry (an integration secret it echoes): never cookies, a redirect or the content type. */
 const REPLY_HEADER = z.string().regex(HEADER_NAME).refine(
@@ -260,20 +253,6 @@ export const courierWebhookSchema = z.discriminatedUnion("status", [
 ]);
 export type CourierWebhook = z.infer<typeof courierWebhookSchema>;
 
-export const courierCodInputSchema = z.object({
-  externalId: providerRefSchema,
-  /** What the order expected the courier to collect. */
-  expectedMinor: providerMinorSchema,
-  currency: providerCurrencySchema,
-}).strict();
-/** What the courier says it collected and paid out for one parcel. */
-export const courierCodSchema = z.object({
-  collectedMinor: providerMinorSchema,
-  remittedMinor: providerMinorSchema,
-  currency: providerCurrencySchema,
-  status: z.enum(["pending", "collected", "remitted", "disputed"]),
-}).strict();
-
 /** Checkout rates disclose parcel and region facts only, never buyer contact or street data. */
 export const courierRatesInputSchema = z.object({
   destination: z.object({
@@ -311,7 +290,5 @@ export const COURIER_PORT = {
   trackShipment: { input: courierTrackInputSchema, output: courierTrackingSchema },
   findShipment: { input: courierFindInputSchema, output: courierFindSchema },
   cancelShipment: { input: courierCancelInputSchema, output: courierCancelSchema },
-  quote: { input: courierQuoteInputSchema, output: courierQuoteSchema },
   verifyWebhook: { input: providerHttpRequestSchema, output: courierWebhookSchema },
-  reconcileCod: { input: courierCodInputSchema, output: courierCodSchema },
 } as const;

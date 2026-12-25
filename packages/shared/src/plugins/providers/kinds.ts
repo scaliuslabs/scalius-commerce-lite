@@ -39,10 +39,10 @@ export const PROVIDER_OPERATIONS = {
   },
   courier: {
     required: ["createShipment", "trackShipment"],
-    optional: ["rates", "quote", "cancelShipment", "findShipment", "verifyWebhook", "reconcileCod", "testConnection"],
+    optional: ["rates", "cancelShipment", "findShipment", "verifyWebhook", "testConnection"],
   },
-  sms: { required: ["send"], optional: ["deliveryStatus", "testConnection"] },
-  email: { required: ["send"], optional: ["deliveryStatus", "testConnection"] },
+  sms: { required: ["send"], optional: ["testConnection"] },
+  email: { required: ["send"], optional: ["testConnection"] },
   // What courier networks know about a buyer's phone (the order page's lookup).
   courier_history: { required: ["check"], optional: ["testConnection"] },
   tax: { required: ["calculate"], optional: ["commit", "void", "refund", "testConnection"] },
@@ -52,7 +52,7 @@ export const PROVIDER_OPERATIONS = {
   ai: { required: ["generate"], optional: ["testConnection"] },
   // Chat channels (WhatsApp, Messenger, …): the built-in WhatsApp sender or an app's.
   // Inbound messages and delivery receipts arrive through `verifyWebhook` (the inbox).
-  messaging: { required: ["send"], optional: ["deliveryStatus", "testConnection", "verifyWebhook"] },
+  messaging: { required: ["send"], optional: ["testConnection", "verifyWebhook"] },
   // A push service with its own subscribers; Web Push (VAPID) is built in.
   push: { required: ["send"], optional: ["testConnection"] },
   // Product ids for a buyer's words; built-in full-text search is the fallback.
