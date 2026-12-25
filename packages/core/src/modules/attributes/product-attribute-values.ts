@@ -16,7 +16,9 @@ import type { Database } from "@scalius/database/client";
 import { asc, inArray, sql } from "drizzle-orm";
 import { nanoid } from "nanoid";
 import { ValidationError } from "@scalius/core/errors";
-import { normalizeAttributeValue } from "@scalius/shared/catalog-attributes";
+import { attributeNumberStyle, normalizeAttributeValue } from "@scalius/shared/catalog-attributes";
+import { POINT_DECIMAL } from "@scalius/shared/number-text";
+import { readStoreCountry } from "../../utils/store-country";
 
 import { encodeAttributeValue } from "./attribute-value-codec";
 import { attributeValueInsertStatement, type NewAttributeValueRow } from "./attribute-definition";
@@ -104,13 +106,16 @@ export async function prepareProductAttributeValueRows(
         );
     }
 
+    // Only a comma needs the store's country: a stored number has none.
+    const commas = entries.some((entry) => entry.raw.includes(",") && byAttribute.get(entry.attributeId)!.valueType === "number");
+    const numbers = commas ? attributeNumberStyle(await readStoreCountry(db)) : POINT_DECIMAL;
     const newEnumValues = new Map<string, NewAttributeValueRow & { attributeId: string }>();
     // `k` is the row's kind as text: json_extract() yields text on PostgreSQL.
     const rows: Array<{ id: string; a: string; v: string; n: number | null; k: "enum" | "number" | "plain" }> = [];
     const planned: PlannedProductAttributeValue[] = [];
     for (const entry of entries) {
         const definition = byAttribute.get(entry.attributeId)!;
-        const encoded = encodeAttributeValue(definition.valueType, entry.raw, definition.unit);
+        const encoded = encodeAttributeValue(definition.valueType, entry.raw, definition.unit, numbers);
         if (encoded === null) {
             const field = `attributes.${entry.index}.value`;
             if (definition.valueType === "number") {

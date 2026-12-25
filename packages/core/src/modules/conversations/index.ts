@@ -5,7 +5,6 @@ export * from "./browser";
 export {
   assertBuyerOrderAccess,
   closeBuyerThread,
-  countBuyerUnread,
   createStoreThread,
   decodeConversationCursor,
   encodeConversationCursor,

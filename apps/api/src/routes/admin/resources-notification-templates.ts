@@ -26,7 +26,7 @@ import {
 } from "@scalius/core/modules/notifications";
 import { MARKET_LOCALE_PATTERN } from "@scalius/shared/markets";
 import { ok } from "../../utils/api-response";
-import { conflictResponse, errorResponses, jsonBody, jsonResponse, successEnvelope } from "../../schemas/responses";
+import { jsonBody, jsonResponse, successEnvelope } from "../../schemas/responses";
 import { boundedPage, boundedPageQuery, nextCursorSchema } from "../../utils/bounded-page";
 import { idempotencyKeyHeaderSchema } from "./idempotency";
 import { PERMISSIONS } from "@scalius/core/auth/rbac/permissions";
@@ -38,9 +38,6 @@ app.use("*", async (c, next) => {
 });
 
 const TAGS = ["App API - Notifications"];
-const readResponses = { 400: errorResponses[400], 401: errorResponses[401], 403: errorResponses[403], 404: errorResponses[404], 429: errorResponses[429], 500: errorResponses[500] };
-const writeResponses = { ...errorResponses, 409: conflictResponse };
-
 /** A page of templates: every message in every store language fits in a few. */
 const PAGE_BOUND = 50;
 
@@ -86,7 +83,6 @@ app.openapi(createRoute({
   request: { query: z.object({ locale: localeSchema.optional(), ...boundedPageQuery(PAGE_BOUND) }) },
   responses: {
     200: jsonResponse("A page of templates", successEnvelope(z.object({ notificationTemplates: z.array(NotificationTemplateResource), nextCursor: nextCursorSchema }))),
-    ...readResponses,
   },
 }), async (c) => {
   const query = c.req.valid("query");
@@ -111,7 +107,7 @@ app.openapi(createRoute({
   tags: TAGS,
   summary: "Get one customer message's template in a language",
   request: { params: z.object({ event: eventSchema }), query: z.object({ locale: localeSchema.optional() }) },
-  responses: { 200: jsonResponse("The template", templateEnvelope), ...readResponses },
+  responses: { 200: jsonResponse("The template", templateEnvelope) },
 }), async (c) => {
   const view = await getNotificationTemplateView(c.get("db"), c.req.valid("param").event, c.req.valid("query").locale);
   return ok(c, { notificationTemplate: { ...view, variables: [...view.variables] } });
@@ -140,7 +136,8 @@ app.openapi(createRoute({
       sms: z.object({ body: z.string().max(TEMPLATE_LIMITS.smsBody).optional() }).strict().optional(),
     }).strict().refine((value) => value.email !== undefined || value.sms !== undefined, "Send email, sms or both.")),
   },
-  responses: { 200: jsonResponse("The template", templateEnvelope), ...writeResponses },
+  responses: { 200: jsonResponse("The template", templateEnvelope) },
+  errors: [409],
 }), async (c) => {
   const { event } = c.req.valid("param");
   const { expectedRevision, ...input } = c.req.valid("json");

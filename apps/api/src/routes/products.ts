@@ -49,7 +49,6 @@ import { FEED_FILE_START_PATTERN, parseFeedFileStart } from "@scalius/shared/cat
 const unsignedContinuation = (message: string) => new AppError(400, LIST_CURSOR_ERROR_CODE, message);
 import { SITEMAP_PAGE_SIZE } from "@scalius/shared/sitemap-pagination";
 import {
-  errorResponses,
   jsonResponse,
   LISTING_SORT_DESCRIPTION,
   listingCursorQuerySchema,
@@ -675,9 +674,8 @@ const listProductsRoute = createRoute({
       }),
       ...listingReadSortField,
     }))),
-    400: errorResponses[400],
-    500: errorResponses[500],
-  }
+  },
+  onlyErrors: [400, 500],
 });
 
 app.openapi(listProductsRoute, async (c) => {
@@ -734,9 +732,8 @@ const searchProductsRoute = createRoute({
       })),
       pagination: paginationSchema.extend({ hasNextPage: z.boolean(), hasPrevPage: z.boolean() }),
     }))),
-    400: errorResponses[400],
-    500: errorResponses[500],
-  }
+  },
+  onlyErrors: [400, 500],
 });
 
 app.openapi(searchProductsRoute, async (c) => {
@@ -778,10 +775,8 @@ const feedProductsRoute = createRoute({
         }).optional().openapi({ description: "With `from`: the feed file this page reads. Pass the same `from` with each later page's `cursor`." }),
       }),
     }))),
-    400: errorResponses[400],
-    404: errorResponses[404],
-    500: errorResponses[500],
-  }
+  },
+  onlyErrors: [400, 404, 500],
 });
 
 app.openapi(feedProductsRoute, async (c) => {
@@ -838,9 +833,8 @@ const sitemapProductsRoute = createRoute({
       products: z.array(storefrontSitemapProductSchema),
       pagination: productSitemapPaginationSchema,
     }))),
-    400: errorResponses[400],
-    500: errorResponses[500],
-  }
+  },
+  onlyErrors: [400, 500],
 });
 
 app.openapi(sitemapProductsRoute, async (c) => {
@@ -899,11 +893,8 @@ const productRecommendationsRoute = createRoute({
         .openapi({ description: "Products to return" }),
     }),
   },
-  responses: {
-    200: jsonResponse("Recommended products and what kind of list it is", successEnvelope(productRecommendationsSchema)),
-    400: errorResponses[400],
-    500: errorResponses[500],
-  },
+  responses: { 200: jsonResponse("Recommended products and what kind of list it is", successEnvelope(productRecommendationsSchema)) },
+  onlyErrors: [400, 500],
 });
 
 app.openapi(productRecommendationsRoute, async (c) => {
@@ -973,9 +964,8 @@ const compareProductsRoute = createRoute({
       products: z.array(compareProductSchema).max(MAX_COMPARE_PRODUCTS),
       groups: z.array(productSpecGroupSchema),
     }))),
-    400: errorResponses[400],
-    500: errorResponses[500],
   },
+  onlyErrors: [400, 500],
 });
 
 app.openapi(compareProductsRoute, async (c) => {
@@ -1013,9 +1003,8 @@ const productCardsBySlugsRoute = createRoute({
         reference: z.string().openapi({ description: "The handle the request named." }),
       })).max(MAX_PRODUCT_CARDS_BY_SLUG),
     }))),
-    400: errorResponses[400],
-    500: errorResponses[500],
   },
+  onlyErrors: [400, 500],
 });
 
 app.openapi(productCardsBySlugsRoute, async (c) => {
@@ -1042,12 +1031,8 @@ const getProductSectionRoute = createRoute({
     }),
     query: storefrontProductSectionQuerySchema.extend(marketPresenceQuerySchema.shape),
   },
-  responses: {
-    200: jsonResponse("Bounded public product section", successEnvelope(storefrontProductSectionResponseSchema)),
-    400: errorResponses[400],
-    404: errorResponses[404],
-    500: errorResponses[500],
-  },
+  responses: { 200: jsonResponse("Bounded public product section", successEnvelope(storefrontProductSectionResponseSchema)) },
+  onlyErrors: [400, 404, 500],
 });
 
 app.openapi(getProductSectionRoute, async (c) => {
@@ -1077,7 +1062,8 @@ const getProductBySlugRoute = createRoute({
     }),
     query: marketPresenceQuerySchema,
   },
-  responses: { 200: jsonResponse("Product details", successEnvelope(productDetailDataSchema)), 404: errorResponses[404], 500: errorResponses[500] }
+  responses: { 200: jsonResponse("Product details", successEnvelope(productDetailDataSchema)) },
+  onlyErrors: [404, 500],
 });
 
 app.openapi(getProductBySlugRoute, async (c) => {

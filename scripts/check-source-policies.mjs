@@ -9,6 +9,7 @@ import { createRequire } from "node:module";
 import { dirname, extname, relative, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { collectCoreBoundaryViolations } from "./core-boundaries.mjs";
+import { collectStorefrontClientViolations } from "./storefront-client-boundaries.mjs";
 import { escapeRegExp } from "./text-escape.mjs";
 
 const root = resolve(import.meta.dirname, "..");
@@ -72,6 +73,17 @@ const JSON_MEMBER_PATH_LITERAL = {
 };
 
 export const policies = [
+  {
+    rule: "a dashboard route writes roles, who holds them, and a person's grants and denials only through apps/api/src/routes/admin/access-changes.ts (changeAccess)",
+    why: "it alone works out what everyone may do before and after and refuses a change that moves a right the caller lacks; a write beside it lets a lead give or take what they do not hold",
+    paths: ["apps/api/src"],
+    allow: { "apps/api/src/routes/admin/access-changes.ts": "the one place" },
+    forbid: [
+      /\.(?:insert|update|delete)\(\s*(?:userRoles|userPermissions|rolePermissions|roles)\s*\)/,
+      /\b(?:assignRoleToUser|removeRoleFromUser|setUserPermissionOverride|removeUserPermissionOverride)\(/,
+    ],
+    sample: "await db.delete(userRoles).where(eq(userRoles.userId, id));",
+  },
   {
     rule: "a database failure is read by its kind, marker or constraint (DatabaseError), never by its message text",
     why: "each engine words its errors differently and an engine bump rewords them: a text match that held on one provider silently stopped matching on another (a PostgreSQL foreign key read as a 500), and a substring matched errors it was never about (any message saying 'conflict' was retried as a write conflict). Each adapter maps its engine's errors once (packages/database/src/errors.ts, its per-engine fixture test proves the mapping)",
@@ -674,7 +686,7 @@ export const policies = [
     rule: "orders are never hard-deleted",
     why: "orders own payment, refund, and inventory audit history; they are archived, not deleted",
     paths: ["apps/api/src", "packages/core/src"],
-    forbid: [/\.delete\(\s*orders\s*\)/],
+    forbid: [/\.delete\(\s*orders\s*\)/, /\bDELETE\s+FROM\s+["`]?orders\b/i],
     sample: "await db.delete(orders).where(eq(orders.id, id));",
   },
   {
@@ -1600,6 +1612,7 @@ export function collectSourcePolicyViolations() {
     ...collectWallClockBoundViolations().map((v) => `a test bounds counted work (statements, rows, iterations) or its growth (scripts/test-growth.mjs), never milliseconds on the clock\n    ${v}`),
     ...collectWholeModuleMockViolations().map((v) => `a test mock of an internal module spreads the real module (async (importOriginal) => ({ ...(await importOriginal()), ... })) or says why it replaces it (// whole-module mock: <reason>)\n    ${v}`),
     ...collectCoreBoundaryViolations().map((v) => `core domain boundaries (scripts/core-boundaries.mjs)\n    ${v}`),
+    ...collectStorefrontClientViolations().map((v) => `a buyer page's scripts never load the storefront Worker's own code; move what both need to its own module (scripts/storefront-client-boundaries.mjs)\n    ${v}`),
     ...collectSignInWriteViolations().map((v) => `how a customer signs in is written only by ${SIGN_IN_WRITER}, which names the version each write read\n    ${v}`),
   ];
 }
@@ -1611,6 +1624,6 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
     for (const violation of violations) console.error(`- ${violation}`);
     process.exitCode = 1;
   } else {
-    console.log(`Source policy check: OK (${policies.length + 8} policies)`);
+    console.log(`Source policy check: OK (${policies.length + 9} policies)`);
   }
 }

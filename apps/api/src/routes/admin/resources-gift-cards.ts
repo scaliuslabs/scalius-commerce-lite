@@ -50,12 +50,9 @@ import { created, ok } from "../../utils/api-response";
 import { ForbiddenError, NotFoundError, ServiceUnavailableError, UnauthorizedError, ValidationError } from "../../utils/api-error";
 import { getCredentialEncryptionKey } from "../../utils/encryption-key";
 import {
-  conflictResponse,
-  errorResponses,
   jsonBody,
   jsonResponse,
   namedSharedSchema,
-  serviceUnavailableResponse,
   successEnvelope,
 } from "../../schemas/responses";
 import { EVENT_REPRESENTATION_SCHEMAS } from "@scalius/shared/events";
@@ -141,8 +138,6 @@ const giftCardEnvelope = successEnvelope(z.object({
   giftCard: GiftCardResource,
   transactions: z.array(GiftCardTransactionResource).openapi({ description: `The card's ledger, newest first: its newest ${GIFT_CARD_TRANSACTIONS_LISTED} entries.` }),
 }));
-const writeResponses = { ...errorResponses, 409: conflictResponse };
-
 app.openapi(createRoute({
   operationId: "dashboard.resources.gift_cards.list",
   // Gift cards issue and move stored value: their own sensitive permissions.
@@ -168,7 +163,6 @@ app.openapi(createRoute({
       giftCards: z.array(GiftCardResource),
       nextCursor: z.string().nullable().openapi({ description: "Pass it as `cursor` for the next page; null on the last page." }),
     }))),
-    ...errorResponses,
   },
 }), async (c) => {
   const query = c.req.valid("query");
@@ -185,7 +179,7 @@ app.openapi(createRoute({
   tags: ["App API - Gift cards"],
   summary: "Get a gift card and its ledger",
   request: { params: giftCardId },
-  responses: { 200: jsonResponse("The gift card", giftCardEnvelope), ...errorResponses },
+  responses: { 200: jsonResponse("The gift card", giftCardEnvelope) },
 }), async (c) => ok(c, await readGiftCardResource(c, c.req.valid("param").id)));
 
 const recipientInput = z.object({
@@ -265,7 +259,8 @@ app.openapi(createRoute({
     headers: valueKeyHeaders,
     body: jsonBody(issueBody),
   },
-  responses: { 201: jsonResponse("The issued gift card", giftCardEnvelope), ...writeResponses, 503: serviceUnavailableResponse },
+  responses: { 201: jsonResponse("The issued gift card", giftCardEnvelope) },
+  errors: [409, 503],
 }), async (c) => {
   const db = c.get("db");
   const { input, notify, appValue, refuseOverLimit } = await appGiftCardOf(c, db, c.req.valid("json"), c.req.valid("header")["idempotency-key"]);
@@ -306,7 +301,8 @@ app.openapi(createRoute({
       reason: z.string().trim().min(1).max(500),
     }).strict()),
   },
-  responses: { 200: jsonResponse("The gift card", giftCardEnvelope), ...writeResponses },
+  responses: { 200: jsonResponse("The gift card", giftCardEnvelope) },
+  errors: [409],
 }), async (c) => {
   const db = c.get("db");
   const { id } = c.req.valid("param");
@@ -388,7 +384,8 @@ app.openapi(createRoute({
       note: z.string().max(500).nullable().optional(),
     }).strict()),
   },
-  responses: { 200: jsonResponse("The gift card", giftCardEnvelope), ...writeResponses },
+  responses: { 200: jsonResponse("The gift card", giftCardEnvelope) },
+  errors: [409],
 }), async (c) => {
   const { id } = c.req.valid("param");
   await updateGiftCardForStaff(c.get("db"), appGiftCardUpdateOf(c, id, c.req.valid("json")));

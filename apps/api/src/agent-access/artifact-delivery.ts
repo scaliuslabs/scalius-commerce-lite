@@ -10,8 +10,8 @@ import {
   expireAgentArtifactHandles,
   listAgentArtifactCleanupCandidates,
   sealAgentArtifact,
-  sha256Hex,
 } from "./artifacts";
+import { sha256Hex } from "@scalius/shared/hash";
 import { AgentDispatchError } from "./dispatch-error";
 /**
  * The buyer-text label (`mcp/untrusted.ts` UNTRUSTED_LABEL), kept here so the

@@ -24,11 +24,8 @@ import {
 } from "@scalius/core/modules/orders";
 import { created, ok } from "../../utils/api-response";
 import {
-  conflictResponse,
-  errorResponses,
   jsonBody,
   jsonResponse,
-  serviceUnavailableResponse,
   successEnvelope,
 } from "../../schemas/responses";
 
@@ -130,15 +127,6 @@ const commandResultSchema = z.object({
     wholeOrderReturned: z.boolean(),
 });
 
-const mutationResponses = {
-    400: errorResponses[400],
-    401: errorResponses[401],
-    403: errorResponses[403],
-    404: errorResponses[404],
-    409: conflictResponse,
-    503: serviceUnavailableResponse,
-} as const;
-
 const listRoute = createRoute({
     operationId: "dashboard.orders.returns",
     permission: PERMISSIONS.ORDERS_VIEW,
@@ -148,7 +136,7 @@ const listRoute = createRoute({
     tags: ["Admin - Orders"],
     summary: "List item-level returns for an order",
     request: { params: z.object({ id: z.string() }) },
-    responses: { 200: jsonResponse("Returns", successEnvelope(z.object({ returns: z.array(orderReturnSchema) }))), ...errorResponses },
+    responses: { 200: jsonResponse("Returns", successEnvelope(z.object({ returns: z.array(orderReturnSchema) }))) },
 });
 
 const getRoute = createRoute({
@@ -160,7 +148,7 @@ const getRoute = createRoute({
     tags: ["Admin - Orders"],
     summary: "Get an item-level return",
     request: { params: z.object({ id: z.string(), returnId: z.string() }) },
-    responses: { 200: jsonResponse("Return", successEnvelope(z.object({ return: orderReturnSchema }))), ...errorResponses },
+    responses: { 200: jsonResponse("Return", successEnvelope(z.object({ return: orderReturnSchema }))) },
 });
 
 const createRouteDefinition = createRoute({
@@ -173,7 +161,8 @@ const createRouteDefinition = createRoute({
     tags: ["Admin - Orders"],
     summary: "Request an item-level return without changing stock",
     request: { params: z.object({ id: z.string() }), headers: returnIdempotencyHeadersSchema, body: jsonBody(createOrderReturnRequestSchema) },
-    responses: { 201: jsonResponse("Return requested", successEnvelope(commandResultSchema)), ...mutationResponses },
+    responses: { 201: jsonResponse("Return requested", successEnvelope(commandResultSchema)) },
+    onlyErrors: [400, 401, 403, 404, 409, 503],
 });
 
 function mutationRoute(
@@ -191,7 +180,8 @@ function mutationRoute(
         tags: ["Admin - Orders"],
         summary: `${action[0]!.toUpperCase()}${action.slice(1)} an item-level return`,
         request: { params: z.object({ id: z.string(), returnId: z.string() }), headers: returnIdempotencyHeadersSchema, body: jsonBody(schema) },
-        responses: { 200: jsonResponse("Return updated", successEnvelope(commandResultSchema)), ...mutationResponses },
+        responses: { 200: jsonResponse("Return updated", successEnvelope(commandResultSchema)) },
+        onlyErrors: [400, 401, 403, 404, 409, 503],
     });
 }
 
@@ -208,7 +198,8 @@ const reconcileRoute = createRoute({
     tags: ["Admin - Orders"],
     summary: "Resume a claimed return receipt from durable server state",
     request: { params: z.object({ id: z.string(), returnId: z.string() }) },
-    responses: { 200: jsonResponse("Receipt reconciled", successEnvelope(commandResultSchema)), ...mutationResponses },
+    responses: { 200: jsonResponse("Receipt reconciled", successEnvelope(commandResultSchema)) },
+    onlyErrors: [400, 401, 403, 404, 409, 503],
 });
 
 // ── The return commands, one implementation for every surface ─────────

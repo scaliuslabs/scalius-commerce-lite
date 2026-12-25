@@ -28,7 +28,8 @@ export async function loadSqliteSqlFile(
   databasePath: string,
   inputPath: string,
 ): Promise<SqliteSqlLoadReceipt> {
-  const child = spawn(sqliteBinary, ["-bail", databasePath], {
+  // An export holds no transaction, so each of its rows would wait for the disk; a load that is cut short is deleted.
+  const child = spawn(sqliteBinary, ["-bail", "-cmd", "PRAGMA synchronous=OFF", databasePath], {
     stdio: ["pipe", "ignore", "pipe"],
   });
   const hash = createHash("sha256");
@@ -188,9 +189,8 @@ export function dropTriggers(
   database: DatabaseSync,
   triggers: readonly SqliteTriggerDefinition[],
 ): void {
-  for (const trigger of triggers) {
-    database.exec(`DROP TRIGGER IF EXISTS ${quoteIdentifier(trigger.name)};`);
-  }
+  // One transaction: on a file each would otherwise wait for the disk, and there are about nine hundred.
+  database.exec(`BEGIN;\n${triggers.map(({ name }) => `DROP TRIGGER IF EXISTS ${quoteIdentifier(name)};`).join("\n")}\nCOMMIT;`);
 }
 
 export function restoreTriggers(

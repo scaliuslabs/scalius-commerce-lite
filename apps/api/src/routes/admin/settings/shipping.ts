@@ -29,8 +29,6 @@ import { isQualifiedProviderId } from "@scalius/shared/plugins/providers/kinds";
 
 import { ok, created, noContent } from "../../../utils/api-response";
 import {
-  conflictResponse,
-  errorResponses,
   jsonBody,
   jsonResponse,
   noContentResponse,
@@ -153,7 +151,7 @@ const listRoute = createRoute({
     when: "Use when reading delivery zones and each zone's rates with their fees (zones[].rates[].fee), and local pickup.",
     tags: TAGS,
     summary: "List shipping zones (their regions, delivery areas and rates) and local pickup",
-    responses: { 200: jsonResponse("Delivery zones", successEnvelope(zonesSchema)), ...errorResponses },
+    responses: { 200: jsonResponse("Delivery zones", successEnvelope(zonesSchema)) },
 });
 
 app.openapi(listRoute, async (c) => {
@@ -171,7 +169,8 @@ const createZoneRoute = createRoute({
     tags: TAGS,
     summary: "Create a shipping zone with its regions, delivery areas and rates",
     request: { body: jsonBody(zoneInputSchema) },
-    responses: { 201: jsonResponse("Zone created", successEnvelope(revisionSchema)), ...errorResponses, 409: conflictResponse },
+    responses: { 201: jsonResponse("Zone created", successEnvelope(revisionSchema)) },
+    errors: [409],
 });
 
 app.openapi(createZoneRoute, async (c) => {
@@ -191,7 +190,8 @@ const pickupRoute = createRoute({
     tags: TAGS,
     summary: "Replace the local pickup rates (offered to every buyer)",
     request: { body: jsonBody(z.object({ rates: ratesSchema, expectedRevision: z.number().int().min(0) })) },
-    responses: { 200: jsonResponse("Rates saved", successEnvelope(revisionSchema)), ...errorResponses, 409: conflictResponse },
+    responses: { 200: jsonResponse("Rates saved", successEnvelope(revisionSchema)) },
+    errors: [409],
 });
 
 app.openapi(pickupRoute, async (c) => {
@@ -223,7 +223,8 @@ const templateRoute = createRoute({
             }).optional().openapi({ description: "Charges in major units (taka) instead of the template's: inside Dhaka 70, near Dhaka 110, outside Dhaka 130." }),
         })),
     },
-    responses: { 204: noContentResponse, ...errorResponses, 409: conflictResponse },
+    responses: { 204: noContentResponse },
+    errors: [409],
 });
 
 app.openapi(templateRoute, async (c) => {
@@ -252,7 +253,8 @@ const updateZoneRoute = createRoute({
     tags: TAGS,
     summary: "Replace a shipping zone's name, regions, delivery areas and rates",
     request: { params: zoneParams, body: jsonBody(zoneInputSchema.extend({ expectedRevision: z.number().int().min(1) })) },
-    responses: { 200: jsonResponse("Zone saved", successEnvelope(revisionSchema)), ...errorResponses, 409: conflictResponse },
+    responses: { 200: jsonResponse("Zone saved", successEnvelope(revisionSchema)) },
+    errors: [409],
 });
 
 app.openapi(updateZoneRoute, async (c) => {
@@ -289,7 +291,8 @@ const updateRateRoute = createRoute({
             message: "Change the fee, the free-delivery threshold or whether the rate is active.",
         })),
     },
-    responses: { 200: jsonResponse("Rate saved", successEnvelope(revisionSchema)), ...errorResponses, 409: conflictResponse },
+    responses: { 200: jsonResponse("Rate saved", successEnvelope(revisionSchema)) },
+    errors: [409],
 });
 
 app.openapi(updateRateRoute, async (c) => {
@@ -311,7 +314,8 @@ const deleteZoneRoute = createRoute({
     tags: TAGS,
     summary: "Delete a shipping zone; its addresses fall to the next matching zone, or get no delivery rate",
     request: { params: zoneParams, query: deleteQuery("The zone's revision you read: a zone changed since is refused with 409.") },
-    responses: { 204: noContentResponse, ...errorResponses, 409: conflictResponse },
+    responses: { 204: noContentResponse },
+    errors: [409],
 });
 
 app.openapi(deleteZoneRoute, async (c) => {
@@ -380,7 +384,7 @@ app.openapi(createRoute({
     when: "Use when reading shipping profiles: which products ship free, and each profile's own rates (weight and order-value bands) behind each delivery option.",
     tags: PROFILE_TAGS,
     summary: "List shipping profiles with their product counts and their own rates behind each delivery option",
-    responses: { 200: jsonResponse("Shipping profiles", successEnvelope(z.object({ profiles: z.array(profileSchema) }))), ...errorResponses },
+    responses: { 200: jsonResponse("Shipping profiles", successEnvelope(z.object({ profiles: z.array(profileSchema) }))) },
 }), async (c) => {
     const db = c.get("db");
     return ok(c, { profiles: await listShippingProfiles(db, await storeDecimalPlaces(db)) });
@@ -400,7 +404,7 @@ app.openapi(createRoute({
             freeDelivery: z.boolean().optional().openapi({ description: "Products in this profile ship free on every delivery option. Fixed once the profile exists." }),
         })),
     },
-    responses: { 201: jsonResponse("Profile created", successEnvelope(revisionSchema)), ...errorResponses },
+    responses: { 201: jsonResponse("Profile created", successEnvelope(revisionSchema)) },
 }), async (c) => {
     const db = c.get("db");
     return created(c, await createShippingProfile(db, c.req.valid("json"), await readStoreCurrency(db)));
@@ -416,7 +420,8 @@ app.openapi(createRoute({
     tags: PROFILE_TAGS,
     summary: "Replace a shipping profile's name, default weight and rates",
     request: { params: profileParams, body: jsonBody(profileInputSchema.extend({ expectedRevision: z.number().int().min(1) })) },
-    responses: { 200: jsonResponse("Profile saved", successEnvelope(revisionSchema)), ...errorResponses, 409: conflictResponse },
+    responses: { 200: jsonResponse("Profile saved", successEnvelope(revisionSchema)) },
+    errors: [409],
 }), async (c) => {
     const db = c.get("db");
     const { expectedRevision, ...profile } = c.req.valid("json");
@@ -433,7 +438,8 @@ app.openapi(createRoute({
     tags: PROFILE_TAGS,
     summary: "Delete a shipping profile; its products move to the default profile",
     request: { params: profileParams, query: deleteQuery("The profile's revision you read: a profile changed since is refused with 409.") },
-    responses: { 204: noContentResponse, ...errorResponses, 409: conflictResponse },
+    responses: { 204: noContentResponse },
+    errors: [409],
 }), async (c) => {
     await deleteShippingProfile(c.get("db"), c.req.valid("param").id, c.req.valid("query").expectedRevision);
     return noContent(c);

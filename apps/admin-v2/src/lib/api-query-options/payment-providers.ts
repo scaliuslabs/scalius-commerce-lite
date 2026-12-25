@@ -4,7 +4,7 @@
 // names, since orders store an app method as `<plugin id>:<provider id>`.
 import { queryOptions } from "@tanstack/react-query";
 import type { AppPaymentProvider } from "~/components/admin/settings/payment-method-rows";
-import { appPortQuery } from "./settings-screens";
+import { appPortQuery } from "./app-providers";
 
 export const appPaymentProvidersQuery = queryOptions({
   ...appPortQuery("payment"),

@@ -6,7 +6,7 @@ import {
   withAgentNoStoreHeaders,
 } from "./limits";
 import { completeOAuthAuthorization, handleOAuthRequest } from "./oauth";
-import { planLimits } from "@scalius/shared/plan-limits";
+import { storeLimits } from "@scalius/shared/capacity";
 import { getTrustedClientIpFromRequest } from "../utils/client-ip";
 import {
   DASHBOARD_MCP_PATH,
@@ -169,7 +169,7 @@ export async function handleAgentAccessRequest(
     const key = `${carries ? "credential" : "unauth"}:${preAuthRateLimitClass(url.pathname)}:${getTrustedClientIpFromRequest(request, env)}`;
     let allowed: boolean;
     try {
-      allowed = await checkAgentRateLimit(env, key, carries ? planLimits().requests.readsPerMinute : undefined);
+      allowed = await checkAgentRateLimit(env, key, carries ? storeLimits().requests.readsPerMinute : undefined);
     } catch {
       return agentNoStoreResponse("Agent access is temporarily unavailable", {
         status: 503,

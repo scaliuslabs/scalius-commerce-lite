@@ -14,11 +14,8 @@ import {
 import { storedObjectKeyUrl } from "@scalius/core/integrations/storage";
 import { created, ok } from "../../utils/api-response";
 import {
-  conflictResponse,
-  errorResponses,
   jsonBody,
   jsonResponse,
-  serviceUnavailableResponse,
   successEnvelope,
 } from "../../schemas/responses";
 import { attachmentUploadResponseSchema } from "../../schemas/conversations";
@@ -51,15 +48,13 @@ async function customerId(c: Context<{ Bindings: Env }>): Promise<string> {
 }
 
 const warrantyParam = z.object({ id: warrantyIdSchema });
-const writeResponses = { ...errorResponses, 409: conflictResponse, 503: serviceUnavailableResponse };
-
 app.openapi(createRoute({
   agent: { exposure: "excluded", principals: ["customer"], sensitive: true, reason: NOT_FOR_AGENTS },
   method: "get",
   path: "/warranties",
   tags: ["Customer Auth"],
   summary: "The account's warranties: active first, with time left and the latest claim",
-  responses: { 200: jsonResponse("Warranties", successEnvelope(z.object({ items: z.array(buyerWarrantySchema) }))), ...errorResponses },
+  responses: { 200: jsonResponse("Warranties", successEnvelope(z.object({ items: z.array(buyerWarrantySchema) }))) },
 }), async (c) => {
   const items = await listBuyerWarranties(c.get("db"), await customerId(c));
   return ok(c, { items: items.map((warranty) => presentBuyerWarranty(warranty, (objectKey) => storedObjectKeyUrl(objectKey, { source: "warranty product image" }))) });
@@ -73,7 +68,8 @@ app.openapi(createRoute({
   summary: "Upload one photo (JPEG, PNG or WebP, 5 MB or less) for the claim this form is about to open",
   description: "Multipart form with `file` and the claim form's `clientKey`. The photo is re-encoded to WebP (metadata removed), stays private, and is attached by id when the claim is opened within an hour.",
   request: { params: warrantyParam, body: { required: true, ...claimAttachmentUploadRequest } },
-  responses: { 201: jsonResponse("Staged photo", successEnvelope(attachmentUploadResponseSchema)), ...writeResponses },
+  responses: { 201: jsonResponse("Staged photo", successEnvelope(attachmentUploadResponseSchema)) },
+  errors: [409, 503],
 }), async (c) => {
   const customer = await customerId(c);
   const form = await readAttachmentForm(c);
@@ -102,7 +98,8 @@ app.openapi(createRoute({
   tags: ["Customer Auth"],
   summary: "Open a warranty claim for an active warranty (the claim thread then lives in the Inbox)",
   request: { params: warrantyParam, body: jsonBody(buyerOpenClaimBodySchema) },
-  responses: { 201: jsonResponse("The claim and its conversation", successEnvelope(openedClaimSchema)), ...writeResponses },
+  responses: { 201: jsonResponse("The claim and its conversation", successEnvelope(openedClaimSchema)) },
+  errors: [409, 503],
 }), async (c) => {
   const customer = await customerId(c);
   const body = c.req.valid("json");

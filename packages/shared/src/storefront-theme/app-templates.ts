@@ -34,6 +34,7 @@ import {
   type StorefrontHandleLookup,
   type StorefrontHandleRef,
 } from "./handles";
+import { isRecord } from "../record";
 
 export const storefrontAppTemplateThemeSchema = z.object({
   tokens: storefrontThemeTokensSchema.optional(),
@@ -61,10 +62,6 @@ export type StorefrontAppTemplateTheme = z.infer<typeof storefrontAppTemplateThe
  * in the declaration: `theme.tokens.colors.destructive`, `sections.0.settings`).
  */
 export type StorefrontAppThemeRead<Value> = { ok: true; value: Value } | { ok: false; problem: string; issues: StorefrontThemeSaveIssue[] };
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
 
 function issueText(error: z.ZodError): string {
   const issue = error.issues[0];

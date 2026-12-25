@@ -49,6 +49,7 @@ import {
 } from "@scalius/database/schema";
 import { and, asc, count, eq, ne, sql, type SQL } from "drizzle-orm";
 import { listObjectTypes } from "../objects";
+import { startsWithText } from "../../utils/text-match";
 import { appJobKeyPrefix, appJobRowsCondition } from "./app-jobs";
 import { PluginError } from "./errors";
 
@@ -326,10 +327,10 @@ export async function listRemovedAppData(db: Database, options: { pluginId?: str
   const start = sql.raw(String(jobPrefix.length + 1));
   const jobOwner = sql<string>`substr(${bulkRuns.operationKey}, ${start}, CAST(instr(substr(${bulkRuns.operationKey}, ${start}), ':') AS int) - 1)`;
   await counted(db.select({ id: jobOwner, n: count() }).from(bulkRuns)
-    .where(and(eq(bulkRuns.kind, APP_JOB_RUN_KIND), sql`substr(${bulkRuns.operationKey}, 1, ${sql.raw(String(jobPrefix.length))}) = ${jobPrefix}`))
+    .where(and(eq(bulkRuns.kind, APP_JOB_RUN_KIND), startsWithText(bulkRuns.operationKey, jobPrefix)))
     .groupBy(jobOwner).all(), "jobs");
   const retained = await db.select({ key: systemKv.key, value: systemKv.value }).from(systemKv)
-    .where(sql`substr(${systemKv.key}, 1, ${sql.raw(String(RETAINED_PREFIX.length))}) = ${RETAINED_PREFIX}`).all();
+    .where(startsWithText(systemKv.key, RETAINED_PREFIX)).all();
   for (const row of retained) {
     const pluginId = row.key.slice(RETAINED_PREFIX.length);
     const app = parseRetained(row.value);

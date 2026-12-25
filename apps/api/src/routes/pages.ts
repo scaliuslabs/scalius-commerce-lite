@@ -6,7 +6,7 @@ import { NotFoundError } from "../utils/api-error";
 import { publicTranslation } from "../utils/public-market";
 
 import { ok } from "../utils/api-response";
-import { errorResponses, jsonResponse, paginationSchema, successEnvelope } from "../schemas/responses";
+import { jsonResponse, paginationSchema, successEnvelope } from "../schemas/responses";
 import { publicPageSchema } from "../schemas/entities";
 import { publicPageDetailSchema } from "../schemas/custom-fields";
 // Create an OpenAPIHono app for pages routes
@@ -33,8 +33,8 @@ const listPagesRoute = createRoute({
       pages: z.array(publicPageSchema),
       pagination: paginationSchema,
     }))),
-    500: errorResponses[500],
-  }
+  },
+  onlyErrors: [500],
 });
 
 app.openapi(listPagesRoute, async (c) => {
@@ -68,9 +68,8 @@ const pageSitemapRoute = createRoute({
       })),
       pagination: paginationSchema,
     }))),
-    400: errorResponses[400],
-    500: errorResponses[500],
   },
+  onlyErrors: [400, 500],
 });
 
 app.openapi(pageSitemapRoute, async (c) => {
@@ -95,10 +94,8 @@ const getPageBySlugRoute = createRoute({
     200: jsonResponse("Page details", successEnvelope(z.object({
       page: publicPageDetailSchema,
     }))),
-    400: errorResponses[400],
-    404: errorResponses[404],
-    500: errorResponses[500],
-  }
+  },
+  onlyErrors: [400, 404, 500],
 });
 
 app.openapi(getPageBySlugRoute, async (c) => {
@@ -126,9 +123,8 @@ const getPageByIdRoute = createRoute({
     200: jsonResponse("Page details", successEnvelope(z.object({
       page: publicPageDetailSchema,
     }))),
-    404: errorResponses[404],
-    500: errorResponses[500],
-  }
+  },
+  onlyErrors: [404, 500],
 });
 
 app.openapi(getPageByIdRoute, async (c) => {
