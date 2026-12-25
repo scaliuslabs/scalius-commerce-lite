@@ -3,42 +3,13 @@
 // staff and agents to print or save as PDF. Every value is escaped.
 import type { AnalyticsReportDefinition } from "@scalius/shared/analytics-reports";
 import type { AnalyticsRange } from "@scalius/shared/analytics-period";
-import { cellText, reportCsvHeaders, REPORT_CSV_MAX_BYTES, type PaymentMethodName, type ReportArtifactBuilder } from "./csv";
+import { fillReportWords } from "@scalius/shared/analytics-report-words";
+import { cellText, reportCsvHeaders, REPORT_CSV_MAX_BYTES, type ReportArtifactBuilder, type ReportExportWords } from "./csv";
 import type { ReportCell } from "./engine";
-
-/** English report titles (the dashboard words them from its own catalogs). */
-const REPORT_TITLES_EN: Record<string, string> = {
-  sales_over_time: "Sales over time",
-  sales_by_product: "Sales by product",
-  sales_by_variant: "Sales by variant",
-  sales_by_category: "Sales by category",
-  sales_by_brand: "Sales by brand",
-  sales_by_collection: "Sales by collection",
-  sales_by_discount: "Sales by discount",
-  sales_by_channel: "Sales by channel",
-  sales_by_payment_method: "Sales by payment method",
-  sales_by_city: "Sales by city",
-  sales_by_delivery_zone: "Sales by delivery zone",
-  sales_by_location: "Sales by location",
-  customers_top: "Top customers",
-  customers_over_time: "New and returning customers",
-  inventory_by_location: "Stock by location",
-  inventory_on_hand: "Stock on hand",
-  inventory_low_stock: "Low stock",
-  inventory_sell_through: "Sell-through and days of cover",
-  finance_payments: "Payments",
-  finance_refunds: "Refunds",
-  finance_cod: "Cash on delivery",
-  finance_gift_cards: "Gift cards",
-  taxes: "Taxes",
-  delivery_performance: "Delivery performance",
-  abandoned_checkouts: "Abandoned checkout recovery",
-  profit_by_product: "Profit by product",
-};
 
 /** Room kept for the closing tags and a short note, so a capped document still closes. */
 const FOOTER_RESERVE_BYTES = 1024;
-const NOTE_MAX_CHARACTERS = 120;
+const NOTE_MAX_CHARACTERS = 240;
 const NUMERIC_TYPES = new Set(["money", "count", "number", "percent", "days"]);
 
 function html(value: unknown): string {
@@ -48,10 +19,6 @@ function html(value: unknown): string {
     .replaceAll(">", "&gt;")
     .replaceAll('"', "&quot;")
     .replaceAll("'", "&#39;");
-}
-
-function reportTitleEn(report: Pick<AnalyticsReportDefinition, "id">): string {
-  return REPORT_TITLES_EN[report.id] ?? report.id.replaceAll("_", " ");
 }
 
 const STYLE = [
@@ -84,27 +51,28 @@ export function createReportHtmlBuilder(
   report: AnalyticsReportDefinition,
   currency: { code: string; decimalPlaces: number },
   heading: ReportHtmlHeading,
+  exportWords: ReportExportWords,
   maxBytes = REPORT_CSV_MAX_BYTES,
-  paymentMethodName?: PaymentMethodName,
 ): ReportArtifactBuilder {
   if (!Number.isSafeInteger(maxBytes) || maxBytes <= 0) {
     throw new RangeError("Report HTML byte limit must be a positive safe integer.");
   }
-  const title = reportTitleEn(report);
+  const { words, language } = exportWords;
+  const title = words[`report.${report.id}` as keyof typeof words] ?? report.id;
   const period = heading.range
-    ? `${heading.range.from} to ${heading.range.to}`
-    : `Stock as of ${heading.today}`;
+    ? fillReportWords(words["heading.range"], { ...heading.range })
+    : fillReportWords(words["heading.snapshot"], { day: heading.today });
   const numeric = report.columns.map((column) => NUMERIC_TYPES.has(column.type));
   const cellClass = (index: number) => (numeric[index] ? ' class="n"' : "");
-  const headers = reportCsvHeaders(report, currency.code);
+  const headers = reportCsvHeaders(report, currency.code, words);
   const head = [
     "<!DOCTYPE html>",
-    '<html lang="en"><head><meta charset="utf-8">',
+    `<html lang="${language}"><head><meta charset="utf-8">`,
     '<meta name="viewport" content="width=device-width,initial-scale=1">',
     `<title>${html(title)}</title>`,
     `<style>${STYLE}</style></head><body>`,
     `<h1>${html(title)}</h1>`,
-    `<p class="meta">${html(period)} · Store time zone: ${html(heading.timeZone)} · Amounts in ${html(currency.code)}</p>`,
+    `<p class="meta">${html(period)} · ${html(fillReportWords(words["heading.meta"], { timeZone: heading.timeZone, currency: currency.code }))}</p>`,
     "<table><thead><tr>",
     headers.map((label, index) => `<th${cellClass(index)}>${html(label)}</th>`).join(""),
     "</tr></thead><tbody>",
@@ -124,8 +92,8 @@ export function createReportHtmlBuilder(
     if (truncatedByBytes) return false;
     const cells = report.columns.map((column, index) => {
       const text = total && index === 0
-        ? "Total"
-        : cellText(column, values[column.key] ?? null, currency.decimalPlaces, paymentMethodName);
+        ? words.totalRow
+        : cellText(column, values, currency.decimalPlaces, exportWords);
       return `<td${cellClass(index)}>${html(text)}</td>`;
     }).join("");
     const chunk = `\n<tr${total ? ' class="total"' : ""}>${cells}</tr>`;

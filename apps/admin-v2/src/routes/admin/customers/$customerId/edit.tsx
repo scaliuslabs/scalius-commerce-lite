@@ -3,13 +3,13 @@ import { useSuspenseQuery } from "@tanstack/react-query";
 import { CustomerForm } from "~/components/admin/CustomerForm";
 import { customerQueryOptions } from "~/lib/api-query-options/customers";
 import { RouteErrorComponent } from "~/lib/route-error";
-import { pageHead } from "~/i18n/page-titles";
+import { recordHead } from "~/i18n/page-titles";
 import { loadEditorRecord } from "~/lib/route-query-warming";
 
 export const Route = createFileRoute("/admin/customers/$customerId/edit")({
-  loader: ({ context: { queryClient }, params }) =>
-    loadEditorRecord(queryClient, customerQueryOptions(params.customerId)),
-  head: () => pageHead("customer"),
+  loader: async ({ context: { queryClient }, params }) =>
+    ({ name: (await loadEditorRecord(queryClient, customerQueryOptions(params.customerId))).name }),
+  head: ({ loaderData }) => recordHead(loaderData?.name, "customer"),
   errorComponent: RouteErrorComponent,
   component: CustomerPage,
 });

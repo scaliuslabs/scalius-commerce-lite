@@ -143,6 +143,12 @@ export function ReportPage({
           <AlertDescription>{t(`note.${note}` as AnalyticsMessageKey)}</AlertDescription>
         </Alert>
       ))}
+      {data && data.otherCurrencyOrders > 0 ? (
+        <Alert variant="info">
+          <Info className="size-4" aria-hidden />
+          <AlertDescription>{t("otherCurrency", { count: data.otherCurrencyOrders })}</AlertDescription>
+        </Alert>
+      ) : null}
       {report.isError && !data ? (
         <Card>
           <CardHeader className="flex-row items-center justify-between gap-3 space-y-0">

@@ -87,7 +87,7 @@ export function GiftCardLinesCard({ order }: { order: Order }) {
   return (
     <Card>
       <CardHeader>
-        <CardTitle as="h2">{t("lines.title")}</CardTitle>
+        <CardTitle>{t("lines.title")}</CardTitle>
       </CardHeader>
       <CardContent>
         <ul className="divide-y">

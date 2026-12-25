@@ -1,7 +1,7 @@
 import { useCallback } from "react";
 import { getDecimalPlaces } from "@scalius/shared/currency";
-import { currencySymbol } from "@scalius/shared/money-format";
-import { formatNumber, useLocale } from "~/i18n";
+import { useLocale } from "~/i18n";
+import { formatSavedMajorAmount } from "~/lib/order-money-format";
 import { useCurrency } from "./use-currency";
 
 /**
@@ -20,12 +20,9 @@ export function useOrderCurrency() {
       const other = currencyCode.trim().toUpperCase();
       if (other === code) return fmt(price);
       const value = Number(price);
-      const amount = Number.isFinite(value) ? value : 0;
-      const digits = getDecimalPlaces(other);
-      const formatted = formatNumber(Math.abs(amount), { minimumFractionDigits: digits, maximumFractionDigits: digits });
-      return `${amount < 0 ? "-" : ""}${currencySymbol(other)}${formatted}`;
+      return formatSavedMajorAmount(Number.isFinite(value) ? value : 0, { currencyCode: other, decimalPlaces: getDecimalPlaces(other) });
     },
-    // `locale` changes the output of formatNumber.
+    // `locale` changes the output.
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [fmt, code, locale],
   );

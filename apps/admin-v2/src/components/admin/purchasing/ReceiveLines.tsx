@@ -246,6 +246,8 @@ export function ReceiveLines({
         <Field id="receive-scan" label={t("scanLabel")} help={t("scanHelp")}>
           <Input
             ref={scanRef}
+            // A scanner types as soon as the page is open; elsewhere its letters would be shortcuts.
+            autoFocus
             prefix={<ScanBarcode aria-hidden className="size-4" />}
             autoComplete="off"
             autoCapitalize="off"

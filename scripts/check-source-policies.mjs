@@ -202,6 +202,14 @@ export const policies = [
     sample: 'import { formatMoney } from "@scalius/shared/currency";',
   },
   {
+    rule: "every DndContext says its moves by name in the dashboard's language (useDragWords)",
+    why: "dnd-kit's own words are English and read out internal ids: 'Draggable item navitem_qzTD… was moved over droppable area after:navitem_4Dbh…' (apps/admin-v2/src/components/admin/shared/drag-words.ts)",
+    paths: ["apps/admin-v2/src"],
+    extensions: [".tsx"],
+    forbid: [/<DndContext\b(?![\s\S]{0,500}\baccessibility=)/],
+    sample: "<DndContext sensors={sensors} onDragEnd={finish}>",
+  },
+  {
     rule: "a press that must keep the focus cancels mousedown, never pointerdown or touchstart",
     why: "WebKit sends no click for a tap whose pointerdown was cancelled: on an iPhone the tapped city, address or editor button did nothing. A cancelled mousedown keeps the focus and lets the click come (apps/storefront/src/lib/checkout/location-combobox.ts)",
     paths: [storefront, "apps/admin-v2/src", "plugins"],
@@ -279,6 +287,17 @@ export const policies = [
       /import \{[^}]*\b(?:formatMoney|formatPrice|formatAmount|placeMoneySymbol)\b[^}]*\} from "@scalius\/shared\/(?:currency|money-format)"/,
     ],
     sample: 'import { formatNumber } from "@scalius/shared/locale-format";\n',
+  },
+  {
+    rule: "messages and invoices write numbers, money and dates through readerFormat, never in the language of their words",
+    why: "a German buyer's email said \"€1,258 due by October 31, 2026\" about an order whose pages read \"1.258 €\" and \"31. Oktober 2026\"",
+    paths: ["packages/core/src/modules/notifications/", "apps/api/src/notification-content/", "packages/core/src/modules/orders/invoices/"],
+    allow: {
+      "packages/core/src/modules/notifications/message-copy.ts": "staff notices in one written language",
+      "packages/core/src/modules/notifications/notification-templates.service.ts": "a refusal's English sentence",
+    },
+    forbid: [/import \{[^}]*\b(?:formatNumber|formatDateTime|localeDigits|numberLocale|dateLocale|formatMoney|formatPrice|formatAmount|moneyLocale)\b[^}]*\} from "@scalius\/shared\//],
+    sample: 'import { formatMoney } from "@scalius/shared/currency";\n',
   },
   {
     rule: "the storefront names countries and currencies through country-name.ts, in the language of the words around them",
@@ -420,7 +439,7 @@ export const policies = [
       "apps/storefront/src/lib/checkout/location-combobox.ts": "options of a list whose input keeps the focus, and constant icons",
       "apps/storefront/src/lib/checkout/address-autocomplete.ts": "options of a list whose input keeps the focus",
       "apps/storefront/src/lib/checkout/location-select.ts": "a select's own options: the select keeps the focus",
-      "apps/storefront/src/lib/checkout/country-address.ts": "a datalist's options: its input keeps the focus",
+      "apps/storefront/src/lib/checkout/address-problems.ts": "a datalist's options: its input keeps the focus",
     },
     forbid: [/\.innerHTML\s*=(?!=)/, /\.replaceChildren\s*\(/],
     sample: "container.innerHTML = lines.join('');",

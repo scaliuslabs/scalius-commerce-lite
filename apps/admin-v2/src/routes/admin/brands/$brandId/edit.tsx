@@ -4,7 +4,7 @@ import { BrandForm, brandFormValues } from "~/components/admin/BrandForm";
 import { brandQueryOptions } from "~/lib/api-query-options/brands";
 import { RouteErrorComponent } from "~/lib/route-error";
 import { nullForAdminApiNotFound } from "~/lib/admin-api-error";
-import { pageHead } from "~/i18n/page-titles";
+import { recordHead } from "~/i18n/page-titles";
 import { loadEditorRecord } from "~/lib/route-query-warming";
 
 export const Route = createFileRoute("/admin/brands/$brandId/edit")({
@@ -12,8 +12,9 @@ export const Route = createFileRoute("/admin/brands/$brandId/edit")({
     const brand = await loadEditorRecord(queryClient, brandQueryOptions(params.brandId)).catch(nullForAdminApiNotFound);
     if (!brand) throw notFound();
     if (brand.deletedAt != null) throw redirect({ to: "/admin/brands", search: { trashed: true } as never });
+    return { name: brand.name };
   },
-  head: () => pageHead("brand"),
+  head: ({ loaderData }) => recordHead(loaderData?.name, "brand"),
   errorComponent: RouteErrorComponent,
   component: EditBrandPage,
 });

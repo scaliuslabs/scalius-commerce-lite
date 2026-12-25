@@ -44,6 +44,7 @@ export const customersMessages = defineMessages({
     customersCount: "{count, plural, one {# customer} other {# customers}}",
     customersCountOne: "1 customer",
     export: "Export",
+    exportNeedsRight: "An export holds every customer's details, so it needs a right of its own. Ask the owner for: Export customers.",
 
     // Tags
     tags: "Tags",
@@ -100,6 +101,7 @@ export const customersMessages = defineMessages({
     customersCount: "{count} জন কাস্টমার",
     customersCountOne: "১ জন কাস্টমার",
     export: "এক্সপোর্ট",
+    exportNeedsRight: "এক্সপোর্টে সব কাস্টমারের তথ্য থাকে, তাই এর জন্য আলাদা অনুমতি লাগে। মালিককে এটি দিতে বলুন: কাস্টমারের তালিকা এক্সপোর্ট করা।",
 
     // Tags
     tags: "ট্যাগ",
