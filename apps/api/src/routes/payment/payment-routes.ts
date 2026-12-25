@@ -24,12 +24,12 @@ import {
 import { requestPaymentProviders } from "../../plugins/providers/payment";
 import { isPayLinkToken, readPayLink } from "@scalius/core/modules/orders";
 import { validateReceiptToken } from "../../utils/order-receipt-token";
-import { successEnvelope, errorResponses, serviceUnavailableResponse } from "../../schemas/responses";
+import { conflictResponse, successEnvelope, errorResponses, serviceUnavailableResponse } from "../../schemas/responses";
 import { ok } from "../../utils/api-response";
 import { NotFoundError } from "../../utils/api-error";
-import { createPaymentSession, isPaymentSessionProcessingResult } from "./payment-session-create";
+import { createPaymentSession, isPaymentSessionProcessingResult, shownPaymentSchema } from "./payment-session-create";
 import { acceptedPaymentSessionProcessing, paymentSessionProcessingResponse } from "./payment-session-response";
-import { withPaymentProviderDeadline } from "./payment-provider-deadline";
+import { answerOfReturn } from "./payment-return";
 import {
   claimAndApplyPaymentEvent,
   loadCallbackSettings,
@@ -65,6 +65,7 @@ const sessionSchema = z.object({
   paymentType: z.enum(["full", "deposit", "balance"]).optional(),
   depositAmount: z.number().positive().optional(),
   replaceExistingAttempt: z.boolean().optional(),
+  shown: shownPaymentSchema,
 });
 
 const cardSessionSchema = z.object({
@@ -104,6 +105,7 @@ const createSessionRoute = createRoute({
     },
     202: paymentSessionProcessingResponse,
     ...errorResponses,
+    409: conflictResponse,
     503: serviceUnavailableResponse,
   },
 });
@@ -119,6 +121,7 @@ app.openapi(createSessionRoute, async (c) => {
     paymentType: body.paymentType,
     depositAmount: body.depositAmount,
     replaceExistingAttempt: body.replaceExistingAttempt,
+    shown: body.shown,
     proof,
     returnTarget: { kind: proof.kind },
   });
@@ -264,16 +267,13 @@ async function handleSuccessReturn(c: ReturnContext): Promise<Response> {
       const db = c.get("db");
       const loaded = await loadCallbackSettings(gateway, db, c.env);
       if (loaded.status === "ready") {
-        const verification = await withPaymentProviderDeadline(
-          gateway.label,
-          (signal) => gateway.verifyReturn!(request, { settings: loaded.settings, signal }),
-        );
-        if (verification.status === "event" && (verification.event.kind === "confirmed" || verification.event.kind === "authorized")) {
+        const { event } = await answerOfReturn(db, gateway, loaded.settings, request, { orderId, paymentType: callbackPaymentType(request.query) });
+        if (event && (event.kind === "confirmed" || event.kind === "authorized")) {
           await claimAndApplyPaymentEvent({
             db,
             caller: c,
             provider: gateway.id,
-            event: verification.event,
+            event,
             source: "buyer_return",
           });
         }
@@ -332,11 +332,12 @@ async function handleAuthenticatedReturn(c: ReturnContext, gateway: PaymentGatew
   let result: HostedPaymentReturnResult | undefined;
   try {
     const loaded = await loadCallbackSettings(gateway, db, c.env);
-    const verification = loaded.status === "ready"
-      ? await withPaymentProviderDeadline(gateway.label, (signal) => gateway.verifyReturn!(request, { settings: loaded.settings, signal }))
+    const answer = loaded.status === "ready"
+      ? await answerOfReturn(db, gateway, loaded.settings, request, { orderId, paymentType: callbackPaymentType(request.query) })
       : null;
-    if (verification?.status === "event") {
-      const event = verification.event;
+    if (answer?.tookNothing) result = "cancelled";
+    if (answer?.event) {
+      const { event } = answer;
       orderId = event.orderId;
       if (event.kind === "confirmed") {
         await claimAndApplyPaymentEvent({ db, caller: c, provider: gateway.id, event, source: "buyer_return" });

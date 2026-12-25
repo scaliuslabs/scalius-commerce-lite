@@ -173,6 +173,7 @@ export {
   buildPaymentSessionAttemptIdentity,
   currentPaymentSessionSlot,
   claimPaymentSessionAttempt,
+  PaymentClaimLostError,
   authorizePaymentSessionDispatch,
   hasStartedPaymentSession,
   listOrderPaymentSessionAttempts,

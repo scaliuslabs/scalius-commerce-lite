@@ -3,7 +3,7 @@ import { createOrder } from "../create-order";
 import { CheckoutCopyError } from "../error-messages";
 import { resolveCheckoutPaymentRequest, resolveExplicitCheckoutPaymentRequest } from "../payment-mode";
 import { buildPaymentRecoveryUrl } from "../payment-recovery";
-import { fetchPaymentSessionWithProcessingRetry } from "../payment-session-retry";
+import { fetchPaymentSessionWithProcessingRetry, paymentSessionRequest } from "../payment-session-retry";
 import { normalizeHostedCheckoutUrl } from "../redirect-url";
 import { paymentFailure } from "./failure";
 
@@ -35,40 +35,15 @@ export function createHostedGatewayHandler(gateway: string): GatewayHandler {
           ? resolveExplicitCheckoutPaymentRequest(ctx.paymentType, ctx.depositAmount)
           : resolveCheckoutPaymentRequest(ctx.config, createdOrder.totalAmount ?? ctx.totalAmount, ctx.lineTypes ?? []);
 
-        let gatewayUrl = createdOrder.initialPaymentSession?.gateway === gateway
-          ? createdOrder.initialPaymentSession.gatewayUrl
-          : undefined;
-
-        if (!gatewayUrl && createdOrder.initialPaymentSessionError) {
-          throw new CheckoutCopyError("paymentStartFailedText", createdOrder.initialPaymentSessionError);
+        const { data: sessionData, response: sessionRes } = await fetchPaymentSessionWithProcessingRetry(() => fetch(`/api/checkout/payment-session/${gateway}`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(paymentSessionRequest(ctx, orderId)),
+        }));
+        if (!sessionRes.ok) {
+          throw new CheckoutCopyError("paymentStartFailedText", String(sessionData.error ?? sessionRes.status));
         }
-
-        if (!gatewayUrl) {
-          const sessionPayload: Record<string, unknown> = {
-            orderId,
-            ...(ctx.orderId
-              ? {
-                  paymentType: ctx.paymentType,
-                  ...(ctx.paymentType === "deposit" && ctx.depositAmount
-                    ? { depositAmount: ctx.depositAmount }
-                    : {}),
-                  replaceExistingAttempt: ctx.replaceExistingAttempt ?? true,
-                }
-              : {}),
-          };
-
-          const { data: sessionData, response: sessionRes } = await fetchPaymentSessionWithProcessingRetry(() => fetch(`/api/checkout/payment-session/${gateway}`, {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify(sessionPayload),
-          }));
-
-          if (!sessionRes.ok) {
-            throw new CheckoutCopyError("paymentStartFailedText", String(sessionData.error ?? sessionRes.status));
-          }
-          gatewayUrl = typeof sessionData.gatewayUrl === "string" ? sessionData.gatewayUrl : undefined;
-        }
-        gatewayUrl = normalizeHostedCheckoutUrl(gatewayUrl) ?? undefined;
+        const gatewayUrl = normalizeHostedCheckoutUrl(typeof sessionData.gatewayUrl === "string" ? sessionData.gatewayUrl : undefined);
         if (!gatewayUrl) throw new CheckoutCopyError("unsafeRedirectText", "the gateway's checkout URL is not safe");
 
         return {

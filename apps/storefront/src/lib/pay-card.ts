@@ -11,7 +11,7 @@ export function setupPayCard(form: HTMLFormElement): void {
   const message = document.getElementById("payMessage");
   if (!section || !button) return;
   const copy = (window.__CHECKOUT_LANGUAGE__ as { languageData: CheckoutLanguageData }).languageData;
-  const { orderId = "", paymentType = "full", amount = "0", done = "" } = form.dataset;
+  const { orderId = "", paymentType = "full", amount = "0", currency = "", done = "" } = form.dataset;
 
   const isCard = () => new FormData(form).get("gateway") === "stripe";
   const say = (text: string) => { if (message) message.textContent = text; };
@@ -39,12 +39,13 @@ export function setupPayCard(form: HTMLFormElement): void {
     button.disabled = true;
     say(copy.orderReceiptConfirmingCardText);
     void stripeHandler.processPayment({
-      checkoutData: {}, copy, orderId, totalAmount: Number(amount), advanceAmount: 0, currencySymbol: "",
+      checkoutData: {}, copy, orderId, totalAmount: Number(amount), advanceAmount: Number(amount), currency,
       paymentType, depositAmount: paymentType === "deposit" ? Number(amount) : undefined,
       replaceExistingAttempt: paymentType !== "balance",
     } as PaymentContext).then((result) => {
       if (result.success) {
-        location.assign(done);
+        // The amount changed meanwhile: the page opens again and says so.
+        location.assign(result.errorCode && result.redirectUrl ? result.redirectUrl : done);
         return;
       }
       button.disabled = stripeHandler.isReady?.() !== true;

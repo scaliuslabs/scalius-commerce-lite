@@ -4,24 +4,24 @@
 import type { APIRoute } from "astro";
 import { PRIVATE_NO_STORE_CACHE_CONTROL } from "@/lib/cache-policy";
 import { createPayLinkCookieHeader } from "@/lib/order-receipt-cookie";
-import { PAY_LINK_TOKEN, readPayView } from "@/lib/pay-page";
+import { openPayLink } from "@/lib/pay-page";
 import { serverPagePath } from "@/lib/server-presence";
 
 export const prerender = false;
 
 export const GET: APIRoute = async ({ params, request }) => {
   const token = params.token ?? "";
-  const view = PAY_LINK_TOKEN.test(token) ? await readPayView(request, token) : { link: "unknown" as const };
+  const opened = await openPayLink(request, token);
   const headers = new Headers({
     "Cache-Control": PRIVATE_NO_STORE_CACHE_CONTROL,
     "Referrer-Policy": "no-referrer",
     "X-Robots-Tag": "noindex, nofollow, noarchive",
   });
-  if (view.link === "active") {
-    headers.append("Set-Cookie", createPayLinkCookieHeader(view.order.id, token));
-    headers.set("Location", serverPagePath(`/pay?orderId=${encodeURIComponent(view.order.id)}`));
+  if (opened.link === "active") {
+    headers.append("Set-Cookie", createPayLinkCookieHeader(opened.orderId, token));
+    headers.set("Location", serverPagePath(`/pay?orderId=${encodeURIComponent(opened.orderId)}`));
   } else {
-    headers.set("Location", serverPagePath(`/pay?link=${view.link}`));
+    headers.set("Location", serverPagePath(`/pay?link=${opened.link}`));
   }
   return new Response(null, { status: 303, headers });
 };

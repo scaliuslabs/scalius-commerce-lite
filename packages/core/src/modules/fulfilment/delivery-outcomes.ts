@@ -14,6 +14,7 @@ import {
   codMoveStatement,
   prepareCODCollection,
   recordCODFailure,
+  requestSessionCancelStatement,
   resolveOrderCurrencySnapshot,
   onCashOnDeliveryIncrementMinor,
   validateCODCollectionDetails,
@@ -346,6 +347,8 @@ async function markOrderReturnedToSender(db: Database, orderId: string, actorId:
                 actorId,
             }, landed),
             outbox.statement,
+            // Nobody pays for a parcel that came back.
+            requestSessionCancelStatement(db, orderId, landed),
         ] as never);
     } catch (error: unknown) {
         if (isBatchGuardError(error, RETURNED_TO_SENDER_CONFLICT)) {

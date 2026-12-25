@@ -1319,6 +1319,8 @@ export const paymentSessionAttempts = sqliteTable("payment_session_attempts", {
     index("payment_session_attempts_order_id_idx").on(table.orderId),
     index("payment_session_attempts_status_claim_idx").on(table.status, table.claimExpiresAt),
     index("payment_session_attempts_provider_session_idx").on(table.gateway, table.providerSessionId),
+    // The pages a buyer may still pay, by age: the minute drain ends the idle ones (session-lifecycle.ts).
+    index("payment_session_attempts_idle_idx").on(table.status, table.updatedAt).where(sql`${table.status} IN ('created', 'failed')`),
     check("payment_session_attempts_provider_started_nonnegative", sql`${table.providerStartedAt} IS NULL OR ${table.providerStartedAt} >= 0`),
     // Manual migration 0063 also creates this partial unique index (not expressible in Drizzle):
     // payment_session_attempts_live_order_singleflight ON (order_id, gateway, payment_type) WHERE status = 'processing'

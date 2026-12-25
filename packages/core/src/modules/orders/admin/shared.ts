@@ -31,6 +31,8 @@ import {
   isOnlinePaymentMethod,
   onlinePaymentMethodCondition,
   PAYMENT_BLOCKED_ORDER_STATUSES,
+    paymentTakenCondition,
+    paymentUnderwayCondition,
 } from "../../payments";
 import { sql, eq, inArray, isNull, and, type SQL } from "drizzle-orm";
 import { PAYMENT_IN_FLIGHT_STATUSES } from "@scalius/shared/payment-record-state";
@@ -79,8 +81,8 @@ export function orderEditEvidenceSelection() {
         shipmentClaimId: orders.shipmentClaimId,
         archivedAt: orders.archivedAt,
         hasTaxSnapshot: exists(sql`${orderTaxSnapshots}`, sql`${orderTaxSnapshots.orderId}`),
-        hasPaymentHistory: exists(sql`${orderPayments}`, sql`${orderPayments.orderId}`),
-        hasPaymentSessionHistory: exists(sql`${paymentSessionAttempts}`, sql`${paymentSessionAttempts.orderId}`),
+        hasPaymentHistory: sql<number>`${paymentTakenCondition(OUTER_ORDER_ID)}`,
+        hasPaymentUnderway: sql<number>`${paymentUnderwayCondition(OUTER_ORDER_ID)}`,
         hasShipmentHistory: exists(sql`${deliveryShipments}`, sql`${deliveryShipments.orderId}`),
         hasRefundHistory: exists(sql`${refundAttempts}`, sql`${refundAttempts.orderId}`),
         hasReturnHistory: exists(sql`${orderReturns}`, sql`${orderReturns.orderId}`),

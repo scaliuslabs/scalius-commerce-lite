@@ -1,5 +1,7 @@
 import { isRecord } from "@/lib/is-record";
 export const PAYMENT_SESSION_PROXY_TIMEOUT_MS = 15_000;
+/** The API's refusal of a payment whose amount is no longer the one the buyer was shown. */
+export const PAYMENT_AMOUNT_CHANGED = "payment_amount_changed";
 const PAYMENT_SESSION_PROCESSING_MESSAGE = "Payment is still being prepared. Please try again shortly.";
 
 export function isPaymentSessionProcessingPayload(value: unknown): value is Record<string, unknown> & {
@@ -46,6 +48,10 @@ export function paymentSessionProxySuccessResponse(
     status: 200,
     headers,
   });
+}
+
+export function getPaymentSessionApiErrorCode(json: { error?: unknown }): string | undefined {
+  return isRecord(json.error) && typeof json.error.code === "string" ? json.error.code : undefined;
 }
 
 export function getPaymentSessionApiErrorMessage(json: { error?: unknown }, fallback: string): string {

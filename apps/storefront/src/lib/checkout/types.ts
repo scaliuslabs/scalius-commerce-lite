@@ -12,13 +12,14 @@ export interface PaymentContext {
   copy: CheckoutLanguageData;
   orderId: string;
   totalAmount: number;
+  /** What the button asks for now; a payment starts only for this amount. */
   advanceAmount: number;
   /**
    * The reviewed quote's line types (whether the deposit plan applies to a
    * new order); absent for an existing order paid with an explicit type.
    */
   lineTypes?: ReadonlyArray<FulfillmentType | null>;
-  currencySymbol: string;
+  currency: string;
   paymentType?: "full" | "deposit" | "balance";
   depositAmount?: number;
   replaceExistingAttempt?: boolean;

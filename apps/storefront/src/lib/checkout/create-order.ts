@@ -45,18 +45,6 @@ function giftCardOrderFields(
   return { giftCards, expectedAmountDueMinor: expected };
 }
 
-/** Card gateways return a client secret; hosted gateways return the provider URL. */
-export type InitialPaymentSession = {
-  gateway: string;
-  clientSecret?: string;
-  paymentIntentId?: string;
-  publishableKey?: string;
-  amount?: number;
-  currency?: string;
-  gatewayUrl?: string;
-  sessionKey?: string;
-};
-
 type CheckoutCartLine = {
   id: string;
   variantId: string;
@@ -139,8 +127,6 @@ export async function createOrder(
   orderId: string;
   totalAmount?: number;
   paymentMethod?: string;
-  initialPaymentSession?: InitialPaymentSession;
-  initialPaymentSessionError?: string;
 }> {
   let cartItems: Record<string, CheckoutCartLine> = {};
   try {
@@ -251,16 +237,12 @@ export async function createOrder(
         checkoutToken?: string;
         totalAmount?: number;
         paymentMethod?: string;
-        initialPaymentSession?: unknown;
-        initialPaymentSessionError?: unknown;
       };
     orderId?: string;
     id?: string;
     order?: { id?: string };
     totalAmount?: number;
     paymentMethod?: string;
-    initialPaymentSession?: unknown;
-    initialPaymentSessionError?: unknown;
   };
   const orderId = data.data?.id || data.orderId || data.id || data.order?.id;
   const totalAmount = typeof data.data?.totalAmount === "number"
@@ -273,22 +255,10 @@ export async function createOrder(
     : typeof data.paymentMethod === "string"
       ? data.paymentMethod
       : undefined;
-  const initialPaymentSession = isRecord(data.data?.initialPaymentSession)
-    ? data.data.initialPaymentSession as InitialPaymentSession
-    : isRecord(data.initialPaymentSession)
-      ? data.initialPaymentSession as InitialPaymentSession
-      : undefined;
-  const initialPaymentSessionError = typeof data.data?.initialPaymentSessionError === "string"
-    ? data.data.initialPaymentSessionError
-    : typeof data.initialPaymentSessionError === "string"
-      ? data.initialPaymentSessionError
-      : undefined;
   if (!orderId) throw new CheckoutCopyError("orderProcessingFailedText", "order response has no id");
   return {
     orderId: orderId as string,
     totalAmount,
     paymentMethod: resolvedPaymentMethod,
-    initialPaymentSession,
-    initialPaymentSessionError,
   };
 }

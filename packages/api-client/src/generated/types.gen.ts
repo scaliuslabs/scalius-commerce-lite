@@ -18854,6 +18854,13 @@ export type PostApiV1CustomerAuthOrdersByIdPaymentSessionData = {
     body: {
         gateway?: string;
         replaceExistingAttempt?: boolean;
+        /**
+         * The amount (in the order's currency) and the currency the buyer was shown. The payment starts only for exactly this: otherwise 409 `payment_amount_changed`, with the amount and currency the order asks for now.
+         */
+        shown: {
+            amount: number;
+            currency: string;
+        };
     };
     path: {
         id: string;
@@ -30143,7 +30150,7 @@ export type PostApiV1OrdersPaymentViewData = {
          */
         token: string;
         /**
-         * Required with a receipt token.
+         * The order to read. Without it a link's token answers only which order it opens; a receipt token needs it.
          */
         orderId?: string;
     };
@@ -30204,6 +30211,7 @@ export type PostApiV1OrdersPaymentViewResponses = {
         success: true;
         data: {
             link: 'active' | 'expired' | 'off';
+            orderId: string | null;
             order: PaymentLinkOrder | null;
             payment: BuyerPaymentRecovery & unknown;
         };
@@ -80212,11 +80220,11 @@ export type GetApiV1AdminOrdersByIdResponses = {
             editReadiness: {
                 items: {
                     allowed: boolean;
-                    reason: 'shipped' | 'part_sent' | 'closed' | 'paid' | 'online_payment' | 'discount' | 'history' | 'inventory' | 'archived' | 'busy' | 'unavailable' | null;
+                    reason: 'shipped' | 'part_sent' | 'closed' | 'paid' | 'online_payment' | 'paying' | 'discount' | 'history' | 'inventory' | 'archived' | 'busy' | 'unavailable' | null;
                 };
                 details: {
                     allowed: boolean;
-                    reason: 'shipped' | 'part_sent' | 'closed' | 'paid' | 'online_payment' | 'discount' | 'history' | 'inventory' | 'archived' | 'busy' | 'unavailable' | null;
+                    reason: 'shipped' | 'part_sent' | 'closed' | 'paid' | 'online_payment' | 'paying' | 'discount' | 'history' | 'inventory' | 'archived' | 'busy' | 'unavailable' | null;
                 };
             };
             fulfillmentLocationId: string | null;
@@ -80905,11 +80913,11 @@ export type GetApiV1AdminOrdersByIdFormDataResponses = {
             editReadiness: {
                 items: {
                     allowed: boolean;
-                    reason: 'shipped' | 'part_sent' | 'closed' | 'paid' | 'online_payment' | 'discount' | 'history' | 'inventory' | 'archived' | 'busy' | 'unavailable' | null;
+                    reason: 'shipped' | 'part_sent' | 'closed' | 'paid' | 'online_payment' | 'paying' | 'discount' | 'history' | 'inventory' | 'archived' | 'busy' | 'unavailable' | null;
                 };
                 details: {
                     allowed: boolean;
-                    reason: 'shipped' | 'part_sent' | 'closed' | 'paid' | 'online_payment' | 'discount' | 'history' | 'inventory' | 'archived' | 'busy' | 'unavailable' | null;
+                    reason: 'shipped' | 'part_sent' | 'closed' | 'paid' | 'online_payment' | 'paying' | 'discount' | 'history' | 'inventory' | 'archived' | 'busy' | 'unavailable' | null;
                 };
             };
             productsWithVariants: Array<{
@@ -103374,6 +103382,13 @@ export type PostApiV1PaymentByProviderSessionData = {
         paymentType?: 'full' | 'deposit' | 'balance';
         depositAmount?: number;
         replaceExistingAttempt?: boolean;
+        /**
+         * The amount (in the order's currency) and the currency the buyer was shown. The payment starts only for exactly this: otherwise 409 `payment_amount_changed`, with the amount and currency the order asks for now.
+         */
+        shown: {
+            amount: number;
+            currency: string;
+        };
     };
     headers?: {
         'X-Receipt-Token'?: string;
@@ -103405,14 +103420,7 @@ export type PostApiV1PaymentByProviderSessionErrors = {
     /**
      * Conflict
      */
-    409: {
-        success: false;
-        error: {
-            code: string;
-            message: string;
-            details?: unknown;
-        };
-    };
+    409: ErrorResponse;
     /**
      * The request body is larger than this operation takes (`payload_too_large`, `details.maxBytes`)
      */

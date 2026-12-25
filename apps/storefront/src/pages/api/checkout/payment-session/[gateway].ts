@@ -7,6 +7,7 @@ import type { APIRoute } from "astro";
 import { shouldRejectCrossOriginCookieRequest } from "@scalius/shared/request-origin-guard";
 import { apiFetch } from "@/lib/api/transport";
 import {
+  getPaymentSessionApiErrorCode,
   getPaymentSessionApiErrorMessage,
   PAYMENT_SESSION_PROXY_TIMEOUT_MS,
   paymentSessionProxyErrorResponse,
@@ -70,7 +71,7 @@ export const POST: APIRoute = async ({ request, params }) => {
       if (res.status === 429) {
         return rateLimitedResponse(getPaymentSessionApiErrorMessage(json, "Payment session creation failed"), apiAnswerWaitSeconds(res, json));
       }
-      return new Response(JSON.stringify({ error: getPaymentSessionApiErrorMessage(json, "Payment session creation failed") }), {
+      return new Response(JSON.stringify({ error: getPaymentSessionApiErrorMessage(json, "Payment session creation failed"), errorCode: getPaymentSessionApiErrorCode(json) }), {
         status: res.status,
         headers: { "Content-Type": "application/json" },
       });

@@ -73,7 +73,7 @@ app.openapi(createRoute({
         "application/json": {
           schema: z.object({
             token: z.string().min(1).max(2048).openapi({ description: "A payment link's token, or the order's receipt token." }),
-            orderId: z.string().min(1).max(80).optional().openapi({ description: "Required with a receipt token." }),
+            orderId: z.string().min(1).max(80).optional().openapi({ description: "The order to read. Without it a link's token answers only which order it opens; a receipt token needs it." }),
           }).strict(),
         },
       },
@@ -86,6 +86,7 @@ app.openapi(createRoute({
         "application/json": {
           schema: successEnvelope(z.object({
             link: z.enum(["active", "expired", "off"]),
+            orderId: z.string().nullable(),
             order: z.union([payOrderSchema, z.null()]),
             payment: buyerPaymentRecoverySchema.nullable(),
           })),
@@ -104,7 +105,9 @@ app.openapi(createRoute({
   if (isPayLinkToken(token)) {
     const link = await readPayLink(db, token);
     if (!link || (receiptOrderId && receiptOrderId !== link.orderId)) throw new NotFoundError("Payment link not found");
-    if (link.state !== "active") return ok(c, { link: link.state, order: null, payment: null });
+    if (link.state !== "active") return ok(c, { link: link.state, orderId: null, order: null, payment: null });
+    // The link's own address only passes the buyer on to the page, which reads the order.
+    if (!receiptOrderId) return ok(c, { link: "active" as const, orderId: link.orderId, order: null, payment: null });
     orderId = link.orderId;
     proof = { kind: "pay_link", token };
   } else {
@@ -152,6 +155,7 @@ app.openapi(createRoute({
   const places = order.currencyDecimalPlaces;
   return ok(c, {
     link: "active" as const,
+    orderId,
     order: {
       id: order.id,
       orderNumber: order.orderNumber ?? null,

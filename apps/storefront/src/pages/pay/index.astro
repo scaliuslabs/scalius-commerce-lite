@@ -22,7 +22,7 @@ import { formatMoney } from "@/lib/currency";
 import { getCustomerSessionTokenFromCookie } from "@/lib/customer-session-cookie";
 import { clearPayLinkCookieHeader, createOrderReceiptCookieHeader, readOrderPaymentProofs, readOrderReceiptCookie } from "@/lib/order-receipt-cookie";
 import { payCopy, type PayMessage } from "@/lib/pay-copy";
-import { askProvider, openPayView, PAY_ORDER_ID, payPageState, readPayReturn, startHostedPayment, type PayPageState, type PayView } from "@/lib/pay-page";
+import { askProvider, openPayView, PAY_ORDER_ID, payPageState, readPayReturn, readShownAmount, startHostedPayment, type PayPageState, type PayView } from "@/lib/pay-page";
 import { serverPagePath } from "@/lib/server-presence";
 import { checkoutLanguageBaseCode } from "@scalius/shared/checkout-language-format";
 import { ENGLISH_CHECKOUT_LANGUAGE_DATA } from "@scalius/shared/checkout-language";
@@ -65,7 +65,7 @@ let view: PayView = opened.view;
 if (proof && proofs.length > 1 && proof !== proofs[0]) Astro.response.headers.append("Set-Cookie", clearPayLinkCookieHeader(orderId));
 let state: PayPageState = payPageState(view, back);
 // A buyer back from paying: ask the provider once, so the page need not wait for its message.
-if (state.kind === "message" && state.message === "checking" && back.gateway && proof && back.check <= 1) {
+if (state.kind === "message" && state.message === "checking" && back.gateway && proof && back.check === 0) {
   await askProvider({ orderId, proof, gateway: back.gateway });
 }
 
@@ -92,13 +92,16 @@ if (isPost && proof && view.link === "active" && state.kind === "form") {
   if (method) chosen = method.id;
   if (method?.id === "stripe") state = { kind: "form", notice: "card_script" };
   else {
-    const href = method ? await startHostedPayment(Astro.request, { orderId, proof, gateway: method.id, payment: view.payment }) : null;
-    if (href && method) leaving = { href, provider: method.providerLabel ?? method.buyerLabel };
+    const shown = posted.ok ? readShownAmount(posted.value) : null;
+    const start = method && shown
+      ? await startHostedPayment(Astro.request, { orderId, proof, gateway: method.id, payment: view.payment, shown })
+      : { refused: "start_failed" as const };
+    if ("href" in start && method) leaving = { href: start.href, provider: method.providerLabel ?? method.buyerLabel };
     else {
       // Refused: the order as it is now says why (paid meanwhile, another payment in progress).
       ({ view } = await openPayView(Astro.request, [proof], orderId));
-      state = payPageState(view, { gateway: null, failed: false, paymentType: null, check: 0 });
-      if (state.kind === "form") state = { kind: "form", notice: "start_failed" };
+      state = payPageState(view, readPayReturn(new URLSearchParams()));
+      if (state.kind === "form") state = { kind: "form", notice: "refused" in start ? start.refused : "start_failed" };
     }
   }
 }
@@ -163,9 +166,13 @@ const row = "flex justify-between gap-4";
           data-order-id={order.id}
           data-payment-type={payment.paymentType}
           data-amount={payment.amountDue}
+          data-currency={order.currencyCode}
           data-done={done}
         >
           {state.notice && <p role="status" class="mb-4 rounded-lg border border-border bg-muted/40 p-3 text-sm text-foreground" data-pay-notice={state.notice}>{words.notice[state.notice]}</p>}
+          {/* The payment starts only for the amount this page shows. */}
+          <input type="hidden" name="amount" value={payment.amountDue} />
+          <input type="hidden" name="currency" value={order.currencyCode} />
           {order.firstName && <p class="text-sm text-muted-foreground">{words.greeting(order.firstName)}</p>}
           <p class="mt-1 text-sm text-muted-foreground">{payment.paymentType === "deposit" ? words.dueDeposit : payment.paymentType === "balance" ? words.dueRest : words.dueNow}</p>
           <p class="text-3xl font-bold text-foreground" data-pay-amount>{amountText}</p>

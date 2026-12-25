@@ -26,7 +26,7 @@ export interface PayCopy {
 }
 
 /** A line above the payment form. */
-export type PayNotice = "failed" | "received" | "unconfirmed" | "start_failed" | "card_script";
+export type PayNotice = "failed" | "received" | "unconfirmed" | "start_failed" | "amount_changed" | "card_script";
 /** A page with no form: what happened and what to do next. */
 export type PayMessage = "paid" | "checking" | "expired" | "off" | "unknown" | "closed" | "no_online_method" | "checkout_expired" | "attempts" | "busy" | "method_unavailable" | "method_not_accepted" | "unavailable";
 
@@ -49,6 +49,7 @@ const COPY: Record<StorefrontLanguage, PayCopy> = {
       received: "We received your payment. The rest can be paid here too.",
       unconfirmed: "We have not received this payment yet. If money left your account, do not pay again: ask the store first.",
       start_failed: "The payment could not start. Try again, or choose another way to pay.",
+      amount_changed: "The store changed this order while the page was open, and nothing was charged. Check the new amount, then pay.",
       card_script: "Paying by card here needs JavaScript. Turn it on, or choose another way to pay.",
     },
     state: {
@@ -60,7 +61,7 @@ const COPY: Record<StorefrontLanguage, PayCopy> = {
       closed: { title: "This order can't be paid", body: "It was cancelled, refunded or changed. Ask the store if you think this is wrong." },
       no_online_method: { title: "Online payment is off", body: "The store is not taking online payments right now. Ask the store how to pay." },
       checkout_expired: { title: "This checkout has expired", body: "The items are no longer held for you. Place the order again to pay." },
-      attempts: { title: "Too many payment attempts", body: "This order can't start another payment. Ask the store for help." },
+      attempts: { title: "Too many payment attempts", body: "No more payments can start for this order today. Try again tomorrow, or ask the store how to pay." },
       busy: { title: "Another payment is in progress", body: "Someone is paying or changing this order right now. Wait a minute, then try again." },
       method_unavailable: { title: "Online payment is not available", body: "It may come back soon. Try again later, or ask the store how to pay." },
       method_not_accepted: { title: "Online payment is not available", body: "The store's payment methods can't take this order. Ask the store how to pay." },
@@ -89,6 +90,7 @@ const COPY: Record<StorefrontLanguage, PayCopy> = {
       received: "আপনার টাকা আমরা পেয়েছি। বাকিটাও এখানে দিতে পারবেন।",
       unconfirmed: "এই পেমেন্ট আমরা এখনো পাইনি। আপনার অ্যাকাউন্ট থেকে টাকা কেটে গেলে আবার দেবেন না, আগে দোকানকে জিজ্ঞেস করুন।",
       start_failed: "পেমেন্ট শুরু করা যায়নি। আবার চেষ্টা করুন, অথবা অন্য উপায় বেছে নিন।",
+      amount_changed: "পেজটি খোলা থাকতেই দোকান অর্ডারটি বদলেছে, কোনো টাকা কাটা হয়নি। নতুন পরিমাণ দেখে তারপর পেমেন্ট করুন।",
       card_script: "এখানে কার্ডে টাকা দিতে জাভাস্ক্রিপ্ট লাগে। সেটি চালু করুন, অথবা অন্য উপায় বেছে নিন।",
     },
     state: {
@@ -100,7 +102,7 @@ const COPY: Record<StorefrontLanguage, PayCopy> = {
       closed: { title: "এই অর্ডারের টাকা দেওয়া যাবে না", body: "অর্ডারটি বাতিল, রিফান্ড বা বদল করা হয়েছে। ভুল মনে হলে দোকানের সাথে কথা বলুন।" },
       no_online_method: { title: "অনলাইন পেমেন্ট বন্ধ আছে", body: "দোকানটি এখন অনলাইনে টাকা নিচ্ছে না। কীভাবে দেবেন, দোকানকে জিজ্ঞেস করুন।" },
       checkout_expired: { title: "এই চেকআউটের মেয়াদ শেষ", body: "পণ্যগুলো আর আপনার জন্য রাখা নেই। টাকা দিতে আবার অর্ডার করুন।" },
-      attempts: { title: "অনেকবার চেষ্টা করা হয়েছে", body: "এই অর্ডারে আর পেমেন্ট শুরু করা যাবে না। দোকানের সাহায্য নিন।" },
+      attempts: { title: "অনেকবার চেষ্টা করা হয়েছে", body: "আজ এই অর্ডারে আর পেমেন্ট শুরু করা যাবে না। আগামীকাল আবার চেষ্টা করুন, অথবা কীভাবে দেবেন দোকানকে জিজ্ঞেস করুন।" },
       busy: { title: "আরেকটি পেমেন্ট চলছে", body: "কেউ এখন এই অর্ডারের টাকা দিচ্ছেন বা অর্ডারটি বদলাচ্ছেন। এক মিনিট পর আবার চেষ্টা করুন।" },
       method_unavailable: { title: "অনলাইন পেমেন্ট এখন পাওয়া যাচ্ছে না", body: "শিগগিরই ফিরতে পারে। পরে আবার চেষ্টা করুন, অথবা দোকানকে জিজ্ঞেস করুন।" },
       method_not_accepted: { title: "অনলাইন পেমেন্ট পাওয়া যাচ্ছে না", body: "দোকানের পেমেন্ট মাধ্যমগুলো এই অর্ডারের টাকা নিতে পারে না। কীভাবে দেবেন, দোকানকে জিজ্ঞেস করুন।" },

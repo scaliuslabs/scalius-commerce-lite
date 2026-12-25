@@ -161,6 +161,8 @@ export type OrderEditLockReason =
     | "closed"
     | "paid"
     | "online_payment"
+    /** A payment is being set up, or its provider is completing it: the page a buyer merely left open is none. */
+    | "paying"
     | "discount"
     | "history"
     | "inventory"

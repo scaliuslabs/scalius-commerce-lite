@@ -32,6 +32,7 @@ import { presentedSettlement } from "@scalius/shared/money-chain";
 import { assertMinorAmount, fromMinor, isIncrementMultipleMinor, priceIncrementMessage } from "@scalius/shared/money";
 import { deriveOrderPaymentState, ledgerTotalsCondition, paymentLedgerTotalsSql, withReceived } from "./payment-state";
 import { closedOrderPaymentReason, PAYMENT_BLOCKED_ORDER_STATUSES } from "./payable-order";
+import { requestSessionCancelStatement } from "./session-lifecycle";
 import { assertOrderPaymentCurrency, resolveOrderCurrencySnapshot } from "./order-currency";
 import { formatAmount, moneyLocale } from "@scalius/shared/money-format";
 
@@ -390,6 +391,8 @@ export async function prepareCODCollection(
       )),
   ];
 
+  // The cash settles the order: a payment page the buyer left open would take the money again.
+  statements.push(requestSessionCancelStatement(db, params.orderId, sql`1 = 1`) as unknown as SQLiteBatchItem);
   if (isBalanceCollection) {
     statements.push(
       db

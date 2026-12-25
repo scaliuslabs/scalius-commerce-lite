@@ -56,6 +56,8 @@ import {
   deriveOrderPaymentState,
   isCODCollectionConflictError,
   type OrderCurrencySnapshot,
+  PAYMENT_BLOCKED_ORDER_STATUSES,
+  requestSessionCancelStatement,
   resolveOrderCurrencySnapshot,
 } from "../../payments";
 import type { StatusUpdateResult } from "../types";
@@ -621,6 +623,8 @@ async function attemptOrderStatusChange(
     }
     statements.push(...inventory.statements);
     if (isDeliveredOrCompleted) statements.push(manualDeliveryEvidenceUpdate(db, orderId));
+    // Nobody pays a closed order: the payment page the buyer left open closes with it.
+    if (changed && (PAYMENT_BLOCKED_ORDER_STATUSES as readonly string[]).includes(nextStatus)) statements.push(requestSessionCancelStatement(db, orderId, landed) as unknown as SQLiteBatchItem);
 
     // Build notification payload if the new status warrants one
     const notificationType = options.notify?.notificationType ?? (changed ? NOTIFICATION_STATUSES[nextStatus] : undefined);

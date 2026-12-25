@@ -29,7 +29,8 @@ export interface OrderEditSource {
     archivedAt: unknown;
     hasTaxSnapshot: number | boolean;
     hasPaymentHistory: number | boolean;
-    hasPaymentSessionHistory: number | boolean;
+    /** `paymentUnderwayCondition`: not a page the buyer left open, nor one that ended. */
+    hasPaymentUnderway: number | boolean;
     hasShipmentHistory: number | boolean;
     hasRefundHistory: number | boolean;
     hasReturnHistory: number | boolean;
@@ -71,10 +72,11 @@ export function buildOrderEditReadiness(order: OrderEditSource): OrderEditReadin
             : order.paymentStatus !== PaymentStatus.UNPAID
                 || order.paidAmountMinor !== 0
                 || Boolean(order.hasPaymentHistory)
-                || Boolean(order.hasPaymentSessionHistory)
                 || Boolean(order.hasPaymentPlan)
                 || !order.hasCleanCodTracking
                 ? "paid"
+                : Boolean(order.hasPaymentUnderway)
+                    ? "paying"
                 : Boolean(order.hasRefundHistory)
                     || Boolean(order.hasReturnHistory)
                     || Boolean(order.hasInvoiceHistory)
@@ -107,6 +109,7 @@ const EDIT_LOCK_MESSAGES: Record<OrderEditLockReason, string> = {
     busy: "A courier booking is in progress. Try again in a minute.",
     // Every method but cash on delivery (online, invoice terms): the reason names the rule, not a payment.
     online_payment: "Items can be changed only on unpaid cash-on-delivery orders. Create a new order instead.",
+    paying: "The customer is paying for this order right now. Try again in a few minutes.",
     paid: "Items can't be changed after payment. Refund or create a new order instead.",
     history: "Items can't be changed after a refund, return or invoice. Create a new order instead.",
     discount: "This order used a discount, so its items can't be changed. You can still edit the customer and address.",

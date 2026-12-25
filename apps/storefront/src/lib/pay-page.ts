@@ -6,7 +6,7 @@ import type { PaymentRefusal } from "@scalius/shared/buyer-order-view";
 import { apiFetch } from "@/lib/api/transport";
 import type { CustomerPaymentRecovery } from "@/lib/api/customer-auth";
 import { normalizeHostedCheckoutUrl } from "@/lib/checkout/redirect-url";
-import { PAYMENT_SESSION_PROXY_TIMEOUT_MS } from "@/lib/checkout/payment-session-proxy";
+import { getPaymentSessionApiErrorCode, PAYMENT_AMOUNT_CHANGED, PAYMENT_SESSION_PROXY_TIMEOUT_MS } from "@/lib/checkout/payment-session-proxy";
 import { buyerIpHeaders } from "@/lib/order-lookup-api";
 import type { PayMessage, PayNotice } from "@/lib/pay-copy";
 
@@ -40,15 +40,34 @@ export type PayView =
   | { link: "active"; order: PayOrder; payment: CustomerPaymentRecovery }
   | { link: "expired" | "off" | "unknown" | "unavailable" };
 
-/** What the order owes, for one proof. A link the API does not know, and a proof it refuses, read the same. */
-export async function readPayView(request: Request, token: string, orderId?: string): Promise<PayView> {
+async function askPaymentView(request: Request, body: { token: string; orderId?: string }): Promise<Response> {
+  return apiFetch("/orders/payment-view", {
+    method: "POST",
+    headers: { "Content-Type": "application/json", ...buyerIpHeaders(request) },
+    body: JSON.stringify(body),
+    cache: "no-store",
+  }, { retries: 0, timeout: VIEW_TIMEOUT_MS, auth: true });
+}
+
+/** The order a private link opens, or why it opens none. The page it leads to reads the order. */
+export async function openPayLink(request: Request, token: string): Promise<{ link: "active"; orderId: string } | { link: Exclude<PayView["link"], "active"> }> {
+  if (!PAY_LINK_TOKEN.test(token)) return { link: "unknown" };
   try {
-    const response = await apiFetch("/orders/payment-view", {
-      method: "POST",
-      headers: { "Content-Type": "application/json", ...buyerIpHeaders(request) },
-      body: JSON.stringify({ token, ...(orderId ? { orderId } : {}) }),
-      cache: "no-store",
-    }, { retries: 0, timeout: VIEW_TIMEOUT_MS, auth: true });
+    const response = await askPaymentView(request, { token });
+    if (response.status === 404 || response.status === 400) return { link: "unknown" };
+    if (!response.ok) return { link: "unavailable" };
+    const { data } = await response.json() as { data: { link: "active"; orderId: string } | { link: "expired" | "off" } };
+    return data;
+  } catch (error) {
+    console.error("[pay] link read failed:", error instanceof Error ? error.name : "unknown");
+    return { link: "unavailable" };
+  }
+}
+
+/** What the order owes, for one proof. A link the API does not know, and a proof it refuses, read the same. */
+export async function readPayView(request: Request, token: string, orderId: string): Promise<PayView> {
+  try {
+    const response = await askPaymentView(request, { token, orderId });
     if (response.status === 404 || response.status === 400) return { link: "unknown" };
     if (!response.ok) return { link: "unavailable" };
     const { data } = await response.json() as { data: { link: "active" | "expired" | "off"; order: PayOrder; payment: CustomerPaymentRecovery } };
@@ -70,8 +89,15 @@ export async function openPayView(request: Request, proofs: readonly string[], o
   return { view: refused, proof: null };
 }
 
-/** Starts a hosted payment; the provider's page, or null when it could not start. */
-export async function startHostedPayment(request: Request, input: { orderId: string; proof: string; gateway: string; payment: CustomerPaymentRecovery }): Promise<string | null> {
+/** The amount the posted form showed the buyer. */
+export function readShownAmount(form: FormData): { amount: number; currency: string } | null {
+  const amount = Number(form.get("amount"));
+  const currency = form.get("currency");
+  return amount > 0 && Number.isFinite(amount) && typeof currency === "string" && /^[A-Z]{3}$/.test(currency) ? { amount, currency } : null;
+}
+
+/** Starts a hosted payment of the amount the buyer was shown: the provider's page, or why there is none. */
+export async function startHostedPayment(request: Request, input: { orderId: string; proof: string; gateway: string; payment: CustomerPaymentRecovery; shown: { amount: number; currency: string } }): Promise<{ href: string } | { refused: PayNotice }> {
   try {
     const response = await apiFetch(`/payment/${input.gateway}/session`, {
       method: "POST",
@@ -79,17 +105,20 @@ export async function startHostedPayment(request: Request, input: { orderId: str
       body: JSON.stringify({
         orderId: input.orderId,
         receiptToken: input.proof,
+        shown: input.shown,
         paymentType: input.payment.paymentType ?? undefined,
         ...(input.payment.paymentType === "deposit" ? { depositAmount: input.payment.amountDue } : {}),
         replaceExistingAttempt: input.payment.paymentType !== "balance",
       }),
       cache: "no-store",
     }, { retries: 0, timeout: PAYMENT_SESSION_PROXY_TIMEOUT_MS, auth: false });
-    const body = await response.json() as { data?: { gatewayUrl?: unknown } };
-    return response.status === 200 && typeof body.data?.gatewayUrl === "string" ? normalizeHostedCheckoutUrl(body.data.gatewayUrl) : null;
+    const body = await response.json() as { data?: { gatewayUrl?: unknown }; error?: unknown };
+    if (getPaymentSessionApiErrorCode(body) === PAYMENT_AMOUNT_CHANGED) return { refused: "amount_changed" };
+    const href = response.status === 200 && typeof body.data?.gatewayUrl === "string" ? normalizeHostedCheckoutUrl(body.data.gatewayUrl) : null;
+    return href ? { href } : { refused: "start_failed" };
   } catch (error) {
     console.error("[pay] payment start failed:", error instanceof Error ? error.name : "unknown");
-    return null;
+    return { refused: "start_failed" };
   }
 }
 
@@ -110,6 +139,8 @@ export interface PayReturn {
   /** What that payment was for: it tells a landed deposit from one still on its way. */
   paymentType: string | null;
   check: number;
+  /** The card form was refused: the order asks for another amount than the page showed. */
+  changed: boolean;
 }
 
 export function readPayReturn(params: URLSearchParams): PayReturn {
@@ -120,6 +151,7 @@ export function readPayReturn(params: URLSearchParams): PayReturn {
     failed: params.get("result") === "failed" || params.get("result") === "cancelled",
     paymentType: params.get("paymentType"),
     check: Number.isInteger(check) && check > 0 ? check : 0,
+    changed: params.get("changed") === "1",
   };
 }
 
@@ -149,5 +181,5 @@ export function payPageState(view: PayView, back: PayReturn): PayPageState {
   const waiting = back.gateway !== null && !back.failed && !landed;
   if (waiting && back.check < PAY_CHECKS) return { kind: "message", message: "checking" };
   if (!payment.eligible) return { kind: "message", message: payment.refusal ? REFUSAL_MESSAGE[payment.refusal] : "closed" };
-  return { kind: "form", notice: back.failed ? "failed" : waiting ? "unconfirmed" : back.gateway ? "received" : null };
+  return { kind: "form", notice: back.changed ? "amount_changed" : back.failed ? "failed" : waiting ? "unconfirmed" : back.gateway ? "received" : null };
 }

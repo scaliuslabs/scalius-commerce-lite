@@ -1,6 +1,8 @@
 import { gatewayPaymentKind } from "@scalius/shared/order-payment-methods";
 import { PAYMENT_REFUSAL_CODES, PAYMENT_REFUSALS, type PaymentRefusal } from "@scalius/shared/buyer-order-view";
+import { toMinor } from "@scalius/shared/money";
 import { trimTrailingCharacter } from "@scalius/shared/text-scan";
+import { z } from "@hono/zod-openapi";
 import type { Context } from "hono";
 import { and, eq, inArray, sql } from "drizzle-orm";
 import {
@@ -27,6 +29,7 @@ import {
   isOnlinePaymentMethod,
   buildPaymentSessionAttemptIdentity,
   claimPaymentSessionAttempt,
+  PaymentClaimLostError,
   currentPaymentSessionSlot,
   authorizePaymentSessionDispatch,
   hasStartedPaymentSession,
@@ -37,7 +40,7 @@ import {
   gatewayHasCapability,
   checkoutHoldExpiredSql,
   hasProviderProcessingSession,
-  hostedSession,
+  recentPaymentSessionsCondition,
   MAX_PAYMENT_SESSIONS_PER_ORDER,
   paymentSessionsExhausted,
   PaymentProviderError,
@@ -50,6 +53,7 @@ import {
 import { assertNoActivePaymentSessionAttempt, noActivePaymentSessionAttemptForOrderSqlCondition, paymentMove } from "@scalius/core/modules/order-kernel";
 import { PAYMENT_HOLDING_STATUSES } from "@scalius/shared/payment-record-state";
 import { isQualifiedProviderId } from "@scalius/shared/plugins/providers/kinds";
+import { RETURN_ATTEMPT_PARAM } from "./payment-return";
 import { requestPaymentProviders } from "../../plugins/providers/payment";
 import {
   resolveOrderCurrencySnapshot,
@@ -112,11 +116,23 @@ export interface CreatePaymentSessionInput {
   returnTarget: PaymentReturnTarget;
   expectedCustomerId?: string;
   replaceExistingAttempt?: boolean;
+  /** What the buyer's button said; absent only where no amount was shown (an agent's secure tab). */
+  shown?: ShownPayment;
 }
+
+/** The amount and currency the buyer was shown, as the page got them from the API. */
+export const shownPaymentSchema = z.object({
+  amount: z.number().positive(),
+  currency: z.string().trim().length(3),
+}).strict().openapi({
+  description: "The amount (in the order's currency) and the currency the buyer was shown. The payment starts only for exactly this: otherwise 409 `payment_amount_changed`, with the amount and currency the order asks for now.",
+});
+export type ShownPayment = z.infer<typeof shownPaymentSchema>;
 
 export interface CreateCustomerAccountPaymentSessionInput {
   orderId: string;
   customerId: string;
+  shown: ShownPayment;
   gateway?: string;
   replaceExistingAttempt?: boolean;
 }
@@ -422,7 +438,7 @@ function orderPlanReads(db: Database, orderId: string): OrderPlanReads {
     sessionRows: once(() => db.select({ gateway: paymentSessionAttempts.gateway, status: paymentSessionAttempts.status })
       .from(paymentSessionAttempts).where(eq(paymentSessionAttempts.orderId, orderId)).all()),
     hostedSessionCount: once(async () => (await db.select({ total: sql<number>`count(*)`.mapWith(Number) })
-      .from(paymentSessionAttempts).where(and(eq(paymentSessionAttempts.orderId, orderId), hostedSession)).get())?.total ?? 0),
+      .from(paymentSessionAttempts).where(recentPaymentSessionsCondition(orderId)).get())?.total ?? 0),
   };
 }
 
@@ -434,6 +450,16 @@ async function hasActivePaymentSessionSetup(db: Database, orderId: string): Prom
     if (error instanceof ConflictError) return true;
     throw error;
   }
+}
+
+/** The buyer pays what their button said, or is told what the order asks for now: an order can change while its page is open. */
+function assertShownAmount(shown: ShownPayment | undefined, policy: PaymentSessionPolicy, order: PaymentSessionOrderRow, currency: string): void {
+  if (!shown || (toMinor(shown.amount, order.currencyDecimalPlaces) === policy.chargeAmountMinor && shown.currency.toUpperCase() === currency.toUpperCase())) return;
+  throw new AppError(409, "payment_amount_changed", "The amount to pay has changed. Check the new amount, then pay.", {
+    amount: policy.chargeAmount,
+    currency,
+    paymentType: policy.paymentType,
+  });
 }
 
 function processingBody(order: Pick<PaymentSessionOrderRow, "id">, gateway: PaymentGateway, policy: PaymentSessionPolicy): PaymentSessionProcessingResponse {
@@ -448,13 +474,39 @@ function processingBody(order: Pick<PaymentSessionOrderRow, "id">, gateway: Paym
   };
 }
 
+/** How often a start is worked out again when the order moves under it. */
+const PAYMENT_START_TRIES = 3;
+
 /**
- * The one session path for every gateway: the plan's checks
- * (`planPaymentSession`), then the writes → plan → gateway switch → claim the
- * attempt locally → provider call under a deadline → record the created
- * attempt. A replayed claim returns the stored provider response.
+ * The one session path for every gateway (`startPaymentSession`). The amount
+ * is worked out from the order as read and claimed only while the order still
+ * is that one: when staff change it in between, everything is decided again
+ * on the order as it is now, the amount the buyer was shown included.
  */
 async function createPaymentSessionForOrder(
+  c: PaymentRouteContext,
+  providers: PaymentProviders,
+  gateway: PaymentGateway,
+  input: CreatePaymentSessionInput,
+  order: PaymentSessionOrderRow,
+): Promise<CreatedCustomerPaymentSession | PaymentSessionProcessingResponse> {
+  for (let tries = 1; ; tries += 1) {
+    try {
+      return await startPaymentSession(c, providers, gateway, input, order);
+    } catch (error: unknown) {
+      if (!(error instanceof PaymentClaimLostError) || tries >= PAYMENT_START_TRIES) throw error;
+      order = await loadPaymentSessionOrder(c.get("db"), input.orderId, input.expectedCustomerId);
+    }
+  }
+}
+
+/**
+ * The plan's checks (`planPaymentSession`) and the amount shown, then the
+ * writes: plan → gateway switch → claim the attempt on the order as read →
+ * close the order's other pages → provider call under a deadline → record the
+ * created attempt. A replayed claim returns the stored provider response.
+ */
+async function startPaymentSession(
   c: PaymentRouteContext,
   providers: PaymentProviders,
   gateway: PaymentGateway,
@@ -466,6 +518,7 @@ async function createPaymentSessionForOrder(
   const plan = await planPaymentSession(c, providers, gateway, input, order);
   const { policy, currency, amountMinor, settings, urls } = plan;
   if (plan.processing) return processingBody(order, gateway, policy);
+  assertShownAmount(input.shown, policy, order, currency);
 
   await ensurePendingPaymentPlanForSession(db, order, policy);
   order = await applyGatewayChange(db, order, gateway.id, gateway.label, plan.change);
@@ -478,6 +531,7 @@ async function createPaymentSessionForOrder(
   const correlationId = buildPaymentCorrelationId(input.orderId, policy.paymentType, attemptIdentity.transactionSuffix);
   const attemptClaim = await claimPaymentSessionAttempt<CardSessionResponse | HostedSessionResponse>(db, {
     ...attemptIdentity,
+    orderVersion: order.version,
     providerCorrelationId: correlationId,
   });
   if (attemptClaim.status === "replay") return sessionBody(gateway, policy, currency, attemptClaim.response);
@@ -495,9 +549,13 @@ async function createPaymentSessionForOrder(
       return claimAndApplyPaymentEvent({ db, caller: c, provider, event, source });
     },
   }, { orderId: order.id, keepAttemptId: attemptClaim.attempt.id });
-  if (retired.paid) {
-    await markPaymentSessionAttemptFailed(db, attemptClaim.attempt, new Error("Another session of this order was already paid."))
+  if (retired !== "closed") {
+    await markPaymentSessionAttemptFailed(db, attemptClaim.attempt, new Error(retired === "in_flight"
+      ? "Another session of this order was already paid."
+      : "Another session of this order could not be closed at its provider."))
       .catch((markError: unknown) => console.error(`[payments] Failed to mark ${gateway.id} session attempt failed:`, markError));
+    // Its provider did not confirm the older page is closed: a second one could take the money twice.
+    if (retired === "open") return processingBody(order, gateway, policy);
     throw new ValidationError("A payment for this order already went through. Refresh the order to see it.");
   }
 
@@ -522,7 +580,7 @@ async function createPaymentSessionForOrder(
           address: order.shippingAddress ?? undefined,
           city: order.shippingLocality ?? order.cityName ?? undefined,
         },
-        urls,
+        urls: returnUrlsOfAttempt(urls, attemptIdentity.transactionSuffix),
         requestTimeoutMs,
         ...(savePaymentMethod ? { savePaymentMethod } : {}),
       }, { settings, signal })
@@ -586,6 +644,7 @@ export async function createCustomerAccountPaymentSession(
   const sessionInput: CreatePaymentSessionInput = {
     orderId: input.orderId,
     paymentType: shouldRequestBalancePayment(order) ? "balance" : undefined,
+    shown: input.shown,
     proof: { kind: "customer_account", customerId: input.customerId },
     returnTarget: { kind: "customer_account" },
     expectedCustomerId: input.customerId,
@@ -1029,7 +1088,7 @@ function checkoutExpiredReason(order: Pick<PaymentSessionOrderRow, "holdExpired"
   return order.holdExpired === 1 ? "This checkout has expired. Place the order again to pay." : null;
 }
 
-const PAYMENT_ATTEMPTS_EXHAUSTED_MESSAGE = "This order has had too many payment attempts. Place the order again to pay.";
+const PAYMENT_ATTEMPTS_EXHAUSTED_MESSAGE = "This order has had too many payment attempts today. Try again tomorrow, or contact the store.";
 
 function inactiveRecovery(refusal: PaymentRecoveryRefusal): CustomerPaymentSessionRecovery {
   return {
@@ -1152,6 +1211,12 @@ function buildGatewayUrls(
     cancel: buildCallbackUrl(apiBase, `${returnPath}/cancel`, callbackParams),
     webhook: `${apiBase}/webhooks/${encodeURIComponent(gatewayId)}`,
   };
+}
+
+/** The return URLs name the attempt they come back for: whether its page may still take money is decided there. */
+function returnUrlsOfAttempt(urls: ReturnType<typeof buildGatewayUrls>, attempt: string): ReturnType<typeof buildGatewayUrls> {
+  const of = (url: string) => `${url}&${RETURN_ATTEMPT_PARAM}=${attempt}`;
+  return { ...urls, success: of(urls.success), fail: of(urls.fail), cancel: of(urls.cancel) };
 }
 
 function getTrustedApiOrigin(env: { PUBLIC_API_BASE_URL?: string }, requestUrl: string): string {

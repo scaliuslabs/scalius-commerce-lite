@@ -3,6 +3,23 @@ import {
   isPaymentSessionProcessingPayload,
 } from "./payment-session-proxy";
 import { isRecord } from "@/lib/is-record";
+import type { PaymentContext } from "./types";
+
+/** What starts a payment: the order, and the amount on the button, which the API compares with what the order asks for now. */
+export function paymentSessionRequest(ctx: PaymentContext, orderId: string): Record<string, unknown> {
+  return {
+    orderId,
+    shown: { amount: ctx.advanceAmount, currency: ctx.currency },
+    // An order placed earlier says which of its payments this is; a new one's plan is the API's to derive.
+    ...(ctx.orderId
+      ? {
+          paymentType: ctx.paymentType,
+          ...(ctx.paymentType === "deposit" && ctx.depositAmount ? { depositAmount: ctx.depositAmount } : {}),
+          replaceExistingAttempt: ctx.replaceExistingAttempt ?? true,
+        }
+      : {}),
+  };
+}
 
 const PAYMENT_SESSION_RETRY_TOTAL_MS = 25_000;
 const PAYMENT_SESSION_RETRY_MAX_ATTEMPTS = 12;

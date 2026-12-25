@@ -314,6 +314,7 @@ const orderEditLockReasonSchema = z.enum([
   "closed",
   "paid",
   "online_payment",
+  "paying",
   "discount",
   "history",
   "inventory",

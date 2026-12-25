@@ -396,7 +396,7 @@ export interface OrderHold {
 }
 
 type OrderEditLockReason =
-  | "shipped" | "part_sent" | "closed" | "paid" | "online_payment" | "discount"
+  | "shipped" | "part_sent" | "closed" | "paid" | "paying" | "online_payment" | "discount"
   | "history" | "inventory" | "archived" | "busy" | "unavailable";
 
 interface OrderEditState {
