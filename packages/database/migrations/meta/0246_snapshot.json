@@ -1,8 +1,8 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "0cadbe14-8cec-4c59-8a9b-5a7020bf5ab2",
-  "prevId": "465ae9ac-2d5f-46d7-83c1-9d6f97dec12f",
+  "id": "8977a506-4933-416a-8885-dd04f2f2599c",
+  "prevId": "0cadbe14-8cec-4c59-8a9b-5a7020bf5ab2",
   "tables": {
     "account": {
       "name": "account",
@@ -14750,6 +14750,15 @@
             "provider_session_id"
           ],
           "isUnique": false
+        },
+        "payment_session_attempts_idle_idx": {
+          "name": "payment_session_attempts_idle_idx",
+          "columns": [
+            "status",
+            "updated_at"
+          ],
+          "isUnique": false,
+          "where": "\"payment_session_attempts\".\"status\" IN ('created', 'failed')"
         }
       },
       "foreignKeys": {
