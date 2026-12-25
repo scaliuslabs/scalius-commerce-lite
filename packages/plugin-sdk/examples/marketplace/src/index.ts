@@ -16,9 +16,11 @@
 // event: the event id is recorded in the same atomic batch as the split.
 //
 // Sellers are paid with core payouts (`payouts.create`, the Sensitive
-// `write_payouts`): the `settle` cron pays each seller (the `sellers` object
-// holds their payout account) what `payableMinor` says minus what was already
-// sent and not failed. Each payout is recorded in `seller_payouts` before it
+// `write_payouts`): the `settle` cron starts one `settle_sellers` job, which
+// pays one seller a step (the `sellers` object holds their payout account)
+// what `payableMinor` says minus what was already sent and not failed. One run
+// may make only so many calls to the platform, so work that grows with the
+// store belongs in a job's steps, never in a loop in the cron run. Each payout is recorded in `seller_payouts` before it
 // is sent, under a key per seller, currency and settlement round
 // (`mkt:<seller>:<currency>:<round>`); one whose answer is unknown is resent
 // with the same key and body next run, never as a new round. `payout.created`
@@ -26,7 +28,7 @@
 //
 // A refund of units a seller was already paid for is clawed back from the
 // seller's paid payouts with `payouts.reverse` (COMMERCE-HOOKS H18): when the
-// `refund.updated` event lands, and on each `settle` run for anything left.
+// `refund.updated` event lands, and at each settlement for anything left.
 // Each reversal is recorded in `seller_reversals` before it is sent, under
 // `mkt-rev:<seller>:<currency>:<round>`; one whose answer is unknown is
 // resent with the same key and body, never as a new round, and
@@ -51,6 +53,7 @@ import {
   ProviderError,
   type PluginContext,
   type PluginEvent,
+  type PluginJobHandler,
   type PluginManifestInput,
 } from "@scalius/plugin-sdk";
 
@@ -141,6 +144,7 @@ export const manifest = {
     ],
   },
   cron: [{ name: "settle", schedule: "0 4 * * *" }],
+  jobs: [{ name: "settle_sellers", title: "Pay sellers" }],
 } satisfies PluginManifestInput;
 
 export interface SplitLine {
@@ -596,20 +600,33 @@ const payoutsProvider = definePayoutProvider({
   },
 });
 
+interface SettleState { cursor: string | null; settled: number; sent: number }
+
+/** One step of a settlement: pays (and claws back from) the next seller, then answers where the step after it goes on. */
+const settleNextSeller: PluginJobHandler = async (ctx, job) => {
+  const from = (job.state as SettleState | null) ?? { cursor: null, settled: 0, sent: 0 };
+  const page = await ctx.objects.sellers!.query({ limit: 1, cursor: from.cursor });
+  let sent = 0;
+  for (const seller of page.records) {
+    try {
+      sent = await settleSeller(ctx, seller.id) + await clawBackSeller(ctx, seller.id);
+    } catch (error) {
+      // An error with one seller does not hold up the sellers after them: the next settlement tries again.
+      ctx.log.error("A seller was not settled", { seller: seller.id, reason: error instanceof Error ? error.message : String(error) });
+    }
+  }
+  const state: SettleState = { cursor: page.nextCursor, settled: from.settled + page.records.length, sent: from.sent + sent };
+  if (!page.nextCursor) ctx.log.info("Settled sellers", { sellers: state.settled, sent: state.sent });
+  return { state, done: !page.nextCursor };
+};
+
 export default definePlugin({
   manifest,
   cron: {
-    settle: async (ctx) => {
-      let cursor: string | null = null;
-      let sent = 0;
-      do {
-        const page = await ctx.objects.sellers!.query({ limit: 50, cursor });
-        for (const seller of page.records) sent += await settleSeller(ctx, seller.id) + await clawBackSeller(ctx, seller.id);
-        cursor = page.nextCursor;
-      } while (cursor);
-      ctx.log.info("Settled sellers", { sent });
-    },
+    // One job a slot: a slot that runs again finds its job.
+    settle: async (ctx, run) => { await ctx.jobs.start("settle_sellers", { key: `settle:${run.scheduledAt}` }); },
   },
+  jobs: { settle_sellers: settleNextSeller },
   providers: { payouts: payoutsProvider, payouts_basic: definePayoutProvider(basicPayouts) },
   events: {
     "payout.created": recordPayoutEvent,
