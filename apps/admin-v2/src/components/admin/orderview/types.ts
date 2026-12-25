@@ -1,6 +1,7 @@
 import type {
   DeliveryProviderRecord,
 } from "~/lib/api-query-options/delivery";
+import type { OrderShipmentDto } from "~/lib/api-query-options/orders";
 import type { OrderOperationalReadState } from "@/lib/order-operational-read-state";
 import type { OrderShipmentRecoveryReason } from "@scalius/core/modules/orders/browser";
 import type { DeliveryMethodKind, FulfillmentRecordStatus, FulfillmentType } from "@scalius/shared/fulfilment";
@@ -460,6 +461,8 @@ export interface OrderShipment {
   pickedUpAt?: number | null;
   /** The parcel, or the rest of a partly delivered one, is on its way back, since then (Unix seconds). */
   returningAt?: number | null;
+  /** Of a parcel that waits for staff: where its courier says it is (null: it named no state), and what waits. */
+  waiting?: OrderShipmentDto["waiting"];
   /** Its courier delivered it although the order was over, or staff have its items. */
   closedOrder?: ClosedOrder;
   createdAt: OrderTimestamp;
