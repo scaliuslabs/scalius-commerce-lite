@@ -4,7 +4,7 @@
 // nothing (no checkout function runs on every checkout). `--storefront` adds
 // a storefront section and its test. Copy the patterns in
 // packages/plugin-sdk/README.md for the rest (settings, checkout functions, cron, webhooks).
-// `--theme` writes the theme starter instead (scripts/plugin-scaffold/theme).
+// `--product-block` and `--theme` write a starter instead (scripts/plugin-scaffold).
 
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -57,6 +57,9 @@ export function standaloneNextSteps({ repo, app, version }) {
   ];
 }
 
+/** What a test of an island runs its page in. */
+const BROWSER_TEST = { "happy-dom": "^21.0.4" };
+
 /** How a standalone app takes a newer SDK build: repack it into the vendor folder. */
 export function sdkRefreshCommand({ repo, app }) {
   return `pnpm --dir ${repo}/packages/plugin-sdk pack --pack-destination ${app}/${SDK_VENDOR_DIR}`;
@@ -70,11 +73,11 @@ export function sdkRefreshCommand({ repo, app }) {
  * tsconfig, no workspace protocol and no repo-relative path. Without it the
  * app is a package of this workspace (`plugins/<name>`).
  *
- * `theme` scaffolds the theme starter instead (`themeFiles`). Every app gets
+ * `theme` and `productBlock` scaffold a starter instead (`STARTERS`). Every app gets
  * an `AGENTS.md` (and a `CLAUDE.md` pointing to it) for AI coding agents;
  * `app` is the app folder as the user types it, for its commands.
  */
-export function scaffoldFiles(id, name, { standalone = false, sdkVersion: version = sdkVersion(), sdkDependency = `^${version}`, theme = false, storefront = false, app } = {}) {
+export function scaffoldFiles(id, name, { standalone = false, sdkVersion: version = sdkVersion(), sdkDependency = `^${version}`, theme = false, productBlock = false, storefront = false, app } = {}) {
   // The app's own name comes from its id, never the folder it was made in
   // (`--dir ./acme-engrave` for acme.engrave is still "acme-engrave", not "acme-acme-engrave").
   const [vendor, appName] = id.split(".");
@@ -99,7 +102,7 @@ export function scaffoldFiles(id, name, { standalone = false, sdkVersion: versio
           verify: `${SDK_CLI} verify`,
         },
         dependencies: { "@scalius/plugin-sdk": sdkDependency },
-        devDependencies: { typescript: "^6.0.3", vitest: "^5.1.2" },
+        devDependencies: { ...(productBlock ? BROWSER_TEST : {}), typescript: "^6.0.3", vitest: "^5.1.2" },
       }, null, 2)}\n`,
       "tsconfig.json": `${JSON.stringify({
         compilerOptions: {
@@ -131,7 +134,7 @@ export function scaffoldFiles(id, name, { standalone = false, sdkVersion: versio
         exports: { ".": "./src/index.ts" },
         scripts: { test: "vitest run", typecheck: "../../node_modules/typescript7/bin/tsc --build" },
         dependencies: { "@scalius/plugin-sdk": "workspace:*" },
-        devDependencies: { "@scalius/tsconfig": "workspace:*", vitest: "catalog:" },
+        devDependencies: { "@scalius/tsconfig": "workspace:*", ...(productBlock ? BROWSER_TEST : {}), vitest: "catalog:" },
       }, null, 2)}\n`,
       "tsconfig.json": `${JSON.stringify({
         extends: "@scalius/tsconfig/base.json",
@@ -150,7 +153,7 @@ export function scaffoldFiles(id, name, { standalone = false, sdkVersion: versio
       }, null, 2)}\n`,
     };
   const guide = agentGuideFiles({ id, title, theme, standalone, app: app ?? (standalone ? "." : `plugins/${name}`) });
-  if (theme) return { ...project, ...guide, ...themeFiles(id, appName, title, vendor) };
+  if (theme || productBlock) return { ...project, ...guide, ...starterFiles(theme ? "theme" : "product-block", { id, appName, title, vendor }) };
   return {
     ...project,
     ...guide,
@@ -310,31 +313,49 @@ describe(${JSON.stringify(id)}, () => {
   };
 }
 
-const THEME_TEMPLATES = join(dirname(fileURLToPath(import.meta.url)), "plugin-scaffold/theme");
+const TEMPLATES = join(dirname(fileURLToPath(import.meta.url)), "plugin-scaffold");
 
 /**
- * The theme starter (`pnpm plugin create <id> --theme`): a template, one
- * section, header, footer and card skins that draw the store's own identity,
- * an island, a stylesheet with logical properties, neutral placeholder art and
- * tests on the three fixture stores. It validates with no warning
- * (plugins.test.mjs), so a developer starts from a theme that works on any store.
+ * The starters kept as whole files (`plugin-scaffold/<starter>/<name>.txt`),
+ * by the app file each one writes. Both validate with no warning
+ * (plugins.test.mjs).
+ *
+ * `theme` (`--theme`): a template, one section, header, footer and card skins
+ * that draw the store's own identity, an island, a stylesheet, neutral
+ * placeholder art and tests on the three fixture stores.
+ *
+ * `product-block` (`--product-block`): a block on the product page, with the
+ * records the merchant writes for it, an island that follows the buy form, a
+ * stylesheet, a test of both halves and the preview's records.
  */
-export function themeFiles(id, appName, title, vendor) {
-  const fill = (file) => readFileSync(join(THEME_TEMPLATES, file), "utf8")
+const STARTERS = {
+  theme: {
+    "src/index.ts": "index.ts",
+    "src/storefront.tsx": "storefront.tsx",
+    "src/storefront.test.ts": "storefront.test.ts",
+    "src/islands/menu.ts": "menu.ts",
+    "src/storefront.css": "storefront.css",
+    "public/placeholder.svg": "placeholder.svg",
+    "assets/icon.svg": "icon.svg",
+  },
+  "product-block": {
+    "src/index.ts": "index.ts",
+    "src/storefront.tsx": "storefront.tsx",
+    "src/storefront.test.ts": "storefront.test.ts",
+    "src/islands/tips.ts": "island.ts",
+    "src/storefront.css": "storefront.css",
+    "preview.json": "preview.json",
+  },
+};
+
+function starterFiles(starter, { id, appName, title, vendor }) {
+  const fill = (file) => readFileSync(join(TEMPLATES, starter, `${file}.txt`), "utf8")
     .replaceAll("__ID__", id)
     .replaceAll("__TITLE__", title)
     .replaceAll("__VENDOR__", vendor)
     .replaceAll("__TEMPLATE__", appName.replaceAll("-", "_"))
     .replaceAll("__P__", appName);
-  return {
-    "src/index.ts": fill("index.ts.txt"),
-    "src/storefront.tsx": fill("storefront.tsx.txt"),
-    "src/storefront.test.ts": fill("storefront.test.ts.txt"),
-    "src/islands/menu.ts": fill("menu.ts.txt"),
-    "src/storefront.css": fill("storefront.css.txt"),
-    "public/placeholder.svg": fill("placeholder.svg.txt"),
-    "assets/icon.svg": fill("icon.svg.txt"),
-  };
+  return Object.fromEntries(Object.entries(STARTERS[starter]).map(([path, file]) => [path, fill(file)]));
 }
 
 /** Where the SDK's guides are, from the app: the SDK it installed (standalone) or this checkout's. */
@@ -385,6 +406,7 @@ Then \`${scalius} pack ${target} --key <folder>\`. Verify the composed pages in 
 ## Docs
 
 - Build a theme (the portability rules, with examples): ${docs}/themes.md
+- Every token and block of a theme template, with its values: ${docs}/theme-template.md
 - Apps (manifest, lifecycle, storage, routes): ${docs}/apps.md
 - Storefront reference (sections, skins, islands, budgets): ${docs}/storefront.md
 - Commerce hooks (scopes, events, checkout functions, the stable API): ${docs}/commerce-hooks.md

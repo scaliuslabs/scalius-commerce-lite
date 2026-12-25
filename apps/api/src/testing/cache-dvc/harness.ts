@@ -1009,6 +1009,9 @@ export class DvcHarness {
     const triggerBefore = this.clock.name === "triggers" ? await this.clock.current() : 0;
     let wrote = false;
     let singleStatement = kind === "band" || kind === "tree" || kind === "json";
+    // Half of the raw writes hold the clock, as a `holdCacheClock` batch does (service writes hold their own).
+    const held = this.clock.name === "triggers" && kind !== "curated" && kind !== "time" && this.rng.chance(0.5);
+    if (held) this.sqlite.exec("UPDATE cache_clock SET held = 1 WHERE id = 1");
     if (kind === "mutation") {
       const count = this.rng.weighted([[6, 1], [3, 2], [1, 3]]);
       singleStatement = count === 1;
@@ -1057,6 +1060,10 @@ export class DvcHarness {
     } else if (kind === "time") {
       this.timeJump();
       return null;
+    }
+    if (held) {
+      this.sqlite.exec("UPDATE cache_clock SET held = 0, seq = max(seq, coalesce((SELECT max(seq) FROM cache_dep), 0)) WHERE id = 1");
+      this.remember("(the clock was held for that write)");
     }
     if (!wrote) return null;
     this.stats.writes += 1;

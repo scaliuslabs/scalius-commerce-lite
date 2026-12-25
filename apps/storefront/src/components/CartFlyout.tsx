@@ -859,11 +859,12 @@ export default function CartFlyout({ onReady }: Props) {
           <button
             aria-label={copy.increase(view.lineName)}
             aria-describedby={describedBy}
-            disabled={view.increaseBlocked !== null}
+            // Off, not `disabled`: a disabled button drops the keyboard that just pressed it.
+            aria-disabled={view.increaseBlocked !== null || undefined}
             onClick={() => {
-              updateCartItemByKey(key, { quantity: view.increaseTo });
+              if (view.increaseBlocked === null) updateCartItemByKey(key, { quantity: view.increaseTo });
             }}
-            className="flex h-full w-11 items-center justify-center text-muted-foreground transition-colors hover:bg-background hover:text-foreground active:bg-muted sm:w-8 cursor-pointer"
+            className="flex h-full w-11 items-center justify-center text-muted-foreground transition-colors hover:bg-background hover:text-foreground active:bg-muted aria-disabled:cursor-not-allowed aria-disabled:opacity-50 aria-disabled:hover:bg-transparent sm:w-8 cursor-pointer"
           >
             <Plus className="h-3 w-3" />
           </button>

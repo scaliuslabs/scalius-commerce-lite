@@ -28,13 +28,9 @@ interface DueRun {
   stalls: number;
 }
 
-/**
- * The staff bulk changes, of one status or any: the list's condition
- * (`app.job` spelled out, as the partial index has it). The status is not an
- * equality, for which SQLite takes the due index and reads every job that waits.
- */
+/** The staff bulk changes, of one status or any: a list's condition (`app.job` spelled out, as its two partial indexes have it). */
 export const staffBulkRunCondition = (status?: BulkRunStatus): SQL =>
-  sql`${bulkRuns.kind} <> 'app.job'${status ? sql` AND NOT (${bulkRuns.status} <> ${status})` : sql``}`;
+  sql`${bulkRuns.kind} <> 'app.job'${status ? sql` AND ${bulkRuns.status} = ${status}` : sql``}`;
 
 /**
  * The due runs, one bounded index seek a lane; one `OR` would read every

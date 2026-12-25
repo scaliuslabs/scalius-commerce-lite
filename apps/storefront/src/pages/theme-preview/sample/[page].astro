@@ -25,7 +25,7 @@ import type { CheckoutConfig as CheckoutPageConfig } from "@/lib/checkout/types"
 import { giftCardCheckoutCopy } from "@/lib/checkout/gift-cards";
 import { accountCopy } from "@/lib/account-copy";
 import { accountOrderCards } from "@/lib/account-order-cards";
-import { DEFAULT_CURRENCY } from "@/lib/currency";
+import { layoutCurrency } from "@/lib/currency";
 import { orderReceiptView } from "@/lib/order-receipt-view";
 import { getOrderSuccessNextSteps, getOrderSuccessViewState } from "@/lib/order-success-state";
 import { withOrderCompletionWording } from "@/lib/order-line-groups";
@@ -86,8 +86,8 @@ const copy = checkoutLanguage.languageData;
 const languageCode = layoutData?.storefrontCopy?.languageCode ?? checkoutLanguage.code;
 const words = themePreviewSampleWords(languageCode);
 const currency = {
-  code: checkoutConfig.currency?.code ?? layoutData?.currency?.code ?? DEFAULT_CURRENCY.code,
-  decimalPlaces: layoutData?.currency?.decimalPlaces ?? DEFAULT_CURRENCY.decimalPlaces,
+  code: checkoutConfig.currency?.code ?? layoutCurrency(layoutData).code,
+  decimalPlaces: layoutCurrency(layoutData).decimalPlaces,
 };
 const blocks = requestTheme.resolved.blocks;
 // The payment step as buyers get it: the draft's arrangement and look of it (lib/private-pages/plan.ts).

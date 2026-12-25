@@ -69,7 +69,7 @@ export async function validatePlugin(directory, options = {}) {
     return result();
   }
   const manifest = parsed.manifest;
-  const patternIssues = contract.pluginManifestPolicyIssues(manifest);
+  const patternIssues = [...contract.pluginManifestPolicyIssues(manifest), ...contract.pluginManifestGoneIssues(manifest)];
   if (patternIssues.length > 0) {
     for (const issue of patternIssues) add("fail", "Manifest", `${issue.path}: ${issue.message}`);
     return result();

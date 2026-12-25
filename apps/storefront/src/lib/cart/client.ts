@@ -1,5 +1,6 @@
 import { installCartCalls } from "./cart-calls";
 import { checkoutText, pageOrderNumber } from "@/lib/checkout-text";
+import { holdFocus, redraw, redrawHtml } from "@/lib/redraw";
 import { buyerApiErrorTextNow, loadBuyerApiErrors } from "../buyer-api-error-text-later";
 import { readBuyerAttributes } from "@/lib/buyer-ui/state";
 import { buyerUiDrawn, renderBuyerUiWhenNeeded } from "@/lib/buyer-ui/lazy";
@@ -807,7 +808,7 @@ function renderShippingLine(
     codes.textContent = `(${delivery.map(({ code, title }) => code ?? title).join(", ")})`;
     parts.push(codes);
   }
-  element.replaceChildren(...parts);
+  redraw(element, parts);
 }
 
 /** "Add ৳500 more for free delivery." while the chosen rate's threshold is not reached. */
@@ -845,7 +846,9 @@ function renderAddOnRows(subtotal: HTMLElement, addOns: AddOnTotals, currency: s
     subtotal.textContent = formatMoney(fromMinor(addOns.itemsSubtotalMinor, getDecimalPlaces(currency)), { code: currency });
     if (!container) return;
     if (rows) {
+      const restore = holdFocus(container);
       rows.drawAddOnRows(container, addOns.rows, currency, "cart", addOnRowsShown, checked);
+      restore();
     } else if (checked) addOnRowsShown.keys = new Set();
     container.hidden = addOns.rows.length === 0;
   };
@@ -920,7 +923,7 @@ function showTotal({ total }: TotalsElements, amount: number, currency = cartCur
 function setTaxStatus(elements: TotalsElements, message: string): void {
   const status = elements.taxStatus;
   if (!status) return;
-  status.replaceChildren();
+  redraw(status, []);
   status.classList.toggle("hidden", !message);
   if (!message) return;
   status.append(document.createTextNode(`${message} `));
@@ -1900,9 +1903,9 @@ function paintCartLines(): void {
   paintedLineRuleErrors = JSON.stringify(lineRules);
   // A cart that ships some lines says which ones don't (the receipt groups them the same way).
   const mixed = cartHasMixedFulfilment(items);
-  container.innerHTML = `<ul class="divide-y divide-border">${cartLineEntries(items)
+  redrawHtml(container, `<ul class="divide-y divide-border">${cartLineEntries(items)
     .map(([cartKey, item], position) => renderCartLine(cartKey, item, position, lineRules[cartKey] ?? [], mixed))
-    .join("")}</ul>`;
+    .join("")}</ul>`);
   keepReservedBlockHeights(container);
   paintLineInputs();
 }
@@ -1986,7 +1989,7 @@ export async function renderCartItems(reprice = true) {
   if (Object.keys(items).length === 0) {
     // The empty state is the page's own markup, shown by the cart state; the lazy file only adds
     // (or takes back) a payment recovery link, so a file that cannot load still leaves the state.
-    cartItemsContainer.replaceChildren();
+    redraw(cartItemsContainer, []);
     renderDiscountFacts(null);
     syncCartPagePresentation(true);
     const pendingCheckout = pendingCheckoutForThisTab();
@@ -2214,7 +2217,7 @@ function offerUndo(message: string, before: ReturnType<typeof cartStore.get>): v
   const status = document.getElementById("cartUndo");
   if (!status) return;
   if (undoTimer !== null) clearTimeout(undoTimer);
-  status.replaceChildren(document.createTextNode(`${message} · `));
+  redraw(status, [`${message} · `]);
   const undo = document.createElement("button");
   undo.type = "button";
   undo.className = "font-medium text-foreground underline underline-offset-2";
@@ -2231,8 +2234,8 @@ function offerUndo(message: string, before: ReturnType<typeof cartStore.get>): v
 function hideUndo(): void {
   const status = document.getElementById("cartUndo");
   if (status) {
+    redraw(status, []);
     status.hidden = true;
-    status.replaceChildren();
   }
   if (undoTimer !== null) clearTimeout(undoTimer);
   undoTimer = null;

@@ -41,13 +41,15 @@ import {
   type GiftCardClawbackSettlement,
 } from "./refund-gift-card-clawback";
 import {
+  beyondTotalMinorSql,
   noActiveRefundAttemptForOrderIdCondition,
+  returnOwedMinorSql,
   REFUND_ATTEMPT_CLAIM_LOST,
   refundAttemptHeldCondition,
 } from "../order-kernel";
 import type { RefundNotificationFact } from "./refund-service";
 import { ACTIVE_REFUND_ATTEMPT_STATUSES } from "../order-kernel";
-import { REFUND_ATTEMPT_IN_FLIGHT, ownRefundId, refundAttemptMove, refundRecordMove } from "../order-kernel";
+import { fulfilmentStatusAgain, REFUND_ATTEMPT_IN_FLIGHT, ownRefundId, refundAttemptMove, refundRecordMove } from "../order-kernel";
 
 const REFUND_RECONCILIATION_LEASE_SECONDS = 5 * 60;
 const REFUND_RECONCILIATION_RETRY_SECONDS = 15 * 60;
@@ -452,6 +454,7 @@ async function writeAttemptFailed(
       failedAt: sql`unixepoch()`,
     }),
     ...(settlement?.statements ?? []),
+    fulfilmentStatusAgain(db, attempt.orderId),
   // eslint-disable-next-line @typescript-eslint/no-explicit-any -- Drizzle D1 batch typing limitation
   ] as any);
 }
@@ -673,17 +676,12 @@ async function insertExternalRefundAttempt(
   });
 
   const order = await db.select({
-    totalAmountMinor: orders.totalAmountMinor,
-    paidAmountMinor: orders.paidAmountMinor,
-    disputedMinor: orders.disputedMinor,
-    paymentStatus: orders.paymentStatus,
-    paymentTermsDays: orders.paymentTermsDays,
-    ...paymentLedgerTotalsSql(params.sourcePayment.orderId),
+    balanceDueMinor: orders.balanceDueMinor,
+    owedForGoodsMinor: returnOwedMinorSql(),
+    beyondMinor: beyondTotalMinorSql(),
   }).from(orders).where(eq(orders.id, params.sourcePayment.orderId)).get();
   // A refund of money set aside is none of the order's: the mark on its payment leaves both out.
-  const notForgivenMinor = order
-    ? notForgivenOf({ amountMinor: params.amountMinor, totalAmountMinor: order.totalAmountMinor, deferred: order.paymentTermsDays !== null, ledger: order, namesGoods: false, goodwill: false })
-    : 0;
+  const notForgivenMinor = order ? notForgivenOf({ ...order, amountMinor: params.amountMinor, namedValueMinor: null, goodwill: false }) : 0;
 
   try {
     await db.batch([
@@ -1187,6 +1185,7 @@ async function reverseRefundTurnedBack(
           id: await refundNotificationOutboxId(notice.dedupeKey),
         }).onConflictDoNothing({ target: notificationOutbox.dedupeKey }),
         ...(settlement?.statements ?? []),
+        fulfilmentStatusAgain(db, attempt.orderId),
       // eslint-disable-next-line @typescript-eslint/no-explicit-any -- Drizzle D1 batch typing limitation
       ] as any);
       return notice;

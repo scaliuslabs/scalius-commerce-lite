@@ -1,0 +1,10 @@
+{
+  "objects": {
+    "component:tips": {
+      "tips": [
+        { "product": "p1", "choice": "M", "tip": "Fits a 38 inch chest" },
+        { "product": "p1", "choice": "L", "tip": "Fits a 40 inch chest" }
+      ]
+    }
+  }
+}

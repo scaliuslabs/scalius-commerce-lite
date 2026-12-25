@@ -1,4 +1,5 @@
 import { isBuiltInOrderPaymentMethod, orderPaymentMethodLabelEn } from "@scalius/shared/order-payment-methods";
+import { addressCountry } from "@scalius/shared/place-fields";
 import { usesDeliveryHierarchy } from "@scalius/shared/address";
 import { orderBillingDisplayAddress } from "./billing-display";
 import type { OrderBillingAddressFields } from "./types";
@@ -414,7 +415,7 @@ const ADDRESS_TAIL_HEADERS = [
 function addressTail(order: OrderCsvRow): unknown[] {
   const ships = order.requiresShipping !== false && Boolean(order.shippingAddress);
   const shipping = ships
-    ? [order.shippingAdminArea ?? "", order.shippingPostalCode ?? "", order.shippingCountryCode ?? "BD"]
+    ? [order.shippingAdminArea ?? "", order.shippingPostalCode ?? "", addressCountry(order.shippingCountryCode)]
     : ["", "", ""];
   const billing = order.billing ? orderBillingDisplayAddress({ ...order, ...order.billing }) : null;
   if (!billing) return [...shipping, "", "", "", "", "", "", order.currencyCode];

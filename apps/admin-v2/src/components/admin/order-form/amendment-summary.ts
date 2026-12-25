@@ -1,4 +1,5 @@
 import { translate } from "~/i18n";
+import { addressCountry } from "@scalius/shared/place-fields";
 import { orderFormMessages, type OrderFormMessageKey } from "~/i18n/order-form";
 import type { OrderItem } from "./types";
 
@@ -71,7 +72,7 @@ export function describeAmendment(
     || !same(before.customerEmail, after.customerEmail)) {
     changes.push(t("changeCustomer"));
   }
-  const country = (side: OrderSide) => side.shippingCountryCode || "BD";
+  const country = (side: OrderSide) => addressCountry(side.shippingCountryCode);
   if (country(before) !== country(after)
     || !same(before.shippingAddress, after.shippingAddress)
     || !same(before.shippingAddressLine2, after.shippingAddressLine2)

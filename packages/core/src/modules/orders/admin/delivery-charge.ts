@@ -4,6 +4,7 @@
 // amounts); staff, an agent or an app decides, and the charge never moves by
 // itself. Refused changes say why: what the order's documents already state.
 import { inArray, sql, type SQL } from "drizzle-orm";
+import { addressCountry } from "@scalius/shared/place-fields";
 import type { Database } from "@scalius/database/client";
 import {
     DEFAULT_SHIPPING_PROFILE_ID,
@@ -123,7 +124,7 @@ export const deliveryDestinationOf = (address: {
     shippingAdminArea?: string | null;
     shippingPostalCode?: string | null;
 }): DeliveryDestination => ({
-    countryCode: address.shippingCountryCode || "BD",
+    countryCode: addressCountry(address.shippingCountryCode),
     city: address.city ?? null,
     zone: address.zone ?? null,
     area: address.area ?? null,
