@@ -79,7 +79,7 @@ import {
 } from "@scalius/shared/plugins";
 import { PROVIDER_KINDS, qualifiedProviderId } from "@scalius/shared/plugins/providers/kinds";
 import { STOREFRONT_INCIDENT_REASONS } from "@scalius/shared/plugins/storefront-incidents";
-import { serviceNotOnSchema } from "../../schemas/service-not-on";
+import { serviceAnswersSchema } from "../../schemas/service-answers";
 import { appSettingField, appSettingFieldSchema, appSettingValueSchema, providerConnectionSchema } from "../../schemas/app-settings";
 import { ConflictError, ForbiddenError } from "../../utils/api-error";
 import { ok } from "../../utils/api-response";
@@ -410,7 +410,7 @@ const appDetailSchema = appSummarySchema.extend({
     required: z.array(z.string()).openapi({ description: "The keys its readiness needs set: its declared settings, else the app's required ones." }),
     connection: providerConnectionSchema,
     use: z.enum(["offered", "hidden", "currency", "chosen", "not_chosen"]).nullable().openapi({
-      description: "Whether the store uses it: a payment method checkout lists (offered), one hidden in Settings, Payments (hidden) or one that cannot charge the store currency (currency); the notification SMS service (chosen) or another one (not_chosen). Null for other kinds.",
+      description: "Whether the store uses it: a payment method checkout lists (offered), one hidden in Settings, Payments (hidden) or one that cannot charge the store currency (currency); the SMS, e-mail or WhatsApp sender the store chose (chosen) or one it does not send through (not_chosen). Null for other kinds.",
     }),
   })).openapi({ description: "The providers the app offers, each set up on its capability's settings page." }),
   routes: z.object({ admin: z.array(routeSchema), public: z.array(routeSchema), webhooks: z.array(routeSchema) }),
@@ -827,7 +827,7 @@ function lifecycleContext(c: Context<{ Bindings: Env }>) {
   } catch {
     ctx = detachedExecutionContext();
   }
-  return { db: c.get("db"), env: c.env, ctx };
+  return { db: c.get("db"), env: c.env, ctx, language: staffLanguage(c.req.raw) };
 }
 
 /** The app as stored, after bringing a bundled one in step with the deployed code. */
@@ -1197,7 +1197,7 @@ const activateRoute = createRoute({
   summary: "Approve an app's access and start it (Super Admin)",
   description: "Records the approved grant and the approving Super Admin; the app's API writes are recorded as theirs. Runs the app's install (first time) and activate hooks; a failing hook is reported, not fatal.",
   request: { params: idParams, body: jsonBody(z.object({ expectedRevision: revisionSchema, grantKey: z.string().min(2).max(65_536) })) },
-  responses: { 200: jsonResponse("Active", successEnvelope(z.object({ app: appDetailSchema, hookError: z.string().nullable() }))) },
+  responses: { 200: jsonResponse("Active", successEnvelope(z.object({ app: appDetailSchema, hookError: z.string().nullable(), services: serviceAnswersSchema }))) },
   onlyErrors: [400, 401, 403, 404, 409, 503],
 });
 
@@ -1221,7 +1221,7 @@ app.openapi(activateRoute, async (c) => {
     expectedRevision: body.expectedRevision,
     expectedGrantKey: body.grantKey,
   });
-  return ok(c, { app: await detail(c, result.installation), hookError: result.hookError });
+  return ok(c, { app: await detail(c, result.installation), hookError: result.hookError, services: result.services });
 });
 
 // ── Deactivate ──
@@ -1306,6 +1306,7 @@ const featureResultSchema = successEnvelope(z.object({
   app: appDetailSchema,
   changed: z.boolean().openapi({ description: "False when the feature was already in that state." }),
   hookError: z.string().nullable(),
+  services: serviceAnswersSchema,
 }));
 
 const featuresListRoute = createRoute({
@@ -1374,7 +1375,7 @@ app.openapi(featureEnableRoute, async (c) => {
     expectedGrantKey: body.grantKey,
     actorUserId: actor.id,
   });
-  return ok(c, { app: await detail(c, result.installation), changed: result.changed, hookError: result.hookError });
+  return ok(c, { app: await detail(c, result.installation), changed: result.changed, hookError: result.hookError, services: result.services });
 });
 
 const featureDisableRoute = createRoute({
@@ -1401,7 +1402,7 @@ app.openapi(featureDisableRoute, async (c) => {
     enabled: false,
     expectedRevision: body.expectedRevision,
   });
-  return ok(c, { app: await detail(c, result.installation), changed: result.changed, hookError: result.hookError });
+  return ok(c, { app: await detail(c, result.installation), changed: result.changed, hookError: result.hookError, services: result.services });
 });
 
 // ── Settings ──
@@ -1424,7 +1425,7 @@ const settingsRoute = createRoute({
       translations: z.record(z.string(), z.record(z.string(), z.string().nullable())).optional().openapi({ description: "Translatable settings in the store's other languages (code → key → text; empty or null: that language falls back)." }),
     })),
   },
-  responses: { 200: jsonResponse("Saved", successEnvelope(z.object({ app: appDetailSchema, notOn: serviceNotOnSchema }))) },
+  responses: { 200: jsonResponse("Saved", successEnvelope(z.object({ app: appDetailSchema, services: serviceAnswersSchema }))) },
   onlyErrors: [400, 401, 403, 404, 409, 503],
 });
 
@@ -1433,18 +1434,18 @@ app.openapi(settingsRoute, async (c) => {
   const body = c.req.valid("json");
   const context = lifecycleContext(c);
   // The services buyers already meet keep working: new keys are tried before they replace the old ones.
-  let services: Awaited<ReturnType<typeof tryServicesInUse>> = { tried: [], notOn: null };
+  let asked: Awaited<ReturnType<typeof tryServicesInUse>> = { tried: [], services: [] };
   const installation = await writePluginSettings(c.get("db"), id, body.values, {
     expectedRevision: body.expectedRevision,
-    check: async (candidate, current) => { services = await tryServicesInUse({ ...context, language: staffLanguage(c.req.raw) }, candidate, current); },
+    check: async (candidate, current) => { asked = await tryServicesInUse(context, candidate, current); },
     ...(body.translations !== undefined ? { translations: body.translations } : {}),
     credentialEncryptionKey: getCredentialEncryptionKey(c.env as unknown as Record<string, unknown>),
   });
-  for (const { declaration, result } of services.tried) await recordProviderConnectionTest(c.get("db"), installation, declaration, result);
+  for (const { declaration, result } of asked.tried) await recordProviderConnectionTest(c.get("db"), installation, declaration, result);
   // Saving keys can make a waiting SMS provider ready; features adopt in the lifecycle.
   // One that just gave no answer is not asked again in the same breath.
-  if (!services.notOn) await putServicesToUse(context, installation);
-  return ok(c, { app: await detail(c, installation), ...(services.notOn ? { notOn: services.notOn } : {}) });
+  if (asked.services.length === 0) await putServicesToUse(context, installation);
+  return ok(c, { app: await detail(c, installation), services: asked.services });
 });
 
 // ── Uninstall ──
