@@ -84,7 +84,8 @@ type OrderListSort = "relevance" | "customerName" | "totalAmount" | "status" | "
 const ORDER_KEYSET_SORTS = {
     createdAt: { column: orders.createdAt, kind: "number" },
     updatedAt: { column: orders.updatedAt, kind: "number" },
-    totalAmount: { column: orders.totalAmountMinor, kind: "number" },
+    // The order's worth in the shop's currency, at the rate it was placed at: £100 comes before ৳200.
+    totalAmount: { column: orders.totalShopMinor, kind: "number" },
     customerName: { column: orders.customerName, kind: "text", referenced: true },
     status: { column: orders.status, kind: "text" },
 } as const satisfies Record<Exclude<OrderListSort, "relevance">, { column: SQLWrapper; kind: CursorValueKind; referenced?: boolean }>;

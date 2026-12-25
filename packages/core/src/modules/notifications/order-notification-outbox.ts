@@ -194,6 +194,7 @@ export async function listOrderNotificationOutboxForOrder(
             nextAttemptAt: notificationOutbox.nextAttemptAt,
             lastError: notificationOutbox.lastError,
             sentAt: notificationOutbox.sentAt,
+            outcomes: notificationOutbox.outcomes,
             createdAt: notificationOutbox.createdAt,
             updatedAt: notificationOutbox.updatedAt,
         })
@@ -240,12 +241,38 @@ export async function listOrderNotificationOutboxForOrder(
         receiptsByOutboxId.set(outboxId, current);
     }
 
-    return rows.map((row) => ({
+    return rows.map(({ outcomes, ...row }) => ({
         ...row,
         orderId: row.orderId ?? orderId,
         notificationType: row.notificationType as OrderNotificationType,
         status: row.status as OrderNotificationOutboxStatus,
-        receipts: receiptsByOutboxId.get(row.id) ?? [],
+        receipts: receiptsByOutboxId.get(row.id) ?? keptOutcomes(row, outcomes),
+    }));
+}
+
+/** What a sent message's channels answered, once retention deleted their receipts: no address, no provider ids. */
+function keptOutcomes(row: { id: string; sentAt: number | null; createdAt: number }, outcomes: string | null): OrderNotificationDeliveryReceiptView[] {
+    if (!outcomes) return [];
+    const at = row.sentAt ?? row.createdAt;
+    return (JSON.parse(outcomes) as Array<{ channel: string; status: string; error: string | null }>).map(({ channel, status, error }, index) => ({
+        id: `${row.id}:${index}`,
+        receiptKey: `${row.id}:${index}`,
+        channel,
+        provider: "",
+        recipientMasked: null,
+        status,
+        providerMessageId: null,
+        providerStatus: null,
+        attempts: 1,
+        nextAttemptAt: null,
+        lastAttemptAt: at,
+        lastError: error,
+        acceptedAt: status === "accepted" || status === "delivered" ? at : null,
+        deliveredAt: status === "delivered" ? at : null,
+        failedAt: status === "failed" ? at : null,
+        skippedAt: status === "skipped" ? at : null,
+        createdAt: at,
+        updatedAt: at,
     }));
 }
 
