@@ -384,7 +384,7 @@ export interface StableOperations {
   };
   /** POST /api/v1/admin/orders/{id}/mark-delivered */
   "orders.mark_delivered": {
-    input: { path: { id: string }; body: { expectedRevision?: number }; idempotencyKey?: string };
+    input: { path: { id: string }; body: { expectedRevision?: number; notifyCustomer?: boolean }; idempotencyKey?: string };
     data: { order: StableSchemas["OrderResource"] };
   };
   /** POST /api/v1/admin/orders/{id}/pickup-ready */
@@ -395,7 +395,7 @@ export interface StableOperations {
   /** GET /api/v1/admin/orders/{id}/timeline */
   "order_timeline.list": {
     input: { path: { id: string }; query?: { cursor?: string; limit?: number } };
-    data: { events: Array<{ id: string; kind: "placed" | "comment" | "status_changed" | "details_edited" | "items_edited" | "shipment_created" | "cod_started" | "cod_collected" | "cod_failed" | "cod_returned" | "payment_recorded" | "refund_recorded" | "refund_kept" | "return_created" | "return_approved" | "return_received" | "parcel_returned" | "request_submitted" | "request_resolved" | "archived" | "unarchived" | "invoice_issued" | "fulfillment_location_changed" | "prices_set" | "pos_sale" | "app_event" | "stock_held" | "late_payment" | "payment_link" | "payment_dispute" | "delivery_message" | "terms_accepted" | "courier_report" | (string & {}); body: string | null; data: Record<string, unknown> | null; actorName: string | null; actorId: string | null; own: boolean; createdAt: string }>; nextCursor: string | null };
+    data: { events: Array<{ id: string; kind: "placed" | "comment" | "status_changed" | "details_edited" | "items_edited" | "shipment_created" | "cod_started" | "cod_collected" | "cod_failed" | "cod_returned" | "payment_recorded" | "payment_shared" | "refund_recorded" | "refund_kept" | "return_created" | "return_approved" | "return_received" | "parcel_returned" | "request_submitted" | "request_resolved" | "archived" | "unarchived" | "invoice_issued" | "fulfillment_location_changed" | "prices_set" | "pos_sale" | "app_event" | "stock_held" | "late_payment" | "payment_link" | "payment_dispute" | "delivery_message" | "terms_accepted" | "courier_report" | (string & {}); body: string | null; data: Record<string, unknown> | null; actorName: string | null; actorId: string | null; own: boolean; createdAt: string }>; nextCursor: string | null };
   };
   /** PUT /api/v1/admin/orders/{id}/status */
   "orders.set_status": {
@@ -859,7 +859,7 @@ export interface StableOperations {
   };
   /** POST /api/v1/admin/resources/orders/{id}/payments */
   "payments.create": {
-    input: { path: { id: string }; body: { amountMinor: number; via: "bank_transfer" | "cash" | "cheque" | "card_terminal" | "mobile_wallet" | "other"; reference?: string | null; note?: string | null; expectedRevision?: number; allowOpenAttempt?: boolean }; idempotencyKey: string };
+    input: { path: { id: string }; body: { amountMinor: number; via: "bank_transfer" | "cash" | "cheque" | "card_terminal" | "mobile_wallet" | "other"; reference?: string | null; note?: string | null; expectedRevision?: number; allowReusedReference?: boolean; allowOpenAttempt?: boolean }; idempotencyKey: string };
     data: { payment: StableSchemas["PaymentResource"] };
   };
   /** GET /api/v1/admin/resources/orders/{id}/payments */
@@ -1019,7 +1019,7 @@ export interface StableOperations {
   };
   /** POST /api/v1/admin/resources/orders/{id}/refunds */
   "refunds.create": {
-    input: { path: { id: string }; body: { amountMinor: number; lines?: Array<{ orderItemId: string; quantity: number }>; reason: string; settlement?: "original" | "store_credit"; gateway?: string; manualSettlementConfirmed?: boolean }; idempotencyKey: string };
+    input: { path: { id: string }; body: { amountMinor: number; lines?: Array<{ orderItemId: string; quantity: number }>; goodwill?: boolean; reason: string; settlement?: "original" | "store_credit"; gateway?: string; manualSettlementConfirmed?: boolean }; idempotencyKey: string };
     data: { refund: StableSchemas["RefundResource"] };
   };
   /** GET /api/v1/admin/resources/orders/{id}/refunds */

@@ -2158,7 +2158,7 @@ export type StorefrontCheckoutQuote = {
         hours: string | null;
     } | null;
     /**
-     * Payment methods for the amount due. Exactly ["gift_card"] when gift cards cover the whole order; cash on delivery only when something is shipped, collected or performed, and only for a delivery to a country it serves (Bangladesh).
+     * Payment methods for the amount due. Exactly ["gift_card"] when gift cards cover the whole order, and ["none"] when it costs nothing: place it with that method and there is no payment to start; cash on delivery only when something is shipped, collected or performed, and only for a delivery to a country it serves (Bangladesh).
      */
     allowedPaymentMethods: Array<string>;
     /**
@@ -8762,6 +8762,11 @@ export type AdminOrderLine = {
     discountAmountMinor: number | null;
     taxableAmountMinor: number | null;
     taxAmountMinor: number;
+    refundedQuantity?: number;
+    /**
+     * Returned units no refund names yet.
+     */
+    returnOwedQuantity?: number;
     extras?: OrderLineExtras;
 };
 
@@ -8792,6 +8797,10 @@ export type OrderRefundAttempt = {
      */
     locksOrder?: boolean;
     reason?: string;
+    lines?: Array<{
+        orderItemId: string;
+        quantity: number;
+    }>;
     refundPaymentId?: string;
     sourcePaymentId?: string;
     sourceTransactionId?: string | null;
@@ -15054,7 +15063,7 @@ export type PostApiV1StorefrontAgentContextsByContextIdCheckoutSubmitData = {
         notes: string | null;
         shippingRateToken?: string | null;
         /**
-         * `cod`, a gateway id or an app provider's `<plugin id>:<provider id>` (online methods continue to secure payment), or `gift_card` only when the applied gift cards cover the whole order.
+         * `cod`, a gateway id or an app provider's `<plugin id>:<provider id>` (online methods continue to secure payment), `gift_card` only when the applied gift cards cover the whole order, or `none` only when it costs nothing: what the quote's `allowedPaymentMethods` says.
          */
         paymentMethod?: string;
         /**
@@ -16801,7 +16810,7 @@ export type GetApiV1CheckoutConfigResponses = {
                 id: string;
                 name: string;
                 flow: 'card' | 'hosted' | 'cod' | 'deferred';
-                paymentKind: 'cash_on_delivery' | 'invoice' | 'paid_to_store' | 'gift_card' | 'online';
+                paymentKind: 'cash_on_delivery' | 'invoice' | 'paid_to_store' | 'gift_card' | 'none' | 'online';
                 dueInDays?: number;
                 currencies: Array<string>;
                 countries?: Array<string>;
@@ -16820,7 +16829,7 @@ export type GetApiV1CheckoutConfigResponses = {
                 id: string;
                 name: string;
                 flow: 'card' | 'hosted' | 'cod' | 'deferred';
-                paymentKind: 'cash_on_delivery' | 'invoice' | 'paid_to_store' | 'gift_card' | 'online';
+                paymentKind: 'cash_on_delivery' | 'invoice' | 'paid_to_store' | 'gift_card' | 'none' | 'online';
                 dueInDays?: number;
                 countries?: Array<string>;
                 testMode?: boolean;
@@ -18978,6 +18987,14 @@ export type GetApiV1CustomerAuthOrdersByIdResponses = {
                 note: string | null;
                 shipmentAmount: number | null;
                 isFinalShipment: boolean;
+                /**
+                 * What this parcel carries when the order went out in parts; empty when it carries everything
+                 */
+                items: Array<{
+                    name: string | null;
+                    variantLabel: string | null;
+                    quantity: number;
+                }>;
                 statusLabel: string;
                 lastChecked: NullableTimestamp;
                 updatedAt: NullableTimestamp;
@@ -26865,6 +26882,14 @@ export type PostApiV1OrdersLookupStatusResponses = {
                          * http(s) courier tracking link
                          */
                         trackingUrl: string | null;
+                        /**
+                         * What this parcel carries when the order went out in parts; empty when it carries everything
+                         */
+                        items: Array<{
+                            name: string | null;
+                            variantLabel: string | null;
+                            quantity: number;
+                        }>;
                     }>;
                 };
                 codeOptions: Array<{
@@ -28096,6 +28121,14 @@ export type GetApiV1OrdersReceiptByIdResponses = {
                          * http(s) courier tracking link
                          */
                         trackingUrl: string | null;
+                        /**
+                         * What this parcel carries when the order went out in parts; empty when it carries everything
+                         */
+                        items: Array<{
+                            name: string | null;
+                            variantLabel: string | null;
+                            quantity: number;
+                        }>;
                     }>;
                 };
                 taxAmountMinor: number;
@@ -31435,7 +31468,7 @@ export type PostApiV1AdminResourcesOrdersByIdPaymentsData = {
          */
         via: 'bank_transfer' | 'cash' | 'cheque' | 'card_terminal' | 'mobile_wallet' | 'other';
         /**
-         * The bank, cheque or transfer reference.
+         * The transaction, bank or cheque reference, such as a bKash transaction id. One already recorded on another payment is refused with 409 `payment_reference_used` (`details.orderId`, `details.orderNumber`); capitals and spaces do not matter. Not checked for `cash` and `other`.
          */
         reference?: string | null;
         note?: string | null;
@@ -31443,6 +31476,10 @@ export type PostApiV1AdminResourcesOrdersByIdPaymentsData = {
          * The order's revision you read: `revision` in the order orders.get and every order write answer (the dashboard's order page calls it `version`). A change since is refused with 409 `order_revision_conflict` and nothing changes. Omit it to act on the order as it is.
          */
         expectedRevision?: number;
+        /**
+         * Record it although its reference is on another recorded payment: one transfer paid for both. Ask staff first.
+         */
+        allowReusedReference?: boolean;
         /**
          * Record it, for the amount given, even though the buyer has a payment page open for the order that could still be paid: the order's open payment pages are cancelled at their provider in the same write, whether or not one was open when you read the order. If the buyer still pays on one, that payment is applied to what the order then owes when it is exactly that; on an order already paid in full it is refunded automatically (a late payment, with a timeline line; the order shows it as received until the refund lands); any other amount is left on the order for staff to reconcile, never counted. Without it, an open page (one the buyer touched within the last 24 hours, or a provider still processing a payment on one), or a payment being set up or charged right now, refuses the payment with 409 `payment_in_progress` (`details.paymentAttemptId`, `details.status`); one being set up or charged is refused either way.
          */
@@ -35277,12 +35314,16 @@ export type PostApiV1AdminResourcesOrdersByIdRefundsData = {
          */
         amountMinor: number;
         /**
-         * Which order lines (and how many units of each) the refund is for; each at most its quantity less what earlier refunds named. They set no amount. Omit for an amount-only refund.
+         * Which order lines (and how many units of each) the refund is for; each at most its quantity less what earlier refunds named. They set no amount. They say what the refund's documents show, not what the order owes: money for units that have not come back settles no returned goods, any other refund does unless it is marked `goodwill`.
          */
         lines?: Array<{
             orderItemId: string;
             quantity: number;
         }>;
+        /**
+         * True for money given for no item (a late delivery): items that come back later are still owed in full. Without it, a refund settles what the order owes for returned goods, now or later. Not together with lines.
+         */
+        goodwill?: boolean;
         /**
          * Why, for the order timeline (staff read it).
          */
@@ -75993,6 +76034,10 @@ export type PostApiV1AdminOrdersByIdMarkDeliveredData = {
          * The order's revision you read: `revision` in the order orders.get and every order write answer (the dashboard's order page calls it `version`). A change since is refused with 409 `order_revision_conflict` and nothing changes. Omit it to act on the order as it is.
          */
         expectedRevision?: number;
+        /**
+         * False sends the customer no delivered message. Default true.
+         */
+        notifyCustomer?: boolean;
     };
     headers?: {
         /**
@@ -76739,7 +76784,7 @@ export type PostApiV1AdminOrdersByIdShipmentsByShipmentIdResolveUnknownResponse 
 export type PostApiV1AdminOrdersByIdRefundData = {
     body: {
         /**
-         * What goes back, in minor units of the order's currency; at most what was paid less what was refunded. Lines never set it. An amount naming no lines is on the store's price increment (whole taka in a BDT store) unless it is everything still paid.
+         * What goes back, in minor units of the order's currency; at most what was paid less what was refunded. Lines never set it. An amount naming no lines is on the store's price increment (whole taka in a BDT store) unless it is everything still paid, or exactly the order's refundDue.
          */
         amountMinor: number;
         reason?: string;
@@ -76761,12 +76806,16 @@ export type PostApiV1AdminOrdersByIdRefundData = {
          */
         requestKey?: string;
         /**
-         * Which order lines (and how many units of each) the refund is for; each at most its quantity less what earlier refunds named. They set no amount. Omit for an amount-only refund.
+         * Which order lines (and how many units of each) the refund is for; each at most its quantity less what earlier refunds named. They set no amount. They say what the refund's documents show, not what the order owes: money for units that have not come back settles no returned goods, any other refund does unless it is marked `goodwill`.
          */
         lines?: Array<{
             orderItemId: string;
             quantity: number;
         }>;
+        /**
+         * True for money given for no item (a late delivery): items that come back later are still owed in full. Without it, a refund settles what the order owes for returned goods, now or later. Not together with lines.
+         */
+        goodwill?: boolean;
     };
     headers?: {
         /**
@@ -77130,6 +77179,14 @@ export type GetApiV1AdminOrdersByIdInvoiceResponses = {
             orderVersion: number;
             refundedSinceIssue?: number;
             /**
+             * The order was cancelled or came back since; nothing unpaid on it is due
+             */
+            orderClosedAs?: 'cancelled' | 'returned';
+            /**
+             * The buyer's note on the order, for the packing slip
+             */
+            deliveryNote?: string;
+            /**
              * The language the buyer's copy prints in: the order's presence's, else the store's (as the buyer's emails speak it). A staff copy prints in the staff member's.
              */
             buyerLanguage: 'en' | 'bn';
@@ -77374,6 +77431,14 @@ export type PostApiV1AdminOrdersByIdInvoiceResponses = {
             renderVersion: 'invoice-v1';
             orderVersion: number;
             refundedSinceIssue?: number;
+            /**
+             * The order was cancelled or came back since; nothing unpaid on it is due
+             */
+            orderClosedAs?: 'cancelled' | 'returned';
+            /**
+             * The buyer's note on the order, for the packing slip
+             */
+            deliveryNote?: string;
             /**
              * The language the buyer's copy prints in: the order's presence's, else the store's (as the buyer's emails speak it). A staff copy prints in the staff member's.
              */
@@ -78639,7 +78704,7 @@ export type GetApiV1AdminOrdersResponses = {
                  */
                 channelSource: string | null;
                 /**
-                 * The sales channel the order sold from (MARKETS-DESIGN D6): sc_online_store, sc_agents, or a channel staff picked.
+                 * The sales channel the order sold from: sc_online_store, sc_agents, or a channel staff picked.
                  */
                 salesChannelId: string;
                 openRequestType: 'cancel_pre_shipment' | 'return' | 'refund' | null;
@@ -78652,7 +78717,7 @@ export type GetApiV1AdminOrdersResponses = {
                     deliveryAttempts: number;
                 } | null;
                 /**
-                 * Value of received returns not refunded yet.
+                 * Owed for returned goods: their value less the money that settled it.
                  */
                 refundDue: number;
                 refundedAmount: number;
@@ -78812,6 +78877,10 @@ export type PostApiV1AdminOrdersData = {
          */
         expectedTotalMinor?: number;
         abandonedCheckoutId?: string | null;
+        /**
+         * Send the customer the confirmed order (order_confirmed): what they bought, what is paid and what is due. Default false.
+         */
+        notifyCustomer?: boolean;
     };
     headers?: {
         /**
@@ -79186,7 +79255,7 @@ export type GetApiV1AdminOrdersPaymentRecoveryResponses = {
                  */
                 channelSource: string | null;
                 /**
-                 * The sales channel the order sold from (MARKETS-DESIGN D6): sc_online_store, sc_agents, or a channel staff picked.
+                 * The sales channel the order sold from: sc_online_store, sc_agents, or a channel staff picked.
                  */
                 salesChannelId: string;
                 openRequestType: 'cancel_pre_shipment' | 'return' | 'refund' | null;
@@ -79199,7 +79268,7 @@ export type GetApiV1AdminOrdersPaymentRecoveryResponses = {
                     deliveryAttempts: number;
                 } | null;
                 /**
-                 * Value of received returns not refunded yet.
+                 * Owed for returned goods: their value less the money that settled it.
                  */
                 refundDue: number;
                 refundedAmount: number;
@@ -80284,7 +80353,7 @@ export type GetApiV1AdminOrdersByIdTimelineResponses = {
         data: {
             events: Array<{
                 id: string;
-                kind: 'placed' | 'comment' | 'status_changed' | 'details_edited' | 'items_edited' | 'shipment_created' | 'cod_started' | 'cod_collected' | 'cod_failed' | 'cod_returned' | 'payment_recorded' | 'refund_recorded' | 'refund_kept' | 'return_created' | 'return_approved' | 'return_received' | 'parcel_returned' | 'request_submitted' | 'request_resolved' | 'archived' | 'unarchived' | 'invoice_issued' | 'fulfillment_location_changed' | 'prices_set' | 'pos_sale' | 'app_event' | 'stock_held' | 'late_payment' | 'payment_link' | 'payment_dispute' | 'delivery_message' | 'terms_accepted' | 'courier_report';
+                kind: 'placed' | 'comment' | 'status_changed' | 'details_edited' | 'items_edited' | 'shipment_created' | 'cod_started' | 'cod_collected' | 'cod_failed' | 'cod_returned' | 'payment_recorded' | 'payment_shared' | 'refund_recorded' | 'refund_kept' | 'return_created' | 'return_approved' | 'return_received' | 'parcel_returned' | 'request_submitted' | 'request_resolved' | 'archived' | 'unarchived' | 'invoice_issued' | 'fulfillment_location_changed' | 'prices_set' | 'pos_sale' | 'app_event' | 'stock_held' | 'late_payment' | 'payment_link' | 'payment_dispute' | 'delivery_message' | 'terms_accepted' | 'courier_report';
                 /**
                  * The line's words. On `request_submitted` they are the buyer's own: an app without `read_conversations` gets null, here and in `data.reason`.
                  */
@@ -80371,7 +80440,7 @@ export type PostApiV1AdminOrdersByIdTimelineResponses = {
         success: true;
         data: {
             id: string;
-            kind: 'placed' | 'comment' | 'status_changed' | 'details_edited' | 'items_edited' | 'shipment_created' | 'cod_started' | 'cod_collected' | 'cod_failed' | 'cod_returned' | 'payment_recorded' | 'refund_recorded' | 'refund_kept' | 'return_created' | 'return_approved' | 'return_received' | 'parcel_returned' | 'request_submitted' | 'request_resolved' | 'archived' | 'unarchived' | 'invoice_issued' | 'fulfillment_location_changed' | 'prices_set' | 'pos_sale' | 'app_event' | 'stock_held' | 'late_payment' | 'payment_link' | 'payment_dispute' | 'delivery_message' | 'terms_accepted' | 'courier_report';
+            kind: 'placed' | 'comment' | 'status_changed' | 'details_edited' | 'items_edited' | 'shipment_created' | 'cod_started' | 'cod_collected' | 'cod_failed' | 'cod_returned' | 'payment_recorded' | 'payment_shared' | 'refund_recorded' | 'refund_kept' | 'return_created' | 'return_approved' | 'return_received' | 'parcel_returned' | 'request_submitted' | 'request_resolved' | 'archived' | 'unarchived' | 'invoice_issued' | 'fulfillment_location_changed' | 'prices_set' | 'pos_sale' | 'app_event' | 'stock_held' | 'late_payment' | 'payment_link' | 'payment_dispute' | 'delivery_message' | 'terms_accepted' | 'courier_report';
             /**
              * The line's words. On `request_submitted` they are the buyer's own: an app without `read_conversations` gets null, here and in `data.reason`.
              */
@@ -80544,7 +80613,7 @@ export type GetApiV1AdminOrdersByIdResponses = {
             currencyCode: string;
             currencyDecimalPlaces: number;
             /**
-             * The order was placed to be paid in cash at the door, or by a payment plan: a courier may have been told to collect its balance.
+             * Placed to be paid at the door or by a plan: a courier may have been told to collect its balance.
              */
             cashAtDoor?: boolean;
             paymentTerms: {
@@ -80557,6 +80626,7 @@ export type GetApiV1AdminOrdersByIdResponses = {
                 reason: 'location_short' | 'stock_changed' | 'refused';
                 skus: Array<string>;
             } | null;
+            latestEventId?: string | null;
             moneyChain?: {
                 shopCurrencyCode: string;
                 /**
@@ -80760,7 +80830,7 @@ export type GetApiV1AdminOrdersByIdResponses = {
              */
             channelSource: string | null;
             /**
-             * The sales channel the order sold from (MARKETS-DESIGN D6): sc_online_store, sc_agents, or a channel staff picked.
+             * The sales channel the order sold from: sc_online_store, sc_agents, or a channel staff picked.
              */
             salesChannelId: string;
             openRequestType: 'cancel_pre_shipment' | 'return' | 'refund' | null;
@@ -80773,7 +80843,7 @@ export type GetApiV1AdminOrdersByIdResponses = {
                 deliveryAttempts: number;
             } | null;
             /**
-             * Value of received returns not refunded yet.
+             * Owed for returned goods: their value less the money that settled it.
              */
             refundDue: number;
             refundedAmount: number;
@@ -80796,7 +80866,7 @@ export type GetApiV1AdminOrdersByIdResponses = {
             pickupReadyAt: NullableTimestamp;
             actions: OrderAdminActions;
             /**
-             * The delivery the received returns' items were charged (their shipping profile's share), suggested with refundDue for the refund; 0 without received returns.
+             * Delivery suggested with refundDue: the returned items' share of what was charged.
              */
             returnDeliveryShare?: number;
             editReadiness: {
@@ -81164,6 +81234,11 @@ export type GetApiV1AdminOrdersByIdItemsResponses = {
             discountAmountMinor: number | null;
             taxableAmountMinor: number | null;
             taxAmountMinor: number;
+            refundedQuantity?: number;
+            /**
+             * Returned units no refund names yet.
+             */
+            returnOwedQuantity?: number;
             /**
              * The order's currency: the line's amounts are in it.
              */
