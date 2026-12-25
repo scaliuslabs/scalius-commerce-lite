@@ -622,8 +622,8 @@ export const BUYER_ORDER_READ_BUDGETS = {
  * links) for the store's online methods, since a placed cash order may be paid online too.
  */
 export const BUYER_ORDER_KIT_APP_READ_BUDGETS = {
-  receiptKitApp: { d1Calls: 29, d1Statements: 32 },
+  receiptKitApp: { d1Calls: 23, d1Statements: 26 },
   receiptKitAppPoll: { d1Calls: 21, d1Statements: 24 },
   receiptKitAppRetryPoll: { d1Calls: 23, d1Statements: 26 },
-  accountKitApp: { d1Calls: 23, d1Statements: 31 },
+  accountKitApp: { d1Calls: 19, d1Statements: 27 },
 } as const;
