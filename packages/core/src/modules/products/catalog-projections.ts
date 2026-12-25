@@ -576,17 +576,6 @@ export interface CatalogProjectionRebuildResult {
 }
 
 /**
- * Whether the stored counts above zero differ from the `expected` ones: an expected row is missing or
- * counts otherwise, or the store holds more rows. (Turso runs no EXCEPT inside EXISTS.)
- */
-function countsDiffer(expected: string, stored: string, keys: readonly string[]): SQL {
-    return sql.raw(`(EXISTS (
-        SELECT 1 FROM ${expected} AS wanted LEFT JOIN ${stored} AS kept ON ${keys.map((key) => `kept.${key} = wanted.${key}`).join(" AND ")}
-        WHERE kept.product_count IS NOT wanted.product_count
-    ) OR (SELECT count(*) FROM ${expected}) <> (SELECT count(*) FROM ${stored} WHERE product_count > 0))`);
-}
-
-/**
  * Recomputes both projections for the next `limit` products after
  * `afterProductId` (id order), in sequential batches of 90, up to and
  * including `untilProductId` when given. Returns the cursor for the next
@@ -623,7 +612,13 @@ export async function rebuildCatalogProjections(
             // Drifted counts change public facets: advance `store` once.
             advanceCacheDeps(db, ["store"], {
                 with: sql`expected AS MATERIALIZED (${counts.getSQL()})`,
-                when: countsDiffer("expected", "product_facet_public_counts", ["facet_kind", "facet_key", "value_key"]),
+                when: sql`EXISTS (
+                    SELECT * FROM expected EXCEPT
+                    SELECT facet_kind, facet_key, value_key, product_count FROM product_facet_public_counts WHERE product_count > 0
+                ) OR EXISTS (
+                    SELECT facet_kind, facet_key, value_key, product_count FROM product_facet_public_counts WHERE product_count > 0
+                    EXCEPT SELECT * FROM expected
+                )`,
             }),
             db.delete(productFacetPublicCounts),
             db.insert(productFacetPublicCounts).select(counts),
@@ -631,7 +626,13 @@ export async function rebuildCatalogProjections(
             advanceCacheDeps(db, ["store"], {
                 with: sql`expected_scope AS MATERIALIZED (${sql.raw(facetScopeCountsSelect)})`,
                 // The counts alone: a kept sample is any product of the scope with the value.
-                when: countsDiffer("expected_scope", "product_facet_scope_counts", ["scope_kind", "scope_id", "facet_kind", "facet_key", "value_key"]),
+                when: sql`EXISTS (
+                    SELECT scope_kind, scope_id, facet_kind, facet_key, value_key, product_count FROM expected_scope EXCEPT
+                    SELECT scope_kind, scope_id, facet_kind, facet_key, value_key, product_count FROM product_facet_scope_counts WHERE product_count > 0
+                ) OR EXISTS (
+                    SELECT scope_kind, scope_id, facet_kind, facet_key, value_key, product_count FROM product_facet_scope_counts WHERE product_count > 0
+                    EXCEPT SELECT scope_kind, scope_id, facet_kind, facet_key, value_key, product_count FROM expected_scope
+                )`,
             }),
             db.delete(productFacetScopeCounts),
             db.insert(productFacetScopeCounts).select(sql.raw(facetScopeCountsSelect) as never),
