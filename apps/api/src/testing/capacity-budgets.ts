@@ -609,10 +609,11 @@ export const BUYER_ORDER_READ_BUDGETS = {
  * the status poll (`paymentRecovery=omit`, or `include` when the page asks about a retry) runs one.
  * The account order reads its lines' delivery messages (2026-11-24, wave 3 k2): one statement,
  * two when the order has one (its lines, for a split kit item's shared message).
+ * Both orders read the buyer's reviews as two indexed statements of one batch (2026-12-25): +1 statement, no call.
  */
 export const BUYER_ORDER_KIT_APP_READ_BUDGETS = {
-  receiptKitApp: { d1Calls: 27, d1Statements: 29 },
-  receiptKitAppPoll: { d1Calls: 21, d1Statements: 23 },
-  receiptKitAppRetryPoll: { d1Calls: 21, d1Statements: 23 },
-  accountKitApp: { d1Calls: 21, d1Statements: 28 },
+  receiptKitApp: { d1Calls: 27, d1Statements: 30 },
+  receiptKitAppPoll: { d1Calls: 21, d1Statements: 24 },
+  receiptKitAppRetryPoll: { d1Calls: 21, d1Statements: 24 },
+  accountKitApp: { d1Calls: 21, d1Statements: 29 },
 } as const;
