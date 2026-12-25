@@ -5426,7 +5426,7 @@ export type BulkRun = {
     status: 'preview' | 'running' | 'done' | 'failed';
     dryRun: boolean;
     /**
-     * Items the selection held when the run started.
+     * Items the request named, or its filter matched, when the run started.
      */
     total: number;
     processed: number;
@@ -5452,7 +5452,7 @@ export type BulkRun = {
     failures: Array<{
         id: string;
         /**
-         * price_changed, price_not_positive, stock_version_conflict, below_reserved, not_found, retired, digital_stock, not_physical, product_revision_conflict or needs_price: a stale read has the name the single writes answer with.
+         * not_found (an id no SKU, product or customer has), price_changed, price_not_positive, stock_version_conflict, below_reserved, retired, digital_stock, not_physical, product_revision_conflict or needs_price: a stale read has the name the single writes answer with.
          */
         code: string;
     }>;
@@ -5772,6 +5772,94 @@ export type CustomerSegmentRules = {
         field: 'orders_count';
         min?: number;
         max?: number;
+    } | {
+        field: 'last_order_date';
+        filter: {
+            op: 'within_last';
+            days: number;
+        } | {
+            op: 'not_within_last';
+            days: number;
+        } | {
+            op: 'on_or_after';
+            date: string;
+        } | {
+            op: 'before';
+            date: string;
+        };
+    } | {
+        field: 'first_order_date';
+        filter: {
+            op: 'within_last';
+            days: number;
+        } | {
+            op: 'not_within_last';
+            days: number;
+        } | {
+            op: 'on_or_after';
+            date: string;
+        } | {
+            op: 'before';
+            date: string;
+        };
+    } | {
+        field: 'customer_since';
+        filter: {
+            op: 'within_last';
+            days: number;
+        } | {
+            op: 'not_within_last';
+            days: number;
+        } | {
+            op: 'on_or_after';
+            date: string;
+        } | {
+            op: 'before';
+            date: string;
+        };
+    } | {
+        field: 'city';
+        op: 'in' | 'not_in';
+        ids: Array<string>;
+    } | {
+        field: 'zone';
+        op: 'in' | 'not_in';
+        ids: Array<string>;
+    } | {
+        field: 'tags';
+        op: 'has_any' | 'has_all' | 'has_none';
+        tags: Array<string>;
+    } | {
+        field: 'marketing_consent';
+        channel: 'email' | 'sms' | 'whatsapp' | 'push';
+        status: 'subscribed' | 'pending' | 'unsubscribed' | 'not_subscribed';
+    } | {
+        field: 'customer_type';
+        types: Array<'account' | 'guest' | 'merchant'>;
+    } | {
+        field: 'custom_field';
+        definitionId: string;
+        op: 'equals' | 'is_set' | 'is_not_set';
+        value?: string;
+    }>;
+};
+
+export type CustomerSegmentRulesEdit = {
+    match?: 'all' | 'any';
+    conditions: Array<{
+        field: 'amount_spent';
+        /**
+         * Integer minor units (100 = 1.00 in a two-decimal currency) of the store currency.
+         */
+        minMinor?: number | null;
+        /**
+         * Integer minor units (100 = 1.00 in a two-decimal currency) of the store currency.
+         */
+        maxMinor?: number | null;
+    } | {
+        field: 'orders_count';
+        min?: number | null;
+        max?: number | null;
     } | {
         field: 'last_order_date';
         filter: {
@@ -6898,6 +6986,89 @@ export type CustomerSegmentDefinition = {
         field: 'orders_count';
         min?: number;
         max?: number;
+    } | {
+        field: 'last_order_date';
+        filter: {
+            op: 'within_last';
+            days: number;
+        } | {
+            op: 'not_within_last';
+            days: number;
+        } | {
+            op: 'on_or_after';
+            date: string;
+        } | {
+            op: 'before';
+            date: string;
+        };
+    } | {
+        field: 'first_order_date';
+        filter: {
+            op: 'within_last';
+            days: number;
+        } | {
+            op: 'not_within_last';
+            days: number;
+        } | {
+            op: 'on_or_after';
+            date: string;
+        } | {
+            op: 'before';
+            date: string;
+        };
+    } | {
+        field: 'customer_since';
+        filter: {
+            op: 'within_last';
+            days: number;
+        } | {
+            op: 'not_within_last';
+            days: number;
+        } | {
+            op: 'on_or_after';
+            date: string;
+        } | {
+            op: 'before';
+            date: string;
+        };
+    } | {
+        field: 'city';
+        op: 'in' | 'not_in';
+        ids: Array<string>;
+    } | {
+        field: 'zone';
+        op: 'in' | 'not_in';
+        ids: Array<string>;
+    } | {
+        field: 'tags';
+        op: 'has_any' | 'has_all' | 'has_none';
+        tags: Array<string>;
+    } | {
+        field: 'marketing_consent';
+        channel: 'email' | 'sms' | 'whatsapp' | 'push';
+        status: 'subscribed' | 'pending' | 'unsubscribed' | 'not_subscribed';
+    } | {
+        field: 'customer_type';
+        types: Array<'account' | 'guest' | 'merchant'>;
+    } | {
+        field: 'custom_field';
+        definitionId: string;
+        op: 'equals' | 'is_set' | 'is_not_set';
+        value?: string;
+    }>;
+};
+
+export type CustomerSegmentDefinitionEdit = {
+    version?: 1;
+    match?: 'all' | 'any';
+    conditions: Array<{
+        field: 'amount_spent';
+        min?: number | null;
+        max?: number | null;
+    } | {
+        field: 'orders_count';
+        min?: number | null;
+        max?: number | null;
     } | {
         field: 'last_order_date';
         filter: {
@@ -32994,7 +33165,7 @@ export type PutApiV1AdminResourcesPriceListsByIdPricesData = {
                  */
                 compareAtMinor?: number | null;
                 /**
-                 * 1 is the list's price; a larger value is a quantity break from that many units.
+                 * 1 (the default) is the list's price; a larger value is a quantity break from that many units. A SKU that has quantity breaks needs it said.
                  */
                 minQuantity?: number;
             }>;
@@ -33078,10 +33249,21 @@ export type PutApiV1AdminResourcesPriceListsByIdPricesResponse = PutApiV1AdminRe
 export type PostApiV1AdminResourcesVariantsBulkSetPricesData = {
     body: {
         /**
-         * SKUs by id (send this or filter).
+         * SKUs by id or code (send this or filter).
          */
         variants?: Array<{
-            id: string;
+            /**
+             * The SKU's id (send this or sku).
+             */
+            id?: string;
+            /**
+             * The SKU code, as a price list names it (send this or id).
+             */
+            sku?: string;
+            /**
+             * This SKU's own new price, with change.mode each. Integer minor units (100 = 1.00 in a two-decimal currency) of the store currency.
+             */
+            amountMinor?: number;
             /**
              * The price you read; a SKU whose price changed since is left alone (a failure). Integer minor units (100 = 1.00 in a two-decimal currency) of the store currency.
              */
@@ -33120,6 +33302,8 @@ export type PostApiV1AdminResourcesVariantsBulkSetPricesData = {
              * Integer minor units (100 = 1.00 in a two-decimal currency) of the store currency.
              */
             amountMinor: number;
+        } | {
+            mode: 'each';
         };
         /**
          * true checks and previews everything (before/after for the first 50 items, totals) and writes nothing.
@@ -36963,7 +37147,7 @@ export type PatchApiV1AdminResourcesCustomerSegmentsByIdData = {
          * At most 300 characters after trimming; empty or null clears it.
          */
         description?: string | null;
-        definition?: CustomerSegmentRules;
+        definition?: CustomerSegmentRulesEdit;
         /**
          * The segment's `revision` you read.
          */
@@ -37717,7 +37901,7 @@ export type PostApiV1AdminResourcesShippingZonesData = {
          */
         name: string;
         /**
-         * Every country, admin area and postal prefix the zone serves; a region belongs to one zone. The regions `shipping_zones.get` reads can be sent back as they are.
+         * Every country, admin area and postal prefix the zone serves; a region belongs to one zone. A country the zone serves in part is served whole only with `scope: country` (or a null part). The regions `shipping_zones.get` reads can be sent back as they are.
          */
         regions?: Array<{
             /**
@@ -37988,7 +38172,7 @@ export type PatchApiV1AdminResourcesShippingZonesByIdData = {
         expectedRevision: number;
         name?: string;
         /**
-         * Every country, admin area and postal prefix the zone serves; a region belongs to one zone. The regions `shipping_zones.get` reads can be sent back as they are.
+         * Every country, admin area and postal prefix the zone serves; a region belongs to one zone. A country the zone serves in part is served whole only with `scope: country` (or a null part). The regions `shipping_zones.get` reads can be sent back as they are.
          */
         regions?: Array<{
             /**
@@ -38632,7 +38816,7 @@ export type PostApiV1AdminResourcesShippingProfilesData = {
         freeShipping?: boolean;
         defaultWeightGrams?: number | null;
         /**
-         * The profile's whole rate list; several rates on one option make bands (by weight or subtotal).
+         * The profile's whole rate list; several rates on one option make bands (by weight or subtotal). In an update a bound (`minWeightGrams`, `freeOverMinor`...) a rate of the option had is sent, or null to take it off.
          */
         rates?: Array<{
             /**
@@ -38857,7 +39041,7 @@ export type PatchApiV1AdminResourcesShippingProfilesByIdData = {
         name?: string;
         defaultWeightGrams?: number | null;
         /**
-         * The profile's whole rate list; several rates on one option make bands (by weight or subtotal).
+         * The profile's whole rate list; several rates on one option make bands (by weight or subtotal). In an update a bound (`minWeightGrams`, `freeOverMinor`...) a rate of the option had is sent, or null to take it off.
          */
         rates?: Array<{
             /**
@@ -44038,7 +44222,7 @@ export type PutApiV1AdminPriceListsByIdPricesData = {
                  */
                 compareAt?: number | null;
                 /**
-                 * 1 is the list's price; a larger value is a quantity break from that many units.
+                 * 1 (the default) is the list's price; a larger value is a quantity break from that many units. A SKU that has quantity breaks needs it said.
                  */
                 minQuantity?: number;
             }>;
@@ -46614,7 +46798,7 @@ export type PutApiV1AdminCustomersSegmentsBySegmentIdData = {
     body: {
         name?: string;
         description?: string | null;
-        definition?: CustomerSegmentDefinition;
+        definition?: CustomerSegmentDefinitionEdit;
         expectedRevision: number;
     };
     path: {
@@ -49813,10 +49997,13 @@ export type PostApiV1AdminDiscountsData = {
              * Saved upper-case.
              */
             code: string;
+            /**
+             * Whether buyers can use it. Left out: on for a new code; one the discount has keeps its own.
+             */
             isActive?: boolean;
         }>;
         /**
-         * Minimums the order must reach; [] for none.
+         * Minimums the order must reach; [] for none. In an update the list replaces the stored one: a limit left out of an entry is refused, null takes it off.
          */
         conditions?: Array<{
             kind: 'minimum_merchandise_subtotal';
@@ -49829,8 +50016,8 @@ export type PostApiV1AdminDiscountsData = {
                  * ISO 4217, the store currency.
                  */
                 currency: string;
-                productIds?: Array<string>;
-                collectionIds?: Array<string>;
+                productIds?: Array<string> | null;
+                collectionIds?: Array<string> | null;
                 /**
                  * The minimum for the discount's bundled free shipping, after its savings.
                  */
@@ -49840,12 +50027,12 @@ export type PostApiV1AdminDiscountsData = {
             kind: 'minimum_item_quantity';
             config: {
                 quantity: number;
-                productIds?: Array<string>;
-                collectionIds?: Array<string>;
+                productIds?: Array<string> | null;
+                collectionIds?: Array<string> | null;
             };
         }>;
         /**
-         * One value; a product or order value may add free shipping as a second effect. A product value (`target: line`) names its `productIds` or `collectionIds`; one for everything in the order is `target: order`.
+         * One value; a product or order value may add free shipping as a second effect. A product value (`target: line`) names its `productIds` or `collectionIds`; one for everything in the order is `target: order`. In an update the list replaces the stored one: a limit left out of an entry (`buy`, `maxRateMinor`...) is refused, null takes it off.
          */
         effects: Array<{
             target: 'line' | 'order' | 'shipping';
@@ -49853,8 +50040,8 @@ export type PostApiV1AdminDiscountsData = {
             kind: 'percentage_off';
             config: {
                 basisPoints: number;
-                productIds?: Array<string>;
-                collectionIds?: Array<string>;
+                productIds?: Array<string> | null;
+                collectionIds?: Array<string> | null;
                 /**
                  * Buy X get Y: what the customer buys, a quantity or an amount (with its currency).
                  */
@@ -49868,11 +50055,11 @@ export type PostApiV1AdminDiscountsData = {
                      * ISO 4217, the store currency.
                      */
                     currency?: string;
-                    productIds?: Array<string>;
-                    collectionIds?: Array<string>;
-                };
-                getQuantity?: number;
-                maxUsesPerOrder?: number;
+                    productIds?: Array<string> | null;
+                    collectionIds?: Array<string> | null;
+                } | null;
+                getQuantity?: number | null;
+                maxUsesPerOrder?: number | null;
             };
         } | {
             target: 'line' | 'order' | 'shipping';
@@ -49887,8 +50074,8 @@ export type PostApiV1AdminDiscountsData = {
                  * ISO 4217, the store currency.
                  */
                 currency: string;
-                productIds?: Array<string>;
-                collectionIds?: Array<string>;
+                productIds?: Array<string> | null;
+                collectionIds?: Array<string> | null;
                 eachItem?: boolean;
             };
         } | {
@@ -49897,13 +50084,13 @@ export type PostApiV1AdminDiscountsData = {
             allocation: 'once';
             config: {
                 /**
-                 * Integer minor units (100 = 1.00 in a two-decimal currency) of the named currency.
+                 * The dearest rate it makes free. Integer minor units (100 = 1.00 in a two-decimal currency) of the named currency.
                  */
-                maxRateMinor?: number;
+                maxRateMinor?: number | null;
                 /**
                  * Shipping profiles (ids) whose share of the delivery charge stays charged: free shipping covers every other profile's.
                  */
-                excludedProfileIds?: Array<string>;
+                excludedProfileIds?: Array<string> | null;
             };
         }>;
         /**
@@ -50151,10 +50338,13 @@ export type PutApiV1AdminDiscountsByIdData = {
              * Saved upper-case.
              */
             code: string;
+            /**
+             * Whether buyers can use it. Left out: on for a new code; one the discount has keeps its own.
+             */
             isActive?: boolean;
         }>;
         /**
-         * Minimums the order must reach; [] for none.
+         * Minimums the order must reach; [] for none. In an update the list replaces the stored one: a limit left out of an entry is refused, null takes it off.
          */
         conditions?: Array<{
             kind: 'minimum_merchandise_subtotal';
@@ -50167,8 +50357,8 @@ export type PutApiV1AdminDiscountsByIdData = {
                  * ISO 4217, the store currency.
                  */
                 currency: string;
-                productIds?: Array<string>;
-                collectionIds?: Array<string>;
+                productIds?: Array<string> | null;
+                collectionIds?: Array<string> | null;
                 /**
                  * The minimum for the discount's bundled free shipping, after its savings.
                  */
@@ -50178,12 +50368,12 @@ export type PutApiV1AdminDiscountsByIdData = {
             kind: 'minimum_item_quantity';
             config: {
                 quantity: number;
-                productIds?: Array<string>;
-                collectionIds?: Array<string>;
+                productIds?: Array<string> | null;
+                collectionIds?: Array<string> | null;
             };
         }>;
         /**
-         * One value; a product or order value may add free shipping as a second effect. A product value (`target: line`) names its `productIds` or `collectionIds`; one for everything in the order is `target: order`.
+         * One value; a product or order value may add free shipping as a second effect. A product value (`target: line`) names its `productIds` or `collectionIds`; one for everything in the order is `target: order`. In an update the list replaces the stored one: a limit left out of an entry (`buy`, `maxRateMinor`...) is refused, null takes it off.
          */
         effects?: Array<{
             target: 'line' | 'order' | 'shipping';
@@ -50191,8 +50381,8 @@ export type PutApiV1AdminDiscountsByIdData = {
             kind: 'percentage_off';
             config: {
                 basisPoints: number;
-                productIds?: Array<string>;
-                collectionIds?: Array<string>;
+                productIds?: Array<string> | null;
+                collectionIds?: Array<string> | null;
                 /**
                  * Buy X get Y: what the customer buys, a quantity or an amount (with its currency).
                  */
@@ -50206,11 +50396,11 @@ export type PutApiV1AdminDiscountsByIdData = {
                      * ISO 4217, the store currency.
                      */
                     currency?: string;
-                    productIds?: Array<string>;
-                    collectionIds?: Array<string>;
-                };
-                getQuantity?: number;
-                maxUsesPerOrder?: number;
+                    productIds?: Array<string> | null;
+                    collectionIds?: Array<string> | null;
+                } | null;
+                getQuantity?: number | null;
+                maxUsesPerOrder?: number | null;
             };
         } | {
             target: 'line' | 'order' | 'shipping';
@@ -50225,8 +50415,8 @@ export type PutApiV1AdminDiscountsByIdData = {
                  * ISO 4217, the store currency.
                  */
                 currency: string;
-                productIds?: Array<string>;
-                collectionIds?: Array<string>;
+                productIds?: Array<string> | null;
+                collectionIds?: Array<string> | null;
                 eachItem?: boolean;
             };
         } | {
@@ -50235,13 +50425,13 @@ export type PutApiV1AdminDiscountsByIdData = {
             allocation: 'once';
             config: {
                 /**
-                 * Integer minor units (100 = 1.00 in a two-decimal currency) of the named currency.
+                 * The dearest rate it makes free. Integer minor units (100 = 1.00 in a two-decimal currency) of the named currency.
                  */
-                maxRateMinor?: number;
+                maxRateMinor?: number | null;
                 /**
                  * Shipping profiles (ids) whose share of the delivery charge stays charged: free shipping covers every other profile's.
                  */
-                excludedProfileIds?: Array<string>;
+                excludedProfileIds?: Array<string> | null;
             };
         }>;
         /**
@@ -68567,6 +68757,61 @@ export type PostApiV1AdminSettingsStripeResponses = {
 
 export type PostApiV1AdminSettingsStripeResponse = PostApiV1AdminSettingsStripeResponses[keyof PostApiV1AdminSettingsStripeResponses];
 
+export type PostApiV1AdminSettingsStripeTestData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/v1/admin/settings/stripe/test';
+};
+
+export type PostApiV1AdminSettingsStripeTestErrors = {
+    /**
+     * Validation error
+     */
+    400: ErrorResponse;
+    /**
+     * Unauthorized
+     */
+    401: ErrorResponse;
+    /**
+     * Forbidden
+     */
+    403: ErrorResponse;
+    /**
+     * Not found
+     */
+    404: ErrorResponse;
+    /**
+     * Rate limit exceeded
+     */
+    429: ErrorResponse;
+    /**
+     * Server error
+     */
+    500: ErrorResponse;
+};
+
+export type PostApiV1AdminSettingsStripeTestError = PostApiV1AdminSettingsStripeTestErrors[keyof PostApiV1AdminSettingsStripeTestErrors];
+
+export type PostApiV1AdminSettingsStripeTestResponses = {
+    /**
+     * What Stripe answered
+     */
+    200: {
+        success: true;
+        data: {
+            success: boolean;
+            /**
+             * test: no real money moves. null while the keys are missing or do not belong together.
+             */
+            mode: 'test' | 'live' | null;
+            message: string;
+        };
+    };
+};
+
+export type PostApiV1AdminSettingsStripeTestResponse = PostApiV1AdminSettingsStripeTestResponses[keyof PostApiV1AdminSettingsStripeTestResponses];
+
 export type GetApiV1AdminSettingsCheckoutReadinessData = {
     body?: never;
     path?: never;
@@ -70512,11 +70757,11 @@ export type PostApiV1AdminSettingsShippingMethodsData = {
         regions?: Array<{
             countryCode: string;
             /**
-             * One admin area (state, province, division) of the country: its address rules' code or name. Omit for the whole country.
+             * One admin area (state, province, division) of the country: its address rules' code or name. Null for the whole country.
              */
             adminArea?: string | null;
             /**
-             * Postal codes that start with these letters and digits (spaces and dashes are ignored, at most 10). Omit for the whole country.
+             * Postal codes that start with these letters and digits (spaces and dashes are ignored, at most 10). Null for the whole country.
              */
             postalPrefix?: string | null;
         }>;
@@ -70524,6 +70769,9 @@ export type PostApiV1AdminSettingsShippingMethodsData = {
          * Bangladesh delivery areas (cities, thanas, areas). Omit to keep an existing zone's; [] removes them. A place belongs to one zone.
          */
         locationIds?: Array<string>;
+        /**
+         * The whole rate list: an entry with `id` keeps that rate and the fields it leaves out, one without is new, and a rate left out is removed.
+         */
         rates: Array<{
             id?: string | null;
             name: string;
@@ -70535,6 +70783,9 @@ export type PostApiV1AdminSettingsShippingMethodsData = {
              * Decimal major units (12.50 means 12.50, not minor units) of the store currency.
              */
             freeOver?: number | null;
+            /**
+             * `flat` or a courier app's rate provider. A new rate without it is flat; a kept one keeps its own.
+             */
             rateSource?: string;
             rateService?: string | null;
             /**
@@ -70614,6 +70865,9 @@ export type PostApiV1AdminSettingsShippingMethodsResponse = PostApiV1AdminSettin
 
 export type PutApiV1AdminSettingsShippingMethodsPickupData = {
     body: {
+        /**
+         * The whole rate list: an entry with `id` keeps that rate and the fields it leaves out, one without is new, and a rate left out is removed.
+         */
         rates: Array<{
             id?: string | null;
             name: string;
@@ -70625,6 +70879,9 @@ export type PutApiV1AdminSettingsShippingMethodsPickupData = {
              * Decimal major units (12.50 means 12.50, not minor units) of the store currency.
              */
             freeOver?: number | null;
+            /**
+             * `flat` or a courier app's rate provider. A new rate without it is flat; a kept one keeps its own.
+             */
             rateSource?: string;
             rateService?: string | null;
             /**
@@ -70851,11 +71108,11 @@ export type PutApiV1AdminSettingsShippingMethodsByIdData = {
         regions?: Array<{
             countryCode: string;
             /**
-             * One admin area (state, province, division) of the country: its address rules' code or name. Omit for the whole country.
+             * One admin area (state, province, division) of the country: its address rules' code or name. Null for the whole country.
              */
             adminArea?: string | null;
             /**
-             * Postal codes that start with these letters and digits (spaces and dashes are ignored, at most 10). Omit for the whole country.
+             * Postal codes that start with these letters and digits (spaces and dashes are ignored, at most 10). Null for the whole country.
              */
             postalPrefix?: string | null;
         }>;
@@ -70863,6 +71120,9 @@ export type PutApiV1AdminSettingsShippingMethodsByIdData = {
          * Bangladesh delivery areas (cities, thanas, areas). Omit to keep an existing zone's; [] removes them. A place belongs to one zone.
          */
         locationIds?: Array<string>;
+        /**
+         * The whole rate list: an entry with `id` keeps that rate and the fields it leaves out, one without is new, and a rate left out is removed.
+         */
         rates: Array<{
             id?: string | null;
             name: string;
@@ -70874,6 +71134,9 @@ export type PutApiV1AdminSettingsShippingMethodsByIdData = {
              * Decimal major units (12.50 means 12.50, not minor units) of the store currency.
              */
             freeOver?: number | null;
+            /**
+             * `flat` or a courier app's rate provider. A new rate without it is flat; a kept one keeps its own.
+             */
             rateSource?: string;
             rateService?: string | null;
             /**
