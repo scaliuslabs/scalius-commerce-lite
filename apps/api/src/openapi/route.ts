@@ -8,6 +8,7 @@ import { createRoute as createOpenApiRoute, type RouteConfig } from "@hono/zod-o
 import type { RoutePermission } from "@scalius/core/auth/rbac/route-permissions/shared";
 import type { PermissionName } from "@scalius/core/auth/rbac/types";
 import { conflictResponse, errorResponses, serviceUnavailableResponse } from "../schemas/responses";
+import { refuseNulCharacters } from "../utils/nul-characters";
 import type { OperationRegistryEntry } from "./operation-registry/entry";
 
 /** The refusals a route can name by status alone; one with its own body or description goes in `responses`. */
@@ -45,7 +46,8 @@ export function createRoute<P extends string, R extends Omit<RouteConfig, "path"
   { errors = [], onlyErrors, ...config }: R,
 ): R & { getRoutingPath(): string } {
   const refusals = Object.fromEntries((onlyErrors ?? [...COMMON, ...errors]).map((status) => [status, REFUSALS[status]]));
-  return createOpenApiRoute({ ...config, responses: { ...refusals, ...config.responses } } as unknown as R);
+  const own = config.middleware === undefined ? [] : Array.isArray(config.middleware) ? config.middleware : [config.middleware];
+  return createOpenApiRoute({ ...config, middleware: [refuseNulCharacters, ...own], responses: { ...refusals, ...config.responses } } as unknown as R);
 }
 
 /** Takes the policy fields off a generated OpenAPI operation, which spreads every field of its route's config. */
