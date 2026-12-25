@@ -31,6 +31,7 @@ export type { AdminPrincipalExistsDb, ClaimedAdminSetup } from "./admin-setup";
 export {
   AUTH_PASSWORD_MAX_LENGTH,
   AUTH_PASSWORD_MIN_LENGTH,
+  assertNewPassword,
   completeAdminSetupClaimWithCredentialIdentity,
   createInvitedAdminCredentialAccount,
   isCredentialIdentityConflictError,

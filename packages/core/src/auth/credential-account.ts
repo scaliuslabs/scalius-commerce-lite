@@ -15,14 +15,15 @@ import {
   userRoles,
 } from "@scalius/database/schema";
 
-import { ConflictError, ValidationError } from "../errors";
+import { AppError, ConflictError, ValidationError } from "../errors";
+import { PASSWORD_MAX_LENGTH, PASSWORD_MIN_LENGTH, passwordProblem, type PasswordOwner } from "@scalius/shared/password-policy";
 import { hashPassword, type PasswordHashOptions } from "./password-hash";
 import type { ClaimedAdminSetup } from "./admin-setup";
 import { INVITATION_MACHINE } from "./invitation-state";
 import type { AccessStep } from "./rbac/access-step";
 
-export const AUTH_PASSWORD_MIN_LENGTH = 12;
-export const AUTH_PASSWORD_MAX_LENGTH = 128;
+export const AUTH_PASSWORD_MIN_LENGTH = PASSWORD_MIN_LENGTH;
+export const AUTH_PASSWORD_MAX_LENGTH = PASSWORD_MAX_LENGTH;
 const SETUP_COMMIT_GUARD_CODE = "ADMIN_SETUP_CREDENTIAL_COMMIT_CONFLICT";
 
 export interface PreparedCredentialIdentity {
@@ -62,6 +63,22 @@ export class CredentialIdentityConflictError extends ConflictError {
 }
 
 /**
+ * Refuses a password a guesser tries first (`passwordProblem`). Every way to set
+ * a staff password asks here: the first owner, a reset or invite link, and the
+ * change in the account settings.
+ */
+export function assertNewPassword(password: string, owner: PasswordOwner): void {
+  switch (passwordProblem(password, owner)) {
+    case null: return;
+    case "tooShort":
+    case "tooLong":
+      throw new ValidationError(`Password must be between ${AUTH_PASSWORD_MIN_LENGTH} and ${AUTH_PASSWORD_MAX_LENGTH} characters`);
+    case "common": throw new AppError(400, "PASSWORD_TOO_COMMON", "This password is too easy to guess. Use a few unrelated words.");
+    case "personal": throw new AppError(400, "PASSWORD_HAS_OWN_NAME", "Don't build the password from the shop's name, your name or your email.");
+  }
+}
+
+/**
  * Prepare Better Auth-compatible credential rows without performing writes.
  * Callers can compose the returned values into a larger provider-native batch
  * so user, credential, and domain state share one commit boundary.
@@ -76,14 +93,7 @@ export async function prepareCredentialIdentity(
 
   if (!name) throw new ValidationError("Name is required");
   if (!normalizedEmail) throw new ValidationError("Email is required");
-  if (
-    input.password.length < AUTH_PASSWORD_MIN_LENGTH
-    || input.password.length > AUTH_PASSWORD_MAX_LENGTH
-  ) {
-    throw new ValidationError(
-      `Password must be between ${AUTH_PASSWORD_MIN_LENGTH} and ${AUTH_PASSWORD_MAX_LENGTH} characters`,
-    );
-  }
+  assertNewPassword(input.password, { name, email: normalizedEmail });
 
   return {
     userId: input.userId ?? crypto.randomUUID(),
