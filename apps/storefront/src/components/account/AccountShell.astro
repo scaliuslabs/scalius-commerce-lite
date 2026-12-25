@@ -72,8 +72,8 @@ const tab = "relative inline-flex min-h-12 shrink-0 items-center gap-2 whitespac
     <nav aria-label={words.nav} data-part="navigation" class={sidebar
       ? (workspace ? "mb-3 shrink-0 border-b border-border lg:mb-0 lg:border-b-0" : "mb-6 border-b border-border sm:mb-8 lg:mb-0 lg:border-b-0")
       : (workspace ? "mb-3 shrink-0 border-b border-border" : "mb-6 border-b border-border sm:mb-8")}>
-      {/* The tabs take a second row where they do not fit: scrolled sideways, a phone hid Sign out, and held in view it hid Downloads. */}
-      <div class:list={["flex flex-wrap items-center", sidebar && "lg:flex-col lg:items-stretch"]} data-account-nav>
+      {/* The tabs take a second row where they do not fit: scrolled sideways, a phone hid Sign out, and held in view it hid Downloads. A conversation has the phone's height to itself and a way back to the inbox: one row there. */}
+      <div class:list={["flex flex-wrap items-center", workspace && "max-sm:flex-nowrap max-sm:overflow-x-auto max-sm:[scrollbar-width:none]", sidebar && "lg:flex-col lg:items-stretch"]} data-account-nav>
         {tabs.map((item) => (
           <a
             href={item.href}

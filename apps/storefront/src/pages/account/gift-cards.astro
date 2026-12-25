@@ -118,9 +118,9 @@ const secondaryButton = `${ui.secondaryButton} shrink-0`;
                     <div class="flex flex-wrap items-start justify-between gap-3">
                       <div class="min-w-0">
                         <h2 id={headingId} class="font-mono text-base font-semibold tracking-wide text-foreground">{giftCardTitle(card.last4)}</h2>
-                        <p class="mt-1 text-sm text-muted-foreground">{copy.valueLabel} {giftCardMoney(card.initialAmount, card.currencyCode)} · {copy.expiresLabel}: {giftCardExpiryText(card.expiresAt)}</p>
+                        <p class="mt-1 text-sm text-muted-foreground">{copy.valueLabel} {giftCardMoney(card.initialAmount, card.currencyCode)} · {card.expiresAt ? `${copy.expiresLabel}: ` : ""}{giftCardExpiryText(card.expiresAt)}</p>
                       </div>
-                      <div class="text-end">
+                      <div class="sm:text-end">
                         <p class="text-lg font-semibold tabular-nums text-foreground">{giftCardMoney(card.balance, card.currencyCode)}</p>
                         <span data-part="status-badge" class:list={["mt-1 inline-block rounded-md px-2 py-0.5 text-sm font-medium", giftCardStatusTone(status)]}>{giftCardStatusText(status)}</span>
                       </div>
