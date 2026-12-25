@@ -39,7 +39,6 @@ import {
   productPublishedToChannelSql,
   type ProductBundleRow,
   productBundleTiersByProduct,
-  digitalDeliverableSql,
   kitComponentProblem,
   kitComponentsSql,
   kitPrice,
