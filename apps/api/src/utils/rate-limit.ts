@@ -33,7 +33,7 @@ export function rateLimitKey(env: Env, purpose: string, subject: string): Promis
 }
 
 /**
- * Whether one more call is within the subject's budget; fails closed without
+ * Whether `calls` more calls (one, unless said) are within the subject's budget; fails closed without
  * the binding. The strict tier allows 5 a minute; the standard one allows
  * `perMinute`, counted on one real counter per subject.
  */
@@ -43,11 +43,12 @@ export async function isWithinRateLimit(
   purpose: string,
   subject: string,
   perMinute = STANDARD_PER_MINUTE,
+  calls = 1,
 ): Promise<boolean> {
   const limiter = env[tier];
   if (!limiter) throw new ServiceUnavailableError("Rate limiting is unavailable");
   const key = await rateLimitKey(env, purpose, subject);
-  return (await limiter.limit(tier === "RL_STANDARD" ? { key, delta: Math.ceil(STANDARD_UNITS_PER_WINDOW / perMinute) } : { key })).success;
+  return (await limiter.limit(tier === "RL_STANDARD" ? { key, delta: calls * Math.ceil(STANDARD_UNITS_PER_WINDOW / perMinute) } : { key })).success;
 }
 
 /**

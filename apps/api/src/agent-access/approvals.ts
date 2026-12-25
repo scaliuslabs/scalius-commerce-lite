@@ -883,6 +883,8 @@ export async function peekAgentApproval(
  * Runs the agent's retry only on an approval its owner gave for exactly this
  * grant, credential, operations and input; uses it up. A request still
  * waiting for the owner answers `approval_pending` (428) with its link.
+ * Returns how to give the approval back, within its own time, when the change
+ * it was used for did not run.
  */
 export async function redeemAgentApproval(
   db: Database,
@@ -891,7 +893,7 @@ export async function redeemAgentApproval(
   approvalId: string,
   binding: string,
   rows: readonly SummaryRow[],
-): Promise<void> {
+): Promise<() => Promise<void>> {
   const row = await readOwnRequest(db, env, principal, approvalId, binding);
   if (!row) throw invalidApproval();
   if (row.status === "active") {
@@ -914,7 +916,11 @@ export async function redeemAgentApproval(
   const used = await db.delete(agentBrowserHandoffs).where(and(
     eq(agentBrowserHandoffs.id, approvalId),
     eq(agentBrowserHandoffs.status, "consumed"),
-  )).returning({ id: agentBrowserHandoffs.id });
+  )).returning();
   if (used.length !== 1) throw new AgentDispatchError("approval_used", "This approval was already used", 409);
   logOpsEvent("info", "agent_access.approval_redeemed", { approval: approvalTag(approvalId) });
+  return async () => {
+    await db.insert(agentBrowserHandoffs).values(used[0]!).onConflictDoNothing();
+    logOpsEvent("info", "agent_access.approval_given_back", { approval: approvalTag(approvalId) });
+  };
 }
