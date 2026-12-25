@@ -400,6 +400,12 @@
  * and the settlement's read, +2 statements; a refund of a gift-card purchase
  * also reads them in its clawback settlement, +3. Every payment insert stays
  * free of a scan: the disputes' payment key is indexed.
+ *
+ * Emails in the shop's colour (2026-12-25): the statement that reads the live theme's logo also returns its button
+ * colour, so it answers a row for a store without a logo too. This estimate counts returned rows: a run that sends one
+ * message reads 1 more (small capacity bulk-confirm 48 -> 49 and bulk-confirm-repair 62 -> 63, order-refund-gift-card
+ * 39 -> 40 at both); the theme row itself was read before. A run's later messages share the first one's store
+ * (`withRunStoreIdentity`), so standard capacity bulk-confirm fell, and an app is told the store without that statement.
  */
 import type { Capacity } from "@scalius/shared/capacity";
 
@@ -477,10 +483,10 @@ export const BUDGETS: Record<Capacity, Record<string, Budget>> = {
     "admin-bulk-edit-20": { d1Calls: 16, d1Statements: 51, externalFetches: 0, rowsWritten: 974, rowsRead: 506, fullScans: 12 },
     "admin-product-save": { d1Calls: 15, d1Statements: 47, externalFetches: 0, rowsWritten: 30, rowsRead: 266, fullScans: 4 },
     "order-status-change": { d1Calls: 16, d1Statements: 32, externalFetches: 0, rowsWritten: 8, rowsRead: 30, fullScans: 1 },
-    "bulk-confirm": { d1Calls: 9, d1Statements: 75, externalFetches: 0, rowsWritten: 83, rowsRead: 48, fullScans: 0 },
-    "bulk-confirm-repair": { d1Calls: 18, d1Statements: 95, externalFetches: 0, rowsWritten: 86, rowsRead: 62, fullScans: 3 },
+    "bulk-confirm": { d1Calls: 9, d1Statements: 75, externalFetches: 0, rowsWritten: 83, rowsRead: 49, fullScans: 0 },
+    "bulk-confirm-repair": { d1Calls: 18, d1Statements: 95, externalFetches: 0, rowsWritten: 86, rowsRead: 63, fullScans: 3 },
     "order-refund": { d1Calls: 24, d1Statements: 44, externalFetches: 0, rowsWritten: 20, rowsRead: 25, fullScans: 3 },
-    "order-refund-gift-card": { d1Calls: 23, d1Statements: 57, externalFetches: 0, rowsWritten: 21, rowsRead: 39, fullScans: 2 },
+    "order-refund-gift-card": { d1Calls: 23, d1Statements: 57, externalFetches: 0, rowsWritten: 21, rowsRead: 40, fullScans: 2 },
     "sku-stock-change": { d1Calls: 9, d1Statements: 17, externalFetches: 0, rowsWritten: 6, rowsRead: 14, fullScans: 2 },
     "cron-idle": { d1Calls: 10, d1Statements: 14, externalFetches: 0, rowsWritten: 92, rowsRead: 7020, fullScans: 7, meanRowsWritten: 0, meanRowsRead: 1.37 },
     "cron-nightly": { d1Calls: 23, d1Statements: 48, externalFetches: 0, rowsWritten: 194, rowsRead: 20213, fullScans: 35 },
@@ -568,7 +574,7 @@ export const BUDGETS: Record<Capacity, Record<string, Budget>> = {
     "bulk-confirm": { d1Calls: 87, d1Statements: 475, externalFetches: 0, rowsWritten: 420, rowsRead: 302, fullScans: 0 },
     "bulk-confirm-repair": { d1Calls: 94, d1Statements: 315, externalFetches: 0, rowsWritten: 183, rowsRead: 196, fullScans: 3 },
     "order-refund": { d1Calls: 24, d1Statements: 44, externalFetches: 0, rowsWritten: 20, rowsRead: 25, fullScans: 3 },
-    "order-refund-gift-card": { d1Calls: 23, d1Statements: 57, externalFetches: 0, rowsWritten: 21, rowsRead: 39, fullScans: 2 },
+    "order-refund-gift-card": { d1Calls: 23, d1Statements: 57, externalFetches: 0, rowsWritten: 21, rowsRead: 40, fullScans: 2 },
     "sku-stock-change": { d1Calls: 9, d1Statements: 17, externalFetches: 0, rowsWritten: 6, rowsRead: 14, fullScans: 2 },
     "cron-idle": { d1Calls: 63, d1Statements: 73, externalFetches: 0, rowsWritten: 96, rowsRead: 7031, fullScans: 15, meanRowsWritten: 0, meanRowsRead: 1.67 },
     "cron-nightly": { d1Calls: 29, d1Statements: 344, externalFetches: 0, rowsWritten: 194, rowsRead: 20887, fullScans: 35 },
