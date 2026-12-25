@@ -354,6 +354,7 @@ function orderRead(db: Database, orderId: string) {
         status: orders.status,
         version: orders.version,
         totalAmountMinor: orders.totalAmountMinor,
+        paymentTermsDays: orders.paymentTermsDays,
         disputedMinor: orders.disputedMinor,
         currencyDecimalPlaces: orders.currencyDecimalPlaces,
         shipmentClaimId: orders.shipmentClaimId,
@@ -467,6 +468,7 @@ async function applyDispute(db: Database, input: ApplyDisputeInput): Promise<App
         const nextTotals: PaymentLedgerTotals = { ...totals, withdrawnMinor: totals.withdrawnMinor - withdrawn(before?.funds ?? null) + withdrawn(state.funds) };
         const money = deriveOrderPaymentState({
             totalAmountMinor: order.totalAmountMinor,
+            deferred: order.paymentTermsDays !== null,
             ledger: nextTotals,
         });
         // The order row moves only when its money did (or a new dispute brings an archived order back into view).

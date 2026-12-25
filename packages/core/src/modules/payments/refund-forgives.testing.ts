@@ -13,7 +13,7 @@ type Step =
   /** An edit's new total. */
   | { total: number }
   /** `items`: how many of the order's items the refund names. */
-  | { refund: number; items?: number; forgivesAllBut: number };
+  | { refund: number; items?: number; goodwill?: true; forgivesAllBut: number };
 
 export interface RefundForgivesCase {
   id: string;
@@ -41,6 +41,12 @@ export const REFUND_FORGIVES_CASES: RefundForgivesCase[] = [
     steps: [{ refund: 20_000, forgivesAllBut: 20_000 }], after: { due: 100_000, over: 0, paid: 100_000, status: "partial" } },
   { id: "invoice_goods", why: "an invoice paid 1,200.00, 1,000.00 back for a returned item: not owed again", received: 120_000, termsDays: 30,
     steps: [{ refund: 100_000, items: 1, forgivesAllBut: 0 }], after: { due: 80_000, over: 0, paid: 20_000, status: "partial" } },
+  { id: "invoice_goods_all", why: "an invoice paid 1,000.00, all of it back for a returned item: the other item stays owed", received: 100_000, termsDays: 30,
+    steps: [{ refund: 100_000, items: 1, forgivesAllBut: 0 }], after: { due: 100_000, over: 0, paid: 0, status: "unpaid" } },
+  { id: "invoice_goods_then_all", why: "for an item first, then the rest it held: the other item stays owed", received: 120_000, termsDays: 30,
+    steps: [{ refund: 100_000, items: 1, forgivesAllBut: 0 }, { refund: 20_000, forgivesAllBut: 20_000 }], after: { due: 100_000, over: 0, paid: 0, status: "unpaid" } },
+  { id: "part_paid_goodwill", why: "goodwill on an order that still owes: a gift is never asked back", received: 120_000,
+    steps: [{ refund: 30_000, goodwill: true, forgivesAllBut: 0 }], after: { due: 80_000, over: 0, paid: 90_000, status: "partial" } },
   { id: "invoice_all", why: "all an invoice received goes back: it stays open and owes everything", received: 120_000, termsDays: 30,
     steps: [{ refund: 120_000, forgivesAllBut: 120_000 }], after: { due: TOTAL, over: 0, paid: 0, status: "unpaid" } },
   { id: "all", why: "edited to 1,500.00, then everything back: closed, nothing owed", received: TOTAL,
@@ -68,7 +74,7 @@ export async function assertRefundForgives(db: Database, each: RefundForgivesCas
   for (const [index, step] of each.steps.entries()) {
     if ("total" in step) {
       // What an edit writes: the total, and the money the one function derives from it.
-      const state = deriveOrderPaymentState({ totalAmountMinor: step.total, ledger: await read() });
+      const state = deriveOrderPaymentState({ totalAmountMinor: step.total, deferred: each.termsDays !== undefined, ledger: await read() });
       await db.update(orders).set({
         totalAmountMinor: step.total, balanceDueMinor: state.balanceDueMinor, paymentStatus: state.paymentStatus, version: sql`${orders.version} + 1`,
       }).where(eq(orders.id, each.id));
@@ -76,6 +82,7 @@ export async function assertRefundForgives(db: Database, each: RefundForgivesCas
     }
     const result = await processRefund(db, {
       orderId: each.id, amountMinor: step.refund, reason: each.why, manualSettlementConfirmed: true, requestKey: `forgives-${each.id}-${index}`,
+      ...(step.goodwill ? { goodwill: true } : {}),
       ...(step.items ? { lines: [{ orderItemId: `${each.id}_line`, quantity: step.items }] } : {}),
     });
     expect(result.success, each.why).toBe(true);

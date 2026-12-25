@@ -1,8 +1,8 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "48b264e6-3625-474c-8d97-d6ee37422392",
-  "prevId": "50f2453e-6bcc-4fbb-9d5a-9fcd0905c8fb",
+  "id": "b527c662-431e-412d-afa8-e2188f549e5b",
+  "prevId": "48b264e6-3625-474c-8d97-d6ee37422392",
   "tables": {
     "account": {
       "name": "account",
@@ -11362,6 +11362,14 @@
           "notNull": true,
           "autoincrement": false,
           "default": "'assumed'"
+        },
+        "not_forgiven_minor": {
+          "name": "not_forgiven_minor",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": 0
         }
       },
       "indexes": {

@@ -128,7 +128,7 @@ function orderStatements(row: Pick<RefundCase, "id" | "status" | "archived" | "p
   const receivedMinor = sum(received);
   const returnedMinor = sum(refunds.map((refund) => refund.minor));
   const money = deriveOrderPaymentState({
-    totalAmountMinor: total,
+    totalAmountMinor: total, deferred: row.invoice === true,
     // Part of a part-paid invoice that goes back is owed again; any other refund here lets the buyer off.
     ledger: { receivedMinor, returnedMinor, notForgivenMinor: row.invoice && receivedMinor < total ? returnedMinor : 0, withdrawnMinor: row.withdrawn ?? 0 },
   });

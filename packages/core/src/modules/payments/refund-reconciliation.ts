@@ -682,7 +682,8 @@ async function insertExternalRefundAttempt(
   }).from(orders).where(eq(orders.id, params.sourcePayment.orderId)).get();
   // A refund of money set aside is none of the order's: the mark on its payment leaves both out.
   const notForgivenMinor = order
-    ? notForgivenOf({ amountMinor: params.amountMinor, totalAmountMinor: order.totalAmountMinor, ledger: order, closes: refundClosesOrder(order, params.amountMinor), forgives: false })
+    ? notForgivenOf({ amountMinor: params.amountMinor, totalAmountMinor: order.totalAmountMinor, deferred: order.paymentTermsDays !== null, ledger: order,
+      closes: refundClosesOrder(order, params.amountMinor), namesGoods: false, goodwill: false })
     : 0;
 
   try {
@@ -1090,6 +1091,7 @@ async function readMoneyWithout(db: Database, attempt: { id: string; orderId: st
       WHERE ${orderPayments.id} = ${attempt.refundPaymentId} AND ${orderPayments.status} = ${PaymentRecordStatus.REFUNDED} AND NOT ${setAsideRowSql()})`;
   const order = await db.select({
     totalAmountMinor: orders.totalAmountMinor,
+    paymentTermsDays: orders.paymentTermsDays,
     version: orders.version,
     ...paymentLedgerTotalsSql(attempt.orderId),
     // Money set aside is no part of the order's totals, nor is its refund.
@@ -1101,6 +1103,7 @@ async function readMoneyWithout(db: Database, attempt: { id: string; orderId: st
   const totals = { receivedMinor: Number(order.receivedMinor), returnedMinor: Number(order.returnedMinor), notForgivenMinor: Number(order.notForgivenMinor), withdrawnMinor: Number(order.withdrawnMinor) };
   const money = deriveOrderPaymentState({
     totalAmountMinor: order.totalAmountMinor,
+    deferred: order.paymentTermsDays !== null,
     ledger: {
       ...totals,
       returnedMinor: totals.returnedMinor - Number(order.refundRowMinor ?? 0),

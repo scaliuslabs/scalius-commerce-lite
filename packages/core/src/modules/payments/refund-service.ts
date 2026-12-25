@@ -974,6 +974,7 @@ export async function finalizeAcceptedRefundAttemptIds(
             const { order, currency, paymentRows, disputeRows } = read;
             const paymentState = deriveOrderPaymentState({
                 totalAmountMinor: order.totalAmountMinor,
+                deferred: order.paymentTermsDays !== null,
                 ledger: paymentLedgerTotals(paymentRows, disputeRows),
             });
             // Only money set aside goes back: the order's own, its status and its stock stay as they are.
@@ -1170,6 +1171,7 @@ interface FinalizeOrderRead {
     order: {
         id: string;
         totalAmountMinor: number;
+        paymentTermsDays: number | null;
         status: string;
         version: number;
         currencyCode: string;
@@ -1193,6 +1195,7 @@ async function readFinalizeOrder(db: Database, orderId: string, orderAttempts: r
         .select({
             id: orders.id,
             totalAmountMinor: orders.totalAmountMinor,
+            paymentTermsDays: orders.paymentTermsDays,
             status: orders.status,
             version: orders.version,
             currencyCode: orders.currencyCode,
@@ -2193,9 +2196,11 @@ export async function prepareRefund(
     let notForgivenMinor = notForgivenOf({
         amountMinor: ownRefundMinor,
         totalAmountMinor: order.totalAmountMinor,
+        deferred: order.paymentTermsDays !== null,
         ledger: ledgerTotals,
         closes: isFullRefund,
-        forgives: refundLines.length > 0,
+        namesGoods: refundLines.length > 0,
+        goodwill: params.goodwill === true,
     });
 
     // Gift cards the order bought: the refund takes back their unspent value,

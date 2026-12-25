@@ -4779,6 +4779,7 @@ export declare const EVENT_REPRESENTATION_SCHEMAS: {
             sku: z.ZodNullable<z.ZodString>;
             quantity: z.ZodNumber;
             fulfilledQuantity: z.ZodNumber;
+            addedAt: z.ZodOptional<z.ZodString>;
             unitPriceMinor: z.ZodNumber;
             subtotalMinor: z.ZodNumber;
             discountMinor: z.ZodNumber;

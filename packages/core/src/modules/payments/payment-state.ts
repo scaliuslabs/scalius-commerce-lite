@@ -154,7 +154,8 @@ export function withReceived(totals: PaymentLedgerTotals, amountMinor: number): 
  * made, and not when an edit raises the total afterwards.
  *
  * - Everything that counted was given back and forgiven: refunded, nothing
- *   paid, nothing owed.
+ *   paid, nothing owed. A part-paid invoice stays open all the same: its
+ *   refunds let the buyer off what they gave back, never what was not paid yet.
  * - Something is owed: unpaid, or partial once anything is kept.
  * - Nothing is owed: paid, or partially refunded when what is kept no longer
  *   covers the total.
@@ -165,6 +166,8 @@ export function withReceived(totals: PaymentLedgerTotals, amountMinor: number): 
  */
 export function deriveOrderPaymentState(input: {
   totalAmountMinor: number;
+  /** An invoice (net terms) order: what it was never paid stays owed, whatever goes back. */
+  deferred: boolean;
   /** The order's totals (`paymentLedgerTotals` of its rows and disputes, or `paymentLedgerTotalsSql`). */
   ledger: PaymentLedgerTotals;
 }): OrderPaymentState {
@@ -172,7 +175,7 @@ export function deriveOrderPaymentState(input: {
   const { receivedMinor, returnedMinor, notForgivenMinor, withdrawnMinor } = input.ledger;
   const countedMinor = receivedMinor - notForgivenMinor;
   const forgivenMinor = returnedMinor - notForgivenMinor;
-  if (forgivenMinor > 0 && forgivenMinor >= countedMinor) {
+  if (forgivenMinor > 0 && forgivenMinor >= countedMinor && !(input.deferred && countedMinor < totalAmountMinor)) {
     return { isFullRefund: true, paidAmountMinor: 0, balanceDueMinor: 0, paymentStatus: PaymentStatus.REFUNDED, disputedMinor: 0 };
   }
   const paidAmountMinor = Math.max(0, receivedMinor - returnedMinor);
@@ -222,18 +225,21 @@ export function overpaidMinor(totalAmountMinor: number, ledger: PaymentLedgerTot
  * How much of a refund being claimed forgives nothing, decided once and kept
  * with it: all of it while the buyer still owes (part of a deposit or of a
  * part-paid invoice goes back, and is owed again), else the money the order
- * does not cost. A refund that says what it is for (`forgives`: goods it
- * names, or goodwill) and one that closes the order forgive everything.
+ * does not cost. A refund that names goods is for them, and one that closes
+ * the order ends it: both forgive everything. So does goodwill while the buyer
+ * still owes: a gift is never asked back.
  */
 export function notForgivenOf(input: {
   amountMinor: number;
   totalAmountMinor: number;
+  deferred: boolean;
   ledger: PaymentLedgerTotals;
   closes: boolean;
-  forgives: boolean;
+  namesGoods: boolean;
+  goodwill: boolean;
 }): number {
-  if (input.closes || input.forgives) return 0;
+  if (input.closes || input.namesGoods) return 0;
   const { balanceDueMinor } = deriveOrderPaymentState(input);
-  if (balanceDueMinor > 0) return input.amountMinor;
+  if (balanceDueMinor > 0) return input.goodwill ? 0 : input.amountMinor;
   return Math.min(input.amountMinor, overpaidMinor(input.totalAmountMinor, input.ledger));
 }

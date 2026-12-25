@@ -245,7 +245,7 @@ export function rechargeOrder(
     const taxAmountMinor = order.taxAmountMinor - oldTaxMinor + tax.taxMinor;
     const totalAmountMinor = order.totalAmountMinor - order.shippingAmountMinor + shippingAmountMinor
         + (taxSnapshot.pricesIncludeTax ? 0 : tax.taxMinor - oldTaxMinor);
-    const next = deriveOrderPaymentState({ totalAmountMinor, ledger });
+    const next = deriveOrderPaymentState({ totalAmountMinor, deferred: order.paymentTermsDays !== null, ledger });
     return {
         cashIssue: order.paymentMethod === "cod" && BUILT_IN_PAYMENT_PROVIDERS.amountIssue("cod", next.balanceDueMinor, order.currencyCode) !== null,
         shippingAmountMinor,

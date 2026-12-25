@@ -268,6 +268,7 @@ export async function archiveStaleIncompleteOrders(
             const released = release.releasedMinor > 0
                 ? deriveOrderPaymentState({
                     totalAmountMinor: order.totalAmountMinor,
+                    deferred: false,
                     ledger: { receivedMinor: release.releasedMinor, returnedMinor: release.releasedMinor, notForgivenMinor: 0, withdrawnMinor: 0 },
                 })
                 : null;

@@ -199,6 +199,7 @@ export async function prepareCODCollection(
       deletedAt: orders.deletedAt,
       currencyCode: orders.currencyCode,
       currencyDecimalPlaces: orders.currencyDecimalPlaces,
+      paymentTermsDays: orders.paymentTermsDays,
       // The payment ledger, read with the row the write's CAS pins.
       ...paymentLedgerTotalsSql(params.orderId),
       heldPaymentId: heldPaymentIdSql(params.orderId),
@@ -292,6 +293,7 @@ export async function prepareCODCollection(
   const { paysMinor, aboveMinor } = collection;
   const stateAfter = (receivedMinor: number) => deriveOrderPaymentState({
     totalAmountMinor: order.totalAmountMinor,
+    deferred: order.paymentTermsDays !== null,
     ledger: withReceived(order, receivedMinor),
   });
   // What is above counts as received, like any money that comes late, unless the order was given money back.

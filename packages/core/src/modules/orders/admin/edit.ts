@@ -8,7 +8,7 @@ import { orderBillingAddressColumns, resolveStaffBillingAddress } from "../billi
 import { fromMinor } from "@scalius/shared/money";
 import { nanoid } from "nanoid";
 import type { OrderDetailsEditInput } from "../validation";
-import { ledgerTotalsCondition, paymentLedgerTotalsSql, requestSessionCancelStatement, type PaymentLedgerTotals } from "../../payments";
+import { ledgerTotalsCondition, NO_PAYMENTS, paymentLedgerTotalsSql, requestSessionCancelStatement, type PaymentLedgerTotals } from "../../payments";
 import { NotFoundError, ConflictError, OrderRevisionConflictError, ValidationError } from "@scalius/core/errors";
 import { orderWriteConflict } from "../../order-kernel";
 import { buildOrderEventInsert, newOrderEventId } from "../timeline";
@@ -82,7 +82,7 @@ async function planDeliveryChange(
             .from(orderTaxSnapshots).where(eq(orderTaxSnapshots.orderId, order.id)).get(),
         readStoreCurrency(db),
     ]);
-    const ledger = facts ?? { locked: null, receivedMinor: 0, returnedMinor: 0, withdrawnMinor: 0 };
+    const ledger = facts ?? { locked: null, ...NO_PAYMENTS };
     // A discount that pays for delivery: its record holds the amount, and the buyer was promised it.
     const fixed = ledger.locked ?? (!tax ? "tax" as const : deliveryIsDiscounted(tax.rateSnapshot) ? "discount" as const : null);
     const asked = found.offered && !fixed && tax

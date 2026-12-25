@@ -231,7 +231,7 @@ export async function writeHistory(store: HistoryStore, seed: string, options: {
   const ledgerOf = (order: Placed) => ({ receivedMinor: order.paid, returnedMinor: order.given, notForgivenMinor: order.notForgiven, withdrawnMinor: order.disputed });
   /** The money of its row, as every writer keeps it. */
   const setPaid = (order: Placed) => {
-    const money = deriveOrderPaymentState({ totalAmountMinor: order.total, ledger: ledgerOf(order) });
+    const money = deriveOrderPaymentState({ totalAmountMinor: order.total, deferred: order.method === "manual", ledger: ledgerOf(order) });
     return store.run(`UPDATE orders SET paid_amount_minor = ${money.paidAmountMinor}, disputed_minor = ${money.disputedMinor}, balance_due_minor = ${money.balanceDueMinor}, payment_status = ${q(money.paymentStatus)} WHERE id = ${q(order.id)}`);
   };
 
@@ -307,7 +307,8 @@ export async function writeHistory(store: HistoryStore, seed: string, options: {
       if (outcome === "pending") return;
       await store.run(`UPDATE order_payments SET status = '${outcome}' WHERE id = ${q(key)}`);
       if (outcome === "failed") return;
-      order.notForgiven += notForgivenOf({ amountMinor: amount, totalAmountMinor: order.total, ledger: ledgerOf(order), closes: amount === left && !(order.method === "manual" && order.paid < order.total), forgives: false });
+      order.notForgiven += notForgivenOf({ amountMinor: amount, totalAmountMinor: order.total, deferred: order.method === "manual", ledger: ledgerOf(order),
+        closes: amount === left && !(order.method === "manual" && order.paid < order.total), namesGoods: false, goodwill: false });
       order.given += amount;
       await setPaid(order);
       if (order.given === order.paid && order.status !== "cancelled" && dice.chance(0.8)) await setStatus(order, "refunded");
