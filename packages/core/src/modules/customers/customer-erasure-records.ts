@@ -7,15 +7,12 @@
 // was written since the read. A store without such a field reads no record.
 import { safeBatch, type Database } from "@scalius/database/client";
 import { objectRecords, objectTypes } from "@scalius/database/schema";
-import { objectStorageRules } from "@scalius/shared/plugins/app-storage";
 import type { ObjectTypeDeclaration } from "@scalius/shared/plugins/objects";
 import { compactPhone } from "@scalius/shared/phone-input";
 import { and, asc, eq, gt, gte, or, sql, type SQL } from "drizzle-orm";
 import { inJsonArray } from "../../utils/in-json-array";
-import { hasShape, shapeColumns } from "../objects";
+import { hasShape, recordColumns, shapeColumns } from "../objects";
 
-// The values were indexed when the app wrote them: a record with one less cannot be refused.
-const { recordIndexColumns } = objectStorageRules((_code, message) => { throw new Error(message); });
 const PAGE = 5_000;
 /** The longest country code: what a number typed without it may lack. */
 const COUNTRY_CODE_DIGITS = 3;
@@ -82,10 +79,11 @@ export async function eraseRecordContacts(db: Database, types: readonly ContactT
     if (cleared.length === 0) continue;
     for (const row of await db.select({ id: objectRecords.id, dataJson: objectRecords.dataJson, revision: objectRecords.revision }).from(objectRecords).where(of(cleared)).all()) {
       const data = Object.fromEntries(Object.entries(JSON.parse(row.dataJson) as Record<string, unknown>).filter(([key]) => !emptied.get(row.id)!.includes(key)));
-      const { k1, k2, k3, k4, u1, u2 } = recordIndexColumns(type, data);
+      // The values were indexed when the app wrote them: a record with one less cannot be refused.
+      const { k1, k2, k3, k4, u1, u2, totalsJson } = recordColumns(type, data);
       // Only as it was read, and its type too: what the app wrote or changed since is found by the look after the commit
-      // (eraseLateRecordContacts). What the record adds to a total stays: no total is kept by a contact.
-      statements.push(db.update(objectRecords).set({ dataJson: JSON.stringify(data), revision: row.revision + 1, updatedAt: sql`unixepoch()`, k1, k2, k3, k4, u1, u2 })
+      // (eraseLateRecordContacts).
+      statements.push(db.update(objectRecords).set({ dataJson: JSON.stringify(data), revision: row.revision + 1, updatedAt: sql`unixepoch()`, k1, k2, k3, k4, u1, u2, totalsJson })
         .where(and(eq(objectRecords.typeId, type.id), eq(objectRecords.id, row.id), eq(objectRecords.revision, row.revision), hasShape(type.id, shapeColumns(type)))));
     }
   }

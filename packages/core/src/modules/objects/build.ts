@@ -20,6 +20,8 @@ import { parseBuild, recordColumns, storedShape, totalSlot, type ObjectBuild, ty
 
 /** Records one page holds; each is one database call. */
 export const OBJECT_BUILD_PAGE = 90;
+/** Text one page's statement binds: D1 takes 2 MB, which 90 long records would pass. */
+const PAGE_TEXT_MAX = 1_000_000;
 const MOVED = "object_build_moved";
 type Column = (typeof OBJECT_INDEX_COLUMNS)[number] | (typeof OBJECT_UNIQUE_COLUMNS)[number] | "totalsJson";
 
@@ -110,10 +112,10 @@ export async function buildObjectTypes(db: Database, room: Room, typeId?: string
   return result;
 }
 
-type PageRow = Record<Column, string | null> & { id: string; dataJson: string; revision: number };
+type PageRow = Record<Column, string | null> & { id: string; dataJson: string };
 /** The place in a page a walk cannot pass, and why. */
 interface Stop { at: number; message: string }
-type Fill = { id: string; revision: number } & Partial<Record<Column, string | null>>;
+type Fill = { id: string; data: string } & Partial<Record<Column, string | null>>;
 
 /** Whether the walk of one type ended (or stands still at a record). */
 async function buildType(db: Database, type: BuildingType, room: Room, result: ObjectBuildResult): Promise<boolean> {
@@ -142,7 +144,7 @@ async function buildType(db: Database, type: BuildingType, room: Room, result: O
         next = { slots: build.slots, after: before.at(-1)?.id ?? build.after, blocked: stop.message };
         stands = true;
         if (stop.message !== build.blocked) result.blocked.push({ typeId: type.id, message: stop.message });
-      } else if (page.length === OBJECT_BUILD_PAGE) next = { slots: build.slots, after: page.at(-1)!.id };
+      } else if (planned.end < page.length || page.length === OBJECT_BUILD_PAGE) next = { slots: build.slots, after: page[planned.end - 1]!.id };
       else next = slots !== uniques && uniques.length ? { slots: uniques, after: "" } : null;
     }
     const nextText: string | null = next && JSON.stringify(next);
@@ -153,7 +155,7 @@ async function buildType(db: Database, type: BuildingType, room: Room, result: O
       db.update(objectTypes).set({ buildJson: nextText }).where(at),
       ...(fills.length ? [fillStatement(db, type.id, columns, fills)] : []),
       ...(next && !stands ? [db.select({
-        id: objectRecords.id, dataJson: objectRecords.dataJson, revision: objectRecords.revision, k1: objectRecords.k1, k2: objectRecords.k2, k3: objectRecords.k3,
+        id: objectRecords.id, dataJson: objectRecords.dataJson, k1: objectRecords.k1, k2: objectRecords.k2, k3: objectRecords.k3,
         k4: objectRecords.k4, u1: objectRecords.u1, u2: objectRecords.u2, totalsJson: objectRecords.totalsJson,
       }).from(objectRecords).where(and(eq(objectRecords.typeId, type.id), gt(objectRecords.id, next.after))).orderBy(asc(objectRecords.id)).limit(OBJECT_BUILD_PAGE)] : []),
     ];
@@ -174,20 +176,24 @@ async function buildType(db: Database, type: BuildingType, room: Room, result: O
   return false;
 }
 
-/** The columns each record of the page lacks, up to one the type cannot take. */
-function planPage(declaration: Pick<ObjectTypeDeclaration, "fields"> & ObjectShape, columns: readonly Column[], page: readonly PageRow[]): { fills: Fill[]; stop?: Stop } {
+/** The columns each record of the page lacks, up to one the type cannot take, or to as much as a statement holds. */
+function planPage(declaration: Pick<ObjectTypeDeclaration, "fields"> & ObjectShape, columns: readonly Column[], page: readonly PageRow[]): { fills: Fill[]; end: number; stop?: Stop } {
   const fills: Fill[] = [];
+  let text = 0;
   for (const [at, row] of page.entries()) {
     let values: Record<string, string | null>;
     try {
       values = recordColumns(declaration, JSON.parse(row.dataJson) as Record<string, unknown>);
     } catch (error) {
-      if (error instanceof ObjectError) return { fills, stop: { at, message: `Record ${row.id}: ${error.message}` } };
+      if (error instanceof ObjectError) return { fills, end: at, stop: { at, message: `Record ${row.id}: ${error.message}` } };
       throw error;
     }
-    if (columns.some((column) => values[column] !== row[column])) fills.push({ id: row.id, revision: row.revision, ...Object.fromEntries(columns.map((column) => [column, values[column] ?? null])) });
+    if (!columns.some((column) => values[column] !== row[column])) continue;
+    fills.push({ id: row.id, data: row.dataJson, ...Object.fromEntries(columns.map((column) => [column, values[column] ?? null])) });
+    text += columns.reduce((length, column) => length + (values[column]?.length ?? 0), row.dataJson.length);
+    if (text > PAGE_TEXT_MAX) return { fills, end: at + 1 };
   }
-  return { fills };
+  return { fills, end: page.length };
 }
 
 /** The first record to fill whose unique value another record holds, in the page or outside it. */
@@ -213,11 +219,14 @@ async function sharedValue(db: Database, typeId: string, unique: ObjectShape["un
   return undefined;
 }
 
-/** One statement for a page, each record only as it was read: a later write filled it itself. */
+/**
+ * One statement for a page, each record only while it holds what was read: a later write filled it itself. A
+ * revision would not tell, since a record deleted and written anew starts at 1 again.
+ */
 function fillStatement(db: Database, typeId: string, columns: readonly Column[], fills: readonly Fill[]) {
-  const value = (key: string, type = "TEXT") => sql.raw(`CAST(json_extract(fill.value, '$.${key}') AS ${type}) AS fill_${key.toLowerCase()}`);
+  const value = (key: string) => sql.raw(`CAST(json_extract(fill.value, '$.${key}') AS TEXT) AS fill_${key.toLowerCase()}`);
   return db.update(objectRecords).set(Object.fromEntries(columns.map((column) => [column, sql.raw(`filled.fill_${column.toLowerCase()}`)])))
     // The type rides in each row, so that the database looks each record up by its key, and never reads the type's records for each row.
-    .from(sql`(SELECT ${sql.join([value("type"), value("id"), value("revision", "INTEGER"), ...columns.map((column) => value(column))], sql`, `)} FROM json_each(${JSON.stringify(fills.map((fill) => ({ type: typeId, ...fill })))}) AS fill) AS filled`)
-    .where(sql`${objectRecords.typeId} = filled.fill_type AND ${objectRecords.id} = filled.fill_id AND ${objectRecords.revision} = filled.fill_revision`);
+    .from(sql`(SELECT ${sql.join([value("type"), value("id"), value("data"), ...columns.map((column) => value(column))], sql`, `)} FROM json_each(${JSON.stringify(fills.map((fill) => ({ type: typeId, ...fill })))}) AS fill) AS filled`)
+    .where(sql`${objectRecords.typeId} = filled.fill_type AND ${objectRecords.id} = filled.fill_id AND ${objectRecords.dataJson} = filled.fill_data`);
 }
