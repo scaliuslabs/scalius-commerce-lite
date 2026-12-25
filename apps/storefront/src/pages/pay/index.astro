@@ -13,6 +13,7 @@ import StoreContact from "@/components/StoreContact.astro";
 import WindowGlobals from "@/components/WindowGlobals.astro";
 import { getAccountOwnerReceiptProof, getActiveCheckoutLanguage, getLayoutData } from "@/lib/api";
 import { getCheckoutConfig } from "@/lib/api/checkout";
+import { pageWords } from "@/lib/checkout/page-words";
 import { markPaymentPage } from "@/lib/analytics-csp";
 import { FORM_REQUEST_MAX_BYTES, readBoundedForm } from "@/lib/bounded-body";
 import { PRIVATE_NO_STORE_CACHE_CONTROL } from "@/lib/cache-policy";
@@ -245,7 +246,7 @@ const row = "flex justify-between gap-4";
       )}
     </div>
   </section>
-  {publishableKey && <WindowGlobals values={{ __CHECKOUT_LANGUAGE__: { languageData: copy } }} />}
+  {publishableKey && <WindowGlobals values={{ __CHECKOUT_LANGUAGE__: pageWords("pay/index", { languageData: copy }) }} />}
 </Layout>
 
 <script>

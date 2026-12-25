@@ -50,6 +50,7 @@ import { serverPagePath } from "@/lib/server-presence";
 
 import { checkoutLanguageBaseCode } from "@scalius/shared/checkout-language-format";
 import { ENGLISH_CHECKOUT_LANGUAGE_DATA } from "@scalius/shared/checkout-language";
+import { pageWords } from "@/lib/checkout/page-words";
 import { receiptLinkRecoveryState } from "@/lib/order-success-recovery";
 import { buyerPaymentRefusalText } from "@/lib/buyer-order-words";
 import { isPassingPaymentRefusal } from "@scalius/shared/buyer-order-view";
@@ -417,7 +418,7 @@ const orderRecommendations = order && showsSuccessHero && !statusView
   if (orderId) void pollPreparingDownloads({ root: document, orderId, laterText });
 </script>
 
-<WindowGlobals values={{ __CHECKOUT_CONFIG__: checkoutConfig, __CHECKOUT_LANGUAGE__: checkoutLanguage }} />
+<WindowGlobals values={{ __CHECKOUT_CONFIG__: checkoutConfig, __CHECKOUT_LANGUAGE__: pageWords("order-success", checkoutLanguage) }} />
 
 <script>
   import { emitBuyerEvent } from "@/lib/buyer-events/bus";
@@ -469,16 +470,13 @@ const orderRecommendations = order && showsSuccessHero && !statusView
 </script>
 
 <script>
-  import {
-    ENGLISH_CHECKOUT_LANGUAGE_DATA,
-    type CheckoutLanguageData,
-  } from "@scalius/shared/checkout-language";
+  import type { CheckoutLanguageData } from "@scalius/shared/checkout-language";
 
   const PAYMENT_STATUS_DELAYS_MS = [1500, 2500, 4000, 6000, 8000, 12000] as const;
 
   document.addEventListener("DOMContentLoaded", () => {
-    const checkoutLanguage = window.__CHECKOUT_LANGUAGE__ as { languageData?: CheckoutLanguageData } | undefined;
-    const copy = checkoutLanguage?.languageData ?? ENGLISH_CHECKOUT_LANGUAGE_DATA;
+    // The page always writes its words above this module.
+    const copy = (window.__CHECKOUT_LANGUAGE__ as { languageData: CheckoutLanguageData }).languageData;
     const receipt = document.querySelector<HTMLElement>(
       "[data-order-success-state][data-order-id]",
     );

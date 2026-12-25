@@ -5,6 +5,8 @@ import {
   type FulfillmentType,
 } from "@scalius/shared/fulfilment";
 import { isMarketSubfolder } from "@scalius/shared/markets";
+import type { OrderDue } from "@scalius/shared/checkout-payment";
+import { readNoPaymentMethod, type NoMethodFacts } from "@/lib/cart-payment-copy";
 import { parseCheckoutAttributeValues } from "@/lib/buyer-ui/checkout-attributes";
 import { ADD_ON_ROWS_MAX, ADD_ON_TITLE_MAX, readAddOnDetails, type AddOnTotalRow, type AddOnTotals } from "@scalius/shared/add-on-totals";
 import { LINE_ADD_ONS_MAX } from "@scalius/shared/line-identity";
@@ -224,6 +226,10 @@ export interface CheckoutTaxQuote extends CheckoutDiscountFacts, CheckoutGiftCar
   pickup: TaxQuotePickup | null;
   /** Payment methods this cart may use (no cash on delivery when nothing is handed over). */
   allowedPaymentMethods: string[];
+  /** What a payment started now charges, and what is left for the delivery (in cash); the page only draws it. */
+  due: OrderDue & { now: number; onDelivery: number };
+  /** Why no method can pay this order; null when one can. */
+  noPaymentMethod: NoMethodFacts | null;
   /**
    * The delivery options to show, when a store app changed them (absent when
    * none did: the options stay as read from the store).
@@ -551,6 +557,7 @@ export function parseTaxQuoteEnvelope(value: unknown): CheckoutTaxQuote {
   // Required: payment eligibility fails closed.
   if (!Array.isArray(data.allowedPaymentMethods) || data.allowedPaymentMethods.length > 32) fail();
   const allowedPaymentMethods = data.allowedPaymentMethods.map((method) => requiredString(method, 64));
+  const due = parseDue(data.due, decimalPlaces);
 
   assertAmountMatchesMinor(subtotalAmount, subtotalMinor, decimalPlaces);
   assertAmountMatchesMinor(shippingAmount, shippingMinor, decimalPlaces);
@@ -579,6 +586,7 @@ export function parseTaxQuoteEnvelope(value: unknown): CheckoutTaxQuote {
   const bundleLine = parseBundleDiscountLine(data, decimalPlaces);
   if (bundleLine) discountFacts.discounts = [...discountFacts.discounts, bundleLine];
   const giftCardFacts = parseGiftCardQuoteFacts(data, totalMinor, decimalPlaces);
+  if (due.nowMinor + due.onDeliveryMinor !== (giftCardFacts.amountDueMinor ?? totalMinor)) fail();
 
   if (!Array.isArray(data.items) || data.items.length === 0) fail();
   if (data.items.length > TAX_QUOTE_MAX_ITEMS) fail();
@@ -627,6 +635,8 @@ export function parseTaxQuoteEnvelope(value: unknown): CheckoutTaxQuote {
     requiresShipping,
     pickup,
     allowedPaymentMethods,
+    due,
+    noPaymentMethod: readNoPaymentMethod(data.noPaymentMethod),
     // Only when an app changed them: a quote without apps is exactly the old one.
     ...(shippingRates ? { shippingRates } : {}),
     ...(paymentMethods ? { paymentMethods } : {}),
@@ -636,6 +646,18 @@ export function parseTaxQuoteEnvelope(value: unknown): CheckoutTaxQuote {
   };
 }
 
+
+function parseDue(value: unknown, decimalPlaces: number): CheckoutTaxQuote["due"] {
+  if (!isRecord(value) || (value.type !== "full" && value.type !== "deposit" && value.type !== "balance")) fail();
+  const nowMinor = nonNegativeSafeInteger(value.nowMinor);
+  const now = nonNegativeAmount(value.now);
+  const onDeliveryMinor = nonNegativeSafeInteger(value.onDeliveryMinor);
+  const onDelivery = nonNegativeAmount(value.onDelivery);
+  assertAmountMatchesMinor(now, nowMinor, decimalPlaces);
+  assertAmountMatchesMinor(onDelivery, onDeliveryMinor, decimalPlaces);
+  if (value.type !== "deposit" && onDeliveryMinor !== 0) fail();
+  return { type: value.type, nowMinor, now, onDeliveryMinor, onDelivery };
+}
 
 /**
  * The delivery options a store app left on the quote, or null when no app

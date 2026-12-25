@@ -53,7 +53,10 @@ const checkoutGatewaySchema = z.object({
 });
 
 const checkoutConfigSchema = z.object({
-  gateways: z.array(checkoutGatewaySchema).max(32),
+  gateways: z.array(checkoutGatewaySchema).max(32).openapi({ description: "The methods that pay in this page's currency." }),
+  storeGateways: z.array(checkoutGatewaySchema.omit({ currencies: true, amountLimits: true })).max(32).openapi({
+    description: "Every method the store takes, in any currency. An order is in its delivery country's currency, whatever page the buyer came from: its quote's `allowedPaymentMethods` names the ones that pay it.",
+  }),
   activeDefaultMethod: z.string().optional(),
   guestCheckoutEnabled: z.boolean(),
   /** Settings → Customer accounts. `channels` lists only chosen code channels that can send now. */

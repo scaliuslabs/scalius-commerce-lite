@@ -2,6 +2,7 @@ import { eq } from "drizzle-orm";
 import type { Database } from "@scalius/database/client";
 import { OrderStatus, PaymentPlanStatus, PaymentStatus, paymentPlans } from "@scalius/database/schema";
 import { checkoutDocument } from "@scalius/core/modules/settings";
+import { checkoutFlowInCurrency, orderDue } from "@scalius/core/modules/checkout";
 import { getUnpayableOrderReason, type PayableOrderState } from "@scalius/core/modules/payments";
 import {
     resolveOrderCurrencySnapshot,
@@ -170,11 +171,14 @@ async function paymentOwed(
           "Partial-payment settings use a different currency than this order. Restore matching currency settings or repair the order with a verified saved payment plan.",
         );
       }
-      // An order in another currency (a market's own, MARKETS-DESIGN step 6) has no advance plan: it is paid in full.
-      if (currentCode === currency.code) {
-        const depositMinor = decimalToOrderMinor(configured, currency, "Configured deposit amount");
-        if (depositMinor > 0 && depositMinor < orderTotalMinor) return { owed: deposit(depositMinor, true), planned: true };
-      }
+      // The quote's and the order's own rule: what they said is due now is what the payment asks.
+      const due = orderDue({
+        flow: checkoutFlowInCurrency({ ...settings, partialPaymentEnabled: true, partialPaymentAmount: configured }, currency.code, currentCode),
+        currencyCode: currency.code,
+        totalMinor: orderTotalMinor,
+        cashFits: true,
+      });
+      if (due.type === "deposit") return { owed: deposit(due.nowMinor, true), planned: true };
     }
   }
   return { owed: { paymentType: "full", chargeAmount: present(orderTotalMinor), chargeAmountMinor: orderTotalMinor }, planned: false };

@@ -1,0 +1,143 @@
+// What an order owes now, and which methods can pay it: the one rule the cart
+// check, the quote, the order and the start of a payment share, so nothing a
+// buyer was offered is refused later. Everything here is in the order's own
+// currency (its market's), whatever page the buyer came from.
+import { getDecimalPlaces } from "@scalius/shared/currency";
+import type { NoPaymentMethod, NoPaymentMethodReason, OrderDue } from "@scalius/shared/checkout-payment";
+import { toMinor } from "@scalius/shared/money";
+import { paymentMethodFits } from "@scalius/shared/fulfilment";
+import { BUILT_IN_PAYMENT_PROVIDERS, gatewayAmountLimits, type PaymentProviders } from "../payments";
+import { isCheckoutGatewayUsableForFlow } from "./flow";
+
+/** The store's checkout settings that decide how an order is paid. */
+export interface CheckoutPaymentFlow {
+    checkoutMode: string | null | undefined;
+    partialPaymentEnabled: boolean;
+    /** The advance, a decimal amount of the shop currency. */
+    partialPaymentAmount: number;
+}
+
+/**
+ * The settings for an order in `currencyCode`: the advance is an amount of the
+ * shop currency, so an order in another one takes none and is paid in full
+ * (MARKETS-DESIGN step 6).
+ */
+export function checkoutFlowInCurrency<T extends Pick<CheckoutPaymentFlow, "partialPaymentEnabled">>(
+    settings: T,
+    currencyCode: string,
+    shopCurrencyCode: string,
+): T {
+    return settings.partialPaymentEnabled && currencyCode !== shopCurrencyCode ? { ...settings, partialPaymentEnabled: false } : settings;
+}
+
+/**
+ * What the order owes now and what stays for the delivery. The rest of an
+ * advance is cash, so it is asked only where cash fits every line
+ * (`allowsCashOnDelivery`): an order with a download or a gift card is paid in
+ * full online and delivers them at once. With gift cards no advance is taken,
+ * and an order at or below the advance is paid in full.
+ */
+export function orderDue(input: {
+    /** In the order's currency (`checkoutFlowInCurrency`). */
+    flow: Pick<CheckoutPaymentFlow, "partialPaymentEnabled" | "partialPaymentAmount">;
+    currencyCode: string;
+    totalMinor: number;
+    giftCardMinor?: number;
+    cashFits: boolean;
+}): OrderDue {
+    const giftCardMinor = input.giftCardMinor ?? 0;
+    if (giftCardMinor > 0) return { type: "balance", nowMinor: input.totalMinor - giftCardMinor, onDeliveryMinor: 0 };
+    const amount = Number(input.flow.partialPaymentAmount);
+    const advanceMinor = input.flow.partialPaymentEnabled && input.cashFits && Number.isFinite(amount) && amount > 0
+        ? toMinor(amount, getDecimalPlaces(input.currencyCode))
+        : 0;
+    return advanceMinor > 0 && advanceMinor < input.totalMinor
+        ? { type: "deposit", nowMinor: advanceMinor, onDeliveryMinor: input.totalMinor - advanceMinor }
+        : { type: "full", nowMinor: input.totalMinor, onDeliveryMinor: 0 };
+}
+
+export interface OrderPaymentFacts {
+    /** In the order's currency (`checkoutFlowInCurrency`). */
+    flow: CheckoutPaymentFlow;
+    currencyCode: string;
+    /** Cash fits every line (`allowsCashOnDelivery`). */
+    cashFits: boolean;
+    /** Where the order is handed over (`paymentCountryOf`); null: not known yet, no country filter. */
+    paymentCountryCode: string | null;
+    /** The deferred methods this buyer may be offered (eligible or app-gated); absent: none. */
+    deferredOffered?: ReadonlySet<string>;
+    /** Null while the total is not known (the cart, before delivery): amounts are not judged. */
+    due: OrderDue | null;
+}
+
+type MethodProviders = Pick<PaymentProviders, "chargeIssue" | "countryIssue" | "currencyIssue" | "get" | "isDeferred" | "label" | "paymentKind">;
+
+export interface MethodRefusal {
+    reason: NoPaymentMethodReason;
+    message: string;
+}
+
+/**
+ * Why this method can't pay the order, or null when it can. A deferred method
+ * (net terms, an app's invoice) reaches only the buyer `deferredOffered`
+ * names, never a guest; cash pays only where every line is handed over in
+ * person, in the countries it serves, and never beside an advance.
+ */
+export function methodRefusal(
+    method: string,
+    facts: OrderPaymentFacts,
+    providers: MethodProviders = BUILT_IN_PAYMENT_PROVIDERS,
+): MethodRefusal | null {
+    const label = () => providers.label(method);
+    const deferred = providers.isDeferred(method);
+    if (!isCheckoutGatewayUsableForFlow({ ...facts.flow, gatewayId: method })) {
+        return { reason: "store", message: `${label()} is not available for the current checkout settings.` };
+    }
+    const currencyIssue = providers.currencyIssue(method, facts.currencyCode);
+    if (currencyIssue) return { reason: "currency", message: currencyIssue };
+    if (!paymentMethodFits(providers.paymentKind(method), facts.cashFits)) {
+        return { reason: "lines", message: "Cash on delivery isn't available for this order. Choose an online payment method." };
+    }
+    const countryIssue = providers.countryIssue(method, facts.paymentCountryCode);
+    if (countryIssue) return { reason: "country", message: countryIssue };
+    if (deferred) {
+        return facts.deferredOffered?.has(method) ? null : { reason: "buyer", message: `${label()} isn't open to this buyer.` };
+    }
+    if (!facts.due) return null;
+    // Cash collects all of it at the door; a gateway charges what is due now.
+    const chargeMinor = providers.get(method) ? facts.due.nowMinor : facts.due.nowMinor + facts.due.onDeliveryMinor;
+    const chargeIssue = providers.chargeIssue(method, chargeMinor, facts.currencyCode);
+    return chargeIssue ? { reason: "amount", message: chargeIssue } : null;
+}
+
+/** What the buyer can change first: the items, then the delivery country, then what is in the cart. */
+const REASON_ORDER: readonly NoPaymentMethodReason[] = ["amount", "currency", "country", "lines", "buyer", "store"];
+
+/** The enabled methods that can pay the order, in the merchant's order; with none, why. */
+export function payableMethods(
+    enabledMethods: readonly string[],
+    facts: OrderPaymentFacts,
+    providers: MethodProviders = BUILT_IN_PAYMENT_PROVIDERS,
+): { methods: string[]; none: NoPaymentMethod | null } {
+    const refusals = enabledMethods.map((method) => ({ method, refusal: methodRefusal(method, facts, providers) }));
+    const methods = refusals.flatMap(({ method, refusal }) => refusal ? [] : [method]);
+    return { methods, none: methods.length > 0 ? null : noPaymentMethod(refusals, facts, providers) };
+}
+
+function noPaymentMethod(
+    refusals: ReadonlyArray<{ method: string; refusal: MethodRefusal | null }>,
+    facts: OrderPaymentFacts,
+    providers: MethodProviders,
+): NoPaymentMethod {
+    const reason = REASON_ORDER.find((each) => refusals.some(({ refusal }) => refusal?.reason === each)) ?? "store";
+    const limits = reason !== "amount" ? [] : refusals.flatMap(({ method, refusal }) => {
+        const gateway = refusal?.reason === "amount" ? providers.get(method) : undefined;
+        const limit = gateway ? gatewayAmountLimits(gateway, facts.currencyCode) : null;
+        return limit ? [limit] : [];
+    });
+    return {
+        reason,
+        atLeastMinor: limits.length > 0 ? Math.min(...limits.map((limit) => limit.minMinor)) : null,
+        atMostMinor: limits.length > 0 ? Math.max(...limits.map((limit) => limit.maxMinor)) : null,
+    };
+}
