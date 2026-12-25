@@ -37,6 +37,8 @@ export function validateInternationalPhone(
 
 /** A country's calling code and example number, for a country the store does not sell to (the picker's). */
 export { phoneCountryMeta };
+/** The hint for a code the buyer picks, where the page loaded no country of its own. */
+export { showPhoneHints } from "./phone-hint";
 
 export function callingCode(country: string): string {
   return `+${getCountryCallingCode(country as CountryCode)}`;

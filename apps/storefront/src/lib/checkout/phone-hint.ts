@@ -86,3 +86,20 @@ export function phoneHints(
     placeholder: meta?.national ? pageDigits(meta.national) : copy.label,
   };
 }
+
+/** Writes the hint (its delivery, pickup and no-delivery sentences) and the placeholder for a country. */
+export function showPhoneHints(input: HTMLInputElement, language: PhoneHintLanguage, country: string, meta: PhoneCountryMeta | null): void {
+  const words = phoneHints(country, phoneHintCopy(language), meta);
+  const help = document.getElementById("customerPhone-help");
+  if (help) {
+    const sentences = Array.from(help.children).filter((child) => child.tagName === "SPAN");
+    if (sentences.length === 3) {
+      sentences[0]!.textContent = words.hints.delivery;
+      sentences[1]!.textContent = words.hints.pickup;
+      sentences[2]!.textContent = words.hints.none;
+    } else {
+      help.textContent = words.hints.delivery;
+    }
+  }
+  input.placeholder = words.placeholder;
+}

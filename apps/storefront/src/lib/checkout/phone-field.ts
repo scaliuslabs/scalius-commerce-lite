@@ -1,17 +1,17 @@
 // Checkout phone field controller for the server-rendered markup in
 // components/CheckoutPhoneField.astro.
 //
-// The field starts in the country of the address form and follows it: choosing
-// another shipping country the store accepts numbers from moves the field's
-// country (its badge, hint and placeholder, and the country a number typed
-// without a country code is read in), unless the buyer picked a phone country
-// themselves or has already typed a number that is valid as it is. On a page
-// whose market sells to several countries, digits that are a number in both the
-// shown and the chosen country are the chosen one's, as the API reads them.
-// A typed number is never rewritten. Without a shipping country select (a store
-// that sells to one country) the field stays where the server put it. Where the
-// page's market sells to several countries the visitor's own begins, and an
-// order without an address has no country until one is known or picked.
+// A number belongs to the country it was typed (or saved) under, until the field
+// is emptied or the whole number is replaced, the buyer picks another code, or a
+// number starts with "+". No change of the address's country reads it again: it is
+// kept whole and shown short, after its own code. Any other edit is a correction
+// under that code. A new number is read in the country the address form shows
+// (its badge, hint and placeholder), or in the code the buyer picked. Without a
+// shipping country select the field stays where the server put it. While the buyer
+// has not chosen a country in the form himself, digits typed without a code go with
+// his first choice where they are a mobile number there and none where they were typed:
+// 0664 1234567 on a German page is Austria's, 0470 12 34 56 on a Belgian one stays.
+// What is typed and no number yet stays as typed, over a change of page too.
 //
 // Bangladesh numbers are decided by a tiny fast path: only mobile numbers
 // (01[3-9] + 8 digits) are accepted, landlines and 012… are refused. Numbers
@@ -24,10 +24,9 @@
 // until the visible number validates.
 import type { PhoneCountryPolicy } from "@scalius/shared/customer-utils";
 import { whenPressEnds } from "../press-end";
-import type { PhoneCountryMeta } from "@scalius/shared/phone-example";
 import { compactPhone } from "@scalius/shared/phone-input";
-import type { SeveralCountries } from "./phone-several-countries";
-import { phoneHints, type PhoneHintCopy } from "./phone-hint";
+import type { PhoneHintLanguage } from "./phone-hint";
+import type { PhoneAbroad, PhoneState } from "./phone-abroad";
 import { loadLazyScript } from "@/scripts/lazy-script";
 import {
   readCheckoutFormDraft,
@@ -105,7 +104,7 @@ function displayPhone(e164: string, country: string): string {
 const ANY_COUNTRY: Required<PhoneCountryPolicy> = { countries: [], mode: "include" };
 
 /** A part of the field that loads when it is needed. */
-function lazyPart<Part>(load: () => Promise<Part>) {
+export function lazyPart<Part>(load: () => Promise<Part>) {
   const part = {
     module: null as Part | null,
     failed: false,
@@ -125,11 +124,9 @@ function lazyPart<Part>(load: () => Promise<Part>) {
   return part;
 }
 const intl = lazyPart(() => import("./phone-intl"));
-/** Only a page whose market sells to several countries loads it. */
-const severalCountries = lazyPart(() => import("./phone-several-countries"));
 
 let activeResult: (() => CheckoutPhoneResult) | null = null;
-let activeSeveral: (() => Promise<unknown>) | undefined;
+let activeAway: PhoneAbroad | null = null;
 
 /** The current validation result of the checkout phone field. */
 export function checkoutPhoneResult(): CheckoutPhoneResult {
@@ -149,7 +146,7 @@ export function contactPhoneResult(raw: string, country: string): CheckoutPhoneR
 
 /** Loads the international validator so `checkoutPhoneResult` can decide. */
 export async function loadCheckoutPhoneValidator(): Promise<void> {
-  await Promise.all([activeSeveral?.(), intl.load()]);
+  await Promise.all([activeAway?.load(), intl.load()]);
 }
 
 export interface CheckoutPhoneFieldOptions {
@@ -157,20 +154,9 @@ export interface CheckoutPhoneFieldOptions {
    * The words the field says per country (the page's checkout language).
    * Without them the hint and placeholder stay as the server rendered them.
    */
-  copy?: PhoneHintCopy;
-}
-
-/** The calling code and example of each country the store sells abroad, as the server wrote them. */
-function readSoldCountries(value: string | undefined): Record<string, PhoneCountryMeta> {
-  if (!value) return {};
-  try {
-    const parsed = JSON.parse(value) as unknown;
-    return parsed && typeof parsed === "object" && !Array.isArray(parsed)
-      ? (parsed as Record<string, PhoneCountryMeta>)
-      : {};
-  } catch {
-    return {};
-  }
+  copy?: PhoneHintLanguage;
+  /** What a store that sells beyond Bangladesh hands over (scripts/cart-page.ts). */
+  abroad?: typeof import("./abroad") | null;
 }
 
 /** Wires the server-rendered phone field. Safe to call once per page run. */
@@ -193,27 +179,29 @@ export function initCheckoutPhoneField(signal?: AbortSignal, options: CheckoutPh
     mobile: data.mobileMessage ?? "",
     country: data.countryMessage ?? "",
   };
-  const soldCountries = readSoldCountries(data.phoneCountries);
-  const several = data.askCountry !== undefined;
-  // With several countries nobody knows the number's until their own rules arrive (./phone-several-countries.ts).
-  let country = several ? "" : data.defaultCountry || "BD";
-  let severalRules: SeveralCountries | undefined;
+  const state: PhoneState = {
+    // With several countries it is nobody's until their own rules say which one begins (./phone-abroad.ts).
+    country: data.askCountry !== undefined ? "" : data.defaultCountry || "BD",
+    known: null,
+    typedUndecided: false,
+    picked: false,
+  };
+  /** The countries of a store that sells beyond Bangladesh; without them the field stays where the server put it. */
+  let away: PhoneAbroad | null = null;
   let buyerHasEdited = false;
-  // Set when the buyer opens the country picker: their choice then sticks.
-  let pickedCountry = false;
-  let addressCountryChosen = false;
 
   /** What the typed digits are in a country, once the rules that can say are loaded. */
   const readIn = (from: string): CheckoutPhoneResult => {
     const quick = quickValidatePhone(input.value, policy, from);
     if (quick) return quick;
-    const undecided = several && !severalRules && !compactPhone(input.value).startsWith("+") ? severalCountries : intl;
-    if (undecided === intl && intl.module) return intl.module.validateInternationalPhone(input.value, policy, from);
-    return undecided.failed
+    const waits = away?.waits() ?? null;
+    if (!waits && intl.module) return intl.module.validateInternationalPhone(input.value, policy, from);
+    return (waits ?? intl).failed
       ? { ok: false, value: "", message: "invalid" }
       : { ok: false, value: "", pending: true };
   };
-  const result = () => readIn(country);
+  const holdsKnown = () => state.known !== null && input.value === state.known.shown;
+  const result = (): CheckoutPhoneResult => holdsKnown() ? { ok: true, value: state.known!.value } : readIn(state.country);
 
   const setError = (message: string) => {
     if (errorEl) {
@@ -237,49 +225,8 @@ export function initCheckoutPhoneField(signal?: AbortSignal, options: CheckoutPh
   };
 
   const persist = (value: string) => {
-    writeCheckoutFormDraft({ ...(readCheckoutFormDraft() ?? {}), customerPhone: value });
+    writeCheckoutFormDraft({ ...(readCheckoutFormDraft() ?? {}), customerPhone: value, customerPhoneTyped: value ? "" : input.value });
     syncCheckoutTransferSession({ customerPhone: value });
-  };
-
-  /** Writes the hint (its delivery, pickup and no-delivery sentences) and the placeholder for a country. */
-  const showCountryWords = (next: string, meta: PhoneCountryMeta | null) => {
-    if (!options.copy) return;
-    const words = phoneHints(next, options.copy, meta);
-    const help = document.getElementById("customerPhone-help");
-    if (help) {
-      const sentences = Array.from(help.children).filter((child) => child.tagName === "SPAN");
-      if (sentences.length === 3) {
-        sentences[0]!.textContent = words.hints.delivery;
-        sentences[1]!.textContent = words.hints.pickup;
-        sentences[2]!.textContent = words.hints.none;
-      } else {
-        help.textContent = words.hints.delivery;
-      }
-    }
-    input.placeholder = words.placeholder;
-  };
-
-  /** Shows and reads in `next`; "" while the number's country is not known ("+": it names its own). */
-  const showCountry = (next: string) => {
-    country = next;
-    const meta = next === "BD" ? null : soldCountries[next] ?? null;
-    const code = root.querySelector("[data-phone-code]");
-    // Bangladesh is typed locally (01…), so it shows the country, not +880.
-    if (code) code.textContent = next === "BD" ? "BD" : meta?.code ?? "+";
-    showCountryWords(next, meta);
-    const current = syncCanonical();
-    if (input.value.trim()) persist(current.ok ? current.value : "");
-  };
-
-  // Follows the address form's country select. A buyer's own picker choice and a
-  // number that is valid as typed keep the field where it is; where the shown
-  // country was one of several, only while the next has no such number.
-  const followShippingCountry = (next: string) => {
-    if (pickedCountry || next === country || !phoneCountryAllowed(next, policy)) return;
-    if (next !== "BD" && !soldCountries[next]) return;
-    const typed = result();
-    if (input.value.trim() && (typed.ok || typed.pending) && !severalRules?.isNumberIn(next, typed)) return;
-    showCountry(next);
   };
 
   // Resolves numbers the fast path cannot decide once the validator arrives.
@@ -292,12 +239,31 @@ export function initCheckoutPhoneField(signal?: AbortSignal, options: CheckoutPh
     });
   };
 
+  /** Holds a number as known: under its own country's code, short where it reads back so ("+32" and "470 12 34 56"). */
+  const hold = (value: string) => {
+    state.known = null;
+    away?.toOwnCountry(value);
+    const whole = displayPhone(value, state.country);
+    const code = away?.codeOf(state.country);
+    input.value = code && whole.startsWith(code) ? whole.slice(code.length).trim() : whole;
+    const short = quickValidatePhone(input.value, policy, state.country) ?? intl.module?.validateInternationalPhone(input.value, policy, state.country);
+    if (!short?.ok || short.value !== value) input.value = whole;
+    state.known = { value, shown: input.value };
+    state.typedUndecided = false;
+  };
+
   // Shows a prefilled or saved phone only when it validates for this store.
   const applyValue = (phone: string | undefined) => {
     const value = phone?.trim() ?? "";
-    input.value = value ? displayPhone(value, country) : "";
+    state.known = null;
+    input.value = value;
     const settle = () => {
-      if (!result().ok) input.value = "";
+      const read = result();
+      if (read.ok) hold(read.value);
+      else {
+        input.value = "";
+        away?.follow();
+      }
       syncCanonical();
     };
     if (syncCanonical().pending) syncWhenIntlLoads(settle);
@@ -317,31 +283,60 @@ export function initCheckoutPhoneField(signal?: AbortSignal, options: CheckoutPh
     }
     setError(current.ok ? "" : messages[current.message ?? "invalid"]);
     if (current.ok) {
+      // Digits nobody's country was chosen for stay as typed: they go along with the first choice. Bangladesh's own way of writing them is one.
+      const goesAlong = state.typedUndecided && !compactPhone(input.value).startsWith("+");
+      if (goesAlong && state.country === "BD") input.value = displayPhone(current.value, state.country);
       // Bangla digits, spaces and +880 become the familiar 01XXXXXXXXX.
-      input.value = displayPhone(current.value, country);
+      if (!holdsKnown() && !goesAlong) hold(current.value);
+      syncCanonical();
       persist(current.value);
     }
   };
 
+  away = options.abroad?.phoneAbroad({
+    root, input, signal, state, copy: options.copy, holdsKnown, result, syncCanonical, persist,
+    allowed: (each) => phoneCountryAllowed(each, policy),
+    lazyPart,
+  }) ?? null;
+  activeAway = away;
+
   const draft = readCheckoutFormDraft();
+  let typedBefore = false;
   if (input.value) {
     // The buyer typed before this script ran; that beats any saved draft.
     buyerHasEdited = true;
     persist(syncCanonical().value);
     syncWhenIntlLoads(() => persist(canonical.value));
+  } else if (draft?.customerPhoneTyped && !draft.customerPhone) {
+    // No number where he typed it, maybe one in the country he chose since: read here, and said if it is none.
+    buyerHasEdited = true;
+    state.typedUndecided = true;
+    input.value = draft.customerPhoneTyped;
+    typedBefore = true;
   } else if (draft && Object.prototype.hasOwnProperty.call(draft, "customerPhone")) {
     applyValue(draft.customerPhone);
   }
 
+  // Whether the edit coming replaces the whole number; null where none was announced: the browser fills the field in.
+  let replacesAll: boolean | null = null;
+  let lastSeen = input.value;
+  input.addEventListener("beforeinput", () => {
+    replacesAll ||= input.selectionStart === 0 && input.selectionEnd === input.value.length;
+  }, { signal });
   onTextEdit(
     input,
     () => {
       buyerHasEdited = true;
       setError("");
+      const isNew = !input.value.trim() || (input.value !== lastSeen && !holdsKnown() && (replacesAll ?? true));
+      replacesAll = null;
+      lastSeen = input.value;
+      if (!holdsKnown()) state.known = null;
+      if (isNew) away?.newNumber();
       const current = syncCanonical();
       persist(current.ok ? current.value : "");
       const compact = compactPhone(input.value);
-      if (current.pending && !(country === "BD" && BD_MOBILE_PREFIX.test(compact))) {
+      if (current.pending && !(state.country === "BD" && BD_MOBILE_PREFIX.test(compact))) {
         syncWhenIntlLoads(() => persist(canonical.value));
       }
     },
@@ -375,6 +370,18 @@ export function initCheckoutPhoneField(signal?: AbortSignal, options: CheckoutPh
     { signal },
   );
 
+  // Back and reload: a browser puts the text of last time back after this ran, without its country.
+  window.addEventListener("pageshow", () => {
+    if (state.known && !buyerHasEdited) input.value = state.known.shown;
+  }, { signal });
+
+  // Another person's turn at this form.
+  window.addEventListener("phone-clear", () => {
+    buyerHasEdited = false;
+    setError("");
+    applyValue("");
+  }, { signal });
+
   window.addEventListener(
     "phone-validation-error",
     (event) => {
@@ -386,38 +393,8 @@ export function initCheckoutPhoneField(signal?: AbortSignal, options: CheckoutPh
     { signal },
   );
 
-  document.addEventListener(
-    "change",
-    (event) => {
-      const target = event.target as Element | null;
-      if (target?.matches?.("select[data-shipping-country]")) {
-        addressCountryChosen = true;
-        followShippingCountry((target as HTMLSelectElement).value);
-      }
-    },
-    { signal },
-  );
-  // A browser may restore the country select before this script runs.
-  const shippingSelect = document.querySelector<HTMLSelectElement>("select[data-shipping-country]");
-  if (several) {
-    const load = async () => {
-      const part = await severalCountries.load();
-      if (!part || severalRules || signal?.aborted) return;
-      severalRules = part.severalCountries({
-        root, input, signal, readIn,
-        first: data.defaultCountry || "BD",
-        country: () => country,
-        // The buyer's own choice stands: of the number's country, or (for the first guess) of the address's.
-        chosen: () => pickedCountry ? "phone" : addressCountryChosen ? "address" : null,
-        show: showCountry,
-        follow: followShippingCountry,
-        loadRules: intl.load,
-      });
-      severalRules.begin();
-    };
-    activeSeveral = load;
-    void load();
-  } else if (shippingSelect) followShippingCountry(shippingSelect.value);
+  away?.start();
+  if (typedBefore) validate();
 
   const button = root.querySelector<HTMLButtonElement>("[data-phone-country]");
   button?.addEventListener(
@@ -427,18 +404,22 @@ export function initCheckoutPhoneField(signal?: AbortSignal, options: CheckoutPh
       if (!rules || signal?.aborted || root.querySelector("[data-phone-country-select]")) return;
       const select = rules.createCountrySelect({
         policy,
-        selected: country,
+        selected: state.country,
         label: data.countryLabel ?? "",
       });
       select.addEventListener(
         "change",
         () => {
-          country = select.value;
-          pickedCountry = true;
+          const country = select.value;
+          state.country = country;
+          state.picked = true;
+          // The digits are read under the code he picked.
+          state.known = null;
+          state.typedUndecided = false;
           const code = button.querySelector("[data-phone-code]");
           // Bangladesh is typed locally (01…), so it shows the country, not +880.
           if (code) code.textContent = country === "BD" ? "BD" : rules.callingCode(country);
-          showCountryWords(country, country === "BD" ? null : soldCountries[country] ?? rules.phoneCountryMeta(country));
+          if (options.copy) rules.showPhoneHints(input, options.copy, country, country === "BD" ? null : away?.sold(country) ?? rules.phoneCountryMeta(country));
           buyerHasEdited = true;
           const current = syncCanonical();
           persist(current.ok ? current.value : "");
@@ -463,6 +444,6 @@ export function initCheckoutPhoneField(signal?: AbortSignal, options: CheckoutPh
   signal?.addEventListener("abort", () => {
     if (activeResult !== result) return;
     activeResult = null;
-    activeSeveral = undefined;
+    activeAway = null;
   });
 }

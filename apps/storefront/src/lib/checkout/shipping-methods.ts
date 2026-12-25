@@ -518,11 +518,10 @@ export function enhanceShippingMethods(
 
   /** Keep the buyer's choice while it applies; otherwise the first rate of the path. */
   const choose = () => {
-    const wanted = selectedId ?? preferredId;
+    // What stands selected may be an earlier address's first option; the one he took by hand, on his last visit too, is his.
     const current = shown();
-    selectedId = current.some((rate) => rate.id === wanted)
-      ? wanted
-      : current.find((rate) => rate.kind === (mode === "pickup" ? "pickup" : "delivery"))?.id ?? null;
+    selectedId = [selectedId, preferredId].find((id) => current.some((rate) => rate.id === id))
+      ?? current.find((rate) => rate.kind === (mode === "pickup" ? "pickup" : "delivery"))?.id ?? null;
   };
 
   /** Says, next to the options, how the buyer's delivery changed. */
@@ -605,6 +604,8 @@ export function enhanceShippingMethods(
   // thana chosen a moment before Place order is the one quoted (buyer QA M6).
   let loading: Promise<void> = Promise.resolve();
   const load = (force = false): Promise<void> => {
+    // Told the same address again: the read on its way, or the one shown, is its answer; a second would only drop the first.
+    if (!force && mode === "delivery" && hasDeliveryDestination(address) && list.dataset.addressKey === addressKey(address)) return loading;
     const run = loadNow(force);
     loading = run.catch(() => undefined);
     return run;
@@ -638,11 +639,12 @@ export function enhanceShippingMethods(
       emit();
       return;
     }
-    if (!force && list.dataset.addressKey === addressKey(address)) return;
     list.dataset.addressKey = addressKey(address);
     // Nothing is quoted against the previous address's rate while the new
     // ones load; the totals hear once, when they arrive.
     window.lastShippingEventDetail = undefined;
+    // An address left and taken again is told again: the totals were drawn without a fee meanwhile.
+    if (!force) announced = undefined;
     showSkeleton();
     // What blocked the address before says nothing of this one.
     syncBlocked();
