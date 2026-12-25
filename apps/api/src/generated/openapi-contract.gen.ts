@@ -5,4 +5,4 @@
 import contract from "./openapi-contract.gen.txt";
 
 export const OPENAPI_CONTRACT_JSON: string = contract;
-export const OPENAPI_CONTRACT_ETAG = "\"19cc24f537edb3c4b8922842d34dd4224e04d343d65ba1e082416dce9b7d78c3\"";
+export const OPENAPI_CONTRACT_ETAG = "\"40ad38d1aaebdbf52cf36f9f896fce742d44785487795d600fca8ea333c3dd7c\"";

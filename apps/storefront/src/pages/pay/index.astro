@@ -192,7 +192,17 @@ const row = "flex justify-between gap-4";
               </div>
             </fieldset>
           ) : (
-            <input type="hidden" name="gateway" value={chosen} />
+            <>
+              <input type="hidden" name="gateway" value={chosen} />
+              {/* One method is no choice, but the buyer should know where the button leads. */}
+              {methods[0] && (
+                <p class="mt-5 flex items-center gap-2 text-sm text-muted-foreground" data-pay-method>
+                  <span>{words.methods}</span>
+                  {methods[0].markSrc && <img src={methods[0].markSrc} alt="" width={methods[0].markKind === "wordmark" ? 52 : 20} height="20" class="h-5 w-auto max-w-16 object-contain" />}
+                  <span class="font-medium text-foreground">{methods[0].buyerLabel}</span>
+                </p>
+              )}
+            </>
           )}
           {publishableKey && (
             <div id="stripeSection" class="mt-4 hidden" data-publishable-key={publishableKey}>
