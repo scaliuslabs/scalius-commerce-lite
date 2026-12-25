@@ -46,13 +46,16 @@ export async function readTranslatedNames(db: Database, type: NamedResource, ids
   }));
 }
 
+/** Where a search text's names start (0 without any); an `int4` because PostgreSQL's `substr` takes no bigint, which `instr` answers there. */
+const namesStart = (column: SQLiteColumn): SQL => sql`CAST(instr(${column}, ${APART}) AS int4)`;
+
 /** The names stored in a search text column: its text from the two spaces on, or nothing. */
-const storedNames = (column: SQLiteColumn): SQL => sql`CASE WHEN instr(${column}, ${APART}) > 0 THEN substr(${column}, instr(${column}, ${APART})) ELSE '' END`;
+const storedNames = (column: SQLiteColumn): SQL => sql`CASE WHEN ${namesStart(column)} > 0 THEN substr(${column}, ${namesStart(column)}) ELSE '' END`;
 
 /** The search text an update stores for a changed text: its own words, then the names the row already has. */
 export function searchTextKeepingNames(column: SQLiteColumn, text: string | null | undefined): SQL | undefined {
   if (text === undefined) return undefined;
-  if (text === null) return sql`CASE WHEN instr(${column}, ${APART}) > 0 THEN ${storedNames(column)} ELSE NULL END`;
+  if (text === null) return sql`CASE WHEN ${namesStart(column)} > 0 THEN ${storedNames(column)} ELSE NULL END`;
   return sql`${text} || ${storedNames(column)}`;
 }
 
@@ -63,7 +66,7 @@ export function searchTextKeepingNames(column: SQLiteColumn, text: string | null
  */
 export function translatedNamesStatement(db: Database, type: NamedResource, id: string, suffix: string) {
   const { table, id: key, raw, text, revision, keys } = NAMED[type];
-  const own = sql`CASE WHEN instr(${text}, ${APART}) > 0 THEN substr(${text}, 1, instr(${text}, ${APART}) - 1) ELSE COALESCE(${text}, '') END`;
+  const own = sql`CASE WHEN ${namesStart(text)} > 0 THEN substr(${text}, 1, ${namesStart(text)} - 1) ELSE COALESCE(${text}, '') END`;
   const waits = and(isNull(text), isNotNull(raw))!;
   const changed = sql`NOT (${waits}) AND COALESCE(${text}, '') <> ${own} || ${suffix}`;
   return db.update(table)
