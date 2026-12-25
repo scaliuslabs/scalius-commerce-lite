@@ -77,11 +77,11 @@ export const OPERATION_PREPARES: Readonly<Record<string, Prepare>> = {
   },
   "dashboard.resources.payments.capture": async (_c, db, { param }) => {
     const { prepareAuthorizationCommand } = await import("@scalius/core/modules/payments");
-    await prepareAuthorizationCommand(db, "capture", param.id);
+    await prepareAuthorizationCommand(db, "capture", { paymentId: param.id, actor: { kind: "staff" } });
   },
   "dashboard.resources.payments.void": async (_c, db, { param }) => {
     const { prepareAuthorizationCommand } = await import("@scalius/core/modules/payments");
-    await prepareAuthorizationCommand(db, "void", param.id);
+    await prepareAuthorizationCommand(db, "void", { paymentId: param.id, actor: { kind: "staff" } });
   },
   "dashboard.products.update_section": async (_c, db, { param, json }) => {
     if (param.section !== "base" || json?.section !== "base") return;

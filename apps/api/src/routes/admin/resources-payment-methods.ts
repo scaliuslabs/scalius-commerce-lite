@@ -11,7 +11,8 @@
 //   an app charges only a method it owns.
 // - `payments.charge`: charges a saved method for an order with money due,
 //   off-session; `capture: "manual"` only authorizes.
-// - `payments.capture` / `payments.void`: settle or release an authorization.
+// - `payments.capture` / `payments.void`: settle or release an authorization;
+//   an app only what its own charges hold.
 //
 // Every write is financial and takes the required Idempotency-Key: the core
 // command (payments/saved-method-charges.ts) claims locally before the
@@ -36,7 +37,7 @@ import {
   type ApplyProviderPaymentEvent,
   type CustomerPaymentMethodView,
   type PaymentProvidersSource,
-  type SavedMethodActor,
+  type PaymentCommandActor,
   type SavedMethodPaymentOutcome,
 } from "@scalius/core/modules/payments";
 import { EVENT_REPRESENTATION_SCHEMAS } from "@scalius/shared/events";
@@ -140,10 +141,10 @@ const writeResponses = {
 
 /**
  * Who asks, from the request's principal (security audit N3): an app reaches
- * only the methods kept for its own purchase options; staff and agents
- * acting for them reach every method.
+ * only the methods kept for its own purchase options and the money its own
+ * charges hold; staff and agents acting for them reach everything.
  */
-function actorOf(c: Context<{ Bindings: Env }>): Exclude<SavedMethodActor, { kind: "customer" }> {
+function actorOf(c: Context<{ Bindings: Env }>): PaymentCommandActor {
   const plugin = c.get("pluginPrincipal");
   return plugin ? { kind: "app", pluginId: plugin.pluginId } : { kind: "staff" };
 }
@@ -292,11 +293,11 @@ app.openapi(createRoute({
   path: "/payments/{id}/capture",
   tags: ["App API - Payments"],
   summary: "Capture an authorized payment",
-  description: "Captures an authorization in full: the payment becomes `succeeded` and is credited to its order (`payment.updated`, `order.paid` once nothing is due). One capture per authorization whatever the key: a repeat answers the first outcome. Send an Idempotency-Key.",
+  description: "Captures an authorization in full: the payment becomes `succeeded` and is credited to its order (`payment.updated`, `order.paid` once nothing is due). One capture per authorization whatever the key: a repeat answers the first outcome. An app captures only what its own payments.charge holds; any other payment reads as 404. Send an Idempotency-Key.",
   request: { params: paymentIdParam, headers: requiredKeyHeaders },
   responses: { 200: jsonResponse("The outcome", successEnvelope(paymentOutcomeSchema)), ...writeResponses },
 }), async (c) => {
-  const outcome = await captureAuthorizedPayment(c.get("db"), { paymentId: c.req.valid("param").id, ...deps(c) });
+  const outcome = await captureAuthorizedPayment(c.get("db"), { paymentId: c.req.valid("param").id, actor: actorOf(c), ...deps(c) });
   return ok(c, await outcomeBody(c, outcome));
 });
 
@@ -309,11 +310,11 @@ app.openapi(createRoute({
   path: "/payments/{id}/void",
   tags: ["App API - Payments"],
   summary: "Void an authorized payment",
-  description: "Releases an authorization at its provider: the payment becomes `cancelled` (`payment.updated`) and the order stays unpaid. A captured payment is refunded instead. Send an Idempotency-Key.",
+  description: "Releases an authorization at its provider: the payment becomes `cancelled` (`payment.updated`) and the order stays unpaid. A captured payment is refunded instead. An app releases only what its own payments.charge holds; any other payment reads as 404. Send an Idempotency-Key.",
   request: { params: paymentIdParam, headers: requiredKeyHeaders },
   responses: { 200: jsonResponse("The outcome", successEnvelope(paymentOutcomeSchema)), ...writeResponses },
 }), async (c) => {
-  const outcome = await voidAuthorizedPayment(c.get("db"), { paymentId: c.req.valid("param").id, ...deps(c) });
+  const outcome = await voidAuthorizedPayment(c.get("db"), { paymentId: c.req.valid("param").id, actor: actorOf(c), ...deps(c) });
   return ok(c, await outcomeBody(c, outcome));
 });
 

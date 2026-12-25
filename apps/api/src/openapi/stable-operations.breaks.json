@@ -4485,5 +4485,12 @@
   "change": "behaviour: orders.create with pointOfSale and fulfillments.create with cashReceivedMinor are refused to an app without write_payments.",
   "reason": "Pre-release (money received, Dec 25, 2026): both record a payment, yet asked only for `write_orders` or `write_fulfillments`, so a store that never approved an app to record payments still took its word that an order was paid. Money received needs `write_payments` on whatever operation carries it: declare the scope beside the one you have. Without it the call answers 403 `app_scope_required` and writes nothing. `orders.quote` needs no new scope: it records nothing.",
   "type": "break"
+ },
+ {
+  "snapshot": "stable-operations.snapshot.json",
+  "from": "3b7a2f6349b88cde",
+  "change": "behaviour: payments.capture and payments.void reach only a payment the app's own payments.charge holds; any other is 404.",
+  "reason": "Pre-release (money of one app, Dec 25, 2026): an app with `write_payment_methods` could take or release any payment held on the store, one of a buyer's own checkout or of another app included. The scope says it covers the cards kept for the app's own purchase options, and now the money those charges hold is the app's alone. Capture or void the payment your own `payments.charge` (`capture: \"manual\"`) answered; staff settle every other one.",
+  "type": "break"
  }
 ]
