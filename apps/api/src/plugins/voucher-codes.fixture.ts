@@ -7,7 +7,7 @@ import { activatePlugin, getPluginInstallation, installPlugin } from "@scalius/c
 import { getObjectRecordVersion, putObjectRecord } from "@scalius/core/modules/objects";
 import { getPromotionOrderUsage } from "@scalius/core/modules/promotions";
 import { parsePluginManifest } from "@scalius/shared/plugins";
-import { openShop, type UnpaidCodeStore } from "../routes/storefront-orders/unpaid-code.fixture";
+import { openShop, type UnpaidCodeStore } from "../routes/storefront-orders/unpaid-code.scenario";
 import { BUNDLED_PLUGINS } from "./bundled.gen";
 import { PluginHost } from "./host";
 import { manifest } from "./testing/apps/vouchers/src/index";

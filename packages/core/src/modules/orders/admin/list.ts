@@ -48,6 +48,7 @@ import { orderBillingAddressFields, orderBillingAddressSelection } from "../bill
 import { orderNumberSearchCondition } from "../number";
 import { orderMoneyAmounts, orderMoneySelection } from "../money";
 import { failedRefundOwedSql } from "./refund-kept";
+import { readMoneyToReturn } from "./money-to-return";
 import { formatOrderCsvLineProperties } from "../csv-export";
 import {
   disputedOrderIds,
@@ -1029,6 +1030,7 @@ export async function listOrders(db: Database, options: {
         attemptsByOrderId.set(attempt.orderId, attempts);
     }
     const nowSeconds = Math.floor(Date.now() / 1000);
+    const toReturn = view === "money_to_return" ? await readMoneyToReturn(db, orderIds) : null;
 
     const formattedResults = results.map((order) => {
         const latestShipment = shipmentMap.get(order.id) || null;
@@ -1049,6 +1051,7 @@ export async function listOrders(db: Database, options: {
             ...publicOrder,
             ...orderMoneyAmounts(order),
             ...presentOrderListFacts(order),
+            ...(toReturn ? { moneyToReturn: fromMinor(toReturn.get(order.id) ?? 0, order.currencyDecimalPlaces) } : {}),
             createdAt: new Date(order.createdAt * 1000),
             updatedAt: new Date(order.updatedAt * 1000),
             itemCount: items?.count || 0,

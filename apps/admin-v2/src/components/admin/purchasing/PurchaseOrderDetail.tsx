@@ -31,7 +31,6 @@ import { Input } from "~/components/ui/input";
 import { Progress } from "~/components/ui/progress";
 import { Textarea } from "~/components/ui/textarea";
 import { useCatalogActionPermissions } from "~/hooks/use-catalog-action-permissions";
-import { useCurrency } from "~/hooks/use-currency";
 import { formatNumber, useLocale, useMessages } from "~/i18n";
 import { purchasingMessages } from "~/i18n/purchasing";
 import { resourceMessages } from "~/i18n/resource";
@@ -41,13 +40,13 @@ import {
   type PurchaseOrder,
 } from "~/lib/api-query-options/purchasing";
 import { getDecimalPlaces } from "@scalius/shared/currency";
-import { extraCostValid } from "./purchase-order-draft";
+import { extraCostsBody, extraCostsOf, extraCostValid } from "./purchase-order-draft";
 import { downloadPurchaseOrderCsv } from "./purchase-order-export";
 import { printPurchaseOrder } from "./PurchaseOrderPrint";
 import { formatDay, formatMoment, lineName } from "./purchasing-format";
 import { isOpenPurchaseOrder, PurchaseOrderStatusBadge } from "./purchasing-status";
 import { CostInput } from "~/components/admin/shared/MoneyInput";
-import { Fact, LineProduct, SummaryRow, useUnitsText } from "./purchasing-ui";
+import { Fact, LineProduct, SummaryRow, usePurchaseMoney, useUnitsText } from "./purchasing-ui";
 import { DocumentColumns, DocumentLines, NotesCard, useDocumentProblem } from "./stock-document";
 import { SupplierPicker, type SupplierChoice } from "./SupplierPicker";
 import { DateInput } from "~/components/ui/date-input";
@@ -65,7 +64,7 @@ type DialogName = "details" | "cancel" | null;
 export function PurchaseOrderDetail({ order, onReload }: { order: PurchaseOrder; onReload: () => Promise<void> }) {
   const t = useMessages(purchasingMessages);
   const { inventory: { canManageOperations: canEdit, canDraftPurchaseOrders, canViewCosts } } = useCatalogActionPermissions();
-  const { fmt } = useCurrency();
+  const money = usePurchaseMoney(order.currency);
   const locale = useLocale();
   const store = useStoreIdentity();
   const unitsText = useUnitsText();
@@ -94,7 +93,7 @@ export function PurchaseOrderDetail({ order, onReload }: { order: PurchaseOrder;
   };
 
   const print = () => {
-    const printed = printPurchaseOrder({ order, storeName: store.name || store.host, t, fmt, lang: locale });
+    const printed = printPurchaseOrder({ order, storeName: store.name || store.host, t, money, lang: locale });
     if (!printed) toast.error(t("popupBlocked"));
   };
 
@@ -248,12 +247,12 @@ export function PurchaseOrderDetail({ order, onReload }: { order: PurchaseOrder;
               </CardHeader>
               <CardContent>
                 <dl className="space-y-3">
-                  <SummaryRow label={t("subtotal")} detail={unitsText(order.quantity)}>{fmt(order.subtotal ?? 0)}</SummaryRow>
-                  <SummaryRow label={t("shipping")}>{fmt(order.shipping ?? 0)}</SummaryRow>
-                  <SummaryRow label={t("otherCosts")}>{fmt(order.otherCosts ?? 0)}</SummaryRow>
-                  <SummaryRow label={t("tax")}>{fmt(order.tax ?? 0)}</SummaryRow>
+                  <SummaryRow label={t("subtotal")} detail={unitsText(order.quantity)}>{money(order.subtotalMinor)}</SummaryRow>
+                  <SummaryRow label={t("shipping")}>{money(order.shippingMinor)}</SummaryRow>
+                  <SummaryRow label={t("otherCosts")}>{money(order.otherCostsMinor)}</SummaryRow>
+                  <SummaryRow label={t("tax")}>{money(order.taxMinor)}</SummaryRow>
                   <div className="border-t pt-3">
-                    <SummaryRow label={t("total")} strong>{fmt(order.total ?? 0)}</SummaryRow>
+                    <SummaryRow label={t("total")} strong>{money(order.totalMinor)}</SummaryRow>
                   </div>
                 </dl>
               </CardContent>
@@ -289,10 +288,10 @@ export function PurchaseOrderDetail({ order, onReload }: { order: PurchaseOrder;
 /** Ordered, received and (with "View product costs") cost per line. */
 function PurchaseOrderLines({ order, showCosts }: { order: PurchaseOrder; showCosts: boolean }) {
   const t = useMessages(purchasingMessages);
-  const { fmt } = useCurrency();
+  const money = usePurchaseMoney(order.currency);
   const costHint = (line: PurchaseOrder["lines"][number]) =>
-    line.currentCost != null && line.currentCost !== line.unitCost
-      ? <span className="block text-muted-foreground">{t("costNow", { amount: fmt(line.currentCost) })}</span>
+    line.currentCostMinor !== null && line.currentCostMinor !== line.unitCostMinor
+      ? <span className="block text-muted-foreground">{t("costNow", { amount: money(line.currentCostMinor) })}</span>
       : null;
 
   return (
@@ -301,15 +300,15 @@ function PurchaseOrderLines({ order, showCosts }: { order: PurchaseOrder; showCo
       columns={[
         { key: "product", head: t("colProduct"), cell: (line) => <LineProduct line={line} retired={line.retired} /> },
         { key: "received", head: t("colReceived"), numeric: true, cell: (line) => t("receivedOf", { received: line.receivedQuantity, total: line.quantity }) },
-        showCosts ? { key: "cost", head: t("colCost"), numeric: true, cell: (line) => <>{fmt(line.unitCost ?? 0)}{costHint(line)}</> } : null,
-        showCosts ? { key: "total", head: t("colLineTotal"), numeric: true, cell: (line) => fmt(line.lineTotal ?? 0) } : null,
+        showCosts ? { key: "cost", head: t("colCost"), numeric: true, cell: (line) => <>{money(line.unitCostMinor)}{costHint(line)}</> } : null,
+        showCosts ? { key: "total", head: t("colLineTotal"), numeric: true, cell: (line) => money(line.quantity * line.unitCostMinor) } : null,
       ]}
       mobile={(line) => (
         <div className="space-y-1">
           <LineProduct line={line} retired={line.retired} />
           <p className="flex flex-wrap justify-between gap-x-4 text-body tabular-nums">
             <span className="text-muted-foreground">{t("receivedOf", { received: line.receivedQuantity, total: line.quantity })}</span>
-            {showCosts ? <span>{formatNumber(line.quantity)} × {fmt(line.unitCost ?? 0)} = {fmt(line.lineTotal ?? 0)}</span> : null}
+            {showCosts ? <span>{formatNumber(line.quantity)} × {money(line.unitCostMinor)} = {money(line.quantity * line.unitCostMinor)}</span> : null}
           </p>
           {showCosts ? <p className="text-body tabular-nums">{costHint(line)}</p> : null}
         </div>
@@ -321,7 +320,7 @@ function PurchaseOrderLines({ order, showCosts }: { order: PurchaseOrder; showCo
 /** Each receipt, newest first: when, who, which lines, and any cost it moved. */
 function ReceiptsCard({ order, showCosts }: { order: PurchaseOrder; showCosts: boolean }) {
   const t = useMessages(purchasingMessages);
-  const { fmt } = useCurrency();
+  const money = usePurchaseMoney(order.currency);
   const lines = new Map(order.lines.map((line) => [line.id, line]));
   const receipts = [...order.receipts].reverse();
   const actorText = useActorText(receipts.map(typedActor));
@@ -350,10 +349,10 @@ function ReceiptsCard({ order, showCosts }: { order: PurchaseOrder; showCosts: b
                       </span>
                       <span className="tabular-nums">
                         {t("receiptLine", { count: entry.quantity })}
-                        {showCosts && entry.costUpdated && entry.costBefore !== entry.costAfter && entry.costAfter != null ? (
+                        {showCosts && entry.costUpdated && entry.costBeforeMinor !== entry.costAfterMinor && entry.costAfterMinor !== null ? (
                           <span className="text-muted-foreground">
                             {" · "}
-                            {t("costChange", { before: entry.costBefore == null ? "—" : fmt(entry.costBefore), after: fmt(entry.costAfter) })}
+                            {t("costChange", { before: entry.costBeforeMinor === null ? "—" : money(entry.costBeforeMinor), after: money(entry.costAfterMinor) })}
                           </span>
                         ) : null}
                       </span>
@@ -381,17 +380,13 @@ function PurchaseOrderDetailsDialog({ order, open, onOpenChange, onReload }: {
 }) {
   const t = useMessages(purchasingMessages);
   const r = useMessages(resourceMessages);
-  const decimals = getDecimalPlaces(order.currencyCode);
+  const decimals = getDecimalPlaces(order.currency);
   const save = useSavePurchaseOrder();
   const [supplier, setSupplier] = useState<SupplierChoice | null>(order.supplier ? { id: order.supplier.id, name: order.supplier.name } : null);
   const [expectedOn, setExpectedOn] = useState(order.expectedOn ?? "");
   const [reference, setReference] = useState(order.reference ?? "");
   const [notes, setNotes] = useState(order.notes ?? "");
-  const [costs, setCosts] = useState<Record<"shipping" | "otherCosts" | "tax", number | null>>({
-    shipping: order.shipping || null,
-    otherCosts: order.otherCosts || null,
-    tax: order.tax || null,
-  });
+  const [costs, setCosts] = useState(() => extraCostsOf(order));
   const { clear, fail, banner } = useDocumentProblem("purchase-order", () => onReload().finally(() => onOpenChange(false)));
   const costsValid = Object.values(costs).every((cost) => extraCostValid(cost, decimals));
   // The revision the dialog opened on: a newer one elsewhere is a conflict, not an overwrite.
@@ -409,9 +404,7 @@ function PurchaseOrderDetailsDialog({ order, open, onOpenChange, onReload }: {
           expectedOn: expectedOn || null,
           reference: reference.trim() || null,
           notes: notes.trim() || null,
-          shipping: costs.shipping ?? 0,
-          otherCosts: costs.otherCosts ?? 0,
-          tax: costs.tax ?? 0,
+          ...extraCostsBody(costs, decimals),
         },
       },
       {

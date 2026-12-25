@@ -379,7 +379,8 @@ const orderListFactsShape = {
   openRequestType: z.enum(["cancel_pre_shipment", "return", "refund"]).nullable(),
   onHold: z.boolean().openapi({ description: "An app's hold for staff review is open: the order is not shipped or moved on until staff release it." }),
   cod: z.object({ status: z.string(), deliveryAttempts: z.number().int() }).nullable(),
-  refundDue: z.number().openapi({ description: "Owed for returned goods: their value less the money that settled it." }),
+  refundDue: z.number().openapi({ description: "Owed for returned goods." }),
+  moneyToReturn: z.number().optional().openapi({ description: "What is to go back to the buyer, for whatever reason (view=money_to_return only)." }),
   refundedAmount: z.number(),
   disputedAmount: z.number().openapi({ description: "Money banks withdrew in disputes and kept: the store's loss, never a balance the buyer owes." }),
   disputeOpen: z.boolean().openapi({ description: "A dispute on the order is still open: the bank has not decided, so nothing is lost yet." }),
@@ -619,7 +620,7 @@ export const orderSupportRequestSchema = z.object({
 export const orderDetailSchema = z.object({
   id: z.string(),
   customerName: pii("name", z.string()),
-  customerPhone: pii("phone", z.string().nullable().openapi({ description: "E.164; null for an order placed without a phone (only digital or service lines, Customer accounts opt-in)." })),
+  customerPhone: pii("phone", z.string().nullable().openapi({ description: "E.164; null for an order placed without a phone." })),
   customerEmail: pii("email", z.string().nullable()),
   /** A separate WhatsApp number when Customer accounts collects one; null means the phone. */
   customerWhatsapp: pii("phone", z.string().nullable()),
@@ -636,7 +637,7 @@ export const orderDetailSchema = z.object({
   discountAmount: z.number(),
   currencyCode: z.string(),
   currencyDecimalPlaces: z.number().int(),
-  cashAtDoor: z.boolean().optional().openapi({ description: "Placed to be paid at the door or by a plan: a courier may have been told to collect its balance." }),
+  cashAtDoor: z.boolean().optional().openapi({ description: "Placed to be paid at the door or by a plan: a courier may collect its balance." }),
   /** An invoice's terms (pay later): due `dueAt`, `overdue` once it passes with money due. Null when not paid by invoice. */
   paymentTerms: z.object({
     kind: z.literal("net"),
@@ -743,9 +744,9 @@ export const orderDetailSchema = z.object({
   refundAttempts: z.array(orderRefundAttemptSchema),
   activeRefundOperation: activeRefundOperationSchema.nullable(),
   ...orderListFactsShape,
-  returnDeliveryShare: z.number().optional().openapi({ description: "Delivery suggested with refundDue: the returned items' share of what was charged." }),
+  returnDeliveryShare: z.number().optional().openapi({ description: "The returned items' share of the delivery charge, suggested with refundDue." }),
   overpaid: z.number().optional().openapi({ description: "To give back beside `refundDue`: held beyond the total." }),
-  returnedNotCharged: z.number().optional().openapi({ description: "What the items that came back before they were paid for were worth: no part of what the buyer pays, so `balanceDue` is that much less." }),
+  returnedNotCharged: z.number().optional().openapi({ description: "Worth of items that came back unpaid for: `balanceDue` is that much less." }),
   editReadiness: orderEditReadinessSchema,
   /** The order's own fulfilment location; null means the store default. */
   fulfillmentLocationId: z.string().nullable(),
