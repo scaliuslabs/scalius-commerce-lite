@@ -4674,5 +4674,19 @@
   "change": "payments.charge input body.amountMinor: a new required field.",
   "reason": "Pre-release (left-out fields, Dec 25, 2026): leaving `amountMinor` out charged the card the whole balance. Send the amount in minor units, or `\"balance\"`.",
   "type": "break"
+ },
+ {
+  "snapshot": "stable-operations.snapshot.json",
+  "from": "1195b700666c2b02",
+  "change": "behaviour: bulk_runs.get and bulk_runs.list answer only the runs over what the app may read; any other run is 404 and on no list.",
+  "reason": "Pre-release (what a run shows, Dec 25, 2026): a run's sample and refusals name the products, stock or customers it changed, so reading it needs the right to read them: `read_products` for price, status and publish runs, `read_inventory` for stock runs, `read_customers` for tag runs. Declare the scope beside the write scope that starts the run.",
+  "type": "break"
+ },
+ {
+  "snapshot": "stable-operations.snapshot.json",
+  "from": "1195b700666c2b02",
+  "change": "behaviour: order_timeline.list answers `body` and `data.reason` of a `request_submitted` event as null to an app without read_conversations.",
+  "reason": "Pre-release (a buyer's own words, Dec 25, 2026): what a buyer writes with a request is what they write in a conversation, which an app reads only with `read_conversations`. The event, its time and its kind stay for every app that reads the order's timeline.",
+  "type": "break"
  }
 ]
