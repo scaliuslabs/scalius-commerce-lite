@@ -1,5 +1,5 @@
 /**
- * Test harness for the `pages/cart.astro` page script.
+ * Test harness for the cart page's script (`scripts/cart-page.ts`, `startCartPage`).
  *
  * The page script is plain code with static imports. Tests run it inside
  * `new Function(...)`, so each import must arrive as a parameter. This module
@@ -177,12 +177,13 @@ const laterParts: Record<string, Record<string, unknown>> = {
 };
 const loadLater = (overrides: Record<string, unknown>) => async (path: string) => {
   const part = laterParts[path];
-  if (!part) throw new Error(`cart-page-harness: pages/cart.astro loads ${path} later; add it to laterParts.`);
+  if (!part) throw new Error(`cart-page-harness: scripts/cart-page.ts loads ${path} later; add it to laterParts.`);
   return Object.fromEntries(Object.entries(part).map(([name, value]) => [name, name in overrides ? overrides[name] : value]));
 };
 
-const pageSource = readFileSync(storefrontSourcePath("pages", "cart.astro"), "utf8");
-const script = pageSource.split("<script>")[1]!.split("</script>")[0]!;
+/** The module's imports and the body of its `startCartPage`, as one plain script. */
+const script = readFileSync(storefrontSourcePath("scripts", "cart-page.ts"), "utf8")
+  .replace(/export function startCartPage\([^)]*\): void \{\n/, "").replace(/\n\}\n$/, "\n");
 const ast = ts.createSourceFile("cart.ts", script, ts.ScriptTarget.ES2022, true);
 
 /** Names the page script imports as values (type imports erase at build). */
@@ -228,7 +229,7 @@ export function cartPageDependencies(overrides: Record<string, unknown> = {}): R
   }
   if (missing.length > 0) {
     throw new Error(
-      `cart-page-harness: pages/cart.astro imports ${missing.join(", ")}; add them to realImports.`,
+      `cart-page-harness: scripts/cart-page.ts imports ${missing.join(", ")}; add them to realImports.`,
     );
   }
   return dependencies;
