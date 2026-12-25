@@ -17,6 +17,7 @@ import {
 import type { AppRegistrySettings, RegistryApp } from "@scalius/api-client/types";
 import { AdminApiResponseError } from "../admin-api-error";
 import { apiData } from "../api";
+import { tellServices } from "../api-mutations/apps";
 import { queryKeys } from "../query-keys";
 import type { AppDetail } from "./apps";
 import { trimCharacter } from "@scalius/shared/text-scan";
@@ -44,10 +45,10 @@ export function installRegistryApp(app: Pick<RegistryApp, "registryId" | "id" | 
 }
 
 export function updateRegistryApp(app: Pick<AppDetail, "id" | "revision">, registryId: string, version: string, acceptDeveloper?: string) {
-  return apiData(postApiV1AdminAppsByIdUpdate({
+  return tellServices(apiData(postApiV1AdminAppsByIdUpdate({
     path: { id: app.id },
     body: { expectedRevision: app.revision, registryId, version, ...(acceptDeveloper ? { acceptDeveloper } : {}) },
-  }));
+  })));
 }
 
 /** A Super Admin's choices about who made a package (the API answers anyone else 403). */
@@ -59,14 +60,14 @@ export interface AppPackageTrust {
 }
 
 export function uploadAppPackage(file: Blob, trust: AppPackageTrust = {}) {
-  return apiData(postApiV1AdminAppsUpload({
+  return tellServices(apiData(postApiV1AdminAppsUpload({
     body: file,
     query: {
       ...(trust.allowUnsigned ? { allowUnsigned: "true" as const } : {}),
       ...(trust.trustDeveloper ? { trustDeveloper: "true" as const } : {}),
       ...(trust.acceptDeveloper ? { acceptDeveloper: trust.acceptDeveloper } : {}),
     },
-  }));
+  })));
 }
 
 /** One app, at once, without a revision. */

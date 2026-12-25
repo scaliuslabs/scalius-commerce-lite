@@ -55,6 +55,15 @@ export function placeMoneySymbol(text: string, symbol: string, locale: string, n
     : `${before}${minus}${text}${after.replace("¤", symbol)}`;
 }
 
+/**
+ * An amount in major units, already at its currency's precision, in the one
+ * buyer-facing money format (./currency's `formatMoney`, which rounds first).
+ */
+export function moneyText(amount: number, code: string, digits: number, options: { symbol?: string; language?: string; region?: string | null } = {}): string {
+  const locale = moneyLocale(code, options.language, options.region);
+  return placeMoneySymbol(formatAmount(Math.abs(amount), locale, digits, true), options.symbol ?? currencySymbol(code), locale, amount < 0);
+}
+
 /** Digits of a money amount: `digits` decimals (none for a whole amount when `trimWhole`). */
 export function formatAmount(amount: number, locale: string, digits: number, trimWhole = false): string {
   const shown = trimWhole && Number.isInteger(Math.round(amount * 10 ** digits) / 10 ** digits) ? 0 : digits;

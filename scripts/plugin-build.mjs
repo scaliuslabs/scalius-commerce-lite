@@ -424,6 +424,26 @@ export async function bundleStorefrontModule(entry, directory, sdk = sdkResoluti
   return result.outputFiles[0].text;
 }
 
+/** An app's island (`src/islands/<name>.ts`) as the module a buyer's browser loads: esbuild's result with its metafile. `sdk` as in bundlePlugin. */
+export async function bundleIsland(entry, directory, sdk = sdkResolution()) {
+  const esbuild = await loadEsbuild();
+  return esbuild.build({
+    entryPoints: [entry],
+    plugins: [sdk],
+    absWorkingDir: directory,
+    bundle: true,
+    write: false,
+    format: "esm",
+    platform: "browser",
+    target: ["es2022", "chrome111", "safari16.4", "firefox115"],
+    minify: true,
+    metafile: true,
+    legalComments: "none",
+    charset: "utf8",
+    logLevel: "silent",
+  });
+}
+
 /**
  * Compiles an app's storefront part (storefront-components.ts) and checks it
  * against the manifest and the budgets:
@@ -535,21 +555,7 @@ export async function packStorefront(contract, manifest, source) {
   for (const island of storefront.islands) {
     const entry = firstExisting(islandsDir, island.name);
     if (!entry) fail(`the island ${island.name} has no src/islands/${island.name}.ts.`);
-    const result = await esbuild.build({
-      entryPoints: [entry],
-      plugins: [sdkResolution()],
-      absWorkingDir: directory,
-      bundle: true,
-      write: false,
-      format: "esm",
-      platform: "browser",
-      target: ["es2022", "chrome111", "safari16.4", "firefox115"],
-      minify: true,
-      metafile: true,
-      legalComments: "none",
-      charset: "utf8",
-      logLevel: "silent",
-    });
+    const result = await bundleIsland(entry, directory);
     const code = result.outputFiles[0].text;
     const output = Object.values(result.metafile.outputs)[0];
     if (!output?.exports?.includes("default")) fail(`src/islands/${island.name} has no default export (export default defineIsland(…)).`);

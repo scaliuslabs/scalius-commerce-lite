@@ -86,19 +86,19 @@ Core cart facts (lines, customer, market, destination, codes, channel) are the s
 
 ### The buyer's language
 
-Every point's input carries `language`, the buyer's language as a BCP 47 tag (`bn`): the language of the storefront presence the order is placed on (`/bn/`), or the page language the quote or cart comes from, else the store's default, as the buyer's emails speak it. A staff, agent or direct API order runs in the store's default. Answer everything the buyer reads in it (an add-on's `title`, an error's `message`, a rate's or method's name) with `textFor` from `@scalius/plugin-sdk`:
+Every point's input carries `language`, the buyer's language as a BCP 47 tag (`bn`): the language of the storefront presence the order is placed on (`/bn/`), or the page language the quote or cart comes from, else the store's default, as the buyer's emails speak it. A staff, agent or direct API order runs in the store's default. Answer everything the buyer reads in it (an add-on's `title`, an error's `message`, a rate's or method's name) with `t` from `@scalius/plugin-sdk`:
 
 ```ts fragment
-import { textFor } from "@scalius/plugin-sdk";
+import { defineWords, t } from "@scalius/plugin-sdk";
 
-const COPY = { en: { unavailable: "This item can't be gift-wrapped." }, bn: { unavailable: "এই পণ্যটি গিফট র‍্যাপ করা যায় না।" } };
+const COPY = defineWords({ unavailable: { en: "This item can't be gift-wrapped.", bn: "এই পণ্যটি গিফট র‍্যাপ করা যায় না।" } });
 
 "cart.validate": ({ cart, language }) => ({
-  errors: cart.lines.filter(cannotWrap).map((line) => ({ code: "no_wrap", message: textFor(language, COPY).unavailable, lineId: line.lineId })),
+  errors: cart.lines.filter(cannotWrap).map((line) => ({ code: "no_wrap", message: t(language, COPY.unavailable), lineId: line.lineId })),
 }),
 ```
 
-`textFor(language, texts)` picks the exact tag, then its language (`pt-BR` → `pt`), then `en`. Your manifest's own buyer words (attributes, line inputs, purchase options) are translated in `translations` ([Apps](apps.md#translations)); a storefront extension's input already names its page's `language` and formatting `locale`.
+`t(language, text)` picks the exact tag, then its language (`pt-BR` → `pt`), then `en`. Your manifest's own buyer words (attributes, line inputs, purchase options) are translated in `translations` ([Apps](apps.md#translations)); a storefront extension's input already names its page's `language` and formatting `locale`.
 
 ### Checkout attributes
 
@@ -531,7 +531,7 @@ It never delivers an engraving the buyer did not pay for:
 <!-- example:engraving -->
 ```ts
 // A complete app that asks the buyer one line input, prices it and reads it back on the order.
-import { defineManifest, definePlugin, PLUGIN_API_VERSION, textFor } from "@scalius/plugin-sdk";
+import { defineManifest, definePlugin, PLUGIN_API_VERSION, t } from "@scalius/plugin-sdk";
 
 const APP_ID = "acme.engraving";
 const TEXT = `${APP_ID}.text`;
@@ -588,7 +588,7 @@ export default definePlugin({
           const letters = (line.properties[TEXT] ?? "").replace(/\s/gu, "").length;
           if (letters === 0) return [];
           // The add-on's title is the buyer's, in their language (`input.language`).
-          const title = textFor(language, { en: `Engraving, ${letters} letters`, bn: `খোদাই, ${letters}টি অক্ষর` });
+          const title = t(language, { words: { en: "Engraving, {letters} letters", bn: "খোদাই, {letters}টি অক্ষর" }, values: { letters } });
           return [{ lineId: line.lineId, amountMinor: perLetter * letters, currency: "store" as const, title }];
         }),
       };

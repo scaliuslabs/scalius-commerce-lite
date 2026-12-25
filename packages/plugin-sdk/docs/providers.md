@@ -75,7 +75,7 @@ An app with several providers names each provider's own settings: `{ id, name, s
 
 A provider operation's `ctx.http` calls to its provider do not count against the app's outbound limit: the platform paces the operations it calls.
 
-Fail with `ProviderError(category, message, { uncertain?, code? })`. The message is an [`AppText`](apps.md#a-sentence-in-several-languages): write `{ en: "Acme refused the API key.", bn: "…" }` and each staff member reads their own language; so may a connection test's `message`, a courier lookup's and a refund probe's `error`. `code` is yours, lower_snake and led by your service's name (`acme_key_refused`).
+Fail with `ProviderError(category, message, { uncertain?, code? })`. The message is an [`AppText`](apps.md#a-sentence-in-several-languages): write `{ en: "Acme refused the API key.", bn: "…" }` and each staff member reads their own language, its values written by the store (in your own code `error.message` is the English words, `{marks}` unfilled); so may a connection test's `message`, a courier lookup's and a refund probe's `error`. `code` is yours, lower_snake and led by your service's name (`acme_key_refused`).
 
 - `declined`: the provider refused and nothing happened. The platform shows it and does not retry.
 - `retryable`: try again later. Add `uncertain: true` if the call may have reached the provider. The platform retries or reconciles, and never repeats an uncertain call blindly.
