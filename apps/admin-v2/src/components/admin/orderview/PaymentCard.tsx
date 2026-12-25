@@ -14,8 +14,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "~/components/ui/card";
 import { standaloneLinkClassName } from "~/components/ui/link";
 import { Badge } from "~/components/ui/badge";
 import { Button } from "~/components/ui/button";
-import { hasAppPaymentMethod, useAppPaymentMethodNames, useOrderPaymentProvider } from "~/hooks/use-app-payment-method-names";
-import { BANGLADESH_PACK_ID } from "~/lib/bangladesh-pack";
+import { hasAppPaymentMethod, useAppPaymentMethodNames, useOrderPaymentApp } from "~/hooks/use-app-payment-method-names";
 import { useOrderMoney } from "~/hooks/use-order-currency";
 import { useOrderActionPermissions } from "~/hooks/use-order-action-permissions";
 import { formatNumber, useMessages } from "~/i18n";
@@ -147,12 +146,8 @@ export function PaymentCard({ order, request }: { order: Order; request?: OrderA
   ]));
   const methodLabel = (method: string) => paymentMethodLabel(o, method, order, appNames);
   // An app's method whose app is not active (or removed) can't refund, check or take a payment.
-  const orderProvider = useOrderPaymentProvider(order.paymentMethod, hasAppPaymentMethod([order.paymentMethod]));
-  const inactiveApp = orderProvider === undefined || (orderProvider !== null && orderProvider.readiness?.enabled !== false)
-    ? null
-    : orderProvider?.appName ?? (order.paymentMethod?.startsWith(`${BANGLADESH_PACK_ID}:`)
-      ? t("payment.bangladeshPack")
-      : methodLabel(order.paymentMethod ?? ""));
+  const orderApp = useOrderPaymentApp(order.paymentMethod, hasAppPaymentMethod([order.paymentMethod]));
+  const inactiveApp = orderApp === undefined || orderApp?.working ? null : orderApp?.appName ?? methodLabel(order.paymentMethod ?? "");
   const activeRefundCopy = activeRefund
     ? refundStateCopy(t, activeRefund.status, activeRefund.gateway, methodLabel(activeRefund.gateway))
     : null;
