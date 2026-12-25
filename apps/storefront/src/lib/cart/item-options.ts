@@ -20,7 +20,8 @@ function truncateUtf16(value: string, maxLength: number): string {
     : truncated;
 }
 
-function normalizeText(value: unknown, maxLength: number): string | null {
+/** A name or label for the page: control characters read as spaces, longer text is cut; null when nothing is left. */
+export function normalizeText(value: unknown, maxLength: number): string | null {
   if (typeof value !== "string") return null;
   const normalized = Array.from(value, (character) => {
     const code = character.charCodeAt(0);

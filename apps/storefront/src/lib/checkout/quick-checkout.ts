@@ -277,7 +277,7 @@ export function quickCheckoutFieldErrors(
   emailNeed: "required" | "optional" | "hidden" = "optional",
 ): QuickCheckoutFieldError[] {
   const errors: QuickCheckoutFieldError[] = [];
-  if (form.customerName.length < 3) errors.push("customerName");
+  if (!form.customerName) errors.push("customerName");
   try {
     validateAndFormatPhone(form.customerPhone, undefined, { defaultCountry: quickCheckoutPhoneCountry(form, mode) });
   } catch {
