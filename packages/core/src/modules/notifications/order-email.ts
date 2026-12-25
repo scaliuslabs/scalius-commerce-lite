@@ -411,7 +411,7 @@ export async function findOrderMessageContext(input: OrderMessageInput, db: Data
         pending_downloads: pendingDownloadNames(items),
       },
       facts: {
-        store: { name: store.name, logoUrl: store.logoUrl },
+        store: { name: store.name, logoUrl: store.logoUrl, accent: store.accent },
         items: items.map((item) => {
           // The row's own amounts: what the apps charged on it is a summary row, never part of its price (`rowItemsOnly`).
           const own = rowItemsOnly({ unitPriceMinor: item.unitPriceMinor, grossSubtotalMinor: item.lineSubtotalMinor }, item, addOnsInSummary)!;

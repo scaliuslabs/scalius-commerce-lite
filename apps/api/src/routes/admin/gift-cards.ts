@@ -5,6 +5,8 @@
 import { z } from "@hono/zod-openapi";
 import { createRoute } from "../../openapi/route";
 import { adminRouter } from "./admin-router";
+import type { Context } from "hono";
+import type { Database } from "@scalius/database/client";
 import {
   GIFT_CARD_LIST_FILTERS,
   adjustGiftCardBalance,
@@ -16,7 +18,10 @@ import {
   listGiftCardsForStaff,
   normalizeGiftCardMessage,
   parseGiftCardRecipientStrict,
+  readSendableGiftCard,
   updateGiftCardForStaff,
+  type GiftCardUpdateInput,
+  type ManualGiftCardInput,
   type StaffGiftCardSummary,
 } from "@scalius/core/modules/gift-cards";
 import {
@@ -226,6 +231,15 @@ app.openapi(createRoute({
   return ok(c, await giftCardSettingsView(c as never));
 });
 
+/** The settings a new daily limit saves, or its refusal (the route and its prepare). */
+export async function appDailyLimitOf(db: Database, body: { appDailyLimit: number }): Promise<{ appDailyLimitMinor: number }> {
+  const appDailyLimitMinor = toMinor(body.appDailyLimit, (await readStoreCurrency(db)).decimalPlaces);
+  if (!Number.isSafeInteger(appDailyLimitMinor) || appDailyLimitMinor < 0 || appDailyLimitMinor > GIFT_CARD_APP_DAILY_LIMIT_MAX_MINOR) {
+    throw new ValidationError("Enter a daily limit from 0 up to the largest gift card value.", { field: "appDailyLimit" });
+  }
+  return { appDailyLimitMinor };
+}
+
 app.openapi(createRoute({
   operationId: "dashboard.gift_cards.settings_update",
   permission: PERMISSIONS.GIFT_CARDS_MANAGE,
@@ -246,13 +260,8 @@ app.openapi(createRoute({
   errors: [409, 503],
 }), async (c) => {
   const db = c.get("db");
-  const body = c.req.valid("json");
-  const currency = await readStoreCurrency(db);
-  const limitMinor = toMinor(body.appDailyLimit, currency.decimalPlaces);
-  if (!Number.isSafeInteger(limitMinor) || limitMinor < 0 || limitMinor > GIFT_CARD_APP_DAILY_LIMIT_MAX_MINOR) {
-    throw new ValidationError("Enter a daily limit from 0 up to the largest gift card value.", { field: "appDailyLimit" });
-  }
-  await giftCardsDocument.write(db, { appDailyLimitMinor: limitMinor }, {}, { expectedRevision: body.expectedRevision });
+  const { expectedRevision, ...limit } = c.req.valid("json");
+  await giftCardsDocument.write(db, await appDailyLimitOf(db, limit), {}, { expectedRevision });
   return ok(c, await giftCardSettingsView(c as never));
 });
 
@@ -326,42 +335,25 @@ function giftCardIssuedNotification(giftCardId: string, source: string, dedupeSu
   };
 }
 
-app.openapi(createRoute({
-  operationId: "dashboard.gift_cards.create",
-  permission: PERMISSIONS.GIFT_CARDS_MANAGE,
-  // Issuing or moving value takes one retry key (body or Idempotency-Key header).
-  agent: { risk: "financial", confirmation: "required", batch: "forbidden", sensitive: true, idempotency: "required" },
-  when: "Use when issuing a gift card of an amount to a customer or recipient; the code is shown to staff and sent to the recipient.",
-  method: "post",
-  path: "/",
-  tags: ["Admin - Gift cards"],
-  summary: "Issue a gift card",
-  description: "Issues a manual gift card. Idempotent by `requestKey` (or the Idempotency-Key header); one is required: the same request again answers the same card, and another request under the key is refused (422 `idempotency_key_reused`): the key's card was issued. The response carries the full code once; afterwards staff see the last 4 characters only.",
-  request: {
-    headers: valueKeyHeaders,
-    body: jsonBody(z.object({
-      requestKey: requestKeySchema,
-      amount: majorMoney(z.number().positive()),
-      expiresAt: z.string().max(40).nullable().optional(),
-      customerId: z.string().min(1).max(80).nullable().optional(),
-      recipient: recipientSchema.nullable().optional(),
-      message: z.string().max(400).nullable().optional(),
-      note: z.string().max(500).nullable().optional(),
-      notify: z.boolean().default(false),
-    }).strict()),
-  },
-  responses: {
-    201: jsonResponse("Gift card issued", successEnvelope(z.object({
-      giftCard: giftCardSummarySchema,
-      code: z.string().openapi({ description: "XXXX-XXXX-XXXX-XXXX, shown once." }),
-    }))),
-    422: keyReusedResponse,
-  },
-  errors: [503],
-}), async (c) => {
-  const db = c.get("db");
-  const body = c.req.valid("json");
-  const requestKey = await requiredRequestKey(c, "dashboard.gift_cards.create", c.req.valid("header")["idempotency-key"], body.requestKey, "requestKey");
+const issueBody = z.object({
+  requestKey: requestKeySchema,
+  amount: majorMoney(z.number().positive()),
+  expiresAt: z.string().max(40).nullable().optional(),
+  customerId: z.string().min(1).max(80).nullable().optional(),
+  recipient: recipientSchema.nullable().optional(),
+  message: z.string().max(400).nullable().optional(),
+  note: z.string().max(500).nullable().optional(),
+  notify: z.boolean().default(false),
+}).strict();
+
+/** The card a request issues, from its validated request, or its refusal (the route and its prepare). */
+export async function manualGiftCardOf(
+  c: Context,
+  db: Database,
+  body: z.output<typeof issueBody>,
+  headerKey: string | undefined,
+): Promise<{ input: ManualGiftCardInput; notify: boolean }> {
+  const requestKey = await requiredRequestKey(c, "dashboard.gift_cards.create", headerKey, body.requestKey, "requestKey");
   const actorUserId = staffId(c);
   const [currency, settings] = await Promise.all([readStoreCurrency(db), readGiftCardSettings(db)]);
   if (!settings.ok) throw new ServiceUnavailableError("Gift-card settings can't be read right now. Try again.");
@@ -377,19 +369,51 @@ app.openapi(createRoute({
   }
   const recipient = parseGiftCardRecipientStrict(body.recipient ?? null, await typedPhoneCountry(db, [body.recipient?.phone]));
   const notify = body.notify && Boolean(recipient?.email || recipient?.phone || body.customerId);
+  return {
+    notify,
+    input: {
+      requestKey,
+      amountMinor,
+      currencyCode: currency.code,
+      expiresAt,
+      customerId: body.customerId ?? null,
+      recipient,
+      message: normalizeGiftCardMessage(body.message),
+      note: body.note?.trim() || null,
+      actorUserId,
+      appId: requestAppId(c),
+    },
+  };
+}
+
+app.openapi(createRoute({
+  operationId: "dashboard.gift_cards.create",
+  permission: PERMISSIONS.GIFT_CARDS_MANAGE,
+  // Issuing or moving value takes one retry key (body or Idempotency-Key header).
+  agent: { risk: "financial", confirmation: "required", batch: "forbidden", sensitive: true, idempotency: "required" },
+  when: "Use when issuing a gift card of an amount to a customer or recipient; the code is shown to staff and sent to the recipient.",
+  method: "post",
+  path: "/",
+  tags: ["Admin - Gift cards"],
+  summary: "Issue a gift card",
+  description: "Issues a manual gift card. Idempotent by `requestKey` (or the Idempotency-Key header); one is required: the same request again answers the same card, and another request under the key is refused (422 `idempotency_key_reused`): the key's card was issued. The response carries the full code once; afterwards staff see the last 4 characters only.",
+  request: {
+    headers: valueKeyHeaders,
+    body: jsonBody(issueBody),
+  },
+  responses: {
+    201: jsonResponse("Gift card issued", successEnvelope(z.object({
+      giftCard: giftCardSummarySchema,
+      code: z.string().openapi({ description: "XXXX-XXXX-XXXX-XXXX, shown once." }),
+    }))),
+    422: keyReusedResponse,
+  },
+  errors: [503],
+}), async (c) => {
+  const db = c.get("db");
+  const { input, notify } = await manualGiftCardOf(c, db, c.req.valid("json"), c.req.valid("header")["idempotency-key"]);
   let outboxId: string | null = null;
-  const result = await issueManualGiftCard(db, getCredentialEncryptionKey(c.env as unknown as Record<string, unknown>), {
-    requestKey,
-    amountMinor,
-    currencyCode: currency.code,
-    expiresAt,
-    customerId: body.customerId ?? null,
-    recipient,
-    message: normalizeGiftCardMessage(body.message),
-    note: body.note?.trim() || null,
-    actorUserId,
-    appId: requestAppId(c),
-  }, (giftCardId) => {
+  const result = await issueManualGiftCard(db, getCredentialEncryptionKey(c.env as unknown as Record<string, unknown>), input, (giftCardId) => {
     if (!notify) return [];
     const insert = buildNotificationOutboxInsert(db, giftCardIssuedNotification(giftCardId, "admin-gift-card-issue"));
     outboxId = insert.outboxId;
@@ -409,6 +433,11 @@ app.openapi(GIFT_CARD_ADJUST.route, async (c) => {
 });
 
 // ── Update (status, expiry, owner, note) ──
+
+/** A card edit's input, from its validated request (the route and its prepare). */
+export function giftCardUpdateOf(giftCardId: string, body: Omit<GiftCardUpdateInput, "giftCardId" | "expiresAt"> & { expiresAt?: string | null }): GiftCardUpdateInput {
+  return { ...body, giftCardId, expiresAt: parseExpiry(body.expiresAt) };
+}
 
 app.openapi(createRoute({
   operationId: "dashboard.gift_cards.update",
@@ -433,16 +462,7 @@ app.openapi(createRoute({
   responses: { 200: jsonResponse("Updated gift card", successEnvelope(z.object({ giftCard: giftCardSummarySchema }))) },
   errors: [409],
 }), async (c) => {
-  const { giftCardId } = c.req.valid("param");
-  const body = c.req.valid("json");
-  const summary = await updateGiftCardForStaff(c.get("db"), {
-    giftCardId,
-    version: body.version,
-    status: body.status,
-    expiresAt: parseExpiry(body.expiresAt),
-    customerId: body.customerId,
-    note: body.note,
-  });
+  const summary = await updateGiftCardForStaff(c.get("db"), giftCardUpdateOf(c.req.valid("param").giftCardId, c.req.valid("json")));
   return ok(c, { giftCard: presentSummary(summary) });
 });
 
@@ -463,8 +483,7 @@ app.openapi(createRoute({
 }), async (c) => {
   const db = c.get("db");
   const { giftCardId } = c.req.valid("param");
-  const card = await getStaffGiftCardSummary(db, giftCardId);
-  if (card.status !== "active") throw new ValidationError("Enable the gift card before sending it again.");
+  await readSendableGiftCard(db, giftCardId);
   const result = await recordAndSendNotification({
     db,
     send: notificationSender(c),

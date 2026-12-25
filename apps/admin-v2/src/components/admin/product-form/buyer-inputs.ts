@@ -104,7 +104,7 @@ export function customizationInput(drafts: readonly BuyerInputDraft[]): Customiz
         return { ...base, options: draft.options.map((option) => ({ value: option.value, label: option.label.trim(), price: option.price ?? 0 })) };
       }
       if (draft.type === "checkbox") return { ...base, price: draft.price ?? 0 };
-      return { ...base, maxLength: draft.maxLength ?? maxLengthLimit(draft.type), ...(draft.type === "text" && draft.digits ? { digits: true } : {}), price: draft.price ?? 0 };
+      return { ...base, maxLength: draft.maxLength ?? maxLengthLimit(draft.type), ...(draft.type === "text" ? { digits: draft.digits } : {}), price: draft.price ?? 0 };
     }),
   };
 }

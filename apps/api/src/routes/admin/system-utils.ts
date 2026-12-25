@@ -168,7 +168,7 @@ const abandonedCheckoutAgentSummarySchema = z.object({
 const listAbandonedCheckoutSummariesRoute = createRoute({
     operationId: "dashboard.abandoned_checkouts.summaries_list",
     permission: PERMISSIONS.ORDERS_VIEW,
-    when: "Use when asked about abandoned or unfinished checkouts and carts: who left, what they held, how many; PII-free summaries for recovery work.",
+    when: "Use when asked about abandoned or unfinished checkouts: people who put things in the cart and never bought, what they held, how many; PII-free summaries for recovery work.",
     method: "get",
     path: "/abandoned-checkouts/summaries",
     tags: ["Admin - System Utils"],

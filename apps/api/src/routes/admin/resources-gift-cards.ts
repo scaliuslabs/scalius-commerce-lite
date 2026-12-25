@@ -34,6 +34,8 @@ import {
   readAppGiftCardValueToday,
   updateGiftCardForStaff,
   type GiftCardAdjustmentInput,
+  type GiftCardUpdateInput,
+  type ManualGiftCardInput,
 } from "@scalius/core/modules/gift-cards";
 import type { Database } from "@scalius/database/client";
 import { buildNotificationOutboxInsert } from "@scalius/core/modules/notifications";
@@ -187,35 +189,19 @@ const recipientInput = z.object({
   phone: z.string().trim().max(40).nullable().optional(),
 }).strict();
 
-app.openapi(createRoute({
-  operationId: "dashboard.resources.gift_cards.create",
-  permission: PERMISSIONS.GIFT_CARDS_MANAGE,
-  // Issuing or moving value requires the key: without one a retry issued again.
-  agent: { risk: "financial", confirmation: "required", batch: "forbidden", idempotency: "required" },
-  when: "Use when an app issues a gift card or store credit in minor units, optionally sending the code to the recipient.",
-  method: "post",
-  path: "/gift-cards",
-  tags: ["App API - Gift cards"],
-  summary: "Issue a gift card",
-  description: "Issues a gift card in the store currency, in minor units at its price increment. The code is never returned: with `notify` the store sends it to the recipient, else the owning customer. An app's `notify` reaches only the owning customer's own contact (set `customerId`, no recipient email or phone), and what one app issues and tops up per UTC date stays within the store's limit (403 `app_gift_card_limit`, Gift cards > Settings). Send an Idempotency-Key: a repeat returns the first card.",
-  request: {
-    headers: valueKeyHeaders,
-    body: jsonBody(z.object({
-      amountMinor: minorMoney(z.number().int().positive().max(MAX_MINOR_AMOUNT)).openapi({ description: "Its value, in minor units of the store currency." }),
-      expiresAt: z.string().datetime({ offset: true }).nullable().optional()
-        .openapi({ description: "Omit for the store's default expiry; null for none." }),
-      customerId: z.string().min(1).max(80).nullable().optional(),
-      recipient: recipientInput.nullable().optional(),
-      message: z.string().max(400).nullable().optional(),
-      note: z.string().max(500).nullable().optional(),
-      notify: z.boolean().default(false).openapi({ description: "Send the code to the recipient (else the owning customer) now. From an app: to the owning customer's own contact only." }),
-    }).strict()),
-  },
-  responses: { 201: jsonResponse("The issued gift card", giftCardEnvelope) },
-  errors: [409, 503],
-}), async (c) => {
-  const db = c.get("db");
-  const body = c.req.valid("json");
+const issueBody = z.object({
+  amountMinor: minorMoney(z.number().int().positive().max(MAX_MINOR_AMOUNT)).openapi({ description: "Its value, in minor units of the store currency." }),
+  expiresAt: z.string().datetime({ offset: true }).nullable().optional()
+    .openapi({ description: "Omit for the store's default expiry; null for none." }),
+  customerId: z.string().min(1).max(80).nullable().optional(),
+  recipient: recipientInput.nullable().optional(),
+  message: z.string().max(400).nullable().optional(),
+  note: z.string().max(500).nullable().optional(),
+  notify: z.boolean().default(false).openapi({ description: "Send the code to the recipient (else the owning customer) now. From an app: to the owning customer's own contact only." }),
+}).strict();
+
+/** The card a request issues, from its validated request, or its refusal (the route and its prepare). */
+export async function appGiftCardOf(c: Context, db: Database, body: z.output<typeof issueBody>, headerKey: string | undefined) {
   const actorUserId = actorId(c);
   const [currency, settings] = await Promise.all([readStoreCurrency(db), readGiftCardSettings(db)]);
   if (!settings.ok) throw new ServiceUnavailableError("Gift-card settings can't be read right now. Try again.");
@@ -240,19 +226,47 @@ app.openapi(createRoute({
   const appValue = appPrincipal
     ? appValueStatements(c, appPrincipal.pluginId, body.amountMinor, settings.value.appDailyLimitMinor)
     : [];
+  return {
+    notify,
+    appValue,
+    refuseOverLimit: appLimitRefusal(c, appPrincipal?.pluginId, settings.value.appDailyLimitMinor, currency.code),
+    input: {
+      requestKey: await scopedRequestKey(c, "dashboard.resources.gift_cards.create", headerKey),
+      amountMinor: body.amountMinor,
+      currencyCode: currency.code,
+      expiresAt,
+      customerId: body.customerId ?? null,
+      recipient,
+      message: normalizeGiftCardMessage(body.message),
+      note: body.note?.trim() || null,
+      actorUserId,
+      appId: requestAppId(c),
+    } satisfies ManualGiftCardInput,
+  };
+}
+
+app.openapi(createRoute({
+  operationId: "dashboard.resources.gift_cards.create",
+  permission: PERMISSIONS.GIFT_CARDS_MANAGE,
+  // Issuing or moving value requires the key: without one a retry issued again.
+  agent: { risk: "financial", confirmation: "required", batch: "forbidden", idempotency: "required" },
+  when: "Use when an app issues a gift card or store credit in minor units, optionally sending the code to the recipient.",
+  method: "post",
+  path: "/gift-cards",
+  tags: ["App API - Gift cards"],
+  summary: "Issue a gift card",
+  description: "Issues a gift card in the store currency, in minor units at its price increment. The code is never returned: with `notify` the store sends it to the recipient, else the owning customer. An app's `notify` reaches only the owning customer's own contact (set `customerId`, no recipient email or phone), and what one app issues and tops up per UTC date stays within the store's limit (403 `app_gift_card_limit`, Gift cards > Settings). Send an Idempotency-Key: a repeat returns the first card.",
+  request: {
+    headers: valueKeyHeaders,
+    body: jsonBody(issueBody),
+  },
+  responses: { 201: jsonResponse("The issued gift card", giftCardEnvelope) },
+  errors: [409, 503],
+}), async (c) => {
+  const db = c.get("db");
+  const { input, notify, appValue, refuseOverLimit } = await appGiftCardOf(c, db, c.req.valid("json"), c.req.valid("header")["idempotency-key"]);
   let outboxId: string | null = null;
-  const result = await issueManualGiftCard(db, getCredentialEncryptionKey(c.env as unknown as Record<string, unknown>), {
-    requestKey: await scopedRequestKey(c, "dashboard.resources.gift_cards.create", c.req.valid("header")["idempotency-key"]),
-    amountMinor: body.amountMinor,
-    currencyCode: currency.code,
-    expiresAt,
-    customerId: body.customerId ?? null,
-    recipient,
-    message: normalizeGiftCardMessage(body.message),
-    note: body.note?.trim() || null,
-    actorUserId,
-    appId: requestAppId(c),
-  }, (id) => {
+  const result = await issueManualGiftCard(db, getCredentialEncryptionKey(c.env as unknown as Record<string, unknown>), input, (id) => {
     if (!notify) return appValue;
     const insert = buildNotificationOutboxInsert(db, {
       subjectType: "gift_card",
@@ -264,7 +278,7 @@ app.openapi(createRoute({
     });
     outboxId = insert.outboxId;
     return [...appValue, insert.statement as unknown as BatchItem<"sqlite">];
-  }).catch(appLimitRefusal(c, appPrincipal?.pluginId, settings.value.appDailyLimitMinor, currency.code));
+  }).catch(refuseOverLimit);
   if (result.created && outboxId) await notificationSender(c)([outboxId]);
   return created(c, await readGiftCardResource(c, result.giftCardId));
 });
@@ -335,6 +349,22 @@ export async function appGiftCardAdjustment(
   };
 }
 
+/** A card edit's input, from its validated request (the route and its prepare). */
+export function appGiftCardUpdateOf(
+  c: Context,
+  giftCardId: string,
+  { expectedRevision: version, expiresAt, ...changes }: Pick<GiftCardUpdateInput, "status" | "customerId" | "note"> & { expectedRevision: number; expiresAt?: string | null },
+): GiftCardUpdateInput {
+  return {
+    ...changes,
+    giftCardId,
+    version,
+    expiresAt: parseExpiry(expiresAt),
+    // An app never moves a card with a balance to another owner (who could reveal its code).
+    ownerFixedWhileFunded: Boolean(c.get("pluginPrincipal")),
+  };
+}
+
 app.openapi(createRoute({
   operationId: "dashboard.resources.gift_cards.update",
   permission: PERMISSIONS.GIFT_CARDS_MANAGE,
@@ -359,17 +389,7 @@ app.openapi(createRoute({
   errors: [409],
 }), async (c) => {
   const { id } = c.req.valid("param");
-  const body = c.req.valid("json");
-  await updateGiftCardForStaff(c.get("db"), {
-    giftCardId: id,
-    version: body.expectedRevision,
-    status: body.status,
-    expiresAt: parseExpiry(body.expiresAt),
-    customerId: body.customerId,
-    note: body.note,
-    // An app never moves a card with a balance to another owner (who could reveal its code).
-    ownerFixedWhileFunded: Boolean(c.get("pluginPrincipal")),
-  });
+  await updateGiftCardForStaff(c.get("db"), appGiftCardUpdateOf(c, id, c.req.valid("json")));
   return ok(c, await readGiftCardResource(c, id));
 });
 
