@@ -92,7 +92,7 @@ export function orderReceiptView({ order, copy, languageCode, configuredCurrency
       ? toMajor(order.shippingMethodBaseAmountMinor)
       : null,
     discount: receiptMoney.discount,
-    decimalPlaces: savedMoneySummary?.decimalPlaces,
+    decimalPlaces: order.currencyDecimalPlaces,
     discountText: copy.discountText,
   });
   const receiptDeliveryRow = deliveryBlock

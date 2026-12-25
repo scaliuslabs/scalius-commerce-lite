@@ -13,7 +13,7 @@ export interface OrderDiscountSummaryInput {
   deliveryFee?: number | null;
   /** The order's whole discount, items and delivery. */
   discount: number;
-  decimalPlaces?: number | null;
+  decimalPlaces: number;
   /** The buyer's word for a discount line: `copy.discountText`. */
   discountText: string;
 }
@@ -32,7 +32,7 @@ export interface OrderDiscountSummary {
 
 export function summarizeOrderDiscounts(input: OrderDiscountSummaryInput): OrderDiscountSummary {
   const discounts = input.discounts ?? [];
-  const scale = 10 ** Math.max(0, input.decimalPlaces ?? 2);
+  const scale = 10 ** input.decimalPlaces;
   const round = (value: number) => Math.round(value * scale) / scale;
   const deliveryDiscounts = discounts.filter(({ shippingAmount }) => shippingAmount > 0);
   const deliverySaved = deliveryDiscounts.reduce((total, { shippingAmount }) => total + shippingAmount, 0);

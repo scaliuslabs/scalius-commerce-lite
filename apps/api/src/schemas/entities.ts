@@ -472,7 +472,7 @@ export const orderSummarySchema = z.object({
   customerId: z.string().nullable(),
   totalAmount: z.number(),
   /** The order's currency: its market's (MARKETS-DESIGN step 6). Its amounts are in it. */
-  currencyCode: z.string().optional(),
+  currencyCode: z.string(),
   shippingCharge: z.number(),
   discountAmount: z.number(),
   status: z.string(),
@@ -621,8 +621,8 @@ export const orderDetailSchema = z.object({
   totalAmount: z.number(),
   shippingCharge: z.number(),
   discountAmount: z.number(),
-  currencyCode: z.string().nullable(),
-  currencyDecimalPlaces: z.number().int().nullable(),
+  currencyCode: z.string(),
+  currencyDecimalPlaces: z.number().int(),
   /** An invoice's terms (pay later): due `dueAt`, `overdue` once it passes with money due. Null when not paid by invoice. */
   paymentTerms: z.object({
     kind: z.literal("net"),

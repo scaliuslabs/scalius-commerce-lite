@@ -142,7 +142,7 @@ export default function RefundDialog({ order, open, onOpenChange, paid, money, l
   // An earlier send got no definite answer: the refund may have gone through, so the key stays and staff check first.
   const notice = mutation.notice({ orderId: order.id });
   // The most the server said this refund can be (gift cards the order sold were spent).
-  const decimalPlaces = order.currencyDecimalPlaces ?? 2;
+  const decimalPlaces = order.currencyDecimalPlaces;
   const refusal = giftCardRefundLimit(mutation.error, decimalPlaces);
   // The true maximum from the start (the payments read, for a refund naming no lines), then what
   // the server said for the lines named: naming gift-card units not issued yet can raise it.

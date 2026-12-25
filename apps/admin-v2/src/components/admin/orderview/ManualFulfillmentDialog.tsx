@@ -65,7 +65,7 @@ export function ManualFulfillmentDialog({ order, kind = "ship", open, onOpenChan
   const saved = resolveSavedOrderMoneySummary(order);
   const cashDue = kind === "ship" || !canRecordCash ? null : counterCashDue(order);
   const currencyCode = orderCurrencyCode(order);
-  const money = (amount: number) => (saved ? formatSavedMajorAmount(amount, saved) : formatCurrencyAmount(amount, order.currencyCode ?? "BDT"));
+  const money = (amount: number) => (saved ? formatSavedMajorAmount(amount, saved) : formatCurrencyAmount(amount, order.currencyCode));
 
   useEffect(() => {
     if (!open) return;

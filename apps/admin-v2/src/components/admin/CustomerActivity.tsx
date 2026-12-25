@@ -14,6 +14,7 @@ import { orderMessages, orderStatusLabel } from "~/i18n/orders";
 import { fetchCustomerHistory } from "~/lib/api-query-options/customers";
 import { queryKeys } from "~/lib/query-keys";
 import { useCurrency } from "~/hooks/use-currency";
+import { useOrderCurrency } from "~/hooks/use-order-currency";
 import { formatDateTime, useMessages } from "~/i18n";
 import { customerPageMessages } from "~/i18n/customer-page";
 import { customerChangeAuthor, type Actor } from "~/lib/actor";
@@ -203,6 +204,7 @@ export function CustomerActivity({ customerId }: { customerId: string }) {
   const t = useMessages(customerPageMessages);
   const to = useMessages(orderMessages);
   const { fmt } = useCurrency();
+  const { fmtIn } = useOrderCurrency();
   const orders = useInfiniteQuery({
     queryKey: queryKeys.customers.history(customerId, { part: "orders" }),
     queryFn: ({ pageParam }) => fetchCustomerHistory(customerId, { ordersPage: pageParam, ordersLimit: PAGE.orders, historyPage: 1, historyLimit: PAGE.history }),
@@ -265,7 +267,7 @@ export function CustomerActivity({ customerId }: { customerId: string }) {
                       <span className="block text-muted-foreground">{day(order.createdAt)}</span>
                     </span>
                     <Badge variant={statusBadgeVariant(order.status, "order")}>{orderStatusLabel(to, order.status)}</Badge>
-                    <span className="tabular-nums">{fmt(order.totalAmount)}</span>
+                    <span className="tabular-nums">{fmtIn(order.totalAmount, order.currencyCode)}</span>
                   </Link>
                 </li>
               ))}

@@ -172,6 +172,7 @@ function getRecentOrdersQuery(db: Database, limit: number) {
             orderNumber: orders.orderNumber,
             customerName: orders.customerName,
             totalAmountMinor: orders.totalAmountMinor,
+            currencyCode: orders.currencyCode,
             currencyDecimalPlaces: orders.currencyDecimalPlaces,
             status: orders.status,
             createdAt: orders.createdAt,
