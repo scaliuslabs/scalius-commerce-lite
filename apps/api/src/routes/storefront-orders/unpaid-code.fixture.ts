@@ -55,8 +55,6 @@ const KARIM = "+8801711000002";
 const MINA = "+8801711000003";
 const ACCEPTED = { status: 201, discountMinor: 5_000 };
 const REFUSED = { status: 400 };
-const sample = Math.random().toString(36).slice(2);
-let requests = 0;
 
 async function openShop(store: UnpaidCodeStore) {
   const { db, env } = store;
@@ -79,7 +77,7 @@ async function openShop(store: UnpaidCodeStore) {
     expect(quoted.status, JSON.stringify(quoted.json)).toBe(200);
     const pay = async (paymentMethod = "stripe"): Promise<Tried> => {
       const placed = await browser.request<{ orderId: string }>("/orders", {
-        ...cart, checkoutRequestId: `unpaid_${sample}_${requests++}`, expectedQuoteFingerprint: quoted.json.data.quoteFingerprint,
+        ...cart, checkoutRequestId: `unpaid_${crypto.randomUUID()}`, expectedQuoteFingerprint: quoted.json.data.quoteFingerprint,
         customerName: "Buyer", customerEmail: null, shippingAddress: "House 1, Road 2, Gulshan", notes: null, paymentMethod,
       });
       const { discountMinor } = quoted.json.data;
