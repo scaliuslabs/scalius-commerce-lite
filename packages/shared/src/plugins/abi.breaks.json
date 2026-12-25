@@ -4576,5 +4576,47 @@
   "change": "sdk.packages/shared/src/plugins/translation-coverage.d.ts#TypeAliasDeclaration:Manifest: an existing signature changed or gained a required member.",
   "reason": "Pre-release (old names, Dec 25, 2026): the manifest type no longer takes the port names `shipping` and `fraud` in the flat provider list; write `courier` and `courier_history`.",
   "type": "break"
+ },
+ {
+  "snapshot": "./abi.protocol.snapshot.json",
+  "from": "c58a0c130a270414",
+  "change": "errors.jobs_limit: the meaning changed.",
+  "reason": "Pre-release (timed jobs, Dec 25, 2026): jobs that wait for a set time have their own limit, apart from the running ones, so the meaning names both. The code and its status hold.",
+  "type": "wording"
+ },
+ {
+  "snapshot": "./abi.protocol.snapshot.json",
+  "from": "c58a0c130a270414",
+  "change": "tables.limits.capacity.small.waitingJobs: a new limit on apps (1000).",
+  "reason": "Pre-release (timed jobs, Dec 25, 2026): new with `at`: how many jobs of one app may wait for their time at once. No app had timed jobs before.",
+  "type": "break"
+ },
+ {
+  "snapshot": "./abi.protocol.snapshot.json",
+  "from": "c58a0c130a270414",
+  "change": "tables.limits.capacity.standard.waitingJobs: a new limit on apps (10000).",
+  "reason": "Pre-release (timed jobs, Dec 25, 2026): new with `at`: how many jobs of one app may wait for their time at once. No app had timed jobs before.",
+  "type": "break"
+ },
+ {
+  "snapshot": "./abi.protocol.snapshot.json",
+  "from": "c58a0c130a270414",
+  "change": "tables.limits.jobs.aheadDays: a new limit on apps (60).",
+  "reason": "Pre-release (timed jobs, Dec 25, 2026): new with `at`: the furthest ahead a job's time may be set, 60 days.",
+  "type": "break"
+ },
+ {
+  "snapshot": "./abi.sdk.snapshot.txt",
+  "from": "ca859910ac13dd0d",
+  "change": "sdk.packages/shared/src/plugins/jobs.d.ts#InterfaceDeclaration:PluginJob: an existing signature changed or gained a required member.",
+  "reason": "Pre-release (timed jobs, Dec 25, 2026): a job has the status `waiting` and the time of its next step in `dueAt`. An app that lists its jobs treats `waiting` as not finished.",
+  "type": "break"
+ },
+ {
+  "snapshot": "./abi.sdk.snapshot.txt",
+  "from": "ca859910ac13dd0d",
+  "change": "sdk.packages/shared/src/plugins/jobs.d.ts#InterfaceDeclaration:PluginJobStepInput: an existing signature changed or gained a required member.",
+  "reason": "Pre-release (timed jobs, Dec 25, 2026): a step is told the time it was set for in `dueAt` (null for a step that ran at once), so a late run can be told from one on time. An app reads it; only a test that builds a step input by hand adds it.",
+  "type": "break"
  }
 ]

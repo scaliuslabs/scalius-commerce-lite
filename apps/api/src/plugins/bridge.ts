@@ -120,14 +120,14 @@ export interface PluginBridgeApi {
   customerRolesRevoke(customerId: string, role: string): Promise<void>;
   /** The app's roles on a customer (`customers.view`), by role. */
   customerRolesList(customerId: string): Promise<PluginCustomerRoleGrant[]>;
-  /** Starts one of the app's declared background jobs (`key`: idempotent per app and job). */
-  jobsStart(name: string, options?: { input?: unknown; key?: string }): Promise<{ id: string; status: PluginJob["status"] }>;
+  /** Starts one of the app's declared background jobs (`key`: idempotent per app and job; `at`: not before that time). */
+  jobsStart(name: string, options?: { input?: unknown; key?: string; at?: string }): Promise<{ id: string; status: PluginJob["status"] }>;
   /** One of the app's jobs, or null (another app's id reads as not found). */
   jobsGet(id: string): Promise<PluginJob | null>;
   /** The app's jobs, newest first. */
   jobsList(options?: { name?: string; limit?: number }): Promise<PluginJob[]>;
-  /** Stops a running job (`cancelled`). */
-  jobsCancel(id: string): Promise<PluginJob>;
+  /** Stops a waiting or running job (`cancelled`), by id or by the name and key it was started under (null when there is none). */
+  jobsCancel(job: string | { name: string; key: string }): Promise<PluginJob | null>;
   /** One of the app's uploads (a file staff gave its admin form), or null. */
   uploadsGet(id: string): Promise<PluginUpload | null>;
   /** One slice of the app's upload: at most 256 KiB from `offset`, ending after its last whole line. */
@@ -654,13 +654,13 @@ export class PluginBridgeHost implements PluginBridgeApi {
 
   // ── background jobs (the app's own) ───────────────────────────────────
 
-  async jobsStart(name: string, options?: { input?: unknown; key?: string }): Promise<{ id: string; status: PluginJob["status"] }> {
+  async jobsStart(name: string, options?: { input?: unknown; key?: string; at?: string }): Promise<{ id: string; status: PluginJob["status"] }> {
     return this.guard("jobsStart", async () => {
       const { drainAfterJobStart, startPluginJob } = await import("./jobs");
       const db = this.runtime.db();
       const { job, created } = await startPluginJob(db, this.pluginId, this.props.authority.jobs ?? [], name, options);
-      // Its first steps run once this response is out; the minute drain continues it.
-      if (created) {
+      // Its first steps run once this response is out (a timed job's when it is due already); the minute drain continues it.
+      if (created && (job.dueAt === null || Date.parse(job.dueAt) < Date.now())) {
         const runtime = { env: await this.runtime.composedEnv(), ctx: this.runtime.ctx };
         const work = () => drainAfterJobStart(db, runtime);
         if (this.runtime.afterResponse) this.runtime.afterResponse(work);
@@ -684,10 +684,10 @@ export class PluginBridgeHost implements PluginBridgeApi {
     });
   }
 
-  async jobsCancel(id: string): Promise<PluginJob> {
+  async jobsCancel(job: string | { name: string; key: string }): Promise<PluginJob | null> {
     return this.guard("jobsCancel", async () => {
       const { cancelPluginJob } = await import("./jobs");
-      return cancelPluginJob(this.runtime.db(), this.pluginId, id);
+      return cancelPluginJob(this.runtime.db(), this.pluginId, job);
     });
   }
 
