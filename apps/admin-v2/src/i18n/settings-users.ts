@@ -227,7 +227,7 @@ export const permissionMessages = defineMessages<PermissionName>({
     "dashboard.analytics": "View analytics, reports and sales numbers on home",
 
     "orders.view": "View orders, print invoices and packing slips",
-    "orders.export": "Export orders with buyers' details",
+    "orders.export": "Export orders (every buyer's details as a file)",
     "orders.create": "Create orders",
     "orders.edit": "Edit orders",
     "orders.delete": "Delete orders",
@@ -277,7 +277,7 @@ export const permissionMessages = defineMessages<PermissionName>({
     "attributes.delete": "Delete product attributes",
 
     "customers.view": "View customers",
-    "customers.export": "Export customers",
+    "customers.export": "Export customers (as a file)",
     "marketing.send": "Approve, schedule and cancel marketing messages",
     "customers.create": "Add customers",
     "customers.edit": "Edit customers",
@@ -349,7 +349,7 @@ export const permissionMessages = defineMessages<PermissionName>({
     "dashboard.analytics": "অ্যানালিটিক্স, রিপোর্ট ও হোমে বিক্রির হিসাব দেখা",
 
     "orders.view": "অর্ডার দেখা, ইনভয়েস ও প্যাকিং স্লিপ প্রিন্ট করা",
-    "orders.export": "ক্রেতার তথ্যসহ অর্ডার এক্সপোর্ট করা",
+    "orders.export": "অর্ডার এক্সপোর্ট করা (সব ক্রেতার তথ্যসহ ফাইল)",
     "orders.create": "অর্ডার তৈরি করা",
     "orders.edit": "অর্ডার এডিট করা",
     "orders.delete": "অর্ডার ডিলিট করা",
@@ -399,7 +399,7 @@ export const permissionMessages = defineMessages<PermissionName>({
     "attributes.delete": "প্রোডাক্ট অ্যাট্রিবিউট ডিলিট করা",
 
     "customers.view": "কাস্টমার দেখা",
-    "customers.export": "কাস্টমারের তালিকা এক্সপোর্ট করা",
+    "customers.export": "কাস্টমারের তালিকা এক্সপোর্ট করা (ফাইল)",
     "marketing.send": "মার্কেটিং বার্তা অনুমোদন, সময় নির্ধারণ ও বাতিল করা",
     "customers.create": "কাস্টমার যোগ করা",
     "customers.edit": "কাস্টমার এডিট করা",

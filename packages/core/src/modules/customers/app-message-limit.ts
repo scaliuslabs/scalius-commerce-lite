@@ -8,6 +8,7 @@
 import type { Database } from "@scalius/database/client";
 import { pluginInstallations, systemKv } from "@scalius/database/schema";
 import { hmacSha256Hex } from "@scalius/shared/hash";
+import { compactPhone, normalizeBdMobile } from "@scalius/shared/phone-input";
 import { PLUGIN_MESSAGE_LIMITS } from "@scalius/shared/plugins/messaging";
 import { and, count, gt, sql } from "drizzle-orm";
 import { ServiceUnavailableError } from "@scalius/core/errors";
@@ -17,12 +18,16 @@ import { startsWithText } from "../../utils/text-match";
 const PREFIX = "app-day:";
 const DAY = 24 * 60 * 60;
 
+/** One name for a contact however it is written: a send has the number as the gateway takes it (+880…), an erasure as the order kept it (01…). */
+const contactName = (contact: string): string =>
+  contact.includes("@") ? contact.trim().toLowerCase() : normalizeBdMobile(contact) ?? compactPhone(contact);
+
 function digestOf(credentialKey: string | undefined, contact: string): Promise<string> {
   if (!credentialKey?.trim()) throw new ServiceUnavailableError("The store's credential key is missing.");
-  return hmacSha256Hex(credentialKey.trim(), `app-message-contact:${contact.trim().toLowerCase()}`);
+  return hmacSha256Hex(credentialKey.trim(), `app-message-contact:${contactName(contact)}`);
 }
 
-/** The day of one app and one contact (an e-mail address, or a phone in E.164). */
+/** The day of one app and one contact (an e-mail address or a phone, in any spelling). */
 export const appMessageDay = async (credentialKey: string | undefined, pluginId: string, contact: string): Promise<SendWindow> =>
   ({ key: `${PREFIX}${pluginId}:${await digestOf(credentialKey, contact)}`, seconds: DAY });
 

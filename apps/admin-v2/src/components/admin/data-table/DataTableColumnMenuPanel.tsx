@@ -57,6 +57,7 @@ export function ColumnMenuPanel<TData extends TableRowData>({ layout }: ColumnMe
             <SortableList
               items={items}
               className="space-y-0.5"
+              nameOf={({ column }) => columnLabel(column)}
               onReorder={(next) => {
                 const moved = next.find((item, index) => item.id !== items[index]?.id);
                 if (moved) layout.move(moved.id, next.indexOf(moved) + offset);

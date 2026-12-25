@@ -29,7 +29,7 @@ export class ServiceRefusedError extends AppError {
   constructor(service: string, check: { reason: string; timedOut?: boolean }) {
     const reason = check.reason.trim();
     super(400, "service_refused", check.timedOut
-      ? `${service} did not answer, so its keys are not checked and nothing was saved. Try again in a minute.`
+      ? `${service} did not answer, so the new keys are not checked and the ones in use stay. Try again in a minute.`
       : `${service} did not accept the connection, so nothing was saved. It said: ${reason}`, {
       service,
       reason,
@@ -42,6 +42,21 @@ export class ServiceRefusedError extends AppError {
 export function requireAccepted(service: string, check: ServiceCheck): void {
   if (!check.ok) throw new ServiceRefusedError(service, check);
 }
+
+/**
+ * Whether a service may go on with new keys. One that was silent says nothing
+ * about them: with nothing working yet they are kept and the service stays off
+ * (false), so nobody types them twice; keys that work are never replaced by
+ * ones nobody checked (thrown), and refused keys are never kept.
+ */
+export function acceptedOrKeptOff(service: string, check: ServiceCheck, inUse: boolean): boolean {
+  if (check.ok) return true;
+  if (check.timedOut && !inUse) return false;
+  throw new ServiceRefusedError(service, check);
+}
+
+/** What a save that kept a silent service off answers. */
+export const keptOffMessage = (service: string): string => `Saved, but not on yet: ${service} did not answer. Turn it on in a minute.`;
 
 type Answer = { status: number; body: Record<string, unknown> | null };
 

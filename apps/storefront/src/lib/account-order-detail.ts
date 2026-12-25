@@ -535,7 +535,7 @@ function renderDelivery(detail: AccountOrderDetail): void {
   if (answers) {
     const language = pageLanguage();
     answers.innerHTML = presentCheckoutAttributes(detail.appAnswers ?? {}, detail.attributeApps ?? [], {
-      locale: language, defaultLocale: language, words: copy, region: storeRegion(),
+      locale: language, defaultLocale: language, words: copy, numbers: { language: pageLanguage(), region: storeRegion() },
     }).map((group) => `<div class="mt-3 border-t border-border pt-3"><p class="font-medium text-foreground">${escapeHtml(group.appName)}</p>${group.entries
       .map((entry) => `<p class="break-words text-muted-foreground">${escapeHtml(entry.label)}: <span class="text-foreground">${escapeHtml(entry.value)}</span></p>`).join("")}</div>`).join("");
   }
