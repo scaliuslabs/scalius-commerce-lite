@@ -97,7 +97,7 @@ A store has no queue. Work that must survive a failure is a database row first; 
 
 ## Large lists
 
-Reading page 500 of a list reads every row before it, so admin orders, products and customers and the public product listings walk by cursor. `total` is exact up to `lists.countCap`; above it `totalIsCapped` is true. A numbered page works below `lists.maxOffset`; a deeper one is a typed 400 (`page_too_deep`). A cursor never carries personal data: a sort on names carries the row's id. The contract is `@scalius/shared/pagination`.
+Reading page 500 of a list reads every row before it, so admin orders, products and customers and the public product listings walk by cursor. `total` is exact up to 1,000 rows on every store (`LIST_COUNT_CAP`), or as far as the pages of a list paged by number reach (`lists.countCap`). Above that, and for a search too common to read whole, `total` is a lower bound and `totalIsCapped` is true. A numbered page works below `lists.maxOffset`; a deeper one is a typed 400 (`page_too_deep`). A cursor never carries personal data: a sort on names carries the row's id. The contract is `@scalius/shared/pagination`.
 
 ## Database size
 

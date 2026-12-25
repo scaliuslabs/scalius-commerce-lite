@@ -16,6 +16,7 @@ import { createRoute } from "../../openapi/route";
 import { adminRouter } from "./admin-router";
 import type { Context } from "hono";
 import { eq } from "drizzle-orm";
+import { countPeopleAtAppMessageLimit } from "@scalius/core/modules/customers";
 import { goneEventsOf } from "@scalius/shared/gone";
 import { pluginSettingIssues } from "@scalius/shared/plugins/settings-schema";
 import { user as userTable, PLUGIN_EVENT_DELIVERY_STATUSES } from "@scalius/database/schema";
@@ -355,6 +356,7 @@ const appDetailSchema = appSummarySchema.extend({
   granted: grantSchema.nullable(),
   added: grantSchema.openapi({ description: "What the request adds to the approved grant (everything before the first approval)." }),
   goneEvents: z.array(z.string()).openapi({ description: "Events the app lists that the platform no longer sends: the rest of the app runs." }),
+  peopleAtMessageLimit: z.number().int().openapi({ description: "People this app sent the most messages it may send one person in the last 24 hours (marketing has its own limit). It reads that it may go on later." }),
   requiredQuestions: z.array(z.object({ id: z.string(), label: z.string() })).openapi({ description: "The questions of `request.requiredQuestions` with the words buyers see." }),
   checkoutContinues: z.array(z.object({
     point: z.enum(PLUGIN_FUNCTION_POINTS),
@@ -653,7 +655,7 @@ async function detail(c: Context<{ Bindings: Env }>, installation: PluginInstall
   const request = pluginApprovableRequest(installation, installation.features);
   const described = describePluginSettings(installation);
   const caps = storeLimits().plugins;
-  const [approver, lastRuns, scopes, registrySettings, features, uses, connections, usage, circuits, refusing] = await Promise.all([
+  const [approver, lastRuns, scopes, registrySettings, features, uses, connections, usage, circuits, refusing, peopleAtMessageLimit] = await Promise.all([
     installation.activatedBy
       ? db.select({ id: userTable.id, name: userTable.name }).from(userTable).where(eq(userTable.id, installation.activatedBy)).get()
       : Promise.resolve(undefined),
@@ -666,6 +668,7 @@ async function detail(c: Context<{ Bindings: Env }>, installation: PluginInstall
     themeUsage(db, installation),
     listFunctionCircuits(db, installation.pluginId),
     listRefusingFunctions(db, installation.pluginId, { includeFailedOnce: true }),
+    countPeopleAtAppMessageLimit(db, installation.pluginId),
   ]);
   const available = runtimeAvailable(c, installation);
   const nowSeconds = Math.floor(Date.now() / 1000);
@@ -678,6 +681,7 @@ async function detail(c: Context<{ Bindings: Env }>, installation: PluginInstall
     granted: installation.grant,
     added: pluginGrantAdditions(installation.grant, request),
     goneEvents: goneEventsOf(installation.declaredManifest),
+    peopleAtMessageLimit,
     requiredQuestions: pluginRequiredQuestions(installation.declaredManifest),
     checkoutContinues: installation.checkoutContinues.map((entry) => ({ point: entry.point, at: new Date(entry.at * 1000).toISOString() })),
     scopes,
