@@ -21,7 +21,6 @@ import {
 import {
     adminInvitations,
     permissions,
-    rolePermissions,
     roles,
     scannerTokenClaims,
     session as sessionTable,
@@ -88,7 +87,8 @@ import {
     createAccountSessionCommandIdFactory,
     presentAccountSession,
 } from "./account-session-presentation";
-import { assertMayChangeStaff, assertPermissionSubset, delegatingUser } from "./delegation";
+import { changeStaff, inviteWithRole } from "./access-changes";
+import { delegatingUser } from "./delegation";
 import { STORE_NAME_MAX_LENGTH, applyStoreSetup } from "@scalius/core/modules/onboarding";
 import { TIME_ZONE_MAX_LENGTH, isValidTimeZone } from "@scalius/shared/commerce-time";
 import { UNIT_SYSTEMS, WEIGHT_UNITS } from "@scalius/shared/store-defaults";
@@ -467,27 +467,8 @@ app.openapi(createUserRoute, async (c) => {
         .get();
     if (!selectedRole) throw new ValidationError("Selected role does not exist");
 
-    const delegator = delegatingUser(c);
-    if (selectedRole.name === "super_admin" && !delegator.isSuperAdmin) {
+    if (selectedRole.name === "super_admin" && !delegatingUser(c).isSuperAdmin) {
         throw new ForbiddenError("Only the store owner can assign the Super Admin role");
-    }
-
-    const callerPermissions = c.get("adminPermissions");
-    if (!delegator.isSuperAdmin) {
-        const selectedRolePermissions = await db
-            .select({ name: permissions.name })
-            .from(rolePermissions)
-            .innerJoin(
-                permissions,
-                eq(rolePermissions.permissionId, permissions.id),
-            )
-            .where(eq(rolePermissions.roleId, roleId));
-        assertPermissionSubset(
-            delegator,
-            callerPermissions,
-            selectedRolePermissions.map(({ name: permissionName }) => permissionName),
-            "You cannot assign a role with permissions you do not have",
-        );
     }
 
     const existingUser = await db
@@ -497,20 +478,15 @@ app.openapi(createUserRoute, async (c) => {
         .get();
     if (existingUser) throw new ConflictError("A user with this email already exists");
 
-    const bootstrapPassword = generateBootstrapPassword();
-    const credential = await prepareCredentialIdentity({
-        name,
-        email: normalizedEmail,
-        password: bootstrapPassword,
-    }, { pepperKey: getCredentialEncryptionKey(c.env as unknown as Record<string, unknown>) });
-    const createdAdmin = await createInvitedAdminCredentialAccount(
-        db,
-        credential,
-        {
-            invitedByUserId: sessionUser.id,
-            roleId,
-        },
-    );
+    // Authority before the password hash, which costs the most here.
+    const createdAdmin = await inviteWithRole(c, roleId, async (step) => {
+        const credential = await prepareCredentialIdentity({
+            name,
+            email: normalizedEmail,
+            password: generateBootstrapPassword(),
+        }, { pepperKey: getCredentialEncryptionKey(c.env as unknown as Record<string, unknown>) });
+        return await createInvitedAdminCredentialAccount(db, credential, { invitedByUserId: sessionUser.id, roleId }, step);
+    });
 
     let emailFailed = false;
     try {
@@ -678,7 +654,6 @@ app.openapi(deleteUserRoute, async (c) => {
         if (!userToDelete.invitationId || userToDelete.invitationStatus !== "pending") {
             throw new ConflictError("There is no pending invite to cancel.");
         }
-        await assertMayChangeStaff(c, userId);
 
         const targetAdminPrincipal = await db
             .selectDistinct({ id: user.id })
@@ -733,7 +708,8 @@ app.openapi(deleteUserRoute, async (c) => {
               AND ${adminInvitations.userId} = ${userId}
               AND ${adminInvitations.status} = 'pending'
         )`, "ADMIN_INVITATION_REVOKE_CONFLICT");
-        await safeBatch(db, [
+        await changeStaff(c, userId, (step) => safeBatch(db, [
+            ...step,
             stillPending,
             ...(liveLinks.length ? [
                 db.delete(verification).where(inJsonArray(verification.id, liveLinks.map(({ id }) => id))),
@@ -753,7 +729,7 @@ app.openapi(deleteUserRoute, async (c) => {
                 )),
             deleteStaffPreferencesStatement(db, userId),
             db.delete(user).where(eq(user.id, userId)),
-        ]);
+        ] as unknown as Parameters<typeof safeBatch>[1]));
 
         return ok(c, { message: "Administrator invitation revoked" });
     } catch (error: unknown) {
@@ -820,7 +796,6 @@ app.openapi(setAdminSuspensionRoute, async (c) => {
     if (targetAdminPrincipal.length === 0) {
         throw new ValidationError("Can only change access for administrator accounts");
     }
-    await assertMayChangeStaff(c, userId);
 
     if (target.banned === suspended) {
         return ok(c, {
@@ -831,15 +806,12 @@ app.openapi(setAdminSuspensionRoute, async (c) => {
 
     const changedAt = new Date();
     if (!suspended) {
-        await db
-            .update(user)
-            .set({
-                banned: false,
-                banReason: null,
-                banExpires: null,
-                updatedAt: changedAt,
-            })
-            .where(and(eq(user.id, userId), eq(user.banned, true)));
+        await changeStaff(c, userId, (step) => safeBatch(db, [
+            ...step,
+            db.update(user)
+                .set({ banned: false, banReason: null, banExpires: null, updatedAt: changedAt })
+                .where(and(eq(user.id, userId), eq(user.banned, true))),
+        ] as unknown as Parameters<typeof safeBatch>[1]));
 
         return ok(c, {
             message: "Administrator access restored",
@@ -897,7 +869,8 @@ app.openapi(setAdminSuspensionRoute, async (c) => {
     )`, "ADMIN_SUSPENSION_CONFLICT");
 
     try {
-        await safeBatch(db, [
+        await changeStaff(c, userId, (step) => safeBatch(db, [
+            ...step,
             authorityGuard,
             db.update(user)
                 .set({
@@ -910,7 +883,7 @@ app.openapi(setAdminSuspensionRoute, async (c) => {
             db.delete(sessionTable).where(eq(sessionTable.userId, userId)),
             // Phones they paired as scanners stop with their sign-in.
             db.delete(scannerTokenClaims).where(eq(scannerTokenClaims.adminId, userId)),
-        ]);
+        ] as unknown as Parameters<typeof safeBatch>[1]));
     } catch (error) {
         if (isBatchGuardError(error, "ADMIN_SUSPENSION_CONFLICT")) {
             throw new ConflictError("Administrator access changed. Refresh the team list and try again");
@@ -944,9 +917,8 @@ const removeStaffRoute = createRoute({
 
 app.openapi(removeStaffRoute, async (c) => {
     const { id: userId } = c.req.valid("param");
-    await assertMayChangeStaff(c, userId);
     const { removeStaffMember } = await import("@scalius/core/auth/rbac/staff-removal");
-    await removeStaffMember(c.get("db"), { actorId: c.get("user").id, userId });
+    await changeStaff(c, userId, (step) => removeStaffMember(c.get("db"), { actorId: c.get("user").id, userId }, step));
     return ok(c, { message: "Staff member removed" });
 });
 

@@ -11,6 +11,7 @@ import {
   userRoles,
   userPermissions,
 } from "@scalius/database/schema";
+import type { AccessStep } from "./access-step";
 import type { PermissionName, UserPermissionContext } from "./types";
 import { getAllPermissionNames, withPrerequisites, withoutUnmetPrerequisites } from "./permissions";
 
@@ -351,13 +352,15 @@ export async function assignRoleToUser(
   db: Database,
   userId: string,
   roleId: string,
-  assignedBy?: string
+  assignedBy?: string,
+  step: AccessStep = [],
 ): Promise<void> {
   const id = crypto.randomUUID();
   const assignedAt = new Date();
   // The person's record changes with their roles (the staff directory's
   // updatedAt), in the same batch.
   await db.batch([
+    ...step,
     db.insert(userRoles).values({
       id,
       userId,
@@ -366,7 +369,7 @@ export async function assignRoleToUser(
       createdAt: assignedAt,
     }),
     db.update(user).set({ updatedAt: assignedAt }).where(eq(user.id, userId)),
-  ] as const);
+  ] as unknown as Parameters<Database["batch"]>[0]);
 }
 
 /**
@@ -375,14 +378,16 @@ export async function assignRoleToUser(
 export async function removeRoleFromUser(
   db: Database,
   userId: string,
-  roleId: string
+  roleId: string,
+  step: AccessStep = [],
 ): Promise<void> {
   await db.batch([
+    ...step,
     db
       .delete(userRoles)
       .where(and(eq(userRoles.userId, userId), eq(userRoles.roleId, roleId))),
     db.update(user).set({ updatedAt: new Date() }).where(eq(user.id, userId)),
-  ] as const);
+  ] as unknown as Parameters<Database["batch"]>[0]);
 }
 
 /**
@@ -393,7 +398,8 @@ export async function setUserPermissionOverride(
   userId: string,
   permissionName: string,
   granted: boolean,
-  assignedBy?: string
+  assignedBy?: string,
+  step: AccessStep = [],
 ): Promise<void> {
   // Get permission ID
   const permResult = await db
@@ -423,24 +429,17 @@ export async function setUserPermissionOverride(
     )
     .limit(1);
 
-  if (existing.length > 0 && existing[0]) {
-    // Update existing override
-    await db
-      .update(userPermissions)
-      .set({ granted, assignedBy: assignedBy ?? null })
-      .where(eq(userPermissions.id, existing[0].id));
-  } else {
-    // Create new override
-    const id = crypto.randomUUID();
-    await db.insert(userPermissions).values({
-      id,
+  const write = existing[0]
+    ? db.update(userPermissions).set({ granted, assignedBy: assignedBy ?? null }).where(eq(userPermissions.id, existing[0].id))
+    : db.insert(userPermissions).values({
+      id: crypto.randomUUID(),
       userId,
       permissionId,
       granted,
       assignedBy: assignedBy ?? null,
       createdAt: new Date(),
     });
-  }
+  await db.batch([...step, write] as unknown as Parameters<Database["batch"]>[0]);
 }
 
 /**
@@ -449,7 +448,8 @@ export async function setUserPermissionOverride(
 export async function removeUserPermissionOverride(
   db: Database,
   userId: string,
-  permissionName: string
+  permissionName: string,
+  step: AccessStep = [],
 ): Promise<void> {
   // Get permission ID
   const permResult = await db
@@ -465,14 +465,10 @@ export async function removeUserPermissionOverride(
   const permId = permResult[0]?.id;
   if (!permId) return;
 
-  await db
-    .delete(userPermissions)
-    .where(
-      and(
-        eq(userPermissions.userId, userId),
-        eq(userPermissions.permissionId, permId)
-      )
-    );
+  await db.batch([
+    ...step,
+    db.delete(userPermissions).where(and(eq(userPermissions.userId, userId), eq(userPermissions.permissionId, permId))),
+  ] as unknown as Parameters<Database["batch"]>[0]);
 }
 
 /**
