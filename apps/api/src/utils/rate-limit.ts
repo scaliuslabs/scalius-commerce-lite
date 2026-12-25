@@ -61,8 +61,9 @@ export async function requireWithinRateLimit(
   purpose: string,
   subject: string,
   message: string,
+  perMinute = STANDARD_PER_MINUTE,
 ): Promise<void> {
-  if (!(await isWithinRateLimit(env, tier, purpose, subject))) {
+  if (!(await isWithinRateLimit(env, tier, purpose, subject, perMinute))) {
     throw new RateLimitError(message, RATE_LIMIT_WINDOW_SECONDS);
   }
 }

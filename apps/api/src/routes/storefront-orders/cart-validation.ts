@@ -34,7 +34,7 @@ import {
 } from "@scalius/core/modules/checkout";
 import { listActiveCheckoutRegistrations } from "@scalius/core/modules/plugins";
 import { getOptionalExecutionContext } from "../../utils/execution-context";
-import { enforceCheckoutPreparationLimit } from "../../utils/checkout-rate-limit";
+import { enforceCheckoutStepLimit } from "../../utils/checkout-rate-limit";
 import { createCheckoutAppFunctions, requestBuyerLanguage } from "../../plugins/checkout-functions";
 import { checkoutPaymentMethods } from "../../plugins/providers/payment";
 import { getCredentialEncryptionKey } from "../../utils/encryption-key";
@@ -314,7 +314,7 @@ export async function validateContextCart(
     }
     : { ...facts, ...contextCartFields(call) };
   if (data.items.length === 0) throw new ValidationError("Your cart is empty. Please add items before checkout.");
-  if (call.buyerRequest) await enforceCheckoutPreparationLimit(c.env, call.buyerRequest);
+  if (call.buyerRequest) await enforceCheckoutStepLimit(c.env, call.buyerRequest, call.state.row.id, "prepare");
   // The apps' checkout functions ride the first read wave: none, no app work.
   const encryptionKey = getCredentialEncryptionKey(c.env as Record<string, unknown>);
   const [currency, paymentRules, registrations] = await Promise.all([
