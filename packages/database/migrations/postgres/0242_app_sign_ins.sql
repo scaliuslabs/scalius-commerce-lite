@@ -1,4 +1,4 @@
--- See ../0238_app_sign_ins.sql.
+-- See ../0242_app_sign_ins.sql.
 CREATE TABLE "app_sign_ins" (
 	"id" text PRIMARY KEY NOT NULL,
 	"plugin_id" text NOT NULL,
@@ -29,4 +29,4 @@ CREATE INDEX "app_sign_ins_plugin_idx" ON "app_sign_ins" ("plugin_id");
 --> statement-breakpoint
 CREATE INDEX "app_sign_ins_expires_idx" ON "app_sign_ins" ("expires_at");
 --> statement-breakpoint
-INSERT INTO scalius_schema_migrations (version, name, source_sha256) VALUES (238, '0238_app_sign_ins', 'cdfcf5ed532e6495ddb2c647c5699f52981ef959ed2e2089ecc592738f26485d');
+INSERT INTO scalius_schema_migrations (version, name, source_sha256) VALUES (242, '0242_app_sign_ins', 'cdfcf5ed532e6495ddb2c647c5699f52981ef959ed2e2089ecc592738f26485d');
