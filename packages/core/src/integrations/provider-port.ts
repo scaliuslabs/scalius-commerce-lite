@@ -82,10 +82,17 @@ export function isAppProviderId(id: string): boolean {
   return isQualifiedProviderId(id);
 }
 
+/**
+ * The status of a message no sender took because the key the store saved can
+ * no longer be opened (the encryption key changed): the merchant did set the
+ * channel up, so it counts as a refusal of the store's own account.
+ */
+export const SAVED_KEY_UNREADABLE = "saved_key_unreadable";
+
 /** An app provider a merchant chose: callable, or why it cannot be used now (merchant-facing). */
 export type AppProviderChoice<K extends AppProviderKind> =
   | { provider: BoundProvider<K>; issue: null }
-  | { provider: null; issue: string };
+  | { provider: null; issue: string; /** Only a saved key that cannot be opened is in the way. */ unreadableKey?: boolean };
 
 /** The app providers one request (or background run) can reach. */
 export interface AppProviders {

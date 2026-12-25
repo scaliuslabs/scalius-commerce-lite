@@ -56,7 +56,7 @@ const ORDER_EDIT_EVIDENCE_KEYS = [
     "hasTaxSnapshot",
     "hasPaymentHistory",
     "hasPaymentSessionHistory",
-    "hasShipmentHistory",
+    "parcels",
     "hasRefundHistory",
     "hasReturnHistory",
     "hasInvoiceHistory",

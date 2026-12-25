@@ -2,7 +2,7 @@ import { OBJECT_HANDLE_PATTERN, prepareObjectData, objectDataWire } from "@scali
 import { customFieldsReadFields, FUNCTION_READ_JOIN_SEPARATOR, functionClock, functionReadHop, functionReadJoin, functionReadKey, isCustomFieldsRead, isListRead, isPerLineRead, type FunctionReadDeclaration, type FunctionReadRecord, type FunctionReads } from "@scalius/shared/plugins/function-reads";
 import { kvStorageRules, OBJECT_BATCH_MAX_OPS, objectStorageRules, PLUGIN_KV_LIST_LIMIT } from "@scalius/shared/plugins/app-storage";
 import { pluginManifestPolicyIssues } from "@scalius/shared/plugins/manifest-policy";
-import { PLUGIN_MESSAGE_KEY_SECONDS } from "@scalius/shared/plugins/messaging";
+import { PLUGIN_MARKETING_KEY_SECONDS, PLUGIN_MESSAGE_KEY_SECONDS } from "@scalius/shared/plugins/messaging";
 import { customFieldWireValue, isCustomFieldMoney, parseCustomFieldValidations, parseCustomFieldValue, type CustomFieldType } from "@scalius/shared/custom-fields";
 // `@scalius/plugin-sdk/testing`: run a plugin's handlers in a unit test with
 // the same runtime the platform uses (./runtime), over an in-memory bridge.
@@ -21,7 +21,7 @@ import {
   PLUGIN_FUNCTION_SCHEMAS,
   PLUGIN_MESSAGE_ANY_SCOPE,
   PLUGIN_MESSAGE_LIMITS,
-  PLUGIN_MESSAGE_RECIPIENT_RULE,
+  PLUGIN_MESSAGE_KEY_RULE, PLUGIN_MESSAGE_RECIPIENT_RULE,
   pluginMessageTextFits,
   parsePluginManifest,
   pluginHandlerInventory,
@@ -80,7 +80,7 @@ import type { AppLineInputDeclaration } from "@scalius/shared/line-properties";
 import type { EventFacts, EventTopic } from "@scalius/shared/events";
 import type { AppErrorCode } from "@scalius/shared/plugins/app-errors";
 import { pluginUiFormInputs, pluginUiFormSubmission, type PluginUiFormSubmission, type PluginUiInputDraft } from "@scalius/shared/plugins/ui-form";
-import type { PluginApiCallInput, PluginApiResult, PluginEvent, PluginRouteRequest, PluginStoreInfo } from "./context";
+import type { PluginApiCallInput, PluginApiResult, PluginEvent, PluginMessageResult, PluginRouteRequest, PluginStoreInfo } from "./context";
 import {
   invokePluginDefinition,
   type PluginContextSeed,
@@ -194,11 +194,17 @@ export interface PluginTestHarnessOptions {
   customers?: string[];
   /**
    * The customers subscribed to marketing, by channel. A `marketing: true`
-   * email or SMS to anyone else answers `{ queued: false }` and sends
+   * email or SMS to anyone else answers `refused` and sends
    * nothing, as on the platform (consent is per customer and channel). By
    * default every customer is subscribed on both channels.
    */
   subscribed?: { email?: string[]; sms?: string[] };
+  /**
+   * Answers an email or SMS the platform would refuse (quiet hours, the
+   * week's limit, a provider that is down): `{ status: "later", reason, at }`.
+   * Return nothing to let it go. A refused message is not in `harness.sent`.
+   */
+  refuseMessage?: (channel: "email" | "sms", input: { customerId?: string; to?: string; marketing?: boolean; idempotencyKey?: string }) => PluginMessageResult | undefined | void;
 }
 
 /** One `harness.runJob` / `harness.jobStep` step: the run and the job after it. */
@@ -298,7 +304,7 @@ export function createPluginTestHarness(module: unknown, options: PluginTestHarn
   const revisionKey = (name: string, id: string) => `${name}\u0000${id}`;
   const customFields = new Map<string, Record<string, unknown>>();
   const logs: PluginLogRecord[] = [];
-  /** When each idempotency key of a sent message ends, by channel and key. */
+  /** When each message's idempotency key ends, by channel and key. */
   const messageKeys = new Map<string, number>();
   const sent = { emails: [] as unknown[], sms: [] as unknown[], notices: [] as unknown[], pushes: [] as unknown[], timeline: [] as unknown[], holds: [] as unknown[], releases: [] as unknown[], risks: [] as unknown[] };
   /** Customer roles the app granted, by customer id then role (the platform keeps them per app). */
@@ -435,6 +441,7 @@ export function createPluginTestHarness(module: unknown, options: PluginTestHarn
     if (message.marketing === true) {
       if (!permissions.has("marketing.send")) refuse("messaging_not_allowed", "Marketing messages need the write_marketing scope.");
       if (message.customerId === undefined) refuse("messaging_invalid", "Marketing messages go to a customerId (consent is per customer).");
+      if ((input as { idempotencyKey?: unknown }).idempotencyKey === undefined) refuse("messaging_invalid", PLUGIN_MESSAGE_KEY_RULE);
     } else {
       if ((message.customerId === undefined) === (message.to === undefined)) refuse("messaging_invalid", "Pass exactly one of customerId or to.");
       if (message.customerId !== undefined && !permissions.has("customers.view")) refuse("messaging_not_allowed", "Sending to customers needs the read_customers scope.");
@@ -448,26 +455,30 @@ export function createPluginTestHarness(module: unknown, options: PluginTestHarn
     }
   };
 
+  /** One email or SMS as the platform answers it: once per key, to a subscriber when it is marketing, unless the test refuses it. */
+  const sendMessage = (channel: "email" | "sms", input: unknown, outbox: unknown[]): PluginMessageResult => {
+    checkMessage(input, channel);
+    const { idempotencyKey: key, marketing } = input as { idempotencyKey?: unknown; marketing?: unknown };
+    const kept = `${channel}:${key}`;
+    if (key !== undefined) {
+      if (typeof key !== "string" || !/^[\x20-\x7E]{8,200}$/u.test(key)) refuse("messaging_invalid", "idempotencyKey is 8 to 200 printable characters.");
+      // A repeat answers the first outcome and sends nothing.
+      if ((messageKeys.get(kept) ?? 0) > clock()) return { status: "sent", duplicate: true };
+    }
+    if (!consented(input, channel)) return { status: "refused", reason: "no_consent" };
+    const refused = options.refuseMessage?.(channel, copy(input) as { customerId?: string });
+    if (refused) return refused;
+    if (key !== undefined) messageKeys.set(kept, clock() + (marketing === true ? PLUGIN_MARKETING_KEY_SECONDS : PLUGIN_MESSAGE_KEY_SECONDS) * 1000);
+    outbox.push(copy(input));
+    return { status: "sent" };
+  };
+
   /** A marketing message goes out only to a customer subscribed on its channel (apps/api/src/plugins/messaging.ts). */
   const consented = (input: unknown, channel: "email" | "sms") => {
     const message = input as { marketing?: unknown; customerId?: unknown };
     if (message.marketing !== true) return true;
     const list = options.subscribed?.[channel];
     return list === undefined || list.includes(message.customerId as string);
-  };
-
-  /** Sends unless its key was sent in the last day; a message that did not go out leaves its key free. */
-  const sendOnce = (channel: "email" | "sms", input: unknown, box: unknown[]): { queued: boolean; duplicate?: boolean } => {
-    checkMessage(input, channel);
-    const key = (input as { idempotencyKey?: unknown }).idempotencyKey;
-    if (key !== undefined && (typeof key !== "string" || !/^[\x20-\x7E]{8,200}$/u.test(key))) refuse("messaging_invalid", "idempotencyKey is 8 to 200 printable characters.");
-    const kept = `${channel}:${key}`;
-    if (key !== undefined && (messageKeys.get(kept) ?? 0) > clock()) return { queued: true, duplicate: true };
-    const queued = consented(input, channel);
-    if (!queued) return { queued };
-    if (key !== undefined) messageKeys.set(kept, clock() + PLUGIN_MESSAGE_KEY_SECONDS * 1000);
-    box.push(copy(input));
-    return { queued };
   };
 
   const bridge: PluginRuntimeBridge = {
@@ -658,9 +669,9 @@ export function createPluginTestHarness(module: unknown, options: PluginTestHarn
     // customer needs read_customers; `to` a staff email, a declared recipient
     // field's value or send_messages_any; a marketing one write_marketing and
     // a customerId (consent is per customer); otherwise exactly one recipient.
-    // An idempotency key sends once in 24 hours.
-    messagingEmail: async (input) => sendOnce("email", input, sent.emails),
-    messagingSms: async (input) => sendOnce("sms", input, sent.sms),
+    // An idempotency key sends once in 24 hours, a marketing message's in 90 days.
+    messagingEmail: async (input) => sendMessage("email", input, sent.emails),
+    messagingSms: async (input) => sendMessage("sms", input, sent.sms),
     messagingNotifyStaff: async (input) => void sent.notices.push(copy(input)),
     messagingPush: async (input) => {
       if (!pluginScopePermissions(manifest.scopes).has("customers.view")) refuse("messaging_not_allowed", "Sending to customers needs the read_customers scope.");

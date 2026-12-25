@@ -112,6 +112,7 @@ markPaymentPage(Astro.locals);
             method="post"
             action={Astro.url.pathname + Astro.url.search}
             class="mt-6 space-y-4"
+            novalidate
             data-order-code-form
             data-send-url="/api/payment-recovery/send-code"
             data-verify-url="/api/payment-recovery/verify"

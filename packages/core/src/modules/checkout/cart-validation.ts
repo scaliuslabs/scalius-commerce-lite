@@ -43,6 +43,7 @@ import {
   kitComponentsSql,
   kitPrice,
   parseKitComponents,
+  digitalDeliverableSql,
   type KitItem,
   type ProductMediaProjection,
   resolveSkuImageRepresentation,
@@ -52,7 +53,6 @@ import {
 import { hasFulfiller } from "../fulfilment";
 import { BUILT_IN_PAYMENT_PROVIDERS, type PaymentProviders } from "../payments";
 import { giftCardLineRecipientIssue } from "../gift-cards";
-import { digitalDeliverableSql } from "../digital";
 import { licenceKeyStockSql } from "../inventory";
 import { appFlagsSql } from "../../utils/app-flags";
 import { shippingWeightGrams, type ShippingLine } from "../delivery/browser";

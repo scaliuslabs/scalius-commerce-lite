@@ -242,7 +242,7 @@ const orderCreateObject = z.object({
     description: "File the order under this customer: its name, phone and email become the order's contact, so the app needs no contact scope. Send this or contact.",
   }),
   contact: z.object({
-    name: z.string().trim().min(3).max(100),
+    name: z.string().trim().min(1).max(100),
     email: z.string().trim().email().max(254).nullable().optional(),
     phone: z.string().trim().min(7).max(16).nullable().optional().openapi({ description: "Required for a cash-on-delivery order." }),
   }).strict().optional(),

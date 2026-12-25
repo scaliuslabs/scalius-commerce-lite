@@ -294,7 +294,7 @@ app.openapi(createRoute({
   path: "/products/batch",
   tags: ["App API - Products"],
   summary: "Create many products in one call",
-  description: "Creates up to the store's bound of products (20 at standard capacity, fewer at small capacity), each the body of `products.create` plus a `key` of yours. Items run in order and one refusal never stops the others: each result is `created`, `replayed` (that key already created its product earlier; nothing is created again) or `failed` with the refusal's code. Results carry `{ id, slug, revision }`; read a full product with `products.get`. Send an Idempotency-Key too: a repeat of the whole request returns the first response.",
+  description: "Creates up to the store's bound of products, at most 20, each the body of `products.create` plus a `key` of yours. Items run in order and one refusal never stops the others: each result is `created`, `replayed` (that key already created its product earlier; nothing is created again) or `failed` with the refusal's code. Results carry `{ id, slug, revision }`; read a full product with `products.get`. Send an Idempotency-Key too: a repeat of the whole request returns the first response.",
   request: { headers: idempotencyKeyHeaderSchema, body: jsonBody(batchBody) },
   responses: { 200: jsonResponse("One result per item, in request order", batchResult), ...writeResponses },
 }), async (c) => {

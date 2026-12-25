@@ -3,8 +3,9 @@
 // `idempotencyKey`. A send that the provider refused or could not take
 // answers `success: false` (with `retryable: false` for account,
 // template or recipient errors the same message can never pass); the
-// notification queue retries the rest. Throwing a `ProviderError` means the
-// same: `retryable` stays retryable, `declined` and `misconfigured` do not.
+// notification queue retries the rest. An answer that failed after the message
+// may have gone says so (`uncertain: true`). Throwing a `ProviderError` means
+// the same: `retryable` stays retryable, `declined` and `misconfigured` do not.
 
 import { z } from "zod";
 import { providerIdempotencyKeySchema, providerRefSchema } from "./common";
@@ -27,6 +28,8 @@ export const smsSendSchema = z.object({
   rawStatus: rawStatus.optional(),
   /** False for errors a retry can never fix (bad credentials, invalid number). */
   retryable: z.boolean().optional(),
+  /** True when the message may have gone although the send failed: it is never sent again. Absent, nothing was sent. */
+  uncertain: z.boolean().optional(),
 }).strict();
 export type SmsSend = z.infer<typeof smsSendSchema>;
 
@@ -50,6 +53,8 @@ export const emailSendSchema = z.object({
   providerRef: providerRefSchema.optional(),
   rawStatus: rawStatus.optional(),
   retryable: z.boolean().optional(),
+  /** True when the message may have gone although the send failed: it is never sent again. Absent, nothing was sent. */
+  uncertain: z.boolean().optional(),
 }).strict();
 export type EmailSend = z.infer<typeof emailSendSchema>;
 
