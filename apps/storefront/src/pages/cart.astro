@@ -1290,7 +1290,7 @@ const dialogLabels = Object.fromEntries(Object.entries(cartPlan.labels).filter((
   import { codPaymentStep } from "@/lib/checkout/payment-step";
   import { findNamedCheckoutControl } from "@/lib/checkout/form-controls";
   
-  import { LOCATION_COUNTRY, savedAddressCountry, shippingCountryName, shippingCountryOf } from "@/lib/checkout/shipping-country";
+  import { FOREIGN_ADDRESS_FIELDS, FOREIGN_FIELD_RULE, LOCATION_COUNTRY, savedAddressCountry, shippingCountryName, shippingCountryOf } from "@/lib/checkout/shipping-country";
   import { enhanceShippingCountry } from "@/lib/checkout/country-address";
   import { addressAutocompleteService, pageLocale } from "@/lib/app-services";
   import {
@@ -1619,23 +1619,21 @@ const dialogLabels = Object.fromEntries(Object.entries(cartPlan.labels).filter((
     if (!buyerEditedFields.has("customerName")) setFieldValue("customerName", pick("customerName", customer.name), overwrite);
     if (!buyerEditedFields.has("customerEmail")) setFieldValue("customerEmail", pick("customerEmail", customer.email), overwrite);
     const saved = customer.defaultAddress ?? null;
-    // The page the buyer opened is the stronger wish: an address elsewhere, or none, leaves its country as it is.
+    // The page the buyer opened is the stronger wish: an address elsewhere is only offered.
     const savedCountry = savedAddressCountry(saved, marketCountries());
     if (savedCountry && !buyerEditedFields.has("shippingCountryCode") && !(draft && "shippingCountryCode" in draft)) {
       chooseShippingCountry(savedCountry);
     }
     if (!buyerEditedFields.has("shippingAddress")) setFieldValue("shippingAddress", pick("shippingAddress", savedCountry ? saved?.line1 : null), overwrite);
     if (savedCountry && savedCountry !== LOCATION_COUNTRY) {
-      const foreign = {
-        shippingAddressLine2: saved?.line2,
-        shippingDependentLocality: saved?.dependentLocality,
-        shippingLocality: saved?.locality,
-        shippingAdminArea: saved?.adminArea,
-        shippingPostalCode: saved?.postalCode,
-      } as const;
-      for (const [field, value] of Object.entries(foreign)) {
-        if (!buyerEditedFields.has(field)) setFieldValue(field, pick(field as keyof NonNullable<typeof draft>, value), overwrite);
+      for (const field of FOREIGN_ADDRESS_FIELDS) {
+        if (!buyerEditedFields.has(field)) setFieldValue(field, pick(field, saved?.[FOREIGN_FIELD_RULE[field]]), overwrite);
       }
+    } else if (saved && !savedCountry) {
+      void loadLazyScript(() => import("@/lib/checkout/saved-address-offer"), { needed: false }).then(
+        ({ offerSavedAddress }) => offerSavedAddress(saved, buyerEditedFields, persistCheckoutFormDraftNow),
+        () => undefined,
+      );
     }
     const phone = pick("customerPhone", customer.phone);
     if (phone && !buyerEditedFields.has("customerPhone")) {

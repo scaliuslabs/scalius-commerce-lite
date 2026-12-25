@@ -29,13 +29,13 @@ export const FOREIGN_ADDRESS_FIELDS = [
 export type ForeignAddressField = (typeof FOREIGN_ADDRESS_FIELDS)[number];
 
 /** The canonical address field each form field fills (the rules name these). */
-export const FOREIGN_FIELD_RULE: Readonly<Record<ForeignAddressField, string>> = {
+export const FOREIGN_FIELD_RULE = {
   shippingAddressLine2: "line2",
   shippingDependentLocality: "dependentLocality",
   shippingLocality: "locality",
   shippingAdminArea: "adminArea",
   shippingPostalCode: "postalCode",
-};
+} as const satisfies Readonly<Record<ForeignAddressField, string>>;
 
 const COUNTRY_PATTERN = /^[A-Z]{2}$/;
 
