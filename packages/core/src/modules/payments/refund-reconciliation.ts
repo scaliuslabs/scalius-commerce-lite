@@ -1389,14 +1389,9 @@ export async function reconcileRefundAttemptById(
   };
 }
 
-export async function reconcileRefundAttemptForOrder(
-  db: Database,
-  orderId: string,
-  attemptId: string,
-  options: Omit<RefundReconciliationOptions, "limit"> = {},
-): Promise<ManualRefundAttemptReconciliationResult> {
-  const nowSeconds = options.nowSeconds ?? Math.floor(Date.now() / 1000);
-  const attempt = await db
+/** The refund attempt a person or an agent names on its order, or undefined. */
+export function readRefundAttemptForOrder(db: Database, orderId: string, attemptId: string) {
+  return db
     .select({
       id: refundAttempts.id,
       orderId: refundAttempts.orderId,
@@ -1409,7 +1404,17 @@ export async function reconcileRefundAttemptForOrder(
       eq(refundAttempts.id, attemptId),
       eq(refundAttempts.orderId, orderId),
     ))
-    .get() as Pick<RefundAttempt, "id" | "orderId" | "status" | "claimExpiresAt" | "nextProbeAt"> | undefined;
+    .get() as Promise<Pick<RefundAttempt, "id" | "orderId" | "status" | "claimExpiresAt" | "nextProbeAt"> | undefined>;
+}
+
+export async function reconcileRefundAttemptForOrder(
+  db: Database,
+  orderId: string,
+  attemptId: string,
+  options: Omit<RefundReconciliationOptions, "limit"> = {},
+): Promise<ManualRefundAttemptReconciliationResult> {
+  const nowSeconds = options.nowSeconds ?? Math.floor(Date.now() / 1000);
+  const attempt = await readRefundAttemptForOrder(db, orderId, attemptId);
 
   if (!attempt) {
     return { found: false, status: "deferred", reason: "not_found", orderIds: [], refundNotifications: [] };

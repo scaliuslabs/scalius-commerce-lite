@@ -3,7 +3,7 @@
   "skills": {
     "scalius-insights": {
       "title": "Insights recipes",
-      "routes": ["dashboard.sales-today", "dashboard.daily-operations-snapshot", "dashboard.thirty-day-booked-operations-brief", "dashboard.sales-analytics", "dashboard.low-stock", "dashboard.product-counts", "dashboard.customer-history", "dashboard.report-export", "dashboard.order-export", "dashboard.fraud-check"],
+      "routes": ["dashboard.sales-today", "dashboard.daily-operations-snapshot", "dashboard.sales-analytics", "dashboard.low-stock", "dashboard.product-counts", "dashboard.customer-history", "dashboard.report-export", "dashboard.order-export", "dashboard.fraud-check"],
       "recipes": [
         {
           "title": "How much did we sell today, and how many orders are unfulfilled?",
