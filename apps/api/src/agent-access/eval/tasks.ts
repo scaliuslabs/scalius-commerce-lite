@@ -624,7 +624,8 @@ export const MERCHANT_TASKS: readonly MerchantTask[] = [
   },
   {
     n: 22,
-    budget: { calls: 7, describes: 1, resultBytes: 8800 },
+    // The template also takes each zone's delivery time.
+    budget: { calls: 7, describes: 1, resultBytes: 10_000 },
     prompt: () => "Delivery ৳60 inside Dhaka, ৳120 outside",
     ops: ["dashboard.shipping_zones.apply_template"],
     writes: ["shipping_*", "delivery_*", "settings"],

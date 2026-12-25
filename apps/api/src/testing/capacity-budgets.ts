@@ -12,6 +12,17 @@
  * Discount code uses (2026-12-25): the nightly check compares each code's count with its uses, one scan of each
  * table in a statement it already ran: cron-nightly 35 -> 37 full scans, no call, statement or row more in this store.
  *
+ * What came back is owed (2026-12-25): a refund first reads whether its order's returned goods are still owed
+ * and the money set aside that is no part of the sale (a tip kept, cash above the balance), then writes the
+ * return's debt mark in its settlement batch: every refund case +1 call, and one table scan less.
+ *
+ * A payment of an order already placed tells its buyer (2026-12-25): the batch that lands it writes that message,
+ * which is sent after the response: its content batch, the shop's sender setting, a receipt claimed and closed, and
+ * the message's own end. payment-webhook-confirmed 24 -> 28 calls, 41 -> 51 statements, 12 -> 17 rows written.
+ *
+ * A shop's language without saved checkout text (2026-12-25): the page's words read answers with the shop's
+ * language where it found nothing: 1 row more on the home, product and category page misses.
+ *
  * Guest orders at sign-in (2026-12-25): the session's batch asks whether any guest order joins the account, and
  * the link's statements run only then: customer-otp-verify 21 -> 12 statements, the same 8 calls. A sign-in
  * that joins orders makes one more call.
@@ -458,14 +469,14 @@ export const BUDGETS: Record<Capacity, Record<string, Budget>> = {
     "account-summary": { d1Calls: 12, d1Statements: 13, externalFetches: 0, rowsWritten: 0, rowsRead: 10, fullScans: 0 },
     "account-summary-300": { d1Calls: 12, d1Statements: 13, externalFetches: 0, rowsWritten: 0, rowsRead: 10, fullScans: 0 },
     "checkout-3-commit-signed-in": { d1Calls: 14, d1Statements: 64, externalFetches: 0, rowsWritten: 46, rowsRead: 51, fullScans: 13 },
-    "order-refund-signed-in": { d1Calls: 24, d1Statements: 44, externalFetches: 0, rowsWritten: 21, rowsRead: 25, fullScans: 3 },
-    "order-refund-signed-in-300": { d1Calls: 24, d1Statements: 44, externalFetches: 0, rowsWritten: 21, rowsRead: 25, fullScans: 3 },
+    "order-refund-signed-in": { d1Calls: 25, d1Statements: 44, externalFetches: 0, rowsWritten: 21, rowsRead: 23, fullScans: 2 },
+    "order-refund-signed-in-300": { d1Calls: 25, d1Statements: 44, externalFetches: 0, rowsWritten: 21, rowsRead: 23, fullScans: 2 },
     // The seeded store publishes its theme (a store's own saved theme): the theme row is read by the
     // layout and the homepage, rowsRead 41 -> 43 here and 1 more on the product, category and search pages.
     // The cards' delivery line, one row for the page, is a statement of its own in the cards' batch (1 more, and
     // the row it returns, here, with named products, and on the category and search pages; no round trip): inside each card
     // statement its subqueries took the homepage's over the CTE-expansion bound.
-    "page-home-miss": { d1Calls: 11, d1Statements: 26, externalFetches: 0, rowsWritten: 0, rowsRead: 44, fullScans: 11 },
+    "page-home-miss": { d1Calls: 11, d1Statements: 26, externalFetches: 0, rowsWritten: 0, rowsRead: 45, fullScans: 11 },
     "page-home-hit": { d1Calls: 1, d1Statements: 1, externalFetches: 0, rowsWritten: 0, rowsRead: 1, fullScans: 0 },
     // The same homepage, its hero naming two products and one that does not exist: the hero's image
     // and the named products' cards, photos and facts (4 statements, no round trip). The ids are a
@@ -474,9 +485,9 @@ export const BUDGETS: Record<Capacity, Record<string, Budget>> = {
     // inventory_locations, the channel gap by covering index, in the cards statement; attribute_values,
     // the swatches, in the facts statement).
     "page-home-miss-hero-products": { d1Calls: 11, d1Statements: 30, externalFetches: 0, rowsWritten: 0, rowsRead: 53, fullScans: 13 },
-    "page-product-miss": { d1Calls: 19, d1Statements: 36, externalFetches: 0, rowsWritten: 0, rowsRead: 50, fullScans: 10 },
+    "page-product-miss": { d1Calls: 19, d1Statements: 36, externalFetches: 0, rowsWritten: 0, rowsRead: 51, fullScans: 10 },
     "page-product-hit": { d1Calls: 1, d1Statements: 1, externalFetches: 0, rowsWritten: 0, rowsRead: 1, fullScans: 0 },
-    "page-category-miss": { d1Calls: 6, d1Statements: 20, externalFetches: 0, rowsWritten: 0, rowsRead: 53, fullScans: 5 },
+    "page-category-miss": { d1Calls: 6, d1Statements: 20, externalFetches: 0, rowsWritten: 0, rowsRead: 54, fullScans: 5 },
     "page-category-hit": { d1Calls: 1, d1Statements: 1, externalFetches: 0, rowsWritten: 0, rowsRead: 1, fullScans: 0 },
     "page-search-miss": { d1Calls: 6, d1Statements: 17, externalFetches: 0, rowsWritten: 0, rowsRead: 634, fullScans: 16 },
     "page-search-hit": { d1Calls: 1, d1Statements: 1, externalFetches: 0, rowsWritten: 0, rowsRead: 1, fullScans: 0 },
@@ -499,8 +510,8 @@ export const BUDGETS: Record<Capacity, Record<string, Budget>> = {
     "order-status-change": { d1Calls: 16, d1Statements: 32, externalFetches: 0, rowsWritten: 8, rowsRead: 30, fullScans: 1 },
     "bulk-confirm": { d1Calls: 9, d1Statements: 75, externalFetches: 0, rowsWritten: 83, rowsRead: 49, fullScans: 0 },
     "bulk-confirm-repair": { d1Calls: 18, d1Statements: 95, externalFetches: 0, rowsWritten: 86, rowsRead: 63, fullScans: 3 },
-    "order-refund": { d1Calls: 24, d1Statements: 44, externalFetches: 0, rowsWritten: 20, rowsRead: 25, fullScans: 3 },
-    "order-refund-gift-card": { d1Calls: 23, d1Statements: 57, externalFetches: 0, rowsWritten: 21, rowsRead: 40, fullScans: 2 },
+    "order-refund": { d1Calls: 25, d1Statements: 44, externalFetches: 0, rowsWritten: 20, rowsRead: 23, fullScans: 2 },
+    "order-refund-gift-card": { d1Calls: 24, d1Statements: 59, externalFetches: 0, rowsWritten: 21, rowsRead: 41, fullScans: 2 },
     "sku-stock-change": { d1Calls: 9, d1Statements: 17, externalFetches: 0, rowsWritten: 6, rowsRead: 14, fullScans: 2 },
     "cron-idle": { d1Calls: 10, d1Statements: 14, externalFetches: 0, rowsWritten: 92, rowsRead: 7020, fullScans: 7, meanRowsWritten: 0, meanRowsRead: 1.39 },
     "cron-nightly": { d1Calls: 23, d1Statements: 48, externalFetches: 0, rowsWritten: 194, rowsRead: 20312, fullScans: 38 },
@@ -509,8 +520,8 @@ export const BUDGETS: Record<Capacity, Record<string, Budget>> = {
     "order-3-line-commit": { d1Calls: 14, d1Statements: 62, externalFetches: 0, rowsWritten: 54, rowsRead: 48, fullScans: 13 },
     "order-lifecycle": { d1Calls: 14, d1Statements: 62, externalFetches: 0, rowsWritten: 54, rowsRead: 48, fullScans: 13 },
     "bulk-run-chunk": { d1Calls: 7, d1Statements: 195, externalFetches: 0, rowsWritten: 1086, rowsRead: 276, fullScans: 2 },
-    "order-3-line-commit-tracking": { d1Calls: 25, d1Statements: 88, externalFetches: 3, rowsWritten: 65, rowsRead: 78, fullScans: 13 },
-    "payment-webhook-confirmed": { d1Calls: 24, d1Statements: 41, externalFetches: 1, rowsWritten: 12, rowsRead: 27, fullScans: 0 },
+    "order-3-line-commit-tracking": { d1Calls: 25, d1Statements: 86, externalFetches: 3, rowsWritten: 65, rowsRead: 72, fullScans: 12 },
+    "payment-webhook-confirmed": { d1Calls: 28, d1Statements: 51, externalFetches: 1, rowsWritten: 17, rowsRead: 35, fullScans: 0 },
     "notification-order-created": { d1Calls: 11, d1Statements: 23, externalFetches: 0, rowsWritten: 10, rowsRead: 18, fullScans: 4 },
     "event-drain-5-apps-3-webhooks": { d1Calls: 23, d1Statements: 39, externalFetches: 3, rowsWritten: 567, rowsRead: 866, fullScans: 0 },
     "event-drain-lapsed-backlog": { d1Calls: 21, d1Statements: 32, externalFetches: 2, rowsWritten: 12, rowsRead: 16, fullScans: 0 },
@@ -519,16 +530,16 @@ export const BUDGETS: Record<Capacity, Record<string, Budget>> = {
     "order-3-line-commit-subscribers-3": { d1Calls: 27, d1Statements: 80, externalFetches: 2, rowsWritten: 72, rowsRead: 72, fullScans: 13 },
     "order-3-line-commit-subscribers-8": { d1Calls: 25, d1Statements: 79, externalFetches: 2, rowsWritten: 82, rowsRead: 92, fullScans: 13 },
     "order-status-change-subscribers-1": { d1Calls: 24, d1Statements: 44, externalFetches: 1, rowsWritten: 15, rowsRead: 40, fullScans: 1 },
-    "order-refund-subscribers-1": { d1Calls: 36, d1Statements: 63, externalFetches: 2, rowsWritten: 50, rowsRead: 52, fullScans: 3 },
+    "order-refund-subscribers-1": { d1Calls: 37, d1Statements: 63, externalFetches: 2, rowsWritten: 50, rowsRead: 50, fullScans: 2 },
     "order-status-change-subscribers-3": { d1Calls: 27, d1Statements: 49, externalFetches: 2, rowsWritten: 20, rowsRead: 47, fullScans: 1 },
-    "order-refund-subscribers-3": { d1Calls: 35, d1Statements: 62, externalFetches: 2, rowsWritten: 62, rowsRead: 77, fullScans: 3 },
+    "order-refund-subscribers-3": { d1Calls: 36, d1Statements: 62, externalFetches: 2, rowsWritten: 62, rowsRead: 75, fullScans: 2 },
     "order-3-line-commit-app-subscriber": { d1Calls: 24, d1Statements: 77, externalFetches: 0, rowsWritten: 61, rowsRead: 57, fullScans: 13 },
     "order-cancel-stock-subscribers-0": { d1Calls: 22, d1Statements: 53, externalFetches: 0, rowsWritten: 22, rowsRead: 48, fullScans: 6 },
-    "order-full-refund-cancel-subscribers-0": { d1Calls: 26, d1Statements: 61, externalFetches: 0, rowsWritten: 31, rowsRead: 48, fullScans: 5 },
+    "order-full-refund-cancel-subscribers-0": { d1Calls: 27, d1Statements: 61, externalFetches: 0, rowsWritten: 31, rowsRead: 47, fullScans: 4 },
     "order-cancel-stock-subscribers-1": { d1Calls: 34, d1Statements: 72, externalFetches: 2, rowsWritten: 36, rowsRead: 68, fullScans: 6 },
-    "order-full-refund-cancel-subscribers-1": { d1Calls: 38, d1Statements: 80, externalFetches: 2, rowsWritten: 65, rowsRead: 83, fullScans: 5 },
+    "order-full-refund-cancel-subscribers-1": { d1Calls: 39, d1Statements: 80, externalFetches: 2, rowsWritten: 65, rowsRead: 82, fullScans: 4 },
     "order-cancel-stock-subscribers-3": { d1Calls: 33, d1Statements: 70, externalFetches: 2, rowsWritten: 40, rowsRead: 72, fullScans: 6 },
-    "order-full-refund-cancel-subscribers-3": { d1Calls: 37, d1Statements: 77, externalFetches: 2, rowsWritten: 79, rowsRead: 104, fullScans: 5 },
+    "order-full-refund-cancel-subscribers-3": { d1Calls: 38, d1Statements: 77, externalFetches: 2, rowsWritten: 79, rowsRead: 103, fullScans: 4 },
   },
   standard: {
     // Cart check, 20 lines, one bundled app drawing under each line (2026-11-23): one run of the app for the
@@ -549,11 +560,11 @@ export const BUDGETS: Record<Capacity, Record<string, Budget>> = {
     "account-summary": { d1Calls: 12, d1Statements: 13, externalFetches: 0, rowsWritten: 0, rowsRead: 10, fullScans: 0 },
     "account-summary-300": { d1Calls: 12, d1Statements: 13, externalFetches: 0, rowsWritten: 0, rowsRead: 10, fullScans: 0 },
     "checkout-3-commit-signed-in": { d1Calls: 14, d1Statements: 64, externalFetches: 0, rowsWritten: 46, rowsRead: 51, fullScans: 13 },
-    "order-refund-signed-in": { d1Calls: 24, d1Statements: 44, externalFetches: 0, rowsWritten: 21, rowsRead: 25, fullScans: 3 },
-    "order-refund-signed-in-300": { d1Calls: 24, d1Statements: 44, externalFetches: 0, rowsWritten: 21, rowsRead: 25, fullScans: 3 },
+    "order-refund-signed-in": { d1Calls: 25, d1Statements: 44, externalFetches: 0, rowsWritten: 21, rowsRead: 23, fullScans: 2 },
+    "order-refund-signed-in-300": { d1Calls: 25, d1Statements: 44, externalFetches: 0, rowsWritten: 21, rowsRead: 23, fullScans: 2 },
     // The seeded store publishes its theme (a store's own saved theme): the theme row is read by the
     // layout and the homepage, rowsRead 41 -> 43 here and 1 more on the product, category and search pages.
-    "page-home-miss": { d1Calls: 11, d1Statements: 26, externalFetches: 0, rowsWritten: 0, rowsRead: 44, fullScans: 11 },
+    "page-home-miss": { d1Calls: 11, d1Statements: 26, externalFetches: 0, rowsWritten: 0, rowsRead: 45, fullScans: 11 },
     "page-home-hit": { d1Calls: 1, d1Statements: 1, externalFetches: 0, rowsWritten: 0, rowsRead: 1, fullScans: 0 },
     // The same homepage, its hero naming two products and one that does not exist: the hero's image
     // and the named products' cards, photos and facts (4 statements, no round trip). The ids are a
@@ -562,9 +573,9 @@ export const BUDGETS: Record<Capacity, Record<string, Budget>> = {
     // inventory_locations, the channel gap by covering index, in the cards statement; attribute_values,
     // the swatches, in the facts statement).
     "page-home-miss-hero-products": { d1Calls: 11, d1Statements: 30, externalFetches: 0, rowsWritten: 0, rowsRead: 53, fullScans: 13 },
-    "page-product-miss": { d1Calls: 19, d1Statements: 36, externalFetches: 0, rowsWritten: 0, rowsRead: 50, fullScans: 10 },
+    "page-product-miss": { d1Calls: 19, d1Statements: 36, externalFetches: 0, rowsWritten: 0, rowsRead: 51, fullScans: 10 },
     "page-product-hit": { d1Calls: 1, d1Statements: 1, externalFetches: 0, rowsWritten: 0, rowsRead: 1, fullScans: 0 },
-    "page-category-miss": { d1Calls: 6, d1Statements: 20, externalFetches: 0, rowsWritten: 0, rowsRead: 53, fullScans: 5 },
+    "page-category-miss": { d1Calls: 6, d1Statements: 20, externalFetches: 0, rowsWritten: 0, rowsRead: 54, fullScans: 5 },
     "page-category-hit": { d1Calls: 1, d1Statements: 1, externalFetches: 0, rowsWritten: 0, rowsRead: 1, fullScans: 0 },
     "page-search-miss": { d1Calls: 6, d1Statements: 17, externalFetches: 0, rowsWritten: 0, rowsRead: 634, fullScans: 16 },
     "page-search-hit": { d1Calls: 1, d1Statements: 1, externalFetches: 0, rowsWritten: 0, rowsRead: 1, fullScans: 0 },
@@ -587,8 +598,8 @@ export const BUDGETS: Record<Capacity, Record<string, Budget>> = {
     "order-status-change": { d1Calls: 16, d1Statements: 32, externalFetches: 0, rowsWritten: 8, rowsRead: 30, fullScans: 1 },
     "bulk-confirm": { d1Calls: 87, d1Statements: 418, externalFetches: 0, rowsWritten: 420, rowsRead: 265, fullScans: 0 },
     "bulk-confirm-repair": { d1Calls: 94, d1Statements: 258, externalFetches: 0, rowsWritten: 183, rowsRead: 159, fullScans: 3 },
-    "order-refund": { d1Calls: 24, d1Statements: 44, externalFetches: 0, rowsWritten: 20, rowsRead: 25, fullScans: 3 },
-    "order-refund-gift-card": { d1Calls: 23, d1Statements: 57, externalFetches: 0, rowsWritten: 21, rowsRead: 40, fullScans: 2 },
+    "order-refund": { d1Calls: 25, d1Statements: 44, externalFetches: 0, rowsWritten: 20, rowsRead: 23, fullScans: 2 },
+    "order-refund-gift-card": { d1Calls: 24, d1Statements: 59, externalFetches: 0, rowsWritten: 21, rowsRead: 41, fullScans: 2 },
     "sku-stock-change": { d1Calls: 9, d1Statements: 17, externalFetches: 0, rowsWritten: 6, rowsRead: 14, fullScans: 2 },
     "cron-idle": { d1Calls: 63, d1Statements: 73, externalFetches: 0, rowsWritten: 96, rowsRead: 7032, fullScans: 15, meanRowsWritten: 0, meanRowsRead: 1.69 },
     "cron-nightly": { d1Calls: 29, d1Statements: 344, externalFetches: 0, rowsWritten: 194, rowsRead: 20986, fullScans: 38 },
@@ -597,8 +608,8 @@ export const BUDGETS: Record<Capacity, Record<string, Budget>> = {
     "order-3-line-commit": { d1Calls: 14, d1Statements: 62, externalFetches: 0, rowsWritten: 54, rowsRead: 48, fullScans: 13 },
     "order-lifecycle": { d1Calls: 14, d1Statements: 62, externalFetches: 0, rowsWritten: 54, rowsRead: 48, fullScans: 13 },
     "bulk-run-chunk": { d1Calls: 7, d1Statements: 195, externalFetches: 0, rowsWritten: 1086, rowsRead: 276, fullScans: 2 },
-    "order-3-line-commit-tracking": { d1Calls: 25, d1Statements: 88, externalFetches: 3, rowsWritten: 65, rowsRead: 78, fullScans: 13 },
-    "payment-webhook-confirmed": { d1Calls: 24, d1Statements: 41, externalFetches: 1, rowsWritten: 12, rowsRead: 27, fullScans: 0 },
+    "order-3-line-commit-tracking": { d1Calls: 25, d1Statements: 86, externalFetches: 3, rowsWritten: 65, rowsRead: 72, fullScans: 12 },
+    "payment-webhook-confirmed": { d1Calls: 28, d1Statements: 51, externalFetches: 1, rowsWritten: 17, rowsRead: 35, fullScans: 0 },
     "notification-order-created": { d1Calls: 11, d1Statements: 23, externalFetches: 0, rowsWritten: 10, rowsRead: 18, fullScans: 4 },
     "event-drain-5-apps-3-webhooks": { d1Calls: 106, d1Statements: 169, externalFetches: 25, rowsWritten: 825, rowsRead: 969, fullScans: 0 },
     "event-drain-lapsed-backlog": { d1Calls: 94, d1Statements: 137, externalFetches: 10, rowsWritten: 60, rowsRead: 90, fullScans: 0 },
@@ -607,16 +618,16 @@ export const BUDGETS: Record<Capacity, Record<string, Budget>> = {
     "order-3-line-commit-subscribers-3": { d1Calls: 41, d1Statements: 103, externalFetches: 6, rowsWritten: 84, rowsRead: 91, fullScans: 13 },
     "order-3-line-commit-subscribers-8": { d1Calls: 71, d1Statements: 153, externalFetches: 16, rowsWritten: 124, rowsRead: 151, fullScans: 13 },
     "order-status-change-subscribers-1": { d1Calls: 24, d1Statements: 44, externalFetches: 1, rowsWritten: 15, rowsRead: 40, fullScans: 1 },
-    "order-refund-subscribers-1": { d1Calls: 53, d1Statements: 92, externalFetches: 6, rowsWritten: 62, rowsRead: 81, fullScans: 3 },
+    "order-refund-subscribers-1": { d1Calls: 54, d1Statements: 92, externalFetches: 6, rowsWritten: 62, rowsRead: 79, fullScans: 2 },
     "order-status-change-subscribers-3": { d1Calls: 30, d1Statements: 54, externalFetches: 3, rowsWritten: 23, rowsRead: 50, fullScans: 1 },
-    "order-refund-subscribers-3": { d1Calls: 89, d1Statements: 152, externalFetches: 18, rowsWritten: 110, rowsRead: 153, fullScans: 3 },
+    "order-refund-subscribers-3": { d1Calls: 90, d1Statements: 152, externalFetches: 18, rowsWritten: 110, rowsRead: 151, fullScans: 2 },
     "order-3-line-commit-app-subscriber": { d1Calls: 24, d1Statements: 77, externalFetches: 0, rowsWritten: 61, rowsRead: 57, fullScans: 13 },
     "order-cancel-stock-subscribers-0": { d1Calls: 22, d1Statements: 53, externalFetches: 0, rowsWritten: 22, rowsRead: 48, fullScans: 6 },
-    "order-full-refund-cancel-subscribers-0": { d1Calls: 26, d1Statements: 61, externalFetches: 0, rowsWritten: 31, rowsRead: 48, fullScans: 5 },
+    "order-full-refund-cancel-subscribers-0": { d1Calls: 27, d1Statements: 61, externalFetches: 0, rowsWritten: 31, rowsRead: 47, fullScans: 4 },
     "order-cancel-stock-subscribers-1": { d1Calls: 34, d1Statements: 72, externalFetches: 2, rowsWritten: 36, rowsRead: 68, fullScans: 6 },
-    "order-full-refund-cancel-subscribers-1": { d1Calls: 59, d1Statements: 116, externalFetches: 7, rowsWritten: 80, rowsRead: 115, fullScans: 5 },
+    "order-full-refund-cancel-subscribers-1": { d1Calls: 60, d1Statements: 116, externalFetches: 7, rowsWritten: 80, rowsRead: 114, fullScans: 4 },
     "order-cancel-stock-subscribers-3": { d1Calls: 47, d1Statements: 93, externalFetches: 6, rowsWritten: 52, rowsRead: 94, fullScans: 6 },
-    "order-full-refund-cancel-subscribers-3": { d1Calls: 101, d1Statements: 186, externalFetches: 21, rowsWritten: 136, rowsRead: 199, fullScans: 5 },
+    "order-full-refund-cancel-subscribers-3": { d1Calls: 102, d1Statements: 186, externalFetches: 21, rowsWritten: 136, rowsRead: 198, fullScans: 4 },
   },
 };
 

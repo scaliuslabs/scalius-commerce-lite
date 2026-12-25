@@ -120,6 +120,22 @@ async function readPaymentLink(c: LinkContext, orderId: string): Promise<{ link:
   };
 }
 
+/** Every refusal of sending a link, writing nothing: an agent's is checked before the owner is asked (agent-access/prepare.ts). */
+export async function preparePaymentLink(c: LinkContext, orderId: string, via: (typeof PAYMENT_LINK_VIAS)[number]) {
+  const { link, presence } = await readPaymentLink(c, orderId);
+  if (!link.payable) {
+    throw new AppError(409, "payment_link_not_payable", "This order can't be paid online right now.", { refusal: link.refusal });
+  }
+  if (!buyerStorefrontLink(c.env.STOREFRONT_URL, presence, "/")) throw new ServiceUnavailableError("Storefront URL is not configured.");
+  const sentTo = via === "copy" ? null : link.sendTo[via];
+  if (via !== "copy" && !sentTo) {
+    throw new ValidationError(via === "email"
+      ? "This order can't be emailed: it has no email, or email messages are off or not set up."
+      : "This order can't be texted: it has no phone, or SMS is off or not set up.");
+  }
+  return { presence, sentTo };
+}
+
 const paymentLinkRoute = createRoute({
   operationId: "dashboard.orders.payment_link_get",
   permission: PERMISSIONS.ORDERS_VIEW,
@@ -184,11 +200,7 @@ app.openapi(sendPaymentLinkRoute, async (c) => {
   const orderId = c.req.valid("param").id;
   const { via } = c.req.valid("json");
   const idempotencyKey = c.req.valid("header")["idempotency-key"];
-  const { link, presence } = await readPaymentLink(c, orderId);
-  if (!link.payable) {
-    throw new AppError(409, "payment_link_not_payable", "This order can't be paid online right now.", { refusal: link.refusal });
-  }
-  if (!buyerStorefrontLink(c.env.STOREFRONT_URL, presence, "/")) throw new ServiceUnavailableError("Storefront URL is not configured.");
+  const { presence, sentTo } = await preparePaymentLink(c, orderId, via);
   const requestKey = await scopedRequestKey(c, "dashboard.orders.payment_link_send", idempotencyKey ?? nanoid());
   const sent = { orderId, kind: "payment_link" as const, actorId: requestActorId(c), data: { change: "sent", via }, requestKey };
 
@@ -204,12 +216,6 @@ app.openapi(sendPaymentLinkRoute, async (c) => {
     });
   }
 
-  const sentTo = link.sendTo[via];
-  if (!sentTo) {
-    throw new ValidationError(via === "email"
-      ? "This order can't be emailed: it has no email, or email messages are off or not set up."
-      : "This order can't be texted: it has no phone, or SMS is off or not set up.");
-  }
   // The message carries how often the links were off before it: turned off once more, it is not sent.
   const { turnedOff } = await allowPayLinks(db, orderId);
   await recordAndSendNotification({
