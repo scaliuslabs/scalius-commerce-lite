@@ -215,16 +215,13 @@ export async function startPluginJob(
     + ${count(runningJobs, lte(bulkRuns.leaseUntil, nowSeconds() + LONGEST_UNTIMED_LEASE_SECONDS), untimed)}`;
   const openKey = openAppJobsKey(pluginId);
   const most = sql`CAST(${systemKv.value} AS INTEGER)`;
-  const known = sql`EXISTS (SELECT 1 FROM ${systemKv} WHERE ${systemKv.key} = ${openKey})`;
   try {
     await safeBatch(db, [
       ...(dueAt === null ? [buildBatchGuard(db, sql`${running} < ${runningJobs}`, JOBS_RUNNING_LIMIT)] : []),
-      // One more than it may have now (`openAppJobsKey`), counted when nothing is known or the limit is reached.
-      db.insert(systemKv).values({ key: openKey, value: sql`CAST(CASE WHEN ${known} THEN 0 ELSE ${count(waitingJobs)} END + 1 AS TEXT)`, expiresAt: null })
-        .onConflictDoUpdate({
-          target: systemKv.key,
-          set: { value: sql`CAST(CASE WHEN ${most} < ${waitingJobs} THEN ${most} ELSE ${count(waitingJobs)} END + 1 AS TEXT)` },
-        }),
+      // One more than it may have now (`openAppJobsKey`), counted at the limit; nothing known starts there.
+      db.insert(systemKv).values({ key: openKey, value: String(waitingJobs), expiresAt: null }).onConflictDoNothing(),
+      db.update(systemKv).set({ value: sql`CAST(CASE WHEN ${most} < ${waitingJobs} THEN ${most} ELSE ${count(waitingJobs)} END + 1 AS TEXT)` })
+        .where(eq(systemKv.key, openKey)),
       buildBatchGuard(db, sql`(SELECT ${most} FROM ${systemKv} WHERE ${systemKv.key} = ${openKey}) <= ${waitingJobs}`, JOBS_OPEN_LIMIT),
       db.insert(bulkRuns).values({
         id,

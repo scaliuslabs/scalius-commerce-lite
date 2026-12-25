@@ -47,7 +47,7 @@ export function openAppJobsCondition(pluginId: string): SQL {
 /** The time a job's next step was set for (unix seconds), or null for a job that does not wait. */
 export const appJobDueAt = sql<number | null>`CAST(json_extract(${bulkRuns.results}, '$.dueAt') AS INTEGER)`;
 
-/** Puts every timed job of the app off until `until` (unix seconds), those due later kept: a backlog costs the drains one look, not one a job. */
+/** Puts every timed job of the app off until `until` (unix seconds), those due later kept: a backlog costs a drain the looks of the jobs it runs side by side, not one a job. */
 export function postponeTimedAppJobsStatement(db: Database, pluginId: string, until: number) {
   return db.update(bulkRuns).set({ leaseUntil: until, stalls: 0 })
     .where(and(openAppJobsCondition(pluginId), sql`${appJobDueAt} IS NOT NULL`, lt(bulkRuns.leaseUntil, until)));
@@ -55,7 +55,7 @@ export function postponeTimedAppJobsStatement(db: Database, pluginId: string, un
 
 /**
  * Holds every timed job of an app that is not running until it runs again
- * (`HELD_UNTIL`), so a backlog costs the drains one look, not one a job. An
+ * (`HELD_UNTIL`), so a backlog costs a drain the looks of the jobs it runs side by side, not one a job. An
  * app that came back meanwhile holds nothing.
  */
 export function holdTimedAppJobsStatement(db: Database, pluginId: string) {

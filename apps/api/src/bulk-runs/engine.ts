@@ -956,7 +956,7 @@ async function claimRuns(db: Database, ids: string[]): Promise<BulkRunRow[]> {
 }
 
 /** App jobs a drain runs side by side at most: a step mostly waits for a provider. */
-const JOBS_TOGETHER = 5;
+export const JOBS_TOGETHER = 5;
 /** Runs one look finds in the lane by time: several groups' worth, so a backlog is not looked up again for each. */
 const LOOKED_UP = 20;
 /** Database calls to keep for each of them (an app's run makes about 20 and the host 10). */

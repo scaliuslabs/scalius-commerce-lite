@@ -738,7 +738,7 @@ export const MAINTENANCE_SWEEPS: readonly MaintenanceSweep[] = [
   {
     // Retention of settled events and deliveries, after the dispatch sweep.
     name: "event_outbox_retention",
-    cost: { own: 19 },
+    cost: { own: 18 },
     async run({ db, env, timed, runContext, share }) {
       const nowSeconds = Math.floor(tickDate(runContext).getTime() / 1000);
       // Independent purges: a failure of one is logged (by `timed`) and
