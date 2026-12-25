@@ -13,7 +13,7 @@ import { ADMIN_PERMISSIONS } from "~/lib/admin-permissions";
 import { apiData } from "~/lib/api";
 import { readStoreDefaults, storeDefaultsQueryOptions, type StoreDefaultsPayload } from "~/lib/api-query-options/store-defaults";
 import { countriesQuery, platformQuery, type CountryPolicy } from "~/lib/api-query-options/settings-screens";
-import { getStoreRegion, getStoreTimeZone, setStoreTimeZone } from "~/lib/store-time-zone";
+import { getPhoneCountries, getStoreRegion, getStoreTimeZone, setStoreTimeZone } from "~/lib/store-time-zone";
 import { timeZoneOptions } from "~/lib/time-zone-options";
 import { queryKeys } from "~/lib/query-keys";
 import { sortedUniqueStrings } from "~/lib/form-values";
@@ -37,10 +37,10 @@ function useStoreDefaultsForm() {
         body: { expectedRevision, timeZone: draft.timeZone, unitSystem: draft.unitSystem, weightUnit: draft.weightUnit },
       }));
       setStoreTimeZone(saved.timeZone);
-      // The country is Settings → Markets'; this card leaves it as read.
-      return { ...saved, countryCode: draft.countryCode };
+      // The countries are Settings → Markets'; this card leaves them as read.
+      return { ...saved, countryCode: draft.countryCode, phoneCountries: draft.phoneCountries };
     },
-    defaultValues: { timeZone: getStoreTimeZone(), unitSystem: "metric", weightUnit: "g", revision: 0, countryCode: getStoreRegion() },
+    defaultValues: { timeZone: getStoreTimeZone(), unitSystem: "metric", weightUnit: "g", revision: 0, countryCode: getStoreRegion(), phoneCountries: [...getPhoneCountries()] },
     // The platform document holds them: the web addresses card reloads its revision.
     invalidateQueryKeys: [platformQuery.queryKey, queryKeys.settings.storefrontUrl()],
     errorMessage: common("saveFailed"),

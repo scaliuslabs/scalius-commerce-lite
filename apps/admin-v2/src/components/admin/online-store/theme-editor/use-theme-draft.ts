@@ -26,7 +26,6 @@ import { draftSaver, type Actor } from "~/lib/actor";
 import { apiData } from "~/lib/api";
 import { themeWorkspaceQueryOptions, type ThemeWorkspaceDocument } from "~/lib/api-query-options/online-store";
 import { actionErrorText } from "../action-error";
-import { themeAppsUnavailable, type ThemeAppsProblem } from "~/components/admin/apps/theme-app-parts";
 import { editorHistory, startHistory, type EditorAction } from "./editor-state";
 import type { SaveStatus } from "./EditorTopBar";
 import type { DraftClash } from "./merge-drafts";
@@ -134,8 +133,6 @@ export function useThemeDraft({ workspace, refetch, canEdit, apps, staffId = nul
   const [failure, setFailure] = useState<{ for: Theme; message: string } | null>(null);
   const [busy, setBusy] = useState(false);
   const [publishing, setPublishing] = useState(false);
-  /** The apps a refused publish named (`theme_apps_unavailable`): the publish dialog lists them. */
-  const [appsProblem, setAppsProblem] = useState<{ apps: ThemeAppsProblem[]; moreParts: number } | null>(null);
   /** The app parts a refused publish named as missing a required setting (`theme_app_settings_missing`), by document path. */
   const [settingsMissing, setSettingsMissing] = useState<string[] | null>(null);
   /** Save without waiting (a change the preview shows only once saved). */
@@ -366,7 +363,7 @@ export function useThemeDraft({ workspace, refetch, canEdit, apps, staffId = nul
   /** Publishes: unsaved edits are saved first, then the exact saved revision goes live. */
   const publish = useCallback(async (note: string) => {
     setPublishing(true);
-    setAppsProblem(null);
+
     setSettingsMissing(null);
     try {
       if (!(await settle())) return false;
@@ -383,10 +380,8 @@ export function useThemeDraft({ workspace, refetch, canEdit, apps, staffId = nul
       toast.success(t("published"));
       return true;
     } catch (error) {
-      const unavailable = themeAppsUnavailable(error);
       const missing = appSettingsMissing(error);
-      if (unavailable) setAppsProblem(unavailable);
-      else if (missing) setSettingsMissing(missing);
+      if (missing) setSettingsMissing(missing);
       else if (isAdminApiConflictError(error)) void combine("tryAgain");
       else toast.error(actionErrorText(error));
       return false;
@@ -438,10 +433,9 @@ export function useThemeDraft({ workspace, refetch, canEdit, apps, staffId = nul
     settleConflict: (settleClashes: SettleClashes) => combine("combined", settleClashes),
     replaceDraft,
     publish,
-    appsProblem,
     settingsMissing,
     clearAppsProblem: () => {
-      setAppsProblem(null);
+
       setSettingsMissing(null);
     },
   };

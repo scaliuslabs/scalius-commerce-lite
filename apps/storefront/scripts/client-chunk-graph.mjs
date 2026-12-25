@@ -59,6 +59,10 @@ export const FORBIDDEN_RUNTIMES = {
 export const HEAVY_TABLES = {
   "the capacity table (@scalius/shared/capacity)": (code) => code.includes("Rows a list counts for its total"),
   "the English checkout catalogue (@scalius/shared/checkout-language)": (code) => /checkoutSectionTitle:`Checkout information`/.test(code),
+  // Came in with every page's language and country until 2026-12-25 (they are read beside the request's own runtime).
+  "the platform's settings (@scalius/shared/platform-config)": (code) => code.includes("setupTokenRequired"),
+  // Only a page whose market sells to several countries asks for a number's country, and loads this then.
+  "the choice of a phone's country (phone-countries.ts)": (code) => code.includes("Choose your number's country"),
   // Came in through the cart store's line bound (0.7 KiB gzip of the product
   // page's first paint until 2026-11-23): pages read rows (add-on-totals.ts).
   "the add-on summary folding (@scalius/shared/add-on-folding)": holdsAddOnFolding,

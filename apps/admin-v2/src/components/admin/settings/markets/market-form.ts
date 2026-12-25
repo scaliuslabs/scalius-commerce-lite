@@ -1,6 +1,7 @@
 // One market's editor values and the request they save (docs/MARKETS-DESIGN.md
-// D4). A subfolder is the language and a two-letter country code (`en-in`);
-// the primary (backup) market keeps the root URL; its language is the store's
+// D4). A market of its own web address is read in one or more languages, one
+// subfolder each: the language and a two-letter ending (`nl-be`, `fr-be`), the
+// first shown first; the primary (backup) market keeps the root URL; its language is the store's
 // default, changed in Languages. Only the primary market sets a price increment; a market in the shop currency uses
 // it, a market in its own currency (step 6) uses that currency's.
 import { seededName, savedSeededName } from "~/lib/seeded-names";
@@ -14,7 +15,6 @@ import { fromMinor, toMinor } from "@scalius/shared/money";
 import { fetchMarket, marketKeys, type CreateMarketBody, type Market, type UpdateMarketBody } from "~/lib/api-query-options/markets";
 import type { SettingsMarketsMessageKey } from "~/i18n/settings-markets";
 
-const SUFFIX_PATTERN = /^[a-z]{2}$/;
 const LOCALE_PATTERN = /^[a-z]{2}$/;
 
 export interface MarketForm {
@@ -26,10 +26,10 @@ export interface MarketForm {
   countries: string[];
   /** A non-backup market sells at a subfolder. */
   subfolder: boolean;
-  /** The presence's language: the root's for the backup market, else the subfolder's. */
-  locale: string;
-  /** The subfolder's country code, after the language (`in` in `en-in`). */
-  suffix: string;
+  /** The languages buyers can read it in, the one shown first at the start; the backup market's is the root's. */
+  languages: string[];
+  /** What every address of the market ends in, a country code in lower case (`in` in `en-in`); empty: its first country. */
+  ending: string;
   priceIncrementMinor: number;
   /** Whether the market's prices include tax (MARKETS-DESIGN D8). */
   pricesIncludeTax: boolean;
@@ -66,8 +66,8 @@ export const EMPTY_MARKET_FORM: MarketForm = {
   status: "draft",
   countries: [],
   subfolder: false,
-  locale: "en",
-  suffix: "",
+  languages: ["en"],
+  ending: "",
   priceIncrementMinor: 1,
   pricesIncludeTax: false,
   priceMode: "fixed",
@@ -102,8 +102,8 @@ export function marketForm(market: Market): MarketForm & { revision: number } {
     status: market.status,
     countries: [...market.countries],
     subfolder,
-    locale: presence?.locale ?? "en",
-    suffix: subfolder ? presence!.value.slice(3) : "",
+    languages: market.languages.length > 0 ? [...market.languages] : ["en"],
+    ending: subfolder ? presence!.value.slice(3) : "",
     priceIncrementMinor: market.priceIncrementMinor,
     pricesIncludeTax: market.pricesIncludeTax,
     priceMode: market.priceMode,
@@ -124,10 +124,24 @@ export function marketForm(market: Market): MarketForm & { revision: number } {
   };
 }
 
-/** The subfolder path a market sells at (`/en-in`), the root (`/`), or null. */
-export function presencePath(form: Pick<MarketForm, "isBackup" | "hasRootPresence" | "subfolder" | "locale" | "suffix">): string | null {
+type AddressForm = Pick<MarketForm, "isBackup" | "hasRootPresence" | "subfolder" | "languages" | "ending" | "countries">;
+
+/** The endings a market's addresses may have: its countries, and the one it has now. */
+export function addressEndings(form: Pick<MarketForm, "countries" | "ending">): string[] {
+  return [...new Set([...form.countries.map((country) => country.toLowerCase()), ...(form.ending ? [form.ending] : [])])];
+}
+
+const endingOf = (form: Pick<MarketForm, "countries" | "ending">) => form.ending || (form.countries[0] ?? "").toLowerCase();
+
+/** The address of a market in one of its languages (`/nl-be`), the root (`/`), or null. */
+export function presencePath(form: AddressForm, language = form.languages[0] ?? "en"): string | null {
   if (form.isBackup) return form.hasRootPresence ? "/" : null;
-  return form.subfolder ? `/${form.locale}-${form.suffix.trim().toLowerCase()}` : null;
+  return form.subfolder ? `/${language}-${endingOf(form)}` : null;
+}
+
+/** Every subfolder address of a market, one per language. */
+export function marketAddresses(form: AddressForm): string[] {
+  return form.isBackup || !form.subfolder ? [] : form.languages.map((language) => presencePath(form, language)!);
 }
 
 /** One market's editor values, read fresh: a save is checked against their revision. */
@@ -138,20 +152,20 @@ export async function fetchMarketForm(id: string): Promise<MarketForm & { revisi
 export const marketEditorQueryOptions = (id: string) =>
   queryOptions({ queryKey: marketKeys.detail(id), queryFn: () => fetchMarketForm(id), staleTime: 0 });
 
-/** The path a saved market sells at, as the list shows it. */
-export function marketPresencePath(market: Pick<Market, "presence">): string | null {
-  if (!market.presence) return null;
-  return market.presence.value ? `/${market.presence.value}` : "/";
+/** The paths a saved market sells at, as the list shows them: one per language. */
+export function marketPresencePaths(market: Pick<Market, "presence" | "languages">): string[] {
+  if (!market.presence) return [];
+  const { value } = market.presence;
+  return value ? market.languages.map((language) => `/${language}${value.slice(2)}`) : ["/"];
 }
 
-export type MarketFormProblems = Partial<Record<"name" | "handle" | "countries" | "suffix" | "adjustment" | "rate" | "lock", SettingsMarketsMessageKey>>;
+export type MarketFormProblems = Partial<Record<"name" | "handle" | "countries" | "adjustment" | "rate" | "lock", SettingsMarketsMessageKey>>;
 
 export function marketFormProblems(form: MarketForm): MarketFormProblems {
   const problems: MarketFormProblems = {};
   if (!form.name.trim()) problems.name = "nameRequired";
   if (!MARKET_HANDLE_PATTERN.test(form.handle.trim())) problems.handle = "handleInvalid";
   if (!form.isBackup && form.countries.length === 0) problems.countries = "countriesRequired";
-  if (!form.isBackup && form.subfolder && !SUFFIX_PATTERN.test(form.suffix.trim().toLowerCase())) problems.suffix = "suffixInvalid";
   const own = sellsOwnCurrency(form);
   if (!form.isBackup && (own || form.priceMode === "fx") && adjustmentBps(form) === null) problems.adjustment = "adjustmentInvalid";
   // An app sets its own rate, so nothing typed here can be wrong.
@@ -164,7 +178,8 @@ export function marketFormProblems(form: MarketForm): MarketFormProblems {
 
 /** The PATCH body: every editable field, under the revision the editor loaded. */
 export function marketUpdateBody(form: MarketForm, expectedRevision: number): UpdateMarketBody {
-  const locale = LOCALE_PATTERN.test(form.locale) ? form.locale : "en";
+  const languages = form.languages.filter((language) => LOCALE_PATTERN.test(language));
+  const locale = languages[0] ?? "en";
   if (form.isBackup) {
     return {
       expectedRevision,
@@ -183,7 +198,8 @@ export function marketUpdateBody(form: MarketForm, expectedRevision: number): Up
     handle: form.handle.trim(),
     status: form.status,
     countries: form.countries,
-    presence: form.subfolder ? { value: `${locale}-${form.suffix.trim().toLowerCase()}`, locale } : null,
+    presence: form.subfolder ? { value: `${locale}-${endingOf(form)}`, locale } : null,
+    languages: form.subfolder ? languages : [],
     pricesIncludeTax: form.pricesIncludeTax,
     // Its own currency converts at its rate (`fx`); the shop currency at 1.
     currencyCode: own ? form.currencyCode : null,
@@ -261,13 +277,8 @@ export function countriesTakenByOthers(markets: readonly Market[] | undefined, m
   return taken;
 }
 
-/** Turning a subfolder on starts from the market's first country. */
-export function withSubfolder(form: MarketForm, on: boolean): MarketForm {
-  if (!on) return { ...form, subfolder: false };
-  return {
-    ...form,
-    subfolder: true,
-    suffix: form.suffix || (form.countries[0] ?? "").toLowerCase(),
-    locale: LOCALE_PATTERN.test(form.locale) ? form.locale : "en",
-  };
+/** The languages with one added at the end, taken out, or shown first. */
+export function withLanguage(form: MarketForm, language: string, change: "add" | "remove" | "first"): MarketForm {
+  const others = form.languages.filter((each) => each !== language);
+  return { ...form, languages: change === "add" ? [...others, language] : change === "first" ? [language, ...others] : others };
 }

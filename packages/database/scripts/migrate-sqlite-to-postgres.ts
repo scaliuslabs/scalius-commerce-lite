@@ -15,6 +15,7 @@ import { from as copyFrom, to as copyTo } from "pg-copy-streams";
 import {
   compileCanonicalPostgresSchema,
   POSTGRES_SCHEMA_BUNDLE_VERSION,
+  type PostgresSchemaBundle,
 } from "./postgres-schema";
 import { readApplicationTableNames } from "./sqlite-provider-schema";
 import {
@@ -42,7 +43,7 @@ export const POSTGRES_MIGRATION_LOCK_SQL = [
 
 const { Client: PostgresClient } = pg;
 
-interface MigrationOptions {
+export interface MigrationOptions {
   sourcePath: string;
   checkpointPath: string;
   databaseUrl: string;
@@ -114,6 +115,12 @@ export interface DatabaseContentFingerprint {
   contentSha256: string;
 }
 
+export interface TargetCatalogCounts {
+  applicationTables: number;
+  derivedTables?: number;
+  triggers: number;
+}
+
 export interface PostgresMigrationTargetReader {
   tableFingerprint(table: SourceTable): Promise<TableContentFingerprint>;
   publicTables(): number | Promise<number>;
@@ -177,7 +184,7 @@ function portableColumnType(value: unknown, table: string, column: string): Sqli
   );
 }
 
-function parseTargetUrl(databaseUrl: string, acknowledgedTargetHost: string): {
+export function parseTargetUrl(databaseUrl: string, acknowledgedTargetHost: string): {
   host: string;
   port: string;
   database: string;
@@ -280,8 +287,10 @@ export async function assertSourceArtifactUnchanged(
   }
 }
 
-function readSourceTables(database: DatabaseSync): readonly SourceTable[] {
-  const names = readApplicationTableNames(database);
+export function readSourceTables(
+  database: DatabaseSync,
+  names: readonly string[] = readApplicationTableNames(database),
+): readonly SourceTable[] {
   const byName = new Map<string, SourceTable>();
   for (const name of names) {
     const escaped = name.replaceAll('"', '""');
@@ -923,7 +932,7 @@ export function buildInitialPostgresTargetSql(
 export function buildPostgresMigrationControlSql(expected: ExpectedMigration): string {
   return [
     "BEGIN;",
-    `CREATE SCHEMA ${quoteIdentifier(POSTGRES_MIGRATION_CONTROL_SCHEMA)};`,
+    `CREATE SCHEMA IF NOT EXISTS ${quoteIdentifier(POSTGRES_MIGRATION_CONTROL_SCHEMA)};`,
     `REVOKE ALL ON SCHEMA ${quoteIdentifier(POSTGRES_MIGRATION_CONTROL_SCHEMA)} FROM PUBLIC;`,
     `CREATE TABLE ${controlTable(POSTGRES_MIGRATION_STATE_TABLE)} (`,
     "  singleton boolean PRIMARY KEY DEFAULT true CHECK (singleton),",
@@ -1193,14 +1202,45 @@ export function validateCheckpointTargetReceipts(
   }
 }
 
+/** The receipts and the catalog agree with the phase: enough to go on from, without reading the rows back. */
+async function assertTargetProgress(
+  checkpoint: MigrationCheckpoint,
+  sourceTables: readonly SourceTable[],
+  sourceContent: DatabaseContentFingerprint,
+  schema: TargetCatalogCounts,
+  target: PostgresMigrationTargetReader,
+): Promise<void> {
+  validateCheckpointTargetReceipts(checkpoint, sourceTables, sourceContent);
+  const publicTables = requireTargetCount(
+    await target.publicTables(),
+    "PostgreSQL public schema",
+  );
+  const triggers = requireTargetCount(
+    await target.triggers(),
+    "PostgreSQL trigger catalog",
+  );
+  // Post-data adds the derived tables (the search index) when it completes.
+  const expectedPublicTables = checkpoint.phase === "planned"
+    ? 0
+    : schema.applicationTables + (checkpoint.phase === "complete" ? schema.derivedTables ?? 0 : 0);
+  const expectedTriggers = checkpoint.phase === "complete" ? schema.triggers : 0;
+  if (publicTables !== expectedPublicTables || triggers !== expectedTriggers) {
+    throw new Error(`PostgreSQL target schema counts differ in ${checkpoint.phase} phase.`);
+  }
+}
+
+/**
+ * The proof of a move: every row read back from PostgreSQL has the digest the
+ * SQLite file gave. Read once, at the end, when indexes and triggers are on.
+ */
 export async function revalidateMigrationCheckpointTarget(
   checkpoint: MigrationCheckpoint,
   sourceTables: readonly SourceTable[],
   sourceContent: DatabaseContentFingerprint,
-  schema: { applicationTables: number; derivedTables?: number; triggers: number },
+  schema: TargetCatalogCounts,
   target: PostgresMigrationTargetReader,
 ): Promise<void> {
-  validateCheckpointTargetReceipts(checkpoint, sourceTables, sourceContent);
+  await assertTargetProgress(checkpoint, sourceTables, sourceContent, schema, target);
   const sourceByName = new Map(sourceTables.map((table) => [table.name, table]));
   const targetFingerprints: TableContentFingerprint[] = [];
   for (const receipt of checkpoint.tables) {
@@ -1226,22 +1266,6 @@ export async function revalidateMigrationCheckpointTarget(
     ) {
       throw new Error("PostgreSQL whole-database content fingerprint differs from SQLite.");
     }
-  }
-  const publicTables = requireTargetCount(
-    await target.publicTables(),
-    "PostgreSQL public schema",
-  );
-  const triggers = requireTargetCount(
-    await target.triggers(),
-    "PostgreSQL trigger catalog",
-  );
-  // Post-data adds the derived tables (the search index) when it completes.
-  const expectedPublicTables = checkpoint.phase === "planned"
-    ? 0
-    : schema.applicationTables + (checkpoint.phase === "complete" ? schema.derivedTables ?? 0 : 0);
-  const expectedTriggers = checkpoint.phase === "complete" ? schema.triggers : 0;
-  if (publicTables !== expectedPublicTables || triggers !== expectedTriggers) {
-    throw new Error(`PostgreSQL target schema counts differ in ${checkpoint.phase} phase.`);
   }
 }
 
@@ -1272,9 +1296,26 @@ async function readConnectedTargetIdentity(
   return { ...parsed, user: connected.user };
 }
 
+export interface MigrationHooks {
+  /** The canonical schema, when the caller compiled it before it closed the store. */
+  schema?: PostgresSchemaBundle;
+  /** Called as each part starts, and again with its milliseconds when it ends. */
+  onPart?: (part: string, milliseconds?: number) => void;
+  /** Called as each table's rows are committed, with the rows copied so far. */
+  onRows?: (rows: number) => void;
+}
+
 export async function migrateSqliteToPostgres(
   options: MigrationOptions,
+  hooks: MigrationHooks = {},
 ): Promise<MigrationCheckpoint> {
+  async function timed<T>(part: string, run: () => T | Promise<T>): Promise<T> {
+    const started = performance.now();
+    hooks.onPart?.(part);
+    const result = await run();
+    hooks.onPart?.(part, Math.round(performance.now() - started));
+    return result;
+  }
   await assertStandaloneSqliteArtifact(options.sourcePath);
   const sourceStats = await stat(options.sourcePath);
   if (!sourceStats.isFile() || sourceStats.size < 1) {
@@ -1298,7 +1339,7 @@ export async function migrateSqliteToPostgres(
     throw new Error("SQLite migration source is missing canonical application tables.");
   }
 
-  const schema = await compileCanonicalPostgresSchema();
+  const schema = hooks.schema ?? await compileCanonicalPostgresSchema();
   const canonicalTableNames = readCanonicalPostgresTableNames(schema.preDataSql);
   if (canonicalTableNames.length !== schema.applicationTables) {
     throw new Error("PostgreSQL schema bundle table count is inconsistent.");
@@ -1313,7 +1354,7 @@ export async function migrateSqliteToPostgres(
   const session = await openPostgresMigrationSession(options);
   async function executeMigration(): Promise<MigrationCheckpoint> {
     const targetIdentity = await readConnectedTargetIdentity(session, options);
-    const sourceContent = fingerprintSqliteDatabase(options.sourcePath, sourceTables);
+    const sourceContent = await timed("digest of the store", () => fingerprintSqliteDatabase(options.sourcePath, sourceTables));
     const identity: CheckpointIdentity = {
       version: SQLITE_TO_POSTGRES_CHECKPOINT_VERSION,
       schemaVersion: schema.version,
@@ -1360,109 +1401,62 @@ export async function migrateSqliteToPostgres(
     }
 
     let checkpoint = checkpointFromPostgresTargetState(targetState, expected);
-    await revalidateMigrationCheckpointTarget(
-      checkpoint,
-      sourceTables,
-      sourceContent,
-      schema,
-      targetReader,
-    );
-    await writeCheckpoint(options.checkpointPath, checkpoint);
-    if (checkpoint.phase === "complete") {
-      await assertSourceArtifactUnchanged(
-        options.sourcePath,
-        identity.sourceBytes,
-        identity.sourceSha256,
-      );
-      return checkpoint;
+    /** What the server committed, checked against the source, then written beside it. */
+    async function advance(): Promise<void> {
+      const state = await readPostgresTargetMigrationState(session);
+      if (!state) throw new Error("PostgreSQL migration control state disappeared.");
+      checkpoint = checkpointFromPostgresTargetState(state, expected);
+      validateCheckpointTargetReceipts(checkpoint, sourceTables, sourceContent);
+      await writeCheckpoint(options.checkpointPath, checkpoint);
     }
+    await assertTargetProgress(checkpoint, sourceTables, sourceContent, schema, targetReader);
+    await writeCheckpoint(options.checkpointPath, checkpoint);
 
     if (checkpoint.phase === "planned") {
-      await session.run(buildInitialPostgresTargetSql(
+      await timed("tables", () => session.run(buildInitialPostgresTargetSql(
         schema.preDataSql,
         canonicalTableNames,
         expected.migrationId,
-      ));
-      targetState = await readPostgresTargetMigrationState(session);
-      if (!targetState) throw new Error("PostgreSQL migration control state disappeared.");
-      checkpoint = checkpointFromPostgresTargetState(targetState, expected);
-      await revalidateMigrationCheckpointTarget(
-        checkpoint,
-        sourceTables,
-        sourceContent,
-        schema,
-        targetReader,
-      );
-      await writeCheckpoint(options.checkpointPath, checkpoint);
+      )));
+      await advance();
     }
-
-    let completed = new Map(checkpoint.tables.map((table) => [table.name, table]));
-    for (const table of sourceTables) {
-      if (completed.has(table.name)) continue;
-      const sourceFingerprint = sourceFingerprints.get(table.name);
-      if (!sourceFingerprint) {
-        throw new Error(`SQLite content fingerprint is missing ${table.name}.`);
-      }
-      await session.copy(
-        table,
-        options.sourcePath,
-        sourceFingerprint,
+    if (checkpoint.phase !== "complete") {
+      await timed("write the rows", async () => {
+        for (const table of sourceTables) {
+          if (checkpoint.tables.some((receipt) => receipt.name === table.name)) continue;
+          const receipt = sourceFingerprints.get(table.name);
+          if (!receipt) throw new Error(`SQLite content fingerprint is missing ${table.name}.`);
+          await session.copy(table, options.sourcePath, receipt, expected.migrationId);
+          await advance();
+          if (!checkpoint.tables.some((committed) => committed.name === table.name)) {
+            throw new Error(`PostgreSQL target receipt is missing for ${table.name} after COPY.`);
+          }
+          hooks.onRows?.(checkpoint.tables.reduce((sum, committed) => sum + committed.rows, 0));
+        }
+      });
+      // The search index is built by joins; without statistics they took twice as long (170 s, then 78 s, for 100,000 orders).
+      await timed("statistics for the build", () => session.run("SET jit = off; SET maintenance_work_mem = '256MB'; ANALYZE"));
+      await timed("indexes and triggers", () => session.run(buildPostDataCompletionSql(
+        schema.postDataSql,
         expected.migrationId,
-      );
-      targetState = await readPostgresTargetMigrationState(session);
-      if (!targetState) throw new Error("PostgreSQL migration control state disappeared.");
-      checkpoint = checkpointFromPostgresTargetState(targetState, expected);
-      validateCheckpointTargetReceipts(checkpoint, sourceTables, sourceContent);
-      completed = new Map(checkpoint.tables.map((receipt) => [receipt.name, receipt]));
-      const committedReceipt = completed.get(table.name);
-      if (
-        !committedReceipt
-        || committedReceipt.rows !== sourceFingerprint.rows
-        || committedReceipt.contentSha256 !== sourceFingerprint.contentSha256
-      ) {
-        throw new Error(`PostgreSQL target receipt differs for ${table.name} after COPY.`);
-      }
-      const targetFingerprint = await targetReader.tableFingerprint(table);
-      if (
-        targetFingerprint.name !== sourceFingerprint.name
-        || targetFingerprint.rows !== sourceFingerprint.rows
-        || targetFingerprint.contentSha256 !== sourceFingerprint.contentSha256
-      ) {
-        throw new Error(
-          `PostgreSQL content fingerprint differs for ${table.name} after COPY.`,
-        );
-      }
-      await writeCheckpoint(options.checkpointPath, checkpoint);
+        sourceTables.length,
+      )));
+      await advance();
     }
-
-    await revalidateMigrationCheckpointTarget(
+    // Again, with the indexes and the search table: without statistics the first buyers would meet bad plans.
+    await timed("statistics", () => session.run("ANALYZE"));
+    await timed("read back", () => revalidateMigrationCheckpointTarget(
       checkpoint,
       sourceTables,
       sourceContent,
       schema,
       targetReader,
-    );
-    await session.run(buildPostDataCompletionSql(
-      schema.postDataSql,
-      expected.migrationId,
-      sourceTables.length,
     ));
-    targetState = await readPostgresTargetMigrationState(session);
-    if (!targetState) throw new Error("PostgreSQL migration control state disappeared.");
-    checkpoint = checkpointFromPostgresTargetState(targetState, expected);
-    await revalidateMigrationCheckpointTarget(
-      checkpoint,
-      sourceTables,
-      sourceContent,
-      schema,
-      targetReader,
-    );
     await assertSourceArtifactUnchanged(
       options.sourcePath,
       identity.sourceBytes,
       identity.sourceSha256,
     );
-    await writeCheckpoint(options.checkpointPath, checkpoint);
     return checkpoint;
   }
 
@@ -1486,7 +1480,10 @@ export async function migrateSqliteToPostgres(
 }
 
 async function main(): Promise<void> {
-  const checkpoint = await migrateSqliteToPostgres(parseArguments(process.argv.slice(2)));
+  const parts: Record<string, number> = {};
+  const checkpoint = await migrateSqliteToPostgres(parseArguments(process.argv.slice(2)), {
+    onPart: (part, milliseconds) => { if (milliseconds !== undefined) parts[part] = milliseconds; },
+  });
   process.stdout.write(`${JSON.stringify({
     version: checkpoint.version,
     migrationId: checkpoint.migrationId,
@@ -1498,6 +1495,7 @@ async function main(): Promise<void> {
     target: checkpoint.target,
     tables: checkpoint.tables.length,
     rows: checkpoint.tables.reduce((sum, table) => sum + table.rows, 0),
+    milliseconds: parts,
   })}\n`);
 }
 

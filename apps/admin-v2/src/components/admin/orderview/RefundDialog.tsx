@@ -45,10 +45,9 @@ import type { OrderPaymentsPayload } from "~/lib/api-query-options/orders";
 import { refundSettlementTotals } from "@scalius/shared/refund-sources";
 import { toMinor } from "@scalius/shared/money";
 import { refundRecordedByHand } from "@scalius/shared/order-payment-methods";
+import { REFUND_REASONS } from "@scalius/shared/refund-reasons";
 import { typedMinor } from "~/lib/typed-money";
 import { CommandKeyNotice } from "~/components/admin/shared/CommandKeyNotice";
-
-const REFUND_REASONS = ["requested_by_customer", "returned_items", "duplicate", "fraudulent", "out_of_stock"] as const;
 
 /**
  * The API's refusal of a refund larger than the order kept (gift cards it sold

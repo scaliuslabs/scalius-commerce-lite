@@ -9,6 +9,8 @@ import { Button } from "~/components/ui/button";
 import { SearchableSelect } from "~/components/ui/searchable-select";
 import { useCatalogActionPermissions } from "~/hooks/use-catalog-action-permissions";
 import { useCurrency } from "~/hooks/use-currency";
+import { getDecimalPlaces } from "@scalius/shared/currency";
+import { fromMinor } from "@scalius/shared/money";
 import { useMessages } from "~/i18n";
 import { purchasingMessages } from "~/i18n/purchasing";
 import { hasSeveralLocations, inventoryLocationsQueryOptions } from "~/lib/api-query-options/inventory-locations";
@@ -98,7 +100,7 @@ export function PurchaseOrderList({ tab, supplierId, onTabChange, onSupplierChan
       id: "total",
       header: t("colTotal"),
       meta: { numeric: true, mobile: "secondary", priority: 85, minWidth: 120 },
-      cell: ({ row }) => fmt(row.original.total ?? 0),
+      cell: ({ row }) => fmt(fromMinor(row.original.totalMinor, getDecimalPlaces(row.original.currency))),
     } satisfies ColumnDef<PurchaseOrderSummary, unknown>] : []),
   ], [canViewCosts, fmt, severalLocations, t]);
 

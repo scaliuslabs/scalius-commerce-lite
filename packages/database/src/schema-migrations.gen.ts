@@ -228,4 +228,11 @@ export const SCHEMA_MIGRATIONS = [
   { version: 275, name: "0275_returned_goods_not_due", sourceSha256: "52496252d7eab056237f1119703871060bd1f83cb4bc3f7ff8c1f1d6b29f1212" },
   { version: 276, name: "0276_order_line_buyer_text", sourceSha256: "649099c9911173f342d6330b5c2b4a6f36e8c89d58333ab14affd051780dcde3" },
   { version: 277, name: "0277_price_reductions_are_sent", sourceSha256: "2aa37e079885d4975988e80ab523993f57fea6d92ebed18dc05ab601471b114b" },
+  { version: 278, name: "0278_erasure_clears_line_words", sourceSha256: "a3f934568030242fcf0bc5fa08aeeaa590e392df1949b6bc9f03286d567e3676" },
+  { version: 279, name: "0279_script_consent_type", sourceSha256: "0d759853f8d42d2fc60efe26320535d7ae2b82ed545a15d9aca6b8831dbe03d8" },
+  { version: 280, name: "0280_opt_outs_by_contact", sourceSha256: "7c5fe0bbcff9501e577a58c86937b96a8aaeaddd464fd6092eeb60861e789cb6" },
+  { version: 281, name: "0281_unconfirmed_phone_numbers", sourceSha256: "30bdf6fdb1d86a270d6f416617f109e189af6684c5aeed308580da7098868eb3" },
+  { version: 282, name: "0282_market_language_order", sourceSha256: "c299cdb892596cc4985f6fb31e1637bbddc9dbc56b656cf544f3cdcbea4cc491" },
+  { version: 283, name: "0283_feed_walks_one_index", sourceSha256: "454612f24057748d3f2c741f74855fedb206361d410488cca68ffb314a8fc567" },
+  { version: 284, name: "0284_all_money_back_all_units_off", sourceSha256: "46ffa896a35114929032e4be5cbfda164ea9bc334f808ffa6482a54ddcfd4b44" },
 ] as const;

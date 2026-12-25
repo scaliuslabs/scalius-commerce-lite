@@ -100,6 +100,9 @@ const collectionProductSchema = z.object({
   imageAlt: z.string().nullable(),
   secondaryImageUrl: z.string().nullable(),
   imageAspect: z.number().nullable(),
+  chosenVariantId: z.string().optional().openapi({
+    description: "Only in a listing filtered by a colour: the SKU in that colour the card's photo shows and its link should open.",
+  }),
   productCondition: z.enum(PRODUCT_CONDITION_VALUES).nullable(),
   cardFacts: optionalProductCardFacts,
   fields: storefrontCardFieldsSchema.optional(),

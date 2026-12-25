@@ -32,6 +32,7 @@ import {
   storefrontSectionBlockLists,
   storefrontSettingAt,
   storefrontThemeShowsDarkColors,
+  withStorefrontPartTranslations,
   type StorefrontPageTemplate,
   type StorefrontPlatformSection,
   type StorefrontSection,
@@ -61,6 +62,7 @@ import { themeEditorMessages } from "~/i18n/theme-editor";
 import { ADMIN_PERMISSIONS } from "~/lib/admin-permissions";
 import type { NavigationResourceOption } from "~/lib/api-query-options/navigation";
 import { marketsQueryOptions } from "~/lib/api-query-options/markets";
+import { goneFromApp, themePartsNotShown } from "~/components/admin/apps/theme-app-parts";
 import { themeWorkspaceQueryOptions, type ThemeWorkspaceDocument } from "~/lib/api-query-options/online-store";
 import { languageName } from "~/lib/language-name";
 import { appSectionFieldPrefix, appSettingDefaults, appSettingFieldId, appSettingFixes } from "../schema-form/app-settings";
@@ -776,7 +778,7 @@ export function ThemeEditor({ workspace, refetch, staffId = null }: {
   // ── The tree, the selection's settings and the canvas' chrome ───────────
   const pageName = pageNameOf(page, theme);
   const heldSections = useHeldSections(draft.held);
-  const groups = useEditorTree({ theme, page, pageName, resolved, appSections, heldSections, templateName, readOnly: !editable, handlers });
+  const groups = useEditorTree({ theme, page, pageName, resolved, appSections, apps: workspace.apps, heldSections, templateName, readOnly: !editable, handlers });
   const expandTo = block ? [block.sectionId] : selectedModule(selected) ? [EDITOR_PARTS.productMain] : selected === EDITOR_PARTS.listingToolbar || selected === EDITOR_PARTS.listingFilters ? [EDITOR_PARTS.listing] : [];
 
   const names = useMemo(() => {
@@ -881,6 +883,7 @@ export function ThemeEditor({ workspace, refetch, staffId = null }: {
         key={selectedSection.id}
         section={selectedSection}
         entry={appSections.get(selectedSection.settings.app)}
+        goneFrom={goneFromApp(workspace.apps, selectedSection.settings.app)}
         media={media}
         onChange={(values) => editSection(selectedSection.id, (section) => (section.type === "app" ? { ...section, settings: { ...section.settings, values } } : section))}
       />
@@ -1296,7 +1299,7 @@ export function ThemeEditor({ workspace, refetch, staffId = null }: {
             unopenedAi={unopened}
             sectionName={sectionName}
             publishing={draft.publishing}
-            appsProblem={draft.appsProblem}
+            notShown={themePartsNotShown(theme, workspace)}
             settingsMissing={draft.settingsMissing?.map((path) => ({ path, section: sectionAtPath(draft.saved.theme, path) })) ?? null}
             onOpenSection={(id) => {
               setPublishOpen(false);
@@ -1343,7 +1346,12 @@ export function ThemeEditor({ workspace, refetch, staffId = null }: {
         presets={presets}
         onCreate={(slug, title, start) => {
           const sections = start ? landingPresetSections(start.preset, workspace.apps, start.productId) : [];
-          setDraft((current) => ({ ...current, pages: { ...current.pages, landing: { ...current.pages.landing, [slug]: { title, description: "", sections } } } }));
+          const translations = start?.preset.translations;
+          setDraft((current) => ({
+            ...current,
+            ...(translations?.length ? { translations: withStorefrontPartTranslations(current.translations, translations) } : {}),
+            pages: { ...current.pages, landing: { ...current.pages.landing, [slug]: { title, description: "", sections } } },
+          }));
           // Saved at once, so the new page's preview shows it without waiting for the next pause.
           draft.saveSoon();
           setCreatingLanding(false);

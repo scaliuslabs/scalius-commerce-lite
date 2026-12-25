@@ -1,6 +1,6 @@
 import {
   validateAndFormatPhone,
-  type PhoneCountryPolicy,
+  type PhoneReading,
 } from "@scalius/shared/customer-utils";
 import { BD_MOBILE_REQUIRED_MESSAGE } from "@scalius/shared/phone-input";
 
@@ -12,7 +12,7 @@ export interface StorefrontPhoneValidationResult {
 
 export function validateStorefrontPhone(
   input: string,
-  policy: PhoneCountryPolicy | undefined,
+  reading: PhoneReading,
   options: { required?: boolean } = {},
 ): StorefrontPhoneValidationResult {
   const value = input.trim();
@@ -25,7 +25,7 @@ export function validateStorefrontPhone(
   try {
     return {
       ok: true,
-      value: validateAndFormatPhone(value, policy),
+      value: validateAndFormatPhone(value, reading),
     };
   } catch (error) {
     const message = error instanceof Error ? error.message : "";
@@ -39,4 +39,14 @@ export function validateStorefrontPhone(
           : "Enter a valid phone number.",
     };
   }
+}
+
+/**
+ * A typed number in E.164 as the page reads it, or null. A route that takes a
+ * form's number sends this on, never the bare digits: the API knows no page and
+ * would read them in the main market's country, where they are somebody else's.
+ */
+export function readPagePhone(typed: string, country: string | null): string | null {
+  const read = validateStorefrontPhone(typed, { country });
+  return read.ok && read.value ? read.value : null;
 }

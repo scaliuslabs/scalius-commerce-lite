@@ -2,9 +2,8 @@
 // and status, Countries, Currency (the store's currency, or the market's own
 // with its manual exchange rate and payment-start deadline, step 6), Pricing (Shopify's
 // price adjustment, another market only) and Taxes. The primary market also
-// has the price format. Rarely changed controls (the handle, and another
-// market's own web address and language) sit behind "Web address and
-// handle". One save bar saves the page under the revision it loaded; the
+// has the price format; another market its web address and the languages
+// buyers read it in. The handle, rarely changed, is folded away. One save bar saves the page under the revision it loaded; the
 // delete action sits apart at the bottom.
 import { RecordNotFound } from "~/components/admin/states/NotFound";
 import { useState } from "react";
@@ -21,6 +20,7 @@ import {
 } from "@scalius/shared/currency-policy";
 import { MANUAL_FX_RATE_SOURCE_ID } from "@scalius/shared/market-pricing";
 import { MARKET_HANDLE_MAX_LENGTH, MARKET_NAME_MAX_LENGTH } from "@scalius/shared/markets";
+import { X } from "lucide-react";
 import { toast } from "~/lib/toast";
 import { StatusBadge } from "~/components/admin/resource/StatusBadge";
 import { ConfirmDialog } from "~/components/admin/shared/ConfirmDialog";
@@ -32,6 +32,7 @@ import { RadioGroup, RadioGroupItem } from "~/components/ui/radio-group";
 import { SearchableSelect } from "~/components/ui/searchable-select";
 import { usePermissions } from "~/contexts/PermissionContext";
 import { useSettingsForm } from "~/hooks/use-settings-form";
+import { formatList } from "@scalius/shared/locale-words";
 import { formatDateTime, formatNumber, getLocale, useLocale, useMessages } from "~/i18n";
 import { settingsMessages, settingsNavMessages } from "~/i18n/settings";
 import { settingsMarketsMessages } from "~/i18n/settings-markets";
@@ -46,7 +47,7 @@ import { SettingsCheckbox } from "../SettingsCheckbox";
 import { SettingsAdvanced } from "../SettingsAdvanced";
 import { SettingsLoadFailure } from "../SettingsLoadFailure";
 import { ExchangeRateSource } from "./ExchangeRateSource";
-import { MarketCountryPicker } from "./MarketCountryPicker";
+import { MarketCountryPicker, countryName } from "./MarketCountryPicker";
 import {
   EMPTY_MARKET_FORM,
   adjustedPricePreview,
@@ -59,8 +60,10 @@ import {
   marketForm,
   marketFormProblems,
   marketUpdateBody,
+  addressEndings,
+  marketAddresses,
   presencePath,
-  withSubfolder,
+  withLanguage,
   type MarketForm,
 } from "./market-form";
 import { FieldRow } from "~/components/ui/field";
@@ -96,7 +99,7 @@ export function MarketEditor({ marketId }: { marketId: string }) {
     canEdit,
     errorMessage: common("saveFailed"),
     label: t("detailsTitle"),
-    fields: { name: "market-name", handle: "market-handle", countries: "market-countries", presence: "market-suffix", currencyCode: "market-currency", fxRate: "market-rate", fxRateSource: "market-rate-source", fxLockMinutes: "market-lock", priceAdjustmentPercent: "market-adjustment", priceRounding: "market-rounding", priceEnding: "market-ending" },
+    fields: { name: "market-name", handle: "market-handle", countries: "market-countries", presence: "market-subfolder", languages: "market-languages", currencyCode: "market-currency", fxRate: "market-rate", fxRateSource: "market-rate-source", fxLockMinutes: "market-lock", priceAdjustmentPercent: "market-adjustment", priceRounding: "market-rounding", priceEnding: "market-ending" },
   });
   const back = { to: "/admin/settings/markets" as const, label: nav("markets") };
 
@@ -194,15 +197,14 @@ export function MarketEditor({ marketId }: { marketId: string }) {
         <Link to="/admin/settings/taxes" className={`self-start ${standaloneLinkClassName}`}>{t("taxRegionsLink")}</Link>
       </SettingsCard>
 
-      <SettingsAdvanced label={t("advancedTitle")} forceOpen={Boolean(problems.handle || problems.suffix)}>
+      {values.isBackup ? null : <WebAddressCard values={values} saved={saved.data} canEdit={canEdit} setValues={setValues} />}
+
+      <SettingsAdvanced label={t("handleTitle")} forceOpen={Boolean(problems.handle)}>
         <SettingsCard title={t("handleTitle")}>
           <SettingsField id="market-handle" label={t("handle")} help={t("handleHelp")}>
             <Input id="market-handle" value={values.handle} maxLength={MARKET_HANDLE_MAX_LENGTH} disabled={!canEdit} onChange={(event) => setValue("handle", event.target.value)} />
           </SettingsField>
         </SettingsCard>
-        {values.isBackup ? null : (
-          <WebAddressCard values={values} savedPath={presencePath(saved.data)} canEdit={canEdit} suffixValid={!problems.suffix} setValues={setValues} />
-        )}
       </SettingsAdvanced>
 
       {!saved.data.isBackup && canEdit ? <DeleteMarket id={marketId} name={saved.data.name} revision={saved.data.revision} hasOrders={saved.data.hasOrders} /> : null}
@@ -334,23 +336,24 @@ function CurrencyCard({ values, savedCurrency, canEdit, rateValid, setValues }: 
 }
 
 /**
- * A market's own web address (a subfolder such as /en-in): its pages,
- * sitemaps and product feeds, in one of the store's languages. The language
- * is asked only when the store has more than one.
+ * A market's own web address and the languages buyers can read it in, one
+ * address each (/nl-be, /fr-be), the first shown first. A store with one
+ * language is told where to add another; the ending is asked only when the
+ * market sells to more than one country.
  */
-function WebAddressCard({ values, savedPath, canEdit, suffixValid, setValues }: {
+function WebAddressCard({ values, saved, canEdit, setValues }: {
   values: MarketForm;
-  savedPath: string | null;
+  saved: MarketForm;
   canEdit: boolean;
-  suffixValid: boolean;
   setValues: (update: (draft: MarketForm) => MarketForm) => void;
 }) {
   const t = useMessages(settingsMarketsMessages);
   const locale = useLocale();
   const storeLanguages = useQuery(storeLanguagesQueryOptions()).data;
-  // The store's languages; a market already in another one keeps it.
-  const codes = [...new Set([...(storeLanguages ?? []).map((language) => language.locale), values.locale])];
-  const path = presencePath(values);
+  const addable = (storeLanguages ?? []).map((language) => language.locale).filter((code) => !values.languages.includes(code));
+  const endings = addressEndings(values);
+  const oldPaths = values.subfolder ? marketAddresses(saved).filter((path) => !marketAddresses(values).includes(path)) : [];
+  const name = (code: string) => languageName(code, locale);
   return (
     <SettingsCard title={t("addressTitle")}>
       <SettingsCheckbox
@@ -359,39 +362,68 @@ function WebAddressCard({ values, savedPath, canEdit, suffixValid, setValues }: 
         help={t(values.subfolder ? "addressHelp" : "noAddressHelp")}
         checked={values.subfolder}
         disabled={!canEdit}
-        onCheckedChange={(on) => setValues((draft) => withSubfolder(draft, on))}
+        onCheckedChange={(subfolder) => setValues((draft) => ({
+          ...draft,
+          subfolder,
+          // A first address starts in the store's own language.
+          languages: subfolder && !draft.ending ? [storeLanguages?.find((language) => language.isDefault)?.locale ?? draft.languages[0] ?? "en"] : draft.languages,
+        }))}
       />
       {values.subfolder ? (
         <>
-          {codes.length > 1 ? (
-            <SettingsField id="market-language" label={t("language")} help={t("languageHelp")}>
+          <div className="space-y-2">
+            <h3 id="market-languages" className="text-body font-medium">{t("languages")}</h3>
+            <ul aria-labelledby="market-languages" className="divide-y divide-border rounded-md border border-border">
+              {values.languages.map((code, index) => (
+                <li key={code} className="flex min-h-11 flex-wrap items-center gap-x-3 gap-y-1 px-3 py-2 text-body">
+                  <span className="min-w-0 flex-1">
+                    <span className="font-medium">{name(code)}</span>{" "}
+                    <code className="text-muted-foreground">{presencePath(values, code)}</code>
+                  </span>
+                  {values.languages.length > 1 ? (
+                    <>
+                      {index === 0 ? <Badge variant="secondary">{t("shownFirst")}</Badge> : canEdit ? (
+                        <Button type="button" variant="ghost" size="sm" aria-label={t("showFirstNamed", { language: name(code) })} onClick={() => setValues((draft) => withLanguage(draft, code, "first"))}>{t("showFirst")}</Button>
+                      ) : null}
+                      {canEdit ? (
+                        <Button type="button" variant="ghost" size="icon-sm" aria-label={t("removeLanguage", { language: name(code) })} onClick={() => setValues((draft) => withLanguage(draft, code, "remove"))}>
+                          <X className="size-4" aria-hidden="true" />
+                        </Button>
+                      ) : null}
+                    </>
+                  ) : null}
+                </li>
+              ))}
+            </ul>
+            {values.languages.length > 1 ? <p className="text-body text-muted-foreground">{t("shownFirstHelp")}</p> : null}
+            {canEdit && addable.length > 0 ? (
               <SearchableSelect
-                id="market-language"
-                value={values.locale}
+                id="market-add-language"
+                ariaLabel={t("addLanguage")}
+                value=""
+                placeholder={t("addLanguage")}
+                triggerClassName="block w-full sm:w-64"
+                options={addable.map((code) => ({ value: code, label: name(code), keywords: [code] }))}
+                onValueChange={(code) => setValues((draft) => withLanguage(draft, code, "add"))}
+              />
+            ) : null}
+            {storeLanguages && addable.length === 0 ? (
+              <Link to="/admin/settings/languages" className={standaloneLinkClassName}>{t("storeLanguagesLink")}</Link>
+            ) : null}
+          </div>
+          {endings.length > 1 ? (
+            <SettingsField id="market-ending" label={t("mainCountry")} help={t("mainCountryHelp")}>
+              <SearchableSelect
+                id="market-ending"
+                value={values.ending || endings[0]!}
                 disabled={!canEdit}
                 triggerClassName="block w-full sm:w-64"
-                options={codes.map((code) => ({ value: code, label: languageName(code, locale), keywords: [code] }))}
-                onValueChange={(next) => setValues((draft) => ({ ...draft, locale: next }))}
+                options={endings.map((ending) => ({ value: ending, label: `${countryName(ending.toUpperCase())} (${ending})`, keywords: [ending] }))}
+                onValueChange={(ending) => setValues((draft) => ({ ...draft, ending }))}
               />
             </SettingsField>
           ) : null}
-          <SettingsField id="market-suffix" label={t("suffix")} help={t("suffixHelp")}>
-            <Input
-              id="market-suffix"
-              value={values.suffix}
-              maxLength={2}
-              autoCapitalize="none"
-              spellCheck={false}
-              disabled={!canEdit}
-              className="max-w-24"
-              onChange={(event) => {
-                const suffix = event.target.value.toLowerCase();
-                setValues((draft) => ({ ...draft, suffix }));
-              }}
-            />
-          </SettingsField>
-          {path && suffixValid ? <p className="text-body">{t("address")}: <code>{path}</code></p> : null}
-          {path && suffixValid && savedPath && savedPath !== path ? <p className="text-body text-muted-foreground">{t("oldAddressNote", { path: savedPath })}</p> : null}
+          {oldPaths.length > 0 ? <p className="text-body text-muted-foreground">{t("oldAddressNote", { path: formatList(oldPaths, locale) })}</p> : null}
         </>
       ) : null}
     </SettingsCard>

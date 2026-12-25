@@ -61,6 +61,23 @@ small capacity. The table is generated from `apps/api/src/testing/capacity-budge
 | `admin-tax-region` | 4 | 8 | 5 | 13 | 1 | - |
 | `admin-tax-products` | 3 | 3 | 0 | 52 | 0 | - |
 | `admin-tax-product` | 5 | 16 | 10 | 12 | 2 | - |
+| `admin-suppliers-list` | 2 | 3 | 0 | 3 | 0 | - |
+| `admin-supplier-save` | 4 | 4 | 1 | 4 | 0 | - |
+| `admin-supplier-create` | 6 | 6 | 3 | 4 | 0 | - |
+| `admin-purchase-orders-list` | 2 | 3 | 0 | 11 | 2 | - |
+| `admin-purchase-order-open` | 2 | 4 | 0 | 22 | 0 | - |
+| `admin-purchase-order-create` | 11 | 15 | 23 | 47 | 0 | - |
+| `admin-purchase-order-save` | 7 | 14 | 41 | 46 | 0 | - |
+| `admin-purchase-order-order` | 8 | 12 | 1 | 28 | 0 | - |
+| `admin-purchase-order-receive` | 12 | 64 | 104 | 152 | 2 | - |
+| `admin-purchase-order-cancel` | 6 | 9 | 1 | 25 | 0 | - |
+| `admin-transfers-list` | 2 | 3 | 0 | 11 | 2 | - |
+| `admin-transfer-open` | 2 | 4 | 0 | 42 | 0 | - |
+| `admin-transfer-create` | 10 | 14 | 23 | 46 | 0 | - |
+| `admin-transfer-save` | 7 | 13 | 41 | 45 | 0 | - |
+| `admin-transfer-ship` | 14 | 66 | 104 | 173 | 2 | - |
+| `admin-transfer-receive` | 12 | 64 | 104 | 172 | 2 | - |
+| `admin-transfer-cancel` | 13 | 65 | 104 | 173 | 2 | - |
 | `admin-setup-guide` | 15 | 19 | 0 | 2,124 | 8 | - |
 | `admin-order-list-deep` | 3 | 7 | 0 | 53 | 0 | - |
 | `admin-order-list-gift-cards` | 3 | 7 | 0 | 53 | 0 | - |
@@ -245,8 +262,8 @@ What the proof and the gates found, and the design lesson each left. Numbers are
 11. **Automatic-promotion eligibility parsed JSON per row** (millions of `json_each` calls per run on
     PostgreSQL). Writes cap the automatic promotions that are on at 50 (`PROMOTION_AUTOMATIC_CAP`), so
     checkout loads them all through `promotions_automatic_live_idx` (migration 0175) and the evaluator
-    decides which reach the cart; no rule is parsed in SQL. Open on PostgreSQL: search, the product page
-    and the feed page read far more tuples than on D1 (an open rule).
+    decides which reach the cart; no rule is parsed in SQL. Open on PostgreSQL: search and the product page
+    read far more tuples than on D1.
 12. **Everyday actions read the catalogue again, through a flag's index.** Without statistics SQLite takes
     `deleted_at` or `track_inventory` for about ten rows and enters a table by it before a cart's three SKUs;
     the plan says `SEARCH`, so no scan check saw it. D1's rows read at 20,000 SKUs (2026-12-25, 1,000
@@ -255,3 +272,6 @@ What the proof and the gates found, and the design lesson each left. Numbers are
     uncached storefront home 4,422 and 428. Guard: `apps/api/src/catalogue-rows-read.test.ts` (the same
     actions at 100 and 2,000 SKUs). Limits left: the inventory list and its totals read every SKU about five
     times over, and the customer list and dashboard activity count customers.
+13. **A feed page sorted the whole catalogue on PostgreSQL and Turso.** It walks one index on every database. At
+    20,000 products its page statement read 352,644 rows in 354 ms on PostgreSQL, and reads 1,832 in 3 ms
+    (measured 2026-12-25; the table above is older). Plan guard: `feed-page-scale.postgres-native.test.ts`.

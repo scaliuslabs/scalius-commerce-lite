@@ -3,7 +3,8 @@ import { customFieldDefinitions, objectTypes, pluginInstallations } from "@scali
 import { and, eq, sql } from "drizzle-orm";
 import { z } from "zod";
 import { themeRefusal } from "./theme-refusal";
-import { pluginSettingsSchemaSchema, type PluginSettingsSchema } from "@scalius/shared/plugins";
+import { type PluginSettingsSchema } from "@scalius/shared/plugins";
+import { storefrontSettingsIn, storefrontSettingsSchemaSchema } from "@scalius/shared/plugins/settings-schema";
 import {
   bindingSettingType,
   bindingSourceCompatible,
@@ -141,8 +142,8 @@ function appSchema(manifest: string | undefined, app: NonNullable<BindingSite["a
     const declarations = storefront?.[app.kind];
     if (!Array.isArray(declarations)) return null;
     const surface = declarations.find((item: unknown) => record(item) && (app.kind === "skins" ? item.id === app.surface && item.target === app.target : item.type === app.surface));
-    const settings = pluginSettingsSchemaSchema.safeParse(surface?.settings ?? null);
-    return settings.success ? settings.data : null;
+    const settings = storefrontSettingsSchemaSchema.safeParse(surface?.settings ?? null);
+    return settings.success ? storefrontSettingsIn(settings.data, null) : null;
   } catch { return null; }
 }
 
@@ -226,11 +227,13 @@ export async function assertThemeBindings(db: Database, theme: StorefrontThemeDo
   }
   for (const site of sites) {
     const settings = site.app ? appSchema(apps.find((app) => app.id === site.app!.id)?.manifest, site.app) : null;
+    // A part its app no longer has, or whose app is gone, is kept as it is until the merchant deletes it.
+    if (site.app && !settings) continue;
     for (const [path, binding] of Object.entries(site.bindings)) {
       const source = parseSettingSource(binding.source);
       const segments = path.split(".");
       const destination = site.app ? null : schemaAt(storefrontThemeDocumentSchema, theme, [...site.settingsPath, ...segments]);
-      const settingType = site.app ? settings && appSettingType(settings, site.values, segments)
+      const settingType = settings ? appSettingType(settings, site.values, segments)
         : destination && bindingSettingType(destination.type, segments.at(-1)!);
       const issuePath = [...site.path, "bindings", path].join(".");
       if (!settingType || segments.includes("bindings")) {

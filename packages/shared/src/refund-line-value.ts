@@ -4,6 +4,8 @@
 // server counts. Cumulative: refunding a line's units in any order and in any
 // number of steps gives back its net total exactly, never a rounding unit more.
 
+import { cashIncrementMinor } from "./currency-policy";
+
 /** `net` × units ÷ quantity over the units after the `refunded` ones. Each argument is an SQL expression. */
 export function refundLineValueSql(line: { net: string; quantity: string; refunded: string; units: string }): string {
   return `((${line.net}) * (${line.refunded} + ${line.units}) / ${line.quantity} - (${line.net}) * ${line.refunded} / ${line.quantity})`;
@@ -45,15 +47,15 @@ export type NamedUnitsAfterRefund = (typeof NAMED_UNITS_AFTER_REFUND)[number];
 
 /**
  * Whether a refund that names units only lowers their price: it gives less
- * than they cost the buyer, and leaves the store some of the order's money
- * (`heldMinor`). They are still sent then; otherwise they are taken off the
+ * than they cost the buyer (by a step of cash or more: nobody hands over 66
+ * poisha), and leaves the store some of the order's money (`heldMinor`). They are still sent then; otherwise they are taken off the
  * order. One that names only units already back is for those, however much of
  * them it gives. `unsent` says what becomes of the units not sent yet, null
  * when none is named.
  */
-export function refundOfNamedUnits(lines: readonly NamedRefundUnits[], amountMinor: number, heldMinor: number): { costMinor: number; priceReduction: boolean; unsent: NamedUnitsAfterRefund | null } {
+export function refundOfNamedUnits(lines: readonly NamedRefundUnits[], amountMinor: number, heldMinor: number, currencyCode: string): { costMinor: number; priceReduction: boolean; unsent: NamedUnitsAfterRefund | null } {
   const costMinor = lines.reduce((sum, line) => sum + line.costMinor, 0);
   const notBack = lines.filter((line) => line.units > line.back);
-  const priceReduction = notBack.length > 0 && amountMinor < costMinor && amountMinor < heldMinor;
+  const priceReduction = notBack.length > 0 && amountMinor + cashIncrementMinor(currencyCode) <= costMinor && amountMinor < heldMinor;
   return { costMinor, priceReduction, unsent: notBack.some((line) => line.left > 0) ? (priceReduction ? "still_sent" : "kept_back") : null };
 }

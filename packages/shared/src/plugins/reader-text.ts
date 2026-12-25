@@ -9,6 +9,9 @@ import { isRecord } from "../record";
 /** A sentence by language (BCP 47 tags), English among them: `{ en: "Points", bn: "পয়েন্ট" }`. */
 export type AppSentence = { readonly en: string; readonly [locale: string]: string };
 
+/** Words without values, in English or by language: a name, a label, a storefront part's default. */
+export type AppWords = string | AppSentence;
+
 /**
  * What a sentence's `{mark}` stands for: a number or an amount (integer minor
  * units), which each reader sees in their own digits and format; a string as
@@ -48,6 +51,16 @@ export function textByLanguage<T>(language: string | null | undefined, texts: Re
     if (match !== undefined && texts[match] !== "") return texts[match];
   }
   return undefined;
+}
+
+/** Words as a page shows them: in the first of `languages` they have (the page's, then the store's), else English. */
+export function wordsIn(words: AppWords, ...languages: ReadonlyArray<string | null | undefined>): string {
+  if (typeof words === "string") return words;
+  for (const language of languages) {
+    const own = textByLanguage(language, words);
+    if (own !== undefined) return own;
+  }
+  return words.en;
 }
 
 const readerIn = (reader: TextReader) => {

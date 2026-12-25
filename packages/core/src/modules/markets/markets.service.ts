@@ -7,7 +7,9 @@
 // shop currency at its own price increment; another market sells in the shop
 // currency (and uses that increment) or in its own currency (step 6), at its
 // exchange rate and its currency's increment; the dashboard creates subfolder
-// presences only.
+// presences only. A market's buyers read it in one or more languages, one
+// subfolder each with the market's own ending (`/nl-be`, `/fr-be`), in the
+// merchant's order.
 import { and, asc, eq, inArray, ne, sql } from "drizzle-orm";
 import { removedNamesStatements } from "../../search";
 import { handleOrNumberedCopy } from "../../utils/text-match";
@@ -86,8 +88,10 @@ export interface MarketRecord {
     revision: number;
     /** ISO 3166-1 alpha-2, sorted. */
     countries: string[];
-    /** The root presence (backup) or the market's subfolder; null when it has none. */
+    /** The root presence (backup) or the market's first subfolder; null when it has none. */
     presence: MarketPresenceRecord | null;
+    /** The languages its own web addresses are in, the one shown first at the start; the backup market's is the root's. */
+    languages: string[];
     /** The currency it sells in: its own (step 6), else the shop currency. */
     currencyCode: string;
     /** The shop currency (the books' currency, the backup market's). */
@@ -140,6 +144,8 @@ export interface MarketInput {
     countries: readonly string[];
     /** A subfolder presence (`en-in` with locale `en`), or null for none. */
     presence: MarketPresenceRecord | null;
+    /** The languages buyers can read, the first shown first: one subfolder each (`marketPresencesOf`). Absent: `presence` alone. */
+    languages?: readonly string[];
     /** Absent: the backup market's. */
     pricesIncludeTax?: boolean;
 }
@@ -165,8 +171,10 @@ export interface MarketUpdate extends MarketPricingUpdate {
     handle?: string;
     status?: MarketStatus;
     countries?: readonly string[];
-    /** Non-backup markets: their subfolder (null removes it). Backup: only the root's locale. */
+    /** Non-backup markets: their first subfolder (null removes them all). Backup: only the root's locale. */
     presence?: MarketPresenceRecord | null;
+    /** Non-backup markets: the languages buyers can read, the first shown first; none removes every subfolder. */
+    languages?: readonly string[];
     /** Backup market only. */
     priceIncrementMinor?: number;
     pricesIncludeTax?: boolean;
@@ -205,7 +213,7 @@ async function loadRecords(db: Database, ids?: readonly string[]): Promise<Marke
         db.select({ marketId: marketPresences.marketId, value: marketPresences.value, locale: marketPresences.locale })
             .from(marketPresences)
             .where(and(eq(marketPresences.kind, "subfolder"), ids ? inArray(marketPresences.marketId, [...ids]) : undefined))
-            .orderBy(asc(marketPresences.createdAt), asc(marketPresences.value)),
+            .orderBy(asc(marketPresences.position), asc(marketPresences.value)),
         // One indexed probe per market (orders_market_idx).
         db.select({ marketId: sql<string>`market_with_orders.id` })
             .from(sql`${markets} AS market_with_orders`)
@@ -214,7 +222,8 @@ async function loadRecords(db: Database, ids?: readonly string[]): Promise<Marke
     ]);
     const backupIncrement = currency.priceIncrementMinor;
     return marketRows.map((row) => {
-        const presences = presenceRows.filter((presence) => presence.marketId === row.id);
+        // The backup market's is the root; another's are its subfolders, in the merchant's order.
+        const presences = presenceRows.filter((presence) => presence.marketId === row.id && (presence.value === "") === Boolean(row.isBackup));
         return {
             id: row.id,
             handle: row.handle,
@@ -223,7 +232,8 @@ async function loadRecords(db: Database, ids?: readonly string[]): Promise<Marke
             isBackup: Boolean(row.isBackup),
             revision: row.revision,
             countries: countryRows.filter((country) => country.marketId === row.id).map((country) => country.countryCode),
-            presence: (row.isBackup ? presences.find((each) => each.value === "") : presences.find((each) => each.value !== "")) ?? null,
+            presence: presences[0] ? { value: presences[0].value, locale: presences[0].locale } : null,
+            languages: presences.map((presence) => presence.locale),
             ...marketCurrencyFields(row, currency.code, backupIncrement),
             fxRateAsOf: row.fxRateAsOf === null || row.fxRateAsOf === undefined ? null : new Date(Number(row.fxRateAsOf) * 1_000),
             fxLockMinutes: Number(row.fxLockMinutes ?? DEFAULT_FX_LOCK_MINUTES),
@@ -238,10 +248,7 @@ async function loadRecords(db: Database, ids?: readonly string[]): Promise<Marke
             createdAt: row.createdAt,
             updatedAt: row.updatedAt,
         };
-    }).map(({ presence, ...record }) => ({
-        ...record,
-        presence: presence ? { value: presence.value, locale: presence.locale } : null,
-    }));
+    });
 }
 
 /** A market's currency facts: its own currency, else the shop's at the backup increment. */
@@ -310,6 +317,30 @@ function cleanPresence(presence: MarketPresenceRecord): MarketPresenceRecord {
     return { value, locale };
 }
 
+/**
+ * The subfolders a write asks for, in order. `languages` is the whole list, one
+ * subfolder each with the market's ending: `presence`'s when sent, else the one
+ * the market has, else its first country (`/nl-be`, `/fr-be`). `presence` alone
+ * names the market's first subfolder and keeps its other languages, at its
+ * ending; null removes them all.
+ */
+function marketPresencesOf(
+    input: { presence?: MarketPresenceRecord | null; languages?: readonly string[] },
+    current: Pick<MarketRecord, "presence" | "languages">,
+    countries: readonly string[],
+): MarketPresenceRecord[] {
+    if (input.languages === undefined && input.presence === null) return [];
+    const first = input.presence ? cleanPresence(input.presence) : null;
+    const ending = (first?.value ?? current.presence?.value)?.slice(3) ?? countries[0]!.trim().toLowerCase();
+    // One subfolder named by a client that knows no languages: the others stay as they were.
+    const wanted = input.languages ?? [first!.locale, ...current.languages.slice(1)];
+    const locales = [...new Set(wanted.map((locale) => locale.trim().toLowerCase()))];
+    if (first && locales[0] !== first.locale) {
+        throw new ValidationError(`The market's web address /${first.value} is in ${first.locale}, so ${first.locale} comes first in its languages.`);
+    }
+    return locales.map((locale) => cleanPresence({ value: `${locale}-${ending}`, locale }));
+}
+
 /** Countries another market sells to, with that market's name. */
 async function takenCountries(db: Database, countries: readonly string[], marketId: string | null) {
     if (countries.length === 0) return [];
@@ -329,18 +360,18 @@ async function assertCountriesFree(db: Database, countries: readonly string[], m
     }
 }
 
-async function assertPresenceFree(db: Database, presence: MarketPresenceRecord | null, marketId: string | null): Promise<void> {
-    if (!presence) return;
-    const owner = await db.select({ name: markets.name })
+async function assertPresencesFree(db: Database, presences: readonly MarketPresenceRecord[], marketId: string | null): Promise<void> {
+    if (presences.length === 0) return;
+    const owner = await db.select({ name: markets.name, value: marketPresences.value })
         .from(marketPresences)
         .innerJoin(markets, eq(markets.id, marketPresences.marketId))
         .where(and(
             eq(marketPresences.kind, "subfolder"),
-            eq(marketPresences.value, presence.value),
+            inArray(marketPresences.value, presences.map((presence) => presence.value)),
             marketId ? ne(marketPresences.marketId, marketId) : undefined,
         ))
         .get();
-    if (owner) throw new ConflictError(`/${presence.value} is ${owner.name}'s subfolder. Choose another.`);
+    if (owner) throw new ConflictError(`/${owner.value} is ${owner.name}'s subfolder. Choose another.`);
 }
 
 /** Database refusals a concurrent writer can still cause, as merchant-facing errors. */
@@ -392,6 +423,20 @@ function countryWrites(db: Database, id: string, countries: readonly string[]): 
     ];
 }
 
+/** A market's subfolders (`nl-be`, `fr-be`), the first one first. */
+function addressesOf(market: Pick<MarketRecord, "presence" | "languages">): string[] {
+    return market.presence?.value ? market.languages.map((locale) => `${locale}${market.presence!.value.slice(2)}`) : [];
+}
+
+/** Every subfolder of a market, replaced as one list; a draft's languages stay unpublished until it is active. */
+function presenceWrites(db: Database, id: string, presences: readonly MarketPresenceRecord[], publish: boolean): SQLiteBatchItem[] {
+    if (presences.length === 0) return [];
+    return [
+        ...ensureStoreLanguageWrites(db, presences.map((presence) => presence.locale), { publish }),
+        db.insert(marketPresences).values(presences.map((presence, position) => ({ id: `mkp_${nanoid(16)}`, marketId: id, kind: "subfolder" as const, ...presence, position }))),
+    ];
+}
+
 /**
  * The redirects of a market's subfolders changed from `before` to `after`
  * (`en-uk`, first one first): an old address leads to the market's new one in
@@ -423,8 +468,12 @@ export async function createMarket(db: Database, input: MarketInput): Promise<Ma
     const name = cleanName(input.name);
     const countries = cleanCountries(input.countries);
     if (countries.length === 0) throw new ValidationError("Add at least one country to the market.");
-    const presence = input.presence ? cleanPresence(input.presence) : null;
-    await Promise.all([assertCountriesFree(db, countries, null), assertPresenceFree(db, presence, null)]);
+    const presences = marketPresencesOf(
+        { presence: input.presence ?? (input.languages ? undefined : null), languages: input.languages },
+        { presence: null, languages: [] },
+        input.countries,
+    );
+    await Promise.all([assertCountriesFree(db, countries, null), assertPresencesFree(db, presences, null)]);
     const handle = input.handle ? cleanHandle(input.handle) : await derivedHandle(db, name);
     const id = `mkt_${nanoid(16)}`;
     // A new market prices like the backup market until the merchant says otherwise.
@@ -436,10 +485,8 @@ export async function createMarket(db: Database, input: MarketInput): Promise<Ma
             buildBatchGuard(db, sql`(SELECT count(*) FROM ${markets}) < ${MAX_MARKETS}`, MARKET_TOTAL_LIMIT),
             db.insert(markets).values({ id, handle, name, status: input.status, isBackup: false, priceIncrementMinor: null, pricesIncludeTax, revision: 1 }),
             ...countryWrites(db, id, countries),
-            // Draft presences never publish a language; activation makes it public.
-            ...(presence ? ensureStoreLanguageWrites(db, [presence.locale], { publish: input.status === "active" }) : []),
-            ...(presence ? [db.insert(marketPresences).values({ id: `mkp_${nanoid(16)}`, marketId: id, kind: "subfolder", ...presence })] : []),
-            ...movedAddressWrites(db, [], presence ? [presence.value] : []),
+            ...presenceWrites(db, id, presences, input.status === "active"),
+            ...movedAddressWrites(db, [], presences.map((presence) => presence.value)),
         ] as never);
     } catch (error) {
         throw marketWriteError(error);
@@ -498,7 +545,11 @@ export async function updateMarket(
         }
     }
 
-    if (update.presence !== undefined) {
+    if (current.isBackup && update.languages !== undefined && update.languages.join() !== current.languages.join()) {
+        throw new ValidationError("The backup market is read in every language the store publishes. Change them in Settings → Languages.");
+    }
+    let languages = current.languages;
+    if (current.isBackup ? update.presence !== undefined : update.presence !== undefined || update.languages !== undefined) {
         if (current.isBackup) {
             // The root URL stays the backup market's; only its language changes.
             if (!update.presence || update.presence.value !== "") throw new ValidationError("The backup market is sold at the root URL.");
@@ -513,22 +564,18 @@ export async function updateMarket(
                 writes.push(...checkoutCopyInUseWrites(db));
             }
         } else {
-            const presence = update.presence ? cleanPresence(update.presence) : null;
-            const unchanged = presence?.value === current.presence?.value && presence?.locale === current.presence?.locale;
-            if (!unchanged) {
-                await assertPresenceFree(db, presence, id);
+            const presences = marketPresencesOf(update, current, update.countries ?? countries);
+            languages = presences.map((presence) => presence.locale);
+            if (presences[0]?.value !== current.presence?.value || languages.join() !== current.languages.join()) {
+                await assertPresencesFree(db, presences, id);
                 writes.push(db.delete(marketPresences).where(and(eq(marketPresences.marketId, id), eq(marketPresences.kind, "subfolder"))));
-                if (presence) {
-                    writes.push(...ensureStoreLanguageWrites(db, [presence.locale], { publish: status === "active" }));
-                    writes.push(db.insert(marketPresences).values({ id: `mkp_${nanoid(16)}`, marketId: id, kind: "subfolder", ...presence }));
-                    writes.push(...movedAddressWrites(db, current.presence ? [current.presence.value] : [], [presence.value]));
-                }
+                writes.push(...presenceWrites(db, id, presences, status === "active"));
+                writes.push(...movedAddressWrites(db, addressesOf(current), presences.map((presence) => presence.value)));
             }
         }
     }
     if (!current.isBackup && current.status !== "active" && status === "active") {
-        const presence = update.presence === undefined ? current.presence : update.presence;
-        if (presence) writes.push(...ensureStoreLanguageWrites(db, [presence.locale], { publish: true }));
+        writes.push(...ensureStoreLanguageWrites(db, languages, { publish: true }));
     }
     if (update.countries !== undefined) {
         await assertCountriesFree(db, countries, id);

@@ -7,6 +7,8 @@
  */
 import { whenPressEnds } from "../press-end";
 import { checkoutText } from "@/lib/checkout-text";
+import { storeRegion } from "@/lib/store-time-zone";
+import { compactPhone } from "@scalius/shared/phone-input";
 import { isAcceptedEmail } from "@scalius/shared/text-scan";
 import type { CheckoutLanguageData } from "@scalius/shared/checkout-language";
 
@@ -20,7 +22,7 @@ import { FOREIGN_FIELD_RULE, isLocationCountry, shippingCountryOf } from "./ship
 import type { AddressFieldProblem } from "./address-problems";
 import { BILLING_FIELD_RULE, formBillingAsked } from "./billing-address";
 import { knownAddressCheck, type AddressCheck } from "./country-address";
-import { contactPhoneResult } from "./phone-field";
+import { contactPhoneResult, type CheckoutPhoneResult } from "./phone-field";
 import { onTextEdit } from "@/lib/text-edits";
 
 export interface CheckoutField {
@@ -34,6 +36,19 @@ export interface CheckoutField {
 
 function value(root: ParentNode, name: string): string {
   return root.querySelector<HTMLInputElement>(`[name="${name}"]`)?.value.trim() ?? "";
+}
+
+/**
+ * The WhatsApp number typed, as the API reads it: one without its country code
+ * is of the address's country, else of the page's market's one country. A page
+ * the API could not tell that of (`data-phone-countries`) has none: `country`.
+ */
+export function typedWhatsapp(root: ParentNode, mode: CheckoutDeliveryMode): CheckoutPhoneResult {
+  const typed = value(root, "customerWhatsapp");
+  const country = (mode === "delivery" && value(root, "shippingCountryCode"))
+    || (document.documentElement.dataset.phoneCountries ? "" : storeRegion());
+  if (typed && !country && !compactPhone(typed).startsWith("+")) return { ok: false, value: "", message: "country" };
+  return contactPhoneResult(typed, country);
 }
 
 export function setFieldError(field: Pick<CheckoutField, "control" | "error">, message: string): void {
@@ -80,8 +95,10 @@ export function checkoutInformationFields(
     return isAcceptedEmail(email) ? "" : copy.emailInvalidText;
   });
   add("customerWhatsapp", "customerWhatsapp-error", () => {
-    const typed = contactPhoneResult(value(root, "customerWhatsapp"));
-    return typed.ok || typed.pending || typed.message === "required" ? "" : copy.whatsappInvalidText;
+    const typed = typedWhatsapp(root, readMode());
+    if (typed.ok || typed.pending || typed.message === "required") return "";
+    // The words come with the choice of a number's country (scripts/phone-country-choice.ts), which only such a page loads.
+    return (typed.message === "country" && root.querySelector<HTMLElement>("#customerWhatsapp")?.dataset.countryMissing) || copy.whatsappInvalidText;
   });
   add("shippingAddress", "shippingAddressError", () => {
     if (!required("shippingAddress")) return "";

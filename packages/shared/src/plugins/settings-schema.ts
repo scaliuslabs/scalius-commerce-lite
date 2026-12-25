@@ -5,6 +5,8 @@
 // bridge. Part of the versioned plugin API.
 
 import { z } from "zod";
+import { wordsIn } from "./reader-text";
+import { appDefaultWordsSchema, appWordsSchema } from "./reader-text-schema";
 import { isStorePagePath, STORE_PAGE_RULE, URL_SETTING_MAX } from "./store-page-path";
 import { PLUGIN_KEY_PATTERN, PLUGIN_KEY_RULE, PLUGIN_URL_NAME_PATTERN, PLUGIN_URL_NAME_RULE } from "./manifest-patterns";
 import { isStorefrontThemeLinkPath } from "../storefront-theme/links";
@@ -73,10 +75,6 @@ const LINK_RULE = "Use a page of this store (/…) or an https:// link: never /a
 /** A setting key: snake_case (the manifest's key rule), unique per plugin. */
 export const PLUGIN_SETTING_KEY = PLUGIN_KEY_PATTERN;
 
-const label = z.string().trim().min(1).max(80);
-const help = z.string().trim().min(1).max(280).optional();
-const choice = z.object({ value: z.string().min(1).max(64), label }).strict();
-
 /**
  * A settings group (snake_case) or a provider id (snake_case or
  * kebab-case: it is a URL path segment): `manifest.admin.settingsGroups[].id`,
@@ -84,129 +82,152 @@ const choice = z.object({ value: z.string().min(1).max(64), label }).strict();
  */
 export const PLUGIN_SETTING_GROUP = PLUGIN_URL_NAME_PATTERN;
 
-const base = {
-  key: z.string().regex(PLUGIN_SETTING_KEY, PLUGIN_KEY_RULE),
-  label,
-  help,
-  required: z.boolean().default(false),
-  /**
-   * An app setting the app's storefront components may read
-   * (`context.app.settings`, in the page's language): a price to show, a
-   * policy link. App settings only (`manifest.settings`), never a secret or a
-   * storefront-only type. The value is public: anyone can read the page.
-   */
-  public: z.boolean().optional(),
-  /**
-   * Where the dashboard shows the field: one of the manifest's
-   * `settingsGroups` (an app-wide section), or one of its provider ids (the
-   * field is that provider's, shown with it where the merchant sets the
-   * provider up). Left out: the app's general settings, or the provider whose
-   * `settings` names it. Presentation only; storage and validation ignore it.
-   */
-  group: z.string().regex(PLUGIN_SETTING_GROUP, PLUGIN_URL_NAME_RULE).optional(),
-};
-
-/**
- * Buyer-facing text the merchant enters per store language (an app setting
- * only): the settings form shows one field per language, and buyers read it
- * in theirs (`localizePluginSettingValues`).
- */
-const translatable = z.boolean().optional();
-const textField = z.object({ ...base, type: z.literal("text"), default: z.string().max(500).optional(), maxLength: z.number().int().min(1).max(500).default(200), translatable }).strict();
-const textareaField = z.object({ ...base, type: z.literal("textarea"), default: z.string().max(5000).optional(), maxLength: z.number().int().min(1).max(5000).default(2000), translatable }).strict();
-const numberField = z.object({
-  ...base,
-  type: z.literal("number"),
-  default: z.number().finite().optional(),
-  min: z.number().finite().optional(),
-  max: z.number().finite().optional(),
-  integer: z.boolean().default(false),
-}).strict();
-const booleanField = z.object({ ...base, type: z.literal("boolean"), default: z.boolean().default(false) }).strict();
-const selectField = z.object({ ...base, type: z.literal("select"), options: z.array(choice).min(1).max(50), default: z.string().optional() }).strict();
-/**
- * An address: an https link, or with `store: true` a page on this store (a
- * path such as `/pages/protection`, the only link buyer UI draws). A value of
- * the other kind is refused on save with a message that says which is wanted,
- * and one stored before is reported as invalid (`pluginSettingIssues`) rather than dropped.
- */
-const urlField = z.object({ ...base, type: z.literal("url"), store: z.boolean().optional(), default: z.string().max(2048).optional() }).strict()
-  .superRefine((field, ctx) => {
-    if (field.default !== undefined && !urlValue(field.store === true).safeParse(field.default).success) {
-      ctx.addIssue({ code: "custom", path: ["default"], message: field.store ? STORE_PAGE_RULE : HTTPS_RULE });
-    }
-  });
 const HTTPS_RULE = "Use an https:// address.";
 function urlValue(store: boolean): z.ZodType<string> {
   if (store) return z.string().refine(isStorePagePath, STORE_PAGE_RULE);
   return z.string().max(URL_SETTING_MAX, HTTPS_RULE).url(HTTPS_RULE).refine((value) => value.startsWith("https://"), HTTPS_RULE);
 }
-const colorField = z.object({ ...base, type: z.literal("color"), default: z.string().regex(/^#[0-9a-f]{6}$/).optional() }).strict();
-/** A media library image; the component gets its URLs, size and alt text. */
-const imageField = z.object({ ...base, type: z.literal("image") }).strict();
-/** One product the merchant picks; the component gets its card (null once it is gone or not public). */
-const productField = z.object({ ...base, type: z.literal("product") }).strict();
-/** A same-store path or an https link. */
-const linkField = z.object({ ...base, type: z.literal("link"), default: z.string().max(2048).regex(PLUGIN_LINK, LINK_RULE).refine(isPluginLinkValue, LINK_RULE).optional() }).strict();
-/** Where products come from; the component gets up to `limit` product cards. */
-const productsField = z.object({
-  ...base,
-  type: z.literal("products"),
-  default: z.string().regex(PLUGIN_PRODUCT_SOURCE).optional(),
-  limit: z.number().int().min(1).max(PLUGIN_SETTING_PRODUCTS_MAX).default(8),
-}).strict();
 
-/** The fields one item of a `list` setting has (no lists in lists, no products). */
-export const pluginSettingItemFieldSchema = z.discriminatedUnion("type", [
-  textField,
-  textareaField,
-  numberField,
-  booleanField,
-  selectField,
-  urlField,
-  colorField,
-  imageField,
-  linkField,
-]);
-export type PluginSettingItemField = z.infer<typeof pluginSettingItemFieldSchema>;
+/**
+ * The setting fields, by how their words are written: one string each (an
+ * app's own settings, whose other languages stand in `translations`), or by
+ * language in place (a storefront part's). `said` is a word that must be
+ * there, `words` a default a buyer may read.
+ */
+function settingFields<Said extends z.ZodType, Words extends z.ZodType>(said: (max: number) => Said, words: (max: number) => Words) {
+  const label = said(80);
+  const help = said(280).optional();
+  const choice = z.object({ value: z.string().min(1).max(64), label }).strict();
+  const base = {
+    key: z.string().regex(PLUGIN_SETTING_KEY, PLUGIN_KEY_RULE),
+    label,
+    help,
+    required: z.boolean().default(false),
+    /**
+     * An app setting the app's storefront components may read
+     * (`context.app.settings`, in the page's language): a price to show, a
+     * policy link. App settings only (`manifest.settings`), never a secret or a
+     * storefront-only type. The value is public: anyone can read the page.
+     */
+    public: z.boolean().optional(),
+    /**
+     * Where the dashboard shows the field: one of the manifest's
+     * `settingsGroups` (an app-wide section), or one of its provider ids (the
+     * field is that provider's, shown with it where the merchant sets the
+     * provider up). Left out: the app's general settings, or the provider whose
+     * `settings` names it. Presentation only; storage and validation ignore it.
+     */
+    group: z.string().regex(PLUGIN_SETTING_GROUP, PLUGIN_URL_NAME_RULE).optional(),
+  };
 
-/** Repeatable items (slides, quotes, questions), each with the same fields. */
-const listField = z.object({
-  ...base,
-  type: z.literal("list"),
-  fields: z.array(pluginSettingItemFieldSchema).min(1).max(12),
-  /** What one item is called in the editor ("Slide"). */
-  itemLabel: label.optional(),
-  min: z.number().int().min(0).max(PLUGIN_SETTING_LIST_MAX).default(0),
-  max: z.number().int().min(1).max(PLUGIN_SETTING_LIST_MAX).default(12),
-}).strict().superRefine((field, context) => {
-  const seen = new Set<string>();
-  field.fields.forEach((item, index) => {
-    if (seen.has(item.key)) context.addIssue({ code: "custom", path: ["fields", index, "key"], message: `Duplicate item field ${item.key}.` });
-    seen.add(item.key);
+  /**
+   * Buyer-facing text the merchant enters per store language (an app setting
+   * only): the settings form shows one field per language, and buyers read it
+   * in theirs (`localizePluginSettingValues`).
+   */
+  const translatable = z.boolean().optional();
+  const textField = z.object({ ...base, type: z.literal("text"), default: words(500).optional(), maxLength: z.number().int().min(1).max(500).default(200), translatable }).strict();
+  const textareaField = z.object({ ...base, type: z.literal("textarea"), default: words(5000).optional(), maxLength: z.number().int().min(1).max(5000).default(2000), translatable }).strict();
+  const numberField = z.object({
+    ...base,
+    type: z.literal("number"),
+    default: z.number().finite().optional(),
+    min: z.number().finite().optional(),
+    max: z.number().finite().optional(),
+    integer: z.boolean().default(false),
+  }).strict();
+  const booleanField = z.object({ ...base, type: z.literal("boolean"), default: z.boolean().default(false) }).strict();
+  const selectField = z.object({ ...base, type: z.literal("select"), options: z.array(choice).min(1).max(50), default: z.string().optional() }).strict();
+  /**
+   * An address: an https link, or with `store: true` a page on this store (a
+   * path such as `/pages/protection`, the only link buyer UI draws). A value of
+   * the other kind is refused on save with a message that says which is wanted,
+   * and one stored before is reported as invalid (`pluginSettingIssues`) rather than dropped.
+   */
+  const urlField = z.object({ ...base, type: z.literal("url"), store: z.boolean().optional(), default: z.string().max(2048).optional() }).strict()
+    .superRefine((field, ctx) => {
+      if (field.default !== undefined && !urlValue(field.store === true).safeParse(field.default).success) {
+        ctx.addIssue({ code: "custom", path: ["default"], message: field.store ? STORE_PAGE_RULE : HTTPS_RULE });
+      }
+    });
+  const colorField = z.object({ ...base, type: z.literal("color"), default: z.string().regex(/^#[0-9a-f]{6}$/).optional() }).strict();
+  /** A media library image; the component gets its URLs, size and alt text. */
+  const imageField = z.object({ ...base, type: z.literal("image") }).strict();
+  /** One product the merchant picks; the component gets its card (null once it is gone or not public). */
+  const productField = z.object({ ...base, type: z.literal("product") }).strict();
+  /** A same-store path or an https link. */
+  const linkField = z.object({ ...base, type: z.literal("link"), default: z.string().max(2048).regex(PLUGIN_LINK, LINK_RULE).refine(isPluginLinkValue, LINK_RULE).optional() }).strict();
+  /** Where products come from; the component gets up to `limit` product cards. */
+  const productsField = z.object({
+    ...base,
+    type: z.literal("products"),
+    default: z.string().regex(PLUGIN_PRODUCT_SOURCE).optional(),
+    limit: z.number().int().min(1).max(PLUGIN_SETTING_PRODUCTS_MAX).default(8),
+  }).strict();
+
+  /** The fields one item of a `list` setting has (no lists in lists, no products). */
+  const itemField = z.discriminatedUnion("type", [
+    textField,
+    textareaField,
+    numberField,
+    booleanField,
+    selectField,
+    urlField,
+    colorField,
+    imageField,
+    linkField,
+  ]);
+
+  /** Repeatable items (slides, quotes, questions), each with the same fields. */
+  const listField = z.object({
+    ...base,
+    type: z.literal("list"),
+    fields: z.array(itemField).min(1).max(12),
+    /** What one item is called in the editor ("Slide"). */
+    itemLabel: label.optional(),
+    min: z.number().int().min(0).max(PLUGIN_SETTING_LIST_MAX).default(0),
+    max: z.number().int().min(1).max(PLUGIN_SETTING_LIST_MAX).default(12),
+  }).strict().superRefine((field, context) => {
+    const seen = new Set<string>();
+    field.fields.forEach((item, index) => {
+      if (seen.has(item.key)) context.addIssue({ code: "custom", path: ["fields", index, "key"], message: `Duplicate item field ${item.key}.` });
+      seen.add(item.key);
+    });
+    if (field.min > field.max) context.addIssue({ code: "custom", path: ["min"], message: "min must not exceed max." });
   });
-  if (field.min > field.max) context.addIssue({ code: "custom", path: ["min"], message: "min must not exceed max." });
-});
 
-export const pluginSettingFieldSchema = z.discriminatedUnion("type", [
-  textField,
-  textareaField,
-  numberField,
-  booleanField,
-  selectField,
-  z.object({ ...base, type: z.literal("multiselect"), options: z.array(choice).min(1).max(50), default: z.array(z.string()).optional() }).strict(),
-  // Never echoed back: reads report only whether a value is set.
-  z.object({ ...base, type: z.literal("secret") }).strict(),
-  urlField,
-  z.object({ ...base, type: z.literal("email"), default: z.string().email().optional() }).strict(),
-  colorField,
-  imageField,
-  productsField,
-  productField,
-  linkField,
-  listField,
-]);
+  const field = z.discriminatedUnion("type", [
+    textField,
+    textareaField,
+    numberField,
+    booleanField,
+    selectField,
+    z.object({ ...base, type: z.literal("multiselect"), options: z.array(choice).min(1).max(50), default: z.array(z.string()).optional() }).strict(),
+    // Never echoed back: reads report only whether a value is set.
+    z.object({ ...base, type: z.literal("secret") }).strict(),
+    urlField,
+    z.object({ ...base, type: z.literal("email"), default: z.string().email().optional() }).strict(),
+    colorField,
+    imageField,
+    productsField,
+    productField,
+    linkField,
+    listField,
+  ]);
+  return { itemField, field };
+}
+
+const plainFields = settingFields((max) => z.string().trim().min(1).max(max), (max) => z.string().max(max));
+/** The fields one item of a `list` setting has (no lists in lists, no products). */
+export const pluginSettingItemFieldSchema = plainFields.itemField;
+export type PluginSettingItemField = z.infer<typeof pluginSettingItemFieldSchema>;
+export const pluginSettingFieldSchema = plainFields.field;
 export type PluginSettingField = z.infer<typeof pluginSettingFieldSchema>;
+
+const storefrontFields = settingFields(appWordsSchema, appDefaultWordsSchema);
+/** A setting of a storefront section, component or skin, as the manifest declares it. */
+export type StorefrontSettingField = z.infer<typeof storefrontFields.field>;
+type StorefrontSettingItemField = z.infer<typeof storefrontFields.itemField>;
 
 const ITEM_FIELD_TYPES: ReadonlySet<string> = new Set(pluginSettingItemFieldSchema.options.map((option) => option.shape.type.value));
 const isLaterType = (field: unknown, known: ReadonlySet<string>) =>
@@ -240,8 +261,8 @@ export const PLUGIN_SURFACE_SETTINGS_MAX = 40;
  */
 export const PLUGIN_APP_SETTINGS_MAX = 80;
 
-const settingsArray = (max: number) => z
-  .array(pluginSettingFieldSchema)
+const settingsArray = <Field extends typeof pluginSettingFieldSchema | typeof storefrontFields.field>(schema: Field, max: number) => z
+  .array(schema)
   .max(max)
   .superRefine((fields, context) => {
     const seen = new Set<string>();
@@ -260,10 +281,32 @@ const settingsArray = (max: number) => z
       }
     });
   });
-export const pluginSettingsSchemaSchema = settingsArray(PLUGIN_SURFACE_SETTINGS_MAX);
+export const pluginSettingsSchemaSchema = settingsArray(pluginSettingFieldSchema, PLUGIN_SURFACE_SETTINGS_MAX);
 /** An app's own settings (`manifest.settings`). */
-export const pluginAppSettingsSchemaSchema = settingsArray(PLUGIN_APP_SETTINGS_MAX);
+export const pluginAppSettingsSchemaSchema = settingsArray(pluginSettingFieldSchema, PLUGIN_APP_SETTINGS_MAX);
 export type PluginSettingsSchema = z.infer<typeof pluginSettingsSchemaSchema>;
+/** A storefront part's settings as its manifest declares them, words in one or more languages. */
+export const storefrontSettingsSchemaSchema = settingsArray(storefrontFields.field, PLUGIN_SURFACE_SETTINGS_MAX);
+export type StorefrontSettingsSchema = z.infer<typeof storefrontSettingsSchemaSchema>;
+
+/**
+ * A storefront part's settings as one reader sees them: text defaults in the
+ * first of `languages` they have (the page's, then the store's), and what the
+ * theme editor says about each setting in the staff member's (`reader`).
+ * `languages` null: a read that serves pages without knowing their language
+ * leaves the text defaults out, and the storefront fills them in.
+ */
+export function storefrontSettingsIn(schema: StorefrontSettingsSchema, languages: ReadonlyArray<string | null | undefined> | null, reader?: string | null): PluginSettingsSchema {
+  const one = (field: StorefrontSettingField | StorefrontSettingItemField): Record<string, unknown> => ({
+    ...field,
+    label: wordsIn(field.label, reader),
+    ...(field.help === undefined ? {} : { help: wordsIn(field.help, reader) }),
+    ...("options" in field ? { options: field.options.map((option) => ({ ...option, label: wordsIn(option.label, reader) })) } : {}),
+    ...((field.type === "text" || field.type === "textarea") && field.default !== undefined ? { default: languages ? wordsIn(field.default, ...languages) : undefined } : {}),
+    ...(field.type === "list" ? { fields: field.fields.map(one), ...(field.itemLabel === undefined ? {} : { itemLabel: wordsIn(field.itemLabel, reader) }) } : {}),
+  });
+  return schema.map(one) as PluginSettingsSchema;
+}
 
 /** One item of a `list` setting: its fields' values by key. */
 export type PluginSettingItem = Record<string, string | number | boolean | null>;

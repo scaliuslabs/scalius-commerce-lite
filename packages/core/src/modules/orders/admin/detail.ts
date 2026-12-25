@@ -163,7 +163,7 @@ async function getOrderDetailsOnce(
                 properties: orderItems.properties,
                 propertiesPriceMinor: orderItems.propertiesPriceMinor,
                 baseUnitPriceMinor: orderItems.baseUnitPriceMinor,
-                refundedQuantity: refundedUnitsSql(qualifiedColumn(orderItems.id)),
+                refundedQuantity: refundedUnitsSql(),
                 returnOwedQuantity: returnOwedUnitsSql(),
                 loweredMinor: loweredMinorSql(),
                 loweredQuantity: loweredUnitsSql(),

@@ -566,7 +566,7 @@ async function readNamedUnits(db: Database, orderId: string, lines: readonly Ref
     const items = await db.select({
         id: orderItems.id, quantity: orderItems.quantity, fulfillmentType: orderItems.fulfillmentType,
         lineSubtotalMinor: orderItems.lineSubtotalMinor, discountAmountMinor: orderItems.discountAmountMinor, taxAmountMinor: orderItems.taxAmountMinor,
-        refundedQuantity: refundedUnitsSql(id),
+        refundedQuantity: refundedUnitsSql(),
         loweredMinor: loweredMinorSql(),
         loweredQuantity: loweredUnitsSql(),
         back: returnOwedUnitsSql(),
@@ -623,9 +623,9 @@ function refundLineRows(lines: readonly NamedLine[], refund: { amountMinor: numb
 
 /** What a refund asked for would make of the units it names that are not sent yet, for who approves it. */
 export async function namedUnitsAfterRefund(db: Database, refund: { orderId: string; amountMinor: number; lines: readonly RefundLineInput[] }): Promise<NamedUnitsAfterRefund | null> {
-    const order = await db.select({ paidAmountMinor: orders.paidAmountMinor, disputedMinor: orders.disputedMinor, pricesIncludeTax: orders.pricesIncludeTax }).from(orders).where(eq(orders.id, refund.orderId)).get();
+    const order = await db.select({ paidAmountMinor: orders.paidAmountMinor, disputedMinor: orders.disputedMinor, pricesIncludeTax: orders.pricesIncludeTax, currencyCode: orders.currencyCode }).from(orders).where(eq(orders.id, refund.orderId)).get();
     if (!order) return null;
-    return refundOfNamedUnits(await readNamedUnits(db, refund.orderId, normalizeRefundLines(refund.lines), order.pricesIncludeTax), refund.amountMinor, heldMinor(order)).unsent;
+    return refundOfNamedUnits(await readNamedUnits(db, refund.orderId, normalizeRefundLines(refund.lines), order.pricesIncludeTax), refund.amountMinor, heldMinor(order), order.currencyCode).unsent;
 }
 
 const sameRefundLines = (left: readonly RefundLineInput[], right: readonly RefundLineInput[]) =>
@@ -1032,13 +1032,14 @@ export async function finalizeAcceptedRefundAttemptIds(
             const orderMoneyMoves = orderAttempts.some((attempt) => !read.setAside.has(attempt.refundPaymentId));
             const isFullRefund = orderMoneyMoves && paymentState.isFullRefund;
             const closedAs = getOrderStatusAfterRefund(order.status, isFullRefund, Boolean(order.nothingHandedOver));
+            const statusWithNothingLeft = isFullRefund ? order.statusWithAllMoneyBack : order.statusWithNothingLeft;
             // The refund took the last units the order still had to send: it goes on as if they had been.
             const goesOnAs: "shipped" | "delivered" | undefined = orderMoneyMoves && !closedAs && stockHeld === null && order.status === OrderStatus.CONFIRMED && order.refundsNameUnits
-                && (order.statusWithNothingLeft === OrderStatus.SHIPPED || (order.statusWithNothingLeft === OrderStatus.DELIVERED && orderMoneyDue({
+                && (statusWithNothingLeft === OrderStatus.SHIPPED || (statusWithNothingLeft === OrderStatus.DELIVERED && orderMoneyDue({
                     paymentStatus: paymentState.paymentStatus, paid: paymentState.paidAmountMinor, total: order.totalAmountMinor,
                     balanceDue: paymentState.balanceDueMinor, paymentMethod: order.paymentMethod, paymentTermsDays: order.paymentTermsDays,
                 }) === null))
-                ? order.statusWithNothingLeft : undefined;
+                ? statusWithNothingLeft : undefined;
             const nextOrderStatus: string | undefined = closedAs ?? goesOnAs;
             const shouldReleaseInventory: boolean = isFullRefund
                 && Boolean(order.nothingHandedOver)
@@ -1077,7 +1078,7 @@ export async function finalizeAcceptedRefundAttemptIds(
             if ((shouldReleaseInventory || releasesRest) && stockHeld === null) {
                 try {
                     inventory = shouldReleaseInventory || goesOnAs
-                        ? await prepareInventoryForStatusChange(db, orderId, goesOnAs ?? OrderStatus.CANCELLED)
+                        ? await prepareInventoryForStatusChange(db, orderId, goesOnAs ?? OrderStatus.CANCELLED, isFullRefund)
                         : await prepareRefundedRestStock(db, orderId, isFullRefund);
                 } catch (error: unknown) {
                     stockHeld = stockRefusal(error);
@@ -1117,10 +1118,11 @@ export async function finalizeAcceptedRefundAttemptIds(
                             paymentStatus: paymentState.paymentStatus,
                         } : {}),
                         ...(nextOrderStatus ? { status: nextOrderStatus } : {}),
-                        ...(order.refundsNameUnits ? { fulfillmentStatus: orderFulfilmentStatusSql(orderId) } : {}),
                         version: sql`${orders.version} + 1`,
                         updatedAt: sql`unixepoch()`,
                     }).where(and(eq(orders.id, orderId), eq(orders.version, order.version))),
+                    // After it, for what is left to send follows from the money.
+                    ...(order.refundsNameUnits ? [db.update(orders).set({ fulfillmentStatus: orderFulfilmentStatusSql(orderId) }).where(eq(orders.id, orderId))] : []),
                     // Refunded in the same write, so a sibling ending at once sees it (or loses its guard).
                     refundAttemptMove(db, "refunded", inJsonArray(refundAttempts.id, orderAttempts.map((attempt) => attempt.id)), {
                         claimId: null,
@@ -1256,6 +1258,8 @@ interface FinalizeOrderRead {
         /** Some refund of the order names units, so its lines may have fewer left to send. */
         refundsNameUnits: number;
         statusWithNothingLeft: "shipped" | "delivered" | null;
+        /** The same, once this refund gave back all that was left of the order's money. */
+        statusWithAllMoneyBack: "shipped" | "delivered" | null;
     };
     currency: OrderCurrencySnapshot;
     /** The ledger as it reads once these attempts' refund payments are refunded. */
@@ -1286,6 +1290,7 @@ async function readFinalizeOrder(db: Database, orderId: string, orderAttempts: r
             inventoryAction: orders.inventoryAction,
             refundsNameUnits: sql<number>`EXISTS (SELECT 1 FROM ${orderRefundLines} WHERE ${orderRefundLines.orderId} = ${orderId})`.mapWith(Number),
             statusWithNothingLeft: statusWithNothingLeftSql(orderId),
+            statusWithAllMoneyBack: statusWithNothingLeftSql(orderId, true),
         })
         .from(orders)
         .where(eq(orders.id, orderId))
@@ -1985,7 +1990,7 @@ async function prepareStoreCredit(
             name: input.order.customerName,
             email: input.order.customerEmail,
             phone: input.order.customerPhone,
-        }),
+        }, null),
         expiresAt: giftCardExpiryFromMonths(settings.value.defaultExpiryMonths),
         actor: input.actor,
     });
@@ -2281,7 +2286,7 @@ export async function prepareRefund(
         .filter((source) => isSetAside(source.payment.metadata))
         .reduce((sum, source) => sum + source.refundableMinor, 0));
     const isFullRefund = refundClosesOrder(order, ownRefundMinor);
-    const named = refundOfNamedUnits(namedLines, refundAmount, ownHeldMinor);
+    const named = refundOfNamedUnits(namedLines, refundAmount, ownHeldMinor, order.currencyCode);
     let notForgivenMinor = notForgivenOf({
         amountMinor: ownRefundMinor,
         balanceDueMinor: order.balanceDueMinor,

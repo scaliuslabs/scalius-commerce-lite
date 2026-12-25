@@ -2,8 +2,8 @@
 // database in several dependent waves, each a full round trip from a far data center.
 //
 // D1 names only the Cloudflare data center it is served from, so this table names the cloud region
-// in or next to that city. A database anywhere else, and PostgreSQL behind Hyperdrive, leave the
-// choice to Cloudflare: the committed config's `"placement": { "mode": "smart" }`.
+// in or next to that city. A database anywhere else, and a PostgreSQL host that names no region, leave
+// the choice to Cloudflare: the committed config's `"placement": { "mode": "smart" }`.
 const REGION_OF_COLO = {
   SJC: "aws:us-west-1", LAX: "gcp:us-west2", PDX: "aws:us-west-2", SEA: "aws:us-west-2",
   IAD: "aws:us-east-1", EWR: "aws:us-east-1", ORD: "aws:us-east-2", DFW: "gcp:us-south1",
@@ -35,8 +35,9 @@ export function apiRegion({ flag = null, provider, targetHost = null, readD1 }) 
     const colo = d1Colo(readD1());
     return { region: REGION_OF_COLO[colo] ?? null, from: `the D1 database is served from ${colo}` };
   }
-  // A Turso host names its region: <database>-<organisation>.aws-eu-west-1.turso.io.
-  const aws = provider === "turso" ? /\.aws-([a-z0-9-]+)\.turso\.io$/i.exec(targetHost ?? "")?.[1] : undefined;
+  // A Turso and a Neon host name their region: <database>-<organisation>.aws-eu-west-1.turso.io, <endpoint>.eu-west-2.aws.neon.tech.
+  const named = { turso: /\.aws-([a-z0-9-]+)\.turso\.io$/i, postgres: /\.([a-z0-9-]+)\.aws\.neon\.tech$/i }[provider];
+  const aws = named?.exec(targetHost ?? "")?.[1];
   return { region: aws ? `aws:${aws.toLowerCase()}` : null, from: `the ${provider} database's host` };
 }
 

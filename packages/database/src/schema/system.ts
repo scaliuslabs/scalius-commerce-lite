@@ -318,8 +318,12 @@ export const analytics = sqliteTable("analytics", {
         .notNull()
         .default(UNIX_NOW),
     deletedAt: integer("deleted_at", { mode: "timestamp" }),
+    // Custom code only: what the merchant says it is for (`SCRIPT_CONSENT_TYPES`
+    // in @scalius/shared/tracking-consent). Null waits as marketing.
+    consentType: text("consent_type", { enum: ["necessary", "analytics", "marketing"] }),
 }, (table) => [
     index("analytics_type_idx").on(table.type),
+    check("analytics_consent_type_check", sql.raw(`"consent_type" IS NULL OR "consent_type" IN ('necessary', 'analytics', 'marketing')`)),
     index("analytics_deleted_updated_idx").on(table.deletedAt, table.updatedAt),
     check("analytics_revision_positive", sql.raw(`"revision" >= 1`)),
 ]);

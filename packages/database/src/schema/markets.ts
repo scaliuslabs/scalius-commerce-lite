@@ -144,9 +144,10 @@ export const marketCountries = sqliteTable("market_countries", {
 ]);
 
 /**
- * Where a market is sold on the web: one row per URL. A `subfolder` value is
- * the first path segment (`en-in`) or `''` for the root, which only the
- * backup market holds. `locale` is the page language (BCP 47 language).
+ * Where a market is sold on the web: one row per URL, one URL per language a
+ * market's buyers can read (`/nl-be`, `/fr-be`). A `subfolder` value is the
+ * first path segment (`en-in`) or `''` for the root, which only the backup
+ * market holds. `locale` is the page language (BCP 47 language).
  */
 export const marketPresences = sqliteTable("market_presences", {
     id: text("id").primaryKey(),
@@ -156,6 +157,8 @@ export const marketPresences = sqliteTable("market_presences", {
     kind: text("kind", { enum: MARKET_PRESENCE_KINDS }).notNull().default("subfolder"),
     value: text("value").notNull(),
     locale: text("locale").notNull(),
+    /** The merchant's order of a market's languages, the one shown first at 0 (migration 0277). */
+    position: integer("position").notNull().default(0),
     createdAt: integer("created_at", { mode: "timestamp" })
         .notNull()
         .default(UNIX_NOW),

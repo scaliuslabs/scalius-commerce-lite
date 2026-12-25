@@ -32,14 +32,13 @@ import {
   PURCHASE_ORDER_STATUSES,
   type PurchaseOrderStatus,
 } from "@scalius/database/schema";
-import { fromMinor } from "@scalius/shared/money";
+import { fromMinor, MAX_MINOR_AMOUNT } from "@scalius/shared/money";
 import { allocateProportionalMinor } from "@scalius/shared/money-allocation";
 import { getDecimalPlaces } from "@scalius/shared/currency";
 import { AppError, NotFoundError, ValidationError } from "@scalius/core/errors";
 import { commandRefusal, commandSources } from "@scalius/shared/record-commands";
 import { purchaseOrderActions, type PurchaseOrderActions, type PurchaseOrderCommand } from "@scalius/shared/record-lifecycles";
 import { digitalStockError, isDigitalKind, variantOptionLabelSql } from "../products";
-import { type StoreCurrency } from "../settings";
 import { readStoreCurrency } from "../markets";
 import { inventoryOperationKeySchema } from "./inventory.validation";
 import { blankToNull, dateOnlySchema, optionalTextSchema, parseInventoryInput } from "./validation";
@@ -48,7 +47,7 @@ import { assertActiveSupplier } from "./suppliers";
 import { PURCHASE_ORDER_LIFECYCLE, PURCHASE_ORDER_MACHINE, PURCHASE_ORDER_OPEN_SQL, PURCHASE_ORDER_OPEN_STATUSES } from "./purchasing-state";
 import { addedQuantitySql, commandActorName, commandActorType, commandActorUserIdSql, executeStockCommand, idsFromJsonSql, readStockCommandSkus, type CommandActorType, type StockCommandEdge } from "./stock-commands";
 import { documentNumberFromQuery } from "./document-number-query";
-import { unitCostAmountSchema, unitCostToMinor } from "./unit-costs";
+import { UNIT_COST_MAX } from "./unit-costs";
 import { spreadsheetSafeCsvCell } from "@scalius/shared/spreadsheet-csv";
 
 export const PURCHASE_ORDER_MAX_LINES = 100;
@@ -71,13 +70,16 @@ const NUMBER_START = 1000;
 // Inputs
 // ─────────────────────────────────────────
 
+/** An amount of the purchase, in minor units of its currency; `assertCosts` bounds it by that currency. */
+const costMinorSchema = z.number().int().min(0).max(MAX_MINOR_AMOUNT);
 
+/** The largest cost kept, in minor units of a currency with `places` decimals. */
+export const unitCostLimitMinor = (places: number) => Math.min(MAX_MINOR_AMOUNT, UNIT_COST_MAX * 10 ** places);
 
 export const purchaseOrderLineInputSchema = z.object({
   variantId: z.string().trim().min(1).max(100),
   quantity: z.number().int().min(1).max(1_000_000),
-  /** Cost per unit in major units of the store currency. */
-  unitCost: unitCostAmountSchema,
+  unitCostMinor: costMinorSchema,
 });
 
 const headerShape = {
@@ -87,9 +89,9 @@ const headerShape = {
   expectedOn: dateOnlySchema.nullable().optional(),
   reference: optionalTextSchema(100),
   notes: optionalTextSchema(2000),
-  shipping: unitCostAmountSchema.optional(),
-  otherCosts: unitCostAmountSchema.optional(),
-  tax: unitCostAmountSchema.optional(),
+  shippingMinor: costMinorSchema.optional(),
+  otherCostsMinor: costMinorSchema.optional(),
+  taxMinor: costMinorSchema.optional(),
 };
 
 export const createPurchaseOrderSchema = z.object({
@@ -142,12 +144,13 @@ export interface PurchaseOrderSummary {
   destination: { id: string; name: string };
   expectedOn: string | null;
   reference: string | null;
-  currencyCode: string;
-  lineCount: number;
+  currency: string;
   quantity: number;
   receivedQuantity: number;
-  subtotal: number;
-  total: number;
+  /** Every line's quantity at its unit cost. */
+  subtotalMinor: number;
+  /** The subtotal with shipping, other costs and tax. */
+  totalMinor: number;
   revision: number;
   orderedAt: Date | null;
   receivedAt: Date | null;
@@ -168,14 +171,11 @@ export interface PurchaseOrderLineView {
   optionLabel: string | null;
   /** The SKU was removed from its product (it cannot be received until restored). */
   retired: boolean;
-  position: number;
   quantity: number;
   receivedQuantity: number;
-  openQuantity: number;
-  unitCost: number;
-  lineTotal: number;
+  unitCostMinor: number;
   /** The SKU's unit cost now (null when it has none). */
-  currentCost: number | null;
+  currentCostMinor: number | null;
 }
 
 export interface PurchaseOrderReceiptView {
@@ -189,20 +189,22 @@ export interface PurchaseOrderReceiptView {
     variantId: string;
     sku: string;
     quantity: number;
-    unitCost: number;
-    costBefore: number | null;
-    costAfter: number | null;
+    unitCostMinor: number;
+    costBeforeMinor: number | null;
+    costAfterMinor: number | null;
     costUpdated: boolean;
   }>;
 }
 
 export interface PurchaseOrderDetail extends PurchaseOrderSummary {
+  supplierId: string | null;
   supplier: { id: string; name: string; status: string; phone: string | null; email: string | null; contactName: string | null } | null;
+  destinationLocationId: string;
   destination: { id: string; name: string; code: string; status: string };
   notes: string | null;
-  shipping: number;
-  otherCosts: number;
-  tax: number;
+  shippingMinor: number;
+  otherCostsMinor: number;
+  taxMinor: number;
   createdBy: string | null;
   lines: PurchaseOrderLineView[];
   receipts: PurchaseOrderReceiptView[];
@@ -265,7 +267,6 @@ type HeaderRow = {
 };
 
 function summaryFrom(row: HeaderRow): PurchaseOrderSummary {
-  const decimals = getDecimalPlaces(row.currencyCode);
   const subtotalMinor = Number(row.subtotalMinor);
   return {
     id: row.id,
@@ -276,12 +277,11 @@ function summaryFrom(row: HeaderRow): PurchaseOrderSummary {
     destination: { id: row.destinationId, name: row.destinationName ?? "" },
     expectedOn: row.expectedOn,
     reference: row.reference,
-    currencyCode: row.currencyCode,
-    lineCount: Number(row.lineCount),
+    currency: row.currencyCode,
     quantity: Number(row.quantity),
     receivedQuantity: Number(row.receivedQuantity),
-    subtotal: fromMinor(subtotalMinor, decimals),
-    total: fromMinor(subtotalMinor + row.shippingMinor + row.otherCostsMinor + row.taxMinor, decimals),
+    subtotalMinor,
+    totalMinor: subtotalMinor + row.shippingMinor + row.otherCostsMinor + row.taxMinor,
     revision: row.revision,
     orderedAt: row.orderedAt,
     receivedAt: row.receivedAt,
@@ -343,29 +343,23 @@ export async function listPurchaseOrders(db: Database, query: ListPurchaseOrders
 }
 
 export async function getPurchaseOrder(db: Database, id: string): Promise<PurchaseOrderDetail> {
-  const header = await db.select({
-    ...headerFields,
-    notes: purchaseOrders.notes,
-    createdBy: purchaseOrders.createdBy,
-    supplierPhone: sql<string | null>`${suppliers.phone}`.as("po_supplier_phone"),
-    supplierEmail: sql<string | null>`${suppliers.email}`.as("po_supplier_email"),
-    supplierContact: sql<string | null>`${suppliers.contactName}`.as("po_supplier_contact"),
-    destinationCode: sql<string | null>`${inventoryLocations.code}`.as("po_destination_code"),
-  })
-    .from(purchaseOrders)
-    .leftJoin(suppliers, eq(suppliers.id, purchaseOrders.supplierId))
-    .leftJoin(inventoryLocations, eq(inventoryLocations.id, purchaseOrders.destinationLocationId))
-    .where(eq(purchaseOrders.id, id))
-    .get();
-  if (!header) throw new NotFoundError("Purchase order not found");
-  const decimals = getDecimalPlaces(header.currencyCode);
-  const money = (minor: number) => fromMinor(minor, decimals);
-
-  const [lineRows, receiptRows] = await db.batch([
+  const [headers, lineRows, receiptRows] = await db.batch([
+    db.select({
+      ...headerFields,
+      notes: purchaseOrders.notes,
+      createdBy: purchaseOrders.createdBy,
+      supplierPhone: sql<string | null>`${suppliers.phone}`.as("po_supplier_phone"),
+      supplierEmail: sql<string | null>`${suppliers.email}`.as("po_supplier_email"),
+      supplierContact: sql<string | null>`${suppliers.contactName}`.as("po_supplier_contact"),
+      destinationCode: sql<string | null>`${inventoryLocations.code}`.as("po_destination_code"),
+    })
+      .from(purchaseOrders)
+      .leftJoin(suppliers, eq(suppliers.id, purchaseOrders.supplierId))
+      .leftJoin(inventoryLocations, eq(inventoryLocations.id, purchaseOrders.destinationLocationId))
+      .where(eq(purchaseOrders.id, id)),
     db.select({
       id: purchaseOrderLines.id,
       variantId: purchaseOrderLines.variantId,
-      position: purchaseOrderLines.position,
       quantity: purchaseOrderLines.quantity,
       receivedQuantity: purchaseOrderLines.receivedQuantity,
       unitCostMinor: purchaseOrderLines.unitCostMinor,
@@ -373,7 +367,7 @@ export async function getPurchaseOrder(db: Database, id: string): Promise<Purcha
       productName: products.name,
       sku: productVariants.sku,
       barcode: productVariants.barcode,
-      costMinor: productVariants.costMinor,
+      currentCostMinor: productVariants.costMinor,
       deletedAt: productVariants.deletedAt,
       optionLabel: variantOptionLabelSql(productVariants.id),
     })
@@ -404,6 +398,8 @@ export async function getPurchaseOrder(db: Database, id: string): Promise<Purcha
       .where(eq(purchaseOrderReceiptLines.purchaseOrderId, id))
       .orderBy(asc(inventoryCommands.subjectRevision), asc(purchaseOrderLines.position), asc(purchaseOrderReceiptLines.id)),
   ]);
+  const header = headers[0];
+  if (!header) throw new NotFoundError("Purchase order not found");
 
   const receipts: PurchaseOrderReceiptView[] = [];
   for (const row of receiptRows) {
@@ -423,16 +419,16 @@ export async function getPurchaseOrder(db: Database, id: string): Promise<Purcha
       variantId: row.variantId,
       sku: row.sku,
       quantity: row.quantity,
-      unitCost: money(row.unitCostMinor),
-      costBefore: row.costBeforeMinor === null ? null : money(row.costBeforeMinor),
-      costAfter: row.costAfterMinor === null ? null : money(row.costAfterMinor),
+      unitCostMinor: row.unitCostMinor,
+      costBeforeMinor: row.costBeforeMinor,
+      costAfterMinor: row.costAfterMinor,
       costUpdated: Boolean(row.costUpdated),
     });
   }
 
-  const summary = summaryFrom(header as HeaderRow);
   return {
-    ...summary,
+    ...summaryFrom(header as HeaderRow),
+    supplierId: header.supplierId,
     supplier: header.supplierId
       ? {
         id: header.supplierId,
@@ -443,6 +439,7 @@ export async function getPurchaseOrder(db: Database, id: string): Promise<Purcha
         contactName: header.supplierContact ?? null,
       }
       : null,
+    destinationLocationId: header.destinationId,
     destination: {
       id: header.destinationId,
       name: header.destinationName ?? "",
@@ -450,27 +447,11 @@ export async function getPurchaseOrder(db: Database, id: string): Promise<Purcha
       status: header.destinationStatus ?? "active",
     },
     notes: header.notes,
-    shipping: money(header.shippingMinor),
-    otherCosts: money(header.otherCostsMinor),
-    tax: money(header.taxMinor),
+    shippingMinor: header.shippingMinor,
+    otherCostsMinor: header.otherCostsMinor,
+    taxMinor: header.taxMinor,
     createdBy: header.createdBy,
-    lines: lineRows.map((row) => ({
-      id: row.id,
-      variantId: row.variantId,
-      productId: row.productId,
-      productName: row.productName ?? null,
-      sku: row.sku,
-      barcode: row.barcode,
-      optionLabel: row.optionLabel,
-      retired: row.deletedAt !== null,
-      position: row.position,
-      quantity: row.quantity,
-      receivedQuantity: row.receivedQuantity,
-      openQuantity: row.quantity - row.receivedQuantity,
-      unitCost: money(row.unitCostMinor),
-      lineTotal: money(row.quantity * row.unitCostMinor),
-      currentCost: row.costMinor === null ? null : money(row.costMinor),
-    })),
+    lines: lineRows.map(({ deletedAt, ...line }) => ({ ...line, retired: deletedAt !== null })),
     receipts,
   };
 }
@@ -479,15 +460,23 @@ export async function getPurchaseOrder(db: Database, id: string): Promise<Purcha
 // Writes
 // ─────────────────────────────────────────
 
-type PlannedLine = { variantId: string; quantity: number; unitCostMinor: number };
+type PlannedLine = z.output<typeof purchaseOrderLineInputSchema>;
+
+/** Refuses a cost above what is kept for the purchase order's currency, naming the field. */
+function assertCosts(input: { shippingMinor?: number; otherCostsMinor?: number; taxMinor?: number; lines?: readonly PlannedLine[] }, currencyCode: string): void {
+  const limit = unitCostLimitMinor(getDecimalPlaces(currencyCode));
+  const paths = [
+    ...(["shippingMinor", "otherCostsMinor", "taxMinor"] as const).filter((field) => (input[field] ?? 0) > limit).map((field) => [field]),
+    ...(input.lines ?? []).flatMap((line, index) => line.unitCostMinor > limit ? [["lines", index, "unitCostMinor"]] : []),
+  ];
+  if (paths.length === 0) return;
+  throw new ValidationError(`A cost is over the most the store keeps (${limit} minor units of ${currencyCode}).`, {
+    issues: paths.map((path) => ({ path, code: "too_big", maximum: limit, message: `At most ${limit} minor units of ${currencyCode}.` })),
+  });
+}
 
 /** Validates draft lines: live physical SKUs, each once, at most 100. */
-async function planLines(
-  db: Database,
-  lines: ReadonlyArray<z.output<typeof purchaseOrderLineInputSchema>>,
-  /** Costs are not prices: only the exponent matters. */
-  currency: Pick<StoreCurrency, "code" | "decimalPlaces">,
-): Promise<PlannedLine[]> {
+async function assertLines(db: Database, lines: readonly PlannedLine[]): Promise<void> {
   if (lines.length > PURCHASE_ORDER_MAX_LINES) {
     throw new ValidationError(`A purchase order holds at most ${PURCHASE_ORDER_MAX_LINES} SKUs.`);
   }
@@ -495,7 +484,7 @@ async function planLines(
     throw new ValidationError("Each SKU appears once on a purchase order; change its quantity instead.");
   }
   const skus = await readStockCommandSkus(db, lines.map((line) => line.variantId));
-  return lines.map((line, index) => {
+  for (const [index, line] of lines.entries()) {
     const sku = skus.get(line.variantId);
     if (!sku || sku.deletedAt) throw new ValidationError("A SKU on this purchase order no longer exists.");
     // A digital SKU's stock is its licence keys: it is never bought into stock.
@@ -505,8 +494,7 @@ async function planLines(
     if (sku.fulfillmentKind !== "physical") {
       throw new ValidationError(`SKU ${sku.sku} is not a physical item, so it is not bought into stock.`);
     }
-    return { variantId: line.variantId, quantity: line.quantity, unitCostMinor: unitCostToMinor(line.unitCost, currency) };
-  });
+  }
 }
 
 function lineInserts(db: Database, purchaseOrderId: string, lines: readonly PlannedLine[]): BatchItem<"sqlite">[] {
@@ -548,8 +536,8 @@ function activeSupplierGuard(db: Database, id: string): BatchItem<"sqlite"> {
   )`, SUPPLIER_ARCHIVED);
 }
 
-async function readHeader(db: Database, id: string) {
-  const row = await db.select({
+function headerSelect(db: Database, id: string) {
+  return db.select({
     id: purchaseOrders.id,
     number: purchaseOrders.number,
     status: purchaseOrders.status,
@@ -559,10 +547,15 @@ async function readHeader(db: Database, id: string) {
     currencyCode: purchaseOrders.currencyCode,
     shippingMinor: purchaseOrders.shippingMinor,
     otherCostsMinor: purchaseOrders.otherCostsMinor,
-  }).from(purchaseOrders).where(eq(purchaseOrders.id, id)).get();
+  }).from(purchaseOrders).where(eq(purchaseOrders.id, id));
+}
+
+function found<T>([row]: readonly T[]): T {
   if (!row) throw new NotFoundError("Purchase order not found");
   return row;
 }
+
+const readHeader = async (db: Database, id: string) => found(await headerSelect(db, id).all());
 
 const STATUS_WORDS: Record<PurchaseOrderStatus, string> = {
   draft: "a draft",
@@ -616,7 +609,9 @@ export async function createPurchaseOrder(
   const currency = await readStoreCurrency(db);
   const destination = await resolveActiveInventoryLocation(db, data.destinationLocationId);
   if (data.supplierId) await assertActiveSupplier(db, data.supplierId);
-  const lines = await planLines(db, data.lines ?? [], currency);
+  assertCosts(data, currency.code);
+  const lines = data.lines ?? [];
+  await assertLines(db, lines);
   const id = `po_${nanoid(16)}`;
   for (let attempt = 0; ; attempt += 1) {
     try {
@@ -631,9 +626,9 @@ export async function createPurchaseOrder(
           reference: blankToNull(data.reference),
           notes: blankToNull(data.notes),
           currencyCode: currency.code,
-          shippingMinor: unitCostToMinor(data.shipping ?? 0, currency),
-          otherCostsMinor: unitCostToMinor(data.otherCosts ?? 0, currency),
-          taxMinor: unitCostToMinor(data.tax ?? 0, currency),
+          shippingMinor: data.shippingMinor ?? 0,
+          otherCostsMinor: data.otherCostsMinor ?? 0,
+          taxMinor: data.taxMinor ?? 0,
           revision: 1,
           createdBy: actorId ?? null,
           createdAt: sql`unixepoch()`,
@@ -670,12 +665,12 @@ export async function updatePurchaseOrder(
   if (!isDraft && data.destinationLocationId !== undefined && data.destinationLocationId !== header.destinationLocationId) {
     throw orderState("An ordered purchase order's destination can't change.");
   }
-  const currency = { code: header.currencyCode, decimalPlaces: getDecimalPlaces(header.currencyCode) };
+  assertCosts(data, header.currencyCode);
   const destination = data.destinationLocationId !== undefined && data.destinationLocationId !== header.destinationLocationId
     ? await resolveActiveInventoryLocation(db, data.destinationLocationId)
     : null;
   if (data.supplierId && data.supplierId !== header.supplierId) await assertActiveSupplier(db, data.supplierId);
-  const lines = data.lines !== undefined ? await planLines(db, data.lines, currency) : null;
+  if (data.lines) await assertLines(db, data.lines);
 
   await runGuarded(db, [
     subjectGuard(db, id, data.expectedRevision, isDraft ? ["draft"] : PURCHASE_ORDER_OPEN_STATUSES),
@@ -685,14 +680,14 @@ export async function updatePurchaseOrder(
       ...(data.expectedOn !== undefined ? { expectedOn: data.expectedOn } : {}),
       ...(data.reference !== undefined ? { reference: blankToNull(data.reference) } : {}),
       ...(data.notes !== undefined ? { notes: blankToNull(data.notes) } : {}),
-      ...(data.shipping !== undefined ? { shippingMinor: unitCostToMinor(data.shipping, currency) } : {}),
-      ...(data.otherCosts !== undefined ? { otherCostsMinor: unitCostToMinor(data.otherCosts, currency) } : {}),
-      ...(data.tax !== undefined ? { taxMinor: unitCostToMinor(data.tax, currency) } : {}),
+      ...(data.shippingMinor !== undefined ? { shippingMinor: data.shippingMinor } : {}),
+      ...(data.otherCostsMinor !== undefined ? { otherCostsMinor: data.otherCostsMinor } : {}),
+      ...(data.taxMinor !== undefined ? { taxMinor: data.taxMinor } : {}),
       revision: sql`${purchaseOrders.revision} + 1`,
       updatedAt: sql`unixepoch()`,
     }).where(and(eq(purchaseOrders.id, id), eq(purchaseOrders.revision, data.expectedRevision))),
-    ...(lines
-      ? [db.delete(purchaseOrderLines).where(eq(purchaseOrderLines.purchaseOrderId, id)), ...lineInserts(db, id, lines)]
+    ...(data.lines
+      ? [db.delete(purchaseOrderLines).where(eq(purchaseOrderLines.purchaseOrderId, id)), ...lineInserts(db, id, data.lines)]
       : []),
     activeSupplierGuard(db, id),
   ]);
@@ -758,8 +753,8 @@ export async function deletePurchaseOrder(db: Database, id: string, expectedRevi
 // Receiving
 // ─────────────────────────────────────────
 
-/** Stored with the operation key (minor units) and replayed on an exact retry. */
-interface StoredPurchaseOrderReceipt {
+/** What a receipt booked: stored with its operation key and replayed on an exact retry. */
+export interface PurchaseOrderReceiptResult {
   purchaseOrderId: string;
   number: number;
   status: PurchaseOrderStatus;
@@ -778,50 +773,6 @@ interface StoredPurchaseOrderReceipt {
     costAfterMinor: number | null;
     stockAfter: number;
   }>;
-}
-
-export interface PurchaseOrderReceiptResult {
-  purchaseOrderId: string;
-  displayNumber: string;
-  status: PurchaseOrderStatus;
-  revision: number;
-  locationId: string;
-  costUpdated: boolean;
-  lines: Array<{
-    lineId: string;
-    variantId: string;
-    sku: string;
-    quantity: number;
-    movementId: string;
-    unitCost: number;
-    costBefore: number | null;
-    costAfter: number | null;
-    stockAfter: number;
-  }>;
-}
-
-function presentReceipt(stored: StoredPurchaseOrderReceipt): PurchaseOrderReceiptResult {
-  const decimals = getDecimalPlaces(stored.currencyCode);
-  const money = (minor: number | null) => (minor === null ? null : fromMinor(minor, decimals));
-  return {
-    purchaseOrderId: stored.purchaseOrderId,
-    displayNumber: formatPurchaseOrderNumber(stored.number),
-    status: stored.status,
-    revision: stored.revision,
-    locationId: stored.locationId,
-    costUpdated: stored.costUpdated,
-    lines: stored.lines.map((line) => ({
-      lineId: line.lineId,
-      variantId: line.variantId,
-      sku: line.sku,
-      quantity: line.quantity,
-      movementId: line.movementId,
-      unitCost: fromMinor(line.unitCostMinor, decimals),
-      costBefore: money(line.costBeforeMinor),
-      costAfter: money(line.costAfterMinor),
-      stockAfter: line.stockAfter,
-    })),
-  };
 }
 
 /**
@@ -867,26 +818,29 @@ export async function receivePurchaseOrder(
     lines: [...data.lines].sort((left, right) => left.lineId.localeCompare(right.lineId)),
     updateCost: data.updateCost,
   };
-  const stored = await executeStockCommand<StoredPurchaseOrderReceipt>(db, {
+  return executeStockCommand<PurchaseOrderReceiptResult>(db, {
     operationKey: data.operationKey,
     commandType: "purchase_order_receive",
     subjectId: id,
     request,
     createdBy: actorId ?? null,
     plan: async () => {
-      const header = await readHeader(db, id);
+      const [headers, lines] = await db.batch([
+        headerSelect(db, id),
+        db.select({
+          id: purchaseOrderLines.id,
+          variantId: purchaseOrderLines.variantId,
+          quantity: purchaseOrderLines.quantity,
+          receivedQuantity: purchaseOrderLines.receivedQuantity,
+          unitCostMinor: purchaseOrderLines.unitCostMinor,
+        }).from(purchaseOrderLines).where(eq(purchaseOrderLines.purchaseOrderId, id))
+          // A fixed order: every receipt splits the charges the same way.
+          .orderBy(asc(purchaseOrderLines.position), asc(purchaseOrderLines.id)),
+      ]);
+      const header = found(headers);
       assertCommand(header, "receive", "received");
-      if (data.expectedRevision !== undefined && header.revision !== data.expectedRevision) throw staleOrder();
+      if (data.expectedRevision !== undefined) assertRevision(header, data.expectedRevision);
       const location = await resolveActiveInventoryLocation(db, header.destinationLocationId);
-      const lines = await db.select({
-        id: purchaseOrderLines.id,
-        variantId: purchaseOrderLines.variantId,
-        quantity: purchaseOrderLines.quantity,
-        receivedQuantity: purchaseOrderLines.receivedQuantity,
-        unitCostMinor: purchaseOrderLines.unitCostMinor,
-      }).from(purchaseOrderLines).where(eq(purchaseOrderLines.purchaseOrderId, id))
-        // A fixed order: every receipt splits the charges the same way.
-        .orderBy(asc(purchaseOrderLines.position), asc(purchaseOrderLines.id)).all();
       const byId = new Map(lines.map((line) => [line.id, line]));
       const label = formatPurchaseOrderNumber(header.number);
       const planned = data.lines.map((requested) => {
@@ -958,7 +912,7 @@ export async function receivePurchaseOrder(
             updatedAt: sql`unixepoch()`,
           }).where(and(eq(purchaseOrders.id, id), eq(purchaseOrders.revision, header.revision), inArray(purchaseOrders.status, [...move.from]))) as unknown as BatchItem<"sqlite">,
         ],
-        result: (edges: readonly StockCommandEdge[]): StoredPurchaseOrderReceipt => ({
+        result: (edges: readonly StockCommandEdge[]): PurchaseOrderReceiptResult => ({
           purchaseOrderId: id,
           number: header.number,
           status,
@@ -984,7 +938,6 @@ export async function receivePurchaseOrder(
       };
     },
   });
-  return presentReceipt(stored);
 }
 
 // ─────────────────────────────────────────
@@ -994,6 +947,7 @@ export async function receivePurchaseOrder(
 /** One purchase order as CSV: a header block, then one row per line (formula-safe). */
 export async function buildPurchaseOrderCsv(db: Database, id: string) {
   const order = await getPurchaseOrder(db, id);
+  const money = (minor: number) => fromMinor(minor, getDecimalPlaces(order.currency));
   const rows: unknown[][] = [
     ["Purchase order", order.displayNumber],
     ["Status", order.status],
@@ -1001,19 +955,19 @@ export async function buildPurchaseOrderCsv(db: Database, id: string) {
     ["Destination", order.destination.name],
     ["Expected", order.expectedOn ?? ""],
     ["Reference", order.reference ?? ""],
-    ["Currency", order.currencyCode],
+    ["Currency", order.currency],
     [],
     ["SKU", "Product", "Variant", "Barcode", "Quantity", "Received", "Open", "Unit cost", "Line total"],
     ...order.lines.map((line) => [
       line.sku, line.productName, line.optionLabel, line.barcode, line.quantity,
-      line.receivedQuantity, line.openQuantity, line.unitCost, line.lineTotal,
+      line.receivedQuantity, line.quantity - line.receivedQuantity, money(line.unitCostMinor), money(line.quantity * line.unitCostMinor),
     ]),
     [],
-    ["Subtotal", order.subtotal],
-    ["Shipping", order.shipping],
-    ["Other costs", order.otherCosts],
-    ["Tax", order.tax],
-    ["Total", order.total],
+    ["Subtotal", money(order.subtotalMinor)],
+    ["Shipping", money(order.shippingMinor)],
+    ["Other costs", money(order.otherCostsMinor)],
+    ["Tax", money(order.taxMinor)],
+    ["Total", money(order.totalMinor)],
   ];
   const body = `\uFEFF${rows.map((row) => row.map(spreadsheetSafeCsvCell).join(",")).join("\n")}\n`;
   return {

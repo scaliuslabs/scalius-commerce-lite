@@ -103,13 +103,13 @@ const split = layout === "split" ? hero.desktop.slice(0, 2) : [];
     {split.length > 0 && (
       <div class:list={["hidden md:grid", split.length > 1 ? "grid-cols-2" : "grid-cols-1"]}>
         {split.map((slide, index) => (
-          <HeroPicture slide={slide} viewport="desktop" layout="split" look={look} index={index} priority={priority} frameClass="hero-split-frame" />
+          <HeroPicture slide={slide} viewport="desktop" layout="split" look={look} edge={split.length === 1 ? "page" : index === 0 ? "start" : "end"} index={index} priority={priority} frameClass="hero-split-frame" />
         ))}
       </div>
     )}
     <div class="md:hidden">
       {hero.mobile.slice(0, 2).map((slide, index) => (
-        <HeroPicture slide={slide} viewport="mobile" layout="split" look={look} index={index} priority={phonePriority} frameClass="hero-split-frame" />
+        <HeroPicture slide={slide} viewport="mobile" layout="split" look={look} edge="page" index={index} priority={phonePriority} frameClass="hero-split-frame" />
       ))}
     </div>
   </div>

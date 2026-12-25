@@ -16,8 +16,8 @@
 // dark colours and switch only while it shows dark colours: otherwise they
 // stay the merchant's, as an apply keeps them), each block it names, its unit
 // skins, its private pages and its homepage sections. A part THEIRS no
-// longer names (a block, the tokens, the private pages) is left as the store
-// has it, as applying THEIRS would leave it.
+// longer names (a block, the tokens, the private pages, a value the merchant
+// gave an app's part) is left as the store has it: it has no opinion there.
 //
 // Identity. Homepage sections by id (a list the merchant reordered keeps the
 // merchant's order); a unit skin by unit; a block by slot; a private page's
@@ -32,10 +32,10 @@
 // (handles resolved against the store, card fields it lacks left out) and runs
 // the save check on the merged document like any save.
 
-import type { StorefrontAppTemplateTheme } from "./app-templates";
 import type { StorefrontThemeDocument } from "./document";
 import { storefrontCanonicalJson, storefrontFingerprint } from "./fingerprint";
 import type { StorefrontSection } from "./sections";
+import { withStorefrontPartTranslations, type StorefrontAppTemplateTheme } from "./app-templates";
 import { storefrontDarkColorsAreMade, storefrontDarkPalette, storefrontThemeShowsDarkColors } from "./tokens";
 
 /** Where an item sits: the template part it belongs to. */
@@ -128,6 +128,8 @@ function walk(path: string[], base: Base, theirs: unknown, mine: unknown, items:
     return;
   }
   if (!known && theirs === undefined) return;
+  // THEIRS no longer states a value of an app's part: the merchant's own stays, and there is nothing to ask.
+  if (theirs === undefined && path.includes("values") && !same(mine, base)) return;
   items.push({
     id: itemId(path),
     kind: known && same(mine, base) ? "improvement" : "conflict",
@@ -358,7 +360,9 @@ function finish(input: StorefrontTemplateUpdateInput, document: StorefrontThemeD
   if (Object.keys(skins).length === 0) delete (apps as Json).skins;
   if (Object.keys(record).length > 0) apps.templateSkins = record;
   else delete (apps as Json).templateSkins;
-  return { ...document, apps };
+  // The update's words in the store's other languages; the merchant's own translations stay.
+  const translations = withStorefrontPartTranslations(document.translations, theirs.translations);
+  return { ...document, apps, ...(translations ? { translations } : {}) };
 }
 
 /** The update's counts: improvements ready, and conflicts that need the merchant's choice. */

@@ -2,7 +2,7 @@ import { defineMessages } from "./index";
 
 /**
  * The parts of a theme an app draws, in plain words: the warning before an
- * app is turned off or removed, and why publishing a theme was refused.
+ * app is turned off or removed, and the parts the store does not show.
  */
 export const themeAppPartsMessages = defineMessages({
   en: {
@@ -29,30 +29,28 @@ export const themeAppPartsMessages = defineMessages({
     partsMore: "And {count, plural, one {# more part} other {# more parts}}",
 
     fallbackTitle: "Your live theme uses {name}",
-    fallbackDeactivate: "While {name} is off, these parts show your store's own design instead:",
-    fallbackUninstall: "Once {name} is removed, these parts show your store's own design instead:",
+    fallbackDeactivate: "While {name} is off, shoppers see your store's own design here, and no section of {name}:",
+    fallbackUninstall: "Once {name} is removed, shoppers see your store's own design here, and no section of {name}:",
 
-    unavailableTitle: "This theme uses apps that are not ready",
-    unavailableHelp: "Shoppers would see your store's own design in their place. Fix each app, then publish again.",
-    unavailableInactive: "{name} is not active. Activate it from its page, or remove its parts from the theme:",
-    unavailableMissing: "{name} is not installed. Add it from Apps, or remove its parts from the theme:",
-    unavailableNotDeclared: "{name} no longer offers these parts. Remove them from the theme:",
-    unavailableMore: "And {count, plural, one {# more part} other {# more parts}} not listed here.",
+    notShownTitle: "Some parts of this theme don't show on your store",
+    notShown_off: "{name} is turned off. Turn it on and these show again:",
+    notShown_missing: "{name} is not installed. Add it and these show again:",
+    notShown_gone: "These are no longer part of {name}. Their words are kept until you delete them:",
     openApp: "Open {name}",
     openApps: "Open Apps",
   },
   bn: {
     page_home: "হোম পেজ",
     page_landing: "ল্যান্ডিং পেজ /pages/{slug}",
-    template_product: "প্রোডাক্ট পেজ",
+    template_product: "পণ্য পেজ",
     template_collection: "কালেকশন পেজ",
     template_cart: "কার্ট পেজ",
     template_page: "কনটেন্ট পেজ",
     unit_header: "হেডার",
     unit_footer: "ফুটার",
-    unit_product_card: "প্রোডাক্ট কার্ড",
-    unit_product_main: "প্রোডাক্ট পেজ",
-    unit_listing_main: "প্রোডাক্ট তালিকা",
+    unit_product_card: "পণ্য কার্ড",
+    unit_product_main: "পণ্য পেজ",
+    unit_listing_main: "পণ্য তালিকা",
     unit_section: "একটি সেকশন",
     partSkin: "{unit} (স্কিন)",
     partSkinNamed: "{unit} (স্কিন '{name}')",
@@ -60,20 +58,18 @@ export const themeAppPartsMessages = defineMessages({
     partSectionNamed: "{page}: সেকশন {position} '{name}'",
     partSectionSkin: "{page}: সেকশন {position} (স্কিন)",
     partSectionSkinNamed: "{page}: সেকশন {position} (স্কিন '{name}')",
-    partProductBlock: "প্রোডাক্ট পেজের অ্যাপ কম্পোনেন্ট",
-    partProductBlockNamed: "প্রোডাক্ট পেজের অ্যাপ কম্পোনেন্ট '{name}'",
+    partProductBlock: "পণ্য পেজের অ্যাপ কম্পোনেন্ট",
+    partProductBlockNamed: "পণ্য পেজের অ্যাপ কম্পোনেন্ট '{name}'",
     partsMore: "আরও {count}টি অংশ",
 
     fallbackTitle: "আপনার লাইভ থিম {name} ব্যবহার করে",
-    fallbackDeactivate: "{name} বন্ধ থাকলে এই অংশগুলোতে আপনার স্টোরের নিজের ডিজাইন দেখাবে:",
-    fallbackUninstall: "{name} সরিয়ে দিলে এই অংশগুলোতে আপনার স্টোরের নিজের ডিজাইন দেখাবে:",
+    fallbackDeactivate: "{name} বন্ধ থাকলে এখানে আপনার স্টোরের নিজের ডিজাইন দেখাবে, আর {name}-এর সেকশনগুলো দেখা যাবে না:",
+    fallbackUninstall: "{name} সরিয়ে দিলে এখানে আপনার স্টোরের নিজের ডিজাইন দেখাবে, আর {name}-এর সেকশনগুলো দেখা যাবে না:",
 
-    unavailableTitle: "এই থিম এমন অ্যাপ ব্যবহার করে যা প্রস্তুত নয়",
-    unavailableHelp: "ক্রেতারা ওই জায়গায় আপনার স্টোরের নিজের ডিজাইন দেখবেন। প্রতিটি অ্যাপ ঠিক করুন, তারপর আবার প্রকাশ করুন।",
-    unavailableInactive: "{name} সক্রিয় নয়। এর পেজ থেকে চালু করুন, অথবা থিম থেকে এর অংশগুলো সরিয়ে দিন:",
-    unavailableMissing: "{name} ইনস্টল করা নেই। অ্যাপস থেকে যোগ করুন, অথবা থিম থেকে এর অংশগুলো সরিয়ে দিন:",
-    unavailableNotDeclared: "{name} এই অংশগুলো আর দেয় না। থিম থেকে এগুলো সরিয়ে দিন:",
-    unavailableMore: "আরও {count}টি অংশ এখানে দেখানো হয়নি।",
+    notShownTitle: "এই থিমের কিছু অংশ আপনার স্টোরে দেখা যায় না",
+    notShown_off: "{name} বন্ধ আছে। চালু করলে এগুলো আবার দেখা যাবে:",
+    notShown_missing: "{name} ইনস্টল করা নেই। যোগ করলে এগুলো আবার দেখা যাবে:",
+    notShown_gone: "এগুলো আর {name}-এর অংশ নয়। আপনি মুছে না দেওয়া পর্যন্ত এগুলোর লেখা রাখা থাকবে:",
     openApp: "{name} খুলুন",
     openApps: "অ্যাপস খুলুন",
   },

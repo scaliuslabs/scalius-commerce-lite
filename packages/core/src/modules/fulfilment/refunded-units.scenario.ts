@@ -106,7 +106,7 @@ export async function push(db: Database, shipmentId: string, status: CourierShip
 /** The whole of an order as its own rows say it. */
 export async function readOrder(db: Database, id: string) {
   const [order, lines, refunds, returns, stock] = await Promise.all([
-    db.select({ status: orders.status, badge: orders.fulfillmentStatus, stock: orders.inventoryAction, version: orders.version }).from(orders).where(eq(orders.id, id)).get(),
+    db.select({ status: orders.status, badge: orders.fulfillmentStatus, stock: orders.inventoryAction, version: orders.version, heldMinor: orders.paidAmountMinor }).from(orders).where(eq(orders.id, id)).get(),
     db.select({ id: orderItems.id, quantity: orderItems.quantity, sent: orderItems.fulfilledQuantity, left: unitsLeftSql() }).from(orderItems).where(eq(orderItems.orderId, id)).orderBy(orderItems.id),
     db.select({ item: orderRefundLines.orderItemId, units: orderRefundLines.quantity, back: orderRefundLines.backQuantity, state: orderRefunds.status, cheaper: orderRefunds.priceReduction }).from(orderRefundLines)
       .innerJoin(orderRefunds, eq(orderRefunds.id, orderRefundLines.refundId)).where(eq(orderRefundLines.orderId, id)),
@@ -114,6 +114,8 @@ export async function readOrder(db: Database, id: string) {
       .innerJoin(orderReturns, eq(orderReturns.id, orderReturnLines.returnId)).where(eq(orderReturnLines.orderId, id)),
     db.select({ id: productVariants.id, onHand: productVariants.stock, reserved: productVariants.reservedStock }).from(productVariants),
   ]);
+  // A price reduction took off the order only units that were back, until all the money is.
+  const off = (row: (typeof refunds)[number]) => row.cheaper && order!.heldMinor > 0 ? row.back : row.units;
   const sum = (rows: ReadonlyArray<{ item: string; units: number }>, item: string) => rows.reduce((total, row) => total + (row.item === item ? row.units : 0), 0);
   return {
     ...order!,
@@ -121,7 +123,7 @@ export async function readOrder(db: Database, id: string) {
       quantity: line.quantity,
       sent: line.sent,
       left: line.left,
-      refunded: sum(refunds.filter((row) => row.state !== "failed").map((row) => row.cheaper ? { ...row, units: row.back } : row), line.id),
+      refunded: Math.min(line.quantity, sum(refunds.filter((row) => row.state !== "failed").map((row) => ({ item: row.item, units: off(row) })), line.id)),
       back: sum(returns.filter((row) => row.state !== "cancelled" && row.state !== "rejected"), line.id),
     }])),
     shelf: Object.fromEntries(stock.map((row) => [row.id.slice(2), { onHand: row.onHand - SHELF, reserved: row.reserved }])),
@@ -241,7 +243,8 @@ export async function assertCancelRacesPickup(db: Database, open: (sql: string) 
 /**
  * The rule in words, kept apart from the code's own sums:
  *
- * - The buyer paid for the units ordered, less those a refund gave back what they cost.
+ * - The buyer paid for the units ordered, less those a refund gave back what they cost, and,
+ *   once all the money is back, less those a refund only made cheaper before.
  * - What they paid for and is neither with them nor with a courier is still to be
  *   sent, or owed in money. A parcel on its way back is with the courier until it is there.
  * - Money is owed for a unit they sent back, unless a refund was made for it: a
@@ -249,6 +252,8 @@ export async function assertCancelRacesPickup(db: Database, open: (sql: string) 
  * - A refund that gives less than its units cost pays first for those of them
  *   that are back; what it falls short there stays owed. The others it only
  *   makes cheaper, and nothing about what is sent changes.
+ * - A refund that names nothing keeps no unit in the store, and pays for what
+ *   came back or comes back later.
  */
 class Bought {
   /** Of the units sent back, those a refund was made for. */
@@ -259,6 +264,7 @@ class Bought {
   private cheaperNamed = 0;
   /** What refunds fell short of for units that were back. */
   private stillOwed = 0;
+  private allBack = false;
   constructor(private readonly ordered: number) {}
   owedUnits(line: { sent: number; back: number }): number {
     return Math.min(this.missing(line), Math.max(0, line.back - this.settled));
@@ -280,10 +286,11 @@ class Bought {
   cost(units: number): number {
     return units * PRICE - this.share(this.cheaper.reduce((sum, minor) => sum + minor, 0), units);
   }
-  refund(units: number, line: { sent: number; back: number }, minor = this.cost(units)): void {
+  /** `last`: it gives all the store still holds. */
+  refund(units: number, line: { sent: number; back: number }, minor = this.cost(units), last = false): void {
     const back = Math.min(units, this.owedUnits(line));
     const forBack = Math.min(minor, this.cost(back));
-    const off = minor < this.cost(units) ? back : units;
+    const off = minor < this.cost(units) && !last ? back : units;
     this.stillOwed += this.cost(back) - forBack;
     let taken = off * PRICE - this.cost(off);
     this.settled += back;
@@ -298,12 +305,16 @@ class Bought {
       this.cheaperNamed += units - off;
     }
   }
-  /** All the money went back: nothing is owed any more. */
-  allPaidBack(): void { this.stillOwed = 0; }
+  /** All the money went back: nothing is owed any more, and nobody paid for the units made cheaper. */
+  allPaidBack(): void {
+    this.allBack = true;
+    this.refunded = Math.min(this.ordered, this.refunded + this.cheaperNamed);
+    this.cheaperNamed = 0;
+  }
   /** What is owed for units sent back: their price, less their share of what made them cheaper. */
   owedMinor(line: { sent: number; back: number }): number {
     const units = this.owedUnits(line);
-    return this.stillOwed + units * PRICE - this.cheaper.reduce((sum, minor) => sum + this.share(minor, units), 0);
+    return this.allBack ? 0 : this.stillOwed + units * PRICE - this.cheaper.reduce((sum, minor) => sum + this.share(minor, units), 0);
   }
 }
 
@@ -322,6 +333,8 @@ export async function assertRefundedUnitsWalk(db: Database, open: (sql: string) 
     const ordered: Units = { kurta: 1 + random(4), ...(random(2) ? { mug: 1 + random(3) } : {}) };
     await open(refundedUnitsOrder(id, ordered));
     const log: string[] = [];
+    // Given back naming nothing: it settles what comes back.
+    let byAmount = 0;
     const bought = Object.fromEntries(Object.entries(ordered).map(([sku, units]) => [sku, new Bought(units!)]));
     for (let step = 0; step < input.steps; step += 1) {
       const now = await readOrder(db, id);
@@ -332,23 +345,36 @@ export async function assertRefundedUnitsWalk(db: Database, open: (sql: string) 
         .where(and(eq(deliveryShipments.orderId, id), eq(deliveryShipments.status, state))).orderBy(deliveryShipments.id).all()).map((parcel) => parcel.id);
       const moves: Record<string, () => Promise<unknown>> = {
         async refundUnits() {
-          const units = pickSome(some((line) => line.quantity - line.refunded));
+          const units = now.heldMinor > 0 ? pickSome(some((line) => line.quantity - line.refunded)) : null;
           if (!units) return "skip";
-          await refund(db, id, units, { amountMinor: Object.entries(units).reduce((sum, [sku, count]) => sum + bought[sku]!.cost(count!), 0) });
+          const minor = Object.entries(units).reduce((sum, [sku, count]) => sum + bought[sku]!.cost(count!), 0);
+          await refund(db, id, units, { amountMinor: minor });
           for (const [sku, count] of Object.entries(units)) bought[sku]!.refund(count!, now.lines[sku]!);
           return units;
         },
         /** Less than one unit's price. */
         async refundPart() {
-          const units = pickSome(some((line) => line.quantity - line.refunded));
+          const units = now.heldMinor > 0 ? pickSome(some((line) => line.quantity - line.refunded)) : null;
           const [sku, count] = Object.entries(units ?? {})[0] ?? [];
           if (!sku || !count || bought[sku]!.cost(count) <= 9_000) return "skip";
           await refund(db, id, { [sku]: count }, { amountMinor: 9_000 });
-          bought[sku]!.refund(count, now.lines[sku]!, 9_000);
+          bought[sku]!.refund(count, now.lines[sku]!, 9_000, now.heldMinor === 9_000);
           return { [sku]: count };
         },
+        /** Naming no item: some of the money, or all that is left of it. */
+        async refundPlain() {
+          if (now.heldMinor <= 7_000 || Object.values(now.lines).every((line) => line.refunded === line.quantity)) return "skip";
+          await processRefund(db, { orderId: id, amountMinor: 7_000, reason: "requested_by_customer", requestKey: key("refund") }, undefined, gateway.providers);
+          byAmount += 7_000;
+          return "some";
+        },
+        async refundRest() {
+          if (now.heldMinor === 0 || random(3)) return "skip";
+          await processRefund(db, { orderId: id, amountMinor: now.heldMinor, reason: "requested_by_customer", requestKey: key("refund") }, undefined, gateway.providers);
+          return "all";
+        },
         async refundDeclined() {
-          const units = pickSome(some((line) => line.quantity - line.refunded));
+          const units = now.heldMinor > 0 ? pickSome(some((line) => line.quantity - line.refunded)) : null;
           if (!units) return "skip";
           await refund(db, id, units, { declined: true }).then(() => { throw new Error("a declined refund went through"); }, () => undefined);
           return units;
@@ -357,7 +383,6 @@ export async function assertRefundedUnitsWalk(db: Database, open: (sql: string) 
         async refundDelivery() {
           if (Object.values(now.lines).some((line) => line.refunded < line.quantity)) return "skip";
           await processRefund(db, { orderId: id, reason: "requested_by_customer", requestKey: key("refund") }, undefined, gateway.providers);
-          for (const each of Object.values(bought)) each.allPaidBack();
           return "all";
         },
         // Sometimes more than is left, which must be refused.
@@ -434,6 +459,7 @@ export async function assertRefundedUnitsWalk(db: Database, open: (sql: string) 
       if (!refused) done[name] = (done[name] ?? 0) + 1;
       log.push(`${name} ${typeof detail === "string" ? detail : JSON.stringify(detail)}`);
       const after = await readOrder(db, id);
+      if (after.heldMinor === 0) for (const each of Object.values(bought)) each.allPaidBack();
       const at = `${id}: ${log.join(" | ")}\n${JSON.stringify(after)}`;
       for (const [sku, line] of Object.entries(after.lines)) {
         const closed = after.status === "cancelled";
@@ -441,12 +467,14 @@ export async function assertRefundedUnitsWalk(db: Database, open: (sql: string) 
         // Sent now and never before: within what was left.
         if (line.sent > now.lines[sku]!.sent) expect(line.sent - now.lines[sku]!.sent, `${sku} sent, ${at}`).toBeLessThanOrEqual(now.lines[sku]!.left);
         // On the shelf: all but what is out. Held: what may still leave, while the order is open.
+        // With all the money back the rest is on sale again; of that, the order holds only what a parcel brought back since.
         const own = { onHand: after.shelf[sku]!.onHand - before[sku]!.onHand - shelf[sku as Sku], reserved: after.shelf[sku]!.reserved - before[sku]!.reserved };
-        expect(own, `${sku} stock, ${at}`).toEqual({ onHand: line.back - line.sent, reserved: closed || after.stock !== "reserved" ? 0 : line.left });
+        const held = closed || after.stock !== "reserved" ? 0 : after.heldMinor > 0 ? line.left : Math.min(line.left, own.reserved);
+        expect(own, `${sku} stock, ${at}`).toEqual({ onHand: line.back - line.sent, reserved: held });
       }
       // Nobody loses a unit and its money: what they paid for and do not have is to be sent, or owed.
       expect((await getOrderDetails(db, id))!.refundDue, `owed, ${at}`)
-        .toBe(Object.entries(after.lines).reduce((sum, [sku, line]) => sum + bought[sku]!.owedMinor(line), 0) / 100);
+        .toBe(Math.min(after.heldMinor, Math.max(0, Object.entries(after.lines).reduce((sum, [sku, line]) => sum + bought[sku]!.owedMinor(line), 0) - byAmount)) / 100);
       if (after.status !== "cancelled") {
         const rows = Object.values(after.lines);
         const badge = rows.every((line) => line.left === 0) ? (rows.some((line) => line.sent > 0) ? "complete" : "refunded") : rows.every((line) => line.sent === 0) ? "pending" : "partial";

@@ -630,7 +630,7 @@ An app can stock and dress a store. It never publishes the shared theme.
 - **SEO** (`write_seo`). `seo_settings.get`/`update` (the homepage title and description, social image, feed and return policy markup), `url_redirects.*` (one hop always: a target that redirects is followed; `batch_create` imports up to 500 per call atomically, a repeat leaves them `unchanged`) and `seo_fields.list`/`update` (a product's, category's, collection's, brand's or page's meta title, meta description, canonical path, noindex and sitemap flags, under the resource's own `revision`).
 - **Customer message wording** (Sensitive `write_notification_templates`; `read_settings` reads). `notification_templates.list`/`get`/`update`: each message's email subject and body and SMS body per store language, with the `{{variables}}` it may use, under the templates' `revision`. Test sends stay the dashboard's.
 - **Customer roles** and **jobs** let an app gate prices or portals on roles and run long imports. See [Apps](apps.md#customer-roles).
-- **Safe publishing.** Publishing a draft that draws with parts of an inactive app, or parts an app no longer declares, is refused (`theme_apps_unavailable`, naming each app, why and its parts). Deactivating or uninstalling an app lists the live parts that would fall back to the store's design.
+- **Parts that do not show.** A theme keeps the parts of an app that is off, and parts your update no longer has, with the merchant's words. Buyers see the store's own design there, or nothing where a section stood; the Theme page and the publish window list them. Deactivating or uninstalling an app lists the live parts that would fall back to the store's design.
 
 ## 8. The contract seal
 

@@ -152,7 +152,7 @@ function CategoriesPage() {
       query={listQuery(search, term)}
       dataKey="categories"
       columns={columns}
-      invalidate={[queryKeys.categories.all, queryKeys.collections.categoryOptions(), queryKeys.products.stats()]}
+      invalidate={[queryKeys.categories.all, queryKeys.collections.categoryOptions()]}
       empty={{ icon: FolderTree, title: t("categoriesEmptyTitle"), description: t("categoriesEmptyBody") }}
       views={{ param: "status", tabs: [
         { value: "published", label: t("active") },

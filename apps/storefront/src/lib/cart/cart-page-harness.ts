@@ -57,7 +57,6 @@ import {
 } from "../checkout/location-select";
 import {
   checkoutPhoneResult,
-  contactPhoneResult,
   initCheckoutPhoneField,
   loadCheckoutPhoneValidator,
 } from "../checkout/phone-field";
@@ -87,6 +86,7 @@ import {
   checkoutInformationFields,
   enhanceCheckoutFields,
   setFieldError,
+  typedWhatsapp,
 } from "../checkout/field-validation";
 import { createSubmit, onHistoryRestore, submitBusy, SubmitStepTimeout, withinStepLimit } from "../checkout/submit-machine";
 import { loadLazyScript } from "@/scripts/lazy-script";
@@ -121,7 +121,6 @@ const realImports: Record<string, unknown> = {
   offersDeferredPayment,
   checkoutInformationFields,
   checkoutPhoneResult,
-  contactPhoneResult,
   clearCheckoutFormDraft,
   discardCheckoutFormDraftOfOtherOwner,
   enhanceCheckoutFields,
@@ -161,6 +160,7 @@ const realImports: Record<string, unknown> = {
   rememberSubmittedCart,
   resumeCartPageFromHistory,
   setFieldError,
+  typedWhatsapp,
   FOREIGN_ADDRESS_FIELDS,
   FOREIGN_FIELD_RULE,
   LOCATION_COUNTRY,

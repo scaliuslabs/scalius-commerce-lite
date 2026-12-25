@@ -230,6 +230,7 @@ Right:
 ### 7. Every language, and logical CSS
 
 - Every word your theme writes goes through `t(context, { en: "Sold out", bn: "বিক্রি শেষ" })`. English is required; add each language you translate (`bn`, `pt-BR`, …). A store runs in up to 20 languages, and a language you leave out falls back to English.
+- The words of your manifest's `storefront` part take the same form, in place: `name`, `description`, a setting's `label`, `help`, option labels, `itemLabel` and text `default`, and every word of a template or page preset (`title: { en: "New arrivals", bn: "নতুন এসেছে" }`). The theme editor shows them in the staff member's language. Applying your template writes its words in the store's language and keeps the others as the theme's translations; the merchant's own translations stay. A link, an id or a choice is not a word and stays one value.
 - Format with the SDK: `formatNumber`, `plural`, `formatMoney`, `formatDate`. Money arrives as `StorefrontMoney` (`{ amountMinor, currency, formatted }`); show `formatted` or `<Price />`, never arithmetic on floats.
 - Write sides as logical properties so a right-to-left page mirrors without a second stylesheet: `margin-inline-start` (not `margin-left`), `padding-inline`, `inset-inline-start`, `border-inline-end`, `text-align: start`.
 - Style on the store's tokens so the merchant's colours and type still apply (`var(--primary)`). The store writes these on every page and keeps each one for good (`STOREFRONT_HOST_CSS_VARIABLES`, sealed: the list only grows):
@@ -289,6 +290,7 @@ Stores that applied your template keep it as theirs, and your next release still
 You declare nothing extra. What makes an update land well:
 
 - **Set every value your look needs in the first release.** What you set later for the first time is a value the store already has of its own, so the update asks the merchant instead of improving it.
+- **A value you leave out is no opinion.** Drop a skin's or your own section's setting from the template and a merchant who changed it keeps theirs, unasked; one who did not gets the setting's default.
 - **Keep section ids.** Homepage sections match by `id`. Rename one and a store that changed it keeps its copy and gets yours as a new section. `scalius-plugin validate --previous <your last release.zip>` warns when a section id changes or a template disappears.
 - **Change what you mean to change.** Tokens, a block's fields, a section's settings and a private page's tokens merge one value at a time. These are each one value, taken whole and only where the merchant left them as you shipped them: a private page's arrangement; a label, with all its languages; an icon; any list (tabs, product modules, a receipt's cards); and an object whose `variant`, `type`, `kind`, `app`, `layout` or `style` changed (its other fields belong to that choice).
 - **Keep the template id.** A store matches your release by `<app id>/<template id>`; a new id is a new template.

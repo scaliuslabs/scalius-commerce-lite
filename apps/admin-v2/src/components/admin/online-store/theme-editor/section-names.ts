@@ -21,9 +21,12 @@ export function useSectionName(apps: ReadonlyMap<string, AppSectionEntry>) {
   const store = useMessages(onlineStoreCommonMessages);
   // The merchant's own heading names a section; its type otherwise.
   return (section: StorefrontSection): string => {
-    if (isStorefrontAppSection(section)) return apps.get(section.settings.app)?.section.name ?? section.settings.app;
-    const settings = section.settings as { title?: unknown; heading?: unknown };
+    const known = isStorefrontAppSection(section) ? apps.get(section.settings.app)?.section.name : undefined;
+    if (known) return known;
+    const settings = (isStorefrontAppSection(section) ? section.settings.values : section.settings) as { title?: unknown; heading?: unknown };
     const own = [settings.title, settings.heading].find((value): value is string => typeof value === "string" && value.trim() !== "");
+    // A part its app no longer has: by its own heading, else its type read as words ("product tabs").
+    if (isStorefrontAppSection(section)) return own?.trim() || section.settings.app.split("/").at(-1)!.replaceAll("_", " ");
     return own?.trim() || store(`section_${section.type}` as keyof (typeof onlineStoreCommonMessages)["en"]);
   };
 }

@@ -53,10 +53,10 @@ import { TEMPLATE_THEMES, appTemplates, applyAppTemplate, editedDarkColorsReplac
 import { appSectionsByKey } from "./theme-editor/section-names";
 import { useSectionName } from "./theme-editor/section-names";
 import { useTemplateName } from "./use-template-name";
-import { ThemeAppsUnavailableAlert } from "~/components/admin/apps/ThemeAppParts";
+import { ThemePartsNotShownAlert } from "~/components/admin/apps/ThemeAppParts";
 import { PrivatePagesFallbackAlert } from "./PrivatePagesFallbackAlert";
 import { ThemeUpdateCard } from "./ThemeUpdateCard";
-import { themeAppsUnavailable, type ThemeAppsProblem } from "~/components/admin/apps/theme-app-parts";
+import { themePartsNotShown } from "~/components/admin/apps/theme-app-parts";
 
 type Theme = StorefrontThemeDocument;
 type MessageKey = keyof (typeof onlineStoreMessages)["en"];
@@ -153,8 +153,6 @@ function ThemeOverview({ workspace, refetch }: {
   const [pendingTemplate, setPendingTemplate] = useState<string | null>(null);
   const [confirmPublish, setConfirmPublish] = useState(false);
   const [busy, setBusy] = useState<"template" | "publish" | "preview" | null>(null);
-  /** The apps a refused publish named: listed in the card, each with a link to its page. */
-  const [appsProblem, setAppsProblem] = useState<{ apps: ThemeAppsProblem[]; moreParts: number } | null>(null);
   const option = (key: string) => t(key as MessageKey);
   // Each app template as this draft would look with it applied.
   const offered = useMemo(() => appTemplates(workspace.apps), [workspace.apps]);
@@ -211,7 +209,6 @@ function ThemeOverview({ workspace, refetch }: {
 
   const publish = async () => {
     setBusy("publish");
-    setAppsProblem(null);
     try {
       await apiData(postApiV1AdminSettingsThemePublish({
         body: { expectedPublishedRevision: workspace.published.revision, expectedDraftRevision: workspace.draft.revision },
@@ -219,9 +216,7 @@ function ThemeOverview({ workspace, refetch }: {
       toast.success(t("themePublished"));
       await refresh();
     } catch (error) {
-      const unavailable = themeAppsUnavailable(error);
-      if (unavailable) setAppsProblem(unavailable);
-      else await fail(error);
+      await fail(error);
     } finally {
       setBusy(null);
     }
@@ -260,7 +255,7 @@ function ThemeOverview({ workspace, refetch }: {
               ) : null}
               <p className="text-body text-muted-foreground">{editor("customizeHelp")}</p>
             </div>
-            {appsProblem ? <ThemeAppsUnavailableAlert apps={appsProblem.apps} moreParts={appsProblem.moreParts} /> : null}
+            <ThemePartsNotShownAlert groups={themePartsNotShown(workspace.published.theme as Theme, workspace)} />
             {/* What shoppers see now: a page of the live theme a store update refused shows the store's own design. */}
             <PrivatePagesFallbackAlert theme={workspace.published.theme as Theme} unreadable={workspace.published.unreadable} repairs={workspace.published.repairs} />
             <div className="flex flex-wrap gap-2">
@@ -359,7 +354,9 @@ function ThemeOverview({ workspace, refetch }: {
         confirmLabel={t("themePublish")}
         variant="default"
         onConfirm={() => { setConfirmPublish(false); void publish(); }}
-      />
+      >
+        <ThemePartsNotShownAlert groups={themePartsNotShown(draft, workspace)} />
+      </ConfirmDialog>
     </>
   );
 }

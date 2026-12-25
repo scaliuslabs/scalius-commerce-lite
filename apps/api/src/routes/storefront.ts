@@ -11,6 +11,7 @@ import { SVG_FILE_CSP } from "@scalius/shared/http-security";
 import { STOREFRONT_COMPONENT_TARGETS, STOREFRONT_UI_SLOTS } from "@scalius/shared/plugins/storefront-protocol";
 import { BUYER_CHROME_CHECKER_HEADER } from "@scalius/shared/plugins/buyer-chrome-mark";
 import { PLUGIN_STOREFRONT_SCRIPT_PAGES } from "@scalius/shared/plugins/manifest";
+import { SCRIPT_CONSENT_TYPES } from "@scalius/shared/tracking-consent";
 import { PIXEL_CONSENT_CATEGORIES, PIXEL_EVENT_NAMES } from "@scalius/shared/plugins/buyer-events";
 import { PROTECTED_CUSTOMER_DATA } from "@scalius/shared/plugins/protected-data";
 import { OpenAPIHono, z } from "@hono/zod-openapi";
@@ -53,7 +54,7 @@ import {
   type HomeAppSectionRequest,
   type StorefrontThemeText,
 } from "@scalius/shared/storefront-theme";
-import { translatePluginSettingValues } from "@scalius/shared/plugins/settings-schema";
+import { storefrontSettingsIn, translatePluginSettingValues } from "@scalius/shared/plugins/settings-schema";
 import {
   MAX_STOREFRONT_BATCH_PARTS,
   STOREFRONT_BATCH_PART_PARAM,
@@ -310,6 +311,8 @@ const layoutDataSchema = z.object({
     usePartytown: z.boolean(),
     config: z.string(),
     location: z.string(),
+    /** Custom code: what the merchant says it is for; null waits as marketing. */
+    consentType: z.enum(SCRIPT_CONSENT_TYPES).nullable(),
   })),
   navigation: z.array(navigationItemSchema),
   /**
@@ -535,9 +538,10 @@ function homeAppRenderer(c: Context<{ Bindings: Env }>) {
       if (!installation || !section) continue;
       // Drawn at the edge only while the approved grant covers storefront code.
       if (installation.grant?.storefrontCode === true) {
+        const schema = storefrontSettingsIn(section.settings, null);
         // The section's words in the page's language (its text settings, as its schema names them).
-        const values = page.text ? translatePluginSettingValues(section.settings, request.values, page.text) : request.values;
-        components.push({ sectionId: request.sectionId, pluginId: request.pluginId, type: request.type, schema: section.settings, values, reads: section.reads, bindings: request.bindings, resource: page.resource, ...(page.resourceSelector ? { resourceSelector: page.resourceSelector } : {}) });
+        const values = page.text ? translatePluginSettingValues(schema, request.values, page.text) : request.values;
+        components.push({ sectionId: request.sectionId, pluginId: request.pluginId, type: request.type, schema, values, reads: section.reads, bindings: request.bindings, resource: page.resource, ...(page.resourceSelector ? { resourceSelector: page.resourceSelector } : {}) });
       }
     }
     const data = await readAppComponentData(db, components, page.pricing, page.cardFields, page.loadObjects);

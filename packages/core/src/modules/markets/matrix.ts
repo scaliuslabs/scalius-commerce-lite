@@ -22,12 +22,12 @@ export interface MarketMatrixRead {
 /**
  * The matrix as one JSON text: an array with one object per active market
  * (`countries` and `presences` are comma lists; a presence is
- * `<value>:<locale>`, the root's value empty), or NULL without an active
+ * `<value>:<locale>:<position>`, the root's value empty), or NULL without an active
  * market. Country codes, subfolder values and locales are letters and dashes
  * only (database checks), so the lists are unambiguous. Every value is cast
  * to text: PostgreSQL's `json_object` takes text. A presence is served only
  * while its language is published (`store_languages`, MARKETS-DESIGN D9; the
- * root's always is). The backup market also lists `<locale>:<locale>` for
+ * root's always is). The backup market also lists `<locale>:<locale>:0` for
  * each published language none of its presences uses (`/bn`, Shopify's
  * language subfolders on the primary market): derived here from the language
  * list, never stored. Declares `mk:*`, which language publication advances.
@@ -44,10 +44,10 @@ export function marketMatrixSql(): SQL<string | null> {
             'currencyCode', matrix_row.currency_code,
             'countries', (SELECT group_concat(matrix_country.country_code, ',') FROM market_countries AS matrix_country WHERE matrix_country.market_id = matrix_row.id),
             'presences', (SELECT group_concat(matrix_served.entry, ',') FROM (
-                SELECT matrix_presence.value || ':' || matrix_presence.locale AS entry FROM market_presences AS matrix_presence WHERE matrix_presence.market_id = matrix_row.id AND matrix_presence.kind = 'subfolder'
+                SELECT matrix_presence.value || ':' || matrix_presence.locale || ':' || CAST(matrix_presence.position AS TEXT) AS entry FROM market_presences AS matrix_presence WHERE matrix_presence.market_id = matrix_row.id AND matrix_presence.kind = 'subfolder'
                     AND EXISTS (SELECT 1 FROM store_languages AS matrix_language WHERE matrix_language.locale = matrix_presence.locale AND matrix_language.published = 1)
                 UNION ALL
-                SELECT matrix_language.locale || ':' || matrix_language.locale AS entry FROM store_languages AS matrix_language
+                SELECT matrix_language.locale || ':' || matrix_language.locale || ':0' AS entry FROM store_languages AS matrix_language
                 WHERE matrix_row.is_backup = 1 AND ${languageSubfolderServedSql(sql.raw("matrix_row.id"), sql.raw("matrix_language.locale"))}
             ) AS matrix_served)
         ) AS entry
@@ -84,7 +84,10 @@ function compare(left: string, right: string): number {
     return left < right ? -1 : left > right ? 1 : 0;
 }
 
-/** The matrix of a `marketMatrixSql()` value: the backup market first, the root its first presence. */
+/**
+ * The matrix of a `marketMatrixSql()` value: the backup market first, the root
+ * its first presence; another market's presences in the merchant's order.
+ */
 export function marketMatrixFromSql(value: unknown): MarketMatrixRead {
     let entries: MatrixEntry[] = [];
     if (typeof value === "string" && value) {
@@ -100,12 +103,13 @@ export function marketMatrixFromSql(value: unknown): MarketMatrixRead {
         }
         const presences = list(entry.presences)
             .map((item) => {
-                const separator = item.lastIndexOf(":");
-                return { value: item.slice(0, separator), locale: item.slice(separator + 1) };
+                const [value = "", locale = "", position] = item.split(":");
+                return { value, locale, position: Number(position) };
             })
             // The root belongs to the backup market alone (the database enforces it too).
             .filter((presence) => isBackup || presence.value !== "")
-            .sort((left, right) => (left.value === "" ? -1 : right.value === "" ? 1 : compare(left.value, right.value)));
+            .sort((left, right) => (left.value === "" ? -1 : right.value === "" ? 1 : left.position - right.position || compare(left.value, right.value)))
+            .map(({ value, locale }) => ({ value, locale }));
         // A market in its own currency (step 6) states it; one in the shop currency leaves it out.
         const currencyCode = !isBackup && typeof entry.currencyCode === "string" && /^[A-Z]{3}$/.test(entry.currencyCode)
             ? entry.currencyCode

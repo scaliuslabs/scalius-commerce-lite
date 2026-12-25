@@ -96,8 +96,10 @@ export interface ProductCardFactRow {
     swatches: string | unknown[] | null;
 }
 
+/** The names (lower-case) that make an option axis its product's colours. */
+export const COLOUR_AXIS_NAMES = ["color", "colour", "colours", "colors", "রং"] as const;
 /** A colour axis by its standard mapping or its name. */
-const COLOUR_AXIS = sql.raw(`(axis."standard_mapping" = 'color' OR axis."normalized_name" IN ('color', 'colour', 'colours', 'colors', 'রং'))`);
+const COLOUR_AXIS = sql.raw(`(axis."standard_mapping" = 'color' OR axis."normalized_name" IN (${COLOUR_AXIS_NAMES.map((name) => `'${name}'`).join(", ")}))`);
 /** A size axis by its standard mapping or its name. */
 const SIZE_AXIS = sql.raw(`(axis."standard_mapping" = 'size' OR axis."normalized_name" IN ('size', 'sizes', 'সাইজ'))`);
 /**
@@ -385,6 +387,27 @@ export interface CatalogCardRows {
     /** Null when the facts were not asked for. */
     deliveryFeeMinor: number | null;
     fields: ProductCardFieldsById;
+    /** By product: the SKU of the colour the buyer filtered by (empty without such a filter). */
+    chosen: Map<string, ChosenCardSku>;
+}
+
+/** The SKU a colour filter picked for a card, and that colour's photo (a gallery row's id). */
+export interface ChosenCardSku { skuId: string; imageId: string | null }
+/** A SKU in a chosen colour; `fits`: it carries every other chosen option too (and can be bought, where only that is listed). */
+interface ChosenCardSkuRow { productId: string; valueKey: string; skuId: string; imageId: string | null; unitsLeft: number; fits: number }
+/** The statement that reads them for some products (`chosenColourSkus`, facets.ts): it joins the cards' own batch. */
+export type ChosenCardSkus = (productIds: readonly string[]) => unknown;
+
+/**
+ * One SKU that fits per product: first one with units left, then one with a
+ * photo. Its colour's photo is its own, else any other SKU's of that colour. Picked
+ * here, where a window over the rows would cost D1 more than reading them.
+ */
+function chosenCardSkus(rows: readonly ChosenCardSkuRow[]): Array<[string, ChosenCardSku]> {
+    const ranked = [...rows].sort((left, right) => Number(right.unitsLeft) - Number(left.unitsLeft)
+        || Number(right.imageId !== null) - Number(left.imageId !== null) || (left.skuId < right.skuId ? -1 : 1));
+    const photos = new Map(ranked.filter((row) => row.imageId).reverse().map((row) => [`${row.productId}|${row.valueKey}`, row.imageId]));
+    return ranked.filter((row) => Number(row.fits) === 1).reverse().map((row) => [row.productId, { skuId: row.skuId, imageId: row.imageId ?? photos.get(`${row.productId}|${row.valueKey}`) ?? null }]);
 }
 
 /**
@@ -396,21 +419,25 @@ export async function readCatalogCardRows(
     db: Database,
     productIds: readonly string[],
     presence: string | null,
-    reads: CardReads,
+    reads: CardReads & { chosen?: ChosenCardSkus | undefined },
 ): Promise<CatalogCardRows> {
     const uniqueIds = [...new Set(productIds.map((id) => id.trim()).filter(Boolean))];
     const media = new Map<string, ProductMediaProjection[]>();
     const factRows: ProductCardFactRow[] = [];
     const fieldRows: StorefrontCustomFieldRow[] = [];
+    const chosen = new Map<string, ChosenCardSku>();
     let deliveryFeeMinor: number | null = null;
     for (let index = 0; index < uniqueIds.length; index += PRODUCT_MEDIA_QUERY_CHUNK) {
         const chunk = uniqueIds.slice(index, index + PRODUCT_MEDIA_QUERY_CHUNK);
-        const [mediaRows, ...rest] = await safeBatch(db, [
+        const batch = await safeBatch(db, [
+            ...(reads.chosen ? [reads.chosen(chunk)] : []),
             selectProductMediaProjectionRows(db, chunk),
             ...(reads.facts ? [selectProductCardFactRows(db, chunk)] : []),
             ...(reads.facts && index === 0 ? [selectCardDeliveryFee(db, presence)] : []),
             ...(reads.fields.length ? [selectProductCardFields(db, chunk, reads.fields)] : []),
-        ] as unknown as Parameters<typeof safeBatch>[1]);
+        ] as unknown as Parameters<typeof safeBatch>[1]) as unknown[];
+        if (reads.chosen) for (const [productId, sku] of chosenCardSkus(batch.shift() as ChosenCardSkuRow[])) chosen.set(productId, sku);
+        const [mediaRows, ...rest] = batch;
         for (const [productId, projections] of resolveProductMediaProjectionRows(mediaRows as ProductMediaProjectionRow[])) {
             media.set(productId, [...(media.get(productId) ?? []), ...projections]);
         }
@@ -418,7 +445,7 @@ export async function readCatalogCardRows(
         if (reads.facts && index === 0) deliveryFeeMinor = cardDeliveryFeeOf(rest[1]);
         if (reads.fields.length) fieldRows.push(...(rest.at(-1) as StorefrontCustomFieldRow[]));
     }
-    return { media, factRows, deliveryFeeMinor, fields: resolveProductCardFields(fieldRows) };
+    return { media, factRows, deliveryFeeMinor, fields: resolveProductCardFields(fieldRows), chosen };
 }
 
 /** Each product's facts of `rows`, its delivery fee in the page's market. */
@@ -440,7 +467,8 @@ export async function loadCatalogCardData(
     decimalPlaces: number,
     presentShopAmount?: (shopMinor: number) => number,
     cardFields: readonly string[] = [],
-): Promise<{ media: Map<string, ProductMediaProjection[]>; facts: (productId: string) => ProductCardFacts; fields: ProductCardFieldsById }> {
-    const rows = await readCatalogCardRows(db, products.map((product) => product.id), presence, { facts: true, fields: cardFields });
-    return { media: rows.media, facts: catalogCardFacts(rows, products, decimalPlaces, presentShopAmount), fields: rows.fields };
+    chosen?: ChosenCardSkus,
+): Promise<{ media: Map<string, ProductMediaProjection[]>; facts: (productId: string) => ProductCardFacts; fields: ProductCardFieldsById; chosen: Map<string, ChosenCardSku> }> {
+    const rows = await readCatalogCardRows(db, products.map((product) => product.id), presence, { facts: true, fields: cardFields, chosen });
+    return { chosen: rows.chosen, media: rows.media, facts: catalogCardFacts(rows, products, decimalPlaces, presentShopAmount), fields: rows.fields };
 }

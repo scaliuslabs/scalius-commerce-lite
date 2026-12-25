@@ -141,7 +141,6 @@ export interface TransferSummary {
   destination: { id: string; name: string };
   expectedOn: string | null;
   reference: string | null;
-  lineCount: number;
   quantity: number;
   receivedQuantity: number;
   returnedQuantity: number;
@@ -166,7 +165,6 @@ export interface TransferLineView {
   barcode: string | null;
   optionLabel: string | null;
   retired: boolean;
-  position: number;
   quantity: number;
   shippedQuantity: number;
   receivedQuantity: number;
@@ -185,7 +183,9 @@ export interface TransferActivityView {
 }
 
 export interface TransferDetail extends TransferSummary {
+  originLocationId: string;
   origin: { id: string; name: string; code: string; status: string };
+  destinationLocationId: string;
   destination: { id: string; name: string; code: string; status: string };
   notes: string | null;
   createdBy: string | null;
@@ -266,7 +266,6 @@ function summaryFrom(row: HeaderRow): TransferSummary {
     destination: { id: row.destinationId, name: row.destinationName ?? "" },
     expectedOn: row.expectedOn,
     reference: row.reference,
-    lineCount: Number(row.lineCount),
     quantity: Number(row.quantity),
     receivedQuantity: received,
     returnedQuantity: returned,
@@ -332,24 +331,21 @@ export async function listTransfers(db: Database, query: ListTransfersQuery = {}
 }
 
 export async function getTransfer(db: Database, id: string): Promise<TransferDetail> {
-  const header = await db.select({
-    ...headerFields,
-    notes: inventoryTransfers.notes,
-    createdBy: inventoryTransfers.createdBy,
-    originCode: sql<string | null>`${originLocations.code}`.as("transfer_origin_code"),
-    destinationCode: sql<string | null>`${destinationLocations.code}`.as("transfer_destination_code"),
-  })
-    .from(inventoryTransfers)
-    .leftJoin(originLocations, eq(originLocations.id, inventoryTransfers.originLocationId))
-    .leftJoin(destinationLocations, eq(destinationLocations.id, inventoryTransfers.destinationLocationId))
-    .where(eq(inventoryTransfers.id, id))
-    .get();
-  if (!header) throw new NotFoundError("Transfer not found");
-  const [lineRows, activityRows] = await db.batch([
+  const [headers, lineRows, activityRows] = await db.batch([
+    db.select({
+      ...headerFields,
+      notes: inventoryTransfers.notes,
+      createdBy: inventoryTransfers.createdBy,
+      originCode: sql<string | null>`${originLocations.code}`.as("transfer_origin_code"),
+      destinationCode: sql<string | null>`${destinationLocations.code}`.as("transfer_destination_code"),
+    })
+      .from(inventoryTransfers)
+      .leftJoin(originLocations, eq(originLocations.id, inventoryTransfers.originLocationId))
+      .leftJoin(destinationLocations, eq(destinationLocations.id, inventoryTransfers.destinationLocationId))
+      .where(eq(inventoryTransfers.id, id)),
     db.select({
       id: inventoryTransferLines.id,
       variantId: inventoryTransferLines.variantId,
-      position: inventoryTransferLines.position,
       quantity: inventoryTransferLines.quantity,
       shippedQuantity: inventoryTransferLines.shippedQuantity,
       receivedQuantity: inventoryTransferLines.receivedQuantity,
@@ -386,6 +382,8 @@ export async function getTransfer(db: Database, id: string): Promise<TransferDet
       .where(eq(inventoryTransferMovements.transferId, id))
       .orderBy(asc(inventoryCommands.subjectRevision), asc(inventoryTransferLines.position), asc(inventoryTransferMovements.id)),
   ]);
+  const header = headers[0];
+  if (!header) throw new NotFoundError("Transfer not found");
   const activity: TransferActivityView[] = [];
   for (const row of activityRows) {
     let entry = activity.find((candidate) => candidate.operationKey === row.operationKey);
@@ -404,30 +402,16 @@ export async function getTransfer(db: Database, id: string): Promise<TransferDet
   }
   return {
     ...summaryFrom(header as HeaderRow),
+    originLocationId: header.originId,
     origin: { id: header.originId, name: header.originName ?? "", code: header.originCode ?? "", status: header.originStatus ?? "active" },
-    destination: {
-      id: header.destinationId,
-      name: header.destinationName ?? "",
-      code: header.destinationCode ?? "",
-      status: header.destinationStatus ?? "active",
-    },
+    destinationLocationId: header.destinationId,
+    destination: { id: header.destinationId, name: header.destinationName ?? "", code: header.destinationCode ?? "", status: header.destinationStatus ?? "active" },
     notes: header.notes,
     createdBy: header.createdBy,
-    lines: lineRows.map((row) => ({
-      id: row.id,
-      variantId: row.variantId,
-      productId: row.productId,
-      productName: row.productName ?? null,
-      sku: row.sku,
-      barcode: row.barcode,
-      optionLabel: row.optionLabel,
-      retired: row.deletedAt !== null,
-      position: row.position,
-      quantity: row.quantity,
-      shippedQuantity: row.shippedQuantity,
-      receivedQuantity: row.receivedQuantity,
-      returnedQuantity: row.returnedQuantity,
-      inTransitQuantity: row.shippedQuantity - row.receivedQuantity - row.returnedQuantity,
+    lines: lineRows.map(({ deletedAt, ...line }) => ({
+      ...line,
+      retired: deletedAt !== null,
+      inTransitQuantity: line.shippedQuantity - line.receivedQuantity - line.returnedQuantity,
     })),
     activity,
   };
@@ -486,8 +470,8 @@ async function assertDistinctActive(db: Database, originId: string, destinationI
   return { origin, destination };
 }
 
-async function readHeader(db: Database, id: string) {
-  const row = await db.select({
+function headerSelect(db: Database, id: string) {
+  return db.select({
     id: inventoryTransfers.id,
     number: inventoryTransfers.number,
     status: inventoryTransfers.status,
@@ -495,10 +479,15 @@ async function readHeader(db: Database, id: string) {
     originLocationId: inventoryTransfers.originLocationId,
     destinationLocationId: inventoryTransfers.destinationLocationId,
     shippedAt: inventoryTransfers.shippedAt,
-  }).from(inventoryTransfers).where(eq(inventoryTransfers.id, id)).get();
+  }).from(inventoryTransfers).where(eq(inventoryTransfers.id, id));
+}
+
+function found<T>([row]: readonly T[]): T {
   if (!row) throw new NotFoundError("Transfer not found");
   return row;
 }
+
+const readHeader = async (db: Database, id: string) => found(await headerSelect(db, id).all());
 
 const STATUS_WORDS: Record<InventoryTransferStatus, string> = {
   draft: "a draft",
@@ -647,8 +636,9 @@ type TransferLineRow = {
   returnedQuantity: number;
 };
 
-async function readLines(db: Database, id: string): Promise<TransferLineRow[]> {
-  return db.select({
+/** The transfer and its lines, as a stock command plans from them: one read. */
+async function readForCommand(db: Database, id: string): Promise<{ header: Awaited<ReturnType<typeof readHeader>>; lines: TransferLineRow[] }> {
+  const [headers, lines] = await db.batch([headerSelect(db, id), db.select({
     id: inventoryTransferLines.id,
     variantId: inventoryTransferLines.variantId,
     quantity: inventoryTransferLines.quantity,
@@ -657,8 +647,8 @@ async function readLines(db: Database, id: string): Promise<TransferLineRow[]> {
     returnedQuantity: inventoryTransferLines.returnedQuantity,
   }).from(inventoryTransferLines)
     .where(eq(inventoryTransferLines.transferId, id))
-    .orderBy(asc(inventoryTransferLines.position), asc(inventoryTransferLines.id))
-    .all();
+    .orderBy(asc(inventoryTransferLines.position), asc(inventoryTransferLines.id))]);
+  return { header: found(headers), lines };
 }
 
 /** The movement each step wrote, per line: multi-row inserts below D1's parameter ceiling. */
@@ -726,11 +716,10 @@ export async function shipTransfer(db: Database, id: string, input: ShipTransfer
     request: { expectedRevision: data.expectedRevision },
     createdBy: actorId ?? null,
     plan: async () => {
-      const header = await readHeader(db, id);
+      const { header, lines } = await readForCommand(db, id);
       assertCommand(header, "ship", "shipped");
       assertRevision(header, data.expectedRevision);
       const { origin } = await assertDistinctActive(db, header.originLocationId, header.destinationLocationId);
-      const lines = await readLines(db, id);
       if (lines.length === 0) throw new ValidationError("Add at least one product before shipping.");
       const label = formatTransferNumber(header.number);
       const lineByVariant = new Map(lines.map((line) => [line.variantId, { line, quantity: line.quantity }]));
@@ -780,11 +769,10 @@ export async function receiveTransfer(db: Database, id: string, input: ReceiveTr
     request: { lines: [...data.lines].sort((left, right) => left.lineId.localeCompare(right.lineId)) },
     createdBy: actorId ?? null,
     plan: async () => {
-      const header = await readHeader(db, id);
+      const { header, lines } = await readForCommand(db, id);
       assertCommand(header, "receive", "received");
       if (data.expectedRevision !== undefined) assertRevision(header, data.expectedRevision);
       const destination = await resolveActiveInventoryLocation(db, header.destinationLocationId);
-      const lines = await readLines(db, id);
       const byId = new Map(lines.map((line) => [line.id, line]));
       const planned = data.lines.map((requested) => {
         const line = byId.get(requested.lineId);
@@ -877,11 +865,11 @@ export async function cancelTransfer(db: Database, id: string, input: CancelTran
     request: { expectedRevision: data.expectedRevision },
     createdBy: actorId ?? null,
     plan: async () => {
-      const current = await readHeader(db, id);
+      const { header: current, lines: all } = await readForCommand(db, id);
       assertCommand(current, "cancel", "cancelled");
       assertRevision(current, data.expectedRevision);
       const origin = await resolveActiveInventoryLocation(db, current.originLocationId);
-      const lines = (await readLines(db, id))
+      const lines = all
         .map((line) => ({ line, quantity: line.shippedQuantity - line.receivedQuantity - line.returnedQuantity }))
         .filter((entry) => entry.quantity > 0);
       if (lines.length === 0) throw transferState("Nothing is left in transit to return.");

@@ -28,6 +28,7 @@ import { FTS5_HTML_TEXT_MIGRATION } from "./fts5-update-guards";
 import { splitSchemaMigrationStatements } from "../src/schema-upgrade";
 import { statusGuardByTrigger, statusGuardPostgresCheck } from "../src/status-guards";
 import {
+  SEARCH_FOLD_TABLE,
   SEARCH_INDEX_TABLE,
   SEARCH_INDEX_TABLE_STATEMENTS,
   searchFoldPostgresFunction,
@@ -561,7 +562,8 @@ export function searchIndexPostgresSql(): { table: string[]; indexes: string[]; 
     ],
     indexes,
     triggers: new Map(searchIndexTriggers("postgres").map((trigger) => [trigger.name, compileSqliteTriggerForPostgres(trigger)])),
-    rebuild: searchIndexRebuildStatements("postgres").map((statement) => `${statement};`),
+    // The rebuild looks up every character in the fold table; without its statistics that took three times as long.
+    rebuild: [`ANALYZE ${SEARCH_FOLD_TABLE};`, ...searchIndexRebuildStatements("postgres").map((statement) => `${statement};`)],
   };
 }
 

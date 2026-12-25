@@ -34,6 +34,9 @@ import {
   type StorefrontHandleLookup,
   type StorefrontHandleRef,
 } from "./handles";
+import { STOREFRONT_WORD_KEYS, storefrontThemeTranslationsSchema, type STOREFRONT_BLOCK_TEXT, type STOREFRONT_SECTION_TEXT } from "./text";
+import { textByLanguage, wordsIn, type AppSentence, type AppWords } from "../plugins/reader-text";
+import { LANGUAGE_TAG } from "../plugins/reader-text-schema";
 import { isRecord } from "../record";
 import { nameKnownKeys } from "../plugins/unknown-keys";
 
@@ -49,6 +52,12 @@ export const storefrontAppTemplateThemeSchema = z.object({
    * object.
    */
   privatePages: storefrontPrivatePagesTemplateSchema.optional(),
+  /**
+   * The template's words in the store's other languages, keyed by the words
+   * above: the store writes them when it reads a declaration whose words
+   * come in several (`{ en, bn }`).
+   */
+  translations: storefrontThemeTranslationsSchema.optional(),
 }).strict().superRefine((value, context) => {
   // As every theme: dark colours whenever its scheme or switch can show them, so an applied template always saves.
   if (value.tokens && storefrontDarkColorsMissing(value.tokens)) {
@@ -76,11 +85,22 @@ type Fillable<T> = T extends readonly unknown[] ? T
 type ByHandle<T> = T extends StorefrontProductSource ? T | { kind: "category" | "collection"; handle: string }
   : T extends object ? { [K in keyof T]: ByHandle<T[K]> } : T;
 
+type LastKey<Path> = Path extends `${string}.${infer Rest}` ? LastKey<Rest> : Path;
+/** The keys that hold a section's or a bar's words (text.ts). */
+type WordKey = LastKey<(typeof STOREFRONT_SECTION_TEXT)[keyof typeof STOREFRONT_SECTION_TEXT][number] | (typeof STOREFRONT_BLOCK_TEXT)[keyof typeof STOREFRONT_BLOCK_TEXT][number]>;
+/** An app part's own values: any text may be words by language. */
+type WithSentences<T> = T extends string ? T | AppSentence : T extends object ? { [K in keyof T]: WithSentences<T[K]> } : T;
+/** Theme values as an app writes them: each word in English, or by language (`{ en, bn }`). */
+type WithWords<T> = T extends object
+  ? { [K in keyof T]: K extends "values" ? WithSentences<T[K]> : K extends WordKey ? (string extends T[K] ? T[K] | AppSentence : WithWords<T[K]>) : WithWords<T[K]> }
+  : T;
+
 /** Sections as an app writes them in a template or a page preset. */
-export type StorefrontAppSectionsDeclaration = Array<ByHandle<StorefrontSection>>;
+export type StorefrontAppSectionsDeclaration = Array<ByHandle<WithWords<StorefrontSection>>>;
 /** A template's `theme` as an app writes it, at this build's document version (docs/theme-template.md lists every key). */
-export type StorefrontAppTemplateDeclaration = Omit<z.input<typeof storefrontAppTemplateThemeSchema>, "blocks" | "sections"> & Checked & {
-  blocks?: Checked & { [Slot in keyof StorefrontThemeBlocks]?: Fillable<StorefrontThemeBlocks[Slot]> };
+export type StorefrontAppTemplateDeclaration = Omit<z.input<typeof storefrontAppTemplateThemeSchema>, "apps" | "blocks" | "sections" | "translations"> & Checked & {
+  apps?: WithWords<z.input<typeof storefrontAppTemplateThemeSchema>["apps"]>;
+  blocks?: Checked & { [Slot in keyof StorefrontThemeBlocks]?: Fillable<WithWords<StorefrontThemeBlocks[Slot]>> };
   sections?: StorefrontAppSectionsDeclaration;
 };
 
@@ -107,6 +127,64 @@ function schemaUnfit(error: z.ZodError, prefix: string) {
     message: issue.message,
     reason: issue.code === "custom" ? storefrontThemeSaveReason(issue.params?.reason) : null,
   })));
+}
+
+/** A store's languages: the one its theme is written in, and those it translates into. */
+export interface StorefrontLanguages {
+  defaultLocale: string;
+  locales: readonly string[];
+}
+
+/** Words by language (`{ en, bn }`): only language tags, English among them. */
+function isSentence(value: Record<string, unknown>): value is AppSentence {
+  return typeof value.en === "string" && Object.entries(value).every(([tag, text]) => LANGUAGE_TAG.test(tag) && typeof text === "string");
+}
+
+/**
+ * A declaration's parts with each word in the store's default language, and
+ * the theme translations its other languages make, keyed by those words.
+ * `languages` null: English, and every language the declaration has (a check
+ * without a store). Only where the store translates (`STOREFRONT_WORD_KEYS`, an app
+ * part's `values`): elsewhere, a link say, words by language stay and the
+ * schema refuses them. A private page's labels carry their languages themselves.
+ */
+function inStoreLanguages(declaration: unknown, languages: StorefrontLanguages | null): { value: unknown; translations: NonNullable<StorefrontThemeDocument["translations"]> } {
+  const words: AppSentence[] = [];
+  const defaultLocale = languages?.defaultLocale ?? "en";
+  const read = (node: unknown, key: string, own: boolean): unknown => {
+    if (Array.isArray(node)) return node.map((item) => read(item, key, own));
+    if (!isRecord(node) || key === "privatePages") return node;
+    if ((own || STOREFRONT_WORD_KEYS.has(key)) && isSentence(node)) {
+      words.push(node);
+      return wordsIn(node, defaultLocale);
+    }
+    return Object.fromEntries(Object.entries(node).map(([name, child]) => [name, read(child, name, own || name === "values")]));
+  };
+  const value = read(declaration, "", false);
+  const locales = new Set(languages?.locales ?? words.flatMap((sentence) => Object.keys(sentence)));
+  const translations = [...locales].flatMap((locale) => {
+    const fields = Object.fromEntries(words.flatMap((sentence) => {
+      const [source, text] = [wordsIn(sentence, defaultLocale), textByLanguage(locale, sentence)];
+      return text === undefined || text === source ? [] : [[source, text]];
+    }));
+    return locale === defaultLocale || Object.keys(fields).length === 0 ? [] : [{ locale, marketId: null, fields }];
+  });
+  return { value, translations };
+}
+
+/** The document's translations with those a template or page preset brings; the merchant's own stay where both have one. */
+export function withStorefrontPartTranslations(
+  current: StorefrontThemeDocument["translations"],
+  added: StorefrontThemeDocument["translations"],
+): StorefrontThemeDocument["translations"] {
+  if (!added?.length) return current;
+  const rows = [...(current ?? [])];
+  for (const row of added) {
+    const index = rows.findIndex((each) => each.locale === row.locale && each.marketId === row.marketId);
+    if (index < 0) rows.push(row);
+    else rows[index] = { ...rows[index]!, fields: { ...row.fields, ...rows[index]!.fields } };
+  }
+  return rows;
 }
 
 /** Parts of a document at `version`, upgraded to the current version (`pages.home` carries sections). */
@@ -289,9 +367,10 @@ function uncachedTemplateSaveIssues(template: StorefrontAppTemplateTheme, key: s
   return checked.ok ? [] : checked.refusal.issues.map((issue) => ({ ...issue, path: templatePath(issue.path, template) }));
 }
 
-function readTemplate(value: unknown, themeVersion: number, lookup: StorefrontHandleLookup, key: string): StorefrontAppThemeResolvedRead<StorefrontAppTemplateTheme> {
-  if (!isRecord(value)) return unfit("The template's theme is not an object.");
-  const { sections: declared, ...declaredRest } = value;
+function readTemplate(declaration: unknown, themeVersion: number, lookup: StorefrontHandleLookup, key: string, languages: StorefrontLanguages | null): StorefrontAppThemeResolvedRead<StorefrontAppTemplateTheme> {
+  if (!isRecord(declaration)) return unfit("The template's theme is not an object.");
+  const { value, translations } = inStoreLanguages(declaration, languages);
+  const { sections: declared, ...declaredRest } = value as Record<string, unknown>;
   const rest = resolveTemplateParts(declaredRest, lookup);
   if (!rest.ok) return rest;
   const { sections, unresolved } = declared === undefined ? { sections: undefined, unresolved: [] } : resolveSectionHandles(declared, lookup);
@@ -306,9 +385,10 @@ function readTemplate(value: unknown, themeVersion: number, lookup: StorefrontHa
     parsed = storefrontAppTemplateThemeSchema.safeParse(candidate, { error: nameKnownKeys });
   }
   if (!parsed.success) return schemaUnfit(parsed.error, "theme");
-  const saved = templateSaveIssues(parsed.data, key);
+  const theme = translations.length > 0 ? { ...parsed.data, translations: withStorefrontPartTranslations(parsed.data.translations, translations)! } : parsed.data;
+  const saved = templateSaveIssues(theme, key);
   if (saved.length > 0) return unfit(`${saved[0]!.path}: ${saved[0]!.message}`, saved);
-  return { ok: true, value: parsed.data, unresolved };
+  return { ok: true, value: theme, unresolved };
 }
 
 /**
@@ -318,23 +398,25 @@ function readTemplate(value: unknown, themeVersion: number, lookup: StorefrontHa
  * without a store; `resolveStorefrontAppTemplateTheme` reads it against one.
  */
 export function checkStorefrontAppTemplateTheme(value: unknown, themeVersion: number, pluginId: string, templateId = "template"): StorefrontAppThemeRead<StorefrontAppTemplateTheme> {
-  const read = readTemplate(value, themeVersion, placeholderLookup, `${pluginId}/${templateId}`);
+  const read = readTemplate(value, themeVersion, placeholderLookup, `${pluginId}/${templateId}`, null);
   return read.ok ? { ok: true, value: read.value } : read;
 }
 
 /**
  * An app template's theme read against this store: every handle replaced by
  * the id it names; a homepage section naming a handle the store lacks is
- * left out and reported (`unresolved`).
+ * left out and reported (`unresolved`). Its words come in the store's
+ * default language, those of its other languages as the theme's translations.
  */
 export function resolveStorefrontAppTemplateTheme(
   value: unknown,
   themeVersion: number,
   lookup: StorefrontHandleLookup,
   pluginId: string,
-  templateId = "template",
+  templateId: string,
+  languages: StorefrontLanguages,
 ): StorefrontAppThemeResolvedRead<StorefrontAppTemplateTheme> {
-  return readTemplate(value, themeVersion, lookup, `${pluginId}/${templateId}`);
+  return readTemplate(value, themeVersion, lookup, `${pluginId}/${templateId}`, languages);
 }
 
 /**
@@ -444,6 +526,7 @@ export function applyStorefrontAppTemplateCarry(
       privatePages: privatePagesAfterTemplate(document.privatePages, key, template),
       apps: appsAfterTemplate(document, key, template),
       pages: { ...document.pages, home: carry ? carry.home : document.pages.home },
+      ...(template.translations ? { translations: withStorefrontPartTranslations(document.translations, template.translations) } : {}),
     }),
   };
 }
@@ -467,27 +550,33 @@ function privatePagesAfterTemplate(current: StorefrontPrivatePages, key: string,
  * starts with.
  */
 export function checkStorefrontPagePresetSections(value: unknown, themeVersion: number): StorefrontAppThemeRead<StorefrontSection[]> {
-  const read = readPreset(value, themeVersion, placeholderLookup);
+  const read = readPreset(value, themeVersion, placeholderLookup, null);
   return read.ok ? { ok: true, value: read.value } : read;
 }
 
-/** A page preset's sections read against this store, as `resolveStorefrontAppTemplateTheme` reads a template's. */
+/** A page preset's sections read against this store, as `resolveStorefrontAppTemplateTheme` reads a template's; `translations`: what the new page adds to the theme's. */
 export function resolveStorefrontPagePresetSections(
   value: unknown,
   themeVersion: number,
   lookup: StorefrontHandleLookup,
-): StorefrontAppThemeResolvedRead<StorefrontSection[]> {
-  return readPreset(value, themeVersion, lookup);
+  languages: StorefrontLanguages,
+): PresetRead {
+  return readPreset(value, themeVersion, lookup, languages);
 }
 
-function readPreset(value: unknown, themeVersion: number, lookup: StorefrontHandleLookup): StorefrontAppThemeResolvedRead<StorefrontSection[]> {
+type PresetRead =
+  | Extract<StorefrontAppThemeResolvedRead<StorefrontSection[]>, { ok: false }>
+  | (Extract<StorefrontAppThemeResolvedRead<StorefrontSection[]>, { ok: true }> & { translations: NonNullable<StorefrontThemeDocument["translations"]> });
+
+function readPreset(declaration: unknown, themeVersion: number, lookup: StorefrontHandleLookup, languages: StorefrontLanguages | null): PresetRead {
+  const { value, translations } = inStoreLanguages(declaration, languages);
   const { sections, unresolved } = resolveSectionHandles(value, lookup);
   const upgraded = upgradeParts({ pages: { home: sections } }, themeVersion);
   if (!upgraded.ok) return upgraded;
   const pages = upgraded.value.pages;
   const parsed = storefrontSectionListSchema.safeParse(isRecord(pages) ? pages.home : undefined);
   if (!parsed.success) return schemaUnfit(parsed.error, "sections");
-  return parsed.data.length > 0 ? { ok: true, value: parsed.data, unresolved } : unfit("The preset has no sections.");
+  return parsed.data.length > 0 ? { ok: true, value: parsed.data, unresolved, translations } : unfit("The preset has no sections.");
 }
 
 /** A page preset's sections at this store's version, or null when they do not fit. */
@@ -498,8 +587,8 @@ export function readStorefrontPagePresetSections(value: unknown, themeVersion: n
 
 /** An app's theme declarations as its manifest has them (`storefront.templates`, `storefront.pagePresets`). */
 export interface StorefrontAppThemeDeclarations {
-  templates: ReadonlyArray<{ id: string; name: string; themeVersion: number; theme: unknown }>;
-  pagePresets: ReadonlyArray<{ id: string; name: string; themeVersion: number; sections: unknown }>;
+  templates: ReadonlyArray<{ id: string; name: AppWords; themeVersion: number; theme: unknown }>;
+  pagePresets: ReadonlyArray<{ id: string; name: AppWords; themeVersion: number; sections: unknown }>;
 }
 
 /** A template or page preset this store's theme cannot use, with the first reason. */
@@ -521,11 +610,11 @@ export function storefrontAppThemeProblems(storefront: StorefrontAppThemeDeclara
   const problems: StorefrontAppThemeProblem[] = [];
   for (const template of storefront.templates) {
     const read = checkStorefrontAppTemplateTheme(template.theme, template.themeVersion, pluginId, template.id);
-    if (!read.ok) problems.push({ kind: "template", id: template.id, name: template.name, problem: read.problem, issues: read.issues });
+    if (!read.ok) problems.push({ kind: "template", id: template.id, name: wordsIn(template.name), problem: read.problem, issues: read.issues });
   }
   for (const preset of storefront.pagePresets) {
     const read = checkStorefrontPagePresetSections(preset.sections, preset.themeVersion);
-    if (!read.ok) problems.push({ kind: "page-preset", id: preset.id, name: preset.name, problem: read.problem, issues: read.issues });
+    if (!read.ok) problems.push({ kind: "page-preset", id: preset.id, name: wordsIn(preset.name), problem: read.problem, issues: read.issues });
   }
   return problems;
 }

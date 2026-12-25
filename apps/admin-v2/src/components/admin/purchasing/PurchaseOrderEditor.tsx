@@ -58,7 +58,7 @@ export function PurchaseOrderEditor({ order, onReload }: {
 }) {
   const t = useMessages(purchasingMessages);
   const { fmt, code } = useCurrency();
-  const decimals = getDecimalPlaces(order?.currencyCode ?? code);
+  const decimals = getDecimalPlaces(order?.currency ?? code);
   const unitsText = useUnitsText();
   const locations = useQuery(inventoryLocationsQueryOptions()).data;
   const activeLocations = useMemo(() => locations?.filter((location) => location.status === "active") ?? [], [locations]);
@@ -70,12 +70,12 @@ export function PurchaseOrderEditor({ order, onReload }: {
     kind: "purchase-order",
     document: order,
     initial: () => draftFromOrder(order),
-    fingerprint: draftFingerprint,
+    fingerprint: (draft) => draftFingerprint(draft, decimals),
     validate: (draft) => {
       const { valid, lines } = validateDraft(draft, decimals);
       return { valid, line: lines.keys().next().value };
     },
-    save: ({ draft, ...input }) => save.mutateAsync({ ...input, body: draftBody(draft) }),
+    save: ({ draft, ...input }) => save.mutateAsync({ ...input, body: draftBody(draft, decimals) }),
     act: (target) => status.mutateAsync({ ...target, action: "order" }),
     text: { acted: t("markedOrdered"), saveFailed: t("purchaseOrderSaveFailed"), actFailed: t("purchaseOrderFailed") },
     remove: useDeletePurchaseOrder(),

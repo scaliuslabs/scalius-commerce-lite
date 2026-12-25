@@ -220,7 +220,7 @@ D1 is the default and is bound in the committed Wrangler config. Expect more tha
 - PostgreSQL: `POSTGRES_DATABASE_URL`, or bind `HYPERDRIVE` with query caching disabled (`--caching-disabled`).
 - `DATABASE_PROVIDER` (`d1`, `turso`, or `postgres`) pins the provider. It is required when both Turso and PostgreSQL credentials are installed.
 
-Changing the provider of a live store is a freeze, snapshot, import, and verify procedure, not a credential swap: [docs/DATABASE-PORTABILITY.md](docs/DATABASE-PORTABILITY.md).
+One command moves a live store from D1 to PostgreSQL, `pnpm store:move`. Never swap the credentials yourself: [docs/DATABASE-PORTABILITY.md](docs/DATABASE-PORTABILITY.md).
 
 ## Deployment
 
@@ -341,7 +341,7 @@ Take the new release, keep your Wrangler names and IDs, commit, and run the same
 | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | Domains, layers, runtime configuration, order lifecycle, invariants |
 | [docs/HOSTING.md](docs/HOSTING.md) | Capacity, every limit and how to set your own, live installs |
 | [docs/AUTOMATED-DEPLOYMENTS.md](docs/AUTOMATED-DEPLOYMENTS.md) | Opt-in contracts for managed installs |
-| [docs/DATABASE-PORTABILITY.md](docs/DATABASE-PORTABILITY.md) | Database runtime contract and provider cutover |
+| [docs/DATABASE-PORTABILITY.md](docs/DATABASE-PORTABILITY.md) | Databases, and moving a store to PostgreSQL |
 | [docs/STOREFRONT-PERFORMANCE.md](docs/STOREFRONT-PERFORMANCE.md) | Page render path, per-page budgets, `pnpm perf:storefront` |
 | [docs/PERFORMANCE-RELEASE.md](docs/PERFORMANCE-RELEASE.md) | Release performance baseline |
 | [packages/shared/src/storefront-theme.md](packages/shared/src/storefront-theme.md) | Storefront theme document and the online store builder |

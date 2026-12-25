@@ -1,8 +1,6 @@
 import type { AnalyticsConfig } from "@/lib/api";
-import { analyticsScriptConsentCategory } from "@scalius/shared/tracking-consent";
+import { analyticsScriptConsentCategory, type ConsentCategory } from "@scalius/shared/tracking-consent";
 
-const SCRIPT_OPEN = /<script\b([^>]*)>/gi;
-const TYPE_ATTRIBUTE = /\stype\s*=\s*(["'])(.*?)\1/i;
 const NOSCRIPT = /<noscript\b[^>]*>[\s\S]*?<\/noscript>/gi;
 
 /** A Google tag (GA4 or Tag Manager): one tag for measuring and for ads, told which through Consent Mode v2. */
@@ -13,30 +11,27 @@ export function isGoogleTagScript(script: Pick<AnalyticsConfig, "type" | "config
     || (type === "custom" && /googletagmanager\.com|\bgtag\s*\(/i.test(script.config));
 }
 
-/** Whether a script makes the page need the consent banner. */
-export function scriptNeedsConsent(script: Pick<AnalyticsConfig, "type" | "config">): boolean {
-  return analyticsScriptConsentCategory(script) === "marketing" || isGoogleTagScript(script);
+/** What the buyer must allow before a script runs; "google" is either measuring or marketing. Null: nothing. */
+function awaitedConsent(script: Pick<AnalyticsConfig, "type" | "config" | "consentType">): ConsentCategory | "google" | null {
+  return analyticsScriptConsentCategory(script) ?? (isGoogleTagScript(script) ? "google" : null);
+}
+
+/** Whether a script is held until the buyer allows it (`gateScriptByConsent`), so the page needs the consent banner. */
+export function scriptNeedsConsent(script: Pick<AnalyticsConfig, "type" | "config" | "consentType">): boolean {
+  return awaitedConsent(script) !== null;
 }
 
 /**
- * A tag that waits for the buyer (audit spec §3.10): a Meta or TikTok snippet
- * (or a custom one that loads either) for marketing, a Google tag for
- * measuring or marketing. Its scripts are rendered inert
- * (`type="text/plain"`, the real type kept in `data-scalius-type`) for the
- * consent runtime to start once that is granted, at once where the market
- * grants by default, and its <noscript> part goes: without JavaScript nobody
- * can consent. Other scripts pass unchanged.
+ * A script that needs consent (audit spec §3.10: a tag, or custom code the
+ * merchant did not mark as necessary) is rendered inside a <template>, where
+ * nothing of it runs or loads, a frame or an image included, until the consent
+ * runtime puts it on the page once its category is granted. Its <noscript>
+ * goes: without JavaScript nobody can consent. Other scripts pass unchanged.
  */
-export function gateConsentScript(script: AnalyticsConfig): AnalyticsConfig {
-  const waitsFor = analyticsScriptConsentCategory(script) === "marketing" ? "marketing" : isGoogleTagScript(script) ? "google" : null;
-  if (!waitsFor) return script;
-  const config = script.config.replace(NOSCRIPT, "").replace(SCRIPT_OPEN, (_tag, attributes: string) => {
-    const type = TYPE_ATTRIBUTE.exec(attributes)?.[2] ?? "";
-    if (/^application\/(?:ld\+)?json$/i.test(type)) return `<script${attributes}>`;
-    const rest = attributes.replace(TYPE_ATTRIBUTE, "");
-    return `<script type="text/plain" data-scalius-consent="${waitsFor}" data-scalius-type="${type.replace(/"/g, "")}"${rest}>`;
-  });
-  return { ...script, config };
+export function gateScriptByConsent(script: AnalyticsConfig): AnalyticsConfig {
+  const category = awaitedConsent(script);
+  if (category === null) return script;
+  return { ...script, config: `<template data-scalius-consent="${category}">${script.config.replace(NOSCRIPT, "")}</template>` };
 }
 
 const CLOUDFLARE_MODULE_PREFIX =

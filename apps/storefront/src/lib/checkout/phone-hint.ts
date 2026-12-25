@@ -59,11 +59,12 @@ export function phoneHintCopy(language: PhoneHintLanguage): PhoneHintCopy {
 }
 
 /**
- * What the field says for `country`. `meta` is the country's example (null
- * when libphonenumber has none: the hint then names no example).
+ * What the field says for `country` (null: not known, the number names its own).
+ * `meta` is the country's example (null when libphonenumber has none: the hint
+ * then names no example).
  */
 export function phoneHints(
-  country: string,
+  country: string | null,
   copy: PhoneHintCopy,
   meta: Pick<PhoneCountryMeta, "example" | "national"> | null,
 ): PhoneHints {

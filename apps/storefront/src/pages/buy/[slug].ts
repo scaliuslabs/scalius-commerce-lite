@@ -28,7 +28,10 @@ import {
   type LinePropertyInput,
 } from "@scalius/shared/line-properties";
 import { normalizeCartLinePurchaseOptions } from "@/lib/cart/purchase-option";
+import { isGiftCardRecipientPhone } from "@scalius/shared/gift-card-recipient";
 import { toLatinDigits } from "@scalius/shared/phone-input";
+import { pagePhoneCountry } from "@/lib/phone-countries";
+import { readPagePhone } from "@/lib/phone-country-policy";
 import { shouldRejectCrossOriginCookieRequest } from "@scalius/shared/request-origin-guard";
 import { QUICK_CHECKOUT_PATH, quickBuyNoScriptForm } from "@/lib/checkout/quick-checkout";
 import { serverPagePath } from "@/lib/server-presence";
@@ -241,8 +244,13 @@ async function checkQuickBuy({
     const canonicalProperties = postedProperties === null
       ? []
       : canonicalizeLineProperties(schema, postedProperties);
+    // A gift card recipient's number goes on as this page reads it: the cart's check knows no page.
+    const readProperties = canonicalProperties.map((property) => isGiftCardRecipientPhone(property.key) && property.value.trim()
+      ? { ...property, value: readPagePhone(property.value, pagePhoneCountry()) }
+      : property);
+    if (readProperties.some((property) => property.value === null)) return productRedirect(slug, "customization_invalid");
     // Posted from the words the page drew: each answer names their revision (merchant-written words).
-    const answeredProperties = withAnswerRevisions(schema, canonicalProperties);
+    const answeredProperties = withAnswerRevisions(schema, readProperties as typeof canonicalProperties);
     const resolvedProperties = resolveLineProperties(schema, answeredProperties);
     if (!resolvedProperties.ok) {
       return productRedirect(

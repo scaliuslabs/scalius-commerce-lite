@@ -40,6 +40,7 @@ import {
     readCatalogFacetsWithSummary,
     catalogFacetDrivingSet,
     catalogFacetFilterConditions,
+    chosenColourSkus,
     declareFacetReadWithoutProducts,
     groupCatalogFacets,
     groupCatalogRatingFacet,
@@ -833,7 +834,8 @@ async function readStorefrontCatalogResults(
     // list prices (only when one is live) ride beside them.
     const [productsList, cardData, categoriesData, facetRows] = await Promise.all([
         priceProductCards(db, market, listedRows),
-        loadCatalogCardData(db, listedRows, pricing?.presence ?? null, decimalPlaces, marketShopAmounts(market, "fee"), cardFieldsOfTheme(totalCount?.cardFieldsTheme)),
+        loadCatalogCardData(db, listedRows, pricing?.presence ?? null, decimalPlaces, marketShopAmounts(market, "fee"), cardFieldsOfTheme(totalCount?.cardFieldsTheme),
+            chosenColourSkus(db, params.attributeFilters, params.inStock === "true")),
         categoryIds.length > 0
             ? db
                 .select({
@@ -870,6 +872,11 @@ async function readStorefrontCatalogResults(
         facets: !unscoped || shopAllFacetsLive,
     });
     declareProductCards(productIds, cardData.media);
+    // A chosen colour's photo may stand anywhere in its gallery.
+    for (const [productId, { imageId }] of cardData.chosen) {
+        const photo = imageId ? cardData.media.get(productId)?.find((item) => item.id === imageId) : undefined;
+        if (photo) deps.mediaItems([photo.mediaId]);
+    }
     if (productIds.length === 0) {
         // An empty page shows no product, yet its statements name the card
         // SKU (and the facet axis lookup): only coarse keys cover those reads.
@@ -908,7 +915,8 @@ async function readStorefrontCatalogResults(
             hasVariants: Boolean(hasCustomerOptions),
             availableForSale: Boolean(availableForSale),
             quickAddEligible: Boolean(quickAddEligible),
-            ...resolveProductCardImages(cardData.media.get(product.id) ?? []),
+            ...resolveProductCardImages(cardData.media.get(product.id) ?? [], cardData.chosen.get(product.id)?.imageId),
+            ...(cardData.chosen.has(product.id) ? { chosenVariantId: cardData.chosen.get(product.id)!.skuId } : {}),
             rating: presentCardRating(ratingAvgCenti, reviewCount),
             cardFacts: cardData.facts(product.id),
             fields: cardData.fields.get(product.id) ?? {},

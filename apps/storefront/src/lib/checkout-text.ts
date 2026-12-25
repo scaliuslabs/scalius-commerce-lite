@@ -38,9 +38,13 @@ export function pagePhone(phone: string): string {
   return pageDigits(formatBdMobile(phone));
 }
 
-/** A phone number as a field holds it (Latin digits, grouped as typed): what a buyer edits and sends. */
-export function fieldPhone(phone: string): string {
-  return formatBdMobile(phone);
+/**
+ * A phone number as a field holds it (Latin digits): what a buyer edits and
+ * sends. Without its country code only in the country the field is read in
+ * (`pagePhoneCountry`).
+ */
+export function fieldPhone(phone: string, country: string | null): string {
+  return country === "BD" ? formatBdMobile(phone) : phone;
 }
 
 /** How many of `max` pieces a buyer typed, in the digits of any script; at least one. */

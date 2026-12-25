@@ -157,7 +157,7 @@ An ordinary deploy never changes an external database: upgrade it first with `up
 
 ## Cutover and portability tools
 
-[DATABASE-PORTABILITY.md](../../docs/DATABASE-PORTABILITY.md) owns the procedure, the freeze rules and the rollback rule. The scripts run as `pnpm --filter @scalius/database <script>` (`export:*`, `normalize:d1-export`, `prepare:turso-upload`, `provision-upload:turso`, `upload:turso-bundle`, `migrate:sqlite-to-postgres`; see `package.json`). `normalize:d1-export` needs `sqlite3` (override with `SQLITE3_BIN`). `migrate:sqlite-to-postgres` resumes from receipts and requires exact row and content fingerprints.
+`pnpm store:move` moves a store from D1 to PostgreSQL ([DATABASE-PORTABILITY.md](../../docs/DATABASE-PORTABILITY.md#move-a-store-from-d1-to-postgresql)). `scripts/store-move.ts` is the engine: it knows a store only through `StoreHost`, so an operator of many stores brings its own; `scripts/store-move-cloudflare.ts` is the host behind Wrangler and the command. `planMove`, `moveStore`, `cancelMove` and `readMove` give every step and answer as data. `migrate:sqlite-to-postgres` is its copy alone, from a SQLite file: it resumes from receipts and requires exact row and content digests. The TursoDB scripts (`export:*`, `prepare:turso-upload`, `provision-upload:turso`, `upload:turso-bundle`) are for the steps by hand.
 
 Do not use `turso db create --from-file --tursodb` for a cutover. It can report success and create an empty target. Use `prepare:turso-upload` and `provision-upload:turso`, and require exact remote fingerprints.
 

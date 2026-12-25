@@ -985,6 +985,8 @@ export interface AnalyticsConfig {
   usePartytown: boolean;
   config: string;
   location: string;
+  /** Custom code: what the merchant says it is for; without one it waits as marketing. */
+  consentType?: string | null;
 }
 
 // ---------------------------------------------------------------------------

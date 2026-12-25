@@ -1,14 +1,15 @@
 // Where a theme document names an app (apps.ts, skins.ts), and which of
-// those places would fall back to the store's own design with a given set of
-// active apps. The storefront draws an app's part only while the app is
-// active and still declares it (apps/storefront/src/lib/extensions: `appSkin`,
-// `appSlotComponents`, AppSection); otherwise core draws the unit or the
-// section draws nothing. Publishing refuses a theme with such parts, and the
-// dashboard warns which published parts fall back before an app is turned off.
+// those places a store does not show with a given set of active apps. The
+// storefront draws an app's part only while the app is active and still
+// declares it (apps/storefront/src/lib/extensions: `appSkin`,
+// `appSlotComponents`, AppSection); otherwise core draws the unit and a
+// section draws nothing. The document keeps the part and its words, publishing
+// goes on, and the dashboard lists such parts (the live theme's and the
+// draft's), and the live ones before an app is turned off.
 
+import { wordsIn, type AppWords } from "../plugins/reader-text";
 import { parsePluginSurfaceKey } from "../plugins/storefront";
 import { storefrontComponentProductSlot, type StorefrontSkinTarget } from "../plugins/storefront-protocol";
-import type { StorefrontExtension } from "../plugins/storefront-components";
 import type { StorefrontThemeDocument } from "./document";
 import type { StorefrontPageTemplate } from "./pages";
 import type { StorefrontSection } from "./sections";
@@ -44,12 +45,6 @@ export interface StorefrontThemeAppReference {
   place: StorefrontThemeAppPlace;
   /** A hidden section: it draws nothing, so it never falls back. */
   hidden?: true;
-}
-
-export type StorefrontThemeAppIssueReason = "app_inactive" | "not_declared";
-
-export interface StorefrontThemeAppIssue extends StorefrontThemeAppReference {
-  reason: StorefrontThemeAppIssueReason;
 }
 
 const SKIN_UNITS: readonly StorefrontThemeSkinUnit[] = ["header", "footer", "product_card", "product_main", "listing_main"];
@@ -96,11 +91,19 @@ export function storefrontThemeAppReferences(theme: StorefrontThemeDocument): St
   ];
 }
 
+/** What an active app offers a theme: the layout's `appExtensions`, or the theme editor's apps. */
+export interface StorefrontThemeAppOffer {
+  pluginId: string;
+  sections: readonly string[];
+  skins: ReadonlyArray<{ id: string; target: string }>;
+  components: ReadonlyArray<{ type: string; targets: readonly string[] }>;
+}
+
 /** Whether the active app still declares the part, by the storefront's own rules. */
-function declares(extension: StorefrontExtension, reference: StorefrontThemeAppReference): boolean {
+function declares(extension: StorefrontThemeAppOffer, reference: StorefrontThemeAppReference): boolean {
   switch (reference.kind) {
     case "section":
-      return extension.sections.includes(reference.type) && Object.hasOwn(extension.sectionSettings, reference.type);
+      return extension.sections.includes(reference.type);
     case "section_skin":
     case "skin":
       return extension.skins.some((skin) => skin.id === reference.type && skin.target === reference.target);
@@ -112,23 +115,20 @@ function declares(extension: StorefrontExtension, reference: StorefrontThemeAppR
 }
 
 /**
- * The parts that would fall back with these active apps (the layout's
- * `appExtensions`): the app is not active (or its storefront code is not
- * approved), or it no longer declares that section, that skin for that
- * target, or that component for a product slot. Hidden sections draw
- * nothing, so they never fall back.
+ * The parts the store does not show with these active apps: the app is not
+ * active (or its storefront code is not approved), or it no longer declares
+ * that section, that skin for that target, or that component for a product
+ * slot. A hidden section shows nothing by the merchant's own choice.
  */
-export function storefrontThemeAppIssues(theme: StorefrontThemeDocument, extensions: readonly StorefrontExtension[]): StorefrontThemeAppIssue[] {
-  const byId = new Map(extensions.map((extension) => [extension.pluginId, extension]));
-  return storefrontThemeAppReferences(theme).flatMap((reference): StorefrontThemeAppIssue[] => {
-    if (reference.hidden) return [];
-    const extension = byId.get(reference.pluginId);
-    if (!extension) return [{ ...reference, reason: "app_inactive" }];
-    return declares(extension, reference) ? [] : [{ ...reference, reason: "not_declared" }];
+export function storefrontThemePartsNotShown(theme: StorefrontThemeDocument, apps: readonly StorefrontThemeAppOffer[]): StorefrontThemeAppReference[] {
+  const byId = new Map(apps.map((app) => [app.pluginId, app]));
+  return storefrontThemeAppReferences(theme).filter((reference) => {
+    const app = byId.get(reference.pluginId);
+    return !reference.hidden && !(app && declares(app, reference));
   });
 }
 
-// ── Named parts (publish refusals, deactivation warnings) ──────────────────
+// ── Named parts (deactivation warnings) ──────────────────
 
 /** An installed app as its manifest names it and its storefront parts. */
 export interface StorefrontThemeAppManifest {
@@ -136,9 +136,9 @@ export interface StorefrontThemeAppManifest {
   manifest: {
     name: string;
     storefront: {
-      sections: ReadonlyArray<{ type: string; name: string }>;
-      skins: ReadonlyArray<{ id: string; name: string }>;
-      components: ReadonlyArray<{ type: string; name: string }>;
+      sections: ReadonlyArray<{ type: string; name: AppWords }>;
+      skins: ReadonlyArray<{ id: string; name: AppWords }>;
+      components: ReadonlyArray<{ type: string; name: AppWords }>;
     };
   };
 }
@@ -154,29 +154,21 @@ export interface StorefrontThemeAppPart {
   name?: string;
 }
 
-export interface StorefrontThemeAppProblem {
-  pluginId: string;
-  /** The app's name; absent when it is not installed. */
-  name?: string;
-  reason: StorefrontThemeAppIssueReason;
-  /** Its parts, bounded (see `moreParts`). */
-  parts: StorefrontThemeAppPart[];
-}
-
 /** Most parts one answer lists (across apps); the rest are counted. */
 export const STOREFRONT_THEME_APP_PARTS_MAX = 20;
 
-function partName(app: StorefrontThemeAppManifest | undefined, reference: StorefrontThemeAppReference): string | undefined {
+function partName(app: StorefrontThemeAppManifest | undefined, reference: StorefrontThemeAppReference, reader: string | null): string | undefined {
   const storefront = app?.manifest.storefront;
   if (!storefront) return undefined;
-  if (reference.kind === "section") return storefront.sections.find((entry) => entry.type === reference.type)?.name;
-  if (reference.kind === "product_block") return storefront.components.find((entry) => entry.type === reference.type)?.name;
-  return storefront.skins.find((entry) => entry.id === reference.type)?.name;
+  const name = reference.kind === "section" ? storefront.sections.find((entry) => entry.type === reference.type)?.name
+    : reference.kind === "product_block" ? storefront.components.find((entry) => entry.type === reference.type)?.name
+      : storefront.skins.find((entry) => entry.id === reference.type)?.name;
+  return name === undefined ? undefined : wordsIn(name, reader);
 }
 
-/** A reference as a named part. */
-export function storefrontThemeAppPart(reference: StorefrontThemeAppReference, app?: StorefrontThemeAppManifest): StorefrontThemeAppPart {
-  const name = partName(app, reference);
+/** A reference as a named part, its name in the staff member's language (`reader`; English without one). */
+export function storefrontThemeAppPart(reference: StorefrontThemeAppReference, app?: StorefrontThemeAppManifest, reader: string | null = null): StorefrontThemeAppPart {
+  const name = partName(app, reference, reader);
   return {
     kind: reference.kind,
     type: reference.type,
@@ -194,42 +186,11 @@ export function storefrontThemeAppPart(reference: StorefrontThemeAppReference, a
 export function storefrontThemeAppParts(
   references: readonly StorefrontThemeAppReference[],
   apps: Iterable<StorefrontThemeAppManifest>,
-  limit = STOREFRONT_THEME_APP_PARTS_MAX,
+  { limit = STOREFRONT_THEME_APP_PARTS_MAX, reader = null }: { limit?: number; reader?: string | null } = {},
 ): { parts: StorefrontThemeAppPart[]; more: number } {
   const byId = new Map([...apps].map((app) => [app.pluginId, app]));
   return {
-    parts: references.slice(0, limit).map((reference) => storefrontThemeAppPart(reference, byId.get(reference.pluginId))),
+    parts: references.slice(0, limit).map((reference) => storefrontThemeAppPart(reference, byId.get(reference.pluginId), reader)),
     more: Math.max(0, references.length - limit),
   };
-}
-
-/**
- * Issues grouped by app, in the order the document first names each, with
- * the app's name (installed apps), at most `limit` apps and `limit` parts in
- * all (`moreParts`: the issues left out). One app's
- * issues share their reason: an app that is not active falls back
- * everywhere; an active one only where it no longer declares the part.
- */
-export function storefrontThemeAppProblems(
-  issues: readonly StorefrontThemeAppIssue[],
-  apps: Iterable<StorefrontThemeAppManifest>,
-  limit = STOREFRONT_THEME_APP_PARTS_MAX,
-): { apps: StorefrontThemeAppProblem[]; moreParts: number } {
-  const byId = new Map([...apps].map((app) => [app.pluginId, app]));
-  const groups = new Map<string, StorefrontThemeAppProblem>();
-  let listed = 0;
-  for (const issue of issues) {
-    let group = groups.get(issue.pluginId);
-    if (!group) {
-      if (groups.size >= limit) continue;
-      const name = byId.get(issue.pluginId)?.manifest.name;
-      group = { pluginId: issue.pluginId, ...(name ? { name } : {}), reason: issue.reason, parts: [] };
-      groups.set(issue.pluginId, group);
-    }
-    if (listed < limit) {
-      group.parts.push(storefrontThemeAppPart(issue, byId.get(issue.pluginId)));
-      listed += 1;
-    }
-  }
-  return { apps: [...groups.values()], moreParts: issues.length - listed };
 }

@@ -12,6 +12,8 @@
 
 import { toLatinDigits } from "@scalius/shared/phone-input";
 import { pagePhone } from "@/lib/checkout-text";
+import { phoneCountryChoices, phoneCountryWords } from "@/lib/phone-countries";
+import { loadLazyScript } from "@/scripts/lazy-script";
 import {
   sendPhoneVerificationCode,
   verifyPhone,
@@ -153,6 +155,7 @@ export function phoneCodeRefusalText(refusal: PhoneCodeRefusal | undefined, fall
     case "code_refused": return words.codeRefused;
     case "codes_unavailable": return buyerApiErrorCopy(pageLanguage()).codesUnavailable;
     case "invalid_phone": return words.invalidNumber;
+    case "country_missing": return phoneCountryWords(pageLanguage()).missing;
     case "bd_mobile_required": return words.bdMobileRequired;
     case "country_not_accepted": return words.countryNotAccepted;
     default: return fallback;
@@ -160,7 +163,7 @@ export function phoneCodeRefusalText(refusal: PhoneCodeRefusal | undefined, fall
 }
 
 /** The number refusals that point at the change flow's number field. */
-const NUMBER_REFUSALS: ReadonlySet<PhoneCodeRefusal | undefined> = new Set(["invalid_phone", "bd_mobile_required", "country_not_accepted", "phone_on_another_account"]);
+const NUMBER_REFUSALS: ReadonlySet<PhoneCodeRefusal | undefined> = new Set(["invalid_phone", "country_missing", "bd_mobile_required", "country_not_accepted", "phone_on_another_account"]);
 
 /** Whether a typed number is the account's phone (both read as digits; a leading 0 is the country's trunk prefix). */
 export function isSamePhone(typed: string, phone: string | null): boolean {
@@ -233,6 +236,11 @@ function renderNotice(prompt: PhoneVerificationPrompt, options: PhoneVerificatio
     number.input.classList.remove("max-w-48");
     number.wrap.className = "mt-3";
     notice.append(number.wrap);
+    // The page's country, or the choice of one, for a number typed without its code.
+    if (phoneCountryChoices().length > 0) {
+      number.input.dataset.phoneCountryChoice = "";
+      void loadLazyScript(() => import("@/scripts/phone-country-choice")).then((choice) => choice.attachPhoneCountry(number.input)).catch(() => undefined);
+    }
   }
   const otherNumber = element("button", linkButton, words.otherNumber);
   otherNumber.type = "button";

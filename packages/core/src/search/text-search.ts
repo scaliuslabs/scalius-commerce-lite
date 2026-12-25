@@ -184,6 +184,22 @@ export function searchKeys<S extends SearchSource>(db: Database, source: S, quer
 }
 
 /**
+ * `searchKeys` in the parts it reads one by one, each the keys of the rows
+ * that have it: a row is found when every part has it. FTS5 reads all words
+ * in one MATCH and returns only the rows with every one; the search index
+ * reads each word's rows, a common word's as well.
+ */
+export function searchKeyParts(db: Database, source: SearchSource, query: string, forms: WordForms): SQL[] {
+  if (isFts5SearchEnabled(db)) {
+    const keys = searchKeys(db, source, query, { forms });
+    return keys ? [keys] : [];
+  }
+  const words = indexQuery(query, forms);
+  if (!words) return [];
+  return words.length === 0 ? [indexKeys(source, [], undefined)] : words.map((word) => indexKeys(source, [word], undefined));
+}
+
+/**
  * The rows of `source` that match `query`, best first (bm25 with `weights`, as
  * `searchRank`), for a read that stops after the best: D1's index hands its
  * matches over in that order and is not read past them. The FTS5 table is

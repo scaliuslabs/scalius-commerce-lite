@@ -116,7 +116,8 @@ function recoveryFollowsContact(set: CustomerSet): CustomerSet {
 }
 
 function advance(set: CustomerSet): CustomerSet {
-    return { ...recoveryFollowsContact(withStoredEmail(set)), signInVersion: sql`${customers.signInVersion} + 1`, updatedAt: sql`unixepoch()` };
+    // A number its account proved is that account's: no doubt about whose it is stays (`phoneUnconfirmed`).
+    return { ...recoveryFollowsContact(withStoredEmail(set)), ...(set.phoneVerifiedAt ? { phoneUnconfirmed: false } : {}), signInVersion: sql`${customers.signInVersion} + 1`, updatedAt: sql`unixepoch()` };
 }
 
 /**

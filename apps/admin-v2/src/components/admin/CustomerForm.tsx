@@ -43,6 +43,7 @@ import { AppResourceCards } from "./apps/ui/AppResourceCards";
 import { RelatedObjectsCard } from "./objects/RelatedObjectsCard";
 import type { RelatedObjectRecord } from "@scalius/shared/plugins/objects";
 import { CustomerTagsCard } from "./customers/CustomerTagsCard";
+import { UnconfirmedPhone } from "./customers/UnconfirmedPhone";
 import { shownText } from "~/lib/erased-text";
 import { Field, ReadOnlyValue } from "~/components/ui/field";
 import { Page } from "~/components/admin/resource/Page";
@@ -73,6 +74,8 @@ interface CustomerFormProps {
     addresses?: CustomerDto["addresses"];
     /** How the account signs in: a proven contact changes only by a sign-in reset. */
     signIn?: CustomerDto["signIn"];
+    /** The number may be somebody else's until staff confirm or change it. */
+    phoneUnconfirmed?: boolean;
   };
 }
 
@@ -278,6 +281,7 @@ export function CustomerForm({ defaultValues, isEdit = false, record }: Customer
                   />
                 </Field>
                 {phoneConflict ? <PhoneUsedBy customer={phoneConflict} /> : null}
+                {isEdit && record?.phoneUnconfirmed && defaultValues?.id ? <UnconfirmedPhone customerId={defaultValues.id} /> : null}
               </div>
             ) : (
               <ReadOnlyValue label={t("phone")} value={savedPhone ? formatPhone(savedPhone) : null} />

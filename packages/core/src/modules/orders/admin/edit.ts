@@ -2,7 +2,7 @@
 import { buildBatchGuard, isBatchGuardError, safeBatch, type Database } from "@scalius/database/client";
 import { orders, orderItems, orderTaxSnapshots, customerAddresses, customers, deliveryShipments, firstCustomerAddressId, FulfillmentStatus } from "@scalius/database/schema";
 import { sql, eq, inArray, isNull, and } from "drizzle-orm";
-import { customerAddressColumns, guestRecordForContact, insertCustomer, resolveAddress } from "../../customers";
+import { customerAddressColumns, guestRecordForContact, insertCustomer, resolveAddress, trustOrderPhones } from "../../customers";
 import { orderAddressInput, orderShippingAddressColumns } from "../shipping-address";
 import { orderBillingAddressColumns, resolveStaffBillingAddress } from "../billing-address";
 import { fromMinor } from "@scalius/shared/money";
@@ -12,9 +12,8 @@ import { ledgerTotalsCondition, NO_PAYMENTS, paymentLedgerTotalsSql, requestSess
 import { NotFoundError, ConflictError, OrderRevisionConflictError, ValidationError } from "@scalius/core/errors";
 import { orderWriteConflict } from "../../order-kernel";
 import { buildOrderEventInsert, newOrderEventId } from "../timeline";
-import { validateCustomerPhoneCountry } from "../../settings";
+import { priceIncrementForCurrency, readTypedPhone } from "../../settings";
 import { readStoreCurrency } from "../../markets";
-import { priceIncrementForCurrency } from "../../settings";
 import { getOrderEditReadiness, orderEditLockMessage } from "./readiness";
 import {
     deliveryChargeAt, deliveryChargeLockSql, deliveryDestinationOf, deliveryIsDiscounted, deliveryTimelineData,
@@ -144,7 +143,10 @@ export async function updateOrderDetails(
         });
     }
     const customerName = data.customerName === undefined ? order.customerName : data.customerName.trim();
-    const customerPhone = data.customerPhone ?? order.customerPhone;
+    // The phone the order has is kept as it is, even from a country the store no longer accepts.
+    const customerPhone = data.customerPhone === undefined || data.customerPhone === order.customerPhone
+        ? order.customerPhone
+        : await readTypedPhone(db, data.customerPhone);
     const customerEmail = data.customerEmail === undefined
         ? order.customerEmail
         : data.customerEmail?.trim().toLowerCase() || null;
@@ -188,9 +190,6 @@ export async function updateOrderDetails(
     }
     const deliveryChange = planned && { ...planned.change, applied: recharged !== null };
     if (changedFields.length === 0 && !recharged) return { id: orderId, version: order.version, changedFields: [], deliveryChange };
-    if (data.customerPhone !== undefined && data.customerPhone !== order.customerPhone) {
-        await validateCustomerPhoneCountry(db, data.customerPhone);
-    }
 
     let customerId = order.customerId;
     let newCustomerId: string | null = null;
@@ -260,6 +259,8 @@ export async function updateOrderDetails(
         updatedAt: sql`unixepoch()`,
     }).where(editable).returning({ id: orders.id })) - 1;
     const landed = sql`EXISTS (SELECT 1 FROM ${orders} WHERE ${orders.id} = ${orderId} AND ${orders.version} = ${resultingVersion})`;
+    // A number typed again is read with its country: any doubt was about the one it replaces.
+    if (customerPhone !== order.customerPhone) statements.push(trustOrderPhones(db, sql`SELECT ${orderId} WHERE ${landed}`) as SQLiteBatchItem);
     if (recharged) {
         statements.push(
             db.update(orderTaxSnapshots).set({ rateSnapshot: recharged.rateSnapshot }).where(and(eq(orderTaxSnapshots.orderId, orderId), landed)),

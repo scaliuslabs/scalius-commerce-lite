@@ -29,11 +29,11 @@
 //   node scripts/plugin-sdk-size.mjs           print the sizes
 //   node scripts/plugin-sdk-size.mjs --check   and exit 1 on a broken budget
 
-import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync, existsSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync, existsSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { bundleIsland, bundlePlugin, bundleStorefrontModule } from "./plugin-build.mjs";
+import { bundleIsland, bundlePlugin, bundleStorefrontModule, SANDBOX_RUNTIME_GEN_TEXT } from "./plugin-build.mjs";
 import { CHECKOUT, loadEsbuild } from "./plugin-host.mjs";
 import { scaffoldFiles } from "./plugin-scaffold.mjs";
 
@@ -110,8 +110,8 @@ export const SDK_SIZE_BUDGETS_KIB = {
     // scopes and codes (+5.2), the dashboard UI builders (+1.9) and the code names the runtime reads (+4.4).
     // An app route open to devices, and full screens in the manifest's types and rules (+2).
     ".": 95.5, // 94.2 (94.9)
-    // Counts the whole chunk it shares with the root, money formats included; the wrapper the sandbox loads has none.
-    "./runtime": 48.5, // 47.1 (52.3)
+    // Nobody loads this entry by itself: its size is the generated wrapper's, minified, which every sandbox loads.
+    "./runtime": 22, // 21.1
     // Image's phone density cap (@scalius/shared/responsive-sizes, +3.1 unminified, about 1 minified in a theme)
     // keeps a DPR 3 phone from fetching 3x photo bytes from every theme.
     "./storefront": 45.5, // 43.6 (42.9)
@@ -253,6 +253,7 @@ export async function measureSdk() {
       }
       entries[subpath] = { tier: SDK_ENTRY_TIERS[subpath], bytes, modules, source };
     }
+    entries["./runtime"].bytes = statSync(SANDBOX_RUNTIME_GEN_TEXT).size;
     const sdk = packedSdk(dist, metadata.publishConfig.exports);
     const apps = {};
     for (const { label, directory, storefrontOnly } of appsToMeasure(scratch)) {

@@ -10,6 +10,7 @@ import { containsText } from "@scalius/core/utils/text-match";
 import { COUNT_PROBE_COLUMN, cappedCountQuery } from "@scalius/core/utils/keyset";
 import { AppError } from "@scalius/core/errors";
 import { formatNumber } from "@scalius/shared/locale-format";
+import { toLatinDigits } from "@scalius/shared/phone-input";
 import { LIST_OFFSET_ERROR_CODE, capTotal } from "@scalius/shared/pagination";
 import { storeLimits } from "@scalius/shared/capacity";
 import { inJsonArray } from "@scalius/core/utils/in-json-array";
@@ -74,7 +75,8 @@ function assertPageReachable(offset: number) {
 /** The search box: the checkout search index, or the phone digits when the term looks like a phone. */
 function abandonedCheckoutSearchCondition(db: Parameters<typeof searchMatch>[0], search: string) {
     if (!search) return undefined;
-    const digitsOnly = search.replace(/[^0-9]/g, "");
+    // Without the 0 or 00 a stored number does not have: "07700 900123" is +447700900123.
+    const digitsOnly = toLatinDigits(search).replace(/[^0-9]/g, "").replace(/^0+/, "");
     const compactSearch = search.replace(/\s/g, "");
     const looksLikePhone = digitsOnly.length >= 4
         && compactSearch.length > 0

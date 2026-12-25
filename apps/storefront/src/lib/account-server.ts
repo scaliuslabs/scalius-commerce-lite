@@ -169,7 +169,7 @@ export async function readAccountMarketing(request: Request): Promise<AccountRea
 
 export type AccountMarketingSaveResult =
   | { ok: true; channels: AccountMarketingChannel[]; confirmationRequested: boolean }
-  | { ok: false; reason: "signed_out" | "unavailable" | "invalid"; message: string | null };
+  | { ok: false; reason: "signed_out" | "unavailable" | "invalid" | "not_verified"; message: string | null };
 
 /** Turns channels on or off (only the ones named); an unverified e-mail waits for its link. */
 export async function saveAccountMarketing(
@@ -181,6 +181,7 @@ export async function saveAccountMarketing(
   if (channels) {
     return { ok: true, channels, confirmationRequested: (answer!.data as { confirmationRequested?: unknown }).confirmationRequested === true };
   }
+  if (answer?.reason === "contact_not_verified") return { ok: false, reason: "not_verified", message: null };
   if (answer?.status === 400 || answer?.status === 422) return { ok: false, reason: "invalid", message: answer.error };
   return { ...failed(answer), message: null };
 }

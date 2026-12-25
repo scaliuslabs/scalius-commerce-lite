@@ -22,9 +22,11 @@ interface Props {
   priority?: boolean;
   frameClass: string;
   look?: StorefrontBannerLook | undefined;
+  /** Which of the photo's sides are the window's (HeroCopy). */
+  edge: "page" | "start" | "end";
 }
 
-const { slide, viewport, layout, index, priority = true, frameClass, look } = Astro.props;
+const { slide, viewport, layout, index, priority = true, frameClass, look, edge } = Astro.props;
 const candidate = heroImageCandidate(slide, viewport, layout, look);
 const Frame = slide.link ? "a" : "div";
 const isExternal = slide.link?.startsWith("https://");
@@ -61,5 +63,5 @@ const transparentPixel = "data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///ywAAAAA
       decoding={lead ? "sync" : "async"}
     />
   </picture>
-  <HeroCopy heading={headline} text={supportingText} buttonLabel={buttonLabel} price={slide.price} look={look} />
+  <HeroCopy heading={headline} text={supportingText} buttonLabel={buttonLabel} price={slide.price} look={look} edge={edge} />
 </Frame>

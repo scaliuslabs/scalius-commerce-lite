@@ -292,10 +292,35 @@ export function marketOfPresence(
   return null;
 }
 
-/** The URL a market is reached at: the root for the backup market, else its first presence. */
+/** The URL a market is reached at: the root for the backup market, else its first presence (the merchant's order). */
 export function primaryPresence(market: PublicMarket): PublicMarketPresence | null {
   if (market.isBackup) return market.presences.find((presence) => presence.value === "") ?? { value: "", locale: "en" };
   return market.presences[0] ?? null;
+}
+
+/** The languages an `Accept-Language` header names (ISO 639-1), most wanted first; those refused (`q=0`) left out. */
+export function acceptedLanguages(header: string | null | undefined): string[] {
+  const wanted = (header ?? "").slice(0, 500).split(",").flatMap((part) => {
+    const [tag = "", ...parameters] = part.trim().toLowerCase().split(";");
+    const quality = parameters.map((each) => /^\s*q=([\d.]+)\s*$/.exec(each)?.[1]).find(Boolean);
+    const locale = tag.trim().split("-")[0]!;
+    const weight = quality === undefined ? 1 : Number(quality);
+    return MARKET_LOCALE_PATTERN.test(locale) && weight > 0 ? [{ locale, weight }] : [];
+  });
+  return [...new Set(wanted.sort((left, right) => right.weight - left.weight).map(({ locale }) => locale))];
+}
+
+/**
+ * The presence that shows a market in the first of `languages` it has (what
+ * the buyer chose, reads now, or their browser asks for), else the market's
+ * own first. Never a guess from the country.
+ */
+export function presenceInLanguage(market: PublicMarket, languages: readonly (string | null | undefined)[]): PublicMarketPresence | null {
+  for (const locale of languages) {
+    const presence = locale ? market.presences.find((each) => each.locale === locale) : undefined;
+    if (presence) return presence;
+  }
+  return primaryPresence(market);
 }
 
 /**
@@ -316,7 +341,7 @@ export function gonePresenceTarget(
   const market = marketOfCountry(matrix, presenceCountry(gone))
     ?? (ending ? matrix.markets.find((each) => each.presences.some(({ value }) => value.slice(2) === ending)) : undefined)
     ?? backupMarket(matrix);
-  const presence = market && (market.presences.find(({ locale }) => locale === gone.slice(0, 2)) ?? primaryPresence(market));
+  const presence = market && presenceInLanguage(market, [gone.slice(0, 2)]);
   return { presence: presence ? presence.value : "", moved: false };
 }
 
