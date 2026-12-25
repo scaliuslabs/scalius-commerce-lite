@@ -12,7 +12,7 @@ export {
   searchRank,
   type SearchSource,
 } from "./text-search";
-export { isNamedResource, readTranslatedNames, searchTextKeepingNames, translatedNamesStatement, translatedNamesSuffix } from "./translated-names";
+export { isNamedResource, removedNamesStatements, searchTextWithNames, translatedNamesStatement, translationSearchName } from "./translated-names";
 export { backfillSearchText, searchTextBackfillDueProbes } from "./search-text-backfill";
 export { indexWritesDay, readIndexWriteBudget, SEARCH_TEXT_FILLED_ROW_WRITES, type IndexWriteBudget } from "./index-write-budget";
 export { fts5ReindexDueProbes, readFts5OldThrough, reindexFts5Slice, type Fts5ReindexResult } from "./fts5-reindex";

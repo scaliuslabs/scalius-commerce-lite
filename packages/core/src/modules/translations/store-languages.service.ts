@@ -10,6 +10,7 @@ import { BACKUP_MARKET_ID, checkoutLanguages, marketPresences, storeLanguages, t
 import { buildBatchGuard, isBatchGuardError, safeBatch, isDatabaseError, type Database } from "@scalius/database/client";
 import { MAX_STORE_LANGUAGES, isStoreLocale } from "@scalius/shared/translations";
 import { AppError, ConflictError, NotFoundError, ValidationError } from "@scalius/core/errors";
+import { removedNamesStatements } from "../../search";
 
 type SQLiteBatchItem = BatchItem<"sqlite">;
 
@@ -142,7 +143,11 @@ export async function removeStoreLanguage(db: Database, locale: string): Promise
   const current = await getStoreLanguage(db, cleanLocale(locale));
   if (current.presences.length > 0) throw languageInUse();
   try {
-    await db.delete(storeLanguages).where(eq(storeLanguages.locale, current.locale));
+    // Its translations go with it, and search forgets their names in the same batch.
+    await safeBatch(db, [
+      ...removedNamesStatements(db, { locale: current.locale }),
+      db.delete(storeLanguages).where(eq(storeLanguages.locale, current.locale)),
+    ] as never);
   } catch (error) {
     throw storeLanguageWriteError(error);
   }

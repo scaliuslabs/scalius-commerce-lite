@@ -10,7 +10,7 @@
 // The database keeps one row per resource,
 // locale and market and every localized handle unique.
 import { and, eq, inArray, isNull, sql } from "drizzle-orm";
-import { isNamedResource, translatedNamesStatement, translatedNamesSuffix } from "../../search";
+import { isNamedResource, translatedNamesStatement, translationSearchName } from "../../search";
 import { sanitizeRichText } from "../../utils/rich-text";
 import type { BatchItem } from "drizzle-orm/batch";
 import { nanoid } from "nanoid";
@@ -432,24 +432,9 @@ function revisionGuard(
   return buildBatchGuard(db, sql`${rowUnchanged} AND ${slugUnchanged}`, "TRANSLATION_REVISION_CONFLICT");
 }
 
-/** Search finds a product, category or page by its names in every language: what these writes leave them. */
-async function nameWrites(
-  db: Database,
-  context: { locale: string; marketId: string | null },
-  entries: ReadonlyArray<{ type: string; id: string; fields: Record<string, string> }>,
-): Promise<SQLiteBatchItem[]> {
-  const named = entries.flatMap((entry) => (isNamedResource(entry.type) ? [{ ...entry, type: entry.type }] : []));
-  if (named.length === 0) return [];
-  const others = await db.select({ type: translations.resourceType, id: translations.resourceId, fields: translations.fields }).from(translations)
-    .where(and(
-      sql`${translations.resourceType} IN (SELECT CAST(value AS TEXT) FROM json_each(${JSON.stringify([...new Set(named.map((entry) => entry.type))])}))`,
-      sql`${translations.resourceId} IN (SELECT CAST(value AS TEXT) FROM json_each(${JSON.stringify(named.map((entry) => entry.id))}))`,
-      sql`NOT (${translations.locale} = ${context.locale} AND COALESCE(${translations.marketId}, '') = ${context.marketId ?? ""})`,
-    )).all();
-  return named.map((entry) => translatedNamesStatement(db, entry.type, entry.id, translatedNamesSuffix(entry.type, [
-    JSON.stringify(entry.fields),
-    ...others.filter((row) => row.type === entry.type && row.id === entry.id).map((row) => row.fields),
-  ])) as unknown as SQLiteBatchItem);
+/** Search finds a product, category or page by its names in every language: stored after the translations of the same batch. */
+function nameWrites(db: Database, entries: ReadonlyArray<{ type: string; id: string }>): SQLiteBatchItem[] {
+  return entries.flatMap(({ type, id }) => (isNamedResource(type) ? [translatedNamesStatement(db, type, (column) => eq(column, id)) as unknown as SQLiteBatchItem] : []));
 }
 
 /**
@@ -530,10 +515,11 @@ export async function saveTranslations(
     } else {
       const digest = translationSourceDigest(source.fields, Object.keys(fields));
       const text = JSON.stringify(fields);
+      const searchName = translationSearchName(entry.type, fields);
       // One row per identity: replace it in place (the unique index guards a concurrent insert).
       writes.push(db.update(translations)
-        .set({ fields: text, sourceDigest: digest, updatedAt: sql`unixepoch()` })
-        .where(and(identity, sql`(${translations.fields} IS NOT ${text} OR ${translations.sourceDigest} IS NOT ${digest})`)) as unknown as SQLiteBatchItem);
+        .set({ fields: text, searchName, sourceDigest: digest, updatedAt: sql`unixepoch()` })
+        .where(and(identity, sql`(${translations.fields} IS NOT ${text} OR ${translations.sourceDigest} IS NOT ${digest} OR ${translations.searchName} IS NOT ${searchName})`)) as unknown as SQLiteBatchItem);
       writes.push(db.insert(translations).select(
         db.select({
           id: sql<string>`${`tr_${nanoid(16)}`}`.as("id"),
@@ -542,6 +528,7 @@ export async function saveTranslations(
           locale: sql<string>`${context.locale}`.as("locale"),
           marketId: sql<string | null>`${context.marketId}`.as("market_id"),
           fields: sql<string>`${text}`.as("fields"),
+          searchName: sql<string | null>`${searchName}`.as("search_name"),
           sourceDigest: sql<string>`${digest}`.as("source_digest"),
           updatedAt: sql<Date>`unixepoch()`.as("updated_at"),
         }).from(sql`(SELECT 1 AS one) AS translation_seed`)
@@ -567,7 +554,7 @@ export async function saveTranslations(
       }
     }
   }
-  writes.push(...await nameWrites(db, context, input.entries.map((entry) => ({ type: entry.type, id: entry.id, fields: normalizeTranslationFields(entry.type, entry.fields) }))));
+  writes.push(...nameWrites(db, input.entries));
   try {
     // The response read can race a later writer. Capture our own revisions in
     // this transaction so an editor retaining in-flight edits cannot adopt theirs.
@@ -612,7 +599,7 @@ export async function deleteResourceTranslation(
     guards.push(revisionGuard(db, { type, id }, context, current, currentSlug));
   }
   const writes: SQLiteBatchItem[] = [db.delete(translations).where(translationIdentity(type, id, context)) as unknown as SQLiteBatchItem];
-  writes.push(...await nameWrites(db, context, [{ type, id, fields: {} }]));
+  writes.push(...nameWrites(db, [{ type, id }]));
   if (slugged) {
     writes.push(db.delete(localizedSlugs).where(and(
       eq(localizedSlugs.resourceType, type),

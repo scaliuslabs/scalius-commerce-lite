@@ -1090,7 +1090,8 @@ const CACHE_DEP_TABLE_RULES = {
   },
   translations: {
     kinds: ["tr"],
-    noise: ["updated_at"],
+    // `search_name`: search's copy of the name (a search depends on the resource's own search text, `srch`).
+    noise: ["updated_at", "search_name"],
     note: "A translation advances its resource's `tr:<type>:<id>` in every locale and market (presence reads of the resource declare it). A SKU's, an option's and an option value's advance their product's `tr:product:<id>`: the product page and cards declare that one key.",
     rules: [
       ...everyChange([{ prefix: "tr:", columns: ["resource_type", "resource_id"] }])

@@ -27,7 +27,7 @@ import {
 import { PRODUCT_CONDITION_VALUES } from "@scalius/shared/product-condition";
 import { ATTRIBUTE_VALUE_MAX_LENGTH } from "@scalius/shared/catalog-attributes";
 import { MAX_MAJOR_AMOUNT } from "@scalius/shared/money";
-import { searchTextKeepingNames } from "../../search";
+import { searchTextWithNames } from "../../search";
 import { sanitizeRichText } from "../../utils/rich-text";
 import { templateAssignmentSchema } from "@scalius/shared/catalog-tree";
 import {
@@ -773,7 +773,7 @@ export async function planProductBaseSection(
         emiEligible: next.emiEligible,
         description: next.description,
         // Search reads this, not the markup (sanitizeRichText).
-        descriptionSearchText: searchTextKeepingNames(products.descriptionSearchText, description?.searchText.description),
+        descriptionSearchText: searchTextWithNames("product", description?.searchText.description),
         // The revision moves with the search text: the stale trigger keeps it.
         descriptionSearchRev: description ? sql`${products.descriptionSearchRev} + 1` : undefined,
         metaTitle: next.metaTitle,
@@ -888,7 +888,7 @@ async function updateTextSection(
         ? await sanitizeRichText({ description: value }, () => ({ description: row.value?.length }))
         : null;
     const values = description
-        ? { description: description.html.description ?? null, descriptionSearchText: searchTextKeepingNames(products.descriptionSearchText, description.searchText.description ?? null), descriptionSearchRev: sql`${products.descriptionSearchRev} + 1` }
+        ? { description: description.html.description ?? null, descriptionSearchText: searchTextWithNames("product", description.searchText.description ?? null), descriptionSearchRev: sql`${products.descriptionSearchRev} + 1` }
         : patch.field === "metaTitle"
             ? { metaTitle: value }
             : { metaDescription: value };

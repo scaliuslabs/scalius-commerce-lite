@@ -19,7 +19,7 @@ import {
   getTableColumns,
   type SQL,
 } from "drizzle-orm";
-import { searchMatch, searchTextKeepingNames } from "../../search";
+import { searchMatch, searchTextWithNames } from "../../search";
 import { insertWithDerivedHandle } from "../../utils/derived-handle";
 import { nanoid } from "nanoid";
 import { buildBatchGuard, safeBatch, isBatchGuardError, isDatabaseError, type Database } from "@scalius/database/client";
@@ -889,7 +889,7 @@ export async function updatePage(
       .set(truthfulUpdatedAt(pages, {
         ...updateData,
         // The revision moves with the search text: the stale trigger keeps it (pages.content_search_rev).
-        ...(content ? { contentSearchText: searchTextKeepingNames(pages.contentSearchText, content.searchText.content ?? ""), contentSearchRev: sql`${pages.contentSearchRev} + 1` } : {}),
+        ...(content ? { contentSearchText: searchTextWithNames("page", content.searchText.content ?? ""), contentSearchRev: sql`${pages.contentSearchRev} + 1` } : {}),
         publishedAt: nextPublishedAt,
         revision: sql`${pages.revision} + 1`,
         updatedAt: sql`unixepoch()`,

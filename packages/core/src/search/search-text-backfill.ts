@@ -20,7 +20,7 @@ import { reportedRowsWritten, safeBatch } from "@scalius/database/client";
 import { categories, pages, products } from "@scalius/database/schema";
 import { codePointPrefix, rawTextIsItsSearchText, richTextSearchText, SEARCH_HTML_MAX_LENGTH } from "@scalius/shared/search-text";
 import { and, asc, eq, isNotNull, isNull, sql, type SQL } from "drizzle-orm";
-import { readTranslatedNames, type NamedResource } from "./translated-names";
+import { translatedNamesSql, translationNamesBackfill, translationNamesDueProbe, type NamedResource } from "./translated-names";
 import type { SQLiteColumn, SQLiteTable } from "drizzle-orm/sqlite-core";
 
 interface BackfilledColumn {
@@ -59,13 +59,13 @@ export const SEARCH_TEXT_FAILED = -2;
  */
 const pending = (column: BackfilledColumn): SQL => and(isNull(column.companion), isNotNull(column.raw), sql`${column.revision} >= 0`)!;
 
-/** One indexed probe per table: is any row still waiting? */
+/** One indexed probe per table: is any row, or any translation's search name, still waiting? */
 export function searchTextBackfillDueProbes(db: Database) {
-  return COLUMNS.map((column) => db.select({ id: column.id }).from(column.table).where(pending(column)).limit(1));
+  return [translationNamesDueProbe(db), ...COLUMNS.map((column) => db.select({ id: column.id }).from(column.table).where(pending(column)).limit(1))];
 }
 
 export interface SearchTextBackfillResult {
-  /** Rows given their search text. */
+  /** Rows given their search text, and translations their search name. */
   filled: number;
   /** Rows marked as indexing as they are. */
   unchanged: number;
@@ -80,7 +80,7 @@ export interface SearchTextBackfillResult {
 /**
  * One slice: at most `rows` waiting rows (tables in order, each in id order)
  * and `characters` characters of rich text read (always at least one row),
- * written in one batch. A row whose text changed since it was read is left
+ * written in one batch with the search names older translations lack. A row whose text changed since it was read is left
  * alone (its guard: still waiting, and the same first characters, all its
  * search text depends on).
  */
@@ -89,9 +89,11 @@ export async function backfillSearchText(
   limits: { rows: number; characters: number },
   compute: (html: string) => string | null = richTextSearchText,
 ): Promise<SearchTextBackfillResult> {
-  const updates = [];
-  const result: SearchTextBackfillResult = { filled: 0, unchanged: 0, failed: 0, more: false, rowsWritten: 0 };
-  let rows = limits.rows;
+  // The names first: a row filled below then reads them.
+  const named = await translationNamesBackfill(db, limits.rows);
+  const updates: unknown[] = [...named.statements];
+  const result: SearchTextBackfillResult = { filled: named.rows, unchanged: 0, failed: 0, more: named.more, rowsWritten: 0 };
+  let rows = limits.rows - named.rows;
   let characters = limits.characters;
   for (const column of COLUMNS) {
     if (rows <= 0 || characters <= 0) {
@@ -102,7 +104,7 @@ export async function backfillSearchText(
     const prefix = sql<string>`substr(${column.raw}, 1, ${READ})`;
     const read = await db.select({ id: column.id, prefix }).from(column.table)
       .where(pending(column)).orderBy(asc(column.id)).limit(rows + 1).all() as Array<{ id: string; prefix: string }>;
-    const names = await readTranslatedNames(db, column.resource, read.map((row) => row.id));
+    const names = translatedNamesSql(column.resource, column.id);
     for (const row of read) {
       if (rows <= 0 || (characters <= 0 && updates.length > 0)) {
         result.more = true;
@@ -113,12 +115,16 @@ export async function backfillSearchText(
       characters -= Math.min(html.length, SEARCH_HTML_MAX_LENGTH);
       const guard = and(eq(column.id, row.id), pending(column), sql`substr(${column.raw}, 1, ${READ}) = ${html}`);
       let values: Record<string, unknown>;
-      if (rawTextIsItsSearchText(html) && !names.has(row.id)) {
-        values = { [column.keys.revision]: SEARCH_TEXT_RAW_IS_TEXT };
+      if (rawTextIsItsSearchText(html)) {
+        // Its raw text will do, unless it has translated names to keep beside it.
+        values = {
+          [column.keys.text]: sql`CASE WHEN ${names} = '' THEN NULL ELSE ${compute(html) ?? ""} || ${names} END`,
+          [column.keys.revision]: sql`CASE WHEN ${names} = '' THEN ${sql.raw(String(SEARCH_TEXT_RAW_IS_TEXT))} ELSE 0 END`,
+        };
         result.unchanged += 1;
       } else {
         try {
-          values = { [column.keys.text]: `${compute(html) ?? ""}${names.get(row.id) ?? ""}` };
+          values = { [column.keys.text]: sql`${compute(html) ?? ""} || ${names}` };
           result.filled += 1;
         } catch (error) {
           console.warn(`[scheduled] search_text_backfill: ${column.name} ${row.id} failed; marked and skipped:`, error instanceof Error ? error.name : "error");
