@@ -40,6 +40,7 @@ import { aiAccessQuery } from "~/lib/api-query-options/settings-screens";
 
 import { AccessFields, defaultSelection, selectionProblem } from "./AccessFields";
 import { AgentSetup } from "./AgentSetup";
+import { OutsideHostsCard } from "./OutsideHostsCard";
 import { PendingApprovals } from "./PendingApprovals";
 import {
   createAgentToken,
@@ -528,6 +529,7 @@ export function AiAccessCard() {
   return (
     <>
       <PendingApprovals />
+      <OutsideHostsCard />
       <SettingsCard id="aiAccess"
         title={t("title")}
         description={t("description")}

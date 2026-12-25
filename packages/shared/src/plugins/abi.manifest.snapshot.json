@@ -4109,6 +4109,7 @@
      "cards": [],
      "actions": [],
      "widgets": [],
+     "screens": [],
      "listColumns": [],
      "settingsGroups": [],
      "timeline": []
@@ -4308,6 +4309,99 @@
         "id",
         "title",
         "route"
+       ],
+       "additionalProperties": false
+      }
+     },
+     "screens": {
+      "default": [],
+      "maxItems": 5,
+      "type": "array",
+      "items": {
+       "type": "object",
+       "properties": {
+        "id": {
+         "type": "string",
+         "pattern": "^[a-z][a-z0-9_-]{0,47}$"
+        },
+        "title": {
+         "type": "string",
+         "minLength": 1,
+         "maxLength": 80
+        },
+        "placement": {
+         "default": "apps",
+         "type": "string",
+         "enum": [
+          "apps",
+          "orders",
+          "products",
+          "customers",
+          "marketing",
+          "content",
+          "analytics",
+          "settings"
+         ]
+        },
+        "scope": {
+         "type": "string",
+         "enum": [
+          "read_products",
+          "write_products",
+          "read_inventory",
+          "write_inventory",
+          "read_orders",
+          "write_orders",
+          "write_payments",
+          "write_payment_methods",
+          "write_refunds",
+          "write_fulfillments",
+          "write_digital_access",
+          "write_warranties",
+          "read_customers",
+          "write_customers",
+          "write_marketing",
+          "send_messages_any",
+          "read_customer_names",
+          "read_customer_emails",
+          "read_customer_phones",
+          "read_customer_addresses",
+          "read_discounts",
+          "write_discounts",
+          "read_content",
+          "write_content",
+          "read_objects",
+          "write_objects",
+          "read_files",
+          "write_files",
+          "read_gift_cards",
+          "write_gift_cards",
+          "write_webhooks",
+          "read_settings",
+          "write_taxes",
+          "write_markets",
+          "write_themes",
+          "write_navigation",
+          "write_places",
+          "write_shipping",
+          "read_product_costs",
+          "read_conversations",
+          "write_conversations",
+          "write_payouts",
+          "read_staff",
+          "read_reviews",
+          "write_reviews",
+          "read_analytics",
+          "read_translations",
+          "write_translations",
+          "write_seo",
+          "write_notification_templates"
+         ]
+        }
+       },
+       "required": [
+        "id",
+        "title"
        ],
        "additionalProperties": false
       }
@@ -8986,6 +9080,18 @@
        "propertyNames": {
         "type": "string",
         "pattern": "^[a-z][a-z0-9_]{0,47}$"
+       },
+       "additionalProperties": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 80
+       }
+      },
+      "screens": {
+       "type": "object",
+       "propertyNames": {
+        "type": "string",
+        "pattern": "^[a-z][a-z0-9_-]{0,47}$"
        },
        "additionalProperties": {
         "type": "string",

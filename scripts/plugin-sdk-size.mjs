@@ -71,6 +71,7 @@ export const SDK_ENTRY_TIERS = {
   "./storefront/jsx-dev-runtime": "runtime",
   "./island": "runtime",
   "./pixel": "runtime",
+  "./screen": "runtime",
   "./fixtures": "tooling",
   "./manifest": "tooling",
   "./testing": "tooling",
@@ -84,7 +85,7 @@ export const RUNTIME_DENIED = [
   { pattern: /(^|\/)node_modules\/(esbuild|typescript)\//, what: "a build tool" },
   { pattern: /packages\/shared\/src\/storefront-theme\//, what: "the theme document and its compiler" },
   { pattern: /packages\/shared\/src\/plugins\/manifest\.ts$/, what: "the manifest parser" },
-  { pattern: /packages\/plugin-sdk\/src\/(testing|fixtures|pixel-testing|storefront\/testing)/, what: "the testing harness" },
+  { pattern: /packages\/plugin-sdk\/src\/(testing|fixtures|pixel-testing|screen-testing|device-testing|storefront\/testing)/, what: "the testing harness" },
 ];
 
 /**
@@ -116,12 +117,14 @@ export const SDK_SIZE_BUDGETS_KIB = {
     "./storefront/jsx-dev-runtime": 7, // 5.9
     "./island": 12.5, // 11.1 (11.1)
     "./pixel": 3.5, // 2.5
+    "./screen": 2, // 1.0
     // Tooling: they run in Node; the ceiling only stops a runaway.
     "./fixtures": 16.5, // 15.0 (15.0)
-    "./manifest": 1445, // 1394.0 (1375.7)
+    "./manifest": 1460, // 1446.6 (1394.0)
     // The harness answers every stable operation as the sealed contract does (+105, the wave's operations) and
     // checks and sends an admin screen as the dashboard does (+21, the newer blocks and the form logic).
-    "./testing": 2275, // 2262.5 (2154.3)
+    // It also runs a full screen and an app's own device outside the dashboard as the store does.
+    "./testing": 2310, // 2294.4 (2262.5)
     "./storefront/testing": 1030, // 981.8 (980.8)
   },
   // Apps bundled against the packed SDK: `plugin.js` (unminified) and `storefront.js` (minified).

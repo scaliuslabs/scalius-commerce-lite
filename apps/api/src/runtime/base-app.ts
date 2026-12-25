@@ -2,7 +2,7 @@ import { OpenAPIHono } from "@hono/zod-openapi";
 import { getDb } from "@scalius/database/client";
 import { withPublicMediaUrl } from "@scalius/core/integrations/storage";
 import { getCorsOriginContext } from "@scalius/shared/cors-helper";
-import { HSTS_VALUE } from "@scalius/shared/http-security";
+import { HSTS_VALUE, frameOptionsOf } from "@scalius/shared/http-security";
 import { Hono } from "hono";
 import { cors } from "hono/cors";
 import { errorResponseFromError, logApiError } from "../utils/api-response";
@@ -137,7 +137,7 @@ function configureApiApp(app: Hono<{ Bindings: Env }>): void {
   app.use("*", async (c, next) => {
     await next();
     c.header("X-Content-Type-Options", "nosniff");
-    c.header("X-Frame-Options", "DENY");
+    c.header("X-Frame-Options", frameOptionsOf(c.res.headers));
     // Default only: routes such as agent continuations set a stricter policy.
     if (!c.res.headers.has("Referrer-Policy")) {
       c.header("Referrer-Policy", "strict-origin-when-cross-origin");

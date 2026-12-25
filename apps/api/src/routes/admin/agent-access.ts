@@ -1,3 +1,4 @@
+import { isoTimestampSchema } from "../../schemas/timestamps";
 import { BUILT_IN_ROLE_KEYS } from "@scalius/shared/built-in-roles";
 import { z } from "@hono/zod-openapi";
 import { createRoute } from "../../openapi/route";
@@ -22,6 +23,9 @@ import {
   listAgentAuditEvents,
   listAgentConnections,
   dismissAgentSecurityRevocation,
+  allowedName,
+  forgetAgentHost,
+  listAgentHosts,
   purgeRevokedAgentGrants,
   resolveGrantSelection,
   revokeAgentGrant,
@@ -486,6 +490,43 @@ const dismissSecurityRevocationRoute = createRoute({
 app.openapi(dismissSecurityRevocationRoute, async (c) => {
   assertSuperAdmin(c);
   return ok(c, await dismissAgentSecurityRevocation(c.get("db"), c.req.valid("param").grantId));
+});
+
+const STAFF_DECIDES_HOSTS = "Which sites outside the shop assistants may use is a staff decision in the dashboard; an agent that could change it would answer its own question.";
+
+const listAllowedHostsRoute = createRoute({
+  method: "get", path: "/allowed-hosts", tags: ["Admin - Agent Access"],
+  operationId: "dashboard.agent_access.allowed_hosts.list",
+  permission: PERMISSIONS.AGENT_ACCESS_VIEW,
+  agent: { exposure: "excluded", reason: STAFF_DECIDES_HOSTS },
+  summary: "List the sites outside the shop assistants may use without asking",
+  description: "Each host an owner allowed by approving a change that named it, newest first.",
+  responses: { 200: jsonResponse("The allowed hosts", successEnvelope(z.object({
+    hosts: z.array(z.object({
+      host: z.string().openapi({ description: "The host, or on a site anyone can have a page on, the one address." }),
+      allowedAt: isoTimestampSchema,
+    })),
+  }))) },
+});
+app.openapi(listAllowedHostsRoute, async (c) => ok(c, {
+  hosts: (await listAgentHosts(c.get("db"))).map((entry) => ({ host: allowedName(entry), allowedAt: new Date(entry.allowedAt * 1000).toISOString() })),
+}));
+
+const forgetAllowedHostRoute = createRoute({
+  method: "delete", path: "/allowed-hosts", tags: ["Admin - Agent Access"],
+  operationId: "dashboard.agent_access.allowed_hosts.remove",
+  permission: PERMISSIONS.AGENT_ACCESS_MANAGE,
+  agent: { exposure: "excluded", risk: "security", reason: STAFF_DECIDES_HOSTS },
+  summary: "Take back a site assistants may use",
+  description: "The next change by an assistant that names an address on this host asks its owner again. What already links to it stays as it is.",
+  request: { body: jsonBody(z.object({ host: z.string().min(1).max(2_048) }).strict()) },
+  responses: { 200: jsonResponse("Taken back", successEnvelope(z.object({ host: z.string() }))) },
+});
+app.openapi(forgetAllowedHostRoute, async (c) => {
+  if (c.get("agentPrincipal")) throw new ForbiddenError("Only staff change which sites assistants may use.");
+  const { host } = c.req.valid("json");
+  if (!(await forgetAgentHost(c.get("db"), host))) throw new NotFoundError("This site is not on the list.");
+  return ok(c, { host });
 });
 
 const purgeRevokedRoute = createRoute({

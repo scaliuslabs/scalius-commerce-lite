@@ -4758,5 +4758,26 @@
   "change": "sdk.packages/shared/src/plugins/manifest.d.ts#TypeAliasDeclaration:PluginManifest: an existing signature changed or gained a required member.",
   "reason": "Pre-release (an app's own devices, Dec 25, 2026): an admin route says whether a phone app or card reader signed in to the app may call it (`external`, off unless set), so the parsed manifest's type gains the field. A manifest as you write it (`PluginManifestInput`) may leave it out; a parsed one you build by hand in a test needs `external: false`.",
   "type": "break"
+ },
+ {
+  "snapshot": "./abi.sdk.snapshot.txt",
+  "from": "ca859910ac13dd0d",
+  "change": "sdk.packages/shared/src/plugins/manifest.d.ts#TypeAliasDeclaration:PluginManifest: an existing signature changed or gained a required member.",
+  "reason": "Pre-release (an app's own devices, Dec 25, 2026): an admin route says whether a phone app or card reader signed in to the app may call it (`external`, off unless set), so the parsed manifest's type gains the field. A manifest as you write it (`PluginManifestInput`) may leave it out; a parsed one you build by hand in a test needs `external: false`. It gains `admin.screens` the same way (full screens): an empty list when the app has none.",
+  "type": "break"
+ },
+ {
+  "snapshot": "./abi.sdk.snapshot.txt",
+  "from": "ca859910ac13dd0d",
+  "change": "sdk.packages/shared/src/plugins/features.d.ts#InterfaceDeclaration:PluginFeatureRequest: an existing signature changed or gained a required member.",
+  "reason": "Pre-release (full screens, Dec 25, 2026): what a feature asks for when a merchant turns it on says whether it adds a full screen (`screens`), so the dashboard can ask on its own line. The platform builds this; an app only reads it.",
+  "type": "break"
+ },
+ {
+  "snapshot": "./abi.manifest.snapshot.json",
+  "from": "cd18b46d3c4e6047",
+  "change": "manifest admin: the default changed from {\"pages\":[],\"cards\":[],\"actions\":[],\"widgets\":[],\"listColumns\":[],\"settingsGroups\":[],\"timeline\":[]} to {\"pages\":[],\"cards\":[],\"actions\":[],\"widgets\":[],\"screens\":[],\"listColumns\":[],\"settingsGroups\":[],\"timeline\":[]}.",
+  "reason": "Pre-release (full screens, Dec 25, 2026): an app may declare full screens (`admin.screens`), and one that declares no `admin` has none of them, as it has no pages. Nothing to change in a manifest you have.",
+  "type": "break"
  }
 ]

@@ -13,10 +13,12 @@
 
 import { SVG_FILE_CSP } from "@scalius/shared/http-security";
 import { checkPluginAsset, type PluginAssetRole } from "@scalius/shared/plugins/assets";
+import type { PluginInstallation } from "@scalius/core/modules/plugins";
 import { pluginAssetContentType, type PluginCategory, type PluginManifest, type PluginTranslation } from "@scalius/shared/plugins";
+import { BUNDLED_PLUGINS } from "./bundled.gen";
 
-/** One listing image compiled into the Worker. */
-export interface PluginAssetFile {
+/** One listing image or screen file compiled into the Worker. */
+export interface CompiledPluginAsset {
   type: string;
   sha256: string;
   /** The bytes, base64. */
@@ -106,7 +108,7 @@ function base64Bytes(data: string): Uint8Array<ArrayBuffer> {
   return bytes;
 }
 
-/** A compiled-in image (bundled or catalogued plugin), or null. */
+/** A compiled-in image or screen file (bundled or catalogued plugin), or null. */
 export async function compiledPluginAsset(pluginId: string, path: string): Promise<Uint8Array<ArrayBuffer> | null> {
   const { PLUGIN_ASSETS } = await import("./assets.gen");
   const files = Object.hasOwn(PLUGIN_ASSETS, pluginId) ? PLUGIN_ASSETS[pluginId]! : undefined;
@@ -114,9 +116,24 @@ export async function compiledPluginAsset(pluginId: string, path: string): Promi
   return file ? base64Bytes(file.data) : null;
 }
 
-/** Where a sandboxed app's image is stored: beside its bundle, under the private prefix. */
+/** Where a sandboxed app's image or screen file is stored: beside its bundle, under the private prefix. */
 export function pluginAssetKey(pluginId: string, version: string, sha256: string, path: string): string {
   return `private/plugins/${pluginId}/${version}/${sha256}/assets/${path}`;
+}
+
+/** One of an installed app's own files (assets.ts); `deployed` is false for a bundled app whose installed version is not the deployed one yet. */
+export async function installedPluginAsset(
+  env: Pick<Env, "BUCKET">,
+  installation: Pick<PluginInstallation, "pluginId" | "source" | "version" | "bundleSha256">,
+  path: string,
+): Promise<{ bytes: Uint8Array<ArrayBuffer>; deployed: boolean } | null> {
+  const { pluginId, version, bundleSha256 } = installation;
+  if (installation.source === "bundled") {
+    const bytes = await compiledPluginAsset(pluginId, path);
+    return bytes && { bytes, deployed: Object.hasOwn(BUNDLED_PLUGINS, pluginId) && BUNDLED_PLUGINS[pluginId]!.sha256 === bundleSha256 };
+  }
+  const object = await env.BUCKET.get(pluginAssetKey(pluginId, version, bundleSha256, path));
+  return object && "arrayBuffer" in object ? { bytes: new Uint8Array(await object.arrayBuffer()), deployed: true } : null;
 }
 
 /**

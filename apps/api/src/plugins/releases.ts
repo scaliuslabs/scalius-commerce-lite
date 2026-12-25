@@ -29,7 +29,7 @@ import type { Database } from "@scalius/database/client";
 import { checkOutboundUrl } from "@scalius/shared/outbound-url";
 import { providerFetch } from "@scalius/core/integrations/provider-fetch";
 import { pluginCompatibility, type PluginManifest } from "@scalius/shared/plugins";
-import { checkPluginAsset } from "@scalius/shared/plugins/assets";
+import { checkPluginAsset, pluginAssetFiles } from "@scalius/shared/plugins/assets";
 import { verifyStorefrontFiles } from "@scalius/shared/plugins/storefront-files";
 import { BUYER_CHROME_CSS_VERSION } from "@scalius/shared/plugins/buyer-chrome-css";
 import { STOREFRONT_BUYER_CHROME_FILE, STOREFRONT_COMPONENT_LIMITS, storefrontFileContentType } from "@scalius/shared/plugins/storefront-protocol";
@@ -165,15 +165,6 @@ function releaseUrl(indexUrl: string, entry: PluginRegistryEntry, file: string):
 
 // ── Verification ───────────────────────────────────────────────────────────
 
-/** The package paths of the listing images a manifest names (icon, screenshots, provider icons). */
-function listingAssetPaths(manifest: PluginManifest): Array<{ path: string; role: "icon" | "screenshot" }> {
-  return [
-    ...(manifest.icon ? [{ path: manifest.icon, role: "icon" as const }] : []),
-    ...manifest.screenshots.map((path) => ({ path, role: "screenshot" as const })),
-    ...manifest.providers.flatMap((provider) => (provider.icon ? [{ path: provider.icon, role: "icon" as const }] : [])),
-  ];
-}
-
 export interface VerifyReleaseInput {
   /** The manifest as published (the signature covers its canonical JSON). */
   manifest: unknown;
@@ -185,7 +176,7 @@ export interface VerifyReleaseInput {
   expectedVersion?: string;
   signature: PluginSignature | null;
   trustedKeys: readonly PluginTrustedKey[];
-  /** The listing images, or a reader for them (registry downloads). */
+  /** The listing images and the screens' files, or a reader for them (registry downloads). */
   asset: (path: string) => Promise<Uint8Array | null>;
   /** The storefront files (`storefront/<path>` in a package), or a reader for them; none without it. */
   storefrontFile?: (path: string) => Promise<Uint8Array | null>;
@@ -219,8 +210,7 @@ export async function verifyRelease(input: VerifyReleaseInput): Promise<PluginRe
   }
   const sealed = sealedAssetDigests(new TextDecoder().decode(input.code));
   const assets = new Map<string, Uint8Array>();
-  for (const { path, role } of listingAssetPaths(manifest)) {
-    if (assets.has(path)) continue;
+  for (const { path, role } of pluginAssetFiles(manifest)) {
     const digest = sealed[path];
     if (!digest) throw new PluginError("package_invalid", `The bundle does not seal the digest of ${path}; pack it with pnpm plugin pack.`);
     const bytes = await input.asset(path);

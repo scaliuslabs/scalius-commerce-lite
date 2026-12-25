@@ -188,6 +188,7 @@ export function pluginManifestWithFeatures(manifest: PluginManifest, enabled: It
       cards: manifest.admin.cards.filter((card) => keep(owners.admin, card.id)),
       actions: manifest.admin.actions.filter((action) => keep(owners.admin, action.id)),
       widgets: manifest.admin.widgets.filter((widget) => keep(owners.admin, widget.id)),
+      screens: manifest.admin.screens.filter((screen) => keep(owners.admin, screen.id)),
       settingsGroups: manifest.admin.settingsGroups.filter((group) => keep(owners.settingsGroups, group.id)),
     },
     storefront: {
@@ -220,6 +221,8 @@ export interface PluginFeatureRequest {
   publicRoutes: boolean;
   storefront: boolean;
   admin: boolean;
+  /** Adds a full screen: the app's own code in the dashboard (`adminScreens` of the grant). */
+  screens: boolean;
   cron: string[];
 }
 
@@ -238,6 +241,7 @@ export function pluginFeatureRequest(manifest: PluginManifest, featureId: string
     publicRoutes: feature.routes.public.length > 0 || feature.routes.webhooks.length > 0,
     storefront: Object.values(feature.storefront).some((list) => list.length > 0),
     admin: feature.admin.length > 0,
+    screens: manifest.admin.screens.some((screen) => feature.admin.includes(screen.id)),
     cron: [...feature.cron],
   };
 }
@@ -267,7 +271,7 @@ export function pluginFeatureIssues(manifest: PluginManifest): Issue[] {
     cron: new Set(manifest.cron.map((job) => job.name)),
     events: new Set<string>(manifest.events),
     functions: new Set<string>(manifest.functions.map((fn) => fn.point)),
-    admin: new Set([...manifest.admin.pages, ...manifest.admin.cards, ...manifest.admin.actions, ...manifest.admin.widgets].map((item) => item.id)),
+    admin: new Set([...manifest.admin.pages, ...manifest.admin.cards, ...manifest.admin.actions, ...manifest.admin.widgets, ...manifest.admin.screens].map((item) => item.id)),
     sections: new Set(manifest.storefront.sections.map((section) => section.type)),
     components: new Set(manifest.storefront.components.map((component) => component.type)),
     skins: new Set(manifest.storefront.skins.map((skin) => skin.id)),
@@ -323,6 +327,12 @@ export function pluginFeatureIssues(manifest: PluginManifest): Issue[] {
     const owner = owners.adminRoutes.get(route.name);
     if (route.scope && !scopesOf(owner).has(route.scope)) {
       issues.push({ path: ["routes", "admin", index, "scope"], message: `Scope ${route.scope} is not a scope of ${where(owner)}.` });
+    }
+  });
+  manifest.admin.screens.forEach((screen, index) => {
+    const owner = owners.admin.get(screen.id);
+    if (screen.scope && !scopesOf(owner).has(screen.scope)) {
+      issues.push({ path: ["admin", "screens", index, "scope"], message: `Scope ${screen.scope} is not a scope of ${where(owner)}.` });
     }
   });
   const surfaces = [

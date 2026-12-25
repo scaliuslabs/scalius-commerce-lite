@@ -778,7 +778,14 @@ export async function approveAgentChange(db: Database, env: Env, approvalId: str
   // The owner approves the records as they read them: a role whose permissions, a payment whose
   // amount or a record whose name changed since is read again first.
   if (approval && approval.recordsDigest !== shownDigest) throw new AgentApprovalChangedError();
-  return decideAgentApproval(db, approvalId, ownerUserId, "approve");
+  const approved = await decideAgentApproval(db, approvalId, ownerUserId, "approve");
+  // What they read and approved is allowed from now on (one address only, on a site anyone can have a page on); Settings lists it, to take back.
+  const addresses = (approval?.rows ?? []).filter((row) => row.kind === "address").flatMap((row) => (row.values ?? []).map((address) => ({ host: row.text, address: String(address) })));
+  if (approved && addresses.length > 0) {
+    const { allowAgentAddresses } = await import("@scalius/core/modules/agent-access");
+    await allowAgentAddresses(db, addresses, ownerUserId);
+  }
+  return approved;
 }
 
 /** What the owner approved no longer reads as it did: nothing runs on it, and they are asked again. */

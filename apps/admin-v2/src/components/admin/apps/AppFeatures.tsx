@@ -113,6 +113,7 @@ export function FeatureAccess({ feature }: { feature: AppFeature }) {
     ...(request.publicRoutes ? [{ key: "public", content: t("access_publicRoutes") }] : []),
     ...(request.cron.length > 0 ? [{ key: "cron", content: t("access_jobs") }] : []),
     ...(request.admin ? [{ key: "admin", content: t("access_admin") }] : []),
+    ...(request.screens ? [{ key: "screens", content: apps("adminScreens") }] : []),
     ...(request.storefront ? [{ key: "storefront", content: t("access_storefront") }] : []),
     ...request.allowedHosts.map((host) => {
       // "Connect to {host}", with the host as code wherever the language puts it.
