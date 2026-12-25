@@ -15,6 +15,7 @@ import { client as apiClient } from "@scalius/api-client/client";
 import { AdminApiResponseError } from "./admin-api-error";
 import { adminApiReadSignal } from "./admin-api-timeout";
 import { noticeAdminUnauthorized } from "./admin-session-lost";
+import { isCreatePath, sendCreate } from "./create-attempts";
 import { withDashboardBasePath } from "./dashboard-base-path";
 import { noteStoreCommitSeq } from "./store-commit-seq";
 
@@ -29,14 +30,22 @@ export async function fetchAdminApi(request: Request): Promise<Response> {
   const bytes = request.method === "GET" || request.method === "HEAD"
     ? null
     : await request.arrayBuffer();
-  const response = await fetch(withDashboardBasePath(url.pathname) + url.search, {
+  const send = (headers: Headers) => fetch(withDashboardBasePath(url.pathname) + url.search, {
     method: request.method,
-    headers: request.headers,
+    headers,
     body: bytes && bytes.byteLength > 0 ? bytes : undefined,
     credentials: "same-origin",
     cache: "no-store",
     signal: adminApiReadSignal(request.method, request.signal),
   });
+  // A create without a key of its own gets one here, so a repeat after a lost answer never makes a second record.
+  const response = request.method === "POST" && isCreatePath(url.pathname) && !request.headers.has("Idempotency-Key")
+    ? await sendCreate(url.pathname, new TextDecoder().decode(bytes ?? undefined), (key) => {
+        const headers = new Headers(request.headers);
+        headers.set("Idempotency-Key", key);
+        return send(headers);
+      })
+    : await send(request.headers);
   // Signed out while the shell was open: leave it rather than show "Couldn't load" everywhere.
   if (response.status === 401) void noticeAdminUnauthorized();
   noteStoreCommitSeq(response.headers);
