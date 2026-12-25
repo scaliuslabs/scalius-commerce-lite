@@ -123,8 +123,9 @@ export function useOrderActions(
         ].filter(Boolean).join(" · ");
         const description = result.error ?? (result.stopped ? tr("bulkStopped", { count: result.processed + result.skipped }) : undefined);
         if (result.error) toast.error(said || result.error, said ? { description } : undefined);
-        else (refused > 0 ? toast.warning : toast.success)(said, { description });
+        else if (refused === 0 || description) (refused > 0 ? toast.warning : toast.success)(said, { description });
         if (refused === 0) return;
+        // The dialog that opens says how many went through, so no toast says it over its lines.
         setOutcome({ succeeded: [], done: result.processed, failures: result.failures });
         setDialog(open);
       },
