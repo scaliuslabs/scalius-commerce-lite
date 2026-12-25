@@ -71,7 +71,7 @@ export function mapInventory(table: CsvTable, numbers: NumberStyle): InventoryMa
     const rawQuantity = quantityColumn ? columns.get(row.cells, quantityColumn) : "";
     const quantity = parseImportInteger(rawQuantity, numbers);
     if (!quantity.ok || quantity.value === null) {
-      issues.push({ severity: "error", code: importNumberCode("quantity_invalid", quantity), message: !quantity.ok && quantity.unclear ? importNumberProblem("Quantity", rawQuantity, quantity) : `Quantity "${rawQuantity}" is not a whole number.`, line: row.line, subject: sku, column: quantityColumn });
+      issues.push({ severity: "error", code: importNumberCode("quantity_invalid", quantity), message: !quantity.ok && quantity.unclear ? importNumberProblem("Quantity", rawQuantity, quantity) : `Quantity "${rawQuantity}" is not a whole number, 0 or more.`, line: row.line, subject: sku, column: quantityColumn });
       failed += 1;
       continue;
     }

@@ -2,6 +2,7 @@
 // granularity, gates reports by access and capability, and runs pages and
 // CSV exports. Validation errors are typed so the API maps them to 400/403/409.
 import {
+  analyticsInstantRange,
   analyticsPresetRange,
   analyticsToday,
   resolveAnalyticsGranularity,
@@ -17,8 +18,11 @@ import {
   type AnalyticsReportDefinition,
   type AnalyticsReportId,
 } from "@scalius/shared/analytics-reports";
+import { analyticsReportWords, fillReportWords } from "@scalius/shared/analytics-report-words";
+import { analyticsOrderFacts } from "@scalius/database/schema";
+import { sql } from "drizzle-orm";
 import { ForbiddenError, ValidationError } from "@scalius/core/errors";
-import type { AnalyticsContext } from "./context";
+import { num, runAnalyticsQuery, type AnalyticsContext } from "./context";
 import { iterateReportRows, runReportPage, type ReportPage, type ReportSort } from "./engine";
 import { REPORT_IMPLEMENTATIONS } from "./definitions";
 import { getAnalyticsOverview, type AnalyticsOverview } from "./overview";
@@ -109,20 +113,43 @@ function resolveReportParams(report: AnalyticsReportDefinition, query: ReportReq
   };
 }
 
+/**
+ * How many orders of the range were placed in another shop currency: no
+ * report adds them (a taka and a euro have no sum), so each says that they are
+ * missing, as the overview does. Read from the index that starts with the
+ * currency, below and above the store's own, so a store that never changed its
+ * currency reads no row for it.
+ */
+async function readOtherCurrencyOrders(ctx: AnalyticsContext, range: AnalyticsRange | null): Promise<number> {
+  if (!range) return 0;
+  const { start, endExclusive } = analyticsInstantRange(range, ctx.timeZone);
+  // `+ 0`: the period filters the few rows of other currencies, it never picks the index.
+  const beside = (operator: "<" | ">") => sql`(select count(*) from ${analyticsOrderFacts} f
+    where f.order_count = 1 and f.shop_currency ${sql.raw(operator)} ${ctx.currency.code}
+      and f.created_at + 0 >= ${start} and f.created_at + 0 < ${endExclusive})`;
+  const [row] = await runAnalyticsQuery("report:other_currency", () =>
+    ctx.db.select({ orders: sql<number>`${beside("<")} + ${beside(">")}` }).from(sql`(select 1 as one) as single`));
+  return num(row?.orders);
+}
+
 export async function getAnalyticsReportPage(
   ctx: AnalyticsContext,
   reportId: AnalyticsReportId,
   query: ReportRequest,
   access: AnalyticsAccess,
-): Promise<ReportPage> {
+): Promise<ReportPage & { otherCurrencyOrders: number }> {
   const report = analyticsReport(reportId);
   await assertReportAvailable(ctx, report, access);
   const params = resolveReportParams(report, query, ctx);
-  return runReportPage(ctx, reportId, REPORT_IMPLEMENTATIONS[reportId], {
-    ...params,
-    page: query.page ?? 1,
-    pageSize: query.pageSize ?? 50,
-  });
+  const [page, otherCurrencyOrders] = await Promise.all([
+    runReportPage(ctx, reportId, REPORT_IMPLEMENTATIONS[reportId], {
+      ...params,
+      page: query.page ?? 1,
+      pageSize: query.pageSize ?? 50,
+    }),
+    readOtherCurrencyOrders(ctx, params.range),
+  ]);
+  return { ...page, otherCurrencyOrders };
 }
 
 /** What a report export writes: the spreadsheet CSV, or a printable HTML document. */
@@ -164,9 +191,12 @@ export async function exportAnalyticsReport(
   await assertReportAvailable(ctx, report, access);
   const params = resolveReportParams(report, query, ctx);
   const today = analyticsToday(ctx.timeZone, ctx.now);
+  const exportWords = { ...analyticsReportWords(ctx.language), paymentMethodName: ctx.paymentMethodName };
+  const { words } = exportWords;
+  const otherCurrencyOrders = readOtherCurrencyOrders(ctx, params.range);
   const builder: ReportArtifactBuilder = format === "html"
-    ? createReportHtmlBuilder(report, ctx.currency, { range: params.range, timeZone: ctx.timeZone, today }, undefined, ctx.paymentMethodName)
-    : createReportCsvBuilder(report, ctx.currency, undefined, ctx.paymentMethodName);
+    ? createReportHtmlBuilder(report, ctx.currency, { range: params.range, timeZone: ctx.timeZone, today }, exportWords)
+    : createReportCsvBuilder(report, ctx.currency, exportWords);
   let totalRows = 0;
   let exported = 0;
   let totals: ReportPage["totals"] | null = null;
@@ -191,9 +221,11 @@ export async function exportAnalyticsReport(
     if (!builder.appendTotals(totals)) truncatedBy = "bytes";
   }
   const suffix = params.range ? `${params.range.from}_${params.range.to}` : today;
-  const note = truncatedBy === "none"
-    ? undefined
-    : `Shows the first ${exported} of ${totalRows} rows; narrow the range for the rest.`;
+  const left = await otherCurrencyOrders;
+  const note = [
+    truncatedBy === "none" ? null : fillReportWords(words["heading.truncated"], { shown: exported, total: totalRows }),
+    left > 0 ? fillReportWords(words["heading.otherCurrency"], { count: left }) : null,
+  ].filter(Boolean).join(" ") || undefined;
   return {
     artifact: builder.finish(note),
     format,
