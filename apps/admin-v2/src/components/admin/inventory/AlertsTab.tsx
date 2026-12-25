@@ -12,19 +12,17 @@ import { EmptyState, FilteredEmptyState } from "~/components/admin/states";
 import { useServerTable } from "~/components/admin/data-table/useServerTable";
 import { Badge } from "~/components/ui/badge";
 import { Button } from "~/components/ui/button";
-import { Field } from "~/components/ui/field";
-import { NumberInput } from "~/components/ui/number-input";
 import { Popover, PopoverContent, PopoverTrigger } from "~/components/ui/popover";
 import { SearchableSelect } from "~/components/ui/searchable-select";
 import { useCatalogActionPermissions } from "~/hooks/use-catalog-action-permissions";
 import { apiData } from "~/lib/api";
 import { inventoryQueryOptions, type InventoryAlert, type InventoryOverview } from "~/lib/api-query-options/inventory";
-import { homeLowStockQueryOptions } from "~/lib/api-query-options/dashboard-home";
 import { DEFAULT_PAGE_SIZE, createDataSelector, readSavedPageSize } from "~/lib/list-helpers";
 import { queryKeys } from "~/lib/query-keys";
 import { formatNumber, useMessages } from "~/i18n";
 import { inventoryMessages } from "~/i18n/inventory";
 import { resourceMessages } from "~/i18n/resource";
+import { AlertLevelForm } from "./AlertLevelForm";
 import { VariantName } from "./VariantsTab";
 import { IdText } from "~/components/admin/data-table/cells";
 import {
@@ -50,7 +48,6 @@ export function toDate(value: string | number): Date {
   return new Date(typeof value === "number" && value < 10_000_000_000 ? value * 1000 : value);
 }
 
-const ALERT_LEVEL_MAX = 1_000_000;
 
 /** Shopify's store-wide low-stock level: one small popover, used by variants without their own level. */
 function StoreAlertLevel({ level, canEdit, open, onOpenChange }: {
@@ -60,68 +57,25 @@ function StoreAlertLevel({ level, canEdit, open, onOpenChange }: {
   onOpenChange: (open: boolean) => void;
 }) {
   const t = useMessages(inventoryMessages);
-  const r = useMessages(resourceMessages);
-  const queryClient = useQueryClient();
-  const [draft, setDraft] = useState<number | null>(level);
-  const valid = draft === null || (Number.isSafeInteger(draft) && draft >= 0 && draft <= ALERT_LEVEL_MAX);
-  const save = useCommand({
-    mutationFn: (defaultLowStockThreshold: number | null) =>
-      apiData(putApiV1AdminInventoryDefaultAlertLevel({ body: { defaultLowStockThreshold } })),
-    onSuccess: async () => {
-      toast.success(t("storeAlertLevelSaved"));
-      onOpenChange(false);
-      await queryClient.invalidateQueries({ queryKey: queryKeys.inventory.all });
-      await queryClient.invalidateQueries({ queryKey: homeLowStockQueryOptions().queryKey });
-    },
-    onError: () => toast.error(t("storeAlertLevelFailed")),
-  });
   const label = t("storeAlertLevelValue", { level: level === null ? t("alertOff") : level });
   if (!canEdit) return <span className="text-body text-muted-foreground">{label}</span>;
 
   return (
-    <Popover
-      open={open}
-      onOpenChange={(next) => {
-        if (next) setDraft(level);
-        onOpenChange(next);
-      }}
-    >
+    <Popover open={open} onOpenChange={onOpenChange}>
       <PopoverTrigger asChild>
         <Button type="button" variant="outline">{label}</Button>
       </PopoverTrigger>
       <PopoverContent align="end" className="w-auto max-w-sm">
-        <form
-          method="post"
-          noValidate
-          className="flex flex-col gap-4"
-          onSubmit={(event) => {
-            event.preventDefault();
-            if (valid && !save.isPending) save.mutate(draft);
-          }}
-        >
-          <Field
-            id="inventory-store-alert-level"
-            label={t("storeAlertLevel")}
-            help={t("storeAlertLevelHelp")}
-            error={valid ? undefined : t("alertLevelInvalid")}
-          >
-            <div className="flex flex-wrap items-center gap-2">
-            <span className="text-body">{t("alertWhen")}</span>
-            <NumberInput
-              id="inventory-store-alert-level"
-              integer
-              className="w-24"
-              value={draft}
-              onValueChange={setDraft}
-            />
-            <span className="text-body">{t("alertOrFewer")}</span>
-            </div>
-          </Field>
-          <div className="flex justify-end gap-2">
-            <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>{r("cancel")}</Button>
-            <Button type="submit" disabled={!valid || draft === level} loading={save.isPending}>{r("save")}</Button>
-          </div>
-        </form>
+        <AlertLevelForm
+          id="inventory-store-alert-level"
+          label={t("storeAlertLevel")}
+          help={t("storeAlertLevelHelp")}
+          level={level}
+          write={(defaultLowStockThreshold) => apiData(putApiV1AdminInventoryDefaultAlertLevel({ body: { defaultLowStockThreshold } }))}
+          savedText={t("storeAlertLevelSaved")}
+          failedText={t("storeAlertLevelFailed")}
+          onClose={() => onOpenChange(false)}
+        />
       </PopoverContent>
     </Popover>
   );

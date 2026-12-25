@@ -197,13 +197,14 @@ export function requestReason<T extends string | null | undefined>(reason: T): T
  * courier"). The one path: a surface that skipped it showed English steps on
  * a Bangla page.
  */
-export function presentOrderTracking<S extends { status?: string | null; statusLabel: string }>(
+export function presentOrderTracking<S extends { status?: string | null; statusLabel: string; courierName?: string | null; providerName?: string | null }>(
   tracking: { progress: CustomerOrderProgress | null | undefined; timeline: readonly CustomerOrderTimelineEvent[]; shipments?: readonly S[] },
-  courier: string | null,
   order: OrderFulfilmentView,
   copy: CheckoutLanguageData,
 ): { progress: CustomerOrderProgress | null; timeline: CustomerOrderTimelineEvent[]; shipments: S[] } {
-  const worded = wordOrderTracking(tracking.progress, tracking.timeline, courier);
+  // Named only when one courier carried everything: two parcels' couriers did not both leave at the update's time.
+  const couriers = new Set((tracking.shipments ?? []).map((shipment) => shipment.providerName || shipment.courierName || null));
+  const worded = wordOrderTracking(tracking.progress, tracking.timeline, couriers.size === 1 ? [...couriers][0]! : null);
   return {
     progress: worded.progress ? relabelOrderProgress(worded.progress, order, copy) : null,
     timeline: relabelOrderTimeline(worded.timeline, order, copy),

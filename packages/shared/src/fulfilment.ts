@@ -90,7 +90,7 @@ export function paymentMethodFits(kind: string | null | undefined, cashFits: boo
 }
 
 /** The payment kinds that are not cash at hand-over (`ORDER_PAYMENT_KINDS` less `cash_on_delivery`). */
-export const NON_CASH_PAYMENT_KINDS = ["invoice", "paid_to_store", "gift_card", "online"] as const;
+export const NON_CASH_PAYMENT_KINDS = ["invoice", "paid_to_store", "gift_card", "none", "online"] as const;
 
 /**
  * Whether cash may pay for a SKU: not for a download, a key or a gift card,

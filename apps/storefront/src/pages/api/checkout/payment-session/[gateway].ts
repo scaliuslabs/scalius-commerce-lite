@@ -1,17 +1,19 @@
 // Server-side proxy for every payment gateway: creates (or replays) the
 // buyer's payment session through the public backend route. The private
-// receipt proof comes from the httpOnly cookie, never from the browser body.
+// proof (the receipt, or the pay link opened here) comes from the httpOnly
+// cookie, never from the browser body.
 
 import type { APIRoute } from "astro";
 import { shouldRejectCrossOriginCookieRequest } from "@scalius/shared/request-origin-guard";
 import { apiFetch } from "@/lib/api/transport";
 import {
+  getPaymentSessionApiErrorCode,
   getPaymentSessionApiErrorMessage,
   PAYMENT_SESSION_PROXY_TIMEOUT_MS,
   paymentSessionProxyErrorResponse,
   paymentSessionProxySuccessResponse,
 } from "@/lib/checkout/payment-session-proxy";
-import { readOrderReceiptCookie } from "@/lib/order-receipt-cookie";
+import { readOrderPaymentProofs } from "@/lib/order-receipt-cookie";
 import { isPaymentMethodIdShape } from "@/lib/payment-method-id";
 import { FORM_REQUEST_MAX_BYTES, payloadTooLargeResponse, readBoundedJson } from "@/lib/bounded-body";
 import { apiAnswerWaitSeconds, rateLimitedResponse } from "@/lib/rate-limited";
@@ -42,7 +44,7 @@ export const POST: APIRoute = async ({ request, params }) => {
     }
 
     const orderId = typeof payload.orderId === "string" ? payload.orderId.trim() : "";
-    const receiptToken = readOrderReceiptCookie(request.headers.get("cookie"), orderId);
+    const [receiptToken = ""] = readOrderPaymentProofs(request.headers.get("cookie"), orderId);
     if (!orderId || !receiptToken) {
       return jsonError("Private receipt proof is missing for this order. Please reopen the receipt from this browser and try again.", 400);
     }
@@ -69,7 +71,7 @@ export const POST: APIRoute = async ({ request, params }) => {
       if (res.status === 429) {
         return rateLimitedResponse(getPaymentSessionApiErrorMessage(json, "Payment session creation failed"), apiAnswerWaitSeconds(res, json));
       }
-      return new Response(JSON.stringify({ error: getPaymentSessionApiErrorMessage(json, "Payment session creation failed") }), {
+      return new Response(JSON.stringify({ error: getPaymentSessionApiErrorMessage(json, "Payment session creation failed"), errorCode: getPaymentSessionApiErrorCode(json) }), {
         status: res.status,
         headers: { "Content-Type": "application/json" },
       });

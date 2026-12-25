@@ -18,6 +18,7 @@ export {
   setAsideRowSql,
   type LateMoney,
 } from "./late-mark";
+export { dueHoldReleases, heldPaymentIdSql, letHoldGoStatements, paymentHeldSql } from "./held-payment";
 export * from "./late-payment";
 export * from "./webhook-events";
 export {
@@ -193,6 +194,7 @@ export {
   buildPaymentSessionAttemptIdentity,
   currentPaymentSessionSlot,
   claimPaymentSessionAttempt,
+  PaymentClaimLostError,
   authorizePaymentSessionDispatch,
   hasStartedPaymentSession,
   listOrderPaymentSessionAttempts,
@@ -207,7 +209,6 @@ export type {
   PaymentSessionAttemptClaimResult,
 } from "./payment-session-attempts";
 export { PartialRefundProcessedError } from "./refund-service";
-export { assertTypedRefundAmount } from "./refund-amount";
 export {
   getPaymentGatewaySettingsSnapshot,
   getPaymentMethodPreferences,

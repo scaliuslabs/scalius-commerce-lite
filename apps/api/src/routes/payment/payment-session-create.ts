@@ -1,6 +1,8 @@
 import { gatewayPaymentKind } from "@scalius/shared/order-payment-methods";
 import { PAYMENT_REFUSAL_CODES, PAYMENT_REFUSALS, type PaymentRefusal } from "@scalius/shared/buyer-order-view";
+import { toMinor } from "@scalius/shared/money";
 import { trimTrailingCharacter } from "@scalius/shared/text-scan";
+import { z } from "@hono/zod-openapi";
 import type { Context } from "hono";
 import { and, eq, inArray, sql } from "drizzle-orm";
 import {
@@ -13,18 +15,19 @@ import {
   orderItems,
   orderPayments,
   orders,
+  OrderStatus,
   paymentSessionAttempts,
   PaymentRecordStatus,
   PaymentStatus,
 } from "@scalius/database/schema";
 import { isOrderPaymentRateExpired, orderPaymentRateDeadline } from "@scalius/shared/presentment";
 import { readLinePurchaseOptions } from "@scalius/shared/line-properties";
-import { currencyDocument } from "@scalius/core/modules/settings";
 import {
   getUnpayableOrderReason,
   isOnlinePaymentMethod,
   buildPaymentSessionAttemptIdentity,
   claimPaymentSessionAttempt,
+  PaymentClaimLostError,
   currentPaymentSessionSlot,
   authorizePaymentSessionDispatch,
   hasStartedPaymentSession,
@@ -35,10 +38,11 @@ import {
   gatewayHasCapability,
   checkoutHoldExpiredSql,
   hasProviderProcessingSession,
-  hostedSession,
+  recentPaymentSessionsCondition,
   MAX_PAYMENT_SESSIONS_PER_ORDER,
   paymentSessionsExhausted,
   PaymentProviderError,
+  paymentHeldSql,
   requestSessionCancelStatement,
   retireOpenSessions,
   sessionTransition,
@@ -49,17 +53,18 @@ import {
 import { assertNoActivePaymentSessionAttempt, noActivePaymentSessionAttemptForOrderSqlCondition, paymentMove } from "@scalius/core/modules/order-kernel";
 import { PAYMENT_HOLDING_STATUSES } from "@scalius/shared/payment-record-state";
 import { isQualifiedProviderId } from "@scalius/shared/plugins/providers/kinds";
+import { RETURN_ATTEMPT_PARAM } from "./payment-return";
 import { requestPaymentProviders } from "../../plugins/providers/payment";
 import {
   resolveOrderCurrencySnapshot,
   type OrderCurrencySnapshot,
 } from "@scalius/core/modules/payments/browser";
 import { assertNoActiveShipmentClaim, noActiveShipmentClaimCondition, shipmentClaimShipmentStatusSql } from "@scalius/core/modules/order-kernel";
-import { normalizeSupportedCurrencyCode } from "@scalius/shared/currency";
 import type { FulfillmentType } from "@scalius/shared/fulfilment";
 import { orderLineTypesSql, parseOrderLineTypes } from "@scalius/core/modules/orders";
 import {
   assertPaymentSessionOrderPayable,
+  loadCurrentCurrencyCode,
   resolvePaymentSessionPolicy,
   type PaymentSessionPolicy,
   type PaymentSessionType,
@@ -92,11 +97,14 @@ type WaitUntilExecutionContext = {
 
 export type PaymentSessionProof =
   | { kind: "receipt"; receiptToken: string }
+  /** The link staff sent (`pay-links.ts`): whoever holds it may pay the order and see what it is for, nothing else. */
+  | { kind: "pay_link"; token: string }
   | { kind: "customer_account"; customerId: string }
   | { kind: "agent_context"; contextId: string };
 
 type PaymentReturnTarget =
   | { kind: "receipt" }
+  | { kind: "pay_link" }
   | { kind: "customer_account" }
   | { kind: "agent_continuation"; continuationId: string };
 
@@ -108,11 +116,23 @@ export interface CreatePaymentSessionInput {
   returnTarget: PaymentReturnTarget;
   expectedCustomerId?: string;
   replaceExistingAttempt?: boolean;
+  /** What the buyer's button said; absent only where no amount was shown (an agent's secure tab). */
+  shown?: ShownPayment;
 }
+
+/** The amount and currency the buyer was shown, as the page got them from the API. */
+export const shownPaymentSchema = z.object({
+  amount: z.number().positive(),
+  currency: z.string().trim().length(3),
+}).strict().openapi({
+  description: "The amount (in the order's currency) and the currency the buyer was shown. The payment starts only for exactly this: otherwise 409 `payment_amount_changed`, with the amount and currency the order asks for now.",
+});
+type ShownPayment = z.infer<typeof shownPaymentSchema>;
 
 export interface CreateCustomerAccountPaymentSessionInput {
   orderId: string;
   customerId: string;
+  shown: ShownPayment;
   gateway?: string;
   replaceExistingAttempt?: boolean;
 }
@@ -209,6 +229,8 @@ type PaymentSessionOrderRow = {
    * `PAYMENT_HOLD_MAX_SECONDS`, decided on the database's clock in the read.
    */
   holdExpired: number;
+  /** 1 while a payment is held for the order (`paymentHeldSql`): it asks for no other. */
+  paymentHeld: number;
 };
 
 function resolveAuthoritativeOrderCurrency(
@@ -252,18 +274,8 @@ export type CustomerPaymentSessionRecoveryOrder = Pick<
   | "fxLockedUntil"
   | "version"
   | "holdExpired"
+  | "paymentHeld"
 >;
-
-async function loadCurrentCurrencyCode(db: Database): Promise<string> {
-  const stored = await currencyDocument.readDetailed(db);
-  const code = stored.stored ? normalizeSupportedCurrencyCode(stored.value.currencyCode) : null;
-  if (!code) {
-    throw new ValidationError(
-      "Current store currency settings are incomplete. Save the currency settings before applying them to an order payment.",
-    );
-  }
-  return code;
-}
 
 function createCurrentCurrencyReader(db: Database) {
   let codePromise: Promise<string> | undefined;
@@ -336,6 +348,9 @@ async function planPaymentSession(
 ): Promise<PaymentSessionPlan> {
   const db = c.get("db");
   assertOrderCanReachGatewayReadinessCheck(order, gateway.id, gateway.label);
+  if (order.paymentHeld) {
+    throw new AppError(409, "payment_held", "A card is already authorized for this order. The store will confirm the payment.");
+  }
   const orderCurrency = resolveAuthoritativeOrderCurrency(order);
   const currencyIssue = providers.currencyIssue(gateway.id, orderCurrency.code);
   if (currencyIssue) throw new ValidationError(currencyIssue);
@@ -415,7 +430,7 @@ function orderPlanReads(db: Database, orderId: string): OrderPlanReads {
     sessionRows: once(() => db.select({ gateway: paymentSessionAttempts.gateway, status: paymentSessionAttempts.status })
       .from(paymentSessionAttempts).where(eq(paymentSessionAttempts.orderId, orderId)).all()),
     hostedSessionCount: once(async () => (await db.select({ total: sql<number>`count(*)`.mapWith(Number) })
-      .from(paymentSessionAttempts).where(and(eq(paymentSessionAttempts.orderId, orderId), hostedSession)).get())?.total ?? 0),
+      .from(paymentSessionAttempts).where(recentPaymentSessionsCondition(orderId)).get())?.total ?? 0),
   };
 }
 
@@ -427,6 +442,16 @@ async function hasActivePaymentSessionSetup(db: Database, orderId: string): Prom
     if (error instanceof ConflictError) return true;
     throw error;
   }
+}
+
+/** The buyer pays what their button said, or is told what the order asks for now: an order can change while its page is open. */
+function assertShownAmount(shown: ShownPayment | undefined, policy: PaymentSessionPolicy, order: PaymentSessionOrderRow, currency: string): void {
+  if (!shown || (toMinor(shown.amount, order.currencyDecimalPlaces) === policy.chargeAmountMinor && shown.currency.toUpperCase() === currency.toUpperCase())) return;
+  throw new AppError(409, "payment_amount_changed", "The amount to pay has changed. Check the new amount, then pay.", {
+    amount: policy.chargeAmount,
+    currency,
+    paymentType: policy.paymentType,
+  });
 }
 
 function processingBody(order: Pick<PaymentSessionOrderRow, "id">, gateway: PaymentGateway, policy: PaymentSessionPolicy): PaymentSessionProcessingResponse {
@@ -441,13 +466,39 @@ function processingBody(order: Pick<PaymentSessionOrderRow, "id">, gateway: Paym
   };
 }
 
+/** How often a start is worked out again when the order moves under it. */
+const PAYMENT_START_TRIES = 3;
+
 /**
- * The one session path for every gateway: the plan's checks
- * (`planPaymentSession`), then the writes → plan → gateway switch → claim the
- * attempt locally → provider call under a deadline → record the created
- * attempt. A replayed claim returns the stored provider response.
+ * The one session path for every gateway (`startPaymentSession`). The amount
+ * is worked out from the order as read and claimed only while the order still
+ * is that one: when staff change it in between, everything is decided again
+ * on the order as it is now, the amount the buyer was shown included.
  */
 async function createPaymentSessionForOrder(
+  c: PaymentRouteContext,
+  providers: PaymentProviders,
+  gateway: PaymentGateway,
+  input: CreatePaymentSessionInput,
+  order: PaymentSessionOrderRow,
+): Promise<CreatedCustomerPaymentSession | PaymentSessionProcessingResponse> {
+  for (let tries = 1; ; tries += 1) {
+    try {
+      return await startPaymentSession(c, providers, gateway, input, order);
+    } catch (error: unknown) {
+      if (!(error instanceof PaymentClaimLostError) || tries >= PAYMENT_START_TRIES) throw error;
+      order = await loadPaymentSessionOrder(c.get("db"), input.orderId, input.expectedCustomerId);
+    }
+  }
+}
+
+/**
+ * The plan's checks (`planPaymentSession`) and the amount shown, then the
+ * writes: plan → gateway switch → claim the attempt on the order as read →
+ * close the order's other pages → provider call under a deadline → record the
+ * created attempt. A replayed claim returns the stored provider response.
+ */
+async function startPaymentSession(
   c: PaymentRouteContext,
   providers: PaymentProviders,
   gateway: PaymentGateway,
@@ -459,6 +510,7 @@ async function createPaymentSessionForOrder(
   const plan = await planPaymentSession(c, providers, gateway, input, order);
   const { policy, currency, amountMinor, settings, urls } = plan;
   if (plan.processing) return processingBody(order, gateway, policy);
+  assertShownAmount(input.shown, policy, order, currency);
 
   await ensurePendingPaymentPlanForSession(db, order, policy);
   order = await applyGatewayChange(db, order, gateway.id, gateway.label, plan.change);
@@ -471,6 +523,7 @@ async function createPaymentSessionForOrder(
   const correlationId = buildPaymentCorrelationId(input.orderId, policy.paymentType, attemptIdentity.transactionSuffix);
   const attemptClaim = await claimPaymentSessionAttempt<CardSessionResponse | HostedSessionResponse>(db, {
     ...attemptIdentity,
+    orderVersion: order.version,
     providerCorrelationId: correlationId,
   });
   if (attemptClaim.status === "replay") return sessionBody(gateway, policy, currency, attemptClaim.response);
@@ -488,9 +541,13 @@ async function createPaymentSessionForOrder(
       return claimAndApplyPaymentEvent({ db, caller: c, provider, event, source });
     },
   }, { orderId: order.id, keepAttemptId: attemptClaim.attempt.id });
-  if (retired.paid) {
-    await markPaymentSessionAttemptFailed(db, attemptClaim.attempt, new Error("Another session of this order was already paid."))
+  if (retired !== "closed") {
+    await markPaymentSessionAttemptFailed(db, attemptClaim.attempt, new Error(retired === "in_flight"
+      ? "Another session of this order was already paid."
+      : "Another session of this order could not be closed at its provider."))
       .catch((markError: unknown) => console.error(`[payments] Failed to mark ${gateway.id} session attempt failed:`, markError));
+    // Its provider did not confirm the older page is closed: a second one could take the money twice.
+    if (retired === "open") return processingBody(order, gateway, policy);
     throw new ValidationError("A payment for this order already went through. Refresh the order to see it.");
   }
 
@@ -515,7 +572,7 @@ async function createPaymentSessionForOrder(
           address: order.shippingAddress ?? undefined,
           city: order.shippingLocality ?? order.cityName ?? undefined,
         },
-        urls,
+        urls: returnUrlsOfAttempt(urls, attemptIdentity.transactionSuffix),
         requestTimeoutMs,
         ...(savePaymentMethod ? { savePaymentMethod } : {}),
       }, { settings, signal })
@@ -579,6 +636,7 @@ export async function createCustomerAccountPaymentSession(
   const sessionInput: CreatePaymentSessionInput = {
     orderId: input.orderId,
     paymentType: shouldRequestBalancePayment(order) ? "balance" : undefined,
+    shown: input.shown,
     proof: { kind: "customer_account", customerId: input.customerId },
     returnTarget: { kind: "customer_account" },
     expectedCustomerId: input.customerId,
@@ -635,28 +693,29 @@ export async function resolvePaymentSessionRecovery(
   if (order.id !== input.orderId) {
     throw new ValidationError("Payment recovery order does not match the requested order");
   }
-  const gateway = getOrderPaymentGateway(order);
-  // Paid, closed, deleted or not paid online: no gateway is read.
-  if (!gateway || getUnpayableOrderReason(order)) return inactiveRecovery("not_payable");
+  // Paid, closed or deleted: no gateway is read.
+  if (getUnpayableOrderReason(order)) return inactiveRecovery("not_payable");
+  if (order.paymentHeld) return inactiveRecovery("payment_held");
   if (checkoutExpiredReason(order)) return inactiveRecovery("checkout_expired");
+  const own = getOrderPaymentGateway(order);
   const isBalancePayment = shouldRequestBalancePayment(order);
   const reads = orderPlanReads(db, order.id);
-  const candidateGateways: string[] = isBalancePayment
-    ? [gateway]
-    : [
-        gateway,
-        ...(await reads.checkout()).preferences.enabledMethods.filter(
-          (method) => isOnlinePaymentMethod(method) && method !== gateway,
-        ),
-      ];
+  // An unfinished checkout already paid in part (gift cards) goes on with the method it chose.
+  const candidateGateways = own && !isPlaced(order) && isBalancePayment
+    ? [own]
+    : [...new Set([
+        ...(own ? [own] : []),
+        ...(await reads.checkout()).preferences.enabledMethods.filter((method) => isOnlinePaymentMethod(method)),
+      ])];
+  if (candidateGateways.length === 0) return inactiveRecovery("no_online_method");
   // App gateways are read only when a candidate is one.
-  const providers = await requestPaymentProviders(c, candidateGateways.find(isQualifiedProviderId) ?? gateway);
+  const providers = await requestPaymentProviders(c, candidateGateways.find(isQualifiedProviderId) ?? candidateGateways[0]!);
   // What the pages send: the payment type they were given, replacing the checkout's attempt unless paying a balance.
   const sessionInput: CreatePaymentSessionInput = {
     orderId: order.id,
     paymentType: isBalancePayment ? "balance" : undefined,
     proof: input.proof,
-    returnTarget: input.proof.kind === "customer_account" ? { kind: "customer_account" } : { kind: "receipt" },
+    returnTarget: input.proof.kind === "agent_context" ? { kind: "receipt" } : { kind: input.proof.kind },
     replaceExistingAttempt: !isBalancePayment,
   };
 
@@ -743,6 +802,7 @@ async function loadPaymentSessionOrder(
       version: orders.version,
       deletedAt: orders.deletedAt,
       holdExpired: checkoutHoldExpiredSql(),
+      paymentHeld: paymentHeldSql(orderId),
       shipmentClaimId: orders.shipmentClaimId,
       shipmentClaimExpiresAt: orders.shipmentClaimExpiresAt,
       // The claim's own attempt row: an expired claim with none (or a failed one) does not lock.
@@ -769,7 +829,8 @@ function assertOrderCanReachGatewayReadinessCheck(
 ): void {
   assertNoActiveShipmentClaim(order);
   assertPaymentSessionOrderPayable(order);
-  if (order.paymentMethod === expectedGateway) return;
+  // A placed order (cash, an invoice, a balance) is paid by any online method and keeps its own until the money lands.
+  if (isPlaced(order) || order.paymentMethod === expectedGateway) return;
 
   if (
     !isOnlinePaymentMethod(order.paymentMethod) ||
@@ -799,8 +860,9 @@ async function checkOrderCanUseGateway(
 ): Promise<GatewayChange> {
   assertNoActiveShipmentClaim(order);
   assertPaymentSessionOrderPayable(order);
-  // Replacing an attempt is a checkout's own move: an order past checkout pays as it is.
-  const replace = Boolean(options.replaceExistingAttempt) && order.status === "incomplete";
+  // Changing the method before the money lands is an unfinished checkout's own move.
+  if (isPlaced(order)) return "none";
+  const replace = Boolean(options.replaceExistingAttempt);
   if (order.paymentMethod === expectedGateway && !replace) return "none";
 
   if (!isOnlinePaymentMethod(order.paymentMethod) || !isOnlinePaymentMethod(expectedGateway)) {
@@ -983,7 +1045,7 @@ async function applyGatewayChange(
  * later off-session charges: the gateway keeps methods (`vault`), the buyer
  * is the order's account customer (a signed-in placement, or their account),
  * and a line carries an app's purchase option (`_purchase_option`: a
- * subscription). Guests and agent sessions never keep a method.
+ * subscription). Guests, pay links and agent sessions never keep a method.
  */
 async function savePaymentMethodRequest(
   db: Database,
@@ -993,10 +1055,14 @@ async function savePaymentMethodRequest(
 ): Promise<{ customerId: string; usage: "off_session" } | null> {
   const customerId = order.accountOwnerCustomerId;
   if (!customerId || !gatewayHasCapability(gateway, "vault")) return null;
-  if (proof.kind === "agent_context" || (proof.kind === "customer_account" && proof.customerId !== customerId)) return null;
+  // Whoever holds a pay link may be paying for someone else.
+  if (proof.kind === "agent_context" || proof.kind === "pay_link" || (proof.kind === "customer_account" && proof.customerId !== customerId)) return null;
   const lines = await db.select({ properties: orderItems.properties }).from(orderItems).where(eq(orderItems.orderId, order.id)).all();
   return lines.some((line) => readLinePurchaseOptions(line.properties).length > 0) ? { customerId, usage: "off_session" } : null;
 }
+
+/** Past checkout: the order stands whatever becomes of an online payment for it. */
+const isPlaced = (order: { status: string }) => order.status !== OrderStatus.INCOMPLETE;
 
 /** The order's online gateway id (built-in or app), whatever is installed now. */
 function getOrderPaymentGateway(order: Pick<PaymentSessionOrderRow, "paymentMethod">): string | null {
@@ -1018,7 +1084,7 @@ function checkoutExpiredReason(order: Pick<PaymentSessionOrderRow, "holdExpired"
   return order.holdExpired === 1 ? "This checkout has expired. Place the order again to pay." : null;
 }
 
-const PAYMENT_ATTEMPTS_EXHAUSTED_MESSAGE = "This order has had too many payment attempts. Place the order again to pay.";
+const PAYMENT_ATTEMPTS_EXHAUSTED_MESSAGE = "This order has had too many payment attempts today. Try again tomorrow, or contact the store.";
 
 function inactiveRecovery(refusal: PaymentRecoveryRefusal): CustomerPaymentSessionRecovery {
   return {
@@ -1081,6 +1147,7 @@ function identityProof(proof: PaymentSessionProof): Pick<Parameters<typeof build
   if (proof.kind === "receipt") {
     return { receiptToken: proof.receiptToken };
   }
+  if (proof.kind === "pay_link") return { receiptToken: proof.token };
   if (proof.kind === "customer_account") return {
     proof: {
       kind: "customer_account",
@@ -1103,6 +1170,8 @@ function buildCallbackParams(
   return {
     ...(target.kind === "customer_account"
       ? { return_to: "account" }
+      : target.kind === "pay_link"
+        ? { return_to: "pay" }
       : target.kind === "agent_continuation"
         ? { return_to: "agent", continuation_id: target.continuationId }
         : {}),
@@ -1138,6 +1207,12 @@ function buildGatewayUrls(
     cancel: buildCallbackUrl(apiBase, `${returnPath}/cancel`, callbackParams),
     webhook: `${apiBase}/webhooks/${encodeURIComponent(gatewayId)}`,
   };
+}
+
+/** The return URLs name the attempt they come back for: whether its page may still take money is decided there. */
+function returnUrlsOfAttempt(urls: ReturnType<typeof buildGatewayUrls>, attempt: string): ReturnType<typeof buildGatewayUrls> {
+  const of = (url: string) => `${url}&${RETURN_ATTEMPT_PARAM}=${attempt}`;
+  return { ...urls, success: of(urls.success), fail: of(urls.fail), cancel: of(urls.cancel) };
 }
 
 function getTrustedApiOrigin(env: { PUBLIC_API_BASE_URL?: string }, requestUrl: string): string {

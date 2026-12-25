@@ -180,6 +180,11 @@ export async function getAdminNotificationChannels(db: Database): Promise<Notifi
     return (await notificationsDocument.read(db)).adminChannels;
 }
 
+/** A new store's owner gets each new order by email from the start, until somebody saves these settings. */
+export async function emailOwnerNewOrders(db: Database, email: string): Promise<void> {
+    await notificationsDocument.write(db, { staffEmailRecipients: [email] }, {}, { expectedRevision: 0 });
+}
+
 export async function updateAdminNotificationChannels(
     db: Database,
     input: { channels: Record<string, unknown>; emailRecipients: readonly string[] },

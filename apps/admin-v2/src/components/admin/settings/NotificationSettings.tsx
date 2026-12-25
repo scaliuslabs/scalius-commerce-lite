@@ -62,6 +62,7 @@ import { SwitchedOffServices } from "./SwitchedOffServices";
 import { SENDING_DIALOG } from "./sending-dialogs";
 import { FieldRow } from "~/components/ui/field";
 import { appProviderSetupPath } from "~/components/admin/apps/app-sections";
+import { problemsAt } from "~/components/admin/shared/SaveBar";
 
 type EmailSettings = ApiResult<typeof getApiV1AdminSettingsEmail>;
 type SmsSettings = ApiResult<typeof getApiV1AdminSettingsSms>;
@@ -269,7 +270,8 @@ export function StaffNotificationsCard() {
     defaultValues: {} as CustomerRules,
     errorMessage: common("saveFailed"),
     canEdit,
-    isValid: (draft) => draft.staffEmailRecipients.every(staffEmailValid),
+    problems: (draft) => problemsAt(Object.fromEntries((draft.staffEmailRecipients ?? []).map((email, index) =>
+      [`staff-email-${index}`, !staffEmailValid(email) && t("staffEmailInvalid")]))),
     fields: (path) => (path.startsWith("emailRecipients.") ? `staff-email-${path.split(".")[1]}` : undefined),
   });
   if (isLoadError) return <SettingsLoadFailure title={t("loadRules")} onRetry={refetch} />;
@@ -314,7 +316,6 @@ export function StaffNotificationsCard() {
               <SettingsField
                 id={`staff-email-${index}`}
                 label={<span className="sr-only">{t("staffEmail", { number: index + 1 })}</span>}
-                error={staffEmailValid(email) ? null : t("staffEmailInvalid")}
               >
                 <Input
                   id={`staff-email-${index}`}
@@ -442,11 +443,6 @@ function EmailFields() {
 
 // ── Sending: SMS ────────────────────────────────────────────────────────
 
-/** A choice is complete when it names an app provider; whether it can send shows below it. */
-function smsComplete(values: SmsSettings): boolean {
-  return isQualifiedProviderId(values.activeProvider);
-}
-
 /** The merchant-facing name of a saved SMS or email choice, an app's from the installed apps. */
 function providerName(provider: string, apps: readonly AppProvider[] | undefined, builtIn: (id: string) => string | null): string | null {
   return builtIn(provider) ?? apps?.find((candidate) => candidate.id === provider)?.name ?? null;
@@ -464,7 +460,8 @@ function SmsFields() {
     defaultValues: {} as SmsSettings,
     errorMessage: common("saveFailed"),
     canEdit: useCanEditNotifications(),
-    isValid: smsComplete,
+    // A choice is complete when it names an app provider; whether it can send shows below it.
+    problems: ({ activeProvider }) => problemsAt({ "sms-provider": !isQualifiedProviderId(activeProvider) && t("chooseSmsProvider") }),
   });
   // Every SMS gateway is an installed app's (the Bangladesh gateways: the Bangladesh pack).
   const apps = useQuery({ ...appProvidersQuery("sms"), enabled: useProviderPortAccess("sms").canView }).data ?? [];

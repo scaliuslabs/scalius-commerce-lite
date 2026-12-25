@@ -35,6 +35,7 @@ import { AgentDispatchError, agentConnectionInactive } from "./dispatch-error";
 import {
   SUMMARY_NOTE_CODES,
   SUMMARY_ROW_KINDS,
+  SUMMARY_VALUE_MAX,
   SUMMARY_VALUE_TYPES,
   cleanSummaryText,
   incompleteSummaryReasons,
@@ -63,6 +64,8 @@ interface ApprovalPayload {
   /** What the owner reads, as typed rows (written by mcp/confirm-summary.ts, shaped by ./summary-rows.ts); the page labels each by its kind. */
   rows: SummaryRow[];
   operationIds: string[];
+  /** A digest of all of it as it read when it was asked for: the rows and every record they name. */
+  shown: string;
 }
 
 const RECORD_KINDS: ReadonlySet<string> = new Set(APPROVAL_RECORD_KINDS);
@@ -89,6 +92,23 @@ export class AgentApprovalTooLargeError extends AgentDispatchError {
   }
 }
 
+const isPrice = (price: unknown): boolean => Array.isArray(price) && price.length === 3 &&
+  (price[0] === null || /^\d+(?:\.\d+)?$/.test(String(price[0]))) && /^\d+(?:\.\d+)?$/.test(String(price[1])) && Number.isSafeInteger(price[2]);
+
+/** A text this long is what makes a change too large, not the number of its records. */
+const LONG_TEXT = 1_000;
+
+/** A text too long to be shown whole for an approval: a person makes this change in the dashboard itself. */
+export class AgentApprovalTooLongError extends AgentDispatchError {
+  constructor(env: Env) {
+    super(
+      "approval_text_too_long",
+      `Nothing ran and nobody was asked: a text in this change is too long for its owner to read whole on the approval page. Open it in the dashboard (${dashboardOrigin(env)}/admin) and make the change there, or send a shorter text.`,
+      422,
+    );
+  }
+}
+
 /** The rows as stored and shown: every row the request carries, each value cleaned, nothing cut. */
 function storedRows(value: unknown): SummaryRow[] {
   if (!Array.isArray(value)) return [];
@@ -99,7 +119,8 @@ function storedRows(value: unknown): SummaryRow[] {
     const values = Array.isArray(row.values)
       ? row.values.map((value) => value === null || typeof value === "boolean" || (typeof value === "number" && Number.isFinite(value))
         ? value
-        : cleanSummaryText(String(value)))
+        // As it was sent: the page shows every character, the unseen ones too.
+        : String(value))
       : undefined;
     const text = cleanSummaryText(row.text);
     rows.push({
@@ -110,13 +131,14 @@ function storedRows(value: unknown): SummaryRow[] {
       text: values && text === values.map(String).join(", ") ? "" : text,
       ...(typeof row.amount === "string" && /^-?\d+(?:\.\d+)?$/.test(row.amount) ? { amount: row.amount } : {}),
       ...(row.kind === "money" && typeof row.before === "string" && /^-?\d+(?:\.\d+)?$/.test(row.before) ? { before: row.before } : {}),
-      ...(row.kind === "setting" && typeof row.before === "string" ? { before: cleanSummaryText(row.before) } : {}),
-      ...(row.kind === "money" || (row.kind === "note" && row.amount !== undefined) ? { currency: typeof row.currency === "string" && /^[A-Z]{3}$/.test(row.currency) ? row.currency : null } : {}),
+      ...(row.kind === "setting" && typeof row.before === "string" ? { before: row.before } : {}),
+      ...(row.kind === "money" || row.kind === "price" || (row.kind === "note" && row.amount !== undefined) ? { currency: typeof row.currency === "string" && /^[A-Z]{3}$/.test(row.currency) ? row.currency : null } : {}),
       ...(values ? { values } : {}),
       ...(SUMMARY_VALUE_TYPES.includes(row.type as SummaryValueType) ? { type: row.type } : {}),
       ...(row.kind === "note" && SUMMARY_NOTE_CODES.includes(row.code as SummaryNoteCode) ? { code: row.code } : {}),
       ...(typeof row.count === "number" && Number.isSafeInteger(row.count) && row.count >= 0 ? { count: row.count } : {}),
-      ...(row.kind === "target" && (row.record === "part" || RECORD_KINDS.has(String(row.record))) ? { record: row.record } : {}),
+      ...((row.kind === "target" || row.kind === "price") && (row.record === "part" || RECORD_KINDS.has(String(row.record))) ? { record: row.record } : {}),
+      ...(row.kind === "price" && Array.isArray(row.prices) && row.prices.every(isPrice) ? { prices: row.prices } : {}),
       ...(Array.isArray(row.entries) && row.entries.every((entry) => Number.isSafeInteger(entry) && entry >= 0) ? { entries: row.entries } : {}),
     });
   }
@@ -166,13 +188,17 @@ async function inflated(bytes: Uint8Array): Promise<string> {
  */
 async function sealPayload(payload: ApprovalPayload, env: Env, approvalId: string): Promise<string> {
   const largest = largestList(payload.rows);
+  const longest = Math.max(0, ...payload.rows.flatMap((row) => [...(row.values ?? []), row.before]).map((value) => typeof value === "string" ? value.length : 0));
+  if (longest > SUMMARY_VALUE_MAX) throw new AgentApprovalTooLongError(env);
   if (largest > APPROVAL_MAX_RECORDS) throw new AgentApprovalTooLargeError(APPROVAL_MAX_RECORDS);
   const plain = JSON.stringify(payload);
   if (new TextEncoder().encode(plain).byteLength > APPROVAL_MAX_PLAIN_BYTES) {
+    if (longest > LONG_TEXT) throw new AgentApprovalTooLongError(env);
     throw new AgentApprovalTooLargeError(Math.max(1, Math.floor(largest / 2)));
   }
   const sealed = await encryptCredential(await deflated(plain), requireEncryptionKey(env), handoffActionOwner(approvalId));
   if (sealed.length > ENCRYPTED_ACTION_MAX_CHARS) {
+    if (longest > LONG_TEXT) throw new AgentApprovalTooLongError(env);
     throw new AgentApprovalTooLargeError(Math.max(1, Math.floor(largest * (ENCRYPTED_ACTION_MAX_CHARS / sealed.length) * 0.9)));
   }
   return sealed;
@@ -202,7 +228,7 @@ async function readPayload(approvalId: string, encrypted: string, env: Env): Pro
       requireEncryptionKey(env),
       handoffActionOwner(approvalId),
     ))) as Partial<ApprovalPayload>;
-    if (value.kind !== "approval" || typeof value.binding !== "string" || !Array.isArray(value.rows) || !Array.isArray(value.operationIds)) return null;
+    if (value.kind !== "approval" || typeof value.binding !== "string" || !Array.isArray(value.rows) || !Array.isArray(value.operationIds) || typeof value.shown !== "string") return null;
     return value as ApprovalPayload;
   } catch {
     return null;
@@ -238,14 +264,19 @@ export async function requestAgentApproval(
       reused: true as const,
     };
   };
+  const rows = storedRows(input.rows);
   const live = await findLiveApproval(db, env, principal, approvalId, input.binding);
-  if (live) return reused(live);
+  const shown = await shownDigest(db, rows);
+  if (live?.payload.shown === shown) return reused(live);
+  // The store moved since that one was asked for: the owner reads the change as it is now.
+  if (live) await endApproval(db, approvalId, live.expiresAt);
   const now = Math.floor(Date.now() / 1000);
   const payload: ApprovalPayload = {
     kind: "approval",
     binding: input.binding,
-    rows: storedRows(input.rows),
+    rows,
     operationIds: [...input.operationIds].slice(0, 20),
+    shown,
   };
   const encryptedAction = await sealPayload(payload, env, approvalId);
   // Asked only for what the owner can approve: the reasons their page would refuse it for are the agent's to fix.
@@ -295,6 +326,20 @@ export async function requestAgentApproval(
     expiresAt: request.expiresAt.toISOString(),
     summary,
   };
+}
+
+/**
+ * Everything a person reads of a change, as it reads now: its rows, and each
+ * record they name with its name, code and amount. An approval holds while
+ * this is what it was; the same request meaning something else is another change.
+ */
+async function shownDigest(db: Database, rows: readonly SummaryRow[]): Promise<string> {
+  return sha256Hex(JSON.stringify([rows, largestList(rows) > APPROVAL_MAX_RECORDS ? null : await recordsDigest(await readTargets(db, rows))]));
+}
+
+/** Takes an approval's row away, answered or not, as it was read. */
+async function endApproval(db: Database, approvalId: string, expiresAt: Date): Promise<void> {
+  await db.delete(agentBrowserHandoffs).where(and(eq(agentBrowserHandoffs.id, approvalId), eq(agentBrowserHandoffs.expiresAt, expiresAt), isApproval));
 }
 
 /** An approval id as logs carry it: enough to follow one request, never the whole id. */
@@ -394,7 +439,7 @@ async function readRequester(db: Database, grantId: string): Promise<AgentApprov
 function namedIds(rows: readonly SummaryRow[]): Map<ApprovalRecordKind, string[]> {
   const byKind = new Map<ApprovalRecordKind, Set<string>>();
   for (const row of rows) {
-    if (row.kind !== "target" || !row.record || row.record === "part") continue;
+    if ((row.kind !== "target" && row.kind !== "price") || !row.record || row.record === "part") continue;
     const ids = byKind.get(row.record) ?? new Set<string>();
     for (const value of row.values ?? []) if (typeof value === "string" || typeof value === "number") ids.add(String(value));
     byKind.set(row.record, ids);
@@ -462,7 +507,7 @@ export function unnamedRecordReasons(rows: readonly SummaryRow[], targets: reado
   const named = new Map(targets.map((target) => [target.kind, new Map(target.records.map((record) => [record.id, record]))]));
   const reasons = new Set<string>();
   for (const row of rows) {
-    if (row.kind !== "target" || row.record === "part") continue;
+    if ((row.kind !== "target" && row.kind !== "price") || row.record === "part") continue;
     if (!row.record) {
       reasons.add(`unknown_record:${row.field ?? ""}`);
       continue;
@@ -478,7 +523,7 @@ export function unnamedRecordReasons(rows: readonly SummaryRow[], targets: reado
 
 /** The inputs whose ids name no record of their kind: `variants.*.imageId pmed_x`, a few of them. */
 function unnamedIds(rows: readonly SummaryRow[], targets: readonly AgentApprovalTarget[]): string[] {
-  return rows.flatMap((row) => row.kind === "target" && row.record !== "part"
+  return rows.flatMap((row) => (row.kind === "target" || row.kind === "price") && row.record !== "part"
     ? (row.values ?? [])
       .filter((value) => unnamedRecordReasons([{ ...row, values: [value] }], targets).length > 0)
       .map((value) => `${row.field} ${String(value)}`)
@@ -736,6 +781,13 @@ export async function approveAgentChange(db: Database, env: Env, approvalId: str
   return decideAgentApproval(db, approvalId, ownerUserId, "approve");
 }
 
+/** What the owner approved no longer reads as it did: nothing runs on it, and they are asked again. */
+export class AgentApprovalOutdatedError extends AgentDispatchError {
+  constructor() {
+    super("approval_outdated", "Nothing ran: what the owner approved has changed since (a name, a code, a price or a balance). They are asked again, with how it reads now.", 409);
+  }
+}
+
 /** A record the approval names changed since the owner opened it. */
 export class AgentApprovalChangedError extends AgentDispatchError {
   constructor() {
@@ -830,6 +882,7 @@ export async function redeemAgentApproval(
   principal: AgentPrincipal,
   approvalId: string,
   binding: string,
+  rows: readonly SummaryRow[],
 ): Promise<void> {
   const row = await readOwnRequest(db, env, principal, approvalId, binding);
   if (!row) throw invalidApproval();
@@ -845,6 +898,11 @@ export async function redeemAgentApproval(
   // a row in it that the read above still found is a decline: say stop.
   if (row.status === "expired") throw new AgentDispatchError("confirmation_declined", DECLINED_MESSAGE, 403);
   if (row.status !== "consumed") throw invalidApproval();
+  if (row.payload.shown !== await shownDigest(db, storedRows(rows))) {
+    await endApproval(db, approvalId, row.expiresAt);
+    logOpsEvent("info", "agent_access.approval_outdated", { approval: approvalTag(approvalId) });
+    throw new AgentApprovalOutdatedError();
+  }
   const used = await db.delete(agentBrowserHandoffs).where(and(
     eq(agentBrowserHandoffs.id, approvalId),
     eq(agentBrowserHandoffs.status, "consumed"),

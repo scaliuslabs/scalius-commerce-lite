@@ -17,7 +17,7 @@ import {
   ValidationError,
 } from "@scalius/core/errors";
 import { getBusinessSettings } from "../../settings";
-import { readInvoiceOrderSource, readOrderRefundedMinor } from "./order-reader";
+import { readInvoiceOrderSource, readInvoiceOrderToday } from "./order-reader";
 import {
   INVOICE_RENDER_VERSION,
   INVOICE_SNAPSHOT_SCHEMA_VERSION,
@@ -139,20 +139,31 @@ async function consumeOperationForIssuedInvoice(params: {
   return parseStoredInvoice(issuedRow);
 }
 
+/** The order's own state beside its invoice: nothing is due on a cancelled or returned order, whatever the invoice froze. */
+function orderToday(order: { status: string; notes: string | null } | undefined): Pick<InvoiceDocument, "orderClosedAs" | "deliveryNote"> {
+  const closed = order?.status === "cancelled" || order?.status === "returned" ? order.status : null;
+  return {
+    ...(closed ? { orderClosedAs: closed } : {}),
+    ...(order?.notes?.trim() ? { deliveryNote: order.notes.trim() } : {}),
+  };
+}
+
 export async function getInvoiceDocument(
   db: Database,
   orderId: string,
 ): Promise<InvoiceDocument | null> {
   const issued = await readIssuedByOrder(db, orderId);
   if (issued) {
-    // Keep the issued snapshot fixed; annotate later refunds in its currency.
+    // Keep the issued snapshot fixed; annotate later refunds in its currency, and what the order is now.
     const document = await parseStoredInvoice(issued);
-    const refundedMinor = await readOrderRefundedMinor(db, orderId);
+    const today = await readInvoiceOrderToday(db, orderId);
     const decimals = document.order.currencyDecimalPlaces;
-    const laterMinor = refundedMinor - toMinor(document.order.refundedAmount ?? 0, decimals);
-    return laterMinor > 0
-      ? { ...document, refundedSinceIssue: fromMinor(laterMinor, decimals) }
-      : document;
+    const laterMinor = Number(today?.refundedMinor ?? 0) - toMinor(document.order.refundedAmount ?? 0, decimals);
+    return {
+      ...document,
+      ...(laterMinor > 0 ? { refundedSinceIssue: fromMinor(laterMinor, decimals) } : {}),
+      ...orderToday(today),
+    };
   }
 
   const [order, businessInfo] = await Promise.all([
@@ -170,6 +181,7 @@ export async function getInvoiceDocument(
     contentHash: null,
     renderVersion: INVOICE_RENDER_VERSION,
     orderVersion: order.version,
+    ...orderToday(order),
   };
 }
 

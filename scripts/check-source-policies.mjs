@@ -477,12 +477,12 @@ export const policies = [
     sample: "const ready = Boolean(variant.optionCombinationKey);",
   },
   {
-    rule: "sensitive storefront forms (auth OTP, cart checkout, payment recovery, product buyer inputs) submit with method=post",
+    rule: "sensitive storefront forms (auth OTP, cart checkout, the payment page, product buyer inputs) submit with method=post",
     why: "phone, OTP, cart, discount, payment and buyer-input values must not enter URLs before hydration or without JavaScript",
     paths: [
       `${storefront}/components/AuthModal.tsx`,
       `${storefront}/pages/cart.astro`,
-      `${storefront}/pages/payment-recovery.astro`,
+      `${storefront}/pages/pay/index.astro`,
       `${storefront}/components/product/ProductBuyerInputs.astro`,
       `${storefront}/components/conversation/ConversationReplyForm.astro`,
       `${storefront}/pages/account/inbox/index.astro`,
@@ -1273,6 +1273,7 @@ export const SIGN_IN_TEST_SEEDERS = {
   "apps/api/src/routes/__tests__/conversation-harness.ts": "seeds a test database for the conversation route tests",
   "packages/core/src/modules/analytics/reports/agreement.history.ts": "removes customers from a test database for the reports' agreement tests",
   "packages/core/src/modules/analytics/reports/reports.fixture.ts": "seeds a test database for the report metric tests",
+  "packages/core/src/modules/customers/code-answers.fixture.ts": "seeds a test database for the scenarios of what a code answers",
   "packages/core/src/modules/analytics/reports/reports.scale-store.ts": "bulk-loads a test database for the report scale run",
 };
 /** Columns of how a customer signs in, as drizzle keys and as SQL names. */

@@ -795,6 +795,8 @@ const dialogLabels = Object.fromEntries(Object.entries(cartPlan.labels).filter((
             <input type="hidden" name="formIntent" value="checkout" />
             {/* "skipped": this buyer can pay only cash, placed here (set by the page script). */}
             {codPlaceable && !codOnly && <input type="hidden" name="paymentStep" value="" />}
+            {/* "1": the quote leaves nothing to pay, so the order placed here names no method (set by the page script). */}
+            {codPlaceable && <input type="hidden" name="nothingToPay" value="" />}
             <input type="hidden" name="cartItems" id="cartItemsInput" />
             <input type="hidden" name="attributes" id="attributesInput" />
             <input type="hidden" name="checkoutId" id="checkoutIdInput" />
@@ -2052,22 +2054,21 @@ const dialogLabels = Object.fromEntries(Object.entries(cartPlan.labels).filter((
     const giftCardStep = document.getElementById("giftCardCheckoutStep") as HTMLButtonElement | null;
     const cashNote = document.getElementById("cashPaymentNote");
     const paymentStepInput = form.querySelector<HTMLInputElement>('input[name="paymentStep"]');
+    const nothingToPayInput = form.querySelector<HTMLInputElement>('input[name="nothingToPay"]');
     const quoteFingerprint = document.getElementById("expectedQuoteFingerprint") as HTMLInputElement | null;
     const storeCodOnly = codOnly;
     let giftCardChosen = readStoredGiftCards().length > 0;
     let quotedPaymentMethods: readonly string[] | null = null;
     let shownPaymentStep = "";
     const refreshPaymentStep = () => {
-      const placesCash = codPlaceable && codPaymentStep({
-        storeCodOnly,
-        codPlaceable,
-        giftCardChosen,
-        quotedMethods: /^taxq_/.test(quoteFingerprint?.value ?? "") ? quotedPaymentMethods : null,
-      });
+      const quotedMethods = /^taxq_/.test(quoteFingerprint?.value ?? "") ? quotedPaymentMethods : null;
+      const placesCash = codPlaceable && codPaymentStep({ storeCodOnly, codPlaceable, giftCardChosen, quotedMethods });
+      const nothingToPay = quotedMethods?.[0] === "none";
+      if (nothingToPayInput) nothingToPayInput.value = nothingToPay ? "1" : "";
       if (cashNote) {
         const mode = readCheckoutDeliveryMode();
         cashNote.hidden = !placesCash;
-        cashNote.textContent = mode === "delivery" ? checkoutCopy.cashOnDeliveryText : cashOnDeliveryDescription(mode, checkoutCopy);
+        cashNote.textContent = nothingToPay ? checkoutCopy.nothingToPayText : mode === "delivery" ? checkoutCopy.cashOnDeliveryText : cashOnDeliveryDescription(mode, checkoutCopy);
       }
       const step = `${placesCash} ${giftCardChosen}`;
       if (step === shownPaymentStep) return;

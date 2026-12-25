@@ -170,6 +170,7 @@ const applyStoreSetupRoute = createRoute({
       timeZone: timeZoneSchema,
       unitSystem: unitSystemSchema.optional(),
       weightUnit: weightUnitSchema.optional(),
+      emailNewOrders: z.boolean().optional().openapi({ description: "Whether the signed-in person gets each new order by email (Settings → Notifications)." }),
     })),
   },
   responses: { 200: jsonResponse("Store set up", successEnvelope(storeSetupValuesSchema)) },
@@ -177,8 +178,11 @@ const applyStoreSetupRoute = createRoute({
 });
 
 app.openapi(applyStoreSetupRoute, async (c) => {
-  const body = c.req.valid("json");
-  const result = await applyStoreSetup(c.get("db"), body, settingsMirror(c.env));
+  const { emailNewOrders, ...body } = c.req.valid("json");
+  const result = await applyStoreSetup(c.get("db"), {
+    ...body,
+    ...(emailNewOrders === undefined ? {} : { orderEmail: { email: c.get("user").email.toLowerCase(), on: emailNewOrders } }),
+  }, settingsMirror(c.env));
   // Card prices follow the price increment (cents instead of whole taka):
   // rebuild the catalogue projections off the request path.
   if (result.priceIncrementChanged) {

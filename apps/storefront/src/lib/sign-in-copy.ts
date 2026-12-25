@@ -37,8 +37,6 @@ export interface SignInCopy {
   otherNumber: string;
   resend: string;
   resendIn: (wait: string) => string;
-  /** The server's sentence and the number of tries left: "Wrong code. 1 attempt left." */
-  attemptsLeft: (error: string, count: string, one: boolean) => string;
   tryAgainIn: (error: string, wait: string) => string;
   confirmed: { email: string; phone: string };
   fullName: string;
@@ -72,7 +70,6 @@ export const SIGN_IN_EN: SignInCopy = {
   otherNumber: "Use a different number",
   resend: "Send a new code",
   resendIn: (wait) => `Send a new code in ${wait}`,
-  attemptsLeft: (error, count, one) => `${error} ${count} ${one ? "attempt" : "attempts"} left.`,
   tryAgainIn: (error, wait) => `${error} Try again in ${wait}.`,
   confirmed: {
     email: "Your email is confirmed. Add your details to finish.",
@@ -123,7 +120,6 @@ export const SIGN_IN_BN: SignInCopy = {
   otherNumber: "অন্য নম্বর ব্যবহার করুন",
   resend: "নতুন কোড পাঠান",
   resendIn: (wait) => `${wait} পরে নতুন কোড পাঠান`,
-  attemptsLeft: (error, count) => `${error} আর ${count} বার চেষ্টা করা যাবে।`,
   tryAgainIn: (error, wait) => `${error} ${wait} পরে আবার চেষ্টা করুন।`,
   confirmed: {
     email: "আপনার ইমেইল নিশ্চিত হয়েছে। শেষ করতে আপনার তথ্য দিন।",

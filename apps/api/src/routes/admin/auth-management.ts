@@ -69,7 +69,7 @@ import {
     type ClaimedAdminSetup,
 } from "@scalius/core/auth";
 import { RESET_LINK_PREFIX, RESET_TOKEN_MARKER_TTL_MS, liveResetTokenHash, resetTokenMarkerIdentifierForHash } from "@scalius/core/auth/reset-token-markers";
-import { readStoreName } from "@scalius/core/modules/notifications";
+import { emailOwnerNewOrders, readStoreName } from "@scalius/core/modules/notifications";
 import { createScannerTokenClaim } from "@scalius/core/auth/scanner-token-claims";
 import { endStaffAppSignIns, endStaffSignIns } from "@scalius/core/auth/app-sign-ins";
 import { SCANNER_TOKEN_TTL_SECONDS } from "@scalius/shared/scanner-auth";
@@ -2524,6 +2524,7 @@ setupApp.openapi(setupRoute, async (c) => {
             const { autoSeedRbacIfNeeded } = await import("@scalius/core/auth/rbac/auto-seed");
             await autoSeedRbacIfNeeded(db);
 
+            await emailOwnerNewOrders(db, normalizedEmail).catch((error: unknown) => console.warn("[setup] order email not set:", error instanceof Error ? error.message.slice(0, 200) : "unknown"));
             const storeSetup = await applySetupStore(c, store);
             return created(c, { message: "Admin account created successfully", userId: credential.userId, storeSetup });
         } catch (error: unknown) {
@@ -2571,6 +2572,7 @@ setupApp.openapi(setupRoute, async (c) => {
             const { autoSeedRbacIfNeeded } = await import("@scalius/core/auth/rbac/auto-seed");
             await autoSeedRbacIfNeeded(db);
 
+            await emailOwnerNewOrders(db, normalizedEmail).catch((error: unknown) => console.warn("[setup] order email not set:", error instanceof Error ? error.message.slice(0, 200) : "unknown"));
             const storeSetup = await applySetupStore(c, store);
             return created(c, { message: "Admin account recovered successfully", userId: existingUser.id, storeSetup });
         }

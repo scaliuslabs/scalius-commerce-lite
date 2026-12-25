@@ -163,7 +163,7 @@ jobs:
         # supported major. A proof that needs it without this step fails as not run.
         if: ${{ steps.impact.outputs.postgres == 'true' && steps.size.outputs.proofs == 'run' }}
         run: |
-          docker run -d --name postgres -p 5432:5432 -e POSTGRES_PASSWORD=postgres postgres:15
+          docker run -d --name postgres --tmpfs /var/lib/postgresql/data -p 5432:5432 -e POSTGRES_PASSWORD=postgres postgres:15
           for _ in $(seq 1 60); do docker exec postgres pg_isready -U postgres -h 127.0.0.1 >/dev/null 2>&1 && break; sleep 1; done
           docker exec postgres pg_isready -U postgres -h 127.0.0.1
           echo "SCALIUS_TEST_POSTGRES_URL=postgres://postgres:postgres@127.0.0.1:5432/postgres" >> "$GITHUB_ENV"
@@ -271,7 +271,9 @@ jobs:
           POSTGRES_PASSWORD: postgres
         ports:
           - 5432:5432
+        # Its files stay in memory: each test copies a database, and the runner's disk is slow to flush.
         options: >-
+          --tmpfs /var/lib/postgresql/data
           --health-cmd "pg_isready -U postgres -h 127.0.0.1"
           --health-interval 5s
           --health-timeout 5s
@@ -362,7 +364,9 @@ jobs:
           POSTGRES_PASSWORD: postgres
         ports:
           - 5432:5432
+        # Its files stay in memory: each test copies a database, and the runner's disk is slow to flush.
         options: >-
+          --tmpfs /var/lib/postgresql/data
           --health-cmd "pg_isready -U postgres -h 127.0.0.1"
           --health-interval 5s
           --health-timeout 5s

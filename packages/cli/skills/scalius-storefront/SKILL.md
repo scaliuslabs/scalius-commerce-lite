@@ -21,6 +21,6 @@ Buyer tools need the storefront connection (`scalius init --storefront`; CLI `--
 
 - Availability is a band the store reports, never an exact count.
 - Customer sign-in, hosted payment and payment recovery are browser steps: hand the buyer the link the tool returns. Never copy OTPs, receipt proofs, cookies or payment details into chat, URLs or logs.
-- Payment recovery is buyer-verified; never use or build a bearer recovery link.
+- Payment recovery is buyer-verified. Only the store sends a payment link (`/pay/...`): never build one, and never repeat one a buyer shows you.
 
 Stop on a price, stock, revision, readiness or payment mismatch and report the store's state with the next safe step.

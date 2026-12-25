@@ -4531,251 +4531,6 @@
  {
   "snapshot": "stable-operations.snapshot.json",
   "from": "3b7a2f6349b88cde",
-  "change": "fulfillments.create input body.lines: a new required field.",
-  "reason": "Pre-release (left-out fields, Dec 25, 2026): leaving `lines` out handed over every unit left. Send the lines, or `\"all\"`.",
-  "type": "break"
- },
- {
-  "snapshot": "stable-operations.snapshot.json",
-  "from": "3b7a2f6349b88cde",
-  "change": "payments.charge input body.amountMinor: a new required field.",
-  "reason": "Pre-release (left-out fields, Dec 25, 2026): leaving `amountMinor` out charged the card the whole balance. Send the amount in minor units, or `\"balance\"`.",
-  "type": "break"
- },
- {
-  "snapshot": "stable-operations.snapshot.json",
-  "from": "3b7a2f6349b88cde",
-  "change": "discounts.activate output data.discount.customerSegmentIds: the answer had one shape and may now have another (variant 0).",
-  "reason": "Pre-release (left-out fields, Dec 25, 2026): `customerSegmentIds` answered `[]` for a discount every customer gets, and the same `[]` sent back meant every customer, so an emptied list opened a discount to all. It now answers `\"all\"`, the word a write takes. Read it before you count or map it: `\"all\"`, or a list of segment ids.",
-  "type": "break"
- },
- {
-  "snapshot": "stable-operations.snapshot.json",
-  "from": "3b7a2f6349b88cde",
-  "change": "discounts.archive output data.discount.customerSegmentIds: the answer had one shape and may now have another (variant 0).",
-  "reason": "Pre-release (left-out fields, Dec 25, 2026): `customerSegmentIds` answered `[]` for a discount every customer gets, and the same `[]` sent back meant every customer, so an emptied list opened a discount to all. It now answers `\"all\"`, the word a write takes. Read it before you count or map it: `\"all\"`, or a list of segment ids.",
-  "type": "break"
- },
- {
-  "snapshot": "stable-operations.snapshot.json",
-  "from": "3b7a2f6349b88cde",
-  "change": "discounts.create output data.discount.customerSegmentIds: the answer had one shape and may now have another (variant 0).",
-  "reason": "Pre-release (left-out fields, Dec 25, 2026): `customerSegmentIds` answered `[]` for a discount every customer gets, and the same `[]` sent back meant every customer, so an emptied list opened a discount to all. It now answers `\"all\"`, the word a write takes. Read it before you count or map it: `\"all\"`, or a list of segment ids.",
-  "type": "break"
- },
- {
-  "snapshot": "stable-operations.snapshot.json",
-  "from": "3b7a2f6349b88cde",
-  "change": "discounts.get output data.discount.customerSegmentIds: the answer had one shape and may now have another (variant 0).",
-  "reason": "Pre-release (left-out fields, Dec 25, 2026): `customerSegmentIds` answered `[]` for a discount every customer gets, and the same `[]` sent back meant every customer, so an emptied list opened a discount to all. It now answers `\"all\"`, the word a write takes. Read it before you count or map it: `\"all\"`, or a list of segment ids.",
-  "type": "break"
- },
- {
-  "snapshot": "stable-operations.snapshot.json",
-  "from": "3b7a2f6349b88cde",
-  "change": "discounts.pause output data.discount.customerSegmentIds: the answer had one shape and may now have another (variant 0).",
-  "reason": "Pre-release (left-out fields, Dec 25, 2026): `customerSegmentIds` answered `[]` for a discount every customer gets, and the same `[]` sent back meant every customer, so an emptied list opened a discount to all. It now answers `\"all\"`, the word a write takes. Read it before you count or map it: `\"all\"`, or a list of segment ids.",
-  "type": "break"
- },
- {
-  "snapshot": "stable-operations.snapshot.json",
-  "from": "3b7a2f6349b88cde",
-  "change": "discounts.update output data.discount.customerSegmentIds: the answer had one shape and may now have another (variant 0).",
-  "reason": "Pre-release (left-out fields, Dec 25, 2026): `customerSegmentIds` answered `[]` for a discount every customer gets, and the same `[]` sent back meant every customer, so an emptied list opened a discount to all. It now answers `\"all\"`, the word a write takes. Read it before you count or map it: `\"all\"`, or a list of segment ids.",
-  "type": "break"
- },
- {
-  "snapshot": "stable-operations.snapshot.json",
-  "from": "3b7a2f6349b88cde",
-  "change": "tax_classifications.set input body.items[].variantId: a new required field.",
-  "reason": "Pre-release (left-out fields, Dec 25, 2026): an item without `variantId` classed the product and every SKU without a class of its own, so a SKU's id lost on the way changed the tax of all of them. Send the SKU's id, or `null` for the product itself.",
-  "type": "break"
- },
- {
-  "snapshot": "stable-operations.snapshot.json",
-  "from": "3b7a2f6349b88cde",
-  "change": "behaviour: variants.bulk_set_prices refuses a percent or amount change identical to one that failed part way within seven days (409 bulk_run_unfinished).",
-  "reason": "Pre-release (failed bulk changes, Dec 25, 2026): sending the same change again under a new key changed the SKUs already done a second time (+10% twice is +21%). Finish the failed run: send its request again with `continueRunId` set to `details.runId`. A change to a fixed price, and every other bulk write, sets a target and may be repeated as before.",
-  "type": "break"
- },
- {
-  "snapshot": "stable-operations.snapshot.json",
-  "from": "3b7a2f6349b88cde",
-  "change": "behaviour: bulk_runs.get and bulk_runs.list answer only the runs over what the app may read; any other run is 404 and on no list.",
-  "reason": "Pre-release (what a run shows, Dec 25, 2026): a run's sample and refusals name the products, stock or customers it changed, so reading it needs the right to read them: `read_products` for price, status and publish runs, `read_inventory` for stock runs, `read_customers` for tag runs. Declare the scope beside the write scope that starts the run.",
-  "type": "break"
- },
- {
-  "snapshot": "stable-operations.snapshot.json",
-  "from": "3b7a2f6349b88cde",
-  "change": "behaviour: order_timeline.list answers `body` and `data.reason` of a `request_submitted` event as null to an app without read_conversations.",
-  "reason": "Pre-release (a buyer's own words, Dec 25, 2026): what a buyer writes with a request is what they write in a conversation, which an app reads only with `read_conversations`. The event, its time and its kind stay for every app that reads the order's timeline.",
-  "type": "break"
- },
- {
-  "snapshot": "stable-operations.snapshot.json",
-  "from": "3b7a2f6349b88cde",
-  "change": "discounts.update input body.startsAt: the default changed from null to none.",
-  "reason": "An update changes only the fields it names: a field left out keeps its stored value instead of going back to a default, so a changed percentage no longer drops the end date, the limits or the audience. Send null or an empty list to clear one.",
-  "type": "break"
- },
- {
-  "snapshot": "stable-operations.snapshot.json",
-  "from": "3b7a2f6349b88cde",
-  "change": "discounts.update input body.endsAt: the default changed from null to none.",
-  "reason": "An update changes only the fields it names: a field left out keeps its stored value instead of going back to a default, so a changed percentage no longer drops the end date, the limits or the audience. Send null or an empty list to clear one.",
-  "type": "break"
- },
- {
-  "snapshot": "stable-operations.snapshot.json",
-  "from": "3b7a2f6349b88cde",
-  "change": "discounts.update input body.maxRedemptions: the default changed from null to none.",
-  "reason": "An update changes only the fields it names: a field left out keeps its stored value instead of going back to a default, so a changed percentage no longer drops the end date, the limits or the audience. Send null or an empty list to clear one.",
-  "type": "break"
- },
- {
-  "snapshot": "stable-operations.snapshot.json",
-  "from": "3b7a2f6349b88cde",
-  "change": "discounts.update input body.maxRedemptionsPerCustomer: the default changed from null to none.",
-  "reason": "An update changes only the fields it names: a field left out keeps its stored value instead of going back to a default, so a changed percentage no longer drops the end date, the limits or the audience. Send null or an empty list to clear one.",
-  "type": "break"
- },
- {
-  "snapshot": "stable-operations.snapshot.json",
-  "from": "3b7a2f6349b88cde",
-  "change": "discounts.update input body.maxDiscountSpendMinor: the default changed from null to none.",
-  "reason": "An update changes only the fields it names: a field left out keeps its stored value instead of going back to a default, so a changed percentage no longer drops the end date, the limits or the audience. Send null or an empty list to clear one.",
-  "type": "break"
- },
- {
-  "snapshot": "stable-operations.snapshot.json",
-  "from": "3b7a2f6349b88cde",
-  "change": "discounts.update input body.budgetCurrency: the default changed from null to none.",
-  "reason": "An update changes only the fields it names: a field left out keeps its stored value instead of going back to a default, so a changed percentage no longer drops the end date, the limits or the audience. Send null or an empty list to clear one.",
-  "type": "break"
- },
- {
-  "snapshot": "stable-operations.snapshot.json",
-  "from": "3b7a2f6349b88cde",
-  "change": "discounts.update input body.conditions: the default changed from [] to none.",
-  "reason": "An update changes only the fields it names: a field left out keeps its stored value instead of going back to a default, so a changed percentage no longer drops the end date, the limits or the audience. Send null or an empty list to clear one.",
-  "type": "break"
- },
- {
-  "snapshot": "stable-operations.snapshot.json",
-  "from": "3b7a2f6349b88cde",
-  "change": "discounts.update input body.customerSegmentIds[variant 0]: type changed from array to string.",
-  "reason": "An update that leaves `customerSegmentIds` out keeps whom the discount is for. A list names customer segments and `\"all\"` is every customer; an empty list, which meant every customer, is refused.",
-  "type": "break"
- },
- {
-  "snapshot": "stable-operations.snapshot.json",
-  "from": "3b7a2f6349b88cde",
-  "change": "discounts.update input body.customerSegmentIds[variant 0]: no longer accepts (any value).",
-  "reason": "An update that leaves `customerSegmentIds` out keeps whom the discount is for. A list names customer segments and `\"all\"` is every customer; an empty list, which meant every customer, is refused.",
-  "type": "break"
- },
- {
-  "snapshot": "stable-operations.snapshot.json",
-  "from": "3b7a2f6349b88cde",
-  "change": "discounts.update input body.customerSegmentIds[variant 0]: maxItems 5 left the schema (a refinement may hold it now).",
-  "reason": "An update that leaves `customerSegmentIds` out keeps whom the discount is for. A list names customer segments and `\"all\"` is every customer; an empty list, which meant every customer, is refused.",
-  "type": "break"
- },
- {
-  "snapshot": "stable-operations.snapshot.json",
-  "from": "3b7a2f6349b88cde",
-  "change": "discounts.update input body.customerSegmentIds[variant 0]: the default changed from [] to none.",
-  "reason": "An update that leaves `customerSegmentIds` out keeps whom the discount is for. A list names customer segments and `\"all\"` is every customer; an empty list, which meant every customer, is refused.",
-  "type": "break"
- },
- {
-  "snapshot": "stable-operations.snapshot.json",
-  "from": "3b7a2f6349b88cde",
-  "change": "brands.update input body.noIndex: the default changed from false to none.",
-  "reason": "An update changes only the fields it names: a field left out keeps its stored value instead of going back to a default, so a changed percentage no longer drops the end date, the limits or the audience. Send null or an empty list to clear one.",
-  "type": "break"
- },
- {
-  "snapshot": "stable-operations.snapshot.json",
-  "from": "3b7a2f6349b88cde",
-  "change": "brands.update input body.excludeFromSitemap: the default changed from false to none.",
-  "reason": "An update changes only the fields it names: a field left out keeps its stored value instead of going back to a default, so a changed percentage no longer drops the end date, the limits or the audience. Send null or an empty list to clear one.",
-  "type": "break"
- },
- {
-  "snapshot": "stable-operations.snapshot.json",
-  "from": "3b7a2f6349b88cde",
-  "change": "categories.update input body.noIndex: the default changed from false to none.",
-  "reason": "An update changes only the fields it names: a field left out keeps its stored value instead of going back to a default, so a changed percentage no longer drops the end date, the limits or the audience. Send null or an empty list to clear one.",
-  "type": "break"
- },
- {
-  "snapshot": "stable-operations.snapshot.json",
-  "from": "3b7a2f6349b88cde",
-  "change": "categories.update input body.excludeFromSitemap: the default changed from false to none.",
-  "reason": "An update changes only the fields it names: a field left out keeps its stored value instead of going back to a default, so a changed percentage no longer drops the end date, the limits or the audience. Send null or an empty list to clear one.",
-  "type": "break"
- },
- {
-  "snapshot": "stable-operations.snapshot.json",
-  "from": "3b7a2f6349b88cde",
-  "change": "discounts.update input body.priority: the default changed from 100 to none.",
-  "reason": "An update changes only the fields it names: a field left out keeps its stored value instead of going back to a default, so a changed percentage no longer drops the end date, the limits or the audience. Send null or an empty list to clear one.",
-  "type": "break"
- },
- {
-  "snapshot": "stable-operations.snapshot.json",
-  "from": "3b7a2f6349b88cde",
-  "change": "discounts.update input body.conflictPolicy: the default changed from \"best\" to none.",
-  "reason": "An update changes only the fields it names: a field left out keeps its stored value instead of going back to a default, so a changed percentage no longer drops the end date, the limits or the audience. Send null or an empty list to clear one.",
-  "type": "break"
- },
- {
-  "snapshot": "stable-operations.snapshot.json",
-  "from": "3b7a2f6349b88cde",
-  "change": "discounts.update input body.combinesWith: the default changed from {\"product\":false,\"order\":false,\"shipping\":false} to none.",
-  "reason": "An update changes only the fields it names: a field left out keeps its stored value instead of going back to a default, so a changed percentage no longer drops the end date, the limits or the audience. Send null or an empty list to clear one.",
-  "type": "break"
- },
- {
-  "snapshot": "stable-operations.snapshot.json",
-  "from": "3b7a2f6349b88cde",
-  "change": "discounts.update input body.codes: the default changed from [] to none.",
-  "reason": "An update changes only the fields it names: a field left out keeps its stored value instead of going back to a default, so a changed percentage no longer drops the end date, the limits or the audience. Send null or an empty list to clear one.",
-  "type": "break"
- },
- {
-  "snapshot": "stable-operations.snapshot.json",
-  "from": "3b7a2f6349b88cde",
-  "change": "discounts.update input body.codes[].isActive: the default changed from true to none.",
-  "reason": "Pre-release (left-out fields, Dec 25, 2026): a code sent without `isActive` in an update was turned back on. It now keeps its own state; a new code is active.",
-  "type": "break"
- },
- {
-  "snapshot": "stable-operations.snapshot.json",
-  "from": "3b7a2f6349b88cde",
-  "change": "discounts.update input body.customerSegmentIds: the default changed from [] to none.",
-  "reason": "An update that leaves `customerSegmentIds` out keeps whom the discount is for. A list names customer segments and `\"all\"` is every customer; an empty list, which meant every customer, is refused.",
-  "type": "break"
- },
- {
-  "snapshot": "stable-operations.snapshot.json",
-  "from": "3b7a2f6349b88cde",
-  "change": "customer_segments.update input body.definition.match: the default changed from \"all\" to none.",
-  "reason": "Pre-release (left-out fields, Dec 25, 2026): an update without `match` turned an `any` segment into `all`. Left out, the segment keeps its own.",
-  "type": "break"
- },
- {
-  "snapshot": "stable-operations.snapshot.json",
-  "from": "3b7a2f6349b88cde",
-  "change": "price_lists.set_prices input body.set[].prices[].minQuantity: the default changed from 1 to none.",
-  "reason": "Pre-release (left-out fields, Dec 25, 2026): a price without `minQuantity` replaced every quantity break of the SKU with one price for any quantity. Name the quantity where the SKU has breaks; elsewhere left out still means 1.",
-  "type": "break"
- },
- {
-  "snapshot": "stable-operations.snapshot.json",
-  "from": "3b7a2f6349b88cde",
   "change": "discounts.update input body.startsAt: the default changed from null to none.",
   "reason": "Pre-release (left-out fields, Dec 25, 2026): an update replaces the discount's dates and limits, so leaving `startsAt` out lifted that limit without a word. Send it with every update: the value `discounts.get` answers to keep it, `null` (`[]` for `conditions`) for none.",
   "type": "break"
@@ -4904,6 +4659,76 @@
   "from": "3b7a2f6349b88cde",
   "change": "discounts.update input body.conditions: a new required field.",
   "reason": "Pre-release (left-out fields, Dec 25, 2026): an update replaces the discount's dates and limits, so leaving `conditions` out lifted that limit without a word. Send it with every update: the value `discounts.get` answers to keep it, `null` (`[]` for `conditions`) for none.",
+  "type": "break"
+ },
+ {
+  "snapshot": "stable-operations.snapshot.json",
+  "from": "3b7a2f6349b88cde",
+  "change": "fulfillments.create input body.lines: a new required field.",
+  "reason": "Pre-release (left-out fields, Dec 25, 2026): leaving `lines` out handed over every unit left. Send the lines, or `\"all\"`.",
+  "type": "break"
+ },
+ {
+  "snapshot": "stable-operations.snapshot.json",
+  "from": "3b7a2f6349b88cde",
+  "change": "payments.charge input body.amountMinor: a new required field.",
+  "reason": "Pre-release (left-out fields, Dec 25, 2026): leaving `amountMinor` out charged the card the whole balance. Send the amount in minor units, or `\"balance\"`.",
+  "type": "break"
+ },
+ {
+  "snapshot": "stable-operations.snapshot.json",
+  "from": "3b7a2f6349b88cde",
+  "change": "discounts.activate output data.discount.customerSegmentIds: the answer had one shape and may now have another (variant 0).",
+  "reason": "Pre-release (left-out fields, Dec 25, 2026): `customerSegmentIds` answered `[]` for a discount every customer gets, and the same `[]` sent back meant every customer, so an emptied list opened a discount to all. It now answers `\"all\"`, the word a write takes. Read it before you count or map it: `\"all\"`, or a list of segment ids.",
+  "type": "break"
+ },
+ {
+  "snapshot": "stable-operations.snapshot.json",
+  "from": "3b7a2f6349b88cde",
+  "change": "discounts.archive output data.discount.customerSegmentIds: the answer had one shape and may now have another (variant 0).",
+  "reason": "Pre-release (left-out fields, Dec 25, 2026): `customerSegmentIds` answered `[]` for a discount every customer gets, and the same `[]` sent back meant every customer, so an emptied list opened a discount to all. It now answers `\"all\"`, the word a write takes. Read it before you count or map it: `\"all\"`, or a list of segment ids.",
+  "type": "break"
+ },
+ {
+  "snapshot": "stable-operations.snapshot.json",
+  "from": "3b7a2f6349b88cde",
+  "change": "discounts.create output data.discount.customerSegmentIds: the answer had one shape and may now have another (variant 0).",
+  "reason": "Pre-release (left-out fields, Dec 25, 2026): `customerSegmentIds` answered `[]` for a discount every customer gets, and the same `[]` sent back meant every customer, so an emptied list opened a discount to all. It now answers `\"all\"`, the word a write takes. Read it before you count or map it: `\"all\"`, or a list of segment ids.",
+  "type": "break"
+ },
+ {
+  "snapshot": "stable-operations.snapshot.json",
+  "from": "3b7a2f6349b88cde",
+  "change": "discounts.get output data.discount.customerSegmentIds: the answer had one shape and may now have another (variant 0).",
+  "reason": "Pre-release (left-out fields, Dec 25, 2026): `customerSegmentIds` answered `[]` for a discount every customer gets, and the same `[]` sent back meant every customer, so an emptied list opened a discount to all. It now answers `\"all\"`, the word a write takes. Read it before you count or map it: `\"all\"`, or a list of segment ids.",
+  "type": "break"
+ },
+ {
+  "snapshot": "stable-operations.snapshot.json",
+  "from": "3b7a2f6349b88cde",
+  "change": "discounts.pause output data.discount.customerSegmentIds: the answer had one shape and may now have another (variant 0).",
+  "reason": "Pre-release (left-out fields, Dec 25, 2026): `customerSegmentIds` answered `[]` for a discount every customer gets, and the same `[]` sent back meant every customer, so an emptied list opened a discount to all. It now answers `\"all\"`, the word a write takes. Read it before you count or map it: `\"all\"`, or a list of segment ids.",
+  "type": "break"
+ },
+ {
+  "snapshot": "stable-operations.snapshot.json",
+  "from": "3b7a2f6349b88cde",
+  "change": "discounts.update output data.discount.customerSegmentIds: the answer had one shape and may now have another (variant 0).",
+  "reason": "Pre-release (left-out fields, Dec 25, 2026): `customerSegmentIds` answered `[]` for a discount every customer gets, and the same `[]` sent back meant every customer, so an emptied list opened a discount to all. It now answers `\"all\"`, the word a write takes. Read it before you count or map it: `\"all\"`, or a list of segment ids.",
+  "type": "break"
+ },
+ {
+  "snapshot": "stable-operations.snapshot.json",
+  "from": "3b7a2f6349b88cde",
+  "change": "tax_classifications.set input body.items[].variantId: a new required field.",
+  "reason": "Pre-release (left-out fields, Dec 25, 2026): an item without `variantId` classed the product and every SKU without a class of its own, so a SKU's id lost on the way changed the tax of all of them. Send the SKU's id, or `null` for the product itself.",
+  "type": "break"
+ },
+ {
+  "snapshot": "stable-operations.snapshot.json",
+  "from": "3b7a2f6349b88cde",
+  "change": "behaviour: variants.bulk_set_prices refuses a percent or amount change identical to one that failed part way within seven days (409 bulk_run_unfinished).",
+  "reason": "Pre-release (failed bulk changes, Dec 25, 2026): sending the same change again under a new key changed the SKUs already done a second time (+10% twice is +21%). Finish the failed run: send its request again with `continueRunId` set to `details.runId`. A change to a fixed price, and every other bulk write, sets a target and may be repeated as before.",
   "type": "break"
  },
  {
@@ -5051,6 +4876,13 @@
   "from": "3b7a2f6349b88cde",
   "change": "price_lists.set_prices input body.set[].prices[].minQuantity: the default changed from 1 to none.",
   "reason": "Pre-release (left-out fields, Dec 25, 2026): a price without `minQuantity` replaced every quantity break of the SKU with one price for any quantity. Name the quantity where the SKU has breaks; elsewhere left out still means 1.",
+  "type": "break"
+ },
+ {
+  "snapshot": "stable-operations.snapshot.json",
+  "from": "3b7a2f6349b88cde",
+  "change": "behaviour: payments.create records money on any open order that owes it, not only on invoices, and refuses a reference another recorded payment has (409 payment_reference_used) or an order whose courier is being booked (409 courier_booking).",
+  "reason": "Pre-release (money received by hand, Dec 25, 2026): a bKash transfer for a cash on delivery or an unpaid online order could not be written down at all, and two people could record one transfer twice. `allowReusedReference` records a transfer that paid two orders; a booking stops it for at most its 15 minute lease, so the courier is never told an amount that is already paid.",
   "type": "break"
  },
  {

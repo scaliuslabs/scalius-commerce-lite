@@ -5,10 +5,10 @@
 // data is missing: no zero states, no invented numbers. Ratings are not read
 // here because the store has no reviews yet.
 //
-// One statement for a page of cards, bounded by the page's product ids. It
-// never adds a round trip: listings batch it with their card media
-// (`loadCatalogCardData`), and homepage and collection plans put it in the
-// batch they already run (`selectProductCardFactRows` with the same id
+// One statement for a page of cards, one row per product, bounded by the
+// page's product ids. It never adds a round trip: listings batch it with
+// their card media (`loadCatalogCardData`), and homepage and collection plans
+// put it in the batch they already run (`selectProductCardFactRows` with the same id
 // subquery as their media statement).
 import { selectProductCardFields, resolveProductCardFields, type ProductCardFieldsById } from "./card-fields";
 import type { StorefrontCustomFieldRow } from "../custom-fields";
@@ -77,50 +77,23 @@ export const EMPTY_PRODUCT_CARD_FACTS: ProductCardFacts = Object.freeze({
 }) as ProductCardFacts;
 
 /**
- * One row per fact, `kind` says which. A `product` row carries the brand
- * (label, value = slug), units sold (amount), the pack size (extra) and the
- * cheapest delivery rate to the page's market in minor units (fee); `spec`, `axis` and
- * `swatch` rows one each.
+ * One row per product: the brand (published only), units sold (from
+ * CARD_SOLD_MIN), the pack size, and its key specs, option axes and colour
+ * swatches as JSON arrays (each element carries its rank or position; the
+ * order is restored here).
  */
 export interface ProductCardFactRow {
     productId: string;
-    kind: "product" | "spec" | "axis" | "swatch";
-    label: string | null;
-    value: string | null;
-    amount: number | null;
-    position: number | null;
-    extra: string | null;
-    fee: number | null;
-    /** A spec row's number when its attribute is a number; null otherwise. */
-    number: number | null;
-}
-
-/**
- * The product ids, written once as the `card_ids` CTE: a caller's id query
- * can be large (a home list's pricing projection), and inlining it in each
- * of the four terms can pass D1's statement length limit. It is
- * `MATERIALIZED`: left to the planner, SQLite may still inline it into every
- * term, and on a real catalogue D1 then runs out of memory planning the
- * statement (SQLITE_NOMEM took the live homepage down). PostgreSQL 12+ and
- * libSQL accept the same syntax.
- */
-function cardIdsCte(productIds: readonly string[] | SQLWrapper): SQL {
-    if (Array.isArray(productIds)) {
-        const ids = [...new Set(productIds.map((id) => id.trim()).filter(Boolean))];
-        // The LIMIT is the list's own size: PostgreSQL then plans for that many ids.
-        return sql`card_ids(id) AS MATERIALIZED (
-            SELECT CAST(value AS TEXT) FROM json_each(${JSON.stringify(ids)}) LIMIT ${sql.raw(String(ids.length))}
-        )`;
-    }
-    // Read as the ids of an IN: the Turso engine refuses the query itself as this
-    // CTE's body or in its FROM when it carries subqueries (a home list, a collection).
-    return sql`card_ids(id) AS MATERIALIZED (
-            SELECT card_id."id" FROM "products" card_id WHERE card_id."id" IN ${productIds as SQLWrapper}
-        )`;
-}
-
-function idScope(column: string): SQL {
-    return sql`${sql.raw(column)} IN (SELECT id FROM card_ids)`;
+    brandName: string | null;
+    brandSlug: string | null;
+    sold: number | null;
+    packSize: string | null;
+    /** `[label, value, unit, number, rank]` per key spec. */
+    specs: string | unknown[] | null;
+    /** `[name, kind, count, position]` per option axis. */
+    axes: string | unknown[] | null;
+    /** `[label, axis position, hex, rank]` per colour swatch, the first CARD_SWATCHES_MAX of each colour axis. */
+    swatches: string | unknown[] | null;
 }
 
 /** A colour axis by its standard mapping or its name. */
@@ -153,29 +126,71 @@ function deliversToMarket(presence: string | null): SQL {
 }
 
 /**
- * The card facts of the products `productIds` names (a list, or the id
- * subquery of a card statement), one fact per row. Batchable. Column names
- * are qualified by hand: drizzle renders column references inside a raw
- * subquery unqualified. `presence` is the page's (`en-gb`), null at the root.
+ * The cheapest active rate that delivers to the page's market, in the shop's
+ * minor units, as one row (`cardDeliveryFeeOf`). It is the same for every card
+ * of a page: a page reads it once, in the batch of its cards. `presence` is
+ * the page's (`en-gb`), null at the root.
  */
-export function selectProductCardFactRows(db: Database, productIds: readonly string[] | SQLWrapper, presence: string | null) {
-    // Beyond each card's own `p:` key: the brand row it names, attribute
-    // definitions (pack size, key specs, swatches) and the cheapest delivery
-    // fee to the market's countries. Visible sold counts declare sold:<id> while resolving the fact rows.
-    deps.anyBrand();
-    deps.anyAttribute();
+export function selectCardDeliveryFee(db: Database, presence: string | null) {
     deps.shipping();
     deps.sellingCountries();
+    return db.select({ feeMinor: sql<number | null>`min(rate."fee_minor")` })
+        .from(sql`"shipping_methods" rate`)
+        .where(sql`rate."is_active" = 1 AND rate."deleted_at" IS NULL AND rate."kind" = 'delivery' AND ${deliversToMarket(presence)}`);
+}
+
+/** The fee of `selectCardDeliveryFee`'s rows; null when no rate delivers there. */
+export function cardDeliveryFeeOf(rows: unknown): number | null {
+    const fee = (rows as ReadonlyArray<{ feeMinor: number | string | null }> | undefined)?.[0]?.feeMinor ?? null;
+    return fee !== null && Number.isFinite(Number(fee)) && Number(fee) >= 0 ? Number(fee) : null;
+}
+
+/** What the cards of a page share beside their own rows. */
+export interface PageCardFacts {
+    /** `cardDeliveryFeeOf`; null also where no delivery line is shown. */
+    deliveryFeeMinor: number | null;
+    /** A shop-currency fee in the page market's currency (MARKETS-DESIGN step 6); the root keeps it. */
+    presentShopAmount?: (shopMinor: number) => number;
+    fields?: ProductCardFieldsById;
+}
+
+/**
+ * The products a card statement covers: a list (one bound JSON value; its
+ * LIMIT is the list's own size, so PostgreSQL plans for that many ids) or
+ * the id subquery of a card statement, read once as the statement's only
+ * product scope. With the ids as a CTE read by four terms, SQLite 3.54.1
+ * counted 111 cursors for the collections directory's; inlined into each
+ * term, the id query passed D1's planning memory (SQLITE_NOMEM took the live
+ * homepage down).
+ */
+function cardIds(productIds: readonly string[] | SQLWrapper): SQL {
+    if (Array.isArray(productIds)) {
+        const ids = [...new Set(productIds.map((id) => id.trim()).filter(Boolean))];
+        return sql`(SELECT CAST(value AS TEXT) FROM json_each(${JSON.stringify(ids)}) LIMIT ${sql.raw(String(ids.length))})`;
+    }
+    return sql`${productIds as SQLWrapper}`;
+}
+
+/**
+ * The card facts of the products `productIds` names (a list, or the id
+ * subquery of a card statement), one row per product; its specs, axes and
+ * swatches are each one correlated read of that product. Batchable. Column
+ * names are qualified by hand: drizzle renders column references inside a
+ * raw subquery unqualified.
+ */
+export function selectProductCardFactRows(db: Database, productIds: readonly string[] | SQLWrapper) {
+    // Beyond each card's own `p:` key: the brand row it names and attribute
+    // definitions (pack size, key specs, swatches). Visible sold counts declare sold:<id> while resolving the fact rows.
+    deps.anyBrand();
+    deps.anyAttribute();
     const packSlugs = CARD_PACK_SIZE_SLUGS.map((slug) => `'${slug}'`).join(", ");
     const packRank = CARD_PACK_SIZE_SLUGS.map((slug, index) => `WHEN '${slug}' THEN ${index}`).join(" ");
-    // Four terms: D1 refuses a compound SELECT of more than five. Key specs
-    // are the specification table's rows in its order (a named, filled value;
-    // no "Brand" row, the brand is its record), each with its unit in `extra`.
+    // Key specs are the specification table's rows in its order (a named,
+    // filled value; no "Brand" row, the brand is its record), each with its unit.
     const facts = sql`(
-        WITH ${cardIdsCte(productIds)}
-        SELECT CAST(card_product."id" AS TEXT) AS product_id, CAST('product' AS TEXT) AS kind,
-            CAST(card_brand."name" AS TEXT) AS label, CAST(card_brand."slug" AS TEXT) AS value,
-            CAST(sales."sold_30d" AS INTEGER) AS amount, CAST(NULL AS INTEGER) AS position,
+        SELECT CAST(card_product."id" AS TEXT) AS product_id,
+            CAST(card_brand."name" AS TEXT) AS brand_name, CAST(card_brand."slug" AS TEXT) AS brand_slug,
+            CAST(sales."sold_30d" AS INTEGER) AS sold,
             CAST((
                 SELECT COALESCE(pack_enum."value", pack_value."value")
                 FROM "product_attribute_values" pack_value
@@ -185,85 +200,80 @@ export function selectProductCardFactRows(db: Database, productIds: readonly str
                 WHERE pack_value."product_id" = card_product."id"
                 ORDER BY CASE pack."slug" ${sql.raw(packRank)} ELSE 99 END
                 LIMIT 1
-            ) AS TEXT) AS extra,
-            CAST((
-                SELECT min(rate."fee_minor") FROM "shipping_methods" rate
-                WHERE rate."is_active" = 1 AND rate."deleted_at" IS NULL AND rate."kind" = 'delivery'
-                    AND ${deliversToMarket(presence)}
-            ) AS INTEGER) AS fee,
-            CAST(NULL AS DOUBLE PRECISION) AS spec_number
+            ) AS TEXT) AS pack_size,
+            (SELECT json_group_array(json_array(ranked_spec.label, ranked_spec.value, ranked_spec.unit, ranked_spec.spec_number, ranked_spec.spec_rank))
+            FROM (
+                SELECT spec."name" AS label, COALESCE(spec_enum."value", spec_value."value") AS value, spec."unit" AS unit,
+                    CASE WHEN spec."value_type" = 'number' THEN spec_value."value_number" END AS spec_number,
+                    ROW_NUMBER() OVER (
+                        ORDER BY spec_group."id" IS NULL, spec_group."sort_order", spec_group."name", spec."sort_order", spec."name", spec."id"
+                    ) AS spec_rank
+                FROM "product_attribute_values" spec_value
+                INNER JOIN "product_attributes" spec ON spec."id" = spec_value."attribute_id"
+                    AND spec."key_spec" = 1 AND spec."deleted_at" IS NULL
+                    AND trim(spec."name") <> '' AND lower(trim(spec."name")) <> 'brand'
+                LEFT JOIN "attribute_groups" spec_group ON spec_group."id" = spec."group_id" AND spec_group."deleted_at" IS NULL
+                LEFT JOIN "attribute_values" spec_enum ON spec_enum."id" = spec_value."value_id"
+                WHERE spec_value."product_id" = card_product."id"
+                    AND trim(COALESCE(spec_enum."value", spec_value."value")) <> ''
+            ) AS ranked_spec
+            WHERE ranked_spec.spec_rank <= ${CARD_KEY_SPECS_MAX}) AS specs,
+            (SELECT json_group_array(json_array(axis."name",
+                CASE WHEN ${COLOUR_AXIS} THEN 'color' WHEN ${SIZE_AXIS} THEN 'size' ELSE 'other' END,
+                (SELECT count(*) FROM "product_option_values" axis_value
+                    WHERE axis_value."option_definition_id" = axis."id" AND axis_value."deleted_at" IS NULL
+                      AND ${VALUE_ON_LIVE_SKU}),
+                axis."position"))
+            FROM "product_option_definitions" axis
+            WHERE axis."product_id" = card_product."id" AND axis."deleted_at" IS NULL) AS axes,
+            -- A swatch's colour: the value's own (0196) first, else the swatch facet's colour of the same word.
+            (SELECT json_group_array(json_array(ranked_swatch.label, ranked_swatch.axis_position,
+                COALESCE(ranked_swatch.swatch_color, (SELECT swatch_value."swatch_hex" FROM "product_attributes" swatch_attribute
+                    INNER JOIN "attribute_values" swatch_value ON swatch_value."attribute_id" = swatch_attribute."id"
+                        AND swatch_value."normalized_value" = ranked_swatch.normalized_value
+                        AND swatch_value."deleted_at" IS NULL AND swatch_value."swatch_hex" IS NOT NULL
+                    WHERE swatch_attribute."facet_display" = 'swatch' AND swatch_attribute."deleted_at" IS NULL
+                    ORDER BY swatch_attribute."sort_order", swatch_attribute."id"
+                    LIMIT 1)), ranked_swatch.swatch_rank))
+            FROM (
+                SELECT axis_value."value" AS label, axis_value."normalized_value" AS normalized_value,
+                    axis."position" AS axis_position, axis_value."swatch_color" AS swatch_color,
+                    ROW_NUMBER() OVER (PARTITION BY axis."id" ORDER BY axis_value."position", axis_value."id") AS swatch_rank
+                FROM "product_option_definitions" axis
+                INNER JOIN "product_option_values" axis_value ON axis_value."option_definition_id" = axis."id"
+                    AND axis_value."deleted_at" IS NULL
+                WHERE axis."product_id" = card_product."id" AND axis."deleted_at" IS NULL
+                  AND ${COLOUR_AXIS} AND ${VALUE_ON_LIVE_SKU}
+            ) AS ranked_swatch
+            WHERE ranked_swatch.swatch_rank <= ${CARD_SWATCHES_MAX}) AS swatches
         FROM "products" card_product
         LEFT JOIN "brands" card_brand ON card_brand."id" = card_product."brand_id"
             AND card_brand."status" = 'published' AND card_brand."deleted_at" IS NULL
         LEFT JOIN "product_sales_stats" sales ON sales."product_id" = card_product."id"
             AND sales."sold_30d" >= ${CARD_SOLD_MIN}
-        WHERE ${idScope(`card_product."id"`)}
-        UNION ALL
-        SELECT ranked_spec.product_id, 'spec', ranked_spec.label, ranked_spec.value, NULL, ranked_spec.spec_rank, ranked_spec.unit, NULL, ranked_spec.spec_number
-        FROM (
-            SELECT spec_value."product_id" AS product_id, spec."name" AS label,
-                COALESCE(spec_enum."value", spec_value."value") AS value, spec."unit" AS unit,
-                CASE WHEN spec."value_type" = 'number' THEN spec_value."value_number" END AS spec_number,
-                ROW_NUMBER() OVER (
-                    PARTITION BY spec_value."product_id"
-                    ORDER BY spec_group."id" IS NULL, spec_group."sort_order", spec_group."name", spec."sort_order", spec."name", spec."id"
-                ) AS spec_rank
-            FROM "product_attribute_values" spec_value
-            INNER JOIN "product_attributes" spec ON spec."id" = spec_value."attribute_id"
-                AND spec."key_spec" = 1 AND spec."deleted_at" IS NULL
-                AND trim(spec."name") <> '' AND lower(trim(spec."name")) <> 'brand'
-            LEFT JOIN "attribute_groups" spec_group ON spec_group."id" = spec."group_id" AND spec_group."deleted_at" IS NULL
-            LEFT JOIN "attribute_values" spec_enum ON spec_enum."id" = spec_value."value_id"
-            WHERE ${idScope(`spec_value."product_id"`)}
-                AND trim(COALESCE(spec_enum."value", spec_value."value")) <> ''
-        ) AS ranked_spec
-        WHERE ranked_spec.spec_rank <= ${CARD_KEY_SPECS_MAX}
-        UNION ALL
-        SELECT axis."product_id", 'axis', axis."name",
-            CASE WHEN ${COLOUR_AXIS} THEN 'color' WHEN ${SIZE_AXIS} THEN 'size' ELSE 'other' END,
-            (SELECT count(*) FROM "product_option_values" axis_value
-                WHERE axis_value."option_definition_id" = axis."id" AND axis_value."deleted_at" IS NULL
-                  AND ${VALUE_ON_LIVE_SKU}),
-            axis."position", NULL, NULL, NULL
-        FROM "product_option_definitions" axis
-        WHERE ${idScope(`axis."product_id"`)} AND axis."deleted_at" IS NULL
-        UNION ALL
-        SELECT ranked_swatch.product_id, 'swatch', ranked_swatch.label, NULL, NULL, ranked_swatch.axis_position,
-            -- The value's own swatch colour (0196) first, else the swatch facet's colour of the same word.
-            COALESCE(ranked_swatch.swatch_color, (SELECT swatch_value."swatch_hex" FROM "product_attributes" swatch_attribute
-                INNER JOIN "attribute_values" swatch_value ON swatch_value."attribute_id" = swatch_attribute."id"
-                    AND swatch_value."normalized_value" = ranked_swatch.normalized_value
-                    AND swatch_value."deleted_at" IS NULL AND swatch_value."swatch_hex" IS NOT NULL
-                WHERE swatch_attribute."facet_display" = 'swatch' AND swatch_attribute."deleted_at" IS NULL
-                ORDER BY swatch_attribute."sort_order", swatch_attribute."id"
-                LIMIT 1)), NULL, NULL
-        FROM (
-            SELECT axis."product_id" AS product_id, axis_value."value" AS label,
-                axis_value."normalized_value" AS normalized_value, axis."position" AS axis_position,
-                axis_value."swatch_color" AS swatch_color,
-                ROW_NUMBER() OVER (PARTITION BY axis."id" ORDER BY axis_value."position", axis_value."id") AS swatch_rank
-            FROM "product_option_definitions" axis
-            INNER JOIN "product_option_values" axis_value ON axis_value."option_definition_id" = axis."id"
-                AND axis_value."deleted_at" IS NULL
-            WHERE ${idScope(`axis."product_id"`)} AND axis."deleted_at" IS NULL
-              AND ${COLOUR_AXIS} AND ${VALUE_ON_LIVE_SKU}
-        ) AS ranked_swatch
-        WHERE ranked_swatch.swatch_rank <= ${CARD_SWATCHES_MAX}
+        WHERE card_product."id" IN ${cardIds(productIds)}
     ) AS card_fact`;
     return db
         .select({
             productId: sql<string>`card_fact.product_id`,
-            kind: sql<ProductCardFactRow["kind"]>`card_fact.kind`,
-            label: sql<string | null>`card_fact.label`,
-            value: sql<string | null>`card_fact.value`,
-            amount: sql<number | null>`card_fact.amount`,
-            position: sql<number | null>`card_fact.position`,
-            extra: sql<string | null>`card_fact.extra`,
-            fee: sql<number | null>`card_fact.fee`,
-            number: sql<number | null>`card_fact.spec_number`,
+            brandName: sql<string | null>`card_fact.brand_name`,
+            brandSlug: sql<string | null>`card_fact.brand_slug`,
+            sold: sql<number | null>`card_fact.sold`,
+            packSize: sql<string | null>`card_fact.pack_size`,
+            specs: sql<string | null>`card_fact.specs`,
+            axes: sql<string | null>`card_fact.axes`,
+            swatches: sql<string | null>`card_fact.swatches`,
         })
         .from(facts);
 }
+
+/** A JSON array column's elements (text on SQLite and PostgreSQL, parsed where a driver parsed it). */
+function jsonRows(value: string | unknown[] | null | undefined): unknown[][] {
+    const parsed = typeof value === "string" ? JSON.parse(value) as unknown : value;
+    return Array.isArray(parsed) ? parsed.filter((element): element is unknown[] => Array.isArray(element)) : [];
+}
+
+const text = (value: unknown): string | null => typeof value === "string" ? value : value === null || value === undefined ? null : String(value);
 
 function clean(text: string | null | undefined): string {
     return typeof text === "string" ? text.replace(/\s+/g, " ").trim() : "";
@@ -277,19 +287,17 @@ function clean(text: string | null | undefined): string {
 export function resolveProductCardFacts(
     rows: readonly ProductCardFactRow[],
     decimalPlaces: number,
+    { deliveryFeeMinor, presentShopAmount = (shopMinor) => shopMinor }: PageCardFacts,
     freeDelivery: ReadonlySet<string> = new Set(),
-    /** A shop-currency fee in the page market's currency (MARKETS-DESIGN step 6); the root keeps it. */
-    presentShopAmount: (shopMinor: number) => number = (shopMinor) => shopMinor,
 ): (productId: string) => ProductCardFacts {
     const byProduct = new Map<string, {
         brand: ProductCardFacts["brand"];
         specs: Array<{ rank: number; label: string; value: string; unit: string | null; number: number | null }>;
         axes: Array<ProductCardOptionFact & { position: number }>;
-        swatches: Array<{ position: number; label: string; hex: string | null }>;
+        swatches: Array<{ position: number; rank: number; label: string; hex: string | null }>;
         sold: number | null;
         packSize: string | null;
     }>();
-    let deliveryFeeMinor: number | null = null;
     const entry = (productId: string) => {
         let facts = byProduct.get(productId);
         if (!facts) {
@@ -301,29 +309,35 @@ export function resolveProductCardFacts(
     for (const row of rows) {
         if (!row.productId) continue;
         const facts = entry(row.productId);
-        const label = clean(row.label);
-        const value = clean(row.value);
-        if (row.kind === "product") {
-            deps.sold(row.productId);
-            if (label && value) facts.brand = { name: label, slug: value };
-            const sold = Math.floor(Number(row.amount) || 0);
-            if (sold >= CARD_SOLD_MIN) facts.sold = sold;
-            const packSize = clean(row.extra);
-            if (packSize) facts.packSize = packSize;
-            const fee = Number(row.fee);
-            if (row.fee !== null && Number.isFinite(fee) && fee >= 0) deliveryFeeMinor = fee;
-        } else if (row.kind === "spec" && label && value) {
+        deps.sold(row.productId);
+        const brandName = clean(row.brandName);
+        const brandSlug = clean(row.brandSlug);
+        if (brandName && brandSlug) facts.brand = { name: brandName, slug: brandSlug };
+        const sold = Math.floor(Number(row.sold) || 0);
+        if (sold >= CARD_SOLD_MIN) facts.sold = sold;
+        const packSize = clean(row.packSize);
+        if (packSize) facts.packSize = packSize;
+        for (const [rawLabel, rawValue, unit, number, rank] of jsonRows(row.specs)) {
+            const label = clean(text(rawLabel));
+            const value = clean(text(rawValue));
+            if (!label || !value) continue;
             facts.specs.push({
-                rank: Number(row.position) || 0, label, value, unit: clean(row.extra) || null,
-                number: row.number === null || row.number === undefined || !Number.isFinite(Number(row.number)) ? null : Number(row.number),
+                rank: Number(rank) || 0, label, value, unit: clean(text(unit)) || null,
+                number: number === null || number === undefined || !Number.isFinite(Number(number)) ? null : Number(number),
             });
-        } else if (row.kind === "axis" && label) {
-            const count = Math.floor(Number(row.amount) || 0);
-            const kind: ProductCardOptionKind = value === "color" || value === "size" ? value : "other";
-            if (count >= 2) facts.axes.push({ name: label, kind, count, swatches: [], position: Number(row.position) || 0 });
-        } else if (row.kind === "swatch" && label) {
-            const hex = typeof row.extra === "string" && /^#[0-9a-f]{6}$/i.test(row.extra) ? row.extra.toLowerCase() : null;
-            facts.swatches.push({ position: Number(row.position) || 0, label, hex });
+        }
+        for (const [rawName, rawKind, rawCount, position] of jsonRows(row.axes)) {
+            const label = clean(text(rawName));
+            if (!label) continue;
+            const count = Math.floor(Number(rawCount) || 0);
+            const kind: ProductCardOptionKind = rawKind === "color" || rawKind === "size" ? rawKind : "other";
+            if (count >= 2) facts.axes.push({ name: label, kind, count, swatches: [], position: Number(position) || 0 });
+        }
+        for (const [rawLabel, position, rawHex, rank] of jsonRows(row.swatches)) {
+            const label = clean(text(rawLabel));
+            if (!label) continue;
+            const hex = typeof rawHex === "string" && /^#[0-9a-f]{6}$/i.test(rawHex) ? rawHex.toLowerCase() : null;
+            facts.swatches.push({ position: Number(position) || 0, rank: Number(rank) || 0, label, hex });
         }
     }
 
@@ -352,6 +366,7 @@ export function resolveProductCardFacts(
                     swatches: axis.kind === "color"
                         ? facts.swatches
                             .filter((swatch) => swatch.position === position)
+                            .sort((left, right) => left.rank - right.rank)
                             .slice(0, CARD_SWATCHES_MAX)
                             .map(({ label, hex }) => ({ label, hex }))
                         : [],
@@ -380,19 +395,22 @@ export async function loadCatalogCardData(
     const media = new Map<string, ProductMediaProjection[]>();
     const factRows: ProductCardFactRow[] = [];
     const fieldRows: StorefrontCustomFieldRow[] = [];
+    let deliveryFeeMinor: number | null = null;
     for (let index = 0; index < uniqueIds.length; index += PRODUCT_MEDIA_QUERY_CHUNK) {
         const chunk = uniqueIds.slice(index, index + PRODUCT_MEDIA_QUERY_CHUNK);
-        const [mediaRows, chunkFacts, chunkFields] = await safeBatch(db, [
+        const [mediaRows, chunkFacts, ...rest] = await safeBatch(db, [
             selectProductMediaProjectionRows(db, chunk),
-            selectProductCardFactRows(db, chunk, presence),
+            selectProductCardFactRows(db, chunk),
+            ...(index === 0 ? [selectCardDeliveryFee(db, presence)] : []),
             ...(cardFields.length ? [selectProductCardFields(db, chunk, cardFields)] : []),
         ] as Parameters<typeof safeBatch>[1]);
         for (const [productId, projections] of resolveProductMediaProjectionRows(mediaRows as ProductMediaProjectionRow[])) {
             media.set(productId, [...(media.get(productId) ?? []), ...projections]);
         }
         factRows.push(...(chunkFacts as ProductCardFactRow[]));
-        if (chunkFields) fieldRows.push(...(chunkFields as StorefrontCustomFieldRow[]));
+        if (index === 0) deliveryFeeMinor = cardDeliveryFeeOf(rest[0]);
+        if (cardFields.length) fieldRows.push(...(rest.at(-1) as StorefrontCustomFieldRow[]));
     }
     const freeDelivery = new Set(products.filter((product) => Boolean(product.freeDelivery)).map((product) => product.id));
-    return { media, facts: resolveProductCardFacts(factRows, decimalPlaces, freeDelivery, presentShopAmount), fields: resolveProductCardFields(fieldRows) };
+    return { media, facts: resolveProductCardFacts(factRows, decimalPlaces, { deliveryFeeMinor, presentShopAmount }, freeDelivery), fields: resolveProductCardFields(fieldRows) };
 }

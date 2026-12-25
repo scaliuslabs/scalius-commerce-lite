@@ -44,6 +44,9 @@ export function redirectPlaintextRequest(request: Request): Response | null {
  */
 export const ANSWER_CSP = "default-src 'none'; frame-ancestors 'none'";
 
+/** For an SVG file an app ships, opened on its own: it may style itself; nothing in it runs or loads. */
+export const SVG_FILE_CSP = "default-src 'none'; style-src 'unsafe-inline'; sandbox";
+
 /** `X-Frame-Options` of an API answer: only a document whose own policy lets the dashboard frame it (an app's screen) is not `DENY`. */
 export function frameOptionsOf(headers: Headers): "DENY" | "SAMEORIGIN" {
   return headers.get("Content-Security-Policy")?.includes("frame-ancestors 'self'") ? "SAMEORIGIN" : "DENY";

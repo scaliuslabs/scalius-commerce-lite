@@ -87,10 +87,10 @@ export async function checkAndSyncShipmentStatus(options: {
     db,
     send: notificationSender(c),
     statusChange: orderStatusChange,
-    trackingId:
-      updatedShipment.trackingId ??
-      checkedShipment.trackingId ??
-      shipment.trackingId,
+    parcel: {
+      shipmentId: shipment.id,
+      trackingId: updatedShipment.trackingId ?? checkedShipment.trackingId ?? shipment.trackingId,
+    },
     source,
   });
 

@@ -5,8 +5,7 @@ import { adminRouter } from "../admin-router";
 import type { Context } from "hono";
 import {
     buildAppPaymentReviewHoldInsert,
-    buildOrderEventInsert,
-    orderEventIdForRequest,
+    recordedPaymentLines,
     confirmManualOrderAmendment,
     createManualOrder,
     previewManualOrderAmendment,
@@ -41,7 +40,6 @@ import type { Database } from "@scalius/database/client";
 import { orderItems, orders } from "@scalius/database/schema";
 import type { RecordedPaymentVia } from "@scalius/shared/payment-terms";
 import { recordOrderPayment } from "@scalius/core/modules/payments";
-import { fromMinor } from "@scalius/shared/money";
 import { minorMoney } from "@scalius/shared/money-field";
 import { eq } from "drizzle-orm";
 import { autoFulfilAfterResponse } from "../../../background/auto-fulfil";
@@ -77,6 +75,7 @@ const manualOrderIdempotencyHeadersSchema = z.object({
 // Staff orders are channel "admin"; only the app API attributes an order to an app.
 const createOrderRequestSchema = createOrderObjectSchema.omit({ channel: true }).extend({
     requestKey: manualOrderRequestKeySchema.optional(),
+    notifyCustomer: z.boolean().optional().openapi({ description: "Send the customer the confirmed order (order_confirmed): what they bought, what is paid and what is due. Default false." }),
 }).superRefine(refineDeliveryLine);
 
 // ─── POST / (Create) ────────────────────────────────────────────────────────
@@ -320,13 +319,24 @@ const createOrderRoute = createRoute({
 });
 
 app.openapi(createOrderRoute, async (c) => {
-    const { requestKey: bodyRequestKey, ...payload } = c.req.valid("json");
+    const { requestKey: bodyRequestKey, notifyCustomer, ...payload } = c.req.valid("json");
     const requestKey = resolveCanonicalIdempotencyKey(
         c.req.valid("header")["idempotency-key"],
         bodyRequestKey,
         "requestKey",
     );
     const { response } = await placeManualOrder(c, { ...payload, requestKey });
+    // After its payment, so the message says what is paid; once per order, however often the request is repeated.
+    if (notifyCustomer) {
+        await sendOrderNotification({
+            db: c.get("db"),
+            send: notificationSender(c),
+            orderId: response.id,
+            notificationType: "order_confirmed",
+            dedupeKey: `order_confirmed:${response.id}:placed`,
+            source: "orders-create",
+        });
+    }
     return created(c, response);
 });
 
@@ -392,19 +402,17 @@ async function recordPlacementPayment(
         note: null,
         recordedBy: appPrincipal ? `app:${appPrincipal.pluginId}` : `staff:${actingStaffId ?? "unknown"}`,
         requestKey: payment.requestKey,
-        timelineLine: async ({ paymentId, currency, landed }) => ({ statement: buildOrderEventInsert(db, {
-            id: await orderEventIdForRequest(orderId, "payment_recorded", paymentId),
+        // The order stands already: a transaction that paid another one too never leaves this one unpaid.
+        allowReusedReference: true,
+        timelineLines: (line) => recordedPaymentLines(db, {
             orderId,
-            kind: "payment_recorded",
             // An app's line names the app (app:<id>), never its approving admin.
             actorId: requestActorId(c),
-            data: {
-                amount: fromMinor(payment.amountMinor, currency.decimalPlaces),
-                via: payment.via,
-                reference: payment.reference,
-                ...(appPrincipal ? { appId: appPrincipal.pluginId } : {}),
-            },
-        }, landed) }),
+            amountMinor: payment.amountMinor,
+            via: payment.via,
+            reference: payment.reference,
+            ...(appPrincipal ? { appId: appPrincipal.pluginId } : {}),
+        }, line),
         ...(appPrincipal ? {
             reviewHold: ({ paymentId, landed }) => buildAppPaymentReviewHoldInsert(db, {
                 orderId,

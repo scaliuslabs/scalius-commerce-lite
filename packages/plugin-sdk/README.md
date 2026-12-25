@@ -67,7 +67,7 @@ At small capacity every app is bundled into the store's Worker, so an app is add
 
 On a store with live installs, skip steps 2 and 3: upload the ZIP that `pnpm plugin pack` wrote on the Apps page. An unsigned upload, or one signed by a developer the store does not trust yet, installs only after a Super Admin chooses to trust the developer or to install the unsigned app.
 
-The developer key an app was installed with stays its signer: a registry or uploaded update signed by another key is refused (an app installed unsigned takes the key of its first signed update). To move an app to another developer, uninstall it keeping its data and install the new release. App ids under `scalius.*` are reserved for apps bundled with Scalius; a registry or upload install of one is refused.
+The developer key an app was installed with stays its signer: a registry or uploaded update signed by another key is refused (an app installed unsigned has no developer yet: its first signed update waits until a Super Admin accepts the developer who signed it). To move an app to another developer, uninstall it keeping its data and install the new release. App ids under `scalius.*` are reserved for apps bundled with Scalius; a registry or upload install of one is refused.
 
 Real apps in the Scalius repository's [`plugins/`](https://github.com/scaliuslabs/scalius-commerce-lite/tree/mono-repo/plugins): `bangladesh` (bKash, Nagad and SSLCommerz payments, SMS, courier history, couriers and place seeding, one feature per service) and `noor` (a theme of skins).
 
@@ -251,7 +251,7 @@ These fields describe the app on the Apps page. They give no access, and a chang
 Paths are relative to the app package, in lower case, without `..`. The packer reads each file and refuses it when:
 
 - its bytes do not match its type, or it is larger than its limit;
-- an SVG has elements other than drawing elements (no `script`, `foreignObject`, `image` or `a`), an `on*` attribute, a reference that is not to its own `#id`, a `url()` to another file, `@import`, a DOCTYPE or an entity.
+- an SVG has elements other than drawing elements (no `script`, `foreignObject`, `image` or `a`), an `on*` attribute, a reference that is not to its own `#id`, a style that loads anything (`url()` to another file, `@import`, `image-set()`, however it is escaped), an element inside `<style>`, `xml:base`, a DOCTYPE, an entity declaration, or an encoding other than UTF-8.
 
 The packer adds the digests of the images to the end of the bundle as a comment. Thus the bundle SHA-256 changes when only an image changes. The API serves the images to the dashboard at `/api/v1/admin/apps/<id>/assets/<icon | screenshot-N>` on the dashboard origin. It checks each image again, and sends it with `nosniff` and `Content-Security-Policy: sandbox`. An address with the current fingerprint (`?v=`) is cached for one year. A bundled app's images are compiled into the Worker (`assets.gen.ts`). A sandboxed app's images are in R2 at `private/plugins/<id>/<version>/<sha256>/assets/<path>`; `pnpm plugin` writes them to `dist/assets/` beside `dist/plugin.js`.
 
@@ -541,6 +541,7 @@ A hosted provider must declare `verifyReturn` and `queryPayment`. A provider tha
    - `input.correlationId` (at most 30 characters) is the merchant reference. The provider must echo it.
    - `input.wireAmount` (`{ minor, decimal }`) is the amount in your declared wire form. The platform refuses a charge your codec cannot carry exactly.
 2. **`verifyReturn` and `verifyWebhook(request, ctx)`** authenticate before anything changes: check a signature, or ask the provider server to server for the reference the request names. A query string is never authority. Answer `{ status: "event", event }`, `{ status: "ignored", reason }` (authentic, nothing to apply), `{ status: "invalid", reason }` (forged: nothing changes) or `{ status: "retry", reason }` (the provider could not be asked now). Every answer that applies nothing carries `reason` (1 to 300 characters, safe for a merchant: never a secret or buyer data): the store logs it, so the merchant can see why a push changed nothing.
+   - If your provider takes the money only when you ask it to (an execute or capture call), make that call in `verifyReturn` and never in `queryPayment`. The platform calls `verifyReturn` only while the page may still be paid. For a page it has closed, or an order that takes no more money, it calls `queryPayment`, which must only read.
    - A confirmed event carries the provider-authenticated `amountMinor` and `currency`.
    - A webhook and a return for the same capture must give the same `eventType` and `eventId`, so the platform applies it once.
    - Failed and cancelled events carry `correlationId`, so the platform releases the right attempt.

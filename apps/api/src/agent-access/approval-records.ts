@@ -14,6 +14,7 @@ import {
   priceLists, productAttributes, productMedia, productVariants, products, promotions, purchaseOrders, rolePermissions, roles, salesChannels,
   shippingMethods, shippingProfiles, suppliers, taxClasses, taxRates, taxRegions, user, warrantyPolicies, webhookSubscriptions,
 } from "@scalius/database/schema";
+import { variantOptionLabelSql } from "@scalius/core/modules/products";
 import { cleanAgentLabel } from "@scalius/shared/agent-label";
 import type { ApprovalRecordKind } from "@scalius/shared/agent-approval";
 import { getDecimalPlaces } from "@scalius/shared/currency";
@@ -56,9 +57,9 @@ const named = (table: SQLiteTable, id: SQLiteColumn, name: SQLiteColumn): Reader
 
 const READERS: Readonly<Record<ApprovalRecordKind, Reader>> = {
   product: named(products, products.id, products.name),
-  variant: async (db, ids) => (await db.select({ id: productVariants.id, sku: productVariants.sku, productName: products.name })
+  variant: async (db, ids) => (await db.select({ id: productVariants.id, sku: productVariants.sku, productName: products.name, options: variantOptionLabelSql(productVariants.id) })
     .from(productVariants).innerJoin(products, eq(products.id, productVariants.productId))
-    .where(inArray(productVariants.id, ids))).map((row) => ({ id: row.id, name: `${row.productName} (${row.sku})` })),
+    .where(inArray(productVariants.id, ids))).map((row) => ({ id: row.id, name: `${row.productName}${row.options ? `, ${row.options}` : ""} (${row.sku})` })),
   order: async (db, ids) => (await db.select({ id: orders.id, orderNumber: orders.orderNumber }).from(orders).where(inArray(orders.id, ids)))
     .map((row) => ({ id: row.id, name: formatOrderNumber(row.orderNumber, row.id) })),
   order_item: async (db, ids) => (await db.select({ id: orderItems.id, productName: orderItems.productName, sku: orderItems.sku })

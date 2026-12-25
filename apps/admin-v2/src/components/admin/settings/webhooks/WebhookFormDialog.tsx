@@ -15,9 +15,9 @@ import {
   SaveErrorBanner,
   SaveScope,
   useSaveBar,
-  useServerFieldError,
-  useSaveScope,
+  useFieldProblem,
   type SaveScopeState,
+  problemsAt,
 } from "~/components/admin/shared/SaveBar";
 import { Button } from "~/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "~/components/ui/dialog";
@@ -95,23 +95,22 @@ function WebhookForm({
   // The version this edit is based on; a conflict reload moves it forward.
   const [base, setBase] = useState(subscription);
   const [draft, setDraft] = useState(() => draftOf(subscription));
-  const scope = useSaveScope();
-  const topicsError = useServerFieldError(FIELD_IDS.topics);
+  const topicsField = useFieldProblem(FIELD_IDS.topics);
 
   const input = inputOf(draft);
   const saved = base ? inputOf(draftOf(base)) : inputOf(draftOf(null));
   const dirty = !sameInput(input, saved);
   const urlCheck = checkOutboundUrl(input.url);
   const urlError = urlCheck.ok ? undefined : t(URL_ISSUE_MESSAGE[urlCheck.issue], { max: OUTBOUND_URL_MAX_LENGTH });
-  const topicsMissing = input.topics.length === 0;
-  const descriptionError = [...input.description ?? ""].length > WEBHOOK_DESCRIPTION_MAX
-    ? t("noteTooLong", { max: WEBHOOK_DESCRIPTION_MAX })
-    : undefined;
   const refresh = () => queryClient.invalidateQueries({ queryKey: queryKeys.webhooks.all });
 
   useSaveBar({
     dirty,
-    invalid: Boolean(urlError || topicsMissing || descriptionError),
+    problems: problemsAt({
+      [FIELD_IDS.url]: urlError,
+      [FIELD_IDS.topics]: input.topics.length === 0 && t("eventsRequired"),
+      [FIELD_IDS.description]: [...input.description ?? ""].length > WEBHOOK_DESCRIPTION_MAX && t("noteTooLong", { max: WEBHOOK_DESCRIPTION_MAX }),
+    }),
     fields: FIELD_IDS,
     save: async () => {
       if (!base) {
@@ -152,10 +151,10 @@ function WebhookForm({
       : undefined,
   });
 
-  const topicsShown = topicsError.error ?? (topicsMissing && scope?.revealed ? t("eventsRequired") : undefined);
+  const topicsShown = topicsField.error ?? (topicsField.revealed ? topicsField.problem : undefined);
   return (
     <>
-      <SettingsField id={FIELD_IDS.url} label={t("url")} help={t("urlHelp")} error={urlError}>
+      <SettingsField id={FIELD_IDS.url} label={t("url")} help={t("urlHelp")}>
         <Input
           id={FIELD_IDS.url}
           type="url"
@@ -177,7 +176,7 @@ function WebhookForm({
           invalid={Boolean(topicsShown)}
           onChange={(topics) => {
             setDraft((current) => ({ ...current, topics }));
-            if (topicsError.error) topicsError.clear();
+            if (topicsField.error) topicsField.clear();
           }}
         />
         {topicsShown ? (
@@ -186,7 +185,7 @@ function WebhookForm({
           <p id={`${FIELD_IDS.topics}-note`} className="text-body text-muted-foreground">{t("eventsHelp")}</p>
         )}
       </fieldset>
-      <SettingsField id={FIELD_IDS.description} label={t("note")} help={t("noteHelp")} error={descriptionError}>
+      <SettingsField id={FIELD_IDS.description} label={t("note")} help={t("noteHelp")}>
         <Input
           id={FIELD_IDS.description}
           value={draft.description}

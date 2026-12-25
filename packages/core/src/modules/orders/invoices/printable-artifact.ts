@@ -8,6 +8,7 @@ import { formatOrderNumberIn } from "@scalius/shared/order-utils";
 import { ServiceUnavailableError } from "../../../errors";
 import { paymentMethodLabel } from "../../payments";
 import { documentCashCollectionPoint } from "@scalius/shared/order-payment-methods";
+import { invoiceNothingDue } from "@scalius/shared/invoice-refunds";
 import { formatAmount, moneyLocale } from "@scalius/shared/money-format";
 import { formatDateTime, formatNumber, localeDigits } from "@scalius/shared/locale-format";
 import { formatPhoneIn } from "@scalius/shared/phone-input";
@@ -128,7 +129,8 @@ export function renderPrintableInvoice(
   const issuedAt = document.issuedAt ?? order.createdAt;
   const date = day(new Date(typeof issuedAt === "number" && issuedAt < 1_000_000_000_000 ? issuedAt * 1000 : issuedAt));
   // Net terms print with their due day on the store calendar, as the issue date does.
-  const terms = order.paymentTerms
+  const nothingDue = invoiceNothingDue(document);
+  const terms = order.paymentTerms && !nothingDue
     ? `<p><strong>${copy.terms(number(order.paymentTerms.days))}</strong> · ${copy.due(day(new Date(order.paymentTerms.dueAt)))}</p>`
     : "";
   // The apps' checkout answers (a delivery day and window), each under the
@@ -177,7 +179,7 @@ export function renderPrintableInvoice(
   const { totalMinor, refundedMinor, refundedSinceIssueMinor, totalRefundedMinor, netTotalMinor } = invoiceRefundSummary(document);
 
   const payment = order.paymentMethod === "cod" ? copy.cash[cashPoint] : order.paymentMethod ? paymentMethodLabel(order.paymentMethod) : null;
-  const paymentStatus = order.paymentStatus ? copy.paymentStatus[order.paymentStatus] ?? order.paymentStatus : null;
+  const paymentStatus = nothingDue ? copy.nothingDue : order.paymentStatus ? copy.paymentStatus[order.paymentStatus] ?? order.paymentStatus : null;
   // The order number in the invoice's digits (formatOrderNumberIn), as the storefront and messages write it.
   const orderNumber = formatOrderNumberIn(order.orderNumber, order.id, digitsLocale);
   const output = `<!doctype html><html lang="${language}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
@@ -185,7 +187,7 @@ export function renderPrintableInvoice(
 @page{size:A4;margin:14mm}*{box-sizing:border-box}body{margin:0;color:#1f2937;font:14px system-ui,sans-serif}main{max-width:182mm;margin:auto}header{display:flex;justify-content:space-between;border-bottom:2px solid #111827;padding-bottom:18px;margin-bottom:24px}h1{margin:0;color:#111827;font-size:24px}p{margin:4px 0}.muted,small{color:#6b7280}small{display:block}.meta{display:grid;grid-template-columns:1fr 1fr;gap:24px;margin-bottom:24px}table{width:100%;border-collapse:collapse}th,td{padding:9px;border-bottom:1px solid #e5e7eb;text-align:left}th{font-size:11px;text-transform:uppercase}td:nth-child(n+2),th:nth-child(n+2){text-align:right}.totals{margin:24px 0 32px auto;width:280px}.totals div{display:flex;justify-content:space-between;padding:5px}.total{border-top:2px solid #111827;margin-top:6px;padding-top:10px!important;font-weight:700}footer{text-align:center;border-top:1px solid #e5e7eb;padding-top:14px;color:#6b7280}.draft{background:#fffbeb;border:1px solid #fde68a;padding:10px;margin-bottom:18px}@media print{.draft{break-inside:avoid}}
 </style></head><body><main>${document.status === "draft" ? `<div class="draft"><strong>${copy.draftBanner}</strong> — ${copy.draftBannerDetail}</div>` : ""}
 <header><div><h1>${html(businessInfo.companyName || businessInfo.legalName)}</h1><p>${html(businessInfo.addressLine1)}</p><p>${html(businessInfo.phone ? localeDigits(businessInfo.phone, digitsLocale) : null)} ${html(businessInfo.email)}</p></div>
-<div><strong>${html(document.invoiceNumber ?? copy.draft)}</strong><p>${date}</p><p>${html(copy.order(orderNumber))}</p></div></header>
+<div><strong>${html(document.invoiceNumber ?? copy.draft)}</strong><p>${date}</p><p>${html(copy.order(orderNumber))}</p>${document.orderClosedAs ? `<p><strong>${copy.closed[document.orderClosedAs]}</strong></p>` : ""}</div></header>
 <section class="meta"><div><strong>${copy.billTo}</strong>${billTo}</div><div><strong>${shipToHeading}</strong><p>${shipToText}</p><p>${copy.payment}: ${html(payment)}${paymentStatus ? ` (${html(paymentStatus)})` : ""}</p>${terms}${appAnswers}</div></section>
 <table><thead><tr><th>${copy.item}</th><th>${copy.qty}</th><th>${copy.unitPrice}</th><th>${copy.amount}</th></tr></thead><tbody>${rows}</tbody></table>
 <section class="totals"><div><span>${copy.subtotal}</span><span>${money(addOns.itemsSubtotalMinor)}</span></div>${addOnRows}<div><span>${html(shippingLabel)}${shippingDetails ? `<small>${html(shippingDetails)}</small>` : ""}</span><span>${money(shippingMinor)}</span></div>${discountMinor > 0 ? `<div><span>${copy.discount}</span><span>-${money(discountMinor)}</span></div>` : ""}<div><span>${html(order.taxLabel && order.taxLabel.trim().toLowerCase() !== "tax" ? order.taxLabel : copy.tax)}</span><span>${money(order.taxAmountMinor)}</span></div><div class="total"><span>${copy.total}</span><span>${money(totalMinor)}</span></div>${refundedMinor > 0 ? `<div><span>${copy.refunded}</span><span>-${money(refundedMinor)}</span></div>` : ""}${refundedSinceIssueMinor > 0 ? `<div><span>${copy.refundedSinceIssue}</span><span>-${money(refundedSinceIssueMinor)}</span></div>` : ""}${totalRefundedMinor > 0 ? `<div class="total"><span>${copy.totalAfterRefunds}</span><span>${money(netTotalMinor)}</span></div>` : ""}</section>

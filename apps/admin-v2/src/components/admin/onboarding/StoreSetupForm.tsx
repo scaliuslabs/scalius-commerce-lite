@@ -18,6 +18,7 @@ import { Input } from "~/components/ui/input";
 import { Field } from "~/components/ui/field";
 import { RadioGroup, RadioGroupItem } from "~/components/ui/radio-group";
 import { SearchableSelect } from "~/components/ui/searchable-select";
+import { SettingsCheckbox } from "../settings/SettingsCheckbox";
 import { LOCALES, getLocale, useMessages } from "~/i18n";
 import { storeSetupMessages } from "~/i18n/store-setup";
 import { apiData } from "~/lib/api";
@@ -66,12 +67,14 @@ function initialDraft(status: StoreSetupStatus): Draft {
   };
 }
 
-export function StoreSetupForm({ status }: { status: StoreSetupStatus }) {
+export function StoreSetupForm({ status, email }: { status: StoreSetupStatus; email: string }) {
   const t = useMessages(storeSetupMessages);
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const formRef = useRef<HTMLFormElement>(null);
   const [draft, setDraft] = useState<Draft>(() => initialDraft(status));
+  // On from the start: an order nobody hears of sits unseen.
+  const [emailNewOrders, setEmailNewOrders] = useState(true);
   const [nameError, setNameError] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -147,6 +150,7 @@ export function StoreSetupForm({ status }: { status: StoreSetupStatus }) {
           timeZone: draft.timeZone,
           unitSystem: draft.unitSystem,
           weightUnit: draft.weightUnit,
+          emailNewOrders,
         },
       }));
       setStoreTimeZone(saved.timeZone);
@@ -270,6 +274,13 @@ export function StoreSetupForm({ status }: { status: StoreSetupStatus }) {
           onValueChange={(unit) => setDraft((current) => ({ ...current, weightUnit: unit as WeightUnit }))}
         />
       </Field>
+      <SettingsCheckbox
+        id="setup-order-email"
+        label={t("emailOrders")}
+        help={t("emailOrdersHelp", { email })}
+        checked={emailNewOrders}
+        onCheckedChange={setEmailNewOrders}
+      />
       <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
         <Button type="button" variant="ghost" disabled={busy} onClick={() => void finish()}>
           {t("skip")}
