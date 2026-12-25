@@ -60,6 +60,9 @@ export function withDvcIdentity(canonicalUrl: string, version: string): string {
  * public answer too, cached with the dependencies that would make the
  * resource appear: public-read.ts). Only the API's own validating reader
  * stores it; no CDN or browser copy is ever served unvalidated.
+ *
+ * One stored answer serves every website, so its access headers name none of
+ * them: it was read without a cookie or a token, and any page may read it.
  */
 export function decoratePublicApiResponse(response: Response): Response {
   if ((!response.ok && response.status !== 404) || response.headers.get("Cache-Control")?.includes("no-store")) {
@@ -70,6 +73,11 @@ export function decoratePublicApiResponse(response: Response): Response {
   headers.set("Cache-Control", "public, max-age=0, no-cache, must-revalidate");
   headers.set("Cloudflare-CDN-Cache-Control", "no-store");
   headers.set("CDN-Cache-Control", "no-store");
+  headers.set("Access-Control-Allow-Origin", "*");
+  headers.delete("Access-Control-Allow-Credentials");
+  const vary = (headers.get("Vary") ?? "").split(",").map((name) => name.trim()).filter((name) => name && name.toLowerCase() !== "origin");
+  if (vary.length > 0) headers.set("Vary", vary.join(", "));
+  else headers.delete("Vary");
   return new Response(response.body, {
     status: response.status,
     statusText: response.statusText,

@@ -39,14 +39,14 @@ import { ADMIN_PERMISSIONS } from "~/lib/admin-permissions";
 import { cn } from "@scalius/shared/utils";
 import { getServerFnError } from "~/lib/api-helpers";
 import { toast } from "~/lib/toast";
+import { storeLanguagesQueryOptions, type StoreLanguage } from "~/lib/api-query-options/store-languages";
 import {
-  storeLanguagesQueryOptions,
   useAddStoreLanguage,
   useRemoveStoreLanguage,
   useUpdateStoreLanguage,
-  type StoreLanguage,
 } from "~/lib/api-query-options/translations";
-import { LANGUAGE_CODES, languageName, nativeLanguageName } from "../../translations/translation-form";
+import { languageName, nativeLanguageName } from "~/lib/language-name";
+import { LANGUAGE_CODES } from "../../translations/translation-form";
 import { SettingsCard, SettingsCardLoading } from "../SettingsPage";
 import { SettingsLoadFailure } from "../SettingsLoadFailure";
 import { AppServices } from "../AppKindCard";
