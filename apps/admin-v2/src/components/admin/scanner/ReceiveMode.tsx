@@ -155,7 +155,7 @@ async function fetchReceiveDocument(kind: ReceiveKind, id: string): Promise<Rece
 
 /** A receive command; retried once with the same key unless the API refused it. */
 async function postReceive(
-  receiving: Pick<ReceiveDocument, "kind" | "id">,
+  receiving: Pick<ReceiveDocument, "kind" | "id" | "revision">,
   lines: Array<{ lineId: string; quantity: number }>,
   updateCost: boolean,
   operationKey: string,
@@ -163,11 +163,11 @@ async function postReceive(
   const send = () => receiving.kind === "purchaseOrder"
     ? apiData(postApiV1AdminInventoryPurchaseOrdersByPurchaseOrderIdReceive({
       path: { purchaseOrderId: receiving.id },
-      body: { operationKey, lines, updateCost },
+      body: { operationKey, lines, updateCost, expectedRevision: receiving.revision },
     }))
     : apiData(postApiV1AdminInventoryTransfersByTransferIdReceive({
       path: { transferId: receiving.id },
-      body: { operationKey, lines },
+      body: { operationKey, lines, expectedRevision: receiving.revision },
     }));
   try {
     return await send();

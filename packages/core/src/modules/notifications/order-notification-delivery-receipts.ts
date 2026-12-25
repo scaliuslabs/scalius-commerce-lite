@@ -318,6 +318,54 @@ export async function markOrderNotificationDeliveryReceiptFailed(
     ));
 }
 
+/** The provider refused the store, not this message: the target is due again whenever its row is, no attempt used. */
+export async function returnOrderNotificationDeliveryReceipt(
+  db: Database,
+  receipt: OrderNotificationDeliveryReceiptClaim,
+  reason: string,
+): Promise<void> {
+  await db
+    .update(notificationDeliveryReceipts)
+    .set({
+      status: "pending",
+      attempts: sql`CASE WHEN ${notificationDeliveryReceipts.attempts} > 0 THEN ${notificationDeliveryReceipts.attempts} - 1 ELSE 0 END`,
+      claimId: null,
+      claimExpiresAt: null,
+      lastError: normalizeError(reason),
+      nextAttemptAt: sql`unixepoch()`,
+      updatedAt: sql`unixepoch()`,
+    })
+    .where(and(
+      eq(notificationDeliveryReceipts.id, receipt.id),
+      eq(notificationDeliveryReceipts.claimId, receipt.claimId),
+    ));
+}
+
+/** Ends one row's targets on `channel` that were still to be sent; answers how many there were. */
+export async function skipOpenOrderNotificationDeliveryReceipts(
+  db: Database,
+  outboxId: string,
+  channel: string,
+  reason: string,
+): Promise<number> {
+  const rows = await db
+    .update(notificationDeliveryReceipts)
+    .set({ status: "skipped", providerStatus: reason, lastError: reason, claimId: null, claimExpiresAt: null, skippedAt: sql`unixepoch()`, updatedAt: sql`unixepoch()` })
+    .where(and(
+      eq(notificationDeliveryReceipts.outboxId, outboxId),
+      sql`${notificationDeliveryReceipts.channel} = ${channel}`,
+      inArray(notificationDeliveryReceipts.status, ["pending", "failed"]),
+    ))
+    .returning({ id: notificationDeliveryReceipts.id });
+  return rows.length;
+}
+
+/** The state of a target a provider already took or that was skipped, else null. */
+export async function settledOrderNotificationDelivery(db: Database, receiptKey: string): Promise<"accepted" | "delivered" | "skipped" | null> {
+  const reason = await unclaimedReason(db, receiptKey);
+  return reason === "busy" || reason === "missing" ? null : reason;
+}
+
 function newReceiptValues(target: OrderNotificationDeliveryTarget): DeliveryReceiptInsert {
   const now = Math.floor(Date.now() / 1000);
   const dueNow = Math.max(0, now - 1);

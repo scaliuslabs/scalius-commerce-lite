@@ -68,16 +68,6 @@ type DeliveryProviderActionReadiness =
     message: string;
   };
 
-const EXPIRED_CLAIM_DELETABLE_STATUSES = new Set<string>([
-  ShipmentStatus.FAILED,
-  ShipmentStatus.CANCELLED,
-]);
-
-const DELETABLE_SHIPMENT_STATUSES = new Set<string>([
-  ShipmentStatus.FAILED,
-  ShipmentStatus.CANCELLED,
-]);
-
 export const ORDER_SHIPMENT_LIST_LIMIT = 100;
 
 function mergeShipmentMetadata(
@@ -515,6 +505,16 @@ export function refusedBookingOptions(
     : `${courier.label} does not take ${refused.map((key) => `"${key}"`).join(", ")} as given. Choose only the booking options it offers.`;
 }
 
+/**
+ * The order ID a courier records with a booking. A courier takes one only
+ * once (Steadfast refuses a repeated invoice) and looks a booking up by it,
+ * so a booking after the order's first adds the end of its own shipment id.
+ */
+function courierReference(orderId: string, shipmentId: string, first: boolean): string {
+  return first ? orderId : `${orderId}-${shipmentId.slice(-COURIER_REFERENCE_CODE_LENGTH)}`;
+}
+export const COURIER_REFERENCE_CODE_LENGTH = 8;
+
 export async function createShipment(
   db: Database,
   orderId: string,
@@ -565,18 +565,22 @@ export async function createShipment(
     throw error;
   }
 
-  const { itemCount: totalItemCount, itemDescription } = await readCourierItems(db, orderId);
+  const [{ itemCount: totalItemCount, itemDescription }, earlier] = await Promise.all([
+    readCourierItems(db, orderId),
+    db.select({ id: deliveryShipments.id }).from(deliveryShipments).where(eq(deliveryShipments.orderId, orderId)),
+  ]);
 
   // The local shipment id is the booking's idempotency key: a retry after a
   // lost answer names the same booking.
   const shipmentId = internalOptions?.shipmentId ?? nanoid();
+  const reference = courierReference(order.id, shipmentId, earlier.length === 0);
 
   // Provider money and contents are order authority, never browser/provider-
   // form authority. Keep only genuine merchant choices from the caller and
   // overwrite every commerce fact with the fresh saved order projection.
   const input: CourierShipmentInput = {
     idempotencyKey: shipmentId,
-    orderId: order.id,
+    orderId: reference,
     recipient,
     // The rider collects what is due only where the store can record it as cash:
     // never on an invoice, nor on an order paid online (its buyer may hold a payment link).
@@ -600,7 +604,7 @@ export async function createShipment(
     courierName: courier.label,
     status: "creating",
     rawStatus: "creating",
-    metadata: JSON.stringify({ initiatedAt: new Date().toISOString() }),
+    metadata: JSON.stringify({ initiatedAt: new Date().toISOString(), merchantOrderId: reference }),
     createdAt: sql`unixepoch()`,
     updatedAt: sql`unixepoch()`,
   });
@@ -959,7 +963,7 @@ export async function deleteShipmentRecord(db: Database, id: string) {
     }
 
     if (orderClaim.shipmentClaimId === shipment.id) {
-      if (!EXPIRED_CLAIM_DELETABLE_STATUSES.has(shipment.status)) {
+      if (shipment.status !== ShipmentStatus.FAILED) {
         throw new ConflictError("Cannot delete a shipment linked to an unresolved expired shipment claim");
       }
 
@@ -977,9 +981,10 @@ export async function deleteShipmentRecord(db: Database, id: string) {
     }
   }
 
-  if (!DELETABLE_SHIPMENT_STATUSES.has(shipment.status)) {
+  // A cancelled one the courier did book: its order ID stays used, and it may yet be picked up.
+  if (shipment.status !== ShipmentStatus.FAILED) {
     throw new ConflictError(
-      "Only failed or cancelled shipment attempts can be deleted. Active and fulfilled shipment history must be preserved.",
+      "Only a booking the courier refused can be deleted. Active and fulfilled shipment history must be preserved.",
     );
   }
 

@@ -1,5 +1,5 @@
 // A complete app that asks the buyer one line input, prices it and reads it back on the order.
-import { defineManifest, definePlugin, PLUGIN_API_VERSION, textFor, type OrderRepresentation } from "@scalius/plugin-sdk";
+import { defineManifest, definePlugin, PLUGIN_API_VERSION, textFor } from "@scalius/plugin-sdk";
 
 const APP_ID = "acme.engraving";
 const TEXT = `${APP_ID}.text`;
@@ -65,7 +65,7 @@ export default definePlugin({
   events: {
     // Read the answer back from the order line: yours and the store's, never another app's.
     "order.created": async (event, ctx) => {
-      const read = await ctx.api.call<{ order: OrderRepresentation }>("orders.get", { path: { id: event.resource.id } });
+      const read = await ctx.api.call("orders.get", { path: { id: event.resource.id } });
       if (!read.ok || !read.data) throw new Error(`orders.get failed: ${read.error?.code ?? read.status}`);
       const order = read.data.order;
       for (const line of order.lines) {

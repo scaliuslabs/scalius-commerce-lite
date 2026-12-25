@@ -4,7 +4,7 @@ For whoever runs a store, or many. Scalius runs on the Workers API: Cloudflare t
 
 | Word | Meaning |
 | --- | --- |
-| Capacity | How much the host gives one store: `small`, `standard` or `large` |
+| Capacity | How much the host gives one store: `small` or `standard` |
 | Fact | A number the host or the database publishes (CPU time, database calls, rows a day), with its source and the date it was checked |
 | Limit | A number the store works within, derived from the facts |
 | Live installs | Apps added from the dashboard while the store runs |
@@ -20,9 +20,10 @@ pnpm run deploy --capacity standard --yes    # or SCALIUS_CAPACITY=standard in t
 
 - **small** is the default and the committed Wrangler configs. Every run fits 50 database calls, and ordinary work is sized for 10 ms of CPU. A 5 MB upload takes 15 to 25 ms and the first page of a fresh copy more: Cloudflare lets a run go over now and then, and stops a Worker that does it all the time.
 - **standard** needs an account that accepts a CPU limit; Cloudflare refuses `limits.cpu_ms` on any other. The deploy adds the CPU limit, larger limits and live installs.
-- **large** is standard with five minutes of CPU a run. Choose it for heavy bulk work.
 
-The deploy writes the choice into a generated config (`scripts/capacity.mjs`). With your own `--wrangler-config`, set `limits.cpu_ms`, `define.__SCALIUS_CAPACITY__` and `worker_loaders` there. `--host` names the host; `cloudflare` is the default and today the only one.
+The deploy writes the choice into a generated config (`scripts/capacity.mjs`). With your own `--wrangler-config`, set `limits.cpu_ms` (30,000 or more), `define.__SCALIUS_CAPACITY__` and `worker_loaders` there; the deploy says which capacity it read, and refuses a config whose parts do not agree. `--host` names the host; `cloudflare` is the default and today the only one.
+
+**A store never gets smaller by accident.** When the Worker that serves now has a CPU limit and the next deploy is small, whatever the cause (a forgotten flag, a new shell, a config that lost a line), the deploy stops and says so. It also stops when it cannot read what serves now. `--lower-capacity` does it on purpose. People who set their password at standard keep its stronger hash, so each of their sign-ins costs about 80 ms of CPU at small until they choose a new password.
 
 **On your own servers, today:** the database can already be yours ([DATABASE-PORTABILITY.md](./DATABASE-PORTABILITY.md)), but the shop cannot. `pnpm dev` runs both Workers in `workerd`, for development only. A server still needs its own file storage, page cache, rate limits, live updates, email and minute schedule in place of Cloudflare's, and a row of facts; none exists yet. Node cannot run the Workers.
 
@@ -36,12 +37,12 @@ The database has facts of its own, read from what the Worker is bound to:
 
 So at small a store on Turso or PostgreSQL sends fewer webhooks and fetches fewer photos in one run, because its database calls share the same 50, but it counts longer lists and keeps more for apps.
 
-Cloudflare publishes 1,000 D1 calls a run at small and 10,000 above. The facts stay at 50 and 1,000 until `node scripts/probe-db-calls.mjs --account <id>` proves the published ones; it makes a throwaway Worker and database and deletes both.
+Cloudflare publishes 1,000 D1 calls a run at small and 10,000 above, and counts a batch as one. The facts stay at 50 and 1,000 until `node scripts/probe-db-calls.mjs --account <id>` proves the published ones; it makes a throwaway Worker and database and deletes both.
 
 ## See every limit
 
 ```sh
-pnpm limits                         # small; add --capacity standard or large
+pnpm limits                         # small; add --capacity standard
 pnpm limits notifications           # only names containing a word
 pnpm limits --facts                 # what the host and the database give, with sources
 pnpm limits --database-provider postgres   # or turso; the default is d1
@@ -65,11 +66,11 @@ pnpm limits --capacity standard --file shop.limits.json --value \
 - **A wrong value never stops the store.** That limit keeps its derived value, the Worker logs why, and the operator's `/readyz` read shows it under `limits`.
 - **To go back:** `wrangler secret delete SCALIUS_LIMITS`.
 
-A limit bounds one job. The sum is bounded too: a scheduled run that has spent four fifths of its database calls starts no further job, logs `the run is full`, and leaves the rest due for the next minute. If you see that line often, lower a raised limit.
+A limit bounds one job. The sum is bounded too: every scheduled job states what one item of its work costs, and a run gives each as many items as the calls left pay for, counting outside requests with them where the database shares their allowance. A job that not even one item fits goes first in the next minute, and the log names it: `the run is full`. If you see that line often, lower a raised limit.
 
 ## Live installs
 
-On wherever the host has a Worker Loader (standard and large), on both Workers, with no flag. Turn them off with `--no-live-installs`, `SCALIUS_LIVE_INSTALLS=0`, or for good with `pnpm plugin live-installs off`. The dashboard then says that a developer adds apps. Locally, `SCALIUS_CAPACITY=standard pnpm dev` runs both Workers with them.
+On wherever the host has a Worker Loader (standard), on both Workers, with no flag. Turn them off with `--no-live-installs`, `SCALIUS_LIVE_INSTALLS=0`, or for good with `pnpm plugin live-installs off`. The dashboard then says that a developer adds apps. Locally, `SCALIUS_CAPACITY=standard pnpm dev` runs both Workers with them.
 
 - **Cost:** Cloudflare bills each added app version that runs as one Dynamic Worker a day. An account's first 1,000 a month are included, then $0.002 each a day (checked 2026-12-25). Ten added apps running every day are about 300 a month. Requests and CPU count as the store's own.
 - **Start-up:** an added app loads on its first use in each copy of the Worker; built-in apps have no such step. A store with no added app loads nothing.
