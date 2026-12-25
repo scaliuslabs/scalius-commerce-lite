@@ -9,6 +9,8 @@
  * Regenerate after a deliberate change with `pnpm capacity:budget --record`,
  * which prints this file's `BUDGETS` source.
  *
+ * A save ranks its own product alone, and only when it moved what ranks it; the bulk edit's products are listed and
+ * ranked before it, as a shop's are (2026-12-25): admin-bulk-edit-20 at standard 158 -> 96 statements.
  * A search ranks its best matches in one read of the index (2026-12-25): page-search-miss 634 -> 326 rows, 16 -> 11 scans.
  *
  * Refunds measured again (2026-12-25): each case makes one call and one statement less than recorded.
@@ -543,8 +545,8 @@ export const BUDGETS: Record<Capacity, Record<string, Budget>> = {
     // The SKU picker (2026-11-23): a page walks the products' name index (no scan); a search reads its matches and scans the option values (no text index).
     "admin-sku-picker": { d1Calls: 4, d1Statements: 4, externalFetches: 0, rowsWritten: 0, rowsRead: 23, fullScans: 0 },
     "admin-sku-picker-search": { d1Calls: 4, d1Statements: 4, externalFetches: 0, rowsWritten: 0, rowsRead: 212, fullScans: 2 },
-    "admin-bulk-edit-20": { d1Calls: 16, d1Statements: 53, externalFetches: 0, rowsWritten: 708, rowsRead: 506, fullScans: 12 },
-    "admin-product-save": { d1Calls: 15, d1Statements: 47, externalFetches: 0, rowsWritten: 30, rowsRead: 267, fullScans: 4 },
+    "admin-bulk-edit-20": { d1Calls: 15, d1Statements: 51, externalFetches: 0, rowsWritten: 335, rowsRead: 429, fullScans: 12 },
+    "admin-product-save": { d1Calls: 14, d1Statements: 33, externalFetches: 0, rowsWritten: 30, rowsRead: 249, fullScans: 4 },
     "order-status-change": { d1Calls: 16, d1Statements: 30, externalFetches: 0, rowsWritten: 8, rowsRead: 28, fullScans: 0 },
     "bulk-confirm": { d1Calls: 9, d1Statements: 75, externalFetches: 0, rowsWritten: 83, rowsRead: 50, fullScans: 0 },
     "bulk-confirm-repair": { d1Calls: 18, d1Statements: 95, externalFetches: 0, rowsWritten: 86, rowsRead: 72, fullScans: 11 },
@@ -638,8 +640,8 @@ export const BUDGETS: Record<Capacity, Record<string, Budget>> = {
     // The SKU picker (2026-11-23): a page walks the products' name index (no scan); a search reads its matches and scans the option values (no text index).
     "admin-sku-picker": { d1Calls: 4, d1Statements: 4, externalFetches: 0, rowsWritten: 0, rowsRead: 23, fullScans: 0 },
     "admin-sku-picker-search": { d1Calls: 4, d1Statements: 4, externalFetches: 0, rowsWritten: 0, rowsRead: 212, fullScans: 2 },
-    "admin-bulk-edit-20": { d1Calls: 16, d1Statements: 158, externalFetches: 0, rowsWritten: 2340, rowsRead: 810, fullScans: 12 },
-    "admin-product-save": { d1Calls: 15, d1Statements: 68, externalFetches: 0, rowsWritten: 30, rowsRead: 295, fullScans: 4 },
+    "admin-bulk-edit-20": { d1Calls: 15, d1Statements: 96, externalFetches: 0, rowsWritten: 815, rowsRead: 489, fullScans: 12 },
+    "admin-product-save": { d1Calls: 14, d1Statements: 33, externalFetches: 0, rowsWritten: 30, rowsRead: 249, fullScans: 4 },
     "order-status-change": { d1Calls: 16, d1Statements: 30, externalFetches: 0, rowsWritten: 8, rowsRead: 28, fullScans: 0 },
     "bulk-confirm": { d1Calls: 87, d1Statements: 418, externalFetches: 0, rowsWritten: 420, rowsRead: 266, fullScans: 0 },
     "bulk-confirm-repair": { d1Calls: 94, d1Statements: 258, externalFetches: 0, rowsWritten: 183, rowsRead: 168, fullScans: 11 },

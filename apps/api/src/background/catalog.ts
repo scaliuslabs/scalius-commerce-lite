@@ -2,8 +2,8 @@
 //
 // - Recommendation refresh after a catalogue write: the written products are
 //   ranked again right after the response, when the write changed what their
-//   ranking reads, as many as the capacity allows; the rotation follows with
-//   the products beside them.
+//   ranking reads, and the nearest neighbours of one buyers see for the first
+//   time, as many as the capacity allows; the rotation follows with the rest.
 // - The recommendation rotation: each run first refreshes the products a
 //   buyer read queued (catalog/recommendation-queue.ts: a page found no
 //   stored list and was served the fallback), then the next public products
@@ -32,7 +32,7 @@ export const PROJECTION_REBUILD_CURSOR_KEY = "catalog:projections:rebuild-cursor
 /** `system_kv`: the last product id the recommendation rotation refreshed. */
 export const RECOMMENDATION_ROTATION_CURSOR_KEY = "catalog:recommendations:rotation-cursor";
 
-/** After a catalogue write: refresh the recommendations of the written products whose ranking it can change. Never throws. */
+/** After a catalogue write: refresh the recommendations of the written products whose ranking it can change, and a new product's neighbours. Never throws. */
 export async function refreshRecommendationsAfterWrite(
   caller: BackgroundCaller,
   db: Database,
@@ -40,9 +40,8 @@ export async function refreshRecommendationsAfterWrite(
 ): Promise<void> {
   if (productIds.length === 0) return;
   await afterResponse(caller, "recommendation refresh", async () => {
-    const { productsWithMovedRankingFacts, refreshProductRecommendations } = await import("@scalius/core/modules/catalog");
-    const targets = await productsWithMovedRankingFacts(db, productIds);
-    await refreshProductRecommendations(db, targets.slice(0, storeLimits().background.recommendationProductsAfterWrite));
+    const { refreshWrittenRecommendations } = await import("@scalius/core/modules/catalog");
+    await refreshWrittenRecommendations(db, productIds, storeLimits().background.recommendationProductsAfterWrite);
   });
 }
 
