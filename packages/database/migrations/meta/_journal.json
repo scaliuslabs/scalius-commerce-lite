@@ -1685,55 +1685,43 @@
     {
       "idx": 240,
       "version": "6",
-      "when": 1798149600003,
+      "when": 1798149600001,
       "tag": "0240_line_change_event",
       "breakpoints": true
     },
     {
       "idx": 241,
       "version": "6",
-      "when": 1798149600004,
+      "when": 1798149600002,
       "tag": "0241_payment_attempt_app",
       "breakpoints": true
     },
     {
       "idx": 242,
       "version": "6",
-      "when": 1798149600005,
+      "when": 1798171800153,
       "tag": "0242_order_list_shop_total",
       "breakpoints": true
     },
     {
       "idx": 243,
       "version": "6",
-      "when": 1798149600006,
+      "when": 1798171800154,
       "tag": "0243_message_outcomes",
       "breakpoints": true
     },
     {
       "idx": 244,
       "version": "6",
-<<<<<<< HEAD
-      "when": 1798149600007,
-      "tag": "0244_idle_payment_pages",
-=======
       "when": 1798171800155,
       "tag": "0244_card_currencies_dependency",
->>>>>>> 5a273f08d8
       "breakpoints": true
     },
     {
       "idx": 245,
       "version": "6",
-      "when": 1798149600008,
+      "when": 1798171800156,
       "tag": "0245_tax_reverses_the_sale",
-      "breakpoints": true
-    },
-    {
-      "idx": 246,
-      "version": "6",
-      "when": 1798149600009,
-      "tag": "0246_returns_owe_refund",
       "breakpoints": true
     }
   ]
