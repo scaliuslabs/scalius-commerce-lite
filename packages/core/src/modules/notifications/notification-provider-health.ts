@@ -3,7 +3,6 @@ import { safeBatch } from "@scalius/database/client";
 import { settings } from "@scalius/database/schema";
 import { and, eq, sql } from "drizzle-orm";
 import type { BatchItem } from "drizzle-orm/batch";
-import { heldFor, releaseHeldNotifications } from "./notification-outbox";
 import { startsWithText } from "../../utils/text-match";
 import { forgetScopedRead, readOnce } from "../../settings-store";
 
@@ -168,7 +167,7 @@ export async function clearNotificationProviderBlocks(
     if (options.provider) forgetScopedRead(db, providerHealthReadKey(options.channel, options.provider));
 }
 
-/** The statements that end a channel's blocks and make the messages that waited for it due (a settings save runs them in its batch). */
+/** The statement that ends a channel's blocks (a settings save runs it in its batch); the next drain sends what waited (`sweepHeldNotifications`). */
 export function buildClearNotificationProviderBlocksStatements(
   db: Database,
   options: {
@@ -183,7 +182,6 @@ export function buildClearNotificationProviderBlocksStatements(
                 ? eq(settings.key, providerHealthKey(options.channel, options.provider))
                 : startsWithText(settings.key, `${options.channel}:`),
         )),
-        releaseHeldNotifications(db, heldFor(options.channel)),
     ];
 }
 
@@ -192,7 +190,8 @@ export function buildClearNotificationProviderBlocksStatements(
  * permission or sender), so every other message on the channel would fail too.
  * Anything else, a 400, 404 or 422 above all, is about that one message: its
  * recipient or its text. A buyer chooses the recipient, so such an answer must
- * never stop the channel for the others.
+ * never stop the channel for the others. Only what a provider answered is
+ * read here: a channel that is not set up was never asked, and is skipped.
  */
 export function isNotificationProviderBreakerFailure(value: string | null | undefined): boolean {
     const status = value?.trim();
@@ -363,13 +362,9 @@ function isPhoneCandidateCharacter(character: string | undefined): boolean {
 }
 
 const PROVIDER_BREAKER_PATTERNS = [
-    /no (?:configured|active) .*provider/i,
-    /provider .*not ready/i,
     /not[_\s]configured/i,
     /missing[_\s-]?credentials/i,
     /mismatch(?:ed)?\s+credential/i,
-    /could not be decrypted/i,
-    /looks like a placeholder/i,
     /auth(?:orization|entication)?\s+(?:required|failed|error)/i,
     /unauthori[sz]ed/i,
     /forbidden/i,

@@ -1,14 +1,16 @@
 // Messages that wait for a blocked channel (notification-provider-health.ts).
-// Their rows sit in the outbox with no next attempt, cost nothing while they
-// wait, and become due when the block ends. This file decides what is still
-// worth sending then, and keeps a row from waiting for a block that is gone.
+// Their rows sit in the outbox with no next attempt and cost nothing while
+// they wait. This file makes them due once the block ends, at the drain's own
+// pace, and decides what is still worth sending then.
 
 import type { Database } from "@scalius/database/client";
-import { notificationOutbox, orders } from "@scalius/database/schema";
-import { and, asc, eq, gte, inArray, lt, notInArray, sql } from "drizzle-orm";
+import { giftCards, notificationDeliveryReceipts, notificationOutbox, orders, refundAttempts } from "@scalius/database/schema";
+import { timeZoneOffsetSeconds } from "@scalius/shared/commerce-time";
+import { and, asc, eq, gte, inArray, lt, not, or, sql, type SQL } from "drizzle-orm";
 import {
     heldFor,
     heldNotifications,
+    parseNotificationPayload,
     releaseHeldNotifications,
     type ClaimedNotificationOutbox,
 } from "./notification-outbox";
@@ -17,19 +19,21 @@ import { skipOpenOrderNotificationDeliveryReceipts, type OrderNotificationDelive
 import { recordSkippedDelivery } from "./notifications.service";
 import type { OrderNotificationType, OutboxNotificationType } from "./notification-types";
 
-/** How long a message may wait for its channel, except what the buyer paid to receive. */
+/** How long a message may wait for its channel. */
 export const HELD_NOTIFICATION_MAX_DAYS = 7;
-/** Bought goods arrive by message: they wait as long as it takes. */
-const SENT_HOWEVER_LATE: readonly OutboxNotificationType[] = ["order_digital_delivered", "gift_card_issued", "gift_card_sent"];
-/** Rows past the limit one sweep hands back to the sender, which records why they were not sent. */
-const EXPIRED_PER_SWEEP = 50;
+/** Bought goods arrive by message, so they wait longer and go out at any hour. */
+const BOUGHT_GOODS: readonly OutboxNotificationType[] = ["order_digital_delivered", "gift_card_issued", "gift_card_sent"];
+export const HELD_GOODS_MAX_DAYS = 30;
+/** No message that waited goes out between these hours of the store's day. */
+const NIGHT = { from: 22, until: 8 };
 
 /** An order's messages in the order its story goes: a later one makes an earlier one untrue. */
 const ORDER_PROGRESS = [
     "order_created", "order_confirmed", "order_processing", "order_shipped", "order_ready_for_pickup",
     "order_delivered", "order_completed", "order_cancelled", "order_returned",
 ] as const satisfies readonly OrderNotificationType[];
-const ORDER_ENDED = ["order_cancelled", "order_returned"] as const;
+const ORDER_ENDED: readonly OutboxNotificationType[] = ["order_cancelled", "order_returned"];
+/** The same for one refund, return or request of an order (`sameMatter`). */
 const REPLACED_BY: Partial<Record<OutboxNotificationType, readonly OrderNotificationType[]>> = {
     refund_processing: ["refund_failed", "order_partially_refunded", "order_refunded"],
     refund_failed: ["order_partially_refunded", "order_refunded"],
@@ -37,45 +41,104 @@ const REPLACED_BY: Partial<Record<OutboxNotificationType, readonly OrderNotifica
     support_request_submitted: ["support_request_status_updated"],
 };
 
-export type HeldNotificationVerdict = "held_too_long" | "no_longer_true";
+type HeldClaim = Pick<ClaimedNotificationOutbox, "outboxId" | "dedupeKey" | "subjectType" | "subjectId" | "notificationType" | "createdAt" | "held">;
 
-/** Why a message that waited is not worth sending any more, or null when it still is. */
-export async function heldNotificationVerdict(
-    db: Database,
-    claim: Pick<ClaimedNotificationOutbox, "subjectType" | "subjectId" | "notificationType" | "createdAt" | "held">,
-    now = Math.floor(Date.now() / 1000),
-): Promise<HeldNotificationVerdict | null> {
-    const type = claim.notificationType;
-    if (!claim.held || SENT_HOWEVER_LATE.includes(type)) return null;
-    if (claim.held.since < now - HELD_NOTIFICATION_MAX_DAYS * 86_400) return "held_too_long";
-    if (claim.subjectType !== "order") return null;
-
-    const step = ORDER_PROGRESS.findIndex((message) => message === type);
-    const later = step >= 0 ? ORDER_PROGRESS.slice(step + 1) : REPLACED_BY[type] ?? [];
-    const [order] = await db.select({
-        status: orders.status,
-        replaced: sql<number>`EXISTS (SELECT 1 FROM ${notificationOutbox} WHERE ${and(
-            eq(notificationOutbox.orderId, claim.subjectId),
-            later.length > 0 ? inArray(notificationOutbox.notificationType, [...later]) : sql`1 = 0`,
-            gte(notificationOutbox.createdAt, claim.createdAt),
-        )})`.as("replaced"),
-    }).from(orders).where(eq(orders.id, claim.subjectId)).limit(1);
-    if (!order) return null;
-    const ended = order.status === "cancelled" || order.status === "returned";
-    const announcesAnEnd = (ORDER_ENDED as readonly string[]).includes(type);
-    const aboutProgress = step >= 0 || type === "order_updated";
-    return Number(order.replaced) === 1 || (ended && aboutProgress && !announcesAnEnd) ? "no_longer_true" : null;
+export interface HeldNotificationVerdict {
+    reason: "held_too_long" | "no_longer_true";
+    /** The channels it waited for and is not sent on any more. */
+    channels: string[];
+    /** Let go only there, because a later message took its place; on its other channels it still goes. */
+    onlyThere: boolean;
 }
 
-/** Records on each channel the message waited for why it was not sent. */
-export async function recordHeldNotificationNotSent(db: Database, claim: ClaimedNotificationOutbox, reason: HeldNotificationVerdict): Promise<void> {
-    for (const channel of claim.held?.channels ?? []) {
+/** Why a message that waited is not worth sending any more, or null when it still is. */
+export async function heldNotificationVerdict(db: Database, claim: HeldClaim, now = Math.floor(Date.now() / 1000)): Promise<HeldNotificationVerdict | null> {
+    if (!claim.held) return null;
+    const { channels, since } = claim.held;
+    const type = claim.notificationType;
+    const goods = BOUGHT_GOODS.includes(type);
+    if (since < now - (goods ? HELD_GOODS_MAX_DAYS : HELD_NOTIFICATION_MAX_DAYS) * 86_400) return { reason: "held_too_long", channels, onlyThere: false };
+    if (goods || claim.subjectType !== "order") return null;
+
+    const progress = (ORDER_PROGRESS as readonly OutboxNotificationType[]).includes(type);
+    if ((progress || type === "order_updated") && !ORDER_ENDED.includes(type)) {
+        const order = await db.select({ status: orders.status }).from(orders).where(eq(orders.id, claim.subjectId)).get();
+        if (order?.status === "cancelled" || order?.status === "returned") return { reason: "no_longer_true", channels, onlyThere: false };
+    }
+    const replaced = await replacedOn(db, claim);
+    const gone = channels.filter((channel) => replaced.has(channel));
+    return gone.length > 0 ? { reason: "no_longer_true", channels: gone, onlyThere: true } : null;
+}
+
+/** The channels on which a later message about the same matter reached the buyer, or waits as this one does. */
+async function replacedOn(db: Database, claim: HeldClaim): Promise<Set<string>> {
+    const channels = new Set<string>();
+    const step = ORDER_PROGRESS.findIndex((type) => type === claim.notificationType);
+    const later = step >= 0 ? ORDER_PROGRESS.slice(step + 1) : REPLACED_BY[claim.notificationType] ?? [];
+    if (later.length === 0) return channels;
+    const rows = await db.select({
+        type: notificationOutbox.notificationType,
+        dedupeKey: notificationOutbox.dedupeKey,
+        status: notificationOutbox.status,
+        payload: notificationOutbox.payload,
+        reached: notificationDeliveryReceipts.channel,
+    }).from(notificationOutbox)
+        .leftJoin(notificationDeliveryReceipts, and(
+            eq(notificationDeliveryReceipts.outboxId, notificationOutbox.id),
+            inArray(notificationDeliveryReceipts.status, ["accepted", "delivered"]),
+            // Staff copies: their email, and the pushes only staff devices take while an app sends the buyer's.
+            sql`COALESCE(${notificationDeliveryReceipts.recipientMasked}, '') NOT LIKE 'staff %'`,
+            sql`${notificationDeliveryReceipts.provider} NOT IN ('webpush', 'fcm')`,
+        ))
+        .where(and(
+            eq(notificationOutbox.orderId, claim.subjectId),
+            inArray(notificationOutbox.notificationType, [...later]),
+            gte(notificationOutbox.createdAt, claim.createdAt),
+        ));
+    for (const row of rows) {
+        if (step < 0 && !(await sameMatter(db, claim, row))) continue;
+        if (row.reached) channels.add(row.reached);
+        if (row.status === "sent" || row.status === "dead_lettered") continue;
+        for (const channel of parseNotificationPayload(row.payload, row.type).held ?? []) channels.add(channel);
+    }
+    return channels;
+}
+
+/** Whether both messages are about the same refund, return or request: their keys share all but the last part, its state. */
+async function sameMatter(db: Database, claim: HeldClaim, later: { type: string; dedupeKey: string }): Promise<boolean> {
+    // A full refund settles every earlier one of the order.
+    if (later.type === "order_refunded") return true;
+    const matter = (key: string) => key.slice(0, key.lastIndexOf(":"));
+    if (matter(claim.dedupeKey) === matter(later.dedupeKey)) return true;
+    // A finished refund's key names its attempts (`refund-reconcile:<order>:<ids>:partial`), an open one's the group they are in.
+    const group = `refund:${claim.subjectId}:`;
+    const finished = `refund-reconcile:${claim.subjectId}:`;
+    if (!claim.dedupeKey.startsWith(group) || !later.dedupeKey.startsWith(finished)) return false;
+    const attempts = matter(later.dedupeKey).slice(finished.length).split(",");
+    const shared = await db.select({ id: refundAttempts.id }).from(refundAttempts)
+        .where(and(eq(refundAttempts.refundGroupId, matter(claim.dedupeKey).slice(group.length)), inArray(refundAttempts.id, attempts.slice(0, 50))))
+        .limit(1).get();
+    return shared !== undefined;
+}
+
+/** Records on each channel the message is let go on why it was not sent there; one it did reach keeps that record. */
+export async function recordHeldNotificationNotSent(db: Database, claim: ClaimedNotificationOutbox, { reason, channels }: HeldNotificationVerdict): Promise<void> {
+    const reached = await db.select({ channel: notificationDeliveryReceipts.channel }).from(notificationDeliveryReceipts).where(and(
+        eq(notificationDeliveryReceipts.outboxId, claim.outboxId),
+        inArray(notificationDeliveryReceipts.status, ["accepted", "delivered"]),
+    ));
+    const orderId = claim.subjectType === "gift_card"
+        ? (await db.select({ orderId: giftCards.sourceOrderId }).from(giftCards).where(eq(giftCards.id, claim.subjectId)).get())?.orderId ?? null
+        : undefined;
+    for (const channel of channels) {
         if (await skipOpenOrderNotificationDeliveryReceipts(db, claim.outboxId, channel, reason) > 0) continue;
+        if (reached.some((receipt) => receipt.channel === channel)) continue;
         await recordSkippedDelivery({
             db,
             outboxId: claim.outboxId,
             subjectType: claim.subjectType,
             subjectId: claim.subjectId,
+            orderId,
             notificationType: claim.notificationType,
             channel: channel as OrderNotificationDeliveryChannel,
             provider: channel,
@@ -86,32 +149,45 @@ export async function recordHeldNotificationNotSent(db: Database, claim: Claimed
     }
 }
 
+function isNight(timeZone: string, now: number): boolean {
+    const hour = Math.floor((now + timeZoneOffsetSeconds(timeZone, now)) / 3_600) % 24;
+    return hour >= NIGHT.from || hour < NIGHT.until;
+}
+
 /**
- * The sweep over waiting rows (one index probe on a store with none). For a
- * channel whose block is old enough for a trial it makes the oldest row due,
- * so a quiet store tries again without a new message; for a channel with no
- * block (it ended while a row was being put to wait) all of them; and rows
- * past the limit, so the sender records why they were not sent.
+ * Makes waiting rows due, for the drain that runs right after (one index
+ * probe on a store with none). A channel whose block is over gives its oldest
+ * rows, as many as that drain sends; one whose block is old enough for a
+ * trial gives one, so a quiet store tries again without a new message. At
+ * night only bought goods go. Rows past their last date go at any hour: the
+ * sender records why they were not sent.
  */
-export async function sweepHeldNotifications(db: Database, now = Math.floor(Date.now() / 1000)): Promise<number> {
+export async function sweepHeldNotifications(
+    db: Database,
+    { limit, timeZone, now = Math.floor(Date.now() / 1000) }: { limit: number; timeZone: string; now?: number },
+): Promise<number> {
     const [waiting] = await db.select({ id: notificationOutbox.id }).from(notificationOutbox).where(heldNotifications()).limit(1);
     if (!waiting) return 0;
+    const goods = inArray(notificationOutbox.notificationType, [...BOUGHT_GOODS]);
+    const allowed = isNight(timeZone, now) ? goods : undefined;
+    const release = async (where: SQL | undefined, most: number) => (await releaseHeldNotifications(db, inArray(
+        notificationOutbox.id,
+        db.select({ id: notificationOutbox.id }).from(notificationOutbox).where(where).orderBy(asc(notificationOutbox.createdAt)).limit(most),
+    )).returning({ id: notificationOutbox.id })).length;
+
+    let released = await release(and(
+        heldNotifications(),
+        or(
+            lt(notificationOutbox.heldAt, now - HELD_GOODS_MAX_DAYS * 86_400),
+            and(lt(notificationOutbox.heldAt, now - HELD_NOTIFICATION_MAX_DAYS * 86_400), not(goods)),
+        ),
+    ), limit);
     const blocks = await listNotificationProviderBlocks(db);
-    let released = 0;
     for (const channel of ["email", "sms", "whatsapp", "push"]) {
         const standing = blocks.filter((block) => block.channel === channel);
         if (standing.some((block) => block.blockedAt > now - PROVIDER_TRIAL_AFTER_SECONDS)) continue;
-        const which = standing.length === 0
-            ? heldFor(channel)
-            : inArray(notificationOutbox.id, db.select({ id: notificationOutbox.id }).from(notificationOutbox)
-                .where(heldFor(channel)).orderBy(asc(notificationOutbox.createdAt)).limit(1));
-        released += (await releaseHeldNotifications(db, which).returning({ id: notificationOutbox.id })).length;
+        const most = standing.length > 0 ? 1 : limit - released;
+        if (most > 0) released += await release(and(heldFor(channel), allowed), most);
     }
-    const expired = db.select({ id: notificationOutbox.id }).from(notificationOutbox).where(and(
-        heldNotifications(),
-        lt(notificationOutbox.heldAt, now - HELD_NOTIFICATION_MAX_DAYS * 86_400),
-        notInArray(notificationOutbox.notificationType, [...SENT_HOWEVER_LATE]),
-    )).limit(EXPIRED_PER_SWEEP);
-    released += (await releaseHeldNotifications(db, inArray(notificationOutbox.id, expired)).returning({ id: notificationOutbox.id })).length;
     return released;
 }

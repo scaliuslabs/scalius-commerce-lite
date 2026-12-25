@@ -36,6 +36,7 @@ import {
 } from "@scalius/core/auth";
 import { dueIdleSessionProbes, dueSessionCancelProbes, reconcileDueRefundAttempts, reconcileExternalRefundWebhooks } from "@scalius/core/modules/payments";
 import { storeLimits, tickCallRoom } from "@scalius/shared/capacity";
+import { normalizeTimeZone } from "@scalius/shared/commerce-time";
 import { sweepExpiredStaffAttempts } from "@scalius/core/auth/staff-attempts";
 import { sweepExpiredStorefrontContexts } from "@scalius/core/modules/agent-storefront";
 import { getCredentialEncryptionKey } from "./utils/encryption-key";
@@ -316,8 +317,7 @@ export const MAINTENANCE_SWEEPS: readonly MaintenanceSweep[] = [
     },
   },
   {
-    // Due review requests become outbox rows, and messages that wait for a blocked
-    // channel are tried or let go, before the next notification flush sends them.
+    // Due review requests become outbox rows; the next notification flush sends them.
     name: "review_request_sweep",
     async run({ db, timed }) {
       const reviewRequests = await timed("review_request_sweep", () =>
@@ -328,8 +328,6 @@ export const MAINTENANCE_SWEEPS: readonly MaintenanceSweep[] = [
           `[scheduled] Review request sweep: queued=${reviewRequests.queued}, skipped=${reviewRequests.skipped}`,
         );
       }
-      const held = await timed("held_notification_sweep", () => sweepHeldNotifications(db));
-      if (held > 0) console.log(`[scheduled] Held notification sweep: released=${held}`);
     },
   },
   {
@@ -897,6 +895,11 @@ export const BACKGROUND_DRAINS: ReadonlyArray<BackgroundDrain> = [
     due: (db) => notificationOutboxDueProbes(db),
     async run({ db, env, executionCtx }) {
       const { drainNotificationOutbox } = await import("./background/notifications");
+      // Messages that waited for a blocked channel and may go now join this drain.
+      await sweepHeldNotifications(db, {
+        limit: storeLimits().background.notificationsPerDrain,
+        timeZone: normalizeTimeZone(env.PLATFORM_CONFIG?.timeZone),
+      });
       return drainNotificationOutbox(db, env, executionCtx);
     },
   },

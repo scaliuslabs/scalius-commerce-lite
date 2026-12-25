@@ -81,6 +81,8 @@ async function dispatchOrderNotification(
     orderContext: () => Promise<OrderMessageContext>;
     notificationType: OrderNotificationType;
     data?: Record<string, unknown>;
+    /** Buyer channels a later message already took this one's place on. */
+    exceptChannels?: readonly string[];
   },
 ): Promise<{ failures: string[]; held: HeldChannel[] }> {
   const { encryptionKey, appProviders } = messagingRuntime(db, env, ctx);
@@ -101,7 +103,7 @@ async function dispatchOrderNotification(
     input.notificationType,
     input.data,
     db,
-    shared,
+    { ...shared, exceptChannels: input.exceptChannels },
   );
   const retryableFailures: string[] = customerNotificationResult?.hasRetryableFailure
     ? [`customer channels: ${summarizeNotificationFailures(customerNotificationResult.outcomes)}`]
@@ -166,14 +168,14 @@ export async function deliverNotification(
     // One dispatch reads each settings document and provider's health once.
     const scoped = withScopedReads(db);
     const verdict = await heldNotificationVerdict(scoped, claim);
-    if (verdict) {
-      await recordHeldNotificationNotSent(scoped, claim, verdict);
+    if (verdict) await recordHeldNotificationNotSent(scoped, claim, verdict);
+    if (verdict && !verdict.onlyThere) {
       await markNotificationOutboxSent(db, claim.outboxId, claim.claimId);
       return;
     }
-    const outcome = await dispatchClaimedNotification(claim, scoped, env, ctx);
+    const outcome = await dispatchClaimedNotification(claim, scoped, env, ctx, verdict?.channels);
     if (outcome.kind === "held") {
-      await holdNotificationOutbox(db, claim.outboxId, claim.claimId, outcome.held.map(({ channel }) => channel));
+      await holdNotificationOutbox(db, claim, outcome.held.map(({ channel }) => channel));
       for (const block of outcome.held) {
         await sendChannelBlockedNotice(scoped, env, block).catch((error: unknown) => {
           console.error(`[notifications] Staff notice of the ${block.channel} block failed:`, error instanceof Error ? error.name : "error");
@@ -306,6 +308,7 @@ async function dispatchClaimedNotification(
   db: Db,
   env: Env,
   ctx: ExecutionContext,
+  exceptChannels?: readonly string[],
 ): Promise<DispatchResult> {
   if (claim.subjectType === "gift_card") {
     return dispatchGiftCardNotification(claim, db, env, ctx);
@@ -314,7 +317,7 @@ async function dispatchClaimedNotification(
   if (claim.subjectType === "order") {
     const type = claim.notificationType;
     if (type === "order_digital_delivered" || type === "review_request") {
-      return dispatchResolvedOrderNotification({ ...claim, notificationType: type }, db, env);
+      return dispatchResolvedOrderNotification({ ...claim, notificationType: type }, db, env, ctx);
     }
     if (isStaffAlertNotificationType(type)) {
       return fromDispatch(await sendStaffAlertNotification(db, {
@@ -347,6 +350,7 @@ async function dispatchClaimedNotification(
       },
       notificationType: claim.notificationType,
       data: claim.data,
+      exceptChannels,
     });
     // A deleted order is dead-lettered, whatever its channels made of it.
     if (contextRead && await contextRead.catch(() => undefined) === null) return { kind: "unsupported", reason: "order_missing" };

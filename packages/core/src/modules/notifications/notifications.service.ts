@@ -7,7 +7,7 @@ import { recordStaffAlert } from "./staff-alerts";
 import { staffPushPermission } from "./staff-push-policy";
 import type { Database } from "@scalius/database/client";
 import { adminFcmTokens } from "@scalius/database/schema";
-import { isReady } from "@scalius/shared/readiness";
+import { isReady, type Readiness } from "@scalius/shared/readiness";
 import { and, eq, sql } from "drizzle-orm";
 import { inJsonArray } from "../../utils/in-json-array";
 import { getEmailRuntimeSettings, sendEmail } from "../../integrations/email";
@@ -84,6 +84,8 @@ interface OrderNotificationOptions {
     orderContext?: () => Promise<OrderMessageContext>;
     /** The store's email settings, read at most once for every email of one dispatch (`readEmailSettingsOnce`). */
     emailSettings?: () => Promise<EmailRuntimeSettings>;
+    /** Buyer channels to leave out: a later message already reached the buyer there. */
+    exceptChannels?: readonly string[];
 }
 
 /** One dispatch's email settings, read on the first email it sends. */
@@ -144,6 +146,8 @@ export interface DeliverySendResult {
     providerStatus?: string | null;
     rawResponse?: string | null;
     retryable?: boolean;
+    /** No provider was asked: the store has none that can send here. */
+    notSetUp?: boolean;
 }
 
 const EMPTY_DISPATCH_RESULT: OrderNotificationDispatchResult = {
@@ -856,6 +860,7 @@ export async function sendOrderNotificationEmail(
         }));
         return buildDispatchResult(outcomes);
     }
+    enabledChannels = enabledChannels.filter((channel) => !options.exceptChannels?.includes(channel));
 
     if (enabledChannels.includes("email")) {
         const composeEmail = async () => composeOrderEmail(await context(), (await templates()).email[type]);
@@ -943,9 +948,9 @@ export async function sendOrderNotificationEmail(
                 const readinessProviderName = smsReadiness.activeProvider ?? "sms";
 
                 if (!isReady(smsReadiness)) {
-                    const reason = smsReadiness.issues[0]?.message ?? "SMS provider is not configured";
+                    const reason = smsNotSetUpReason(smsReadiness);
                     if (outboxId) {
-                        outcomes.push(await notReadyDelivery({
+                        outcomes.push(await notSetUpDelivery({
                             db,
                             outboxId,
                             orderId,
@@ -1036,7 +1041,7 @@ export async function sendOrderNotificationEmail(
             if (outboxId) {
                 const reason = normalizeError(smsError);
                 if (isNonRetryableDispatchStatus(reason)) {
-                    outcomes.push(await notReadyDelivery({
+                    outcomes.push(await recordSkippedDelivery({
                         db,
                         outboxId,
                         orderId,
@@ -1104,7 +1109,7 @@ export async function sendOrderNotificationEmail(
                     if (!sender.ready) {
                         const providerName = sender.provider;
                         if (outboxId) {
-                            outcomes.push(await recordSkippedDelivery({
+                            outcomes.push(await notSetUpDelivery({
                                 db,
                                 outboxId,
                                 orderId,
@@ -1256,7 +1261,7 @@ async function sendOrderWebPush(options: {
             const notification = { ...message, url: `${path}/account/orders/${encodeURIComponent(orderId)}` };
             const send = async (idempotencyKey?: string): Promise<DeliverySendResult> => {
                 const result = await sendAppPush(options.appProviders, pushProvider, { audience: "customer", to: [customerId], notification, ...(idempotencyKey ? { idempotencyKey } : {}) });
-                return { success: result.success, provider: pushProvider, providerMessageId: result.providerRef, providerStatus: result.rawStatus, rawResponse: result.rawStatus, retryable: result.retryable };
+                return { success: result.success, provider: pushProvider, providerMessageId: result.providerRef, providerStatus: result.rawStatus, rawResponse: result.rawStatus, retryable: result.retryable, notSetUp: result.notSetUp };
             };
             if (!options.receipt) {
                 await send();
@@ -1549,7 +1554,8 @@ async function refusedOutcome(
     reason: string,
     result: Omit<DeliverySendResult, "success">,
 ): Promise<OrderNotificationChannelOutcome> {
-    const blocked = await blockProviderForMerchantActionableFailure(options.db, { channel: options.channel, provider: options.provider, reason });
+    if (result.notSetUp) await endBlock(options);
+    const blocked = !result.notSetUp && await blockProviderForMerchantActionableFailure(options.db, { channel: options.channel, provider: options.provider, reason });
     if (!blocked || options.forStaff) return markSkippedOutcome(options.db, target, receipt, reason, result);
     // Best effort: a receipt left claimed is free again after its lease.
     await returnOrderNotificationDeliveryReceipt(options.db, receipt, buildProviderBlockedReason(reason)).catch((error: unknown) => {
@@ -1609,13 +1615,25 @@ export async function pausedDelivery(options: DeliveryReceiptTarget): Promise<Or
     return blockedOutcome(options, block.reason);
 }
 
-/** A channel that is not set up any more: blocked, and the target waits like any other's (`pausedDelivery`). */
-export async function notReadyDelivery(options: DeliveryReceiptTarget & { reason: string }): Promise<OrderNotificationChannelOutcome> {
-    const paused = await pausedDelivery(options);
-    if (paused) return paused;
-    return await blockProviderForMerchantActionableFailure(options.db, options)
-        ? blockedOutcome(options, options.reason)
-        : recordSkippedDelivery(options);
+/**
+ * A channel the store never set up, or turned off: nothing to wait for, so the
+ * message is skipped there and a block left from before ends.
+ */
+export async function notSetUpDelivery(options: DeliveryReceiptTarget & { reason: string }): Promise<OrderNotificationChannelOutcome> {
+    await endBlock(options);
+    return recordSkippedDelivery(options);
+}
+
+/** Why no SMS can go: no provider chosen, or what the chosen one lacks. */
+export function smsNotSetUpReason(readiness: Readiness & { activeProvider: string | null }): string {
+    return readiness.activeProvider ? readiness.issues[0]?.message ?? "SMS provider is not configured" : "missing_sms_provider";
+}
+
+/** Best effort: a later trial ends it otherwise. */
+async function endBlock({ db, channel, provider }: Pick<DeliveryReceiptTarget, "db" | "channel" | "provider">): Promise<void> {
+    await resumeNotificationProvider(db, { channel, provider }).catch((error: unknown) => {
+        console.error(`[Notifications] Failed to end the ${channel} block:`, error instanceof Error ? error.name : "error");
+    });
 }
 
 async function blockedOutcome(options: DeliveryReceiptTarget, reason: string): Promise<OrderNotificationChannelOutcome> {
@@ -1704,10 +1722,8 @@ async function markAcceptedOutcome(
             providerStatus: result.providerStatus,
             rawResponse: result.rawResponse,
         }));
-        // A trial send the provider took ends its channel's block. Best effort: the next trial ends it otherwise.
-        await resumeNotificationProvider(db, { channel: target.channel, provider: target.provider }).catch((error: unknown) => {
-            console.error(`[Notifications] Failed to end the ${target.channel} block:`, error instanceof Error ? error.name : "error");
-        });
+        // A trial send the provider took ends its channel's block.
+        await endBlock({ db, channel: target.channel, provider: target.provider });
         return {
             channel: target.channel,
             provider: result.provider,
@@ -1826,6 +1842,7 @@ export function emailResultToDeliveryResult(result: SendEmailResult): DeliverySe
         providerMessageId: result.providerRef,
         providerStatus: result.rawStatus,
         rawResponse: result.rawStatus,
+        notSetUp: result.provider === "log",
         retryable: result.success
             ? false
             : result.retryable === false || isNonRetryableDispatchStatus(result.rawStatus)

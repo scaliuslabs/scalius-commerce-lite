@@ -403,6 +403,8 @@ export interface AppPushResult {
   providerRef?: string;
   rawStatus?: string;
   retryable?: boolean;
+  /** The chosen app cannot be asked: it is not installed, off or not set up. */
+  notSetUp?: boolean;
 }
 
 /**
@@ -414,7 +416,7 @@ export interface AppPushResult {
  */
 export async function sendAppPush(appProviders: AppProviders | undefined, providerId: string, input: PushSendInput): Promise<AppPushResult> {
   const choice = await resolveAppProvider(appProviders, "push", providerId);
-  if (!choice.provider) return { success: false, rawStatus: choice.issue.slice(0, 300), retryable: false };
+  if (!choice.provider) return { success: false, rawStatus: choice.issue.slice(0, 300), retryable: false, notSetUp: true };
   const provider = choice.provider;
   try {
     const answer = await provider.send(input, {});

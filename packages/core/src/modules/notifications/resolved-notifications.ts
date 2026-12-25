@@ -51,7 +51,8 @@ import {
   maskEmail,
   maskPhone,
   normalizeError,
-  notReadyDelivery,
+  notSetUpDelivery,
+  smsNotSetUpReason,
   pausedDelivery,
   recordSkippedDelivery,
   redactSecrets,
@@ -254,13 +255,13 @@ async function sendResolvedSms(
     const readiness = await getSmsProviderReadiness(db, options.encryptionKey, options.appProviders);
     const providerName = readiness.activeProvider ?? "sms";
     if (!isReady(readiness)) {
-      return notReadyDelivery({
+      return notSetUpDelivery({
         ...base,
         channel: "sms",
         provider: providerName,
         recipient: `sms-setup:${input.subjectId}:${input.notificationType}`,
         recipientMasked: "sms-setup",
-        reason: readiness.issues[0]?.message ?? "SMS provider is not configured",
+        reason: smsNotSetUpReason(readiness),
       });
     }
     const provider = await getActiveSmsProvider(db, options.encryptionKey, options.appProviders);

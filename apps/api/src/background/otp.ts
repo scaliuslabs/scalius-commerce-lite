@@ -9,7 +9,6 @@
 // `skipped`, or `failed` after the last inline attempt) are what the
 // dashboard's delivery log shows.
 
-import { replaceEmailAddresses } from "@scalius/shared/text-scan";
 import type { getDb } from "@scalius/database/client";
 import {
   customerAuthOtpChallenges,
@@ -391,7 +390,8 @@ async function sendAuthOtpEmail(
       receiptResult,
       {
         terminal: result.retryable === false || isAuthOtpNonRetryableStatus(result.rawStatus) || result.provider === "log",
-        blockProvider: {
+        // No sender is set up: none refused this code.
+        blockProvider: result.provider === "log" ? null : {
           channel: "email",
           provider: "email",
           reason: result.rawStatus ?? "email_provider_not_configured",
@@ -447,11 +447,7 @@ async function sendAuthOtpWhatsApp(
       },
       {
         terminal: true,
-        blockProvider: {
-          channel: "whatsapp",
-          provider: sender.provider,
-          reason: builtIn ? "missing_credentials" : `not configured: ${redactAuthOtpLogText(sender.reason)}`,
-        },
+        blockProvider: null,
       },
     );
   }
@@ -510,11 +506,7 @@ async function sendAuthOtpSms(
       { provider: "sms", providerStatus: "not_configured" },
       {
         terminal: true,
-        blockProvider: {
-          channel: "sms",
-          provider: "sms",
-          reason: "not_configured",
-        },
+        blockProvider: null,
       },
     );
   }
@@ -574,11 +566,12 @@ async function sendAuthOtpSms(
 type AuthOtpDeliveryError = Error & {
   deliveryResult?: AuthOtpDeliveryReceiptResult;
   terminal?: boolean;
+  /** What the provider refused; null when none was asked, so nothing is blocked. */
   blockProvider?: {
     channel: AuthOtpDeliveryChannel;
     provider: string;
     reason: string;
-  };
+  } | null;
 };
 
 function createAuthOtpDeliveryError(
@@ -660,6 +653,7 @@ async function blockAuthOtpProviderForMerchantActionableFailure(
   if (result.providerStatus === "provider_blocked_until_settings_save") return;
 
   const typedError = error instanceof Error ? error as AuthOtpDeliveryError : undefined;
+  if (typedError?.blockProvider === null) return;
   const candidate = typedError?.blockProvider ?? {
     channel: target.channel,
     provider: result.provider ?? target.provider,
@@ -678,12 +672,6 @@ async function blockAuthOtpProviderForMerchantActionableFailure(
 
 function buildAuthOtpProviderBlockedReason(reason: string): string {
   return `provider_blocked_until_settings_save: ${reason}`;
-}
-
-function redactAuthOtpLogText(value: string): string {
-  return replaceEmailAddresses(value)
-    .replace(/\+?\d[\d\s().-]{8,}\d/g, "[phone]")
-    .replace(/\b\d{6}\b/g, "[code]");
 }
 
 /**
