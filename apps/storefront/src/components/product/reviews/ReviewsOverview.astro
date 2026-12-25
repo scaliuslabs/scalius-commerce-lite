@@ -52,7 +52,7 @@ const descriptionId = `reviews-bar-${slug.replace(/[^a-zA-Z0-9_-]/g, "-")}`;
             >
               <span class="product-reviews-bar-label">{label}</span>
               <span class="product-reviews-bar-track" aria-hidden="true"><span style={`width:${row.percent}%`}></span></span>
-              <span class="product-reviews-bar-share">{row.percent}%</span>
+              <span class="product-reviews-bar-share">{pageDigits(`${row.percent}%`)}</span>
             </a>
             <span id={`${descriptionId}-${row.rating}`} hidden>{share}</span>
             </>
@@ -60,7 +60,7 @@ const descriptionId = `reviews-bar-${slug.replace(/[^a-zA-Z0-9_-]/g, "-")}`;
             <span class="product-reviews-bar is-empty">
               <span class="product-reviews-bar-label">{label}</span>
               <span class="product-reviews-bar-track" aria-hidden="true"><span style="width:0%"></span></span>
-              <span class="product-reviews-bar-share">0%</span>
+              <span class="product-reviews-bar-share">{pageDigits("0%")}</span>
             </span>
           )}
         </li>
