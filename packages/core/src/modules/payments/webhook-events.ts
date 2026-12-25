@@ -4,7 +4,7 @@
 // records the outcome, so an attempt whose lease ran out and was taken over
 // (by a provider redelivery or the payment drain) writes nothing late.
 // Every write of `status` is one of the moves below (apps/api
-// utils/webhook-idempotency.ts and the refund import).
+// utils/webhook-idempotency.ts, the refund import and staff settling one).
 import { and, eq, inArray, type SQL } from "drizzle-orm";
 import type { Database } from "@scalius/database/client";
 import { WEBHOOK_EVENT_STATUSES, webhookEvents } from "@scalius/database/schema";
@@ -34,6 +34,8 @@ export const WEBHOOK_EVENT_MACHINE = defineMachine({
     /** The refund import finishes an event staff were to reconcile, or defers it again. */
     reconcile: { from: ["manual_reconciliation"], to: "processed" },
     defer: { from: ["manual_reconciliation"], to: "manual_reconciliation" },
+    /** Staff checked an event the store could not apply with its provider (orders/admin/payment-issue-settled.ts). */
+    settle: { from: ["failed", "manual_reconciliation"], to: "processed" },
   },
 });
 

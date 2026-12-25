@@ -56,7 +56,7 @@ export function createEndsProvider(life = "one", closesPages = false) {
   const captures = new Map<string, { amountMinor: number; returnedMinor: number }>();
   const holds = new Map<string, { amountMinor: number; released: boolean }>();
   const refunds = new Map<string, { id: string; txn: string; amountMinor: number; state: "done" | "processing" | "refused" }>();
-  const next = { refund: "done" as RefundAnswer, void: "done" as VoidAnswer, asked: "done" as "done" | "lost" };
+  const next = { refund: "done" as RefundAnswer, void: "done" as VoidAnswer, asked: "done" as "done" | "lost", refundIdRepeats: false };
   const calls = { refunds: 0, voids: 0 };
   /** Payments no notice ever told of: the provider says so only when it is asked. */
   const silent = new Set<string>();
@@ -97,7 +97,8 @@ export function createEndsProvider(life = "one", closesPages = false) {
         on.answered();
         if (next.refund === "refused") throw new ProviderError("declined", "Refund refused");
         if (next.refund === "lost_undone") throw new ProviderError("retryable", "timed out", { uncertain: true });
-        refund = { id: `re_${life}_${refunds.size + 1}`, txn: input.secondaryRef!.replace(/^txn_/, ""), amountMinor: input.amountMinor, state: "processing" };
+        // A provider may answer every refund of a payment with the payment's own id.
+        refund = { id: next.refundIdRepeats ? input.secondaryRef! : `re_${life}_${refunds.size + 1}`, txn: input.secondaryRef!.replace(/^txn_/, ""), amountMinor: input.amountMinor, state: "processing" };
         refunds.set(input.idempotencyKey, refund);
         if (next.refund !== "processing") settle(refund, "done");
         if (next.refund === "lost_done") throw new ProviderError("retryable", "timed out", { uncertain: true });

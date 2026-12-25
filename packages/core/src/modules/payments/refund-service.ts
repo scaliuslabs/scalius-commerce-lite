@@ -33,7 +33,7 @@ import {
     type PaymentProvidersSource,
 } from "./gateways/registry";
 import { canOperateExistingPayments } from "./gateways/port";
-import { REFUND_ATTEMPT_MACHINE, REFUND_TAKEN_STATUS, nothingHandedOverCondition, refundAttemptMove, refundRecordMove } from "../order-kernel";
+import { REFUND_ATTEMPT_MACHINE, REFUND_TAKEN_STATUS, nothingHandedOverCondition, ownRefundId, refundAttemptMove, refundRecordMove } from "../order-kernel";
 import { presentedSettlement } from "@scalius/shared/money-chain";
 import { providerErrorOf } from "@scalius/shared/plugins/providers/kinds";
 import { applyInventoryForStatusChangeWithImpact, isOrderInventoryConflictError, prepareInventoryForStatusChange, prepareRefundedRestStock, type OpenOrderStock } from "../inventory";
@@ -1547,7 +1547,7 @@ async function markRefundAllocationAccepted(
             refundAttemptHeldCondition(attemptId, refundGroupId, ["processing"]),
         )),
         db.update(refundAttempts).set({
-            providerRefundId: allocation.refundId ?? null,
+            providerRefundId: ownRefundId(allocation.refundId),
             providerStatus: acceptedProviderStatus(allocation),
             responsePayload: isManualSettlement
                 ? JSON.stringify({ settlementMode: "manual_external" })
@@ -2526,7 +2526,7 @@ export async function processRefund(
                 if (!accepted) {
                     // Its reference is kept at once: a run that takes it over (its lease ran out) probes this refund.
                     await db.update(refundAttempts).set({
-                        providerRefundId: taken.refundId ?? null,
+                        providerRefundId: ownRefundId(taken.refundId),
                         providerStatus: taken.providerStatus,
                         updatedAt: sql`unixepoch()`,
                     }).where(heldByRequest(getRefundAttemptId(allocation), refundGroupId, ["processing"]));

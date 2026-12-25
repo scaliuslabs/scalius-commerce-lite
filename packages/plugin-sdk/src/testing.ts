@@ -269,6 +269,9 @@ const scalar = (value: unknown): Scalar => (value === undefined ? null : isCusto
 const fieldsOf = (entry: string | readonly string[]) => (typeof entry === "string" ? [entry] : [...entry]);
 const copy = <T>(value: T): T => (value === undefined ? value : structuredClone(value));
 
+type RefundQuestion = { idempotencyKey: string; providerRef?: string; secondaryRef?: string | null };
+type RefundAnswer = { refundId?: string; providerRefundId?: string };
+
 export function createPluginTestHarness(module: unknown, options: PluginTestHarnessOptions = {}) {
   const definition = (module as { default?: { manifest?: unknown } })?.default ?? (module as { manifest?: unknown });
   const parsed = parsePluginManifest(definition?.manifest);
@@ -290,6 +293,19 @@ export function createPluginTestHarness(module: unknown, options: PluginTestHarn
     const money = manifest.objects[name]!.fields.some((field) => field.key === key && field.type === "money");
     return [key, (money && isCustomFieldMoney(value) ? value.amountMinor : value) as Scalar];
   }));
+  /** Every refund id a payment provider gave, and the refund (its idempotency key) it named. */
+  const refundIds = new Map<string, string>();
+  /** A refund's own id tells it from every other: one that names the payment or another refund tells nothing. */
+  const repeatedRefundId = (providerId: string, operation: string, asked: RefundQuestion, answer: RefundAnswer): { path: string; message: string } | null => {
+    const path = operation === "refund" ? "refundId" : "providerRefundId";
+    const id = operation === "refund" ? answer.refundId : operation === "refundStatus" ? answer.providerRefundId : undefined;
+    if (!id) return null;
+    if (id === asked.providerRef || id === asked.secondaryRef) return { path, message: `"${id}" is the payment's own reference; answer the refund's id, or leave it out` };
+    const key = JSON.stringify([providerId, id]);
+    if ((refundIds.get(key) ?? asked.idempotencyKey) !== asked.idempotencyKey) return { path, message: `"${id}" already names another refund; answer each refund's own id, or leave it out` };
+    refundIds.set(key, asked.idempotencyKey);
+    return null;
+  };
   const kv = new Map<string, unknown>();
   // Revisions, as the platform keeps them: every write advances one.
   const revisions = new Map<string, number>();
@@ -1163,7 +1179,8 @@ export function createPluginTestHarness(module: unknown, options: PluginTestHarn
     /**
      * Runs one provider operation the way the platform does: the input must
      * match the port (a mismatch throws, as it would be a platform bug), the
-     * answer is validated (an invalid one fails as `provider_invalid_response`)
+     * answer is validated (an invalid one fails as `provider_invalid_response`,
+     * and so does a refund id that names the payment or an earlier refund)
      * and the store's messaging is refused. A `ProviderError` the operation
      * raises comes back as `error.category` / `error.uncertain`.
      */
@@ -1181,15 +1198,17 @@ export function createPluginTestHarness(module: unknown, options: PluginTestHarn
       );
       if (!result.ok) return result;
       const answer = schemas.output.safeParse(result.value);
-      if (answer.success) return { ...result, value: answer.data };
-      const issue = answer.error.issues[0];
+      const issue = answer.success
+        ? declaration.kind === "payment" ? repeatedRefundId(providerId, operation, checked.data as RefundQuestion, answer.data as RefundAnswer) : null
+        : { path: answer.error.issues[0]?.path.join("."), message: answer.error.issues[0]?.message };
+      if (answer.success && !issue) return { ...result, value: answer.data };
       return {
         ...result,
         ok: false,
         value: null,
         error: {
           code: "provider_invalid_response",
-          message: `Invalid ${operation} answer at ${issue?.path.join(".") || "(root)"}: ${issue?.message ?? "invalid"}.`,
+          message: `Invalid ${operation} answer at ${issue?.path || "(root)"}: ${issue?.message ?? "invalid"}.`,
           category: "retryable",
           uncertain: true,
         },
