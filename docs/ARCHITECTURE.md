@@ -141,7 +141,7 @@ Other code reaches a domain only through these entries: `../<domain>` or `../<do
 ### How the boundaries are enforced
 
 1. **Exports map.** `packages/core/package.json` exports `./modules/<domain>`, `./modules/<domain>/browser` where it exists, and the shared areas. `apps/api` and `apps/admin-v2` resolve `@scalius/core` through this map with no `tsconfig` alias, so `@scalius/core/modules/<domain>/<file>` fails to compile and to resolve in tests.
-2. **Source policies** (`scripts/check-source-policies.mjs`; run by the API build and the test suite). They forbid deep `@scalius/core/modules` paths, dashboard imports of non-browser entries, mutable module variables, and `drizzle-orm/d1` or `D1Database` in core.
+2. **Source policies** (`scripts/check-source-policies.mjs`; run by `pnpm lint`, the API build and the test suite). They forbid deep `@scalius/core/modules` paths, dashboard imports of non-browser entries, mutable module variables, and `drizzle-orm/d1` or `D1Database` in core.
 3. **Core boundaries** (`scripts/core-boundaries.mjs`, run by the source policies):
    - the exports map matches the domain directories;
    - every import of a domain from another domain or a shared area resolves to that domain's `index.ts` or `browser.ts`;

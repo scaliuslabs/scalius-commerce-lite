@@ -4,18 +4,18 @@
  * view (`cartLineView`) words them once for the cart page and the drawer.
  */
 import { checkoutText } from "@/lib/checkout-text";
-import { formatMoney, getCurrencyCode, getDecimalPlaces } from "@/lib/currency";
+import { formatMoney, getDecimalPlaces } from "@/lib/currency";
 
 import { fromMinor } from "@scalius/shared/money";
 import { presentLineEntry, type LineEntryWords } from "@scalius/shared/line-entry-words";
 import type { CartLineProperty } from "@/store/cart";
 import { pagePath } from "@/lib/presence-url";
 
-/** "+৳200" for a surcharge in minor units of the page currency. */
+/** "+৳200" for a surcharge in minor units. */
 function formatPropertySurcharge(
   priceMinor: number,
   surchargeText: string,
-  currencyCode: string = getCurrencyCode(),
+  currencyCode: string,
 ): string {
   const price = formatMoney(fromMinor(priceMinor, getDecimalPlaces(currencyCode)), { code: currencyCode });
   return checkoutText(surchargeText || "+{price}", { price });
@@ -30,7 +30,7 @@ export function cartLinePropertyText(
   property: Pick<CartLineProperty, "label" | "displayValue" | "priceMinor"> & { key?: string; value?: string; type?: string },
   surchargeText: string,
   words: LineEntryWords,
-  currencyCode?: string,
+  currencyCode: string,
 ): string {
   const shown = presentLineEntry({ ...property, key: property.key ?? "" }, words);
   const base = `${shown.label}: ${shown.displayValue}`;

@@ -32,6 +32,8 @@ function itemNames(offer: CheckoutDiscountOffer | undefined): string {
 export function describeRejectedCode(
   rejection: CheckoutRejectedCode,
   copy: CheckoutLanguageData,
+  /** The currency its amounts came in (the quote's or the check's). */
+  currencyCode: string | undefined,
 ): string {
   const text = (template: string, values: Record<string, string | number>) =>
     checkoutText(template, values);
@@ -44,7 +46,7 @@ export function describeRejectedCode(
       return text(copy.discountNeedsPhoneText, { code });
     case "minimum_subtotal":
       return rejection.shortfallAmount !== undefined
-        ? text(copy.discountMinimumSubtotalText, { code, amount: formatMoney(rejection.shortfallAmount) })
+        ? text(copy.discountMinimumSubtotalText, { code, amount: formatMoney(rejection.shortfallAmount, { code: currencyCode }) })
         : rejection.message;
     case "minimum_quantity":
       return rejection.shortfallQuantity !== undefined
@@ -61,7 +63,7 @@ export function describeRejectedCode(
     case "buy_items":
       if (!offer || !item) return rejection.message;
       return offer.shortfallAmount !== null
-        ? text(copy.discountSpendMoreText, { code, item, amount: formatMoney(offer.shortfallAmount) })
+        ? text(copy.discountSpendMoreText, { code, item, amount: formatMoney(offer.shortfallAmount, { code: currencyCode }) })
         : text(copy.discountBuyMoreText, { code, item, count: offer.quantity });
     case "not_combinable":
       return rejection.conflictsWith
@@ -175,7 +177,7 @@ export function renderDiscountPanel(
     if (line.amount <= 0) return [];
     const row = element("div", "flex justify-between gap-3 text-sm text-primary");
     row.dataset.discountLine = discountLineKey(line, position);
-    row.append(element("span", "min-w-0", formatDiscountLineLabel(copy.discountText, line)), element("span", "shrink-0 font-medium tabular-nums", `-${formatMoney(line.amount)}`));
+    row.append(element("span", "min-w-0", formatDiscountLineLabel(copy.discountText, line)), element("span", "shrink-0 font-medium tabular-nums", `-${formatMoney(line.amount, { code: facts?.currencyCode })}`));
     return [row];
   }));
 
@@ -205,7 +207,7 @@ export function renderDiscountPanel(
         : [];
     }
     const item = element("li", "basis-full text-sm text-muted-foreground");
-    item.append(element("p", "", `${code}: ${describeRejectedCode(rejection, copy)}`));
+    item.append(element("p", "", `${code}: ${describeRejectedCode(rejection, copy, facts?.currencyCode)}`));
     if (rejection.reason === "needs_phone") {
       const button = element("button", `${ACTION_CLASS} mt-1`, copy.customerPhoneLabel);
       button.type = "button";
