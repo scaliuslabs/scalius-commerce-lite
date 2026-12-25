@@ -95,6 +95,8 @@ jobs:
         run: pnpm check:env
 
       - name: Dead code
+        # The public copy has no tests, so what only a test uses would read as unused there.
+        if: ${{ github.event.repository.private }}
         run: pnpm check:dead-code
 
       - name: Migration metadata guard
