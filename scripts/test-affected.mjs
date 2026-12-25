@@ -27,6 +27,7 @@
  *   while the file stands the test reads what it read (CI builds first, which
  *   rewrites it);
  * - a module of its project's global setup changed;
+ * - it failed when it was recorded;
  * - a `package.json` field that steers resolution (name, type, exports, imports,
  *   main, module, browser) or a tsconfig changed in a directory above a path it
  *   loaded: Vite resolves and transforms in the main process, which no record sees;
@@ -56,11 +57,10 @@ import { RECORD_DIR } from "./test-read-recorder.mjs";
 const root = resolve(import.meta.dirname, "..");
 
 /** Changes that invalidate every record: the runner and its config (with what the config imports). */
-export const RUN_EVERYTHING = [/^vitest\.config\.ts$/, /^scripts\/test-(passes|runner)\.mjs$/];
+export const RUN_EVERYTHING = [/^vitest\.config\.ts$/, /^scripts\/test-(passes|reuse|runner)\.mjs$/];
 
 /** The `package.json` fields that decide how Vite and Node resolve a package's modules. */
 const RESOLUTION_FIELDS = ["name", "type", "exports", "imports", "main", "module", "browser"];
-/** The Vitest dependency record version this reader understands (vitest/dist DependenciesCache). */
 /** Vitest's dependency-record formats this reader understands (5.0 wrote 1, 5.1 writes 2). */
 const RECORDS_VERSIONS = new Set([1, 2]);
 const TEST_FILE = /\.test\.(?:c|m)?[jt]sx?$/;
@@ -118,11 +118,11 @@ export function loadRecords(sources) {
       throw new Error(`Vitest dependency records are version ${version}; scripts/test-affected.mjs reads versions ${[...RECORDS_VERSIONS].join(" and ")}. Update the reader for this Vitest.`);
     }
     // Version 1: a file maps to its module indices, the project's setup to `globalSetup`.
-    // Version 2: a file maps to `{ at, deps }`, the project's config and setup to `config.deps`.
+    // Version 2: a file maps to `{ at, deps }`, as do the project's `config` and its `globalSetup`.
     const indicesOf = (entry) => (Array.isArray(entry) ? entry : entry?.deps ?? []);
     for (const [name, project] of Object.entries(projects ?? {})) {
       const modules = project.modules ?? [];
-      const setup = version === 1 ? project.globalSetup ?? [] : indicesOf(project.config);
+      const setup = [...(version === 1 ? [] : indicesOf(project.config)), ...indicesOf(project.globalSetup)];
       if (!globalSetup.has(name)) globalSetup.set(name, setup.map((index) => modules[index]));
       for (const [file, entry] of Object.entries(project.files ?? {})) {
         if (files.has(file)) continue;
@@ -132,6 +132,35 @@ export function loadRecords(sources) {
     }
   }
   return { files, globalSetup, projectOf };
+}
+
+/** `loadRecords`' inverse for the test files each `[records, files]` source answers for, as one dependency file. */
+export function dumpRecords(sources) {
+  const projects = {};
+  const indices = new Map();
+  const project = (name) => {
+    if (!projects[name]) {
+      projects[name] = { modules: [], globalSetup: [], files: {} };
+      indices.set(name, new Map());
+    }
+    return projects[name];
+  };
+  const intern = (name, entries) => entries.map((entry) => {
+    const known = indices.get(name);
+    if (!known.has(entry)) known.set(entry, project(name).modules.push(entry) - 1);
+    return known.get(entry);
+  });
+  for (const [records, files] of sources) {
+    for (const file of files) {
+      const entries = records.files.get(file);
+      if (!entries) continue;
+      const name = records.projectOf.get(file);
+      const target = project(name);
+      target.files[file] = intern(name, entries);
+      target.globalSetup = [...new Set([...target.globalSetup, ...intern(name, records.globalSetup.get(name) ?? [])])];
+    }
+  }
+  return { version: 1, projects };
 }
 
 /** The base directories (repository-relative) of every `import.meta.glob` in a module source. */
@@ -188,6 +217,7 @@ export function reaches(entries, change, context, time = 0) {
       if (kind === "pkg" && change.packages.has(value)) return `${value} changed`;
       if (kind === "list" && change.listed.has(value)) return `a file was added or deleted under ${value || "the repository"}`;
       if (kind === "tree" && change.touched.has(value)) return `a change under ${value || "the repository"}`;
+      if (kind === "failed") return "it failed when it last ran";
       if (kind === "env" && change.envs.has(value)) return `the ${value} environment changed`;
       continue;
     }
@@ -375,6 +405,21 @@ function recordCheckouts() {
   return [...new Set([root, ...(main ? [main] : [])])];
 }
 
+/** The records this checkout's own runs wrote. */
+export function checkoutRecords(checkout = root) {
+  return loadRecords(recordPaths(checkout));
+}
+
+/** `selectTests` for this checkout's working tree. */
+export function checkoutSelection(records, testFiles, { changesSince = gitChangesSince, replay = false } = {}) {
+  return selectTests({ records, testFiles, changesSince, context: checkoutContext(records, { replay }) });
+}
+
+/** Every test file of the checkout, tracked or not. */
+export function checkoutTestFiles() {
+  return (git(["ls-files", "--cached", "--others", "--exclude-standard"]) ?? "").split("\n").filter((file) => TEST_FILE.test(file) && existsSync(join(root, file)));
+}
+
 /**
  * This checkout's test-read records (the main checkout's as a fallback): `files` maps a test
  * file to its entries, and `staleness(testFiles)` says, for each of those files whose record
@@ -421,14 +466,13 @@ async function main() {
   if (commitIndex >= 0 && !replay) throw new Error("--commit needs a ref.");
   const changesSince = replay ? () => gitChangesSince(`${replay}^`, [], replay) : gitChangesSince;
 
-  const testFiles = (git(["ls-files", "--cached", "--others", "--exclude-standard"]) ?? "").split("\n").filter((file) => TEST_FILE.test(file) && existsSync(join(root, file)));
+  const testFiles = checkoutTestFiles();
   const sources = recordCheckouts().flatMap(recordPaths);
   const runner = [join(root, "scripts/test-runner.mjs")];
   let selection;
   if (sources.length === 0) selection = { all: true, reason: "no test has run in this checkout yet (`pnpm test` records what each test reads)" };
   else {
-    const records = loadRecords(sources);
-    selection = selectTests({ records, testFiles, changesSince, context: checkoutContext(records, { replay: Boolean(replay) }) });
+    selection = checkoutSelection(loadRecords(sources), testFiles, { changesSince, replay: Boolean(replay) });
   }
 
   if (selection.all) {

@@ -31,7 +31,7 @@ export interface ThemeAppsProblem {
 }
 
 /** The API's refusal code for a publish that draws with apps that are not ready. */
-export const THEME_APPS_UNAVAILABLE = "theme_apps_unavailable";
+const THEME_APPS_UNAVAILABLE = "theme_apps_unavailable";
 
 const KINDS = new Set(["section", "section_skin", "skin", "product_block"]);
 const PAGES = new Set(["home", "landing", "template", "theme"]);

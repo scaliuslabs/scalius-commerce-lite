@@ -15,7 +15,7 @@ import { getCheckoutLanguagePreset } from "@scalius/shared/checkout-language";
 import { accountCopy } from "@/lib/account-copy";
 import { formatCount, pageLanguage } from "@/lib/store-time-zone";
 
-export type ProfileIntent = "details" | "address" | "remove-address" | "default-address" | "default-billing-address";
+type ProfileIntent = "details" | "address" | "remove-address" | "default-address" | "default-billing-address";
 /** `phone`: the phone change flow (the browser's) finished. */
 export type ProfileSavedFlag = "details" | "phone" | "address" | "removed" | "default" | "billing";
 

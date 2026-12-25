@@ -1,8 +1,7 @@
 // The listing template (category, search, collection and brand pages share
 // it): what the resolved theme's listing block, and a listing's own
 // `listing_template`, mean for one listing, as data the catalog components
-// render. Measured anatomy: the fidelity AUDIT.md
-// section 0 (listing density, facet column compactness).
+// render.
 //
 // The adapters below read the catalogue data: the category tree (`children`
 // on a category, and the category-tree facet) fills sub-category pills and
@@ -31,12 +30,10 @@ import { catalogSwatchPaint, type FacetDisplayValue } from "./catalog-swatch";
 import { catalogCopy, type CatalogCopy } from "./catalog-copy";
 import { pageLanguage } from "./store-time-zone";
 
-export { catalogSwatchPaint };
-
 type ResolvedListing = ResolvedStorefrontTheme["blocks"]["listing"];
 type ThemeGrid = ResolvedStorefrontTheme["layout"]["grid"];
 
-export type CatalogListingLayout = keyof typeof STOREFRONT_LISTING_VARIANTS;
+type CatalogListingLayout = keyof typeof STOREFRONT_LISTING_VARIANTS;
 
 /** Where the facets live on computers, with the style's measured numbers. */
 export interface CatalogFilterPresentation {
@@ -442,7 +439,7 @@ export interface CatalogShelf<Item> {
 }
 
 /** A shelf needs two products; a lone product joins the last shelf. */
-export const CATALOG_SHELF_MIN_ITEMS = 2;
+const CATALOG_SHELF_MIN_ITEMS = 2;
 
 /**
  * Shelves from the listing's groups (a category's sub-categories once the

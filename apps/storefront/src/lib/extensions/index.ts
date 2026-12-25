@@ -8,24 +8,7 @@ import type { StorefrontSkinRef, StorefrontThemeSkinUnit } from "@scalius/shared
 import { resolvePluginSettingBindings } from "@scalius/shared/storefront-theme/bindings";
 import { parsePluginSurfaceKey } from "@scalius/shared/plugins/storefront";
 import type { PluginSettingsSchema } from "@scalius/shared/plugins/settings-schema";
-import {
-  readStorefrontExtensions,
-  resolveStorefrontSettings,
-  STOREFRONT_PRODUCT_SLOTS,
-  storefrontComponentProductSlot,
-  storefrontEmbedRule,
-  storefrontExtensionBase,
-  STOREFRONT_STYLESHEET_FILE,
-  type StorefrontComponentSlot,
-  type StorefrontEmbedKind,
-  type StorefrontExtension,
-  type StorefrontImage,
-  type StorefrontRenderContext,
-  type StorefrontResolvedSettings,
-  type StorefrontSkinJob,
-  type StorefrontSkinTarget,
-  type StorefrontRenderJob,
-} from "@scalius/shared/plugins/storefront-components";
+import { readStorefrontExtensions, resolveStorefrontSettings, STOREFRONT_PRODUCT_SLOTS, storefrontComponentProductSlot, storefrontEmbedRule, storefrontExtensionBase, type StorefrontComponentSlot, type StorefrontEmbedKind, type StorefrontExtension, type StorefrontImage, type StorefrontRenderContext, type StorefrontResolvedSettings, type StorefrontSkinJob, type StorefrontSkinTarget, type StorefrontRenderJob } from "@scalius/shared/plugins/storefront-components";
 import { splitStorefrontEmbeds, type StorefrontMarkupPart } from "@scalius/shared/plugins/storefront-embeds";
 import { getLayoutData } from "@/lib/api/storefront";
 import { getRuntime, getRuntimePresence, getRuntimePrivateImageOrigins, getRuntimeStorefrontUrl, getWorkerEnv } from "@/lib/api/runtime";
@@ -48,8 +31,6 @@ import { storeLogo, storefrontImageOf } from "./data";
 import type { ExtensionRuntime } from "./loaders";
 import { bindPurchaseControls, type PurchasePage } from "./purchase-controls";
 import type { StorefrontProductPage } from "@scalius/shared/plugins/storefront-protocol";
-
-export { ExtensionHost } from "./host";
 
 interface RequestExtensions {
   list: readonly StorefrontExtension[];
@@ -252,7 +233,7 @@ export async function buyerPageChrome(locals: object, url: URL, ask: BuyerChrome
  * of the theme document: a template ships those, so they would be the theme's
  * own URLs dressed as the merchant's.
  */
-export function handedLinks(projection: unknown): Set<string> {
+function handedLinks(projection: unknown): Set<string> {
   const out = new Set<string>();
   const data = (projection ?? {}) as {
     routes?: Record<string, unknown>;
@@ -303,7 +284,10 @@ async function buyerChromeSheet(extension: StorefrontExtension, store: string): 
   return value;
 }
 
-/** Forgets the checked sheets and rebuilt markup this isolate keeps (tests). */
+/**
+ * Forgets the checked sheets and rebuilt markup this isolate keeps.
+ * @public A test loads it by name through Vite, which the dead-code gate cannot see.
+ */
 export function clearBuyerChromeMemo(): void {
   checkedSheets.clear();
   inertMemo.clear();
@@ -331,7 +315,7 @@ const inertMemo = new Map<string, InertChrome | null>();
  * allowed origins. Null when it is over the rebuild's bound (`INERT_MARKUP_MAX_BYTES`). The
  * same markup is rebuilt once per isolate.
  */
-export function inertHtml(html: string, links: ReadonlySet<string> = new Set()): InertChrome | null {
+function inertHtml(html: string, links: ReadonlySet<string> = new Set()): InertChrome | null {
   const allowed = getRuntimePrivateImageOrigins() ?? [];
   const origin = getRuntimeStorefrontUrl();
   const key = `${origin} ${allowed.join(" ")}\u0000${[...links].sort().join("\u0001")}\u0000${html}`;

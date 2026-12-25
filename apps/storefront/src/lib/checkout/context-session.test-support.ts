@@ -24,9 +24,9 @@ export const CONTEXT_COOKIE = `scalius_checkout_context=${encodeURIComponent(for
 /** What the cookie a started context sets carries. */
 export const CONTEXT_COOKIE_VALUE = formatStorefrontContextCookie(CONTEXT_SESSION);
 
-export type ContextCallKind = "create" | "state" | "read" | "validate" | "quote" | "submit";
+type ContextCallKind = "create" | "state" | "read" | "validate" | "quote" | "submit";
 
-export interface ContextCall {
+interface ContextCall {
   kind: ContextCallKind;
   /** The path as the storefront gave `apiFetch` (no `/api/v1`). */
   path: string;

@@ -167,7 +167,7 @@ function measuresOf(row: Record<string, unknown>): SalesMeasures {
   };
 }
 
-export function addMeasures(left: SalesMeasures, right: SalesMeasures): SalesMeasures {
+function addMeasures(left: SalesMeasures, right: SalesMeasures): SalesMeasures {
   const orders = left.orders + right.orders;
   const grossSales = left.grossSales + right.grossSales;
   const discounts = left.discounts + right.discounts;
@@ -566,16 +566,19 @@ export function rollUpDays(
 /**
  * How the apps' methods in a breakdown are paid, as their orders recorded it
  * (`orders.payment_kind`, the provider's `paymentKind` at placement): one
- * statement, one index seek per app method, none when the period has none.
+ * statement, one index seek per app method (an archived order answers only
+ * when no other does), none when the period has none.
  */
 async function readRecordedPaymentKinds(ctx: AnalyticsContext, rows: readonly Record<string, unknown>[]): Promise<Map<string, string>> {
   const methods = [...new Set(rows.filter((row) => text(row.kind) === "payment").map((row) => text(row.k1)).filter(isQualifiedProviderId))];
   if (methods.length === 0) return new Map();
-  const found = await ctx.db.all<{ method: unknown; kind: unknown }>(sql`select m.value as method, (
+  const kindOf = (archived: SQL) => sql`(
       select o.payment_kind from orders o
-      where o.deleted_at is null and o.payment_method = m.value and o.payment_kind is not null
+      where o.deleted_at is null and o.archived_at ${archived} and o.payment_method = m.value and o.payment_kind is not null
       limit 1
-    ) as kind
+    )`;
+  const found = await ctx.db.all<{ method: unknown; kind: unknown }>(sql`select m.value as method,
+      coalesce(${kindOf(sql`is null`)}, ${kindOf(sql`is not null`)}) as kind
     from json_each(${JSON.stringify(methods)}) m`);
   return new Map(found.flatMap((row) => typeof row.kind === "string" ? [[text(row.method), row.kind] as const] : []));
 }

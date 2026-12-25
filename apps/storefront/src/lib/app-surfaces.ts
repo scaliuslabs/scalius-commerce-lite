@@ -4,6 +4,7 @@ import { PLUGIN_KEY_PATTERN } from "@scalius/shared/plugins/manifest-patterns";
 import { OBJECT_FIELD_KEY_PATTERN, OBJECT_FIELD_TYPES, OBJECT_FIELDS_MAX, OBJECT_HANDLE_PATTERN, OBJECT_RECORD_MAX_BYTES, OBJECT_SECTION_RECORDS_MAX, parseObjectTypeHandle } from "@scalius/shared/plugins/objects";
 import { HOME_MAX_OBJECT_TYPES } from "@scalius/shared/storefront-theme/home-data";
 import type { PluginHead } from "@scalius/shared/plugins/storefront";
+import { isRecord } from "@/lib/is-record";
 
 type ComponentObjects = NonNullable<Extract<StorefrontRenderJob, { kind: "section" }>["objects"]>;
 
@@ -81,10 +82,6 @@ function readComponentObjects(value: unknown): ComponentObjects | null {
 
 /** Theme section ids. */
 const SURFACE_ID = /^[a-z0-9][a-z0-9_-]{0,39}$/;
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
 
 /** The homepage's app sections (`sections.apps`) by section id; ones that are not component data are left out. */
 export function readHomepageAppSurfaces(value: unknown): Map<string, HomepageAppSurface> {

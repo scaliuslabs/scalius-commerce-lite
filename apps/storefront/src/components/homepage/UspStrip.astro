@@ -12,7 +12,6 @@ import Container from "@/components/ui/Container.astro";
 import type { StorefrontSectionOf } from "@scalius/shared/storefront-theme";
 import type { DeliveryFact } from "@/lib/delivery-facts";
 import { HOME_USP_MIN_FACTS } from "@/lib/homepage-sections";
-import { getStorefrontPrefetchAttribute } from "@/lib/prefetch-policy";
 import { currentRequestTheme } from "@/lib/storefront-theme-context";
 import { storefrontCopy } from "@/lib/storefront-copy";
 
@@ -59,7 +58,7 @@ const items: Array<{ title: string; detail: string; icon: LucideIconName; href?:
           return (
             <li>
               {item.href ? (
-                <a href={item.href} data-astro-prefetch={getStorefrontPrefetchAttribute(item.href, Astro.url)} class="usp-item usp-link">{content}</a>
+                <a href={item.href} class="usp-item usp-link">{content}</a>
               ) : (
                 <div class="usp-item">{content}</div>
               )}

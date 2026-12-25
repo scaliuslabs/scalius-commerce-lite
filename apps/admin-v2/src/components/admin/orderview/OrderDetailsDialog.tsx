@@ -138,7 +138,7 @@ export function OrderDetailsDialog({ order, open, onOpenChange }: {
           <DialogDescription>{t("details.help")}</DialogDescription>
         </DialogHeader>
         <Form {...form}>
-          <form id="order-details-form" method="post" className="space-y-4" onSubmit={submit} noValidate>
+          <form id="order-details-form" method="post" className="space-y-4" onSubmit={(event) => void submit(event)} noValidate>
             {mutation.isError && !problems && !billingProblems ? <Alert variant="destructive"><AlertDescription>{orderErrorMessage(mutation.error)}</AlertDescription></Alert> : null}
             <FormField
               control={form.control}

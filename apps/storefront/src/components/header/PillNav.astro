@@ -5,7 +5,6 @@
 // the markup, so nothing moves when it renders. Children are reached from
 // their parent's page; an item without a link contributes its children.
 import type { NavigationItem } from "@/lib/api";
-import { getStorefrontPrefetchAttribute } from "@/lib/prefetch-policy";
 import { currentRequestTheme } from "@/lib/storefront-theme-context";
 import { storefrontCopy } from "@/lib/storefront-copy";
 import {
@@ -37,7 +36,6 @@ const pills = navigation
               href={item.href}
               class="pill-nav-link"
               aria-current={ariaCurrent(navigationCurrent(item, Astro.url))}
-              data-astro-prefetch={getStorefrontPrefetchAttribute(item.href, Astro.url)}
               {...navigationLinkAttributes(item)}
             >
               <span>{item.title}</span>

@@ -2,7 +2,7 @@
 // Runtime dashboard performance smoke against a LOCAL stack (never production).
 //
 // Drives headless Chrome over CDP (no Playwright), signs in with the repo's
-// local dev-admin smoke account, and measures what a merchant feels:
+// local test admin (scripts/dev-admin.mjs), and measures what a merchant feels:
 //   - first load of /admin: first contentful paint, page ready (title + data,
 //     no skeletons) and an interactive estimate (ready, then no long task);
 //   - route transitions by real mouse clicks (hover, then press, as a person
@@ -21,7 +21,9 @@ import { spawn } from "node:child_process";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { getAdminBrowserSmokeConfig, resolveBrowserExecutable } from "./dev-admin-browser-smoke.mjs";
+import { fileURLToPath } from "node:url";
+import { readAdminCredentials } from "./admin-quality/auth.mjs";
+import { chromeExecutable } from "./chrome-path.mjs";
 
 /** Runtime budgets (milliseconds) enforced by --check. */
 export const RUNTIME_BUDGETS = {
@@ -72,8 +74,7 @@ class Cdp {
 }
 
 async function launchChrome(port, profileDir) {
-  const executable = resolveBrowserExecutable(process.env.CHROME_BIN ?? null);
-  const child = spawn(executable, [
+  const child = spawn(chromeExecutable(), [
     `--remote-debugging-port=${port}`,
     `--user-data-dir=${profileDir}`,
     "--headless=new",
@@ -272,7 +273,7 @@ export async function runAdminPerfRuntime(options) {
 
     // Sign in through the dashboard origin (its proxy or the Worker) and hand
     // the session cookies to Chrome. Credentials are never printed.
-    const config = getAdminBrowserSmokeConfig([], process.env);
+    const config = readAdminCredentials(fileURLToPath(new URL("..", import.meta.url)));
     const signIn = await fetch(`${admin}/api/auth/sign-in/email`, {
       method: "POST",
       headers: { accept: "application/json", "content-type": "application/json", origin: admin },

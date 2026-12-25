@@ -29,7 +29,7 @@ export function recommendationTitle(reason: ProductRecommendationReason, languag
 }
 
 /** Most source ids a storefront surface sends (the API uses at most 20). */
-export const RECOMMENDATION_SOURCE_ID_LIMIT = 10;
+const RECOMMENDATION_SOURCE_ID_LIMIT = 10;
 
 /**
  * Sorted, de-duplicated source ids, so every surface showing the same items

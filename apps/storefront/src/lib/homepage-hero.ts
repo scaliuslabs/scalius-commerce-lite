@@ -14,12 +14,12 @@ import { capSizesDensity, coverSizes } from "@scalius/shared/responsive-sizes";
  * page container (up to 80rem) minus its gutters (16, 24 and 32px). Phones get the
  * phone banner below md (48rem), everything wider the desktop banner.
  */
-export const HERO_IMAGE_SIZES: Record<HeroSlideViewport, string> = {
+const HERO_IMAGE_SIZES: Record<HeroSlideViewport, string> = {
   mobile: "calc(100vw - 2rem)",
   desktop: "(min-width: 80rem) 76rem, (min-width: 64rem) calc(100vw - 4rem), calc(100vw - 3rem)",
 };
 
-export const HERO_VIEWPORT_MEDIA: Record<HeroSlideViewport, string> = {
+const HERO_VIEWPORT_MEDIA: Record<HeroSlideViewport, string> = {
   mobile: "(max-width: 767px)",
   desktop: "(min-width: 768px)",
 };

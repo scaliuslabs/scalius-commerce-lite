@@ -111,7 +111,7 @@ export function createApiUrl(path: string): string {
  * can set this header: on a request from the internet Cloudflare's edge sets
  * it, so the API trusts it there and nowhere a client could choose it.
  */
-export function withBuyerAddress(headers: Headers): Headers {
+function withBuyerAddress(headers: Headers): Headers {
   const address = getRuntime()?.CLIENT_ADDRESS;
   if (address && !headers.has("cf-connecting-ip")) headers.set("cf-connecting-ip", address);
   return headers;
@@ -758,12 +758,5 @@ export function getConfiguredSdkClient(): Client {
   const baseUrl = getSdkBaseUrl();
   return createClient(
     createConfig({ baseUrl, fetch: createStorefrontFetch(false) }),
-  );
-}
-
-export function getConfiguredSdkAuthClient(): Client {
-  const baseUrl = getSdkBaseUrl();
-  return createClient(
-    createConfig({ baseUrl, fetch: createStorefrontFetch(true) }),
   );
 }

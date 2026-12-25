@@ -31,7 +31,7 @@ export const STORE = {
   masterSecret: "free-plan-budget-master-secret-with-more-than-32-chars",
 } as const;
 
-export interface TestWorker {
+interface TestWorker {
   env: Env;
   ctx: ExecutionContext;
   fetch(request: Request): Promise<Response>;
@@ -73,7 +73,7 @@ export interface CreateFreePlanStoreOptions {
 }
 
 /** The email binding Cloudflare Email Service offers: accepts and counts a send. */
-export function emailBinding(sent: Array<unknown> = []) {
+function emailBinding(sent: Array<unknown> = []) {
   return { send: async (message: unknown) => { sent.push(message); return { messageId: `m_${sent.length}` }; } };
 }
 

@@ -10,7 +10,6 @@
 //   call and track-order links, in 36px on computers. Phones show the
 //   announcement alone (nothing without one) and reach the links in the menu
 //   drawer. Account lives in the header, so it is not repeated here.
-import { getStorefrontPrefetchAttribute } from "@/lib/prefetch-policy";
 import { telHref } from "@/lib/store-identity";
 import { currentRequestTheme } from "@/lib/storefront-theme-context";
 import { storefrontCopy } from "@/lib/storefront-copy";
@@ -33,7 +32,6 @@ const external = Boolean(link?.startsWith("https://"));
 const linkAttributes = link
   ? {
       href: link,
-      "data-astro-prefetch": getStorefrontPrefetchAttribute(link, Astro.url),
       target: external ? "_blank" : undefined,
       rel: external ? "noopener noreferrer" : undefined,
       "data-top-bar-link": "",
@@ -66,7 +64,7 @@ const linkAttributes = link
             </li>
           )}
           <li>
-            <a href="/track-order" data-astro-prefetch="false">{copy.topBar.trackOrder}</a>
+            <a href="/track-order">{copy.topBar.trackOrder}</a>
           </li>
         </ul>
       </div>

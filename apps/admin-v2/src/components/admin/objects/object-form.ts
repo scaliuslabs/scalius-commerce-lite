@@ -48,7 +48,7 @@ export interface TypeDraft {
 }
 
 let rowCounter = 0;
-export const nextRowId = () => `row-${++rowCounter}`;
+const nextRowId = () => `row-${++rowCounter}`;
 
 export function blankRow(): FieldRowDraft {
   return { rowId: nextRowId(), name: "", key: "", keyEdited: false, saved: false, indexed: false, type: "single_line_text", required: false, description: "" };

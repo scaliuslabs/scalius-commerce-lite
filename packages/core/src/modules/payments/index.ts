@@ -79,7 +79,7 @@ export type {
   PaymentMethodsConfig,
 } from "./gateway-settings";
 
-export { assertCodMove, codMoveStatement, recordCODCollection, recordCODFailure } from "./cod";
+export { assertCodMove, codMoveStatement, recordCODFailure } from "./cod";
 export { prepareCODCollection, isCODCollectionConflictError, type PreparedCODCollection } from "./cod";
 export { prepareOrderPayment, recordOrderPayment, type RecordedPaymentLine, type RecordOrderPaymentInput, type RecordOrderPaymentResult } from "./recorded-payment";
 

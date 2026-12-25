@@ -87,7 +87,7 @@ export function newConversationId(): string {
   return `cnv_${nanoid(20)}`;
 }
 
-export function newConversationMessageId(): string {
+function newConversationMessageId(): string {
   return `msg_${nanoid(20)}`;
 }
 
@@ -404,7 +404,7 @@ export async function readChannelContact(db: Database, conversationId: string) {
  * The outbound row a public reply in a chat-channel thread commits with its
  * line (`pending`): the reply notification sends it through the provider.
  */
-export function planChannelReply(db: Database, input: { conversationId: string; messageId: string; providerId: string }): Statement {
+function planChannelReply(db: Database, input: { conversationId: string; messageId: string; providerId: string }): Statement {
   const now = nowSeconds();
   return db.insert(conversationChannelMessages).values({
     messageId: input.messageId,

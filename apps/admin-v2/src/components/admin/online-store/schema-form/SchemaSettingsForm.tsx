@@ -74,7 +74,7 @@ export interface SettingWidgetProps {
   media: MediaPreviews;
 }
 
-export type SettingWidget = (props: SettingWidgetProps) => ReactNode;
+type SettingWidget = (props: SettingWidgetProps) => ReactNode;
 
 interface FormContext {
   idPrefix: string;

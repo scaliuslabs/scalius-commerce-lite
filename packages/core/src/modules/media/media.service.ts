@@ -11,6 +11,7 @@ import {
   isDatabaseError,
   type Database,
 } from "@scalius/database/client";
+import { filterEquals, inJsonArray } from "../../utils/in-json-array";
 import {
     abortMediaMultipartUpload,
     buildMediaObjectKey,
@@ -23,6 +24,7 @@ import {
     uploadMediaMultipartPart,
 } from "../../integrations/storage";
 import { mediaVariantWidths } from "@scalius/shared/media-variants";
+import { base64UrlToText, textToBase64Url } from "@scalius/shared/base64url";
 import {
     MEDIA_MULTIPART_PART_SIZE_BYTES,
     MEDIA_SIGNATURE_READ_BYTES,
@@ -79,20 +81,10 @@ type MediaListCursor = {
     scope: string;
 };
 
-function encodeCursor(value: object): string {
-    const bytes = new TextEncoder().encode(JSON.stringify(value));
-    let binary = "";
-    for (const byte of bytes) binary += String.fromCharCode(byte);
-    return btoa(binary).replace(/\+/gu, "-").replace(/\//gu, "_").replace(/=+$/gu, "");
-}
-
 function decodeCursor<T>(cursor: string): T {
     if (!cursor || cursor.length > 2_000) throw new ValidationError("Media cursor is invalid.");
     try {
-        const padded = cursor.replace(/-/gu, "+").replace(/_/gu, "/").padEnd(Math.ceil(cursor.length / 4) * 4, "=");
-        const binary = atob(padded);
-        const bytes = Uint8Array.from(binary, (character) => character.charCodeAt(0));
-        return JSON.parse(new TextDecoder().decode(bytes)) as T;
+        return JSON.parse(base64UrlToText(cursor)) as T;
     } catch {
         throw new ValidationError("Media cursor is invalid.");
     }
@@ -315,7 +307,7 @@ async function pageMediaFiles(db: Database, input: MediaListInput) {
     return {
         rows: [...stalled, ...pageRows],
         nextCursor: hasMore && last && rawValue !== null
-            ? encodeCursor({ sortBy, sortOrder, value: rawValue, id: last.id, scope })
+            ? textToBase64Url(JSON.stringify({ sortBy, sortOrder, value: rawValue, id: last.id, scope }))
             : null,
     };
 }
@@ -995,7 +987,8 @@ export async function moveMediaFiles(
         version: sql`${media.version} + 1`,
         updatedAt: sql`(unixepoch())`,
     }).where(and(
-        eq(media.status, "ready"),
+        filterEquals(media.status, "ready"),
+        inJsonArray(media.id, items.map(({ id }) => id)),
         sql`EXISTS (
             SELECT 1 FROM json_each(${claims}) AS claim
             WHERE json_extract(claim.value, '$.id') = ${media.id}
@@ -1003,11 +996,11 @@ export async function moveMediaFiles(
         )`,
         sql`(
             SELECT count(*)
-            FROM ${media} AS current_media
-            JOIN json_each(${claims}) AS claim
-              ON current_media.id = json_extract(claim.value, '$.id')
-             AND current_media.version = CAST(json_extract(claim.value, '$.expectedVersion') AS INTEGER)
-             AND current_media.status = 'ready'
+            FROM json_each(${claims}) AS claim
+            CROSS JOIN ${media} AS current_media
+            WHERE current_media.id = json_extract(claim.value, '$.id')
+              AND current_media.version = CAST(json_extract(claim.value, '$.expectedVersion') AS INTEGER)
+              AND current_media.status = 'ready'
         ) = ${items.length}`,
     ))
         .returning({ id: media.id });
@@ -1042,7 +1035,7 @@ export async function listMediaFolders(db: Database, input: { cursor?: string; l
         pagination: {
             limit,
             hasMore,
-            nextCursor: hasMore && last ? encodeCursor({ name: last.name, id: last.id }) : null,
+            nextCursor: hasMore && last ? textToBase64Url(JSON.stringify({ name: last.name, id: last.id })) : null,
         },
     };
 }

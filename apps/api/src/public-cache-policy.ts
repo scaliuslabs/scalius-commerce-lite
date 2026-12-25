@@ -6,7 +6,7 @@ export interface PublicApiCachePolicy {
 }
 
 /** Internal query parameter carrying the Worker version into the key. */
-export const CACHE_VERSION_QUERY_PARAM = "__cv";
+const CACHE_VERSION_QUERY_PARAM = "__cv";
 
 function hasPrivateRequestSignals(request: Request): boolean {
   return (

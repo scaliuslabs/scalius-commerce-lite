@@ -12,7 +12,7 @@ import {
 } from "../products";
 import { deps, withLookupScope } from "../../cache-deps";
 
-export { brandScope, categoryScope, deps, withLookupScope };
+export { categoryScope, deps, withLookupScope };
 
 /**
  * A product without a gallery depends on no media row: a file joins it only
@@ -39,7 +39,7 @@ export function declareNoProductRow(): void {
 }
 
 /** One card: its product and the media rows its images come from. */
-export function declareProductCard(productId: string, gallery: readonly ProductMediaProjection[] | undefined): void {
+function declareProductCard(productId: string, gallery: readonly ProductMediaProjection[] | undefined): void {
     if (!deps.active()) return;
     deps.product(productId);
     if (gallery && gallery.length > 0) deps.mediaItems(productCardImageMediaIds(gallery));

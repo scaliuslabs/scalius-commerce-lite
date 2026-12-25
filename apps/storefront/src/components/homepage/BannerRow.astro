@@ -11,7 +11,6 @@ import type { HomepageMediaAsset } from "@/lib/api/storefront";
 import { bannerRowLayout } from "@/lib/homepage-sections";
 import { mediaImageSrcSet, mediaImageUrl } from "@/lib/media-url";
 import { coverSizes } from "@scalius/shared/responsive-sizes";
-import { getStorefrontPrefetchAttribute } from "@/lib/prefetch-policy";
 import { currentRequestTheme } from "@/lib/storefront-theme-context";
 import { storefrontCopy } from "@/lib/storefront-copy";
 import Container from "@/components/ui/Container.astro";
@@ -80,7 +79,6 @@ const columns = {
         return (
           <Frame
             href={cta?.href}
-            data-astro-prefetch={cta ? getStorefrontPrefetchAttribute(cta.href, Astro.url) : undefined}
             target={external ? "_blank" : undefined}
             rel={external ? "noopener noreferrer" : undefined}
             class:list={[

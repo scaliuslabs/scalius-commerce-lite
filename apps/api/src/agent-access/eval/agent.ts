@@ -5,7 +5,7 @@
 
 import type { McpEvalSession, ToolResult } from "./session";
 
-export class TaskStepError extends Error {
+class TaskStepError extends Error {
   constructor(readonly step: string, readonly detail: unknown) {
     super(`${step}: ${JSON.stringify(detail).slice(0, 700)}`);
   }

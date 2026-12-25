@@ -14,7 +14,7 @@ const BASE32_ALPHABET = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
 
 export const TWO_FACTOR_METHOD_CHALLENGE_TTL_MS = 10 * 60 * 1000;
 export const TWO_FACTOR_METHOD_CHALLENGE_PREFIX = "tfmc_";
-export const TWO_FACTOR_METHOD_CHALLENGE_PURPOSE = "admin:2fa-method";
+const TWO_FACTOR_METHOD_CHALLENGE_PURPOSE = "admin:2fa-method";
 
 export interface PendingTotpMethodChallenge {
   version: 1;

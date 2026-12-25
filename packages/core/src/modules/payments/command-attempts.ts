@@ -76,15 +76,14 @@ export function commandAttemptKeyCondition(): SQL {
 /**
  * The statement, for the kernel's own batch, that closes the `pending`
  * commands a landed payment settles (named by its provider reference, or by
- * the correlation id for one answered without a reference), only if
- * `landed` holds in that batch: the payment and its commands move together,
- * at no extra round trip. The row keeps its stored `pending` outcome; a
+ * the correlation id for one answered without a reference): the payment and
+ * its commands move together, at no extra round trip. The row keeps its stored `pending` outcome; a
  * replay reads what it became from the ledger (`refreshFromLedger`).
  * `uncertain` rows are left to the readers (they carry no outcome yet).
  */
 export function buildSettlePendingCommands(
   db: Database,
-  input: { orderId: string; provider: string; providerRef: string; correlationId?: string | null; chargesOnly?: boolean; landed: SQL },
+  input: { orderId: string; provider: string; providerRef: string; correlationId?: string | null; chargesOnly?: boolean },
 ) {
   const attempts = paymentSessionAttempts;
   return db.update(attempts).set({
@@ -102,7 +101,6 @@ export function buildSettlePendingCommands(
     input.correlationId
       ? sql`(${attempts.providerSessionId} = ${input.providerRef} OR ${attempts.providerCorrelationId} = ${input.correlationId})`
       : eq(attempts.providerSessionId, input.providerRef),
-    input.landed,
   ));
 }
 

@@ -23,10 +23,28 @@ import type { Database } from "../types";
 export type TursoEngineDatabase = Awaited<ReturnType<typeof connect>>;
 type All = (sql: string, ...params: unknown[]) => Promise<unknown[]>;
 
+/**
+ * One prepared statement for one use, closed after it: the engine holds over
+ * 1 MB for each open statement, so a store that runs thousands without closing
+ * them ends its process.
+ */
+export async function withStatement<T>(
+  database: TursoEngineDatabase,
+  sql: string,
+  work: (statement: Awaited<ReturnType<TursoEngineDatabase["prepare"]>>) => Promise<T>,
+): Promise<T> {
+  const statement = await database.prepare(sql);
+  try {
+    return await work(statement);
+  } finally {
+    statement.close();
+  }
+}
+
 /** The schema runner's connection surface over a local Turso engine database. */
 export function tursoEngineConnection(database: TursoEngineDatabase) {
   // The engine prepares synchronously; its typings declare a promise.
-  const all: All = async (sql, ...params) => await (await database.prepare(sql)).all(...params as never[]) as unknown[];
+  const all: All = (sql, ...params) => withStatement(database, sql, async (prepared) => await prepared.all(...params as never[]) as unknown[]);
   return {
     all,
     transactionAsync<T>(callback: (transaction: { all: All; batch(statements: string[]): Promise<unknown> }) => Promise<T>) {
@@ -170,14 +188,14 @@ export function createTursoEngineDatabase(engine: TursoEngineDatabase): Database
               const args = typeof entry === "string" || entry.args === undefined ? [] : entry.args;
               if (!Array.isArray(args)) throw new Error("The Turso engine harness accepts positional arguments only.");
               recordCensusStatement(sql);
-              const prepared = await engine.prepare(sql);
-              if (!prepared.reader) {
-                const result = await prepared.run(...args as never[]);
-                results.push({ rows: [], rowsAffected: Number(result.changes) });
-              } else {
+              results.push(await withStatement(engine, sql, async (prepared) => {
+                if (!prepared.reader) {
+                  const result = await prepared.run(...args as never[]);
+                  return { rows: [], rowsAffected: Number(result.changes) };
+                }
                 const rows = await prepared.raw(true).all(...args as never[]) as unknown[];
-                results.push({ columns: prepared.columns().map((column: { name: string }) => column.name), rows, rowsAffected: 0 });
-              }
+                return { columns: prepared.columns().map((column: { name: string }) => column.name), rows, rowsAffected: 0 };
+              }));
             }
             return results;
           };

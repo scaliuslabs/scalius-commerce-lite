@@ -1,5 +1,5 @@
 import { MAX_MINOR_AMOUNT } from "@scalius/shared/money";
-import { allocateProportionalMinor } from "@scalius/shared/money-allocation";
+import { allocateCappedMinor, allocateProportionalMinor } from "@scalius/shared/money-allocation";
 
 function assertMinorAmount(value: number, label: string): number {
     if (!Number.isSafeInteger(value) || value < 0 || value > MAX_MINOR_AMOUNT) {
@@ -57,34 +57,23 @@ export function allocateWeightedMinorAmount(
 }
 
 /**
- * Allocates a bounded amount proportionally with largest-remainder rounding.
- * Stable key ordering resolves exact remainder ties, making retries identical.
+ * Allocates a bounded amount proportionally with largest-remainder rounding
+ * (`allocateCappedMinor`). Stable key ordering resolves exact remainder ties,
+ * making retries identical.
  */
 export function allocateMinorAmount(
     amountMinor: number,
     weights: AllocationWeight[],
     unitMinor = 1,
 ): Map<string, number> {
-    // Whole increments over whole-increment weights stay whole (whole taka: no paisa per line).
-    if (unitMinor > 1 && amountMinor % unitMinor === 0 && weights.every(({ weightMinor }) => weightMinor % unitMinor === 0)) {
-        const units = allocateMinorAmount(
-            amountMinor / unitMinor,
-            weights.map(({ key, weightMinor }) => ({ key, weightMinor: weightMinor / unitMinor })),
-        );
-        return new Map([...units].map(([key, part]) => [key, part * unitMinor]));
-    }
     assertMinorAmount(amountMinor, "Allocation amount");
-    const normalized = weights.map((entry) => ({
-        key: entry.key,
-        weightMinor: assertMinorAmount(entry.weightMinor, `Allocation weight ${entry.key}`),
-    }));
-    const totalWeight = normalized.reduce((sum, entry) => sum + entry.weightMinor, 0);
-    if (!Number.isSafeInteger(totalWeight) || totalWeight < 0) {
-        throw new RangeError("Allocation weights exceed the safe integer range.");
-    }
-
-    return allocateWeightedMinorAmount(
-        Math.min(amountMinor, totalWeight),
-        normalized.map(({ key, weightMinor }) => ({ key, weight: BigInt(weightMinor) })),
+    const ordered = [...weights].sort((left, right) => left.key.localeCompare(right.key));
+    const shares = allocateCappedMinor(
+        amountMinor,
+        ordered.map(({ key, weightMinor }) => assertMinorAmount(weightMinor, `Allocation weight ${key}`)),
+        unitMinor,
     );
+    const byKey = new Map(ordered.map(({ key }, index) => [key, shares[index]!]));
+    if (byKey.size !== weights.length) throw new RangeError("Allocation keys must be unique.");
+    return new Map(weights.map(({ key }) => [key, byKey.get(key)!]));
 }

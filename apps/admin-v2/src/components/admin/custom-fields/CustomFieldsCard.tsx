@@ -62,7 +62,7 @@ function draftsOf(fields: readonly CustomFieldEntry[]): Drafts {
 const writable = (field: CustomFieldEntry) => canWriteCustomFieldNamespace(MERCHANT_CUSTOM_FIELD_WRITER, field.definition.namespace);
 
 /** A codec issue as the merchant reads it, in the dashboard language. */
-export function useCustomFieldProblemText() {
+function useCustomFieldProblemText() {
   const t = useMessages(customFieldMessages);
   return (field: CustomFieldEntry, problem: DraftProblem): string => {
     const typeLabel = t(`type.${customFieldItemType(field.definition.type)}` as CustomFieldMessageKey);
@@ -85,7 +85,7 @@ interface EditorProps {
  * The fields of one owner, registered with the nearest save scope. Without
  * one it renders its own Save and Discard under the fields.
  */
-export function CustomFieldsEditor({ ownerType, ownerId, canEdit }: EditorProps) {
+function CustomFieldsEditor({ ownerType, ownerId, canEdit }: EditorProps) {
   const t = useMessages(customFieldMessages);
   const queryClient = useQueryClient();
   const currency = useCurrency();
@@ -349,9 +349,9 @@ export function VariantCustomFieldsDialog({ variantId, sku, canEdit, open, onOpe
                   type="button"
                   loading={state.busy}
                   disabled={!state.dirty}
-                  onClick={async () => {
+                  onClick={() => void (async () => {
                     if (await state.saveAll()) onOpenChange(false);
-                  }}
+                  })()}
                 >
                   {t("save")}
                 </Button> : null}

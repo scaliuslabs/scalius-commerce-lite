@@ -22,7 +22,7 @@ export interface SummaryDiscountInput {
   shippingAmount?: number;
 }
 
-export interface ItemDiscountLine<T extends SummaryDiscountInput> {
+interface ItemDiscountLine<T extends SummaryDiscountInput> {
   discount: T;
   /** "Title (CODE)", or the one of them there is. */
   name: string;

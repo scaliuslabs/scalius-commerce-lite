@@ -85,14 +85,14 @@ import {
   trackingDeliveries,
 } from "@scalius/database/schema";
 import { buildBatchGuard, isBatchGuardError, safeBatch, type Database } from "@scalius/database/client";
-import { and, eq, isNotNull, isNull, lte, or, sql, type SQL, type SQLWrapper } from "drizzle-orm";
+import { and, eq, isNotNull, lte, or, sql, type SQL, type SQLWrapper } from "drizzle-orm";
 import type { BatchItem } from "drizzle-orm/batch";
 import { nanoid } from "nanoid";
 import { NO_PHONE } from "@scalius/shared/customer-auth-policy";
 import { ERASED_TEXT, ERASURE_BLOCKING_ORDER_STATUSES } from "@scalius/shared/customer-erasure";
 import { REVIEW_FALLBACK_DISPLAY_NAME } from "@scalius/shared/reviews";
 import { NotFoundError, ValidationError } from "@scalius/core/errors";
-import { inJsonArray } from "../../utils/in-json-array";
+import { filterNull, inJsonArray } from "../../utils/in-json-array";
 import { hashCustomerAuthOtpIdentifier } from "./customer-auth-otp-challenges";
 import { eraseSignIn } from "./sign-in-writes";
 
@@ -147,8 +147,8 @@ async function erasureScope(db: Database, subjectId: string, encryptionKey: stri
     sql`${column} IN (SELECT ${conversations.id} FROM ${conversations} WHERE ${theirConversations})`;
   const blockingOrder = and(
     theirOrders,
-    sql`${orders.status} IN (${sql.join(ERASURE_BLOCKING_ORDER_STATUSES.map((status) => sql`${status}`), sql`, `)})`,
-    isNull(orders.deletedAt),
+    sql`+${orders.status} IN (${sql.join(ERASURE_BLOCKING_ORDER_STATUSES.map((status) => sql`${status}`), sql`, `)})`,
+    filterNull(orders.deletedAt),
   )!;
   const otpReceiptHashes = await otpReceiptHashesOf(db, records, theirOrders, encryptionKey);
   return { records, inIds, theirOrders, orderIdSet, inTheirConversations, blockingOrder, otpReceiptHashes };

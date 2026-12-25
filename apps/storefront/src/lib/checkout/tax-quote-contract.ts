@@ -11,45 +11,17 @@ import { LINE_PROPERTY_INPUT_LIMITS, linePropertyInputOf, normalizeLinePurchaseO
 import { APP_SCOPED_KEY_MAX_LENGTH, isAppScopedKey } from "@scalius/shared/plugins/ids";
 import { normalizeCartLinePurchaseOptions, type CartLinePurchaseOption } from "../cart/purchase-option";
 import { GIFT_CARD_HANDLE_PATTERN, MAX_GIFT_CARDS_PER_ORDER } from "./gift-card-storage";
-import {
-  MAX_CODE_LENGTH,
-  MAX_DISCOUNT_CODES,
-  MAX_ID_LENGTH,
-  MAX_NAME_LENGTH,
-  MAX_SHIPPING_METHOD_NAME_LENGTH,
-  TAX_QUOTE_MAX_ITEMS,
-  assertAmountMatchesMinor,
-  bundleDiscountLine,
-  fail,
-  isRecord,
-  nonNegativeAmount,
-  nonNegativeSafeInteger,
-  parseDiscountFacts,
-  parseQuotedShippingRate,
-  positiveQuantity,
-  requiredString,
-  withoutLaterShippingRates,
-  type CheckoutDiscountFacts,
-  type CheckoutDiscountLine,
-  type QuotedShippingRate,
-} from "./quote-facts";
+import { MAX_CODE_LENGTH, MAX_DISCOUNT_CODES, MAX_ID_LENGTH, MAX_NAME_LENGTH, MAX_SHIPPING_METHOD_NAME_LENGTH, TAX_QUOTE_MAX_ITEMS, assertAmountMatchesMinor, bundleDiscountLine, fail, nonNegativeAmount, nonNegativeSafeInteger, parseDiscountFacts, parseQuotedShippingRate, positiveQuantity, requiredString, withoutLaterShippingRates, type CheckoutDiscountFacts, type CheckoutDiscountLine, type QuotedShippingRate } from "./quote-facts";
+import { isRecord } from "@/lib/is-record";
 
 export {
-  BUNDLE_DISCOUNT_LINE_ID,
-  TAX_QUOTE_MAX_ITEMS,
   TaxQuoteContractError,
   discountLineKey,
   parseDiscountFacts,
-  parsePreviewBundleDiscountLine,
-  parseQuotedShippingRate,
 } from "./quote-facts";
 export type {
   CheckoutDiscountFacts,
-  CheckoutDiscountLine,
   CheckoutDiscountOffer,
-  CheckoutOfferProduct,
-  CheckoutRejectedCode,
-  CheckoutRejectedCodeReason,
   QuotedShippingRate,
 } from "./quote-facts";
 
@@ -70,9 +42,9 @@ const MAX_PAYMENT_METHOD_NAME_LENGTH = 100;
 const FINGERPRINT_PATTERN = /^taxq_[A-Za-z0-9_-]{22}$/;
 const CURRENCY_CODE_PATTERN = /^[A-Z]{3}$/;
 
-export type TaxQuoteInventoryPool = "regular" | "preorder" | "backorder";
+type TaxQuoteInventoryPool = "regular" | "preorder" | "backorder";
 
-export interface TaxQuoteRequestItem {
+interface TaxQuoteRequestItem {
   cartKey?: string;
   productId: string;
   variantId: string;
@@ -119,7 +91,7 @@ export interface TaxQuoteRequest {
 }
 
 /** A buyer input as the order will keep it. */
-export interface TaxQuoteItemProperty {
+interface TaxQuoteItemProperty {
   key: string;
   label: string;
   value: string;
@@ -139,7 +111,7 @@ function entryApp(entry: Record<string, unknown>): Pick<TaxQuoteItemProperty, "a
   };
 }
 
-export interface TaxQuoteItem {
+interface TaxQuoteItem {
   cartKey: string;
   productId: string;
   variantId: string;
@@ -160,12 +132,12 @@ export interface TaxQuoteItem {
   discountMinor?: number;
 }
 
-export interface TaxQuotePickup {
+interface TaxQuotePickup {
   address: string | null;
   hours: string | null;
 }
 
-export interface TaxQuoteShippingMethod {
+interface TaxQuoteShippingMethod {
   id: string;
   name: string;
   description: string | null;
@@ -176,14 +148,14 @@ export interface TaxQuoteShippingMethod {
 
 
 /** A payment method as a store app left it on this quote: shown in this order, with this name. */
-export interface QuotedPaymentMethod {
+interface QuotedPaymentMethod {
   id: string;
   name: string;
 }
 
 
 /** What one applied gift card pays on this quote. */
-export interface TaxQuoteGiftCardTender {
+interface TaxQuoteGiftCardTender {
   handle: string;
   last4: string;
   applied: number;
@@ -194,14 +166,14 @@ export interface TaxQuoteGiftCardTender {
 }
 
 /** A card the quote could not use (`handle` null for a problem with the cards as a whole). */
-export interface TaxQuoteGiftCardIssue {
+interface TaxQuoteGiftCardIssue {
   handle: string | null;
   code: string;
   message: string;
 }
 
 /** The gift-card tender on a quote; present whenever the API reports it. */
-export interface CheckoutGiftCardQuoteFacts {
+interface CheckoutGiftCardQuoteFacts {
   giftCardTenders?: TaxQuoteGiftCardTender[];
   giftCardIssues?: TaxQuoteGiftCardIssue[];
   /** Total minus gift cards: what cash on delivery or a gateway collects. */
@@ -418,7 +390,7 @@ export function normalizeTaxQuoteRequest(value: unknown): TaxQuoteRequest {
 }
 
 /** `giftCards: [{handle}]`, at most five distinct handles; undefined when none. */
-export function parseRequestGiftCards(value: unknown): Array<{ handle: string }> | undefined {
+function parseRequestGiftCards(value: unknown): Array<{ handle: string }> | undefined {
   if (value === undefined || value === null) return undefined;
   if (!Array.isArray(value) || value.length > MAX_GIFT_CARDS_PER_ORDER) fail();
   const handles = value.map((entry) => {
@@ -497,7 +469,7 @@ function parseQuoteItem(value: unknown): TaxQuoteItem {
 
 
 /** App blocks a quote carries, checked by whatever draws them. */
-export type UncheckedBuyerUi = readonly Record<string, unknown>[];
+type UncheckedBuyerUi = readonly Record<string, unknown>[];
 
 const MAX_QUOTE_BUYER_UI_BLOCKS = 40;
 
@@ -671,7 +643,7 @@ export function parseTaxQuoteEnvelope(value: unknown): CheckoutTaxQuote {
  * The delivery options a store app left on the quote, or null when no app
  * changed them. Any malformed entry refuses the whole quote.
  */
-export function parseQuotedShippingRates(
+function parseQuotedShippingRates(
   value: unknown,
   decimalPlaces: number,
 ): QuotedShippingRate[] | null {
@@ -683,7 +655,7 @@ export function parseQuotedShippingRates(
 }
 
 /** The payment methods a store app left on the quote, or null when no app changed them. */
-export function parseQuotedPaymentMethods(value: unknown): QuotedPaymentMethod[] | null {
+function parseQuotedPaymentMethods(value: unknown): QuotedPaymentMethod[] | null {
   if (value === undefined || value === null) return null;
   if (!Array.isArray(value) || value.length > MAX_QUOTED_PAYMENT_METHODS) fail();
   const methods = value.map((method): QuotedPaymentMethod => {
@@ -704,7 +676,7 @@ const MAX_GIFT_CARD_ISSUES = 10;
  * sends none and the quote is exactly the old one). Applied amounts plus the
  * amount due must add up to the total, or the quote is refused.
  */
-export function parseGiftCardQuoteFacts(
+function parseGiftCardQuoteFacts(
   data: Record<string, unknown>,
   totalMinor: number,
   decimalPlaces: number,
@@ -801,7 +773,7 @@ function parseBundleDiscountLine(
  * do not add up to the subtotal with the items' own refuse the quote, so the
  * summary never shows rows that disagree with the total.
  */
-export function parseAddOnTotals(value: unknown, subtotalMinor: number): AddOnTotals {
+function parseAddOnTotals(value: unknown, subtotalMinor: number): AddOnTotals {
   if (value === undefined || value === null) return { itemsSubtotalMinor: subtotalMinor, rows: [] };
   // A parsed quote carries the rows alone. The storefront's own endpoint answers a parsed quote and
   // the browser reads it with this same parser, so the row list is read as well as the API's object:

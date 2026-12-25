@@ -20,7 +20,7 @@ import { fromMinor } from "@scalius/shared/money";
 
 const isoTimestamp = z.string().openapi({ format: "date-time" });
 
-export const orderLineReviewExtraSchema = z.object({
+const orderLineReviewExtraSchema = z.object({
   eligible: z.boolean(),
   review: z.object({
     id: z.string(),
@@ -29,7 +29,7 @@ export const orderLineReviewExtraSchema = z.object({
   }).nullable(),
 }).openapi("OrderLineReviewExtra");
 
-export const orderLineDownloadExtraSchema = z.object({
+const orderLineDownloadExtraSchema = z.object({
   entitlementId: z.string(),
   displayName: z.string(),
   downloadCount: z.number().int().nonnegative(),
@@ -38,12 +38,12 @@ export const orderLineDownloadExtraSchema = z.object({
   revoked: z.boolean(),
 }).openapi("OrderLineDownloadExtra");
 
-export const orderLineLicenceKeyExtraSchema = z.object({
+const orderLineLicenceKeyExtraSchema = z.object({
   keyId: z.string(),
   last4: z.string(),
 }).openapi("OrderLineLicenceKeyExtra");
 
-export const orderLineGiftCardExtraSchema = z.object({
+const orderLineGiftCardExtraSchema = z.object({
   giftCardId: z.string(),
   last4: z.string(),
   initialAmount: z.number(),
@@ -57,7 +57,7 @@ export const orderLineGiftCardExtraSchema = z.object({
   disabled: z.boolean().optional(),
 }).openapi("OrderLineGiftCardExtra");
 
-export const orderLineWarrantyExtraSchema = z.object({
+const orderLineWarrantyExtraSchema = z.object({
   warrantyId: z.string(),
   code: z.string().nullable().openapi({ description: "An app record's buyer-facing id (8K4-XP2-MN9); null for the store's own warranty" }),
   appId: z.string().nullable().openapi({ description: "The app that issued this coverage; null for the store's own warranty" }),
@@ -83,7 +83,7 @@ export const orderLineWarrantyExtraSchema = z.object({
   }).nullable().openapi({ description: "The latest claim on this warranty (an open one first)" }),
 }).openapi("OrderLineWarrantyExtra");
 
-export const orderLineMessageExtraSchema = z.object({
+const orderLineMessageExtraSchema = z.object({
   messageId: z.string(),
   hasLink: z.boolean().openapi({ description: "The message carries a link besides its text." }),
   updatedAt: isoTimestamp,
@@ -93,7 +93,7 @@ export const orderLineMessageExtraSchema = z.object({
   description: "A delivery message the store wrote for this line. Never its text or link: the signed-in buyer reveals those with a POST; staff with the digital-access permission reveal them from the order.",
 });
 
-export const orderLineExtrasSchema = z.object({
+const orderLineExtrasSchema = z.object({
   review: orderLineReviewExtraSchema.optional(),
   downloads: z.array(orderLineDownloadExtraSchema).optional(),
   licenceKeys: z.array(orderLineLicenceKeyExtraSchema).optional(),

@@ -5,10 +5,8 @@ import type { OrderSuccessStateKind } from "./order-success-state";
 import { GIFT_CARD_PAYMENT_METHOD, RECORDED_PAYMENT_METHOD } from "./order-success-state";
 import { appGatewayName } from "./checkout/gateway-presentation";
 import { isPaymentMethodIdShape } from "./payment-method-id";
-
-export type OrderSuccessRetryPaymentType = "full" | "deposit" | "balance";
 /** An online gateway id (every payment method except "cod"). */
-export type OrderSuccessRetryGateway = string;
+type OrderSuccessRetryGateway = string;
 export type OrderSuccessRetryOption = {
   gateway: OrderSuccessRetryGateway;
   /** The store's or app's name for the method; the page names a built-in one in its own copy. */

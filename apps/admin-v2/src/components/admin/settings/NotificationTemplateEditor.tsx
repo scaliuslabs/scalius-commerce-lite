@@ -72,7 +72,7 @@ type Problem =
   | { key: "unknownVariables"; names: string };
 
 /** What's wrong with one template field, as the server would say it. */
-export function templateProblem(text: string, max: number, event: TemplatedNotificationType): Problem | null {
+function templateProblem(text: string, max: number, event: TemplatedNotificationType): Problem | null {
   if (!text.trim()) return { key: "required" };
   if (text.length > max) return { key: "tooLong", max };
   const unknown = findUnknownVariables(text, event);
@@ -122,7 +122,7 @@ function VariableMenu({
 }
 
 /** Characters and SMS parts of what the customer receives (the sample render). */
-export function SmsCounter({ text }: { text: string }) {
+function SmsCounter({ text }: { text: string }) {
   const t = useMessages(notificationTemplateMessages);
   const count = countSmsSegments(text);
   return (

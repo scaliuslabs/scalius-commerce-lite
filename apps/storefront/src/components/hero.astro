@@ -23,7 +23,6 @@ import { storefrontBannerHeightFactor, type StorefrontBannerLook } from "@scaliu
 import type { ResolvedHomepageHero, StorefrontHeroLayout } from "@/lib/homepage-hero";
 import type { HomepageMediaAsset } from "@/lib/api/storefront";
 import { mediaImageSrcSet, mediaImageUrl } from "@/lib/media-url";
-import { getStorefrontPrefetchAttribute } from "@/lib/prefetch-policy";
 
 export interface HeroSideBanner {
   asset: HomepageMediaAsset;
@@ -147,7 +146,6 @@ const split = layout === "split" ? hero.desktop.slice(0, 2) : [];
               return (
                 <Frame
                   href={href ?? undefined}
-                  data-astro-prefetch={href ? getStorefrontPrefetchAttribute(href, Astro.url) : undefined}
                   class="relative block aspect-[5/4] overflow-hidden rounded-xl bg-muted md:aspect-auto md:h-full"
                 >
                   <img

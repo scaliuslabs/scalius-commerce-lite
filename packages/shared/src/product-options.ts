@@ -1,3 +1,5 @@
+import { identityKey } from "./identity-key";
+
 export const PRODUCT_OPTION_STANDARD_MAPPINGS = [
   "size",
   "color",
@@ -22,7 +24,7 @@ export const MAX_SKU_STOCK = 1_000_000;
 export const MAX_SKU_WEIGHT_GRAMS = 1_000_000;
 
 export function normalizeProductOptionIdentity(value: string): string {
-  return value.trim().toLocaleLowerCase("en-US");
+  return identityKey(value);
 }
 
 export function isProductOptionStandardMapping(

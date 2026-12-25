@@ -68,7 +68,7 @@ import type { ThemeApp, ThemeAppBlock, ThemeAppSkin } from "~/lib/api-query-opti
 import { appValuesInvalid, type AppSettingValues } from "./schema-form/app-settings";
 import { sameFormValue } from "~/lib/form-values";
 
-export const COLOR_ROLES = {
+const COLOR_ROLES = {
   background: ["background"],
   text: ["foreground", "card-foreground", "popover-foreground", "secondary-foreground"],
   // The focus ring is made from it when the colours are read (`storefrontThemeFocusRing`), never stored.
@@ -91,7 +91,7 @@ export const COLOR_ROLE_TOKEN: Record<ColorRole, StorefrontThemeColorKey> = {
 };
 
 /** DOM id of each colour field, so save errors and contrast problems mark it. */
-export const COLOR_FIELD_IDS: Record<ColorRole, string> = {
+const COLOR_FIELD_IDS: Record<ColorRole, string> = {
   background: "theme-color-background",
   text: "theme-color-text",
   buttons: "theme-color-buttons",
@@ -278,7 +278,7 @@ function errorApartFromMuted(muted: string, preferred: string, mutedSurfaces: re
  * darker text leaves the cards as they are), and the field border is redrawn
  * only when the page, the text or the card it shows against changed.
  */
-export function fitThemeColors(
+function fitThemeColors(
   colors: Record<StorefrontThemeColorKey, string>,
   previous: Record<StorefrontThemeColorKey, string>,
   reference: Record<StorefrontThemeColorKey, string> = previous,
@@ -427,7 +427,7 @@ export function blockFallback(resolved: ResolvedStorefrontTheme, slot: ThemeBloc
   return resolved.fallbacks.find((fallback) => fallback.kind === "block" && fallback.key === slot) ?? null;
 }
 
-export type ContrastMessage =
+type ContrastMessage =
   | "contrastText"
   | "contrastTextOnCards"
   | "contrastTextOnPanels"
@@ -484,7 +484,7 @@ export interface ContrastProblem {
   ratio: number;
 }
 
-export function allThemeColorsValid(colors: Record<StorefrontThemeColorKey, string>): boolean {
+function allThemeColorsValid(colors: Record<StorefrontThemeColorKey, string>): boolean {
   return STOREFRONT_THEME_COLOR_KEYS.every((key) => isStorefrontThemeHexColor(colors[key] ?? ""));
 }
 
@@ -553,7 +553,7 @@ export function darkLogoOffered(theme: StorefrontThemeDocument): boolean {
 }
 
 /** A logo for dark pages is set, but the store shows no dark pages: it never shows. */
-export function darkLogoUnused(theme: StorefrontThemeDocument): boolean {
+function darkLogoUnused(theme: StorefrontThemeDocument): boolean {
   return theme.brand.darkLogo !== null && !themeColorSets(theme).includes("darkColors");
 }
 
@@ -688,8 +688,8 @@ export function applyTemplate(id: StorefrontTemplateId, current: StorefrontTheme
 // ─── Typography ───────────────────────────────────────────────────────────
 
 /** The type tokens the Typography card sets together. */
-export const TYPE_TOKEN_KEYS = ["typography", "typeScale", "headingCase"] as const;
-export type TypeTokenKey = (typeof TYPE_TOKEN_KEYS)[number];
+const TYPE_TOKEN_KEYS = ["typography", "typeScale", "headingCase"] as const;
+type TypeTokenKey = (typeof TYPE_TOKEN_KEYS)[number];
 export type TypeTokens = Pick<StorefrontThemeTokens, TypeTokenKey>;
 
 /** The type tokens of the template the theme is based on. */
@@ -748,7 +748,7 @@ export function typePairingPreview(pairing: StorefrontTypePairing): TypePairingP
 }
 
 /** The first free id among `taken`: the base, then base-2, base-3… */
-export function nextFreeId(base: string, taken: Iterable<{ id: string }>): string {
+function nextFreeId(base: string, taken: Iterable<{ id: string }>): string {
   const used = new Set([...taken].map((each) => each.id));
   if (!used.has(base)) return base;
   for (let number = 2; ; number += 1) {
@@ -847,7 +847,7 @@ export function toggleProductModule(
 
 /** The units an app skin can draw (a core section's skin sits on its placement). */
 export type AppSkinUnit = StorefrontThemeSkinUnit;
-export const APP_SKIN_UNITS = STOREFRONT_SKIN_UNITS satisfies readonly AppSkinUnit[];
+const APP_SKIN_UNITS = STOREFRONT_SKIN_UNITS satisfies readonly AppSkinUnit[];
 
 /** An app's skin as the workspace offers it, with its app. */
 export interface AppSkinEntry {

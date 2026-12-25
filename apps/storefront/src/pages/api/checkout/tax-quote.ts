@@ -1,5 +1,5 @@
 import type { APIRoute } from "astro";
-import { shouldRejectCrossOriginCookieRequest } from "@scalius/shared/request-origin-guard";
+import { isCrossOriginSubmission } from "@scalius/shared/request-origin-guard";
 import type { CartRuleError, CartValidationIssue } from "@/lib/api/orders";
 import { runStorefrontContextStep } from "@/lib/checkout/context-session";
 import {
@@ -50,17 +50,6 @@ function jsonResponse(
   });
 }
 
-function isCrossOrigin(request: Request): boolean {
-  if (shouldRejectCrossOriginCookieRequest(request)) return true;
-  const submittedOrigin = request.headers.get("Origin");
-  if (!submittedOrigin) return false;
-  try {
-    return new URL(submittedOrigin).origin !== new URL(request.url).origin;
-  } catch {
-    return true;
-  }
-}
-
 function safeUpstreamFailureStatus(status: number): number {
   return status === 400 ||
     status === 409 ||
@@ -72,7 +61,7 @@ function safeUpstreamFailureStatus(status: number): number {
 }
 
 export const POST: APIRoute = async ({ request }) => {
-  if (isCrossOrigin(request)) {
+  if (isCrossOriginSubmission(request)) {
     return jsonResponse({ success: false, error: "Request origin denied" }, 403);
   }
   if (!request.headers.get("Content-Type")?.toLowerCase().includes("application/json")) {

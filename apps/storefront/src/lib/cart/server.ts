@@ -37,6 +37,7 @@ import {
   normalizeCartItemOptions,
   type CartItemOption,
 } from "./item-options";
+import { isRecord } from "@/lib/is-record";
 
 type ProcessOrderOptions = {
   /**
@@ -56,7 +57,7 @@ type ProcessOrderOptions = {
 };
 
 /** `details.reason` of this form's refusal of cash for lines cash can't pay for: the cart page links to the payment step's gift card entry. */
-export const CASH_UNPAYABLE_REASON = "cash_unpayable";
+const CASH_UNPAYABLE_REASON = "cash_unpayable";
 
 export function cashUnpayableRefused(result: object): boolean {
   const details = "details" in result ? result.details : undefined;
@@ -181,10 +182,6 @@ function parseCartItems(raw: unknown): ValidatedCartItem[] {
 
 function displayVariantLabel(item: ValidatedCartItem): string | null {
   return cartItemVariantLabel(item.options);
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
 function isCartValidationIssue(value: unknown): value is CartValidationIssue {

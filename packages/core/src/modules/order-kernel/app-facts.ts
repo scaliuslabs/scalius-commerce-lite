@@ -5,12 +5,13 @@
 // timeline leaves both out: the order summary shows the discounts, the
 // customer card shows the risk checks. Money is integer minor units.
 import { nanoid } from "nanoid";
-import { and, asc, eq, inArray, isNull, ne, or, sql } from "drizzle-orm";
+import { and, asc, eq, inArray, ne, or, sql } from "drizzle-orm";
 import type { Database } from "@scalius/database/client";
 import { chunkRowsForD1 } from "@scalius/database/client";
 import { orderEvents, orders } from "@scalius/database/schema";
 import type { AppliedAppDiscount, AppDiscountTarget } from "@scalius/shared/checkout-app-facts";
 import { sha256Hex } from "@scalius/shared/hash";
+import { filterNull } from "../../utils/in-json-array";
 
 export const ORDER_APP_FACT_KINDS = ["app_discount", "app_risk"] as const;
 export type OrderAppFactKind = (typeof ORDER_APP_FACT_KINDS)[number];
@@ -198,7 +199,7 @@ export async function readOrderRiskHistory(
     returnedToSender: sql<number>`COALESCE(SUM(CASE WHEN ${orders.status} = 'returned' THEN 1 ELSE 0 END), 0)`,
   }).from(orders).where(and(
     ne(orders.id, input.orderId),
-    isNull(orders.deletedAt),
+    filterNull(orders.deletedAt),
     ne(orders.status, "incomplete"),
     or(inArray(orders.customerId, owners), inArray(orders.accountOwnerCustomerId, owners)),
   )).get();

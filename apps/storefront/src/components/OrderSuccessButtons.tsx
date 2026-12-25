@@ -285,7 +285,6 @@ export default function OrderSuccessButtons({
       <div className="mt-6 flex w-full max-w-md flex-col justify-center gap-2 sm:flex-row">
         {!statusView && <a
           href={pagePath("/")}
-          data-astro-prefetch="false"
           className="inline-flex min-h-11 flex-1 items-center justify-center rounded-xl bg-primary px-6 py-2.5 text-sm font-medium text-primary-foreground transition-colors hover:bg-primary-hover"
         >
           <svg
@@ -334,7 +333,6 @@ export default function OrderSuccessButtons({
               {copy.orderReceiptAccountSavedText} ·{" "}
               <a
                 href={pagePath(`/account/orders/${encodeURIComponent(orderId ?? "")}`)}
-                data-astro-prefetch="false"
                 className="font-medium text-primary underline-offset-4 hover:underline"
               >
                 {copy.orderReceiptViewOrderText}
@@ -378,7 +376,6 @@ export default function OrderSuccessButtons({
             <p className="text-sm font-semibold text-foreground">{copy.orderReceiptHelpText}</p>
             <a
               href={pagePath("/track-order")}
-              data-astro-prefetch="false"
               className="inline-flex min-h-11 items-center text-sm font-medium text-primary underline-offset-4 hover:underline"
             >
               {copy.trackOrderText}
@@ -508,7 +505,7 @@ export default function OrderSuccessButtons({
                     </Button>
                     <Button
                       type="button"
-                      onClick={handleSubmitSupportRequest}
+                      onClick={() => void handleSubmitSupportRequest()}
                       disabled={supportSubmitState.status === "submitting"}
                     >
                       {supportSubmitState.status === "submitting" && <Loader2 className="h-4 w-4 animate-spin" />}

@@ -537,6 +537,9 @@ const pageStoreTimeZone = storeTimeZone();
 >
   <head>
     <meta charset="UTF-8" />
+    {/* Before every hint: a phone judges a preload's `media` and `sizes` at desktop
+        width until it has read this, and then fetches a second photo and a font. */}
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
 
     {/* Preconnect: warm up DNS + TLS for API and CDN origins early */}
     {apiOrigin && <link rel="dns-prefetch" href={apiOrigin} />}
@@ -568,11 +571,6 @@ const pageStoreTimeZone = storeTimeZone();
         <style>, so this rule stays static. */}
     <noscript><style is:inline>#mobile-menu-toggle,#mobile-search-toggle,[data-drawer-close]{display:none!important}</style></noscript>
 
-
-    <meta
-      name="viewport"
-      content="width=device-width, initial-scale=1, viewport-fit=cover"
-    />
     <link rel="icon" href={faviconUrl} />
     <meta name="generator" content={Astro.generator} />
     <title>{documentTitle}</title>

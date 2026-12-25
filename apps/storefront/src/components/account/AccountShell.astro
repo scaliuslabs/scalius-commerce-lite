@@ -81,7 +81,6 @@ const tab = "relative inline-flex min-h-12 shrink-0 items-center gap-2 whitespac
             <a
               href={item.href}
               aria-current={item.key === current ? "page" : undefined}
-              data-astro-prefetch="false"
               data-part="nav-item"
               class:list={[tab, sidebar && sideTab, item.key === current ? "text-foreground after:bg-primary" : "text-muted-foreground after:bg-transparent hover:text-foreground"]}
             >
@@ -116,7 +115,7 @@ const tab = "relative inline-flex min-h-12 shrink-0 items-center gap-2 whitespac
         <ul class="mx-auto mt-4 flex max-w-xs flex-col gap-2" data-sign-in-apps>
           {signInAppList.map((app) => (
             <li>
-              <a href={signInAppHref(app, { locale: signInWords })} data-astro-prefetch="false" rel="nofollow" class={`${ui.secondaryButton} w-full`}>{continueWithLabel(app.name, signInWords)}</a>
+              <a href={signInAppHref(app, { locale: signInWords })} rel="nofollow" class={`${ui.secondaryButton} w-full`}>{continueWithLabel(app.name, signInWords)}</a>
             </li>
           ))}
         </ul>
@@ -128,7 +127,7 @@ const tab = "relative inline-flex min-h-12 shrink-0 items-center gap-2 whitespac
     <div class="mx-auto max-w-md py-12 text-center" role="alert">
       {title && <h1 class="text-2xl font-semibold text-foreground">{title}</h1>}
       <p class="mb-6 mt-2 text-foreground">{unavailable.text}</p>
-      <a href={unavailable.retryHref} data-astro-prefetch="false" class={`${ui.primaryButton} px-6`}>{unavailable.retryText ?? words.retry}</a>
+      <a href={unavailable.retryHref} class={`${ui.primaryButton} px-6`}>{unavailable.retryText ?? words.retry}</a>
     </div>
   )}
 
@@ -138,7 +137,7 @@ const tab = "relative inline-flex min-h-12 shrink-0 items-center gap-2 whitespac
         <header data-part="heading" class={workspace ? "mb-3 flex shrink-0 flex-wrap items-center gap-x-3" : "mb-6 flex flex-wrap items-end justify-between gap-x-4 gap-y-3"}>
           <div class={workspace ? "flex min-w-0 items-center gap-2" : "min-w-0"}>
             {back && (
-              <a href={back.href} data-astro-prefetch="false" data-part="heading-back" aria-label={workspace ? back.label : undefined} class={workspace ? "-ms-2 inline-flex size-11 shrink-0 items-center justify-center rounded-lg text-muted-foreground hover:bg-muted hover:text-foreground" : "-ms-1 mb-1 inline-flex min-h-11 items-center gap-1 px-1 text-sm font-medium text-muted-foreground hover:text-foreground"}>
+              <a href={back.href} data-part="heading-back" aria-label={workspace ? back.label : undefined} class={workspace ? "-ms-2 inline-flex size-11 shrink-0 items-center justify-center rounded-lg text-muted-foreground hover:bg-muted hover:text-foreground" : "-ms-1 mb-1 inline-flex min-h-11 items-center gap-1 px-1 text-sm font-medium text-muted-foreground hover:text-foreground"}>
                 <svg aria-hidden="true" class="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 19l-7-7 7-7"></path></svg>
                 {!workspace && back.label}
               </a>

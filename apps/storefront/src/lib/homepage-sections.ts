@@ -8,20 +8,7 @@
  * read, and nothing when the app drew nothing.
  */
 import { productCardModel, type ProductCardProduct } from "@/components/cards/card-model";
-import {
-  HOME_COLLECTIONS_FALLBACK_LIMIT,
-  HOME_DEAL_LIMIT,
-  HOME_PICKED_PRODUCTS_KEY,
-  HOME_LOOKBOOK_LIMIT,
-  homeSectionProductLists,
-  storefrontCategoryTilesMinimum,
-  storefrontProductSourceKey,
-  storefrontSectionNeedsContent,
-  storefrontSectionRenderer,
-  type StorefrontProductSource,
-  type StorefrontSection,
-  type StorefrontSectionOf,
-} from "@scalius/shared/storefront-theme";
+import { HOME_COLLECTIONS_FALLBACK_LIMIT, HOME_PICKED_PRODUCTS_KEY, homeSectionProductLists, storefrontCategoryTilesMinimum, storefrontProductSourceKey, storefrontSectionNeedsContent, storefrontSectionRenderer, type StorefrontProductSource, type StorefrontSection, type StorefrontSectionOf } from "@scalius/shared/storefront-theme";
 import type { CollectionWithProducts, Product } from "@/lib/api";
 import type {
   HomepageBrand,
@@ -347,9 +334,7 @@ export function homepageBrandHref(brand: Pick<HomepageBrand, "slug" | "canonical
 export const HOME_USP_MIN_FACTS = 2;
 
 /** A brand wall needs four brands to be a wall (the section's fit rule reads the same count). */
-export const HOME_BRAND_WALL_MIN = 4;
-
-export { HOME_DEAL_LIMIT, HOME_LOOKBOOK_LIMIT };
+const HOME_BRAND_WALL_MIN = 4;
 
 function textPresent(...values: Array<string | null | undefined>): boolean {
   return values.some((value) => Boolean(value?.trim()));

@@ -1,3 +1,4 @@
+import { escapeHtml } from "@scalius/shared/html-escape";
 const NO_STORE_HEADERS = {
   "Content-Type": "text/html; charset=utf-8",
   "Cache-Control": "private, no-cache, no-store, must-revalidate",
@@ -25,15 +26,6 @@ export interface StorefrontUnavailableOptions {
   lang?: string | null;
   /** The store's name, when the layout read succeeded. */
   storeName?: string | null;
-}
-
-function escapeHtml(value: string): string {
-  return value
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;")
-    .replace(/'/g, "&#39;");
 }
 
 /**

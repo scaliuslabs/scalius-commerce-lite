@@ -10,7 +10,6 @@ import { trimTrailingCharacter } from "@scalius/shared/text-scan";
 import type { NavigationItem, SocialLink } from "@/lib/api";
 import Icon from "@/components/icons/Icon.astro";
 import { mediaImageUrl } from "@/lib/media-url";
-import { getStorefrontPrefetchAttribute } from "@/lib/prefetch-policy";
 import { telHref } from "@/lib/store-identity";
 import { socialGlyph, socialGlyphMarkup } from "../footer/social-icons";
 import { currentRequestTheme } from "@/lib/storefront-theme-context";
@@ -148,7 +147,6 @@ const navId = id === "mobile-menu" ? "mobile-nav-container" : `${id}-nav`;
 
     {!menuHasTrackOrder && <a
       href="/track-order"
-      data-astro-prefetch="false"
       class:list={[
         "mt-4 flex min-h-11 items-center border-t border-border px-3 pt-3 text-sm font-semibold text-foreground transition-colors hover:text-primary",
         tree === "drill" && "mx-3 shrink-0",
@@ -171,10 +169,6 @@ const navId = id === "mobile-menu" ? "mobile-nav-container" : `${id}-nav`;
             return (
               <a
                 href={href}
-                data-astro-prefetch={getStorefrontPrefetchAttribute(
-                  href,
-                  Astro.url,
-                )}
                 class="flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-input bg-card text-muted-foreground transition-all hover:border-primary/50 hover:text-foreground hover:shadow-sm"
                 target="_blank"
                 rel="noopener noreferrer"

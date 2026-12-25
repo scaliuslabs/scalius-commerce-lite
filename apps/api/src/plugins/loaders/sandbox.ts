@@ -22,9 +22,9 @@ import { PluginLoadError, type PluginLoader, type PluginLoadTarget } from "./typ
  * Held at 2026-07-30: from 2026-08-04 `nodejs_compat` is on by default, which would give
  * every plugin isolate a `process` global (the sandbox test pins "no globals").
  */
-export const PLUGIN_SANDBOX_COMPATIBILITY_DATE = "2026-07-30";
+const PLUGIN_SANDBOX_COMPATIBILITY_DATE = "2026-07-30";
 /** Bridge calls (each is a subrequest) one invocation may make: the plan's ceiling (`planLimits().plugins.subrequests`). */
-export function pluginSandboxSubrequests(): number {
+function pluginSandboxSubrequests(): number {
   return planLimits().plugins.subrequests;
 }
 
@@ -32,7 +32,7 @@ export function pluginSandboxSubrequests(): number {
 export const BUYER_UI_CPU_MS = 50;
 
 /** The isolate's own CPU limit: the app's manifest limit within the plan's ceiling. */
-export function pluginSandboxCpuMs(installation: Pick<PluginLoadTarget["installation"], "manifest">): number {
+function pluginSandboxCpuMs(installation: Pick<PluginLoadTarget["installation"], "manifest">): number {
   return Math.min(installation.manifest.limits.cpuMs, planLimits().plugins.cpuMs);
 }
 
@@ -52,8 +52,6 @@ interface SandboxEntrypoint {
   invokeMigration(bridge: unknown, seed: unknown, version: number): Promise<PluginInvocationResult>;
   invokeCheck(seed: unknown): Promise<PluginInvocationResult>;
 }
-
-export { isPluginSandboxAvailable, pluginBridgeFactory } from "./sandbox-availability";
 
 async function sha256Hex(bytes: ArrayBuffer): Promise<string> {
   const digest = await crypto.subtle.digest("SHA-256", bytes);

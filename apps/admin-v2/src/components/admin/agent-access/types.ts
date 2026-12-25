@@ -6,7 +6,7 @@ import type {
 export type AgentResource = "dashboard" | "storefront";
 export type AgentGrantKind = "oauth" | "pat" | "cli";
 export type AgentPreset = "read" | "operator" | "full" | "custom";
-export type AgentGrantStatus = "pending" | "active" | "revoked" | "expired";
+type AgentGrantStatus = "pending" | "active" | "revoked" | "expired";
 /** Connection list filter; `revoked` + `expired` are what "Clear old connections" deletes. */
 export type AgentConnectionStatusFilter = NonNullable<
   NonNullable<GetApiV1AdminAgentAccessConnectionsData["query"]>["status"]
@@ -22,7 +22,7 @@ export type AgentPurgeRevokedResult =
   DeleteApiV1AdminAgentAccessConnectionsRevokedResponses[200]["data"];
 
 /** One key behind a connection. The key itself is never returned after it is shown once. */
-export interface AgentCredential {
+interface AgentCredential {
   id: string;
   kind: AgentGrantKind;
   tokenHint: string | null;
@@ -54,11 +54,8 @@ export interface AgentConnection {
   revokedByUserId?: string | null;
   revokedByName?: string | null;
 }
-
-/** The revocation reason the platform writes when a connection's refresh token is used twice. */
-export const SECURITY_REVOCATION_REFRESH_REUSE = "security:refresh_token_reused";
 /** The tool disconnected itself (the CLI's sign-out); core `REVOCATION_BY_TOOL`. */
-export const REVOCATION_BY_TOOL = "Revoked by credential owner";
+const REVOCATION_BY_TOOL = "Revoked by credential owner";
 /** A CLI pairing never picked up before it expired; core `REVOCATION_PAIRING_UNFINISHED`. */
 export const REVOCATION_PAIRING_UNFINISHED = "Unacknowledged CLI pairing expired";
 /** An OAuth sign-in approved but never completed before it expired; core `REVOCATION_AUTHORIZATION_UNFINISHED`. */

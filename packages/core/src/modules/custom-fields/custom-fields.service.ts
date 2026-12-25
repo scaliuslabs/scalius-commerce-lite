@@ -64,6 +64,7 @@ import {
     type CustomFieldWriter,
 } from "@scalius/shared/custom-fields";
 import { AppError, ConflictError, NotFoundError, ValidationError } from "@scalius/core/errors";
+import { filterEquals, filterNull } from "../../utils/in-json-array";
 import { readStoreCurrency } from "../markets";
 import type {
     CreateCustomFieldDefinitionInput,
@@ -560,13 +561,13 @@ function referencesExist(target: RecordReferenceTarget, ids: readonly string[]):
     const idSet = sql`(SELECT CAST(value AS TEXT) FROM json_each(${list}))`;
     switch (target) {
         case "product":
-            return sql`(SELECT count(*) FROM ${products} WHERE ${products.id} IN ${idSet} AND ${products.deletedAt} IS NULL) = ${ids.length}`;
+            return sql`(SELECT count(*) FROM ${products} WHERE ${products.id} IN ${idSet} AND +${products.deletedAt} IS NULL) = ${ids.length}`;
         case "variant":
-            return sql`(SELECT count(*) FROM ${productVariants} WHERE ${productVariants.id} IN ${idSet} AND ${productVariants.deletedAt} IS NULL) = ${ids.length}`;
+            return sql`(SELECT count(*) FROM ${productVariants} WHERE ${productVariants.id} IN ${idSet} AND +${productVariants.deletedAt} IS NULL) = ${ids.length}`;
         case "collection":
-            return sql`(SELECT count(*) FROM ${collections} WHERE ${collections.id} IN ${idSet} AND ${collections.deletedAt} IS NULL) = ${ids.length}`;
+            return sql`(SELECT count(*) FROM ${collections} WHERE ${collections.id} IN ${idSet} AND +${collections.deletedAt} IS NULL) = ${ids.length}`;
         case "media":
-            return sql`(SELECT count(*) FROM ${media} WHERE ${media.id} IN ${idSet} AND ${media.status} = 'ready') = ${ids.length}`;
+            return sql`(SELECT count(*) FROM ${media} WHERE ${media.id} IN ${idSet} AND +${media.status} = 'ready') = ${ids.length}`;
     }
 }
 
@@ -574,12 +575,12 @@ async function missingReferences(db: Database, target: RecordReferenceTarget, id
     const found = new Set<string>();
     for (const chunk of chunkForD1(ids)) {
         const rows = target === "product"
-            ? await db.select({ id: products.id }).from(products).where(and(inArray(products.id, chunk), sql`${products.deletedAt} IS NULL`)).all()
+            ? await db.select({ id: products.id }).from(products).where(and(inArray(products.id, chunk), filterNull(products.deletedAt))).all()
             : target === "variant"
-                ? await db.select({ id: productVariants.id }).from(productVariants).where(and(inArray(productVariants.id, chunk), sql`${productVariants.deletedAt} IS NULL`)).all()
+                ? await db.select({ id: productVariants.id }).from(productVariants).where(and(inArray(productVariants.id, chunk), filterNull(productVariants.deletedAt))).all()
                 : target === "collection"
-                    ? await db.select({ id: collections.id }).from(collections).where(and(inArray(collections.id, chunk), sql`${collections.deletedAt} IS NULL`)).all()
-                    : await db.select({ id: media.id }).from(media).where(and(inArray(media.id, chunk), eq(media.status, "ready"))).all();
+                    ? await db.select({ id: collections.id }).from(collections).where(and(inArray(collections.id, chunk), filterNull(collections.deletedAt))).all()
+                    : await db.select({ id: media.id }).from(media).where(and(inArray(media.id, chunk), filterEquals(media.status, "ready"))).all();
         for (const row of rows) found.add(row.id);
     }
     return new Set(ids.filter((id) => !found.has(id)));

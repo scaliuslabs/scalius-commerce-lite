@@ -163,6 +163,9 @@ export async function startStorefrontGallery({ port = DEFAULT_GALLERY_PORT, host
     response.end();
   };
   const http = createHttpServer((request, response) => handle(request, response));
+  // Never closes an idle connection: rendering blocks this process for seconds, and one it closes late resets the request
+  // a gate has just sent on it (ECONNRESET, "fetch failed").
+  http.keepAliveTimeout = 0;
   await new Promise((resolve, reject) => {
     http.once("error", reject);
     http.listen(port, host, resolve);
@@ -265,7 +268,7 @@ export async function startStorefrontGallery({ port = DEFAULT_GALLERY_PORT, host
     return html.replace("</head>", `${galleryHistoryScript(entryId)}</head>`);
   }
 
-  handle = async (request, response) => {
+  handle = (request, response) => void (async () => {
     const url = new URL(request.url ?? "/", origin);
     try {
       // Production's gateway owns this route before Astro. Use its real
@@ -522,7 +525,7 @@ export async function startStorefrontGallery({ port = DEFAULT_GALLERY_PORT, host
       if (!response.headersSent) response.writeHead(500, { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-store" });
       response.end("Unable to render gallery page.");
     }
-  };
+  })();
   return {
     url: origin,
     async close() {
@@ -544,6 +547,6 @@ if (invokedDirectly) {
     await close();
     process.exit(0);
   };
-  process.on("SIGINT", stop);
-  process.on("SIGTERM", stop);
+  process.on("SIGINT", () => void stop());
+  process.on("SIGTERM", () => void stop());
 }

@@ -211,7 +211,7 @@ export const orderLineBundleSchema = z.object({
 });
 
 /** One app add-on of a buyer's order row, read from what the line froze (`buyerLineAddOns`). */
-export const buyerLineAddOnSchema = z.object({
+const buyerLineAddOnSchema = z.object({
   appId: z.string().nullable(),
   title: buyerText(z.string()),
   total: z.number(),
@@ -248,7 +248,7 @@ export const orderFulfilmentLineSchema = z.object({
   quantity: z.number().int().positive(),
 });
 
-export const orderFulfilmentTrackingSchema = z.object({
+const orderFulfilmentTrackingSchema = z.object({
   shipmentId: z.string(),
   courierName: z.string().nullable(),
   trackingId: z.string().nullable(),

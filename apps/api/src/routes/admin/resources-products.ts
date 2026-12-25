@@ -26,6 +26,7 @@ import {
   updateProductResourceSections,
   updateProductSku,
 } from "@scalius/core/modules/product-admin";
+import { filterNull } from "@scalius/core/utils/in-json-array";
 import type { Context } from "hono";
 import { MAX_PRODUCT_MEDIA_ASSOCIATIONS } from "@scalius/core/modules/products";
 import { MAX_PRODUCT_ATTRIBUTE_ASSIGNMENTS, readProductSpecs } from "@scalius/core/modules/attributes";
@@ -260,13 +261,8 @@ app.openapi(createRoute({
 // Batch create (resources-batch.ts): many products per call, each item the
 // create body above plus its `key`, replayed per item (its id derives from the key).
 //
-// Bound (plan value `batchCreates.products`: Free 4, Paid 20), measured in
-// resources-batch.d1.test.ts: a call costs 6 D1 calls and each product 4
-// (the id check, slug, SKU check, the write batch), plus 2 for
-// its recommendation refresh after the response (the first 5 products of a
-// call) and 3 more when it names a category and a brand. Four such products
-// are about 36 D1 calls; with the ~6 of the idempotency middleware and plugin
-// dispatch that is about 42 of Free's 50 per invocation. Paid allows 1,000.
+// Bound (plan value `batchCreates.products`: Free 6, Paid 20): the most that fit
+// Free's 50 D1 calls; resources-batch.d1.test.ts states and measures the cost.
 const batchItem = createBody.extend({ key: batchItemKeySchema });
 const batchBody = batchRequestSchema(batchItem, planLimits("paid").batchCreates.products);
 const batchResult = successEnvelope(batchResultSchema("product"));
@@ -275,7 +271,7 @@ async function readProductRefs(db: Database, ids: readonly string[]): Promise<Ma
   const rows = await db
     .select({ id: products.id, slug: products.slug, revision: products.aggregateRevision })
     .from(products)
-    .where(and(inArray(products.id, [...ids]), isNull(products.deletedAt)));
+    .where(and(inArray(products.id, [...ids]), filterNull(products.deletedAt)));
   return new Map(rows.map((row) => [row.id, row]));
 }
 

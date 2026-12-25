@@ -115,7 +115,7 @@ const photo = (product: CompareProduct) =>
                           {words.card.chooseOptions}
                         </a>
                       ) : (
-                        <a href={`/buy/${encodeURIComponent(product.slug)}`} rel="nofollow" data-astro-prefetch="false" class="compare-action" aria-label={namedActionLabel(words.productEmbed.buyNow, product.name)}>
+                        <a href={`/buy/${encodeURIComponent(product.slug)}`} rel="nofollow" class="compare-action" aria-label={namedActionLabel(words.productEmbed.buyNow, product.name)}>
                           {words.productEmbed.buyNow}
                         </a>
                       )}

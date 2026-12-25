@@ -65,7 +65,7 @@ export function customizationFromView(view: CustomizationView | null | undefined
  * buyer's agreement carries it only once staff tick that the buyer agrees
  * (`agreed`), so checkout takes it at the agreement shown.
  */
-export function propertyEntries(
+function propertyEntries(
   values: Readonly<Record<string, string>>,
   schema: CustomizationSchema | null = null,
   agreed: ReadonlySet<string> = new Set(),
