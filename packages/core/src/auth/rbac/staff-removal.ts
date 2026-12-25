@@ -24,6 +24,7 @@ import { ConflictError, NotFoundError, ValidationError } from "@scalius/core/err
 import { deleteStaffPreferencesStatement } from "../../modules/settings";
 import { RESET_LINK_PREFIX } from "../reset-token-markers";
 import { startsWithText } from "../../utils/text-match";
+import type { AccessStep } from "./access-step";
 import { INVITATION_MACHINE, invitationCan } from "../invitation-state";
 import { endStaffSignIns } from "../app-sign-ins";
 
@@ -35,6 +36,7 @@ export function removedStaffEmail(userId: string): string {
 export async function removeStaffMember(
   db: Database,
   input: { actorId: string; userId: string },
+  step: AccessStep = [],
 ): Promise<{ name: string }> {
   const { actorId, userId } = input;
   if (userId === actorId) throw new ValidationError("You can't remove yourself");
@@ -50,6 +52,7 @@ export async function removeStaffMember(
   const removedAt = new Date();
   try {
     await safeBatch(db, [
+      ...step,
       // The owner check again, atomically with the writes.
       buildBatchGuard(db, sql`EXISTS (
         SELECT 1 FROM ${user} WHERE ${user.id} = ${userId} AND ${user.isSuperAdmin} = ${false}
@@ -85,7 +88,7 @@ export async function removeStaffMember(
           updatedAt: removedAt,
         })
         .where(eq(user.id, userId)),
-    ]);
+    ] as unknown as Parameters<typeof safeBatch>[1]);
   } catch (error) {
     if (isBatchGuardError(error, "STAFF_REMOVAL_CONFLICT")) {
       throw new ConflictError("This person's access changed. Refresh and try again");

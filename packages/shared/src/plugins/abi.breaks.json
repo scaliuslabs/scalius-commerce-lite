@@ -4688,5 +4688,19 @@
   "change": "tables.storeWords.shippingText.bn: the value changed from \"ডেলিভারি চার্জ\" to \"ডেলিভারি\": a new refusal.",
   "reason": "Pre-release (one word for delivery, Dec 25, 2026): buyers read \"Delivery\" everywhere now, so that is the store's own word for the amount. An app's row named \"Shipping\" stands again; one named \"Delivery\" is drawn in the store's neutral word.",
   "type": "break"
+ },
+ {
+  "snapshot": "./abi.sdk.snapshot.txt",
+  "from": "ca859910ac13dd0d",
+  "change": "sdk.packages/plugin-sdk/src/pixel-testing.d.ts#FunctionDeclaration:createPixelTestHarness: an existing signature changed or gained a required member.",
+  "reason": "Pre-release (an app's own devices, Dec 25, 2026): an admin route says whether a phone app or card reader signed in to the app may call it (`external`, off unless set), so the parsed manifest's type gains the field. A manifest as you write it (`PluginManifestInput`) may leave it out; a parsed one you build by hand in a test needs `external: false`.",
+  "type": "break"
+ },
+ {
+  "snapshot": "./abi.sdk.snapshot.txt",
+  "from": "ca859910ac13dd0d",
+  "change": "sdk.packages/shared/src/plugins/manifest.d.ts#TypeAliasDeclaration:PluginManifest: an existing signature changed or gained a required member.",
+  "reason": "Pre-release (an app's own devices, Dec 25, 2026): an admin route says whether a phone app or card reader signed in to the app may call it (`external`, off unless set), so the parsed manifest's type gains the field. A manifest as you write it (`PluginManifestInput`) may leave it out; a parsed one you build by hand in a test needs `external: false`.",
+  "type": "break"
  }
 ]

@@ -8,6 +8,7 @@ import { Button } from "~/components/ui/button";
 import { Checkbox } from "~/components/ui/checkbox";
 import { ChoiceField } from "~/components/ui/field";
 import { Input } from "~/components/ui/input";
+import { NumberTextInput } from "~/components/ui/number-input";
 import { SearchableSelect } from "~/components/ui/searchable-select";
 import { RadioGroup, RadioGroupItem } from "~/components/ui/radio-group";
 import { Textarea } from "~/components/ui/textarea";
@@ -26,7 +27,7 @@ import {
   deliveryLocationsQueryOptions,
   type DeliveryLocation,
 } from "~/lib/api-query-options/delivery";
-import { parseAmountInput } from "~/lib/money-input";
+import { draftAmount } from "~/lib/money-input";
 import { appProvidersQuery } from "~/lib/api-query-options/app-providers";
 import {
   ZONES_URL,
@@ -138,7 +139,7 @@ type RateErrorKey = "rateNameRequired" | "feeInvalid" | "feeTooHigh" | "freeOver
 /** A charge as typed; an empty pickup charge means free pickup. */
 function feeOf(rate: RateDraft): number | null {
   if (rate.kind === "delivery" && rate.rateSource !== "flat") return 0;
-  return rate.kind === "pickup" && !rate.fee.trim() ? 0 : parseAmountInput(rate.fee);
+  return rate.kind === "pickup" && !rate.fee.trim() ? 0 : draftAmount(rate.fee);
 }
 
 /**
@@ -151,9 +152,9 @@ export function rateErrors(
   wholeTaka = false,
 ): Partial<Record<"name" | "fee" | "freeOver" | "fallbackFee" | "pickupAddress", RateErrorKey>> {
   const fee = feeOf(rate);
-  const freeOver = rate.freeOver.trim() ? parseAmountInput(rate.freeOver) : null;
+  const freeOver = rate.freeOver.trim() ? draftAmount(rate.freeOver) : null;
   const hasFallback = rate.kind === "delivery" && rate.rateSource !== "flat" && Boolean(rate.fallbackFee.trim());
-  const fallbackFee = hasFallback ? parseAmountInput(rate.fallbackFee) : null;
+  const fallbackFee = hasFallback ? draftAmount(rate.fallbackFee) : null;
   const fractional = (amount: number) => wholeTaka && !Number.isInteger(amount);
   return {
     ...(rate.name.trim() ? {} : { name: "rateNameRequired" as const }),
@@ -181,10 +182,10 @@ export function toRateInput(rate: RateDraft) {
     kind: rate.kind,
     name: rate.name.trim(),
     fee: feeOf(rate) ?? 0,
-    freeOver: rate.freeOver.trim() ? parseAmountInput(rate.freeOver) : null,
+    freeOver: rate.freeOver.trim() ? draftAmount(rate.freeOver) : null,
     rateSource: calculated ? rate.rateSource : "flat",
     rateService: calculated ? rate.rateService.trim() || null : null,
-    fallbackFee: calculated && rate.fallbackFee.trim() ? parseAmountInput(rate.fallbackFee) : null,
+    fallbackFee: calculated && rate.fallbackFee.trim() ? draftAmount(rate.fallbackFee) : null,
     description: rate.description.trim() || null,
     pickupAddress: rate.kind === "pickup" ? rate.pickupAddress.trim() : null,
     pickupHours: rate.kind === "pickup" ? rate.pickupHours.trim() || null : null,
@@ -252,14 +253,13 @@ function RatesEditor({
                 help={rate.kind === "pickup" ? t("pickupFeeHelp") : undefined}
                 error={errors.fee ? t(errors.fee, { max: formatNumber(MAX_AMOUNT) }) : null}
               >
-                <Input
+                <NumberTextInput
                   id={id("fee")}
                   prefix={symbol}
                   inputMode={wholeTaka ? "numeric" : "decimal"}
-                  autoComplete="off"
                   value={rate.fee}
                   aria-describedby={rate.kind === "pickup" ? `${id("fee")}-note` : undefined}
-                  onChange={(event) => update(index, { fee: event.target.value })}
+                  onValueChange={(fee) => update(index, { fee })}
                 />
               </SettingsField> : null}
             </div>
@@ -286,13 +286,12 @@ function RatesEditor({
                   <Input id={id("rateService")} maxLength={128} value={rate.rateService} onChange={(event) => update(index, { rateService: event.target.value })} />
                 </SettingsField>
                 <SettingsField id={id("fallbackFee")} label={t("fallbackFee")} help={t("fallbackFeeHelp")} error={errors.fallbackFee ? t(errors.fallbackFee, { max: formatNumber(MAX_AMOUNT) }) : null}>
-                  <Input
+                  <NumberTextInput
                     id={id("fallbackFee")}
                     prefix={symbol}
                     inputMode={wholeTaka ? "numeric" : "decimal"}
-                    autoComplete="off"
                     value={rate.fallbackFee}
-                    onChange={(event) => update(index, { fallbackFee: event.target.value })}
+                    onValueChange={(fallbackFee) => update(index, { fallbackFee })}
                   />
                 </SettingsField>
               </>
@@ -303,15 +302,14 @@ function RatesEditor({
               help={t("freeOverHelp")}
               error={errors.freeOver ? t(errors.freeOver, { max: formatNumber(MAX_AMOUNT) }) : null}
             >
-              <Input
+              <NumberTextInput
                 id={id("freeOver")}
                 prefix={symbol}
                 inputMode={wholeTaka ? "numeric" : "decimal"}
-                autoComplete="off"
                 className="sm:max-w-48"
                 value={rate.freeOver}
                 aria-describedby={`${id("freeOver")}-note`}
-                onChange={(event) => update(index, { freeOver: event.target.value })}
+                onValueChange={(freeOver) => update(index, { freeOver })}
               />
             </SettingsField>
             {rate.kind === "pickup" ? (

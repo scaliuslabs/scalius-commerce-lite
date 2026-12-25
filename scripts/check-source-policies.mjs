@@ -698,7 +698,7 @@ export const policies = [
     rule: "orders are never hard-deleted",
     why: "orders own payment, refund, and inventory audit history; they are archived, not deleted",
     paths: ["apps/api/src", "packages/core/src"],
-    forbid: [/\.delete\(\s*orders\s*\)/],
+    forbid: [/\.delete\(\s*orders\s*\)/, /\bDELETE\s+FROM\s+["`]?orders\b/i],
     sample: "await db.delete(orders).where(eq(orders.id, id));",
   },
   {

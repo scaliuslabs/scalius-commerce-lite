@@ -303,7 +303,7 @@ Definition keys match the manifest. The host rejects an undeclared handler, and 
 - An app gets only events after its first activation, including those its own writes cause. Write only when something changes, so the handler converges.
 - Events are not lost while the app is off. When it is turned off, stopped by its limits or an emergency stop, failed, or waiting for an update's approval, its events wait and are delivered, oldest first, when it runs again. It keeps at most the store's bound: 7 days and 2,000 events at small capacity, 30 days and 50,000 at standard capacity; past it the oldest are dropped (the app's page shows them cancelled). Uninstalling drops them. To catch up after a longer gap, read with `updatedSince` (orders, products, customers).
 
-**Cron.** A schedule has five fields and runs in the store's own time zone (its setting, such as `Asia/Dhaka`). The API checks schedules every 15 minutes at standard capacity and every 23 minutes at small capacity. A slot runs once and never overlaps the job's previous run. After downtime only the latest missed slot runs (within 24 hours). Use `scheduledAt`, not the clock, for time windows.
+**Cron.** A schedule has five fields and runs in the store's own time zone (its setting, such as `Asia/Dhaka`). The API checks schedules every 15 minutes at standard capacity and about every 20 minutes at small capacity. A slot runs once and never overlaps the job's previous run. After downtime only the latest missed slot runs (within 24 hours). Use `scheduledAt`, not the clock, for time windows.
 
 ## `ctx`
 
