@@ -32,7 +32,7 @@ import { sql, eq, and } from "drizzle-orm";
 import { sendsUnpaid } from "@scalius/shared/order-admin-actions";
 import type { BatchItem } from "drizzle-orm/batch";
 import { safeBatch } from "@scalius/database/client";
-import { NotFoundError, ValidationError } from "@scalius/core/errors";
+import { AppError, NotFoundError, ValidationError } from "@scalius/core/errors";
 import {
   assertOrderNotOnHold,
   type BulkOrderActionResult,
@@ -47,7 +47,10 @@ import {
     parseShipmentMetadata,
     SENDABLE_ORDER_STATUSES,
 } from "./shared";
-import { recordCourierBookingFulfilment, recordOrderFulfilment } from "./ledger";
+import { commitCourierBooking, recordCourierBookingFulfilment, recordOrderFulfilment } from "./ledger";
+
+/** Why staff finish a booking: the courier has the parcel, the order does not know it yet. */
+const BOOKING_NOT_FINISHED = "booking_not_finished";
 
 /**
  * The order still has ship units to send: what a courier parcel carries (a
@@ -164,6 +167,8 @@ export async function bulkShipOrders(
     encryptionKey?: string,
     /** The request's couriers (the active courier apps'); absent: none. */
     couriers?: CourierProvidersSource,
+    /** Who booked, for the timeline. */
+    actorId: string | null = null,
 ) {
     const parsedInput = bulkShipOrderSchema.safeParse({
         orderIds,
@@ -299,86 +304,29 @@ export async function bulkShipOrders(
                 });
                 continue;
             }
-            let availabilityTransitionVariantIds: string[] = [];
-            if (shipment.success) {
-                // CAS update first — only apply inventory if we win the version check
-                const casResult = await db.update(orders).set({
-                    status: OrderStatus.SHIPPED,
-                    version: order.version + 2,
-                    updatedAt: sql`unixepoch()`,
-                }).where(and(
-                    eq(orders.id, orderId),
-                    eq(orders.version, order.version + 1),
-                    eq(orders.shipmentClaimId, claimId),
-                )).returning({ id: orders.id });
-
-                if (casResult.length === 0) {
-                    await markShipmentReconciliationRequired(
-                        db,
-                        claimId,
-                        "order_final_cas_conflict",
-                        shipment.data,
-                        "Order was modified concurrently after provider shipment creation",
-                    );
-                    await holdShipmentClaimForReconciliation(db, orderId, claimId);
-                    results.push({
-                        orderId,
-                        success: false,
-                        shipmentId: claimId,
-                        reconciliationRequired: true,
-                        error: "Shipment was created but order finalization requires reconciliation",
-                    });
-                    continue;
-                }
-
-                try {
-                    await recordCourierBookingFulfilment(db, orderId, claimId);
-                    availabilityTransitionVariantIds = await reconcileInventoryForStatus(
-                        db,
-                        orderId,
-                        OrderStatus.SHIPPED,
-                    );
-                    await clearShipmentClaim(db, orderId, claimId);
-                } catch (error: unknown) {
-                    await markShipmentReconciliationRequired(
-                        db,
-                        claimId,
-                        "order_status_inventory_reconcile_failed",
-                        {
-                            externalId: shipment.data?.externalId,
-                            trackingId: shipment.data?.trackingId,
-                            status: shipment.data?.status ?? ShipmentStatus.PENDING,
-                            metadata: {
-                                ...(shipment.data?.metadata ?? {}),
-                                orderStatusSync: {
-                                    shipmentStatus: shipment.data?.status ?? ShipmentStatus.PENDING,
-                                    orderStatus: OrderStatus.SHIPPED,
-                                    failedStep: "inventory_reconciliation",
-                                },
-                            },
-                        },
-                        error,
-                    );
-                    await holdShipmentClaimForReconciliation(db, orderId, claimId);
-                    results.push({
-                        orderId,
-                        success: false,
-                        shipmentId: claimId,
-                        reconciliationRequired: true,
-                        error: "Shipment was created but inventory reconciliation requires repair",
-                    });
-                    continue;
-                }
-            } else {
+            if (!shipment.booking) {
                 await clearShipmentClaim(db, orderId, claimId);
+                results.push({ orderId, success: false, error: shipment.message });
+                continue;
             }
-            results.push({
-                orderId,
-                success: shipment.success,
-                shipment: shipment.success ? shipment : undefined,
-                error: shipment.success ? undefined : shipment.message,
-                availabilityTransitionVariantIds,
-            });
+            try {
+                const { outboxIds = [], availabilityTransitionVariantIds } = await commitCourierBooking(db, {
+                    orderId, shipmentId: claimId, from: "creating", booking: shipment.booking, courierName: providerReadiness.courier.label, actorId,
+                });
+                results.push({ orderId, success: true, shipment, outboxIds, availabilityTransitionVariantIds });
+            } catch (error: unknown) {
+                // Booked, and the order could not take it (stock gone meanwhile, a changed order): staff finish it.
+                // When even that fails, the "creating" row still keeps a second booking away.
+                await markShipmentReconciliationRequired(db, claimId, BOOKING_NOT_FINISHED, shipment.data, error).catch(() => undefined);
+                await holdShipmentClaimForReconciliation(db, orderId, claimId);
+                results.push({
+                    orderId,
+                    success: false,
+                    shipmentId: claimId,
+                    reconciliationRequired: true,
+                    error: `The courier booked this parcel, but the order couldn't be marked sent${error instanceof AppError ? `: ${error.message}` : "."} Open the order to finish it.`,
+                });
+            }
         } catch (error: unknown) {
             results.push({ orderId, success: false, error: error instanceof Error ? error.message : String(error) });
         }
