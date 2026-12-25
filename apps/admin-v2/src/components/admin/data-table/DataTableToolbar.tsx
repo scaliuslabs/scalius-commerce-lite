@@ -121,8 +121,8 @@ export function DataTableToolbar({
               aria-label={searchPlaceholder ?? t("search")}
               value={localSearch}
               onChange={(e) => setLocalSearch(e.target.value)}
-              // eslint-disable-next-line shadcn/no-restyle, shadcn/require-static-classes -- room for the inline search icon and, with text, the clear button
-              className={localSearch ? "ps-8 pe-11 sm:pe-9" : "ps-8 pe-3"}
+              // eslint-disable-next-line shadcn/no-restyle, shadcn/require-static-classes -- room for the inline search icon and, with text, the clear button (one, not the browser's beside it)
+              className={localSearch ? "ps-8 pe-11 sm:pe-9 [&::-webkit-search-cancel-button]:hidden" : "ps-8 pe-3"}
             />
             {localSearch && (
               <button
