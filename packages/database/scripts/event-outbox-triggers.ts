@@ -1064,9 +1064,9 @@ const INSTALLED_IN_0208: ReadonlySet<string> = new Set(PAYOUT_REVERSAL_EVENT_TRI
 export const APP_WARRANTY_COVERAGE_MIGRATION = "0215_app_warranty_coverage";
 const INSTALLED_IN_0215: ReadonlySet<string> = new Set(WARRANTY_EVENT_TRIGGER_SPECS.map((spec) => spec.name));
 
-/** 0238 installed the event of a line change that keeps the total (no earlier form exists). */
-export const LINE_CHANGE_EVENT_MIGRATION = "0238_line_change_event";
-const INSTALLED_IN_0238: ReadonlySet<string> = new Set(LINE_CHANGE_EVENT_TRIGGER_SPECS.map((spec) => spec.name));
+/** 0240 installed the event of a line change that keeps the total (no earlier form exists). */
+export const LINE_CHANGE_EVENT_MIGRATION = "0240_line_change_event";
+const INSTALLED_IN_0240: ReadonlySet<string> = new Set(LINE_CHANGE_EVENT_TRIGGER_SPECS.map((spec) => spec.name));
 
 const current = (spec: EventTriggerSpec): RenderedSpec => ({ ...spec, resourceType: EVENT_TOPIC_RESOURCE[spec.topic] });
 /** A spec as the migrations before 0179 installed it: with its earlier guard. */
@@ -1091,7 +1091,7 @@ export const EVENT_TRIGGER_MIGRATIONS: Readonly<Record<string, string>> = Object
 
 /** The migration file name (without `.sql`) that installs the current trigger. */
 export function eventTriggerMigration(spec: Pick<EventTriggerSpec, "name">): string {
-  if (INSTALLED_IN_0238.has(spec.name)) return LINE_CHANGE_EVENT_MIGRATION;
+  if (INSTALLED_IN_0240.has(spec.name)) return LINE_CHANGE_EVENT_MIGRATION;
   if (INSTALLED_IN_0215.has(spec.name)) return APP_WARRANTY_COVERAGE_MIGRATION;
   if (INSTALLED_IN_0208.has(spec.name)) return PAYOUT_REVERSALS_MIGRATION;
   if (INSTALLED_IN_0202.has(spec.name)) return INBOX_PAYOUTS_MIGRATION;

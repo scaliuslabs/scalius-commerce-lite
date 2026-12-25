@@ -1,4 +1,4 @@
--- See ../0238_line_change_event.sql.
+-- See ../0240_line_change_event.sql.
 CREATE OR REPLACE FUNCTION scalius_compat."evt_order_amendments_created_fn"()
 RETURNS trigger
 LANGUAGE plpgsql
@@ -17,4 +17,4 @@ FOR EACH ROW
 WHEN ((NEW."before_snapshot"::jsonb #>> '{order,totalAmountMinor}') = (NEW."after_snapshot"::jsonb #>> '{order,totalAmountMinor}'))
 EXECUTE FUNCTION scalius_compat."evt_order_amendments_created_fn"();
 --> statement-breakpoint
-INSERT INTO scalius_schema_migrations (version, name, source_sha256) VALUES (238, '0238_line_change_event', '043940c4d0e51e770e52eee3b633c8d52a86ce91bdd08b41709eb05860c1dced');
+INSERT INTO scalius_schema_migrations (version, name, source_sha256) VALUES (240, '0240_line_change_event', '043940c4d0e51e770e52eee3b633c8d52a86ce91bdd08b41709eb05860c1dced');
