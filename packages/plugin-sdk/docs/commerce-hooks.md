@@ -54,7 +54,7 @@ A function is pure: `(input, settings) => output`, with no I/O. The host validat
 
 They run in this order: `cart.transform`, then `cart.line_prices`, then `cart.validate`, `checkout.discounts` and `checkout.shipping_rates` together, then `checkout.payment_methods`. They run for the online store and buyer agents. Staff orders run all but `cart.transform` and `cart.line_prices` (staff set lines and prices).
 
-From `cart.validate` on, every point reads one and the same `cart`, on the cart page, in the quote and at the order: the codes, the buyer, where it ships (`null` until that is known) and what the store's own discounts take off each line (`lineTotalMinor`; a cart check not asked for discounts names no codes and takes nothing off). `checkout.shipping_rates` alone sees a kit's items in its place.
+From `cart.validate` on, every point reads one and the same `cart`, on the cart page, in the quote and at the order: the codes, the buyer, where it ships and what the store's own discounts take off each line (`lineTotalMinor`; a cart check not asked for discounts names no codes and takes nothing off). Until a delivery is priced `cart.validate` and Buyer UI get `destination: null`; line prices and discounts already know the country. `checkout.shipping_rates` alone sees a kit's items in its place.
 
 | Point | Input beyond `cart` and `reads` | Answer |
 | --- | --- | --- |
