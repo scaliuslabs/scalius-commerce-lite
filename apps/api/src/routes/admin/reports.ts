@@ -35,10 +35,11 @@ import {
 } from "@scalius/shared/analytics-reports";
 import { fromMinor } from "@scalius/shared/money";
 import { ok } from "../../utils/api-response";
-import { errorResponses, jsonResponse, successEnvelope } from "../../schemas/responses";
+import { jsonResponse, successEnvelope } from "../../schemas/responses";
 import { REPORT_CSV_MAX_BYTES } from "@scalius/core/modules/analytics";
 import { storeTimeZoneOf } from "../../utils/store-time-zone";
 import { requestPaymentProviders } from "../../plugins/providers/payment";
+import { csvStream } from "../../utils/csv-stream";
 
 const app = adminRouter();
 
@@ -330,7 +331,7 @@ const overviewRoute = createRoute({
       }),
     }),
   },
-  responses: { 200: jsonResponse("Analytics overview", successEnvelope(overviewSchema)), ...errorResponses },
+  responses: { 200: jsonResponse("Analytics overview", successEnvelope(overviewSchema)) },
 });
 
 app.openapi(overviewRoute, async (c) => {
@@ -371,7 +372,7 @@ const catalogRoute = createRoute({
   tags: ["Admin - Analytics"],
   summary: "List analytics reports",
   description: "Every report with its columns, default sort and whether this caller can run it now (customer reports need the View customers permission; profit reports need the View product costs permission and unit costs recorded on order lines).",
-  responses: { 200: jsonResponse("Report catalog", successEnvelope(catalogSchema)), ...errorResponses },
+  responses: { 200: jsonResponse("Report catalog", successEnvelope(catalogSchema)) },
 });
 
 app.openapi(catalogRoute, async (c) => {
@@ -411,7 +412,7 @@ const reportRoute = createRoute({
   summary: "Run an analytics report",
   description: `One sorted page (at most ${ANALYTICS_REPORT_MAX_PAGE_SIZE} rows, ${ANALYTICS_REPORT_MAX_ROWS} rows deep) of a catalogued report for a store-calendar date range, with totals over all rows. Money is decimal store currency; percent values are 0–100.`,
   request: { params: reportPathParams, query: reportQuery },
-  responses: { 200: jsonResponse("Report page", successEnvelope(reportPageSchema)), ...errorResponses },
+  responses: { 200: jsonResponse("Report page", successEnvelope(reportPageSchema)) },
 });
 
 app.openapi(reportRoute, async (c) => {
@@ -479,25 +480,8 @@ const exportRoute = createRoute({
       description: "Report CSV or printable HTML",
       content: { "text/csv": { schema: z.string() }, "text/html": { schema: z.string() } },
     },
-    ...errorResponses,
   },
 });
-
-function csvStream(chunks: readonly string[]): ReadableStream<Uint8Array> {
-  const encoder = new TextEncoder();
-  let index = 0;
-  return new ReadableStream({
-    pull(controller) {
-      const chunk = chunks[index];
-      if (chunk === undefined) {
-        controller.close();
-        return;
-      }
-      index += 1;
-      controller.enqueue(encoder.encode(chunk));
-    },
-  });
-}
 
 app.openapi(exportRoute, async (c) => {
   const { reportId } = c.req.valid("param");

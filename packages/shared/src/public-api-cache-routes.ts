@@ -153,7 +153,6 @@ export const PUBLIC_API_QUERY_KEYS: ReadonlyArray<{
   { template: "/api/v1/address-rules/{countryCode}", keys: [] },
   { template: "/api/v1/objects/{type}", keys: ["handle", "limit"] },
   { template: "/api/v1/attributes/search-filters", keys: ["q", "categoryId"] },
-  { template: "/api/v1/attributes/category/{categoryId}", keys: [] },
   { template: "/api/v1/attributes/category-slug/{categorySlug}", keys: [] },
   { template: "/api/v1/pages", keys: ["limit", "page", "sort"] },
   { template: "/api/v1/pages/sitemap", keys: ["page", "limit"] },

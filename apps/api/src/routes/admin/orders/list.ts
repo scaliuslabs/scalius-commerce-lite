@@ -19,7 +19,7 @@ import { FulfillmentStatus, PaymentStatus, orders, productVariants, products } f
 import { and, inArray, isNull, sql } from "drizzle-orm";
 import { ValidationError } from "../../../utils/api-error";
 import { ok } from "../../../utils/api-response";
-import { errorResponses, jsonResponse, keysetPaginatedEnvelope, keysetQuerySchema } from "../../../schemas/responses";
+import { jsonResponse, keysetPaginatedEnvelope, keysetQuerySchema } from "../../../schemas/responses";
 import { orderSummarySchema, productSummarySchema } from "../../../schemas/entities";
 import { parseStoreDateOnlyBoundary } from "../order-date-filter";
 import {
@@ -43,6 +43,7 @@ import { matchingSchema } from "../../../schemas/bulk-matching";
 import type { Database } from "@scalius/database/client";
 import type { OrderListFilter } from "@scalius/core/modules/orders";
 import { PERMISSIONS } from "@scalius/core/auth/rbac/permissions";
+import { csvStream } from "../../../utils/csv-stream";
 
 const app = adminRouter();
 
@@ -146,22 +147,6 @@ const ORDER_EXPORT_PAGE_SIZE = 90;
 const PAYMENT_RECOVERY_EXPORT_MAX_ROWS = 5_000;
 const PAYMENT_RECOVERY_EXPORT_PAGE_SIZE = 100;
 
-function csvStream(chunks: readonly string[]): ReadableStream<Uint8Array> {
-    const encoder = new TextEncoder();
-    let index = 0;
-    return new ReadableStream({
-        pull(controller) {
-            const chunk = chunks[index];
-            if (chunk === undefined) {
-                controller.close();
-                return;
-            }
-            index += 1;
-            controller.enqueue(encoder.encode(chunk));
-        },
-    });
-}
-
 /**
  * An export's order. A best-match order is computed per row and can only page
  * through the first matches (`lists.maxOffset`), so a file of up to 5,000 rows lists the
@@ -203,7 +188,6 @@ const catalogProductsRoute = createRoute({
              */
             customization: customizationViewSchema.nullable(),
         }))),
-        ...errorResponses,
     },
 });
 
@@ -315,7 +299,6 @@ const listOrdersRoute = createRoute({
     },
     responses: {
         200: jsonResponse("Cursor-paginated order list with a capped total", keysetPaginatedEnvelope("orders", orderSummarySchema, { appValues: appListValuesSchema })),
-        ...errorResponses,
     }
 });
 
@@ -414,7 +397,6 @@ const exportOrdersRoute = createRoute({
             description: "Private spreadsheet-safe order CSV",
             content: { "text/csv": { schema: z.string() } },
         },
-        ...errorResponses,
     },
 });
 
@@ -550,10 +532,7 @@ const paymentRecoveryListRoute = createRoute({
                 .openapi({ description: "End date filter (YYYY-MM-DD, Bangladesh calendar day)" }),
         }),
     },
-    responses: {
-        200: jsonResponse("Cursor-paginated hosted-payment recovery order list with a capped total", keysetPaginatedEnvelope("orders", orderSummarySchema)),
-        ...errorResponses,
-    },
+    responses: { 200: jsonResponse("Cursor-paginated hosted-payment recovery order list with a capped total", keysetPaginatedEnvelope("orders", orderSummarySchema)) },
 });
 
 app.openapi(paymentRecoveryListRoute, async (c) => {
@@ -628,7 +607,6 @@ const paymentRecoveryExportRoute = createRoute({
             description: "Hosted-payment recovery CSV",
             content: { "text/csv": { schema: z.string() } },
         },
-        ...errorResponses,
     },
 });
 

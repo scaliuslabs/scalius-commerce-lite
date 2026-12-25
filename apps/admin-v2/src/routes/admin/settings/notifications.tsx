@@ -18,7 +18,8 @@ import { titleHead } from "~/i18n/page-titles";
 import { notificationsMessages } from "~/i18n/settings-notifications";
 import { settingsSubPageMessages, settingsSubPageSummaryMessages } from "~/i18n/settings-sub-pages";
 import { ADMIN_PERMISSIONS } from "~/lib/admin-permissions";
-import { appProvidersQuery, customerRulesQuery, emailQuery, smsQuery } from "~/lib/api-query-options/settings-screens";
+import { appProvidersQuery } from "~/lib/api-query-options/app-providers";
+import { customerRulesQuery, emailQuery, smsQuery } from "~/lib/api-query-options/settings-screens";
 import { RouteErrorComponent } from "~/lib/route-error";
 import { webPushQuery } from "~/lib/web-push";
 

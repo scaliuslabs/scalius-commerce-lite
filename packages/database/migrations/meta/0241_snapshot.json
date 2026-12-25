@@ -1,8 +1,8 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "55ff686f-d2ec-469d-a3f4-aeb843627849",
-  "prevId": "49dc0ffa-6342-45f4-a5bd-a729f2f14982",
+  "id": "3cf9e398-b123-41c0-889d-722374450562",
+  "prevId": "55ff686f-d2ec-469d-a3f4-aeb843627849",
   "tables": {
     "account": {
       "name": "account",
@@ -35583,6 +35583,14 @@
         },
         "cod_collected": {
           "name": "cod_collected",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": 0
+        },
+        "given_sum": {
+          "name": "given_sum",
           "type": "integer",
           "primaryKey": false,
           "notNull": true,

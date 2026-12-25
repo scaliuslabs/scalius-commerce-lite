@@ -89,11 +89,11 @@ small capacity. The table is generated from `apps/api/src/testing/capacity-budge
 | `order-refund-subscribers-3` | 35 | 62 | 61 | 77 | 3 | - |
 | `order-3-line-commit-app-subscriber` | 24 | 77 | 61 | 57 | 13 | - |
 | `order-cancel-stock-subscribers-0` | 22 | 53 | 22 | 48 | 6 | - |
-| `order-full-refund-cancel-subscribers-0` | 25 | 60 | 30 | 48 | 5 | - |
+| `order-full-refund-cancel-subscribers-0` | 26 | 61 | 30 | 48 | 5 | - |
 | `order-cancel-stock-subscribers-1` | 34 | 72 | 36 | 68 | 6 | - |
-| `order-full-refund-cancel-subscribers-1` | 37 | 79 | 64 | 83 | 5 | - |
+| `order-full-refund-cancel-subscribers-1` | 38 | 80 | 64 | 83 | 5 | - |
 | `order-cancel-stock-subscribers-3` | 33 | 70 | 40 | 72 | 6 | - |
-| `order-full-refund-cancel-subscribers-3` | 36 | 76 | 78 | 104 | 5 | - |
+| `order-full-refund-cancel-subscribers-3` | 37 | 77 | 78 | 104 | 5 | - |
 
 <!-- capacity-budgets:end -->
 

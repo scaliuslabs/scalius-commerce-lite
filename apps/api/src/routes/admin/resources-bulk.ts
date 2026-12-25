@@ -17,7 +17,6 @@ import { storeLimits } from "@scalius/shared/capacity";
 import { NotFoundError, ValidationError } from "../../utils/api-error";
 import { ok } from "../../utils/api-response";
 import {
-  conflictResponse,
   errorResponses,
   jsonBody,
   jsonResponse,
@@ -85,8 +84,7 @@ const runEnvelope = successEnvelope(z.object({ run: BulkRunResource }));
 const runResponses = {
   200: jsonResponse("The dry run's preview, or the finished run", runEnvelope),
   202: jsonResponse("The run started; read bulk_runs.get until it is done", runEnvelope),
-  400: errorResponses[400], 401: errorResponses[401], 403: errorResponses[403], 404: errorResponses[404],
-  409: conflictResponse, 422: errorResponses[400], 429: errorResponses[429], 500: errorResponses[500],
+  422: errorResponses[400],
 };
 
 /** Starts (or previews) a run; small runs finish here, large ones after the response. */
@@ -132,6 +130,7 @@ app.openapi(createRoute({
   description: "Sets, raises or lowers the price of up to 5,000 SKUs, by id or by a product list filter, in integer minor units of the store currency (percent and amount changes round half up to the store's price increment). A SKU whose price would not stay above 0, or whose price changed since `expectedPriceMinor`, is left alone and listed in failures. Product revisions do not change. dryRun previews every SKU.",
   request: { headers: idempotencyKeyHeaderSchema, body: jsonBody(bulkSetPricesSchema) },
   responses: runResponses,
+  errors: [409],
 }), async (c) => {
   const input = c.req.valid("json");
   const { dryRun, continueRunId, ...rest } = input;
@@ -156,6 +155,7 @@ app.openapi(createRoute({
   description: "Sets the counted units on hand of up to 5,000 SKUs at one location (the default when omitted). Each changed SKU gets one stock movement in the same write as its stockVersion. A SKU that is retired, digital, below its reserved units after the count, or changed since `expectedStockVersion` is left alone and listed in failures. dryRun previews every SKU.",
   request: { headers: idempotencyKeyHeaderSchema, body: jsonBody(bulkSetStockSchema) },
   responses: runResponses,
+  errors: [409],
 }), async (c) => {
   const { dryRun, continueRunId, ...input } = c.req.valid("json");
   return startRun(c, "dashboard.resources.variants.bulk_set_stock", { kind: "variants.set_stock", input }, c.req.valid("header")["idempotency-key"], { dryRun, continueRunId }) as never;
@@ -178,6 +178,7 @@ app.openapi(createRoute({
   description: "Adds or removes up to 10 tags on up to 5,000 live customers, by id or by a filter (a tag they carry, an order-count range: 'more than 3 orders' is minOrders 4). A customer already at 50 tags keeps the tags it has. dryRun previews the customers.",
   request: { headers: idempotencyKeyHeaderSchema, body: jsonBody(bulkTagCustomersSchema) },
   responses: runResponses,
+  errors: [409],
 }), async (c) => {
   const { dryRun, continueRunId, ...input } = c.req.valid("json");
   return startRun(c, "dashboard.resources.customers.bulk_tag", { kind: "customers.tag", input }, c.req.valid("header")["idempotency-key"], { dryRun, continueRunId }) as never;
@@ -201,6 +202,7 @@ app.openapi(createRoute({
   description: "Sets up to 5,000 products active (sold) or draft (hidden), by id or by a product list filter. Activating skips a product without a price above 0 (failure needs_price); a product changed since `expectedRevision` is left alone. dryRun previews every product.",
   request: { headers: idempotencyKeyHeaderSchema, body: jsonBody(bulkSetProductStatusSchema) },
   responses: runResponses,
+  errors: [409],
 }), async (c) => {
   const { dryRun, continueRunId, ...input } = c.req.valid("json");
   return startRun(c, "dashboard.resources.products.bulk_set_status", { kind: "products.set_status", input }, c.req.valid("header")["idempotency-key"], { dryRun, continueRunId }) as never;
@@ -223,12 +225,11 @@ app.openapi(createRoute({
   description: "Publishes or unpublishes up to 5,000 products, by id or by a product list filter, on up to 10 sales channels (online store, Google, Meta, AI agents, app channels). A product already in that state is left alone. dryRun previews the products.",
   request: { headers: idempotencyKeyHeaderSchema, body: jsonBody(bulkPublishProductsSchema) },
   responses: runResponses,
+  errors: [409],
 }), async (c) => {
   const { dryRun, continueRunId, ...input } = c.req.valid("json");
   return startRun(c, "dashboard.resources.products.bulk_publish", { kind: "products.publish", input }, c.req.valid("header")["idempotency-key"], { dryRun, continueRunId }) as never;
 });
-
-const readResponses = { 400: errorResponses[400], 401: errorResponses[401], 403: errorResponses[403], 404: errorResponses[404], 429: errorResponses[429], 500: errorResponses[500] };
 
 async function viewOf(c: Context<{ Bindings: Env }>, row: BulkRunRow & { kind: BulkRunKind }) {
   const currency = row.kind === "variants.set_prices" ? (await readStoreCurrency(c.get("db"))).code : null;
@@ -245,7 +246,7 @@ app.openapi(createRoute({
   summary: "Get a bulk run's progress",
   description: "The run's status and counts, the before/after of its first 50 changes and its first 50 refusals. A running run continues on its own; read again until it is done or failed.",
   request: { params: z.object({ id: z.string().min(1).max(64) }) },
-  responses: { 200: jsonResponse("The run", runEnvelope), ...readResponses },
+  responses: { 200: jsonResponse("The run", runEnvelope) },
 }), async (c) => {
   const row = await readBulkRun(c.get("db"), c.req.valid("param").id);
   // An app's background job is the app's, never a staff bulk run.
@@ -275,7 +276,6 @@ app.openapi(createRoute({
       runs: z.array(BulkRunResource),
       nextCursor: z.string().nullable().openapi({ description: "Pass it as `cursor` for the next page; null on the last page." }),
     }))),
-    ...readResponses,
   },
 }), async (c) => {
   const db = c.get("db");

@@ -27,7 +27,7 @@ import { ok } from "../../utils/api-response";
 import { NotFoundError, ServiceUnavailableError } from "../../utils/api-error";
 import { getCredentialEncryptionKey } from "../../utils/encryption-key";
 import { validateReceiptToken } from "../../utils/order-receipt-token";
-import { conflictResponse, errorResponses, serviceUnavailableResponse, successEnvelope } from "../../schemas/responses";
+import { successEnvelope, conflictResponse } from "../../schemas/responses";
 import { getCustomerSessionTokenFromRequest } from "./shared";
 
 const app = new OpenAPIHono<{ Bindings: Env }>();
@@ -104,15 +104,11 @@ export function presentDownloadTicket(ticket: DownloadTicket, access: DigitalBuy
 
 export const downloadTicketResponses = {
     200: { description: "Ticket minted", content: { "application/json": { schema: successEnvelope(downloadTicketSchema) } } },
-    ...errorResponses,
     409: { ...conflictResponse, description: "Refused: download_limit_reached, download_revoked (removed by the store, or the order was cancelled or refunded) or download_expired" },
-    503: serviceUnavailableResponse,
 };
 
 export const revealResponses = {
     200: { description: "The licence key", content: { "application/json": { schema: successEnvelope(revealedLicenceKeySchema) } } },
-    ...errorResponses,
-    503: serviceUnavailableResponse,
 };
 
 // ─── Receipt (guest) ─────────────────────────────────────────────────────
@@ -138,7 +134,6 @@ app.openapi(createRoute({
     request: { params: receiptParam },
     responses: {
         200: { description: "Delivered items", content: { "application/json": { schema: successEnvelope(z.object({ lines: z.array(buyerDigitalLineSchema) })) } } },
-        ...errorResponses,
     },
 }), async (c) => {
     const { access } = await receiptAccess(c, c.req.valid("param").id);
@@ -157,6 +152,7 @@ app.openapi(createRoute({
     summary: "Count one download of a file and get its short-lived, cookie-bound link",
     request: { params: receiptParam.extend({ entitlementId: z.string().min(1).max(80) }) },
     responses: downloadTicketResponses,
+    errors: [503],
 }), async (c) => {
     const { id, entitlementId } = c.req.valid("param");
     const { access, proof } = await receiptAccess(c, id);
@@ -177,6 +173,7 @@ app.openapi(createRoute({
     summary: "Show one licence key the order received",
     request: { params: receiptParam.extend({ keyId: z.string().min(1).max(80) }) },
     responses: revealResponses,
+    errors: [503],
 }), async (c) => {
     const { id, keyId } = c.req.valid("param");
     const { access } = await receiptAccess(c, id);
@@ -222,10 +219,9 @@ app.openapi(createRoute({
     responses: {
         200: { description: "The file", content: { "application/octet-stream": { schema: z.string().openapi({ format: "binary" }) } } },
         206: { description: "Part of the file", content: { "application/octet-stream": { schema: z.string().openapi({ format: "binary" }) } } },
-        404: errorResponses[404],
         416: { description: "Range not satisfiable" },
-        503: serviceUnavailableResponse,
     },
+    onlyErrors: [404, 503],
 }), async (c) => {
     const { entitlementId, exp, sig } = c.req.valid("param");
     const proof = c.req.header(RECEIPT_TOKEN_HEADER)?.trim() || getCustomerSessionTokenFromRequest(c) || null;
