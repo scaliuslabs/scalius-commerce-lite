@@ -684,7 +684,7 @@ export class PluginBridgeHost implements PluginBridgeApi {
   async jobsList(options?: { name?: string; limit?: number }): Promise<PluginJob[]> {
     return this.guard("jobsList", async () => {
       const { listPluginJobs } = await import("./jobs");
-      return listPluginJobs(this.runtime.db(), this.pluginId, options);
+      return listPluginJobs(this.runtime.db(), this.pluginId, this.props.authority.jobs ?? [], options);
     });
   }
 

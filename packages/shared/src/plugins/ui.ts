@@ -29,6 +29,7 @@ import { LINE_INPUT_CHANGE_KEY_PATTERN, LINE_INPUT_CHANGE_LIMITS } from "./line-
 import { isBlankWords, storeWordsIssues, type StoreWordsLabel } from "../store-words";
 import { cleanAppLine, cleanAppText, stripBidiMarks } from "./app-text";
 import { PLUGIN_ADMIN_TARGETS } from "./admin-targets";
+import { nameKnownKeys } from "./unknown-keys";
 import { MAX_MINOR_AMOUNT } from "../money";
 
 export const PLUGIN_UI_VERSION = 1 as const;
@@ -1232,21 +1233,23 @@ export function parsePluginUiDocument(value: unknown, surface: PluginUiSurface =
   if (typeof version === "number" && version > PLUGIN_UI_VERSION) {
     return { ok: false, reason: "version", issues: [{ path: "version", message: `UI version ${version} is newer than this host.` }] };
   }
-  const parsed = pluginUiDocumentSchema(surface).safeParse(value);
+  const parsed = pluginUiDocumentSchema(surface).safeParse(value, { error: nameKnownKeys });
   if (parsed.success) return { ok: true, document: parsed.data as PluginUiDocument };
   return {
     ok: false,
     reason: "invalid",
-    issues: parsed.error.issues.slice(0, 5).map((issue) => ({ path: issue.path.join(".") || "(root)", message: issue.message })),
+    issues: firstIssues(parsed.error),
   };
 }
+
+const firstIssues = (error: z.ZodError) => error.issues.slice(0, 5).map((issue) => ({ path: issue.path.join(".") || "(root)", message: issue.message }));
 
 // ── Action results (admin) ────────────────────────────────────────────────
 
 /**
- * What a button's or form's admin route may answer (any other JSON is
- * treated as an empty result): a toast, validation messages by input name, a
- * refresh of the surface that sent it, a page to open, or a replacement tree.
+ * What a button's or form's admin route may answer: a toast, validation
+ * messages by input name, a refresh of the surface that sent it, a page to
+ * open, or a replacement tree.
  */
 export const pluginUiActionResultSchema = z.object({
   toast: z.object({ message: label, tone: z.enum(["success", "info", "critical"]).optional() }).strict().optional(),
@@ -1257,10 +1260,15 @@ export const pluginUiActionResultSchema = z.object({
 }).strict();
 export type PluginUiActionResult = z.infer<typeof pluginUiActionResultSchema>;
 
-/** An action's answer, or an empty result when it is not one (a plain `{ ok: true }` refreshes nothing). */
-export function parsePluginUiActionResult(value: unknown): PluginUiActionResult {
-  const parsed = pluginUiActionResultSchema.safeParse(value);
-  return parsed.success ? parsed.data : {};
+/**
+ * Checks an action's answer. An empty body is an answer with nothing to say
+ * (`{}`); anything else that is not an action result lists its first issues.
+ */
+export function parsePluginUiActionResult(value: unknown):
+  | { ok: true; result: PluginUiActionResult }
+  | { ok: false; issues: Array<{ path: string; message: string }> } {
+  const parsed = pluginUiActionResultSchema.safeParse(value ?? {}, { error: nameKnownKeys });
+  return parsed.success ? { ok: true, result: parsed.data } : { ok: false, issues: firstIssues(parsed.error) };
 }
 
 // ── What the dashboard sends ──────────────────────────────────────────────

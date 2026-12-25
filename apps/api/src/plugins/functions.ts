@@ -101,6 +101,7 @@ import {
   functionInputProtectedPaths,
   pluginRunSchemas,
   pluginRunSource,
+  type FunctionCart,
   type FunctionReadDeclaration,
   type PluginFunctionInput,
   type PluginFunctionOutput,
@@ -108,6 +109,7 @@ import {
 } from "@scalius/shared/plugins";
 import type { PluginCustomerRole } from "@scalius/shared/plugins/customer-roles";
 import { functionClock } from "@scalius/shared/plugins/function-reads";
+import { STOREFRONT_UI_SLOT_PAGES, type StorefrontUiSlot } from "@scalius/shared/plugins/storefront-protocol";
 import { CHECKOUT_APP_BUDGET_MS, PLUGIN_FUNCTION_WALL_MS } from "@scalius/shared/plugins/app-limits";
 import { grantedProtectedData, redactProtectedData } from "@scalius/shared/plugins/protected-data";
 import type { PluginHost, PluginHostOptions } from "./host";
@@ -250,11 +252,23 @@ export function createSandboxRuns(limit = SANDBOX_CONCURRENCY): SandboxRuns {
   };
 }
 
-/** An app's declared reads at `point`: its function's, or every read its extensions declare (one `as`, one read). */
-function declaredReads(installation: RegisteredPlugin["installation"], point: PluginRunPoint): FunctionReadDeclaration[] {
+/** The pages whose slots read together: the cart and checkout (one facts batch), an order's, the account's. */
+type SlotReadPages = "cart" | "order" | "account";
+const slotReadPages = (target: StorefrontUiSlot): SlotReadPages => {
+  const page = STOREFRONT_UI_SLOT_PAGES[target];
+  return page === "order" || page === "account" ? page : "cart";
+};
+
+/**
+ * An app's declared reads at `point`: its function's, or those of its
+ * extensions on the pages shown (one `as`, one read), so a quote never reads
+ * what only the account page draws.
+ */
+function declaredReads(installation: RegisteredPlugin["installation"], point: PluginRunPoint, pages: SlotReadPages): FunctionReadDeclaration[] {
   if (point !== PLUGIN_EXTENSION_RUN) return installation.manifest.functions.find((fn) => fn.point === point)?.reads ?? [];
   const byName = new Map<string, FunctionReadDeclaration>();
   for (const extension of installation.manifest.storefront.extensions) {
+    if (slotReadPages(extension.target) !== pages) continue;
     for (const read of extension.reads) if (!byName.has(read.as)) byName.set(read.as, read);
   }
   return [...byName.values()];
@@ -267,10 +281,10 @@ function grantAllows(installation: RegisteredPlugin["installation"], point: Plug
     : Boolean(installation.grant?.functions.includes(point));
 }
 
-/** The declared reads of these registrations at `point`. */
-export function functionReadRequests(registered: readonly RegisteredPlugin[], point: PluginRunPoint): AppFunctionReadRequest[] {
+/** The declared reads of these registrations at `point` (an extension's: on the pages of `target`, else the cart's). */
+export function functionReadRequests(registered: readonly RegisteredPlugin[], point: PluginRunPoint, target?: StorefrontUiSlot): AppFunctionReadRequest[] {
   return registered.flatMap(({ installation }) => {
-    const reads = declaredReads(installation, point);
+    const reads = declaredReads(installation, point, target ? slotReadPages(target) : "cart");
     return reads.length
       ? [{ pluginId: installation.pluginId, point, reads, objects: installation.manifest.objects }]
       : [];
@@ -337,7 +351,7 @@ export async function runPluginFunctions<P extends PluginRunPoint>(
     const { PluginHost } = await import("./host");
     return new PluginHost({ env, ctx, db, ...(options.loaderFor ? { loaderFor: options.loaderFor } : {}) });
   })();
-  const requests = functionReadRequests(registered, point);
+  const requests = functionReadRequests(registered, point, (checked.data as { target?: StorefrontUiSlot }).target);
   const readsCache = requests.length > 0 ? options.reads ?? createAppReadsCache(db) : null;
   // One clock for the call: every app's `input.now` and its list reads `from: "now"`.
   const clock = functionClock();
@@ -517,7 +531,7 @@ export async function runPluginFunctions<P extends PluginRunPoint>(
       const result: PluginFunctionResult<P> = { pluginId: installation.pluginId, priority, output: outcome.value };
       const commit = (outcome.value as { commit?: Array<{ as: string; record: unknown }> }).commit;
       if (commit?.length) {
-        const prepared = await prepareCommits(host, installation, point, read, commit);
+        const prepared = await prepareCommits(host, installation, point, read, commit, (checked.data as { cart: FunctionCart }).cart.storeCurrency);
         if (!prepared) {
           failed("invalid_answer");
           continue;
@@ -539,6 +553,8 @@ async function prepareCommits(
   point: PluginRunPoint,
   read: Extract<AppFunctionReadResult, { ok: true }>,
   commits: ReadonlyArray<{ as: string; record: unknown }>,
+  /** What a record's money is in: from the cart, since a record that does not exist yet has no row to tell. */
+  storeCurrency: FunctionCart["storeCurrency"],
 ): Promise<AppObjectCommit[] | null> {
   const refuse = async (reason: string) => {
     await host.incident(installation, `function:${point}`, `${reason} The answer was skipped.`);
@@ -563,7 +579,7 @@ async function prepareCommits(
         id: target.id,
         expectedRevision: target.revision,
         record: commit.record,
-        context: target.context,
+        context: { currencyCode: storeCurrency.code, decimalPlaces: storeCurrency.decimalPlaces },
       }));
     } catch (error) {
       if (error instanceof PluginError || error instanceof ObjectError) return refuse(`The commit record for ${commit.as} was refused: ${error.message}`);

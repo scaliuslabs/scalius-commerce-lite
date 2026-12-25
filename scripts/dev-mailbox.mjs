@@ -77,7 +77,7 @@ export async function ensureMailbox({
     const failure = await Promise.race([exited, new Promise((done) => setTimeout(() => done(null), 250))]);
     if (failure) {
       if (failure.code === "ENOENT") {
-        throw new Error("Mailpit is required for local email and OTP testing. Install it with 'brew install mailpit' on macOS or follow https://mailpit.axllent.org/docs/install/.");
+        throw new Error("Mailpit, the local mailbox, is not installed. To read the emails this store sends, install it with 'brew install mailpit' on macOS or follow https://mailpit.axllent.org/docs/install/.");
       }
       throw failure;
     }

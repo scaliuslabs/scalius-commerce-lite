@@ -7,6 +7,7 @@ import { z } from "@hono/zod-openapi";
 import { ValidationError } from "../../utils/api-error";
 import { contextCartFields, lazyCallCustomerId, sessionCustomerOf, presentStorefrontBuyerUi, storefrontBuyerUiSchema, type CheckoutHandlerContext, type ContextCheckoutCall } from "./context-checkout";
 import { InventoryPool } from "@scalius/database/schema";
+import { assertContextCartNotOrdered } from "@scalius/core/modules/agent-storefront";
 import { readStoreCurrency } from "@scalius/core/modules/markets";
 import { translationScope } from "@scalius/core/modules/translations";
 import { readStoreOriginCountry } from "@scalius/core/modules/tax";
@@ -313,7 +314,10 @@ export async function validateContextCart(
       discountCodes: facts.discountCodes,
     }
     : { ...facts, ...contextCartFields(call) };
-  if (data.items.length === 0) throw new ValidationError("Your cart is empty. Please add items before checkout.");
+  if (data.items.length === 0) {
+    if (!browserItems) await assertContextCartNotOrdered(c.get("db"), call.state, undefined);
+    throw new ValidationError("Your cart is empty. Please add items before checkout.");
+  }
   if (call.buyerRequest) await enforceCheckoutStepLimit(c.env, call.buyerRequest, call.state.row.id, "prepare");
   // The apps' checkout functions ride the first read wave: none, no app work.
   const encryptionKey = getCredentialEncryptionKey(c.env as Record<string, unknown>);

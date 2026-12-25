@@ -244,6 +244,7 @@ const PORTABILITY_LABELS = {
   artwork_size: "Artwork size",
   artwork_mark: "Artwork rights",
   island_props_url: "Island props",
+  inert_buy_control: "Buy controls",
 };
 
 const ISLAND = /<scalius-island\b[^>]*?\sdata-island="([^"]*)"[^>]*?\sdata-props="([^"]*)"/g;
@@ -368,10 +369,23 @@ async function portabilityNotes(contract, manifest, files) {
   if (!moduleFile) return notes;
   const text = Buffer.from(moduleFile.bytes).toString("utf8");
   notes.push(...contract.storefrontModuleFieldNotes(text, manifest.id));
+  notes.push(...inertBuyControlNotes(manifest, text));
   const loaded = await import(`data:text/javascript;base64,${Buffer.from(moduleFile.bytes).toString("base64")}`);
   notes.push(...identityNotes(contract, manifest, loaded.default));
   notes.push(...islandPropsLinkNotes(contract, manifest, loaded.default));
   return notes;
+}
+
+/** The SDK's SKU controls in an app without a product page skin: the store binds them there only, so a press does nothing. */
+function inertBuyControlNotes(manifest, moduleText) {
+  if (manifest.storefront.skins.some((skin) => skin.target === "product_main")) return [];
+  const used = [["data-choose-variant", "chooseVariant"], ["data-buy-variant", "buyVariant"], ["data-buy-offer", "buyOffer"]].filter(([attribute]) => moduleText.includes(attribute));
+  return used.map(([, name]) => ({
+    level: "warn",
+    rule: "inert_buy_control",
+    where: name,
+    message: "works in a product_main skin only; in a section or a component a press does nothing. Link to the SKU instead: <a href={`${product.url}?variant=${variant.id}`}>.",
+  }));
 }
 
 const MARK = { pass: "✓", fail: "✗", warn: "!", note: "-" };

@@ -696,7 +696,7 @@ export function checkoutAppObjectCommits(
   const held = new Set(holds.map((commit) => `${commit.pluginId}\u0000${commit.object}\u0000${commit.id}`));
   const clash = discountCommits.find((commit) => held.has(`${commit.pluginId}\u0000${commit.object}\u0000${commit.id}`));
   if (clash) {
-    apps?.report(clash.pluginId, "checkout.discounts", `Its discount and its cart.validate hold both commit ${clash.object} record ${clash.id}; checkout was refused. Commit a record from one answer only.`);
+    apps?.report(clash.pluginId, "checkout.discounts", `Its discount and its cart.validate hold both commit ${clash.object} record ${clash.id ?? "of the order"}; checkout was refused. Commit a record from one answer only.`);
     return null;
   }
   return [...holds, ...discountCommits];
