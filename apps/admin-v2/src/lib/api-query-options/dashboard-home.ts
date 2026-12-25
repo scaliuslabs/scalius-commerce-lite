@@ -19,10 +19,11 @@ export const dashboardSummaryQueryOptions = () =>
     staleTime: DASHBOARD_STALE_TIME_MS,
   });
 
+/** Today's sales: the one day Home shows. */
 export const dashboardActivityQueryOptions = () =>
   queryOptions({
     queryKey: queryKeys.dashboard.activity(),
-    queryFn: () => apiData(getApiV1AdminDashboardActivity()),
+    queryFn: () => apiData(getApiV1AdminDashboardActivity({ query: { days: 1 } })),
     staleTime: DASHBOARD_STALE_TIME_MS,
   });
 
