@@ -701,6 +701,7 @@ async function readFulfilment(db: Database, orderId: string, fulfillmentId: stri
         status: orderFulfillments.status,
         shipmentId: orderFulfillments.shipmentId,
         requestKey: orderFulfillments.requestKey,
+        locationId: orderFulfillments.locationId,
         providerType: deliveryShipments.providerType,
         providerId: deliveryShipments.providerId,
         // Aliased: two `status` columns in one join collide by name.
@@ -799,7 +800,7 @@ export async function voidOrderFulfilment(
     }
     try {
         const { results: [, claimed] } = await commitWithStock<[unknown, Array<{ fulfillmentStatus: string }>]>(
-            db, statements, () => prepareTakenBackStock(db, orderId, fulfilment.lines));
+            db, statements, () => prepareTakenBackStock(db, orderId, fulfilment.lines, fulfilment.locationId));
         return {
             orderId,
             fulfillmentId,
@@ -986,6 +987,7 @@ export async function syncCourierFulfilmentFromShipment(
             }
             const lines = await db.select({
                 fulfillmentId: orderFulfillments.id,
+                locationId: orderFulfillments.locationId,
                 orderItemId: orderFulfillmentLines.orderItemId,
                 quantity: orderFulfillmentLines.quantity,
             }).from(orderFulfillments)
@@ -1007,7 +1009,7 @@ export async function syncCourierFulfilmentFromShipment(
                         version: order.version + 1,
                         updatedAt: sql`unixepoch()`,
                     }).where(unchanged) as Statement,
-                ], () => prepareTakenBackStock(db, shipment.orderId, lines));
+                ], () => prepareTakenBackStock(db, shipment.orderId, lines, lines[0]!.locationId));
                 return { recorded: false, voided: true };
             } catch (error) {
                 // The order moved since the read (its version is what the stock was prepared from): read it again.

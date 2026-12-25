@@ -43,6 +43,7 @@ import { resolveTrackedBuyerAvailabilityBand } from "@scalius/shared/buyer-avail
 import { ONLINE_STORE_CHANNEL_ID } from "@scalius/shared/sales-channels";
 import {
     assertInventoryLocationCovers,
+    defaultInventoryLocationIdSql,
     inventoryLocationErrorFrom,
     isInventoryLevelShortfallError,
     isInventoryLocationRequiredError,
@@ -324,6 +325,8 @@ type InventoryPhase = {
      * locations (0 for its first location: the movement id it always had).
      */
     source?: { location: InventoryLocationRef; parts: ReadonlyMap<string, number> };
+    /** A restore of one parcel's units: the location it left from. */
+    backTo?: string | null;
 };
 
 function unchangedInventory(inventoryAction: InventoryAction): PreparedInventoryStatusChange {
@@ -559,7 +562,8 @@ async function transitionIdentities(
 
 /**
  * Where restored units go back: each parcel's (or split deduct's) units to
- * the location they left, latest first. What an earlier restore put back is
+ * the location they left: the one parcel taken back names (`backTo`), else
+ * latest first. What an earlier restore put back is
  * no longer out (taken from the same location's latest part first). Units
  * whose location is archived go to the order's, else the default. Digital
  * SKUs cannot be transferred, so returning every unit to one location would
@@ -571,8 +575,12 @@ async function planRestoreSources(
     entries: readonly ReservationEntry[],
     pool: InventoryPoolName,
     movements: readonly TransitionMovementRow[],
+    backTo: string | null,
 ): Promise<InventoryPhase[]> {
-    const out = new Map(entries.map((entry) => [entry.variantId, unitsOut(movements, entry.variantId, pool)]));
+    const out = new Map(entries.map((entry) => {
+        const parts = unitsOut(movements, entry.variantId, pool);
+        return [entry.variantId, backTo ? [...parts.filter((part) => part.locationId === backTo), ...parts.filter((part) => part.locationId !== backTo)] : parts];
+    }));
     const active = await selectActiveInventoryLocationIds(db, [...new Set([...out.values()].flatMap((parts) =>
         parts.flatMap((part) => part.locationId ? [part.locationId] : [])))]);
     const whole: ReservationEntry[] = [];
@@ -699,12 +707,14 @@ async function planDigitalUnitSources(
  * The order still has the inventory action this change was prepared from,
  * proven before any movement: a writer that moved it since aborts the batch
  * (prepared again), instead of the final guard accepting its resulting state.
+ * So does a new default location, when units leave from the default: their
+ * hand-over names the one in force as it is written.
  */
-function inventoryActionPrecondition(db: Database, order: InventoryTransitionOrder): SQLiteBatchItem {
+function inventoryActionPrecondition(db: Database, order: InventoryTransitionOrder, defaultLocationId?: string | null): SQLiteBatchItem {
     return buildBatchGuard(db, sql`EXISTS (
         SELECT 1 FROM ${orders}
         WHERE ${orders.id} = ${order.id} AND ${orders.inventoryAction} = ${order.inventoryAction}
-    )`, ORDER_INVENTORY_CONFLICT);
+    )${defaultLocationId ? sql` AND ${defaultInventoryLocationIdSql()} = ${defaultLocationId}` : sql.empty()}`, ORDER_INVENTORY_CONFLICT);
 }
 
 /** The keys handed out for the order's lines when it was read: the split between kept and returned units. */
@@ -759,7 +769,7 @@ async function prepareStrictInventoryPhases(
     const touched = new Set<string>();
     const replayed = new Set<string>();
     const consumed = new Map<string, number>();
-    let deductLocationName: string | undefined;
+    let deductLocation: InventoryLocationRef | null = null;
 
     // A digital deduct of the regular pool becomes one phase per location
     // its units leave from; a restore mirrors a deduct that was split.
@@ -775,7 +785,7 @@ async function prepareStrictInventoryPhases(
         if (reserve.length > 0) planned.push({ operation: "reserve", entries: reserve });
         if (entries.length === 0) continue;
         if (phase.operation === "restore") {
-            planned.push(...await planRestoreSources(db, order, entries, pool, movements));
+            planned.push(...await planRestoreSources(db, order, entries, pool, movements, phase.backTo ?? null));
             continue;
         }
         if (!phase.digitalUnits || phase.operation !== "deduct" || pool !== "regular") {
@@ -823,7 +833,7 @@ async function prepareStrictInventoryPhases(
         const namedLocation = phase.source?.location
             ?? (operation === "deduct" ? await resolveOrderFulfillmentLocation(db, order.fulfillmentLocationId) : null);
         // A shortfall names the order's location; a planned source checked its units already.
-        if (namedLocation && operation === "deduct" && !phase.source) deductLocationName = namedLocation.name;
+        if (namedLocation && operation === "deduct" && !phase.source) deductLocation = namedLocation;
         const claims = await buildTransitionMovementClaims(
             db, order, operation, entries, variants, pool, identities, null, namedLocation, movements, consumed,
         );
@@ -857,7 +867,7 @@ async function prepareStrictInventoryPhases(
     return {
         inventoryAction,
         statements: [
-            inventoryActionPrecondition(db, order),
+            inventoryActionPrecondition(db, order, order.fulfillmentLocationId ? null : deductLocation?.id),
             ...movementStatements,
             // Buyer state reads the counters this batch just wrote.
             ...(movementStatements.length > 0 ? catalogBuyerStateRefreshStatementsForSkus(db, variantIds) : []),
@@ -867,7 +877,7 @@ async function prepareStrictInventoryPhases(
         availabilityTransitionVariantIds,
         afterCommit: () => refreshTransitionLowStock(db, variantIds),
         translateError: (error) => isInventoryLevelShortfallError(error) || isInventoryLocationRequiredError(error)
-            ? inventoryLocationErrorFrom(error, deductLocationName)
+            ? inventoryLocationErrorFrom(error, deductLocation?.name)
             : null,
     };
 }
@@ -968,6 +978,8 @@ export async function prepareTakenBackStock(
     db: Database,
     orderId: string,
     voided: ReadonlyArray<{ orderItemId: string; quantity: number }>,
+    /** Where the hand-over's units left from. */
+    locationId: string | null,
 ): Promise<OpenOrderStock> {
     const snapshot = await readTransitionSnapshot(db, orderId);
     // A closed order's stock came back with its return or cancel.
@@ -981,7 +993,7 @@ export async function prepareTakenBackStock(
         .map((gone) => ({ ...gone, quantity: orderLedgerUnits(movements, order.id, gone.variantId, pool).out - gone.quantity }))
         .filter((entry) => entry.quantity > 0);
     return prepareStrictInventoryPhases(db, snapshot, "reserved", [
-        { operation: "restore", entries },
+        { operation: "restore", entries, backTo: locationId },
         { operation: "reserve", entries },
     ], assignedKeyCount(snapshot.lines), openOrderClaimKey(order));
 }
