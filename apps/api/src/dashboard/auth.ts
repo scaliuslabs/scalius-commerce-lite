@@ -19,6 +19,7 @@ import { getDb } from "@scalius/database/client";
 import { account, adminInvitations, session as sessionTable, user as userTable, verification } from "@scalius/database/schema";
 import { dashboardSessionCookiePath, getAdminSessionFromCookieHeader, getAdminSessionTokenFromCookieHeader } from "../middleware/admin-auth";
 import { isForeignDashboardRequest } from "../middleware/cookie-origin-guard";
+import { storeFormatting, type StoreFormatting } from "./store-formatting";
 import { detachedAppProviders } from "../plugins/providers/app-providers";
 import { getCredentialEncryptionKey } from "../utils/encryption-key";
 import { RateLimitError } from "../utils/api-error";
@@ -118,6 +119,8 @@ export interface DashboardSessionState {
     /** Present only once every sign-in gate has passed. */
     permissions: string[] | null;
   };
+  /** With a session: the page formats and reads dates and numbers by them from its first render. */
+  store?: StoreFormatting;
   /**
    * No session, but this browser still holds a signed cookie, so the sign-in
    * page can say why. "suspended": the session is live but its person is
@@ -187,14 +190,16 @@ async function readDashboardSessionState(
   const twoFactorVerified = session.twoFactorVerified === true;
   const isSuperAdmin = user.isSuperAdmin === true;
   const passedGates = pendingAdminAuthStep(user, session) === null;
-  const permissions = passedGates
+  const [permissions, store] = await Promise.all([
     // Native pushes recheck this answer before display; a cached grant must never outlive revocation.
-    ? [...await retryTransientD1(() => getUserPermissions(db, user.id, isSuperAdmin))]
-    : null;
+    passedGates ? retryTransientD1(() => getUserPermissions(db, user.id, isSuperAdmin)).then((granted) => [...granted]) : null,
+    storeFormatting(env, db),
+  ]);
 
   const state: DashboardSessionState = {
     adminExists: true,
     signIn,
+    store,
     session: {
       user: {
         id: user.id,

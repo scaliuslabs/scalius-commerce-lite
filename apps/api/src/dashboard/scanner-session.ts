@@ -17,6 +17,7 @@ import {
   buildScannerSessionCookie,
   parseCookie,
 } from "@scalius/shared/scanner-auth";
+import { storeFormatting } from "./store-formatting";
 import { isForeignDashboardRequest } from "../middleware/cookie-origin-guard";
 
 function json(data: Record<string, unknown>, status = 200, cookie?: string): Response {
@@ -38,19 +39,21 @@ async function readToken(request: Request): Promise<unknown> {
 /**
  * The session's cookie, its staff member's name, and what it may do now (the
  * staff member's permissions within the scanner ceiling), so the scanner
- * shows only the modes that person can use.
+ * shows only the modes that person can use; and the store's time zone and country.
  */
-async function sessionResponse(request: Request, db: Database, sessionId: string, session: { adminId: string; adminName: string }): Promise<Response> {
+async function sessionResponse(request: Request, env: Env, db: Database, sessionId: string, session: { adminId: string; adminName: string }): Promise<Response> {
   const cookie = buildScannerSessionCookie(sessionId, SCANNER_SESSION_TTL_SECONDS, {
     secure: new URL(request.url).protocol === "https:",
   });
-  const permissions = [...scannerPermissions(await getUserPermissions(db, session.adminId))].sort();
-  return json({ success: true, valid: true, adminName: session.adminName, permissions }, 200, cookie);
+  const [granted, store] = await Promise.all([getUserPermissions(db, session.adminId), storeFormatting(env, db)]);
+  const permissions = [...scannerPermissions(granted)].sort();
+  return json({ success: true, valid: true, adminName: session.adminName, permissions, store }, 200, cookie);
 }
 
 /** Slides the cookie's live session (a database row) another full lifetime. */
 async function refreshExistingSession(
   request: Request,
+  env: Env,
   db: Database,
   nowMs: number,
   missing: Response,
@@ -58,7 +61,7 @@ async function refreshExistingSession(
   const sessionId = parseCookie(request.headers.get("Cookie"), SCANNER_COOKIE_NAME);
   if (!sessionId) return missing;
   const session = await readScannerSession(db, sessionId, { nowMs, refresh: true });
-  return session ? sessionResponse(request, db, sessionId, session) : missing;
+  return session ? sessionResponse(request, env, db, sessionId, session) : missing;
 }
 
 export async function handleScannerSessionRequest(
@@ -92,6 +95,7 @@ export async function handleScannerSessionRequest(
     // (the page then pairs from the dashboard sign-in).
     return refreshExistingSession(
       request,
+      env,
       db,
       nowMs,
       json({ success: true, valid: false }),
@@ -101,12 +105,13 @@ export async function handleScannerSessionRequest(
   const sessionId = crypto.randomUUID().replaceAll("-", "") + crypto.randomUUID().replaceAll("-", "");
   try {
     const claim = await consumeScannerTokenClaim(db, { token, sessionId, nowMs });
-    return await sessionResponse(request, db, sessionId, claim);
+    return await sessionResponse(request, env, db, sessionId, claim);
   } catch (error) {
     if (!(error instanceof UnauthorizedError)) throw error;
     // A reloaded scanner page re-posts its spent token; keep its session.
     return refreshExistingSession(
       request,
+      env,
       db,
       nowMs,
       json({ success: false, error: "Token invalid or expired" }, 401),

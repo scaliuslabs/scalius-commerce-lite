@@ -31,6 +31,7 @@ import { Label } from "~/components/ui/label";
 import { SearchableSelect } from "~/components/ui/searchable-select";
 import { Switch } from "~/components/ui/switch";
 import { cn } from "@scalius/shared/utils";
+import { setStoreFormatting } from "~/lib/store-time-zone";
 import { formatDateTime, formatNumber, translate, useMessages } from "~/i18n";
 import { readKitLineRefusal } from "~/i18n/kit-line-refusals";
 import { scannerMessages } from "~/i18n/scanner";
@@ -189,6 +190,8 @@ interface ScannerSessionAnswer {
   adminName?: string;
   /** The staff member's permissions within the scanner ceiling. */
   permissions?: string[];
+  /** With a live session: scan times are the store's. */
+  store?: { timeZone: string; countryCode: string | null };
 }
 
 /** Why the scanner cannot open, as the page explains it. */
@@ -255,6 +258,7 @@ export function ScannerApp({ token }: ScannerAppProps) {
     void verificationRequestRef.current.promise
       .then((data) => {
         if (!active) return;
+        setStoreFormatting(data.store);
         setAdminName(data.adminName ?? "");
         setPermissions(new Set(data.permissions ?? []));
         setAuthState("ready");
