@@ -81,6 +81,7 @@ import {
 } from "./references";
 import { registerAgentResources } from "./resources";
 import { answersQuestion, searchCapabilities, SEARCH_MAX_LIMIT } from "./search";
+import { amountUnitsMeta } from "./amount-units";
 import {
   AGENT_MAX_SELECT_POINTERS,
   AGENT_READ_BUDGET_BYTES,
@@ -286,11 +287,26 @@ async function principalOrThrow(deps: McpServerDependencies): Promise<AgentPrinc
   return principal;
 }
 
-/** Charges a call for every step it is about to run, before any runs: a call over the limit is refused whole, never half done. */
-async function chargeRateLimit(deps: McpServerDependencies, principal: AgentPrincipal, steps = 1): Promise<void> {
-  if (!(await tracePhase("auth.rate_limit", () => checkAgentGrantRateLimit(deps.env, principal.grantId, steps)))) {
-    throw new AgentDispatchError("rate_limited", "Agent request rate limit exceeded", 429);
+async function chargeRateLimit(
+  deps: McpServerDependencies,
+  principal: AgentPrincipal,
+  calls = 1,
+  message = "Agent request rate limit exceeded",
+): Promise<void> {
+  if (!(await tracePhase("auth.rate_limit", () => checkAgentGrantRateLimit(deps.env, principal.grantId, calls)))) {
+    throw new AgentDispatchError("rate_limited", message, 429);
   }
+}
+
+const APPROVAL_KEPT_MESSAGE = "Rate limit exceeded: nothing ran, and any approval the owner gave still stands. Wait a minute, then repeat the same call.";
+
+/**
+ * Charges every step of a confirmed change before its confirmation is used
+ * up: a limit met after that would refuse the change and lose the owner's
+ * approval with it. The steps then dispatch as already charged.
+ */
+function chargeBeforeConfirming(deps: McpServerDependencies, principal: AgentPrincipal, steps: readonly ConfirmStep[]): Promise<void> {
+  return chargeRateLimit(deps, principal, steps.length, APPROVAL_KEPT_MESSAGE);
 }
 
 /** A principal for a tool call that dispatches nothing itself: charged once here. */
@@ -317,13 +333,14 @@ export function formatAgentBrowserHandoffResult(handoff: {
   handoffId: string;
   url: string;
   expiresAt: string;
-}) {
+}, continuationId?: string) {
   const structuredContent = {
     ok: true,
     status: "browser_action_required",
-    message: "A secure browser step is ready: give the person url to open. No credential is present in it.",
+    message: `A secure browser step is ready: give the person url to open. No credential is present in it.${continuationId ? " To check whether it is done, read this step's status operation with continuationId." : ""}`,
     url: handoff.url,
     handoffId: handoff.handoffId,
+    ...(continuationId ? { continuationId } : {}),
     expiresAt: handoff.expiresAt,
   };
   return {
@@ -390,7 +407,7 @@ interface ShapedStep {
   ok: boolean;
   data?: unknown;
   error?: AgentToolError;
-  meta: ShapedMeta & { operationId: string; requestId?: string; status?: number; replayed?: true; answerOmitted?: true; note?: string; idempotencyKey?: string };
+  meta: ShapedMeta & { operationId: string; requestId?: string; status?: number; replayed?: true; answerOmitted?: true; note?: string; idempotencyKey?: string; amountUnits?: string };
 }
 
 /** The operations a refusal could name next that this grant can run, so a hint never sends the agent to one it cannot. */
@@ -455,7 +472,7 @@ async function shapeOperationResult(
     data = selectPointers(data, options.select);
   }
   const fitted = fitToBudget(data, options.budget, { paged: meta.nextCursor !== undefined || meta.hasMore !== undefined });
-  return { ok: true, data: fitted.data, meta: { ...meta, ...fitted.meta } };
+  return { ok: true, data: fitted.data, meta: { ...meta, ...amountUnitsMeta(operation, fitted.data), ...fitted.meta } };
 }
 
 function stepResultValue(step: ShapedStep): Record<string, unknown> {
@@ -502,15 +519,20 @@ function parseInput<T>(schema: z.ZodType<T>, value: unknown, label: string): T {
   );
 }
 
-async function digestHex(seed: string): Promise<string> {
+/** A UUID derived from `seed`: the version (8: derived) and variant bits RFC 9562 fixes. */
+async function derivedUuid(seed: string): Promise<string> {
   const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(seed)));
-  return Array.from(digest.slice(0, 16), (byte) => byte.toString(16).padStart(2, "0")).join("");
+  digest[6] = (digest[6]! & 0x0f) | 0x80;
+  digest[8] = (digest[8]! & 0x3f) | 0x80;
+  const hex = Array.from(digest.slice(0, 16), (byte) => byte.toString(16).padStart(2, "0")).join("");
+  return hex.replace(/^(.{8})(.{4})(.{4})(.{4})(.{12})$/, "$1-$2-$3-$4-$5");
 }
 
 /**
  * Generates the idempotency key a supporting operation needs, stable for one
  * confirmation, and the repeat key its body requires, which follows from it:
- * a retry with the same idempotency key repeats both.
+ * a retry with the same idempotency key repeats both. Both are UUIDs, the one
+ * shape every operation's key takes.
  */
 async function withIdempotencyKey(
   operation: AgentOperationManifestEntry,
@@ -520,13 +542,11 @@ async function withIdempotencyKey(
   if (operation.idempotency === "none") return input;
   // A key the body itself declares (a checkout's) is the call's key: a second one beside it is refused, after the approval.
   const own = (input.body as { idempotencyKey?: unknown } | undefined)?.idempotencyKey;
-  const idempotencyKey = input.idempotencyKey ?? (typeof own === "string" && own ? own : undefined) ?? `agk_${seed ? await digestHex(seed) : crypto.randomUUID()}`;
+  const idempotencyKey = input.idempotencyKey ?? (typeof own === "string" && own ? own : undefined) ?? (seed ? await derivedUuid(seed) : crypto.randomUUID());
   const bodyKey = filledRepeatKey(operation);
   const body = input.body as Record<string, unknown> | undefined;
   if (!bodyKey || typeof body !== "object" || body === null || body[bodyKey] !== undefined) return { ...input, idempotencyKey };
-  const hex = await digestHex(`${bodyKey}:${idempotencyKey}`);
-  const uuid = `${hex.slice(0, 8)}-${hex.slice(8, 12)}-4${hex.slice(13, 16)}-8${hex.slice(17, 20)}-${hex.slice(20)}`;
-  return { ...input, idempotencyKey, body: { ...body, [bodyKey]: uuid } };
+  return { ...input, idempotencyKey, body: { ...body, [bodyKey]: await derivedUuid(`${bodyKey}:${idempotencyKey}`) } };
 }
 
 interface PreparedStep {
@@ -595,7 +615,7 @@ async function dispatchStep(
         principal,
         env: deps.env,
         ctx: deps.ctx,
-        prepaid: true,
+        ...(confirmation ? { rateCharged: true as const } : {}),
         ...(confirmation && stepGated(step) ? { confirmedBy: confirmation.by } : {}),
         ...(confirmation?.by === "approval" && stepGated(step) ? { approvalId: confirmation.token } : {}),
         ...(step.changedMoneyFields ? { moneyFieldsChanged: step.changedMoneyFields } : {}),
@@ -708,6 +728,7 @@ async function singleResult(
   inlineArtifact?: true,
 ) {
   if (operation.requiredClientAction) {
+    if (!confirmation) await chargeRateLimit(deps, principal);
     return toolResult({ ok: true, ...buildAgentRequiredClientAction(operation, input, deps.env) });
   }
   const result = await dispatchAgentOperation({
@@ -716,8 +737,7 @@ async function singleResult(
     principal,
     env: deps.env,
     ctx: deps.ctx,
-    prepaid: true,
-    ...(confirmation ? { confirmedBy: confirmation.by } : {}),
+    ...(confirmation ? { confirmedBy: confirmation.by, rateCharged: true as const } : {}),
     // An approval's token is its id: the write's audit row and timeline name it.
     ...(confirmation?.by === "approval" ? { approvalId: confirmation.token } : {}),
     ...(moneyFieldsChanged ? { moneyFieldsChanged } : {}),
@@ -737,7 +757,7 @@ async function singleResult(
       continuation as { url: string; method: "POST"; fields: Record<string, string> },
       deps.env,
     );
-    return formatAgentBrowserHandoffResult(handoff);
+    return formatAgentBrowserHandoffResult(handoff, result.continuationId);
   }
   if (result.ok && result.artifact) return artifactResult(result);
   const shaped = await tracePhase("result.shape", () => shapeOperationResult(operation, result, options, principal), { operationId: operation.operationId });
@@ -879,7 +899,7 @@ async function auditConfirmationRequired(
 }
 
 type ConfirmOutcome =
-  | { kind: "confirmed"; by: AgentConfirmation; token: string; giveBack?: () => Promise<void> }
+  | { kind: "confirmed"; by: AgentConfirmation; token: string }
   | { kind: "respond"; result: unknown };
 
 /**
@@ -925,15 +945,11 @@ async function resolveConfirmation(
       ),
     };
   };
-  // Charged before an approval is used, so a call over the limit keeps it.
-  const redeem = async (id: string): Promise<ConfirmOutcome> => {
-    await chargeRateLimit(deps, principal, steps.length);
-    const giveBack = await tracePhase("approval.redeem", () => redeemAgentApproval(getDb(deps.env), deps.env, principal, id, binding, rows));
-    return { kind: "confirmed", by: "approval", token: id, giveBack };
-  };
   if (approvalId) {
+    await chargeBeforeConfirming(deps, principal, steps);
     try {
-      return await redeem(approvalId);
+      await tracePhase("approval.redeem", () => redeemAgentApproval(getDb(deps.env), deps.env, principal, approvalId, binding, rows));
+      return { kind: "confirmed", by: "approval", token: approvalId };
     } catch (error) {
       if (error instanceof AgentApprovalOutdatedError) return askOwner(error.message);
       if (!(error instanceof AgentApprovalPendingError)) throw error;
@@ -949,8 +965,10 @@ async function resolveConfirmation(
   // The owner already approved exactly this change (the agent repeated it without the id): run it on that approval.
   const given = await tracePhase("approval.find_given", () => findApprovedAgentApproval(getDb(deps.env), deps.env, principal, binding));
   if (given) {
+    await chargeBeforeConfirming(deps, principal, steps);
     try {
-      return await redeem(given);
+      await tracePhase("approval.redeem", () => redeemAgentApproval(getDb(deps.env), deps.env, principal, given, binding, rows));
+      return { kind: "confirmed", by: "approval", token: given };
     } catch (error) {
       if (!(error instanceof AgentApprovalOutdatedError)) throw error;
       return askOwner(error.message);
@@ -963,7 +981,7 @@ async function resolveConfirmation(
     const state = ctx?.mcpReq?.requestState?.();
     const answer = acceptedContent(ctx?.mcpReq?.inputResponses, "confirm", confirmAnswerSchema);
     if (typeof state === "string" && answer?.confirm === true) {
-      await chargeRateLimit(deps, principal, steps.length);
+      await chargeBeforeConfirming(deps, principal, steps);
       await consumeConfirmToken(deps.env, principal, binding, state);
       return { kind: "confirmed", by: "elicitation", token: state };
     }
@@ -986,7 +1004,7 @@ async function resolveConfirmation(
       result: inputRequired({
         inputRequests: {
           confirm: inputRequired.elicit({
-            message: `Approve: ${await approvalSummary(getDb(deps.env), rows)}`,
+            message: `Approve: ${await approvalSummary(getDb(deps.env), deps.env, rows)}`,
             requestedSchema: {
               type: "object",
               properties: { confirm: { type: "boolean", title: "Approve this change" } },
@@ -1218,7 +1236,6 @@ async function runRead(deps: McpServerDependencies, args: ReadArgs) {
     if (args.inline) throw new AgentDispatchError("invalid_input", "inline applies to a single operationId (a file export), not steps", 400);
     const principal = await principalOrThrow(deps);
     const prepared = await prepareSteps(deps, principal, args.steps, "read");
-    await chargeRateLimit(deps, principal, prepared.length);
     const perStep = Math.max(2048, Math.floor(budget / prepared.length));
     const results = await runReadSteps(deps, principal, prepared, { select: args.select, budget: perStep }, true);
     return stepsResult(results, budget);
@@ -1231,7 +1248,6 @@ async function runRead(deps: McpServerDependencies, args: ReadArgs) {
   if (args.inline && operation.artifactOutput?.inlineMaxBytes === undefined) {
     throw new AgentDispatchError("invalid_input", `inline is not available for ${operation.operationId}: it returns no file small enough to inline`, 400);
   }
-  await chargeRateLimit(deps, principal);
   return singleResult(deps, principal, operation, input, { select: args.select, budget }, undefined, undefined, args.inline ? true : undefined);
 }
 
@@ -1349,7 +1365,7 @@ async function runWrite(deps: McpServerDependencies, args: WriteArgs, ctx: ToolC
         // A preview may select by filter; the change itself names its records, and the dry run says so.
         const byFilter = prepared.find((step) => stepGated(step) && filterSelectionOf(step.input) !== null);
         const refusal = byFilter && filterSelectionRefusal(byFilter.operation.operationId, filterSelectionOf(byFilter.input)!);
-        const preview = await tracePhase("dry_run.approval_summary", () => approvalPreview(getDb(deps.env), rows));
+        const preview = await tracePhase("dry_run.approval_summary", () => approvalPreview(getDb(deps.env), deps.env, rows));
         confirmation = {
           ...preview,
           ...(refusal ? { blocked: { code: refusal.code, message: refusal.message } } : {}),
@@ -1367,61 +1383,23 @@ async function runWrite(deps: McpServerDependencies, args: WriteArgs, ctx: ToolC
     });
   }
 
-  let confirmation: Extract<ConfirmOutcome, { kind: "confirmed" }> | null = null;
-  if (waived) {
-    await chargeRateLimit(deps, principal, prepared.length);
-  } else {
+  let confirmation: { by: AgentConfirmation; token: string } | null = null;
+  if (!waived) {
     const invalid = await tracePhase("write.validate_before_approval", () => validateBeforeApproval(deps, principal, prepared, options));
     if (invalid) return invalid;
     const outcome = await tracePhase("write.confirmation", () => resolveConfirmation(deps, principal, confirmSteps, args.approvalId, ctx));
     if (outcome.kind === "respond") return outcome.result;
-    confirmation = outcome;
+    confirmation = { by: outcome.by, token: outcome.token };
   }
 
   if (args.steps) {
     const results = await runWriteSteps(deps, principal, prepared, options, confirmation);
-    const [, last] = results.at(-1)!;
-    if (confirmation && !last.ok) last.error = await afterApprovedFailure(confirmation, prepared[results.length - 1]!.operation, last.error!, results.length === 1);
     return stepsResult(results, options.budget);
   }
   const step = prepared[0]!;
   const input = await withIdempotencyKey(step.operation, step.input, confirmation ? `${confirmation.token}:main` : undefined);
-  let written: Awaited<ReturnType<typeof singleResult>>;
-  try {
-    written = await singleResult(deps, principal, step.operation, input, options, stepGated(step) ? confirmation ?? undefined : undefined, step.changedMoneyFields);
-  } catch (error) {
-    if (!confirmation) throw error;
-    written = errorResult(error, step.operation.operationId);
-  }
-  const failed = (written as { isError?: boolean; structuredContent: { error?: AgentToolError } }).structuredContent.error;
-  if (confirmation && failed) return agentErrorResult(await afterApprovedFailure(confirmation, step.operation, failed, true));
+  const written = await singleResult(deps, principal, step.operation, input, options, stepGated(step) ? confirmation ?? undefined : undefined, step.changedMoneyFields);
   return args.verify ? withVerification(deps, principal, step.operation, step.input, written) : written;
-}
-
-/**
- * What a failed change's answer says about its approval. When the answer asks
- * for the same call again, nothing ran before the failure, and a repeat cannot
- * act twice (a rate limit, or an operation whose idempotency key follows from
- * the approval), the approval is given back for that repeat. Otherwise it is
- * used up, and the answer says so instead of asking for a call that would be
- * refused.
- */
-async function afterApprovedFailure(
-  confirmation: Extract<ConfirmOutcome, { kind: "confirmed" }>,
-  operation: AgentOperationManifestEntry,
-  error: AgentToolError,
-  nothingRanBefore: boolean,
-): Promise<AgentToolError> {
-  if (error.retry !== "same") return error;
-  if (confirmation.giveBack && nothingRanBefore && (error.status === 429 || operation.idempotency !== "none")) {
-    await confirmation.giveBack();
-    return error;
-  }
-  return {
-    ...error,
-    retry: "after_read",
-    hint: `The approval is used up and this change may have taken effect: read the current state${nothingRanBefore ? "" : " (the steps before it ran)"}, then send only what is missing, without approvalId.`,
-  };
 }
 
 // ─── Approval wait and read-back ─────────────────────────────────────────────
@@ -1440,7 +1418,7 @@ async function waitForApproval(
   prepared: readonly PreparedStep[],
   approvalId: string,
 ): Promise<ReturnType<typeof agentErrorResult> | null> {
-  await chargeRateLimit(deps, principal);
+  await chargeRateLimit(deps, principal, 1, APPROVAL_KEPT_MESSAGE);
   const binding = await confirmBinding(prepared.map(({ operation, input }) => ({ operation, input })));
   const db = getDb(deps.env);
   const deadline = Date.now() + Math.max(0, deps.approvalWaitMs ?? APPROVAL_WAIT_MS);

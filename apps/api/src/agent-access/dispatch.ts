@@ -38,6 +38,8 @@ export interface AgentOperationResult {
   redacted?: true;
   oneTimeSecret?: true;
   sensitiveContinuation?: true;
+  /** The hosted step a continuation started, as its status reads name it. */
+  continuationId?: string;
   /** The route's `Retry-After`, when it sent one (429/503). */
   retryAfterMs?: number;
   /** The route answered from its idempotency record (`Idempotent-Replayed`). */
@@ -472,7 +474,7 @@ export function shapeSensitiveContinuation(
   text: string,
   contentType: string | null,
   env: Pick<Env, "STOREFRONT_URL">,
-): Pick<AgentOperationResult, "data" | "redacted" | "sensitiveContinuation"> {
+): Pick<AgentOperationResult, "data" | "redacted" | "sensitiveContinuation" | "continuationId"> {
   const policy = operation.continuationOutput;
   if (
     !policy ||
@@ -586,7 +588,17 @@ export function shapeSensitiveContinuation(
       },
     },
     sensitiveContinuation: true,
+    ...continuationIdOf(readPointer(envelope, "/data/id")),
   };
+}
+
+/**
+ * The id of the hosted step a storefront continuation started, which its
+ * status reads take: no credential (the browser's `continuationCode` is, and
+ * stays out). A continuation without such a step (a theme preview) has none.
+ */
+function continuationIdOf(id: unknown): { continuationId?: string } {
+  return typeof id === "string" && /^acn_[A-Za-z0-9_-]{20}$/.test(id) ? { continuationId: id } : {};
 }
 
 function parseAnswer(text: string | null): unknown {
@@ -654,10 +666,10 @@ export interface DispatchOperationOptions<P extends OperationPrincipal> {
   moneyFieldsChanged?: readonly string[];
   /** The dashboard approval this call redeemed, recorded on the write's audit row and order timeline. */
   approvalId?: string;
+  /** The caller charged this call before it used up its confirmation: a refusal here would lose it. */
+  rateCharged?: true;
   /** A read asked for its file's text in the result (`inline: true`); only operations with an inline cap take it. */
   inlineArtifact?: true;
-  /** The call that runs this charged the rate limit for it already. */
-  prepaid?: true;
 }
 
 /** The input a native dry run sends: `dryRun: true` in the JSON body, or the query for GET/DELETE-style calls. */
@@ -778,7 +790,7 @@ export async function dispatchOperationAs<P extends OperationPrincipal>(
       if (principal.kind !== "agent" || operation.surface !== "dashboard") {
         throw new AgentDispatchError("validate_only_unsupported", "Only dashboard operations validate before they run", 500);
       }
-    } else if (!options.prepaid && !(await tracePhase("dispatch.rate_limit", () => authority.withinRateLimit(principal, env), traceLabel))) {
+    } else if (!options.rateCharged && !(await tracePhase("dispatch.rate_limit", () => authority.withinRateLimit(principal, env), traceLabel))) {
       throw new AgentDispatchError("rate_limited", "Operation rate limit exceeded", 429);
     }
 

@@ -166,7 +166,8 @@ export const APPROVAL_RECORD_KINDS = [
   "tax_region", "tax_rate", "webhook", "gift_card", "warranty_policy", "app", "agent_connection", "supplier",
   "purchase_order", "transfer", "media", "analytics_tag", "checkout_language", "custom_field", "digital_asset",
   "delivery_provider", "attribute", "attribute_group", "media_folder", "url_redirect", "order_return",
-  "shopping_session", "object",
+  "shopping_session", "abandoned_checkout", "digital_access", "fraud_provider", "payout", "app_provider",
+  "removed_app", "product_option", "product_option_value", "payment_method", "custom_object",
 ] as const;
 export type ApprovalRecordKind = (typeof APPROVAL_RECORD_KINDS)[number];
 
@@ -191,7 +192,7 @@ const RECORD_KEYS: Readonly<Record<string, ApprovalRecordKind>> = {
   supplierId: "supplier", purchaseOrderId: "purchase_order", transferId: "transfer",
   mediaId: "media", mediaIds: "media", imageId: "media",
   definitionId: "custom_field", assetId: "digital_asset", attributeId: "attribute",
-  shippingRateId: "shipping_method", placeIds: "place",
+  shippingRateId: "shipping_method", placeIds: "place", abandonedCheckoutId: "abandoned_checkout",
 };
 
 /** A path's resource segment (`products` in `/products/{id}`), or the list an `id` sits in (`variants.*.id`). */
@@ -210,6 +211,8 @@ const RECORD_SEGMENTS: Readonly<Record<string, ApprovalRecordKind>> = {
   "payment-methods": "saved_payment_method", groups: "attribute_group", "attribute-groups": "attribute_group", "product-specs": "product", folders: "media_folder",
   "url-redirects": "url_redirect", returns: "order_return",
   "shipping-zones": "delivery_zone", "shipping-profiles": "shipping_profile",
+  "abandoned-checkouts": "abandoned_checkout", "digital-entitlements": "digital_access", "digital-access": "digital_access",
+  "fraud-checker": "fraud_provider", payouts: "payout", providers: "app_provider", "removed-data": "removed_app",
 };
 
 /**
@@ -220,11 +223,13 @@ const RECORD_SEGMENTS: Readonly<Record<string, ApprovalRecordKind>> = {
  */
 export const APPROVAL_PART_IDS: ReadonlySet<string> = new Set([
   "path.addressId", "path.deliveryId", "path.featureId", "path.holdId", "path.returnId", "path.shipmentId",
-  "path.eventId", "path.attemptId", "path.valueId", "path.credentialId",
+  "path.eventId", "path.attemptId", "path.issueId", "path.valueId", "path.credentialId",
   "options.*.id", "options.*.values.*.id", "optionMatrix.options.*.id", "optionMatrix.options.*.values.*.id",
   "optionMatrix.variants.*.id", "media.*.id", "additionalInfo.*.id", "contentBlocks.*.id", "blocks.*.id",
   "plans.*.id", "items.*.id", "itemId", "selectedOptionValueIds", "acknowledgedSkuImageRemovalIds", "mergeIntoValueId",
   "variants.*.selectedOptionValueIds",
+  // A matrix save's rows are the product's SKUs, a new one under the draft id the save gives it (no record yet).
+  "product_options.save_matrix:variants.*.id",
 ]);
 
 /**
@@ -234,6 +239,8 @@ export const APPROVAL_PART_IDS: ReadonlySet<string> = new Set([
 export const APPROVAL_VALUE_IDS: ReadonlySet<string> = new Set([
   "tracking.trackingId", "ga4.measurementId", "pixelId", "whatsappPhoneNumberId", "registryId", "path.section",
   "path.kind", "path.type", "path.resourceType", "path.event", "path.locale", "path.point", "path.commandId", "path.contextId", "providerId", "apps.registry_install:id",
+  // A certificate or registration number, as staff type it.
+  "taxExemptionId",
 ]);
 
 /**
@@ -244,14 +251,34 @@ const RECORD_KEYS_BY_OPERATION: Readonly<Record<string, ApprovalRecordKind>> = {
   "shipping_zones.create:locationIds": "place", "shipping_zones.update:locationIds": "place",
   // A buyer checkout's shopping session: the page shows its lines and subtotal.
   "checkout.submit:path.contextId": "shopping_session",
-  // A custom object's entry is its own only within its type: the row names it `type/id`.
-  "objects.delete:path.id": "object",
   // An order line's delivery message names the order line (`path.itemId`), not a menu item.
   "orders.line_message_set:path.itemId": "order_item", "orders.line_message_reveal:path.itemId": "order_item",
+  // A customer's saved card, not a delivery method.
+  "customers.payment_methods_delete:path.methodId": "saved_payment_method",
+};
+
+/** The record kind each translated resource type is. */
+const TRANSLATED_KINDS: Readonly<Record<string, ApprovalRecordKind>> = {
+  product: "product", product_variant: "variant", product_option: "product_option", product_option_value: "product_option_value",
+  collection: "collection", category: "category", brand: "brand", page: "page", menu: "menu",
+  shipping_method: "shipping_method", payment_method: "payment_method",
+};
+
+/**
+ * Ids whose kind another path parameter of the same request says: the
+ * parameter, and the kind each of its values means. A string names the one
+ * kind whose records are only unique within that parameter's value, so the
+ * record is named by both (`<type>/<id>`).
+ */
+const RECORD_KINDS_BY_PARAMETER: Readonly<Record<string, { parameter: string; kinds: Readonly<Record<string, ApprovalRecordKind>> | ApprovalRecordKind }>> = {
+  "taxes.classifications_update:path.id": { parameter: "kind", kinds: { product: "product", variant: "variant" } },
+  "translations.delete:path.id": { parameter: "type", kinds: TRANSLATED_KINDS },
+  "translations.delete:path.resourceId": { parameter: "resourceType", kinds: TRANSLATED_KINDS },
+  "objects.delete:path.id": { parameter: "type", kinds: "custom_object" },
 };
 
 /** What an id-like input is to the approval page: a record of a kind, a part of one, a typed value, or unknown. */
-export type ApprovalIdRole = { role: "record"; kind: ApprovalRecordKind } | { role: "part" } | { role: "value" } | { role: "unknown" };
+export type ApprovalIdRole = { role: "record"; kind: ApprovalRecordKind; within?: string } | { role: "part" } | { role: "value" } | { role: "unknown" };
 
 function reviewed(set: ReadonlySet<string>, operationId: string, field: string): boolean {
   if (set.has(field) || set.has(`${operationId.split(".").slice(-2).join(".")}:${field}`)) return true;
@@ -263,14 +290,29 @@ function reviewed(set: ReadonlySet<string>, operationId: string, field: string):
  * The role of an input the approval page shows: `field` as an approval row
  * names it (`items.*.productId`, `variants.*.id`, `path.rateId`). A record's
  * kind comes from its key, else (for `id` and `ids`) from the list it sits in
- * or the path's resource segment.
+ * or the path's resource segment. Where another path parameter says the kind,
+ * `path` (the request's own) decides it, and a value it does not know is
+ * unknown; without `path` (the census) it is one of the kinds it can be.
  */
-export function approvalIdRole(operation: { operationId: string; pathTemplate: string }, input: string): ApprovalIdRole {
+export function approvalIdRole(
+  operation: { operationId: string; pathTemplate: string },
+  input: string,
+  path?: Readonly<Record<string, unknown>>,
+): ApprovalIdRole {
   // A list of ids (`selectedOptionValueIds.*`) is its key's.
   const field = input.replace(/(?:\.\*)+$/, "");
   // One operation's own reading of a key comes before the general ones.
-  const scoped = RECORD_KEYS_BY_OPERATION[`${operation.operationId.split(".").slice(-2).join(".")}:${field}`];
+  const scope = `${operation.operationId.split(".").slice(-2).join(".")}:${field}`;
+  const scoped = RECORD_KEYS_BY_OPERATION[scope];
   if (scoped) return { role: "record", kind: scoped };
+  const byParameter = RECORD_KINDS_BY_PARAMETER[scope];
+  if (byParameter) {
+    const { parameter, kinds } = byParameter;
+    if (!path) return { role: "record", kind: typeof kinds === "string" ? kinds : Object.values(kinds)[0]! };
+    const value = String(path[parameter] ?? "");
+    if (typeof kinds === "string") return value ? { role: "record", kind: kinds, within: value } : { role: "unknown" };
+    return Object.hasOwn(kinds, value) ? { role: "record", kind: kinds[value]! } : { role: "unknown" };
+  }
   if (reviewed(APPROVAL_VALUE_IDS, operation.operationId, field)) return { role: "value" };
   if (reviewed(APPROVAL_PART_IDS, operation.operationId, field)) return { role: "part" };
   const segments = field.replace(/^path\./, "").split(".").filter((segment) => segment !== "*");

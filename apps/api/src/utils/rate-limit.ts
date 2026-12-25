@@ -33,9 +33,10 @@ export function rateLimitKey(env: Env, purpose: string, subject: string): Promis
 }
 
 /**
- * Whether `calls` more calls (one, unless said) are within the subject's budget; fails closed without
+ * Whether one more call is within the subject's budget; fails closed without
  * the binding. The strict tier allows 5 a minute; the standard one allows
- * `perMinute`, counted on one real counter per subject.
+ * `perMinute`, counted on one real counter per subject. `calls` charges that
+ * many of them at once, all or none.
  */
 export async function isWithinRateLimit(
   env: Env,

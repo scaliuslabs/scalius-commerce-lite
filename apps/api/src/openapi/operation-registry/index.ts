@@ -32,7 +32,6 @@ const WIDE_ANSWERS: Readonly<Record<string, number>> = {
   "objects.list": OBJECT_OPERATION_RESPONSE_MAX_BYTES,
   "objects.get": OBJECT_OPERATION_RESPONSE_MAX_BYTES,
   "objects.upsert": OBJECT_OPERATION_RESPONSE_MAX_BYTES,
-  "dashboard.checkout_languages.list": CHECKOUT_LANGUAGE_RESPONSE_MAX_BYTES,
   "dashboard.checkout_languages.active_get": CHECKOUT_LANGUAGE_RESPONSE_MAX_BYTES,
   "dashboard.checkout_languages.get": CHECKOUT_LANGUAGE_RESPONSE_MAX_BYTES,
   "dashboard.checkout_languages.create": CHECKOUT_LANGUAGE_RESPONSE_MAX_BYTES,

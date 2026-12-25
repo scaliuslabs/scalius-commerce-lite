@@ -189,6 +189,7 @@ export function targetRecordName(kind: ChangeTarget["kind"], record: ChangeTarge
     return t("targetPaymentName", { amount, method });
   }
   if (kind === "dispute" && amount) return t("targetDisputeName", { amount });
+  if (kind === "payout" && record.name !== null && amount) return t("targetPayoutName", { amount, payee: record.name });
   // A buyer's cart: its lines, then the subtotal it is priced at.
   if (kind === "shopping_session" && record.name !== null && amount) return t("targetShoppingSessionName", { lines: record.name, amount });
   // A built-in role by the name the role picker gives it, in the dashboard's language.
