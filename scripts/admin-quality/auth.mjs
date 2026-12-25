@@ -1,24 +1,10 @@
-// Sign-in for the dashboard quality harness (docs/ADMIN-QUALITY.md).
-// The local test admin's defaults are read from scripts/dev-admin.mjs when the
-// harness starts (that file runs on import, so it is read as text). The
+// Sign-in for the dashboard quality harness (docs/ADMIN-QUALITY.md). The
 // password is never printed and never written: only the session cookies go to
 // the storage state file.
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
+import { LOCAL_ADMIN } from "../dev-local-utils.mjs";
 
-/** `process.env.NAME || "value"` in dev-admin.mjs: the value, or null. */
-export function defaultFromSource(source, envName) {
-  const match = source.match(new RegExp(`${envName}\\s*\\|\\|\\s*"([^"]*)"`));
-  return match ? match[1] : null;
-}
-
-export function readAdminCredentials(root, env = process.env) {
-  const source = readFileSync(join(root, "scripts/dev-admin.mjs"), "utf8");
-  const email = env.LOCAL_ADMIN_EMAIL || defaultFromSource(source, "LOCAL_ADMIN_EMAIL");
-  const password = env.LOCAL_ADMIN_PASSWORD || defaultFromSource(source, "LOCAL_ADMIN_PASSWORD");
-  if (!email || !password) throw new Error("scripts/dev-admin.mjs has no local admin defaults to sign in with.");
-  return { email, password };
-}
+export const readAdminCredentials = (env = process.env) =>
+  ({ email: env.LOCAL_ADMIN_EMAIL || LOCAL_ADMIN.email, password: env.LOCAL_ADMIN_PASSWORD || LOCAL_ADMIN.password });
 
 /**
  * Signs in through the real Better Auth endpoint of the audited origin
