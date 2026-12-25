@@ -153,7 +153,7 @@
  * history together (3 -> 2 calls), so each save, which answers the document, costs one call less too. Receiving 20 lines
  * looks at every SKU's low-stock level in one read instead of two calls a line: 49 -> 12 calls, 97 -> 64 statements
  * (a transfer sent: 51 -> 14). Two of those calls keep the first answer under the request's key, as for every app
- * operation, and one reads the answer: the document, which the page had read again on top (3 calls).
+ * operation, and one reads the answer: the document, which its page read again before (3 calls more).
  * A shop without Firebase (2026-12-25) is not asked about it: the document comes with the settings an order's
  * message and a checkout read anyway, so every order, its message and its cancel take 1 call and 1 statement less.
  *

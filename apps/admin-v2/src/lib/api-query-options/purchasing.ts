@@ -70,6 +70,8 @@ export const purchasingKeys = {
 };
 
 const LIST_STALE_MS = 30_000;
+/** A write answers its document, so the page it leads to does not ask for it again. */
+const JUST_ANSWERED_MS = 5_000;
 
 export const suppliersQueryOptions = (query: SupplierListQuery) =>
   queryOptions({
@@ -92,12 +94,12 @@ export const purchaseOrdersQueryOptions = (query: PurchaseOrderListQuery) =>
     staleTime: LIST_STALE_MS,
   });
 
-/** One purchase order: always read fresh, since receiving changes it from any device. */
+/** One purchase order: read again whenever its page opens, since receiving changes it from any device. */
 export const purchaseOrderQueryOptions = (id: string) =>
   queryOptions({
     queryKey: purchasingKeys.purchaseOrder(id),
     queryFn: async () => (await apiData(getApiV1AdminResourcesPurchaseOrdersById({ path: { id } }))).purchaseOrder,
-    staleTime: 0,
+    staleTime: JUST_ANSWERED_MS,
   });
 
 export const transfersQueryOptions = (query: TransferListQuery) =>
@@ -111,7 +113,7 @@ export const transferQueryOptions = (id: string) =>
   queryOptions({
     queryKey: purchasingKeys.transfer(id),
     queryFn: async () => (await apiData(getApiV1AdminResourcesInventoryTransfersById({ path: { id } }))).transfer,
-    staleTime: 0,
+    staleTime: JUST_ANSWERED_MS,
   });
 
 /** Stock moved or was promised: the inventory lists and per-location numbers change too. */
