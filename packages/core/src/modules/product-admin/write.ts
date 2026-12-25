@@ -18,7 +18,7 @@ import {
     customFieldValues,
     DEFAULT_SHIPPING_PROFILE_ID,
 } from "@scalius/database/schema";
-import { and, sql, eq, isNull, or } from "drizzle-orm";
+import { and, sql, eq, isNull, ne, or } from "drizzle-orm";
 import {
     createProductSchema,
     PRODUCT_NAME_MAX_LENGTH,

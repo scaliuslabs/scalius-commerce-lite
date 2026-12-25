@@ -1,8 +1,8 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "7b6bf303-357a-4e9a-ab73-85252d3685be",
-  "prevId": "48b264e6-3625-474c-8d97-d6ee37422392",
+  "id": "54c10cb4-9c0c-40da-9a38-f0adfa7c51b4",
+  "prevId": "7b6bf303-357a-4e9a-ab73-85252d3685be",
   "tables": {
     "account": {
       "name": "account",
@@ -24588,6 +24588,14 @@
         },
         "coarse": {
           "name": "coarse",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": 0
+        },
+        "held": {
+          "name": "held",
           "type": "integer",
           "primaryKey": false,
           "notNull": true,
