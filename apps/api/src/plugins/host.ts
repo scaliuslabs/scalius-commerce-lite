@@ -438,11 +438,6 @@ export class PluginHost {
     };
   }
 
-  /** Incidents found after a run (an invalid answer): written to the plugin's log like the run's own. */
-  async reportIncident(installation: PluginInstallation, source: string, message: string): Promise<void> {
-    await this.incident(installation, source, message);
-  }
-
   /**
    * Runs the app's data updates that have not run yet (`manifest.migrations`
    * above `migratedVersion`), each once, in order, recording each one. Stops
@@ -676,8 +671,8 @@ export class PluginHost {
 
   /**
    * What the store changed in an answer it kept (a label drawn in its own
-   * word), logged for the app as a warning after the request (`waitUntil`):
-   * a checkout never waits on it. A notice repeats on every run while the
+   * word), or could not draw of a route's answer (routes.ts), logged for the
+   * app as a warning after the request (`waitUntil`): a checkout never waits on it. A notice repeats on every run while the
    * app's words stay, so each line (app, function point and words) is written
    * at most once per `PLUGIN_NOTICE_REPEAT_MS`: once per isolate by memory,
    * across isolates by the app's log itself (`hasRecentPluginLogLine`, as the
