@@ -3,8 +3,6 @@
 // Extracted from src/lib/admin.ts.
 
 import type { Database } from "@scalius/database/client";
-import { orders } from "@scalius/database/schema";
-import { sql, desc } from "drizzle-orm";
 import { fromMinor } from "@scalius/shared/money";
 import { DEFAULT_CURRENCY, getDecimalPlaces } from "@scalius/shared/currency";
 import { commerceCalendarDateKey, shiftCommerceCalendarDateKey } from "@scalius/shared/commerce-time";
@@ -12,6 +10,7 @@ import { analyticsEpochDay, type AnalyticsRange } from "@scalius/shared/analytic
 import { createAnalyticsContext, num, type AnalyticsContext } from "./reports/context";
 import { readCustomersByBucket } from "./reports/definitions";
 import { salesOverTimeSql } from "./reports/sales-over-time-sql";
+import { presentRecentOrders, recentOrdersQuery } from "../orders/admin/home";
 import { retryTransientD1 } from "../../utils/transient-d1";
 
 const DASHBOARD_QUERY_RETRY_DELAYS_MS = [150, 350, 750] as const;
@@ -100,24 +99,6 @@ function calculateGrowth(current: number, previous: number): number | null {
     return ((current - previous) / previous) * 100;
 }
 
-function getRecentOrdersQuery(db: Database, limit: number) {
-    return db
-        .select({
-            id: orders.id,
-            orderNumber: orders.orderNumber,
-            customerName: orders.customerName,
-            totalAmountMinor: orders.totalAmountMinor,
-            currencyCode: orders.currencyCode,
-            currencyDecimalPlaces: orders.currencyDecimalPlaces,
-            status: orders.status,
-            createdAt: orders.createdAt,
-        })
-        .from(orders)
-        .where(sql`${orders.deletedAt} is null`)
-        .orderBy(desc(orders.createdAt))
-        .limit(limit);
-}
-
 /**
  * This month and the last one, and the newest orders. `recentOrderLimit` 0
  * skips the order feed (and its customer names) entirely.
@@ -128,7 +109,7 @@ export async function getDashboardHomeSummary(db: Database, recentOrderLimit: nu
     const lastMonthKey = `${shiftCommerceCalendarDateKey(currentMonthKey, -1).slice(0, 7)}-01`;
     const [sales, recentOrders] = await runDashboardQuery("home_summary", () => Promise.all([
         createAnalyticsContext(db, timeZone, now).then((ctx) => readSales(ctx, { from: lastMonthKey, to: today }, "month")),
-        recentOrderLimit > 0 ? getRecentOrdersQuery(db, recentOrderLimit) : [],
+        recentOrderLimit > 0 ? recentOrdersQuery(db, recentOrderLimit) : [],
     ]));
     const currentMonth = sales(currentMonthKey);
     const lastMonth = sales(lastMonthKey);
@@ -141,10 +122,7 @@ export async function getDashboardHomeSummary(db: Database, recentOrderLimit: nu
             },
             lastMonth,
         },
-        recentOrders: recentOrders.map(({ totalAmountMinor, currencyDecimalPlaces, ...order }) => ({
-            ...order,
-            totalAmount: fromMinor(totalAmountMinor, currencyDecimalPlaces),
-        })),
+        recentOrders: presentRecentOrders(recentOrders),
     };
 }
 

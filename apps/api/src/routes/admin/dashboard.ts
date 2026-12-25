@@ -17,6 +17,7 @@ import {
     getDailyActivityData,
 } from "@scalius/core/modules/analytics";
 import { PERMISSIONS } from "@scalius/core/auth/rbac/permissions";
+import { readHomeOrders } from "@scalius/core/modules/orders";
 import { getCheckoutConfig } from "@scalius/core/modules/checkout";
 import { getSetupGuideFacts, getStoreSetupStatus } from "@scalius/core/modules/onboarding";
 import { getPaymentGatewaySettingsSnapshot } from "@scalius/core/modules/payments";
@@ -34,7 +35,7 @@ import { getCredentialEncryptionKey } from "../../utils/encryption-key";
 import { ok } from "../../utils/api-response";
 import { jsonResponse, successEnvelope } from "../../schemas/responses";
 import { protectedField as pii } from "../../schemas/protected";
-import { timestampSchema } from "../../schemas/timestamps";
+import { nullableIsoTimestampSchema, timestampSchema } from "../../schemas/timestamps";
 import { storeTimeZoneOf } from "../../utils/store-time-zone";
 import { requireStaffId } from "./request-actor";
 
@@ -92,6 +93,16 @@ const recentOrderSchema = z.object({
     createdAt: timestampSchema,
 });
 
+const boundedRecentOrder = (order: { id: string; orderNumber: number | null; customerName: string; totalAmount: number; currencyCode: string; status: string; createdAt: Date }) => ({
+    id: boundedText(order.id, DASHBOARD_ORDER_ID_MAX_LENGTH),
+    orderNumber: order.orderNumber,
+    customerName: boundedText(order.customerName, DASHBOARD_CUSTOMER_NAME_MAX_LENGTH),
+    totalAmount: order.totalAmount,
+    currencyCode: order.currencyCode,
+    status: boundedText(order.status, DASHBOARD_ORDER_STATUS_MAX_LENGTH),
+    createdAt: order.createdAt,
+});
+
 const dailyActivitySchema = z.object({
     date: z.string().max(10),
     /** Null without the "View orders" permission. */
@@ -105,6 +116,18 @@ const dailyActivitySchema = z.object({
 const dashboardHomeSummaryResponseSchema = successEnvelope(z.object({
     stats: dashboardStatsSchema,
     recentOrders: z.array(recentOrderSchema).max(DASHBOARD_RECENT_ORDER_LIMIT),
+}));
+
+/** An orders tab's total: exact up to the plan's count cap, "at least" past it. */
+const orderWorkSchema = z.object({ count: z.number().int().min(0), atLeast: z.boolean() });
+
+const dashboardHomeOrdersResponseSchema = successEnvelope(z.object({
+    recentOrders: z.array(recentOrderSchema).max(DASHBOARD_RECENT_ORDER_LIMIT),
+    toFulfil: orderWorkSchema,
+    overdueInvoices: orderWorkSchema,
+    moneyToReturn: orderWorkSchema,
+    refundsToResolve: orderWorkSchema,
+    disputes: z.object({ awaitingResponse: z.number().int().min(0), nextEvidenceDueAt: nullableIsoTimestampSchema }),
 }));
 
 const dashboardActivityResponseSchema = successEnvelope(z.object({
@@ -149,15 +172,31 @@ app.openapi(dashboardHomeSummaryRoute, async (c) => {
                 revenue: money(stats.lastMonth.revenue, access.sales),
             },
         },
-        recentOrders: recentOrders.slice(0, DASHBOARD_RECENT_ORDER_LIMIT).map((order) => ({
-            id: boundedText(order.id, DASHBOARD_ORDER_ID_MAX_LENGTH),
-            orderNumber: order.orderNumber ?? null,
-            customerName: boundedText(order.customerName, DASHBOARD_CUSTOMER_NAME_MAX_LENGTH),
-            totalAmount: order.totalAmount,
-            currencyCode: order.currencyCode,
-            status: boundedText(order.status, DASHBOARD_ORDER_STATUS_MAX_LENGTH),
-            createdAt: order.createdAt,
-        })),
+        recentOrders: recentOrders.map(boundedRecentOrder),
+    });
+});
+
+// ── Home orders ──
+
+const dashboardHomeOrdersRoute = createRoute({
+    method: "get",
+    path: "/home-orders",
+    tags: ["Admin - Dashboard"],
+    summary: "Get the newest orders and the order work waiting",
+    description: "The newest orders, and how many orders wait to be fulfilled, are past their invoice due date, have money to return, or have a refund that needs staff, with the disputes awaiting an answer and their nearest deadline. Each count is the total of the orders list's matching view; `atLeast` says it stopped at the count cap.",
+    operationId: "dashboard.home.orders",
+    permission: PERMISSIONS.ORDERS_VIEW,
+    agent: { limits: { request: 16_384 } },
+    when: "Use when asked what order work is waiting: orders to fulfil, overdue invoices, money to return, stuck refunds and open disputes.",
+    responses: { 200: jsonResponse("Newest orders and waiting order work", dashboardHomeOrdersResponseSchema) },
+});
+
+app.openapi(dashboardHomeOrdersRoute, async (c) => {
+    const { recentOrders, disputes, ...work } = await readHomeOrders(c.get("db"), DASHBOARD_RECENT_ORDER_LIMIT);
+    return ok(c, {
+        ...work,
+        recentOrders: recentOrders.map(boundedRecentOrder),
+        disputes: { awaitingResponse: disputes.count, nextEvidenceDueAt: disputes.nextEvidenceDueAt?.toISOString() ?? null },
     });
 });
 
