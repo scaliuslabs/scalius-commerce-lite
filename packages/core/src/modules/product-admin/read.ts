@@ -108,9 +108,13 @@ function productSearchKeys(db: Database, search: string): SQL | undefined {
     const variantKeys = searchKeys(db, "product_variants", search);
     if (productKeys) sources.push(productKeys);
     if (variantKeys) {
-        sources.push(sql`SELECT matched_product.${key} FROM ${productVariants}
+        // On D1 the index drives, so a LIMIT stops it too; `IN` would list every match first.
+        const matched = searchKeyColumn(db) === "rowid"
+            ? { from: sql`(SELECT NULL AS sku_key WHERE 1 = 0 UNION ALL ${variantKeys}) AS sku_match CROSS JOIN ${productVariants}`, where: sql`${productVariants}.rowid = sku_match.sku_key` }
+            : { from: sql`${productVariants}`, where: sql`${productVariants}.${key} IN (${variantKeys})` };
+        sources.push(sql`SELECT matched_product.${key} FROM ${matched.from}
             INNER JOIN ${products} AS matched_product ON matched_product.id = ${productVariants.productId}
-            WHERE ${productVariants}.${key} IN (${variantKeys}) AND ${productVariants.deletedAt} IS NULL`);
+            WHERE ${matched.where} AND ${productVariants.deletedAt} IS NULL`);
     }
     const barcodeKey = getBarcodeIdentityKey(search);
     if (barcodeKey) {
@@ -118,7 +122,8 @@ function productSearchKeys(db: Database, search: string): SQL | undefined {
             INNER JOIN ${products} AS matched_product ON matched_product.id = ${productVariants.productId}
             WHERE ${productVariantBarcodeIdentityEquals(barcodeKey)} AND ${productVariants.deletedAt} IS NULL`);
     }
-    return sources.length > 0 ? sql.join(sources, sql` UNION `) : undefined;
+    // UNION would build the whole set before a LIMIT stops it; a key may repeat.
+    return sources.length > 0 ? sql.join(sources, sql` UNION ALL `) : undefined;
 }
 
 /** Whether the list should read the search's matches first: they are few (`utils/list-lead.ts`). */
@@ -126,6 +131,42 @@ export async function productListLeads(db: Database, filter: Pick<ProductListFil
     const search = filter.search?.trim();
     const keys = search ? productSearchKeys(db, search) : undefined;
     return keys ? setIsSmall(db, keys) : false;
+}
+
+/**
+ * Of the first `LIST_LEAD_LIMIT` matches of a common word, how many the
+ * list's other filters must keep for `commonWordProducts`: with fewer, the
+ * index would be read to its end to fill a page. It goes by the search, never
+ * by the page, so every page of one search comes from the same order.
+ */
+const COMMON_WORD_KEPT = 20;
+
+/**
+ * The first `need` products of a search too common to read whole, fewer when
+ * there are no more: the products whose words match, best first, then those
+ * found by a code alone (the exact barcode, then a SKU, oldest first). D1's
+ * index hands both over in that order and is read until the page is full.
+ * Null where the provider's index cannot (`searchBestFirst`).
+ */
+async function commonWordProducts(db: Database, search: string, conditions: SQL[], need: number): Promise<string[] | null> {
+    const words = searchBestFirst(db, "products", search, { weights: [1, 1] });
+    const codes = searchBestFirst(db, "product_variants", search, { weights: [1] });
+    if (!words || !codes) return null;
+    const byWord = (await db.select({ id: products.id }).from(sql`${words.from}`).crossJoin(products)
+        .where(and(words.where, sql`products.rowid = best_match.rowid`, ...conditions))
+        .orderBy(sql`best_match.rank`).limit(need)).map(({ id }) => id);
+    if (byWord.length === need) return byWord;
+
+    const others = [sql`${products.id} = ${productVariants.productId}`, sql`+${productVariants.deletedAt} IS NULL`,
+        sql`${products.id} NOT IN (SELECT CAST(value AS TEXT) FROM json_each(${JSON.stringify(byWord)}))`, ...conditions];
+    const barcode = getBarcodeIdentityKey(search);
+    // CROSS JOIN keeps the index outer, so DISTINCT meets its rows in order and LIMIT stops the read.
+    const bySku = db.selectDistinct({ id: products.id }).from(sql`${codes.from}`).crossJoin(productVariants).crossJoin(products)
+        .where(and(codes.where, sql`product_variants.rowid = best_match.rowid`, ...others))
+        .orderBy(sql`best_match.rowid`).limit(need - byWord.length);
+    const byBarcode = barcode === null ? [] : await db.selectDistinct({ id: products.id }).from(productVariants).crossJoin(products)
+        .where(and(productVariantBarcodeIdentityEquals(barcode), ...others)).orderBy(products.id);
+    return [...new Set([...byWord, ...byBarcode.map(({ id }) => id), ...(await bySku).map(({ id }) => id)])].slice(0, need);
 }
 
 /**
@@ -323,24 +364,12 @@ export async function listProducts(db: Database, options: {
         .from(products)
         .leftJoin(categories, eq(categories.id, products.categoryId))
         .$dynamic();
-    // A word too many products hold: the index hands its matches over best
-    // first, and is read until the page is full. A product found by a SKU
-    // alone ranks after them all, so only a page past the last of them reads
-    // every match. So does a page whose filters keep few of the matches the
-    // lead counted: the index would be read to its end to fill it.
-    const fills = read.lead && !read.lead.first && read.lead.matching * 10 >= plan.offset + plan.fetchLimit;
-    const best = rankExpression && fills ? searchBestFirst(db, "products", search!, { weights: [1, 1] }) : undefined;
-    const bestPage = best && await db
-        .select({ id: products.id })
-        .from(sql`${best.from}`)
-        .crossJoin(products)
-        .where(and(best.where, sql`products.rowid = best_match.rowid`, ...productListConditions(db, { ...filter, leadWithMatches: true }).conditions))
-        .orderBy(sql`best_match.rank`)
-        .limit(plan.fetchLimit)
-        .offset(plan.offset);
-    const found = bestPage?.length === plan.fetchLimit ? bestPage.map(({ id }) => id) : null;
-    const productResultsQuery = found
-        ? productResultsBase.where(inJsonArray(products.id, found))
+    const found = rankExpression && read.lead && !read.lead.first && read.lead.matching >= COMMON_WORD_KEPT
+        ? await commonWordProducts(db, search!, productListConditions(db, { ...filter, leadWithMatches: true }).conditions, plan.offset + plan.fetchLimit)
+        : null;
+    const foundPage = found?.slice(plan.offset);
+    const productResultsQuery = foundPage
+        ? productResultsBase.where(inJsonArray(products.id, foundPage))
         : (rankJoin ? productResultsBase.leftJoin(rankJoin.join, rankJoin.on) : productResultsBase)
             .where(inArray(products.id, pageKeys))
             .orderBy(...plan.orderBy);
@@ -367,7 +396,7 @@ export async function listProducts(db: Database, options: {
         readStoreDecimalPlaces(db),
     ]);
     const fetched = batchResult[0] as Awaited<typeof productResultsQuery>;
-    if (found) fetched.sort((left, right) => found.indexOf(left.id) - found.indexOf(right.id));
+    if (foundPage) fetched.sort((left, right) => foundPage.indexOf(left.id) - foundPage.indexOf(right.id));
     const { rows: productResults, pageInfo, pageStart } = plan.finish(
         fetched,
         positionWhere ? batchResult.at(-1)?.[0]?.count : undefined,
