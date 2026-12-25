@@ -1,8 +1,8 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "54c10cb4-9c0c-40da-9a38-f0adfa7c51b4",
-  "prevId": "7b6bf303-357a-4e9a-ab73-85252d3685be",
+  "id": "1996542c-5655-4a60-8f13-b1a05fc4bc0f",
+  "prevId": "54c10cb4-9c0c-40da-9a38-f0adfa7c51b4",
   "tables": {
     "account": {
       "name": "account",
@@ -36397,6 +36397,16 @@
         "bulk_runs_staff_created_idx": {
           "name": "bulk_runs_staff_created_idx",
           "columns": [
+            "created_at",
+            "id"
+          ],
+          "isUnique": false,
+          "where": "\"bulk_runs\".\"kind\" <> 'app.job'"
+        },
+        "bulk_runs_staff_status_idx": {
+          "name": "bulk_runs_staff_status_idx",
+          "columns": [
+            "status",
             "created_at",
             "id"
           ],
