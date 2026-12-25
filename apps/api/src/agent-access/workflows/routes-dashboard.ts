@@ -2,50 +2,17 @@ import type { AgentWorkflowIntentRoute } from "./types";
 
 export const DASHBOARD_AGENT_WORKFLOW_ROUTES = [
   {
-    id: "dashboard.thirty-day-booked-operations-brief",
-    surface: "dashboard",
-    kind: "read",
-    title: "30-day booked brief",
-    summary: "Read PII-free booked activity, current backlog totals, and gaps.",
-    examples: [
-      "Give me a concise last-30-days owner briefing with booked/paid revenue, actually collected or settled cash if known, order counts by status, top 10 SKUs by units and revenue, gross margin if supported, low-stock/stockout risk, abandoned checkouts, payment-recovery backlog, and traffic/conversion; exclude all customer PII and clearly mark unavailable/non-comparable metrics.",
-      "Give a PII-free 30-day owner brief with booked activity and current stock/checkout/recovery totals; where other metrics are unsupported, say unavailable.",
-    ],
-    tags: ["briefing", "30-day", "operations", "sku"],
-    workflowId: "operations.thirty-day-booked-brief.v1",
-    fixedCalendarDays: 30,
-    operationIds: [
-      "dashboard.home.activity",
-      "dashboard.settings.currency_get",
-      "dashboard.inventory.list",
-      "dashboard.abandoned_checkouts.summaries_list",
-      "dashboard.orders.payment_recovery_list",
-    ],
-    requiresFacts: false,
-    requiresConfirmation: false,
-    requiresVerification: false,
-    rules: [
-      "brief.daily.activity is exactly 30 store calendar days (the store time zone) including zero days; bookedRevenue is booked gross, not paid/settled/net/margin.",
-      "brief.currency is saved currency; missing fails the brief.",
-      "Stock, abandoned, and recovery totals are current snapshots, not period metrics or cohorts.",
-      "paymentRecovery.total is all recoverable hosted-payment work; paymentNeedsAttention.total is actionable failed/stale work. Snapshots can race; never subtract.",
-      "Any requested field absent from fixed selectors (status, cash/economics, SKU ranks, traffic/conversion) is unavailable; never infer, approximate, or claim coverage.",
-      "Projections only, never raw rows/PII. Any read/projection failure fails: no partial, zero, or unsupported label.",
-    ],
-  },
-  {
     id: "dashboard.daily-operations-snapshot",
     surface: "dashboard",
     kind: "read",
     title: "Daily operations snapshot",
     summary:
-      "Read today's booked revenue and orders plus current fulfillment, low-stock, payment-recovery, and checkout readiness; collected cash and net settlement remain unavailable.",
+      "Read today's booked revenue and orders plus current fulfillment, low-stock, payment-recovery, and checkout readiness.",
     examples: [
       "How did my store do today—orders, booked revenue, collected cash, low stock, fulfillment backlog, failed-payment recovery work, and checkout readiness?",
     ],
     tags: ["operations", "sales", "daily", "payment-recovery", "unfulfilled"],
     workflowId: "operations.daily-snapshot.v1",
-    fixedCalendarDays: 1,
     operationIds: [
       "dashboard.home.activity",
       "dashboard.orders.list",
@@ -61,11 +28,11 @@ export const DASHBOARD_AGENT_WORKFLOW_ROUTES = [
     requiresVerification: false,
     rules: [
       "Interpret activity.daily.bookedRevenue as store-calendar order-day booked gross, not collected cash, profit, or net settlement.",
-      "No authoritative merchant-day collected-cash or net-settlement aggregate exists; report it unavailable, never zero or inferred.",
+      "Money received today is the report finance_payments and cash on delivery finance_cod (dashboard.reports.get, from and to today); net settlement is not recorded.",
       "activity.paymentRecovery.total is all recoverable hosted-payment work; activity.paymentNeedsAttention.total is the actionable failed/stale subset; both are current non-transactional backlogs, not daily metrics.",
       "Never subtract the recovery totals because their parallel reads can observe different instants.",
       "Fail closed when fulfillment, stock, checkout, payment, delivery, or currency facts cannot be read.",
-      "Any requested field absent from fixed selectors is unavailable; never infer or claim coverage.",
+      "It covers today only and only these fields: other dates, top products, profit, refunds and customers are in the reports (dashboard.reports.list). Never infer them.",
     ],
   },
   {
