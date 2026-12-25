@@ -1,5 +1,8 @@
 // The event topics, their subscription filters and the delivery headers, without the
 // fact schemas (events.ts): the webhook screens read these, and load no validator.
+import type { EventResourceType, EventTopic, EventTopicFilter } from "./events";
+
+export type { EventTopicFilter };
 
 export const EVENT_TOPICS = [
   "order.created",
@@ -46,7 +49,6 @@ export const EVENT_TOPICS = [
   "warranty.issued",
   "warranty.voided",
 ] as const;
-export type EventTopic = (typeof EVENT_TOPICS)[number];
 
 /** What an event is about; `resourceId` is that resource's id. */
 export const EVENT_RESOURCE_TYPES = [
@@ -71,7 +73,6 @@ export const EVENT_RESOURCE_TYPES = [
   "payout",
   "warranty",
 ] as const;
-export type EventResourceType = (typeof EVENT_RESOURCE_TYPES)[number];
 
 /** Each topic's resource type: a topic's prefix names its resource. */
 export const EVENT_TOPIC_RESOURCE: Readonly<Record<EventTopic, EventResourceType>> = {
@@ -148,7 +149,6 @@ export const EVENT_TOPIC_PREFIXES = [
   "gift_card_transaction", "object", "conversation", "payout", "warranty",
 ] as const;
 export type EventTopicPrefix = (typeof EVENT_TOPIC_PREFIXES)[number];
-export type EventTopicFilter = EventTopic | `${EventTopicPrefix}.*` | "*";
 
 export const EVENT_TOPIC_FILTERS: readonly EventTopicFilter[] = [
   "*",

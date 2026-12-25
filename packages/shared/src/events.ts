@@ -25,9 +25,16 @@ import {
   SHIPMENT_STATUSES,
 } from "./resource-states";
 import { REVIEW_STATUSES } from "./reviews";
-import type { EventResourceType, EventTopic } from "./event-topics";
+import * as topics from "./event-topics";
 
 export * from "./event-topics";
+// The SDK contract seals these as declared by this module: the types live here
+// and event-topics.ts, their values without the validator, reads them as types.
+export const EVENT_TOPICS = topics.EVENT_TOPICS;
+export type EventTopic = (typeof EVENT_TOPICS)[number];
+export type EventResourceType = (typeof topics.EVENT_RESOURCE_TYPES)[number];
+export type EventTopicFilter = EventTopic | `${topics.EventTopicPrefix}.*` | "*";
+export const EVENT_TOPIC_RESOURCE: Readonly<Record<EventTopic, EventResourceType>> = topics.EVENT_TOPIC_RESOURCE;
 
 /** The payload version every delivery and plugin event declares. */
 export const EVENTS_API_VERSION = "2026-10" as const;
