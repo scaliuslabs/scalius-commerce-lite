@@ -112,8 +112,8 @@ small capacity. The table is generated from `apps/api/src/testing/capacity-budge
 | `order-refund-gift-card` | 23 | 59 | 22 | 41 | 2 | - |
 | `sku-stock-change` | 9 | 17 | 6 | 14 | 2 | - |
 | `market-currency-change` | 21 | 28 | 6,672 | 3,357 | 3 | - |
-| `cron-idle` | 10 | 18 | 92 | 7,020 | 7 | 0 / 1.64 |
-| `cron-nightly` | 20 | 45 | 194 | 20,312 | 38 | - |
+| `cron-idle` | 10 | 19 | 92 | 7,020 | 7 | 0 / 1.65 |
+| `cron-nightly` | 25 | 49 | 197 | 20,313 | 38 | - |
 | `drain-busy` | 8 | 18 | 13 | 620 | 13 | - |
 | `drain-idle-pages` | 10 | 12 | 2 | 3 | 0 | - |
 | `order-3-line-commit` | 13 | 59 | 54 | 54 | 20 | - |

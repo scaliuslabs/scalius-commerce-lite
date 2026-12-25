@@ -34,6 +34,10 @@
  * the price and its product's checkout fence. D1 bills five or six, a price's three indexes and a first fence with it
  * (market-currency-writes.test.ts).
  *
+ * The nightly pass is remembered (2026-12-25): the hour's first tick reads one row, whether the day's pass is
+ * done (cron-idle and the standard drain-idle-pages +1 call and row, one tick in 60). The pass counts its try,
+ * hands its minute's sweeps to the next tick and marks the day done: cron-nightly 20 -> 25 / 26 -> 31 calls.
+ *
  * What came back is owed (2026-12-25): a refund first reads whether its order's returned goods are still owed
  * and the money set aside that is no part of the sale (a tip kept, cash above the balance), then writes the
  * return's debt mark in its settlement batch: every refund case +1 call, and one table scan less.
@@ -600,8 +604,8 @@ export const BUDGETS: Record<Capacity, Record<string, Budget>> = {
     "order-refund-gift-card": { d1Calls: 23, d1Statements: 59, externalFetches: 0, rowsWritten: 22, rowsRead: 41, fullScans: 2 },
     "sku-stock-change": { d1Calls: 9, d1Statements: 17, externalFetches: 0, rowsWritten: 6, rowsRead: 14, fullScans: 2 },
     "market-currency-change": { d1Calls: 21, d1Statements: 28, externalFetches: 0, rowsWritten: 6672, rowsRead: 3357, fullScans: 3 },
-    "cron-idle": { d1Calls: 10, d1Statements: 18, externalFetches: 0, rowsWritten: 92, rowsRead: 7020, fullScans: 7, meanRowsWritten: 0, meanRowsRead: 1.64 },
-    "cron-nightly": { d1Calls: 20, d1Statements: 45, externalFetches: 0, rowsWritten: 194, rowsRead: 20312, fullScans: 38 },
+    "cron-idle": { d1Calls: 10, d1Statements: 19, externalFetches: 0, rowsWritten: 92, rowsRead: 7020, fullScans: 7, meanRowsWritten: 0, meanRowsRead: 1.65 },
+    "cron-nightly": { d1Calls: 25, d1Statements: 49, externalFetches: 0, rowsWritten: 197, rowsRead: 20313, fullScans: 38 },
     "drain-busy": { d1Calls: 8, d1Statements: 18, externalFetches: 0, rowsWritten: 13, rowsRead: 620, fullScans: 13 },
     "drain-idle-pages": { d1Calls: 10, d1Statements: 12, externalFetches: 0, rowsWritten: 2, rowsRead: 3, fullScans: 0 },
     "order-3-line-commit": { d1Calls: 13, d1Statements: 59, externalFetches: 0, rowsWritten: 54, rowsRead: 54, fullScans: 20 },
@@ -733,10 +737,10 @@ export const BUDGETS: Record<Capacity, Record<string, Budget>> = {
     "order-refund-gift-card": { d1Calls: 23, d1Statements: 59, externalFetches: 0, rowsWritten: 22, rowsRead: 41, fullScans: 2 },
     "sku-stock-change": { d1Calls: 9, d1Statements: 17, externalFetches: 0, rowsWritten: 6, rowsRead: 14, fullScans: 2 },
     "market-currency-change": { d1Calls: 21, d1Statements: 30, externalFetches: 0, rowsWritten: 20006, rowsRead: 10024, fullScans: 3 },
-    "cron-idle": { d1Calls: 51, d1Statements: 74, externalFetches: 0, rowsWritten: 96, rowsRead: 7032, fullScans: 15, meanRowsWritten: 0, meanRowsRead: 1.69 },
-    "cron-nightly": { d1Calls: 26, d1Statements: 341, externalFetches: 0, rowsWritten: 194, rowsRead: 20986, fullScans: 38 },
+    "cron-idle": { d1Calls: 52, d1Statements: 75, externalFetches: 0, rowsWritten: 96, rowsRead: 7033, fullScans: 15, meanRowsWritten: 0, meanRowsRead: 1.7 },
+    "cron-nightly": { d1Calls: 31, d1Statements: 345, externalFetches: 0, rowsWritten: 197, rowsRead: 20987, fullScans: 38 },
     "drain-busy": { d1Calls: 9, d1Statements: 24, externalFetches: 0, rowsWritten: 15, rowsRead: 632, fullScans: 15 },
-    "drain-idle-pages": { d1Calls: 65, d1Statements: 90, externalFetches: 0, rowsWritten: 116, rowsRead: 7612, fullScans: 15 },
+    "drain-idle-pages": { d1Calls: 66, d1Statements: 91, externalFetches: 0, rowsWritten: 116, rowsRead: 7613, fullScans: 15 },
     "order-3-line-commit": { d1Calls: 13, d1Statements: 59, externalFetches: 0, rowsWritten: 54, rowsRead: 54, fullScans: 20 },
     "order-lifecycle": { d1Calls: 13, d1Statements: 59, externalFetches: 0, rowsWritten: 54, rowsRead: 53, fullScans: 20 },
     "bulk-run-chunk": { d1Calls: 6, d1Statements: 194, externalFetches: 0, rowsWritten: 460, rowsRead: 276, fullScans: 2 },
