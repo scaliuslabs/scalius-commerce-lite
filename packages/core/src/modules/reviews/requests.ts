@@ -20,25 +20,30 @@ import {
   getNotificationChannels,
 } from "../notifications";
 import {
-  buyerLiveReviewIdSql,
   DAY_SECONDS,
+  noLiveReviewSql,
+  noOwnLiveReviewSql,
   nowSeconds,
-  orderReviewerKeySql,
   reviewableLineConditions,
+  reviewerKeyOfOrderSql,
 } from "./shared";
 
 const SWEEP_LIMIT_MAX = 100;
 /** Outbox insert + request update per order: 50 orders per batch. */
 const SWEEP_BATCH_ORDERS = 50;
 
-/** A reviewable line with no review and no live review of its product by the same buyer. */
+/**
+ * A reviewable line with no review and no live review of its product under
+ * the same buyer's key. A review on an order that joined their account later
+ * is left to the send-time check, which reads one order.
+ */
 function openReviewableLineExists(now: number) {
   return sql`EXISTS (
     SELECT 1 FROM ${orderItems}
     WHERE ${orderItems.orderId} = ${orders.id}
       AND ${and(...reviewableLineConditions(now))}
       AND NOT EXISTS (SELECT 1 FROM product_reviews own_review WHERE own_review.order_item_id = ${orderItems.id})
-      AND ${buyerLiveReviewIdSql(orderItems.productId, orderReviewerKeySql())} IS NULL
+      AND ${noOwnLiveReviewSql(orderItems.productId)}
   )`;
 }
 
@@ -163,7 +168,7 @@ export async function reviewRequestSendCheck(db: Database, orderId: string): Pro
       eq(orders.id, orderId),
       ...reviewableLineConditions(now),
       sql`NOT EXISTS (SELECT 1 FROM product_reviews own_review WHERE own_review.order_item_id = ${orderItems.id})`,
-      sql`${buyerLiveReviewIdSql(orderItems.productId, orderReviewerKeySql())} IS NULL`,
+      noLiveReviewSql(orderItems.productId, reviewerKeyOfOrderSql(orderId)),
     ))
     .orderBy(asc(orderItems.id))
     .all();
