@@ -130,6 +130,16 @@ export function redactCapiPayloadForLog(payload: CapiPayload): Record<string, un
 }
 
 /**
+ * A name or place as Meta hashes it: lower case, without punctuation, in the
+ * writer's own script as UTF-8. Letters outside a-z stay (keeping only a-z
+ * once hashed every city written in Bangla as the same empty text).
+ */
+function matchText(value: unknown, keepSpaces = false): string {
+  const text = typeof value === "string" ? value.normalize("NFC").trim().toLowerCase() : "";
+  return keepSpaces ? text.replace(/[^\p{L}\p{M}\p{N}\s]/gu, "").trim() : text.replace(/[^\p{L}\p{M}\p{N}]/gu, "");
+}
+
+/**
  * Hashes user data fields as required by Meta.
  * @param userData The raw user data from the client.
  * @returns The user data with required fields hashed.
@@ -167,9 +177,11 @@ async function prepareUserData(
   if (userData.em) prepared.em = [await hashEmail(userData.em as string)];
   if (userData.ph) prepared.ph = [await hashPhone(userData.ph as string)];
 
-  // Name fields
-  if (userData.fn) prepared.fn = await sha256Hex((userData.fn as string).trim().toLowerCase());
-  if (userData.ln) prepared.ln = await sha256Hex((userData.ln as string).trim().toLowerCase());
+  // Names and places; one with nothing left to match on is not sent.
+  for (const field of ["fn", "ln", "ct", "st", "zp"] as const) {
+    const text = matchText(userData[field], field === "fn" || field === "ln");
+    if (text) prepared[field] = await sha256Hex(text);
+  }
 
   // Gender
   if (userData.ge && ["f", "m"].includes((userData.ge as string).toLowerCase()))
@@ -178,19 +190,6 @@ async function prepareUserData(
   // Date of Birth - normalize to YYYYMMDD
   if (userData.db) prepared.db = await sha256Hex((userData.db as string).replace(/\D/g, ""));
 
-  // Location data
-  if (userData.ct)
-    prepared.ct = await sha256Hex(
-      (userData.ct as string).toLowerCase().replace(/[^a-z]/g, ""),
-    );
-  if (userData.st)
-    prepared.st = await sha256Hex(
-      (userData.st as string).toLowerCase().replace(/[^a-z]/g, ""),
-    );
-  if (userData.zp)
-    prepared.zp = await sha256Hex(
-      (userData.zp as string).toLowerCase().replace(/[^a-z0-9]/g, ""),
-    );
   if (userData.country)
     prepared.country = await sha256Hex((userData.country as string).trim().toLowerCase());
 

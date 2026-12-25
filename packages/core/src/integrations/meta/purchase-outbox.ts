@@ -6,15 +6,13 @@ import {
     orders,
     OrderStatus,
 } from "@scalius/database/schema";
-import { asc, eq, or } from "drizzle-orm";
+import { asc, eq, or, sql } from "drizzle-orm";
 import type { BatchItem } from "drizzle-orm/batch";
 import { fromMinor } from "@scalius/shared/money";
 import { phoneOrNull } from "@scalius/shared/customer-auth-policy";
 
 import { sendCapiEvent, type SendCapiEventResult } from "./conversions-api";
-import { DEFAULT_TRACKING_CONSENT_SETTINGS } from "@scalius/shared/tracking-consent";
 import { orderConsent, type OrderTrackingSignalsRow } from "../tracking/signals";
-import { trackingConsentDocument } from "../tracking/settings";
 import { leasedQueue } from "../../utils/leased-queue";
 
 /** The skip reason of a purchase the buyer's consent does not allow (tracking_health counts it). */
@@ -33,6 +31,7 @@ type PurchaseOrder = Pick<
     | "city"
     | "cityName"
     | "shippingCountryCode"
+    | "billingCountryCode"
     | "shippingLocality"
     | "shippingPostalCode"
     | "currencyCode"
@@ -129,13 +128,12 @@ export function buildMetaPurchaseEvent(options: BuildMetaPurchaseEventOptions) {
     const toAmount = (minor: number) => fromMinor(minor, order.currencyDecimalPlaces);
     // Product ids: the catalog feed's `item_group_id`, as the browser's events name them (storefront analytics.ts).
     const contentIds = [...new Set(items.map((item) => item.productId))];
-    // The buyer's country is the order's shipping country (Bangladesh when
-    // nothing ships, as before country-aware addresses).
     // An order placed without a phone sends none.
     const phone = phoneOrNull(order.customerPhone);
+    const country = order.shippingCountryCode ?? order.billingCountryCode;
     const userData: Record<string, unknown> = {
         ...(phone ? { ph: phone } : {}),
-        country: (order.shippingCountryCode ?? "BD").toLowerCase(),
+        ...(country ? { country: country.toLowerCase() } : {}),
     };
 
     if (order.customerEmail) userData.em = order.customerEmail;
@@ -209,6 +207,26 @@ export function buildMetaPurchaseOutboxClaimInsert(
         .insert(metaCapiPurchaseOutbox)
         .values(values)
         .onConflictDoNothing() as SQLiteBatchItem;
+}
+
+/**
+ * The purchase of an order whose online payment landed, written with the
+ * payment. Only for a sale of the storefront (its checkout left the buyer's
+ * consent and page signals) in a store that sends to Meta: an order staff
+ * took is no website sale, and nobody asked its buyer about ads.
+ */
+export function buildPaidOrderMetaPurchaseInsert(db: Database, input: { orderId: string; source: string }): SQLiteBatchItem {
+    // Columns in the table's order (an INSERT ... SELECT names none).
+    return db.insert(metaCapiPurchaseOutbox).select(sql`
+        SELECT ${createOutboxId()}, visit.order_id, ${createMetaPurchaseEventId(input.orderId)}, ${input.source}, 'pending', 0,
+            unixepoch() - 1, NULL, NULL, NULL, NULL, NULL, unixepoch(), unixepoch()
+        FROM order_tracking_signals AS visit
+        WHERE visit.order_id = ${input.orderId}
+            AND EXISTS (
+                SELECT 1 FROM settings AS meta
+                WHERE meta.key = 'document' AND meta.category = 'meta_conversions' AND json_type(meta.value, '$.isEnabled') = 'true'
+            )
+    `).onConflictDoNothing() as unknown as SQLiteBatchItem;
 }
 
 export async function processExistingMetaPurchaseOutboxForOrder(options: {
@@ -369,19 +387,17 @@ async function buildMetaPurchasePayloadForOutbox(
         return { sendable: false, reason: "Order has no items." };
     }
 
-    // The consent the buyer gave at checkout; an order without a snapshot
-    // follows its country's default (opt-in in the EEA, the UK and CH).
-    const consent = orderConsent(
-        signals,
-        order.shippingCountryCode ?? order.billingCountryCode ?? null,
-        signals ? DEFAULT_TRACKING_CONSENT_SETTINGS : await trackingConsentDocument.read(db),
-    );
+    // An order without a snapshot is no sale of the storefront: nobody asked its buyer.
+    if (!signals) {
+        return { sendable: false, reason: "not_a_store_visit: the order was not placed on the storefront." };
+    }
+    const consent = orderConsent(signals);
     if (!consent.marketing) {
         return { sendable: false, reason: CONSENT_DENIED_REASON };
     }
 
     // event_time is the commit time, not the send time.
-    const eventTime = signals?.createdAt ?? Math.floor(order.createdAt.getTime() / 1000);
+    const eventTime = signals.createdAt;
     if (Math.floor(Date.now() / 1000) - eventTime > META_MAX_EVENT_AGE_SECONDS) {
         return { sendable: false, reason: "event_too_old: Meta accepts purchases up to 7 days old." };
     }

@@ -2,6 +2,7 @@
 
 import { OpenAPIHono, z } from "@hono/zod-openapi";
 import { createRoute } from "../openapi/route";
+import { authMiddleware } from "../middleware/auth";
 import { createId } from "@paralleldrive/cuid2";
 import {
   sendCapiEvent,
@@ -18,6 +19,10 @@ import { isMetaCapiBrowserCircuitOpen, openMetaCapiBrowserCircuit } from "../uti
 import { isTikTokBrowserCircuitOpen, openTikTokBrowserCircuit } from "../utils/tiktok-events-circuit";
 import { sendTikTokBrowserEvent, tiktokEventForMetaEvent } from "@scalius/core/integrations/tiktok/browser-relay";
 const app = new OpenAPIHono<{ Bindings: Env }>();
+// Only the storefront's server calls this: it read the buyer's consent and
+// Global Privacy Control from the buyer's own request (pages/api/shop-events.ts).
+// A browser that calls it by itself is refused before anything is read.
+app.use("/events", authMiddleware);
 
 const eventPayloadSchema = z.object({
   eventId: z.string().min(8).max(128).optional(),

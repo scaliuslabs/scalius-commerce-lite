@@ -52,7 +52,7 @@ import {
   paymentMove,
 } from "../order-kernel";
 import { chargeKind, PAYMENT_MACHINE } from "@scalius/shared/payment-record-state";
-import { buildMetaPurchaseOutboxClaimInsert, isOrderEligibleForMetaPurchase } from "../../integrations/meta/purchase-outbox";
+import { buildPaidOrderMetaPurchaseInsert, isOrderEligibleForMetaPurchase } from "../../integrations/meta/purchase-outbox";
 import {
   getUnpayableOrderReason,
   PAYMENT_BLOCKED_ORDER_STATUSES,
@@ -966,7 +966,7 @@ export async function processPaymentConfirmed(
       }
 
       if (isOrderEligibleForMetaPurchase({ status: newStatus, deletedAt: order.deletedAt })) {
-        batchStatements.push(buildMetaPurchaseOutboxClaimInsert(db, {
+        batchStatements.push(buildPaidOrderMetaPurchaseInsert(db, {
           orderId: params.orderId,
           source: `payment-${params.provider}-confirmed`,
         }));
