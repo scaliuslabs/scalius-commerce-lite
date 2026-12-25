@@ -36,8 +36,8 @@ export function writeDevWranglerConfig(configUrl, required, { services = {}, wor
   // as this stack's name (scripts/dev-ports.mjs devApiWorkerName).
   const rebound = config.services?.map((service) =>
     services[service.binding] ? { ...service, service: services[service.binding] } : service);
-  // With the plugin sandbox on, the storefront draws uploaded apps' parts in
-  // the Worker Loader, as a Paid deploy's generated config gives it.
+  // With live installs on, the storefront draws added apps' parts in the Worker
+  // Loader, as a deploy's generated config gives it.
   const loaders = workerLoader ? { worker_loaders: [{ binding: "LOADER" }] } : {};
   const text = `${JSON.stringify({ ...config, ...(rebound ? { services: rebound } : {}), ...loaders, secrets: { required: [...required] } }, null, 2)}\n`;
   if (!existsSync(out) || readFileSync(out, "utf8") !== text) writeFileSync(out, text);

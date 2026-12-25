@@ -25,6 +25,8 @@ import type { ShippingMethod } from "@/lib/api";
 import type { CheckoutDeliveryMode } from "./delivery-mode";
 import type { QuotedShippingRate } from "./tax-quote-contract";
 import type { ItemsDeliveryRefusal } from "./tax-quote-error-contract";
+import { cartCurrencyCode } from "@/store/cart";
+import { currentPresence } from "../presence-url";
 import { fetchWithTransientRetry } from "../transient-fetch";
 import { DELIVERY_RATES_RETRY_DELAYS_MS, DELIVERY_RATES_TIMEOUT_MS } from "./check-budgets";
 
@@ -35,6 +37,8 @@ export type DeliveryRate = Pick<ShippingMethod, "id" | "name" | "fee" | "descrip
   pickupHours: string | null;
   /** Name and fee come from the quote (a store app changed them): the fee is what the buyer pays. */
   quoted?: true;
+  /** The currency of its amounts: the market's selling to the address. Absent from older APIs: the page's. */
+  currencyCode?: string;
 };
 
 export interface ShippingMethodDetail {
@@ -50,6 +54,8 @@ export interface ShippingMethodDetail {
   pickupHours?: string | null;
   /** The fee is the quote's (a store app priced this option): no free-over threshold applies. */
   quoted?: true;
+  /** The currency of `fee` and `freeOver`; absent: the page's. */
+  currencyCode?: string;
 }
 
 /** A carrier's stored fee is a placeholder until checkout receives a quote. */
@@ -140,6 +146,7 @@ function toDeliveryRate(method: ShippingMethod): DeliveryRate {
     kind: method.kind === "pickup" ? "pickup" : "delivery",
     pickupAddress: method.pickupAddress ?? null,
     pickupHours: method.pickupHours ?? null,
+    ...(method.currencyCode ? { currencyCode: method.currencyCode } : {}),
   };
 }
 
@@ -166,6 +173,9 @@ export async function fetchDeliveryRates(
     query.set("zoneId", address.zoneId);
     if (address.areaId) query.set("areaId", address.areaId);
   }
+  // The page's language names the rates, as it did before the address.
+  const presence = currentPresence();
+  if (presence) query.set("presence", presence);
   try {
     const response = await fetchWithTransientRetry(
       fetchImpl,
@@ -218,7 +228,7 @@ export function enhanceShippingMethods(
     /** Items subtotal before discounts, for free-over thresholds. */
     readSubtotal: () => number;
     isFeeWaived: () => boolean;
-    formatMoney: (amount: number) => string;
+    formatMoney: (amount: number, opts?: { code?: string }) => string;
     /** The checkout path; delivery when not given. */
     readMode?: () => CheckoutDeliveryMode;
     /**
@@ -337,6 +347,7 @@ export function enhanceShippingMethods(
             ? { pickupAddress: rate.pickupAddress, pickupHours: rate.pickupHours }
             : {}),
           ...(rate.quoted ? { quoted: true as const } : {}),
+          ...(rate.currencyCode ? { currencyCode: rate.currencyCode } : {}),
         }
       : null;
     window.lastShippingEventDetail = detail ?? undefined;
@@ -367,36 +378,40 @@ export function enhanceShippingMethods(
     }
   };
 
+  const money = (amount: number, rate: DeliveryRate) => options.formatMoney(amount, { code: rate.currencyCode });
+  // The lines are compared with a rate's threshold only in its own currency (the check moves them there next).
+  const reachesFreeOver = (rate: DeliveryRate) => rate.freeOver !== null
+    && (!rate.currencyCode || rate.currencyCode === cartCurrencyCode()) && options.readSubtotal() >= rate.freeOver;
+
   const effectiveFee = (rate: DeliveryRate) => rate.quoted
     ? rate.fee
     : options.isFeeWaived()
       ? 0
       : hasPendingShippingRate(rate)
         ? null
-        : rate.freeOver !== null && options.readSubtotal() >= rate.freeOver ? 0 : rate.fee;
+        : reachesFreeOver(rate) ? 0 : rate.fee;
 
   const feeFacts = (rate: DeliveryRate) => {
     // The quote's fee is what the buyer pays: nothing left to explain.
     if (rate.quoted) {
-      return { label: rate.fee === 0 ? copy.freeText : options.formatMoney(rate.fee), note: "" };
+      return { label: rate.fee === 0 ? copy.freeText : money(rate.fee, rate), note: "" };
     }
     if (hasPendingShippingRate(rate)) {
       return { label: options.isFeeWaived() ? copy.freeText : copy.loadingText, note: "" };
     }
-    const subtotal = options.readSubtotal();
     if (options.isFeeWaived() && rate.fee > 0) {
       return {
         label: copy.freeText,
-        note: checkoutText(copy.waivedShippingFeeText, { fee: options.formatMoney(rate.fee) }),
+        note: checkoutText(copy.waivedShippingFeeText, { fee: money(rate.fee, rate) }),
       };
     }
-    if (rate.fee > 0 && rate.freeOver !== null && subtotal >= rate.freeOver) {
+    if (rate.fee > 0 && reachesFreeOver(rate)) {
       return { label: copy.freeText, note: "" };
     }
     return {
-      label: rate.fee === 0 ? copy.freeText : options.formatMoney(rate.fee),
+      label: rate.fee === 0 ? copy.freeText : money(rate.fee, rate),
       note: rate.fee > 0 && rate.freeOver !== null
-        ? checkoutText(copy.freeOverText, { amount: options.formatMoney(rate.freeOver) })
+        ? checkoutText(copy.freeOverText, { amount: money(rate.freeOver, rate) })
         : "",
     };
   };
@@ -522,12 +537,12 @@ export function enhanceShippingMethods(
 
   /** What changed between the rate the buyer chose and the rates now offered. */
   const describeChange = (previous: DeliveryRate): string => {
-    const money = (rate: DeliveryRate) => feeFacts(rate).label;
+    const feeText = (rate: DeliveryRate) => feeFacts(rate).label;
     const now = shown().find((rate) => rate.id === previous.id);
     if (now) {
       return effectiveFee(now) === effectiveFee(previous)
         ? ""
-        : checkoutText(copy.feeChangedText, { old: money(previous), new: money(now) });
+        : checkoutText(copy.feeChangedText, { old: feeText(previous), new: feeText(now) });
     }
     const replacement = selectedRate();
     return replacement
@@ -535,14 +550,14 @@ export function enhanceShippingMethods(
         ? checkoutText(copy.replacedSameFeeText, {
             old: previous.name,
             new: replacement.name,
-            fee: money(replacement),
+            fee: feeText(replacement),
           })
         // Say how much delivery went up or down: "Delivery was Free, now ৳80."
         : checkoutText(copy.replacedText, {
             old: previous.name,
             new: replacement.name,
-            oldFee: money(previous),
-            newFee: money(replacement),
+            oldFee: feeText(previous),
+            newFee: feeText(replacement),
           })
       : checkoutText(copy.goneText, { old: previous.name });
   };

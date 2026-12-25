@@ -116,7 +116,7 @@ const viewOf = (read: ProductDraft, touches: ProductTouches | undefined): Produc
  * of every SKU at the default location. Save sends only the changed cells,
  * every row in one request (dashboard.products.bulk_edit_save: each product
  * commits alone under its revision, counts go through the stock ledger under
- * the request's key); a plan that commits fewer rows per request hands the
+ * the request's key); a store that commits fewer rows per request hands the
  * rest back and they go next. A row that could not be saved keeps its
  * changes and says why; the rest stay saved.
  */
@@ -191,7 +191,7 @@ function BulkEditorGrid({ ids }: { ids: string[] }) {
   );
   const [edits, setEdits] = useState<Record<string, ProductTouches>>({});
   const [failures, setFailures] = useState<Record<string, string>>({});
-  // A save the plan splits over requests: how far it got (each row is sent until it has an answer, never again after).
+  // A save split over requests: how far it got (each row is sent until it has an answer, never again after).
   const [progress, setProgress] = useState<{ done: number; total: number } | null>(null);
   // One retry key per exact request body: a repeat of a save whose answer was lost replays it.
   const retryKeys = useRef(new Map<string, string>());
@@ -326,7 +326,7 @@ function BulkEditorGrid({ ids }: { ids: string[] }) {
     const saved = new Set<string>();
     // Counts refused because the stock moved: shown again from the latest read, to count again.
     const recount: Array<[string, string]> = [];
-    // One request for every row; rows the plan could not take in one come back as `remaining` and go next.
+    // One request for every row; rows the store could not take in one come back as `remaining` and go next.
     let pending = changed.map(rowOf);
     const total = pending.length;
     let first = true;

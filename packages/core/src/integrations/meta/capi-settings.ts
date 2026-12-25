@@ -374,7 +374,7 @@ export async function getCapiEventLog(
         .get();
 }
 
-/** Expired log rows one sweep run deletes at most (Paid; Free scales it). */
+/** Expired log rows one sweep run deletes at most (standard capacity; small capacity scales it). */
 export const CAPI_LOG_PURGE_LIMIT = 200;
 
 /**

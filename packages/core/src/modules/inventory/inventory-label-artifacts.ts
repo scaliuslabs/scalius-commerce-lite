@@ -1,3 +1,4 @@
+import { ValidationError } from "@scalius/core/errors";
 import { getBarcodeValidationError } from "@scalius/shared/barcode-identity";
 import { getDecimalPlaces } from "@scalius/shared/currency";
 import { PRINT_ON_LOAD_SCRIPT } from "@scalius/shared/http-security";
@@ -79,9 +80,9 @@ const ITF = ["nnwwn","wnnnw","nwnnw","wwnnn","nnwnw","wnwnn","nwwnn","nnnww","wn
 function barcodeBits(value: string, type: string): EncodedBarcode {
   const compact = value.replaceAll("-", "").trim();
   const validationError = getBarcodeValidationError(value, type);
-  if (validationError) throw new Error(validationError);
+  if (validationError) throw new ValidationError(validationError);
   if ((type === "custom" || type === "code128") && !/^[\x20-\x7E]+$/.test(compact)) {
-    throw new Error("Code 128 label values must contain printable ASCII characters only.");
+    throw new ValidationError("Code 128 label values must contain printable ASCII characters only.");
   }
 
   if (type === "isbn" && compact.length === 10) {
@@ -171,12 +172,12 @@ function buildCopies(variants: readonly InventoryLabelArtifactVariant[], job: In
     { length: Math.max(0, Math.trunc(job.quantities[variant.id] ?? 0)) },
     (_, copyIndex) => ({ ...variant, copyIndex }),
   ));
-  if (copies.length === 0) throw new Error("Select at least one label copy.");
+  if (copies.length === 0) throw new ValidationError("Select at least one label copy.");
   if (copies.length > INVENTORY_LABEL_ARTIFACT_MAX_COPIES) {
-    throw new Error(`A label artifact can contain at most ${INVENTORY_LABEL_ARTIFACT_MAX_COPIES} copies.`);
+    throw new ValidationError(`A label artifact can contain at most ${INVENTORY_LABEL_ARTIFACT_MAX_COPIES} copies.`);
   }
   for (const copy of copies) {
-    if (!copy.barcode || !copy.barcodeType) throw new Error(`SKU ${copy.sku} has no printable barcode.`);
+    if (!copy.barcode || !copy.barcodeType) throw new ValidationError(`SKU ${copy.sku} has no printable barcode.`);
     barcodeBits(copy.barcode, copy.barcodeType);
   }
   return copies;
@@ -355,7 +356,7 @@ export function buildInventoryLabelArtifact(
     ? new TextEncoder().encode(artifact.body).byteLength
     : artifact.body.byteLength;
   if (byteLength > INVENTORY_LABEL_ARTIFACT_MAX_BYTES) {
-    throw new Error(`The generated label artifact exceeds ${INVENTORY_LABEL_ARTIFACT_MAX_BYTES} bytes. Reduce the label count or text length.`);
+    throw new ValidationError(`The generated label artifact exceeds ${INVENTORY_LABEL_ARTIFACT_MAX_BYTES} bytes. Reduce the label count or text length.`);
   }
   return { ...artifact, byteLength };
 }

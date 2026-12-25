@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // The scale proof: what the platform costs and how fast it answers at 1M orders and ~150k SKUs, on D1 (the
 // local SQLite engine of workerd) and on native PostgreSQL, from a seeded store. Local only, never run in CI
-// (the CI form is apps/api/src/write-scaling.test.ts and the budgets of apps/api/src/free-plan-budget.test.ts).
+// (the CI form is apps/api/src/write-scaling.test.ts and the budgets of apps/api/src/capacity-budget.test.ts).
 //
 //   node scripts/scale-proof.mjs --state /ABSOLUTE/dir --seed         build the store once (~30 min, ~6 GB), then measure
 //   node scripts/scale-proof.mjs --state /ABSOLUTE/dir                measure D1 and PostgreSQL (~20 min)
@@ -49,21 +49,21 @@ export function parseArgs(argv) {
 const fmt = (value, digits = 0) => (typeof value === "number" && Number.isFinite(value) ? value.toLocaleString("en-US", { minimumFractionDigits: digits, maximumFractionDigits: digits }) : "-");
 
 /**
- * The Free catalogue ceiling (docs/FREE-PLAN.md): Free's 5M D1 rows read a day must pay for at least
- * FREE_MISSES_PER_DAY cold misses of every storefront read, because each deploy empties the public cache and a
- * crawler then misses every page. A D1 read above FREE_MISS_ROWS_CEILING rows fails the scale proof.
+ * The small capacity catalogue ceiling (docs/HOSTING.md): small capacity's 5M D1 rows read a day must pay for at least
+ * SMALL_MISSES_PER_DAY cold misses of every storefront read, because each deploy empties the public cache and a
+ * crawler then misses every page. A D1 read above SMALL_MISS_ROWS_CEILING rows fails the scale proof.
  */
-export const FREE_DAILY_ROWS_READ = 5_000_000;
-export const FREE_MISSES_PER_DAY = 200;
-export const FREE_MISS_ROWS_CEILING = FREE_DAILY_ROWS_READ / FREE_MISSES_PER_DAY;
+export const SMALL_DAILY_ROWS_READ = 5_000_000;
+export const SMALL_MISSES_PER_DAY = 200;
+export const SMALL_MISS_ROWS_CEILING = SMALL_DAILY_ROWS_READ / SMALL_MISSES_PER_DAY;
 
-/** The D1 reads over the Free miss ceiling, as `name: rows (misses a day)`. */
+/** The D1 reads over the small capacity miss ceiling, as `name: rows (misses a day)`. */
 export function missCeilingFindings(results) {
   return results
     .filter((r) => r.provider === "d1")
     .flatMap((r) => r.reads ?? [])
-    .filter((read) => typeof read.rowsRead === "number" && read.rowsRead > FREE_MISS_ROWS_CEILING)
-    .map((read) => `${read.name}: ${fmt(read.rowsRead)} rows (${fmt(Math.floor(FREE_DAILY_ROWS_READ / read.rowsRead))} misses a day)`);
+    .filter((read) => typeof read.rowsRead === "number" && read.rowsRead > SMALL_MISS_ROWS_CEILING)
+    .map((read) => `${read.name}: ${fmt(read.rowsRead)} rows (${fmt(Math.floor(SMALL_DAILY_ROWS_READ / read.rowsRead))} misses a day)`);
 }
 
 /** The markdown tables of one run's results (a result per provider, as scripts/scale-proof.test.ts writes it). */
@@ -87,8 +87,8 @@ export function renderResults(results) {
   if (results.some((r) => r.provider === "d1")) {
     const over = missCeilingFindings(results);
     lines.push("", over.length === 0
-      ? `Every D1 read is within the Free miss ceiling (${fmt(FREE_MISS_ROWS_CEILING)} rows, ${fmt(FREE_MISSES_PER_DAY)} misses a day).`
-      : `Over the Free miss ceiling (${fmt(FREE_MISS_ROWS_CEILING)} rows, ${fmt(FREE_MISSES_PER_DAY)} misses a day): ${over.join("; ")}.`);
+      ? `Every D1 read is within the small capacity miss ceiling (${fmt(SMALL_MISS_ROWS_CEILING)} rows, ${fmt(SMALL_MISSES_PER_DAY)} misses a day).`
+      : `Over the small capacity miss ceiling (${fmt(SMALL_MISS_ROWS_CEILING)} rows, ${fmt(SMALL_MISSES_PER_DAY)} misses a day): ${over.join("; ")}.`);
   }
   lines.push("", "Checkout (tax quote, commit and after-response work), orders per second of the orders that succeeded:", "");
   lines.push("| Engine | Scenario | Clients | Orders | Orders/s | p50 ms | p95 ms | Failed | Serialization retries |");
@@ -257,7 +257,7 @@ async function main(argv) {
     if (options.writeDoc) writeFileSync(DOC, replaceDocBlock(readFileSync(DOC, "utf8"), block));
     // Written first, so a failing run still leaves its numbers.
     const over = missCeilingFindings(results);
-    if (over.length > 0) throw new Error(`D1 reads over the Free miss ceiling of ${fmt(FREE_MISS_ROWS_CEILING)} rows: ${over.join("; ")}`);
+    if (over.length > 0) throw new Error(`D1 reads over the small capacity miss ceiling of ${fmt(SMALL_MISS_ROWS_CEILING)} rows: ${over.join("; ")}`);
   } finally {
     cleanup();
   }

@@ -1,5 +1,6 @@
 // Adding and verifying a phone number on the customer account.
-import { OpenAPIHono, createRoute, z } from "@hono/zod-openapi";
+import { OpenAPIHono, z } from "@hono/zod-openapi";
+import { createRoute } from "../../openapi/route";
 import {
   SESSION_TTL_SECONDS,
   hashCustomerSessionToken,
@@ -12,6 +13,8 @@ import { UnauthorizedError } from "../../utils/api-error";
 import {
   conflictResponse,
   errorResponses,
+  jsonBody,
+  jsonResponse,
   serviceUnavailableResponse,
   successEnvelope,
 } from "../../schemas/responses";
@@ -19,7 +22,7 @@ import { ok } from "../../utils/api-response";
 import { getCredentialEncryptionKey, getCustomerSessionHashKey } from "../../utils/encryption-key";
 import { requestAppProviders } from "../../plugins/providers/app-providers";
 import { getTrustedClientIp } from "../../utils/client-ip";
-import { setPrivateNoStoreHeaders, requireCustomerSession } from "./shared";
+import { requireCustomerSession } from "./shared";
 import { sendAuthOtp } from "../../background/otp-sender";
 
 const app = new OpenAPIHono<{ Bindings: Env }>();
@@ -27,6 +30,13 @@ const app = new OpenAPIHono<{ Bindings: Env }>();
 // ─── The account's own phone, proven by code ─────────────────────────────────
 
 const sendAccountPhoneCodeRoute = createRoute({
+  agent: {
+    exposure: "excluded",
+    principals: ["customer"],
+    risk: "security",
+    openWorld: true,
+    reason: "Browser-only proof of the customer-cookie account's own phone; it dispatches an SMS code, so identifiers and OTPs stay outside agent I/O.",
+  },
   method: "post",
   path: "/phone/send-code",
   tags: ["Customer Auth"],
@@ -44,18 +54,11 @@ const sendAccountPhoneCodeRoute = createRoute({
     },
   },
   responses: {
-    200: {
-      description: "Code sent",
-      content: {
-        "application/json": {
-          schema: successEnvelope(z.object({
-            message: z.string(),
-            resendAfterSeconds: z.number().int(),
-            confirmWith: z.enum(["phone", "email"]).openapi({ description: "Where the confirming code went: the account's proven email, else its proven phone. Send that code back as `currentCode`." }),
-          })),
-        },
-      },
-    },
+    200: jsonResponse("Code sent", successEnvelope(z.object({
+      message: z.string(),
+      resendAfterSeconds: z.number().int(),
+      confirmWith: z.enum(["phone", "email"]).openapi({ description: "Where the confirming code went: the account's proven email, else its proven phone. Send that code back as `currentCode`." }),
+    }))),
     ...errorResponses,
     409: conflictResponse,
     503: serviceUnavailableResponse,
@@ -63,7 +66,6 @@ const sendAccountPhoneCodeRoute = createRoute({
 });
 
 app.openapi(sendAccountPhoneCodeRoute, async (c) => {
-  setPrivateNoStoreHeaders(c);
   const { session } = await requireCustomerSession(c);
   if (!session.customerId) throw new UnauthorizedError("Customer profile is incomplete. Please log in again.");
   const db = c.get("db");
@@ -84,39 +86,32 @@ app.openapi(sendAccountPhoneCodeRoute, async (c) => {
 });
 
 const verifyAccountPhoneCodeRoute = createRoute({
+  agent: {
+    exposure: "excluded",
+    principals: ["customer"],
+    risk: "security",
+    sensitive: true,
+    reason: "Accepts a raw OTP, verifies the customer-cookie account's phone and moves orders placed with it; proof must be entered by the buyer in the hosted account page.",
+  },
   method: "post",
   path: "/phone/verify",
   tags: ["Customer Auth"],
   summary: "Make a proven number the account's sign-in phone (two codes); signs out every session and sets a new one",
   request: {
-    body: {
-      content: {
-        "application/json": {
-          schema: z.object({
-            code: z.string().trim().min(4).max(12),
-            phone: z.string().trim().max(32).optional().openapi({ description: "The number the codes were sent for (absent: the account's own phone); `code` is the one sent to it." }),
-            currentCode: z.string().trim().min(4).max(12).optional().openapi({ description: "The code sent to how the account signs in now (required)." }),
-          }).strict(),
-        },
-      },
-    },
+    body: jsonBody(z.object({
+      code: z.string().trim().min(4).max(12),
+      phone: z.string().trim().max(32).optional().openapi({ description: "The number the codes were sent for (absent: the account's own phone); `code` is the one sent to it." }),
+      currentCode: z.string().trim().min(4).max(12).optional().openapi({ description: "The code sent to how the account signs in now (required)." }),
+    }).strict()),
   },
   responses: {
-    200: {
-      description: "Phone verified",
-      content: {
-        "application/json": {
-          schema: successEnvelope(z.object({ movedOrders: z.number().int(), message: z.string() })),
-        },
-      },
-    },
+    200: jsonResponse("Phone verified", successEnvelope(z.object({ movedOrders: z.number().int(), message: z.string() }))),
     ...errorResponses,
     409: conflictResponse,
   },
 });
 
 app.openapi(verifyAccountPhoneCodeRoute, async (c) => {
-  setPrivateNoStoreHeaders(c);
   const { session, token } = await requireCustomerSession(c);
   if (!session.customerId) throw new UnauthorizedError("Customer profile is incomplete. Please log in again.");
   const env = c.env as unknown as Record<string, unknown>;

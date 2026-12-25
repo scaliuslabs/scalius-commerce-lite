@@ -11,7 +11,8 @@ import { BUYER_CHROME_CHECKER_HEADER } from "@scalius/shared/plugins/buyer-chrom
 import { PLUGIN_STOREFRONT_SCRIPT_PAGES } from "@scalius/shared/plugins/manifest";
 import { PIXEL_CONSENT_CATEGORIES, PIXEL_EVENT_NAMES } from "@scalius/shared/plugins/buyer-events";
 import { PROTECTED_CUSTOMER_DATA } from "@scalius/shared/plugins/protected-data";
-import { OpenAPIHono, createRoute, z } from "@hono/zod-openapi";
+import { OpenAPIHono, z } from "@hono/zod-openapi";
+import { createRoute } from "../openapi/route";
 import type { Context } from "hono";
 import {
   getHomepageData,
@@ -32,7 +33,7 @@ import { PLUGIN_HOME_SECTIONS_MAX, PLUGIN_PRODUCT_BLOCKS_MAX } from "@scalius/sh
 import { resolveThemePreviewSession } from "@scalius/core/modules/settings";
 import { CATEGORY_NAVIGATION_LAYOUT_NODES } from "@scalius/core/modules/navigation";
 import { EMPTY_PLATFORM_CONFIG } from "@scalius/shared/platform-config";
-import { planLimits } from "@scalius/shared/plan-limits";
+import { storeLimits } from "@scalius/shared/capacity";
 import { PRODUCT_PAGE_COPY_KEYS, type ProductPageCopyKey } from "@scalius/shared/checkout-language";
 import { NotFoundError, ValidationError } from "../utils/api-error";
 import {
@@ -69,7 +70,7 @@ import { serveCacheFrontierCheck, serveCacheFrontierDelta } from "../cache-front
 const MAX_BATCH_PART_RENDERS = MAX_STOREFRONT_BATCH_PARTS;
 
 import { ok } from "../utils/api-response";
-import { successEnvelope, errorResponses } from "../schemas/responses";
+import { errorResponses, jsonBody, jsonResponse, successEnvelope } from "../schemas/responses";
 import { storeShapeApiSchema, storefrontSectionListApiSchema, storefrontThemeDocumentApiSchema } from "../schemas/storefront-theme";
 import { optionalProductCardFacts } from "../schemas/product-card-facts";
 import { marketMatrixSchema, marketPresenceQuerySchema } from "../schemas/markets";
@@ -388,9 +389,9 @@ const layoutDataSchema = z.object({
     apiUrl: z.string(),
     dashboardUrl: z.string(),
     mediaUrl: z.string(),
-    /** Whether the storefront serves photos from its own origin (`/media/...`): the plan profile's `sameOriginMedia`. */
+    /** Whether the storefront serves photos from its own origin (`/media/...`): the capacity's `sameOriginMedia`. */
     sameOriginMedia: z.boolean(),
-    /** Most products one catalogue feed request may ask for (`limit`): the plan profile's `lists.feedProductsPerRequest`. */
+    /** Most products one catalogue feed request may ask for (`limit`): the capacity's `lists.feedProductsPerRequest`. */
     feedProductsPerRequest: z.number().int().min(1),
   }),
   /** The store's IANA time zone (Settings -> Store details): buyer-facing dates are shown in it. */
@@ -500,19 +501,14 @@ const homepageRoute = createRoute({
   method: "get",
   path: "/homepage",
   operationId: "storefront.homepage.get",
+  agent: { limits: { request: 16_384 } },
+  when: "Use when reading what the storefront homepage shows (sections, SEO).",
   tags: ["Storefront"],
   summary: "Get the published theme's homepage data (SEO and what its sections show)",
   description:
     "Takes only the page's market presence (`presence`, such as `en-in`; none: the root, the backup market), whose market prices the cards: any other query string is rejected, so the cached read has one entry per presence and callers cannot choose which products it reads.",
   request: { query: marketPresenceQuerySchema },
-  responses: {
-    200: {
-      description: "Homepage data",
-      content: { "application/json": { schema: successEnvelope(homepageDataSchema) } },
-    },
-    400: errorResponses[400],
-    500: errorResponses[500],
-  }
+  responses: { 200: jsonResponse("Homepage data", successEnvelope(homepageDataSchema)), 400: errorResponses[400], 500: errorResponses[500] }
 });
 
 /**
@@ -560,22 +556,17 @@ const landingPageRoute = createRoute({
   method: "get",
   path: "/landing/{slug}",
   operationId: "storefront.landing.get",
+  agent: { limits: { request: 16_384 } },
+  when: "Use when reading a published landing page and its sections.",
   tags: ["Storefront"],
   summary: "Get a published landing page: its title, description and its sections' data",
   request: { params: z.object({ slug: z.string().regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/).max(100) }), query: marketPresenceQuerySchema },
   responses: {
-    200: {
-      description: "Landing page and its bounded section data",
-      content: {
-        "application/json": {
-          schema: successEnvelope(z.object({
-            title: z.string(),
-            description: z.string(),
-            sections: homepageSectionsSchema,
-          })),
-        },
-      },
-    },
+    200: jsonResponse("Landing page and its bounded section data", successEnvelope(z.object({
+      title: z.string(),
+      description: z.string(),
+      sections: homepageSectionsSchema,
+    }))),
     400: errorResponses[400],
     404: errorResponses[404],
     500: errorResponses[500],
@@ -598,16 +589,15 @@ const templateSectionsRoute = createRoute({
   method: "get",
   path: "/template/{kind}",
   operationId: "storefront.template.get",
+  agent: { limits: { request: 16_384 } },
+  when: "Use when reading what a page template's sections show.",
   tags: ["Storefront"],
   summary: "Get what a page template's sections show",
   description:
     "The published theme's sections around a page's fixed content. Accepts its market presence and an optional public resource selector for dynamic bindings; a template without sections answers empty sections.",
   request: { params: z.object({ kind: z.enum(STOREFRONT_PAGE_TEMPLATES) }), query: marketPresenceQuerySchema.extend({ resource: z.string().refine((value) => Boolean(parseBindingResourceSelector(value)), "Use a public resource type and id.").optional() }).strict() },
   responses: {
-    200: {
-      description: "The template's section data",
-      content: { "application/json": { schema: successEnvelope(z.object({ sections: homepageSectionsSchema })) } },
-    },
+    200: jsonResponse("The template's section data", successEnvelope(z.object({ sections: homepageSectionsSchema }))),
     400: errorResponses[400],
     500: errorResponses[500],
   },
@@ -623,6 +613,11 @@ const extensionFileRoute = createRoute({
   method: "get",
   path: "/extensions/{pluginId}/{release}",
   operationId: "storefront.extension_file.get",
+  agent: {
+    exposure: "excluded",
+    limits: { request: 16_384 },
+    reason: "Rendering infrastructure: an app's compiled storefront module, stylesheet, islands and fonts, not structured agent data.",
+  },
   tags: ["Storefront"],
   summary: "Read one storefront file of an installed app's current release",
   description:
@@ -674,6 +669,11 @@ const pageBySlugRoute = createRoute({
   method: "get",
   path: "/pages/slug/{slug}",
   operationId: "storefront.pages.render_by_slug_alias",
+  agent: {
+    exposure: "excluded",
+    limits: { request: 16_384 },
+    reason: "Storefront render-helper duplicate; use storefront.pages.get_by_slug as the canonical page-content authority.",
+  },
   tags: ["Storefront"],
   summary: "Get CMS page content",
   request: {
@@ -682,12 +682,9 @@ const pageBySlugRoute = createRoute({
     }),
   },
   responses: {
-    200: {
-      description: "Page render data",
-      content: { "application/json": { schema: successEnvelope(z.object({
-        page: publicPageDetailSchema,
-      })) } },
-    },
+    200: jsonResponse("Page render data", successEnvelope(z.object({
+      page: publicPageDetailSchema,
+    }))),
     404: errorResponses[404],
     500: errorResponses[500],
   }
@@ -706,15 +703,11 @@ const layoutRoute = createRoute({
   method: "get",
   path: "/layout",
   operationId: "storefront.layout.get",
+  agent: { limits: { request: 16_384 } },
+  when: "Use when reading the storefront's shared layout: menus, footer, currency, branding.",
   tags: ["Storefront"],
   summary: "Get consolidated layout data (analytics, navigation, footer menus, currency, theme and its brand images, business identity)",
-  responses: {
-    200: {
-      description: "Layout data",
-      content: { "application/json": { schema: successEnvelope(layoutDataSchema) } },
-    },
-    500: errorResponses[500],
-  }
+  responses: { 200: jsonResponse("Layout data", successEnvelope(layoutDataSchema)), 500: errorResponses[500] }
 });
 
 app.openapi(layoutRoute, async (c) => {
@@ -743,8 +736,8 @@ app.openapi(layoutRoute, async (c) => {
       apiUrl: platform.apiUrl,
       dashboardUrl: platform.dashboardUrl,
       mediaUrl: platform.mediaUrl,
-      sameOriginMedia: planLimits().sameOriginMedia,
-      feedProductsPerRequest: planLimits().lists.feedProductsPerRequest,
+      sameOriginMedia: storeLimits().sameOriginMedia,
+      feedProductsPerRequest: storeLimits().lists.feedProductsPerRequest,
     },
     // From the tracked platform row inside a dependency scope, so a saved
     // time zone advances this page's `set:platform:document` dependency.
@@ -771,16 +764,12 @@ const marketsRoute = createRoute({
   method: "get",
   path: "/markets",
   operationId: "storefront.markets.get",
+  agent: { limits: { request: 16_384 } },
+  when: "Use when asked which countries and currencies the store sells in.",
   tags: ["Storefront"],
   summary: "Get the active markets with their countries and URL presences",
   description: "Every active market, backup first: the countries it sells to and its subfolder presences (`/en-in`). The root URL is the backup market's. Draft markets are left out.",
-  responses: {
-    200: {
-      description: "The active presence matrix",
-      content: { "application/json": { schema: successEnvelope(marketMatrixSchema) } },
-    },
-    500: errorResponses[500],
-  },
+  responses: { 200: jsonResponse("The active presence matrix", successEnvelope(marketMatrixSchema)), 500: errorResponses[500] },
 });
 
 app.openapi(marketsRoute, async (c) => ok(c, await readMarketMatrix(c.get("db"))));
@@ -790,15 +779,14 @@ const redirectRoute = createRoute({
   method: "get",
   path: "/redirect",
   operationId: "storefront.redirect.get",
+  agent: { limits: { request: 16_384 } },
+  when: "Use when an old store link answers not found, to see where it moved.",
   tags: ["Storefront"],
   summary: "Where an old store address leads",
   description: "The URL redirect of a store path (`/products/old-name`): its target path, or null. The storefront asks only when a page answers 404.",
   request: { query: z.object({ path: z.string().min(1).max(512) }) },
   responses: {
-    200: {
-      description: "The redirect target, or null",
-      content: { "application/json": { schema: successEnvelope(z.object({ toPath: z.string().nullable() })) } },
-    },
+    200: jsonResponse("The redirect target, or null", successEnvelope(z.object({ toPath: z.string().nullable() }))),
     500: errorResponses[500],
   },
 });
@@ -826,6 +814,11 @@ const batchRoute = createRoute({
   method: "get",
   path: "/batch",
   operationId: "storefront.batch.get",
+  agent: {
+    exposure: "excluded",
+    limits: { request: 16_384 },
+    reason: "Storefront render transport; every part is its own public read operation, which agents call directly.",
+  },
   tags: ["Storefront"],
   summary: "Read several public storefront resources in one request",
   description:
@@ -839,10 +832,7 @@ const batchRoute = createRoute({
     }),
   },
   responses: {
-    200: {
-      description: "Each part's status and body, in request order",
-      content: { "application/json": { schema: successEnvelope(z.object({ parts: z.array(batchPartSchema) })) } },
-    },
+    200: jsonResponse("Each part's status and body, in request order", successEnvelope(z.object({ parts: z.array(batchPartSchema) }))),
     400: errorResponses[400],
     500: errorResponses[500],
   },
@@ -884,29 +874,27 @@ const resolveThemePreviewRoute = createRoute({
   tags: ["Storefront"],
   summary: "Resolve a short-lived storefront theme preview cookie to the current saved draft",
   operationId: "system.storefront_theme_preview.resolve",
+  agent: {
+    exposure: "excluded",
+    principals: ["internal"],
+    risk: "security",
+    limits: { request: 16_384 },
+    reason: "Private storefront cookie-bearer resolver; the preview token must never enter agent input or execution.",
+  },
   request: {
-    body: {
-      content: {
-        "application/json": {
-          schema: z.object({
-            token: z.string().length(52).regex(/^tpv_[A-Za-z0-9_-]{48}$/),
-          }).strict(),
-        },
-      },
-    },
+    body: jsonBody(z.object({
+      token: z.string().length(52).regex(/^tpv_[A-Za-z0-9_-]{48}$/),
+    }).strict()),
   },
   responses: {
-    200: {
-      description: "The saved draft as it is now, with its brand images",
-      content: { "application/json": { schema: successEnvelope(z.object({
-        theme: storefrontThemeDocumentApiSchema,
-        brand: brandAssetsSchema,
-        skinMedia: skinMediaSchema,
-        draftRevision: z.number().int().positive(),
-        basePublishedRevision: z.number().int().nonnegative(),
-        expiresAt: z.any(),
-      })) } },
-    },
+    200: jsonResponse("The saved draft as it is now, with its brand images", successEnvelope(z.object({
+      theme: storefrontThemeDocumentApiSchema,
+      brand: brandAssetsSchema,
+      skinMedia: skinMediaSchema,
+      draftRevision: z.number().int().positive(),
+      basePublishedRevision: z.number().int().nonnegative(),
+      expiresAt: z.any(),
+    }))),
     404: errorResponses[404],
     500: errorResponses[500],
   },
@@ -931,11 +919,15 @@ const themePreviewHomepageRoute = createRoute({
   description:
     "What a draft page's sections show (product lists, images and hero slides, category tiles, collections, brands, deal promotions and a product homepage's product), for the storefront preview behind a live preview cookie. The reads come from the current saved draft, or from `sections`: the theme editor's unsaved sections of the page, validated with the same section schema. Only a live preview token (a staff preview session) is answered; the answer is private and never cached. `presence` prices the lists in that market.",
   operationId: "system.storefront_theme_preview.homepage",
+  agent: {
+    exposure: "excluded",
+    principals: ["internal"],
+    risk: "security",
+    limits: { request: 16_384 },
+    reason: "Private storefront preview read keyed by the preview cookie bearer; the token must never enter agent input or execution.",
+  },
   request: {
-    body: {
-      content: {
-        "application/json": {
-          schema: z.object({
+    body: jsonBody(z.object({
             token: z.string().length(52).regex(/^tpv_[A-Za-z0-9_-]{48}$/),
             pageSlug: z.string().regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/).max(100).optional(),
             /** A page template's sections (`pages.templates[template]`) instead of the homepage's. */
@@ -945,16 +937,10 @@ const themePreviewHomepageRoute = createRoute({
             /** The previewed market presence (`en-in`); none: the root. */
             presence: z.string().regex(MARKET_SUBFOLDER_PATTERN).optional(),
             resource: z.string().refine((value) => Boolean(parseBindingResourceSelector(value)), "Use a public resource type and id.").optional(),
-          }).strict(),
-        },
-      },
-    },
+          }).strict()),
   },
   responses: {
-    200: {
-      description: "The draft's homepage section data",
-      content: { "application/json": { schema: successEnvelope(homepageSectionsSchema) } },
-    },
+    200: jsonResponse("The draft's homepage section data", successEnvelope(homepageSectionsSchema)),
     404: errorResponses[404],
     500: errorResponses[500],
   },

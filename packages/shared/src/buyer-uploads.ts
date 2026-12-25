@@ -14,7 +14,7 @@
  * Uploads are buyer content: never put their bytes, names or links in URLs
  * the buyer did not ask for, logs, analytics or queue payloads.
  */
-import { planLimits, type PlanLimits } from "./plan-limits";
+import { storeLimits, type StoreLimits } from "./capacity";
 
 
 /**
@@ -85,13 +85,13 @@ export interface BuyerFileBounds {
 }
 
 /**
- * A declaration bounded by the deployment's plan: the declared accept list
- * (every type when absent) and the lower of the declared and the plan's size
+ * A declaration bounded by the deployment's capacity: the declared accept list
+ * (every type when absent) and the lower of the declared and the store's size
  * and count.
  */
 export function buyerUploadBounds(
   declaration: BuyerFileInputDeclaration,
-  limits: Pick<PlanLimits, "uploads"> = planLimits(),
+  limits: Pick<StoreLimits, "uploads"> = storeLimits(),
 ): BuyerFileBounds {
   const accept = declaration.accept?.length ? [...new Set(declaration.accept)] : [...BUYER_UPLOAD_TYPES];
   return {
@@ -102,15 +102,15 @@ export function buyerUploadBounds(
 }
 
 /**
- * A declaration as this deployment applies it (server side, where the plan is
- * known): a `file` input's accept list, size and count bounded by the plan.
+ * A declaration as this deployment applies it (server side, where the limits are
+ * known): a `file` input's accept list, size and count bounded by the store's limits.
  * Other declarations pass through. Checkout and the storefront layout read
  * declarations through it, so the buyer's browser draws the bounds the
  * server enforces.
  */
 export function withBuyerUploadBounds<T extends { type: string } & BuyerFileInputDeclaration>(
   declaration: T,
-  limits: Pick<PlanLimits, "uploads"> = planLimits(),
+  limits: Pick<StoreLimits, "uploads"> = storeLimits(),
 ): T {
   if (declaration.type !== "file") return declaration;
   return { ...declaration, ...buyerUploadBounds(declaration, limits) };
@@ -203,7 +203,7 @@ export const BUYER_UPLOAD_ERROR_CODES = [
   "upload_too_large",
   "upload_input_unknown",
   "upload_unavailable",
-  /** 409: the visitor's staged files are at the plan's cap until they order or remove some. */
+  /** 409: the visitor's staged files are at the store's cap until they order or remove some. */
   "uploads_pending",
 ] as const;
 export type BuyerUploadErrorCode = (typeof BUYER_UPLOAD_ERROR_CODES)[number];

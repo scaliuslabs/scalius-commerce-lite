@@ -12,7 +12,7 @@ import type { StorefrontCartLine, StorefrontDecideResult, StorefrontLineInputRes
 import { toMinor } from "@scalius/shared/money";
 import { lineEntryWords } from "@scalius/shared/line-entry-words";
 import { cartStore, hydrateCartFromStorage, type VariantCartItem } from "@/store/cart";
-import { formatMinorMoney, getCurrencyCode, getDecimalPlaces } from "@/lib/currency";
+import { formatMinorMoney, getDecimalPlaces } from "@/lib/currency";
 import { pageLanguage } from "@/lib/store-time-zone";
 import { currentPresence } from "@/lib/presence-url";
 import { readBuyerAttributes } from "@/lib/buyer-ui/state";
@@ -21,7 +21,7 @@ import type { CartValidationIssue, CartValidationResult } from "@/lib/api/orders
 import { cartItemVariantLabel } from "./item-options";
 import { purchaseOptionsField } from "./purchase-option";
 import { cartLineInputFacts, confirmedChoice, lineAnswerFor, sameAnswer, lineAnswer, undecidedLineInputs, withLineAnswer, type CartLineInputFacts } from "./line-inputs";
-import { adoptCheckedLinePrices, cartLineCheckPrice, cartLinePropertyInputs, restoreCart } from "@/store/cart";
+import { adoptCheckedLinePrices, cartCurrencyCode, cartLineCheckPrice, cartLinePropertyInputs, repriceCartForCurrency, restoreCart } from "@/store/cart";
 import { isLineInputChange } from "@scalius/shared/plugins/line-input-change";
 
 /**
@@ -55,16 +55,17 @@ async function checkCart(items: Readonly<Record<string, VariantCartItem>>): Prom
   }).catch(() => null);
   const json = (await response?.json().catch(() => null)) as { data?: CartValidationResult; details?: { itemIssues?: CartValidationIssue[] } } | null;
   if (!json?.data) return null;
+  const { issues, revalidate } = repriceCartForCurrency(json.data, json.data.issues ?? []);
+  // The lines moved to the check's currency: this check prices their add-ons.
+  if (revalidate) return checkCart(cartStore.get().items);
   adoptCheckedLinePrices(json.data.items ?? []);
-  const issues = json.data.issues ?? [];
   return { facts: cartLineInputFacts(json.data, issues), issues };
 }
 
 /** The answers the store refuses as given (its reason a check names on the answer's key). */
 const REFUSALS = new Set(["properties_invalid", "properties_required", "confirmation_required"]);
 
-function money(amountMinor: number) {
-  const currency = getCurrencyCode();
+function money(amountMinor: number, currency: string) {
   const value = { amountMinor, currency };
   return { ...value, formatted: formatMinorMoney(value) };
 }
@@ -74,7 +75,7 @@ function money(amountMinor: number) {
  * of the line (a bundle's per bundle unit, its quantity the bundle units), so
  * the total is exact and so is the amount.
  */
-function islandAddOns(item: VariantCartItem, pluginId: string): StorefrontCartLine["addOns"] {
+function islandAddOns(item: VariantCartItem, currency: string, pluginId: string): StorefrontCartLine["addOns"] {
   const sums = new Map<string, { priceMinor: number; per: "unit" | "bundle" }>();
   for (const adjustment of item.adjustments ?? []) {
     if (adjustment.appId !== pluginId) continue;
@@ -82,7 +83,7 @@ function islandAddOns(item: VariantCartItem, pluginId: string): StorefrontCartLi
     sum.priceMinor += adjustment.priceMinor;
     sums.set(adjustment.displayValue, sum);
   }
-  return [...sums].map(([title, { priceMinor, per }]) => ({ title, total: money(priceMinor * item.quantity), amount: money(priceMinor), per, units: item.quantity }));
+  return [...sums].map(([title, { priceMinor, per }]) => ({ title, total: money(priceMinor * item.quantity, currency), amount: money(priceMinor, currency), per, units: item.quantity }));
 }
 
 /** The cart's lines with this app's parts only. */
@@ -93,20 +94,22 @@ export async function islandCartLines(pluginId: string): Promise<StorefrontCartL
   // The lines as the check left them: a line it priced carries the store's price and add-ons.
   const priced = cartStore.get().items;
   const prefix = `${pluginId}.`;
-  const places = getDecimalPlaces(getCurrencyCode());
   const undecided = undecidedLineInputs(priced, facts, pluginId);
-  return Object.entries(priced).map(([lineKey, item]) => ({
+  return Object.entries(priced).map(([lineKey, item]) => {
+    const currency = item.currency ?? cartCurrencyCode();
+    return {
     lineKey,
     productId: item.id,
     variantId: item.variantId,
     title: item.name,
     quantity: item.quantity,
-    unitPrice: money(toMinor(Math.max(0, item.price), places)),
+    unitPrice: money(toMinor(Math.max(0, item.price), getDecimalPlaces(currency)), currency),
     inputs: (facts.byLine.get(lineKey) ?? []).filter((key) => key.startsWith(prefix)).map((key) => key.slice(prefix.length)),
     answers: Object.fromEntries((item.properties ?? []).filter((property) => property.key.startsWith(prefix)).map((property) => [property.key.slice(prefix.length), property.value])),
     undecided: undecided.filter((entry) => entry.lineKey === lineKey).map((entry) => entry.key.slice(prefix.length)),
-    addOns: islandAddOns(item, pluginId),
-  }));
+    addOns: islandAddOns(item, currency, pluginId),
+    };
+  });
 }
 
 /**

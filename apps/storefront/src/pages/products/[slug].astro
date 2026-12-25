@@ -33,7 +33,7 @@ import TemplateSections from "@/components/homepage/TemplateSections.astro";
 import { templateSectionData } from "@/lib/template-sections";
 import { bangladeshAddressesOffered, buildDeliveryFacts, physicalDeliveryOffered, productFulfilment, shippingMethodsForProfile, shippingMethodsForUnitPrice } from "@/lib/delivery-facts";
 import { productBuyerInputFields, resolveProductPageCopy } from "@/components/product/lib/buyer-inputs";
-import { formatMoney } from "@/lib/currency";
+import { formatMoney, pageMoney } from "@/lib/currency";
 import { localizedPaths } from "@/lib/localized-paths";
 import Layout from "@/layouts/Layout.astro";
 import ProductBreadcrumbs from "@/components/product/ProductBreadcrumbs.astro";
@@ -465,7 +465,7 @@ const deliveryFacts = buildDeliveryFacts({
   fulfilment: pageFulfilment,
   payAtServiceText: productPageCopy.payAtServiceText,
   pickupAvailableText: productPageCopy.pickupAvailableText,
-  formatMoney: (amount) => formatMoney(amount, { code: currencyCode, symbol: currencySymbol }),
+  formatMoney: pageMoney({ code: currencyCode, symbol: currencySymbol }),
   countries: pageCountries,
 });
 const fulfilmentBadge =

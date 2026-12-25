@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { unsellablePriceIndex } from "./sellable-price";
-import { inJsonArray } from "../../utils/in-json-array";
+import { filterEquals, filterNull, inJsonArray } from "../../utils/in-json-array";
 import { identityKey } from "@scalius/shared/identity-key";
 import { percentToBps, toMinor } from "@scalius/shared/money";
 import { toStoreMinor } from "../settings";
@@ -107,8 +107,8 @@ export async function readySwatchImageIds(db: Database, mediaIds: readonly strin
     if (mediaIds.length === 0) return new Set();
     return new Set((await db.select({ id: media.id }).from(media).where(and(
         sql`${media.id} IN (SELECT value FROM json_each(${JSON.stringify(mediaIds)}))`,
-        eq(media.kind, "image"),
-        eq(media.status, "ready"),
+        filterEquals(media.kind, "image"),
+        filterEquals(media.status, "ready"),
     ))).map((row) => row.id));
 }
 
@@ -117,7 +117,7 @@ export function swatchImagesGuard(db: Database, mediaIds: readonly string[]) {
     return buildBatchGuard(db, sql`NOT EXISTS (
         SELECT 1 FROM ${media}
         WHERE ${media.id} IN (SELECT value FROM json_each(${JSON.stringify(mediaIds)}))
-          AND ${media.status} IN ('deleting', 'deleted')
+          AND +${media.status} IN ('deleting', 'deleted')
     )`, "option_matrix_swatch_media_conflict");
 }
 
@@ -917,7 +917,7 @@ export async function planProductOptionMatrix(
             .innerJoin(orders, eq(orders.id, orderItems.orderId))
             .where(and(
                 inJsonArray(orderItems.variantId, variantsRequiringRetirement.map((variant) => variant.id)),
-                isNull(orders.deletedAt),
+                filterNull(orders.deletedAt),
                 not(inArray(orders.status, CLOSED_ORDER_STATUSES)),
             ))
             .get();
@@ -1096,7 +1096,7 @@ export async function planProductOptionMatrix(
                   AND ${productVariants.isDefault} = 0
                   AND ${productVariants.reservedStock} = 0
                   AND ${productVariants.preorderStock} = 0
-                  AND ${productVariants.deletedAt} IS NULL
+                  AND +${productVariants.deletedAt} IS NULL
             ) = ${retiringVariants.length} AND NOT EXISTS (
                 SELECT 1 FROM ${orderItems}
                 INNER JOIN ${orders}

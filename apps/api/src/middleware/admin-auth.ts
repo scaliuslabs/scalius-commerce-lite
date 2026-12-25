@@ -4,7 +4,7 @@ import { pendingAdminAuthStep } from "@scalius/shared/admin-auth-step";
 import { and, eq, sql } from "drizzle-orm";
 import { autoSeedRbacIfNeeded, rbacSeedMarker } from "@scalius/core/auth/rbac/auto-seed";
 import { getUserPermissions } from "@scalius/core/auth/rbac/helpers";
-import { requireRoutePermission, routeRuleAllows } from "../openapi/operation-registry/route-permissions";
+import { requireRoutePermission, routeRuleAllows } from "@scalius/core/auth/rbac/route-permissions";
 import { routedApiPath } from "../utils/routed-path";
 import { retryTransientD1 } from "@scalius/core/utils/transient-d1";
 import { session as sessionTable, user as userTable } from "@scalius/database/schema";

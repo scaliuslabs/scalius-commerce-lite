@@ -1,4 +1,5 @@
-import { OpenAPIHono, createRoute, z } from "@hono/zod-openapi";
+import { OpenAPIHono, z } from "@hono/zod-openapi";
+import { createRoute } from "../openapi/route";
 import { adminRouter } from "./admin/admin-router";
 
 import {
@@ -26,8 +27,16 @@ import { publicMarketPresence } from "../utils/public-market";
 import { NotFoundError, ConflictError } from "../utils/api-error";
 
 import { ok, created, noContent } from "../utils/api-response";
-import { successEnvelope, noContentResponse, errorResponses, conflictResponse } from "../schemas/responses";
+import {
+  conflictResponse,
+  errorResponses,
+  jsonBody,
+  jsonResponse,
+  noContentResponse,
+  successEnvelope,
+} from "../schemas/responses";
 import { optionalNullableTimestampSchema, optionalTimestampSchema } from "../schemas/timestamps";
+import { PERMISSIONS } from "@scalius/core/auth/rbac/permissions";
 
 /** The batch guard for an update: the language still exists at the revision the editor loaded. */
 const CHECKOUT_LANGUAGE_REVISION_GUARD = "CHECKOUT_LANGUAGE_REVISION_GUARD";
@@ -208,13 +217,12 @@ const publicGetActiveRoute = createRoute({
   method: "get",
   path: "/active",
   operationId: "storefront.checkout_language.get_active",
+  agent: { limits: { request: 16_384, response: 16_384 } },
+  when: "Use when reading the checkout page's wording.",
   tags: ["Checkout Languages"],
   summary: "Get active checkout language",
   responses: {
-    200: {
-      description: "Active checkout language",
-      content: { "application/json": { schema: successEnvelope(z.object({ language: publicCheckoutLanguageSchema })) } },
-    },
+    200: jsonResponse("Active checkout language", successEnvelope(z.object({ language: publicCheckoutLanguageSchema }))),
     ...errorResponses,
   }
 });
@@ -223,6 +231,8 @@ const adminGetActiveRoute = createRoute({
   method: "get",
   path: "/active",
   operationId: "dashboard.checkout_languages.active_get",
+  permission: PERMISSIONS.SETTINGS_GENERAL_VIEW,
+  when: "Use when asked which checkout language (labels and text of the checkout page) is active.",
   tags: ["Checkout Languages"],
   summary: "Get active checkout language",
   responses: publicGetActiveRoute.responses,
@@ -319,6 +329,9 @@ const listRoute = createRoute({
   method: "get",
   path: "/",
   operationId: "dashboard.checkout_languages.list",
+  permission: PERMISSIONS.SETTINGS_GENERAL_VIEW,
+  agent: { limits: { request: 16_384 } },
+  when: "Use when listing the checkout page wording sets.",
   tags: ["Checkout Languages"],
   summary: "List all checkout languages with pagination",
   request: {
@@ -332,10 +345,7 @@ const listRoute = createRoute({
     })
   },
   responses: {
-    200: {
-      description: "Checkout language list with pagination",
-      content: { "application/json": { schema: successEnvelope(z.object({ languages: z.array(checkoutLanguageSchema).max(10), pagination: z.object({ page: z.number(), limit: z.number(), total: z.number(), totalPages: z.number(), hasNextPage: z.boolean(), hasPrevPage: z.boolean() }) })) } },
-    },
+    200: jsonResponse("Checkout language list with pagination", successEnvelope(z.object({ languages: z.array(checkoutLanguageSchema).max(10), pagination: z.object({ page: z.number(), limit: z.number(), total: z.number(), totalPages: z.number(), hasNextPage: z.boolean(), hasPrevPage: z.boolean() }) }))),
     ...errorResponses,
   }
 });
@@ -410,23 +420,14 @@ const createRoute2 = createRoute({
   method: "post",
   path: "/",
   operationId: "dashboard.checkout_languages.create",
+  permission: PERMISSIONS.SETTINGS_GENERAL_EDIT,
+  agent: { limits: { request: 65_536, response: 16_384 } },
+  when: "Use when adding custom checkout page wording (field labels, buttons) in another language.",
   tags: ["Checkout Languages"],
   summary: "Create a new checkout language",
-  request: {
-    body: {
-      required: true,
-      content: {
-        "application/json": {
-          schema: createCheckoutLanguageSchema
-        }
-      }
-    }
-  },
+  request: { body: jsonBody(createCheckoutLanguageSchema) },
   responses: {
-    201: {
-      description: "Created checkout language",
-      content: { "application/json": { schema: successEnvelope(z.object({ language: checkoutLanguageSchema.optional() })) } },
-    },
+    201: jsonResponse("Created checkout language", successEnvelope(z.object({ language: checkoutLanguageSchema.optional() }))),
     ...checkoutLanguageCreateErrorResponses,
   }
 });
@@ -501,6 +502,9 @@ const getByIdRoute = createRoute({
   method: "get",
   path: "/{id}",
   operationId: "dashboard.checkout_languages.get",
+  permission: PERMISSIONS.SETTINGS_GENERAL_VIEW,
+  agent: { limits: { request: 16_384, response: 16_384 } },
+  when: "Use when reading one checkout wording set.",
   tags: ["Checkout Languages"],
   summary: "Get checkout language by ID",
   request: {
@@ -508,13 +512,7 @@ const getByIdRoute = createRoute({
       id: z.string().max(64),
     }),
   },
-  responses: {
-    200: {
-      description: "Checkout language details",
-      content: { "application/json": { schema: successEnvelope(checkoutLanguageSchema) } },
-    },
-    ...errorResponses,
-  }
+  responses: { 200: jsonResponse("Checkout language details", successEnvelope(checkoutLanguageSchema)), ...errorResponses }
 });
 
 adminApp.openapi(getByIdRoute, async (c) => {
@@ -537,26 +535,19 @@ const updateRoute = createRoute({
   method: "put",
   path: "/{id}",
   operationId: "dashboard.checkout_languages.update",
+  permission: PERMISSIONS.SETTINGS_GENERAL_EDIT,
+  agent: { revision: "required", limits: { request: 65_536, response: 16_384 } },
+  when: "Use when changing checkout page labels, placeholders or button text.",
   tags: ["Checkout Languages"],
   summary: "Update a checkout language",
   request: {
     params: z.object({
       id: z.string().max(64),
     }),
-    body: {
-      required: true,
-      content: {
-        "application/json": {
-          schema: updateCheckoutLanguageSchema
-        }
-      }
-    }
+    body: jsonBody(updateCheckoutLanguageSchema)
   },
   responses: {
-    200: {
-      description: "Updated checkout language",
-      content: { "application/json": { schema: successEnvelope(z.object({ language: checkoutLanguageSchema.optional() })) } },
-    },
+    200: jsonResponse("Updated checkout language", successEnvelope(z.object({ language: checkoutLanguageSchema.optional() }))),
     ...checkoutLanguageUpdateErrorResponses,
   }
 });
@@ -661,6 +652,9 @@ const softDeleteRoute = createRoute({
   method: "patch",
   path: "/{id}",
   operationId: "dashboard.checkout_languages.trash",
+  permission: PERMISSIONS.SETTINGS_GENERAL_EDIT,
+  agent: { risk: "destructive", limits: { request: 16_384, response: 8192 } },
+  when: "Use when moving a checkout wording set to trash.",
   tags: ["Checkout Languages"],
   summary: "Soft delete a checkout language",
   request: {
@@ -668,13 +662,7 @@ const softDeleteRoute = createRoute({
       id: z.string().max(64),
     }),
   },
-  responses: {
-    200: {
-      description: "Success",
-      content: { "application/json": { schema: successEnvelope(z.object({})) } },
-    },
-    ...checkoutLanguageSideEffectErrorResponses,
-  }
+  responses: { 200: jsonResponse("Success", successEnvelope(z.object({}))), ...checkoutLanguageSideEffectErrorResponses }
 });
 
 adminApp.openapi(softDeleteRoute, async (c) => {
@@ -694,6 +682,9 @@ const hardDeleteRoute = createRoute({
   method: "delete",
   path: "/{id}",
   operationId: "dashboard.checkout_languages.delete_permanently",
+  permission: PERMISSIONS.SETTINGS_GENERAL_EDIT,
+  agent: { risk: "destructive", batch: "forbidden", limits: { request: 16_384, response: 8192 } },
+  when: "Use when a checkout wording set must be deleted for good.",
   tags: ["Checkout Languages"],
   summary: "Hard delete a checkout language",
   request: {
@@ -701,10 +692,7 @@ const hardDeleteRoute = createRoute({
       id: z.string().max(64),
     }),
   },
-  responses: {
-    204: noContentResponse,
-    ...checkoutLanguageSideEffectErrorResponses,
-  }
+  responses: { 204: noContentResponse, ...checkoutLanguageSideEffectErrorResponses }
 });
 
 adminApp.openapi(hardDeleteRoute, async (c) => {
@@ -723,6 +711,9 @@ const restoreRoute = createRoute({
   method: "post",
   path: "/{id}/restore",
   operationId: "dashboard.checkout_languages.restore",
+  permission: PERMISSIONS.SETTINGS_GENERAL_EDIT,
+  agent: { limits: { request: 16_384, response: 8192 } },
+  when: "Use when bringing a trashed checkout wording set back.",
   tags: ["Checkout Languages"],
   summary: "Restore a soft-deleted checkout language",
   request: {
@@ -730,13 +721,7 @@ const restoreRoute = createRoute({
       id: z.string().max(64),
     }),
   },
-  responses: {
-    200: {
-      description: "Success",
-      content: { "application/json": { schema: successEnvelope(z.object({})) } },
-    },
-    ...checkoutLanguageSideEffectErrorResponses,
-  }
+  responses: { 200: jsonResponse("Success", successEnvelope(z.object({}))), ...checkoutLanguageSideEffectErrorResponses }
 });
 
 adminApp.openapi(restoreRoute, async (c) => {

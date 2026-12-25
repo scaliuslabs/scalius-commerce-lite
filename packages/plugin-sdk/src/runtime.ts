@@ -65,7 +65,11 @@ export interface PluginInvocationResult {
   ok: boolean;
   /** A function's or provider operation's output, a route's response or a job step's result; null for events, cron and lifecycle. */
   value: unknown;
-  /** `category` and `uncertain`: a `ProviderError` a provider operation raised. */
+  /**
+   * `category` and `uncertain`: a `ProviderError` a provider operation raised.
+   * `uncertain` on `rate_limited`: the run had sent a message or request
+   * before a minute's limit stopped it, so running it again sends that again.
+   */
   error: { code: string | null; message: string; category?: ProviderErrorCategory; uncertain?: boolean } | null;
   logs: PluginLogRecord[];
   /** Log lines past the in-memory cap. */
@@ -232,13 +236,23 @@ function objectOf(name: string, bridge: PluginRuntimeBridge, call: <T>(work: () 
   };
 }
 
-function createContext(seed: PluginContextSeed, bridge: PluginRuntimeBridge, logs: { lines: PluginLogRecord[]; dropped: number }): PluginContext {
+/** What a run leaves behind besides its answer: its log lines, and whether a message or request of it went out. */
+interface RunTrace { lines: PluginLogRecord[]; dropped: number; sent: boolean }
+
+function createContext(seed: PluginContextSeed, bridge: PluginRuntimeBridge, logs: RunTrace): PluginContext {
   const call = async <T>(work: () => Promise<T>): Promise<T> => {
     try {
       return await work();
     } catch (error) {
       throw rehydrate(error);
     }
+  };
+  /** A call that sends: a message not queued, or one its key already sent, sent nothing now. */
+  const send = async <T>(work: () => Promise<T>): Promise<T> => {
+    const answer = await call(work);
+    const message = answer as { queued?: boolean; duplicate?: boolean } | undefined;
+    if (message?.queued !== false && !message?.duplicate) logs.sent = true;
+    return answer;
   };
   const log = (level: PluginLogRecord["level"]) => (message: string, fields?: Record<string, unknown>) => {
     if (logs.lines.length >= MAX_LOGS) {
@@ -274,7 +288,7 @@ function createContext(seed: PluginContextSeed, bridge: PluginRuntimeBridge, log
     }),
     http: Object.freeze({
       fetch: async (url: string, init?: unknown) => {
-        const result = await call(() => bridge.httpFetch(url, init ?? {}));
+        const result = await send(() => bridge.httpFetch(url, init ?? {}));
         return Object.freeze({
           status: result.status,
           ok: result.status >= 200 && result.status < 300,
@@ -289,10 +303,10 @@ function createContext(seed: PluginContextSeed, bridge: PluginRuntimeBridge, log
       set: (ownerType: string, ownerId: string, values: Record<string, unknown>) => call(() => bridge.customFieldsSet(ownerType, ownerId, values)),
     }),
     messaging: Object.freeze({
-      email: (input: unknown) => call(() => bridge.messagingEmail(input)),
-      sms: (input: unknown) => call(() => bridge.messagingSms(input)),
-      notifyStaff: (input: unknown) => call(() => bridge.messagingNotifyStaff(input)),
-      pushCustomer: (input: unknown) => call(() => {
+      email: (input: unknown) => send(() => bridge.messagingEmail(input)),
+      sms: (input: unknown) => send(() => bridge.messagingSms(input)),
+      notifyStaff: (input: unknown) => send(() => bridge.messagingNotifyStaff(input)),
+      pushCustomer: (input: unknown) => send(() => {
         if (!bridge.messagingPush) throw new Error("[messaging_unavailable] This platform does not send pushes to buyers yet.");
         return bridge.messagingPush(input);
       }),
@@ -403,7 +417,7 @@ export async function invokePluginDefinition(
   seed: PluginContextSeed,
   bridge: PluginRuntimeBridge | null,
 ): Promise<PluginInvocationResult> {
-  const logs = { lines: [] as PluginLogRecord[], dropped: 0 };
+  const logs: RunTrace = { lines: [], dropped: 0, sent: false };
   const result = (ok: boolean, value: unknown, error: PluginInvocationResult["error"]): PluginInvocationResult =>
     ({ ok, value, error, logs: logs.lines, droppedLogs: logs.dropped });
 
@@ -490,7 +504,8 @@ export async function invokePluginDefinition(
       }
     }
   } catch (error) {
-    return result(false, null, errorOf(error));
+    const failure = errorOf(error);
+    return result(false, null, failure.code === "rate_limited" && logs.sent ? { ...failure, uncertain: true } : failure);
   }
 }
 

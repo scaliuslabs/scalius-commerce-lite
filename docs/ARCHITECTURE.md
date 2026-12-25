@@ -8,7 +8,7 @@ Related docs:
 - Render budgets and `pnpm perf:storefront`: [STOREFRONT-PERFORMANCE.md](./STOREFRONT-PERFORMANCE.md). Baseline: [PERFORMANCE-RELEASE.md](./PERFORMANCE-RELEASE.md).
 - Public cache validity (DVC): [cache-deps README](../packages/core/src/cache-deps/README.md).
 - Operations and recovery: `audit/OPERATIONAL_RUNBOOK.md` (private checkout only).
-- Plan profile: [FREE-PLAN.md](./FREE-PLAN.md). Cost per operation and the scale proof: [SCALE.md](./SCALE.md). Provider cutover: [DATABASE-PORTABILITY.md](./DATABASE-PORTABILITY.md).
+- Capacity: [HOSTING.md](./HOSTING.md). Cost per operation and the scale proof: [SCALE.md](./SCALE.md). Provider cutover: [DATABASE-PORTABILITY.md](./DATABASE-PORTABILITY.md).
 
 ## Design choices, and why
 
@@ -58,9 +58,9 @@ Each choice holds while its reason holds. Challenge it with a measurement.
 - Local ports: API 8787, storefront 4322, dashboard dev server 4323 (`scripts/dev-ports.mjs`).
 - `apps/api/src/runtime/route-table.ts` is the one mount table of `/api/v1`: every router mount and path-scoped middleware, in order, each tagged with its lazy route group. `runtime/fetch-runtime-app.ts` (families `probe`, `public`, `admin`, `system`, `docs`, `plugins`), `runtime/public-app.ts` and `runtime/admin-app.ts` (their groups) classify a request from its paths and load only that group's app.
 - Each group's app (`runtime/<group>-app.ts`) supplies the routers and middleware its table steps name; `apps/api/src/app.ts`, the full contract app behind the OpenAPI contract, applies every step with the same builder (`runtime/route-groups.ts`). `runtime/route-family-parity.test.ts` checks each route belongs to one group and both apps run the same middleware on the same paths.
-- A store has no queue. Background work is a durable row first: a notification, a domain event, a webhook or app delivery, a payment event, an OTP delivery receipt, or a `system_kv` cursor. The request that commits the row starts the work after the response (`apps/api/src/background/`); the cron retries and finishes it. The table of work, retries and terminal states is in [FREE-PLAN.md](./FREE-PLAN.md#background-work).
+- A store has no queue. Background work is a durable row first: a notification, a domain event, a webhook or app delivery, a payment event, an OTP delivery receipt, or a `system_kv` cursor. The request that commits the row starts the work after the response (`apps/api/src/background/`); the cron retries and finishes it. The table of work, retries and terminal states is in [HOSTING.md](./HOSTING.md#background-work).
 - The API Worker also exports the realtime hub, one Durable Object per store (see [Realtime hub](#realtime-hub)).
-- The cron runs `runScheduledMaintenance` (`apps/api/src/scheduled-maintenance.ts`) every minute. Every tick runs the background drains with due rows (`BACKGROUND_DRAINS`, asked in one statement by `scheduled/due-work.ts`) and the tick's maintenance jobs (`MAINTENANCE_SWEEPS`). Workers Free runs one job a minute, so each job runs every 23 minutes and a tick fits 50 D1 queries. Paid runs every job every 15 minutes. The 02:00 store-time minute runs only the nightly pass.
+- The cron runs `runScheduledMaintenance` (`apps/api/src/scheduled-maintenance.ts`) every minute. Every tick runs the background drains with due rows (`BACKGROUND_DRAINS`, asked in one statement by `scheduled/due-work.ts`) and the tick's maintenance jobs (`MAINTENANCE_SWEEPS`). small capacity runs one job a minute, so each job runs every 23 minutes and a tick fits 50 D1 queries. Standard capacity runs every job every 15 minutes. The 02:00 store-time minute runs only the nightly pass.
 
 ## Layer rules
 
@@ -141,7 +141,7 @@ Other code reaches a domain only through these entries: `../<domain>` or `../<do
 ### How the boundaries are enforced
 
 1. **Exports map.** `packages/core/package.json` exports `./modules/<domain>`, `./modules/<domain>/browser` where it exists, and the shared areas. `apps/api` and `apps/admin-v2` resolve `@scalius/core` through this map with no `tsconfig` alias, so `@scalius/core/modules/<domain>/<file>` fails to compile and to resolve in tests.
-2. **Source policies** (`scripts/check-source-policies.mjs`; run by the API build and the test suite). They forbid deep `@scalius/core/modules` paths, dashboard imports of non-browser entries, mutable module variables, and `drizzle-orm/d1` or `D1Database` in core.
+2. **Source policies** (`scripts/check-source-policies.mjs`; run by `pnpm lint`, the API build and the test suite). They forbid deep `@scalius/core/modules` paths, dashboard imports of non-browser entries, mutable module variables, and `drizzle-orm/d1` or `D1Database` in core.
 3. **Core boundaries** (`scripts/core-boundaries.mjs`, run by the source policies):
    - the exports map matches the domain directories;
    - every import of a domain from another domain or a shared area resolves to that domain's `index.ts` or `browser.ts`;
@@ -168,8 +168,7 @@ The edges are `scripts/core-domain-graph.allow.json`. Rules that keep it acyclic
 
 Shared composition files are split so that features in different domains never edit the same file.
 
-- Route permissions: `packages/core/src/auth/rbac/route-permissions/<area>.ts`, merged by `index.ts`. A path pattern belongs to exactly one file, and `route-permissions.test.ts` checks that no two files tie on a path.
-- Agent operation registry: `apps/api/src/openapi/operation-registry/<surface>-<area>.ts`, merged by `index.ts` (row shape in `entry.ts`). An operation id belongs to exactly one file (`agent-operation-contract.test.ts`).
+- An operation's policy sits in its route: `createRoute` (`apps/api/src/openapi/route.ts`) takes the staff `permission`, the `agent` deviations from the defaults (`operation-registry/entry.ts`) and the "Use when" line beside the path and schemas. `pnpm generate:sdk` writes the contract, the agent manifest and the permission table every admin lane asks (`packages/core/src/auth/rbac/route-permissions/routes.gen.ts`) from them; a dashboard route without a permission answers 404 and fails `agent-operation-contract.test.ts`.
 - Order routes: `routes/storefront-orders/`, `routes/customer-auth/` and `routes/admin/orders/` under `apps/api/src`, one router per flow. Each `index.ts` mounts them in registration order, which is also the published OpenAPI path order, so reordering changes the published contract.
 - Order-line extras: `apps/api/src/routes/shared/order-line-extras.ts` composes each item's review, download, licence-key, gift-card and warranty facts at the API layer. `warranty` sits above `orders`, so `orders` cannot import it.
 - Automatic fulfilment: `apps/api/src/background/auto-fulfil.ts` runs after a write that settles payment (checkout commit, payment confirmation, cash collection), after the response. It never throws. The scheduled `auto_fulfil_sweep` is the backstop.
@@ -184,13 +183,13 @@ Shared composition files are split so that features in different domains never e
 
 ## Runtime configuration boundary
 
-Wrangler configs declare resource bindings only and carry no `vars`, except `LOCAL_MAILPIT_URL` in `apps/api/wrangler.local.jsonc`. `pnpm check:env` enforces this. It allows no KV namespace and no queue, and limits R2, rate-limit and Durable Object bindings to R2 `BUCKET`, rate limiters `RL_STRICT` and `RL_STANDARD` and the Durable Object `REALTIME_HUB` (class `RealtimeHub`, SQLite-backed, created by a `new_sqlite_classes` migration) (`ALLOWED_RESOURCE_BINDINGS` in `scripts/check-worker-env.mjs`). The API Worker also binds the database `DB`, the `EMAIL` sender, `ASSETS` and `CF_VERSION_METADATA`; the storefront Worker binds `BACKEND_API` (the API service), `ASSETS` and `CF_VERSION_METADATA`. Each writes one optional Analytics Engine dataset (`AGENT_METRICS`, `RUM`). A deploy with `--plugin-sandbox` (Workers Paid, uploaded apps) also gives both Workers the Worker Loader `LOADER` in their generated deploy configs (`withPluginSandbox` in `scripts/plugins.mjs`); the committed configs never declare it. It rejects a Cloudflare Images (`images`) binding: no Worker encodes images (transformations are billed per unique image and add a Cloudflare product per store). The dashboard browser and the CLI encode WebP renditions, and an open dashboard tab renders any that are pending (see [STOREFRONT-PERFORMANCE.md](./STOREFRONT-PERFORMANCE.md), media). It requires `CF_VERSION_METADATA`, keeps the entrypoints uncached and checks each Worker's `Env` declaration.
+Wrangler configs declare resource bindings only and carry no `vars`, except `LOCAL_MAILPIT_URL` in `apps/api/wrangler.local.jsonc`. `pnpm check:env` enforces this. It allows no KV namespace and no queue, and limits R2, rate-limit and Durable Object bindings to R2 `BUCKET`, rate limiters `RL_STRICT` and `RL_STANDARD` and the Durable Object `REALTIME_HUB` (class `RealtimeHub`, SQLite-backed, created by a `new_sqlite_classes` migration) (`ALLOWED_RESOURCE_BINDINGS` in `scripts/check-worker-env.mjs`). The API Worker also binds the database `DB`, the `EMAIL` sender, `ASSETS` and `CF_VERSION_METADATA`; the storefront Worker binds `BACKEND_API` (the API service), `ASSETS` and `CF_VERSION_METADATA`. Each writes one optional Analytics Engine dataset (`AGENT_METRICS`, `RUM`). Where the host has it, a deploy also gives both Workers the Worker Loader `LOADER` (live installs) in their generated configs (`withHost` in `scripts/capacity.mjs`); the committed configs never declare it. It rejects a Cloudflare Images (`images`) binding: no Worker encodes images (transformations are billed per unique image and add a Cloudflare product per store). The dashboard browser and the CLI encode WebP renditions, and an open dashboard tab renders any that are pending (see [STOREFRONT-PERFORMANCE.md](./STOREFRONT-PERFORMANCE.md), media). It requires `CF_VERSION_METADATA`, keeps the entrypoints uncached and checks each Worker's `Env` declaration.
 
 - Installed secrets: `SCALIUS_SECRET` on both Workers and `CREDENTIAL_ENCRYPTION_KEY` on the API Worker. Every per-purpose secret is HKDF-derived from `SCALIUS_SECRET` at Worker entry (`packages/shared/src/runtime-secrets.ts`).
 - Public origins are the `platform` settings document, not deployment configuration. Merchants edit the origins under Settings > Store details > Web addresses. They edit the customer cookie domain, extra CORS origins and single sign-on under Settings > Advanced > Sign-in and access. `GET /api/v1/platform` serves the four origins and the setup-token and identity-handoff flags with `Cache-Control: no-store`.
 - The API Worker resolves the document once per invocation in `runtime/runtime-env.ts`, through the `platform` domain only, so the entry's static graph stays small. It returns a request-scoped env with the derived secrets and `PLATFORM_CONFIG`. Consumers read fields such as `env.STOREFRONT_URL`.
 - The storefront Worker reads the origins from the platform fields of the layout payload that every page fetches (`applyPlatformOrigins`, `apps/storefront/src/lib/api/runtime.ts`). Its own URL falls back to the request origin. The dashboard SPA calls the same-origin API Worker and needs no origins.
-- `--plan paid` (default Free) generates a Wrangler config with the Paid CPU limit and the build constant `__SCALIUS_PLAN__`. Plan-sized values live in `packages/shared/src/plan-limits.ts` and are read through `planLimits()`. Code never branches on the plan name. See [FREE-PLAN.md](./FREE-PLAN.md).
+- `--capacity standard` (default `small`) generates a Wrangler config with the host's CPU limit, the build constant `__SCALIUS_CAPACITY__` and the Worker Loader. Every limit is derived in `packages/shared/src/capacity.ts` and read through `storeLimits()`; code never branches on a capacity or host name. See [HOSTING.md](./HOSTING.md).
 - Opt-in contracts support automated deployments. All are off by default, except that a new store requires the first-admin setup key outside local development. None adds a `vars` entry or an installed secret. See [AUTOMATED-DEPLOYMENTS.md](./AUTOMATED-DEPLOYMENTS.md).
 
 ### Build outputs and secrets
@@ -205,7 +204,7 @@ No build inlines a local value. Secrets reach a Worker only through its `env` at
 
 The dashboard is live through one SQLite-backed Durable Object per store, `RealtimeHub`
 (`apps/api/src/realtime/hub.ts`), exported by the API Worker. WebSockets on Workers need a Durable Object
-and nothing portable does the job; it runs on Workers Free. The hub keeps no business state: producers
+and nothing portable does the job; it runs at small capacity. The hub keeps no business state: producers
 send ids, kinds, states and revisions after a commit (one RPC per flush or write), sockets hibernate, and
 the relational database stays the authority. Connection checks, topics, presence and the three-way merge:
 `docs/platform/REALTIME.md` (private checkout only).
@@ -378,7 +377,7 @@ Fraud-checker provider rows (`category = 'fraud-checker'`) and `notification_pro
 
 ## List pagination
 
-Lists that can grow large use keyset (cursor) paging: the admin orders, products and customers lists and the public product listing. A cursor names the last row shown. Totals are exact up to a plan cap and read "N+" above it. Numbered `page` requests work only for shallow offsets (`planLimits().lists`). Code: `packages/shared/src/pagination.ts` (cursors) and `packages/core/src/utils/keyset.ts` (SQL). `apps/api/src/routes/admin/list-cursor-contract.test.ts` pins the contract.
+Lists that can grow large use keyset (cursor) paging: the admin orders, products and customers lists and the public product listing. A cursor names the last row shown. Totals are exact up to a plan cap and read "N+" above it. Numbered `page` requests work only for shallow offsets (`storeLimits().lists`). Code: `packages/shared/src/pagination.ts` (cursors) and `packages/core/src/utils/keyset.ts` (SQL). `apps/api/src/routes/admin/list-cursor-contract.test.ts` pins the contract.
 
 The stable app API pages every list one way: `cursor` and `limit` in, `{ <plural>, nextCursor }` out (`nextCursor` is null on the last page; an opaque token). No stable list takes `page`, `offset` or `after`, or returns `pagination`, `hasMore` or a next-page key of its own (`stable-operations.test.ts`). The dashboard's page-numbered lists are beta. MCP reports `meta.nextCursor` for cursor lists only.
 
@@ -398,15 +397,14 @@ The stable app API pages every list one way: `cursor` and `limit` in, `{ <plural
 ### Add a feature to an existing domain
 
 1. Put the code in the owning domain. Export what other code may call from `index.ts`. Export pure types and policies from `browser.ts` and keep it closed.
-2. Add routes in the owning route file, permissions in `route-permissions/<area>.ts` and agent operations in `operation-registry/<surface>-<area>.ts`.
+2. Add routes in the owning route file, each with its `permission`, `agent` and `when`, and run `pnpm generate:sdk`.
 3. If one domain imports another for the first time, run `node scripts/core-boundaries.mjs --write-allowlist` and justify the edge in review. Prefer moving the code.
 
 ### Add a domain
 
 1. Create `packages/core/src/modules/<domain>/index.ts`, and `browser.ts` if other code needs pure types or policies.
 2. Add `./modules/<domain>` (and `/browser`) to the `packages/core/package.json` exports. `scripts/core-boundaries.mjs` fails until the map and the directories agree.
-3. Add its route permission file and registry files.
-4. Add its mounts to `apps/api/src/runtime/route-table.ts` and its routers to the matching `apps/api/src/runtime/<group>-app.ts` (the contract app reads both).
+3. Add its mounts to `apps/api/src/runtime/route-table.ts` and its routers to the matching `apps/api/src/runtime/<group>-app.ts` (the contract app reads both).
 5. Record its domain edges in the allowlist.
 
 ### Add a built-in payment gateway

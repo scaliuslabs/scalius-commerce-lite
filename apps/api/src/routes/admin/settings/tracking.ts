@@ -4,7 +4,8 @@
 // access token) are encrypted with CREDENTIAL_ENCRYPTION_KEY and never leave
 // the API: a GET masks them, and a masked or omitted value keeps the stored
 // one. Test mode is readable: GA4 `debugMode`, TikTok `testEventCode`.
-import { createRoute, z } from "@hono/zod-openapi";
+import { z } from "@hono/zod-openapi";
+import { createRoute } from "../../../openapi/route";
 import { adminRouter } from "../admin-router";
 import type { Database } from "@scalius/database/client";
 import {
@@ -18,9 +19,17 @@ import {
 import { CONSENT_REGIMES } from "@scalius/shared/tracking-consent";
 import { ok } from "../../../utils/api-response";
 import { ValidationError } from "../../../utils/api-error";
-import { conflictResponse, errorResponses, serviceUnavailableResponse, successEnvelope } from "../../../schemas/responses";
+import {
+  conflictResponse,
+  errorResponses,
+  jsonBody,
+  jsonResponse,
+  serviceUnavailableResponse,
+  successEnvelope,
+} from "../../../schemas/responses";
 import { getCredentialEncryptionKey, requireEncryptionKey } from "../../../utils/encryption-key";
 import { clearTikTokBrowserCircuit } from "../../../utils/tiktok-events-circuit";
+import { PERMISSIONS } from "@scalius/core/auth/rbac/permissions";
 
 const app = adminRouter();
 const MASKED_VALUE = "••••••••••••";
@@ -89,12 +98,13 @@ const getRoute = createRoute({
   method: "get",
   path: "/",
   operationId: "dashboard.tracking.get",
+  // Tracking consent, GA4 Measurement Protocol and TikTok Events API (audit spec S4).
+  permission: PERMISSIONS.ANALYTICS_VIEW,
+  agent: { limits: { response: 16_384 } },
+  when: "Use when reading the cookie-consent regime and the GA4 Measurement Protocol and TikTok Events API settings (secrets masked) before changing them.",
   tags: ["Admin - Tracking"],
   summary: "Get tracking consent, GA4 Measurement Protocol and TikTok Events API settings",
-  responses: {
-    200: { description: "Settings", content: { "application/json": { schema: successEnvelope(trackingSettingsSchema) } } },
-    ...errorResponses,
-  },
+  responses: { 200: jsonResponse("Settings", successEnvelope(trackingSettingsSchema)), ...errorResponses },
 });
 
 app.openapi(getRoute, async (c) => ok(c, view(await readTrackingSettings(c.get("db"), c.env))));
@@ -122,12 +132,15 @@ const saveRoute = createRoute({
   method: "post",
   path: "/",
   operationId: "dashboard.tracking.update",
+  permission: PERMISSIONS.ANALYTICS_EDIT,
+  agent: { revision: "required", risk: "security", batch: "forbidden", limits: { response: 16_384 } },
+  when: "Use when changing cookie-consent rules or connecting GA4 (measurement ID + API secret) or TikTok Events API (pixel code + access token); each section saves at its own revision.",
   tags: ["Admin - Tracking"],
   summary: "Save tracking consent, GA4 Measurement Protocol or TikTok Events API settings",
   description: "Each section saves at its own `expectedRevision` (409 when stale). Enabling GA4 needs a `G-` measurement ID and an API secret; enabling TikTok needs a pixel code and an access token. Placeholder values are refused.",
-  request: { body: { required: true, content: { "application/json": { schema: saveSchema } } } },
+  request: { body: jsonBody(saveSchema) },
   responses: {
-    200: { description: "Settings saved", content: { "application/json": { schema: successEnvelope(trackingSettingsSchema) } } },
+    200: jsonResponse("Settings saved", successEnvelope(trackingSettingsSchema)),
     ...errorResponses,
     409: conflictResponse,
     503: serviceUnavailableResponse,
