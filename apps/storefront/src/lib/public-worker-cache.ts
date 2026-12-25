@@ -38,6 +38,7 @@ import {
 import { presenceOfPath } from "@scalius/shared/markets";
 import { parseStorefrontExtensionPath } from "@scalius/shared/plugins/storefront-protocol";
 import { logicalUrl, withPresencePrefix } from "@/lib/market-presence";
+import { storefrontBusyResponse } from "@/lib/storefront-unavailable-response";
 
 // Anonymous public pages carry dependency proofs and are validated against a
 // frontier at most 15 seconds old (one second for a request carrying `_sv` and
@@ -476,6 +477,8 @@ export interface PublicStorefrontCacheContext {
   waitUntil(promise: Promise<unknown>): void;
   /** The frontier API; without it pages render uncached. */
   frontier?: CacheFrontierClient | null;
+  /** Whether this visitor may have the page at `pageUrl` rendered now (`mayRender`); asked on a miss only. */
+  mayRender?(request: Request, pageUrl: URL): Promise<boolean>;
   /** Default `RENDER_JOIN_WAIT_MS`. */
   renderJoinWaitMs?: number;
   /**
@@ -692,6 +695,8 @@ async function serveFrontierValidated(
       return fromStoredResponse(page, request, pathname, waits, "MISS; coalesced");
     }
   }
+
+  if (context.mayRender && !(await context.mayRender(request, canonical))) return storefrontBusyResponse(request);
 
   const startedAt = now();
   const dependencies = createPageDependencies();
