@@ -1,7 +1,7 @@
-// What the Issue and Adjust dialogs send, as pure functions (tested without a DOM).
+// What the Issue dialog sends, as pure functions (tested without a DOM).
 import type { GiftCardMessageKey } from "~/i18n/gift-cards";
 import { adminPhoneProblem } from "~/components/admin/shared/AdminPhoneInput";
-import type { AdjustGiftCardInput, IssueGiftCardInput } from "./use-gift-card-mutations";
+import type { IssueGiftCardInput } from "./use-gift-card-mutations";
 import {
   giftCardAmountMinor,
   giftCardExpiresAtFromDay,
@@ -94,23 +94,4 @@ export function issueFieldForServerPath(path: string): IssueField | null {
   if (path === "amount") return "amount";
   if (path === "expiresAt") return "expiry";
   return null;
-}
-
-export type AdjustDirection = "increase" | "decrease";
-export type AdjustErrors = Partial<Record<"amount" | "reason", GiftCardMessageKey>>;
-
-/** The signed adjustment (major units for the API, minor for the preview), or why it can't be sent. */
-export function adjustmentFor(
-  input: { direction: AdjustDirection; amount: number | null; reason: string },
-  card: { balanceMinor: number; currencyCode: string },
-): { body: AdjustGiftCardInput; deltaMinor: number } | { errors: AdjustErrors } {
-  const errors: AdjustErrors = {};
-  const minor = giftCardAmountMinor(input.amount, card.currencyCode);
-  if (minor === null) errors.amount = "amountRequired";
-  else if (input.direction === "decrease" && minor > card.balanceMinor) errors.amount = "belowZero";
-  const reason = input.reason.trim();
-  if (!reason) errors.reason = "reasonRequired";
-  if (errors.amount || errors.reason || minor === null || input.amount === null) return { errors };
-  const sign = input.direction === "decrease" ? -1 : 1;
-  return { body: { amount: sign * input.amount, reason }, deltaMinor: sign * minor };
 }

@@ -13,7 +13,7 @@ import {
   putApiV1AdminSettingsNotificationChannels,
   putApiV1AdminSettingsNotificationChannelsAdminChannels,
 } from "@scalius/api-client/sdk";
-import { isQualifiedProviderId, parseQualifiedProviderId } from "@scalius/shared/plugins/providers/kinds";
+import { isQualifiedProviderId, parseQualifiedProviderId } from "@scalius/shared/plugins/providers/ids";
 import { isReady } from "@scalius/shared/readiness";
 import { toLatinDigits } from "@scalius/shared/phone-input";
 import { Alert } from "~/components/ui/alert";

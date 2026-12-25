@@ -24,7 +24,7 @@ import {
     updateAnalyticsSchema,
 } from "@scalius/core/modules/analytics/browser";
 import { PERMISSIONS } from "@scalius/core/auth/rbac/permissions";
-import { SCRIPT_CONSENT_TYPES } from "@scalius/shared/tracking-consent";
+import { SCRIPT_CONSENT_TYPES } from "@scalius/shared/script-consent-type";
 import { NotFoundError, ValidationError } from "../../utils/api-error";
 import { created, ok } from "../../utils/api-response";
 import { getCredentialEncryptionKey } from "../../utils/encryption-key";

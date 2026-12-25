@@ -4,7 +4,7 @@ import { z } from "zod";
 // patterns, not only lengths. Browser bundles keep the small default metadata,
 // so a browser may accept a number the API refuses; the API is the authority.
 import { parsePhoneNumber, isSupportedCountry, isValidPhoneNumber, type CountryCode } from "#libphonenumber";
-import { BD_MOBILE_REQUIRED_MESSAGE, compactPhone, isBangladeshNumber, normalizeBdMobile, toLatinDigits } from "./phone-input";
+import { BD_MOBILE_REQUIRED_MESSAGE, compactPhone, isBangladeshNumber, normalizeBdMobile, phoneNamesItsCountry, toLatinDigits } from "./phone-input";
 
 // Re-exported for browser code that lazy-loads full validation (customer auth,
 // the checkout phone country picker) without its own libphonenumber dependency.
@@ -127,11 +127,6 @@ export interface PhoneReading {
 
 /** Why a number without its country code is refused where no one country is known. */
 export const PHONE_COUNTRY_MISSING_MESSAGE = "Add the number's country code: start with + (for example +33)";
-
-/** Whether a typed number names its own country (`+44 …`), so no country is needed to read it. */
-export function phoneNamesItsCountry(input: string): boolean {
-  return compactPhone(input).startsWith("+");
-}
 
 /**
  * Validate and format a phone number to E.164.

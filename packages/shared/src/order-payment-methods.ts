@@ -4,7 +4,7 @@
 // Browser-safe. Every label map over these methods is typed
 // `Record<BuiltInOrderPaymentMethod, …>` and tested against this list, so a
 // new method cannot ship without a name and a kind on each surface.
-import { isQualifiedProviderId } from "./plugins/providers/kinds";
+import { isQualifiedProviderId } from "./plugins/providers/ids";
 
 /**
  * The methods the platform itself writes to `orders.payment_method`; an

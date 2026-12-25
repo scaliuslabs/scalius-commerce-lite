@@ -1,7 +1,7 @@
 import { normalizeDiscountCode } from "@scalius/shared/discount-code";
 import { FULFILLMENT_STATUSES, PAYMENT_STATUSES as ORDER_PAYMENT_STATUSES } from "@scalius/shared/order-state";
 import { ORDER_CHANNELS, type OrderChannel } from "@scalius/shared/order-channel";
-import { isQualifiedProviderId } from "@scalius/shared/plugins/providers/kinds";
+import { isQualifiedProviderId } from "@scalius/shared/plugins/providers/ids";
 import {
   createListSearchValidator,
   normalizeAppFilterSearchParam,
