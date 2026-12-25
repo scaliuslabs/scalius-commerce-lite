@@ -493,7 +493,7 @@ export function isStaffBulkRun(row: BulkRunRow): row is BulkRunRow & { kind: Bul
 }
 
 /** Staff bulk runs only, for the bulk-run reads. */
-export const staffBulkRunCondition = (): SQL => ne(bulkRuns.kind, APP_JOB_RUN_KIND);
+const staffBulkRunCondition = (): SQL => ne(bulkRuns.kind, APP_JOB_RUN_KIND);
 
 export function presentBulkRun(row: BulkRunRow & { kind: BulkRunKind }, currency: string | null): BulkRunView {
   const results = readResults(row);

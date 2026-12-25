@@ -13,6 +13,7 @@
 import type { Database } from "@scalius/database/client";
 import { productBuyerState, systemKv } from "@scalius/database/schema";
 import { asc, inArray, sql } from "drizzle-orm";
+import { startsWithText } from "../../utils/text-match";
 import { RECOMMENDATION_REQUEST_LIMIT } from "../../utils/recommendation-requests";
 
 export { collectRecommendationRefreshRequests, requestRecommendationRefresh } from "../../utils/recommendation-requests";
@@ -21,8 +22,8 @@ export const RECOMMENDATION_QUEUE_PREFIX = "catalog:recommendations:queue:";
 /** Most products queued at once; the rotation reaches the rest in id order. */
 export const RECOMMENDATION_QUEUE_LIMIT = 200;
 
-const prefixLength = [...RECOMMENDATION_QUEUE_PREFIX].length;
-const queued = sql`substr(${systemKv.key}, 1, ${sql.raw(String(prefixLength))}) = ${RECOMMENDATION_QUEUE_PREFIX}`;
+// A key range: `system_kv` also holds a row per app message key and marketing send, which no read of the queue may walk.
+const queued = startsWithText(systemKv.key, RECOMMENDATION_QUEUE_PREFIX);
 
 /**
  * Queues the public products among `productIds` (one statement; nothing is

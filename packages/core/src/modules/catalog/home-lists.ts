@@ -166,7 +166,7 @@ export function planHomeProductLists(
         productIdQueries.push(ids);
         const rowsSlot = statements.push(rows) - 1;
         const mediaSlot = statements.push(selectProductMediaProjectionRows(db, ids)) - 1;
-        const factsSlot = statements.push(selectProductCardFactRows(db, ids)) - 1;
+        const factsSlot = statements.push(selectProductCardFactRows(db, ids, translation?.presence ?? null)) - 1;
         // Products named by id depend on the names themselves: no member statement.
         const membersSlot = members ? statements.push(members) - 1 : null;
         slots.push({ key, rows: rowsSlot, media: mediaSlot, facts: factsSlot, members: membersSlot });

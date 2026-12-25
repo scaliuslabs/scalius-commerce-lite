@@ -57,7 +57,7 @@ app.openapi(createRoute({
     cursor: query.cursor,
     limit: query.limit,
     where,
-    ids: (condition, limit) => db.select({ id: promotions.id }).from(promotions).where(condition).orderBy(...keysetOrderBy(order)).limit(limit).all(),
+    ids: (fields, condition, limit) => db.select(fields).from(promotions).where(condition).orderBy(...keysetOrderBy(order)).limit(limit).all(),
     load: (ids) => readDiscountRepresentations(db, ids),
   });
   return ok(c, { discounts: page.items, nextCursor: page.nextCursor });
