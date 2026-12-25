@@ -703,7 +703,7 @@ export type DefinedManifest<M> = M & {
 type IsDefined<M> = typeof DEFINED_MANIFEST extends keyof M ? true : false;
 type Values<T> = T extends readonly (infer U)[] ? U : never;
 type IsLiteral<K> = K extends string ? (string extends K ? false : true) : false;
-export type ObjectFieldValue<Type> = Type extends `list.${infer Item}` ? Array<ObjectFieldValue<Item>> : Type extends "integer" | "decimal" ? number : Type extends "boolean" ? boolean : Type extends "json" ? unknown : Type extends "money" ? PluginMoney : Type extends string ? string : unknown;
+export type ObjectFieldValue<Type> = Type extends `list.${infer Item}` ? Array<ObjectFieldValue<Item>> : Type extends "integer" ? number : Type extends "boolean" ? boolean : Type extends "json" ? unknown : Type extends "money" ? PluginMoney : Type extends string ? string : unknown;
 type FieldOf<O> = O extends {
     fields?: infer F;
 } ? Values<F> : never;
@@ -4854,6 +4854,7 @@ export declare const EVENT_REPRESENTATION_SCHEMAS: {
             sku: z.ZodNullable<z.ZodString>;
             quantity: z.ZodNumber;
             fulfilledQuantity: z.ZodNumber;
+            fulfillableQuantity: z.ZodOptional<z.ZodNumber>;
             addedAt: z.ZodOptional<z.ZodString>;
             unitPriceMinor: z.ZodNumber;
             subtotalMinor: z.ZodNumber;
