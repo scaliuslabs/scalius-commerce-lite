@@ -1,8 +1,8 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "0819686c-13e6-4269-8939-5cf65c9393d1",
-  "prevId": "48b264e6-3625-474c-8d97-d6ee37422392",
+  "id": "41571bbe-1f87-4094-acfd-e43f517b16aa",
+  "prevId": "0819686c-13e6-4269-8939-5cf65c9393d1",
   "tables": {
     "account": {
       "name": "account",
@@ -11571,6 +11571,14 @@
           "primaryKey": false,
           "notNull": true,
           "autoincrement": false
+        },
+        "unsent_quantity": {
+          "name": "unsent_quantity",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": 0
         },
         "created_at": {
           "name": "created_at",

@@ -1,4 +1,4 @@
--- See ../0263_refunded_units_stay.sql.
+-- See ../0264_refunded_units_stay.sql.
 ALTER TABLE "order_refund_lines" ADD COLUMN "unsent_quantity" bigint DEFAULT 0 NOT NULL;
 --> statement-breakpoint
 ALTER TABLE "order_refund_lines" DISABLE TRIGGER "order_refund_lines_update_blocked";
@@ -50,4 +50,4 @@ BEGIN
 END
 $trigger_function$;
 --> statement-breakpoint
-INSERT INTO scalius_schema_migrations (version, name, source_sha256) VALUES (263, '0263_refunded_units_stay', 'bca6b50aaa533c867214e7a5db4189e4af683a55e5ab9d2cc9ae77f5bca0c950');
+INSERT INTO scalius_schema_migrations (version, name, source_sha256) VALUES (264, '0264_refunded_units_stay', 'bca6b50aaa533c867214e7a5db4189e4af683a55e5ab9d2cc9ae77f5bca0c950');

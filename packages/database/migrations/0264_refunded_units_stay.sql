@@ -56,4 +56,4 @@ BEGIN
   SELECT RAISE(ABORT, 'fulfilment exceeds the unfulfilled line quantity');
 END;
 --> statement-breakpoint
-INSERT INTO scalius_schema_migrations (version, name, source_sha256) VALUES (263, '0263_refunded_units_stay', 'bca6b50aaa533c867214e7a5db4189e4af683a55e5ab9d2cc9ae77f5bca0c950');
+INSERT INTO scalius_schema_migrations (version, name, source_sha256) VALUES (264, '0264_refunded_units_stay', 'bca6b50aaa533c867214e7a5db4189e4af683a55e5ab9d2cc9ae77f5bca0c950');
