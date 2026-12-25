@@ -24,6 +24,7 @@ import {
     resolveProductMediaProjectionRows,
     resolveSkuImageRepresentation,
     selectSkuMediaProjectionRows,
+    variantOptionRankSql,
     variantOptionValuesSql,
     type KitComponentProblem,
     type KitRefusalReason,
@@ -354,7 +355,8 @@ function skuOptionMatches(db: Database, search: string): SQL | undefined {
  * product name, SKU code, barcode or option value (`skuOptionMatches`); drafts
  * and untracked SKUs included (the editor shows their state), never a deleted
  * SKU or a SKU of a deleted product. Ordered by product name, product and SKU
- * id: the empty search walks the products' name index and stops after its
+ * id, and on its page a product's SKUs in its own option order (S, M, L; to
+ * page by it would rank every SKU before the page): the empty search walks the products' name index and stops after its
  * page; a search sorts only its matches. Each with its picture, options, price
  * in the store's currency, available units (null when it tracks none) and
  * whether it is a bundle (kit) or a gift card, which a bundle can't hold. Two
@@ -400,6 +402,7 @@ export async function searchProductSkuOptions(
             reservedStock: productVariants.reservedStock,
             trackInventory: productVariants.trackInventory,
             options: variantOptionValuesSql(productVariants.id).as("pick_options"),
+            optionRank: variantOptionRankSql(productVariants.id).as("pick_option_rank"),
             isKit: sql<number>`EXISTS (SELECT 1 FROM variant_components AS pick_kit WHERE pick_kit.kit_variant_id = ${productVariants.id})`.mapWith(Number).as("pick_is_kit"),
         }).from(productVariants)
             .innerJoin(products, eq(products.id, productVariants.productId))
@@ -408,7 +411,9 @@ export async function searchProductSkuOptions(
             .all(),
         readStoreCurrency(db),
     ]);
-    const shown = rows.slice(0, limit);
+    const inPage = rows.slice(0, limit);
+    const place = new Map(inPage.map((row, index) => [row.productId, index]));
+    const shown = inPage.sort((a, b) => place.get(a.productId)! - place.get(b.productId)! || Number(a.optionRank ?? 0) - Number(b.optionRank ?? 0));
     const pictures = shown.length === 0 ? new Map<string, ProductMediaProjection[]>() : resolveProductMediaProjectionRows(await selectSkuMediaProjectionRows(db, {
         productIds: sql.join([...new Set(shown.map((row) => row.productId))].map((id) => sql`${id}`), sql`, `),
         variantIds: sql.join(shown.map((row) => sql`${row.variantId}`), sql`, `),

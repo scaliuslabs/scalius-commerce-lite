@@ -263,6 +263,11 @@ async function selectLedgerItems(db: Database, orderId: string): Promise<LedgerI
         .all();
 }
 
+/** Every unit of this kind an order has left to hand over, as lines. */
+export async function readLinesToHandOver(db: Database, orderId: string, kind: ManualFulfilmentKind): Promise<Array<{ orderItemId: string; quantity: number }>> {
+    return resolveFulfilmentLines(await selectLedgerItems(db, orderId), kind, undefined);
+}
+
 async function findFulfilmentByRequestKey(db: Database, orderId: string, requestKey: string) {
     const row = await db.select({
         id: orderFulfillments.id,
@@ -965,7 +970,7 @@ export async function commitCourierBooking(
             before,
             handsOver: true,
             endsClaim: shipmentId,
-            announceUnchanged: true,
+            recordUnchanged: true,
             event: {
                 kind: "shipment_created",
                 actorId: input.actorId,

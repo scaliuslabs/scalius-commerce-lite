@@ -50,6 +50,7 @@ import {
     businessDocument,
     currencyDocument,
 } from "../settings";
+import { notificationsDocument } from "../notifications";
 import { platformDocument, storeDefaultsOf } from "../platform";
 import {
     selectSettingsDocuments,
@@ -110,6 +111,8 @@ export interface StoreSetupInput {
     unitSystem?: string;
     /** Absent: the system's default unit (kilograms, pounds). */
     weightUnit?: string;
+    /** Whether this person gets each new order by email; absent: as it is. */
+    orderEmail?: { email: string; on: boolean };
 }
 
 /** A country's English name ("Bangladesh"): the business address's country field holds a name. */
@@ -236,6 +239,8 @@ export async function applyStoreSetup(
         priceIncrementMinor: increment,
     });
     const currencyChanged = values.currencyCode !== status.current.currencyCode;
+    const { orderEmail } = input;
+    const others = orderEmail ? (await notificationsDocument.read(db)).staffEmailRecipients.filter((email) => email !== orderEmail.email) : [];
 
     try {
         await writeSettingsDocuments(db, [
@@ -248,6 +253,9 @@ export async function applyStoreSetup(
                     document: currencyDocument,
                     patch: { currencyCode: values.currencyCode, currencySymbol: defaultCurrencySymbol(values.currencyCode) },
                 }]
+                : [],
+            ...orderEmail
+                ? [{ document: notificationsDocument, patch: { staffEmailRecipients: orderEmail.on ? [...others, orderEmail.email] : others } }]
                 : [],
             {
                 document: platformDocument,

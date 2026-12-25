@@ -28710,7 +28710,7 @@
      "/checkout/continue/[continuationId]",
      "/agent/continue/[continuationId]",
      "/cart/recover/[token]",
-     "/payment-recovery",
+     "/pay",
      "/gift-card-balance",
      "/newsletter",
      "/newsletter/confirm",

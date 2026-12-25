@@ -1312,14 +1312,16 @@ const TEMPLATE_GUARD = "DELIVERY_ZONE_TEMPLATE_GUARD";
  * Creates editable Dhaka-centric zones from the store's own locations: Inside
  * Dhaka (the Dhaka city), for three zones also Near Dhaka (Savar, Gazipur,
  * Narayanganj, Keraniganj where present), and Outside Dhaka (the rest of the
- * country). Only for a store without zones. Names and delivery promises are
- * written in the language asked for (they are the store's own text from then
+ * country). Only for a store without zones. Names are written in the language
+ * asked for (they are the store's own text from then
  * on, editable like any zone). The charges are the template's
- * (`DELIVERY_ZONE_TEMPLATE_FEES`) unless the merchant chose others.
+ * (`DELIVERY_ZONE_TEMPLATE_FEES`) unless the merchant chose others. How long
+ * delivery takes is the merchant's promise to buyers: it is only ever what they
+ * wrote (`deliveryTimes`), else nothing.
  */
 const TEMPLATE_COPY = {
-    en: { inside: "Inside Dhaka", near: "Near Dhaka", outside: "Outside Dhaka", fast: "Delivery in 1–2 days", slow: "Delivery in 2–3 days" },
-    bn: { inside: "ঢাকার ভিতরে", near: "ঢাকার কাছে", outside: "ঢাকার বাইরে", fast: "১–২ দিনে ডেলিভারি", slow: "২–৩ দিনে ডেলিভারি" },
+    en: { inside: "Inside Dhaka", near: "Near Dhaka", outside: "Outside Dhaka" },
+    bn: { inside: "ঢাকার ভিতরে", near: "ঢাকার কাছে", outside: "ঢাকার বাইরে" },
 } as const;
 
 export type DeliveryZoneTemplateLanguage = keyof typeof TEMPLATE_COPY;
@@ -1334,8 +1336,10 @@ export async function applyDeliveryZoneTemplate(
     currency: StoreCurrency,
     language: DeliveryZoneTemplateLanguage = "en",
     chosenFees: Partial<DeliveryZoneTemplateFees> = {},
+    deliveryTimes: Partial<Record<keyof DeliveryZoneTemplateFees, string>> = {},
 ): Promise<void> {
     const copy = TEMPLATE_COPY[language];
+    const promise = (zone: keyof DeliveryZoneTemplateFees) => deliveryTimes[zone]?.trim() || null;
     const fees = { ...DELIVERY_ZONE_TEMPLATE_FEES[template], ...chosenFees };
     const existing = await db.select({ id: deliveryZones.id }).from(deliveryZones).limit(1);
     if (existing.length > 0) {
@@ -1362,18 +1366,18 @@ export async function applyDeliveryZoneTemplate(
         {
             name: copy.inside,
             locationIds: dhaka.map((row) => row.id),
-            rates: [{ name: copy.inside, fee: fees.inside, description: copy.fast, isActive: true }],
+            rates: [{ name: copy.inside, fee: fees.inside, description: promise("inside"), isActive: true }],
         },
         ...(nearDhaka.length > 0 ? [{
             name: copy.near,
             locationIds: nearDhaka.map((row) => row.id),
-            rates: [{ name: copy.near, fee: fees.near ?? fees.outside, description: copy.slow, isActive: true }],
+            rates: [{ name: copy.near, fee: fees.near ?? fees.outside, description: promise("near"), isActive: true }],
         }] : []),
         {
             // The rest of the country: named for what it is beside Inside Dhaka (reports list zones by name).
             name: copy.outside,
             regions: [{ countryCode: DELIVERY_HIERARCHY_COUNTRY }],
-            rates: [{ name: copy.outside, fee: fees.outside, description: copy.slow, isActive: true }],
+            rates: [{ name: copy.outside, fee: fees.outside, description: promise("outside"), isActive: true }],
         },
     ];
     const statements = zones.flatMap((input, sortOrder) => {
