@@ -42,7 +42,7 @@ export const API_BUNDLE_BUDGET_BYTES = Math.floor(WORKER_SIZE_LIMIT_BYTES * (1 -
  */
 export const API_MODULE_BUDGET = 4_000;
 /** JavaScript the entry imports statically, compiled at every isolate start; load the rest with `import()`. */
-export const API_START_SCRIPT_BUDGET_BYTES = 1.25 * 1024 * 1024;
+export const API_START_SCRIPT_BUDGET_BYTES = 1024 * 1024;
 
 /**
  * Every uploaded module of a Wrangler `--outdir` build (source maps, notes and
