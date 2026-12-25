@@ -463,7 +463,7 @@ export const BUDGETS: Record<Capacity, Record<string, Budget>> = {
     // (the order route's one read holds the counters of the kits' items too).
     "checkout-kit-commit": { d1Calls: 14, d1Statements: 62, externalFetches: 0, rowsWritten: 71, rowsRead: 65, fullScans: 13 },
     "admin-order-list": { d1Calls: 3, d1Statements: 7, externalFetches: 0, rowsWritten: 0, rowsRead: 54, fullScans: 0 },
-    "admin-setup-guide": { d1Calls: 16, d1Statements: 20, externalFetches: 0, rowsWritten: 0, rowsRead: 2123, fullScans: 7 },
+    "admin-setup-guide": { d1Calls: 15, d1Statements: 19, externalFetches: 0, rowsWritten: 0, rowsRead: 2123, fullScans: 7 },
     "admin-order-list-deep": { d1Calls: 3, d1Statements: 7, externalFetches: 0, rowsWritten: 0, rowsRead: 53, fullScans: 0 },
     "admin-order-list-gift-cards": { d1Calls: 3, d1Statements: 7, externalFetches: 0, rowsWritten: 0, rowsRead: 53, fullScans: 0 },
     // The SKU picker (2026-11-23): a page walks the products' name index (no scan); a search reads its matches and scans the option values (no text index).
@@ -551,7 +551,7 @@ export const BUDGETS: Record<Capacity, Record<string, Budget>> = {
     // (the order route's one read holds the counters of the kits' items too).
     "checkout-kit-commit": { d1Calls: 14, d1Statements: 62, externalFetches: 0, rowsWritten: 71, rowsRead: 65, fullScans: 13 },
     "admin-order-list": { d1Calls: 3, d1Statements: 7, externalFetches: 0, rowsWritten: 0, rowsRead: 54, fullScans: 0 },
-    "admin-setup-guide": { d1Calls: 16, d1Statements: 20, externalFetches: 0, rowsWritten: 0, rowsRead: 2123, fullScans: 7 },
+    "admin-setup-guide": { d1Calls: 15, d1Statements: 19, externalFetches: 0, rowsWritten: 0, rowsRead: 2123, fullScans: 7 },
     "admin-order-list-deep": { d1Calls: 3, d1Statements: 7, externalFetches: 0, rowsWritten: 0, rowsRead: 53, fullScans: 0 },
     "admin-order-list-gift-cards": { d1Calls: 3, d1Statements: 7, externalFetches: 0, rowsWritten: 0, rowsRead: 53, fullScans: 0 },
     // The SKU picker (2026-11-23): a page walks the products' name index (no scan); a search reads its matches and scans the option values (no text index).
