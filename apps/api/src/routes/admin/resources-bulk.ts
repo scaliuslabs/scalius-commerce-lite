@@ -62,7 +62,7 @@ const BulkRunResource = namedSharedSchema(z.object({
     description: "preview: a dry run (nothing written). running: still going (read bulk_runs.get). done or failed: final.",
   }),
   dryRun: z.boolean(),
-  total: z.number().int().openapi({ description: "Items the selection held when the run started." }),
+  total: z.number().int().openapi({ description: "Items the request named, or its filter matched, when the run started." }),
   processed: z.number().int(),
   changed: z.number().int(),
   unchanged: z.number().int().openapi({ description: "Items already as asked (no write)." }),
@@ -73,7 +73,7 @@ const BulkRunResource = namedSharedSchema(z.object({
   }),
   failures: z.array(z.object({
     id: z.string(),
-    code: z.string().openapi({ description: "price_changed, price_not_positive, stock_version_conflict, below_reserved, not_found, retired, digital_stock, not_physical, product_revision_conflict or needs_price: a stale read has the name the single writes answer with." }),
+    code: z.string().openapi({ description: "not_found (an id no SKU, product or customer has), price_changed, price_not_positive, stock_version_conflict, below_reserved, retired, digital_stock, not_physical, product_revision_conflict or needs_price: a stale read has the name the single writes answer with." }),
   })),
   errorCode: z.string().nullable().openapi({ description: "Why a failed run stopped. It keeps what it changed (`processed` of `total`): send its request again with `continueRunId` to finish it." }),
   createdAt: nullableIsoTimestampSchema,

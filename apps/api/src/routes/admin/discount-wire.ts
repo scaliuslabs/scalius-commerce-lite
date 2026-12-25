@@ -8,11 +8,13 @@
 import { z } from "@hono/zod-openapi";
 import {
   PROMOTION_CUSTOMER_SEGMENT_LIMIT,
+  PROMOTION_BUY_LIMIT_FIELDS,
+  PROMOTION_LIMIT_FIELDS,
   PROMOTION_SCOPE_LIMIT,
   createPromotionDraftSchema,
-  hasScope,
   type CreatePromotionDraftInput,
   type UpdatePromotionDraftInput,
+  withoutNullLimits,
 } from "@scalius/core/modules/promotions";
 import { ValidationError } from "../../utils/api-error";
 import { MAX_MINOR_AMOUNT } from "@scalius/shared/money";
@@ -21,15 +23,20 @@ import { minorMoney } from "@scalius/shared/money-field";
 const currencySchema = z.string().regex(/^[A-Z]{3}$/u).openapi({ description: "ISO 4217, the store currency." });
 const positiveMinorSchema = minorMoney(z.number().int().positive().max(MAX_MINOR_AMOUNT), "named");
 const scopeIdsSchema = z.array(z.string().trim().min(1).max(160)).max(PROMOTION_SCOPE_LIMIT);
-const scopeShape = {
-  productIds: scopeIdsSchema.optional(),
-  collectionIds: scopeIdsSchema.optional(),
-};
+const scopeShape = { productIds: scopeIdsSchema, collectionIds: scopeIdsSchema };
+
+/** Limits exactly as their list names them, each optional, and null for none: a new one is added to the list first. */
+function limited<Field extends string, Shape extends Record<Field, z.ZodType>>(
+  _fields: readonly Field[],
+  shape: Shape & Record<Exclude<keyof Shape, Field>, never>,
+): { [Key in keyof Shape]: z.ZodOptional<z.ZodNullable<Shape[Key]>> } {
+  return Object.fromEntries(Object.entries(shape).map(([key, field]) => [key, (field as z.ZodType).nullable().optional()])) as never;
+}
 
 const codeInput = z.object({
   code: z.string().trim().min(3).max(50).regex(/^[A-Za-z0-9_-]+$/u, "Codes may contain letters, numbers, underscores, and hyphens only.")
     .openapi({ description: "Saved upper-case." }),
-  isActive: z.boolean().default(true),
+  isActive: z.boolean().optional().openapi({ description: "Whether buyers can use it. Left out: on for a new code; one the discount has keeps its own." }),
 }).strict();
 
 const conditionInput = z.discriminatedUnion("kind", [
@@ -38,13 +45,13 @@ const conditionInput = z.discriminatedUnion("kind", [
     config: z.object({
       amountMinor: positiveMinorSchema,
       currency: currencySchema,
-      ...scopeShape,
+      ...limited(PROMOTION_LIMIT_FIELDS.minimum_merchandise_subtotal, scopeShape),
       shippingOnly: z.boolean().optional().openapi({ description: "The minimum for the discount's bundled free shipping, after its savings." }),
     }).strict(),
   }).strict(),
   z.object({
     kind: z.literal("minimum_item_quantity"),
-    config: z.object({ quantity: z.number().int().positive().max(1_000_000), ...scopeShape }).strict(),
+    config: z.object({ quantity: z.number().int().positive().max(1_000_000), ...limited(PROMOTION_LIMIT_FIELDS.minimum_item_quantity, scopeShape) }).strict(),
   }).strict(),
 ]);
 
@@ -59,15 +66,17 @@ const effectInput = z.discriminatedUnion("kind", [
     kind: z.literal("percentage_off"),
     config: z.object({
       basisPoints: z.number().int().min(1).max(10_000),
-      ...scopeShape,
-      buy: z.object({
-        quantity: z.number().int().positive().max(10_000).optional(),
-        amountMinor: positiveMinorSchema.optional(),
-        currency: currencySchema.optional(),
+      ...limited(PROMOTION_LIMIT_FIELDS.percentage_off, {
         ...scopeShape,
-      }).strict().optional().openapi({ description: "Buy X get Y: what the customer buys, a quantity or an amount (with its currency)." }),
-      getQuantity: z.number().int().positive().max(10_000).optional(),
-      maxUsesPerOrder: z.number().int().positive().max(10_000).optional(),
+        buy: z.object({
+          quantity: z.number().int().positive().max(10_000).optional(),
+          amountMinor: positiveMinorSchema.optional(),
+          currency: currencySchema.optional(),
+          ...limited(PROMOTION_BUY_LIMIT_FIELDS, scopeShape),
+        }).strict().openapi({ description: "Buy X get Y: what the customer buys, a quantity or an amount (with its currency)." }),
+        getQuantity: z.number().int().positive().max(10_000),
+        maxUsesPerOrder: z.number().int().positive().max(10_000),
+      }),
     }).strict(),
   }).strict(),
   z.object({
@@ -76,7 +85,7 @@ const effectInput = z.discriminatedUnion("kind", [
     config: z.object({
       amountMinor: positiveMinorSchema,
       currency: currencySchema,
-      ...scopeShape,
+      ...limited(PROMOTION_LIMIT_FIELDS.fixed_amount_off, scopeShape),
       eachItem: z.boolean().optional(),
     }).strict(),
   }).strict(),
@@ -85,9 +94,11 @@ const effectInput = z.discriminatedUnion("kind", [
     target: z.literal("shipping"),
     allocation: z.literal("once"),
     config: z.object({
-      maxRateMinor: minorMoney(z.number().int().positive().max(Number.MAX_SAFE_INTEGER), "named").optional(),
-      excludedProfileIds: z.array(z.string().trim().min(1).max(128)).max(20).optional().openapi({
-        description: "Shipping profiles (ids) whose share of the delivery charge stays charged: free shipping covers every other profile's.",
+      ...limited(PROMOTION_LIMIT_FIELDS.free, {
+        maxRateMinor: minorMoney(z.number().int().positive().max(Number.MAX_SAFE_INTEGER), "named").openapi({ description: "The dearest rate it makes free." }),
+        excludedProfileIds: z.array(z.string().trim().min(1).max(128)).max(20).openapi({
+          description: "Shipping profiles (ids) whose share of the delivery charge stays charged: free shipping covers every other profile's.",
+        }),
       }),
     }).strict(),
   }).strict(),
@@ -123,9 +134,9 @@ const ruleShape = {
   maxDiscountSpendMinor: positiveMinorSchema.nullable().openapi({ description: "The most it may give away in all; null: no cap." }).default(null),
   budgetCurrency: currencySchema.nullable().openapi({ description: "The spend budget's currency (ISO 4217), with maxDiscountSpendMinor." }).default(null),
   codes: z.array(codeInput).max(90).default([]),
-  conditions: z.array(conditionInput).max(20).openapi({ description: "Minimums the order must reach; [] for none." }).default([]),
+  conditions: z.array(conditionInput).max(20).openapi({ description: "Minimums the order must reach; [] for none. In an update the list replaces the stored one: a limit left out of an entry is refused, null takes it off." }).default([]),
   effects: z.array(effectInput).min(1).max(2).openapi({
-    description: "One value; a product or order value may add free shipping as a second effect. A product value (`target: line`) names its `productIds` or `collectionIds`; one for everything in the order is `target: order`.",
+    description: "One value; a product or order value may add free shipping as a second effect. A product value (`target: line`) names its `productIds` or `collectionIds`; one for everything in the order is `target: order`. In an update the list replaces the stored one: a limit left out of an entry (`buy`, `maxRateMinor`...) is refused, null takes it off.",
   }),
   customerSegmentIds: customerSegmentIdsInput,
 };
@@ -140,7 +151,7 @@ function edited<Shape extends z.ZodRawShape>(shape: Shape): Edited<Shape> {
 /** A product value without products would reach every one in the store. */
 function refuseUnscopedProductValue(rule: { effects?: Array<z.output<typeof effectInput>> }, context: z.RefinementCtx) {
   rule.effects?.forEach((effect, index) => {
-    if (effect.kind === "free" || effect.target !== "line" || hasScope(effect.config)) return;
+    if (effect.kind === "free" || effect.target !== "line" || effect.config.productIds?.length || effect.config.collectionIds?.length) return;
     context.addIssue({
       code: "custom", path: ["effects", index, "config"],
       message: "Name the products or collections it is for (`productIds`, `collectionIds`). For everything in the order, use `target: \"order\"`.",
@@ -149,7 +160,11 @@ function refuseUnscopedProductValue(rule: { effects?: Array<z.output<typeof effe
 }
 
 export const createDiscountBody = z.object(ruleShape).strict().superRefine(refuseUnscopedProductValue);
-/** An edit names what it changes: a field left out stays as stored; null or an empty list clears it. */
+/**
+ * An edit names what it changes: a field left out stays as stored; null or an empty list clears it.
+ * A list it sends (`conditions`, `effects`, `codes`) replaces the stored one, so a limit of an entry
+ * is sent too, or null to take it off (`PROMOTION_LIMIT_FIELDS`).
+ */
 export const updateDiscountBody = z.object({
   expectedRevision: z.number().int().positive().openapi({ description: "The discount's `revision` you read; a discount changed since is refused with 409 and nothing changes." }),
   ...edited(ruleShape),
@@ -186,7 +201,7 @@ function renamedRule(rule: Partial<WireRule>): Partial<CreatePromotionDraftInput
     ...(budgetCurrency === undefined ? {} : { budgetCurrencyCode: budgetCurrency }),
     ...(conditions === undefined ? {} : { conditions: renameRuleParts(conditions, "currency", "currencyCode") }),
     ...(effects === undefined ? {} : { effects: renameRuleParts(effects, "currency", "currencyCode") }),
-  } as Partial<CreatePromotionDraftInput>;
+  } as unknown as Partial<CreatePromotionDraftInput>;
 }
 
 /**
@@ -196,7 +211,7 @@ function renamedRule(rule: Partial<WireRule>): Partial<CreatePromotionDraftInput
  * zone becomes the store's.
  */
 export function serviceRule(body: WireRule): CreatePromotionDraftInput {
-  const parsed = createPromotionDraftSchema.safeParse(renamedRule(body));
+  const parsed = createPromotionDraftSchema.safeParse(renamedRule({ ...body, conditions: withoutNullLimits(body.conditions), effects: withoutNullLimits(body.effects) }));
   if (!parsed.success) throw wireRefusal(parsed.error);
   return parsed.data;
 }

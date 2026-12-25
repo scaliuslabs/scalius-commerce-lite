@@ -1238,6 +1238,7 @@ export async function updateProduct(
             discountType: products.discountType,
             discountBps: products.discountBps,
             discountAmountMinor: products.discountAmountMinor,
+            customizationSchema: products.customizationSchema,
             storeCurrencyCode: storeCurrencyCodeSql(),
             storePriceIncrementMinor: storePriceIncrementSql(),
         })
@@ -1273,7 +1274,8 @@ export async function updateProduct(
     const shippingProfile = await resolveProductShippingProfile(db, data, existingProduct);
     const currency = storeCurrencyFromSql(existingProduct.storeCurrencyCode, existingProduct.storePriceIncrementMinor);
     const priceMinor = toStoreMinor(data.price, currency);
-    // Omitted keeps the stored buyer inputs; null removes them.
+    // Omitted keeps the stored buyer inputs; null removes them; a sent list says what each input it keeps costs.
+    if (data.customizationSchema) assertBuyerInputLimitsNamed(existingProduct.customizationSchema, data.customizationSchema);
     const customizationSchema = data.customizationSchema === undefined
         ? undefined
         : toStoredCustomizationSchema(data.customizationSchema, currency);

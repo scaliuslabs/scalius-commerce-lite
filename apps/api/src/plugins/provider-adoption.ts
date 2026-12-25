@@ -116,7 +116,7 @@ async function chooseReadySmsProvider(
  * failure here only leaves the service unused, which its status then says.
  */
 export async function putServicesToUse(
-  context: { db: Database; env: Env; ctx?: ExecutionContext },
+  context: { db: Database; env: Env; ctx: ExecutionContext },
   installation: PluginInstallation,
   turnedOn: readonly string[],
 ): Promise<void> {

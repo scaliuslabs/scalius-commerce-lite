@@ -55,16 +55,17 @@ const rateInputSchema = z.object({
     name: z.string().trim().min(1, "Enter a name buyers will see.").max(100),
     fee: amount("Enter a charge up to 1,00,000."),
     freeOver: amount("Enter an amount up to 1,00,000.").optional().nullable(),
-    rateSource: z.string().max(160).refine((value) => value === "flat" || isQualifiedProviderId(value), "Choose a courier app or a fixed charge.").optional().default("flat"),
+    rateSource: z.string().max(160).refine((value) => value === "flat" || isQualifiedProviderId(value), "Choose a courier app or a fixed charge.").optional()
+        .openapi({ description: "`flat` or a courier app's rate provider. A new rate without it is flat; a kept one keeps its own." }),
     rateService: z.string().trim().max(128).optional().nullable(),
     fallbackFee: amount("Enter a fallback charge up to 1,00,000.").optional().nullable(),
     description: z.string().max(255).optional().nullable(),
-    kind: z.enum(["delivery", "pickup"]).optional().default("delivery"),
+    kind: z.enum(["delivery", "pickup"]).optional(),
     pickupAddress: z.string().max(500, "Use 500 characters or fewer.").optional().nullable(),
     pickupHours: z.string().max(120, "Use 120 characters or fewer.").optional().nullable(),
     isActive: z.boolean(),
 }).superRefine((rate, ctx) => {
-    if (rate.kind === "pickup" && rate.rateSource !== "flat") {
+    if (rate.kind === "pickup" && rate.rateSource !== undefined && rate.rateSource !== "flat") {
         ctx.addIssue({ code: "custom", path: ["rateSource"], message: "Pickup uses a fixed charge." });
     }
     if (rate.rateSource === "flat") {
@@ -72,15 +73,16 @@ const rateInputSchema = z.object({
         if (rate.fallbackFee != null) ctx.addIssue({ code: "custom", path: ["fallbackFee"], message: "A fixed charge has no fallback charge." });
     }
 });
-const ratesSchema = z.array(rateInputSchema).max(MAX_ZONE_RATES);
+const ratesSchema = z.array(rateInputSchema).max(MAX_ZONE_RATES)
+    .openapi({ description: "The whole rate list: an entry with `id` keeps that rate and the fields it leaves out, one without is new, and a rate left out is removed." });
 
 const regionInputSchema = z.object({
     countryCode: z.string().trim().length(2, "Use a two-letter ISO country code."),
     adminArea: z.string().trim().max(120).optional().nullable().openapi({
-        description: "One admin area (state, province, division) of the country: its address rules' code or name. Omit for the whole country.",
+        description: "One admin area (state, province, division) of the country: its address rules' code or name. Null for the whole country.",
     }),
     postalPrefix: z.string().trim().max(20).optional().nullable().openapi({
-        description: "Postal codes that start with these letters and digits (spaces and dashes are ignored, at most 10). Omit for the whole country.",
+        description: "Postal codes that start with these letters and digits (spaces and dashes are ignored, at most 10). Null for the whole country.",
     }),
 });
 

@@ -145,6 +145,10 @@ export function writtenFieldPaths(drafts: readonly Draft[]): { effects: string[]
     };
 }
 
+/** An edit says every limit its lists replace: null for one the next draft does not have. */
+const withEveryLimit = (part: { kind: keyof typeof PROMOTION_LIMIT_FIELDS; config: object }) =>
+    ({ ...part, config: { ...Object.fromEntries(PROMOTION_LIMIT_FIELDS[part.kind].map((field) => [field, null])), ...part.config } });
+
 /**
  * Saves every maximal draft, reads it back, then updates each to the next
  * draft's effects (the dashboard's edit path). Returns the stored configs.
@@ -158,7 +162,7 @@ export async function writeMaximalPromotions(db: Database): Promise<Array<{ effe
     for (const [index, { id, revision }] of created.entries()) {
         const next = MAXIMAL_PROMOTION_DRAFTS[(index + 1) % MAXIMAL_PROMOTION_DRAFTS.length]!;
         const own = MAXIMAL_PROMOTION_DRAFTS[index]!;
-        await updatePromotionDraft(db, id, { ...own, expectedRevision: revision, effects: next.effects, conditions: next.conditions ?? [], codes: own.codes ?? [] } as never);
+        await updatePromotionDraft(db, id, { ...own, expectedRevision: revision, effects: next.effects.map(withEveryLimit), conditions: (next.conditions ?? []).map(withEveryLimit), codes: own.codes ?? [] } as never);
         const aggregate = await getPromotionAggregate(db, id);
         stored.push({
             effects: aggregate!.effects.map((effect) => effect.config),
