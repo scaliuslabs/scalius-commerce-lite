@@ -30,6 +30,9 @@
 // - A charge takes new money, so its gateway must be on for payments; a
 //   capture, a void and a lookup act on money already taken and need only
 //   the gateway's readable credentials (`canOperateExistingPayments`).
+// - A charge names the app that asked for it (`app_id`). An app captures and
+//   voids only what its own charges hold; any other payment reads as not
+//   found. Staff act on every authorization.
 import { and, eq, inArray, lte, or, isNull, sql, type SQL } from "drizzle-orm";
 import { PAYMENT_IN_FLIGHT_STATUSES, PAYMENT_LANDED_STATUSES } from "@scalius/shared/payment-record-state";
 import {
@@ -118,6 +121,9 @@ export interface PaymentCommandDeps {
   applyEvent: ApplyProviderPaymentEvent;
 }
 type CommandDeps = PaymentCommandDeps;
+
+/** Who asks for a charge, a capture or a void: staff, or an app for its own. A buyer never pays off-session. */
+export type PaymentCommandActor = Exclude<SavedMethodActor, { kind: "customer" }>;
 
 type AttemptRow = CommandAttemptRow;
 
@@ -251,6 +257,8 @@ async function claimAttempt(
     amountMinor: number;
     currency: string;
     correlationId: string;
+    /** The app whose charge this is; absent for staff and for a capture or a void. */
+    appId?: string;
     guard: SQL;
     guardMessage: string;
   },
@@ -274,6 +282,7 @@ async function claimAttempt(
         requestHash: input.requestHash,
         status: "processing",
         providerCorrelationId: input.correlationId,
+        appId: input.appId ?? null,
         attempts: 1,
         claimId,
         claimExpiresAt: lease,
@@ -385,9 +394,9 @@ export interface ChargeSavedPaymentMethodInput extends CommandDeps {
   /**
    * Who charges (security audit N3): staff any method; an app only a method
    * kept for its own purchase option (another app's, or one no app owns,
-   * reads as not found). A buyer never charges off-session.
+   * reads as not found).
    */
-  actor: Exclude<SavedMethodActor, { kind: "customer" }>;
+  actor: PaymentCommandActor;
   /** Default: the order's balance due. It must be an amount the order takes (its balance, or its deposit). */
   amountMinor?: number;
   /** `manual` only authorizes; capture it later. Default `automatic`. */
@@ -512,6 +521,7 @@ export async function chargeSavedPaymentMethod(
     amountMinor,
     currency,
     correlationId,
+    ...(input.actor.kind === "app" ? { appId: input.actor.pluginId } : {}),
     // The order still reads as it did, holds no money in flight, and no
     // other command is open on it or calling its provider now (a deposit
     // and a full charge are different payment types, so the single-flight
@@ -609,9 +619,23 @@ function stripRef(stored: StoredOutcome): Omit<SavedMethodPaymentOutcome, "repla
 export interface AuthorizationCommandInput extends CommandDeps {
   /** The authorized `order_payments` row. */
   paymentId: string;
+  /** Staff act on every authorization; an app only on what its own charges hold. */
+  actor: PaymentCommandActor;
 }
 
-async function readAuthorization(db: Database, paymentId: string) {
+/** Whether the app's own charge made this payment. */
+async function chargedByApp(db: Database, payment: { orderId: string; provider: string; providerRef: string | null }, appId: string): Promise<boolean> {
+  if (!payment.providerRef) return false;
+  const charge = await db.select({ id: paymentSessionAttempts.id }).from(paymentSessionAttempts).where(and(
+    eq(paymentSessionAttempts.gateway, payment.provider),
+    eq(paymentSessionAttempts.providerSessionId, payment.providerRef),
+    eq(paymentSessionAttempts.orderId, payment.orderId),
+    eq(paymentSessionAttempts.appId, appId),
+  )).get();
+  return charge !== undefined;
+}
+
+async function readAuthorization(db: Database, paymentId: string, actor: PaymentCommandActor) {
   const row = await db.select({
     id: orderPayments.id,
     orderId: orderPayments.orderId,
@@ -622,7 +646,9 @@ async function readAuthorization(db: Database, paymentId: string) {
     amountMinor: orderPayments.amountMinor,
     currency: orderPayments.currency,
   }).from(orderPayments).where(eq(orderPayments.id, paymentId)).get();
-  if (!row || row.paymentType === "refund") throw new NotFoundError("Payment not found");
+  if (!row || row.paymentType === "refund" || (actor.kind === "app" && !(await chargedByApp(db, row, actor.pluginId)))) {
+    throw new NotFoundError("Payment not found");
+  }
   return row;
 }
 
@@ -645,8 +671,8 @@ async function settledAuthorization(
  * earlier call already decided, or the authorization to act on. An agent's
  * capture or void is prepared before the merchant is asked to approve it.
  */
-export async function prepareAuthorizationCommand(db: Database, command: "capture" | "void", paymentId: string) {
-  const row = await readAuthorization(db, paymentId);
+export async function prepareAuthorizationCommand(db: Database, command: "capture" | "void", input: Pick<AuthorizationCommandInput, "paymentId" | "actor">) {
+  const row = await readAuthorization(db, input.paymentId, input.actor);
   const attemptKey = `${command}:${row.id}`;
   const settled = await settledAuthorization(db, attemptKey);
   if (settled) return { kind: "settled" as const, outcome: settled };
@@ -671,7 +697,7 @@ export async function prepareAuthorizationCommand(db: Database, command: "captur
  * `payment.updated`, `order.paid` when nothing is left due).
  */
 export async function captureAuthorizedPayment(db: Database, input: AuthorizationCommandInput): Promise<SavedMethodPaymentOutcome> {
-  const plan = await prepareAuthorizationCommand(db, "capture", input.paymentId);
+  const plan = await prepareAuthorizationCommand(db, "capture", input);
   if (plan.kind === "settled") return plan.outcome;
   const { row, attemptKey, base } = plan;
   const { gateway, providers, settings } = await commandGateway(db, input, row.provider, "manualCapture", "existingPayment");
@@ -739,7 +765,7 @@ export async function captureAuthorizedPayment(db: Database, input: Authorizatio
  * staff may cancel it or charge again.
  */
 export async function voidAuthorizedPayment(db: Database, input: AuthorizationCommandInput): Promise<SavedMethodPaymentOutcome> {
-  const plan = await prepareAuthorizationCommand(db, "void", input.paymentId);
+  const plan = await prepareAuthorizationCommand(db, "void", input);
   if (plan.kind === "settled") return plan.outcome;
   const { row, attemptKey, base } = plan;
   const { gateway, settings } = await commandGateway(db, input, row.provider, "manualCapture", "existingPayment");

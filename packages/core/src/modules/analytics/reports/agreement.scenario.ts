@@ -79,6 +79,7 @@ function expectedReport(recount: Recount, ctx: AnalyticsContext, id: AnalyticsRe
   const sales = recount.sales(range);
   const lines = sales.flatMap((order) => order.lines);
   const beside = total(sales, (order) => order.beside);
+  const besideTax = total(sales, (order) => order.besideTax);
   const named = (list: Array<Record<string, unknown>>, key: unknown) => str(list.find((entry) => entry.id === key)?.name);
   const ordersBy = (key: (order: Counted) => string, extra: (order: Counted) => Cells) => new Map([...groups(sales, key)].map(([group, orders]) => {
     const { net_items_sold: _units, ...measures } = recount.measures(orders);
@@ -149,8 +150,8 @@ function expectedReport(recount: Recount, ctx: AnalyticsContext, id: AnalyticsRe
     case "inventory_by_location": case "inventory_on_hand": return new Map();
     case "inventory_low_stock": return new Map(liveVariants.flatMap((variant) => {
       const available = num(variant.stock) - num(variant.reserved_stock);
-      const threshold = variant.low_stock_threshold === null ? null : num(variant.low_stock_threshold);
-      if (threshold === null || available > threshold) return [];
+      // At or under its alert level; without one, sold out.
+      if (available > num(variant.low_stock_threshold)) return [];
       const sold = total(recount.orders.filter((order) => recount.isSale(order) && order.row.shop_currency === ctx.currency.code && order.at >= now - 30 * DAY).flatMap((order) => order.lines).filter((line) => line.variant === variant.id), (line) => line.units);
       return [[str(variant.id), { available, units_sold_30_days: sold }] as const];
     }));
@@ -185,7 +186,7 @@ function expectedReport(recount: Recount, ctx: AnalyticsContext, id: AnalyticsRe
       ...[...groups(lines, (line) => line.taxClass)].map(([key, own]): [string, Cells] => [key, { taxable_sales: recount.lineMeasures(own).net_sales, tax_collected: total(own, (line) => line.tax) }]),
       ...[{ taxable_sales: total(sales, (order) => order.shipping), tax_collected: total(sales, (order) => order.shippingTax) }]
         .filter((cells) => cells.taxable_sales !== 0 || cells.tax_collected !== 0).map((cells): [string, Cells] => ["__shipping", cells]),
-      ...besideRow({ taxable_sales: -beside, tax_collected: 0 }),
+      ...(beside === 0 && besideTax === 0 ? [] : [["__beside_goods", { taxable_sales: -beside, tax_collected: besideTax }]] as Array<[string, Cells]>),
     ]);
     case "delivery_performance": {
       const placed = new Map(recount.placed(range).filter((order) => order.row.shop_currency === ctx.currency.code && order.row.status !== "incomplete").map((order) => [order.id, order]));
@@ -297,7 +298,9 @@ function compareOverviewPeriod(agreement: Agreement, recount: Recount, period: O
   same("returned to sender", cod.filter((order) => order.reversed && !order.collected).length, period.payments.returnedToSender);
   const placed = recount.placed(range).filter((order) => order.row.status !== "incomplete");
   const own = placed.filter((order) => order.row.shop_currency === recount.currency);
-  same("refunded", total(recount.payments(range).filter((entry) => entry.refund && entry.status === "refunded" && entry.order.row.status !== "incomplete"), (entry) => entry.amount), period.payments.refunded);
+  // An order's refunds are converted together; the refund reports convert each of theirs.
+  const refunds = groups(recount.payments(range).filter((entry) => entry.refund && entry.status === "refunded" && entry.order.row.status !== "incomplete"), (entry) => entry.order.id);
+  same("refunded", total([...refunds.values()], (list) => recount.toShop(list[0]!.order.row, total(list, (entry) => entry.minor))), period.payments.refunded);
   same("placed", own.length, period.cancellations.placed);
   same("cancelled", own.filter((order) => order.row.status === "cancelled").length, period.cancellations.cancelled);
   same("other currency orders", placed.length - own.length, period.otherCurrencyOrders);
@@ -332,12 +335,13 @@ async function compareHome(agreement: Agreement, recount: Recount, db: Database,
 /** The order page and the customer page against the same recount. */
 async function comparePages(agreement: Agreement, recount: Recount, store: HistoryStore): Promise<void> {
   for (const order of recount.orders) {
-    // Once a paid order gave money back, its total sales is what its page says the store kept.
-    const paid = total(recount.rows.payments.filter((entry) => entry.order_id === order.id && entry.payment_type !== "refund" && entry.status === "confirmed"), (entry) => num(entry.amount_minor));
-    const back = total(recount.rows.payments.filter((entry) => entry.order_id === order.id && entry.payment_type === "refund" && entry.status === "refunded"), (entry) => num(entry.amount_minor));
+    // Once an order gave money back, its total sales is what its page says: kept and still due, up to its total (a second payment is no sale).
+    const paid = total(recount.rows.payments.filter((entry) => entry.order_id === order.id && !recount.setAside(entry) && entry.payment_type !== "refund" && entry.status === "succeeded"), (entry) => num(entry.amount_minor));
+    const back = total(recount.rows.payments.filter((entry) => entry.order_id === order.id && !recount.setAside(entry) && entry.payment_type === "refund" && entry.status === "refunded"), (entry) => num(entry.amount_minor));
     const plain = order.row.currency_code === order.row.shop_currency && !order.reversed && recount.isSale(order) && order.lines.length === recount.rows.items.filter((item) => item.order_id === order.id).length
       && !recount.rows.returnLines.some((line) => line.order_id === order.id) && !recount.rows.disputes.some((entry) => entry.order_id === order.id);
-    if (plain && back > 0 && back <= order.gross - order.disc + order.shipping) agreement.same("Order page", "kept", paid - back, order.total, order.id);
+    const whole = num(order.row.total_amount_minor);
+    if (plain && back > 0) agreement.same("Order page", "kept", Math.min(whole, paid - back + num(order.row.balance_due_minor)), order.total, order.id);
   }
   const stats = await store.all<Record<string, unknown>>("SELECT customer_id, orders_count, total_spent_minor FROM customer_order_stats");
   for (const row of stats) {

@@ -20,19 +20,6 @@ export const PROVIDER_KINDS = [
 export type ProviderKind = (typeof PROVIDER_KINDS)[number];
 
 /**
- * Kinds a stored manifest or grant may still name, read as their current
- * kind: `shipping` became `courier`, and `fraud` became `courier_history`
- * (it reports courier history for a phone; a general order-risk port is a
- * planned beta `risk` kind, not this one).
- */
-export const RENAMED_PROVIDER_KINDS = { shipping: "courier", fraud: "courier_history" } as const satisfies Record<string, ProviderKind>;
-
-/** The current kind a stored name means (`fraud` → `courier_history`); anything else unchanged. */
-export function currentProviderKind(name: string): string {
-  return Object.hasOwn(RENAMED_PROVIDER_KINDS, name) ? RENAMED_PROVIDER_KINDS[name as keyof typeof RENAMED_PROVIDER_KINDS] : name;
-}
-
-/**
  * Every operation of every port: `required` ones an implementation must
  * have, `optional` ones it may add. The host refuses to call an operation an
  * implementation does not have; nothing else is ever invoked.

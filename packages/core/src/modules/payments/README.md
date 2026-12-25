@@ -196,8 +196,9 @@ each. Built-in Stripe declares only `disputes`.
   app whose purchase option kept it (`owner_plugin_id`, plus the option and
   its title when the order named exactly one; options of two apps own
   nothing). `SavedMethodActor` decides reach: an app lists, charges and
-  removes only its own (another's reads as not found), staff reach every
-  method, and the buyer lists and removes their own
+  removes only its own (another's reads as not found), and captures or voids
+  only what its own charges hold (`payment_session_attempts.app_id`, 0238);
+  staff reach every method and authorization, and the buyer lists and removes their own
   (`/customer-auth/payment-methods`; staff on the customer page). The app
   scope is the Sensitive `write_payment_methods`
   (`orders.charge_saved_methods`), separate from recording a payment.

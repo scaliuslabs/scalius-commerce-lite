@@ -20,7 +20,7 @@ import { providerFetch } from "@scalius/core/integrations/provider-fetch";
 
 import { requestStaffUser, requireStoreOwner } from "../request-actor";
 import { ok } from "../../../utils/api-response";
-import { conflictResponse, errorResponses, jsonBody, jsonResponse, successEnvelope } from "../../../schemas/responses";
+import { jsonBody, jsonResponse, successEnvelope } from "../../../schemas/responses";
 import { readinessSchema } from "../../../schemas/readiness";
 import { PERMISSIONS } from "@scalius/core/auth/rbac/permissions";
 
@@ -101,7 +101,7 @@ const getPlatformRoute = createRoute({
   // store's public address through `ctx.store.url`.
   agent: { stability: "internal", limits: { request: 16_384, response: 16_384 } },
   when: "Use when reading the store's web addresses (storefront, dashboard, API origins).",
-  responses: { 200: jsonResponse("Platform origins", successEnvelope(platformSettingsResponseSchema)), ...errorResponses },
+  responses: { 200: jsonResponse("Platform origins", successEnvelope(platformSettingsResponseSchema)) },
 });
 
 app.openapi(getPlatformRoute, async (c) => {
@@ -120,11 +120,8 @@ const updatePlatformRoute = createRoute({
   agent: { revision: "required", risk: "security", limits: { request: 16_384, response: 16_384 } },
   when: "Use when changing the store's web addresses (storefront domain).",
   request: { body: jsonBody(updatePlatformSettingsSchema) },
-  responses: {
-    200: jsonResponse("Platform origins saved", successEnvelope(platformSettingsResponseSchema)),
-    ...errorResponses,
-    409: conflictResponse,
-  },
+  responses: { 200: jsonResponse("Platform origins saved", successEnvelope(platformSettingsResponseSchema)) },
+  errors: [409],
 });
 
 type PlatformPatch = Omit<z.infer<typeof updatePlatformSettingsSchema>, "expectedRevision">;
@@ -167,10 +164,7 @@ const storefrontCheckRoute = createRoute({
   // A probe of the saved store address for the dashboard's own warning: no store data.
   agent: { stability: "internal", limits: { request: 1024, response: 1024 } },
   when: "Use when checking that the saved storefront address answers.",
-  responses: {
-    200: jsonResponse("Whether the store address answered", successEnvelope(z.object({ url: z.string(), reachable: z.boolean().nullable() }))),
-    ...errorResponses,
-  },
+  responses: { 200: jsonResponse("Whether the store address answered", successEnvelope(z.object({ url: z.string(), reachable: z.boolean().nullable() }))) },
 });
 
 /** Whether the store answers at its saved address: from the API, so no browser policy or CORS blurs it. A redirect is an answer, never followed. */

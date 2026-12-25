@@ -51,7 +51,6 @@ import {
     checkoutAppObjectCommits,
     applyAppPaymentMethodOperations,
     applyAppShippingRateOperations,
-    appCartFactIds,
     appLineTargets,
     buildAppFunctionCart,
     checkoutLineInputs,
@@ -67,6 +66,7 @@ import {
     type CheckoutAppFunctions,
     type CheckoutRateOption,
 } from "./app-functions";
+import { appCartFactIds } from "./app-reads";
 import { checkoutPaymentMethodName, presentCheckoutRateOptions } from "./pricing";
 import { APP_OFFER_CHANGED_REASON } from "./commit";
 import { readCheckoutCopy } from "./store-copy";
@@ -152,7 +152,7 @@ function loadCartFacts(db: Database, input: CartSource, apps?: CheckoutAppFuncti
 /** A staff order line's kit, as its frozen membership names it (null for any other line). */
 function kitOf(line: Pick<ManualOrderAppLine, "properties" | "quantity">) {
     const bundle = readOrderLineBundle(line.properties ?? null, line.quantity);
-    return bundle?.kind === "kit" && bundle.kit ? { id: bundle.id, title: bundle.title, kind: "kit" as const, units: bundle.units, kit: bundle.kit } : null;
+    return bundle?.kind === "kit" ? { id: bundle.id, title: bundle.title, kind: "kit" as const, units: bundle.units, parent: bundle.parent } : null;
 }
 
 /** The app cart of a manual order: line totals after the staff discount, before the apps'. */

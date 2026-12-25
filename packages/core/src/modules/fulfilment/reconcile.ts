@@ -218,6 +218,11 @@ async function persistConfirmedExistingShipment(
     }
 }
 
+/** What the courier was told to call this booking: its own reference, never an earlier booking's of the same order. */
+function bookingReference(target: { order: { id: string }; metadata: Record<string, unknown> }): string {
+    return stringField(target.metadata, "merchantOrderId") ?? target.order.id;
+}
+
 async function finishConfirmedExistingShipment(
     db: Database,
     orderId: string,
@@ -270,7 +275,7 @@ export async function lookupUnknownOrderShipment(
     const lookup = await lookupShipmentByMerchantOrderId(
         db,
         target.shipment.providerId!,
-        input.orderId,
+        bookingReference(target),
         input.encryptionKey,
         input.couriers,
     );
@@ -349,7 +354,7 @@ export async function resolveUnknownOrderShipment(
         const lookup = await lookupShipmentByMerchantOrderId(
             db,
             target.shipment.providerId!,
-            input.orderId,
+            bookingReference(target),
             input.encryptionKey,
             input.couriers,
         );
@@ -363,10 +368,10 @@ export async function resolveUnknownOrderShipment(
         if (!lookup.confirmed && lookup.reason === "unavailable" && input.evidenceSource !== "courier_support") {
             throw new ConflictError(`${lookup.message} If the lookup stays unavailable, record what courier support confirmed, with their reference.`);
         }
-        // The note names the order ID the staff searched the courier for.
-        if (!input.evidenceNote.toLowerCase().includes(input.orderId.toLowerCase())) {
+        // The note names the order ID the staff searched the courier for: this booking's, not an earlier one's.
+        if (!input.evidenceNote.toLowerCase().includes(bookingReference(target).toLowerCase())) {
             throw new ValidationError(
-                `Search the courier for order ID ${input.orderId} and note what it showed, including the order ID.`,
+                `Search the courier for order ID ${bookingReference(target)} and note what it showed, including the order ID.`,
             );
         }
     }

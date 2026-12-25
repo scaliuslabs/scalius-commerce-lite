@@ -55,7 +55,7 @@ import {
 } from "@scalius/core/settings-store";
 import { getCheckoutFlowSettingsDocument, saveCheckoutFlowSettingsDocument } from "@scalius/core/modules/checkout";
 
-import { buildClearNotificationProviderBlocksStatement } from "@scalius/core/modules/notifications";
+import { buildClearNotificationProviderBlocksStatements } from "@scalius/core/modules/notifications";
 import {
     normalizeMerchantCspSource,
     normalizePlatformOrigin,
@@ -69,11 +69,8 @@ import { categoryImageOrigins, CATEGORY_IMAGE_ORIGINS_MAX } from "@scalius/core/
 import { ok } from "../../../utils/api-response";
 import { ValidationError } from "../../../utils/api-error";
 import {
-  conflictResponse,
-  errorResponses,
   jsonBody,
   jsonResponse,
-  serviceUnavailableResponse,
   successEnvelope,
 } from "../../../schemas/responses";
 import { readinessSchema } from "../../../schemas/readiness";
@@ -295,7 +292,7 @@ const getCheckoutReadinessRoute = createRoute({
     tags: ["Admin - Settings"],
     summary: "Get checkout readiness",
     description: "Inspect delivery setup and customer sign-in diagnostics, and any active app keeping checkout from taking orders (`app_function_failing`: a function approved as blocking is failing; `app_refusing_checkout`: a cart rule refused every recent checkout). Delivery diagnostics do not indicate global checkout availability; each cart validates its applicable delivery requirements.",
-    responses: { 200: jsonResponse("Checkout readiness", successEnvelope(checkoutReadinessResponseSchema)), ...errorResponses }
+    responses: { 200: jsonResponse("Checkout readiness", successEnvelope(checkoutReadinessResponseSchema)) }
 });
 
 app.openapi(getCheckoutReadinessRoute, async (c) => {
@@ -348,7 +345,7 @@ const getCheckoutFlowRoute = createRoute({
     when: "Use when reading checkout flow settings: guest checkout, required fields, steps and order notes.",
     tags: ["Admin - Settings"],
     summary: "Get versioned checkout flow settings",
-    responses: { 200: jsonResponse("Checkout flow settings", successEnvelope(checkoutFlowSettingsSchema)), ...errorResponses },
+    responses: { 200: jsonResponse("Checkout flow settings", successEnvelope(checkoutFlowSettingsSchema)) },
 });
 
 app.openapi(getCheckoutFlowRoute, async (c) => {
@@ -377,11 +374,8 @@ const saveCheckoutFlowRoute = createRoute({
     tags: ["Admin - Settings"],
     summary: "Save versioned checkout flow settings",
     request: { body: jsonBody(saveCheckoutFlowSchema) },
-    responses: {
-        200: jsonResponse("Checkout flow settings saved", successEnvelope(checkoutFlowSettingsSchema)),
-        ...errorResponses,
-        409: conflictResponse,
-    },
+    responses: { 200: jsonResponse("Checkout flow settings saved", successEnvelope(checkoutFlowSettingsSchema)) },
+    errors: [409],
 });
 
 app.openapi(saveCheckoutFlowRoute, async (c) => {
@@ -445,7 +439,7 @@ const getAuthRoute = createRoute({
     when: "Use when reading customer account and sign-in settings (OTP, accounts on or off).",
     tags: ["Admin - Settings"],
     summary: "Get customer authentication settings",
-    responses: { 200: jsonResponse("Auth settings", successEnvelope(authSettingsResponseSchema)), ...errorResponses }
+    responses: { 200: jsonResponse("Auth settings", successEnvelope(authSettingsResponseSchema)) }
 });
 
 app.openapi(getAuthRoute, async (c) => {
@@ -499,12 +493,8 @@ const saveAuthRoute = createRoute({
     tags: ["Admin - Settings"],
     summary: "Save customer authentication settings",
     request: { body: jsonBody(saveAuthSchema) },
-    responses: {
-        200: jsonResponse("Auth settings saved", successEnvelope(z.object({ message: z.string(), revision: authRevisionsSchema }))),
-        ...errorResponses,
-        409: conflictResponse,
-        503: serviceUnavailableResponse,
-    }
+    responses: { 200: jsonResponse("Auth settings saved", successEnvelope(z.object({ message: z.string(), revision: authRevisionsSchema }))) },
+    errors: [409, 503],
 });
 
 app.openapi(saveAuthRoute, async (c) => {
@@ -598,7 +588,7 @@ app.openapi(saveAuthRoute, async (c) => {
     if (writes.length > 0) {
         await writeSettingsDocuments(db, writes, {
             after: whatsappProviderTouched
-                ? [buildClearNotificationProviderBlocksStatement(db, { channel: "whatsapp" })]
+                ? buildClearNotificationProviderBlocksStatements(db, { channel: "whatsapp" })
                 : [],
         });
     }
@@ -633,7 +623,6 @@ const getSecurityRoute = createRoute({
             imageSources: z.string().max(MERCHANT_CSP_OUTPUT_MAX_LENGTH).describe("Hosts the storefront loads images from and nothing else (img-src), on every page, private and payment pages included; comma-separated."),
             revision: revisionSchema,
         }))),
-        ...errorResponses,
     }
 });
 
@@ -663,10 +652,7 @@ const getSecurityRuntimeSourcesRoute = createRoute({
     permission: PERMISSIONS.SETTINGS_GENERAL_VIEW,
     agent: { limits: { request: 16_384, response: 16_384 }, stability: "internal" },
     when: "Use when checking the storefront's allowed security origins.",
-    responses: {
-        200: jsonResponse("Inherited storefront security origins", successEnvelope(z.array(inheritedSecuritySourceSchema))),
-        ...errorResponses,
-    },
+    responses: { 200: jsonResponse("Inherited storefront security origins", successEnvelope(z.array(inheritedSecuritySourceSchema))) },
 });
 
 app.openapi(getSecurityRuntimeSourcesRoute, async (c) => {
@@ -688,7 +674,6 @@ const getSecurityImageHostsRoute = createRoute({
     when: "Use when catalogue images show as placeholders on the cart, checkout or account pages.",
     responses: {
         200: jsonResponse("Image hosts outside the platform's origins", successEnvelope(z.object({ hosts: z.array(z.string().max(INHERITED_SECURITY_ORIGIN_MAX_LENGTH)).max(CATEGORY_IMAGE_ORIGINS_MAX) }))),
-        ...errorResponses,
     },
 });
 
@@ -715,7 +700,8 @@ const saveSecurityRoute = createRoute({
     agent: { revision: "required", risk: "security", limits: { request: 131_072, response: 8192 }, stability: "internal" },
     when: "Use when changing store security settings.",
     request: { body: jsonBody(saveSecuritySchema) },
-    responses: { 200: jsonResponse("Security settings saved", savedRevisionResponse), ...errorResponses, 409: conflictResponse }
+    responses: { 200: jsonResponse("Security settings saved", savedRevisionResponse) },
+    errors: [409],
 });
 
 app.openapi(saveSecurityRoute, async (c) => {
@@ -768,7 +754,6 @@ const getEmailRoute = createRoute({
             readiness: readinessSchema,
             revision: revisionSchema,
         }))),
-        ...errorResponses,
     }
 });
 
@@ -822,12 +807,8 @@ const saveEmailRoute = createRoute({
     tags: ["Admin - Settings"],
     summary: "Save email settings (system)",
     request: { body: jsonBody(saveEmailSchema) },
-    responses: {
-        200: jsonResponse("Email settings saved", savedRevisionResponse),
-        ...errorResponses,
-        409: conflictResponse,
-        503: serviceUnavailableResponse,
-    }
+    responses: { 200: jsonResponse("Email settings saved", savedRevisionResponse) },
+    errors: [409, 503],
 });
 
 app.openapi(saveEmailRoute, async (c) => {
@@ -899,7 +880,7 @@ app.openapi(saveEmailRoute, async (c) => {
                 encryptionKey: credentialWriteKey ?? credentialEncryptionKey,
             }, {
                 expectedRevision,
-                after: [buildClearNotificationProviderBlocksStatement(db, { channel: "email" })],
+                after: buildClearNotificationProviderBlocksStatements(db, { channel: "email" }),
             }));
             // Email readiness is projected into the cached public checkout
             // configuration when customer sign-in is required.
@@ -922,7 +903,6 @@ const getFirebaseRoute = createRoute({
     summary: "Get Firebase settings (system)",
     responses: {
         200: jsonResponse("Firebase settings", successEnvelope(z.object({ serviceAccount: z.string(), publicConfig: z.record(z.string(), z.unknown()), revision: revisionSchema }))),
-        ...errorResponses,
     }
 });
 
@@ -955,12 +935,8 @@ const saveFirebaseRoute = createRoute({
     tags: ["Admin - Settings"],
     summary: "Save Firebase settings (system)",
     request: { body: jsonBody(saveFirebaseSchema) },
-    responses: {
-        200: jsonResponse("Firebase settings saved", savedRevisionResponse),
-        ...errorResponses,
-        409: conflictResponse,
-        503: serviceUnavailableResponse,
-    }
+    responses: { 200: jsonResponse("Firebase settings saved", savedRevisionResponse) },
+    errors: [409, 503],
 });
 
 app.openapi(saveFirebaseRoute, async (c) => {
@@ -988,7 +964,7 @@ app.openapi(saveFirebaseRoute, async (c) => {
         }, {
             expectedRevision,
             after: credentialChanged
-                ? [buildClearNotificationProviderBlocksStatement(db, { channel: "push" })]
+                ? buildClearNotificationProviderBlocksStatements(db, { channel: "push" })
                 : [],
         }));
     }
