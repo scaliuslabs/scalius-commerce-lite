@@ -244,19 +244,15 @@ function withSampleWeight(summary: string, weight: number): string {
 
 /**
  * The Meta Conversions API settings with the access token strictly decrypted
- * (empty when unreadable), or null when never saved or unreadable.
+ * (empty when unreadable), or null when never saved. A failed read throws:
+ * it says nothing about the settings.
  */
 export async function getCapiSettings(
     db: Database,
     encryptionKey?: string,
 ): Promise<MetaConversionsSettings | null> {
-    try {
-        const stored = await metaConversionsDocument.readDetailed(db, { encryptionKey });
-        return stored.stored ? stored.value : null;
-    } catch (error: unknown) {
-        console.error("Error fetching Meta CAPI settings:", error);
-        return null;
-    }
+    const stored = await metaConversionsDocument.readDetailed(db, { encryptionKey });
+    return stored.stored ? stored.value : null;
 }
 
 /**

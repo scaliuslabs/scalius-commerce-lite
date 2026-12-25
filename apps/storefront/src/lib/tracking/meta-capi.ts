@@ -7,13 +7,13 @@ import { marketingAllowed } from "./consent";
 
 export interface ServerEvent {
   eventId: string;
+  /** No purchase: the server reports a sale itself, from the order. */
   eventName:
     | "ViewContent"
     | "Search"
     | "AddToCart"
     | "InitiateCheckout"
     | "AddPaymentInfo"
-    | "Purchase"
     | "Lead"
     | "CompleteRegistration";
   /** The page's origin, path and campaign parameters only (the API projects it again). */

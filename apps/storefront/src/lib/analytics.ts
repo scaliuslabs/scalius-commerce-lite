@@ -73,8 +73,8 @@ const quantityOf = (c: Commerce) => c.items.reduce((total, item) => total + item
  */
 const productIds = (c: Commerce) => [...new Set(c.items.map((item) => item.productId))];
 
-/** Meta Pixel (`eventID`) and its server relay under one id; `relay: false` when the server outbox sends it. */
-function meta(name: ServerEvent["eventName"], c: Commerce, eventId: string, relay = true): void {
+/** Meta Pixel (`eventID`) and its server relay under one id; the server reports a purchase itself, from the order. */
+function meta(name: ServerEvent["eventName"] | "Purchase", c: Commerce, eventId: string): void {
   const data = clean({
     content_ids: productIds(c),
     content_type: "product_group" as const,
@@ -88,7 +88,7 @@ function meta(name: ServerEvent["eventName"], c: Commerce, eventId: string, rela
     search_string: c.query,
   });
   if (marketingAllowed() && typeof window.fbq === "function") window.fbq("track", name, data, { eventID: eventId });
-  if (relay) void sendServerEvent({ eventId, eventName: name, customData: data });
+  if (name !== "Purchase") void sendServerEvent({ eventId, eventName: name, customData: data });
 }
 
 /** TikTok's standard events; only a configured pixel hears them (an unrelated `ttq` global never does). */
@@ -233,7 +233,7 @@ function hear(event: AnyBuyerEvent): void {
       const c = ofLines(event.data.checkout.lines, event.data.checkout.total, { orderId, name: `Order ${orderId}` });
       const purchaseId = createPurchaseEventId(orderId);
       // The Conversions API purchase comes from the server outbox, under the same id.
-      meta("Purchase", c, purchaseId, false);
+      meta("Purchase", c, purchaseId);
       tiktok("Purchase", c, purchaseId);
       zaraz("Order Completed", c, { order_id: orderId, total: c.value, revenue: c.value, quantity: quantityOf(c) });
       ga4("purchase", c, purchaseId);

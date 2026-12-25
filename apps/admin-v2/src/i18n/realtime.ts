@@ -60,7 +60,7 @@ export const realtimeMessages = defineMessages({
     editingPage: "{names} এই পেজ এডিট করছেন।",
     editingTheme: "{names} এই থিম এডিট করছেন।",
     editingSettings: "{names} এই সেটিংস এডিট করছেন।",
-    editingCustomer: "{names} এই গ্রাহকের তথ্য এডিট করছেন।",
+    editingCustomer: "{names} এই কাস্টমারের তথ্য এডিট করছেন।",
     editingDiscount: "{names} এই ছাড় এডিট করছেন।",
     editingGiftCard: "{names} এই গিফট কার্ডে কাজ করছেন।",
     editingPurchaseOrder: "{names} এই ক্রয় অর্ডার এডিট করছেন।",

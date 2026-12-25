@@ -358,7 +358,7 @@ const insCollection = insert(`INSERT INTO collections (id, name, description, pr
 // checkout always writes ("VAT" when nothing was taxed), so saved money reads in the order's currency.
 // Customers carry no address columns any more: a customer's first address is
 // written by the orders_seed_customer_address trigger from the first shipping order.
-const insCustomer = insert(`INSERT INTO customers (id, name, email, phone, total_orders, last_order_at, origin, created_at, updated_at, deleted_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`);
+const insCustomer = insert(`INSERT INTO customers (id, name, email, phone, origin, created_at, updated_at, deleted_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`);
 const insOrder = insert(`INSERT INTO orders (id, order_number, customer_name, customer_phone, customer_email, shipping_address, city, zone, area, city_name, zone_name, area_name, shipping_method_kind, shipping_method_id, shipping_method_name, status, payment_method, payment_status, fulfillment_status, customer_id, currency_code, currency_decimal_places, tax_label, subtotal_amount_minor, shipping_amount_minor, total_amount_minor, paid_amount_minor, balance_due_minor, payment_terms_days, payment_due_at, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'delivery', ?, ?, ?, ?, ?, ?, ?, 'BDT', 2, 'VAT', ?, ?, ?, ?, ?, ?, ?, ?, ?)`);
 const insShipFulfillment = insert(`INSERT INTO order_fulfillments (id, order_id, kind, status, request_key, actor_type, actor_id, created_at, location_id) VALUES (?, ?, 'ship', 'active', 'seed-0', 'system', NULL, ?, 'loc_default')`);
 const insShipFulfillmentLine = insert(`INSERT INTO order_fulfillment_lines (id, fulfillment_id, order_id, order_item_id, quantity, created_at) VALUES (?, ?, ?, ?, ?, ?)`);
@@ -788,7 +788,7 @@ function seedHuge() {
       const phone = foreignKind === 1 && index % 500 === 3 ? "" : foreignKind === 0 ? `+88017${pad(index, 8)}` : foreignKind === 1 ? `+1555${pad(index, 7)}` : `+49151${pad(index, 7)}`;
       const email = foreignKind || phone === "" ? `intl${index}@example.test` : hrng.chance(0.6) ? `customer${index}@example.test` : null;
       const deletedAt = index > 40 && hrng.chance(0.003) ? Math.min(NOW - 60, createdAt + 90 * DAY) : null;
-      insCustomer.run(id, name, email, phone, 0, null, hrng.chance(0.15) ? "merchant" : "order", createdAt, createdAt, deletedAt);
+      insCustomer.run(id, name, email, phone, hrng.chance(0.15) ? "merchant" : "order", createdAt, createdAt, deletedAt);
       customers.push({
         id, name, phone, email, city, createdAt, market: foreignKind, bangla: isBangla,
         area: isBangla ? hrng.pick(BANGLA_AREAS) : hrng.pick(AREAS),
@@ -1359,7 +1359,7 @@ tx(() => {
     const createdAt = NOW - int(0, 700) * DAY;
     int(1, 200); // the address draws the seed always made (addresses now live in customer_addresses)
     int(1, 30);
-    insCustomer.run(id, name, chance(0.5) ? `customer${index}@example.test` : null, `+88017${pad(index, 8)}`, 0, null, "order", createdAt, createdAt, null);
+    insCustomer.run(id, name, chance(0.5) ? `customer${index}@example.test` : null, `+88017${pad(index, 8)}`, "order", createdAt, createdAt, null);
     customerIds.push({ id, name, city, phone: `+88017${pad(index, 8)}` });
   }
 });
@@ -1451,7 +1451,6 @@ for (let start = 0; start < ORDERS; start += 5000) {
     log(`timeline: ${events.length} events on ${order.id}`);
   }
 }
-db.exec(`UPDATE customers SET total_orders = (SELECT count(*) FROM orders WHERE orders.customer_id = customers.id), last_order_at = (SELECT max(created_at) FROM orders WHERE orders.customer_id = customers.id)`);
 // Same-currency money chain (migration 0111): the shop amounts analytics sum
 // equal the presentment amounts, as checkout writes them.
 db.exec(`UPDATE orders SET shop_currency = currency_code, subtotal_shop_minor = subtotal_amount_minor,
@@ -1533,13 +1532,6 @@ if (HUGE) {
       AND sales_order.deleted_at IS NULL AND sales_order.created_at >= ${NOW - 30 * DAY} AND sales_line.quantity > 0
       AND EXISTS (SELECT 1 FROM products WHERE products.id = sales_line.product_id)
     GROUP BY sales_line.product_id`);
-  // Customer aggregates come from the trigger-maintained customer_order_stats
-  // (the single source), so the stored counters agree with it.
-  db.exec(`UPDATE customers SET
-      total_orders = (SELECT s.orders_count FROM customer_order_stats AS s WHERE s.customer_id = customers.id),
-      last_order_at = (SELECT s.last_order_at FROM customer_order_stats AS s WHERE s.customer_id = customers.id)
-    WHERE EXISTS (SELECT 1 FROM customer_order_stats AS s WHERE s.customer_id = customers.id)`);
-  log("customer counters aligned with customer_order_stats");
   // Seed-time events are history, not news: empty the outbox, then bring the
   // triggers back so every later write publishes normally.
   db.exec("DELETE FROM event_outbox");

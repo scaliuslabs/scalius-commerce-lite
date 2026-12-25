@@ -34,8 +34,6 @@ export interface PluginPrincipal {
   pluginName: string;
   /** The approving Super Admin: the acting user of every route write. */
   actorUserId: string;
-  /** A bundled first-party app (`scalius.*`): it may also call `beta` operations. */
-  firstParty: boolean;
   /** The RBAC permissions its granted scopes confer (`PLUGIN_SCOPES`). */
   permissions: Set<string>;
   /** The protected customer data its granted scopes reveal; other contact fields read null. */

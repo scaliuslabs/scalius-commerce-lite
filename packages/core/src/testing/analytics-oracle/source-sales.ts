@@ -230,7 +230,15 @@ export function orderMetricsCtes(): SQL {
   om0 as (
     select so.*, (
       -- What went back: the total, less what the store holds and is still owed.
-      select o.total_amount_minor - o.balance_due_minor - o.paid_amount_minor + o.disputed_minor from orders o where o.id = so.id
+      select max(0, max(0, o.total_amount_minor - o.balance_due_minor - o.paid_amount_minor + o.disputed_minor) - coalesce((
+        -- A refund that names a gift card gave back no sale.
+        select sum(card.amount) from (
+          select min(r.amount_minor, sum(rl.quantity * (i.line_subtotal_minor - i.discount_amount_minor) / i.quantity)) as amount
+          from order_refunds r join order_refund_lines rl on rl.refund_id = r.id join order_items i on i.id = rl.order_item_id
+          where r.order_id = o.id and r.status in ('refunded', 'partial') and i.fulfillment_type = 'gift_card'
+          group by r.id, r.amount_minor
+        ) as card
+      ), 0)) from orders o where o.id = so.id
     ) as refunded_order_minor
     from so
   ),

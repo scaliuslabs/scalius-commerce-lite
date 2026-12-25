@@ -15,11 +15,14 @@ const STAFF_PUSH_PERMISSIONS = {
   message_channel_blocked: PERMISSIONS.SETTINGS_NOTIFICATIONS_EDIT,
   // Who can correct the keys, and who acts on the orders that stay unpaid meanwhile.
   payment_callbacks_refused: [PERMISSIONS.SETTINGS_PAYMENT_KEYS_EDIT, PERMISSIONS.ORDERS_RECORD_PAYMENT, PERMISSIONS.ORDERS_REFUND],
+  ad_purchases_held: PERMISSIONS.ANALYTICS_EDIT,
   webhook_disabled: PERMISSIONS.WEBHOOKS_VIEW,
   plugin_stopped: PERMISSIONS.APPS_VIEW,
   plugin_function_circuit: PERMISSIONS.APPS_VIEW,
   plugin_function_failing: PERMISSIONS.APPS_VIEW,
   agent_refresh_token_reused: PERMISSIONS.AGENT_ACCESS_VIEW,
+  // What opening and answering a request asks for.
+  agent_approval_waiting: PERMISSIONS.AGENT_ACCESS_MANAGE,
   // App-authored text/links may describe any resource, not just the Apps page.
   plugin_notice: "super_admin",
 } satisfies Record<string, StaffPermissionRequirement>;

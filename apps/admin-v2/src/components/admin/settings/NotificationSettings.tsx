@@ -15,6 +15,7 @@ import {
 } from "@scalius/api-client/sdk";
 import { isQualifiedProviderId, parseQualifiedProviderId } from "@scalius/shared/plugins/providers/kinds";
 import { isReady } from "@scalius/shared/readiness";
+import { toLatinDigits } from "@scalius/shared/phone-input";
 import { Alert } from "~/components/ui/alert";
 import { Button } from "~/components/ui/button";
 import { Checkbox } from "~/components/ui/checkbox";
@@ -553,7 +554,7 @@ function WhatsAppFields() {
           id="wa-phone"
           inputMode="numeric"
           value={auth.values.whatsappPhoneNumberId}
-          onChange={(event) => auth.setValue("whatsappPhoneNumberId", event.target.value)}
+          onChange={(event) => auth.setValue("whatsappPhoneNumberId", toLatinDigits(event.target.value))}
         />
       </SettingsField>
       <SettingsField id="wa-otp-template" label={t("waOtpTemplate")}>

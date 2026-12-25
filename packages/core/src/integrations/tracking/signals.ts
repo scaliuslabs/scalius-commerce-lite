@@ -6,7 +6,7 @@
 
 import type { Database } from "@scalius/database/client";
 import { orderTrackingSignals, trackingDeliveries } from "@scalius/database/schema";
-import { eq, lt, sql } from "drizzle-orm";
+import { lt, sql } from "drizzle-orm";
 import type { BatchItem } from "drizzle-orm/batch";
 import {
   consentRegimeFor,
@@ -140,10 +140,6 @@ export function buildOrderTrackingCommitStatements(
 }
 
 export type OrderTrackingSignalsRow = typeof orderTrackingSignals.$inferSelect;
-
-export async function readOrderTrackingSignals(db: Database, orderId: string): Promise<OrderTrackingSignalsRow | undefined> {
-  return await db.select().from(orderTrackingSignals).where(eq(orderTrackingSignals.orderId, orderId)).get();
-}
 
 /** The consent the buyer's checkout left with the order. */
 export function orderConsent(

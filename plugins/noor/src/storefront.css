@@ -317,9 +317,11 @@
 }
 .noor-card-photo { position: absolute; inset: 0; display: block; }
 .noor-card-img { position: absolute; inset: 0; inline-size: 100%; block-size: 100%; object-fit: var(--theme-image-fit, cover); transition: opacity 400ms var(--n-ease), transform 700ms var(--n-ease); }
-.noor-card-img.is-alt { opacity: 0; }
+/* Shown on hover only: without one it is not displayed, so a phone never fetches it. */
+.noor-card-img.is-alt { display: none; opacity: 0; }
 .noor-card-blank { position: absolute; inset: 0; background: linear-gradient(135deg, var(--n-soft), color-mix(in oklab, var(--n-soft) 70%, var(--n-line))); }
 @media (hover: hover) {
+  .noor-card-img.is-alt { display: block; }
   .noor-card.has-hover:hover .noor-card-img.is-alt { opacity: 1; }
   .noor-card:not(.has-hover):hover .noor-card-img { transform: scale(1.035); }
 }
@@ -981,8 +983,11 @@
 .noor-split { display: grid; gap: 1.5rem; align-items: center; }
 .noor-split-media { position: relative; display: block; aspect-ratio: 4 / 5; max-block-size: 62svh; overflow: hidden; border-radius: var(--n-radius-lg); background: var(--n-soft); }
 .noor-split-media .noor-cover { position: absolute; inset: 0; transition: transform 900ms var(--n-ease), opacity 500ms var(--n-ease); }
-.noor-split-media .noor-cover.is-alt { opacity: 0; }
-a.noor-split-media:hover .noor-cover.is-alt { opacity: 1; }
+.noor-split-media .noor-cover.is-alt { display: none; opacity: 0; }
+@media (hover: hover) {
+  .noor-split-media .noor-cover.is-alt { display: block; }
+  a.noor-split-media:hover .noor-cover.is-alt { opacity: 1; }
+}
 a.noor-split-media:hover .noor-cover:only-of-type { transform: scale(1.03); }
 .noor-split-copy { display: grid; gap: 1rem; align-content: center; justify-items: start; }
 .noor-split-copy .noor-head { margin-block-end: 0.25rem; }

@@ -6,8 +6,9 @@
 import { eq } from "drizzle-orm";
 import { getDb } from "@scalius/database/client";
 import { agentStorefrontContexts, markets, orders, priceLists } from "@scalius/database/schema";
+import { setAsideHeldSql } from "@scalius/core/modules/payments";
 import type { ConfirmStep } from "./mcp/confirm";
-import type { SummaryCurrencies } from "./mcp/confirm-summary";
+import type { StepMoney, SummaryCurrencies } from "./mcp/confirm-summary";
 
 function idFor(step: ConfirmStep, segment: RegExp): string | null {
   const parts = step.operation.pathTemplate.split("/").filter(Boolean);
@@ -30,20 +31,17 @@ export async function summaryCurrencies(env: Env, steps: readonly ConfirmStep[])
   } catch {
     store = undefined;
   }
-  const byOperation: Record<string, string> = {};
-  const paidMinor: Record<string, number> = {};
-  const balanceMinor: Record<string, number> = {};
+  const byStep = new Map<ConfirmStep, StepMoney>();
   for (const step of steps) {
     try {
       const body = step.input.body as { orderId?: unknown } | undefined;
       const orderId = idFor(step, /^orders$/) ?? (typeof body?.orderId === "string" ? body.orderId : null);
       if (orderId) {
-        const order = await db.select({ code: orders.currencyCode, paidMinor: orders.paidAmountMinor, balanceMinor: orders.balanceDueMinor }).from(orders).where(eq(orders.id, orderId)).get();
-        if (order?.code) byOperation[step.operation.operationId] = order.code;
-        if (order) {
-          paidMinor[step.operation.operationId] = order.paidMinor;
-          balanceMinor[step.operation.operationId] = order.balanceMinor;
-        }
+        // What a refund could give back: paid, and money that came late and is no part of it.
+        const order = await db.select({
+          code: orders.currencyCode, paidMinor: orders.paidAmountMinor, balanceMinor: orders.balanceDueMinor, setAsideMinor: setAsideHeldSql(orderId),
+        }).from(orders).where(eq(orders.id, orderId)).get();
+        if (order) byStep.set(step, { currency: order.code, paidMinor: order.paidMinor + order.setAsideMinor, balanceMinor: order.balanceMinor });
         continue;
       }
       // A buyer checkout: the order it places takes its cart's currency (its market's).
@@ -53,7 +51,7 @@ export async function summaryCurrencies(env: Env, steps: readonly ConfirmStep[])
           .where(eq(agentStorefrontContexts.id, contextId)).get();
         if (context?.grantId) {
           const { getAgentStorefrontCartCurrency } = await import("@scalius/core/modules/agent-storefront");
-          byOperation[step.operation.operationId] = await getAgentStorefrontCartCurrency(db, context.grantId, contextId);
+          byStep.set(step, { currency: await getAgentStorefrontCartCurrency(db, context.grantId, contextId) });
         }
         continue;
       }
@@ -61,11 +59,11 @@ export async function summaryCurrencies(env: Env, steps: readonly ConfirmStep[])
       if (listId) {
         const list = await db.select({ code: markets.currencyCode }).from(priceLists)
           .innerJoin(markets, eq(markets.id, priceLists.marketId)).where(eq(priceLists.id, listId)).get();
-        if (list) byOperation[step.operation.operationId] = list.code ?? store ?? "";
+        if (list) byStep.set(step, { currency: list.code ?? store ?? null });
       }
     } catch {
       // An unread currency shows as unknown, never as a guess.
     }
   }
-  return { ...(store ? { store } : {}), byOperation, paidMinor, balanceMinor };
+  return { ...(store ? { store } : {}), byStep };
 }

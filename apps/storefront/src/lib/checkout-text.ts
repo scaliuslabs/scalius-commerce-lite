@@ -1,6 +1,6 @@
 import { formatCheckoutLanguageText } from "@scalius/shared/checkout-language-format";
 import { formatOrderNumber } from "@scalius/shared/order-utils";
-import { formatBdMobile } from "@scalius/shared/phone-input";
+import { formatBdMobile, toLatinDigits } from "@scalius/shared/phone-input";
 import { formatCount, formatPageNumber, pageLanguage } from "@/lib/store-time-zone";
 
 /**
@@ -41,6 +41,12 @@ export function pagePhone(phone: string, language?: string): string {
 /** A phone number as a field holds it (Latin digits, grouped as typed): what a buyer edits and sends. */
 export function fieldPhone(phone: string): string {
   return formatBdMobile(phone);
+}
+
+/** How many of `max` pieces a buyer typed, in the digits of any script; at least one. */
+export function typedQuantity(text: string, max: number): number {
+  const typed = Math.floor(Number(toLatinDigits(text)));
+  return Math.min(Math.max(1, Number.isFinite(typed) ? typed : 1), max);
 }
 
 /**

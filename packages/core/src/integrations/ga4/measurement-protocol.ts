@@ -135,6 +135,8 @@ export async function buildGa4RefundPayload(
 export interface Ga4SendResult {
   ok: boolean;
   retryable: boolean;
+  /** Google refused the store's settings. It answers 2xx to nearly everything, a wrong API secret included. */
+  setup?: boolean;
   /** Debug mode: the validation server's messages (field paths and descriptions only). */
   validationMessages?: Array<{ fieldPath?: string; description?: string; validationCode?: string }>;
   status: number;
@@ -174,6 +176,7 @@ export async function sendGa4Payload(
   return {
     ok: false,
     retryable: response.status >= 500 || response.status === 429,
+    ...(response.status === 401 || response.status === 403 ? { setup: true } : {}),
     status: response.status,
     error: `http_${response.status}: GA4 refused the request.`,
   };

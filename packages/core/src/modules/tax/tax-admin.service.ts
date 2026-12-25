@@ -21,6 +21,7 @@ import { addressRulesFor } from "@scalius/shared/address-metadata";
 import { DELIVERY_HIERARCHY_COUNTRY, normalizeMarketCountry } from "@scalius/shared/markets";
 import { deliveryHierarchyLevel } from "@scalius/shared/places";
 import { isQualifiedProviderId } from "@scalius/shared/plugins/providers/kinds";
+import { isTaxRateBps, taxRateColumns, taxRateOfColumns } from "@scalius/shared/tax-rate";
 import { and, asc, eq, inArray, isNull, ne, or, sql, type SQL } from "drizzle-orm";
 import { containsText } from "../../utils/text-match";
 import type { BatchItem } from "drizzle-orm/batch";
@@ -286,7 +287,7 @@ export async function getTaxConfiguration(db: Database) {
         settings: settings[0] ?? DEFAULT_SETTINGS,
         classes,
         regions: sortTaxRegions(regions.map(toTaxRegionRecord)),
-        rates,
+        rates: rates.map(toTaxRateRecord),
         jurisdictions,
     };
 }
@@ -299,7 +300,17 @@ export async function getTaxSettingsDocument(db: Database) {
 }
 
 export type TaxClassRecord = typeof taxClasses.$inferSelect;
-export type TaxRateRecord = typeof taxRates.$inferSelect;
+/** A rate as every reader takes it: one number, whatever its columns. */
+export type TaxRateRecord = Omit<typeof taxRates.$inferSelect, "rateBpsHundredths">;
+
+export function toTaxRateRecord({ rateBpsHundredths, ...row }: typeof taxRates.$inferSelect): TaxRateRecord {
+    return { ...row, rateBps: taxRateOfColumns({ rateBps: row.rateBps, rateBpsHundredths }) };
+}
+
+function rateColumnsOf(rateBps: number) {
+    if (!isTaxRateBps(rateBps)) throw new ValidationError("A tax rate is 0% to 100%, with up to 4 decimals.");
+    return taxRateColumns(rateBps);
+}
 
 /** Active tax classes by id, in the order asked (unknown and deleted ones left out). */
 export async function getTaxClassesByIds(db: Database, ids: readonly string[]): Promise<TaxClassRecord[]> {
@@ -321,7 +332,7 @@ export async function getTaxClass(db: Database, id: string): Promise<TaxClassRec
 export async function getTaxRate(db: Database, id: string): Promise<TaxRateRecord> {
     const row = await db.select().from(taxRates).where(eq(taxRates.id, id)).get();
     if (!row) throw new NotFoundError("Tax rate not found.");
-    return row;
+    return toTaxRateRecord(row);
 }
 
 export async function listTaxClasses(db: Database, input: {
@@ -368,7 +379,7 @@ export async function listTaxRates(db: Database, input: {
         ).limit(input.limit).offset((input.page - 1) * input.limit),
         db.select({ count: sql<number>`count(*)` }).from(taxRates).where(where).get(),
     ]);
-    return { items, total: totalRow?.count ?? 0 };
+    return { items: items.map(toTaxRateRecord), total: totalRow?.count ?? 0 };
 }
 
 export async function listTaxJurisdictions(db: Database, input: {
@@ -589,7 +600,7 @@ export async function createTaxRate(db: Database, input: CreateTaxRateInput) {
         taxClassId,
         taxRegionId: input.taxRegionId,
         name: normalizeName(input.name, "Rate name"),
-        rateBps: input.rateBps,
+        ...rateColumnsOf(input.rateBps),
         priority: input.priority ?? 0,
         isCompound: input.isCompound ?? false,
         combinable: input.combinable ?? false,
@@ -597,7 +608,7 @@ export async function createTaxRate(db: Database, input: CreateTaxRateInput) {
         createdAt: sql`unixepoch()`,
         updatedAt: sql`unixepoch()`,
     }).returning();
-    if (newClassName === null) return (await insertRate)[0]!;
+    if (newClassName === null) return toTaxRateRecord((await insertRate)[0]!);
     try {
         // The class, its rate and the store's default stand or fall together.
         const results = await safeBatch(db, [
@@ -609,7 +620,7 @@ export async function createTaxRate(db: Database, input: CreateTaxRateInput) {
                 setWhere: isNull(taxSettings.defaultTaxClassId),
             }),
         ]) as unknown as [unknown, Awaited<typeof insertRate>, unknown];
-        return results[1][0]!;
+        return toTaxRateRecord(results[1][0]!);
     } catch (error) {
         if (isTaxClassNameConstraint(error)) throw new ConflictError(TAX_CLASS_NAME_TAKEN);
         throw error;
@@ -632,7 +643,7 @@ export async function updateTaxRate(db: Database, id: string, input: UpdateTaxRa
         taxClassId,
         taxRegionId,
         name: input.name === undefined ? current.name : normalizeName(input.name, "Rate name"),
-        rateBps: input.rateBps ?? current.rateBps,
+        ...(input.rateBps === undefined ? {} : rateColumnsOf(input.rateBps)),
         priority: input.priority ?? current.priority,
         isCompound: input.isCompound ?? current.isCompound,
         combinable: input.combinable ?? current.combinable,
@@ -644,7 +655,7 @@ export async function updateTaxRate(db: Database, id: string, input: UpdateTaxRa
         ? await executeTaxConfigurationGuardedMutation(db, update)
         : await update;
     if (!rows[0]) throw revisionConflict("rate");
-    return rows[0];
+    return toTaxRateRecord(rows[0]);
 }
 
 /** Removes a rate (orders keep their own copy of it). */
@@ -660,7 +671,7 @@ export async function deleteTaxRate(db: Database, id: string, expectedVersion: n
     const rows = current.isActive
         ? await executeTaxConfigurationGuardedMutation(db, remove)
         : await remove;
-    if (rows[0]) return rows[0];
+    if (rows[0]) return toTaxRateRecord(rows[0]);
     throw revisionConflict("rate");
 }
 
@@ -761,7 +772,7 @@ export async function getTaxRegion(db: Database, id: string) {
         ? regions.filter((candidate) => candidate.countryCode === region.countryCode && candidate.kind !== "country")
         : [];
     const ids = new Set([region.id, ...subRegions.map((candidate) => candidate.id)]);
-    return { region, subRegions, rates: rates.filter((rate) => ids.has(rate.taxRegionId)) };
+    return { region, subRegions, rates: rates.filter((rate) => ids.has(rate.taxRegionId)).map(toTaxRateRecord) };
 }
 
 async function readTaxRegion(db: Database, id: string): Promise<TaxRegionRecord> {

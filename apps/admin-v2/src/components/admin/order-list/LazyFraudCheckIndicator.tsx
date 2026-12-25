@@ -1,5 +1,5 @@
 import { lazy, Suspense, useState } from "react";
-import { LoaderCircle, Shield } from "lucide-react";
+import { Shield } from "lucide-react";
 import { Button } from "../../ui/button";
 import { useOrderActionPermissions } from "~/hooks/use-order-action-permissions";
 import { useMessages } from "~/i18n";
@@ -32,11 +32,10 @@ function HistoryTrigger({
       size={compact ? "icon-sm" : "icon"}
       title={label}
       aria-label={label}
-      aria-busy={isLoading || undefined}
-      disabled={isLoading}
+      loading={isLoading}
       onClick={onActivate}
     >
-      {isLoading ? <LoaderCircle className="h-4 w-4 animate-spin" /> : <Shield className="h-4 w-4" />}
+      <Shield className="h-4 w-4" />
     </Button>
   );
 }

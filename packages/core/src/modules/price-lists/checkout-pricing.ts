@@ -244,8 +244,8 @@ export { BACKUP_MARKET_ID };
 //   a physical line ships (a pickup sends none), the billed country when
 //   nothing physical is sold, else the backup market. The quote and the order
 //   apply the same rule to the same request, so they always agree.
-// - Before an address (the cart page): the country the buyer picked, else the
-//   page's presence, else the backup market.
+// - Before an address (the cart page): the same country once the buyer picked
+//   it, else the page's presence, else the backup market.
 
 /** What says which market prices a checkout. */
 export interface CheckoutMarketSignals {
@@ -292,14 +292,13 @@ export function checkoutMarketCountry(
     const shipping = signals.shippingCountryCode?.trim().toUpperCase() || null;
     const billing = signals.billingCountryCode?.trim().toUpperCase() || null;
     const pickup = signals.pickup ?? productRows[0]?.selectedDeliveryKind === "pickup";
-    if (!signals.placing) return pickup ? null : shipping;
     const products = new Map(productRows.map((row) => [row.id, row]));
     const variants = new Map(variantRows.map((row) => [row.id, row]));
     const shipsPhysical = items.some((item) =>
         variants.get(item.variantId)?.fulfillmentKind === "physical" && products.get(item.productId)?.isGiftCard !== true);
     // Legacy delivery requests omit the country for Bangladesh's place tree;
     // use the same default as delivery preflight before any hook observes it.
-    return shipsPhysical ? (pickup ? null : shipping ?? DELIVERY_HIERARCHY_COUNTRY) : billing;
+    return shipsPhysical ? (pickup ? null : shipping ?? (signals.placing ? DELIVERY_HIERARCHY_COUNTRY : null)) : billing;
 }
 
 /**

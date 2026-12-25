@@ -657,7 +657,7 @@ const listProductsRoute = createRoute({
   path: "/",
   operationId: "storefront.products.list",
   agent: { limits: { request: 16_384 } },
-  when: "Use when browsing or filtering the store's products.",
+  when: "Use when finding products for a customer: something they describe, another colour or size, a gift, under a price, in stock.",
   tags: ["Products"],
   summary: "List storefront products",
   request: { query: productFilterSchema },

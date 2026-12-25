@@ -1,4 +1,5 @@
 import { MAX_MINOR_AMOUNT } from "@scalius/shared/money";
+import { TAX_RATE_WHOLE, taxRateHundredths } from "@scalius/shared/tax-rate";
 import { allocateCappedMinor, allocateProportionalMinor } from "@scalius/shared/money-allocation";
 
 function assertMinorAmount(value: number, label: string): number {
@@ -14,12 +15,10 @@ function assertMinorAmount(value: number, label: string): number {
  */
 export function multiplyMinorByRate(amountMinor: number, rateBps: number, unitMinor = 1): number {
     assertMinorAmount(amountMinor, "Tax base");
-    if (!Number.isInteger(rateBps) || rateBps < 0 || rateBps > 10_000) {
-        throw new RangeError("Tax rate must be an integer between 0 and 10000 basis points.");
-    }
     const unit = BigInt(unitMinor);
-    const numerator = BigInt(amountMinor) * BigInt(rateBps);
-    const rounded = ((numerator + 5_000n * unit) / (10_000n * unit)) * unit;
+    const whole = BigInt(TAX_RATE_WHOLE) * unit;
+    const numerator = BigInt(amountMinor) * BigInt(taxRateHundredths(rateBps));
+    const rounded = ((numerator + whole / 2n) / whole) * unit;
     const result = Number(rounded);
     return assertMinorAmount(result, "Tax amount");
 }
