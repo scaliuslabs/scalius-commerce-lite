@@ -8,9 +8,19 @@ import {
     OrderStatus,
     FulfillmentStatus,
     ShipmentStatus,
+    orderPayments,
+    paymentPlans,
+    paymentSessionAttempts,
+    PaymentPlanStatus,
+    PaymentStatus,
 } from "@scalius/database/schema";
 import {
   assertCodMove,
+  BUILT_IN_PAYMENT_PROVIDERS,
+  CASH_ON_DELIVERY_AMOUNT_REASON,
+  COD_PAYMENT_METHOD,
+  createCODTrackingInsertValues,
+  requestSessionCancelStatement,
   codMoveStatement,
   prepareCODCollection,
   recordCODFailure,
@@ -22,10 +32,12 @@ import {
   assertNoActivePaymentSessionAttempt,
   assertNoRefundLocksOrder,
   assertNoActiveShipmentClaim,
+  noActivePaymentSessionAttemptForOrderIdCondition,
+  noRefundLocksOrderForIdCondition,
   validateTransition,
   shipmentClaimShipmentStatusSql,
 } from "../order-kernel";
-import { sql, eq, and, inArray, notInArray } from "drizzle-orm";
+import { sql, eq, and, inArray, isNull, notInArray } from "drizzle-orm";
 import { AppError, NotFoundError, ValidationError, ConflictError } from "@scalius/core/errors";
 import { fromMinor } from "@scalius/shared/money";
 import {
@@ -37,6 +49,10 @@ import {
   getOrderReturn,
   getRecordedCodCollection,
   listOrderReturns,
+  newOrderEventId,
+  orderActionFactsSelection,
+  orderActionsFromFacts,
+  type OrderActionFactsRow,
   orderEventIdForRequest,
   type OrderStatusChangeOptions,
   type StatusUpdateResult,
@@ -74,6 +90,21 @@ export async function prepareCodAction(db: Database, orderId: string, body: Reco
     await assertNoActivePaymentSessionAttempt(db, orderId);
 
     switch (body.action) {
+        case "start": {
+            const facts = await db.select({ ...orderActionFactsSelection(), version: orders.version }).from(orders)
+                .where(and(eq(orders.id, orderId), isNull(orders.deletedAt))).get();
+            if (!facts) throw new NotFoundError("Order not found");
+            const { start } = orderActionsFromFacts(facts as OrderActionFactsRow).cod;
+            if (!start.available) {
+                throw new ConflictError(start.reason === "not_cash_on_delivery"
+                    ? "This order holds a download or a gift card, which is sent once it's paid, so it can't be paid in cash at the door. Ask the buyer to pay from their order page, or cancel it and make a new cash order without that item."
+                    : start.reason === "nothing_due" ? "Nothing is due on this order." : "This order can't be changed to cash on delivery.",
+                { reason: start.reason });
+            }
+            const cashIssue = BUILT_IN_PAYMENT_PROVIDERS.amountIssue(COD_PAYMENT_METHOD, order.balanceDueMinor, order.currencyCode);
+            if (cashIssue) throw new ValidationError(cashIssue, { reason: CASH_ON_DELIVERY_AMOUNT_REASON });
+            return { action: "start" as const, order: { ...order, version: facts.version, balanceDueMinor: facts.balanceDueMinor, paidAmountMinor: facts.paidAmountMinor }, currency, previousMethod: facts.paymentMethod };
+        }
         case "collected": {
             assertOrderCodActionAllowed(order.status, "collected", { requiresShipping: order.requiresShipping });
             const requestedAmount = body.collectedAmountMinor;
@@ -173,6 +204,9 @@ export async function processCodAction(
 ): Promise<{ message: string; availabilityTransitionVariantIds: string[]; outboxIds: string[]; returnId?: string }> {
     const plan = await prepareCodAction(db, orderId, body);
     switch (plan.action) {
+        case "start":
+            await startCashOnDelivery(db, orderId, plan, context.actorId ?? null);
+            return { message: "The order is now cash on delivery", availabilityTransitionVariantIds: [], outboxIds: [] };
         case "collected": {
             const { collected, currency } = plan;
             // Cash is handed over at the door, so a shipped order becomes
@@ -259,6 +293,60 @@ export async function processCodAction(
                 outboxIds,
             };
         }
+    }
+}
+
+const CASH_START_CONFLICT = "cash_start_conflict";
+
+/**
+ * An unpaid online order becomes a cash order, in one batch that holds only
+ * while it is the order read and no payment of it is under way: its method,
+ * its cash record, a deposit nobody paid dropped, the payment pages the buyer
+ * left open closed (the drain ends them at their provider), and the timeline
+ * line. Money that still arrives online pays the order, and the courier is
+ * then told less.
+ */
+async function startCashOnDelivery(
+    db: Database,
+    orderId: string,
+    plan: Extract<Awaited<ReturnType<typeof prepareCodAction>>, { action: "start" }>,
+    actorId: string | null,
+): Promise<void> {
+    const { order, currency, previousMethod } = plan;
+    const nextVersion = order.version + 1;
+    const unpaid = and(
+        eq(orders.id, orderId),
+        eq(orders.version, order.version),
+        noRefundLocksOrderForIdCondition(orderId),
+        noActivePaymentSessionAttemptForOrderIdCondition(orderId),
+        sql`NOT EXISTS (SELECT 1 FROM ${paymentSessionAttempts} WHERE ${paymentSessionAttempts.orderId} = ${orderId}
+            AND ${paymentSessionAttempts.status} = 'provider_processing')`,
+        sql`NOT EXISTS (SELECT 1 FROM ${orderPayments} WHERE ${orderPayments.orderId} = ${orderId} AND ${orderPayments.status} = 'authorized')`,
+    )!;
+    try {
+        await safeBatch(db, [
+            buildBatchGuard(db, sql`EXISTS (SELECT 1 FROM ${orders} WHERE ${unpaid})`, CASH_START_CONFLICT),
+            db.update(orders).set({
+                paymentMethod: COD_PAYMENT_METHOD,
+                paymentKind: null,
+                paymentStatus: order.paidAmountMinor > 0 ? PaymentStatus.PARTIAL : PaymentStatus.UNPAID,
+                version: nextVersion,
+                updatedAt: sql`unixepoch()`,
+            }).where(unpaid),
+            db.insert(codTracking).values(createCODTrackingInsertValues(orderId)).onConflictDoNothing({ target: codTracking.orderId }),
+            db.delete(paymentPlans).where(and(eq(paymentPlans.orderId, orderId), eq(paymentPlans.status, PaymentPlanStatus.PENDING))),
+            requestSessionCancelStatement(db, orderId, sql`1 = 1`),
+            buildOrderEventInsert(db, {
+                id: newOrderEventId(),
+                orderId,
+                kind: "cod_started",
+                actorId,
+                data: { amount: fromMinor(order.balanceDueMinor, currency.decimalPlaces), previousMethod },
+            }, sql`1 = 1`),
+        ] as never);
+    } catch (error) {
+        if (!isBatchGuardError(error, CASH_START_CONFLICT)) throw error;
+        throw new ConflictError("The customer is paying online right now, or this order changed. Reload it and check the payment before taking cash.");
     }
 }
 

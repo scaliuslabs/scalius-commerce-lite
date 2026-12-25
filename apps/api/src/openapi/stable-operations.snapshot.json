@@ -4865,7 +4865,7 @@
         "properties": {
          "name": {
           "type": "string",
-          "minLength": 3,
+          "minLength": 1,
           "maxLength": 100
          },
          "email": {
@@ -5142,7 +5142,7 @@
         "properties": {
          "name": {
           "type": "string",
-          "minLength": 3,
+          "minLength": 1,
           "maxLength": 100
          },
          "email": {
@@ -5662,59 +5662,11 @@
           "additionalProperties": false,
           "description": "Which other discount classes may apply to the same order (both sides must allow it)."
          },
-         "startsAt": {
-          "type": "string",
-          "nullable": true,
-          "format": "date-time",
-          "default": null,
-          "description": "When it starts; null: now."
-         },
-         "endsAt": {
-          "type": "string",
-          "nullable": true,
-          "format": "date-time",
-          "default": null,
-          "description": "When it ends; null: never."
-         },
          "timeZone": {
           "type": "string",
           "minLength": 1,
           "maxLength": 80,
           "description": "The schedule's IANA time zone, such as Europe/London. Omit it for the store's zone (Settings → Store details)."
-         },
-         "maxRedemptions": {
-          "type": "integer",
-          "nullable": true,
-          "minimum": 0,
-          "exclusiveMinimum": true,
-          "default": null
-         },
-         "maxRedemptionsPerCustomer": {
-          "type": "integer",
-          "nullable": true,
-          "minimum": 0,
-          "exclusiveMinimum": true,
-          "default": null
-         },
-         "maxDiscountSpendMinor": {
-          "type": "integer",
-          "nullable": true,
-          "minimum": 0,
-          "exclusiveMinimum": true,
-          "maximum": 9000000000000,
-          "default": null,
-          "x-scalius-money": {
-           "unit": "minor",
-           "currency": "named"
-          },
-          "description": "Integer minor units (100 = 1.00 in a two-decimal currency) of the named currency."
-         },
-         "budgetCurrency": {
-          "type": "string",
-          "nullable": true,
-          "pattern": "^[A-Z]{3}$",
-          "default": null,
-          "description": "The spend budget's currency (ISO 4217), with maxDiscountSpendMinor."
          },
          "codes": {
           "type": "array",
@@ -5739,128 +5691,6 @@
            "additionalProperties": false
           },
           "maxItems": 90,
-          "default": []
-         },
-         "conditions": {
-          "type": "array",
-          "items": {
-           "oneOf": [
-            {
-             "type": "object",
-             "properties": {
-              "kind": {
-               "type": "string",
-               "enum": [
-                "minimum_merchandise_subtotal"
-               ]
-              },
-              "config": {
-               "type": "object",
-               "properties": {
-                "amountMinor": {
-                 "type": "integer",
-                 "minimum": 0,
-                 "exclusiveMinimum": true,
-                 "maximum": 9000000000000,
-                 "x-scalius-money": {
-                  "unit": "minor",
-                  "currency": "named"
-                 },
-                 "description": "Integer minor units (100 = 1.00 in a two-decimal currency) of the named currency."
-                },
-                "currency": {
-                 "type": "string",
-                 "pattern": "^[A-Z]{3}$",
-                 "description": "ISO 4217, the store currency."
-                },
-                "productIds": {
-                 "type": "array",
-                 "items": {
-                  "type": "string",
-                  "minLength": 1,
-                  "maxLength": 160
-                 },
-                 "maxItems": 90
-                },
-                "collectionIds": {
-                 "type": "array",
-                 "items": {
-                  "type": "string",
-                  "minLength": 1,
-                  "maxLength": 160
-                 },
-                 "maxItems": 90
-                },
-                "shippingOnly": {
-                 "type": "boolean",
-                 "description": "The minimum for the discount's bundled free shipping, after its savings."
-                }
-               },
-               "required": [
-                "amountMinor",
-                "currency"
-               ],
-               "additionalProperties": false
-              }
-             },
-             "required": [
-              "kind",
-              "config"
-             ],
-             "additionalProperties": false
-            },
-            {
-             "type": "object",
-             "properties": {
-              "kind": {
-               "type": "string",
-               "enum": [
-                "minimum_item_quantity"
-               ]
-              },
-              "config": {
-               "type": "object",
-               "properties": {
-                "quantity": {
-                 "type": "integer",
-                 "minimum": 0,
-                 "exclusiveMinimum": true,
-                 "maximum": 1000000
-                },
-                "productIds": {
-                 "type": "array",
-                 "items": {
-                  "type": "string",
-                  "minLength": 1,
-                  "maxLength": 160
-                 },
-                 "maxItems": 90
-                },
-                "collectionIds": {
-                 "type": "array",
-                 "items": {
-                  "type": "string",
-                  "minLength": 1,
-                  "maxLength": 160
-                 },
-                 "maxItems": 90
-                }
-               },
-               "required": [
-                "quantity"
-               ],
-               "additionalProperties": false
-              }
-             },
-             "required": [
-              "kind",
-              "config"
-             ],
-             "additionalProperties": false
-            }
-           ]
-          },
-          "maxItems": 20,
           "default": []
          },
          "effects": {
@@ -6132,24 +5962,208 @@
           },
           "minItems": 1,
           "maxItems": 2,
-          "description": "One value; a product or order value may add free shipping as a second effect."
+          "description": "One value; a product or order value may add free shipping as a second effect. A product value (`target: line`) names its `productIds` or `collectionIds`; one for everything in the order is `target: order`."
          },
          "customerSegmentIds": {
+          "anyOf": [
+           {
+            "type": "string",
+            "enum": [
+             "all"
+            ]
+           },
+           {
+            "type": "array",
+            "items": {
+             "type": "string",
+             "minLength": 1,
+             "maxLength": 40
+            },
+            "minItems": 1,
+            "maxItems": 5
+           }
+          ],
+          "description": "Only signed-in customers in any of these customer segments get this discount, or `all`: every customer."
+         },
+         "startsAt": {
+          "type": "string",
+          "nullable": true,
+          "format": "date-time",
+          "default": null,
+          "description": "When it starts; null: now."
+         },
+         "endsAt": {
+          "type": "string",
+          "nullable": true,
+          "format": "date-time",
+          "default": null,
+          "description": "When it ends; null: never."
+         },
+         "maxRedemptions": {
+          "type": "integer",
+          "nullable": true,
+          "minimum": 0,
+          "exclusiveMinimum": true,
+          "default": null,
+          "description": "Orders that may use it in all; null: no cap."
+         },
+         "maxRedemptionsPerCustomer": {
+          "type": "integer",
+          "nullable": true,
+          "minimum": 0,
+          "exclusiveMinimum": true,
+          "default": null,
+          "description": "Orders of one customer that may use it; null: no cap."
+         },
+         "maxDiscountSpendMinor": {
+          "type": "integer",
+          "nullable": true,
+          "minimum": 0,
+          "exclusiveMinimum": true,
+          "maximum": 9000000000000,
+          "default": null,
+          "x-scalius-money": {
+           "unit": "minor",
+           "currency": "named"
+          },
+          "description": "The most it may give away in all; null: no cap. Integer minor units (100 = 1.00 in a two-decimal currency) of the named currency."
+         },
+         "budgetCurrency": {
+          "type": "string",
+          "nullable": true,
+          "pattern": "^[A-Z]{3}$",
+          "default": null,
+          "description": "The spend budget's currency (ISO 4217), with maxDiscountSpendMinor."
+         },
+         "conditions": {
           "type": "array",
           "items": {
-           "type": "string",
-           "minLength": 1,
-           "maxLength": 40
+           "oneOf": [
+            {
+             "type": "object",
+             "properties": {
+              "kind": {
+               "type": "string",
+               "enum": [
+                "minimum_merchandise_subtotal"
+               ]
+              },
+              "config": {
+               "type": "object",
+               "properties": {
+                "amountMinor": {
+                 "type": "integer",
+                 "minimum": 0,
+                 "exclusiveMinimum": true,
+                 "maximum": 9000000000000,
+                 "x-scalius-money": {
+                  "unit": "minor",
+                  "currency": "named"
+                 },
+                 "description": "Integer minor units (100 = 1.00 in a two-decimal currency) of the named currency."
+                },
+                "currency": {
+                 "type": "string",
+                 "pattern": "^[A-Z]{3}$",
+                 "description": "ISO 4217, the store currency."
+                },
+                "productIds": {
+                 "type": "array",
+                 "items": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 160
+                 },
+                 "maxItems": 90
+                },
+                "collectionIds": {
+                 "type": "array",
+                 "items": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 160
+                 },
+                 "maxItems": 90
+                },
+                "shippingOnly": {
+                 "type": "boolean",
+                 "description": "The minimum for the discount's bundled free shipping, after its savings."
+                }
+               },
+               "required": [
+                "amountMinor",
+                "currency"
+               ],
+               "additionalProperties": false
+              }
+             },
+             "required": [
+              "kind",
+              "config"
+             ],
+             "additionalProperties": false
+            },
+            {
+             "type": "object",
+             "properties": {
+              "kind": {
+               "type": "string",
+               "enum": [
+                "minimum_item_quantity"
+               ]
+              },
+              "config": {
+               "type": "object",
+               "properties": {
+                "quantity": {
+                 "type": "integer",
+                 "minimum": 0,
+                 "exclusiveMinimum": true,
+                 "maximum": 1000000
+                },
+                "productIds": {
+                 "type": "array",
+                 "items": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 160
+                 },
+                 "maxItems": 90
+                },
+                "collectionIds": {
+                 "type": "array",
+                 "items": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 160
+                 },
+                 "maxItems": 90
+                }
+               },
+               "required": [
+                "quantity"
+               ],
+               "additionalProperties": false
+              }
+             },
+             "required": [
+              "kind",
+              "config"
+             ],
+             "additionalProperties": false
+            }
+           ]
           },
-          "maxItems": 5,
+          "maxItems": 20,
           "default": [],
-          "description": "Only signed-in customers in any of these customer segments get this discount; empty means every customer."
+          "description": "Minimums the order must reach; [] for none."
          }
         },
         "required": [
          "name",
          "method",
-         "effects"
+         "effects",
+         "customerSegmentIds"
         ],
         "additionalProperties": false
        }
@@ -6432,59 +6446,11 @@
           "additionalProperties": false,
           "description": "Which other discount classes may apply to the same order (both sides must allow it)."
          },
-         "startsAt": {
-          "type": "string",
-          "nullable": true,
-          "format": "date-time",
-          "default": null,
-          "description": "When it starts; null: now."
-         },
-         "endsAt": {
-          "type": "string",
-          "nullable": true,
-          "format": "date-time",
-          "default": null,
-          "description": "When it ends; null: never."
-         },
          "timeZone": {
           "type": "string",
           "minLength": 1,
           "maxLength": 80,
           "description": "The schedule's IANA time zone, such as Europe/London. Omit it for the store's zone (Settings → Store details)."
-         },
-         "maxRedemptions": {
-          "type": "integer",
-          "nullable": true,
-          "minimum": 0,
-          "exclusiveMinimum": true,
-          "default": null
-         },
-         "maxRedemptionsPerCustomer": {
-          "type": "integer",
-          "nullable": true,
-          "minimum": 0,
-          "exclusiveMinimum": true,
-          "default": null
-         },
-         "maxDiscountSpendMinor": {
-          "type": "integer",
-          "nullable": true,
-          "minimum": 0,
-          "exclusiveMinimum": true,
-          "maximum": 9000000000000,
-          "default": null,
-          "x-scalius-money": {
-           "unit": "minor",
-           "currency": "named"
-          },
-          "description": "Integer minor units (100 = 1.00 in a two-decimal currency) of the named currency."
-         },
-         "budgetCurrency": {
-          "type": "string",
-          "nullable": true,
-          "pattern": "^[A-Z]{3}$",
-          "default": null,
-          "description": "The spend budget's currency (ISO 4217), with maxDiscountSpendMinor."
          },
          "codes": {
           "type": "array",
@@ -6509,128 +6475,6 @@
            "additionalProperties": false
           },
           "maxItems": 90,
-          "default": []
-         },
-         "conditions": {
-          "type": "array",
-          "items": {
-           "oneOf": [
-            {
-             "type": "object",
-             "properties": {
-              "kind": {
-               "type": "string",
-               "enum": [
-                "minimum_merchandise_subtotal"
-               ]
-              },
-              "config": {
-               "type": "object",
-               "properties": {
-                "amountMinor": {
-                 "type": "integer",
-                 "minimum": 0,
-                 "exclusiveMinimum": true,
-                 "maximum": 9000000000000,
-                 "x-scalius-money": {
-                  "unit": "minor",
-                  "currency": "named"
-                 },
-                 "description": "Integer minor units (100 = 1.00 in a two-decimal currency) of the named currency."
-                },
-                "currency": {
-                 "type": "string",
-                 "pattern": "^[A-Z]{3}$",
-                 "description": "ISO 4217, the store currency."
-                },
-                "productIds": {
-                 "type": "array",
-                 "items": {
-                  "type": "string",
-                  "minLength": 1,
-                  "maxLength": 160
-                 },
-                 "maxItems": 90
-                },
-                "collectionIds": {
-                 "type": "array",
-                 "items": {
-                  "type": "string",
-                  "minLength": 1,
-                  "maxLength": 160
-                 },
-                 "maxItems": 90
-                },
-                "shippingOnly": {
-                 "type": "boolean",
-                 "description": "The minimum for the discount's bundled free shipping, after its savings."
-                }
-               },
-               "required": [
-                "amountMinor",
-                "currency"
-               ],
-               "additionalProperties": false
-              }
-             },
-             "required": [
-              "kind",
-              "config"
-             ],
-             "additionalProperties": false
-            },
-            {
-             "type": "object",
-             "properties": {
-              "kind": {
-               "type": "string",
-               "enum": [
-                "minimum_item_quantity"
-               ]
-              },
-              "config": {
-               "type": "object",
-               "properties": {
-                "quantity": {
-                 "type": "integer",
-                 "minimum": 0,
-                 "exclusiveMinimum": true,
-                 "maximum": 1000000
-                },
-                "productIds": {
-                 "type": "array",
-                 "items": {
-                  "type": "string",
-                  "minLength": 1,
-                  "maxLength": 160
-                 },
-                 "maxItems": 90
-                },
-                "collectionIds": {
-                 "type": "array",
-                 "items": {
-                  "type": "string",
-                  "minLength": 1,
-                  "maxLength": 160
-                 },
-                 "maxItems": 90
-                }
-               },
-               "required": [
-                "quantity"
-               ],
-               "additionalProperties": false
-              }
-             },
-             "required": [
-              "kind",
-              "config"
-             ],
-             "additionalProperties": false
-            }
-           ]
-          },
-          "maxItems": 20,
           "default": []
          },
          "effects": {
@@ -6902,25 +6746,209 @@
           },
           "minItems": 1,
           "maxItems": 2,
-          "description": "One value; a product or order value may add free shipping as a second effect."
+          "description": "One value; a product or order value may add free shipping as a second effect. A product value (`target: line`) names its `productIds` or `collectionIds`; one for everything in the order is `target: order`."
          },
          "customerSegmentIds": {
+          "anyOf": [
+           {
+            "type": "string",
+            "enum": [
+             "all"
+            ]
+           },
+           {
+            "type": "array",
+            "items": {
+             "type": "string",
+             "minLength": 1,
+             "maxLength": 40
+            },
+            "minItems": 1,
+            "maxItems": 5
+           }
+          ],
+          "description": "Only signed-in customers in any of these customer segments get this discount, or `all`: every customer."
+         },
+         "startsAt": {
+          "type": "string",
+          "nullable": true,
+          "format": "date-time",
+          "description": "When it starts; null: now."
+         },
+         "endsAt": {
+          "type": "string",
+          "nullable": true,
+          "format": "date-time",
+          "description": "When it ends; null: never."
+         },
+         "maxRedemptions": {
+          "type": "integer",
+          "nullable": true,
+          "minimum": 0,
+          "exclusiveMinimum": true,
+          "description": "Orders that may use it in all; null: no cap."
+         },
+         "maxRedemptionsPerCustomer": {
+          "type": "integer",
+          "nullable": true,
+          "minimum": 0,
+          "exclusiveMinimum": true,
+          "description": "Orders of one customer that may use it; null: no cap."
+         },
+         "maxDiscountSpendMinor": {
+          "type": "integer",
+          "nullable": true,
+          "minimum": 0,
+          "exclusiveMinimum": true,
+          "maximum": 9000000000000,
+          "x-scalius-money": {
+           "unit": "minor",
+           "currency": "named"
+          },
+          "description": "The most it may give away in all; null: no cap. Integer minor units (100 = 1.00 in a two-decimal currency) of the named currency."
+         },
+         "budgetCurrency": {
+          "type": "string",
+          "nullable": true,
+          "pattern": "^[A-Z]{3}$",
+          "description": "The spend budget's currency (ISO 4217), with maxDiscountSpendMinor."
+         },
+         "conditions": {
           "type": "array",
           "items": {
-           "type": "string",
-           "minLength": 1,
-           "maxLength": 40
+           "oneOf": [
+            {
+             "type": "object",
+             "properties": {
+              "kind": {
+               "type": "string",
+               "enum": [
+                "minimum_merchandise_subtotal"
+               ]
+              },
+              "config": {
+               "type": "object",
+               "properties": {
+                "amountMinor": {
+                 "type": "integer",
+                 "minimum": 0,
+                 "exclusiveMinimum": true,
+                 "maximum": 9000000000000,
+                 "x-scalius-money": {
+                  "unit": "minor",
+                  "currency": "named"
+                 },
+                 "description": "Integer minor units (100 = 1.00 in a two-decimal currency) of the named currency."
+                },
+                "currency": {
+                 "type": "string",
+                 "pattern": "^[A-Z]{3}$",
+                 "description": "ISO 4217, the store currency."
+                },
+                "productIds": {
+                 "type": "array",
+                 "items": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 160
+                 },
+                 "maxItems": 90
+                },
+                "collectionIds": {
+                 "type": "array",
+                 "items": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 160
+                 },
+                 "maxItems": 90
+                },
+                "shippingOnly": {
+                 "type": "boolean",
+                 "description": "The minimum for the discount's bundled free shipping, after its savings."
+                }
+               },
+               "required": [
+                "amountMinor",
+                "currency"
+               ],
+               "additionalProperties": false
+              }
+             },
+             "required": [
+              "kind",
+              "config"
+             ],
+             "additionalProperties": false
+            },
+            {
+             "type": "object",
+             "properties": {
+              "kind": {
+               "type": "string",
+               "enum": [
+                "minimum_item_quantity"
+               ]
+              },
+              "config": {
+               "type": "object",
+               "properties": {
+                "quantity": {
+                 "type": "integer",
+                 "minimum": 0,
+                 "exclusiveMinimum": true,
+                 "maximum": 1000000
+                },
+                "productIds": {
+                 "type": "array",
+                 "items": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 160
+                 },
+                 "maxItems": 90
+                },
+                "collectionIds": {
+                 "type": "array",
+                 "items": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 160
+                 },
+                 "maxItems": 90
+                }
+               },
+               "required": [
+                "quantity"
+               ],
+               "additionalProperties": false
+              }
+             },
+             "required": [
+              "kind",
+              "config"
+             ],
+             "additionalProperties": false
+            }
+           ]
           },
-          "maxItems": 5,
-          "default": [],
-          "description": "Only signed-in customers in any of these customer segments get this discount; empty means every customer."
+          "maxItems": 20,
+          "description": "Minimums the order must reach; [] for none."
          }
         },
         "required": [
          "expectedRevision",
          "name",
          "method",
-         "effects"
+         "effects",
+         "customerSegmentIds",
+         "startsAt",
+         "endsAt",
+         "maxRedemptions",
+         "maxRedemptionsPerCustomer",
+         "maxDiscountSpendMinor",
+         "budgetCurrency",
+         "conditions"
         ],
         "additionalProperties": false
        }
@@ -7160,6 +7188,12 @@
           "type": "integer",
           "minimum": 0,
           "description": "The SKU's stockVersion you read. Any stock change since is refused with 409 `stock_version_conflict` and nothing changes. Omit it to act on the stock as it is."
+         },
+         "expectedOnHand": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "The on-hand at the location the count was made against. When it moved since (a sale, another count, a receipt) the count is refused with 409 and nothing is written; a reservation alone never moves it."
          }
         },
         "required": [
@@ -8769,6 +8803,7 @@
             "details_edited",
             "items_edited",
             "shipment_created",
+            "cod_started",
             "cod_collected",
             "cod_failed",
             "cod_returned",
@@ -12909,6 +12944,11 @@
          "dryRun": {
           "type": "boolean",
           "description": "true checks and previews everything (before/after for the first 50 items, totals) and writes nothing."
+         },
+         "continueRunId": {
+          "type": "string",
+          "pattern": "^bulk_[a-f0-9]{32}$",
+          "description": "Goes on with this failed run after its last finished item, instead of starting one. Send the rest of the request as it was."
          }
         }
        }
@@ -13886,29 +13926,39 @@
           "description": "`ship`: sent with your own rider or carrier. `pickup`: the buyer collected it. `service`: the service was performed."
          },
          "lines": {
-          "type": "array",
-          "items": {
-           "type": "object",
-           "properties": {
-            "orderItemId": {
-             "type": "string",
-             "minLength": 1,
-             "maxLength": 180
-            },
-            "quantity": {
-             "type": "integer",
-             "minimum": 1,
-             "maximum": 1000000
-            }
+          "anyOf": [
+           {
+            "type": "string",
+            "enum": [
+             "all"
+            ]
            },
-           "required": [
-            "orderItemId",
-            "quantity"
-           ]
-          },
-          "minItems": 1,
-          "maxItems": 99,
-          "description": "Which units to hand over; part of a line is fine. Omit for every unit of this kind not handed over yet."
+           {
+            "type": "array",
+            "items": {
+             "type": "object",
+             "properties": {
+              "orderItemId": {
+               "type": "string",
+               "minLength": 1,
+               "maxLength": 180
+              },
+              "quantity": {
+               "type": "integer",
+               "minimum": 1,
+               "maximum": 1000000
+              }
+             },
+             "required": [
+              "orderItemId",
+              "quantity"
+             ]
+            },
+            "minItems": 1,
+            "maxItems": 99
+           }
+          ],
+          "description": "Which units to hand over (part of a line is fine), or `all`: every unit of this kind not handed over yet."
          },
          "tracking": {
           "type": "object",
@@ -13951,11 +14001,12 @@
            "unit": "minor",
            "currency": "store"
           },
-          "description": "Cash on delivery taken in the same action (`pickup`/`service`), in minor units of the order's currency. Must equal the balance due."
+          "description": "Cash on delivery taken in the same action (`pickup`/`service`), in minor units of the order's currency. Must equal the balance due. It records a payment, so an app needs `write_payments` too."
          }
         },
         "required": [
-         "kind"
+         "kind",
+         "lines"
         ],
         "additionalProperties": false
        }
@@ -16768,7 +16819,7 @@
           "properties": {
            "name": {
             "type": "string",
-            "minLength": 3,
+            "minLength": 1,
             "maxLength": 100
            },
            "email": {
@@ -17173,7 +17224,7 @@
            "tenders"
           ],
           "additionalProperties": false,
-          "description": "An in-person sale (channel `pos`): handed over at the counter of `locationId`, one of the sales channel's locations, whose stock it takes; paid by its `tenders` as it is placed (each recorded as a payment of its `via`; only cash gives change, `changeMinor` on the order's `pointOfSale`), and attributed to `staffMemberId` (staff.list). Send no delivery method or address, `shippingMinor: 0`, and no paymentMethod or paymentTerms. Refused before anything is written when the tenders do not cover the total (422 `pos_tender_short`, `pos_change_without_cash`) or the location lacks the units (409 `inventory_location_shortfall`)."
+          "description": "An in-person sale (channel `pos`): handed over at the counter of `locationId`, one of the sales channel's locations, whose stock it takes; paid by its `tenders` as it is placed (each recorded as a payment of its `via`, so an app needs `write_payments` too; only cash gives change, `changeMinor` on the order's `pointOfSale`), and attributed to `staffMemberId` (staff.list). Send no delivery method or address, `shippingMinor: 0`, and no paymentMethod or paymentTerms. Refused before anything is written when the tenders do not cover the total (422 `pos_tender_short`, `pos_change_without_cash`) or the location lacks the units (409 `inventory_location_shortfall`)."
          },
          "expectedTotalMinor": {
           "type": "integer",
@@ -18114,7 +18165,7 @@
           "properties": {
            "name": {
             "type": "string",
-            "minLength": 3,
+            "minLength": 1,
             "maxLength": 100,
             "description": "Needs read_customer_names."
            },
@@ -18763,14 +18814,29 @@
           "description": "A saved method of the order's customer (payment_methods.list)."
          },
          "amountMinor": {
-          "type": "integer",
-          "minimum": 1,
-          "maximum": 9000000000000,
+          "anyOf": [
+           {
+            "type": "string",
+            "enum": [
+             "balance"
+            ]
+           },
+           {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 9000000000000,
+            "x-scalius-money": {
+             "unit": "minor",
+             "currency": "order"
+            },
+            "description": "Integer minor units (100 = 1.00 in a two-decimal currency) of the order currency."
+           }
+          ],
           "x-scalius-money": {
            "unit": "minor",
            "currency": "order"
           },
-          "description": "What to charge, in minor units of the order's `currency`. Default: its `balanceDueMinor`; another amount must be one the order takes (a deposit)."
+          "description": "What to charge: an amount in minor units of the order's `currency` that the order takes (a deposit), or `balance`: its whole `balanceDueMinor`."
          },
          "capture": {
           "type": "string",
@@ -18788,7 +18854,8 @@
          }
         },
         "required": [
-         "paymentMethodId"
+         "paymentMethodId",
+         "amountMinor"
         ],
         "additionalProperties": false
        }
@@ -21325,6 +21392,11 @@
          "dryRun": {
           "type": "boolean",
           "description": "true checks and previews everything (before/after for the first 50 items, totals) and writes nothing."
+         },
+         "continueRunId": {
+          "type": "string",
+          "pattern": "^bulk_[a-f0-9]{32}$",
+          "description": "Goes on with this failed run after its last finished item, instead of starting one. Send the rest of the request as it was."
          }
         },
         "required": [
@@ -21464,6 +21536,11 @@
          "dryRun": {
           "type": "boolean",
           "description": "true checks and previews everything (before/after for the first 50 items, totals) and writes nothing."
+         },
+         "continueRunId": {
+          "type": "string",
+          "pattern": "^bulk_[a-f0-9]{32}$",
+          "description": "Goes on with this failed run after its last finished item, instead of starting one. Send the rest of the request as it was."
          }
         },
         "required": [
@@ -30046,6 +30123,11 @@
          "dryRun": {
           "type": "boolean",
           "description": "true checks and previews everything (before/after for the first 50 items, totals) and writes nothing."
+         },
+         "continueRunId": {
+          "type": "string",
+          "pattern": "^bulk_[a-f0-9]{32}$",
+          "description": "Goes on with this failed run after its last finished item, instead of starting one. Send the rest of the request as it was."
          }
         },
         "required": [
@@ -30163,6 +30245,11 @@
          "dryRun": {
           "type": "boolean",
           "description": "true checks and previews everything (before/after for the first 50 items, totals) and writes nothing."
+         },
+         "continueRunId": {
+          "type": "string",
+          "pattern": "^bulk_[a-f0-9]{32}$",
+          "description": "Goes on with this failed run after its last finished item, instead of starting one. Send the rest of the request as it was."
          }
         },
         "required": [
@@ -33799,7 +33886,7 @@
     "errorCode": {
      "type": "string",
      "nullable": true,
-     "description": "Why a failed run stopped."
+     "description": "Why a failed run stopped. It keeps what it changed (`processed` of `total`): send its request again with `continueRunId` to finish it."
     },
     "createdAt": {
      "type": "string",
@@ -35822,11 +35909,21 @@
      }
     },
     "customerSegmentIds": {
-     "type": "array",
-     "items": {
-      "type": "string"
-     },
-     "description": "Only signed-in customers in any of these customer segments get this discount; empty means every customer."
+     "anyOf": [
+      {
+       "type": "string",
+       "enum": [
+        "all"
+       ]
+      },
+      {
+       "type": "array",
+       "items": {
+        "type": "string"
+       }
+      }
+     ],
+     "description": "Only signed-in customers in any of these customer segments get this discount, or `all`: every customer."
     }
    },
    "required": [

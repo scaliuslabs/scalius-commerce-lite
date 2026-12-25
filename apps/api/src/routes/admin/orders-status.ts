@@ -343,6 +343,9 @@ app.openapi(getCodRoute, async (c) => {
 
 const codActionSchema = z.discriminatedUnion("action", [
     z.object({
+        action: z.literal("start"),
+    }),
+    z.object({
         action: z.literal("collected"),
         collectedBy: z.string().trim().min(1, "Collector name is required"),
         collectedAmountMinor: minorMoney(z.number().int("Send the collected amount in whole minor units").positive("Collected amount must be greater than zero").max(MAX_MINOR_AMOUNT), "order").openapi({
@@ -365,11 +368,11 @@ const postCodRoute = createRoute({
     // Collecting the cash also needs the right to record payments; the handler asks by action.
     permission: { anyOf: [PERMISSIONS.ORDERS_EDIT, PERMISSIONS.ORDERS_RECORD_PAYMENT] },
     agent: { risk: "financial", openWorld: true, batch: "forbidden" },
-    when: "Use when the rider or courier brought back the cash for a cash on delivery order (collect cash, action collected), or the COD delivery failed or came back; refunds need the cash recorded first.",
+    when: "Use when an unpaid online order will be paid in cash instead (start), when the rider or courier brought the cash of a cash on delivery order (collected), or when its delivery failed or came back. A refund needs the cash recorded first.",
     method: "post",
     path: "/{id}/cod",
     tags: ["Admin - Orders"],
-    summary: "Collect cash on delivery, or record a failed or returned COD delivery",
+    summary: "Turn an unpaid online order into cash on delivery, collect its cash, or record a failed or returned delivery",
     request: { params: z.object({ id: z.string() }), body: jsonBody(codActionSchema) },
     responses: { 200: jsonResponse("COD action processed", codActionResponseSchema), ...adminMutationErrorResponses }
 });
