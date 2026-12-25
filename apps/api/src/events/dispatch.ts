@@ -188,26 +188,30 @@ export async function sendEventDeliveries(
  * then due webhook and app delivery retries, each within the store's limits.
  * Retention is `runScheduledEventRetention`.
  */
-export async function runScheduledEventMaintenance(db: Database, env: Env, ctx: ExecutionContext): Promise<{
+export async function runScheduledEventMaintenance(
+  db: Database,
+  env: Env,
+  ctx: ExecutionContext,
+  limits = { deliveries: storeLimits().background.deliveriesPerDrain, isolated: storeLimits().background.isolatedEventsPerDrain },
+): Promise<{
   events: EventFlushResult;
   deliveries: number;
   pluginDeliveries: number;
 }> {
   const { listDuePluginEventDeliveryTargets } = await import("@scalius/core/modules/plugins");
-  const limits = storeLimits().background;
   // Expiries and other sweeps write orders too: the hub hears them as after a request.
   const realtime = realtimeFlushObserver(env);
   const events = await dispatchPendingEvents({
     db,
     targets: API_EVENT_FAN_OUT_TARGETS,
-    limit: limits.eventsPerDrain,
+    limit: storeLimits().background.eventsPerDrain,
     // Events that keep dying are taken here, each alone, in slots kept for them.
-    isolate: limits.isolatedEventsPerDrain,
+    isolate: limits.isolated,
     onFlushed: realtime.onFlushed,
   });
   // One pass: the three sends share its deadline.
   const deadline = deliveryPassDeadline();
-  let room = limits.deliveriesPerDrain;
+  let room = limits.deliveries;
   const fresh = events.deliveries.slice(0, room);
   const freshSent = (await sendEventDeliveries(db, env, ctx, fresh, deadline)).sent;
   room -= fresh.length;

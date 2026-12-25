@@ -186,9 +186,10 @@ export const SCHEMA_MIGRATIONS = [
   { version: 233, name: "0233_attribute_revisions", sourceSha256: "7b3fe4deace069b01904910cadb8d6d1c2a8c248e0644fe892547be353b61c6a" },
   { version: 234, name: "0234_url_redirect_revisions", sourceSha256: "1092d8175b9cde55a49eab7ba7f06ff05fff57d9e5ce609942b61fea2c1fefea" },
   { version: 235, name: "0235_storefront_context_customer_phone", sourceSha256: "775698cb3c4ece72c8edc49b9e4161921edcb3ac57b1cc9fce4cca724adc377e" },
-  { version: 236, name: "0236_unused_order_indexes", sourceSha256: "ddcc9561d335cc1449e991d738e9671d1b7ee755a6da1a65cab82732adfe0144" },
+  { version: 236, name: "0236_unused_order_indexes", sourceSha256: "72036fb6b17abc29a132cc01b90ad260d52a85f9d6db9cec5155a189efd34d0f" },
   { version: 237, name: "0237_promotion_budget_currency", sourceSha256: "0e2d6544bdc416c0a0852727522812962de02abe4ab8c7fb335c1f3a29630f17" },
   { version: 238, name: "0238_translation_search_names", sourceSha256: "efeeaf20b0a6e556cf23172fa513c052d4ea07958a30fbe4022307690c5beb46" },
   { version: 239, name: "0239_analytics_delivery_place", sourceSha256: "dbe07e75cb59ff10ce8001b992999fbae88f093cfc0cb800696e72368fc6ec39" },
   { version: 240, name: "0240_line_change_event", sourceSha256: "043940c4d0e51e770e52eee3b633c8d52a86ce91bdd08b41709eb05860c1dced" },
+  { version: 241, name: "0241_payment_attempt_app", sourceSha256: "969ff98a3d37654105b780df7f67c8361b78d2b51ee9bebee9c09bef19f33e8f" },
 ] as const;
