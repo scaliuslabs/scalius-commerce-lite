@@ -258,6 +258,11 @@
  * tick (2 after a write, in the write's invocation): 24 calls with 5 apps
  * and 3 webhooks (160 delivery rows).
  *
+ * Measured CPU (2026-12-25): an event costs 0.04 ms, not the 0.2 assumed, so
+ * small capacity drains 50 events, in the same calls: 237 -> 567 rows written,
+ * 356 -> 866 read, as many an event. A confirmed order costs 0.3 ms, not 0.1:
+ * bulk-confirm takes 20 orders a request there instead of 30.
+ *
  * Recommendation ranking split (2026-11-13): SQLite 3.54.1 refused the
  * one-statement ranking (a CTE expanded after 100 cursors), so each ranking is
  * four one-row reads and a scoring statement, and the refresh sends every
@@ -459,8 +464,8 @@ export const BUDGETS: Record<Exclude<Capacity, "large">, Record<string, Budget>>
     "admin-bulk-edit-20": { d1Calls: 16, d1Statements: 51, externalFetches: 0, rowsWritten: 974, rowsRead: 506, fullScans: 12 },
     "admin-product-save": { d1Calls: 15, d1Statements: 47, externalFetches: 0, rowsWritten: 30, rowsRead: 266, fullScans: 4 },
     "order-status-change": { d1Calls: 16, d1Statements: 32, externalFetches: 0, rowsWritten: 8, rowsRead: 30, fullScans: 1 },
-    "bulk-confirm": { d1Calls: 9, d1Statements: 105, externalFetches: 0, rowsWritten: 123, rowsRead: 68, fullScans: 0 },
-    "bulk-confirm-repair": { d1Calls: 18, d1Statements: 125, externalFetches: 0, rowsWritten: 126, rowsRead: 82, fullScans: 3 },
+    "bulk-confirm": { d1Calls: 9, d1Statements: 75, externalFetches: 0, rowsWritten: 83, rowsRead: 48, fullScans: 0 },
+    "bulk-confirm-repair": { d1Calls: 18, d1Statements: 95, externalFetches: 0, rowsWritten: 86, rowsRead: 62, fullScans: 3 },
     "order-refund": { d1Calls: 24, d1Statements: 44, externalFetches: 0, rowsWritten: 19, rowsRead: 25, fullScans: 3 },
     "order-refund-gift-card": { d1Calls: 23, d1Statements: 57, externalFetches: 0, rowsWritten: 20, rowsRead: 39, fullScans: 2 },
     "sku-stock-change": { d1Calls: 9, d1Statements: 17, externalFetches: 0, rowsWritten: 6, rowsRead: 14, fullScans: 2 },
@@ -474,7 +479,7 @@ export const BUDGETS: Record<Exclude<Capacity, "large">, Record<string, Budget>>
     "order-3-line-commit-tracking": { d1Calls: 25, d1Statements: 88, externalFetches: 3, rowsWritten: 65, rowsRead: 78, fullScans: 13 },
     "payment-webhook-confirmed": { d1Calls: 24, d1Statements: 41, externalFetches: 1, rowsWritten: 12, rowsRead: 27, fullScans: 0 },
     "notification-order-created": { d1Calls: 11, d1Statements: 23, externalFetches: 0, rowsWritten: 10, rowsRead: 18, fullScans: 4 },
-    "event-drain-5-apps-3-webhooks": { d1Calls: 23, d1Statements: 39, externalFetches: 3, rowsWritten: 237, rowsRead: 356, fullScans: 0 },
+    "event-drain-5-apps-3-webhooks": { d1Calls: 23, d1Statements: 39, externalFetches: 3, rowsWritten: 567, rowsRead: 866, fullScans: 0 },
     "event-drain-lapsed-backlog": { d1Calls: 21, d1Statements: 32, externalFetches: 2, rowsWritten: 12, rowsRead: 16, fullScans: 0 },
     "event-drain-lapsed-backlog-5-apps-3-webhooks": { d1Calls: 30, d1Statements: 49, externalFetches: 3, rowsWritten: 39, rowsRead: 52, fullScans: 0 },
     "order-3-line-commit-subscribers-0": { d1Calls: 14, d1Statements: 62, externalFetches: 0, rowsWritten: 54, rowsRead: 48, fullScans: 13 },

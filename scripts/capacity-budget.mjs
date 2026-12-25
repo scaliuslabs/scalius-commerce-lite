@@ -302,6 +302,10 @@ export function renderWorkerdTable(report) {
     lines.push(`    hash   min/median/max ${number(cost.hash.min, 0)} / ${number(cost.hash.median, 0)} / ${number(cost.hash.max, 0)} ms`);
     lines.push(`    verify min/median/max ${number(cost.verify.min, 0)} / ${number(cost.verify.median, 0)} / ${number(cost.verify.max, 0)} ms`);
   }
+  if (report.limitCosts?.length) lines.push("", "One item of a limit whose cost is CPU (packages/shared/src/capacity.ts), warm:");
+  for (const { job, counts, perItemMs, fixedMs } of report.limitCosts ?? []) {
+    lines.push(`  ${job.padEnd(16)} ${perItemMs.toFixed(3)} ms each, ${fixedMs.toFixed(1)} ms before the first (${counts.map(({ count, min, median: middle }) => `${count}: min ${min.toFixed(1)}, median ${middle.toFixed(1)}`).join("; ")})`);
+  }
   return lines.join("\n");
 }
 

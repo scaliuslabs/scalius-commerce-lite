@@ -33,7 +33,7 @@ small capacity. The table is generated from `apps/api/src/testing/capacity-budge
 | `staff-sign-in` | 9 | 9 | 5 | 7 | 0 | - |
 | `staff-sign-up` | 5 | 5 | 3 | 8 | 17 | - |
 | `customer-otp-request` | 16 | 20 | 8 | 19 | 2 | - |
-| `customer-otp-verify` | 8 | 20 | 12 | 4 | 1 | - |
+| `customer-otp-verify` | 8 | 12 | 12 | 4 | 1 | - |
 | `account-summary` | 12 | 13 | 0 | 10 | 0 | - |
 | `account-summary-300` | 12 | 13 | 0 | 10 | 0 | - |
 | `checkout-3-commit-signed-in` | 14 | 64 | 46 | 51 | 13 | - |
@@ -62,8 +62,8 @@ small capacity. The table is generated from `apps/api/src/testing/capacity-budge
 | `admin-bulk-edit-20` | 16 | 51 | 974 | 506 | 12 | - |
 | `admin-product-save` | 15 | 47 | 30 | 266 | 4 | - |
 | `order-status-change` | 16 | 32 | 8 | 30 | 1 | - |
-| `bulk-confirm` | 9 | 105 | 123 | 68 | 0 | - |
-| `bulk-confirm-repair` | 18 | 125 | 126 | 82 | 3 | - |
+| `bulk-confirm` | 9 | 75 | 83 | 48 | 0 | - |
+| `bulk-confirm-repair` | 18 | 95 | 86 | 62 | 3 | - |
 | `order-refund` | 24 | 44 | 19 | 25 | 3 | - |
 | `order-refund-gift-card` | 23 | 57 | 20 | 39 | 2 | - |
 | `sku-stock-change` | 9 | 17 | 6 | 14 | 2 | - |
@@ -77,7 +77,7 @@ small capacity. The table is generated from `apps/api/src/testing/capacity-budge
 | `order-3-line-commit-tracking` | 25 | 88 | 65 | 78 | 13 | - |
 | `payment-webhook-confirmed` | 24 | 41 | 12 | 27 | 0 | - |
 | `notification-order-created` | 11 | 23 | 10 | 18 | 4 | - |
-| `event-drain-5-apps-3-webhooks` | 23 | 39 | 237 | 356 | 0 | - |
+| `event-drain-5-apps-3-webhooks` | 23 | 39 | 567 | 866 | 0 | - |
 | `event-drain-lapsed-backlog` | 21 | 32 | 12 | 16 | 0 | - |
 | `event-drain-lapsed-backlog-5-apps-3-webhooks` | 30 | 49 | 39 | 52 | 0 | - |
 | `order-3-line-commit-subscribers-0` | 14 | 62 | 54 | 48 | 13 | - |
