@@ -730,7 +730,7 @@ export const DASHBOARD_AGENT_WORKFLOW_ROUTES = [
     surface: "dashboard",
     kind: "write",
     title: "Update Stripe checkout settings",
-    summary: "Read masked Stripe settings, merge supplied fields, save, and verify readiness.",
+    summary: "Read masked Stripe settings, merge supplied fields, save, and check the keys with Stripe.",
     examples: [
       "Configure Stripe with the merchant-supplied secret key.",
       "Replace the Stripe secret key credential.",
@@ -743,6 +743,7 @@ export const DASHBOARD_AGENT_WORKFLOW_ROUTES = [
     operationIds: [
       "dashboard.payments.stripe_get",
       "dashboard.payments.stripe_update",
+      "dashboard.payments.stripe_test",
     ],
     requiresFacts: true,
     requiresConfirmation: true,
@@ -750,7 +751,7 @@ export const DASHBOARD_AGENT_WORKFLOW_ROUTES = [
     rules: [
       "Read masked settings; dashboard.payments.stripe_update declares only enabled, publishableKey, secretKey, and webhookSecret. Ask/no write for any absent field.",
       "Never return, log, infer, or reuse secret and webhook credentials.",
-      "Confirm the security-sensitive save; enable only when complete, then reread readiness.",
+      "Confirm the security-sensitive save; enable only when complete, then check the keys with dashboard.payments.stripe_test: a save alone proves nothing.",
     ],
   },
   {
@@ -883,7 +884,7 @@ export const DASHBOARD_AGENT_WORKFLOW_ROUTES = [
     requiresVerification: true,
     rules: [
       "Every courier is an app's (<plugin id>:<provider id>); its keys live in the app's settings, never on the provider.",
-      "List the courier apps (kind courier) and use one whose readiness is usable.",
+      "List the courier apps (kind courier) and use one whose readiness is usable. An empty list means no courier app is installed: the owner installs one under Apps first.",
       "Confirm creation, then test the saved provider record.",
     ],
   },
@@ -1517,11 +1518,12 @@ export const DASHBOARD_AGENT_WORKFLOW_ROUTES = [
     surface: "dashboard",
     kind: "write",
     title: "Change many prices at once",
-    summary: "Raise, lower or set the prices of many SKUs (by ids, category, brand or collection): dry-run first, then apply; big runs finish in the background.",
+    summary: "Raise, lower or set the prices of many SKUs (a price list by SKU code, ids or a category): dry-run first, then apply; big runs finish in the background.",
     examples: [
       "Increase all Kurti prices by 10 percent but let me check the new prices first.",
       "Put every item in the Sale category down by ৳100.",
       "Set the price of these 40 SKUs to ৳999.",
+      "Here is my new price list: CAP-RED 399, CAP-BLUE 449.",
     ],
     tags: ["bulk", "prices", "pricing", "raise", "increase", "decrease", "percent", "category", "brand"],
     operationIds: ["dashboard.resources.variants.bulk_set_prices", "dashboard.resources.bulk_runs.get"],
@@ -1529,6 +1531,7 @@ export const DASHBOARD_AGENT_WORKFLOW_ROUTES = [
     requiresConfirmation: true,
     requiresVerification: true,
     rules: [
+      "A price list is change {mode: each} with variants [{sku, amountMinor}]; no ids to look up.",
       "Send dryRun: true first and show the before/after sample and totals; apply only after the merchant confirms.",
       "Amounts are minor units of the store currency; new prices round to the store's price increment.",
       "More than 250 SKUs starts a run: read dashboard.resources.bulk_runs.get with its `run.id` until it is done.",

@@ -5,6 +5,9 @@ import {
   resolveComponentSchemaRef,
 } from "@scalius/shared/openapi-schema-refs";
 import { loadAgentAccessBackend } from "../backend";
+import { AgentDispatchError } from "../dispatch-error";
+import { requiresOptInGrantScope } from "../grant-scopes";
+import { isAgentRiskAllowed } from "../types";
 import type { AgentResource, AgentPrincipal } from "../types";
 
 export function isMcpOperationExposure(operation: AgentOperationManifestEntry): boolean {
@@ -37,6 +40,51 @@ export async function getAuthorizedOperation(
   return (await backend.authorizeOperation(principal, authorizationInput(operation)))
     ? operation
     : null;
+}
+
+/** Ids an agent may have meant: the surface's own operations sharing the most words with the id it sent. */
+function closeOperationIds(operationId: string, surface: AgentResource): string[] {
+  const words = new Set(operationId.toLowerCase().split(/[._]/).filter((word) => word !== surface));
+  return Object.values(AGENT_OPERATIONS_BY_ID)
+    .filter((operation) => operation.surface === surface && isMcpOperationExposure(operation))
+    .map((operation) => ({ id: operation.operationId, shared: operation.operationId.split(/[._]/).filter((word) => words.has(word)).length }))
+    .filter(({ shared }) => shared > 0 && shared * 2 >= words.size)
+    .sort((left, right) => right.shared - left.shared || left.id.length - right.id.length || left.id.localeCompare(right.id))
+    .slice(0, 3)
+    .map(({ id }) => id);
+}
+
+/**
+ * Why `getAuthorizedOperation` gave none, so the agent tells the owner the
+ * truth instead of guessing another id: no such operation, one only a person
+ * does in the dashboard (with the registry's reason), one on the other
+ * connection, or one this connection was not given.
+ */
+export function operationRefusal(operationId: string, surface: AgentResource, principal: AgentPrincipal): AgentDispatchError {
+  const operation = Object.hasOwn(AGENT_OPERATIONS_BY_ID, operationId) ? AGENT_OPERATIONS_BY_ID[operationId] : undefined;
+  if (!operation || (operation.surface !== "dashboard" && operation.surface !== "storefront")) {
+    const close = closeOperationIds(operationId, surface);
+    return new AgentDispatchError("operation_not_found", `No operation has the id ${operationId.slice(0, 120)}.${close.length > 0 ? ` Close ids: ${close.join(", ")}.` : ""}`, 404);
+  }
+  if (operation.surface !== surface) {
+    return new AgentDispatchError("wrong_resource", `${operationId} runs on the ${operation.surface} connection; this is the ${surface} one.`, 403);
+  }
+  if (!isMcpOperationExposure(operation)) {
+    const why = operation.exclusionReason ?? (operation.transport === "multipart"
+      ? "it sends files from a computer, which the Scalius CLI does."
+      : "it is a signed-in person's own step in their browser.");
+    return new AgentDispatchError("operation_not_for_agents", `No agent can run ${operationId}: ${why}`, 403);
+  }
+  if (!isAgentRiskAllowed(principal.riskCeiling, operation.risk)) {
+    return new AgentDispatchError("operation_forbidden", `${operationId} is a ${operation.risk} operation; this connection goes up to ${principal.riskCeiling}.`, 403);
+  }
+  const permissions = operation.rbac.type === "permission" ? [operation.rbac.permission]
+    : operation.rbac.type === "allOf" || operation.rbac.type === "anyOf" ? operation.rbac.permissions : [];
+  const missing = permissions.filter((permission) => !principal.permissions.has(permission));
+  const needed = (missing.length > 0 ? missing : permissions).slice(0, 4).join(operation.rbac.type === "anyOf" ? " or " : " and ");
+  return new AgentDispatchError("operation_forbidden", operation.grantScope || requiresOptInGrantScope(operation.rbac)
+    ? `${operationId} needs a Custom connection that was given ${needed}; no preset includes it.`
+    : `${operationId} needs ${needed || "a Super Admin's connection"}, which this connection was not given.`, 403);
 }
 
 /**

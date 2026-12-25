@@ -291,6 +291,7 @@ function stepRows(step: ConfirmStep, currencies: SummaryCurrencies): SummaryRow[
   const paths = [...byPath.keys()].sort((a, b) =>
     (order.get(a) ?? order.get(`${a}.*`) ?? Number.MAX_SAFE_INTEGER) - (order.get(b) ?? order.get(`${b}.*`) ?? Number.MAX_SAFE_INTEGER) || a.localeCompare(b));
   const words: SummaryRow[] = [];
+  const ownMedia = new Set(all.filter((leaf) => /(?:^|\.)media\.\*\.id$/.test(leaf.path)).map((leaf) => leaf.value));
   for (const path of paths) {
     const found = byPath.get(path)!;
     const key = keyOf(path);
@@ -303,6 +304,13 @@ function stepRows(step: ConfirmStep, currencies: SummaryCurrencies): SummaryRow[
     const entries = entriesOf(found);
     const role = isApprovalIdField(label) && !values.every((value) => isListed(path, value)) ? approvalIdRole(operation, label) : null;
     // An empty list of ids (`segmentIds: []`) names no record: it is a setting worded "none", never an empty target.
+    // An image the request itself attaches (`media[].id`, a new id) is a part of the change, not a stored record.
+    const ownImages = role?.role === "record" && role.kind === "media" && values.length > 0 && values.every((value) => ownMedia.has(value));
+    if (ownImages) {
+      const ids = values.map((value) => cleanSummaryText(String(value), 64));
+      rows.push(row("target", label, ids.join(", "), { values: ids, type: "id", record: "part", ...entries }));
+      continue;
+    }
     if (role && role.role !== "value" && values.length > 0 && values.every((value) => typeof value === "string" || typeof value === "number")) {
       const ids = values.map((value) => cleanSummaryText(String(value), 64));
       rows.push(row("target", label, ids.length > LIST_SHOWN ? `${countedNoun(key, ids.length)}: ${ids.join(", ")}` : ids.join(", "), { values: ids, type: "id", ...recordOf(role), ...entries }));

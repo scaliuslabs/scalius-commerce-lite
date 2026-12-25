@@ -53,6 +53,7 @@ import {
   type BulkPublishProductsInput,
   type BulkRunInput,
   type BulkSetPricesInput,
+  type BulkSetPricesRequest,
   type BulkSetProductStatusInput,
   type BulkSetStockInput,
   type BulkTagCustomersInput,
@@ -113,6 +114,25 @@ async function productConditions(db: Database, filter: BulkProductFilter): Promi
     salesChannelId: filter.salesChannel,
     leadWithMatches: await productListLeads(db, { search: filter.search }),
   }).conditions;
+}
+
+/** A price request with every SKU named by its id: a price list names the codes. Refuses a code no live SKU has, and a SKU named twice. */
+export async function resolvePriceRequest(db: Database, request: BulkSetPricesRequest): Promise<BulkSetPricesInput> {
+  const { variants, ...rest } = request;
+  if (!variants) return rest;
+  const identity = (sku: string) => sku.trim().toLowerCase();
+  const codes = variants.flatMap((variant) => variant.sku === undefined ? [] : [identity(variant.sku)]);
+  const found = codes.length === 0 ? [] : await db.select({ id: productVariants.id, sku: productVariants.sku })
+    .from(productVariants)
+    .where(and(inJson(sql`lower(trim(${productVariants.sku}))`, codes), isNull(productVariants.deletedAt)));
+  const byCode = new Map(found.map((row) => [identity(row.sku), row.id]));
+  const unknown = variants.flatMap((variant) => variant.sku !== undefined && !byCode.has(identity(variant.sku)) ? [variant.sku] : []);
+  if (unknown.length > 0) {
+    throw new ValidationError(`No SKU for sale has the code ${unknown.slice(0, 20).join(", ")}${unknown.length > 20 ? ` (and ${unknown.length - 20} more)` : ""}. Nothing was changed.`, { field: "variants" });
+  }
+  const named = variants.map(({ id, sku, ...own }) => ({ ...own, id: id ?? byCode.get(identity(sku!))! }));
+  if (new Set(named.map((variant) => variant.id)).size !== named.length) throw new ValidationError("Each SKU appears once.", { field: "variants" });
+  return { ...rest, variants: named };
 }
 
 type PriceRow = { id: string; productId: string; sku: string; priceMinor: number };
@@ -293,8 +313,10 @@ async function countSelection(db: Database, run: BulkRunInput): Promise<number> 
 
 type PricePlanItem = { row: PriceRow; afterMinor: number };
 
-function newPriceMinor(before: number, change: BulkSetPricesInput["change"], increment: number): number {
+function newPriceMinor(before: number, change: BulkSetPricesInput["change"], own: number | undefined, increment: number): number {
   switch (change.mode) {
+    case "each":
+      return own ?? Number.NaN;
     case "set":
       return change.amountMinor;
     case "percent": {
@@ -309,16 +331,16 @@ function newPriceMinor(before: number, change: BulkSetPricesInput["change"], inc
 }
 
 function planPrices(rows: readonly PriceRow[], input: BulkSetPricesInput, increment: number) {
-  const expected = new Map((input.variants ?? []).map((variant) => [variant.id, variant.expectedPriceMinor]));
+  const named = new Map((input.variants ?? []).map((variant) => [variant.id, variant]));
   const items: PricePlanItem[] = [];
   const plan: ChunkPlan = { ids: rows.map((row) => row.id), sample: [], failures: [], changed: 0, unchanged: 0 };
   for (const row of rows) {
-    const wanted = expected.get(row.id);
+    const wanted = named.get(row.id)?.expectedPriceMinor;
     if (wanted !== undefined && wanted !== row.priceMinor) {
       plan.failures.push({ id: row.id, code: "price_changed" });
       continue;
     }
-    const afterMinor = newPriceMinor(row.priceMinor, input.change, increment);
+    const afterMinor = newPriceMinor(row.priceMinor, input.change, named.get(row.id)?.amountMinor, increment);
     if (!Number.isSafeInteger(afterMinor) || afterMinor <= 0) {
       plan.failures.push({ id: row.id, code: "price_not_positive" });
       continue;

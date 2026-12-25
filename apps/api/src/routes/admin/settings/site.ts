@@ -700,7 +700,7 @@ app.openapi(createRoute({
   operationId: "dashboard.theme.page_draft_update",
   permission: PERMISSIONS.SETTINGS_THEME_EDIT,
   agent: { revision: "required", limits: { response: 4096 } },
-  when: "Use when changing the homepage sections (hero headline, banners, rows) or one landing page in the theme draft.",
+  when: "Use when changing the home page sections (hero headline, banners, rows) or one landing page in the theme draft.",
   request: {
     body: jsonBody(z.discriminatedUnion("page", [
       z.object({ ...draftRevisionFields, page: z.literal("home"), value: storefrontSectionListApiSchema }).strict(),

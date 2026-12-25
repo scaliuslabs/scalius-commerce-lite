@@ -955,7 +955,7 @@ app.openapi(createRoute({
   operationId: "dashboard.resources.products.list",
   // PIM sync creates and edits products as the editor does; stock stays with inventory.
   permission: PERMISSIONS.PRODUCTS_VIEW,
-  when: "Use when syncing products page by page by updatedAt, with SKU prices.",
+  when: "Use when listing products by status (draft, active), SKU, barcode, category or brand, or syncing them by updatedAt, with SKU prices.",
   method: "get",
   path: "/products",
   tags: ["App API - Products"],

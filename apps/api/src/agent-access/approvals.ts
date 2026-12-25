@@ -284,6 +284,8 @@ export async function requestAgentApproval(
     requestedAt: now,
   };
   const encryptedAction = await sealPayload(payload, env, approvalId);
+  // Asked only for what the owner can approve: the reasons their page would refuse it for are the agent's to fix.
+  const summary = await reviewableSummary(db, payload.rows);
   const request = {
     grantId: principal.grantId,
     credentialId: principal.credentialId,
@@ -327,7 +329,7 @@ export async function requestAgentApproval(
     approvalId,
     approvalUrl: approvalUrlFor(env, approvalId),
     expiresAt: request.expiresAt.toISOString(),
-    summary: await approvalSummary(db, payload.rows),
+    summary,
   };
 }
 
@@ -476,6 +478,27 @@ export async function approvalSummary(db: Database, rows: readonly SummaryRow[])
   return summaryText(kept, largestList(kept) > APPROVAL_MAX_RECORDS ? [] : await readTargets(db, kept));
 }
 
+/** The summary of a change about to be asked for, or the refusal of one the owner could never approve. */
+async function reviewableSummary(db: Database, rows: readonly SummaryRow[]): Promise<string> {
+  const targets = await readTargets(db, rows);
+  const reasons = [...incompleteSummaryReasons(rows), ...unnamedRecordReasons(rows, targets)];
+  if (reasons.length > 0) throw new AgentApprovalUnaskableError(reasons, unnamedIds(rows, targets));
+  return summaryText(rows, targets);
+}
+
+/** What a dry run says of the approval its change needs: the summary, and what would stop the request, if anything. */
+export async function approvalPreview(db: Database, rows: readonly SummaryRow[]): Promise<{ summary: string; blocked?: { code: string; message: string } }> {
+  const kept = storedRows(rows);
+  const largest = largestList(kept);
+  try {
+    if (largest > APPROVAL_MAX_RECORDS) throw new AgentApprovalTooLargeError(APPROVAL_MAX_RECORDS);
+    return { summary: await reviewableSummary(db, kept) };
+  } catch (error) {
+    if (!(error instanceof AgentDispatchError)) throw error;
+    return { summary: await approvalSummary(db, rows), blocked: { code: error.code, message: error.message } };
+  }
+}
+
 /** The records as shown, canonically: every field the page reads of each, in order. */
 async function recordsDigest(targets: readonly AgentApprovalTarget[]): Promise<string> {
   return sha256Hex(JSON.stringify(targets.map((target) => [
@@ -508,6 +531,15 @@ export function unnamedRecordReasons(rows: readonly SummaryRow[], targets: reado
     }
   }
   return [...reasons];
+}
+
+/** The inputs whose ids name no record of their kind: `variants.*.imageId pmed_x`, a few of them. */
+function unnamedIds(rows: readonly SummaryRow[], targets: readonly AgentApprovalTarget[]): string[] {
+  return rows.flatMap((row) => row.kind === "target" && row.record !== "part"
+    ? (row.values ?? [])
+      .filter((value) => unnamedRecordReasons([{ ...row, values: [value] }], targets).length > 0)
+      .map((value) => `${row.field} ${String(value)}`)
+    : []).slice(0, 5);
 }
 
 /**
@@ -733,6 +765,19 @@ export async function decideAgentApproval(
 export class AgentApprovalNotReviewableError extends AgentDispatchError {
   constructor(readonly reasons: readonly string[]) {
     super("approval_not_reviewable", "This change cannot be shown in full, so it cannot be approved. Decline it.", 409);
+  }
+}
+
+/** The same change, refused when the agent asks: it is told what to send instead, and the owner is not asked. */
+export class AgentApprovalUnaskableError extends AgentDispatchError {
+  constructor(readonly reasons: readonly string[], unnamed: readonly string[]) {
+    super(
+      "approval_not_reviewable",
+      unnamed.length > 0
+        ? `Nothing ran and nobody was asked: the owner must see each record by name, and these ids name none in this store: ${unnamed.join("; ")}. Read the current ids with the list or get operation, then send the change again.`
+        : `Nothing ran and nobody was asked: the owner could not read this change in full (${reasons.join(", ")}). Send it as the operation's own JSON body, with every amount as a number.`,
+      422,
+    );
   }
 }
 

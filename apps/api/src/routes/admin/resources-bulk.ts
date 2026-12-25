@@ -44,6 +44,7 @@ import {
   presentBulkRun,
   previewBulkRun,
   readBulkRun,
+  resolvePriceRequest,
   staffBulkRunCondition,
   type BulkRunRow,
 } from "../../bulk-runs/engine";
@@ -124,24 +125,26 @@ app.openapi(createRoute({
   // precondition is the revision it was read at (price, stockVersion,
   // aggregateRevision); tags and publications have none to compare.
   agent: { dryRun: "native", batch: "forbidden", limits: { request: 524_288 }, impact: "money", revision: "optional" },
-  when: "Use when changing many SKU prices at once: by ids or a filter (category, brand, collection), set, +/- percent or amount; dryRun previews.",
+  when: "Use when changing many SKU prices at once: a price list by SKU code, each its own price; or one price, +/- percent or amount for SKUs or a filter (category, search); dryRun previews.",
   method: "post",
   path: "/variants/bulk-set-prices",
   tags: ["Admin - Resources"],
   summary: "Change many SKU prices at once",
-  description: "Sets, raises or lowers the price of up to 5,000 SKUs, by id or by a product list filter, in integer minor units of the store currency (percent and amount changes round half up to the store's price increment). A SKU whose price would not stay above 0, or whose price changed since `expectedPriceMinor`, is left alone and listed in failures. Product revisions do not change. dryRun previews every SKU.",
+  description: "Sets, raises or lowers the price of up to 5,000 SKUs, by id, SKU code or product list filter, or gives each its own price from a list (change.mode each), in integer minor units of the store currency (percent and amount changes round half up to the store's price increment). A SKU whose price would not stay above 0, or whose price changed since `expectedPriceMinor`, is left alone and listed in failures. Product revisions do not change. dryRun previews every SKU.",
   request: { headers: idempotencyKeyHeaderSchema, body: jsonBody(bulkSetPricesSchema) },
   responses: runResponses,
 }), async (c) => {
   const input = c.req.valid("json");
   const { dryRun, continueRunId, ...rest } = input;
-  if (rest.change.mode === "set") {
-    const currency = await readStoreCurrency(c.get("db"));
-    if (rest.change.amountMinor % currency.priceIncrementMinor !== 0) {
-      throw new ValidationError(`Prices go in steps of ${currency.priceIncrementMinor} minor units.`, { field: "change.amountMinor" });
+  const { change } = rest;
+  if (change.mode === "set" || change.mode === "each") {
+    const { priceIncrementMinor } = await readStoreCurrency(c.get("db"));
+    const amounts = change.mode === "set" ? [change.amountMinor] : (rest.variants ?? []).map((variant) => variant.amountMinor!);
+    if (amounts.some((amount) => amount % priceIncrementMinor !== 0)) {
+      throw new ValidationError(`Prices go in steps of ${priceIncrementMinor} minor units.`, { field: change.mode === "set" ? "change.amountMinor" : "variants" });
     }
   }
-  return startRun(c, "dashboard.resources.variants.bulk_set_prices", { kind: "variants.set_prices", input: rest }, c.req.valid("header")["idempotency-key"], { dryRun, continueRunId }) as never;
+  return startRun(c, "dashboard.resources.variants.bulk_set_prices", { kind: "variants.set_prices", input: await resolvePriceRequest(c.get("db"), rest) }, c.req.valid("header")["idempotency-key"], { dryRun, continueRunId }) as never;
 });
 
 app.openapi(createRoute({
