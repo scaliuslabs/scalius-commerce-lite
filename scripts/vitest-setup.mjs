@@ -25,6 +25,15 @@ if (load > 1) {
   vi.setConfig({ testTimeout: Math.ceil(testTimeout * load), hookTimeout: Math.ceil(hookTimeout * load) });
 }
 
+// `vi.waitFor` gives up after one second of real time unless a call says otherwise, and on a busy machine a part
+// loaded on demand takes longer. A wait ends the moment its check holds, so only a real failure takes this long.
+const WAIT_LIMIT = 30_000;
+for (const name of ["waitFor", "waitUntil"]) {
+  const wait = vi[name];
+  if (wait.patient) continue;
+  vi[name] = Object.assign((check, options) => wait(check, { timeout: WAIT_LIMIT, ...(typeof options === "number" ? { timeout: options } : options) }), { patient: true });
+}
+
 // What this test file reads with fs, the packages it loads and what the processes it
 // spawns read join Vitest's per-file dependency record (scripts/test-read-recorder.mjs),
 // which `pnpm test:affected` selects by. Registered first, so it runs after every other
