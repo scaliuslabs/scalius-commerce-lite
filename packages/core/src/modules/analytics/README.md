@@ -48,7 +48,7 @@ An active script refuses placeholder values (`G-XXXX`, `GTM-XXXX`, `PIXEL_ID`, `
 
 `GET /api/v1/admin/settings/meta-conversions` adds a `pixelParity` diagnostic (a warning, never a block on save). It compares the saved CAPI Pixel ID with the numeric IDs in `fbq('init', '<id>')` of active snippets (statuses: `meta-pixel-parity.ts`). The parser ignores `window.fbq`, placeholder IDs, `fbq('track', ...)` and noscript images.
 
-The storefront's browser events (`POST /api/v1/meta/events`) and their fail-closed circuit are in `packages/core/src/integrations/meta/`.
+The storefront's browser events (posted to `/api/shop-events`, which checks the buyer's consent and calls `POST /api/v1/meta/events`) and their fail-closed circuit are in `packages/core/src/integrations/meta/`.
 
 ## Tracking consent and server events
 

@@ -46,6 +46,10 @@ interface Env {
   // (src/lib/public-worker-cache.ts). Without it pages render uncached.
   CF_VERSION_METADATA?: { id: string; tag: string; timestamp: string };
 
+  // The account-wide limiter the API counts on too, keyed by store
+  // (src/lib/miss-limit.ts). Without it no page render is refused.
+  RL_STANDARD?: import("./lib/miss-limit").RenderLimiter;
+
   // Real-user performance reports (src/pages/api/rum.ts): one Workers Analytics
   // Engine data point per sampled page view, numbers and three small words only.
   // Declared in wrangler.jsonc; absent in tests and local runs (reports are dropped).
