@@ -5176,6 +5176,7 @@ export declare const EVENT_REPRESENTATION_SCHEMAS: {
             original: "original";
             store_credit: "store_credit";
         }>;
+        priceReduction: z.ZodOptional<z.ZodBoolean>;
         lines: z.ZodArray<z.ZodObject<{
             orderItemId: z.ZodString;
             variantId: z.ZodNullable<z.ZodString>;

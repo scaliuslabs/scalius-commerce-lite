@@ -5712,6 +5712,7 @@ export type RefundResource = {
     currency: string;
     amountMinor: number;
     settlement: 'original' | 'store_credit';
+    priceReduction?: boolean;
     lines: Array<{
         orderItemId: string;
         variantId: string | null;
@@ -8382,6 +8383,13 @@ export type ThemeAppSurfaces = {
         sections: Array<{
             [key: string]: unknown;
         }>;
+        translations: Array<{
+            locale: string;
+            marketId: string | null;
+            fields: {
+                [key: string]: string;
+            };
+        }>;
     }>;
     components: Array<{
         key: string;
@@ -8826,11 +8834,16 @@ export type AdminOrderLine = {
     taxAmountMinor: number;
     refundedQuantity?: number;
     /**
-     * Returned units no refund names yet.
+     * Returned units whose money is owed.
      */
     returnOwedQuantity?: number;
     /**
-     * Units left to hand over: ordered, less handed over, less those a refund gave the money back for.
+     * Price reductions of loweredQuantity of its units.
+     */
+    loweredMinor?: number;
+    loweredQuantity?: number;
+    /**
+     * Units left to hand over: never one a refund took off the order.
      */
     fulfillableQuantity: number;
     extras?: OrderLineExtras;
@@ -19081,6 +19094,10 @@ export type GetApiV1CustomerAuthOrdersByIdResponses = {
                 propertiesPrice: number;
                 propertiesPriceMinor: number;
                 baseUnitPriceMinor: number | null;
+                /**
+                 * Units left to hand over: never one a refund took off the order.
+                 */
+                fulfillableQuantity: number;
                 extras?: OrderLineExtras;
                 bundle?: {
                     id: string;
@@ -28396,6 +28413,10 @@ export type GetApiV1OrdersReceiptByIdResponses = {
                     propertiesPrice: number;
                     propertiesPriceMinor: number;
                     baseUnitPriceMinor: number | null;
+                    /**
+                     * Units left to hand over: never one a refund took off the order.
+                     */
+                    fulfillableQuantity: number;
                     extras?: OrderLineExtras;
                     bundle: {
                         id: string;
@@ -35654,7 +35675,7 @@ export type PostApiV1AdminResourcesOrdersByIdRefundsData = {
          */
         amountMinor: number;
         /**
-         * Which order lines (and how many units of each) the refund is for; each at most its quantity less what earlier refunds named. They set no amount. They say what the refund's documents show, not what the order owes: money for units that have not come back settles no returned goods, any other refund does unless it is marked `goodwill`.
+         * Which order lines (and how many units of each) the refund is for; each at most its quantity less what earlier refunds took off the order. They set no amount. Units not sent yet stay in the store when the refund gives back what they cost the buyer; when it gives less it only lowers their price, and they are still sent. They say what the refund's documents show, not what the order owes: money for units that have not come back settles no returned goods, any other refund does unless it is marked `goodwill`.
          */
         lines?: Array<{
             orderItemId: string;
@@ -77469,7 +77490,7 @@ export type PostApiV1AdminOrdersByIdRefundData = {
          */
         requestKey?: string;
         /**
-         * Which order lines (and how many units of each) the refund is for; each at most its quantity less what earlier refunds named. They set no amount. They say what the refund's documents show, not what the order owes: money for units that have not come back settles no returned goods, any other refund does unless it is marked `goodwill`.
+         * Which order lines (and how many units of each) the refund is for; each at most its quantity less what earlier refunds took off the order. They set no amount. Units not sent yet stay in the store when the refund gives back what they cost the buyer; when it gives less it only lowers their price, and they are still sent. They say what the refund's documents show, not what the order owes: money for units that have not come back settles no returned goods, any other refund does unless it is marked `goodwill`.
          */
         lines?: Array<{
             orderItemId: string;
@@ -77556,6 +77577,10 @@ export type PostApiV1AdminOrdersByIdRefundResponses = {
              */
             processingAmountMinor?: number;
             isFullRefund: boolean;
+            /**
+             * What becomes of the named units not sent yet. kept_back: the refund gave back what they cost the buyer, so they stay in the store. still_sent: it gave less, so it only lowered their price.
+             */
+            unsentUnits?: 'still_sent' | 'kept_back';
             manualSettlementRecorded?: boolean;
             replayed?: boolean;
             settlement?: 'original' | 'store_credit';
@@ -82104,11 +82129,16 @@ export type GetApiV1AdminOrdersByIdItemsResponses = {
             taxAmountMinor: number;
             refundedQuantity?: number;
             /**
-             * Returned units no refund names yet.
+             * Returned units whose money is owed.
              */
             returnOwedQuantity?: number;
             /**
-             * Units left to hand over: ordered, less handed over, less those a refund gave the money back for.
+             * Price reductions of loweredQuantity of its units.
+             */
+            loweredMinor?: number;
+            loweredQuantity?: number;
+            /**
+             * Units left to hand over: never one a refund took off the order.
              */
             fulfillableQuantity: number;
             /**
@@ -94170,7 +94200,7 @@ export type GetApiV1AdminAgentAccessApprovalsResponses = {
                     before?: string;
                     values?: Array<string | number | boolean | null>;
                     type?: 'enum' | 'text' | 'number' | 'boolean' | 'id' | 'empty' | 'masked';
-                    code?: 'money_field' | 'step_reference' | 'body_not_shown' | 'refund_all' | 'refund_part' | 'whole_balance' | 'no_amount' | 'contact_opens';
+                    code?: 'money_field' | 'step_reference' | 'body_not_shown' | 'refund_all' | 'refund_part' | 'whole_balance' | 'no_amount' | 'contact_opens' | 'units_still_sent' | 'units_kept_back';
                     count?: number;
                     record?: 'product' | 'variant' | 'order' | 'order_item' | 'customer' | 'saved_payment_method' | 'discount' | 'category' | 'collection' | 'brand' | 'page' | 'menu' | 'staff' | 'role' | 'payment' | 'dispute' | 'delivery_zone' | 'shipping_method' | 'shipping_profile' | 'place' | 'market' | 'location' | 'sales_channel' | 'price_list' | 'segment' | 'tax_class' | 'tax_region' | 'tax_rate' | 'webhook' | 'gift_card' | 'warranty_policy' | 'app' | 'agent_connection' | 'supplier' | 'purchase_order' | 'transfer' | 'media' | 'analytics_tag' | 'checkout_language' | 'custom_field' | 'digital_asset' | 'delivery_provider' | 'attribute' | 'attribute_group' | 'media_folder' | 'url_redirect' | 'order_return' | 'shopping_session' | 'abandoned_checkout' | 'digital_access' | 'fraud_provider' | 'payout' | 'app_provider' | 'removed_app' | 'product_option' | 'product_option_value' | 'payment_method' | 'custom_object' | 'part';
                     entries?: Array<number>;
@@ -94253,7 +94283,7 @@ export type GetApiV1AdminAgentAccessApprovalsByApprovalIdResponses = {
                 before?: string;
                 values?: Array<string | number | boolean | null>;
                 type?: 'enum' | 'text' | 'number' | 'boolean' | 'id' | 'empty' | 'masked';
-                code?: 'money_field' | 'step_reference' | 'body_not_shown' | 'refund_all' | 'refund_part' | 'whole_balance' | 'no_amount' | 'contact_opens';
+                code?: 'money_field' | 'step_reference' | 'body_not_shown' | 'refund_all' | 'refund_part' | 'whole_balance' | 'no_amount' | 'contact_opens' | 'units_still_sent' | 'units_kept_back';
                 count?: number;
                 record?: 'product' | 'variant' | 'order' | 'order_item' | 'customer' | 'saved_payment_method' | 'discount' | 'category' | 'collection' | 'brand' | 'page' | 'menu' | 'staff' | 'role' | 'payment' | 'dispute' | 'delivery_zone' | 'shipping_method' | 'shipping_profile' | 'place' | 'market' | 'location' | 'sales_channel' | 'price_list' | 'segment' | 'tax_class' | 'tax_region' | 'tax_rate' | 'webhook' | 'gift_card' | 'warranty_policy' | 'app' | 'agent_connection' | 'supplier' | 'purchase_order' | 'transfer' | 'media' | 'analytics_tag' | 'checkout_language' | 'custom_field' | 'digital_asset' | 'delivery_provider' | 'attribute' | 'attribute_group' | 'media_folder' | 'url_redirect' | 'order_return' | 'shopping_session' | 'abandoned_checkout' | 'digital_access' | 'fraud_provider' | 'payout' | 'app_provider' | 'removed_app' | 'product_option' | 'product_option_value' | 'payment_method' | 'custom_object' | 'part';
                 entries?: Array<number>;
