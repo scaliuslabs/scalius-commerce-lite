@@ -2,7 +2,7 @@
 // Assembles the public checkout configuration from DB + gateway registry.
 
 import type { Database } from "@scalius/database/client";
-import { giftCards } from "@scalius/database/schema";
+import { giftCards, markets } from "@scalius/database/schema";
 import { sql, type SQL } from "drizzle-orm";
 import { deps } from "../../cache-deps";
 import {
@@ -94,7 +94,7 @@ export interface CheckoutConfig {
     market?: PresenceMarket;
     /**
      * Whether the store holds a live gift card (active, unexpired, with a
-     * balance, in a currency this page sells in). A store that lists no gateway
+     * balance, in the shop's or a market's currency). A store that lists no gateway
      * (every enabled method is the built-in cash or the invoice) offers a guest
      * cash alone or nothing: a live card is their other way to pay. Read only
      * there; false on any other store.
@@ -104,17 +104,20 @@ export interface CheckoutConfig {
 
 /**
  * Until when a live gift card exists (active, a balance above zero, not
- * expired, in one of `currencies`): null when none does, 0 when one never
+ * expired, in a currency of the store): null when none does, 0 when one never
  * expires, else the latest expiry among the live cards, the instant the answer
  * turns false with no write. Both probes walk only the live cards' partial
  * index (`gift_cards_live_idx`, 0228). The `gc` key follows a card's issue,
- * removal, status, expiry and balance reaching or leaving zero.
+ * removal, status, expiry and balance reaching or leaving zero, `mk:*` a
+ * market's currency. A card pays in any market's page (`giftCardUsability`);
+ * its rate's freshness is left to the step that accepts the code.
  */
-function giftCardsLiveUntilSql(nowSeconds: number, currencies: readonly string[]): SQL<number | null> {
-    const live = sql`${giftCards.status} = 'active' AND ${giftCards.balanceMinor} > 0
-        AND ${giftCards.currencyCode} IN (${sql.join(currencies.map((code) => sql`${code}`), sql`, `)})`;
-    return sql<number | null>`CASE WHEN EXISTS (SELECT 1 FROM ${giftCards} WHERE ${live} AND ${giftCards.expiresAt} IS NULL) THEN 0
-        ELSE (SELECT MAX(${giftCards.expiresAt}) FROM ${giftCards} WHERE ${live} AND ${giftCards.expiresAt} > ${nowSeconds}) END`;
+function giftCardsLiveUntilSql(nowSeconds: number, shopCurrencyCode: string): SQL<number | null> {
+    // From the store's few currencies to each one's live cards: the other way round SQLite reads every active card.
+    const live = sql`(SELECT ${shopCurrencyCode} AS code UNION SELECT card_market.currency_code FROM ${markets} AS card_market WHERE card_market.currency_code IS NOT NULL) AS store_currency
+        CROSS JOIN ${giftCards} WHERE ${giftCards.currencyCode} = store_currency.code AND ${giftCards.status} = 'active' AND ${giftCards.balanceMinor} > 0`;
+    return sql<number | null>`CASE WHEN EXISTS (SELECT 1 FROM ${live} AND ${giftCards.expiresAt} IS NULL) THEN 0
+        ELSE (SELECT MAX(${giftCards.expiresAt}) FROM ${live} AND ${giftCards.expiresAt} > ${nowSeconds}) END`;
 }
 
 function liveUntilOf(value: unknown): number | null {
@@ -219,10 +222,13 @@ export async function getCheckoutConfig(
         // option and destination in delivery preflight, for both quote and order.
         // The live gift cards ride its shipping statement: no D1 call of their own.
         getCheckoutReadinessAlongside(db, { encryptionKey, runtimeEnv, appProviders, requireDeliverySetup: false },
-            noGateway ? giftCardsLiveUntilSql(nowSeconds, [...new Set([localCurrencyCode, currency.currencyCode])]) : undefined),
+            noGateway ? giftCardsLiveUntilSql(nowSeconds, currency.currencyCode) : undefined),
     ]);
     const liveUntil = noGateway ? liveUntilOf(liveRead) : null;
-    if (noGateway) deps.giftCardsLive();
+    if (noGateway) {
+        deps.giftCardsLive();
+        deps.anyMarket();
+    }
     const giftCardsLive = liveUntil !== null;
     // The last live card's expiry passes with no write: the answer is never served at or after it.
     if (liveUntil !== null && liveUntil > 0) deps.validUntil(liveUntil * 1000);
