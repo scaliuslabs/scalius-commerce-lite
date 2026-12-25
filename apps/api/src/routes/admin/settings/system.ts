@@ -17,8 +17,9 @@ import {
     firstWhatsAppPlaceholderConfigError,
     getWhatsAppCloudApiSettings,
 } from "@scalius/core/integrations/whatsapp";
-import { checkResendKey, checkWhatsAppSender, requireAccepted } from "@scalius/core/integrations/service-check";
+import { acceptedOrKeptOff, checkResendKey, checkWhatsAppSender, keptOffMessage, requireAccepted } from "@scalius/core/integrations/service-check";
 import { getActivePaymentMethods } from "@scalius/core/modules/payments";
+import { serviceNotOnSchema } from "../../../schemas/service-not-on";
 import { requireChosenServiceAnswers } from "../../../plugins/provider-adoption";
 import { requestProviderRuntime } from "../../../plugins/providers/runtime";
 import { requestPaymentProviders } from "../../../plugins/providers/payment";
@@ -827,7 +828,7 @@ const saveEmailRoute = createRoute({
     tags: ["Admin - Settings"],
     summary: "Save email settings (system)",
     request: { body: jsonBody(saveEmailSchema) },
-    responses: { 200: jsonResponse("Email settings saved", savedRevisionResponse) },
+    responses: { 200: jsonResponse("Email settings saved", successEnvelope(z.object({ message: z.string(), revision: revisionSchema, notOn: serviceNotOnSchema }))) },
     errors: [409, 503],
 });
 
@@ -896,11 +897,17 @@ app.openapi(saveEmailRoute, async (c) => {
         }
 
         // The store's mail moves to other keys only once the service accepts them.
+        let notOn: string | undefined;
         const nextProvider = provider ?? currentEmailSettings.provider;
         const providerChanges = nextProvider !== currentEmailSettings.provider;
         if (nextProvider === "resend") {
             const nextKey = patch.resendApiKey ?? currentEmailSettings.resendApiKey;
-            if (nextKey && (providerChanges || nextKey !== currentEmailSettings.resendApiKey)) requireAccepted("Resend", await checkResendKey(nextKey));
+            if (nextKey && (providerChanges || nextKey !== currentEmailSettings.resendApiKey)
+                && !acceptedOrKeptOff("Resend", await checkResendKey(nextKey), currentEmailSettings.provider === "resend" && currentEmailSettings.hasResendApiKey)) {
+                // The key waits; the store's mail stays with the sender it has.
+                patch.provider = currentEmailSettings.provider === "resend" ? "cloudflare" : currentEmailSettings.provider;
+                notOn = "Resend";
+            }
         } else if (providerChanges && isQualifiedProviderId(nextProvider)) {
             await requireChosenServiceAnswers(db, requestProviderRuntime(c), credentialEncryptionKey, "email", nextProvider);
         }
@@ -916,7 +923,7 @@ app.openapi(saveEmailRoute, async (c) => {
             // configuration when customer sign-in is required.
 
         }
-        return ok(c, { message: "Email settings saved successfully", revision });
+        return ok(c, { message: notOn ? keptOffMessage(notOn) : "Email settings saved successfully", revision, ...(notOn ? { notOn } : {}) });
 });
 
 // ─────────────────────────────────────────

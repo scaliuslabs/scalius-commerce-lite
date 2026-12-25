@@ -6,6 +6,7 @@ import { toast } from "~/lib/toast";
 import { useSaveBar, type SaveBarEntry, type SaveProblem } from "~/components/admin/shared/SaveBar";
 import { readSettingsRevisionConflict } from "~/lib/admin-api-error";
 import { translate } from "~/i18n";
+import { savedNotOnText } from "~/i18n/api-refusals";
 import { saveBarMessages } from "~/i18n/save-bar";
 import type { MergeOptions } from "~/lib/three-way-merge";
 import { freshDraft, mergeUneditedFields, rebaseSettingsDraft, type SettingsDraft } from "~/lib/draft-rebase";
@@ -55,7 +56,7 @@ function readRevision(data: unknown): SettingsRevision | undefined {
 
 /** The revision travels beside the values, never inside them. */
 function withoutRevision<T extends object>(data: T): T {
-  const { revision: _revision, ...fields } = data as T & { revision?: unknown };
+  const { revision: _revision, notOn: _notOn, ...fields } = data as T & { revision?: unknown; notOn?: unknown };
   return fields as T;
 }
 
@@ -249,7 +250,9 @@ export function useSettingsForm<
       }
       await Promise.all(invalidations);
       // A page save bar reports one success for all of its cards.
-      if (!inSaveBarRef.current) toast.success(successMessage);
+      const notOn = savedNotOnText(result);
+      if (notOn) toast.warning(notOn, { duration: 10_000 });
+      else if (!inSaveBarRef.current) toast.success(successMessage);
     },
     onError: (error) => {
       // In a save scope the page banner lists the problem instead.

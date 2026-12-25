@@ -240,7 +240,7 @@ function GatewayFields({
         expectedRevision,
       };
       const result = await apiData(postApiV1AdminSettingsStripe({ body }));
-      if (turnOn) onTurnedOn?.();
+      if (turnOn && !result.notOn) onTurnedOn?.();
       return result;
     },
     invalidateQueryKeys: [paymentMethodsQuery.queryKey, checkoutFlowQuery.queryKey, queryKeys.settings.checkoutReadiness()],

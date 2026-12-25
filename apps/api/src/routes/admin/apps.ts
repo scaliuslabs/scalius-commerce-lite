@@ -78,6 +78,7 @@ import {
 } from "@scalius/shared/plugins";
 import { PROVIDER_KINDS, qualifiedProviderId } from "@scalius/shared/plugins/providers/kinds";
 import { STOREFRONT_INCIDENT_REASONS } from "@scalius/shared/plugins/storefront-incidents";
+import { serviceNotOnSchema } from "../../schemas/service-not-on";
 import { appSettingField, appSettingFieldSchema, appSettingValueSchema, providerConnectionSchema } from "../../schemas/app-settings";
 import { ConflictError, ForbiddenError } from "../../utils/api-error";
 import { ok } from "../../utils/api-response";
@@ -1415,7 +1416,7 @@ const settingsRoute = createRoute({
       translations: z.record(z.string(), z.record(z.string(), z.string().nullable())).optional().openapi({ description: "Translatable settings in the store's other languages (code → key → text; empty or null: that language falls back)." }),
     })),
   },
-  responses: { 200: jsonResponse("Saved", successEnvelope(z.object({ app: appDetailSchema }))) },
+  responses: { 200: jsonResponse("Saved", successEnvelope(z.object({ app: appDetailSchema, notOn: serviceNotOnSchema }))) },
   onlyErrors: [400, 401, 403, 404, 409, 503],
 });
 
@@ -1424,17 +1425,18 @@ app.openapi(settingsRoute, async (c) => {
   const body = c.req.valid("json");
   const context = lifecycleContext(c);
   // The services buyers already meet keep working: new keys are tried before they replace the old ones.
-  let tried: Awaited<ReturnType<typeof tryServicesInUse>> = [];
+  let services: Awaited<ReturnType<typeof tryServicesInUse>> = { tried: [], notOn: null };
   const installation = await writePluginSettings(c.get("db"), id, body.values, {
     expectedRevision: body.expectedRevision,
-    check: async (candidate, current) => { tried = await tryServicesInUse({ ...context, language: staffLanguage(c.req.raw) }, candidate, current); },
+    check: async (candidate, current) => { services = await tryServicesInUse({ ...context, language: staffLanguage(c.req.raw) }, candidate, current); },
     ...(body.translations !== undefined ? { translations: body.translations } : {}),
     credentialEncryptionKey: getCredentialEncryptionKey(c.env as unknown as Record<string, unknown>),
   });
-  for (const { declaration, result } of tried) await recordProviderConnectionTest(c.get("db"), installation, declaration, result);
+  for (const { declaration, result } of services.tried) await recordProviderConnectionTest(c.get("db"), installation, declaration, result);
   // Saving keys can make a waiting SMS provider ready; features adopt in the lifecycle.
-  await putServicesToUse(context, installation);
-  return ok(c, { app: await detail(c, installation) });
+  // One that just gave no answer is not asked again in the same breath.
+  if (!services.notOn) await putServicesToUse(context, installation);
+  return ok(c, { app: await detail(c, installation), ...(services.notOn ? { notOn: services.notOn } : {}) });
 });
 
 // ── Uninstall ──

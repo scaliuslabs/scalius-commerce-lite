@@ -64514,6 +64514,10 @@ export type GetApiV1AdminReportsByReportIdResponses = {
                 [key: string]: number | string | null;
             };
             notes: Array<string>;
+            /**
+             * Orders of the range placed in another shop currency: in no row and no total.
+             */
+            otherCurrencyOrders: number;
         };
     };
 };
@@ -69048,6 +69052,10 @@ export type PostApiV1AdminSettingsStripeResponses = {
         data: {
             message: string;
             revision: number;
+            /**
+             * The service that did not answer when its new keys were tried: they are saved, and it stays off until it is turned on again.
+             */
+            notOn?: string;
         };
     };
 };
@@ -69837,6 +69845,10 @@ export type PostApiV1AdminSettingsEmailResponses = {
         data: {
             message: string;
             revision: number;
+            /**
+             * The service that did not answer when its new keys were tried: they are saved, and it stays off until it is turned on again.
+             */
+            notOn?: string;
         };
     };
 };
@@ -73516,6 +73528,10 @@ export type PostApiV1AdminSettingsMetaConversionsResponses = {
             testEventCode: string | null;
             isEnabled: boolean;
             logRetentionDays: number;
+            /**
+             * The service that did not answer when its new keys were tried: they are saved, and it stays off until it is turned on again.
+             */
+            notOn?: string;
             revision: number;
         };
     };
@@ -73530,6 +73546,10 @@ export type PostApiV1AdminSettingsMetaConversionsResponses = {
             testEventCode: string | null;
             isEnabled: boolean;
             logRetentionDays: number;
+            /**
+             * The service that did not answer when its new keys were tried: they are saved, and it stays off until it is turned on again.
+             */
+            notOn?: string;
             revision: number;
         };
     };
@@ -73918,6 +73938,10 @@ export type PostApiV1AdminSettingsTrackingResponses = {
                 testEventCode: string | null;
                 revision: number;
             };
+            /**
+             * The service that did not answer when its new keys were tried: they are saved, and it stays off until it is turned on again.
+             */
+            notOn?: string;
         };
     };
 };
@@ -97403,6 +97427,10 @@ export type PutApiV1AdminAppsByIdSettingsResponses = {
         success: true;
         data: {
             app: AppDetail;
+            /**
+             * The service that did not answer when its new keys were tried: they are saved, and it stays off until it is turned on again.
+             */
+            notOn?: string;
         };
     };
 };
