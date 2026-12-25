@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from "react";
+import { lazy, Suspense, useMemo, useRef, useState } from "react";
 import { IdText } from "~/components/admin/data-table/cells";
 import { createFileRoute } from "@tanstack/react-router";
 import { ListTree } from "lucide-react";
@@ -21,15 +21,16 @@ import type { ColumnDef } from "~/components/admin/data-table/table-config";
 import { ResourceListPage } from "~/components/admin/resource/ResourceListPage";
 import { Badge } from "~/components/ui/badge";
 import { sortHeader } from "~/components/admin/resource/columns";
-import { AttributeDialog } from "~/components/admin/attributes-manager/components/AttributeDialog";
 import { AttributeValueEditor } from "~/components/admin/attributes-manager/components/AttributeValueEditor";
 import { AttributeValuesViewer } from "~/components/admin/attributes-manager/components/AttributeValuesViewer";
-import { AttributeGroupsDialog } from "~/components/admin/attributes-manager/components/AttributeGroupsDialog";
 import { attributeTypeMessages } from "~/i18n/attribute-types";
 import { formatNumber, useMessages } from "~/i18n";
 import { catalogMessages } from "~/i18n/catalog";
 import { dataTableMessages } from "~/i18n/data-table";
 import { pageHead } from "~/i18n/page-titles";
+
+const AttributeDialog = lazy(() => import("~/components/admin/attributes-manager/components/AttributeDialog").then((module) => ({ default: module.AttributeDialog })));
+const AttributeGroupsDialog = lazy(() => import("~/components/admin/attributes-manager/components/AttributeGroupsDialog").then((module) => ({ default: module.AttributeGroupsDialog })));
 
 const validateAttributeSearch = createListSearchValidator(
   ["name", "slug", "filterable", "updatedAt"] as const,
@@ -64,7 +65,8 @@ function AttributesPage() {
   const t = useMessages(catalogMessages);
   const tableCopy = useMessages(dataTableMessages);
   const a = useMessages(attributeTypeMessages);
-  const [groupsOpen, setGroupsOpen] = useState(false);
+  /** Null until the groups are first opened: their dialog loads then, and stays to animate closed. */
+  const [groupsOpen, setGroupsOpen] = useState<boolean | null>(null);
   const { attributes: can } = useCatalogActionPermissions();
   const [editing, setEditingState] = useState<AttributeDto | "new" | null>(null);
   // The dialog stays mounted so it can animate closed; each opening gets a
@@ -178,13 +180,17 @@ function AttributesPage() {
           },
         }}
       />
-      <AttributeGroupsDialog open={groupsOpen} onClose={() => setGroupsOpen(false)} canEdit={can.canEdit} />
-      <AttributeDialog
-        key={dialog.key}
-        open={editing !== null}
-        attribute={dialog.target === "new" ? undefined : dialog.target}
-        onClose={() => setEditing(null)}
-      />
+      <Suspense fallback={null}>
+        {groupsOpen !== null ? <AttributeGroupsDialog open={groupsOpen} onClose={() => setGroupsOpen(false)} canEdit={can.canEdit} /> : null}
+        {dialog.key > 0 ? (
+          <AttributeDialog
+            key={dialog.key}
+            open={editing !== null}
+            attribute={dialog.target === "new" ? undefined : dialog.target}
+            onClose={() => setEditing(null)}
+          />
+        ) : null}
+      </Suspense>
       {can.canEdit ? (
         <AttributeValueEditor
           key={values?.id ?? "closed"}
