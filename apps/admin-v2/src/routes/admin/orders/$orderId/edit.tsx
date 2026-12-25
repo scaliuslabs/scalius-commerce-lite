@@ -2,7 +2,6 @@ import { useMemo } from "react";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { formatOrderNumber } from "~/lib/order-number";
 import { OrderForm } from "~/components/admin/OrderForm";
-import { orderCurrencyCode } from "~/lib/typed-money";
 import { PageHeader } from "~/components/admin/resource/PageHeader";
 import { Button } from "~/components/ui/button";
 import {
@@ -36,7 +35,7 @@ export const Route = createFileRoute("/admin/orders/$orderId/edit")({
       savedShippingMethod,
       cashToCollect: order.balanceDue,
       // The order's own currency (a market's, for a market order): the form types, shows and sends its amounts in it.
-      currencyCode: orderCurrencyCode(order),
+      currencyCode: order.currencyCode,
     };
   },
   head: ({ loaderData, params }) => pageHead("editOrder", {

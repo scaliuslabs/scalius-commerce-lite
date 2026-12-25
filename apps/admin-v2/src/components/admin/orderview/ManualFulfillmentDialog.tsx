@@ -6,7 +6,7 @@ import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetT
 import { Input } from "~/components/ui/input";
 import { NumberInput } from "~/components/ui/number-input";
 import { MoneyInput } from "~/components/admin/shared/MoneyInput";
-import { orderCurrencyCode, typedMinor } from "~/lib/typed-money";
+import { typedMinor } from "~/lib/typed-money";
 import { Textarea } from "~/components/ui/textarea";
 import { useOrderActionPermissions } from "~/hooks/use-order-action-permissions";
 import { useMessages } from "~/i18n";
@@ -64,7 +64,7 @@ export function ManualFulfillmentDialog({ order, kind = "ship", open, onOpenChan
   const mutation = useCreateFulfillment();
   const saved = resolveSavedOrderMoneySummary(order);
   const cashDue = kind === "ship" || !canRecordCash ? null : counterCashDue(order);
-  const currencyCode = orderCurrencyCode(order);
+  const currencyCode = order.currencyCode;
   const money = (amount: number) => (saved ? formatSavedMajorAmount(amount, saved) : formatCurrencyAmount(amount, order.currencyCode));
 
   useEffect(() => {
@@ -224,7 +224,7 @@ export function ManualFulfillmentDialog({ order, kind = "ship", open, onOpenChan
                 </Field>
                 <Field id="fulfill-amount" label={t("fulfill.amount")}>
                   <MoneyInput
-                    currencyCode={order.currencyCode ?? ""}
+                    currencyCode={order.currencyCode}
                     // What the rider collects: cash, on the cash-on-delivery increment.
                     cashOnDelivery
                     id="fulfill-amount"
