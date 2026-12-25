@@ -67,7 +67,7 @@ Resource: `order`.
 
 ## order.updated
 
-Sent when something you can see on a placed order changes: a status, an amount, the payment method, the contact, an address, the delivery method, the note, the invoice number, archiving; also when a line is exchanged at the same total. Sent beside `order.paid` and `order.cancelled`. Tags, holds and custom fields send nothing. It can also follow `order.expired`, for an order you never heard of: that checkout goes to the bin, or its money comes late.
+Sent when something you can see on a placed order changes: a status, an amount, the payment method, the contact, an address, the delivery method, the note, the invoice number, archiving; also when a line is exchanged at the same total. Sent beside `order.paid` and `order.cancelled`. Tags, holds and custom fields send nothing. An order that ended unpaid can still send it when money comes late.
 
 Resource: `order`.
 
@@ -116,7 +116,7 @@ Resource: `order`.
 
 ## order.refunded
 
-Sent for each payment whose money went back, so a refund over two payments sends two. Also for refunds made at the provider, outside the store.
+Sent for each payment whose money went back, so a refund over two payments sends two. Also for refunds made at the provider, outside the store, and for late money of an order that ended unpaid.
 
 Resource: `order`.
 
