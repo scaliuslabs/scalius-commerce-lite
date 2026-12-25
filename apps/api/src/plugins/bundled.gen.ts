@@ -12,7 +12,7 @@ export const BUNDLED_PLUGINS: Readonly<Record<string, BundledPluginEntry>> = {
   },
   "scalius.noor": {
     version: "2.0.6",
-    sha256: "089b0029919555b53cbb9d39c68a515c3a07d6ae39ca10fe3478e4e8321e0b06",
+    sha256: "da93884550ccd67e9627750e63296cdb68a1e381d7c572afbf434487b010bbb0",
     load: () => import("../../../../plugins/noor/src/index"),
   },
 };
