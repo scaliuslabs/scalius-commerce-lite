@@ -36,7 +36,6 @@ import {
   signWebhookPayload,
   topicMatchesAnyFilter,
   type EventRepresentation,
-  type EventTopicFilter,
 } from "@scalius/shared/events";
 import type { ProtectedCustomerData } from "@scalius/shared/plugins/protected-data";
 import { pluginScopePermissions } from "@scalius/shared/plugins/scopes";
