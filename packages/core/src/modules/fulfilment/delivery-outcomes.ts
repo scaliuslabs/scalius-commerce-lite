@@ -38,6 +38,7 @@ import {
   turnOffPayLinksStatements,
   validateTransition,
   shipmentClaimShipmentStatusSql,
+  unitsLeftSql,
 } from "../order-kernel";
 import { sql, eq, and, inArray, isNull, notInArray } from "drizzle-orm";
 import { AppError, NotFoundError, ValidationError, ConflictError } from "@scalius/core/errors";
@@ -484,13 +485,16 @@ export async function markOrderDelivered(
         return { message: "Already delivered", availabilityTransitionVariantIds: [] };
     }
     const left = await db.select({
-        unsent: sql<number>`coalesce(sum(${orderItems.quantity} - ${orderItems.fulfilledQuantity}), 0)`,
+        unsent: sql<number>`coalesce(sum(${unitsLeftSql()}), 0)`,
+        sent: sql<number>`coalesce(sum(${orderItems.fulfilledQuantity}), 0)`,
     }).from(orderItems).where(and(
         eq(orderItems.orderId, orderId),
         eq(orderItems.fulfillmentType, "ship"),
     )).get();
     const unsent = Number(left?.unsent ?? 0);
-    if (order.status !== OrderStatus.SHIPPED || unsent > 0) {
+    // A confirmed order whose last unsent units were refunded has nothing more to send either.
+    const out = order.status === OrderStatus.SHIPPED || (order.status === OrderStatus.CONFIRMED && Number(left?.sent ?? 0) > 0);
+    if (!out || unsent > 0) {
         throw new ValidationError(unsent === 1
             ? "1 item hasn't been sent yet. Send it first."
             : unsent > 1

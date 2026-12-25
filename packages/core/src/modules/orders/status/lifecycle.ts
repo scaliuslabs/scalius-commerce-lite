@@ -41,6 +41,7 @@ import {
   nothingHandedOverCondition,
   validateTransition,
   shipmentClaimShipmentStatusSql,
+  unitsLeftSql,
 } from "../../order-kernel";
 import { sql, eq, and, inArray, ne, type SQL } from "drizzle-orm";
 import { shipmentMove } from "../../delivery";
@@ -756,7 +757,7 @@ async function assertNothingHandedOver(db: Database, orderId: string): Promise<v
 }
 
 /**
- * A line is handed over once the ledger covers its quantity. `ship` and
+ * A line is handed over once none of its units is left to (`unitsLeftSql`). `ship` and
  * `pickup` lines always gate delivered;
  * `service` lines gate it when nothing ships (a courier's delivered is not
  * held back by an installation still to do); digital and gift-card lines
@@ -769,11 +770,10 @@ export async function assertOrderLinesHandedOver(
 ): Promise<void> {
     const gatingTypes = requiresShipping ? ["ship", "pickup"] : ["ship", "pickup", "service"];
     const row = await db.select({
-        missing: sql<number>`coalesce(sum(${orderItems.quantity} - ${orderItems.fulfilledQuantity}), 0)`,
+        missing: sql<number>`coalesce(sum(${unitsLeftSql()}), 0)`,
     }).from(orderItems).where(and(
         eq(orderItems.orderId, orderId),
         inArray(orderItems.fulfillmentType, gatingTypes as ["ship", "pickup", "service"]),
-        sql`${orderItems.fulfilledQuantity} < ${orderItems.quantity}`,
     )).get();
     const missing = Number(row?.missing ?? 0);
     if (missing > 0) {

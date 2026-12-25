@@ -27,6 +27,7 @@ import {
   orderPaymentPlanStatusSql,
   SHIPMENT_CLAIM_CONFLICT_MESSAGE,
   SHIPMENT_CLAIM_LEASE_SECONDS,
+  unitsLeftSql,
   validateTransition,
 } from "../order-kernel";
 import { sql, eq, and } from "drizzle-orm";
@@ -73,10 +74,10 @@ const BOOKING_NOT_FINISHED = "booking_not_finished";
  */
 function shipUnitsLeftCondition(orderId: string) {
     return sql`EXISTS (SELECT 1 FROM ${orderItems} WHERE ${orderItems.orderId} = ${orderId}
-        AND ${orderItems.fulfillmentType} = 'ship' AND ${orderItems.quantity} > ${orderItems.fulfilledQuantity})`;
+        AND ${orderItems.fulfillmentType} = 'ship' AND ${unitsLeftSql()} > 0)`;
 }
 
-const NOTHING_TO_SHIP_MESSAGE = "Nothing on this order ships: a pickup, a service or a digital item needs no courier.";
+const NOTHING_TO_SHIP_MESSAGE = "Nothing on this order is left to ship: it was sent or refunded, or needs no courier (a pickup, a service, a digital item).";
 
 const SENDS_UNPAID_MESSAGE = "This order isn't paid, and the courier can't collect the money: it isn't a cash on delivery order. Get it paid first, or open the order to send it anyway.";
 
