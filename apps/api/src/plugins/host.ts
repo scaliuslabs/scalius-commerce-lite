@@ -14,6 +14,7 @@ import { getDb } from "@scalius/database/client";
 import {
   effectivePluginPermissions,
   hasRecentPluginLogLine,
+  PLUGIN_STAFF_NOTICE_PREFIX,
   markPluginFailed,
   maskPluginLogText,
   pendingPluginMigrations,
@@ -687,7 +688,7 @@ export class PluginHost {
     writePluginNotices({
       db: this.db,
       pluginId: installation.pluginId,
-      lines: [{ level: "warn", source: "host", message: `Staff told: ${notice.title} (${point}).` }],
+      lines: [{ level: "warn", source: "host", message: `${PLUGIN_STAFF_NOTICE_PREFIX}${notice.title} (${point}).` }],
       waitUntil: (work) => this.ctx.waitUntil(work),
       write: async (fresh) => {
         await this.writeLogs(installation, fresh, []);

@@ -365,6 +365,8 @@ const appDetailSchema = appSummarySchema.extend({
     open: z.boolean().openapi({ description: "Checkout is not calling the function now: it applies its failure policy (refuses checkout when the function is approved as blocking, else goes on without it)." }),
     openUntil: z.string().nullable().openapi({ description: "When checkout tries the function again (ISO 8601); null when closed." }),
     blocking: z.boolean().openapi({ description: "Approved as blocking: while open, checkout refuses orders." }),
+    failure: z.enum(FUNCTION_FAILURES).nullable().openapi({ description: "How it fails: `invalid_answer` when the store cannot use its answers (the app needs an update; checkout goes on without them, or refuses when it is blocking), any other only for a blocking function. Null otherwise." }),
+    since: z.string().nullable().openapi({ description: "With `failure`: since when (ISO 8601)." }),
   })).openapi({ description: "Checkout functions that failed recently (circuit breaker); empty when every function answers." }),
   refusing: z.object({
     refusals: z.number().int().openapi({ description: "Buyers' checkouts the app refused with none accepted between, counted at most once every five minutes." }),
@@ -689,6 +691,8 @@ async function detail(c: Context<{ Bindings: Env }>, installation: PluginInstall
       openUntil: circuit.openUntil === null ? null : new Date(circuit.openUntil * 1000).toISOString(),
       blocking: manifest.functions.some((fn) => fn.point === circuit.point && fn.onError === "block")
         && Boolean(installation.grant?.blockingFunctions.some((point) => point === circuit.point)),
+      failure: circuit.failure,
+      since: circuit.since === null ? null : new Date(circuit.since * 1000).toISOString(),
     })),
     refusing: refusing[0]
       ? {
