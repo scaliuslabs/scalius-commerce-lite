@@ -1,7 +1,7 @@
 import type { Database } from "@scalius/database/client";
 import { ValidationError } from "@scalius/core/errors";
 import { withGiftCardRecipientFields } from "@scalius/shared/gift-card-recipient";
-import { BACKUP_MARKET_ID, DEFAULT_SHIPPING_PROFILE_ID, products, productVariants } from "@scalius/database/schema";
+import { BACKUP_MARKET_ID, DEFAULT_SHIPPING_PROFILE_ID, orders, products, productVariants } from "@scalius/database/schema";
 import { DEFAULT_CURRENCY, getDecimalPlaces, normalizeSupportedCurrencyCode } from "@scalius/shared/currency";
 import { resolvePriceIncrementMinor } from "@scalius/shared/currency-policy";
 import { discountedPriceMinor, fromMinor, toMinor } from "@scalius/shared/money";
@@ -52,6 +52,8 @@ import {
 import { hasFulfiller } from "../fulfilment";
 import { giftCardLineRecipientIssue } from "../gift-cards";
 import { licenceKeyStockSql } from "../inventory";
+import { orderShippingCountry } from "../orders";
+import { readStoreOriginCountry } from "../tax";
 import { appFlagsSql } from "../../utils/app-flags";
 import { shippingWeightGrams, type ShippingLine } from "../delivery/browser";
 import { bundleGroupPricing } from "@scalius/shared/product-bundles";
@@ -1863,6 +1865,13 @@ export function paymentCountryOf(
     if (summary.deliveryMethodKind === "delivery") return normalizeMarketCountry(deliveryCountryCode);
     if (summary.requiresDeliveryMethod && summary.deliveryMethodKind === null) return null;
     return normalizeMarketCountry(storeCountryCode) ?? UNKNOWN_STORE_COUNTRY;
+}
+
+/** `paymentCountryOf` of a placed order: its shipping country, else the store's own. */
+export async function readOrderPaymentCountry(db: Database, orderId: string): Promise<string> {
+    const row = await db.select({ shippingAddress: orders.shippingAddress, shippingCountryCode: orders.shippingCountryCode })
+        .from(orders).where(eq(orders.id, orderId)).get();
+    return (row ? orderShippingCountry(row) : null) ?? await readStoreOriginCountry(db) ?? UNKNOWN_STORE_COUNTRY;
 }
 
 /** Whether `paymentCountryOf` needs the store's country: a pickup, or a cart that ships nothing. */

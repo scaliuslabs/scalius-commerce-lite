@@ -38,7 +38,7 @@ import {
     assertStorefrontCheckoutPolicy,
     loadStorefrontCheckoutReads,
     offeredDeferredMethods,
-    checkoutFlowInCurrency,
+    orderPaymentFlow,
     methodRefusal,
     PAYMENT_METHOD_UNAVAILABLE_REASON,
     payableMethods,
@@ -650,10 +650,11 @@ export async function submitContextCheckout(
     const apps = checkoutReads.apps;
     diagnostics?.mark("authority");
 
-    // The order's currency: its market's (MARKETS-DESIGN step 6), which decides whether it takes the advance.
+    // The order's currency: its market's (MARKETS-DESIGN step 6). With the country it is handed over in, it decides whether the order takes the advance.
     // (A cart validated before step 6 carries no money: the authority's shop currency.)
     const orderCurrencyCode = cartValidation.money?.currencyCode ?? currency.currencyCode;
-    const flow = checkoutFlowInCurrency(checkoutAuthority.checkoutSettings, orderCurrencyCode, currency.currencyCode);
+    const paymentCountryCode = paymentCountryOf(deliveryPreflight.fulfilment, deliveryPreflight.address?.countryCode, checkoutAuthority.taxAuthority.originCountry);
+    const flow = orderPaymentFlow(checkoutAuthority.checkoutSettings, { currencyCode: orderCurrencyCode, shopCurrencyCode: currency.currencyCode, paymentCountryCode });
     const paymentAuthority = { allowedCountries: checkoutAuthority.allowedCountries, activePaymentMethods: checkoutAuthority.activePaymentMethods };
     const {
       customerIdentity: checkoutCustomerIdentity,
@@ -684,7 +685,7 @@ export async function submitContextCheckout(
       flow,
       currencyCode: orderCurrencyCode,
       cashFits: deliveryPreflight.fulfilment.allowsCashOnDelivery,
-      paymentCountryCode: paymentCountryOf(deliveryPreflight.fulfilment, deliveryPreflight.address?.countryCode, checkoutAuthority.taxAuthority.originCountry),
+      paymentCountryCode,
       handedOverAtStore: paymentCountryIsStore(deliveryPreflight.fulfilment),
       deferredOffered: deferredTerms ? offeredDeferredMethods(deferredTerms.eligibility) : undefined,
       due: null,

@@ -204,6 +204,8 @@ export type CartValidationOptions = {
   shippingMethodId?: string | null;
   shippingRateToken?: string | null;
   cod?: boolean;
+  /** The billing country of a cart that ships nothing: its market prices it. */
+  billingCountryCode?: string | null;
   /** The page's subfolder presence (`en-in`): before an address, its market prices the cart. */
   presence?: string | null;
   /** The buyer's applied codes: sent (even empty), the check answers the cart's discounts. */

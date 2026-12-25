@@ -9,7 +9,7 @@ import {
 } from "@scalius/database/schema";
 import { GIFT_CARD_PAYMENT_METHOD } from "@scalius/core/modules/gift-cards";
 import { checkoutDocument } from "@scalius/core/modules/settings";
-import { checkoutFlowInCurrency, orderDue } from "@scalius/core/modules/checkout";
+import { orderDue, orderPaymentFlow, readOrderPaymentCountry } from "@scalius/core/modules/checkout";
 import { getUnpayableOrderReason, type PayableOrderState } from "@scalius/core/modules/payments";
 import {
     resolveOrderCurrencySnapshot,
@@ -174,7 +174,11 @@ export async function resolvePaymentSessionPolicy(
       }
       // The quote's and the order's own rule: what they said is due now is what the payment asks.
       const due = orderDue({
-        flow: checkoutFlowInCurrency(settings, currency.code, currentCode),
+        flow: orderPaymentFlow(settings, {
+          currencyCode: currency.code,
+          shopCurrencyCode: currentCode,
+          paymentCountryCode: await readOrderPaymentCountry(db, order.id),
+        }),
         currencyCode: currency.code,
         totalMinor: orderTotalMinor,
         cashFits: true,
