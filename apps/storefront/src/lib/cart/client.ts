@@ -20,7 +20,7 @@ import {
   addDiscountCode,
   removeCartItemByKey,
   removeDiscountCode,
-  restoreCart,
+  undoCartChange,
   clearCart,
   updateCartItemByKey,
   getEffectiveCartShippingFee,
@@ -2149,7 +2149,8 @@ async function handleApplyDiscount() {
 // --- Undo for removals ---
 
 /** "Item removed · Undo" for 10 seconds, instead of a silent removal. */
-function offerUndo(message: string, snapshot: ReturnType<typeof cartStore.get>): void {
+function offerUndo(message: string, before: ReturnType<typeof cartStore.get>): void {
+  const after = cartStore.get();
   const status = document.getElementById("cartUndo");
   if (!status) return;
   if (undoTimer !== null) clearTimeout(undoTimer);
@@ -2159,7 +2160,7 @@ function offerUndo(message: string, snapshot: ReturnType<typeof cartStore.get>):
   undo.className = "font-medium text-foreground underline underline-offset-2";
   undo.textContent = activeCheckoutCopy().undoText;
   undo.addEventListener("click", () => {
-    restoreCart(snapshot);
+    undoCartChange(before, after);
     hideUndo();
   });
   status.append(undo);

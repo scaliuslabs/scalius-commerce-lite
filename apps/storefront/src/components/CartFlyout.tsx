@@ -7,7 +7,7 @@ import {
   removeCartItemByKey,
   addToCart,
   cartLineKeyFor,
-  restoreCart,
+  undoCartChange,
   cartLinePropertyInputs,
   adoptCheckedLinePrices,
   repriceCartForCurrency,
@@ -436,18 +436,18 @@ export default function CartFlyout({ onReady }: Props) {
   const moneyPlaces = getDecimalPlaces(cartCurrencyCode());
   // The check's add-on rows over the estimate's subtotal: Subtotal is what they leave of it.
   const addOns = addOnRowsOver(toMinor(estimate.subtotal, moneyPlaces), addOnRows);
-  const [undo, setUndo] = useState<{ message: string; snapshot: CartStore } | null>(null);
+  const [undo, setUndo] = useState<{ message: string; before: CartStore; after: CartStore } | null>(null);
   const undoTimer = useRef<number | null>(null);
   /** Removals are undoable for 10 seconds instead of silent. */
   const removeWithUndo = (message: string, remove: () => void) => {
-    const snapshot = cartStore.get();
+    const before = cartStore.get();
     remove();
     if (undoTimer.current !== null) window.clearTimeout(undoTimer.current);
-    setUndo({ message, snapshot });
+    setUndo({ message, before, after: cartStore.get() });
     undoTimer.current = window.setTimeout(() => setUndo(null), 10_000);
   };
   const undoRemoval = () => {
-    if (undo) restoreCart(undo.snapshot);
+    if (undo) undoCartChange(undo.before, undo.after);
     setUndo(null);
   };
   const cartTriggerRef = useRef<HTMLElement | null>(null);
