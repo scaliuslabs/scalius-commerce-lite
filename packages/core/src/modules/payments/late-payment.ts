@@ -260,23 +260,7 @@ export async function releaseLateHold(
   deps: Omit<AuthorizationCommandInput, "paymentId" | "actor"> & { lastAttempt?: boolean },
 ): Promise<LateHoldOutcome> {
   const payment = await readLatePayment(db, input);
-  const manual = async (reason: string, permanent = false): Promise<LateHoldOutcome> => {
-    const heldUntil = heldUntilOf(payment.metadata);
-    await db.batch(await askStaffStatements(db, {
-      ...input,
-      ...payment,
-      permanent,
-      data: {
-        amount: fromMinor(payment.amountMinor, getDecimalPlaces(payment.currency)),
-        provider: payment.paymentMethod,
-        reason: reason.slice(0, 300),
-        held: true,
-        ...(heldUntil ? { heldUntil } : {}),
-      },
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any -- Drizzle D1 batch typing limitation
-    }) as any);
-    return { status: "manual", reason, amountMinor: payment.amountMinor, currency: payment.currency, heldUntil };
-  };
+  const manual = (reason: string, permanent = false) => leaveHoldToStaff(db, input, payment, reason, permanent);
   try {
     const { lastAttempt: _lastAttempt, ...command } = deps;
     const outcome = await voidAuthorizedPayment(db, { ...command, actor: { kind: "staff" }, paymentId: input.paymentId });
@@ -293,6 +277,31 @@ export async function releaseLateHold(
   }
 }
 
+/** The store asks the provider no more: staff release the hold there, or wait for it to end. */
+async function leaveHoldToStaff(
+  db: Database,
+  input: { orderId: string; paymentId: string },
+  payment: Awaited<ReturnType<typeof readLatePayment>>,
+  reason: string,
+  permanent = false,
+): Promise<LateHoldOutcome> {
+    const heldUntil = heldUntilOf(payment.metadata);
+    await db.batch(await askStaffStatements(db, {
+      ...input,
+      ...payment,
+      permanent,
+      data: {
+        amount: fromMinor(payment.amountMinor, getDecimalPlaces(payment.currency)),
+        provider: payment.paymentMethod,
+        reason: reason.slice(0, 300),
+        held: true,
+        ...(heldUntil ? { heldUntil } : {}),
+      },
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any -- Drizzle D1 batch typing limitation
+    }) as any);
+    return { status: "manual", reason, amountMinor: payment.amountMinor, currency: payment.currency, heldUntil };
+}
+
 /** How long the drain asks a provider to release a hold before staff are asked instead. */
 const RELEASE_GIVES_UP_SECONDS = 3 * 60 * 60;
 
@@ -306,10 +315,11 @@ export async function releaseDueHolds(
   let released = 0;
   for (const hold of due) {
     try {
-      const outcome = await releaseLateHold(db, { orderId: hold.orderId, paymentId: hold.id }, {
-        ...deps,
-        lastAttempt: Math.floor(Date.now() / 1000) - hold.markedAt > RELEASE_GIVES_UP_SECONDS,
-      });
+      const payment = { orderId: hold.orderId, paymentId: hold.id };
+      const over = hold.tried === 1 && Math.floor(Date.now() / 1000) - hold.markedAt > RELEASE_GIVES_UP_SECONDS;
+      const outcome = over
+        ? await leaveHoldToStaff(db, payment, await readLatePayment(db, payment), "The provider never confirmed the release")
+        : await releaseLateHold(db, payment, deps);
       if (outcome.status === "released") released += 1;
     } catch (error: unknown) {
       console.warn("[payments] A held payment could not be released; a later tick retries:", error instanceof Error ? error.name : "error");
