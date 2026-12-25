@@ -7529,7 +7529,7 @@ export type InventoryTransferResource = {
 export type AttributeResource = {
     id: string;
     /**
-     * 2 to 100 characters, unique in the store (any case), trashed attributes included.
+     * 1 to 100 characters, unique in the store (any case), trashed attributes included.
      */
     name: string;
     /**
@@ -20233,7 +20233,7 @@ export type GetApiV1CustomerAuthConversationsByIdAttachmentsByAttachmentIdError 
 
 export type GetApiV1CustomerAuthConversationsByIdAttachmentsByAttachmentIdResponses = {
     /**
-     * The re-encoded image
+     * The photo
      */
     200: Blob | File;
 };
@@ -28618,7 +28618,7 @@ export type GetApiV1OrdersReceiptByIdConversationAttachmentsByAttachmentIdError 
 
 export type GetApiV1OrdersReceiptByIdConversationAttachmentsByAttachmentIdResponses = {
     /**
-     * The re-encoded image
+     * The photo
      */
     200: Blob | File;
 };
@@ -30348,7 +30348,7 @@ export type GetApiV1OrdersReceiptByIdWarrantyClaimsByClaimIdAttachmentsByAttachm
 
 export type GetApiV1OrdersReceiptByIdWarrantyClaimsByClaimIdAttachmentsByAttachmentIdResponses = {
     /**
-     * The re-encoded image
+     * The photo
      */
     200: Blob | File;
 };
@@ -63724,7 +63724,7 @@ export type GetApiV1AdminDashboardSetupGuideResponses = {
                  */
                 product: boolean;
                 /**
-                 * The store has a name.
+                 * The store has a name, and a phone or an email buyers can reach.
                  */
                 details: boolean;
                 /**
@@ -63739,6 +63739,10 @@ export type GetApiV1AdminDashboardSetupGuideResponses = {
                  * A buyer can be reached: local pickup is on, or a live delivery rate serves a place a buyer can enter (in Bangladesh, a City and Thana exist to choose).
                  */
                 shipping: boolean;
+                /**
+                 * A page is linked as the return and refund policy.
+                 */
+                policy: boolean;
                 /**
                  * The storefront web address is set.
                  */
@@ -63878,7 +63882,7 @@ export type GetApiV1AdminDashboardSetupChecklistResponses = {
              */
             total: number;
             steps: Array<{
-                id: 'details' | 'product' | 'payments' | 'shipping' | 'theme' | 'domain' | 'order';
+                id: 'details' | 'product' | 'payments' | 'shipping' | 'theme' | 'policy' | 'domain' | 'order';
                 title: string;
                 done: boolean;
                 /**
@@ -77199,6 +77203,13 @@ export type GetApiV1AdminOrdersByIdInvoiceResponses = {
              */
             deliveryNote?: string;
             /**
+             * Units refunded that never came back, by line: the packing slip leaves them out
+             */
+            refundedUnits?: Array<{
+                itemId: string;
+                quantity: number;
+            }>;
+            /**
              * The language the buyer's copy prints in: the order's presence's, else the store's (as the buyer's emails speak it). A staff copy prints in the staff member's.
              */
             buyerLanguage: 'en' | 'bn';
@@ -77451,6 +77462,13 @@ export type PostApiV1AdminOrdersByIdInvoiceResponses = {
              * The buyer's note on the order, for the packing slip
              */
             deliveryNote?: string;
+            /**
+             * Units refunded that never came back, by line: the packing slip leaves them out
+             */
+            refundedUnits?: Array<{
+                itemId: string;
+                quantity: number;
+            }>;
             /**
              * The language the buyer's copy prints in: the order's presence's, else the store's (as the buyer's emails speak it). A staff copy prints in the staff member's.
              */
@@ -84720,7 +84738,7 @@ export type GetApiV1AdminConversationsByIdAttachmentsByAttachmentIdError = GetAp
 
 export type GetApiV1AdminConversationsByIdAttachmentsByAttachmentIdResponses = {
     /**
-     * The re-encoded image
+     * The photo
      */
     200: Blob | File;
 };
