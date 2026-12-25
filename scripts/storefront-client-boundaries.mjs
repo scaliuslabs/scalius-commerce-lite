@@ -21,6 +21,7 @@ const SHARED_WITH_BROWSER = new Set([
   `${SRC}/lib/api/runtime.ts`, // its getters answer undefined in the browser
   `${SRC}/lib/render-presence.ts`, // the one function the runtime reads
   `${SRC}/lib/media-url.ts`, // image addresses, built in both places
+  `${SRC}/config/build-id.ts`, // one generated constant (there only after a build): which build a page is
 ]);
 /** The theme editor's canvas: the merchant's page, never a buyer's. */
 const EDITOR_PAGES = /^apps\/storefront\/src\/pages\/theme-preview(?:\/|\.astro$)/u;
