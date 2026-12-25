@@ -26,7 +26,7 @@ import { storefrontThemeWithReadableDarkColors, type StorefrontThemeDocument } f
 import { StorefrontThemeUpgradeError, upgradeStorefrontThemeDocument } from "./upgrade";
 import { DEFAULT_STOREFRONT_THEME } from "./templates";
 import { storefrontFingerprint } from "./fingerprint";
-import { carryStorefrontHome, storefrontTemplateHome, storefrontThemeTemplateKey, type StorefrontHomeCarry } from "./content";
+import { carryStorefrontHome, storefrontBlocksWithTemplate, storefrontTemplateHome, storefrontThemeTemplateKey, type StorefrontHomeCarry } from "./content";
 import type { StorefrontThemeSkins } from "./apps";
 import {
   resolveStorefrontHandles,
@@ -409,7 +409,8 @@ function appsAfterTemplate(document: StorefrontThemeDocument, key: string, templ
  * (`appsAfterTemplate` says which of the merchant's skins stay), its
  * sections become the homepage's with the merchant's carried in
  * (`carryStorefrontHome`: content follows its type, a section no new one
- * takes stays hidden), and the document records the template it came from
+ * takes stays hidden), the merchant's announcement and footer words stay
+ * (`storefrontBlocksWithTemplate`), and the document records the template it came from
  * (`apps.template`). The merchant's colour scheme,
  * dark colours and switch stay unless the template shows dark colours of its
  * own (`storefrontTokensKeepingColorScheme`). `fromHome` is the homepage the
@@ -439,7 +440,7 @@ export function applyStorefrontAppTemplateCarry(
     theme: storefrontThemeWithReadableDarkColors({
       ...document,
       tokens: template.tokens ? storefrontTokensKeepingColorScheme(template.tokens, document.tokens) : document.tokens,
-      blocks: { ...document.blocks, ...(template.blocks ?? {}) },
+      blocks: storefrontBlocksWithTemplate(document.blocks, template.blocks),
       privatePages: privatePagesAfterTemplate(document.privatePages, key, template),
       apps: appsAfterTemplate(document, key, template),
       pages: { ...document.pages, home: carry ? carry.home : document.pages.home },

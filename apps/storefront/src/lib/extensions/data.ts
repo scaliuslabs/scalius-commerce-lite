@@ -62,7 +62,7 @@ import type {
 import type { StorefrontKit as ProductKit, StorefrontPlacedOffer as ProductPlacedOffer } from "@/lib/api/types";
 import type { StorefrontBusinessInfo } from "@/lib/commerce-structured-data";
 import { productCardModel, type ProductCardModel, type ProductCardProduct } from "@/components/cards/card-model";
-import { socialProfileIconUrl } from "@/components/footer/footer-model";
+import { footerWords, socialProfileIconUrl } from "@/components/footer/footer-model";
 import { skuWarranties, warrantyTerms } from "@/components/product/sku-warranties";
 import { pickWarrantyCopy, warrantySummaryText } from "@/lib/account-warranties";
 import { storefrontCopy, storefrontLanguage } from "@/lib/storefront-copy";
@@ -289,6 +289,7 @@ export function footerData(input: {
 }): StorefrontFooterData {
   const { resolved } = input.theme;
   const business = input.business ?? {};
+  const words = footerWords(resolved.blocks.footer.settings);
   const address = [business.addressLine1, business.addressLine2, business.city, business.postalCode]
     .map((part) => part?.trim()).filter(Boolean).join(", ");
   return {
@@ -302,6 +303,9 @@ export function footerData(input: {
       phone: input.storePhone?.trim() || null,
       email: business.email?.trim() || null,
       address: address || null,
+      tagline: words.tagline || null,
+      about: words.about || null,
+      copyright: words.copyright || null,
       social: input.social.flatMap((link) => {
         if (!/^https:\/\//.test(link.url)) return [];
         const network = socialNetworkOf(link.url, link.label);

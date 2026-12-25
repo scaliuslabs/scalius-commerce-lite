@@ -18,8 +18,9 @@ describe.each(FIXTURE_STORES)("on the %s store", (name) => {
   it("draws the store's own logo, or its name, in the header and footer", () => {
     const top = renderHeader(storefront, "header", { sticky: true }, header, { islands, context });
     expect(top).toContain(header.store.logo ? header.store.logo.url : header.store.name.replaceAll("&", "&amp;"));
-    const bottom = renderFooter(storefront, "footer", { tagline: "" }, footer, { context });
+    const bottom = renderFooter(storefront, "footer", {}, footer, { context });
     expect(bottom).toContain(footer.store.name.replaceAll("&", "&amp;"));
+    if (footer.store.tagline) expect(bottom).toContain(footer.store.tagline);
   });
 
   it("links only the store's own menu and core routes", () => {

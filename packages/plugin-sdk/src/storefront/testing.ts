@@ -165,6 +165,7 @@ export function fixtureFooterData(overrides: Partial<StorefrontFooterData> = {})
     store: {
       name: "Acme Store", url: "/", logo: null, darkLogo: null, logoWidth: 140, footerLogo: null,
       phone: "+8801700000000", email: "hello@acme.example", address: "Dhaka",
+      tagline: "Clothes that last", about: "A family shop.\n\nWe sew what we sell.", copyright: "Acme Ltd",
       // As Store details saves them, in order: a merchant label, and an icon from Files or none.
       social: [
         { id: "social_facebook", network: "facebook", label: "Facebook", url: "https://facebook.com/acme", icon: null },
@@ -527,7 +528,7 @@ const EMPTY_STORE: FixtureStore = {
     switch (target) {
       case "header": return fixtureHeaderData({ store: { name: "New Store", url: "/", logo: null, darkLogo: null, logoWidth: 140 }, menu: [], categories: [], announcement: null, searchScopes: [] });
       case "footer": return fixtureFooterData({
-        store: { name: "New Store", url: "/", logo: null, darkLogo: null, logoWidth: 140, footerLogo: null, phone: null, email: null, address: null, social: [] },
+        store: { name: "New Store", url: "/", logo: null, darkLogo: null, logoWidth: 140, footerLogo: null, phone: null, email: null, address: null, tagline: null, about: null, copyright: null, social: [] },
         menus: [], policies: [], newsletter: false,
       });
       case "product_card": return { product: bareCard(), position: 0, aboveFold: true };
@@ -628,7 +629,7 @@ const OTHER_STORE: FixtureStore = {
         announcement: { text: "Free shipping over $75", url: "/categories/kitchen" },
       });
       case "footer": return fixtureFooterData({
-        store: { name: "Harbor & Pine", url: "/", logo: OTHER_LOGO, darkLogo: OTHER_DARK_LOGO, logoWidth: 180, footerLogo: null, phone: "+1 207 555 0142", email: "hello@harborpine.example", address: "Portland, Maine", social: [{ id: "harbor_instagram", network: "instagram", label: "Instagram", url: "https://instagram.com/harborpine", icon: null }] },
+        store: { name: "Harbor & Pine", url: "/", logo: OTHER_LOGO, darkLogo: OTHER_DARK_LOGO, logoWidth: 180, footerLogo: null, phone: "+1 207 555 0142", email: "hello@harborpine.example", address: "Portland, Maine", tagline: "Kitchenware since 1962", about: null, copyright: null, social: [{ id: "harbor_instagram", network: "instagram", label: "Instagram", url: "https://instagram.com/harborpine", icon: null }] },
         menus: [{ title: "Shop", items: [{ title: "Kitchen", url: "/categories/kitchen", children: [] }] }],
         policies: [{ title: "Returns", url: "/policies/returns" }],
       });
