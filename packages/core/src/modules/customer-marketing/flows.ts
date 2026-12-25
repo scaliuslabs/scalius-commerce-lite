@@ -3,7 +3,7 @@
 // independent checkout choices (`checkoutConsentChanges`).
 
 import type { Database } from "@scalius/database/client";
-import { customerHistory, customerMarketingConsents, customers } from "@scalius/database/schema";
+import { customerHistory, customers } from "@scalius/database/schema";
 import {
     MARKETING_CHANNELS,
     accountMarketingConsentText,
@@ -31,6 +31,7 @@ import { marketingConsentDocument, readTypedPhone } from "../settings";
 import {
     applyConsentChanges,
     getCustomerMarketingConsents,
+    takeBackCheckoutConsent,
     type ConsentChange,
     type ConsentChangeResult,
     type ConsentText,
@@ -371,9 +372,9 @@ export interface UnsubmittedCheckoutConsentBox {
  * under the signup rate limits) and subscribes it with
  * source `unsubmitted_checkout` and this checkout session, which allows one
  * marketing message, the cart reminder; e-mail waits for its confirmation
- * link with double opt-in, as at checkout. A newly unticked channel revokes
+ * link with double opt-in, as at checkout. A newly unticked channel takes back
  * the consent this same checkout gave, and nothing else (a buyer never
- * unsubscribes someone by typing their phone). Best effort: the autosave
+ * unsubscribes someone by typing their phone, `takeBackCheckoutConsent`). Best effort: the autosave
  * stands whatever happens here.
  */
 export async function applyUnsubmittedCheckoutConsent(
@@ -393,24 +394,7 @@ export async function applyUnsubmittedCheckoutConsent(
     const unticked = [...before].filter((channel) => !after.has(channel));
     if (ticked.length === 0 && unticked.length === 0) return { ticked, unticked };
     try {
-        if (unticked.length > 0) {
-            const given = await db.select({ customerId: customerMarketingConsents.customerId, channel: customerMarketingConsents.channel })
-                .from(customerMarketingConsents)
-                .where(and(
-                    eq(customerMarketingConsents.checkoutSessionId, input.checkoutSessionId),
-                    eq(customerMarketingConsents.source, "unsubmitted_checkout"),
-                    sql`${customerMarketingConsents.state} <> 'unsubscribed'`,
-                ))
-                .all();
-            for (const row of given.filter((entry) => unticked.includes(entry.channel))) {
-                await applyConsentChanges(db, {
-                    customerId: row.customerId,
-                    changes: [{ channel: row.channel, action: "unsubscribe", source: "unsubmitted_checkout", actor: "buyer" }],
-                    env: runtime.env,
-                    send: runtime.send,
-                });
-            }
-        }
+        await takeBackCheckoutConsent(db, input.checkoutSessionId, unticked);
         if (ticked.length === 0 || !input.phone) return { ticked, unticked };
         const settings = await readMarketingConsentSettings(db);
         if (!settings.checkout.enabled) return { ticked: [], unticked };

@@ -22,7 +22,7 @@
 import type { Database } from "@scalius/database/client";
 import { safeBatch } from "@scalius/database/client";
 import { CUSTOMER_ADDRESS_ID_PREFIX, customerAddresses, customerHistory, customerMarketingConsents, customerTagLinks, customers, firstCustomerAddressId } from "@scalius/database/schema";
-import { and, eq, sql, ne } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 import { nanoid } from "nanoid";
 import { validateAndFormatPhone } from "@scalius/shared/customer-utils";
 import { CUSTOMER_TAGS_PER_CUSTOMER_MAX, MARKETING_CONTACT_CHANNELS } from "@scalius/shared/customer-marketing";
@@ -130,8 +130,6 @@ async function readExisting(db: Database, items: readonly CustomerImportItem[]) 
     db.select({ channel: customerMarketingConsents.channel, contact: customerMarketingConsents.contact }).from(customerMarketingConsents).where(and(
       sql`${customerMarketingConsents.contact} IN (SELECT value FROM json_each(${JSON.stringify([...phones, ...emails])}))`,
       eq(customerMarketingConsents.state, "unsubscribed"),
-      // A box unticked again on a checkout nobody placed is no opt-out.
-      ne(customerMarketingConsents.source, "unsubmitted_checkout"),
     )),
   ]);
   const byPhone = new Map<string, Existing>();

@@ -40,3 +40,13 @@ export function validateStorefrontPhone(
     };
   }
 }
+
+/**
+ * A typed number in E.164 as the page reads it, or null. A route that takes a
+ * form's number sends this on, never the bare digits: the API knows no page and
+ * would read them in the main market's country, where they are somebody else's.
+ */
+export function readPagePhone(typed: string, country: string | null): string | null {
+  const read = validateStorefrontPhone(typed, { country });
+  return read.ok && read.value ? read.value : null;
+}

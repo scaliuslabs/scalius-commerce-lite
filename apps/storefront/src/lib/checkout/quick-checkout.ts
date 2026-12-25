@@ -19,6 +19,7 @@ import { validateAndFormatPhone } from "@scalius/shared/customer-utils";
 import { escapeHtml } from "@scalius/shared/html-escape";
 import type { ShippingMethod } from "@/lib/api/types";
 import { pagePhoneCountry } from "@/lib/phone-countries";
+import { readPagePhone } from "@/lib/phone-country-policy";
 import { parseCheckoutAttributes, type CheckoutTaxQuote } from "./tax-quote-contract";
 import {
   FOREIGN_ADDRESS_FIELDS,
@@ -287,8 +288,7 @@ export function quickCheckoutFieldErrors(
   }
   if (emailNeed === "required" && !form.customerEmail) errors.push("customerEmailRequired");
   else if (emailNeed !== "hidden" && form.customerEmail && !isEmailAddress(form.customerEmail)) errors.push("customerEmail");
-  const whatsappDigits = form.customerWhatsapp.replace(/\D/g, "");
-  if (whatsappDigits && (whatsappDigits.length < 10 || whatsappDigits.length > 15)) errors.push("customerWhatsapp");
+  if (form.customerWhatsapp.trim() && !readPagePhone(form.customerWhatsapp, quickCheckoutPhoneCountry(form, mode))) errors.push("customerWhatsapp");
   if (mode === "delivery") {
     // Another country's address is checked against its rules by the API.
     if (isQuickCheckoutAbroad(form)) {
@@ -395,9 +395,10 @@ export function quickCheckoutOrderForm(
     expectedQuoteFingerprint: form.expectedQuoteFingerprint,
     ...(quote.shippingRateToken ? { shippingRateToken: quote.shippingRateToken } : {}),
     customerName: form.customerName,
-    customerPhone: form.customerPhone,
+    // As this page read them: the order form behind it no longer knows the delivery's country.
+    customerPhone: readPagePhone(form.customerPhone, quickCheckoutPhoneCountry(form, mode)) ?? form.customerPhone,
     customerEmail: form.customerEmail,
-    customerWhatsapp: form.customerWhatsapp,
+    customerWhatsapp: readPagePhone(form.customerWhatsapp, quickCheckoutPhoneCountry(form, mode)) ?? "",
     notes: form.notes,
     ...(form.attributes ? { attributes: JSON.stringify(form.attributes) } : {}),
     ...form.marketingConsent,

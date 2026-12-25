@@ -12,6 +12,8 @@
 // provider kept for a subscription's renewals) show while there are any, each
 // removable behind a confirm popover. Only an outcome flag enters a URL.
 import { fieldPhone, pagePhone } from "@/lib/checkout-text";
+import { pagePhoneCountry } from "@/lib/phone-countries";
+import { readPagePhone } from "@/lib/phone-country-policy";
 import StoreContact from "@/components/StoreContact.astro";
 import Layout from "@/layouts/Layout.astro";
 import { resolveRequestTheme } from "@/lib/storefront-theme-context";
@@ -146,8 +148,13 @@ if (Astro.request.method === "POST") {
     // Nothing else was posted.
   } else if (posted?.intent === "details") {
     const error = nameError(posted.name);
+    // Blank removes it; a number is sent as this page reads it.
+    const whatsapp = posted.whatsapp?.trim() ? readPagePhone(posted.whatsapp, pagePhoneCountry()) : posted.whatsapp;
     if (error) fieldErrors = { name: error };
-    else saved = await saveAccountProfile(Astro.request, { name: posted.name, ...(posted.whatsapp !== null ? { whatsapp: posted.whatsapp } : {}) });
+    else if (posted.whatsapp?.trim() && !whatsapp) {
+      const words = detailsRefusal(pagePhoneCountry() === null ? "country_missing" : "invalid", null);
+      fieldErrors = { whatsapp: words.message };
+    } else saved = await saveAccountProfile(Astro.request, { name: posted.name, ...(whatsapp !== null ? { whatsapp } : {}) });
   } else if (posted?.intent === "address") {
     const locations = await locationsFor(posted.draft);
     if (!locations.cities || !locations.zones || !locations.areas) {

@@ -10,7 +10,8 @@
 // Nothing buyer-specific is rendered: the cached page carries the same form
 // for everyone.
 import { ACCOUNT_MARKETING_COPY, NEWSLETTER_HONEYPOT_FIELD } from "@scalius/shared/customer-marketing";
-import { NEWSLETTER_SUBSCRIBE_ENDPOINT, type NewsletterFormModel } from "@/lib/newsletter-form";
+import { NEWSLETTER_PHONE_COUNTRY_FIELD, NEWSLETTER_SUBSCRIBE_ENDPOINT, type NewsletterFormModel } from "@/lib/newsletter-form";
+import { pagePhoneCountry } from "@/lib/phone-countries";
 
 interface Props {
   model: NewsletterFormModel;
@@ -48,6 +49,8 @@ const inline = layout === "inline";
   data-newsletter-copy={scriptCopy}
 >
   <input type="hidden" name="language" value={model.language} />
+  {/* The endpoint knows no market: which country a number typed here without its code is of; empty where the market has several. */}
+  <input type="hidden" name={NEWSLETTER_PHONE_COUNTRY_FIELD} value={pagePhoneCountry() ?? ""} />
   <div
     data-newsletter-fields
     class:list={[
