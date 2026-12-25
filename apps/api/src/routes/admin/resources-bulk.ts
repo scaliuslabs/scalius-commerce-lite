@@ -37,6 +37,7 @@ import {
 } from "../../bulk-runs/inputs";
 import {
   advanceBulkRun,
+  AFTER_RESPONSE_DRAIN_SECONDS,
   createBulkRun,
   drainBulkRuns,
   isStaffBulkRun,
@@ -44,9 +45,9 @@ import {
   previewBulkRun,
   readBulkRun,
   resolvePriceRequest,
-  staffBulkRunCondition,
   type BulkRunRow,
 } from "../../bulk-runs/engine";
+import { staffBulkRunCondition } from "../../bulk-runs/due";
 import { requestActorId } from "./request-actor";
 import { PERMISSIONS } from "@scalius/core/auth/rbac/permissions";
 
@@ -105,7 +106,7 @@ async function startRun(c: Context<{ Bindings: Env }>, operationId: string, run:
   } else if (created) {
     await db.update(bulkRuns).set({ leaseUntil: null }).where(eq(bulkRuns.id, row.id));
     // The drain may reach app jobs too, so it carries the Worker runtime they run with.
-    await afterResponse(c, "bulk run", () => drainBulkRuns(db, storeLimits().background.bulkRunChunksPerDrain, { env: c.env, ctx: executionContextOf(c) }));
+    await afterResponse(c, "bulk run", () => drainBulkRuns(db, storeLimits().background.bulkRunCallsPerDrain, { env: c.env, ctx: executionContextOf(c) }, AFTER_RESPONSE_DRAIN_SECONDS));
     current = await readBulkRun(db, row.id);
   }
   const latest = current && isStaffBulkRun(current) ? current : row;
@@ -304,9 +305,8 @@ app.openapi(createRoute({
   const rows = (await db.select().from(bulkRuns)
     .where(and(
       // The staff list's index (bulk_runs_staff_created_idx) serves whatever kinds the reader may see.
-      staffBulkRunCondition(),
+      staffBulkRunCondition(status),
       inArray(bulkRuns.kind, kinds),
-      status ? eq(bulkRuns.status, status) : undefined,
       anchor ? or(lt(bulkRuns.createdAt, anchor.createdAt), and(eq(bulkRuns.createdAt, anchor.createdAt), lt(bulkRuns.id, anchor.id))) : undefined,
     ))
     .orderBy(desc(bulkRuns.createdAt), desc(bulkRuns.id))

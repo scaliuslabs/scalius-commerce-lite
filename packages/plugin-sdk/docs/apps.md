@@ -304,7 +304,7 @@ The store's capacity sets each app's ceilings. Your manifest's `limits` apply in
 | Messages per minute | 60 | 300 |
 | Running background jobs | 3 | 10 |
 | Jobs waiting for their time, running ones included | 1,000 | 10,000 |
-| Job steps per drain | 3 | 12 |
+| Database calls a drain spends on job steps | 21 | 300 |
 | Held events while not running | 7 days, 2,000 | 30 days, 50,000 |
 
 - A run past the runs-per-minute limit is refused (a route answers 429) and never counts toward stopping the app; the app's log says so at most once an hour.
