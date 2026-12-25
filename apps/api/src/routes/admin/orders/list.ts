@@ -324,7 +324,7 @@ const listOrdersRoute = createRoute({
             channelSource: channelSourceQuerySchema.optional(),
             discountCode: discountCodeQuerySchema.optional(),
             paymentRecovery: paymentRecoveryQuerySchema.optional().openapi({ description: "Filter by hosted-payment recovery state" }),
-            readyFor: z.enum(MATCHING_ORDER_ACTIONS).optional().openapi({ description: "Only orders at the stage a bulk action takes, as its `matching` reads them: new ones to confirm, confirmed ones with goods left to send or to book a courier for (ship), finished ones to archive" }),
+            readyFor: z.enum(MATCHING_ORDER_ACTIONS).optional().openapi({ description: "Only orders this bulk action takes" }),
             archived: z.enum(["true", "false"]).optional().openapi({ description: "Show archived orders" }),
             sort: z.enum(ORDER_LIST_SORTS).optional().openapi({
                 description: "Sort field (default: newest first; relevance when searching).",

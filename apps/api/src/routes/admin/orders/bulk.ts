@@ -73,9 +73,10 @@ const bulkShipResponseSchema = successEnvelope(z.object({
     matching: matchingResultSchema.optional(),
 }));
 
-const MATCHING_BULK = "With `matching` instead of the ids, one slice of the orders the list's filter matches that are at this stage: an order refused all the same is in `results` with the reason, and `matching.next` starts the next slice.";
-
-/** The orders a per-row bulk request handles: its ids' share, or one slice of the matching ones. */
+/**
+ * The orders a per-row bulk request handles: its ids' share, or one slice of the
+ * orders the list's filter matches that are at this stage (`listMatchingOrders`).
+ */
 async function ordersForRequest(
     c: { env: Env },
     db: Database,
@@ -184,7 +185,7 @@ const bulkShipRoute = createRoute({
     path: "/bulk-ship",
     tags: ["Admin - Orders"],
     summary: "Bulk ship orders",
-    description: "Books a courier for each listed order. One request handles the store's number of orders (fewer at small capacity); the rest come back in `remaining`. " + MATCHING_BULK,
+    description: "Books a courier for each listed order. One request handles the store's number of orders (fewer at small capacity); the rest come back in `remaining`.",
     request: { body: jsonBody(bulkShipOrderSchema.extend({ orderIds: bulkShipOrderSchema.shape.orderIds.optional(), matching: orderMatchingSchema.optional() })) },
     responses: { 200: jsonResponse("Bulk ship results", bulkShipResponseSchema) },
     onlyErrors: [400, 401, 403],
@@ -238,7 +239,7 @@ const bulkConfirmRoute = createRoute({
     path: "/bulk-confirm",
     tags: ["Admin - Orders"],
     summary: "Confirm several new orders",
-    description: "Confirms each listed new order; each order's status, timeline line and customer message commit together, and a repeat with the same `requestKey` reports the orders it already confirmed as done. One request handles the store's number of orders; the rest come back in `remaining`. " + MATCHING_BULK,
+    description: "Confirms each listed new order; each order's status, timeline line and customer message commit together, and a repeat with the same `requestKey` reports the orders it already confirmed as done. One request handles the store's number of orders; the rest come back in `remaining`.",
     request: { body: jsonBody(z.object({ orderIds: bulkOrderIdsSchema.optional(), matching: orderMatchingSchema.optional(), requestKey: bulkRequestKeySchema })) },
     responses: { 200: jsonResponse("Per-order results", bulkActionResponseSchema) },
     onlyErrors: [400, 401, 403],
@@ -286,7 +287,7 @@ const bulkFulfillRoute = createRoute({
     path: "/bulk-fulfill",
     tags: ["Admin - Orders"],
     summary: "Mark several confirmed orders as sent with your own courier",
-    description: "One request handles the store's number of orders (fewer at small capacity); the rest come back in `remaining`. " + MATCHING_BULK,
+    description: "One request handles the store's number of orders (fewer at small capacity); the rest come back in `remaining`.",
     request: {
         body: jsonBody(z.object({
             orderIds: bulkOrderIdsSchema.optional(),

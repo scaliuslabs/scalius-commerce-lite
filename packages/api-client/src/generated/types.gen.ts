@@ -77887,7 +77887,7 @@ export type GetApiV1AdminOrdersData = {
          */
         paymentRecovery?: 'recoverable' | 'awaiting_payment' | 'processing' | 'needs_attention';
         /**
-         * Only orders at the stage a bulk action takes, as its `matching` reads them: new ones to confirm, confirmed ones with goods left to send or to book a courier for (ship), finished ones to archive
+         * Only orders this bulk action takes
          */
         readyFor?: 'archive' | 'confirm' | 'send' | 'ship';
         /**
