@@ -46,7 +46,6 @@ import { withBuyerUploadBounds } from "@scalius/shared/buyer-uploads";
 import { localizedCheckoutAttributes, localizedPurchaseOptions, pluginTextChain } from "@scalius/shared/plugins/manifest-text";
 import { appLineInputsInLanguage } from "@scalius/shared/plugins/line-input-text";
 import { isStoreLocale, presenceLocale } from "@scalius/shared/translations";
-import { randomInteger } from "@scalius/shared/random";
 import { getTrustedClientIpFromRequest } from "../utils/client-ip";
 import { isWithinRateLimit } from "../utils/rate-limit";
 
@@ -67,16 +66,10 @@ export const APP_RUNS_PER_BUYER_MINUTE = 60;
  */
 export const APP_RUNS_PER_ADDRESS_MINUTE = 600;
 
-/**
- * Whether `subject` may run apps now. The native limiter allows 60 a minute
- * per key, so a larger rate spreads over `ceil(rate / 60)` keys picked at
- * random (a ceiling of exactly `rate`). A limiter fault never stops a checkout.
- */
+/** Whether `subject` may run apps now. A limiter fault never stops a checkout. */
 export async function appRunsWithinPace(env: Env, subject: string, perMinute: number): Promise<boolean> {
-  if (!env.RL_STANDARD) return true;
-  const shard = randomInteger(Math.max(1, Math.ceil(perMinute / 60)));
   try {
-    return await isWithinRateLimit(env, "RL_STANDARD", "app-functions", `${subject}#${shard}`);
+    return await isWithinRateLimit(env, "RL_STANDARD", "app-functions", subject, perMinute);
   } catch {
     return true;
   }
@@ -215,9 +208,7 @@ export function createCheckoutAppFunctions(options: CheckoutAppFunctionsOptions)
   const requestDeadline = () => deadline ??= Date.now() + budgetMs;
   const budgetShare = checkoutAppShare(budgetMs, new Set(registrations.map((registration) => registration.installation.pluginId)).size);
   // Points run concurrently; the request's sandboxed runs share one bounded set of slots (functions.ts).
-  const sandboxRuns = createSandboxRuns(registrations
-    .filter((registration) => registration.installation.source !== "bundled")
-    .map((registration) => registration.installation.pluginId));
+  const sandboxRuns = createSandboxRuns();
   // Declared reads, one cache per request: facts batches fill it, calls read from it.
   const reads = createAppReadsCache(options.db);
   // The signed-in buyer's roles for every app of the request: one read, at the first app run that needs it.

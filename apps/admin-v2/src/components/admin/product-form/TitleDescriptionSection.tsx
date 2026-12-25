@@ -90,7 +90,7 @@ export function AdditionalSectionsCard({ form, readOnly }: SectionProps) {
       {readOnly ? (
         sections.map((section) => (
           <div key={section.id} className="space-y-1">
-            <h4 className="text-body font-medium">{section.title}</h4>
+            <h2 className="text-body font-medium">{section.title}</h2>
             <RichContent content={section.content} variant="compact" />
           </div>
         ))

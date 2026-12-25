@@ -7,7 +7,6 @@ import {
   removeCartItemByKey,
   addToCart,
   cartLineKeyFor,
-  restoreCart,
   cartLinePropertyInputs,
   adoptCheckedLinePrices,
   repriceCartForCurrency,
@@ -45,6 +44,7 @@ import { renderBuyerUiWhenNeeded } from "@/lib/buyer-ui/lazy";
 import { readCartDrawerPlan, type CartDrawerNode } from "@/lib/cart/drawer-plan";
 import { orderClass, reordered, titleFirst, type OrderedLineNode } from "@/lib/cart/line-reading-order";
 import { cartLineInputFacts, NO_LINE_INPUTS, type CartLineInputFacts } from "@/lib/cart/line-inputs";
+import { undoCartChange } from "@/lib/cart/undo";
 import { cartEstimate, cartHasMixedFulfilment, cartLineDiscountsOf, cartLineEntries, cartLineIssues, cartLineView, type CartLineDiscount } from "@/lib/cart/line-view";
 
 /** The drawer's suggestions: a chunk of their own, loaded with the open drawer (never with the first add to cart). */
@@ -436,18 +436,18 @@ export default function CartFlyout({ onReady }: Props) {
   const moneyPlaces = getDecimalPlaces(cartCurrencyCode());
   // The check's add-on rows over the estimate's subtotal: Subtotal is what they leave of it.
   const addOns = addOnRowsOver(toMinor(estimate.subtotal, moneyPlaces), addOnRows);
-  const [undo, setUndo] = useState<{ message: string; snapshot: CartStore } | null>(null);
+  const [undo, setUndo] = useState<{ message: string; before: CartStore; after: CartStore } | null>(null);
   const undoTimer = useRef<number | null>(null);
   /** Removals are undoable for 10 seconds instead of silent. */
   const removeWithUndo = (message: string, remove: () => void) => {
-    const snapshot = cartStore.get();
+    const before = cartStore.get();
     remove();
     if (undoTimer.current !== null) window.clearTimeout(undoTimer.current);
-    setUndo({ message, snapshot });
+    setUndo({ message, before, after: cartStore.get() });
     undoTimer.current = window.setTimeout(() => setUndo(null), 10_000);
   };
   const undoRemoval = () => {
-    if (undo) restoreCart(undo.snapshot);
+    if (undo) undoCartChange(undo.before, undo.after);
     setUndo(null);
   };
   const cartTriggerRef = useRef<HTMLElement | null>(null);
@@ -1014,12 +1014,14 @@ export default function CartFlyout({ onReady }: Props) {
       )}
     </>
   );
+  const totalLabel = discountTotal > 0 || addOns.rows.length > 0 ? copy.estimatedTotal : copy.subtotal;
+  const delivers = Object.values(cart.items).some((item) => (item.fulfillmentKind ?? "physical") === "physical");
   const summaryTotal = cart.totalItems > 0 && (
     <>
       <div className="flex items-end justify-between gap-3" data-summary-row="total" data-part="drawer-total">
         <div className="text-sm text-muted-foreground">
           {/* Subtotal is the items alone wherever add-on rows show: the sum below them is the total. */}
-          {discountTotal > 0 || addOns.rows.length > 0 ? copy.estimatedTotal : copy.subtotal}
+          {delivers ? copy.beforeDelivery(totalLabel) : totalLabel}
         </div>
         <div className="text-lg font-semibold text-foreground tabular-nums sm:text-xl" data-cart-total aria-busy={discountsPending || undefined}>
           {discountsPending ? copy.updating : formatMoney(estimate.total)}

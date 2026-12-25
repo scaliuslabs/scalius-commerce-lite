@@ -24,7 +24,7 @@ import type { AtomicCheckoutAttempt } from "../modules/checkout/attempts";
 import type { PaymentProviders } from "../modules/payments/gateways/registry";
 
 export const TEST_MASTER_SECRET = "test-master-secret-for-gift-card-handles-0123456789";
-const TEST_CREDENTIAL_KEY = "test-credential-encryption-key-for-gift-cards-0123456789";
+export const TEST_CREDENTIAL_KEY = "test-credential-encryption-key-for-gift-cards-0123456789";
 
 type Line = CreateStorefrontOrderInput["items"][number];
 
@@ -64,7 +64,7 @@ export interface GiftCardCheckoutFixture {
     one<T = Record<string, unknown>>(query: string, ...params: Array<string | number>): T;
     all<T = Record<string, unknown>>(query: string, ...params: Array<string | number>): T[];
     /** A real active card funded by its `issue` transaction, and a live apply handle. */
-    issueCard(amountMinor: number, id?: string, currencyCode?: string): Promise<{ giftCardId: string; handle: string }>;
+    issueCard(amountMinor: number, id?: string, currencyCode?: string): Promise<{ giftCardId: string; handle: string; code: string }>;
     balance(giftCardId: string): number;
     /** Prepare as the route does, then the reviewed-tender check (no write). */
     prepare(overrides: Partial<CreateStorefrontOrderInput> & { items: Line[] }, options?: GiftCardCheckoutOptions): Promise<PreparedGiftCardCheckout>;
@@ -203,7 +203,7 @@ export function createGiftCardCheckoutFixture(seedSql = ""): GiftCardCheckoutFix
             });
             await safeBatch(db, built.statements as never);
             const { handle } = await sealGiftCardApplyHandle(TEST_MASTER_SECRET, giftCardId);
-            return { giftCardId, handle };
+            return { giftCardId, handle, code: built.code };
         },
         balance(giftCardId) {
             return Number(one<{ b: number }>("SELECT balance_minor AS b FROM gift_cards WHERE id = ?", giftCardId).b);

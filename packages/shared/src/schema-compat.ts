@@ -9,8 +9,10 @@
  * `nullable` breaks. A response schema may only promise more: a removed or
  * no-longer-required field, a changed type or a new `nullable` breaks.
  * New optional request fields, new response fields, new response enum
- * values and new union variants in a response are additive (clients must
- * tolerate unknown values, as with Shopify's Admin API).
+ * values and new variants of a response that was a union are additive (clients
+ * must tolerate unknown values, as with Shopify's Admin API). An answer of one
+ * shape that gains another breaks whoever reads the one: a list that may now
+ * be a word has no items.
  *
  * The check covers the keywords Scalius routes emit (type, nullable, enum,
  * properties, required, additionalProperties, propertyNames, items,
@@ -161,6 +163,12 @@ function compare(before: Side, after: Side, direction: SchemaDirection, path: st
   if (bVariants || aVariants) {
     const bSides = (bVariants ?? [b]).map((schema) => ({ schema, components: before.components }));
     const aSides = (aVariants ?? [a]).map((schema) => ({ schema, components: after.components }));
+    if (direction === "response" && !bVariants) {
+      aSides.forEach((side, index) => {
+        if (!takesWhole(bSides[0]!, side, direction, seen)) out.push(`${at}: the answer had one shape and may now have another (variant ${index}).`);
+      });
+      return;
+    }
     const { keyed, pairs } = matchVariants(bSides, aSides);
     for (const [bIndex, placed] of pairs) {
       let aIndex = placed;

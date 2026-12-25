@@ -26,7 +26,12 @@ export function ScanChange({ result }: { result: ScanResult }) {
   );
 }
 
-export function LastScanBar({ result, mode }: { result: ScanResult | null; mode: ScannerMode }) {
+export function LastScanBar({ result, mode, waiting }: {
+  result: ScanResult | null;
+  mode: ScannerMode;
+  /** Scans without an answer yet: nothing is shown as done before it. */
+  waiting: number;
+}) {
   const t = useMessages(scannerMessages);
   const [elapsed, setElapsed] = useState("");
 
@@ -39,6 +44,15 @@ export function LastScanBar({ result, mode }: { result: ScanResult | null; mode:
     // `t` changes identity every render; the label refreshes each second anyway.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [result]);
+
+  if (waiting > 0) {
+    return (
+      <div role="status" className="flex shrink-0 items-center justify-center gap-2 border-t bg-card px-4 py-3 text-body text-muted-foreground">
+        <span className="size-4 animate-spin rounded-full border-2 border-muted border-t-foreground" />
+        {t("waitingScans", { count: waiting })}
+      </div>
+    );
+  }
 
   if (!result) {
     return (

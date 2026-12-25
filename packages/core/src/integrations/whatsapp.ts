@@ -56,6 +56,8 @@ type WhatsAppTemplateComponent =
 export interface WhatsAppCloudApiSettings {
   accessToken?: string;
   accessTokenConfigured: boolean;
+  /** A token is saved and cannot be opened any more. */
+  accessTokenUnreadable?: boolean;
   phoneNumberId?: string;
   authTemplateName: string;
   /** "" sends through the built-in Meta Cloud API; else an app messaging provider id (`<plugin id>:<provider id>`). */
@@ -105,7 +107,7 @@ export async function getWhatsAppCloudApiSettings(
   db: Database,
   encryptionKey?: string,
 ): Promise<WhatsAppCloudApiSettings> {
-  const stored = (await whatsappDocument.readDetailed(db, { encryptionKey })).value;
+  const { value: stored, secretErrors } = await whatsappDocument.readDetailed(db, { encryptionKey });
   const clean = (value: string) => {
     const trimmed = value.trim();
     return trimmed && !looksLikeWhatsAppPlaceholderCredential(trimmed) ? trimmed : undefined;
@@ -116,6 +118,7 @@ export async function getWhatsAppCloudApiSettings(
   return {
     accessToken,
     accessTokenConfigured: Boolean(accessToken),
+    ...(secretErrors.accessToken ? { accessTokenUnreadable: true } : {}),
     phoneNumberId: clean(stored.phoneNumberId),
     authTemplateName: !rawTemplateName
       ? "auth_otp"

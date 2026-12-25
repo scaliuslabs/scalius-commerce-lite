@@ -8,7 +8,7 @@ import {
   ATTRIBUTE_VALUE_TYPES,
   defaultAttributeFacetDisplay,
   type AttributeValueType,
-} from "@scalius/shared/catalog-attributes";
+} from "@scalius/shared/attribute-types";
 import { Button } from "~/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "~/components/ui/dialog";
 import { Input } from "~/components/ui/input";

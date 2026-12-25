@@ -235,10 +235,10 @@ export function useDeletePurchaseOrder() {
 export function useReceivePurchaseOrder() {
   const queryClient = useQueryClient();
   return useCommand({
-    mutationFn: (input: { id: string; body: Omit<PurchaseOrderReceiveBody, "operationKey"> }, operationKey: string) =>
+    mutationFn: ({ id, ...body }: { id: string; expectedRevision: number } & Omit<PurchaseOrderReceiveBody, "operationKey" | "expectedRevision">, operationKey: string) =>
       apiData(postApiV1AdminInventoryPurchaseOrdersByPurchaseOrderIdReceive({
-        path: { purchaseOrderId: input.id },
-        body: { ...input.body, operationKey },
+        path: { purchaseOrderId: id },
+        body: { ...body, operationKey },
       })),
     onSuccess: (receipt, input) => announceSave(presenceKey("purchase-order", input.id), receipt.revision),
     // After a failure the page keeps what it showed, so a retry sends the same intent (and key);
@@ -301,10 +301,10 @@ export function useTransferCommand() {
 export function useReceiveTransfer() {
   const queryClient = useQueryClient();
   return useCommand({
-    mutationFn: (input: { id: string; lines: Array<{ lineId: string; quantity: number }> }, operationKey: string) =>
+    mutationFn: ({ id, ...body }: { id: string; expectedRevision: number; lines: Array<{ lineId: string; quantity: number }> }, operationKey: string) =>
       apiData(postApiV1AdminInventoryTransfersByTransferIdReceive({
-        path: { transferId: input.id },
-        body: { lines: input.lines, operationKey },
+        path: { transferId: id },
+        body: { ...body, operationKey },
       })),
     onSuccess: (result, input) => announceSave(presenceKey("transfer", input.id), result.revision),
     onSettled: (_result, error, input) => refreshDocuments(queryClient, "transfer", error ? null : input.id, true),

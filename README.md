@@ -212,7 +212,7 @@ Provider and integration settings live in the dashboard under Settings > Payment
 
 ### Database provider
 
-D1 is the default and is bound in the committed Wrangler config. For another provider, install these secrets on the API Worker:
+D1 is the default and is bound in the committed Wrangler config. Expect more than about 2,000 orders a day? Start on PostgreSQL: a D1 database holds 10 GB, about a year of orders at that rate ([estimate](docs/HOSTING.md#database-size)). For another provider, install these secrets on the API Worker:
 
 - TursoDB: `TURSO_DATABASE_URL` and `TURSO_AUTH_TOKEN`.
 - PostgreSQL: `POSTGRES_DATABASE_URL`, or bind `HYPERDRIVE` with query caching disabled (`--caching-disabled`).

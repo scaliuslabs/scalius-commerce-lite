@@ -6,6 +6,7 @@ import { agentArtifactHandles, agentGrants } from "@scalius/database/schema";
 import { deriveRuntimeSecret, readMasterSecret } from "@scalius/shared/runtime-secrets";
 import { agentConnectionInactive } from "./dispatch-error";
 import type { AgentPrincipal, AgentResource } from "./types";
+import { sha256Hex } from "@scalius/shared/hash";
 
 const MAX_ARTIFACT_BYTES = 16_777_216;
 const ARTIFACT_TTL_MS = 5 * 60 * 1000;
@@ -312,11 +313,6 @@ export async function expireAgentArtifactHandles(db: Database): Promise<void> {
     eq(agentArtifactHandles.status, "active"),
     lte(agentArtifactHandles.expiresAt, now),
   ));
-}
-
-export async function sha256Hex(bytes: ArrayBuffer): Promise<string> {
-  const digest = await crypto.subtle.digest("SHA-256", bytes);
-  return Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, "0")).join("");
 }
 
 /**

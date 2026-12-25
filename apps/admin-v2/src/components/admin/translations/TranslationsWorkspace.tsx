@@ -6,7 +6,7 @@
 // its URL, so a link (Settings › Languages, a product's Translate action)
 // opens the same item.
 import { seededName } from "~/lib/seeded-names";
-import { lazy, Suspense, useState } from "react";
+import { lazy, Suspense, useEffect, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { ArrowLeft, Languages } from "lucide-react";
@@ -23,16 +23,18 @@ import { usePermissions } from "~/contexts/PermissionContext";
 import { useLocale, useMessages } from "~/i18n";
 import { resourceMessages } from "~/i18n/resource";
 import { translationsMessages } from "~/i18n/translations";
+import { useDebounce } from "~/hooks/use-debounce";
 import { marketsQueryOptions } from "~/lib/api-query-options/markets";
+import { storeLanguagesQueryOptions } from "~/lib/api-query-options/store-languages";
 import {
   TRANSLATION_EDITOR_TYPES,
-  storeLanguagesQueryOptions,
   translationResourcesQueryOptions,
   type TranslationEditorType,
 } from "~/lib/api-query-options/translations";
 import { isTranslationEditorType, type TranslationsSearch } from "~/lib/translation-types";
 import { cn } from "@scalius/shared/utils";
-import { STATUS_BADGE, TYPE_LABEL_KEYS, languageName, translationNavigationKeepsDraft } from "./translation-form";
+import { languageName } from "~/lib/language-name";
+import { STATUS_BADGE, TYPE_LABEL_KEYS, translationNavigationKeepsDraft } from "./translation-form";
 import { SaveBarProvider } from "~/components/admin/shared/SaveBar";
 import { canEditTranslations, readableTranslationTypes } from "./translation-permissions";
 import { AdminApiResponseError } from "~/lib/admin-api-error";
@@ -86,6 +88,14 @@ export function TranslationsWorkspace({ search: rawSearch }: { search: Record<st
     const cleaned = Object.fromEntries(Object.entries(merged).filter(([, value]) => value !== undefined && value !== "" && value !== null)) as TranslationsSearch;
     void navigate({ to: "/admin/translations", search: cleaned, replace: true });
   };
+
+  // The list follows what is typed, once the typing pauses.
+  const settled = useDebounce(query.trim(), 300);
+  useEffect(() => {
+    if (settled === query.trim() && settled !== (search.q ?? "")) update({ q: settled || undefined, page: undefined });
+    // Only a settled search moves the page; `update` and the rest of the address are read as they are then.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [settled]);
 
   const header = <PageHeader title={t("translateTitle")} />;
   if (languages.isError) {
@@ -164,10 +174,13 @@ export function TranslationsWorkspace({ search: rawSearch }: { search: Record<st
           </Field>
         ) : null}
       </Card>
-      <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+      <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
         <Card className={cn("overflow-clip", selected && "max-lg:hidden")}>
           <div className="border-b p-3">
-            <Tabs value={type} onValueChange={(value) => update({ type: value as TranslationEditorType, id: undefined, page: undefined, q: undefined })}>
+            <Tabs value={type} onValueChange={(value) => {
+              setQuery("");
+              update({ type: value as TranslationEditorType, id: undefined, page: undefined, q: undefined });
+            }}>
               <TabsList className="flex h-auto flex-wrap justify-start">
                 {TRANSLATION_EDITOR_TYPES.filter((each) => readable.includes(each)).map((each) => (
                   <TabsTrigger key={each} value={each}>{t(TYPE_LABEL_KEYS[each] as "typeProduct")}</TabsTrigger>
@@ -177,10 +190,7 @@ export function TranslationsWorkspace({ search: rawSearch }: { search: Record<st
             <form
               method="get"
               className="mt-3"
-              onSubmit={(event) => {
-                event.preventDefault();
-                update({ q: query.trim() || undefined, page: undefined });
-              }}
+              onSubmit={(event) => event.preventDefault()}
             >
               <Input
                 id="translation-search"
@@ -190,7 +200,6 @@ export function TranslationsWorkspace({ search: rawSearch }: { search: Record<st
                 placeholder={t("search")}
                 value={query}
                 onChange={(event) => setQuery(event.target.value)}
-                onBlur={() => update({ q: query.trim() || undefined, page: undefined })}
               />
             </form>
           </div>

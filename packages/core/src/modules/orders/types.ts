@@ -6,6 +6,7 @@ import type { ActiveRefundOperationView, OrderRefundAttemptView } from "../payme
 import type { TaxQuote } from "../tax/browser";
 import type { PromotionCheckoutSnapshot } from "../promotions/browser";
 import type { AppliedAppDiscount, AppObjectCommit, CheckoutRateOption } from "@scalius/shared/checkout-app-facts";
+import type { OrderDue } from "@scalius/shared/checkout-payment";
 import type { FunctionCart } from "@scalius/shared/plugins";
 import type { CustomerRequestType } from "../settings/browser";
 import type { DeliveryMethodKind, FulfillmentType } from "@scalius/shared/fulfilment";
@@ -232,7 +233,7 @@ export interface OrderBillingAddressFields {
 export interface OrderListItem {
     id: string;
     /** The order's currency (its market's, MARKETS-DESIGN step 6). */
-    currencyCode?: string | null;
+    currencyCode: string;
     customerName: string;
     customerPhone: string | null;
     customerEmail: string | null;
@@ -349,8 +350,8 @@ export interface OrderDetails extends OrderListItem, OrderBillingAddressFields {
     customerRecord: { id: string; name: string; phone: string | null; kind: "account" | "guest" | "merchant" } | null;
     balanceDue: number | null;
     deletedAt: Date | null;
-    currencyCode: string | null;
-    currencyDecimalPlaces: number | null;
+    currencyCode: string;
+    currencyDecimalPlaces: number;
     subtotalAmountMinor: number | null;
     shippingAmountMinor: number | null;
     shippingMethodId: string | null;
@@ -566,9 +567,11 @@ export interface CreateStorefrontOrderResult {
     /**
      * The order takes the store's deposit plan (an advance online, the rest in
      * cash on delivery): advances are on, no gift card or market currency, not
-     * deferred, and cash fits every line (`isDepositPaymentRequired`).
+     * deferred, and cash fits every line.
      */
     depositPlan: boolean;
+    /** What the order owes now and what stays for the delivery, as its quote said (`orderDue`). */
+    due: OrderDue;
     /** `propertiesHash` per line, in cart order, for the quote fingerprint. */
     linePropertiesHashes: string[];
     /** The gift-card tender; no handles means none (amount due = total). */

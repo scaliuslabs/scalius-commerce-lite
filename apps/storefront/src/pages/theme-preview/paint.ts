@@ -15,7 +15,7 @@ export const ALL: APIRoute = async (context) => {
   if (post instanceof Response) return post;
   const { theme } = post.body;
   const resolved = requestThemeFor(theme, readStoreShape(post.layoutData.storeShape)).resolved;
-  const paint = themePaint(theme, resolved);
+  const paint = themePaint(theme, resolved, true);
   return new Response(JSON.stringify({
     css: paint.css,
     attributes: paint.attributes,

@@ -9,6 +9,7 @@ import type { AgentOperationManifestEntry } from "../../openapi/agent-operation-
 import { AgentDispatchError, type AgentOperationResult } from "../dispatch";
 import { utf8ByteLength } from "../limits";
 import { AGENT_GRANT_INACTIVE } from "@scalius/core/errors";
+import { isRecord } from "@scalius/shared/record";
 
 export const AGENT_ERROR_MAX_BYTES = 600;
 
@@ -30,10 +31,6 @@ export interface AgentToolError {
   retryAfterMs?: number;
   requestId?: string;
   operationId?: string;
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
 /** A sibling operation of the same resource (`dashboard.products.get` for `dashboard.products.update`). */

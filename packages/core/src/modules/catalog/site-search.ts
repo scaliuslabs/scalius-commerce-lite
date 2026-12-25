@@ -169,17 +169,14 @@ async function runSearch(
       typeof options?.minPrice === "number" ||
       typeof options?.maxPrice === "number"
     ) {
-      // Any live SKU's price, and the product discount it falls back to
-      // (`lo:price`), can move a product across the bounds, as on a listing.
-      deps.table("product_variants");
+      // A product discount its SKUs fall back to can move it across the bounds, as on a listing;
+      // the filter declares the rest of what it reads.
       deps.listOrder("price", "all");
       // A market prices its bounds in the market first (FX).
       const bounds = priceFilterBoundsMinor(
         { minPrice: options?.minPrice, maxPrice: options?.maxPrice },
         options?.pricing ? await options.pricing.context : null,
       );
-      // A live list prices its SKUs in the market: any list price can move a product across the bounds.
-      if (bounds.marketListPrices) deps.table("price_list_prices");
       productConditions.push(
         buyerCatalogHasSkuInPriceRange(bounds.minPriceMinor, bounds.maxPriceMinor, bounds.marketListPrices),
       );
@@ -283,7 +280,6 @@ async function runSearch(
       ...(nextPage?.statements ?? []),
     ]);
     nextPage?.declare(nextPageResult, 0);
-    const decimalPlaces = storeDecimalPlacesFromCode(productsResult[0]?.storeCurrencyCode);
     const images = await loadProductCardImages(db, productsResult.map((row) => row.id));
     if (productsResult.length === 0) declareNoProductRow();
     // The hits in the page's market (as read at the root or in a neutral market).
@@ -293,6 +289,7 @@ async function runSearch(
       discountBps: 0,
       discountAmountMinor: 0,
     })));
+    const decimalPlaces = storeDecimalPlacesFromCode(pricedHits[0]?.storeCurrencyCode);
 
     const formattedProducts: ProductSearchResult[] = pricedHits.map(({
       discountType: _discountType,

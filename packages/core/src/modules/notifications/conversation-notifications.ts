@@ -55,7 +55,9 @@ import {
   emailResultToDeliveryResult,
   maskEmail,
   maskPhone,
-  recordProviderBlockedDeliveryIfNeeded,
+  notReadyDelivery,
+  smsNotReadyReason,
+  pausedDelivery,
   recordSkippedDelivery,
   sendAdminPush,
   type DeliveryReceiptSubject,
@@ -344,7 +346,7 @@ export async function sendConversationNotification(
     return { kind: "dispatched", result: await sendReplyToBuyer(db, claim, thread, options) };
   }
   if (!buyerLine) return { kind: "nothing_to_send", reason: "not_a_buyer_message" };
-  return { kind: "dispatched", result: await sendMessageToStaff(db, claim, thread, options) };
+  return { kind: "dispatched", result: await sendMessageToStaff(db, { ...claim, notificationType: "conversation_message" }, thread, options) };
 }
 
 async function sendReplyToBuyer(
@@ -404,7 +406,7 @@ async function sendReplyToBuyer(
       }));
     } else {
       const target = { ...base, channel: "email" as const, provider: "email", recipient: email, recipientMasked: maskEmail(email), receiptKey: await replyReceiptKey(db, claim.outboxId, thread, "email", email, CONVERSATION_EMAIL_COALESCE_SECONDS) };
-      const blocked = await recordProviderBlockedDeliveryIfNeeded(target);
+      const blocked = await pausedDelivery(target);
       outcomes.push(blocked ?? await dispatchWithReceipt({
         ...target,
         send: async (delivery) => {
@@ -528,18 +530,18 @@ async function sendReplySms(
     const readiness = await getSmsProviderReadiness(db, options.encryptionKey, options.appProviders);
     const providerName = readiness.activeProvider ?? "sms";
     if (!isReady(readiness)) {
-      return recordSkippedDelivery({
+      return notReadyDelivery({
         ...base,
         channel: "sms",
         provider: providerName,
         recipient: `sms-setup:${thread.id}`,
         recipientMasked: "sms-setup",
-        reason: readiness.issues[0]?.message ?? "SMS provider is not configured",
+        reason: smsNotReadyReason(readiness),
       });
     }
     const provider = await getActiveSmsProvider(db, options.encryptionKey, options.appProviders);
     const target = { ...base, channel: "sms" as const, provider: provider?.id ?? providerName, recipient: phone, recipientMasked: maskPhone(phone), receiptKey: await replyReceiptKey(db, base.outboxId, thread, "sms", phone, CONVERSATION_SMS_COALESCE_SECONDS) };
-    const blocked = await recordProviderBlockedDeliveryIfNeeded(target);
+    const blocked = await pausedDelivery(target);
     if (blocked) return blocked;
     return await dispatchWithReceipt({
       ...target,
@@ -578,7 +580,7 @@ async function sendReplySms(
 
 async function sendMessageToStaff(
   db: Database,
-  claim: ConversationNotificationClaim,
+  claim: ConversationNotificationClaim & { notificationType: "conversation_message" },
   thread: ThreadFacts,
   options: ConversationNotificationOptions,
 ): Promise<OrderNotificationDispatchResult> {
@@ -627,9 +629,10 @@ async function sendMessageToStaff(
         channel: "email" as const,
         provider: "email",
         recipient: `staff:${recipient}`,
+        forStaff: true,
         recipientMasked: `staff ${maskEmail(recipient)}`,
       };
-      const blocked = await recordProviderBlockedDeliveryIfNeeded(target);
+      const blocked = await pausedDelivery(target);
       outcomes.push(blocked ?? await dispatchWithReceipt({
         ...target,
         send: async (delivery) => emailResultToDeliveryResult(await sendEmail({

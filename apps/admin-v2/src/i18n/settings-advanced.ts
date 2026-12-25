@@ -55,6 +55,14 @@ export const advancedSettingsMessages = defineMessages({
     corsLimit: "You can add up to {count} sites.",
     platformLoad: "Sign-in and access",
 
+    roomTitle: "Database size",
+    roomUsed: "{used} of {cap} {unit} used.",
+    roomUntil: "At this month's pace there is room until {month}.",
+    roomPlenty: "At this month's pace there is room for more than ten years.",
+    roomUnknown: "After two weeks of numbers you will see here how long that lasts.",
+    roomNext: "New orders fail once it is full. Before then, ask whoever hosts your store to move it to PostgreSQL.",
+    roomElsewhere: "Your store's database has no size limit of its own here. Whoever hosts it can tell you how much room is left.",
+
     refreshTitle: "Refresh store",
     refreshDescription: "Your store updates automatically when you save. Use this only if something looks out of date.",
     refreshButton: "Refresh store",
@@ -118,6 +126,14 @@ export const advancedSettingsMessages = defineMessages({
     corsLabel: "যেসব সাইট স্টোরে কল করতে পারবে",
     corsLimit: "সর্বোচ্চ {count}টি সাইট যোগ করা যাবে।",
     platformLoad: "সাইন ইন ও অ্যাক্সেস",
+
+    roomTitle: "ডেটাবেসের আকার",
+    roomUsed: "{cap} {unit}-এর মধ্যে {used} {unit} ব্যবহার হয়েছে।",
+    roomUntil: "এই মাসের গতিতে {month} পর্যন্ত জায়গা থাকবে।",
+    roomPlenty: "এই মাসের গতিতে দশ বছরের বেশি জায়গা আছে।",
+    roomUnknown: "দুই সপ্তাহের হিসাব জমলে এখানে দেখাবে, আর কত দিন চলবে।",
+    roomNext: "পুরো ভরে গেলে নতুন অর্ডার নেওয়া যাবে না। তার আগেই যিনি আপনার স্টোর হোস্ট করেন, তাঁকে PostgreSQL-এ সরাতে বলুন।",
+    roomElsewhere: "এখানে আপনার স্টোরের ডেটাবেসের নিজস্ব কোনো সীমা নেই। কত জায়গা বাকি, তা যিনি হোস্ট করেন তিনি বলতে পারবেন।",
 
     refreshTitle: "স্টোর রিফ্রেশ",
     refreshDescription: "সেভ করলে স্টোর নিজে থেকেই আপডেট হয়। কিছু পুরনো দেখালে তখনই এটি ব্যবহার করুন।",

@@ -8,7 +8,7 @@ import { contextBillingFallback } from "./tax-quote";
 import { contextCartFields, lazyCallCustomerId, type CheckoutHandlerContext, type ContextCheckoutCall } from "./context-checkout";
 import { PaymentMethod, PaymentStatus, InventoryPool } from "@scalius/database/schema";
 import { discountCodesSchema } from "../../schemas/storefront-discounts";
-import { isOnlinePaymentMethod, isPaymentMethodId, type PaymentProviders } from "@scalius/core/modules/payments";
+import { isPaymentMethodId, type PaymentProviders } from "@scalius/core/modules/payments";
 import { assertPhoneCountryAllowed, parseContactPhone } from "@scalius/shared/customer-utils";
 import { refineDeliveryLine } from "@scalius/core/modules/orders";
 import { readMasterSecret } from "@scalius/shared/runtime-secrets";
@@ -38,8 +38,13 @@ import {
     assertStorefrontCheckoutPolicy,
     loadStorefrontCheckoutReads,
     offeredDeferredMethods,
+    checkoutFlowInCurrency,
+    methodRefusal,
+    PAYMENT_METHOD_UNAVAILABLE_REASON,
+    payableMethods,
+    paymentCountryIsStore,
     paymentCountryOf,
-    resolveCartPaymentMethods,
+    type OrderPaymentFacts,
     resolveOrderDeferredTerms,
     type StorefrontCheckoutAuthoritySnapshot,
     type StorefrontCheckoutSettingsSnapshot,
@@ -249,7 +254,8 @@ const createOrderSchema = z.object({
     }),
   customerName: z
     .string()
-    .min(3, "Customer name must be at least 3 characters")
+    .trim()
+    .min(1, "Customer name is required")
     .max(100, "Customer name must be less than 100 characters"),
   /**
    * Read in the shipping country (`shippingCountryCode`): a national number
@@ -391,7 +397,7 @@ export const checkoutSubmitBodySchema = z.object({
     example: "taxq_abcdefghijklmnopqrstuv",
   }),
   idempotencyKey: idempotencyKeySchema.optional().openapi({ description: "Retry key: a retry with the same key and details replays the order. May come as the Idempotency-Key header." }),
-  customerName: z.string().min(3, "Customer name must be at least 3 characters").max(100, "Customer name must be less than 100 characters"),
+  customerName: z.string().trim().min(1, "Customer name is required").max(100, "Customer name must be less than 100 characters"),
   customerPhone: z.string().trim().max(32, "Phone number too long").nullable().optional().openapi({
     example: "+8801712345678",
     description: "Customer phone number, read in the delivery country (international E.164 form avoids ambiguity, for example +8801712345678). Null only when the store lets this order go without one: only digital or service lines, paid in full online, outside Bangladesh; customerEmail is then required.",
@@ -442,37 +448,10 @@ export function readStorefrontTrackingSignals(value: string | undefined) {
 
 export type CheckoutSubmitBody = z.infer<typeof checkoutSubmitBodySchema>;
 
-function assertGatewayCurrencyReadiness(data: CreateOrderInput, currencyCode: string, providers: PaymentProviders): void {
-  if (!isOnlinePaymentMethod(data.paymentMethod)) return;
-  const issue = providers.currencyIssue(data.paymentMethod, currencyCode);
-  if (issue) throw new ValidationError(issue);
-}
-
-/**
- * The gateway's first charge must be within its limits. With gift cards the
- * gateway charges the whole amount due (no deposit plan is made): the plan
- * is refused while cards are applied (Wave B §4.3).
- */
-function assertGatewayPrecommitReadiness(
-  providers: PaymentProviders,
-  paymentMethod: string,
-  checkoutSettings: CheckoutSettingsSnapshot,
-  amountDueMinor: number,
-  currencyCode: string,
-  /**
-   * The order takes the deposit plan (prepare's `depositPlan`): never with
-   * gift cards, in a market's own currency, or with a download or gift card.
-   */
-  depositPlan: boolean,
-): void {
-  const issue = providers.precommitIssue({
-    paymentMethod,
-    currencyCode,
-    totalAmountMinor: amountDueMinor,
-    partialPaymentEnabled: depositPlan,
-    partialPaymentAmount: checkoutSettings.partialPaymentAmount,
-  });
-  if (issue) throw new ValidationError(issue);
+/** Refuses a method the order's facts rule out, with the words and the reason the checkout page repairs. */
+function assertMethodPays(method: string, facts: OrderPaymentFacts, providers: PaymentProviders): void {
+  const refusal = methodRefusal(method, facts, providers);
+  if (refusal) throw new ValidationError(refusal.message, { reason: PAYMENT_METHOD_UNAVAILABLE_REASON });
 }
 
 const checkoutCreatedPayloadSchema = z.object({
@@ -671,6 +650,11 @@ export async function submitContextCheckout(
     const apps = checkoutReads.apps;
     diagnostics?.mark("authority");
 
+    // The order's currency: its market's (MARKETS-DESIGN step 6), which decides whether it takes the advance.
+    // (A cart validated before step 6 carries no money: the authority's shop currency.)
+    const orderCurrencyCode = cartValidation.money?.currencyCode ?? currency.currencyCode;
+    const flow = checkoutFlowInCurrency(checkoutAuthority.checkoutSettings, orderCurrencyCode, currency.currencyCode);
+    const paymentAuthority = { allowedCountries: checkoutAuthority.allowedCountries, activePaymentMethods: checkoutAuthority.activePaymentMethods };
     const {
       customerIdentity: checkoutCustomerIdentity,
       checkoutSettings,
@@ -678,16 +662,12 @@ export async function submitContextCheckout(
     } = assertCheckoutOrderPolicy(
       data.customerPhone,
       data.paymentMethod as CheckoutPaymentMethodId,
-      checkoutAuthority,
+      { ...paymentAuthority, checkoutSettings: flow },
       paymentProviders,
       sessionInput
         ? { sent: true, customerId: checkoutReads.session()?.customerId ?? null, taxExemption: checkoutReads.session()?.taxExemption ?? null }
         : { sent: false, customerId: null },
     );
-    // A gateway must charge the order's currency: its market's (MARKETS-DESIGN step 6).
-    // (A cart validated before step 6 carries no money: the authority's shop currency.)
-    const orderCurrencyCode = cartValidation.money?.currencyCode ?? currency.currencyCode;
-    assertGatewayCurrencyReadiness(data, orderCurrencyCode, paymentProviders);
     // Paying later (an invoice): only a signed-in buyer the method reaches.
     // Its reads happen only for such an order (payment-terms.ts).
     const deferredTerms = await resolveOrderDeferredTerms(db, {
@@ -697,6 +677,19 @@ export async function submitContextCheckout(
       providers: paymentProviders,
     });
     diagnostics?.mark("policy");
+
+    // The quote's own rule (`payableMethods`): what it offered is taken here. What needs no total is
+    // refused before anything is prepared; gift cards may still cover the order whatever method was sent.
+    const knownFacts: OrderPaymentFacts = {
+      flow,
+      currencyCode: orderCurrencyCode,
+      cashFits: deliveryPreflight.fulfilment.allowsCashOnDelivery,
+      paymentCountryCode: paymentCountryOf(deliveryPreflight.fulfilment, deliveryPreflight.address?.countryCode, checkoutAuthority.taxAuthority.originCountry),
+      handedOverAtStore: paymentCountryIsStore(deliveryPreflight.fulfilment),
+      deferredOffered: deferredTerms ? offeredDeferredMethods(deferredTerms.eligibility) : undefined,
+      due: null,
+    };
+    if (!data.giftCards?.length && data.paymentMethod !== GIFT_CARD_PAYMENT_METHOD) assertMethodPays(data.paymentMethod, knownFacts, paymentProviders);
 
     // This remains memory-only until the authoritative order batch. The
     // idempotency row, order, inventory mutation, and receipt either all commit
@@ -793,31 +786,19 @@ export async function submitContextCheckout(
         readCheckoutAttributes(result.commitPayload.orderData.attributes),
       ),
     );
-    // An app may have hidden the chosen method for this cart; readiness and
-    // the merchant's payment policy were already checked above. An invoice
-    // the merchant lets apps decide must have been allowed by one.
-    const gatedTerms = deferredTerms?.eligibility.gated.has(result.paymentMethod) === true;
-    if (apps.points.has("checkout.payment_methods") || gatedTerms) {
-      await assertStorefrontAppPaymentMethod(apps, result.appCart, result.paymentMethod, resolveCartPaymentMethods(
-        checkoutAuthority.activePaymentMethods.enabledMethods,
-        deliveryPreflight.fulfilment,
-        paymentCountryOf(deliveryPreflight.fulfilment, deliveryPreflight.address?.countryCode, checkoutAuthority.taxAuthority.originCountry),
-        paymentProviders,
-        null,
-        deferredTerms ? offeredDeferredMethods(deferredTerms.eligibility) : undefined,
-      ), paymentProviders, deferredTerms?.eligibility.gated);
-    }
     // Then the gift cards: still usable, and the amount due the buyer reviewed.
     assertStorefrontGiftCardTenderReviewed(result.giftCardTender, data.expectedAmountDueMinor);
 
-    assertGatewayPrecommitReadiness(
-      paymentProviders,
-      result.paymentMethod,
-      checkoutSettings,
-      result.giftCardTender.amountDueMinor,
-      result.taxQuote.currencyCode,
-      result.depositPlan,
-    );
+    const paymentFacts = { ...knownFacts, due: result.due };
+    if (result.paymentMethod !== GIFT_CARD_PAYMENT_METHOD) assertMethodPays(result.paymentMethod, paymentFacts, paymentProviders);
+    // An app may have hidden the chosen method for this cart. An invoice the
+    // merchant lets apps decide must have been allowed by one.
+    const gatedTerms = deferredTerms?.eligibility.gated.has(result.paymentMethod) === true;
+    if (apps.points.has("checkout.payment_methods") || gatedTerms) {
+      await assertStorefrontAppPaymentMethod(apps, result.appCart, result.paymentMethod,
+        payableMethods(checkoutAuthority.activePaymentMethods.enabledMethods, paymentFacts, paymentProviders).methods,
+        paymentProviders, deferredTerms?.eligibility.gated);
+    }
     diagnostics?.mark("prepare");
 
     // Only authoritative, policy-valid checkouts consume the strict buyer

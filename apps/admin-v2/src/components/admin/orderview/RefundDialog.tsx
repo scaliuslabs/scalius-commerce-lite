@@ -36,7 +36,7 @@ import type { OrderPaymentsPayload } from "~/lib/api-query-options/orders";
 import { refundSettlementTotals } from "@scalius/shared/refund-sources";
 import { toMinor } from "@scalius/shared/money";
 import { refundRecordedByHand } from "@scalius/shared/order-payment-methods";
-import { orderCurrencyCode, typedMinor } from "~/lib/typed-money";
+import { typedMinor } from "~/lib/typed-money";
 import { CommandKeyNotice } from "~/components/admin/shared/CommandKeyNotice";
 
 const REFUND_REASONS = ["requested_by_customer", "returned_items", "duplicate", "fraudulent", "out_of_stock"] as const;
@@ -142,7 +142,7 @@ export default function RefundDialog({ order, open, onOpenChange, paid, money, l
   // An earlier send got no definite answer: the refund may have gone through, so the key stays and staff check first.
   const notice = mutation.notice({ orderId: order.id });
   // The most the server said this refund can be (gift cards the order sold were spent).
-  const decimalPlaces = order.currencyDecimalPlaces ?? 2;
+  const decimalPlaces = order.currencyDecimalPlaces;
   const refusal = giftCardRefundLimit(mutation.error, decimalPlaces);
   // The true maximum from the start (the payments read, for a refund naming no lines), then what
   // the server said for the lines named: naming gift-card units not issued yet can raise it.
@@ -186,7 +186,7 @@ export default function RefundDialog({ order, open, onOpenChange, paid, money, l
     }
     const intent = {
       // The amount typed, in the order currency's minor units: the API takes integers only.
-      amountMinor: typedMinor(value, orderCurrencyCode(order)),
+      amountMinor: typedMinor(value, order.currencyCode),
       reason,
       lines: refundLinesBody(order.items, lineQuantities),
       manualSettlementConfirmed: manual ? true : undefined,
@@ -256,7 +256,7 @@ export default function RefundDialog({ order, open, onOpenChange, paid, money, l
                 : t("refund.max", { amount: money(limit) })}
           >
             <MoneyInput
-              currencyCode={order.currencyCode ?? ""}
+              currencyCode={order.currencyCode}
               value={amount}
               disabled={locked}
               onValueChange={(next) => {

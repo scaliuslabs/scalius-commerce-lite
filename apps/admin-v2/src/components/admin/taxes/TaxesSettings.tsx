@@ -3,8 +3,7 @@
 // collects tax in (each opens its own page with its rates and regions),
 // tax groups and product overrides. Whether prices include tax is each
 // market's (Settings → Markets).
-import { useRef, useState, type ReactNode } from "react";
-import { fromMinor } from "@scalius/shared/money";
+import { lazy, Suspense, useState, type ReactNode } from "react";
 import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { ChevronLeft, ChevronRight, Search } from "lucide-react";
@@ -12,7 +11,6 @@ import { toast } from "~/lib/toast";
 import {
   deleteApiV1AdminTaxesClassesById,
   postApiV1AdminTaxesClasses,
-  postApiV1AdminTaxesPreview,
   postApiV1AdminTaxesRegions,
   putApiV1AdminTaxesClassesById,
   putApiV1AdminTaxesClassificationsByKindById,
@@ -20,11 +18,11 @@ import {
 } from "@scalius/api-client/sdk";
 import { SYSTEM_TAX_PROVIDER_ID } from "@scalius/shared/plugins/providers/kinds";
 import { Button } from "~/components/ui/button";
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "~/components/ui/dialog";
+import { Dialog, DialogTrigger } from "~/components/ui/dialog";
 import { Input } from "~/components/ui/input";
 import { SearchableSelect } from "~/components/ui/searchable-select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "~/components/ui/table";
-import { EMPTY_LOCATION, LocationPicker, type LocationValue } from "~/components/admin/location/LocationPicker";
+import { useRecordDraft } from "~/hooks/use-record-draft";
 import { useSettingsForm } from "~/hooks/use-settings-form";
 import { AdminApiResponseError, isAdminApiConflictError } from "~/lib/admin-api-error";
 import { apiData } from "~/lib/api";
@@ -32,6 +30,7 @@ import { countryName } from "~/lib/country-name";
 import {
   OVERRIDES_PAGE_SIZE,
   fetchTaxSettings,
+  withTaxRevision,
   taxClassificationsQueryOptions,
   taxConfigurationQueryOptions,
   taxSettingsQueryOptions,
@@ -41,8 +40,7 @@ import {
   type TaxConfigurationPayload,
   type TaxSettingsRecord,
 } from "~/lib/api-query-options/taxes";
-import { appProvidersQuery } from "~/lib/api-query-options/settings-screens";
-import { addressCountriesQueryOptions, addressRulesQueryOptions } from "~/lib/api-query-options/address-rules";
+import { appProvidersQuery } from "~/lib/api-query-options/app-providers";
 import { useProviderPortAccess } from "~/lib/provider-port-access";
 import { queryKeys } from "~/lib/query-keys";
 import { useMessages } from "~/i18n";
@@ -54,34 +52,22 @@ import { ConfirmDialog } from "../shared/ConfirmDialog";
 import { useSaveBar } from "../shared/SaveBar";
 import { SettingsLoadFailure } from "../settings/SettingsLoadFailure";
 import { SettingsCard, SettingsCardLoading, SettingsDialog, SettingsField, SettingsRow } from "../settings/SettingsPage";
-import { basisPointsToPercent, taxSettingsIssue } from "./tax-form";
+import { taxSettingsIssue } from "./tax-form";
 import {
   NONE,
   CheckRow,
-  money,
   useCanManageTaxes,
+  useCountryOptions,
   useGroupName,
   useRefreshTaxes,
   useSaveFailure,
   useWriteFailure,
 } from "./tax-shared";
-import { Field, FieldRow } from "~/components/ui/field";
-import { cn } from "@scalius/shared/utils";
-import { TRY_IT_FIELDS, tryItKey, tryItProblems, type TryItField, type TryItInputs } from "./tax-try-it";
 import { useCommand } from "~/lib/use-command";
 import { MerchantError } from "~/lib/merchant-error";
 
 const configurationQuery = taxConfigurationQueryOptions();
 const taxSettingsQuery = taxSettingsQueryOptions();
-
-/** Every country an address can be in, by name in the dashboard language. */
-function useCountryOptions(except: ReadonlySet<string> = new Set()) {
-  const codes = useQuery(addressCountriesQueryOptions()).data ?? [];
-  return codes
-    .filter((code) => !except.has(code))
-    .map((code) => ({ value: code, label: countryName(code), keywords: [code] }))
-    .sort((left, right) => left.label.localeCompare(right.label));
-}
 
 /** The tax services a merchant can choose: the built-in rates, then installed apps. */
 export function useTaxServices() {
@@ -133,16 +119,16 @@ export function TaxCollectionCard() {
   const services = useTaxServices();
   const configuration = useQuery(configurationQuery);
   const config = configuration.data;
-  const { values, setValue, isLoadError, refetch } = useSettingsForm<TaxSettingsRecord, TaxSettingsRecord>({
+  const { values, setValue, isLoadError, refetch } = useSettingsForm<TaxSettingsRecord, ReturnType<typeof withTaxRevision>>({
     label: t("collectionTitle"),
     fields: { label: "tax-label" },
     queryKey: taxSettingsQuery.queryKey,
     fetchFn: fetchTaxSettings,
-    saveFn: async (draft) => {
+    saveFn: async (draft, expectedVersion) => {
       try {
         const saved = await apiData(putApiV1AdminTaxesSettings({
           body: {
-            expectedVersion: draft.version,
+            expectedVersion,
             enabled: draft.enabled,
             taxShipping: draft.taxShipping,
             defaultTaxClassId: draft.defaultTaxClassId,
@@ -151,7 +137,7 @@ export function TaxCollectionCard() {
             providerId: draft.providerId,
           },
         }));
-        return saved.settings;
+        return withTaxRevision(saved.settings);
       } catch (error) {
         if (!isAdminApiConflictError(error)) throw new MerchantError(common("saveFailed"));
         // A 409 is either the version check (someone else saved first) or a rule the
@@ -159,10 +145,10 @@ export function TaxCollectionCard() {
         // Only a moved version is the settings conflict whose banner offers
         // "Reload and keep my edits" (the card's reload merges the newer version under the edits).
         const latest = await fetchTaxSettings().catch(() => null);
-        if (!latest || latest.version === draft.version) throw error;
+        if (!latest || latest.version === expectedVersion) throw error;
         throw new AdminApiResponseError(t("conflict"), 409, "settings_revision_conflict", {
           document: "tax",
-          expectedRevision: draft.version,
+          expectedRevision: expectedVersion,
           currentRevision: latest.version,
         });
       }
@@ -282,10 +268,21 @@ function GroupForm({ group, config }: { group: TaxClassRecord | null; config: Ta
   const t = useMessages(taxesMessages);
   const common = useMessages(settingsMessages);
   const refresh = useRefreshTaxes();
+  const queryClient = useQueryClient();
   const failWrite = useWriteFailure();
-  const saveFailure = useSaveFailure();
-  const [saved] = useState(() => ({ name: group?.name ?? "", isExempt: group?.isExempt ?? false }));
-  const [draft, setDraft] = useState(saved);
+  const { draft, setDraft, base, entry } = useRecordDraft(group, {
+    toDraft: (from) => ({ name: from?.name ?? "", isExempt: from?.isExempt ?? false }),
+    revisionOf: (from) => from.version,
+    latest: async () => (await queryClient.fetchQuery({ ...configurationQuery, staleTime: 0 })).classes.find((other) => other.id === group?.id),
+    send: async (next, from) => {
+      const body = { name: next.name.trim(), isExempt: next.isExempt };
+      await (from
+        ? apiData(putApiV1AdminTaxesClassesById({ path: { id: from.id }, body: { ...body, expectedVersion: from.version } }))
+        : apiData(postApiV1AdminTaxesClasses({ body })));
+      await refresh();
+    },
+    fields: (path) => ({ name: "tax-group-name", isExempt: "tax-group-exempt" } as Record<string, string>)[path],
+  });
   const [confirmDelete, setConfirmDelete] = useState(false);
   const { settings } = config;
   const deliveryGroupId = settings.taxShipping ? settings.shippingTaxClassId ?? settings.defaultTaxClassId : null;
@@ -298,18 +295,9 @@ function GroupForm({ group, config }: { group: TaxClassRecord | null; config: Ta
   const needsRate = settings.enabled && inSettings && group?.isExempt === true && !draft.isExempt
     && !config.rates.some((rate) => rate.isActive && rate.taxClassId === group?.id);
 
-  const save = useCommand({
-    mutationFn: () => {
-      const body = { name: draft.name.trim(), isExempt: draft.isExempt };
-      return group
-        ? apiData(putApiV1AdminTaxesClassesById({ path: { id: group.id }, body: { ...body, expectedVersion: group.version } }))
-        : apiData(postApiV1AdminTaxesClasses({ body }));
-    },
-    onSuccess: refresh,
-  });
   const remove = useCommand({
     mutationFn: () =>
-      apiData(deleteApiV1AdminTaxesClassesById({ path: { id: group!.id }, query: { expectedVersion: group!.version } })),
+      apiData(deleteApiV1AdminTaxesClassesById({ path: { id: base!.id }, query: { expectedVersion: base!.version } })),
     onSuccess: async () => {
       toast.success(t("groupDeleted"));
       await refresh();
@@ -317,14 +305,7 @@ function GroupForm({ group, config }: { group: TaxClassRecord | null; config: Ta
     onError: (error) => failWrite(error, t("groupDeleteFailed")),
     onSettled: () => setConfirmDelete(false),
   });
-  useSaveBar({
-    fields: { name: "tax-group-name" },
-    dirty: draft.name !== saved.name || draft.isExempt !== saved.isExempt,
-    saving: save.isPending,
-    invalid: !draft.name.trim() || nameTaken || needsRate,
-    save: () => save.mutateAsync().catch(saveFailure),
-    discard: () => setDraft(saved),
-  });
+  useSaveBar({ ...entry, invalid: !draft.name.trim() || nameTaken || needsRate });
 
   return (
     <>
@@ -451,216 +432,20 @@ function AddCountryForm({ taken }: { taken: ReadonlySet<string> }) {
   );
 }
 
-const TRY_IT_IDS: Record<TryItField, string> = {
-  price: "tax-try-price",
-  delivery: "tax-try-delivery",
-  city: "tax-try-city",
-  zone: "tax-try-zone",
-};
+/** Its sample form loads with the first press, and keeps what was typed when it opens again. */
+const TaxTryItDialog = lazy(() => import("./TaxTryItDialog").then((module) => ({ default: module.TaxTryItDialog })));
 
-type TaxPreview = Awaited<ReturnType<typeof requestTaxPreview>>;
-
-function requestTaxPreview(inputs: TryItInputs) {
-  const bd = inputs.country === "BD";
-  return apiData(postApiV1AdminTaxesPreview({
-    body: {
-      amount: Number(inputs.price),
-      quantity: 1,
-      shippingAmount: Number(inputs.delivery || "0"),
-      discountAmount: 0,
-      taxClassId: inputs.group === NONE ? null : inputs.group,
-      countryCode: inputs.country,
-      ...(bd
-        ? { city: inputs.city, zone: inputs.zone, area: inputs.area || null }
-        : { adminArea: inputs.adminArea || null, postalCode: inputs.postalCode.trim() || null }),
-    },
-  }));
-}
-
-/**
- * Runs the saved setup on a sample order at an address; the server does the
- * math. Calculate says what is missing beside the field instead of greying
- * out; a result belongs to the inputs it was calculated with (an edit marks
- * it out of date) and only the latest request's answer is shown.
- */
+/** Runs the saved setup on a sample order at an address. */
 export function TryItRow({ config }: { config: TaxConfigurationPayload }) {
   const t = useMessages(taxesMessages);
-  const groupName = useGroupName();
-  const countries = config.regions.filter((region) => region.kind === "country").map((region) => region.countryCode);
-  const [country, setCountry] = useState(countries.includes("BD") ? "BD" : countries[0] ?? "BD");
-  const [price, setPrice] = useState("1000");
-  const [delivery, setDelivery] = useState("0");
-  const [group, setGroup] = useState(NONE);
-  const [location, setLocation] = useState<LocationValue>(EMPTY_LOCATION);
-  const [adminArea, setAdminArea] = useState("");
-  const [postalCode, setPostalCode] = useState("");
-  const [attempted, setAttempted] = useState(false);
-  const [left, setLeft] = useState<ReadonlySet<TryItField>>(new Set());
-  // The latest answer, with the inputs it answers; an older request's answer is dropped.
-  const [answer, setAnswer] = useState<{ key: string; result: TaxPreview } | { key: string; failed: true } | null>(null);
-  const latestRequest = useRef(0);
-  const rules = useQuery({ ...addressRulesQueryOptions(country), enabled: country !== "BD" });
-  const countryOptions = useCountryOptions();
-  const inputs: TryItInputs = {
-    price,
-    delivery,
-    group,
-    country,
-    city: location.city?.id ?? "",
-    zone: location.zone?.id ?? "",
-    area: location.area?.id ?? "",
-    adminArea,
-    postalCode,
-  };
-  const bd = country === "BD";
-  const problems = tryItProblems(inputs);
-  const key = tryItKey(inputs);
-  const shownProblem = (field: TryItField) => (attempted || left.has(field) ? problems[field] : undefined);
-  const leave = (field: TryItField) => setLeft((current) => (current.has(field) ? current : new Set([...current, field])));
-  const preview = useCommand({
-    // Every preview runs; only the latest one's answer is shown.
-    subject: ({ request }) => String(request),
-    mutationFn: ({ inputs: sample }: { inputs: TryItInputs; key: string; request: number }) => requestTaxPreview(sample),
-    onSuccess: (result, sent) => {
-      if (sent.request === latestRequest.current) setAnswer({ key: sent.key, result });
-    },
-    onError: (_error, sent) => {
-      if (sent.request === latestRequest.current) setAnswer({ key: sent.key, failed: true });
-    },
-  });
-  const calculate = () => {
-    const first = TRY_IT_FIELDS.find((field) => problems[field]);
-    if (first) {
-      setAttempted(true);
-      // Fields are checked in order: the first one wrong takes the focus (DESIGN F8).
-      requestAnimationFrame(() => document.getElementById(TRY_IT_IDS[first])?.focus());
-      return;
-    }
-    latestRequest.current += 1;
-    preview.mutate({ inputs, key, request: latestRequest.current });
-  };
-  const reset = () => {
-    latestRequest.current += 1;
-    preview.reset();
-    setAnswer(null);
-    setAttempted(false);
-    setLeft(new Set());
-  };
-  const stale = answer !== null && answer.key !== key;
-  const result = answer && "result" in answer ? answer.result : null;
-  const areas = rules.data?.adminAreas ?? [];
+  const [open, setOpen] = useState(false);
+  const [used, setUsed] = useState(false);
   return (
-    <Dialog onOpenChange={reset}>
+    <Dialog open={open} onOpenChange={(next) => { setOpen(next); setUsed(true); }}>
       <DialogTrigger asChild>
         <SettingsRow label={t("tryIt")} value={t("tryItValue")} />
       </DialogTrigger>
-      <DialogContent className="sm:max-w-160">
-        <DialogHeader>
-          <DialogTitle>{t("tryIt")}</DialogTitle>
-        </DialogHeader>
-        <div className="space-y-4">
-          <FieldRow>
-            <Field id={TRY_IT_IDS.price} label={t("price")} error={shownProblem("price") ? t(shownProblem("price")!) : undefined} onBlur={() => leave("price")}>
-              <Input id={TRY_IT_IDS.price} type="number" min="0" step="0.01" inputMode="decimal" value={price} onChange={(event) => setPrice(event.target.value)} />
-            </Field>
-            <Field id={TRY_IT_IDS.delivery} label={t("deliveryCharge")} error={shownProblem("delivery") ? t(shownProblem("delivery")!) : undefined} onBlur={() => leave("delivery")}>
-              <Input id={TRY_IT_IDS.delivery} type="number" min="0" step="0.01" inputMode="decimal" value={delivery} onChange={(event) => setDelivery(event.target.value)} />
-            </Field>
-          </FieldRow>
-          <SettingsField id="tax-try-group" label={t("rateGroup")}>
-            <SearchableSelect
-              id="tax-try-group"
-              value={group}
-              onValueChange={setGroup}
-              options={[{ value: NONE, label: t("useDefault") }, ...config.classes.map((item) => ({ value: item.id, label: groupName(item) }))]}
-              ariaLabel={t("rateGroup")}
-              triggerClassName="w-full"
-            />
-          </SettingsField>
-          <SettingsField id="tax-try-country" label={t("country")}>
-            <SearchableSelect
-              id="tax-try-country"
-              value={country}
-              onValueChange={(value) => {
-                setCountry(value);
-                setAdminArea("");
-              }}
-              options={countryOptions}
-              searchPlaceholder={t("countrySearch")}
-              emptyMessage={t("noMatches")}
-              ariaLabel={t("country")}
-              triggerClassName="w-full"
-            />
-          </SettingsField>
-          {bd ? (
-            <div className="space-y-2">
-              {/* Why a Bangladesh sample needs a place before it calculates, said up front (DESIGN C5). */}
-              <p className="text-body text-muted-foreground">{t("tryItBdPlaceHelp")}</p>
-              <LocationPicker
-                className="sm:grid-cols-3"
-                ids={{ city: TRY_IT_IDS.city, zone: TRY_IT_IDS.zone, area: "tax-try-area" }}
-                required={{ city: true, zone: true }}
-                errors={{
-                  city: shownProblem("city") ? t(shownProblem("city")!) : undefined,
-                  zone: shownProblem("zone") ? t(shownProblem("zone")!) : undefined,
-                }}
-                value={location}
-                onChange={setLocation}
-              />
-            </div>
-          ) : (
-            <FieldRow>
-              {areas.length > 0 ? (
-                <SettingsField id="tax-try-admin-area" label={t("adminArea")}>
-                  <SearchableSelect
-                    id="tax-try-admin-area"
-                    value={adminArea || NONE}
-                    onValueChange={(value) => setAdminArea(value === NONE ? "" : value)}
-                    options={[{ value: NONE, label: t("none") }, ...areas.map((entry) => ({ value: entry.code, label: entry.name, keywords: [entry.code] }))]}
-                    ariaLabel={t("adminArea")}
-                    triggerClassName="w-full"
-                  />
-                </SettingsField>
-              ) : null}
-              <SettingsField id="tax-try-postal" label={t("postalCode")}>
-                <Input id="tax-try-postal" maxLength={40} value={postalCode} onChange={(event) => setPostalCode(event.target.value)} />
-              </SettingsField>
-            </FieldRow>
-          )}
-          <Button type="button" loading={preview.isPending} onClick={calculate}>
-            {t("calculate")}
-          </Button>
-          {answer && "failed" in answer && !stale ? <p role="alert" className="text-body text-destructive">{t("tryFailed")}</p> : null}
-          {result && stale ? (
-            <p role="status" className="text-body text-muted-foreground">{t("tryItStale")}</p>
-          ) : null}
-          {result ? (
-            <dl
-              className={cn("space-y-2 border-t border-border pt-4 text-body", stale && "text-muted-foreground opacity-60")}
-              aria-live="polite"
-              data-stale={stale || undefined}
-              aria-label={stale ? t("tryItStaleLabel") : undefined}
-            >
-              {result.components.map((component, index) => (
-                <div key={`${component.name}:${index}`} className="flex justify-between gap-4 text-muted-foreground">
-                  <dt>{component.name} · {basisPointsToPercent(component.rateBps)}%</dt>
-                  <dd>{money(component.amountMinor / 10 ** result.decimalPlaces, result.currencyCode)}</dd>
-                </div>
-              ))}
-              {result.components.length === 0 ? <p className="text-muted-foreground">{t("noMatchingRate")}</p> : null}
-              <div className="flex justify-between gap-4 font-medium">
-                <dt>{result.displayLabel}</dt>
-                <dd>{money(fromMinor(result.taxMinor, result.decimalPlaces), result.currencyCode)}</dd>
-              </div>
-              <div className="flex justify-between gap-4 font-medium">
-                <dt>{t("total")}</dt>
-                <dd>{money(fromMinor(result.totalMinor, result.decimalPlaces), result.currencyCode)}</dd>
-              </div>
-              {result.pricesIncludeTax ? <p className="text-muted-foreground">{t("includedInPrice")}</p> : null}
-            </dl>
-          ) : null}
-        </div>
-      </DialogContent>
+      {used ? <Suspense fallback={null}><TaxTryItDialog config={config} open={open} /></Suspense> : null}
     </Dialog>
   );
 }
@@ -733,41 +518,38 @@ export function TaxRegionsCard() {
 
 // ── Overrides ───────────────────────────────────────────────────────────
 
-function OverrideForm({ item, groups }: { item: TaxClassificationItem; groups: TaxClassRecord[] }) {
+function OverrideForm({ item, groups, reread }: { item: TaxClassificationItem; groups: TaxClassRecord[]; reread: () => Promise<TaxClassificationItem | undefined> }) {
   const t = useMessages(taxesMessages);
   const queryClient = useQueryClient();
-  const overrideFailure = useSaveFailure(queryKeys.settings.taxClassifications());
   const groupName = useGroupName();
-  const saved = item.taxClassId ?? NONE;
-  const [draft, setDraft] = useState(saved);
-  const save = useCommand({
-    mutationFn: () =>
-      apiData(putApiV1AdminTaxesClassificationsByKindById({
+  const { draft: { group: draft }, setDraft, entry } = useRecordDraft(item, {
+    toDraft: (from) => ({ group: from?.taxClassId ?? NONE }),
+    // A product's group is saved under the product's revision, a SKU's under its own version too.
+    revisionOf: (from) => from.aggregateRevision + from.version,
+    latest: reread,
+    send: async (next, from) => {
+      await apiData(putApiV1AdminTaxesClassificationsByKindById({
         path: { kind: item.kind, id: item.id },
         body: {
-          taxClassId: draft === NONE ? null : draft,
-          expectedVersion: item.version,
-          expectedAggregateRevision: item.aggregateRevision,
+          taxClassId: next.group === NONE ? null : next.group,
+          expectedVersion: from!.version,
+          expectedAggregateRevision: from!.aggregateRevision,
         },
-      })),
-    onSuccess: () =>
-      Promise.all([
+      }));
+      await Promise.all([
         queryClient.invalidateQueries({ queryKey: queryKeys.settings.taxClassifications() }),
         queryClient.invalidateQueries({ queryKey: queryKeys.products.all }),
-      ]),
+      ]);
+    },
+    fields: () => "tax-override-group",
   });
-  useSaveBar({
-    dirty: draft !== saved,
-    saving: save.isPending,
-    save: () => save.mutateAsync().catch(overrideFailure),
-    discard: () => setDraft(saved),
-  });
+  useSaveBar(entry);
   return (
     <SettingsField id="tax-override-group" label={t("rateGroup")}>
       <SearchableSelect
         id="tax-override-group"
         value={draft}
-        onValueChange={setDraft}
+        onValueChange={(group) => setDraft({ group })}
         options={[
           { value: NONE, label: item.kind === "variant" ? t("sameAsProduct") : t("useDefault") },
           ...groups.map((group) => ({ value: group.id, label: groupName(group) })),
@@ -818,7 +600,11 @@ export function TaxOverridesCard() {
             />
           }
         >
-          <OverrideForm item={item} groups={groups} />
+          <OverrideForm
+            item={item}
+            groups={groups}
+            reread={async () => (await list.refetch()).data?.items.find((other) => other.kind === item.kind && other.id === item.id)}
+          />
         </SettingsDialog>
       ))
     ) : (

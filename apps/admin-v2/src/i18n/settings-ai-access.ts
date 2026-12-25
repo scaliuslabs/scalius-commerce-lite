@@ -258,7 +258,8 @@ export const aiAccessMessages = defineMessages({
     changeNoteRefundAll: "This gives back everything the customer has paid and not been refunded ({paid}).",
     changeNoteRefundPart: "This gives back part of what the customer has paid ({paid}).",
     changeNoteNoAmount: "The request names no amount of money, so this page can't say how much it comes to.",
-    changeNoteLeftOutAll: "{field}: none named, so this covers all of them.",
+    changeNoteWholeBalance: "This takes the whole balance the order owes when it runs.",
+    changeNoteWholeBalanceNow: "This takes the whole balance the order owes when it runs ({balance} now).",
     changeNoteStepReference: "Some values come from earlier steps of the same request and aren't known yet.",
     changeNoteBodyNotShown: "The request carries data this page can't show.",
 
@@ -281,8 +282,7 @@ export const aiAccessMessages = defineMessages({
     pairAnother: "Connect another tool",
     draftingTitle: "Drafting with AI",
     draftingDescription: "An app with your own AI key adds Draft with AI to the theme editor: it drafts sections you then check and publish. Scalius has no built-in AI and keeps no AI key. A connected AI agent can draft sections too.",
-    draftingEmpty: "No app drafts with AI yet. Install an AI app, or connect an agent above.",
-    draftingBrowse: "Browse apps",
+    draftingEmpty: "No app drafts with AI yet. You can connect an agent above.",
 
     setupTitle: "Connect an AI assistant",
     setupHelp: "Run this in a terminal and approve once. Works with Claude Code, Codex, Cursor.",
@@ -551,7 +551,8 @@ export const aiAccessMessages = defineMessages({
     changeNoteRefundAll: "কাস্টমারের দেওয়া যে টাকা এখনো ফেরত হয়নি, তার পুরোটাই ফেরত যাবে ({paid})।",
     changeNoteRefundPart: "কাস্টমারের দেওয়া টাকার একটি অংশ ফেরত যাবে ({paid} দেওয়া আছে)।",
     changeNoteNoAmount: "অনুরোধে কোনো টাকার পরিমাণ বলা নেই, তাই মোট কত হবে এই পেজ বলতে পারে না।",
-    changeNoteLeftOutAll: "{field}: আলাদা করে বলা নেই, তাই সবগুলোর জন্যই হবে।",
+    changeNoteWholeBalance: "কাজটি হওয়ার সময় অর্ডারের যত টাকা বকেয়া থাকবে, পুরোটাই নেওয়া হবে।",
+    changeNoteWholeBalanceNow: "কাজটি হওয়ার সময় অর্ডারের যত টাকা বকেয়া থাকবে, পুরোটাই নেওয়া হবে (এখন {balance})।",
     changeNoteStepReference: "কিছু মান একই অনুরোধের আগের ধাপ থেকে আসবে, এখনো জানা নেই।",
     changeNoteBodyNotShown: "অনুরোধে এমন ডেটা আছে যা এই পেজ দেখাতে পারে না।",
 
@@ -574,8 +575,7 @@ export const aiAccessMessages = defineMessages({
     pairAnother: "আরেকটি টুল যুক্ত করুন",
     draftingTitle: "এআই দিয়ে খসড়া",
     draftingDescription: "আপনার নিজের এআই কি দিয়ে চলা একটি অ্যাপ থিম এডিটরে এআই দিয়ে খসড়া যোগ করে: এটি সেকশনের খসড়া করে, আপনি দেখে পাবলিশ করেন। Scalius-এ নিজস্ব এআই নেই এবং কোনো এআই কি রাখে না। যুক্ত করা এআই এজেন্টও সেকশনের খসড়া করতে পারে।",
-    draftingEmpty: "এখনো কোনো অ্যাপ এআই দিয়ে খসড়া করে না। একটি এআই অ্যাপ ইনস্টল করুন, অথবা ওপরে একটি এজেন্ট যুক্ত করুন।",
-    draftingBrowse: "অ্যাপস দেখুন",
+    draftingEmpty: "এখনো কোনো অ্যাপ এআই দিয়ে খসড়া করে না। ওপরে একটি এজেন্ট যুক্ত করতে পারেন।",
 
     setupTitle: "একটি AI অ্যাসিস্ট্যান্ট যুক্ত করুন",
     setupHelp: "টার্মিনালে এটি চালান এবং একবার অনুমোদন দিন। Claude Code, Codex, Cursor-এর সাথে কাজ করে।",

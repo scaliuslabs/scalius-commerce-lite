@@ -10,14 +10,13 @@ import { createRoute } from "../../openapi/route";
 import { adminRouter } from "./admin-router";
 import { nullableIsoTimestampSchema } from "../../schemas/timestamps";
 import type { Context } from "hono";
-import { and, desc, eq, lt, or } from "drizzle-orm";
+import { and, desc, eq, inArray, lt, or } from "drizzle-orm";
 import { bulkRuns, BULK_RUN_KINDS, type BulkRunKind } from "@scalius/database/schema";
 import { readStoreCurrency } from "@scalius/core/modules/markets";
 import { storeLimits } from "@scalius/shared/capacity";
 import { NotFoundError, ValidationError } from "../../utils/api-error";
 import { ok } from "../../utils/api-response";
 import {
-  conflictResponse,
   errorResponses,
   jsonBody,
   jsonResponse,
@@ -44,7 +43,6 @@ import {
   presentBulkRun,
   previewBulkRun,
   readBulkRun,
-  staffBulkRunCondition,
   type BulkRunRow,
 } from "../../bulk-runs/engine";
 import { requestActorId } from "./request-actor";
@@ -74,7 +72,7 @@ const BulkRunResource = namedSharedSchema(z.object({
     id: z.string(),
     code: z.string().openapi({ description: "price_changed, price_not_positive, stock_version_conflict, below_reserved, not_found, retired, digital_stock, not_physical, product_revision_conflict or needs_price: a stale read has the name the single writes answer with." }),
   })),
-  errorCode: z.string().nullable().openapi({ description: "Why a failed run stopped." }),
+  errorCode: z.string().nullable().openapi({ description: "Why a failed run stopped. It keeps what it changed (`processed` of `total`): send its request again with `continueRunId` to finish it." }),
   createdAt: nullableIsoTimestampSchema,
   finishedAt: nullableIsoTimestampSchema,
 }), "BulkRun");
@@ -85,22 +83,23 @@ const runEnvelope = successEnvelope(z.object({ run: BulkRunResource }));
 const runResponses = {
   200: jsonResponse("The dry run's preview, or the finished run", runEnvelope),
   202: jsonResponse("The run started; read bulk_runs.get until it is done", runEnvelope),
-  400: errorResponses[400], 401: errorResponses[401], 403: errorResponses[403], 404: errorResponses[404],
-  409: conflictResponse, 422: errorResponses[400], 429: errorResponses[429], 500: errorResponses[500],
+  422: errorResponses[400],
 };
 
 /** Starts (or previews) a run; small runs finish here, large ones after the response. */
-async function startRun(c: Context<{ Bindings: Env }>, operationId: string, run: BulkRunInput, idempotencyKey: string | undefined, dryRun: boolean | undefined) {
+async function startRun(c: Context<{ Bindings: Env }>, operationId: string, run: BulkRunInput, idempotencyKey: string | undefined, how: { dryRun?: boolean; continueRunId?: string }) {
   const db = c.get("db");
-  if (dryRun) return ok(c, { run: await previewBulkRun(db, run) });
+  if (how.dryRun && how.continueRunId) throw new ValidationError("A dry run previews the whole selection: leave out continueRunId.", { field: "continueRunId" });
+  if (how.dryRun) return ok(c, { run: await previewBulkRun(db, run) });
   const operationKey = await scopedRequestKey(c, operationId, idempotencyKey);
   const createdBy = requestActorId(c);
-  const { row, created } = await createBulkRun(db, run, { operationKey, createdBy, lease: true });
+  const { row, created } = await createBulkRun(db, run, { operationKey, createdBy, lease: true, continueRunId: how.continueRunId });
   const currency = run.kind === "variants.set_prices" ? (await readStoreCurrency(db)).code : null;
   let current: BulkRunRow | undefined = row;
-  if (created && row.total <= BULK_SYNC_MAX_ITEMS) {
+  const left = Math.max(0, row.total - row.processed);
+  if (created && left <= BULK_SYNC_MAX_ITEMS) {
     // One more chunk than the items need closes the walk on an exact multiple.
-    current = await advanceBulkRun(db, row.id, Math.ceil(row.total / BULK_CHUNK_ITEMS) + 1);
+    current = await advanceBulkRun(db, row.id, Math.ceil(left / BULK_CHUNK_ITEMS) + 1);
   } else if (created) {
     await db.update(bulkRuns).set({ leaseUntil: null }).where(eq(bulkRuns.id, row.id));
     // The drain may reach app jobs too, so it carries the Worker runtime they run with.
@@ -130,16 +129,17 @@ app.openapi(createRoute({
   description: "Sets, raises or lowers the price of up to 5,000 SKUs, by id or by a product list filter, in integer minor units of the store currency (percent and amount changes round half up to the store's price increment). A SKU whose price would not stay above 0, or whose price changed since `expectedPriceMinor`, is left alone and listed in failures. Product revisions do not change. dryRun previews every SKU.",
   request: { headers: idempotencyKeyHeaderSchema, body: jsonBody(bulkSetPricesSchema) },
   responses: runResponses,
+  errors: [409],
 }), async (c) => {
   const input = c.req.valid("json");
-  const { dryRun, ...rest } = input;
+  const { dryRun, continueRunId, ...rest } = input;
   if (rest.change.mode === "set") {
     const currency = await readStoreCurrency(c.get("db"));
     if (rest.change.amountMinor % currency.priceIncrementMinor !== 0) {
       throw new ValidationError(`Prices go in steps of ${currency.priceIncrementMinor} minor units.`, { field: "change.amountMinor" });
     }
   }
-  return startRun(c, "dashboard.resources.variants.bulk_set_prices", { kind: "variants.set_prices", input: rest }, c.req.valid("header")["idempotency-key"], dryRun) as never;
+  return startRun(c, "dashboard.resources.variants.bulk_set_prices", { kind: "variants.set_prices", input: rest }, c.req.valid("header")["idempotency-key"], { dryRun, continueRunId }) as never;
 });
 
 app.openapi(createRoute({
@@ -154,9 +154,10 @@ app.openapi(createRoute({
   description: "Sets the counted units on hand of up to 5,000 SKUs at one location (the default when omitted). Each changed SKU gets one stock movement in the same write as its stockVersion. A SKU that is retired, digital, below its reserved units after the count, or changed since `expectedStockVersion` is left alone and listed in failures. dryRun previews every SKU.",
   request: { headers: idempotencyKeyHeaderSchema, body: jsonBody(bulkSetStockSchema) },
   responses: runResponses,
+  errors: [409],
 }), async (c) => {
-  const { dryRun, ...input } = c.req.valid("json");
-  return startRun(c, "dashboard.resources.variants.bulk_set_stock", { kind: "variants.set_stock", input }, c.req.valid("header")["idempotency-key"], dryRun) as never;
+  const { dryRun, continueRunId, ...input } = c.req.valid("json");
+  return startRun(c, "dashboard.resources.variants.bulk_set_stock", { kind: "variants.set_stock", input }, c.req.valid("header")["idempotency-key"], { dryRun, continueRunId }) as never;
 });
 
 app.openapi(createRoute({
@@ -176,9 +177,10 @@ app.openapi(createRoute({
   description: "Adds or removes up to 10 tags on up to 5,000 live customers, by id or by a filter (a tag they carry, an order-count range: 'more than 3 orders' is minOrders 4). A customer already at 50 tags keeps the tags it has. dryRun previews the customers.",
   request: { headers: idempotencyKeyHeaderSchema, body: jsonBody(bulkTagCustomersSchema) },
   responses: runResponses,
+  errors: [409],
 }), async (c) => {
-  const { dryRun, ...input } = c.req.valid("json");
-  return startRun(c, "dashboard.resources.customers.bulk_tag", { kind: "customers.tag", input }, c.req.valid("header")["idempotency-key"], dryRun) as never;
+  const { dryRun, continueRunId, ...input } = c.req.valid("json");
+  return startRun(c, "dashboard.resources.customers.bulk_tag", { kind: "customers.tag", input }, c.req.valid("header")["idempotency-key"], { dryRun, continueRunId }) as never;
 });
 
 app.openapi(createRoute({
@@ -199,9 +201,10 @@ app.openapi(createRoute({
   description: "Sets up to 5,000 products active (sold) or draft (hidden), by id or by a product list filter. Activating skips a product without a price above 0 (failure needs_price); a product changed since `expectedRevision` is left alone. dryRun previews every product.",
   request: { headers: idempotencyKeyHeaderSchema, body: jsonBody(bulkSetProductStatusSchema) },
   responses: runResponses,
+  errors: [409],
 }), async (c) => {
-  const { dryRun, ...input } = c.req.valid("json");
-  return startRun(c, "dashboard.resources.products.bulk_set_status", { kind: "products.set_status", input }, c.req.valid("header")["idempotency-key"], dryRun) as never;
+  const { dryRun, continueRunId, ...input } = c.req.valid("json");
+  return startRun(c, "dashboard.resources.products.bulk_set_status", { kind: "products.set_status", input }, c.req.valid("header")["idempotency-key"], { dryRun, continueRunId }) as never;
 });
 
 app.openapi(createRoute({
@@ -221,12 +224,25 @@ app.openapi(createRoute({
   description: "Publishes or unpublishes up to 5,000 products, by id or by a product list filter, on up to 10 sales channels (online store, Google, Meta, AI agents, app channels). A product already in that state is left alone. dryRun previews the products.",
   request: { headers: idempotencyKeyHeaderSchema, body: jsonBody(bulkPublishProductsSchema) },
   responses: runResponses,
+  errors: [409],
 }), async (c) => {
-  const { dryRun, ...input } = c.req.valid("json");
-  return startRun(c, "dashboard.resources.products.bulk_publish", { kind: "products.publish", input }, c.req.valid("header")["idempotency-key"], dryRun) as never;
+  const { dryRun, continueRunId, ...input } = c.req.valid("json");
+  return startRun(c, "dashboard.resources.products.bulk_publish", { kind: "products.publish", input }, c.req.valid("header")["idempotency-key"], { dryRun, continueRunId }) as never;
 });
 
-const readResponses = { 400: errorResponses[400], 401: errorResponses[401], 403: errorResponses[403], 404: errorResponses[404], 429: errorResponses[429], 500: errorResponses[500] };
+/** Reading a run needs what reading its items does: its sample and refusals name them. */
+const RUN_READ_PERMISSION: Record<BulkRunKind, string> = {
+  "variants.set_prices": PERMISSIONS.PRODUCTS_VIEW,
+  "variants.set_stock": PERMISSIONS.INVENTORY_VIEW,
+  "customers.tag": PERMISSIONS.CUSTOMERS_VIEW,
+  "products.set_status": PERMISSIONS.PRODUCTS_VIEW,
+  "products.publish": PERMISSIONS.PRODUCTS_VIEW,
+};
+
+function readableRunKinds(c: Context): BulkRunKind[] {
+  const permissions = c.get("adminPermissions") as ReadonlySet<string> | undefined;
+  return BULK_RUN_KINDS.filter((kind) => permissions?.has(RUN_READ_PERMISSION[kind]));
+}
 
 async function viewOf(c: Context<{ Bindings: Env }>, row: BulkRunRow & { kind: BulkRunKind }) {
   const currency = row.kind === "variants.set_prices" ? (await readStoreCurrency(c.get("db"))).code : null;
@@ -241,13 +257,13 @@ app.openapi(createRoute({
   path: "/bulk-runs/{id}",
   tags: ["Admin - Resources"],
   summary: "Get a bulk run's progress",
-  description: "The run's status and counts, the before/after of its first 50 changes and its first 50 refusals. A running run continues on its own; read again until it is done or failed.",
+  description: "The run's status and counts, the before/after of its first 50 changes and its first 50 refusals. A running run continues on its own; read again until it is done or failed. A price, status or publish run needs the right to read products, a stock run inventory, a tag run customers; without it the run is not found.",
   request: { params: z.object({ id: z.string().min(1).max(64) }) },
-  responses: { 200: jsonResponse("The run", runEnvelope), ...readResponses },
+  responses: { 200: jsonResponse("The run", runEnvelope) },
 }), async (c) => {
   const row = await readBulkRun(c.get("db"), c.req.valid("param").id);
   // An app's background job is the app's, never a staff bulk run.
-  if (!row || !isStaffBulkRun(row)) throw new NotFoundError("Bulk run not found");
+  if (!row || !isStaffBulkRun(row) || !readableRunKinds(c).includes(row.kind)) throw new NotFoundError("Bulk run not found");
   return ok(c, { run: await viewOf(c, row) });
 });
 
@@ -261,6 +277,7 @@ app.openapi(createRoute({
   path: "/bulk-runs",
   tags: ["Admin - Resources"],
   summary: "List bulk runs, newest first",
+  description: "Only the runs over what you may read: price, status and publish runs with products, stock runs with inventory, tag runs with customers.",
   request: {
     query: z.object({
       status: z.enum(["running", "done", "failed"]).optional(),
@@ -273,16 +290,16 @@ app.openapi(createRoute({
       runs: z.array(BulkRunResource),
       nextCursor: z.string().nullable().openapi({ description: "Pass it as `cursor` for the next page; null on the last page." }),
     }))),
-    ...readResponses,
   },
 }), async (c) => {
   const db = c.get("db");
   const { status, cursor, limit } = c.req.valid("query");
+  const kinds = readableRunKinds(c);
   const anchor = cursor ? await readBulkRun(db, cursor) : undefined;
-  if (cursor && (!anchor || !isStaffBulkRun(anchor))) throw new ValidationError("This page cursor is not valid.", { field: "cursor" });
+  if (cursor && (!anchor || !isStaffBulkRun(anchor) || !kinds.includes(anchor.kind))) throw new ValidationError("This page cursor is not valid.", { field: "cursor" });
   const rows = (await db.select().from(bulkRuns)
     .where(and(
-      staffBulkRunCondition(),
+      inArray(bulkRuns.kind, kinds),
       status ? eq(bulkRuns.status, status) : undefined,
       anchor ? or(lt(bulkRuns.createdAt, anchor.createdAt), and(eq(bulkRuns.createdAt, anchor.createdAt), lt(bulkRuns.id, anchor.id))) : undefined,
     ))

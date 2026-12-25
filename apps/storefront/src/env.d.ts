@@ -189,9 +189,11 @@ interface Window {
   // Cart interaction handlers (set by lib/cart/client.ts initCartFunctionality)
   lastShippingEventDetail?: import("./lib/checkout/shipping-methods").ShippingMethodDetail;
   handleAbandonedCheckout?: () => void;
-  validateCartSnapshot?: () => Promise<boolean>;
+  validateCartSnapshot?: (options?: { quoteAgain?: boolean }) => Promise<boolean>;
   /** Resolves once the cart totals in flight have their quote. */
   cartTotalsSettled?: () => Promise<void>;
+  /** Asks a fresh quote for the order; false: the cart check must say what is wrong. */
+  quoteCartForOrder?: () => Promise<boolean>;
   hasCartValidationIssues?: () => boolean;
   /** A store app's rule blocks the order (said on its line or above the checkout action). */
   hasCartRuleErrors?: () => boolean;

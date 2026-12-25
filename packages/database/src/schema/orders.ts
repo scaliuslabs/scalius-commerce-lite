@@ -290,7 +290,8 @@ export const orders = sqliteTable("orders", {
     // `id`, inside the live (`deleted_at`) and archive (`archived_at`) state.
     index("orders_list_updated_idx").on(table.deletedAt, table.archivedAt, table.updatedAt, table.id),
     index("orders_list_created_idx").on(table.deletedAt, table.archivedAt, table.createdAt, table.id),
-    index("orders_list_total_idx").on(table.deletedAt, table.archivedAt, table.totalAmountMinor, table.id),
+    // By what each order is worth in the shop's currency: totals in two currencies have no order of their own.
+    index("orders_list_shop_total_idx").on(table.deletedAt, table.archivedAt, table.totalShopMinor, table.id),
     index("orders_list_customer_name_idx").on(table.deletedAt, table.archivedAt, table.customerName, table.id),
     index("orders_list_status_idx").on(table.deletedAt, table.archivedAt, table.status, table.createdAt, table.id),
     index("orders_list_payment_status_idx").on(
@@ -1314,6 +1315,8 @@ export const paymentSessionAttempts = sqliteTable("payment_session_attempts", {
     updatedAt: integer("updated_at").notNull().default(UNIX_NOW),
     /** First admitted hosted-provider call; retries keep this epoch-second marker. */
     providerStartedAt: integer("provider_started_at"),
+    /** The app that charged a saved card with this attempt; only it, and staff, may capture or void what the charge holds. Null for staff and a buyer's own payment. */
+    appId: text("app_id"),
 }, (table) => [
     uniqueIndex("payment_session_attempts_attempt_key_unique").on(table.attemptKey),
     index("payment_session_attempts_order_id_idx").on(table.orderId),

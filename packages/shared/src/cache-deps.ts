@@ -132,7 +132,9 @@ export const CACHE_DEP_KINDS = [
    * `gc`: whether the store holds a live gift card (active, unexpired, with
    * a balance): checkout configuration's `giftCardsLive`. Only a card's
    * issue, removal, status, expiry, or balance reaching or leaving zero
-   * advances it; a partial redemption does not.
+   * advances it, and a currency a market starts or stops selling in (a card
+   * in it pays from then on); a partial redemption does not, nor does any
+   * other edit of a market.
    */
   "gc",
   /** `t:<table>`: coarse fallback, any buyer-visible change of the table. */
@@ -453,6 +455,9 @@ const PUBLIC_PRICE_LIST = "SELECT 1 WHERE R.kind <> 'segment' AND R.status = 'ac
 
 /** A country row whose market is active (`R.market_id`): only such a country is one the store sells to. */
 const SELLS_ACTIVE_MARKET = "SELECT 1 FROM markets WHERE markets.id = R.market_id AND markets.status = 'active'";
+
+/** A market with a currency of its own: a gift card in it pays here (`gc`). */
+const HAS_OWN_CURRENCY = "SELECT 1 WHERE R.currency_code IS NOT NULL";
 
 const TIMESTAMPS = ["created_at", "updated_at"] as const;
 
@@ -1019,7 +1024,7 @@ const CACHE_DEP_TABLE_RULES = {
 
   // --- Markets (docs/MARKETS-DESIGN.md D4) -----------------------------------------
   markets: {
-    kinds: ["mk", "pl"],
+    kinds: ["mk", "pl", "gc"],
     // `prices_include_tax` (0116) is output only by the live tax quote and the
     // order, which read it under the checkout fence; no cached read shows it.
     // The pricing columns (0120) advance only the market's `pl:` key (rule
@@ -1041,6 +1046,10 @@ const CACHE_DEP_TABLE_RULES = {
       // The countries active markets sell to: a status change moves them, a rename or handle edit does not.
       { name: "selling_upd", event: "update", image: "new", changed: ["status"], keys: [{ dep: "mk:selling" }] },
       { name: "selling_del", event: "delete", image: "old", where: { equals: { status: "active" } }, keys: [{ dep: "mk:selling" }] },
+      // Whether a live gift card can pay here: only the set of the markets' currencies decides it, not their status.
+      { name: "card_currency_ins", event: "insert", image: "new", where: { exists: HAS_OWN_CURRENCY }, keys: [{ dep: "gc" }] },
+      { name: "card_currency_del", event: "delete", image: "old", where: { exists: HAS_OWN_CURRENCY }, keys: [{ dep: "gc" }] },
+      { name: "card_currency_upd", event: "update", image: "new", changed: ["currency_code"], keys: [{ dep: "gc" }] },
     ],
   },
   market_countries: {
@@ -1090,7 +1099,8 @@ const CACHE_DEP_TABLE_RULES = {
   },
   translations: {
     kinds: ["tr"],
-    noise: ["updated_at"],
+    // `search_name`: search's copy of the name (a search depends on the resource's own search text, `srch`).
+    noise: ["updated_at", "search_name"],
     note: "A translation advances its resource's `tr:<type>:<id>` in every locale and market (presence reads of the resource declare it). A SKU's, an option's and an option value's advance their product's `tr:product:<id>`: the product page and cards declare that one key.",
     rules: [
       ...everyChange([{ prefix: "tr:", columns: ["resource_type", "resource_id"] }])
@@ -1218,6 +1228,9 @@ export const CACHE_DEP_EXEMPT_TABLES: Readonly<Record<string, string>> = {
   theme_template_designs: DRAFTS,
   theme_template_bases: DRAFTS,
   navigation_menu_items: DRAFTS,
+  // A product's files and keys decide whether it can be sold; buyers never see them.
+  digital_assets: "What a digital variant delivers: every write that changes it advances p:<product> (and its kits') in the same batch (core digital/assets.ts).",
+  digital_licence_keys: "A key pool is its variant's tracked stock: every import, sale and revoke moves that stock, whose band advances p:<product>.",
   media_folders: "Dashboard organisation of media; never shown to buyers.",
   media_upload_sessions: PRIVATE,
   media_upload_parts: PRIVATE,
@@ -1358,10 +1371,8 @@ export const CACHE_DEP_EXEMPT_TABLES: Readonly<Record<string, string>> = {
   agent_storefront_order_grants: PRIVATE,
   agent_storefront_continuations: PRIVATE,
   order_review_requests: PRIVATE,
-  digital_assets: PRIVATE,
   digital_asset_uploads: PRIVATE,
   digital_entitlements: PRIVATE,
-  digital_licence_keys: PRIVATE,
   order_line_messages: PRIVATE,
   gift_card_transactions: PRIVATE,
   payouts: PRIVATE,

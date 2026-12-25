@@ -15,9 +15,10 @@ import { PageHeader } from "~/components/admin/resource/PageHeader";
 import { AppHomeWidgets } from "~/components/admin/apps/ui/AppResourceCards";
 import { useAppTexts } from "~/components/admin/apps/app-owner";
 import { usePermissions } from "~/contexts/PermissionContext";
-import { useCurrency } from "~/hooks/use-currency";
+import { useOrderCurrency } from "~/hooks/use-order-currency";
 import { canAccessAdminPath } from "~/lib/admin-access";
 import { homeSmsQueryOptions } from "~/lib/api-query-options/dashboard-home";
+import { databaseSizeVars, roomUntilMonth } from "~/lib/database-room";
 import { ADMIN_PERMISSIONS } from "~/lib/admin-permissions";
 import { RouteErrorComponent } from "~/lib/route-error";
 import { adminCalendarDateKey } from "~/lib/admin-time";
@@ -107,7 +108,7 @@ function HomeAnalyticsSkeleton() {
 function HomePage() {
   const t = useMessages(homeMessages);
   const to = useMessages(orderMessages);
-  const { fmt } = useCurrency();
+  const { fmtIn } = useOrderCurrency();
   const { permissions, isSuperAdmin } = usePermissions();
   const canOpen = (to: string) => canAccessAdminPath(to, { permissions, isSuperAdmin });
   const reads = homeReads(canOpen);
@@ -167,7 +168,7 @@ function HomePage() {
   const refusingApps = setupGuide.data?.refusingApps ?? [];
   // Each app by its name in the dashboard's language (the apps list is read only when one refuses).
   const appText = useAppTexts(refusingApps.length > 0);
-  // A D1 database refuses writes, orders included, at its plan's size cap: warned from 70%.
+  // A D1 database refuses writes, orders included, at its size cap: warned from 70%, or half a year before it is full.
   const storage = setupGuide.data?.databaseStorage;
   const storageFilling = storage && storage.state !== "ok" ? storage : null;
   const caughtUp = openCount === 0 && overdueCount === 0 && returnCount === 0 && stuckRefundCount === 0 && disputeCount === 0 && lowProducts === 0 && feedGaps === 0 && newFeedLinks === 0 && !needsHeaderMenu && !smsBlocked && onlinePaymentBlocked === 0 && refusingApps.length === 0 && !storageFilling;
@@ -236,7 +237,7 @@ function HomePage() {
                             </span>
                           </span>
                           <Badge variant={statusBadgeVariant(order.status, "order")}>{orderStatusLabel(to, order.status)}</Badge>
-                          <span className="tabular-nums">{fmt(order.totalAmount)}</span>
+                          <span className="tabular-nums">{fmtIn(order.totalAmount, order.currencyCode)}</span>
                         </Link>
                       </li>
                     );
@@ -330,11 +331,11 @@ function HomePage() {
               </TodoLink>
             ) : null}
             {storageFilling ? (
-              <TodoLink to="/admin/settings/import-export" icon={<TriangleAlert className="h-4 w-4" />}>
-                {t(storageFilling.state === "critical" ? "databaseAlmostFull" : "databaseFilling", {
+              <TodoLink to="/admin/settings/advanced" icon={<TriangleAlert className="h-4 w-4" />}>
+                {t(storageFilling.state === "critical" ? "databaseAlmostFull" : storageFilling.roomUntil ? "databaseRoomUntil" : "databaseFilling", {
+                  month: storageFilling.roomUntil ? roomUntilMonth(storageFilling.roomUntil) : "",
                   percent: formatNumber(Math.floor((storageFilling.usedBytes / storageFilling.capBytes) * 100)),
-                  used: formatNumber(Math.round(storageFilling.usedBytes / 1e6)),
-                  cap: formatNumber(Math.round(storageFilling.capBytes / 1e6)),
+                  ...databaseSizeVars(storageFilling),
                 })}
               </TodoLink>
             ) : null}

@@ -42,7 +42,6 @@ function AnalyticsReportRoute() {
   const keep = { from: search.from, to: search.to, comparison: search.comparison, granularity: search.granularity };
   return (
     <ReportPage
-      key={reportId}
       reportId={reportId as AnalyticsReportId}
       selection={selection}
       today={today}

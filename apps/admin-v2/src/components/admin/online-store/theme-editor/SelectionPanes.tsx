@@ -6,7 +6,7 @@
  */
 import { DynamicSourcePicker } from "../schema-form/DynamicSourcePicker";
 import { Suspense, lazy, useState, type FocusEvent, type ReactNode } from "react";
-import { ChevronRight } from "lucide-react";
+import { ChevronRight, Plus } from "lucide-react";
 import {
   storefrontSectionBlockLists,
   storefrontSettingAt,
@@ -14,14 +14,17 @@ import {
   type StorefrontPlatformSection,
   type StorefrontSkinRef,
 } from "@scalius/shared/storefront-theme";
-import { useMessages } from "~/i18n";
+import { Button } from "~/components/ui/button";
+import { translate, useMessages } from "~/i18n";
 import { themeSettingMessages } from "~/i18n/theme-settings";
-import { sectionLabelScope, settingLabelKey } from "../schema-form/labels";
+import { sectionLabelScope } from "../schema-form/label-keys";
+import { settingLabelKey } from "../schema-form/labels";
 import { settingFieldId } from "../schema-form/SchemaSettingsForm";
 import type { ThemeApp } from "~/lib/api-query-options/online-store";
 import type { MediaPreviews } from "../schema-form/media-previews";
 import { BlockSettingsForm, HeroAddSlides, SectionSettingsForm, sectionFieldPrefix, useSectionErrors } from "../SectionSettings";
 import { blockId } from "./editor-selection";
+import { blockListSpec } from "./editor-state";
 import { useBlockName } from "./use-editor-tree";
 import type { SetTheme, Theme } from "../theme-fields";
 import { EDITOR_PARTS, selectedModule, type EditorPage } from "./editor-pages";
@@ -33,6 +36,11 @@ import { AnnouncementSettings, FooterSettings, HeaderSettings } from "./ThemeSet
 import { AppSkinSettings, SectionSkinSettings } from "./AppSkinSettings";
 
 export { AppSectionSettings } from "./AppSectionSettings";
+export { ThemeTranslations } from "./ThemeTranslations";
+export { SectionLeftOutNotice } from "./SectionLeftOutNotice";
+export { addBlock, newSection } from "./new-content";
+export { knownSectionSamples, warmSectionSamples } from "./use-section-samples";
+export { SectionStyleSettings } from "./SectionStyleSettings";
 
 // The buyer's pages' choices load only when one of those parts is selected.
 const PrivatePagePanel = lazy(() => import("./PrivatePagePanels"));
@@ -61,13 +69,19 @@ function useShownErrors(section: StorefrontPlatformSection, reveal: boolean) {
   return { errors, onBlur };
 }
 
+/** A platform section setting's label, for the text edited on the canvas; null when it has none. */
+export function settingName(type: string, field: string): string | null {
+  const key = settingLabelKey(sectionLabelScope(type), field);
+  return key ? translate(themeSettingMessages, key) : null;
+}
+
 /**
  * A platform section's own settings, with its blocks listed to open (they
  * are rows of the tree too); a hero adds slides from Files here. Where an
  * active app offers a design (skin) of the section type, the choice of
  * design comes first.
  */
-export function SectionPane({ section, media, apps, canEdit, reveal, onSelectBlock, onChange, onSkinChange }: {
+export function SectionPane({ section, media, apps, canEdit, reveal, onSelectBlock, onAddBlock, onChange, onSkinChange }: {
   section: StorefrontPlatformSection;
   media: MediaPreviews;
   apps: readonly ThemeApp[];
@@ -75,6 +89,8 @@ export function SectionPane({ section, media, apps, canEdit, reveal, onSelectBlo
   /** Show every error at once (the merchant asked where the problem is). */
   reveal: boolean;
   onSelectBlock: (id: string) => void;
+  /** Adds one more block to a list (a question, a card) and opens it. */
+  onAddBlock: (path: string) => void;
   onChange: (settings: Settings) => void;
   onSkinChange: (update: (current: StorefrontSkinRef | null) => StorefrontSkinRef | null) => void;
 }) {
@@ -83,7 +99,7 @@ export function SectionPane({ section, media, apps, canEdit, reveal, onSelectBlo
     <div className="space-y-4" onBlurCapture={onBlur}>
       <SectionSkinSettings section={section} apps={apps} media={media} onChange={onSkinChange}>
         <SectionSettingsForm key={section.id} section={section} media={media} errors={errors} onChange={onChange} />
-        <BlockLinks section={section} onSelectBlock={onSelectBlock} />
+        <BlockLinks section={section} onSelectBlock={onSelectBlock} onAddBlock={canEdit ? onAddBlock : null} />
         {section.type === "hero" && canEdit ? (
           <HeroAddSlides slides={section.settings.slides} media={media} onChange={(slides) => onChange({ ...section.settings, slides })} />
         ) : null}
@@ -93,12 +109,17 @@ export function SectionPane({ section, media, apps, canEdit, reveal, onSelectBlo
 }
 
 /** A section's blocks (slides, questions, cards) as links to their own settings. */
-function BlockLinks({ section, onSelectBlock }: { section: StorefrontPlatformSection; onSelectBlock: (id: string) => void }) {
+function BlockLinks({ section, onSelectBlock, onAddBlock }: { section: StorefrontPlatformSection; onSelectBlock: (id: string) => void; onAddBlock: ((path: string) => void) | null }) {
   const labels = useMessages(themeSettingMessages);
   const blockName = useBlockName();
   const lists = storefrontSectionBlockLists(section.type)
-    .map((list) => ({ ...list, items: storefrontSettingAt(section.settings, list.path) }))
-    .filter((list): list is typeof list & { items: unknown[] } => Array.isArray(list.items));
+    // A list the layout has but nobody filled yet (a hero's side banners) is empty, not absent.
+    .flatMap((list) => {
+      const spec = blockListSpec(section.type, list.path, section.settings);
+      const items = storefrontSettingAt(section.settings, list.path);
+      if (!spec || (section.type === "hero" && list.path === "sideBanners" && section.settings.layout !== "contained-banners")) return [];
+      return [{ ...list, max: spec.max, items: Array.isArray(items) ? items as unknown[] : [] }];
+    });
   if (lists.length === 0) return null;
   return (
     <>
@@ -108,7 +129,7 @@ function BlockLinks({ section, onSelectBlock }: { section: StorefrontPlatformSec
           <section key={list.path} className="space-y-1" data-block-links={list.path}>
             <h3 className="text-body font-medium">{key ? labels(key) : list.path}</h3>
             <DynamicSourcePicker id={`${sectionFieldPrefix(section.id)}-${list.path}`} path={list.path} type="list" label={key ? labels(key) : list.path} />
-            <ul className="divide-y divide-border rounded-lg border border-border">
+            {list.items.length > 0 ? <ul className="divide-y divide-border rounded-lg border border-border">
               {list.items.map((item, index) => (
                 <li key={index}>
                   <button
@@ -121,7 +142,14 @@ function BlockLinks({ section, onSelectBlock }: { section: StorefrontPlatformSec
                   </button>
                 </li>
               ))}
-            </ul>
+            </ul> : null}
+            {/* A hero's slides come from Files (HeroAddSlides). */}
+            {onAddBlock && list.path !== "slides" && (list.max === null || list.items.length < list.max) ? (
+              <Button type="button" variant="outline" size="sm" onClick={() => onAddBlock(list.path)}>
+                <Plus aria-hidden="true" />
+                {labels(settingLabelKey(sectionLabelScope(section.type), list.path, "add") ?? "f.add")}
+              </Button>
+            ) : null}
           </section>
         );
       })}

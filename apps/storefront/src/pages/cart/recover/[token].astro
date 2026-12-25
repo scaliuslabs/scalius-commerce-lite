@@ -15,14 +15,16 @@ export const prerender = false;
 
 Astro.response.headers.set("Cache-Control", PRIVATE_NO_STORE_CACHE_CONTROL);
 Astro.response.headers.set("Referrer-Policy", "no-referrer");
-const [layoutData, lines] = await Promise.all([getLayoutData(), readCheckoutRecovery(Astro.params.token)]);
+const [layoutData, recovered] = await Promise.all([getLayoutData(), readCheckoutRecovery(Astro.params.token)]);
 const language = storefrontLanguage(layoutData?.storefrontCopy?.languageCode);
 const copy = cartRecoveryCopy(language);
+const lines = recovered?.lines;
 if (!lines) Astro.response.status = 404;
-// Products and quantities only: the cart check prices every line today (lib/cart/restore-lines.ts).
+// No price: the cart check prices every line today (lib/cart/restore-lines.ts).
 const restore = lines?.map((line) => ({
   productId: line.productId, variantId: line.variantId, quantity: line.quantity,
   productName: line.title, productSlug: line.slug,
+  properties: line.properties, purchaseOptions: line.purchaseOptions,
 }));
 ---
 
@@ -39,7 +41,7 @@ const restore = lines?.map((line) => ({
     </div>
   </section>
   {restore ? (
-    <script type="application/json" id="cart-recovery-lines" set:html={serializeJsonForInlineScript({ lines: restore, cart: serverPagePath("/cart"), failed: copy.failed })} />
+    <script type="application/json" id="cart-recovery-lines" set:html={serializeJsonForInlineScript({ lines: restore, discountCodes: recovered?.discountCodes ?? [], cart: serverPagePath("/cart"), failed: copy.failed })} />
   ) : null}
 </Layout>
 
@@ -48,9 +50,9 @@ const restore = lines?.map((line) => ({
 
   const data = document.getElementById("cart-recovery-lines")?.textContent;
   if (data) {
-    const { lines, cart, failed } = JSON.parse(data) as { lines: StoredCartLine[]; cart: string; failed: string };
+    const { lines, discountCodes, cart, failed } = JSON.parse(data) as { lines: StoredCartLine[]; discountCodes: string[]; cart: string; failed: string };
     // The checkout's quantities, not added to the cart's: opening the link again changes nothing.
-    void restoreCartLines(lines, { quantity: "set" }).then((result) => {
+    void restoreCartLines(lines, { quantity: "set", discountCodes }).then((result) => {
       if (result && "added" in result && result.added > 0) {
         location.replace(cart);
         return;

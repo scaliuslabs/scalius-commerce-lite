@@ -15,7 +15,7 @@ import { Button } from "~/components/ui/button";
 import { Checkbox } from "~/components/ui/checkbox";
 import { ChoiceField, ReadOnlyValue } from "~/components/ui/field";
 import { Input } from "~/components/ui/input";
-import { SecretInput } from "~/components/admin/shared/SecretInput";
+import { SecretField } from "./SecretField";
 import { usePermissions } from "~/contexts/PermissionContext";
 import { useSettingsForm } from "~/hooks/use-settings-form";
 import { ADMIN_PERMISSIONS } from "~/lib/admin-permissions";
@@ -60,9 +60,9 @@ export default function TrackingDestinationCards() {
   if (!hasPermission(ADMIN_PERMISSIONS.ANALYTICS_VIEW)) return null;
   return (
     <>
-      <GoogleCard />
+      <ServerDestinationCard destination="ga4" />
       <MetaCard />
-      <TikTokCard />
+      <ServerDestinationCard destination="tiktok" />
     </>
   );
 }
@@ -293,9 +293,7 @@ function GoogleServerFields({ ids }: { ids: TagIds }) {
           <Input id="ga4-measurement-id" value={ga4.measurementId} placeholder="G-1A2B3C4D5E" autoComplete="off" spellCheck={false} maxLength={32} disabled={!canEdit} onChange={(event) => setValue("ga4", { ...ga4, measurementId: event.target.value })} />
         </SettingsField>
       )}
-      <SettingsField id="ga4-api-secret" label={t("apiSecret")} help={ga4.apiSecret && ga4.apiSecret === form.savedValues.ga4.apiSecret ? t("secretSaved") : t("apiSecretHelp")}>
-        <SecretInput id="ga4-api-secret" value={ga4.apiSecret} maxLength={4096} disabled={!canEdit} onChange={(event) => setValue("ga4", { ...ga4, apiSecret: event.target.value })} />
-      </SettingsField>
+      <SecretField id="ga4-api-secret" label={t("apiSecret")} help={t("apiSecretHelp")} value={ga4.apiSecret} saved={form.savedValues.ga4.apiSecret} maxLength={4096} disabled={!canEdit} onChange={(apiSecret) => setValue("ga4", { ...ga4, apiSecret })} />
       <ChoiceField
         id="ga4-debug"
         label={t("ga4Debug")}
@@ -303,31 +301,6 @@ function GoogleServerFields({ ids }: { ids: TagIds }) {
         control={<Checkbox id="ga4-debug" checked={ga4.debugMode} disabled={!canEdit} aria-describedby="ga4-debug-help" onCheckedChange={(checked) => setValue("ga4", { ...ga4, debugMode: checked === true })} />}
       />
     </>
-  );
-}
-
-function GoogleCard() {
-  const t = useMessages(settingsPrivacyMessages);
-  const { ids, destinations } = useTrackingStatus();
-  const canEdit = usePermissions().hasPermission(ADMIN_PERMISSIONS.ANALYTICS_EDIT);
-  const settings = useTrackingSettings();
-  const reading = destinations.ga4;
-  return (
-    <DestinationCard
-      destination="ga4"
-      reading={reading}
-      title={t("googleTitle")}
-      description={t("googleDescription")}
-      tag={<ScriptList types={DESTINATION_SCRIPT_TYPES.ga4} emptyLabel={t("noGoogleTag")} addLabel={t("addGoogleTag")} />}
-      server={{
-        failure: settings.isError ? <SettingsLoadFailure title={t("loadSettings")} error={settings.error} onRetry={settings.refetch} /> : undefined,
-        dialog: (
-          <ServerDialog destination="ga4" title={t("googleTitle")} state={reading.server} canEdit={canEdit}>
-            <GoogleServerFields ids={ids} />
-          </ServerDialog>
-        ),
-      }}
-    />
   );
 }
 
@@ -358,9 +331,7 @@ function TikTokServerFields({ ids }: { ids: TagIds }) {
           <Input id="tiktok-pixel-code" value={tiktok.pixelCode} autoComplete="off" spellCheck={false} maxLength={64} disabled={!canEdit} onChange={(event) => setValue("tiktok", { ...tiktok, pixelCode: event.target.value })} />
         </SettingsField>
       )}
-      <SettingsField id="tiktok-access-token" label={t("accessToken")} help={tiktok.accessToken && tiktok.accessToken === form.savedValues.tiktok.accessToken ? t("secretSaved") : t("accessTokenHelp")}>
-        <SecretInput id="tiktok-access-token" value={tiktok.accessToken} maxLength={4096} disabled={!canEdit} onChange={(event) => setValue("tiktok", { ...tiktok, accessToken: event.target.value })} />
-      </SettingsField>
+      <SecretField id="tiktok-access-token" label={t("accessToken")} help={t("accessTokenHelp")} value={tiktok.accessToken} saved={form.savedValues.tiktok.accessToken} maxLength={4096} disabled={!canEdit} onChange={(accessToken) => setValue("tiktok", { ...tiktok, accessToken })} />
       <SettingsField id="tiktok-test-event-code" label={t("testEventCode")} optional help={t("testEventCodeHelp")}>
         <Input id="tiktok-test-event-code" value={tiktok.testEventCode} autoComplete="off" spellCheck={false} maxLength={64} disabled={!canEdit} onChange={(event) => setValue("tiktok", { ...tiktok, testEventCode: event.target.value })} />
       </SettingsField>
@@ -368,24 +339,31 @@ function TikTokServerFields({ ids }: { ids: TagIds }) {
   );
 }
 
-function TikTokCard() {
+const SERVER_CARDS = {
+  ga4: { title: "googleTitle", description: "googleDescription", noTag: "noGoogleTag", addTag: "addGoogleTag", Fields: GoogleServerFields },
+  tiktok: { title: "tiktokTitle", description: "tiktokDescription", noTag: "noTiktokTag", addTag: "addTiktokTag", Fields: TikTokServerFields },
+} as const;
+
+/** A destination with a browser tag and server events of its own. */
+function ServerDestinationCard({ destination }: { destination: keyof typeof SERVER_CARDS }) {
   const t = useMessages(settingsPrivacyMessages);
   const { ids, destinations } = useTrackingStatus();
   const canEdit = usePermissions().hasPermission(ADMIN_PERMISSIONS.ANALYTICS_EDIT);
   const settings = useTrackingSettings();
-  const reading = destinations.tiktok;
+  const reading = destinations[destination];
+  const { title, description, noTag, addTag, Fields } = SERVER_CARDS[destination];
   return (
     <DestinationCard
-      destination="tiktok"
+      destination={destination}
       reading={reading}
-      title={t("tiktokTitle")}
-      description={t("tiktokDescription")}
-      tag={<ScriptList types={DESTINATION_SCRIPT_TYPES.tiktok} emptyLabel={t("noTiktokTag")} addLabel={t("addTiktokTag")} />}
+      title={t(title)}
+      description={t(description)}
+      tag={<ScriptList types={DESTINATION_SCRIPT_TYPES[destination]} emptyLabel={t(noTag)} addLabel={t(addTag)} />}
       server={{
         failure: settings.isError ? <SettingsLoadFailure title={t("loadSettings")} error={settings.error} onRetry={settings.refetch} /> : undefined,
         dialog: (
-          <ServerDialog destination="tiktok" title={t("tiktokTitle")} state={reading.server} canEdit={canEdit}>
-            <TikTokServerFields ids={ids} />
+          <ServerDialog destination={destination} title={t(title)} state={reading.server} canEdit={canEdit}>
+            <Fields ids={ids} />
           </ServerDialog>
         ),
       }}

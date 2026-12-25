@@ -8,8 +8,7 @@ import { defineMessages } from "./index";
  */
 export const appKindsMessages = defineMessages({
   en: {
-    browseApps: "Browse apps",
-
+    loadFailed: "Couldn't load these apps.",
     chatTitle: "Chat apps",
     chatDescription: "Apps that send messages in chat, such as Messenger, Telegram or Viber.",
     chatEmpty: "No chat app is installed.",
@@ -19,7 +18,6 @@ export const appKindsMessages = defineMessages({
     sendWith: "Send with",
     browserBuiltIn: "Browser (built in)",
     browserBuiltInHelp: "Browser notifications work without an app.",
-    browserEmpty: "An app can send them instead.",
     browserLoadFailed: "Browser notifications",
 
     ratesTitle: "Exchange rates",
@@ -43,8 +41,7 @@ export const appKindsMessages = defineMessages({
     payoutEmpty: "No payout app is installed.",
   },
   bn: {
-    browseApps: "অ্যাপস দেখুন",
-
+    loadFailed: "অ্যাপগুলো লোড করা যায়নি।",
     chatTitle: "চ্যাট অ্যাপ",
     chatDescription: "যেসব অ্যাপ চ্যাটে মেসেজ পাঠায়, যেমন মেসেঞ্জার, টেলিগ্রাম বা ভাইবার।",
     chatEmpty: "কোনো চ্যাট অ্যাপ ইনস্টল করা নেই।",
@@ -54,7 +51,6 @@ export const appKindsMessages = defineMessages({
     sendWith: "যেভাবে পাঠাবে",
     browserBuiltInHelp: "অ্যাপ ছাড়াই ব্রাউজার নোটিফিকেশন চলে।",
     browserBuiltIn: "ব্রাউজার (বিল্ট-ইন)",
-    browserEmpty: "একটি অ্যাপ এর বদলে পাঠাতে পারে।",
     browserLoadFailed: "ব্রাউজার নোটিফিকেশন",
 
     ratesTitle: "এক্সচেঞ্জ রেট",
