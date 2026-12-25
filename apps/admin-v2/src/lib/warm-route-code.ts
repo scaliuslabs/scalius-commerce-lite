@@ -55,20 +55,44 @@ export const EVERYDAY_ROUTES: ReadonlyArray<CodeEntry> = [
 interface RouteChunkLoader {
   routesById: object;
   loadRouteChunk: (route: never) => Promise<void> | undefined;
+  state: { isLoading: boolean };
 }
 
-export function warmEverydayRouteCode(
+/** Resolves once the browser has nothing to do and no page is on its way (Safari cannot say when it is idle: a moment then). */
+async function quiet(router: RouteChunkLoader): Promise<void> {
+  do {
+    await new Promise<void>((resolve) => {
+      if (typeof window.requestIdleCallback === "function") window.requestIdleCallback(() => resolve());
+      else window.setTimeout(resolve, 100);
+    });
+  } while (router.state.isLoading);
+}
+
+/**
+ * One screen's code after another, each in a quiet moment. All at once they
+ * filled a slow line for three seconds and a cheap phone's processor for two,
+ * on every open, just when the person taps their first link.
+ */
+export async function warmEverydayRouteCode(
   router: RouteChunkLoader,
   canOpen: (path: string) => boolean,
   routes: ReadonlyArray<CodeEntry> = EVERYDAY_ROUTES,
-): void {
-  for (const { path, ids, chunks } of routes) {
+  stopped: () => boolean = () => false,
+): Promise<void> {
+  for (const { path, ids, chunks = [] } of routes) {
     if (!canOpen(path)) continue;
-    // A failed fetch here only means the page loads its code when opened, as before.
-    for (const load of chunks ?? []) void load().catch(() => {});
-    for (const id of ids) {
-      const route = (router.routesById as Record<string, unknown>)[id];
-      if (route) void router.loadRouteChunk(route as never)?.catch(() => {});
+    const loads = [
+      ...ids.map((id) => () => {
+        const route = (router.routesById as Record<string, unknown>)[id];
+        return route ? router.loadRouteChunk(route as never) : undefined;
+      }),
+      ...chunks,
+    ];
+    for (const load of loads) {
+      await quiet(router);
+      if (stopped()) return;
+      // A failed fetch here only means the page loads its code when opened, as before.
+      await Promise.resolve(load()).catch(() => {});
     }
   }
 }
