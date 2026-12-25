@@ -44,7 +44,7 @@ async function sendOnce(ctx, key, prefix, recipient) {
     const sent = await ctx.objects.sent.get(key);
     if (sent) return sent.answer;
   }
-  const answer = { success: true, providerRef: prefix + "-" + (key ? key.slice(0, 12) : "unkeyed"), rawStatus: "Queued for " + recipient };
+  const answer = { providerRef: prefix + "-" + (key ? key.slice(0, 12) : "unkeyed"), rawStatus: "Queued for " + recipient };
   if (key) await ctx.objects.sent.put(key, { answer });
   return answer;
 }

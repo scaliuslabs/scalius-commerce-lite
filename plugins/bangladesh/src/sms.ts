@@ -6,18 +6,19 @@
 // - The platform checks the provider's own settings before every send
 //   (`providers.sms[].settings`: set, readable, not a placeholder) and calls
 //   no gateway while one is missing. `requireText` repeats the check here.
-// - A refusal is an answer (`success: false`), retryable only when the same
-//   message can pass later. A request that could not complete (timeout,
-//   network) throws a retryable `ProviderError`, `uncertain` because the
-//   gateway may already have sent it; the platform repeats it only for a
-//   gateway that declares `dedupesOnIdempotencyKey` (GenNet, which dedupes on
+// - `send` answers once the gateway took the message. A refusal throws a
+//   `ProviderError`: `declined` for this message, `misconfigured` for the
+//   store's account (sms-diagnostics.ts), `retryable` when it can pass later.
+//   A request that could not complete (timeout, network) is `uncertain` too:
+//   the gateway may already have sent it, and the platform repeats it only
+//   for a gateway that declares `dedupesOnIdempotencyKey` (GenNet, which dedupes on
 //   `csms_id`); a lost SMS.net.bd, BDBulkSMS or MIM answer is final.
 // - Answers keep no phone number, e-mail address or credential
 //   (sms-diagnostics.ts), and nothing here logs a request or a response.
 
-import { ProviderError, defineSmsProvider, type PluginContext, type PluginHttpResponse, type SmsSend, type SmsSendInput } from "@scalius/plugin-sdk";
+import { ProviderError, defineSmsProvider, type MessageSent, type PluginContext, type PluginHttpResponse, type SmsSendInput } from "@scalius/plugin-sdk";
 import { multipartForm, optionalText, platformErrorCode, requireText } from "./common";
-import { classifySmsProviderFailure, sanitizeSmsProviderDiagnostic } from "./sms-diagnostics";
+import { sanitizeSmsProviderDiagnostic, smsRefusal } from "./sms-diagnostics";
 
 /** The gateways' hosts (GenNet gives each account its own subdomain). */
 export const SMS_HOSTS = ["api.sms.net.bd", "api.bdbulksms.net", "api.mimsms.com", "*.gennet.com.bd"] as const;
@@ -41,14 +42,12 @@ async function post(ctx: PluginContext, gateway: string, url: string, init: { he
   }
 }
 
-/** A gateway body that is not JSON: the HTTP status decides whether to try again. A success we cannot read may have been sent. */
-function unreadable(response: PluginHttpResponse): SmsSend {
-  return {
-    success: false,
-    rawStatus: `HTTP ${response.status}: unreadable provider response`,
-    retryable: classifySmsProviderFailure(undefined, response.status),
-    ...(response.ok ? { uncertain: true } : {}),
-  };
+/** A gateway body that is not JSON: the HTTP status says what it means. A success we cannot read may have been sent. */
+function unreadable(response: PluginHttpResponse): ProviderError {
+  const message = `HTTP ${response.status}: unreadable provider response`;
+  return response.ok
+    ? new ProviderError("retryable", message, { uncertain: true, code: "bangladesh_sms_unreadable" })
+    : new ProviderError(smsRefusal(undefined, response.status), message, { code: "bangladesh_sms_unreadable" });
 }
 
 async function readJson<T>(response: PluginHttpResponse): Promise<T | null> {
@@ -64,18 +63,16 @@ function withoutSecret(text: string | undefined, secret: string): string | undef
   return text === undefined ? undefined : text.split(secret).join("[redacted]");
 }
 
-function refused(rawStatus: string, response: PluginHttpResponse, secret: string): SmsSend {
+function refused(rawStatus: string, response: PluginHttpResponse, secret: string): ProviderError {
   const status = withoutSecret(rawStatus, secret)!;
-  return {
-    success: false,
-    rawStatus: sanitizeSmsProviderDiagnostic(status) ?? "provider_failure",
-    retryable: classifySmsProviderFailure(status, response.ok ? undefined : response.status),
-  };
+  return new ProviderError(smsRefusal(status, response.ok ? undefined : response.status), sanitizeSmsProviderDiagnostic(status) ?? "The gateway refused the message.", {
+    code: "bangladesh_sms_refused",
+  });
 }
 
-function sent(providerRef: string | undefined, rawStatus: string | undefined, secret: string): SmsSend {
+function sent(providerRef: string | undefined, rawStatus: string | undefined, secret: string): MessageSent {
   const status = sanitizeSmsProviderDiagnostic(withoutSecret(rawStatus, secret));
-  return { success: true, ...(providerRef ? { providerRef } : {}), ...(status ? { rawStatus: status } : {}) };
+  return { ...(providerRef ? { providerRef } : {}), ...(status ? { rawStatus: status } : {}) };
 }
 
 /** +8801XXXXXXXXX → 8801XXXXXXXXX, as SMS.net.bd, MIM SMS and GenNet take it. */
@@ -83,7 +80,7 @@ const withoutPlus = (to: string) => to.replace(/^\+/, "");
 
 // ── SMS.net.bd: one API key, multipart form POST ─────────────────────────
 
-export async function sendSmsNetBd(input: SmsSendInput, ctx: PluginContext): Promise<SmsSend> {
+export async function sendSmsNetBd(input: SmsSendInput, ctx: PluginContext): Promise<MessageSent> {
   const apiKey = requireText(ctx, "smsnetbd_api_key", "SMS.net.bd API key");
   const senderId = optionalText(ctx, "smsnetbd_sender_id");
   const fields: Array<[string, string]> = [["api_key", apiKey], ["msg", input.text], ["to", withoutPlus(input.to)]];
@@ -94,17 +91,17 @@ export async function sendSmsNetBd(input: SmsSendInput, ctx: PluginContext): Pro
     body: form.body,
   });
   const json = await readJson<{ error: number; msg: string; data?: { request_id?: number } }>(response);
-  if (!json) return unreadable(response);
+  if (!json) throw unreadable(response);
   if (response.ok && json.error === 0) {
     const requestId = json.data?.request_id;
     return sent(requestId !== undefined && requestId !== null ? String(requestId) : undefined, json.msg, apiKey);
   }
-  return refused(`error=${json.error}: ${json.msg}`, response, apiKey);
+  throw refused(`error=${json.error}: ${json.msg}`, response, apiKey);
 }
 
 // ── BDBulkSMS (GreenWeb): token, JSON POST ───────────────────────────────
 
-export async function sendBdBulkSms(input: SmsSendInput, ctx: PluginContext): Promise<SmsSend> {
+export async function sendBdBulkSms(input: SmsSendInput, ctx: PluginContext): Promise<MessageSent> {
   const token = requireText(ctx, "bdbulksms_token", "BDBulkSMS token");
   // BDBulkSMS takes +8801XXXXXXXXX as it is.
   const response = await post(ctx, "BDBulkSMS", "https://api.bdbulksms.net/api.php?json", {
@@ -112,16 +109,16 @@ export async function sendBdBulkSms(input: SmsSendInput, ctx: PluginContext): Pr
     body: JSON.stringify({ token, smsdata: [{ to: input.to, message: input.text }] }),
   });
   const json = await readJson<Array<{ to: string; status: string; statusmsg: string }>>(response);
-  if (!json) return unreadable(response);
+  if (!json) throw unreadable(response);
   const first = Array.isArray(json) ? json[0] : undefined;
   // The gateway gives no message id: the platform's reference is the receipt's, never the phone.
   if (response.ok && first?.status === "SENT") return sent(input.idempotencyKey, first.statusmsg, token);
-  return refused(first?.statusmsg ?? "Unknown error", response, token);
+  throw refused(first?.statusmsg ?? "Unknown error", response, token);
 }
 
 // ── MIM SMS: username + API key + registered sender name, JSON POST ──────
 
-export async function sendMimSms(input: SmsSendInput, ctx: PluginContext): Promise<SmsSend> {
+export async function sendMimSms(input: SmsSendInput, ctx: PluginContext): Promise<MessageSent> {
   const userName = requireText(ctx, "mimsms_username", "MIM SMS username (email)");
   const apiKey = requireText(ctx, "mimsms_api_key", "MIM SMS API key");
   const senderName = requireText(ctx, "mimsms_sender_name", "MIM SMS sender name");
@@ -138,9 +135,9 @@ export async function sendMimSms(input: SmsSendInput, ctx: PluginContext): Promi
     }),
   });
   const json = await readJson<{ statusCode: string; status: string; trxnId: string; responseResult: string }>(response);
-  if (!json) return unreadable(response);
+  if (!json) throw unreadable(response);
   if (response.ok && json.statusCode === "200" && json.status === "Success") return sent(json.trxnId || undefined, json.responseResult, apiKey);
-  return refused(`${json.statusCode}: ${json.responseResult}`, response, apiKey);
+  throw refused(`${json.statusCode}: ${json.responseResult}`, response, apiKey);
 }
 
 // ── GenNet iSMS: account domain + API token + SID, JSON POST ─────────────
@@ -167,7 +164,7 @@ export function normalizeCsmsId(idempotencyKey?: string): string {
   return cleaned.length > 0 ? cleaned : crypto.randomUUID().replace(/-/g, "").slice(0, 20);
 }
 
-export async function sendGennet(input: SmsSendInput, ctx: PluginContext): Promise<SmsSend> {
+export async function sendGennet(input: SmsSendInput, ctx: PluginContext): Promise<MessageSent> {
   const apiToken = requireText(ctx, "gennet_api_token", "Gennet API token");
   const baseUrl = requireText(ctx, "gennet_base_url", "Gennet base URL");
   const sid = requireText(ctx, "gennet_sid", "Gennet SID (sender ID)");
@@ -179,15 +176,15 @@ export async function sendGennet(input: SmsSendInput, ctx: PluginContext): Promi
     body: JSON.stringify({ api_token: apiToken, sid, msisdn: withoutPlus(input.to), sms: input.text, csms_id: csmsId }),
   });
   const json = await readJson<{ status: string; status_code: number; error_message: string; smsinfo?: Array<{ reference_id?: string }> }>(response);
-  if (!json) return unreadable(response);
+  if (!json) throw unreadable(response);
   if (response.ok && json.status === "SUCCESS" && json.status_code === 200) {
-    return { success: true, providerRef: json.smsinfo?.[0]?.reference_id || csmsId, rawStatus: "SUCCESS" };
+    return { providerRef: json.smsinfo?.[0]?.reference_id || csmsId, rawStatus: "SUCCESS" };
   }
   // A duplicate csms_id (4023): this message was already sent.
   if (response.ok && json.status_code === 4023) {
-    return { success: true, providerRef: csmsId, rawStatus: "Duplicate csms_id - already sent" };
+    return { providerRef: csmsId, rawStatus: "Duplicate csms_id - already sent" };
   }
-  return refused(`${json.status_code}: ${json.error_message}`, response, apiToken);
+  throw refused(`${json.status_code}: ${json.error_message}`, response, apiToken);
 }
 
 export const smsProviders = {

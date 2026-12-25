@@ -5,6 +5,7 @@ import { AsyncLocalStorage } from "node:async_hooks";
 import type { Database } from "./types";
 import type { BatchItem, BatchResponse } from "drizzle-orm/batch";
 import { eq, sql, type SQL } from "drizzle-orm";
+import { WRITE_STATEMENT } from "./read-observer";
 import { cacheClock } from "./schema/system";
 
 type SQLiteBatchItem = BatchItem<"sqlite">;
@@ -17,7 +18,6 @@ type DynamicBatchDatabase = Database & {
 const BATCH_GUARD_MARKER = /^[A-Z_][A-Z0-9_]*$/;
 
 const coarseCacheClock = new AsyncLocalStorage<true>();
-const WRITE_STATEMENT = /^\s*(?:WITH\b[\s\S]*?\b)?(?:INSERT|UPDATE|DELETE|REPLACE)\b/i;
 
 function writes(statement: SQLiteBatchItem): boolean {
   try {

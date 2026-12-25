@@ -33,8 +33,10 @@ export interface AppliedAppDiscount {
  */
 export interface AppObjectCommit {
   pluginId: string;
-  /** The answer it came from: a discount's write (only with an applied discount) or a hold (always with the order). */
+  /** The answer it came from: a discount's write (only with an applied discount or claim) or a hold (always with the order). */
   point: "checkout.discounts" | "cart.validate";
+  /** A discount's write of the record of a typed code (its id): only with that code's own discount or claim. */
+  ofCode?: true;
   object: string;
   public: boolean;
   events: boolean;
@@ -45,6 +47,14 @@ export interface AppObjectCommit {
   dataJson: string;
   /** The record's index columns under the collection's declaration. */
   columns: Record<string, string | null>;
+}
+
+/** A typed code an app gave out for a store discount (`checkout.discounts` `claims`): the discount applies as with its own code. */
+export interface DiscountCodeClaim {
+  pluginId: string;
+  /** As the store matches it: trimmed, upper case. */
+  code: string;
+  discountId: string;
 }
 
 export interface CheckoutRateOption {

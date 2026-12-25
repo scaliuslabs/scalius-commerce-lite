@@ -5,7 +5,7 @@
 import type { Database } from "@scalius/database/client";
 import { escapeHtml } from "@scalius/shared/html-escape";
 import { joinPlatformUrl } from "@scalius/shared/platform-config";
-import type { AppProviders } from "../integrations/provider-port";
+import { sendFailureOf, type AppProviders } from "../integrations/provider-port";
 import { readStoreName } from "../modules/notifications";
 
 export const STAFF_INVITE_TTL_SECONDS = 7 * 24 * 60 * 60;
@@ -231,14 +231,13 @@ async function sendSecurityNotice(
       email: input.user.email,
       resetLink: input.dashboardUrl ? joinPlatformUrl(input.dashboardUrl, "/auth/forgot-password") : null,
     });
-    const delivery = await sendEmail({ to: input.user.email, ...message }, {
+    await sendEmail({ to: input.user.email, ...message }, {
       db: input.db,
       env: input.env,
       encryptionKey: input.env.CREDENTIAL_ENCRYPTION_KEY as string | undefined,
       appProviders: input.appProviders,
     });
-    if (!delivery.success) console.warn(`[Auth] ${label} notice was not delivered`, { provider: delivery.provider });
-  } catch {
-    console.warn(`[Auth] ${label} notice failed`);
+  } catch (error) {
+    console.warn(`[Auth] ${label} notice was not delivered`, { code: sendFailureOf(error).code });
   }
 }

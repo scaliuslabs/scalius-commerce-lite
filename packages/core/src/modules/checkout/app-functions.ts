@@ -41,6 +41,7 @@
 //    a discount that takes nothing (nothing was left to take).
 
 import type { PresentmentMoney } from "@scalius/shared/presentment";
+import { normalizeDiscountCode } from "@scalius/shared/discount-code";
 import { addressCountry } from "@scalius/shared/place-fields";
 import { MARKET_COUNTRY_PATTERN } from "@scalius/shared/markets";
 import type { Database } from "@scalius/database/client";
@@ -74,9 +75,9 @@ import { collectionMembershipForConfig } from "../collections";
 import { DEFAULT_SHIPPING_PROFILE_ID, summarizeDeliveryShares } from "../delivery/browser";
 import { orderMarketIdSql } from "../markets";
 import { allocateMinorAmount, type TaxDiscountAllocationInput } from "../tax";
-import type { AppDiscountTarget, AppliedAppDiscount, AppObjectCommit, CheckoutRateOption } from "@scalius/shared/checkout-app-facts";
+import type { AppDiscountTarget, AppliedAppDiscount, AppObjectCommit, CheckoutRateOption, DiscountCodeClaim } from "@scalius/shared/checkout-app-facts";
 import { planAppFunctionReads, type AppFunctionReadRequest, type AppReadsCache } from "./app-reads";
-export type { AppDiscountTarget, AppliedAppDiscount, AppObjectCommit, CheckoutRateOption };
+export type { AppDiscountTarget, AppliedAppDiscount, AppObjectCommit, CheckoutRateOption, DiscountCodeClaim };
 
 // ── The runner checkout is given ────────────────────────────────────────────
 
@@ -256,6 +257,8 @@ export async function loadAppFunctionCartFacts(
     points?: readonly PluginRunPoint[];
     /** The validated checkout attributes the cart will carry (`attribute.<key>` reads). */
     attributes?: Record<string, string>;
+    /** The codes the cart will carry (`discountCode` reads). */
+    discountCodes: readonly string[];
   },
 ): Promise<AppFunctionCartFacts> {
   const productIds = [...new Set(input.productIds)];
@@ -295,7 +298,7 @@ export async function loadAppFunctionCartFacts(
   ];
   const cache = input.apps?.reads;
   const reads = cache && input.apps?.readRequests && input.points?.length
-    ? planAppFunctionReads(input.apps.readRequests(input.points), { customerId, variantIds, productIds, attributes: input.attributes ?? {} })
+    ? planAppFunctionReads(input.apps.readRequests(input.points), { customerId, variantIds, productIds, attributes: input.attributes ?? {}, discountCodes: input.discountCodes })
     : null;
   const readStatements = reads?.statements(db) ?? [];
   // eslint-disable-next-line @typescript-eslint/no-explicit-any -- Drizzle batch tuple typing
@@ -731,10 +734,6 @@ export interface AppDiscountResolution {
   shippingMinor: number;
 }
 
-function normalizeCode(code: string): string {
-  return code.trim().toUpperCase();
-}
-
 type DiscountCombinations = Readonly<Record<FunctionDiscountClass, boolean>>;
 const COMBINES_WITH_EVERYTHING: DiscountCombinations = { product: true, order: true, shipping: true };
 
@@ -775,9 +774,11 @@ export function resolveAppDiscounts(input: {
    * something off delivery.
    */
   platformClasses?: readonly FunctionDiscountClass[];
+  /** The apps' claims (`discountCodeClaims`) whose store discount applied. */
+  appliedClaims?: readonly DiscountCodeClaim[];
   apps?: Pick<CheckoutAppFunctions, "report">;
 }): AppDiscountResolution {
-  const submitted = new Set(input.submittedCodes.map(normalizeCode).filter(Boolean));
+  const submitted = new Set(input.submittedCodes.map(normalizeDiscountCode).filter(Boolean));
   // Rule 10: what is applied so far, as classes and what each combines with.
   const taken: Array<{ discountClass: FunctionDiscountClass; combinesWith: DiscountCombinations }> = [
     ...new Set(input.platformClasses ?? [
@@ -809,7 +810,7 @@ export function resolveAppDiscounts(input: {
 
   for (const result of input.results) {
     for (const discount of result.output.discounts) {
-      const code = discount.code?.trim() ? normalizeCode(discount.code) : null;
+      const code = discount.code?.trim() ? normalizeDiscountCode(discount.code) : null;
       if (code && !submitted.has(code)) continue;
       const discountClass = functionDiscountClass(discount.target.kind);
       const { combinesWith } = discount;
@@ -867,15 +868,47 @@ export function resolveAppDiscounts(input: {
       take();
     }
   }
-  // An app's write follows its discounts: none applied, nothing is spent.
-  const appliedApps = new Set(applied.map((discount) => discount.pluginId));
+  // An app's write follows its discounts and claims: none applied, nothing is spent; a code's record follows that code's.
+  const claims = input.appliedClaims ?? [];
+  const appliedApps = new Set([...applied, ...claims].map(({ pluginId }) => pluginId));
+  const appliedCodes = new Set([...applied, ...claims].flatMap(({ pluginId, code }) => (code ? [`${pluginId}\u0000${normalizeDiscountCode(code)}`] : [])));
+  const goes = (commit: AppObjectCommit) => commit.ofCode ? appliedCodes.has(`${commit.pluginId}\u0000${commit.id}`) : appliedApps.has(commit.pluginId);
   return {
     applied,
-    commits: input.results.flatMap((result) => (result.commits && appliedApps.has(result.pluginId) ? result.commits : [])),
+    commits: input.results.flatMap((result) => result.commits ?? []).filter(goes),
     claimedCodes: [...claimed],
     merchandiseMinor: applied.reduce((total, discount) => total + discount.amountMinor, 0),
     shippingMinor: applied.reduce((total, discount) => total + discount.shippingAmountMinor, 0),
   };
+}
+
+/**
+ * The typed codes the apps gave out for store discounts, one app a code (the
+ * first in the point's order). The store's discounts are priced again with
+ * them, so a claimed code has the discount's own rules, dates and limits; a
+ * code the store itself has is never an app's (`quoteStorefrontDiscount`).
+ */
+export function discountCodeClaims(
+  results: ReadonlyArray<CheckoutAppFunctionResult<"checkout.discounts">>,
+  submittedCodes: readonly string[],
+): DiscountCodeClaim[] {
+  const submitted = new Set(submittedCodes.map(normalizeDiscountCode).filter(Boolean));
+  const claims = new Map<string, DiscountCodeClaim>();
+  for (const result of results) {
+    for (const claim of result.output.claims ?? []) {
+      const code = normalizeDiscountCode(claim.code);
+      if (submitted.has(code) && !claims.has(code)) claims.set(code, { pluginId: result.pluginId, code, discountId: claim.discountId });
+    }
+  }
+  return [...claims.values()];
+}
+
+/** The claims whose store discount took something off. */
+export function appliedDiscountClaims(
+  claims: readonly DiscountCodeClaim[],
+  quote: { applied: { discounts: ReadonlyArray<{ promotionId: string; promotionCode: string | null }> } | null },
+): DiscountCodeClaim[] {
+  return claims.filter((claim) => quote.applied?.discounts.some((discount) => discount.promotionId === claim.discountId && discount.promotionCode === claim.code));
 }
 
 /**

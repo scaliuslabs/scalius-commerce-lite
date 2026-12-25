@@ -38,7 +38,8 @@ export const PLUGIN_MESSAGE_ANY_SCOPE = "send_messages_any" as const;
  *  - `quiet_hours`: it is night where the customer is (marketing only);
  *  - `limit`: the customer had the store's marketing messages of the week, from every app
  *    together, or this app sent its messages of the minute (marketing only);
- *  - `provider_failed`: the provider certainly did not take it;
+ *  - `provider_failed`: the provider certainly did not take it: `refused` when it never takes this
+ *    message, `later` when it may, for one once the merchant corrects the store's own sender;
  *  - `unconfirmed`: it may have gone, now or in an earlier send under this key, so it is not
  *    sent again.
  */

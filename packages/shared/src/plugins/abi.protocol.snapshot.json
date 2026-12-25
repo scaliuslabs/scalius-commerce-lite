@@ -2734,7 +2734,7 @@
       }
      },
      "commit": {
-      "maxItems": 4,
+      "maxItems": 10,
       "type": "array",
       "items": {
        "type": "object",
@@ -2742,6 +2742,11 @@
         "as": {
          "type": "string",
          "pattern": "^[a-z][a-z0-9_]{0,31}$"
+        },
+        "key": {
+         "type": "string",
+         "minLength": 1,
+         "maxLength": 128
         },
         "record": {
          "type": "object",
@@ -3641,8 +3646,32 @@
        "additionalProperties": false
       }
      },
+     "claims": {
+      "maxItems": 10,
+      "type": "array",
+      "items": {
+       "type": "object",
+       "properties": {
+        "code": {
+         "type": "string",
+         "minLength": 1,
+         "maxLength": 64
+        },
+        "discountId": {
+         "type": "string",
+         "minLength": 1,
+         "maxLength": 128
+        }
+       },
+       "required": [
+        "code",
+        "discountId"
+       ],
+       "additionalProperties": false
+      }
+     },
      "commit": {
-      "maxItems": 4,
+      "maxItems": 10,
       "type": "array",
       "items": {
        "type": "object",
@@ -3650,6 +3679,11 @@
         "as": {
          "type": "string",
          "pattern": "^[a-z][a-z0-9_]{0,31}$"
+        },
+        "key": {
+         "type": "string",
+         "minLength": 1,
+         "maxLength": 128
         },
         "record": {
          "type": "object",
@@ -17246,9 +17280,6 @@
      "$schema": "https://json-schema.org/draft/2020-12/schema",
      "type": "object",
      "properties": {
-      "success": {
-       "type": "boolean"
-      },
       "providerRef": {
        "type": "string",
        "minLength": 1,
@@ -17257,17 +17288,8 @@
       "rawStatus": {
        "type": "string",
        "maxLength": 300
-      },
-      "retryable": {
-       "type": "boolean"
-      },
-      "uncertain": {
-       "type": "boolean"
       }
      },
-     "required": [
-      "success"
-     ],
      "additionalProperties": false
     }
    },

@@ -73,10 +73,10 @@ export type {
   CourierTracking,
   CourierWebhook,
   CourierWebhookReply,
-  EmailSend,
   EmailSendInput,
   CourierHistory,
   CourierHistoryInput,
+  MessageSent,
   MessageStatus,
   PaymentCapability,
   PaymentCapture,
@@ -106,7 +106,6 @@ export type {
   ProviderOperationInput,
   ProviderOperationOutput,
   ProviderWireAmount,
-  SmsSend,
   SmsSendInput,
   TaxAddress,
   TaxCalculateInput,
@@ -265,7 +264,7 @@ export function readOne<T extends Record<string, unknown> = Record<string, unkno
     : null;
 }
 
-/** A per-line read (`line.variantId`, `line.productId`) from `input.reads`: the records that exist, by key. */
+/** A keyed read (`line.variantId`, `line.productId`, `discountCode`) from `input.reads`: the records that exist, by key. */
 export function readMany<T extends Record<string, unknown> = Record<string, unknown>>(reads: FunctionReads | undefined, as: string): Record<string, { revision: number; data: T }> {
   const value = reads?.[as];
   return value && typeof value === "object" && !Array.isArray(value) && !("data" in value && "revision" in value && typeof value.revision === "number")

@@ -162,6 +162,7 @@ export function createAppLinePricer(
             apps,
             points: ["cart.line_prices"],
             attributes,
+            discountCodes: context.discountCodes ?? [],
         });
         let cart: FunctionCart;
         try {

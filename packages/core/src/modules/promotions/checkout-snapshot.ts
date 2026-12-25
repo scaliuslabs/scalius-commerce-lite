@@ -1,6 +1,7 @@
 // The discount snapshot a storefront checkout carries from its quote to the
 // order commit, which re-evaluates it. Types only.
 import type { PromotionEvaluationCart, PromotionEvaluationResult } from "./promotions.evaluator";
+import type { DiscountCodeClaim } from "@scalius/shared/checkout-app-facts";
 import type { PresentmentMoney } from "@scalius/shared/presentment";
 
 export type AppliedPromotion = NonNullable<PromotionEvaluationResult["applied"]>;
@@ -40,6 +41,10 @@ export interface StorefrontDiscountCart {
 
 /** What the order commit re-evaluates; present only when a discount applies. */
 export interface PromotionCheckoutSnapshot {
-    cart: StorefrontDiscountCart & { submittedCodes: string[] };
+    cart: StorefrontDiscountCart & {
+        submittedCodes: string[];
+        /** The submitted codes apps gave out for a store discount. */
+        claims?: DiscountCodeClaim[];
+    };
     applied: AppliedPromotion;
 }

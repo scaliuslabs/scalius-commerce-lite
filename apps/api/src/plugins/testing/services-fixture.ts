@@ -62,7 +62,7 @@ export default {
     push: {
       kind: "push",
       async send(input) {
-        return { success: true, delivered: input.to.length, providerRef: "push-" + input.to[0] };
+        return { delivered: input.to.length, providerRef: "push-" + input.to[0] };
       },
     },
     chat: {
@@ -74,7 +74,7 @@ export default {
           error.category = "declined";
           throw error;
         }
-        return { success: true, providerRef: "wamid-" + input.template.name };
+        return { providerRef: "wamid-" + input.template.name };
       },
     },
   },

@@ -24,8 +24,7 @@
 // subscriber list) receives the recipients by Scalius id and maps them to
 // its own subscribers.
 //
-// A send answers `success: false` (with `retryable: false` when the same
-// message can never pass), or throws a `ProviderError`, as the SMS port does.
+// A send answers and fails as the SMS port's does (messaging.ts).
 
 import { z } from "zod";
 import {
@@ -35,7 +34,7 @@ import {
   providerRefSchema,
 } from "./common";
 import { courierWebhookReplySchema } from "./courier";
-import { messageStatusInputSchema, messageStatusSchema } from "./messaging";
+import { messageSentSchema, messageSentWith, messageStatusInputSchema, messageStatusSchema } from "./messaging";
 import { PLUGIN_ID_PATTERN } from "../ids";
 
 /** The built-in chat channels a messaging provider may carry. */
@@ -99,15 +98,6 @@ export const messagingSendInputSchema = z.object({
   idempotencyKey: providerIdempotencyKeySchema.optional(),
 }).strict().refine((input) => (input.text === undefined) !== (input.template === undefined), "Send text or a template, not both.");
 export type MessagingSendInput = z.infer<typeof messagingSendInputSchema>;
-
-export const messagingSendSchema = z.object({
-  success: z.boolean(),
-  providerRef: providerRefSchema.optional(),
-  rawStatus: rawStatus.optional(),
-  /** False for errors a retry can never fix (bad credentials, no such recipient, rejected template). */
-  retryable: z.boolean().optional(),
-}).strict();
-export type MessagingSend = z.infer<typeof messagingSendSchema>;
 
 // ── Inbound ─────────────────────────────────────────────────────────────────
 
@@ -201,7 +191,7 @@ export const messagingWebhookSchema = z.discriminatedUnion("status", [
 export type MessagingWebhook = z.infer<typeof messagingWebhookSchema>;
 
 export const MESSAGING_PORT = {
-  send: { input: messagingSendInputSchema, output: messagingSendSchema },
+  send: { input: messagingSendInputSchema, output: messageSentSchema },
   deliveryStatus: { input: messageStatusInputSchema, output: messageStatusSchema },
   verifyWebhook: { input: providerHttpRequestSchema, output: messagingWebhookSchema },
 } as const;
@@ -231,14 +221,10 @@ export const pushSendInputSchema = z.object({
 }).strict();
 export type PushSendInput = z.infer<typeof pushSendInputSchema>;
 
-export const pushSendSchema = z.object({
-  success: z.boolean(),
+export const pushSendSchema = messageSentWith({
   /** How many devices took it, when the provider knows. */
   delivered: z.number().int().min(0).max(1_000_000).optional(),
-  providerRef: providerRefSchema.optional(),
-  rawStatus: rawStatus.optional(),
-  retryable: z.boolean().optional(),
-}).strict();
+});
 export type PushSend = z.infer<typeof pushSendSchema>;
 
 export const PUSH_PORT = {
