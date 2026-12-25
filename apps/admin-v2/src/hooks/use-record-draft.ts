@@ -1,6 +1,6 @@
 import { useRef, useState, type SetStateAction } from "react";
 import { SaveConflict, type SaveBarEntry } from "~/components/admin/shared/SaveBar";
-import { freshDraft, mergeUneditedFields, rebaseSettingsDraft, type SettingsDraft } from "~/hooks/use-settings-form";
+import { freshDraft, mergeUneditedFields, rebaseSettingsDraft, type SettingsDraft } from "~/lib/draft-rebase";
 import { isAdminApiConflictError } from "~/lib/admin-api-error";
 import { sameFormValue } from "~/lib/form-values";
 import type { MergeOptions } from "~/lib/three-way-merge";
