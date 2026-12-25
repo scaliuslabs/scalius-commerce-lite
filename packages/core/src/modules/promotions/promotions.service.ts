@@ -2,12 +2,11 @@ import { qualifiedColumn } from "../../utils/qualified-column";
 import { chunkForD1, safeBatch, isDatabaseError, type Database } from "@scalius/database/client";
 import {
     orderDiscountAllocations,
-    orders,
     promotionCodes,
     promotionConditions,
     promotionCustomerSegments,
     promotionEffects,
-    promotionRedemptions,
+    promotionUsage,
     promotions,
 } from "@scalius/database/schema";
 import { ConflictError, NotFoundError, ValidationError } from "@scalius/core/errors";
@@ -56,56 +55,71 @@ export interface PromotionAggregate extends Omit<PromotionCandidate, "customerIn
     deletedAtEpochSeconds: number | null;
 }
 
-/**
- * A redemption counts for its customer, and for the customer its order is
- * filed under now: a guest who signs up brings their orders along
- * (`buildVerifiedContactOrderLink`), and so what they already used of a code.
- * `customerIds` is a parenthesised list or subquery.
- */
-export function redeemedBySql(customerIds: SQL): SQL {
-    return sql`(${promotionRedemptions.customerId} IN ${customerIds}
-        OR ${promotionRedemptions.orderId} IN (SELECT ${orders.id} FROM ${orders} WHERE ${orders.customerId} IN ${customerIds}))`;
+/** Uses and what they gave per currency of the promotions `promotionIds` (a parenthesised list or subquery) names. */
+export function promotionUsageQuery(db: Database, promotionIds: SQL) {
+    return db.select({
+        promotionId: promotionUsage.promotionId,
+        currencyCode: promotionUsage.currencyCode,
+        uses: promotionUsage.uses,
+        discountMinor: promotionUsage.discountMinor,
+    }).from(promotionUsage).where(sql`${promotionUsage.promotionId} IN ${promotionIds}`);
 }
 
 /**
- * What a discount's redemptions spent of its budget: those in the budget's
- * currency. Orders placed in another currency before the budget was set never
- * count (as `promotion_redemptions_spend_limit_guard`). Reads `promotions` joined.
+ * A promotion's uses in every currency, and what it gave of its budget: only
+ * the budget's currency counts. Orders placed in another one before the
+ * budget was set never do (as `promotion_redemptions_spend_limit_guard`).
  */
-export const budgetSpendSql = () =>
-    sql<number>`coalesce(sum(CASE WHEN ${promotionRedemptions.currencyCode} = ${promotions.budgetCurrencyCode} THEN ${promotionRedemptions.discountAmountMinor} ELSE 0 END), 0)`;
+export function promotionUsageOf(
+    promotion: { id: string; budgetCurrencyCode: string | null },
+    rows: ReadonlyArray<{ promotionId: string; currencyCode: string; uses: number; discountMinor: number }>,
+): Pick<PromotionAggregate, "redemptionCount" | "discountSpendMinor"> {
+    const own = rows.filter((row) => row.promotionId === promotion.id);
+    return {
+        redemptionCount: own.reduce((total, row) => total + Number(row.uses), 0),
+        discountSpendMinor: Number(own.find((row) => row.currencyCode === promotion.budgetCurrencyCode)?.discountMinor ?? 0),
+    };
+}
 
+/**
+ * How often a customer used each of these promotions that limits uses per
+ * customer (the others are left out). A redemption counts for its customer,
+ * and for the customer its order is filed under now: a guest who signs up
+ * brings their orders along (`buildVerifiedContactOrderLink`), and so what
+ * they already used of a code. Read from the customer's own redemptions and
+ * orders, never the code's (CROSS JOIN keeps that order on SQLite). Both
+ * arguments are parenthesised lists or subqueries.
+ */
+export function customerRedemptionsQuery(db: Database, promotionIds: SQL, customerIds: SQL) {
+    const limited = sql`limited.id IN ${promotionIds} AND limited.max_redemptions_per_customer IS NOT NULL`;
+    return db.select({
+        promotionId: sql<string>`customer_uses.promotion_id`,
+        uses: sql<number>`count(*)`,
+    }).from(sql`(
+        SELECT own.id, own.promotion_id FROM promotions AS limited
+        CROSS JOIN promotion_redemptions AS own
+        WHERE ${limited} AND own.promotion_id = limited.id AND own.customer_id IN ${customerIds}
+        UNION
+        SELECT filed.id, filed.promotion_id FROM promotions AS limited
+        CROSS JOIN orders AS customer_order
+        CROSS JOIN promotion_redemptions AS filed
+        WHERE ${limited} AND customer_order.customer_id IN ${customerIds}
+          AND filed.order_id = customer_order.id AND filed.promotion_id = limited.id
+    ) AS customer_uses`).groupBy(sql`customer_uses.promotion_id`);
+}
+
+/** `customerRedemptionCount` counts only for a promotion limited per customer. */
 export async function getPromotionUsageStats(
     db: Database,
-    promotionId: string,
+    promotion: { id: string; budgetCurrencyCode: string | null },
     customerId: string | null,
 ): Promise<Pick<PromotionAggregate, "redemptionCount" | "customerRedemptionCount" | "discountSpendMinor">> {
-    const totalRead = db.select({
-        redemptionCount: count(),
-        discountSpendMinor: budgetSpendSql(),
-    }).from(promotionRedemptions).innerJoin(promotions, eq(promotions.id, promotionRedemptions.promotionId)).where(eq(promotionRedemptions.promotionId, promotionId));
-    const customerRead = customerId
-        ? db.select({ customerRedemptionCount: count() })
-            .from(promotionRedemptions)
-            .where(and(
-                eq(promotionRedemptions.promotionId, promotionId),
-                redeemedBySql(sql`(${customerId})`),
-            ))
-        : null;
-    if (!customerRead) {
-        const total = (await totalRead)[0];
-        return {
-            redemptionCount: Number(total?.redemptionCount ?? 0),
-            customerRedemptionCount: 0,
-            discountSpendMinor: Number(total?.discountSpendMinor ?? 0),
-        };
-    }
-    const [totalRows, customerRows] = await db.batch([totalRead, customerRead]);
-    return {
-        redemptionCount: Number(totalRows[0]?.redemptionCount ?? 0),
-        customerRedemptionCount: Number(customerRows[0]?.customerRedemptionCount ?? 0),
-        discountSpendMinor: Number(totalRows[0]?.discountSpendMinor ?? 0),
-    };
+    const id = sql`(${promotion.id})`;
+    const [usage, customerUses] = await Promise.all([
+        promotionUsageQuery(db, id),
+        customerId ? customerRedemptionsQuery(db, id, sql`(${customerId})`) : [],
+    ]);
+    return { ...promotionUsageOf(promotion, usage), customerRedemptionCount: Number(customerUses[0]?.uses ?? 0) };
 }
 
 function toEpochSeconds(value: Date | number | null): number | null {
@@ -704,7 +718,7 @@ export async function previewPersistedPromotion(
     }
 
     const [usage, segmentsMatched] = await Promise.all([
-        getPromotionUsageStats(db, promotion.id, input.customerId ?? null),
+        getPromotionUsageStats(db, promotion, input.customerId ?? null),
         // The previewed customer counts as signed in; without one, a promotion
         // limited to segments previews as it would for a guest.
         matchCustomerSegments(db, input.customerId, promotion.customerSegmentIds),

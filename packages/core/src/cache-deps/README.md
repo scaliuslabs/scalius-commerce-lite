@@ -31,7 +31,7 @@ The triggers keep these rules:
 
 - A buyer-visible change of a registered row advances every key its rule derives, from the old and the new row image. It does so in the same transaction, whatever code wrote the row. An update rule fires only when a visible column changed. A move out of a menu, category, brand, product or promotion advances the one it left. Every change also advances `t:<table>`, except a change of a search text alone (filled in the background), which advances only `srch` (or `pg:*` for a page): a buyer sees no list or detail move.
 - A stock change inside the SKU availability band advances nothing. A band change advances the product keys.
-- A promotion redemption advances its promotion only when it exhausts it (the count reaches `max_redemptions`, or the spend reaches `max_discount_spend_minor`), and a removed one only when it un-exhausts it. The other redemptions of a flash sale leave its pages cached.
+- A discount code's use advances nothing: no public read shows whether a limited code is used up.
 - `rebuildCatalogProjections` sets `cache_clock.coarse = 1` for its batches. Every trigger then advances only `store`.
 - `POST /api/v1/cache/clear` (Settings, Advanced, "Refresh store"; permission `settings.cache.manage`) advances `store`. Every entry depends on `store`.
 - An entry with `s0` below `cache_clock.floor` is invalid. Nothing raises the floor, so it stays 0. On SQLite no code prunes `cache_dep`. On PostgreSQL the scheduled `cache_dep_compaction` job runs `cache_dep_compact()`, which deletes the rows a newer row of the same key supersedes (each key keeps its newest) without moving the floor.

@@ -1,8 +1,8 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "465ae9ac-2d5f-46d7-83c1-9d6f97dec12f",
-  "prevId": "3cf9e398-b123-41c0-889d-722374450562",
+  "id": "a0cada62-c872-4289-9020-cde5ef525233",
+  "prevId": "465ae9ac-2d5f-46d7-83c1-9d6f97dec12f",
   "tables": {
     "account": {
       "name": "account",
@@ -22834,6 +22834,71 @@
         "promotion_redemptions_discount_positive": {
           "name": "promotion_redemptions_discount_positive",
           "value": "\"promotion_redemptions\".\"discount_amount_minor\" > 0"
+        }
+      }
+    },
+    "promotion_usage": {
+      "name": "promotion_usage",
+      "columns": {
+        "promotion_id": {
+          "name": "promotion_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "currency_code": {
+          "name": "currency_code",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "uses": {
+          "name": "uses",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "discount_minor": {
+          "name": "discount_minor",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "promotion_usage_promotion_id_promotions_id_fk": {
+          "name": "promotion_usage_promotion_id_promotions_id_fk",
+          "tableFrom": "promotion_usage",
+          "tableTo": "promotions",
+          "columnsFrom": [
+            "promotion_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {
+        "promotion_usage_promotion_id_currency_code_pk": {
+          "columns": [
+            "promotion_id",
+            "currency_code"
+          ],
+          "name": "promotion_usage_promotion_id_currency_code_pk"
+        }
+      },
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "promotion_usage_nonnegative": {
+          "name": "promotion_usage_nonnegative",
+          "value": "\"promotion_usage\".\"uses\" >= 0 AND \"promotion_usage\".\"discount_minor\" >= 0"
         }
       }
     },

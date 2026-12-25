@@ -1702,6 +1702,13 @@
       "when": 1798171800153,
       "tag": "0242_order_list_shop_total",
       "breakpoints": true
+    },
+    {
+      "idx": 243,
+      "version": "6",
+      "when": 1798173410457,
+      "tag": "0243_promotion_usage",
+      "breakpoints": true
     }
   ]
 }
