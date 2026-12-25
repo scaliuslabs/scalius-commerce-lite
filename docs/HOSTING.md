@@ -24,6 +24,8 @@ pnpm run deploy --capacity standard --yes    # or SCALIUS_CAPACITY=standard in t
 
 The deploy writes the choice into a generated config (`scripts/capacity.mjs`). With your own `--wrangler-config`, set `limits.cpu_ms`, `define.__SCALIUS_CAPACITY__` and `worker_loaders` there. `--host` names the host; `cloudflare` is the default and today the only one.
 
+**On your own servers, today:** the database can already be yours ([DATABASE-PORTABILITY.md](./DATABASE-PORTABILITY.md)), but the shop cannot. `pnpm dev` runs both Workers in `workerd`, for development only. A server still needs its own file storage, page cache, rate limits, live updates, email and minute schedule in place of Cloudflare's, and a row of facts; none exists yet. Node cannot run the Workers.
+
 The database has facts of its own, read from what the Worker is bound to:
 
 | Database | A call counts against | Rows and size |
