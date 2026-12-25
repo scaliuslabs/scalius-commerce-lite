@@ -1,4 +1,3 @@
-import { randomInteger } from "@scalius/shared/random";
 // Plugin principals (packages/plugin-sdk/docs/apps.md, "Execution boundary"): a plugin
 // calls `/api/v1` operations through the same dispatcher and admin
 // authorization as agents (agent-access/dispatch.ts), as itself.
@@ -161,23 +160,15 @@ export async function resolvePluginPrincipal(db: Database, pluginId: string, ope
   };
 }
 
-/** Every plugin shares the standard limiter (60 operation calls a minute), keyed per plugin. */
-export function pluginWithinRateLimit(env: Env, purpose: "api" | "http", pluginId: string): Promise<boolean> {
-  if (!env.RL_STANDARD) return Promise.resolve(false);
-  return isWithinRateLimit(env, "RL_STANDARD", `plugin-${purpose}`, pluginId);
-}
-
 /**
- * The app's messages a minute (`storeLimits().plugins.messagesPerMinute`):
- * the standard limiter (60 a minute per key) over that many / 60 shards
- * picked at random. Fails closed: without the binding nothing is sent.
+ * Whether the app may do one more `purpose` this minute, of the `perMinute`
+ * the store gives it (`storeLimits().plugins`). Fails closed: without the
+ * binding, or when it fails, nothing is allowed. A refused app waits
+ * `RATE_LIMIT_WINDOW_SECONDS`.
  */
-export async function pluginWithinMessageRate(env: Env, pluginId: string, perMinute: number): Promise<boolean> {
-  if (!env.RL_STANDARD) return false;
-  const shards = Math.max(1, Math.ceil(perMinute / 60));
-  const shard = randomInteger(shards);
+export async function pluginWithinRate(env: Env, purpose: "api" | "http" | "messaging", pluginId: string, perMinute: number): Promise<boolean> {
   try {
-    return await isWithinRateLimit(env, "RL_STANDARD", "plugin-messaging", shards === 1 ? pluginId : `${pluginId}:${shard}`);
+    return await isWithinRateLimit(env, "RL_STANDARD", `plugin-${purpose}`, pluginId, perMinute);
   } catch {
     return false;
   }

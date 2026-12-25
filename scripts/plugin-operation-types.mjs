@@ -1,0 +1,119 @@
+// The stable app API as TypeScript types (`packages/plugin-sdk/src/operations.gen.ts`,
+// written by scripts/plugin-contract.mjs): what `ctx.api.call` takes and
+// answers for each operation, from the sealed stable-operations snapshot.
+// Types only: nothing of it reaches an app's bundle.
+//
+// - What an app reads is open: an enum also admits values added later, and an
+//   object may carry keys not named here.
+// - What an app sends is closed: exactly the listed values.
+// - A buyer contact field reads null unless the app holds its scope.
+
+/** Schema keywords that shape a type; anything else that would is refused, never guessed. */
+const UNSUPPORTED = ["not", "if", "prefixItems", "patternProperties", "dependentSchemas", "discriminator"];
+
+const quote = (value) => JSON.stringify(value);
+const key = (name) => (/^[A-Za-z_$][\w$]*$/.test(name) ? name : quote(name));
+const refName = (ref) => ref.slice(ref.lastIndexOf("/") + 1);
+
+/** One schema as a type; `read` for an answer (open), else an input (closed). */
+function typeOf(schema, read, at) {
+  for (const keyword of UNSUPPORTED) if (keyword in schema) throw new Error(`${at}: ${keyword} has no type here yet.`);
+  const nullable = schema.nullable === true || schema.enum?.includes(null) || (read && "x-scalius-protected" in schema);
+  const type = bareTypeOf(schema, read, at);
+  return nullable && type !== "unknown" ? `${type} | null` : type;
+}
+
+function bareTypeOf(schema, read, at) {
+  if (schema.$ref) return `${read ? "StableSchemas" : "StableInputSchemas"}[${quote(refName(schema.$ref))}]`;
+  if (schema.allOf) return schema.allOf.map((part) => `(${typeOf(part, read, at)})`).join(" & ");
+  const variants = schema.oneOf ?? schema.anyOf;
+  if (variants) return variants.map((part) => `(${typeOf(part, read, at)})`).join(" | ");
+  if (schema.enum) {
+    const literals = schema.enum.filter((value) => value !== null).map(quote).join(" | ");
+    if (!read || schema.type === "boolean") return literals;
+    return schema.type === "string" ? `${literals} | (string & {})` : "number";
+  }
+  switch (schema.type) {
+    case "string": return "string";
+    case "integer":
+    case "number": return "number";
+    case "boolean": return "boolean";
+    case "array": return `Array<${schema.items ? typeOf(schema.items, read, `${at}[]`) : "unknown"}>`;
+    case "object": return objectType(schema, read, at);
+    default:
+      if (schema.type === undefined && !schema.properties) return "unknown";
+      if (schema.properties) return objectType(schema, read, at);
+      throw new Error(`${at}: type ${JSON.stringify(schema.type)} has no type here yet.`);
+  }
+}
+
+function objectType(schema, read, at) {
+  const required = new Set(schema.required ?? []);
+  const fields = Object.entries(schema.properties ?? {}).map(([name, child]) => `${key(name)}${required.has(name) ? "" : "?"}: ${typeOf(child, read, `${at}.${name}`)}`);
+  const rest = schema.additionalProperties;
+  if (fields.length === 0) return rest && rest !== true ? `Record<string, ${typeOf(rest, read, `${at}.*`)}>` : "Record<string, unknown>";
+  return `{ ${[...fields, ...(rest ? ["[key: string]: unknown"] : [])].join("; ")} }`;
+}
+
+/** The component schemas a tree of schemas names, and those they name. */
+function referenced(roots, components) {
+  const names = new Set();
+  const visit = (value) => {
+    if (Array.isArray(value)) return value.forEach(visit);
+    if (typeof value !== "object" || value === null) return;
+    if (typeof value.$ref === "string" && !names.has(refName(value.$ref))) {
+      names.add(refName(value.$ref));
+      visit(components[refName(value.$ref)]);
+    }
+    Object.values(value).forEach(visit);
+  };
+  roots.forEach(visit);
+  return [...names].sort();
+}
+
+function inputType(name, operation) {
+  const parts = [];
+  for (const place of ["path", "query"]) {
+    const params = (operation.input.parameters ?? []).filter((param) => param.in === place);
+    if (params.length === 0) continue;
+    const fields = params.map((param) => `${key(param.name)}${param.required ? "" : "?"}: ${typeOf(param.schema, false, `${name} ${place}.${param.name}`)}`);
+    parts.push(`${place}${params.some((param) => param.required) ? "" : "?"}: { ${fields.join("; ")} }`);
+  }
+  const body = operation.input.requestBody;
+  if (body) parts.push(`body${body.required ? "" : "?"}: ${typeOf(body.content["application/json"].schema, false, `${name} body`)}`);
+  if (operation.idempotency !== "none") parts.push(`idempotencyKey${operation.idempotency === "required" ? "" : "?"}: string`);
+  return parts.length === 0 ? "Record<string, never>" : `{ ${parts.join("; ")} }`;
+}
+
+export function renderOperationTypes(snapshotText) {
+  const { operations, components } = JSON.parse(snapshotText);
+  const entries = Object.entries(operations);
+  const schemas = (names, read) => names.map((name) => `  ${key(name)}: ${typeOf(components[name], read, name)};`);
+  return [
+    "// Generated by `node scripts/plugin-contract.mjs` from",
+    "// apps/api/src/openapi/stable-operations.snapshot.json. Do not edit by hand.",
+    "/* eslint-disable */",
+    "",
+    "/** The named shapes the stable operations answer with. A list of values is open: handle one you do not know. */",
+    "export interface StableSchemas {",
+    ...schemas(referenced(entries.map(([, operation]) => operation.output), components), true),
+    "}",
+    "",
+    "/** The named shapes the stable operations take. */",
+    "export interface StableInputSchemas {",
+    ...schemas(referenced(entries.map(([, operation]) => operation.input), components), false),
+    "}",
+    "",
+    "/** Every stable operation by its app name: what `ctx.api.call` takes (`input`) and answers (`data`). */",
+    "export interface StableOperations {",
+    ...entries.flatMap(([name, operation]) => [
+      `  /** ${operation.method} ${operation.path} */`,
+      `  ${quote(name)}: {`,
+      `    input: ${inputType(name, operation)};`,
+      `    data: ${typeOf(operation.output.properties.data, true, `${name} data`)};`,
+      "  };",
+    ]),
+    "}",
+    "",
+  ].join("\n");
+}

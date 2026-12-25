@@ -297,7 +297,7 @@ export const MAINTENANCE_SWEEPS: readonly MaintenanceSweep[] = [
     },
   },
   {
-    // Due review requests become outbox rows before the next notification flush sends them.
+    // Due review requests become outbox rows; the next notification flush sends them.
     name: "review_request_sweep",
     async run({ db, timed }) {
       const reviewRequests = await timed("review_request_sweep", () =>
@@ -432,7 +432,7 @@ export const MAINTENANCE_SWEEPS: readonly MaintenanceSweep[] = [
     // length). A booked attempt is finished, a dead one becomes a courier
     // confirmation on the order, an empty one is released.
     name: "refund_attempt_reconciliation",
-    async run({ db, env, timed }) {
+    async run({ db, env, executionCtx, timed }) {
       // Money first. A refund this pass finalized (which can cancel its order
       // and release its stock) or failed costs what finishing a booking does,
       // so it takes one of the run's bookings: at small capacity (one a run) such a run
@@ -449,7 +449,7 @@ export const MAINTENANCE_SWEEPS: readonly MaintenanceSweep[] = [
           reconcileDueRefundAttempts(db, {
             encryptionKey: getCredentialEncryptionKey(env as unknown as Record<string, unknown>),
             limit: refundLimit,
-            providers: appPaymentProvidersLoader(env, db),
+            providers: appPaymentProvidersLoader(env, db, executionCtx),
           }),
         );
         refundsWorked = refundReconciliation.finalized + refundReconciliation.failed;
@@ -512,12 +512,12 @@ export const MAINTENANCE_SWEEPS: readonly MaintenanceSweep[] = [
   },
   {
     name: "external_refund_reconciliation",
-    async run({ db, env, timed }) {
+    async run({ db, env, executionCtx, timed }) {
       const externalRefunds = await timed("external_refund_reconciliation", () =>
         reconcileExternalRefundWebhooks(db, {
           encryptionKey: getCredentialEncryptionKey(env as unknown as Record<string, unknown>),
           limit: scaled(EXTERNAL_REFUND_RECONCILIATION_LIMIT),
-          providers: appPaymentProvidersLoader(env, db),
+          providers: appPaymentProvidersLoader(env, db, executionCtx),
         }),
       );
       if (externalRefunds.refundNotifications.length > 0) {
@@ -544,8 +544,8 @@ export const MAINTENANCE_SWEEPS: readonly MaintenanceSweep[] = [
       // provider-side half of orders and refunds, with backoff. One indexed
       // read when none is due.
       const { drainTaxDocumentCommands } = await import("@scalius/core/modules/tax");
-      const { detachedAppProviders } = await import("./plugins/providers/app-providers");
-      const apps = detachedAppProviders(env, db, getCredentialEncryptionKey(env as unknown as Record<string, unknown>));
+      const { backgroundAppProviders } = await import("./plugins/providers/app-providers");
+      const apps = backgroundAppProviders(env, db, executionCtx, getCredentialEncryptionKey(env as unknown as Record<string, unknown>));
       const taxDocuments = await timed("tax_document_drain", () =>
         drainTaxDocumentCommands(db, apps, { limit: scaled(TAX_DOCUMENT_DRAIN_LIMIT) }),
       );
@@ -873,9 +873,10 @@ export const BACKGROUND_DRAINS: ReadonlyArray<BackgroundDrain> = [
   {
     name: "notification_drain",
     due: (db) => notificationOutboxDueProbes(db),
-    async run({ db, env }) {
-      const { drainNotificationOutbox } = await import("./background/notifications");
-      return drainNotificationOutbox(db, env);
+    async run({ db, env, executionCtx }) {
+      const { drainNotificationOutbox, releaseWaitingNotifications } = await import("./background/notifications");
+      await releaseWaitingNotifications(db, env);
+      return drainNotificationOutbox(db, env, executionCtx);
     },
   },
   {
