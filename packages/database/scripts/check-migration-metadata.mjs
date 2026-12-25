@@ -1,3 +1,4 @@
+import { spawnSync } from "node:child_process";
 import { existsSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { databaseRoot as ownRoot, FIRST_PROVIDER_NEUTRAL_MIGRATION, ledgerInsert, migrationIndex, sourceSha256 as sourcePayloadSha256, splitStatements } from "./migration-index.mjs";
@@ -191,6 +192,23 @@ for (let index = 0; index < upgradeFiles.length; index += 1) {
 // A new migration declares the existing rows it rewrites (migration-writes.mjs).
 for (const file of sqlFiles) {
   errors.push(...migrationWriteFindings(file, readFileSync(join(migrationsDir, file), "utf8")));
+}
+
+// Stores record the digest of what they ran, so a released migration keeps its
+// bytes, whatever its ledger line and the generated list say. The newest
+// release holds every earlier one's; a checkout without release tags has nothing to compare.
+function git(...args) {
+  const run = spawnSync("git", args, { cwd: databaseRoot, encoding: "utf8", maxBuffer: 16 * 1024 * 1024 });
+  return run.status === 0 ? run.stdout.trim() : "";
+}
+// The suffix setting orders v2.0.0-rc.2 before v2.0.0.
+const release = git("-c", "versionsort.suffix=-", "for-each-ref", "--sort=-version:refname", "--count=1", "--format=%(refname:short)", "refs/tags/v*");
+const released = release ? [...git("ls-tree", "-r", release, "migrations").matchAll(/^\d+ blob ([0-9a-f]+)\t(.+\.sql)$/gm)] : [];
+const present = released.filter(([, , file]) => existsSync(join(databaseRoot, file)));
+const hashes = present.length > 0 ? git("hash-object", "--no-filters", "--", ...present.map(([, , file]) => file)).split("\n") : [];
+const unchanged = new Set(present.filter(([, blob], index) => blob === hashes[index]).map(([, , file]) => file));
+for (const [, , file] of released) {
+  if (!unchanged.has(file)) errors.push(`${file} differs from release ${release}: a deployed migration never changes, add a new one`);
 }
 
 for (const [file, content] of migrationIndex(databaseRoot)) {
