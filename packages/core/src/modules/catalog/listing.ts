@@ -422,7 +422,7 @@ async function readStorefrontCatalogResults(
     }
     // Selected facet values, ranges, option axes and brands: probes of the
     // stored facet rows and buyer state, never a `products` read.
-    const facetConditions = catalogFacetFilterConditions(params.attributeFilters);
+    const facetConditions = catalogFacetFilterConditions(params.attributeFilters, params.inStock === "true");
     // "N★ & up": a primary-key probe of the review stats per scoped product.
     const minRating = normalizeMinRating(params.minRating);
     if (minRating !== undefined) facetConditions.push(productMinRatingCondition(buyerState.productId, minRating));
@@ -765,6 +765,7 @@ async function readStorefrontCatalogResults(
         categoryAncestorsDeclared: ancestorsCategoryId !== null,
         brandFacet: !scope.withoutBrandFacet,
         ratingFacet: true,
+        inStock: params.inStock === "true",
         minRating,
         categoryFacet: scope.categoryFacet === undefined ? "product-categories" : scope.categoryFacet ?? undefined,
     };
