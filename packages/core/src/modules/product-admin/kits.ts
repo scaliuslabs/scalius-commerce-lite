@@ -58,7 +58,7 @@ export const productKitPatchFields = {
     }).strict()).max(100),
 };
 
-/** The `pagedoffers` section's write: the SKUs of other products this page shows under its own, in order. */
+/** The `page_offers` section's write: the SKUs of other products this page shows under its own, in order. */
 export const productPageOffersPatchFields = {
     variantIds: z.array(skuIdSchema).max(100),
 };
@@ -167,14 +167,14 @@ export async function buildProductPageOffersReplaceStatements(
 ): Promise<SQLiteBatchItem[] | null> {
     const product = await db.select({ id: products.id }).from(products).where(eq(products.id, productId)).get();
     if (!product) return null;
-    if (variantIds.length > PRODUCT_PAGE_OFFERS_MAX) refuse("pagedoffer_limit", { field: "variantIds" });
+    if (variantIds.length > PRODUCT_PAGE_OFFERS_MAX) refuse("page_offer_limit", { field: "variantIds" });
     const duplicate = variantIds.find((id, index) => variantIds.indexOf(id) !== index);
-    if (duplicate) refuse("pagedoffer_duplicate", { field: "variantIds", variantId: duplicate });
+    if (duplicate) refuse("page_offer_duplicate", { field: "variantIds", variantId: duplicate });
     const facts = await readSkuFacts(db, variantIds);
     for (const id of variantIds) {
         const sku = facts.get(id);
-        if (!sku || sku.deleted) refuse("pagedoffer_missing", { field: "variantIds", variantId: id });
-        if (sku.productId === productId) refuse("pagedoffer_own_sku", { field: "variantIds", variantId: id });
+        if (!sku || sku.deleted) refuse("page_offer_missing", { field: "variantIds", variantId: id });
+        if (sku.productId === productId) refuse("page_offer_own_sku", { field: "variantIds", variantId: id });
     }
     const statements: SQLiteBatchItem[] = [db.delete(productPageOffers).where(eq(productPageOffers.productId, productId))];
     if (variantIds.length > 0) {
@@ -411,9 +411,9 @@ export async function searchProductSkuOptions(
             .all(),
         readStoreCurrency(db),
     ]);
-    const paged = rows.slice(0, limit);
-    const place = new Map(paged.map((row, index) => [row.productId, index]));
-    const shown = paged.sort((a, b) => place.get(a.productId)! - place.get(b.productId)! || Number(a.optionRank ?? 0) - Number(b.optionRank ?? 0));
+    const inPage = rows.slice(0, limit);
+    const place = new Map(inPage.map((row, index) => [row.productId, index]));
+    const shown = inPage.sort((a, b) => place.get(a.productId)! - place.get(b.productId)! || Number(a.optionRank ?? 0) - Number(b.optionRank ?? 0));
     const pictures = shown.length === 0 ? new Map<string, ProductMediaProjection[]>() : resolveProductMediaProjectionRows(await selectSkuMediaProjectionRows(db, {
         productIds: sql.join([...new Set(shown.map((row) => row.productId))].map((id) => sql`${id}`), sql`, `),
         variantIds: sql.join(shown.map((row) => sql`${row.variantId}`), sql`, `),
@@ -441,8 +441,8 @@ export async function searchProductSkuOptions(
 export async function readProductPageOffersSection(db: Database, productId: string) {
     const [product, rows, currency] = await Promise.all([
         db.select({ aggregateRevision: products.aggregateRevision }).from(products).where(eq(products.id, productId)).get(),
-        selectEditorSkuFacts(db, sql`(SELECT pagedrow.product_id AS owner_id, pagedrow.variant_id AS variant_id, 1 AS quantity, pagedrow.position AS position
-            FROM product_pagedoffers AS pagedrow WHERE pagedrow.product_id = ${productId})`).all(),
+        selectEditorSkuFacts(db, sql`(SELECT page_row.product_id AS owner_id, page_row.variant_id AS variant_id, 1 AS quantity, page_row.position AS position
+            FROM product_page_offers AS page_row WHERE page_row.product_id = ${productId})`).all(),
         readStoreCurrency(db),
     ]);
     if (!product) return null;
@@ -461,5 +461,5 @@ export async function readProductPageOffersSection(db: Database, productId: stri
             problem,
         };
     });
-    return { section: "pagedoffers" as const, aggregateRevision: product.aggregateRevision, items };
+    return { section: "page_offers" as const, aggregateRevision: product.aggregateRevision, items };
 }
