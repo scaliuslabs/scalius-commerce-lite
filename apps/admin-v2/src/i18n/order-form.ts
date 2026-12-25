@@ -133,7 +133,6 @@ export const orderFormMessages = defineMessages({
     createFailed: "Couldn't create the order. Your details are kept. Try again.",
 
     nameRequired: "Enter the customer's name",
-    nameTooShort: "Name must be at least 3 characters",
     nameTooLong: "Name must be under 100 characters",
     emailInvalid: "Enter an email like name@example.com",
     addressRequired: "Enter the delivery address",
@@ -320,7 +319,6 @@ export const orderFormMessages = defineMessages({
     createFailed: "অর্ডার তৈরি হয়নি। আপনার তথ্য রাখা আছে। আবার চেষ্টা করুন।",
 
     nameRequired: "কাস্টমারের নাম লিখুন",
-    nameTooShort: "নাম কমপক্ষে ৩ অক্ষরের হতে হবে",
     nameTooLong: "নাম ১০০ অক্ষরের কম হতে হবে",
     emailInvalid: "name@example.com-এর মতো ইমেইল দিন",
     addressRequired: "ডেলিভারি ঠিকানা লিখুন",

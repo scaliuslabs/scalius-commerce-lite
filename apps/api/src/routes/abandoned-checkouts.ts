@@ -83,17 +83,20 @@ const recoverRoute = createRoute({
   path: "/recover",
   tags: ["Abandoned Checkouts"],
   summary: "Read the lines a checkout recovery link puts back in the cart",
-  description: "The storefront's /cart/recover/{token} page posts the link's token (cr1.…) here. A valid, unexpired token of a checkout that still exists answers its lines (product, variant, quantity, title, slug) and market presence: no contact, no prices (the cart prices them again). Anything else is not found.",
+  description: "The storefront's /cart/recover/{token} page posts the link's token (cr1.…) here. A valid, unexpired token of a checkout that still exists answers its lines (product, variant, quantity, title, slug, the buyer's inputs and purchase options), the discount codes and market presence: no contact, no prices (the cart checks and prices them again). Anything else is not found.",
   request: { body: jsonBody(z.object({ token: z.string().min(1).max(200) }).strict()) },
   responses: {
     200: jsonResponse("The checkout's lines", successEnvelope(z.object({
       presence: z.string().nullable(),
+      discountCodes: z.array(z.string()),
       lines: z.array(z.object({
         productId: z.string(),
         variantId: z.string().nullable(),
         quantity: z.number().int(),
         title: z.string(),
         slug: z.string().nullable(),
+        properties: z.array(z.object({ key: z.string(), value: z.string(), label: z.string(), revision: z.string().optional() })),
+        purchaseOptions: z.array(z.string()),
       })),
     }))),
     ...errorResponses,
