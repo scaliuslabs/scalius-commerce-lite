@@ -73463,6 +73463,10 @@ export type GetApiV1AdminSettingsNotificationChannelsTemplatesResponses = {
             store: {
                 name: string | null;
                 logoUrl: string | null;
+                /**
+                 * The live theme's button colour (#rrggbb), which the emails' buttons and links take; null without one.
+                 */
+                accent: string | null;
                 storefrontUrl: string | null;
                 nameFromAddress: boolean;
             };
