@@ -6,7 +6,6 @@
 // can never be missing. Pure and free of zod: the sandbox wrapper bundles it.
 // Part of the versioned plugin API.
 
-import { goneProviderOperations, goneProviderOperationSentence } from "../gone";
 import { PROVIDER_KINDS, PROVIDER_OPERATIONS, type ProviderKind } from "./providers/kinds";
 
 /** What a manifest declares, by handler kind (names as the manifest spells them). */
@@ -246,8 +245,9 @@ export function pluginEventHandlerKey(topic: string, declared: readonly string[]
  * How a provider implementation disagrees with its declaration: the port it
  * was defined for (`definePaymentProvider` stamps `kind`), a declared
  * operation it lacks, an operation it has but does not declare, or one the
- * port does not have. An operation that left the port (gone.ts) may stay in an
- * app that declared it.
+ * port does not have. One the port has lost (gone.ts) may stay in an app that
+ * declared it: the manifest's own check let it pass, and every app bundles this
+ * code, so the list of what left stays out of it.
  */
 function providerIssues(declared: PluginProviderInventory, implementation: Record<string, unknown>): string[] {
   const label = `Provider "${declared.id}"`;
@@ -263,10 +263,9 @@ function providerIssues(declared: PluginProviderInventory, implementation: Recor
   }
   for (const [key, value] of Object.entries(implementation)) {
     if (key === "kind") continue;
-    if (goneProviderOperations(declared.kind).includes(key)) {
-      if (!declared.operations.includes(key)) issues.push(`${label}: ${goneProviderOperationSentence(declared.kind, key)}`);
-    } else if (!known.has(key)) issues.push(`${label} has "${key}", which the ${declared.kind} port does not define.`);
-    else if (typeof value !== "function") issues.push(`${label}: ${key} must be a function.`);
+    if (!known.has(key)) {
+      if (!declared.operations.includes(key)) issues.push(`${label} has "${key}", which the ${declared.kind} port does not define.`);
+    } else if (typeof value !== "function") issues.push(`${label}: ${key} must be a function.`);
     else if (!declared.operations.includes(key)) issues.push(`${label} implements ${key}; declare it in the provider's operations.`);
   }
   return issues;
