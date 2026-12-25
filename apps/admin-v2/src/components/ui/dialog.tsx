@@ -182,7 +182,10 @@ export function useReturnFocus(
   const opener = React.useRef<OpenerRecord>({ element: null, key: null, overlay: null });
   return {
     onOpenAutoFocus: (event) => {
-      opener.current = recordOpener();
+      // A loading panel its loaded one replaces is gone by the second open, and
+      // focus with it: the first opener stands.
+      const next = recordOpener();
+      if (next.element || !opener.current.element) opener.current = next;
       onOpenAutoFocus?.(event);
     },
     onCloseAutoFocus: (event) => {
