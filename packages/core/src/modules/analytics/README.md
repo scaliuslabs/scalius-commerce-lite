@@ -117,12 +117,12 @@ Per line of a sales order:
 | Discounts | The line's discount allocation. Shipping discounts reduce shipping instead. |
 | Returns | One definition, `orderGivenBackText`. A reversed order (`returned` or `refunded`): all of gross - discounts. Once any money went back (`orderMoneyBackSql`: the total less what the store holds and is still owed, so not the return of a payment that came twice): that money converted to shop currency, less the tax of the accepted returned goods, at most gross - discounts. Until then: the share of gross - discounts for units in accepted return cases (`approved`, `receiving`, `completed`; `approved_quantity`, capped at the line quantity), floored to the minor unit. So once money went back, total sales is what the store kept and is still owed. |
 | Net sales | Gross - discounts - returns |
-| Taxes | Line tax less its returned share, plus shipping tax (order tax - every line's tax). None on a reversed order. |
+| Taxes | Line tax less its returned share, plus shipping tax (order tax - every line's tax), less what a refund gave back beyond the merchandise and the shipping. None on a reversed order. |
 | Shipping | Shipping charged - shipping discount (order discount - every line's discount) - included shipping tax - what a refund gave back beyond the merchandise. Zero on a reversed order. |
 | Total sales | Net sales + shipping + taxes |
 | Net items sold | Quantity - returned quantity |
 | Average order value | (Gross - discounts) / orders, rounded to the minor unit |
-| Refunded | Confirmed refunds (`order_payments` with `payment_type = 'refund'` and `status = 'refunded'`) on the period's placed orders, cancelled ones included. They leave sales through Returns. A money refund is not itemised, so the reports by product, variant, category and brand, by tax class and of profit show the part no returned unit explains in one row, "Refunds not tied to a product" (`__beside_goods`), and still add up to the overview. The collection report has no such row: its rows overlap and have no total. |
+| Refunded | Confirmed refunds (`order_payments` with `payment_type = 'refund'` and `status = 'refunded'`) on the period's placed orders, cancelled ones included. The overview converts an order's refunds to the shop currency together, the payment and refund reports each one, so an order in another currency with several refunds can differ by a minor unit. They leave sales through Returns. A money refund is not itemised, so the reports by product, variant, category and brand, by tax class and of profit show the part no returned unit explains in one row, "Refunds not tied to a product" (`__beside_goods`), and still add up to the overview. The collection report has no such row: its rows overlap and have no total. |
 
 Customers (identity is the customer record; an order without one is its own customer):
 

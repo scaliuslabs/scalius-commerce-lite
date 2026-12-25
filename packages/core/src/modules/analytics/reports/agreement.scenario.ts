@@ -79,6 +79,7 @@ function expectedReport(recount: Recount, ctx: AnalyticsContext, id: AnalyticsRe
   const sales = recount.sales(range);
   const lines = sales.flatMap((order) => order.lines);
   const beside = total(sales, (order) => order.beside);
+  const besideTax = total(sales, (order) => order.besideTax);
   const named = (list: Array<Record<string, unknown>>, key: unknown) => str(list.find((entry) => entry.id === key)?.name);
   const ordersBy = (key: (order: Counted) => string, extra: (order: Counted) => Cells) => new Map([...groups(sales, key)].map(([group, orders]) => {
     const { net_items_sold: _units, ...measures } = recount.measures(orders);
@@ -185,7 +186,7 @@ function expectedReport(recount: Recount, ctx: AnalyticsContext, id: AnalyticsRe
       ...[...groups(lines, (line) => line.taxClass)].map(([key, own]): [string, Cells] => [key, { taxable_sales: recount.lineMeasures(own).net_sales, tax_collected: total(own, (line) => line.tax) }]),
       ...[{ taxable_sales: total(sales, (order) => order.shipping), tax_collected: total(sales, (order) => order.shippingTax) }]
         .filter((cells) => cells.taxable_sales !== 0 || cells.tax_collected !== 0).map((cells): [string, Cells] => ["__shipping", cells]),
-      ...besideRow({ taxable_sales: -beside, tax_collected: 0 }),
+      ...(beside === 0 && besideTax === 0 ? [] : [["__beside_goods", { taxable_sales: -beside, tax_collected: besideTax }]] as Array<[string, Cells]>),
     ]);
     case "delivery_performance": {
       const placed = new Map(recount.placed(range).filter((order) => order.row.shop_currency === ctx.currency.code && order.row.status !== "incomplete").map((order) => [order.id, order]));
@@ -297,7 +298,9 @@ function compareOverviewPeriod(agreement: Agreement, recount: Recount, period: O
   same("returned to sender", cod.filter((order) => order.reversed && !order.collected).length, period.payments.returnedToSender);
   const placed = recount.placed(range).filter((order) => order.row.status !== "incomplete");
   const own = placed.filter((order) => order.row.shop_currency === recount.currency);
-  same("refunded", total(recount.payments(range).filter((entry) => entry.refund && entry.status === "refunded" && entry.order.row.status !== "incomplete"), (entry) => entry.amount), period.payments.refunded);
+  // An order's refunds are converted together; the refund reports convert each of theirs.
+  const refunds = groups(recount.payments(range).filter((entry) => entry.refund && entry.status === "refunded" && entry.order.row.status !== "incomplete"), (entry) => entry.order.id);
+  same("refunded", total([...refunds.values()], (list) => recount.toShop(list[0]!.order.row, total(list, (entry) => entry.minor))), period.payments.refunded);
   same("placed", own.length, period.cancellations.placed);
   same("cancelled", own.filter((order) => order.row.status === "cancelled").length, period.cancellations.cancelled);
   same("other currency orders", placed.length - own.length, period.otherCurrencyOrders);

@@ -110,8 +110,9 @@ export function orderMoneyBackSql(o: string): string {
  * - Once money went back (`refund`: `orderMoneyBackSql`), the money decides, whatever it was for (returned
  *   goods, a goodwill refund, both, or a return less a restocking fee): it
  *   comes off the taxes the returned goods already took out, then off the
- *   merchandise (`returns`), and what is left over off the delivery
- *   (`shippingBack`). So total sales = charged − given back.
+ *   merchandise (`returns`), then off the delivery (`shippingBack`), and what
+ *   is left over off the taxes still counted (`taxesBack`). So total sales =
+ *   charged − given back.
  * - Until any money went back, the accepted returned goods count, refunded
  *   later or never owed (cash on delivery never paid).
  */
@@ -125,8 +126,10 @@ export function orderGivenBackText(order: {
   itemReturnsTax: string;
   refund: string;
   shipping: string;
-}): { returns: string; shippingBack: string } {
-  const { reversed, merchandise, itemReturns, reversedReturns, itemReturnsTax, refund, shipping } = order;
+  /** The taxes the order still counts: those of the goods kept, and the delivery's. */
+  taxes: string;
+}): { returns: string; shippingBack: string; taxesBack: string } {
+  const { reversed, merchandise, itemReturns, reversedReturns, itemReturnsTax, refund, shipping, taxes } = order;
   const given = `(${refund} - ${itemReturnsTax})`;
   return {
     returns: `(case when ${reversed} = 1 then ${reversedReturns}
@@ -135,5 +138,7 @@ export function orderGivenBackText(order: {
       when ${given} < ${merchandise} then ${given} else ${merchandise} end)`,
     shippingBack: `(case when ${reversed} = 1 or ${refund} <= 0 or ${given} <= ${merchandise} or ${shipping} <= 0 then 0
       when ${given} - ${merchandise} < ${shipping} then ${given} - ${merchandise} else ${shipping} end)`,
+    taxesBack: `(case when ${reversed} = 1 or ${refund} <= 0 then 0
+      else max(min(${given} - max(${merchandise}, 0) - max(${shipping}, 0), ${taxes}), 0) end)`,
   };
 }

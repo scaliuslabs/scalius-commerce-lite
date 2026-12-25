@@ -45,6 +45,8 @@ export interface Counted {
   row: Row; id: string; at: number; day: string; identity: string; zone: string; zoneLabel: string; location: string; cod: boolean; collected: boolean; reversed: boolean;
   /** Money given back beside (or, below zero, kept from) the returned goods: it belongs to no line. */
   beside: number;
+  /** What it took off the taxes, below zero. */
+  besideTax: number;
   gross: number; disc: number; returns: number; shipping: number; shippingTax: number; taxes: number; units: number; total: number; lines: Line[];
 }
 
@@ -75,7 +77,8 @@ export class Recount {
   /** Minor units of the order's currency in the shop's, at the order's locked rate. */
   toShop(row: Row, minor: number): number {
     if (row.currency_code === row.shop_currency) return minor;
-    return half(minor * Number(row.fx_rate) * 10 ** ((DECIMALS[str(row.shop_currency)] ?? 2) - num(row.currency_decimal_places)));
+    // The databases' own double, factor and rate first: on an exact half another order of the same product lands beside it.
+    return half(minor * (Number(row.fx_rate) * 10 ** ((DECIMALS[str(row.shop_currency)] ?? 2) - num(row.currency_decimal_places))));
   }
 
   private count(row: Row): Counted {
@@ -115,17 +118,19 @@ export class Recount {
     const held = money.reduce((total, entry) => total + (entry.payment_type === "refund" ? (entry.status === "refunded" ? -num(entry.amount_minor) : 0) : entry.status === "succeeded" ? num(entry.amount_minor) : 0), 0)
       - mine(rows.disputes).filter((entry) => entry.funds === "withdrawn").reduce((total, entry) => total + num(entry.counted_minor), 0);
     const given = this.toShop(row, Math.max(0, num(row.total_amount_minor) - num(row.balance_due_minor) - held));
-    // What went back: a reversed order everything; else the money, off the returned goods' tax, the goods, then the delivery; no money yet: the goods.
+    // What went back: a reversed order everything; else the money, off the returned goods' tax, the goods, the delivery, then the taxes left; no money yet: the goods.
     let returns = sum((line) => line.returns);
     let shipping = reversed ? 0 : charged;
+    let taxes = keptTax + (reversed ? 0 : shippingTax);
+    const taxed = taxes;
     if (!reversed && given > 0) {
       const offGoods = given - (allTax - keptTax);
       returns = Math.max(0, Math.min(offGoods, goods));
       shipping -= Math.max(0, Math.min(offGoods - goods, Math.max(0, charged)));
+      taxes -= Math.max(0, Math.min(offGoods - Math.max(0, goods) - Math.max(0, charged), taxes));
     }
     const gross = sum((line) => line.gross);
     const disc = sum((line) => line.disc);
-    const taxes = keptTax + (reversed ? 0 : shippingTax);
     const method = row.shipping_method_id === null ? null : rows.methods.find((entry) => entry.id === row.shipping_method_id);
     const placeZone = () => resolveDestinationZoneId(
       normalizeDeliveryDestination({ countryCode: str(row.shipping_country_code) || null, area: str(row.area), zone: str(row.zone), city: str(row.city), adminArea: str(row.shipping_admin_area), postalCode: str(row.shipping_postal_code) }),
@@ -142,7 +147,7 @@ export class Recount {
       zone: zoneId, zoneLabel: str(rows.zones.find((entry) => entry.id === zoneId)?.name),
       location: str(row.fulfillment_location_id) || str(rows.locations.find((entry) => num(entry.is_default) === 1)?.id),
       cod: row.payment_method === "cod", collected: mine(rows.cod).some((entry) => entry.cod_status === "collected"), reversed,
-      beside: returns - sum((line) => line.returns), gross, disc, returns, shipping, shippingTax: reversed ? 0 : shippingTax, taxes, units: sum((line) => line.units), total: gross - disc - returns + shipping + taxes, lines,
+      beside: returns - sum((line) => line.returns), besideTax: taxes - taxed, gross, disc, returns, shipping, shippingTax: reversed ? 0 : shippingTax, taxes, units: sum((line) => line.units), total: gross - disc - returns + shipping + taxes, lines,
     };
   }
 
@@ -187,7 +192,7 @@ export class Recount {
     const orders = new Map(this.placed(range).filter((order) => order.row.shop_currency === this.currency).map((order) => [order.id, order]));
     return this.rows.payments.flatMap((payment) => {
       const order = orders.get(str(payment.order_id));
-      return order ? [{ order, refund: payment.payment_type === "refund", method: str(payment.payment_method), status: str(payment.status), amount: this.toShop(order.row, num(payment.amount_minor)) }] : [];
+      return order ? [{ order, refund: payment.payment_type === "refund", method: str(payment.payment_method), status: str(payment.status), minor: num(payment.amount_minor), amount: this.toShop(order.row, num(payment.amount_minor)) }] : [];
     });
   }
 }

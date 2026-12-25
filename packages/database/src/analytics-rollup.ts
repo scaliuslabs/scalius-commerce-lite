@@ -153,6 +153,7 @@ export function analyticsFactMeasureSql(f: string): Record<(typeof ANALYTICS_MEA
   // Charged shipping less its discount (order discount − line discounts) and included shipping tax.
   const shipping = `(${f}.order_shipping - (${f}.order_discount - ${f}.line_disc_all)
       - (case when ${f}.incl = 1 then ${f}.order_tax - ${f}.line_tax_all else 0 end))`;
+  const taxes = `(${f}.line_kept_tax + ${f}.order_tax - ${f}.line_tax_all)`;
   const givenBack = orderGivenBackText({
     reversed: `${f}.reversed`,
     merchandise: `(${f}.line_gross - ${f}.line_disc)`,
@@ -162,6 +163,7 @@ export function analyticsFactMeasureSql(f: string): Record<(typeof ANALYTICS_MEA
     // Refunds, and money a bank took in a dispute (`orderMoneyBackSql`).
     refund: shop(`${f}.given_sum`, f),
     shipping,
+    taxes,
   });
   return {
     order_count: `${f}.order_count`,
@@ -173,7 +175,7 @@ export function analyticsFactMeasureSql(f: string): Record<(typeof ANALYTICS_MEA
     returns: `(case when not (${sale}) then 0 else ${givenBack.returns} end)`,
     shipping: `(case when ${kept} then ${shipping} - ${givenBack.shippingBack} else 0 end)`,
     taxes: `(case when not (${sale}) then 0 when ${f}.reversed = 1 then ${f}.line_rev_kept_tax
-      else ${f}.line_kept_tax + ${f}.order_tax - ${f}.line_tax_all end)`,
+      else ${taxes} - ${givenBack.taxesBack} end)`,
     net_units: `(case when ${kept} then ${f}.line_units else 0 end)`,
     cod: `(case when ${cod} then 1 else 0 end)`,
     rts: `(case when ${cod} and ${f}.reversed = 1 and ${f}.cod_collected = 0 then 1 else 0 end)`,
@@ -203,19 +205,19 @@ export function analyticsFactMeasures(f: string): string {
 /**
  * What names a fact's delivery zone: its shipping method, or for an order that
  * ships with no rate (the order desk, Facebook) its address as zones compare
- * one (`DeliveryDestination`), read from the order: Bangladesh's places, or
- * another country with its region and postal code. Readers turn either into the
+ * one (`DeliveryDestination`), read from the order: `BD|area|thana|city`, or
+ * `country|postal code|region|` elsewhere. Plain text, not JSON, which each
+ * database would space its own way. Readers turn either into the
  * zone as it stands then. A sealed day keeps it as its delivery buckets'
  * `key2`, so only days not sealed yet read the orders behind their facts.
  */
 export function factDeliveryKeySql(f: string): string {
-  const country = "coalesce(o.shipping_country_code, 'BD')";
-  const inBangladesh = (column: string) => `case when ${country} = 'BD' then ${column} end`;
-  const abroad = (column: string) => `case when ${country} <> 'BD' then ${column} end`;
+  const text = (column: string) => `coalesce(${column}, '')`;
+  const clean = (value: string) => `replace(replace(replace(upper(${value}), ' ', ''), '-', ''), '|', '')`;
   return `(case when ${f}.shipping_method_id is not null then ${f}.shipping_method_id
     when ${f}.requires_shipping = 0 or ${f}.shipping_method_kind = 'pickup' then ''
-    else (select cast(json_object('country', ${country}, 'area', ${inBangladesh("o.area")}, 'zone', ${inBangladesh("o.zone")}, 'city', ${inBangladesh("o.city")},
-      'region', ${abroad("o.shipping_admin_area")}, 'postal', ${abroad("upper(replace(replace(o.shipping_postal_code, ' ', ''), '-', ''))")}) as text)
+    else (select case when coalesce(o.shipping_country_code, 'BD') = 'BD' then 'BD|' || ${text("o.area")} || '|' || ${text("o.zone")} || '|' || ${text("o.city")}
+      else o.shipping_country_code || '|' || ${clean(text("o.shipping_postal_code"))} || '|' || replace(${text("o.shipping_admin_area")}, '|', '') || '|' end
       from orders o where o.id = ${f}.order_id) end)`;
 }
 

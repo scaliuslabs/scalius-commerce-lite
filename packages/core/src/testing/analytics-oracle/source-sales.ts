@@ -250,7 +250,10 @@ export function orderMetricsCtes(): SQL {
       end as shipping,
       case when so.reversed = 1 then 0 else so.tax_amount_minor - coalesce(lo.all_tax, 0) end as shipping_tax,
       coalesce(lo.line_tax, 0)
-        + case when so.reversed = 1 then 0 else so.tax_amount_minor - coalesce(lo.all_tax, 0) end as taxes
+        + case when so.reversed = 1 then 0 else so.tax_amount_minor - coalesce(lo.all_tax, 0) end
+        -- The money left over once goods and delivery are gone was their tax.
+        - case when so.reversed = 1 or coalesce(so.refunded_order_minor, 0) <= 0 then 0
+          else max(0, min(${given} - max(0, coalesce(lo.gross, 0) - coalesce(lo.disc, 0)) - max(0, ${charged}), coalesce(lo.line_tax, 0) + so.tax_amount_minor - coalesce(lo.all_tax, 0))) end as taxes
     from om0 so
     left join lo on lo.order_id = so.id
   )`;
