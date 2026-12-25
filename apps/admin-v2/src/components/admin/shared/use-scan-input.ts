@@ -62,6 +62,7 @@ export function useScanInput(onScan: (code: string) => unknown, enabled = true):
     if (!enabled) return;
     let typed = "";
     let lastKeyAt = 0;
+    let spaceTaken = false;
     let field: { input: HTMLInputElement; value: string } | null = null;
     const swallow = (event: KeyboardEvent) => {
       event.preventDefault();
@@ -83,8 +84,11 @@ export function useScanInput(onScan: (code: string) => unknown, enabled = true):
       lastKeyAt = event.timeStamp;
       if (event.key !== "Enter") {
         typed += event.key;
-        // A space inside a code would press the focused button too.
-        if (event.key === " " && typed.length > 1 && !field) swallow(event);
+        // A space inside a code would press the focused button too (some browsers press it as the key comes up).
+        if (event.key === " ") {
+          spaceTaken = typed.length > 1 && !field;
+          if (spaceTaken) swallow(event);
+        }
         return;
       }
       const code = typed.trim();
@@ -99,8 +103,17 @@ export function useScanInput(onScan: (code: string) => unknown, enabled = true):
       }
       scan(code);
     };
+    const onKeyUp = (event: KeyboardEvent) => {
+      if (event.key !== " " || !spaceTaken) return;
+      spaceTaken = false;
+      swallow(event);
+    };
     window.addEventListener("keydown", onKeyDown, { capture: true });
-    return () => window.removeEventListener("keydown", onKeyDown, { capture: true });
+    window.addEventListener("keyup", onKeyUp, { capture: true });
+    return () => {
+      window.removeEventListener("keydown", onKeyDown, { capture: true });
+      window.removeEventListener("keyup", onKeyUp, { capture: true });
+    };
   }, [enabled, scan]);
 
   useEffect(() => {
