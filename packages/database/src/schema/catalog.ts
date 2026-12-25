@@ -214,8 +214,6 @@ export const productBuyerState = sqliteTable("product_buyer_state", {
 ]);
 
 export const PRODUCT_RECOMMENDATION_REASONS = ["also_bought", "similar", "popular", "new_arrivals"] as const;
-/** Positions 0-23 per product. */
-export const PRODUCT_RECOMMENDATIONS_MAX = 24;
 
 /** Precomputed recommendations per product, refreshed off the request path. */
 export const productRecommendations = sqliteTable("product_recommendations", {

@@ -49,11 +49,6 @@ function graphemes(value: string): string[] {
   return SEGMENTER ? Array.from(SEGMENTER.segment(value), (part) => part.segment) : Array.from(value);
 }
 
-/** User-perceived characters in `value` (code points when `Intl.Segmenter` is missing). */
-export function countGraphemes(value: string): number {
-  return graphemes(value).length;
-}
-
 /** A one-grapheme token that is a word by itself. */
 function isOneGraphemeWord(grapheme: string): boolean {
   if (HAN.test(grapheme) || HANGUL_SYLLABLE.test(grapheme)) return true;

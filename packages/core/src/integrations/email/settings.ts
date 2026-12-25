@@ -13,7 +13,7 @@ import {
   type ReadinessIssue,
 } from "@scalius/shared/readiness";
 import { isAppProviderId, resolveAppProvider } from "../provider-port";
-import { BUILT_IN_EMAIL_PROVIDER_IDS, type EmailRuntimeContext, type EmailRuntimeSettings } from "./provider";
+import { type EmailRuntimeContext, type EmailRuntimeSettings } from "./provider";
 
 const DEFAULT_FROM = "noreply@example.com";
 const LOOPBACK_HOSTS = new Set(["localhost", "127.0.0.1", "[::1]"]);
@@ -117,11 +117,6 @@ export async function getEmailRuntimeSettings(
       resendCredentialError: null,
     };
   }
-}
-
-/** A choice the email settings can save: a built-in sender or an app provider id. */
-export function isEmailProviderChoice(id: string): boolean {
-  return (BUILT_IN_EMAIL_PROVIDER_IDS as readonly string[]).includes(id) || isAppProviderId(id);
 }
 
 /** Why the chosen sender cannot send, or null when it can. An app choice is asked through the context's AppProviders. */

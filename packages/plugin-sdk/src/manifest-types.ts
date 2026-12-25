@@ -34,10 +34,10 @@ type IsLiteral<K> = K extends string ? (string extends K ? false : true) : false
 
 // ── Objects ──────────────────────────────────────────────────────────────
 
-/** A record field's value as `ctx.objects` reads and writes it (money as `PluginMoney`, integer minor units). */
+/** A record field's value as `ctx.objects` reads and writes it: money as `PluginMoney` (integer minor units), a decimal as its text ("27.5"), so none is rounded. */
 export type ObjectFieldValue<Type> =
   Type extends `list.${infer Item}` ? Array<ObjectFieldValue<Item>>
-    : Type extends "integer" | "decimal" ? number
+    : Type extends "integer" ? number
       : Type extends "boolean" ? boolean
         : Type extends "json" ? unknown
           : Type extends "money" ? PluginMoney

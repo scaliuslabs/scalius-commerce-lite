@@ -14,6 +14,7 @@
 // nothing; its single use is claimed in `system_kv` immediately before the
 // dispatch, so a replay is a 409.
 
+import { base64UrlToBytes, bytesToBase64Url } from "@scalius/shared/base64url";
 import { and, eq, gt, isNull, lte, or, sql } from "drizzle-orm";
 import { systemKv } from "@scalius/database/schema";
 import { getDb } from "@scalius/database/client";
@@ -21,6 +22,7 @@ import type { AgentOperationPolicy } from "../../openapi/agent-operation-manifes
 import { AgentDispatchError, type AgentOperationInput } from "../dispatch-error";
 import type { OutsideReach } from "../outside";
 import type { LateRow } from "../late-names";
+import type { OrderPrice } from "../order-price";
 import type { AgentGrantKind, AgentPrincipal } from "../types";
 import { APPROVAL_CLASSES, approvalClassOf as sharedApprovalClassOf, type ApprovalClass } from "@scalius/shared/agent-approval";
 
@@ -191,8 +193,8 @@ export interface ConfirmStep {
   outside?: OutsideReach | null;
   /** The stored values those fields replace (input pointer → value in the input's unit), when read. */
   storedMoney?: Readonly<Record<string, unknown>>;
-  /** A buyer checkout: what its order comes to, priced now at the quote it names (minor units). */
-  orderTotal?: Readonly<{ amountMinor: number; currency: string }>;
+  /** An order: what it comes to, priced now (../order-price.ts). */
+  orderPrice?: Readonly<OrderPrice>;
 }
 
 function canonical(value: unknown): unknown {
@@ -203,12 +205,6 @@ function canonical(value: unknown): unknown {
     );
   }
   return value;
-}
-
-function base64Url(bytes: Uint8Array): string {
-  let binary = "";
-  for (const byte of bytes) binary += String.fromCharCode(byte);
-  return btoa(binary).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/g, "");
 }
 
 async function sha256Hex(value: string): Promise<string> {
@@ -244,18 +240,13 @@ export async function mintConfirmToken(
   binding: string,
 ): Promise<{ confirmToken: string; expiresAt: string }> {
   const expiresAt = Math.floor(Date.now() / 1000) + CONFIRM_TOKEN_TTL_SECONDS;
-  const nonce = base64Url(crypto.getRandomValues(new Uint8Array(16)));
+  const nonce = bytesToBase64Url(crypto.getRandomValues(new Uint8Array(16)));
   const key = await confirmKey(env);
-  const mac = base64Url(new Uint8Array(await crypto.subtle.sign("HMAC", key, macInput(principal.grantId, binding, expiresAt, nonce))));
+  const mac = bytesToBase64Url(new Uint8Array(await crypto.subtle.sign("HMAC", key, macInput(principal.grantId, binding, expiresAt, nonce))));
   return {
     confirmToken: `sct_${expiresAt.toString(36)}_${nonce}_${mac}`,
     expiresAt: new Date(expiresAt * 1000).toISOString(),
   };
-}
-
-function fromBase64Url(value: string): Uint8Array<ArrayBuffer> {
-  const base64 = value.replace(/-/g, "+").replace(/_/g, "/");
-  return Uint8Array.from(atob(base64.padEnd(Math.ceil(base64.length / 4) * 4, "=")), (char) => char.charCodeAt(0));
 }
 
 /**
@@ -283,7 +274,7 @@ export async function consumeConfirmToken(
   const valid = await crypto.subtle.verify(
     "HMAC",
     key,
-    fromBase64Url(match[3]!),
+    base64UrlToBytes(match[3]!),
     macInput(principal.grantId, binding, expiresAt, match[2]!),
   );
   if (!valid) throw invalid();

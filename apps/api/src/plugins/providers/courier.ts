@@ -75,7 +75,7 @@ const clipPlaces = (places: Places, max: number): Places => ({
  * needs (a long item list), and the app receives no more than the port
  * promises.
  */
-function fitShipmentInput<T extends Omit<CourierShipmentInput, "idempotencyKey" | "orderId" | "service">>(input: T, declaration: CourierDeclaration): T {
+function fitShipmentInput(input: CourierShipmentInput, declaration: CourierDeclaration): CourierShipmentInput {
   const { recipient } = input;
   return {
     ...input,
@@ -239,7 +239,6 @@ function appCourier(
 
   if (operations.has("findShipment")) courier.findShipment = (input, { signal }) => invoke("findShipment", input, signal);
   if (operations.has("cancelShipment")) courier.cancelShipment = (input, { signal }) => invoke("cancelShipment", input, signal);
-  if (operations.has("quote")) courier.quote = (input, { signal }) => invoke("quote", fitShipmentInput(input, declaration), signal);
   if (operations.has("rates")) courier.rates = async (input, { signal, locationExternalIds }) => {
     const settings = await readSettings(runtime.env.CREDENTIAL_ENCRYPTION_KEY);
     if (!settings.enabled || settings.credentialErrors.length || settings.missingFields.length) {
@@ -258,7 +257,6 @@ function appCourier(
     return invoke("rates", { ...input, destination: { ...input.destination, placeIds } }, signal);
   };
   if (operations.has("verifyWebhook")) courier.verifyWebhook = (input, { signal }) => invoke("verifyWebhook", input, signal);
-  if (operations.has("reconcileCod")) courier.reconcileCod = (input, { signal }) => invoke("reconcileCod", input, signal);
   if (operations.has("testConnection")) {
     // Every test is kept, whichever screen or agent ran it: the courier's status reads it back.
     courier.testConnection = async (input, { signal, db }) => {

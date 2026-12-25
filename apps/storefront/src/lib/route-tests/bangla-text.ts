@@ -7,7 +7,7 @@
 // truly carry. Test-only: nothing in the storefront imports this.
 
 /** What a buyer reads or hears: the title, the meta description, visible text, and the labels assistive technology reads. */
-function buyerText(root: Document | Element): string[] {
+export function buyerText(root: Document | Element): string[] {
   const document = "documentElement" in root ? root : root.ownerDocument;
   const scope = ("body" in root ? root.body : root).cloneNode(true) as HTMLElement;
   for (const hidden of scope.querySelectorAll("script, style, template, noscript, [hidden]")) hidden.remove();

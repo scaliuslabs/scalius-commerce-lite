@@ -1,12 +1,7 @@
+import { bytesToBase64Url } from "@scalius/shared/base64url";
 import { AppError } from "@scalius/core/errors";
 import type { TaxQuote } from "@scalius/core/modules/tax/browser";
 import type { StorefrontOrderShippingMethodSnapshot } from "../orders/browser";
-
-function encodeBase64Url(bytes: Uint8Array): string {
-  let binary = "";
-  for (const byte of bytes) binary += String.fromCharCode(byte);
-  return btoa(binary).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/g, "");
-}
 
 /**
  * Hash only the authoritative buyer-visible facts that define the reviewed
@@ -61,7 +56,7 @@ export async function buildStorefrontCheckoutQuoteFingerprint(
     "SHA-256",
     new TextEncoder().encode(JSON.stringify(identity)),
   );
-  return `taxq_${encodeBase64Url(new Uint8Array(digest)).slice(0, 22)}`;
+  return `taxq_${bytesToBase64Url(new Uint8Array(digest)).slice(0, 22)}`;
 }
 
 export class StorefrontCheckoutQuoteConflictError extends AppError {

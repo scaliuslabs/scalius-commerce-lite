@@ -11,7 +11,7 @@ import {
   SUPPORTED_CURRENCY_CODES,
   type SupportedCurrencyCode,
 } from "./currency-policy";
-import { currencySymbol, formatAmount, moneyLocale, moneyPrefix } from "./money-format";
+import { currencySymbol, formatAmount, moneyLocale, placeMoneySymbol } from "./money-format";
 import { baseLanguage } from "./locale-format";
 import { DEFAULT_STORE_CURRENCY, DEFAULT_STORE_CURRENCY_SYMBOL } from "./store-defaults";
 
@@ -116,24 +116,25 @@ export function formatPrice(
   const precision = opts?.precision ?? getDecimalPlaces(code);
   const value = Currency(price, { precision }).value;
   const locale = opts?.language && baseLanguage(opts.language) !== "en" ? moneyLocale(code, opts.language) : "en";
-  return `${value < 0 ? "-" : ""}${moneyPrefix(symbol)}${formatAmount(Math.abs(value), locale, precision)}`;
+  return placeMoneySymbol(formatAmount(Math.abs(value), locale, precision), symbol, locale, value < 0);
 }
 
 /**
- * The one buyer-facing money format: the currency symbol right before the
- * amount (a space only after letters, `moneyPrefix`), lakh/crore grouping for BDT
- * (৳2,30,690), no decimals for whole amounts and the currency's full
- * precision otherwise (৳1,822.50). Negative amounts read "-৳150".
+ * The one buyer-facing money format, in the reader's language and country
+ * (`moneyLocale`): "৳2,30,690" in English, "18,99 €" in German, no decimals for
+ * whole amounts and the currency's full precision otherwise (৳1,822.50).
+ * Negative amounts read "-৳150".
  */
 export function formatMoney(
   amount: number | string,
-  /** `language`: the reader's ("bn" writes Bangla digits); English by default. */
-  opts?: { symbol?: string; code?: string; language?: string },
+  /** `language` and `region`: the reader's ("bn" writes Bangla digits); English by default. */
+  opts?: { symbol?: string; code?: string; language?: string; region?: string | null },
 ): string {
   const code = (opts?.code ?? getCurrencyCode()).toUpperCase();
   const value = Currency(amount, { precision: getDecimalPlaces(code) });
-  const grouped = formatAmount(Math.abs(value.value), moneyLocale(code, opts?.language), getDecimalPlaces(code), true);
-  return `${value.value < 0 ? "-" : ""}${moneyPrefix(opts?.symbol ?? currencySymbolFor(code))}${grouped}`;
+  const locale = moneyLocale(code, opts?.language, opts?.region);
+  const grouped = formatAmount(Math.abs(value.value), locale, getDecimalPlaces(code), true);
+  return placeMoneySymbol(grouped, opts?.symbol ?? currencySymbolFor(code), locale, value.value < 0);
 }
 
 /** The page's symbol for its own currency, else the narrow symbol Intl knows. */

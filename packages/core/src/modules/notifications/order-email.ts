@@ -3,7 +3,7 @@ import { countryDisplayName, usesDeliveryHierarchy } from "@scalius/shared/addre
 import { addressRulesFor, formatAddressLines } from "@scalius/shared/address-metadata";
 import { safeBatch, type Database } from "@scalius/database/client";
 import { deliveryShipments, orderPayments, orderReturnLines, orders, orderItems, paymentPlans } from "@scalius/database/schema";
-import { cameBackSql, foldBuyerOrderLines, parcelItemsSql, type ParcelItem, readParcelItems, refundedMinorSql, returnOwedMinorSql } from "../order-kernel";
+import { cameBackSql, foldBuyerOrderLines, parcelItemsSql, type ParcelItem, readParcelItems, refundedMinorSql, returnOwedMinorSql, unitsLeftSql } from "../order-kernel";
 import { orderGiftCardTendersColumn, orderGiftCardTendersFromJson } from "../gift-cards";
 import { orderDiscountLineStatements, resolveOrderDiscountLines } from "../promotions";
 import { formatMoney, normalizeSupportedCurrencyCode } from "@scalius/shared/currency";
@@ -190,7 +190,8 @@ function orderFactStatements(db: Database, orderId: string) {
     lineSubtotalMinor: orderItems.lineSubtotalMinor,
     properties: orderItems.properties,
     fulfillmentType: orderItems.fulfillmentType,
-    fulfilledQuantity: orderItems.fulfilledQuantity,
+    // Null with the line's other columns when the order has none.
+    left: sql<number>`CASE WHEN ${orderItems.id} IS NOT NULL THEN ${unitsLeftSql()} END`.mapWith(Number),
   } }).from(orders)
     .leftJoin(orderItems, eq(orderItems.orderId, orders.id))
     .where(eq(orders.id, orderId))
@@ -213,7 +214,7 @@ function resolveOrderFacts([orderRows, discountRows, appRows]: OrderFactRows) {
     // The order's real lines: its add-on summary rows come from them (`buyerOrderAddOnTotals`), as the receipt's do.
     lines,
     // The buyer's rows: a kit's item split into two lines is one (`foldBuyerOrderLines`).
-    items: foldBuyerOrderLines(lines, { sum: ["lineSubtotalMinor", "fulfilledQuantity"] }),
+    items: foldBuyerOrderLines(lines, { sum: ["lineSubtotalMinor", "left"] }),
     discounts: resolveOrderDiscountLines([discountRows, appRows]),
     giftCards: orderGiftCardTendersFromJson(order.giftCards),
   };
@@ -341,10 +342,10 @@ function partItemsText(items: readonly ParcelItem[], language: MessageLanguage):
  * implying everything arrived. Empty when every download is delivered.
  */
 export function pendingDownloadNames(
-  items: ReadonlyArray<{ productName: string | null; fulfillmentType: string; quantity: number; fulfilledQuantity: number }>,
+  items: ReadonlyArray<{ productName: string | null; fulfillmentType: string; left: number }>,
 ): string {
   return items
-    .filter((item) => item.fulfillmentType === "digital" && item.fulfilledQuantity < item.quantity)
+    .filter((item) => item.fulfillmentType === "digital" && item.left > 0)
     .map((item) => item.productName?.trim())
     .filter((name): name is string => Boolean(name))
     .join(", ");

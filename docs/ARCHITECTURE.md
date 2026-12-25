@@ -415,12 +415,12 @@ Paths are under `packages/core/src/modules/payments/` unless stated.
 2. Add the adapter to `BUILT_IN_GATEWAYS` in `gateways/registry.ts` and its id to `BUILT_IN_PAYMENT_GATEWAY_IDS` in `gateways/identity.ts`. `gateways/gateway-kernel.test.ts` keeps both lists equal.
 3. Declare its credential document in `packages/core/src/modules/settings/documents.ts` and its reader in `gateway-settings.ts`.
 
-A third party builds a payment provider as an app: [plugin-sdk README](../packages/plugin-sdk/README.md), "Build a payment provider".
+A third party builds a payment provider as an app: [Providers](../packages/plugin-sdk/docs/providers.md), "Build a payment provider".
 
 ### Add a courier
 
-Core has no courier of its own. A courier is an app's courier provider ([plugin-sdk README](../packages/plugin-sdk/README.md), "Build a courier"); a regional one belongs in that country's pack (the Bangladesh pack holds Pathao and Steadfast). Anything the courier needs from the platform goes into the courier port (`packages/shared/src/plugins/providers/courier.ts`), never into a core adapter.
+Core has no courier of its own. A courier is an app's courier provider ([Providers](../packages/plugin-sdk/docs/providers.md), "Build a courier"); a regional one belongs in that country's pack (the Bangladesh pack holds Pathao and Steadfast). Anything the courier needs from the platform goes into the courier port (`packages/shared/src/plugins/providers/courier.ts`), never into a core adapter.
 
 ### Add an SMS provider
 
-Core has none: an SMS gateway is an app's `sms` provider ([plugin-sdk README](../packages/plugin-sdk/README.md)), and Settings → Notifications picks one. The notification channels (`email`, `sms`, `whatsapp`, `push`) are fixed in the `notifications` domain.
+Core has none: an SMS gateway is an app's `sms` provider ([Providers](../packages/plugin-sdk/docs/providers.md)), and Settings → Notifications picks one. The notification channels (`email`, `sms`, `whatsapp`, `push`) are fixed in the `notifications` domain.

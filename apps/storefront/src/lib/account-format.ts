@@ -1,7 +1,7 @@
 // Display rules shared by the account pages: one date format, one money format,
 // one place order, one payment line and the buyer's words for open requests.
 
-import { formatStoreDateTime, pageLanguage } from "./store-time-zone";
+import { formatStoreDateTime } from "./store-time-zone";
 import { formatMoney } from "@/lib/currency";
 import { shippingCountryName } from "@/lib/checkout/shipping-country";
 import { getOrderPaymentPresentation } from "@/lib/order-success-state";
@@ -43,7 +43,7 @@ export function formatAccountDate(
 ): string {
   const date = iso ? new Date(iso) : null;
   if (!date || Number.isNaN(date.getTime())) return "";
-  return formatStoreDateTime(date, pageLanguage(), options.time === false ? { dateStyle: "medium" } : { dateStyle: "medium", timeStyle: "short" }, options.timeZone);
+  return formatStoreDateTime(date, options.time === false ? { dateStyle: "medium" } : { dateStyle: "medium", timeStyle: "short" }, options.timeZone);
 }
 
 /** Area, zone, then city: "Mirpur 1, Mirpur, Dhaka". */

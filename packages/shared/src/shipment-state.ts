@@ -180,8 +180,3 @@ export function courierReportOutcome(from: string, to: string): CourierReportOut
   if (!isSettledShipment(to) || (from === "partial_delivered" && to === "delivered")) return "record";
   return "hold";
 }
-
-/** Whether a courier's report of `to` holds a shipment in `from` for staff (`courierReportOutcome` is `hold`). */
-export function courierReportHolds(from: string, to: string): boolean {
-  return courierReportOutcome(from, to) === "hold";
-}

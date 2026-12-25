@@ -25,7 +25,7 @@
 // for a drain that has one; staff reads never show them.
 import { and, asc, desc, eq, gt, gte, inArray, isNull, lt, ne, sql, type SQL } from "drizzle-orm";
 import type { BatchItem } from "drizzle-orm/batch";
-import { buildBatchGuard, isBatchGuardError, safeBatch, withCoarseCacheClock, type Database } from "@scalius/database/client";
+import { buildBatchGuard, holdCacheClock, isBatchGuardError, safeBatch, type Database } from "@scalius/database/client";
 import { isDatabaseError } from "@scalius/database/errors";
 import { APP_JOB_RUN_KIND, bulkRuns, customerOrderStats, customerTagLinks, customers, inventoryLevels, productVariants, products, type BulkRunKind } from "@scalius/database/schema";
 import { filterNull } from "@scalius/core/utils/in-json-array";
@@ -777,6 +777,8 @@ async function runStockChunk(db: Database, row: BulkRunRow, input: BulkSetStockI
         location,
         type: "adjusted",
         quantity: line.delta,
+        // The delta is the count less the on-hand of this read, so it books only on that stock: after a sale the chunk is planned again.
+        expectedStockVersion: line.row.stockVersion,
         notes: `${reason}: ${location.name} counted ${line.row.quantity}`,
       }));
       return {
@@ -842,12 +844,16 @@ async function runChunk(db: Database, row: BulkRunRow): Promise<boolean> {
   }
 }
 
+/** A counted SKU's stock moved between the chunk's plan and its write. */
+const isStockMoved = (error: unknown) => error instanceof AppError && error.code === "stock_version_conflict";
+
 /** A lost race: another writer moved the run, a price or a SKU on since the read. */
 function isRetryable(error: unknown): boolean {
   return error instanceof StockCommandSubjectMovedError ||
     isBatchGuardError(error, RUN_MOVED) ||
     isBatchGuardError(error, PRICE_CAS) ||
     isBatchGuardError(error, PRODUCT_BULK_UPDATE_MOVED) ||
+    isStockMoved(error) ||
     error instanceof ConflictError ||
     error instanceof ServiceUnavailableError;
 }
@@ -867,6 +873,7 @@ function passesByItself(error: unknown): boolean {
     isBatchGuardError(error, RUN_MOVED) ||
     isBatchGuardError(error, PRICE_CAS) ||
     isBatchGuardError(error, PRODUCT_BULK_UPDATE_MOVED) ||
+    isStockMoved(error) ||
     error instanceof ServiceUnavailableError;
 }
 
@@ -895,11 +902,10 @@ export async function advanceBulkRun(db: Database, run: string | BulkRunRow, max
   let races = 0;
   for (let chunk = 0; row && row.status === "running" && chunk < maxChunks && (chunk === 0 || more());) {
     try {
-      // Coarse cache clock (as the projection rebuild): a chunk of 90 items
-      // advances `store` a few times instead of every row's keys, so a
-      // 5,000-item run fits small capacity's daily writes.
+      // A chunk's 90 items advance the keys they share once, so a 5,000-item
+      // run fits small capacity's daily writes.
       const current = row;
-      await withCoarseCacheClock(() => runChunk(db, current));
+      await holdCacheClock(() => runChunk(db, current));
       chunk += 1;
       races = 0;
     } catch (error) {

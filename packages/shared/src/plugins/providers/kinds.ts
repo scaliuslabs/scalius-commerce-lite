@@ -39,10 +39,10 @@ export const PROVIDER_OPERATIONS = {
   },
   courier: {
     required: ["createShipment", "trackShipment"],
-    optional: ["rates", "quote", "cancelShipment", "findShipment", "verifyWebhook", "reconcileCod", "testConnection"],
+    optional: ["rates", "cancelShipment", "findShipment", "verifyWebhook", "testConnection"],
   },
-  sms: { required: ["send"], optional: ["deliveryStatus", "testConnection"] },
-  email: { required: ["send"], optional: ["deliveryStatus", "testConnection"] },
+  sms: { required: ["send"], optional: ["testConnection"] },
+  email: { required: ["send"], optional: ["testConnection"] },
   // What courier networks know about a buyer's phone (the order page's lookup).
   courier_history: { required: ["check"], optional: ["testConnection"] },
   tax: { required: ["calculate"], optional: ["commit", "void", "refund", "testConnection"] },
@@ -52,7 +52,7 @@ export const PROVIDER_OPERATIONS = {
   ai: { required: ["generate"], optional: ["testConnection"] },
   // Chat channels (WhatsApp, Messenger, …): the built-in WhatsApp sender or an app's.
   // Inbound messages and delivery receipts arrive through `verifyWebhook` (the inbox).
-  messaging: { required: ["send"], optional: ["deliveryStatus", "testConnection", "verifyWebhook"] },
+  messaging: { required: ["send"], optional: ["testConnection", "verifyWebhook"] },
   // A push service with its own subscribers; Web Push (VAPID) is built in.
   push: { required: ["send"], optional: ["testConnection"] },
   // Product ids for a buyer's words; built-in full-text search is the fallback.
@@ -96,10 +96,6 @@ export const PROVIDER_PORT_TIERS = {
 } as const satisfies Record<ProviderKind, "stable" | "beta">;
 export type ProviderPortTier = (typeof PROVIDER_PORT_TIERS)[ProviderKind];
 
-export function isStableProviderPort(kind: ProviderKind): boolean {
-  return PROVIDER_PORT_TIERS[kind] === "stable";
-}
-
 export type ProviderOperationName<K extends ProviderKind> =
   | (typeof PROVIDER_OPERATIONS)[K]["required"][number]
   | (typeof PROVIDER_OPERATIONS)[K]["optional"][number];
@@ -109,12 +105,6 @@ export type ProviderOperationName<K extends ProviderKind> =
  * (MARKETS-DESIGN D8). App tax providers are `<plugin id>:<provider id>`.
  */
 export const SYSTEM_TAX_PROVIDER_ID = "system";
-
-export function isProviderOperation(kind: ProviderKind, operation: string): boolean {
-  const operations = PROVIDER_OPERATIONS[kind];
-  return (operations.required as readonly string[]).includes(operation)
-    || (operations.optional as readonly string[]).includes(operation);
-}
 
 // ── Identity ────────────────────────────────────────────────────────────────
 

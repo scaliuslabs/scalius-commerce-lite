@@ -96,8 +96,3 @@ export function presentLineEntry<T extends LineEntryText>(entry: T, words: LineE
   if (!label && displayValue === entry.displayValue) return entry;
   return { ...entry, ...(label ? { label: words[label] } : {}), displayValue };
 }
-
-/** Every entry of a line through `presentLineEntry`. */
-export function presentLineEntries<T extends LineEntryText>(entries: readonly T[], words: LineEntryWords, count?: (value: number) => string): T[] {
-  return entries.map((entry) => presentLineEntry(entry, words, count));
-}

@@ -12,7 +12,7 @@ import {
   type InventoryLocationRef,
   resolveActiveInventoryLocation,
 } from "../../inventory";
-import { noActiveShipmentClaimCondition, ShipmentClaimConflictError } from "../../order-kernel";
+import { noActiveShipmentClaimCondition, ShipmentClaimConflictError, unitsLeftSql } from "../../order-kernel";
 import { inJsonArray } from "../../../utils/in-json-array";
 import { buildOrderEventInsert, orderEventIdForRequest } from "../timeline";
 import { getOrderEditReadiness, orderEditLockMessage } from "./readiness";
@@ -47,7 +47,7 @@ export interface OrderLocationCover {
  * counts only units that leave a shelf (tracked, physical, regular stock).
  */
 export async function getOrderLocationCover(db: Database, orderId: string): Promise<{ needed: number; locations: OrderLocationCover[] }> {
-    const unsent = sql<number>`SUM(${orderItems.quantity} - ${orderItems.fulfilledQuantity})`.mapWith(Number);
+    const unsent = sql<number>`SUM(${unitsLeftSql()})`.mapWith(Number);
     const [order, wanted] = await Promise.all([
         db.select({ id: orders.id }).from(orders).where(and(eq(orders.id, orderId), isNull(orders.deletedAt))).get(),
         db.select({ variantId: orderItems.variantId, units: unsent })
@@ -59,7 +59,7 @@ export async function getOrderLocationCover(db: Database, orderId: string): Prom
                 eq(orderItems.inventoryTracked, true),
                 inArray(orderItems.fulfillmentType, ["ship", "pickup"]),
                 isNotNull(orderItems.variantId),
-                sql`${orderItems.quantity} > ${orderItems.fulfilledQuantity}`,
+                sql`${unitsLeftSql()} > 0`,
             ))
             .groupBy(orderItems.variantId)
             .all(),

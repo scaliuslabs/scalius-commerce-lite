@@ -96,10 +96,12 @@ const groups = kind === "filters"
 <script>
   import { setupCatalogFilters } from "@/lib/catalog-filters";
   import { setupCatalogSorts } from "@/lib/catalog-sort";
+  import { returnListingFocus } from "@/lib/listing-focus";
 
   const setup = () => {
     setupCatalogFilters();
     setupCatalogSorts();
+    returnListingFocus();
   };
   document.addEventListener("DOMContentLoaded", setup);
   document.addEventListener("astro:page-load", setup);

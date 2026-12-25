@@ -192,6 +192,7 @@ export function OrderStatusCard({ order, request }: { order: Order; request?: Or
             orderName={formatOrderNumber(order.orderNumber, order.id)}
             restock={restockedUnits(order)}
             notify={Boolean(order.customerEmail || order.customerPhone)}
+            unpaid={order.status === "incomplete"}
             pending={statusMutation.isPending}
             onConfirm={(reason, notifyCustomer) => statusMutation.mutate({
               orderId: order.id,

@@ -9,7 +9,7 @@
 import type { ComponentProps } from "astro/types";
 import { catalogCopy } from "@/lib/catalog-copy";
 import { currentRequestTheme } from "@/lib/storefront-theme-context";
-import { formatPageNumber } from "@/lib/store-time-zone";
+import { formatCount } from "@/lib/store-time-zone";
 import Icon from "@/components/icons/Icon.astro";
 import CatalogChipLinks from "./CatalogChipLinks.astro";
 import CatalogViewSelect from "./CatalogViewSelect.astro";
@@ -54,7 +54,7 @@ const copy = catalogCopy(language).listing;
         <span>{copy.filter}</span>
         {refinementCount > 0 && (
           <span class="flex h-5 min-w-5 items-center justify-center rounded-full bg-primary px-1 text-xs text-primary-foreground">
-            {formatPageNumber(refinementCount, language)}<span class="sr-only"> {copy.applied}</span>
+            {formatCount(refinementCount)}<span class="sr-only"> {copy.applied}</span>
           </span>
         )}
       </button>

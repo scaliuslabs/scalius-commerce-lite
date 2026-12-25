@@ -161,11 +161,6 @@ export function privateLabelKeys(): Array<{ page: PrivatePageKey; key: string; s
   return PRIVATE_PAGE_KEYS.flatMap((page) => Object.entries(PRIVATE_PAGE_WORDS[page].labels as Readonly<Record<string, PrivateLabelSpec>>).map(([key, spec]) => ({ page, key, spec })));
 }
 
-/** Every variant any label offers (core's copy words each, in every language it translates). */
-export function privateLabelVariants(): string[] {
-  return [...new Set(privateLabelKeys().flatMap((entry) => entry.spec.variants ?? []))].sort();
-}
-
 /** Every icon key of every page. */
 export function privateIconKeys(): string[] {
   return PRIVATE_PAGE_KEYS.flatMap((page) => [...PRIVATE_PAGE_WORDS[page].icons]);

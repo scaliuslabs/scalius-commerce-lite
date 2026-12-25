@@ -65,7 +65,7 @@ export interface ProductSlotComponentProps<Settings = StorefrontResolvedSettings
   /**
    * The published records of the component's declared reads
    * (`storefront.components[].reads`), by type handle: with
-   * `where: { product: { resource: "product" } }`, this product's records.
+   * `where: { product: { key: "product" } }`, this product's records.
    * The host always sets it (empty without reads); a type that is not public is absent.
    */
   objects?: NonNullable<Extract<StorefrontRenderJob, { kind: "section" }>["objects"]>;
