@@ -5,14 +5,14 @@
 // so an isolate that answers one route family never compiles the others. One
 // bundled file is compiled whole at every isolate start.
 //
-//   node scripts/split-api-bundle.mjs [--config <wrangler config>] [--outdir <dir>]
+//   node scripts/split-api-bundle.mjs [--config <wrangler config>] [--outdir <dir>] [--region <cloud region>]
 //
 // Wrangler has no option for splitting, and bundling without Wrangler would
 // have to copy its Node polyfills, aliases and defines. So Wrangler bundles as
 // always, with `splitting` turned on in the esbuild call it makes
 // (split-api-bundle.preload.cjs), into apps/api/dist or --outdir. For a deploy,
 // `wrangler.split.gen.json` beside the config is that config uploading the
-// chunks as they are (`no_bundle`). `pnpm dev` does not use this: it bundles
+// chunks as they are (`no_bundle`), placed in --region. `pnpm dev` does not use this: it bundles
 // wrangler.local.jsonc as one file.
 import { execFileSync } from "node:child_process";
 import { readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -47,11 +47,12 @@ export function splitConfigPath(config = join(apiDir, "wrangler.jsonc")) {
   return join(dirname(resolve(apiDir, config)), "wrangler.split.gen.json");
 }
 
-/** `config` uploading the chunks in `directory` unbundled; what only bundling reads is dropped (it is already in the chunks). */
-export function splitDeployConfig(config, directory) {
+/** `config` uploading the chunks in `directory` unbundled; what only bundling reads is dropped (it is already in the chunks). `region` replaces the config's placement. */
+export function splitDeployConfig(config, directory, region = null) {
   const { alias: _alias, define: _define, minify: _minify, build: _build, ...deployed } = config;
   return {
     ...deployed,
+    ...(region ? { placement: { region } } : {}),
     main: join(directory, "worker.js"),
     base_dir: directory,
     no_bundle: true,
@@ -81,12 +82,13 @@ export function splitApiBundle({ config = join(apiDir, "wrangler.jsonc"), outdir
 }
 
 function main(args) {
-  const option = (name) => (args.includes(name) ? resolve(args[args.indexOf(name) + 1] ?? "") : undefined);
+  const value = (name) => (args.includes(name) ? args[args.indexOf(name) + 1] ?? "" : undefined);
+  const option = (name) => (args.includes(name) ? resolve(value(name)) : undefined);
   const config = option("--config") ?? join(apiDir, "wrangler.jsonc");
   const outdir = option("--outdir") ?? DIST;
   const chunks = splitApiBundle({ config, outdir });
   if (outdir === DIST) {
-    writeFileSync(splitConfigPath(config), `${JSON.stringify(splitDeployConfig(JSON.parse(stripJsonc(readFileSync(config, "utf8"))), DIST), null, 2)}\n`);
+    writeFileSync(splitConfigPath(config), `${JSON.stringify(splitDeployConfig(JSON.parse(stripJsonc(readFileSync(config, "utf8"))), DIST, value("--region")), null, 2)}\n`);
   }
   console.log(`API Worker bundled as ${chunks} chunks.`);
 }

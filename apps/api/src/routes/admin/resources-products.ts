@@ -35,7 +35,7 @@ import { keysetCondition, keysetOrderBy } from "@scalius/core/utils/keyset";
 import type { ListCursorShape } from "@scalius/shared/pagination";
 import { isoTimestampSchema } from "../../schemas/timestamps";
 import { nextCursorSchema } from "../../utils/bounded-page";
-import { epochSeconds, keysetRowsPage, resourcePageQuery, updatedOrder, updatedSeconds } from "../../utils/resource-page";
+import { epochSeconds, keysetRowsPage, resourcePageQuery, resourceRowFields, updatedOrder } from "../../utils/resource-page";
 import { idsCondition, listIdsQuery } from "./resources";
 import { ATTRIBUTE_VALUE_MAX_LENGTH } from "@scalius/shared/catalog-attributes";
 import { readStoreCurrency } from "@scalius/core/modules/markets";
@@ -579,9 +579,10 @@ app.openapi(createRoute({
     cursor: query.cursor,
     limit: query.limit,
     where,
-    rows: (condition, limit) => db.select({ id: products.id }).from(products).where(condition).orderBy(...keysetOrderBy(order)).limit(limit).all(),
+    rows: (condition, limit) => db.select(resourceRowFields(order)).from(products).where(condition).orderBy(...keysetOrderBy(order)).limit(limit).all(),
     load: (rows) => readProductSpecResources(db, rows.map((row) => row.id)),
-    position: (spec) => ({ values: [updatedSeconds(spec.updatedAt)], id: spec.productId }),
+    position: (row) => ({ values: [row.updatedAt], id: row.id }),
+    key: { row: (row) => row.id, item: (spec) => spec.productId },
   });
   return ok(c, { productSpecs: page.items, nextCursor: page.nextCursor });
 });

@@ -1,0 +1,42 @@
+---
+// A YouTube or Vimeo video, by the product page's facade: the cover in a
+// reserved 16:9 box, the player only when the buyer presses play. Without
+// JavaScript the play button is a link to the video.
+import type { StorefrontSectionOf } from "@scalius/shared/storefront-theme";
+import { normalizeVideoEmbedUrl } from "@scalius/shared/video-embed";
+import VideoFacade from "@/components/product/VideoFacade.astro";
+import Container from "@/components/ui/Container.astro";
+import type { HomepageMediaAsset } from "@/lib/api/storefront";
+import { responsiveImageSources } from "@/lib/responsive-image";
+import { storefrontCopy } from "@/lib/storefront-copy";
+import { currentRequestTheme } from "@/lib/storefront-theme-context";
+
+interface Props {
+  section: StorefrontSectionOf<"video">;
+  photo: HomepageMediaAsset | null;
+}
+
+const { section, photo } = Astro.props;
+const { language } = await currentRequestTheme(Astro.locals);
+const title = section.settings.title.trim();
+const src = normalizeVideoEmbedUrl(section.settings.video);
+const label = storefrontCopy(language).home.playVideo(title);
+const headingId = `home-${section.id}-title`;
+---
+
+{src && (
+  <section class="home-section w-full" aria-labelledby={title ? headingId : undefined} aria-label={title ? undefined : label}>
+    <Container>
+      {title && <h2 id={headingId} class="section-heading mb-4 text-foreground [overflow-wrap:anywhere] md:mb-6">{title}</h2>}
+      <div class="relative aspect-video w-full overflow-hidden rounded-xl bg-muted [&_[data-video-poster]]:object-cover">
+        <VideoFacade
+          kind="embed"
+          src={src}
+          title={title || label}
+          label={label}
+          poster={photo && responsiveImageSources(photo.url, { width: 960, sizes: "(max-width: 1279px) calc(100vw - 2rem), 1216px" })}
+        />
+      </div>
+    </Container>
+  </section>
+)}

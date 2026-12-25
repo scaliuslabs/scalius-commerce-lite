@@ -16,10 +16,7 @@ import {
   HEADER_LOGO_WIDTH_STEP,
 } from "@scalius/shared/brand-presentation";
 import {
-  STOREFRONT_CONTAINERS,
   STOREFRONT_NAVIGATION_SOURCES,
-  STOREFRONT_THEME_BUTTON_SHAPES,
-  STOREFRONT_THEME_RADII,
   failedFitConditions,
   storefrontBlockVariants,
   storefrontVariantSpec,
@@ -33,6 +30,8 @@ import { useMessages } from "~/i18n";
 import { onlineStoreMessages } from "~/i18n/online-store";
 import { themeEditorFull } from "~/i18n/theme-editor-panes";
 import type { ThemeApp } from "~/lib/api-query-options/online-store";
+import { STYLE_LABEL_SCOPE, styleTokensSpec } from "../schema-form/registry-forms";
+import { SchemaSettingsForm } from "../schema-form/SchemaSettingsForm";
 import { MediaField, type MediaPreviews, type SectionMediaPreview } from "../schema-form/resource-fields";
 import { BlockSettingsFields, ColorFields, FitNote, useFitReason, variantRenders, type SetTheme, type Theme } from "../theme-fields";
 import { CardStyleSketch, FooterSketch, HeaderSketch, MobileNavigationSketch, NavigationSketch, VisualChoice } from "../ThemeChoices";
@@ -96,28 +95,17 @@ function SettingsGroup({ title, description, action, defaultOpen = false, name, 
   );
 }
 
-/** Page width, corners and buttons: the store's layout tokens. */
-function LayoutFields({ theme, setDraft }: { theme: Theme; setDraft: SetTheme }) {
-  const t = useMessages(themeEditorFull);
-  const set = <Key extends "container" | "radius" | "buttonShape">(key: Key, value: Theme["tokens"][Key]) =>
-    setDraft((current) => ({ ...current, tokens: { ...current.tokens, [key]: value } }));
-  const select = <Key extends "container" | "radius" | "buttonShape">(key: Key, values: readonly Theme["tokens"][Key][]) => (
-    <Field id={`theme-layout-${key}`} label={<>{t(`layout_${key}`)}</>}>
-      <SearchableSelect
-        id={`theme-layout-${key}`}
-        value={theme.tokens[key]}
-        options={values.map((value) => ({ value, label: t(`layout_${key}_${value}` as Parameters<typeof t>[0]) }))}
-        onValueChange={(value) => set(key, value as Theme["tokens"][Key])}
-        triggerClassName="w-full"
-      />
-    </Field>
-  );
+/** The store-wide look beyond colours and type: header colour, spacing, width, corners, buttons, edges and photos. */
+function StyleFields({ theme, media, setDraft }: { theme: Theme; media: MediaPreviews; setDraft: SetTheme }) {
   return (
-    <>
-      {select("container", STOREFRONT_CONTAINERS)}
-      {select("radius", STOREFRONT_THEME_RADII)}
-      {select("buttonShape", STOREFRONT_THEME_BUTTON_SHAPES)}
-    </>
+    <SchemaSettingsForm
+      idPrefix="theme-style"
+      scope={STYLE_LABEL_SCOPE}
+      spec={styleTokensSpec()}
+      value={theme.tokens}
+      onChange={(tokens) => setDraft((current) => ({ ...current, tokens: { ...current.tokens, ...tokens } }))}
+      media={media}
+    />
   );
 }
 
@@ -224,8 +212,8 @@ export function ThemeSettingsPanel({ theme, resolved, media, apps, setDraft, rev
         <ColorFields theme={theme} setDraft={setDraft} />
       </SettingsGroup>
       <TypographyCard theme={theme} setDraft={setDraft} frame={SettingsGroup} />
-      <SettingsGroup title={editor("layoutGroup")}>
-        <LayoutFields theme={theme} setDraft={setDraft} />
+      <SettingsGroup title={editor("styleGroup")}>
+        <StyleFields theme={theme} media={media} setDraft={setDraft} />
       </SettingsGroup>
       <SettingsGroup title={t("logo")} name="logo">
         <BrandFields theme={theme} media={media} setDraft={setDraft} />
