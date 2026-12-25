@@ -970,7 +970,7 @@ export async function commitCourierBooking(
             before,
             handsOver: true,
             endsClaim: shipmentId,
-            announceUnchanged: true,
+            recordUnchanged: true,
             event: {
                 kind: "shipment_created",
                 actorId: input.actorId,
