@@ -4,7 +4,7 @@ import { addressRulesFor, formatAddressLines } from "@scalius/shared/address-met
 import { safeBatch, type Database } from "@scalius/database/client";
 import { deliveryShipments, orders, orderItems } from "@scalius/database/schema";
 import { foldBuyerOrderLines } from "../order-kernel";
-import { listOrderGiftCardTenders } from "../gift-cards";
+import { orderGiftCardTendersColumn, orderGiftCardTendersFromJson } from "../gift-cards";
 import { orderDiscountLineStatements, resolveOrderDiscountLines } from "../promotions";
 import { formatMoney, normalizeSupportedCurrencyCode } from "@scalius/shared/currency";
 import { fromMinor } from "@scalius/shared/money";
@@ -170,6 +170,8 @@ function orderFactStatements(db: Database, orderId: string) {
     attributes: orders.attributes,
     // The words of the apps those answers name (`[]` without answers).
     attributeApps: orderAttributeAppsColumn(),
+    // The gift cards still paying for it, as the receipt lists them.
+    giftCards: orderGiftCardTendersColumn(db),
     // The merchant's checkout copies: a line's own words ("Yes", "Add-on") in the message's language.
     ...messageLineCopyColumns(),
   }, item: {
@@ -187,8 +189,8 @@ function orderFactStatements(db: Database, orderId: string) {
     .leftJoin(orderItems, eq(orderItems.orderId, orders.id))
     .where(eq(orders.id, orderId))
     .orderBy(asc(orderItems.createdAt), asc(orderItems.id));
-  // The discount lines and gift cards the receipt reads.
-  return [rows, ...orderDiscountLineStatements(db, orderId), listOrderGiftCardTenders(db, orderId)] as const;
+  // The discount lines the receipt reads.
+  return [rows, ...orderDiscountLineStatements(db, orderId)] as const;
 }
 
 type OrderFactRows = {
@@ -196,7 +198,7 @@ type OrderFactRows = {
 };
 
 /** The order's facts from `orderFactStatements` results; null when the order is gone. */
-function resolveOrderFacts([orderRows, discountRows, appRows, giftCards]: OrderFactRows) {
+function resolveOrderFacts([orderRows, discountRows, appRows]: OrderFactRows) {
   const order = orderRows[0]?.order;
   if (!order) return null;
   const lines = orderRows.flatMap((row) => row.item ? [row.item] : []);
@@ -207,7 +209,7 @@ function resolveOrderFacts([orderRows, discountRows, appRows, giftCards]: OrderF
     // The buyer's rows: a kit's item split into two lines is one (`foldBuyerOrderLines`).
     items: foldBuyerOrderLines(lines, { sum: ["lineSubtotalMinor", "fulfilledQuantity"] }),
     discounts: resolveOrderDiscountLines([discountRows, appRows]),
-    giftCards,
+    giftCards: orderGiftCardTendersFromJson(order.giftCards),
   };
 }
 

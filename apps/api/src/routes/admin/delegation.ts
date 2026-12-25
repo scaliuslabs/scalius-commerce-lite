@@ -1,7 +1,7 @@
 // Whose authority a staff, role or permission write delegates.
 import type { Context } from "hono";
 import { getUserPermissions, isSuperAdmin } from "@scalius/core/auth/rbac/helpers";
-import { getAllPermissionNames, withoutUnmetPrerequisites } from "@scalius/core/auth/rbac/permissions";
+import { getAllPermissionNames } from "@scalius/core/auth/rbac/permissions";
 import { ForbiddenError } from "../../utils/api-error";
 
 /**
@@ -46,22 +46,5 @@ export async function assertMayChangeStaff(c: Context, userId: string): Promise<
         c.get("adminPermissions"),
         await getUserPermissions(db, userId),
         "You cannot change the access of someone with permissions you do not have",
-    );
-}
-
-/**
- * Taking one permission from someone also takes what needs it ("Edit
- * products" goes with "View products"): the caller holds all of that too.
- */
-export async function assertMayTakePermission(c: Context, userId: string, permission: string): Promise<void> {
-    const delegator = delegatingUser(c);
-    if (delegator.isSuperAdmin) return;
-    const held = await getUserPermissions(c.get("db"), userId);
-    const left = withoutUnmetPrerequisites([...held].filter((name) => name !== permission));
-    assertPermissionSubset(
-        delegator,
-        c.get("adminPermissions"),
-        [...held].filter((name) => !left.has(name)),
-        "You cannot take away permissions you do not have",
     );
 }

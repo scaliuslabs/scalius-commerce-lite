@@ -4681,5 +4681,19 @@
   "change": "sdk.packages/plugin-sdk/src/runtime.d.ts#InterfaceDeclaration:PluginRuntimeBridge: an existing signature changed or gained a required member.",
   "reason": "Pre-release (marketing rules, Dec 25, 2026): `email` and `sms` answer a `status` (`sent`, `later` with the time to call again, `refused` with the reason), so a message that waits cannot be read as one that does not go, and take the words in other languages. `queued` leaves the types; the platform still sends it until 2.0.0, so an app built before keeps working.",
   "type": "break"
+ },
+ {
+  "snapshot": "./abi.protocol.snapshot.json",
+  "from": "c58a0c130a270414",
+  "change": "tables.storeWords.shippingText.en: the value changed from \"Shipping\" to \"Delivery\": a new refusal.",
+  "reason": "Pre-release (one word for delivery, Dec 25, 2026): buyers read \"Delivery\" everywhere now, so that is the store's own word for the amount. An app's row named \"Shipping\" stands again; one named \"Delivery\" is drawn in the store's neutral word.",
+  "type": "break"
+ },
+ {
+  "snapshot": "./abi.protocol.snapshot.json",
+  "from": "c58a0c130a270414",
+  "change": "tables.storeWords.shippingText.bn: the value changed from \"ডেলিভারি চার্জ\" to \"ডেলিভারি\": a new refusal.",
+  "reason": "Pre-release (one word for delivery, Dec 25, 2026): buyers read \"Delivery\" everywhere now, so that is the store's own word for the amount. An app's row named \"Shipping\" stands again; one named \"Delivery\" is drawn in the store's neutral word.",
+  "type": "break"
  }
 ]
