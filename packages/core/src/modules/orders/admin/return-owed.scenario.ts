@@ -58,7 +58,7 @@ function refundLinesOf(lines: readonly Line[], steps: readonly Step[], paidMinor
       const isBack = Math.min(units, owedUnits(line, sentUnits(line, steps.slice(0, n + 1)), was));
       return { id: line.id, units, costMinor: cost(units), fullMinor: cost(units, 0), backMinor: cost(isBack), backFullMinor: cost(isBack, 0), back: isBack, left: 0 };
     });
-    const { priceReduction } = refundOfNamedUnits(named, step.refund, held);
+    const { priceReduction } = refundOfNamedUnits(named, step.refund, held, "USD");
     held -= step.refund;
     // Less than they cost: first for the units that are back, and the others cheaper by their shares of the rest.
     const rest = Math.max(0, step.refund - named.reduce((sum, line) => sum + line.backMinor, 0));
