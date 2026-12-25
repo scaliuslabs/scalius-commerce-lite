@@ -340,9 +340,6 @@ export async function createNativePostgres(options: NativePostgresOptions): Prom
   const admin = new Client({ connectionString: serverUrl, application_name: name });
   const url = new URL(serverUrl);
   url.pathname = `/${name}`;
-  // PostgreSQL compiles a query it guesses is dear to machine code, on every run: on a store of a few
-  // hundred products that took ten times as long as the reads themselves, and changes no answer.
-  url.searchParams.set("options", "-c jit=off");
   const client = new Client({ connectionString: url.toString(), types: { getTypeParser: parseBigint } });
   const { db, pool } = pooledDatabase(url.toString(), options.connection);
   let created = false;
