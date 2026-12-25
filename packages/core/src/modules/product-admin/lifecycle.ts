@@ -14,7 +14,7 @@ import {
 } from "@scalius/database/schema";
 import { and, sql, eq, inArray, isNull } from "drizzle-orm";
 import { AppError, NotFoundError, ConflictError, ValidationError } from "@scalius/core/errors";
-import { buildBatchGuard, isBatchGuardError, safeBatch, type Database } from "@scalius/database/client";
+import { buildBatchGuard, holdCacheClock, isBatchGuardError, safeBatch, type Database } from "@scalius/database/client";
 import {
     buildProductAggregateRevisionGuard,
     isProductAggregateRevisionConflict,
@@ -454,7 +454,7 @@ export async function bulkDeleteProducts(
         ]);
         statements.push(...catalogProjectionRefreshStatements(db, productIds));
         try {
-            const results = await safeBatch(db, statements as never) as unknown[];
+            const results = await holdCacheClock(() => safeBatch(db, statements as never)) as unknown[];
             const revisions = productClaims.map((_, index) =>
                 readProductAggregateRevisionResult(results[index * 2 + 1])
             );
@@ -585,7 +585,7 @@ export async function bulkUpdateProducts(
     ]);
     statements.push(...catalogProjectionRefreshStatements(db, applied.map((claim) => claim.id)));
     try {
-        const results = await safeBatch(db, statements as never) as unknown[];
+        const results = await holdCacheClock(() => safeBatch(db, statements as never)) as unknown[];
         const written = applied.flatMap((claim, index) => {
             const rows = results[index * 2 + 1];
             return Array.isArray(rows) && rows.length > 0

@@ -1,12 +1,13 @@
 // One drift check and repair for the projections triggers keep in step with
 // their sources and the catalogue rebuild does not cover: the analytics
-// facts and sealed days, recommendation order/product pairs, and the inbox
-// counters. Run nightly by maintenance and on demand by the
+// facts and sealed days, recommendation order/product pairs, the inbox
+// counters and the discount codes' uses. Run nightly by maintenance and on demand by the
 // `dashboard.derived_projections.maintain` operation.
 import { sql } from "drizzle-orm";
 import { safeBatch, type Database } from "@scalius/database/client";
 import {
   conversationInboxCountsDriftSql, conversationInboxCountsRebuild,
+  promotionUsageDriftSql, promotionUsageRebuild,
   recommendationPairsDriftSql, recommendationPairsRepairStatements,
 } from "@scalius/database/derived-projections";
 import { sqlText } from "@scalius/database/analytics-rollup";
@@ -20,6 +21,7 @@ export interface DerivedProjectionReport {
   analytics: { drift: number; repaired: boolean };
   recommendations: { drift: number; repaired: boolean };
   inbox: { drift: number; repaired: boolean };
+  discountUses: { drift: number; repaired: boolean };
   /** Rebuild only: the cursor to pass back until `done`. */
   nextAfterOrderId?: string | null;
   done?: boolean;
@@ -38,7 +40,7 @@ async function repairRecommendationPairs(db: Database, orderIds: string): Promis
 
 /**
  * Checks a sample (the newest orders, the last week's sealed days, every
- * inbox counter) and, with `repair`, rewrites what differs. With `rebuild`,
+ * inbox counter and discount code) and, with `repair`, rewrites what differs. With `rebuild`,
  * recomputes the next ORDERS_PER_CALL orders after `afterOrderId` instead of
  * the sample; call again with the returned cursor until `done`.
  */
@@ -64,15 +66,18 @@ export async function maintainDerivedProjections(
   }
   const recommendationDrift = await drift(db, recommendationPairsDriftSql(orderIds));
   if ((repair || options.rebuild) && recommendationDrift > 0) await repairRecommendationPairs(db, orderIds);
-  const inboxDrift = await drift(db, conversationInboxCountsDriftSql);
-  if ((repair || options.rebuild) && inboxDrift > 0) {
-    await safeBatch(db, conversationInboxCountsRebuild.map((text) => statement(db, text)));
-  }
+  const counters = async (driftSql: string, rebuild: readonly string[]) => {
+    const found = await drift(db, driftSql);
+    const repaired = (repair || Boolean(options.rebuild)) && found > 0;
+    if (repaired) await safeBatch(db, rebuild.map((text) => statement(db, text)));
+    return { drift: found, repaired };
+  };
   return {
     sealedDays,
     analytics,
     recommendations: { drift: recommendationDrift, repaired: (repair || Boolean(options.rebuild)) && recommendationDrift > 0 },
-    inbox: { drift: inboxDrift, repaired: (repair || Boolean(options.rebuild)) && inboxDrift > 0 },
+    inbox: await counters(conversationInboxCountsDriftSql, conversationInboxCountsRebuild),
+    discountUses: await counters(promotionUsageDriftSql, promotionUsageRebuild),
     ...cursor,
   };
 }

@@ -21,7 +21,6 @@
 // one `json_each` parameter.
 import {
     attributeValues,
-    cacheClock,
     productAttributeValues,
     productAttributes,
     productBuyerState,
@@ -34,7 +33,7 @@ import {
     products,
     productVariants,
 } from "@scalius/database/schema";
-import { chunkForD1, type Database, safeBatch } from "@scalius/database/client";
+import { chunkForD1, type Database, holdCacheClock, safeBatch } from "@scalius/database/client";
 import { advanceCacheDeps } from "@scalius/database/cache-dep-writes";
 import { facetScopeCountsSelect } from "@scalius/database/derived-projections";
 import type { BatchItem } from "drizzle-orm/batch";
@@ -550,8 +549,7 @@ export async function refreshCatalogAvailabilityBands(
         FROM (SELECT 1) AS band_probe
         LEFT JOIN "product_variants" AS "band_card_sku" ON ${cardSku.id} = "product_buyer_state"."sku_id"
             AND ${cardSku.productId} = "product_buyer_state"."product_id")`;
-    await safeBatch(db, [
-        db.update(cacheClock).set({ coarse: 1 }).where(eq(cacheClock.id, 1)),
+    await holdCacheClock(() => safeBatch(db, [
         db.update(productBuyerState)
             .set({ availabilityBand: band as never })
             .where(and(
@@ -559,8 +557,7 @@ export async function refreshCatalogAvailabilityBands(
                 // The band is never NULL, so `<>` is null-safe here on every provider.
                 sql`"product_buyer_state"."availability_band" <> ${band}`,
             )),
-        db.update(cacheClock).set({ coarse: 0 }).where(eq(cacheClock.id, 1)),
-    ] as never);
+    ] as never), { coarse: true });
     return rows.length < limit
         ? { processed: rows.length, nextAfterProductId: null, done: true }
         : { processed: rows.length, nextAfterProductId: last, done: false };
@@ -650,15 +647,9 @@ export async function rebuildCatalogProjections(
             .all();
         if (rows.length === 0) return { processed, nextAfterProductId: null, done: true };
         const ids = rows.map((row) => row.id);
-        // Coarse: inside this batch every cache dependency trigger advances
-        // `store` once per fire instead of each product's keys (migration
-        // 0100); a rebuild that finds no drift writes no key at all. The flag
-        // is set and cleared in the same transaction, so no other write sees it.
-        await safeBatch(db, [
-            db.update(cacheClock).set({ coarse: 1 }).where(eq(cacheClock.id, 1)),
-            ...catalogProjectionRefreshStatements(db, ids),
-            db.update(cacheClock).set({ coarse: 0 }).where(eq(cacheClock.id, 1)),
-        ] as never);
+        // Coarse: this batch advances `store` once instead of each product's
+        // keys; a rebuild that finds no drift writes no key at all.
+        await holdCacheClock(() => safeBatch(db, catalogProjectionRefreshStatements(db, ids) as never), { coarse: true });
         processed += ids.length;
         after = ids[ids.length - 1]!;
         if (rows.length < pageSize) return { processed, nextAfterProductId: null, done: true };

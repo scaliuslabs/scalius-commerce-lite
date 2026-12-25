@@ -30,7 +30,7 @@ import { DEFAULT_PRODUCT_CONDITION } from "@scalius/shared/product-condition";
 import { createFreeShippingProfileStatement, resolveProductShippingProfile } from "./shipping-profile";
 import { nanoid } from "nanoid";
 import { AppError, NotFoundError, ConflictError, ValidationError } from "@scalius/core/errors";
-import { buildBatchGuard, chunkForD1, isBatchGuardError, safeBatch, isDatabaseError, type Database } from "@scalius/database/client";
+import { buildBatchGuard, chunkForD1, holdCacheClock, isBatchGuardError, safeBatch, isDatabaseError, type Database } from "@scalius/database/client";
 import type { BatchItem } from "drizzle-orm/batch";
 import {
   assertDigitalStockInput,
@@ -1497,7 +1497,7 @@ export async function updateProduct(
 
     let saved: ProductAggregateRevisionResult;
     try {
-        const results = await safeBatch(db, batchOps as never) as unknown[];
+        const results = await holdCacheClock(() => safeBatch(db, batchOps as never)) as unknown[];
         saved = readProductAggregateRevisionResult(results[revisionIndex]);
     } catch (error) {
         rethrowProductRuleViolation(error);

@@ -32,7 +32,6 @@ import * as schema from "../src/schema";
 import { compileSqliteDdlForPostgres } from "./postgres-schema";
 import {
   CACHE_DEP_TABLES,
-  LIMITED_PROMOTION_OF_ROW,
   cacheDepRuleAdvancesTable,
   withOldImageCompanions,
   type CacheDepKeyTemplate,
@@ -219,6 +218,15 @@ export const CACHE_DEP_BASELINE_CHANGED: Readonly<Record<string, readonly string
  * registry's, and the migration named in `CACHE_DEP_LATER_TRIGGERS`
  * reinstalls the trigger.
  */
+/** A redemption row's promotion, when it has a redemption or spend limit: deployed 0100's whole guard on every redemption rule. */
+const LIMITED_PROMOTION_OF_ROW =
+  "SELECT 1 FROM promotions WHERE promotions.id = R.promotion_id AND (promotions.max_redemptions IS NOT NULL OR promotions.max_discount_spend_minor IS NOT NULL)";
+/** Both read the table after the write, the spend in the budget's currency only. */
+const PROMOTION_REDEMPTION_COUNT =
+  "(SELECT count(*) FROM promotion_redemptions AS limit_rows WHERE limit_rows.promotion_id = R.promotion_id)";
+const PROMOTION_REDEMPTION_SPEND =
+  "(SELECT coalesce(sum(limit_rows.discount_amount_minor), 0) FROM promotion_redemptions AS limit_rows WHERE limit_rows.promotion_id = R.promotion_id AND limit_rows.currency_code = promotions.budget_currency_code)";
+
 export const CACHE_DEP_BASELINE_WHERE: Readonly<Record<string, NonNullable<CacheDepRule["where"]>>> = {
   "promotion_redemptions:ins": { exists: LIMITED_PROMOTION_OF_ROW },
   "promotion_redemptions:del": { exists: LIMITED_PROMOTION_OF_ROW },
@@ -384,8 +392,10 @@ export const CACHE_DEP_RETIRED_TABLES: Readonly<Record<string, RetiredCacheDepTa
 export const CACHE_DEP_ORDER_TRIGGERS_DROPPED_IN = "0192_lean_indexes_and_triggers";
 
 export interface DroppedCacheDepRules {
-  /** The registry table it followed, so 0101 and 0139 render byte for byte. */
+  /** The registry table it followed, so the migrations that installed it render byte for byte. */
   readonly after: string;
+  /** Deployed 0100 installed its triggers (not 0101 or a later one). */
+  readonly inBaseline?: boolean;
   /** The migration that drops its triggers (and, on PostgreSQL, their functions). */
   readonly droppedIn: string;
   readonly spec: CacheDepTableSpec;
@@ -393,11 +403,31 @@ export interface DroppedCacheDepRules {
 
 /**
  * Tables that stay in the schema but whose cache triggers a later migration
- * drops, because no request reads the keys they advanced. Deployed 0101 and
- * 0139 installed them, so their renderers keep each frozen spec at its old
- * registry position; `droppedIn` drops the triggers on both chains.
+ * drops, because no request reads the keys they advanced (or shows what they
+ * advanced them for). Deployed migrations installed them, so their renderers
+ * keep each frozen spec at its old registry position; `droppedIn` drops the
+ * triggers on both chains.
  */
 export const CACHE_DEP_DROPPED_RULES: Readonly<Record<string, DroppedCacheDepRules>> = {
+  // A code's uses: no public read shows whether a limited code is used up
+  // (its cart prices are never cached, and automatic discounts have no limit).
+  promotion_redemptions: {
+    after: "promotion_effects",
+    inBaseline: true,
+    droppedIn: "0240_promotion_usage",
+    spec: {
+      kinds: ["promo"],
+      noise: [],
+      rules: withOldImageCompanions([
+        { name: "ins", event: "insert", image: "new", keys: [{ prefix: "promo:", columns: ["promotion_id"] }],
+          where: { exists: `${LIMITED_PROMOTION_OF_ROW} AND ((promotions.max_redemptions IS NOT NULL AND ${PROMOTION_REDEMPTION_COUNT} = promotions.max_redemptions) OR (promotions.max_discount_spend_minor IS NOT NULL AND ${PROMOTION_REDEMPTION_SPEND} >= promotions.max_discount_spend_minor AND ${PROMOTION_REDEMPTION_SPEND} - R.discount_amount_minor < promotions.max_discount_spend_minor))` } },
+        { name: "upd", event: "update", image: "new", changed: "visible", keys: [{ prefix: "promo:", columns: ["promotion_id"] }],
+          where: { exists: LIMITED_PROMOTION_OF_ROW } },
+        { name: "del", event: "delete", image: "old", keys: [{ prefix: "promo:", columns: ["promotion_id"] }],
+          where: { exists: `${LIMITED_PROMOTION_OF_ROW} AND ((promotions.max_redemptions IS NOT NULL AND ${PROMOTION_REDEMPTION_COUNT} + 1 = promotions.max_redemptions) OR (promotions.max_discount_spend_minor IS NOT NULL AND ${PROMOTION_REDEMPTION_SPEND} < promotions.max_discount_spend_minor AND ${PROMOTION_REDEMPTION_SPEND} + R.discount_amount_minor >= promotions.max_discount_spend_minor))` } },
+      ]),
+    },
+  },
   // Private order signals: only the background recommendation refresh ranked
   // them, outside any request's dependency scope.
   orders: {
@@ -434,8 +464,13 @@ const BREAKPOINT = "--> statement-breakpoint";
 
 /** Trigger name prefix of every generated per-table trigger. */
 export const CACHE_DEP_TRIGGER_PREFIX = "cdep_";
-/** The two SQLite triggers that raise the clock (PostgreSQL raises it in the bump function). */
-export const CACHE_DEP_CLOCK_TRIGGERS = ["cache_dep_clock_ins", "cache_dep_clock_upd"] as const;
+/**
+ * The SQLite triggers on `cache_dep` itself: two raise the clock, unless a
+ * batch holds it, and one leaves a key alone that already has the batch's
+ * value (`CACHE_DEP_HELD_CLOCK_SQLITE`). PostgreSQL's bump function gives a
+ * transaction one value.
+ */
+export const CACHE_DEP_CLOCK_TRIGGERS = ["cache_dep_clock_ins", "cache_dep_clock_upd", "cache_dep_same_seq"] as const;
 
 const HEADER = `-- Dependency-validated cache, phase P0 (audit/rewrite-2026-09-23/CACHE-DESIGN.md
 -- §6.2-6.4): a commit-ordered clock (cache_clock) and the clock value of each
@@ -474,6 +509,19 @@ END`,
 WHEN NEW.\`seq\` > COALESCE((SELECT \`seq\` FROM \`cache_clock\` WHERE \`id\` = 1), 0)
 BEGIN
   INSERT INTO \`cache_clock\` (\`id\`, \`seq\`) VALUES (1, NEW.\`seq\`) ON CONFLICT (\`id\`) DO UPDATE SET \`seq\` = excluded.\`seq\`;
+END`,
+];
+
+/** `CLOCK_TRIGGERS_SQLITE` as 0241 replaces them, for a batch that holds the clock (`holdCacheClock`). */
+export const CACHE_DEP_HELD_CLOCK_SQLITE: readonly string[] = [
+  ...CLOCK_TRIGGERS_SQLITE.map((trigger) => trigger.replace(
+    "\nBEGIN\n",
+    "\n  AND COALESCE((SELECT `held` FROM `cache_clock` WHERE `id` = 1), 0) = 0\nBEGIN\n",
+  )),
+  `CREATE TRIGGER \`cache_dep_same_seq\` BEFORE UPDATE OF \`seq\` ON \`cache_dep\`
+WHEN NEW.\`seq\` = OLD.\`seq\`
+BEGIN
+  SELECT RAISE(IGNORE);
 END`,
 ];
 
@@ -954,10 +1002,8 @@ function registryTables(withRetired: boolean, withDropped: boolean): Array<[stri
         if (frozen.after === table) tables.push([retired, frozen.spec]);
       }
     }
-    if (withDropped) {
-      for (const [dropped, frozen] of Object.entries(CACHE_DEP_DROPPED_RULES)) {
-        if (frozen.after === table) tables.push([dropped, frozen.spec]);
-      }
+    for (const [dropped, frozen] of Object.entries(CACHE_DEP_DROPPED_RULES)) {
+      if (frozen.after === table && (withDropped || (withRetired && frozen.inBaseline))) tables.push([dropped, frozen.spec]);
     }
   }
   return tables;
