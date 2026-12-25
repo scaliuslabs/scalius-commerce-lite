@@ -4,7 +4,7 @@
 
 import { existsSync, readFileSync, realpathSync, statSync } from "node:fs";
 import { dirname, join, relative, resolve } from "node:path";
-import { bundlePlugin, componentJobs, installedSdk, isScreenFile, loadPluginContract, packScreens, packStorefront, pluginPackageDir, resolvePluginEntry, sdkBuildStamp, SDK_DIR, sealBundle, smokeSettings } from "./plugin-build.mjs";
+import { bundlePlugin, componentJobs, firstExisting, installedSdk, isScreenFile, loadPluginContract, packScreens, packStorefront, pluginPackageDir, resolvePluginEntry, sdkBuildStamp, SDK_DIR, sealBundle, smokeSettings } from "./plugin-build.mjs";
 import { CHECKOUT, sdkReference } from "./plugin-host.mjs";
 import { packageFindings } from "./plugin-package.mjs";
 import { readZip, shownPath } from "./plugin-registry.mjs";
@@ -169,7 +169,7 @@ export async function validatePlugin(directory, options = {}) {
 
   // Whether the storefront part works on any store, not only the developer's (docs/themes.md).
   if (files) {
-    const notes = await portabilityNotes(contract, manifest, files);
+    const notes = [...await portabilityNotes(contract, manifest, files), ...islandWordNotes(manifest, directory)];
     for (const note of notes) add(note.level, PORTABILITY_LABELS[note.rule], `${note.where}: ${note.message}`);
     if (notes.length === 0 && files.length > 0) add("pass", "Works on any store", "no store-specific links, merchant fields, fixed store name, claims to buyers or third-party artwork");
   }
@@ -245,6 +245,7 @@ const PORTABILITY_LABELS = {
   artwork_size: "Artwork size",
   artwork_mark: "Artwork rights",
   island_props_url: "Island props",
+  island_words: "Island words",
   inert_buy_control: "Buy controls",
   unlisted_module: "Product modules",
 };
@@ -315,6 +316,23 @@ export function islandPropsLinkNotes(contract, manifest, module) {
     }
   }
   return notes;
+}
+
+const SDK_NAMES = /import\s*\{([^}]*)\}\s*from\s*["']@scalius\/plugin-sdk(?:\/storefront)?["']/g;
+
+/** Islands that import `t`: a phone then loads the languages and the currency code for words the server could have written. */
+function islandWordNotes(manifest, directory) {
+  return manifest.storefront.islands.flatMap(({ name }) => {
+    const source = readFileSync(firstExisting(join(directory, "src/islands"), name), "utf8");
+    const imported = [...source.matchAll(SDK_NAMES)].flatMap(([, names]) => names.split(",").map((entry) => entry.trim().split(/\s+as\s+/)[0]));
+    if (!imported.includes("t")) return [];
+    return [{
+      level: "warn",
+      rule: "island_words",
+      where: `island ${name}`,
+      message: "imports t. Words come with the markup from the server: an island changes state, not language. Put a word that appears only after a click into a data- attribute or a hidden element.",
+    }];
+  });
 }
 
 /** A store name and logo no fixture uses, so a skin that draws them shows them and a fixed wordmark does not. */

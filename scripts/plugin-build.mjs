@@ -342,7 +342,7 @@ export function sealBundle(code, assets) {
 
 const STOREFRONT_SOURCE_EXTENSIONS = ["tsx", "ts", "jsx", "js"];
 
-function firstExisting(directory, base) {
+export function firstExisting(directory, base) {
   for (const extension of STOREFRONT_SOURCE_EXTENSIONS) {
     const candidate = join(directory, `${base}.${extension}`);
     if (existsSync(candidate)) return candidate;
