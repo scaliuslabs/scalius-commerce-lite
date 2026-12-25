@@ -41,7 +41,7 @@ type RefundAnswer = "done" | "processing" | "refused" | "lost_done" | "lost_undo
 type VoidAnswer = "done" | "refused" | "pending" | "lost";
 
 /** The provider's own books: what it took, holds and gave back, whatever the store believes. */
-export function createEndsProvider() {
+export function createEndsProvider(life = "one") {
   const captures = new Map<string, { amountMinor: number; returnedMinor: number }>();
   const holds = new Map<string, { amountMinor: number; released: boolean }>();
   const refunds = new Map<string, { id: string; txn: string; amountMinor: number; state: "done" | "processing" | "refused" }>();
@@ -69,7 +69,7 @@ export function createEndsProvider() {
         on.answered();
         if (next.refund === "refused") throw new ProviderError("declined", "Refund refused");
         if (next.refund === "lost_undone") throw new ProviderError("retryable", "timed out", { uncertain: true });
-        refund = { id: `re_${refunds.size + 1}`, txn: input.secondaryRef!.replace(/^txn_/, ""), amountMinor: input.amountMinor, state: "processing" };
+        refund = { id: `re_${life}_${refunds.size + 1}`, txn: input.secondaryRef!.replace(/^txn_/, ""), amountMinor: input.amountMinor, state: "processing" };
         refunds.set(input.idempotencyKey, refund);
         if (next.refund !== "processing") settle(refund, "done");
         if (next.refund === "lost_done") throw new ProviderError("retryable", "timed out", { uncertain: true });
@@ -175,7 +175,7 @@ async function sendReport(world: EndsWorld, provider: EndsProvider, event: Payme
   return outcome;
 }
 
-export async function resendReports(world: EndsWorld, provider: EndsProvider) {
+async function resendReports(world: EndsWorld, provider: EndsProvider) {
   for (const event of [...provider.unanswered.values()]) await sendReport(world, provider, event);
   for (const key of [...provider.turnedBack]) await turnRefundBack(world, provider, key);
 }
@@ -222,10 +222,10 @@ export async function readEndsOrder(db: Database, orderId: string) {
 const FINAL_REFUNDS = ["refunded", "failed", "cancelled"];
 /** What each run of the walk met, so a test can prove it went through the cases it claims. */
 export interface EndsSeen { late: number; aside: number; parked: number; asked: number; heldLate: number; released: number; recordedTwice: number; returned: number; faults: number; faultsAfterAnswer: number }
-export const nothingSeen = (): EndsSeen => ({ late: 0, aside: 0, parked: 0, asked: 0, heldLate: 0, released: 0, recordedTwice: 0, returned: 0, faults: 0, faultsAfterAnswer: 0 });
+const nothingSeen = (): EndsSeen => ({ late: 0, aside: 0, parked: 0, asked: 0, heldLate: 0, released: 0, recordedTwice: 0, returned: 0, faults: 0, faultsAfterAnswer: 0 });
 
 /** Every amount the provider holds of the buyer's is on the order, on its way back, or on a list staff see. */
-export async function assertPaymentEnds(world: EndsWorld, provider: EndsProvider, orderId: string, step: string, seen?: EndsSeen) {
+async function assertPaymentEnds(world: EndsWorld, provider: EndsProvider, orderId: string, step: string, seen?: EndsSeen) {
   const { db } = world;
   const order = await readEndsOrder(db, orderId);
   const rows = await db.select().from(orderPayments).where(eq(orderPayments.orderId, orderId)).all();
@@ -339,7 +339,7 @@ async function describeEnds(db: Database, orderId: string) {
 }
 
 /** One seeded life of one order. Every refusal the store words (an AppError) is a legal answer; anything else fails the walk. */
-export async function walkPaymentEnds(world: EndsWorld, seed: number, steps: number, seen: EndsSeen) {
+async function walkPaymentEnds(world: EndsWorld, seed: number, steps: number, seen: EndsSeen) {
   try {
     await liveOneOrder(world, seed, steps, seen);
   } catch (error) {
@@ -352,9 +352,10 @@ async function liveOneOrder(world: EndsWorld, seed: number, steps: number, seen:
   const { db } = world;
   const random = mulberry32(seed);
   const pick = <T>(values: readonly T[]): T => values[Math.floor(random() * values.length)]!;
-  const provider = createEndsProvider();
-  world.setProviders(provider.providers);
   const id = `walk_${seed}`;
+  // Every id a provider gives is its own: the lives share one database.
+  const provider = createEndsProvider(id);
+  world.setProviders(provider.providers);
   const shape = pick(["online", "online", "cash", "deposit", "deposit"] as const);
   const total = 100_000 + Math.floor(random() * 10) * 5_000;
   const deposit = shape === "deposit" ? 30_000 : undefined;
@@ -383,7 +384,7 @@ async function liveOneOrder(world: EndsWorld, seed: number, steps: number, seen:
     const amountMinor = known?.amountMinor ?? (over.part ? Math.max(1_000, Math.floor(session.amountMinor * random() / 1_000) * 1_000) : session.amountMinor);
     return providerPays(world, provider, {
       orderId: id, ref: session.ref, amountMinor, kind, ...(random() < 0.7 ? { paymentType: session.type } : {}),
-      ...(over.again ? { eventId: `evt_again_${keys += 1}` } : {}),
+      ...(over.again ? { eventId: `evt_again_${seed}_${keys += 1}` } : {}),
     });
   };
   const steady = { refund: ["done", "done", "done", "processing", "refused", "lost_done", "lost_undone"], void: ["done", "done", "refused", "pending", "lost"] } as const;
@@ -486,4 +487,15 @@ async function liveOneOrder(world: EndsWorld, seed: number, steps: number, seen:
     }
   }
   for (const [ref, hold] of provider.holds) if (hold.released) seen.released += ref ? 1 : 0;
+}
+
+/** The walk over many lives: every seed runs, and the first failures are told together. */
+export async function walkManyLives(world: EndsWorld, seeds: number): Promise<EndsSeen> {
+  const seen = nothingSeen();
+  const failed: string[] = [];
+  for (let seed = 1; seed <= seeds && failed.length < 4; seed += 1) {
+    await walkPaymentEnds(world, seed, 30, seen).catch((error: Error) => { failed.push(error.message); });
+  }
+  if (failed.length > 0) throw new Error(failed.join("\n\n"));
+  return seen;
 }

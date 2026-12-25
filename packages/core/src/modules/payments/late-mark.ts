@@ -6,7 +6,7 @@ import { sql, type SQL } from "drizzle-orm";
 import { orderPayments, paymentDisputes, paymentSessionAttempts, PaymentRecordStatus, refundAttempts } from "@scalius/database/schema";
 import { qualifiedColumn } from "../../utils/qualified-column";
 
-export const LATE_PAYMENT_METADATA_KEY = "latePayment";
+const LATE_PAYMENT_METADATA_KEY = "latePayment";
 
 export interface LatePaymentMark {
   /** Why the order could not take it. */
