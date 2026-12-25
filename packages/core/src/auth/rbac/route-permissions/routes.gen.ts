@@ -624,6 +624,7 @@ export const ROUTE_PERMISSIONS: RoutePermissionTable = {
   "/api/v1/admin/settings/policies": { GET: "settings.general.view", PUT: "settings.seo.edit" },
   "/api/v1/admin/settings/providers": { GET: {"anyOf":["settings.delivery_providers.view","settings.fraud_checker.view","settings.general.view","settings.markets.edit","taxes.view"]} },
   "/api/v1/admin/settings/providers/*/test": { POST: {"anyOf":["settings.delivery_providers.edit","settings.fraud_checker.view","settings.general.edit","settings.markets.edit","settings.notifications.edit","taxes.manage"]} },
+  "/api/v1/admin/settings/providers/*/turn-on": { POST: {"anyOf":["settings.general.edit","settings.notifications.edit"]} },
   "/api/v1/admin/settings/sales-channels": { GET: RULE_17 },
   "/api/v1/admin/settings/sales-channels/*": { GET: RULE_17, PATCH: "settings.general.edit" },
   "/api/v1/admin/settings/sales-channels/*/products": { GET: "products.view" },

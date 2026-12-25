@@ -46,7 +46,7 @@ export type BuyerEventName = (typeof BUYER_EVENT_NAMES)[number];
 export const APP_EVENT_NAME = "app_event" as const;
 
 /** What a pixel can subscribe to: a buyer event, or its app's own events. */
-export const PIXEL_EVENT_NAMES = [...BUYER_EVENT_NAMES, APP_EVENT_NAME] as const;
+export const PIXEL_EVENT_NAMES = /* @__PURE__ */ (() => [...BUYER_EVENT_NAMES, APP_EVENT_NAME] as const)();
 export type PixelEventName = (typeof PIXEL_EVENT_NAMES)[number];
 
 /** The consent category a pixel needs (the store's cookie banner): none runs, or hears anything, before it. */

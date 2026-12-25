@@ -33,12 +33,15 @@ export function sanitizeSearchTokens(input: string): string[] {
   return searchQueryTokens(input).map((token) => token.replace(/[\u200c\u200d]/g, "")).filter(Boolean);
 }
 
+/** One word of a MATCH expression, as a beginning. AND, OR and NOT in capitals are FTS5's own; the index holds every word in small letters. */
+const ftsPrefix = (token: string) => `${/^(?:AND|OR|NOT)$/.test(token) ? token.toLowerCase() : token}*`;
+
 /**
  * The FTS5 MATCH expression of the input: each token a prefix, all required
  * (implicit AND). Empty when the input has no token.
  */
 export function sanitizeFtsQuery(input: string): string {
-  const tokens = sanitizeSearchTokens(input).map((token) => `${token}*`);
+  const tokens = sanitizeSearchTokens(input).map(ftsPrefix);
   return tokens.length > 0 ? tokens.join(" ") : "";
 }
 
@@ -49,7 +52,7 @@ export function sanitizeFtsQuery(input: string): string {
  * it is the same expression.
  */
 function rawFormFtsQuery(input: string, current: string): string | null {
-  const tokens = searchQueryTokens(input).map((token) => `${token}*`);
+  const tokens = searchQueryTokens(input).map(ftsPrefix);
   const raw = tokens.length > 0 ? tokens.join(" ") : "";
   return raw && raw !== current ? raw : null;
 }
@@ -164,7 +167,7 @@ export function searchKeys<S extends SearchSource>(db: Database, source: S, quer
     if (!typed) return undefined;
     const words = options.forms ? indexQuery(query, options.forms) ?? [] : [];
     const sanitized = words.some(({ forms }) => forms.length > 0)
-      ? words.map(({ token, forms }) => `(${[token, ...forms].map((form) => `${form}*`).join(" OR ")})`).join(" AND ")
+      ? words.map(({ token, forms }) => `(${[token, ...forms].map(ftsPrefix).join(" OR ")})`).join(" AND ")
       : typed;
     const scoped = (expression: string) => col !== undefined ? `${fts5ColumnNames(source)[col]} : (${expression})` : expression;
     const fts = sql.raw(`${source}_fts`);
