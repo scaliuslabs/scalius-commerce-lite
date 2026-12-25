@@ -936,7 +936,7 @@ const onlineStoreCopy = defineMessages({
     feedFilesNew: "{count}টি লিংক এখনো কেউ যোগ করেনি: Google Merchant Center ও Meta Commerce Manager এ যোগ করুন, তারপর নিচে নিশ্চিত করুন।",
     feedFileRegistered: "আমি ফাইল {number} এর লিংক যোগ করেছি",
     feedFileRegisterFailed: "সেভ হয়নি। আবার চেষ্টা করুন।",
-    feedFilesChecking: "আপনার প্ল্যান অনুযায়ী ফিড ফাইলগুলো সাজানো হচ্ছে। কয়েক মিনিটের মধ্যে এখানে নতুন লিংক আসতে পারে।",
+    feedFilesChecking: "ফিড ফাইলগুলো নতুন করে সাজানো হচ্ছে। কয়েক মিনিটের মধ্যে এখানে নতুন লিংক আসতে পারে।",
     feedFileLabelNew: "{name}, ফাইল {number} (নতুন)",
     feedFileLabel: "{name}, ফাইল {number}",
     feedFileFirst: "আপনার প্রথম প্রোডাক্টগুলো",

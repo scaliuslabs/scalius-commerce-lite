@@ -41,14 +41,19 @@ export function clashRows(
   }));
 }
 
-/** The label the page shows for a field: its control's `<label>`, else the key in words. */
-function fieldLabel(path: string, fields: Record<string, string> | ((path: string) => string | undefined) | undefined): string {
+/** The label the page shows for a field: its control's `<label>`, else null. */
+function controlLabel(path: string, fields: Record<string, string> | ((path: string) => string | undefined) | undefined): string | null {
   const lookup = (key: string) => typeof fields === "function" ? fields(key) : fields?.[key];
   const controlId = lookup(path) ?? lookup(path.split(".")[0]!);
   if (controlId && typeof document !== "undefined" && typeof CSS !== "undefined") {
     const text = document.querySelector(`label[for="${CSS.escape(controlId)}"]`)?.textContent?.trim();
     if (text) return text;
   }
+  return null;
+}
+
+/** A field with no label on the page: its key in words. */
+function keyInWords(path: string): string {
   const last = path.split(".").pop() ?? path;
   const words = last.replace(/([a-z0-9])([A-Z])/g, "$1 $2").replace(/[_-]+/g, " ").toLowerCase();
   return words.charAt(0).toUpperCase() + words.slice(1);
@@ -62,10 +67,28 @@ export async function mergeSettingsDraft<T extends object>(
   base: T,
   theirs: T,
   mine: T,
-  options: { coupled?: MergeOptions["coupled"]; fields?: Record<string, string> | ((path: string) => string | undefined) },
+  options: {
+    coupled?: MergeOptions["coupled"];
+    fields?: Record<string, string> | ((path: string) => string | undefined);
+    describe?: (path: string) => string | undefined;
+    show?: (path: string, value: unknown) => string | undefined;
+  },
 ): Promise<T | null> {
   const result = threeWayMerge(base, theirs, mine, { coupled: options.coupled });
   if (result.clashes.length === 0) return result.merged;
-  const choices = await requestMergeChoice({ rows: clashRows(result.clashes, (path) => fieldLabel(path, options.fields)) });
+  const words = mergeWords();
+  const label = (path: string) => {
+    const owner = options.describe?.(path);
+    // A whole row (`rates.<key>`) is its own name: its key is internal and never shown.
+    const field = controlLabel(path, options.fields) ?? (owner && path.split(".").length <= 2 ? null : keyInWords(path));
+    return [owner, field].filter(Boolean).join(" · ");
+  };
+  const choices = await requestMergeChoice({
+    rows: clashRows(
+      result.clashes,
+      label,
+      (path, value) => options.show?.(path, value) ?? mergeDisplayValue(value, words),
+    ),
+  });
   return choices ? resolveMerge(result, choices) : null;
 }

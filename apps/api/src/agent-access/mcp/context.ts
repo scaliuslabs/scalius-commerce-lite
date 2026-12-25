@@ -9,6 +9,7 @@ import type { AgentPrincipal, AgentResource } from "../types";
 import { dispatchAgentOperation } from "../dispatch";
 import { getAuthorizedOperation } from "./operations";
 import { unwrapRouteBody } from "./shape";
+import { isRecord } from "@scalius/shared/record";
 
 export interface StoreContext {
   name?: string;
@@ -21,10 +22,6 @@ export interface StoreContext {
   markets?: Array<{ name: string; currency?: string; countries?: number; backup?: true }>;
   checkout?: string;
   notSetUp?: string[];
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
 const text = (value: unknown, length = 80) => typeof value === "string" && value.trim() ? value.trim().slice(0, length) : undefined;

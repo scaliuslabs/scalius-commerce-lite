@@ -4,7 +4,7 @@ import { generateToken } from "../utils/jwt";
 import { firebaseDocument } from "@scalius/core/modules/settings";
 import { getCredentialEncryptionKey } from "../utils/encryption-key";
 import { UnauthorizedError } from "../utils/api-error";
-import { errorResponses, jsonResponse, successEnvelope } from "../schemas/responses";
+import { jsonResponse, successEnvelope } from "../schemas/responses";
 
 import { ok } from "../utils/api-response";
 import { timingSafeCompare } from "../utils/timing-safe";
@@ -26,7 +26,7 @@ const getTokenRoute = createRoute({
   path: "/token",
   tags: ["Auth"],
   summary: "Get JWT token for service-to-service communication",
-  responses: { 200: jsonResponse("Token generated", successEnvelope(z.object({ token: z.string() }))), ...errorResponses },
+  responses: { 200: jsonResponse("Token generated", successEnvelope(z.object({ token: z.string() }))) },
 });
 
 app.openapi(getTokenRoute, async (c) => {
@@ -67,7 +67,7 @@ const firebaseConfigRoute = createRoute({
   path: "/firebase-config",
   tags: ["Auth"],
   summary: "Get public Firebase config for client setup",
-  responses: { 200: jsonResponse("Firebase config", successEnvelope(z.object({}).passthrough())), ...errorResponses },
+  responses: { 200: jsonResponse("Firebase config", successEnvelope(z.object({}).passthrough())) },
 });
 
 app.openapi(firebaseConfigRoute, async (c) => {

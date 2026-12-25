@@ -9,11 +9,15 @@
 //      ▲                    │
 //      └── failed ◀─────────┤ (backoff in next_attempt_at)
 //                           └──▶ dead_lettered (8 attempts, or nothing it can send)
+//
+// A row whose channel is blocked goes back to `pending` with no next attempt
+// and waits there (held-notifications.ts).
 
 import type { Database } from "@scalius/database/client";
 import { notificationOutbox, type NotificationOutboxStatus } from "@scalius/database/schema";
-import { asc, eq, getTableColumns, or, sql, type SQL } from "drizzle-orm";
-import { leasedQueue } from "../../utils/leased-queue";
+import { and, asc, eq, getTableColumns, or, sql, type SQL } from "drizzle-orm";
+import { leasedQueue, NEVER_DUE } from "../../utils/leased-queue";
+import { containsText } from "../../utils/text-match";
 import type {
     NotificationAudience,
     NotificationSubjectType,
@@ -52,6 +56,8 @@ export interface NotificationInput {
 export interface NotificationPayload {
     notificationType: OutboxNotificationType;
     data?: NotificationData;
+    /** The blocked channels the row waited for (its `last_error` says them only while it waits). */
+    held?: string[];
 }
 
 type NotificationSendSkipReason =
@@ -78,12 +84,17 @@ export interface ClaimedNotificationOutbox {
     outboxId: string;
     claimId: string;
     attempts: number;
+    dedupeKey: string;
     // Stored subjects may outlive a sender; dispatch dead-letters unsupported ones.
     subjectType: typeof notificationOutbox.$inferSelect.subjectType;
     subjectId: string;
     audience: NotificationAudience;
     notificationType: OutboxNotificationType;
     data: NotificationData;
+    /** Epoch second the row was written. */
+    createdAt: number;
+    /** Set when the row waited for a blocked channel: since when, and which channels. */
+    held: { since: number; channels: string[] } | null;
 }
 
 export type NotificationOutboxRow = typeof notificationOutbox.$inferSelect;
@@ -106,8 +117,9 @@ export const NOTIFICATION_QUEUE = leasedQueue(notificationOutbox, {
     doneAt: "sentAt",
     errorLength: 500,
     capReason: "notification_attempt_limit_reached",
-    clearErrorOnClaim: true,
+    // The claim reads which channels a held row waited for.
     requeues: true,
+    holds: true,
     staffRetry: true,
 });
 
@@ -147,9 +159,9 @@ export function sanitizeNotificationData(data: Record<string, unknown> | undefin
     return kept > 0 ? result : undefined;
 }
 
-export function serializeNotificationPayload(input: Pick<NotificationInput, "notificationType" | "data">): string {
+export function serializeNotificationPayload(input: Pick<NotificationInput, "notificationType" | "data">, held?: string[]): string {
     const data = sanitizeNotificationData(input.data);
-    const payload: NotificationPayload = { notificationType: input.notificationType, ...(data ? { data } : {}) };
+    const payload: NotificationPayload = { notificationType: input.notificationType, ...(data ? { data } : {}), ...(held?.length ? { held } : {}) };
     return JSON.stringify(payload);
 }
 
@@ -163,7 +175,8 @@ export function parseNotificationPayload(payload: string, fallbackType: string):
     const record = parsed && typeof parsed === "object" ? parsed as Record<string, unknown> : {};
     const notificationType = (typeof record.notificationType === "string" ? record.notificationType : fallbackType) as OutboxNotificationType;
     const data = sanitizeNotificationData(record.data as Record<string, unknown> | undefined);
-    return { notificationType, ...(data ? { data } : {}) };
+    const held = Array.isArray(record.held) ? record.held.filter((channel): channel is string => typeof channel === "string") : [];
+    return { notificationType, ...(data ? { data } : {}), ...(held.length > 0 ? { held } : {}) };
 }
 
 /** The row's first due time: now, or the scheduled `notBefore` when later. */
@@ -261,11 +274,12 @@ export async function listDueNotificationOutbox(db: Database, limit: number): Pr
 }
 
 /**
- * Whether `listDueNotificationOutbox` would find a row: one bounded index
- * probe per due state (the scheduled drain runs only when one finds a row).
+ * Whether a row is due, or waits for a blocked channel (the drain asks
+ * whether it may go): one bounded index probe each (the scheduled drain runs
+ * only when one finds a row).
  */
 export function notificationOutboxDueProbes(db: Database) {
-    return NOTIFICATION_QUEUE.dueBranches().map((where) =>
+    return [...NOTIFICATION_QUEUE.dueBranches(), heldNotifications()].map((where) =>
         db.select({ id: notificationOutbox.id }).from(notificationOutbox).where(where).limit(1));
 }
 
@@ -282,6 +296,7 @@ export async function claimNotificationOutboxForProcessing(
     const rows = await NOTIFICATION_QUEUE.claim(db, eq(notificationOutbox.id, outboxId), { alone: true })
         .returning({
             id: notificationOutbox.id,
+            dedupeKey: notificationOutbox.dedupeKey,
             claimId: notificationOutbox.claimId,
             status: notificationOutbox.status,
             attempts: notificationOutbox.attempts,
@@ -290,6 +305,8 @@ export async function claimNotificationOutboxForProcessing(
             audience: notificationOutbox.audience,
             notificationType: notificationOutbox.notificationType,
             payload: notificationOutbox.payload,
+            createdAt: notificationOutbox.createdAt,
+            heldAt: notificationOutbox.heldAt,
         });
 
     const row = rows[0];
@@ -299,6 +316,7 @@ export async function claimNotificationOutboxForProcessing(
         return {
             claimed: true,
             outboxId: row.id,
+            dedupeKey: row.dedupeKey,
             claimId: row.claimId!,
             attempts: row.attempts,
             subjectType: row.subjectType,
@@ -306,6 +324,8 @@ export async function claimNotificationOutboxForProcessing(
             audience: row.audience,
             notificationType: row.notificationType as OutboxNotificationType,
             data: payload.data ?? {},
+            createdAt: Number(row.createdAt),
+            held: row.heldAt === null ? null : { since: Number(row.heldAt), channels: payload.held ?? [] },
         };
     }
 
@@ -334,6 +354,28 @@ export async function markNotificationOutboxProcessingFailed(
 ): Promise<void> {
     await NOTIFICATION_QUEUE.fail(db, eq(notificationOutbox.id, outboxId), NOTIFICATION_QUEUE.heldBy(claimId), attempts, error).statement;
 }
+
+/** A claimed row's channels are blocked: it waits, its attempt given back, until `releaseHeldNotifications`. */
+export async function holdNotificationOutbox(
+    db: Database,
+    claim: Pick<ClaimedNotificationOutbox, "outboxId" | "claimId" | "notificationType" | "data">,
+    channels: readonly string[],
+): Promise<void> {
+    const held = [...new Set(channels)];
+    await NOTIFICATION_QUEUE.release(db, eq(notificationOutbox.id, claim.outboxId), NOTIFICATION_QUEUE.heldBy(claim.claimId), `held: ${held.join(" ")}`, {
+        delaySeconds: null,
+        waiting: true,
+        set: { heldAt: sql`COALESCE(${notificationOutbox.heldAt}, unixepoch())`, payload: serializeNotificationPayload(claim, held) },
+    });
+}
+
+/** The rows that wait for a blocked channel: one range of the due index, empty on a store with no block. */
+export const heldNotifications = () => and(eq(notificationOutbox.status, "pending"), eq(notificationOutbox.nextAttemptAt, NEVER_DUE))!;
+
+export const heldFor = (channel: string) => and(heldNotifications(), containsText(notificationOutbox.lastError, channel))!;
+
+/** Makes held rows due now. */
+export const releaseHeldNotifications = (db: Database, which: SQL) => NOTIFICATION_QUEUE.requeue(db, which, { nextAttemptAt: sql`unixepoch()` });
 
 /** Gives up on a claimed row (nothing it can send): only while `claimId` still holds it. */
 export async function markNotificationOutboxDeadLettered(options: {
@@ -386,7 +428,7 @@ async function recordNotificationOutbox(
             await NOTIFICATION_QUEUE.requeue(db, eq(notificationOutbox.dedupeKey, input.dedupeKey), {
                 notificationType: input.notificationType,
                 source: input.source,
-                payload: serializeNotificationPayload(input),
+                payload: serializeNotificationPayload(input, parseNotificationPayload(existing.payload, existing.notificationType).held),
                 nextAttemptAt: scheduledLaterAt(input) ?? sql`unixepoch()`,
             });
             const refreshed = await selectNotificationOutboxByDedupeKey(db, input.dedupeKey);
@@ -415,7 +457,7 @@ function valuesToRow(values: NotificationOutboxInsert): NotificationOutboxRow {
         claimId: null,
         claimExpiresAt: null,
         lastError: null,
-        queuedAt: null,
+        heldAt: null,
         sentAt: null,
         createdAt: 0,
         updatedAt: 0,

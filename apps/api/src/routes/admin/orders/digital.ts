@@ -8,7 +8,7 @@ import { countOrderDigitalEntitlements } from "@scalius/core/modules/digital";
 import { recordAndSendNotification } from "@scalius/core/modules/notifications";
 import { AppError } from "@scalius/core/errors";
 import { ok } from "../../../utils/api-response";
-import { conflictResponse, errorResponses, jsonBody, jsonResponse, successEnvelope } from "../../../schemas/responses";
+import { jsonBody, jsonResponse, successEnvelope } from "../../../schemas/responses";
 import { notificationSender } from "../../../background/notification-sender";
 import { principalBodyKey } from "../idempotency-key";
 import { PERMISSIONS } from "@scalius/core/auth/rbac/permissions";
@@ -26,11 +26,8 @@ app.openapi(createRoute({
     summary: "Send the buyer their downloads and licence keys again",
     description: "Sends every file and key the order still gives access to, by the store's delivery channels. The same request key sends once.",
     request: { params: z.object({ id: z.string().min(1).max(80) }), body: jsonBody(z.object({ requestKey: z.string().uuid() }).strict()) },
-    responses: {
-        200: jsonResponse("Message queued", successEnvelope(z.object({ outboxId: z.string(), queued: z.boolean() }))),
-        ...errorResponses,
-        409: conflictResponse,
-    },
+    responses: { 200: jsonResponse("Message queued", successEnvelope(z.object({ outboxId: z.string(), queued: z.boolean() }))) },
+    errors: [409],
 }), async (c) => {
     const db = c.get("db");
     const orderId = c.req.valid("param").id;

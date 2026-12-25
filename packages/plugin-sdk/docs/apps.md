@@ -35,7 +35,7 @@ The platform has six primitives: **Objects**, **Custom fields**, **Functions**, 
 | --- | --- | --- |
 | Events | `events` | `events[topic](event, ctx)` |
 | Checkout functions | `functions: [{ point, priority, onError, reads }]` | `functions[point](input, settings)` |
-| Providers (14 ports) | `providers.<port>` | `define<Port>Provider({ … })` |
+| Providers | `providers.<port>` | `define<Port>Provider({ … })` |
 | Admin pages, cards, actions, widgets | `routes.admin`, `admin.*` | `routes.admin[name]` answering with `ui.*` |
 | Admin list columns and filters | `admin.listColumns` | No code: object records or your custom fields |
 | Order timeline lines | `admin.timeline` | `ctx.timeline.add(…)` |
@@ -86,7 +86,7 @@ Every name in the manifest follows one rule, and a refusal names the rule (`Use 
 | --- | --- | --- |
 | `id`, `name`, `version`, `apiVersion`, `description`, `author` | | Identity. `version` is semver. `apiVersion` is `PLUGIN_API_VERSION`. |
 | `scopes` | | Access scopes (see [Access](#access-and-consent)). |
-| `allowedHosts` | 20 | Hosts `ctx.http` may reach: exact, or `*.example.com`. `host:port` names one non-default port. No IP literals, no localhost. Empty means no network. |
+| `allowedHosts` | 20 | Hosts `ctx.http` may reach and an admin page may load an image from: exact, or `*.example.com`. `host:port` names one non-default port. No IP literals, no localhost. Empty means no network. |
 | `events` | 40 | Topics, `<resource>.*` or `*`. |
 | `functions` | one per point | `{ point, priority (0 to 1000, default 100), onError, reads }`. |
 | `checkout.attributes` | 10 | Typed buyer inputs (`text`, `multiline`, `number`, `boolean`, `date`, `choice`, `file`). All of an order's attributes together are at most 8 KiB. A `file` takes `accept?`, `maxBytes?`, `maxFiles?` ([buyer uploads](commerce-hooks.md#buyer-uploads)). |
@@ -132,8 +132,9 @@ The consent screen marks these as **Sensitive**: every contact data scope, `read
 Rules worth knowing:
 
 - Stock belongs to `read_inventory` and `write_inventory`, never to `write_products`.
+- A buyer question an order cannot be placed without (a `required` checkout attribute, a line input with a `decision`) is listed on the consent screen by its label. One an update adds is optional until it is approved.
 - `write_marketing` sends to customers who agreed to marketing. The platform resolves the address and never returns it.
-- `write_payments` records money received against an invoice. `write_payment_methods` charges, captures and voids, and lists and removes saved methods, only for your own purchase options. `write_refunds` gives money back.
+- `write_payments` records money received: against an invoice, as a counter sale's tenders (`orders.create` with `pointOfSale`, beside `write_orders`) or as cash taken at a hand-over (`fulfillments.create` with `cashReceivedMinor`, beside `write_fulfillments`). Without it these are refused with 403 `app_scope_required`. `write_payment_methods` charges, captures and voids, and lists and removes saved methods, only for your own purchase options. `write_refunds` gives money back.
 - `read_conversations` reads the inbox (`conversations.*`): order, store and chat-channel threads and their lines, staff notes included. A chat thread's contact name and address read null without `read_customer_names` / `read_customer_phones`. An app's own webhook endpoint gets `conversation.*` topics (`*` included) only with it; otherwise the subscription is refused with 403 `conversation_scope_required`.
 - `write_conversations` replies in a thread or adds a staff note (`conversations.create_message`, Idempotency-Key required). The line names your app. A reply reaches the buyer by the thread's own way: email for storefront threads, the chat channel for channel threads.
 - `write_payouts` sends money to payees through an installed payout provider (`payouts.create`) and reads the payouts your app sent, never another app's. `payout.*` events reach only the app that sent the payout.
@@ -243,6 +244,18 @@ One module and one handler contract run in both loaders. Harness tests prove the
 | Bindings | None passed to app code | None |
 | CPU limit | Not enforced (a timeout cannot stop synchronous code) | `limits.cpuMs` within the store's ceiling |
 
+### Nothing happens while a file loads
+
+Code outside your handlers runs once, when a file of your app is first loaded, and not inside a request. There Cloudflare refuses `crypto.randomUUID()` and other random values from `crypto`, timers and `fetch`. A file that does one of these at its top level never loads: the app is marked failed and everything it offers, a payment method included, is gone until it is fixed.
+
+```ts fragment
+const id = crypto.randomUUID();            // refused: runs while the file loads
+
+function requestId() { return crypto.randomUUID(); } // fine: runs when a handler calls it
+```
+
+This holds in both loaders, and for the packages your app imports. A deploy loads every built-in app once before it changes anything, and stops with the app, the file and the line.
+
 A store without the sandbox cannot run uploaded apps: their calls fail as `unavailable` (provider calls as `misconfigured`).
 
 Third-party apps call only `stable` app API operations. A bundled first-party app may also call `beta` ones. No app calls `internal` ones.
@@ -285,6 +298,8 @@ The store's capacity sets each app's ceilings. Your manifest's `limits` apply in
 | Platform calls per run | 50 | 1,000 |
 | Stored data (records and key/value) | 50 MiB | 1 GiB |
 | Event, route and cron runs per minute | 600 | 6,000 |
+| `ctx.api.call` calls per minute | 60 | 300 |
+| `ctx.http.fetch` requests per minute | 60 | 300 |
 | Messages per minute | 60 | 300 |
 | Running background jobs | 3 | 10 |
 | Jobs waiting for their time, running ones included | 1,000 | 10,000 |
@@ -295,7 +310,7 @@ The store's capacity sets each app's ceilings. Your manifest's `limits` apply in
 - A run over any other limit fails and the app's log records a breach. A function the merchant approved as blocking (`onError: "block"`) is the exception: its run over a limit, like its throw, refuses that checkout and is logged, but never counts as a breach, so a failing blocking app is never stopped for it; staff get a notice about it at most once an hour per app and function point.
 - Storage is measured once a day. Above the limit, writes that add data fail with `quota_storage`; deletes still work.
 - Checkout functions, provider operations and storefront output are paced by the platform and do not count against runs per minute.
-- `ctx.api.call` allows 60 calls a minute. `ctx.http.fetch` allows 60 requests a minute; a provider operation's calls to its own provider do not count.
+- Past its calls a minute, `ctx.api.call` answers `rate_limited` (429) with `error.details.retryAfterSeconds`; `ctx.http.fetch` and `ctx.messaging` throw `rate_limited`, which has passed after 60 seconds. The refused call did nothing: repeat it with the same `idempotencyKey`. A run cannot wait that long, so let the event be retried, or do the work in a background job and finish it in a later step. A provider operation's calls to its own provider do not count.
 - Every `ctx` call that reaches the platform counts as a platform call: records, key/value, custom fields, messages, jobs, `ctx.api.call` and `ctx.http.fetch`. Work bigger than one run (a bulk action on 250 products, a long import) continues in a background job whose steps each stay inside it.
 - The SDK's test harness keeps these limits (small capacity unless you pass `capacity: "standard"`), so a test fails where the platform would refuse; see the SDK README.
 
@@ -365,7 +380,7 @@ Declare versioned updates of your own data in `manifest.migrations` and one hand
 
 ## Admin UI
 
-Admin pages, cards, actions and widgets are drawn by the dashboard from a declarative UI tree your admin route answers. No app HTML or JavaScript runs in the dashboard.
+Admin pages, cards, actions and widgets are drawn by the dashboard from a declarative UI tree your admin route answers. No app code runs in the dashboard's own page: no HTML, style or JavaScript of yours.
 
 - **Pages** (10) appear under a navigation group (`apps`, `orders`, `products`, `customers`, `marketing`, `content`, `analytics`, `settings`), optionally with 2 to 8 tabs, each its own route.
 - **Cards** (20) and **actions** (20) appear on a resource's detail page: `product`, `variant`, `order`, `customer`, `category`, `collection`, `brand`, `page` or `return`. An action may be `bulk` (up to 250 ids) or `destructive`.
@@ -373,6 +388,7 @@ Admin pages, cards, actions and widgets are drawn by the dashboard from a declar
 - **The dashboard's language.** `adminLocale(request)` is `en` or `bn`; write your words for both, and numbers in your text with `adminNumber(value, locale)` ("1,250", "১,২৫০"), never `Intl` directly. Money and date cells of a `ui.table` are formatted by the dashboard.
 - **List columns** add a column (and optional filter) to the orders, products or customers list from an object record or your custom field.
 - Answer pages, cards and widgets with `ui.page(...)` or `ui.view(...)`, and buttons and forms with `ui.result(...)`. The builder covers layout (`stack`, `columns`, `section`, `card`, `divider`), text (`heading`, `text`, `badge`, `banner`, `richText`; `ui.text([{ text: "Synced. " }, { text: "Open the log", to: ui.to.page("log") }])` draws a link inside a sentence, underlined), data (`keyValue`, `stat`, `table`, `chart`, `progress`, `empty`, `image`, `link`), and forms (`form`, `textField`, `textarea`, `numberField`, `moneyField`, `select`, `multiSelect`, `checkbox`, `dateField`, `colorField`, `resourcePicker`, `fileField`, `button`). `adminContext(request)` reads the request, including the dashboard language.
+- An `image` on an admin page loads only from your approved `allowedHosts` and the store's own media (a product's image address as `products.get` answers it). One from any other host shows its `alt` text: an address your app writes could otherwise carry a buyer's details to a host the merchant never approved.
 - **Links** (`ui.to.resource(resource, id)`) open every resource a card or action attaches to: `product`, `variant` (its product's page), `order`, `customer`, `category`, `collection`, `brand`, `page` and `return` (its order's page). `ui.to.page(id)` opens one of your pages; `ui.to.external(url)` an https site in a new tab.
 
 ### Charts, rich text and tables
@@ -442,6 +458,28 @@ A setting with `public: true` reaches your storefront components as `context.app
 
 A recipient field is a `single_line_text` field of your own object that leads an index or is unique alone, holding the address exactly as sent. Limits: subject 200 characters, HTML 100 KiB, text 50 KiB, SMS 1,000 characters.
 
+`email` and `sms` answer a `status`:
+
+- `sent`: the provider took it (`duplicate: true`: under this key before);
+- `later`: it has not gone and may go from `at` on. Make the same call then: in a job's step, `return { at: answer.at }`;
+- `refused`: it does not go.
+
+`later` and `refused` say why. Treat a reason you do not know by its status.
+
+| `reason` | Means |
+| --- | --- |
+| `no_consent` | The customer is not subscribed on this channel now |
+| `no_contact` | The customer has no address on this channel |
+| `quiet_hours` | Marketing only: it is night where the customer is |
+| `limit` | The customer had the week's marketing messages, from every app together, or your app sent its messages of the minute (marketing only: any other message throws `rate_limited`) |
+| `provider_failed` | The provider certainly did not take it |
+| `unconfirmed` | It may have gone, now or in an earlier send under this key, so it is not repeated |
+
+- The store sets the quiet hours and the weekly limit (Settings, Customer accounts, Marketing) for all apps, so do not build your own. Quiet hours follow the clock of the customer's country, else the store's.
+- A marketing message needs an `idempotencyKey` made from what it is about (`cart_${id}:reminder_1`). It goes at most once under that key: a run that died while sending loses the message, and never doubles it.
+- `translations: { bn: { subject, html, text } }` (SMS: `{ text }`) gives a marketing message's words in other languages. The platform sends the one the customer shops in, the language of its unsubscribe footer.
+- In a test, `createPluginTestHarness(app, { refuseMessage })` answers these refusals.
+
 ## Order timeline and risk
 
 - `ctx.timeline.add({ orderId, kind, message, fields?, idempotencyKey? })` is the one way an app writes on an order timeline. It needs `write_orders` and a kind declared in `admin.timeline`. `message` is plain text, 500 characters; `fields` at most 10.
@@ -464,13 +502,13 @@ An admin action one run cannot finish is a job. Declare it (`jobs: [{ name, titl
 - A step gets `{ id, name, input, state, step, dueAt }` and answers `{ state?, progress?: { done, total }, message?, done?, at? }`. `state` is at most 64 KiB, `input` 16 KiB, `message` 200 characters (never buyer contact data).
 - A step commits with a compare-and-set on the step counter, so a crash repeats at most that step. Derive idempotency keys from `job.id` and `job.step`.
 - A failing step is tried three times, a minute apart, then the job fails with `job_step_failed` or `job_invalid_step`.
-- A step stopped by a limit a minute (it does not catch a `rate_limited` error from `ctx.messaging` or `ctx.http.fetch`) before it sent anything spends no try: it runs again after a minute, then after longer waits, for about an hour. A step that had already sent something spends one, because it would send that again. So send one message a step, or catch the error and answer your place: `{ state, at }` with the next minute.
+- A step stopped by a limit a minute (it does not catch a `rate_limited` error from `ctx.messaging` or `ctx.http.fetch`) before it sent anything spends no try: it runs again after a minute, then after longer waits, for about an hour. A step that had already sent something spends one, because it would send that again. So send one message a step, or catch the error and answer your place: `{ state, at }` with the next minute. A marketing message does not throw it: it answers `later` with the time.
 - A second start with the same `key` answers the first job (`jobs_key_reused` for another input). Too many running jobs is `jobs_limit`.
 - `get`, `list` and `cancel` see only your own jobs. Show progress with `ui.progress(...)`; while a live progress is on screen the dashboard re-reads the page every 3 seconds, for at most 10 minutes.
 
 ### Timed jobs
 
-```ts
+```ts fragment
 // On order.created: remind in a day, if it is still unpaid then.
 await ctx.jobs.start("payment_reminder", {
   input: { orderId },
@@ -484,7 +522,7 @@ await ctx.jobs.cancel({ name: "payment_reminder", key: `payment-reminder:${order
 
 - `at` is an ISO 8601 time with its offset. A past time runs at once. A step may answer `{ at }` too, and the next step runs then: "after a day, then after three" is one job.
 - **The promise.** A step never runs before its time. It normally runs within a minute or two of it, and later after an outage or behind a backlog. It runs at least once: it may run twice, so give a message or a write an idempotency key made from `job.id` and `job.step`.
-- **Check before you act.** Between the start and the step, the order may be paid, changed or cancelled: read it again in the step. `job.dueAt` is the time that was asked for; when the clock is far past it, leave out what no longer makes sense. Quiet hours are your rule too: answer `{ at }` with the next morning.
+- **Check before you act.** Between the start and the step, the order may be paid, changed or cancelled: read it again in the step. `job.dueAt` is the time that was asked for; when the clock is far past it, leave out what no longer makes sense. A marketing message keeps the store's quiet hours by itself: when it answers `later`, answer its `at`. For any other message quiet hours are your rule.
 - `ctx.jobs.cancel` takes an id, or the `{ name, key }` the job was started under and answers `null` when there is none. Events may arrive out of order, so a cancel can come before its start: the check in the step is what keeps the reminder from going out.
 - **Two bounds.** A time is at most 60 days ahead. A `key` lives as long as its job is kept: while it waits or runs, and at least 90 days after it ends, a cancelled one included. In that time a second start under it answers the first job and does not move its time, so to start again use another key. After that the job may be gone and the same key starts a new one: for "once ever", keep a record of your own.
 - While its time has not come and its step has not run, a job is `waiting` (`dueAt` says until when) and does not count as running. An app may have [so many jobs](#limits) waiting and running together; one more is refused with `jobs_limit`, whose message names the limit.
@@ -504,6 +542,16 @@ SQL triggers write event facts in the same transaction as the change, so a commi
 - The catalogue (`EVENT_TOPICS` in `@scalius/plugin-sdk/manifest`; every topic's facts in [the event reference](events.md)) is versioned and grows only by addition. It covers orders, returns, products and publications, variant inventory, purchase orders, transfers, customers and consent, fulfillments, refunds, shipments, payments, abandoned checkouts, discounts and redemptions, reviews, gift cards and their transactions, object events, buyer messages in the inbox (`conversation.message_received`) and payouts (`payout.created`, `payout.updated`, delivered only to the app that sent the payout). Every topic has an emitter: the catalogue names nothing the platform does not send.
 - Fulfilment and refund events list the order lines they cover (see [Line facts and refunds](commerce-hooks.md#5-line-facts-and-refunds)).
 - `order.created` fires when an order is placed, before it is paid (cash on delivery, an invoice, a payment still under way): an app that delivers on it delivers before payment. Deliver a key, a download or anything else sent once paid on `order.paid`.
+
+### An order after it is placed
+
+An order is read as it stands now, never as it was bought. Build for these from the start:
+
+- **It can change, and a paid order can owe again.** Lines, totals and `balanceDueMinor` may change after the order is placed and after `order.paid`. `lines[].quantity` is the units on the line now (units returned or refunded still count; read them with `returns.list` and `refunds.list`). A line kept through a change keeps its `id`, a line taken off is gone, and a line added has a new one.
+- **`order.paid` can come again for one order**, with another `event.id`: an order that owes again is paid again. What may happen once per order or line (send a key, write a warranty, earn points) is keyed by the order's or the line's id, never by `event.id`. A line without its key is one still to deliver.
+- **Only a placed order is an order.** Drafts and quotes are not: `orders.get` and `orders.list` never return one, and no `order.*` event is sent for one (`orders.quote` answers a price and keeps nothing). A checkout still waiting for its online payment is an order at `status: "incomplete"`: the reads return it, and `order.created` is sent when it leaves that stage (never for one cancelled there).
+- **A location belongs to a fulfilment.** The units of one order may leave from several places, in several parcels: read `locationId` and `lines` on each of `fulfillments.list`, or on the `order.fulfilled` event. The order names no location of its own; an in-person sale names its counter in `pointOfSale`.
+- **`paymentTerms.dueAt` is the final date**, when everything still owed is due. Part of it may be due earlier; what is owed is `balanceDueMinor`.
 
 ### Abandoned checkouts
 

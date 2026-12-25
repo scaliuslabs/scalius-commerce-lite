@@ -15,7 +15,7 @@ import { Button } from "~/components/ui/button";
 import { Checkbox } from "~/components/ui/checkbox";
 import { ChoiceField, ReadOnlyValue } from "~/components/ui/field";
 import { Input } from "~/components/ui/input";
-import { SecretInput } from "~/components/admin/shared/SecretInput";
+import { SecretField } from "./SecretField";
 import { usePermissions } from "~/contexts/PermissionContext";
 import { useSettingsForm } from "~/hooks/use-settings-form";
 import { ADMIN_PERMISSIONS } from "~/lib/admin-permissions";
@@ -293,9 +293,7 @@ function GoogleServerFields({ ids }: { ids: TagIds }) {
           <Input id="ga4-measurement-id" value={ga4.measurementId} placeholder="G-1A2B3C4D5E" autoComplete="off" spellCheck={false} maxLength={32} disabled={!canEdit} onChange={(event) => setValue("ga4", { ...ga4, measurementId: event.target.value })} />
         </SettingsField>
       )}
-      <SettingsField id="ga4-api-secret" label={t("apiSecret")} help={ga4.apiSecret && ga4.apiSecret === form.savedValues.ga4.apiSecret ? t("secretSaved") : t("apiSecretHelp")}>
-        <SecretInput id="ga4-api-secret" value={ga4.apiSecret} maxLength={4096} disabled={!canEdit} onChange={(event) => setValue("ga4", { ...ga4, apiSecret: event.target.value })} />
-      </SettingsField>
+      <SecretField id="ga4-api-secret" label={t("apiSecret")} help={t("apiSecretHelp")} value={ga4.apiSecret} saved={form.savedValues.ga4.apiSecret} maxLength={4096} disabled={!canEdit} onChange={(apiSecret) => setValue("ga4", { ...ga4, apiSecret })} />
       <ChoiceField
         id="ga4-debug"
         label={t("ga4Debug")}
@@ -333,9 +331,7 @@ function TikTokServerFields({ ids }: { ids: TagIds }) {
           <Input id="tiktok-pixel-code" value={tiktok.pixelCode} autoComplete="off" spellCheck={false} maxLength={64} disabled={!canEdit} onChange={(event) => setValue("tiktok", { ...tiktok, pixelCode: event.target.value })} />
         </SettingsField>
       )}
-      <SettingsField id="tiktok-access-token" label={t("accessToken")} help={tiktok.accessToken && tiktok.accessToken === form.savedValues.tiktok.accessToken ? t("secretSaved") : t("accessTokenHelp")}>
-        <SecretInput id="tiktok-access-token" value={tiktok.accessToken} maxLength={4096} disabled={!canEdit} onChange={(event) => setValue("tiktok", { ...tiktok, accessToken: event.target.value })} />
-      </SettingsField>
+      <SecretField id="tiktok-access-token" label={t("accessToken")} help={t("accessTokenHelp")} value={tiktok.accessToken} saved={form.savedValues.tiktok.accessToken} maxLength={4096} disabled={!canEdit} onChange={(accessToken) => setValue("tiktok", { ...tiktok, accessToken })} />
       <SettingsField id="tiktok-test-event-code" label={t("testEventCode")} optional help={t("testEventCodeHelp")}>
         <Input id="tiktok-test-event-code" value={tiktok.testEventCode} autoComplete="off" spellCheck={false} maxLength={64} disabled={!canEdit} onChange={(event) => setValue("tiktok", { ...tiktok, testEventCode: event.target.value })} />
       </SettingsField>

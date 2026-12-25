@@ -8,7 +8,7 @@ import { getConversationTopicsDocument, saveConversationTopics } from "@scalius/
 import { CONVERSATION_TOPIC_LIMITS } from "@scalius/shared/conversation";
 import { adminRouter } from "../admin-router";
 import { ok } from "../../../utils/api-response";
-import { conflictResponse, errorResponses, jsonBody, jsonResponse, successEnvelope } from "../../../schemas/responses";
+import { jsonBody, jsonResponse, successEnvelope } from "../../../schemas/responses";
 import { PERMISSIONS } from "@scalius/core/auth/rbac/permissions";
 
 const app = adminRouter();
@@ -34,7 +34,7 @@ app.openapi(createRoute({
   when: "Use when asked which topics buyers can choose when they write to the store.",
   tags: ["Admin - Settings"],
   summary: "Get the topics buyers choose from when they write to the store",
-  responses: { 200: jsonResponse("The topics and their revision", successEnvelope(payloadSchema)), ...errorResponses },
+  responses: { 200: jsonResponse("The topics and their revision", successEnvelope(payloadSchema)) },
 }), async (c) => {
   const { topics, revision } = await getConversationTopicsDocument(c.get("db"));
   return ok(c, { messageTopics: topics, revision });
@@ -56,7 +56,8 @@ app.openapi(createRoute({
       expectedRevision: z.number().int().nonnegative(),
     }).strict()),
   },
-  responses: { 200: jsonResponse("The saved topics", successEnvelope(payloadSchema)), ...errorResponses, 409: conflictResponse },
+  responses: { 200: jsonResponse("The saved topics", successEnvelope(payloadSchema)) },
+  errors: [409],
 }), async (c) => {
   const { messageTopics, expectedRevision } = c.req.valid("json");
   const saved = await saveConversationTopics(c.get("db"), messageTopics, { expectedRevision });

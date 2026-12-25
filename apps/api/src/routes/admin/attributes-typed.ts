@@ -37,8 +37,6 @@ import type { Database } from "@scalius/database/client";
 
 import { created, noContent, ok } from "../../utils/api-response";
 import {
-  conflictResponse,
-  errorResponses,
   jsonBody,
   jsonResponse,
   noContentResponse,
@@ -81,7 +79,7 @@ app.openapi(createRoute({
     tags: [TAG],
     summary: "List attribute groups",
     description: "Live spec-table groups in display order, each with its live attribute count.",
-    responses: { 200: jsonResponse("Attribute groups", successEnvelope(groupListSchema)), ...errorResponses },
+    responses: { 200: jsonResponse("Attribute groups", successEnvelope(groupListSchema)) },
 }), async (c) => ok(c, await listAttributeGroups(c.get("db"))));
 
 app.openapi(createRoute({
@@ -93,11 +91,8 @@ app.openapi(createRoute({
     tags: [TAG],
     summary: "Create an attribute group",
     request: { body: jsonBody(createAttributeGroupSchema) },
-    responses: {
-        201: jsonResponse("Group created", successEnvelope(z.object({ group: groupWithCountSchema }))),
-        ...errorResponses,
-        409: conflictResponse,
-    },
+    responses: { 201: jsonResponse("Group created", successEnvelope(z.object({ group: groupWithCountSchema }))) },
+    errors: [409],
 }), async (c) => {
     const result = await createAttributeGroup(c.get("db"), c.req.valid("json"));
 
@@ -113,7 +108,7 @@ app.openapi(createRoute({
     tags: [TAG],
     summary: "Reorder attribute groups",
     request: { body: jsonBody(reorderAttributeGroupsSchema) },
-    responses: { 200: jsonResponse("Groups reordered", successEnvelope(groupListSchema)), ...errorResponses },
+    responses: { 200: jsonResponse("Groups reordered", successEnvelope(groupListSchema)) },
 }), async (c) => {
     const result = await reorderAttributeGroups(c.get("db"), c.req.valid("json").items);
 
@@ -129,7 +124,8 @@ app.openapi(createRoute({
     tags: [TAG],
     summary: "Rename or reorder an attribute group",
     request: { params: z.object({ groupId: idParam }), body: jsonBody(updateAttributeGroupSchema) },
-    responses: { 200: jsonResponse("Group updated", successEnvelope(z.object({ group: groupSchema }))), ...errorResponses, 409: conflictResponse },
+    responses: { 200: jsonResponse("Group updated", successEnvelope(z.object({ group: groupSchema }))) },
+    errors: [409],
 }), async (c) => {
     const { groupId } = c.req.valid("param");
     const result = await updateAttributeGroup(c.get("db"), groupId, c.req.valid("json"));
@@ -148,7 +144,7 @@ app.openapi(createRoute({
     summary: "Trash an attribute group",
     description: "Soft-deletes the group; its attributes become ungrouped in the same batch.",
     request: { params: z.object({ groupId: idParam }) },
-    responses: { 204: noContentResponse, ...errorResponses },
+    responses: { 204: noContentResponse },
 }), async (c) => {
     const { groupId } = c.req.valid("param");
     await trashAttributeGroup(c.get("db"), groupId);
@@ -191,7 +187,7 @@ app.openapi(createRoute({
         + "(3 - depth) * 100000 + sortOrder; ties by name). `inheritedFromCategoryId` names the ancestor "
         + "a row comes from, null for the category's own rows.",
     request: { params: z.object({ categoryId: idParam }) },
-    responses: { 200: jsonResponse("Effective attribute set", successEnvelope(categorySetSchema)), ...errorResponses },
+    responses: { 200: jsonResponse("Effective attribute set", successEnvelope(categorySetSchema)) },
 }), async (c) => {
     const { categoryId } = c.req.valid("param");
     return ok(c, await getCategoryAttributeSet(c.get("db"), categoryId));
@@ -207,7 +203,8 @@ app.openapi(createRoute({
     summary: "Replace a category's own attribute set",
     description: "At most 90 live attributes; inherited rows are edited on their ancestor. Returns the effective set.",
     request: { params: z.object({ categoryId: idParam }), body: jsonBody(replaceCategoryAttributeSetSchema) },
-    responses: { 200: jsonResponse("Attribute set replaced", successEnvelope(categorySetSchema)), ...errorResponses, 409: conflictResponse },
+    responses: { 200: jsonResponse("Attribute set replaced", successEnvelope(categorySetSchema)) },
+    errors: [409],
 }), async (c) => {
     const { categoryId } = c.req.valid("param");
     const result = await replaceCategoryAttributeSet(c.get("db"), categoryId, c.req.valid("json").attributes);
@@ -258,7 +255,6 @@ app.openapi(createRoute({
             limit: z.number().int(),
             totalPages: z.number().int(),
         }))),
-        ...errorResponses,
     },
 }), async (c) => {
     const { id } = c.req.valid("param");
@@ -274,7 +270,8 @@ app.openapi(createRoute({
     tags: [TAG],
     summary: "Add a value to an attribute's vocabulary",
     request: { params: z.object({ id: idParam }), body: jsonBody(createAttributeValueRowSchema) },
-    responses: { 201: jsonResponse("Value created", successEnvelope(z.object({ value: valueRowSchema }))), ...errorResponses, 409: conflictResponse },
+    responses: { 201: jsonResponse("Value created", successEnvelope(z.object({ value: valueRowSchema }))) },
+    errors: [409],
 }), async (c) => {
     const { id } = c.req.valid("param");
     const result = await createAttributeValueRow(c.get("db"), id, c.req.valid("json"));
@@ -297,7 +294,6 @@ app.openapi(createRoute({
             updated: z.number().int().nonnegative(),
             productsRefreshed: z.number().int().nonnegative(),
         }))),
-        ...errorResponses,
     },
 }), async (c) => {
     const db = c.get("db");
@@ -324,9 +320,8 @@ app.openapi(createRoute({
             value: valueRowSchema,
             productsUpdated: z.number().int().nonnegative(),
         }))),
-        ...errorResponses,
-        409: conflictResponse,
     },
+    errors: [409],
 }), async (c) => {
     const db = c.get("db");
     const { id, valueId } = c.req.valid("param");
@@ -353,9 +348,8 @@ app.openapi(createRoute({
             deleted: z.literal(true),
             productsMerged: z.number().int().nonnegative(),
         }))),
-        ...errorResponses,
-        409: conflictResponse,
     },
+    errors: [409],
 }), async (c) => {
     const db = c.get("db");
     const { id, valueId } = c.req.valid("param");
@@ -400,7 +394,6 @@ app.openapi(createRoute({
             skippedSamples: z.array(z.string().max(2000)).max(10),
             changed: z.boolean(),
         }))),
-        ...errorResponses,
     },
 }), async (c) => {
     const db = c.get("db");

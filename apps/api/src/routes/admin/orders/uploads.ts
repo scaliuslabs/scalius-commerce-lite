@@ -10,7 +10,7 @@ import { trimTrailingCharacter } from "@scalius/shared/text-scan";
 import { adminRouter } from "../admin-router";
 import { requestAppId } from "../request-actor";
 import { ok } from "../../../utils/api-response";
-import { errorResponses, jsonResponse, successEnvelope } from "../../../schemas/responses";
+import { jsonResponse, successEnvelope } from "../../../schemas/responses";
 import { appOwnedField } from "../../../schemas/protected";
 import { isoTimestampSchema } from "../../../schemas/timestamps";
 import { PERMISSIONS } from "@scalius/core/auth/rbac/permissions";
@@ -53,9 +53,8 @@ const listRoute = createRoute({
             uploads: appOwnedField("items", z.array(orderUploadSchema)),
             nextCursor: z.string().nullable(),
         }))),
-        400: errorResponses[400],
-        404: errorResponses[404],
     },
+    onlyErrors: [400, 404],
 });
 
 app.openapi(listRoute, async (c) => {

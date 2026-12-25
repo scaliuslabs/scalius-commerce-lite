@@ -119,7 +119,18 @@ type InventoryOperationBase = {
 
 export type InventoryOperationInput =
   | (InventoryOperationBase & { mode: "relative"; delta: number })
-  | (InventoryOperationBase & { mode: "stocktake"; newStock: number });
+  | (InventoryOperationBase & {
+    mode: "stocktake";
+    newStock: number;
+    /**
+     * The on-hand at the counted location the count was made against (what
+     * the person saw): a location whose on-hand moved since refuses the count
+     * (409, reason `stock_count_changed`) instead of being overwritten. Exact:
+     * the write's own stockVersion CAS covers the on-hand compared. A
+     * reservation never moves it. Omit to count whatever is there.
+     */
+    expectedOnHand?: number;
+  });
 
 type InventoryVariantState = {
   id: string;
@@ -211,6 +222,12 @@ export async function executeInventoryOperation(
       : variant.stock;
     // A stocktake counts the location; a relative change applies there.
     const counted = locationPreviousStock ?? previousStock;
+    if (input.mode === "stocktake" && input.expectedOnHand !== undefined && counted !== input.expectedOnHand) {
+      throw new ConflictError(`The stock here changed from ${input.expectedOnHand} to ${counted} since it was counted. Count it again, then save.`, {
+        reason: "stock_count_changed",
+        onHand: counted,
+      });
+    }
     const countedAfter = normalized.mode === "relative"
       ? counted + normalized.delta
       : normalized.newStock;

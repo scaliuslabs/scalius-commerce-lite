@@ -7,6 +7,7 @@ import type { AgentOperationManifestEntry } from "../../openapi/agent-operation-
 import { AgentDispatchError, type AgentInputPrimitive, type AgentOperationInput } from "../dispatch";
 import { AGENT_MAX_RESULT_BYTES, utf8ByteLength } from "../limits";
 import { AGENT_STEP_POINTER_PATTERN } from "./references";
+import { isRecord } from "@scalius/shared/record";
 
 export const AGENT_READ_BUDGET_BYTES = 8 * 1024;
 export const AGENT_MAX_SELECT_POINTERS = 24;
@@ -25,10 +26,6 @@ export interface ShapedMeta {
   selectMissed?: Array<{ pointer: string; tryInstead?: string[] }>;
   /** The payload's top-level keys, when a select pointer missed. */
   rootKeys?: string[];
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
 export const jsonBytes = (value: unknown) => utf8ByteLength(JSON.stringify(value) ?? "null");

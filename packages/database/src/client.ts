@@ -9,12 +9,7 @@ import {
   type DatabaseEnvironment,
   type DatabaseProvider,
 } from "./provider";
-import { createTursoDatabase } from "./turso-adapter";
-import {
-  connectNeonPostgres,
-  connectNativePostgres,
-  createPostgresDatabase,
-} from "./postgres-adapter";
+import { remoteDatabase, type RemoteDatabaseCallbacks } from "./remote-raw-rows";
 import type { Database } from "./types";
 
 export type { Database } from "./types";
@@ -28,13 +23,19 @@ export {
   parseTursoDatabaseUrl,
   resolveDatabaseConfiguration,
 } from "./provider";
-export { createTursoDatabase } from "./turso-adapter";
-export {
-  connectNeonPostgres,
-  connectNativePostgres,
-  createPostgresDatabase,
-} from "./postgres-adapter";
-export { connectPostgres } from "./postgres-adapter";
+
+/**
+ * A Turso or PostgreSQL client whose driver loads with its first query, so an
+ * isolate compiles only the driver of the database its store uses.
+ */
+function whenFirstQueried(provider: "turso" | "postgres", load: () => Promise<RemoteDatabaseCallbacks>): Database {
+  let driver: Promise<RemoteDatabaseCallbacks> | undefined;
+  const loaded = () => (driver ??= load());
+  return remoteDatabase(provider, {
+    executeOne: async (...call) => (await loaded()).executeOne(...call),
+    executeBatch: async (...call) => (await loaded()).executeBatch(...call),
+  });
+}
 
 /**
  * Compose a database client for the current request or Worker event.
@@ -46,19 +47,15 @@ export function getDb(env?: DatabaseEnvironment): Database {
   const config = resolveDatabaseConfiguration(env);
 
   if (config.provider === "turso") {
-    return createTursoDatabase({
-      url: config.url,
-      authToken: config.authToken,
-    }, {
-      writeBatchMode: config.writeBatchMode,
-    });
+    const { url, authToken, writeBatchMode } = config;
+    return whenFirstQueried("turso", async () => (await import("./turso-adapter")).tursoCallbacks({ url, authToken }, { writeBatchMode }));
   }
 
   if (config.provider === "postgres") {
-    return createPostgresDatabase(config.connectionString, {
-      connect: config.transport === "neon-http"
-        ? connectNeonPostgres
-        : connectNativePostgres,
+    const { connectionString, transport } = config;
+    return whenFirstQueried("postgres", async () => {
+      const { connectNativePostgres, connectNeonPostgres, postgresCallbacks } = await import("./postgres-adapter");
+      return postgresCallbacks(connectionString, { connect: transport === "neon-http" ? connectNeonPostgres : connectNativePostgres });
     });
   }
 
