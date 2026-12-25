@@ -421,7 +421,7 @@ export async function assertRefundedUnitsWalk(db: Database, open: (sql: string) 
       };
       // Orders get as far as the buyer's return.
       const likely = now.status === "shipped" ? "deliver" : now.status === "delivered" ? "sendBack" : "sendSome";
-      const names = [...Object.keys(moves), likely, likely, likely];
+      const names = [...Object.keys(moves), likely, likely, likely, ...(now.status === "shipped" ? ["comeBack", "arriveBack", "arriveBack"] : [])];
       const name = names[random(names.length)]!;
       let detail: unknown;
       try {
@@ -451,8 +451,8 @@ export async function assertRefundedUnitsWalk(db: Database, open: (sql: string) 
         const rows = Object.values(after.lines);
         const badge = rows.every((line) => line.left === 0) ? (rows.some((line) => line.sent > 0) ? "complete" : "refunded") : rows.every((line) => line.sent === 0) ? "pending" : "partial";
         expect(after.badge, `badge, ${at}`).toBe(badge);
-        // Nothing left and something sent: the order has gone on.
-        if (rows.every((line) => line.left === 0) && rows.some((line) => line.sent > 0)) expect(after.status, `status, ${at}`).not.toBe("confirmed");
+        // Nothing left and something sent: the order has gone on (not yet when one of its parcels arrived back: it goes back to confirmed first).
+        if (name !== "arriveBack" && !log.some((each) => each.startsWith("arriveBack shp_")) && rows.every((line) => line.left === 0) && rows.some((line) => line.sent > 0)) expect(after.status, `status, ${at}`).not.toBe("confirmed");
       }
     }
     // The next order starts from the shelf this one leaves, holding nothing.
