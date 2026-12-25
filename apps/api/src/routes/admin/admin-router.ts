@@ -24,21 +24,21 @@ export function jsonBodySchema(route: Pick<RouteConfig, "request">): unknown {
 
 /**
  * How far a route refuses unknown keys: the sealed stable app operations only
- * at the top level (their nested objects stay as sealed), every other route
- * at every depth.
+ * at the top level (their nested objects stay as sealed for apps), every other
+ * route, and every route for an agent, at every depth.
  */
 export function unknownFieldScope(route: Pick<RouteConfig, "operationId">): UnknownFieldScope {
   return route.operationId && STABLE_OPERATION_IDS.has(route.operationId) ? "top-level" : "deep";
 }
 
 /** The route with the unknown-key guard first in its own middleware, when it takes a JSON body. */
-export function withUnknownFieldGuard<R extends RouteConfig>(route: R): R {
+export function withUnknownFieldGuard<R extends RouteConfig>(route: R, scope = unknownFieldScope(route)): R {
   const method = route.method.toLowerCase();
   if (method === "get" || method === "head") return route;
   const schema = jsonBodySchema(route);
   if (schema === undefined) return route;
   const own = route.middleware === undefined ? [] : Array.isArray(route.middleware) ? route.middleware : [route.middleware];
-  const guard: MiddlewareHandler = unknownBodyFieldGuard(schema, unknownFieldScope(route));
+  const guard: MiddlewareHandler = unknownBodyFieldGuard(schema, scope);
   return { ...route, middleware: [guard, ...own] };
 }
 
