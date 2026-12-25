@@ -74,9 +74,10 @@ export const purchaseOrders = sqliteTable("purchase_orders", {
     notes: text("notes"),
     /** Store currency when the PO was created (the store currency is locked once products exist). */
     currencyCode: text("currency_code").notNull(),
-    /** As the merchant entered them; not spread into unit costs. */
+    /** As the merchant entered them; a receipt that updates unit costs brings its units' share. */
     shippingMinor: integer("shipping_minor").notNull().default(0),
     otherCostsMinor: integer("other_costs_minor").notNull().default(0),
+    /** Never in a unit cost: often claimed back. */
     taxMinor: integer("tax_minor").notNull().default(0),
     orderedAt: integer("ordered_at", { mode: "timestamp" }),
     receivedAt: integer("received_at", { mode: "timestamp" }),

@@ -1228,7 +1228,7 @@ export interface StableOperations {
   };
   /** PUT /api/v1/admin/resources/tax-classifications */
   "tax_classifications.set": {
-    input: { body: { items: Array<{ productId: string; variantId?: string | null; taxClassId: string | null; expectedRevision?: number }> }; idempotencyKey?: string };
+    input: { body: { items: Array<{ productId: string; variantId: string | null; taxClassId: string | null; expectedRevision?: number }> }; idempotencyKey?: string };
     data: { items: Array<{ outcome: "updated" | "unchanged" | "failed" | (string & {}); taxClassification: (StableSchemas["TaxClassificationResource"]) & (unknown); error: { code: string; message: string } | null }> };
   };
   /** POST /api/v1/admin/resources/tax-rates */

@@ -1,8 +1,8 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "3b887aa8-244b-4edb-b187-d859a8be1a76",
-  "prevId": "3cf9e398-b123-41c0-889d-722374450562",
+  "id": "0cadbe14-8cec-4c59-8a9b-5a7020bf5ab2",
+  "prevId": "465ae9ac-2d5f-46d7-83c1-9d6f97dec12f",
   "tables": {
     "account": {
       "name": "account",
@@ -13931,12 +13931,12 @@
           ],
           "isUnique": false
         },
-        "orders_list_total_idx": {
-          "name": "orders_list_total_idx",
+        "orders_list_shop_total_idx": {
+          "name": "orders_list_shop_total_idx",
           "columns": [
             "deleted_at",
             "archived_at",
-            "total_amount_minor",
+            "total_shop_minor",
             "id"
           ],
           "isUnique": false
@@ -17774,6 +17774,13 @@
         "sent_at": {
           "name": "sent_at",
           "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "outcomes": {
+          "name": "outcomes",
+          "type": "text",
           "primaryKey": false,
           "notNull": false,
           "autoincrement": false
@@ -30070,14 +30077,6 @@
           ],
           "isUnique": false
         },
-        "gift_cards_created_idx": {
-          "name": "gift_cards_created_idx",
-          "columns": [
-            "created_at",
-            "id"
-          ],
-          "isUnique": false
-        },
         "gift_cards_live_idx": {
           "name": "gift_cards_live_idx",
           "columns": [
@@ -36008,15 +36007,6 @@
             "created_at"
           ],
           "isUnique": false
-        },
-        "bulk_runs_staff_created_idx": {
-          "name": "bulk_runs_staff_created_idx",
-          "columns": [
-            "created_at",
-            "id"
-          ],
-          "isUnique": false,
-          "where": "\"bulk_runs\".\"kind\" <> 'app.job'"
         }
       },
       "foreignKeys": {},

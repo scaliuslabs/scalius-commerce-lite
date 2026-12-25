@@ -6,7 +6,7 @@
 // the default can move to another language; a language no web address uses
 // can go. Machine translation shows once there is a language to translate to.
 import { useState } from "react";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { MoreHorizontal } from "lucide-react";
 import { Badge } from "~/components/ui/badge";
@@ -35,23 +35,21 @@ import { ConfirmDialog } from "~/components/admin/shared/ConfirmDialog";
 import { useHasPermission } from "~/contexts/PermissionContext";
 import { useLocale, useMessages } from "~/i18n";
 import { translationsMessages } from "~/i18n/translations";
-import { resourceMessages } from "~/i18n/resource";
 import { ADMIN_PERMISSIONS } from "~/lib/admin-permissions";
 import { cn } from "@scalius/shared/utils";
 import { getServerFnError } from "~/lib/api-helpers";
 import { toast } from "~/lib/toast";
+import { storeLanguagesQueryOptions, type StoreLanguage } from "~/lib/api-query-options/store-languages";
 import {
-  storeLanguagesQueryOptions,
   useAddStoreLanguage,
   useRemoveStoreLanguage,
   useUpdateStoreLanguage,
-  type StoreLanguage,
 } from "~/lib/api-query-options/translations";
-import { LANGUAGE_CODES, languageName, nativeLanguageName } from "../../translations/translation-form";
+import { languageName, nativeLanguageName } from "~/lib/language-name";
+import { LANGUAGE_CODES } from "../../translations/translation-form";
 import { SettingsCard, SettingsCardLoading } from "../SettingsPage";
 import { SettingsLoadFailure } from "../SettingsLoadFailure";
 import { AppServices } from "../AppKindCard";
-import { queryKeys } from "~/lib/query-keys";
 import { Field } from "~/components/ui/field";
 
 export function LanguagesSettings() {
@@ -227,21 +225,9 @@ export function LanguagesSettings() {
 /** Settings › Languages › Machine translation: the translation providers of installed apps (none is built in). */
 function MachineTranslationCard() {
   const t = useMessages(translationsMessages);
-  const r = useMessages(resourceMessages);
-  const queryClient = useQueryClient();
   return (
     <SettingsCard id="machineTranslation" title={t("machineTitle")} description={t("machineDescription")}>
-      <AppServices
-        kind="translation"
-        empty={t("machineEmpty")}
-        // A failed read is not "no app": an installed one may be there.
-        failed={
-          <div role="alert" className="flex flex-wrap items-center gap-3">
-            <p className="text-body">{t("machineLoadFailed")}</p>
-            <Button type="button" variant="outline" size="sm" onClick={() => void queryClient.invalidateQueries({ queryKey: queryKeys.settings.appProviders("translation") })}>{r("retry")}</Button>
-          </div>
-        }
-      />
+      <AppServices kind="translation" empty={t("machineEmpty")} />
     </SettingsCard>
   );
 }

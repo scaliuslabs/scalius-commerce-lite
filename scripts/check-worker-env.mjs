@@ -3,6 +3,7 @@
 import { readFileSync, readdirSync } from "node:fs";
 import { relative, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
+import { committedPlacementProblems } from "./api-region.mjs";
 import { committedCapacityProblems } from "./capacity.mjs";
 
 const root = resolve(import.meta.dirname, "..");
@@ -451,7 +452,7 @@ export function runWorkerEnvCheck({ readTextImpl = readText } = {}) {
       errors.push(...collectVersionMetadataViolations(configPath, config));
       errors.push(...collectWorkersCacheViolations(configPath, config));
       // The committed configs are the small capacity config; standard capacity is a deploy-time profile.
-      errors.push(...committedCapacityProblems(configPath, config));
+      errors.push(...committedCapacityProblems(configPath, config), ...committedPlacementProblems(configPath, config));
       errors.push(...collectWranglerVarsViolations(configPath, config));
       errors.push(...collectResourceBindingViolations(configPath, config));
       errors.push(...collectDurableObjectViolations(configPath, config));
