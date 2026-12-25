@@ -112,6 +112,10 @@ export type ProductCardFacts = {
      */
     keySpecRows: Array<{
         /**
+         * The attribute's handle: the same in every language, and kept when its name changes.
+         */
+        key: string;
+        /**
          * The attribute's name.
          */
         label: string;
@@ -209,6 +213,7 @@ export type StorefrontHomepageSections = {
                 average: number;
                 count: number;
             } | null;
+            productCondition: 'new' | 'refurbished' | 'used' | null;
             cardFacts?: ProductCardFacts;
             /**
              * Requested storefront-visible card fields, keyed by namespace.key.
@@ -303,6 +308,7 @@ export type StorefrontHomepageSections = {
                 average: number;
                 count: number;
             } | null;
+            productCondition: 'new' | 'refurbished' | 'used' | null;
             cardFacts?: ProductCardFacts;
             /**
              * Requested storefront-visible card fields, keyed by namespace.key.
@@ -338,6 +344,7 @@ export type StorefrontHomepageSections = {
                 average: number;
                 count: number;
             } | null;
+            productCondition: 'new' | 'refurbished' | 'used' | null;
             cardFacts?: ProductCardFacts;
             /**
              * Requested storefront-visible card fields, keyed by namespace.key.
@@ -11361,6 +11368,7 @@ export type GetApiV1CollectionsByIdResponses = {
                 imageAlt: string | null;
                 secondaryImageUrl: string | null;
                 imageAspect: number | null;
+                productCondition: 'new' | 'refurbished' | 'used' | null;
                 cardFacts?: ProductCardFacts;
                 /**
                  * Requested storefront-visible card fields, keyed by namespace.key.
@@ -11402,6 +11410,7 @@ export type GetApiV1CollectionsByIdResponses = {
                 imageAlt: string | null;
                 secondaryImageUrl: string | null;
                 imageAspect: number | null;
+                productCondition: 'new' | 'refurbished' | 'used' | null;
                 cardFacts?: ProductCardFacts;
                 /**
                  * Requested storefront-visible card fields, keyed by namespace.key.
@@ -24861,6 +24870,10 @@ export type GetApiV1ProductsRecommendationsData = {
          * Products to return
          */
         limit?: number;
+        /**
+         * `theme` adds the facts and custom fields the published theme's product card shows (`cardFacts`, `fields`), for a page that draws cards. Left out, the products carry neither.
+         */
+        card?: 'theme';
     };
     url: '/api/v1/products/recommendations';
 };
@@ -24892,24 +24905,38 @@ export type GetApiV1ProductsRecommendationsResponses = {
             products: Array<{
                 id: string;
                 name: string;
+                productCondition: 'new' | 'refurbished' | 'used' | null;
                 price: number;
                 slug: string;
                 discountType: string | null;
                 discountPercentage: number | null;
                 discountAmount: number | null;
-                discountedPrice: number;
+                freeDelivery: boolean;
+                categoryId: string | null;
                 hasVariants: boolean;
                 availableForSale: boolean;
                 quickAddEligible: boolean;
-                priceVaries: boolean;
-                freeDelivery: boolean;
-                categoryId: string | null;
                 imageUrl: string | null;
                 imageMediaId: string | null;
                 imageAlt: string | null;
+                /**
+                 * The next photo in gallery order, for a card's hover swap. Never a video.
+                 */
                 secondaryImageUrl: string | null;
+                /**
+                 * The card photo's width over its height; null when unknown (a video poster, a file without dimensions).
+                 */
                 imageAspect: number | null;
+                cardFacts?: ProductCardFacts;
+                /**
+                 * Requested storefront-visible card fields, keyed by namespace.key.
+                 */
+                fields?: {
+                    [key: string]: unknown;
+                };
                 createdAt: string | null;
+                discountedPrice: number;
+                priceVaries: boolean;
                 /**
                  * Published-review rating; null when the product has no published review.
                  */
@@ -24923,6 +24950,7 @@ export type GetApiV1ProductsRecommendationsResponses = {
                      */
                     count: number;
                 } | null;
+                [key: string]: unknown;
             }>;
         };
     };
@@ -25075,6 +25103,7 @@ export type GetApiV1ProductsBySlugsResponses = {
                  */
                 imageAspect: number | null;
                 cardFacts?: ProductCardFacts;
+                createdAt: string | null;
                 discountedPrice: number;
                 priceVaries: boolean;
                 /**
@@ -25313,24 +25342,38 @@ export type GetApiV1ProductsBySlugSectionsBySectionResponses = {
             items: Array<{
                 id: string;
                 name: string;
+                productCondition: 'new' | 'refurbished' | 'used' | null;
                 price: number;
                 slug: string;
                 discountType: string | null;
                 discountPercentage: number | null;
                 discountAmount: number | null;
-                discountedPrice: number;
+                freeDelivery: boolean;
+                categoryId: string | null;
                 hasVariants: boolean;
                 availableForSale: boolean;
                 quickAddEligible: boolean;
-                priceVaries: boolean;
-                freeDelivery: boolean;
-                categoryId: string | null;
                 imageUrl: string | null;
                 imageMediaId: string | null;
                 imageAlt: string | null;
+                /**
+                 * The next photo in gallery order, for a card's hover swap. Never a video.
+                 */
                 secondaryImageUrl: string | null;
+                /**
+                 * The card photo's width over its height; null when unknown (a video poster, a file without dimensions).
+                 */
                 imageAspect: number | null;
+                cardFacts?: ProductCardFacts;
+                /**
+                 * Requested storefront-visible card fields, keyed by namespace.key.
+                 */
+                fields?: {
+                    [key: string]: unknown;
+                };
                 createdAt: string | null;
+                discountedPrice: number;
+                priceVaries: boolean;
                 /**
                  * Published-review rating; null when the product has no published review.
                  */
@@ -25344,6 +25387,7 @@ export type GetApiV1ProductsBySlugSectionsBySectionResponses = {
                      */
                     count: number;
                 } | null;
+                [key: string]: unknown;
             }>;
             total: number;
             offset: number;
@@ -25674,24 +25718,38 @@ export type GetApiV1ProductsBySlugResponses = {
                 products: Array<{
                     id: string;
                     name: string;
+                    productCondition: 'new' | 'refurbished' | 'used' | null;
                     price: number;
                     slug: string;
                     discountType: string | null;
                     discountPercentage: number | null;
                     discountAmount: number | null;
-                    discountedPrice: number;
+                    freeDelivery: boolean;
+                    categoryId: string | null;
                     hasVariants: boolean;
                     availableForSale: boolean;
                     quickAddEligible: boolean;
-                    priceVaries: boolean;
-                    freeDelivery: boolean;
-                    categoryId: string | null;
                     imageUrl: string | null;
                     imageMediaId: string | null;
                     imageAlt: string | null;
+                    /**
+                     * The next photo in gallery order, for a card's hover swap. Never a video.
+                     */
                     secondaryImageUrl: string | null;
+                    /**
+                     * The card photo's width over its height; null when unknown (a video poster, a file without dimensions).
+                     */
                     imageAspect: number | null;
+                    cardFacts?: ProductCardFacts;
+                    /**
+                     * Requested storefront-visible card fields, keyed by namespace.key.
+                     */
+                    fields?: {
+                        [key: string]: unknown;
+                    };
                     createdAt: string | null;
+                    discountedPrice: number;
+                    priceVaries: boolean;
                     /**
                      * Published-review rating; null when the product has no published review.
                      */
@@ -25705,6 +25763,7 @@ export type GetApiV1ProductsBySlugResponses = {
                          */
                         count: number;
                     } | null;
+                    [key: string]: unknown;
                 }>;
             };
         };

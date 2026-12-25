@@ -10403,12 +10403,12 @@ export interface StorefrontProductCard {
     } | null;
     quickAdd: boolean;
     needsOptions: boolean;
-    facts: string[];
     cardFacts?: Array<{
         kind: StorefrontCardFactKind;
         text: string;
     }>;
     keySpecs?: Array<{
+        key?: string;
         label: string;
         value: string;
         unit: string | null;
@@ -10642,6 +10642,7 @@ export interface StorefrontProductPage {
     };
 }
 export interface StorefrontSpecification {
+    key?: string;
     group: string | null;
     label: string;
     value: string;
