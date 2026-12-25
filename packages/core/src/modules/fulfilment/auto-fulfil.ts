@@ -2,7 +2,7 @@
 // with their ledger, entitlements, cards and notifications in one batch.
 // Preparation does no handover; the batch rechecks the authority it read.
 import { buildBatchGuard, isBatchGuardError, safeBatch, isDatabaseError, type Database } from "@scalius/database/client";
-import { orderItems, orderPayments, orderRefundLines, orderRefunds, orderWithheldUnits, orders, settings, OrderStatus, PaymentStatus } from "@scalius/database/schema";
+import { orderItems, orderPayments, orders, settings, OrderStatus, PaymentStatus } from "@scalius/database/schema";
 import type { BatchItem } from "drizzle-orm/batch";
 import { and, asc, eq, gt, inArray, isNull, notInArray, sql } from "drizzle-orm";
 import {
@@ -20,15 +20,14 @@ import {
     type AutoFulfilRuntime,
     type FulfillerRegistry,
 } from "./registry";
-import { buildFulfilmentInsertStatements, FULFILMENT_REQUEST_KEY_UNIQUE, orderFulfilmentStatusSql } from "./ledger";
+import { buildFulfilmentInsertStatements, FULFILMENT_REQUEST_KEY_UNIQUE } from "./ledger";
 import { applyOrderStatusChange, listOrderHolds, noOpenOrderHoldCondition } from "../orders";
 import { awaitingAppHoldDecision } from "./hold-window";
 import { type AutoFulfilMode, checkoutDocument } from "../settings";
-import { noActiveRefundAttemptForOrderIdCondition } from "../order-kernel";
+import { noActiveRefundAttemptForOrderIdCondition, orderFulfilmentStatusSql, unitsLeftSql } from "../order-kernel";
 import { setAsideRowSql } from "../payments";
 import { DIGITAL_KEYS_EXHAUSTED } from "../digital";
 import { ConflictError } from "../../errors";
-import { qualifiedColumn } from "../../utils/qualified-column";
 
 const ORDER_ON_HOLD = "AUTO_FULFIL_ORDER_ON_HOLD";
 const ELIGIBILITY_CHANGED = "AUTO_FULFIL_ELIGIBILITY_CHANGED";
@@ -54,20 +53,11 @@ const STAFF_CONFIRMED_ORDER_STATUSES = [
     OrderStatus.COMPLETED,
 ];
 
-/** Completed money and claimed line units are separate facts: amount-only refunds name no units. */
+/** Completed money and claimed line units (`unitsLeftSql`) are separate facts: amount-only refunds name no units. */
 function refundedAmountSql(orderId: string) {
     return sql<number>`(SELECT coalesce(sum(${orderPayments.amountMinor}), 0) FROM ${orderPayments}
         WHERE ${orderPayments.orderId} = ${orderId} AND ${orderPayments.paymentType} = 'refund'
           AND ${orderPayments.status} = 'refunded' AND NOT ${setAsideRowSql()})`;
-}
-
-function refundedLineQuantitySql() {
-    return sql<number>`(SELECT coalesce(sum(${qualifiedColumn(orderRefundLines.quantity)}), 0) FROM ${orderRefundLines}
-        INNER JOIN ${orderRefunds} ON ${qualifiedColumn(orderRefunds.id)} = ${qualifiedColumn(orderRefundLines.refundId)}
-        WHERE ${qualifiedColumn(orderRefundLines.orderItemId)} = ${qualifiedColumn(orderItems.id)}
-          AND ${qualifiedColumn(orderRefunds.status)} <> 'failed')
-      + (SELECT coalesce(sum(${qualifiedColumn(orderWithheldUnits.quantity)}), 0) FROM ${orderWithheldUnits}
-        WHERE ${qualifiedColumn(orderWithheldUnits.orderItemId)} = ${qualifiedColumn(orderItems.id)})`;
 }
 
 /**
@@ -78,9 +68,9 @@ function refundedLineQuantitySql() {
 function autoLineObligationsUnchangedCondition(
     orderId: string,
     type: FulfillmentType,
-    lines: readonly { id: string; quantity: number; refundedQuantity: number; fulfilledQuantity: number }[],
+    lines: readonly { id: string; left: number; fulfilledQuantity: number }[],
 ) {
-    const snapshot = JSON.stringify(lines.map(({ id, quantity, refundedQuantity, fulfilledQuantity }) => ({ id, quantity, refundedQuantity, fulfilledQuantity })));
+    const snapshot = JSON.stringify(lines.map(({ id, left, fulfilledQuantity }) => ({ id, left, fulfilledQuantity })));
     return sql`(SELECT count(*) FROM ${orderItems}
         WHERE ${orderItems.orderId} = ${orderId} AND ${orderItems.fulfillmentType} = ${type}) = ${lines.length}
         AND NOT EXISTS (SELECT 1 FROM json_each(${snapshot}) AS expected
@@ -88,9 +78,8 @@ function autoLineObligationsUnchangedCondition(
                 WHERE ${orderItems.orderId} = ${orderId}
                   AND ${orderItems.fulfillmentType} = ${type}
                   AND ${orderItems.id} = json_extract(expected.value, '$.id')
-                  AND ${orderItems.quantity} = CAST(json_extract(expected.value, '$.quantity') AS INTEGER)
                   AND ${orderItems.fulfilledQuantity} = CAST(json_extract(expected.value, '$.fulfilledQuantity') AS INTEGER)
-                  AND ${refundedLineQuantitySql()} = CAST(json_extract(expected.value, '$.refundedQuantity') AS INTEGER)))`;
+                  AND ${unitsLeftSql()} = CAST(json_extract(expected.value, '$.left') AS INTEGER)))`;
 }
 
 export interface AutoFulfilResult {
@@ -162,15 +151,14 @@ export async function autoFulfilOrder(
         id: orderItems.id,
         productId: orderItems.productId,
         variantId: orderItems.variantId,
-        quantity: orderItems.quantity,
         fulfilledQuantity: orderItems.fulfilledQuantity,
         fulfillmentType: orderItems.fulfillmentType,
-        refundedQuantity: refundedLineQuantitySql(),
+        left: unitsLeftSql(),
     }).from(orderItems).where(eq(orderItems.orderId, orderId)).orderBy(asc(orderItems.id)).all();
     const pending = items.filter((item) =>
         isFulfillmentType(item.fulfillmentType)
         && (AUTO_FULFILLMENT_TYPES as readonly string[]).includes(item.fulfillmentType)
-        && item.fulfilledQuantity < item.quantity - item.refundedQuantity);
+        && item.left > 0);
     if (pending.length === 0) return { ...result, skipped: "no_auto_lines" };
     if (!(SETTLED_PAYMENT_STATUSES as string[]).includes(order.paymentStatus)) {
         return { ...result, skipped: "unsettled" };
@@ -193,7 +181,7 @@ export async function autoFulfilOrder(
         return { ...result, skipped: "hold_window" };
     }
 
-    const fulfilledAfter = new Map(items.map((item) => [item.id, item.fulfilledQuantity]));
+    const leftAfter = new Map(items.map((item) => [item.id, item.left]));
     // One type that can't be handed over (a download with no file yet) never
     // keeps the others back: a gift card still goes out. The first failure is
     // raised once the rest are done, so the sweep retries it.
@@ -215,7 +203,7 @@ export async function autoFulfilOrder(
                 orderItemId: item.id,
                 productId: item.productId,
                 variantId: item.variantId,
-                quantity: item.quantity - item.refundedQuantity - item.fulfilledQuantity,
+                quantity: item.left,
             })),
         };
         let prepared: Awaited<ReturnType<typeof fulfiller.prepare>>;
@@ -235,10 +223,6 @@ export async function autoFulfilOrder(
             firstFailure ??= new AutoFulfilLinesOwedError(type, owed, preparation.owedReason);
         }
         if (deliveredLines.length === 0) continue;
-        const afterThis = new Map(fulfilledAfter);
-        for (const line of deliveredLines) {
-            afterThis.set(line.orderItemId, (afterThis.get(line.orderItemId) ?? 0) + line.quantity);
-        }
         const statements: BatchItem<"sqlite">[] = [
             // A hold that committed since the check above wins: the batch
             // stops before anything is handed over.
@@ -266,7 +250,7 @@ export async function autoFulfilOrder(
                 fulfillmentId,
                 orderId,
                 kind: type,
-                requestKey: await autoRequestKey(type, deliveredLines, fulfilledAfter),
+                requestKey: await autoRequestKey(type, deliveredLines, new Map(lines.map((item) => [item.id, item.fulfilledQuantity]))),
                 actor: { type: "system", id: null },
                 lines: deliveredLines,
             }),
@@ -280,7 +264,7 @@ export async function autoFulfilOrder(
         try {
             await safeBatch(db, statements);
             result.fulfilledTypes.push(type);
-            for (const [id, quantity] of afterThis) fulfilledAfter.set(id, quantity);
+            for (const line of deliveredLines) leftAfter.set(line.orderItemId, 0);
         } catch (error) {
             if (isBatchGuardError(error, ORDER_ON_HOLD)) {
                 // Types handed over earlier in this run stay handed over; the rest wait for staff.
@@ -301,7 +285,7 @@ export async function autoFulfilOrder(
             }
             // Another run already handed these units over.
             if (isDatabaseError(error, "unique", FULFILMENT_REQUEST_KEY_UNIQUE)) {
-                for (const [id, quantity] of afterThis) fulfilledAfter.set(id, quantity);
+                for (const line of deliveredLines) leftAfter.set(line.orderItemId, 0);
                 continue;
             }
             firstFailure ??= error;
@@ -311,7 +295,7 @@ export async function autoFulfilOrder(
 
     // A digital-only order is delivered once everything is handed over
     // (two validated transitions); an order with manual lines waits for them.
-    const everythingHandedOver = items.every((item) => (fulfilledAfter.get(item.id) ?? 0) >= item.quantity - item.refundedQuantity);
+    const everythingHandedOver = [...leftAfter.values()].every((left) => left === 0);
     if (result.fulfilledTypes.length > 0 && everythingHandedOver) {
         const current = await db.select({ status: orders.status }).from(orders).where(eq(orders.id, orderId)).get();
         if (current && (current.status === OrderStatus.PENDING || current.status === OrderStatus.PROCESSING)) {
@@ -359,7 +343,7 @@ export async function listOrdersAwaitingAutoFulfil(
         .innerJoin(orders, eq(orders.id, orderItems.orderId))
         .where(and(
             AUTO_PENDING_LINE,
-            sql`${orderItems.fulfilledQuantity} < ${orderItems.quantity} - ${refundedLineQuantitySql()}`,
+            sql`${unitsLeftSql()} > 0`,
             afterOrderId ? gt(orderItems.orderId, afterOrderId) : undefined,
             orderIn(orders.paymentStatus, SETTLED_PAYMENT_STATUSES),
             notInArray(orders.status, CLOSED_ORDER_STATUSES),

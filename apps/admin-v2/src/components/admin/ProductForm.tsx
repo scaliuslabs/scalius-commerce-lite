@@ -575,20 +575,7 @@ function ProductEditor({
                 <CardHeader>
                   <CardTitle>{t("variants")}</CardTitle>
                 </CardHeader>
-                <CardContent
-                  onKeyDownCapture={(event) => {
-                    // Enter inside the variant table must not submit the product form.
-                    if (
-                      event.key === "Enter" &&
-                      event.target instanceof HTMLElement &&
-                      (!readOnly || event.target instanceof HTMLInputElement) &&
-                      event.target.closest("[data-variant-editor]") &&
-                      !event.target.closest("[data-option-value-composer]")
-                    ) {
-                      event.preventDefault();
-                    }
-                  }}
-                >
+                <CardContent>
                   <ProductVariants form={form} optionManager={optionManager} onPricesChange={setVariantPrices} enteredPrice={enteredPrice} readOnly={readOnly} />
                 </CardContent>
               </Card>

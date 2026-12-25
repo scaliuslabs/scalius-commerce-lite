@@ -17,7 +17,8 @@ type Units = Partial<Record<string, number>>;
 /** What happened to an order after it was paid, in this order. */
 type Step =
   | { back: Units }
-  | { refund: number; names?: Units; goodwill?: true; external?: true }
+  /** `unsent`: of the units it names, those that had not left the store. */
+  | { refund: number; names?: Units; unsent?: Units; goodwill?: true; external?: true }
   /** Money that came late and never counted for the order (set aside), and all of it going back. */
   | { setAsideAndBack: number }
   | { bankTook: number }
@@ -56,7 +57,7 @@ function orderStatements(id: string, lines: readonly Line[], steps: readonly Ste
       if ("refund" in step) {
         return [
           ...(step.external ? [] : [`INSERT INTO order_refunds (id, order_id, status, currency, amount_minor, goodwill, created_at) VALUES ('${key}', '${id}', 'refunded', 'BDT', ${step.refund}, ${step.goodwill ? 1 : 0}, ${1_000 + n})`]),
-          ...named(step.names ?? {}).map(([line, count]) => `INSERT INTO order_refund_lines (id, refund_id, order_id, order_item_id, quantity) VALUES ('${key}_${line}', '${key}', '${id}', '${id}_${line}', ${count})`),
+          ...named(step.names ?? {}).map(([line, count]) => `INSERT INTO order_refund_lines (id, refund_id, order_id, order_item_id, quantity, unsent_quantity) VALUES ('${key}_${line}', '${key}', '${id}', '${id}_${line}', ${count}, ${step.unsent?.[line] ?? 0})`),
           `INSERT INTO order_payments (id, order_id, amount_minor, not_forgiven_minor, currency, payment_method, payment_type, status) VALUES ('${key}_money', '${id}', ${step.refund}, ${notForgiven[n]}, 'BDT', 'stripe', 'refund', 'refunded')`,
           ...(step.external ? [] : [attempt(id, key, `${id}_paid`, `${key}_money`, step.refund)]),
         ];
@@ -125,6 +126,8 @@ const CASES: ReadonlyArray<{ id: string; why: string; lines?: readonly Line[]; d
   { id: "moved_unnamed", why: "the 60 given back naming nothing, 100 of goodwill, then the shirt: its whole 800", delivery: 7_000, paid: 173_000, steps: [{ refund: 6_000 }, { refund: 10_000, goodwill: true }, { back: shirt }], owed: 80_000 },
   { id: "goodwill_only", why: "50 of goodwill for no item is of the 60", delivery: 7_000, paid: 173_000, steps: [{ refund: 5_000, goodwill: true }], owed: 0, giveBack: 1_000 },
   { id: "named_paid_right", why: "the shirt refunded on an order paid exactly", delivery: 7_000, steps: [{ refund: 80_000, names: shirt }], owed: 0 },
+  { id: "unsent_then_back", why: "one Kurta of three refunded before it left, then the other two sent and back: both are owed", lines: KURTAS, steps: [{ refund: 76_666, names: { kurta: 1 }, unsent: { kurta: 1 } }, { back: { kurta: 2 } }], owed: 153_333 },
+  { id: "unsent_and_back", why: "and one of them refunded since: the other", lines: KURTAS, steps: [{ refund: 76_666, names: { kurta: 1 }, unsent: { kurta: 1 } }, { back: { kurta: 2 } }, { refund: 76_666, names: { kurta: 1 } }], owed: 76_667 },
   { id: "one_kurta", why: "a third of the Kurtas", lines: KURTAS, steps: [{ back: { kurta: 1 } }], owed: 76_666 },
   { id: "one_by_one", why: "three single returns add up to the line, not a poisha less", lines: KURTAS, steps: [{ back: { kurta: 1 } }, { back: { kurta: 1 } }, { back: { kurta: 1 } }], owed: 230_000 },
 ];
@@ -133,13 +136,14 @@ const CASES: ReadonlyArray<{ id: string; why: string; lines?: readonly Line[]; d
  * The rule in plain numbers. A refund is for the goods it names, else for
  * those back and not paid for; what it gives beyond them returns money paid
  * beyond the total first. The rest settles returned goods, less gifts and
- * the delivery given back beside items. A bank's money settles goods first.
+ * the delivery given back beside items. A unit refunded before it left never
+ * comes back. A bank's money settles goods first.
  */
 function modelMinor(lines: readonly Line[], steps: readonly Step[], deliveryMinor = 0, paidMinor = goodsMinor(lines) + deliveryMinor, notForgiven = notForgivenMinor(lines, steps, deliveryMinor, paidMinor)): { owed: number; giveBack: number } {
   const value = (line: Line, units: number) => Math.floor(line.netMinor * units / line.units);
   const back = (line: Line) => steps.reduce((sum, step) => sum + ("back" in step ? step.back[line.id] ?? 0 : 0), 0);
   let [settled, held, taken, kept, besideItems, beyond] = [0, paidMinor, 0, 0, 0, paidMinor - goodsMinor(lines) - deliveryMinor];
-  const namedSoFar: Units = {};
+  const hadLeftSoFar: Units = {};
   for (const [n, step] of steps.entries()) {
     if ("bankTook" in step) taken += step.bankTook;
     if ("kept" in step) kept += step.kept;
@@ -150,11 +154,12 @@ function modelMinor(lines: readonly Line[], steps: readonly Step[], deliveryMino
     let [backValue, withBuyer] = [0, 0];
     for (const line of lines) {
       const named = step.names?.[line.id] ?? 0;
-      const before = namedSoFar[line.id] ?? 0;
-      const cameBack = Math.min(named, Math.max(0, back(line) - before));
+      const hadLeft = named - (step.unsent?.[line.id] ?? 0);
+      const before = hadLeftSoFar[line.id] ?? 0;
+      const cameBack = Math.min(hadLeft, Math.max(0, back(line) - before));
       backValue += value(line, before + cameBack) - value(line, before);
       withBuyer += named - cameBack;
-      namedSoFar[line.id] = before + named;
+      hadLeftSoFar[line.id] = before + hadLeft;
     }
     if (step.goodwill) continue;
     settled += withBuyer > 0 ? Math.min(letOff, backValue) : letOff;
@@ -198,6 +203,14 @@ function walks(seeds: number, length: number): Array<{ id: string; lines: readon
     const steps: Step[] = [];
     const some = (used: (line: Line) => number): Units => Object.fromEntries(lines.map((line) => [line.id, random(line.units - used(line) + 1)] as const).filter(([, units]) => units > 0));
     const usedBy = (of: (step: Step) => Units | undefined) => (line: Line) => steps.reduce((sum, step) => sum + (of(step)?.[line.id] ?? 0), 0);
+    const backSoFar = usedBy((step) => "back" in step ? step.back : undefined);
+    const namedSoFar = usedBy((step) => "refund" in step ? step.names : undefined);
+    const unsentSoFar = usedBy((step) => "refund" in step ? step.unsent : undefined);
+    /** Some of the named units had not left, of those that neither came back nor are with the buyer. */
+    const unsentOf = (names: Units): Units => Object.fromEntries(lines.map((line) => {
+      const gone = Math.max(backSoFar(line), namedSoFar(line) - unsentSoFar(line));
+      return [line.id, random(1 + Math.max(0, Math.min(names[line.id] ?? 0, line.units - gone - unsentSoFar(line))))];
+    }));
     return Array.from({ length }, (_, n) => {
       const spent = steps.reduce((sum, step) => sum + ("refund" in step ? step.refund : "bankTook" in step ? step.bankTook : 0), 0);
       const held = paid - spent;
@@ -205,10 +218,12 @@ function walks(seeds: number, length: number): Array<{ id: string; lines: readon
       const amount = owed > 0 && random(2) ? Math.min(owed, held) : 1 + random(Math.max(1, held >> 1));
       const kind = random(12);
       if (kind < 3 || held <= 0) {
-        const units = some(usedBy((step) => "back" in step ? step.back : undefined));
+        const units = some((line) => backSoFar(line) + unsentSoFar(line));
         if (Object.keys(units).length > 0) steps.push({ back: units });
-      } else if (kind === 3) steps.push({ refund: amount, names: some(usedBy((step) => "refund" in step ? step.names : undefined)) });
-      else if (kind === 4) steps.push({ refund: amount, ...(random(2) ? { external: true } : {}) });
+      } else if (kind === 3) {
+        const names = some(namedSoFar);
+        steps.push({ refund: amount, names, unsent: unsentOf(names) });
+      } else if (kind === 4) steps.push({ refund: amount, ...(random(2) ? { external: true } : {}) });
       else if (kind === 5) steps.push({ refund: amount, goodwill: true });
       else if (kind === 6) steps.push({ bankTook: amount });
       else if (kind === 8) steps.push({ setAsideAndBack: amount });
@@ -216,10 +231,9 @@ function walks(seeds: number, length: number): Array<{ id: string; lines: readon
         if (giveBack > 0) steps.push({ refund: giveBack, goodwill: true });
       } else if (kind > 9) {
         // Items refunded at their value, back or not.
-        const already = usedBy((step) => "refund" in step ? step.names : undefined);
-        const names = some(already);
-        const worth = lines.reduce((sum, line) => sum + Math.floor(line.netMinor * (already(line) + (names[line.id] ?? 0)) / line.units) - Math.floor(line.netMinor * already(line) / line.units), 0);
-        if (worth > 0 && worth <= held) steps.push({ refund: worth, names });
+        const names = some(namedSoFar);
+        const worth = lines.reduce((sum, line) => sum + Math.floor(line.netMinor * (namedSoFar(line) + (names[line.id] ?? 0)) / line.units) - Math.floor(line.netMinor * namedSoFar(line) / line.units), 0);
+        if (worth > 0 && worth <= held) steps.push({ refund: worth, names, unsent: unsentOf(names) });
       }
       else if (owed > 0) steps.push({ kept: owed });
       return { id: `walk_${seed}_${n}`, lines, delivery, paid, steps: [...steps] };

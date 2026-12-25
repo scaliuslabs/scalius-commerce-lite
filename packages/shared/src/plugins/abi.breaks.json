@@ -4940,5 +4940,12 @@
   "change": "sdk.packages/shared/src/events.d.ts#TypeAliasDeclaration:EventTopicFilter: an existing signature changed or gained a required member.",
   "reason": "Pre-release (one event per hand-over, Dec 25, 2026): the types no longer name `order.fulfilled`. Use `fulfillment.created`, which has the same facts.",
   "type": "break"
+ },
+ {
+  "snapshot": "./abi.sdk.snapshot.txt",
+  "from": "c68b95648c5713c8",
+  "change": "sdk.packages/plugin-sdk/src/manifest-types.d.ts#TypeAliasDeclaration:ObjectFieldValue: an existing signature changed or gained a required member.",
+  "reason": "Pre-release (a decimal is text, Dec 25, 2026): a record's `decimal` field is typed as the text the store and the test harness always answered (\"27.5\", never rounded), not as a number. Where you reckon with one, write `Number(record.length)`; where you write one, pass text. Nothing changes at run time.",
+  "type": "break"
  }
 ]
