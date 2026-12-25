@@ -227,7 +227,7 @@ const listUsersRoute = createRoute({
     // =============================================
     permission: { anyOf: [PERMISSIONS.TEAM_VIEW, PERMISSIONS.TEAM_MANAGE, PERMISSIONS.TEAM_MANAGE_ROLES] },
     agent: { stability: "internal" },
-    when: "Use when listing staff members and their roles.",
+    when: "Use when asked who works in the store and what each may do: staff members and their roles.",
     tags: ["Admin - Auth Management"],
     summary: "List all admin users",
     request: {
@@ -1257,7 +1257,7 @@ const get2faInfoRoute = createRoute({
     operationId: "dashboard.account.two_factor.get",
     permission: { allowAnyAdmin: true },
     agent: { limits: { response: 16_384 }, stability: "internal" },
-    when: "Use when checking whether two-factor authentication is set up on the signed-in staff account.",
+    when: "Use when asked about two-step login (2FA) on the signed-in staff account: whether it is on.",
     tags: ["Admin - Auth Management"],
     summary: "Get 2FA info for current user",
     responses: {
@@ -2075,7 +2075,7 @@ const listAccountSessionsRoute = createRoute({
     operationId: "dashboard.account.sessions.list",
     permission: { allowAnyAdmin: true },
     agent: { stability: "internal" },
-    when: "Use when the staff member asks which devices or browsers are signed in to their own account.",
+    when: "Use when asked who or which devices are logged in to the staff member's own account, and since when.",
     tags: ["Admin - Auth Management"],
     summary: "List active sessions for the current user",
     responses: {

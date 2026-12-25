@@ -9,15 +9,21 @@ import { loadAgentAccessBackend } from "../backend";
 import type { AgentPrincipal, AgentResource } from "../types";
 import type { AgentWorkflowIntentRoute } from "../workflows/types";
 import { isConfirmGated } from "./confirm";
+import { describeOperationBrief } from "./describe";
 import { isMcpOperationExposure } from "./operations";
 import { jsonBytes } from "./shape";
 
 const SEARCH_MAX_LIMIT = 10;
+const SEARCH_DEFAULT_LIMIT = 8;
+/** Hits after a workflow that leads with its steps' inputs: only for when it is not the one meant. */
+const HITS_AFTER_PLAN = 5;
 /** Reviewed workflows among the hits: they name many operations, and must not crowd out the plain ones. */
 const MAX_WORKFLOWS = 3;
+/** A workflow leads when it holds every word of the goal the index knows and scores near the best. */
+const WORKFLOW_LEADS_FROM = 0.9;
+const PLAN_MAX_BYTES = 4 * 1024;
 /** The first hits say when to use them; the rest say what they do. */
 const HITS_WITH_USE = 3;
-const TEXT_CHARS = 160;
 const SEARCH_MAX_BYTES = 6 * 1024;
 
 export interface SearchHit {
@@ -28,8 +34,9 @@ export interface SearchHit {
   confirm?: true;
   /** A workflow's steps, in order. */
   operationIds?: string[];
-  /** The first hit's rules, when it is a workflow. */
+  /** Of the first hit, when it is a workflow: its rules, and each step's inputs as scalius_describe gives them. */
   rules?: string[];
+  inputs?: Record<string, unknown>;
 }
 
 /** Words that name nothing an operation does. */
@@ -50,14 +57,14 @@ const SAID_AS: Readonly<Record<string, readonly string[]>> = {
   best: ["report", "sales"], block: ["fraud"], bought: ["order", "customer"], broken: ["return", "support"],
   buy: ["cart", "checkout"], buyer: ["customer"], cash: ["cod"], client: ["customer"], cod: ["payment", "cash"],
   code: ["discount"], colour: ["option", "color"], connect: ["create"], coupon: ["discount"], courier: ["shipment", "delivery"],
-  csv: ["export"], del: ["delete", "trash"], deleted: ["trash"], deliver: ["delivery", "fulfillment", "shipping"], delivery: ["shipping"],
+  csv: ["export"], del: ["delete", "trash"], delete: ["remove", "trash"], deleted: ["trash"], deliver: ["delivery", "fulfillment", "shipping"], delivery: ["shipping"],
   dlt: ["delete", "trash"], earn: ["report"], empty: ["clear"], excel: ["export"], exchange: ["amendment", "return"],
-  fake: ["fraud"], file: ["export"], goods: ["purchase", "product"], header: ["placement"], headline: ["hero"],
+  fake: ["fraud"], file: ["export"], find: ["list"], goods: ["purchase", "product"], header: ["placement"], headline: ["hero"],
   hide: ["status", "unpublish", "deactivate"], home: ["homepage"], image: ["media"], inventory: ["stock"], invite: ["invitation", "team"],
   limit: ["quantity"], live: ["publish", "status"], login: ["user", "session", "team"], logo: ["theme", "brand"], member: ["staff"],
   menu: ["navigation"], money: ["payment", "refund"], number: ["phone"], off: ["discount"], page: ["content"], paid: ["payment"],
   parcel: ["shipment"], pay: ["payment"], phone: ["customer"], photo: ["media", "image"], price: ["pricing"], profit: ["report"],
-  refund: ["support"], rider: ["cod", "delivery"], sale: ["discount", "promotion"], save: ["connect", "update"], sell: ["sales"],
+  refund: ["support"], remove: ["delete", "trash"], rider: ["cod", "delivery"], sale: ["discount", "promotion"], save: ["connect", "update"], sell: ["sales"],
   send: ["fulfillment", "shipment"], ship: ["fulfillment", "shipment"], shipping: ["delivery"], shop: ["location", "store"],
   size: ["option"], sold: ["report", "sales"], staff: ["team"], stock: ["inventory"], supplier: ["purchase"], swap: ["amendment"],
   tax: ["vat"], top: ["report", "sales"], track: ["order", "receipt", "shipment"], undo: ["restore", "discard"], unpaid: ["payment"],
@@ -88,12 +95,19 @@ type Part = keyof typeof PART_WEIGHTS;
 
 interface Entry {
   id: string;
-  /** Its summary's words, as `rankCatalogue` compares a query to them. */
+  /** What it is called, without filler: "create product" for "Create a product". */
   title: string;
   operation?: AgentOperationManifestEntry;
   workflow?: AgentWorkflowIntentRoute;
   parts: Record<Part, string>;
 }
+
+/**
+ * An operation of the app contract whose own "use when" line says it is for an app: the dashboard
+ * has the one a merchant's assistant means. It is found by its own name, and listed in its area.
+ */
+const FOR_APPS = /\b(?:apps?|ERP|PIM|importer|webhook representation)\b/;
+const isForApps = ({ operationId, when }: AgentOperationManifestEntry) => operationId.startsWith("dashboard.resources.") && FOR_APPS.test(when ?? "");
 
 interface Index {
   entries: Entry[];
@@ -117,7 +131,7 @@ function indexOf(surface: AgentResource): Index {
   const entries: Entry[] = [
     ...AGENT_OPERATIONS.filter((operation) => operation.surface === surface && isMcpOperationExposure(operation)).map((operation) => ({
       id: operation.operationId,
-      title: wordsOf(operation.summary).join(" "),
+      title: termsOf(operation.summary).join(" "),
       operation,
       parts: {
         id: name(operation.operationId), summary: operation.summary, when: operation.when ?? "", workflows: (saidOf.get(operation.operationId) ?? []).join(" "),
@@ -126,7 +140,7 @@ function indexOf(surface: AgentResource): Index {
     })),
     ...routes.map((route) => ({
       id: route.id,
-      title: wordsOf(route.title).join(" "),
+      title: termsOf(route.title).join(" "),
       workflow: route,
       parts: { id: name(route.id), summary: route.title, when: route.examples.join(" "), workflows: route.summary, tags: route.tags.join(" "), description: "" },
     })),
@@ -168,6 +182,7 @@ function rankCatalogue(query: string, surface: AgentResource): Entry[] {
   // "check out" is "checkout" here.
   const joined = words.slice(1).map((word, index) => stem(words[index]! + word)).filter((word) => postings.has(word));
   const asked = new Set([...words.filter((each) => each.length > 1 && !FILLER.has(each) && !/^\d+$/.test(each)), ...joined]);
+  let known = 0;
   const scores = new Map<number, number>();
   const matched = new Map<number, number>();
   for (const word of asked) {
@@ -185,24 +200,33 @@ function rankCatalogue(query: string, surface: AgentResource): Entry[] {
         best.set(entry, Math.max(best.get(entry) ?? 0, trust * rarity * strength * 2.2 / (strength + 2.4)));
       }
     }
+    if (best.size > 0) known += 1;
     for (const [entry, score] of best) {
       scores.set(entry, (scores.get(entry) ?? 0) + score);
       matched.set(entry, (matched.get(entry) ?? 0) + 1);
     }
   }
-  const name = words.join(" ");
+  const name = termsOf(query).join(" ");
   const value = ([entry, score]: readonly [number, number]) => {
     const { id, title } = entries[entry]!;
     // Asked for by its own name.
     if (title === name) return Number.MAX_VALUE;
-    // Two of the sentence's words beat one word said twice; and an app's own operation has a
-    // dashboard twin that does the same for an agent.
+    // Two of the sentence's words beat one word said twice.
     return score * (0.5 + 0.5 * matched.get(entry)! / asked.size) * (id.startsWith("dashboard.resources.") ? 0.7 : 1);
   };
-  return [...scores].sort((left, right) => value(right) - value(left) || left[0] - right[0]).map(([entry]) => entries[entry]!);
+  const ranked = [...scores].map(([entry, score]) => ({ entry, value: value([entry, score]) }))
+    .filter(({ entry, value: worth }) => worth === Number.MAX_VALUE || !entries[entry]!.operation || !isForApps(entries[entry]!.operation!))
+    .sort((left, right) => right.value - left.value || left.entry - right.entry);
+  const best = ranked[0];
+  if (best && best.value < Number.MAX_VALUE) {
+    // A workflow leads when it holds the whole goal; one that holds part of it never stands before every operation.
+    const leader = ranked.findIndex(({ entry, value: worth }) =>
+      entries[entry]!.workflow && matched.get(entry) === known && worth >= best.value * WORKFLOW_LEADS_FROM);
+    const first = leader < 0 && entries[best.entry]!.workflow ? ranked.findIndex(({ entry }) => entries[entry]!.operation) : leader;
+    if (first > 0) ranked.unshift(...ranked.splice(first, 1));
+  }
+  return ranked.map(({ entry }) => entries[entry]!);
 }
-
-const clip = (text: string) => (text.length > TEXT_CHARS ? `${text.slice(0, TEXT_CHARS - 3)}...` : text);
 
 function hitOf(entry: Entry, position: number): SearchHit {
   const { operation, workflow } = entry;
@@ -210,12 +234,18 @@ function hitOf(entry: Entry, position: number): SearchHit {
   return {
     id: entry.id,
     kind: operation ? "operation" : "workflow",
-    title: clip(operation?.summary ?? workflow!.title),
-    ...(position < HITS_WITH_USE ? { summary: clip(operation ? operation.when ?? operation.description ?? operation.summary : workflow!.summary) } : {}),
+    title: operation?.summary ?? workflow!.title,
+    ...(position < HITS_WITH_USE ? { summary: operation ? operation.when ?? operation.summary : workflow!.summary } : {}),
     ...(steps.some((step) => isConfirmGated(step)) ? { confirm: true as const } : {}),
     ...(workflow ? { operationIds: workflow.operationIds } : {}),
-    ...(workflow && position === 0 ? { rules: workflow.rules } : {}),
+    ...(workflow && position === 0 ? { rules: workflow.rules, ...stepInputs(workflow.operationIds) } : {}),
   };
+}
+
+/** Each step's inputs, so a workflow that fits can be run without describing its steps; none when they are too long to read. */
+function stepInputs(operationIds: readonly string[]): { inputs?: Record<string, unknown> } {
+  const inputs = Object.fromEntries(operationIds.map((id) => [id, describeOperationBrief(AGENT_OPERATIONS_BY_ID[id]!, "compact").inputs]));
+  return jsonBytes(inputs) <= PLAN_MAX_BYTES ? { inputs } : {};
 }
 
 /** Whether a hit only reads: what may answer a question. */
@@ -230,7 +260,7 @@ export async function searchCapabilities(input: {
   surface: AgentResource;
   principal: AgentPrincipal;
 }): Promise<{ hits: SearchHit[]; notes?: string[] }> {
-  const limit = Math.max(1, Math.min(input.limit ?? SEARCH_MAX_LIMIT, SEARCH_MAX_LIMIT));
+  const limit = Math.max(1, Math.min(input.limit ?? SEARCH_DEFAULT_LIMIT, SEARCH_MAX_LIMIT));
   const backend = await loadAgentAccessBackend();
   const answers = new Map<string, Promise<boolean>>();
   const mayRun = (operationId: string): Promise<boolean> => {
@@ -250,7 +280,10 @@ export async function searchCapabilities(input: {
   const hits: SearchHit[] = [];
   let workflows = 0;
   for (const entry of rankCatalogue(input.query, input.surface)) {
-    if (hits.length >= limit) break;
+    const plan = hits[0]?.inputs ? hits[0].operationIds! : null;
+    if (hits.length >= limit || (plan && input.limit === undefined && hits.length > HITS_AFTER_PLAN)) break;
+    // The plan holds it already.
+    if (plan?.includes(entry.id)) continue;
     if (entry.workflow && workflows >= MAX_WORKFLOWS) continue;
     if (!(await Promise.all((entry.workflow?.operationIds ?? [entry.id]).map(mayRun))).every(Boolean)) continue;
     if (entry.workflow) workflows += 1;

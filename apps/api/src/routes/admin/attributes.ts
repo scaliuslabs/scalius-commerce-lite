@@ -164,7 +164,7 @@ const createAttributeRoute = createRoute({
     path: "/",
     operationId: "dashboard.attributes.create",
     permission: PERMISSIONS.ATTRIBUTES_CREATE,
-    when: "Use when creating a product attribute or spec field (material, fit, warranty...) shown on product pages and filters.",
+    when: "Use when adding something buyers can filter products by (fabric, material, fit): creates the product attribute.",
     tags: ["Admin - Attributes"],
     summary: "Create a product attribute",
     request: { body: jsonBody(createAttributeSchema) },

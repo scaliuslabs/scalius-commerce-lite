@@ -103,7 +103,7 @@ const searchRoute = createRoute({
   path: "/",
   operationId: "storefront.search.predict",
   agent: { limits: { request: 16_384, response: 32_768 } },
-  when: "Use when searching the store's products, categories and pages by keywords.",
+  when: "Use when a buyer asks whether the shop sells something, by a word or part of it.",
   tags: ["Search"],
   summary: "Search across products, categories, and pages",
   request: { query: searchQuerySchema },

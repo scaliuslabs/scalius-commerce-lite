@@ -700,7 +700,7 @@ app.openapi(createRoute({
   operationId: "dashboard.theme.page_draft_update",
   permission: PERMISSIONS.SETTINGS_THEME_EDIT,
   agent: { revision: "required", limits: { response: 4096 } },
-  when: "Use when changing the home page sections (hero headline, banners, rows) or one landing page in the theme draft.",
+  when: "Use when changing what the front page shows and in what order (headline, banner, products first), or one landing page, in the theme draft.",
   request: {
     body: jsonBody(z.discriminatedUnion("page", [
       z.object({ ...draftRevisionFields, page: z.literal("home"), value: storefrontSectionListApiSchema }).strict(),
@@ -734,7 +734,7 @@ app.openapi(createRoute({
   operationId: "dashboard.theme.draft_patch",
   permission: PERMISSIONS.SETTINGS_THEME_EDIT,
   agent: { revision: "required", limits: { response: 4096 } },
-  when: "Use when changing one or a few theme values (a colour, the top bar text, the footer tagline) without resending the whole theme.",
+  when: "Use when changing one thing of the website's look: a colour, the logo, the announcement in the top bar (closed for Eid), the footer line.",
   request: {
     body: jsonBody(z.object({
       expectedDraftRevision: z.number().int().min(1),
@@ -1212,7 +1212,7 @@ const getSeoFeedDiagnosticsRoute = createRoute({
   operationId: "dashboard.seo.feed_diagnostics",
   permission: PERMISSIONS.SETTINGS_GENERAL_VIEW,
   agent: { limits: { request: 16_384 } },
-  when: "Use when asked why products are missing from the Google or Meta product feed.",
+  when: "Use when products do not show in Google or Facebook shopping: what is wrong in the product feed.",
   request: { query: productFeedDiagnosticsQuerySchema },
   responses: { 200: jsonResponse("Product feed diagnostics", successEnvelope(productFeedDiagnosticsSchema)), ...errorResponses },
 });
@@ -1429,7 +1429,7 @@ const saveStorefrontUrlRoute = createRoute({
   operationId: "dashboard.settings.storefront_url_update",
   permission: PERMISSIONS.SETTINGS_GENERAL_EDIT,
   agent: { impact: "security", revision: "required", limits: { request: 16_384, response: 8192 } },
-  when: "Use when changing the storefront URL.",
+  when: "Use when the shop's web address or domain changed.",
   request: { body: jsonBody(saveStorefrontUrlSchema) },
   responses: { 200: jsonResponse("URL saved", savedRevisionResponse), ...errorResponses, 409: conflictResponse },
 });

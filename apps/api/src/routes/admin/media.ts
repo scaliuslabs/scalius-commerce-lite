@@ -186,7 +186,7 @@ const initiateRoute = createRoute({
     operationId: "dashboard.media.upload_initiate",
     permission: PERMISSIONS.MEDIA_UPLOAD,
     agent: { limits: { response: 16_384 } },
-    when: "Use when uploading local photos or videos (product gallery images): starts a resumable upload.",
+    when: "Use when uploading a photo, picture or video file for products or pages.",
     request: { body: jsonBody(initiateMediaUploadSchema) },
     responses: {
         201: jsonResponse("Upload initiated", successEnvelope(z.object({ session: uploadSessionSchema }))),

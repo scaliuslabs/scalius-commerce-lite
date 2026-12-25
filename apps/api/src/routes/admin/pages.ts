@@ -366,7 +366,7 @@ const deletePageRoute = createRoute({
   operationId: "dashboard.content.trash",
   permission: PERMISSIONS.PAGES_DELETE,
   agent: { risk: "destructive", revision: "required", limits: { response: 16_384 } },
-  when: "Use when moving one content page to trash.",
+  when: "Use when removing a page or article from the website (it goes to the trash).",
   request: { params: z.object({ id: z.string() }), body: jsonBody(pageRevisionBodySchema) },
   responses: { 204: noContentResponse, ...errorResponses, 409: conflictResponse },
 });

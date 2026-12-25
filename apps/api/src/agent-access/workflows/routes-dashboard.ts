@@ -261,7 +261,7 @@ export const DASHBOARD_AGENT_WORKFLOW_ROUTES = [
       "Record five damaged units against this SKU rather than replacing its absolute stock.",
     ],
     tags: ["inventory", "adjustment", "stock"],
-    operationIds: ["dashboard.inventory.lookup_sku", "dashboard.inventory.adjust_stock"],
+    operationIds: ["dashboard.inventory.lookup_sku", "dashboard.inventory.adjust"],
     requiresFacts: true,
     requiresConfirmation: true,
     requiresVerification: true,

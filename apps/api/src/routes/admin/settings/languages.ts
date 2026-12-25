@@ -85,7 +85,7 @@ app.openapi(createRoute({
 app.openapi(createRoute({
   operationId: "dashboard.languages.update",
   permission: PERMISSIONS.SETTINGS_GENERAL_EDIT,
-  when: "Use when publishing or unpublishing a language, or making it the store's default.",
+  when: "Use when publishing a language, or making one (Bangla, English) the shop's default.",
   method: "patch",
   path: "/{locale}",
   tags: [TAG],

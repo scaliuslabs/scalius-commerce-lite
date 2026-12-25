@@ -23,7 +23,7 @@ const listShippingMethodsRoute = createRoute({
   path: "/",
   operationId: "storefront.shipping_methods.list",
   agent: { limits: { request: 16_384, response: 32_768 } },
-  when: "Use when asked what delivery costs to a destination.",
+  when: "Use when a buyer asks what delivery to their city costs, whether the shop delivers there, or where they can pick up.",
   tags: ["Shipping Methods"],
   summary: "List the delivery rates offered for a destination",
   description:

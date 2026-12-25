@@ -142,7 +142,7 @@ app.openapi(createRoute({
     operationId: "dashboard.orders.disputes_summary",
     // Disputes: a chargeback recorded by hand moves the order's money, as a refund does.
     permission: PERMISSIONS.ORDERS_VIEW,
-    when: "Use when asked how many payment disputes wait for the store's answer and when the nearest deadline is.",
+    when: "Use when asked how many payments buyers or their banks dispute (chargebacks, stolen cards), and when the nearest answer is due.",
     method: "get",
     path: "/disputes/summary",
     tags: ["Admin - Orders"],

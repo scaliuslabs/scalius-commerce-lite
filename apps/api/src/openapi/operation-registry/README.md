@@ -75,7 +75,8 @@ Routing and gating fields (`x-scalius-agent`, every manifest entry):
 - `when`: one "Use when ..." line (at most 240 characters) per executable
   operation, in its route. Write it in the merchant's words, not
   with a sample value from a test task; the contract test fails on a missing
-  one. It is where an agent learns what a merchant calls this: `scalius_search`
+  one. It names what the person says, not what the software calls it ("still owes", "stickers",
+  "ship for nothing"), and claims nothing a neighbouring operation does better: `scalius_search`
   (`agent-access/mcp/search.ts`) ranks with it and `scalius_describe` shows it.
 - `dryRun`: `native` (the route takes `dryRun: true` and writes nothing),
   `preview:<operationId>` (a reviewed read on the same surface) or `none`.

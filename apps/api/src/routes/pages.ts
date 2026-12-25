@@ -26,7 +26,7 @@ const listPagesRoute = createRoute({
   tags: ["Pages"],
   summary: "List published pages with pagination",
   operationId: "storefront.pages.list",
-  when: "Use when listing published content pages.",
+  when: "Use when a buyer asks about the shop's rules (how long they can return, privacy, about us): its pages.",
   request: { query: pagesQuerySchema },
   responses: {
     200: jsonResponse("Page list with pagination", successEnvelope(z.object({

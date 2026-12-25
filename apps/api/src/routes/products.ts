@@ -658,7 +658,7 @@ const listProductsRoute = createRoute({
   path: "/",
   operationId: "storefront.products.list",
   agent: { limits: { request: 16_384 } },
-  when: "Use when finding products for a customer: something they describe, another colour or size, a gift, under a price, in stock.",
+  when: "Use when a buyer looks for something to buy: products by word, category, colour, size or price; what is new, cheap, or cheaper than another.",
   tags: ["Products"],
   summary: "List storefront products",
   request: { query: productFilterSchema },
@@ -883,7 +883,7 @@ const productRecommendationsRoute = createRoute({
   path: "/recommendations",
   operationId: "storefront.products.list_recommendations",
   agent: { limits: { request: 16_384 } },
-  when: "Use when suggesting products related to what the buyer views or holds in the cart.",
+  when: "Use when a buyer wants something similar to a product, or what goes with it.",
   tags: ["Products"],
   summary: "Recommend products for products the buyer is looking at or has in the cart",
   description:
@@ -957,7 +957,7 @@ const compareProductsRoute = createRoute({
   path: "/compare",
   operationId: "storefront.products.compare",
   agent: { limits: { request: 16_384 } },
-  when: "Use when comparing up to four products side by side.",
+  when: "Use when a buyer asks which of two or more products is better: their differences side by side.",
   tags: ["Products"],
   summary: "Compare up to four products side by side",
   description:
@@ -1032,7 +1032,7 @@ const getProductSectionRoute = createRoute({
   path: "/{slug}/sections/{section}",
   operationId: "storefront.products.get_section",
   agent: { limits: { request: 16_384, response: 61_440 } },
-  when: "Use when reading one part of a product page (details, variants, specs, price).",
+  when: "Use when a buyer asks about one product: its details, sizes and colours, price, whether it is in stock, photos.",
   tags: ["Products"],
   summary: "Get one bounded, reconstructable storefront product section",
   request: {
