@@ -11,6 +11,7 @@ import { buildBatchGuard, isBatchGuardError, safeBatch, isDatabaseError, type Da
 import { MAX_STORE_LANGUAGES, isStoreLocale } from "@scalius/shared/translations";
 import { AppError, ConflictError, NotFoundError, ValidationError } from "@scalius/core/errors";
 import { removedNamesStatements } from "../../search";
+import { DEFAULT_STORE_LOCALE_SQL } from "./checkout-copy";
 
 type SQLiteBatchItem = BatchItem<"sqlite">;
 
@@ -167,7 +168,7 @@ export async function setDefaultStoreLanguage(db: Database, locale: string): Pro
       ...ensureStoreLanguageWrites(db, [current.locale], { publish: true }),
       db.update(marketPresences).set({ locale: current.locale })
         .where(and(eq(marketPresences.marketId, BACKUP_MARKET_ID), eq(marketPresences.kind, "subfolder"), eq(marketPresences.value, ""))),
-      ...checkoutCopyFollowsDefaultWrites(db, current.locale),
+      ...checkoutCopyInUseWrites(db),
     ] as never);
   } catch (error) {
     throw storeLanguageWriteError(error);
@@ -194,34 +195,20 @@ export function ensureStoreLanguageWrites(db: Database, locales: readonly string
 }
 
 /**
- * The checkout copy in use (`is_active`) moves to the new default language's
- * copy, when the store has one; otherwise it stays (the read picks the copy
- * by language first, so the root shows the default language's copy anyway).
+ * Settles which checkout copy is in use (`is_active`): the default language's,
+ * else the one in use now, else the oldest. It is never a choice of its own:
+ * a page reads the copy of its language, and only the default language's copy
+ * (and its form fields) serves the others. For the batch of every write that
+ * changes a copy or the default language, after that write.
  */
-export function checkoutCopyFollowsDefaultWrites(db: Database, locale: string): SQLiteBatchItem[] {
-  const hasCopy = sql`EXISTS (SELECT 1 FROM ${checkoutLanguages} AS default_copy WHERE default_copy.deleted_at IS NULL AND lower(substr(default_copy.code, 1, 2)) = ${locale})`;
+export function checkoutCopyInUseWrites(db: Database): SQLiteBatchItem[] {
+  const chosen = sql`(SELECT chosen_copy.id FROM ${checkoutLanguages} AS chosen_copy WHERE chosen_copy.deleted_at IS NULL
+    ORDER BY CASE WHEN lower(substr(chosen_copy.code, 1, 2)) = ${DEFAULT_STORE_LOCALE_SQL} THEN 0 ELSE 1 END,
+      chosen_copy.is_active DESC, chosen_copy.is_default DESC, chosen_copy.created_at, chosen_copy.id LIMIT 1)`;
   return [
     db.update(checkoutLanguages).set({ isActive: false })
-      .where(and(eq(checkoutLanguages.isActive, true), hasCopy)) as unknown as SQLiteBatchItem,
+      .where(and(eq(checkoutLanguages.isActive, true), sql`${checkoutLanguages.id} <> COALESCE(${chosen}, '')`)) as unknown as SQLiteBatchItem,
     db.update(checkoutLanguages).set({ isActive: true })
-      .where(sql`${checkoutLanguages.id} = (SELECT chosen_copy.id FROM ${checkoutLanguages} AS chosen_copy
-        WHERE chosen_copy.deleted_at IS NULL AND lower(substr(chosen_copy.code, 1, 2)) = ${locale}
-        ORDER BY chosen_copy.is_default DESC, chosen_copy.id LIMIT 1)`) as unknown as SQLiteBatchItem,
-  ];
-}
-
-/**
- * The checkout copy put in use (`is_active`, Settings → Checkout languages)
- * is the default language's copy, so its language becomes the default
- * language (published, at the root): the writes that follow it, none for a
- * code that names no two-letter language.
- */
-export function defaultLanguageFollowsCopyWrites(db: Database, code: string): SQLiteBatchItem[] {
-  const locale = code.trim().toLowerCase().slice(0, 2);
-  if (!isStoreLocale(locale)) return [];
-  return [
-    ...ensureStoreLanguageWrites(db, [locale], { publish: true }),
-    db.update(marketPresences).set({ locale })
-      .where(and(eq(marketPresences.marketId, BACKUP_MARKET_ID), eq(marketPresences.kind, "subfolder"), eq(marketPresences.value, ""))) as unknown as SQLiteBatchItem,
+      .where(and(eq(checkoutLanguages.isActive, false), sql`${checkoutLanguages.id} = ${chosen}`)) as unknown as SQLiteBatchItem,
   ];
 }
