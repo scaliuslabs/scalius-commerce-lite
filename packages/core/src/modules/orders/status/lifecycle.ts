@@ -1,6 +1,8 @@
 // The order status kernel: validated status changes, inventory reconciliation, COD gates and cancel guards. Fulfilment actions call it.
 import { cashForDueMinor } from "@scalius/shared/currency-policy";
 import { buildBatchGuard, chunkForD1, isBatchGuardError, safeBatch, type Database } from "@scalius/database/client";
+import { refusalOfBlock, type OrderRunRefusal } from "@scalius/shared/bulk-order-refusals";
+import { refusalOfError, refusedOrder, type BulkOrderActionResult } from "../run-refusal";
 import { orderHoldsNoMoney, orderMoneyDue, type OrderActionBlock, type OrderMoneyDue } from "@scalius/shared/order-admin-actions";
 import type { BatchItem } from "drizzle-orm/batch";
 import { buildOrderEventInsert, newOrderEventId, orderEventIdForRequest, type OrderEventKind } from "../timeline";
@@ -761,12 +763,6 @@ export async function assertOrderLinesHandedOver(
     }
 }
 
-export interface BulkOrderActionResult {
-    orderId: string;
-    success: boolean;
-    error?: string;
-}
-
 /** A bulk confirm's refusal by the reason the order's actions block Confirmed. */
 const BULK_CONFIRM_REFUSALS: Partial<Record<OrderActionBlock, string>> = {
     courier_check: SHIPMENT_CLAIM_CONFLICT_MESSAGE,
@@ -774,6 +770,10 @@ const BULK_CONFIRM_REFUSALS: Partial<Record<OrderActionBlock, string>> = {
     payment_in_progress: ACTIVE_PAYMENT_SESSION_SETUP_MESSAGE,
     on_hold: "This order is on hold for review. Release the hold first.",
 };
+
+/** `deferred`: left for the caller's next request, neither done nor refused. */
+type BulkConfirmResult = (BulkOrderActionResult & { outboxId?: string; deferred?: undefined })
+    | { orderId: string; success: false; deferred: true; code?: undefined; error?: undefined; outboxId?: undefined };
 
 /** Orders whose confirm statements share one batch (three statements each). */
 const BULK_CONFIRM_BATCH_ORDERS = 30;
@@ -798,7 +798,7 @@ export async function bulkConfirmOrders(
     db: Database,
     orderIds: readonly string[],
     options: { requestKey?: string; actorId?: string | null; source?: string; maxStockRepairs?: number } = {},
-): Promise<Array<BulkOrderActionResult & { outboxId?: string; deferred?: true }>> {
+): Promise<BulkConfirmResult[]> {
     const ids = [...new Set(orderIds)];
     const eventKey = options.requestKey ? `bulk-confirm:${options.requestKey}` : null;
     const source = options.source ?? "orders-bulk-confirm";
@@ -838,23 +838,23 @@ export async function bulkConfirmOrders(
     }
     const byId = new Map(rows.map((row) => [row.id, row]));
 
-    const results = new Map<string, BulkOrderActionResult & { outboxId?: string; deferred?: true }>();
+    const results = new Map<string, BulkConfirmResult>();
     const stockRepairs: Array<{ orderId: string; status: string; version: number }> = [];
-    const fail = (orderId: string, error: string) => results.set(orderId, { orderId, success: false, error });
+    const fail = (orderId: string, code: OrderRunRefusal, error: string) => results.set(orderId, refusedOrder(orderId, code, error));
     const pending: Array<{ orderId: string; statements: SQLiteBatchItem[]; outboxId: string }> = [];
     for (const orderId of ids) {
         const order = byId.get(orderId);
-        if (!order) { fail(orderId, "Order not found"); continue; }
+        if (!order) { fail(orderId, "order_gone", "Order not found"); continue; }
         // The confirm with this key already committed, with its line and message.
         if (replayed.has(orderId)) { results.set(orderId, { orderId, success: true }); continue; }
         // Confirmed is refused by the actions the order is read with, as the single status command does.
         const confirm = orderActionsFromFacts(order).moves.find((move) => move.status === OrderStatus.CONFIRMED);
         if (!confirm) {
-            fail(orderId, "Only new orders can be confirmed.");
+            fail(orderId, "not_new", "Only new orders can be confirmed.");
             continue;
         }
         if (!confirm.available) {
-            fail(orderId, BULK_CONFIRM_REFUSALS[confirm.reason!] ?? ORDER_CHANGED_MESSAGE);
+            fail(orderId, refusalOfBlock(confirm.reason), BULK_CONFIRM_REFUSALS[confirm.reason!] ?? ORDER_CHANGED_MESSAGE);
             continue;
         }
         if (order.inventoryAction === "restored") {
@@ -921,12 +921,12 @@ export async function bulkConfirmOrders(
                 if ((claimed?.length ?? 0) > 0) {
                     results.set(entry.orderId, { orderId: entry.orderId, success: true, outboxId: entry.outboxId });
                 } else {
-                    fail(entry.orderId, ORDER_CHANGED_MESSAGE);
+                    fail(entry.orderId, "order_changed", ORDER_CHANGED_MESSAGE);
                 }
             });
         } catch (error: unknown) {
             console.error("[orders.bulk-confirm] a confirm batch failed", error instanceof Error ? error.message : "unknown");
-            for (const entry of slice) fail(entry.orderId, "Couldn't confirm this order. Try again.");
+            for (const entry of slice) fail(entry.orderId, "failed", "Couldn't confirm this order. Try again.");
         }
     }
     const maxStockRepairs = options.maxStockRepairs ?? Number.POSITIVE_INFINITY;
@@ -943,7 +943,7 @@ export async function bulkConfirmOrders(
             });
             results.set(repair.orderId, { orderId: repair.orderId, success: true, outboxId: update.outboxIds?.[0] });
         } catch (error: unknown) {
-            fail(repair.orderId, error instanceof Error ? error.message : "Couldn't confirm this order.");
+            results.set(repair.orderId, refusalOfError(repair.orderId, error));
         }
     }
     return ids.map((orderId) => results.get(orderId)!);

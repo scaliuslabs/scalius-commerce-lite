@@ -18,7 +18,9 @@ export function checkoutText(template: string, values: Readonly<Record<string, s
 /**
  * An identifier or a number written as text (an order number "#1105", a
  * phone number) in the page's digits: each Latin digit becomes the page's
- * own (Bangla on a Bangla page); everything else stays as it is. Links keep
+ * own (Bangla on a Bangla page); everything else stays as it is, digits glued
+ * to Latin letters too ("V43X" is a code, "2XL" a size). A code is never put
+ * through here: it is matched as it is written. Links keep
  * the Latin text (`tel:`); this is only what the buyer reads.
  */
 export function pageDigits(value: string | null | undefined): string {
@@ -26,7 +28,7 @@ export function pageDigits(value: string | null | undefined): string {
   const zero = formatCount(0);
   if (zero === "0" || zero.length !== 1) return text;
   const base = zero.codePointAt(0)!;
-  return text.replace(/[0-9]/g, (digit) => String.fromCodePoint(base + Number(digit)));
+  return text.replace(/[A-Za-z0-9]+/g, (word) => /[A-Za-z]/.test(word) ? word : word.replace(/[0-9]/g, (digit) => String.fromCodePoint(base + Number(digit))));
 }
 
 /**

@@ -41,7 +41,7 @@ import {
   type PluginManifestInput,
   type PluginRouteRequest,
 } from "@scalius/plugin-sdk";
-import { PATHAO_HOSTS, STEADFAST_HOSTS, courierProviders } from "./couriers";
+import { PATHAO_HOSTS, STATUS_WORDS, STEADFAST_HOSTS, courierProviders } from "./couriers";
 import { FRAUD_CHECKERS, fraudProviders } from "./fraud";
 import { continuePathaoRefresh, pathaoRefreshRunning, readPathaoRefresh, startPathaoRefresh, type PathaoRefreshState } from "./pathao-places";
 import { loadPlacesStep, PLACES_JOB, PLACES_TOTAL, PLACES_VERSION, placesCurrent, readPlacesState, runningPlacesLoad, startPlacesLoad, type PlacesState } from "./places";
@@ -383,6 +383,7 @@ export const manifest = {
         operations: ["rates", "verifyWebhook", "testConnection"],
         settings: ["pathao_base_url", "pathao_client_id", "pathao_client_secret", "pathao_username", "pathao_password", "pathao_store_id"],
         trackingUrl: "https://merchant.pathao.com/tracking?consignment_id={trackingId}",
+        statusWords: STATUS_WORDS.pathao,
         // Pathao books by its own city and zone (and area) ids, kept on the places.
         locations: { key: "pathao", required: ["city", "zone"], numeric: true },
         // Chosen per booking; the settings' delivery and item type are the defaults.
@@ -399,6 +400,7 @@ export const manifest = {
         operations: ["findShipment", "verifyWebhook", "testConnection"],
         settings: ["steadfast_base_url", "steadfast_api_key", "steadfast_secret_key"],
         trackingUrl: "https://steadfast.com.bd/t/{trackingId}",
+        statusWords: STATUS_WORDS.steadfast,
       },
     ],
     sms: [

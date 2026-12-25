@@ -44,12 +44,6 @@ export async function clearShipmentClaim(db: Database, orderId: string, claimId:
     ]);
 }
 
-export const SENDABLE_ORDER_STATUSES = new Set<string>([
-    OrderStatus.CONFIRMED,
-    OrderStatus.SHIPPED,
-    OrderStatus.DELIVERED,
-]);
-
 export async function findShipmentByRequestKey(db: Database, orderId: string, requestKey: string) {
     const rows = await db.select({
         id: deliveryShipments.id,

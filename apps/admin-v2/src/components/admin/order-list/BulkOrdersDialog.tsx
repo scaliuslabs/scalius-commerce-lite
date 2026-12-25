@@ -29,6 +29,7 @@ import { resourceMessages } from "~/i18n/resource";
 import { orderMessages, orderStatusLabel } from "~/i18n/orders";
 import { orderListMessages, pluralKey } from "~/i18n/order-list";
 import { orderListDialogMessages, type OrderListDialogMessageKey } from "~/i18n/order-list-dialogs";
+import { orderRunRefusalText } from "~/i18n/order-run-refusals";
 import { planOrderBulkAction, type OrderBulkAction, type OrderBulkOutcome } from "./order-bulk-actions";
 import { Field } from "~/components/ui/field";
 
@@ -199,7 +200,7 @@ export function BulkOrdersDialog({
                       count: group.count,
                       status: orderStatusLabel(to, group.status).toLocaleLowerCase(),
                     })
-                  : `${t(dialogPluralKey("skipBlocked", group.count), { count: group.count })} ${tl(`block.${group.reason}`)}`}
+                  : `${t(dialogPluralKey("skipBlocked", group.count), { count: group.count })} ${orderRunRefusalText(group.reason, null)}`}
               </li>
             ))}
           </ul>

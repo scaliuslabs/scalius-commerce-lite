@@ -3,11 +3,12 @@
 // ends it, the cleanup's or staff's, also puts it away (`deleted_at`): the
 // order list and every count leave it out, and it stands among the abandoned
 // checkouts.
+import { SESSION_STATUSES } from "@scalius/shared/payment-session-state";
 import { abandonedCheckouts, orderPayments, orders, OrderStatus, paymentSessionAttempts, PaymentRecordStatus } from "@scalius/database/schema";
 import { and, eq, inArray, isNotNull, ne, sql, type SQL } from "drizzle-orm";
 import type { Database } from "@scalius/database/client";
 import { qualifiedColumn } from "../../utils/qualified-column";
-import { isOnlinePaymentMethod, lateMoneyToReturnSql, SESSION_HOLD, SESSION_STATUSES } from "../payments";
+import { isOnlinePaymentMethod, lateMoneyToReturnSql, SESSION_HOLD } from "../payments";
 import { GIFT_CARD_PAYMENT_METHOD } from "../gift-cards";
 
 /** `deleted_at` of a checkout that ends unpaid. Money that came late and staff must return keeps it in view. */

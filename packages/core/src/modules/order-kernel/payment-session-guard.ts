@@ -50,7 +50,7 @@ export async function assertNoActivePaymentSessionAttemptsForOrders(
 
   const affectedOrderIds = [...new Set(rows.map((row) => row.orderId).filter(Boolean))];
   if (affectedOrderIds.length > 0) {
-    throw new ConflictError(`${message} Affected orders: ${affectedOrderIds.join(", ")}.`);
+    throw new ConflictError(`${message} Affected orders: ${affectedOrderIds.join(", ")}.`, { reason: "payment_in_progress" });
   }
 }
 

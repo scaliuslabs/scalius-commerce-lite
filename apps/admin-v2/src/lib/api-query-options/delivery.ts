@@ -26,7 +26,7 @@ async function getAllDeliveryProviders(): Promise<DeliveryProviderRecord[]> {
   const providers: DeliveryProviderRecord[] = [];
   for (let page = 1; page <= 100; page += 1) {
     const result = await apiData(getApiV1AdminSettingsDeliveryProviders({
-      query: { page, limit: 10 },
+      query: { page, limit: 10, words: "true" },
     }));
     providers.push(...(result.providers as DeliveryProviderRecord[]));
     if (!result.pagination.hasMore) return providers;

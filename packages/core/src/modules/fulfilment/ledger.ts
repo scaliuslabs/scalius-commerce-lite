@@ -142,7 +142,7 @@ export function resolveFulfilmentLines(
     if (lines.length === 0) {
         throw new ValidationError(requested
             ? "Choose at least one item."
-            : `Nothing in this order is left to ${wording.verb}: it was already ${wording.noun} or refunded.`);
+            : `Nothing in this order is left to ${wording.verb}: it was already ${wording.noun} or refunded.`, { reason: "nothing_to_ship" });
     }
     if (new Set(lines.map((line) => line.orderItemId)).size !== lines.length) {
         throw new ValidationError("Each item can appear only once.");
@@ -554,7 +554,7 @@ export async function recordOrderFulfilment(
     const prepareWrites = async () => {
         // The cash comes first, prepared from the order this hand-over read; the hand-over follows on its version.
         const cash = cashCollection ? await prepareCODCollection(db, { orderId, ...cashCollection }) : null;
-        if (cash && (cash.alreadyRecorded || cash.fromVersion !== order.version)) throw new ConflictError(ORDER_CHANGED_MESSAGE);
+        if (cash && (cash.alreadyRecorded || cash.fromVersion !== order.version)) throw new ConflictError(ORDER_CHANGED_MESSAGE, { reason: "order_changed" });
         const version = cash?.nextVersion ?? order.version;
         const claimCondition = and(
             eq(orders.id, orderId),
@@ -624,7 +624,7 @@ export async function recordOrderFulfilment(
             return replayResult(db, orderId, raced);
         }
         if (isBatchGuardError(error, FULFILMENT_CLAIM_GUARD) || isCODCollectionConflictError(error) || isLedgerBoundsError(error) || isOrderInventoryConflictError(error)) {
-            throw new ConflictError(ORDER_CHANGED_MESSAGE);
+            throw new ConflictError(ORDER_CHANGED_MESSAGE, { reason: "order_changed" });
         }
         throw error;
     }
@@ -793,7 +793,7 @@ export async function voidOrderFulfilment(
         if (isBatchGuardError(error, FULFILMENT_CLAIM_GUARD)) {
             throw await orderWriteConflict(db, orderId, options.expectedVersion);
         }
-        if (isOrderInventoryConflictError(error)) throw new ConflictError(ORDER_CHANGED_MESSAGE);
+        if (isOrderInventoryConflictError(error)) throw new ConflictError(ORDER_CHANGED_MESSAGE, { reason: "order_changed" });
         if (isBatchGuardError(error, PARCEL_SETTLED_GUARD)) {
             throw new ConflictError("This parcel's delivery is already settled, so it can't be taken back. Record a return instead.");
         }
@@ -921,7 +921,7 @@ export async function commitCourierBooking(
                     orderId,
                     kind: "ship",
                     requestKey: `courier:${shipmentId}`,
-                    actor: { type: "system", id: null },
+                    actor: input.actorId ? { type: "admin", id: input.actorId } : { type: "system", id: null },
                     shipmentId,
                     lines,
                 }) : []),
@@ -960,7 +960,7 @@ export async function commitCourierBooking(
             }),
         });
     } catch (error) {
-        if (isBatchGuardError(error, FULFILMENT_CLAIM_GUARD) || isLedgerBoundsError(error)) throw new ConflictError(ORDER_CHANGED_MESSAGE);
+        if (isBatchGuardError(error, FULFILMENT_CLAIM_GUARD) || isLedgerBoundsError(error)) throw new ConflictError(ORDER_CHANGED_MESSAGE, { reason: "order_changed" });
         throw error;
     }
 }

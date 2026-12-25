@@ -151,7 +151,7 @@ export function expiredShipmentClaimCondition() {
  */
 export class ShipmentClaimConflictError extends ConflictError {
     constructor() {
-        super(SHIPMENT_CLAIM_CONFLICT_MESSAGE);
+        super(SHIPMENT_CLAIM_CONFLICT_MESSAGE, { reason: "courier_check" });
     }
 }
 

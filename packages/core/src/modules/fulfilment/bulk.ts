@@ -27,9 +27,10 @@ import {
   SHIPMENT_CLAIM_CONFLICT_MESSAGE,
   SHIPMENT_CLAIM_LEASE_SECONDS,
   shipUnitsLeftCondition,
-  validateTransition,
+  canTransitionTo,
 } from "../order-kernel";
 import { sql, eq, and } from "drizzle-orm";
+import { unsendableStatus } from "@scalius/shared/bulk-order-refusals";
 import { sendsUnpaid } from "@scalius/shared/order-admin-actions";
 import type { BatchItem } from "drizzle-orm/batch";
 import { safeBatch } from "@scalius/database/client";
@@ -37,6 +38,8 @@ import { AppError, NotFoundError, ValidationError } from "@scalius/core/errors";
 import {
   assertOrderNotOnHold,
   type BulkOrderActionResult,
+  refusalOfError,
+  refusedOrder,
   bulkShipOrderSchema,
   noOpenOrderHoldCondition,
   reconcileInventoryForStatus,
@@ -46,12 +49,11 @@ import {
     clearShipmentClaim,
     findShipmentByRequestKey,
     parseShipmentMetadata,
-    SENDABLE_ORDER_STATUSES,
 } from "./shared";
 import { commitCourierBooking, recordCourierBookingFulfilment, recordOrderFulfilment } from "./ledger";
 
 /** What became of one order of a courier booking request. */
-export interface CourierBookingResult extends BulkOrderActionResult {
+export type CourierBookingResult = BulkOrderActionResult & {
     message?: string;
     shipmentId?: string;
     /** The parcel is with the courier, or may be: staff finish or check it on the order. */
@@ -61,7 +63,7 @@ export interface CourierBookingResult extends BulkOrderActionResult {
     outboxIds?: string[];
     /** Internal cache signal; API responses must not expose it. */
     availabilityTransitionVariantIds?: string[];
-}
+};
 
 /** Why staff finish a booking: the courier has the parcel, the order does not know it yet. */
 const BOOKING_NOT_FINISHED = "booking_not_finished";
@@ -153,9 +155,10 @@ export async function resolveExpiredShipmentClaim(
     const results = await safeBatch(db, statements) as Array<{ id: string }[]>;
     const result = {
         orderId,
-        success: false,
+        success: false as const,
         reconciliationRequired: true,
         shipmentId: claimId,
+        code: "courier_check" as const,
         error: "Previous shipment creation attempt requires reconciliation before retry.",
     };
     // Another finisher moved the order or the row first: nothing was written here.
@@ -195,18 +198,14 @@ export async function bulkShipOrders(
         couriers,
     );
     if (!providerReadiness.ready) {
-        return validatedOrderIds.map((orderId) => ({
-            orderId,
-            success: false,
-            error: providerReadiness.message,
-        }));
+        return validatedOrderIds.map((orderId) => refusedOrder(orderId, "courier_not_ready", providerReadiness.message));
     }
     // Options the courier does not take refuse every order before any is claimed (a claim moves the order's revision).
     const refusedOptions = validatedOptions.bookingOptions
         ? refusedBookingOptions(providerReadiness.courier, validatedOptions.bookingOptions)
         : null;
     if (refusedOptions) {
-        return validatedOrderIds.map((orderId) => ({ orderId, success: false, error: refusedOptions }));
+        return validatedOrderIds.map((orderId) => refusedOrder(orderId, "courier_options", refusedOptions));
     }
 
     for (const orderId of validatedOrderIds) {
@@ -246,7 +245,7 @@ export async function bulkShipOrders(
                 continue;
             }
             if (isShipmentClaimLeaseLive(order)) {
-                results.push({ orderId, success: false, error: SHIPMENT_CLAIM_CONFLICT_MESSAGE });
+                results.push(refusedOrder(orderId, "courier_check", SHIPMENT_CLAIM_CONFLICT_MESSAGE));
                 continue;
             }
             if (order.shipmentClaimId) {
@@ -256,14 +255,17 @@ export async function bulkShipOrders(
                     continue;
                 }
             }
-            validateTransition("order", order.status, OrderStatus.SHIPPED);
+            if (order.status !== OrderStatus.SHIPPED && !canTransitionTo("order", order.status, OrderStatus.SHIPPED)) {
+                results.push(refusedOrder(orderId, unsendableStatus(order.status), order.status === OrderStatus.PENDING ? "Confirm the order before sending it." : `This order is ${order.status}, so it can't be sent.`));
+                continue;
+            }
             await assertOrderNotOnHold(db, orderId);
             if (!order.shipsSomething) {
-                results.push({ orderId, success: false, error: NOTHING_TO_SHIP_MESSAGE });
+                results.push(refusedOrder(orderId, "nothing_to_ship", NOTHING_TO_SHIP_MESSAGE));
                 continue;
             }
             if (!validatedOptions.sendUnpaid && sendsUnpaid(order)) {
-                results.push({ orderId, success: false, error: SENDS_UNPAID_MESSAGE });
+                results.push(refusedOrder(orderId, "money_due", SENDS_UNPAID_MESSAGE));
                 continue;
             }
 
@@ -285,7 +287,7 @@ export async function bulkShipOrders(
             )).returning({ id: orders.id });
 
             if (claimResult.length === 0) {
-                results.push({ orderId, success: false, error: "Order was modified concurrently" });
+                results.push(refusedOrder(orderId, "order_changed", "Order was modified concurrently"));
                 continue;
             }
 
@@ -300,17 +302,15 @@ export async function bulkShipOrders(
             if (shipment.reconciliationRequired) {
                 await holdShipmentClaimForReconciliation(db, orderId, claimId);
                 results.push({
-                    orderId,
-                    success: false,
+                    ...refusedOrder(orderId, shipment.code ?? "courier_no_answer", shipment.message),
                     shipmentId: claimId,
                     reconciliationRequired: true,
-                    error: shipment.message,
                 });
                 continue;
             }
             if (!shipment.booking) {
                 await clearShipmentClaim(db, orderId, claimId);
-                results.push({ orderId, success: false, error: shipment.message });
+                results.push(refusedOrder(orderId, shipment.code ?? "failed", shipment.message));
                 continue;
             }
             try {
@@ -324,15 +324,13 @@ export async function bulkShipOrders(
                 await markShipmentReconciliationRequired(db, claimId, BOOKING_NOT_FINISHED, shipment.data, error).catch(() => undefined);
                 await holdShipmentClaimForReconciliation(db, orderId, claimId);
                 results.push({
-                    orderId,
-                    success: false,
+                    ...refusedOrder(orderId, "booking_to_finish", `The courier booked this parcel, but the order couldn't be marked sent${error instanceof AppError ? `: ${error.message}` : "."} Open the order to finish it.`),
                     shipmentId: claimId,
                     reconciliationRequired: true,
-                    error: `The courier booked this parcel, but the order couldn't be marked sent${error instanceof AppError ? `: ${error.message}` : "."} Open the order to finish it.`,
                 });
             }
         } catch (error: unknown) {
-            results.push({ orderId, success: false, error: error instanceof Error ? error.message : String(error) });
+            results.push(refusalOfError(orderId, error));
         }
     }
     return results;
@@ -380,13 +378,9 @@ export async function bulkFulfillOrders(
                 continue;
             }
             if (order.status !== OrderStatus.CONFIRMED) {
-                results.push({
-                    orderId,
-                    success: false,
-                    error: SENDABLE_ORDER_STATUSES.has(order.status)
-                        ? "This order was already sent."
-                        : "Confirm the order before sending it.",
-                });
+                const code = unsendableStatus(order.status);
+                results.push(refusedOrder(orderId, code, code === "already_sent" ? "This order was already sent."
+                    : code === "order_closed" ? "A cancelled, returned or refunded order can't be sent." : "Confirm the order before sending it."));
                 continue;
             }
             const sent = await recordOrderFulfilment(db, orderId, {
@@ -405,7 +399,7 @@ export async function bulkFulfillOrders(
                 },
             });
         } catch (error: unknown) {
-            results.push({ orderId, success: false, error: error instanceof Error ? error.message : "Couldn't send this order." });
+            results.push(refusalOfError(orderId, error));
         }
     }
     return results;

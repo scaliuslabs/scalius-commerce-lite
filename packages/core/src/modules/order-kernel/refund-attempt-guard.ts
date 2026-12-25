@@ -235,7 +235,7 @@ export async function assertNoRefundLocksOrder(
   const pendingRefund = attempt
     ? null
     : await db.select({ id: orderPayments.id }).from(orderPayments).where(lockingPendingRefundWhere(orderId)).get();
-  if (attempt || pendingRefund) throw new ConflictError(options.message ?? ORDER_REFUND_MUTATION_BLOCKED_MESSAGE);
+  if (attempt || pendingRefund) throw new ConflictError(options.message ?? ORDER_REFUND_MUTATION_BLOCKED_MESSAGE, { reason: "refund_in_progress" });
 }
 
 /** Refuses a change to any of the orders while a refund locks one. */
@@ -251,5 +251,6 @@ export async function assertNoRefundLocksOrders(
   if (locked.length === 0) return;
   throw new ConflictError(
     options.message ?? `${ORDER_REFUND_MUTATION_BLOCKED_MESSAGE} Affected orders: ${locked.map((row) => row.id).join(", ")}.`,
+    { reason: "refund_in_progress" },
   );
 }

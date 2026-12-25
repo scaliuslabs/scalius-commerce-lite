@@ -1,6 +1,8 @@
 import { formatOrderDate } from "~/components/admin/orderview/formatters";
 import { formatList } from "@scalius/shared/locale-words";
-import { getLocale } from "~/i18n";
+import { getLocale, translate } from "~/i18n";
+import { shipmentStatusLabel, shipmentStatusMessages } from "~/i18n/shipment-status";
+import { saidByCourier, type CourierVocabulary } from "./courier-words";
 import { orderDetailLabel } from "~/i18n/order-detail";
 import { seededName } from "~/lib/seeded-names";
 import type { OrderTimelineMessageKey } from "~/i18n/order-timeline";
@@ -68,6 +70,7 @@ export function describeTimelineEvent(
   t: DetailT,
   o: OrderT,
   money: (amount: number) => string,
+  couriers?: readonly CourierVocabulary[],
 ): TimelineLine {
   const data = event.data ?? {};
   const body = text(event.body);
@@ -255,14 +258,15 @@ export function describeTimelineEvent(
       };
     case "courier_report": {
       // A courier's report over a settled parcel (its words are the courier's own): held for staff, recorded, or set aside.
+      const said = saidByCourier(text(data.rawStatus), text(data.courierName), couriers);
       const vars = {
         courier: text(data.courierName) ?? t("fulfill.defaultCourier"),
-        words: text(data.rawStatus) ?? text(data.reportedStatus) ?? "",
+        words: said ?? shipmentStatusLabel((key) => translate(shipmentStatusMessages, key), text(data.reportedStatus) ?? "unknown"),
       };
       const outcome = text(data.outcome);
       // Staff asked the courier to cancel the booking: its answer, and its own words.
       if (outcome === "cancel_cancelled" || outcome === "cancel_refused" || outcome === "cancel_requested" || outcome === "cancel_no_answer" || outcome === "cancel_moved") {
-        return { text: t(`timeline.${outcome}`, vars), detail: text(data.rawStatus) };
+        return { text: t(`timeline.${outcome}`, vars), detail: said };
       }
       if (outcome === "not_delivered") return { text: t("timeline.courierNotDelivered", vars), detail: null };
       if (outcome === "coming_back") return { text: t("timeline.courierComingBack", vars), detail: null };
