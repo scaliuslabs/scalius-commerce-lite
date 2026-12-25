@@ -59,8 +59,10 @@ export type CartDiscount = z.infer<typeof cartDiscountSchema>;
 /**
  * The apps' part of the cart check, and the applied codes' effect when it was
  * asked: the store's discounts, then one cart the apps read (the quote's:
- * those discounts, the codes, the destination, the buyer) for their rules,
- * their discounts and their blocks.
+ * those discounts, the codes, the buyer) for their rules, their discounts and
+ * their blocks. Before a delivery is priced only the discounts are told the
+ * country; to a rule and a block the destination is not known yet, since a
+ * released rule may refuse an address with no city (tests/replay holds it).
  */
 export async function priceCartCheck(
   db: Database,
@@ -114,15 +116,16 @@ export async function priceCartCheck(
     cart: { ...cart, money },
     channel: input.channel,
     customerId: await input.customerId,
-    destination: delivery ? appCartDestinationOf(delivery) : input.shipsNothing ? null : input.destination,
+    destination: delivery ? appCartDestinationOf(delivery) : input.destination,
     discountCodes: codes ?? [],
     attributes: input.attributes,
     platform: pricing.then((priced) => priced?.allocation),
   }) : null);
   const [first, appCart] = await Promise.all([pricing, readCart()]);
+  const checkCart = !valid || !appCart ? null : delivery ? appCart : { ...appCart, cart: { ...appCart.cart, destination: null } };
   platform = first;
   const [ruleErrors, appDiscounts] = await Promise.all([
-    valid ? checkStorefrontCartRules(apps, appCart) : [],
+    checkStorefrontCartRules(apps, checkCart),
     first ? previewStorefrontAppDiscounts(apps, appCart, {
       allocation: first.allocation,
       classes: platformDiscountClasses(first),
@@ -133,7 +136,7 @@ export async function priceCartCheck(
   return {
     ruleErrors,
     ...(platform ? { discount: presentCartDiscount(cart, currency, platform, appDiscounts, input.buyerLineCount) } : {}),
-    appCart: valid ? appCart?.cart ?? null : null,
+    appCart: checkCart?.cart ?? null,
   };
 }
 
