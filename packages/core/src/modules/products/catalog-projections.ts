@@ -80,8 +80,8 @@ interface ProductScope {
 /**
  * The products named by ids (or by their SKUs' ids), as one bound JSON
  * parameter. The kits holding those SKUs are not in it: a write never pays for
- * them. 0224's queue triggers note an item SKU whose stock, tracking or status
- * moved, and `refreshQueuedKitItems` refreshes its kits after the write, in
+ * them. Queue triggers (0285) note an item SKU when what it allows a kit moves,
+ * and `refreshQueuedKitItems` refreshes its kits after the write, in
  * bounded chunks (checkout always checks a kit's items itself).
  */
 function idScope(kind: "product" | "sku", ids: readonly string[]): ProductScope {

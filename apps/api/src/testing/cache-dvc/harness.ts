@@ -1002,15 +1002,16 @@ export class DvcHarness {
   }
 
   /** Apply one write; returns the clock after it (the `_sv` a merchant would carry). */
-  async write(kind: "mutation" | "curated" | "time" | "band" | "tree" | "json"): Promise<number | null> {
+  async write(kind: "mutation" | "curated" | "time" | "band" | "kit" | "tree" | "json"): Promise<number | null> {
     this.assertLive();
     this.config.setSystemTime(this.now);
     const before = this.rowLog.position();
     const triggerBefore = this.clock.name === "triggers" ? await this.clock.current() : 0;
     let wrote = false;
     let singleStatement = kind === "band" || kind === "tree" || kind === "json";
-    // Half of the raw writes hold the clock, as a `holdCacheClock` batch does (service writes hold their own).
-    const held = this.clock.name === "triggers" && kind !== "curated" && kind !== "time" && this.rng.chance(0.5);
+    // Half of the raw writes hold the clock, as a `holdCacheClock` batch does (service writes hold their own;
+    // a kit's two writes are two transactions with renders between).
+    const held = this.clock.name === "triggers" && kind !== "curated" && kind !== "time" && kind !== "kit" && this.rng.chance(0.5);
     if (held) this.sqlite.exec("UPDATE cache_clock SET held = 1 WHERE id = 1");
     if (kind === "mutation") {
       const count = this.rng.weighted([[6, 1], [3, 2], [1, 3]]);
@@ -1041,6 +1042,8 @@ export class DvcHarness {
       }
     } else if (kind === "band") {
       wrote = this.bandWalk();
+    } else if (kind === "kit") {
+      wrote = await this.kitItemThereAndBack();
     } else if (kind === "tree") {
       const mutation = this.mutator.update("categories", "parent_id");
       if (mutation) {
@@ -1073,9 +1076,9 @@ export class DvcHarness {
     // that only notes the queue waits for the per-minute cron's `projection_rebuild_drain`, so for
     // up to a minute production serves the kit's old band. The checker settles that queue before it
     // compares: it proves the keys once the drain has run, not the minute before it.
+    // The write's own triggers are checked first: that work advances a kit's key itself.
+    if (this.clock.name === "triggers") await this.crossCheckTriggers(this.rowLog.since(before), triggerBefore, singleStatement);
     await this.settleAfterResponseWork();
-    const changes = this.rowLog.since(before);
-    if (this.clock.name === "triggers") await this.crossCheckTriggers(changes, triggerBefore, singleStatement);
     return this.clock.current();
   }
 
@@ -1099,6 +1102,31 @@ export class DvcHarness {
     const noise = this.rng.chance(0.3);
     this.sqlite.prepare("UPDATE product_variants SET stock = ?, stock_version = stock_version + 1 WHERE id = ?").run(noise ? Number(variant.stock) + 1 : target, variant.id);
     this.remember(`band walk ${variant.id} stock ${variant.stock} -> ${noise ? Number(variant.stock) + 1 : target}`);
+    return true;
+  }
+
+  /**
+   * Two stock writes of a kit's item with pages rendered in between, before the queued refresh of the kit runs: half
+   * the time the second puts the stock back. What was cached in between must not outlive the refresh.
+   */
+  private async kitItemThereAndBack(): Promise<boolean> {
+    const items = this.sqlite.prepare(`SELECT DISTINCT item.id, item.stock, item.reserved_stock AS reserved FROM variant_components AS part
+      INNER JOIN product_variants AS item ON item.id = part.component_variant_id
+      WHERE NOT EXISTS (SELECT 1 FROM variant_components AS nested WHERE nested.kit_variant_id = item.id) ORDER BY item.id`,
+    ).all() as Array<{ id: string; stock: number; reserved: number }>;
+    if (items.length === 0) return false;
+    const item = this.rng.pick(items);
+    const levels = [0, 1, 2, 4, 50].map((units) => units + Number(item.reserved));
+    const between = this.rng.pick(levels);
+    const after = this.rng.chance(0.5) ? Number(item.stock) : this.rng.pick(levels);
+    const set = (stock: number) => this.sqlite.prepare("UPDATE product_variants SET stock = ?, stock_version = stock_version + 1 WHERE id = ?").run(stock, item.id);
+    set(between);
+    for (const path of this.rng.sample([...this.partCache.keys()], 12)) {
+      this.partCache.delete(path);
+      await this.readPart(path);
+    }
+    set(after);
+    this.remember(`kit item ${item.id} stock ${item.stock} -> ${between} -> ${after}, pages rendered in between`);
     return true;
   }
 
@@ -1165,8 +1193,8 @@ export class DvcHarness {
     this.step += 1;
     this.stats.steps += 1;
     this.landRefreshes();
-    const action = this.rng.weighted<"mutation" | "curated" | "time" | "band" | "tree" | "json" | "read">([
-      [40, "mutation"], [15, "curated"], [6, "band"], [4, "tree"], [8, "json"], [4, "time"], [23, "read"],
+    const action = this.rng.weighted<"mutation" | "curated" | "time" | "band" | "kit" | "tree" | "json" | "read">([
+      [40, "mutation"], [15, "curated"], [6, "band"], [3, "kit"], [4, "tree"], [8, "json"], [4, "time"], [23, "read"],
     ]);
     const sv = action === "read" ? null : await this.write(action);
     this.now += this.rng.weighted([[5, this.rng.int(0, 300)], [3, this.rng.int(300, 1200)], [1, this.rng.int(1200, 4000)]]);
@@ -1184,8 +1212,9 @@ export class DvcHarness {
    * The coverage sweep: every column of every registered table updated once,
    * and one insert and one delete per registered table, each followed by a
    * full verification. Bounded, deterministic coverage before the random walk.
+   * It stops at step `last` (a replay's).
    */
-  async sweep(): Promise<void> {
+  async sweep(last = Infinity): Promise<void> {
     // Trigger-owned tables change only through the writes that own them.
     const tables = [...this.model.values()].filter((table) => table.registered && !TRIGGER_OWNED_TABLES.has(table.name));
     for (const table of tables) {
@@ -1197,6 +1226,7 @@ export class DvcHarness {
       plan.push(() => this.mutator.insert(table.name));
       plan.push(() => this.mutator.delete(table.name));
       for (const apply of plan) {
+        if (this.step >= last) return;
         this.assertLive();
         this.step += 1;
         this.stats.steps += 1;
@@ -1211,9 +1241,9 @@ export class DvcHarness {
         this.stats.mutations += 1;
         this.stats.writes += 1;
         this.remember(`sweep ${mutation.description}`);
+        if (this.clock.name === "triggers") await this.crossCheckTriggers(this.rowLog.since(before), triggerBefore, (mutation.statements ?? 1) === 1);
         // As after any write: a kit's state is served right once the drain has run.
         await this.settleAfterResponseWork();
-        if (this.clock.name === "triggers") await this.crossCheckTriggers(this.rowLog.since(before), triggerBefore, (mutation.statements ?? 1) === 1);
         this.now += 250;
         await this.verifyParts(false);
         this.absorbCoverage();
@@ -1241,6 +1271,7 @@ export class DvcHarness {
       ];
       if (missing.length === 0) break;
       for (const apply of missing) {
+        if (this.step >= last) return;
         this.step += 1;
         this.stats.steps += 1;
         this.config.setSystemTime(this.now);
