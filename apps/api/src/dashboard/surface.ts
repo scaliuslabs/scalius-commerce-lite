@@ -127,6 +127,7 @@ export function dashboardPermissionsPolicy(request: Request, env: Env): string {
 export async function routeDashboardRequest(
   request: Request,
   env: Env,
+  ctx: ExecutionContext,
 ): Promise<Response | Request> {
   const url = new URL(request.url);
   const dashboardUrl = env.PLATFORM_CONFIG?.dashboardUrl;
@@ -172,7 +173,7 @@ export async function routeDashboardRequest(
     }
     return path === "/api/scanner-token"
       ? handleScannerSessionRequest(bounded, env)
-      : handleDashboardAuthRequest(bounded, env, path, basePath);
+      : handleDashboardAuthRequest(bounded, env, ctx, path, basePath);
   }
   if (path === "/api/realtime") {
     const { handleRealtimeConnect } = await import("../realtime/connect");

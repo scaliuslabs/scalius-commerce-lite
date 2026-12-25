@@ -96,10 +96,13 @@ export function removedNamesStatements(db: Database, removed: RemovedTranslation
  * save: the literal condition of their partial index (migration 0238).
  */
 const unnamed = sql`${translations.searchName} IS NULL AND ${translations.resourceType} IN ('product', 'category', 'page')`;
+// By name: SQLite else walks the unique index and reads every product, category and page translation to find none. PostgreSQL drops the hint.
+// Drizzle knows no table in this form, so its reads name each column as SQL.
+const translationsByPending = sql`${translations} AS translations INDEXED BY translations_search_name_pending_idx`;
 
 /** One indexed probe: is any translation still without its search name? */
 export function translationNamesDueProbe(db: Database) {
-  return db.select({ id: translations.id }).from(translations).where(unnamed).limit(1);
+  return db.select({ id: sql<string>`${translations.id}` }).from(translationsByPending).where(unnamed).limit(1);
 }
 
 /**
@@ -108,8 +111,12 @@ export function translationNamesDueProbe(db: Database) {
  * translation saved meanwhile has its name already and is left alone.
  */
 export async function translationNamesBackfill(db: Database, rows: number) {
-  const read = await db.select({ id: translations.id, type: translations.resourceType, resourceId: translations.resourceId, fields: translations.fields })
-    .from(translations).where(unnamed).orderBy(asc(translations.id)).limit(rows + 1).all();
+  const read = await db.select({
+    id: sql<string>`${translations.id}`,
+    type: sql<(typeof translations.$inferSelect)["resourceType"]>`${translations.resourceType}`,
+    resourceId: sql<string>`${translations.resourceId}`,
+    fields: sql<string>`${translations.fields}`,
+  }).from(translationsByPending).where(unnamed).orderBy(asc(translations.id)).limit(rows + 1).all();
   const slice = read.slice(0, rows);
   if (slice.length === 0) return { rows: 0, more: false, statements: [] };
   const list = JSON.stringify(slice.map((row) => ({ id: row.id, name: translationSearchName(row.type, JSON.parse(row.fields) as Record<string, unknown>) })));

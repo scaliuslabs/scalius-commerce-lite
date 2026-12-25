@@ -57,17 +57,6 @@ export async function pkceChallenge(verifier: string): Promise<string> {
   return base64UrlEncode(new Uint8Array(await crypto.subtle.digest("SHA-256", encoder.encode(verifier))));
 }
 
-/** Compares two strings without leaking where they differ. */
-export function constantTimeEqual(a: string, b: string): boolean {
-  const left = encoder.encode(a);
-  const right = encoder.encode(b);
-  let difference = left.length ^ right.length;
-  for (let index = 0; index < Math.max(left.length, right.length); index += 1) {
-    difference |= (left[index] ?? 0) ^ (right[index] ?? 0);
-  }
-  return difference === 0;
-}
-
 /**
  * A storefront path the sign-in may return to: one `/` followed by a path, no
  * host, scheme, backslash, control character or dot segment. Anything else is

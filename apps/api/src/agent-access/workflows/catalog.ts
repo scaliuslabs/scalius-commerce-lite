@@ -22,6 +22,7 @@ import {
   type AgentWorkflowRequiredFact,
   type AgentWorkflowSurface,
 } from "./types";
+import { isRecord } from "@scalius/shared/record";
 
 const WORKFLOW_ID_PATTERN = /^[a-z][a-z0-9]*(?:[._-][a-z0-9]+)+$/;
 const LOCAL_ID_PATTERN = /^[A-Za-z][A-Za-z0-9_-]{0,63}$/;
@@ -112,10 +113,6 @@ function assertJsonPointer(value: string, label: string): void {
 
 function decodePointerSegment(value: string): string {
   return value.replace(/~1/g, "/").replace(/~0/g, "~");
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return value !== null && typeof value === "object" && !Array.isArray(value);
 }
 
 function assertExactKeys(

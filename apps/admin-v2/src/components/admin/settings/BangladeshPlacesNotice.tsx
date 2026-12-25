@@ -8,25 +8,23 @@
 // pack's places page (the load's progress bar); once a thana exists it
 // refreshes the setup guide and readiness, and every host drops it. Shown on
 // the shipping zones card, in the zone editor and in Home's setup guide.
-import { useEffect, useState } from "react";
+import { lazy, Suspense, useEffect, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { MapPin } from "lucide-react";
-import { toast } from "~/lib/toast";
 import { Alert, AlertDescription, AlertTitle } from "~/components/ui/alert";
 import { Button } from "~/components/ui/button";
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "~/components/ui/dialog";
 import { usePermissions } from "~/contexts/PermissionContext";
 import { useMessages } from "~/i18n";
 import { bangladeshPlacesMessages } from "~/i18n/settings-shipping";
 import { ADMIN_PERMISSIONS } from "~/lib/admin-permissions";
-import { activateApp, enableAppFeature } from "~/lib/api-mutations/apps";
-import { appQueryOptions, type AppDetail } from "~/lib/api-query-options/apps";
+import { appQueryOptions } from "~/lib/api-query-options/apps";
 import { areaCountsQuery } from "~/lib/api-query-options/settings-screens";
 import { BANGLADESH_PACK_ID, BANGLADESH_PLACES_FEATURE } from "~/lib/bangladesh-pack";
 import { queryKeys } from "~/lib/query-keys";
-import { FeatureAccess, hasFeatureAccess } from "../apps/AppFeatures";
-import { useCommand } from "~/lib/use-command";
+
+// The consent brings the app screens' code (what the feature may use): it loads with the press.
+const BangladeshPlacesDialog = lazy(() => import("./BangladeshPlacesDialog").then((module) => ({ default: module.BangladeshPlacesDialog })));
 
 /** The pack's page that shows the places and their load's progress. */
 const BANGLADESH_PLACES_PAGE = "places";
@@ -43,17 +41,6 @@ export function useBangladeshPlacesMissing(): boolean | null {
   return counts.data.zones === 0;
 }
 
-/** Turns the pack on when it is off, then its places feature: one consent, the places load with it. */
-async function loadBangladeshPlaces(app: AppDetail): Promise<{ app: AppDetail; hookError: string | null }> {
-  let current = app;
-  if (current.status !== "active") current = (await activateApp(current)).app;
-  const feature = current.features.find((entry) => entry.id === BANGLADESH_PLACES_FEATURE);
-  if (!feature) throw new Error("places feature missing");
-  if (feature.enabled) return { app: current, hookError: null };
-  const enabled = await enableAppFeature(current, feature);
-  return { app: enabled.app, hookError: enabled.hookError ?? null };
-}
-
 export function BangladeshPlacesNotice({ className }: { className?: string }) {
   const t = useMessages(bangladeshPlacesMessages);
   const queryClient = useQueryClient();
@@ -62,6 +49,7 @@ export function BangladeshPlacesNotice({ className }: { className?: string }) {
   const canEditPlaces = hasPermission(ADMIN_PERMISSIONS.SETTINGS_DELIVERY_LOCATIONS_EDIT);
   const pack = useQuery({ ...appQueryOptions(BANGLADESH_PACK_ID), enabled: canSeeApps, retry: false });
   const [confirming, setConfirming] = useState(false);
+  const [asked, setAsked] = useState(false);
   const places = pack.data?.features.find((feature) => feature.id === BANGLADESH_PLACES_FEATURE) ?? null;
   // Turned on already: the pack's load job is under way (its hourly job restarts one that stopped).
   const loading = pack.data?.status === "active" && places?.enabled === true;
@@ -76,25 +64,6 @@ export function BangladeshPlacesNotice({ className }: { className?: string }) {
   }, [addressable, queryClient]);
   const canLoad = isSuperAdmin && Boolean(pack.data?.runtimeAvailable) && places !== null && !loading;
 
-  const load = useCommand({
-    mutationFn: () => loadBangladeshPlaces(pack.data!),
-    onSuccess: ({ app, hookError }) => {
-      queryClient.setQueryData(queryKeys.apps.detail(app.id), app);
-      void queryClient.invalidateQueries({ queryKey: queryKeys.apps.list() });
-      void queryClient.invalidateQueries({ queryKey: queryKeys.apps.surfaces() });
-      void queryClient.invalidateQueries({ queryKey: queryKeys.settings.deliveryLocations() });
-      void queryClient.invalidateQueries({ queryKey: queryKeys.dashboard.setupGuide() });
-      void queryClient.invalidateQueries({ queryKey: queryKeys.settings.checkoutReadiness() });
-      setConfirming(false);
-      if (hookError) toast.warning(t("partly"), { description: hookError, duration: 10_000 });
-      else toast.success(t("started"));
-    },
-    onError: () => {
-      void queryClient.invalidateQueries({ queryKey: queryKeys.apps.detail(BANGLADESH_PACK_ID) });
-      toast.error(t("failed"));
-    },
-  });
-
   return (
     <Alert variant="warning" className={className} data-bangladesh-places-notice>
       <MapPin aria-hidden="true" />
@@ -103,7 +72,7 @@ export function BangladeshPlacesNotice({ className }: { className?: string }) {
         <p>{loading ? (loaded > 0 ? t("loadingCount", { count: loaded }) : t("loading")) : t("body")}</p>
         <div className="flex flex-wrap items-center gap-x-3 gap-y-2 pt-2">
           {canLoad ? (
-            <Button type="button" size="sm" onClick={() => setConfirming(true)}>{t("load")}</Button>
+            <Button type="button" size="sm" onClick={() => { setAsked(true); setConfirming(true); }}>{t("load")}</Button>
           ) : pack.data && !isSuperAdmin && !loading ? (
             <span>{t("askOwner")}</span>
           ) : null}
@@ -117,20 +86,9 @@ export function BangladeshPlacesNotice({ className }: { className?: string }) {
           ) : null}
         </div>
       </AlertDescription>
-      <Dialog open={confirming && Boolean(pack.data && places)} onOpenChange={load.guardClose(setConfirming)}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>{t("dialogTitle")}</DialogTitle>
-            <DialogDescription>{t("dialogBody")}</DialogDescription>
-          </DialogHeader>
-          {pack.data && pack.data.status !== "active" ? <p className="text-body text-muted-foreground">{t("dialogActivate")}</p> : null}
-          {places && hasFeatureAccess(places) ? <FeatureAccess feature={places} /> : null}
-          <DialogFooter>
-            <Button type="button" variant="outline" disabled={load.isPending} onClick={() => setConfirming(false)}>{t("cancel")}</Button>
-            <Button type="button" loading={load.isPending} onClick={() => load.mutate()}>{t("confirm")}</Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+      {asked && pack.data && places ? (
+        <Suspense fallback={null}><BangladeshPlacesDialog app={pack.data} feature={places} open={confirming} onOpenChange={setConfirming} /></Suspense>
+      ) : null}
     </Alert>
   );
 }

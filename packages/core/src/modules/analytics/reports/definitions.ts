@@ -741,8 +741,8 @@ const taxes: ReportImplementation = {
       select '__shipping', coalesce(sum(so.shipping), 0), coalesce(sum(so.shipping_tax), 0)
       from so
       union all
-      select '${sql.raw(BESIDE_GOODS)}', -1 * given.beside, 0
-      from ${BESIDE_GOODS_SQL}`, ["tax_class", "taxable_sales", "tax_collected"]);
+      select '${sql.raw(BESIDE_GOODS)}', -1 * given.beside, given.tax
+      from (select coalesce(sum(so.beside), 0) as beside, coalesce(sum(so.beside_tax), 0) as tax from so) as given where given.beside <> 0 or given.tax <> 0`, ["tax_class", "taxable_sales", "tax_collected"]);
     return {
       rows: rows
         .filter((row) => String(row.tax_class) !== "__shipping" || num(row.taxable_sales) !== 0 || num(row.tax_collected) !== 0)

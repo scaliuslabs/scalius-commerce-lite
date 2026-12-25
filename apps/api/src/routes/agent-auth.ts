@@ -79,6 +79,7 @@ const startRoute = createRoute({
     intervalSeconds: z.number(), expiresInSeconds: z.number(), resource: z.enum(["dashboard", "storefront"]),
     companion: z.object({ deviceCode: z.string(), resource: z.literal("storefront") }).optional(),
   })) },
+  onlyErrors: [],
 });
 app.openapi(startRoute, async (c) => {
   const body = c.req.valid("json");
@@ -155,6 +156,7 @@ const tokenRoute = createRoute({
     410: { description: "Pairing expired" },
     429: { description: "Polling too quickly" },
   },
+  onlyErrors: [],
 });
 app.openapi(tokenRoute, async (c) => {
   const now = new Date();
@@ -217,6 +219,7 @@ const ackRoute = createRoute({
   description: "Confirms that the CLI stored its one-time credential so the encrypted delivery envelope can be destroyed.",
   request: { body: jsonBody(deviceCodeBody) },
   responses: { 200: jsonResponse("Credential acknowledged", z.object({ status: z.literal("acknowledged") })) },
+  onlyErrors: [],
 });
 app.openapi(ackRoute, async (c) => {
   const hash = await hmacAgentOpaqueValue("device-code", c.req.valid("json").deviceCode, requirePepper(c.env));
@@ -258,6 +261,7 @@ const revokeRoute = createRoute({
   description: "Revokes the credential and grant represented by the current agent bearer token.",
   request: { body: jsonBody(z.object({}).strict()) },
   responses: { 200: jsonResponse("Current connection revoked", z.object({ status: z.literal("revoked") })) },
+  onlyErrors: [],
 });
 app.openapi(revokeRoute, async (c) => {
   if (c.req.header("Cookie")?.trim()) {

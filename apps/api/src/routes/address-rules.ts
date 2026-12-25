@@ -11,7 +11,7 @@ import { ADDRESS_FIELDS } from "@scalius/shared/address";
 import { ADDRESS_COUNTRY_CODES, addressRulesFor } from "@scalius/shared/address-metadata";
 import { NotFoundError } from "../utils/api-error";
 import { ok } from "../utils/api-response";
-import { errorResponses, jsonResponse, successEnvelope } from "../schemas/responses";
+import { jsonResponse, successEnvelope } from "../schemas/responses";
 
 const app = new OpenAPIHono<{ Bindings: Env }>();
 
@@ -50,7 +50,7 @@ const listRoute = createRoute({
   tags: ["Addresses"],
   summary: "List the countries addresses can be in",
   description: "Every ISO 3166-1 alpha-2 country the address rules know; an address in any other country is refused.",
-  responses: { 200: jsonResponse("Countries", successEnvelope(z.object({ countries: z.array(z.string().length(2)) }))), ...errorResponses },
+  responses: { 200: jsonResponse("Countries", successEnvelope(z.object({ countries: z.array(z.string().length(2)) }))) },
 });
 
 app.openapi(listRoute, (c) => ok(c, { countries: [...ADDRESS_COUNTRY_CODES] }));
@@ -65,7 +65,7 @@ const getRoute = createRoute({
   summary: "Get one country's address rules",
   description: "Allowed and required fields, field order, label types, admin areas, postal code pattern and examples (Saleor's addressValidationRules), from Google libaddressinput.",
   request: { params: z.object({ countryCode: z.string().regex(/^[A-Za-z]{2}$/) }) },
-  responses: { 200: jsonResponse("Address rules", successEnvelope(addressRulesSchema)), ...errorResponses },
+  responses: { 200: jsonResponse("Address rules", successEnvelope(addressRulesSchema)) },
 });
 
 app.openapi(getRoute, (c) => {
