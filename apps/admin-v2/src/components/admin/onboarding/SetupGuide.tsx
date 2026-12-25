@@ -46,7 +46,7 @@ const DRAFT_COUNT_CAP = 1000;
 
 export type SetupGuideData = ApiResult<typeof getApiV1AdminDashboardSetupGuide>;
 
-type StepKey = "details" | "product" | "theme" | "payments" | "shipping" | "pack" | "domain" | "order";
+type StepKey = "details" | "product" | "theme" | "payments" | "shipping" | "pack" | "policy" | "domain" | "order";
 
 interface Step {
   key: StepKey;
@@ -66,7 +66,7 @@ interface Step {
   access: string;
   /** Rates serve Bangladesh but buyers there have no City and Thana: the step offers loading them instead. */
   needsPlaces?: boolean;
-  body: "detailsBody" | "productBody" | "themeBody" | "paymentsBody" | "paymentsBodyBd" | "shippingBody" | "packBody" | "domainBody" | "orderBody" | "orderBodyManual";
+  body: "detailsBody" | "productBody" | "themeBody" | "paymentsBody" | "paymentsBodyBd" | "shippingBody" | "packBody" | "policyBody" | "domainBody" | "orderBody" | "orderBodyManual";
 }
 
 /** The guide's steps for this store, in the order a new store needs them. */
@@ -102,6 +102,7 @@ export function setupGuideSteps(guide: SetupGuideData, canOpen: (to: string) => 
     ...(bangladeshPack && countryCode === "BD"
       ? [{ key: "pack" as const, done: bangladeshPack.active, to: "/admin/apps/$pluginId", params: { pluginId: BANGLADESH_PACK_ID }, access: "/admin/apps", body: "packBody" as const }]
       : []),
+    { key: "policy", done: steps.policy, to: "/admin/settings/policies", access: "/admin/settings/policies", body: "policyBody" },
     { key: "domain", done: steps.domain, to: "/admin/settings/store", access: "/admin/settings/store", body: "domainBody" },
     orderStep,
   ];

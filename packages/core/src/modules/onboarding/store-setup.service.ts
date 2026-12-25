@@ -49,6 +49,7 @@ import { AppError, ConflictError, ValidationError } from "@scalius/core/errors";
 import {
     businessDocument,
     currencyDocument,
+    policiesDocument,
 } from "../settings";
 import { notificationsDocument } from "../notifications";
 import { platformDocument, storeDefaultsOf } from "../platform";
@@ -97,6 +98,10 @@ export interface StoreSetupStatus {
     currencyLocked: boolean;
     /** The storefront's saved web address; empty: none yet. */
     storefrontUrl: string;
+    /** Buyers can reach the store: a phone or an email in its details. */
+    contactSet: boolean;
+    /** A page is linked as the return and refund policy. */
+    refundPolicySet: boolean;
 }
 
 export interface StoreSetupInput {
@@ -144,7 +149,7 @@ export async function getStoreSetupStatus(db: Database): Promise<StoreSetupStatu
             .where(sql`${marketCountries.marketId} = ${BACKUP_MARKET_ID}`).orderBy(marketCountries.countryCode),
         db.select({ locale: marketPresences.locale }).from(marketPresences)
             .where(sql`${marketPresences.marketId} = ${BACKUP_MARKET_ID} AND ${marketPresences.kind} = 'subfolder' AND ${marketPresences.value} = ''`),
-        selectSettingsDocuments(db, [businessDocument, currencyDocument, platformDocument]),
+        selectSettingsDocuments(db, [businessDocument, currencyDocument, platformDocument, policiesDocument]),
     ] as never) as unknown as [
         Array<{ hasOrders: number; marketCount: number; currencyLocked: number }>,
         Array<{ name: string; revision: number; priceIncrementMinor: number | null }>,
@@ -152,10 +157,11 @@ export async function getStoreSetupStatus(db: Database): Promise<StoreSetupStatu
         Array<{ locale: string }>,
         Array<{ category: string; value: string; revision: number }>,
     ];
-    const [business, currency, platform] = await Promise.all([
+    const [business, currency, platform, policies] = await Promise.all([
         businessDocument.fromRows(documentRows),
         currencyDocument.fromRows(documentRows),
         platformDocument.fromRows(documentRows),
+        policiesDocument.fromRows(documentRows),
     ]);
     const state = stateRows[0];
     const backup = marketRows[0];
@@ -176,6 +182,8 @@ export async function getStoreSetupStatus(db: Database): Promise<StoreSetupStatu
         },
         currencyLocked: Boolean(Number(state?.currencyLocked ?? 0)),
         storefrontUrl: platform.value.storefrontUrl.trim(),
+        contactSet: Boolean(business.value.phone.trim() || business.value.email.trim()),
+        refundPolicySet: policies.value.refund !== null,
     };
 }
 

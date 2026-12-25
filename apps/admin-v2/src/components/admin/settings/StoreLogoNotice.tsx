@@ -17,7 +17,7 @@ export function StoreLogoNotice() {
   return (
     <Alert variant="warning">
       {t("logoMissingForSearch")}{" "}
-      <Link to="/admin/online-store/theme" className="underline">{t("logoMissingAction")}</Link>
+      <Link to="/admin/online-store/theme/editor" className="underline">{t("logoMissingAction")}</Link>
     </Alert>
   );
 }

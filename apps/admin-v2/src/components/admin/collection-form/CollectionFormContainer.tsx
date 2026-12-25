@@ -23,6 +23,7 @@ import { resourceMessages } from "~/i18n/resource";
 import { apiData } from "~/lib/api";
 import { collectionQueryOptions } from "~/lib/api-query-options/collections";
 import { queryKeys } from "~/lib/query-keys";
+import { ProductStatusBadge } from "../product-list/ProductStatusBadge";
 import { CollectionContentSection } from "./CollectionContentSection";
 import { LayoutSettingsSection } from "./LayoutSettingsSection";
 import { ProductSelectionSection } from "./ProductSelectionSection";
@@ -76,7 +77,8 @@ export function CollectionForm({
     defaultValues: {
       name: "",
       presentation: "grid",
-      isActive: false,
+      // As a new product: what a merchant makes, buyers see, unless they choose otherwise.
+      isActive: true,
       canonicalPath: null,
       noIndex: false,
       excludeFromSitemap: false,
@@ -224,6 +226,7 @@ export function CollectionForm({
   return (
     <FormContainer
       presenceKey={isEdit && defaultValues?.id ? presenceKey("collection", defaultValues.id) : null}
+      badge={isEdit ? <ProductStatusBadge isActive={Boolean(defaultValues?.isActive)} /> : null}
       heading={isEdit ? defaultValues?.name || t("collection") : t("addCollection")}
       actions={isEdit && defaultValues?.id ? <AppActionsMenu target="collection" id={defaultValues.id} extraItems={translateItem} /> : undefined}
       isSubmitting={isSubmitting}
