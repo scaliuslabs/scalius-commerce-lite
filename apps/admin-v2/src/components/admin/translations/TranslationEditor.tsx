@@ -34,6 +34,7 @@ import {
   type ResourceTranslationsView,
   type TranslationEditorType,
 } from "~/lib/api-query-options/translations";
+import { languageName } from "~/lib/language-name";
 import {
   STATUS_BADGE,
   draftKey,
@@ -41,7 +42,6 @@ import {
   rebaseTranslationObservation,
   translationDraftOf,
   isDirty,
-  languageName,
   resourcePath,
   saveBody,
   translationRows,
