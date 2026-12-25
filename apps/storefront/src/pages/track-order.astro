@@ -78,6 +78,8 @@ let codeStep = false;
 let message = "";
 let failed = false;
 let needsStoreContact = false;
+// The contact check is closed for now: a code to the order's own contact still opens it.
+let offerCode = false;
 let fieldErrors: Partial<Record<"reference" | "contact" | "code", string>> = {};
 
 if (isPost) {
@@ -95,7 +97,8 @@ if (isPost) {
     else if (result.failure.status === 404) fieldErrors = { reference: copy.trackOrderNotFoundText };
     else {
       failed = true;
-      message = result.failure.status === 429
+      offerCode = result.failure.status === 429;
+      message = offerCode
         ? getOrderCodeFailureText(copy, result.failure, "send", copy.trackOrderUnavailableText)
         : copy.trackOrderUnavailableText;
     }
@@ -113,8 +116,10 @@ if (isPost) {
   } else if (!fieldErrors.reference && !fieldErrors.contact && intent === "send") {
     const result = await sendOrderLookupCode({ reference, contact: lookupContact, channel });
     if (result.ok) {
-      codeStep = result.data.sent;
-      message = result.data.message || copy.trackOrderCodeSentText;
+      codeStep = true;
+      // Unsaid whether one went out (the order had too many wrong contacts today): the store's contact shows too.
+      needsStoreContact = !result.data.sent;
+      message = result.data.sent ? result.data.message : copy.trackOrderCodeIfRightText;
     } else {
       failed = true;
       const refusal = describeOrderCodeSendRefusal(copy, result.failure, copy.trackOrderUnavailableText, copy.trackOrderCodeSentText);
@@ -327,7 +332,8 @@ const invalid = (field: "reference" | "contact" | "code", errorId: string) => fi
             </div>
             <p aria-live="polite" class={`min-h-5 text-sm ${failed ? "text-destructive" : "text-muted-foreground"}`}>{message}</p>
             <StoreContact layoutData={layoutData} hidden={!needsStoreContact} label={copy.storeContactLabelText} />
-            <button type="submit" class={primaryButton}>{copy.trackOrderFindText}</button>
+            {offerCode && <button type="submit" name="intent" value="send" class={primaryButton}>{copy.paymentRecoverySendCodeText}</button>}
+            <button type="submit" class={offerCode ? secondaryButton : primaryButton}>{copy.trackOrderFindText}</button>
           </form>
         </>
       )}

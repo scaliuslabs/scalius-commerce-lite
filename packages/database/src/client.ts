@@ -87,6 +87,7 @@ export function nextOrderNumberSql(database: Database): SQL<number> {
 
 export { schema };
 export {
+  batchGuardedInteger,
   buildBatchGuard,
   chunkForD1,
   chunkInsertRowsForD1,
