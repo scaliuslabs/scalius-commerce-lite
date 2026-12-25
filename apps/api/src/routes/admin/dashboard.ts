@@ -35,6 +35,7 @@ import { ok } from "../../utils/api-response";
 import { jsonResponse, successEnvelope } from "../../schemas/responses";
 import { protectedField as pii } from "../../schemas/protected";
 import { nullableIsoTimestampSchema, timestampSchema } from "../../schemas/timestamps";
+import { majorMoney } from "@scalius/shared/money-field";
 import { storeTimeZoneOf } from "../../utils/store-time-zone";
 import { requireStaffId } from "./request-actor";
 
@@ -71,13 +72,13 @@ const dashboardStatsSchema = z.object({
         /** Null without the "View orders" permission. */
         orders: z.number().nullable(),
         /** Null without the "View sales numbers" permission. */
-        revenue: z.number().nullable(),
+        revenue: majorMoney(z.number().nullable()),
         orderGrowth: z.number().nullable(),
         revenueGrowth: z.number().nullable(),
     }),
     lastMonth: z.object({
         orders: z.number().nullable(),
-        revenue: z.number().nullable(),
+        revenue: majorMoney(z.number().nullable()),
     }),
 });
 
@@ -107,7 +108,7 @@ const dailyActivitySchema = z.object({
     /** Null without the "View orders" permission. */
     orders: z.number().nullable(),
     /** Null without the "View sales numbers" permission. */
-    revenue: z.number().nullable(),
+    revenue: majorMoney(z.number().nullable()),
     /** Customers whose first sales order was that day. */
     newCustomers: z.number().nullable(),
 });

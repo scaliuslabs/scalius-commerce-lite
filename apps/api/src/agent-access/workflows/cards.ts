@@ -640,7 +640,7 @@ export const DAILY_OPERATING_SNAPSHOT_WORKFLOW: AgentWorkflowCard = {
               fields: [
                 { pointer: "/date", alias: "date" },
                 { pointer: "/orders", alias: "orders" },
-                { pointer: "/revenue", alias: "bookedRevenue" },
+                { pointer: "/revenue", alias: "bookedRevenueMajorUnits" },
                 { pointer: "/newCustomers", alias: "newCustomers" },
               ],
             }],

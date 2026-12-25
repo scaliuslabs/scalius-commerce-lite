@@ -111,7 +111,7 @@ export const gatewayQuery = (gateway: "stripe") => ({
 
 // ── Checkout ─────────────────────────────────────────────────────────────
 
-const LANGUAGES_PARAMS = { page: 1, limit: 10, sort: "name", order: "asc" } as const;
+const LANGUAGES_PARAMS = { page: 1, limit: 10, sort: "name", order: "asc", withText: "true" } as const;
 export const languagesQuery = {
   queryKey: queryKeys.settings.checkoutLanguages(LANGUAGES_PARAMS),
   queryFn: () => apiData(getApiV1AdminSettingsCheckoutLanguages({ query: LANGUAGES_PARAMS })),
