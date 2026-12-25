@@ -17,7 +17,8 @@ import { customersQueryOptions } from "@/lib/api-query-options/customers";
 import { useDebounce } from "@/hooks/use-debounce";
 import { useMessages } from "@/i18n";
 import { orderFormMessages } from "@/i18n/order-form";
-import { customerFill, customerLookupTerm, findCustomerByPhone, isGuestRecord, resolveSavedPlaces, type SavedPlaceIssue } from "./customer-lookup";
+import { toE164Phone } from "@/lib/admin-phone-schema";
+import { customerFill, findCustomerByPhone, isGuestRecord, resolveSavedPlaces, type SavedPlaceIssue } from "./customer-lookup";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { locationMessages } from "@/i18n/location";
 import { Field } from "~/components/ui/field";
@@ -47,7 +48,8 @@ function useReturningCustomer() {
   const queryClient = useQueryClient();
   const { hasPermission } = usePermissions();
   const phone = useWatch({ control: form.control, name: "customerPhone" });
-  const term = useDebounce(customerLookupTerm(phone ?? ""), 400);
+  // Null while the number is still partial. With its country code it means one phone, whatever the store's country.
+  const term = useDebounce(toE164Phone(phone ?? ""), 400);
   const enabled = !isEdit && term !== null && hasPermission(ADMIN_PERMISSIONS.CUSTOMERS_VIEW);
   const lookup = useQuery({
     ...customersQueryOptions({ page: 1, limit: 5, search: term ?? "" }),

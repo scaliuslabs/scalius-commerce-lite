@@ -31,7 +31,7 @@ import {
 } from "@scalius/shared/customer-marketing";
 import { listCustomerTags } from "./customer-tags";
 import { searchKeyColumn, searchKeys, searchPrefixKeys } from "../../search";
-import { buildPhoneSearchTerms, isLikelyPhoneSearch } from "../../utils/phone-search";
+import { type ListSearch, readListSearch } from "../../utils/phone-search";
 import { anySetIsSmall } from "../../utils/list-lead";
 import { qualifiedColumn } from "../../utils/qualified-column";
 import type { CursorValueKind } from "@scalius/shared/pagination";
@@ -135,18 +135,20 @@ export interface CustomerListFilter {
     leadWithMatches?: boolean;
 }
 
+/** The filter with its search box read (`readListSearch`). */
+type CustomerListQuery = Omit<CustomerListFilter, "search"> & { search: ListSearch | null };
+
 /**
  * The keys (`searchKeyColumn`) of the customers a search finds: a word of
- * the name, phone or email, or the phone in any of its forms as a prefix
+ * the name, phone or email, or the start of a phone typed any way
  * ("01712" finds +8801712…). Index lookups only, never a scan of every
  * customer.
  */
-function customerSearchKeys(db: Database, term: string): SQL | undefined {
+function customerSearchKeys(db: Database, { term, phones }: ListSearch): SQL | undefined {
     const sources: SQL[] = [];
     const words = searchKeys(db, "customers", term);
     if (words) sources.push(words);
-    const phoneTerms = isLikelyPhoneSearch(term) ? buildPhoneSearchTerms(term) : [];
-    if (phoneTerms.length > 0) sources.push(searchPrefixKeys(db, "customers", "phone", phoneTerms));
+    if (phones.length > 0) sources.push(searchPrefixKeys(db, "customers", "phone", phones));
     return sources.length > 0 ? sql.join(sources, sql` UNION `) : undefined;
 }
 
@@ -180,16 +182,15 @@ function customerFilterSets(filters: CustomerListFilters = {}): SQL[] {
  * (`utils/list-lead.ts`): the search's matches, a tag, or a channel's
  * subscribers, when one of them is small.
  */
-export async function customerListLeads(db: Database, filter: CustomerListFilter): Promise<boolean> {
+export async function customerListLeads(db: Database, filter: CustomerListQuery): Promise<boolean> {
     if (getDatabaseProviderForClient(db) === "postgres") return false;
-    const term = filter.search?.trim();
-    const searchRowids = term ? customerSearchKeys(db, term) : undefined;
+    const searchRowids = filter.search ? customerSearchKeys(db, filter.search) : undefined;
     return anySetIsSmall(db, [...(searchRowids ? [searchRowids] : []), ...customerFilterSets(filter.filters)]);
 }
 
 /** The list's WHERE conditions: the same rows for the list and for an "all matching" bulk action. */
-export function customerListConditions(db: Database, filter: CustomerListFilter): SQL[] {
-    const { search = "", showTrashed = false } = filter;
+export function customerListConditions(db: Database, filter: CustomerListQuery): SQL[] {
+    const { search, showTrashed = false } = filter;
     const whereConditions: SQL[] = filter.appCondition ? [filter.appCondition] : [];
     // The list indexes start with `deleted_at`: the unary `+` keeps SQLite
     // off them when the list reads a named set first.
@@ -203,8 +204,7 @@ export function customerListConditions(db: Database, filter: CustomerListFilter)
     } else {
         whereConditions.push(sql`${deletedAt} IS NULL`);
     }
-    const term = search.trim();
-    const keys = term ? customerSearchKeys(db, term) : undefined;
+    const keys = search ? customerSearchKeys(db, search) : undefined;
     if (keys) whereConditions.push(sql`customers.${sql.raw(searchKeyColumn(db))} IN (${keys})`);
 
     whereConditions.push(...customerListFilterSql(filter.filters));
@@ -227,7 +227,8 @@ export async function listMatchingCustomerIds(
     limit: number = BULK_MATCHING_SLICE,
     options: { deletableOnly?: boolean } = {},
 ): Promise<{ ids: string[]; next: string | null }> {
-    const conditions = customerListConditions(db, { ...filter, leadWithMatches: await customerListLeads(db, filter) });
+    const query = { ...filter, search: await readListSearch(db, filter.search) };
+    const conditions = customerListConditions(db, { ...query, leadWithMatches: await customerListLeads(db, query) });
     const after = matchingSliceCondition(customers.id, cursor);
     if (after) conditions.push(after);
     if (options.deletableOnly) {
@@ -297,7 +298,7 @@ export async function listCustomers(
     } = options;
     const limit = Math.min(Math.max(rawLimit, 1), 100);
 
-    const listFilter: CustomerListFilter = { search, showTrashed, filters: options.filters, appCondition: options.appCondition };
+    const listFilter: CustomerListQuery = { search: await readListSearch(db, search), showTrashed, filters: options.filters, appCondition: options.appCondition };
     const leadWithMatches = await customerListLeads(db, listFilter);
     const whereConditions = customerListConditions(db, { ...listFilter, leadWithMatches });
 
