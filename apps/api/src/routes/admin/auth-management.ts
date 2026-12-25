@@ -485,7 +485,8 @@ app.openapi(createUserRoute, async (c) => {
             email: normalizedEmail,
             password: generateBootstrapPassword(),
         }, { pepperKey: getCredentialEncryptionKey(c.env as unknown as Record<string, unknown>) });
-        return await createInvitedAdminCredentialAccount(db, credential, { invitedByUserId: sessionUser.id, roleId }, step);
+        const account = await createInvitedAdminCredentialAccount(db, credential, { invitedByUserId: sessionUser.id, roleId }, step);
+        return { ...account, name: credential.name };
     });
 
     let emailFailed = false;
@@ -513,7 +514,7 @@ app.openapi(createUserRoute, async (c) => {
     if (emailFailed) {
         return created(c, {
             message: "Admin user created but the setup email failed to send. The account is blocked until the password reset flow is completed and 2FA is enabled.",
-            user: { id: createdAdmin.userId, name: credential.name, email: createdAdmin.email },
+            user: { id: createdAdmin.userId, name: createdAdmin.name, email: createdAdmin.email },
             emailFailed: true,
             onboardingRequired: true,
         });
@@ -521,7 +522,7 @@ app.openapi(createUserRoute, async (c) => {
 
     return created(c, {
         message: "Admin user created successfully. A secure setup link has been sent.",
-        user: { id: createdAdmin.userId, name: credential.name, email: createdAdmin.email },
+        user: { id: createdAdmin.userId, name: createdAdmin.name, email: createdAdmin.email },
         onboardingRequired: true,
     });
 });
@@ -677,6 +678,7 @@ app.openapi(deleteUserRoute, async (c) => {
             .where(adminPrincipalPredicate());
         if (adminCount.length <= 1) throw new ValidationError("Cannot delete the last admin user");
 
+        const { invitationId } = userToDelete;
         const revokedAt = new Date();
         // The invite's links now say "cancelled" rather than "expired".
         const liveLinks = (await db.select({ id: verification.id, identifier: verification.identifier })
@@ -689,7 +691,7 @@ app.openapi(deleteUserRoute, async (c) => {
         const cancelledMarkers = liveLinks.map(({ tokenHash }) => ({
             id: crypto.randomUUID(),
             identifier: resetTokenMarkerIdentifierForHash("cancelled", tokenHash),
-            value: userToDelete.invitationId!,
+            value: invitationId,
             expiresAt: new Date(revokedAt.getTime() + RESET_TOKEN_MARKER_TTL_MS),
             createdAt: revokedAt,
             updatedAt: revokedAt,
@@ -704,7 +706,7 @@ app.openapi(deleteUserRoute, async (c) => {
               AND ${user.isSuperAdmin} = ${false}
         ) AND EXISTS (
             SELECT 1 FROM ${adminInvitations}
-            WHERE ${adminInvitations.id} = ${userToDelete.invitationId}
+            WHERE ${adminInvitations.id} = ${invitationId}
               AND ${adminInvitations.userId} = ${userId}
               AND ${adminInvitations.status} = 'pending'
         )`, "ADMIN_INVITATION_REVOKE_CONFLICT");
@@ -724,7 +726,7 @@ app.openapi(deleteUserRoute, async (c) => {
                     updatedAt: revokedAt,
                 })
                 .where(and(
-                    eq(adminInvitations.id, userToDelete.invitationId),
+                    eq(adminInvitations.id, invitationId),
                     invitationCan("revoke"),
                 )),
             deleteStaffPreferencesStatement(db, userId),
