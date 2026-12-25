@@ -454,6 +454,12 @@
         "minimum": -9007199254740991,
         "maximum": 9007199254740991
        },
+       "addedAt": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 40,
+        "format": "date-time"
+       },
        "unitPriceMinor": {
         "type": "integer",
         "minimum": -9007199254740991,

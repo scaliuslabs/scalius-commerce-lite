@@ -100,6 +100,14 @@ const orderLineSchema = z.object({
    */
   quantity: z.number().int(),
   fulfilledQuantity: z.number().int(),
+  /**
+   * When the line joined the order: the order's `createdAt` for a line it was
+   * placed with, the change's time for one added later. A kept line keeps it,
+   * also when its quantity goes up. Judge terms that run from the sale (cover,
+   * a return window) by this, never by the order's time. Always sent;
+   * optional only so an older fixture still reads.
+   */
+  addedAt: iso.optional(),
   unitPriceMinor: minor,
   subtotalMinor: minor,
   discountMinor: minor,

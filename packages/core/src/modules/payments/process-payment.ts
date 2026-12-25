@@ -194,14 +194,11 @@ async function validateDepositPaymentState(
 
 /**
  * A balance with no payment plan is what the order still owes, whatever paid
- * the first part (a gift card, a recorded payment, cash, another gateway):
- * the charge is exactly the total less what was paid, as the order says it.
+ * the first part (a gift card, a recorded payment, cash, another gateway).
  */
 function planlessBalanceIssue(order: PayableOrderMoney, incomingAmountMinor: number): string | null {
-  const balanceDueMinor = order.totalAmountMinor - order.paidAmountMinor;
-  if (balanceDueMinor <= 0) return "No balance due";
-  if (order.balanceDueMinor !== balanceDueMinor) return "The order balance does not match its payments";
-  return incomingAmountMinor === balanceDueMinor ? null : "Balance payment amount must match the outstanding balance";
+  if (order.balanceDueMinor <= 0) return "No balance due";
+  return incomingAmountMinor === order.balanceDueMinor ? null : "Balance payment amount must match the outstanding balance";
 }
 
 async function validateBalancePaymentState(
@@ -239,9 +236,6 @@ async function validateBalancePaymentState(
   }
   if (balanceDueMinor !== order.balanceDueMinor) {
     return "Payment plan balance does not match the order balance";
-  }
-  if (balanceDueMinor !== Math.max(0, order.totalAmountMinor - order.paidAmountMinor)) {
-    return "Payment plan balance does not match the order payment state";
   }
   if (balanceDueMinor !== incomingAmountMinor) {
     return "Balance payment amount must match the outstanding balance";
@@ -412,7 +406,6 @@ async function landLatePayment(
       status: orders.status,
       paymentStatus: orders.paymentStatus,
       totalAmountMinor: orders.totalAmountMinor,
-      paymentTermsDays: orders.paymentTermsDays,
       currencyDecimalPlaces: orders.currencyDecimalPlaces,
       ...paymentLedgerTotalsSql(params.orderId),
     }).from(orders).where(eq(orders.id, params.orderId)).get();
@@ -420,7 +413,6 @@ async function landLatePayment(
     const setAside = !countsLateMoney(order);
     const next = deriveOrderPaymentState({
       totalAmountMinor: order.totalAmountMinor,
-      deferred: order.paymentTermsDays !== null,
       ledger: withReceived(order, params.amountMinor),
     });
     // The rows the new state counts: as read, this payment not among them yet.
@@ -618,7 +610,6 @@ export async function processPaymentConfirmed(
         currencyDecimalPlaces: orders.currencyDecimalPlaces,
         shopCurrency: orders.shopCurrency,
         fxRate: orders.fxRate,
-        paymentTermsDays: orders.paymentTermsDays,
         // The payment ledger, read with the row its CAS pins.
         ...paymentLedgerTotalsSql(params.orderId),
         heldPaymentId: heldPaymentIdSql(params.orderId),
@@ -719,7 +710,6 @@ export async function processPaymentConfirmed(
             deletedAt: orders.deletedAt,
             currencyCode: orders.currencyCode,
             currencyDecimalPlaces: orders.currencyDecimalPlaces,
-            paymentTermsDays: orders.paymentTermsDays,
             ...paymentLedgerTotalsSql(params.orderId),
             heldPaymentId: heldPaymentIdSql(params.orderId),
           })
@@ -744,7 +734,6 @@ export async function processPaymentConfirmed(
 
       const nextPaymentState = deriveOrderPaymentState({
         totalAmountMinor: order.totalAmountMinor,
-        deferred: order.paymentTermsDays !== null,
         ledger: withReceived(order, incomingAmountMinor),
       });
       const newPaidAmountMinor = nextPaymentState.paidAmountMinor;
