@@ -7,8 +7,11 @@
 // notification sender builds. A newer request replaces the row's hash, which voids
 // older links; confirming clears it (single use); it expires after 7 days.
 //
-// Unsubscribe: `u1.<customer id, base64url>.<channel>.<HMAC>`, stateless and
-// long-lived (RFC 8058 links must keep working). It can only unsubscribe.
+// Unsubscribe: `u2.<customer id, base64url>.<channel>.<address mark>.<HMAC>`,
+// stateless and long-lived (RFC 8058 links must keep working). It can only
+// unsubscribe, and only the address it was sent to: the mark is a keyed hash of
+// that address, since the customer's may be another one by the time it is
+// clicked. `u1` links, mailed before, name no address.
 // Rotating SCALIUS_SECRET voids every outstanding link.
 
 import { isMarketSubfolder } from "@scalius/shared/markets";
@@ -73,27 +76,43 @@ export async function hashOptInToken(token: string): Promise<string> {
 
 export async function signUnsubscribeToken(
     env: MarketingLinkEnv,
-    input: { customerId: string; channel: MarketingChannel },
+    input: { customerId: string; channel: MarketingChannel; contact: string },
 ): Promise<string> {
     const id = textToBase64Url(input.customerId);
-    const signature = await sign(env, MARKETING_UNSUBSCRIBE_LINK_PURPOSE, `unsubscribe:v1:${input.customerId}:${input.channel}`);
-    return `u1.${id}.${input.channel}.${signature}`;
+    const mark = await unsubscribeAddressMark(env, input);
+    const signature = await sign(env, MARKETING_UNSUBSCRIBE_LINK_PURPOSE, `unsubscribe:v2:${input.customerId}:${input.channel}:${mark}`);
+    return `u2.${id}.${input.channel}.${mark}.${signature}`;
 }
 
-/** The customer and channel of a valid unsubscribe token, or null. */
+/** What a link carries of the address it was sent to: enough to know it again, nothing to read it from. */
+export async function unsubscribeAddressMark(env: MarketingLinkEnv, input: { channel: MarketingChannel; contact: string }): Promise<string> {
+    return (await sign(env, MARKETING_UNSUBSCRIBE_LINK_PURPOSE, `address:${input.channel}:${input.contact}`)).slice(0, 22);
+}
+
+/** What a valid unsubscribe link names; `mark` is null on one mailed before links named their address. */
+export interface UnsubscribeLink {
+    customerId: string;
+    channel: MarketingChannel;
+    mark: string | null;
+}
+
+/** The customer, channel and address mark of a valid unsubscribe token, or null. */
 export async function verifyUnsubscribeToken(
     env: MarketingLinkEnv,
     token: unknown,
-): Promise<{ customerId: string; channel: MarketingChannel } | null> {
+): Promise<UnsubscribeLink | null> {
     if (typeof token !== "string" || token.length > 400) return null;
     const parts = token.split(".");
-    if (parts.length !== 4 || parts[0] !== "u1") return null;
-    const [, encodedId, channel, signature] = parts as [string, string, string, string];
+    if (!(parts[0] === "u2" && parts.length === 5) && !(parts[0] === "u1" && parts.length === 4)) return null;
+    const [encodedId, channel, signature] = [parts[1]!, parts[2]!, parts.at(-1)!];
+    const mark = parts[0] === "u2" ? parts[3]! : null;
+    if (mark !== null && !/^[A-Za-z0-9_-]{22}$/.test(mark)) return null;
     if (!isMarketingChannel(channel) || !/^[A-Za-z0-9_-]{43}$/.test(signature) || !/^[A-Za-z0-9_-]{1,200}$/.test(encodedId)) return null;
     const customerId = fromBase64Url(encodedId);
     if (!customerId || customerId.length > 128) return null;
-    const expected = await sign(env, MARKETING_UNSUBSCRIBE_LINK_PURPOSE, `unsubscribe:v1:${customerId}:${channel}`);
-    return constantTimeEqual(expected, signature) ? { customerId, channel } : null;
+    const expected = await sign(env, MARKETING_UNSUBSCRIBE_LINK_PURPOSE,
+        mark === null ? `unsubscribe:v1:${customerId}:${channel}` : `unsubscribe:v2:${customerId}:${channel}:${mark}`);
+    return constantTimeEqual(expected, signature) ? { customerId, channel, mark } : null;
 }
 
 function storefrontLink(storefrontUrl: string, path: string, token: string): string {

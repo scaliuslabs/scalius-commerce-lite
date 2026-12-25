@@ -142,7 +142,7 @@ const unsubscribeRoute = createRoute({
 app.openapi(unsubscribeRoute, async (c) => {
     const link = await verifyUnsubscribeToken(c.env as never, c.req.valid("json").token);
     if (!link) return ok(c, { status: "invalid" as const, channel: null });
-    await unsubscribeWithLink(c.get("db"), link);
+    await unsubscribeWithLink(c.get("db"), link, { env: c.env as never });
     return ok(c, { status: "unsubscribed" as const, channel: link.channel });
 });
 
