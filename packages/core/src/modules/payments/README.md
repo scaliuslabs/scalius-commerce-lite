@@ -233,11 +233,11 @@ each. Built-in Stripe declares only `disputes`.
 - **Turning a gateway off** stops checkout and new charges only:
   refunds, captures, voids, lookups and callbacks need readable credentials
   (`canOperateExistingPayments`).
-- **Invoices**: a provider payment lands on a `net_terms` order while nothing
-  is paid on it (`acceptsProviderPayment`); the landed payment switches the
-  order to the provider in its own batch, a decline changes nothing. An
-  invoice partly paid by recorded payments keeps taking recorded payments;
-  cash on delivery never switches.
+- **Cash, invoices and balances paid online**: opening a session changes only
+  an unfinished checkout. A placed order (cash on delivery, an invoice, a
+  deposit's rest) keeps its method until the money lands; the landing batch
+  switches it to the provider the store opened a payment with. A decline or an
+  abandoned payment changes nothing.
 
 ## Refund records and lines (0172)
 

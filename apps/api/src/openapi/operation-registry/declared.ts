@@ -3,6 +3,7 @@
 // boundary reads the generated index (declared-index.ts).
 import { declaredOperationIndexRow, type DeclaredOperation, type DeclaredOperationIndexRow } from "./define";
 import { APP_REFUND, ORDER_REFUND } from "./operations/refunds";
+import { PAYMENT_LINK_GET, PAYMENT_LINK_SEND, PAYMENT_LINK_TURN_OFF } from "./operations/payment-links";
 import { RECORD_PAYMENT } from "./operations/payments";
 import { GIFT_CARD_ADJUST } from "./operations/gift-cards";
 
@@ -11,6 +12,9 @@ export const DECLARED_OPERATIONS: readonly DeclaredOperation<any, any>[] = [
   ORDER_REFUND,
   APP_REFUND,
   RECORD_PAYMENT,
+  PAYMENT_LINK_GET,
+  PAYMENT_LINK_SEND,
+  PAYMENT_LINK_TURN_OFF,
   GIFT_CARD_ADJUST,
 ];
 /* eslint-enable @typescript-eslint/no-explicit-any */

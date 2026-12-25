@@ -1,6 +1,4 @@
-// Shared by the two "prove it's your order with a code" pages: Track your
-// order (order number, then a code for full details) and Finish paying
-// (payment-recovery link).
+// Track your order: the order number, then a code for full details.
 // Browser-safe: no transport imports.
 import { checkoutText } from "@/lib/checkout-text";
 import type { CheckoutLanguageData } from "@scalius/shared/checkout-language";

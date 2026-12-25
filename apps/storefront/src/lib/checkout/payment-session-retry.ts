@@ -44,7 +44,7 @@ export class PaymentSessionProcessingTimeoutError extends Error {
   }
 }
 
-export function unwrapPaymentSessionPayload(value: unknown): Record<string, unknown> {
+function unwrapPaymentSessionPayload(value: unknown): Record<string, unknown> {
   if (!isRecord(value)) return {};
   return isRecord(value.data) ? value.data : value;
 }

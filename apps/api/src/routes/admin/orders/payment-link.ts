@@ -1,0 +1,170 @@
+// An order's payment link: whether the order can be paid online now, sending
+// the buyer a private link to do it, and turning its links off. The check is
+// the payment session route's own (`resolvePaymentSessionRecovery`), so staff
+// never send a link that would then refuse to pay.
+import type { z } from "@hono/zod-openapi";
+import { and, eq, isNotNull, notInArray } from "drizzle-orm";
+import { nanoid } from "nanoid";
+import type { Database } from "@scalius/database/client";
+import { deliveryShipments, orders } from "@scalius/database/schema";
+import { getEmailProviderReadiness } from "@scalius/core/integrations/email";
+import { getSmsProviderReadiness } from "@scalius/core/integrations/sms";
+import { buyerStorefrontLink, getNotificationChannels, maskEmail, maskPhone, recordAndSendNotification } from "@scalius/core/modules/notifications";
+import { activePayLinks, issuePayLink, recordOrderEvent, turnOffPayLinks } from "@scalius/core/modules/orders";
+import { isReady } from "@scalius/shared/readiness";
+import { SETTLED_SHIPMENT_STATUSES } from "@scalius/shared/shipment-state";
+import { notificationSender } from "../../../background/notification-sender";
+import { requestAppProviders } from "../../../plugins/providers/app-providers";
+import { PAYMENT_LINK_GET, PAYMENT_LINK_SEND, PAYMENT_LINK_TURN_OFF, paymentLinkSchema } from "../../../openapi/operation-registry/operations/payment-links";
+import { validatedRequest } from "../../../openapi/operation-registry/define";
+import { AppError, NotFoundError, ServiceUnavailableError, ValidationError } from "../../../utils/api-error";
+import { ok } from "../../../utils/api-response";
+import { getCredentialEncryptionKey } from "../../../utils/encryption-key";
+import { resolvePaymentSessionRecovery } from "../../payment/payment-session-create";
+import { adminRouter } from "../admin-router";
+import { scopedRequestKey } from "../idempotency";
+import { requestActorId } from "../request-actor";
+
+const app = adminRouter();
+const paramsSchema = z.object({ id: z.string() });
+const MESSAGE_CHANNELS = ["email", "sms"] as const;
+
+const paymentLinkSchema = z.object({
+  payable: z.boolean().openapi({ description: "The order can be paid online now; when false, `refusal` says why." }),
+  refusal: z.enum(PAYMENT_REFUSAL_CODES).nullable().openapi({
+    description: "Why a link would not take a payment: `not_payable` (paid, cancelled or refunded), `no_online_method` (the store has no online payment method turned on), `checkout_expired` (an unpaid checkout ran out: place the order again), `payment_in_progress` and `order_busy` (try again soon), `method_unavailable` and `method_not_accepted` (no turned-on method can take this order).",
+  }),
+  amountDue: z.number().openapi({ description: "What the buyer pays now, in the order's currency: all of it, a deposit, or the rest." }),
+  currency: z.string(),
+  paymentType: z.enum(["full", "deposit", "balance"]).nullable(),
+  methods: z.array(z.string()).openapi({ description: "The online payment methods the buyer can choose from." }),
+  sendTo: z.object({
+    email: z.string().nullable(),
+    sms: z.string().nullable(),
+  }).openapi({ description: "Where a message would go, masked; null when the order has no such contact, the store cannot send by it, or its notification rule is off." }),
+  activeLinks: z.number().int().openapi({ description: "Links already sent or copied that still open the order." }),
+  expiresAt: nullableIsoTimestampSchema.openapi({ description: "When the last active link stops working." }),
+  courier: z.string().nullable().openapi({
+    description: "The courier that has the parcel and was told what cash to collect. Paying online does not change that: ask the courier to collect less.",
+  }),
+}).openapi("OrderPaymentLink");
+
+const errors = { ...adminOrderResourceMutationErrorResponses, 503: serviceUnavailableResponse };
+const response = (description: string) => ({
+  200: { description, content: { "application/json": { schema: successEnvelope(paymentLinkSchema) } } },
+  ...errors,
+});
+
+type LinkContext = Parameters<typeof resolvePaymentSessionRecovery>[0];
+
+/** The courier holding an open parcel of the order, by name. */
+async function openCourier(db: Database, orderId: string): Promise<string | null> {
+  const parcel = await db.select({ courierName: deliveryShipments.courierName, providerType: deliveryShipments.providerType })
+    .from(deliveryShipments)
+    .where(and(
+      eq(deliveryShipments.orderId, orderId),
+      isNotNull(deliveryShipments.providerId),
+      notInArray(deliveryShipments.status, [...SETTLED_SHIPMENT_STATUSES]),
+    ))
+    .limit(1).get();
+  return parcel ? parcel.courierName ?? parcel.providerType : null;
+}
+
+async function readPaymentLink(c: LinkContext, orderId: string): Promise<{ link: z.infer<typeof paymentLinkSchema>; presence: string | null }> {
+  const db = c.get("db");
+  const env = c.env as unknown as Record<string, unknown>;
+  const order = await db.select({
+    email: orders.customerEmail,
+    phone: orders.customerPhone,
+    currency: orders.currencyCode,
+    presence: orders.presence,
+    deletedAt: orders.deletedAt,
+    paymentTermsDays: orders.paymentTermsDays,
+  }).from(orders).where(eq(orders.id, orderId)).get();
+  if (!order || order.deletedAt) throw new NotFoundError("Order not found");
+  // A link's own check: any holder may pay, nobody's card is kept.
+  const recovery = await resolvePaymentSessionRecovery(c, { orderId, proof: { kind: "pay_link", token: "staff" } });
+  const encryptionKey = getCredentialEncryptionKey(env);
+  const appProviders = requestAppProviders(c);
+  const rule = (await getNotificationChannels(db)).payment_request ?? [];
+  const [emailReady, smsReady, links, courier] = await Promise.all([
+    order.email && rule.includes("email") ? getEmailProviderReadiness({ db, encryptionKey, env, appProviders }).then(isReady) : false,
+    order.phone && rule.includes("sms") ? getSmsProviderReadiness(db, encryptionKey, appProviders).then(isReady) : false,
+    activePayLinks(db, orderId),
+    order.paymentTermsDays ? null : openCourier(db, orderId),
+  ]);
+  return {
+    presence: order.presence,
+    link: {
+      payable: recovery.eligible,
+      refusal: recovery.refusal,
+      amountDue: recovery.amountDue,
+      currency: order.currency,
+      paymentType: recovery.paymentType,
+      methods: recovery.gateways,
+      sendTo: { email: emailReady ? maskEmail(order.email!) : null, sms: smsReady ? maskPhone(order.phone!) : null },
+      activeLinks: links.count,
+      expiresAt: links.expiresAt === null ? null : new Date(links.expiresAt * 1000).toISOString(),
+      courier,
+    },
+  };
+}
+
+app.openapi(PAYMENT_LINK_GET.route, async (c) => ok(c, (await readPaymentLink(c, (await PAYMENT_LINK_GET.input(c, c.get("db"), validatedRequest(c))).orderId)).link));
+
+app.openapi(PAYMENT_LINK_SEND.route, async (c) => {
+  const db = c.get("db");
+  const { orderId, via, idempotencyKey } = await PAYMENT_LINK_SEND.input(c, db, validatedRequest(c));
+  const { link, presence } = await readPaymentLink(c, orderId);
+  if (!link.payable) {
+    throw new AppError(409, "payment_link_not_payable", "This order can't be paid online right now.", { refusal: link.refusal });
+  }
+  if (!buyerStorefrontLink(c.env.STOREFRONT_URL, presence, "/")) throw new ServiceUnavailableError("Storefront URL is not configured.");
+  const requestKey = await scopedRequestKey(c, "dashboard.orders.payment_link_send", idempotencyKey ?? nanoid());
+  const sent = { orderId, kind: "payment_link" as const, actorId: requestActorId(c), data: { change: "sent", via }, requestKey };
+
+  if (via === "copy") {
+    // The token rests nowhere: not in the retry record either.
+    c.set("idempotencySecretResponse", true);
+    const issued = await issuePayLink(db, { orderId });
+    await recordOrderEvent(db, sent);
+    return ok(c, {
+      url: buyerStorefrontLink(c.env.STOREFRONT_URL, presence, issued.path),
+      sentTo: null,
+      expiresAt: new Date(issued.expiresAt * 1000).toISOString(),
+    });
+  }
+
+  const sentTo = link.sendTo[via];
+  if (!sentTo) {
+    throw new ValidationError(via === "email"
+      ? "This order can't be emailed: it has no email, or email messages are off or not set up."
+      : "This order can't be texted: it has no phone, or SMS is off or not set up.");
+  }
+  await recordAndSendNotification({
+    db,
+    send: notificationSender(c),
+    notification: {
+      subjectType: "order",
+      subjectId: orderId,
+      audience: "customer",
+      notificationType: "payment_request",
+      dedupeKey: `payment_request:${orderId}:${requestKey}`,
+      source: "dashboard-payment-link",
+      // The link itself is made when the message goes out.
+      data: { channel: via },
+    },
+  });
+  await recordOrderEvent(db, sent);
+  return ok(c, { url: null, sentTo, expiresAt: null });
+});
+
+app.openapi(PAYMENT_LINK_TURN_OFF.route, async (c) => {
+  const db = c.get("db");
+  const { orderId } = await PAYMENT_LINK_TURN_OFF.input(c, db, validatedRequest(c));
+  const turnedOff = await turnOffPayLinks(db, orderId);
+  if (turnedOff > 0) await recordOrderEvent(db, { orderId, kind: "payment_link", actorId: requestActorId(c), data: { change: "off" } });
+  return ok(c, (await readPaymentLink(c, orderId)).link);
+});
+
+export { app as adminOrderPaymentLinkRoutes };

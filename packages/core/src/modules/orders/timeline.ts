@@ -59,6 +59,12 @@ export const ORDER_EVENT_KINDS = [
      */
     "late_payment",
     /**
+     * Staff sent or turned off the order's payment links (pay-links.ts).
+     * `data`: `change` (`sent`, `off`) and `via` (`copy`, `email`, `sms`);
+     * never the link.
+     */
+    "payment_link",
+    /**
      * A dispute (chargeback) on a payment moved (payments/disputes.ts): one
      * line per fact applied. `data`: `disputeId`, `opened`, `change` (the
      * transitions applied), the dispute's `status` and `funds` after it,

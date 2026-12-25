@@ -4,7 +4,7 @@
 // every window that reads it has closed. Each statement walks an index range
 // that starts at the oldest expired row and stops at its limit, so a run
 // reads about the rows it deletes, never the store's history.
-import { and, asc, eq, inArray, lt, sql } from "drizzle-orm";
+import { and, asc, inArray, lt, sql } from "drizzle-orm";
 import { safeBatch, type Database } from "@scalius/database/client";
 import {
     checkoutAttempts,
@@ -102,7 +102,7 @@ export async function pruneOrderHistory(
         db.delete(orderReceipts)
             .where(inArray(orderReceipts.tokenHash, db.select({ tokenHash: orderReceipts.tokenHash }).from(orderReceipts)
                 .where(and(
-                    eq(orderReceipts.status, "active"),
+                    inArray(orderReceipts.status, ["active", "cancelled"]),
                     lt(orderReceipts.expiresAt, now - ORDER_HISTORY_RETENTION_DAYS.receiptsAfterExpiry * DAY),
                 ))
                 .limit(limit)))

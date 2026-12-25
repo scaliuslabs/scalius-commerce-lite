@@ -53,6 +53,8 @@ export const RESOLVED_NOTIFICATION_TYPES = [
     "gift_card_issued",
     "gift_card_sent",
     "review_request",
+    /** Staff sent the buyer a link to pay what the order owes (orders/pay-links.ts), by the channel they chose. */
+    "payment_request",
 ] as const;
 
 export type ResolvedNotificationType = (typeof RESOLVED_NOTIFICATION_TYPES)[number];
@@ -68,13 +70,14 @@ export const STAFF_ALERT_NOTIFICATION_TYPES = [
 export type StaffAlertNotificationType = (typeof STAFF_ALERT_NOTIFICATION_TYPES)[number];
 
 /**
- * Messages that carry a gift-card code or licence keys. Their delivery
+ * Messages that carry a gift-card code, licence keys or a payment link. Their delivery
  * receipts store no provider response, and the dispatcher scrubs the resolved
  * values from every status it records.
  */
 export const CODE_BEARING_NOTIFICATION_TYPES = [
     "order_digital_delivered",
     "gift_card_issued",
+    "payment_request",
 ] as const;
 
 // Bundlers treat a top-level spread as a possible side effect, and one would

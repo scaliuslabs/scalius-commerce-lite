@@ -89,6 +89,7 @@ export {
   dispatchWithReceipt,
   emailResultToDeliveryResult,
   maskEmail,
+  maskPhone,
   recordProviderBlockedDeliveryIfNeeded,
   recordSkippedDelivery,
   type OrderNotificationDispatchResult,

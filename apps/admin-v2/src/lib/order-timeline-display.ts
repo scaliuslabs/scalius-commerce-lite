@@ -111,6 +111,14 @@ export function describeTimelineEvent(
         }),
         detail: text(data.reference) ? t("timeline.paymentReference", { reference: text(data.reference)! }) : null,
       };
+    case "payment_link": {
+      const via = text(data.via);
+      return {
+        text: t(text(data.change) === "off" ? "timeline.paymentLinksOff"
+          : via === "email" ? "timeline.paymentLinkEmailed" : via === "sms" ? "timeline.paymentLinkTexted" : "timeline.paymentLinkCopied"),
+        detail: null,
+      };
+    }
     case "pos_sale": {
       // An in-person sale: the counter it was handed over at, and the change given back.
       const named = text(data.locationName);

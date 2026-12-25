@@ -93,6 +93,7 @@ import {
   withOrderLineExtras,
 } from "../shared/order-line-extras";
 import {
+  firstNameOf,
   receiptSupportRequestSchema,
   receiptSupportRequestActionSchema,
   CUSTOMER_SESSION_HEADER,
@@ -270,11 +271,6 @@ async function enforceOrderLookupRateLimit(env: Env, reference: string): Promise
   if (!(await isWithinRateLimit(env, "RL_STRICT", "order-lookup-order", orderReferenceKey(reference)))) {
     throw new RateLimitError("Too many order lookups.", 60);
   }
-}
-
-function firstNameOf(name: string | null): string | null {
-  const first = name?.trim().split(/\s+/)[0] ?? "";
-  return first ? first.slice(0, 40) : null;
 }
 
 const orderLookupStatusRoute = createRoute({

@@ -100,7 +100,6 @@ export const DASHBOARD_WHEN_B: Readonly<Record<string, string>> = {
   "dashboard.orders.notification_retry": "Use when retrying a failed order notification.",
   "dashboard.orders.notifications": "Use when checking which messages an order sent the customer and whether they arrived.",
   "dashboard.orders.payment_recovery_export": "Use when exporting failed or incomplete online payment orders as CSV.",
-  "dashboard.orders.payment_recovery_link": "Use when a buyer's online payment failed and they need a recovery link to pay.",
   "dashboard.orders.payment_recovery_list": "Use when asked which orders have failed or stuck online payments to recover.",
   "dashboard.orders.payments": "Use when reading an order's payments, refunds and payment plan.",
   "dashboard.orders.pickup_ready": "Use when a pickup order is ready to collect and the buyer should be told.",

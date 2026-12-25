@@ -600,10 +600,12 @@ export const BUYER_ORDER_READ_BUDGETS = {
  * the status poll (`paymentRecovery=omit`, or `include` when the page asks about a retry) runs one.
  * The account order reads its lines' delivery messages (2026-11-24, wave 3 k2): one statement,
  * two when the order has one (its lines, for a split kit item's shared message).
+ * The order is cash on delivery: each read that offers a payment takes two more (2026-12-25, pay
+ * links) for the store's online methods, since a placed cash order may be paid online too.
  */
 export const BUYER_ORDER_KIT_APP_READ_BUDGETS = {
-  receiptKitApp: { d1Calls: 27, d1Statements: 29 },
+  receiptKitApp: { d1Calls: 29, d1Statements: 31 },
   receiptKitAppPoll: { d1Calls: 21, d1Statements: 23 },
-  receiptKitAppRetryPoll: { d1Calls: 21, d1Statements: 23 },
-  accountKitApp: { d1Calls: 21, d1Statements: 28 },
+  receiptKitAppRetryPoll: { d1Calls: 23, d1Statements: 25 },
+  accountKitApp: { d1Calls: 23, d1Statements: 30 },
 } as const;

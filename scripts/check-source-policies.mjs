@@ -455,12 +455,12 @@ export const policies = [
     sample: "const ready = Boolean(variant.optionCombinationKey);",
   },
   {
-    rule: "sensitive storefront forms (auth OTP, cart checkout, payment recovery, product buyer inputs) submit with method=post",
+    rule: "sensitive storefront forms (auth OTP, cart checkout, the payment page, product buyer inputs) submit with method=post",
     why: "phone, OTP, cart, discount, payment and buyer-input values must not enter URLs before hydration or without JavaScript",
     paths: [
       `${storefront}/components/AuthModal.tsx`,
       `${storefront}/pages/cart.astro`,
-      `${storefront}/pages/payment-recovery.astro`,
+      `${storefront}/pages/pay/index.astro`,
       `${storefront}/components/product/ProductBuyerInputs.astro`,
       `${storefront}/components/conversation/ConversationReplyForm.astro`,
       `${storefront}/pages/account/inbox/index.astro`,

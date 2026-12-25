@@ -47,6 +47,7 @@ import {
 } from "./notification-types";
 import { composeOrderEmail, composeOrderSms, composeStaffOrderEmail, readOrderMessageContext, type OrderMessageContext } from "./order-email";
 import { notificationsDocument } from "./documents";
+import { issuePayLink } from "../orders/pay-links";
 import { getNotificationChannels, getOrderWhatsAppTemplateSettings } from "./channel-settings";
 import { getNotificationTemplates } from "./notification-templates.service";
 import { deliverWebPush, readPushSubscriptions, sendAppPush, sendWebPushNotification, webPushPayload, webPushSender } from "./web-push";
@@ -851,7 +852,12 @@ export async function sendOrderNotificationEmail(
     }
 
     if (enabledChannels.includes("email")) {
-        const composeEmail = async () => composeOrderEmail(await context(), (await templates()).email[type]);
+        const composeEmail = async () => {
+            const facts = await context();
+            // The email that offers paying carries a fresh link: only its hash is ever stored.
+            const payLink = facts.payable && facts.facts.origin ? `${facts.facts.origin}${(await issuePayLink(db, { orderId })).path}` : null;
+            return composeOrderEmail(facts, (await templates()).email[type], payLink);
+        };
 
         if (!email) {
             if (outboxId) {

@@ -135,6 +135,11 @@ export const NOTIFICATION_DEFAULT_COPY: Record<MessageLanguage, { greeting: stri
         message: "Thank you for shopping with us. We'd love to hear what you think of {{review_products}}.\nWrite a review: {{review_link}}",
         sms: "how was your order {{order_number}}? Write a review: {{review_link}}",
       },
+      payment_request: {
+        subject: "Pay for your order {{order_number}}",
+        message: "Your order is ready to be paid.\nAmount due: {{amount_due}}\nPay here: {{payment_link}}\nThe link is private to this order. Only share it with someone who is paying for you.",
+        sms: "pay {{amount_due}} for order {{order_number}} from {{store_name}}: {{payment_link}}",
+      },
     },
   },
   bn: {
@@ -259,6 +264,11 @@ export const NOTIFICATION_DEFAULT_COPY: Record<MessageLanguage, { greeting: stri
         subject: "অর্ডার {{order_number}} কেমন লাগল?",
         message: "আমাদের সাথে কেনাকাটার জন্য ধন্যবাদ। {{review_products}} নিয়ে আপনার মতামত জানতে চাই।\nরিভিউ লিখুন: {{review_link}}",
         sms: "অর্ডার {{order_number}} কেমন লাগল? রিভিউ লিখুন: {{review_link}}",
+      },
+      payment_request: {
+        subject: "অর্ডার {{order_number}}-এর টাকা পরিশোধ করুন",
+        message: "আপনার অর্ডারের টাকা এখন অনলাইনে পরিশোধ করতে পারবেন।\nবাকি: {{amount_due}}\nএখানে পরিশোধ করুন: {{payment_link}}\nলিংকটি শুধু এই অর্ডারের জন্য। যিনি আপনার হয়ে টাকা দেবেন, শুধু তাঁকেই দিন।",
+        sms: "{{store_name}}-এর অর্ডার {{order_number}}-এর {{amount_due}} পরিশোধ করুন: {{payment_link}}",
       },
     },
   },

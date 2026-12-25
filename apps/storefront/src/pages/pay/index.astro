@@ -1,0 +1,238 @@
+---
+// /pay?orderId=…: the one page where a buyer pays an order they already
+// placed. It opens with what this browser holds for the order: the private
+// link staff sent (`/pay/<token>`), its receipt, or the account's session.
+// It shows the order, one amount and one button.
+//
+// Works without JavaScript for every hosted method: the form posts back here
+// and the answer is a small page that opens the provider (`form-action` stays
+// `'self'`, so the post itself never leaves the store). Only a card needs the
+// script (lib/pay-card.ts). What the page says is decided in lib/pay-page.ts.
+import Layout from "@/layouts/Layout.astro";
+import StoreContact from "@/components/StoreContact.astro";
+import WindowGlobals from "@/components/WindowGlobals.astro";
+import { getAccountOwnerReceiptProof, getActiveCheckoutLanguage, getLayoutData } from "@/lib/api";
+import { getCheckoutConfig } from "@/lib/api/checkout";
+import { markPaymentPage } from "@/lib/analytics-csp";
+import { PRIVATE_NO_STORE_CACHE_CONTROL } from "@/lib/cache-policy";
+import { checkoutText, pageOrderNumber, pageDigits } from "@/lib/checkout-text";
+import { getGatewayPresentation } from "@/lib/checkout/gateway-presentation";
+import { formatMoney } from "@/lib/currency";
+import { getCustomerSessionTokenFromCookie } from "@/lib/customer-session-cookie";
+import { clearPayLinkCookieHeader, createOrderReceiptCookieHeader, readOrderPaymentProofs, readOrderReceiptCookie } from "@/lib/order-receipt-cookie";
+import { payCopy, type PayMessage } from "@/lib/pay-copy";
+import { askProvider, openPayView, PAY_ORDER_ID, payPageState, readPayReturn, startHostedPayment, type PayPageState, type PayView } from "@/lib/pay-page";
+import { serverPagePath } from "@/lib/server-presence";
+import { checkoutLanguageBaseCode } from "@scalius/shared/checkout-language-format";
+import { ENGLISH_CHECKOUT_LANGUAGE_DATA } from "@scalius/shared/checkout-language";
+import { shouldRejectCrossOriginCookieRequest } from "@scalius/shared/request-origin-guard";
+
+export const prerender = false;
+
+const isPost = Astro.request.method === "POST";
+if (isPost && shouldRejectCrossOriginCookieRequest(Astro.request)) return new Response(null, { status: 403 });
+Astro.response.headers.set("Cache-Control", PRIVATE_NO_STORE_CACHE_CONTROL);
+Astro.response.headers.set("Referrer-Policy", "no-referrer");
+Astro.response.headers.set("X-Robots-Tag", "noindex, nofollow, noarchive");
+// Only the payment provider's scripts run here, none of the store's (lib/analytics-csp.ts).
+markPaymentPage(Astro.locals);
+
+const requestedOrderId = Astro.url.searchParams.get("orderId")?.trim() ?? "";
+const orderId = PAY_ORDER_ID.test(requestedOrderId) ? requestedOrderId : "";
+const cookies = Astro.request.headers.get("cookie");
+const proofs = orderId ? readOrderPaymentProofs(cookies, orderId) : [];
+// A signed-in owner opens their order without a link.
+const sessionToken = getCustomerSessionTokenFromCookie(cookies);
+if (orderId && sessionToken && !readOrderReceiptCookie(cookies, orderId)) {
+  const owner = await getAccountOwnerReceiptProof(orderId, sessionToken).catch(() => null);
+  const cookie = owner ? createOrderReceiptCookieHeader(orderId, owner) : null;
+  if (owner && cookie) {
+    proofs.push(owner);
+    Astro.response.headers.append("Set-Cookie", cookie);
+  }
+}
+
+const back = readPayReturn(Astro.url.searchParams);
+const [layoutData, checkoutConfig, checkoutLanguage, opened] = await Promise.all([
+  getLayoutData(),
+  getCheckoutConfig(),
+  getActiveCheckoutLanguage(),
+  openPayView(Astro.request, proofs, orderId),
+]);
+const { proof } = opened;
+let view: PayView = opened.view;
+if (proof && proofs.length > 1 && proof !== proofs[0]) Astro.response.headers.append("Set-Cookie", clearPayLinkCookieHeader(orderId));
+let state: PayPageState = payPageState(view, back);
+// A buyer back from paying: ask the provider once, so the page need not wait for its message.
+if (state.kind === "message" && state.message === "checking" && back.gateway && proof && back.check <= 1) {
+  await askProvider({ orderId, proof, gateway: back.gateway });
+}
+
+const copy = checkoutLanguage?.languageData ?? ENGLISH_CHECKOUT_LANGUAGE_DATA;
+const languageCode = checkoutLanguageBaseCode(checkoutLanguage?.code);
+const words = payCopy(languageCode);
+const deadLink = Astro.url.searchParams.get("link");
+if (!orderId && (deadLink === "expired" || deadLink === "off" || deadLink === "unavailable")) state = { kind: "message", message: deadLink };
+
+const methods = view.link !== "active" || state.kind !== "form" ? [] : view.payment.gateways.map((id) => {
+  const configured = checkoutConfig.gateways.find((gateway) => gateway.id === id);
+  return { id, configured, ...getGatewayPresentation(id, configured?.name ?? id, copy) };
+});
+const card = methods.find((method) => method.id === "stripe");
+const publishableKey = typeof card?.configured?.publishableKey === "string" ? card.configured.publishableKey : "";
+
+/** The provider's page to open, once the form started a hosted payment. */
+let leaving: { href: string; provider: string } | null = null;
+let chosen = methods[0]?.id ?? "";
+if (isPost && proof && view.link === "active" && state.kind === "form") {
+  const gateway = (await Astro.request.formData().catch(() => null))?.get("gateway");
+  const method = methods.find((each) => each.id === gateway);
+  if (method) chosen = method.id;
+  if (method?.id === "stripe") state = { kind: "form", notice: "card_script" };
+  else {
+    const href = method ? await startHostedPayment(Astro.request, { orderId, proof, gateway: method.id, payment: view.payment }) : null;
+    if (href && method) leaving = { href, provider: method.providerLabel ?? method.buyerLabel };
+    else {
+      // Refused: the order as it is now says why (paid meanwhile, another payment in progress).
+      ({ view } = await openPayView(Astro.request, [proof], orderId));
+      state = payPageState(view, { gateway: null, failed: false, paymentType: null, check: 0 });
+      if (state.kind === "form") state = { kind: "form", notice: "start_failed" };
+    }
+  }
+}
+
+const order = view.link === "active" ? view.order : null;
+const payment = view.link === "active" ? view.payment : null;
+const money = (amount: number) => formatMoney(amount, { code: order?.currencyCode ?? "BDT" });
+const message: PayMessage | null = state.kind === "message" ? state.message : null;
+const amountText = payment ? money(payment.amountDue) : "";
+const checkUrl = () => {
+  const url = new URL(Astro.url);
+  url.searchParams.set("check", String(back.check + 1));
+  return `${serverPagePath("/pay")}${url.search}`;
+};
+/** Where the page goes by itself: the provider's page, or here again while a payment lands. */
+const refresh = leaving ? `0;url=${leaving.href}` : message === "checking" ? `3;url=${checkUrl()}` : null;
+const canRetry = message === "busy" || message === "unavailable" || message === "method_unavailable";
+const needsOrder = message === "expired" || message === "off" || message === "unknown";
+const title = leaving ? words.leaving(leaving.provider) : message ? words.state[message].title : words.title;
+if (view.link === "unavailable") Astro.response.status = 503;
+// The card form reports its own success; hosted methods come back here through the API.
+const done = serverPagePath(`/pay?${new URLSearchParams({ orderId, payment: "stripe", paymentType: payment?.paymentType ?? "full" })}`);
+const button = "inline-flex min-h-12 w-full items-center justify-center rounded-lg bg-primary px-5 text-base font-semibold text-primary-foreground transition-colors hover:bg-primary-hover disabled:cursor-not-allowed disabled:opacity-60";
+const quietButton = "inline-flex min-h-11 items-center justify-center rounded-lg border border-border bg-background px-5 text-sm font-medium text-foreground hover:bg-muted";
+const row = "flex justify-between gap-4";
+---
+
+<Layout title={title} layoutData={layoutData} documentLanguage={languageCode} noindex hideNavigationSidebar analytics={false}>
+  <meta slot="head" name="referrer" content="no-referrer" />
+  {refresh && <meta slot="head" http-equiv="refresh" content={refresh} />}
+  <section class="container mx-auto px-4 py-6 sm:py-10" data-pay={leaving ? "leaving" : message ?? "form"}>
+    <div class="mx-auto w-full max-w-md">
+      <h1 class="text-2xl font-semibold text-foreground">{title}</h1>
+      {order && (
+        <p class="mt-1 text-sm text-muted-foreground">
+          {copy.orderReceiptOrderNumberText} <span class="font-medium text-foreground">{pageOrderNumber(order.orderNumber, order.id)}</span>
+        </p>
+      )}
+
+      {leaving && (
+        <p class="mt-6"><a href={leaving.href} rel="noreferrer" class={button}>{words.leavingLink}</a></p>
+      )}
+
+      {message && (
+        <div role="status">
+          <p class="mt-3 text-base text-muted-foreground">{words.state[message].body}</p>
+          <div class="mt-5 flex flex-wrap gap-3">
+            {canRetry && orderId && <a href={serverPagePath(`/pay?orderId=${encodeURIComponent(orderId)}`)} class={quietButton}>{words.tryAgain}</a>}
+            {message === "checkout_expired" && <a href={serverPagePath("/")} class={quietButton}>{words.shop}</a>}
+            {(needsOrder || message === "paid") && <a href={serverPagePath("/track-order")} class={quietButton}>{needsOrder ? words.trackOrder : words.viewOrder}</a>}
+          </div>
+          {message !== "paid" && message !== "checking" && <StoreContact layoutData={layoutData} label={copy.storeContactLabelText} class="mt-4 text-sm text-muted-foreground" />}
+        </div>
+      )}
+
+      {state.kind === "form" && !leaving && order && payment && (
+        <form
+          method="post"
+          action={serverPagePath(`/pay?orderId=${encodeURIComponent(order.id)}`)}
+          class="mt-5 rounded-xl border border-border bg-card p-4 sm:p-6"
+          data-pay-form
+          data-order-id={order.id}
+          data-payment-type={payment.paymentType}
+          data-amount={payment.amountDue}
+          data-done={done}
+        >
+          {state.notice && <p role="status" class="mb-4 rounded-lg border border-border bg-muted/40 p-3 text-sm text-foreground" data-pay-notice={state.notice}>{words.notice[state.notice]}</p>}
+          {order.firstName && <p class="text-sm text-muted-foreground">{words.greeting(order.firstName)}</p>}
+          <p class="mt-1 text-sm text-muted-foreground">{payment.paymentType === "deposit" ? words.dueDeposit : payment.paymentType === "balance" ? words.dueRest : words.dueNow}</p>
+          <p class="text-3xl font-bold text-foreground" data-pay-amount>{amountText}</p>
+          {order.paymentMethod === "cod" && <p class="mt-2 text-sm text-muted-foreground">{words.cashNote}</p>}
+
+          {methods.length > 1 ? (
+            <fieldset class="mt-5">
+              <legend class="text-sm font-medium text-foreground">{words.methods}</legend>
+              <div class="mt-2 grid gap-2">
+                {methods.map((method) => (
+                  <label class="flex min-h-14 cursor-pointer items-center gap-3 rounded-lg border border-border bg-background px-3 text-sm text-foreground has-checked:border-primary has-checked:ring-1 has-checked:ring-primary">
+                    <input type="radio" name="gateway" value={method.id} checked={method.id === chosen} class="h-4 w-4 accent-primary" />
+                    <span class="min-w-0 flex-1 font-medium">{method.buyerLabel}</span>
+                    {method.markSrc && <img src={method.markSrc} alt="" width={method.markKind === "wordmark" ? 52 : 20} height="20" class="h-5 w-auto max-w-16 object-contain" />}
+                  </label>
+                ))}
+              </div>
+            </fieldset>
+          ) : (
+            <input type="hidden" name="gateway" value={chosen} />
+          )}
+          {publishableKey && (
+            <div id="stripeSection" class="mt-4 hidden" data-publishable-key={publishableKey}>
+              <p class="text-sm font-medium text-foreground">{copy.cardDetailsText}</p>
+              <div id="stripeCardElement" class="mt-2 rounded-lg border border-input bg-background p-3"></div>
+              <p id="stripeError" class="mt-2 hidden text-sm text-destructive" aria-live="polite"></p>
+            </div>
+          )}
+          <button type="submit" id="payButton" data-part="pay" class={`mt-5 ${button}`}>{words.pay(amountText)}</button>
+          <p id="payMessage" class="mt-2 text-sm text-muted-foreground" aria-live="polite"></p>
+        </form>
+      )}
+
+      {order && !leaving && message !== "checking" && (
+        <section class="mt-6 text-sm" aria-label={copy.orderReceiptItemsText}>
+          <h2 class="font-semibold text-foreground">{copy.orderReceiptItemsText}</h2>
+          <ul class="mt-2 divide-y divide-border">
+            {order.items.map((item) => (
+              <li class="flex items-center gap-3 py-3">
+                {item.productImage && <img src={item.productImage} alt="" width="48" height="48" loading="lazy" class="h-12 w-12 shrink-0 rounded-lg border border-border object-cover" />}
+                <span class="min-w-0 flex-1">
+                  <span class="block font-medium text-foreground">{item.productName}</span>
+                  {item.variantLabel && <span class="block text-muted-foreground">{item.variantLabel}</span>}
+                  <span class="block text-muted-foreground">{checkoutText(copy.orderReceiptQuantityText, { quantity: pageDigits(String(item.quantity), languageCode) })}</span>
+                </span>
+              </li>
+            ))}
+          </ul>
+          <dl class="mt-2 space-y-2 border-t border-border pt-3">
+            <div class={row}><dt class="text-muted-foreground">{copy.subtotalText}</dt><dd>{money(order.subtotal)}</dd></div>
+            {order.shipping > 0 && <div class={row}><dt class="text-muted-foreground">{copy.shippingText}</dt><dd>{money(order.shipping)}</dd></div>}
+            {order.discount > 0 && <div class={row}><dt class="text-muted-foreground">{copy.discountText}</dt><dd>−{money(order.discount)}</dd></div>}
+            {order.tax > 0 && <div class={row}><dt class="text-muted-foreground">{copy.taxText}</dt><dd>{money(order.tax)}</dd></div>}
+            <div class={`${row} text-base font-semibold`}><dt>{copy.totalText}</dt><dd>{money(order.total)}</dd></div>
+            {order.paid > 0 && <div class={row}><dt class="text-muted-foreground">{copy.orderReceiptPaidText}</dt><dd data-pay-paid>{money(order.paid)}</dd></div>}
+            {order.address && <div class={row}><dt class="text-muted-foreground">{words.deliveryTo}</dt><dd class="text-end">{order.address}</dd></div>}
+            {order.phone && <div class={row}><dt class="text-muted-foreground">{words.phone}</dt><dd>{pageDigits(order.phone, languageCode)}</dd></div>}
+          </dl>
+        </section>
+      )}
+    </div>
+  </section>
+  {publishableKey && <WindowGlobals values={{ __CHECKOUT_LANGUAGE__: { languageData: copy } }} />}
+</Layout>
+
+<script>
+  // Only a page that takes a card loads the card form.
+  const form = document.querySelector<HTMLFormElement>("[data-pay-form]");
+  if (form && document.getElementById("stripeSection")) {
+    void import("@/lib/pay-card").then(({ setupPayCard }) => setupPayCard(form));
+  }
+</script>

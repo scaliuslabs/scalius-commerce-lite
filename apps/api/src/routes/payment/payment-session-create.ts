@@ -13,6 +13,7 @@ import {
   orderItems,
   orderPayments,
   orders,
+  OrderStatus,
   paymentSessionAttempts,
   PaymentRecordStatus,
   PaymentStatus,
@@ -92,11 +93,14 @@ type WaitUntilExecutionContext = {
 
 export type PaymentSessionProof =
   | { kind: "receipt"; receiptToken: string }
+  /** The link staff sent (`pay-links.ts`): whoever holds it may pay the order and see what it is for, nothing else. */
+  | { kind: "pay_link"; token: string }
   | { kind: "customer_account"; customerId: string }
   | { kind: "agent_context"; contextId: string };
 
 type PaymentReturnTarget =
   | { kind: "receipt" }
+  | { kind: "pay_link" }
   | { kind: "customer_account" }
   | { kind: "agent_continuation"; continuationId: string };
 
@@ -638,28 +642,28 @@ export async function resolvePaymentSessionRecovery(
   if (order.id !== input.orderId) {
     throw new ValidationError("Payment recovery order does not match the requested order");
   }
-  const gateway = getOrderPaymentGateway(order);
-  // Paid, closed, deleted or not paid online: no gateway is read.
-  if (!gateway || getUnpayableOrderReason(order)) return inactiveRecovery("not_payable");
+  // Paid, closed or deleted: no gateway is read.
+  if (getUnpayableOrderReason(order)) return inactiveRecovery("not_payable");
   if (checkoutExpiredReason(order)) return inactiveRecovery("checkout_expired");
+  const own = getOrderPaymentGateway(order);
   const isBalancePayment = shouldRequestBalancePayment(order);
   const reads = orderPlanReads(db, order.id);
-  const candidateGateways: string[] = isBalancePayment
-    ? [gateway]
-    : [
-        gateway,
-        ...(await reads.checkout()).preferences.enabledMethods.filter(
-          (method) => isOnlinePaymentMethod(method) && method !== gateway,
-        ),
-      ];
+  // An unfinished checkout already paid in part (gift cards) goes on with the method it chose.
+  const candidateGateways = own && !isPlaced(order) && isBalancePayment
+    ? [own]
+    : [...new Set([
+        ...(own ? [own] : []),
+        ...(await reads.checkout()).preferences.enabledMethods.filter((method) => isOnlinePaymentMethod(method)),
+      ])];
+  if (candidateGateways.length === 0) return inactiveRecovery("no_online_method");
   // App gateways are read only when a candidate is one.
-  const providers = await requestPaymentProviders(c, candidateGateways.find(isQualifiedProviderId) ?? gateway);
+  const providers = await requestPaymentProviders(c, candidateGateways.find(isQualifiedProviderId) ?? candidateGateways[0]!);
   // What the pages send: the payment type they were given, replacing the checkout's attempt unless paying a balance.
   const sessionInput: CreatePaymentSessionInput = {
     orderId: order.id,
     paymentType: isBalancePayment ? "balance" : undefined,
     proof: input.proof,
-    returnTarget: input.proof.kind === "customer_account" ? { kind: "customer_account" } : { kind: "receipt" },
+    returnTarget: input.proof.kind === "agent_context" ? { kind: "receipt" } : { kind: input.proof.kind },
     replaceExistingAttempt: !isBalancePayment,
   };
 
@@ -772,7 +776,8 @@ function assertOrderCanReachGatewayReadinessCheck(
 ): void {
   assertNoActiveShipmentClaim(order);
   assertPaymentSessionOrderPayable(order);
-  if (order.paymentMethod === expectedGateway) return;
+  // A placed order (cash, an invoice, a balance) is paid by any online method and keeps its own until the money lands.
+  if (isPlaced(order) || order.paymentMethod === expectedGateway) return;
 
   if (
     !isOnlinePaymentMethod(order.paymentMethod) ||
@@ -802,8 +807,9 @@ async function checkOrderCanUseGateway(
 ): Promise<GatewayChange> {
   assertNoActiveShipmentClaim(order);
   assertPaymentSessionOrderPayable(order);
-  // Replacing an attempt is a checkout's own move: an order past checkout pays as it is.
-  const replace = Boolean(options.replaceExistingAttempt) && order.status === "incomplete";
+  // Changing the method before the money lands is an unfinished checkout's own move.
+  if (isPlaced(order)) return "none";
+  const replace = Boolean(options.replaceExistingAttempt);
   if (order.paymentMethod === expectedGateway && !replace) return "none";
 
   if (!isOnlinePaymentMethod(order.paymentMethod) || !isOnlinePaymentMethod(expectedGateway)) {
@@ -984,7 +990,7 @@ async function applyGatewayChange(
  * later off-session charges: the gateway keeps methods (`vault`), the buyer
  * is the order's account customer (a signed-in placement, or their account),
  * and a line carries an app's purchase option (`_purchase_option`: a
- * subscription). Guests and agent sessions never keep a method.
+ * subscription). Guests, pay links and agent sessions never keep a method.
  */
 async function savePaymentMethodRequest(
   db: Database,
@@ -994,10 +1000,14 @@ async function savePaymentMethodRequest(
 ): Promise<{ customerId: string; usage: "off_session" } | null> {
   const customerId = order.accountOwnerCustomerId;
   if (!customerId || !gatewayHasCapability(gateway, "vault")) return null;
-  if (proof.kind === "agent_context" || (proof.kind === "customer_account" && proof.customerId !== customerId)) return null;
+  // Whoever holds a pay link may be paying for someone else.
+  if (proof.kind === "agent_context" || proof.kind === "pay_link" || (proof.kind === "customer_account" && proof.customerId !== customerId)) return null;
   const lines = await db.select({ properties: orderItems.properties }).from(orderItems).where(eq(orderItems.orderId, order.id)).all();
   return lines.some((line) => readLinePurchaseOptions(line.properties).length > 0) ? { customerId, usage: "off_session" } : null;
 }
+
+/** Past checkout: the order stands whatever becomes of an online payment for it. */
+const isPlaced = (order: { status: string }) => order.status !== OrderStatus.INCOMPLETE;
 
 /** The order's online gateway id (built-in or app), whatever is installed now. */
 function getOrderPaymentGateway(order: Pick<PaymentSessionOrderRow, "paymentMethod">): string | null {
@@ -1082,6 +1092,7 @@ function identityProof(proof: PaymentSessionProof): Pick<Parameters<typeof build
   if (proof.kind === "receipt") {
     return { receiptToken: proof.receiptToken };
   }
+  if (proof.kind === "pay_link") return { receiptToken: proof.token };
   if (proof.kind === "customer_account") return {
     proof: {
       kind: "customer_account",
@@ -1104,6 +1115,8 @@ function buildCallbackParams(
   return {
     ...(target.kind === "customer_account"
       ? { return_to: "account" }
+      : target.kind === "pay_link"
+        ? { return_to: "pay" }
       : target.kind === "agent_continuation"
         ? { return_to: "agent", continuation_id: target.continuationId }
         : {}),

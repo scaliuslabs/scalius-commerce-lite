@@ -123,10 +123,6 @@ export const DASHBOARD_ORDER_OPERATIONS = {
   },
   // An app releases only the holds it placed (routes/admin/orders/detail.ts).
   "dashboard.orders.release_hold": { risk: "security", batch: "forbidden" },
-  "dashboard.orders.payment_recovery_link": {
-    risk: "security",
-    batch: "forbidden",
-  },
   "dashboard.orders.payment_recovery_list": {},
   "dashboard.orders.payments": {},
   "dashboard.orders.quote": { risk: "read" },
