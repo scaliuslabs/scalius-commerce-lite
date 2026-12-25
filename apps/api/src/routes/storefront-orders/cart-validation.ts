@@ -24,7 +24,7 @@ import {
   presentStorefrontDeliveryPreflight,
   offeredDeferredMethods,
   paymentCountryIsStore,
-  checkoutFlowInCurrency,
+  orderPaymentFlow,
   payableMethods,
   paymentCountryOf,
   resolveDeferredPaymentEligibility,
@@ -157,6 +157,7 @@ export const cartValidationBodySchema = z.object({
   shippingAdminArea: z.string().trim().max(120).optional().nullable(),
   shippingPostalCode: z.string().trim().max(20).optional().nullable(),
   shippingMethodId: z.string().min(1).max(180).optional().nullable(),
+  billingCountryCode: z.string().trim().length(2).optional().nullable().openapi({ description: "The billing country of a cart that ships nothing: its market prices the cart, as the quote and the order do." }),
   presence: checkoutPresenceSchema,
   discountCodes: discountCodeListSchema.optional(),
   attributes: checkoutAttributesSchema.optional(),
@@ -178,6 +179,7 @@ export const contextValidationBodySchema = cartValidationBodySchema.omit({
   shippingAdminArea: true,
   shippingPostalCode: true,
   shippingMethodId: true,
+  billingCountryCode: true,
   presence: true,
   discountCodes: true,
 }).strict();
@@ -394,6 +396,8 @@ export async function validateContextCart(
       presence: data.presence,
       // A Bangladesh address is its city and thana, sent without a country (as the quote reads it).
       shippingCountryCode: data.shippingCountryCode ?? (data.city ? DELIVERY_HIERARCHY_COUNTRY : null),
+      // A cart that ships nothing is placed in its billing country; a buyer agent's context names one country for both.
+      billingCountryCode: data.billingCountryCode ?? (browserItems ? null : data.shippingCountryCode),
       customerId: sessionCustomerId,
     },
     appContext,
@@ -460,11 +464,12 @@ export async function validateContextCart(
         }))
         : null,
     ]);
+    const paymentCountryCode = paymentCountryOf(fulfilment, deliveryCountryCode, storeCountry) ?? deliveryCountryCode;
     const { methods, none } = payableMethods(paymentMethods.enabledMethods, {
-      flow: checkoutFlowInCurrency(paymentRules.settings, money.currencyCode, currency.code),
+      flow: orderPaymentFlow(paymentRules.settings, { currencyCode: money.currencyCode, shopCurrencyCode: currency.code, paymentCountryCode }),
       currencyCode: money.currencyCode,
       cashFits: fulfilment.allowsCashOnDelivery,
-      paymentCountryCode: paymentCountryOf(fulfilment, deliveryCountryCode, storeCountry) ?? deliveryCountryCode,
+      paymentCountryCode,
       deferredOffered: deferred ? offeredDeferredMethods(deferred) : undefined,
       // The total waits for delivery and tax: the quote judges amounts.
       due: null,
