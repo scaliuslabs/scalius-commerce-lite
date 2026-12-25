@@ -48,80 +48,75 @@ type Details = NonNullable<CourierTracking["details"]>;
 /** Pathao's delivery types by the service our rates name. */
 const PATHAO_SERVICES: Record<string, number> = { regular: 48, express: 12 };
 
+/** A courier's status: the state it is, and what it says to staff. */
+type Told = readonly [state: CourierShipmentStatus, en: string, bn: string];
+
 // Pathao: webhook event names ("order.pickup-cancelled") and the order info
 // endpoint's `order_status` ("Pickup Cancel", "Pickup_Cancelled") share one table.
 // None of these words is in a public Pathao document: Pathao lists them behind
 // the merchant login (merchant.pathao.com/courier/developer-api). Add one only
-// from there or from a real answer. Any other is `unknown`, and staff read
-// Pathao's own word beside it.
-const PATHAO_STATUS: Record<string, CourierShipmentStatus> = {
-  "order.created": "pending",
-  "order.updated": "pending",
-  "order.pickup-requested": "pending",
-  "order.assigned-for-pickup": "pickup_assigned",
-  "order.picked": "picked_up",
-  "order.pickup-failed": "pickup_failed",
-  "order.pickup-cancelled": "cancelled",
-  "order.at-the-sorting-hub": "in_transit",
-  "order.in-transit": "in_transit",
-  "order.received-at-last-mile-hub": "in_transit",
-  "order.assigned-for-delivery": "out_for_delivery",
-  "order.delivered": "delivered",
-  "order.partial-delivery": "partial_delivered",
-  "order.returned": "returned",
-  "order.delivery-failed": "delivery_failed",
-  "order.on-hold": "on_hold",
-  "order.paid": "delivered",
-  "order.paid-return": "returned",
-  "order.exchanged": "delivered",
-  pending: "pending",
-  pickup_requested: "pending",
-  assigned_for_pickup: "pickup_assigned",
-  picked: "picked_up",
-  pickup: "picked_up",
-  pickup_failed: "pickup_failed",
-  pickup_cancel: "cancelled",
-  pickup_cancelled: "cancelled",
-  at_the_sorting_hub: "in_transit",
-  in_transit: "in_transit",
-  received_at_last_mile_hub: "in_transit",
-  assigned_for_delivery: "out_for_delivery",
-  delivered: "delivered",
-  partial_delivery: "partial_delivered",
-  partial_delivered: "partial_delivered",
-  return: "returned",
-  returned: "returned",
-  delivery_failed: "delivery_failed",
-  on_hold: "on_hold",
-  payment_invoice: "delivered",
-  paid_return: "returned",
-  exchange: "delivered",
+// from there or from a real answer. Any other is `unknown`, and staff are told
+// that Pathao said something new.
+const PATHAO_STATUS: Record<string, Told> = {
+  created: ["pending", "Booked", "বুকিং হয়েছে"],
+  updated: ["pending", "Booking changed", "বুকিং বদলানো হয়েছে"],
+  pending: ["pending", "Waiting", "অপেক্ষমাণ"],
+  pickup_requested: ["pending", "Pickup requested", "পিকআপের অনুরোধ গেছে"],
+  assigned_for_pickup: ["pickup_assigned", "A rider will pick it up", "পিকআপের রাইডার ঠিক হয়েছে"],
+  picked: ["picked_up", "Picked up", "পিকআপ হয়েছে"],
+  pickup: ["picked_up", "Picked up", "পিকআপ হয়েছে"],
+  pickup_failed: ["pickup_failed", "Not picked up", "পিকআপ হয়নি"],
+  pickup_cancel: ["cancelled", "Pickup cancelled", "পিকআপ বাতিল"],
+  pickup_cancelled: ["cancelled", "Pickup cancelled", "পিকআপ বাতিল"],
+  at_the_sorting_hub: ["in_transit", "At the sorting hub", "সর্টিং হাবে আছে"],
+  in_transit: ["in_transit", "On the way", "পথে আছে"],
+  received_at_last_mile_hub: ["in_transit", "At the hub near the customer", "কাস্টমারের কাছের হাবে পৌঁছেছে"],
+  assigned_for_delivery: ["out_for_delivery", "Out for delivery", "ডেলিভারির জন্য বের হয়েছে"],
+  delivered: ["delivered", "Delivered", "ডেলিভারি হয়েছে"],
+  partial_delivery: ["partial_delivered", "Part of it delivered", "আংশিক ডেলিভারি হয়েছে"],
+  partial_delivered: ["partial_delivered", "Part of it delivered", "আংশিক ডেলিভারি হয়েছে"],
+  return: ["returned", "Returned", "ফেরত এসেছে"],
+  returned: ["returned", "Returned", "ফেরত এসেছে"],
+  delivery_failed: ["delivery_failed", "Not delivered", "ডেলিভারি হয়নি"],
+  on_hold: ["on_hold", "On hold", "আটকে আছে"],
+  paid: ["delivered", "Delivered, and its cash paid to you", "ডেলিভারি হয়েছে, টাকাও আপনাকে দেওয়া হয়েছে"],
+  payment_invoice: ["delivered", "Delivered, and its cash is on an invoice", "ডেলিভারি হয়েছে, টাকা ইনভয়েসে উঠেছে"],
+  paid_return: ["returned", "Returned; the customer paid the delivery", "ফেরত এসেছে; ডেলিভারি চার্জ কাস্টমার দিয়েছেন"],
+  exchange: ["delivered", "Exchanged", "বদলে দেওয়া হয়েছে"],
+  exchanged: ["delivered", "Exchanged", "বদলে দেওয়া হয়েছে"],
 };
 
 // Steadfast: every word is in its public API document
 // (docs.google.com/document/d/e/2PACX-1vTi0sTyR353xu1AK0nR8E_WKe5onCkUXGEf8ch8uoJy9qxGfgGnboSIkNosjQ0OOdXkJhgGuAsWxnIh/pub).
 // An "approval pending" one waits for Steadfast's own admin, who may decide
 // otherwise: the parcel is still out, and the order waits for the approved word.
-const STEADFAST_STATUS: Record<string, CourierShipmentStatus> = {
-  pending: "pending",
-  in_review: "pending",
-  hold: "on_hold",
-  delivered: "delivered",
-  delivered_approval_pending: "out_for_delivery",
-  partial_delivered: "partial_delivered",
-  partial_delivered_approval_pending: "out_for_delivery",
-  cancelled: "cancelled",
-  cancelled_approval_pending: "on_hold",
-  unknown: "unknown",
-  unknown_approval_pending: "unknown",
+const STEADFAST_STATUS: Record<string, Told> = {
+  pending: ["pending", "Waiting", "অপেক্ষমাণ"],
+  in_review: ["pending", "Checking the booking", "বুকিং যাচাই চলছে"],
+  hold: ["on_hold", "On hold", "আটকে আছে"],
+  delivered: ["delivered", "Delivered", "ডেলিভারি হয়েছে"],
+  delivered_approval_pending: ["out_for_delivery", "Delivered, not approved yet", "ডেলিভারি হয়েছে, অনুমোদন বাকি"],
+  partial_delivered: ["partial_delivered", "Part of it delivered", "আংশিক ডেলিভারি হয়েছে"],
+  partial_delivered_approval_pending: ["out_for_delivery", "Part of it delivered, not approved yet", "আংশিক ডেলিভারি হয়েছে, অনুমোদন বাকি"],
+  cancelled: ["cancelled", "Cancelled", "বাতিল"],
+  cancelled_approval_pending: ["on_hold", "Cancelled, not approved yet", "বাতিল, অনুমোদন বাকি"],
+  unknown: ["unknown", "It doesn't know: ask its support", "নিজেও জানে না: সাপোর্টে জিজ্ঞেস করুন"],
+  unknown_approval_pending: ["unknown", "It doesn't know: ask its support", "নিজেও জানে না: সাপোর্টে জিজ্ঞেস করুন"],
+};
+
+const words = (told: Record<string, Told>, prefix = "") => Object.fromEntries(Object.entries(told).map(([code, [, en, bn]]) => [`${prefix}${code}`, { en, bn }]));
+/** What each courier's codes say, for the manifest's `statusWords`. */
+export const STATUS_WORDS = {
+  pathao: { ...words(PATHAO_STATUS), ...words(PATHAO_STATUS, "order_") },
+  steadfast: words(STEADFAST_STATUS),
 };
 
 export function mapPathaoStatus(raw: string): CourierShipmentStatus {
-  return PATHAO_STATUS[raw] ?? PATHAO_STATUS[raw.toLowerCase().replace(/\s+/g, "_")] ?? "unknown";
+  return PATHAO_STATUS[raw.toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^order_/, "")]?.[0] ?? "unknown";
 }
 
 export function mapSteadfastStatus(raw: string): CourierShipmentStatus {
-  return STEADFAST_STATUS[raw.toLowerCase()] ?? "unknown";
+  return STEADFAST_STATUS[raw.toLowerCase()]?.[0] ?? "unknown";
 }
 
 // ── Shared pieces ─────────────────────────────────────────────────────────

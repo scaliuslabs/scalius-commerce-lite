@@ -200,7 +200,7 @@ function CustomFieldsEditor({ ownerType, ownerId, canEdit }: EditorProps) {
   }
   if (!fields) return <Skeleton className="h-16 w-full" />;
   if (fields.length === 0) {
-    return <p className="text-body text-muted-foreground">{t("cardEmpty", { owner: t(`ownerOne.${ownerType}` as CustomFieldMessageKey) })}</p>;
+    return <p className="text-body text-muted-foreground">{t("cardEmpty")}</p>;
   }
 
   const saveOwn = async () => {

@@ -592,6 +592,7 @@ export async function createShipment(
   if (!order) {
     return {
       success: false,
+      code: "order_gone",
       message: `Order with ID ${orderId} not found`,
     };
   }
@@ -600,6 +601,7 @@ export async function createShipment(
   if (!providerReadiness.ready) {
     return {
       success: false,
+      code: "courier_not_ready",
       message: providerReadiness.message,
     };
   }
@@ -608,20 +610,20 @@ export async function createShipment(
   const recipient = shipmentRecipient(order);
   // A courier never books outside its countries (the order page hides it for such an order).
   if (!providerServesCountry(courier.countries, recipient.countryCode)) {
-    return { success: false, message: courierCountryMessage(courier.label, recipient.countryCode) };
+    return { success: false, code: "courier_country", message: courierCountryMessage(courier.label, recipient.countryCode) };
   }
   const refusedOptions = refusedBookingOptions(courier, options?.bookingOptions);
-  if (refusedOptions) return { success: false, message: refusedOptions };
+  if (refusedOptions) return { success: false, code: "courier_options", message: refusedOptions };
   const bookingOptions = declaredCourierBookingOptions(courier.bookingOptions, options?.bookingOptions);
   const preflightFailure = await courier.preflight?.(recipient, db);
-  if (preflightFailure) return { success: false, message: preflightFailure };
+  if (preflightFailure) return { success: false, code: "courier_places", message: preflightFailure };
 
   // Booking ships the order, which deducts its stock at its fulfilment
   // location: never book a courier for units that location doesn't hold.
   try {
     await assertOrderStockCoverable(db, orderId);
   } catch (error) {
-    if (error instanceof InventoryLocationShortfallError) return { success: false, message: error.message };
+    if (error instanceof InventoryLocationShortfallError) return { success: false, code: "stock_short", message: error.message };
     throw error;
   }
 
@@ -691,10 +693,11 @@ export async function createShipment(
     // have reached the courier and is kept for reconciliation.
     const failure = providerErrorOf(error);
     shipmentResult = failure && !failure.uncertain
-      ? { success: false, message: failure.message }
+      ? { success: false, code: "courier_refused", message: failure.message }
       : {
         success: false,
         reconciliationRequired: true,
+        code: "courier_no_answer",
         message: failure?.message
           ?? "Shipment outcome is unknown. Check the courier account for confirmation before another shipment is created.",
       };
@@ -742,6 +745,7 @@ export async function createShipment(
       success: false,
       shipmentId,
       reconciliationRequired: true,
+      code: "courier_check",
       message: "Shipment rejection could not be saved. Local shipment reconciliation is required before retrying.",
     };
   }

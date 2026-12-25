@@ -32,6 +32,7 @@ import {
   type DeliveryProviderActivationBlocker,
   type DeliveryProviderConnection,
 } from "@scalius/core/modules/delivery";
+import { courierStatusKey } from "@scalius/shared/shipment-state";
 import { appTextIn } from "@scalius/shared/plugins/reader-text";
 import { providerErrorOf } from "@scalius/shared/plugins/providers/kinds";
 import { failedConnectionTest, providerConnections, recordProviderConnectionTest } from "../provider-connection";
@@ -202,6 +203,9 @@ function appCourier(
     countries: declaration.kind === "courier" ? declaration.countries : "any",
     ...(declaration.locations ? { requiredLocations: declaration.locations.required } : {}),
     ...(declaration.bookingOptions ? { bookingOptions: declaration.bookingOptions } : {}),
+    ...(declaration.statusWords ? {
+      statusWords: Object.fromEntries(Object.entries(declaration.statusWords).map(([code, words]) => [courierStatusKey(code), appTextIn(words, runtime.language)])),
+    } : {}),
 
     // Read once per request and key: readiness, settings pages and every call share it.
     async setup(provider, encryptionKey) {

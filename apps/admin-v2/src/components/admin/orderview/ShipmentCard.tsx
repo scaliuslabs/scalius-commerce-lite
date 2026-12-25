@@ -54,7 +54,8 @@ import type { Order, OrderFulfillment, OrderItem, OrderShipment } from "./types"
 import { isPartSent } from "./primary-action";
 import { listedActions } from "./order-actions";
 import { Field } from "~/components/ui/field";
-import { isSettledShipment } from "@scalius/shared/shipment-state";
+import { saidByCourier } from "~/lib/courier-words";
+import { courierStatusKey, isSettledShipment } from "@scalius/shared/shipment-state";
 
 // The courier check: its form loads when the merchant first opens it.
 const CourierCheckDialog = lazy(() => import("./CourierCheckDialog").then((module) => ({ default: module.CourierCheckDialog })));
@@ -93,7 +94,7 @@ const STORE_WORDED_STATES = new Set(["creating", "reconcile_required"]);
 const plain = (words: string) => words.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
 
 /** What the courier said beside the state it reported ("Customer did not answer the phone"), or null when it said no more. */
-export function courierWords(shipment: Pick<OrderShipment, "providerType" | "status" | "rawStatus" | "metadata">): string | null {
+export function courierWords(shipment: Pick<OrderShipment, "providerType" | "status" | "rawStatus" | "metadata">, couriers?: Order["deliveryProviders"]): string | null {
   if (shipment.providerType === "manual" || STORE_WORDED_STATES.has(shipment.status)) return null;
   if (shipment.status === "failed" || shipment.status === "unknown") {
     const { metadata } = shipment;
@@ -104,8 +105,8 @@ export function courierWords(shipment: Pick<OrderShipment, "providerType" | "sta
     const refusal = (details as { error?: unknown } | null | undefined)?.error;
     if (typeof refusal === "string" && refusal) return refusal;
   }
-  const words = shipment.rawStatus?.trim();
-  return words && plain(words) !== plain(shipment.status) ? words : null;
+  const raw = shipment.rawStatus?.trim();
+  return raw && plain(raw) !== plain(shipment.status) ? saidByCourier(raw, shipment.providerType, couriers) : null;
 }
 
 function toIsoTimestamp(value: OrderShipment["lastChecked"]): string | undefined {
@@ -168,6 +169,7 @@ function ShipmentRecoveryNotice({ order, canManage, onCourierCheck }: {
       ) : null}
       {canManage && blocking && recovery.reason === "courier_report" && recovery.courierReport ? (
         <CourierReportDecision
+          words={saidByCourier(recovery.courierReport.rawStatus, recovery.providerType, order.deliveryProviders)}
           report={recovery.courierReport}
           pending={repairMutation.isPending}
           decide={(courierReport) => repairMutation.mutate({
@@ -187,7 +189,9 @@ function ShipmentRecoveryNotice({ order, canManage, onCourierCheck }: {
  * confirmation that names what it does to the order and its stock) or keep
  * the shipment as it was.
  */
-function CourierReportDecision({ report, pending, decide }: {
+function CourierReportDecision({ words, report, pending, decide }: {
+  /** What the courier said, when it said more than a state. */
+  words: string | null;
   report: { previousStatus: string; reportedStatus: string; rawStatus: string };
   pending: boolean;
   decide: (courierReport: "apply" | "keep") => void;
@@ -197,7 +201,7 @@ function CourierReportDecision({ report, pending, decide }: {
   const previous = orderDetailLabel(t, "courierReport.state.", report.previousStatus);
   return (
     <div className="space-y-2">
-      <p className="text-muted-foreground">{t("courierReport.saw", { reported, previous, words: report.rawStatus })}</p>
+      <p className="text-muted-foreground">{words ? t("courierReport.saw", { reported, previous, words }) : t("courierReport.sawState", { reported, previous })}</p>
       <div className="flex flex-wrap gap-2">
         <CourierReportApply reportedStatus={report.reportedStatus} pending={pending} apply={() => decide("apply")} />
         <Button type="button" size="sm" variant="outline" disabled={pending} onClick={() => decide("keep")}>
@@ -210,6 +214,7 @@ function CourierReportDecision({ report, pending, decide }: {
 
 function ShipmentRow({
   shipment,
+  couriers,
   fulfillments,
   items,
   canManage,
@@ -221,6 +226,7 @@ function ShipmentRow({
   onUpdated,
 }: {
   shipment: OrderShipment;
+  couriers: Order["deliveryProviders"];
   fulfillments: readonly OrderFulfillment[];
   items: readonly OrderItem[];
   canManage: boolean;
@@ -238,7 +244,10 @@ function ShipmentRow({
   const [expanded, setExpanded] = useState(false);
   const refreshable = Boolean(shipment.providerId);
   const trackingUrl = trackingUrlFor(shipment);
-  const words = courierWords(shipment);
+  const words = courierWords(shipment, couriers);
+  // A code its app has no words for: staff hear that the courier said something new, and what.
+  const newWord = !words && shipment.status === "unknown" && shipment.rawStatus && shipment.rawStatus !== "error" && shipment.rawStatus !== "unknown"
+    ? courierStatusKey(shipment.rawStatus).replaceAll("_", " ") : null;
   const provider = shipment.providerType === "manual"
     ? shipment.courierName || t("fulfill.defaultCourier")
     : shipment.providerName ?? shipment.courierName ?? shipment.providerType;
@@ -258,6 +267,7 @@ function ShipmentRow({
       </div>
       {failureNote ? <p className="whitespace-pre-wrap text-muted-foreground">{failureNote}</p> : null}
       {words ? <p className="break-words text-muted-foreground">{t("shipments.courierSays", { courier: provider ?? t("fulfill.defaultCourier"), words })}</p> : null}
+      {newWord ? <p className="break-words text-muted-foreground">{t("shipments.courierNewWord", { courier: provider ?? t("fulfill.defaultCourier"), words: newWord })}</p> : null}
       <p>
         {provider}
         {shipment.providerType !== "manual" && shipment.courierName && shipment.courierName !== shipment.providerName ? ` · ${shipment.courierName}` : ""}
@@ -537,6 +547,7 @@ export function ShipmentCard({ order }: { order: Order }) {
                   <ShipmentRow
                   key={shipment.id}
                   shipment={shipment}
+                  couriers={order.deliveryProviders}
                   fulfillments={order.fulfillments ?? []}
                   items={order.items}
                   canManage={canManage}

@@ -67,6 +67,8 @@ async function serializeProviderForClient(
         /** Whether the courier can find a booking by the order number (recovering a lost answer). */
         canFindShipment: Boolean(courier?.findShipment),
         canCancelShipment: Boolean(courier?.cancelShipment),
+        /** What the courier's own status codes say, in the staff member's language (`courierStatusKey` of the code). */
+        statusWords: { ...courier?.statusWords },
         createdAt: requiredTimestampForClient(provider.createdAt),
         updatedAt: requiredTimestampForClient(provider.updatedAt),
         readiness: {
@@ -105,6 +107,8 @@ const deliveryProviderSchema = z.object({
     canFindShipment: z.boolean(),
     canCancelShipment: z.boolean(),
     isActive: z.boolean(),
+    /** What the courier's own status codes say, by code, in the caller's language. */
+    statusWords: z.record(z.string().max(100), z.string().max(400)),
     /** `any`, or the ISO countries it delivers to (MARKETS-DESIGN step 3a): offered only for an order shipping there. */
     countries: z.union([z.literal("any"), z.array(z.string().length(2)).max(250)]),
     readiness: readinessSchema.extend({

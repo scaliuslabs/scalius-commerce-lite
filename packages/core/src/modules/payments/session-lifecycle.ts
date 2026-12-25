@@ -34,6 +34,7 @@
 //   `paid` or `failed` in the batch that applies it.
 // - Money a session still takes for a closed order is recorded and refunded
 //   automatically (late-payment.ts).
+import { SESSION_STATUSES, type SessionStatus } from "@scalius/shared/payment-session-state";
 import { and, asc, eq, inArray, isNotNull, ne, or, sql, type SQL } from "drizzle-orm";
 import { safeBatch, type Database } from "@scalius/database/client";
 import { orderPayments, orders, paymentSessionAttempts } from "@scalius/database/schema";
@@ -69,10 +70,6 @@ export const SESSION_LAST_ASK_SECONDS = 24 * 60 * 60;
 /** How long one call to the provider may take. */
 const SESSION_CALL_DEADLINE_MS = 15_000;
 const MAX_ERROR_LENGTH = 500;
-
-/** Every state of a hosted payment session. */
-export const SESSION_STATUSES = ["processing", "created", "failed", "provider_processing", "cancelling", "paid", "cancelled"] as const;
-export type SessionStatus = (typeof SESSION_STATUSES)[number];
 
 /**
  * How long each state may hold its order, and whether the provider may still

@@ -508,7 +508,7 @@ export const FIXTURE_COLLECTION_IDS = ["col-eid", "col-new", "col-tech", "col-ba
 export function fixtureFooterMenus() {
   return [
     { id: "fm-shop", title: "Shop", links: ["Women", "Men", "Kids", "Smartphones", "Laptops", "Offers"].map((title) => ({ id: `fm-${slugify(title)}`, title, href: `/categories/${slugify(title)}` })) },
-    { id: "fm-help", title: "Customer care", links: [["Track your order", "/track-order"], ["Returns and refunds", "/pages/returns"], ["Delivery information", "/pages/delivery"], ["গ্রাহক সেবা", "/pages/help"]].map(([title, href]) => ({ id: `fm-${slugify(title!)}`, title: title!, href: href! })) },
+    { id: "fm-help", title: "Customer care", links: [["Track your order", "/track-order"], ["Returns and refunds", "/pages/returns"], ["Delivery information", "/pages/delivery"], ["কাস্টমার কেয়ার", "/pages/help"]].map(([title, href]) => ({ id: `fm-${slugify(title!)}`, title: title!, href: href! })) },
     { id: "fm-about", title: "About us", links: [["Our story", "/pages/about"], ["Stores", "/pages/stores"], ["Careers", "/pages/careers"]].map(([title, href]) => ({ id: `fm-${slugify(title!)}`, title: title!, href: href! })) },
   ];
 }

@@ -1,4 +1,5 @@
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
+import type { SessionStatus } from "@scalius/shared/payment-session-state";
 import { orderHeldAmount } from "@scalius/shared/order-admin-actions";
 import { refundRecordedByHand } from "@scalius/shared/order-payment-methods";
 import { RECORDED_PAYMENT_METHOD } from "@scalius/shared/recorded-payment";
@@ -62,12 +63,12 @@ type Payment = OrderPaymentsPayload["payments"][number];
 type SessionAttempt = OrderPaymentsPayload["paymentSessionAttempts"][number];
 
 const MANUAL_REFUND_CHECK_STATUSES = new Set(["processing", "provider_unknown", "provider_processing", "reconcile_required", "pending"]);
-function sessionAttemptLabel(attempt: SessionAttempt): OrderDetailMessageKey | null {
+function sessionAttemptLabel(attempt: SessionAttempt): OrderDetailMessageKey {
   if (attempt.activeProcessing) return "session.processing";
   if (attempt.staleProcessing) return "session.unfinished";
   if (attempt.status === "created") return attempt.gateway === "stripe" ? "session.cardStarted" : "session.pageOpened";
-  if (attempt.status === "failed") return "session.failed";
-  return null;
+  // Each state of a hosted payment has its words: a new one does not compile without them.
+  return `session.${attempt.status as Exclude<SessionStatus, "created">}`;
 }
 
 function time(value: unknown): string | null {
@@ -423,11 +424,10 @@ export function PaymentCard({ order, request }: { order: Order; request?: OrderA
             </div>
             <ul className="divide-y">
               {sessionAttempts.map((attempt) => {
-                const label = sessionAttemptLabel(attempt);
                 return (
                   <li key={attempt.id} className="space-y-1 py-2" data-testid="session-attempt">
                     <div className="flex flex-wrap items-center justify-between gap-2">
-                      <span className="font-medium">{label ? t(label) : orderDetailLabel(t, "payment.status.", attempt.status)}</span>
+                      <span className="font-medium">{t(sessionAttemptLabel(attempt))}</span>
                       <span className="tabular-nums">{formatCurrencyAmount(attempt.amount, attempt.currency)}</span>
                     </div>
                     {attempt.activeProcessing ? <p className="text-muted-foreground">{t("session.processingHelp")}</p> : null}

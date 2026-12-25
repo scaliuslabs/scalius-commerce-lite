@@ -50,7 +50,7 @@ export const shellDialogMessages = defineMessages({
     recent: "সাম্প্রতিক",
     searchHint: "কিবোর্ড শর্টকাট দেখতে ? চাপুন",
     draft: "খসড়া",
-    searchAll: "সব {list}-এ “{term}” খুঁজুন",
+    searchAll: "সব {list} থেকে “{term}” খুঁজুন",
     searching: "খোঁজা হচ্ছে…",
     searchNothing: "কিছু পাওয়া যায়নি",
     switchLanguage: "ড্যাশবোর্ড {language} ভাষায় দেখুন",

@@ -57,7 +57,8 @@ export const manifest = defineManifest({
       operations: ["verifyReturn", "queryPayment"],
       settings: ["wallet_key"],
     }],
-    courier: [{ id: "courier", name: "Moto Kigali", countries: ["RW"], trackingUrl: "https://moto-kigali.example/t/{trackingId}", settings: ["courier_key"] }],
+    courier: [{ id: "courier", name: "Moto Kigali", countries: ["RW"], trackingUrl: "https://moto-kigali.example/t/{trackingId}", settings: ["courier_key"],
+      statusWords: { waiting: { en: "Waiting for a rider", fr: "En attente d'un motard" }, riding: { en: "With the rider", fr: "Avec le motard" } } }],
     sms: [{ id: "messages", name: "Butumwa SMS", dedupesOnIdempotencyKey: true, settings: ["messages_key"] }],
   },
   translations: {

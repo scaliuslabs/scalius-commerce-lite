@@ -16,6 +16,7 @@ import { ok } from "../../../utils/api-response";
 import { AppError } from "../../../utils/api-error";
 import { matchingResultSchema, requireOneSelection, type MatchingResult } from "../../../schemas/bulk-matching";
 import { readMatchingCursor } from "@scalius/core/utils/bulk-matching";
+import { ORDER_RUN_REFUSALS } from "@scalius/shared/bulk-order-refusals";
 import { storeLimits } from "@scalius/shared/capacity";
 import type { Database } from "@scalius/database/client";
 import { orderMatchingFilter, orderMatchingSchema, type OrderMatching } from "./list";
@@ -42,11 +43,14 @@ const orderNumberSchema = z.number().int().nullable().optional().openapi({
     description: "With `matching`, the number of an order that was refused, to name it by.",
 });
 
+const orderRunRefusalSchema = z.enum(ORDER_RUN_REFUSALS).openapi({ description: "Why the order was refused; `error` says it in English." });
+
 const bulkShipResultItemSchema = z.object({
     orderId: z.string(),
     orderNumber: orderNumberSchema,
     success: z.boolean(),
     shipment: z.object({ id: z.string(), status: z.string() }).passthrough().optional(),
+    code: orderRunRefusalSchema.optional(),
     error: z.string().optional(),
 }).passthrough();
 
@@ -224,6 +228,7 @@ const bulkActionResponseSchema = successEnvelope(z.object({
         orderId: z.string(),
         orderNumber: orderNumberSchema,
         success: z.boolean(),
+        code: orderRunRefusalSchema.optional(),
         error: z.string().optional(),
     })),
     remaining: remainingOrderIdsSchema,
@@ -273,7 +278,7 @@ app.openapi(bulkConfirmRoute, async (c) => {
     if (outboxIds.length > 0) await notificationSender(c)(outboxIds);
     return ok(c, {
         remaining,
-        ...matchingAnswer(slice, results.map(({ orderId, success, error }) => ({ orderId, success, ...(error ? { error } : {}) }))),
+        ...matchingAnswer(slice, results.map(({ orderId, success, code, error }) => ({ orderId, success, ...(code ? { code, error } : {}) }))),
     });
 });
 
@@ -335,7 +340,7 @@ app.openapi(bulkFulfillRoute, async (c) => {
     });
     return ok(c, {
         remaining,
-        ...matchingAnswer(slice, results.map(({ orderId, success, error }) => ({ orderId, success, ...(error ? { error } : {}) }))),
+        ...matchingAnswer(slice, results.map(({ orderId, success, code, error }) => ({ orderId, success, ...(code ? { code, error } : {}) }))),
     });
 });
 
