@@ -1,6 +1,7 @@
 // Static object operations: agents discover the fields at runtime; apps own
 // their definitions in manifests and staff edit only types in custom.*.
-import { createRoute, z } from "@hono/zod-openapi";
+import { z } from "@hono/zod-openapi";
+import { createRoute } from "../../openapi/route";
 import { adminRouter } from "./admin-router";
 import { isoTimestampSchema } from "../../schemas/timestamps";
 import type { Context } from "hono";
@@ -12,8 +13,16 @@ import { objectFieldSchema, OBJECT_STATUSES, OBJECT_TYPES_MAX, type ObjectField 
 import { boundedPage, boundedPageQuery, nextCursorSchema } from "../../utils/bounded-page";
 import { ForbiddenError, NotFoundError, ValidationError } from "../../utils/api-error";
 import { created, ok } from "../../utils/api-response";
-import { conflictResponse, errorResponses, namedSharedSchema, successEnvelope } from "../../schemas/responses";
+import {
+  conflictResponse,
+  errorResponses,
+  jsonBody,
+  jsonResponse,
+  namedSharedSchema,
+  successEnvelope,
+} from "../../schemas/responses";
 import { EVENT_REPRESENTATION_SCHEMAS } from "@scalius/shared/events";
+import { PERMISSIONS } from "@scalius/core/auth/rbac/permissions";
 
 const app = adminRouter();
 const TAG = "Admin - Objects";
@@ -49,10 +58,9 @@ const recordSchema = namedSharedSchema(EVENT_REPRESENTATION_SCHEMAS.object, "Obj
 const typeParam = z.object({ type: z.string().min(1).max(160) });
 const recordParams = typeParam.extend({ id: z.string().min(1).max(128) });
 const revisionQuery = z.object({ expectedRevision: z.coerce.number().int().min(1) });
-const deletedResponse = { description: "Deleted", content: { "application/json": { schema: successEnvelope(z.object({ id: z.string(), deleted: z.literal(true) })) } } };
+const deletedResponse = jsonResponse("Deleted", successEnvelope(z.object({ id: z.string(), deleted: z.literal(true) })));
 
 app.use("*", async (c, next) => {
-  c.header("Cache-Control", "private, no-store");
   await next();
 });
 
@@ -120,10 +128,12 @@ export function objectWhereQuery(url: string): Record<string, z.infer<typeof sca
 }
 
 app.openapi(createRoute({
-  operationId: "objects.types.list", method: "get", path: "/types", tags: [TAG], summary: "List object types available to staff",
+  operationId: "objects.types.list",
+  permission: PERMISSIONS.OBJECTS_VIEW,
+  when: "Use when listing custom object types.", method: "get", path: "/types", tags: [TAG], summary: "List object types available to staff",
   description: "Oldest first. An app sees the merchant's custom types and its own.",
   request: { query: z.object(boundedPageQuery(OBJECT_TYPES_MAX)) },
-  responses: { 200: { description: "Object types", content: { "application/json": { schema: successEnvelope(z.object({ types: z.array(typeSchema), nextCursor: nextCursorSchema })) } } }, ...errorResponses },
+  responses: { 200: jsonResponse("Object types", successEnvelope(z.object({ types: z.array(typeSchema), nextCursor: nextCursorSchema }))), ...errorResponses },
 }), async (c) => {
   const principal = c.get("pluginPrincipal") as { pluginId: string } | undefined;
   const query = c.req.valid("query");
@@ -135,32 +145,42 @@ app.openapi(createRoute({
 });
 
 app.openapi(createRoute({
-  operationId: "objects.types.create", method: "post", path: "/types", tags: [TAG], summary: "Create a merchant object type",
+  operationId: "objects.types.create",
+  permission: PERMISSIONS.OBJECTS_EDIT,
+  when: "Use when defining a new custom object type (custom.*) to store structured data.", method: "post", path: "/types", tags: [TAG], summary: "Create a merchant object type",
   description: "Creates only in custom.*. App object types are manifest-owned.",
-  request: { body: { content: { "application/json": { schema: typeBody } } } },
-  responses: { 201: { description: "Created type", content: { "application/json": { schema: successEnvelope(z.object({ type: typeSchema })) } } }, ...writeResponses },
+  request: { body: jsonBody(typeBody) },
+  responses: { 201: jsonResponse("Created type", successEnvelope(z.object({ type: typeSchema }))), ...writeResponses },
 }), async (c) => created(c, { type: await createObjectType(c.get("db"), c.req.valid("json")) }));
 
 app.openapi(createRoute({
-  operationId: "objects.types.get", method: "get", path: "/types/{type}", tags: [TAG], summary: "Get an object type and its record JSON Schema",
+  operationId: "objects.types.get",
+  permission: PERMISSIONS.OBJECTS_VIEW,
+  when: "Use when reading a custom object type and its schema.", method: "get", path: "/types/{type}", tags: [TAG], summary: "Get an object type and its record JSON Schema",
   request: { params: typeParam },
-  responses: { 200: { description: "Object type", content: { "application/json": { schema: successEnvelope(z.object({ type: typeSchema, jsonSchema: z.record(z.string(), z.unknown()) })) } } }, ...errorResponses },
+  responses: { 200: jsonResponse("Object type", successEnvelope(z.object({ type: typeSchema, jsonSchema: z.record(z.string(), z.unknown()) }))), ...errorResponses },
 }), async (c) => {
   const type = await accessibleType(c, c.req.valid("param").type);
   return ok(c, { type, jsonSchema: objectFieldsJsonSchema(type.fields) });
 });
 
 app.openapi(createRoute({
-  operationId: "objects.types.update", method: "patch", path: "/types/{type}", tags: [TAG], summary: "Update a merchant object type at its current revision",
-  request: { params: typeParam, body: { content: { "application/json": { schema: typeBody.omit({ type: true }).extend({ expectedRevision: z.number().int().min(1) }) } } } },
-  responses: { 200: { description: "Updated type", content: { "application/json": { schema: successEnvelope(z.object({ type: typeSchema })) } } }, ...writeResponses },
+  operationId: "objects.types.update",
+  permission: PERMISSIONS.OBJECTS_EDIT,
+  agent: { revision: "required" },
+  when: "Use when changing a custom object type.", method: "patch", path: "/types/{type}", tags: [TAG], summary: "Update a merchant object type at its current revision",
+  request: { params: typeParam, body: jsonBody(typeBody.omit({ type: true }).extend({ expectedRevision: z.number().int().min(1) })) },
+  responses: { 200: jsonResponse("Updated type", successEnvelope(z.object({ type: typeSchema }))), ...writeResponses },
 }), async (c) => {
   const type = await customType(c, c.req.valid("param").type);
   return ok(c, { type: await updateObjectType(c.get("db"), type.id, c.req.valid("json")) });
 });
 
 app.openapi(createRoute({
-  operationId: "objects.types.delete", method: "delete", path: "/types/{type}", tags: [TAG], summary: "Delete a merchant object type and its records",
+  operationId: "objects.types.delete",
+  permission: PERMISSIONS.OBJECTS_EDIT,
+  agent: { risk: "destructive", revision: "required" },
+  when: "Use when deleting a custom object type and its records.", method: "delete", path: "/types/{type}", tags: [TAG], summary: "Delete a merchant object type and its records",
   request: { params: typeParam, query: revisionQuery }, responses: { 200: deletedResponse, ...writeResponses },
 }), async (c) => {
   const type = await customType(c, c.req.valid("param").type);
@@ -169,14 +189,17 @@ app.openapi(createRoute({
 });
 
 app.openapi(createRoute({
-  operationId: "objects.list", method: "get", path: "/{type}", tags: [TAG], summary: "List object records using indexed filters and a cursor",
+  operationId: "objects.list",
+  permission: PERMISSIONS.OBJECTS_VIEW,
+  agent: { limits: { response: 131_072 } },
+  when: "Use when listing custom object records with indexed filters.", method: "get", path: "/{type}", tags: [TAG], summary: "List object records using indexed filters and a cursor",
   description: "where accepts a JSON scalar object or bracket parameters such as where[customer]=cus_123; a money field matches its integer minor units of the store currency (where[price]=1250). Only index-leading fields may filter or sort.",
   request: { params: typeParam, query: z.object({
     where: z.string().max(4096).optional(), cursor: z.string().max(4096).optional(),
     limit: z.coerce.number().int().min(1).max(100).default(50), status: statusSchema.optional(),
     orderBy: z.string().max(64).optional(), direction: z.enum(["asc", "desc"]).optional(),
   }) },
-  responses: { 200: { description: "Object records", content: { "application/json": { schema: successEnvelope(z.object({ records: z.array(recordSchema), nextCursor: nextCursorSchema })) } } }, ...errorResponses },
+  responses: { 200: jsonResponse("Object records", successEnvelope(z.object({ records: z.array(recordSchema), nextCursor: nextCursorSchema }))), ...errorResponses },
 }), async (c) => {
   const type = await accessibleType(c, c.req.valid("param").type);
   const { where: _where, orderBy, direction, ...query } = c.req.valid("query");
@@ -193,9 +216,12 @@ app.openapi(createRoute({
 });
 
 app.openapi(createRoute({
-  operationId: "objects.get", method: "get", path: "/{type}/{id}", tags: [TAG], summary: "Get an object record",
+  operationId: "objects.get",
+  permission: PERMISSIONS.OBJECTS_VIEW,
+  agent: { limits: { response: 131_072 } },
+  when: "Use when reading one custom object record.", method: "get", path: "/{type}/{id}", tags: [TAG], summary: "Get an object record",
   request: { params: recordParams },
-  responses: { 200: { description: "Object record", content: { "application/json": { schema: successEnvelope(z.object({ record: recordSchema })) } } }, ...errorResponses },
+  responses: { 200: jsonResponse("Object record", successEnvelope(z.object({ record: recordSchema }))), ...errorResponses },
 }), async (c) => {
   const { type: handle, id } = c.req.valid("param");
   const type = await accessibleType(c, handle);
@@ -205,13 +231,16 @@ app.openapi(createRoute({
 });
 
 app.openapi(createRoute({
-  operationId: "objects.upsert", method: "put", path: "/{type}/{id}", tags: [TAG], summary: "Create or replace an object record at its current revision",
+  operationId: "objects.upsert",
+  permission: PERMISSIONS.OBJECTS_EDIT,
+  agent: { limits: { response: 131_072 }, revision: "required" },
+  when: "Use when creating or replacing a custom object record.", method: "put", path: "/{type}/{id}", tags: [TAG], summary: "Create or replace an object record at its current revision",
   description: "expectedRevision=null requires a new id; an integer requires the matching existing revision. Data is validated against the object type.",
-  request: { params: recordParams, body: { content: { "application/json": { schema: z.object({
+  request: { params: recordParams, body: jsonBody(z.object({
     data: z.record(z.string(), z.unknown()), expectedRevision: z.number().int().min(1).nullable(),
     handle: z.string().max(100).optional(), status: statusSchema.optional(), position: z.number().int().min(0).max(1_000_000).optional(),
-  }).strict() } } } },
-  responses: { 200: { description: "Saved record", content: { "application/json": { schema: successEnvelope(z.object({ record: recordSchema })) } } }, ...writeResponses },
+  }).strict()) },
+  responses: { 200: jsonResponse("Saved record", successEnvelope(z.object({ record: recordSchema }))), ...writeResponses },
 }), async (c) => {
   const { type: handle, id } = c.req.valid("param");
   const type = await accessibleType(c, handle, true);
@@ -219,7 +248,10 @@ app.openapi(createRoute({
 });
 
 app.openapi(createRoute({
-  operationId: "objects.delete", method: "delete", path: "/{type}/{id}", tags: [TAG], summary: "Delete an object record at its current revision",
+  operationId: "objects.delete",
+  permission: PERMISSIONS.OBJECTS_EDIT,
+  agent: { risk: "destructive", revision: "required" },
+  when: "Use when deleting one custom object record.", method: "delete", path: "/{type}/{id}", tags: [TAG], summary: "Delete an object record at its current revision",
   request: { params: recordParams, query: revisionQuery }, responses: { 200: deletedResponse, ...writeResponses },
 }), async (c) => {
   const { type: handle, id } = c.req.valid("param");

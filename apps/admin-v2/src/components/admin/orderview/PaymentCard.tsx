@@ -112,7 +112,6 @@ export function PaymentCard({ order, request }: { order: Order; request?: OrderA
   const orderActions = useOrderActionPermissions();
   const canIssueRecoveryLink = orderActions.canEditOrders;
   const canRefund = orderActions.canRefundOrders;
-  const canUpdateCod = orderActions.canUpdateOrderCod;
   const canRecordPayment = orderActions.canRecordPayments;
   const savedSummary = resolveSavedOrderMoneySummary(order);
   const money = (major: number) => (savedSummary ? formatSavedMajorAmount(major, savedSummary) : fmt(major));
@@ -228,9 +227,9 @@ export function PaymentCard({ order, request }: { order: Order; request?: OrderA
 
   // The cash actions the server lists for the order (at the door once it is out; at the counter or visit from confirmed on).
   const codActions = listedActions(order).cod;
-  const canRecordCodCollection = canUpdateCod && isOffered(codActions.collect);
-  const canRecordCodFailure = canUpdateCod && isOffered(codActions.fail);
-  const canRecordCodReturn = canUpdateCod && isOffered(codActions.return);
+  const canRecordCodCollection = canRecordPayment && isOffered(codActions.collect);
+  const canRecordCodFailure = orderActions.canEditOrders && isOffered(codActions.fail);
+  const canRecordCodReturn = orderActions.canEditOrders && isOffered(codActions.return);
 
   const codQuery = useQuery({
     ...orderCodQueryOptions(order.id),
@@ -246,7 +245,7 @@ export function PaymentCard({ order, request }: { order: Order; request?: OrderA
     hasData: codQuery.data !== undefined,
   });
   const codOpen = !codTracking || !["collected", "returned"].includes(codTracking.codStatus);
-  const canOpenCollect = codRead.status === "ready" && canUpdateCod && codActions.collect.available;
+  const canOpenCollect = codRead.status === "ready" && canRecordPayment && codActions.collect.available;
 
   const refundCheckMutation = useReconcileRefundAttempt();
   const recoveryLinkMutation = useIssueOrderPaymentRecoveryLink();

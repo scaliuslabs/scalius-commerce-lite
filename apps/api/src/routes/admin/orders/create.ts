@@ -1,5 +1,6 @@
 // Manual order quotes, creation and COD amendments.
-import { createRoute, z } from "@hono/zod-openapi";
+import { z } from "@hono/zod-openapi";
+import { createRoute } from "../../../openapi/route";
 import { adminRouter } from "../admin-router";
 import type { Context } from "hono";
 import {
@@ -23,11 +24,13 @@ import {
 } from "@scalius/core/modules/orders";
 import { ok, created } from "../../../utils/api-response";
 import {
-    successEnvelope,
-    idResponse,
-    errorResponses,
-    conflictResponse,
-    serviceUnavailableResponse,
+  conflictResponse,
+  errorResponses,
+  idResponse,
+  jsonBody,
+  jsonResponse,
+  serviceUnavailableResponse,
+  successEnvelope,
 } from "../../../schemas/responses";
 
 import { listActiveCheckoutRegistrations } from "@scalius/core/modules/plugins";
@@ -55,6 +58,7 @@ import { requestAppProviders } from "../../../plugins/providers/app-providers";
 import { requestActorId, requestStaffId, requireActorId } from "../request-actor";
 import { handOverOrderLines } from "./fulfilments";
 import { ValidationError } from "../../../utils/api-error";
+import { PERMISSIONS } from "@scalius/core/auth/rbac/permissions";
 
 const app = adminRouter();
 
@@ -136,18 +140,16 @@ const manualOrderAmendmentResultSchema = z.object({
 
 const quoteManualOrderRoute = createRoute({
     operationId: "dashboard.orders.quote",
+    permission: PERMISSIONS.ORDERS_CREATE,
+    agent: { risk: "read" },
+    when: "Use when previewing the totals and tax of a manual order before placing it.",
     method: "post",
     path: "/quote",
     tags: ["Admin - Orders"],
     summary: "Preview authoritative money and tax for a manual order",
-    request: {
-        body: { content: { "application/json": { schema: quoteManualOrderSchema } } },
-    },
+    request: { body: jsonBody(quoteManualOrderSchema) },
     responses: {
-        200: {
-            description: "Authoritative manual-order quote",
-            content: { "application/json": { schema: successEnvelope(manualOrderQuoteSchema) } },
-        },
+        200: jsonResponse("Authoritative manual-order quote", successEnvelope(manualOrderQuoteSchema)),
         ...errorResponses,
         503: serviceUnavailableResponse,
     },
@@ -168,34 +170,34 @@ app.openapi(quoteManualOrderRoute, async (c) => {
 
 const appFieldsRoute = createRoute({
     operationId: "dashboard.orders.app_fields",
+    permission: PERMISSIONS.ORDERS_CREATE,
+    agent: { risk: "read" },
+    when: "Use when a manual order needs the installed apps' checkout answers, such as a delivery day and window.",
     method: "post",
     path: "/app-fields",
     tags: ["Admin - Orders"],
     summary: "The active apps' checkout questions for a staff order",
     description: "What the order form asks so the apps' checkout rules can pass on a staff order (their `cart.validate` runs on it, as at checkout): every question an app's checkout block draws, with the choices it computes now (open delivery days and windows), then every required one it declares. Labels in `language`. Reads only.",
     request: {
-        body: { content: { "application/json": { schema: z.object({
+        body: jsonBody(z.object({
             attributes: z.record(z.string().max(160), z.string().max(500)).optional().openapi({ description: "The answers so far (`<app id>.<key>`): a later question's choices may follow an earlier answer." }),
             language: z.enum(["en", "bn"]).optional().openapi({ description: "The staff member's dashboard language." }),
-        }).strict() } } },
+        }).strict()),
     },
     responses: {
-        200: {
-            description: "The apps' questions, in the order checkout draws them",
-            content: { "application/json": { schema: successEnvelope(z.object({
-                fields: z.array(z.object({
-                    appId: z.string(),
-                    appName: z.string(),
-                    key: z.string().openapi({ description: "`<app id>.<key>`: the answer's name in `attributes`." }),
-                    label: z.string(),
-                    help: z.string().nullable(),
-                    type: z.enum(CHECKOUT_ATTRIBUTE_TYPES),
-                    required: z.boolean(),
-                    maxLength: z.number().int().nullable(),
-                    choices: z.array(z.object({ value: z.string(), label: z.string() })).openapi({ description: "Declared choices, or those the app computed now; empty for free text." }),
-                })),
-            })) } },
-        },
+        200: jsonResponse("The apps' questions, in the order checkout draws them", successEnvelope(z.object({
+            fields: z.array(z.object({
+                appId: z.string(),
+                appName: z.string(),
+                key: z.string().openapi({ description: "`<app id>.<key>`: the answer's name in `attributes`." }),
+                label: z.string(),
+                help: z.string().nullable(),
+                type: z.enum(CHECKOUT_ATTRIBUTE_TYPES),
+                required: z.boolean(),
+                maxLength: z.number().int().nullable(),
+                choices: z.array(z.object({ value: z.string(), label: z.string() })).openapi({ description: "Declared choices, or those the app computed now; empty for free text." }),
+            })),
+        }))),
         ...errorResponses,
     },
 });
@@ -233,19 +235,16 @@ app.openapi(appFieldsRoute, async (c) => {
 
 const previewManualOrderAmendmentRoute = createRoute({
     operationId: "dashboard.orders.amendment_preview",
+    permission: PERMISSIONS.ORDERS_EDIT,
+    agent: { risk: "read", revision: "required" },
+    when: "Use when changing items or prices of an unshipped COD order: preview the new totals first.",
     method: "post",
     path: "/{id}/amendments/preview",
     tags: ["Admin - Orders"],
     summary: "Preview a guarded manual COD order amendment",
-    request: {
-        params: z.object({ id: z.string() }),
-        body: { content: { "application/json": { schema: previewManualOrderAmendmentSchema } } },
-    },
+    request: { params: z.object({ id: z.string() }), body: jsonBody(previewManualOrderAmendmentSchema) },
     responses: {
-        200: {
-            description: "Authoritative amended money and tax preview",
-            content: { "application/json": { schema: successEnvelope(manualOrderAmendmentPreviewSchema) } },
-        },
+        200: jsonResponse("Authoritative amended money and tax preview", successEnvelope(manualOrderAmendmentPreviewSchema)),
         ...adminOrderResourceMutationErrorResponses,
         503: serviceUnavailableResponse,
     },
@@ -263,6 +262,9 @@ app.openapi(previewManualOrderAmendmentRoute, async (c) => {
 
 const confirmManualOrderAmendmentRoute = createRoute({
     operationId: "dashboard.orders.amendment_confirm",
+    permission: PERMISSIONS.ORDERS_EDIT,
+    agent: { impact: "money", idempotency: "required", revision: "required" },
+    when: "Use when applying a previewed change to a COD order's lines or prices.",
     method: "post",
     path: "/{id}/amendments",
     tags: ["Admin - Orders"],
@@ -270,15 +272,12 @@ const confirmManualOrderAmendmentRoute = createRoute({
     request: {
         params: z.object({ id: z.string() }),
         headers: manualOrderIdempotencyHeadersSchema,
-        body: { content: { "application/json": { schema: confirmManualOrderAmendmentObjectSchema.partial({ requestKey: true }).extend({
+        body: jsonBody(confirmManualOrderAmendmentObjectSchema.partial({ requestKey: true }).extend({
             notifyCustomer: z.boolean().optional().openapi({ description: "Send the customer the updated order (order_updated). Default false." }),
-        }).superRefine(refineDeliveryLine) } } },
+        }).superRefine(refineDeliveryLine)),
     },
     responses: {
-        200: {
-            description: "Amendment committed or exact idempotent replay",
-            content: { "application/json": { schema: successEnvelope(manualOrderAmendmentResultSchema) } },
-        },
+        200: jsonResponse("Amendment committed or exact idempotent replay", successEnvelope(manualOrderAmendmentResultSchema)),
         ...adminOrderResourceMutationErrorResponses,
         503: serviceUnavailableResponse,
     },
@@ -320,19 +319,16 @@ app.openapi(confirmManualOrderAmendmentRoute, async (c) => {
 
 const createOrderRoute = createRoute({
     operationId: "dashboard.orders.create",
+    permission: PERMISSIONS.ORDERS_CREATE,
+    agent: { impact: "money", idempotency: "required" },
+    when: "Use when staff take a manual order with the dashboard form (decimal prices); prefer dashboard.resources.orders.create for a customer's COD order.",
     method: "post",
     path: "/",
     tags: ["Admin - Orders"],
     summary: "Create a new order (admin)",
-    request: {
-        headers: manualOrderIdempotencyHeadersSchema,
-        body: { required: true, content: { "application/json": { schema: createOrderRequestSchema } } }
-    },
+    request: { headers: manualOrderIdempotencyHeadersSchema, body: jsonBody(createOrderRequestSchema) },
     responses: {
-        201: {
-            description: "Order created",
-            content: { "application/json": { schema: idResponse } },
-        },
+        201: jsonResponse("Order created", idResponse),
         ...errorResponses,
         // Another request owns this creation, or the customer record changed while the order was placed.
         409: conflictResponse,

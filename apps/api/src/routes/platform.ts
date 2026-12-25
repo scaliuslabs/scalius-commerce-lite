@@ -1,10 +1,11 @@
 // apps/api/src/routes/platform.ts
 // Public platform origins. The storefront Worker and the dashboard read this at
 // request time instead of carrying their own URL configuration.
-import { OpenAPIHono, createRoute, z } from "@hono/zod-openapi";
+import { OpenAPIHono, z } from "@hono/zod-openapi";
+import { createRoute } from "../openapi/route";
 import { getPlatformSettings } from "@scalius/core/modules/platform";
 import { ok } from "../utils/api-response";
-import { successEnvelope, errorResponses } from "../schemas/responses";
+import { errorResponses, jsonResponse, successEnvelope } from "../schemas/responses";
 
 const app = new OpenAPIHono<{ Bindings: Env }>();
 
@@ -29,15 +30,11 @@ const getPlatformRoute = createRoute({
   method: "get",
   path: "/",
   operationId: "storefront.platform.get",
+  agent: { limits: { request: 16_384, response: 8192 } },
+  when: "Use when reading the store's public web addresses.",
   tags: ["Platform"],
   summary: "Get the public origins of this deployment",
-  responses: {
-    200: {
-      description: "Public platform origins",
-      content: { "application/json": { schema: successEnvelope(publicPlatformConfigSchema) } },
-    },
-    500: errorResponses[500],
-  },
+  responses: { 200: jsonResponse("Public platform origins", successEnvelope(publicPlatformConfigSchema)), 500: errorResponses[500] },
 });
 
 app.openapi(getPlatformRoute, async (c) => {

@@ -15,6 +15,7 @@ import { trimTrailingCharacter } from "@scalius/shared/text-scan";
 // runtime, so both loaders behave the same.
 
 import type { Database } from "@scalius/database/client";
+import { base64UrlToText, textToBase64Url } from "@scalius/shared/base64url";
 import { buildBatchGuard, isBatchGuardError, safeBatch } from "@scalius/database/client";
 import { objectRecords, objectTypes } from "@scalius/database/schema";
 import { and, asc, desc, eq, gt, gte, lt, or, sql, type SQL } from "drizzle-orm";
@@ -181,7 +182,7 @@ export async function resolveObjectReferences(db: Database, fields: readonly Obj
     const table = kind === "object_reference" ? "object_records" : targets[kind];
     if (!table) continue;
     const typeId = field.to ? `oty_${field.to}` : null;
-    const rows = await db.all<{ id: string }>(sql`SELECT id FROM ${sql.raw(table)} WHERE id IN (SELECT CAST(value AS TEXT) FROM json_each(${JSON.stringify(ids)})) ${kind === "object_reference" ? sql`AND type_id = ${typeId}` : sql`AND deleted_at IS NULL`}`);
+    const rows = await db.all<{ id: string }>(sql`SELECT id FROM ${sql.raw(table)} WHERE id IN (SELECT CAST(value AS TEXT) FROM json_each(${JSON.stringify(ids)})) ${kind === "object_reference" ? sql`AND type_id = ${typeId}` : sql`AND +deleted_at IS NULL`}`);
     const present = new Set(rows.map((row) => row.id));
     for (const record of records) {
       const value = record[field.key];
@@ -352,8 +353,8 @@ export async function writeObjectRecords(
   const implicitStatus = operations.filter((operation) => operation.op === "put" && operation.status === undefined && objects(operation.object).storefront);
   if (implicitStatus.length) {
     const keys = implicitStatus.map((operation) => ({ typeId: objectTypeId(namespace, operation.object), id: requireRecordId(operation.id) }));
-    const current = await db.select({ typeId: objectRecords.typeId, id: objectRecords.id, revision: objectRecords.revision, status: objectRecords.status }).from(objectRecords)
-      .where(sql`EXISTS (SELECT 1 FROM json_each(${JSON.stringify(keys)}) AS wanted WHERE json_extract(wanted.value, '$.typeId') = ${objectRecords.typeId} AND json_extract(wanted.value, '$.id') = ${objectRecords.id})`).all();
+    const current = await db.select({ typeId: objectRecords.typeId, id: objectRecords.id, revision: objectRecords.revision, status: objectRecords.status }).from(sql`json_each(${JSON.stringify(keys)}) AS wanted`).crossJoin(objectRecords)
+      .where(sql`${objectRecords.typeId} = json_extract(wanted.value, '$.typeId') AND ${objectRecords.id} = json_extract(wanted.value, '$.id')`).all();
     operations = operations.map((operation) => {
       if (operation.op !== "put" || operation.status !== undefined || !objects(operation.object).storefront) return operation;
       const row = current.find((entry) => entry.typeId === objectTypeId(namespace, operation.object) && entry.id === operation.id);
@@ -611,18 +612,11 @@ export function planObjectRecordQuery(
 
 interface Cursor { f: string; s: string | null; i: string }
 
-function encodeCursor(cursor: Cursor): string {
-  let binary = "";
-  for (const byte of new TextEncoder().encode(JSON.stringify(cursor))) binary += String.fromCharCode(byte);
-  return btoa(binary).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/g, "");
-}
+const encodeCursor = (cursor: Cursor): string => textToBase64Url(JSON.stringify(cursor));
 
 function decodeCursor(value: string, fingerprint: string): Cursor {
   try {
-    const padded = value.replace(/-/g, "+").replace(/_/g, "/").padEnd(Math.ceil(value.length / 4) * 4, "=");
-    const binary = atob(padded);
-    const bytes = Uint8Array.from(binary, (character) => character.charCodeAt(0));
-    const parsed = JSON.parse(new TextDecoder().decode(bytes)) as Partial<Cursor>;
+    const parsed = JSON.parse(base64UrlToText(value)) as Partial<Cursor>;
     if (parsed.f === fingerprint && typeof parsed.i === "string" && (parsed.s === null || typeof parsed.s === "string")) {
       return parsed as Cursor;
     }

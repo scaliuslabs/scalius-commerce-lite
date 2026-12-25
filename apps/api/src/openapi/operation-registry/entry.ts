@@ -1,4 +1,4 @@
-// The shape of one agent operation registry row.
+// What a route says about how agents may call its operation (`agent`, openapi/route.ts).
 import type {
   AgentArtifactOutput,
   AgentMoneyFields,
@@ -15,22 +15,18 @@ import type {
 } from "../agent-operation-manifest";
 
 /**
- * One declarative registry row per `/api/v1` agent operation (`operationId`).
- * Everything that can be derived is derived:
+ * The `agent` field of a route. Everything that can be derived is derived:
  *
  * - `surface` comes from the operation-ID prefix;
  * - `risk` defaults to the HTTP method (`GET`/`HEAD` read, otherwise write);
  * - `principals` default to the surface;
  * - `batch` defaults to the exposure and risk;
- * - RBAC comes from `getRoutePermission()` and the route path;
+ * - RBAC comes from the route's `permission` and its path;
  * - summaries, schemas, tags, and request/response shapes come from the route.
  *
- * A row therefore records only the reviewed deviations from those defaults.
- * An empty row (`{}`) is a plain executable operation with surface defaults.
- *
- * `openapi-contract.ts` turns each row into `x-scalius-agent` metadata, and
- * `agent-operation-manifest.ts` derives its reviewed device, one-time-secret,
- * and continuation policy sets from the same rows.
+ * It therefore records only the reviewed deviations from those defaults, and
+ * a plain executable operation leaves it out. `openapi-contract.ts` turns it
+ * into `x-scalius-agent` metadata.
  */
 export type OperationRegistryEntry = {
   /** Default `"execute"`. */
@@ -61,7 +57,7 @@ export type OperationRegistryEntry = {
   limits?: { request?: number; response?: number };
   /** Default `false`. */
   sensitive?: true;
-  /** Default `false`. Reviewed against {@link ONE_TIME_SECRET_OPERATION_IDS}. */
+  /** Default `false`. */
   oneTimeSecret?: true;
   clientAction?: "direct-upload";
   artifact?: AgentArtifactOutput;
@@ -83,11 +79,6 @@ export type OperationRegistryEntry = {
    * Agents (MCP, CLI) ignore the tier: their own grant decides.
    */
   stability?: "internal";
-  /**
-   * Marks an executable dashboard operation that is deliberately outside the
-   * curated agent intents in `agent-access/workflows/routes-dashboard.ts`.
-   */
-  uncurated?: true;
   /**
    * Default `"none"`. `"native"`: the route takes `dryRun: true` (JSON body,
    * or query for a body-less method), checks everything and writes nothing.

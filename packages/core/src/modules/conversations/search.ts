@@ -2,6 +2,7 @@ import type { Database } from "@scalius/database/client";
 import { conversationSearchTerms, conversations } from "@scalius/database/schema";
 import { eq, sql, type SQL, type SQLWrapper } from "drizzle-orm";
 import { NotFoundError, ValidationError } from "../../errors";
+import { startsWithText } from "../../utils/text-match";
 
 const FIND_WINDOW = 2_000;
 const FIND_PAGE_SIZE = 50;
@@ -25,16 +26,6 @@ function queryTerms(query: string): string[] {
   const terms = tokenizeConversationSearch(query);
   if (terms.length > 8) throw new ValidationError("Search with up to 8 words.");
   return terms;
-}
-
-/** Binary/C collation orders valid Unicode scalar values in code point order. */
-function prefixRange(column: SQLWrapper, prefix: string): SQL {
-  const points = Array.from(prefix);
-  const last = points.pop()!.codePointAt(0)!;
-  const successor = last === 0xd7ff ? 0xe000 : last + 1;
-  // Every prefix ends with a letter, number or mark, never U+10FFFF.
-  const upper = points.join("") + String.fromCodePoint(successor);
-  return sql`${column} >= ${prefix} AND ${column} < ${upper}`;
 }
 
 export interface ConversationSearchMessage {
@@ -83,7 +74,7 @@ export function conversationBodySearchCondition(conversationId: SQLWrapper, quer
   return sql.join(terms.map((term) => sql`EXISTS (
     SELECT 1 FROM conversation_search_terms AS body_term
     WHERE body_term.conversation_id = ${conversationId}
-      AND ${prefixRange(sql`body_term.term`, term)}
+      AND ${startsWithText(sql`body_term.term`, term)}
   )`), sql` AND `);
 }
 
@@ -115,7 +106,7 @@ export async function findConversationMessages(
   const remaining = terms.map((term) => sql`EXISTS (
     SELECT 1 FROM conversation_search_terms AS match_term
     WHERE match_term.conversation_id = ${conversationId} AND match_term.seq = candidate.seq
-      AND ${prefixRange(sql`match_term.term`, term)}
+      AND ${startsWithText(sql`match_term.term`, term)}
   )`);
   const rows = await db.all<{ seq: number; matches: number }>(sql`
     WITH candidates AS MATERIALIZED (

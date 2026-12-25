@@ -16,7 +16,8 @@
 //   - it never changes the owner of a card that still has a balance;
 //   - what it adds in a day (issues and top-ups) stays within the merchant's
 //     `gift_cards.appDailyLimitMinor` (core `buildAppGiftCardValueStatements`).
-import { createRoute, z } from "@hono/zod-openapi";
+import { z } from "@hono/zod-openapi";
+import { createRoute } from "../../openapi/route";
 import { adminRouter } from "./admin-router";
 import type { Context } from "hono";
 import {
@@ -46,19 +47,27 @@ import { isIncrementMultipleMinor, MAX_MINOR_AMOUNT, priceIncrementMessage } fro
 import { created, ok } from "../../utils/api-response";
 import { ForbiddenError, NotFoundError, ServiceUnavailableError, UnauthorizedError, ValidationError } from "../../utils/api-error";
 import { getCredentialEncryptionKey } from "../../utils/encryption-key";
-import { conflictResponse, errorResponses, namedSharedSchema, serviceUnavailableResponse, successEnvelope } from "../../schemas/responses";
+import {
+  conflictResponse,
+  errorResponses,
+  jsonBody,
+  jsonResponse,
+  namedSharedSchema,
+  serviceUnavailableResponse,
+  successEnvelope,
+} from "../../schemas/responses";
 import { EVENT_REPRESENTATION_SCHEMAS } from "@scalius/shared/events";
 import { GIFT_CARD_TRANSACTIONS_LISTED, readGiftCardRepresentation, readGiftCardRepresentations } from "../../events/representations";
 import { notificationSender } from "../../background/notification-sender";
 import { idempotencyKeyHeaderSchema, scopedRequestKey } from "./idempotency";
 import { requestAppId, requestStaffId } from "./request-actor";
 import { minorMoney } from "@scalius/shared/money-field";
+import { PERMISSIONS } from "@scalius/core/auth/rbac/permissions";
 
 const app = adminRouter();
 
 app.use("*", async (c, next) => {
   await next();
-  c.header("Cache-Control", "private, no-store");
 });
 
 // A card (listed, read or written) and its ledger entries are the sealed
@@ -134,6 +143,12 @@ const writeResponses = { ...errorResponses, 409: conflictResponse };
 
 app.openapi(createRoute({
   operationId: "dashboard.resources.gift_cards.list",
+  // Gift cards issue and move stored value: their own sensitive permissions.
+  permission: PERMISSIONS.GIFT_CARDS_VIEW,
+  // Gift cards (routes/admin/resources-gift-cards.ts): stored value, so every
+  // write is financial and confirmation-gated for agents; an app needs the
+  // Sensitive write_gift_cards. The code never leaves the store.
+  when: "Use when an app lists gift cards with their balances, newest first, or only the active, disabled, expired or empty ones.",
   method: "get",
   path: "/gift-cards",
   tags: ["App API - Gift cards"],
@@ -147,13 +162,10 @@ app.openapi(createRoute({
     }),
   },
   responses: {
-    200: {
-      description: "A page of gift cards",
-      content: { "application/json": { schema: successEnvelope(z.object({
-        giftCards: z.array(GiftCardResource),
-        nextCursor: z.string().nullable().openapi({ description: "Pass it as `cursor` for the next page; null on the last page." }),
-      })) } },
-    },
+    200: jsonResponse("A page of gift cards", successEnvelope(z.object({
+      giftCards: z.array(GiftCardResource),
+      nextCursor: z.string().nullable().openapi({ description: "Pass it as `cursor` for the next page; null on the last page." }),
+    }))),
     ...errorResponses,
   },
 }), async (c) => {
@@ -164,15 +176,14 @@ app.openapi(createRoute({
 
 app.openapi(createRoute({
   operationId: "dashboard.resources.gift_cards.get",
+  permission: PERMISSIONS.GIFT_CARDS_VIEW,
+  when: "Use when an app reads one gift card's balance, status and ledger in minor units.",
   method: "get",
   path: "/gift-cards/{id}",
   tags: ["App API - Gift cards"],
   summary: "Get a gift card and its ledger",
   request: { params: giftCardId },
-  responses: {
-    200: { description: "The gift card", content: { "application/json": { schema: giftCardEnvelope } } },
-    ...errorResponses,
-  },
+  responses: { 200: jsonResponse("The gift card", giftCardEnvelope), ...errorResponses },
 }), async (c) => ok(c, await readGiftCardResource(c, c.req.valid("param").id)));
 
 const recipientInput = z.object({
@@ -183,6 +194,10 @@ const recipientInput = z.object({
 
 app.openapi(createRoute({
   operationId: "dashboard.resources.gift_cards.create",
+  permission: PERMISSIONS.GIFT_CARDS_MANAGE,
+  // Issuing or moving value requires the key: without one a retry issued again.
+  agent: { risk: "financial", confirmation: "required", batch: "forbidden", idempotency: "required" },
+  when: "Use when an app issues a gift card or store credit in minor units, optionally sending the code to the recipient.",
   method: "post",
   path: "/gift-cards",
   tags: ["App API - Gift cards"],
@@ -190,25 +205,18 @@ app.openapi(createRoute({
   description: "Issues a gift card in the store currency, in minor units at its price increment. The code is never returned: with `notify` the store sends it to the recipient, else the owning customer. An app's `notify` reaches only the owning customer's own contact (set `customerId`, no recipient email or phone), and what one app issues and tops up per UTC date stays within the store's limit (403 `app_gift_card_limit`, Gift cards > Settings). Send an Idempotency-Key: a repeat returns the first card.",
   request: {
     headers: valueKeyHeaders,
-    body: {
-      required: true,
-      content: { "application/json": { schema: z.object({
-        amountMinor: minorMoney(z.number().int().positive().max(MAX_MINOR_AMOUNT)).openapi({ description: "Its value, in minor units of the store currency." }),
-        expiresAt: z.string().datetime({ offset: true }).nullable().optional()
-          .openapi({ description: "Omit for the store's default expiry; null for none." }),
-        customerId: z.string().min(1).max(80).nullable().optional(),
-        recipient: recipientInput.nullable().optional(),
-        message: z.string().max(400).nullable().optional(),
-        note: z.string().max(500).nullable().optional(),
-        notify: z.boolean().default(false).openapi({ description: "Send the code to the recipient (else the owning customer) now. From an app: to the owning customer's own contact only." }),
-      }).strict() } },
-    },
+    body: jsonBody(z.object({
+      amountMinor: minorMoney(z.number().int().positive().max(MAX_MINOR_AMOUNT)).openapi({ description: "Its value, in minor units of the store currency." }),
+      expiresAt: z.string().datetime({ offset: true }).nullable().optional()
+        .openapi({ description: "Omit for the store's default expiry; null for none." }),
+      customerId: z.string().min(1).max(80).nullable().optional(),
+      recipient: recipientInput.nullable().optional(),
+      message: z.string().max(400).nullable().optional(),
+      note: z.string().max(500).nullable().optional(),
+      notify: z.boolean().default(false).openapi({ description: "Send the code to the recipient (else the owning customer) now. From an app: to the owning customer's own contact only." }),
+    }).strict()),
   },
-  responses: {
-    201: { description: "The issued gift card", content: { "application/json": { schema: giftCardEnvelope } } },
-    ...writeResponses,
-    503: serviceUnavailableResponse,
-  },
+  responses: { 201: jsonResponse("The issued gift card", giftCardEnvelope), ...writeResponses, 503: serviceUnavailableResponse },
 }), async (c) => {
   const db = c.get("db");
   const body = c.req.valid("json");
@@ -267,6 +275,9 @@ app.openapi(createRoute({
 
 app.openapi(createRoute({
   operationId: "dashboard.resources.gift_cards.adjust",
+  permission: PERMISSIONS.GIFT_CARDS_MANAGE,
+  agent: { risk: "financial", confirmation: "required", batch: "forbidden", idempotency: "required", revision: "required" },
+  when: "Use when an app adds to or takes from a gift card balance with a reason, in minor units (store credit, goodwill, corrections).",
   method: "post",
   path: "/gift-cards/{id}/adjust",
   tags: ["App API - Gift cards"],
@@ -275,19 +286,13 @@ app.openapi(createRoute({
   request: {
     params: giftCardId,
     headers: valueKeyHeaders,
-    body: {
-      required: true,
-      content: { "application/json": { schema: z.object({
-        expectedRevision,
-        amountMinor: minorMoney(z.number().int().min(-MAX_MINOR_AMOUNT).max(MAX_MINOR_AMOUNT).refine((value) => value !== 0, "Enter an amount to add or remove.")),
-        reason: z.string().trim().min(1).max(500),
-      }).strict() } },
-    },
+    body: jsonBody(z.object({
+      expectedRevision,
+      amountMinor: minorMoney(z.number().int().min(-MAX_MINOR_AMOUNT).max(MAX_MINOR_AMOUNT).refine((value) => value !== 0, "Enter an amount to add or remove.")),
+      reason: z.string().trim().min(1).max(500),
+    }).strict()),
   },
-  responses: {
-    200: { description: "The gift card", content: { "application/json": { schema: giftCardEnvelope } } },
-    ...writeResponses,
-  },
+  responses: { 200: jsonResponse("The gift card", giftCardEnvelope), ...writeResponses },
 }), async (c) => {
   const db = c.get("db");
   const { id } = c.req.valid("param");
@@ -335,6 +340,9 @@ export async function appGiftCardAdjustment(
 
 app.openapi(createRoute({
   operationId: "dashboard.resources.gift_cards.update",
+  permission: PERMISSIONS.GIFT_CARDS_MANAGE,
+  agent: { risk: "financial", confirmation: "required", batch: "forbidden", revision: "required" },
+  when: "Use when an app disables or re-enables a gift card, or changes its expiry, owner or note.",
   method: "patch",
   path: "/gift-cards/{id}",
   tags: ["App API - Gift cards"],
@@ -342,21 +350,15 @@ app.openapi(createRoute({
   description: "`status: disabled` stops a card being spent (its balance stays); `active` turns it back on. Also changes the expiry, the owning customer or the store's note. An app cannot change the owner of a card with a balance (403). Fields left out keep their value.",
   request: {
     params: giftCardId,
-    body: {
-      required: true,
-      content: { "application/json": { schema: z.object({
-        expectedRevision,
-        status: z.enum(["active", "disabled"]).optional(),
-        expiresAt: z.string().datetime({ offset: true }).nullable().optional().openapi({ description: "null removes the expiry." }),
-        customerId: z.string().min(1).max(80).nullable().optional(),
-        note: z.string().max(500).nullable().optional(),
-      }).strict() } },
-    },
+    body: jsonBody(z.object({
+      expectedRevision,
+      status: z.enum(["active", "disabled"]).optional(),
+      expiresAt: z.string().datetime({ offset: true }).nullable().optional().openapi({ description: "null removes the expiry." }),
+      customerId: z.string().min(1).max(80).nullable().optional(),
+      note: z.string().max(500).nullable().optional(),
+    }).strict()),
   },
-  responses: {
-    200: { description: "The gift card", content: { "application/json": { schema: giftCardEnvelope } } },
-    ...writeResponses,
-  },
+  responses: { 200: jsonResponse("The gift card", giftCardEnvelope), ...writeResponses },
 }), async (c) => {
   const { id } = c.req.valid("param");
   const body = c.req.valid("json");

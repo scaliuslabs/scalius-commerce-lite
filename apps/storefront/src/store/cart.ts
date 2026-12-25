@@ -25,6 +25,7 @@ import { isAppScopedKey } from "@scalius/shared/plugins/ids";
 import { emitBuyerEvent } from "@/lib/buyer-events/bus";
 import { dropCheckoutFormDraft } from "@/lib/checkout/draft-lifetime";
 import { cartLine } from "@/lib/buyer-events/lines";
+import { isRecord } from "@/lib/is-record";
 
 export type { CartItemOption } from "@/lib/cart/item-options";
 export type { CartLinePurchaseOption } from "@/lib/cart/purchase-option";
@@ -86,6 +87,8 @@ export type CartItem = {
   name: string;
   /** One unit as the buyer saw it: base price plus the surcharges of its inputs. */
   price: number;
+  /** The currency `price` and every amount on the line is in; absent on a line stored before it was kept: the cart's. */
+  currency?: string;
   quantity: number;
   image?: string;
   /** Actual image/poster Media asset identity; never a video asset. */
@@ -134,6 +137,12 @@ export type CartStore = {
    * guest's. It ends when the cart empties.
    */
   accountCart?: true;
+  /**
+   * The currency the store last priced the cart in: `totalAmount`'s. A line in
+   * another currency (just added from a page of another market) is not in the
+   * total until the next check prices it (`repriceCartForCurrency`).
+   */
+  currency?: string;
 };
 
 type CartAbsoluteQuantityPatch = {
@@ -222,7 +231,12 @@ cartStore.listen((state) => {
   if (Object.keys(state.items).length === 0) dropCheckoutFormDraft();
 });
 
-type ShippingFeeCartItem = Pick<CartItem, "freeDelivery"> & Partial<Pick<CartItem, "price" | "quantity" | "fulfillmentKind">>;
+/** The currency the cart is priced in: the store's last answer, else the page's. */
+export function cartCurrencyCode(): string {
+  return cartStore.get().currency ?? getCurrencyCode();
+}
+
+type ShippingFeeCartItem = Pick<CartItem, "freeDelivery"> & Partial<Pick<CartItem, "price" | "currency" | "quantity" | "fulfillmentKind">>;
 
 /** A line that ships (a line whose kind is not known yet counts as physical). */
 const shipsItem = (item: ShippingFeeCartItem) => item.fulfillmentKind === undefined || item.fulfillmentKind === "physical";
@@ -250,14 +264,15 @@ export function cartShippedSubtotal(items: Record<string, ShippingFeeCartItem>):
 
 /**
  * The items subtotal before discounts, delivery and tax, in integer minor
- * units of the page's currency: each line's unit price as the store last
- * priced it (its add-ons included) times its quantity. An app island's
- * `onCart` subtotal.
+ * units of the cart's currency: each line's unit price as the store last
+ * priced it (its add-ons included) times its quantity. A line in another
+ * currency is never summed with them. An app island's `onCart` subtotal.
  */
-export function cartItemsSubtotalMinor(items: Record<string, ShippingFeeCartItem>): number {
-  const decimalPlaces = getDecimalPlaces(getCurrencyCode());
+export function cartItemsSubtotalMinor(items: Record<string, ShippingFeeCartItem>, currency: string = cartCurrencyCode()): number {
+  const decimalPlaces = getDecimalPlaces(currency);
   let totalMinor = 0;
   for (const item of Object.values(items)) {
+    if (item.currency && item.currency !== currency) continue;
     const price = Number(item.price);
     const quantity = Number(item.quantity);
     let unitMinor: number;
@@ -274,8 +289,8 @@ export function cartItemsSubtotalMinor(items: Record<string, ShippingFeeCartItem
 }
 
 /** The items subtotal before discounts (`cartItemsSubtotalMinor`), in decimal units. */
-export function cartItemsSubtotal(items: Record<string, ShippingFeeCartItem>): number {
-  return fromMinor(cartItemsSubtotalMinor(items), getDecimalPlaces(getCurrencyCode()));
+export function cartItemsSubtotal(items: Record<string, ShippingFeeCartItem>, currency: string = cartCurrencyCode()): number {
+  return fromMinor(cartItemsSubtotalMinor(items, currency), getDecimalPlaces(currency));
 }
 
 /**
@@ -376,10 +391,6 @@ if (typeof window !== "undefined") {
   window.addEventListener?.("pageshow", (event) => {
     if (event.persisted && hasHydratedFromStorage) readCartFromStorage(true);
   });
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
 function toNumber(value: unknown, fallback = 0): number {
@@ -486,6 +497,10 @@ function adjustmentsOf(value: unknown): { adjustments?: CartLineAdjustment[] } {
   return adjustments.length > 0 ? { adjustments } : {};
 }
 
+function currencyOf(value: unknown): { currency?: string } {
+  return typeof value === "string" && /^[A-Z]{3}$/.test(value) ? { currency: value } : {};
+}
+
 function normalizeStoredCartItem(value: unknown): VariantCartItem | null {
   if (!isRecord(value)) return null;
   if (typeof value.id !== "string" || typeof value.name !== "string") return null;
@@ -524,6 +539,7 @@ function normalizeStoredCartItem(value: unknown): VariantCartItem | null {
     slug: typeof value.slug === "string" ? value.slug : undefined,
     name,
     price: Math.max(0, toNumber(value.price)),
+    ...currencyOf(value.currency),
     quantity: Math.min(
       MAX_CART_QUANTITY,
       Math.max(1, Math.floor(toNumber(value.quantity, 1))),
@@ -568,14 +584,17 @@ function signedInHint(): boolean {
 function normalizeCartTotals(state: CartStore): CartStore {
   const items = Object.values(state.items);
   const totalItems = items.reduce((total, item) => total + item.quantity, 0);
-  const { accountCart: _owner, ...rest } = state;
+  const { accountCart: _owner, currency: kept, ...rest } = state;
+  // The first line gives an empty cart its currency, and the last line in it takes it along.
+  const currency = items.some((item) => !item.currency || item.currency === kept) ? kept : items[0]?.currency;
   return {
     ...rest,
+    ...(currency ? { currency } : {}),
     // An empty cart is no one's.
     ...(state.accountCart && totalItems > 0 ? { accountCart: true as const } : {}),
     totalItems,
     // Summed in minor units: never a float sum of decimal prices.
-    totalAmount: cartItemsSubtotal(state.items),
+    totalAmount: cartItemsSubtotal(state.items, currency ?? getCurrencyCode()),
     discountCodes: totalItems === 0 ? [] : state.discountCodes,
   };
 }
@@ -608,6 +627,7 @@ export function normalizeStoredCart(value: unknown): CartStore {
     totalAmount: 0,
     discountCodes: normalizeDiscountCodes(value.discountCodes),
     ...(value.accountCart === true ? { accountCart: true as const } : {}),
+    ...currencyOf(value.currency),
   });
 }
 
@@ -787,6 +807,8 @@ async function prepareNewLine(
   const { properties: _ignored, purchaseOptions: _options, quantity: requested, ...rest } = item;
   const line: Omit<CartItem, "quantity"> = {
     ...rest,
+    // A price read from the page is in the page's currency, whatever the cart's is.
+    currency: item.currency ?? getCurrencyCode(),
     variantId,
     ...(options ? { options } : { options: undefined }),
     ...(properties.length > 0 ? { properties } : {}),
@@ -1106,6 +1128,8 @@ export function updateCartItemsByKeyAtomically(
       ...(refreshed.slug ? { slug: refreshed.slug } : {}),
       name: refreshed.name,
       price: refreshed.price,
+      // A price the store answered is in the cart's currency (`repriceCartForCurrency` moved it there first).
+      ...currencyOf(updates.price === undefined ? existingItem.currency : cartCurrencyCode()),
       ...(refreshed.image ? { image: refreshed.image } : {}),
       ...(refreshed.imageMediaId ? { imageMediaId: refreshed.imageMediaId } : {}),
       variantId: existingItem.variantId,
@@ -1151,6 +1175,59 @@ export function adoptCheckedLinePrices(
     return [{ lineKey: line.cartKey!, updates: { price: line.unitPrice, adjustments: normalizeCartLineAdjustments(line.adjustments, line.bundle === true) } }];
   });
   return updates.length > 0 && updateCartItemsByKeyAtomically(updates);
+}
+
+/**
+ * A cart check that answers in another currency than its lines' (the page's
+ * market, or the market of the country chosen for delivery) prices them again
+ * (MARKETS-DESIGN step 6, Shopify's rule): every line takes the store's price
+ * at once, without a "price changed" warning. A line answered as
+ * `price_changed` has no add-ons in the answer, so they go until the next
+ * check prices them (`revalidate`: the caller checks the cart again). A line
+ * the check could not price keeps its price and its own currency. Returns the
+ * issues left for the buyer.
+ */
+export function repriceCartForCurrency<Issue extends { code: string; cartKey?: string | null; currentPrice?: number }>(
+  checked: {
+    currencyCode?: string;
+    items?: ReadonlyArray<{ cartKey?: string | null; unitPrice: number; adjustments?: unknown; bundle?: boolean; properties?: ReadonlyArray<{ key: string; priceMinor: number }> }>;
+  } | null | undefined,
+  issues: readonly Issue[],
+): { issues: Issue[]; revalidate: boolean } {
+  ensureCartHydrated();
+  const state = cartStore.get();
+  const from = cartCurrencyCode();
+  const code = checked?.currencyCode;
+  const moves = (key: string | null | undefined) => {
+    const item = key ? state.items[key] : undefined;
+    return item !== undefined && (item.currency ?? from) !== code;
+  };
+  if (!code || !Object.keys(state.items).some(moves)) {
+    // A cart stored before its currency was kept: from here it is, whatever page shows it next.
+    if (code && !state.currency) cartStore.set(normalizeCartTotals({ ...state, currency: code }));
+    return { issues: [...issues], revalidate: false };
+  }
+  const answers = new Map((checked.items ?? []).map((line) => [line.cartKey, line]));
+  const repriced = new Map(issues.flatMap((issue) =>
+    issue.code === "price_changed" && typeof issue.currentPrice === "number" && moves(issue.cartKey) ? [[issue.cartKey, issue.currentPrice]] : []));
+  const items = Object.fromEntries(Object.entries(state.items).map(([key, item]) => {
+    if (!moves(key)) return [key, item];
+    const answer = answers.get(key);
+    const price = answer?.unitPrice ?? repriced.get(key);
+    if (price === undefined || !Number.isFinite(price)) return [key, { ...item, currency: item.currency ?? from }];
+    const { repricing: _priced, adjustments: _stale, ...rest } = item;
+    const adjustments = normalizeCartLineAdjustments(answer?.adjustments, answer?.bundle === true);
+    const surcharges = new Map(answer?.properties?.map((property) => [property.key, property.priceMinor]));
+    return [key, {
+      ...rest,
+      price,
+      currency: code,
+      ...(item.properties ? { properties: item.properties.map((property) => ({ ...property, priceMinor: surcharges.get(property.key) ?? 0 })) } : {}),
+      ...(adjustments.length > 0 ? { adjustments } : {}),
+    }];
+  }));
+  commitNonLineCartState({ ...state, items, currency: code });
+  return { issues: issues.filter((issue) => !repriced.has(issue.cartKey) || issue.code !== "price_changed"), revalidate: repriced.size > 0 };
 }
 
 /** What a cart check sends of a line's price: none for a line waiting for the store's (`repricing`). */

@@ -1,5 +1,6 @@
 // Bulk archive, ship, confirm and fulfil.
-import { createRoute, z } from "@hono/zod-openapi";
+import { z } from "@hono/zod-openapi";
+import { createRoute } from "../../../openapi/route";
 import { adminRouter } from "../admin-router";
 import { assertContactSearchAllowed } from "../contact-access";
 import {
@@ -17,7 +18,7 @@ import { matchingResultSchema, requireOneSelection, type MatchingResult } from "
 import { readMatchingCursor } from "@scalius/core/utils/bulk-matching";
 import { planLimits } from "@scalius/shared/plan-limits";
 import { orderMatchingFilter, orderMatchingSchema } from "./list";
-import { successEnvelope, conflictResponse } from "../../../schemas/responses";
+import { conflictResponse, jsonBody, jsonResponse, successEnvelope } from "../../../schemas/responses";
 import { getCredentialEncryptionKey } from "../../../utils/encryption-key";
 import { requestCourierProviders } from "../../../plugins/providers/courier";
 
@@ -31,6 +32,7 @@ import {
 import { notificationSender } from "../../../background/notification-sender";
 import { requestStaffId } from "../request-actor";
 import { principalBodyKey } from "../idempotency-key";
+import { PERMISSIONS } from "@scalius/core/auth/rbac/permissions";
 
 const app = adminRouter();
 
@@ -86,22 +88,22 @@ const bulkShipResponseSchema = successEnvelope(z.object({
 
 const archiveOrdersRoute = createRoute({
     operationId: "dashboard.orders.archive",
+    permission: PERMISSIONS.ORDERS_DELETE,
+    agent: { risk: "destructive", revision: "required" },
+    when: "Use when archiving finished orders out of the active list (commerce state unchanged).",
     method: "post",
     path: "/archive",
     tags: ["Admin - Orders"],
     summary: "Archive completed orders without changing commerce state",
     description: "Archives the listed orders, or one slice of the finished orders the list's filter matches (`matching`): an order that cannot be archived now is skipped and counted.",
     request: {
-        body: { content: { "application/json": { schema: archiveOrdersSchema.extend({
+        body: jsonBody(archiveOrdersSchema.extend({
             orders: archiveOrdersSchema.shape.orders.optional(),
             matching: orderMatchingSchema.optional(),
-        }) } } }
+        }))
     },
     responses: {
-        200: {
-            description: "Orders archived; with `matching`, where the next slice starts",
-            content: { "application/json": { schema: successEnvelope(z.object({ matching: matchingResultSchema.optional() })) } },
-        },
+        200: jsonResponse("Orders archived; with `matching`, where the next slice starts", successEnvelope(z.object({ matching: matchingResultSchema.optional() }))),
         ...adminWriteErrorResponses,
         409: conflictResponse,
     }
@@ -156,21 +158,16 @@ app.openapi(archiveOrdersRoute, async (c) => {
 
 const bulkShipRoute = createRoute({
     operationId: "dashboard.orders.bulk_ship",
+    permission: PERMISSIONS.ORDERS_MANAGE_SHIPMENTS,
+    agent: { openWorld: true, batch: "forbidden" },
+    when: "Use when booking couriers for several orders at once.",
     method: "post",
     path: "/bulk-ship",
     tags: ["Admin - Orders"],
     summary: "Bulk ship orders",
     description: "Books a courier for each listed order. One request handles the plan's number of orders (fewer on Free); the rest come back in `remaining`.",
-    request: {
-        body: { content: { "application/json": { schema: bulkShipOrderSchema } } }
-    },
-    responses: {
-        200: {
-            description: "Bulk ship results",
-            content: { "application/json": { schema: bulkShipResponseSchema } },
-        },
-        ...adminWriteErrorResponses,
-    }
+    request: { body: jsonBody(bulkShipOrderSchema) },
+    responses: { 200: jsonResponse("Bulk ship results", bulkShipResponseSchema), ...adminWriteErrorResponses }
 });
 
 app.openapi(bulkShipRoute, (async (c: AdminRouteContext<typeof bulkShipRoute>) => {
@@ -237,18 +234,16 @@ const bulkActionResponseSchema = successEnvelope(z.object({
 
 const bulkConfirmRoute = createRoute({
     operationId: "dashboard.orders.bulk_confirm",
+    permission: PERMISSIONS.ORDERS_CHANGE_STATUS,
+    agent: { openWorld: true, batch: "forbidden" },
+    when: "Use when confirming several new orders at once.",
     method: "post",
     path: "/bulk-confirm",
     tags: ["Admin - Orders"],
     summary: "Confirm several new orders",
     description: "Confirms each listed new order; each order's status, timeline line and customer message commit together, and a repeat with the same `requestKey` reports the orders it already confirmed as done. One request handles the plan's number of orders; the rest come back in `remaining`.",
-    request: {
-        body: { content: { "application/json": { schema: z.object({ orderIds: bulkOrderIdsSchema, requestKey: bulkRequestKeySchema }) } } },
-    },
-    responses: {
-        200: { description: "Per-order results", content: { "application/json": { schema: bulkActionResponseSchema } } },
-        ...adminWriteErrorResponses,
-    },
+    request: { body: jsonBody(z.object({ orderIds: bulkOrderIdsSchema, requestKey: bulkRequestKeySchema })) },
+    responses: { 200: jsonResponse("Per-order results", bulkActionResponseSchema), ...adminWriteErrorResponses },
 });
 
 app.openapi(bulkConfirmRoute, async (c) => {
@@ -278,29 +273,23 @@ app.openapi(bulkConfirmRoute, async (c) => {
 
 const bulkFulfillRoute = createRoute({
     operationId: "dashboard.orders.bulk_fulfill",
+    permission: PERMISSIONS.ORDERS_MANAGE_SHIPMENTS,
+    agent: { openWorld: true, batch: "forbidden" },
+    when: "Use when marking several confirmed orders as sent with your own rider at once.",
     method: "post",
     path: "/bulk-fulfill",
     tags: ["Admin - Orders"],
     summary: "Mark several confirmed orders as sent with your own courier",
     description: "One request handles the plan's number of orders (fewer on Free); the rest come back in `remaining`.",
     request: {
-        body: {
-            content: {
-                "application/json": {
-                    schema: z.object({
-                        orderIds: bulkOrderIdsSchema,
-                        courierName: z.string().trim().max(120).optional(),
-                        note: z.string().trim().max(500).optional(),
-                        requestKey: bulkRequestKeySchema,
-                    }),
-                },
-            },
-        },
+        body: jsonBody(z.object({
+            orderIds: bulkOrderIdsSchema,
+            courierName: z.string().trim().max(120).optional(),
+            note: z.string().trim().max(500).optional(),
+            requestKey: bulkRequestKeySchema,
+        })),
     },
-    responses: {
-        200: { description: "Per-order results", content: { "application/json": { schema: bulkActionResponseSchema } } },
-        ...adminWriteErrorResponses,
-    },
+    responses: { 200: jsonResponse("Per-order results", bulkActionResponseSchema), ...adminWriteErrorResponses },
 });
 
 app.openapi(bulkFulfillRoute, async (c) => {

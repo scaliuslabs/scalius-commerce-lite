@@ -175,15 +175,6 @@ export function pruneNavigation(
   return rebuild(tree, []);
 }
 
-/**
- * Each menu rendering's share of the header's link budget: the budget
- * minus the fixed links, split evenly across the renderings (a desktop menu
- * and a phone drawer are two; one drawer serving both is one).
- */
-export function navigationLinkShare(renderings: number, reserved = 0): number {
-  return Math.floor((HEADER_LINK_BUDGET - HEADER_FIXED_LINKS - reserved) / Math.max(1, renderings));
-}
-
 /** Top-level links for a shortcut row (phone shortcuts, a row beside "All"): linked items, a linkless parent's links. */
 export function navigationShortcuts(items: readonly NavigationItem[], max: number): NavigationItem[] {
   return items

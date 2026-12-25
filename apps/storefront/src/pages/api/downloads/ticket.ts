@@ -5,7 +5,8 @@
 // a same-origin return path; `orderId` is present on receipt pages only.
 import type { APIRoute } from "astro";
 import { shouldRejectCrossOriginCookieRequest } from "@scalius/shared/request-origin-guard";
-import { PRIVATE_HEADERS, handleDownloadTicketPost, privateRedirect } from "@/lib/account-downloads-server";
+import { handleDownloadTicketPost } from "@/lib/account-downloads-server";
+import { PRIVATE_HEADERS, privateRedirect } from "@/lib/buyer-api";
 
 export const prerender = false;
 

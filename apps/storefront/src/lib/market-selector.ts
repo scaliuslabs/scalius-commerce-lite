@@ -95,6 +95,13 @@ function languageName(locale: string): string {
   }
 }
 
+/**
+ * The language form's typeface: the device's own. The page's stack would
+ * download a whole Bengali web font (187 KB) on every English page to draw
+ * the one word "বাংলা".
+ */
+export const LANGUAGE_FORM_FONT = "ui-sans-serif, system-ui, sans-serif";
+
 /** The languages a market's pages are in (the root's first); the form shows them when there are two or more. */
 export function languageOptions(market: PublicMarket): LanguageOption[] {
   return marketLanguagePresences(market).map(({ locale }) => ({ locale, name: languageName(locale) }));

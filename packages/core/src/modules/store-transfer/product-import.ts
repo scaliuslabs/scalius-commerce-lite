@@ -27,6 +27,7 @@
 import type { Database } from "@scalius/database/client";
 import { products, productVariants } from "@scalius/database/schema";
 import { and, eq, isNull, sql } from "drizzle-orm";
+import { identityKey } from "@scalius/shared/identity-key";
 import { detectBarcodeType } from "@scalius/shared/barcode-identity";
 import { normalizeProductOptionIdentity } from "@scalius/shared/product-options";
 import {
@@ -112,8 +113,6 @@ type ProductMatch = {
 
 type SkuOwner = { sku: string; productId: string; slug: string; retired: boolean; productTrashed: boolean };
 
-const skuKey = (sku: string) => sku.trim().toLocaleLowerCase("en-US");
-
 class ItemError extends Error {
   constructor(readonly issue: ProductImportIssue) {
     super(issue.message);
@@ -142,8 +141,8 @@ async function readMatches(db: Database, items: readonly ProductImportItem[]): P
   skuOwners: Map<string, SkuOwner>;
 }> {
   const handles = [...new Set(items.flatMap((item) => item.handle ? [item.handle] : []))];
-  const names = [...new Set(items.filter((item) => !item.handleIsIdentity).map((item) => item.title.trim().toLowerCase()))];
-  const skus = [...new Set(items.flatMap((item) => item.variants.flatMap((variant) => variant.sku ? [skuKey(variant.sku)] : [])))];
+  const names = [...new Set(items.filter((item) => !item.handleIsIdentity).map((item) => identityKey(item.title)))];
+  const skus = [...new Set(items.flatMap((item) => item.variants.flatMap((variant) => variant.sku ? [identityKey(variant.sku)] : [])))];
   const productColumns = {
     id: products.id,
     slug: products.slug,
@@ -180,14 +179,14 @@ async function readMatches(db: Database, items: readonly ProductImportItem[]): P
   });
   const byName = new Map<string, ProductMatch[]>();
   for (const row of nameRows) {
-    const list = byName.get(row.name.trim().toLowerCase()) ?? [];
+    const list = byName.get(identityKey(row.name)) ?? [];
     list.push(toMatch(row, "name"));
-    byName.set(row.name.trim().toLowerCase(), list);
+    byName.set(identityKey(row.name), list);
   }
   return {
     bySlug: new Map(slugRows.map((row) => [row.slug, toMatch(row, "handle")])),
     byName,
-    skuOwners: new Map(skuRows.map((row) => [skuKey(row.sku), {
+    skuOwners: new Map(skuRows.map((row) => [identityKey(row.sku), {
       sku: row.sku,
       productId: row.productId,
       slug: row.slug,
@@ -209,7 +208,7 @@ function resolveItem(
   revisions: Map<string, ProductMatch>,
 ): Resolution {
   const owners = item.variants.flatMap((variant, variantIndex) => {
-    const owner = variant.sku ? lookup.skuOwners.get(skuKey(variant.sku)) : undefined;
+    const owner = variant.sku ? lookup.skuOwners.get(identityKey(variant.sku)) : undefined;
     return owner ? [{ owner, variantIndex }] : [];
   });
   const handleMatch = item.handleIsIdentity && item.handle ? lookup.bySlug.get(item.handle) : undefined;
@@ -244,7 +243,7 @@ function resolveItem(
     // A derived handle can be taken by another product: match the same name
     // on that handle or its numbered twins (name-2, name-3 …).
     const base = item.handle;
-    const candidates = (lookup.byName.get(item.title.trim().toLowerCase()) ?? [])
+    const candidates = (lookup.byName.get(identityKey(item.title)) ?? [])
       .filter((candidate) => !base || candidate.slug === base || candidate.slug.startsWith(`${base}-`));
     if (candidates.length === 1) match = candidates[0];
     else if (candidates.length > 1) {
@@ -485,7 +484,7 @@ async function applyUpdate(
   const simpleSource = storedSimple
     ? fileSimple
       ? item.variants[0]!
-      : item.variants.find((variant) => variant.sku && skuKey(variant.sku) === skuKey(variants[0]!.sku))
+      : item.variants.find((variant) => variant.sku && identityKey(variant.sku) === identityKey(variants[0]!.sku))
     : undefined;
   if (scope === "all" && storedSimple !== fileSimple) {
     throw new ItemError({
@@ -592,11 +591,11 @@ async function applyFileCosts(
   const live = await db.select({ id: productVariants.id, sku: productVariants.sku, isDefault: productVariants.isDefault, costMinor: productVariants.costMinor })
     .from(productVariants)
     .where(and(eq(productVariants.productId, productId), isNull(productVariants.deletedAt)));
-  const bySku = new Map(live.map((row) => [skuKey(row.sku), row]));
+  const bySku = new Map(live.map((row) => [identityKey(row.sku), row]));
   const changes = costed.flatMap((variant) => {
     const row = storedSimple && item.options.length === 0
       ? live.find((candidate) => candidate.isDefault)
-      : variant.sku ? bySku.get(skuKey(variant.sku)) : undefined;
+      : variant.sku ? bySku.get(identityKey(variant.sku)) : undefined;
     if (!row || unitCostToMinor(variant.cost!, currency) === row.costMinor) return [];
     return [{ variantId: row.id, cost: variant.cost, expectedCost: unitCostFromMinor(row.costMinor, currency.decimalPlaces) }];
   });
@@ -652,7 +651,7 @@ function mergeMatrix(
     stock: undefined as number | undefined,
   }));
   const original = JSON.stringify(rows);
-  const bySku = new Map(rows.map((row) => [skuKey(row.sku), row]));
+  const bySku = new Map(rows.map((row) => [identityKey(row.sku), row]));
   const combinationOf = (valueIds: readonly string[]) => valueIds.join("|");
   const byCombination = new Map(rows.map((row) => [combinationOf(row.selectedOptionValueIds), row]));
   let draftValues = 0;
@@ -673,7 +672,7 @@ function mergeMatrix(
         return id;
       });
     }
-    const row = (variant.sku ? bySku.get(skuKey(variant.sku)) : undefined)
+    const row = (variant.sku ? bySku.get(identityKey(variant.sku)) : undefined)
       ?? (valueIds ? byCombination.get(combinationOf(valueIds)) : undefined);
     if (!row) {
       if (scope === "price" || !valueIds) {
@@ -710,7 +709,7 @@ function mergeMatrix(
       row.discountAmount = pricing.discountAmount;
     }
     if (scope === "all") {
-      if (variant.sku && skuKey(variant.sku) !== skuKey(row.sku)) row.sku = variant.sku;
+      if (variant.sku && identityKey(variant.sku) !== identityKey(row.sku)) row.sku = variant.sku;
       if (variant.barcode && variant.barcode !== row.barcode) Object.assign(row, barcodeFields(variant.barcode));
       if (variant.weightGrams !== null) row.weight = variant.weightGrams;
       if (variant.trackInventory && !details.isGiftCard) row.trackInventory = true;
@@ -774,9 +773,8 @@ export async function importProducts(
             result.status = "would_create";
             result.slug = item.handle;
           } else {
-            const created = await createProduct(db, input.data);
-            const row = await db.select({ slug: products.slug }).from(products).where(sql`${products.id} = ${created.id}`).get();
-            Object.assign(result, { status: "created", productId: created.id, aggregateRevision: created.aggregateRevision, slug: row?.slug ?? null });
+            const created = await createProduct(db, input.data, { currency });
+            Object.assign(result, { status: "created", productId: created.id, aggregateRevision: created.aggregateRevision, slug: created.slug });
           }
         }
       } else {

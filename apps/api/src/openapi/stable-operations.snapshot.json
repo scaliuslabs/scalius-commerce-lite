@@ -237,6 +237,7 @@
      }
     ],
     "requestBody": {
+     "required": true,
      "content": {
       "application/json": {
        "schema": {
@@ -315,8 +316,7 @@
         ]
        }
       }
-     },
-     "required": true
+     }
     }
    },
    "output": {
@@ -428,6 +428,7 @@
      }
     ],
     "requestBody": {
+     "required": true,
      "content": {
       "application/json": {
        "schema": {
@@ -462,8 +463,7 @@
         ]
        }
       }
-     },
-     "required": true
+     }
     }
    },
    "output": {
@@ -535,6 +535,7 @@
      }
     ],
     "requestBody": {
+     "required": true,
      "content": {
       "application/json": {
        "schema": {
@@ -558,8 +559,7 @@
         ]
        }
       }
-     },
-     "required": true
+     }
     }
    },
    "output": {
@@ -617,6 +617,7 @@
      }
     ],
     "requestBody": {
+     "required": true,
      "content": {
       "application/json": {
        "schema": {
@@ -651,8 +652,7 @@
         ]
        }
       }
-     },
-     "required": true
+     }
     }
    },
    "output": {
@@ -724,6 +724,7 @@
      }
     ],
     "requestBody": {
+     "required": true,
      "content": {
       "application/json": {
        "schema": {
@@ -807,8 +808,7 @@
         ]
        }
       }
-     },
-     "required": true
+     }
     }
    },
    "output": {
@@ -1109,6 +1109,7 @@
      }
     ],
     "requestBody": {
+     "required": true,
      "content": {
       "application/json": {
        "schema": {
@@ -1221,8 +1222,7 @@
         ]
        }
       }
-     },
-     "required": true
+     }
     }
    },
    "output": {
@@ -1290,6 +1290,7 @@
      }
     ],
     "requestBody": {
+     "required": true,
      "content": {
       "application/json": {
        "schema": {
@@ -1306,8 +1307,7 @@
         ]
        }
       }
-     },
-     "required": true
+     }
     }
    },
    "output": {
@@ -1375,6 +1375,7 @@
      }
     ],
     "requestBody": {
+     "required": true,
      "content": {
       "application/json": {
        "schema": {
@@ -1399,8 +1400,7 @@
         ]
        }
       }
-     },
-     "required": true
+     }
     }
    },
    "output": {
@@ -1544,6 +1544,7 @@
      }
     ],
     "requestBody": {
+     "required": true,
      "content": {
       "application/json": {
        "schema": {
@@ -1665,8 +1666,7 @@
         ]
        }
       }
-     },
-     "required": true
+     }
     }
    },
    "output": {
@@ -1724,6 +1724,7 @@
      }
     ],
     "requestBody": {
+     "required": true,
      "content": {
       "application/json": {
        "schema": {
@@ -1851,8 +1852,7 @@
         ]
        }
       }
-     },
-     "required": true
+     }
     }
    },
    "output": {
@@ -2075,6 +2075,7 @@
      }
     ],
     "requestBody": {
+     "required": true,
      "content": {
       "application/json": {
        "schema": {
@@ -2196,8 +2197,7 @@
         ]
        }
       }
-     },
-     "required": true
+     }
     }
    },
    "output": {
@@ -2263,6 +2263,7 @@
      }
     ],
     "requestBody": {
+     "required": true,
      "content": {
       "application/json": {
        "schema": {
@@ -2299,8 +2300,7 @@
         ]
        }
       }
-     },
-     "required": true
+     }
     }
    },
    "output": {
@@ -2358,6 +2358,7 @@
      }
     ],
     "requestBody": {
+     "required": true,
      "content": {
       "application/json": {
        "schema": {
@@ -2506,8 +2507,7 @@
         ]
        }
       }
-     },
-     "required": true
+     }
     }
    },
    "output": {
@@ -2625,6 +2625,7 @@
      }
     ],
     "requestBody": {
+     "required": true,
      "content": {
       "application/json": {
        "schema": {
@@ -2756,8 +2757,7 @@
         ]
        }
       }
-     },
-     "required": true
+     }
     }
    },
    "output": {
@@ -3739,6 +3739,7 @@
      }
     ],
     "requestBody": {
+     "required": true,
      "content": {
       "application/json": {
        "schema": {
@@ -3772,8 +3773,7 @@
         ]
        }
       }
-     },
-     "required": true
+     }
     }
    },
    "output": {
@@ -3880,6 +3880,7 @@
      }
     ],
     "requestBody": {
+     "required": true,
      "content": {
       "application/json": {
        "schema": {
@@ -3913,8 +3914,7 @@
         ]
        }
       }
-     },
-     "required": true
+     }
     }
    },
    "output": {
@@ -4021,6 +4021,7 @@
      }
     ],
     "requestBody": {
+     "required": true,
      "content": {
       "application/json": {
        "schema": {
@@ -4054,8 +4055,7 @@
         ]
        }
       }
-     },
-     "required": true
+     }
     }
    },
    "output": {
@@ -4162,6 +4162,7 @@
      }
     ],
     "requestBody": {
+     "required": true,
      "content": {
       "application/json": {
        "schema": {
@@ -4195,8 +4196,7 @@
         ]
        }
       }
-     },
-     "required": true
+     }
     }
    },
    "output": {
@@ -4303,6 +4303,7 @@
      }
     ],
     "requestBody": {
+     "required": true,
      "content": {
       "application/json": {
        "schema": {
@@ -4336,8 +4337,7 @@
         ]
        }
       }
-     },
-     "required": true
+     }
     }
    },
    "output": {
@@ -4444,6 +4444,7 @@
      }
     ],
     "requestBody": {
+     "required": true,
      "content": {
       "application/json": {
        "schema": {
@@ -4477,8 +4478,7 @@
         ]
        }
       }
-     },
-     "required": true
+     }
     }
    },
    "output": {
@@ -4585,6 +4585,7 @@
      }
     ],
     "requestBody": {
+     "required": true,
      "content": {
       "application/json": {
        "schema": {
@@ -4618,8 +4619,7 @@
         ]
        }
       }
-     },
-     "required": true
+     }
     }
    },
    "output": {
@@ -4726,6 +4726,7 @@
      }
     ],
     "requestBody": {
+     "required": true,
      "content": {
       "application/json": {
        "schema": {
@@ -4759,8 +4760,7 @@
         ]
        }
       }
-     },
-     "required": true
+     }
     }
    },
    "output": {
@@ -4857,6 +4857,7 @@
      }
     ],
     "requestBody": {
+     "required": true,
      "content": {
       "application/json": {
        "schema": {
@@ -4978,8 +4979,7 @@
         ]
        }
       }
-     },
-     "required": true
+     }
     }
    },
    "output": {
@@ -5134,6 +5134,7 @@
      }
     ],
     "requestBody": {
+     "required": true,
      "content": {
       "application/json": {
        "schema": {
@@ -5173,8 +5174,7 @@
         }
        }
       }
-     },
-     "required": true
+     }
     }
    },
    "output": {
@@ -6991,6 +6991,7 @@
      }
     ],
     "requestBody": {
+     "required": true,
      "content": {
       "application/json": {
        "schema": {
@@ -7041,8 +7042,7 @@
         ]
        }
       }
-     },
-     "required": true
+     }
     }
    },
    "output": {
@@ -7129,6 +7129,7 @@
      }
     ],
     "requestBody": {
+     "required": true,
      "content": {
       "application/json": {
        "schema": {
@@ -7167,8 +7168,7 @@
         ]
        }
       }
-     },
-     "required": true
+     }
     }
    },
    "output": {
@@ -7504,6 +7504,7 @@
      }
     ],
     "requestBody": {
+     "required": true,
      "content": {
       "application/json": {
        "schema": {
@@ -7531,8 +7532,7 @@
         ]
        }
       }
-     },
-     "required": true
+     }
     }
    },
    "output": {
@@ -8000,6 +8000,7 @@
      }
     ],
     "requestBody": {
+     "required": true,
      "content": {
       "application/json": {
        "schema": {
@@ -8016,8 +8017,7 @@
         ]
        }
       }
-     },
-     "required": true
+     }
     }
    },
    "output": {
@@ -8197,6 +8197,7 @@
      }
     ],
     "requestBody": {
+     "required": true,
      "content": {
       "application/json": {
        "schema": {
@@ -8260,8 +8261,7 @@
         ]
        }
       }
-     },
-     "required": true
+     }
     }
    },
    "output": {
@@ -8892,6 +8892,7 @@
      }
     ],
     "requestBody": {
+     "required": true,
      "content": {
       "application/json": {
        "schema": {
@@ -8932,8 +8933,7 @@
         ]
        }
       }
-     },
-     "required": true
+     }
     }
    },
    "output": {
@@ -23119,7 +23119,7 @@
           },
           "minItems": 1,
           "maxItems": 99,
-          "description": "Which order lines (and how many units of each) the refund is for; each at most its quantity less what earlier refunds named. A unit named counts as refunded, whatever the amount, so name the returned items a refund is for: a refund naming none is goodwill and leaves them owed."
+          "description": "Which order lines (and how many units of each) the refund is for; each at most its quantity less what earlier refunds named. They set no amount. A unit named counts as refunded, whatever the amount, so name the returned items a refund is for: a refund naming none is goodwill and leaves them owed."
          },
          "reason": {
           "type": "string",
@@ -32109,6 +32109,7 @@
      }
     ],
     "requestBody": {
+     "required": true,
      "content": {
       "application/json": {
        "schema": {
@@ -32202,8 +32203,7 @@
         "additionalProperties": false
        }
       }
-     },
-     "required": true
+     }
     }
    },
    "output": {
@@ -32488,6 +32488,7 @@
      }
     ],
     "requestBody": {
+     "required": true,
      "content": {
       "application/json": {
        "schema": {
@@ -32581,8 +32582,7 @@
         "additionalProperties": false
        }
       }
-     },
-     "required": true
+     }
     }
    },
    "output": {
@@ -32660,6 +32660,7 @@
      }
     ],
     "requestBody": {
+     "required": true,
      "content": {
       "application/json": {
        "schema": {
@@ -32699,8 +32700,7 @@
         "additionalProperties": false
        }
       }
-     },
-     "required": true
+     }
     }
    },
    "output": {

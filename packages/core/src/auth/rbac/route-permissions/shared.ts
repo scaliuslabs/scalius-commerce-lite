@@ -1,4 +1,4 @@
-// Types shared by the per-domain route permission maps.
+// A dashboard route's permission rule, and the rules several routes share.
 
 import { PERMISSIONS } from "../permissions";
 import { TRANSLATION_ACTION_PERMISSIONS, TRANSLATION_TYPE_PERMISSIONS } from "../translation-permissions";
@@ -17,9 +17,8 @@ export interface RoutePermission {
   allowAnyAdmin?: boolean;
 }
 
-export type RouteConfig = {
-  [method in HttpMethod]?: RoutePermission;
-};
+/** Every dashboard route's rule by path (`*` is one path parameter) and method; a bare name is that one permission. */
+export type RoutePermissionTable = Readonly<Record<string, { readonly [method in HttpMethod]?: PermissionName | RoutePermission }>>;
 
 /**
  * Any staff member or agent connection with at least one permission. Unlike
@@ -48,9 +47,6 @@ export const DELIVERY_PLACES_READ: RoutePermission = {
     ...ORDER_FORM,
   ],
 };
-
-/** Keys are URL patterns (glob-like); values define required permissions per HTTP method. */
-export type RoutePermissionMap = Record<string, RouteConfig>;
 
 /**
  * Viewing any translatable resource (Translate & adapt opens for each): the

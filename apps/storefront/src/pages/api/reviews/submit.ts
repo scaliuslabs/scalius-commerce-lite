@@ -9,7 +9,8 @@ import { shouldRejectCrossOriginCookieRequest } from "@scalius/shared/request-or
 import { getCheckoutLanguagePreset } from "@scalius/shared/checkout-language";
 import { getActiveCheckoutLanguage, getLayoutData } from "@/lib/api";
 import { pickReviewFormCopy, type ReviewAccess } from "@/lib/account-reviews";
-import { PRIVATE_HEADERS, handleReviewFormPost, privateRedirect } from "@/lib/account-reviews-server";
+import { handleReviewFormPost } from "@/lib/account-reviews-server";
+import { PRIVATE_HEADERS, privateRedirect } from "@/lib/buyer-api";
 
 export const prerender = false;
 

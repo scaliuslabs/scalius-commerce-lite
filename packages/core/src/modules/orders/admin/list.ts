@@ -494,7 +494,7 @@ export function orderListConditions(db: Database, filter: OrderListFilter): { co
     // Every list index starts with `deleted_at`: the unary `+` keeps SQLite
     // off them, so it reads the named orders by rowid instead of walking an
     // index past rows that cannot match.
-    whereConditions.push(filter.leadWithMatches
+    whereConditions.push(filter.leadWithMatches || ids
         ? sql`+${orders.deletedAt} IS NULL`
         : sql`${orders.deletedAt} IS NULL`);
     if (filter.appCondition) whereConditions.push(filter.appCondition);

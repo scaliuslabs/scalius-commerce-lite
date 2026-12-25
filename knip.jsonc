@@ -20,7 +20,7 @@
     "duplicates": "off"
   },
   // System tools the scripts and tests spawn.
-  "ignoreBinaries": ["pg_ctl", "top", "memory_pressure", "ffmpeg", "sqlite3"],
+  "ignoreBinaries": ["pg_ctl", "sqlite3"],
   "workspaces": {
     ".": {
       // The root Vitest config lists thousands of test files: knip's Vitest plugin
@@ -76,7 +76,14 @@
     },
     "apps/storefront": {
       "vitest": false,
-      "entry": ["vitest.config.ts", "**/*.test.{ts,tsx,mjs}", "scripts/**/*.{mjs,ts}", "test-support/**/*.{ts,mjs}"],
+      "entry": [
+        "vitest.config.ts",
+        "**/*.test.{ts,tsx,mjs}",
+        "scripts/**/*.{mjs,ts}",
+        "test-support/**/*.{ts,mjs}",
+        // Loaded by path through Vite (scripts/gallery-server.mjs `ssrLoadModule`), which uses their exports.
+        "src/gallery/{server,entries,near-floor,noor,chrome-app-extension}.ts"
+      ],
       // Named in astro.config.mjs ssr.noExternal.
       "ignoreDependencies": ["clsx", "tailwind-merge"]
     },

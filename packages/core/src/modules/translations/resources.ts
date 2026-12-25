@@ -13,6 +13,7 @@ import { sql, type SQL } from "drizzle-orm";
 import { containsText } from "../../utils/text-match";
 import type { Database } from "@scalius/database/client";
 import type { TranslatableResourceType, TranslationSource } from "@scalius/shared/translations";
+import { namedRows } from "../../utils/named-rows";
 
 interface TableSource {
   table: string;
@@ -80,16 +81,6 @@ function selectColumns(source: TableSource): SQL {
   return sql.raw(parts.join(", "));
 }
 
-/**
- * Rows of a raw `db.all` read as objects: D1 and Turso return objects, the
- * PostgreSQL proxy value arrays in select-list order.
- */
-async function namedRows<T extends Record<string, unknown>>(rows: Promise<unknown[]>, columns: readonly string[]): Promise<T[]> {
-  return (await rows).map((row) => Array.isArray(row)
-    ? Object.fromEntries(columns.map((column, index) => [column, row[index]])) as T
-    : row as T);
-}
-
 function toSource(type: TranslatableResourceType, source: TableSource, row: Record<string, unknown>): ResourceSource {
   const fields: TranslationSource = {};
   for (const field of Object.keys(source.columns)) {
@@ -111,7 +102,7 @@ export async function readTableSources(db: Database, type: TranslatableResourceT
   const source = TABLE_SOURCES[type];
   if (!source || ids.length === 0) return [];
   const rows = await namedRows<Record<string, unknown>>(db.all(sql`SELECT ${selectColumns(source)} FROM ${ident(source.table)}
-    WHERE "id" IN (SELECT value FROM json_each(${JSON.stringify([...new Set(ids)])}))${source.live ? sql.raw(` AND ${source.live}`) : sql``}`), columnNames(source));
+    WHERE "id" IN (SELECT value FROM json_each(${JSON.stringify([...new Set(ids)])}))${source.live ? sql.raw(` AND +${source.live}`) : sql``}`), columnNames(source));
   return rows.map((row) => toSource(type, source, row));
 }
 

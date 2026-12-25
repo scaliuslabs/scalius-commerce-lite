@@ -1,4 +1,5 @@
-import { createRoute, z, type RouteConfig, type RouteHandler } from "@hono/zod-openapi";
+import { z, type RouteConfig, type RouteHandler } from "@hono/zod-openapi";
+import { createRoute } from "../../openapi/route";
 import { adminRouter } from "./admin-router";
 import {
     ADMIN_ORDER_SUPPORT_REQUEST_STATUSES,
@@ -18,14 +19,9 @@ import {
 } from "../../utils/order-notifications";
 
 import { ok } from "../../utils/api-response";
-import {
-    conflictResponse,
-    errorResponses,
-    successEnvelope,
-} from "../../schemas/responses";
+import { conflictResponse, errorResponses, jsonBody, jsonResponse, successEnvelope } from "../../schemas/responses";
 import { orderSupportRequestSchema } from "../../schemas/entities";
 import { ForbiddenError, NotFoundError, ValidationError } from "../../utils/api-error";
-import { hasPermission } from "@scalius/core/auth/rbac/helpers";
 import { PERMISSIONS } from "@scalius/core/auth/rbac/permissions";
 import { notificationSender } from "../../background/notification-sender";
 import { requestStaffId } from "./request-actor";
@@ -43,6 +39,9 @@ const updateSupportRequestStatusBodySchema = z.object({
 
 const updateSupportRequestStatusRoute = createRoute({
     operationId: "dashboard.orders.support_request_update",
+    permission: PERMISSIONS.ORDERS_EDIT,
+    agent: { openWorld: true, revision: "optional", batch: "forbidden" },
+    when: "Use when answering a buyer's cancel, return or refund request on an order.",
     method: "put",
     path: "/{id}/support-requests/{requestId}/status",
     tags: ["Admin - Orders"],
@@ -52,27 +51,13 @@ const updateSupportRequestStatusRoute = createRoute({
             id: z.string(),
             requestId: z.string(),
         }),
-        body: {
-            required: true,
-            content: {
-                "application/json": {
-                    schema: updateSupportRequestStatusBodySchema,
-                },
-            },
-        },
+        body: jsonBody(updateSupportRequestStatusBodySchema),
     },
     responses: {
-        200: {
-            description: "Support request updated",
-            content: {
-                "application/json": {
-                    schema: successEnvelope(z.object({
-                        request: orderSupportRequestSchema,
-                        supportRequests: z.array(orderSupportRequestSchema),
-                    })),
-                },
-            },
-        },
+        200: jsonResponse("Support request updated", successEnvelope(z.object({
+            request: orderSupportRequestSchema,
+            supportRequests: z.array(orderSupportRequestSchema),
+        }))),
         409: conflictResponse,
         ...errorResponses,
     },
@@ -176,7 +161,7 @@ async function cancelOrderForRequest(
 ): Promise<void> {
     const db = c.get("db");
     // Accepting cancels the order, so it needs the same right as cancelling.
-    if (!actorId || !await hasPermission(db, actorId, PERMISSIONS.ORDERS_CHANGE_STATUS)) {
+    if (!c.get("adminPermissions").has(PERMISSIONS.ORDERS_CHANGE_STATUS)) {
         throw new ForbiddenError("You don't have permission to cancel orders.");
     }
     const before = await db.select({ status: orders.status }).from(orders).where(eq(orders.id, orderId)).get();

@@ -29,6 +29,8 @@
  *   node scripts/deploy.mjs --migrate-only --yes # apply remote D1 migrations (pre-flight and recovery point, no freeze)
  *   node scripts/deploy.mjs --migrate-only --local  # apply local D1 migrations only
  *   node scripts/deploy.mjs --check-upgrade  # read-only: the D1 upgrade pre-flight against the live store, then stop
+ *   node scripts/deploy.mjs --rollback --api-url <origin> --yes  # a failed upgrade that left the store frozen: restore the
+ *     # database to its bookmark, roll the API Worker back, clear the freeze, see the store serve (without --yes: only print it)
  *   node scripts/deploy.mjs --help           # this text; an unknown flag refuses instead of deploying
  *
  * Anything that changes Cloudflare (a deploy, a remote migration) needs
@@ -49,7 +51,7 @@
  * receipt in ~/.scalius/deploy-receipts/ (SCALIUS_DEPLOY_RECEIPTS), the
  * migrations (once), the API deploy and its verification, and the release,
  * watched until the API serves. A failure after the schema changed leaves the
- * store frozen and prints the restore and the rollback; `--resume-frozen`
+ * store frozen: deploy again to finish it, or `--rollback`. `--resume-frozen`
  * acknowledges a freeze a failed deploy on another machine left.
  *
  * The database name is read from apps/api/wrangler.jsonc (API worker owns D1);
@@ -65,7 +67,7 @@ import { getArgValue, resolvePnpmExecutable, shellQuote } from "./dev-local-util
 import { readLockfile } from "./plugin-build.mjs";
 import { apiWranglerConfig, pluginSandboxEnabled, withPluginSandbox } from "./plugins.mjs";
 import { resolvePlan, withStorefrontPlanProfile } from "./plan.mjs";
-import { readHiddenLine } from "./demo-store/credentials.mjs";
+import { readHiddenLine } from "./hidden-line.mjs";
 import { readinessChecksOf, readinessHeaders, readinessOperatorToken, readinessSummary } from "./readiness-operator.mjs";
 import { describeDeploySource, readDeploySource, versionAnnotationArgs } from "./deploy-source.mjs";
 import {
@@ -74,6 +76,7 @@ import {
   awaitObservedFreeze,
   awaitObservedRelease,
   createReceipt,
+  decideRollback,
   decideUpgrade,
   decideWorkerVersions,
   describeUpgradeDecision,
@@ -92,6 +95,7 @@ import {
   receiptsDirectory,
   rollbackCommands,
   runGuardedUpgrade,
+  runRollback,
   writeReceipt,
 } from "./deploy-upgrade.mjs";
 
@@ -100,7 +104,7 @@ const root = resolve(__dirname, "..");
 const apiDir = resolve(root, "apps", "api");
 const DEPLOY_FLAGS = new Set([
   "--migrate-only", "--local", "--dry-run", "--skip-verified", "--health-only", "--plugin-sandbox",
-  "--resume-frozen", "--check-upgrade", "--yes", "--allow-dirty", "--help", "-h",
+  "--resume-frozen", "--check-upgrade", "--rollback", "--yes", "--allow-dirty", "--help", "-h",
 ]);
 const DEPLOY_VALUE_FLAGS = new Set([
   "--only", "--wrangler-config", "--database-target-host", "--database-provider", "--storefront-url", "--api-url", "--plan",
@@ -1561,6 +1565,20 @@ function readServingVersion(selector, cwd) {
   }
 }
 
+/** A command line of this script that can be pasted into a shell. */
+const deployCommand = (argv) => `node scripts/deploy.mjs ${argv.map((arg) => (/^[\w@%+=:,./-]+$/.test(arg) ? arg : shellQuote(arg))).join(" ")}`;
+
+/** The command that ships the storefront a two-Worker deploy with `argv` did not get to. */
+export function storefrontOnlyCommand(argv, account = null) {
+  const kept = [];
+  for (const [index, arg] of argv.entries()) {
+    if (["--plan", "--api-url", "--storefront-url", "--account"].includes(arg)) kept.push(arg, argv[index + 1]);
+    else if (["--plugin-sandbox", "--allow-dirty"].includes(arg)) kept.push(arg);
+  }
+  if (account && !kept.includes("--account")) kept.push("--account", account);
+  return deployCommand(["--only", "storefront", ...kept, "--yes"]);
+}
+
 /**
  * What a deploy with these arguments would do, from read-only reads: the
  * Cloudflare account, each Worker and the version serving it, the pending D1
@@ -1591,7 +1609,7 @@ function printDeployPlan({
   if (source?.dirty && !allowDirty) console.log("  A deploy refuses this dirty tree: commit first, or add --allow-dirty.");
   const rerun = process.argv.slice(2).filter((arg) => arg !== "--");
   if (account.ok && account.source !== "--account") rerun.push("--account", account.id);
-  console.log(`\nTo run it: node scripts/deploy.mjs ${[...rerun, "--yes"].map((arg) => (/^[\w@%+=:,./-]+$/.test(arg) ? arg : shellQuote(arg))).join(" ")}`);
+  console.log(`\nTo run it: ${deployCommand([...rerun, "--yes"])}`);
 }
 
 export async function main() {
@@ -1762,6 +1780,11 @@ export async function main() {
   const receipts = guardsRemoteD1 && !dryRun ? receiptsDirectory() : null;
   const upgradeCommands = {
     rollback: (receipt) => rollbackCommands(receipt, { d1ConfigFlag, workerConfigFlag: apiConfigFlag, apiUrl }),
+    // Read when printed: the account is resolved after this object is made.
+    get rollbackAll() {
+      return `node scripts/deploy.mjs --rollback${customWranglerConfigPath ? ` --only api${d1ConfigFlag.replace("--config", "--wrangler-config")}` : ""}`
+      + ` --api-url ${apiUrl ?? "<the API origin>"}${process.env.CLOUDFLARE_ACCOUNT_ID ? ` --account ${process.env.CLOUDFLARE_ACCOUNT_ID}` : ""} --yes`;
+    },
     release: () => releaseCommand({ workerConfigFlag: apiConfigFlag }),
   };
   const probeFreeze = () => (apiUrl ? readFreezeState(apiUrl) : Promise.resolve(null));
@@ -1953,6 +1976,57 @@ export async function main() {
     return migrationsApplied;
   };
 
+  /** Take a store a failed upgrade left frozen back to before it (scripts/deploy-upgrade.mjs runRollback). */
+  const rollbackUpgrade = async () => {
+    const receipt = latestReceipt(receipts, receiptDatabase);
+    const commands = receipt ? upgradeCommands.rollback(receipt) : [];
+    const decision = decideRollback({ receipt, frozen: await probeFreeze(), seenServingAt: readSeenServing(receipts, receiptDatabase), commands });
+    if (!decision.ok) {
+      console.error(`✗ Rollback refused (${decision.code}): ${decision.message}\n  Nothing was changed.`);
+      process.exit(1);
+    }
+    console.log(`\nRoll back the upgrade of ${receipt.startedAt} (${receipt.migrations.from} to ${receipt.migrations.to}, ${receipt.outcome}). The store is frozen, so nothing written is lost:`);
+    for (const command of commands) console.log(`  ${command}`);
+    if (!args.includes("--yes")) {
+      console.log("\nNothing was changed. Add --yes to run it.");
+      return;
+    }
+    try {
+      await runRollback({
+        receipt,
+        commands,
+        steps: {
+          now: () => new Date().toISOString(),
+          saveReceipt: (next) => writeReceipt(receipts, next),
+          // --json: no prompt, and an answer to check (a declined prompt exits 0).
+          restore: () => {
+            const answer = JSON.parse(execSync(`${pnpm} exec wrangler d1 time-travel restore ${d1Target} --bookmark=${receipt.recoveryPoint.bookmark} --json${d1ConfigFlag}`, {
+              cwd: apiDir, encoding: "utf8", stdio: ["ignore", "pipe", "inherit"],
+            }));
+            if (!answer?.bookmark) throw new Error("Wrangler did not name the restored bookmark.");
+            console.log(`✓ Database restored. To undo it, restore bookmark ${answer.previous_bookmark}.`);
+          },
+          // No terminal: Wrangler answers yes to its confirmations, the changed freeze secret included.
+          rollbackWorker: () => execSync(`${pnpm} exec wrangler rollback ${receipt.apiVersionBefore} --message "Back to before the ${receipt.startedAt} upgrade" --yes${apiConfigFlag}`, {
+            cwd: apiDir, stdio: ["ignore", "inherit", "inherit"],
+          }),
+          servingVersion: () => readApiVersion(),
+          freezeState: probeFreeze,
+          clearFreeze: () => execSync(`${pnpm} exec wrangler versions secret delete ${FREEZE_SECRET} --message "Clear the freeze from the rolled-back version"${apiConfigFlag}`, {
+            cwd: apiDir, stdio: ["ignore", "inherit", "inherit"],
+          }),
+          awaitRelease: () => awaitObservedRelease({ probe: probeFreeze, sleep, now: () => Date.now() }),
+        },
+      });
+    } catch (error) {
+      console.error(`\n✗ Rollback stopped. ${errorMessage(error)}`);
+      process.exit(1);
+    }
+    recordSeenServing(receipts, receiptDatabase, new Date().toISOString());
+    console.log("\n✓ Rolled back: the database and the API Worker are as they were before the upgrade, and the store serves.");
+    console.log("  Next: pnpm ops:check, then redeploy the storefront from the release that serves now so its cache starts empty.");
+  };
+
   // ── Consent. Anything that changes Cloudflare needs --yes; without it the
   // read-only plan is the answer, so a bare `pnpm run deploy` never deploys.
   const changesCloudflare = !dryRun && !args.includes("--check-upgrade") && !(migrateOnly && local);
@@ -1984,6 +2058,16 @@ export async function main() {
     console.log(`Cloudflare account: ${describeDeployAccount(account)}`);
     return account;
   };
+
+  if (args.includes("--rollback")) {
+    if (!guardsRemoteD1 || dryRun || migrateOnly) {
+      console.error("✗ --rollback takes a remote D1 store back: it goes with --api-url, without --local, --dry-run, --migrate-only or --only storefront.");
+      process.exit(1);
+    }
+    requireAccount();
+    await rollbackUpgrade();
+    return;
+  }
 
   if (changesCloudflare && !args.includes("--yes")) {
     printDeployPlan({
@@ -2059,6 +2143,7 @@ export async function main() {
   // reads nothing remote; a real deploy refuses here on a diverged database.
   if (guardsRemoteD1) await preflightUpgrade({ readRemote: !dryRun });
 
+  let apiShipped = false;
   try {
     // 1. Typecheck first — catches type mismatches esbuild ignores
     const verified = skipsVerifiedSteps({ skipVerified, dryRun });
@@ -2142,6 +2227,7 @@ export async function main() {
     }
 
     // 4. The storefront, after the API is verified and released
+    apiShipped = true;
     deployTarget("storefront", null, plan, pluginSandbox, source);
     await verifyPostDeployTarget("storefront", config, null, { deploymentUrls, migrationsApplied, databaseProvider });
     await reportFirstAdminSetupKey(deploymentUrls?.apiUrl ?? null);
@@ -2149,6 +2235,12 @@ export async function main() {
     console.log(`\n✓ Deploy complete (${deployTargets.join(" + ")}).`);
   } catch (error) {
     if (error instanceof GuardedUpgradeError) console.error(`\n✗ ${error.message}`);
+    if (apiShipped) {
+      console.error(`\n✗ The storefront step failed: ${errorMessage(error)}`);
+      console.error("  The API and dashboard are deployed, verified and serving. The storefront is not verified: the store runs on its last version, or on the new one if its upload finished.");
+      console.error(`  Fix the cause, then ship only the storefront:\n    ${storefrontOnlyCommand(args, process.env.CLOUDFLARE_ACCOUNT_ID)}`);
+      process.exit(1);
+    }
     console.error("\n✗ Deploy failed. See errors above.");
     process.exit(1);
   }

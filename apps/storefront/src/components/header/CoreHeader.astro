@@ -431,9 +431,8 @@ const geometryStyle = headerGeometryStyle(headerCondense(spec));
 
 <script>
   import { cartStore, hydrateCartFromStorage } from "@/store/cart";
+  import { formatMoney } from "@/lib/cart/money";
   import { debounce } from "@/lib/utils";
-  import { DEFAULT_CURRENCY } from "@scalius/shared/currency";
-  import { formatMoney } from "@/lib/currency";
   import { formatCount } from "@/lib/store-time-zone";
   import { installNavDisclosure } from "./nav-disclosure";
   import { installNavMenus } from "./nav-menus";
@@ -462,11 +461,7 @@ const geometryStyle = headerGeometryStyle(headerCondense(spec));
     let cartKnown = false;
     function updateCartDisplay() {
       const { totalItems, totalAmount } = cartStore.get();
-      const sym = window.__CURRENCY_SYMBOL__ || DEFAULT_CURRENCY.symbol;
-      const formattedTotal = formatMoney(totalAmount, {
-        symbol: sym,
-        code: window.__CURRENCY_CODE__ || DEFAULT_CURRENCY.code,
-      });
+      const formattedTotal = formatMoney(totalAmount);
 
       // The header's count and the bottom bar's Cart tab badge.
       const countElements = document.querySelectorAll(

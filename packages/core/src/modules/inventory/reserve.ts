@@ -649,7 +649,12 @@ function buildReservationMovementClaims(
   });
 }
 
-/** The plan's ledger edges, each inserted while its SKU is at the version the plan read. */
+/**
+ * The plan's ledger edges, each inserted while its SKU is at the version the
+ * plan read. Here and in the fresh insert `CROSS JOIN` keeps the claims the
+ * outer loop: SQLite, without statistics, would otherwise walk every tracked
+ * SKU of the store once per order.
+ */
 function buildReservationMovementInsert(
   db: Database,
   claimRows: string,
@@ -683,9 +688,9 @@ function buildReservationMovementInsert(
         unixepoch(),
         NULL
       FROM json_each(${claimRows}) AS reservation_claim
-      INNER JOIN ${productVariants}
-        ON ${reservingVariant.id} = ${claimText("v")}
-      WHERE ${reservingVariant.stockVersion} = ${claimInteger("ver")}
+      CROSS JOIN ${productVariants}
+      WHERE ${reservingVariant.id} = ${claimText("v")}
+        AND ${reservingVariant.stockVersion} = ${claimInteger("ver")}
         ${ledgerVersionKeyRead(claimInteger("sva"))}
     `)
     .returning({ id: inventoryMovements.id });
@@ -739,11 +744,11 @@ function buildFreshReservationMovementInsert(
         unixepoch(),
         NULL
       FROM json_each(${claimRows}) AS reservation_claim
-      INNER JOIN ${productVariants}
-        ON ${variant.id} = ${claimText("v")}
+      CROSS JOIN ${productVariants}
       INNER JOIN ${products}
         ON ${sql.raw('"products"."id"')} = ${variant.productId}
-      WHERE ${reservableVariantSql}
+      WHERE ${variant.id} = ${claimText("v")}
+        AND ${reservableVariantSql}
         AND ${reservationAvailabilitySql(pool, quantity, salesChannelId)}
         ${ledgerVersionKeyRead(sql`${variant.stockVersion} + 1`)}
     `)

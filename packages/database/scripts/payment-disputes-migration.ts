@@ -115,14 +115,5 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1] && pro
   const result = renderPaymentDisputesMigration(ddl);
   writeFileSync(path, result.sqlite);
   writeFileSync(new URL(`../migrations/postgres/${PAYMENT_DISPUTES_MIGRATION}.sql`, import.meta.url), result.postgres);
-  const contractPath = new URL("../src/schema-contract.ts", import.meta.url);
-  let contract = readFileSync(contractPath, "utf8").replace(
-    /export const CURRENT_DATABASE_SCHEMA = \{\n {2}version: \d+,\n {2}name: "[^"]+",/,
-    `export const CURRENT_DATABASE_SCHEMA = {\n  version: ${PAYMENT_DISPUTES_VERSION},\n  name: "${PAYMENT_DISPUTES_MIGRATION}",`,
-  );
-  const entry = `  {\n    version: ${PAYMENT_DISPUTES_VERSION},\n    name: "${PAYMENT_DISPUTES_MIGRATION}",\n    sourceSha256: "${result.digest}",\n  },\n`;
-  const existing = new RegExp(` {2}\\{\\n {4}version: ${PAYMENT_DISPUTES_VERSION},[\\s\\S]*?\\n {2}\\},\\n`);
-  contract = existing.test(contract) ? contract.replace(existing, entry) : contract.replace(/\] as const;\n\nexport interface DatabaseSchemaState/, `${entry}] as const;\n\nexport interface DatabaseSchemaState`);
-  writeFileSync(contractPath, contract);
   process.stdout.write(`Generated ${PAYMENT_DISPUTES_MIGRATION}: ${ddl.length} DDL statements, ${result.sqlite.split(BREAKPOINT).length} in all, digest ${result.digest}\n`);
 }

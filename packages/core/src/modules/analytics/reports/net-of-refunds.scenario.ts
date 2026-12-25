@@ -191,6 +191,7 @@ export async function assertReturnsOwed(db: Database): Promise<void> {
       returnOwedValueMinor: returnOwedValueSql(),
       returnSettledMinor: returnSettledSql(),
       paidAmountMinor: orders.paidAmountMinor,
+      disputedMinor: orders.disputedMinor,
     }).from(orders).where(eq(orders.id, row.id)).get();
     expect(returnOwedMinor(facts!), row.why).toBe(row.owed);
     const named = (row.refunds ?? []).reduce((total, refund) => total + (refund.units ?? 0), 0);

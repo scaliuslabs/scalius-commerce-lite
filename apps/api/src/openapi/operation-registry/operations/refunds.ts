@@ -46,7 +46,7 @@ const refundLinesSchema = z.array(z.object({
   orderItemId: z.string().min(1).max(180),
   quantity: z.number().int().min(1).max(MAX_LINE_QUANTITY),
 }).strict()).min(1).max(MAX_ORDER_LINES).openapi({
-  description: "Which order lines (and how many units of each) the refund is for; each at most its quantity less what earlier refunds named. A unit named counts as refunded, whatever the amount, so name the returned items a refund is for: a refund naming none is goodwill and leaves them owed.",
+  description: "Which order lines (and how many units of each) the refund is for; each at most its quantity less what earlier refunds named. They set no amount. A unit named counts as refunded, whatever the amount, so name the returned items a refund is for: a refund naming none is goodwill and leaves them owed.",
 });
 
 const refundResultSchema = z.object({
@@ -75,8 +75,9 @@ const refundResultSchema = z.object({
 }).passthrough();
 
 const refundOrderBodySchema = z.object({
-  amountMinor: minorMoney(z.number().int().min(1).max(MAX_MINOR_AMOUNT), "order").optional().openapi({
-    description: "What goes back, in minor units of the order's currency; at most what was paid less what was refunded. Omit to refund everything still refundable. An amount naming no lines is on the store's price increment (whole taka in a BDT store) unless it is everything still paid, or exactly the order's refundDue.",
+  // Always named: `lines` never sets it, so a refund of one line cannot become a refund of everything.
+  amountMinor: minorMoney(z.number({ error: "Say how much goes back, in minor units of the order's currency (dashboard.orders.payments shows what was paid)." }).int().min(1).max(MAX_MINOR_AMOUNT), "order").openapi({
+    description: "What goes back, in minor units of the order's currency; at most what was paid less what was refunded. Lines never set it. An amount naming no lines is on the store's price increment (whole taka in a BDT store) unless it is everything still paid, or exactly the order's refundDue.",
   }),
   reason: z.string().optional(),
   gateway: z.string().max(160)
@@ -101,7 +102,6 @@ const refundOrderBodySchema = z.object({
 
 /** The dashboard refund: staff (or an agent on their grant) give money back on an order. */
 export const ORDER_REFUND = defineOperation({
-  mount: "/admin/orders",
   route: {
     operationId: "dashboard.orders.refund",
     method: "post",
@@ -140,7 +140,7 @@ export const ORDER_REFUND = defineOperation({
       // Held to the store's price increment unless it names lines or is what the order owes for
       // returned goods; the app API's refund (an exact amount) never is.
       typedAmount: true,
-      ...(json.amountMinor !== undefined ? { amountMinor: json.amountMinor } : {}),
+      amountMinor: json.amountMinor,
       reason: json.reason ?? "Refund requested",
       gateway: json.gateway,
       manualSettlementConfirmed: json.manualSettlementConfirmed,
@@ -180,7 +180,6 @@ const refundCreateBody = z.object({
  * required Idempotency-Key. An app needs the Sensitive `write_refunds`.
  */
 export const APP_REFUND = defineOperation({
-  mount: "/admin/resources",
   route: {
     operationId: "dashboard.resources.refunds.create",
     method: "post",
@@ -205,7 +204,7 @@ export const APP_REFUND = defineOperation({
     },
   },
   permission: { permission: PERMISSIONS.ORDERS_REFUND },
-  agent: { risk: "financial", openWorld: true, idempotency: "required", batch: "forbidden", uncurated: true },
+  agent: { risk: "financial", openWorld: true, idempotency: "required", batch: "forbidden" },
   when: "Use when an app gives money back on an order, in minor units, naming the order lines it is for.",
   input: async (c, _db, { param, json, header }: { param: { id: string }; json: z.infer<typeof refundCreateBody>; header: { "idempotency-key": string } }) => ({
     orderId: param.id,

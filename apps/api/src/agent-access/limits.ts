@@ -1,4 +1,4 @@
-import { objectOperationResponseLimit } from "../openapi/operation-registry/dashboard-objects";
+import { objectOperationResponseLimit } from "../openapi/operation-registry";
 import { isWithinRateLimit } from "../utils/rate-limit";
 
 export const AGENT_MAX_REQUEST_BODY_BYTES = 1024 * 1024;

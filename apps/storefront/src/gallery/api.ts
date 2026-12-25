@@ -46,7 +46,7 @@ import { GALLERY_CHROME_EXTENSION, GALLERY_FORGED_CHROME_EXTENSION, galleryProbe
  * page's server reads and its browser reads (the cart, recommendations) both
  * reach the entry's fixtures: `<origin>/__gallery/api/<entry id>/api/v1/...`.
  */
-const GALLERY_API_PREFIX = "/__gallery/api/";
+export const GALLERY_API_PREFIX = "/__gallery/api/";
 
 export function galleryApiBase(origin: string, entryId: string): string {
   return `${origin}${GALLERY_API_PREFIX}${entryId}`;

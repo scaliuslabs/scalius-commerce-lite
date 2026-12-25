@@ -22,7 +22,7 @@ import { Input } from "~/components/ui/input";
 import { SecretInput } from "~/components/admin/shared/SecretInput";
 import { RadioGroup, RadioGroupItem } from "~/components/ui/radio-group";
 import { SearchableSelect } from "~/components/ui/searchable-select";
-import { useHasPermission } from "~/contexts/PermissionContext";
+import { useHasPermission, usePermissions } from "~/contexts/PermissionContext";
 import { useSettingsForm } from "~/hooks/use-settings-form";
 import { ADMIN_PERMISSIONS } from "~/lib/admin-permissions";
 import { useProviderPortAccess } from "~/lib/provider-port-access";
@@ -383,7 +383,7 @@ function EmailFields() {
     invalidateQueryKeys: [customerRulesQuery.queryKey, authQuery.queryKey],
     defaultValues: {} as EmailSettings,
     errorMessage: common("saveFailed"),
-    canEdit: useHasPermission(ADMIN_PERMISSIONS.SETTINGS_GENERAL_EDIT),
+    canEdit: usePermissions().isSuperAdmin,
   });
   // Installed apps' email providers sit beside the built-in senders.
   const apps = useQuery({ ...appProvidersQuery("email"), enabled: useProviderPortAccess("email").canView }).data ?? [];
@@ -600,6 +600,8 @@ function WhatsAppFields() {
 
 export function SendingCard() {
   const t = useMessages(notificationsMessages);
+  // Staff password resets go out through the email sender, so it is the store owner's.
+  const isOwner = usePermissions().isSuperAdmin;
   const canEditGeneral = useHasPermission(ADMIN_PERMISSIONS.SETTINGS_GENERAL_EDIT);
   const canEditNotifications = useCanEditNotifications();
   const rules = useQuery(customerRulesQuery);
@@ -625,15 +627,16 @@ export function SendingCard() {
   return (
     <SettingsCard id="sending"
       title={t("sendingTitle")}
+      description={isOwner ? undefined : t("emailOwnerOnly")}
       rows={
         <>
           <SettingsDialog
-            id={canEditGeneral && email.data ? SENDING_DIALOG.email : undefined}
+            id={isOwner && email.data ? SENDING_DIALOG.email : undefined}
             title={t("email")}
             trigger={
               <SettingsRow
                 label={t("email")}
-                disabled={!canEditGeneral || !email.data}
+                disabled={!isOwner || !email.data}
                 value={status(
                   isReady(rules.data.email),
                   email.data?.sender && emailName ? t("via", { sender: email.data.sender, provider: emailName }) : null,

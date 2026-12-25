@@ -19,6 +19,7 @@ import {
   type StoreShape,
   type StoreShapeMenuItem,
 } from "@scalius/shared/storefront-theme";
+import { publicProductCount } from "../catalog";
 import { getPublishedNavigationPlacements } from "../navigation";
 import { cacheDep } from "@scalius/shared/cache-deps";
 import { deps } from "../../cache-deps";
@@ -70,20 +71,23 @@ export function selectStoreShapeCounts<Extra extends Record<string, SQL>>(db: Da
   deps.shipping();
   deps.settings(emiDocument.key, SETTINGS_DOCUMENT_ROW_KEY);
   deps.key(cacheDep.table("product_content_blocks"));
+  // The two counts below: a public product is active and has a live SKU, so
+  // once the maintained public counts reach the cap both read as the cap and
+  // no product or SKU is counted on a storefront miss.
   const renderedBlockTypes = sql.raw(STOREFRONT_RENDERED_CONTENT_BLOCK_TYPES.map((type) => `'${type}'`).join(", "));
   return db
     .select({
-      productCount: sql<number>`(SELECT count(*) FROM (
+      productCount: sql<number>`CASE WHEN ${publicProductCount()} >= ${cap} THEN ${cap} ELSE (SELECT count(*) FROM (
         SELECT 1 FROM "products" p
         WHERE p."deleted_at" IS NULL AND p."is_active" = 1
         LIMIT ${cap}
-      ) AS capped_products)`,
-      skuCount: sql<number>`(SELECT count(*) FROM (
+      ) AS capped_products) END`,
+      skuCount: sql<number>`CASE WHEN ${publicProductCount()} >= ${cap} THEN ${cap} ELSE (SELECT count(*) FROM (
         SELECT 1 FROM "product_variants" v
         INNER JOIN "products" p ON p."id" = v."product_id"
         WHERE v."deleted_at" IS NULL AND p."deleted_at" IS NULL AND p."is_active" = 1
         LIMIT ${cap}
-      ) AS capped_skus)`,
+      ) AS capped_skus) END`,
       // Published roots with a public product in their published subtree
       // (the listing's own subtree rule, publicCategorySubtreeCondition). The
       // Keep closure outermost: joining categories can visit every published

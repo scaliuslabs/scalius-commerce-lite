@@ -1,4 +1,4 @@
-import { allocateProportionalMinor } from "@scalius/shared/money-allocation";
+import { allocateCappedMinor, allocateProportionalMinor } from "@scalius/shared/money-allocation";
 import { normalizeDiscountCode } from "@scalius/shared/discount-code";
 import type { Database } from "@scalius/database/client";
 import {
@@ -25,15 +25,16 @@ import {
     discountClassOf,
     discountsCombine,
     evaluatePromotionCandidates,
+    hasScope,
+    lineInScope,
     promotionCandidateSchema,
     type PromotionCandidate,
-    type PromotionEvaluationCart,
-    type PromotionEvaluationResult,
     type PromotionRejectionReason,
     type PromotionScope,
     MAX_ACTIVE_AUTOMATIC_PROMOTIONS,
 } from "./promotions.evaluator";
-import { matchCustomerSegments, promotionCandidateRecord } from "./promotions.service";
+import { matchCustomerSegments } from "../customers";
+import { budgetSpendSql, promotionCandidateRecord, redeemedBySql } from "./promotions.service";
 import type { AppliedPromotion, PromotionCheckoutSnapshot, StorefrontDiscountCart } from "./checkout-snapshot";
 import { deps } from "../../cache-deps";
 import { isForeignPresentment, type PresentmentMoney } from "@scalius/shared/presentment";
@@ -67,7 +68,8 @@ function declareNextAutomaticPromotionTransition(
     if (next.length > 0) deps.validUntil(Math.min(...next) * 1_000);
 }
 
-type CheckoutLine = StorefrontDiscountCart["lines"][number];
+/** A cart line with the active collections holding its product. */
+type ScopedLine = StorefrontDiscountCart["lines"][number] & { collectionIds: string[] };
 
 /** A product that completes a Buy X get Y offer, addable in one tap when it has one SKU. */
 export interface DiscountOfferProduct {
@@ -287,18 +289,19 @@ async function loadCandidates(
     const declareTransition = Boolean(options.declareTransition) && deps.active();
     const candidateIds = promotionCandidateIdsSql(codes, now, !input.segmentCustomerId);
     const customerMatch = input.customerId
-        ? sql`${promotionRedemptions.customerId} = ${input.customerId}`
+        ? redeemedBySql(sql`(${input.customerId})`)
         : input.customerPhone
-            ? sql`${promotionRedemptions.customerId} IN (SELECT ${customers.id} FROM ${customers} WHERE ${customers.phone} = ${input.customerPhone})`
+            ? redeemedBySql(sql`(SELECT ${customers.id} FROM ${customers} WHERE ${customers.phone} = ${input.customerPhone})`)
             : sql`1 = 0`;
     // Redemption counts limit code discounts only; a cart without codes reads none.
     const usageStatements = codes.length > 0
         ? [db.select({
             promotionId: promotionRedemptions.promotionId,
             redemptionCount: sql<number>`count(*)`,
-            discountSpendMinor: sql<number>`coalesce(sum(${promotionRedemptions.discountAmountMinor}), 0)`,
+            discountSpendMinor: budgetSpendSql(),
             customerRedemptionCount: sql<number>`coalesce(sum(CASE WHEN ${customerMatch} THEN 1 ELSE 0 END), 0)`,
         }).from(promotionRedemptions)
+            .innerJoin(promotions, eq(promotions.id, promotionRedemptions.promotionId))
             .where(sql`${promotionRedemptions.promotionId} IN (${promotionCodeIdsSql(codes)})`)
             .groupBy(promotionRedemptions.promotionId)]
         : [];
@@ -354,17 +357,18 @@ async function loadCandidates(
 }
 
 /**
- * Collections that contain each cart product, limited to the collections the
+ * Each line with the collections that contain its product, limited to those the
  * candidates target. Only active collections grant eligibility; manual
  * collections list products, dynamic ones list categories.
  */
-async function resolveLineCollections(
+async function withLineCollections<T extends { productId: string }>(
     db: Database,
-    lines: readonly CheckoutLine[],
+    lines: readonly T[],
     collectionIds: readonly string[],
-): Promise<Map<string, string[]>> {
+): Promise<Array<T & { collectionIds: string[] }>> {
     const byProduct = new Map<string, string[]>();
-    if (collectionIds.length === 0 || lines.length === 0) return byProduct;
+    const joined = () => lines.map((line) => ({ ...line, collectionIds: byProduct.get(line.productId) ?? [] }));
+    if (collectionIds.length === 0 || lines.length === 0) return joined();
     const productIds = [...new Set(lines.map((line) => line.productId))];
     const [collectionRows, productRows] = await db.batch([
         db.select({ id: collections.id, config: collections.config }).from(collections).where(and(
@@ -386,7 +390,7 @@ async function resolveLineCollections(
             if (member) byProduct.set(productId, [...(byProduct.get(productId) ?? []), collection.id]);
         }
     }
-    return byProduct;
+    return joined();
 }
 
 type DiscountCartLine = StorefrontDiscountInput["cart"]["lines"][number];
@@ -444,10 +448,8 @@ export function splitPricedAsAllocations(
         const members = allocation.lineId ? groups.get(allocation.lineId) : undefined;
         if (!members) return [allocation];
         const totals = members.map((member) => member.unitPriceMinor * member.quantity);
-        const aligned = allocation.discountAmountMinor % incrementMinor === 0 && totals.every((total) => total % incrementMinor === 0);
-        const weights = totals.map((total) => BigInt(total));
-        const amounts = allocateProportionalMinor(allocation.discountAmountMinor, weights, aligned ? incrementMinor : 1);
-        const bases = allocateProportionalMinor(allocation.baseAmountMinor, weights);
+        const amounts = allocateCappedMinor(allocation.discountAmountMinor, totals, incrementMinor);
+        const bases = allocateProportionalMinor(allocation.baseAmountMinor, totals.map(BigInt));
         return members.flatMap((member, index) => amounts[index]! > 0
             ? [{ ...allocation, lineId: member.id, quantity: member.quantity, baseAmountMinor: bases[index]!, discountAmountMinor: amounts[index]! }]
             : []);
@@ -497,15 +499,13 @@ function normalizeCodes(codes: readonly string[] | null | undefined): string[] {
     return normalized;
 }
 
-function scopedQuantity(lines: readonly CheckoutLine[], scope: PromotionScope, lineCollections: Map<string, string[]>) {
-    return inScope(lines, scope, lineCollections).reduce((total, line) => total + line.quantity, 0);
-}
-
-function inScope(lines: readonly CheckoutLine[], scope: PromotionScope, lineCollections: Map<string, string[]>) {
-    const any = (scope.productIds?.length ?? 0) + (scope.collectionIds?.length ?? 0) === 0;
-    return lines.filter((line) => any
-        || scope.productIds?.includes(line.productId)
-        || scope.collectionIds?.some((id) => lineCollections.get(line.productId)?.includes(id)));
+/** What the lines in a rule's scope count: their units and their value. */
+function scopedTotals(lines: readonly ScopedLine[], scope: PromotionScope): { quantity: number; valueMinor: number } {
+    const scoped = lines.filter((line) => lineInScope(line, scope));
+    return {
+        quantity: scoped.reduce((total, line) => total + line.quantity, 0),
+        valueMinor: scoped.reduce((total, line) => total + line.unitPriceMinor * line.quantity, 0),
+    };
 }
 
 function buyGetEffect(candidate: Candidate): Extract<Effect, { kind: "percentage_off" }> | null {
@@ -518,17 +518,13 @@ function buyGetOffer(
     candidate: Candidate,
     code: string | null,
     kind: "get" | "buy",
-    lines: readonly CheckoutLine[],
-    lineCollections: Map<string, string[]>,
+    lines: readonly ScopedLine[],
 ): OfferDraft | null {
     const effect = buyGetEffect(candidate);
     if (!effect) return null;
     const { buy } = effect.config;
     const scope = kind === "get" ? effect.config : buy!;
-    const stillToBuyMinor = kind === "buy" && buy!.amountMinor !== undefined
-        ? Math.max(0, buy!.amountMinor - inScope(lines, buy!, lineCollections)
-            .reduce((total, line) => total + line.unitPriceMinor * line.quantity, 0))
-        : null;
+    const bought = scopedTotals(lines, buy!);
     return {
         promotionId: candidate.id,
         title: candidate.name,
@@ -537,8 +533,8 @@ function buyGetOffer(
         basisPoints: effect.config.basisPoints,
         quantity: kind === "get"
             ? effect.config.getQuantity ?? 1
-            : Math.max(1, (buy!.quantity ?? 0) - scopedQuantity(lines, buy!, lineCollections)),
-        shortfallMinor: stillToBuyMinor,
+            : Math.max(1, (buy!.quantity ?? 0) - bought.quantity),
+        shortfallMinor: kind === "buy" && buy!.amountMinor !== undefined ? Math.max(0, buy!.amountMinor - bought.valueMinor) : null,
         productIds: (scope.productIds ?? []).slice(0, MAX_OFFER_PRODUCTS),
     };
 }
@@ -564,7 +560,7 @@ async function loadOfferProducts(
             discountType: products.discountType,
             discountBps: products.discountBps,
             discountAmountMinor: products.discountAmountMinor,
-        }).from(products).where(and(idList(products.id, productIds), ...publicProductBaseConditions())),
+        }).from(products).where(and(idList(products.id, productIds), ...publicProductBaseConditions({ named: true }))),
         db.select({
             id: productVariants.id,
             productId: productVariants.productId,
@@ -618,7 +614,7 @@ function describeOffer(offer: StorefrontDiscountOffer): string {
 /**
  * Promotion candidates in a foreign cart's currency (MARKETS-DESIGN step 6,
  * Shopify's rule): every amount in the shop currency (a fixed amount off, a
- * minimum subtotal, a buy amount) converts at the cart's locked rate and
+ * minimum subtotal, a buy amount, a delivery rate limit) converts at the cart's locked rate and
  * rounds to its increment, and then reads as the cart's currency. A spend
  * budget stays in its own currency: the redemption ledger sums one currency,
  * so a budgeted discount applies only in it ("not available in the checkout
@@ -636,6 +632,8 @@ export function candidatesInCurrency<T extends { conditions: ReadonlyArray<{ con
         if (record.currencyCode === money.shopCurrencyCode && typeof record.amountMinor === "number" && Number.isSafeInteger(record.amountMinor)) {
             next = { ...next, amountMinor: storeAmountMinor(record.amountMinor, { money, fx: null }, "fee"), currencyCode: money.currencyCode };
         }
+        // A free shipping discount's rate limit: a delivery charge, so a store amount without a code of its own.
+        if (typeof record.maxRateMinor === "number") next = { ...next, maxRateMinor: storeAmountMinor(record.maxRateMinor, { money, fx: null }, "fee") };
         if (record.buy && typeof record.buy === "object") next = { ...next, buy: convert(record.buy) };
         return next;
     };
@@ -702,14 +700,11 @@ export async function quoteStorefrontDiscount(
         } else submitted.push(code);
     }
 
-    const lineCollections = await resolveLineCollections(db, input.cart.lines, scopedCollectionIds(loaded));
+    const lines = await withLineCollections(db, input.cart.lines, scopedCollectionIds(loaded));
     const evaluation = evaluatePromotionCandidates({
         cart: {
             ...input.cart,
-            lines: input.cart.lines.map((line) => ({
-                ...line,
-                collectionIds: lineCollections.get(line.productId) ?? [],
-            })),
+            lines,
             submittedCodes: submitted,
             evaluatedAtEpochSeconds: now,
         },
@@ -760,27 +755,25 @@ export async function quoteStorefrontDiscount(
                 ? { code, reason: "delivery_discount_applied", conflictsWith: waiting.code }
                 : { code, reason: "needs_delivery" });
         } else if (reason === "minimum_subtotal_not_met") {
-            const shippingMinimum = discountClass === "shipping"
-                || candidate.conditions.some((condition) => condition.kind === "minimum_merchandise_subtotal" && condition.config.shippingOnly);
             const shortfalls = candidate.conditions.flatMap((condition) => {
-                if (condition.kind !== "minimum_merchandise_subtotal") return [];
-                const base = shippingMinimum && (condition.config.shippingOnly || discountClass === "shipping")
+                // The minimum of a bundled free shipping never refuses the code itself.
+                if (condition.kind !== "minimum_merchandise_subtotal" || condition.config.shippingOnly) return [];
+                const base = discountClass === "shipping" && !hasScope(condition.config)
                     ? merchandiseMinor - nonShippingSavings
-                    : inScope(input.cart.lines, condition.config, lineCollections)
-                        .reduce((total, line) => total + line.unitPriceMinor * line.quantity, 0);
+                    : scopedTotals(lines, condition.config).valueMinor;
                 return condition.config.amountMinor > base ? [condition.config.amountMinor - base] : [];
             });
             rejected.push({ code, reason: "minimum_subtotal", shortfallMinor: Math.max(1, ...shortfalls) });
         } else if (reason === "minimum_quantity_not_met") {
             const shortfalls = candidate.conditions.flatMap((condition) => {
                 if (condition.kind !== "minimum_item_quantity") return [];
-                const have = scopedQuantity(input.cart.lines, condition.config, lineCollections);
+                const have = scopedTotals(lines, condition.config).quantity;
                 return condition.config.quantity > have ? [condition.config.quantity - have] : [];
             });
             rejected.push({ code, reason: "minimum_quantity", shortfallQuantity: Math.max(1, ...shortfalls) });
         } else if (reason === "get_items_missing" || reason === "buy_requirement_not_met") {
             const kind = reason === "get_items_missing" ? "get" : "buy";
-            const offer = buyGetOffer(candidate, code, kind, input.cart.lines, lineCollections) ?? undefined;
+            const offer = buyGetOffer(candidate, code, kind, lines) ?? undefined;
             rejected.push({ code, reason: kind === "get" ? "get_items" : "buy_items", offer });
         } else if (reason === "lower_savings") {
             const conflict = applied?.discounts.find((other) => !discountsCombine(
@@ -808,7 +801,7 @@ export async function quoteStorefrontDiscount(
         .flatMap(({ promotionId }) => {
             const candidate = candidates.find(({ id }) => id === promotionId);
             return candidate?.method === "automatic"
-                ? [buyGetOffer(candidate, null, "get", input.cart.lines, lineCollections)].filter((offer): offer is OfferDraft => offer !== null)
+                ? [buyGetOffer(candidate, null, "get", lines)].filter((offer): offer is OfferDraft => offer !== null)
                 : [];
         })
         .slice(0, 3);
@@ -893,17 +886,8 @@ export async function quoteStorefrontDiscount(
         ...quote,
         applied,
         snapshot: {
-            cart: {
-                currencyCode,
-                priceIncrementMinor: input.cart.priceIncrementMinor,
-                // The lines as checkout prices them (the commit's re-check groups them again).
-                lines: priced.cart.lines.map(({ id, productId, variantId, unitPriceMinor, quantity, pricedAs: as }) => ({
-                    id, productId, variantId, unitPriceMinor, quantity, ...(as ? { pricedAs: as } : {}),
-                })),
-                shippingAmountMinor: input.cart.shippingAmountMinor,
-                ...(input.cart.money ? { money: input.cart.money } : {}),
-                submittedCodes: accepted,
-            },
+            // The whole cart as checkout prices it: the commit's re-check groups its lines again.
+            cart: { ...priced.cart, submittedCodes: accepted },
             applied,
         },
         taxAllocation: buildPromotionTaxAllocation(applied),
@@ -959,14 +943,13 @@ export async function listProductBuyGetOffers(
     if (candidates.length === 0) return [];
     // Collection-scoped offers resolve the product's collections.
     deps.anyCollection();
-    const line = { id: productId, productId, variantId: productId, unitPriceMinor: 0, quantity: 1 };
-    const lineCollections = await resolveLineCollections(db, [line], scopedCollectionIds(candidates));
+    const [line] = await withLineCollections(db, [{ productId }], scopedCollectionIds(candidates));
     const drafts = candidates.flatMap((candidate) => {
         const effect = buyGetEffect(candidate)!;
         const buy = effect.config.buy!;
-        const buys = inScope([line], buy, lineCollections).length > 0;
+        const buys = lineInScope(line!, buy);
         // The product given away names the products to buy, when the offer lists them.
-        const gets = !buys && inScope([line], effect.config, lineCollections).length > 0 && (buy.productIds?.length ?? 0) > 0;
+        const gets = !buys && lineInScope(line!, effect.config) && (buy.productIds?.length ?? 0) > 0;
         if (!buys && !gets) return [];
         return [{
             promotionId: candidate.id,

@@ -3,6 +3,7 @@
 // carries. Apart from gift-cards.ts (applying a code, its words), so the cart
 // page, which only sends the cards already applied, loads no apply flow.
 import { MAX_GIFT_CARDS_PER_ORDER } from "@scalius/shared/gift-card-tender";
+import { isRecord } from "@/lib/is-record";
 
 export { MAX_GIFT_CARDS_PER_ORDER };
 
@@ -35,10 +36,6 @@ function storageOrNull(storage?: Storage | null): Storage | null {
   } catch {
     return null;
   }
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
 function finiteNonNegative(value: unknown): number | null {

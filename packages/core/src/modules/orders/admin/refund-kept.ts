@@ -13,6 +13,7 @@ import type { Database } from "@scalius/database/client";
 import { fromMinor } from "@scalius/shared/money";
 import { NotFoundError, ValidationError } from "@scalius/core/errors";
 import { refundedMinorSql, returnOwedMinor, returnOwedValueSql, returnSettledSql } from "../../order-kernel";
+import { qualifiedColumn } from "../../../utils/qualified-column";
 import { knownStaffId, orderEventIdForRequest } from "../timeline";
 
 export interface KeepOwedRefundResult {
@@ -68,7 +69,7 @@ export async function keepOwedRefund(db: Database, orderId: string, actorId: str
         currencyDecimalPlaces: orders.currencyDecimalPlaces,
         deletedAt: orders.deletedAt,
         failedRefundOwedMinor: failedRefundOwedSql(sql`${orders.id}`),
-        keptBefore: sql<number>`(SELECT COUNT(*) FROM ${orderEvents} AS kept WHERE kept.order_id = ${orders.id} AND kept.kind = 'refund_kept')`.mapWith(Number),
+        keptBefore: sql<number>`(SELECT COUNT(*) FROM ${orderEvents} AS kept WHERE kept.order_id = ${qualifiedColumn(orders.id)} AND kept.kind = 'refund_kept')`.mapWith(Number),
     }).from(orders)
         .where(eq(orders.id, orderId))
         .get();

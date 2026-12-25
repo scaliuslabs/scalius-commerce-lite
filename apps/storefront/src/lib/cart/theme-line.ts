@@ -5,7 +5,8 @@
  * theme chose), and its root's `data-line-key` is empty. Only a page that has
  * one loads this (line-html.ts `cartLinePending`).
  */
-import { detailsPart, escapeHtml, hostLineParts, lineDetails, lineRemove, type CartLineHtmlSlots, type LineFact } from "./line-html";
+import { detailsPart, hostLineParts, lineDetails, lineRemove, type CartLineHtmlSlots, type LineFact } from "./line-html";
+import { escapeHtml } from "@scalius/shared/html-escape";
 import { pageLanguage } from "@/lib/store-time-zone";
 import { privateVariantWord } from "@/lib/private-pages/labels";
 import type { CartLineView } from "./line-view";
@@ -14,7 +15,7 @@ import { withOrder } from "./line-reading-order";
 /** A line's sub-parts' variants (private-anatomy.ts), by part; a part not named draws its default. */
 export type CartLineVariants = Readonly<Record<string, string>>;
 
-const chip: LineFact = (text, attribute) => `<li class="rounded-md bg-muted px-2 py-0.5 text-xs text-foreground" data-part="line-chip" ${attribute}>${text}</li>`;
+const chip: LineFact = (text, attribute) => `<li class="max-w-full rounded-md bg-muted px-2 py-0.5 text-xs text-foreground" data-part="line-chip" ${attribute}>${text}</li>`;
 
 /**
  * What the buyer chose, as the `details` variant draws it: `lines` (the

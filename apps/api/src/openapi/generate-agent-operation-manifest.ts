@@ -12,6 +12,7 @@ import {
   renderAgentOperationPolicyModule,
   type AgentOperationManifestEntry,
   type AgentOperationOpenApiDocument,
+  type AgentOperationRbac,
 } from "./agent-operation-manifest";
 import {
   assertAgentWorkflowExtension,
@@ -56,6 +57,11 @@ const MEDIA_VARIANTS_SOURCE_PATH = resolve(
 const CLI_MEDIA_VARIANTS_PATH = resolve(
   apiSourceDirectory,
   "../../../packages/cli/src/generated/media-variants.gen.ts",
+);
+/** The permission table core's resolver asks: every route's own `permission`, by path. */
+const ROUTE_PERMISSIONS_PATH = resolve(
+  apiSourceDirectory,
+  "../../../packages/core/src/auth/rbac/route-permissions/routes.gen.ts",
 );
 const CLI_MEDIA_VARIANTS_HEADER =
   "// Generated from packages/shared/src/media-variants.ts.\n// Do not edit by hand.\n\n";
@@ -138,6 +144,55 @@ export function writeCliMediaVariants(): string {
 
 export function assertCliMediaVariantsFresh(): void {
   assertFileContent(CLI_MEDIA_VARIANTS_PATH, generateCliMediaVariantsSource(), "CLI rendition ladder");
+}
+
+/**
+ * One line per dashboard path: `*` for a path parameter, then each method's
+ * permission (a bare name, or the rule). A rule several routes share is
+ * written once. A dashboard route that declares none stops the generation.
+ */
+export function generateRoutePermissionsSource(document: AgentOperationOpenApiDocument): string {
+  const paths = new Map<string, Array<[method: string, rule: string]>>();
+  const uses = new Map<string, number>();
+  for (const [path, item] of Object.entries(document.paths ?? {})) {
+    for (const [method, operation] of Object.entries(item ?? {})) {
+      const rbac = (operation as { "x-scalius-rbac"?: AgentOperationRbac } | undefined)?.["x-scalius-rbac"];
+      const rule = rbac?.type === "permission" ? rbac.permission
+        : rbac?.type === "anyOf" || rbac?.type === "allOf" ? { [rbac.type]: rbac.permissions }
+          : rbac?.type === "allowAnyAdmin" ? { allowAnyAdmin: true } : null;
+      if (!rule) {
+        if (/^\/api\/v1\/(?:admin|cache)(?:\/|$)/u.test(path)) throw new Error(`${method.toUpperCase()} ${path}: a dashboard route declares its \`permission\` in createRoute.`);
+        continue;
+      }
+      const pattern = path.replace(/\{[^}]+\}/g, "*");
+      const text = JSON.stringify(rule);
+      const rules = paths.get(pattern) ?? [];
+      if (rules.some(([taken]) => taken === method)) throw new Error(`${method.toUpperCase()} ${path}: another route has this path under other parameter names.`);
+      paths.set(pattern, [...rules, [method, text]]);
+      if (typeof rule !== "string") uses.set(text, (uses.get(text) ?? 0) + 1);
+    }
+  }
+  const shared = new Map([...uses].filter(([, count]) => count > 1).map(([text], index) => [text, `RULE_${index + 1}`]));
+  const lines = [...paths].sort(([a], [b]) => (a < b ? -1 : 1)).map(([pattern, rules]) =>
+    `  ${JSON.stringify(pattern)}: { ${rules.sort(([a], [b]) => (a < b ? -1 : 1)).map(([method, text]) => `${method.toUpperCase()}: ${shared.get(text) ?? text}`).join(", ")} },`);
+  return `// Generated from the \`permission\` of every createRoute config in apps/api/src/routes.
+// Do not edit by hand: \`pnpm generate:agent-contract\`.
+import type { RoutePermissionTable, RoutePermission } from "./shared";
+
+${[...shared].map(([text, name]) => `const ${name}: RoutePermission = ${text};`).join("\n")}
+
+export const ROUTE_PERMISSIONS: RoutePermissionTable = {
+${lines.join("\n")}
+};
+`;
+}
+
+export function writeRoutePermissions(document: AgentOperationOpenApiDocument): void {
+  writeFileSync(ROUTE_PERMISSIONS_PATH, generateRoutePermissionsSource(document));
+}
+
+export function assertRoutePermissionsFresh(document: AgentOperationOpenApiDocument): void {
+  assertFileContent(ROUTE_PERMISSIONS_PATH, generateRoutePermissionsSource(document), "route permission table");
 }
 
 /** The contract served at /api/v1/openapi.json: its Text module and the loader with its ETag. */

@@ -1,5 +1,5 @@
 {
- "checker": 12,
+ "checker": 13,
  "policy": 2,
  "css": {
   "store's own pages": {},
@@ -16,7 +16,7 @@
    "cart": "1m214ze1sb6hc6"
   },
   "the reference cart, both schemes": {
-   "cart": "1yejswg6kih0e"
+   "cart": "1yqieyp10ngdmn"
   },
   "phone tab bar tokens": {
    "tabBar": "1gisclg1s8oen8"

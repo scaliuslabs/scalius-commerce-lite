@@ -115,7 +115,7 @@ function storedRows(value: unknown): SummaryRow[] {
       text: values && text === values.map(String).join(", ") ? "" : text,
       ...(typeof row.amount === "string" && /^-?\d+(?:\.\d+)?$/.test(row.amount) ? { amount: row.amount } : {}),
       ...(row.kind === "money" && typeof row.before === "string" && /^-?\d+(?:\.\d+)?$/.test(row.before) ? { before: row.before } : {}),
-      ...(row.kind === "money" ? { currency: typeof row.currency === "string" && /^[A-Z]{3}$/.test(row.currency) ? row.currency : null } : {}),
+      ...(row.kind === "money" || (row.kind === "note" && row.amount !== undefined) ? { currency: typeof row.currency === "string" && /^[A-Z]{3}$/.test(row.currency) ? row.currency : null } : {}),
       ...(values ? { values } : {}),
       ...(SUMMARY_VALUE_TYPES.includes(row.type as SummaryValueType) ? { type: row.type } : {}),
       ...(row.kind === "note" && SUMMARY_NOTE_CODES.includes(row.code as SummaryNoteCode) ? { code: row.code } : {}),

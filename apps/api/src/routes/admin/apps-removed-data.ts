@@ -6,16 +6,19 @@
 // same app from another source or signer that is held until then (a signed
 // upload moved into the store's own bundled code). Reinstalling the app with
 // the same key reclaims its data instead. Registered before `/{id}` in apps.ts.
-import { createRoute, z, type OpenAPIHono } from "@hono/zod-openapi";
+import { z, type OpenAPIHono } from "@hono/zod-openapi";
+import { createRoute } from "../../openapi/route";
 import { handOverRemovedAppData, listRemovedAppData } from "@scalius/core/modules/plugins";
 import { PLUGIN_ID_PATTERN } from "@scalius/shared/plugins";
 import { PLUGIN_KEY_ID } from "@scalius/shared/plugins/registry";
 import { BUNDLED_PLUGINS } from "../../plugins/bundled.gen";
-import { conflictResponse, errorResponses, successEnvelope } from "../../schemas/responses";
+import { conflictResponse, errorResponses, jsonBody, jsonResponse, successEnvelope } from "../../schemas/responses";
 import { ForbiddenError } from "../../utils/api-error";
+import { requireStoreOwner } from "./request-actor";
 import { ok } from "../../utils/api-response";
 import { deleteRemovedAppDataWithFiles } from "../../plugins/app-data";
 import { syncBundledPlugin, syncBundledPlugins } from "../../plugins/bundled-sync";
+import { PERMISSIONS } from "@scalius/core/auth/rbac/permissions";
 
 const removedAppDataSchema = z.object({
   id: z.string().openapi({ description: "The removed app's id (vendor.name): the namespace of its object types and custom fields." }),
@@ -48,19 +51,23 @@ export function registerRemovedAppDataRoutes(app: OpenAPIHono<{ Bindings: Env }>
     method: "get",
     path: "/removed-data",
     operationId: "dashboard.apps.removed_data_list",
+    // Data left by apps that are no longer installed: listing is a read;
+    // deleting it is also Super Admin only (enforced by the route).
+    permission: PERMISSIONS.APPS_VIEW,
+    // Data left by apps that are no longer installed. Deleting it cannot be
+    // undone: destructive (so confirmed in plain words), it runs alone, and the
+    // route also requires the owner to be a Super Admin.
+    agent: { limits: { response: 65_536 }, stability: "internal" },
+    when: "Use when asked what data apps that are no longer installed left in the store.",
     tags: ["Admin - Apps"],
     summary: "Data left by apps that are no longer installed",
     description: "One group per app that is not installed but left object types, custom fields, key/value data, customer roles, jobs, catalogue ownership or settings. Reinstalling the app reclaims its group; dashboard.apps.removed_data_delete deletes it.",
     responses: {
-      200: {
-        description: "Removed apps' data",
-        content: { "application/json": { schema: successEnvelope(z.object({ apps: z.array(removedAppDataSchema) })) } },
-      },
+      200: jsonResponse("Removed apps' data", successEnvelope(z.object({ apps: z.array(removedAppDataSchema) }))),
       401: errorResponses[401],
       403: errorResponses[403],
     },
   }), async (c) => {
-    c.header("Cache-Control", "private, no-store");
     const db = c.get("db");
     // A bundled app in this deployment is installed, not removed.
     await syncBundledPlugins(db);
@@ -81,48 +88,32 @@ export function registerRemovedAppDataRoutes(app: OpenAPIHono<{ Bindings: Env }>
     method: "post",
     path: "/removed-data/{id}/delete",
     operationId: "dashboard.apps.removed_data_delete",
+    permission: PERMISSIONS.APPS_MANAGE,
+    agent: { risk: "destructive", batch: "forbidden", revision: "required", limits: { request: 4096, response: 4096 }, stability: "internal" },
+    when: "Use when the merchant wants the data an uninstalled app left (its content types, custom fields, settings) permanently deleted; confirm first, it cannot be undone.",
     tags: ["Admin - Apps"],
     summary: "Permanently delete a removed app's data",
     description: "Super Admin only. Permanently deletes what an app that is no longer installed left: its object types and their entries, custom fields and their values, key/value data, the roles it granted customers, its jobs, logs and delivery history, its kept settings and files. Catalogue items it created stay in the catalogue; those in the trash are permanently deleted unless the store must keep them (inventory history, orders, a file still shown). Cannot be undone: confirm in plain words first. Refused while the app is installed again, or when its data changed since the revision read.",
     request: {
       params: idParams,
-      body: {
-        required: true,
-        content: {
-          "application/json": {
-            schema: z.object({
-              expectedRevision: z.number().int().min(0).openapi({ description: "The group's revision from dashboard.apps.removed_data_list." }),
-            }).strict(),
-          },
-        },
-      },
+      body: jsonBody(z.object({
+        expectedRevision: z.number().int().min(0).openapi({ description: "The group's revision from dashboard.apps.removed_data_list." }),
+      }).strict()),
     },
     responses: {
-      200: {
-        description: "Deleted",
-        content: {
-          "application/json": {
-            schema: successEnvelope(z.object({
-              id: z.string(),
-              deleted: z.literal(true),
-              catalogDeleted: z.number().int().openapi({ description: "Trashed catalogue items it created that were permanently deleted." }),
-              catalogKept: z.number().int().openapi({ description: "Trashed ones the store must keep; they stay in the trash." }),
-            })),
-          },
-        },
-      },
+      200: jsonResponse("Deleted", successEnvelope(z.object({
+        id: z.string(),
+        deleted: z.literal(true),
+        catalogDeleted: z.number().int().openapi({ description: "Trashed catalogue items it created that were permanently deleted." }),
+        catalogKept: z.number().int().openapi({ description: "Trashed ones the store must keep; they stay in the trash." }),
+      }))),
       400: errorResponses[400],
       401: errorResponses[401],
       403: errorResponses[403],
       409: conflictResponse,
     },
   }), async (c) => {
-    c.header("Cache-Control", "private, no-store");
-    const actor = c.get("user") as { id?: string; isSuperAdmin?: boolean } | undefined;
-    // An agent acts for its owner: it may delete only when that owner is a Super Admin. Apps never may.
-    if (!actor?.id || actor.isSuperAdmin !== true || c.get("pluginPrincipal")) {
-      throw new ForbiddenError("Only the store owner can delete data left by an uninstalled app.");
-    }
+    const actor = requireStoreOwner(c, "Only the store owner can delete data left by an uninstalled app.");
     const { id } = c.req.valid("param");
     const { expectedRevision } = c.req.valid("json");
     const db = c.get("db");
@@ -136,43 +127,38 @@ export function registerRemovedAppDataRoutes(app: OpenAPIHono<{ Bindings: Env }>
     method: "post",
     path: "/removed-data/{id}/hand-over",
     operationId: "dashboard.apps.removed_data_hand_over",
+    permission: PERMISSIONS.APPS_MANAGE,
+    agent: {
+      exposure: "excluded",
+      risk: "security",
+      batch: "forbidden",
+      revision: "required",
+      limits: { request: 4096, response: 4096 },
+      reason: "Letting another release's code read and change an app's kept data is a Super Admin's trust decision in the dashboard, like trusting a developer key.",
+      stability: "internal",
+    },
     tags: ["Admin - Apps"],
     summary: "Hand a removed app's data over to another key",
     description: "Super Admin in the dashboard only (never an agent or an app). Data an uninstall kept belongs to the key that signed the release that kept it, and only that key's release reclaims it. This lets a release of the same app id with another key, or a move between a signed upload and the store's own bundled or unsigned code (signerKeyId null), reclaim everything listed, settings included: that release's code can then read and change it. A bundled release waiting for it installs at once. Refused while the app is installed, or when the group changed since the revision read.",
     request: {
       params: idParams,
-      body: {
-        required: true,
-        content: {
-          "application/json": {
-            schema: z.object({
-              expectedRevision: z.number().int().min(0).openapi({ description: "The group's revision from dashboard.apps.removed_data_list." }),
-              signerKeyId: z.string().regex(PLUGIN_KEY_ID).nullable().openapi({ description: "The key that may take the data: the waiting release's signer (the key id an upload refusal names as releaseSigner), or null for bundled or unsigned code." }),
-            }).strict(),
-          },
-        },
-      },
+      body: jsonBody(z.object({
+        expectedRevision: z.number().int().min(0).openapi({ description: "The group's revision from dashboard.apps.removed_data_list." }),
+        signerKeyId: z.string().regex(PLUGIN_KEY_ID).nullable().openapi({ description: "The key that may take the data: the waiting release's signer (the key id an upload refusal names as releaseSigner), or null for bundled or unsigned code." }),
+      }).strict()),
     },
     responses: {
-      200: {
-        description: "Handed over",
-        content: {
-          "application/json": {
-            schema: successEnvelope(z.object({
-              id: z.string(),
-              revision: z.number().int().openapi({ description: "The group's new revision (0: the store kept no record, so any release reclaims it already)." }),
-              installed: z.boolean().openapi({ description: "Whether a bundled release of this app was waiting and is now installed with the data." }),
-            })),
-          },
-        },
-      },
+      200: jsonResponse("Handed over", successEnvelope(z.object({
+        id: z.string(),
+        revision: z.number().int().openapi({ description: "The group's new revision (0: the store kept no record, so any release reclaims it already)." }),
+        installed: z.boolean().openapi({ description: "Whether a bundled release of this app was waiting and is now installed with the data." }),
+      }))),
       400: errorResponses[400],
       401: errorResponses[401],
       403: errorResponses[403],
       409: conflictResponse,
     },
   }), async (c) => {
-    c.header("Cache-Control", "private, no-store");
     const actor = c.get("user") as { id?: string; isSuperAdmin?: boolean } | undefined;
     // Who may read an app's data is a trust decision, like trusting a developer key: a person's, in the dashboard.
     if (!actor?.id || actor.isSuperAdmin !== true || c.get("agentPrincipal") || c.get("pluginPrincipal")) {

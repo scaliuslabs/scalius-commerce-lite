@@ -5,7 +5,7 @@
 // and its language subfolders, such as `/bn`); the server sends the buyer to
 // the same page there. Rendered only while that market has two languages.
 import { MARKET_SELECTION_PATH, type PublicMarket } from "@scalius/shared/markets";
-import { languageOptions, marketSelectorCopy } from "@/lib/market-selector";
+import { LANGUAGE_FORM_FONT, languageOptions, marketSelectorCopy } from "@/lib/market-selector";
 
 interface Props {
   market: PublicMarket;
@@ -26,7 +26,7 @@ const selected = market.presences.find((each) => each.value === (presence ?? "")
 
 <form method="post" action={MARKET_SELECTION_PATH} class="language-selector" data-language-selector>
   <label for="language-selector-locale">{copy.languageLabel}</label>
-  <select id="language-selector-locale" name="locale_code">
+  <select id="language-selector-locale" name="locale_code" style={`font-family:${LANGUAGE_FORM_FONT}`}>
     {options.map((option) => (
       <option value={option.locale} lang={option.locale} selected={option.locale === selected}>{option.name}</option>
     ))}

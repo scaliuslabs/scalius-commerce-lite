@@ -1,4 +1,5 @@
-import { createRoute, z } from "@hono/zod-openapi";
+import { z } from "@hono/zod-openapi";
+import { createRoute } from "../../openapi/route";
 import { ADD_ON_DETAILS_MAX, ADD_ON_ROWS_MAX, ADD_ON_TITLE_MAX } from "@scalius/shared/add-on-totals";
 import { LINE_ADD_ONS_MAX } from "@scalius/shared/line-identity";
 import { adminRouter } from "./admin-router";
@@ -16,12 +17,15 @@ import { ok } from "../../utils/api-response";
 import {
   conflictResponse,
   errorResponses,
+  jsonBody,
+  jsonResponse,
   serviceUnavailableResponse,
   successEnvelope,
 } from "../../schemas/responses";
 import { principalIdempotencyKey } from "./idempotency-key";
 import { storeTimeZoneOf } from "../../utils/store-time-zone";
 import { requestActorId, requestStaffId } from "./request-actor";
+import { PERMISSIONS } from "@scalius/core/auth/rbac/permissions";
 
 const app = adminRouter();
 
@@ -207,16 +211,15 @@ const invoiceIdempotencyHeadersSchema = z.object({
 
 const getInvoiceRoute = createRoute({
   operationId: "dashboard.orders.invoice_get",
+  permission: PERMISSIONS.ORDERS_VIEW,
+  when: "Use when reading an order's invoice or invoice draft.",
   method: "get",
   path: "/{id}/invoice",
   tags: ["Admin - Orders"],
   summary: "Read an invoice or unnumbered draft without changing state",
   request: { params: paramsSchema },
   responses: {
-    200: {
-      description: "Immutable issued invoice or live unnumbered draft",
-      content: { "application/json": { schema: successEnvelope(invoiceDataSchema) } },
-    },
+    200: jsonResponse("Immutable issued invoice or live unnumbered draft", successEnvelope(invoiceDataSchema)),
     409: conflictResponse,
     503: serviceUnavailableResponse,
     ...errorResponses,
@@ -225,6 +228,9 @@ const getInvoiceRoute = createRoute({
 
 const issueInvoiceRoute = createRoute({
   operationId: "dashboard.orders.invoice_issue",
+  permission: PERMISSIONS.ORDERS_ISSUE_INVOICE,
+  agent: { idempotency: "required", revision: "required", batch: "forbidden" },
+  when: "Use when issuing a numbered invoice for an order.",
   method: "post",
   path: "/{id}/invoice",
   tags: ["Admin - Orders"],
@@ -232,23 +238,13 @@ const issueInvoiceRoute = createRoute({
   request: {
     params: paramsSchema,
     headers: invoiceIdempotencyHeadersSchema,
-    body: {
-      required: true,
-      content: {
-        "application/json": {
-          schema: z.object({
-            operationKey: invoiceOperationKeySchema.optional(),
-            expectedOrderVersion: z.number().int().min(1),
-          }),
-        },
-      },
-    },
+    body: jsonBody(z.object({
+      operationKey: invoiceOperationKeySchema.optional(),
+      expectedOrderVersion: z.number().int().min(1),
+    })),
   },
   responses: {
-    200: {
-      description: "Issued invoice or exact idempotent replay",
-      content: { "application/json": { schema: successEnvelope(invoiceDataSchema) } },
-    },
+    200: jsonResponse("Issued invoice or exact idempotent replay", successEnvelope(invoiceDataSchema)),
     409: conflictResponse,
     503: serviceUnavailableResponse,
     ...errorResponses,
@@ -257,6 +253,18 @@ const issueInvoiceRoute = createRoute({
 
 const printInvoiceRoute = createRoute({
   operationId: "dashboard.orders.invoice_print",
+  permission: PERMISSIONS.ORDERS_VIEW,
+  agent: {
+    batch: "forbidden",
+    artifact: {
+      mediaTypes: ["text/html"],
+      disposition: "attachment",
+      filenamePolicy: "content-disposition",
+      maxArtifactBytes: 65_536,
+      delivery: "authenticated-handle",
+    },
+  },
+  when: "Use when producing a printable invoice for an order.",
   method: "get",
   path: "/{id}/invoice/print",
   tags: ["Admin - Orders"],

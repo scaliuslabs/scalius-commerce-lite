@@ -27,6 +27,7 @@ export const notificationsMessages = defineMessages({
     loadRules: "Notifications",
 
     sendingTitle: "Sending",
+    emailOwnerOnly: "Only the store owner can change the email sender. Staff password resets go out through it.",
     notSetUp: "Not set up",
     ready: "Ready",
     via: "{sender} via {provider}",
@@ -115,6 +116,7 @@ export const notificationsMessages = defineMessages({
     loadRules: "নোটিফিকেশন",
 
     sendingTitle: "পাঠানোর মাধ্যম",
+    emailOwnerOnly: "ইমেইল পাঠানোর ঠিকানা শুধু স্টোরের মালিক বদলাতে পারেন। স্টাফের পাসওয়ার্ড রিসেট এটি দিয়েই যায়।",
     notSetUp: "সেট আপ করা নেই",
     ready: "প্রস্তুত",
     via: "{provider} দিয়ে {sender}",

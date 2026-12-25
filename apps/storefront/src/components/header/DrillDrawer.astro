@@ -14,7 +14,6 @@
 // The top level ends with "All categories" (/categories) when the header
 // shows only part of the tree.
 import type { NavigationItem } from "@/lib/api";
-import { getStorefrontPrefetchAttribute } from "@/lib/prefetch-policy";
 import { currentRequestTheme } from "@/lib/storefront-theme-context";
 import { storefrontCopy } from "@/lib/storefront-copy";
 import {
@@ -41,7 +40,6 @@ const visible = items.filter((item) => item?.title);
 const link = (item: NavigationItem) => ({
   href: item.href,
   "aria-current": ariaCurrent(navigationCurrent(item, Astro.url)),
-  "data-astro-prefetch": getStorefrontPrefetchAttribute(item.href, Astro.url),
   ...navigationLinkAttributes(item),
 });
 // Levels stack by depth (--drill-depth); the first four come from the style

@@ -1,27 +1,16 @@
 // The market an order is placed in (MARKETS-DESIGN D4, step 3a): the market
 // selling to its resolved country (shipping, or billing for an addressless order),
 // else the backup market. Every order writer records it
-// in the order insert (`orders.market_id`), as the SQL twin below, so placing
-// an order reads nothing more than it did before markets.
-import { BACKUP_MARKET_ID } from "@scalius/database/schema";
-import {
-    MARKET_COUNTRY_PATTERN,
-    resolveMarket,
-    type MarketMatrix,
-} from "@scalius/shared/markets";
-import { sql, type SQL } from "drizzle-orm";
+// in the order insert (`orders.market_id`), so placing an order reads nothing
+// more than it did before markets.
+import type { Database } from "@scalius/database/client";
+import { BACKUP_MARKET_ID, marketCountries, markets } from "@scalius/database/schema";
+import { MARKET_COUNTRY_PATTERN } from "@scalius/shared/markets";
+import { and, eq, sql, type SQL } from "drizzle-orm";
+import { deps } from "../../cache-deps";
 
 /**
- * The order's market id for its resolved market country, else the backup
- * market. Callers choose the shipping country for delivery or the billing
- * country for an addressless order; no country selects the backup market.
- */
-export function orderMarketId(matrix: MarketMatrix, shippingCountry: string | null): string {
-    return resolveMarket(matrix, { surface: "checkout", shippingCountry }).market?.id ?? BACKUP_MARKET_ID;
-}
-
-/**
- * `orderMarketId` as a scalar for the order insert: the active market that
+ * The order's market id as a scalar for the order insert: the active market that
  * sells to the resolved market country, else the backup market (which always
  * exists). It binds no parameter (the order insert is near D1's 100), so the
  * country must be an ISO code; anything else resolves to the backup market.
@@ -34,4 +23,23 @@ export function orderMarketIdSql(shippingCountry: string | null): SQL<string> {
         INNER JOIN markets AS order_market ON order_market.id = order_market_country.market_id
         WHERE order_market_country.country_code = ${sql.raw(`'${shippingCountry}'`)} AND order_market.status = 'active'
     ), ${backup})`;
+}
+
+/**
+ * The own currency and rate of the market an order to this country is placed
+ * in (null: the shop's currency), for amounts shown before the quote: the
+ * delivery options of an address read as checkout charges them. Declares
+ * which market sells to the country (`mk:*`) and its rate (`pl:<id>`).
+ */
+export async function readCountryMarketCurrency(db: Database, country: string): Promise<{ currencyCode: string; rate: string | null } | null> {
+    deps.anyMarket();
+    const [market] = await db
+        .select({ id: markets.id, currencyCode: markets.currencyCode, rate: markets.fxRate })
+        .from(marketCountries)
+        .innerJoin(markets, eq(markets.id, marketCountries.marketId))
+        .where(and(eq(marketCountries.countryCode, country.toUpperCase()), eq(markets.status, "active")))
+        .limit(1);
+    if (!market) return null;
+    deps.marketPricing(market.id);
+    return market.currencyCode ? { currencyCode: market.currencyCode, rate: market.rate } : null;
 }

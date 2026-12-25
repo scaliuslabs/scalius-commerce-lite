@@ -96,9 +96,14 @@ export function refundedMinorSql(): SQL<number> {
   ), 0)`.mapWith(Number);
 }
 
-/** What is owed for returned goods now: their value less what settled it, and never more than the store still has. */
-export function returnOwedMinor(order: { returnOwedValueMinor: number; returnSettledMinor: number; paidAmountMinor: number }): number {
-  return Math.max(0, Math.min((Number(order.returnOwedValueMinor) || 0) - (Number(order.returnSettledMinor) || 0), order.paidAmountMinor));
+/**
+ * What is owed for returned goods now: their value less what settled it, never
+ * more than the store still has. Money a bank took back in a dispute is with
+ * the buyer already.
+ */
+export function returnOwedMinor(order: { returnOwedValueMinor: number; returnSettledMinor: number; paidAmountMinor: number; disputedMinor: number }): number {
+  const unsettled = (Number(order.returnOwedValueMinor) || 0) - (Number(order.returnSettledMinor) || 0);
+  return Math.max(0, Math.min(unsettled, order.paidAmountMinor) - (Number(order.disputedMinor) || 0));
 }
 
 /** The returned lines an order owes for, with exactly what is owed; no lines when nothing is. */
@@ -111,6 +116,7 @@ export async function owedReturnRefund(
       returnOwedValueMinor: returnOwedValueSql(),
       returnSettledMinor: returnSettledSql(),
       paidAmountMinor: orders.paidAmountMinor,
+      disputedMinor: orders.disputedMinor,
     }).from(orders).where(eq(orders.id, orderId)),
     db.select({ orderItemId: orderItems.id, quantity: returnOwedUnitsSql(qualifiedColumn(orderItems.id)) })
       .from(orderItems).where(eq(orderItems.orderId, orderId)),

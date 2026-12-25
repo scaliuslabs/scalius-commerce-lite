@@ -1,7 +1,8 @@
 // One signed-in customer order: claim a receipt, detail, support requests and payment sessions.
 import { checkoutAttributeAppsSchema } from "../../schemas/checkout-attribute-apps";
 import { readCheckoutAttributeApps } from "@scalius/core/modules/order-kernel";
-import { OpenAPIHono, createRoute, z } from "@hono/zod-openapi";
+import { OpenAPIHono, z } from "@hono/zod-openapi";
+import { createRoute } from "../../openapi/route";
 import { claimGuestOrderToAccount } from "@scalius/core/modules/orders";
 import { buyerUiOrderLines, getCustomerOrderDetailForOrder, getCustomerOwnedOrderForDetail, getCustomerPaymentSessionOrderForDetail } from "@scalius/core/modules/orders";
 import { listOrderDiscountLines } from "@scalius/core/modules/promotions";
@@ -15,10 +16,12 @@ import { createCustomerOrderSupportRequest } from "@scalius/core/modules/convers
 import { enforceBuyerWriteLimits } from "../../utils/conversation-http";
 import { UnauthorizedError } from "../../utils/api-error";
 import {
-    conflictResponse,
-    errorResponses,
-    serviceUnavailableResponse,
-    successEnvelope,
+  conflictResponse,
+  errorResponses,
+  jsonBody,
+  jsonResponse,
+  serviceUnavailableResponse,
+  successEnvelope,
 } from "../../schemas/responses";
 import { nullableTimestampSchema } from "../../schemas/timestamps";
 import { buyerOrderShippingAddressShape } from "../../schemas/entities";
@@ -43,7 +46,7 @@ import {
 } from "../payment/payment-session-response";
 import { sendOrderSupportRequestNotification } from "../../utils/order-notifications";
 import { validateReceiptToken } from "../../utils/order-receipt-token";
-import { setPrivateNoStoreHeaders, requireCustomerSession } from "./shared";
+import { requireCustomerSession } from "./shared";
 import { returnableOrderLineSchema, supportRequestItemsSchema } from "../storefront-orders/shared";
 import {
   composeOrderLineExtras,
@@ -62,6 +65,12 @@ import { getOptionalExecutionContext } from "../../utils/execution-context";
 const app = new OpenAPIHono<{ Bindings: Env }>();
 
 const claimCustomerOrderReceiptRoute = createRoute({
+  agent: {
+    exposure: "excluded",
+    principals: ["customer"],
+    idempotency: "supported",
+    reason: "Browser-only account attachment requires both the private raw receipt proof and the live customer cookie; agent order ownership uses delegated immutable customer authority instead.",
+  },
   method: "post",
   path: "/orders/{id}/claim-receipt",
   tags: ["Customer Auth"],
@@ -71,33 +80,19 @@ const claimCustomerOrderReceiptRoute = createRoute({
     headers: z.object({
       "x-receipt-token": z.string().optional(),
     }),
-    body: {
-      content: {
-        "application/json": {
-          schema: z.object({}).strict(),
-        },
-      },
-    },
+    body: jsonBody(z.object({}).strict()),
   },
   responses: {
-    200: {
-      description: "Order saved to the authenticated customer account",
-      content: {
-        "application/json": {
-          schema: successEnvelope(z.object({
-            orderId: z.string(),
-            alreadyClaimed: z.boolean(),
-          })),
-        },
-      },
-    },
+    200: jsonResponse("Order saved to the authenticated customer account", successEnvelope(z.object({
+      orderId: z.string(),
+      alreadyClaimed: z.boolean(),
+    }))),
     ...errorResponses,
     409: conflictResponse,
   },
 });
 
 app.openapi(claimCustomerOrderReceiptRoute, async (c) => {
-  setPrivateNoStoreHeaders(c);
   const { session } = await requireCustomerSession(c);
   if (!session.customerId) {
     throw new UnauthorizedError("Customer profile is incomplete. Please log in again.");
@@ -332,6 +327,12 @@ const customerOrderDetailSchema = z.object({
 });
 
 const getCustomerOrderDetailRoute = createRoute({
+  agent: {
+    exposure: "excluded",
+    principals: ["customer"],
+    sensitive: true,
+    reason: "Private customer-cookie order detail projection; use storefront.orders.get with delegated immutable customer ownership.",
+  },
   method: "get",
   path: "/orders/{id}",
   tags: ["Customer Auth"],
@@ -350,21 +351,10 @@ const getCustomerOrderDetailRoute = createRoute({
       }),
     }),
   },
-  responses: {
-    200: {
-      description: "Customer order detail",
-      content: {
-        "application/json": {
-          schema: successEnvelope(customerOrderDetailSchema),
-        },
-      },
-    },
-    ...errorResponses,
-  },
+  responses: { 200: jsonResponse("Customer order detail", successEnvelope(customerOrderDetailSchema)), ...errorResponses },
 });
 
 app.openapi(getCustomerOrderDetailRoute, async (c) => {
-  setPrivateNoStoreHeaders(c);
 
   const { session } = await requireCustomerSession(c);
   if (!session.customerId) {
@@ -441,6 +431,13 @@ app.openapi(getCustomerOrderDetailRoute, async (c) => {
 });
 
 const createCustomerOrderSupportRequestRoute = createRoute({
+  agent: {
+    exposure: "excluded",
+    principals: ["customer"],
+    openWorld: true,
+    sensitive: true,
+    reason: "Customer-cookie support mutation is duplicated by storefront.orders.support_request.create, which preserves delegated ownership and notification delivery.",
+  },
   method: "post",
   path: "/orders/{id}/support-requests",
   tags: ["Customer Auth"],
@@ -449,34 +446,21 @@ const createCustomerOrderSupportRequestRoute = createRoute({
     params: z.object({
       id: z.string(),
     }),
-    body: {
-      content: {
-        "application/json": {
-          schema: z.object({
-            type: customerOrderSupportRequestTypeSchema,
-            reason: z.string().trim().min(3).max(500),
-            message: z.string().trim().max(1000).nullable().optional(),
-            items: supportRequestItemsSchema.optional(),
-          }).strict(),
-        },
-      },
-    },
+    body: jsonBody(z.object({
+      type: customerOrderSupportRequestTypeSchema,
+      reason: z.string().trim().min(3).max(500),
+      message: z.string().trim().max(1000).nullable().optional(),
+      items: supportRequestItemsSchema.optional(),
+    }).strict()),
   },
   responses: {
-    201: {
-      description: "Customer support request created",
-      content: {
-        "application/json": {
-          schema: successEnvelope(z.object({
-            request: customerOrderSupportRequestSchema,
-            supportRequests: z.array(customerOrderSupportRequestSchema),
-            supportRequestActions: z.array(customerOrderSupportRequestActionSchema),
-            supportRequestIntro: z.string(),
-            conversationId: z.string(),
-          })),
-        },
-      },
-    },
+    201: jsonResponse("Customer support request created", successEnvelope(z.object({
+      request: customerOrderSupportRequestSchema,
+      supportRequests: z.array(customerOrderSupportRequestSchema),
+      supportRequestActions: z.array(customerOrderSupportRequestActionSchema),
+      supportRequestIntro: z.string(),
+      conversationId: z.string(),
+    }))),
     ...errorResponses,
     409: conflictResponse,
     503: serviceUnavailableResponse,
@@ -484,7 +468,6 @@ const createCustomerOrderSupportRequestRoute = createRoute({
 });
 
 app.openapi(createCustomerOrderSupportRequestRoute, async (c) => {
-  setPrivateNoStoreHeaders(c);
 
   const { session } = await requireCustomerSession(c);
   if (!session.customerId) {
@@ -535,6 +518,14 @@ const customerPaymentSessionSchema = z.object({
 });
 
 const createCustomerOrderPaymentSessionRoute = createRoute({
+  agent: {
+    exposure: "excluded",
+    principals: ["customer"],
+    risk: "financial",
+    openWorld: true,
+    sensitive: true,
+    reason: "Returns provider client-secret or hosted-session material; use storefront.orders.payment.begin and storefront.payment.status with secure browser continuation.",
+  },
   method: "post",
   path: "/orders/{id}/payment-session",
   tags: ["Customer Auth"],
@@ -543,26 +534,13 @@ const createCustomerOrderPaymentSessionRoute = createRoute({
     params: z.object({
       id: z.string(),
     }),
-    body: {
-      content: {
-        "application/json": {
-          schema: z.object({
-            gateway: z.string().max(64).optional(),
-            replaceExistingAttempt: z.boolean().optional(),
-          }).strict(),
-        },
-      },
-    },
+    body: jsonBody(z.object({
+      gateway: z.string().max(64).optional(),
+      replaceExistingAttempt: z.boolean().optional(),
+    }).strict()),
   },
   responses: {
-    200: {
-      description: "Customer payment session created",
-      content: {
-        "application/json": {
-          schema: successEnvelope(customerPaymentSessionSchema),
-        },
-      },
-    },
+    200: jsonResponse("Customer payment session created", successEnvelope(customerPaymentSessionSchema)),
     202: paymentSessionProcessingResponse,
     ...errorResponses,
     409: conflictResponse,
@@ -571,7 +549,6 @@ const createCustomerOrderPaymentSessionRoute = createRoute({
 });
 
 app.openapi(createCustomerOrderPaymentSessionRoute, async (c) => {
-  setPrivateNoStoreHeaders(c);
 
   const { session } = await requireCustomerSession(c);
   if (!session.customerId) {

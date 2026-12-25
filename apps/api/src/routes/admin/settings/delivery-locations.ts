@@ -1,4 +1,5 @@
-import { createRoute, z, type RouteConfig, type RouteHandler } from "@hono/zod-openapi";
+import { z, type RouteConfig, type RouteHandler } from "@hono/zod-openapi";
+import { createRoute } from "../../../openapi/route";
 import { adminRouter } from "../admin-router";
 import { places } from "@scalius/database/schema";
 import { eq, and, asc, isNull, sql } from "drizzle-orm";
@@ -26,8 +27,17 @@ import {
 import { NotFoundError, ValidationError } from "../../../utils/api-error";
 
 import { ok, created } from "../../../utils/api-response";
-import { successEnvelope, paginatedEnvelope, messageResponse, errorResponses } from "../../../schemas/responses";
+import {
+  errorResponses,
+  jsonBody,
+  jsonResponse,
+  messageResponse,
+  paginatedEnvelope,
+  successEnvelope,
+} from "../../../schemas/responses";
 import { isDatabaseError } from "@scalius/database/client";
+import { PERMISSIONS } from "@scalius/core/auth/rbac/permissions";
+import { DELIVERY_PLACES_READ } from "@scalius/core/auth/rbac/route-permissions/shared";
 
 const app = adminRouter();
 type AppRouteHandler<R extends RouteConfig> = RouteHandler<R, { Bindings: Env }>;
@@ -203,6 +213,8 @@ const listRoute = createRoute({
     method: "get",
     path: "/",
     operationId: "dashboard.delivery_locations.list",
+    permission: DELIVERY_PLACES_READ,
+    when: "Use when listing or searching delivery places (cities, zones, areas).",
     tags: ["Admin - Delivery Locations"],
     summary: "List places (delivery locations)",
     request: {
@@ -217,103 +229,95 @@ const listRoute = createRoute({
             limit: z.coerce.number().int().min(1).max(500).default(100).openapi({ description: "Items per page" })
         })
     },
-    responses: {
-        200: { description: "Location list", content: { "application/json": { schema: paginatedEnvelope("locations", deliveryLocationSchema) } } },
-        ...errorResponses,
-    }
+    responses: { 200: jsonResponse("Location list", paginatedEnvelope("locations", deliveryLocationSchema)), ...errorResponses }
 });
 
 app.openapi(listRoute, async (c) => {
-    try {
-        const db = c.get("db");
-        const query = c.req.valid("query");
-        const search = query.search;
-        const page = query.page;
-        const limit = query.limit;
-        const offset = (page - 1) * limit;
+    const db = c.get("db");
+    const query = c.req.valid("query");
+    const search = query.search;
+    const page = query.page;
+    const limit = query.limit;
+    const offset = (page - 1) * limit;
 
-        const conditions = [isNull(places.deletedAt)];
+    const conditions = [isNull(places.deletedAt)];
 
-        // A child is in its parent's country: with a parent, its index alone reads them.
-        if (query.country && !query.parentId) conditions.push(eq(places.countryCode, countryOf(query.country)));
-        if (query.level) conditions.push(eq(places.level, query.level));
-        if (query.parentId) conditions.push(eq(places.parentId, query.parentId));
-        if (query.id) conditions.push(eq(places.id, query.id));
-        if (query.isActive) conditions.push(eq(places.isActive, query.isActive === "true"));
-        const term = search?.trim().toLocaleLowerCase() ?? "";
-        // One parent's children, or a country's top level, are a bounded
-        // list: a search reads it all and ranks it with the shared place
-        // matcher (Bangla typing finds English names, old spellings new ones).
-        // An unscoped search over every thana or area matches the text as typed.
-        const rankedSearch = Boolean(term) && (Boolean(query.parentId) || query.level === 1);
-        if (term && !rankedSearch) {
-            // lower() folds ASCII case; Bangla has no case, so it matches as typed.
-            conditions.push(containsText(places.name, term));
-        }
-
-        const parent = alias(places, "parent_location");
-        const grandparent = alias(places, "grandparent_location");
-        const selected = db
-            .select({ location: places, parentName: parent.name, grandparentName: grandparent.name })
-            .from(places)
-            .leftJoin(parent, eq(parent.id, places.parentId))
-            .leftJoin(grandparent, eq(grandparent.id, parent.parentId))
-            .where(and(...conditions))
-            .orderBy(
-                ...(term && !rankedSearch
-                    ? [sql`CASE WHEN ${startsWithText(sql`lower(${places.name})`, term)} THEN 0 ELSE 1 END`]
-                    : []),
-                asc(places.sortOrder),
-                asc(places.name),
-                asc(places.id),
-            );
-        const ranked = rankedSearch
-            ? rankPlaces(
-                (await selected.limit(PLACE_SEARCH_SCOPE_LIMIT)).map((row) => ({ ...row, name: row.location.name })),
-                term,
-            )
-            : null;
-        const rows = ranked ? ranked.slice(offset, offset + limit) : await selected.limit(limit).offset(offset);
-        const locations = rows.map((row) => row.location);
-        const pathOf = new Map(rows.map((row) => [
-            row.location.id,
-            [row.parentName, row.grandparentName].filter((name): name is string => Boolean(name)),
-        ]));
-
-        const totalCount = ranked
-            ? ranked.length
-            : (await db
-                .select({ count: sql<number>`count(*)` })
-                .from(places)
-                .where(and(...conditions))
-                .get())?.count || 0;
-        // Places with levels under them; a country's top of four levels counts three down.
-        const parents = locations.filter((location) => location.level < placeLevels(location.countryCode).length);
-        const depth = parents.some((location) => placeLevels(location.countryCode).length - location.level >= 3) ? 3 : 2;
-        const descendants = await countPlaceDescendants(db, parents.map((location) => location.id), depth);
-
-        const formattedLocations = locations.map((location) => ({
-            ...formatPlace(location),
-            displayName: `${location.name}`,
-            parentPath: pathOf.get(location.id) ?? [],
-            ...(location.level < placeLevels(location.countryCode).length
-                ? { descendants: descendants.get(location.id) ?? {} }
-                : {}),
-        }));
-
-        return ok(c, {
-            locations: formattedLocations,
-            pagination: {
-                total: totalCount,
-                page,
-                limit,
-                totalPages: Math.ceil(totalCount / limit)
-            }
-        });
-    } catch (error: unknown) {
-        console.error("Error fetching delivery locations:", error);
-        throw error;
+    // A child is in its parent's country: with a parent, its index alone reads them.
+    if (query.country && !query.parentId) conditions.push(eq(places.countryCode, countryOf(query.country)));
+    if (query.level) conditions.push(eq(places.level, query.level));
+    if (query.parentId) conditions.push(eq(places.parentId, query.parentId));
+    if (query.id) conditions.push(eq(places.id, query.id));
+    if (query.isActive) conditions.push(eq(places.isActive, query.isActive === "true"));
+    const term = search?.trim().toLocaleLowerCase() ?? "";
+    // One parent's children, or a country's top level, are a bounded
+    // list: a search reads it all and ranks it with the shared place
+    // matcher (Bangla typing finds English names, old spellings new ones).
+    // An unscoped search over every thana or area matches the text as typed.
+    const rankedSearch = Boolean(term) && (Boolean(query.parentId) || query.level === 1);
+    if (term && !rankedSearch) {
+        // lower() folds ASCII case; Bangla has no case, so it matches as typed.
+        conditions.push(containsText(places.name, term));
     }
+
+    const parent = alias(places, "parent_location");
+    const grandparent = alias(places, "grandparent_location");
+    const selected = db
+        .select({ location: places, parentName: parent.name, grandparentName: grandparent.name })
+        .from(places)
+        .leftJoin(parent, eq(parent.id, places.parentId))
+        .leftJoin(grandparent, eq(grandparent.id, parent.parentId))
+        .where(and(...conditions))
+        .orderBy(
+            ...(term && !rankedSearch
+                ? [sql`CASE WHEN ${startsWithText(sql`lower(${places.name})`, term)} THEN 0 ELSE 1 END`]
+                : []),
+            asc(places.sortOrder),
+            asc(places.name),
+            asc(places.id),
+        );
+    const ranked = rankedSearch
+        ? rankPlaces(
+            (await selected.limit(PLACE_SEARCH_SCOPE_LIMIT)).map((row) => ({ ...row, name: row.location.name })),
+            term,
+        )
+        : null;
+    const rows = ranked ? ranked.slice(offset, offset + limit) : await selected.limit(limit).offset(offset);
+    const locations = rows.map((row) => row.location);
+    const pathOf = new Map(rows.map((row) => [
+        row.location.id,
+        [row.parentName, row.grandparentName].filter((name): name is string => Boolean(name)),
+    ]));
+
+    const totalCount = ranked
+        ? ranked.length
+        : (await db
+            .select({ count: sql<number>`count(*)` })
+            .from(places)
+            .where(and(...conditions))
+            .get())?.count || 0;
+    // Places with levels under them; a country's top of four levels counts three down.
+    const parents = locations.filter((location) => location.level < placeLevels(location.countryCode).length);
+    const depth = parents.some((location) => placeLevels(location.countryCode).length - location.level >= 3) ? 3 : 2;
+    const descendants = await countPlaceDescendants(db, parents.map((location) => location.id), depth);
+
+    const formattedLocations = locations.map((location) => ({
+        ...formatPlace(location),
+        displayName: `${location.name}`,
+        parentPath: pathOf.get(location.id) ?? [],
+        ...(location.level < placeLevels(location.countryCode).length
+            ? { descendants: descendants.get(location.id) ?? {} }
+            : {}),
+    }));
+
+    return ok(c, {
+        locations: formattedLocations,
+        pagination: {
+            total: totalCount,
+            page,
+            limit,
+            totalPages: Math.ceil(totalCount / limit)
+        }
+    });
 });
 
 // ── Countries ──
@@ -322,15 +326,14 @@ const countriesRoute = createRoute({
     method: "get",
     path: "/countries",
     operationId: "dashboard.delivery_locations.countries",
+    permission: PERMISSIONS.SETTINGS_DELIVERY_LOCATIONS_VIEW,
+    when: "Use when asked which countries have delivery places set up.",
     tags: ["Admin - Delivery Locations"],
     summary: "List the countries that have places",
     responses: {
-        200: {
-            description: "Countries with their live place counts",
-            content: { "application/json": { schema: successEnvelope(z.object({
-                countries: z.array(z.object({ countryCode: z.string(), places: z.number().int() })).max(250),
-            })) } },
-        },
+        200: jsonResponse("Countries with their live place counts", successEnvelope(z.object({
+            countries: z.array(z.object({ countryCode: z.string(), places: z.number().int() })).max(250),
+        }))),
         ...errorResponses,
     },
 });
@@ -345,13 +348,12 @@ const createLocationRoute = createRoute({
     method: "post",
     path: "/",
     operationId: "dashboard.delivery_locations.create",
+    permission: PERMISSIONS.SETTINGS_DELIVERY_LOCATIONS_EDIT,
+    when: "Use when adding one delivery place (city, zone or area).",
     tags: ["Admin - Delivery Locations"],
     summary: "Create a place (delivery location)",
-    request: { body: { required: true, content: { "application/json": { schema: locationSchema } } } },
-    responses: {
-        201: { description: "Location created", content: { "application/json": { schema: successEnvelope(z.object({ location: deliveryLocationSchema })) } } },
-        ...errorResponses,
-    }
+    request: { body: jsonBody(locationSchema) },
+    responses: { 201: jsonResponse("Location created", successEnvelope(z.object({ location: deliveryLocationSchema }))), ...errorResponses }
 });
 
 app.openapi(createLocationRoute, (async (c) => {
@@ -396,34 +398,35 @@ const importRoute = createRoute({
     method: "post",
     path: "/import",
     operationId: "dashboard.delivery_locations.import",
+    // The place import only adds and updates: an app loading its dataset needs nothing that deletes.
+    permission: { anyOf: [PERMISSIONS.SETTINGS_DELIVERY_LOCATIONS_EDIT, PERMISSIONS.SETTINGS_DELIVERY_LOCATIONS_IMPORT] },
+    agent: { batch: "forbidden" },
+    when: "Use when importing a delivery place dataset (Bangladesh cities, thanas, areas) chunk by chunk.",
     tags: ["Admin - Delivery Locations"],
     summary: "Import one chunk of a place dataset",
     description: "Idempotent: places match by key, then legacyId, then courier id, then name under the same parent. Send parents before children, at most 500 places per call; finish on the last call makes the dataset's own places it did not list inactive. Never deletes a place and never changes the status of a merchant's own place.",
     request: {
-        body: { required: true, content: { "application/json": { schema: z.object({
+        body: jsonBody(z.object({
             country: countryCodeSchema,
             source: z.string().min(1).max(64).openapi({ description: "The dataset id (bd): the source of the places this import creates" }),
             version: z.string().min(1).max(128).openapi({ description: "The dataset version (its manifest sha256)" }),
             places: z.array(importEntrySchema).max(PLACE_IMPORT_MAX_ENTRIES),
             finish: z.boolean().optional(),
-        }) } } },
+        })),
     },
     responses: {
-        200: {
-            description: "What the chunk changed",
-            content: { "application/json": { schema: successEnvelope(z.object({
-                created: z.number().int(),
-                updated: z.number().int(),
-                unchanged: z.number().int(),
-                skipped: z.number().int(),
-                deactivated: z.number().int(),
-                conflicts: z.array(z.object({
-                    key: z.string(),
-                    reason: z.enum(["parent_missing", "parent_mismatch", "level_changed", "name_taken"]),
-                })).max(50),
-                conflictCount: z.number().int(),
-            })) } },
-        },
+        200: jsonResponse("What the chunk changed", successEnvelope(z.object({
+            created: z.number().int(),
+            updated: z.number().int(),
+            unchanged: z.number().int(),
+            skipped: z.number().int(),
+            deactivated: z.number().int(),
+            conflicts: z.array(z.object({
+                key: z.string(),
+                reason: z.enum(["parent_missing", "parent_mismatch", "level_changed", "name_taken"]),
+            })).max(50),
+            conflictCount: z.number().int(),
+        }))),
         ...errorResponses,
     },
 });
@@ -446,18 +449,18 @@ const deleteAllRoute = createRoute({
     method: "delete",
     path: "/all",
     operationId: "dashboard.delivery_locations.delete_all",
+    permission: PERMISSIONS.SETTINGS_DELIVERY_LOCATIONS_EDIT,
+    agent: { risk: "destructive", batch: "forbidden" },
+    when: "Use when a country's whole delivery place list must be deleted (before a fresh import).",
     tags: ["Admin - Delivery Locations"],
     summary: "Delete all of a country's places permanently",
     request: {
-        body: { required: true, content: { "application/json": { schema: z.object({
+        body: jsonBody(z.object({
             confirmDeleteAll: z.literal(true),
             countryCode: countryCodeSchema,
-        }) } } }
+        }))
     },
-    responses: {
-        200: { description: "All locations deleted", content: { "application/json": { schema: messageResponse } } },
-        ...errorResponses,
-    }
+    responses: { 200: jsonResponse("All locations deleted", messageResponse), ...errorResponses }
 });
 
 app.openapi(deleteAllRoute, async (c) => {
@@ -478,30 +481,25 @@ const bulkDeleteRoute = createRoute({
     method: "delete",
     path: "/",
     operationId: "dashboard.delivery_locations.bulk_delete",
+    permission: PERMISSIONS.SETTINGS_DELIVERY_LOCATIONS_EDIT,
+    agent: { risk: "destructive", batch: "forbidden" },
+    when: "Use when deleting several delivery places (cities, zones, areas) with everything under them.",
     tags: ["Admin - Delivery Locations"],
     summary: "Bulk soft-delete places with everything under them",
     request: {
-        body: { required: true, content: { "application/json": { schema: z.object({
+        body: jsonBody(z.object({
             ids: z.array(z.string().trim().min(1).max(128)).min(1).max(90),
-        }) } } }
+        }))
     },
-    responses: {
-        200: { description: "Locations deleted", content: { "application/json": { schema: messageResponse } } },
-        ...errorResponses,
-    }
+    responses: { 200: jsonResponse("Locations deleted", messageResponse), ...errorResponses }
 });
 
 app.openapi(bulkDeleteRoute, async (c) => {
-    try {
-        const db = c.get("db");
-        const { ids } = c.req.valid("json");
-        await deletePlaces(db, ids);
+    const db = c.get("db");
+    const { ids } = c.req.valid("json");
+    await deletePlaces(db, ids);
 
-        return ok(c, { message: `${ids.length} locations deleted successfully.` });
-    } catch (error: unknown) {
-        console.error("Error bulk deleting delivery locations:", error);
-        throw error;
-    }
+    return ok(c, { message: `${ids.length} locations deleted successfully.` });
 });
 
 // ── Get Location By ID ──
@@ -510,15 +508,12 @@ const getByIdRoute = createRoute({
     method: "get",
     path: "/{id}",
     operationId: "dashboard.delivery_locations.get",
+    permission: PERMISSIONS.SETTINGS_DELIVERY_LOCATIONS_VIEW,
+    when: "Use when reading one delivery place.",
     tags: ["Admin - Delivery Locations"],
     summary: "Get a place by ID",
-    request: {
-        params: z.object({ id: z.string() }),
-    },
-    responses: {
-        200: { description: "Location details", content: { "application/json": { schema: successEnvelope(deliveryLocationSchema) } } },
-        ...errorResponses,
-    }
+    request: { params: z.object({ id: z.string() }) },
+    responses: { 200: jsonResponse("Location details", successEnvelope(deliveryLocationSchema)), ...errorResponses }
 });
 
 app.openapi(getByIdRoute, async (c) => {
@@ -535,16 +530,12 @@ const updateLocationRoute = createRoute({
     method: "put",
     path: "/{id}",
     operationId: "dashboard.delivery_locations.update",
+    permission: PERMISSIONS.SETTINGS_DELIVERY_LOCATIONS_EDIT,
+    when: "Use when renaming or editing one delivery place.",
     tags: ["Admin - Delivery Locations"],
     summary: "Update a place",
-    request: {
-        params: z.object({ id: z.string() }),
-        body: { required: true, content: { "application/json": { schema: updateLocationSchema } } }
-    },
-    responses: {
-        200: { description: "Location updated", content: { "application/json": { schema: successEnvelope(deliveryLocationSchema) } } },
-        ...errorResponses,
-    }
+    request: { params: z.object({ id: z.string() }), body: jsonBody(updateLocationSchema) },
+    responses: { 200: jsonResponse("Location updated", successEnvelope(deliveryLocationSchema)), ...errorResponses }
 });
 
 app.openapi(updateLocationRoute, async (c) => {
@@ -589,7 +580,6 @@ app.openapi(updateLocationRoute, async (c) => {
 
         return ok(c, formatPlace(updatedLocation));
     } catch (error: unknown) {
-        if (error instanceof Error && error.name === "NotFoundError") throw error;
         rethrowDeliveryLocationIdentityConflict(error);
     }
 });
@@ -600,15 +590,13 @@ const deleteLocationRoute = createRoute({
     method: "delete",
     path: "/{id}",
     operationId: "dashboard.delivery_locations.trash",
+    permission: PERMISSIONS.SETTINGS_DELIVERY_LOCATIONS_EDIT,
+    agent: { risk: "destructive" },
+    when: "Use when deleting one delivery place with everything under it.",
     tags: ["Admin - Delivery Locations"],
     summary: "Soft-delete a place with everything under it",
-    request: {
-        params: z.object({ id: z.string() }),
-    },
-    responses: {
-        200: { description: "Location deleted", content: { "application/json": { schema: successEnvelope(z.object({})) } } },
-        ...errorResponses,
-    }
+    request: { params: z.object({ id: z.string() }) },
+    responses: { 200: jsonResponse("Location deleted", successEnvelope(z.object({}))), ...errorResponses }
 });
 
 app.openapi(deleteLocationRoute, async (c) => {

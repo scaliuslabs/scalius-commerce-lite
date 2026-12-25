@@ -1,0 +1,33 @@
+// Every /api/v1 route is one `createRoute` call that says everything about its
+// operation: path, schemas and responses, and beside them the staff
+// permission it needs, how an agent may call it and when. The
+// contract generator (`pnpm generate:sdk`) reads these fields into the OpenAPI
+// document's `x-scalius-*` metadata, the agent manifest and the permission
+// table the admin boundary asks (packages/core/src/auth/rbac/route-permissions).
+import { createRoute as createOpenApiRoute, type RouteConfig } from "@hono/zod-openapi";
+import type { RoutePermission } from "@scalius/core/auth/rbac/route-permissions/shared";
+import type { PermissionName } from "@scalius/core/auth/rbac/types";
+import type { OperationRegistryEntry } from "./operation-registry/entry";
+
+/** What a route says about its operation beside its OpenAPI config. */
+export interface OperationPolicy {
+  /** The staff permission (required on every dashboard route); an app's scope and an agent's grant reach it through the same rule. */
+  permission?: PermissionName | RoutePermission;
+  /** How an agent may call it: only the reviewed deviations from the defaults (operation-registry/entry.ts). */
+  agent?: OperationRegistryEntry;
+  /** The "Use when ..." routing line an agent chooses by: at most 240 characters, the merchant's words. */
+  when?: string;
+}
+
+export function createRoute<P extends string, R extends Omit<RouteConfig, "path"> & { path: P } & OperationPolicy>(
+  config: R,
+): R & { getRoutingPath(): string } {
+  return createOpenApiRoute(config);
+}
+
+/** Takes the policy fields off a generated OpenAPI operation, which spreads every field of its route's config. */
+export function takeOperationPolicy(operation: Record<string, unknown>): OperationPolicy {
+  const { permission, agent, when } = operation as OperationPolicy;
+  for (const field of ["permission", "agent", "when"]) delete operation[field];
+  return { permission, agent, when };
+}

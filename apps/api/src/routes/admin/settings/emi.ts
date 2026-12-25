@@ -1,6 +1,7 @@
 // EMI plans: the store's "EMI on card payment, from X/month" line on
 // eligible products. Informational only; checkout offers no EMI.
-import { createRoute, z } from "@hono/zod-openapi";
+import { z } from "@hono/zod-openapi";
+import { createRoute } from "../../../openapi/route";
 import { adminRouter } from "../admin-router";
 import { getEmiSettings, saveEmiSettings } from "@scalius/core/modules/settings";
 import { readStoreCurrency } from "@scalius/core/modules/markets";
@@ -8,8 +9,9 @@ import { EMI_MAX_FEE_BPS, EMI_MAX_MONTHS, EMI_MAX_PLANS, EMI_MIN_MONTHS } from "
 
 import { ok } from "../../../utils/api-response";
 
-import { conflictResponse, errorResponses, successEnvelope } from "../../../schemas/responses";
+import { conflictResponse, errorResponses, jsonBody, jsonResponse, successEnvelope } from "../../../schemas/responses";
 import { majorMoney } from "@scalius/shared/money-field";
+import { PERMISSIONS } from "@scalius/core/auth/rbac/permissions";
 
 const app = adminRouter();
 
@@ -33,13 +35,13 @@ const getEmiRoute = createRoute({
   method: "get",
   path: "/emi",
   operationId: "dashboard.settings_emi.get",
+  permission: PERMISSIONS.SETTINGS_GENERAL_VIEW,
+  agent: { limits: { request: 16_384, response: 16_384 } },
+  when: "Use when reading the store's card EMI plans.",
   tags: ["Admin - Settings"],
   summary: "Get the store's EMI plans",
   description: "The plans behind \"EMI on card payment, from X/month\" on EMI-eligible products. Informational only: checkout does not offer EMI.",
-  responses: {
-    200: { description: "EMI plans", content: { "application/json": { schema: successEnvelope(emiSettingsDocumentSchema) } } },
-    ...errorResponses,
-  },
+  responses: { 200: jsonResponse("EMI plans", successEnvelope(emiSettingsDocumentSchema)), ...errorResponses },
 });
 
 app.openapi(getEmiRoute, async (c) => ok(c, await getEmiSettings(c.get("db"))));
@@ -48,24 +50,14 @@ const saveEmiRoute = createRoute({
   method: "put",
   path: "/emi",
   operationId: "dashboard.settings_emi.update",
+  permission: PERMISSIONS.SETTINGS_GENERAL_EDIT,
+  agent: { impact: "money", revision: "required", limits: { request: 16_384, response: 16_384 } },
+  when: "Use when changing the card EMI plans shown on products.",
   tags: ["Admin - Settings"],
   summary: "Save the store's EMI plans",
   description: "Replaces the plans. Each plan's monthly amount is the price plus its fee, split over its months and rounded up to whole taka.",
-  request: {
-    body: {
-      required: true,
-      content: {
-        "application/json": {
-          schema: emiSettingsSchema.extend({ expectedRevision: z.number().int().nonnegative() }).strict(),
-        },
-      },
-    },
-  },
-  responses: {
-    200: { description: "EMI plans saved", content: { "application/json": { schema: successEnvelope(emiSettingsDocumentSchema) } } },
-    ...errorResponses,
-    409: conflictResponse,
-  },
+  request: { body: jsonBody(emiSettingsSchema.extend({ expectedRevision: z.number().int().nonnegative() }).strict()) },
+  responses: { 200: jsonResponse("EMI plans saved", successEnvelope(emiSettingsDocumentSchema)), ...errorResponses, 409: conflictResponse },
 });
 
 app.openapi(saveEmiRoute, async (c) => {
