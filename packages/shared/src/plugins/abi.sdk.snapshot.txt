@@ -677,6 +677,7 @@ export declare function moveRecordStatus<S extends string>(records: Pick<PluginO
 }): Promise<RecordStatusMove<S>>;
 
 // packages/plugin-sdk/src/manifest-types.d.ts
+import type { GONE_EVENTS, GoneEvent } from "@scalius/shared/gone";
 import type { PluginManifestInput, PluginSettingValue } from "@scalius/shared/plugins";
 import type { StorefrontImage, StorefrontProductCard, StorefrontResolvedSettings } from "@scalius/shared/plugins/storefront-protocol";
 import type { PluginContext, PluginMoney, PluginObjectCollection, PluginObjects } from "./context";
@@ -803,10 +804,16 @@ export interface UnknownManifestKey<Allowed> {
 }
 type KeysOf<Shape> = Shape extends unknown ? keyof Shape : never;
 type ValueAt<Shape, Key> = Shape extends unknown ? (Key extends keyof Shape ? NonNullable<Shape[Key]> : never) : never;
+export interface EventIsGone<ListenTo> {
+    readonly listenTo: ListenTo;
+}
+type LiveEvents<T> = T extends readonly unknown[] ? {
+    [Index in keyof T]: T[Index] extends GoneEvent ? EventIsGone<(typeof GONE_EVENTS)[T[Index]]> : T[Index];
+} : T;
 type OnlyKnownKeys<T, Shape> = unknown extends Shape ? T : T extends readonly unknown[] ? {
     [Index in keyof T]: OnlyKnownKeys<T[Index], Values<Shape>>;
 } : T extends object ? {
-    [Key in keyof T]: Key extends KeysOf<Shape> ? OnlyKnownKeys<T[Key], ValueAt<Shape, Key>> : UnknownManifestKey<KeysOf<Shape>>;
+    [Key in keyof T]: Key extends "events" ? LiveEvents<T[Key]> : Key extends KeysOf<Shape> ? OnlyKnownKeys<T[Key], ValueAt<Shape, Key>> : UnknownManifestKey<KeysOf<Shape>>;
 } : T;
 export declare function defineManifest<const M extends Manifest>(manifest: M & OnlyKnownKeys<M, Manifest>): DefinedManifest<M>;
 export {};
@@ -5549,17 +5556,6 @@ export declare const EVENT_FACT_SCHEMAS: {
     readonly "order.expired": z.ZodObject<{
         orderId: z.ZodString;
     }, z.core.$strip>;
-    readonly "order.fulfilled": z.ZodObject<{
-        orderId: z.ZodString;
-        fulfillmentId: z.ZodString;
-        kind: z.ZodString;
-        locationId: z.ZodNullable<z.ZodString>;
-        lines: z.ZodArray<z.ZodObject<{
-            orderItemId: z.ZodString;
-            variantId: z.ZodNullable<z.ZodString>;
-            quantity: z.ZodNumber;
-        }, z.core.$strip>>;
-    }, z.core.$strip>;
     readonly "order.refunded": z.ZodObject<{
         orderId: z.ZodString;
         paymentId: z.ZodString;
@@ -5817,7 +5813,6 @@ export declare const EVENT_TOPICS: readonly [
     "order.paid",
     "order.cancelled",
     "order.expired",
-    "order.fulfilled",
     "order.refunded",
     "return.updated",
     "product.created",
@@ -5859,8 +5854,8 @@ export declare const EVENT_TOPICS: readonly [
 ];
 export type EventFacts<T extends EventTopic = EventTopic> = z.infer<(typeof EVENT_FACT_SCHEMAS)[T]>;
 export type EventResourceType = "object" | "checkout" | "order" | "warranty" | "product" | "variant" | "customer" | "return" | "payment" | "payout" | "refund" | "review" | "purchase_order" | "inventory_transfer" | "fulfillment" | "shipment" | "discount" | "gift_card" | "gift_card_transaction" | "conversation";
-export type EventTopic = "order.created" | "order.updated" | "order.paid" | "order.cancelled" | "order.expired" | "order.fulfilled" | "order.refunded" | "return.updated" | "product.created" | "product.updated" | "product.deleted" | "product.publication_changed" | "variant.inventory_changed" | "purchase_order.updated" | "inventory_transfer.updated" | "customer.created" | "customer.updated" | "customer.consent_changed" | "fulfillment.created" | "fulfillment.voided" | "refund.created" | "refund.updated" | "shipment.updated" | "payment.updated" | "checkout.abandoned" | "discount.created" | "discount.updated" | "discount.deleted" | "discount.redeemed" | "review.created" | "review.updated" | "gift_card.created" | "gift_card.updated" | "gift_card_transaction.created" | "object.created" | "object.updated" | "object.deleted" | "customer.erased" | "conversation.message_received" | "payout.created" | "payout.updated" | "payout.reversal_updated" | "warranty.issued" | "warranty.voided";
-export type EventTopicFilter = "order.created" | "order.updated" | "order.paid" | "order.cancelled" | "order.expired" | "order.fulfilled" | "order.refunded" | "return.updated" | "product.created" | "product.updated" | "product.deleted" | "product.publication_changed" | "variant.inventory_changed" | "purchase_order.updated" | "inventory_transfer.updated" | "customer.created" | "customer.updated" | "customer.consent_changed" | "fulfillment.created" | "fulfillment.voided" | "refund.created" | "refund.updated" | "shipment.updated" | "payment.updated" | "checkout.abandoned" | "discount.created" | "discount.updated" | "discount.deleted" | "discount.redeemed" | "review.created" | "review.updated" | "gift_card.created" | "gift_card.updated" | "gift_card_transaction.created" | "object.created" | "object.updated" | "object.deleted" | "customer.erased" | "conversation.message_received" | "payout.created" | "payout.updated" | "payout.reversal_updated" | "warranty.issued" | "warranty.voided" | "object.*" | "checkout.*" | "order.*" | "warranty.*" | "product.*" | "variant.*" | "customer.*" | "return.*" | "payment.*" | "payout.*" | "refund.*" | "review.*" | "purchase_order.*" | "inventory_transfer.*" | "fulfillment.*" | "shipment.*" | "discount.*" | "gift_card.*" | "gift_card_transaction.*" | "conversation.*" | "*";
+export type EventTopic = "order.created" | "order.updated" | "order.paid" | "order.cancelled" | "order.expired" | "order.refunded" | "return.updated" | "product.created" | "product.updated" | "product.deleted" | "product.publication_changed" | "variant.inventory_changed" | "purchase_order.updated" | "inventory_transfer.updated" | "customer.created" | "customer.updated" | "customer.consent_changed" | "fulfillment.created" | "fulfillment.voided" | "refund.created" | "refund.updated" | "shipment.updated" | "payment.updated" | "checkout.abandoned" | "discount.created" | "discount.updated" | "discount.deleted" | "discount.redeemed" | "review.created" | "review.updated" | "gift_card.created" | "gift_card.updated" | "gift_card_transaction.created" | "object.created" | "object.updated" | "object.deleted" | "customer.erased" | "conversation.message_received" | "payout.created" | "payout.updated" | "payout.reversal_updated" | "warranty.issued" | "warranty.voided";
+export type EventTopicFilter = "order.created" | "order.updated" | "order.paid" | "order.cancelled" | "order.expired" | "order.refunded" | "return.updated" | "product.created" | "product.updated" | "product.deleted" | "product.publication_changed" | "variant.inventory_changed" | "purchase_order.updated" | "inventory_transfer.updated" | "customer.created" | "customer.updated" | "customer.consent_changed" | "fulfillment.created" | "fulfillment.voided" | "refund.created" | "refund.updated" | "shipment.updated" | "payment.updated" | "checkout.abandoned" | "discount.created" | "discount.updated" | "discount.deleted" | "discount.redeemed" | "review.created" | "review.updated" | "gift_card.created" | "gift_card.updated" | "gift_card_transaction.created" | "object.created" | "object.updated" | "object.deleted" | "customer.erased" | "conversation.message_received" | "payout.created" | "payout.updated" | "payout.reversal_updated" | "warranty.issued" | "warranty.voided" | "object.*" | "checkout.*" | "order.*" | "warranty.*" | "product.*" | "variant.*" | "customer.*" | "return.*" | "payment.*" | "payout.*" | "refund.*" | "review.*" | "purchase_order.*" | "inventory_transfer.*" | "fulfillment.*" | "shipment.*" | "discount.*" | "gift_card.*" | "gift_card_transaction.*" | "conversation.*" | "*";
 export declare function signWebhookPayload(secret: string, timestamp: number, body: string): Promise<string>;
 export declare function verifyWebhookSignature(options: {
     secret: string;

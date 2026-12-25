@@ -4835,5 +4835,47 @@
   "change": "sdk.packages/shared/src/plugins/ui.d.ts#FunctionDeclaration:parsePluginUiActionResult: an existing signature changed or gained a required member.",
   "reason": "Pre-release (an app's answer that cannot be read is said, Dec 25, 2026): the check answers `{ ok: true, result }` or `{ ok: false, issues }`, as `parsePluginUiDocument` does, instead of an empty result for anything it could not read. A test that compares its answer reads `.result`. The answer of a button or form is `ui.result(...)` or an empty body: any other JSON, such as `{ ok: true }`, now tells staff that it could not be read.",
   "type": "break"
+ },
+ {
+  "snapshot": "./abi.protocol.snapshot.json",
+  "from": "6b664d5bac9b8e1c",
+  "change": "events.order.fulfilled: the topic was removed.",
+  "reason": "Pre-release (one event per hand-over, Dec 25, 2026): `order.fulfilled` said on the same insert what `fulfillment.created` says, with the same facts, and its name promised a whole order. Listen to `fulfillment.created` instead: its resource is the fulfilment, `facts.orderId` names the order; for a whole order read its `fulfillmentStatus`. An app built before keeps running and never hears the old one; a new build or webhook naming it is refused with these words; a webhook that lists only it goes silent, and one on `order.*` must add `fulfillment.created`.",
+  "type": "break"
+ },
+ {
+  "snapshot": "./abi.protocol.snapshot.json",
+  "from": "6b664d5bac9b8e1c",
+  "change": "events.facts.order.fulfilled: the facts schema was removed.",
+  "reason": "Pre-release (one event per hand-over, Dec 25, 2026): `order.fulfilled` said on the same insert what `fulfillment.created` says, with the same facts, and its name promised a whole order. Listen to `fulfillment.created` instead: its resource is the fulfilment, `facts.orderId` names the order; for a whole order read its `fulfillmentStatus`. An app built before keeps running and never hears the old one; a new build or webhook naming it is refused with these words; a webhook that lists only it goes silent, and one on `order.*` must add `fulfillment.created`.",
+  "type": "break"
+ },
+ {
+  "snapshot": "./abi.sdk.snapshot.txt",
+  "from": "c68b95648c5713c8",
+  "change": "sdk.packages/shared/src/events.d.ts#variable:EVENT_FACT_SCHEMAS: an existing signature changed or gained a required member.",
+  "reason": "Pre-release (one event per hand-over, Dec 25, 2026): the types no longer name `order.fulfilled`. Use `fulfillment.created`, which has the same facts.",
+  "type": "break"
+ },
+ {
+  "snapshot": "./abi.sdk.snapshot.txt",
+  "from": "c68b95648c5713c8",
+  "change": "sdk.packages/shared/src/events.d.ts#variable:EVENT_TOPICS: an existing signature changed or gained a required member.",
+  "reason": "Pre-release (one event per hand-over, Dec 25, 2026): the types no longer name `order.fulfilled`. Use `fulfillment.created`, which has the same facts.",
+  "type": "break"
+ },
+ {
+  "snapshot": "./abi.sdk.snapshot.txt",
+  "from": "c68b95648c5713c8",
+  "change": "sdk.packages/shared/src/events.d.ts#TypeAliasDeclaration:EventTopic: an existing signature changed or gained a required member.",
+  "reason": "Pre-release (one event per hand-over, Dec 25, 2026): the types no longer name `order.fulfilled`. Use `fulfillment.created`, which has the same facts.",
+  "type": "break"
+ },
+ {
+  "snapshot": "./abi.sdk.snapshot.txt",
+  "from": "c68b95648c5713c8",
+  "change": "sdk.packages/shared/src/events.d.ts#TypeAliasDeclaration:EventTopicFilter: an existing signature changed or gained a required member.",
+  "reason": "Pre-release (one event per hand-over, Dec 25, 2026): the types no longer name `order.fulfilled`. Use `fulfillment.created`, which has the same facts.",
+  "type": "break"
  }
 ]

@@ -2,7 +2,7 @@ import { OBJECT_HANDLE_PATTERN, prepareObjectData, objectDataWire } from "@scali
 import { customFieldsReadFields, functionClock, functionReadHop, functionReadKey, isCustomFieldsRead, isListRead, isPerLineRead, resolveListRead, type FunctionReadDeclaration, type FunctionReadRecord, type FunctionReads } from "@scalius/shared/plugins/function-reads";
 import { recordId, recordKeyId } from "@scalius/shared/plugins/record-keys";
 import { kvStorageRules, OBJECT_BATCH_MAX_OPS, objectStorageRules, PLUGIN_KV_LIST_LIMIT } from "@scalius/shared/plugins/app-storage";
-import { pluginManifestPolicyIssues } from "@scalius/shared/plugins/manifest-policy";
+import { pluginManifestGoneIssues, pluginManifestPolicyIssues } from "@scalius/shared/plugins/manifest-policy";
 import { PLUGIN_MARKETING_KEY_SECONDS, PLUGIN_MESSAGE_KEY_SECONDS } from "@scalius/shared/plugins/messaging";
 import { customFieldWireValue, isCustomFieldMoney, parseCustomFieldValidations, parseCustomFieldValue, type CustomFieldType } from "@scalius/shared/custom-fields";
 // `@scalius/plugin-sdk/testing`: run a plugin's handlers in a unit test with
@@ -278,7 +278,7 @@ export function createPluginTestHarness(module: unknown, options: PluginTestHarn
   const parsed = parsePluginManifest(definition?.manifest);
   if (!parsed.ok) throw new Error(`Invalid manifest: ${parsed.issues.map((issue) => `${issue.path} ${issue.message}`).join("; ")}`);
   // What an install would refuse beyond the structure (manifest-policy.ts): object patterns, buyer words.
-  const policyIssues = pluginManifestPolicyIssues(parsed.manifest);
+  const policyIssues = [...pluginManifestPolicyIssues(parsed.manifest), ...pluginManifestGoneIssues(parsed.manifest)];
   if (policyIssues.length > 0) throw new Error(`Invalid manifest: ${policyIssues.map((issue) => `${issue.path} ${issue.message}`).join("; ")}`);
   const declared: PluginManifest = parsed.manifest;
   const features = options.features ?? declared.features.map((feature) => feature.id);

@@ -43,6 +43,7 @@ import {
   formatDuration,
   formatWhen,
   hostOf,
+  goneTopicText,
   isDeliveryInFlight,
   subscriptionStatus,
   topicLabel,
@@ -137,6 +138,7 @@ function SubscriptionRow({
         </div>
         {subscription.description ? <p className="break-words text-body">{subscription.description}</p> : null}
         <TopicChips topics={subscription.topics} />
+        {subscription.goneTopics.map((event) => <p key={event} className="text-body text-warning">{goneTopicText(event)}</p>)}
         <p className="text-body text-muted-foreground">
           {lastSuccess ? t("lastSuccess", { date: lastSuccess }) : t("neverDelivered")}
           {streak > 0 ? (

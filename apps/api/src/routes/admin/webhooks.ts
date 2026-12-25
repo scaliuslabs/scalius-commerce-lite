@@ -23,6 +23,7 @@ import {
 } from "@scalius/core/modules/events";
 import { WEBHOOK_DELIVERY_STATUSES } from "@scalius/database/schema";
 import { EVENTS_API_VERSION, EVENT_TOPIC_FILTERS, WEBHOOK_TOPICS_MAX } from "@scalius/shared/events";
+import { goneEventSentence, isGoneEvent } from "@scalius/shared/gone";
 import { OUTBOUND_URL_MAX_LENGTH } from "@scalius/shared/outbound-url";
 import { PROTECTED_CUSTOMER_DATA } from "@scalius/shared/plugins/protected-data";
 import { created, ok } from "../../utils/api-response";
@@ -41,7 +42,9 @@ const app = adminRouter();
 const isoOrNull = (seconds: number | null) => (seconds === null ? null : new Date(seconds * 1000).toISOString());
 const iso = (seconds: number) => new Date(seconds * 1000).toISOString();
 
-const topicFilterSchema = z.enum(EVENT_TOPIC_FILTERS as unknown as [string, ...string[]]).openapi({
+const topicFilterSchema = z.enum(EVENT_TOPIC_FILTERS as unknown as [string, ...string[]], {
+  error: (issue) => (isGoneEvent(issue.input) ? goneEventSentence(issue.input) : undefined),
+}).openapi({
   description: "An exact topic, `<resource>.*` for all of a resource's topics, or `*` for every topic.",
 });
 
@@ -53,6 +56,7 @@ const webhookSubscriptionSchema = z.object({
   id: z.string(),
   url: z.string(),
   topics: z.array(z.string()),
+  goneTopics: z.array(z.string()).openapi({ description: "Topics it lists that the platform no longer sends. Saving other topics removes them." }),
   apiVersion: z.string(),
   customerData: customerDataSchema,
   description: z.string().nullable(),

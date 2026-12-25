@@ -66,6 +66,7 @@ export async function loadEventCatalogue() {
         "export const topics = [...EVENT_TOPICS];",
         "export const resources = EVENT_TOPIC_RESOURCE;",
         "export const when = EVENT_WHEN;",
+        'export { GONE_EVENTS as gone } from "@scalius/shared/gone";',
         'export const facts = Object.fromEntries(Object.entries(EVENT_FACT_SCHEMAS).map(([topic, schema]) => [topic, z.toJSONSchema(schema, { io: "output" })]));',
       ].join("\n"),
       resolveDir: join(root, "packages/plugin-sdk"),

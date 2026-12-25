@@ -3,7 +3,7 @@
 // from this checkout (scripts/plugin-host.mjs); the SDK's `scalius-plugin`
 // carries it built in (scripts/plugin-host.sdk.mjs).
 export * from "@scalius/shared/plugins";
-export { pluginManifestPolicyIssues } from "@scalius/shared/plugins/manifest-policy";
+export { pluginManifestGoneIssues, pluginManifestPolicyIssues } from "@scalius/shared/plugins/manifest-policy";
 export { checkPluginAsset, checkStorefrontPublicFile, pluginAssetFiles } from "@scalius/shared/plugins/assets";
 export { screenScriptFile, screenStyleFile } from "@scalius/shared/plugins/screens";
 export { storefrontTemplateCardFieldNotes } from "@scalius/shared/plugins/storefront-template-fields";
