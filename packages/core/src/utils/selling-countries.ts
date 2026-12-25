@@ -13,8 +13,8 @@ import { deps } from "../cache-deps";
  * page's settings read makes. A market change advances the `markets` checkout
  * fence, so a quote and its commit read the same list; a public read that
  * carries it declares `mk:selling`, which only a country or status change
- * advances (a market's name or presence edit leaves it alone). One that uses
- * the currencies declares `mk:*` too.
+ * advances (a market's name or presence edit leaves it alone). The gift card
+ * field, which uses the currencies, declares `gc`.
  */
 export function sellingCountriesSql(): SQL<string | null> {
     deps.sellingCountries();

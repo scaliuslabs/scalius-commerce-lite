@@ -110,8 +110,8 @@ export interface CheckoutConfig {
  * index (`gift_cards_live_idx`, 0228), one currency at a time. The currencies
  * come from the markets the settings statement already read, so a store
  * without a live card reads no row here. The `gc` key follows a card's issue,
- * removal, status, expiry and balance reaching or leaving zero, `mk:*` a
- * market's currency. A card pays in any market's page (`giftCardUsability`);
+ * removal, status, expiry and balance reaching or leaving zero, and a currency
+ * a market starts or stops selling in. A card pays in any market's page (`giftCardUsability`);
  * its rate's freshness is left to the step that accepts the code.
  */
 function giftCardsLiveUntilSql(nowSeconds: number, currencyCodes: readonly string[]): SQL<number | null> {
@@ -231,10 +231,7 @@ export async function getCheckoutConfig(
             noGateway ? giftCardsLiveUntilSql(nowSeconds, [...new Set([currency.currencyCode, ...marketCurrencies])]) : undefined),
     ]);
     const liveUntil = noGateway ? liveUntilOf(liveRead) : null;
-    if (noGateway) {
-        deps.giftCardsLive();
-        deps.anyMarket();
-    }
+    if (noGateway) deps.giftCardsLive();
     const giftCardsLive = liveUntil !== null;
     // The last live card's expiry passes with no write: the answer is never served at or after it.
     if (liveUntil !== null && liveUntil > 0) deps.validUntil(liveUntil * 1000);
