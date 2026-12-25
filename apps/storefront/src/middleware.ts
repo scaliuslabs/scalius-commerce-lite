@@ -36,7 +36,8 @@ import { readStorefrontExtensions } from "@scalius/shared/plugins/storefront-com
 import { themeAppConnectHosts } from "@/lib/extensions/stylesheets";
 import { appendClearThemePreviewCookies, readThemePreviewCookie, THEME_PREVIEW_COOKIE_NAME } from "@/lib/theme-preview-cookie";
 import { catalogRedirectBeforeReads } from "@/lib/listing-url-redirect";
-import { gonePresenceResponse, presenceOfRenderRequest } from "@/lib/market-presence";
+import { gonePresenceResponse } from "@/lib/market-presence";
+import { presenceOfRenderRequest } from "@/lib/render-presence";
 import { buyerPageForbidsFraming } from "@/lib/middleware-helper/buyer-page-framing";
 import { themePreviewBuyerPageNotice } from "@/lib/middleware-helper/theme-preview-buyer-page";
 import { isBuyerOwnPagePath } from "@/lib/theme-preview-route";

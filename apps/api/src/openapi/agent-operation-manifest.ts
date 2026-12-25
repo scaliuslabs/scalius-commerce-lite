@@ -4,6 +4,7 @@ import {
   referencedComponentSchemas,
   type ComponentSchemas,
 } from "@scalius/shared/openapi-schema-refs";
+import { isRecord } from "@scalius/shared/record";
 import {
   objectOperationResponseLimit,
   operationSurface,
@@ -311,10 +312,6 @@ const AGENT_CONTINUATION_FIELD_PATTERN = /^[A-Za-z][A-Za-z0-9_]{0,63}$/;
 const MERCHANT_DESTRUCTIVE_ACTION_PATTERN =
   /(?:^|_)(?:trash|archive|delete)(?:_|$)/;
 const MERCHANT_RESTORE_ACTION_PATTERN = /(?:^|_)restore(?:_|$)/;
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return value !== null && typeof value === "object" && !Array.isArray(value);
-}
-
 function asEnum<T extends string>(
   value: unknown,
   allowed: ReadonlySet<T>,

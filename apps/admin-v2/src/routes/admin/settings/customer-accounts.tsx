@@ -7,7 +7,8 @@ import { SettingsPage } from "~/components/admin/settings/SettingsPage";
 import { settingsHead } from "~/components/admin/settings/settings-nav";
 import { useHasPermission } from "~/contexts/PermissionContext";
 import { ADMIN_PERMISSIONS } from "~/lib/admin-permissions";
-import { appProvidersQuery, conversationTopicsQuery, customerRulesQuery, marketingConsentQuery, signInPolicyQuery } from "~/lib/api-query-options/settings-screens";
+import { appProvidersQuery } from "~/lib/api-query-options/app-providers";
+import { conversationTopicsQuery, customerRulesQuery, marketingConsentQuery, signInPolicyQuery } from "~/lib/api-query-options/settings-screens";
 import { RouteErrorComponent } from "~/lib/route-error";
 
 export const Route = createFileRoute("/admin/settings/customer-accounts")({

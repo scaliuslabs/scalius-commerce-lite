@@ -24,7 +24,7 @@ import { storeLimits } from "@scalius/shared/capacity";
 import { created } from "../../utils/api-response";
 import { ForbiddenError, NotFoundError, ValidationError } from "../../utils/api-error";
 import { requireWithinRateLimit } from "../../utils/rate-limit";
-import { errorResponses, jsonResponse, serviceUnavailableResponse, successEnvelope } from "../../schemas/responses";
+import { jsonResponse, successEnvelope } from "../../schemas/responses";
 import { requireStaffId } from "./request-actor";
 import { PERMISSIONS } from "@scalius/core/auth/rbac/permissions";
 
@@ -72,11 +72,8 @@ const uploadRoute = createRoute({
       },
     },
   },
-  responses: {
-    201: jsonResponse("The stored upload", successEnvelope(z.object({ upload: appUploadSchema }))),
-    ...errorResponses,
-    503: serviceUnavailableResponse,
-  },
+  responses: { 201: jsonResponse("The stored upload", successEnvelope(z.object({ upload: appUploadSchema }))) },
+  errors: [503],
 });
 
 export function registerAppUploadRoutes(app: OpenAPIHono<{ Bindings: Env }>): void {

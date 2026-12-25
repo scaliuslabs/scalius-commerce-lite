@@ -47,8 +47,6 @@ import { appListQuerySchema, appListValuesSchema, planAppList } from "../../plug
 
 import { ok, created, noContent } from "../../utils/api-response";
 import {
-  conflictResponse,
-  errorResponses,
   jsonBody,
   jsonResponse,
   keysetPaginatedEnvelope,
@@ -104,7 +102,6 @@ const listRoute = createRoute({
     },
     responses: {
         200: jsonResponse("Cursor-paginated customer list with a capped total", keysetPaginatedEnvelope("customers", customerSummarySchema, { appValues: appListValuesSchema })),
-        ...errorResponses,
     }
 });
 
@@ -249,7 +246,7 @@ const createCustomerRoute = createRoute({
     tags: ["Admin - Customers"],
     summary: "Create a customer, with their first address",
     request: { body: jsonBody(createCustomerBody) },
-    responses: { 201: jsonResponse("The new customer", customerEnvelope), ...errorResponses }
+    responses: { 201: jsonResponse("The new customer", customerEnvelope) }
 });
 
 app.openapi(createCustomerRoute, async (c) => {
@@ -283,7 +280,6 @@ const bulkDeleteRoute = createRoute({
     },
     responses: {
         200: jsonResponse("Customers moved to trash or deleted; with `matching`, where the next slice starts", successEnvelope(z.object({ matching: matchingResultSchema.optional() }))),
-        ...errorResponses,
     }
 });
 
@@ -322,7 +318,6 @@ app.openapi(createRoute({
             blocked: z.array(z.string()),
             matching: matchingResultSchema.optional(),
         }))),
-        ...errorResponses,
     },
 }), async (c) => {
     const db = c.get("db");
@@ -348,10 +343,7 @@ const getByIdRoute = createRoute({
     tags: ["Admin - Customers"],
     summary: "Get a customer by ID",
     request: { params: z.object({ id: z.string() }) },
-    responses: {
-        200: jsonResponse("Customer details", successEnvelope(customerDetailSchema.extend({ relatedObjects: z.array(relatedObjectRecordSchema) }))),
-        ...errorResponses,
-    }
+    responses: { 200: jsonResponse("Customer details", successEnvelope(customerDetailSchema.extend({ relatedObjects: z.array(relatedObjectRecordSchema) }))) },
 });
 
 app.openapi(getByIdRoute, async (c) => {
@@ -383,10 +375,9 @@ const updateCustomerRoute = createRoute({
     request: { params: z.object({ id: z.string() }), body: jsonBody(updateCustomerSchema) },
     responses: {
         200: jsonResponse("The customer as updated", customerEnvelope),
-        ...errorResponses,
         // The customer's data was erased: the record keeps no personal data.
-        409: conflictResponse,
-    }
+    },
+    errors: [409],
 });
 
 app.openapi(updateCustomerRoute, async (c) => {
@@ -408,7 +399,8 @@ const deleteCustomerRoute = createRoute({
     tags: ["Admin - Customers"],
     summary: "Soft-delete a customer",
     request: { params: z.object({ id: z.string() }) },
-    responses: { 204: noContentResponse, 404: errorResponses[404] }
+    responses: { 204: noContentResponse },
+    onlyErrors: [404],
 });
 
 app.openapi(deleteCustomerRoute, async (c) => {
@@ -430,7 +422,8 @@ const permanentDeleteRoute = createRoute({
     tags: ["Admin - Customers"],
     summary: "Permanently delete a customer",
     request: { params: z.object({ id: z.string() }) },
-    responses: { 204: noContentResponse }
+    responses: { 204: noContentResponse },
+    onlyErrors: [],
 });
 
 app.openapi(permanentDeleteRoute, async (c) => {
@@ -453,10 +446,9 @@ const restoreCustomerRoute = createRoute({
     request: { params: z.object({ id: z.string() }) },
     responses: {
         204: noContentResponse,
-        ...errorResponses,
         // The customer's data was erased (an erased record is never restored).
-        409: conflictResponse,
-    }
+    },
+    errors: [409],
 });
 
 app.openapi(restoreCustomerRoute, async (c) => {
@@ -493,7 +485,7 @@ const eraseCustomerRoute = createRoute({
     summary: "Erase a customer's personal data",
     description: "The right to erasure for a customer who ordered. Scrubs the customer's contact and every guest record merged into it; deletes their addresses, sign-in identities, sessions, saved payment methods, marketing consents, push subscriptions and app roles; scrubs the contact, recipient, street lines, phones and notes on their orders (money, lines and region stay for the books); gives their reviews the fallback name; and erases their words and images in conversations. The record is retired and cannot be restored. Emits `customer.erased` so apps erase their copies. Refused while an order is still in progress, and then nothing changes anywhere. Deleting the images from storage and detaching the saved methods at their provider run after the erasure commits, in the background, retried until done (`pending`); erasing again resumes them. Only a Super Admin may erase (an agent only for a Super Admin owner); it cannot be undone.",
     request: { params: z.object({ id: z.string().min(1).max(128) }) },
-    responses: { 200: jsonResponse("Erased", successEnvelope(eraseResultSchema)), ...errorResponses },
+    responses: { 200: jsonResponse("Erased", successEnvelope(eraseResultSchema)) },
 });
 
 app.openapi(eraseCustomerRoute, async (c) => {
@@ -534,9 +526,8 @@ const resetSignInRoute = createRoute({
             expiresAt: z.number().int().openapi({ description: "Unix seconds: after it the recovery contact reaches nothing." }),
             recoveryDays: z.number().int(),
         }))),
-        ...errorResponses,
-        409: conflictResponse,
     },
+    errors: [409],
 });
 
 app.openapi(resetSignInRoute, async (c) => {
@@ -574,7 +565,7 @@ const listAddressesRoute = createRoute({
     summary: "List a customer's addresses",
     description: "The address book, the default first. Each address has the canonical fields its country's rules allow (GET /api/v1/address-rules/{countryCode}) and, in Bangladesh, the City/Thana/Area location ids and names.",
     request: { params: z.object({ id: z.string() }) },
-    responses: { 200: jsonResponse("Addresses", successEnvelope(addressListPayload)), ...errorResponses },
+    responses: { 200: jsonResponse("Addresses", successEnvelope(addressListPayload)) },
 });
 
 app.openapi(listAddressesRoute, async (c) => {
@@ -596,10 +587,9 @@ const createAddressRoute = createRoute({
     request: { params: z.object({ id: z.string() }), body: jsonBody(customerAddressInputSchema) },
     responses: {
         201: jsonResponse("Address added", successEnvelope(customerAddressSchema)),
-        ...errorResponses,
         // The address book is full, or the customer's data was erased.
-        409: conflictResponse,
     },
+    errors: [409],
 });
 
 app.openapi(createAddressRoute, async (c) => {
@@ -618,7 +608,7 @@ const updateAddressRoute = createRoute({
     tags: ["Admin - Customers"],
     summary: "Replace an address in a customer's address book",
     request: { params: addressParams, body: jsonBody(customerAddressInputSchema) },
-    responses: { 200: jsonResponse("Address updated", successEnvelope(customerAddressSchema)), ...errorResponses },
+    responses: { 200: jsonResponse("Address updated", successEnvelope(customerAddressSchema)) },
 });
 
 app.openapi(updateAddressRoute, async (c) => {
@@ -637,7 +627,7 @@ const setDefaultAddressRoute = createRoute({
     tags: ["Admin - Customers"],
     summary: "Make an address the customer's default",
     request: { params: addressParams },
-    responses: { 200: jsonResponse("Default address", successEnvelope(customerAddressSchema)), ...errorResponses },
+    responses: { 200: jsonResponse("Default address", successEnvelope(customerAddressSchema)) },
 });
 
 app.openapi(setDefaultAddressRoute, async (c) => {
@@ -655,7 +645,7 @@ const setDefaultBillingAddressRoute = createRoute({
     summary: "Make an address the customer's default billing address",
     description: "Without one, the default address bills too.",
     request: { params: addressParams },
-    responses: { 200: jsonResponse("Default billing address", successEnvelope(customerAddressSchema)), ...errorResponses },
+    responses: { 200: jsonResponse("Default billing address", successEnvelope(customerAddressSchema)) },
 });
 
 app.openapi(setDefaultBillingAddressRoute, async (c) => {
@@ -674,7 +664,7 @@ const deleteAddressRoute = createRoute({
     summary: "Remove an address from a customer's address book",
     description: "When the default goes, the most recently updated other address becomes the default.",
     request: { params: addressParams },
-    responses: { 204: noContentResponse, ...errorResponses },
+    responses: { 204: noContentResponse },
 });
 
 app.openapi(deleteAddressRoute, async (c) => {
@@ -705,7 +695,7 @@ const listPaymentMethodsRoute = createRoute({
     summary: "List a customer's saved payment methods",
     description: "Active cards or wallets kept by a payment provider for charges without the buyer, oldest first: brand, last four digits, expiry, what each was kept for and the app that may charge it. Never the provider's reference.",
     request: { params: z.object({ id: z.string() }) },
-    responses: { 200: jsonResponse("Saved payment methods", successEnvelope(paymentMethodListPayload)), ...errorResponses },
+    responses: { 200: jsonResponse("Saved payment methods", successEnvelope(paymentMethodListPayload)) },
 });
 
 app.openapi(listPaymentMethodsRoute, async (c) => {
@@ -725,7 +715,7 @@ const deletePaymentMethodRoute = createRoute({
     summary: "Remove a customer's saved payment method",
     description: "Detaches the method at its provider, then removes it: nothing can charge it again. Answers the customer's remaining methods.",
     request: { params: z.object({ id: z.string(), methodId: z.string().min(1).max(128) }) },
-    responses: { 200: jsonResponse("Saved payment methods", successEnvelope(paymentMethodListPayload)), ...errorResponses },
+    responses: { 200: jsonResponse("Saved payment methods", successEnvelope(paymentMethodListPayload)) },
 });
 
 app.openapi(deletePaymentMethodRoute, async (c) => {
@@ -762,7 +752,7 @@ const getHistoryRoute = createRoute({
             ordersLimit: z.coerce.number().int().min(1).max(25).default(5),
         }),
     },
-    responses: { 200: jsonResponse("Customer history data", successEnvelope(customerHistoryPayloadSchema)), ...errorResponses }
+    responses: { 200: jsonResponse("Customer history data", successEnvelope(customerHistoryPayloadSchema)) }
 });
 
 type HistoryAuthor = {

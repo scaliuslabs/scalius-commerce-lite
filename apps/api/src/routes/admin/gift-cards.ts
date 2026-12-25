@@ -35,11 +35,8 @@ import { ok, created } from "../../utils/api-response";
 import { ServiceUnavailableError, ValidationError } from "../../utils/api-error";
 import { getCredentialEncryptionKey } from "../../utils/encryption-key";
 import {
-  conflictResponse,
-  errorResponses,
   jsonBody,
   jsonResponse,
-  serviceUnavailableResponse,
   successEnvelope,
 } from "../../schemas/responses";
 import { protectedField as pii } from "../../schemas/protected";
@@ -150,7 +147,6 @@ app.openapi(createRoute({
       total: z.number().int().nonnegative().openapi({ description: "Cards the filter matches: exact up to the store's count cap, else the cap with totalIsCapped." }),
       totalIsCapped: z.boolean(),
     }))),
-    ...errorResponses,
   },
 }), async (c) => {
   const query = c.req.valid("query");
@@ -178,7 +174,6 @@ app.openapi(createRoute({
         cards: z.number().int(),
       })),
     }))),
-    ...errorResponses,
   },
 }), async (c) => {
   const rows = await giftCardLiabilitySummary(c.get("db"));
@@ -225,7 +220,8 @@ app.openapi(createRoute({
   tags: ["Admin - Gift cards"],
   summary: "Gift card settings",
   description: "How much value one app may add to gift cards per UTC date, in the store currency.",
-  responses: { 200: jsonResponse("The settings", successEnvelope(giftCardSettingsSchema)), ...errorResponses, 503: serviceUnavailableResponse },
+  responses: { 200: jsonResponse("The settings", successEnvelope(giftCardSettingsSchema)) },
+  errors: [503],
 }), async (c) => {
   return ok(c, await giftCardSettingsView(c as never));
 });
@@ -246,12 +242,8 @@ app.openapi(createRoute({
       expectedRevision: z.number().int().min(0).openapi({ description: "The `revision` you read; a newer one is refused with 409." }),
     }).strict()),
   },
-  responses: {
-    200: jsonResponse("The saved settings", successEnvelope(giftCardSettingsSchema)),
-    ...errorResponses,
-    409: conflictResponse,
-    503: serviceUnavailableResponse,
-  },
+  responses: { 200: jsonResponse("The saved settings", successEnvelope(giftCardSettingsSchema)) },
+  errors: [409, 503],
 }), async (c) => {
   const db = c.get("db");
   const body = c.req.valid("json");
@@ -280,7 +272,6 @@ app.openapi(createRoute({
       giftCard: giftCardDetailSchema,
       transactions: z.array(giftCardTransactionSchema),
     }))),
-    ...errorResponses,
   },
 }), async (c) => {
   const { giftCardId } = c.req.valid("param");
@@ -364,10 +355,9 @@ app.openapi(createRoute({
       giftCard: giftCardSummarySchema,
       code: z.string().openapi({ description: "XXXX-XXXX-XXXX-XXXX, shown once." }),
     }))),
-    ...errorResponses,
     422: keyReusedResponse,
-    503: serviceUnavailableResponse,
   },
+  errors: [503],
 }), async (c) => {
   const db = c.get("db");
   const body = c.req.valid("json");
@@ -440,11 +430,8 @@ app.openapi(createRoute({
       note: z.string().max(500).nullable().optional(),
     }).strict()),
   },
-  responses: {
-    200: jsonResponse("Updated gift card", successEnvelope(z.object({ giftCard: giftCardSummarySchema }))),
-    ...errorResponses,
-    409: conflictResponse,
-  },
+  responses: { 200: jsonResponse("Updated gift card", successEnvelope(z.object({ giftCard: giftCardSummarySchema }))) },
+  errors: [409],
 }), async (c) => {
   const { giftCardId } = c.req.valid("param");
   const body = c.req.valid("json");
@@ -472,7 +459,7 @@ app.openapi(createRoute({
   summary: "Send the gift card message again",
   description: "Queues the gift card email/SMS again to the card's recipient, else the order contact, else the owning customer.",
   request: { params: z.object({ giftCardId: z.string().min(4).max(80) }) },
-  responses: { 200: jsonResponse("Queued", successEnvelope(z.object({ queued: z.boolean() }))), ...errorResponses },
+  responses: { 200: jsonResponse("Queued", successEnvelope(z.object({ queued: z.boolean() }))) },
 }), async (c) => {
   const db = c.get("db");
   const { giftCardId } = c.req.valid("param");

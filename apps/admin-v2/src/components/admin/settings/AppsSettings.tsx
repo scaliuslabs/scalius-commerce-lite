@@ -41,12 +41,8 @@ import {
   fraudCheckerProvidersQueryOptions,
   type FraudCheckerProvider,
 } from "~/lib/api-query-options/fraud-checker";
-import {
-  appProvidersQuery,
-  metaQuery,
-  trackingQuery,
-  type AppProvider,
-} from "~/lib/api-query-options/settings-screens";
+import { appProvidersQuery, type AppProvider } from "~/lib/api-query-options/app-providers";
+import { metaQuery, trackingQuery } from "~/lib/api-query-options/settings-screens";
 import { withDashboardBasePath } from "~/lib/dashboard-base-path";
 import { analyticsFormSchema } from "~/lib/form-schemas";
 import { queryKeys } from "~/lib/query-keys";

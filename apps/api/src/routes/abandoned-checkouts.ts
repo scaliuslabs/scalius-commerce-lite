@@ -1,12 +1,9 @@
 // src/server/routes/abandoned-checkouts.ts
 import { OpenAPIHono, z } from "@hono/zod-openapi";
 import { createRoute } from "../openapi/route";
-import { abandonedCheckouts } from "@scalius/database/schema";
-import { eq } from "drizzle-orm";
-import { authMiddleware } from "../middleware/auth";
 import { getTrustedClientIp } from "../utils/client-ip";
 import { ValidationError } from "../utils/api-error";
-import { errorResponses, jsonBody, jsonResponse, messageResponse } from "../schemas/responses";
+import { jsonBody, jsonResponse, messageResponse } from "../schemas/responses";
 import { abandonedCheckoutConsentBox, normalizeAbandonedCheckoutSnapshot, readAbandonedCheckoutConsentBox, readAbandonedCheckoutRecovery, saveAbandonedCheckoutSnapshot, verifyCheckoutRecoveryToken } from "@scalius/core/modules/checkout";
 import { applyUnsubmittedCheckoutConsent } from "@scalius/core/modules/customer-marketing";
 import { typedPhoneCountry } from "@scalius/core/utils/store-country";
@@ -37,7 +34,7 @@ const saveAbandonedCheckoutRoute = createRoute({
   tags: ["Abandoned Checkouts"],
   summary: "Save or update an abandoned checkout",
   request: { body: jsonBody(abandonedCheckoutSchema) },
-  responses: { 200: jsonResponse("Abandoned checkout saved", messageResponse), ...errorResponses },
+  responses: { 200: jsonResponse("Abandoned checkout saved", messageResponse) },
 });
 
 app.openapi(saveAbandonedCheckoutRoute, async (c) => {
@@ -101,7 +98,6 @@ const recoverRoute = createRoute({
         purchaseOptions: z.array(z.string()),
       })),
     }))),
-    ...errorResponses,
   },
 });
 
@@ -111,44 +107,6 @@ app.openapi(recoverRoute, async (c) => {
   // One answer for a bad, expired or spent link: it never says which.
   if (!recovery || recovery.lines.length === 0) throw new NotFoundError("This link has expired.");
   return ok(c, recovery);
-});
-
-// ─── POST /cleanup ───────────────────────────────────────────────────────────
-
-const cleanupSchema = z.object({
-  checkoutId: z.string().min(1, "checkoutId is required for cleanup").max(128)
-});
-
-const cleanupRoute = createRoute({
-  agent: {
-    exposure: "excluded",
-    principals: ["internal"],
-    risk: "destructive",
-    idempotency: "supported",
-    reason: "Service-authenticated post-order browser-checkout cleanup is automatic lifecycle maintenance, not a buyer action.",
-  },
-  method: "post",
-  path: "/cleanup",
-  tags: ["Abandoned Checkouts"],
-  summary: "Delete abandoned checkout after successful order",
-  request: { body: jsonBody(cleanupSchema) },
-  responses: { 200: jsonResponse("Abandoned checkout cleaned up", messageResponse), ...errorResponses },
-});
-
-// Auth middleware for cleanup
-app.use("/cleanup", authMiddleware);
-
-app.openapi(cleanupRoute, async (c) => {
-  const db = c.get("db");
-  const { checkoutId } = c.req.valid("json");
-
-  await db
-    .delete(abandonedCheckouts)
-    .where(eq(abandonedCheckouts.checkoutId, checkoutId));
-
-  return ok(c, {
-    message: `Abandoned checkout record ${checkoutId} deleted.`
-  });
 });
 
 export { app as abandonedCheckoutsRoutes };

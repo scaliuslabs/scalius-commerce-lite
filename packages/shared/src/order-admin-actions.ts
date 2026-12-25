@@ -152,6 +152,8 @@ export interface OrderActionFacts extends OrderMoneyFacts {
   paymentRecordsSettled: boolean;
   /** The order's money is gift-card tender only, which cancelling gives back. */
   giftCardOnly: boolean;
+  /** Every line is handed over in person, so cash may pay for them (`allowsCashOnDelivery`). */
+  cashFitsLines: boolean;
   /** The order's payment plan status (a deposit online, the balance in cash); null without a plan. */
   paymentPlanStatus: string | null;
 }
@@ -211,8 +213,8 @@ export interface OrderAdminActions {
   deliver: OrderActionState;
   /** Mark a pickup order ready to collect (the buyer is told). */
   pickupReady: OrderActionState;
-  /** The cash at the door: collected, a failed attempt, returned to sender. */
-  cod: { collect: OrderActionState; fail: OrderActionState; return: OrderActionState };
+  /** The cash at the door: an unpaid online order the buyer will pay in cash instead, collected, a failed attempt, returned to sender. */
+  cod: { start: OrderActionState; collect: OrderActionState; fail: OrderActionState; return: OrderActionState };
   refund: OrderActionState;
   next: OrderNextStep | null;
 }
@@ -293,6 +295,17 @@ export function takesCashAtDoor(order: { paymentMethod?: string | null; paymentP
   return order.paymentPlanStatus !== null ? order.paymentPlanStatus === "deposit_paid" : order.paymentMethod === "cod";
 }
 
+const CASH_START_STATUSES = new Set(["pending", "processing", "confirmed", "shipped"]);
+
+/** The online payment failed or never came and the buyer agrees to pay at the door: the order becomes a cash order. */
+function startCashState(facts: OrderActionFacts, status: string): OrderActionState {
+  const lock = orderLock(facts);
+  if (lock) return blocked(lock);
+  if ((facts.balanceDue ?? 0) <= 0) return blocked("nothing_due");
+  if (!CASH_START_STATUSES.has(status) || !sendsUnpaid({ ...facts, balanceDue: facts.balanceDue ?? 0 })) return blocked("status");
+  return facts.cashFitsLines ? OK : blocked("not_cash_on_delivery");
+}
+
 /** Money is due that neither the courier collects nor an invoice's date waits for: sending the order takes a decision. */
 export function sendsUnpaid(order: { paymentMethod?: string | null; paymentPlanStatus: string | null; balanceDue: number; paymentTermsDays?: number | null }): boolean {
   return order.balanceDue > 0 && typeof order.paymentTermsDays !== "number" && !takesCashAtDoor(order);
@@ -345,6 +358,7 @@ export function orderAdminActions(facts: OrderActionFacts): OrderAdminActions {
   const handOver = handOverState(facts, status);
   const deliver = deliverState(facts, status);
   const cod = {
+    start: startCashState(facts, status),
     collect: codState(facts, status, "collected"),
     fail: codState(facts, status, "failed"),
     return: codState(facts, status, "returned"),

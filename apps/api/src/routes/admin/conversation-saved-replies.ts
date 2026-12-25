@@ -10,8 +10,7 @@ import {
   updateSavedReply,
 } from "@scalius/core/modules/conversations";
 import { CONVERSATION_LIMITS } from "@scalius/shared/conversation";
-import { conflictResponse, errorResponses, jsonBody, jsonResponse, successEnvelope } from "../../schemas/responses";
-import { UnauthorizedError } from "../../utils/api-error";
+import { jsonBody, jsonResponse, successEnvelope } from "../../schemas/responses";
 import { ok } from "../../utils/api-response";
 import { requireStaffId } from "./request-actor";
 import { PERMISSIONS } from "@scalius/core/auth/rbac/permissions";
@@ -65,7 +64,6 @@ app.openapi(createRoute({
   }) },
   responses: {
     200: jsonResponse("Active saved replies, newest edits first", successEnvelope(z.object({ items: z.array(savedReplySchema), nextCursor: z.string().nullable() }))),
-    ...errorResponses,
   },
 }), async (c) => ok(c, await listSavedReplies(c.get("db"), c.req.valid("query"))));
 
@@ -85,7 +83,8 @@ app.openapi(createRoute({
     body: bodySchema,
     mode: modeSchema,
   }).strict()) },
-  responses: { 200: rowResponse, ...errorResponses, 409: conflictResponse },
+  responses: { 200: rowResponse },
+  errors: [409],
 }), async (c) => ok(c, await createSavedReply(c.get("db"), staffId(c), c.req.valid("json"))));
 
 app.openapi(createRoute({
@@ -99,7 +98,7 @@ app.openapi(createRoute({
   summary: "Read a saved reply's current content and archive state",
   description: "An archived reply stays readable by id so a composer can refuse a stale selection.",
   request: { params: paramsSchema },
-  responses: { 200: rowResponse, ...errorResponses },
+  responses: { 200: rowResponse },
 }), async (c) => ok(c, await getSavedReply(c.get("db"), c.req.valid("param").replyId)));
 
 app.openapi(createRoute({
@@ -120,7 +119,8 @@ app.openapi(createRoute({
       archived: z.boolean().optional(),
     }).strict()),
   },
-  responses: { 200: rowResponse, ...errorResponses, 409: conflictResponse },
+  responses: { 200: rowResponse },
+  errors: [409],
 }), async (c) => ok(c, await updateSavedReply(c.get("db"), staffId(c), c.req.valid("param").replyId, c.req.valid("json"))));
 
 export { app as adminConversationSavedReplyRoutes };

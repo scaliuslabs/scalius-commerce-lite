@@ -9,7 +9,7 @@ import {
 import { getCustomerRequestPolicyDocument, saveCustomerRequestPolicy } from "@scalius/core/modules/settings";
 
 import { ok } from "../../../utils/api-response";
-import { conflictResponse, errorResponses, jsonBody, jsonResponse, successEnvelope } from "../../../schemas/responses";
+import { jsonBody, jsonResponse, successEnvelope } from "../../../schemas/responses";
 import { PERMISSIONS } from "@scalius/core/auth/rbac/permissions";
 
 const app = adminRouter();
@@ -63,10 +63,7 @@ const getCustomerRequestPolicyRoute = createRoute({
   when: "Use when reading what buyers may request after ordering (cancel before shipping, return, refund) and the windows.",
   tags: ["Admin - Settings"],
   summary: "Get operational customer request policy",
-  responses: {
-    200: jsonResponse("Operational customer cancellation, return, and refund policy", successEnvelope(customerRequestPolicyPayloadSchema)),
-    ...errorResponses,
-  },
+  responses: { 200: jsonResponse("Operational customer cancellation, return, and refund policy", successEnvelope(customerRequestPolicyPayloadSchema)) },
 });
 
 app.openapi(getCustomerRequestPolicyRoute, async (c) => {
@@ -87,11 +84,8 @@ const saveCustomerRequestPolicyRoute = createRoute({
       expectedRevision: z.number().int().nonnegative(),
     }).strict()),
   },
-  responses: {
-    200: jsonResponse("Operational customer request policy saved", successEnvelope(customerRequestPolicyPayloadSchema)),
-    ...errorResponses,
-    409: conflictResponse,
-  },
+  responses: { 200: jsonResponse("Operational customer request policy saved", successEnvelope(customerRequestPolicyPayloadSchema)) },
+  errors: [409],
 });
 
 app.openapi(saveCustomerRequestPolicyRoute, async (c) => {

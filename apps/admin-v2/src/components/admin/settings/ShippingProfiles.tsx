@@ -14,7 +14,7 @@ import { ChoiceField } from "~/components/ui/field";
 import { Input } from "~/components/ui/input";
 import { useHasPermission } from "~/contexts/PermissionContext";
 import { useCurrency } from "~/hooks/use-currency";
-import { byKey, rowsOf, useRecordDraft } from "~/hooks/use-record-draft";
+import { useRecordDraft } from "~/hooks/use-record-draft";
 import { useWholeUnitPrices } from "~/components/admin/shared/MoneyInput";
 import { WeightInput, useWeightUnit } from "~/components/admin/product-form/variants/WeightInput";
 import { formatWeight } from "~/components/admin/product-form/variants/weight-format";
@@ -139,17 +139,26 @@ const text = (value: number | null) => (value === null ? "" : String(value));
 let draftKey = 0;
 const newKey = () => `rate-${(draftKey += 1)}`;
 
-/** A charge by its option and band: a save writes every charge anew, so its id names nothing afterwards. */
-const bandKey = (rate: ShippingProfileRate) =>
-  [rate.methodId, rate.minWeightGrams, rate.maxWeightGrams, rate.minSubtotal, rate.maxSubtotal].map((part) => part ?? "").join(":").replaceAll(".", ",");
+/**
+ * Charges by delivery option: an option's charges are one choice when two saves meet. Its bands
+ * work together (checkout takes the lowest one that fits), so half of one save's bands beside half
+ * of the other's would price a parcel nobody priced.
+ */
+type OptionCharges = Record<string, RateDraft[]>;
+const chargesOf = (options: OptionCharges): RateDraft[] => Object.values(options).filter(Boolean).flat();
+function byOption(rates: readonly RateDraft[]): OptionCharges {
+  const options: OptionCharges = {};
+  for (const rate of rates) (options[rate.methodId] ??= []).push(rate);
+  return options;
+}
 
 function toDraft(profile: ShippingProfile | null): ProfileDraft {
-  const seen = new Map<string, number>();
-  const keyOf = (rate: ShippingProfileRate) => {
-    const key = bandKey(rate);
-    const same = (seen.get(key) ?? 0) + 1;
-    seen.set(key, same);
-    return same === 1 ? key : `${key}:${same}`;
+  const placed = new Map<string, number>();
+  // By its place among its option's charges: a save writes every charge anew, so an id names nothing afterwards.
+  const keyOf = ({ methodId }: ShippingProfileRate) => {
+    const place = placed.get(methodId) ?? 0;
+    placed.set(methodId, place + 1);
+    return `${methodId}-${place}`;
   };
   return {
     name: profile ? seededName(profile) : "",
@@ -195,24 +204,26 @@ export function profileRateErrors(rate: RateDraft, wholeTaka = false): Partial<R
   return errors;
 }
 
-/** The API body of a profile: whole grams, decimal major units. */
+const amount = (raw: string) => (raw.trim() ? parseAmountInput(raw) : null);
+const grams = (value: number | null) => (value === null ? null : Math.round(value));
+
+/** One charge as the API takes it: whole grams, decimal major units. */
+const rateInput = (rate: RateDraft): ShippingProfileRate => ({
+  methodId: rate.methodId,
+  fee: amount(rate.fee) ?? 0,
+  minWeightGrams: grams(rate.minWeightGrams),
+  maxWeightGrams: grams(rate.maxWeightGrams),
+  minSubtotal: amount(rate.minSubtotal),
+  maxSubtotal: amount(rate.maxSubtotal),
+  freeOver: amount(rate.freeOver),
+});
+
+/** The API body of a profile. */
 export function profileBody(draft: ProfileDraft) {
-  const amount = (raw: string) => (raw.trim() ? parseAmountInput(raw) : null);
-  const grams = (value: number | null) => (value === null ? null : Math.round(value));
   return {
     name: draft.name.trim(),
     defaultWeightGrams: grams(draft.defaultWeightGrams),
-    ...(draft.freeDelivery ? {} : {
-      rates: draft.rates.map((rate) => ({
-        methodId: rate.methodId,
-        fee: amount(rate.fee) ?? 0,
-        minWeightGrams: grams(rate.minWeightGrams),
-        maxWeightGrams: grams(rate.maxWeightGrams),
-        minSubtotal: amount(rate.minSubtotal),
-        maxSubtotal: amount(rate.maxSubtotal),
-        freeOver: amount(rate.freeOver),
-      })),
-    }),
+    ...(draft.freeDelivery ? {} : { rates: draft.rates.map(rateInput) }),
   };
 }
 
@@ -229,16 +240,16 @@ function ProfileForm({ profile, options, storeWeightGrams }: {
   const wholeTaka = useWholeUnitPrices();
   const queryClient = useQueryClient();
   const refresh = useRefreshProfiles();
-  // Charges are kept by key, so two people's changes to different charges both stay.
+  const words = useRateWords();
   const { draft: kept, setDraft: setKept, base, entry } = useRecordDraft(profile, {
     toDraft: (from) => {
       const draft = toDraft(from);
-      return { ...draft, rates: byKey(draft.rates) };
+      return { ...draft, rates: byOption(draft.rates) };
     },
     revisionOf: (from) => from.revision,
     latest: async () => (await queryClient.fetchQuery({ ...shippingProfilesQuery, staleTime: 0 })).find((other) => other.id === profile?.id),
     send: async (next, from) => {
-      const values = { ...next, rates: rowsOf(next.rates) };
+      const values = { ...next, rates: chargesOf(next.rates) };
       await (from
         // The seeded name shown in this language, untouched, stays stored as it was.
         ? send("put", `${PROFILES_URL}/${encodeURIComponent(from.id)}`, { ...profileBody(values), name: savedSeededName(from, values.name), expectedRevision: from.revision })
@@ -249,19 +260,23 @@ function ProfileForm({ profile, options, storeWeightGrams }: {
       const [field, row, rateField] = path.split(".");
       if (field === "name") return "profile-name";
       if (field === "defaultWeightGrams") return "profile-weight";
-      if (field === "rates" && row !== undefined) return `profile-rate-${row in rates ? row : rowsOf(rates)[Number(row)]?.key}-${rateField ?? "fee"}`;
+      // The API's path; a whole option's charges (a merge choice) have no control of their own.
+      if (field === "rates" && row !== undefined && rateField) return `profile-rate-${chargesOf(rates)[Number(row)]?.key}-${rateField}`;
       return undefined;
     },
-    describe: (path, { rates }) => {
-      const [field, row = ""] = path.split(".");
-      return field === "rates" ? options.find((option) => option.id === rates[row]?.methodId)?.label : undefined;
+    describe: (path) => {
+      const [field, methodId] = path.split(".");
+      return field === "rates" ? options.find((option) => option.id === methodId)?.label ?? t("fee") : undefined;
     },
+    show: (path, value) => path.startsWith("rates.") && Array.isArray(value)
+      ? (value as RateDraft[]).map((rate) => words(rateInput(rate))).join("; ")
+      : undefined,
   });
-  const draft: ProfileDraft = useMemo(() => ({ ...kept, rates: rowsOf(kept.rates) }), [kept]);
+  const draft: ProfileDraft = useMemo(() => ({ ...kept, rates: chargesOf(kept.rates) }), [kept]);
   const setDraft = (next: ProfileDraft | ((current: ProfileDraft) => ProfileDraft)) => setKept((current) => {
-    const from = { ...current, rates: rowsOf(current.rates) };
+    const from = { ...current, rates: chargesOf(current.rates) };
     const values = typeof next === "function" ? next(from) : next;
-    return { ...values, rates: byKey(values.rates) };
+    return { ...values, rates: byOption(values.rates) };
   });
   const [confirmDelete, setConfirmDelete] = useState(false);
   const isDefault = profile?.isDefault === true;

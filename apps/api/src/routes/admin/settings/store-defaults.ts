@@ -31,11 +31,8 @@ import { requestActorId } from "../request-actor";
 import { ok } from "../../../utils/api-response";
 import { rebuildCatalogProjectionsAfterWrite } from "../../../background/catalog";
 import {
-  conflictResponse,
-  errorResponses,
   jsonBody,
   jsonResponse,
-  serviceUnavailableResponse,
   successEnvelope,
 } from "../../../schemas/responses";
 import { PERMISSIONS } from "@scalius/core/auth/rbac/permissions";
@@ -83,7 +80,7 @@ const getStoreDefaultsRoute = createRoute({
   permission: { anyOf: ANY_STAFF },
   agent: { limits: { request: 16_384, response: 8192 } },
   when: "Use when reading the store time zone, unit system and weight unit.",
-  responses: { 200: jsonResponse("Store defaults", successEnvelope(storeDefaultsReadSchema)), ...errorResponses },
+  responses: { 200: jsonResponse("Store defaults", successEnvelope(storeDefaultsReadSchema)) },
 });
 
 app.openapi(getStoreDefaultsRoute, async (c) => {
@@ -108,7 +105,8 @@ const saveStoreDefaultsRoute = createRoute({
       weightUnit: weightUnitSchema.optional(),
     })),
   },
-  responses: { 200: jsonResponse("Store defaults saved", successEnvelope(storeDefaultsSchema)), 409: conflictResponse, ...errorResponses },
+  responses: { 200: jsonResponse("Store defaults saved", successEnvelope(storeDefaultsSchema)) },
+  errors: [409],
 });
 
 app.openapi(saveStoreDefaultsRoute, async (c) => {
@@ -148,7 +146,7 @@ const getStoreSetupRoute = createRoute({
   permission: PERMISSIONS.SETTINGS_GENERAL_VIEW,
   agent: { limits: { request: 16_384, response: 8192 } },
   when: "Use when checking whether the new-store setup step (name, country, currency) is still pending.",
-  responses: { 200: jsonResponse("Store setup status", successEnvelope(storeSetupStatusSchema)), ...errorResponses },
+  responses: { 200: jsonResponse("Store setup status", successEnvelope(storeSetupStatusSchema)) },
 });
 
 app.openapi(getStoreSetupRoute, async (c) => {
@@ -177,7 +175,8 @@ const applyStoreSetupRoute = createRoute({
       weightUnit: weightUnitSchema.optional(),
     })),
   },
-  responses: { 200: jsonResponse("Store set up", successEnvelope(storeSetupValuesSchema)), 409: conflictResponse, ...errorResponses },
+  responses: { 200: jsonResponse("Store set up", successEnvelope(storeSetupValuesSchema)) },
+  errors: [409],
 });
 
 app.openapi(applyStoreSetupRoute, async (c) => {
@@ -214,10 +213,8 @@ const sampleCatalogRoute = createRoute({
       currencyCode: z.string().length(3),
       items: z.array(productImportItemSchema),
     }))),
-    409: conflictResponse,
-    503: serviceUnavailableResponse,
-    ...errorResponses,
   },
+  errors: [409, 503],
 });
 
 app.openapi(sampleCatalogRoute, async (c) => {
@@ -244,7 +241,7 @@ const sampleProductsRoute = createRoute({
   agent: { stability: "internal", impact: "money", idempotency: "supported", batch: "sequential", limits: { request: 1024 * 1024 } },
   when: "Use when adding the sample catalog's products to a new taka store (the items as loaded, unchanged).",
   request: { body: jsonBody(z.object({ items: z.array(productImportItemSchema).min(1).max(PRODUCT_IMPORT_BATCH_MAX) })) },
-  responses: { 200: jsonResponse("What happened to each item", successEnvelope(productBatchResponseSchema)), ...errorResponses },
+  responses: { 200: jsonResponse("What happened to each item", successEnvelope(productBatchResponseSchema)) },
 });
 
 app.openapi(sampleProductsRoute, async (c) => {
@@ -263,7 +260,7 @@ const samplePhotosRoute = createRoute({
   agent: { stability: "internal", openWorld: true, idempotency: "supported", batch: "sequential", limits: { request: 1024 * 1024 } },
   when: "Use when attaching the sample catalog's photos to the sample products it created.",
   request: { body: jsonBody(productImageBatchSchema) },
-  responses: { 200: jsonResponse("What happened to each image", successEnvelope(productImageBatchResponseSchema)), ...errorResponses },
+  responses: { 200: jsonResponse("What happened to each image", successEnvelope(productImageBatchResponseSchema)) },
 });
 
 app.openapi(samplePhotosRoute, async (c) => {
@@ -288,9 +285,8 @@ const trashSampleCatalogRoute = createRoute({
       kept: z.number().int().min(0).openapi({ description: "Sample products the merchant edited: kept as their own." }),
       remaining: z.number().int().min(0),
     }))),
-    409: conflictResponse,
-    ...errorResponses,
   },
+  errors: [409],
 });
 
 app.openapi(trashSampleCatalogRoute, async (c) => {
