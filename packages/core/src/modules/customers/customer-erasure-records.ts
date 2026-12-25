@@ -5,7 +5,7 @@
 // contacts there. The mark stands in the stored type, so the records of an app
 // that was removed are found too. After the commit it looks once more at what
 // was written since the read. A store without such a field reads no record.
-import { buildBatchGuard, isBatchGuardError, safeBatch, type Database } from "@scalius/database/client";
+import { safeBatch, type Database } from "@scalius/database/client";
 import { objectRecords, objectTypes } from "@scalius/database/schema";
 import { objectStorageRules } from "@scalius/shared/plugins/app-storage";
 import type { ObjectTypeDeclaration } from "@scalius/shared/plugins/objects";
@@ -16,7 +16,6 @@ import { inJsonArray } from "../../utils/in-json-array";
 // The values were indexed when the app wrote them: a record with one less cannot be refused.
 const { recordIndexColumns } = objectStorageRules((_code, message) => { throw new Error(message); });
 const PAGE = 5_000;
-const RECORD_CHANGED = "CUSTOMER_ERASURE_RECORD_CHANGED";
 /** The longest country code: what a number typed without it may lack. */
 const COUNTRY_CODE_DIGITS = 3;
 
@@ -82,12 +81,10 @@ export async function eraseRecordContacts(db: Database, types: readonly ContactT
     if (cleared.length === 0) continue;
     for (const row of await db.select({ id: objectRecords.id, dataJson: objectRecords.dataJson, revision: objectRecords.revision }).from(objectRecords).where(of(cleared)).all()) {
       const data = Object.fromEntries(Object.entries(JSON.parse(row.dataJson) as Record<string, unknown>).filter(([key]) => !emptied.get(row.id)!.includes(key)));
-      const record = and(eq(objectRecords.typeId, type.id), eq(objectRecords.id, row.id));
-      statements.push(
-        // The app wrote it since the read: the erasure changes nothing and is done again.
-        buildBatchGuard(db, sql`EXISTS (SELECT 1 FROM ${objectRecords} WHERE ${record} AND ${objectRecords.revision} = ${row.revision})`, RECORD_CHANGED),
-        db.update(objectRecords).set({ dataJson: JSON.stringify(data), revision: sql`${objectRecords.revision} + 1`, updatedAt: sql`unixepoch()`, ...recordIndexColumns(type, data) }).where(record),
-      );
+      const { k1, k2, k3, k4, u1, u2 } = recordIndexColumns(type, data);
+      // Only as it was read: what the app wrote since is found by the look after the commit (eraseLateRecordContacts).
+      statements.push(db.update(objectRecords).set({ dataJson: JSON.stringify(data), revision: row.revision + 1, updatedAt: sql`unixepoch()`, k1, k2, k3, k4, u1, u2 })
+        .where(and(eq(objectRecords.typeId, type.id), eq(objectRecords.id, row.id), eq(objectRecords.revision, row.revision))));
     }
   }
   return statements;
@@ -98,16 +95,13 @@ export async function eraseRecordContacts(db: Database, types: readonly ContactT
  * repeat: the contacts are gone from the customer and the orders. So the types written since `readAt` are
  * searched once more, and again if the app writes the same record meanwhile. One statement when nothing was written.
  */
-export async function eraseLateRecordContacts(db: Database, { types, contacts, readAt }: { types: readonly ContactType[]; contacts: readonly string[]; readAt: number }, looks = 3): Promise<void> {
+export async function eraseLateRecordContacts(db: Database, { types, contacts, readAt }: { types: readonly ContactType[]; contacts: readonly string[]; readAt: number }): Promise<void> {
   if (types.length === 0 || contacts.length === 0) return;
-  const written = await db.selectDistinct({ id: objectRecords.typeId }).from(objectRecords)
-    .where(and(inJsonArray(objectRecords.typeId, types.map((type) => type.id)), gte(objectRecords.updatedAt, readAt))).all();
-  const statements = await eraseRecordContacts(db, types.filter((type) => written.some((row) => row.id === type.id)), contacts);
-  if (statements.length === 0) return;
-  try {
+  for (let look = 0; look < 3; look += 1) {
+    const written = await db.selectDistinct({ id: objectRecords.typeId }).from(objectRecords)
+      .where(and(inJsonArray(objectRecords.typeId, types.map((type) => type.id)), gte(objectRecords.updatedAt, readAt))).all();
+    const statements = await eraseRecordContacts(db, types.filter((type) => written.some((row) => row.id === type.id)), contacts);
+    if (statements.length === 0) return;
     await safeBatch(db, statements as Parameters<typeof safeBatch>[1]);
-  } catch (error) {
-    if (looks === 1 || !isBatchGuardError(error, RECORD_CHANGED)) throw error;
-    await eraseLateRecordContacts(db, { types, contacts, readAt }, looks - 1);
   }
 }
