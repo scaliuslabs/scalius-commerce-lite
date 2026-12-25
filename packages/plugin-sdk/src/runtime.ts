@@ -23,6 +23,7 @@ import {
 } from "@scalius/shared/plugins/handlers";
 import { providerErrorOf, type ProviderErrorCategory } from "@scalius/shared/plugins/providers/kinds";
 import type { PluginJobStepInput } from "@scalius/shared/plugins/jobs";
+import type { PluginMessageResult } from "@scalius/shared/plugins/messaging";
 // The code names alone: every app bundles the runtime, never the sealed table's meanings and details.
 import { isAppErrorCodeName } from "@scalius/shared/plugins/app-error-code-names";
 // Type only: an inline `type` specifier would leave a bare import of the table's module behind (verbatimModuleSyntax).
@@ -94,8 +95,8 @@ export interface PluginRuntimeBridge {
   httpFetch(url: string, init?: unknown): Promise<{ status: number; headers: Record<string, string>; body: string }>;
   customFieldsGet(ownerType: string, ownerId: string): Promise<Record<string, unknown>>;
   customFieldsSet(ownerType: string, ownerId: string, values: Record<string, unknown>): Promise<void>;
-  messagingEmail(input: unknown): Promise<{ queued: boolean; duplicate?: boolean }>;
-  messagingSms(input: unknown): Promise<{ queued: boolean; duplicate?: boolean }>;
+  messagingEmail(input: unknown): Promise<PluginMessageResult>;
+  messagingSms(input: unknown): Promise<PluginMessageResult>;
   messagingNotifyStaff(input: unknown): Promise<void>;
   /** Optional on older hosts: a clear refusal. */
   messagingPush?(input: unknown): Promise<{ delivered: boolean }>;
@@ -247,11 +248,11 @@ function createContext(seed: PluginContextSeed, bridge: PluginRuntimeBridge, log
       throw rehydrate(error);
     }
   };
-  /** A call that sends: a message not queued, or one its key already sent, sent nothing now. */
+  /** A call that sends: a message that did not go, or one its key already sent, sent nothing now. */
   const send = async <T>(work: () => Promise<T>): Promise<T> => {
     const answer = await call(work);
-    const message = answer as { queued?: boolean; duplicate?: boolean } | undefined;
-    if (message?.queued !== false && !message?.duplicate) logs.sent = true;
+    const message = answer as { status?: unknown; duplicate?: boolean } | undefined;
+    if (message?.status !== "later" && message?.status !== "refused" && !message?.duplicate) logs.sent = true;
     return answer;
   };
   const log = (level: PluginLogRecord["level"]) => (message: string, fields?: Record<string, unknown>) => {

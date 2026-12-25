@@ -20,3 +20,4 @@ export * from "./stock-held";
 export * from "./attribute-apps";
 export * from "./buyer-lines";
 export * from "./handed-over";
+export * from "./payment-plan-status";

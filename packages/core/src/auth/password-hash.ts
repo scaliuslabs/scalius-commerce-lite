@@ -20,11 +20,13 @@
  * that is not touched when SCALIUS_SECRET rotates; losing it already costs every
  * stored provider credential.)
  *
- * A successful verify reports `needsRehash` when the stored hash does not match
- * what this deployment would write now (another algorithm or cost, no pepper,
- * or Better Auth's format), and the caller rewrites it with the password it
- * just checked: a standard capacity store upgrades a small capacity hash at the next login, and a
- * store that moved to small capacity stops paying for scrypt after one login.
+ * A successful verify reports `needsRehash` when this deployment would write a
+ * better hash than the stored one (a higher cost, or the pepper at the same
+ * cost), and the caller rewrites it with the password it just checked: a
+ * standard capacity store upgrades a small capacity hash at the next login. It
+ * is never rewritten weaker: a store that moved to small capacity keeps its
+ * scrypt hashes, and pays about 80 ms for each sign-in until that person
+ * chooses a new password.
  */
 import { scrypt as nodeScrypt } from "node:crypto";
 import { verifyPassword as verifyBetterAuthPassword } from "better-auth/crypto";
@@ -52,7 +54,7 @@ export interface PasswordHashOptions {
 
 export interface PasswordVerdict {
   valid: boolean;
-  /** The password was right but the stored hash is not what this deployment writes now. */
+  /** The password was right and this deployment writes a better hash than the stored one. */
   needsRehash: boolean;
 }
 
@@ -179,11 +181,19 @@ function parseStored(stored: string): { params: StoredParams; salt: Bytes; hash:
   return null;
 }
 
-function sameSpec(params: StoredParams, spec: PasswordHashSpec): boolean {
-  if (params.algorithm !== spec.algorithm) return false;
-  return params.algorithm === "scrypt" && spec.algorithm === "scrypt"
-    ? params.N === spec.N && params.r === spec.r && params.p === spec.p
-    : params.algorithm === "pbkdf2-sha256" && spec.algorithm === "pbkdf2-sha256" && params.iterations === spec.iterations;
+/** Better Auth's own cost (better-auth/crypto). */
+const BETTER_AUTH_SPEC: PasswordHashSpec = { algorithm: "scrypt", N: 16_384, r: 16, p: 1 };
+
+/** Below zero when `spec` is cheaper to guess against than `stored`: any scrypt is above any PBKDF2. */
+function compareStrength(spec: PasswordHashSpec, stored: PasswordHashSpec): number {
+  if (spec.algorithm === "scrypt") return stored.algorithm === "scrypt" ? spec.N * spec.r * spec.p - stored.N * stored.r * stored.p : 1;
+  return stored.algorithm === "scrypt" ? -1 : spec.iterations - stored.iterations;
+}
+
+/** Whether a hash at `spec`, always keyed with the pepper, is better than the stored one. */
+function improves(spec: PasswordHashSpec, stored: PasswordHashSpec, keyed: boolean): boolean {
+  const stronger = compareStrength(spec, stored);
+  return stronger > 0 || (stronger === 0 && !keyed);
 }
 
 /** A new hash of `password`, in the format and at the cost of `options.spec` (default: this capacity's). */
@@ -207,7 +217,7 @@ export function isPasswordHash(stored: string): boolean {
 
 /**
  * Checks `password` against `stored`. Better Auth's own scrypt hashes verify
- * with Better Auth's function and always ask for a rewrite.
+ * with Better Auth's function; they carry no pepper.
  */
 export async function verifyPassword(stored: string, password: string, options: PasswordHashOptions = {}): Promise<PasswordVerdict> {
   const spec = options.spec ?? storeLimits().password;
@@ -217,12 +227,12 @@ export async function verifyPassword(stored: string, password: string, options: 
   if (!parsed) {
     if (!BETTER_AUTH_HASH.test(stored)) return { valid: false, needsRehash: false };
     const valid = await verifyBetterAuthPassword({ hash: stored, password }).catch(() => false);
-    return { valid, needsRehash: valid };
+    return { valid, needsRehash: valid && improves(spec, BETTER_AUTH_SPEC, false) };
   }
   const derived = await derive(parsed.params, await kdfInput(password, parsed.params.keyed ? pepper : null), parsed.salt);
   const valid = constantTimeEqual(derived, parsed.hash);
   return {
     valid,
-    needsRehash: valid && (!sameSpec(parsed.params, spec) || !parsed.params.keyed),
+    needsRehash: valid && improves(spec, parsed.params, parsed.params.keyed),
   };
 }

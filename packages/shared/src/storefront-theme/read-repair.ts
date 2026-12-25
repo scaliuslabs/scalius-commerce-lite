@@ -170,6 +170,8 @@ export function repairStoredStorefrontTheme(
 
   for (const issue of unionKeyIssues(issues)) {
     const path = issue.path;
+    // An earlier repair took the whole object this value was in (a landing page left out): nothing is left to repair.
+    if (path.length > 1 && at(next, path.slice(0, -1)) === undefined && at(document, path.slice(0, -1)) !== undefined) continue;
     const reason = typeof issue.params?.reason === "string" ? issue.params.reason : null;
     const record = (why: string) => repairs.push({ path: path.map(String).join("."), reason: why });
     let done = false;
@@ -305,6 +307,7 @@ export function repairStoredStorefrontTheme(
 
   for (const { list, indexes } of drops.values()) {
     const entries = at(next, list);
+    if (entries === undefined) continue;
     if (!Array.isArray(entries)) return null;
     const kept = entries.filter((_, index) => !indexes.has(index));
     if (list.at(-1) === "tabs") {

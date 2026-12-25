@@ -62,10 +62,10 @@ export async function mergeSettingsDraft<T extends object>(
   base: T,
   theirs: T,
   mine: T,
-  options: { coupled?: MergeOptions["coupled"]; fields?: Record<string, string> | ((path: string) => string | undefined) },
+  options: { coupled?: MergeOptions["coupled"]; fields?: Record<string, string> | ((path: string) => string | undefined); describe?: (path: string) => string | undefined },
 ): Promise<T | null> {
   const result = threeWayMerge(base, theirs, mine, { coupled: options.coupled });
   if (result.clashes.length === 0) return result.merged;
-  const choices = await requestMergeChoice({ rows: clashRows(result.clashes, (path) => fieldLabel(path, options.fields)) });
+  const choices = await requestMergeChoice({ rows: clashRows(result.clashes, (path) => [options.describe?.(path), fieldLabel(path, options.fields)].filter(Boolean).join(" · ")) });
   return choices ? resolveMerge(result, choices) : null;
 }

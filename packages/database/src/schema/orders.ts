@@ -1314,6 +1314,8 @@ export const paymentSessionAttempts = sqliteTable("payment_session_attempts", {
     updatedAt: integer("updated_at").notNull().default(UNIX_NOW),
     /** First admitted hosted-provider call; retries keep this epoch-second marker. */
     providerStartedAt: integer("provider_started_at"),
+    /** The app that charged a saved card with this attempt; only it, and staff, may capture or void what the charge holds. Null for staff and a buyer's own payment. */
+    appId: text("app_id"),
 }, (table) => [
     uniqueIndex("payment_session_attempts_attempt_key_unique").on(table.attemptKey),
     index("payment_session_attempts_order_id_idx").on(table.orderId),
