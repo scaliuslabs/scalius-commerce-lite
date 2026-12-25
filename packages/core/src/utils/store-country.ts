@@ -20,11 +20,11 @@ export function storeCountrySql(): SQL<string | null> {
 /**
  * The country a number typed without its country code is read in: the main
  * market's one country, as one scalar. NULL when it sells to several, or to none
- * yet: then the number must name its own.
+ * yet: then the number must name its own. Reads two countries at most.
  */
 export function phoneCountrySql(): SQL<string | null> {
-    return sql<string | null>`(SELECT CASE WHEN count(*) = 1 THEN min(phone_country.country_code) END FROM market_countries AS phone_country
-        WHERE phone_country.market_id = ${sql.raw(`'${BACKUP_MARKET_ID}'`)})`;
+    return sql<string | null>`(SELECT CASE WHEN count(*) = 1 THEN min(phone_country.country_code) END
+        FROM (SELECT country_code FROM market_countries WHERE market_id = ${sql.raw(`'${BACKUP_MARKET_ID}'`)} LIMIT 2) AS phone_country)`;
 }
 
 /** The main market's one country (`phoneCountrySql`), or null. */

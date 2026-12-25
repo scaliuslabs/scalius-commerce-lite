@@ -394,7 +394,7 @@ export interface StorefrontCartProductRow {
     defaultWeightGrams?: number | null;
     taxClassId: string | null;
     isGiftCard: boolean;
-    /** The country a recipient's phone without its code is read in (`phoneCountrySql`), the same on every row. */
+    /** Gift cards: the country a recipient's phone without its code is read in (`phoneCountrySql`). */
     phoneCountry?: string | null;
     /** Raw `products.customization_schema`; parsed and validated per line. */
     customizationSchema: string | null;
@@ -640,8 +640,8 @@ export function selectStorefrontCartProductRows(
                 WHERE store_profile.id = ${DEFAULT_SHIPPING_PROFILE_ID})`,
             taxClassId: products.taxClassId,
             isGiftCard: products.isGiftCard,
-            // A gift card recipient's phone typed without its country code is read in it.
-            phoneCountry: phoneCountrySql(),
+            // A gift card recipient's phone typed without its country code is read in it; no other product asks.
+            phoneCountry: sql<string | null>`CASE WHEN ${products.isGiftCard} = 1 THEN ${phoneCountrySql()} END`,
             customizationSchema: products.customizationSchema,
             // The app flags its app line inputs follow (`appLineInputApplies`).
             appFlags: appFlagsSql("product", sql`${products.id}`),
