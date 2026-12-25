@@ -1,5 +1,6 @@
 // Guest support requests on a receipt: a case on the order's conversation.
-import { OpenAPIHono, createRoute, z } from "@hono/zod-openapi";
+import { OpenAPIHono, z } from "@hono/zod-openapi";
+import { createRoute } from "../../openapi/route";
 import { createReceiptOrderSupportRequest } from "@scalius/core/modules/conversations";
 import {
   CUSTOMER_ORDER_SUPPORT_REQUEST_TYPES,
@@ -25,6 +26,12 @@ const receiptSupportRequestResponseSchema = z.object({
 });
 
 const createReceiptSupportRequestRoute = createRoute({
+  agent: {
+    exposure: "excluded",
+    openWorld: true,
+    sensitive: true,
+    reason: "Requires raw receipt proof in the request; use storefront.orders.support_request.create with stored receipt-hash or customer authority.",
+  },
   method: "post",
   path: "/receipt/{id}/support-requests",
   tags: ["Orders"],
@@ -68,9 +75,6 @@ app.openapi(createReceiptSupportRequestRoute, async (c) => {
   const id = c.req.valid("param").id;
   const body = c.req.valid("json");
 
-  c.header("Cache-Control", "no-cache, no-store, must-revalidate");
-  c.header("Pragma", "no-cache");
-  c.header("Expires", "0");
 
   await validateReceiptToken(db, id, body.token);
   await enforceBuyerWriteLimits(c, "support-request", { orderId: id });

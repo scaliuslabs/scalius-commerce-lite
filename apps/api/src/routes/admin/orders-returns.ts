@@ -1,4 +1,5 @@
-import { createRoute, z } from "@hono/zod-openapi";
+import { z } from "@hono/zod-openapi";
+import { createRoute, type OperationPolicy } from "../../openapi/route";
 import { RETURN_SOURCES, RETURN_STATUSES } from "@scalius/shared/resource-states";
 import type { Context } from "hono";
 import { adminRouter } from "./admin-router";
@@ -23,10 +24,12 @@ import {
 } from "@scalius/core/modules/orders";
 import { created, ok } from "../../utils/api-response";
 import {
-    conflictResponse,
-    errorResponses,
-    serviceUnavailableResponse,
-    successEnvelope,
+  conflictResponse,
+  errorResponses,
+  jsonBody,
+  jsonResponse,
+  serviceUnavailableResponse,
+  successEnvelope,
 } from "../../schemas/responses";
 
 import { sendOrderNotification, sendOrderNotificationsForStatus } from "../../utils/order-notifications";
@@ -35,6 +38,7 @@ import { notificationSender } from "../../background/notification-sender";
 import { requestAppId, requestStaffId } from "./request-actor";
 import { buyerText } from "@scalius/shared/buyer-text";
 import { returnActionsSchema } from "../../schemas/record-actions";
+import { PERMISSIONS } from "@scalius/core/auth/rbac/permissions";
 
 const app = adminRouter();
 
@@ -137,84 +141,74 @@ const mutationResponses = {
 
 const listRoute = createRoute({
     operationId: "dashboard.orders.returns",
+    permission: PERMISSIONS.ORDERS_VIEW,
+    when: "Use when listing an order's item returns.",
     method: "get",
     path: "/{id}/returns",
     tags: ["Admin - Orders"],
     summary: "List item-level returns for an order",
     request: { params: z.object({ id: z.string() }) },
-    responses: {
-        200: { description: "Returns", content: { "application/json": { schema: successEnvelope(z.object({ returns: z.array(orderReturnSchema) })) } } },
-        ...errorResponses,
-    },
+    responses: { 200: jsonResponse("Returns", successEnvelope(z.object({ returns: z.array(orderReturnSchema) }))), ...errorResponses },
 });
 
 const getRoute = createRoute({
     operationId: "dashboard.orders.return_get",
+    permission: PERMISSIONS.ORDERS_VIEW,
+    when: "Use when reading one item return.",
     method: "get",
     path: "/{id}/returns/{returnId}",
     tags: ["Admin - Orders"],
     summary: "Get an item-level return",
     request: { params: z.object({ id: z.string(), returnId: z.string() }) },
-    responses: {
-        200: { description: "Return", content: { "application/json": { schema: successEnvelope(z.object({ return: orderReturnSchema })) } } },
-        ...errorResponses,
-    },
+    responses: { 200: jsonResponse("Return", successEnvelope(z.object({ return: orderReturnSchema }))), ...errorResponses },
 });
 
 const createRouteDefinition = createRoute({
     operationId: "dashboard.orders.return_create",
+    permission: PERMISSIONS.ORDERS_CHANGE_STATUS,
+    agent: { idempotency: "required", revision: "required" },
+    when: "Use when a customer returns items of an order: records the return request (then approve and receive it).",
     method: "post",
     path: "/{id}/returns",
     tags: ["Admin - Orders"],
     summary: "Request an item-level return without changing stock",
-    request: {
-        params: z.object({ id: z.string() }),
-        headers: returnIdempotencyHeadersSchema,
-        body: { required: true, content: { "application/json": { schema: createOrderReturnRequestSchema } } },
-    },
-    responses: {
-        201: { description: "Return requested", content: { "application/json": { schema: successEnvelope(commandResultSchema) } } },
-        ...mutationResponses,
-    },
+    request: { params: z.object({ id: z.string() }), headers: returnIdempotencyHeadersSchema, body: jsonBody(createOrderReturnRequestSchema) },
+    responses: { 201: jsonResponse("Return requested", successEnvelope(commandResultSchema)), ...mutationResponses },
 });
 
 function mutationRoute(
     action: "approve" | "receive" | "cancel",
+    { agent, when }: OperationPolicy,
     schema: typeof approveOrderReturnRequestSchema | typeof receiveOrderReturnRequestSchema | typeof cancelOrderReturnRequestSchema,
 ) {
     return createRoute({
         operationId: `dashboard.orders.return_${action}`,
+        permission: PERMISSIONS.ORDERS_CHANGE_STATUS,
+        agent: { ...agent, idempotency: "required", revision: "required" },
+        when,
         method: "post",
         path: `/{id}/returns/{returnId}/${action}`,
         tags: ["Admin - Orders"],
         summary: `${action[0]!.toUpperCase()}${action.slice(1)} an item-level return`,
-        request: {
-            params: z.object({ id: z.string(), returnId: z.string() }),
-            headers: returnIdempotencyHeadersSchema,
-            body: { required: true, content: { "application/json": { schema } } },
-        },
-        responses: {
-            200: { description: "Return updated", content: { "application/json": { schema: successEnvelope(commandResultSchema) } } },
-            ...mutationResponses,
-        },
+        request: { params: z.object({ id: z.string(), returnId: z.string() }), headers: returnIdempotencyHeadersSchema, body: jsonBody(schema) },
+        responses: { 200: jsonResponse("Return updated", successEnvelope(commandResultSchema)), ...mutationResponses },
     });
 }
 
-const approveRoute = mutationRoute("approve", approveOrderReturnRequestSchema);
-const receiveRoute = mutationRoute("receive", receiveOrderReturnRequestSchema);
-const cancelRoute = mutationRoute("cancel", cancelOrderReturnRequestSchema);
+const approveRoute = mutationRoute("approve", { when: "Use when approving a requested item return." }, approveOrderReturnRequestSchema);
+const receiveRoute = mutationRoute("receive", { when: "Use when returned items arrived back: receive them and restock." }, receiveOrderReturnRequestSchema);
+const cancelRoute = mutationRoute("cancel", { agent: { confirmation: "required" }, when: "Use when cancelling an item return request." }, cancelOrderReturnRequestSchema);
 
 const reconcileRoute = createRoute({
     operationId: "dashboard.orders.return_reconcile",
+    permission: PERMISSIONS.ORDERS_CHANGE_STATUS,
+    when: "Use when a return receipt was interrupted and must resume.",
     method: "post",
     path: "/{id}/returns/{returnId}/reconcile",
     tags: ["Admin - Orders"],
     summary: "Resume a claimed return receipt from durable server state",
     request: { params: z.object({ id: z.string(), returnId: z.string() }) },
-    responses: {
-        200: { description: "Receipt reconciled", content: { "application/json": { schema: successEnvelope(commandResultSchema) } } },
-        ...mutationResponses,
-    },
+    responses: { 200: jsonResponse("Receipt reconciled", successEnvelope(commandResultSchema)), ...mutationResponses },
 });
 
 // ── The return commands, one implementation for every surface ─────────

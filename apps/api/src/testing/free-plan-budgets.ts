@@ -9,6 +9,10 @@
  * Regenerate after a deliberate change with `pnpm free-plan:budget --record`,
  * which prints this file's `BUDGETS` source.
  *
+ * Guest orders at sign-in (2026-12-25): the session's batch asks whether any guest order joins the account, and
+ * the link's statements run only then: customer-otp-verify 21 -> 12 statements, the same 8 calls. A sign-in
+ * that joins orders makes one more call.
+ *
  * Recommendations in sets (2026-12-25): one refresh reads popularity once and its candidates' facts in
  * one set, and scores them in JavaScript, instead of one round of statements per two ranked products. Paid:
  * nightly pass 120 -> 29 calls and 766 -> 344 statements, product save 26 -> 15 / 120 -> 68, bulk edit
@@ -415,7 +419,7 @@ export const BUDGETS: Record<WorkersPlan, Record<string, Budget>> = {
     // Bangladesh pack today).
     "staff-sign-up": { d1Calls: 5, d1Statements: 5, externalFetches: 0, rowsWritten: 3, rowsRead: 8, fullScans: 17 },
     "customer-otp-request": { d1Calls: 16, d1Statements: 20, externalFetches: 0, rowsWritten: 8, rowsRead: 19, fullScans: 2 },
-    "customer-otp-verify": { d1Calls: 8, d1Statements: 20, externalFetches: 0, rowsWritten: 12, rowsRead: 4, fullScans: 1 },
+    "customer-otp-verify": { d1Calls: 8, d1Statements: 12, externalFetches: 0, rowsWritten: 12, rowsRead: 4, fullScans: 1 },
     "account-summary": { d1Calls: 12, d1Statements: 13, externalFetches: 0, rowsWritten: 0, rowsRead: 10, fullScans: 0 },
     "account-summary-300": { d1Calls: 12, d1Statements: 13, externalFetches: 0, rowsWritten: 0, rowsRead: 10, fullScans: 0 },
     "checkout-3-commit-signed-in": { d1Calls: 14, d1Statements: 64, externalFetches: 0, rowsWritten: 46, rowsRead: 51, fullScans: 13 },
@@ -503,7 +507,7 @@ export const BUDGETS: Record<WorkersPlan, Record<string, Budget>> = {
     // Bangladesh pack today).
     "staff-sign-up": { d1Calls: 5, d1Statements: 5, externalFetches: 0, rowsWritten: 3, rowsRead: 8, fullScans: 17 },
     "customer-otp-request": { d1Calls: 16, d1Statements: 20, externalFetches: 0, rowsWritten: 8, rowsRead: 19, fullScans: 2 },
-    "customer-otp-verify": { d1Calls: 8, d1Statements: 20, externalFetches: 0, rowsWritten: 12, rowsRead: 4, fullScans: 1 },
+    "customer-otp-verify": { d1Calls: 8, d1Statements: 12, externalFetches: 0, rowsWritten: 12, rowsRead: 4, fullScans: 1 },
     "account-summary": { d1Calls: 12, d1Statements: 13, externalFetches: 0, rowsWritten: 0, rowsRead: 10, fullScans: 0 },
     "account-summary-300": { d1Calls: 12, d1Statements: 13, externalFetches: 0, rowsWritten: 0, rowsRead: 10, fullScans: 0 },
     "checkout-3-commit-signed-in": { d1Calls: 14, d1Statements: 64, externalFetches: 0, rowsWritten: 46, rowsRead: 51, fullScans: 13 },

@@ -218,7 +218,8 @@ export const moderateReviewsBodySchema = z.object({
 
 export const moderateReviewsResultSchema = z.object({
   updated: z.array(z.object({ id: z.string(), previousStatus: reviewStatusSchema, version: z.number().int().positive() })),
-  skipped: z.array(z.string()).openapi({ description: "Not moved: not in a status the action applies to, changed since staff saw it, or missing." }),
+  skipped: z.array(z.string()).openapi({ description: "Not moved: not in a status the action applies to, changed since staff saw it, or missing; on a restore, also a review whose buyer has a newer live one (`replaced`)." }),
+  replaced: z.array(z.object({ id: z.string(), liveReviewId: z.string() })).openapi({ description: "The skipped reviews a restore left rejected because their buyer has a newer live review of the product, each with that review. Empty for the other actions." }),
 }).openapi("ModerateReviewsResult");
 
 export const reviewReplyBodySchema = z.object({

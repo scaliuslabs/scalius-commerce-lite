@@ -80,10 +80,5 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1] && pro
   const result = renderConversationInboxCountsMigration(ddl);
   writeFileSync(path, result.sqlite);
   writeFileSync(new URL(`../migrations/postgres/${CONVERSATION_INBOX_COUNTS_MIGRATION}.sql`, import.meta.url), result.postgres);
-  const contractPath = new URL("../src/schema-contract.ts", import.meta.url);
-  let contract = readFileSync(contractPath, "utf8").replace(/version: 140,\n {2}name: "0140_buyer_public_counts"/, `version: 141,\n  name: "${CONVERSATION_INBOX_COUNTS_MIGRATION}"`);
-  const entry = `  {\n    version: 141,\n    name: "${CONVERSATION_INBOX_COUNTS_MIGRATION}",\n    sourceSha256: "${result.digest}",\n  },\n`;
-  contract = contract.includes('version: 141,\n    name:') ? contract.replace(/ {2}\{\n {4}version: 141,[\s\S]*?\n {2}\},\n/, entry) : contract.replace("] as const;", `${entry}] as const;`);
-  writeFileSync(contractPath, contract);
   process.stdout.write(`Generated ${CONVERSATION_INBOX_COUNTS_MIGRATION}: ${result.sqlite.split(BREAKPOINT).length} statements, digest ${result.digest}\n`);
 }

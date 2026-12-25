@@ -46,12 +46,13 @@ export function moderationBody(reviews: readonly SeenReview[], action: Moderatio
 
 /** Moderates any number of reviews, 90 per request, one after another. */
 export async function moderateReviews(reviews: readonly SeenReview[], action: ModerationAction, reason?: ReviewRejectionReason): Promise<ModerateResult> {
-  const result: ModerateResult = { updated: [], skipped: [] };
+  const result: ModerateResult = { updated: [], skipped: [], replaced: [] };
   for (let start = 0; start < reviews.length; start += MODERATION_BATCH) {
     const body = moderationBody(reviews.slice(start, start + MODERATION_BATCH), action, reason);
     const chunk = await apiData(postApiV1AdminReviewsModerate({ body }));
     result.updated.push(...chunk.updated);
     result.skipped.push(...chunk.skipped);
+    result.replaced.push(...chunk.replaced);
   }
   return result;
 }

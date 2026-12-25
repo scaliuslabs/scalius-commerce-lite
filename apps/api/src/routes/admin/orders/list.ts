@@ -1,5 +1,6 @@
 // Dashboard order list, export, payment-recovery lists, and the order form product picker.
-import { createRoute, z } from "@hono/zod-openapi";
+import { z } from "@hono/zod-openapi";
+import { createRoute } from "../../../openapi/route";
 import { adminRouter } from "../admin-router";
 import { assertContactSearchAllowed } from "../contact-access";
 import {
@@ -18,7 +19,7 @@ import { FulfillmentStatus, PaymentStatus, orders, productVariants, products } f
 import { and, inArray, isNull, sql } from "drizzle-orm";
 import { ValidationError } from "../../../utils/api-error";
 import { ok } from "../../../utils/api-response";
-import { keysetPaginatedEnvelope, keysetQuerySchema, errorResponses } from "../../../schemas/responses";
+import { errorResponses, jsonResponse, keysetPaginatedEnvelope, keysetQuerySchema } from "../../../schemas/responses";
 import { orderSummarySchema, productSummarySchema } from "../../../schemas/entities";
 import { parseStoreDateOnlyBoundary } from "../order-date-filter";
 import {
@@ -41,6 +42,7 @@ import { appListQuerySchema, appListValuesSchema, planAppList } from "../../../p
 import { matchingSchema } from "../../../schemas/bulk-matching";
 import type { Database } from "@scalius/database/client";
 import type { OrderListFilter } from "@scalius/core/modules/orders";
+import { PERMISSIONS } from "@scalius/core/auth/rbac/permissions";
 
 const app = adminRouter();
 
@@ -173,6 +175,8 @@ function exportSort(requested: OrderListSort | undefined, fallback: OrderListSor
 
 const catalogProductsRoute = createRoute({
     operationId: "dashboard.orders.catalog_products",
+    permission: PERMISSIONS.ORDERS_VIEW,
+    when: "Use when finding products and SKUs to put on a manual order.",
     method: "get",
     path: "/catalog-products",
     tags: ["Admin - Orders"],
@@ -186,26 +190,19 @@ const catalogProductsRoute = createRoute({
         }),
     },
     responses: {
-        200: {
-            description: "Paginated active product catalog",
-            content: {
-                "application/json": {
-                    schema: keysetPaginatedEnvelope("products", productSummarySchema.extend({
-                        availableStock: z.number().int().nullable().openapi({
-                            description: "Units buyers can still order across active SKUs; null when a SKU has no stock limit.",
-                        }),
-                        /** A buyer input is required: collect it before adding the line. */
-                        requiresCustomization: z.boolean(),
-                        /**
-                         * The product's buyer inputs, then the active apps' line inputs its SKUs
-                         * take (each with `appId`, and `variantIds` when only some SKUs take it),
-                         * to render in the picker; null when none.
-                         */
-                        customization: customizationViewSchema.nullable(),
-                    })),
-                },
-            },
-        },
+        200: jsonResponse("Paginated active product catalog", keysetPaginatedEnvelope("products", productSummarySchema.extend({
+            availableStock: z.number().int().nullable().openapi({
+                description: "Units buyers can still order across active SKUs; null when a SKU has no stock limit.",
+            }),
+            /** A buyer input is required: collect it before adding the line. */
+            requiresCustomization: z.boolean(),
+            /**
+             * The product's buyer inputs, then the active apps' line inputs its SKUs
+             * take (each with `appId`, and `variantIds` when only some SKUs take it),
+             * to render in the picker; null when none.
+             */
+            customization: customizationViewSchema.nullable(),
+        }))),
         ...errorResponses,
     },
 });
@@ -273,6 +270,11 @@ app.openapi(catalogProductsRoute, async (c) => {
 
 const listOrdersRoute = createRoute({
     operationId: "dashboard.orders.list",
+    // =============================================
+    // Orders API
+    // =============================================
+    permission: PERMISSIONS.ORDERS_VIEW,
+    when: "Use when finding orders: by number, status, unfulfilled/unshipped, unpaid, overdue invoices (view=overdue), date or customer.",
     method: "get",
     path: "/",
     tags: ["Admin - Orders"],
@@ -312,10 +314,7 @@ const listOrdersRoute = createRoute({
         })
     },
     responses: {
-        200: {
-            description: "Cursor-paginated order list with a capped total",
-            content: { "application/json": { schema: keysetPaginatedEnvelope("orders", orderSummarySchema, { appValues: appListValuesSchema }) } },
-        },
+        200: jsonResponse("Cursor-paginated order list with a capped total", keysetPaginatedEnvelope("orders", orderSummarySchema, { appValues: appListValuesSchema })),
         ...errorResponses,
     }
 });
@@ -360,6 +359,18 @@ app.openapi(listOrdersRoute, async (c) => {
 
 const exportOrdersRoute = createRoute({
     operationId: "dashboard.orders.export",
+    permission: PERMISSIONS.ORDERS_VIEW,
+    agent: {
+      batch: "forbidden",
+      artifact: {
+        mediaTypes: ["text/csv"],
+        disposition: "attachment",
+        filenamePolicy: "content-disposition",
+        maxArtifactBytes: 16_777_216,
+        delivery: "authenticated-handle",
+      },
+    },
+    when: "Use when exporting orders (filtered by date, status...) as a CSV file.",
     method: "get",
     path: "/export",
     tags: ["Admin - Orders"],
@@ -512,6 +523,8 @@ app.openapi(exportOrdersRoute, async (c) => {
 
 const paymentRecoveryListRoute = createRoute({
     operationId: "dashboard.orders.payment_recovery_list",
+    permission: PERMISSIONS.ORDERS_VIEW,
+    when: "Use when asked which orders have failed or stuck online payments to recover.",
     method: "get",
     path: "/payment-recovery",
     tags: ["Admin - Orders"],
@@ -538,10 +551,7 @@ const paymentRecoveryListRoute = createRoute({
         }),
     },
     responses: {
-        200: {
-            description: "Cursor-paginated hosted-payment recovery order list with a capped total",
-            content: { "application/json": { schema: keysetPaginatedEnvelope("orders", orderSummarySchema) } },
-        },
+        200: jsonResponse("Cursor-paginated hosted-payment recovery order list with a capped total", keysetPaginatedEnvelope("orders", orderSummarySchema)),
         ...errorResponses,
     },
 });
@@ -569,6 +579,18 @@ app.openapi(paymentRecoveryListRoute, async (c) => {
 
 const paymentRecoveryExportRoute = createRoute({
     operationId: "dashboard.orders.payment_recovery_export",
+    permission: PERMISSIONS.ORDERS_VIEW,
+    agent: {
+      batch: "forbidden",
+      artifact: {
+        mediaTypes: ["text/csv"],
+        disposition: "attachment",
+        filenamePolicy: "content-disposition",
+        maxArtifactBytes: 16_777_216,
+        delivery: "authenticated-handle",
+      },
+    },
+    when: "Use when exporting failed or incomplete online payment orders as CSV.",
     method: "get",
     path: "/payment-recovery/export",
     tags: ["Admin - Orders"],

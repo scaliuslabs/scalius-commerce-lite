@@ -102,7 +102,6 @@ const refundOrderBodySchema = z.object({
 
 /** The dashboard refund: staff (or an agent on their grant) give money back on an order. */
 export const ORDER_REFUND = defineOperation({
-  mount: "/admin/orders",
   route: {
     operationId: "dashboard.orders.refund",
     method: "post",
@@ -181,7 +180,6 @@ const refundCreateBody = z.object({
  * required Idempotency-Key. An app needs the Sensitive `write_refunds`.
  */
 export const APP_REFUND = defineOperation({
-  mount: "/admin/resources",
   route: {
     operationId: "dashboard.resources.refunds.create",
     method: "post",
@@ -206,7 +204,7 @@ export const APP_REFUND = defineOperation({
     },
   },
   permission: { permission: PERMISSIONS.ORDERS_REFUND },
-  agent: { risk: "financial", openWorld: true, idempotency: "required", batch: "forbidden", uncurated: true },
+  agent: { risk: "financial", openWorld: true, idempotency: "required", batch: "forbidden" },
   when: "Use when an app gives money back on an order, in minor units, naming the order lines it is for.",
   input: async (c, _db, { param, json, header }: { param: { id: string }; json: z.infer<typeof refundCreateBody>; header: { "idempotency-key": string } }) => ({
     orderId: param.id,
