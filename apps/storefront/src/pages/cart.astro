@@ -1294,7 +1294,8 @@ const dialogLabels = Object.fromEntries(Object.entries(cartPlan.labels).filter((
   import { codPaymentStep } from "@/lib/checkout/payment-step";
   import { findNamedCheckoutControl } from "@/lib/checkout/form-controls";
   
-  import { FOREIGN_ADDRESS_FIELDS, FOREIGN_FIELD_RULE, LOCATION_COUNTRY, savedAddressCountry, shippingCountryName, shippingCountryOf } from "@/lib/checkout/shipping-country";
+  import { countryName } from "@/lib/country-name";
+  import { FOREIGN_ADDRESS_FIELDS, FOREIGN_FIELD_RULE, LOCATION_COUNTRY, savedAddressCountry, shippingCountryOf } from "@/lib/checkout/shipping-country";
   import { ADDRESS_RULES_EVENT, enhanceShippingCountry, missingAddressRules } from "@/lib/checkout/country-address";
   import { addressAutocompleteService, pageLocale } from "@/lib/app-services";
   import {
@@ -1388,9 +1389,7 @@ const dialogLabels = Object.fromEntries(Object.entries(cartPlan.labels).filter((
   const guestCheckoutEnabled = meta?.dataset.guestCheckoutEnabled !== "false"; // default true
   // The frontmatter always serializes a fully resolved language (English
   // fallback included), so the browser never ships the default copy tables.
-  const checkoutCopy = (
-    window.__CHECKOUT_LANGUAGE__ as { languageData: CheckoutLanguageStrings }
-  ).languageData;
+  const { code: checkoutWords, languageData: checkoutCopy } = window.__CHECKOUT_LANGUAGE__ as { code: string; languageData: CheckoutLanguageStrings };
   const checkoutUnavailableMessage =
     meta?.dataset.checkoutUnavailableMessage ||
     checkoutCopy.checkoutUnavailableMessage;
@@ -1438,7 +1437,7 @@ const dialogLabels = Object.fromEntries(Object.entries(cartPlan.labels).filter((
       return countryCode === "BD" || !served || served.has(countryCode)
         ? null
         : checkoutText(checkoutCopy.deliveryCountryUnavailableText, {
-            country: shippingCountryName(countryCode, document.documentElement.lang || "en"),
+            country: countryName(countryCode, checkoutWords),
           });
     },
     signal: cartPageSignal,
