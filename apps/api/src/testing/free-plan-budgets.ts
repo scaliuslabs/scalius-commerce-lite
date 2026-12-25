@@ -603,13 +603,13 @@ export const BUYER_ORDER_READ_BUDGETS = {
  * draws, never one per row, only when the page's own read asks (`buyerUi=run`): neither form of
  * the status poll (`paymentRecovery=omit`, or `include` when the page asks about a retry) runs one.
  * The account order reads its lines' delivery messages (2026-11-24, wave 3 k2): one statement,
- * two when the order has one (its lines, for a split kit item's shared message). The receipt
- * reads the buyer's live reviews on their account's orders in the same call (2026-12-25): one
+ * two when the order has one (its lines, for a split kit item's shared message). Every read of
+ * the order takes the buyer's live reviews on their account's orders in the same call (2026-12-25): one
  * statement, so an order that joined the account later opens no second review of a product.
  */
 export const BUYER_ORDER_KIT_APP_READ_BUDGETS = {
   receiptKitApp: { d1Calls: 27, d1Statements: 30 },
-  receiptKitAppPoll: { d1Calls: 21, d1Statements: 23 },
-  receiptKitAppRetryPoll: { d1Calls: 21, d1Statements: 23 },
-  accountKitApp: { d1Calls: 21, d1Statements: 28 },
+  receiptKitAppPoll: { d1Calls: 21, d1Statements: 24 },
+  receiptKitAppRetryPoll: { d1Calls: 21, d1Statements: 24 },
+  accountKitApp: { d1Calls: 21, d1Statements: 29 },
 } as const;

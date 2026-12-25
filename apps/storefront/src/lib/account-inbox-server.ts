@@ -173,7 +173,7 @@ function readTopics(value: unknown): BuyerConversationTopic[] {
 export async function readInbox(request: Request, cursor?: string): Promise<ReadResult<BuyerInboxPage>> {
   const headers = buyerProofHeaders(request, { kind: "account" });
   if (!headers) return { ok: false, reason: "signed_out" };
-  const response = await callBuyerApi("conversations", 
+  const response = await callBuyerApi("conversations",
     withQuery("/api/v1/customer-auth/conversations", { cursor, ...presenceQuery() }),
     { method: "GET", headers },
     READ_TIMEOUT_MS,
@@ -201,7 +201,7 @@ export async function readConversation(
 ): Promise<ReadResult<BuyerConversationThread | null>> {
   const headers = buyerCredentialHeaders(request, target);
   if (!headers) return { ok: false, reason: isReceiptTarget(target) ? "no_access" : "signed_out" };
-  const response = await callBuyerApi("conversations", 
+  const response = await callBuyerApi("conversations",
     withQuery(conversationApiPaths(target).read, { beforeSeq, afterSeq, ...presenceQuery() }),
     { method: "GET", headers },
     READ_TIMEOUT_MS,
