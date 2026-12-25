@@ -199,9 +199,6 @@ export function TwoFactorForm({ next }: { next?: string } = {}) {
       <form method="post" action="/auth/two-factor" onSubmit={handleSubmit} noValidate className="flex flex-col gap-4">
         <AuthAlert message={failure}>
           {failure?.key === "signInExpired" ? <SignOutButton label="backToSignIn" /> : null}
-          {failure?.key === "codeNotSent" ? (
-            <button type="button" className={linkClassName} onClick={() => switchMethod("backup")}>{t("useBackup")}</button>
-          ) : null}
         </AuthAlert>
         {method === "backup" ? (
           <Field id="backup-code" label={t("backupCodeLabel")} error={codeMessage}>
