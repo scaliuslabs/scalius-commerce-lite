@@ -14,7 +14,7 @@ export const EVENT_WHEN = {
   "order.updated": "Sent when something you can see on a placed order changes: a status, an amount, the payment method, the contact, an address, the delivery method, the note, the invoice number, archiving; also when a line is exchanged at the same total. Sent beside `order.paid` and `order.cancelled`. Tags, holds and custom fields send nothing. An order that ended unpaid can still send it when money comes late.",
   "order.paid": "Sent when the payment status becomes `paid`, also for an order placed already paid. It can come again for one order that owed more after a change. Never for a cancelled order: money that comes too late goes back by itself.",
   "order.cancelled": "Sent when a placed order is cancelled. An online checkout that ended unpaid sends `order.expired` instead.",
-  "order.expired": "Sent when an online checkout ends before its order was placed, by time or by staff. Give back what your function committed with it. No `order.created` came before it.",
+  "order.expired": "Sent when an online checkout ends before its order was placed: by time, by staff, or by its buyer to pay another way or change the cart. Give back what your function committed with it. No `order.created` came before it.",
   "order.refunded": "Sent for each payment whose money went back, so a refund over two payments sends two. Also for refunds made at the provider, outside the store, and for late money of an order that ended unpaid.",
   "return.updated": "Sent when a return is opened and whenever its status changes. Units received while it stays in one status send nothing: read `returns.get`.",
   "product.created": "Sent when a product is created, drafts included.",

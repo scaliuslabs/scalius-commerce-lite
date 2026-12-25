@@ -317,7 +317,7 @@ async function recoverExistingCheckout(recovery: HostedPaymentRecoverySession): 
   const checkoutId = checkoutData?.checkoutRequestId ?? checkoutData?.checkoutId;
   if (!recovery.checkoutId || recovery.checkoutId !== checkoutId) return false;
   const version = initVersion;
-  const status = await inspectCheckoutRecovery(recovery);
+  const { status } = await inspectCheckoutRecovery(recovery);
   if (version !== initVersion) return true;
   const current = readHostedPaymentRecoverySession();
   if (JSON.stringify(current) !== JSON.stringify(recovery)) {

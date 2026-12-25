@@ -15,6 +15,7 @@ import ProductCard from "@/components/cards/ProductCard.astro";
 import ProductGrid from "@/components/cards/ProductGrid.astro";
 import { recommendationTitle } from "@/lib/recommendations";
 import { storeContactLinks } from "@/lib/store-contact";
+import StartCheckoutOver from "@/components/StartCheckoutOver.astro";
 import StoreContact from "@/components/StoreContact.astro";
 import {
   getProductRecommendations,
@@ -319,6 +320,9 @@ const orderRecommendations = order && showsSuccessHero && !statusView
       )}
       {payRefusal && (
         <p class="no-print mt-4 text-sm text-muted-foreground" data-retry-refusal>{payRefusal}</p>
+      )}
+      {order.status === "incomplete" && paymentAwaited && (
+        <StartCheckoutOver orderId={order.id} language={checkoutLanguage.code} checkoutConfig={checkoutConfig} class="mx-auto mt-3 max-w-sm" />
       )}
       {refusalNeedsStore && (
         <StoreContact layoutData={layoutData} label={copy.storeContactLabelText} class="no-print mt-2 text-sm text-muted-foreground" />

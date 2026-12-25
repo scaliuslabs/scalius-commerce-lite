@@ -1,5 +1,5 @@
 import { installCartCalls } from "./cart-calls";
-import { checkoutText } from "@/lib/checkout-text";
+import { checkoutText, pageOrderNumber } from "@/lib/checkout-text";
 import { holdFocus, redraw, redrawHtml } from "@/lib/redraw";
 import { buyerApiErrorTextNow, loadBuyerApiErrors } from "../buyer-api-error-text-later";
 import { readBuyerAttributes } from "@/lib/buyer-ui/state";
@@ -287,9 +287,13 @@ function clearExpiredCheckoutAttempt(checkoutId: string): void {
 async function refreshCheckoutRecovery(signal: AbortSignal): Promise<void> {
   const recovery = hostedPaymentRecoverySession;
   if (!recovery) return;
-  const status = await inspectCheckoutRecovery(recovery);
-  if (signal.aborted || status !== "expired"
-    || JSON.stringify(readHostedPaymentRecoverySession()) !== JSON.stringify(recovery)) return;
+  const checkout = await inspectCheckoutRecovery(recovery);
+  if (signal.aborted || JSON.stringify(readHostedPaymentRecoverySession()) !== JSON.stringify(recovery)) return;
+  if (checkout.status === "active") {
+    const reference = document.getElementById("checkoutRecoveryReference");
+    if (reference) reference.textContent = pageOrderNumber(checkout.orderNumber, recovery.orderId, pageCheckoutLanguage().code);
+  }
+  if (checkout.status !== "expired") return;
   clearHostedPaymentRecoverySession();
   hostedPaymentRecoverySession = null;
   if (recovery.checkoutId) clearExpiredCheckoutAttempt(recovery.checkoutId);
@@ -314,8 +318,15 @@ function renderCheckoutRecoveryNotice(): void {
     return;
   }
 
-  reference.textContent = hostedPaymentRecoverySession.orderId;
+  // The number the buyer knows the order by comes with its state (`refreshCheckoutRecovery`).
+  if (notice.dataset.orderId !== hostedPaymentRecoverySession.orderId) reference.textContent = "";
+  notice.dataset.orderId = hostedPaymentRecoverySession.orderId;
   link.href = hostedPaymentRecoverySession.href;
+  const startOver = notice.querySelector<HTMLFormElement>("form[data-start-over]");
+  if (startOver) {
+    (startOver.elements.namedItem("orderId") as HTMLInputElement).value = hostedPaymentRecoverySession.orderId;
+    startOver.hidden = false;
+  }
   notice.classList.remove("hidden");
   notice.setAttribute("aria-hidden", "false");
 }

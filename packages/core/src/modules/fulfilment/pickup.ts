@@ -10,7 +10,7 @@ import {
     OrderStatus,
 } from "@scalius/database/schema";
 import type { BatchItem } from "drizzle-orm/batch";
-import { and, eq, inArray, isNull, ne, sql } from "drizzle-orm";
+import { and, eq, inArray, isNull, notInArray, sql } from "drizzle-orm";
 import { ConflictError, NotFoundError, OrderRevisionConflictError, ValidationError } from "@scalius/core/errors";
 import {
   buildOrderReadyForPickupNotificationDedupeKey,
@@ -76,6 +76,9 @@ export async function markOrderReadyForPickup(
     if (order.fulfillmentStatus === FulfillmentStatus.COMPLETE) {
         throw new ValidationError("This order was already collected.");
     }
+    if (order.fulfillmentStatus === FulfillmentStatus.REFUNDED) {
+        throw new ValidationError("Every item of this order was refunded, so nothing is left to collect.");
+    }
     assertNoActiveShipmentClaim(order);
 
     const claimedVersion = order.version + 1;
@@ -92,7 +95,7 @@ export async function markOrderReadyForPickup(
         isNull(orders.pickupReadyAt),
         eq(orders.shippingMethodKind, "pickup"),
         inArray(orders.status, [...OPEN_PICKUP_STATUSES]),
-        ne(orders.fulfillmentStatus, FulfillmentStatus.COMPLETE),
+        notInArray(orders.fulfillmentStatus, [FulfillmentStatus.COMPLETE, FulfillmentStatus.REFUNDED]),
         noActiveShipmentClaimCondition(),
     )!;
     const statements: BatchItem<"sqlite">[] = [

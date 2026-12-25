@@ -132,6 +132,24 @@ export async function askProvider(input: { orderId: string; proof: string; gatew
   }, { retries: 0, timeout: VIEW_TIMEOUT_MS, auth: false }).catch(() => undefined);
 }
 
+/** Ends an unpaid online checkout with this browser's own receipt; false when it cannot end now, or the store could not say. */
+export async function startCheckoutOver(request: Request, input: { orderId: string; receiptToken: string }): Promise<boolean> {
+  try {
+    const response = await apiFetch("/orders/start-over", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", ...buyerIpHeaders(request) },
+      body: JSON.stringify(input),
+      cache: "no-store",
+    }, { retries: 0, timeout: VIEW_TIMEOUT_MS, auth: true });
+    if (!response.ok) return false;
+    const { data } = await response.json() as { data?: { ended?: unknown } };
+    return data?.ended === true;
+  } catch (error) {
+    console.error("[pay] starting over failed:", error instanceof Error ? error.name : "unknown");
+    return false;
+  }
+}
+
 export interface PayReturn {
   /** The method the buyer comes back from. */
   gateway: string | null;

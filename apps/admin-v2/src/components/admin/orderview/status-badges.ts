@@ -107,6 +107,7 @@ const FULFILMENT_BADGES: Record<FulfillmentStatusValue, OrderBadge> = {
   pending: { key: "fulfillment.pending", variant: "attention" },
   partial: { key: "fulfillment.partial", variant: "warning" },
   complete: { key: "fulfillment.complete", variant: "secondary" },
+  refunded: { key: "fulfillment.refunded", variant: "secondary" },
 };
 
 /**
