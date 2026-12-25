@@ -28,7 +28,7 @@ import {
   type PaymentGateway,
   type PaymentProviders,
 } from "@scalius/core/modules/payments";
-import { recordOrderFulfilment, voidOrderFulfilment } from "@scalius/core/modules/fulfilment";
+import { processCodAction, recordOrderFulfilment, voidOrderFulfilment } from "@scalius/core/modules/fulfilment";
 import { createFakeGateway, FAKE_GATEWAY_ID, seedOrderReservationSql } from "@scalius/core/testing";
 import type { Database } from "@scalius/database/client";
 import type { Faults } from "@scalius/database/testing/faults";
@@ -477,6 +477,7 @@ async function liveOneOrder(world: EndsWorld, seed: number, steps: number, seen:
       }, ENDS_ENV.CREDENTIAL_ENCRYPTION_KEY, provider.providers);
       if (parcels.length) await voidOrderFulfilment(db, id, pick(parcels));
     })],
+    ["staff take it as a cash order", 1, () => attempt(() => processCodAction(db, id, { action: "start" }))],
     ["staff cancel", 1, () => attempt(() => updateOrderStatus(db, id, "cancelled"))],
     ["staff record cash", 1, () => attempt(async () => {
       const order = await readEndsOrder(db, id);
