@@ -107,7 +107,8 @@ export const SDK_SIZE_BUDGETS_KIB = {
   entries: {
     // The root re-exports the sealed scope and error tables whole: they grew with the stable API wave's
     // scopes and codes (+5.2), the dashboard UI builders (+1.9) and the code names the runtime reads (+4.4).
-    ".": 97, // 94.9 (82.2)
+    // An app route open to devices, and full screens in the manifest's types and rules (+2).
+    ".": 99, // 97.5 (94.9)
     "./runtime": 37, // 35.1 (52.3)
     // Image's phone density cap (@scalius/shared/responsive-sizes, +3.1 unminified, about 1 minified in a theme)
     // keeps a DPR 3 phone from fetching 3x photo bytes from every theme.
@@ -119,7 +120,7 @@ export const SDK_SIZE_BUDGETS_KIB = {
     "./screen": 2, // 1.0
     // Tooling: they run in Node; the ceiling only stops a runaway.
     "./fixtures": 16.5, // 15.0 (15.0)
-    "./manifest": 1445, // 1394.0 (1375.7)
+    "./manifest": 1460, // 1446.6 (1394.0)
     // The harness answers every stable operation as the sealed contract does (+105, the wave's operations) and
     // checks and sends an admin screen as the dashboard does (+21, the newer blocks and the form logic).
     // It also runs a full screen and an app's own device outside the dashboard as the store does.
