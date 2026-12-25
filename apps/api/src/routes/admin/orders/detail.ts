@@ -552,6 +552,7 @@ const updateOrderDetailsRoute = createRoute({
         preconditions: [{ input: "/body/expectedVersion", read: "/data/version" }],
         fields: {
           "/body/customerPhone": "/data/customerPhone",
+          "/body/customerEmail": "/data/customerEmail",
           "/body/shippingCountryCode": "/data/shippingCountryCode",
           "/body/shippingAddress": "/data/shippingAddress",
           "/body/shippingAddressLine2": "/data/shippingAddressLine2",
@@ -566,7 +567,7 @@ const updateOrderDetailsRoute = createRoute({
         },
       },
     },
-    when: "Use when correcting the customer or delivery address of an unshipped order.",
+    when: "Use when correcting a wrong name, phone or delivery address of an order before it is sent.",
     method: "put",
     path: "/{id}/details",
     tags: ["Admin - Orders"],

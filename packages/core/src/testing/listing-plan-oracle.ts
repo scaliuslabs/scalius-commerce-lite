@@ -3,9 +3,10 @@
 // its `fixture_listing_plan` CTE expanded six times, 301 cursors with a price filter
 // and a colour, 373 with every filter kind). Frozen from listing.ts as the
 // oracle of listing-plan.oracle.d1.test.ts and its PostgreSQL twin; never
-// call it elsewhere. Its `fixture_` names keep it out of the statement census. It replaces listing-plan.ts alone: the conditions, the
-// order and the ids that listing.ts hands to the plan are the same on both
-// sides, so a mistake there moves both and the comparison cannot see it.
+// call it elsewhere. Its `fixture_` names keep it out of the statement census.
+// It replaces listing-plan.ts alone: the conditions, the order and the ids that
+// listing.ts hands to the plan are the same on both sides, so a mistake there
+// moves both and the comparison cannot see it.
 import { products } from "@scalius/database/schema";
 import { sql, type SQL } from "drizzle-orm";
 import { allOf } from "../utils/all-of";

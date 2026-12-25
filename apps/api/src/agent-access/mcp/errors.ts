@@ -187,6 +187,17 @@ function validationIssue(error: Record<string, unknown>): { field: string; messa
   return null;
 }
 
+/** A refused field where the agent sent it: the route's schemas do not say whether a name was a path, query or body one. */
+function fieldPlace(operationId: string, field: string): string {
+  const name = /^body\.([^.]+)/.exec(field)?.[1];
+  const schema = AGENT_OPERATIONS_BY_ID[operationId]?.inputSchema;
+  if (!name || !isRecord(schema) || !Array.isArray(schema.parameters)) return field;
+  const parameter = schema.parameters.find((candidate) => isRecord(candidate) && candidate.name === name && (candidate.in === "query" || candidate.in === "path"));
+  // A body that declares the same name keeps it.
+  if (!isRecord(parameter) || (schema.requestBody && parameter.in === "query")) return field;
+  return `${String(parameter.in)}.${field.slice("body.".length)}`;
+}
+
 function permissionOf(operation: AgentOperationManifestEntry | undefined): string | null {
   if (!operation) return null;
   const rbac = operation.rbac;
@@ -221,6 +232,8 @@ interface RecoveryInput {
   retryAfterMs?: number;
   /** The operations a refusal may name that the calling grant can run; absent: none. */
   runnable?: ReadonlySet<string>;
+  /** The route refused a well-formed request (no field at fault): what to do is in the message. */
+  stateRefusal?: boolean;
 }
 
 function recoveryOf(input: RecoveryInput): Recovery {
@@ -239,6 +252,12 @@ function recoveryOf(input: RecoveryInput): Recovery {
   if (code === "confirmation_declined") {
     return { retry: "no", hint: "The merchant did not approve. Do not retry unless they ask for the change again." };
   }
+  if (code === "approval_too_large" || code === "approval_not_reviewable") {
+    return { retry: "no", hint: "Change the request as the message says and send it without approvalId; nobody was asked yet." };
+  }
+  if (code === "selection_needs_ids") {
+    return { retry: "no", hint: "Read every page of the list with the same filter, then send those ids, at most 200 records a change." };
+  }
   if (code.startsWith("approval_")) {
     return {
       retry: "no",
@@ -248,10 +267,22 @@ function recoveryOf(input: RecoveryInput): Recovery {
       ...(status === 409 ? { current: null } : {}),
     };
   }
+  if (status === 401 && code !== AGENT_GRANT_INACTIVE && operation?.surface === "storefront") {
+    return { retry: "no", hint: "The customer must sign in first: call storefront.customer_auth.begin (the shop approves it) and give them its link. Then repeat this call." };
+  }
   if (status === 401 || code === AGENT_GRANT_INACTIVE) {
     return { retry: "no", hint: "The connection is inactive or expired. Reconnect (scalius auth login, or the client's OAuth sign-in)." };
   }
-  if (status === 403 || code === "operation_forbidden" || code === "wrong_resource") {
+  if (code === "operation_not_for_agents") {
+    return { retry: "no", hint: "Use the operation the message names, or tell the owner to do this in the dashboard." };
+  }
+  if (code === "wrong_resource") {
+    return { retry: "no", hint: "Use the other Scalius connection, or ask the owner to add it in Settings > Agent access." };
+  }
+  if (code === "operation_forbidden") {
+    return { retry: "no", hint: "Tell the owner what is missing: a Super Admin can widen this connection in Settings > Agent access." };
+  }
+  if (status === 403) {
     const permission = permissionOf(operation);
     return {
       retry: "no",
@@ -344,6 +375,12 @@ function recoveryOf(input: RecoveryInput): Recovery {
   if (code === "missing_path_parameter" || code === "unknown_path_parameter") {
     return { retry: "no", hint: `Pass exactly the path parameters scalius_describe lists for ${operationId ?? "the operation"}.` };
   }
+  if (code === "unknown_query_parameter") {
+    return { retry: "no", hint: "Use a listed parameter, or read without it and filter the rows yourself." };
+  }
+  if (code === "selection_matches_everything") {
+    return { retry: "no", hint: "Send the filter the merchant named, or the ids. If they do mean every record, read the ids of every page and send those." };
+  }
   if (code === "unknown_body_property") {
     return { retry: "no", hint: "Remove the property; scalius_describe lists the accepted body fields." };
   }
@@ -360,6 +397,10 @@ function recoveryOf(input: RecoveryInput): Recovery {
     const list = siblingOperation(operationId, LIST_SIBLINGS);
     return { retry: "no", hint: list ? `Nothing has that id. Resolve the id with ${list}.` : "Nothing has that id. Resolve it with a list or search read first." };
   }
+  if ((status === 400 || status === 422) && input.stateRefusal) {
+    // The input was well formed: a rule of the store refused it, which describe cannot explain.
+    return { retry: "no", hint: `The message is a rule of the store, not a mistake in the shape.${read ? ` Read ${read} for the current state,` : " Read the current state,"} then do what it asks first.` };
+  }
   if (status === 400 || status === 422) {
     return { retry: "no", hint: `Fix the input; scalius_describe ${operationId ?? "<operationId>"} shows the accepted shape and an example.` };
   }
@@ -373,7 +414,7 @@ function recoveryOf(input: RecoveryInput): Recovery {
         : "Temporary failure. Retry in a few seconds.",
     };
   }
-  return { retry: "no", hint: "See message." };
+  return { retry: "no", hint: "Do what the message says; if it does not help, read the current state and tell the owner what was refused." };
 }
 
 function retryAfterFromDetails(details: unknown): number | undefined {
@@ -399,11 +440,12 @@ function bounded(error: AgentToolError): AgentToolError {
   while (candidate.issues && candidate.issues.length > 1 && !fits(candidate)) candidate = { ...candidate, issues: candidate.issues.slice(0, -1) };
   if (candidate.issues && !fits(candidate)) {
     const { issues: _issues, ...rest } = candidate;
-    candidate = rest;
+    // The message must not point at problems that are no longer there.
+    candidate = { ...rest, message: rest.message.replace("; see error.issues)", ")") };
   }
   if (fits(candidate)) return candidate;
   for (const length of [240, 160, 96, 48]) {
-    candidate = { ...candidate, message: cutAtWord(error.message, length) };
+    candidate = { ...candidate, message: cutAtWord(candidate.issues ? error.message : error.message.replace("; see error.issues)", ")"), length) };
     if (fits(candidate)) return candidate;
   }
   candidate = { ...candidate, hint: candidate.hint.slice(0, 160) };
@@ -423,6 +465,7 @@ export function buildAgentToolError(input: {
   field?: string | null;
   retryAfterMs?: number;
   runnable?: ReadonlySet<string>;
+  stateRefusal?: boolean;
   issues?: Array<{ field: string; message: string }>;
 }): AgentToolError {
   const recovery = recoveryFor(input);
@@ -446,6 +489,7 @@ export function buildAgentToolError(input: {
 const FIELD_FROM_MESSAGE: Array<[RegExp, (match: RegExpMatchArray) => string]> = [
   [/^Missing path parameter: (\w+)/, (match) => `path.${match[1]}`],
   [/^Unknown path parameter: (\w+)/, (match) => `path.${match[1]}`],
+  [/^Unknown query parameter '([^']+)'/, (match) => `query.${match[1]}`],
   [/^Unknown body property '([^']+)'/, (match) => `body.${match[1]}`],
 ];
 
@@ -480,8 +524,10 @@ export function errorFromOperationResult(result: AgentOperationResult, runnable?
     : result.redacted
       ? "The operation failed; its error body is withheld."
       : `The operation failed with HTTP ${result.status}.`;
-  const issue = routeError ? validationIssue(routeError) : null;
-  const issues = routeError ? validationIssues(routeError) : [];
+  const located = <T extends { field: string }>(found: T): T => ({ ...found, field: fieldPlace(result.operationId, found.field) });
+  const first = routeError ? validationIssue(routeError) : null;
+  const issue = first ? located(first) : null;
+  const issues = routeError ? validationIssues(routeError).map(located) : [];
   // The route's own message points at its `details.issues`; an agent reads them as `error.issues`.
   const pointed = message.replace("; see details.issues)", issues.length > 1 ? "; see error.issues)" : ")");
   return buildAgentToolError({
@@ -493,6 +539,7 @@ export function errorFromOperationResult(result: AgentOperationResult, runnable?
     requestId: result.requestId,
     details: routeError?.details,
     field: issue?.field ?? null,
+    stateRefusal: routeError !== null && issue === null && code !== "validation_error",
     retryAfterMs: result.retryAfterMs,
     runnable,
   });

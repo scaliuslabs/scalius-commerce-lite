@@ -11,10 +11,10 @@ import { readValidationSnapshot, type ValidationSnapshot } from "./cache-frontie
 import { fetchRuntimeApiApp } from "./runtime/fetch-runtime-app";
 import { runWithPublicRenderContext } from "./runtime/public-render-context";
 import { isWithinRateLimit } from "./utils/rate-limit";
-import { withoutClientAddress } from "./utils/client-ip";
+import { clientAddressHeaders, withoutClientAddress } from "./utils/client-ip";
 
-/** What a render may know of the request beside its URL: the limiter's address and the logs' ids. */
-const RENDER_REQUEST_HEADERS = ["cf-connecting-ip", "x-forwarded-for", "cf-ray", "x-request-id"] as const;
+/** The ids the logs name a request by: with its address (the limiter's), all a render may know of it beside its URL. */
+const REQUEST_ID_HEADERS = ["cf-ray", "x-request-id"] as const;
 
 /**
  * One anonymous public read, rendered the same way wherever it is served:
@@ -32,8 +32,8 @@ export async function renderPublicRead(
   runtimeEnv: Env,
   ctx: ExecutionContext,
 ): Promise<Response> {
-  const headers = new Headers();
-  for (const name of RENDER_REQUEST_HEADERS) {
+  const headers = new Headers(clientAddressHeaders(request));
+  for (const name of REQUEST_ID_HEADERS) {
     const value = request.headers.get(name);
     if (value !== null) headers.set(name, value);
   }
