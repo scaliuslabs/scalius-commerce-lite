@@ -426,27 +426,30 @@ export async function adjustGiftCardBalance(
     return getStaffGiftCardSummary(db, card.id);
 }
 
-/**
- * Status, expiry, owner and note, under optimistic concurrency (`version`;
- * every ledger row also bumps it). Never touches the balance or the code.
- */
-export async function updateGiftCardForStaff(
-    db: Database,
-    input: {
-        giftCardId: string;
-        version: number;
-        status?: GiftCardStatus;
-        expiresAt?: number | null;
-        customerId?: string | null;
-        note?: string | null;
-        /**
-         * An app's write (security audit S2): the owner of a card with a
-         * balance never changes, since the owner can reveal its code. Checked
-         * in the update itself, so a card funded meanwhile is refused too.
-         */
-        ownerFixedWhileFunded?: boolean;
-    },
-): Promise<StaffGiftCardSummary> {
+/** A card whose message can be sent again: it exists and is switched on. */
+export async function readSendableGiftCard(db: Database, giftCardId: string): Promise<StaffGiftCardSummary> {
+    const card = await getStaffGiftCardSummary(db, giftCardId);
+    if (card.status !== "active") throw new ValidationError("Enable the gift card before sending it again.");
+    return card;
+}
+
+export interface GiftCardUpdateInput {
+    giftCardId: string;
+    version: number;
+    status?: GiftCardStatus;
+    expiresAt?: number | null;
+    customerId?: string | null;
+    note?: string | null;
+    /**
+     * An app's write (security audit S2): the owner of a card with a
+     * balance never changes, since the owner can reveal its code. Checked
+     * in the update itself, so a card funded meanwhile is refused too.
+     */
+    ownerFixedWhileFunded?: boolean;
+}
+
+/** Every read and refusal of a gift card edit, writing nothing: the columns it would change. */
+export async function prepareGiftCardUpdate(db: Database, input: GiftCardUpdateInput) {
     const changes: Partial<typeof giftCards.$inferInsert> = {};
     if (input.status !== undefined) changes.status = input.status;
     if (input.expiresAt !== undefined) changes.expiresAt = input.expiresAt;
@@ -463,6 +466,27 @@ export async function updateGiftCardForStaff(
         }
         changes.customerId = input.customerId;
     }
+    /** Why the card as it is now does not take the edit: gone, changed since it was read, or its owner is fixed. */
+    const assertTakesEdit = async () => {
+        const current = await db.select({ version: giftCards.version, balanceMinor: giftCards.balanceMinor, customerId: giftCards.customerId })
+            .from(giftCards).where(eq(giftCards.id, input.giftCardId)).get();
+        if (!current) throw new NotFoundError("Gift card not found.");
+        if (Object.keys(changes).length === 0) return;
+        if (current.version !== input.version) throw new ConflictError("This gift card changed since you opened it. Reload it and try again.");
+        if (input.ownerFixedWhileFunded && changes.customerId !== undefined && current.balanceMinor !== 0 && current.customerId !== changes.customerId) {
+            throw new ForbiddenError("An app can't change who owns a gift card that still has a balance: the owner can see its code. Ask the store's staff to move it.");
+        }
+    };
+    await assertTakesEdit();
+    return { changes, assertTakesEdit };
+}
+
+/**
+ * Status, expiry, owner and note, under optimistic concurrency (`version`;
+ * every ledger row also bumps it). Never touches the balance or the code.
+ */
+export async function updateGiftCardForStaff(db: Database, input: GiftCardUpdateInput): Promise<StaffGiftCardSummary> {
+    const { changes, assertTakesEdit } = await prepareGiftCardUpdate(db, input);
     if (Object.keys(changes).length === 0) return getStaffGiftCardSummary(db, input.giftCardId);
     const nextOwner = changes.customerId;
     const ownerGuard = input.ownerFixedWhileFunded && nextOwner !== undefined
@@ -473,11 +497,7 @@ export async function updateGiftCardForStaff(
         .where(and(eq(giftCards.id, input.giftCardId), eq(giftCards.version, input.version), ownerGuard))
         .returning({ id: giftCards.id });
     if (updated.length === 0) {
-        const current = await db.select({ version: giftCards.version }).from(giftCards).where(eq(giftCards.id, input.giftCardId)).get();
-        if (!current) throw new NotFoundError("Gift card not found.");
-        if (ownerGuard && current.version === input.version) {
-            throw new ForbiddenError("An app can't change who owns a gift card that still has a balance: the owner can see its code. Ask the store's staff to move it.");
-        }
+        await assertTakesEdit();
         throw new ConflictError("This gift card changed since you opened it. Reload it and try again.");
     }
     return getStaffGiftCardSummary(db, input.giftCardId);

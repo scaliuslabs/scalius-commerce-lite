@@ -27,7 +27,7 @@ import {
   parseStorefrontProductSourceKey,
   type HomeProductListRequest,
 } from "@scalius/shared/storefront-theme";
-import { planCollectionProducts, planHomeProductLists, planProductCardFields, priceCardRowsInResults } from "../catalog";
+import { cardDeliveryFeeOf, planCollectionProducts, planHomeProductLists, planProductCardFields, priceCardRowsInResults, selectCardDeliveryFee } from "../catalog";
 import { normalizeCollectionConfig } from "../collections";
 import { marketPriceContextOf, marketShopAmounts, type MarketPricing } from "../price-lists";
 import { translationScopeOf } from "../translations";
@@ -151,8 +151,10 @@ export async function readAppComponentData(
   const manual = (ids: string[]) => normalizeCollectionConfig({ source: "manual", productIds: ids, categoryIds: [], maxProducts: ids.length, title: "", subtitle: "" });
   const pickedPlan = planCollectionProducts(db, picked.map(({ key, ids }) => ({ key, config: manual(ids), maxProducts: ids.length })), translation);
   const fieldsPlan = planProductCardFields(db, [...listPlan.productIdQueries, ...pickedPlan.productIdQueries], cardFields);
+  // The delivery line of every card the sections show: one read, beside the first cards.
+  const feeRead = sources.length > 0 ? [selectCardDeliveryFee(db, translation?.presence ?? null)] : [];
   const objectOffset = mediaPlan.statements.length + listPlan.statements.length + pickedPlan.statements.length + fieldsPlan.statements.length;
-  const statements = [...mediaPlan.statements, ...listPlan.statements, ...pickedPlan.statements, ...fieldsPlan.statements, ...objectStatements, ...collectionRead];
+  const statements = [...mediaPlan.statements, ...listPlan.statements, ...pickedPlan.statements, ...fieldsPlan.statements, ...objectStatements, ...feeRead, ...collectionRead];
   const results: unknown[] = statements.length > 0 ? [...await safeBatch(db, statements as Parameters<typeof safeBatch>[1])] : [];
   const market = await marketPriceContextOf(pricing);
   const listOffset = mediaPlan.statements.length;
@@ -162,12 +164,16 @@ export async function readAppComponentData(
     ...listPlan.productRowSlots.map((slot) => listOffset + slot),
     ...pickedPlan.productRowSlots.map((slot) => pickedOffset + slot),
   ]);
+  const pageCards = {
+    deliveryFeeMinor: feeRead.length > 0 ? cardDeliveryFeeOf(results[results.length - collectionRead.length - 1]) : null,
+    presentShopAmount: marketShopAmounts(market, "fee"),
+  };
   const media = new Map(mediaPlan.resolve(results, 0).map((asset) => [asset.id, asset]));
   const products = new Map<string, unknown[]>(
-    listPlan.resolve(results, listOffset, marketShopAmounts(market, "fee"), fields).map((list) => [list.key, list.products]),
+    listPlan.resolve(results, listOffset, { ...pageCards, fields }).map((list) => [list.key, list.products]),
   );
   const pickedResults = results.slice(pickedOffset, pickedOffset + pickedPlan.statements.length);
-  for (const [key, result] of pickedPlan.resolve(pickedResults, marketShopAmounts(market, "fee"), fields)) products.set(key, result.products);
+  for (const [key, result] of pickedPlan.resolve(pickedResults, { ...pageCards, fields })) products.set(key, result.products);
 
   // Collection sources (their products by each collection's own rules) need
   // the collection's rules first: a second batch, only when a section names one.
@@ -182,7 +188,7 @@ export async function readAppComponentData(
       const collectionFields = planProductCardFields(db, plan.productIdQueries, cardFields);
       const collectionResults = [...await safeBatch(db, [...plan.statements, ...collectionFields.statements] as Parameters<typeof safeBatch>[1])];
       await priceCardRowsInResults(db, market, collectionResults, plan.productRowSlots);
-      for (const [key, result] of plan.resolve(collectionResults, marketShopAmounts(market, "fee"), collectionFields.resolve(collectionResults, plan.statements.length))) products.set(key, result.products);
+      for (const [key, result] of plan.resolve(collectionResults, { ...pageCards, fields: collectionFields.resolve(collectionResults, plan.statements.length) })) products.set(key, result.products);
     }
   }
 

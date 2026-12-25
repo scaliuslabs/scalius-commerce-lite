@@ -273,7 +273,7 @@ export const MUTATIONS = {
   },
   "R5-S4 the page paint behind the default look": {
     why: "a cart whose look this build has not compiled serves the default look on the theme's page paint, which no table checked",
-    rewrites: [rewrite("apps/storefront/src/layouts/Layout.astro", "themePaint(privateStyle !== undefined && !privateTokens ? { ...storefrontTheme, tokens: unpaintedTokens } : storefrontTheme, resolvedTheme)", "themePaint(storefrontTheme, resolvedTheme)")],
+    rewrites: [rewrite("apps/storefront/src/layouts/Layout.astro", "themePaint(privateStyle !== undefined && !privateTokens ? { ...storefrontTheme, tokens: unpaintedTokens } : storefrontTheme, resolvedTheme, isThemePreview)", "themePaint(storefrontTheme, resolvedTheme, isThemePreview)")],
     cases: ["review 5, S4: a page paint behind a look this build has not compiled"],
     expect: /shows a paint of its own/,
   },
@@ -316,7 +316,7 @@ export const MUTATIONS = {
     // With the layout's guard too (review 5, S4), which draws no paint on a cart not in token mode.
     rewrites: [
       rewrite("packages/shared/src/storefront-theme/private-layout.ts", "painted && privatePageHasOwnPage(page) && privatePageNamed({ pages, tokens: value.tokens }, page) ? {} : null", "null"),
-      rewrite("apps/storefront/src/layouts/Layout.astro", "themePaint(privateStyle !== undefined && !privateTokens ? { ...storefrontTheme, tokens: unpaintedTokens } : storefrontTheme, resolvedTheme)", "themePaint(storefrontTheme, resolvedTheme)"),
+      rewrite("apps/storefront/src/layouts/Layout.astro", "themePaint(privateStyle !== undefined && !privateTokens ? { ...storefrontTheme, tokens: unpaintedTokens } : storefrontTheme, resolvedTheme, isThemePreview)", "themePaint(storefrontTheme, resolvedTheme, isThemePreview)"),
     ],
     cases: ["a dark page paint, no private tokens"],
     expect: /shows a paint of its own/,

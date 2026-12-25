@@ -98,9 +98,10 @@ export async function bufferBoundedAgentRequest(
 export async function checkAgentRateLimit(
   env: Env,
   key: string,
+  perMinute?: number,
 ): Promise<boolean> {
   if (!env.RL_STANDARD) return false;
-  return isWithinRateLimit(env, "RL_STANDARD", "agent", key);
+  return isWithinRateLimit(env, "RL_STANDARD", "agent", key, perMinute);
 }
 
 export function agentNoStoreResponse(

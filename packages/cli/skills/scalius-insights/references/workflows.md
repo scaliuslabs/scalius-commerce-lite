@@ -11,10 +11,6 @@ ops: dashboard.home.activity
 ops: dashboard.home.activity -> dashboard.orders.list -> dashboard.orders.payment_recovery_list -> dashboard.inventory_alerts.list -> dashboard.checkout.readiness_get -> dashboard.payments.methods_get -> dashboard.shipping_methods.list -> dashboard.settings.currency_get
 - Interpret activity.daily.bookedRevenue as store-calendar order-day booked gross, not collected cash, profit, or net settlement.
 
-### 30-day booked brief (`dashboard.thirty-day-booked-operations-brief`)
-ops: dashboard.home.activity -> dashboard.settings.currency_get -> dashboard.inventory.list -> dashboard.abandoned_checkouts.summaries_list -> dashboard.orders.payment_recovery_list
-- brief.daily.activity is exactly 30 store calendar days (the store time zone) including zero days; bookedRevenue is booked gross, not paid/settled/n...
-
 ### Sales analytics and reports (`dashboard.sales-analytics`)
 ops: dashboard.reports.overview -> dashboard.reports.list -> dashboard.reports.get
 - Dates are inclusive store calendar days in the store time zone (from/to YYYY-MM-DD, at most 731 days); state the range and comparison you used.

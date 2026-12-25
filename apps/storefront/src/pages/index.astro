@@ -129,8 +129,9 @@ const phoneHeroMoved = phoneSections !== homeSections;
 const phoneLeadSection = phoneHeroMoved ? homepageLeadSection(phoneSections, content, true) : leadSection;
 // Preload the banner only when it is the first thing buyers see: the same
 // candidates the hero's first slide offers, so the preload is the file the
-// banner paints (a phone-sized rendition on phones).
-const heroPreloads = leadSection?.type === "hero" && homepageSectionRenders(leadSection, content)
+// banner paints (a phone-sized rendition on phones). A skin draws its own
+// picture by its own sizes: a preload by ours would fetch a second file.
+const heroPreloads = leadSection?.type === "hero" && !leadSection.skin && homepageSectionRenders(leadSection, content)
   ? heroLeadCandidates(homepageHero(leadSection, content), leadSection.settings.layout, leadSection.settings.look)
     .filter((candidate) => !phoneHeroMoved || candidate.media !== "(max-width: 767px)")
     .map((candidate) => phoneHeroMoved && candidate.media === "all" ? { ...candidate, media: "(min-width: 768px)" } : candidate)
