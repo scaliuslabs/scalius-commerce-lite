@@ -6,18 +6,22 @@ import { formatOrderTimestamp } from "./formatters";
 import type { OrderTimestamp } from "./types";
 
 type Issue = OrderPaymentsPayload["paymentWebhookIssues"][number];
+type LateMoney = OrderPaymentsPayload["lateMoney"][number];
 
 function time(value: unknown): string | null {
   return formatOrderTimestamp(value as OrderTimestamp | null);
 }
 
 /**
- * The payment card's provider updates that did not apply as they came: a
+ * Money and holds that came late and have not gone back yet, and the
+ * payment card's provider updates that did not apply as they came: a
  * refund made outside Scalius, a payment or dispute waiting for something
  * else to finish, and updates that failed. Loads only for an order that has one.
  */
-export function PaymentIssues({ issues, methodLabel, refreshButton }: {
+export function PaymentIssues({ issues, lateMoney, money, methodLabel, refreshButton }: {
   issues: readonly Issue[];
+  lateMoney: readonly LateMoney[];
+  money: (major: number) => string;
   methodLabel: (method: string) => string;
   refreshButton: ReactNode;
 }) {
@@ -37,6 +41,26 @@ export function PaymentIssues({ issues, methodLabel, refreshButton }: {
 
   return (
     <>
+      {lateMoney.length > 0 ? (
+        <section role="status" className="space-y-2" data-testid="late-money">
+          <div className="flex items-start justify-between gap-2">
+            <p className="font-medium">{t("lateTitle")}</p>
+            {refreshButton}
+          </div>
+          <ul className="divide-y text-muted-foreground">
+            {lateMoney.map((late) => (
+              <li key={late.paymentId} className="py-2">
+                {t(late.paymentMethod === "cod" ? "late.cash" : late.held ? late.asked ? "late.held" : "late.releasing" : late.asked ? "late.asked" : "late.sending", {
+                  amount: money(late.amount),
+                  gateway: methodLabel(late.paymentMethod),
+                })}
+                {late.held && late.asked && late.heldUntil ? <> {t("late.heldUntil", { date: time(late.heldUntil) ?? "" })}</> : null}
+              </li>
+            ))}
+          </ul>
+        </section>
+      ) : null}
+
       {externalRefundIssues.length > 0 ? (
         <section role="status" className="space-y-2" data-testid="external-refunds">
           <div className="flex items-start justify-between gap-2">

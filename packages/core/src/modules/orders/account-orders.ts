@@ -3,7 +3,7 @@
 // totals), the order detail with its payments, refunds, shipments, support
 // requests and tracking timeline, and the buyer-facing status words.
 
-import { checkoutHoldExpiredSql, isOnlinePaymentMethod } from "../payments";
+import { checkoutHoldExpiredSql, isOnlinePaymentMethod, paymentHeldSql, setAsideRowSql } from "../payments";
 import {
     BUYER_ORDER_STATUS_WORDS_EN,
     buyerOrderStatusWord,
@@ -459,6 +459,7 @@ export function buyerOrderViewSelection() {
             WHERE ${orderPayments.orderId} = ${outerOrderId}
               AND ${orderPayments.paymentType} = 'refund'
               AND ${orderPayments.status} = ${PaymentRecordStatus.REFUNDED}
+              AND NOT ${setAsideRowSql()}
         ), 0)`.mapWith(Number),
     };
 }
@@ -816,6 +817,7 @@ export async function getCustomerOwnedOrderForDetail(
             createdAt: sql<number>`CAST(${orders.createdAt} AS INTEGER)`,
             updatedAt: sql<number>`CAST(${orders.updatedAt} AS INTEGER)`,
             holdExpired: checkoutHoldExpiredSql(),
+            paymentHeld: paymentHeldSql(orderId),
             // Whether the order may take a deposit plan (payment recovery), in this statement.
             lineTypes: orderLineTypesSql(),
             ...buyerOrderViewSelection(),
@@ -840,7 +842,7 @@ export type CustomerOwnedOrderForDetail = Awaited<ReturnType<typeof getCustomerO
 export function getCustomerPaymentSessionOrderForDetail(order: Pick<CustomerOwnedOrderForDetail,
     | "id" | "totalAmountMinor" | "currencyCode" | "shopCurrency" | "fxLockedUntil" | "version"
     | "currencyDecimalPlaces" | "status" | "paymentStatus" | "paidAmountMinor" | "balanceDueMinor"
-    | "deletedAt" | "paymentMethod" | "shipmentClaimId" | "shipmentClaimExpiresAt" | "lineTypes" | "holdExpired"
+    | "deletedAt" | "paymentMethod" | "shipmentClaimId" | "shipmentClaimExpiresAt" | "lineTypes" | "holdExpired" | "paymentHeld"
 >) {
     return {
         id: order.id,
@@ -861,6 +863,7 @@ export function getCustomerPaymentSessionOrderForDetail(order: Pick<CustomerOwne
         fulfillmentTypes: parseOrderLineTypes(order.lineTypes),
         // An unpaid checkout past its longest hold (the database's clock): no new session.
         holdExpired: order.holdExpired,
+        paymentHeld: order.paymentHeld,
     };
 }
 

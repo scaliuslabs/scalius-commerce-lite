@@ -79,16 +79,16 @@ export function orderCreatedNotificationOutboxId(orderId: string): string {
     return `ono_created_${orderId}`;
 }
 
-export function buildOrderBalancePaidNotificationDedupeKey(orderId: string): string {
-    return `payment_balance_paid:${orderId}`;
+export function buildOrderPaymentReceivedNotificationDedupeKey(paymentId: string): string {
+    return `payment_balance_paid:${paymentId}`;
 }
 
 /**
  * The id of the payment_balance_paid row the payment kernel writes in the
- * batch that lands the balance: fixed by the order, like the order_created one.
+ * batch that lands a payment of an order already placed: one per payment.
  */
-export function orderBalancePaidNotificationOutboxId(orderId: string): string {
-    return `ono_balance_paid_${orderId}`;
+export function orderPaymentReceivedNotificationOutboxId(paymentId: string): string {
+    return `ono_paid_${paymentId}`;
 }
 
 export function buildSupportRequestSubmittedNotificationDedupeKey(requestId: string): string {
@@ -194,6 +194,7 @@ export async function listOrderNotificationOutboxForOrder(
             nextAttemptAt: notificationOutbox.nextAttemptAt,
             lastError: notificationOutbox.lastError,
             sentAt: notificationOutbox.sentAt,
+            outcomes: notificationOutbox.outcomes,
             createdAt: notificationOutbox.createdAt,
             updatedAt: notificationOutbox.updatedAt,
         })
@@ -240,12 +241,38 @@ export async function listOrderNotificationOutboxForOrder(
         receiptsByOutboxId.set(outboxId, current);
     }
 
-    return rows.map((row) => ({
+    return rows.map(({ outcomes, ...row }) => ({
         ...row,
         orderId: row.orderId ?? orderId,
         notificationType: row.notificationType as OrderNotificationType,
         status: row.status as OrderNotificationOutboxStatus,
-        receipts: receiptsByOutboxId.get(row.id) ?? [],
+        receipts: receiptsByOutboxId.get(row.id) ?? keptOutcomes(row, outcomes),
+    }));
+}
+
+/** What a sent message's channels answered, once retention deleted their receipts: no address, no provider ids. */
+function keptOutcomes(row: { id: string; sentAt: number | null; createdAt: number }, outcomes: string | null): OrderNotificationDeliveryReceiptView[] {
+    if (!outcomes) return [];
+    const at = row.sentAt ?? row.createdAt;
+    return (JSON.parse(outcomes) as Array<{ channel: string; status: string; error: string | null }>).map(({ channel, status, error }, index) => ({
+        id: `${row.id}:${index}`,
+        receiptKey: `${row.id}:${index}`,
+        channel,
+        provider: "",
+        recipientMasked: null,
+        status,
+        providerMessageId: null,
+        providerStatus: null,
+        attempts: 1,
+        nextAttemptAt: null,
+        lastAttemptAt: at,
+        lastError: error,
+        acceptedAt: status === "accepted" || status === "delivered" ? at : null,
+        deliveredAt: status === "delivered" ? at : null,
+        failedAt: status === "failed" ? at : null,
+        skippedAt: status === "skipped" ? at : null,
+        createdAt: at,
+        updatedAt: at,
     }));
 }
 

@@ -4062,6 +4062,13 @@
  {
   "snapshot": "./abi.protocol.snapshot.json",
   "from": "c58a0c130a270414",
+  "change": "tables.privateRoutes.store-look: the set changed from [\"/agent/continue/[continuationId]\", \"/cart/recover/[token]\", \"/checkout/continue/[continuationId]\", \"/checkout/quick\", \"/gift-card-balance\", \"/newsletter\", \"/newsletter/confirm\", \"/newsletter/unsubscribe\", \"/payment-recovery\", \"/track-order\"] to [\"/agent/continue/[continuationId]\", \"/cart/recover/[token]\", \"/checkout/continue/[continuationId]\", \"/checkout/quick\", \"/gift-card-balance\", \"/newsletter\", \"/newsletter/confirm\", \"/newsletter/unsubscribe\", \"/pay\", \"/track-order\"].",
+  "reason": "The payment page has one address, /pay (2026-12-25, pay links): it replaces the payment recovery page, which is deleted. Both wear the store's look only, so no theme or app drew on either. No alias of the old address is kept.",
+  "type": "break"
+ },
+ {
+  "snapshot": "./abi.protocol.snapshot.json",
+  "from": "c58a0c130a270414",
   "change": "tables.limits.capacity.small.cpuMs: a new limit on apps (50).",
   "reason": "The app limits are named by the store's capacity, no longer by a vendor's price plan; every value is the same, so what passed still passes.",
   "type": "break"

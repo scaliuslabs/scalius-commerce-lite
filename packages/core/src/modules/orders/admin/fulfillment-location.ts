@@ -1,18 +1,19 @@
-// Where an order's stock leaves from (commerce hook H1). Changeable until
-// anything has left: the same gate as the customer and delivery details, plus
-// nothing deducted and no active ship/pickup fulfilment, checked again inside
-// the guarded write. The change and its timeline line commit in one batch.
+// Where the units an order still has to send leave from (commerce hook H1).
+// Changeable while the order is open, also after a part of it left: each
+// parcel took its stock from the location the order named then, and returns
+// there. The change and its timeline line commit in one batch.
 import { safeBatch, type Database } from "@scalius/database/client";
-import { inventoryLocations, orders } from "@scalius/database/schema";
-import { and, eq, isNull, ne, sql } from "drizzle-orm";
+import { inventoryLevels, inventoryLocations, orderItems, orders } from "@scalius/database/schema";
+import { and, asc, desc, eq, inArray, isNotNull, isNull, ne, sql } from "drizzle-orm";
 import { z } from "zod";
 import { ConflictError, NotFoundError, OrderRevisionConflictError } from "@scalius/core/errors";
 import {
   getDefaultInventoryLocation,
   type InventoryLocationRef,
-  orderFulfillmentLocationChangeBlockedSql,
   resolveActiveInventoryLocation,
 } from "../../inventory";
+import { noActiveShipmentClaimCondition, ShipmentClaimConflictError } from "../../order-kernel";
+import { inJsonArray } from "../../../utils/in-json-array";
 import { buildOrderEventInsert, orderEventIdForRequest } from "../timeline";
 import { getOrderEditReadiness, orderEditLockMessage } from "./readiness";
 
@@ -30,6 +31,62 @@ export interface SetOrderFulfillmentLocationResult {
     /** The order's previous own location (null = the default). */
     previousFulfillmentLocationId: string | null;
     changed: boolean;
+}
+
+/** One active location, and how many of the units an order still has to send stand there. */
+export interface OrderLocationCover {
+    id: string;
+    name: string;
+    isDefault: boolean;
+    units: number;
+}
+
+/**
+ * Which locations hold the units an order still has to send: the one that
+ * holds most first, so one that holds them all heads the list. `needed`
+ * counts only units that leave a shelf (tracked, physical, regular stock).
+ */
+export async function getOrderLocationCover(db: Database, orderId: string): Promise<{ needed: number; locations: OrderLocationCover[] }> {
+    const unsent = sql<number>`SUM(${orderItems.quantity} - ${orderItems.fulfilledQuantity})`.mapWith(Number);
+    const [order, wanted] = await Promise.all([
+        db.select({ id: orders.id }).from(orders).where(and(eq(orders.id, orderId), isNull(orders.deletedAt))).get(),
+        db.select({ variantId: orderItems.variantId, units: unsent })
+            .from(orderItems)
+            .innerJoin(orders, eq(orders.id, orderItems.orderId))
+            .where(and(
+                eq(orderItems.orderId, orderId),
+                eq(orders.inventoryPool, "regular"),
+                eq(orderItems.inventoryTracked, true),
+                inArray(orderItems.fulfillmentType, ["ship", "pickup"]),
+                isNotNull(orderItems.variantId),
+                sql`${orderItems.quantity} > ${orderItems.fulfilledQuantity}`,
+            ))
+            .groupBy(orderItems.variantId)
+            .all(),
+    ]);
+    if (!order) throw new NotFoundError("Order not found");
+    const units = new Map(wanted.map((row) => [row.variantId!, row.units]));
+    const rows = await db.select({
+        id: inventoryLocations.id,
+        name: inventoryLocations.name,
+        isDefault: inventoryLocations.isDefault,
+        variantId: inventoryLevels.variantId,
+        onHand: inventoryLevels.onHand,
+    }).from(inventoryLocations)
+        .leftJoin(inventoryLevels, and(eq(inventoryLevels.locationId, inventoryLocations.id), inJsonArray(inventoryLevels.variantId, [...units.keys()])))
+        .where(eq(inventoryLocations.status, "active"))
+        .orderBy(desc(inventoryLocations.isDefault), asc(inventoryLocations.position), asc(inventoryLocations.name), asc(inventoryLocations.id))
+        .all();
+    const locations = new Map<string, OrderLocationCover>();
+    for (const row of rows) {
+        const location = locations.get(row.id) ?? { id: row.id, name: row.name, isDefault: row.isDefault, units: 0 };
+        if (row.variantId) location.units += Math.min(row.onHand ?? 0, units.get(row.variantId) ?? 0);
+        locations.set(row.id, location);
+    }
+    return {
+        needed: [...units.values()].reduce((total, quantity) => total + quantity, 0),
+        locations: [...locations.values()].sort((left, right) => right.units - left.units),
+    };
 }
 
 /** A location by id whatever its status (an order may still name an archived one). */
@@ -51,6 +108,7 @@ export async function setOrderFulfillmentLocation(
         id: orders.id,
         version: orders.version,
         fulfillmentLocationId: orders.fulfillmentLocationId,
+        booking: sql<number>`CASE WHEN ${noActiveShipmentClaimCondition()} THEN 0 ELSE 1 END`.mapWith(Number),
     }).from(orders).where(and(eq(orders.id, orderId), isNull(orders.deletedAt))).get();
     if (!order) throw new NotFoundError("Order not found");
     if (order.version !== data.expectedVersion) {
@@ -66,9 +124,10 @@ export async function setOrderFulfillmentLocation(
         };
     }
     const readiness = await getOrderEditReadiness(db, orderId);
-    if (!readiness?.details.allowed) {
+    if (!readiness || (!readiness.details.allowed && readiness.details.reason !== "part_sent")) {
         throw new ConflictError(orderEditLockMessage(readiness?.details.reason ?? null));
     }
+    if (order.booking) throw new ShipmentClaimConflictError();
     // Where it shipped from and where it ships from now, as the timeline names them.
     const [to, from] = await Promise.all([
         resolveActiveInventoryLocation(db, data.locationId),
@@ -87,7 +146,6 @@ export async function setOrderFulfillmentLocation(
         eq(orders.version, data.expectedVersion),
         isNull(orders.deletedAt),
         ne(orders.inventoryAction, "deducted"),
-        sql`NOT ${orderFulfillmentLocationChangeBlockedSql(orderId)}`,
         // The location must still be active when the write lands.
         data.locationId
             ? sql`EXISTS (

@@ -5,8 +5,9 @@
 //   owed = the value of every unit that came back − the money that settled it
 //
 // Money settles whatever it was for: refunds, what a bank took back and what
-// staff chose to keep. Two refunds settle nothing: one marked goodwill, and
-// the part of one that names units that have not come back. The lines a
+// staff chose to keep. What a refund gave for something else settles nothing:
+// one marked goodwill, the part of one that names units that have not come
+// back, and the delivery given back with the items one names. The lines a
 // refund names otherwise only say what the documents print.
 import { eq, sql, type SQL } from "drizzle-orm";
 import {
@@ -24,6 +25,7 @@ import {
 import { refundLineValueSql } from "@scalius/shared/refund-line-value";
 import type { Database } from "@scalius/database/client";
 import { qualifiedColumn } from "../../utils/qualified-column";
+import { setAsideMarkSql, setAsideRowSql } from "./set-aside";
 
 /** Units of an order line (`itemId`) that refunds which did not fail already name. */
 export function refundedUnitsSql(itemId: SQL): SQL<number> {
@@ -50,12 +52,12 @@ export function returnOwedUnitsSql(itemId: SQL): SQL<number> {
     FROM (SELECT ${receivedUnitsSql(itemId)} - ${refundedUnitsSql(itemId)} AS units) AS back)`.mapWith(Number);
 }
 
-/** Money refunded so far, minor units. Correlated to the outer select's `orders` row. */
+/** The order's own money refunded so far (never money set aside), minor units. Correlated to the outer select's `orders` row. */
 export function refundedMinorSql(): SQL<number> {
   return sql<number>`COALESCE((
     SELECT SUM(${qualifiedColumn(orderPayments.amountMinor)}) FROM ${orderPayments}
     WHERE ${qualifiedColumn(orderPayments.orderId)} = ${qualifiedColumn(orders.id)} AND ${qualifiedColumn(orderPayments.paymentType)} = 'refund'
-      AND ${qualifiedColumn(orderPayments.status)} = ${PaymentRecordStatus.REFUNDED}
+      AND ${qualifiedColumn(orderPayments.status)} = ${PaymentRecordStatus.REFUNDED} AND NOT ${setAsideRowSql()}
   ), 0)`.mapWith(Number);
 }
 
@@ -86,17 +88,22 @@ function returnedValueSql(): SQL {
 }
 
 /**
- * Refunded money that settled no returned goods: all of a goodwill refund,
- * and of a refund that names units still with the buyer, what it gave beyond
- * the value of its units that came back. Units come back for the earliest
- * refund that names them.
+ * Refunded money that settled no returned goods: all of a goodwill refund;
+ * of a refund that names units still with the buyer, what it gave beyond the
+ * value of its units that came back; and what refunds whose units all came
+ * back gave beyond their value, which is delivery, as far as the order
+ * charged any. Units come back for the earliest refund that names them.
  */
 function unsettlingRefundsSql(): SQL {
-  const named = sql`SELECT ${qualifiedColumn(orderRefunds.id)} AS refund_id, ${qualifiedColumn(orderRefunds.goodwill)} AS goodwill,
-      CASE WHEN ${qualifiedColumn(orderRefunds.status)} = 'refunded' THEN ${qualifiedColumn(orderRefunds.amountMinor)} ELSE COALESCE((
-        SELECT SUM(CASE WHEN ${qualifiedColumn(refundAttempts.status)} = 'refunded' THEN ${qualifiedColumn(refundAttempts.amountMinor)} ELSE 0 END) FROM ${refundAttempts}
+  // What a refund's attempts sent, of those that match.
+  const sent = (matches: SQL) => sql`COALESCE((
+        SELECT SUM(CASE WHEN ${qualifiedColumn(refundAttempts.status)} = 'refunded' AND ${matches} THEN ${qualifiedColumn(refundAttempts.amountMinor)} ELSE 0 END) FROM ${refundAttempts}
         WHERE ${qualifiedColumn(refundAttempts.refundGroupId)} = ${qualifiedColumn(orderRefunds.id)}
-      ), 0) END AS given,
+      ), 0)`;
+  const named = sql`SELECT ${qualifiedColumn(orderRefunds.id)} AS refund_id, ${qualifiedColumn(orderRefunds.goodwill)} AS goodwill,
+      CASE WHEN ${qualifiedColumn(orderRefunds.status)} = 'refunded' THEN ${qualifiedColumn(orderRefunds.amountMinor)} ELSE ${sent(sql`1 = 1`)} END - ${sent(sql`EXISTS (
+        SELECT 1 FROM ${orderPayments} AS aside_paid
+        WHERE aside_paid.id = ${qualifiedColumn(refundAttempts.sourcePaymentId)} AND ${setAsideMarkSql(sql`aside_paid.metadata`)})`)} AS given,
       COALESCE(${qualifiedColumn(orderRefundLines.quantity)}, 0) AS units, ${lineNetSql()} AS net, ${qualifiedColumn(orderItems.quantity)} AS quantity,
       COALESCE((
         SELECT CAST(SUM(earlier_line.quantity) AS BIGINT) FROM ${orderRefundLines} AS earlier_line
@@ -110,10 +117,13 @@ function unsettlingRefundsSql(): SQL {
     LEFT JOIN ${orderRefundLines} ON ${qualifiedColumn(orderRefundLines.refundId)} = ${qualifiedColumn(orderRefunds.id)}
     LEFT JOIN ${orderItems} ON ${qualifiedColumn(orderItems.id)} = ${qualifiedColumn(orderRefundLines.orderItemId)}
     WHERE ${qualifiedColumn(orderRefunds.orderId)} = ${qualifiedColumn(orders.id)} AND ${qualifiedColumn(orderRefunds.status)} <> 'failed'`;
+  const beyond = sql`CASE WHEN refund.back < refund.given THEN refund.given - refund.back ELSE 0 END`;
   return sql`COALESCE((
-    SELECT SUM(CASE WHEN refund.goodwill = 1 THEN refund.given WHEN refund.kept_by_buyer > 0 AND refund.back < refund.given THEN refund.given - refund.back ELSE 0 END)
+    SELECT other.gifts + CASE WHEN other.delivery < ${qualifiedColumn(orders.shippingAmountMinor)} THEN other.delivery ELSE ${qualifiedColumn(orders.shippingAmountMinor)} END FROM (
+    SELECT SUM(CASE WHEN refund.goodwill = 1 THEN refund.given WHEN refund.kept_by_buyer > 0 THEN ${beyond} ELSE 0 END) AS gifts,
+      SUM(CASE WHEN refund.goodwill = 0 AND refund.units > 0 AND refund.kept_by_buyer = 0 THEN ${beyond} ELSE 0 END) AS delivery
     FROM (
-      SELECT MIN(split.goodwill) AS goodwill, MIN(split.given) AS given, SUM(split.units - split.back) AS kept_by_buyer,
+      SELECT MIN(split.goodwill) AS goodwill, MIN(split.given) AS given, SUM(split.units) AS units, SUM(split.units - split.back) AS kept_by_buyer,
         SUM(CASE WHEN split.back > 0 THEN ${sql.raw(refundLineValueSql({ net: "split.net", quantity: "split.quantity", refunded: "split.named_before", units: "split.back" }))} ELSE 0 END) AS back
       FROM (
         SELECT named.*, CASE WHEN named.received <= named.named_before THEN 0
@@ -122,6 +132,7 @@ function unsettlingRefundsSql(): SQL {
       ) AS split
       GROUP BY split.refund_id
     ) AS refund
+    ) AS other
   ), 0)`;
 }
 

@@ -278,7 +278,7 @@ What the platform guarantees:
 - Values crossing the bridge are structured-cloned.
 - Functions and storefront components get their data as input. They do no I/O.
 - Each app sees only its own objects, custom fields, `ctx.kv`, customer roles, jobs, webhook endpoints and checkout attributes.
-- App JavaScript never runs on cart, checkout, the receipt, account, payment recovery or order tracking pages. Buyer UI there is data that core renders.
+- App JavaScript never runs on cart, checkout, the receipt, account, the payment page or order tracking pages. Buyer UI there is data that core renders.
 - Credentials never reach listings, browser output, event payloads or logs. Logs mask secrets, emails and phone numbers.
 
 What it does not guarantee:
@@ -532,7 +532,7 @@ await ctx.jobs.cancel({ name: "payment_reminder", key: `payment-reminder:${order
 
 ## Cron
 
-A schedule has five fields and runs in the store's time zone. The platform checks schedules every 15 minutes at standard capacity and about every 20 minutes at small capacity. A slot runs once and never overlaps the job's previous run. After downtime only the latest missed slot runs, within 24 hours. Use `scheduledAt`, not the clock, for time windows.
+A schedule has five fields and runs in the store's time zone. The platform checks schedules every 15 minutes at standard capacity and about every 20 minutes at small capacity. A slot runs once and never overlaps the job's previous run. After downtime only the latest missed slot runs, within 24 hours. Use `scheduledAt`, not the clock, for time windows. A scheduled run has the limits of any run, so start a job for work that grows with the store, one record a step: ``ctx.jobs.start("settle_sellers", { key: `settle:${run.scheduledAt}` })``.
 
 ## Events
 

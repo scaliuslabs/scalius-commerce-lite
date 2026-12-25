@@ -30,7 +30,7 @@
 //   automatically (late-payment.ts).
 import { and, asc, eq, inArray, isNotNull, ne, or, sql, type SQL } from "drizzle-orm";
 import { safeBatch, type Database } from "@scalius/database/client";
-import { orders, paymentSessionAttempts } from "@scalius/database/schema";
+import { orderPayments, orders, paymentSessionAttempts } from "@scalius/database/schema";
 import { defineMachine } from "@scalius/shared/machine";
 import { providerErrorOf } from "@scalius/shared/plugins/providers/kinds";
 import { canOperateExistingPayments, type GatewaySettings, type PaymentEvent, type PaymentGateway } from "./gateways/port";
@@ -93,18 +93,18 @@ export const SESSION_HOLD: Record<SessionStatus, { holds: "lease" | "buyer_activ
 export const SESSION_TRANSITIONS = {
     /** The same attempt asked again: one that never reached a provider session, or whose claim lapsed. */
     claim_retried: { from: ["failed", "processing"], to: "processing" },
-    /** A lapsed claim another attempt took the order's single-flight slot from. */
+    /** A lapsed claim another payment of the order takes the place of. */
     claim_superseded: { from: ["processing"], to: "failed" },
-    /** A lapsed claim taken over, under the new attempt's identity. */
-    claim_rekeyed: { from: ["processing"], to: "processing" },
     handed_out: { from: ["processing"], to: "created" },
     create_failed: { from: ["processing"], to: "failed" },
     buyer_returned_failed: { from: ["created"], to: "failed" },
     /** A session with no provider reference a gateway switch leaves behind. */
     superseded_unopened: { from: ["created"], to: "cancelled" },
     provider_processing: { from: ["created", "failed", "cancelling"], to: "provider_processing" },
+    /** The provider took the money, or holds it: the page is done. */
     provider_confirmed: { from: ["processing", "created", "failed", "provider_processing", "cancelling"], to: "paid" },
-    provider_failed: { from: ["processing", "created", "provider_processing", "cancelling"], to: "failed" },
+    /** One declined try: the page itself may still take the next card, so one being closed goes on being closed. */
+    provider_failed: { from: ["processing", "created", "provider_processing"], to: "failed" },
     hold_ended: { from: ["created", "failed", "provider_processing"], to: "cancelling" },
     replaced: { from: ["created", "failed", "provider_processing"], to: "cancelling" },
     close_cancelled: { from: ["cancelling"], to: "cancelled" },
@@ -112,8 +112,8 @@ export const SESSION_TRANSITIONS = {
     close_in_flight: { from: ["cancelling"], to: "provider_processing" },
     /** No cancel at the provider, its bound passed, or it kept failing: closed locally; late money is refunded. */
     close_given_up: { from: ["cancelling"], to: "cancelled" },
-    /** An idle page on an order that owes nothing any more (paid, closed): closed locally, the provider not asked. */
-    order_settled: { from: ["created", "failed"], to: "cancelled" },
+    /** An idle page on an order that owes nothing any more (paid, closed), or that never reached its provider: closed locally, the provider not asked. */
+    idle_ended: { from: ["created", "failed"], to: "cancelled" },
 } as const satisfies Record<string, { from: readonly SessionStatus[]; to: SessionStatus }>;
 export type SessionEvent = keyof typeof SESSION_TRANSITIONS;
 
@@ -129,13 +129,23 @@ export const SESSION_MACHINE = defineMachine({
 const statusList = (statuses: readonly string[]) => sql.join(statuses.map((status) => sql`${status}`), sql`, `);
 
 /**
- * The most sessions one order is handed: each new one is a provider session
- * created and its predecessor cancelled at the provider, so this bounds the
- * provider calls a buyer can cause per order. Ten covers a buyer who retries
- * a declined card, switches between the receipt link and the account page,
- * and changes method a few times; past it the buyer checks out again.
+ * The most sessions one order is handed in 24 hours: each new one is a
+ * provider session created and its predecessor cancelled at the provider, so
+ * this bounds the provider calls a buyer can cause per order. Ten covers a
+ * buyer who retries a declined card, switches between the receipt link and
+ * the account page, and changes method a few times; past it they try again
+ * the next day. An invoice's or a deposit's rest may be tried for months.
  */
 export const MAX_PAYMENT_SESSIONS_PER_ORDER = 10;
+
+/** The order's hosted sessions that count towards `MAX_PAYMENT_SESSIONS_PER_ORDER` now. */
+export function recentPaymentSessionsCondition(orderId: string): SQL {
+    return and(
+        eq(paymentSessionAttempts.orderId, orderId),
+        hostedSession,
+        sql`${paymentSessionAttempts.createdAt} > unixepoch() - ${24 * 60 * 60}`,
+    )!;
+}
 
 /**
  * Whether handing out `attemptKey` would open one session too many for its
@@ -145,7 +155,7 @@ export async function paymentSessionsExhausted(db: Database, orderId: string, at
     const row = await db.select({
         total: sql<number>`count(*)`.mapWith(Number),
         existing: sql<number>`coalesce(sum(CASE WHEN ${paymentSessionAttempts.attemptKey} = ${attemptKey} THEN 1 ELSE 0 END), 0)`.mapWith(Number),
-    }).from(paymentSessionAttempts).where(and(eq(paymentSessionAttempts.orderId, orderId), hostedSession)).get();
+    }).from(paymentSessionAttempts).where(recentPaymentSessionsCondition(orderId)).get();
     return (row?.existing ?? 0) === 0 && (row?.total ?? 0) >= MAX_PAYMENT_SESSIONS_PER_ORDER;
 }
 
@@ -294,6 +304,29 @@ export function openPaymentAttemptCondition(orderId: SQL): SQL {
     )`;
 }
 
+/**
+ * A payment of the order is being set up, or its provider is completing it:
+ * the amount is settled, so staff do not change what the order costs until
+ * it ends. A page the buyer merely left open is no such payment: the change
+ * closes it (`requestSessionCancelStatement`).
+ */
+export function paymentUnderwayCondition(orderId: SQL): SQL {
+    return sql`EXISTS (
+        SELECT 1 FROM ${paymentSessionAttempts}
+        WHERE ${paymentSessionAttempts.orderId} = ${orderId}
+          AND (${runningClaim} OR (${paymentSessionAttempts.status} = 'provider_processing'
+            AND ${paymentSessionAttempts.createdAt} > unixepoch() - ${PROVIDER_PROCESSING_HOLD_SECONDS}))
+    )`;
+}
+
+/** Money of the order was taken or is held: a charge that was declined or cancelled is no payment. */
+export function paymentTakenCondition(orderId: SQL): SQL {
+    return sql`EXISTS (
+        SELECT 1 FROM ${orderPayments}
+        WHERE ${orderPayments.orderId} = ${orderId} AND ${orderPayments.status} NOT IN ('failed', 'cancelled')
+    )`;
+}
+
 /** The order's open payment attempt (`openPaymentAttemptCondition`), a running claim first; null when none. */
 export async function readOpenPaymentAttempt(db: Database, orderId: string): Promise<{ id: string; status: string; running: boolean } | null> {
     const running = sql<number>`CASE WHEN ${paymentSessionAttempts.status} = 'processing' THEN 1 ELSE 0 END`.mapWith(Number);
@@ -314,22 +347,23 @@ export async function readOpenPaymentAttempt(db: Database, orderId: string): Pro
  * - On an order that still owes money and is not closed, it becomes a cancel
  *   command (`hold_ended`), which the drain's read in the same batch takes
  *   and closes at its provider.
- * - On an order that owes nothing (paid, cancelled, returned, refunded), it
- *   is marked final locally (`order_settled`); no provider is called.
+ * - On an order that owes nothing (paid, cancelled, returned, refunded), and
+ *   when it never got a provider session, it is marked final locally
+ *   (`idle_ended`); no provider is called.
  * At most `limit` of each per tick, oldest first, in the batch that reads the
  * due commands (no D1 call of its own). A provider declares no expiry of its
  * own pages to the platform: a page that must live longer (a voucher, a bank
  * reference) reports `processing`, which keeps its own 14-day bound and is
  * never expired here.
  */
-const OWES = sql.raw(`o.status NOT IN ('incomplete', 'cancelled', 'returned', 'refunded') AND o.deleted_at IS NULL AND o.balance_due_minor > 0`);
-const OWES_NOTHING = sql.raw(`o.status <> 'incomplete' AND NOT (o.status NOT IN ('cancelled', 'returned', 'refunded') AND o.deleted_at IS NULL AND o.balance_due_minor > 0)`);
+const OWES = sql.raw(`s.provider_session_id IS NOT NULL AND o.status NOT IN ('incomplete', 'cancelled', 'returned', 'refunded') AND o.deleted_at IS NULL AND o.balance_due_minor > 0`);
+const NOTHING_TO_CLOSE = sql.raw(`o.status <> 'incomplete' AND NOT (s.provider_session_id IS NOT NULL AND o.status NOT IN ('cancelled', 'returned', 'refunded') AND o.deleted_at IS NULL AND o.balance_due_minor > 0)`);
 const PLACED = sql.raw(`o.status <> 'incomplete'`);
 
 /** Idle hosted pages (`created`/`failed`, untouched past the bound) of placed orders matching `orderCondition`, oldest first. */
 function idleSessionsSql(orderCondition: SQL, rows: number): SQL {
     return sql`SELECT s.id FROM payment_session_attempts s JOIN orders o ON o.id = s.order_id
-        WHERE s.status IN ('created', 'failed') AND s.provider_session_id IS NOT NULL
+        WHERE s.status IN ('created', 'failed')
           AND substr(s.attempt_key, 1, 16) = 'payment_session:'
           AND s.updated_at <= unixepoch() - ${PLACED_ORDER_SESSION_IDLE_SECONDS}
           AND ${orderCondition}
@@ -342,12 +376,12 @@ export function dueIdleSessionProbes(db: Database) {
         .where(sql`${paymentSessionAttempts.id} IN (${idleSessionsSql(PLACED, 1)})`).limit(1)];
 }
 
-/** The idle pages' two transitions, at most `rows` of each: on an order that owes (`hold_ended`), on one that owes nothing (`order_settled`). */
+/** The idle pages' two transitions, at most `rows` of each: closed at the provider (`hold_ended`), or locally (`idle_ended`). */
 function expireIdleSessionStatements(db: Database, rows: number) {
     const idle = (orderCondition: SQL) => sql`${paymentSessionAttempts.id} IN (${idleSessionsSql(orderCondition, rows)})`;
     return [
         sessionTransition(db, "hold_ended", idle(OWES)).returning({ id: paymentSessionAttempts.id }),
-        sessionTransition(db, "order_settled", idle(OWES_NOTHING)).returning({ id: paymentSessionAttempts.id }),
+        sessionTransition(db, "idle_ended", idle(NOTHING_TO_CLOSE)).returning({ id: paymentSessionAttempts.id }),
     ] as const;
 }
 
@@ -542,25 +576,33 @@ export async function cancelDueSessions(db: Database, deps: SessionCloseDeps, li
 /**
  * Before a new session is handed out for an order: every other session of
  * the order the buyer could still pay becomes a cancel command (durably,
- * first), and each is closed now (a command left from earlier is the drain's).
- * `paid` when the provider answered one was already paid or is completing a
- * payment on it: the caller hands out no new session.
+ * first), and each is closed now, one left from earlier too. `in_flight`: the
+ * provider answered one was already paid or is completing a payment on it.
+ * `open`: a provider did not confirm its page is closed, so it can still take
+ * the money (the drain asks again, and gives up after its tries). In both
+ * cases the caller hands out no new session.
  */
 export async function retireOpenSessions(
     db: Database,
     deps: SessionCloseDeps,
     input: { orderId: string; keepAttemptId: string },
-): Promise<{ paid: boolean }> {
-    // One statement: the sessions it turns into commands are the ones closed now.
-    const commands = await requestSessionCancelStatement(db, input.orderId, sql`1 = 1`, input.keepAttemptId).returning(CANCEL_COMMAND_COLUMNS);
-    let paid = false;
+): Promise<SessionCloseOutcome> {
+    const [, commands] = await safeBatch(db, [
+        requestSessionCancelStatement(db, input.orderId, sql`1 = 1`, input.keepAttemptId),
+        db.select(CANCEL_COMMAND_COLUMNS).from(paymentSessionAttempts).where(and(
+            eq(paymentSessionAttempts.orderId, input.orderId),
+            hostedSession,
+            eq(paymentSessionAttempts.status, "cancelling"),
+        )),
+    ] as const) as unknown as [unknown, CancelCommand[]];
+    let outcome: SessionCloseOutcome = "closed";
     for (const command of commands) {
-        try {
-            if (await closeSession(db, deps, command) === "in_flight") paid = true;
-        } catch (error: unknown) {
+        const closed = await closeSession(db, deps, command).catch((error: unknown): SessionCloseOutcome => {
             // Left a command: the drain closes it.
             console.warn("[payments] A replaced payment session could not be closed now; the drain retries:", error instanceof Error ? error.name : "error");
-        }
+            return "open";
+        });
+        if (closed === "in_flight" || (closed === "open" && outcome === "closed")) outcome = closed;
     }
-    return { paid };
+    return outcome;
 }

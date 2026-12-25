@@ -1,14 +1,8 @@
-import { and, eq, sql } from "drizzle-orm";
+import { eq } from "drizzle-orm";
 import type { Database } from "@scalius/database/client";
-import {
-    PaymentPlanStatus,
-    PaymentRecordStatus,
-    PaymentStatus,
-    orderPayments,
-    paymentPlans,
-} from "@scalius/database/schema";
-import { GIFT_CARD_PAYMENT_METHOD } from "@scalius/core/modules/gift-cards";
-import { checkoutDocument } from "@scalius/core/modules/settings";
+import { OrderStatus, PaymentPlanStatus, PaymentStatus, paymentPlans } from "@scalius/database/schema";
+import { checkoutDocument, currencyDocument } from "@scalius/core/modules/settings";
+import { checkoutFlowInCurrency, orderDue } from "@scalius/core/modules/checkout";
 import { getUnpayableOrderReason, type PayableOrderState } from "@scalius/core/modules/payments";
 import {
     resolveOrderCurrencySnapshot,
@@ -100,30 +94,6 @@ async function getPaymentPlan(db: Database, orderId: string) {
     .get();
 }
 
-/**
- * Whether the money already on a plan-less order is all gift-card tender
- * (Wave B §4.3): every succeeded payment row is a gift card and they add up
- * to the paid amount. Then a gateway charges the rest as a plan-less balance.
- */
-async function isGiftCardTenderRemainder(
-    db: Database,
-    orderId: string,
-    paidAmountMinor: number,
-): Promise<boolean> {
-    const row = await db
-        .select({
-            giftCardMinor: sql<number>`coalesce(sum(CASE WHEN ${orderPayments.paymentMethod} = ${GIFT_CARD_PAYMENT_METHOD} THEN ${orderPayments.amountMinor} ELSE 0 END), 0)`,
-            otherRows: sql<number>`coalesce(sum(CASE WHEN ${orderPayments.paymentMethod} = ${GIFT_CARD_PAYMENT_METHOD} THEN 0 ELSE 1 END), 0)`,
-        })
-        .from(orderPayments)
-        .where(and(
-            eq(orderPayments.orderId, orderId),
-            eq(orderPayments.status, PaymentRecordStatus.SUCCEEDED),
-        ))
-        .get();
-    return Number(row?.otherRows ?? 0) === 0 && Number(row?.giftCardMinor ?? 0) === paidAmountMinor;
-}
-
 export function assertPaymentSessionOrderPayable(order: PayableOrderState): void {
   const unpayableReason = getUnpayableOrderReason(order);
   if (unpayableReason) {
@@ -131,6 +101,115 @@ export function assertPaymentSessionOrderPayable(order: PayableOrderState): void
   }
 }
 
+/**
+ * What the order owes now, as the one payment a session may take: its plan's
+ * deposit, a balance (the plan's, or whatever is left of a part-paid order),
+ * the store's deposit (an unfinished checkout only: a placed order's terms
+ * are its own), or all of it.
+ */
+async function paymentOwed(
+  db: Database,
+  order: PaymentSessionOrder,
+  currency: OrderCurrencySnapshot,
+  readSettings: () => Promise<PartialPaymentSettings | null>,
+  readCurrentCurrencyCode: (() => Promise<string>) | undefined,
+): Promise<{ owed: PaymentSessionPolicy; planned: boolean }> {
+  const present = (minor: number) => fromMinor(minor, currency.decimalPlaces);
+  const orderTotalMinor = assertPositiveMinor(order.totalAmountMinor, "Order total");
+  const paidAmountMinor = Number(order.paidAmountMinor ?? 0);
+  const balance = (minor: number): PaymentSessionPolicy => ({ paymentType: "balance", chargeAmount: present(minor), chargeAmountMinor: minor });
+  const deposit = (depositMinor: number, requiresPlanCreation: boolean): PaymentSessionPolicy => ({
+    paymentType: "deposit",
+    chargeAmount: present(depositMinor),
+    chargeAmountMinor: depositMinor,
+    orderTotalMinor,
+    depositAmount: present(depositMinor),
+    depositAmountMinor: depositMinor,
+    balanceDueMinor: orderTotalMinor - depositMinor,
+    requiresPlanCreation,
+  });
+
+  const saved = await getPaymentPlan(db, order.id);
+  if (saved?.status === PaymentPlanStatus.CANCELLED) throw new ValidationError("Partial payment plan is cancelled");
+  // A completed plan has nothing left to say: what the order still owes is a plain balance.
+  const plan = saved?.status === PaymentPlanStatus.COMPLETED ? null : saved;
+  if (plan) {
+    const planTotal = assertPositiveMinor(plan.totalAmountMinor, "Payment plan total");
+    const planDeposit = assertPositiveMinor(plan.depositAmountMinor, "Payment plan deposit");
+    const planBalance = assertPositiveMinor(plan.balanceDueMinor, "Payment plan balance");
+    if (planTotal !== orderTotalMinor || planDeposit + planBalance !== orderTotalMinor) {
+      throw new ValidationError("Partial payment plan does not match the immutable order total");
+    }
+    if (plan.status === PaymentPlanStatus.PENDING) {
+      if (paidAmountMinor > 0) throw new ValidationError("Order already has a partial payment; use a balance payment");
+      return { owed: deposit(planDeposit, false), planned: true };
+    }
+    if (planDeposit !== paidAmountMinor || planBalance !== Number(order.balanceDueMinor)) {
+      throw new ValidationError("Payment plan balance does not match the order balance");
+    }
+    return { owed: balance(planBalance), planned: true };
+  }
+
+  if (paidAmountMinor > 0) {
+    const balanceDueMinor = assertPositiveMinor(order.balanceDueMinor, "Balance due");
+    if (order.paymentStatus !== PaymentStatus.PARTIAL || balanceDueMinor !== orderTotalMinor - paidAmountMinor) {
+      throw new ValidationError("The order balance does not match its payments");
+    }
+    return { owed: balance(balanceDueMinor), planned: false };
+  }
+
+  // Checkout made no deposit plan for an order cash can't settle: it pays in full.
+  const settings = order.status === OrderStatus.INCOMPLETE && allowsCashOnDelivery(order.fulfillmentTypes) ? await readSettings() : null;
+  if (settings?.partialPaymentEnabled) {
+    const configured = Number(settings.partialPaymentAmount ?? 0);
+    if (!Number.isFinite(configured) || configured < 0) throw new ValidationError("Configured deposit amount is invalid");
+    if (configured > 0) {
+      // The setting has no currency of its own: it belongs to the store's current one.
+      const currentCode = normalizeSupportedCurrencyCode(readCurrentCurrencyCode ? await readCurrentCurrencyCode() : null);
+      if (!currentCode) {
+        throw new ValidationError(
+          "Partial-payment settings use a different currency than this order. Restore matching currency settings or repair the order with a verified saved payment plan.",
+        );
+      }
+      // The quote's and the order's own rule: what they said is due now is what the payment asks.
+      const due = orderDue({
+        flow: checkoutFlowInCurrency({ ...settings, partialPaymentEnabled: true, partialPaymentAmount: configured }, currency.code, currentCode),
+        currencyCode: currency.code,
+        totalMinor: orderTotalMinor,
+        cashFits: true,
+      });
+      if (due.type === "deposit") return { owed: deposit(due.nowMinor, true), planned: true };
+    }
+  }
+  return { owed: { paymentType: "full", chargeAmount: present(orderTotalMinor), chargeAmountMinor: orderTotalMinor }, planned: false };
+}
+
+export async function loadCurrentCurrencyCode(db: Database): Promise<string> {
+  const stored = await currencyDocument.readDetailed(db);
+  const code = stored.stored ? normalizeSupportedCurrencyCode(stored.value.currencyCode) : null;
+  if (!code) {
+    throw new ValidationError(
+      "Current store currency settings are incomplete. Save the currency settings before applying them to an order payment.",
+    );
+  }
+  return code;
+}
+
+/**
+ * What a message asks the buyer for: what the payment page asks now
+ * (`paymentOwed`), and what is left for the order's cash after it.
+ */
+export async function orderAsksFor(db: Database, order: PaymentSessionOrder): Promise<{ nowMinor: number; laterMinor: number }> {
+  const { owed } = await paymentOwed(db, order, resolveOrderCurrencySnapshot(order), () => checkoutDocument.read(db), () => loadCurrentCurrencyCode(db));
+  return { nowMinor: owed.chargeAmountMinor, laterMinor: owed.paymentType === "deposit" ? owed.balanceDueMinor : 0 };
+}
+
+/**
+ * The payment a session takes: what the order owes (`paymentOwed`), or why
+ * what was asked for is not it. A request only confirms: "full" also means
+ * "all I owe" on a part-paid order with no plan (checkout asks for it when
+ * gift cards paid some).
+ */
 export async function resolvePaymentSessionPolicy(
   db: Database,
   order: PaymentSessionOrder,
@@ -140,202 +219,22 @@ export async function resolvePaymentSessionPolicy(
   getCurrentCurrencyCode?: () => Promise<string>,
 ): Promise<PaymentSessionPolicy> {
   const currency = currencySource ?? resolveOrderCurrencySnapshot(order);
-  const orderTotalMinor = assertPositiveMinor(order.totalAmountMinor, "Order total");
-  const paidAmountMinor = Number(order.paidAmountMinor ?? 0);
-  const present = (minor: number) => fromMinor(minor, currency.decimalPlaces);
-  let cachedPaymentSettings: PartialPaymentSettings | null | undefined = checkoutFlowSettings;
-  const getPaymentSettings = async () => {
-    if (cachedPaymentSettings !== undefined) return cachedPaymentSettings;
-    cachedPaymentSettings = await checkoutDocument.read(db);
-    return cachedPaymentSettings;
-  };
-
-  const getConfiguredDepositMinor = async (): Promise<{ enabled: boolean; amountMinor: number }> => {
-    const settings = await getPaymentSettings();
-    if (!settings?.partialPaymentEnabled) return { enabled: false, amountMinor: 0 };
-    // Checkout made no deposit plan for an order cash can't settle: it pays in full.
-    if (!allowsCashOnDelivery(order.fulfillmentTypes)) return { enabled: false, amountMinor: 0 };
-
-    const rawAmount = Number(settings.partialPaymentAmount ?? 0);
-    if (!Number.isFinite(rawAmount) || rawAmount < 0) {
-      throw new ValidationError("Configured deposit amount is invalid");
-    }
-    if (rawAmount > 0) {
-      // The setting has no currency of its own: it belongs to the store's
-      // current currency and cannot be applied to an order in another one.
-      const currentCode = normalizeSupportedCurrencyCode(
-        getCurrentCurrencyCode ? await getCurrentCurrencyCode() : null,
-      );
-      if (!currentCode) {
-        throw new ValidationError(
-          "Partial-payment settings use a different currency than this order. Restore matching currency settings or repair the order with a verified saved payment plan.",
-        );
-      }
-      // An order in another currency (a market's own, MARKETS-DESIGN step 6)
-      // has no advance plan: it is paid in full.
-      if (currentCode !== currency.code) return { enabled: false, amountMinor: 0 };
-    }
-    return { enabled: true, amountMinor: decimalToOrderMinor(rawAmount, currency, "Configured deposit amount") };
-  };
-
-  const plan = await getPaymentPlan(db, order.id);
-
-  // Gift cards paid part of a plan-less order: the gateway charges the rest
-  // (the balance due) whatever the storefront asks for, and never a deposit.
-  if (!plan && paidAmountMinor > 0 && await isGiftCardTenderRemainder(db, order.id, paidAmountMinor)) {
-    if (requested.paymentType === "deposit" || requested.depositAmount !== undefined) {
-      throw new ValidationError("Gift cards paid part of this order; pay the amount left in full.");
-    }
-    const balanceDueMinor = assertPositiveMinor(order.balanceDueMinor, "Balance due");
-    if (order.paymentStatus !== PaymentStatus.PARTIAL || balanceDueMinor !== orderTotalMinor - paidAmountMinor) {
-      throw new ValidationError("The order balance does not match its payments");
-    }
-    return {
-      paymentType: "balance",
-      chargeAmount: present(balanceDueMinor),
-      chargeAmountMinor: balanceDueMinor,
-    };
+  const { owed, planned } = await paymentOwed(db, order, currency,
+    async () => checkoutFlowSettings === undefined ? checkoutDocument.read(db) : checkoutFlowSettings, getCurrentCurrencyCode);
+  const asked = requested.paymentType ?? (requested.depositAmount !== undefined ? "deposit" : owed.paymentType);
+  if (asked !== owed.paymentType && (planned || asked !== "full" || owed.paymentType !== "balance")) {
+    throw new ValidationError(
+      owed.paymentType === "balance" ? "Order has an outstanding balance; use a balance payment"
+        : owed.paymentType === "deposit" ? "This order takes a deposit first; use a deposit payment."
+          : asked === "deposit" ? "Partial payment is not enabled for checkout" : "No partial payment has been recorded for this order",
+    );
   }
-
-  const assertPlanMatchesOrder = (saved: NonNullable<typeof plan>) => {
-    const planTotal = assertPositiveMinor(saved.totalAmountMinor, "Payment plan total");
-    const planDeposit = assertPositiveMinor(saved.depositAmountMinor, "Payment plan deposit");
-    const planBalance = assertPositiveMinor(saved.balanceDueMinor, "Payment plan balance");
-    if (planTotal !== orderTotalMinor || planDeposit + planBalance !== orderTotalMinor) {
-      throw new ValidationError("Partial payment plan does not match the immutable order total");
-    }
-    return { planDeposit, planBalance };
-  };
-
-  const paymentType = requested.paymentType ?? await (async (): Promise<PaymentSessionType> => {
-    if (plan) {
-      if (plan.status === PaymentPlanStatus.PENDING) return "deposit";
-      if (plan.status === PaymentPlanStatus.DEPOSIT_PAID) return "balance";
-      if (plan.status === PaymentPlanStatus.CANCELLED) {
-        throw new ValidationError("Partial payment plan is cancelled");
-      }
-      throw new ValidationError("Partial payment plan is already completed");
-    }
-
-    const configured = await getConfiguredDepositMinor();
-    return configured.enabled && configured.amountMinor > 0 && configured.amountMinor < orderTotalMinor
-      ? "deposit"
-      : "full";
-  })();
-
-  if (requested.depositAmount !== undefined && paymentType !== "deposit") {
-    throw new ValidationError("depositAmount is only accepted for deposit payments");
+  if (requested.depositAmount !== undefined && (
+    owed.paymentType !== "deposit" || decimalToOrderMinor(requested.depositAmount, currency, "Deposit amount") !== owed.depositAmountMinor
+  )) {
+    throw new ValidationError(owed.paymentType === "deposit"
+      ? "Deposit amount must match the order's deposit"
+      : "depositAmount is only accepted for deposit payments");
   }
-
-  if (paymentType === "deposit") {
-    if (order.paymentStatus === PaymentStatus.PARTIAL || paidAmountMinor > 0) {
-      throw new ValidationError("Order already has a partial payment; use a balance payment");
-    }
-
-    let depositAmountMinor: number;
-    let balanceDueMinor: number;
-    if (plan) {
-      if (plan.status === PaymentPlanStatus.CANCELLED) {
-        throw new ValidationError("Partial payment plan is cancelled");
-      }
-      if (plan.status === PaymentPlanStatus.DEPOSIT_PAID || plan.status === PaymentPlanStatus.COMPLETED) {
-        throw new ValidationError("Deposit payment has already been confirmed");
-      }
-      if (plan.status !== PaymentPlanStatus.PENDING) {
-        throw new ValidationError("Deposit payment plan is not ready");
-      }
-      const saved = assertPlanMatchesOrder(plan);
-      depositAmountMinor = saved.planDeposit;
-      balanceDueMinor = saved.planBalance;
-    } else {
-      const configured = await getConfiguredDepositMinor();
-      depositAmountMinor = configured.amountMinor;
-      if (!configured.enabled || depositAmountMinor <= 0) {
-        throw new ValidationError("Partial payment is not enabled for checkout");
-      }
-      if (depositAmountMinor >= orderTotalMinor) {
-        throw new ValidationError("Configured deposit amount must be less than order total");
-      }
-      balanceDueMinor = orderTotalMinor - depositAmountMinor;
-    }
-
-    if (
-      requested.depositAmount !== undefined &&
-      decimalToOrderMinor(requested.depositAmount, currency, "Deposit amount") !== depositAmountMinor
-    ) {
-      throw new ValidationError(
-        plan
-          ? "Deposit amount must match the saved partial payment plan"
-          : "Deposit amount must match the configured partial payment amount",
-      );
-    }
-
-    return {
-      paymentType: "deposit",
-      chargeAmount: present(depositAmountMinor),
-      chargeAmountMinor: depositAmountMinor,
-      orderTotalMinor,
-      depositAmount: present(depositAmountMinor),
-      depositAmountMinor,
-      balanceDueMinor,
-      requiresPlanCreation: !plan,
-    };
-  }
-
-  if (paymentType === "balance") {
-    if (!plan || order.paymentStatus !== PaymentStatus.PARTIAL || paidAmountMinor <= 0) {
-      throw new ValidationError("No partial payment has been recorded for this order");
-    }
-    if (plan.status === PaymentPlanStatus.CANCELLED || plan.status === PaymentPlanStatus.COMPLETED) {
-      throw new ValidationError("No balance due");
-    }
-    if (plan.status !== PaymentPlanStatus.DEPOSIT_PAID) {
-      throw new ValidationError("Deposit payment must be confirmed before balance payment");
-    }
-
-    const { planDeposit, planBalance } = assertPlanMatchesOrder(plan);
-    if (planDeposit !== paidAmountMinor) {
-      throw new ValidationError("Payment plan deposit does not match the order payment state");
-    }
-    if (planBalance !== Number(order.balanceDueMinor)) {
-      throw new ValidationError("Payment plan balance does not match the order balance");
-    }
-    if (planBalance !== orderTotalMinor - paidAmountMinor) {
-      throw new ValidationError("Payment plan balance does not match the order payment state");
-    }
-
-    return {
-      paymentType: "balance",
-      chargeAmount: present(planBalance),
-      chargeAmountMinor: planBalance,
-    };
-  }
-
-  if (plan) {
-    if (plan.status === PaymentPlanStatus.PENDING) {
-      throw new ValidationError("Order has an active partial payment plan; use a deposit payment.");
-    }
-    if (plan.status === PaymentPlanStatus.DEPOSIT_PAID) {
-      throw new ValidationError("Order has an outstanding balance; use a balance payment");
-    }
-    if (plan.status === PaymentPlanStatus.CANCELLED) {
-      throw new ValidationError("Partial payment plan is cancelled");
-    }
-    throw new ValidationError("Partial payment plan is already completed");
-  }
-
-  const configured = await getConfiguredDepositMinor();
-  if (configured.enabled && configured.amountMinor > 0 && configured.amountMinor < orderTotalMinor) {
-    throw new ValidationError("Partial payment is enabled for checkout; use a deposit payment.");
-  }
-
-  if (order.paymentStatus === PaymentStatus.PARTIAL || (paidAmountMinor > 0 && Number(order.balanceDueMinor) > 0)) {
-    throw new ValidationError("Order has an outstanding balance; use a balance payment");
-  }
-
-  return {
-    paymentType: "full",
-    chargeAmount: present(orderTotalMinor),
-    chargeAmountMinor: orderTotalMinor,
-  };
+  return owed;
 }

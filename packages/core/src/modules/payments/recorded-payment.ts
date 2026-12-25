@@ -28,6 +28,7 @@ import { RECORDED_PAYMENT_METHOD, RECORDED_PAYMENT_VIAS, type RecordedPaymentVia
 import { deriveOrderPaymentState, ledgerTotalsCondition, paymentLedgerTotalsSql, withReceived } from "./payment-state";
 import { resolveOrderCurrencySnapshot } from "./order-currency";
 import { orderWriteConflict } from "../order-kernel";
+import { heldPaymentIdSql, letHoldGoStatements } from "./held-payment";
 import { openPaymentAttemptCondition, readOpenPaymentAttempt, requestSessionCancelStatement } from "./session-lifecycle";
 
 /** 409 `payment_in_progress`, naming the attempt a recorded payment would overlap. */
@@ -166,6 +167,7 @@ export async function prepareOrderPayment(db: Database, input: RecordOrderPaymen
       currencyDecimalPlaces: orders.currencyDecimalPlaces,
       // The payment ledger, read with the row the write's CAS pins.
       ...paymentLedgerTotalsSql(input.orderId),
+      heldPaymentId: heldPaymentIdSql(input.orderId),
     }).from(orders).where(eq(orders.id, input.orderId)).get(),
     db.select({
       amountMinor: orderPayments.amountMinor,
@@ -302,6 +304,8 @@ export async function recordOrderPayment(
     )) as unknown as SQLiteBatchItem,
     ...(timelineLine ? [timelineLine as SQLiteBatchItem] : []),
     ...(reviewHold ? [reviewHold as SQLiteBatchItem] : []),
+    // A card held for the order has nothing left to pay.
+    ...await letHoldGoStatements(db, { orderId: order.id, heldPaymentId: order.heldPaymentId, reason: "The order was paid another way" }),
     // Recording anyway: the buyer's open sessions become cancel commands the drain closes at their provider.
     // Always, not only for a page seen at the read: one handed out since is closed too.
     ...(input.allowOpenAttempt ? [requestSessionCancelStatement(db, order.id, landed) as unknown as SQLiteBatchItem] : []),

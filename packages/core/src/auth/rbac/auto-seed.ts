@@ -9,6 +9,7 @@ import {
   roles,
   rolePermissions,
 } from "@scalius/database/schema";
+import { accessMoved } from "./access-step";
 import { PERMISSIONS } from "./permissions";
 import { getAllPermissions } from "./permission-metadata";
 
@@ -322,7 +323,7 @@ async function seedRoles(db: Database): Promise<void> {
     .map((grant) => grant.id);
   for (const chunk of chunkForD1(staleGrantIds)) {
     if (chunk.length > 0) {
-      await db.delete(rolePermissions).where(inArray(rolePermissions.id, chunk));
+      await db.batch([accessMoved(db), db.delete(rolePermissions).where(inArray(rolePermissions.id, chunk))]);
     }
   }
   const missingGrantInserts = systemRoles.flatMap((role) => {
@@ -343,7 +344,7 @@ async function seedRoles(db: Database): Promise<void> {
   });
   if (missingGrantInserts.length > 0) {
     // eslint-disable-next-line @typescript-eslint/no-explicit-any -- heterogeneous Drizzle D1 batch statements
-    await db.batch(missingGrantInserts as any);
+    await db.batch([accessMoved(db), ...missingGrantInserts] as any);
   }
 }
 

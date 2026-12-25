@@ -2,7 +2,7 @@ import { isEmailAddress } from "@scalius/shared/text-scan";
 import { countryDisplayName, usesDeliveryHierarchy } from "@scalius/shared/address";
 import { addressRulesFor, formatAddressLines } from "@scalius/shared/address-metadata";
 import { safeBatch, type Database } from "@scalius/database/client";
-import { deliveryShipments, orderReturnLines, orders, orderItems } from "@scalius/database/schema";
+import { deliveryShipments, orderPayments, orderReturnLines, orders, orderItems, paymentPlans } from "@scalius/database/schema";
 import { cameBackSql, foldBuyerOrderLines, parcelItemsSql, type ParcelItem, readParcelItems, refundedMinorSql, returnOwedMinorSql } from "../order-kernel";
 import { orderGiftCardTendersColumn, orderGiftCardTendersFromJson } from "../gift-cards";
 import { orderDiscountLineStatements, resolveOrderDiscountLines } from "../promotions";
@@ -38,11 +38,18 @@ import { messageLineCopyColumns, messageLineWords } from "./line-words";
 import { checkoutAttributeAppsFromJson, orderAttributeAppsColumn } from "../order-kernel";
 import { readCheckoutAttributes } from "@scalius/shared/plugins/buyer-ui";
 import { checkoutAttributeLines, presentCheckoutAttributes } from "@scalius/shared/plugins/checkout-attribute-text";
-import { emailDocument } from "../settings";
+import { isOnlinePaymentMethod } from "@scalius/shared/order-payment-methods";
+import { emailDocument, paymentMethodsDocument } from "../settings";
 import { rememberSettingsDocuments, selectSettingsDocuments, type SettingsDocumentRow } from "../../settings-store";
 
 /** The notification, template and email documents an order message's channels read. */
-const MESSAGE_DOCUMENTS = [notificationsDocument, notificationTemplatesDocument, emailDocument];
+const MESSAGE_DOCUMENTS = [notificationsDocument, notificationTemplatesDocument, emailDocument, paymentMethodsDocument];
+
+/**
+ * The emails that offer paying online what is still due. Not once a parcel is
+ * on its way: its courier was already told what to collect.
+ */
+const PAY_NOW_EVENTS: ReadonlySet<OrderNotificationType> = new Set(["order_created", "order_confirmed", "order_processing", "order_updated", "order_ready_for_pickup"]);
 
 export interface OrderMessageInput {
   orderId: string;
@@ -70,6 +77,8 @@ export interface OrderMessageContext {
   facts: OrderEmailFacts;
   /** The same variables and facts in the store's language (money, dates, words), for staff. */
   staff: { variables: NotificationVariableValues; facts: OrderEmailFacts };
+  /** What the buyer may pay online now, when the store takes online payments; the email then carries a payment link. */
+  payable: { amount: string } | null;
 }
 
 /**
@@ -146,6 +155,11 @@ function orderFactStatements(db: Database, orderId: string) {
     paidAmountMinor: orders.paidAmountMinor,
     paymentTermsDays: orders.paymentTermsDays,
     paymentDueAt: orders.paymentDueAt,
+    // A deposit not paid yet is what the order asks for now, and a payment held for it asks for no other.
+    depositDueMinor: sql<number | null>`(SELECT ${paymentPlans.depositAmountMinor} FROM ${paymentPlans}
+      WHERE ${paymentPlans.orderId} = ${orderId} AND ${paymentPlans.status} = 'pending')`.mapWith((value) => value === null ? null : Number(value)),
+    paymentHeld: sql<number>`(SELECT count(*) FROM ${orderPayments} WHERE ${orderPayments.orderId} = ${orderId}
+      AND ${orderPayments.status} = 'authorized' AND coalesce(json_extract(${orderPayments.metadata}, '$.latePayment.counts'), '') <> 'no')`.mapWith(Number),
     currencyCode: orders.currencyCode,
     currencyDecimalPlaces: orders.currencyDecimalPlaces,
     subtotalAmountMinor: orders.subtotalAmountMinor,
@@ -453,6 +467,8 @@ export async function findOrderMessageContext(input: OrderMessageInput, db: Data
         courier_name: shipment?.courierName ?? "",
         tracking_url: shipment?.trackingUrl ?? "",
         refund_amount: refundAmount(input.data?.amount, currency, lang, input.data),
+        payment_amount: input.type === "payment_balance_paid" ? refundAmount(input.data?.amount, currency, lang) : "",
+        balance_due: money && owes && order.balanceDueMinor > 0 ? money(order.balanceDueMinor) : "",
         support_request: request,
         support_status: status,
         pickup_address: order.pickupAddress?.trim() ?? "",
@@ -506,6 +522,9 @@ export async function findOrderMessageContext(input: OrderMessageInput, db: Data
     };
   };
   const buyer = presentIn(language);
+  const owes = PAY_NOW_EVENTS.has(input.type) && !CLOSED_STATUSES.has(order.status) && order.paymentStatus !== "refunded"
+    && order.balanceDueMinor > 0 && order.paymentHeld === 0 && currency !== null;
+  const takesOnlinePayment = owes && ((await paymentMethodsDocument.read(db)).enabledMethods ?? []).some(isOnlinePaymentMethod);
   return {
     event: input.type,
     language,
@@ -513,18 +532,34 @@ export async function findOrderMessageContext(input: OrderMessageInput, db: Data
     path: scope.path,
     locale: scope.locale,
     contact: { email: order.customerEmail, phone: order.customerPhone, customerId: order.customerId },
+    payable: takesOnlinePayment
+      ? { amount: formatMoney(fromMinor(order.depositDueMinor ?? order.balanceDueMinor, order.currencyDecimalPlaces), { code: currency!, language }) }
+      : null,
     ...buyer,
     // Staff read the store's language: the same facts in it, when the buyer's differs.
     staff: language === store.language ? buyer : presentIn(store.language),
   };
 }
 
+/** What a message asks the buyer to pay: the amount, or a deposit now and the rest where the order's cash is paid. */
+export function amountToPayText(
+  order: { currencyCode: string; currencyDecimalPlaces: number; shippingMethodKind?: string | null; requiresShipping?: boolean | null },
+  owed: { nowMinor: number; laterMinor: number },
+  language: MessageLanguage,
+): string {
+  const money = (minor: number) => formatMoney(fromMinor(minor, order.currencyDecimalPlaces), { code: order.currencyCode, language });
+  return owed.laterMinor > 0
+    ? MESSAGE_COPY[language].nowAndLater(money(owed.nowMinor), money(owed.laterMinor), cashCollectionPoint(order))
+    : money(owed.nowMinor);
+}
+
 /** Called only after the email target is eligible (and its receipt is claimed). */
-export function composeOrderEmail(context: OrderMessageContext, template: EmailTemplate) {
+export function composeOrderEmail(context: OrderMessageContext, template: EmailTemplate, payHref: string | null = null) {
   const email = renderOrderEmail({
     language: context.language,
     facts: context.facts,
     ...renderEmailTemplate(context.event, context.language, template, context.variables),
+    payLink: context.payable && payHref ? { href: payHref, amount: context.payable.amount } : null,
   });
   return { ...email, fromName: context.facts.store.name ?? undefined };
 }

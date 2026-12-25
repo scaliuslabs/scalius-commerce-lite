@@ -90,7 +90,7 @@ const CASES: readonly RefundCase[] = [
     returns: 0, shipping: 6_000, total: 106_000, owed: 0 },
   { id: "paid_twice_and_goodwill", why: "the second ৳1,060 back, and ৳60 goodwill: 1060 − 60", received: [106_000, 106_000], refunds: [{ minor: 106_000 }, { minor: 6_000 }],
     returns: 6_000, shipping: 6_000, total: 100_000, owed: 0 },
-  { id: "paid_twice_and_return", why: "the second ৳1,060 back, one Kurta back and not refunded yet: the goods count (nothing reads as owed: no refund says yet that it only returned a second payment)", received: [106_000, 106_000], refunds: [{ minor: 106_000 }], returned: 1,
+  { id: "paid_twice_and_return", why: "the second ৳1,060 back, one Kurta back and not refunded yet: the goods count, and its ৳500 is owed (the refund of a late payment is marked as for no item)", received: [106_000, 106_000], refunds: [{ minor: 106_000, goodwill: true }], returned: 1,
     returns: 50_000, shipping: 6_000, total: 56_000, owed: 0 },
   { id: "part_paid", why: "an invoice paid ৳400 so far, ৳100 of it back: the store holds 300 and is owed 760 again", received: [40_000], invoice: true, refunds: [{ minor: 10_000 }],
     returns: 0, shipping: 6_000, total: 106_000, owed: 0 },

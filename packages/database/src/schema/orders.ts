@@ -290,7 +290,8 @@ export const orders = sqliteTable("orders", {
     // `id`, inside the live (`deleted_at`) and archive (`archived_at`) state.
     index("orders_list_updated_idx").on(table.deletedAt, table.archivedAt, table.updatedAt, table.id),
     index("orders_list_created_idx").on(table.deletedAt, table.archivedAt, table.createdAt, table.id),
-    index("orders_list_total_idx").on(table.deletedAt, table.archivedAt, table.totalAmountMinor, table.id),
+    // By what each order is worth in the shop's currency: totals in two currencies have no order of their own.
+    index("orders_list_shop_total_idx").on(table.deletedAt, table.archivedAt, table.totalShopMinor, table.id),
     index("orders_list_customer_name_idx").on(table.deletedAt, table.archivedAt, table.customerName, table.id),
     index("orders_list_status_idx").on(table.deletedAt, table.archivedAt, table.status, table.createdAt, table.id),
     index("orders_list_payment_status_idx").on(
@@ -1327,6 +1328,8 @@ export const paymentSessionAttempts = sqliteTable("payment_session_attempts", {
     index("payment_session_attempts_order_id_idx").on(table.orderId),
     index("payment_session_attempts_status_claim_idx").on(table.status, table.claimExpiresAt),
     index("payment_session_attempts_provider_session_idx").on(table.gateway, table.providerSessionId),
+    // The pages a buyer may still pay, by age: the minute drain ends the idle ones (session-lifecycle.ts).
+    index("payment_session_attempts_idle_idx").on(table.status, table.updatedAt).where(sql`${table.status} IN ('created', 'failed')`),
     check("payment_session_attempts_provider_started_nonnegative", sql`${table.providerStartedAt} IS NULL OR ${table.providerStartedAt} >= 0`),
     // Manual migration 0063 also creates this partial unique index (not expressible in Drizzle):
     // payment_session_attempts_live_order_singleflight ON (order_id, gateway, payment_type) WHERE status = 'processing'

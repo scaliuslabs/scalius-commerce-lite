@@ -56,6 +56,12 @@ export const NOTIFICATION_VARIABLES = [
   "gift_card_recipient",
   // Where the buyer reads a staff reply (their account inbox, or the order's tracking page).
   "conversation_link",
+  // What a payment brought and what is left to pay after it.
+  "payment_amount",
+  "balance_due",
+  // What an order owes and its private payment link.
+  "amount_due",
+  "payment_link",
 ] as const;
 
 export type NotificationVariable = (typeof NOTIFICATION_VARIABLES)[number];
@@ -79,6 +85,7 @@ export function variablesForEvent(event: TemplatedNotificationType): readonly No
   // Never the reply's text: a staff line can hold a sign-in, which stays behind the buyer's own read.
   if (event === "conversation_reply") return ["customer_name", "order_number", "store_name", "conversation_link"];
   if (event === "review_request") return ["customer_name", "order_number", "store_name", "review_products", "review_link"];
+  if (event === "payment_request") return ["customer_name", "order_number", "store_name", "amount_due", "payment_link"];
   if (event === "gift_card_issued") {
     return [
       "customer_name",
@@ -104,6 +111,7 @@ export function variablesForEvent(event: TemplatedNotificationType): readonly No
   if (event === "order_refunded" || event === "order_partially_refunded" || event === "refund_processing" || event === "refund_failed") {
     return [...ORDER_VARIABLES, "refund_amount"];
   }
+  if (event === "payment_balance_paid") return [...ORDER_VARIABLES, "payment_amount", "balance_due"];
   if (event === "support_request_submitted") return [...ORDER_VARIABLES, "support_request"];
   if (event === "support_request_status_updated") {
     return [...ORDER_VARIABLES, "support_request", "support_status"];
@@ -431,6 +439,8 @@ export function renderOrderEmail(input: {
   /** Rendered body (plain text; blank lines separate paragraphs). */
   body: string;
   action?: { label: string; href: string };
+  /** The order can be paid online now: its private link and the amount due. */
+  payLink?: { href: string; amount: string } | null;
 }): { subject: string; html: string; text: string } {
   const { language, facts, body, action } = input;
   const copy = MESSAGE_COPY[language];
@@ -469,13 +479,18 @@ export function renderOrderEmail(input: {
     subtotal: item.subtotal ?? "",
   }));
   const origin = action ? null : facts.origin;
-  const cta = action ?? (origin && facts.orderLink
+  const orderAction = origin && facts.orderLink
     ? { label: facts.orderLink.kind === "account" ? copy.viewOrder : copy.trackOrder, href: facts.orderLink.href }
-    : null);
+    : null;
+  const pay = !action && input.payLink ? { label: copy.payNow(input.payLink.amount), href: input.payLink.href } : null;
+  // One button: paying when something is due online, else the order.
+  const cta = action ?? pay ?? orderAction;
+  const secondary = pay ? orderAction : null;
 
   const text = [
     facts.store.name, subject, body,
     cta ? `${cta.label}: ${cta.href}` : "",
+    secondary ? `${secondary.label}: ${secondary.href}` : "",
     lines.length || summary.length ? copy.orderSummary : "",
     ...lines.map((item) => `${item.name}${item.variant ? ` (${item.variant})` : ""}${item.properties.map((line) => `\n${line}`).join("")}\n${item.quantity}${item.subtotal ? ` — ${item.subtotal}` : ""}`),
     summary.map(({ label, value, struck, codes, details }) => `${label}: ${value}${struck ? ` ${copy.was(struck)}` : ""}${codes ? ` (${codes})` : ""}${(details ?? []).map((line) => `\n  ${line}`).join("")}`).join("\n"),
@@ -493,7 +508,7 @@ export function renderOrderEmail(input: {
 ${storeHeaderHtml(facts.store)}
 <h1 style="margin:0 0 16px;font-size:24px;line-height:1.3;">${escapeHtml(subject)}</h1>
 <div style="margin:0 0 8px;">${bodyHtml(body)}</div>
-${cta ? `<p style="margin:0 0 12px;"><a href="${escapeHtml(cta.href)}" style="${BUTTON}">${escapeHtml(cta.label)}</a></p>` : ""}${origin ? `<p style="margin:0 0 24px;"><a href="${escapeHtml(`${origin}/`)}" style="${LINK}">${escapeHtml(copy.visitStore)}</a></p>` : ""}
+${cta ? `<p style="margin:0 0 12px;"><a href="${escapeHtml(cta.href)}" style="${BUTTON}">${escapeHtml(cta.label)}</a></p>` : ""}${secondary ? `<p style="margin:0 0 12px;"><a href="${escapeHtml(secondary.href)}" style="${LINK}">${escapeHtml(secondary.label)}</a></p>` : ""}${origin ? `<p style="margin:0 0 24px;"><a href="${escapeHtml(`${origin}/`)}" style="${LINK}">${escapeHtml(copy.visitStore)}</a></p>` : ""}
 <h2 style="${SECTION}">${escapeHtml(copy.orderSummary)}</h2>
 ${lines.length ? `<table style="width:100%;border-collapse:collapse;table-layout:fixed;"><thead><tr><th scope="col" style="text-align:left;padding:0 8px 8px 0;${RULE}">${escapeHtml(copy.items)}</th><th scope="col" style="width:34%;text-align:right;padding:0 0 8px;${RULE}">${amounts ? escapeHtml(copy.subtotal) : ""}</th></tr></thead><tbody>${lines.map((item) => `<tr><td style="padding:12px 8px 12px 0;vertical-align:top;${RULE}"><strong>${escapeHtml(item.name)}</strong>${item.variant ? `<div style="${MUTED}">${escapeHtml(item.variant)}</div>` : ""}${item.properties.map((line) => `<div style="font-size:14px;${MUTED}">${escapeHtml(line)}</div>`).join("")}<div style="font-size:14px;${MUTED}">${escapeHtml(item.quantity)}</div></td><td style="padding:12px 0;vertical-align:top;text-align:right;${RULE}">${escapeHtml(item.subtotal)}</td></tr>`).join("")}</tbody></table>` : ""}
 ${summary.length ? `<table aria-label="${escapeHtml(copy.orderSummary)}" style="width:100%;border-collapse:collapse;margin:16px 0;">${summary.map(({ label, value, struck, codes, details, strong }) => {
@@ -580,6 +595,10 @@ export function sampleVariables(storeName: string, language: MessageLanguage): N
     gift_card_refund_order: "",
     gift_card_link: "https://example.com/",
     conversation_link: "https://example.com/account/inbox",
+    payment_amount: money(1250),
+    balance_due: "",
+    amount_due: money(1250),
+    payment_link: "https://example.com/pay/sample",
   };
 }
 

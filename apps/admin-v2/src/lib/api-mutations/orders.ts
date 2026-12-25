@@ -11,7 +11,8 @@ import {
   postApiV1AdminOrdersByIdMarkDelivered,
   postApiV1AdminOrdersByIdNotificationsByOutboxIdResend,
   postApiV1AdminOrdersByIdNotificationsByOutboxIdRetry,
-  postApiV1AdminOrdersByIdPaymentRecoveryLink,
+  deleteApiV1AdminOrdersByIdPaymentLink,
+  postApiV1AdminOrdersByIdPaymentLink,
   postApiV1AdminOrdersByIdPickupReady,
   postApiV1AdminOrdersByIdRefund,
   postApiV1AdminOrdersByIdRefundAttemptsByAttemptIdReconcile,
@@ -381,9 +382,25 @@ export const useRefundOrder = () => useOrderCommand({
   },
 });
 
-export const useIssueOrderPaymentRecoveryLink = () => useOrderCommand({
-  failure: "banner",
-  mutationFn: ({ orderId }: OrderRef) => apiData(postApiV1AdminOrdersByIdPaymentRecoveryLink({ path: { id: orderId } })),
+/** A private link for the customer to pay the order: returned to copy, or sent to the order's contact. */
+export function useSendOrderPaymentLink() {
+  const command = useOrderCommand({
+    failure: "dialog",
+    // A copied link is a secret answered once, so its call is never replayed under a key; a message is sent once per key.
+    mutationFn: ({ orderId, ...body }: OrderRef & ApiBody<typeof postApiV1AdminOrdersByIdPaymentLink>, requestKey: string) =>
+      apiData(postApiV1AdminOrdersByIdPaymentLink({
+        path: { id: orderId }, body, ...(body.via === "copy" ? {} : { headers: { "idempotency-key": requestKey } }),
+      })),
+    onSuccess: (_result, { via }) => {
+      if (via !== "copy") toast.success(msg("toast.paymentLinkSent"));
+    },
+  });
+  return { ...command, copied: () => toast.success(msg("toast.paymentLinkCopied")) };
+}
+
+export const useTurnOffOrderPaymentLinks = () => useOrderCommand({
+  done: "toast.paymentLinksOff", failure: "banner",
+  mutationFn: ({ orderId }: OrderRef) => apiData(deleteApiV1AdminOrdersByIdPaymentLink({ path: { id: orderId } })),
 });
 
 export const useReconcileRefundAttempt = () => useOrderCommand({

@@ -1,22 +1,13 @@
 // src/pages/api/checkout/create-order.ts
 // Server-side proxy: keeps checkout same-origin while calling the public,
-// proof/origin-guarded backend order and payment-session routes.
+// proof/origin-guarded backend order route.
 
 import type { APIRoute } from "astro";
 import { shouldRejectCrossOriginCookieRequest } from "@scalius/shared/request-origin-guard";
-import { isPaymentMethodIdShape } from "@/lib/payment-method-id";
-import { apiFetch } from "@/lib/api/transport";
 import type { CreateOrderPayload } from "@/lib/api/types";
 import { createOrder } from "../../../lib/api/orders";
 import { checkoutTrackingSignals } from "../../../lib/tracking/checkout-signals";
 import { getCheckoutErrorMessage } from "../../../lib/checkout/error-messages";
-import {
-  getPaymentSessionApiErrorMessage,
-  getPaymentSessionProcessingMessage,
-  getPaymentSessionProxyExceptionMessage,
-  isPaymentSessionProcessingPayload,
-  PAYMENT_SESSION_PROXY_TIMEOUT_MS,
-} from "../../../lib/checkout/payment-session-proxy";
 import {
   ENDED_CUSTOMER_SESSION_COOKIES,
   getCustomerSessionTokenFromCookie,
@@ -29,66 +20,9 @@ import { CART_REQUEST_MAX_BYTES, payloadTooLargeResponse, readBoundedJson } from
 import { withRateLimitWait } from "@/lib/rate-limited";
 
 type CheckoutCreateOrderPayload = CreateOrderPayload & {
-  initialPaymentSession?: unknown;
   /** The context revision of the quote the buyer reviewed. */
   expectedRevision?: unknown;
 };
-
-type InitialPaymentSessionResult =
-  | { session: Record<string, unknown>; error?: never }
-  | { session?: never; error: string };
-
-/**
- * Every payment method except cash on delivery and a gift-card-paid order
- * (nothing left to collect) is an online gateway id: a built-in one or an
- * app provider's `<plugin id>:<provider id>`.
- */
-function isOnlinePaymentMethod(value: unknown): value is string {
-  return isPaymentMethodIdShape(value) && value !== "cod" && value !== "gift_card";
-}
-
-async function createInitialPaymentSession(
-  paymentMethod: string,
-  orderId: string,
-  receiptToken: string,
-): Promise<InitialPaymentSessionResult> {
-  try {
-    const res = await apiFetch(
-      `/payment/${paymentMethod}/session`,
-      {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ orderId, receiptToken }),
-        cache: "no-store",
-      },
-      { retries: 0, timeout: PAYMENT_SESSION_PROXY_TIMEOUT_MS, auth: false },
-    );
-    const json = await res.json() as { success?: boolean; data?: Record<string, unknown>; error?: unknown };
-
-    if (!res.ok) {
-      return {
-        error: getPaymentSessionApiErrorMessage(json, "Payment session creation failed"),
-      };
-    }
-
-    const unwrapped = json.data || json;
-    if (res.status === 202 || isPaymentSessionProcessingPayload(unwrapped)) {
-      return {
-        error: getPaymentSessionProcessingMessage(unwrapped),
-      };
-    }
-
-    return {
-      session: {
-        gateway: paymentMethod,
-        ...unwrapped,
-      },
-    };
-  } catch (error: unknown) {
-    console.error("[checkout/create-order] Initial payment session error:", error);
-    return { error: getPaymentSessionProxyExceptionMessage(error) };
-  }
-}
 
 export const POST: APIRoute = async ({ request }) => {
   if (shouldRejectCrossOriginCookieRequest(request)) {
@@ -103,7 +37,7 @@ export const POST: APIRoute = async ({ request }) => {
     if (!body.ok && body.reason === "too_large") return payloadTooLargeResponse();
     if (!body.ok || typeof body.value !== "object" || body.value === null) throw new SyntaxError("Order request is not JSON");
     const rawPayload = body.value as CheckoutCreateOrderPayload;
-    const { initialPaymentSession, expectedRevision, ...payload } = rawPayload;
+    const { expectedRevision, ...payload } = rawPayload;
     const customerSessionToken = getCustomerSessionTokenFromCookie(request.headers.get("cookie"));
 
     // The buyer's consent and first-party tracking ids, read here from the
@@ -150,22 +84,6 @@ export const POST: APIRoute = async ({ request }) => {
         status: 502,
         headers: { "Content-Type": "application/json" },
       });
-    }
-
-    if (
-      initialPaymentSession === true &&
-      isOnlinePaymentMethod(result.paymentMethod)
-    ) {
-      const sessionResult = await createInitialPaymentSession(
-        result.paymentMethod,
-        result.orderId,
-        result.receiptToken,
-      );
-      if (sessionResult.session) {
-        responseData.initialPaymentSession = sessionResult.session;
-      } else {
-        responseData.initialPaymentSessionError = sessionResult.error;
-      }
     }
 
     const headers = new Headers({ "Content-Type": "application/json" });

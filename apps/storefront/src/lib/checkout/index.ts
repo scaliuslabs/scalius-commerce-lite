@@ -2,7 +2,7 @@ import { checkoutText, pagePhone } from "@/lib/checkout-text";
 import { readBuyerAttributes } from "@/lib/buyer-ui/state";
 import { buyerUiDrawn, buyerUiPending, renderBuyerUiWhenNeeded } from "@/lib/buyer-ui/lazy";
 import { cartStore, hydrateCartFromStorage, removeOrderedLines, syncCartFromStorage } from "@/store/cart";
-import type { CheckoutConfig, PaymentContext } from "./types";
+import type { CheckoutConfig, CheckoutPaymentRequest, PaymentContext } from "./types";
 import { registerGateway, getGateway } from "./registry";
 import { codHandler } from "./handlers/cod";
 import { resetStripePaymentElement, stripeHandler } from "./handlers/stripe";
@@ -11,9 +11,9 @@ import { createDeferredGatewayHandler } from "./handlers/deferred";
 import { formatPageNumber, formatStoreDateTime, pageLanguage, storeRegion } from "@/lib/store-time-zone";
 import { numberLocale } from "@scalius/shared/locale-format";
 import { formatList } from "@scalius/shared/locale-words";
-import { cashUnpayableNames, pageBuyerSignedIn, whatCanPayText } from "./what-can-pay";
-import { storeCantTakePaymentText } from "@/lib/cart-payment-copy";
-import { formatMoney, DEFAULT_CURRENCY } from "@/lib/currency";
+import { cashUnpayableNames, pageBuyerSignedIn, storeMethods, whatCanPayText } from "./what-can-pay";
+import { noMethodText, storeCantTakePaymentText } from "@/lib/cart-payment-copy";
+import { formatMoney } from "@/lib/currency";
 import { fromMinor } from "@scalius/shared/money";
 import { printedLineAnswers } from "@scalius/shared/line-input-surfaces";
 import { addOnRowsOver } from "@scalius/shared/add-on-totals";
@@ -36,10 +36,6 @@ import {
 } from "./session-state";
 import { checkoutAttemptRecoveryHref } from "./attempt-recovery";
 import { inspectCheckoutRecovery } from "./recovery-status";
-import {
-  isDepositPaymentRequired,
-  resolveCheckoutPaymentRequest,
-} from "./payment-mode";
 import type { CartRuleError, CartValidationIssue } from "../api/orders";
 import { emitBuyerEvent } from "../buyer-events/bus";
 import { buyerCheckout, merchandise } from "../buyer-events/lines";
@@ -59,7 +55,6 @@ import {
   isAppGatewayId,
   type GatewayPresentation,
 } from "./gateway-presentation";
-import { isGatewayEligibleForPaymentAmount } from "./gateway-amount-eligibility";
 import {
   applySelectedPaymentChoice,
   buildPaymentChoice,
@@ -166,7 +161,7 @@ let retrySelection: {
 } | null = null;
 let samePageStripeRetry: {
   orderId: string;
-  paymentRequest: ReturnType<typeof resolveCheckoutPaymentRequest>;
+  paymentRequest: CheckoutPaymentRequest;
 } | null = null;
 let initVersion = 0;
 /** The page's checkout words, complete (the server fills any word the store's language lacks from English). */
@@ -389,27 +384,11 @@ function hasGiftCardTender(quote: CheckoutTaxQuote): boolean {
   return (quote.giftCardTenders?.length ?? 0) > 0;
 }
 
-/**
- * What the buyer pays now and how. With gift cards there is no deposit plan
- * (the API refuses the combination): the remainder is one balance payment.
- */
-/** The quoted lines' types: the deposit plan applies only where cash fits every line. */
-function quoteLineTypes(quote: CheckoutTaxQuote) {
-  return quote.items.map((item) => item.fulfillmentType);
-}
-
-function checkoutPaymentRequestFor(
-  config: CheckoutConfig,
-  quote: CheckoutTaxQuote,
-): { request: ReturnType<typeof resolveCheckoutPaymentRequest>; payableAmount: number } {
-  if (hasGiftCardTender(quote)) {
-    return { request: { paymentType: "balance" }, payableAmount: quoteAmountDue(quote).amountDue };
-  }
-  const request = resolveCheckoutPaymentRequest(config, quote.totalAmount, quoteLineTypes(quote));
-  return {
-    request,
-    payableAmount: request.paymentType === "deposit" ? request.depositAmount : quote.totalAmount,
-  };
+/** What a payment started for this quote asks, as the store's quote says it (`due`). */
+function paymentRequestFor(quote: CheckoutTaxQuote): CheckoutPaymentRequest {
+  return quote.due.type === "deposit"
+    ? { paymentType: "deposit", depositAmount: quote.due.now }
+    : { paymentType: quote.due.type };
 }
 
 /** The path the quote priced: no rate means nothing physical to deliver. */
@@ -750,9 +729,9 @@ function loadCheckoutData(): boolean {
 
   try {
     checkoutData = JSON.parse(raw);
-    const transferGateways = gwRaw ? JSON.parse(gwRaw) : checkoutConfig!.gateways;
+    const transferGateways = gwRaw ? JSON.parse(gwRaw) : storeMethods(checkoutConfig!);
     const freshGatewayMap = new Map(
-      checkoutConfig!.gateways.map((gateway) => [gateway.id, gateway]),
+      storeMethods(checkoutConfig!).map((gateway) => [gateway.id, gateway]),
     );
     gateways = Array.isArray(transferGateways)
       ? transferGateways
@@ -761,10 +740,10 @@ function loadCheckoutData(): boolean {
             return freshGatewayMap.get(id);
           })
           .filter((gateway): gateway is CheckoutConfig["gateways"][number] => Boolean(gateway))
-      : checkoutConfig!.gateways;
+      : storeMethods(checkoutConfig!);
     if (gwRaw && gateways.length === 0) {
       sessionStorage.removeItem("scalius_checkout_gateways");
-      gateways = checkoutConfig!.gateways;
+      gateways = storeMethods(checkoutConfig!);
     }
     return true;
   } catch {
@@ -779,7 +758,6 @@ function loadCheckoutData(): boolean {
 export function renderOrderSummaryDetails(
   details: HTMLElement,
   data: Record<string, unknown>,
-  config: CheckoutConfig,
   quote: CheckoutTaxQuote,
 ): void {
   // The words the page carries now (an inline script sets them before any module runs).
@@ -863,19 +841,17 @@ export function renderOrderSummaryDetails(
       currencyFmt(quoteAmountDue(quote).amountDue, quote),
       "flex justify-between rounded-lg border border-primary/20 bg-primary/10 p-2 font-semibold text-primary-ink",
     ).dataset.summaryRow = "due";
-  } else if (isDepositPaymentRequired(config, quote.totalAmount, quoteLineTypes(quote))) {
-    const advance = config.partialPaymentAmount;
-    const balance = quote.totalAmount - advance;
+  } else if (quote.due.type === "deposit") {
     appendSummaryRow(
       details,
       checkoutCopy.dueNowText,
-      currencyFmt(advance, quote),
+      currencyFmt(quote.due.now, quote),
       "flex justify-between rounded-lg border border-primary/20 bg-primary/10 p-2 font-semibold text-primary-ink",
     ).dataset.summaryRow = "due";
     appendSummaryRow(
       details,
       checkoutCopy.dueOnDeliveryText,
-      currencyFmt(balance, quote),
+      currencyFmt(quote.due.onDelivery, quote),
       "flex justify-between px-2 text-xs text-muted-foreground",
     ).dataset.summaryRow = "due";
   }
@@ -889,12 +865,12 @@ export function renderOrderSummaryDetails(
  * quote then redraws it, and only that quote enables payment.
  */
 function renderSummary(quote: CheckoutTaxQuote | null = authoritativeTaxQuote, provisional = false): void {
-  if (!checkoutData || !checkoutConfig || !quote) return;
+  if (!checkoutData || !quote) return;
   const section = document.getElementById("orderSummary");
   const details = document.getElementById("summaryDetails");
   if (!section || !details) return;
 
-  renderOrderSummaryDetails(details, checkoutData, checkoutConfig, quote);
+  renderOrderSummaryDetails(details, checkoutData, quote);
 
   const mobileTotal = document.getElementById("orderSummaryToggleTotal");
   if (mobileTotal) {
@@ -923,39 +899,20 @@ function installOrderSummaryToggle(): void {
 // ── Render payment method cards ───────────────────────────────────────────────
 
 function eligibleCheckoutGateways(): CheckoutConfig["gateways"] {
-  if (!checkoutConfig || !authoritativeTaxQuote) return [];
-  const currentConfig = checkoutConfig;
-  const currentQuote = authoritativeTaxQuote;
-  const { payableAmount } = checkoutPaymentRequestFor(currentConfig, currentQuote);
-  // The server says which methods this cart may use (no cash on delivery
-  // when nothing is shipped, collected or performed).
-  const allowed = currentQuote.allowedPaymentMethods;
+  if (!authoritativeTaxQuote) return [];
+  const quote = authoritativeTaxQuote;
   // Gift cards cover everything: the only method is placing the order.
-  if (hasGiftCardTender(currentQuote) && quoteAmountDue(currentQuote).amountDueMinor === 0) {
-    return allowed.includes(GIFT_CARD_PAYMENT_METHOD)
+  if (hasGiftCardTender(quote) && quoteAmountDue(quote).amountDueMinor === 0) {
+    return quote.allowedPaymentMethods.includes(GIFT_CARD_PAYMENT_METHOD)
       ? [{ id: GIFT_CARD_PAYMENT_METHOD, flow: "cod", name: giftCopy.paidWithGiftCardText }]
       : [];
   }
-  const eligible = gateways.filter(
-    (gateway) => (
-      gateway.id !== GIFT_CARD_PAYMENT_METHOD
-      && !(currentConfig.partialPaymentEnabled && gateway.id === "cod")
-      && allowed.includes(gateway.id)
-      && isGatewayEligibleForPaymentAmount(
-        gateway,
-        payableAmount,
-        currentQuote.currencyCode,
-      )
-    ),
-  );
-  // A store app changed the methods for this order: only the ones it lists,
-  // in its order (never one this page would not offer).
-  const quoted = currentQuote.paymentMethods;
-  if (!quoted) return eligible;
-  const byId = new Map(eligible.map((gateway) => [gateway.id, gateway]));
-  return quoted.flatMap(({ id }) => {
+  // The quote names the methods that can pay this order in its own currency, in the store's order
+  // (a store app may have moved or hidden some); the page only draws them.
+  const byId = new Map(gateways.map((gateway) => [gateway.id, gateway]));
+  return quote.allowedPaymentMethods.flatMap((id) => {
     const gateway = byId.get(id);
-    return gateway ? [gateway] : [];
+    return gateway && id !== GIFT_CARD_PAYMENT_METHOD ? [gateway] : [];
   });
 }
 
@@ -980,12 +937,9 @@ function paymentActionLabel(methodId: string): string {
   }
 
   // The card charges the amount due (after gift cards), never the full total.
-  const { request: paymentRequest, payableAmount } = checkoutPaymentRequestFor(
-    checkoutConfig,
-    authoritativeTaxQuote,
-  );
-  const formatted = currencyFmt(payableAmount, authoritativeTaxQuote);
-  return paymentRequest.paymentType === "deposit"
+  const { due } = authoritativeTaxQuote;
+  const formatted = currencyFmt(due.now, authoritativeTaxQuote);
+  return due.type === "deposit"
     ? checkoutText(checkoutCopy.payAmountNowText, { amount: formatted })
     : checkoutText(checkoutCopy.payAmountText, { amount: formatted });
 }
@@ -1064,13 +1018,15 @@ function drawPaymentChoices(
  * gateway refuses this order, its amount limits) the neutral words.
  */
 function whatCanPayHere(config: CheckoutConfig, quote: CheckoutTaxQuote): string {
-  const closed = config.giftCardsLive === true ? null : storeCantTakePaymentText(config.gateways, pageBuyerSignedIn(), pageLanguage());
+  const closed = config.giftCardsLive === true ? null : storeCantTakePaymentText(storeMethods(config), pageBuyerSignedIn(), pageLanguage());
   if (closed) return closed;
-  const names = cashUnpayableNames(quote.items, config.gateways);
+  const refused = noMethodText(quote.noPaymentMethod, { currency: quote.currencyCode, amount: quote.due.now }, pageLanguage());
+  if (refused) return refused;
+  const names = cashUnpayableNames(quote.items, storeMethods(config));
   if (names.length === 0) return checkoutCopy.noPaymentMethodsText;
   return whatCanPayText(checkoutCopy, {
     items: formatList(names, numberLocale(pageLanguage() || "en", storeRegion())),
-    gateways: config.gateways,
+    gateways: storeMethods(config),
     signedIn: pageBuyerSignedIn(),
     giftCardsLive: config.giftCardsLive === true,
   }) ?? checkoutCopy.noPaymentMethodsText;
@@ -1143,8 +1099,7 @@ async function selectMethod(
 
   // Courier rates may charge differently for cash collection. Review that
   // quote before enabling the selected payment method.
-  const courierCod = methodId === "cod" || Boolean(checkoutConfig && authoritativeTaxQuote
-    && checkoutPaymentRequestFor(checkoutConfig, authoritativeTaxQuote).request.paymentType === "deposit");
+  const courierCod = methodId === "cod" || authoritativeTaxQuote?.due.type === "deposit";
   if (checkoutData && authoritativeTaxQuote?.shippingRateToken && (checkoutData.cod === true) !== courierCod) {
     try {
       const quote = await fetchAuthoritativeTaxQuote({ ...checkoutData, cod: courierCod, shippingRateToken: undefined });
@@ -1308,10 +1263,7 @@ async function payForSelection(pressInitVersion: number): Promise<void> {
 
   try {
     const totalAmount = authoritativeTaxQuote.totalAmount;
-    const { request: paymentRequest, payableAmount: advanceAmount } = checkoutPaymentRequestFor(
-      checkoutConfig!,
-      authoritativeTaxQuote,
-    );
+    const paymentRequest = stripeRetry?.paymentRequest ?? paymentRequestFor(authoritativeTaxQuote);
     const giftCardsPaidPart = hasGiftCardTender(authoritativeTaxQuote);
 
     const ctx: PaymentContext = {
@@ -1320,15 +1272,11 @@ async function payForSelection(pressInitVersion: number): Promise<void> {
       copy: checkoutCopy,
       orderId: stripeRetry?.orderId ?? "",
       totalAmount,
-      advanceAmount,
-      lineTypes: quoteLineTypes(authoritativeTaxQuote),
-      // Gift cards paid part: the gateway collects the balance, never a deposit.
-      paymentType: stripeRetry?.paymentRequest.paymentType ?? (giftCardsPaidPart ? "balance" : undefined),
-      depositAmount: stripeRetry?.paymentRequest.paymentType === "deposit"
-        ? stripeRetry.paymentRequest.depositAmount
-        : undefined,
+      advanceAmount: authoritativeTaxQuote.due.now,
+      paymentType: paymentRequest.paymentType,
+      depositAmount: paymentRequest.depositAmount,
       replaceExistingAttempt: stripeRetry ? false : undefined,
-      currencySymbol: (window as unknown as Record<string, string>).__CURRENCY_SYMBOL__ || DEFAULT_CURRENCY.symbol,
+      currency: authoritativeTaxQuote.currencyCode,
       onOrderCreated: (orderId, gateway) => {
         if (submitInitVersion !== initVersion) return;
         if (typeof submittedCheckoutData.cartItems === "string") rememberSubmittedCart(submittedCheckoutData.cartItems);

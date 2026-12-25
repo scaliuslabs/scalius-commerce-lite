@@ -17,7 +17,7 @@
  * tag): none of them is a saved script. A tag manager's built-in tags load
  * as files from its own host and keep working.
  *
- * A payment page (checkout, payment recovery, a page that takes a card) runs
+ * A payment page (checkout, `/pay`) runs
  * none of the store's scripts: only the payment provider's.
  */
 import type { AnalyticsConfig } from "@/lib/api";

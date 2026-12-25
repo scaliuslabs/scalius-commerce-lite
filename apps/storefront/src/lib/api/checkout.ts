@@ -8,8 +8,9 @@ import { getApiV1CheckoutConfig } from "@scalius/api-client/sdk";
 import type { CustomerIdentitySettings } from "@scalius/shared/customer-auth-policy";
 import type { Readiness } from "@scalius/shared/readiness";
 import { paymentMethodFits } from "@scalius/shared/fulfilment";
+import { storeMethods } from "@/lib/checkout/what-can-pay";
 
-export interface GatewayConfig {
+interface GatewayConfig {
   /** A registered gateway id or "cod". */
   id: string;
   name: string;
@@ -36,7 +37,10 @@ export interface GatewayConfig {
 }
 
 export interface CheckoutConfig {
+  /** The methods that pay in this page's currency. */
   gateways: GatewayConfig[];
+  /** Every method the store takes, in any currency (`storeMethods`): a quote names the ones that pay its order. */
+  storeGateways?: GatewayConfig[];
   activeDefaultMethod?: GatewayConfig["id"];
   guestCheckoutEnabled?: boolean;
   /** Settings → Customer accounts; `channels` are only chosen ones that can send. */
@@ -170,7 +174,8 @@ export function pageCashUnpayableHere(
 export function isCodOnly(config: CheckoutConfig): boolean {
   if (config.unavailable) return false;
   if (config.partialPaymentEnabled) return false;
-  return config.gateways.length === 1 && config.gateways[0].id === "cod";
+  const methods = storeMethods(config);
+  return methods.length === 1 && methods[0]!.id === "cod";
 }
 
 /**

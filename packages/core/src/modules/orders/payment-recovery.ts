@@ -23,7 +23,8 @@ import {
   otpDeliveryOwner,
   type OtpDelivery,
 } from "../customers";
-import { createOrderPaymentRecoveryLink, previewOrderPaymentRecoveryLink } from "./admin/recovery-link";
+import { getUnpayableOrderReason } from "../payments";
+import { createOrderReceiptToken, recordOrderReceipt } from "../order-kernel";
 import { encryptCredential, otpHmacSha256Hex, type CredentialOwner } from "../../utils/credential-encryption";
 
 const ORDER_PAYMENT_RECOVERY_PURPOSE = "order_payment_recovery";
@@ -70,15 +71,8 @@ export interface VerifyOrderPaymentRecoveryOtpResult {
     orderId: string;
     receiptToken: string;
     expiresAt: number;
+    /** The order's own payment method. */
     gateway: string;
-    paymentType: "full" | "deposit" | "balance" | null;
-    depositAmount: number | null;
-    redirectParams: {
-        payment: string;
-        result: "failed";
-        paymentType?: string;
-        depositAmount?: number;
-    };
 }
 
 export interface CleanupExpiredOrderPaymentRecoveryChallengesResult {
@@ -95,6 +89,7 @@ type RecoveryOrderContact = {
     customerPhone: string | null;
     customerEmail: string | null;
     customerWhatsapp: string | null;
+    paymentMethod: string;
 };
 
 export async function sendOrderPaymentRecoveryOtp(
@@ -108,12 +103,6 @@ export async function sendOrderPaymentRecoveryOtp(
 
     const order = await getRecoveryOrderContact(db, orderId);
     if (!order) {
-        return { queued: false, message: GENERIC_RECOVERY_MESSAGE };
-    }
-
-    try {
-        await previewOrderPaymentRecoveryLink(db, orderId);
-    } catch {
         return { queued: false, message: GENERIC_RECOVERY_MESSAGE };
     }
 
@@ -187,29 +176,14 @@ export async function verifyOrderPaymentRecoveryOtp(
     if (!orderId || !/^\d{4,12}$/.test(code)) {
         throw new ValidationError("Enter the 6-digit code.");
     }
-    await previewOrderPaymentRecoveryLink(db, orderId);
+    const order = await getRecoveryOrderContact(db, orderId);
+    if (!order) throw new ValidationError("This order no longer needs a payment.");
     const nowSeconds = currentUnixSeconds();
     await consumeLatestOrderOtpChallenge(db, { orderId, keyPrefix: RECOVERY_KEY_PREFIX, code, encryptionKey: input.encryptionKey, nowSeconds });
 
-    const recovery = await createOrderPaymentRecoveryLink(db, orderId, {
-        nowSeconds,
-        source: "guest_payment_recovery",
-    });
-
-    return {
-        orderId: recovery.orderId,
-        receiptToken: recovery.receiptToken,
-        expiresAt: recovery.expiresAt,
-        gateway: recovery.gateway,
-        paymentType: recovery.paymentType,
-        depositAmount: recovery.depositAmount,
-        redirectParams: {
-            payment: recovery.gateway,
-            result: "failed",
-            ...(recovery.paymentType ? { paymentType: recovery.paymentType } : {}),
-            ...(typeof recovery.depositAmount === "number" ? { depositAmount: recovery.depositAmount } : {}),
-        },
-    };
+    const receiptToken = createOrderReceiptToken();
+    const { expiresAt } = await recordOrderReceipt(db, { orderId, token: receiptToken, source: "guest_payment_recovery", nowSeconds });
+    return { orderId, receiptToken, expiresAt, gateway: order.paymentMethod };
 }
 
 /**
@@ -276,11 +250,12 @@ export async function cleanupExpiredOrderPaymentRecoveryChallenges(
     return sweepExpiredRows(db, orderPaymentRecoveryChallenges, orderPaymentRecoveryChallenges.challengeKey, expired, limit);
 }
 
+/** The saved contact of an order that can still be paid; null for any other. */
 async function getRecoveryOrderContact(
     db: Database,
     orderId: string,
 ): Promise<RecoveryOrderContact | null> {
-    return await db
+    const row = await db
         .select({
             id: orders.id,
             orderNumber: orders.orderNumber,
@@ -288,10 +263,17 @@ async function getRecoveryOrderContact(
             customerPhone: orders.customerPhone,
             customerEmail: orders.customerEmail,
             customerWhatsapp: orders.customerWhatsapp,
+            paymentMethod: orders.paymentMethod,
+            status: orders.status,
+            paymentStatus: orders.paymentStatus,
+            deletedAt: orders.deletedAt,
         })
         .from(orders)
         .where(eq(orders.id, orderId))
-        .get() ?? null;
+        .get();
+    if (!row || getUnpayableOrderReason(row)) return null;
+    const { status: _status, paymentStatus: _paymentStatus, deletedAt: _deletedAt, ...contact } = row;
+    return contact;
 }
 
 /** One pending code per challenge key (payment recovery or order lookup). */

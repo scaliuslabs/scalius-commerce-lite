@@ -35,6 +35,7 @@ import {
     createCustomerAccountPaymentSession,
     isPaymentSessionProcessingResult,
     resolvePaymentSessionRecovery,
+    shownPaymentSchema,
 } from "../payment/payment-session-create";
 import { buyerOrderDetailViewSchema, buyerPaymentRecoverySchema, presentBuyerOrderDetailView } from "../shared/buyer-order-view";
 import {
@@ -531,6 +532,7 @@ const createCustomerOrderPaymentSessionRoute = createRoute({
     body: jsonBody(z.object({
       gateway: z.string().max(64).optional(),
       replaceExistingAttempt: z.boolean().optional(),
+      shown: shownPaymentSchema,
     }).strict()),
   },
   responses: {
@@ -552,6 +554,7 @@ app.openapi(createCustomerOrderPaymentSessionRoute, async (c) => {
   const result = await createCustomerAccountPaymentSession(c, {
     orderId,
     customerId: session.customerId,
+    shown: body.shown,
     ...(body.gateway ? { gateway: body.gateway } : {}),
     ...(body.replaceExistingAttempt !== undefined
       ? { replaceExistingAttempt: body.replaceExistingAttempt }

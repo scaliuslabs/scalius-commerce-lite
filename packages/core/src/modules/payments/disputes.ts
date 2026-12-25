@@ -46,6 +46,7 @@ import { createNotificationOutboxInsertValues } from "../notifications";
 import { inJsonArray } from "../../utils/in-json-array";
 import { gatewayHasCapability, type PaymentEvent } from "./gateways/port";
 import { paymentProvidersFor, type PaymentProvidersSource } from "./gateways/registry";
+import { setAsideRowSql } from "./late-mark";
 import { deriveOrderPaymentState, ledgerTotalsCondition, paymentLedgerTotalsSql, type PaymentLedgerTotals } from "./payment-state";
 
 type SQLiteBatchItem = BatchItem<"sqlite">;
@@ -397,8 +398,11 @@ async function applyDispute(db: Database, input: ApplyDisputeInput): Promise<App
             orderRead(db, input.payment.orderId),
             db.select().from(paymentDisputes).where(eq(paymentDisputes.id, id)),
             db.select({ held: paymentHeldSql(input.payment.id, id) }).from(orders).where(eq(orders.id, input.payment.orderId)),
-            db.select({ open: sql<number>`CASE WHEN ${openDisputeOnPaymentSql(input.payment.id)} THEN 1 ELSE 0 END`.mapWith(Number) })
-                .from(orders).where(eq(orders.id, input.payment.orderId)),
+            db.select({
+                open: sql<number>`CASE WHEN ${openDisputeOnPaymentSql(input.payment.id)} THEN 1 ELSE 0 END`.mapWith(Number),
+                // Money set aside for the order: what the bank takes of it is not the order's.
+                aside: sql<number>`CASE WHEN EXISTS (SELECT 1 FROM ${orderPayments} WHERE ${orderPayments.id} = ${input.payment.id} AND ${setAsideRowSql()}) THEN 1 ELSE 0 END`.mapWith(Number),
+            }).from(orders).where(eq(orders.id, input.payment.orderId)),
         ]);
         const order = orderRows[0];
         if (!order) throw new DisputeMismatchError("The dispute's order no longer exists.");
@@ -458,7 +462,8 @@ async function applyDispute(db: Database, input: ApplyDisputeInput): Promise<App
             throw error;
         }
 
-        const withdrawn = (funds: DisputeFunds | null) => funds === "withdrawn" ? countedMinor : 0;
+        const aside = openRows[0]?.aside === 1;
+        const withdrawn = (funds: DisputeFunds | null) => funds === "withdrawn" && !aside ? countedMinor : 0;
         const totals: PaymentLedgerTotals = { receivedMinor: order.receivedMinor, returnedMinor: order.returnedMinor, withdrawnMinor: order.withdrawnMinor };
         const nextTotals: PaymentLedgerTotals = { ...totals, withdrawnMinor: totals.withdrawnMinor - withdrawn(before?.funds ?? null) + withdrawn(state.funds) };
         const money = deriveOrderPaymentState({
@@ -532,8 +537,8 @@ async function applyDispute(db: Database, input: ApplyDisputeInput): Promise<App
                 ...(details.evidenceDueAt ? { evidenceDueAt: Math.floor(details.evidenceDueAt.getTime() / 1000) } : {}),
                 ...(details.reason ? { reason: details.reason } : {}),
                 ...(byHand ? { byHand: true } : {}),
-                // Money back on a cancelled order is the buyer's: it is listed in Money to return.
-                ...(applied.includes("funds_reinstated") && order.status === "cancelled" ? { returnOwed: true } : {}),
+                // Money back on a cancelled order, or of a payment set aside, is the buyer's: it is listed in Money to return.
+                ...(applied.includes("funds_reinstated") && (order.status === "cancelled" || aside) ? { returnOwed: true } : {}),
             }),
             actorId: input.recordedBy,
             actorAppId: null,

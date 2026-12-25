@@ -1,9 +1,15 @@
 import type { CheckoutLanguageData } from "@scalius/shared/checkout-language";
 import type { CustomerIdentitySettings } from "@scalius/shared/customer-auth-policy";
 import type { Readiness } from "@scalius/shared/readiness";
-import type { FulfillmentType } from "@scalius/shared/fulfilment";
+import type { OrderDue } from "@scalius/shared/checkout-payment";
 import type { CartValidationIssue } from "../api/orders";
 import type { CheckoutOrderRefusal } from "./tax-quote-error-contract";
+
+/** What a payment asks the API for: the type the quote or the order said, and the advance's amount. */
+export interface CheckoutPaymentRequest {
+  paymentType: OrderDue["type"];
+  depositAmount?: number;
+}
 
 export interface PaymentContext {
   checkoutData: Record<string, unknown>;
@@ -12,14 +18,11 @@ export interface PaymentContext {
   copy: CheckoutLanguageData;
   orderId: string;
   totalAmount: number;
+  /** What the button asks for now; a payment starts only for this amount. */
   advanceAmount: number;
-  /**
-   * The reviewed quote's line types (whether the deposit plan applies to a
-   * new order); absent for an existing order paid with an explicit type.
-   */
-  lineTypes?: ReadonlyArray<FulfillmentType | null>;
-  currencySymbol: string;
-  paymentType?: "full" | "deposit" | "balance";
+  currency: string;
+  /** What this payment is, as the quote or the order said it. */
+  paymentType?: OrderDue["type"];
   depositAmount?: number;
   replaceExistingAttempt?: boolean;
   onOrderCreated?: (orderId: string, gateway: string) => void;
@@ -54,8 +57,7 @@ export interface GatewayHandler {
   processPayment(ctx: PaymentContext): Promise<PaymentResult>;
 }
 
-export interface CheckoutConfig {
-  gateways: Array<{
+interface CheckoutGateway {
     id: string;
     flow?: "card" | "hosted" | "cod" | "deferred";
     /** How its money reaches the store (`cash_on_delivery` never pays for a key, a download or a gift card). */
@@ -69,7 +71,13 @@ export interface CheckoutConfig {
       max: number;
     };
     [key: string]: unknown;
-  }>;
+}
+
+export interface CheckoutConfig {
+  /** The methods that pay in this page's currency. */
+  gateways: CheckoutGateway[];
+  /** Every method the store takes, in any currency (`storeMethods`): a quote names the ones that pay its order. */
+  storeGateways?: CheckoutGateway[];
   activeDefaultMethod?: string;
   guestCheckoutEnabled: boolean;
   /** Settings → Customer accounts; `channels` are only chosen ones that can send. */

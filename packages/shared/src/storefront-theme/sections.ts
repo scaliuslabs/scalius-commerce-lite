@@ -33,8 +33,6 @@ const aiDraft = z.literal(true).optional();
  * the editor says where it came from until the merchant shows it.
  */
 const keptFrom = z.union([z.string().regex(/^[a-z][a-z0-9-]{0,39}$/), storefrontAppKeySchema]).optional();
-/** The style every section takes, a platform's and an app's alike (section-style.ts). */
-const style = storefrontSectionStyleSchema.optional();
 
 /** How `category_tiles` draws the categories (see the section's comment). */
 export const STOREFRONT_CATEGORY_TILE_STYLES = ["photo", "photo-grid", "round", "round-small", "round-row", "icons", "quad", "square"] as const;
@@ -137,11 +135,25 @@ export type StorefrontProductSource = z.infer<typeof storefrontProductSourceSche
  */
 export type StorefrontSectionSettingsUpgrade = (settings: unknown) => unknown;
 
-function storefrontSectionRegistryOf(
-  skin: typeof storefrontSkinRefSchema,
-  bindings: typeof storefrontSettingBindingsSchema,
-  productSource: typeof storefrontProductSourceSchema,
-) {
+/** What the section types share. The API names each, so its contract states it once and every type refers to it. */
+export interface StorefrontSectionParts {
+  skin: typeof storefrontSkinRefSchema;
+  bindings: typeof storefrontSettingBindingsSchema;
+  productSource: typeof storefrontProductSourceSchema;
+  /** An app section's setting values. */
+  appValues: typeof storefrontAppValuesSchema;
+  /** The style every section takes, a platform's and an app's alike (section-style.ts). */
+  style: typeof storefrontSectionStyleSchema;
+}
+const SECTION_PARTS: StorefrontSectionParts = {
+  skin: storefrontSkinRefSchema,
+  bindings: storefrontSettingBindingsSchema,
+  productSource: storefrontProductSourceSchema,
+  appValues: storefrontAppValuesSchema,
+  style: storefrontSectionStyleSchema,
+};
+
+function storefrontSectionRegistryOf({ skin, bindings, productSource, style }: StorefrontSectionParts) {
   const blockHidden = { hidden: z.boolean().optional(), bindings: bindings.optional() };
   /**
    * One section type. `version` is its settings' version (1 unless given);
@@ -171,7 +183,7 @@ function storefrontSectionRegistryOf(
         hidden: z.boolean().optional(),
         aiDraft,
         keptFrom,
-        style,
+        style: style.optional(),
         settings: spec.settings,
         bindings: bindings.optional(),
         /** An app skin draws this section from its projection; core draws it while the skin cannot. */
@@ -454,7 +466,10 @@ function storefrontSectionRegistryOf(
       type: "video",
       settings: z.object({
         title,
-        video: z.string().trim().max(300).refine((value) => value === "" || normalizeVideoEmbedUrl(value) !== null, "Use a YouTube or Vimeo link."),
+        video: z.string().trim().max(300).refine(
+          (value) => value === "" || normalizeVideoEmbedUrl(value) !== null,
+          { message: "Use a YouTube or Vimeo link.", params: { reason: STOREFRONT_INVALID_LINK } },
+        ),
         mediaId,
       }).strict(),
       defaults: { title: "", video: "", mediaId: null },
@@ -513,9 +528,7 @@ function storefrontSectionRegistryOf(
   };
 }
 
-export const STOREFRONT_SECTION_REGISTRY = storefrontSectionRegistryOf(
-  storefrontSkinRefSchema, storefrontSettingBindingsSchema, storefrontProductSourceSchema,
-);
+export const STOREFRONT_SECTION_REGISTRY = storefrontSectionRegistryOf(SECTION_PARTS);
 
 export type StorefrontSectionType = keyof typeof STOREFRONT_SECTION_REGISTRY;
 export const STOREFRONT_SECTION_TYPES = Object.keys(STOREFRONT_SECTION_REGISTRY) as StorefrontSectionType[];
@@ -526,10 +539,7 @@ export const STOREFRONT_MAX_SECTIONS = 24;
  * `<plugin id>/<type>`, `settings.values` are the merchant's values for the
  * app's section settings.
  */
-function storefrontAppSectionSchemaOf(
-  values: typeof storefrontAppValuesSchema = storefrontAppValuesSchema,
-  bindings: typeof storefrontSettingBindingsSchema = storefrontSettingBindingsSchema,
-) {
+function storefrontAppSectionSchemaOf({ appValues, bindings, style }: StorefrontSectionParts) {
   return z.object({
     id: sectionIdSchema,
     type: z.literal("app"),
@@ -537,12 +547,12 @@ function storefrontAppSectionSchemaOf(
     hidden: z.boolean().optional(),
     aiDraft,
     keptFrom,
-    style,
-    settings: z.object({ app: storefrontAppKeySchema, values }).strict(),
+    style: style.optional(),
+    settings: z.object({ app: storefrontAppKeySchema, values: appValues }).strict(),
     bindings: bindings.optional(),
   }).strict();
 }
-export const storefrontAppSectionSchema = storefrontAppSectionSchemaOf();
+export const storefrontAppSectionSchema = storefrontAppSectionSchemaOf(SECTION_PARTS);
 export type StorefrontAppSection = z.infer<typeof storefrontAppSectionSchema>;
 
 const sectionSchemas = STOREFRONT_SECTION_TYPES.map((type) => STOREFRONT_SECTION_REGISTRY[type].schema);
@@ -561,38 +571,22 @@ export function isStorefrontAppSection(section: StorefrontSection): section is S
   return section.type === "app";
 }
 
-/** One section of any type, using shared schemas for repeated placement and source values. */
-function storefrontSectionSchemaOf(
-  skin: typeof storefrontSkinRefSchema,
-  bindings: typeof storefrontSettingBindingsSchema = storefrontSettingBindingsSchema,
-  productSource: typeof storefrontProductSourceSchema = storefrontProductSourceSchema,
-  values: typeof storefrontAppValuesSchema = storefrontAppValuesSchema,
-) {
-  const schemas = skin === storefrontSkinRefSchema && bindings === storefrontSettingBindingsSchema && productSource === storefrontProductSourceSchema
-    ? sectionSchemas
-    : Object.values(storefrontSectionRegistryOf(skin, bindings, productSource)).map((entry) => entry.schema);
-  const app = bindings === storefrontSettingBindingsSchema && values === storefrontAppValuesSchema
-    ? storefrontAppSectionSchema
-    : storefrontAppSectionSchemaOf(values, bindings);
+/** One section of any type. */
+function storefrontSectionSchemaOf(parts: StorefrontSectionParts) {
+  const named = parts !== SECTION_PARTS;
+  const schemas = named ? Object.values(storefrontSectionRegistryOf(parts)).map((entry) => entry.schema) : sectionSchemas;
+  const app = named ? storefrontAppSectionSchemaOf(parts) : storefrontAppSectionSchema;
   return z.discriminatedUnion(
     "type",
     [...schemas, app] as unknown as [Registry["hero"]["schema"], ...Registry[StorefrontSectionType]["schema"][]],
   ) as unknown as z.ZodType<StorefrontSection>;
 }
 
-export const storefrontSectionSchema = storefrontSectionSchemaOf(storefrontSkinRefSchema);
+export const storefrontSectionSchema = storefrontSectionSchemaOf(SECTION_PARTS);
 
-/**
- * A list of sections: unique ids, at most 24. The API passes named shared
- * schemas so repeated skins, bindings and product sources are stated once.
- */
-export function storefrontSectionListSchemaOf(
-  skin: typeof storefrontSkinRefSchema = storefrontSkinRefSchema,
-  bindings: typeof storefrontSettingBindingsSchema = storefrontSettingBindingsSchema,
-  productSource: typeof storefrontProductSourceSchema = storefrontProductSourceSchema,
-  values: typeof storefrontAppValuesSchema = storefrontAppValuesSchema,
-) {
-  return z.array(storefrontSectionSchemaOf(skin, bindings, productSource, values)).max(STOREFRONT_MAX_SECTIONS)
+/** A list of sections: unique ids, at most 24. */
+export function storefrontSectionListSchemaOf(parts: StorefrontSectionParts = SECTION_PARTS) {
+  return z.array(storefrontSectionSchemaOf(parts)).max(STOREFRONT_MAX_SECTIONS)
     .superRefine((sections, context) => {
       const ids = new Set<string>();
       // The products the page's shown slides name (hidden sections and slides read nothing).

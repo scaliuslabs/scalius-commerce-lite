@@ -75,7 +75,6 @@ import { readStorefrontExtensions } from "@scalius/shared/plugins/storefront-com
 import { appSkin, buyerPageChrome, setExtensionPage } from "@/lib/extensions";
 import { footerData, headerData, headerMarket } from "@/lib/extensions/data";
 import { buyerChromeRoot } from "@/lib/cache-policy";
-import { holdsBuyerPaymentStep } from "@/lib/private-pages/payment-step";
 import { currentRequestTheme } from "@/lib/storefront-theme-context";
 import { themeAppStylesheets } from "@/lib/extensions/stylesheets";
 import { claimSurfaceSheet, type SurfaceSheet } from "@/lib/surface-sheets";
@@ -101,7 +100,7 @@ interface Props {
   pageLead?: HomepageHeaderLead;
   /**
    * Keeps the `sidebar` navigation style's column off focused transactional
-   * pages (order status, payment recovery). Pages without the header
+   * pages (order status, the payment page). Pages without the header
    * (cart, checkout) never show it.
    */
   hideNavigationSidebar?: boolean;
@@ -215,7 +214,7 @@ const themePreviewBar = showsThemePreviewBar(isThemePreview, Astro.request)
   ? themePreviewBarCopy(layoutData?.storefrontCopy?.languageCode)
   : null;
 
-// A payment page (checkout, payment recovery, a receipt that takes a card)
+// A payment page (checkout, the payment page)
 // runs no store script: only the payment provider's (lib/analytics-csp.ts).
 const storeAnalyticsScripts: AnalyticsConfig[] = isThemePreview || !analytics || !rendersStoreScripts(Astro.locals)
   ? []
@@ -384,7 +383,7 @@ const footerLocalization: FooterLocalizationModel | null = hasSeveralMarkets(mar
 // the skin the theme names asks (`buyerPages`) and a Super Admin approved it, and the page takes no payment: drawn
 // from the store's projections, rebuilt inert, inside a shadow root (components/private/PrivateChrome.astro).
 // Elsewhere, and whenever one cannot draw, the store's own.
-const buyerChromePage = !libraryPreview && buyerChromeRoot(Astro.url.pathname) !== null && !holdsBuyerPaymentStep(Astro.locals);
+const buyerChromePage = !libraryPreview && buyerChromeRoot(Astro.url.pathname) !== null && !isPaymentPage(Astro.locals);
 const chromeTheme = buyerChromePage ? await currentRequestTheme(Astro.locals) : null;
 const { header: buyerHeader, footer: buyerFooter } = chromeTheme ? await buyerPageChrome(Astro.locals, Astro.url, {
   header: hideHeader ? null : () => headerData({

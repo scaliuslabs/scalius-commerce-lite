@@ -15,6 +15,7 @@ import {
 import { fromMinor } from "@scalius/shared/money";
 import type { InvoiceOrderSnapshot } from "./snapshot";
 import { listOrderDiscountLines } from "../../promotions";
+import { setAsideRowSql } from "../../payments";
 import { orderMoneyAmounts, orderMoneySelection } from "../money";
 import { readOrderLineProperties } from "@scalius/shared/line-properties";
 import { buyerOrderAddOnTotals } from "@scalius/shared/add-on-folding";
@@ -36,6 +37,7 @@ function completedRefundCondition(orderId: string) {
     eq(orderPayments.orderId, orderId),
     eq(orderPayments.paymentType, "refund"),
     eq(orderPayments.status, PaymentRecordStatus.REFUNDED),
+    sql`NOT ${setAsideRowSql()}`,
   );
 }
 

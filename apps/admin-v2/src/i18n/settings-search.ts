@@ -133,6 +133,8 @@ export const settingsSearchMessages = defineMessages({
     imageDeliveryTerms: "image media photo cdn",
     signInAccess: "Sign-in and access",
     signInAccessTerms: "single sign-on sso cookie setup",
+    databaseRoom: "Database size",
+    databaseRoomTerms: "storage full space limit GB",
     refreshStore: "Refresh store",
     refreshStoreTerms: "cache clear refresh",
 
@@ -283,6 +285,8 @@ export const settingsSearchMessages = defineMessages({
     imageDeliveryTerms: "ছবি মিডিয়া",
     signInAccess: "সাইন ইন ও অ্যাক্সেস",
     signInAccessTerms: "কুকি সেটআপ",
+    databaseRoom: "ডেটাবেসের আকার",
+    databaseRoomTerms: "স্টোরেজ জায়গা পূর্ণ সীমা",
     refreshStore: "স্টোর রিফ্রেশ",
     refreshStoreTerms: "ক্যাশ রিফ্রেশ",
 

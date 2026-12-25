@@ -12,6 +12,7 @@ import { fromMinor } from "@scalius/shared/money";
 import { buildBatchGuard, isBatchGuardError, safeBatch, type Database } from "@scalius/database/client";
 import { ConflictError, NotFoundError, ValidationError } from "@scalius/core/errors";
 import { markReturnDebt, returnOwedMinorSql } from "../../order-kernel";
+import { lateReturnDueSql, setAsideHeldSql } from "../../payments";
 import { qualifiedColumn } from "../../../utils/qualified-column";
 import { knownStaffId, orderEventIdForRequest } from "../timeline";
 
@@ -34,7 +35,9 @@ export interface KeepOwedRefundResult {
  * less what staff kept since then (`refund_kept`). Erring low is the safe
  * side: a false debt invites paying the buyer twice. A refund the provider
  * failed a month after it completed counts from when it failed, so neither a
- * refund made before that nor an earlier keep hides it. Never below zero.
+ * refund made before that nor an earlier keep hides it. Money that came late
+ * is not among them: its own mark says exactly what is left of it
+ * (`lateMoneyToReturnSql`). Never below zero.
  * One correlated read per order through the refund records' order index (the
  * attempts by their refund group, never a status over the history).
  */
@@ -49,7 +52,8 @@ export function failedRefundOwedSql(orderIdColumn: SQL): SQL<number> {
                       AND ${orderEvents.createdAt} >= unsettled.since), 0) AS owed
             FROM (
                 SELECT ended.order_id AS order_id, min(ended.updated_at) AS since, sum(ended.amount_minor - coalesce((
-                    SELECT sum(CASE WHEN ${refundAttempts.status} = 'refunded' THEN ${refundAttempts.amountMinor} ELSE 0 END)
+                    SELECT sum(CASE WHEN ${qualifiedColumn(refundAttempts.status)} = 'refunded' OR ${lateReturnDueSql(qualifiedColumn(refundAttempts.sourcePaymentId))}
+                        THEN ${qualifiedColumn(refundAttempts.amountMinor)} ELSE 0 END)
                     FROM ${refundAttempts} WHERE ${refundAttempts.refundGroupId} = ended.id
                 ), 0)) AS unpaid
                 FROM ${orderRefunds} AS ended
@@ -76,12 +80,13 @@ export async function keepOwedRefund(db: Database, orderId: string, actorId: str
             currencyDecimalPlaces: orders.currencyDecimalPlaces,
             deletedAt: orders.deletedAt,
             failedRefundOwedMinor: failedRefundOwedSql(qualifiedColumn(orders.id)),
+            setAsideHeldMinor: setAsideHeldSql(qualifiedColumn(orders.id)),
         }).from(orders)
             .where(eq(orders.id, orderId))
             .get();
         if (!order || order.deletedAt) throw new NotFoundError("Order not found");
         // A refund that failed is owed only while the store still holds that money.
-        const failedMinor = Math.min(order.failedRefundOwedMinor, Math.max(0, order.paidAmountMinor - order.disputedMinor));
+        const failedMinor = Math.min(order.failedRefundOwedMinor, Math.max(0, order.paidAmountMinor - order.disputedMinor + order.setAsideHeldMinor));
         const owedMinor = Math.max(order.returnedMinor, failedMinor);
         if (owedMinor <= 0) {
             // The other half of a double click kept it.

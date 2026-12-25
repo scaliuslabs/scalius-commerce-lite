@@ -6,6 +6,19 @@ export * from "./gateways/correlation";
 export * from "./payable-order";
 export * from "./payment-state";
 export * from "./session-lifecycle";
+export {
+  heldUntilOf,
+  isSetAside,
+  lateMoneyToReturnSql,
+  lateMoneyOnItsWay,
+  lateReturnDueSql,
+  latePaymentOf,
+  listLateMoney,
+  setAsideHeldSql,
+  setAsideRowSql,
+  type LateMoney,
+} from "./late-mark";
+export { dueHoldReleases, heldPaymentIdSql, letHoldGoStatements, paymentHeldSql } from "./held-payment";
 export * from "./late-payment";
 export * from "./webhook-events";
 export {
@@ -67,12 +80,13 @@ export {
   RECORDED_PAYMENT_METHOD,
   paymentProvidersFor,
 } from "./gateways/registry";
-export type { CheckoutGatewayPrecommitInput, PaymentProviders, PaymentProvidersSource } from "./gateways/registry";
+export type { PaymentProviders, PaymentProvidersSource } from "./gateways/registry";
 
 // --- Gateway settings ---
 export {
   getStripeSettings,
   getActivePaymentMethods,
+  getCheckoutPaymentRules,
 } from "./gateway-settings";
 export type {
   StripeSettings,
@@ -174,6 +188,7 @@ export {
   buildPaymentSessionAttemptIdentity,
   currentPaymentSessionSlot,
   claimPaymentSessionAttempt,
+  PaymentClaimLostError,
   authorizePaymentSessionDispatch,
   hasStartedPaymentSession,
   listOrderPaymentSessionAttempts,

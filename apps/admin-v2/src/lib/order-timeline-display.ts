@@ -1,3 +1,4 @@
+import { formatOrderDate } from "~/components/admin/orderview/formatters";
 import { orderDetailLabel } from "~/i18n/order-detail";
 import { seededName } from "~/lib/seeded-names";
 import type { OrderTimelineMessageKey } from "~/i18n/order-timeline";
@@ -113,6 +114,21 @@ export function describeTimelineEvent(
         }),
         detail: text(data.reference) ? t("timeline.paymentReference", { reference: text(data.reference)! }) : null,
       };
+    case "payment_link": {
+      const via = text(data.via);
+      if (text(data.change) === "not_sent") {
+        const reason = text(data.reason);
+        return {
+          text: t("timeline.paymentLinkNotSent"),
+          detail: reason === "turned_off" || reason === "nothing_due" || reason === "held" ? t(`timeline.paymentLinkNotSent.${reason}`) : null,
+        };
+      }
+      return {
+        text: t(text(data.change) === "off" ? "timeline.paymentLinksOff"
+          : via === "email" ? "timeline.paymentLinkEmailed" : via === "sms" ? "timeline.paymentLinkTexted" : "timeline.paymentLinkCopied"),
+        detail: null,
+      };
+    }
     case "pos_sale": {
       // An in-person sale: the counter it was handed over at, and the change given back.
       const named = text(data.locationName);
@@ -146,10 +162,12 @@ export function describeTimelineEvent(
       };
     }
     case "late_payment":
-      // Money a provider took after the order closed: refunded automatically, or (failed) for staff to return.
+      // Money a provider took or held that the order did not owe: given back automatically, or (failed) for staff to return.
       return {
-        text: t(text(data.refund) === "failed" ? "timeline.latePaymentUnrefunded" : "timeline.latePayment", { amount: money(count(data.amount)) }),
-        detail: null,
+        text: t(data.cash === true ? "timeline.lateCash" : data.held === true
+          ? text(data.refund) === "failed" ? "timeline.lateHoldUnreleased" : "timeline.lateHold"
+          : text(data.refund) === "failed" ? "timeline.latePaymentUnrefunded" : "timeline.latePayment", { amount: money(count(data.amount)) }),
+        detail: count(data.heldUntil) > 0 ? t("timeline.lateHoldUntil", { date: formatOrderDate(count(data.heldUntil)) ?? "" }) : null,
       };
     case "payment_dispute": {
       // One line per dispute fact applied: its weightiest change says what happened.

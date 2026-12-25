@@ -11,7 +11,7 @@ import { isPaymentMethodId, NET_TERMS_PAYMENT_METHOD } from "./gateways/identity
 import { DEFAULT_NET_TERMS_SETTINGS, type NetTermsSettings } from "@scalius/shared/payment-terms";
 import type { PaymentGateway } from "./gateways/port";
 import type { PaymentProviders, PaymentProvidersSource } from "./gateways/registry";
-import { paymentMethodsDocument, stripeDocument } from "../settings";
+import { checkoutDocument, paymentMethodsDocument, stripeDocument, type CheckoutFlowSettings } from "../settings";
 import {
   selectSettingsDocuments,
   type SettingsDocumentRow,
@@ -343,6 +343,19 @@ export async function getActivePaymentMethods(
   const rows = await readGatewayRows(db);
   const { apps } = await enabledAppPayments(db, rows, encryptionKey, providers);
   return resolveActivePaymentMethodsFromRows(rows, encryptionKey, apps);
+}
+
+/** The built-in methods checkout may use and the settings that say how an order is paid (mode, advance), in one read. */
+export async function getCheckoutPaymentRules(
+  db: Database,
+  encryptionKey?: string,
+): Promise<{ methods: PaymentMethodsConfig; settings: Pick<CheckoutFlowSettings, "checkoutMode" | "partialPaymentEnabled" | "partialPaymentAmount"> }> {
+  const rows = await selectSettingsDocuments(db, [paymentMethodsDocument, stripeDocument, checkoutDocument]);
+  const [methods, settings] = await Promise.all([
+    resolveActivePaymentMethodsFromRows(rows, encryptionKey),
+    checkoutDocument.fromRows(rows),
+  ]);
+  return { methods, settings: settings.value };
 }
 
 /**
