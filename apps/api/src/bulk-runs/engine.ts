@@ -26,7 +26,7 @@ import { and, asc, desc, eq, gt, gte, isNull, lt, ne, sql, type SQL } from "driz
 import type { BatchItem } from "drizzle-orm/batch";
 import { buildBatchGuard, isBatchGuardError, safeBatch, withCoarseCacheClock, type Database } from "@scalius/database/client";
 import { isDatabaseError } from "@scalius/database/errors";
-import { APP_JOB_RUN_KIND, bulkRuns, customerTagLinks, customers, inventoryLevels, productVariants, products, type BulkRunKind } from "@scalius/database/schema";
+import { APP_JOB_RUN_KIND, bulkRuns, customerOrderStats, customerTagLinks, customers, inventoryLevels, productVariants, products, type BulkRunKind } from "@scalius/database/schema";
 import { filterNull } from "@scalius/core/utils/in-json-array";
 import type { AppJobRuntime } from "../plugins/jobs";
 import { roundToIncrementMinor } from "@scalius/shared/money";
@@ -212,14 +212,15 @@ async function stockPage(
 
 type CustomerRow = { id: string; totalOrders: number };
 
+/** Every customer has a stats row (a trigger writes it), kept by the database on each order write: the count the list shows. */
 function customerWhere(input: BulkTagCustomersInput, cursor: string | null): SQL | undefined {
   const filter = input.filter;
   return and(
     input.customerIds ? filterNull(customers.deletedAt) : isNull(customers.deletedAt),
     cursor ? gt(customers.id, cursor) : undefined,
     input.customerIds ? inJson(sql`${customers.id}`, input.customerIds) : undefined,
-    filter?.minOrders !== undefined ? sql`${customers.totalOrders} >= ${filter.minOrders}` : undefined,
-    filter?.maxOrders !== undefined ? sql`${customers.totalOrders} <= ${filter.maxOrders}` : undefined,
+    filter?.minOrders !== undefined ? sql`${customerOrderStats.ordersCount} >= ${filter.minOrders}` : undefined,
+    filter?.maxOrders !== undefined ? sql`${customerOrderStats.ordersCount} <= ${filter.maxOrders}` : undefined,
     filter?.tag !== undefined
       ? sql`EXISTS (SELECT 1 FROM ${customerTagLinks} WHERE ${customerTagLinks.customerId} = ${customers.id} AND ${customerTagLinks.tag} = ${filter.tag.toLowerCase()})`
       : undefined,
@@ -227,8 +228,9 @@ function customerWhere(input: BulkTagCustomersInput, cursor: string | null): SQL
 }
 
 async function customerPage(db: Database, input: BulkTagCustomersInput, cursor: string | null, limit: number): Promise<CustomerRow[]> {
-  return db.select({ id: customers.id, totalOrders: customers.totalOrders })
+  return db.select({ id: customers.id, totalOrders: customerOrderStats.ordersCount })
     .from(customers)
+    .innerJoin(customerOrderStats, eq(customerOrderStats.customerId, customers.id))
     .where(customerWhere(input, cursor))
     .orderBy(asc(customers.id))
     .limit(limit);
@@ -278,7 +280,9 @@ async function countSelection(db: Database, run: BulkRunInput): Promise<number> 
     case "variants.set_stock":
       return run.input.items.length;
     case "customers.tag": {
-      const [row] = await db.select({ count }).from(customers).where(customerWhere(run.input, null));
+      const [row] = await db.select({ count }).from(customers)
+        .innerJoin(customerOrderStats, eq(customerOrderStats.customerId, customers.id))
+        .where(customerWhere(run.input, null));
       return Number(row?.count ?? 0);
     }
     case "products.set_status":

@@ -11,6 +11,7 @@ import type { Database } from "@scalius/database/client";
 import { inJsonArray } from "@scalius/core/utils/in-json-array";
 import {
   customerMarketingConsents,
+  customerOrderStats,
   customerTagLinks,
   customers,
   deliveryShipments,
@@ -689,7 +690,9 @@ export async function readVariantRepresentation(db: Database, variantId: string)
 export async function readCustomerRepresentations(db: Database, ids: readonly string[]): Promise<EventRepresentation<"customer">[]> {
   if (ids.length === 0) return [];
   const [rows, consentRows, tagRows] = await Promise.all([
-    db.select().from(customers).where(inArray(customers.id, [...ids])).all(),
+    db.select({ customer: customers, ordersCount: customerOrderStats.ordersCount, lastOrderAt: customerOrderStats.lastOrderAt })
+      .from(customers).leftJoin(customerOrderStats, eq(customerOrderStats.customerId, customers.id))
+      .where(inArray(customers.id, [...ids])).all(),
     db.select({
       customerId: customerMarketingConsents.customerId,
       channel: customerMarketingConsents.channel,
@@ -704,14 +707,14 @@ export async function readCustomerRepresentations(db: Database, ids: readonly st
   ]);
   const consents = groupBy(consentRows, (consent) => consent.customerId);
   const tags = groupBy(tagRows, (tag) => tag.customerId);
-  return inIdOrder(ids, new Map(rows.map((customer) => [customer.id, sealed("customer", {
+  return inIdOrder(ids, new Map(rows.map(({ customer, ordersCount, lastOrderAt }) => [customer.id, sealed("customer", {
     id: customer.id,
     name: customer.name ?? null,
     email: customer.email ?? null,
     phone: (customer.phone as string | null) ?? null,
     hasAccount: customer.accountClaimedAt !== null && customer.accountClaimedAt !== undefined,
-    totalOrders: customer.totalOrders,
-    lastOrderAt: iso(customer.lastOrderAt),
+    totalOrders: ordersCount ?? 0,
+    lastOrderAt: iso(lastOrderAt),
     mergedIntoCustomerId: customer.mergedIntoCustomerId ?? null,
     tags: (tags.get(customer.id) ?? []).map((link) => link.tag),
     consents: (consents.get(customer.id) ?? []).map(({ customerId: _customerId, ...consent }) => ({
