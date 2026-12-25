@@ -34,7 +34,7 @@ Code reads values from the profile and never branches on the plan name. Paid val
 | List total counted up to (`countCap`) | 1,000 | 10,000 |
 | Deepest numbered page (`maxOffset`) | 1,000 rows | 10,000 rows |
 | Bulk-run and app-job chunks per drain (`bulkRunChunksPerDrain`) | 3 | 12 |
-| Items per app batch create (`batchCreates`: products, categories, brands) | 5, 12, 19 | 20, 50, 50 |
+| Items per app batch create (`batchCreates`: products, categories, brands) | 6, 12, 19 | 20, 50, 50 |
 | Images one product create imports by `sourceUrl`, and their largest file (`productImageImports`: about 10 D1 calls per 5 MB part) | 2, 5 MB | 20, 20 MB |
 | Orders per bulk request (`bulkOrders`: confirm, of those whose stock is reserved again, mark as sent, book a courier; the rest return as `remaining`) | 30, 1, 1, 1 | 90, 20, 30, 20 |
 | D1 calls a bulk editor save spends (`bulkEditQueries`: four for any number of rows, every row committed in one batch, plus two per 90 counted SKUs for their low-stock refresh; the rest return as `remaining`, and the editor sends them next) | 27 (all 50 products, up to about 1,000 counted SKUs) | 850 (all 50) |
@@ -123,7 +123,7 @@ A store has no queue: a queue is one more resource per store, and Free allows 10
 | Bulk runs and app jobs | `bulk_runs` (kind `app.job` for an app's job) | `bulkRunChunksPerDrain` chunks right after the response | the minute cron continues from the run's cursor; a job step is tried 3 times, then the job fails |
 | Automatic fulfilment | the settled order | `runOrderAutoFulfil` | `auto_fulfil_sweep` |
 | Projection rebuild | `system_kv` `catalog:projections:rebuild-cursor` (a lap: position, end, mode) | the first chunks | each drain continues the lap; a new request keeps its position and moves its end, so the lap never restarts |
-| Recommendations | `system_kv` `catalog:recommendations:rotation-cursor` | the written products and their peers | a daily lap visits every public product once (up to the per-run size times the runs in a day); the nightly tick refreshes products sold that day |
+| Recommendations | `system_kv` `catalog:recommendations:rotation-cursor` | the written products and their peers | a lap visits every public product once (up to the per-run size times the runs in a day), at most one a day and only once a price, a product's visibility, an attribute, a category, a collection or an order changed since the last; a weekly lap repairs; the nightly tick refreshes products sold that day |
 | Image renditions | media rows with `variant_width` NULL (pending) | none: no Worker renders images | an open dashboard tab renders them in the background |
 
 History that only grows is deleted once nothing reads it (`packages/core/src/modules/orders/history-retention.ts`): checkout attempts 30 days after their order, receipt proofs a day after they expire, sent notifications after 180 days, finished review requests after a year, Meta CAPI logs past their retention. Each run deletes a bounded number of rows per table, and Free caps the history rows deleted a day (`planLimits().maintenance.retentionRowsPerDay`), so a store with a long history catches up over weeks within about 6% of the day's rows written (`apps/api/src/sweep-rows-read.test.ts` measures it).

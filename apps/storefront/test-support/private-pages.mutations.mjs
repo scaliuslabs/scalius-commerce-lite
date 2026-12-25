@@ -235,7 +235,7 @@ export const MUTATIONS = {
   },
   "M12 grid columns at their declared width": {
     why: "a layout node's columns apply whatever the box holding it measures",
-    rewrites: [rewrite(TOKENS, "narrow.push(`:where(${root} :has(> ${selector.slice(root.length + 1)})){container-type:inline-size}@container (min-width:${fit}px){${rule}}`);", "narrow.push(rule);")],
+    rewrites: [rewrite(TOKENS, "narrow.push(`@container (min-width:${fit}px){${rule}}`);", "narrow.push(rule);")],
     cases: [COLUMNS],
     expect: /outside the viewport/,
   },

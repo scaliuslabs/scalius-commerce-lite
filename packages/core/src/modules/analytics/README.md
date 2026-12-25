@@ -89,7 +89,7 @@ B: browser, S: server. TikTok's purchase is `Purchase` (`CompletePayment` is ret
 
 Home's sales numbers (total sales, orders, average order value, return-to-sender rate, trend) come from the Analytics overview for staff with `dashboard.analytics`. The two reads below serve the agent cards and the recent-order feed. Their orders and revenue are the overview's orders and total sales, read through the same sealed buckets and order facts (`salesOverTimeSql`).
 
-- `getDashboardHomeSummary(db, recentOrderLimit, timeZone)`: one provider batch with product and customer counts, current-month and last-month orders and revenue, growth and the newest orders. A limit of `0` skips the order feed. The route uses 11.
+- `getDashboardHomeSummary(db, recentOrderLimit, timeZone)`: current-month and last-month orders and revenue, growth and the newest orders. A limit of `0` skips the order feed. The route uses 11.
 - `getDailyActivityData(db, days, timeZone)`: per merchant day `date`, `orders`, `revenue`, `newCustomers` (customers whose first sales order fell on that day), zero-filled. `days` is 1 to 90.
 - The route returns every revenue value as `null` without `dashboard.analytics`, and an empty order feed without `orders.view`.
 

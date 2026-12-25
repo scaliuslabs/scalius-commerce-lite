@@ -41,7 +41,7 @@ export async function urlsNotReadyFilesImages(db: Database, urls: readonly strin
     const rows = await db
       .select({ objectKey: media.objectKey })
       .from(media)
-      .where(sql`${media.kind} = 'image' AND ${media.status} = 'ready'
+      .where(sql`+${media.kind} = 'image' AND +${media.status} = 'ready'
         AND ${media.objectKey} IN (SELECT value FROM json_each(${JSON.stringify(named)}))`)
       .all();
     for (const row of rows) ready.add(row.objectKey);

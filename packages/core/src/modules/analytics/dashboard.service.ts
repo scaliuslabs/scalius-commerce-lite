@@ -2,11 +2,10 @@
 // Dashboard statistics and activity data queries.
 // Extracted from src/lib/admin.ts.
 
-import { safeBatch, type Database } from "@scalius/database/client";
-import { products, customers, orders } from "@scalius/database/schema";
+import type { Database } from "@scalius/database/client";
+import { orders } from "@scalius/database/schema";
 import { sql, desc } from "drizzle-orm";
 import { fromMinor } from "@scalius/shared/money";
-import { capTotal } from "@scalius/shared/pagination";
 import { DEFAULT_CURRENCY, getDecimalPlaces } from "@scalius/shared/currency";
 import { commerceCalendarDateKey, shiftCommerceCalendarDateKey } from "@scalius/shared/commerce-time";
 import { analyticsEpochDay, type AnalyticsRange } from "@scalius/shared/analytics-period";
@@ -14,7 +13,6 @@ import { createAnalyticsContext, num, type AnalyticsContext } from "./reports/co
 import { readCustomersByBucket } from "./reports/definitions";
 import { salesOverTimeSql } from "./reports/sales-over-time-sql";
 import { retryTransientD1 } from "../../utils/transient-d1";
-import { COUNT_PROBE_COLUMN, cappedCountQuery } from "../../utils/keyset";
 
 const DASHBOARD_QUERY_RETRY_DELAYS_MS = [150, 350, 750] as const;
 
@@ -68,17 +66,6 @@ async function runDashboardQuery<T>(
     }
 }
 
-type CountRow = { count: number };
-type RecentOrderRow = {
-    id: string;
-    orderNumber: number | null;
-    customerName: string;
-    totalAmountMinor: number;
-    currencyDecimalPlaces: number;
-    status: string;
-    createdAt: Date | string;
-};
-
 interface PeriodSales {
     /** Sales orders. */
     orders: number;
@@ -113,25 +100,6 @@ function calculateGrowth(current: number, previous: number): number | null {
     return ((current - previous) / previous) * 100;
 }
 
-function getDashboardSummaryQueries(db: Database) {
-    return [
-        // Totals read at most the plan's count cap + 1 index entries, never the
-        // whole catalogue or customer list (Home loads them on every visit).
-        cappedCountQuery(
-            db,
-            db.select(COUNT_PROBE_COLUMN).from(products)
-                .where(sql`${products.deletedAt} is null AND ${products.isActive} = 1`)
-                .$dynamic(),
-        ),
-        cappedCountQuery(
-            db,
-            db.select(COUNT_PROBE_COLUMN).from(customers)
-                .where(sql`${customers.deletedAt} is null`)
-                .$dynamic(),
-        ),
-    ] as const;
-}
-
 function getRecentOrdersQuery(db: Database, limit: number) {
     return db
         .select({
@@ -149,62 +117,33 @@ function getRecentOrdersQuery(db: Database, limit: number) {
         .limit(limit);
 }
 
-function mapRecentOrders(recentOrders: RecentOrderRow[]) {
-    return recentOrders.map(({ totalAmountMinor, currencyDecimalPlaces, ...order }) => ({
-        ...order,
-        totalAmount: fromMinor(totalAmountMinor, currencyDecimalPlaces),
-        createdAt: new Date(order.createdAt),
-    }));
-}
-
-function mapDashboardSummaryStats(
-    [totalProductsArr, totalCustomersArr]: [CountRow[], CountRow[]],
-    currentMonth: PeriodSales,
-    lastMonth: PeriodSales,
-) {
-    // Exact up to the plan's count cap; above it the cap, flagged.
-    const { total: totalProducts, totalIsCapped: totalProductsIsCapped } = capTotal(totalProductsArr[0]?.count ?? 0);
-    const { total: totalCustomers, totalIsCapped: totalCustomersIsCapped } = capTotal(totalCustomersArr[0]?.count ?? 0);
-    return {
-        totalProducts,
-        totalProductsIsCapped,
-        totalCustomers,
-        totalCustomersIsCapped,
-        currentMonth: {
-            ...currentMonth,
-            orderGrowth: calculateGrowth(currentMonth.orders, lastMonth.orders),
-            revenueGrowth: calculateGrowth(currentMonth.revenue, lastMonth.revenue),
-        },
-        lastMonth,
-    };
-}
-
 /**
- * Dashboard home projection in one provider batch. D1 executes batch statements
- * sequentially in a single call, avoiding a second connection and round trip;
- * the same provider-neutral batch contract is used by TursoDB and PostgreSQL.
- * `recentOrderLimit` 0 skips the order feed (and its customer names) entirely.
+ * This month and the last one, and the newest orders. `recentOrderLimit` 0
+ * skips the order feed (and its customer names) entirely.
  */
 export async function getDashboardHomeSummary(db: Database, recentOrderLimit: number, timeZone: string, now: Date = new Date()) {
     const today = commerceCalendarDateKey(timeZone, now);
     const currentMonthKey = `${today.slice(0, 7)}-01`;
     const lastMonthKey = `${shiftCommerceCalendarDateKey(currentMonthKey, -1).slice(0, 7)}-01`;
-    const sales = await runDashboardQuery("home_sales", async () =>
-        readSales(await createAnalyticsContext(db, timeZone, now), { from: lastMonthKey, to: today }, "month"));
-    const queries = getDashboardSummaryQueries(db);
-    const [
-        totalProductsArr,
-        totalCustomersArr,
-        recentOrders = [],
-    ] = await runDashboardQuery("home_summary", () =>
-        safeBatch(db, recentOrderLimit > 0
-            ? [...queries, getRecentOrdersQuery(db, recentOrderLimit)]
-            : queries) as unknown as Promise<[CountRow[], CountRow[], RecentOrderRow[]?]>,
-    );
-
+    const [sales, recentOrders] = await runDashboardQuery("home_summary", () => Promise.all([
+        createAnalyticsContext(db, timeZone, now).then((ctx) => readSales(ctx, { from: lastMonthKey, to: today }, "month")),
+        recentOrderLimit > 0 ? getRecentOrdersQuery(db, recentOrderLimit) : [],
+    ]));
+    const currentMonth = sales(currentMonthKey);
+    const lastMonth = sales(lastMonthKey);
     return {
-        stats: mapDashboardSummaryStats([totalProductsArr, totalCustomersArr], sales(currentMonthKey), sales(lastMonthKey)),
-        recentOrders: mapRecentOrders(recentOrders),
+        stats: {
+            currentMonth: {
+                ...currentMonth,
+                orderGrowth: calculateGrowth(currentMonth.orders, lastMonth.orders),
+                revenueGrowth: calculateGrowth(currentMonth.revenue, lastMonth.revenue),
+            },
+            lastMonth,
+        },
+        recentOrders: recentOrders.map(({ totalAmountMinor, currencyDecimalPlaces, ...order }) => ({
+            ...order,
+            totalAmount: fromMinor(totalAmountMinor, currencyDecimalPlaces),
+        })),
     };
 }
 
