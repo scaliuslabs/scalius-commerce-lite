@@ -81,6 +81,8 @@ export {
 } from "./gateways/registry";
 export type { PaymentProviders, PaymentProvidersSource } from "./gateways/registry";
 
+export { checkStripeKeys } from "./gateways/stripe";
+
 // --- Gateway settings ---
 export {
   getStripeSettings,
@@ -126,6 +128,7 @@ export {
 export {
   captureAuthorizedPayment,
   prepareAuthorizationCommand,
+  prepareSavedMethodCharge,
   chargeSavedPaymentMethod,
   duePaymentCommandProbes,
   listDuePaymentCommands,
@@ -164,6 +167,7 @@ export {
   reconcileExternalRefundWebhooks,
   verifyObservedRefund,
   LOCAL_REFUND_IN_PROGRESS_REASON,
+  readRefundAttemptForOrder,
   reconcileRefundAttemptForOrder,
   reconcileRefundAttemptById,
 } from "./refund-reconciliation";
