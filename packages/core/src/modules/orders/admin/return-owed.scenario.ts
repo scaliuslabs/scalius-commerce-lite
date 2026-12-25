@@ -6,7 +6,7 @@ import { asc, sql } from "drizzle-orm";
 import { expect } from "vitest";
 import { orders } from "@scalius/database/schema";
 import type { Database } from "@scalius/database/client";
-import { markReturnDebt, returnOwedMinorSql } from "../../order-kernel";
+import { beyondTotalMinorSql, markReturnDebt, owesMoneyBackSql, returnOwedMinorSql } from "../../order-kernel";
 import { getOrderDetails } from "./detail";
 import { listOrders } from "./list";
 import { keepOwedRefund } from "./refund-kept";
@@ -78,7 +78,7 @@ const [shirt, mug, cap] = [{ shirt: 1 }, { mug: 1 }, { cap: 1 }];
 const all = { shirt: 1, mug: 1, cap: 1 };
 
 /** Hand-worked: a shirt of ৳800, a mug of ৳500 and a cap of ৳300, or three Kurtas for ৳2,300 (a third is no whole poisha) and a ৳500 mug. */
-const CASES: ReadonlyArray<{ id: string; why: string; lines?: readonly Line[]; delivery?: number; paid?: number; steps: readonly Step[]; owed: number }> = [
+const CASES: ReadonlyArray<{ id: string; why: string; lines?: readonly Line[]; delivery?: number; paid?: number; steps: readonly Step[]; owed: number; giveBack?: number }> = [
   { id: "unnamed", why: "the shirt back, its 800 refunded naming nothing", steps: [{ back: shirt }, { refund: 80_000 }], owed: 0 },
   { id: "unnamed_fee", why: "700 refunded naming nothing and the 100 fee kept", steps: [{ back: shirt }, { refund: 70_000 }, { kept: 10_000 }], owed: 0 },
   { id: "provider", why: "the shirt settled in part at the provider, then the mug: its 500", steps: [{ back: shirt }, { refund: 30_000, external: true }, { refund: 50_000, names: shirt }, { back: mug }], owed: 50_000 },
@@ -97,21 +97,36 @@ const CASES: ReadonlyArray<{ id: string; why: string; lines?: readonly Line[]; d
   { id: "with_too_much", why: "200 more than the shirt's worth: 60 of it can be delivery, 140 came off the mug", delivery: 6_000, steps: [{ back: shirt }, { refund: 100_000, names: shirt }, { back: mug }], owed: 36_000 },
   { id: "delivery_twice", why: "delivery is given back once, however many refunds include it", delivery: 6_000, steps: [{ back: shirt }, { refund: 86_000, names: shirt }, { back: mug }, { refund: 56_000, names: mug }, { back: cap }], owed: 24_000 },
   { id: "never_paid", why: "cash never collected: nothing to give back", paid: 0, steps: [{ back: shirt }], owed: 0 },
+  // Delivery was 130 when it was paid and is 70 since the address moved: 60 beyond the total.
+  { id: "moved", why: "nothing back: the 60", delivery: 7_000, paid: 173_000, steps: [], owed: 0, giveBack: 6_000 },
+  { id: "moved_back", why: "the shirt back: its 800, and the 60 beside it", delivery: 7_000, paid: 173_000, steps: [{ back: shirt }], owed: 80_000, giveBack: 6_000 },
+  { id: "moved_refunded", why: "the shirt's 800 refunded: the 60 is still the buyer's", delivery: 7_000, paid: 173_000, steps: [{ back: shirt }, { refund: 80_000, names: shirt }], owed: 0, giveBack: 6_000 },
+  { id: "moved_settled", why: "and the 60 given back: nothing", delivery: 7_000, paid: 173_000, steps: [{ back: shirt }, { refund: 80_000, names: shirt }, { refund: 6_000, goodwill: true }], owed: 0 },
+  { id: "moved_in_one", why: "both in one refund, then the mug: its whole 500", delivery: 7_000, paid: 173_000, steps: [{ back: shirt }, { refund: 86_000, names: shirt }, { back: mug }], owed: 50_000 },
+  { id: "moved_all", why: "shirt, delivery and the 60 in one refund, then the mug: its whole 500", delivery: 7_000, paid: 173_000, steps: [{ back: shirt }, { refund: 93_000, names: shirt }, { back: mug }], owed: 50_000 },
+  { id: "moved_kept", why: "a 100 fee kept on the shirt: the 60 is no part of it", delivery: 7_000, paid: 173_000, steps: [{ back: shirt }, { refund: 70_000, names: shirt }, { kept: 10_000 }], owed: 0, giveBack: 6_000 },
+  { id: "moved_bank", why: "the bank gave the buyer the shirt's 800: the 60 is still theirs", delivery: 7_000, paid: 173_000, steps: [{ back: shirt }, { bankTook: 80_000 }], owed: 0, giveBack: 6_000 },
   { id: "one_kurta", why: "a third of the Kurtas", lines: KURTAS, steps: [{ back: { kurta: 1 } }], owed: 76_666 },
   { id: "one_by_one", why: "three single returns add up to the line, not a poisha less", lines: KURTAS, steps: [{ back: { kurta: 1 } }, { back: { kurta: 1 } }, { back: { kurta: 1 } }], owed: 230_000 },
 ];
 
-/** The rule in plain numbers: the value of all that came back, less the money that settled it. */
-function modelOwedMinor(lines: readonly Line[], steps: readonly Step[], deliveryMinor = 0): number {
+/**
+ * The rule in plain numbers: goods owe the value of all that came back, less
+ * the money that settled it; what was paid beyond the total goes back too,
+ * less what was given back for no goods.
+ */
+function modelMinor(lines: readonly Line[], steps: readonly Step[], deliveryMinor = 0, paidMinor = goodsMinor(lines) + deliveryMinor): { owed: number; giveBack: number } {
+  const beyondTotal = Math.max(0, paidMinor - goodsMinor(lines) - deliveryMinor);
   const value = (line: Line, units: number) => Math.floor(line.netMinor * units / line.units);
   const back = (line: Line) => steps.reduce((sum, step) => sum + ("back" in step ? step.back[line.id] ?? 0 : 0), 0);
-  let [settled, held, taken, kept, beyondItems] = [0, goodsMinor(lines) + deliveryMinor, 0, 0, 0];
+  let [settled, held, taken, kept, beyondItems, refunded] = [0, paidMinor, 0, 0, 0, 0];
   const namedSoFar: Units = {};
   for (const step of steps) {
     if ("bankTook" in step) taken += step.bankTook;
     if ("kept" in step) kept += step.kept;
     if (!("refund" in step)) continue;
     held -= step.refund;
+    refunded += step.refund;
     let [backValue, withBuyer] = [0, 0];
     const namesItems = lines.some((line) => (step.names?.[line.id] ?? 0) > 0);
     for (const line of lines) {
@@ -125,14 +140,17 @@ function modelOwedMinor(lines: readonly Line[], steps: readonly Step[], delivery
     if (!step.goodwill) settled += withBuyer > 0 ? Math.min(step.refund, backValue) : step.refund;
     if (!step.goodwill && namesItems && withBuyer === 0) beyondItems += Math.max(0, step.refund - backValue);
   }
-  // What refunds gave beyond the items they name is the delivery, as far as the order charged any.
-  settled -= Math.min(beyondItems, deliveryMinor);
+  // What refunds gave beyond the items they name is what was paid beyond the total and the delivery, as far as the order had any.
+  settled -= Math.min(beyondItems, deliveryMinor + beyondTotal);
   const returned = lines.reduce((sum, line) => sum + value(line, back(line)), 0);
-  return Math.max(0, Math.min(returned - settled, held) - taken - kept);
+  return {
+    owed: Math.max(0, Math.min(returned - settled, held) - taken - kept),
+    giveBack: Math.max(0, beyondTotal - (refunded + taken - Math.min(settled + taken, returned))),
+  };
 }
 
 /** Random orders, each step of a walk as an order of its own. */
-function walks(seeds: number, length: number): Array<{ id: string; lines: readonly Line[]; delivery: number; steps: Step[] }> {
+function walks(seeds: number, length: number): Array<{ id: string; lines: readonly Line[]; delivery: number; paid: number; steps: Step[] }> {
   let state = 20_261_225;
   // mulberry32: the same walks on every run and database.
   const random = (below: number) => {
@@ -144,15 +162,17 @@ function walks(seeds: number, length: number): Array<{ id: string; lines: readon
   return Array.from({ length: seeds }, (_, seed) => {
     const lines: Line[] = ["a", "b", "c"].map((id) => ({ id, units: 1 + random(4), netMinor: 1_000 + random(90_000) }));
     const delivery = random(3) * 6_000;
+    // The address moved after it was paid: its delivery charge came down, in half of them.
+    const paid = goodsMinor(lines) + delivery + random(2) * (1 + random(9_000));
     const steps: Step[] = [];
     const some = (used: (line: Line) => number): Units => Object.fromEntries(lines.map((line) => [line.id, random(line.units - used(line) + 1)] as const).filter(([, units]) => units > 0));
     const usedBy = (of: (step: Step) => Units | undefined) => (line: Line) => steps.reduce((sum, step) => sum + (of(step)?.[line.id] ?? 0), 0);
     return Array.from({ length }, (_, n) => {
       const spent = steps.reduce((sum, step) => sum + ("refund" in step ? step.refund : "bankTook" in step ? step.bankTook : 0), 0);
-      const held = goodsMinor(lines) + delivery - spent;
-      const owed = modelOwedMinor(lines, steps, delivery);
+      const held = paid - spent;
+      const { owed, giveBack } = modelMinor(lines, steps, delivery, paid);
       const amount = owed > 0 && random(2) ? Math.min(owed, held) : 1 + random(Math.max(1, held >> 1));
-      const kind = random(9);
+      const kind = random(10);
       if (kind < 3 || held <= 0) {
         const units = some(usedBy((step) => "back" in step ? step.back : undefined));
         if (Object.keys(units).length > 0) steps.push({ back: units });
@@ -161,8 +181,11 @@ function walks(seeds: number, length: number): Array<{ id: string; lines: readon
       else if (kind === 5) steps.push({ refund: amount, goodwill: true });
       else if (kind === 6) steps.push({ bankTook: amount });
       else if (kind === 8) steps.push({ setAsideAndBack: amount });
+      else if (kind === 9) {
+        if (giveBack > 0) steps.push({ refund: giveBack, goodwill: true });
+      }
       else if (owed > 0) steps.push({ kept: owed });
-      return { id: `walk_${seed}_${n}`, lines, delivery, steps: [...steps] };
+      return { id: `walk_${seed}_${n}`, lines, delivery, paid, steps: [...steps] };
     });
   }).flat();
 }
@@ -175,20 +198,21 @@ export const RETURN_OWED_STATEMENTS: readonly string[] = [
 ];
 export const RETURN_WALK_STATEMENTS: readonly string[] = [
   RETURN_OWED_STATEMENTS[0]!,
-  ...WALKS.flatMap(({ id, lines, delivery, steps }) => orderStatements(id, lines, steps, delivery)),
+  ...WALKS.flatMap(({ id, lines, delivery, paid, steps }) => orderStatements(id, lines, steps, delivery, paid)),
 ];
 
 export async function assertReturnOwedEverywhere(db: Database): Promise<void> {
   for (const { id } of CASES) await markReturnDebt(db, id);
   const due = async (view?: "money_to_return") => new Map((await listOrders(db, { limit: 50, ...(view ? { view } : {}) })).orders.map((order) => [order.id, order.refundDue]));
   const owing = CASES.filter(({ owed }) => owed > 0);
+  const giving = CASES.filter(({ giveBack }) => giveBack);
   const listed = await due();
-  for (const { id, why, lines, delivery, steps, owed, paid } of CASES) {
+  for (const { id, why, lines, delivery, steps, owed, paid, giveBack = 0 } of CASES) {
     expect(listed.get(id), why).toBe(owed / 100);
-    expect((await getOrderDetails(db, id))?.refundDue, why).toBe(owed / 100);
-    if (paid === undefined) expect(modelOwedMinor(lines ?? OUTFIT, steps, delivery), why).toBe(owed);
+    expect(await getOrderDetails(db, id), why).toMatchObject({ refundDue: owed / 100, overpaid: giveBack / 100 });
+    if (paid !== 0) expect(modelMinor(lines ?? OUTFIT, steps, delivery, paid), why).toEqual({ owed, giveBack });
   }
-  expect([...(await due("money_to_return")).keys()].sort()).toEqual(owing.map(({ id }) => id).sort());
+  expect([...(await due("money_to_return")).keys()].sort()).toEqual([...new Set([...owing, ...giving].map(({ id }) => id))].sort());
 
   // The cash of an order whose goods are back already is collected after all: the return owes again.
   await db.update(orders).set({ paidAmountMinor: 160_000 }).where(sql`${orders.id} = 'never_paid'`);
@@ -198,18 +222,21 @@ export async function assertReturnOwedEverywhere(db: Database): Promise<void> {
     expect(await keepOwedRefund(db, id, null), id).toEqual({ keptMinor: owed, replayed: false });
     expect((await getOrderDetails(db, id))?.refundDue, id).toBe(0);
   }
-  expect([...(await due("money_to_return")).keys()]).toEqual(["never_paid"]);
+  // Keeping what is owed for goods keeps nothing paid beyond the total.
+  expect([...(await due("money_to_return")).keys()].sort()).toEqual(["never_paid", ...giving.map(({ id }) => id)].sort());
 }
 
 export async function assertReturnWalks(db: Database): Promise<void> {
-  const read = await db.select({ id: orders.id, owedMinor: returnOwedMinorSql() }).from(orders).orderBy(asc(orders.id));
-  const owed = new Map(read.map((row) => [row.id, row.owedMinor]));
-  let owing = 0;
-  for (const { id, lines, delivery, steps } of WALKS) {
-    const expected = modelOwedMinor(lines, steps, delivery);
-    if (expected > 0) owing += 1;
-    expect(owed.get(id), `${id} ${JSON.stringify({ lines, delivery, steps })}`).toBe(expected);
+  const read = await db.select({ id: orders.id, owedMinor: returnOwedMinorSql(), beyondMinor: beyondTotalMinorSql(), owes: owesMoneyBackSql() }).from(orders).orderBy(asc(orders.id));
+  const owed = new Map(read.map((row) => [row.id, { owed: row.owedMinor, giveBack: row.beyondMinor, owes: row.owes }]));
+  let [owing, giving] = [0, 0];
+  for (const { id, lines, delivery, paid, steps } of WALKS) {
+    const expected = modelMinor(lines, steps, delivery, paid);
+    if (expected.owed > 0) owing += 1;
+    if (expected.giveBack > 0) giving += 1;
+    expect(owed.get(id), `${id} ${JSON.stringify({ lines, delivery, paid, steps })}`).toEqual({ ...expected, owes: expected.owed > 0 || expected.giveBack > 0 ? 1 : 0 });
   }
   // The walks do reach debts, not only settled orders.
   expect(owing).toBeGreaterThan(WALKS.length / 5);
+  expect(giving).toBeGreaterThan(WALKS.length / 10);
 }

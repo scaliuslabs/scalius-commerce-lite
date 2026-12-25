@@ -3738,7 +3738,7 @@ Response `data`:
 | Field | Type | Required | Notes |
 | --- | --- | --- | --- |
 | `order` | [OrderResource](#orderresource) | yes |  |
-| `deliveryChange` | { currencyCode: string, currentMinor: integer, currentMethodName: string \| null, offered: { methodId, methodName, methodDescription, baseMinor, amountMinor } \| null, applied: boolean, locked: "invoice" \| "deposit" \| "refunded" \| "paying" \| "tax" \| "discount" \| "cash" \| null \| null, after: { totalAmountMinor, balanceDueMinor, giveBackMinor } \| null } \| null | yes | Set when the address belongs to another delivery method than the order's; null otherwise |
+| `deliveryChange` | { currencyCode: string, currentMinor: integer, currentMethodName: string \| null, offered: { methodId, methodName, methodDescription, baseMinor, amountMinor } \| null, applied: boolean, locked: "invoice" \| "deposit" \| "refunded" \| "held" \| "paying" \| "tax" \| "discount" \| "cash" \| null \| null, after: { totalAmountMinor, balanceDueMinor, giveBackMinor } \| null } \| null | yes | Set when the address belongs to another delivery method than the order's; null otherwise |
 
 ## pages
 

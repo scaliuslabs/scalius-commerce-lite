@@ -31171,9 +31171,9 @@ export type PatchApiV1AdminResourcesOrdersByIdResponses = {
                  */
                 applied: boolean;
                 /**
-                 * Why the order's total can't change although its address can: an issued invoice, a deposit, a refund or return, a payment running now, tax a tax app worked out, a discount that pays for the delivery, or a total cash on delivery can't collect.
+                 * Why the order's total can't change although its address can: an issued invoice, a deposit, a refund or return, a card payment held and not charged, a payment running now, tax a tax app worked out, a discount that pays for the delivery, or a total cash on delivery can't collect.
                  */
-                locked: 'invoice' | 'deposit' | 'refunded' | 'paying' | 'tax' | 'discount' | 'cash' | null;
+                locked: 'invoice' | 'deposit' | 'refunded' | 'held' | 'paying' | 'tax' | 'discount' | 'cash' | null;
                 /**
                  * The order's money with the offered charge; null when it can't be taken.
                  */
@@ -81054,6 +81054,10 @@ export type GetApiV1AdminOrdersByIdResponses = {
              * Delivery suggested with refundDue: the returned items' share of what was charged.
              */
             returnDeliveryShare?: number;
+            /**
+             * To give back beside `refundDue`: held beyond the total.
+             */
+            overpaid?: number;
             editReadiness: {
                 items: {
                     allowed: boolean;
@@ -81263,9 +81267,9 @@ export type PutApiV1AdminOrdersByIdDetailsResponses = {
                  */
                 applied: boolean;
                 /**
-                 * Why the order's total can't change although its address can: an issued invoice, a deposit, a refund or return, a payment running now, tax a tax app worked out, a discount that pays for the delivery, or a total cash on delivery can't collect.
+                 * Why the order's total can't change although its address can: an issued invoice, a deposit, a refund or return, a card payment held and not charged, a payment running now, tax a tax app worked out, a discount that pays for the delivery, or a total cash on delivery can't collect.
                  */
-                locked: 'invoice' | 'deposit' | 'refunded' | 'paying' | 'tax' | 'discount' | 'cash' | null;
+                locked: 'invoice' | 'deposit' | 'refunded' | 'held' | 'paying' | 'tax' | 'discount' | 'cash' | null;
                 /**
                  * The order's money with the offered charge; null when it can't be taken.
                  */

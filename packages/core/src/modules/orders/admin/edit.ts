@@ -57,6 +57,7 @@ const DELIVERY_LOCK_MESSAGES: Record<DeliveryChargeLock, string> = {
     invoice: "This order's invoice is issued, so its delivery charge can't change.",
     deposit: "This order is paid with a deposit, so its delivery charge can't change.",
     refunded: "This order has a refund or a return, so its delivery charge can't change.",
+    held: "The customer's card is held for the old total. Charge it or release it at the payment provider first, then change the delivery charge.",
     paying: "The customer is paying for this order right now. Try again in a few minutes.",
     tax: "This order's tax was worked out by a tax app, so its delivery charge can't change.",
     discount: "A discount pays for this order's delivery, so its delivery charge can't change.",

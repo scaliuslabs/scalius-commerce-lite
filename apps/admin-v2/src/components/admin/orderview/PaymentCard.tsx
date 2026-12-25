@@ -43,7 +43,6 @@ import { isOffered, listedActions } from "./order-actions";
 import { giftCardTenderLines } from "./gift-card-tender-lines";
 import { getOrderItemName } from "./order-returns/shared";
 import { OrderSummaryRows } from "./OrderItemsCard";
-import { overpaidAmount } from "./refund-lines";
 import type { Order, OrderRefundAttempt, OrderTimestamp } from "./types";
 import { fromMinor } from "@scalius/shared/money";
 
@@ -327,10 +326,10 @@ export function PaymentCard({ order, request }: { order: Order; request?: OrderA
               <dd>{money(order.refundDue)}</dd>
             </div>
           ) : null}
-          {overpaidAmount(order) > 0 ? (
+          {(order.overpaid ?? 0) > 0 ? (
             <div className="flex justify-between gap-4 border-t pt-1 font-medium">
               <dt>{t("payment.giveBack")}</dt>
-              <dd>{money(overpaidAmount(order))}</dd>
+              <dd>{money(order.overpaid!)}</dd>
             </div>
           ) : null}
           {plan ? (

@@ -32,7 +32,7 @@ import { clampQuantity, getOrderItemName } from "./order-returns/shared";
 import {
   asksWhatRefundIsFor,
   fullRefundCancelsOrder,
-  initialRefundAmount, overpaidAmount,
+  initialRefundAmount,
   owedLineQuantities,
   refundLinesBody,
   refundableLines,
@@ -112,7 +112,7 @@ export default function RefundDialog({ order, open, onOpenChange, paid: ownPaid,
   const g = useMessages(giftCardOrderMessages);
   const why = useMessages(refundRefusalMessages);
   const owed = initialRefundAmount(order);
-  const overpaid = overpaidAmount(order);
+  const overpaid = order.overpaid ?? 0;
   // Money that came late is not the order's: it can go back whatever the order owes, and it goes back first when no units are named.
   const setAside = refundSources.reduce((sum, source) => source.setAside ? sum + source.refundable : sum, 0);
   const [amount, setAmount] = useState<number | null>(owed ?? (setAside > 0 ? setAside : null));
@@ -261,9 +261,9 @@ export default function RefundDialog({ order, open, onOpenChange, paid: ownPaid,
             label={t("refund.amount")}
             error={amountError ?? undefined}
             help={order.refundDue > 0
-              ? (order.returnDeliveryShare ?? 0) > 0
+              ? `${overpaid > 0 ? `${t("refund.alsoOverpaid", { owed: money(overpaid) })} ` : ""}${(order.returnDeliveryShare ?? 0) > 0
                 ? t("refund.maxOwedDelivery", { owed: money(order.refundDue), delivery: money(order.returnDeliveryShare!), amount: money(limit) })
-                : t("refund.maxOwed", { owed: money(order.refundDue), amount: money(limit) })
+                : t("refund.maxOwed", { owed: money(order.refundDue), amount: money(limit) })}`
               : overpaid > 0
                 ? t("refund.maxOverpaid", { owed: money(overpaid), amount: money(limit) })
               : boundByGiftCards

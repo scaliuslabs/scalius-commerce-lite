@@ -18470,13 +18470,14 @@
            "invoice",
            "deposit",
            "refunded",
+           "held",
            "paying",
            "tax",
            "discount",
            "cash",
            null
           ],
-          "description": "Why the order's total can't change although its address can: an issued invoice, a deposit, a refund or return, a payment running now, tax a tax app worked out, a discount that pays for the delivery, or a total cash on delivery can't collect."
+          "description": "Why the order's total can't change although its address can: an issued invoice, a deposit, a refund or return, a card payment held and not charged, a payment running now, tax a tax app worked out, a discount that pays for the delivery, or a total cash on delivery can't collect."
          },
          "after": {
           "type": "object",

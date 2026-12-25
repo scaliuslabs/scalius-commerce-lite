@@ -21,7 +21,7 @@ export const deliveryChangeSchema = z.object({
 
 export const orderDeliveryChangeSchema = deliveryChangeSchema.extend({
     applied: z.boolean().openapi({ description: "Whether this edit moved the order to the offered charge." }),
-    locked: z.enum(DELIVERY_CHARGE_LOCKS).nullable().openapi({ description: "Why the order's total can't change although its address can: an issued invoice, a deposit, a refund or return, a payment running now, tax a tax app worked out, a discount that pays for the delivery, or a total cash on delivery can't collect." }),
+    locked: z.enum(DELIVERY_CHARGE_LOCKS).nullable().openapi({ description: "Why the order's total can't change although its address can: an issued invoice, a deposit, a refund or return, a card payment held and not charged, a payment running now, tax a tax app worked out, a discount that pays for the delivery, or a total cash on delivery can't collect." }),
     after: z.object({
         totalAmountMinor: amount("The order's total with the offered charge."),
         balanceDueMinor: amount("What the customer then still owes."),

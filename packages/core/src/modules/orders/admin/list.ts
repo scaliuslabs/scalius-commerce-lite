@@ -57,7 +57,7 @@ import {
   lateMoneyToReturnSql,
   setAsideHeldSql,
 } from "../../payments";
-import { activePaymentSessionAttemptExistsCondition, noActiveRefundAttemptForOrderColumnCondition, noActiveShipmentClaimCondition, refundsNeedingStaffOrderIds, returnOwedMinorSql } from "../../order-kernel";
+import { activePaymentSessionAttemptExistsCondition, noActiveRefundAttemptForOrderColumnCondition, noActiveShipmentClaimCondition, refundsNeedingStaffOrderIds, owesMoneyBackSql } from "../../order-kernel";
 import {
     onlinePaymentMethod,
     paymentRecoveryLifecycleCondition,
@@ -271,7 +271,7 @@ function openCustomerRequestExists(db: Database): SQL {
  * - a payment that came late has not gone back in full, or a hold the order
  *   could not take is still held (`lateMoneyToReturnSql`), whatever the order
  *   is and whether or not that money counts as paid on it;
- * - it was paid more than its total (its delivery charge came down since);
+ * - it holds more than it may keep, its delivery charge having come down since (`beyondTotalMinorSql`);
  * - it owes for returned goods (`returnOwedMinorSql`).
  */
 function moneyToReturnCondition(db: Database): SQL {
@@ -281,8 +281,7 @@ function moneyToReturnCondition(db: Database): SQL {
         AND ((${orders.status} = ${OrderStatus.CANCELLED} AND ${orders.paidAmountMinor} > ${orders.disputedMinor})
             OR (${failedRefundOwedSql(orderId)} > 0 AND ${orders.paidAmountMinor} - ${orders.disputedMinor} + ${setAsideHeldSql(orderId)} > 0)
             OR ${lateMoneyToReturnSql(orderId)}
-            OR (${orders.paidAmountMinor} > ${orders.totalAmountMinor} AND ${orders.paidAmountMinor} - ${orders.disputedMinor} > ${orders.totalAmountMinor})
-            OR ${returnOwedMinorSql()} > 0)`;
+            OR ${owesMoneyBackSql()} = 1)`;
 }
 
 /**

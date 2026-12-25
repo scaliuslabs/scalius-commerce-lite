@@ -738,6 +738,7 @@ export const orderDetailSchema = z.object({
   activeRefundOperation: activeRefundOperationSchema.nullable(),
   ...orderListFactsShape,
   returnDeliveryShare: z.number().optional().openapi({ description: "Delivery suggested with refundDue: the returned items' share of what was charged." }),
+  overpaid: z.number().optional().openapi({ description: "To give back beside `refundDue`: held beyond the total." }),
   editReadiness: orderEditReadinessSchema,
   /** The order's own fulfilment location; null means the store default. */
   fulfillmentLocationId: z.string().nullable(),
