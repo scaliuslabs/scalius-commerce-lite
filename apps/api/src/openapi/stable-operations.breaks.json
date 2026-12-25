@@ -4478,5 +4478,12 @@
   "change": "orders.update output data.order.lines[].bundle.kit: the field was removed.",
   "reason": "Pre-release (bundles, Dec 25, 2026): `bundle.kit` named what the buyer chose for a store kit only, so an app could not tell which product an app's expanded bundle was. `bundle.parent` names it for both kinds, with the same ids, and is null for merged lines.",
   "type": "break"
+ },
+ {
+  "snapshot": "stable-operations.snapshot.json",
+  "from": "3b7a2f6349b88cde",
+  "change": "behaviour: orders.create with pointOfSale and fulfillments.create with cashReceivedMinor are refused to an app without write_payments.",
+  "reason": "Pre-release (money received, Dec 25, 2026): both record a payment, yet asked only for `write_orders` or `write_fulfillments`, so a store that never approved an app to record payments still took its word that an order was paid. Money received needs `write_payments` on whatever operation carries it: declare the scope beside the one you have. Without it the call answers 403 `app_scope_required` and writes nothing. `orders.quote` needs no new scope: it records nothing.",
+  "type": "break"
  }
 ]

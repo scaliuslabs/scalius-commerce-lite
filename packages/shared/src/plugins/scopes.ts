@@ -101,9 +101,11 @@ export const PLUGIN_SCOPES = {
    */
   write_orders: { rbac: ["orders.view", "orders.create", "orders.edit", "orders.change_status"], staff: "orders.edit" },
   /**
-   * Record money received against an invoice (pay-later) order: a bank
-   * transfer, cheque or cash. Sensitive: a recorded payment settles the order
-   * with no money passing through the store. Gift cards and downloads on an
+   * Record money received: against an invoice (pay-later) order (a bank
+   * transfer, cheque or cash), as a counter sale's tenders
+   * (`orders.create` with `pointOfSale`) or as cash taken at a hand-over
+   * (`fulfillments.create` with `cashReceivedMinor`). Sensitive: a recorded
+   * payment settles the order with no money passing through the store. Gift cards and downloads on an
    * order an app marked paid wait for staff to release a review hold.
    * Charging a saved card is `write_payment_methods`.
    */

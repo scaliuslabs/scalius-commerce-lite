@@ -28,7 +28,7 @@ export const manifest = {
   apiVersion: PLUGIN_API_VERSION,
   description: "Rings up in-person sales at the store's shops.",
   author: { name: "Acme" },
-  scopes: ["read_products", "read_orders", "write_orders", "read_staff"],
+  scopes: ["read_products", "read_orders", "write_orders", "write_payments", "read_staff"],
   salesChannels: [{ id: "counter", name: "Shop counter" }],
   routes: {
     admin: [

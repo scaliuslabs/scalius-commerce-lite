@@ -54,7 +54,7 @@ export const OPERATION_PREPARES: Readonly<Record<string, Prepare>> = {
       import("@scalius/core/modules/fulfilment"),
       import("../routes/admin/orders/fulfilments"),
     ]);
-    await prepareOrderFulfilment(db, param.id, fulfilmentInputOf(await dashboardHandOver(c, json)));
+    await prepareOrderFulfilment(db, param.id, fulfilmentInputOf(c, await dashboardHandOver(c, json)));
   },
   "dashboard.resources.fulfillments.create": async (c, db, { param, json, header }) => {
     const [{ prepareOrderFulfilment }, { fulfilmentInputOf }, { resourceHandOver }] = await Promise.all([
@@ -62,7 +62,7 @@ export const OPERATION_PREPARES: Readonly<Record<string, Prepare>> = {
       import("../routes/admin/orders/fulfilments"),
       import("../routes/admin/resources"),
     ]);
-    await prepareOrderFulfilment(db, param.id, fulfilmentInputOf(await resourceHandOver(c, json, header["idempotency-key"])));
+    await prepareOrderFulfilment(db, param.id, fulfilmentInputOf(c, await resourceHandOver(c, json, header["idempotency-key"])));
   },
   "dashboard.discounts.activate": async (_c, db, { param }) => {
     const { prepareActivatePromotion } = await import("@scalius/core/modules/promotions");
