@@ -165,7 +165,7 @@ The catalog has 26 reports in six categories (`sales`, `customers`, `inventory`,
 | Taxes | Kept tax by line tax class, plus shipping and the refunds not tied to a product. |
 | Delivery performance | Parcels of the range's orders by courier. Rates use parcels with an outcome. |
 | Abandoned checkouts | Checkouts started in the range. Recovered means a sales order from the same phone within 7 days of the buyer's last activity; an order recovers one checkout, the latest before it, and counts at its total sales. Finished checkouts are deleted at once. Rows are kept 30 days (`abandoned_retention` note). |
-| Profit by product | Uses `order_items.unit_cost_minor`, the SKU cost a trigger snapshots when the line is inserted (migration 0109). Lines without a cost are left out of cost and profit. Coverage shows how much was costed. |
+| Profit by product | Uses `order_items.unit_cost_minor`, the SKU cost a trigger snapshots when the line is inserted (migration 0109). Lines without a cost are left out of cost and profit. Coverage shows how much was costed. Apps read the same figures order by order (`order_margins.list`, `reports/order-margins.ts`). |
 
 ### Access
 
