@@ -14371,6 +14371,10 @@ export type PostApiV1StorefrontAgentContextsByContextIdCheckoutCheckData = {
         shippingPostalCode?: string | null;
         shippingMethodId?: string | null;
         /**
+         * The billing country of a cart that ships nothing: its market prices the cart, as the quote and the order do.
+         */
+        billingCountryCode?: string | null;
+        /**
          * The page's subfolder presence (`en-in`): before an address is known, its market prices the cart. Omit at the root.
          */
         presence?: string | null;
