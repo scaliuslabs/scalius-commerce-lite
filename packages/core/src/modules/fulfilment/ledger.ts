@@ -47,7 +47,14 @@ import {
   orderMoneyRefusal,
   type StatusUpdateResult,
 } from "../orders";
-import { assertOrderStockCoverable, defaultInventoryLocationIdSql } from "../inventory";
+import {
+  assertOrderStockCoverable,
+  defaultInventoryLocationIdSql,
+  isOrderInventoryConflictError,
+  prepareHandOverStock,
+  prepareTakenBackStock,
+  type OpenOrderStock,
+} from "../inventory";
 import { shipmentMove, shipmentMoveSources } from "../delivery";
 
 type Statement = BatchItem<"sqlite">;
@@ -505,17 +512,46 @@ export async function prepareOrderFulfilment(db: Database, orderId: string, inpu
     for (const line of lines) {
         fulfilledAfter.set(line.orderItemId, (fulfilledAfter.get(line.orderItemId) ?? 0) + line.quantity);
     }
-    // The last physical hand-over deducts the order's stock at its location:
-    // refuse before recording anything when that location lacks the units.
     const complete = completesHandOver(input.kind, items, fulfilledAfter);
-    if (complete) await assertOrderStockCoverable(db, orderId);
     const awaitingPayment = !cashCollection && await waitsForMoney(db, order, input.kind, complete);
     // The status this hand-over brings the order to, or null: units or money
     // are still missing, or the order is delivered already.
     let reaches: typeof OrderStatus.SHIPPED | typeof OrderStatus.DELIVERED | null = null;
     if (complete && input.kind === "ship" && order.status !== OrderStatus.DELIVERED) reaches = OrderStatus.SHIPPED;
     if (complete && input.kind !== "ship" && order.status === OrderStatus.CONFIRMED && !awaitingPayment) reaches = OrderStatus.DELIVERED;
-    return { kind: "record" as const, requestKey, order, shipmentAmountMinor, lines, cashCollection, complete, reaches, awaitingPayment };
+    // The units leave with the hand-over, from the order's location: refuse
+    // before recording anything when it lacks them. A status change takes the
+    // order's stock itself; a hand-over that leaves the order open takes its own.
+    if (reaches) await assertOrderStockCoverable(db, orderId);
+    const stock = reaches ? null : await prepareHandOverStock(db, orderId, lines);
+    return { kind: "record" as const, requestKey, order, shipmentAmountMinor, lines, cashCollection, complete, reaches, awaitingPayment, stock };
+}
+
+/** How often a batch whose stock another order moved meanwhile is prepared again. */
+const STOCK_ATTEMPTS = 3;
+
+/**
+ * Sends one batch with an open order's stock in it. A SKU another order moved
+ * since the stock was prepared rolls the batch back: it is prepared again.
+ */
+async function commitWithStock<T>(
+    db: Database,
+    statements: readonly Statement[],
+    prepareStock: () => Promise<OpenOrderStock>,
+    prepared?: OpenOrderStock,
+): Promise<{ results: T; stock: OpenOrderStock }> {
+    for (let attempt = 1; ; attempt += 1) {
+        const stock = attempt === 1 && prepared ? prepared : await prepareStock();
+        try {
+            const results = await safeBatch(db, [...statements, ...stock.statements] as never) as unknown as T;
+            await stock.afterCommit();
+            return { results, stock };
+        } catch (error) {
+            const refusal = stock.translateError(error);
+            if (refusal) throw refusal;
+            if (!isOrderInventoryConflictError(error) || attempt >= STOCK_ATTEMPTS) throw error;
+        }
+    }
 }
 
 /**
@@ -530,7 +566,7 @@ export async function recordOrderFulfilment(
 ): Promise<RecordOrderFulfilmentResult> {
     const plan = await prepareOrderFulfilment(db, orderId, input);
     if (plan.kind === "replay") return plan.result;
-    const { requestKey, order, shipmentAmountMinor, lines, cashCollection, complete, reaches, awaitingPayment } = plan;
+    const { requestKey, order, shipmentAmountMinor, lines, cashCollection, complete, reaches, awaitingPayment, stock } = plan;
 
     const fulfillmentId = createFulfilmentId();
     const shipmentId = input.kind === "ship"
@@ -593,11 +629,15 @@ export async function recordOrderFulfilment(
     };
 
     let change: StatusUpdateResult | undefined;
+    let availabilityTransitionVariantIds: string[];
     try {
         if (reaches) {
             change = await applyOrderStatusChange(db, orderId, reaches, undefined, { generic: false, before: prepareWrites, handsOver: true });
+            ({ availabilityTransitionVariantIds } = change);
         } else {
-            await safeBatch(db, (await prepareWrites()).statements);
+            const { statements } = await prepareWrites();
+            const committed = await commitWithStock(db, statements, () => prepareHandOverStock(db, orderId, lines), stock!);
+            ({ availabilityTransitionVariantIds } = committed.stock);
         }
     } catch (error) {
         const raced = await findFulfilmentByRequestKey(db, orderId, requestKey).catch(() => null);
@@ -605,7 +645,7 @@ export async function recordOrderFulfilment(
             await assertSameHandOver(db, orderId, raced, input);
             return replayResult(db, orderId, raced);
         }
-        if (isBatchGuardError(error, FULFILMENT_CLAIM_GUARD) || isCODCollectionConflictError(error) || isLedgerBoundsError(error)) {
+        if (isBatchGuardError(error, FULFILMENT_CLAIM_GUARD) || isCODCollectionConflictError(error) || isLedgerBoundsError(error) || isOrderInventoryConflictError(error)) {
             throw new ConflictError(ORDER_CHANGED_MESSAGE);
         }
         throw error;
@@ -623,7 +663,7 @@ export async function recordOrderFulfilment(
         fulfillmentStatus,
         replayed: false,
         isFinalShipment: input.kind === "ship" && complete,
-        availabilityTransitionVariantIds: change?.availabilityTransitionVariantIds ?? [],
+        availabilityTransitionVariantIds,
         ...(reaches === OrderStatus.SHIPPED && order.status !== OrderStatus.SHIPPED
             ? {
                 statusChange: {
@@ -680,8 +720,8 @@ async function readFulfilment(db: Database, orderId: string, fulfillmentId: stri
 /**
  * Voids one fulfilment of an order that is still confirmed (nothing
  * delivered yet): its units go back on the unfulfilled list, to send again or
- * cancel (R3-ORD-04). A part-sent order's stock is still reserved, so no
- * stock moves. A courier-booked parcel's status belongs to the courier.
+ * cancel (R3-ORD-04), and back on the shelf they left, held for the order
+ * again. A courier-booked parcel's status belongs to the courier.
  */
 export async function voidOrderFulfilment(
     db: Database,
@@ -757,21 +797,27 @@ export async function voidOrderFulfilment(
             rawStatus: ShipmentStatus.RETURNED,
         }) as Statement);
     }
-    let fulfillmentStatus: string;
     try {
-        // The claim's update (after its guard) reports the badge it wrote.
-        const [, claimed] = await safeBatch(db, statements) as unknown as [unknown, Array<{ fulfillmentStatus: string }>];
-        fulfillmentStatus = claimed[0]!.fulfillmentStatus;
+        const { results: [, claimed] } = await commitWithStock<[unknown, Array<{ fulfillmentStatus: string }>]>(
+            db, statements, () => prepareTakenBackStock(db, orderId, fulfilment.lines));
+        return {
+            orderId,
+            fulfillmentId,
+            quantity,
+            // The claim's update (after its guard) reports the badge it wrote.
+            fulfillmentStatus: claimed[0]!.fulfillmentStatus,
+            replayed: false,
+        };
     } catch (error) {
         if (isBatchGuardError(error, FULFILMENT_CLAIM_GUARD)) {
             throw await orderWriteConflict(db, orderId, options.expectedVersion);
         }
+        if (isOrderInventoryConflictError(error)) throw new ConflictError(ORDER_CHANGED_MESSAGE);
         if (isBatchGuardError(error, PARCEL_SETTLED_GUARD)) {
             throw new ConflictError("This parcel's delivery is already settled, so it can't be taken back. Record a return instead.");
         }
         throw error;
     }
-    return { orderId, fulfillmentId, quantity, fulfillmentStatus, replayed: false };
 }
 
 /**
@@ -889,17 +935,30 @@ const COURIER_HANDED_OVER_STATUSES = new Set<string>([
     ShipmentStatus.ON_HOLD,
 ]);
 
-/** Shipment statuses at which the units never left the store. */
-const COURIER_NEVER_TOOK_STATUSES = new Set<string>([
+/**
+ * Shipment statuses at which the units are in the store while their order
+ * goes on: the booking was cancelled, or this parcel came back (an order
+ * whose last parcel came back is `returned`, and its stock follows the order).
+ */
+const UNITS_IN_STORE_STATUSES = new Set<string>([
     ShipmentStatus.CANCELLED,
-    ShipmentStatus.PICKUP_FAILED,
+    ShipmentStatus.RETURNED,
+]);
+
+/** An order past these takes no units back from a courier's parcel here. */
+const ORDER_KEEPS_PARCEL_STATUSES = new Set<string>([
+    OrderStatus.SHIPPED,
+    OrderStatus.DELIVERED,
+    OrderStatus.COMPLETED,
+    OrderStatus.RETURNED,
+    OrderStatus.REFUNDED,
 ]);
 
 /**
  * Keeps the ledger in step with a courier's parcel status (webhooks and
  * status refreshes). Call it with a handed-over status BEFORE moving the
- * order, so the delivered gate sees the lines; with a cancelled status AFTER
- * the order went back to confirmed, so the units are unsent again.
+ * order, so the delivered gate sees the lines; with a cancelled or returned
+ * status AFTER the order went back to confirmed, so the units are unsent again.
  */
 export async function syncCourierFulfilmentFromShipment(
     db: Database,
@@ -917,27 +976,43 @@ export async function syncCourierFulfilmentFromShipment(
         const result = await recordCourierBookingFulfilment(db, shipment.orderId, shipment.id);
         return { recorded: result.recorded, voided: false };
     }
-    if (COURIER_NEVER_TOOK_STATUSES.has(status)) {
-        const order = await db.select({ status: orders.status }).from(orders).where(eq(orders.id, shipment.orderId)).get();
-        if (!order || order.status === OrderStatus.SHIPPED || order.status === OrderStatus.DELIVERED) {
-            return { recorded: false, voided: false };
+    if (UNITS_IN_STORE_STATUSES.has(status)) {
+        for (let attempt = 1; ; attempt += 1) {
+            const order = await db.select({ status: orders.status, version: orders.version })
+                .from(orders).where(eq(orders.id, shipment.orderId)).get();
+            if (!order || ORDER_KEEPS_PARCEL_STATUSES.has(order.status)) {
+                return { recorded: false, voided: false };
+            }
+            const lines = await db.select({
+                fulfillmentId: orderFulfillments.id,
+                orderItemId: orderFulfillmentLines.orderItemId,
+                quantity: orderFulfillmentLines.quantity,
+            }).from(orderFulfillments)
+                .innerJoin(orderFulfillmentLines, eq(orderFulfillmentLines.fulfillmentId, orderFulfillments.id))
+                .where(and(eq(orderFulfillments.shipmentId, shipment.id), eq(orderFulfillments.status, "active")))
+                .all();
+            if (lines.length === 0) return { recorded: false, voided: false };
+            const { fulfillmentId } = lines[0]!;
+            const unchanged = and(eq(orders.id, shipment.orderId), eq(orders.version, order.version))!;
+            try {
+                await commitWithStock(db, [
+                    buildBatchGuard(db, sql`EXISTS (SELECT 1 FROM ${orders} WHERE ${unchanged})
+                        AND EXISTS (SELECT 1 FROM ${orderFulfillments} WHERE ${orderFulfillments.id} = ${fulfillmentId} AND ${orderFulfillments.status} = 'active')`,
+                    FULFILMENT_CLAIM_GUARD),
+                    db.update(orderFulfillments).set({ status: "voided", voidedAt: sql`unixepoch()` })
+                        .where(eq(orderFulfillments.id, fulfillmentId)) as Statement,
+                    db.update(orders).set({
+                        fulfillmentStatus: orderFulfilmentStatusSql(shipment.orderId),
+                        version: order.version + 1,
+                        updatedAt: sql`unixepoch()`,
+                    }).where(unchanged) as Statement,
+                ], () => prepareTakenBackStock(db, shipment.orderId, lines));
+                return { recorded: false, voided: true };
+            } catch (error) {
+                // The order moved since the read (its version is what the stock was prepared from): read it again.
+                if (!isBatchGuardError(error, FULFILMENT_CLAIM_GUARD) || attempt >= STOCK_ATTEMPTS) throw error;
+            }
         }
-        const active = await db.select({ id: orderFulfillments.id })
-            .from(orderFulfillments)
-            .where(and(eq(orderFulfillments.shipmentId, shipment.id), eq(orderFulfillments.status, "active")))
-            .get();
-        if (!active) return { recorded: false, voided: false };
-        await safeBatch(db, [
-            db.update(orderFulfillments).set({ status: "voided", voidedAt: sql`unixepoch()` })
-                .where(and(eq(orderFulfillments.id, active.id), eq(orderFulfillments.status, "active"))) as Statement,
-            db.update(orders).set({
-                fulfillmentStatus: orderFulfilmentStatusSql(shipment.orderId),
-                version: sql`${orders.version} + 1`,
-                updatedAt: sql`unixepoch()`,
-            })
-                .where(eq(orders.id, shipment.orderId)) as Statement,
-        ]);
-        return { recorded: false, voided: true };
     }
     return { recorded: false, voided: false };
 }
