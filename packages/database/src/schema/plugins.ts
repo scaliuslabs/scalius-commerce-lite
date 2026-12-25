@@ -138,19 +138,8 @@ export const pluginRegistrations = sqliteTable("plugin_registrations", {
     circuitFailures: integer("circuit_failures").notNull().default(0),
     circuitWindowAt: integer("circuit_window_at"),
     circuitOpenUntil: integer("circuit_open_until"),
-    /**
-     * Set just before a sandboxed function runs and cleared when it answers
-     * (or fails): one still set long after the wall limit means the run never
-     * returned (it held its thread), and the next checkout stops the app
-     * instead of running it again.
-     */
+    /** Not written or read since 2.0.0; dropped once no release that writes them can still run. */
     circuitInflightAt: integer("circuit_inflight_at"),
-    /**
-     * 1 when the in-flight run above shared the request with other sandboxed
-     * runs (migration 0200): a stale shared mark only makes the app a
-     * suspect, which runs alone next time; a stale mark of a run alone means
-     * that app hung.
-     */
     circuitInflightShared: integer("circuit_inflight_shared").notNull().default(0),
     /**
      * A `cart.validate` app refusing checkouts (migration 0211,
