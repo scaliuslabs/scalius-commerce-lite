@@ -161,6 +161,14 @@ export const policies = [
     sample: 'import { formatMoney } from "@scalius/shared/currency";',
   },
   {
+    rule: "a press that must keep the focus cancels mousedown, never pointerdown or touchstart",
+    why: "WebKit sends no click for a tap whose pointerdown was cancelled: on an iPhone the tapped city, address or editor button did nothing. A cancelled mousedown keeps the focus and lets the click come (apps/storefront/src/lib/checkout/location-combobox.ts)",
+    paths: [storefront, "apps/admin-v2/src", "plugins"],
+    extensions: [".ts", ".tsx", ".astro"],
+    forbid: [/(?:["'](?:pointerdown|touchstart)["'],\s*|on(?:PointerDown|TouchStart)=\{)\(?event\)?\s*=>\s*event\.preventDefault\(\)/],
+    sample: 'list.addEventListener("pointerdown", (event) => event.preventDefault(), listen);',
+  },
+  {
     rule: "storefront templates, order numbers and counts are written in the page's digits through @/lib/checkout-text and @/lib/store-time-zone",
     why: "the shared template filler writes a number with String(n) and the shared order number is Latin, so a Bangla page read '1টি কিনলে', 'অর্ডার #1105' and a cart badge '1' (apps/storefront/src/lib/checkout-text.ts)",
     paths: [storefront],
