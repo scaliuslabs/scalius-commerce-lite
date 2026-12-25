@@ -1,8 +1,8 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "4e8bbdfb-b578-4ac9-8403-ca742a0431df",
-  "prevId": "0cadbe14-8cec-4c59-8a9b-5a7020bf5ab2",
+  "id": "a99613b9-af6d-49aa-a964-33f0d00ce76a",
+  "prevId": "4e8bbdfb-b578-4ac9-8403-ca742a0431df",
   "tables": {
     "account": {
       "name": "account",
@@ -8471,6 +8471,14 @@
           "primaryKey": false,
           "notNull": false,
           "autoincrement": false
+        },
+        "opt_out_covers_address": {
+          "name": "opt_out_covers_address",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": false
         }
       },
       "indexes": {

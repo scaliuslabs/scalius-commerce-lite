@@ -142,7 +142,8 @@ async function readExisting(db: Database, items: readonly CustomerImportItem[]) 
       eq(customerMarketingConsents.state, "unsubscribed"),
     )),
   ]);
-  const holders = Map.groupBy(phoneRows, (row) => row.phone);
+  const holders = new Map<string | null, Existing[]>();
+  for (const row of phoneRows) holders.set(row.phone, [...(holders.get(row.phone) ?? []), row]);
   // The account that proved the phone, else the phone's guest record; never an account that only typed it.
   const byPhone = new Map<string, Existing>(phones.flatMap((phone) => {
     const rows = holders.get(phone) ?? [];
