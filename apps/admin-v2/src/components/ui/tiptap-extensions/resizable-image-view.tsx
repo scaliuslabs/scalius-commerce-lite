@@ -15,6 +15,7 @@ import {
 } from "lucide-react";
 import { Button } from "../button";
 import { Input } from "../input";
+import { NumberTextInput } from "../number-input";
 import { Label } from "../label";
 import { SearchableSelect } from "../searchable-select";
 import { Popover, PopoverContent, PopoverTrigger } from "../popover";
@@ -261,13 +262,10 @@ export function ResizableImageView({
                 role="group"
                 aria-label={t("customWidth")}
               >
-                <Input
-                    type="number"
-                    inputMode="numeric"
-                    min={20}
-                    max={100}
+                <NumberTextInput
+                    integer
                     value={customSizeDraft}
-                    onChange={(event) => setCustomSizeDraft(event.target.value)}
+                    onValueChange={setCustomSizeDraft}
                     onKeyDown={(event) => {
                       if (event.key === "Enter") {
                         event.preventDefault();

@@ -15,13 +15,8 @@ import { useProviderPortAccess } from "~/lib/provider-port-access";
 import { apiData } from "~/lib/api";
 import type { DeliveryProviderRecord } from "~/lib/api-query-options/delivery";
 import type { DeliveryProviderReadiness } from "../delivery-providers/provider-readiness";
-import {
-  appProvidersQuery,
-  areaCountsQuery,
-  couriersQuery,
-  platformQuery,
-  type AppProvider,
-} from "~/lib/api-query-options/settings-screens";
+import { appProvidersQuery, type AppProvider } from "~/lib/api-query-options/app-providers";
+import { areaCountsQuery, couriersQuery, platformQuery } from "~/lib/api-query-options/settings-screens";
 import { queryKeys } from "~/lib/query-keys";
 import { useMessages } from "~/i18n";
 import { getStoreRegion, useStoreDefaultsVersion } from "~/lib/store-time-zone";

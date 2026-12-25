@@ -23,7 +23,7 @@ import { normalizeCollectionConfig } from "@scalius/core/modules/collections/bro
 import { keysetOrderBy } from "@scalius/core/utils/keyset";
 import { NotFoundError } from "../../utils/api-error";
 import { ok } from "../../utils/api-response";
-import { errorResponses, jsonResponse, successEnvelope } from "../../schemas/responses";
+import { jsonResponse, successEnvelope } from "../../schemas/responses";
 import { isoTimestampSchema, nullableIsoTimestampSchema } from "../../schemas/timestamps";
 import { nextCursorSchema } from "../../utils/bounded-page";
 import { epochSeconds, resourcePage, resourcePageQuery, updatedOrder } from "../../utils/resource-page";
@@ -116,7 +116,7 @@ app.openapi(createRoute({
   summary: "Get a category",
   description: "The category, in the trash or not (`deletedAt`), with the revision to change it at.",
   request: { params: categoryParams },
-  responses: { 200: jsonResponse("The category", successEnvelope(z.object({ category: CategoryResource }))), ...errorResponses },
+  responses: { 200: jsonResponse("The category", successEnvelope(z.object({ category: CategoryResource }))) },
 }), async (c) => ok(c, { category: await readCategoryResource(c.get("db"), c.req.valid("param").id) }));
 
 const ROOT_PARENT = "root";
@@ -139,10 +139,7 @@ app.openapi(createRoute({
   summary: "List categories, least recently updated first",
   description: "Categories (CategoryResource) in (updatedAt, id) order. Start a sync with updatedSince and follow nextCursor; parentId lists one level of the tree.",
   request: { query: categoriesQuery },
-  responses: {
-    200: jsonResponse("A page of categories", successEnvelope(z.object({ categories: z.array(CategoryResource), nextCursor: nextCursorSchema }))),
-    ...errorResponses,
-  },
+  responses: { 200: jsonResponse("A page of categories", successEnvelope(z.object({ categories: z.array(CategoryResource), nextCursor: nextCursorSchema }))) },
 }), async (c) => {
   const query = c.req.valid("query");
   const db = c.get("db");
@@ -156,7 +153,7 @@ app.openapi(createRoute({
     cursor: query.cursor,
     limit: query.limit,
     where,
-    ids: (condition, limit) => db.select({ id: categories.id }).from(categories).where(condition).orderBy(...keysetOrderBy(order)).limit(limit).all(),
+    ids: (fields, condition, limit) => db.select(fields).from(categories).where(condition).orderBy(...keysetOrderBy(order)).limit(limit).all(),
     load: (ids) => readCategoryResources(db, ids),
   });
   return ok(c, { categories: page.items, nextCursor: page.nextCursor });
@@ -260,7 +257,7 @@ app.openapi(createRoute({
   summary: "Get a collection",
   description: "The collection, in the trash or not (`deletedAt`), with its products or categories and the revision to change it at.",
   request: { params: collectionParams },
-  responses: { 200: jsonResponse("The collection", successEnvelope(z.object({ collection: CollectionResource }))), ...errorResponses },
+  responses: { 200: jsonResponse("The collection", successEnvelope(z.object({ collection: CollectionResource }))) },
 }), async (c) => ok(c, { collection: await readCollectionResource(c.get("db"), c.req.valid("param").id) }));
 
 const collectionsQuery = z.object({
@@ -278,10 +275,7 @@ app.openapi(createRoute({
   summary: "List collections, least recently updated first",
   description: "Collections (CollectionResource) in (updatedAt, id) order. Start a sync with updatedSince and follow nextCursor.",
   request: { query: collectionsQuery },
-  responses: {
-    200: jsonResponse("A page of collections", successEnvelope(z.object({ collections: z.array(CollectionResource), nextCursor: nextCursorSchema }))),
-    ...errorResponses,
-  },
+  responses: { 200: jsonResponse("A page of collections", successEnvelope(z.object({ collections: z.array(CollectionResource), nextCursor: nextCursorSchema }))) },
 }), async (c) => {
   const query = c.req.valid("query");
   const db = c.get("db");
@@ -293,7 +287,7 @@ app.openapi(createRoute({
     cursor: query.cursor,
     limit: query.limit,
     where,
-    ids: (condition, limit) => db.select({ id: collections.id }).from(collections).where(condition).orderBy(...keysetOrderBy(order)).limit(limit).all(),
+    ids: (fields, condition, limit) => db.select(fields).from(collections).where(condition).orderBy(...keysetOrderBy(order)).limit(limit).all(),
     load: (ids) => readCollectionResources(db, ids),
   });
   return ok(c, { collections: page.items, nextCursor: page.nextCursor });
@@ -318,10 +312,7 @@ app.openapi(createRoute({
   summary: "List brands, least recently updated first",
   description: "Brands (BrandResource, as `brands.get` reads them) in (updatedAt, id) order. Start a sync with updatedSince and follow nextCursor.",
   request: { query: brandsQuery },
-  responses: {
-    200: jsonResponse("A page of brands", successEnvelope(z.object({ brands: z.array(BrandResource), nextCursor: nextCursorSchema }))),
-    ...errorResponses,
-  },
+  responses: { 200: jsonResponse("A page of brands", successEnvelope(z.object({ brands: z.array(BrandResource), nextCursor: nextCursorSchema }))) },
 }), async (c) => {
   const query = c.req.valid("query");
   const db = c.get("db");
@@ -334,7 +325,7 @@ app.openapi(createRoute({
     cursor: query.cursor,
     limit: query.limit,
     where,
-    ids: (condition, limit) => db.select({ id: brands.id }).from(brands).where(condition).orderBy(...keysetOrderBy(order)).limit(limit).all(),
+    ids: (fields, condition, limit) => db.select(fields).from(brands).where(condition).orderBy(...keysetOrderBy(order)).limit(limit).all(),
     load: (ids) => getBrandsByIds(db, ids),
   });
   return ok(c, { brands: page.items, nextCursor: page.nextCursor });
@@ -359,10 +350,7 @@ app.openapi(createRoute({
   summary: "List content pages and articles, least recently updated first",
   description: "Pages and blog articles (PageResource, as `pages.get` reads them) in (updatedAt, id) order. Start a sync with updatedSince and follow nextCursor.",
   request: { query: pagesQuery },
-  responses: {
-    200: jsonResponse("A page of content pages", successEnvelope(z.object({ pages: z.array(PageResource), nextCursor: nextCursorSchema }))),
-    ...errorResponses,
-  },
+  responses: { 200: jsonResponse("A page of content pages", successEnvelope(z.object({ pages: z.array(PageResource), nextCursor: nextCursorSchema }))) },
 }), async (c) => {
   const query = c.req.valid("query");
   const db = c.get("db");
@@ -375,7 +363,7 @@ app.openapi(createRoute({
     cursor: query.cursor,
     limit: query.limit,
     where,
-    ids: (condition, limit) => db.select({ id: pages.id }).from(pages).where(condition).orderBy(...keysetOrderBy(order)).limit(limit).all(),
+    ids: (fields, condition, limit) => db.select(fields).from(pages).where(condition).orderBy(...keysetOrderBy(order)).limit(limit).all(),
     load: async (ids) => {
       if (ids.length === 0) return [];
       const rows = await db.select(PAGE_READ_COLUMNS).from(pages).where(inArray(pages.id, ids)).all();

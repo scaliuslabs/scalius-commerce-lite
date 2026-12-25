@@ -5831,7 +5831,7 @@ Body:
 
 | Field | Type | Required | Notes |
 | --- | --- | --- | --- |
-| `items` | { productId: string, variantId?: string \| null, taxClassId: string \| null, expectedRevision?: integer }[] | yes | 1 to 25 items |
+| `items` | { productId: string, variantId: string \| null, taxClassId: string \| null, expectedRevision?: integer }[] | yes | 1 to 25 items |
 
 Response `data`:
 

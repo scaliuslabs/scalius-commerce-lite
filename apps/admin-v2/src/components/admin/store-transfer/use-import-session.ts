@@ -21,7 +21,10 @@ import {
 } from "@scalius/shared/store-transfer/products";
 import { CUSTOMER_IMPORT_BATCH_DEFAULT, type CustomerImportItem } from "@scalius/shared/store-transfer/customers";
 import { INVENTORY_IMPORT_BATCH_DEFAULT, type InventoryImportItem } from "@scalius/shared/store-transfer/inventory";
+import { useLocale } from "~/i18n";
 import { apiData } from "~/lib/api";
+import { dashboardNumberStyle } from "~/lib/number-style";
+import { useStoreDefaultsVersion } from "~/lib/store-time-zone";
 import { getDecimalPlaces } from "@scalius/shared/currency";
 import { planImport, type ImportKind, type ImportPlan, type PlanOptions } from "./import-plan";
 import { chunkImageJobs, newImportRunId, runInBatches, runPool, type BatchResponse } from "./import-runner";
@@ -122,7 +125,7 @@ const BATCH_SIZE: Record<Plannable["kind"], number> = {
  */
 export function useImportSession(kind: ImportKind, currencyCode: string, priceIncrementMinor: number) {
   const [fileState, setFileState] = useState<FileState>({ status: "empty" });
-  const [options, setOptions] = useState<Omit<PlanOptions, "kind" | "currency">>({
+  const [options, setOptions] = useState<Omit<PlanOptions, "kind" | "currency" | "numbers">>({
     // As in Shopify, an import adds what is new and leaves the store's own records alone until asked.
     productMode: kind === "inventory" ? "inventory" : "create",
     customerMode: "create",
@@ -142,10 +145,16 @@ export function useImportSession(kind: ImportKind, currencyCode: string, priceIn
     [currencyCode, priceIncrementMinor],
   );
 
+  // The store's country may arrive after the dialog opened: the file is read again then.
+  const locale = useLocale();
+  const storeDefaults = useStoreDefaultsVersion();
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const numbers = useMemo(dashboardNumberStyle, [locale, storeDefaults]);
+
   const plan = useMemo<ImportPlan | null>(() => {
     if (fileState.status !== "ready") return null;
-    return planImport(fileState.file, { ...options, kind, currency });
-  }, [fileState, options, kind, currency]);
+    return planImport(fileState.file, { ...options, kind, currency, numbers });
+  }, [fileState, options, kind, currency, numbers]);
 
   // Prices with paisa in a taka store: a fact of the file, counted whether or
   // not they are being rounded, so the choice stays visible while it is on.

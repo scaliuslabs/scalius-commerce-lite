@@ -36,8 +36,6 @@ import { batchItemKeySchema, batchRequestSchema, batchResultSchema, runBatchCrea
 import { ok, created } from "../../utils/api-response";
 import { NotFoundError } from "../../utils/api-error";
 import {
-  conflictResponse,
-  errorResponses,
   jsonBody,
   jsonResponse,
   paginatedEnvelope,
@@ -85,7 +83,7 @@ const listRoute = createRoute({
       order: z.enum(["asc", "desc"]).optional(),
     }),
   },
-  responses: { 200: jsonResponse("Brands with pagination", paginatedEnvelope("brands", brandRowSchema)), ...errorResponses },
+  responses: { 200: jsonResponse("Brands with pagination", paginatedEnvelope("brands", brandRowSchema)) },
 });
 
 app.openapi(listRoute, async (c) => {
@@ -114,7 +112,6 @@ const formOptionsRoute = createRoute({
     200: jsonResponse("Live brands in name order", successEnvelope(z.object({
       brands: z.array(z.object({ id: z.string(), name: z.string(), status: brandStatusSchema })).max(BRAND_OPTIONS_LIMIT),
     }))),
-    ...errorResponses,
   },
 });
 
@@ -131,7 +128,7 @@ const getRoute = createRoute({
   tags: TAGS,
   summary: "Get a brand",
   request: { params: idParams },
-  responses: { 200: jsonResponse("Brand", brandEnvelope), ...errorResponses },
+  responses: { 200: jsonResponse("Brand", brandEnvelope) },
 });
 
 app.openapi(getRoute, async (c) => {
@@ -149,7 +146,8 @@ const createRouteDef = createRoute({
   tags: TAGS,
   summary: "Create a brand",
   request: { body: jsonBody(createBrandSchema) },
-  responses: { 201: jsonResponse("The new brand", brandEnvelope), ...errorResponses, 409: conflictResponse },
+  responses: { 201: jsonResponse("The new brand", brandEnvelope) },
+  errors: [409],
 });
 
 app.openapi(createRouteDef, async (c) => {
@@ -180,11 +178,8 @@ const batchCreateRoute = createRoute({
   summary: "Create many brands in one call",
   description: "Creates up to the store's bound of brands, at most 50, each the body of `brands.create` plus a `key` of yours. Items run in order and one refusal never stops the others: each result is `created`, `replayed` (that key already created its brand earlier; nothing is created again) or `failed` with the refusal's code. Each result carries the brand as `brands.get` reads it. Send an Idempotency-Key too: a repeat of the whole request returns the first response.",
   request: { headers: idempotencyKeyHeaderSchema, body: jsonBody(batchCreateBody) },
-  responses: {
-    200: jsonResponse("One result per item, in request order", successEnvelope(batchResultSchema("brand", BrandResource))),
-    ...errorResponses,
-    409: conflictResponse,
-  },
+  responses: { 200: jsonResponse("One result per item, in request order", successEnvelope(batchResultSchema("brand", BrandResource))) },
+  errors: [409],
 });
 
 app.openapi(batchCreateRoute, async (c) => {
@@ -214,7 +209,8 @@ const updateRoute = createRoute({
   tags: TAGS,
   summary: "Update a brand",
   request: { params: idParams, body: jsonBody(updateBrandSchema) },
-  responses: { 200: jsonResponse("The brand as updated", brandEnvelope), ...errorResponses, 409: conflictResponse },
+  responses: { 200: jsonResponse("The brand as updated", brandEnvelope) },
+  errors: [409],
 });
 
 app.openapi(updateRoute, async (c) => {
@@ -234,7 +230,8 @@ const statusRoute = createRoute({
   tags: TAGS,
   summary: "Publish or unpublish a brand",
   request: { params: idParams, body: jsonBody(updateBrandStatusSchema) },
-  responses: { 200: jsonResponse("The brand with its new status", brandEnvelope), ...errorResponses, 409: conflictResponse },
+  responses: { 200: jsonResponse("The brand with its new status", brandEnvelope) },
+  errors: [409],
 });
 
 app.openapi(statusRoute, async (c) => {
@@ -260,11 +257,8 @@ function claimsRoute(
     tags: TAGS,
     summary,
     request: { body: jsonBody(claimsBodySchema) },
-    responses: {
-      200: jsonResponse("The brands, in request order", successEnvelope(z.object({ brands: z.array(BrandResource).max(BRAND_BATCH_LIMIT) }))),
-      ...errorResponses,
-      409: conflictResponse,
-    },
+    responses: { 200: jsonResponse("The brands, in request order", successEnvelope(z.object({ brands: z.array(BrandResource).max(BRAND_BATCH_LIMIT) }))) },
+    errors: [409],
   });
   app.openapi(route, async (c) => {
     const db = c.get("db");
@@ -301,11 +295,8 @@ function deleteRoute(
     tags: TAGS,
     summary,
     request: { body: jsonBody(claimsBodySchema) },
-    responses: {
-      200: jsonResponse(summary, successEnvelope(z.object({ count: z.number().int().min(1) }))),
-      ...errorResponses,
-      409: conflictResponse,
-    },
+    responses: { 200: jsonResponse(summary, successEnvelope(z.object({ count: z.number().int().min(1) }))) },
+    errors: [409],
   });
   app.openapi(route, async (c) => {
     const { brands } = c.req.valid("json");
