@@ -690,9 +690,9 @@ export async function updateCustomer(
     }
 }
 
-/** Who a dashboard change was made by: an app's call records `app:<plugin id>`, staff their user id. */
-function historyActor(actorId: string | null): "app" | "staff" {
-    return actorId?.startsWith("app:") ? "app" : "staff";
+/** Who a dashboard change was made by, from its actor id: `app:<plugin id>`, `agent:<grant>:<owner>`, else a staff member's user id. */
+export function historyActor(actorId: string | null): "app" | "agent" | "staff" {
+    return actorId?.startsWith("app:") ? "app" : actorId?.startsWith("agent:") ? "agent" : "staff";
 }
 
 /** A change-log entry with the record's contact as the batch left it, never a value read before the batch. */

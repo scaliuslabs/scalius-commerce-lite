@@ -29,7 +29,7 @@ import {
   successEnvelope,
 } from "../../schemas/responses";
 
-import { sendOrderNotification, sendOrderNotificationsForStatus } from "../../utils/order-notifications";
+import { sendOrderNotification } from "../../utils/order-notifications";
 import { principalIdempotencyKey } from "./idempotency-key";
 import { notificationSender } from "../../background/notification-sender";
 import { requestAppId, requestStaffId } from "./request-actor";
@@ -227,21 +227,23 @@ function timelineActorId(c: ReturnCommandContext): string | null {
     return acting.type === "admin" ? acting.id : null;
 }
 
-async function postReceiptSideEffects(
-    c: ReturnCommandContext,
-    result: Awaited<ReturnType<typeof receiveOrderReturn>>,
-) {
-
-    if (result.wholeOrderReturned) {
-        await sendOrderNotificationsForStatus({
-            db: c.get("db"),
-            send: notificationSender(c),
-            orderIds: [result.orderId],
-            newStatus: "returned",
-            dedupeKeyByOrderId: { [result.orderId]: `return:${result.returnId}:fully-received` },
-            source: "admin-order-return-receipt",
-        });
-    }
+/**
+ * The one message about a return's items arriving, once per return: a return
+ * that brought the whole order back says no more than that. A parcel the
+ * courier brought back was announced when it turned around.
+ */
+async function announceReturnReceived(c: ReturnCommandContext, orderId: string, returnId: string) {
+    const { source } = await getOrderReturn(c.get("db"), orderId, returnId);
+    if (source === "cod_return_to_sender") return;
+    await sendOrderNotification({
+        db: c.get("db"),
+        send: notificationSender(c),
+        orderId,
+        notificationType: "return_received",
+        data: { returnId },
+        dedupeKey: `return:${returnId}:received`,
+        source: "orders-return-receive",
+    });
 }
 
 /** Requests a return of an order's lines (no stock moves) and notes it on the order timeline. */
@@ -281,6 +283,7 @@ export async function runApproveOrderReturn(c: ReturnCommandContext, orderId: st
             send: notificationSender(c),
             orderId,
             notificationType: "return_approved",
+            data: { returnId },
             dedupeKey: `return:${returnId}:approved`,
             source: "orders-return-approve",
         });
@@ -291,7 +294,6 @@ export async function runApproveOrderReturn(c: ReturnCommandContext, orderId: st
 /** Receives returned units (restocking or writing them off); the customer hears they arrived once. */
 export async function runReceiveOrderReturn(c: ReturnCommandContext, orderId: string, returnId: string, input: ReceiveOrderReturnInput) {
     const result = await receiveOrderReturn(c.get("db"), orderId, returnId, input, actor(c));
-    await postReceiptSideEffects(c, result);
     await recordOrderEvent(c.get("db"), {
         orderId,
         kind: "return_received",
@@ -303,15 +305,7 @@ export async function runReceiveOrderReturn(c: ReturnCommandContext, orderId: st
             damaged: input.lines.reduce((sum, line) => sum + line.damagedQuantity, 0),
         },
     });
-    // The customer hears the items arrived, once per return.
-    await sendOrderNotification({
-        db: c.get("db"),
-        send: notificationSender(c),
-        orderId,
-        notificationType: "return_received",
-        dedupeKey: `return:${returnId}:received`,
-        source: "orders-return-receive",
-    });
+    await announceReturnReceived(c, orderId, returnId);
     const { availabilityTransitionVariantIds: _cacheSignal, ...response } = result;
     return response;
 }
@@ -376,7 +370,7 @@ app.openapi(cancelRoute, async (c) => {
 app.openapi(reconcileRoute, async (c) => {
     const { id, returnId } = c.req.valid("param");
     const result = await reconcileOrderReturnReceipt(c.get("db"), id, returnId);
-    await postReceiptSideEffects(c, result);
+    await announceReturnReceived(c, id, returnId);
     const { availabilityTransitionVariantIds: _cacheSignal, ...response } = result;
     return ok(c, response);
 });

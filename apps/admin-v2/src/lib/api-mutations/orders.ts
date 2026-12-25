@@ -350,7 +350,8 @@ export const useMarkPickupReady = () => useOrderCommand({
 /** A shipped, fully sent, already-paid order reached the buyer (Delivery card and next step). */
 export const useMarkOrderDelivered = () => useOrderCommand({
   done: "toast.status.delivered", failure: "banner",
-  mutationFn: ({ orderId }: OrderRef) => apiData(postApiV1AdminOrdersByIdMarkDelivered({ path: { id: orderId }, body: {} })),
+  mutationFn: ({ orderId, notifyCustomer }: OrderRef & { notifyCustomer?: false }) =>
+    apiData(postApiV1AdminOrdersByIdMarkDelivered({ path: { id: orderId }, body: { notifyCustomer } })),
 });
 
 /**
@@ -370,10 +371,7 @@ function warnOfRefundFollowUp({ sideEffectErrors }: { sideEffectErrors: number }
 /** Refund dialog; a failure stays inside the dialog. */
 export const useRefundOrder = () => useOrderCommand({
   failure: "dialog", stock: (_input, result) => result?.isFullRefund === true,
-  // `lines` names the order lines the refund is for (the amount stays the money);
-  // the intersection keeps this compiling before and after the SDK carries the field.
-  mutationFn: ({ orderId, ...body }: OrderRef & { lines?: Array<{ orderItemId: string; quantity: number }> } &
-    Omit<ApiBody<typeof postApiV1AdminOrdersByIdRefund>, "requestKey">, requestKey: string) =>
+  mutationFn: ({ orderId, ...body }: OrderRef & Omit<ApiBody<typeof postApiV1AdminOrdersByIdRefund>, "requestKey">, requestKey: string) =>
     apiData(postApiV1AdminOrdersByIdRefund({ path: { id: orderId }, body: { ...body, requestKey } })),
   onSuccess: (result) => {
     // A refund the provider is still completing is worded by the dialog, with its amount on its way.

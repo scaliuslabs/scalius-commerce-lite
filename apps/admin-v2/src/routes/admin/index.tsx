@@ -33,6 +33,7 @@ import {
 import { currencySettingsQueryOptions } from "~/lib/api-query-options/currency";
 import { countFeedGaps, feedDiagnosticsQueryOptions, navigationPlacementsQueryOptions } from "~/lib/api-query-options/online-store";
 import { formatDateTime, formatNumber, useMessages } from "~/i18n";
+import { shownText } from "~/lib/erased-text";
 import { homeMessages } from "~/i18n/home";
 import { pageHead } from "~/i18n/page-titles";
 
@@ -200,6 +201,7 @@ function HomePage() {
                 <ul className="divide-y border-t">
                   {recentOrders.map((order) => {
                     const placed = unixToDate(order.createdAt);
+                    const title = `${formatOrderNumber(order.orderNumber, order.id)} · ${shownText(order.customerName, to("erasedCustomer"))}`;
                     return (
                       <li key={order.id}>
                         <Link
@@ -208,9 +210,7 @@ function HomePage() {
                           className="flex min-h-11 items-center gap-3 px-4 py-2 text-body hover:bg-muted md:pointer-fine:min-h-10"
                         >
                           <span className="min-w-0 flex-1">
-                            <span title={`${formatOrderNumber(order.orderNumber, order.id)} · ${order.customerName}`} className="block truncate font-medium">
-                              {formatOrderNumber(order.orderNumber, order.id)} · {order.customerName}
-                            </span>
+                            <span title={title} className="block truncate font-medium">{title}</span>
                             {/* One line on a phone ("Sep 20, 10:55 PM"); the full date on hover. */}
                             <span className="block truncate text-muted-foreground" title={placed ? formatDateTime(placed, { dateStyle: "full", timeStyle: "short" }) : undefined}>
                               {placed ? formatDateTime(placed, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }) : null}

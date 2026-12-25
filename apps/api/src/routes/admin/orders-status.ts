@@ -267,6 +267,7 @@ const markDeliveredRoute = createRoute({
         params: z.object({ id: z.string() }),
         body: jsonBody(z.object({
             expectedRevision: optionalOrderRevisionSchema,
+            notifyCustomer: z.boolean().optional().openapi({ description: "False sends the customer no delivered message. Default true." }),
         }).strict()),
     },
     responses: { 200: jsonResponse("The delivered order", successEnvelope(orderResourceSchema)) },
@@ -276,9 +277,10 @@ const markDeliveredRoute = createRoute({
 app.openapi(markDeliveredRoute, async (c) => {
     const db = c.get("db");
     const orderId = c.req.valid("param").id;
-    const result = await markOrderDelivered(db, orderId, { expectedVersion: c.req.valid("json").expectedRevision }, {
+    const { expectedRevision, notifyCustomer } = c.req.valid("json");
+    const result = await markOrderDelivered(db, orderId, { expectedVersion: expectedRevision }, {
         event: { actorId: requestStaffId(c) },
-        notify: { source: "orders-mark-delivered" },
+        ...(notifyCustomer !== false ? { notify: { source: "orders-mark-delivered" } } : {}),
     });
     await sendCommittedNotifications(c, result.outboxIds);
 
@@ -617,10 +619,7 @@ app.openapi(reconcileShipmentRoute, async (c) => {
             send: notificationSender(c),
             orderIds: [orderId],
             newStatus: result.orderStatus,
-            trackingByOrderId: result.orderStatus === "shipped" && result.trackingId
-                ? { [orderId]: result.trackingId }
-                : undefined,
-            dedupeKeyByOrderId: { [orderId]: `shipment:${shipmentId}:order_${result.orderStatus}` },
+            parcelByOrderId: { [orderId]: { shipmentId, trackingId: result.trackingId } },
             source: "orders-shipment-reconcile",
         });
     }
@@ -670,10 +669,7 @@ app.openapi(unknownShipmentLookupRoute, async (c) => {
             send: notificationSender(c),
             orderIds: [orderId],
             newStatus: result.orderStatus,
-            trackingByOrderId: result.orderStatus === "shipped" && result.trackingId
-                ? { [orderId]: result.trackingId }
-                : undefined,
-            dedupeKeyByOrderId: { [orderId]: `shipment:${shipmentId}:order_${result.orderStatus}` },
+            parcelByOrderId: { [orderId]: { shipmentId, trackingId: result.trackingId } },
             source: "orders-shipment-unknown-lookup",
         });
     }
@@ -717,10 +713,7 @@ app.openapi(resolveUnknownShipmentRoute, async (c) => {
             send: notificationSender(c),
             orderIds: [orderId],
             newStatus: result.orderStatus,
-            trackingByOrderId: result.orderStatus === "shipped" && result.trackingId
-                ? { [orderId]: result.trackingId }
-                : undefined,
-            dedupeKeyByOrderId: { [orderId]: `shipment:${shipmentId}:order_${result.orderStatus}` },
+            parcelByOrderId: { [orderId]: { shipmentId, trackingId: result.trackingId } },
             source: "orders-shipment-unknown-resolution",
         });
     }

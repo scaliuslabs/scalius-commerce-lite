@@ -16,7 +16,7 @@ import {
     orderEvents,
 } from "@scalius/database/schema";
 import { listOrderDiscountLines } from "../../promotions";
-import { type OrderAppFactRow, resolveOrderAppFacts, selectOrderAppFactRows, STOCK_HELD_REASONS, type StockHeldReason } from "../../order-kernel";
+import { type OrderAppFactRow, refundedUnitsSql, resolveOrderAppFacts, returnOwedUnitsSql, selectOrderAppFactRows, STOCK_HELD_REASONS, type StockHeldReason } from "../../order-kernel";
 import { qualifiedColumn } from "../../../utils/qualified-column";
 import { listOrderHolds } from "../holds";
 import { sql, desc, eq, type SQL } from "drizzle-orm";
@@ -161,6 +161,8 @@ async function getOrderDetailsOnce(
                 properties: orderItems.properties,
                 propertiesPriceMinor: orderItems.propertiesPriceMinor,
                 baseUnitPriceMinor: orderItems.baseUnitPriceMinor,
+                refundedQuantity: refundedUnitsSql(qualifiedColumn(orderItems.id)),
+                returnOwedQuantity: returnOwedUnitsSql(qualifiedColumn(orderItems.id)),
             })
             .from(orderItems)
             .leftJoin(media, eq(media.id, orderItems.productImageMediaId))
@@ -233,6 +235,11 @@ async function getOrderDetailsOnce(
                 recordAccountClaimedAt: customers.accountClaimedAt,
                 recordOrigin: customers.origin,
                 inventoryAction: orders.inventoryAction,
+                // Moves with every line of the timeline (a note has no other mark on the order), so an open page knows to re-read.
+                latestEventId: sql<string | null>`(
+                    SELECT latest.id FROM ${orderEvents} AS latest WHERE latest.order_id = ${qualifiedColumn(orders.id)}
+                    ORDER BY latest.created_at DESC, latest.id DESC LIMIT 1
+                )`,
                 // Why a refund's cancel left the stock held (its latest `stock_held` line), read only for such an order.
                 stockHeldData: sql<string | null>`CASE WHEN ${qualifiedColumn(orders.status)} = 'cancelled' AND ${qualifiedColumn(orders.inventoryAction)} IN ('reserved', 'deducted') THEN (
                     SELECT held.data FROM ${orderEvents} AS held
@@ -270,6 +277,7 @@ async function getOrderDetailsOnce(
         totalShopMinor,
         inventoryAction,
         stockHeldData,
+        latestEventId,
     } = orderExtras;
     const customerRecord = recordId && recordName !== null && recordPhone !== null
         ? { id: recordId, name: recordName, phone: recordPhone, accountClaimedAt: recordAccountClaimedAt, origin: recordOrigin }
@@ -294,6 +302,8 @@ async function getOrderDetailsOnce(
         discountAmountMinor: item.discountAmountMinor,
         taxableAmountMinor: item.taxableAmountMinor,
         taxAmountMinor: item.taxAmountMinor,
+        refundedQuantity: item.refundedQuantity,
+        returnOwedQuantity: item.returnOwedQuantity,
         ...presentOrderLineFulfilment(item, order.currencyDecimalPlaces),
     }));
 
@@ -315,17 +325,16 @@ async function getOrderDetailsOnce(
         }
         : null;
     const nowSeconds = Math.floor(Date.now() / 1000);
-    // What the received returns' items paid for delivery: suggested with their refund.
-    const returnDeliveryShareMinor = Number(order.returnedValueMinor) > 0
-        ? await returnedDeliveryShareMinor(db, { id: order.id, shippingAmountMinor: order.shippingAmountMinor, shippingMethodId: order.shippingMethodId })
+    // What the returned items still owed for paid for delivery: suggested with their refund.
+    const returnDeliveryShareMinor = order.returnOwedMinor > 0
+        ? await returnedDeliveryShareMinor(db, order, items)
         : 0;
     const {
         paymentRecoveryApplicable: _paymentRecoveryApplicable,
         codStatus: _codStatus,
         codDeliveryAttempts: _codDeliveryAttempts,
-        returnedValueMinor: _returnedValueMinor,
+        returnOwedMinor: _returnOwedMinor,
         refundedMinor: _refundedMinor,
-        keptMinor: _keptMinor,
         paymentTermsDays: _paymentTermsDays,
         paymentDueAt: _paymentDueAt,
         ...publicOrder
@@ -419,6 +428,7 @@ async function getOrderDetailsOnce(
             ? { id: customerRecord.id, name: customerRecord.name, phone: customerRecord.phone, kind: customerKind(customerRecord) }
             : null,
         stockHeld: presentStockHeld(order.status, inventoryAction, stockHeldData),
+        latestEventId,
     };
 }
 

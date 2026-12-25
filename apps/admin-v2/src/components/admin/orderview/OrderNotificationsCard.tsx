@@ -124,7 +124,7 @@ export function OrderNotificationsCard({ order }: { order: Order }) {
   return (
     <Card>
       <CardHeader>
-        <CardTitle>{t("messages.title")}</CardTitle>
+        <CardTitle as="h2">{t("messages.title")}</CardTitle>
       </CardHeader>
       <CardContent>
         {!isHydrated || query.isLoading ? (

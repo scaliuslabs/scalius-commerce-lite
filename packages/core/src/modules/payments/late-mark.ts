@@ -5,8 +5,10 @@
 import { eq, inArray, sql, type SQL } from "drizzle-orm";
 import type { Database } from "@scalius/database/client";
 import { orderPayments, paymentDisputes, paymentSessionAttempts, PaymentRecordStatus, refundAttempts, webhookEvents } from "@scalius/database/schema";
-import { ACTIVE_REFUND_ATTEMPT_STATUSES } from "../order-kernel";
+import { ACTIVE_REFUND_ATTEMPT_STATUSES, setAsideMarkSql, setAsideRowSql } from "../order-kernel";
 import { qualifiedColumn } from "../../utils/qualified-column";
+
+export { setAsideRowSql };
 
 const LATE_PAYMENT_METADATA_KEY = "latePayment";
 
@@ -154,22 +156,10 @@ export function setAsideRowIds(payments: ReadonlyArray<{ id: string; paymentType
   return aside;
 }
 
-const asideMark = (metadata: SQL) => sql`coalesce(json_extract(${metadata}, '$.latePayment.counts'), '') = 'no'`;
-
-/**
- * The `order_payments` row of the statement is set aside: a charge marked so,
- * or a refund of one. The row must be named by its table's own name.
- */
-export function setAsideRowSql(): SQL {
-  return sql`((${qualifiedColumn(orderPayments.paymentType)} <> 'refund' AND ${asideMark(qualifiedColumn(orderPayments.metadata))})
-    OR (${qualifiedColumn(orderPayments.paymentType)} = 'refund' AND EXISTS (SELECT 1 FROM ${orderPayments} AS aside_source
-      WHERE aside_source.id = json_extract(${qualifiedColumn(orderPayments.metadata)}, '$.sourcePaymentId') AND ${asideMark(sql`aside_source.metadata`)})))`;
-}
-
 /** The payment a dispute row names is set aside: what a bank took of it is not the order's loss. */
 export function disputeOfSetAsideSql(): SQL {
   return sql`EXISTS (SELECT 1 FROM ${orderPayments} AS aside_paid
-    WHERE aside_paid.id = ${qualifiedColumn(paymentDisputes.paymentId)} AND ${asideMark(sql`aside_paid.metadata`)})`;
+    WHERE aside_paid.id = ${qualifiedColumn(paymentDisputes.paymentId)} AND ${setAsideMarkSql(sql`aside_paid.metadata`)})`;
 }
 
 /**

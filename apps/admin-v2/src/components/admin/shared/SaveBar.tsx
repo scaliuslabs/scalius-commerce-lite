@@ -602,6 +602,8 @@ export function SaveErrorBanner() {
   useEffect(() => {
     if (attempt === seenAttempt.current) return;
     seenAttempt.current = attempt;
+    // The save got past what an earlier Save revealed: a field marked again now has another message.
+    setRevealed([]);
     if (errors.length === 0 && Object.keys(fieldErrors).length === 0) return;
     const container = anchor.current?.closest("[role=dialog]") ?? document;
     const field = invalidControls(container)[0] ?? null;

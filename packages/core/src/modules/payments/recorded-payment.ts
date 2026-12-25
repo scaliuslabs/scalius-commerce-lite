@@ -1,33 +1,47 @@
-// A payment staff or an app records against a deferred (net terms) order (a
-// bank transfer, a cheque or cash received for an invoice), or against an
-// order paid as it was placed (payment method `manual`: marked paid, a
-// point-of-sale sale's tenders). No provider is called. The payment row (`payment_method` "manual", RECORDED_PAYMENT_METHOD)
-// and the order's new paid amount commit in one guarded batch; its insert
+// Money received by hand (a bKash transfer, a cheque, cash), recorded by staff
+// or an app on any open order that owes it: an invoice, a cash order, one
+// placed for online payment and never paid there, one paid as it was placed.
+// No provider is called. The payment row (`payment_method` "manual",
+// RECORDED_PAYMENT_METHOD), the order's new paid amount and all that still
+// asked for the money (its cash record, its deposit plan, a card held for it,
+// its pay links once nothing is due) move in one guarded batch; its insert
 // emits `payment.updated` and a fully paid order emits `order.paid` (event
 // outbox triggers). A refund of it is a confirmed manual settlement.
 //
+// The transaction id staff type (without capitals and spaces) is the
+// payment's provider reference, unique among recorded payments: the same id a
+// second time is refused with the order it is on, unless staff say so.
+//
 // Idempotent: the caller's request key names the payment row, so a retry
 // returns the first result and a different payment under the same key is
-// refused. The caller's timeline line (`timelineLine`) commits in the same
+// refused. The caller's timeline lines (`timelineLines`) commit in the same
 // batch, so a payment has its line exactly once, whatever is retried or lost.
-import { and, eq, sql, type SQL } from "drizzle-orm";
+import { and, eq, inArray, sql, type SQL } from "drizzle-orm";
 import type { BatchItem } from "drizzle-orm/batch";
 import {
+  codTracking,
+  deliveryShipments,
   orders,
   orderPayments,
   OrderStatus,
+  PaymentPlanStatus,
+  paymentPlans,
   PaymentRecordStatus,
   paymentSessionAttempts,
 } from "@scalius/database/schema";
-import { buildBatchGuard, isBatchGuardError, safeBatch, type Database } from "@scalius/database/client";
+import { buildBatchGuard, CONSTRAINT_KINDS, isBatchGuardError, isDatabaseError, safeBatch, type Database } from "@scalius/database/client";
 import { AppError, ConflictError, NotFoundError, OrderRevisionConflictError, ValidationError } from "@scalius/core/errors";
 import { sha256Hex } from "@scalius/shared/hash";
 import { presentedSettlement } from "@scalius/shared/money-chain";
+import { COD_MACHINE } from "@scalius/shared/order-state";
 import { chargeKind } from "@scalius/shared/payment-record-state";
 import { RECORDED_PAYMENT_METHOD, RECORDED_PAYMENT_VIAS, type RecordedPaymentVia } from "@scalius/shared/payment-terms";
 import { deriveOrderPaymentState, ledgerTotalsCondition, paymentLedgerTotalsSql, withReceived } from "./payment-state";
 import { resolveOrderCurrencySnapshot } from "./order-currency";
-import { orderWriteConflict } from "../order-kernel";
+import { bookingNowCondition, courierBookedUntil, orderWriteConflict, turnOffPayLinksStatements } from "../order-kernel";
+import { buildOrderCreatedNotificationDedupeKey, buildOrderNotificationOutboxInsertOnce, orderCreatedNotificationOutboxId } from "../notifications";
+import { buildMetaPurchaseOutboxClaimInsert, isOrderEligibleForMetaPurchase } from "../../integrations/meta/purchase-outbox";
+import { formatOrderMoney } from "./cod";
 import { heldPaymentIdSql, letHoldGoStatements } from "./held-payment";
 import { openPaymentAttemptCondition, readOpenPaymentAttempt, requestSessionCancelStatement } from "./session-lifecycle";
 
@@ -66,15 +80,17 @@ export interface RecordOrderPaymentInput {
    * either way: retry shortly.
    */
   allowOpenAttempt?: boolean;
+  /** The same transaction paid another recorded payment too (one transfer for two orders): record it all the same. */
+  allowReusedReference?: boolean;
   /**
-   * The order timeline's line for this payment, written in the payment's own
-   * batch (the orders module builds it: `buildOrderEventInsert`, keyed by the
-   * payment id). `landed` holds once the payment and the order's new paid
-   * amount are written. Not called on a replay: the first write committed it.
-   * The statement comes back wrapped: a query builder is a thenable, so a
-   * promise resolved with it bare would run it on its own.
+   * The timeline lines for this payment, written in its own batch (the orders
+   * module builds them: `recordedPaymentLines`): the order's own, and the other
+   * order's when one transaction paid both. `landed` holds once the payment
+   * and the order's new paid amount are written. Not called on a replay: the
+   * first write committed them. They come back wrapped: a query builder is a
+   * thenable, so a promise resolved with it bare would run it on its own.
    */
-  timelineLine?: (payment: RecordedPaymentLine) => Promise<{ statement: unknown }>;
+  timelineLines?: (payment: RecordedPaymentLine & { orderNumber: number | null; alsoPaid: ReferenceUse | null }) => Promise<{ statements: unknown[] }>;
   /**
    * A review hold written in the same batch (an app recorded the payment:
    * the orders module's `buildAppPaymentReviewHoldInsert`), so no automatic
@@ -96,6 +112,8 @@ export interface RecordOrderPaymentResult {
   balanceDueMinor: number;
   /** True when this key had already recorded the payment. */
   replayed: boolean;
+  /** The buyer's order message, when this payment finished an online checkout nobody had paid. */
+  notificationOutboxId?: string;
 }
 
 interface RecordedPaymentMetadata {
@@ -108,6 +126,33 @@ interface RecordedPaymentMetadata {
 function trimmed(value: string | null | undefined, max: number): string | null {
   const text = value?.trim();
   return text ? text.slice(0, max) : null;
+}
+
+/** A transaction id as it is compared: people type it with other capitals and spaces. Cash has none: its reference is a word. */
+const transactionKey = ({ via, reference }: { via: RecordedPaymentVia; reference: string | null }): string | null =>
+  via === "cash" || via === "other" ? null : reference?.toLowerCase().replace(/\s+/gu, "") || null;
+
+/** The order whose recorded payment claims this transaction. */
+export interface ReferenceUse {
+  orderId: string;
+  orderNumber: number | null;
+}
+
+async function findReferenceUse(db: Database, paymentId: string, key: string | null): Promise<ReferenceUse | null> {
+  if (!key) return null;
+  const used = await db.select({ id: orderPayments.id, orderId: orderPayments.orderId, orderNumber: orders.orderNumber })
+    .from(orderPayments).innerJoin(orders, eq(orders.id, orderPayments.orderId))
+    .where(and(eq(orderPayments.paymentMethod, RECORDED_PAYMENT_METHOD), eq(orderPayments.providerRef, key))).get();
+  return used && used.id !== paymentId ? { orderId: used.orderId, orderNumber: used.orderNumber } : null;
+}
+
+/** 409 `payment_reference_used`: a recorded payment already claims this transaction, on the order it names. */
+function referenceUsedError(used: ReferenceUse, orderId: string): AppError {
+  const sameOrder = used.orderId === orderId;
+  return new AppError(409, "payment_reference_used", sameOrder
+    ? "This transaction is already recorded on this order."
+    : `This transaction is already recorded on order ${used.orderNumber === null ? used.orderId : `#${used.orderNumber}`}. If it paid both, record it anyway.`,
+  { ...used, sameOrder });
 }
 
 async function recordedPaymentId(orderId: string, requestKey: string): Promise<string> {
@@ -154,6 +199,7 @@ export async function prepareOrderPayment(db: Database, input: RecordOrderPaymen
   const [order, existing] = await Promise.all([
     db.select({
       id: orders.id,
+      orderNumber: orders.orderNumber,
       status: orders.status,
       totalAmountMinor: orders.totalAmountMinor,
       paidAmountMinor: orders.paidAmountMinor,
@@ -165,6 +211,8 @@ export async function prepareOrderPayment(db: Database, input: RecordOrderPaymen
       deletedAt: orders.deletedAt,
       currencyCode: orders.currencyCode,
       currencyDecimalPlaces: orders.currencyDecimalPlaces,
+      shipmentClaimId: orders.shipmentClaimId,
+      shipmentClaimExpiresAt: orders.shipmentClaimExpiresAt,
       // The payment ledger, read with the row the write's CAS pins.
       ...paymentLedgerTotalsSql(input.orderId),
       heldPaymentId: heldPaymentIdSql(input.orderId),
@@ -197,24 +245,26 @@ export async function prepareOrderPayment(db: Database, input: RecordOrderPaymen
   }
   const openAttempt = await readOpenPaymentAttempt(db, input.orderId);
   if (openAttempt && (openAttempt.running || !input.allowOpenAttempt)) throw openAttemptRefusal(openAttempt);
-  if (order.paymentTermsDays === null && order.paymentMethod !== RECORDED_PAYMENT_METHOD) {
-    throw new ValidationError(
-      "Payments are recorded here only for invoice (net terms) orders and orders paid as they were placed. Cash on delivery is recorded as collected cash on the order.",
-      order.paymentMethod === "cod" ? { reason: "recorded_elsewhere", what: "Cash collected on delivery", operations: ["dashboard.orders.cod_update"] } : undefined,
-    );
-  }
   if (CLOSED_STATUSES.has(order.status)) {
     throw new ValidationError("This order is closed, so no payment can be recorded on it.");
   }
   if (order.balanceDueMinor <= 0) {
     throw new ValidationError("This order has nothing left to pay.");
   }
+  const currency = resolveOrderCurrencySnapshot(order);
   if (input.amountMinor > order.balanceDueMinor) {
-    throw new ValidationError("The amount is more than the balance due.", {
+    throw new ValidationError(`The amount is more than the balance due of ${formatOrderMoney(order.balanceDueMinor, currency)}.`, {
       balanceDueMinor: order.balanceDueMinor,
     });
   }
-  const currency = resolveOrderCurrencySnapshot(order);
+  // A courier booked right now is told what to collect: its amount and this payment must not cross. A booking that
+  // died ends with its lease, and one held for staff to check does not wait for them: the money is real either way.
+  const bookedUntil = courierBookedUntil(order);
+  if (bookedUntil !== null) {
+    throw new AppError(409, "courier_booking", "A courier is being booked for this order right now, and is told what to collect. Try again in a minute.", { until: bookedUntil });
+  }
+  const used = await findReferenceUse(db, paymentId, transactionKey(metadata));
+  if (used && !input.allowReusedReference) throw referenceUsedError(used, input.orderId);
   const next = deriveOrderPaymentState({
     totalAmountMinor: order.totalAmountMinor,
     deferred: order.paymentTermsDays !== null,
@@ -222,7 +272,38 @@ export async function prepareOrderPayment(db: Database, input: RecordOrderPaymen
   });
   const nextVersion = order.version + 1;
   const paymentType = order.paidAmountMinor === 0 && next.balanceDueMinor === 0 ? "full" as const : "balance" as const;
-  return { kind: "record" as const, order, paymentId, metadata, currency, next, nextVersion, paymentType };
+  return { kind: "record" as const, order, paymentId, metadata, currency, next, nextVersion, paymentType, used };
+}
+
+/**
+ * What else asked for the money, in the payment's own batch. Paid in full: the
+ * cash record goes (no rider collects) unless a parcel is out already, whose
+ * holder was told an amount: staff are warned to tell them, and cash they
+ * bring all the same can be recorded; the pay links are turned off and the
+ * plan is done. Paid in part: a plan's deposit counts as made, and the rest is
+ * what the door or the link still asks.
+ */
+function settleWhatAsked(
+  db: Database,
+  order: { id: string },
+  next: { paidAmountMinor: number; balanceDueMinor: number },
+  paidInFull: boolean,
+): SQLiteBatchItem[] {
+  const openPlan = and(eq(paymentPlans.orderId, order.id), inArray(paymentPlans.status, [PaymentPlanStatus.PENDING, PaymentPlanStatus.DEPOSIT_PAID]));
+  return [
+    db.update(paymentPlans).set({
+      depositPaidAt: sql`coalesce(${paymentPlans.depositPaidAt}, unixepoch())`,
+      ...(paidInFull
+        ? { status: PaymentPlanStatus.COMPLETED, balancePaidAt: sql`unixepoch()` }
+        : { status: PaymentPlanStatus.DEPOSIT_PAID, depositAmountMinor: next.paidAmountMinor, balanceDueMinor: next.balanceDueMinor }),
+      updatedAt: sql`unixepoch()`,
+    }).where(openPlan) as unknown as SQLiteBatchItem,
+    ...(paidInFull ? [
+      db.delete(codTracking).where(and(eq(codTracking.orderId, order.id), inArray(codTracking.codStatus, [...COD_MACHINE.moves.collected.from]),
+        sql`NOT EXISTS (SELECT 1 FROM ${deliveryShipments} AS sent WHERE sent.order_id = ${order.id} AND sent.status NOT IN ('failed', 'cancelled'))`)) as unknown as SQLiteBatchItem,
+      ...turnOffPayLinksStatements(db, order.id) as unknown as SQLiteBatchItem[],
+    ] : []),
+  ];
 }
 
 export async function recordOrderPayment(
@@ -231,7 +312,7 @@ export async function recordOrderPayment(
 ): Promise<RecordOrderPaymentResult> {
   const plan = await prepareOrderPayment(db, input);
   if (plan.kind === "replay") return plan.result;
-  const { order, paymentId, metadata, currency, next, nextVersion, paymentType } = plan;
+  const { order, paymentId, metadata, currency, next, nextVersion, paymentType, used } = plan;
   // Holds only if this batch claimed the order: its own payment row exists
   // and the order moved to exactly this payment's state.
   const landed = sql`EXISTS (
@@ -242,20 +323,26 @@ export async function recordOrderPayment(
         AND ${orders.paidAmountMinor} = ${next.paidAmountMinor}
         AND ${orders.balanceDueMinor} = ${next.balanceDueMinor}
     )`;
-  const timelineLine = input.timelineLine
-    ? (await input.timelineLine({ paymentId, currency, landed })).statement
-    : undefined;
+  const timelineLines = input.timelineLines
+    ? (await input.timelineLines({ paymentId, currency, landed, orderNumber: order.orderNumber, alsoPaid: used })).statements
+    : [];
   const reviewHold = input.reviewHold
     ? (await input.reviewHold({ paymentId, currency, landed })).statement
     : undefined;
 
   const settlement = presentedSettlement(input.amountMinor, currency.code);
+  const reference = transactionKey(metadata);
+  const paidInFull = next.balanceDueMinor === 0;
+  // A checkout left for an online payment is an order now, as when that payment lands.
+  const placed = order.status === OrderStatus.INCOMPLETE;
+  const status = placed ? OrderStatus.PENDING : order.status;
   const orderUnchanged = and(
     eq(orders.id, order.id),
     eq(orders.version, order.version),
     eq(orders.paidAmountMinor, order.paidAmountMinor),
     eq(orders.balanceDueMinor, order.balanceDueMinor),
     sql`${orders.deletedAt} IS NULL`,
+    sql`NOT ${bookingNowCondition()}`,
     // No payment attempt opened since the read (or, recording anyway, none being set up now).
     input.allowOpenAttempt
       ? sql`NOT EXISTS (SELECT 1 FROM ${paymentSessionAttempts} WHERE ${paymentSessionAttempts.orderId} = ${order.id}
@@ -280,7 +367,10 @@ export async function recordOrderPayment(
       paymentMethod: sql<string>`${RECORDED_PAYMENT_METHOD}`.as("payment_method"),
       paymentType: sql<string>`${chargeKind(paymentType)}`.as("payment_type"),
       status: sql<string>`${PaymentRecordStatus.SUCCEEDED}`.as("status"),
-      providerRef: sql<null>`NULL`.as("provider_ref"),
+      // The transaction's first payment claims it (unique per method); one allowed beside it names it only in its metadata.
+      providerRef: (reference && input.allowReusedReference
+        ? sql<string | null>`CASE WHEN EXISTS (SELECT 1 FROM ${orderPayments} AS claimed WHERE claimed.payment_method = ${RECORDED_PAYMENT_METHOD} AND claimed.provider_ref = ${reference}) THEN NULL ELSE ${reference} END`
+        : sql<string | null>`${reference}`).as("provider_ref"),
       providerSecondaryRef: sql<null>`NULL`.as("provider_secondary_ref"),
       codCollectedBy: sql<null>`NULL`.as("cod_collected_by"),
       codCollectedAt: sql<null>`NULL`.as("cod_collected_at"),
@@ -291,6 +381,9 @@ export async function recordOrderPayment(
       settlementProvenance: sql<typeof settlement.settlementProvenance>`${settlement.settlementProvenance}`.as("settlement_provenance"),
     }).from(orders).where(orderUnchanged)).onConflictDoNothing({ target: orderPayments.id }) as unknown as SQLiteBatchItem,
     db.update(orders).set({
+      ...(placed ? { status } : {}),
+      // Paid in full by hand, the order asks for no cash and no gateway; an invoice stays one.
+      ...(paidInFull && order.paymentTermsDays === null ? { paymentMethod: RECORDED_PAYMENT_METHOD, paymentKind: null } : {}),
       paymentStatus: next.paymentStatus,
       paidAmountMinor: next.paidAmountMinor,
       balanceDueMinor: next.balanceDueMinor,
@@ -302,19 +395,36 @@ export async function recordOrderPayment(
       // The rows the new state counts: as read, plus this payment (inserted above).
       ledgerTotalsCondition(order.id, withReceived(order, input.amountMinor)),
     )) as unknown as SQLiteBatchItem,
-    ...(timelineLine ? [timelineLine as SQLiteBatchItem] : []),
+    ...timelineLines as SQLiteBatchItem[],
     ...(reviewHold ? [reviewHold as SQLiteBatchItem] : []),
     // A card held for the order has nothing left to pay.
     ...await letHoldGoStatements(db, { orderId: order.id, heldPaymentId: order.heldPaymentId, reason: "The order was paid another way" }),
     // Recording anyway: the buyer's open sessions become cancel commands the drain closes at their provider.
     // Always, not only for a page seen at the read: one handed out since is closed too.
     ...(input.allowOpenAttempt ? [requestSessionCancelStatement(db, order.id, landed) as unknown as SQLiteBatchItem] : []),
+    ...settleWhatAsked(db, order, next, paidInFull),
+    ...(placed ? [buildOrderNotificationOutboxInsertOnce(db, {
+      id: orderCreatedNotificationOutboxId(order.id),
+      dedupeKey: buildOrderCreatedNotificationDedupeKey(order.id),
+      notificationType: "order_created",
+      orderId: order.id,
+      source: "recorded-payment",
+    }) as unknown as SQLiteBatchItem] : []),
+    ...(isOrderEligibleForMetaPurchase({ status, deletedAt: order.deletedAt })
+      ? [buildMetaPurchaseOutboxClaimInsert(db, { orderId: order.id, source: "recorded-payment" }) as unknown as SQLiteBatchItem]
+      : []),
     buildBatchGuard(db, landed, RECORDED_PAYMENT_BATCH_GUARD) as SQLiteBatchItem,
   ];
 
   try {
     await safeBatch(db, statements as never);
   } catch (error) {
+    // The transaction was recorded elsewhere since the read: say where. Any other refusal of the database is a failure.
+    if (isDatabaseError(error, CONSTRAINT_KINDS)) {
+      const claimed = await findReferenceUse(db, paymentId, reference);
+      if (claimed && !input.allowReusedReference) throw referenceUsedError(claimed, order.id);
+      if (claimed) throw new ConflictError("This transaction was recorded somewhere else at the same moment. Try again.");
+    }
     if (isBatchGuardError(error, RECORDED_PAYMENT_BATCH_GUARD)) {
       // A retry that lost the race to itself replays; anything else changed the order.
       const replay = await db.select({ amountMinor: orderPayments.amountMinor })
@@ -333,5 +443,6 @@ export async function recordOrderPayment(
     paidAmountMinor: next.paidAmountMinor,
     balanceDueMinor: next.balanceDueMinor,
     replayed: false,
+    ...(placed ? { notificationOutboxId: orderCreatedNotificationOutboxId(order.id) } : {}),
   };
 }
