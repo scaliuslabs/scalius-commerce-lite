@@ -142,6 +142,9 @@ export function storefrontSectionSample<Type extends StorefrontSectionType>(type
 const isSample = (value: unknown, pick: (words: SampleWords) => readonly string[]) =>
   typeof value === "string" && Object.values(WORDS).some((words) => pick(words).includes(value));
 
+/** Whether a quote is the prompt a new one starts with, which buyers never see. */
+export const isStorefrontSampleQuote = (value: unknown): boolean => isSample(value, (words) => [words.quote[0]]);
+
 type Texts = Record<string, unknown>;
 
 /** A block without its sample prompts: null when nothing of the merchant's own is left to show. */
@@ -156,7 +159,7 @@ function blockWithoutSample(path: string, block: Texts): Texts | null {
       if (!isSample(block.text, (words) => words.columns.map(([, text]) => text))) return block;
       return isSample(block.title, (words) => words.columns.map(([title]) => title)) ? null : { ...block, text: "" };
     case "editorial.quotes":
-      if (isSample(block.quote, (words) => [words.quote[0]])) return null;
+      if (isStorefrontSampleQuote(block.quote)) return null;
       return isSample(block.author, (words) => [words.quote[1]]) ? { ...block, author: "" } : block;
     case "faq.items":
       return isSample(block.answer, (words) => words.faq.map(([, answer]) => answer)) ? null : block;

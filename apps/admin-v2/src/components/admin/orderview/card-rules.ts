@@ -20,8 +20,8 @@ export function hasHoldCard(order: Pick<Order, "holds">): boolean {
   return (order.holds ?? []).some((hold) => hold.releasedAt === null);
 }
 
-/** Orders a return can be started on, or whose return is already the story. */
-const RETURN_STATUSES = new Set(["delivered", "completed", "returned", "refunded"]);
+/** Orders a return can be started on (one still out: the rider brought some items back), or whose return is already the story. */
+const RETURN_STATUSES = new Set(["shipped", "delivered", "completed", "returned", "refunded"]);
 
 /** Returns: once the order was delivered, money is owed back, or a return exists. */
 export function hasReturnsCard(order: Pick<Order, "status" | "refundDue">, returnsCount: number): boolean {

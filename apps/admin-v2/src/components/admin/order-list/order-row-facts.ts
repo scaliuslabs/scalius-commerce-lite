@@ -7,6 +7,7 @@ import { isClosedOrder } from "~/components/admin/orderview/status-badges";
 import type { OrderListMessageKey } from "~/i18n/order-list";
 import { shipmentStatusLabel, type ShipmentStatusMessageKey } from "~/i18n/shipment-status";
 import { deliveryMethodLabel, type OrderMessageKey } from "~/i18n/orders";
+import { cashForDue } from "~/lib/typed-money";
 import { shipmentState } from "@scalius/shared/shipment-state";
 
 type Vars = Record<string, string | number>;
@@ -95,10 +96,10 @@ export function deliveryMethod(
 }
 
 /** Cash the courier still has to collect for an open cash-on-delivery order, or 0. */
-export function codToCollect(order: Pick<OrderListItem, "status" | "paymentMethod" | "paymentStatus" | "totalAmount" | "paidAmount">): number {
+export function codToCollect(order: Pick<OrderListItem, "status" | "paymentMethod" | "paymentStatus" | "balanceDue" | "currencyCode">): number {
   if (order.paymentMethod !== "cod" || isClosedOrder(order)) return 0;
   if (order.paymentStatus !== "unpaid" && order.paymentStatus !== "partial") return 0;
-  return Math.max(0, order.totalAmount - order.paidAmount);
+  return cashForDue(order.balanceDue, order.currencyCode);
 }
 
 /** The row's words for the order's next step: the order page names the hand-over exactly. */

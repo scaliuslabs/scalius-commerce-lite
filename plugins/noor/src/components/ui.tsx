@@ -204,6 +204,15 @@ export interface CardOptions {
  * badges, the name, the price and the rating. Simple products add to the
  * cart in place; others open their page.
  */
+/** The card's one line: its first key spec ("RAM: ১৬ GB"), else its pack size or condition. */
+function cardFact(product: Pick<StorefrontProductCard, "keySpecs" | "cardFacts">, context: Context): string | null {
+  const spec = product.keySpecs?.[0];
+  if (!spec) return product.cardFacts?.find((fact) => fact.kind !== "delivery")?.text ?? null;
+  const number = spec.unit && spec.value.endsWith(spec.unit) ? spec.value.slice(0, -spec.unit.length).trim() : "";
+  const value = number && Number.isFinite(Number(number)) ? `${formatNumber(context, Number(number), { maximumFractionDigits: 6 })} ${spec.unit}` : spec.value;
+  return `${spec.label}: ${value}`;
+}
+
 /** What a card's action says: it adds, or it opens the page to choose options, or just opens the page. */
 export function cardActionWords(product: Pick<StorefrontProductCard, "quickAdd" | "needsOptions">, context: Context): string {
   if (product.quickAdd) return t(context, { en: "Add to cart", bn: "কার্টে যোগ করুন" });
@@ -225,6 +234,7 @@ export function ProductCard({ product, context, options = {} }: { product: Store
       ? t(context, { en: `Choose options for ${product.title}`, bn: `${product.title}: অপশন বাছুন` })
       : t(context, { en: `View ${product.title}`, bn: `${product.title} দেখুন` });
   const canAdd = !product.soldOut && action !== "none";
+  const fact = cardFact(product, context);
   return (
     <article class={cx("noor-card", `ratio-${ratio}`, options.align === "center" && "is-center", product.soldOut && "is-sold-out", hover && "has-hover")}>
       <div class="noor-card-media">
@@ -259,7 +269,7 @@ export function ProductCard({ product, context, options = {} }: { product: Store
             </span>
           ) : null}
         </div>
-        {product.facts[0] ? <p class="noor-card-fact">{product.facts[0]}</p> : null}
+        {fact ? <p class="noor-card-fact">{fact}</p> : null}
         {options.slots ? <Slot name="product_card.meta" /> : null}
         {canAdd && action === "button" ? (
           <a class="noor-btn is-outline is-small noor-card-button" {...quickAdd(product)} aria-label={addLabel}>{addWords}</a>

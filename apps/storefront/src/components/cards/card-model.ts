@@ -34,8 +34,8 @@ export const CARD_IMAGE_DIMENSIONS = {
 interface ProductCardFactValues {
   /** The card's lines, "label: value", written from `keySpecRows`. */
   keySpecs: string[];
-  /** At most CARD_KEY_SPECS_MAX key specs: name, display value and unit. */
-  keySpecRows: Array<{ label: string; value: string; unit: string | null; number: number | null }>;
+  /** At most CARD_KEY_SPECS_MAX key specs: the attribute's handle and name, display value and unit. */
+  keySpecRows: Array<{ key: string; label: string; value: string; unit: string | null; number: number | null }>;
   /** The average (0-5) and the count of published reviews. */
   rating: { average: number; count: number } | null;
   packSize: string | null;
@@ -103,7 +103,7 @@ function cardFactValues(product: ProductCardProduct, money: (amount: number) => 
   const keySpecRows = (facts?.keySpecRows ?? []).flatMap((spec) => {
     const label = nonEmpty(spec.label);
     const value = nonEmpty(spec.value);
-    return label && value ? [{ label, value, unit: nonEmpty(spec.unit), number: typeof spec.number === "number" ? spec.number : null }] : [];
+    return label && value ? [{ key: spec.key, label, value, unit: nonEmpty(spec.unit), number: typeof spec.number === "number" ? spec.number : null }] : [];
   }).slice(0, CARD_KEY_SPECS_MAX);
   return {
     // One list: the lines are written from the rows, so they never disagree; a number in the page's digits.

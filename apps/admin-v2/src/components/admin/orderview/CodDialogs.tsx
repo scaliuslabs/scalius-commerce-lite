@@ -12,7 +12,7 @@ import {
 } from "~/components/ui/dialog";
 import { Field } from "~/components/ui/field";
 import { Input } from "~/components/ui/input";
-import { MoneyInput } from "../shared/MoneyInput";
+import { MoneyInput, useUnreadAmount } from "../shared/MoneyInput";
 import { SearchableSelect } from "~/components/ui/searchable-select";
 import { Textarea } from "~/components/ui/textarea";
 import { useMessages } from "~/i18n";
@@ -24,7 +24,7 @@ import type { postApiV1AdminOrdersByIdCod } from "@scalius/api-client/sdk";
 import type { ApiBody } from "~/lib/api";
 import { getDecimalPlaces } from "@scalius/shared/currency";
 import { fromMinor } from "@scalius/shared/money";
-import { typedMinor } from "~/lib/typed-money";
+import { cashForDue, typedMinor } from "~/lib/typed-money";
 
 export type CodAction = "collected" | "failed" | "returned";
 type CodFailureReason = Extract<ApiBody<typeof postApiV1AdminOrdersByIdCod>, { action: "failed" }>["reason"];
@@ -45,7 +45,7 @@ export function CodDialogs({
   delivered = false,
   collectTitle,
   currencyCode,
-  amountDue,
+  amountDue: due,
   sentUnits,
   money,
   canCollect,
@@ -73,6 +73,7 @@ export function CodDialogs({
 }) {
   const t = useMessages(orderPaymentDialogMessages);
   const r = useMessages(resourceMessages);
+  const amountDue = cashForDue(due, currencyCode);
   const mutation = useUpdateOrderCod();
   // Who records the cash usually has it: their name stands there, to change when a rider holds it.
   const me = useRouteContext({ from: "/admin", select: (context) => context.user.name });
@@ -87,8 +88,9 @@ export function CodDialogs({
   const above = amount !== null && Number.isFinite(amount) && amountDue > 0
     ? fromMinor(typedMinor(amount, currencyCode) - typedMinor(amountDue, currencyCode), getDecimalPlaces(currencyCode))
     : 0;
+  const unread = useUnreadAmount(currencyCode, true);
   function amountProblem(value: number | null): string | null {
-    if (value === null || !Number.isFinite(value) || value <= 0) return t("cod.amountRequired");
+    if (value === null || !Number.isFinite(value) || value <= 0) return unread(value) ?? t("cod.amountRequired");
     return value < amountDue ? t("cod.amountTooLow", { amount: money(amountDue) }) : null;
   }
 

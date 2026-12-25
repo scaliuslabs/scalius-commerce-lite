@@ -1,3 +1,4 @@
+import { cashForDueMinor } from "@scalius/shared/currency-policy";
 import { isBuiltInOrderPaymentMethod, orderPaymentMethodLabelEn } from "@scalius/shared/order-payment-methods";
 import { addressCountry } from "@scalius/shared/place-fields";
 import { usesDeliveryHierarchy } from "@scalius/shared/address";
@@ -435,7 +436,7 @@ function addressTail(order: OrderCsvRow): unknown[] {
 
 function cashToCollect(order: OrderCsvRow): number | string {
   if (order.paymentMethod !== "cod") return "";
-  return ["cancelled", "returned", "refunded"].includes(order.status) ? 0 : order.balanceDue;
+  return ["cancelled", "returned", "refunded"].includes(order.status) ? 0 : fromMinor(cashForDueMinor(toMinor(order.balanceDue, order.currencyDecimalPlaces), order.currencyCode), order.currencyDecimalPlaces);
 }
 
 export function createPaymentRecoveryCsvArtifactBuilder(

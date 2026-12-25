@@ -17,4 +17,4 @@ export * from "./customer-erasure";
 export * from "./erased-guard";
 export * from "./channel-contacts";
 export * from "./sign-in-writes";
-export { appMessageDay, countPeopleAtAppMessageLimit } from "./app-message-limit";
+export { appMessageDay, countPeopleAtAppMessageLimit, dealtWithSql } from "./app-message-limit";

@@ -1,6 +1,7 @@
 // The words around buyer and staff messages (order email frame, support
 // request names, one-time codes), in the store's checkout language. The
 // message text itself is the merchant's template (notification-templates.ts).
+import { RETURNED_NOT_CHARGED_TEXT } from "@scalius/shared/order-summary-rows";
 import type { CustomerRequestType } from "../settings/browser";
 import { formatNumber } from "@scalius/shared/locale-format";
 import { CASH_PAYMENT_LABELS_EN, type CashCollectionPoint } from "@scalius/shared/order-payment-methods";
@@ -31,6 +32,7 @@ export interface MessageCopy {
   pickup: string;
   /** One gift card that paid part of the order, from its masked number; also store credit. */
   giftCard: (card: string) => string;
+  returned: string;
   /** What is left to pay after the gift cards. */
   amountDue: string;
   /** One discount line's word; the name follows via the shared discount name rule. */
@@ -169,6 +171,7 @@ const EN: MessageCopy = {
   delivery: "Delivery",
   pickup: "Pickup",
   giftCard: (card) => `Gift card ${card}`,
+  returned: RETURNED_NOT_CHARGED_TEXT.en,
   amountDue: "Amount due",
   discount: "Discount",
   free: "Free",
@@ -320,6 +323,7 @@ const BN: MessageCopy = {
   delivery: "ডেলিভারি",
   pickup: "সংগ্রহ",
   giftCard: (card) => `গিফট কার্ড ${card}`,
+  returned: RETURNED_NOT_CHARGED_TEXT.bn,
   amountDue: "পরিশোধযোগ্য টাকা",
   discount: "ছাড়",
   free: "ফ্রি",

@@ -3,9 +3,9 @@
 // and in its log; a new build is refused with the sentence below. One line
 // per name here is all a removal needs besides the removal itself.
 //
-// Events and provider operations, so far. A scope, a port or a script an app
-// declares can join as a list of its own; an operation of the app API or a ui
-// piece is used, not declared, and takes only the sentence.
+// Events, provider operations and dashboard operations, so far. A scope, a port
+// or a script an app declares can join as a list of its own; a ui piece is used,
+// not declared, and takes only the sentence.
 
 /** Event topics that left, with the one to listen to instead; null when nothing took its place. */
 export const GONE_EVENTS = {
@@ -51,4 +51,34 @@ export function goneProviderOperations(port: string): readonly string[] {
 
 export function goneProviderOperationSentence(port: string, operation: string): string {
   return `The ${port} operation \`${operation}\` is gone: the store never called it, so leave it out.`;
+}
+
+/**
+ * Dashboard operations that left because the app operation does the same (rules/apps/one-operation-per-command.md),
+ * with that one. No app could call them: an assistant's saved plan or a script of the command line reads the sentence.
+ */
+export const GONE_OPERATIONS: Readonly<Record<string, string>> = {
+  "dashboard.taxes.classes_list": "dashboard.resources.tax_classes.list",
+  "dashboard.taxes.classes_create": "dashboard.resources.tax_classes.create",
+  "dashboard.taxes.classes_update": "dashboard.resources.tax_classes.update",
+  "dashboard.taxes.classes_delete": "dashboard.resources.tax_classes.delete",
+  "dashboard.taxes.rates_list": "dashboard.resources.tax_regions.list",
+  "dashboard.taxes.rates_create": "dashboard.resources.tax_rates.create",
+  "dashboard.taxes.rates_update": "dashboard.resources.tax_rates.update",
+  "dashboard.taxes.rates_delete": "dashboard.resources.tax_rates.delete",
+  "dashboard.taxes.regions_list": "dashboard.resources.tax_regions.list",
+  "dashboard.taxes.regions_get": "dashboard.resources.tax_regions.get",
+  "dashboard.taxes.regions_create": "dashboard.resources.tax_regions.create",
+  "dashboard.taxes.regions_update": "dashboard.resources.tax_regions.update",
+  "dashboard.taxes.regions_delete": "dashboard.resources.tax_regions.delete",
+  "dashboard.taxes.settings_get": "dashboard.resources.tax_settings.get",
+  "dashboard.taxes.settings_update": "dashboard.resources.tax_settings.update",
+  "dashboard.taxes.classifications_list": "dashboard.resources.tax_classifications.list",
+  "dashboard.taxes.classifications_update": "dashboard.resources.tax_classifications.set",
+  "dashboard.taxes.jurisdictions_list": "dashboard.delivery_locations.list",
+};
+
+export function goneOperationSentence(operationId: string): string | null {
+  const instead = Object.hasOwn(GONE_OPERATIONS, operationId) ? GONE_OPERATIONS[operationId] : undefined;
+  return instead ? `The operation \`${operationId}\` is gone: use \`${instead}\` instead.` : null;
 }

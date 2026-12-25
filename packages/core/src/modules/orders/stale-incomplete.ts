@@ -15,6 +15,7 @@ import { prepareInventoryForStatusChange } from "../inventory";
 import { isShipmentClaimHeld, isShipmentClaimLeaseLive, noActivePaymentSessionAttemptForOrderIdCondition, noActiveShipmentClaimCondition, noRefundLocksOrderForColumnCondition, validateTransition } from "../order-kernel";
 import {
     deriveOrderPaymentState,
+    NO_PAYMENTS,
     isOnlinePaymentMethod,
     onlinePaymentMethodCondition,
     openProviderSessionCondition,
@@ -230,7 +231,7 @@ async function endUnpaidCheckout(
         ? deriveOrderPaymentState({
             totalAmountMinor: order.totalAmountMinor,
             deferred: false,
-            ledger: { receivedMinor: release.releasedMinor, returnedMinor: release.releasedMinor, notForgivenMinor: 0, withdrawnMinor: 0 },
+            ledger: { ...NO_PAYMENTS, receivedMinor: release.releasedMinor, returnedMinor: release.releasedMinor },
         })
         : null;
     const finalPaymentStatus = released?.paymentStatus ?? paymentStatus;

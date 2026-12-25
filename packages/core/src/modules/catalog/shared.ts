@@ -226,7 +226,11 @@ export function buildStorefrontBuyerStateConditions(
         maxPriceMinor?: SQL<number>;
         marketListPrices?: MarketListPriceFilter;
     },
-    options: { drivenByIdSet?: boolean } = {},
+    options: {
+        drivenByIdSet?: boolean;
+        /** The products the search lists, in place of its condition (`productSearchBestMatches`). */
+        searchedIds?: SQL;
+    } = {},
 ): { conditions: SQL[]; needsProducts: boolean } {
     // Search hits and id lookups are small sets that drive the read through
     // `products` (the FTS rowids, the lookup ids), never the public walk.
@@ -236,7 +240,9 @@ export function buildStorefrontBuyerStateConditions(
     const conditions: SQL[] = [publicBuyerStateCondition({ drivenByIdSet })];
     let needsProducts = false;
     if (params.category) conditions.push(buildCategoryLookupCondition(params.category, buyerState.categoryId));
-    if (params.search) {
+    if (params.search && options.searchedIds) {
+        conditions.push(sql`${buyerState.productId} IN (${options.searchedIds})`);
+    } else if (params.search) {
         needsProducts = true;
         conditions.push(
             or(searchMatch(db, "products", params.search), productCategoryNameMatch(db, params.search, params.searchLocale))

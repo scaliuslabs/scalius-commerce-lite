@@ -23,7 +23,7 @@ import { deliveryHierarchyLevel } from "@scalius/shared/places";
 import { isQualifiedProviderId } from "@scalius/shared/plugins/providers/kinds";
 import { isTaxRateBps, taxRateColumns, taxRateOfColumns } from "@scalius/shared/tax-rate";
 import { and, asc, eq, inArray, isNull, ne, or, sql, type SQL } from "drizzle-orm";
-import { containsText } from "../../utils/text-match";
+import { inJsonArray } from "../../utils/in-json-array";
 import type { BatchItem } from "drizzle-orm/batch";
 import { nanoid } from "nanoid";
 import { isCountryTaxRegion, normalizeTaxPostalPrefix } from "./region-match";
@@ -49,14 +49,15 @@ const TAX_CONFIGURATION_READINESS_CONFLICT = "tax_configuration_readiness_confli
 const TAX_CONFIGURATION_READINESS_MESSAGE =
     "Tax is enabled. Keep an active rate on each taxable default or shipping class in each country using built-in tax, or mark the class exempt, before saving this change.";
 
+/** Fields left out keep what is saved. */
 export interface UpdateTaxSettingsInput {
     expectedVersion: number;
-    enabled: boolean;
-    taxShipping: boolean;
-    defaultTaxClassId: string | null;
-    shippingTaxClassId: string | null;
-    displayLabel: string;
-    /** `system` or an app's `<plugin id>:<provider id>`; absent keeps the saved one. */
+    enabled?: boolean;
+    taxShipping?: boolean;
+    defaultTaxClassId?: string | null;
+    shippingTaxClassId?: string | null;
+    displayLabel?: string;
+    /** `system` or an app's `<plugin id>:<provider id>`. */
     providerId?: string;
 }
 
@@ -66,7 +67,7 @@ export interface CreateTaxClassInput {
     isExempt?: boolean;
 }
 
-export interface UpdateTaxClassInput extends CreateTaxClassInput {
+export interface UpdateTaxClassInput extends Partial<CreateTaxClassInput> {
     expectedVersion: number;
 }
 
@@ -243,16 +244,19 @@ function isTaxConfigurationReadinessConflict(error: unknown): boolean {
     return isBatchGuardError(error, TAX_CONFIGURATION_READINESS_CONFLICT);
 }
 
+/** Commits `mutation` only if tax stays ready with it; `reads` answer in the same round trip, as the mutation left them. */
 async function executeTaxConfigurationGuardedMutation<TMutation extends BatchItem<"sqlite">>(
     db: Database,
     mutation: TMutation,
-): Promise<TMutation["_"]["result"]> {
+    reads: readonly BatchItem<"sqlite">[] = [],
+): Promise<[TMutation["_"]["result"], ...unknown[]]> {
     try {
-        const [result] = await safeBatch(db, [
+        const [result, , ...answers] = await safeBatch(db, [
             mutation,
             buildTaxConfigurationReadinessGuard(db),
-        ] as const);
-        return result;
+            ...reads,
+        ] as unknown as readonly [BatchItem<"sqlite">, ...BatchItem<"sqlite">[]]) as unknown as unknown[];
+        return [result as TMutation["_"]["result"], ...answers];
     } catch (error) {
         if (isTaxConfigurationReadinessConflict(error)) {
             throw new ConflictError(TAX_CONFIGURATION_READINESS_MESSAGE);
@@ -261,51 +265,46 @@ async function executeTaxConfigurationGuardedMutation<TMutation extends BatchIte
     }
 }
 
+/** Everything the taxes screen shows, in one round trip. */
 export async function getTaxConfiguration(db: Database) {
-    const [settings, classes, regions, rates, jurisdictions] = await db.batch([
-        db.select().from(taxSettings).where(eq(taxSettings.id, "default")),
+    const [classes, ...detail] = await db.batch([
         db.select().from(taxClasses).where(isNull(taxClasses.deletedAt)).orderBy(asc(taxClasses.name)),
-        selectTaxRegions(db),
-        db.select().from(taxRates).orderBy(
-            asc(taxRates.taxClassId),
-            asc(taxRates.priority),
-            asc(taxRates.id),
-        ),
-        // Tax regions name Bangladesh places (City, Thana, Area).
-        db.select({
-            id: places.id,
-            name: places.name,
-            type: placeAddressFieldSql,
-            parentId: places.parentId,
-        }).from(places).where(and(
-            eq(places.countryCode, DELIVERY_HIERARCHY_COUNTRY),
-            eq(places.isActive, true),
-            isNull(places.deletedAt),
-        )).orderBy(asc(placeAddressFieldSql), asc(places.sortOrder), asc(places.name)),
+        ...taxRegionStatements(db),
     ]);
-    return {
-        settings: settings[0] ?? DEFAULT_SETTINGS,
-        classes,
-        regions: sortTaxRegions(regions.map(toTaxRegionRecord)),
-        rates: rates.map(toTaxRateRecord),
-        jurisdictions,
-    };
+    return { settings: taxSettingsOf(detail[1]), classes, regions: toTaxRegionDetails(detail) };
 }
 
+const selectTaxSettings = (db: Database) => db.select().from(taxSettings).where(eq(taxSettings.id, "default"));
+
 export async function getTaxSettingsDocument(db: Database) {
-    const row = await db.select().from(taxSettings)
-        .where(eq(taxSettings.id, "default"))
-        .get();
-    return row ?? DEFAULT_SETTINGS;
+    return taxSettingsOf(await selectTaxSettings(db));
 }
+
+const taxSettingsOf = ([row]: ReadonlyArray<typeof taxSettings.$inferSelect>) => row ?? DEFAULT_SETTINGS;
 
 export type TaxClassRecord = typeof taxClasses.$inferSelect;
 /** A rate as every reader takes it: one number, whatever its columns. */
 export type TaxRateRecord = Omit<typeof taxRates.$inferSelect, "rateBpsHundredths">;
 
-export function toTaxRateRecord({ rateBpsHundredths, ...row }: typeof taxRates.$inferSelect): TaxRateRecord {
+function toTaxRateRecord({ rateBpsHundredths, ...row }: typeof taxRates.$inferSelect): TaxRateRecord {
     return { ...row, rateBps: taxRateOfColumns({ rateBps: row.rateBps, rateBpsHundredths }) };
 }
+
+/** A rate with the class it applies to, as every answer shows it. */
+export type TaxRateWithClass = TaxRateRecord & { taxClass: ActiveTaxClass };
+
+/** Rates with their classes, in the order they apply. A batch reads its rows by column name, so the class's have their own. */
+function selectTaxRates(db: Database, where?: SQL) {
+    return db.select({ rate: taxRates, taxClass: {
+        id: sql<string>`${taxClasses.id}`.as("class_id"),
+        name: sql<string>`${taxClasses.name}`.as("class_name"),
+        isExempt: sql<boolean>`${taxClasses.isExempt}`.mapWith(taxClasses.isExempt).as("class_is_exempt"),
+    } })
+        .from(taxRates).innerJoin(taxClasses, eq(taxClasses.id, taxRates.taxClassId))
+        .where(where).orderBy(asc(taxRates.priority), asc(taxRates.id));
+}
+
+const withClass = ({ rate, taxClass }: Awaited<ReturnType<typeof selectTaxRates>>[number]): TaxRateWithClass => ({ ...toTaxRateRecord(rate), taxClass });
 
 function rateColumnsOf(rateBps: number) {
     if (!isTaxRateBps(rateBps)) throw new ValidationError("A tax rate is 0% to 100%, with up to 4 decimals.");
@@ -329,112 +328,42 @@ export async function getTaxClass(db: Database, id: string): Promise<TaxClassRec
 }
 
 /** One tax rate; 404 when it is unknown. */
-export async function getTaxRate(db: Database, id: string): Promise<TaxRateRecord> {
-    const row = await db.select().from(taxRates).where(eq(taxRates.id, id)).get();
+export async function getTaxRate(db: Database, id: string): Promise<TaxRateWithClass> {
+    const [row] = await selectTaxRates(db, eq(taxRates.id, id));
     if (!row) throw new NotFoundError("Tax rate not found.");
-    return toTaxRateRecord(row);
-}
-
-export async function listTaxClasses(db: Database, input: {
-    page: number;
-    limit: number;
-    search?: string;
-}) {
-    const search = input.search?.trim();
-    const where = and(
-        isNull(taxClasses.deletedAt),
-        search ? or(
-            containsText(taxClasses.name, search),
-            containsText(taxClasses.description, search),
-        ) : undefined,
-    );
-    const [items, totalRow] = await Promise.all([
-        db.select().from(taxClasses).where(where)
-            .orderBy(asc(taxClasses.name), asc(taxClasses.id))
-            .limit(input.limit)
-            .offset((input.page - 1) * input.limit),
-        db.select({ count: sql<number>`count(*)` }).from(taxClasses).where(where).get(),
-    ]);
-    return { items, total: totalRow?.count ?? 0 };
-}
-
-export async function listTaxRates(db: Database, input: {
-    page: number;
-    limit: number;
-    search?: string;
-    taxClassId?: string;
-    taxRegionId?: string;
-}) {
-    const search = input.search?.trim();
-    const where = and(
-        input.taxClassId ? eq(taxRates.taxClassId, input.taxClassId) : undefined,
-        input.taxRegionId ? eq(taxRates.taxRegionId, input.taxRegionId) : undefined,
-        search ? containsText(taxRates.name, search) : undefined,
-    );
-    const [items, totalRow] = await Promise.all([
-        db.select().from(taxRates).where(where).orderBy(
-            asc(taxRates.taxClassId),
-            asc(taxRates.priority),
-            asc(taxRates.id),
-        ).limit(input.limit).offset((input.page - 1) * input.limit),
-        db.select({ count: sql<number>`count(*)` }).from(taxRates).where(where).get(),
-    ]);
-    return { items: items.map(toTaxRateRecord), total: totalRow?.count ?? 0 };
-}
-
-export async function listTaxJurisdictions(db: Database, input: {
-    page: number;
-    limit: number;
-    search?: string;
-    type?: "city" | "zone" | "area";
-    parentId?: string;
-}) {
-    const search = input.search?.trim();
-    const where = and(
-        eq(places.countryCode, DELIVERY_HIERARCHY_COUNTRY),
-        eq(places.isActive, true),
-        isNull(places.deletedAt),
-        input.type ? eq(places.level, deliveryHierarchyLevel(input.type)) : undefined,
-        input.parentId ? eq(places.parentId, input.parentId) : undefined,
-        search ? containsText(places.name, search) : undefined,
-    );
-    const projection = {
-        id: places.id,
-        name: places.name,
-        type: placeAddressFieldSql,
-        parentId: places.parentId,
-    };
-    const [items, totalRow] = await Promise.all([
-        db.select(projection).from(places).where(where).orderBy(
-            asc(placeAddressFieldSql),
-            asc(places.sortOrder),
-            asc(places.name),
-            asc(places.id),
-        ).limit(input.limit).offset((input.page - 1) * input.limit),
-        db.select({ count: sql<number>`count(*)` }).from(places).where(where).get(),
-    ]);
-    return { items, total: totalRow?.count ?? 0 };
+    return withClass(row);
 }
 
 export async function updateTaxSettings(db: Database, input: UpdateTaxSettingsInput) {
-    const displayLabel = normalizeName(input.displayLabel, "Tax label", 80);
+    const { enabled, taxShipping, defaultTaxClassId, shippingTaxClassId, displayLabel: label } = input;
+    // A caller that sends every field needs no read of what is saved.
+    const saved = [enabled, taxShipping, defaultTaxClassId, shippingTaxClassId, label].includes(undefined)
+        ? await getTaxSettingsDocument(db)
+        : DEFAULT_SETTINGS;
+    const next = {
+        enabled: enabled ?? saved.enabled,
+        taxShipping: taxShipping ?? saved.taxShipping,
+        defaultTaxClassId: defaultTaxClassId === undefined ? saved.defaultTaxClassId : defaultTaxClassId,
+        shippingTaxClassId: shippingTaxClassId === undefined ? saved.shippingTaxClassId : shippingTaxClassId,
+        displayLabel: normalizeName(label ?? saved.displayLabel, "Tax label", 80),
+    };
     // Absent: the saved provider stays (the readiness guard reads it).
     const providerId = input.providerId === undefined ? undefined : normalizeTaxProviderId(input.providerId);
     const [defaultTaxClass, shippingTaxClass] = await Promise.all([
-        assertActiveTaxClass(db, input.defaultTaxClassId, "Default tax class"),
-        assertActiveTaxClass(db, input.shippingTaxClassId, "Shipping tax class"),
+        assertActiveTaxClass(db, next.defaultTaxClassId, "Default tax class"),
+        assertActiveTaxClass(db, next.shippingTaxClassId, "Shipping tax class"),
     ]);
-    if (input.enabled && !input.defaultTaxClassId) {
+    if (next.enabled && !next.defaultTaxClassId) {
         throw new ValidationError("Choose a default tax class before enabling tax.");
     }
-    if (input.taxShipping && !input.shippingTaxClassId && !input.defaultTaxClassId) {
+    if (next.taxShipping && !next.shippingTaxClassId && !next.defaultTaxClassId) {
         throw new ValidationError("Choose a shipping or default tax class before taxing shipping.");
     }
     // An app provider calculates without local rates; the system provider needs them.
     // (An omitted provider keeps the saved one: the readiness guard below checks it.)
-    if (input.enabled && defaultTaxClass && providerId === SYSTEM_TAX_PROVIDER_ID) {
+    if (next.enabled && defaultTaxClass && providerId === SYSTEM_TAX_PROVIDER_ID) {
         await assertClassCanCalculateTax(db, defaultTaxClass, "product");
-        const effectiveShippingClass = input.taxShipping
+        const effectiveShippingClass = next.taxShipping
             ? shippingTaxClass ?? defaultTaxClass
             : null;
         if (effectiveShippingClass && effectiveShippingClass.id !== defaultTaxClass.id) {
@@ -445,29 +374,21 @@ export async function updateTaxSettings(db: Database, input: UpdateTaxSettingsIn
     if (input.expectedVersion === 0) {
         const insert = db.insert(taxSettings).values({
             id: "default",
-            enabled: input.enabled,
-            taxShipping: input.taxShipping,
-            defaultTaxClassId: input.defaultTaxClassId,
-            shippingTaxClassId: input.shippingTaxClassId,
-            displayLabel,
+            ...next,
             providerId: providerId ?? SYSTEM_TAX_PROVIDER_ID,
             version: 1,
             createdAt: sql`unixepoch()`,
             updatedAt: sql`unixepoch()`,
         }).onConflictDoNothing().returning();
-        const inserted = input.enabled
-            ? await executeTaxConfigurationGuardedMutation(db, insert)
+        const inserted = next.enabled
+            ? (await executeTaxConfigurationGuardedMutation(db, insert))[0]
             : await insert;
         if (inserted[0]) return inserted[0];
         throw revisionConflict("settings");
     }
 
     const update = db.update(taxSettings).set({
-        enabled: input.enabled,
-        taxShipping: input.taxShipping,
-        defaultTaxClassId: input.defaultTaxClassId,
-        shippingTaxClassId: input.shippingTaxClassId,
-        displayLabel,
+        ...next,
         ...(providerId === undefined ? {} : { providerId }),
         version: sql`${taxSettings.version} + 1`,
         updatedAt: sql`unixepoch()`,
@@ -475,8 +396,8 @@ export async function updateTaxSettings(db: Database, input: UpdateTaxSettingsIn
         eq(taxSettings.id, "default"),
         eq(taxSettings.version, input.expectedVersion),
     )).returning();
-    const updated = input.enabled
-        ? await executeTaxConfigurationGuardedMutation(db, update)
+    const updated = next.enabled
+        ? (await executeTaxConfigurationGuardedMutation(db, update))[0]
         : await update;
     if (!updated[0]) throw revisionConflict("settings");
     return updated[0];
@@ -521,7 +442,7 @@ export async function updateTaxClass(db: Database, id: string, input: UpdateTaxC
     if (current.version !== input.expectedVersion) {
         throw revisionConflict("class");
     }
-    const name = normalizeName(input.name, "Tax class name");
+    const name = normalizeName(input.name ?? current.name, "Tax class name");
     const conflict = await db.select({ id: taxClasses.id }).from(taxClasses)
         .where(and(
             sql`lower(${taxClasses.name}) = lower(${name})`,
@@ -546,7 +467,7 @@ export async function updateTaxClass(db: Database, id: string, input: UpdateTaxC
             eq(taxClasses.version, input.expectedVersion),
         )).returning();
         rows = makesExemptClassTaxable
-            ? await executeTaxConfigurationGuardedMutation(db, update)
+            ? (await executeTaxConfigurationGuardedMutation(db, update))[0]
             : await update;
     } catch (error) {
         if (isTaxClassNameConstraint(error)) {
@@ -558,7 +479,7 @@ export async function updateTaxClass(db: Database, id: string, input: UpdateTaxC
     throw revisionConflict("class");
 }
 
-export async function deleteTaxClass(db: Database, id: string, expectedVersion: number) {
+export async function deleteTaxClass(db: Database, id: string, expectedVersion: number): Promise<void> {
     const rows = await db.update(taxClasses).set({
         deletedAt: sql`unixepoch()`,
         version: sql`${taxClasses.version} + 1`,
@@ -571,11 +492,11 @@ export async function deleteTaxClass(db: Database, id: string, expectedVersion: 
         sql`NOT EXISTS (SELECT 1 FROM ${products} WHERE ${products.taxClassId} = ${id})`,
         sql`NOT EXISTS (SELECT 1 FROM ${productVariants} WHERE ${productVariants.taxClassId} = ${id})`,
         sql`NOT EXISTS (SELECT 1 FROM ${taxSettings} WHERE ${taxSettings.defaultTaxClassId} = ${id} OR ${taxSettings.shippingTaxClassId} = ${id})`,
-    )).returning();
-    if (rows[0]) return rows[0];
+    )).returning({ id: taxClasses.id });
+    if (rows[0]) return;
     const existing = await db.select().from(taxClasses).where(eq(taxClasses.id, id)).get();
     if (!existing) throw new NotFoundError("Tax class not found.");
-    if (existing.deletedAt) return existing;
+    if (existing.deletedAt) return;
     if (existing.version !== expectedVersion) throw revisionConflict("class");
     throw new ConflictError("Remove this class from settings, products, SKUs, and active rates before deleting it.");
 }
@@ -586,14 +507,16 @@ async function requireTaxRegion(db: Database, id: string) {
     return region;
 }
 
-export async function createTaxRate(db: Database, input: CreateTaxRateInput) {
+export async function createTaxRate(db: Database, input: CreateTaxRateInput): Promise<TaxRateWithClass> {
     if ((input.taxClassId === undefined) === (input.newTaxClassName === undefined)) {
         throw new ValidationError("Choose a tax class, or name a new one.");
     }
     const newClassName = input.newTaxClassName === undefined ? null : normalizeName(input.newTaxClassName, "Tax class name");
     const taxClassId = input.taxClassId ?? `taxc_${nanoid()}`;
-    if (newClassName === null) await assertActiveTaxClass(db, taxClassId, "Tax class");
-    else await assertTaxClassNameFree(db, newClassName);
+    if (newClassName !== null) await assertTaxClassNameFree(db, newClassName);
+    const taxClass = newClassName === null
+        ? (await assertActiveTaxClass(db, taxClassId, "Tax class"))!
+        : { id: taxClassId, name: newClassName, isExempt: false };
     await requireTaxRegion(db, input.taxRegionId);
     const insertRate = db.insert(taxRates).values({
         id: `taxr_${nanoid()}`,
@@ -608,7 +531,7 @@ export async function createTaxRate(db: Database, input: CreateTaxRateInput) {
         createdAt: sql`unixepoch()`,
         updatedAt: sql`unixepoch()`,
     }).returning();
-    if (newClassName === null) return toTaxRateRecord((await insertRate)[0]!);
+    if (newClassName === null) return { ...toTaxRateRecord((await insertRate)[0]!), taxClass };
     try {
         // The class, its rate and the store's default stand or fall together.
         const results = await safeBatch(db, [
@@ -620,19 +543,19 @@ export async function createTaxRate(db: Database, input: CreateTaxRateInput) {
                 setWhere: isNull(taxSettings.defaultTaxClassId),
             }),
         ]) as unknown as [unknown, Awaited<typeof insertRate>, unknown];
-        return toTaxRateRecord(results[1][0]!);
+        return { ...toTaxRateRecord(results[1][0]!), taxClass };
     } catch (error) {
         if (isTaxClassNameConstraint(error)) throw new ConflictError(TAX_CLASS_NAME_TAKEN);
         throw error;
     }
 }
 
-export async function updateTaxRate(db: Database, id: string, input: UpdateTaxRateInput) {
+export async function updateTaxRate(db: Database, id: string, input: UpdateTaxRateInput): Promise<TaxRateWithClass> {
     const current = await db.select().from(taxRates).where(eq(taxRates.id, id)).get();
     if (!current) throw new NotFoundError("Tax rate not found.");
     if (current.version !== input.expectedVersion) throw revisionConflict("rate");
     const taxClassId = input.taxClassId ?? current.taxClassId;
-    await assertActiveTaxClass(db, taxClassId, "Tax class");
+    const taxClass = (await assertActiveTaxClass(db, taxClassId, "Tax class"))!;
     const taxRegionId = input.taxRegionId ?? current.taxRegionId;
     if (taxRegionId !== current.taxRegionId) await requireTaxRegion(db, taxRegionId);
     const nextIsActive = input.isActive ?? current.isActive;
@@ -652,14 +575,14 @@ export async function updateTaxRate(db: Database, id: string, input: UpdateTaxRa
         updatedAt: sql`unixepoch()`,
     }).where(and(eq(taxRates.id, id), eq(taxRates.version, input.expectedVersion))).returning();
     const rows = removesActiveCoverage
-        ? await executeTaxConfigurationGuardedMutation(db, update)
+        ? (await executeTaxConfigurationGuardedMutation(db, update))[0]
         : await update;
     if (!rows[0]) throw revisionConflict("rate");
-    return toTaxRateRecord(rows[0]);
+    return { ...toTaxRateRecord(rows[0]), taxClass };
 }
 
 /** Removes a rate (orders keep their own copy of it). */
-export async function deleteTaxRate(db: Database, id: string, expectedVersion: number) {
+export async function deleteTaxRate(db: Database, id: string, expectedVersion: number): Promise<void> {
     const current = await db.select().from(taxRates).where(eq(taxRates.id, id)).get();
     if (!current) throw new NotFoundError("Tax rate not found.");
     if (current.version !== expectedVersion) {
@@ -667,18 +590,17 @@ export async function deleteTaxRate(db: Database, id: string, expectedVersion: n
     }
     const remove = db.delete(taxRates)
         .where(and(eq(taxRates.id, id), eq(taxRates.version, expectedVersion)))
-        .returning();
+        .returning({ id: taxRates.id });
     const rows = current.isActive
-        ? await executeTaxConfigurationGuardedMutation(db, remove)
+        ? (await executeTaxConfigurationGuardedMutation(db, remove))[0]
         : await remove;
-    if (rows[0]) return toTaxRateRecord(rows[0]);
-    throw revisionConflict("rate");
+    if (!rows[0]) throw revisionConflict("rate");
 }
 
 // ── Regions ─────────────────────────────────────────────────────────────
 
-/** Every region with its rate count and, for a Bangladesh place, the place's name. */
-function selectTaxRegions(db: Database) {
+/** Regions and, for a Bangladesh place, the place's name. */
+function selectTaxRegions(db: Database, where?: SQL) {
     return db.select({
         id: taxRegions.id,
         countryCode: taxRegions.countryCode,
@@ -689,12 +611,12 @@ function selectTaxRegions(db: Database) {
         placeName: places.name,
         providerId: taxRegions.providerId,
         version: taxRegions.version,
-        rateCount: sql<number>`(SELECT count(*) FROM ${taxRates} WHERE ${taxRates.taxRegionId} = ${taxRegions.id})`,
         createdAt: taxRegions.createdAt,
         updatedAt: taxRegions.updatedAt,
     })
         .from(taxRegions)
         .leftJoin(places, eq(places.id, taxRegions.placeId))
+        .where(where)
         .orderBy(asc(taxRegions.countryCode), asc(taxRegions.id));
 }
 
@@ -714,7 +636,7 @@ function sortTaxRegions(regions: TaxRegionRecord[]): TaxRegionRecord[] {
 
 type TaxRegionRow = Awaited<ReturnType<typeof selectTaxRegions>>[number];
 
-/** A region as the dashboard and agents read it. */
+/** A region's own row. */
 export interface TaxRegionRecord {
     id: string;
     countryCode: string;
@@ -727,7 +649,6 @@ export interface TaxRegionRecord {
     placeName: string | null;
     /** A country's provider; null: the store-wide one. */
     providerId: string | null;
-    rateCount: number;
     version: number;
     createdAt: unknown;
     updatedAt: unknown;
@@ -745,7 +666,6 @@ function toTaxRegionRecord(row: TaxRegionRow): TaxRegionRecord {
         placeId: row.placeId ?? null,
         placeName: row.placeName ?? null,
         providerId: row.providerId ?? null,
-        rateCount: Number(row.rateCount ?? 0),
         version: row.version,
         createdAt: row.createdAt,
         updatedAt: row.updatedAt,
@@ -759,24 +679,36 @@ export async function listTaxRegions(db: Database, input: { countryCode?: string
     return sortTaxRegions(rows.map(toTaxRegionRecord)).filter((region) => !country || region.countryCode === country);
 }
 
-/** A region with its rates and, for a country, its sub-regions and theirs. */
-export async function getTaxRegion(db: Database, id: string) {
-    const [regionRows, rates] = await db.batch([
-        selectTaxRegions(db),
-        db.select().from(taxRates).orderBy(asc(taxRates.priority), asc(taxRates.id)),
-    ]);
-    const regions = sortTaxRegions(regionRows.map(toTaxRegionRecord));
-    const region = regions.find((candidate) => candidate.id === id);
-    if (!region) throw new NotFoundError("Tax region not found.");
-    const subRegions = region.kind === "country"
-        ? regions.filter((candidate) => candidate.countryCode === region.countryCode && candidate.kind !== "country")
-        : [];
-    const ids = new Set([region.id, ...subRegions.map((candidate) => candidate.id)]);
-    return { region, subRegions, rates: rates.filter((rate) => ids.has(rate.taxRegionId)).map(toTaxRateRecord) };
+/** A region as every answer shows it: with its rates and the store's tax switches. */
+export type TaxRegionDetail = TaxRegionRecord & { taxEnabled: boolean; taxShipping: boolean; rates: TaxRateWithClass[] };
+
+/** What `toTaxRegionDetails` reads, for a batch: the regions named (default: every one), the settings and their rates. */
+function taxRegionStatements(db: Database, ids?: readonly string[]) {
+    return [
+        selectTaxRegions(db, ids && inJsonArray(taxRegions.id, ids)),
+        selectTaxSettings(db),
+        selectTaxRates(db, ids && inJsonArray(taxRates.taxRegionId, ids)),
+    ] satisfies BatchItem<"sqlite">[] as [ReturnType<typeof selectTaxRegions>, ReturnType<typeof selectTaxSettings>, ReturnType<typeof selectTaxRates>];
 }
 
-async function readTaxRegion(db: Database, id: string): Promise<TaxRegionRecord> {
-    const region = (await listTaxRegions(db)).find((candidate) => candidate.id === id);
+type TaxRegionResults = [TaxRegionRow[], Awaited<ReturnType<typeof selectTaxSettings>>, Awaited<ReturnType<typeof selectTaxRates>>];
+
+function toTaxRegionDetails([regions, settingsRows, rateRows]: TaxRegionResults): TaxRegionDetail[] {
+    const settings = taxSettingsOf(settingsRows);
+    const rates = rateRows.map(withClass);
+    return sortTaxRegions(regions.map(toTaxRegionRecord)).map((region) => ({
+        ...region, taxEnabled: settings.enabled, taxShipping: settings.taxShipping, rates: rates.filter((rate) => rate.taxRegionId === region.id),
+    }));
+}
+
+/** The regions named, with their rates (unknown ones left out). */
+export async function getTaxRegionsByIds(db: Database, ids: readonly string[]): Promise<TaxRegionDetail[]> {
+    return ids.length === 0 ? [] : toTaxRegionDetails(await db.batch(taxRegionStatements(db, ids)));
+}
+
+/** One region; 404 when it is unknown. */
+export async function getTaxRegion(db: Database, id: string): Promise<TaxRegionDetail> {
+    const [region] = await getTaxRegionsByIds(db, [id]);
     if (!region) throw new NotFoundError("Tax region not found.");
     return region;
 }
@@ -786,7 +718,7 @@ async function readTaxRegion(db: Database, id: string): Promise<TaxRegionRecord>
  * it. Bangladesh's sub-regions are its delivery locations; another
  * country's are an admin area of its address rules or a postal prefix.
  */
-export async function createTaxRegion(db: Database, input: CreateTaxRegionInput): Promise<TaxRegionRecord> {
+export async function createTaxRegion(db: Database, input: CreateTaxRegionInput): Promise<TaxRegionDetail> {
     const countryCode = normalizeMarketCountry(input.countryCode);
     const rules = countryCode ? addressRulesFor(countryCode) : null;
     if (!countryCode || !rules) throw new ValidationError("Choose a country from the list.");
@@ -850,10 +782,13 @@ export async function createTaxRegion(db: Database, input: CreateTaxRegionInput)
             createdAt: sql`unixepoch()`,
             updatedAt: sql`unixepoch()`,
         });
+        const reads = taxRegionStatements(db, [id]);
         // A new country can introduce a system-provider obligation even when
         // the store-wide provider is an app. Check that post-state atomically.
-        if (isCountry) await executeTaxConfigurationGuardedMutation(db, insert);
-        else await insert;
+        const [, ...detail] = isCountry
+            ? await executeTaxConfigurationGuardedMutation(db, insert, reads)
+            : await safeBatch(db, [insert, ...reads]);
+        return toTaxRegionDetails(detail as unknown as TaxRegionResults)[0]!;
     } catch (error) {
         if (isDatabaseError(error, "unique")) {
             throw new ConflictError("Tax is already set up for this region.");
@@ -861,11 +796,10 @@ export async function createTaxRegion(db: Database, input: CreateTaxRegionInput)
         if (isBatchGuardError(error, "TAX_REGION_COUNTRY_REQUIRED")) throw new ValidationError("Add the country before its regions.");
         throw error;
     }
-    return readTaxRegion(db, id);
 }
 
 /** A country's tax provider (null: the store-wide one). */
-export async function updateTaxRegion(db: Database, id: string, input: UpdateTaxRegionInput): Promise<TaxRegionRecord> {
+export async function updateTaxRegion(db: Database, id: string, input: UpdateTaxRegionInput): Promise<TaxRegionDetail> {
     const current = await db.select().from(taxRegions).where(eq(taxRegions.id, id)).get();
     if (!current) throw new NotFoundError("Tax region not found.");
     const providerId = input.providerId === null ? null : normalizeTaxProviderId(input.providerId);
@@ -877,9 +811,9 @@ export async function updateTaxRegion(db: Database, id: string, input: UpdateTax
         version: sql`${taxRegions.version} + 1`,
         updatedAt: sql`unixepoch()`,
     }).where(and(eq(taxRegions.id, id), eq(taxRegions.version, input.expectedVersion))).returning({ id: taxRegions.id });
-    const rows = await executeTaxConfigurationGuardedMutation(db, update);
+    const [rows, ...detail] = await executeTaxConfigurationGuardedMutation(db, update, taxRegionStatements(db, [id]));
     if (!rows[0]) throw revisionConflict("region");
-    return readTaxRegion(db, id);
+    return toTaxRegionDetails(detail as unknown as TaxRegionResults)[0]!;
 }
 
 /**
@@ -887,7 +821,7 @@ export async function updateTaxRegion(db: Database, id: string, input: UpdateTax
  * takes its regions along. Refused while tax is on and a taxed default or
  * shipping class would be left without an active rate.
  */
-export async function deleteTaxRegion(db: Database, id: string, expectedVersion: number) {
+export async function deleteTaxRegion(db: Database, id: string, expectedVersion: number): Promise<void> {
     const current = await db.select().from(taxRegions).where(eq(taxRegions.id, id)).get();
     if (!current) throw new NotFoundError("Tax region not found.");
     if (current.version !== expectedVersion) throw revisionConflict("region");
@@ -922,5 +856,4 @@ export async function deleteTaxRegion(db: Database, id: string, expectedVersion:
     }
     const removed = results[isCountry ? 2 : 1] as Array<{ id: string }> | undefined;
     if (!removed?.[0]) throw revisionConflict("region");
-    return { id, countryCode: current.countryCode };
 }

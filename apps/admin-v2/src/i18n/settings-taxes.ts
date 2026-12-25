@@ -158,7 +158,6 @@ export const taxesMessages = defineMessages({
     overrideFor: "Tax group for {name}",
     previous: "Previous page",
     next: "Next page",
-    pageOf: "Page {page} of {total}",
   },
   bn: {
     conflict: "অন্য কেউ এটি বদলেছেন। সর্বশেষটি লোড করা হয়েছে, আবার সেভ করুন।",
@@ -310,6 +309,5 @@ export const taxesMessages = defineMessages({
     overrideFor: "{name} এর ট্যাক্স গ্রুপ",
     previous: "আগের পেজ",
     next: "পরের পেজ",
-    pageOf: "পেজ {page} / {total}",
   },
 });

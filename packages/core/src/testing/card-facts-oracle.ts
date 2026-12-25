@@ -13,6 +13,9 @@ import type { PageCardFacts, ProductCardFacts, ProductCardOptionFact, ProductCar
 const CARD_SWATCHES_MAX = 5;
 const CARD_SOLD_MIN = 10;
 const CARD_PACK_SIZE_SLUGS = ["pack-size", "net-weight", "net-volume", "net-quantity", "pack"] as const;
+/** The facts as the frozen statement knew them: a key spec had no `key`. */
+export const withoutSpecKeys = (facts: ProductCardFacts) => ({ ...facts, keySpecRows: facts.keySpecRows.map(({ key: _key, ...row }) => row) });
+
 const EMPTY_PRODUCT_CARD_FACTS: ProductCardFacts = Object.freeze({
     brand: null, keySpecRows: [], options: [], soldLast30Days: null, packSize: null, delivery: null,
 }) as ProductCardFacts;
@@ -196,7 +199,7 @@ export function oracleResolveProductCardFacts(
     decimalPlaces: number,
     { deliveryFeeMinor, presentShopAmount = (shopMinor) => shopMinor }: PageCardFacts,
     freeDelivery: ReadonlySet<string> = new Set(),
-): (productId: string) => ProductCardFacts {
+): (productId: string) => ReturnType<typeof withoutSpecKeys> {
     const byProduct = new Map<string, {
         brand: ProductCardFacts["brand"];
         specs: Array<{ rank: number; label: string; value: string; unit: string | null; number: number | null }>;
@@ -248,7 +251,7 @@ export function oracleResolveProductCardFacts(
             ? null
             : { free: false, feeFrom: fromMinor(presentShopAmount(deliveryFeeMinor), decimalPlaces) };
     };
-    return (productId: string): ProductCardFacts => {
+    return (productId: string) => {
         const facts = byProduct.get(productId);
         if (!facts) return { ...EMPTY_PRODUCT_CARD_FACTS, keySpecRows: [], options: [], delivery: delivery(productId) };
         const keySpecRows = [...facts.specs]

@@ -16,7 +16,7 @@ import {
     orderEvents,
 } from "@scalius/database/schema";
 import { listOrderDiscountLines } from "../../promotions";
-import { beyondTotalMinorSql, type OrderAppFactRow, refundedUnitsSql, resolveOrderAppFacts, returnOwedUnitsSql, selectOrderAppFactRows, STOCK_HELD_REASONS, type StockHeldReason, unitsLeftSql } from "../../order-kernel";
+import { beyondTotalMinorSql, type OrderAppFactRow, refundedUnitsSql, resolveOrderAppFacts, returnedNotChargedMinorSql, returnOwedUnitsSql, selectOrderAppFactRows, STOCK_HELD_REASONS, type StockHeldReason, unitsLeftSql } from "../../order-kernel";
 import { qualifiedColumn } from "../../../utils/qualified-column";
 import { listOrderHolds } from "../holds";
 import { sql, desc, eq, type SQL } from "drizzle-orm";
@@ -335,6 +335,10 @@ async function getOrderDetailsOnce(
     const beyondTotal = order.paidAmountMinor + (Number(order.refundedMinor) || 0) > order.totalAmountMinor
         ? await db.select({ minor: beyondTotalMinorSql() }).from(orders).where(eq(orders.id, id)).get()
         : null;
+    // Its own read as well, and only when part of the total is neither paid nor due.
+    const notCharged = order.totalAmountMinor > order.paidAmountMinor + order.balanceDueMinor
+        ? await db.select({ minor: returnedNotChargedMinorSql() }).from(orders).where(eq(orders.id, id)).get()
+        : null;
     const {
         paymentRecoveryApplicable: _paymentRecoveryApplicable,
         codStatus: _codStatus,
@@ -374,6 +378,7 @@ async function getOrderDetailsOnce(
             : null,
         ...presentOrderListFacts(order),
         overpaid: fromMinor(beyondTotal?.minor ?? 0, order.currencyDecimalPlaces),
+        returnedNotCharged: fromMinor(notCharged?.minor ?? 0, order.currencyDecimalPlaces),
         returnDeliveryShare: fromMinor(returnDeliveryShareMinor, order.currencyDecimalPlaces),
         pickup: presentOrderPickup({
             shippingMethodKind: order.shippingMethodKind,

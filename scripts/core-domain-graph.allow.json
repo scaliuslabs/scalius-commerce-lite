@@ -151,7 +151,6 @@
     "product-admin -> markets",
     "product-admin -> products",
     "product-admin -> settings",
-    "product-admin -> tax",
     "products -> markets",
     "products -> settings",
     "promotions -> collections",

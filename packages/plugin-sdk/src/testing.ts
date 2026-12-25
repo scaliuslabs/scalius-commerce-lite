@@ -208,11 +208,12 @@ export interface PluginTestHarnessOptions {
    */
   subscribed?: { email?: string[]; sms?: string[] };
   /**
-   * Orders that are checkouts still waiting for their payment, or ended without
-   * it: a message to one answers `no_contact` and a push `delivered: false`, as
-   * on the platform. Marketing goes by its customer's consent all the same.
+   * Ids of orders never placed (a checkout that waits for its payment, or ended
+   * without it) and of customers known only from one: a message to them answers
+   * `no_contact` and a push `delivered: false`, as on the platform. Marketing
+   * goes by consent all the same.
    */
-  unplacedOrders?: string[];
+  neverOrdered?: string[];
   /**
    * Answers an email or SMS the platform would refuse (quiet hours, the
    * week's limit, a provider that is down): `{ status: "later", reason, at }`.
@@ -481,10 +482,7 @@ export function createPluginTestHarness(module: unknown, options: PluginTestHarn
     if ("address" in to && !recipientAllowed(channel, to.address.trim())) refuse("messaging_recipient_not_allowed", PLUGIN_MESSAGE_RECIPIENT_RULE);
   };
 
-  const unplaced = (input: unknown) => {
-    const { to } = input as { to: Person };
-    return "order" in to && options.unplacedOrders?.includes(to.order) === true;
-  };
+  const neverOrdered = (input: unknown) => Object.values((input as { to: Person }).to).some((id) => options.neverOrdered?.includes(id));
   const daysMessages = new Map<string, number[]>();
   /** One email or SMS as the platform answers it: once per key, to a subscriber when it is marketing, unless the test refuses it. */
   const sendMessage = (channel: "email" | "sms", input: unknown, outbox: unknown[]): PluginMessageResult => {
@@ -497,7 +495,7 @@ export function createPluginTestHarness(module: unknown, options: PluginTestHarn
       if ((messageKeys.get(kept) ?? 0) > clock()) return { status: "sent", duplicate: true };
     }
     if (!consented(input, channel)) return { status: "refused", reason: "no_consent" };
-    if (marketing !== true && unplaced(input)) return { status: "refused", reason: "no_contact" };
+    if (marketing !== true && neverOrdered(input)) return { status: "refused", reason: "no_contact" };
     const refused = options.refuseMessage?.(channel, copy(input) as Parameters<NonNullable<typeof options.refuseMessage>>[1]);
     if (refused) return refused;
     const { to } = input as { to: Person };
@@ -712,7 +710,7 @@ export function createPluginTestHarness(module: unknown, options: PluginTestHarn
     messagingPush: async (input) => {
       checkPerson(input, "push");
       checkTexts(input, "push");
-      if (unplaced(input)) return { delivered: false };
+      if (neverOrdered(input)) return { delivered: false };
       sent.pushes.push(copy(input));
       return { delivered: true };
     },

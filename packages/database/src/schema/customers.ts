@@ -103,6 +103,8 @@ export const customers = sqliteTable("customers", {
         .where(sql`${table.signInRecovery} = 'email' AND ${table.deletedAt} IS NULL`),
     index("customers_phone_idx").on(table.phone),
     // Store import dedupe matches emails as typed: trimmed, any case.
+    // The last four digits, for a phone read out from its end (core search/people-search.ts).
+    index("customers_phone_end_idx").on(sql`substr(${table.phone}, length(${table.phone}) - 3)`),
     index("customers_email_norm_idx").on(sql`lower(trim(${table.email}))`),
     uniqueIndex("customers_verified_phone_unique")
         .on(table.phone)

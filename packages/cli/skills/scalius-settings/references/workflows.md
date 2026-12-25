@@ -28,7 +28,7 @@ ops: dashboard.delivery_locations.import
 - Send at most the import's chunk size per call, parents before children.
 
 ### Configure a tax rate (`dashboard.tax-configuration`)
-ops: dashboard.taxes.settings_get -> dashboard.taxes.regions_list -> dashboard.taxes.regions_create[approval] -> dashboard.taxes.jurisdictions_list -> dashboard.taxes.classes_list -> dashboard.taxes.rates_create[approval] -> dashboard.taxes.preview -> dashboard.taxes.rates_list
+ops: dashboard.resources.tax_settings.get -> dashboard.resources.tax_regions.list -> dashboard.resources.tax_regions.create[approval] -> dashboard.delivery_locations.list -> dashboard.resources.tax_classes.list -> dashboard.resources.tax_rates.create[approval] -> dashboard.taxes.preview
 - The store collects tax only where it has a region: an address in a country without one pays no tax.
 
 ### Invite a team member (`dashboard.team-invite`)

@@ -55,7 +55,7 @@ import {
     MAX_RECOMMENDATION_LIMIT,
     getStorefrontProductRecommendations,
     recommendedProductIds,
-    type ProductRecommendationItem,
+    type ProductRecommendations,
 } from "./recommendations";
 import { unixToDate } from "@scalius/shared/utils";
 import { deps, withLookupScope } from "./declare-deps";
@@ -92,7 +92,7 @@ type StorefrontProductSectionSource = {
     category: Record<string, any> | null;
     media: ProductMediaProjection[];
     variants: Array<Record<string, any>>;
-    recommendations: { products: readonly ProductRecommendationItem[] };
+    recommendations: Pick<ProductRecommendations, "products">;
 };
 export type StorefrontProductDetail = StorefrontProductSectionSource;
 
