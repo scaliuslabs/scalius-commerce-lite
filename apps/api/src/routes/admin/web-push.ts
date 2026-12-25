@@ -4,7 +4,8 @@
 // unsubscribe. Every staff member manages only their own browsers. A staff
 // push (new order, a staff alert, an app's `notifyStaff`) goes to Firebase
 // devices and these browsers alike.
-import { createRoute, z } from "@hono/zod-openapi";
+import { z } from "@hono/zod-openapi";
+import { createRoute } from "../../openapi/route";
 import { adminRouter } from "./admin-router";
 import type { Context } from "hono";
 import {
@@ -20,7 +21,7 @@ import {
 import { NotFoundError, ServiceUnavailableError, UnauthorizedError } from "../../utils/api-error";
 import { requireWithinRateLimit } from "../../utils/rate-limit";
 import { noContent, ok } from "../../utils/api-response";
-import { errorResponses, noContentResponse, successEnvelope } from "../../schemas/responses";
+import { errorResponses, jsonBody, jsonResponse, noContentResponse, successEnvelope } from "../../schemas/responses";
 
 const app = adminRouter();
 const TAG = "Admin - Web Push";
@@ -47,24 +48,24 @@ const deviceSchema = z.object({
 
 app.openapi(createRoute({
   operationId: "dashboard.web_push.get",
+  // Web Push: each staff member subscribes and removes only their own browsers.
+  permission: { allowAnyAdmin: true },
+  // Web Push: a browser subscribes itself (its own endpoint and keys); an agent has no browser.
+  agent: { exposure: "excluded", reason: "A staff member's own browsers and the VAPID key a dashboard browser subscribes with; an agent has no browser." },
   method: "get",
   path: "/",
   tags: [TAG],
   summary: "Web Push for this staff member",
   description: "The VAPID public key browsers subscribe with, whether this Worker can send (a master secret and an https dashboard address), and the browsers this staff member subscribed.",
   responses: {
-    200: {
-      description: "Web Push state",
-      content: { "application/json": { schema: successEnvelope(z.object({
-        publicKey: z.string().nullable(),
-        available: z.boolean(),
-        devices: z.array(deviceSchema),
-      })) } },
-    },
+    200: jsonResponse("Web Push state", successEnvelope(z.object({
+      publicKey: z.string().nullable(),
+      available: z.boolean(),
+      devices: z.array(deviceSchema),
+    }))),
     ...errorResponses,
   },
 }), async (c) => {
-  c.header("Cache-Control", "private, no-store");
   const [publicKey, sender, devices] = await Promise.all([
     webPushPublicKey(c.env),
     webPushSender(c.env),
@@ -85,6 +86,12 @@ app.openapi(createRoute({
 
 app.openapi(createRoute({
   operationId: "dashboard.web_push.device_test",
+  // A test notification to one of the caller's own browsers (rate-limited in the route).
+  permission: { allowAnyAdmin: true },
+  agent: {
+    exposure: "excluded",
+    reason: "Shows a test notification on one of the signed-in staff member's own browsers, where the person checks it arrived; an agent has no browser.",
+  },
   method: "post",
   path: "/devices/{id}/test",
   tags: [TAG],
@@ -92,22 +99,18 @@ app.openapi(createRoute({
   description: "Sends the text given (the dashboard's language) to one of the caller's own browsers at once and records the delivery like any send. `sent` means the push service accepted it; the browser shows it within seconds when it is online. Five tests a minute per staff member.",
   request: {
     params: z.object({ id: z.string().min(1).max(68) }),
-    body: { required: true, content: { "application/json": { schema: z.object({
+    body: jsonBody(z.object({
       title: z.string().trim().min(1).max(120),
       body: z.string().trim().max(240),
-    }) } } },
+    })),
   },
   responses: {
-    200: {
-      description: "What the push service answered",
-      content: { "application/json": { schema: successEnvelope(z.object({
-        outcome: z.enum(["sent", "failed", "gone"]).openapi({ description: "`gone`: the browser dropped the subscription, so it was removed." }),
-      })) } },
-    },
+    200: jsonResponse("What the push service answered", successEnvelope(z.object({
+      outcome: z.enum(["sent", "failed", "gone"]).openapi({ description: "`gone`: the browser dropped the subscription, so it was removed." }),
+    }))),
     ...errorResponses,
   },
 }), async (c) => {
-  c.header("Cache-Control", "private, no-store");
   const userId = staffId(c);
   await requireWithinRateLimit(c.env, "RL_STRICT", "web_push_test", userId, "Too many test notifications. Try again in a minute.");
   const sender = await webPushSender(c.env);
@@ -120,15 +123,14 @@ app.openapi(createRoute({
 
 app.openapi(createRoute({
   operationId: "dashboard.web_push.subscribe",
+  permission: { allowAnyAdmin: true },
+  agent: { exposure: "device", risk: "security", limits: { request: 8192, response: 8192 } },
   method: "post",
   path: "/subscriptions",
   tags: [TAG],
   summary: "Subscribe this browser to staff notifications",
-  request: { body: { required: true, content: { "application/json": { schema: subscriptionBody } } } },
-  responses: {
-    200: { description: "Subscribed", content: { "application/json": { schema: successEnvelope(z.object({ id: z.string() })) } } },
-    ...errorResponses,
-  },
+  request: { body: jsonBody(subscriptionBody) },
+  responses: { 200: jsonResponse("Subscribed", successEnvelope(z.object({ id: z.string() }))), ...errorResponses },
 }), async (c) => {
   const saved = await savePushSubscription(c.get("db"), { audience: "staff", userId: staffId(c) }, parsePushSubscription(c.req.valid("json")));
   return ok(c, saved);
@@ -136,11 +138,13 @@ app.openapi(createRoute({
 
 app.openapi(createRoute({
   operationId: "dashboard.web_push.unsubscribe",
+  permission: { allowAnyAdmin: true },
+  agent: { exposure: "device", risk: "security", limits: { request: 8192, response: 8192 } },
   method: "post",
   path: "/subscriptions/remove",
   tags: [TAG],
   summary: "Unsubscribe this browser",
-  request: { body: { required: true, content: { "application/json": { schema: z.object({ endpoint: z.string().max(2048) }) } } } },
+  request: { body: jsonBody(z.object({ endpoint: z.string().max(2048) })) },
   responses: { 204: noContentResponse, ...errorResponses },
 }), async (c) => {
   await deletePushSubscription(c.get("db"), { audience: "staff", userId: staffId(c) }, c.req.valid("json").endpoint);
@@ -149,6 +153,12 @@ app.openapi(createRoute({
 
 app.openapi(createRoute({
   operationId: "dashboard.web_push.device_delete",
+  permission: { allowAnyAdmin: true },
+  agent: {
+    exposure: "excluded",
+    risk: "destructive",
+    reason: "Removes one of the signed-in staff member's own browsers from the dashboard; an agent has no browser.",
+  },
   method: "delete",
   path: "/devices/{id}",
   tags: [TAG],

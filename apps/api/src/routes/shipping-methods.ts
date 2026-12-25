@@ -1,4 +1,5 @@
-import { OpenAPIHono, createRoute, z } from "@hono/zod-openapi";
+import { OpenAPIHono, z } from "@hono/zod-openapi";
+import { createRoute } from "../openapi/route";
 
 import { listDeliveryRatesForDestination, presenceMarketCurrency } from "@scalius/core/modules/delivery";
 import { readCountryMarketCurrency } from "@scalius/core/modules/markets";
@@ -11,7 +12,7 @@ import { getCurrencyConfig } from "@scalius/core/modules/settings";
 import { fromMinor } from "@scalius/shared/money";
 
 import { ok } from "../utils/api-response";
-import { successEnvelope, errorResponses } from "../schemas/responses";
+import { errorResponses, jsonResponse, successEnvelope } from "../schemas/responses";
 const app = new OpenAPIHono<{ Bindings: Env }>();
 
 const locationId = z.string().trim().min(1).max(128).optional();
@@ -21,10 +22,12 @@ const listShippingMethodsRoute = createRoute({
   method: "get",
   path: "/",
   operationId: "storefront.shipping_methods.list",
+  agent: { limits: { request: 16_384, response: 32_768 } },
+  when: "Use when asked what delivery costs to a destination.",
   tags: ["Shipping Methods"],
   summary: "List the delivery rates offered for a destination",
   description:
-    "With a destination, returns the rates of the shipping zone it belongs to plus every local pickup rate (`kind: \"pickup\"`); no delivery rate means the store doesn't deliver there. A destination is Bangladesh's cityId (plus zoneId/areaId when chosen), or another country's countryCode with its adminArea and postalCode when known. Its zone is the most specific match: Bangladesh location, then postal-code prefix, then admin area, then the whole country. Without a destination, returns every active rate. `fee` is the rate's charge; checkout charges nothing once the items subtotal (before discounts) reaches `freeOver`. `countries` are the countries the rate's zone serves, `entire` when every address there gets this zone. Amounts are in `currencyCode`: as checkout charges them: delivery in the currency of the market selling to the destination (without one, the presence's market's), pickup in the store's own.",
+    "With a destination, returns the rates of the shipping zone it belongs to plus every local pickup rate (`kind: \"pickup\"`); no delivery rate means the store doesn't deliver there. A destination is Bangladesh's cityId (plus zoneId/areaId when chosen), or another country's countryCode with its adminArea and postalCode when known. Its zone is the most specific match: Bangladesh location, then postal-code prefix, then admin area, then the whole country. Without a destination, returns every active rate. `fee` is the rate's charge; checkout charges nothing once the items subtotal (before discounts) reaches `freeOver`. `countries` are the countries the rate's zone serves, `entire` when every address there gets this zone. Amounts are in `currencyCode`, as checkout charges them: delivery in the currency of the market selling to the destination (without one, the presence's market's), pickup in the store's own.",
   request: {
     query: z.object({
       countryCode: z.string().trim().regex(/^[A-Za-z]{2}$/, "Use a two-letter ISO country code.").optional(),
@@ -36,45 +39,42 @@ const listShippingMethodsRoute = createRoute({
     }),
   },
   responses: {
-    200: {
-      description: "Shipping methods list",
-      content: { "application/json": { schema: successEnvelope(z.object({
-        shippingMethods: z.array(z.object({
-          id: z.string().max(128),
-          name: z.string().max(100),
+    200: jsonResponse("Shipping methods list", successEnvelope(z.object({
+      shippingMethods: z.array(z.object({
+        id: z.string().max(128),
+        name: z.string().max(100),
+        fee: z.number().min(0),
+        currencyCode: z.string().length(3).openapi({ description: "The currency of every amount of this rate." }),
+        rateSource: z.string().max(200).openapi({ description: "flat for a configured fee; otherwise the courier provider. Calculated fees are available only in the checkout quote." }),
+        freeOver: z.number().min(0).nullable(),
+        kind: z.enum(["delivery", "pickup"]),
+        countries: z.array(z.object({
+          code: z.string().length(2),
+          entire: z.boolean().openapi({
+            description: "True when every address in the country gets this rate's zone; false when only part of it does (a region, postal codes or Bangladesh delivery areas, or another zone holds part of it).",
+          }),
+        })).max(250).openapi({
+          description: "The countries the rate's shipping zone serves. Empty for local pickup, which is offered to every buyer.",
+        }),
+        pickupAddress: z.string().max(500).nullable(),
+        pickupHours: z.string().max(120).nullable(),
+        description: z.string().max(255).nullable(),
+        isActive: z.boolean(),
+        sortOrder: z.number().int(),
+        createdAt: z.string().nullable(),
+        profileRates: z.array(z.object({
+          profileId: z.string().max(128),
           fee: z.number().min(0),
-          currencyCode: z.string().length(3).openapi({ description: "The currency of every amount of this rate." }),
-          rateSource: z.string().max(200).openapi({ description: "flat for a configured fee; otherwise the courier provider. Calculated fees are available only in the checkout quote." }),
+          minWeightGrams: z.number().int().nullable(),
+          maxWeightGrams: z.number().int().nullable(),
+          minSubtotal: z.number().min(0).nullable(),
+          maxSubtotal: z.number().min(0).nullable(),
           freeOver: z.number().min(0).nullable(),
-          kind: z.enum(["delivery", "pickup"]),
-          countries: z.array(z.object({
-            code: z.string().length(2),
-            entire: z.boolean().openapi({
-              description: "True when every address in the country gets this rate's zone; false when only part of it does (a region, postal codes or Bangladesh delivery areas, or another zone holds part of it).",
-            }),
-          })).max(250).openapi({
-            description: "The countries the rate's shipping zone serves. Empty for local pickup, which is offered to every buyer.",
-          }),
-          pickupAddress: z.string().max(500).nullable(),
-          pickupHours: z.string().max(120).nullable(),
-          description: z.string().max(255).nullable(),
-          isActive: z.boolean(),
-          sortOrder: z.number().int(),
-          createdAt: z.string().nullable(),
-          profileRates: z.array(z.object({
-            profileId: z.string().max(128),
-            fee: z.number().min(0),
-            minWeightGrams: z.number().int().nullable(),
-            maxWeightGrams: z.number().int().nullable(),
-            minSubtotal: z.number().min(0).nullable(),
-            maxSubtotal: z.number().min(0).nullable(),
-            freeOver: z.number().min(0).nullable(),
-          })).max(200).openapi({
-            description: "Shipping profiles' own rates behind this option: a product of `profileId` pays the cheapest one its items fit (weight and order-value bands), not `fee`. A product whose profile has none here pays as the default profile's (`shp_default`) do. Empty: every product pays `fee`.",
-          }),
-        })).max(100),
-      })) } },
-    },
+        })).max(200).openapi({
+          description: "Shipping profiles' own rates behind this option: a product of `profileId` pays the cheapest one its items fit (weight and order-value bands), not `fee`. A product whose profile has none here pays as the default profile's (`shp_default`) do. Empty: every product pays `fee`.",
+        }),
+      })).max(100),
+    }))),
     400: errorResponses[400],
     500: errorResponses[500],
   }

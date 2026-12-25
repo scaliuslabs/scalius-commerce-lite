@@ -11,7 +11,8 @@
 // One lane per owner of the data: an app reaches the merchant's fields here
 // and its own through `ctx.customFields` (the bridge), so an app's call
 // reads and answers only `custom` namespace values, never another app's.
-import { createRoute, z } from "@hono/zod-openapi";
+import { z } from "@hono/zod-openapi";
+import { createRoute } from "../../openapi/route";
 import { adminRouter } from "./admin-router";
 import { isoTimestampSchema, nullableIsoTimestampSchema } from "../../schemas/timestamps";
 import { boundedPage, boundedPageQuery, nextCursorSchema } from "../../utils/bounded-page";
@@ -45,7 +46,9 @@ import {
 import type { Context } from "hono";
 import { ok, created } from "../../utils/api-response";
 import { NotFoundError } from "../../utils/api-error";
-import { conflictResponse, errorResponses, successEnvelope } from "../../schemas/responses";
+import { conflictResponse, errorResponses, jsonBody, jsonResponse, successEnvelope } from "../../schemas/responses";
+import { PERMISSIONS } from "@scalius/core/auth/rbac/permissions";
+import type { PermissionName } from "@scalius/core/auth/rbac/types";
 
 const merchant = { writer: MERCHANT_CUSTOM_FIELD_WRITER };
 const DEFINITION_TAGS = ["Admin - Custom data"];
@@ -113,15 +116,14 @@ const listRoute = createRoute({
   method: "get",
   path: "/",
   operationId: "dashboard.custom_field_definitions.list",
+  permission: PERMISSIONS.SETTINGS_GENERAL_VIEW,
+  when: "Use when asked which custom fields (metafields) the store defines.",
   tags: DEFINITION_TAGS,
   summary: "List custom field definitions",
   description: "Definitions by owner type, in their display order, optionally for one owner type, each with how many owners hold a value. Follow nextCursor for the next page.",
   request: { query: z.object({ ownerType: customFieldOwnerTypeSchema.optional(), ...boundedPageQuery(DEFINITIONS_BOUND) }) },
   responses: {
-    200: {
-      description: "A page of definitions",
-      content: { "application/json": { schema: successEnvelope(z.object({ definitions: z.array(definitionListItemSchema), nextCursor: nextCursorSchema })) } },
-    },
+    200: jsonResponse("A page of definitions", successEnvelope(z.object({ definitions: z.array(definitionListItemSchema), nextCursor: nextCursorSchema }))),
     ...errorResponses,
   },
 });
@@ -144,16 +146,12 @@ const getRoute = createRoute({
   method: "get",
   path: "/{id}",
   operationId: "dashboard.custom_field_definitions.get",
+  permission: PERMISSIONS.SETTINGS_GENERAL_VIEW,
+  when: "Use when reading one custom field definition (type, validations, visibility).",
   tags: DEFINITION_TAGS,
   summary: "Get a custom field definition",
   request: { params: idParams },
-  responses: {
-    200: {
-      description: "Definition",
-      content: { "application/json": { schema: successEnvelope(z.object({ definition: customFieldDefinitionSchema })) } },
-    },
-    ...errorResponses,
-  },
+  responses: { 200: jsonResponse("Definition", successEnvelope(z.object({ definition: customFieldDefinitionSchema }))), ...errorResponses },
 });
 
 customFieldDefinitionRoutes.openapi(getRoute, async (c) => {
@@ -166,17 +164,13 @@ const createDefinitionRoute = createRoute({
   method: "post",
   path: "/",
   operationId: "dashboard.custom_field_definitions.create",
+  permission: PERMISSIONS.SETTINGS_GENERAL_EDIT,
+  when: "Use when adding a custom field (metafield) to products, variants, customers, orders, categories, collections, brands or pages.",
   tags: DEFINITION_TAGS,
   summary: "Create a custom field definition",
   description: "Adds a field at the end of its owner type's order. Owner type, namespace, key and type are fixed once created.",
-  request: { body: { content: { "application/json": { schema: createCustomFieldDefinitionSchema } } } },
-  responses: {
-    201: {
-      description: "Definition created",
-      content: { "application/json": { schema: successEnvelope(z.object({ definition: customFieldDefinitionSchema })) } },
-    },
-    ...definitionErrors,
-  },
+  request: { body: jsonBody(createCustomFieldDefinitionSchema) },
+  responses: { 201: jsonResponse("Definition created", successEnvelope(z.object({ definition: customFieldDefinitionSchema }))), ...definitionErrors },
 });
 
 customFieldDefinitionRoutes.openapi(createDefinitionRoute, async (c) => {
@@ -187,15 +181,15 @@ const reorderRoute = createRoute({
   method: "post",
   path: "/reorder",
   operationId: "dashboard.custom_field_definitions.reorder",
+  permission: PERMISSIONS.SETTINGS_GENERAL_EDIT,
+  agent: { revision: "required" },
+  when: "Use when changing the display order of an owner type's custom fields.",
   tags: DEFINITION_TAGS,
   summary: "Reorder the custom fields of an owner type",
   description: "Takes every definition of the owner type, each at its current revision, in the new order (all or none).",
-  request: { body: { content: { "application/json": { schema: reorderCustomFieldDefinitionsSchema } } } },
+  request: { body: jsonBody(reorderCustomFieldDefinitionsSchema) },
   responses: {
-    200: {
-      description: "Definitions in their new order",
-      content: { "application/json": { schema: successEnvelope(z.object({ definitions: z.array(definitionListItemSchema) })) } },
-    },
+    200: jsonResponse("Definitions in their new order", successEnvelope(z.object({ definitions: z.array(definitionListItemSchema) }))),
     ...definitionErrors,
   },
 });
@@ -208,20 +202,14 @@ const updateRoute = createRoute({
   method: "patch",
   path: "/{id}",
   operationId: "dashboard.custom_field_definitions.update",
+  permission: PERMISSIONS.SETTINGS_GENERAL_EDIT,
+  agent: { revision: "required" },
+  when: "Use when changing a custom field's name, description, validations or storefront visibility.",
   tags: DEFINITION_TAGS,
   summary: "Edit a custom field definition",
   description: "Changes the name, description, validations or storefront visibility under the definition's revision. Existing values are not re-validated.",
-  request: {
-    params: idParams,
-    body: { content: { "application/json": { schema: updateCustomFieldDefinitionSchema } } },
-  },
-  responses: {
-    200: {
-      description: "Definition saved",
-      content: { "application/json": { schema: successEnvelope(z.object({ definition: customFieldDefinitionSchema })) } },
-    },
-    ...definitionErrors,
-  },
+  request: { params: idParams, body: jsonBody(updateCustomFieldDefinitionSchema) },
+  responses: { 200: jsonResponse("Definition saved", successEnvelope(z.object({ definition: customFieldDefinitionSchema }))), ...definitionErrors },
 });
 
 customFieldDefinitionRoutes.openapi(updateRoute, async (c) => {
@@ -232,17 +220,14 @@ const deleteRoute = createRoute({
   method: "delete",
   path: "/{id}",
   operationId: "dashboard.custom_field_definitions.delete",
+  permission: PERMISSIONS.SETTINGS_GENERAL_EDIT,
+  agent: { risk: "destructive", revision: "required" },
+  when: "Use when a custom field definition and every value of it must be deleted.",
   tags: DEFINITION_TAGS,
   summary: "Delete a custom field definition and every value of it",
-  request: {
-    params: idParams,
-    query: z.object({ expectedRevision: z.coerce.number().int().min(1) }),
-  },
+  request: { params: idParams, query: z.object({ expectedRevision: z.coerce.number().int().min(1) }) },
   responses: {
-    200: {
-      description: "Definition deleted",
-      content: { "application/json": { schema: successEnvelope(z.object({ id: z.string(), deletedValueCount: z.number().int().min(0) })) } },
-    },
+    200: jsonResponse("Definition deleted", successEnvelope(z.object({ id: z.string(), deletedValueCount: z.number().int().min(0) }))),
     ...definitionErrors,
   },
 });
@@ -262,25 +247,24 @@ customFieldDefinitionRoutes.openapi(deleteRoute, async (c) => {
 
 export const customFieldValueRoutes = adminRouter();
 
-const OWNER_LABEL: Record<CustomFieldOwnerType, string> = {
-  product: "product",
-  variant: "product variant (SKU)",
-  customer: "customer",
-  order: "order",
-  category: "category",
-  collection: "collection",
-  brand: "brand",
-  page: "page",
+// An owner's values follow the owner's own permissions: whoever may view a
+// product may read its fields, whoever may edit it may write them.
+const OWNERS: Record<CustomFieldOwnerType, { label: string; named: string; view: PermissionName; edit: PermissionName }> = {
+  product: { label: "product", named: "a product", view: PERMISSIONS.PRODUCTS_VIEW, edit: PERMISSIONS.PRODUCTS_EDIT },
+  variant: { label: "product variant (SKU)", named: "a SKU", view: PERMISSIONS.PRODUCTS_VIEW, edit: PERMISSIONS.PRODUCTS_EDIT },
+  customer: { label: "customer", named: "a customer", view: PERMISSIONS.CUSTOMERS_VIEW, edit: PERMISSIONS.CUSTOMERS_EDIT },
+  order: { label: "order", named: "an order", view: PERMISSIONS.ORDERS_VIEW, edit: PERMISSIONS.ORDERS_EDIT },
+  category: { label: "category", named: "a category", view: PERMISSIONS.CATEGORIES_VIEW, edit: PERMISSIONS.CATEGORIES_EDIT },
+  collection: { label: "collection", named: "a collection", view: PERMISSIONS.COLLECTIONS_VIEW, edit: PERMISSIONS.COLLECTIONS_EDIT },
+  brand: { label: "brand", named: "a brand", view: PERMISSIONS.CATEGORIES_VIEW, edit: PERMISSIONS.CATEGORIES_EDIT },
+  page: { label: "page", named: "a content page", view: PERMISSIONS.PAGES_VIEW, edit: PERMISSIONS.PAGES_EDIT },
 };
 
 function registerOwnerValueRoutes(ownerType: CustomFieldOwnerType): void {
-  const label = OWNER_LABEL[ownerType];
+  const { label, named, view, edit } = OWNERS[ownerType];
   const params = z.object({ ownerId: customFieldOwnerIdSchema });
   const responses = {
-    200: {
-      description: `Every ${label} custom field with this ${label}'s value`,
-      content: { "application/json": { schema: successEnvelope(ownerValuesSchema) } },
-    },
+    200: jsonResponse(`Every ${label} custom field with this ${label}'s value`, successEnvelope(ownerValuesSchema)),
   };
 
   const getValuesRoute = createRoute({
@@ -288,6 +272,8 @@ function registerOwnerValueRoutes(ownerType: CustomFieldOwnerType): void {
     // One path per owner type; widened so the 8 registrations share one handler type.
     path: `/${ownerType}/{ownerId}` as string,
     operationId: `dashboard.custom_fields.get_${ownerType}_values`,
+    permission: view,
+    when: `Use when reading ${named}'s custom field values.`,
     tags: DEFINITION_TAGS,
     summary: `Get a ${label}'s custom fields`,
     request: { params },
@@ -303,13 +289,14 @@ function registerOwnerValueRoutes(ownerType: CustomFieldOwnerType): void {
     method: "put",
     path: `/${ownerType}/{ownerId}` as string,
     operationId: `dashboard.custom_fields.set_${ownerType}_values`,
+    permission: edit,
+    // A customer's values: money only when a segment that prices or grants net terms reads a custom field.
+    ...(ownerType === "customer" ? { agent: { moneyFields: { fields: {}, references: { customerAttributes: { fields: ["custom_field"] } } } } } : {}),
+    when: `Use when setting or clearing ${named}'s custom field values.`,
     tags: DEFINITION_TAGS,
     summary: `Set or clear a ${label}'s custom fields`,
     description: "Validates every value and writes them in one batch (all or none). Null, an empty string or an empty list clears a value. Only `custom` namespace fields are writable here.",
-    request: {
-      params,
-      body: { content: { "application/json": { schema: setCustomFieldValuesSchema } } },
-    },
+    request: { params, body: jsonBody(setCustomFieldValuesSchema) },
     responses: { ...responses, ...errorResponses, 409: conflictResponse },
   });
   customFieldValueRoutes.openapi(setValuesRoute, async (c) => {
