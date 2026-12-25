@@ -29,6 +29,9 @@ const STATEMENT_CENSUS_ENV = "SCALIUS_STATEMENT_CENSUS";
  */
 const NOT_RECORDED = /^\s*(?:begin|commit|end|rollback|savepoint|release|explain|pragma)\b|\bfixture_\w/i;
 
+/** How many rows a list's filter names (`readListLead`, core's utils/list-lead.ts), which `planListRead` never asks on PostgreSQL. */
+export const SQLITE_LIST_LEAD = /\) AS lead_set\s+CROSS JOIN\s/;
+
 const VALUE = String.raw`\s*(?:\?|null|default)\s*`;
 const TUPLE = String.raw`\((?:${VALUE},)*${VALUE}\)`;
 const VALUES_LIST = new RegExp(String.raw`\bvalues\s*${TUPLE}(?:\s*,\s*${TUPLE})*`, "gi");
