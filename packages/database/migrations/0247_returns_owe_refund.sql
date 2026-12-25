@@ -38,4 +38,4 @@ BEGIN
   UPDATE `order_returns` SET `owes_refund` = 1 WHERE `order_id` = NEW.`id` AND `owes_refund` = 0 AND `status` IN ('receiving', 'completed');
 END;
 --> statement-breakpoint
-INSERT INTO scalius_schema_migrations (version, name, source_sha256) VALUES (246, '0246_returns_owe_refund', '6ba45ad09076bf149b22b2857e98cc4801b0510228ebdad8e4f9042a9fa80204');
+INSERT INTO scalius_schema_migrations (version, name, source_sha256) VALUES (247, '0247_returns_owe_refund', '6ba45ad09076bf149b22b2857e98cc4801b0510228ebdad8e4f9042a9fa80204');

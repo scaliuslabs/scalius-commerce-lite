@@ -1,8 +1,8 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "8977a506-4933-416a-8885-dd04f2f2599c",
-  "prevId": "0cadbe14-8cec-4c59-8a9b-5a7020bf5ab2",
+  "id": "f7049f36-6d98-4e9f-94fe-324b8d935784",
+  "prevId": "8977a506-4933-416a-8885-dd04f2f2599c",
   "tables": {
     "account": {
       "name": "account",
@@ -11694,6 +11694,14 @@
           "autoincrement": false,
           "default": "'original'"
         },
+        "goodwill": {
+          "name": "goodwill",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": false
+        },
         "created_at": {
           "name": "created_at",
           "type": "integer",
@@ -12551,6 +12559,14 @@
           "notNull": false,
           "autoincrement": false
         },
+        "owes_refund": {
+          "name": "owes_refund",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": false
+        },
         "requested_at": {
           "name": "requested_at",
           "type": "integer",
@@ -12627,6 +12643,14 @@
             "status"
           ],
           "isUnique": false
+        },
+        "order_returns_owes_refund_idx": {
+          "name": "order_returns_owes_refund_idx",
+          "columns": [
+            "order_id"
+          ],
+          "isUnique": false,
+          "where": "\"order_returns\".\"owes_refund\" = 1"
         },
         "order_returns_source_reference_unique": {
           "name": "order_returns_source_reference_unique",
