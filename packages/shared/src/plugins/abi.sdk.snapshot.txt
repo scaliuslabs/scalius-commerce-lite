@@ -83,13 +83,13 @@ import type { EventFacts, EventTopic, EventsApiVersion } from "@scalius/shared/e
 import type { PluginSettingValue } from "@scalius/shared/plugins";
 import type { PluginCustomerRole, PluginCustomerRoleGrant } from "@scalius/shared/plugins/customer-roles";
 import type { PluginJob } from "@scalius/shared/plugins/jobs";
-import type { PluginMessageResult } from "@scalius/shared/plugins/messaging";
+import type { Buyer, Person, PluginMessageResult } from "@scalius/shared/plugins/messaging";
 import type { PluginUpload, PluginUploadSlice } from "@scalius/shared/plugins/uploads";
 import type { StableOperations } from "./operations.gen";
 export type { StableInputSchemas, StableOperations, StableSchemas } from "./operations.gen";
 export type { PluginCustomerRole, PluginCustomerRoleGrant } from "@scalius/shared/plugins/customer-roles";
 export type { PluginJob, PluginJobStatus, PluginJobStepInput, PluginJobStepResult } from "@scalius/shared/plugins/jobs";
-export type { PluginMessageLater, PluginMessageRefusal, PluginMessageRefused, PluginMessageResult, PluginMessageSent } from "@scalius/shared/plugins/messaging";
+export type { Buyer, Person, PluginMessageLater, PluginMessageRefusal, PluginMessageRefused, PluginMessageResult, PluginMessageSent } from "@scalius/shared/plugins/messaging";
 export type { PluginUpload, PluginUploadSlice } from "@scalius/shared/plugins/uploads";
 export interface PluginStoreInfo {
     name: string;
@@ -239,8 +239,7 @@ export interface PluginCustomFields {
 }
 export interface PluginMessaging {
     email(input: {
-        customerId?: string;
-        to?: string;
+        to: Person;
         subject: string;
         html: string;
         text?: string;
@@ -253,8 +252,7 @@ export interface PluginMessaging {
         }>;
     }): Promise<PluginMessageResult>;
     sms(input: {
-        customerId?: string;
-        to?: string;
+        to: Person;
         text: string;
         marketing?: boolean;
         idempotencyKey?: string;
@@ -267,8 +265,8 @@ export interface PluginMessaging {
         body?: string;
         url?: string;
     }): Promise<void>;
-    pushCustomer(input: {
-        customerId: string;
+    push(input: {
+        to: Buyer;
         title: string;
         body?: string;
         url?: string;
@@ -2956,6 +2954,7 @@ export declare function sample<T extends SampleRepresentationType>(type: T, over
 export declare function sample(schema: string, overrides?: Record<string, unknown>, contract?: StableContract): Record<string, unknown>;
 
 // packages/plugin-sdk/src/testing.d.ts
+import { type Person } from "@scalius/shared/plugins/messaging";
 import { PLUGIN_EXTENSION_RUN, type PluginUiActionResult, type PluginUiDocument, type PluginUiJson, type PluginUiNode, type PluginFunctionInputDraft, type PluginFunctionOutput, type PluginFunctionPoint, type PluginRunPoint, type PluginSettingValue } from "@scalius/shared/plugins";
 import { type PluginCustomerRole } from "@scalius/shared/plugins/customer-roles";
 import { type PluginJob } from "@scalius/shared/plugins/jobs";
@@ -3008,8 +3007,7 @@ export interface PluginTestHarnessOptions {
         sms?: string[];
     };
     refuseMessage?: (channel: "email" | "sms", input: {
-        customerId?: string;
-        to?: string;
+        to: Person;
         marketing?: boolean;
         idempotencyKey?: string;
     }) => PluginMessageResult | undefined | void;
@@ -4774,6 +4772,7 @@ export declare const EVENT_REPRESENTATION_SCHEMAS: {
         }>;
         fulfillmentStatus: z.ZodEnum<{
             pending: "pending";
+            refunded: "refunded";
             partial: "partial";
             complete: "complete";
         }>;
@@ -4940,6 +4939,7 @@ export declare const EVENT_REPRESENTATION_SCHEMAS: {
             tenderedMinor: z.ZodNumber;
             changeMinor: z.ZodNumber;
         }, z.core.$strip>>;
+        placedAt: z.ZodNullable<z.ZodString>;
         createdAt: z.ZodString;
         updatedAt: z.ZodString;
         deletedAt: z.ZodNullable<z.ZodString>;
@@ -5582,8 +5582,8 @@ export declare const EVENT_FACT_SCHEMAS: {
         status: z.ZodType<"confirmed" | "cancelled" | "processing" | "pending" | "delivered" | "returned" | "shipped" | "completed" | "refunded" | "incomplete", unknown, z.core.$ZodTypeInternals<"confirmed" | "cancelled" | "processing" | "pending" | "delivered" | "returned" | "shipped" | "completed" | "refunded" | "incomplete", unknown>>;
         previousPaymentStatus: z.ZodType<"failed" | "paid" | "refunded" | "unpaid" | "partial" | "partially_refunded", unknown, z.core.$ZodTypeInternals<"failed" | "paid" | "refunded" | "unpaid" | "partial" | "partially_refunded", unknown>>;
         paymentStatus: z.ZodType<"failed" | "paid" | "refunded" | "unpaid" | "partial" | "partially_refunded", unknown, z.core.$ZodTypeInternals<"failed" | "paid" | "refunded" | "unpaid" | "partial" | "partially_refunded", unknown>>;
-        previousFulfillmentStatus: z.ZodType<"pending" | "partial" | "complete", unknown, z.core.$ZodTypeInternals<"pending" | "partial" | "complete", unknown>>;
-        fulfillmentStatus: z.ZodType<"pending" | "partial" | "complete", unknown, z.core.$ZodTypeInternals<"pending" | "partial" | "complete", unknown>>;
+        previousFulfillmentStatus: z.ZodType<"pending" | "refunded" | "partial" | "complete", unknown, z.core.$ZodTypeInternals<"pending" | "refunded" | "partial" | "complete", unknown>>;
+        fulfillmentStatus: z.ZodType<"pending" | "refunded" | "partial" | "complete", unknown, z.core.$ZodTypeInternals<"pending" | "refunded" | "partial" | "complete", unknown>>;
     }, z.core.$strip>;
     readonly "order.paid": z.ZodObject<{
         orderId: z.ZodString;
@@ -6033,7 +6033,8 @@ export type CodStatusValue = "failed" | "pending" | "returned" | "collected";
 export declare const FULFILLMENT_STATUSES: readonly [
     "pending",
     "partial",
-    "complete"
+    "complete",
+    "refunded"
 ];
 export declare const ORDER_MACHINE: import("./machine").Machine<"confirmed" | "cancelled" | "processing" | "pending" | "delivered" | "returned" | "shipped" | "completed" | "refunded" | "incomplete", Partial<Record<"confirmed" | "cancelled" | "processing" | "pending" | "delivered" | "returned" | "shipped" | "completed" | "refunded" | "incomplete", import("./machine").MachineMove<"confirmed" | "cancelled" | "processing" | "pending" | "delivered" | "returned" | "shipped" | "completed" | "refunded" | "incomplete">>>>;
 export declare const ORDER_STATUSES: readonly [
@@ -6783,7 +6784,7 @@ export declare const APP_ERROR_CODES: {
     };
     readonly messaging_recipient_not_allowed: {
         readonly status: 400;
-        readonly meaning: "The recipient is neither a customer, staff nor a declared recipient, and the app lacks send_messages_any.";
+        readonly meaning: "The address is neither a staff member's nor held in a declared recipient field, and the app lacks send_messages_any.";
     };
     readonly messaging_invalid: {
         readonly status: 400;
@@ -9489,6 +9490,8 @@ export type PluginManifestInput = { id: string; name: string; version: string; a
 export type PluginProviderKind = "search" | "payment" | "courier" | "sms" | "email" | "courier_history" | "tax" | "translation" | "ai" | "messaging" | "push" | "address" | "fx" | "identity" | "payout";
 
 // packages/shared/src/plugins/messaging.d.ts
+export type Buyer = { customer: string; } | { order: string; };
+export type Person = Buyer | { address: string; };
 export interface PluginMessageLater {
     status: "later";
     at: string;
