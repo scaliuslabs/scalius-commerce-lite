@@ -2401,7 +2401,7 @@ export declare function createScreenTestHarness(app: PluginTestHarness, id: stri
     ready: Promise<void>;
     calls: ScreenTestCall[];
     prints: string[];
-    scan: (code: string, format?: string) => void;
+    scan: (code: string) => void;
     offline(): void;
     online(): Promise<void>;
     queued: () => Promise<ScreenQueuedCall[]>;
@@ -10094,7 +10094,6 @@ export interface ScreenApi {
     print(html: string): Promise<void>;
     scan(): Promise<{
         code: string;
-        format: string;
     } | null>;
     close(): void;
     on(event: "connection", listener: (online: boolean) => void): () => void;
