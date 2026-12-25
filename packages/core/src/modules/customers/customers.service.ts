@@ -30,8 +30,7 @@ import {
     type MarketingChannel,
 } from "@scalius/shared/customer-marketing";
 import { listCustomerTags } from "./customer-tags";
-import { searchKeyColumn, searchKeys, searchPrefixKeys } from "../../search";
-import { type ListSearch, readListSearch } from "../../utils/phone-search";
+import { contactSearchKeys, contactSearchMatch, type ListSearch, readListSearch } from "../../utils/phone-search";
 import { anySetIsSmall } from "../../utils/list-lead";
 import { qualifiedColumn } from "../../utils/qualified-column";
 import type { CursorValueKind } from "@scalius/shared/pagination";
@@ -138,20 +137,6 @@ export interface CustomerListFilter {
 /** The filter with its search box read (`readListSearch`). */
 type CustomerListQuery = Omit<CustomerListFilter, "search"> & { search: ListSearch | null };
 
-/**
- * The keys (`searchKeyColumn`) of the customers a search finds: a word of
- * the name, phone or email, or the start of a phone typed any way
- * ("01712" finds +8801712…). Index lookups only, never a scan of every
- * customer.
- */
-function customerSearchKeys(db: Database, { term, phones }: ListSearch): SQL | undefined {
-    const sources: SQL[] = [];
-    const words = searchKeys(db, "customers", term);
-    if (words) sources.push(words);
-    if (phones.length > 0) sources.push(searchPrefixKeys(db, "customers", "phone", phones));
-    return sources.length > 0 ? sql.join(sources, sql` UNION `) : undefined;
-}
-
 /** The rowids of the customers a set names (`customerIds` selects `customer_id`), the set first. */
 function namedCustomerRowids(customerIds: SQL): SQL {
     return sql`SELECT named_customer.rowid FROM (${customerIds}) AS named
@@ -184,7 +169,7 @@ function customerFilterSets(filters: CustomerListFilters = {}): SQL[] {
  */
 export async function customerListLeads(db: Database, filter: CustomerListQuery): Promise<boolean> {
     if (getDatabaseProviderForClient(db) === "postgres") return false;
-    const searchRowids = filter.search ? customerSearchKeys(db, filter.search) : undefined;
+    const searchRowids = filter.search ? contactSearchKeys(db, "customers", filter.search) : undefined;
     return anySetIsSmall(db, [...(searchRowids ? [searchRowids] : []), ...customerFilterSets(filter.filters)]);
 }
 
@@ -204,8 +189,8 @@ export function customerListConditions(db: Database, filter: CustomerListQuery):
     } else {
         whereConditions.push(sql`${deletedAt} IS NULL`);
     }
-    const keys = search ? customerSearchKeys(db, search) : undefined;
-    if (keys) whereConditions.push(sql`customers.${sql.raw(searchKeyColumn(db))} IN (${keys})`);
+    const match = search ? contactSearchMatch(db, "customers", search) : undefined;
+    if (match) whereConditions.push(match);
 
     whereConditions.push(...customerListFilterSql(filter.filters));
     if (getDatabaseProviderForClient(db) !== "postgres") {

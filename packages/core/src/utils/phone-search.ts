@@ -1,11 +1,12 @@
 // What a dashboard search term is (an email, a phone) and the phones it can
 // mean, shared by the order and customer lists and the dashboard's search box.
-import { sql } from "drizzle-orm";
+import { sql, type SQL } from "drizzle-orm";
 import type { Database } from "@scalius/database/client";
 import { phoneNamesItsCountry } from "@scalius/shared/customer-utils";
 import { toLatinDigits } from "@scalius/shared/phone-input";
 import { phoneSearchPrefixes } from "@scalius/shared/phone-search";
 import { isEmailAddress } from "@scalius/shared/text-scan";
+import { searchKeyColumn, searchKeys, searchPrefixKeys } from "../search";
 import { sellingCountriesFromSql, sellingCountriesSql } from "./selling-countries";
 import { storeCountrySql } from "./store-country";
 
@@ -43,6 +44,29 @@ export async function readListSearch(db: Database, typed: string | null | undefi
     if (!term) return null;
     if (!isLikelyPhoneSearch(term)) return { term, phones: [] };
     return { term, phones: phoneSearchPrefixes(term, phoneNamesItsCountry(term) ? [] : await readPhoneCountries(db)) };
+}
+
+/** The text indexes that hold a phone, and its column in each. */
+const PHONE_COLUMNS = { customers: "phone", abandoned_checkouts: "customer_phone" } as const;
+
+/**
+ * The keys (`searchKeyColumn`) of the rows whose text has every word typed, or
+ * whose phone starts as typed ("01712" finds +8801712…). Index lookups only.
+ * Undefined when nothing typed can be looked up.
+ */
+export function contactSearchKeys(db: Database, source: keyof typeof PHONE_COLUMNS, { term, phones }: ListSearch): SQL | undefined {
+    const words = searchKeys(db, source, term);
+    const sources = [
+        ...(words ? [words] : []),
+        ...(phones.length > 0 ? [searchPrefixKeys(db, source, PHONE_COLUMNS[source], phones)] : []),
+    ];
+    return sources.length > 0 ? sql.join(sources, sql` UNION `) : undefined;
+}
+
+/** `contactSearchKeys` as a condition on `source`. */
+export function contactSearchMatch(db: Database, source: keyof typeof PHONE_COLUMNS, search: ListSearch): SQL | undefined {
+    const keys = contactSearchKeys(db, source, search);
+    return keys && sql`${sql.raw(source)}.${sql.raw(searchKeyColumn(db))} IN (${keys})`;
 }
 
 /** The store's country, then the others its active markets sell to. */

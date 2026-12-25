@@ -7,7 +7,8 @@ import { adminRouter } from "./admin-router";
 import { assertContactSearchAllowed } from "./contact-access";
 import { createId } from "@paralleldrive/cuid2";
 import { sql, inArray, desc, asc, eq } from "drizzle-orm";
-import { containsText } from "@scalius/core/utils/text-match";
+import type { Database } from "@scalius/database/client";
+import { contactSearchMatch, readListSearch } from "@scalius/core/utils/phone-search";
 import { COUNT_PROBE_COLUMN, cappedCountQuery } from "@scalius/core/utils/keyset";
 import { AppError } from "@scalius/core/errors";
 import { formatNumber } from "@scalius/shared/locale-format";
@@ -15,7 +16,6 @@ import { LIST_OFFSET_ERROR_CODE, capTotal } from "@scalius/shared/pagination";
 import { storeLimits } from "@scalius/shared/capacity";
 import { inJsonArray } from "@scalius/core/utils/in-json-array";
 import { abandonedCheckouts, adminFcmTokens } from "@scalius/database/schema";
-import { searchMatch } from "@scalius/core/search";
 import { projectAbandonedCheckoutAgentSummary } from "@scalius/core/modules/checkout";
 
 import { ok, noContent } from "../../utils/api-response";
@@ -73,20 +73,10 @@ function assertPageReachable(offset: number) {
     );
 }
 
-/** The search box: the checkout search index, or the phone digits when the term looks like a phone. */
-function abandonedCheckoutSearchCondition(db: Parameters<typeof searchMatch>[0], search: string) {
-    if (!search) return undefined;
-    const digitsOnly = search.replace(/[^0-9]/g, "");
-    const compactSearch = search.replace(/\s/g, "");
-    const looksLikePhone = digitsOnly.length >= 4
-        && compactSearch.length > 0
-        && digitsOnly.length / compactSearch.length > 0.5;
-    const ftsCondition = searchMatch(db, "abandoned_checkouts", search);
-    if (looksLikePhone && ftsCondition) {
-        return sql`(${ftsCondition} OR ${containsText(abandonedCheckouts.customerPhone, digitsOnly)})`;
-    }
-    if (looksLikePhone) return containsText(abandonedCheckouts.customerPhone, digitsOnly);
-    return ftsCondition ?? undefined;
+/** The search box: a word of the checkout, or the start of its phone typed any way. */
+async function abandonedCheckoutSearchCondition(db: Database, typed: string) {
+    const search = await readListSearch(db, typed);
+    return search ? contactSearchMatch(db, "abandoned_checkouts", search) : undefined;
 }
 
 const abandonedCheckoutPaginationSchema = z.object({
@@ -144,7 +134,7 @@ app.openapi(listAbandonedCheckoutsRoute, async (c) => {
     const offset = (page - 1) * limit;
     assertPageReachable(offset);
 
-    const combinedWhere = abandonedCheckoutSearchCondition(db, search);
+    const combinedWhere = await abandonedCheckoutSearchCondition(db, search);
 
     // The count reads at most the store's count cap + 1 index rows, never the table.
     const [counted, results] = await db.batch([
@@ -208,7 +198,7 @@ app.openapi(listAbandonedCheckoutSummariesRoute, async (c) => {
     assertContactSearchAllowed(c, "search", search);
     const offset = (page - 1) * limit;
     assertPageReachable(offset);
-    const combinedWhere = abandonedCheckoutSearchCondition(db, search);
+    const combinedWhere = await abandonedCheckoutSearchCondition(db, search);
     const [counted, rows] = await db.batch([
         cappedCountQuery(db, db.select(COUNT_PROBE_COLUMN).from(abandonedCheckouts).where(combinedWhere).$dynamic()),
         db.select({
