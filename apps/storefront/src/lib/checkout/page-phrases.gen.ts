@@ -56,6 +56,7 @@ export const PAGE_PHRASES = {
     "deliveryCountryUnavailableText",
     "deliveryRequiredText",
     "discountAlreadyAppliedText",
+    "discountAlreadyUsedText",
     "discountAppliedText",
     "discountApplyFailedText",
     "discountBundleBetterText",
