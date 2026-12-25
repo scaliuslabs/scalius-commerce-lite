@@ -15,7 +15,6 @@ import {
 } from "~/components/ui/alert-dialog";
 import { Textarea } from "~/components/ui/textarea";
 import { useOrderMoney } from "~/hooks/use-order-currency";
-import { useHydrated } from "~/hooks/use-hydrated";
 import { useOrderActionPermissions } from "~/hooks/use-order-action-permissions";
 import { useMessages } from "~/i18n";
 import { orderTimelineMessages } from "~/i18n/order-timeline";
@@ -63,7 +62,6 @@ function OrderTimeline({ order }: { order: Order }) {
   const o = useMessages(orderMessages);
   const r = useMessages(resourceMessages);
   const { fmt } = useOrderMoney(order);
-  const hydrated = useHydrated();
   const permissions = useOrderActionPermissions();
   const canComment = permissions.canEditOrders;
   const [comment, setComment] = useState("");
@@ -79,7 +77,7 @@ function OrderTimeline({ order }: { order: Order }) {
   const running = useRef(false);
   useEffect(() => () => { request.current += 1; }, []);
   // Prefetch warms the first page in the same infinite-query cache shape.
-  const query = useInfiniteQuery({ ...orderTimelineWindowOptions(order.id, windows.at(-1)), enabled: hydrated, staleTime: ORDER_DETAIL_PREFETCH_STALE_MS });
+  const query = useInfiniteQuery({ ...orderTimelineWindowOptions(order.id, windows.at(-1)), staleTime: ORDER_DETAIL_PREFETCH_STALE_MS });
   useLayoutEffect(() => {
     if (!focusRow) return;
     const row = Array.from(history.current?.querySelectorAll<HTMLElement>("[data-timeline-event]") ?? [])
@@ -215,7 +213,7 @@ function OrderTimeline({ order }: { order: Order }) {
         ) : null}
         <div ref={history} role="region" aria-label={t("timeline.title")} aria-busy={busy !== null} className="space-y-4">
         <p role="status" aria-live="polite" className="sr-only">{announcement}</p>
-        {!hydrated || (query.isLoading && events.length === 0) ? (
+        {query.isLoading && events.length === 0 ? (
           <p className="text-muted-foreground">{t("read.loading")}</p>
         ) : events.length === 0 && !query.isError ? (
           <p className="text-muted-foreground">{t("timeline.empty")}</p>
