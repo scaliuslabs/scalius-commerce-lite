@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { lazy, Suspense, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { AlertCircle, Laptop, MonitorSmartphone, Smartphone, Tablet } from "lucide-react";
 import { toast } from "~/lib/toast";
@@ -16,13 +16,14 @@ import {
   type AccountSessionsResponse,
 } from "~/lib/api-query-options/auth-management";
 import { myAppSignInsQueryOptions } from "~/lib/api-query-options/app-sign-ins";
-import { AppDeviceList } from "~/components/admin/app-devices/AppDeviceList";
 import { queryKeys } from "~/lib/query-keys";
 import { formatDateTime, useMessages } from "~/i18n";
 import { accountMessages } from "~/i18n/account";
-import { appDevicesMessages } from "~/i18n/app-devices";
 import { accountFailureMessage, type AccountMessage } from "./account-error";
 import { useCommand } from "~/lib/use-command";
+
+/** Only someone signed in to an app on another device has any. */
+const MyAppDevices = lazy(() => import("~/components/admin/app-devices/AppDeviceList").then((module) => ({ default: module.MyAppDevices })));
 
 const DEVICE_ICONS = { mobile: Smartphone, tablet: Tablet, desktop: Laptop, unknown: MonitorSmartphone } as const;
 
@@ -38,7 +39,6 @@ export function AccountSessions() {
   const queryClient = useQueryClient();
   const sessionsQuery = useQuery(accountSessionsQueryOptions());
   const appSignIns = useQuery(myAppSignInsQueryOptions()).data?.signIns ?? [];
-  const devices = useMessages(appDevicesMessages);
   const [confirm, setConfirm] = useState<AccountSession | "others" | null>(null);
   const sessions = sessionsQuery.data?.sessions ?? [];
   const canSignOutOthers = sessions.some((session) => !session.current) || Boolean(sessionsQuery.data?.hasMore) || appSignIns.length > 0;
@@ -151,10 +151,7 @@ export function AccountSessions() {
         )}
         {sessionsQuery.data?.hasMore ? <p className="pt-3 text-body text-muted-foreground">{t("moreDevices")}</p> : null}
         {appSignIns.length > 0 ? (
-          <section aria-labelledby="app-devices" className="mt-3 border-t border-border pt-3">
-            <h3 id="app-devices" className="pb-3 text-body font-medium">{devices("inApps")}</h3>
-            <AppDeviceList signIns={appSignIns} of="me" />
-          </section>
+          <Suspense fallback={null}><MyAppDevices signIns={appSignIns} /></Suspense>
         ) : null}
       </CardContent>
       {/* Only when another device is signed in: never a disabled button without a reason (C5). */}

@@ -17,6 +17,8 @@ import { z } from "zod";
 import { type NetTermsSettings, NET_TERMS_TAGS_MAX, NET_TERMS_SEGMENTS_MAX, DEFAULT_NET_TERMS_SETTINGS } from "./net-terms";
 
 export * from "./net-terms";
+export * from "./recorded-payment";
+import type { RecordedPaymentVia } from "./recorded-payment";
 
 /** The built-in deferred method: an invoice paid within the merchant's net days. */
 export const NET_TERMS_PAYMENT_METHOD = "net_terms";
@@ -66,10 +68,6 @@ export function isPaymentOverdue(order: {
   return due <= at;
 }
 
-/** How a recorded (offline) payment reached the merchant. */
-export const RECORDED_PAYMENT_VIAS = ["bank_transfer", "cash", "cheque", "card_terminal", "mobile_wallet", "other"] as const;
-export type RecordedPaymentVia = (typeof RECORDED_PAYMENT_VIAS)[number];
-
 /**
  * How a buyer pays at a point of sale (a tender): cash in the till, a card
  * on the app's terminal, a mobile wallet, or something else. Each tender is
@@ -80,18 +78,3 @@ export type PointOfSaleTenderVia = (typeof POINT_OF_SALE_TENDER_VIAS)[number];
 
 /** Tenders one sale takes (a split between cash and card, a few cards). */
 export const POINT_OF_SALE_TENDERS_MAX = 5;
-
-/**
- * `order_payments.payment_method` of a payment staff or an app recorded (a
- * bank transfer against an invoice): not a gateway, refunded as a confirmed
- * manual settlement like cash on delivery.
- *
- * It is also `orders.payment_method` of an order paid as it was placed:
- * staff marked it paid (cash, a bank transfer, a wallet) or it was sold in
- * person (a point of sale). Such an order is never a pay-later invoice: it
- * has no terms or due date, and its money is the recorded payments of their
- * `via`, written right after the order commits.
- */
-export const RECORDED_PAYMENT_METHOD = "manual";
-/** The staff-facing name of an order paid as it was placed. */
-export const RECORDED_PAYMENT_LABEL = "Recorded payment";

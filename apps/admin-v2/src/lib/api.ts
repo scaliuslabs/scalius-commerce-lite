@@ -16,7 +16,6 @@ import { getLocale } from "~/i18n";
 import { AdminApiResponseError } from "./admin-api-error";
 import { adminApiReadSignal } from "./admin-api-timeout";
 import { noticeAdminUnauthorized } from "./admin-session-lost";
-import { isCreatePath, sendCreate } from "./create-attempts";
 import { withDashboardBasePath } from "./dashboard-base-path";
 import { noteStoreCommitSeq } from "./store-commit-seq";
 
@@ -42,8 +41,10 @@ export async function fetchAdminApi(request: Request): Promise<Response> {
     signal: adminApiReadSignal(request.method, request.signal),
   });
   // A create without a key of its own gets one here, so a repeat after a lost answer never makes a second record.
-  const response = request.method === "POST" && isCreatePath(url.pathname) && !request.headers.has("Idempotency-Key")
-    ? await sendCreate(url.pathname, new TextDecoder().decode(bytes ?? undefined), (key) => {
+  // Its code comes with the first POST (warmed after the first paint); without it nothing is sent.
+  const creates = request.method === "POST" && !request.headers.has("Idempotency-Key") ? await import("./create-attempts") : null;
+  const response = creates?.isCreatePath(url.pathname)
+    ? await creates.sendCreate(url.pathname, new TextDecoder().decode(bytes ?? undefined), (key) => {
         const headers = new Headers(request.headers);
         headers.set("Idempotency-Key", key);
         return send(headers);

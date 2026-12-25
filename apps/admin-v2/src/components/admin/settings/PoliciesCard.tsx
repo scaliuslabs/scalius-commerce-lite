@@ -26,7 +26,7 @@ import { queryKeys } from "~/lib/query-keys";
 import { getLocale, useMessages } from "~/i18n";
 import { settingsMessages } from "~/i18n/settings";
 import { policiesMessages } from "~/i18n/settings-policies";
-import { policyTemplate, type PolicyKind } from "./policy-templates";
+import type { PolicyKind } from "./policy-templates";
 import { SettingsLoadFailure } from "./SettingsLoadFailure";
 import { SettingsCard, SettingsCardLoading, SettingsDialog, SettingsField, SettingsRow } from "./SettingsPage";
 import { useCommand } from "~/lib/use-command";
@@ -193,6 +193,7 @@ function PolicyFields({ kind, canEdit }: { kind: PolicyKind; canEdit: boolean })
         : null,
       queryClient.ensureQueryData(storeLanguagesQueryOptions()).catch(() => null),
     ]);
+    const { policyTemplate } = await import("./policy-templates");
     const template = policyTemplate(
       kind,
       {

@@ -12,6 +12,17 @@ import { queryKeys } from "~/lib/query-keys";
 import { toast } from "~/lib/toast";
 import { useCommand } from "~/lib/use-command";
 
+/** My account's own part of them, under its heading. */
+export function MyAppDevices({ signIns }: { signIns: AppSignIn[] }) {
+  const t = useMessages(appDevicesMessages);
+  return (
+    <section aria-labelledby="app-devices" className="mt-3 border-t border-border pt-3">
+      <h3 id="app-devices" className="pb-3 text-body font-medium">{t("inApps")}</h3>
+      <AppDeviceList signIns={signIns} of="me" />
+    </section>
+  );
+}
+
 /**
  * Devices signed in to apps, each with its sign-out: your own (named by app)
  * on My account, or every person's on one app's page (`of` that app).

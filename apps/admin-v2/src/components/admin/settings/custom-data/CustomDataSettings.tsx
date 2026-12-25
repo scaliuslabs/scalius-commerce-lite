@@ -4,7 +4,7 @@
 // plugin's fields are listed but only the plugin edits or deletes them; the
 // fields of an app that is no longer installed read "From a removed app", and
 // that app's data can be deleted from the card above the list.
-import { useState } from "react";
+import { lazy, Suspense, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { ArrowDown, ArrowUp, MoreHorizontal } from "lucide-react";
 import { toast } from "~/lib/toast";
@@ -39,7 +39,10 @@ import {
 } from "~/lib/api-query-options/custom-fields";
 import { SettingsCard, SettingsCardLoading } from "../SettingsPage";
 import { SettingsLoadFailure } from "../SettingsLoadFailure";
-import { CustomFieldDefinitionDialog } from "./CustomFieldDefinitionDialog";
+import { useOpenedOnce } from "~/hooks/use-opened-once";
+
+/** Its fields of every type load with the first "Add field" or Edit. */
+const CustomFieldDefinitionDialog = lazy(() => import("./CustomFieldDefinitionDialog").then((module) => ({ default: module.CustomFieldDefinitionDialog })));
 
 export function CustomDataSettings() {
   const t = useMessages(customFieldMessages);
@@ -47,6 +50,7 @@ export function CustomDataSettings() {
   const [ownerType, setOwnerType] = useState<CustomFieldOwnerType>("product");
   const { data, isError, refetch } = useQuery(customFieldDefinitionsQueryOptions());
   const [editing, setEditing] = useState<{ definition: CustomFieldDefinition | null } | null>(null);
+  const dialogUsed = useOpenedOnce(editing !== null);
   const [deleting, setDeleting] = useState<CustomFieldDefinitionListItem | null>(null);
   const remove = useDeleteCustomFieldDefinition();
   const reorder = useReorderCustomFieldDefinitions();
@@ -167,12 +171,16 @@ export function CustomDataSettings() {
           </ul>
         )}
       />
-      <CustomFieldDefinitionDialog
-        ownerType={editing?.definition?.ownerType ?? ownerType}
-        definition={editing?.definition ?? null}
-        open={editing !== null}
-        onOpenChange={(open) => (open ? undefined : setEditing(null))}
-      />
+      {dialogUsed ? (
+        <Suspense fallback={null}>
+          <CustomFieldDefinitionDialog
+            ownerType={editing?.definition?.ownerType ?? ownerType}
+            definition={editing?.definition ?? null}
+            open={editing !== null}
+            onOpenChange={(open) => (open ? undefined : setEditing(null))}
+          />
+        </Suspense>
+      ) : null}
       <ConfirmDialog
         open={deleting !== null}
         onOpenChange={(open) => (open ? undefined : setDeleting(null))}
