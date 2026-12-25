@@ -21,7 +21,7 @@ import { fromMinor } from "@scalius/shared/money";
 import { authMiddleware } from "../../middleware/auth";
 import { successEnvelope } from "../../schemas/responses";
 import { ok } from "../../utils/api-response";
-import { validateReceiptToken } from "../../utils/order-receipt-token";
+import { refuseClosedOrder, validateReceiptToken } from "../../utils/order-receipt-token";
 import { NotFoundError } from "../../utils/api-error";
 import { resolvePaymentSessionRecovery, type PaymentSessionProof } from "../payment/payment-session-create";
 import { buyerPaymentRecoverySchema } from "../shared/buyer-order-view";
@@ -149,7 +149,7 @@ app.openapi(createRoute({
       imageStatus: media.status,
     }).from(orderItems).leftJoin(media, eq(media.id, orderItems.productImageMediaId)).where(eq(orderItems.orderId, orderId)),
   ]);
-  if (!order || order.deletedAt) throw new NotFoundError("Payment link not found");
+  if (!order || order.deletedAt) return refuseClosedOrder(db, orderId, "Payment link not found");
   const payment = await resolvePaymentSessionRecovery(c, { orderId, proof });
   const money = orderMoneyAmounts(order);
   const places = order.currencyDecimalPlaces;

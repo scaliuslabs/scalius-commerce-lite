@@ -6,7 +6,7 @@ import { expect, it } from "vitest";
 import { sql } from "drizzle-orm";
 import type { Database } from "@scalius/database/client";
 import { promotionUsageDriftSql } from "@scalius/database/derived-projections";
-import { archiveStaleIncompleteOrders, startCheckoutOver, updateOrderStatus } from "@scalius/core/modules/orders";
+import { archiveStaleIncompleteOrders, readEndedCheckout, startCheckoutOver, updateOrderStatus } from "@scalius/core/modules/orders";
 import { processPaymentConfirmed, processPaymentFailed } from "@scalius/core/modules/payments";
 import { activatePromotion, createPromotionDraft, getPromotionOrderUsage } from "@scalius/core/modules/promotions";
 import { checkoutDocument, currencyDocument, paymentMethodsDocument, stripeDocument } from "@scalius/core/modules/settings";
@@ -246,16 +246,21 @@ export function unpaidCodeTests(open: () => Promise<UnpaidCodeStore> | UnpaidCod
     await processPaymentFailed(shop.db, { orderId: first.orderId!, provider: "stripe", providerRef: "pi_first" });
     expect(await startCheckoutOver(shop.db, first.orderId!)).toBe(true);
     expect(await stateOf(shop, first.orderId!)).toEqual({ status: "cancelled", archived: 1 });
+    expect(await readEndedCheckout(shop.db, first.orderId!)).toMatchObject({ orderNumber: expect.any(Number), money: "none" });
     expect(await shelf(shop)).toEqual({ stock: 50, held: 0 });
     const cash = await shop.checkout(RINA, "ONCE", "cod");
     expect(cash).toMatchObject(ACCEPTED);
     expect(await shelf(shop)).toEqual({ stock: 50, held: 1 });
     // Ended once; a placed order never ends this way.
     expect([await startCheckoutOver(shop.db, first.orderId!), await startCheckoutOver(shop.db, cash.orderId!)]).toEqual([false, false]);
+    expect(await readEndedCheckout(shop.db, cash.orderId!)).toBeNull();
     // The first payment lands all the same: it pays nothing and goes back, as any late one, and the cash order stands.
     const late = await processPaymentConfirmed(shop.db, { orderId: first.orderId!, provider: "stripe", amountMinor: 51_000, currency: "BDT", providerRef: "pi_first", secondaryRef: "ch_first" });
     expect(late.latePayment).toBeTruthy();
-    expect((await stateOf(shop, first.orderId!)).status).toBe("cancelled");
+    const ended = await stateOf(shop, first.orderId!);
+    expect(ended.status).toBe("cancelled");
+    // Money that waits for staff keeps the order in view; else its buyer reads that it goes back.
+    if (ended.archived) expect(await readEndedCheckout(shop.db, first.orderId!)).toMatchObject({ money: "returned" });
     expect(await stateOf(shop, cash.orderId!)).toMatchObject({ archived: 0 });
     expect(await shelf(shop)).toEqual({ stock: 50, held: 1 });
   });
@@ -283,6 +288,9 @@ export function unpaidCodeTests(open: () => Promise<UnpaidCodeStore> | UnpaidCod
     // A page left open does not keep it: it is closed after.
     expect(await startCheckoutOver(shop.db, order.orderId!)).toBe(true);
     expect(await shop.db.all(sql`SELECT status FROM payment_session_attempts`)).toEqual([{ status: "cancelling" }]);
+    expect(await readEndedCheckout(shop.db, order.orderId!)).toMatchObject({ money: "open" });
+    await shop.run("UPDATE payment_session_attempts SET status = 'cancelled'");
+    expect(await readEndedCheckout(shop.db, order.orderId!)).toMatchObject({ money: "none" });
   });
 
   it("shows the merchant the uses and savings of placed orders, and the nightly check agrees", async () => {

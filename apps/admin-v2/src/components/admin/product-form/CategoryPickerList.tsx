@@ -78,7 +78,6 @@ export default function CategoryPickerList({
         queryClient.invalidateQueries({ queryKey: queryKeys.categories.list() }),
         queryClient.invalidateQueries({ queryKey: queryKeys.categories.formOptions() }),
         queryClient.invalidateQueries({ queryKey: queryKeys.collections.categoryOptions() }),
-        queryClient.invalidateQueries({ queryKey: queryKeys.products.stats() }),
       ]);
       toast.success(t("categoryCreated"), { description: t("categoryCreatedHint") });
       onClose();

@@ -195,28 +195,34 @@ export function heldNowSql(row: { status: unknown; metadata: unknown; createdAt:
 }
 
 /**
- * An order (its id column) holds money that came late and has not gone back:
- * a payment marked `refund` with less of it refunded or withdrawn by a bank
- * than came in, or a hold marked so that its provider still keeps and that is
- * not being released, or that is left to staff. Reads the
- * order's own rows only; the marked ones have a partial index
- * (`order_payments_late_refund_idx`, 0220).
+ * What of a payment marked late (`order_payments` read as `late`) is still to
+ * go back, minor units: of money taken, what came in less what was refunded
+ * or withdrawn by a bank; of a hold, all of it while its provider still keeps
+ * it, unless it is being released (one left to staff is not). The reader asks
+ * for the mark (`lateRefundMarkedSql`).
+ */
+export function lateMoneyLeftSql(): SQL<number> {
+  return sql<number>`(CASE
+    WHEN late.status = ${PaymentRecordStatus.SUCCEEDED} THEN late.amount_minor
+      - coalesce((SELECT sum(${refundAttempts.amountMinor}) FROM ${refundAttempts}
+          WHERE ${refundAttempts.sourcePaymentId} = late.id AND ${refundAttempts.status} = 'refunded'), 0)
+      - coalesce((SELECT sum(${paymentDisputes.countedMinor}) FROM ${paymentDisputes}
+          WHERE ${paymentDisputes.paymentId} = late.id AND ${paymentDisputes.funds} = 'withdrawn'), 0)
+    WHEN ${heldNowSql({ status: sql`late.status`, metadata: sql`late.metadata`, createdAt: sql`late.created_at` })}
+      AND NOT EXISTS (SELECT 1 FROM ${paymentSessionAttempts}
+        WHERE ${paymentSessionAttempts.attemptKey} = 'void:' || late.id AND (${paymentSessionAttempts.status} = 'pending'
+          OR (${paymentSessionAttempts.status} = 'uncertain' AND json_extract(late.metadata, '$.latePayment.sending') IS NOT NULL))) THEN late.amount_minor
+    ELSE 0 END)`.mapWith(Number);
+}
+
+/**
+ * An order (its id column) holds money that came late and has not gone back
+ * (`lateMoneyLeftSql`). Reads the order's own rows only; the marked ones have
+ * a partial index (`order_payments_late_refund_idx`, 0220).
  */
 export function lateMoneyToReturnSql(orderId: SQL): SQL {
-  return sql`EXISTS (
-    SELECT 1 FROM ${orderPayments} AS late
-    WHERE late.order_id = ${orderId}
-      AND ${lateRefundMarkedSql(sql`late.metadata`)}
-      AND ((late.status = ${PaymentRecordStatus.SUCCEEDED} AND late.amount_minor
-          > coalesce((SELECT sum(${refundAttempts.amountMinor}) FROM ${refundAttempts}
-              WHERE ${refundAttempts.sourcePaymentId} = late.id AND ${refundAttempts.status} = 'refunded'), 0)
-            + coalesce((SELECT sum(${paymentDisputes.countedMinor}) FROM ${paymentDisputes}
-              WHERE ${paymentDisputes.paymentId} = late.id AND ${paymentDisputes.funds} = 'withdrawn'), 0))
-        OR (${heldNowSql({ status: sql`late.status`, metadata: sql`late.metadata`, createdAt: sql`late.created_at` })}
-          AND NOT EXISTS (SELECT 1 FROM ${paymentSessionAttempts}
-            WHERE ${paymentSessionAttempts.attemptKey} = 'void:' || late.id AND (${paymentSessionAttempts.status} = 'pending'
-              OR (${paymentSessionAttempts.status} = 'uncertain' AND json_extract(late.metadata, '$.latePayment.sending') IS NOT NULL)))))
-  )`;
+  return sql`EXISTS (SELECT 1 FROM ${orderPayments} AS late
+    WHERE late.order_id = ${orderId} AND ${lateRefundMarkedSql(sql`late.metadata`)} AND ${lateMoneyLeftSql()} > 0)`;
 }
 
 /** When the provider lets the payment's hold go (unix seconds), as it said, or null. */

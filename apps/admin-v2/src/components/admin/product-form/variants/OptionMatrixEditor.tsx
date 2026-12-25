@@ -731,7 +731,6 @@ const OptionMatrix = React.forwardRef<OptionMatrixEditorHandle, OptionMatrixEdit
       queryClient.invalidateQueries({
         queryKey: queryKeys.products.collectionOptions(),
       }),
-      queryClient.invalidateQueries({ queryKey: queryKeys.products.stats() }),
       queryClient.invalidateQueries({ queryKey: queryKeys.dashboard.all }),
       queryClient.invalidateQueries({ queryKey: queryKeys.inventory.list() }),
       queryClient.invalidateQueries({ queryKey: inventoryLocationKeys.productLevels(productId!) }),

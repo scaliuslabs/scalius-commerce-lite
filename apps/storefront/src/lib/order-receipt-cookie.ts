@@ -132,6 +132,19 @@ export function readOrderReceiptCookie(cookieHeader: string | null | undefined, 
   return readProofCookie(cookieHeader, orderId, getOrderReceiptCookieName(orderId));
 }
 
+/**
+ * The order this browser placed after `orderId`, or "": browsers send a
+ * cookie set later later, and a receipt's name carries its order's id.
+ */
+export function readLaterOrderId(cookieHeader: string | null | undefined, orderId: string): string {
+  const names = (cookieHeader ?? "").split(";").map((part) => part.trim().split("=")[0]!);
+  const later = names.slice(names.indexOf(getOrderReceiptCookieName(orderId)) + 1).flatMap((name) => {
+    const id = name.startsWith(RECEIPT_COOKIE_PREFIX) ? name.slice(RECEIPT_COOKIE_PREFIX.length, name.lastIndexOf("_")) : "";
+    return id && getOrderReceiptCookieName(id) === name ? [id] : [];
+  });
+  return later.at(-1) ?? "";
+}
+
 /** The pay link this browser opened for the order (`/pay/<token>`): it opens the payment page only, never the receipt. */
 function getPayLinkCookieName(orderId: string): string {
   const normalized = orderId.trim();

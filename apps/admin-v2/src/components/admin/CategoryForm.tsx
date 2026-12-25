@@ -119,7 +119,6 @@ export function CategoryForm({ defaultValues, isEdit = false, publishReadiness }
       queryKeys.categories.list(),
       queryKeys.categories.formOptions(),
       queryKeys.collections.categoryOptions(),
-      queryKeys.products.stats(),
       ...(isEdit && defaultValues?.id ? [queryKeys.categories.detail(defaultValues.id)] : []),
     ],
     onSuccess: (result) => {

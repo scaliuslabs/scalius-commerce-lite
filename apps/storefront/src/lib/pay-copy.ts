@@ -27,6 +27,12 @@ export interface PayCopy {
   startOver: string;
   startOverHelp: string;
   startOverHelpCash: string;
+  /** A checkout that ended unpaid, to its buyer who comes back to it. */
+  endedTitle: (number: string) => string;
+  endedMoney: Record<"none" | "returned" | "open", string>;
+  endedNext: string;
+  openCart: string;
+  latestOrder: string;
   trackOrder: string;
   viewOrder: string;
   shop: string;
@@ -81,6 +87,15 @@ const COPY: Record<StorefrontLanguage, PayCopy> = {
     startOver: "Pay another way or change the order",
     startOverHelp: "This cancels the unpaid order and opens your cart again, with your details.",
     startOverHelpCash: "This cancels the unpaid order and opens your cart again, with your details. You can choose cash on delivery there.",
+    endedTitle: (number) => (number ? `Order ${number} ended without payment` : "This order ended without payment"),
+    endedMoney: {
+      none: "No money was taken for it.",
+      returned: "Your payment for it came too late, so that money goes back to you.",
+      open: "If you paid for it just now, that money goes back to you.",
+    },
+    endedNext: "Its items are no longer held for you.",
+    openCart: "Open your cart",
+    latestOrder: "View your latest order",
     trackOrder: "Find your order",
     viewOrder: "View your order",
     shop: "Go to the store",
@@ -128,6 +143,15 @@ const COPY: Record<StorefrontLanguage, PayCopy> = {
     startOver: "অন্যভাবে টাকা দিন বা অর্ডার বদলান",
     startOverHelp: "এতে টাকা না দেওয়া অর্ডারটি বাতিল হবে, আর আপনার তথ্যসহ কার্ট আবার খুলবে।",
     startOverHelpCash: "এতে টাকা না দেওয়া অর্ডারটি বাতিল হবে, আর আপনার তথ্যসহ কার্ট আবার খুলবে। সেখানে ক্যাশ অন ডেলিভারি বেছে নিতে পারবেন।",
+    endedTitle: (number) => (number ? `${number} নম্বর অর্ডারটি টাকা ছাড়াই শেষ হয়েছে` : "অর্ডারটি টাকা ছাড়াই শেষ হয়েছে"),
+    endedMoney: {
+      none: "এর জন্য কোনো টাকা কাটা হয়নি।",
+      returned: "এর টাকা দেরিতে এসেছে, তাই সেই টাকা আপনার কাছে ফেরত যাবে।",
+      open: "এইমাত্র এর জন্য টাকা দিয়ে থাকলে সেই টাকা আপনার কাছে ফেরত যাবে।",
+    },
+    endedNext: "এর পণ্যগুলো আর আপনার জন্য রাখা নেই।",
+    openCart: "আপনার কার্ট খুলুন",
+    latestOrder: "আপনার সর্বশেষ অর্ডার দেখুন",
     trackOrder: "অর্ডার খুঁজুন",
     viewOrder: "আপনার অর্ডার দেখুন",
     shop: "দোকানে যান",
