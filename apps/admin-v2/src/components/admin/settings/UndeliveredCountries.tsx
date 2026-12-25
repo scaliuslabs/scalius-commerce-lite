@@ -11,7 +11,7 @@ import { getLocale, useMessages } from "~/i18n";
 import { undeliveredMessages } from "~/i18n/settings-shipping";
 import { ADMIN_PERMISSIONS } from "~/lib/admin-permissions";
 import { checkoutReadinessQuery } from "~/lib/api-query-options/settings-screens";
-import { countryName } from "./markets/MarketCountryPicker";
+import { countryName } from "~/lib/country-name";
 
 export function UndeliveredCountries({ marketId }: { marketId?: string }) {
   const t = useMessages(undeliveredMessages);

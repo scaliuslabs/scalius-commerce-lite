@@ -6,7 +6,7 @@
 // buyers read it in. The handle, rarely changed, is folded away. One save bar saves the page under the revision it loaded; the
 // delete action sits apart at the bottom.
 import { RecordNotFound } from "~/components/admin/states/NotFound";
-import { useState } from "react";
+import { useState, lazy, Suspense } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { getDecimalPlaces } from "@scalius/shared/currency";
@@ -42,15 +42,15 @@ import { getServerFnError } from "~/lib/api-helpers";
 import { isAdminApiNotFoundError } from "~/lib/admin-api-error";
 import { storeLanguagesQueryOptions } from "~/lib/api-query-options/store-languages";
 import { languageName } from "~/lib/language-name";
-import { LANGUAGE_CODES } from "../../translations/translation-form";
+import { LANGUAGE_CODES } from "~/lib/language-codes";
 import { marketCurrenciesQueryOptions, marketWriteInvalidations, marketsQueryOptions, saveMarket, useDeleteMarket } from "~/lib/api-query-options/markets";
 import { SettingsCard, SettingsCardLoading, SettingsField, SettingsPage } from "../SettingsPage";
 import { SettingsCheckbox } from "../SettingsCheckbox";
 import { SettingsAdvanced } from "../SettingsAdvanced";
 import { SettingsLoadFailure } from "../SettingsLoadFailure";
-import { UndeliveredCountries } from "../UndeliveredCountries";
 import { ExchangeRateSource } from "./ExchangeRateSource";
-import { MarketCountryPicker, countryName } from "./MarketCountryPicker";
+import { countryName } from "~/lib/country-name";
+import { MarketCountryPicker } from "./MarketCountryPicker";
 import { MarketPriceLists } from "./MarketPriceLists";
 import { money } from "./market-money";
 import {
@@ -74,6 +74,9 @@ import {
 import { FieldRow } from "~/components/ui/field";
 import { standaloneLinkClassName } from "~/components/ui/link";
 import { problemsAt } from "~/components/admin/shared/SaveBar";
+
+/** Told once the readiness is read; no form field waits for it. */
+const UndeliveredCountries = lazy(() => import("../UndeliveredCountries").then((module) => ({ default: module.UndeliveredCountries })));
 
 function displayName(code: string, type: "currency"): string {
   try {
@@ -180,7 +183,7 @@ export function MarketEditor({ marketId }: { marketId: string }) {
           onChange={(countries) => setValue("countries", countries)}
         />
         {problems.countries ? <p id="market-countries-note" role="alert" className="text-body text-destructive">{t(problems.countries)}</p> : null}
-        <UndeliveredCountries marketId={marketId} />
+        <Suspense fallback={null}><UndeliveredCountries marketId={marketId} /></Suspense>
       </SettingsCard>
 
       <CurrencyCard values={values} savedCurrency={saved.data.currencyCode} canEdit={canEdit} rateValid={!problems.rate} setValues={setValues} />

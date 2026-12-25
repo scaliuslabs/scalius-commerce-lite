@@ -13568,6 +13568,7 @@ export type GetApiV1StorefrontLayoutResponses = {
                 onlinePaymentRequiredText: string;
                 giftCardPaysText: string;
                 deliveryUnavailableText: string;
+                deliveryCountryUnavailableText: string;
                 customizationNeededText: string;
                 customizationInvalidText: string;
                 updateCartItemText: string;
@@ -68806,6 +68807,18 @@ export type GetApiV1AdminSettingsCheckoutReadinessResponses = {
             hasActiveDeliveryHierarchy: boolean;
             customerSignInRequired: boolean;
             hasUsableCustomerSignIn: boolean;
+            /**
+             * Countries the markets sell to that no delivery charge serves; a draft market's too, to set before it goes live.
+             */
+            undeliveredCountries: Array<{
+                countryCode: string;
+                marketId: string;
+                market: string;
+                /**
+                 * The market is active: buyers there cannot order what is delivered.
+                 */
+                live: boolean;
+            }>;
         };
     };
 };
@@ -78169,7 +78182,7 @@ export type GetApiV1AdminOrdersResponses = {
                  */
                 refundDue: number;
                 /**
-                 * What is to go back to the buyer, for whatever reason (view=money_to_return only).
+                 * All to give back; in lists, on view=money_to_return only.
                  */
                 moneyToReturn?: number;
                 refundedAmount: number;
@@ -78728,7 +78741,7 @@ export type GetApiV1AdminOrdersPaymentRecoveryResponses = {
                  */
                 refundDue: number;
                 /**
-                 * What is to go back to the buyer, for whatever reason (view=money_to_return only).
+                 * All to give back; in lists, on view=money_to_return only.
                  */
                 moneyToReturn?: number;
                 refundedAmount: number;
@@ -80542,7 +80555,7 @@ export type GetApiV1AdminOrdersByIdResponses = {
              */
             refundDue: number;
             /**
-             * What is to go back to the buyer, for whatever reason (view=money_to_return only).
+             * All to give back; in lists, on view=money_to_return only.
              */
             moneyToReturn?: number;
             refundedAmount: number;
@@ -80569,11 +80582,15 @@ export type GetApiV1AdminOrdersByIdResponses = {
              */
             returnDeliveryShare?: number;
             /**
-             * To give back beside `refundDue`: held beyond the total.
+             * Of `moneyToReturn`: paid beyond the total.
              */
             overpaid?: number;
             /**
-             * Worth of items back unpaid for: `balanceDue` is that much less.
+             * Of it, a failed refund.
+             */
+            failedRefund?: number;
+            /**
+             * Worth of items back unpaid for.
              */
             returnedNotCharged?: number;
             editReadiness: {

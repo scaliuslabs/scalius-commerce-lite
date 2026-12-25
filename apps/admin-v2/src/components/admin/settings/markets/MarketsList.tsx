@@ -22,7 +22,7 @@ import { languageName } from "~/lib/language-name";
 import { SettingsCard, SettingsCardLoading } from "../SettingsPage";
 import { SettingsLoadFailure } from "../SettingsLoadFailure";
 import { CreateMarketDialog } from "./CreateMarketDialog";
-import { countryName } from "./MarketCountryPicker";
+import { countryName } from "~/lib/country-name";
 import { countriesTakenByOthers, marketPresencePaths } from "./market-form";
 
 function PrimaryBadge() {
