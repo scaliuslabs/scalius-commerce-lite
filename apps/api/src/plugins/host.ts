@@ -28,7 +28,7 @@ import {
 } from "@scalius/core/modules/plugins";
 import { storeLimits } from "@scalius/shared/capacity";
 import { isWithinRateLimit } from "../utils/rate-limit";
-import { readStoreIdentity } from "@scalius/core/modules/notifications";
+import { readStoreNameAndLanguage } from "@scalius/core/modules/notifications";
 import { readStoreCurrency } from "@scalius/core/modules/markets";
 import { storeTimeZoneOf } from "../utils/store-time-zone";
 import {
@@ -376,7 +376,7 @@ export class PluginHost {
       this.storeInfo ??= this.storeSource();
       return this.storeInfo;
     }
-    this.storeInfo ??= Promise.all([readStoreIdentity(this.db), readStoreCurrency(this.db)]).then(([identity, currency]) => ({
+    this.storeInfo ??= Promise.all([readStoreNameAndLanguage(this.db), readStoreCurrency(this.db)]).then(([identity, currency]) => ({
       name: identity.name ?? "",
       url: this.env.STOREFRONT_URL?.trim() || null,
       currency: currency.code,
