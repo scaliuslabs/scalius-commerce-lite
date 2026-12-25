@@ -37,6 +37,8 @@ export function settingErrors(schema: Parsable, value: unknown): Map<string, Set
       errors.set(path, { key: "form.tooLong" });
     } else if (issue.code === "invalid_format" || /(?:^|\.)(?:href|link)$/.test(path)) {
       errors.set(path, { key: "form.linkInvalid" });
+    } else if (/(?:^|\.)video$/.test(path)) {
+      errors.set(path, { key: "form.videoInvalid" });
     } else if (issue.code === "custom") {
       errors.set(path, { key: "form.unique" });
     } else {

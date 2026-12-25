@@ -52,10 +52,10 @@ export function MergeChoiceHost() {
   const pending = useSyncExternalStore(subscribeMergeChoice, currentMergeChoice, () => null);
   const [choices, setChoices] = useState<Record<string, MergeChoice>>({});
   const rows = pending?.request.rows ?? [];
-  const rowKey = rows.map((row) => row.key).join("|");
+  // A key may hold any text (a translated sentence), so the rows are read as they are, never joined.
   useEffect(() => {
-    setChoices(Object.fromEntries(rowKey ? rowKey.split("|").map((key) => [key, "mine" as const]) : []));
-  }, [rowKey, pending]);
+    setChoices(Object.fromEntries((pending?.request.rows ?? []).map((row) => [row.key, "mine" as const])));
+  }, [pending]);
 
   return (
     <Dialog open={pending !== null} onOpenChange={(open) => { if (!open) answerMergeChoice(null); }}>

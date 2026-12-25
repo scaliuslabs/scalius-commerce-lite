@@ -153,7 +153,7 @@ app.openapi(createRoute({
     cursor: query.cursor,
     limit: query.limit,
     where,
-    ids: (condition, limit) => db.select({ id: categories.id }).from(categories).where(condition).orderBy(...keysetOrderBy(order)).limit(limit).all(),
+    ids: (fields, condition, limit) => db.select(fields).from(categories).where(condition).orderBy(...keysetOrderBy(order)).limit(limit).all(),
     load: (ids) => readCategoryResources(db, ids),
   });
   return ok(c, { categories: page.items, nextCursor: page.nextCursor });
@@ -287,7 +287,7 @@ app.openapi(createRoute({
     cursor: query.cursor,
     limit: query.limit,
     where,
-    ids: (condition, limit) => db.select({ id: collections.id }).from(collections).where(condition).orderBy(...keysetOrderBy(order)).limit(limit).all(),
+    ids: (fields, condition, limit) => db.select(fields).from(collections).where(condition).orderBy(...keysetOrderBy(order)).limit(limit).all(),
     load: (ids) => readCollectionResources(db, ids),
   });
   return ok(c, { collections: page.items, nextCursor: page.nextCursor });
@@ -325,7 +325,7 @@ app.openapi(createRoute({
     cursor: query.cursor,
     limit: query.limit,
     where,
-    ids: (condition, limit) => db.select({ id: brands.id }).from(brands).where(condition).orderBy(...keysetOrderBy(order)).limit(limit).all(),
+    ids: (fields, condition, limit) => db.select(fields).from(brands).where(condition).orderBy(...keysetOrderBy(order)).limit(limit).all(),
     load: (ids) => getBrandsByIds(db, ids),
   });
   return ok(c, { brands: page.items, nextCursor: page.nextCursor });
@@ -363,7 +363,7 @@ app.openapi(createRoute({
     cursor: query.cursor,
     limit: query.limit,
     where,
-    ids: (condition, limit) => db.select({ id: pages.id }).from(pages).where(condition).orderBy(...keysetOrderBy(order)).limit(limit).all(),
+    ids: (fields, condition, limit) => db.select(fields).from(pages).where(condition).orderBy(...keysetOrderBy(order)).limit(limit).all(),
     load: async (ids) => {
       if (ids.length === 0) return [];
       const rows = await db.select(PAGE_READ_COLUMNS).from(pages).where(inArray(pages.id, ids)).all();
