@@ -8871,6 +8871,9 @@ export type AppTranslations = {
         widgets?: {
             [key: string]: string;
         };
+        screens?: {
+            [key: string]: string;
+        };
         listColumns?: {
             [key: string]: string;
         };
@@ -9038,6 +9041,14 @@ export type AppAdminSurfaces = {
         id: string;
         title: string;
         route: string;
+    }>;
+    /**
+     * Full screens (the app's own code in a sealed frame) the caller may open, each at /app-screen/<app id>/<screen id> of the dashboard.
+     */
+    screens: Array<{
+        id: string;
+        title: string;
+        placement: 'apps' | 'orders' | 'products' | 'customers' | 'marketing' | 'content' | 'analytics' | 'settings';
     }>;
     listColumns: Array<{
         /**
@@ -9211,6 +9222,10 @@ export type AppDetail = AppSummary & {
     } | null;
     runtime: 'bundled' | 'sandbox';
     runtimeAvailable: boolean;
+    /**
+     * The app has a phone app, card reader or other device staff sign in to it with a code (dashboard.apps.sign_ins.list lists them).
+     */
+    takesDevices: boolean;
     /**
      * Checkout functions that failed recently (circuit breaker); empty when every function answers.
      */
@@ -9452,6 +9467,11 @@ export type AppDetail = AppSummary & {
             id: string;
             title: string;
         }>;
+        screens: Array<{
+            id: string;
+            title: string;
+            placement: 'apps' | 'orders' | 'products' | 'customers' | 'marketing' | 'content' | 'analytics' | 'settings';
+        }>;
     };
     /**
      * What one run may use: the app's own limits within the store's.
@@ -9539,6 +9559,10 @@ export type AppGrant = {
      */
     storefrontConnect: Array<string>;
     /**
+     * Runs its own code in full screens of the dashboard, each in a sealed frame without the dashboard's cookies, storage or network.
+     */
+    adminScreens: boolean;
+    /**
      * Runs a pixel that hears buyer events on every page, checkout included, in a sandboxed frame, once the buyer's consent allows it.
      */
     storefrontPixel: boolean;
@@ -9615,6 +9639,10 @@ export type AppFeature = {
          * Adds pages, cards or actions to the dashboard.
          */
         admin: boolean;
+        /**
+         * Adds a full screen that runs the app's own code in the dashboard, in a sealed frame.
+         */
+        screens: boolean;
         /**
          * Scheduled jobs it runs.
          */
@@ -10417,6 +10445,179 @@ export type PostApiV1AgentAuthRevokeResponses = {
 };
 
 export type PostApiV1AgentAuthRevokeResponse = PostApiV1AgentAuthRevokeResponses[keyof PostApiV1AgentAuthRevokeResponses];
+
+export type PostApiV1AppSignInStartData = {
+    body: {
+        appId: string;
+        deviceName: string;
+    };
+    path?: never;
+    query?: never;
+    url: '/api/v1/app-sign-in/start';
+};
+
+export type PostApiV1AppSignInStartErrors = {
+    /**
+     * Validation error
+     */
+    400: ErrorResponse;
+    /**
+     * Not found
+     */
+    404: ErrorResponse;
+    /**
+     * The request body is larger than this operation takes (`payload_too_large`, `details.maxBytes`)
+     */
+    413: {
+        success: false;
+        error: {
+            code: string;
+            message: string;
+            details?: unknown;
+        };
+    };
+    /**
+     * Rate limit exceeded
+     */
+    429: ErrorResponse;
+    /**
+     * Server error
+     */
+    500: ErrorResponse;
+    /**
+     * Service unavailable
+     */
+    503: ErrorResponse;
+};
+
+export type PostApiV1AppSignInStartError = PostApiV1AppSignInStartErrors[keyof PostApiV1AppSignInStartErrors];
+
+export type PostApiV1AppSignInStartResponses = {
+    /**
+     * Code to show
+     */
+    200: {
+        deviceCode: string;
+        userCode: string;
+        verificationUri: string;
+        intervalSeconds: number;
+        expiresInSeconds: number;
+    };
+};
+
+export type PostApiV1AppSignInStartResponse = PostApiV1AppSignInStartResponses[keyof PostApiV1AppSignInStartResponses];
+
+export type PostApiV1AppSignInTokenData = {
+    body: {
+        deviceCode: string;
+    };
+    path?: never;
+    query?: never;
+    url: '/api/v1/app-sign-in/token';
+};
+
+export type PostApiV1AppSignInTokenErrors = {
+    /**
+     * Validation error
+     */
+    400: ErrorResponse;
+    /**
+     * The code is over: ask for a new one
+     */
+    410: unknown;
+    /**
+     * The request body is larger than this operation takes (`payload_too_large`, `details.maxBytes`)
+     */
+    413: {
+        success: false;
+        error: {
+            code: string;
+            message: string;
+            details?: unknown;
+        };
+    };
+    /**
+     * Rate limit exceeded
+     */
+    429: ErrorResponse;
+    /**
+     * Server error
+     */
+    500: ErrorResponse;
+};
+
+export type PostApiV1AppSignInTokenError = PostApiV1AppSignInTokenErrors[keyof PostApiV1AppSignInTokenErrors];
+
+export type PostApiV1AppSignInTokenResponses = {
+    /**
+     * The device is signed in
+     */
+    200: {
+        status: 'allowed';
+        token: string;
+    };
+    /**
+     * Nobody decided yet
+     */
+    202: {
+        status: 'waiting';
+        intervalSeconds: number;
+    };
+};
+
+export type PostApiV1AppSignInTokenResponse = PostApiV1AppSignInTokenResponses[keyof PostApiV1AppSignInTokenResponses];
+
+export type PostApiV1AppSignInEndData = {
+    body: {
+        [key: string]: never;
+    };
+    path?: never;
+    query?: never;
+    url: '/api/v1/app-sign-in/end';
+};
+
+export type PostApiV1AppSignInEndErrors = {
+    /**
+     * Validation error
+     */
+    400: ErrorResponse;
+    /**
+     * Unauthorized
+     */
+    401: ErrorResponse;
+    /**
+     * The request body is larger than this operation takes (`payload_too_large`, `details.maxBytes`)
+     */
+    413: {
+        success: false;
+        error: {
+            code: string;
+            message: string;
+            details?: unknown;
+        };
+    };
+    /**
+     * Rate limit exceeded
+     */
+    429: ErrorResponse;
+    /**
+     * Server error
+     */
+    500: ErrorResponse;
+};
+
+export type PostApiV1AppSignInEndError = PostApiV1AppSignInEndErrors[keyof PostApiV1AppSignInEndErrors];
+
+export type PostApiV1AppSignInEndResponses = {
+    /**
+     * The device is signed out
+     */
+    200: {
+        status: 'ended';
+    };
+};
+
+export type PostApiV1AppSignInEndResponse = PostApiV1AppSignInEndResponses[keyof PostApiV1AppSignInEndResponses];
 
 export type GetApiV1AgentArtifactsByArtifactIdData = {
     body?: never;
@@ -95327,6 +95528,64 @@ export type PostApiV1AdminAppsByIdUploadsResponses = {
 
 export type PostApiV1AdminAppsByIdUploadsResponse = PostApiV1AdminAppsByIdUploadsResponses[keyof PostApiV1AdminAppsByIdUploadsResponses];
 
+export type GetApiV1AdminAppsByIdScreensByScreenData = {
+    body?: never;
+    path: {
+        /**
+         * The app's id (vendor.name).
+         */
+        id: string;
+        /**
+         * The screen's id in the manifest.
+         */
+        screen: string;
+    };
+    query?: never;
+    url: '/api/v1/admin/apps/{id}/screens/{screen}';
+};
+
+export type GetApiV1AdminAppsByIdScreensByScreenErrors = {
+    /**
+     * Validation error
+     */
+    400: ErrorResponse;
+    /**
+     * Unauthorized
+     */
+    401: ErrorResponse;
+    /**
+     * Forbidden
+     */
+    403: ErrorResponse;
+    /**
+     * Not found
+     */
+    404: ErrorResponse;
+    /**
+     * Rate limit exceeded
+     */
+    429: ErrorResponse;
+    /**
+     * Server error
+     */
+    500: ErrorResponse;
+    /**
+     * Service unavailable
+     */
+    503: ErrorResponse;
+};
+
+export type GetApiV1AdminAppsByIdScreensByScreenError = GetApiV1AdminAppsByIdScreensByScreenErrors[keyof GetApiV1AdminAppsByIdScreensByScreenErrors];
+
+export type GetApiV1AdminAppsByIdScreensByScreenResponses = {
+    /**
+     * The document
+     */
+    200: string;
+};
+
+export type GetApiV1AdminAppsByIdScreensByScreenResponse = GetApiV1AdminAppsByIdScreensByScreenResponses[keyof GetApiV1AdminAppsByIdScreensByScreenResponses];
+
 export type GetApiV1AdminAppsByIdData = {
     body?: never;
     path: {
@@ -96132,6 +96391,428 @@ export type PostApiV1AdminAppsByIdDeliveriesByDeliveryIdRetryResponses = {
 };
 
 export type PostApiV1AdminAppsByIdDeliveriesByDeliveryIdRetryResponse = PostApiV1AdminAppsByIdDeliveriesByDeliveryIdRetryResponses[keyof PostApiV1AdminAppsByIdDeliveriesByDeliveryIdRetryResponses];
+
+export type PostApiV1AdminAppSignInsLookupData = {
+    body: {
+        userCode: string;
+    };
+    path?: never;
+    query?: never;
+    url: '/api/v1/admin/app-sign-ins/lookup';
+};
+
+export type PostApiV1AdminAppSignInsLookupErrors = {
+    /**
+     * Validation error
+     */
+    400: ErrorResponse;
+    /**
+     * Unauthorized
+     */
+    401: ErrorResponse;
+    /**
+     * Forbidden
+     */
+    403: ErrorResponse;
+    /**
+     * Not found
+     */
+    404: ErrorResponse;
+    /**
+     * The request body is larger than this operation takes (`payload_too_large`, `details.maxBytes`)
+     */
+    413: {
+        success: false;
+        error: {
+            code: string;
+            message: string;
+            details?: unknown;
+        };
+    };
+    /**
+     * Rate limit exceeded
+     */
+    429: ErrorResponse;
+    /**
+     * Server error
+     */
+    500: ErrorResponse;
+};
+
+export type PostApiV1AdminAppSignInsLookupError = PostApiV1AdminAppSignInsLookupErrors[keyof PostApiV1AdminAppSignInsLookupErrors];
+
+export type PostApiV1AdminAppSignInsLookupResponses = {
+    /**
+     * The device that asks
+     */
+    200: {
+        success: true;
+        data: {
+            app: {
+                id: string;
+                name: string;
+            };
+            deviceName: string;
+        };
+    };
+};
+
+export type PostApiV1AdminAppSignInsLookupResponse = PostApiV1AdminAppSignInsLookupResponses[keyof PostApiV1AdminAppSignInsLookupResponses];
+
+export type PostApiV1AdminAppSignInsAllowData = {
+    body: {
+        userCode: string;
+    };
+    path?: never;
+    query?: never;
+    url: '/api/v1/admin/app-sign-ins/allow';
+};
+
+export type PostApiV1AdminAppSignInsAllowErrors = {
+    /**
+     * Validation error
+     */
+    400: ErrorResponse;
+    /**
+     * Unauthorized
+     */
+    401: ErrorResponse;
+    /**
+     * Forbidden
+     */
+    403: ErrorResponse;
+    /**
+     * Not found
+     */
+    404: ErrorResponse;
+    /**
+     * The request body is larger than this operation takes (`payload_too_large`, `details.maxBytes`)
+     */
+    413: {
+        success: false;
+        error: {
+            code: string;
+            message: string;
+            details?: unknown;
+        };
+    };
+    /**
+     * Rate limit exceeded
+     */
+    429: ErrorResponse;
+    /**
+     * Server error
+     */
+    500: ErrorResponse;
+};
+
+export type PostApiV1AdminAppSignInsAllowError = PostApiV1AdminAppSignInsAllowErrors[keyof PostApiV1AdminAppSignInsAllowErrors];
+
+export type PostApiV1AdminAppSignInsAllowResponses = {
+    /**
+     * Device allowed
+     */
+    200: {
+        success: true;
+        data: {
+            message: string;
+        };
+    };
+};
+
+export type PostApiV1AdminAppSignInsAllowResponse = PostApiV1AdminAppSignInsAllowResponses[keyof PostApiV1AdminAppSignInsAllowResponses];
+
+export type PostApiV1AdminAppSignInsRefuseData = {
+    body: {
+        userCode: string;
+    };
+    path?: never;
+    query?: never;
+    url: '/api/v1/admin/app-sign-ins/refuse';
+};
+
+export type PostApiV1AdminAppSignInsRefuseErrors = {
+    /**
+     * Validation error
+     */
+    400: ErrorResponse;
+    /**
+     * Unauthorized
+     */
+    401: ErrorResponse;
+    /**
+     * Forbidden
+     */
+    403: ErrorResponse;
+    /**
+     * Not found
+     */
+    404: ErrorResponse;
+    /**
+     * The request body is larger than this operation takes (`payload_too_large`, `details.maxBytes`)
+     */
+    413: {
+        success: false;
+        error: {
+            code: string;
+            message: string;
+            details?: unknown;
+        };
+    };
+    /**
+     * Rate limit exceeded
+     */
+    429: ErrorResponse;
+    /**
+     * Server error
+     */
+    500: ErrorResponse;
+};
+
+export type PostApiV1AdminAppSignInsRefuseError = PostApiV1AdminAppSignInsRefuseErrors[keyof PostApiV1AdminAppSignInsRefuseErrors];
+
+export type PostApiV1AdminAppSignInsRefuseResponses = {
+    /**
+     * Device refused
+     */
+    200: {
+        success: true;
+        data: {
+            message: string;
+        };
+    };
+};
+
+export type PostApiV1AdminAppSignInsRefuseResponse = PostApiV1AdminAppSignInsRefuseResponses[keyof PostApiV1AdminAppSignInsRefuseResponses];
+
+export type GetApiV1AdminAppSignInsData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/v1/admin/app-sign-ins';
+};
+
+export type GetApiV1AdminAppSignInsErrors = {
+    /**
+     * Validation error
+     */
+    400: ErrorResponse;
+    /**
+     * Unauthorized
+     */
+    401: ErrorResponse;
+    /**
+     * Forbidden
+     */
+    403: ErrorResponse;
+    /**
+     * Not found
+     */
+    404: ErrorResponse;
+    /**
+     * Rate limit exceeded
+     */
+    429: ErrorResponse;
+    /**
+     * Server error
+     */
+    500: ErrorResponse;
+};
+
+export type GetApiV1AdminAppSignInsError = GetApiV1AdminAppSignInsErrors[keyof GetApiV1AdminAppSignInsErrors];
+
+export type GetApiV1AdminAppSignInsResponses = {
+    /**
+     * Signed-in devices
+     */
+    200: {
+        success: true;
+        data: {
+            signIns: Array<{
+                id: string;
+                app: {
+                    id: string;
+                    name: string;
+                };
+                deviceName: string;
+                personName: string;
+                allowedAt: string;
+                lastUsedAt: string;
+                expiresAt: string;
+            }>;
+        };
+    };
+};
+
+export type GetApiV1AdminAppSignInsResponse = GetApiV1AdminAppSignInsResponses[keyof GetApiV1AdminAppSignInsResponses];
+
+export type DeleteApiV1AdminAppSignInsByIdData = {
+    body?: never;
+    path: {
+        id: string;
+    };
+    query?: never;
+    url: '/api/v1/admin/app-sign-ins/{id}';
+};
+
+export type DeleteApiV1AdminAppSignInsByIdErrors = {
+    /**
+     * Validation error
+     */
+    400: ErrorResponse;
+    /**
+     * Unauthorized
+     */
+    401: ErrorResponse;
+    /**
+     * Forbidden
+     */
+    403: ErrorResponse;
+    /**
+     * Not found
+     */
+    404: ErrorResponse;
+    /**
+     * Rate limit exceeded
+     */
+    429: ErrorResponse;
+    /**
+     * Server error
+     */
+    500: ErrorResponse;
+};
+
+export type DeleteApiV1AdminAppSignInsByIdError = DeleteApiV1AdminAppSignInsByIdErrors[keyof DeleteApiV1AdminAppSignInsByIdErrors];
+
+export type DeleteApiV1AdminAppSignInsByIdResponses = {
+    /**
+     * Device signed out
+     */
+    200: {
+        success: true;
+        data: {
+            message: string;
+        };
+    };
+};
+
+export type DeleteApiV1AdminAppSignInsByIdResponse = DeleteApiV1AdminAppSignInsByIdResponses[keyof DeleteApiV1AdminAppSignInsByIdResponses];
+
+export type GetApiV1AdminAppSignInsAppsByAppIdData = {
+    body?: never;
+    path: {
+        appId: string;
+    };
+    query?: never;
+    url: '/api/v1/admin/app-sign-ins/apps/{appId}';
+};
+
+export type GetApiV1AdminAppSignInsAppsByAppIdErrors = {
+    /**
+     * Validation error
+     */
+    400: ErrorResponse;
+    /**
+     * Unauthorized
+     */
+    401: ErrorResponse;
+    /**
+     * Forbidden
+     */
+    403: ErrorResponse;
+    /**
+     * Not found
+     */
+    404: ErrorResponse;
+    /**
+     * Rate limit exceeded
+     */
+    429: ErrorResponse;
+    /**
+     * Server error
+     */
+    500: ErrorResponse;
+};
+
+export type GetApiV1AdminAppSignInsAppsByAppIdError = GetApiV1AdminAppSignInsAppsByAppIdErrors[keyof GetApiV1AdminAppSignInsAppsByAppIdErrors];
+
+export type GetApiV1AdminAppSignInsAppsByAppIdResponses = {
+    /**
+     * Signed-in devices
+     */
+    200: {
+        success: true;
+        data: {
+            signIns: Array<{
+                id: string;
+                app: {
+                    id: string;
+                    name: string;
+                };
+                deviceName: string;
+                personName: string;
+                allowedAt: string;
+                lastUsedAt: string;
+                expiresAt: string;
+            }>;
+        };
+    };
+};
+
+export type GetApiV1AdminAppSignInsAppsByAppIdResponse = GetApiV1AdminAppSignInsAppsByAppIdResponses[keyof GetApiV1AdminAppSignInsAppsByAppIdResponses];
+
+export type DeleteApiV1AdminAppSignInsAppsByAppIdByIdData = {
+    body?: never;
+    path: {
+        appId: string;
+        id: string;
+    };
+    query?: never;
+    url: '/api/v1/admin/app-sign-ins/apps/{appId}/{id}';
+};
+
+export type DeleteApiV1AdminAppSignInsAppsByAppIdByIdErrors = {
+    /**
+     * Validation error
+     */
+    400: ErrorResponse;
+    /**
+     * Unauthorized
+     */
+    401: ErrorResponse;
+    /**
+     * Forbidden
+     */
+    403: ErrorResponse;
+    /**
+     * Not found
+     */
+    404: ErrorResponse;
+    /**
+     * Rate limit exceeded
+     */
+    429: ErrorResponse;
+    /**
+     * Server error
+     */
+    500: ErrorResponse;
+};
+
+export type DeleteApiV1AdminAppSignInsAppsByAppIdByIdError = DeleteApiV1AdminAppSignInsAppsByAppIdByIdErrors[keyof DeleteApiV1AdminAppSignInsAppsByAppIdByIdErrors];
+
+export type DeleteApiV1AdminAppSignInsAppsByAppIdByIdResponses = {
+    /**
+     * Device signed out
+     */
+    200: {
+        success: true;
+        data: {
+            message: string;
+        };
+    };
+};
+
+export type DeleteApiV1AdminAppSignInsAppsByAppIdByIdResponse = DeleteApiV1AdminAppSignInsAppsByAppIdByIdResponses[keyof DeleteApiV1AdminAppSignInsAppsByAppIdByIdResponses];
 
 export type GetApiV1AdminCustomFieldDefinitionsData = {
     body?: never;

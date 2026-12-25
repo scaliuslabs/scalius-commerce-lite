@@ -12,5 +12,12 @@
   "change": "checker: the version changed from 12 to 13: every stored private page is checked again.",
   "reason": "The compiler writes other CSS (see private-compile.golden.json's entry), so maintenance compiles each stored look again; until then its pages draw the store's own look. No refusal was added or removed.",
   "type": "break"
+ },
+ {
+  "snapshot": "contract/refusal-census.snapshot.json",
+  "from": "3ddb4247c4177b00",
+  "change": "pack.reasons: \"Full screens\" was added: a new refusal.",
+  "reason": "Pre-release (full screens, Dec 25, 2026): `scalius-plugin validate` and `pnpm plugin pack` build an app's full screens (`admin.screens`) and stop when one does not build or passes its size. An app without full screens, which is every app of an earlier release, is never refused by it.",
+  "type": "break"
  }
 ]

@@ -801,7 +801,7 @@ export const pluginManifestSchema = z.object({
    * only then do its providers, routes, jobs, events and surfaces run.
    */
   features: z.array(pluginFeatureSchema).max(PLUGIN_FEATURES_MAX).default([]),
-  admin: adminSchema.default({ pages: [], cards: [], actions: [], widgets: [], listColumns: [], settingsGroups: [], timeline: [] }),
+  admin: adminSchema.default({ pages: [], cards: [], actions: [], widgets: [], screens: [], listColumns: [], settingsGroups: [], timeline: [] }),
   storefront: storefrontSchema.default(emptyPluginStorefront),
   /** The dashboard text in other languages (additive; English is the manifest itself). */
   translations: z.record(z.string().regex(PLUGIN_TRANSLATION_LOCALE_PATTERN, "Use a BCP 47 language tag such as bn or pt-BR."), pluginTranslationSchema).optional()

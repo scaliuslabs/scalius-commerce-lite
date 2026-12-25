@@ -975,9 +975,9 @@ app.openapi(assetRoute, async (c) => {
     const target = pluginAssetPath(installation.declaredManifest, asset);
     if (!target) return missing();
     const current = version.length >= 16 && installation.bundleSha256.startsWith(version);
-    const asset = await installedPluginAsset(c.env, installation, target.path);
+    const file = await installedPluginAsset(c.env, installation, target.path);
     // The deployed images belong to the deployed code; another installed version is not cached.
-    if (asset) response = pluginAssetResponse(asset.bytes, target.path, target.role, current && asset.deployed);
+    if (file) response = pluginAssetResponse(file.bytes, target.path, target.role, current && file.deployed);
   } else {
     const entry = PLUGIN_CATALOG.find((candidate) => candidate.id === id);
     const target = entry ? pluginAssetPath(entry.listing, asset) : null;

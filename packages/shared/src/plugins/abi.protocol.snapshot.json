@@ -27634,6 +27634,69 @@
     }
    }
   },
+  "deviceSignIn": {
+   "rule": "grow",
+   "value": {
+    "start": {
+     "path": "/api/v1/app-sign-in/start",
+     "sends": [
+      "appId",
+      "deviceName"
+     ],
+     "answers": {
+      "200": [
+       "deviceCode",
+       "expiresInSeconds",
+       "intervalSeconds",
+       "userCode",
+       "verificationUri"
+      ]
+     }
+    },
+    "token": {
+     "path": "/api/v1/app-sign-in/token",
+     "sends": [
+      "deviceCode"
+     ],
+     "answers": {
+      "200": [
+       "status",
+       "token"
+      ],
+      "202": [
+       "intervalSeconds",
+       "status"
+      ]
+     },
+     "status": {
+      "200": "allowed",
+      "202": "waiting"
+     },
+     "over": {
+      "status": 410,
+      "code": "sign_in_over"
+     }
+    },
+    "end": {
+     "path": "/api/v1/app-sign-in/end",
+     "sends": [],
+     "answers": {
+      "200": [
+       "status"
+      ]
+     },
+     "status": {
+      "200": "ended"
+     }
+    },
+    "call": {
+     "path": "/api/v1/plugins/{appId}/admin/{route}",
+     "header": "Authorization",
+     "scheme": "Bearer",
+     "signedOut": 401
+    }
+   }
+  },
   "limits": {
    "rule": "loosen",
    "value": {
