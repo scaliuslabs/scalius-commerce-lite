@@ -30,7 +30,9 @@ Rules an AI agent must follow in an app or theme:
 - [Template reference](theme-template.md): every token and block key of a theme template and its values (generated from the store's schema).
 - [What we promise](promise.md): what stays the same across releases and what does not, the security exception, contract versions, and how fresh what an app reads is.
 - [Examples](../examples/README.md): complete apps on the public SDK (point of sale, reviews import, cart recovery, delivery slots, a pixel, a chat channel provider, a marketplace with payouts).
-- [SDK README](../README.md): quick start, a minimal app, the test harness, providers.
+- [Providers](providers.md): a payment provider, a courier, SMS and the other service ports, step by step.
+- [Commands, installing and upgrading](cli.md): every command, how an app reaches a store, a newer SDK.
+- [SDK README](../README.md): the first page: quick start, a block on the product page, a minimal app.
 
 ## Commands
 
