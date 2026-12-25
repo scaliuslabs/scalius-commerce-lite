@@ -8,11 +8,11 @@
  * cards draw the same list (`AppServices`).
  */
 import { useQuery } from "@tanstack/react-query";
-import type { ReactNode } from "react";
+import { InlineError } from "~/components/admin/states/InlineError";
 import { useMessages } from "~/i18n";
 import { appKindsMessages } from "~/i18n/settings-app-kinds";
 import { useProviderPortAccess } from "~/lib/provider-port-access";
-import { appProvidersQuery, type AppProviderKind } from "~/lib/api-query-options/settings-screens";
+import { appProvidersQuery, type AppProviderKind } from "~/lib/api-query-options/app-providers";
 import { AppProviderStatus } from "./AppProviderStatus";
 import { SettingsCard } from "./SettingsPage";
 import { SwitchedOffServices, useSwitchedOffServices } from "./SwitchedOffServices";
@@ -29,13 +29,13 @@ export const APP_KIND_CARDS = {
   payout: { id: "payoutApps", title: "payoutTitle", description: "payoutDescription", empty: "payoutEmpty" },
 } as const satisfies Partial<Record<AppProviderKind, { id: SettingsCardId; title: KindMessage; description: KindMessage; empty: KindMessage }>>;
 
-/** The services of a kind: the ones that are on with their setup, the installed apps' switched-off ones, or `empty`. */
-export function AppServices({ kind, empty, failed }: { kind: AppProviderKind; empty: string; failed?: ReactNode }) {
+/** The services of a kind: the ones that are on with their setup, the installed apps' switched-off ones, or `empty`. A failed read says so: it is not "no app". */
+export function AppServices({ kind, empty }: { kind: AppProviderKind; empty: string }) {
+  const t = useMessages(appKindsMessages);
   const { canView } = useProviderPortAccess(kind);
   const providers = useQuery({ ...appProvidersQuery(kind), enabled: canView });
   const switchedOff = useSwitchedOffServices(kind);
-  if (providers.isError && failed) return failed;
-  if (!providers.data) return null;
+  if (!providers.data) return providers.isError ? <InlineError title={t("loadFailed")} error={providers.error} onRetry={() => void providers.refetch()} /> : null;
   return (
     <div className="flex flex-col gap-4">
       {providers.data.map((provider) => <AppProviderStatus key={provider.id} provider={provider} />)}

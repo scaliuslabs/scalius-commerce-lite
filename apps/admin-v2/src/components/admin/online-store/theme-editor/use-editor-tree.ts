@@ -23,6 +23,7 @@ import {
   SlidersHorizontal,
   Type,
   UserRound,
+  Video,
   type LucideIcon,
 } from "lucide-react";
 import {
@@ -45,7 +46,7 @@ import { appValuesInvalid } from "../schema-form/app-settings";
 import { useFitReason } from "../use-fit-reason";
 import { EDITOR_PARTS, PRODUCT_MODULES, isSamplePage, moduleId, pageMain, pageSections, pageShowsSharedParts, pageTemplate, type EditorPage } from "./editor-pages";
 import { blockId } from "./editor-selection";
-import { blockList, canRemoveBlock, newBlock, pageItems, type AppSectionEntry } from "./editor-state";
+import { blockList, canAddBlock, canRemoveBlock, pageItems, type AppSectionEntry } from "./editor-state";
 import type { TreeGroupModel, TreeItemModel } from "./LayerTree";
 
 type Theme = StorefrontThemeDocument;
@@ -58,6 +59,7 @@ const SECTION_ICONS: Partial<Record<StorefrontSectionType, LucideIcon>> = {
   "banner_mosaic": Image,
   "shop_by": Image,
   lookbook: Image,
+  video: Video,
   editorial: Type,
   faq: Type,
   "seo_text": Type,
@@ -155,7 +157,7 @@ export function useEditorTree({ theme, page, pageName, resolved, appSections, he
     return storefrontSectionBlockLists(section.type)
       // A hero's side promotions show with the contained layout only.
       .filter((list) => !(section.type === "hero" && list.path === "sideBanners" && (section.settings as { layout?: string }).layout !== "contained-banners"))
-      .filter((list) => Array.isArray(blockList(section, list.path)) && (blockList(section, list.path).length > 0 || newBlock(section, list.path) !== null))
+      .filter((list) => Array.isArray(blockList(section, list.path)) && (blockList(section, list.path).length > 0 || canAddBlock(section, list.path)))
       .flatMap((list) => {
         const blocks = blockList(section, list.path);
         const removable = canRemoveBlock(section, list.path);
@@ -167,12 +169,12 @@ export function useEditorTree({ theme, page, pageName, resolved, appSections, he
             hidden,
             move: editable ? { list: `blocks:${section.id}:${list.path}`, index, count: blocks.length } : undefined,
             onToggleHidden: editable ? () => handlers.toggleBlock(section.id, list.path, index) : undefined,
-            onDuplicate: editable && newBlock(section, list.path) !== null ? () => handlers.duplicateBlock(section.id, list.path, index) : undefined,
+            onDuplicate: editable && canAddBlock(section, list.path) ? () => handlers.duplicateBlock(section.id, list.path, index) : undefined,
             onRemove: editable && removable ? () => handlers.removeBlock(section.id, list.path, index) : undefined,
           };
         });
         const addKey = settingLabelKey(sectionLabelScope(section.type), list.path, "add");
-        if (editable && newBlock(section, list.path) !== null) {
+        if (editable && canAddBlock(section, list.path)) {
           rows.push({
             id: `${section.id}/${list.path}/add`,
             name: addKey ? labels(addKey) : labels("f.add"),
@@ -259,7 +261,7 @@ export function useEditorTree({ theme, page, pageName, resolved, appSections, he
   items.forEach((item, index) => {
     pageRows.push(item.kind === "fixed" ? fixedRow(index, items.length) : sectionRow(item.section, index, items.length));
   });
-  if (page.kind === "search" || isSamplePage(page)) pageRows.push(fixedRow(0, 1));
+  if (page.kind === "search" || page.kind === "cart" || isSamplePage(page)) pageRows.push(fixedRow(0, 1));
   if (sections && editable) {
     pageRows.push({ id: "add-section", name: t("addSection"), add: () => handlers.addSectionAt(items.length) });
   }

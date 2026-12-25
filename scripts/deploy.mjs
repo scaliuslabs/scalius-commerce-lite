@@ -23,6 +23,8 @@
  *     limit, larger limits (packages/shared/src/capacity.ts) and live installs; also SCALIUS_CAPACITY=standard. The default is small
  *   node scripts/deploy.mjs --capacity standard --no-live-installs # apps arrive only by a deploy
  *   node scripts/deploy.mjs --lower-capacity               # a store above small becomes small; refused without it
+ *   --api-region <aws:eu-central-1>: the cloud region the API runs in. Without it, the one beside the store's
+ *     database, or Cloudflare's choice where the database does not say (scripts/api-region.mjs)
  *   node scripts/deploy.mjs --only api --wrangler-config path/to/wrangler.jsonc
  *     --health-only # isolated custom config: verify deployment + /health, not production bindings
  *   node scripts/deploy.mjs --migrate-only --yes # apply remote D1 migrations (pre-flight and recovery point, no freeze)
@@ -65,6 +67,7 @@ import { fileURLToPath, pathToFileURL } from "url";
 import { getArgValue, resolvePnpmExecutable, shellQuote } from "./dev-local-utils.mjs";
 import { readLockfile } from "./plugin-build.mjs";
 import { apiWranglerConfig } from "./plugins.mjs";
+import { apiRegion } from "./api-region.mjs";
 import { capacityDrop, customHost, isCommittedHost, renamedOption, resolveHost, servingCpuMs, withHost } from "./capacity.mjs";
 import { splitConfigPath, splitRefusal } from "./split-api-bundle.mjs";
 import { readHiddenLine } from "./hidden-line.mjs";
@@ -108,7 +111,7 @@ const DEPLOY_FLAGS = new Set([
 ]);
 const DEPLOY_VALUE_FLAGS = new Set([
   "--only", "--wrangler-config", "--database-target-host", "--database-provider", "--storefront-url", "--api-url", "--capacity", "--host",
-  "--account",
+  "--account", "--api-region",
 ]);
 
 /**
@@ -467,14 +470,14 @@ export function getExternalSchemaPreflightCommand(provider, targetHost) {
     + " --dry-run --require-current";
 }
 
-/** `source` (scripts/deploy-source.mjs) annotates the uploaded version with its commit. */
-export function getDeployCommandForTarget(target, apiWranglerConfigPath = null, source = null) {
+/** `source` (scripts/deploy-source.mjs) annotates the uploaded version with its commit; `region` places the API. */
+export function getDeployCommandForTarget(target, apiWranglerConfigPath = null, source = null, region = null) {
   const annotations = versionAnnotationArgs(source, shellQuote);
   switch (target) {
     case "api":
       // Bundled as chunks (scripts/split-api-bundle.mjs), then uploaded as they are.
       return {
-        cmd: `node ${shellQuote(join(root, "scripts/split-api-bundle.mjs"))}${apiWranglerConfigPath ? ` --config ${shellQuote(apiWranglerConfigPath)}` : ""}`
+        cmd: `node ${shellQuote(join(root, "scripts/split-api-bundle.mjs"))}${apiWranglerConfigPath ? ` --config ${shellQuote(apiWranglerConfigPath)}` : ""}${region ? ` --region ${shellQuote(region)}` : ""}`
           + ` && ${pnpm} exec wrangler deploy --config ${shellQuote(splitConfigPath(apiWranglerConfigPath ?? undefined))}${annotations}`,
         label: "Deploy API Worker",
         cwd: apiDir,
@@ -527,9 +530,9 @@ function applyStorefrontHost(host) {
   writeFileSync(path, `${JSON.stringify(config, null, 2)}\n`);
 }
 
-function deployTarget(target, apiWranglerConfigPath, host, source = null) {
+function deployTarget(target, apiWranglerConfigPath, host, source = null, region = null) {
   if (target === "storefront") applyStorefrontHost(host);
-  const { cmd, label, cwd } = getDeployCommandForTarget(target, apiWranglerConfigPath, source);
+  const { cmd, label, cwd } = getDeployCommandForTarget(target, apiWranglerConfigPath, source, region);
   runWithRetry(cmd, label, cwd);
 }
 
@@ -1621,12 +1624,13 @@ export function storefrontOnlyCommand(argv, account = null) {
  * migrations, and the commit with its dirty flag. It changes nothing.
  */
 function printDeployPlan({
-  host, migrateOnly, apiUrl, source, workers, apiName, readsMigrations, d1Target, d1ConfigFlag, apiConfigFlag, allowDirty, account,
+  host, migrateOnly, apiUrl, source, workers, apiName, readsMigrations, d1Target, d1ConfigFlag, apiConfigFlag, allowDirty, account, region,
 }) {
   console.log("\nDeploy plan (read-only: nothing is built, migrated or deployed)\n");
   console.log(`  Cloudflare account: ${describeDeployAccount(account)}`);
   console.log(`  Host:               ${host.name}, ${host.capacity} capacity, live installs ${host.liveInstalls ? "on" : "off"}`);
   console.log(`  API URL:            ${apiUrl ?? "not given (the freeze and the live schema cannot be checked; pass --api-url)"}`);
+  if (region) console.log(`  API region:         ${region}`);
   const storefrontName = readJsoncFile(storefrontWranglerConfigPath).name ?? "scalius-storefront";
   for (const worker of workers) {
     const name = worker === "api" ? apiName : storefrontName;
@@ -1967,7 +1971,7 @@ export async function main() {
             "Clear the freeze from the latest (not serving) API Worker version; nothing is deployed",
             apiDir,
           ),
-          deployApi: () => deployTarget("api", apiDeployConfigPath, host, source),
+          deployApi: () => deployTarget("api", apiDeployConfigPath, host, source, placedIn),
           verifyApi: () => verifyPostDeployTarget("api", config, apiDeployConfigPath, {
             healthOnly, deploymentUrls, migrationsApplied, databaseProvider,
           }),
@@ -2112,9 +2116,31 @@ export async function main() {
     process.exit(1);
   };
 
+  /** Where the API runs. A custom config keeps its own placement unless --api-region names one. */
+  let placedIn = null;
+  const placeApi = () => {
+    const flag = args.includes("--api-region") ? args[args.indexOf("--api-region") + 1] : null;
+    if (!workers.includes("api") || (customWranglerConfigPath && flag === null)) return null;
+    const { region, from } = apiRegion({
+      flag, provider: databaseProvider, targetHost: databaseTargetHost,
+      readD1: () => execSync(`${pnpm} exec wrangler d1 execute ${d1Target} --remote --json --command "SELECT 1"${d1ConfigFlag}`, {
+        cwd: apiDir, encoding: "utf8", stdio: ["ignore", "pipe", "inherit"],
+      }),
+    });
+    placedIn = region;
+    return `${region ?? "Cloudflare's choice, from the traffic"} (${from})`;
+  };
+
   if (changesCloudflare && !args.includes("--yes")) {
+    const account = resolveAccount();
+    let region;
+    try {
+      region = placeApi();
+    } catch (error) {
+      region = `unknown, and a deploy would stop: ${errorMessage(error)}`;
+    }
     printDeployPlan({
-      account: resolveAccount(),
+      account, region,
       host, migrateOnly, apiUrl, source,
       workers,
       apiName: config.name ?? null,
@@ -2135,7 +2161,6 @@ export async function main() {
       console.log(`Source: ${describeDeploySource(source)}`);
     }
     requireAccount();
-    refuseCapacityDrop();
   }
 
   if (args.includes("--check-upgrade")) {
@@ -2187,6 +2212,17 @@ export async function main() {
   // 0. Before anything is built or changed: the upgrade pre-flight. A dry run
   // reads nothing remote; a real deploy refuses here on a diverged database.
   if (guardsRemoteD1) await preflightUpgrade({ readRemote: !dryRun });
+  // After the pre-flight: a store that cannot be upgraded hears that first, not a question about its capacity.
+  if (changesCloudflare) {
+    refuseCapacityDrop();
+    try {
+      const region = placeApi();
+      if (region) console.log(`API region: ${region}`);
+    } catch (error) {
+      console.error(`✗ The API's region: ${errorMessage(error)} Run it again, or name one with --api-region. Nothing was changed.`);
+      process.exit(1);
+    }
+  }
 
   let apiShipped = false;
   try {
@@ -2234,7 +2270,7 @@ export async function main() {
           : false;
 
         const targetConfigPath = requestedTarget === "api" ? apiDeployConfigPath : null;
-        deployTarget(requestedTarget, targetConfigPath, host, source);
+        deployTarget(requestedTarget, targetConfigPath, host, source, placedIn);
         await verifyPostDeployTarget(requestedTarget, config, targetConfigPath, {
           healthOnly,
           deploymentUrls,
@@ -2267,7 +2303,7 @@ export async function main() {
       migrationsApplied = await guardedApiDeploy();
     } else {
       migrationsApplied = prepareSelectedProviderSchema();
-      deployTarget("api", apiDeployConfigPath, host, source);
+      deployTarget("api", apiDeployConfigPath, host, source, placedIn);
       await verifyPostDeployTarget("api", config, apiDeployConfigPath, { deploymentUrls, migrationsApplied, databaseProvider });
     }
 

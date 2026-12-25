@@ -138,7 +138,6 @@ export const ROUTE_LIMIT_RULES: ReadonlyArray<readonly [pattern: string, limit: 
   ["GET /customer-auth/identity/*", exempt("a browser redirect flow that answers its own limit with a redirect (customer-auth/identity.ts)")],
   ["GET /customer-auth/*", read],
   ["GET /orders/*", read],
-  ["GET /analytics/*", read],
   ["* /customer-auth/*", standard()],
   ["* /orders/*", standard()],
   ["POST /abandoned-checkouts", standard()],

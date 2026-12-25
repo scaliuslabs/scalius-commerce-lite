@@ -18,7 +18,8 @@ import { appProvidersMessages } from "~/i18n/settings-app-providers";
 import { settingsMessages } from "~/i18n/settings";
 import { ADMIN_PERMISSIONS } from "~/lib/admin-permissions";
 import { apiData } from "~/lib/api";
-import { appProvidersQuery, customerRulesQuery } from "~/lib/api-query-options/settings-screens";
+import { appProvidersQuery } from "~/lib/api-query-options/app-providers";
+import { customerRulesQuery } from "~/lib/api-query-options/settings-screens";
 import { useProviderPortAccess } from "~/lib/provider-port-access";
 import { AppProviderStatus, appProviderOption } from "./AppProviderStatus";
 import { pushProviderBody, type CustomerRules } from "./notification-channel-policy";
@@ -76,7 +77,7 @@ export function BrowserNotificationsCard() {
         />
       </SettingsField>
       {app ? <AppProviderStatus provider={app} /> : null}
-      <SwitchedOffServices kind="push" />
+      <SwitchedOffServices kind="push" onTurnedOn={(id) => setValue("pushProvider", id)} />
     </SettingsCard>
   );
 }

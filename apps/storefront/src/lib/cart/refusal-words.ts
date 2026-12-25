@@ -1,7 +1,8 @@
 // What the cart page says once something can't be bought or paid for: a line's stock, and what can pay.
 // Loaded with the first answer that needs it (client.ts), never with the page.
-import { cartPaymentCopy, storeCantTakePaymentText } from "@/lib/cart-payment-copy";
+import { cartPaymentCopy, noMethodText, storeCantTakePaymentText } from "@/lib/cart-payment-copy";
 import { shippingCountryName } from "@/lib/checkout/shipping-country";
+import type { NoMethodFacts } from "@/lib/checkout/no-payment-method";
 import { whatCanPayText, type PayableGateway } from "@/lib/checkout/what-can-pay";
 import { storeRegion } from "@/lib/store-time-zone";
 import { numberLocale } from "@scalius/shared/locale-format";
@@ -20,14 +21,18 @@ export function cartPaymentText(cart: {
   language: string;
   /** The lines cash can't pay for. */
   names: readonly string[];
+  /** Why the store says no method can pay, with the order's currency and, once quoted, the payment asked. */
+  none: (NoMethodFacts & { currency: string; amount?: number }) | null;
   gateways: PayableGateway[];
   signedIn: boolean;
   giftCardsLive: boolean;
   country: string;
 }): string {
-  const { copy, language, names, gateways, signedIn, giftCardsLive, country } = cart;
+  const { copy, language, names, none, gateways, signedIn, giftCardsLive, country } = cart;
   const closed = giftCardsLive ? null : storeCantTakePaymentText(gateways, signedIn, language);
   if (closed) return closed;
+  const refused = none && noMethodText(none, none, language);
+  if (refused) return refused;
   const words = cartPaymentCopy(language);
   // The buyer is on the cart: say what to change here (the delivery country cash on delivery doesn't serve).
   if (names.length === 0) return country && country !== "BD" ? words.codCountry(shippingCountryName(country, language)) : words.noPaymentMethods;

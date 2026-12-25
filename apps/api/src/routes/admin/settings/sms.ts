@@ -12,11 +12,8 @@ import { assertAppProviderInstalled, requestAppProviders } from "../../../plugin
 import { getCredentialEncryptionKey } from "../../../utils/encryption-key";
 import { ok } from "../../../utils/api-response";
 import {
-  conflictResponse,
-  errorResponses,
   jsonBody,
   jsonResponse,
-  serviceUnavailableResponse,
   successEnvelope,
 } from "../../../schemas/responses";
 import { clearNotificationProviderBlocks } from "@scalius/core/modules/notifications";
@@ -59,7 +56,7 @@ const getSmsRoute = createRoute({
     when: "Use when asked which SMS gateway the store uses.",
     tags: ["Admin - Settings"],
     summary: "Get the SMS gateway choice",
-    responses: { 200: jsonResponse("SMS settings", successEnvelope(smsSettingsSchema)), ...errorResponses },
+    responses: { 200: jsonResponse("SMS settings", successEnvelope(smsSettingsSchema)) },
 });
 
 app.openapi(getSmsRoute, async (c) => {
@@ -86,12 +83,8 @@ const saveSmsRoute = createRoute({
     tags: ["Admin - Settings"],
     summary: "Save the SMS gateway choice",
     request: { body: jsonBody(saveSmsSchema) },
-    responses: {
-        200: jsonResponse("SMS settings saved", successEnvelope(smsSettingsSchema)),
-        ...errorResponses,
-        409: conflictResponse,
-        503: serviceUnavailableResponse,
-    },
+    responses: { 200: jsonResponse("SMS settings saved", successEnvelope(smsSettingsSchema)) },
+    errors: [409, 503],
 });
 
 app.openapi(saveSmsRoute, async (c) => {

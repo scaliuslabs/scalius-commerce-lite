@@ -9,7 +9,7 @@ import { EMI_MAX_FEE_BPS, EMI_MAX_MONTHS, EMI_MAX_PLANS, EMI_MIN_MONTHS } from "
 
 import { ok } from "../../../utils/api-response";
 
-import { conflictResponse, errorResponses, jsonBody, jsonResponse, successEnvelope } from "../../../schemas/responses";
+import { jsonBody, jsonResponse, successEnvelope } from "../../../schemas/responses";
 import { majorMoney } from "@scalius/shared/money-field";
 import { PERMISSIONS } from "@scalius/core/auth/rbac/permissions";
 
@@ -41,7 +41,7 @@ const getEmiRoute = createRoute({
   tags: ["Admin - Settings"],
   summary: "Get the store's EMI plans",
   description: "The plans behind \"EMI on card payment, from X/month\" on EMI-eligible products. Informational only: checkout does not offer EMI.",
-  responses: { 200: jsonResponse("EMI plans", successEnvelope(emiSettingsDocumentSchema)), ...errorResponses },
+  responses: { 200: jsonResponse("EMI plans", successEnvelope(emiSettingsDocumentSchema)) },
 });
 
 app.openapi(getEmiRoute, async (c) => ok(c, await getEmiSettings(c.get("db"))));
@@ -57,7 +57,8 @@ const saveEmiRoute = createRoute({
   summary: "Save the store's EMI plans",
   description: "Replaces the plans. Each plan's monthly amount is the price plus its fee, split over its months and rounded up to whole taka.",
   request: { body: jsonBody(emiSettingsSchema.extend({ expectedRevision: z.number().int().nonnegative() }).strict()) },
-  responses: { 200: jsonResponse("EMI plans saved", successEnvelope(emiSettingsDocumentSchema)), ...errorResponses, 409: conflictResponse },
+  responses: { 200: jsonResponse("EMI plans saved", successEnvelope(emiSettingsDocumentSchema)) },
+  errors: [409],
 });
 
 app.openapi(saveEmiRoute, async (c) => {

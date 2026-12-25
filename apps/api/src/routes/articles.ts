@@ -5,7 +5,7 @@ import { getPublicArticleBySlug, getPublicArticles, getPublicContentSitemapEntri
 import { sitemapQuerySchema } from "../schemas/sitemap";
 import { NotFoundError } from "../utils/api-error";
 import { ok } from "../utils/api-response";
-import { errorResponses, jsonResponse, paginationSchema, successEnvelope } from "../schemas/responses";
+import { jsonResponse, paginationSchema, successEnvelope } from "../schemas/responses";
 import { publicArticleSchema } from "../schemas/entities";
 
 const app = new OpenAPIHono<{ Bindings: Env }>();
@@ -31,8 +31,8 @@ const listArticlesRoute = createRoute({
         pagination: paginationSchema,
       }),
     )),
-    500: errorResponses[500],
   },
+  onlyErrors: [500],
 });
 
 app.openapi(listArticlesRoute, async (c) => {
@@ -65,9 +65,8 @@ const articleSitemapRoute = createRoute({
       })),
       pagination: paginationSchema,
     }))),
-    400: errorResponses[400],
-    500: errorResponses[500],
   },
+  onlyErrors: [400, 500],
 });
 
 app.openapi(articleSitemapRoute, async (c) => {
@@ -87,12 +86,8 @@ const getArticleRoute = createRoute({
       slug: z.string().regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/),
     }),
   },
-  responses: {
-    200: jsonResponse("Published article detail", successEnvelope(z.object({ article: publicArticleSchema }))),
-    400: errorResponses[400],
-    404: errorResponses[404],
-    500: errorResponses[500],
-  },
+  responses: { 200: jsonResponse("Published article detail", successEnvelope(z.object({ article: publicArticleSchema }))) },
+  onlyErrors: [400, 404, 500],
 });
 
 app.openapi(getArticleRoute, async (c) => {

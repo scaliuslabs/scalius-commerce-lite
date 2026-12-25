@@ -3,8 +3,9 @@
  * P24): the working document with undo and redo (autosave never touches
  * them), autosave of what can be saved now (an invalid part keeps its saved
  * value, saveable-draft.ts) against the draft revision it started from, one
- * honest status, a conflict that names who saved, and publishing,
- * restoring and discarding with restore points kept by the server.
+ * honest status, someone else's save combined with these edits (asking only
+ * about parts both changed, merge-drafts.ts), and publishing, restoring
+ * and discarding with restore points kept by the server.
  */
 import { announceSave, presenceKey } from "~/lib/realtime/store";
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from "react";
@@ -28,6 +29,8 @@ import { actionErrorText } from "../action-error";
 import { themeAppsUnavailable, type ThemeAppsProblem } from "~/components/admin/apps/theme-app-parts";
 import { editorHistory, startHistory, type EditorAction } from "./editor-state";
 import type { SaveStatus } from "./EditorTopBar";
+import { mergeThemeDrafts, type DraftClash } from "./merge-drafts";
+import type { MergeChoice } from "~/lib/three-way-merge";
 import { invalidDraftParts, saveableDraft, type DraftApps } from "./saveable-draft";
 import { themeVersionsKey } from "./theme-history-queries";
 import { sameFormValue } from "~/lib/form-values";
@@ -92,11 +95,17 @@ export interface SavedDraft {
   basePublishedRevision: number;
 }
 
+/** Someone else's save that waits for the merchant: parts both changed, or a draft that could not be read. */
 export interface Conflict {
-  /** Who saved the draft over this editor's, when the server's draft says. */
+  /** Who saved it, when the server's draft says. */
   by: Actor | null;
   at: string | null;
+  /** Their draft; null when it could not be read. */
+  theirs: Theme | null;
 }
+
+/** Asks which version of each clashing part to keep; null when the merchant leaves without choosing. */
+export type SettleClashes = (clashes: readonly DraftClash[]) => Promise<Record<string, MergeChoice> | null>;
 
 export function useThemeDraft({ workspace, refetch, canEdit, apps, staffId = null }: {
   workspace: ThemeWorkspaceDocument;
@@ -148,8 +157,8 @@ export function useThemeDraft({ workspace, refetch, canEdit, apps, staffId = nul
     dispatch({ type: "edit", update: (current) => (typeof next === "function" ? next(current) : next), at: Date.now() });
   }, [dispatch]);
 
-  const latest = useRef({ pending, saved, conflict, busy });
-  latest.current = { pending, saved, conflict, busy };
+  const latest = useRef({ working, pending, saved, published, conflict, busy });
+  latest.current = { working, pending, saved, published, conflict, busy };
   /**
    * One save at a time, decided before React re-renders: two calls in one
    * tick (the first-draft effect run twice, a shortcut beside autosave) would
@@ -160,19 +169,52 @@ export function useThemeDraft({ workspace, refetch, canEdit, apps, staffId = nul
   const saveRun = useRef<Promise<boolean> | null>(null);
   /** The document last sent, as soon as its save answers (state reaches `lastSent` only on the next render). */
   const sentRef = useRef<Theme>(lastSent);
-  /** Takes the server's newer draft without asking (set below, once `reload` exists). */
-  const adoptNewer = useRef<(() => void) | null>(null);
 
-  /** Names who saved over the editor's draft, from the server's draft now. */
-  const noteConflict = useCallback(async () => {
-    setConflict({ by: null, at: null });
+  /** Makes a workspace read the editor's saved state, under `document` (the draft itself, or the edits combined with it). */
+  const adopt = useCallback((data: ThemeWorkspaceDocument, document: Theme) => {
+    const newer: SavedDraft = { theme: data.draft.theme as Theme, revision: data.draft.revision, basePublishedRevision: data.draft.basePublishedRevision };
+    setSaved(newer);
+    setLastSent(newer.theme);
+    sentRef.current = newer.theme;
+    setPublished({ theme: data.published.theme as Theme, revision: data.published.revision });
+    setLastPublished(data.lastPublished);
+    // Undo starts again: an older step would take the other person's changes out unseen.
+    dispatchHistory({ type: "replace", theme: document });
+    setConflict(null);
+    setFailure(null);
+  }, []);
+
+  /**
+   * Someone else saved first: their draft and these edits, combined and saved
+   * next. Parts both changed wait for the merchant (`settleClashes`, from the
+   * notice); until then nothing is saved and nothing is dropped. `notice`
+   * says what happened: "combined" only when this editor had edits.
+   */
+  const combine = useCallback(async (notice: "combined" | "tryAgain", settleClashes?: SettleClashes) => {
+    setBusy(true);
     try {
       const { data } = await refetch();
-      setConflict({ by: data ? draftSaver(data.draft) : null, at: data?.draft.updatedAt ?? null });
+      const { saved: base, working: mine, published: live } = latest.current;
+      const moved = data !== undefined && (data.draft.revision !== base.revision
+        || data.draft.basePublishedRevision !== base.basePublishedRevision || data.published.revision !== live.revision);
+      // The server refused, yet nothing newer reads: only the merchant tries again, never a loop.
+      if (!data || (!moved && !settleClashes)) return setConflict({ by: null, at: null, theirs: null });
+      const theirs = data.draft.theme as Theme;
+      let combined = mergeThemeDrafts(base.theme, theirs, mine);
+      if (combined.clashes.length > 0) {
+        const choices = settleClashes ? await settleClashes(combined.clashes) : null;
+        if (!choices) return setConflict({ by: draftSaver(data.draft), at: data.draft.updatedAt ?? null, theirs });
+        combined = mergeThemeDrafts(base.theme, theirs, mine, choices);
+      }
+      adopt(data, combined.theme);
+      if (notice === "tryAgain") toast.info(t("draftChangedTryAgain"));
+      else if (!sameFormValue(mine, base.theme)) toast.info(t("draftCombined"));
     } catch {
-      // The banner still offers reload and overwrite.
+      setConflict({ by: null, at: null, theirs: null });
+    } finally {
+      setBusy(false);
     }
-  }, [refetch]);
+  }, [refetch, adopt, t]);
 
   /**
    * The cached workspace follows every draft this editor saves, so the next
@@ -209,12 +251,7 @@ export function useThemeDraft({ workspace, refetch, canEdit, apps, staffId = nul
       announceSave(THEME_PRESENCE_KEY, result.revision);
       return true;
     } catch (error) {
-      // A save that carried none of this editor's edits (the first draft it
-      // creates on open), with none made since, loses nothing to a newer
-      // draft: take the newer one instead of asking.
-      const untouched = sameFormValue(sending, base.theme) && sameFormValue(latest.current.pending, sending);
-      if (isAdminApiConflictError(error) && untouched) adoptNewer.current?.();
-      else if (isAdminApiConflictError(error)) void noteConflict();
+      if (isAdminApiConflictError(error)) void combine("combined");
       else setFailure({ for: sending, message: actionErrorText(error) });
       return false;
     } finally {
@@ -224,7 +261,7 @@ export function useThemeDraft({ workspace, refetch, canEdit, apps, staffId = nul
     } })();
     saveRun.current = run;
     return run;
-  }, [noteConflict, rememberSaved]);
+  }, [combine, rememberSaved]);
 
   /**
    * Before publishing or replacing the draft: waits for a save already under
@@ -264,46 +301,33 @@ export function useThemeDraft({ workspace, refetch, canEdit, apps, staffId = nul
 
   // A store without a draft gets one, so the preview has a draft to render.
   useEffect(() => {
-    if (canEdit && saved.revision === 0 && !saving && !conflict && !failure) void save();
-  }, [canEdit, saved.revision, saving, conflict, failure, save]);
+    if (canEdit && saved.revision === 0 && !saving && !busy && !conflict && !failure) void save();
+  }, [canEdit, saved.revision, saving, busy, conflict, failure, save]);
 
-  /** The server's draft again (after a conflict, a restore or a discard); `keepEdits` saves ours over it next. */
-  /** Makes a workspace read the editor's saved state; without `keepEdits` the document becomes it too. */
-  const adopt = useCallback((data: ThemeWorkspaceDocument, keepEdits: boolean) => {
-    const newer: SavedDraft = { theme: data.draft.theme as Theme, revision: data.draft.revision, basePublishedRevision: data.draft.basePublishedRevision };
-    setSaved(newer);
-    setLastSent(newer.theme);
-    sentRef.current = newer.theme;
-    setPublished({ theme: data.published.theme as Theme, revision: data.published.revision });
-    setLastPublished(data.lastPublished);
-    if (!keepEdits) dispatchHistory({ type: "replace", theme: newer.theme });
-    setConflict(null);
-    setFailure(null);
-  }, []);
-  const reload = useCallback(async (keepEdits = false) => {
+  /** The server's draft again, after a restore or a discard. */
+  const reload = useCallback(async () => {
     setBusy(true);
     try {
       const { data } = await refetch();
-      if (data) adopt(data, keepEdits);
+      if (data) adopt(data, data.draft.theme as Theme);
     } catch (error) {
       toast.error(actionErrorText(error));
     } finally {
       setBusy(false);
     }
   }, [refetch, adopt]);
-  adoptNewer.current = () => void reload();
 
   /**
    * A newer draft read while this editor has nothing unsaved (its open's
    * refetch, a refetch on focus, another tab's save on a phone, where no
    * presence runs) is taken at once: there is nothing to keep. With unsaved
    * edits it is left alone; the next autosave meets the newer revision and
-   * the conflict names who saved.
+   * the two are combined.
    */
   useEffect(() => {
     if (workspace.draft.revision <= latest.current.saved.revision) return;
     if (unsavedEdits || saving || busy || inFlight.current) return;
-    adopt(workspace, false);
+    adopt(workspace, workspace.draft.theme as Theme);
   }, [workspace, unsavedEdits, saving, busy, adopt]);
 
   /**
@@ -326,7 +350,7 @@ export function useThemeDraft({ workspace, refetch, canEdit, apps, staffId = nul
       void queryClient.invalidateQueries({ queryKey: themeVersionsKey });
     } catch (error) {
       setBusy(false);
-      if (isAdminApiConflictError(error)) void noteConflict();
+      if (isAdminApiConflictError(error)) void combine("tryAgain");
       else if (source !== null && error instanceof AdminApiResponseError && error.code === "theme_version_images_missing") {
         const images = (error.details as { missingImages?: unknown } | undefined)?.missingImages;
         return { missingImages: typeof images === "number" ? images : 1 };
@@ -336,7 +360,7 @@ export function useThemeDraft({ workspace, refetch, canEdit, apps, staffId = nul
     setBusy(false);
     await reload();
     return null;
-  }, [settle, noteConflict, reload, queryClient, t]);
+  }, [settle, combine, reload, queryClient, t]);
 
   /** Publishes: unsaved edits are saved first, then the exact saved revision goes live. */
   const publish = useCallback(async (note: string) => {
@@ -362,13 +386,13 @@ export function useThemeDraft({ workspace, refetch, canEdit, apps, staffId = nul
       const missing = appSettingsMissing(error);
       if (unavailable) setAppsProblem(unavailable);
       else if (missing) setSettingsMissing(missing);
-      else if (isAdminApiConflictError(error)) void noteConflict();
+      else if (isAdminApiConflictError(error)) void combine("tryAgain");
       else toast.error(actionErrorText(error));
       return false;
     } finally {
       setPublishing(false);
     }
-  }, [settle, published.revision, noteConflict, queryClient, t]);
+  }, [settle, published.revision, combine, queryClient, t]);
 
   const status: SaveStatus = !canEdit ? "readOnly"
     : conflict ? "conflict"
@@ -410,6 +434,7 @@ export function useThemeDraft({ workspace, refetch, canEdit, apps, staffId = nul
     save,
     saveSoon: () => setUrgent(true),
     reload,
+    settleConflict: (settleClashes: SettleClashes) => combine("combined", settleClashes),
     replaceDraft,
     publish,
     appsProblem,

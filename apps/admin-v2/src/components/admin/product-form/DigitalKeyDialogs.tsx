@@ -12,6 +12,7 @@ import {
   normalizeLicenceKeyImport,
   type LicenceKeyRejectReason,
 } from "@scalius/shared/digital";
+import { parseCsv } from "@scalius/shared/store-transfer/csv";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -50,6 +51,25 @@ const REJECT_TEXT: Record<LicenceKeyRejectReason, "rejectTooLong" | "rejectInval
 };
 /** Skipped lines listed before "and N more". */
 const SHOWN_REJECTS = 10;
+/**
+ * A chosen file as text to check, one key per line. A CSV file's keys are its
+ * first column; `columns` says how many it has, so a key a stray comma cut is
+ * noticed. Any other file, and a CSV that can't be read, stays as written.
+ */
+async function keysOfFile(file: File): Promise<{ text: string; columns: number }> {
+  const text = await file.text();
+  if (!/\.csv$/i.test(file.name)) return { text, columns: 1 };
+  try {
+    const { records } = parseCsv(text);
+    return {
+      text: records.map(({ fields }) => fields[0]!.replace(/\s*[\r\n]\s*/g, " ").trim()).join("\n"),
+      columns: records.reduce((most, { fields }) => Math.max(most, fields.length), 1),
+    };
+  } catch {
+    return { text, columns: 1 };
+  }
+}
+
 /** Keys one revoke request takes (the API's bound-parameter chunk). */
 export const REVOKE_BATCH = 90;
 
@@ -69,6 +89,7 @@ export function KeyImportDialog({ productId, target, onOpenChange, onChanged }: 
   const r = useMessages(resourceMessages);
   const open = target !== null;
   const [text, setText] = React.useState("");
+  const [fileColumns, setFileColumns] = React.useState(1);
   const parsed = React.useMemo(() => normalizeLicenceKeyImport(text), [text]);
   const fileRef = React.useRef<HTMLInputElement>(null);
   const createdPool = React.useRef<string | null>(null);
@@ -107,6 +128,7 @@ export function KeyImportDialog({ productId, target, onOpenChange, onChanged }: 
   React.useEffect(() => {
     if (open) return;
     setText("");
+    setFileColumns(1);
     resetImport();
     createdPool.current = null;
   }, [open, resetImport]);
@@ -144,10 +166,11 @@ export function KeyImportDialog({ productId, target, onOpenChange, onChanged }: 
               onChange={(event) => {
                 const file = event.target.files?.[0];
                 event.target.value = "";
-                if (file) void file.text().then(setText);
+                if (file) void keysOfFile(file).then((read) => { setText(read.text); setFileColumns(read.columns); });
               }}
             />
           </div>
+          {fileColumns > 1 ? <p role="status" className="text-body">{t("firstColumnRead", { count: fileColumns })}</p> : null}
           {parsed.exceedsLimit ? (
             <p role="alert" className="text-body text-destructive">{t("tooMany")}</p>
           ) : null}

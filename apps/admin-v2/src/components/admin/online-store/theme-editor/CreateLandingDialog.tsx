@@ -10,14 +10,10 @@ import { useMessages } from "~/i18n";
 import { themeEditorFull } from "~/i18n/theme-editor-panes";
 import type { Theme } from "../theme-fields";
 import type { LandingPreset } from "./landing-presets";
-import { trimCharacter } from "@scalius/shared/text-scan";
+import { useAutoHandle } from "~/lib/handle-spelling";
 
 const ProductSelect = lazy(() => import("../schema-form/resource-fields").then((module) => ({ default: module.ProductSelect })));
 const BLANK = "blank";
-
-function landingHandle(title: string): string {
-  return trimCharacter(title.toLowerCase().normalize("NFKD").replace(/[^a-z0-9]+/g, "-"), "-").slice(0, 100);
-}
 
 /** Naming a new landing page: its title and the handle in its address. */
 export function CreateLandingDialogContent({ open, theme, presets = [], onCreate, onCloseAutoFocus }: {
@@ -37,7 +33,9 @@ export function CreateLandingDialogContent({ open, theme, presets = [], onCreate
   useEffect(() => {
     if (!open) { setTitle(""); setSlug(""); setSlugEdited(false); setPresetKey(BLANK); setProductId(""); }
   }, [open]);
-  const handle = slugEdited ? slug : landingHandle(title);
+  // Spelled as an ordinary page's: a Bangla title gets its address too.
+  const suggested = useAutoHandle(title, "page");
+  const handle = slugEdited ? slug : suggested;
   const taken = Boolean(theme.pages.landing[handle]);
   const handleValid = storefrontLandingSlugSchema.safeParse(handle).success && !taken;
   const preset = presets.find((each) => each.key === presetKey) ?? null;

@@ -11,7 +11,6 @@ import { orderPaymentKind, providerPaymentKind, type OrderPaymentKind } from "@s
 import { ValidationError } from "@scalius/core/errors";
 import { getDecimalPlaces, normalizeSupportedCurrencyCode } from "@scalius/shared/currency";
 import { cashOnDeliveryIncrementMinor, isWholeUnitIncrement } from "@scalius/shared/currency-policy";
-import { toMinor } from "@scalius/shared/money";
 import type { ProviderAmountCodecs } from "@scalius/shared/plugins/providers";
 import { encodeProviderAmount, type EncodedProviderAmount } from "@scalius/shared/plugins/providers/amount";
 import { isQualifiedProviderId } from "@scalius/shared/plugins/providers/kinds";
@@ -120,15 +119,6 @@ export function publicAmountLimits(gateway: PaymentGateway, currency?: string): 
   return { currency: limits.currency, min: limits.minMinor / scale, max: limits.maxMinor / scale };
 }
 
-export interface CheckoutGatewayPrecommitInput {
-  paymentMethod: string;
-  currencyCode: string;
-  totalAmountMinor: number;
-  partialPaymentEnabled: boolean;
-  /** The advance-payment setting, a decimal amount. */
-  partialPaymentAmount: number;
-}
-
 /**
  * The gateways of one request: the built-in ones and the active app
  * providers, keyed by id. Built per request (never module state): an app's
@@ -190,13 +180,8 @@ export interface PaymentProviders {
    * called, so what is charged always equals what the order owes.
    */
   amountIssue(methodId: string, amountMinor: number, currency: string): string | null;
-  /**
-   * Checks an online checkout must pass before its order commits: the store
-   * currency is one the gateway can charge, and the first charge (the
-   * configured advance when it is below the total, else the total) is within
-   * provider limits and exact in the gateway's wire form.
-   */
-  precommitIssue(input: CheckoutGatewayPrecommitInput): string | null;
+  /** Why the method cannot charge exactly this amount (its provider's limits, then its wire form), or null. */
+  chargeIssue(methodId: string, amountMinor: number, currencyCode: string): string | null;
 }
 
 export function createPaymentProviders(apps: readonly PaymentGateway[] = []): PaymentProviders {
@@ -283,22 +268,9 @@ export function createPaymentProviders(apps: readonly PaymentGateway[] = []): Pa
     filterForCurrency: (ids, currencyCode) => ids.filter((id) => currencyIssue(id, currencyCode) === null),
     encodeAmount,
     amountIssue,
-    precommitIssue(input) {
-      const gateway = get(input.paymentMethod);
-      // A deferred method charges nothing at checkout.
-      if (!gateway || gateway.flow === "deferred") return null;
-      const issue = currencyIssue(gateway.id, input.currencyCode);
-      if (issue) return issue;
-      const totalMinor = input.totalAmountMinor;
-      const deposit = Number(input.partialPaymentAmount);
-      const depositMinor = Number.isFinite(deposit) && deposit > 0
-        ? toMinor(deposit, getDecimalPlaces(input.currencyCode))
-        : 0;
-      const chargeMinor = input.partialPaymentEnabled && depositMinor > 0 && depositMinor < totalMinor
-        ? depositMinor
-        : totalMinor;
-      return getGatewayAmountIssue(gateway, chargeMinor, input.currencyCode)
-        ?? amountIssue(gateway.id, chargeMinor, input.currencyCode);
+    chargeIssue(methodId, amountMinor, currencyCode) {
+      const gateway = get(methodId);
+      return (gateway ? getGatewayAmountIssue(gateway, amountMinor, currencyCode) : null) ?? amountIssue(methodId, amountMinor, currencyCode);
     },
   };
 }

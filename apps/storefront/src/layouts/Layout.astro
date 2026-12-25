@@ -426,7 +426,7 @@ const currencyPriceIncrement = resolvePriceIncrementMinor(currencyCode, layoutDa
 // checks what stands on it: the default look (a compile this build has not made yet, or refused) stands on
 // the page colour, as the save checked it.
 const { pagePaint: _privatePaint, ...unpaintedTokens } = storefrontTheme.tokens;
-const paint = themePaint(privateStyle !== undefined && !privateTokens ? { ...storefrontTheme, tokens: unpaintedTokens } : storefrontTheme, resolvedTheme);
+const paint = themePaint(privateStyle !== undefined && !privateTokens ? { ...storefrontTheme, tokens: unpaintedTokens } : storefrontTheme, resolvedTheme, isThemePreview);
 // What <html data-color-scheme> is rendered with (`light`, `dark`, or `system` until the head script settles it), and
 // a buyer page's theme chrome hosts with it, so their `:host([data-color-scheme])` rules hold with scripts off.
 const htmlColorScheme = paint.colorScheme?.scheme;

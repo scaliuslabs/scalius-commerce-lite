@@ -6,6 +6,7 @@
 // currency, tax in and on top of the price, shipping discounts, gift cards
 // sold and spent, deleted products, merged and deleted customers, edited lines
 // and days sealed in between.
+import { deriveOrderPaymentState } from "../../payments";
 const DAY = 86_400;
 
 export interface HistoryStore {
@@ -61,6 +62,12 @@ async function openShop(store: HistoryStore, dice: Dice, at: number): Promise<vo
     insert("places", { id: "area_1", name: "Area 1", country_code: "BD", level: 3, parent_id: "thana_1", external_ids: "{}", metadata: "{}", is_active: 1 }),
     insert("delivery_zones", { id: "dz_in", name: "Inside" }),
     insert("delivery_zones", { id: "dz_out", name: "Outside" }),
+    insert("delivery_zones", { id: "dz_eu", name: "Germany" }),
+    insert("delivery_zone_regions", { country_code: "DE", zone_id: "dz_eu" }),
+    insert("delivery_zone_regions", { country_code: "DE", postal_prefix: "10", zone_id: "dz_out" }),
+    insert("delivery_zone_regions", { country_code: "DE", postal_prefix: "1", zone_id: "dz_in" }),
+    insert("delivery_zone_regions", { country_code: "US", admin_area: "CA", zone_id: "dz_eu" }),
+    insert("delivery_zone_regions", { country_code: "BD", zone_id: "dz_eu" }),
     insert("delivery_zone_locations", { location_id: "city_1", zone_id: "dz_in" }),
     insert("delivery_zone_locations", { location_id: "area_1", zone_id: "dz_out" }),
     insert("delivery_zone_locations", { location_id: "city_2", zone_id: "dz_out" }),
@@ -99,8 +106,10 @@ interface Placed {
   method: string;
   currency: string;
   status: string;
+  /** Received (a payment set aside is not), given back, and taken by a bank. */
   paid: number;
   given: number;
+  disputed: number;
   lines: Array<{ id: string; quantity: number; accepted: number }>;
 }
 
@@ -140,6 +149,10 @@ export async function writeHistory(store: HistoryStore, seed: string, options: {
       return { id: `${orderId}_${n}`, card, quantity, unit, subtotal, discount, tax, product };
     });
     const ships = dice.chance(0.85);
+    // An order desk ships abroad too, with an address zones know by country, region or postal code.
+    const abroad = ships && dice.chance(0.25) ? dice.pick([
+      ["DE", "Berlin", null, "10115"], ["DE", "Hamburg", null, "20095"], ["US", "Oakland", "CA", "94601"], ["US", "Austin", "TX", "73301"], ["FR", "Paris", null, "75001"],
+    ] as const) : null;
     const pickup = ships && dice.chance(0.1);
     const shipping = ships && !pickup ? Math.round(dice.pick([6_000, 9_000, 12_000]) * scale) : 0;
     const shippingDiscount = dice.chance(0.2) ? Math.floor(shipping / 2) : 0;
@@ -154,12 +167,15 @@ export async function writeHistory(store: HistoryStore, seed: string, options: {
     const buyer = dice.chance(0.9) && customers.length > 0 ? dice.pick(customers) : null;
     const rated = ships && !pickup && dice.chance(0.6);
     const status = method === "cod" ? "pending" : dice.pick(["incomplete", "confirmed", "confirmed"]);
-    const paid = method !== "cod" && status !== "incomplete" ? total : 0;
+    // Some invoices are paid in part, and some orders with a deposit.
+    const paid = method === "cod" || status === "incomplete" ? 0 : (method === "manual" ? dice.chance(0.4) : dice.chance(0.15)) ? Math.ceil(total * 0.4) : total;
     await store.run(insert("orders", {
       id: orderId, customer_name: "Buyer", customer_phone: buyer ? `+8801700000${buyer.slice(4).padStart(3, "0")}` : `+88019${String(placed.length).padStart(8, "0")}`,
       customer_id: buyer, shipping_address: ships ? "Road 1" : null,
-      city: ships ? dice.pick(["city_1", "city_2", "city_3"]) : null, zone: ships ? "thana_1" : null, area: ships && dice.chance(0.3) ? "area_1" : null,
-      city_name: ships ? dice.pick(["Dhaka", "Sylhet", "O'Neil & Co"]) : null,
+      ...(abroad
+        ? { shipping_country_code: abroad[0], shipping_locality: abroad[1], shipping_admin_area: abroad[2], shipping_postal_code: abroad[3], shipping_validation_skipped: 1, city_name: abroad[1] }
+        : { city: ships ? dice.pick(["city_1", "city_2", "city_3"]) : null, zone: ships ? "thana_1" : null, area: ships && dice.chance(0.3) ? "area_1" : null,
+          city_name: ships ? dice.pick(["Dhaka", "Sylhet", "O'Neil & Co"]) : null, ...(ships && dice.chance(0.5) ? { shipping_country_code: "BD" } : {}) }),
       currency_code: currency, currency_decimal_places: foreign ? foreign[1] : 2, shop_currency: shop, fx_rate: rate, fx_source: foreign ? "manual" : "same_currency",
       subtotal_amount_minor: subtotal, shipping_amount_minor: shipping, discount_amount_minor: discount, tax_amount_minor: tax, total_amount_minor: total,
       subtotal_shop_minor: inShop(subtotal), shipping_shop_minor: inShop(shipping), discount_shop_minor: inShop(discount), tax_shop_minor: inShop(tax), total_shop_minor: inShop(total),
@@ -191,8 +207,8 @@ export async function writeHistory(store: HistoryStore, seed: string, options: {
       }
     }
     if (method === "cod") await store.run(insert("cod_tracking", { id: `cod_${orderId}`, order_id: orderId, cod_status: "pending" }));
-    else await store.run(insert("order_payments", { id: `pay_${orderId}`, order_id: orderId, amount_minor: total, currency, payment_method: method, payment_type: "full", status: paid ? "confirmed" : "pending", created_at: at, updated_at: at }));
-    placed.push({ id: orderId, at, total, method, currency, status, paid, given: 0, lines: lines.filter((line) => !line.card).map((line) => ({ id: line.id, quantity: line.quantity, accepted: 0 })) });
+    else await store.run(insert("order_payments", { id: `pay_${orderId}`, order_id: orderId, amount_minor: paid || total, currency, payment_method: method, payment_type: "full", status: paid ? "succeeded" : "pending", created_at: at, updated_at: at }));
+    placed.push({ id: orderId, at, total, method, currency, status, paid, given: 0, disputed: 0, lines: lines.filter((line) => !line.card).map((line) => ({ id: line.id, quantity: line.quantity, accepted: 0 })) });
     // A shopper's checkouts left behind first, sometimes two before one order.
     if (dice.chance(0.3)) {
       for (let n = dice.int(1, 2); n > 0; n -= 1) {
@@ -208,7 +224,13 @@ export async function writeHistory(store: HistoryStore, seed: string, options: {
     order.status = status;
     await store.run(`UPDATE orders SET status = ${q(status)} WHERE id = ${q(order.id)}`);
   };
-  const setPaid = (order: Placed) => store.run(`UPDATE orders SET paid_amount_minor = ${order.paid - order.given}, balance_due_minor = ${Math.max(0, order.total - order.paid)} WHERE id = ${q(order.id)}`);
+  /** The money of its row, as every writer keeps it. */
+  const setPaid = (order: Placed) => {
+    const money = deriveOrderPaymentState({
+      totalAmountMinor: order.total, deferred: order.method === "manual", ledger: { receivedMinor: order.paid, returnedMinor: order.given, withdrawnMinor: order.disputed },
+    });
+    return store.run(`UPDATE orders SET paid_amount_minor = ${money.paidAmountMinor}, disputed_minor = ${money.disputedMinor}, balance_due_minor = ${money.balanceDueMinor}, payment_status = ${q(money.paymentStatus)} WHERE id = ${q(order.id)}`);
+  };
 
   const moves: Record<string, (order: Placed) => Promise<void>> = {
     async deliver(order) {
@@ -225,18 +247,37 @@ export async function writeHistory(store: HistoryStore, seed: string, options: {
       if (order.method !== "cod" || order.paid > 0 || order.status === "cancelled") return;
       order.paid = order.total;
       await store.run(`UPDATE cod_tracking SET cod_status = 'collected', collected_amount_minor = ${order.total}, collected_at = ${order.at + 3 * DAY} WHERE order_id = ${q(order.id)}`);
-      await store.run(insert("order_payments", { id: `pay_${order.id}`, order_id: order.id, amount_minor: order.total, currency: order.currency, payment_method: "cod", payment_type: "full", status: "confirmed", created_at: order.at, updated_at: order.at }));
+      await store.run(insert("order_payments", { id: `pay_${order.id}`, order_id: order.id, amount_minor: order.total, currency: order.currency, payment_method: "cod", payment_type: "full", status: "succeeded", created_at: order.at, updated_at: order.at }));
       await setPaid(order);
     },
     async finishPayment(order) {
       if (order.status !== "incomplete") return;
       order.paid = order.total;
-      await store.run(`UPDATE order_payments SET status = 'confirmed' WHERE id = 'pay_${order.id}'`);
+      await store.run(`UPDATE order_payments SET status = 'succeeded' WHERE id = 'pay_${order.id}'`);
       await setStatus(order, "confirmed");
       await setPaid(order);
     },
+    async payTwice(order) {
+      // A second payment lands on an order that has its money: the ordinary refund returns it, all or in part.
+      if (order.method === "cod" || order.paid < order.total || order.status === "refunded") return;
+      const key = id("dup");
+      await store.run(insert("order_payments", { id: key, order_id: order.id, amount_minor: order.total, currency: order.currency, payment_method: order.method, payment_type: "full", status: "succeeded", created_at: order.at + DAY, updated_at: order.at + DAY }));
+      order.paid += order.total;
+      await setPaid(order);
+    },
+    async setAside(order) {
+      // A payment for an amount the order did not ask for: never its money, and neither is its return.
+      if (order.method === "cod" || order.paid === 0) return;
+      const key = id("late");
+      const amount = dice.int(1, order.total);
+      await store.run(insert("order_payments", { id: key, order_id: order.id, amount_minor: amount, currency: order.currency, payment_method: order.method, payment_type: "full", status: "succeeded",
+        metadata: '{"latePayment":{"reason":"amount","counts":"no","refund":"retry"}}', created_at: order.at + DAY, updated_at: order.at + DAY }));
+      if (dice.chance(0.2)) return;
+      await store.run(insert("order_payments", { id: id("ref"), order_id: order.id, amount_minor: amount, currency: order.currency, payment_method: order.method, payment_type: "refund", status: "refunded",
+        metadata: JSON.stringify({ sourcePaymentId: key }), created_at: order.at + DAY, updated_at: order.at + DAY }));
+    },
     async refund(order) {
-      const left = order.paid - order.given;
+      const left = order.paid - order.given - order.disputed;
       if (left <= 0) return;
       const amount = dice.chance(0.25) ? left : dice.int(1, left);
       const outcome = dice.pick(["refunded", "refunded", "refunded", "pending", "failed"]);
@@ -265,13 +306,19 @@ export async function writeHistory(store: HistoryStore, seed: string, options: {
       if (dice.chance(0.6)) await store.run(`UPDATE order_returns SET status = 'completed' WHERE id = ${q(key)}`);
     },
     async dispute(order) {
-      const left = order.paid - order.given;
+      const left = order.paid - order.given - order.disputed;
       if (order.method === "cod" || left <= 0) return;
       const key = id("dsp");
       const amount = dice.int(1, left);
       await store.run(insert("payment_disputes", { id: key, order_id: order.id, payment_id: `pay_${order.id}`, gateway: order.method, dispute_ref: key, status: "needs_response", funds: "held", amount_minor: amount, counted_minor: amount, currency: order.currency }));
-      if (dice.chance(0.8)) await store.run(`UPDATE payment_disputes SET funds = 'withdrawn' WHERE id = ${q(key)}`);
-      if (dice.chance(0.4)) await store.run(`UPDATE payment_disputes SET status = 'won', funds = 'reinstated' WHERE id = ${q(key)}`);
+      if (!dice.chance(0.8)) return;
+      await store.run(`UPDATE payment_disputes SET funds = 'withdrawn' WHERE id = ${q(key)}`);
+      order.disputed += amount;
+      await setPaid(order);
+      if (!dice.chance(0.4)) return;
+      await store.run(`UPDATE payment_disputes SET status = 'won', funds = 'reinstated' WHERE id = ${q(key)}`);
+      order.disputed -= amount;
+      await setPaid(order);
     },
     async cancel(order) { if (dice.chance(0.4) && ["pending", "confirmed", "incomplete"].includes(order.status)) await setStatus(order, "cancelled"); },
     async sendBack(order) {
@@ -334,7 +381,7 @@ export async function writeHistory(store: HistoryStore, seed: string, options: {
     async seal() { await store.seal(); },
   };
   const names = [
-    ...Object.keys(moves), "deliver", "deliver", "deliver", "collect", "collect", "refund", "refund", "takeBack", "takeBack", "dispute", "finishPayment", "sendBack",
+    ...Object.keys(moves), "deliver", "deliver", "deliver", "collect", "collect", "refund", "refund", "takeBack", "takeBack", "dispute", "payTwice", "finishPayment", "sendBack",
   ];
   while (placed.length < options.orders) {
     await place();

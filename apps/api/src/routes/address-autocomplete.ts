@@ -15,7 +15,7 @@ import { providerServesCountry } from "@scalius/shared/plugins/providers";
 import { isQualifiedProviderId } from "@scalius/shared/plugins/providers/kinds";
 import { requestAppProviders } from "../plugins/providers/app-providers";
 import { ok } from "../utils/api-response";
-import { errorResponses, jsonBody, jsonResponse, successEnvelope } from "../schemas/responses";
+import { jsonBody, jsonResponse, successEnvelope } from "../schemas/responses";
 
 const NOT_FOR_AGENTS = "Checkout typing aid backed by the store's address app; agents submit complete addresses through checkout.";
 
@@ -77,7 +77,7 @@ app.openapi(createRoute({
   summary: "Address suggestions for what the buyer typed",
   description: "Empty when the store has no ready address app for the country, or it is slow or failing.",
   request: { body: jsonBody(z.object({ ...base, query: z.string().trim().min(3).max(200) }).strict()) },
-  responses: { 200: jsonResponse("Suggestions", successEnvelope(z.object({ suggestions: z.array(suggestionSchema) }))), ...errorResponses },
+  responses: { 200: jsonResponse("Suggestions", successEnvelope(z.object({ suggestions: z.array(suggestionSchema) }))) },
 }), async (c) => {
   await guard(c);
   const input = c.req.valid("json");
@@ -97,7 +97,7 @@ app.openapi(createRoute({
   summary: "One suggestion as address fields",
   description: "The canonical address fields of the chosen suggestion; null when the app cannot answer. The form validates them by the country's rules.",
   request: { body: jsonBody(z.object({ ...base, id: z.string().min(1).max(512) }).strict()) },
-  responses: { 200: jsonResponse("The address", successEnvelope(z.object({ address: addressSchema.nullable() }))), ...errorResponses },
+  responses: { 200: jsonResponse("The address", successEnvelope(z.object({ address: addressSchema.nullable() }))) },
 }), async (c) => {
   await guard(c);
   const input = c.req.valid("json");
