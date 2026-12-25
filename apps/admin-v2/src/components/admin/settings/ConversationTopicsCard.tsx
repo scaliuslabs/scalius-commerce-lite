@@ -9,7 +9,7 @@ import { useSettingsForm } from "~/hooks/use-settings-form";
 import { ADMIN_PERMISSIONS } from "~/lib/admin-permissions";
 import { apiData } from "~/lib/api";
 import { conversationTopicsQuery } from "~/lib/api-query-options/settings-screens";
-import { storeLanguagesQueryOptions } from "~/lib/api-query-options/translations";
+import { storeLanguagesQueryOptions } from "~/lib/api-query-options/store-languages";
 import { useLocale, useMessages } from "~/i18n";
 import { conversationTopicsMessages } from "~/i18n/conversation-topics";
 import { settingsMessages } from "~/i18n/settings";

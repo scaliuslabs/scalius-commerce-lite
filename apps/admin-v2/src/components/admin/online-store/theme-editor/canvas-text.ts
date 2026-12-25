@@ -3,7 +3,7 @@ import { THEME_APP_TEXT_FIELD, type ThemeTextField } from "@scalius/shared/theme
 import { appFieldValue } from "../schema-form/app-settings";
 import { sectionSettingSpec } from "../schema-form/registry-forms";
 import { type SettingSpec } from "../schema-form/introspect";
-import type { AppSectionEntry } from "./editor-state";
+import type { AppSectionEntry } from "./section-names";
 import { pageSections, withPageSections, type EditorPage } from "./editor-pages";
 
 /** The manifests' own limits when a text setting names none. */
