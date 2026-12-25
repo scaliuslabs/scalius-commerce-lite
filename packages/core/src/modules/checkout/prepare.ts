@@ -7,8 +7,7 @@ import type { Database } from "@scalius/database/client";
 import { assertOrderContact, resolveCheckoutContact, type CheckoutContactFieldSettings } from "./contact-fields";
 import { DEFAULT_CURRENCY } from "@scalius/shared/currency";
 import { defaultPriceIncrementMinor, type PricingCurrency } from "@scalius/shared/currency-policy";
-import { isDepositPaymentRequired } from "@scalius/shared/checkout-payment";
-import { fromMinor, toMinor } from "@scalius/shared/money";
+import { fromMinor } from "@scalius/shared/money";
 import {
     isForeignPresentment,
     presentmentFx,
@@ -52,6 +51,7 @@ import { DELIVERY_HIERARCHY_COUNTRY, isMarketSubfolder } from "@scalius/shared/m
 import { resolveAddressWithLocation, type ResolvedAddress } from "../customers";
 import { checkoutDocument } from "../settings";
 import { assertTermsAccepted } from "./terms-acceptance";
+import { checkoutFlowInCurrency, orderDue } from "./order-payment";
 import { ValidationError } from "@scalius/core/errors";
 import {
   orderBillingAddressColumns,
@@ -988,9 +988,11 @@ export async function createStorefrontOrder(
     // ------------------------------------------------------------------
     // The advance (deposit) is an amount of the shop currency: an order in a
     // market's own currency is paid in full (MARKETS-DESIGN step 6).
-    const isPartialEnabled = (checkoutPolicySnapshot?.partialPaymentEnabled
-        ?? fallbackSettings?.partialPaymentEnabled
-        ?? false) && !(cartValidation.money && isForeignPresentment(cartValidation.money));
+    const flow = checkoutFlowInCurrency({
+        partialPaymentEnabled: checkoutPolicySnapshot?.partialPaymentEnabled ?? fallbackSettings?.partialPaymentEnabled ?? false,
+        partialPaymentAmount: checkoutPolicySnapshot?.partialPaymentAmount ?? fallbackSettings?.partialPaymentAmount ?? 0,
+    }, cartValidation.money?.currencyCode ?? taxQuote.currencyCode, cartValidation.money?.shopCurrencyCode ?? taxQuote.currencyCode);
+    const isPartialEnabled = flow.partialPaymentEnabled;
 
     // ------------------------------------------------------------------
     // GIFT CARDS AS A TENDER (§4.3): the debit at commit is the hold.
@@ -1025,7 +1027,7 @@ export async function createStorefrontOrder(
     }
     // The deposit plan's balance is cash on delivery: it applies only where
     // cash fits every line, so a download or a gift card is paid in full
-    // online and delivered at once (isDepositPaymentRequired).
+    // online and delivered at once (`orderDue`).
     const depositApplies = isPartialEnabled && !deferred && allowsCashOnDelivery;
     if (paymentMethod === PaymentMethod.COD) {
         // Cash on delivery collects cash amounts (whole taka in BDT): an
@@ -1040,10 +1042,15 @@ export async function createStorefrontOrder(
             ? "This store takes an advance payment online. Pay the rest online, or cover the whole order with gift cards."
             : "Advance deposit is required. COD cannot be selected for the full amount directly.");
     }
-    const requiresCashCollection = paymentMethod === PaymentMethod.COD || (!giftCardsApplied && isDepositPaymentRequired({
-        partialPaymentEnabled: depositApplies,
-        partialPaymentAmount: toMinor(checkoutPolicySnapshot?.partialPaymentAmount ?? fallbackSettings?.partialPaymentAmount ?? 0, taxQuote.decimalPlaces),
-    }, taxQuote.totalMinor, lineTypes));
+    const due = orderDue({
+        flow,
+        currencyCode: taxQuote.currencyCode,
+        totalMinor: taxQuote.totalMinor,
+        giftCardMinor: giftCardTender.appliedTotalMinor,
+        // The advance's rest is cash; a deferred method takes no advance.
+        cashFits: depositApplies,
+    });
+    const requiresCashCollection = paymentMethod === PaymentMethod.COD || due.type === "deposit";
     if (deliveryPreflight.rateToken && deliveryPreflight.rateCod !== requiresCashCollection) {
         throw new ValidationError("The payment choice changed the delivery requirements. Review delivery again.", {
             reason: DELIVERY_RATE_UNAVAILABLE_REASON,
@@ -1209,6 +1216,7 @@ export async function createStorefrontOrder(
         taxQuote,
         commitPayload,
         requiresShipping,
+        due,
         depositPlan: depositApplies && !giftCardsApplied,
         linePropertiesHashes: await storefrontLinePropertiesHashes(cartValidation),
         giftCardTender,

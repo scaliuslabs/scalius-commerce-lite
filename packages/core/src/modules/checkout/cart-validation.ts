@@ -16,7 +16,6 @@ import { ONLINE_STORE_CHANNEL_ID } from "@scalius/shared/sales-channels";
 import {
     isFulfillmentKind,
     allowsCashOnDelivery,
-    paymentMethodFits,
     resolveLineFulfillmentType,
     type FulfillmentKind,
     type FulfillmentType,
@@ -51,7 +50,6 @@ import {
   variantOptionLabelSql,
 } from "../products";
 import { hasFulfiller } from "../fulfilment";
-import { BUILT_IN_PAYMENT_PROVIDERS, type PaymentProviders } from "../payments";
 import { giftCardLineRecipientIssue } from "../gift-cards";
 import { licenceKeyStockSql } from "../inventory";
 import { appFlagsSql } from "../../utils/app-flags";
@@ -1837,8 +1835,6 @@ export function summarizeStorefrontCartFulfilment(
     };
 }
 
-const NO_DEFERRED_METHODS: ReadonlySet<string> = new Set();
-
 function presentStorefrontCartFulfilmentSummary(summary: StorefrontCartFulfilmentSummary) {
     return {
         requiresDeliveryMethod: summary.requiresDeliveryMethod,
@@ -1874,37 +1870,6 @@ export function paymentCountryIsStore(
     summary: Pick<StorefrontCartFulfilmentSummary, "requiresDeliveryMethod" | "deliveryMethodKind">,
 ): boolean {
     return summary.deliveryMethodKind === "pickup" || !summary.requiresDeliveryMethod;
-}
-
-/**
- * The payment methods a cart may use: the store's enabled methods, without
- * cash on delivery unless every line is handed over in person
- * (`allowsCashOnDelivery`), and without a method that doesn't serve the
- * order's payment country (`paymentCountryOf`: cash on delivery serves
- * Bangladesh; MARKETS-DESIGN step 3b). A deferred method (net terms, an
- * app's invoice) is offered only when `deferredOffered` names it: the
- * signed-in buyer's eligibility (payment-terms.ts); never to a guest.
- */
-export function resolveCartPaymentMethods(
-    enabledMethods: readonly string[],
-    summary: Pick<StorefrontCartFulfilmentSummary, "allowsCashOnDelivery">,
-    /** `paymentCountryOf()`; null: not known yet, no country filter. */
-    paymentCountryCode: string | null = null,
-    providers: Pick<PaymentProviders, "countryIssue" | "currencyIssue" | "isDeferred" | "paymentKind"> = BUILT_IN_PAYMENT_PROVIDERS,
-    /**
-     * The order's currency (its market's, MARKETS-DESIGN step 6): a gateway
-     * that cannot charge it is not offered (`chargeCurrencies`). Absent: no
-     * currency filter (the shop currency, which settings already checked).
-     */
-    currencyCode: string | null = null,
-    /** The deferred methods this buyer may be offered (eligible or app-gated); absent: none. */
-    deferredOffered: ReadonlySet<string> = NO_DEFERRED_METHODS,
-): string[] {
-    return enabledMethods.filter((method) =>
-        (!providers.isDeferred(method) || deferredOffered.has(method))
-        && paymentMethodFits(providers.paymentKind(method), summary.allowsCashOnDelivery)
-        && providers.countryIssue(method, paymentCountryCode) === null
-        && (currencyCode === null || providers.currencyIssue(method, currencyCode) === null));
 }
 
 /** A cart line as delivery pricing reads it (a validated item, or a narrower test or agent cart's line). */
