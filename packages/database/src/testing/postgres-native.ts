@@ -18,7 +18,8 @@
  * (`CREATE DATABASE … TEMPLATE`). A change to any of them names a new
  * template; one advisory lock per name makes concurrent test processes build
  * it once. A template stays on the server for later runs until a day passes
- * with no test process opening it and another template is built.
+ * with no test process opening it and another template is built. Databases that
+ * killed test processes left there go as later ones start.
  *
  * Never import this from Worker code.
  */
@@ -210,6 +211,22 @@ const TEMPLATE_BUILD = 2;
 /** A template no test process has opened for this long is dropped when another one is built. */
 const TEMPLATE_IDLE_MS = 24 * 60 * 60 * 1000;
 
+/** Every test database's name starts so; its store's admin session carries the whole name (`application_name`) until it is closed. */
+const TEST_DATABASE = "scalius_test_";
+
+/**
+ * Drops test databases whose owner is gone: a killed process never reaches its own drop, and the
+ * server ends its session. A few per call, so a long list never holds one test back.
+ */
+export async function dropOrphanDatabases(admin: Client, limit = 20): Promise<void> {
+  const orphans = await admin.query(
+    `SELECT datname FROM pg_database WHERE starts_with(datname, $1)
+      AND NOT EXISTS (SELECT 1 FROM pg_stat_activity WHERE application_name = pg_database.datname) LIMIT $2`,
+    [TEST_DATABASE, limit],
+  );
+  for (const { datname } of orphans.rows) await admin.query(`DROP DATABASE IF EXISTS ${quote(datname)} WITH (FORCE)`).catch(() => undefined);
+}
+
 /** A template's comment is when a test process last opened it. */
 async function markTemplateUsed(admin: Client, template: string): Promise<void> {
   await admin.query(`COMMENT ON DATABASE ${template} IS '${Date.now()}'`);
@@ -311,8 +328,10 @@ export async function createNativePostgres(options: NativePostgresOptions): Prom
   }>).then((script) => script.compileCanonicalPostgresSchema());
   const schema = await canonicalSchema;
 
-  const name = `scalius_${options.label.replace(/[^a-z0-9]/gi, "_")}_${randomUUID().replaceAll("-", "")}`;
-  const admin = new Client({ connectionString: serverUrl });
+  // Within PostgreSQL's 63 bytes: a longer name is cut without a word, and with it what makes it unique.
+  const label = options.label.replace(/[^a-z0-9]/gi, "_").slice(0, 17);
+  const name = `${TEST_DATABASE}${label}_${randomUUID().replaceAll("-", "")}`;
+  const admin = new Client({ connectionString: serverUrl, application_name: name });
   const url = new URL(serverUrl);
   url.pathname = `/${name}`;
   // PostgreSQL compiles a query it guesses is dear to machine code, on every run: on a store of a few
@@ -342,6 +361,7 @@ export async function createNativePostgres(options: NativePostgresOptions): Prom
     const key = JSON.stringify([options.seed !== false, options.icuLocale ?? null]);
     let template = templates.get(key);
     if (!template) {
+      await dropOrphanDatabases(admin);
       template = ensureTemplate(admin, serverUrl, schema, options.seed !== false, options.icuLocale);
       templates.set(key, template);
       template.catch(() => templates.delete(key));
