@@ -10,7 +10,6 @@ import type { Context } from "hono";
 import {
   assertBuyerOrderAccess,
   closeBuyerThread,
-  countBuyerUnread,
   createStoreThread,
   getOrCreateOrderThread,
   isVerifiedCustomerAccount,
@@ -95,18 +94,6 @@ app.openapi(createRoute({
     buyerConversationTopics(db, scope),
   ]);
   return ok(c, { ...page, items: await withTopicViews(db, page.items, scope, topics), canStartStoreConversation: verified, topics });
-});
-
-app.openapi(createRoute({
-  agent: { exposure: "excluded", principals: ["customer"], sensitive: true, reason: NOT_FOR_AGENTS },
-  method: "get",
-  path: "/conversations/unread",
-  tags: ["Customer Auth"],
-  summary: "Unread replies across the account's conversations (the Inbox badge)",
-  responses: { 200: jsonResponse("Unread count", successEnvelope(z.object({ unread: z.number().int() }))) },
-}), async (c) => {
-  const { customerId } = await customerActor(c);
-  return ok(c, { unread: await countBuyerUnread(c.get("db"), customerId) });
 });
 
 app.openapi(createRoute({

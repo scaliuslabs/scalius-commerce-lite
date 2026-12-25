@@ -29,36 +29,6 @@ const publicAttributeCategorySlugSchema = z
   .max(100)
   .regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/);
 
-// GET /attributes/category/:categoryId
-const categoryAttributesRoute = createRoute({
-  method: "get",
-  path: "/category/{categoryId}",
-  operationId: "storefront.attributes.category_id_alias",
-  agent: {
-    exposure: "excluded",
-    limits: { request: 16_384 },
-    reason: "ID compatibility alias; use storefront.attributes.list_for_category with the public category slug.",
-  },
-  tags: ["Attributes"],
-  summary: "Get the facets of a category by ID",
-  request: {
-    params: z.object({
-      categoryId: z.string().trim().min(1).max(180),
-    }),
-  },
-  responses: { 200: jsonResponse("Category-specific filterable attributes", filterResponseSchema) },
-  onlyErrors: [500],
-});
-
-app.openapi(categoryAttributesRoute, async (c) => {
-  const db = c.get("db");
-  const { categoryId } = c.req.valid("param");
-  if (!await getPublicCategoryById(db, categoryId)) {
-    throw new NotFoundError("Category not found");
-  }
-  return ok(c, await getPublicCategoryFacets(db, categoryId));
-});
-
 // GET /attributes/category-slug/:categorySlug
 const categorySlugAttributesRoute = createRoute({
   method: "get",

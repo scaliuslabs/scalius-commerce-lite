@@ -30,7 +30,6 @@ import {
     moveMediaSchema,
     permanentlyDeleteMediaFile,
     readMediaOriginal,
-    reconcileExpiredMediaUploads,
     restoreMediaFile,
     saveMediaVariants,
     trashMediaFile,
@@ -331,24 +330,6 @@ app.openapi(abortRoute, async (c) => {
     await abortMediaUpload(c.get("db"), c.req.valid("param").id, c.env.BUCKET);
     return noContent(c);
 });
-
-const reconcileRoute = createRoute({
-    method: "post",
-    path: "/uploads/reconcile",
-    tags: ["Admin - Media"],
-    summary: "Reconcile a bounded page of expired uploads",
-    operationId: "dashboard.media.upload_reconcile",
-    permission: PERMISSIONS.MEDIA_UPLOAD,
-    agent: { exposure: "excluded", reason: "Internal expired-upload maintenance is not a merchant capability." },
-    request: { query: z.object({ limit: z.coerce.number().int().min(1).max(50).default(25) }) },
-    responses: {
-        200: jsonResponse("Reconciliation result", successEnvelope(z.object({
-            scanned: z.number().int(), expired: z.number().int(), retrySessionIds: z.array(z.string()), hasMore: z.boolean(),
-        }))),
-    },
-    errors: [409],
-});
-app.openapi(reconcileRoute, async (c) => ok(c, await reconcileExpiredMediaUploads(c.get("db"), c.env.BUCKET, c.req.valid("query").limit)));
 
 const getMediaRoute = createRoute({
     method: "get",
