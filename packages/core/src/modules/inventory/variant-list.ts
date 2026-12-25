@@ -47,9 +47,10 @@ function variantSearch(db: Database, term: string): ListSearch<{ productName: st
     const hasWords = searchMatcher(db, term);
     const sources: SQL[] = [
         ...(skuKeys ? [skuKeys] : []),
-        ...(nameKeys ? [sql`SELECT named_sku.${key} FROM products AS named_product
-            CROSS JOIN product_variants AS named_sku
-            WHERE named_sku.product_id = named_product.id AND named_product.${key} IN (${nameKeys})`] : []),
+        // The products as the index finds them, so a count that stops early reads no more of them.
+        ...(nameKeys ? [sql`SELECT named_sku.${key} FROM (SELECT NULL AS product_key WHERE 1 = 0 UNION ALL ${nameKeys}) AS found
+            CROSS JOIN products AS named_product CROSS JOIN product_variants AS named_sku
+            WHERE named_product.${key} = found.product_key AND named_sku.product_id = named_product.id`] : []),
         ...(barcode ? [sql`SELECT ${productVariants}.${key} FROM ${productVariants} WHERE ${productVariantBarcodeIdentityEquals(barcode)}`] : []),
     ];
     return {

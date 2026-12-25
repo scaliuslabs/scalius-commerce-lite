@@ -247,6 +247,7 @@ function codTrackingOrderIds(statuses: readonly string[]): SQL {
         WHERE ${inArray(codTracking.codStatus, [...statuses])}`;
 }
 
+const OPEN_STATUSES = [OrderStatus.PENDING, OrderStatus.PROCESSING, OrderStatus.CONFIRMED];
 const COD_TO_COLLECT_STATUSES = [CodStatus.PENDING, CodStatus.FAILED] as const;
 const COD_FAILED_STATUSES = [CodStatus.FAILED] as const;
 
@@ -328,7 +329,7 @@ function moneyToReturnCandidateIds(): SQL {
 function orderListViewCondition(db: Database, view: OrderListView): SQL {
     switch (view) {
         case "unfulfilled":
-            return sql`${inArray(orders.status, [OrderStatus.PENDING, OrderStatus.PROCESSING, OrderStatus.CONFIRMED])}
+            return sql`${inArray(orders.status, OPEN_STATUSES)}
                 AND ${orders.fulfillmentStatus} <> ${FulfillmentStatus.COMPLETE}`;
         case "unpaid":
             return sql`${inArray(orders.paymentStatus, [PaymentStatus.UNPAID, PaymentStatus.PARTIAL])}
@@ -363,13 +364,23 @@ function orderListViewCondition(db: Database, view: OrderListView): SQL {
             return sql`${orders.shippingMethodKind} = 'pickup'
                 AND ${orders.pickupReadyAt} IS NOT NULL
                 AND ${orders.fulfillmentStatus} <> ${FulfillmentStatus.COMPLETE}
-                AND +${orders.status} IN (${sql.join([OrderStatus.PENDING, OrderStatus.PROCESSING, OrderStatus.CONFIRMED].map((value) => sql`${value}`), sql`, `)})`;
+                AND +${orders.status} IN (${sql.join(OPEN_STATUSES.map((value) => sql`${value}`), sql`, `)})`;
         }
     }
 }
 
-/** The cash a view follows: couriers' work in flight, which can be a few orders or thousands. */
+/**
+ * The work a view follows, a few orders or thousands: cash couriers still hold, and the orders still open. A shop with
+ * years of sent orders and thirty to send would else walk them all to fill the page.
+ */
 function orderListViewSet(db: Database, view: OrderListView | undefined): NamedSet | undefined {
+    if (view === "unfulfilled" && getDatabaseProviderForClient(db) !== "postgres") return {
+        key: sql`orders.rowid`,
+        keys: sql`SELECT open_order.rowid FROM orders AS open_order INDEXED BY orders_status_idx
+            WHERE open_order.status IN (${sql.join(OPEN_STATUSES.map((value) => sql`${value}`), sql`, `)}) AND open_order.fulfillment_status <> ${FulfillmentStatus.COMPLETE}`,
+        // The view's own condition already asks it of a row.
+        has: sql`1 = 1`,
+    };
     if (view === "cod_to_collect") return codTrackingOrders(db, COD_TO_COLLECT_STATUSES);
     return view === "delivery_failed" ? codTrackingOrders(db, COD_FAILED_STATUSES) : undefined;
 }
@@ -604,18 +615,24 @@ function orderListConditions(db: Database, filter: OrderListFilter): OrderListCo
     };
 }
 
+/**
+ * Orders not in the trash. Every list index starts with `deleted_at`: where the
+ * filters name the orders, the unary `+` keeps SQLite off them, so it reads
+ * those by rowid instead of walking an index past rows that cannot match.
+ */
+const liveOrders = (named: boolean): SQL => named ? sql`+${orders.deletedAt} IS NULL` : isNull(orders.deletedAt);
+
 /** How an order list reads its rows (`utils/list-lead.ts`). */
 function planOrderListRead(db: Database, list: OrderListConditions) {
-    // Every list index starts with `deleted_at`: the unary `+` keeps SQLite
-    // off them, so it reads the named orders by rowid instead of walking an
-    // index past rows that cannot match.
-    const conditions = (named: boolean) => [named || list.named ? sql`+${orders.deletedAt} IS NULL` : isNull(orders.deletedAt), ...list.filters];
+    const conditions = (named: boolean) => [liveOrders(named || list.named), ...list.filters];
     return planListRead(db, { table: sql`orders`, conditions, sets: list.sets, search: list.search });
 }
 
-/** The orders of a tab, as its list reads them (Home counts four of them). */
-export const orderViewWhere = async (db: Database, view: OrderListView): Promise<SQL> =>
-    (await planOrderListRead(db, orderListConditions(db, { view }))).where;
+/** The orders of a tab whose condition stands alone, for a count that stops at the lists' cap (Home counts these four). */
+export function orderViewWhere(db: Database, view: "unfulfilled" | "overdue" | "money_to_return" | "refunds_to_resolve"): SQL {
+    const list = orderListConditions(db, { view });
+    return and(liveOrders(list.named), ...list.filters)!;
+}
 
 /** The rows of a list's order a walk tests against its search. */
 const readForSearch = (db: Database, search: OrderSearch, where: SQL | undefined, orderBy: SQL[], window: { limit: number; offset: number }) => db
