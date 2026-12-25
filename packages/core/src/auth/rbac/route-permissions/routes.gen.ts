@@ -603,6 +603,7 @@ export const ROUTE_PERMISSIONS: RoutePermissionTable = {
   "/api/v1/admin/settings/marketing-consent": { GET: "settings.general.view", PUT: "settings.general.edit" },
   "/api/v1/admin/settings/markets": { GET: {"anyOf":["categories.view","collections.view","pages.view","products.view","settings.general.view","settings.header.edit","settings.markets.edit","settings.shipping_methods.view","translations.view"]}, POST: RULE_4 },
   "/api/v1/admin/settings/markets/*": { DELETE: RULE_4, GET: RULE_3, PATCH: RULE_4 },
+  "/api/v1/admin/settings/markets/*/currency-preview": { GET: RULE_4 },
   "/api/v1/admin/settings/markets/currencies": { GET: RULE_3 },
   "/api/v1/admin/settings/media": { GET: "settings.general.view", POST: "settings.general.edit" },
   "/api/v1/admin/settings/meta-conversions": { GET: "analytics.view", POST: "analytics.edit" },

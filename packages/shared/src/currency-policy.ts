@@ -28,6 +28,11 @@ export const SUPPORTED_CURRENCY_CODES = [
   "LYD", "STN", "FJD", "PGK", "WST", "TOP", "VUV", "SBD", "XPF", "XDR", "XAG", "XAU",
 ] as const;
 
+/** What a merchant may choose: a currency its country gave up for the euro (Croatia 2023, Bulgaria 2026) only where it is `current`. */
+export function currenciesToChoose(current?: string | null): SupportedCurrencyCode[] {
+  return SUPPORTED_CURRENCY_CODES.filter((code) => (code !== "HRK" && code !== "BGN") || code === current);
+}
+
 export type SupportedCurrencyCode = (typeof SUPPORTED_CURRENCY_CODES)[number];
 
 /**

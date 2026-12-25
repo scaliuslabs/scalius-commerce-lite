@@ -521,12 +521,28 @@ export async function deletePriceList(db: Database, id: string, expectedRevision
     }
 }
 
-interface StoredTier {
+export interface StoredTier {
     v: string;
     c: string;
     a: number;
     x: number | null;
     q: number;
+}
+
+/** Adds prices to their lists (`l`), all in one JSON parameter. */
+export function priceListPriceInsert(db: Database, prices: ReadonlyArray<StoredTier & { l: string }>): SQLiteBatchItem {
+    return db.insert(priceListPrices).select(
+        db.select({
+            priceListId: sql<string>`CAST(json_extract(value, '$.l') AS TEXT)`.as("price_list_id"),
+            variantId: sql<string>`CAST(json_extract(value, '$.v') AS TEXT)`.as("variant_id"),
+            currencyCode: sql<string>`CAST(json_extract(value, '$.c') AS TEXT)`.as("currency_code"),
+            amountMinor: sql<number>`CAST(json_extract(value, '$.a') AS INTEGER)`.as("amount_minor"),
+            compareAtMinor: sql<number | null>`CAST(json_extract(value, '$.x') AS INTEGER)`.as("compare_at_minor"),
+            minQuantity: sql<number>`CAST(json_extract(value, '$.q') AS INTEGER)`.as("min_quantity"),
+            createdAt: sql<Date>`unixepoch()`.as("created_at"),
+            updatedAt: sql<Date>`unixepoch()`.as("updated_at"),
+        }).from(sql`json_each(${JSON.stringify(prices)})`),
+    ) as unknown as SQLiteBatchItem;
 }
 
 /**
@@ -621,7 +637,6 @@ export async function setPriceListPrices(db: Database, id: string, update: Price
         }
     }
     const touchedJson = JSON.stringify(touched);
-    const tiersJson = JSON.stringify(tiers);
     try {
         await safeBatch(db, [
             revisionGuard(db, id, update.expectedRevision),
@@ -631,18 +646,7 @@ export async function setPriceListPrices(db: Database, id: string, update: Price
                 sql`${priceListPrices.variantId} IN (SELECT CAST(value AS TEXT) FROM json_each(${touchedJson}))`,
                 sql`(${priceListPrices.currencyCode} = ${currency} OR ${priceListPrices.variantId} IN (SELECT CAST(value AS TEXT) FROM json_each(${JSON.stringify(remove)})))`,
             )),
-            ...(tiers.length > 0 ? [db.insert(priceListPrices).select(
-                db.select({
-                    priceListId: sql<string>`${id}`.as("price_list_id"),
-                    variantId: sql<string>`CAST(json_extract(value, '$.v') AS TEXT)`.as("variant_id"),
-                    currencyCode: sql<string>`CAST(json_extract(value, '$.c') AS TEXT)`.as("currency_code"),
-                    amountMinor: sql<number>`CAST(json_extract(value, '$.a') AS INTEGER)`.as("amount_minor"),
-                    compareAtMinor: sql<number | null>`CAST(json_extract(value, '$.x') AS INTEGER)`.as("compare_at_minor"),
-                    minQuantity: sql<number>`CAST(json_extract(value, '$.q') AS INTEGER)`.as("min_quantity"),
-                    createdAt: sql<Date>`unixepoch()`.as("created_at"),
-                    updatedAt: sql<Date>`unixepoch()`.as("updated_at"),
-                }).from(sql`json_each(${tiersJson})`),
-            ) as unknown as SQLiteBatchItem] : []),
+            ...(tiers.length > 0 ? [priceListPriceInsert(db, tiers.map((tier) => ({ ...tier, l: id })))] : []),
             db.update(priceLists)
                 .set({ revision: sql`${priceLists.revision} + 1`, updatedAt: sql`unixepoch()` })
                 .where(eq(priceLists.id, id)),

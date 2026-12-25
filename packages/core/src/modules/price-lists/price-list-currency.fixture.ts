@@ -4,6 +4,7 @@ import { expect } from "vitest";
 import type { Database } from "@scalius/database/client";
 import { priceListPrices, productVariants, products } from "@scalius/database/schema";
 import { asc } from "drizzle-orm";
+import { ConflictError } from "@scalius/core/errors";
 import { createMarket, updateMarket } from "../markets";
 import { createPriceList, getPriceList, setPriceListPrices } from "./price-lists.service";
 
@@ -23,11 +24,13 @@ export async function expectEachCurrencyToKeepItsPrices(db: Database): Promise<v
     });
     await set(1, { v_tea: [420, 400], v_cup: [150] });
     await updateMarket(db, market.id, { expectedRevision: 1, currencyCode: "INR", fxRate: "0.7" });
-    await set(2, { v_tea: [300], v_cup: [99.5] });
+    // The change of currency advanced the list too: an editor still holding taka amounts is refused.
+    await expect(set(2, { v_tea: [420] })).rejects.toBeInstanceOf(ConflictError);
+    await set(3, { v_tea: [300], v_cup: [99.5] });
     // Priced again, only the rupees change; the taka's quantity breaks do not ask which quantity this rupee price is for.
-    await setPriceListPrices(db, list.id, { expectedRevision: 3, set: [{ variantId: "v_tea", prices: [{ amount: 310 }] }] });
+    await setPriceListPrices(db, list.id, { expectedRevision: 4, set: [{ variantId: "v_tea", prices: [{ amount: 310 }] }] });
     expect(await stored()).toEqual(["v_cup BDT 1 15000", "v_cup INR 1 9950", "v_tea BDT 1 42000", "v_tea BDT 10 40000", "v_tea INR 1 31000"]);
-    await set(4, {}, ["v_cup"]);
+    await set(5, {}, ["v_cup"]);
     expect(await stored()).toEqual(["v_tea BDT 1 42000", "v_tea BDT 10 40000", "v_tea INR 1 31000"]);
     await updateMarket(db, market.id, { expectedRevision: 2, currencyCode: null });
     expect(await getPriceList(db, list.id)).toMatchObject({ currencyCode: "BDT", priceCount: 2, variantCount: 1 });

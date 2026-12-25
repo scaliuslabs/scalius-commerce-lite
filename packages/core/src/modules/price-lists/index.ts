@@ -6,3 +6,4 @@
 export * from "./price-lists.service";
 export * from "./market-pricing";
 export * from "./checkout-pricing";
+export * from "./market-currency";

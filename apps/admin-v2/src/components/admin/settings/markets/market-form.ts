@@ -54,6 +54,10 @@ export interface MarketForm {
   hasRootPresence: boolean;
   hasOrders: boolean;
   shopCurrencyCode: string;
+  /** The currency it sells in now, as saved. */
+  savedCurrencyCode: string;
+  /** With a new currency: its lists' earlier prices in it, or today's converted. */
+  listPrices: "earlier" | "today";
   /** When the saved rate was set (ISO), or null. */
   fxRateAsOf: string | null;
   /** The source the saved rate came from. */
@@ -82,6 +86,8 @@ export const EMPTY_MARKET_FORM: MarketForm = {
   hasRootPresence: false,
   hasOrders: false,
   shopCurrencyCode: "BDT",
+  savedCurrencyCode: "BDT",
+  listPrices: "earlier",
   fxRateAsOf: null,
   savedFxRateSource: MANUAL_FX_RATE_SOURCE_ID,
 };
@@ -118,6 +124,8 @@ export function marketForm(market: Market): MarketForm & { revision: number } {
     hasRootPresence: market.isBackup && presence?.value === "",
     hasOrders: market.hasOrders,
     shopCurrencyCode: market.shopCurrencyCode,
+    savedCurrencyCode: market.currencyCode,
+    listPrices: "earlier",
     fxRateAsOf: market.fxRateAsOf,
     savedFxRateSource: market.fxRateSource,
     revision: market.revision,
@@ -203,6 +211,8 @@ export function marketUpdateBody(form: MarketForm, expectedRevision: number): Up
     pricesIncludeTax: form.pricesIncludeTax,
     // Its own currency converts at its rate (`fx`); the shop currency at 1.
     currencyCode: own ? form.currencyCode : null,
+    // Its price lists change with it.
+    ...(form.currencyCode === form.savedCurrencyCode ? {} : { listPrices: form.listPrices }),
     // While an app sets the rate, the typed one is not sent (the API ignores it).
     ...(own && form.fxRateSource !== MANUAL_FX_RATE_SOURCE_ID ? {} : { fxRate: own ? form.fxRate?.trim() ?? null : null }),
     ...(own ? { fxRateSource: form.fxRateSource } : {}),

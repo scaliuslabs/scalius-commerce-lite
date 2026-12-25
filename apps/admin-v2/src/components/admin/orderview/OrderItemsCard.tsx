@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import { cashCollectionPoint } from "@scalius/shared/order-payment-methods";
+import { shortFxRate } from "@scalius/shared/presentment";
 import { Link } from "@tanstack/react-router";
 import { useOrderCurrency, useOrderMoney } from "~/hooks/use-order-currency";
 import type { OrderReturnDto } from "~/lib/order-return-workflow";
@@ -143,7 +144,7 @@ export function OrderSummaryRows({ order }: { order: Order }) {
         <div className="flex justify-between gap-4 text-muted-foreground">
           <dt className="min-w-0">
             {t("summary.shopTotal", { currency: order.moneyChain.shopCurrencyCode })}
-            <span className="block">{t("summary.lockedRate", { currency: order.currencyCode, rate: order.moneyChain.rate, shop: order.moneyChain.shopCurrencyCode })}</span>
+            <span className="block">{t("summary.lockedRate", { currency: order.currencyCode, rate: shortFxRate(order.moneyChain.rate), shop: order.moneyChain.shopCurrencyCode })}</span>
           </dt>
           <dd className="shrink-0">{fmtIn(order.moneyChain.totalShopAmount, order.moneyChain.shopCurrencyCode)}</dd>
         </div>
