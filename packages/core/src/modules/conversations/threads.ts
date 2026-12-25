@@ -990,27 +990,6 @@ async function buyerThreadsCondition(db: Database, customerId: string): Promise<
 }
 
 /**
- * Unread public lines across all the buyer's threads (the account Inbox
- * badge): one aggregate over the same threads as the list, never only the
- * list's first page.
- */
-export async function countBuyerUnread(db: Database, customerId: string): Promise<number> {
-  const [row] = await db
-    .select({ count: sql<number>`count(*)` })
-    .from(conversationMessages)
-    .innerJoin(conversations, eq(conversations.id, conversationMessages.conversationId))
-    .where(and(
-      await buyerThreadsCondition(db, customerId),
-      eq(conversationMessages.visibility, "public"),
-      sql`${conversationMessages.seq} > ${conversations.customerReadSeq}`,
-      // The buyer's own lines are never unread.
-      inArray(conversationMessages.authorType, ["staff", "system"]),
-    ))
-    .all();
-  return Number(row?.count ?? 0);
-}
-
-/**
  * The account summary's conversation counts in one read of the buyer's
  * threads: unread public store lines (the Inbox badge) and the threads that
  * are not closed. Both cost the buyer's threads, never their orders.

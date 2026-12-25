@@ -1,8 +1,11 @@
 // Test-only: the merchant's numbers counted a second way. It reads the raw
 // rows and adds them up in plain TypeScript from the definitions in
 // ../README.md, sharing no SQL and no formula with the readers, so a mistake
-// in either side shows as a difference.
+// in either side shows as a difference. An address's zone is checkout's own rule.
+import { normalizeDeliveryDestination } from "../../delivery";
+import { resolveDestinationZoneId } from "../../delivery/browser";
 import { analyticsBuckets, type AnalyticsGranularity, type AnalyticsRange } from "@scalius/shared/analytics-period";
+import { dateTimeFormatter } from "@scalius/shared/locale-format";
 
 type Row = Record<string, string | number | null>;
 const num = (value: unknown) => Number(value ?? 0);
@@ -10,7 +13,7 @@ const str = (value: unknown) => value === null || value === undefined ? "" : Str
 
 export interface SourceRows {
   orders: Row[]; items: Row[]; payments: Row[]; disputes: Row[]; returnLines: Row[]; allocations: Row[]; cod: Row[]; shipments: Row[];
-  products: Row[]; variants: Row[]; categories: Row[]; collections: Row[]; methods: Row[]; zoneLocations: Row[]; zones: Row[]; locations: Row[]; levels: Row[];
+  products: Row[]; variants: Row[]; categories: Row[]; collections: Row[]; methods: Row[]; zoneLocations: Row[]; zoneRegions: Row[]; zones: Row[]; locations: Row[]; levels: Row[];
   giftCards: Row[]; giftCardMoves: Row[]; abandoned: Row[]; taxClasses: Row[]; customers: Row[];
 }
 
@@ -19,7 +22,7 @@ const QUERIES: Record<keyof SourceRows, string> = {
   returnLines: "SELECT l.order_id, l.order_item_id, l.approved_quantity, r.status FROM order_return_lines l JOIN order_returns r ON r.id = l.return_id",
   allocations: "SELECT * FROM order_discount_allocations", cod: "SELECT * FROM cod_tracking", shipments: "SELECT * FROM delivery_shipments",
   products: "SELECT * FROM products", variants: "SELECT * FROM product_variants", categories: "SELECT * FROM categories", collections: "SELECT id, config FROM collections",
-  methods: "SELECT id, zone_id FROM shipping_methods", zoneLocations: "SELECT * FROM delivery_zone_locations", zones: "SELECT id, name FROM delivery_zones",
+  methods: "SELECT id, zone_id FROM shipping_methods", zoneLocations: "SELECT * FROM delivery_zone_locations", zoneRegions: "SELECT * FROM delivery_zone_regions", zones: "SELECT id, name FROM delivery_zones",
   locations: "SELECT id, name, is_default FROM inventory_locations", levels: "SELECT * FROM inventory_levels",
   giftCards: "SELECT * FROM gift_cards", giftCardMoves: "SELECT * FROM gift_card_transactions", abandoned: "SELECT id, customer_phone, created_at, updated_at FROM abandoned_checkouts",
   taxClasses: "SELECT order_item_id, tax_class_name FROM order_item_tax_snapshots", customers: "SELECT id, name, phone, created_at FROM customers",
@@ -42,6 +45,8 @@ export interface Counted {
   row: Row; id: string; at: number; day: string; identity: string; zone: string; zoneLabel: string; location: string; cod: boolean; collected: boolean; reversed: boolean;
   /** Money given back beside (or, below zero, kept from) the returned goods: it belongs to no line. */
   beside: number;
+  /** What it took off the taxes, below zero. */
+  besideTax: number;
   gross: number; disc: number; returns: number; shipping: number; shippingTax: number; taxes: number; units: number; total: number; lines: Line[];
 }
 
@@ -49,21 +54,31 @@ export interface Counted {
 const half = (value: number) => Math.sign(value) * Math.round(Math.abs(value));
 const DECIMALS: Record<string, number> = { JPY: 0, KWD: 3 };
 
+const metadataOf = (payment: Row) => JSON.parse(str(payment.metadata) || "{}") as { sourcePaymentId?: string; latePayment?: { counts?: string } };
+
 export class Recount {
   readonly orders: Counted[];
   private readonly dayOf: (at: number) => string;
+  private readonly aside: Set<string>;
   constructor(readonly rows: SourceRows, readonly currency: string, timeZone: string) {
-    const format = new Intl.DateTimeFormat("en-CA", { timeZone, year: "numeric", month: "2-digit", day: "2-digit" });
+    const format = dateTimeFormatter("en-CA", { timeZone, year: "numeric", month: "2-digit", day: "2-digit" });
     this.dayOf = (at) => format.format(new Date(at * 1000));
+    this.aside = new Set(rows.payments.filter((entry) => metadataOf(entry).latePayment?.counts === "no").map((entry) => str(entry.id)));
     this.orders = rows.orders.filter((row) => row.deleted_at === null).map((row) => this.count(row));
   }
 
   day(at: number): string { return this.dayOf(at); }
 
+  /** A payment set aside as it came (never its order's money), or the refund of one. */
+  setAside(payment: Row): boolean {
+    return this.aside.has(str(payment.id)) || this.aside.has(metadataOf(payment).sourcePaymentId ?? "");
+  }
+
   /** Minor units of the order's currency in the shop's, at the order's locked rate. */
   toShop(row: Row, minor: number): number {
     if (row.currency_code === row.shop_currency) return minor;
-    return half(minor * Number(row.fx_rate) * 10 ** ((DECIMALS[str(row.shop_currency)] ?? 2) - num(row.currency_decimal_places)));
+    // The databases' own double, factor and rate first: on an exact half another order of the same product lands beside it.
+    return half(minor * (Number(row.fx_rate) * 10 ** ((DECIMALS[str(row.shop_currency)] ?? 2) - num(row.currency_decimal_places))));
   }
 
   private count(row: Row): Counted {
@@ -98,22 +113,32 @@ export class Recount {
     const orderTax = this.toShop(row, num(row.tax_amount_minor));
     const shippingTax = orderTax - allTax;
     const charged = this.toShop(row, num(row.shipping_amount_minor)) - (this.toShop(row, num(row.discount_amount_minor)) - allDiscount) - (inclusive ? shippingTax : 0);
-    const given = this.toShop(row,
-      mine(rows.payments).filter((entry) => entry.payment_type === "refund" && entry.status === "refunded").reduce((total, entry) => total + num(entry.amount_minor), 0)
-      + mine(rows.disputes).filter((entry) => entry.funds === "withdrawn").reduce((total, entry) => total + num(entry.counted_minor), 0));
-    // What went back: a reversed order everything; else the money, off the returned goods' tax, the goods, then the delivery; no money yet: the goods.
+    // Its total, less what its payments left the store with (money set aside was never its) and what it still owes.
+    const money = mine(rows.payments).filter((entry) => !this.setAside(entry));
+    const held = money.reduce((total, entry) => total + (entry.payment_type === "refund" ? (entry.status === "refunded" ? -num(entry.amount_minor) : 0) : entry.status === "succeeded" ? num(entry.amount_minor) : 0), 0)
+      - mine(rows.disputes).filter((entry) => entry.funds === "withdrawn").reduce((total, entry) => total + num(entry.counted_minor), 0);
+    const given = this.toShop(row, Math.max(0, num(row.total_amount_minor) - num(row.balance_due_minor) - held));
+    // What went back: a reversed order everything; else the money, off the returned goods' tax, the goods, the delivery, then the taxes left; no money yet: the goods.
     let returns = sum((line) => line.returns);
     let shipping = reversed ? 0 : charged;
+    let taxes = keptTax + (reversed ? 0 : shippingTax);
+    const taxed = taxes;
     if (!reversed && given > 0) {
       const offGoods = given - (allTax - keptTax);
       returns = Math.max(0, Math.min(offGoods, goods));
       shipping -= Math.max(0, Math.min(offGoods - goods, Math.max(0, charged)));
+      taxes -= Math.max(0, Math.min(offGoods - Math.max(0, goods) - Math.max(0, charged), taxes));
     }
     const gross = sum((line) => line.gross);
     const disc = sum((line) => line.disc);
-    const taxes = keptTax + (reversed ? 0 : shippingTax);
     const method = row.shipping_method_id === null ? null : rows.methods.find((entry) => entry.id === row.shipping_method_id);
-    const placeZone = () => [row.area, row.zone, row.city].map((place) => rows.zoneLocations.filter((entry) => entry.location_id === place).map((entry) => str(entry.zone_id)).sort()[0]).find(Boolean);
+    const placeZone = () => resolveDestinationZoneId(
+      normalizeDeliveryDestination({ countryCode: str(row.shipping_country_code) || null, area: str(row.area), zone: str(row.zone), city: str(row.city), adminArea: str(row.shipping_admin_area), postalCode: str(row.shipping_postal_code) }),
+      {
+        locations: rows.zoneLocations.map((entry) => ({ id: str(entry.location_id), deliveryZoneId: str(entry.zone_id) })),
+        regions: rows.zoneRegions.map((entry) => ({ zoneId: str(entry.zone_id), countryCode: str(entry.country_code), adminArea: str(entry.admin_area) || null, postalPrefix: str(entry.postal_prefix) || null })),
+      },
+    );
     const zoneId = num(row.requires_shipping) === 0 ? "__no_delivery" : row.shipping_method_kind === "pickup" ? "__pickup"
       : method ? str(method.zone_id) || "__everywhere_else" : placeZone() ?? "__unknown";
     const at = num(row.created_at);
@@ -122,7 +147,7 @@ export class Recount {
       zone: zoneId, zoneLabel: str(rows.zones.find((entry) => entry.id === zoneId)?.name),
       location: str(row.fulfillment_location_id) || str(rows.locations.find((entry) => num(entry.is_default) === 1)?.id),
       cod: row.payment_method === "cod", collected: mine(rows.cod).some((entry) => entry.cod_status === "collected"), reversed,
-      beside: returns - sum((line) => line.returns), gross, disc, returns, shipping, shippingTax: reversed ? 0 : shippingTax, taxes, units: sum((line) => line.units), total: gross - disc - returns + shipping + taxes, lines,
+      beside: returns - sum((line) => line.returns), besideTax: taxes - taxed, gross, disc, returns, shipping, shippingTax: reversed ? 0 : shippingTax, taxes, units: sum((line) => line.units), total: gross - disc - returns + shipping + taxes, lines,
     };
   }
 
@@ -167,7 +192,7 @@ export class Recount {
     const orders = new Map(this.placed(range).filter((order) => order.row.shop_currency === this.currency).map((order) => [order.id, order]));
     return this.rows.payments.flatMap((payment) => {
       const order = orders.get(str(payment.order_id));
-      return order ? [{ order, refund: payment.payment_type === "refund", method: str(payment.payment_method), status: str(payment.status), amount: this.toShop(order.row, num(payment.amount_minor)) }] : [];
+      return order ? [{ order, refund: payment.payment_type === "refund", method: str(payment.payment_method), status: str(payment.status), minor: num(payment.amount_minor), amount: this.toShop(order.row, num(payment.amount_minor)) }] : [];
     });
   }
 }

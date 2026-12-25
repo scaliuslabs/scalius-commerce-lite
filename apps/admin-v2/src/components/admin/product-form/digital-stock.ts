@@ -30,7 +30,7 @@ export interface DigitalSkuStock {
   /**
    * Checkout accepts the SKU: a ready file or a ready key pool, and no ready
    * pool that is empty. The same rule as `digitalDeliverableSql` in
-   * packages/core/src/modules/digital/deliverable.ts.
+   * packages/core/src/modules/products/digital-deliverable.ts.
    */
   sellable: boolean;
 }

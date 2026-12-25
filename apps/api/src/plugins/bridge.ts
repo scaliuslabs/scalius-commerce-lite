@@ -22,6 +22,7 @@ import { MAX_IN_REQUEST_TIMEOUT_MS, ProviderTimeoutError, providerFetch } from "
 import { isPluginHostAllowed } from "@scalius/shared/plugins/manifest";
 import type { PluginCustomerRoleGrant } from "@scalius/shared/plugins/customer-roles";
 import type { PluginJob } from "@scalius/shared/plugins/jobs";
+import type { PluginMessageResult } from "@scalius/shared/plugins/messaging";
 import type { PluginUpload, PluginUploadSlice } from "@scalius/shared/plugins/uploads";
 import { pluginWithinRate, resolvePluginPrincipal } from "./authority";
 import { storeLimits } from "@scalius/shared/capacity";
@@ -81,6 +82,9 @@ export interface PluginHttpInit {
   timeoutMs?: number;
 }
 
+/** `queued` is for apps built before `status`: out of the SDK's types, and it goes at 2.0.0. */
+const withQueued = (answer: PluginMessageResult): PluginMessageResult => Object.assign({ queued: answer.status === "sent" }, answer);
+
 /** The RPC surface: plain data in, plain data out. */
 export interface PluginBridgeApi {
   apiCall(operation: string, input?: unknown): Promise<PluginApiResult>;
@@ -99,8 +103,8 @@ export interface PluginBridgeApi {
   httpFetch(url: string, init?: PluginHttpInit): Promise<PluginHttpResult>;
   customFieldsGet(ownerType: string, ownerId: string): Promise<Record<string, unknown>>;
   customFieldsSet(ownerType: string, ownerId: string, values: Record<string, unknown>): Promise<void>;
-  messagingEmail(input: { customerId?: string; to?: string; subject: string; html: string; text?: string; marketing?: boolean; idempotencyKey?: string }): Promise<{ queued: boolean; duplicate?: boolean }>;
-  messagingSms(input: { customerId?: string; to?: string; text: string; marketing?: boolean; idempotencyKey?: string }): Promise<{ queued: boolean; duplicate?: boolean }>;
+  messagingEmail(input: { customerId?: string; to?: string; subject: string; html: string; text?: string; marketing?: boolean; idempotencyKey?: string; translations?: Record<string, { subject: string; html: string; text?: string }> }): Promise<PluginMessageResult>;
+  messagingSms(input: { customerId?: string; to?: string; text: string; marketing?: boolean; idempotencyKey?: string; translations?: Record<string, { text: string }> }): Promise<PluginMessageResult>;
   messagingNotifyStaff(input: { title: string; body?: string; url?: string }): Promise<void>;
   /** A push to one buyer (`customers.view`): Web Push or the store's app push provider. */
   messagingPush(input: { customerId: string; title: string; body?: string; url?: string; tag?: string }): Promise<{ delivered: boolean }>;
@@ -464,17 +468,17 @@ export class PluginBridgeHost implements PluginBridgeApi {
 
   // ── messaging ──────────────────────────────────────────────────────────
 
-  async messagingEmail(input: { customerId?: string; to?: string; subject: string; html: string; text?: string; marketing?: boolean; idempotencyKey?: string }): Promise<{ queued: boolean; duplicate?: boolean }> {
+  async messagingEmail(input: { customerId?: string; to?: string; subject: string; html: string; text?: string; marketing?: boolean; idempotencyKey?: string; translations?: Record<string, { subject: string; html: string; text?: string }> }): Promise<PluginMessageResult> {
     return this.guard("messagingEmail", async () => {
       const { sendPluginEmail } = await import("./messaging");
-      return sendPluginEmail(await this.messagingContext(), input);
+      return withQueued(await sendPluginEmail(await this.messagingContext(), input));
     });
   }
 
-  async messagingSms(input: { customerId?: string; to?: string; text: string; marketing?: boolean; idempotencyKey?: string }): Promise<{ queued: boolean; duplicate?: boolean }> {
+  async messagingSms(input: { customerId?: string; to?: string; text: string; marketing?: boolean; idempotencyKey?: string; translations?: Record<string, { text: string }> }): Promise<PluginMessageResult> {
     return this.guard("messagingSms", async () => {
       const { sendPluginSms } = await import("./messaging");
-      return sendPluginSms(await this.messagingContext(), input);
+      return withQueued(await sendPluginSms(await this.messagingContext(), input));
     });
   }
 

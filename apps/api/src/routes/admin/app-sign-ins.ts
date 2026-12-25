@@ -17,7 +17,7 @@ import { PERMISSIONS } from "@scalius/core/auth/rbac/permissions";
 import { createRoute } from "../../openapi/route";
 import { appSignInKey, deviceAppName } from "../../plugins/app-sign-in";
 import { requestAppProviders } from "../../plugins/providers/app-providers";
-import { errorResponses, jsonBody, jsonResponse, messageResponse, successEnvelope } from "../../schemas/responses";
+import { jsonBody, jsonResponse, messageResponse, successEnvelope } from "../../schemas/responses";
 import { AppError, NotFoundError, RateLimitError } from "../../utils/api-error";
 import { ok } from "../../utils/api-response";
 import { getTrustedClientIp } from "../../utils/client-ip";
@@ -73,7 +73,6 @@ const lookupRoute = createRoute({
       app: z.object({ id: z.string(), name: z.string() }),
       deviceName: z.string(),
     }))),
-    ...errorResponses,
   },
 });
 app.openapi(lookupRoute, async (c) => {
@@ -90,7 +89,7 @@ const allowRoute = createRoute({
   summary: "Let the device act as you in its app",
   description: "Spends the code. The person gets a security message with the app's and the device's name.",
   request: codeBody,
-  responses: { 200: jsonResponse("Device allowed", messageResponse), ...errorResponses },
+  responses: { 200: jsonResponse("Device allowed", messageResponse) },
 });
 app.openapi(allowRoute, async (c) => {
   await requireCodeTry(c);
@@ -123,7 +122,7 @@ const refuseRoute = createRoute({
   agent: humanOnly("Only a person types the code from the device in front of them."),
   summary: "Refuse the device a code belongs to",
   request: codeBody,
-  responses: { 200: jsonResponse("Device refused", messageResponse), ...errorResponses },
+  responses: { 200: jsonResponse("Device refused", messageResponse) },
 });
 app.openapi(refuseRoute, async (c) => {
   await requireCodeTry(c);
@@ -143,7 +142,7 @@ const signInSchema = z.object({
   /** When it ends if nobody uses it again. */
   expiresAt: z.string().datetime(),
 });
-const listResponses = { 200: jsonResponse("Signed-in devices", successEnvelope(z.object({ signIns: z.array(signInSchema) }))), ...errorResponses };
+const listResponses = { 200: jsonResponse("Signed-in devices", successEnvelope(z.object({ signIns: z.array(signInSchema) }))) };
 const iso = (seconds: number) => new Date(seconds * 1000).toISOString();
 const present = (row: AppSignInView): z.infer<typeof signInSchema> => ({
   id: row.id,
@@ -178,7 +177,7 @@ const endMineRoute = createRoute({
   when: "Use when the staff member wants one phone or card reader that acts as them in an app signed out.",
   summary: "Sign out one of your devices",
   request: { params: z.object({ id: signInId }) },
-  responses: { 200: jsonResponse("Device signed out", messageResponse), ...errorResponses },
+  responses: { 200: jsonResponse("Device signed out", messageResponse) },
 });
 app.openapi(endMineRoute, async (c) => {
   if (!(await endAppSignIn(c.get("db"), { id: c.req.valid("param").id, userId: c.get("user").id }))) throw gone();
@@ -206,7 +205,7 @@ const endForAppRoute = createRoute({
   when: "Use when a phone or card reader signed in to one app must be signed out, whoever signed it in.",
   summary: "Sign a device out of an app",
   request: { params: z.object({ appId: z.string().max(100), id: signInId }) },
-  responses: { 200: jsonResponse("Device signed out", messageResponse), ...errorResponses },
+  responses: { 200: jsonResponse("Device signed out", messageResponse) },
 });
 app.openapi(endForAppRoute, async (c) => {
   const { appId, id } = c.req.valid("param");

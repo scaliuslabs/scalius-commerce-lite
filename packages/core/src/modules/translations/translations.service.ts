@@ -13,7 +13,6 @@ import { and, eq, inArray, isNull, sql } from "drizzle-orm";
 import { isNamedResource, translatedNamesStatement, translationSearchName } from "../../search";
 import { sanitizeRichText } from "../../utils/rich-text";
 import { buildUrlRedirectStatements } from "../../utils/url-redirect-writes";
-import { contentEntryPath } from "../pages/browser";
 import type { BatchItem } from "drizzle-orm/batch";
 import { nanoid } from "nanoid";
 import { localizedSlugs, markets, storeLanguages, translations } from "@scalius/database/schema";
@@ -35,6 +34,7 @@ import {
   type TranslationFields,
   type TranslationSource,
 } from "@scalius/shared/translations";
+import { contentEntryPath } from "@scalius/shared/seo-canonical";
 import { AppError, ConflictError, NotFoundError, ValidationError } from "@scalius/core/errors";
 import {
   MENU_ITEM_PREFIX,
@@ -446,7 +446,7 @@ function nameWrites(db: Database, entries: ReadonlyArray<{ type: string; id: str
  */
 function oldHandleRedirects(db: Database, source: ResourceSource, oldSlug: string): SQLiteBatchItem[] {
   if (!isSluggedResourceType(source.type) || !source.slug) return [];
-  const path = (slug: string) => source.type === "page" ? contentEntryPath(source.subtitle, slug) : `${HANDLE_PATHS[source.type as keyof typeof HANDLE_PATHS]}${slug}`;
+  const path = (slug: string) => source.type === "page" ? contentEntryPath(source.subtitle === "article" ? "article" : "page", slug) : `${HANDLE_PATHS[source.type as keyof typeof HANDLE_PATHS]}${slug}`;
   return buildUrlRedirectStatements(db, path(oldSlug), path(source.slug));
 }
 const HANDLE_PATHS = { product: "/products/", category: "/categories/", brand: "/brands/" } as const;

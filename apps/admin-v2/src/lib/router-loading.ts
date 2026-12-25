@@ -31,4 +31,9 @@ export const ROUTER_LOADING_OPTIONS = {
   // 300 ms instead of holding the old page or a blank one.
   defaultPendingMs: ROUTE_PENDING_MS,
   defaultPendingMinMs: ROUTE_PENDING_MIN_MS,
+  // Another record is another page: going from one category's editor straight
+  // to another's mounts it afresh, never the first one's form over the second
+  // one's address. A page that stays put while its param changes (the inbox
+  // beside its conversation, an app's sections) says so with `remountDeps`.
+  defaultRemountDeps: ({ params }: { params: unknown }) => params,
 } as const;

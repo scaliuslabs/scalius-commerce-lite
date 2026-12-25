@@ -111,7 +111,8 @@ right after the response and on the minute cron; `bulk_runs.get` reads it.
 Each chunk of 90 commits its writes with the run's cursor and chunk counter,
 so a repeat never applies a chunk twice: prices update field by field (no
 `aggregateRevision` churn; the product's derived price and buyer state move in
-the same batch), stock writes one ledger-v2 stock command per chunk.
+the same batch), stock writes one ledger-v2 stock command per chunk. A failed run
+goes on after its last chunk when its request is sent again with `continueRunId`.
 
 ## Changing a stable operation
 

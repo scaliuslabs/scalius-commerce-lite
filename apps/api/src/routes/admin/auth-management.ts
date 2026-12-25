@@ -80,12 +80,9 @@ import { staffProofs } from "../../utils/staff-proofs";
 import { requestAppProviders } from "../../plugins/providers/app-providers";
 import { AppError, RateLimitError, UnauthorizedError, ForbiddenError, NotFoundError, ValidationError, ConflictError, ServiceUnavailableError } from "../../utils/api-error";
 import {
-  conflictResponse,
-  errorResponses,
   jsonBody,
   jsonResponse,
   messageResponse,
-  serviceUnavailableResponse,
   successEnvelope,
 } from "../../schemas/responses";
 import {
@@ -246,7 +243,6 @@ const listUsersRoute = createRoute({
                 hasMore: z.boolean(),
             }),
         }))),
-        ...errorResponses,
     }
 });
 
@@ -448,10 +444,8 @@ const createUserRoute = createRoute({
             emailFailed: z.boolean().optional(),
             onboardingRequired: z.boolean(),
         }))),
-        ...errorResponses,
-        409: conflictResponse,
-        503: serviceUnavailableResponse,
-    }
+    },
+    errors: [409, 503],
 });
 
 app.openapi(createUserRoute, async (c) => {
@@ -567,7 +561,8 @@ const resendAdminSetupRoute = createRoute({
     tags: ["Admin - Auth Management"],
     summary: "Resend an invited administrator's password setup link",
     request: { params: z.object({ id: z.string() }) },
-    responses: { 200: jsonResponse("Setup link sent", messageResponse), ...errorResponses, 409: conflictResponse, 503: serviceUnavailableResponse },
+    responses: { 200: jsonResponse("Setup link sent", messageResponse) },
+    errors: [409, 503],
 });
 
 app.openapi(resendAdminSetupRoute, async (c) => {
@@ -650,7 +645,8 @@ const deleteUserRoute = createRoute({
     tags: ["Admin - Auth Management"],
     summary: "Revoke an unfinished administrator invitation",
     request: { params: z.object({ id: z.string() }) },
-    responses: { 200: jsonResponse("User deleted", messageResponse), ...errorResponses, 409: conflictResponse }
+    responses: { 200: jsonResponse("User deleted", messageResponse) },
+    errors: [409],
 });
 
 app.openapi(deleteUserRoute, async (c) => {
@@ -785,9 +781,8 @@ const setAdminSuspensionRoute = createRoute({
             message: z.string(),
             suspended: z.boolean(),
         }))),
-        ...errorResponses,
-        409: conflictResponse,
     },
+    errors: [409],
 });
 
 app.openapi(setAdminSuspensionRoute, async (c) => {
@@ -944,7 +939,8 @@ const removeStaffRoute = createRoute({
     summary: "Remove a staff member",
     description: "Permanently ends the person's sign-in and access (sessions, password, two-step, roles, permissions). Their name stays on orders and history. The store owner and yourself can't be removed.",
     request: { params: z.object({ id: z.string().max(100) }) },
-    responses: { 200: jsonResponse("Staff member removed", messageResponse), ...errorResponses, 409: conflictResponse },
+    responses: { 200: jsonResponse("Staff member removed", messageResponse) },
+    errors: [409],
 });
 
 app.openapi(removeStaffRoute, async (c) => {
@@ -975,7 +971,7 @@ const changePasswordRoute = createRoute({
     tags: ["Admin - Auth Management"],
     summary: "Change current user password",
     request: { body: jsonBody(changePasswordSchema) },
-    responses: { 200: jsonResponse("Password changed", messageResponse), ...errorResponses }
+    responses: { 200: jsonResponse("Password changed", messageResponse) }
 });
 
 app.openapi(changePasswordRoute, async (c) => {
@@ -1073,7 +1069,6 @@ const updateProfileRoute = createRoute({
             email: z.string().max(320),
             image: z.string().max(2048).nullable(),
         }).nullable().optional() }))),
-        ...errorResponses,
     }
 });
 
@@ -1130,7 +1125,7 @@ const getStaffShortcutsRoute = createRoute({
     tags: ["Admin - Auth Management"],
     summary: "Get your dashboard keyboard shortcuts",
     description: "Destination path -> \"g <key>\". An empty string turns that destination's default shortcut off. Revision 0 means nothing is saved yet.",
-    responses: { 200: jsonResponse("Keyboard shortcuts", successEnvelope(staffShortcutsPayload)), ...errorResponses },
+    responses: { 200: jsonResponse("Keyboard shortcuts", successEnvelope(staffShortcutsPayload)) },
 });
 
 app.openapi(getStaffShortcutsRoute, async (c) => {
@@ -1153,7 +1148,8 @@ const updateStaffShortcutsRoute = createRoute({
             shortcuts: z.record(z.string().max(STAFF_SHORTCUT_PATH_MAX_LENGTH), z.string().max(3)),
         })),
     },
-    responses: { 200: jsonResponse("Keyboard shortcuts saved", successEnvelope(staffShortcutsPayload)), ...errorResponses, 409: conflictResponse },
+    responses: { 200: jsonResponse("Keyboard shortcuts saved", successEnvelope(staffShortcutsPayload)) },
+    errors: [409],
 });
 
 app.openapi(updateStaffShortcutsRoute, async (c) => {
@@ -1178,7 +1174,7 @@ const getStaffLanguageRoute = createRoute({
     tags: ["Admin - Auth Management"],
     summary: "Get your dashboard language",
     description: "The language you chose for the dashboard, or null when you never chose one (each browser then keeps its own).",
-    responses: { 200: jsonResponse("Dashboard language", successEnvelope(staffLanguagePayload)), ...errorResponses },
+    responses: { 200: jsonResponse("Dashboard language", successEnvelope(staffLanguagePayload)) },
 });
 
 app.openapi(getStaffLanguageRoute, async (c) => {
@@ -1199,7 +1195,7 @@ const updateStaffLanguageRoute = createRoute({
     summary: "Save your dashboard language",
     description: "Every browser you sign in to shows the dashboard in this language. The last choice wins; saying it twice changes nothing.",
     request: { body: jsonBody(z.object({ language: z.enum(STAFF_LANGUAGES) })) },
-    responses: { 200: jsonResponse("Dashboard language saved", successEnvelope(z.object({ language: z.enum(STAFF_LANGUAGES) }))), ...errorResponses },
+    responses: { 200: jsonResponse("Dashboard language saved", successEnvelope(z.object({ language: z.enum(STAFF_LANGUAGES) }))) },
 });
 
 app.openapi(updateStaffLanguageRoute, async (c) => {
@@ -1220,7 +1216,6 @@ const createScannerLinkRoute = createRoute({
             token: z.string().regex(/^sct_[a-f0-9]{64}$/),
             expiresAt: z.string().datetime(),
         }))),
-        ...errorResponses,
     },
 });
 
@@ -1263,10 +1258,7 @@ const get2faInfoRoute = createRoute({
     when: "Use when checking whether two-factor authentication is set up on the signed-in staff account.",
     tags: ["Admin - Auth Management"],
     summary: "Get 2FA info for current user",
-    responses: {
-        200: jsonResponse("2FA info", successEnvelope(z.object({ method: z.string().max(20), twoFactorEnabled: z.boolean(), email: z.string().max(320) }))),
-        ...errorResponses,
-    }
+    responses: { 200: jsonResponse("2FA info", successEnvelope(z.object({ method: z.string().max(20), twoFactorEnabled: z.boolean(), email: z.string().max(320) }))) },
 });
 
 app.openapi(get2faInfoRoute, async (c) => {
@@ -1308,7 +1300,6 @@ const start2faMethodChallengeRoute = createRoute({
             totpUri: z.string().max(4096).nullable(),
             expiresAt: z.string().datetime(),
         }))),
-        ...errorResponses,
     },
 });
 
@@ -1504,7 +1495,6 @@ const update2faMethodRoute = createRoute({
         200: jsonResponse("Method updated", successEnvelope(z.object({
             backupCodes: z.array(z.string().max(100)).max(20).optional(),
         }))),
-        ...errorResponses,
     }
 });
 
@@ -1819,7 +1809,7 @@ const disable2faRoute = createRoute({
             code: z.string().regex(/^\d{6}$/),
         })),
     },
-    responses: { 200: jsonResponse("Two-step verification turned off", messageResponse), ...errorResponses },
+    responses: { 200: jsonResponse("Two-step verification turned off", messageResponse) },
 });
 
 app.openapi(disable2faRoute, async (c) => {
@@ -1902,7 +1892,7 @@ const verify2faRoute = createRoute({
             type: z.enum(["totp", "email", "backup"]).optional().default("totp")
         }))
     },
-    responses: { 200: jsonResponse("2FA verified", messageResponse), ...errorResponses }
+    responses: { 200: jsonResponse("2FA verified", messageResponse) }
 });
 
 app.openapi(verify2faRoute, async (c) => {
@@ -2077,9 +2067,8 @@ const listAccountSessionsRoute = createRoute({
             sessions: z.array(accountSessionSchema).max(MAX_VISIBLE_ACCOUNT_SESSIONS),
             hasMore: z.boolean(),
         }))),
-        ...errorResponses,
-        503: serviceUnavailableResponse,
     },
+    errors: [503],
 });
 
 app.openapi(listAccountSessionsRoute, async (c) => {
@@ -2164,7 +2153,8 @@ const revokeAccountSessionRoute = createRoute({
             commandId: z.string().regex(/^acs_[A-Za-z0-9_-]{43}$/),
         }),
     },
-    responses: { 200: jsonResponse("Session revoked", messageResponse), ...errorResponses, 503: serviceUnavailableResponse },
+    responses: { 200: jsonResponse("Session revoked", messageResponse) },
+    errors: [503],
 });
 
 app.openapi(revokeAccountSessionRoute, async (c) => {
@@ -2259,9 +2249,8 @@ const revokeOtherAccountSessionsRoute = createRoute({
             message: z.string(),
             revokedCount: z.number().int().nonnegative(),
         }))),
-        ...errorResponses,
-        503: serviceUnavailableResponse,
     },
+    errors: [503],
 });
 
 app.openapi(revokeOtherAccountSessionsRoute, async (c) => {
@@ -2321,7 +2310,6 @@ const getAccountSecurityRoute = createRoute({
             /** The store requires two-step verification for this person (invited staff): it can't be turned off. */
             twoFactorRequired: z.boolean(),
         }))),
-        ...errorResponses,
     }
 });
 
@@ -2412,7 +2400,8 @@ const adminExistsRoute = createRoute({
             /** True when POST requires the derived setup token header. */
             setupTokenRequired: z.boolean(),
         }))),
-    }
+    },
+    onlyErrors: [],
 });
 
 setupApp.openapi(adminExistsRoute, async (c) => {
@@ -2503,7 +2492,6 @@ const setupRoute = createRoute({
             /** Whether the optional `store` setup was applied. */
             storeSetup: z.enum(["applied", "skipped", "not_requested"]),
         }))),
-        ...errorResponses,
     }
 });
 

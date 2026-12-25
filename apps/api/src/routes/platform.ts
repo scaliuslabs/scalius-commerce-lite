@@ -5,7 +5,7 @@ import { OpenAPIHono, z } from "@hono/zod-openapi";
 import { createRoute } from "../openapi/route";
 import { getPlatformSettings } from "@scalius/core/modules/platform";
 import { ok } from "../utils/api-response";
-import { errorResponses, jsonResponse, successEnvelope } from "../schemas/responses";
+import { jsonResponse, successEnvelope } from "../schemas/responses";
 
 const app = new OpenAPIHono<{ Bindings: Env }>();
 
@@ -34,7 +34,8 @@ const getPlatformRoute = createRoute({
   when: "Use when reading the store's public web addresses.",
   tags: ["Platform"],
   summary: "Get the public origins of this deployment",
-  responses: { 200: jsonResponse("Public platform origins", successEnvelope(publicPlatformConfigSchema)), 500: errorResponses[500] },
+  responses: { 200: jsonResponse("Public platform origins", successEnvelope(publicPlatformConfigSchema)) },
+  onlyErrors: [500],
 });
 
 app.openapi(getPlatformRoute, async (c) => {

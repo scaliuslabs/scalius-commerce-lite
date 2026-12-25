@@ -30,7 +30,7 @@ import {
 import type { TranslatableResourceType } from "@scalius/shared/translations";
 import { ok } from "../../utils/api-response";
 import { ForbiddenError, ValidationError } from "../../utils/api-error";
-import { conflictResponse, errorResponses, jsonBody, jsonResponse, successEnvelope } from "../../schemas/responses";
+import { jsonBody, jsonResponse, successEnvelope } from "../../schemas/responses";
 import {
   TRANSLATION_EDITOR_TYPES,
   listTranslatableResourcesQuerySchema,
@@ -47,8 +47,6 @@ const app = adminRouter();
 
 const TAG = "Admin - Translations";
 const resourceParam = z.object({ type: z.enum(TRANSLATION_EDITOR_TYPES), id: z.string().min(1).max(128) });
-const writeResponses = { ...errorResponses, 409: conflictResponse };
-
 
 /**
  * The caller's own authority for this kind of resource: the request's
@@ -103,7 +101,6 @@ app.openapi(createRoute({
       page: z.number().int(),
       limit: z.number().int(),
     }))),
-    ...errorResponses,
   },
 }), async (c) => {
   const query = c.req.valid("query");
@@ -129,7 +126,6 @@ app.openapi(createRoute({
       items: z.array(z.object({ id: z.string(), name: z.string(), appName: z.string() })),
       defaultLocale: z.string(),
     }))),
-    ...errorResponses,
   },
 }), async (c) => {
   const db = c.get("db");
@@ -154,10 +150,8 @@ app.openapi(createRoute({
   summary: "Translate text with an app's translation provider",
   description: "Sends up to 100 texts in the store default language to the provider and returns its translations into `locale`. Nothing is saved: the editor fills the fields for the merchant to review and save.",
   request: { body: jsonBody(machineTranslateSchema) },
-  responses: {
-    200: jsonResponse("The translations", successEnvelope(z.object({ texts: z.array(z.object({ key: z.string(), text: z.string() })) }))),
-    ...writeResponses,
-  },
+  responses: { 200: jsonResponse("The translations", successEnvelope(z.object({ texts: z.array(z.object({ key: z.string(), text: z.string() })) }))) },
+  errors: [409],
 }), async (c) => {
   const input = c.req.valid("json");
   const db = c.get("db");
@@ -185,10 +179,7 @@ app.openapi(createRoute({
   summary: "A resource's source text and its translation in a language",
   description: "With the Outdated fields and the localized web address; a product with its options and option values (`parts`).",
   request: { params: resourceParam, query: translationContextQuerySchema },
-  responses: {
-    200: jsonResponse("The resource", successEnvelope(z.object({ resource: translatableResourceSchema, parts: z.array(translatableResourceSchema) }))),
-    ...errorResponses,
-  },
+  responses: { 200: jsonResponse("The resource", successEnvelope(z.object({ resource: translatableResourceSchema, parts: z.array(translatableResourceSchema) }))) },
 }), async (c) => {
   const { type, id } = c.req.valid("param");
   await assertMay(c, type, "view");
@@ -211,8 +202,8 @@ app.openapi(createRoute({
   request: { params: resourceParam, body: jsonBody(saveTranslationSchema) },
   responses: {
     200: jsonResponse("The saved resource", successEnvelope(z.object({ resource: translatableResourceSchema, parts: z.array(translatableResourceSchema) }))),
-    ...writeResponses,
   },
+  errors: [409],
 }), async (c) => {
   const { type, id } = c.req.valid("param");
   await assertMay(c, type, "edit");
@@ -251,7 +242,8 @@ app.openapi(createRoute({
   summary: "Delete a resource's translation in a language",
   description: "Buyers then read the source text in that language (and market). An every-market deletion also removes the localized web address.",
   request: { params: resourceParam, query: translationContextQuerySchema },
-  responses: { 200: jsonResponse("Deleted", successEnvelope(z.object({ type: z.string(), id: z.string() }))), ...writeResponses },
+  responses: { 200: jsonResponse("Deleted", successEnvelope(z.object({ type: z.string(), id: z.string() }))) },
+  errors: [409],
 }), async (c) => {
   const { type, id } = c.req.valid("param");
   await assertMay(c, type, "edit");

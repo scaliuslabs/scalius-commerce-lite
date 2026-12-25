@@ -25,8 +25,6 @@ import { createDiscountBody, serviceRule, serviceUpdate, updateDiscountBody, wir
 
 import {
   cappedPaginationSchema,
-  conflictResponse,
-  errorResponses,
   jsonBody,
   jsonResponse,
   successEnvelope,
@@ -131,7 +129,7 @@ app.openapi(createRoute({
     description: "One page of discounts, searched (name, title, or a code from its start), filtered by view and sorted on the server. Each row carries its first code only, with `codeCount` for the rest.",
     request: {
         query: z.object({
-            page: z.coerce.number().int().min(1).default(1).openapi({ description: "Page number; reaches the first 1,000 rows (10,000 at standard capacity)." }),
+            page: z.coerce.number().int().min(1).default(1).openapi({ description: "Page number; reaches the first rows only, as many as `total` counts exactly." }),
             limit: z.coerce.number().int().min(1).max(90).default(50),
             search: z.string().trim().max(120).optional().openapi({ description: "Matches the name or title anywhere, or a code from its start." }),
             view: z.enum(PROMOTION_LIST_VIEWS).optional().openapi({ description: "active: on and started; scheduled: on, starts later; expired: its end has passed." }),
@@ -146,7 +144,6 @@ app.openapi(createRoute({
             })),
             pagination: cappedPaginationSchema,
         }))),
-        ...errorResponses,
     },
 }), async (c) => {
     const query = c.req.valid("query");
@@ -172,7 +169,8 @@ app.openapi(createRoute({
     tags: [TAG],
     summary: "Create a draft discount",
     request: { body: jsonBody(createDiscountBody) },
-    responses: { 201: mutationResponse("The new draft discount"), 409: conflictResponse, ...errorResponses },
+    responses: { 201: mutationResponse("The new draft discount") },
+    errors: [409],
 }), async (c) => {
     const db = c.get("db");
     const { id } = await withWireRefusals(() => createPromotionDraft(db, serviceRule(c.req.valid("json"))));
@@ -188,7 +186,7 @@ app.openapi(createRoute({
     tags: [TAG],
     summary: "Get a discount",
     request: { params: idParam },
-    responses: { 200: jsonResponse("The discount", discountEnvelope), ...errorResponses },
+    responses: { 200: jsonResponse("The discount", discountEnvelope) },
 }), async (c) => {
     const db = c.get("db");
     const { id } = c.req.valid("param");
@@ -206,7 +204,8 @@ app.openapi(createRoute({
     tags: [TAG],
     summary: "Replace a discount's rules (revision-checked)",
     request: { params: idParam, body: jsonBody(updateDiscountBody) },
-    responses: { 200: mutationResponse("The discount as updated"), 409: conflictResponse, ...errorResponses },
+    responses: { 200: mutationResponse("The discount as updated") },
+    errors: [409],
 }), async (c) => {
     const db = c.get("db");
     const { id } = c.req.valid("param");
@@ -242,9 +241,8 @@ app.openapi(createRoute({
             assumedActive: z.boolean(),
             promotionRevision: z.number().int().positive(),
         }))),
-        409: conflictResponse,
-        ...errorResponses,
     },
+    errors: [409],
 }), async (c) => {
     const body = c.req.valid("json");
     return ok(c, await previewPersistedPromotion(c.get("db"), {
@@ -269,7 +267,8 @@ for (const [command, summary, agent, when, run] of [
         tags: [TAG],
         summary,
         request: { params: idParam, body: jsonBody(revisionBody) },
-        responses: { 200: mutationResponse(summary), 409: conflictResponse, ...errorResponses },
+        responses: { 200: mutationResponse(summary) },
+        errors: [409],
     }), async (c) => {
         const db = c.get("db");
         const { id } = c.req.valid("param");
@@ -292,7 +291,8 @@ app.openapi(createRoute({
         params: idParam,
         query: z.object({ expectedRevision: z.coerce.number().int().positive().openapi({ description: "The discount's `revision` you read; a discount changed since is refused with 409 and nothing changes." }) }),
     },
-    responses: { 200: mutationResponse("The archived discount"), 409: conflictResponse, ...errorResponses },
+    responses: { 200: mutationResponse("The archived discount") },
+    errors: [409],
 }), async (c) => {
     const db = c.get("db");
     const { id } = c.req.valid("param");

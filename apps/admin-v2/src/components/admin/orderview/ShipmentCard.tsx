@@ -2,6 +2,16 @@ import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Button } from "~/components/ui/button";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "~/components/ui/alert-dialog";
 import { Card, CardContent, CardHeader, CardTitle } from "~/components/ui/card";
 import { SearchableSelect } from "~/components/ui/searchable-select";
 import ShipmentStatusIndicator from "~/components/admin/ShipmentStatusIndicator";
@@ -20,12 +30,14 @@ import { useHydrated } from "~/hooks/use-hydrated";
 import { useOpenedOnce } from "~/hooks/use-opened-once";
 import { formatNumber, useMessages } from "~/i18n";
 import { orderDetailLabel, orderDetailMessages, shipmentRecoveryCopy } from "~/i18n/order-detail";
+import { resourceMessages } from "~/i18n/resource";
 import {
   orderErrorMessage,
   useCreateOrderShipment,
   useLookupUnknownShipment,
   useMarkOrderDelivered,
   useReconcileShipment,
+  useUpdateOrderCod,
 } from "~/lib/api-mutations/orders";
 import { orderCodQueryOptions } from "~/lib/api-query-options/orders";
 import { ORDER_DETAIL_PREFETCH_STALE_MS } from "~/lib/order-detail-prefetch";
@@ -260,6 +272,40 @@ function ShipmentRow({
   );
 }
 
+/** The online payment never came and the buyer agrees to pay at the door: the order becomes cash on delivery, as the server lists it. */
+function useCashInstead(order: Order) {
+  const { canEditOrders } = useOrderActionPermissions();
+  const mutation = useUpdateOrderCod();
+  const { start } = listedActions(order).cod;
+  return {
+    offered: canEditOrders && start.available,
+    /** A download or a gift card is sent once paid: no cash at the door pays for it. */
+    impossible: start.reason === "not_cash_on_delivery",
+    isPending: mutation.isPending,
+    start: (then?: () => void) => mutation.mutate({ orderId: order.id, action: "start" }, { onSuccess: then }),
+    error: mutation.isError ? <p role="alert" className="text-destructive">{orderErrorMessage(mutation.error)}</p> : null,
+  };
+}
+
+/** The same choice before your own rider takes an order nobody paid. */
+export function CashInstead({ order }: { order: Order }) {
+  const t = useMessages(orderDetailMessages);
+  const cash = useCashInstead(order);
+  if (!cash.offered && !cash.impossible) return null;
+  return (
+    <div className="space-y-2">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <p className="text-muted-foreground">
+          {t("shipments.notPaid", { amount: formatCurrencyAmount(Number(order.balanceDue ?? 0), order.currencyCode) })}
+          {cash.impossible ? ` ${t("shipments.cashImpossible")}` : null}
+        </p>
+        {cash.offered ? <Button type="button" variant="outline" loading={cash.isPending} onClick={() => cash.start()}>{t("shipments.takeCash")}</Button> : null}
+      </div>
+      {cash.error}
+    </div>
+  );
+}
+
 /** Book one of the connected couriers for every ship line (the Unfulfilled · Ship card). */
 export function BookCourier({ order, focusRequest, guard }: {
   order: Order;
@@ -267,10 +313,17 @@ export function BookCourier({ order, focusRequest, guard }: {
   guard: (run: () => void) => void;
 }) {
   const t = useMessages(orderDetailMessages);
+  const r = useMessages(resourceMessages);
   const queryClient = useQueryClient();
   const triggerRef = useRef<HTMLButtonElement>(null);
   const [providerId, setProviderId] = useState("");
+  const [askUnpaid, setAskUnpaid] = useState(false);
   const mutation = useCreateOrderShipment();
+  const cash = useCashInstead(order);
+  // Money the courier will not collect: the store could not record that cash (the server lists why).
+  const due = Number(order.balanceDue ?? 0);
+  const noCash = listedActions(order).cod.collect.reason;
+  const unpaid = due > 0 && !order.paymentTerms && (noCash === "not_cash_on_delivery" || noCash === "deposit_not_paid");
   // Couriers that don't deliver to the order's country are left out, with the reason.
   const { served: providers, elsewhere } = couriersForCountry(order.deliveryProviders ?? [], order.shippingCountryCode);
   const selected = providers.find((provider) => provider.id === providerId);
@@ -342,18 +395,41 @@ export function BookCourier({ order, focusRequest, guard }: {
         <Button
           variant="outline"
           className="shrink-0"
-          loading={mutation.isPending}
-          onClick={() => guard(() => mutation.mutate({ orderId: order.id, providerId, options: {} }))}
+          loading={mutation.isPending || cash.isPending}
+          onClick={() => guard(() => unpaid ? setAskUnpaid(true) : mutation.mutate({ orderId: order.id, providerId, options: {} }))}
           disabled={!providerId || readiness?.canCreateShipment === false || read.status !== "ready" || locked || missingArea}
         >
           {t("shipments.book")}
           </Button>
         </div>
       </Field>
+      <AlertDialog open={askUnpaid} onOpenChange={setAskUnpaid}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>{t("shipments.unpaidTitle")}</AlertDialogTitle>
+            <AlertDialogDescription>
+              {t("shipments.unpaid", { amount: formatCurrencyAmount(due, order.currencyCode) })}
+              {cash.offered ? ` ${t("shipments.cashPossible")}` : cash.impossible ? ` ${t("shipments.cashImpossible")}` : null}
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>{r("cancel")}</AlertDialogCancel>
+            <Button variant="outline" onClick={() => { setAskUnpaid(false); mutation.mutate({ orderId: order.id, providerId, options: { sendUnpaid: true } }); }}>
+              {t("shipments.sendUnpaid")}
+            </Button>
+            {cash.offered ? (
+              <AlertDialogAction onClick={() => cash.start(() => mutation.mutate({ orderId: order.id, providerId, options: {} }))}>
+                {t("shipments.payCourierInCash")}
+              </AlertDialogAction>
+            ) : null}
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
       {blocker ? <p className="text-muted-foreground">{blocker}</p> : null}
       {leftOut}
       {missingArea ? <p className="text-muted-foreground">{t("shipments.needsArea")}</p> : null}
       {mutation.isError ? <p role="alert" className="text-destructive">{orderErrorMessage(mutation.error)}</p> : null}
+      {cash.error}
     </div>
   );
 }

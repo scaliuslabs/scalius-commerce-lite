@@ -33,11 +33,11 @@ import { DIGITAL_ACCESS_STATUSES, DIGITAL_ASSET_KINDS, digitalAccessStatus } fro
 import { ok } from "../../utils/api-response";
 import { NotFoundError, ValidationError } from "../../utils/api-error";
 import { getCredentialEncryptionKey } from "../../utils/encryption-key";
-import { conflictResponse, errorResponses, jsonBody, jsonResponse, successEnvelope } from "../../schemas/responses";
+import { jsonBody, jsonResponse, successEnvelope } from "../../schemas/responses";
 import { isoTimestampSchema } from "../../schemas/timestamps";
 import { nextCursorSchema } from "../../utils/bounded-page";
 import { epochSeconds, resourcePage, resourcePageQuery, updatedOrder } from "../../utils/resource-page";
-import { afterResponse } from "../../background/after-response";
+import { afterResponse, executionContextOf } from "../../background/after-response";
 import { idempotencyKeyHeaderSchema } from "./idempotency";
 import { PERMISSIONS } from "@scalius/core/auth/rbac/permissions";
 
@@ -142,8 +142,6 @@ async function readAccessResource(db: Parameters<typeof readDigitalAccessViews>[
   return accessResource(access, Math.floor(Date.now() / 1000));
 }
 
-const readResponses = { 400: errorResponses[400], 401: errorResponses[401], 403: errorResponses[403], 404: errorResponses[404], 429: errorResponses[429], 500: errorResponses[500] };
-const writeResponses = { ...errorResponses, 409: conflictResponse };
 const idParam = z.object({ id: z.string().min(1).max(80) });
 const assetEnvelope = successEnvelope(z.object({ digitalAsset: DigitalAssetResource }));
 
@@ -168,10 +166,7 @@ app.openapi(createRoute({
       productId: z.string().min(1).max(80).optional().openapi({ description: "Only this product's files and pools." }),
     }),
   },
-  responses: {
-    200: jsonResponse("A page of digital items", successEnvelope(z.object({ digitalAssets: z.array(DigitalAssetResource), nextCursor: nextCursorSchema }))),
-    ...readResponses,
-  },
+  responses: { 200: jsonResponse("A page of digital items", successEnvelope(z.object({ digitalAssets: z.array(DigitalAssetResource), nextCursor: nextCursorSchema }))) },
 }), async (c) => {
   const query = c.req.valid("query");
   const db = c.get("db");
@@ -199,7 +194,7 @@ app.openapi(createRoute({
   tags: ["App API - Digital goods"],
   summary: "Get a digital file or licence-key pool",
   request: { params: idParam },
-  responses: { 200: jsonResponse("The digital item", assetEnvelope), ...readResponses },
+  responses: { 200: jsonResponse("The digital item", assetEnvelope) },
 }), async (c) => {
   const [asset] = await readDigitalAssetViews(c.get("db"), [c.req.valid("param").id]);
   if (!asset) throw new NotFoundError("Digital item not found");
@@ -227,7 +222,6 @@ app.openapi(createRoute({
   },
   responses: {
     200: jsonResponse("A page of access records", successEnvelope(z.object({ entitlements: z.array(DigitalAccessResource), nextCursor: nextCursorSchema }))),
-    ...readResponses,
   },
 }), async (c) => {
   const query = c.req.valid("query");
@@ -278,8 +272,8 @@ app.openapi(createRoute({
     200: jsonResponse("The buyer's access", accessEnvelope({
       outcome: z.enum(["issued", "reinstated", "unchanged"]).openapi({ description: "`issued`: new access. `reinstated`: revoked access given back. `unchanged`: the buyer already had it." }),
     })),
-    ...writeResponses,
   },
+  errors: [409],
 }), async (c) => {
   const db = c.get("db");
   const result = await grantDigitalAccess(db, c.req.valid("json"), {
@@ -289,7 +283,7 @@ app.openapi(createRoute({
     // The delivery message the handover queued goes out now; the sweep retries what this misses.
     await afterResponse(c, "digital access grant", async () => {
       const { drainNotificationOutbox } = await import("../../background/notifications");
-      await drainNotificationOutbox(db, c.env);
+      await drainNotificationOutbox(db, c.env, executionContextOf(c));
     });
   }
   return ok(c, { entitlement: await readAccessResource(db, result.entitlementId), outcome: result.outcome });
@@ -310,8 +304,8 @@ app.openapi(createRoute({
     200: jsonResponse("The buyer's access", accessEnvelope({
       outcome: z.enum(["revoked", "unchanged"]).openapi({ description: "`unchanged`: it was already revoked." }),
     })),
-    ...writeResponses,
   },
+  errors: [409],
 }), async (c) => {
   const db = c.get("db");
   const { id } = c.req.valid("param");

@@ -245,6 +245,18 @@ One module and one handler contract run in both loaders. Harness tests prove the
 | Bindings | None passed to app code | None |
 | CPU limit | Not enforced (a timeout cannot stop synchronous code) | `limits.cpuMs` within the store's ceiling |
 
+### Nothing happens while a file loads
+
+Code outside your handlers runs once, when a file of your app is first loaded, and not inside a request. There Cloudflare refuses `crypto.randomUUID()` and other random values from `crypto`, timers and `fetch`. A file that does one of these at its top level never loads: the app is marked failed and everything it offers, a payment method included, is gone until it is fixed.
+
+```ts fragment
+const id = crypto.randomUUID();            // refused: runs while the file loads
+
+function requestId() { return crypto.randomUUID(); } // fine: runs when a handler calls it
+```
+
+This holds in both loaders, and for the packages your app imports. A deploy loads every built-in app once before it changes anything, and stops with the app, the file and the line.
+
 A store without the sandbox cannot run uploaded apps: their calls fail as `unavailable` (provider calls as `misconfigured`).
 
 Third-party apps call only `stable` app API operations. A bundled first-party app may also call `beta` ones. No app calls `internal` ones.
@@ -507,6 +519,28 @@ A setting with `public: true` reaches your storefront components as `context.app
 
 A recipient field is a `single_line_text` field of your own object that leads an index or is unique alone, holding the address exactly as sent. Limits: subject 200 characters, HTML 100 KiB, text 50 KiB, SMS 1,000 characters.
 
+`email` and `sms` answer a `status`:
+
+- `sent`: the provider took it (`duplicate: true`: under this key before);
+- `later`: it has not gone and may go from `at` on. Make the same call then: in a job's step, `return { at: answer.at }`;
+- `refused`: it does not go.
+
+`later` and `refused` say why. Treat a reason you do not know by its status.
+
+| `reason` | Means |
+| --- | --- |
+| `no_consent` | The customer is not subscribed on this channel now |
+| `no_contact` | The customer has no address on this channel |
+| `quiet_hours` | Marketing only: it is night where the customer is |
+| `limit` | The customer had the week's marketing messages, from every app together, or your app sent its messages of the minute (marketing only: any other message throws `rate_limited`) |
+| `provider_failed` | The provider certainly did not take it |
+| `unconfirmed` | It may have gone, now or in an earlier send under this key, so it is not repeated |
+
+- The store sets the quiet hours and the weekly limit (Settings, Customer accounts, Marketing) for all apps, so do not build your own. Quiet hours follow the clock of the customer's country, else the store's.
+- A marketing message needs an `idempotencyKey` made from what it is about (`cart_${id}:reminder_1`). It goes at most once under that key: a run that died while sending loses the message, and never doubles it.
+- `translations: { bn: { subject, html, text } }` (SMS: `{ text }`) gives a marketing message's words in other languages. The platform sends the one the customer shops in, the language of its unsubscribe footer.
+- In a test, `createPluginTestHarness(app, { refuseMessage })` answers these refusals.
+
 ## Order timeline and risk
 
 - `ctx.timeline.add({ orderId, kind, message, fields?, idempotencyKey? })` is the one way an app writes on an order timeline. It needs `write_orders` and a kind declared in `admin.timeline`. `message` is plain text, 500 characters; `fields` at most 10.
@@ -529,13 +563,13 @@ An admin action one run cannot finish is a job. Declare it (`jobs: [{ name, titl
 - A step gets `{ id, name, input, state, step, dueAt }` and answers `{ state?, progress?: { done, total }, message?, done?, at? }`. `state` is at most 64 KiB, `input` 16 KiB, `message` 200 characters (never buyer contact data).
 - A step commits with a compare-and-set on the step counter, so a crash repeats at most that step. Derive idempotency keys from `job.id` and `job.step`.
 - A failing step is tried three times, a minute apart, then the job fails with `job_step_failed` or `job_invalid_step`.
-- A step stopped by a limit a minute (it does not catch a `rate_limited` error from `ctx.messaging` or `ctx.http.fetch`) before it sent anything spends no try: it runs again after a minute, then after longer waits, for about an hour. A step that had already sent something spends one, because it would send that again. So send one message a step, or catch the error and answer your place: `{ state, at }` with the next minute.
+- A step stopped by a limit a minute (it does not catch a `rate_limited` error from `ctx.messaging` or `ctx.http.fetch`) before it sent anything spends no try: it runs again after a minute, then after longer waits, for about an hour. A step that had already sent something spends one, because it would send that again. So send one message a step, or catch the error and answer your place: `{ state, at }` with the next minute. A marketing message does not throw it: it answers `later` with the time.
 - A second start with the same `key` answers the first job (`jobs_key_reused` for another input). Too many running jobs is `jobs_limit`.
 - `get`, `list` and `cancel` see only your own jobs. Show progress with `ui.progress(...)`; while a live progress is on screen the dashboard re-reads the page every 3 seconds, for at most 10 minutes.
 
 ### Timed jobs
 
-```ts
+```ts fragment
 // On order.created: remind in a day, if it is still unpaid then.
 await ctx.jobs.start("payment_reminder", {
   input: { orderId },
@@ -549,7 +583,7 @@ await ctx.jobs.cancel({ name: "payment_reminder", key: `payment-reminder:${order
 
 - `at` is an ISO 8601 time with its offset. A past time runs at once. A step may answer `{ at }` too, and the next step runs then: "after a day, then after three" is one job.
 - **The promise.** A step never runs before its time. It normally runs within a minute or two of it, and later after an outage or behind a backlog. It runs at least once: it may run twice, so give a message or a write an idempotency key made from `job.id` and `job.step`.
-- **Check before you act.** Between the start and the step, the order may be paid, changed or cancelled: read it again in the step. `job.dueAt` is the time that was asked for; when the clock is far past it, leave out what no longer makes sense. Quiet hours are your rule too: answer `{ at }` with the next morning.
+- **Check before you act.** Between the start and the step, the order may be paid, changed or cancelled: read it again in the step. `job.dueAt` is the time that was asked for; when the clock is far past it, leave out what no longer makes sense. A marketing message keeps the store's quiet hours by itself: when it answers `later`, answer its `at`. For any other message quiet hours are your rule.
 - `ctx.jobs.cancel` takes an id, or the `{ name, key }` the job was started under and answers `null` when there is none. Events may arrive out of order, so a cancel can come before its start: the check in the step is what keeps the reminder from going out.
 - **Two bounds.** A time is at most 60 days ahead. A `key` lives as long as its job is kept: while it waits or runs, and at least 90 days after it ends, a cancelled one included. In that time a second start under it answers the first job and does not move its time, so to start again use another key. After that the job may be gone and the same key starts a new one: for "once ever", keep a record of your own.
 - While its time has not come and its step has not run, a job is `waiting` (`dueAt` says until when) and does not count as running. An app may have [so many jobs](#limits) waiting and running together; one more is refused with `jobs_limit`, whose message names the limit.

@@ -13,8 +13,8 @@
  * capacity, host or database name. `pnpm limits` prints everything; docs/HOSTING.md explains it.
  */
 
-export const CAPACITIES = ["small", "standard", "large"] as const;
-/** `small`: a host that limits each run tightly. `standard`: normal hosting. `large`: raised limits, or own servers. */
+export const CAPACITIES = ["small", "standard"] as const;
+/** `small`: a host that limits each run tightly. `standard`: normal hosting. */
 export type Capacity = (typeof CAPACITIES)[number];
 
 const NO_LIMIT = Number.POSITIVE_INFINITY;
@@ -108,17 +108,6 @@ export const DATABASE_FACT_NOTES: Readonly<Record<StoreDatabase, Readonly<Record
   },
 }))();
 
-const CLOUDFLARE_STANDARD: HostFacts = {
-  cpuMsPerRun: 30_000,
-  outsideCallsPerRun: 10_000,
-  hostCallsPerRun: 10_000,
-  memoryBytes: 128 * MIB,
-  requestsPerDay: NO_LIMIT,
-  shortestScheduleMinutes: 1,
-  cpuMsSetting: 30_000,
-  loadsApps: true,
-};
-
 /** A host has a row for each capacity. A new host is a new row here and an adapter for its services. */
 export const HOST_FACTS = {
   cloudflare: {
@@ -132,20 +121,20 @@ export const HOST_FACTS = {
       cpuMsSetting: null,
       loadsApps: false,
     },
-    standard: CLOUDFLARE_STANDARD,
-    large: { ...CLOUDFLARE_STANDARD, cpuMsPerRun: 300_000, cpuMsSetting: 300_000 },
+    standard: {
+      cpuMsPerRun: 30_000,
+      outsideCallsPerRun: 10_000,
+      hostCallsPerRun: 10_000,
+      memoryBytes: 128 * MIB,
+      requestsPerDay: NO_LIMIT,
+      shortestScheduleMinutes: 1,
+      cpuMsSetting: 30_000,
+      loadsApps: true,
+    },
   },
 } as const satisfies Record<string, Record<Capacity, HostFacts>>;
 export type Host = keyof typeof HOST_FACTS;
 
-const D1_ABOVE_SMALL: DatabaseFacts = {
-  // Raise to 10,000 after the probe.
-  dbCallsPerRun: 1_000,
-  dbCallsPaidFrom: "dbCallsPerRun",
-  databaseBytes: 10_000_000_000,
-  dbRowsWrittenPerDay: NO_LIMIT,
-  dbRowsReadPerDay: NO_LIMIT,
-};
 /** A database reached over the network: every call leaves the host, and its server sets no cap. */
 const REMOTE: DatabaseFacts = {
   dbCallsPerRun: NO_LIMIT,
@@ -166,16 +155,21 @@ export const DATABASE_FACTS = {
       dbRowsWrittenPerDay: 100_000,
       dbRowsReadPerDay: 5_000_000,
     },
-    standard: D1_ABOVE_SMALL,
-    large: D1_ABOVE_SMALL,
+    standard: {
+      // Raise to 10,000 after the probe.
+      dbCallsPerRun: 1_000,
+      dbCallsPaidFrom: "dbCallsPerRun",
+      databaseBytes: 10_000_000_000,
+      dbRowsWrittenPerDay: NO_LIMIT,
+      dbRowsReadPerDay: NO_LIMIT,
+    },
   },
   // Small is the allowance of an account without a paid subscription; above it Turso bills what is used.
   turso: {
     small: { ...REMOTE, databaseBytes: 5_000_000_000, dbRowsWrittenPerDay: 333_000, dbRowsReadPerDay: 16_600_000 },
     standard: REMOTE,
-    large: REMOTE,
   },
-  postgres: { small: REMOTE, standard: REMOTE, large: REMOTE },
+  postgres: { small: REMOTE, standard: REMOTE },
 } as const satisfies Record<string, Record<Capacity, DatabaseFacts>>;
 export type StoreDatabase = keyof typeof DATABASE_FACTS;
 
@@ -234,6 +228,14 @@ const REQUEST = 10;
 const TICK = 35;
 /** What a maintenance job leaves the drains of its tick. */
 const DRAINS = 15;
+/**
+ * The day's row writes that background work may take, in shares of whatever the database allows, so the parts never add
+ * up to more than the whole: the search index's and the history clean-up's. Checkout keeps the rest.
+ */
+const INDEX_WRITES = 0.24;
+const RETENTION_WRITES = 0.06;
+/** `rows` a day out of `part` of the day's writes. */
+const ofTheDay = (part: number, rows: number) => [0, rows / part] as const;
 /** Minutes between two index slices, times the CPU a run has: a run of 10 ms takes one in 15 minutes. */
 const SLICE_SPACING = [0, 150] as const;
 /** Calls of one order's whole status change with its stock, history and message. */
@@ -325,13 +327,13 @@ export const LIMITS = /* @__PURE__ */ (() => ({
     searchTextBackfill: {
       everyMinutes: limit({
         means: "Minutes between two slices of the search-text fill.",
-        costs: { dbRowsWrittenPerDay: [88_000, 1_440 * 120], cpuMsPerRun: SLICE_SPACING },
+        costs: { dbRowsWrittenPerDay: ofTheDay(INDEX_WRITES / 2, 1_440 * 120), cpuMsPerRun: SLICE_SPACING },
         from: "packages/core/src/search/index-write-budget.test.ts: a row costs about 12 rows written, a slice 120. Estimate: a slice is half a small run's CPU",
         floor: 1, ceiling: 1_440, ceilingWhy: "at least once a day", spacing: true,
       }),
       rows: limit({
         means: "Rows one slice of the search-text fill handles.",
-        costs: { dbRowsWrittenPerDay: [88_000, 96 * 12], cpuMsPerRun: [5, 0.1] },
+        costs: { dbRowsWrittenPerDay: ofTheDay(INDEX_WRITES / 2, 96 * 12), cpuMsPerRun: [5, 0.1] },
         from: "packages/core/src/search/index-write-budget.test.ts: 12 rows written each, 96 slices a day. Estimate: 0.1 ms each",
         floor: 1, ceiling: 250, ceilingWhy: TICK_WHY,
       }),
@@ -347,13 +349,13 @@ export const LIMITS = /* @__PURE__ */ (() => ({
     fts5Reindex: {
       everyMinutes: limit({
         means: "Minutes between two slices of the search-index fill.",
-        costs: { dbRowsWrittenPerDay: [76_000, 1_440 * 250], cpuMsPerRun: SLICE_SPACING },
+        costs: { dbRowsWrittenPerDay: ofTheDay(INDEX_WRITES, 1_440 * 250), cpuMsPerRun: SLICE_SPACING },
         from: "packages/core/src/search/index-write-budget.test.ts: a day of slices spends indexWritesPerDay. Estimate: as searchTextBackfill",
         floor: 1, ceiling: 1_440, ceilingWhy: "at least once a day", spacing: true,
       }),
       writes: limit({
         means: "Rows one slice of the search-index fill writes, about five for each row it changes.",
-        costs: { dbRowsWrittenPerDay: [76_000, 96] },
+        costs: { dbRowsWrittenPerDay: ofTheDay(INDEX_WRITES, 96) },
         from: `${CPU_TEST}: under 1 ms of CPU for 1,000 rows, so the day's index writes decide, over 96 slices`,
         floor: 5, ceiling: 4_000, ceilingWhy: TICK_WHY,
       }),
@@ -366,7 +368,7 @@ export const LIMITS = /* @__PURE__ */ (() => ({
     },
     indexWritesPerDay: limit({
       means: "Rows a day all search-index work together may write, so it never takes the writes checkout needs.",
-      costs: { dbRowsWrittenPerDay: [76_000, 1] },
+      costs: { dbRowsWrittenPerDay: ofTheDay(INDEX_WRITES, 1) },
       from: "packages/core/src/search/index-write-budget.test.ts: a day can pass it by at most about 950 rows",
       floor: 1, ceiling: NO_LIMIT, ceilingWhy: "",
     }),
@@ -441,7 +443,7 @@ export const LIMITS = /* @__PURE__ */ (() => ({
     }),
     digitalUploadsPerState: limit({
       means: "Unfinished and replaced digital files one run removes, of each.",
-      costs: { dbCallsPerRun: [REQUEST + 16, 4] },
+      costs: { dbCallsPerRun: [38, 2] },
       from: TICK_TEST,
       floor: 1, ceiling: 25, ceilingWhy: TICK_WHY,
     }),
@@ -471,7 +473,7 @@ export const LIMITS = /* @__PURE__ */ (() => ({
     }),
     retentionRowsPerDay: limit({
       means: "Rows of old order history deleted a day.",
-      costs: { dbRowsWrittenPerDay: [94_000, 1] },
+      costs: { dbRowsWrittenPerDay: ofTheDay(RETENTION_WRITES, 1) },
       from: "apps/api/src/sweep-rows-read.test.ts",
       floor: 1, ceiling: NO_LIMIT, ceilingWhy: "",
     }),
@@ -851,7 +853,6 @@ export function resolveLimits(capacity: Capacity, facts: Facts, own: Readonly<Re
 export const CAPACITY_LIMITS: Readonly<Record<Capacity, StoreLimits>> = /* @__PURE__ */ (() => Object.freeze({
   small: resolveLimits("small", factsOf("small")).limits,
   standard: resolveLimits("standard", factsOf("standard")).limits,
-  large: resolveLimits("large", factsOf("large")).limits,
 }))();
 
 // ── This store ───────────────────────────────────────────────────────────
@@ -875,9 +876,24 @@ let own: Readonly<Record<string, unknown>> = {};
 let ownRefused: readonly RefusedLimit[] = [];
 const resolved = new Map<Capacity, StoreLimits>();
 
-/** Database calls after which a scheduled tick starts no further job: four fifths of a run (a busy small tick spends 41 of 50). A limit bounds one job; this bounds their sum. */
-export function tickCallRoom(facts: Facts = storeFacts()): number {
-  return Math.floor(facts[facts.dbCallsPaidFrom] * 0.8);
+/** Calls one run makes: to the database, and to services outside the host. */
+export interface RunCalls {
+  database: number;
+  outside: number;
+}
+
+/** Whether a run has room for all of these calls. Where a database call is itself an outside request, both share one allowance. */
+export function fitsInRun(calls: RunCalls, facts: Facts = storeFacts()): boolean {
+  if (facts.dbCallsPaidFrom === "outsideCallsPerRun") return calls.database + calls.outside <= facts.outsideCallsPerRun;
+  return calls.database <= facts.dbCallsPerRun && calls.outside <= facts.outsideCallsPerRun;
+}
+
+/** This store's value of a limit, and the calls one unit of it makes. */
+export function limitCost(name: string): { value: number; each: RunCalls } {
+  const spec = [...namedLimits()].find(([known]) => known === name)?.[1];
+  if (!spec || isChoice(spec)) throw new Error(`${name} is not a limit with a cost.`);
+  const value = name.split(".").reduce<unknown>((group, key) => (group as Record<string, unknown>)[key], storeLimits()) as number;
+  return { value, each: { database: spec.costs.dbCallsPerRun?.[1] ?? 0, outside: spec.costs.outsideCallsPerRun?.[1] ?? 0 } };
 }
 
 /** What this store may do. */

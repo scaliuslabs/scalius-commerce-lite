@@ -30,7 +30,7 @@ import { and, asc, eq, inArray, isNull, ne, sql, type SQL } from "drizzle-orm";
 import type { BatchItem } from "drizzle-orm/batch";
 import { nanoid } from "nanoid";
 import { cacheDep } from "@scalius/shared/cache-deps";
-import { catalogProjectionRefreshStatements } from "../products/catalog-projections";
+import { catalogProjectionRefreshStatements } from "../products";
 
 export type DigitalAssetStatus = "draft" | "ready" | "archived";
 

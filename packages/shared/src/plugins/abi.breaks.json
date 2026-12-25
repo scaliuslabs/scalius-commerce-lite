@@ -4399,28 +4399,28 @@
   "snapshot": "./abi.sdk.snapshot.txt",
   "from": "ca859910ac13dd0d",
   "change": "sdk.packages/plugin-sdk/src/testing.d.ts#import:WorkersPlan: the declaration was removed.",
-  "reason": "The test harness takes `capacity: \"small\" | \"standard\" | \"large\"` (default small) where it took a vendor's price plan, and `harness.capacity` says which; the limits it enforces are the same.",
+  "reason": "The test harness takes `capacity: \"small\" | \"standard\"` (default small) where it took a vendor's price plan, and `harness.capacity` says which; the limits it enforces are the same.",
   "type": "break"
  },
  {
   "snapshot": "./abi.sdk.snapshot.txt",
   "from": "ca859910ac13dd0d",
   "change": "sdk.packages/plugin-sdk/src/testing.d.ts#InterfaceDeclaration:PluginTestHarnessOptions: an existing signature changed or gained a required member.",
-  "reason": "The test harness takes `capacity: \"small\" | \"standard\" | \"large\"` (default small) where it took a vendor's price plan, and `harness.capacity` says which; the limits it enforces are the same.",
+  "reason": "The test harness takes `capacity: \"small\" | \"standard\"` (default small) where it took a vendor's price plan, and `harness.capacity` says which; the limits it enforces are the same.",
   "type": "break"
  },
  {
   "snapshot": "./abi.sdk.snapshot.txt",
   "from": "ca859910ac13dd0d",
   "change": "sdk.packages/plugin-sdk/src/testing.d.ts#FunctionDeclaration:createPluginTestHarness: an existing signature changed or gained a required member.",
-  "reason": "The test harness takes `capacity: \"small\" | \"standard\" | \"large\"` (default small) where it took a vendor's price plan, and `harness.capacity` says which; the limits it enforces are the same.",
+  "reason": "The test harness takes `capacity: \"small\" | \"standard\"` (default small) where it took a vendor's price plan, and `harness.capacity` says which; the limits it enforces are the same.",
   "type": "break"
  },
  {
   "snapshot": "./abi.sdk.snapshot.txt",
   "from": "ca859910ac13dd0d",
   "change": "sdk.packages/shared/src/plan-limits.d.ts: the declaration file was removed.",
-  "reason": "The test harness takes `capacity: \"small\" | \"standard\" | \"large\"` (default small) where it took a vendor's price plan, and `harness.capacity` says which; the limits it enforces are the same.",
+  "reason": "The test harness takes `capacity: \"small\" | \"standard\"` (default small) where it took a vendor's price plan, and `harness.capacity` says which; the limits it enforces are the same.",
   "type": "break"
  },
  {
@@ -4659,6 +4659,34 @@
   "from": "ca859910ac13dd0d",
   "change": "sdk.packages/shared/src/plugins/manifest.d.ts#InterfaceDeclaration:PluginGrantRequest: an existing signature changed or gained a required member.",
   "reason": "Pre-release (required buyer questions, Dec 25, 2026): a grant now names the buyer questions an order cannot be placed without (`requiredQuestions`), so an update that adds one waits for the store owner instead of stopping every checkout. The store builds a grant; an app only reads one in its own tests.",
+  "type": "break"
+ },
+ {
+  "snapshot": "./abi.sdk.snapshot.txt",
+  "from": "ca859910ac13dd0d",
+  "change": "sdk.packages/plugin-sdk/src/context.d.ts#InterfaceDeclaration:PluginMessaging: an existing signature changed or gained a required member.",
+  "reason": "Pre-release (marketing rules, Dec 25, 2026): `email` and `sms` answer a `status` (`sent`, `later` with the time to call again, `refused` with the reason), so a message that waits cannot be read as one that does not go, and take the words in other languages. `queued` leaves the types; the platform still sends it until 2.0.0, so an app built before keeps working.",
+  "type": "break"
+ },
+ {
+  "snapshot": "./abi.sdk.snapshot.txt",
+  "from": "ca859910ac13dd0d",
+  "change": "sdk.packages/plugin-sdk/src/runtime.d.ts#InterfaceDeclaration:PluginRuntimeBridge: an existing signature changed or gained a required member.",
+  "reason": "Pre-release (marketing rules, Dec 25, 2026): `email` and `sms` answer a `status` (`sent`, `later` with the time to call again, `refused` with the reason), so a message that waits cannot be read as one that does not go, and take the words in other languages. `queued` leaves the types; the platform still sends it until 2.0.0, so an app built before keeps working.",
+  "type": "break"
+ },
+ {
+  "snapshot": "./abi.protocol.snapshot.json",
+  "from": "c58a0c130a270414",
+  "change": "tables.storeWords.shippingText.en: the value changed from \"Shipping\" to \"Delivery\": a new refusal.",
+  "reason": "Pre-release (one word for delivery, Dec 25, 2026): buyers read \"Delivery\" everywhere now, so that is the store's own word for the amount. An app's row named \"Shipping\" stands again; one named \"Delivery\" is drawn in the store's neutral word.",
+  "type": "break"
+ },
+ {
+  "snapshot": "./abi.protocol.snapshot.json",
+  "from": "c58a0c130a270414",
+  "change": "tables.storeWords.shippingText.bn: the value changed from \"ডেলিভারি চার্জ\" to \"ডেলিভারি\": a new refusal.",
+  "reason": "Pre-release (one word for delivery, Dec 25, 2026): buyers read \"Delivery\" everywhere now, so that is the store's own word for the amount. An app's row named \"Shipping\" stands again; one named \"Delivery\" is drawn in the store's neutral word.",
   "type": "break"
  }
 ]

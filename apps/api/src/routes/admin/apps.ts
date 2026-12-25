@@ -84,11 +84,8 @@ import { ConflictError, ForbiddenError } from "../../utils/api-error";
 import { ok } from "../../utils/api-response";
 import { getCredentialEncryptionKey } from "../../utils/encryption-key";
 import {
-  conflictResponse,
-  errorResponses,
   jsonBody,
   jsonResponse,
-  serviceUnavailableResponse,
   successEnvelope,
 } from "../../schemas/responses";
 import { afterResponse, executionContextOf } from "../../background/after-response";
@@ -846,20 +843,6 @@ async function loadApp(c: Context<{ Bindings: Env }>, id: string): Promise<Plugi
 const idParams = z.object({ id: z.string().regex(PLUGIN_ID_PATTERN).openapi({ description: "The app's id (vendor.name)." }) });
 const revisionSchema = z.number().int().min(1).openapi({ description: "The app's current revision (every change advances it)." });
 
-const readErrors = {
-  401: errorResponses[401],
-  403: errorResponses[403],
-  404: errorResponses[404],
-} as const;
-const mutationErrors = {
-  400: errorResponses[400],
-  401: errorResponses[401],
-  403: errorResponses[403],
-  404: errorResponses[404],
-  409: conflictResponse,
-  503: serviceUnavailableResponse,
-} as const;
-
 // ── List ──
 
 const listRoute = createRoute({
@@ -878,9 +861,8 @@ const listRoute = createRoute({
       available: z.array(appListingSchema).openapi({ description: "First-party apps not bundled into this deployment: each installs with its installCommand, then a deploy." }),
       liveInstalls: z.boolean(),
     }))),
-    401: errorResponses[401],
-    403: errorResponses[403],
   },
+  onlyErrors: [401, 403],
 });
 
 app.openapi(listRoute, async (c) => {
@@ -975,8 +957,8 @@ const assetRoute = createRoute({
         "image/webp": { schema: z.string().openapi({ format: "binary" }) },
       },
     },
-    ...readErrors,
   },
+  onlyErrors: [401, 403, 404],
 });
 
 app.openapi(assetRoute, async (c) => {
@@ -1056,11 +1038,8 @@ const surfacesRoute = createRoute({
   tags: ["Admin - Apps"],
   summary: "List what active apps add to the dashboard",
   description: "Pages (navigation entries, with their tabs), full screens, resource cards, actions, home widgets and providers of every active app, from their manifests. Their content comes from each app's own admin routes.",
-  responses: {
-    200: jsonResponse("Dashboard surfaces of active apps", successEnvelope(z.object({ apps: z.array(appAdminSurfacesSchema) }))),
-    401: errorResponses[401],
-    403: errorResponses[403],
-  },
+  responses: { 200: jsonResponse("Dashboard surfaces of active apps", successEnvelope(z.object({ apps: z.array(appAdminSurfacesSchema) }))) },
+  onlyErrors: [401, 403],
 });
 
 app.openapi(surfacesRoute, async (c) => {
@@ -1136,11 +1115,8 @@ const storefrontProblemsRoute = createRoute({
   tags: ["Admin - Apps"],
   summary: "List apps whose storefront parts the store recently drew without",
   description: "The newest storefront render problem of each installed app with storefront parts in the last 24 hours: a section, block or skin a page was drawn without (unavailable, late, failed or refused), as written in the app's log. Pages never fail because of it; the store draws its own instead.",
-  responses: {
-    200: jsonResponse("Recent storefront problems, newest first", successEnvelope(z.object({ problems: z.array(storefrontProblemSchema) }))),
-    401: errorResponses[401],
-    403: errorResponses[403],
-  },
+  responses: { 200: jsonResponse("Recent storefront problems, newest first", successEnvelope(z.object({ problems: z.array(storefrontProblemSchema) }))) },
+  onlyErrors: [401, 403],
 });
 
 app.openapi(storefrontProblemsRoute, async (c) => {
@@ -1195,7 +1171,8 @@ const getRoute = createRoute({
   tags: ["Admin - Apps"],
   summary: "Get one app: what it asks to access, its settings and its jobs",
   request: { params: idParams },
-  responses: { 200: jsonResponse("The app", successEnvelope(z.object({ app: appDetailSchema }))), ...readErrors },
+  responses: { 200: jsonResponse("The app", successEnvelope(z.object({ app: appDetailSchema }))) },
+  onlyErrors: [401, 403, 404],
 });
 
 app.openapi(getRoute, async (c) => {
@@ -1223,10 +1200,8 @@ const activateRoute = createRoute({
   summary: "Approve an app's access and start it (Super Admin)",
   description: "Records the approved grant and the approving Super Admin; the app's API writes are recorded as theirs. Runs the app's install (first time) and activate hooks; a failing hook is reported, not fatal.",
   request: { params: idParams, body: jsonBody(z.object({ expectedRevision: revisionSchema, grantKey: z.string().min(2).max(65_536) })) },
-  responses: {
-    200: jsonResponse("Active", successEnvelope(z.object({ app: appDetailSchema, hookError: z.string().nullable() }))),
-    ...mutationErrors,
-  },
+  responses: { 200: jsonResponse("Active", successEnvelope(z.object({ app: appDetailSchema, hookError: z.string().nullable() }))) },
+  onlyErrors: [400, 401, 403, 404, 409, 503],
 });
 
 app.openapi(activateRoute, async (c) => {
@@ -1264,10 +1239,8 @@ const deactivateRoute = createRoute({
   tags: ["Admin - Apps"],
   summary: "Stop an app (its data and settings stay)",
   request: { params: idParams, body: jsonBody(z.object({ expectedRevision: revisionSchema })) },
-  responses: {
-    200: jsonResponse("Stopped", successEnvelope(z.object({ app: appDetailSchema, hookError: z.string().nullable() }))),
-    ...mutationErrors,
-  },
+  responses: { 200: jsonResponse("Stopped", successEnvelope(z.object({ app: appDetailSchema, hookError: z.string().nullable() }))) },
+  onlyErrors: [400, 401, 403, 404, 409, 503],
 });
 
 app.openapi(deactivateRoute, async (c) => {
@@ -1300,8 +1273,8 @@ const functionBlockingRoute = createRoute({
   },
   responses: {
     200: jsonResponse("Saved", successEnvelope(z.object({ app: appDetailSchema, changed: z.boolean().openapi({ description: "False when it was already so." }) }))),
-    ...mutationErrors,
   },
+  onlyErrors: [400, 401, 403, 404, 409, 503],
 });
 
 app.openapi(functionBlockingRoute, async (c) => {
@@ -1356,8 +1329,8 @@ const featuresListRoute = createRoute({
   request: { params: idParams },
   responses: {
     200: jsonResponse("Features", successEnvelope(z.object({ revision: z.number().int(), status: z.enum(["installed", "active", "disabled", "failed"]), features: z.array(appFeatureSchema) }))),
-    ...readErrors,
   },
+  onlyErrors: [401, 403, 404],
 });
 
 app.openapi(featuresListRoute, async (c) => {
@@ -1383,7 +1356,8 @@ const featureEnableRoute = createRoute({
   summary: "Turn on one of an app's features and approve its access (Super Admin)",
   description: "The app must be on. Approves only this feature's scopes and hosts (grantKey: the feature's, as shown), records the approving Super Admin as the app's acting user, then runs the app's enable hook. Its providers, settings, routes and jobs start with the write.",
   request: { params: featureParams, body: jsonBody(z.object({ expectedRevision: revisionSchema, grantKey: z.string().min(2).max(65_536) })) },
-  responses: { 200: jsonResponse("On", featureResultSchema), ...mutationErrors },
+  responses: { 200: jsonResponse("On", featureResultSchema) },
+  onlyErrors: [400, 401, 403, 404, 409, 503],
 });
 
 app.openapi(featureEnableRoute, async (c) => {
@@ -1417,7 +1391,8 @@ const featureDisableRoute = createRoute({
   summary: "Turn off one of an app's features (its access is revoked)",
   description: "Runs the app's disable hook while the feature is still on, then revokes the feature's scopes and hosts and stops its providers, routes and jobs. Its settings stay for when it is turned on again.",
   request: { params: featureParams, body: jsonBody(z.object({ expectedRevision: revisionSchema })) },
-  responses: { 200: jsonResponse("Off", featureResultSchema), ...mutationErrors },
+  responses: { 200: jsonResponse("Off", featureResultSchema) },
+  onlyErrors: [400, 401, 403, 404, 409, 503],
 });
 
 app.openapi(featureDisableRoute, async (c) => {
@@ -1452,7 +1427,8 @@ const settingsRoute = createRoute({
       translations: z.record(z.string(), z.record(z.string(), z.string().nullable())).optional().openapi({ description: "Translatable settings in the store's other languages (code → key → text; empty or null: that language falls back)." }),
     })),
   },
-  responses: { 200: jsonResponse("Saved", successEnvelope(z.object({ app: appDetailSchema }))), ...mutationErrors },
+  responses: { 200: jsonResponse("Saved", successEnvelope(z.object({ app: appDetailSchema }))) },
+  onlyErrors: [400, 401, 403, 404, 409, 503],
 });
 
 app.openapi(settingsRoute, async (c) => {
@@ -1490,8 +1466,8 @@ const uninstallRoute = createRoute({
       catalogDeleted: z.number().int().openapi({ description: "Trashed catalogue items it created that were permanently deleted (keepData false)." }),
       catalogKept: z.number().int().openapi({ description: "Trashed ones the store must keep; they stay in the trash." }),
     }))),
-    ...mutationErrors,
   },
+  onlyErrors: [400, 401, 403, 404, 409, 503],
 });
 
 app.openapi(uninstallRoute, async (c) => {
@@ -1527,11 +1503,8 @@ const logsRoute = createRoute({
       limit: z.coerce.number().int().min(1).max(APP_LOG_PAGE_MAX).default(50),
     }),
   },
-  responses: {
-    200: jsonResponse("Log lines", successEnvelope(z.object({ lines: z.array(appLogLineSchema), nextCursor: z.string().nullable() }))),
-    400: errorResponses[400],
-    ...readErrors,
-  },
+  responses: { 200: jsonResponse("Log lines", successEnvelope(z.object({ lines: z.array(appLogLineSchema), nextCursor: z.string().nullable() }))) },
+  onlyErrors: [400, 401, 403, 404],
 });
 
 app.openapi(logsRoute, async (c) => {
@@ -1564,11 +1537,8 @@ const deliveriesRoute = createRoute({
       limit: z.coerce.number().int().min(1).max(PLUGIN_DELIVERY_LIST_MAX_LIMIT).default(25),
     }),
   },
-  responses: {
-    200: jsonResponse("Deliveries", successEnvelope(z.object({ deliveries: z.array(appDeliverySchema), nextCursor: z.string().nullable() }))),
-    400: errorResponses[400],
-    ...readErrors,
-  },
+  responses: { 200: jsonResponse("Deliveries", successEnvelope(z.object({ deliveries: z.array(appDeliverySchema), nextCursor: z.string().nullable() }))) },
+  onlyErrors: [400, 401, 403, 404],
 });
 
 app.openapi(deliveriesRoute, async (c) => {
@@ -1588,10 +1558,8 @@ const retryRoute = createRoute({
   tags: ["Admin - Apps"],
   summary: "Send a failed, exhausted or cancelled delivery to the app again",
   request: { params: idParams.extend({ deliveryId: z.string().min(1).max(64) }) },
-  responses: {
-    200: jsonResponse("The delivery, queued for a fresh retry cycle", successEnvelope(z.object({ delivery: appDeliverySchema }))),
-    ...mutationErrors,
-  },
+  responses: { 200: jsonResponse("The delivery, queued for a fresh retry cycle", successEnvelope(z.object({ delivery: appDeliverySchema }))) },
+  onlyErrors: [400, 401, 403, 404, 409, 503],
 });
 
 app.openapi(retryRoute, async (c) => {

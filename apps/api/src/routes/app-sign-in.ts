@@ -39,6 +39,7 @@ const startRoute = createRoute({
     // The name the device gives itself: cleaned as it enters, shown to the person who allows it.
     deviceName: z.string().max(400).transform((value) => cleanAgentLabel(value, 80)).pipe(z.string().min(1)),
   }).strict()) },
+  onlyErrors: [400, 404, 429, 500, 503],
   responses: { 200: jsonResponse("Code to show", z.object({
     deviceCode: z.string(),
     userCode: z.string(),
@@ -72,6 +73,7 @@ const tokenRoute = createRoute({
   summary: "Collect a device's token once a person allowed it",
   description: "Answers 202 while the person has not decided, the token once they allowed the device (the same one again for ten minutes after that, so a lost answer is asked again), and 410 when the code was refused, used up or is over. Send the token as `Authorization: Bearer` to the app's admin routes that its manifest marks `external`; keep it where the device keeps its secrets.",
   request: { body: jsonBody(z.object({ deviceCode: z.string().regex(new RegExp(`^[A-Za-z0-9]{${DEVICE_CODE_LENGTH}}$`)) }).strict()) },
+  onlyErrors: [400, 429, 500],
   responses: {
     200: jsonResponse("The device is signed in", z.object({ status: z.literal("allowed"), token: z.string() })),
     202: jsonResponse("Nobody decided yet", z.object({ status: z.literal("waiting"), intervalSeconds: z.number() })),
@@ -92,6 +94,7 @@ const endRoute = createRoute({
   summary: "Sign the calling device out of its app",
   description: "Ends the sign-in behind the bearer token. Answers the same when it had already ended.",
   request: { body: jsonBody(z.object({}).strict()) },
+  onlyErrors: [400, 401, 429, 500],
   responses: { 200: jsonResponse("The device is signed out", z.object({ status: z.literal("ended") })) },
 });
 app.openapi(endRoute, async (c) => {

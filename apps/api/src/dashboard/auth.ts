@@ -19,7 +19,7 @@ import { getDb } from "@scalius/database/client";
 import { account, adminInvitations, session as sessionTable, user as userTable, verification } from "@scalius/database/schema";
 import { dashboardSessionCookiePath, getAdminSessionFromCookieHeader, getAdminSessionTokenFromCookieHeader } from "../middleware/admin-auth";
 import { isForeignDashboardRequest } from "../middleware/cookie-origin-guard";
-import { detachedAppProviders } from "../plugins/providers/app-providers";
+import { backgroundAppProviders } from "../plugins/providers/app-providers";
 import { getCredentialEncryptionKey } from "../utils/encryption-key";
 import { RateLimitError } from "../utils/api-error";
 import { reserveStaffProof, staffProofs } from "../utils/staff-proofs";
@@ -36,6 +36,7 @@ import { STAFF_KNOWN_DEVICE_PURPOSE, deriveRuntimeSecret, readMasterSecret, type
 import { hmacSha256Hex } from "@scalius/shared/hash";
 import { getTrustedClientIpFromRequest } from "../utils/client-ip";
 import { withEnvFields } from "../runtime/runtime-env";
+import { constantTimeEqual } from "../utils/timing-safe";
 
 const AUTH_RETRY_DELAYS_MS = [200, 500, 1000] as const;
 const NO_STORE = "private, no-store, max-age=0, must-revalidate";
@@ -708,13 +709,6 @@ async function withRetryAfter(response: Response): Promise<Response> {
   });
 }
 
-function constantTimeEqual(left: string, right: string): boolean {
-  if (left.length !== right.length) return false;
-  let difference = 0;
-  for (let index = 0; index < left.length; index += 1) difference |= left.charCodeAt(index) ^ right.charCodeAt(index);
-  return difference === 0;
-}
-
 type SessionHolder = NonNullable<Awaited<ReturnType<typeof getAdminSessionFromCookieHeader>>>;
 type HolderLookup = { kind: "none" } | { kind: "dead"; cookieName: string } | { kind: "live"; holder: SessionHolder };
 
@@ -788,6 +782,7 @@ const notAvailable = () => json({ code: "AUTH_ROUTE_NOT_AVAILABLE", message: "Th
 export async function handleDashboardAuthRequest(
   request: Request,
   env: Env,
+  ctx: ExecutionContext,
   path: string,
   basePath: string,
 ): Promise<Response> {
@@ -812,9 +807,9 @@ export async function handleDashboardAuthRequest(
     BETTER_AUTH_URL: env.BETTER_AUTH_URL || new URL(request.url).origin,
   });
   // Staff email (reset links, sign-in codes) may go through an app sender the
-  // merchant chose; this handler has no Hono request, so on a detached context.
+  // merchant chose.
   const auth = createAuth(authEnv, {
-    appProviders: detachedAppProviders(authEnv, getDb(authEnv), getCredentialEncryptionKey(authEnv as unknown as Record<string, unknown>)),
+    appProviders: backgroundAppProviders(authEnv, getDb(authEnv), ctx, getCredentialEncryptionKey(authEnv as unknown as Record<string, unknown>)),
   });
 
   if (method === "POST" && route === RESET_PASSWORD_SESSION_PATH) {

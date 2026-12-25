@@ -14,7 +14,7 @@ import { orders } from "@scalius/database/schema";
 import { eq } from "drizzle-orm";
 import { created, ok } from "../../utils/api-response";
 import { NotFoundError } from "../../utils/api-error";
-import { errorResponses, successEnvelope } from "../../schemas/responses";
+import { successEnvelope } from "../../schemas/responses";
 import { readOrderRefundRepresentations, readRefundRepresentation } from "../../events/representations";
 import { executeOrderRefund } from "./orders-refund";
 import { boundedPage, boundedPageQuery, nextCursorSchema } from "../../utils/bounded-page";
@@ -32,8 +32,6 @@ app.use("*", async (c, next) => {
 });
 
 const idParam = z.object({ id: z.string().min(1).max(128) });
-const readResponses = { 400: errorResponses[400], 401: errorResponses[401], 403: errorResponses[403], 404: errorResponses[404], 429: errorResponses[429], 500: errorResponses[500] };
-
 app.openapi(APP_REFUND.route, async (c) => {
   const { result } = await executeOrderRefund(c, await APP_REFUND.input(c, c.get("db"), validatedRequest(c)));
   const refund = result.orderRefundId ? await readRefundRepresentation(c.get("db"), result.orderRefundId) : null;
@@ -56,7 +54,6 @@ app.openapi(createRoute({
   request: { params: idParam, query: z.object(boundedPageQuery(REFUNDS_PAGE_BOUND)) },
   responses: {
     200: { description: "The refunds", content: { "application/json": { schema: successEnvelope(z.object({ refunds: z.array(RefundResource), nextCursor: nextCursorSchema })) } } },
-    ...readResponses,
   },
 }), async (c) => {
   const orderId = c.req.valid("param").id;
