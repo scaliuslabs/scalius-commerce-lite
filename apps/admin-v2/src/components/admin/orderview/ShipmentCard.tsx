@@ -37,6 +37,7 @@ import {
   useLookupUnknownShipment,
   useMarkOrderDelivered,
   useReconcileShipment,
+  useUpdateOrderCod,
 } from "~/lib/api-mutations/orders";
 import { orderCodQueryOptions } from "~/lib/api-query-options/orders";
 import { ORDER_DETAIL_PREFETCH_STALE_MS } from "~/lib/order-detail-prefetch";
@@ -271,6 +272,40 @@ function ShipmentRow({
   );
 }
 
+/** The online payment never came and the buyer agrees to pay at the door: the order becomes cash on delivery, as the server lists it. */
+function useCashInstead(order: Order) {
+  const { canEditOrders } = useOrderActionPermissions();
+  const mutation = useUpdateOrderCod();
+  const { start } = listedActions(order).cod;
+  return {
+    offered: canEditOrders && start.available,
+    /** A download or a gift card is sent once paid: no cash at the door pays for it. */
+    impossible: start.reason === "not_cash_on_delivery",
+    isPending: mutation.isPending,
+    start: (then?: () => void) => mutation.mutate({ orderId: order.id, action: "start" }, { onSuccess: then }),
+    error: mutation.isError ? <p role="alert" className="text-destructive">{orderErrorMessage(mutation.error)}</p> : null,
+  };
+}
+
+/** The same choice before your own rider takes an order nobody paid. */
+export function CashInstead({ order }: { order: Order }) {
+  const t = useMessages(orderDetailMessages);
+  const cash = useCashInstead(order);
+  if (!cash.offered && !cash.impossible) return null;
+  return (
+    <div className="space-y-2">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <p className="text-muted-foreground">
+          {t("shipments.notPaid", { amount: formatCurrencyAmount(Number(order.balanceDue ?? 0), order.currencyCode ?? "BDT") })}
+          {cash.impossible ? ` ${t("shipments.cashImpossible")}` : null}
+        </p>
+        {cash.offered ? <Button type="button" variant="outline" loading={cash.isPending} onClick={() => cash.start()}>{t("shipments.takeCash")}</Button> : null}
+      </div>
+      {cash.error}
+    </div>
+  );
+}
+
 /** Book one of the connected couriers for every ship line (the Unfulfilled · Ship card). */
 export function BookCourier({ order, focusRequest, guard }: {
   order: Order;
@@ -284,6 +319,7 @@ export function BookCourier({ order, focusRequest, guard }: {
   const [providerId, setProviderId] = useState("");
   const [askUnpaid, setAskUnpaid] = useState(false);
   const mutation = useCreateOrderShipment();
+  const cash = useCashInstead(order);
   // Money the courier will not collect: the store could not record that cash (the server lists why).
   const due = Number(order.balanceDue ?? 0);
   const noCash = listedActions(order).cod.collect.reason;
@@ -359,7 +395,7 @@ export function BookCourier({ order, focusRequest, guard }: {
         <Button
           variant="outline"
           className="shrink-0"
-          loading={mutation.isPending}
+          loading={mutation.isPending || cash.isPending}
           onClick={() => guard(() => unpaid ? setAskUnpaid(true) : mutation.mutate({ orderId: order.id, providerId, options: {} }))}
           disabled={!providerId || readiness?.canCreateShipment === false || read.status !== "ready" || locked || missingArea}
         >
@@ -373,13 +409,19 @@ export function BookCourier({ order, focusRequest, guard }: {
             <AlertDialogTitle>{t("shipments.unpaidTitle")}</AlertDialogTitle>
             <AlertDialogDescription>
               {t("shipments.unpaid", { amount: formatCurrencyAmount(due, order.currencyCode ?? "BDT") })}
+              {cash.offered ? ` ${t("shipments.cashPossible")}` : cash.impossible ? ` ${t("shipments.cashImpossible")}` : null}
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel>{r("cancel")}</AlertDialogCancel>
-            <AlertDialogAction onClick={() => mutation.mutate({ orderId: order.id, providerId, options: { sendUnpaid: true } })}>
+            <Button variant="outline" onClick={() => { setAskUnpaid(false); mutation.mutate({ orderId: order.id, providerId, options: { sendUnpaid: true } }); }}>
               {t("shipments.sendUnpaid")}
-            </AlertDialogAction>
+            </Button>
+            {cash.offered ? (
+              <AlertDialogAction onClick={() => cash.start(() => mutation.mutate({ orderId: order.id, providerId, options: {} }))}>
+                {t("shipments.payCourierInCash")}
+              </AlertDialogAction>
+            ) : null}
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
@@ -387,6 +429,7 @@ export function BookCourier({ order, focusRequest, guard }: {
       {leftOut}
       {missingArea ? <p className="text-muted-foreground">{t("shipments.needsArea")}</p> : null}
       {mutation.isError ? <p role="alert" className="text-destructive">{orderErrorMessage(mutation.error)}</p> : null}
+      {cash.error}
     </div>
   );
 }
