@@ -6,6 +6,7 @@ import { heroImageCandidate, type StorefrontHeroLayout } from "@/lib/homepage-he
 import { getStorefrontPrefetchAttribute } from "@/lib/prefetch-policy";
 import { currentRequestTheme } from "@/lib/storefront-theme-context";
 import { storefrontCopy } from "@/lib/storefront-copy";
+import type { StorefrontBannerLook } from "@scalius/shared/storefront-theme";
 import HeroCopy from "./HeroCopy.astro";
 import {
   HERO_SLIDE_DEFAULT_FOCAL_POINT,
@@ -21,10 +22,11 @@ interface Props {
   index: number;
   priority?: boolean;
   frameClass: string;
+  look?: StorefrontBannerLook | undefined;
 }
 
-const { slide, viewport, layout, index, priority = true, frameClass } = Astro.props;
-const candidate = heroImageCandidate(slide.url, viewport, layout);
+const { slide, viewport, layout, index, priority = true, frameClass, look } = Astro.props;
+const candidate = heroImageCandidate(slide, viewport, layout, look);
 const Frame = slide.link ? "a" : "div";
 const isExternal = slide.link?.startsWith("https://");
 const { language } = await currentRequestTheme(Astro.locals);
@@ -56,10 +58,10 @@ const transparentPixel = "data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///ywAAAAA
       height={presentation.height}
       class="h-full w-full object-cover"
       style={`object-position: ${getHeroSlideObjectPosition(slide.focalPoint ?? HERO_SLIDE_DEFAULT_FOCAL_POINT)};`}
-      loading="eager"
+      loading={index === 0 ? "eager" : "lazy"}
       fetchpriority={lead ? "high" : "auto"}
       decoding={lead ? "sync" : "async"}
     />
   </picture>
-  <HeroCopy heading={headline} text={supportingText} buttonLabel={buttonLabel} price={slide.price} />
+  <HeroCopy heading={headline} text={supportingText} buttonLabel={buttonLabel} price={slide.price} look={look} />
 </Frame>

@@ -8,7 +8,8 @@
 //   to two side banners beside it when the section names them.
 // - full-bleed: edge to edge at 2.6:1 on computers, 5:3 on phones.
 // - full-screen: 70% of the first screen on phones, tall on computers.
-// - split: the first two banners side by side on computers.
+// - split: the first two banners, side by side on computers, one above the
+//   other on phones.
 // - wide-editorial: a contained, low campaign banner with the copy in a
 //   panel beside the photo.
 // Only the first banner is the LCP image: high priority, and preloaded by
@@ -17,6 +18,8 @@ import CustomCarousel from "./sliders/CustomCarousel.astro";
 import HeroPicture from "./sliders/HeroPicture.astro";
 import Container from "@/components/ui/Container.astro";
 import { HERO_SLIDE_PRESENTATION } from "@scalius/shared/hero-slider";
+import { bannerFrameHeight } from "@/lib/banner-look";
+import { storefrontBannerHeightFactor, type StorefrontBannerLook } from "@scalius/shared/storefront-theme";
 import type { ResolvedHomepageHero, StorefrontHeroLayout } from "@/lib/homepage-hero";
 import type { HomepageMediaAsset } from "@/lib/api/storefront";
 import { mediaImageSrcSet, mediaImageUrl } from "@/lib/media-url";
@@ -39,6 +42,8 @@ interface Props {
   phoneHeight?: "screen" | "compact";
   /** contained-banners: up to two images beside the banner. */
   sideBanners?: HeroSideBanner[];
+  /** Where the words stand, their colours and the banner's height. */
+  look?: StorefrontBannerLook | undefined;
 }
 
 const {
@@ -48,6 +53,7 @@ const {
   layout = "contained-banners",
   phoneHeight = "screen",
   sideBanners = [],
+  look,
 } = Astro.props;
 const hasBanners = hero.desktop.length > 0 || hero.mobile.length > 0;
 const sides = layout === "contained-banners" ? sideBanners.slice(0, 2) : [];
@@ -80,24 +86,25 @@ const carousels = [
     lead: phonePriority,
     frameHeight: compactPhone ? "clamp(23rem, 65svh, 35rem)" : frames?.mobile,
   },
-].filter((each) => each.slides.length > 0);
+].filter((each) => each.slides.length > 0)
+  .map((each) => ({ ...each, frameHeight: bannerFrameHeight(each.frameHeight ?? `${HERO_SLIDE_PRESENTATION[each.type].height}px`, look) }));
 const split = layout === "split" ? hero.desktop.slice(0, 2) : [];
 ---
 
 {hasBanners && layout === "split" && (
-  <div class="relative w-full" data-hero-layout="split">
+  <div class="relative w-full" data-hero-layout="split" style={look?.height ? `--hero-scale:${storefrontBannerHeightFactor(look)}` : undefined}>
     {split.length > 0 && (
       <div class:list={["hidden md:grid", split.length > 1 ? "grid-cols-2" : "grid-cols-1"]}>
         {split.map((slide, index) => (
-          <HeroPicture slide={slide} viewport="desktop" layout="split" index={index} priority={priority} frameClass="hero-split-frame" />
+          <HeroPicture slide={slide} viewport="desktop" layout="split" look={look} index={index} priority={priority} frameClass="hero-split-frame" />
         ))}
       </div>
     )}
-    {hero.mobile[0] && (
-      <div class="md:hidden">
-        <HeroPicture slide={hero.mobile[0]} viewport="mobile" layout="split" index={0} priority={phonePriority} frameClass="hero-split-frame" />
-      </div>
-    )}
+    <div class="md:hidden">
+      {hero.mobile.slice(0, 2).map((slide, index) => (
+        <HeroPicture slide={slide} viewport="mobile" layout="split" look={look} index={index} priority={phonePriority} frameClass="hero-split-frame" />
+      ))}
+    </div>
   </div>
 )}
 
@@ -105,7 +112,7 @@ const split = layout === "split" ? hero.desktop.slice(0, 2) : [];
   <Container data-hero-layout="wide-editorial">
     {carousels.map((each) => (
       <div class={each.wrap}>
-        <CustomCarousel images={each.slides} height={HERO_SLIDE_PRESENTATION[each.type].height} type={each.type} priority={each.lead} layout={layout} frameHeight={each.frameHeight} overlay="editorial" />
+        <CustomCarousel images={each.slides} height={HERO_SLIDE_PRESENTATION[each.type].height} type={each.type} priority={each.lead} layout={layout} frameHeight={each.frameHeight} look={look} overlay="editorial" />
       </div>
     ))}
   </Container>
@@ -115,7 +122,7 @@ const split = layout === "split" ? hero.desktop.slice(0, 2) : [];
   <div class="relative w-full" data-hero-layout={layout}>
     {carousels.map((each) => (
       <div class={each.wrap}>
-        <CustomCarousel images={each.slides} height={HERO_SLIDE_PRESENTATION[each.type].height} type={each.type} priority={each.lead} layout={layout} frameHeight={each.frameHeight} rounded={false} />
+        <CustomCarousel images={each.slides} height={HERO_SLIDE_PRESENTATION[each.type].height} type={each.type} priority={each.lead} layout={layout} frameHeight={each.frameHeight} look={look} rounded={false} />
       </div>
     ))}
   </div>
@@ -128,7 +135,7 @@ const split = layout === "split" ? hero.desktop.slice(0, 2) : [];
         <div class="min-w-0">
           {carousels.map((each) => (
             <div class={each.wrap}>
-              <CustomCarousel images={each.slides} height={HERO_SLIDE_PRESENTATION[each.type].height} type={each.type} priority={each.lead} />
+              <CustomCarousel images={each.slides} height={HERO_SLIDE_PRESENTATION[each.type].height} type={each.type} priority={each.lead} frameHeight={each.frameHeight} look={look} />
             </div>
           ))}
         </div>
@@ -168,7 +175,7 @@ const split = layout === "split" ? hero.desktop.slice(0, 2) : [];
   /* A split banner: two portrait halves, never taller than the first
      screen below the header. */
   :global(.hero-split-frame) {
-    aspect-ratio: 4 / 5;
+    aspect-ratio: calc(0.8 / var(--hero-scale, 1));
     max-height: calc(100svh - var(--header-height, 3.5rem));
     width: 100%;
   }

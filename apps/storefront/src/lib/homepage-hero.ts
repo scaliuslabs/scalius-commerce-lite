@@ -4,10 +4,10 @@ import {
   type HeroSlidePrice,
   type HeroSlideViewport,
 } from "@scalius/shared/hero-slider";
-import type { StorefrontHeroSlide, StorefrontSectionOf } from "@scalius/shared/storefront-theme";
+import { storefrontBannerHeightFactor, type StorefrontBannerLook, type StorefrontHeroSlide, type StorefrontSectionOf } from "@scalius/shared/storefront-theme";
 import type { HomepageMediaAsset } from "./api/storefront";
 import { mediaImageSrcSet, mediaImageUrl } from "./media-url";
-import { capSizesDensity } from "./responsive-image";
+import { capSizesDensity, coverSizes } from "@scalius/shared/responsive-sizes";
 
 /**
  * Rendered banner width per viewport: hero.astro's contained banner, the
@@ -39,20 +39,30 @@ export interface HeroImageCandidate {
  * both and never downloads the banner twice.
  */
 export function heroImageCandidate(
-  url: string,
+  image: Pick<HeroSlide, "url" | "width" | "height">,
   viewport: HeroSlideViewport,
   layout: StorefrontHeroLayout = "contained-banners",
+  look?: StorefrontBannerLook,
 ): HeroImageCandidate {
   return {
-    src: mediaImageUrl(url, HERO_SLIDE_PRESENTATION[viewport].width),
-    srcset: mediaImageSrcSet(url),
-    // The banner is the home LCP: DPR 3 phones fetch about 2x pixels.
-    sizes: capSizesDensity(heroImageSizes(layout, viewport)),
+    src: mediaImageUrl(image.url, HERO_SLIDE_PRESENTATION[viewport].width),
+    srcset: mediaImageSrcSet(image.url),
+    // The banner is the home LCP: DPR 3 phones fetch about 2x pixels, and a photo cropped to a tall frame at most half as much again.
+    sizes: capSizesDensity(coverSizes(heroImageSizes(layout, viewport), HERO_FRAME_RATIO[layout][viewport] / storefrontBannerHeightFactor(look), image, viewport === "mobile" ? 1.5 : 2)),
     media: HERO_VIEWPORT_MEDIA[viewport],
   };
 }
 
 export type StorefrontHeroLayout = StorefrontSectionOf<"hero">["settings"]["layout"];
+
+/** Each layout's frame, width / height, at its tallest (hero.astro's frames). */
+const HERO_FRAME_RATIO: Record<StorefrontHeroLayout, Record<HeroSlideViewport, number>> = {
+  "full-bleed": { desktop: 2.6, mobile: 5 / 3 },
+  "contained-banners": { desktop: 2.6, mobile: 2.1 },
+  "wide-editorial": { desktop: 4, mobile: 1 },
+  "full-screen": { desktop: 16 / 9, mobile: 0.65 },
+  split: { desktop: 0.8, mobile: 0.8 },
+};
 
 /**
  * The banner's rendered width per hero layout. Contained heroes (with side
@@ -81,10 +91,10 @@ export function heroImageSizes(layout: StorefrontHeroLayout, viewport: HeroSlide
  * preload offers exactly these candidates, so the browser never fetches a
  * second file for the same slot.
  */
-export function heroLeadCandidates(hero: ResolvedHomepageHero, layout: StorefrontHeroLayout): HeroImageCandidate[] {
+export function heroLeadCandidates(hero: ResolvedHomepageHero, layout: StorefrontHeroLayout, look?: StorefrontBannerLook): HeroImageCandidate[] {
   return [
-    hero.mobile[0] ? heroImageCandidate(hero.mobile[0].url, "mobile", layout) : null,
-    hero.desktop[0] ? heroImageCandidate(hero.desktop[0].url, "desktop", layout) : null,
+    hero.mobile[0] ? heroImageCandidate(hero.mobile[0], "mobile", layout, look) : null,
+    hero.desktop[0] ? heroImageCandidate(hero.desktop[0], "desktop", layout, look) : null,
   ].filter((candidate): candidate is HeroImageCandidate => Boolean(candidate?.src));
 }
 
@@ -129,10 +139,12 @@ export function resolveHomepageHero(
       link: slide.link || named?.href || "",
       ...(named ? { price: named.price } : {}),
     };
-    desktop.push({ id: `${index}-${image.id}`, url: image.url, ...shared, focalPoint: slide.focalPoint });
+    desktop.push({ id: `${index}-${image.id}`, url: image.url, width: image.width, height: image.height, ...shared, focalPoint: slide.focalPoint });
     mobile.push({
       id: `${index}-${(phoneImage ?? image).id}`,
       url: (phoneImage ?? image).url,
+      width: (phoneImage ?? image).width,
+      height: (phoneImage ?? image).height,
       ...shared,
       focalPoint: slide.phoneFocalPoint ?? slide.focalPoint,
     });

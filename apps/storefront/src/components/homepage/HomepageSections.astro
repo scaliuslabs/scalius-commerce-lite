@@ -16,7 +16,7 @@
 // cannot (SectionSkin.astro).
 import { HOMEPAGE_PHONE_REORDER_SCRIPT } from "@/lib/inline-boot-scripts";
 import type { StorefrontSection } from "@scalius/shared/storefront-theme";
-import { resolveDocumentBindings, storefrontSectionSchema } from "@scalius/shared/storefront-theme";
+import { resolveDocumentBindings, storefrontSectionSchema, storefrontSectionStyleScheme } from "@scalius/shared/storefront-theme";
 import Container from "@/components/ui/Container.astro";
 import { bindingResourceMedia } from "@/lib/setting-bindings";
 import {
@@ -56,13 +56,16 @@ import ObjectsSection from "./ObjectsSection.astro";
 import UtilityCards from "./UtilityCards.astro";
 import EndlessGrid from "./EndlessGrid.astro";
 import SeoText from "./SeoText.astro";
+import VideoSection from "./VideoSection.astro";
 import ProductTabs from "./ProductTabs.astro";
 import ShopByCards from "./ShopByCards.astro";
 import BannerMosaic from "./BannerMosaic.astro";
 import BrandWall from "./BrandWall.astro";
 import RecentlyViewed from "./RecentlyViewed.astro";
 import AppSection from "./AppSection.astro";
+import SectionFrame from "./SectionFrame.astro";
 import SectionSkin from "./SectionSkin.astro";
+import { sectionFrameCss } from "@/lib/section-frame";
 import SurfaceSheet from "@/components/SurfaceSheet.astro";
 import NewsletterSection from "./NewsletterSection.astro";
 import { newsletterLanguage } from "@/lib/newsletter-copy";
@@ -91,7 +94,7 @@ interface Props {
 const { sections: storedSections, content: stored, leadSectionId, headerLeadSectionId = null, currencySymbol, currencyCode, previewMarks = false, region = "page", only, languageCode } = Astro.props;
 const language = newsletterLanguage(languageCode);
 // The storefront's own words (default titles, "View more") follow the request's language.
-const { language: storeLanguage, bindingContext } = await currentRequestTheme(Astro.locals);
+const { language: storeLanguage, bindingContext, theme } = await currentRequestTheme(Astro.locals);
 const sourceContext = { ...bindingContext, objects: stored.bindingObjects ?? bindingContext.objects, mediaIds: new Set(stored.media.keys()) };
 const sections = storedSections.map((section) => {
   const bound = storefrontSectionSchema.safeParse(resolveDocumentBindings(section, sourceContext, storefrontSectionSchema));
@@ -135,6 +138,10 @@ const entries: Entry[] = [
   (sectionIndex.get(left.kind === "unit" ? unitIds(left.unit)[0]! : left.section.id) ?? 0)
   - (sectionIndex.get(right.kind === "unit" ? unitIds(right.unit)[0]! : right.section.id) ?? 0));
 const marks = previewMarks || Boolean(only);
+// A row of grouped banners takes its first banner's style that has one. The editor's canvas holds every style's CSS in its head.
+const unitStyle = (unit: (typeof units)[number]) => unit.kind === "banners" ? unit.sections.find((section) => section.style)?.style : unit.section.style;
+const styles = shown.flatMap((unit) => unitStyle(unit) ?? []);
+const frameCss = !marks && styles.length > 0 ? sectionFrameCss(theme.tokens, styles.flatMap((style) => storefrontSectionStyleScheme(style) ?? [])) : null;
 // The store's section styles (lib/surface-sheets.ts), before the sections, when the store draws one: any unit but
 // an app section or a section an app skin draws. A skin that fails draws the store's section, which links them there.
 const storeDrawsSection = shown.some((unit) => unit.kind === "banners" || (unit.section.type !== "app" && !unit.section.skin));
@@ -144,6 +151,7 @@ const root = only
 ---
 
 <SurfaceSheet surface="sections" when={storeDrawsSection} />
+{frameCss && <style is:inline set:html={frameCss} />}
 <div {...root}>
   {entries.map((entry) => {
     if (entry.kind === "placeholder") {
@@ -169,6 +177,7 @@ const root = only
     if (unit.kind === "banners") {
       return (
         <div {...wrapper}>
+          <SectionFrame style={unitStyle(unit)} picture={homepageMedia(content, unitStyle(unit)?.image)} phonePicture={homepageMedia(content, unitStyle(unit)?.phoneImage)}>
           <BannerRow
             layout={unit.layout}
             banners={unit.sections.map((section) => ({ section, photo: homepageMedia(content, section.settings.mediaId) }))}
@@ -176,6 +185,7 @@ const root = only
             grouped
             previewMarks={marks}
           />
+          </SectionFrame>
         </div>
       );
     }
@@ -187,6 +197,7 @@ const root = only
     const headingId = `home-${section.id}-title`;
     return (
       <div {...wrapper} data-home-section={section.type} data-section-id={section.id} data-theme-section-id={marks ? section.id : undefined}>
+        <SectionFrame style={section.style} picture={homepageMedia(content, section.style?.image)} phonePicture={homepageMedia(content, section.style?.phoneImage)}>
         <SectionSkin section={section} content={content} aboveFold={lead} {...money}>
         {section.type === "hero" && (
           <section class:list={["w-full", section.settings.layout === "wide-editorial" && "md:mb-5"]}>
@@ -196,6 +207,7 @@ const root = only
               phonePriority={lead && !phoneHeroAfterCategories}
               layout={section.settings.layout}
               phoneHeight={section.settings.phoneHeight ?? "screen"}
+              look={section.settings.look}
               sideBanners={(section.settings.sideBanners ?? []).flatMap((banner) => {
                 const asset = homepageMedia(content, banner.mediaId);
                 return asset ? [{ asset, alt: banner.alt, href: banner.href }] : [];
@@ -312,12 +324,15 @@ const root = only
           <EndlessGrid section={section} title={section.settings.title.trim() || copy.moreToExplore} products={list.products} aboveFold={lead} {...money} />
         )}
 
+        {section.type === "video" && <VideoSection section={section} photo={homepageMedia(content, section.settings.mediaId)} />}
+
         {section.type === "seo_text" && <SeoText section={section} />}
 
         {section.type === "newsletter" && <NewsletterSection section={section} language={language} photo={homepageMedia(content, section.settings.mediaId)} aboveFold={lead} />}
 
         {section.type === "app" && appSurface && <AppSection section={section} surface={appSurface} sourceMedia={[...content.media.values()]} headerLead={section.id === headerLeadSectionId} />}
         </SectionSkin>
+        </SectionFrame>
       </div>
     );
   })}
@@ -332,8 +347,9 @@ const root = only
     [data-home-phone-reorder] > .home-render-unit { display: block; order: var(--phone-order); }
   }
   /* New sections space themselves by the density (theme-foundation.css
-     --theme-section-gap): half above, half below. */
+     --theme-section-gap): half above, half below, unless the section's own
+     style sets a side (SectionFrame). */
   .home-section {
-    padding-block: calc(var(--theme-section-gap, 2.5rem) / 2);
+    padding-block: var(--section-above, calc(var(--theme-section-gap, 2.5rem) / 2)) var(--section-below, calc(var(--theme-section-gap, 2.5rem) / 2));
   }
 </style>

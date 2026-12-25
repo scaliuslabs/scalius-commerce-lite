@@ -131,7 +131,7 @@ const phoneLeadSection = phoneHeroMoved ? homepageLeadSection(phoneSections, con
 // candidates the hero's first slide offers, so the preload is the file the
 // banner paints (a phone-sized rendition on phones).
 const heroPreloads = leadSection?.type === "hero" && homepageSectionRenders(leadSection, content)
-  ? heroLeadCandidates(homepageHero(leadSection, content), leadSection.settings.layout)
+  ? heroLeadCandidates(homepageHero(leadSection, content), leadSection.settings.layout, leadSection.settings.look)
     .filter((candidate) => !phoneHeroMoved || candidate.media !== "(max-width: 767px)")
     .map((candidate) => phoneHeroMoved && candidate.media === "all" ? { ...candidate, media: "(min-width: 768px)" } : candidate)
   : [];

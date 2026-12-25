@@ -239,6 +239,9 @@ function sourceTitleAndHref(
             href: list.category.canonicalPath || `/categories/${encodeURIComponent(list.category.slug)}`,
           }
         : null;
+    // The merchant's own picks: no listing continues them.
+    case "products":
+      return { title: copy.featured, href: null };
   }
 }
 
@@ -250,7 +253,11 @@ export function homepageSourceProducts(
 ): { products: Product[]; title: string; href: string | null } | null {
   const list = content.lists.get(storefrontProductSourceKey(source));
   const named = sourceTitleAndHref(source, list, content.language ?? "en");
-  const products = (list?.products ?? []).slice(0, limit) as Product[];
+  const found = (list?.products ?? []) as Product[];
+  // Hand-picked products keep the merchant's order; one that is not public is left out.
+  const products = (source.kind === "products"
+    ? source.productIds.flatMap((id) => found.find((product) => product.id === id) ?? [])
+    : found).slice(0, limit);
   return named && products.length > 0 ? { products, ...named } : null;
 }
 
@@ -426,6 +433,8 @@ export function homepageSectionRenders(section: StorefrontSection, content: Home
         || section.settings.rows.some((row) => textPresent(row.label) && textPresent(row.value));
     case "utility_cards":
       return section.settings.cards.length > 0;
+    case "video":
+      return section.settings.video !== "";
     case "seo_text":
       return seoTextBlocks(section.settings.body).length > 0;
     case "objects":
@@ -463,6 +472,7 @@ export function homepageSectionEmptyReason(section: StorefrontSection, content: 
     case "editorial":
     case "faq":
     case "utility_cards":
+    case "video":
     case "seo_text":
     case "specifications":
       return "content";
@@ -551,7 +561,8 @@ function leadsWithPhoto(section: StorefrontSection, content: HomepageContent): b
 /**
  * The section holding the first large photo buyers see. Only a leading hero
  * is preloaded; a leading product list or banner loads its first photos
- * eagerly instead. Sections without data never lead.
+ * eagerly instead. Sections without data never lead, nor does one a phone or
+ * a computer leaves out: the page's first photo is one every buyer sees.
  */
 export function homepageLeadSection(
   sections: readonly StorefrontSection[],
@@ -559,7 +570,7 @@ export function homepageLeadSection(
   categoryTilesLead = false,
 ): StorefrontSection | null {
   return sections.find((section) =>
-    homepageSectionRenders(section, content) &&
+    !section.style?.hideOn && homepageSectionRenders(section, content) &&
     (leadsWithPhoto(section, content) || (categoryTilesLead && section.type === "category_tiles" && homepageCategoryTiles(section, content).some((category) => Boolean(category.imageUrl))))
   ) ?? null;
 }
@@ -620,6 +631,8 @@ export function homepageLead(
   if (!desktop || !phone || desktop.kind !== phone.kind || ids(desktop) !== ids(phone)) return null;
   if (desktop.kind === "banners") return { kind: "core", type: "banner" };
   const section = desktop.section;
+  // Another section leads on the screens this one leaves out.
+  if (section.style?.hideOn) return null;
   const component = homepageAppSurface(section, content)?.component;
   return component
     ? { kind: "app", pluginId: component.pluginId, type: component.type, instanceId: section.id, values: component.values, media: component.media }

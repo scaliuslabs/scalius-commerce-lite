@@ -6,10 +6,10 @@
 // - announcement: the words centred on the action colour, in sentence case.
 //   On a phone they wrap onto a second line instead of cutting off the
 //   facts at the end (a delivery threshold is the point of the bar).
-// - utility: computers only, 36px on the muted surface; the announcement at
-//   the start, then the call and track-order links. Account lives in the
-//   header, so it is not repeated here. Phones reach the same links in the
-//   menu drawer.
+// - utility: on the muted surface; the announcement at the start, then the
+//   call and track-order links, in 36px on computers. Phones show the
+//   announcement alone (nothing without one) and reach the links in the menu
+//   drawer. Account lives in the header, so it is not repeated here.
 import { getStorefrontPrefetchAttribute } from "@/lib/prefetch-policy";
 import { telHref } from "@/lib/store-identity";
 import { currentRequestTheme } from "@/lib/storefront-theme-context";
@@ -51,7 +51,7 @@ const linkAttributes = link
 
 {
   variant === "utility" && (
-    <div class="top-utility" data-top-bar="utility">
+    <div class:list={["top-utility", !text && "top-utility-links-only"]} data-top-bar="utility">
       <div class="top-utility-inner">
         <p class="top-utility-text">
           {linkAttributes && text ? <a {...linkAttributes}>{text}</a> : text}
@@ -112,35 +112,28 @@ const linkAttributes = link
   }
 
   .top-utility {
-    display: none;
     border-bottom: 1px solid var(--border);
     background: var(--muted);
     color: var(--foreground);
   }
 
-  @media (min-width: 64rem) {
-    .top-utility {
-      display: block;
-    }
-  }
-
   .top-utility-inner {
     display: flex;
     align-items: center;
-    justify-content: space-between;
+    justify-content: center;
     gap: 1.5rem;
     max-width: var(--theme-container-width, 80rem);
-    height: 2.25rem;
+    min-height: 2.25rem;
     margin-inline: auto;
-    padding-inline: var(--theme-gutter-desktop, 2rem);
+    padding: 0.375rem var(--theme-gutter-phone, 1rem);
     font-size: var(--theme-text-sm, 0.875rem);
+    line-height: 1.35;
   }
 
   .top-utility-text {
     min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
+    text-align: center;
+    text-wrap: balance;
     font-weight: 500;
   }
 
@@ -149,6 +142,28 @@ const linkAttributes = link
     flex-shrink: 0;
     align-items: center;
     gap: 0.25rem;
+  }
+
+  @media (max-width: 63.99rem) {
+    .top-utility-links,
+    .top-utility-links-only {
+      display: none;
+    }
+  }
+
+  @media (min-width: 64rem) {
+    .top-utility-inner {
+      justify-content: space-between;
+      height: 2.25rem;
+      padding: 0 var(--theme-gutter-desktop, 2rem);
+    }
+
+    .top-utility-text {
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      text-align: start;
+    }
   }
 
   .top-utility-links li + li {

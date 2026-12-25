@@ -147,7 +147,8 @@ const templateProps = {
   languageCode: layoutData?.storefrontCopy?.languageCode,
 };
 // Body text steps up from phones; headings follow the theme's fluid type
-// scale, so a section heading never outgrows the page title on a phone.
+// scale, so none in the text (rich-text.css holds "Heading 1" down) outgrows
+// the page title.
 const richContentClasses =
   "prose sm:prose-lg w-full max-w-none dark:prose-invert prose-h2:text-2xl prose-h3:text-xl prose-headings:scroll-mt-24 prose-headings:text-foreground prose-p:text-foreground/85 prose-li:text-foreground/85 prose-a:text-primary hover:prose-a:text-primary-link-hover prose-img:rounded-xl prose-blockquote:border-primary/40 prose-blockquote:text-foreground";
 ---
@@ -195,7 +196,7 @@ const richContentClasses =
     ) : (
       <Container width="text" class="py-8 sm:py-12">
         {!page.hideTitle && (
-          <h1 class="mb-8 text-balance text-3xl font-semibold tracking-tight text-foreground sm:text-4xl">
+          <h1 class="mb-8 text-3xl text-foreground sm:text-4xl">
             {page.title}
           </h1>
         )}
