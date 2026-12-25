@@ -2776,7 +2776,9 @@ export { BUYER_EVENT_NAMES, PIXEL_EVENT_NAMES, experimentVariant } from "@scaliu
 export declare function definePixel(setup: (pixel: PixelApi) => void): PixelModule;
 
 // packages/plugin-sdk/src/storefront/testing.d.ts
-import { type StorefrontComponentTarget, type StorefrontFooterData, type StorefrontHeaderData, type StorefrontImage, type StorefrontListingPage, type StorefrontModule, type StorefrontProductCard, type StorefrontProductCardData, type StorefrontProductPage, type StorefrontSearchSuggestion, type StorefrontRenderContext, type StorefrontResolvedSettings, type StorefrontSectionSkinData, type StorefrontSectionSkinSettings, type StorefrontSkinJob, type StorefrontSkinnableSection, type StorefrontSkinTarget, type StorefrontSkinUnit } from "@scalius/shared/plugins/storefront-protocol";
+import { type StorefrontComponentTarget, type StorefrontFooterData, type StorefrontHeaderData, type StorefrontImage, type StorefrontIslandContext, type StorefrontIslandModule, type StorefrontListingPage, type StorefrontModule, type StorefrontProductCard, type StorefrontProductCardData, type StorefrontProductPage, type StorefrontProductState, type StorefrontSearchSuggestion, type StorefrontRenderContext, type StorefrontResolvedSettings, type StorefrontSectionSkinData, type StorefrontSectionSkinSettings, type StorefrontSkinJob, type StorefrontSkinnableSection, type StorefrontSkinTarget, type StorefrontSkinUnit } from "@scalius/shared/plugins/storefront-protocol";
+import type { PluginManifestInput } from "@scalius/shared/plugins";
+import type { ProductSlotComponentProps } from "./define";
 import { type StorefrontHeaderCheckOptions } from "@scalius/shared/plugins/storefront-html-check";
 import { type PluginSettingTranslations } from "@scalius/shared/plugins/settings-schema";
 export { checkStorefrontHeaderHtml } from "@scalius/shared/plugins/storefront-html-check";
@@ -2823,7 +2825,10 @@ export declare function fixtureStore(name: FixtureStoreName): FixtureStore;
 export declare function checkSkinHtml(target: StorefrontSkinTarget, html: string): string[];
 export interface RenderOptions extends StorefrontHeaderCheckOptions {
     context?: Partial<StorefrontRenderContext>;
+    objects?: FixtureObjects;
 }
+export type FixtureObjects = NonNullable<ProductSlotComponentProps["objects"]>;
+export declare function fixtureObjects(manifest: Pick<PluginManifestInput, "id" | "objects">, records: Record<string, readonly Record<string, unknown>[]>): FixtureObjects;
 export declare function renderSection(module: StorefrontModule, type: string, settings?: StorefrontResolvedSettings, options?: RenderOptions): string;
 export declare function renderComponent(module: StorefrontModule, type: string, target: StorefrontComponentTarget, settings?: StorefrontResolvedSettings, options?: RenderOptions & {
     data?: StorefrontProductPage | StorefrontProductCardData;
@@ -2833,6 +2838,16 @@ export declare function renderSkin<Target extends StorefrontSkinTarget>(module: 
 export declare function renderHeader(module: StorefrontModule, component: string, settings?: StorefrontResolvedSettings, data?: Partial<StorefrontHeaderData>, options?: RenderOptions): string;
 export declare function renderFooter(module: StorefrontModule, component: string, settings?: StorefrontResolvedSettings, data?: Partial<StorefrontFooterData>, options?: RenderOptions): string;
 export declare function renderProductCard(module: StorefrontModule, component: string, settings?: StorefrontResolvedSettings, product?: Partial<StorefrontProductCard>, options?: RenderOptions): string;
+export interface MountIslandOptions {
+    product?: Partial<StorefrontProductState>;
+    fetchApp?: (path: string, init?: RequestInit) => Response | Promise<Response>;
+    context?: Partial<StorefrontIslandContext>;
+}
+export declare function mountIsland<Props>(island: StorefrontIslandModule<Props>, html: string, options?: MountIslandOptions): {
+    element: HTMLElement;
+    choose(change: Partial<StorefrontProductState>): void;
+    unmount(): void;
+};
 
 // packages/plugin-sdk/src/testing-contract.d.ts
 import type { PluginApiCallInput, PluginApiResult } from "./context";
@@ -10486,6 +10501,9 @@ export interface StorefrontFooterData {
         phone: string | null;
         email: string | null;
         address: string | null;
+        tagline?: string | null;
+        about?: string | null;
+        copyright?: string | null;
         social: Array<{
             network: string;
             url: string;

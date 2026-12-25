@@ -39,6 +39,7 @@ FROM (
 							AND "o"."id" IN (SELECT "order_id" FROM "refund_attempts")
 					) AS "paid"
 					INNER JOIN "order_payments" AS "back" ON "back"."order_id" = "paid"."order_id" AND "back"."payment_type" = 'refund' AND "back"."status" IN ('pending', 'refunded')
+						AND "back"."created_at" < (SELECT "applied_at" FROM "scalius_schema_migrations" WHERE "version" = 261)
 					INNER JOIN "refund_attempts" AS "try" ON "try"."refund_payment_id" = "back"."id"
 					LEFT JOIN "order_refunds" AS "gift" ON "gift"."id" = "try"."refund_group_id"
 					LEFT JOIN "order_payments" AS "source" ON "source"."id" = "try"."source_payment_id"
