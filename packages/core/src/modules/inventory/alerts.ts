@@ -334,16 +334,17 @@ export async function listRestockAlerts(db: Database, options: {
   limit: number;
 }) {
   const { status, page, limit } = options;
-  const toRestock = db.select({ id: inventoryRestock.variantId }).from(inventoryRestock);
-  const everAlerted = db.select({ id: productLowStockAlerts.variantId }).from(productLowStockAlerts);
+  // Made anew for each use: `union` adds to the very query it is called on.
+  const toRestock = () => db.select({ id: inventoryRestock.variantId }).from(inventoryRestock);
+  const everAlerted = () => db.select({ id: productLowStockAlerts.variantId }).from(productLowStockAlerts);
   const needs = isNotNull(inventoryRestock.variantId);
   // Marked as seen by the merchant; a stored alert row remembers only that, stock decides the rest.
-  const acknowledged = sql`COALESCE(${productLowStockAlerts.alertStatus} = 'acknowledged', false)`;
+  const acknowledged = sql`CASE WHEN ${productLowStockAlerts.alertStatus} = 'acknowledged' THEN 1 ELSE 0 END = 1`;
   const conditions: Record<AlertListStatus, SQL[]> = {
-    active: [inArray(productVariants.id, toRestock), sql`NOT ${acknowledged}`],
-    acknowledged: [inArray(productVariants.id, toRestock), acknowledged],
-    resolved: [inArray(productVariants.id, everAlerted), isNull(inventoryRestock.variantId)],
-    all: [inArray(productVariants.id, toRestock.union(everAlerted))],
+    active: [inArray(productVariants.id, toRestock()), sql`NOT (${acknowledged})`],
+    acknowledged: [inArray(productVariants.id, toRestock()), acknowledged],
+    resolved: [inArray(productVariants.id, everAlerted()), isNull(inventoryRestock.variantId)],
+    all: [inArray(productVariants.id, toRestock().union(everAlerted()))],
   };
   const search = options.search.trim();
   const where = and(

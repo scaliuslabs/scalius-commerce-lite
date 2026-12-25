@@ -4,7 +4,7 @@
 import { and, eq, inArray, isNull } from "drizzle-orm";
 import { expect } from "vitest";
 import type { Database } from "@scalius/database/client";
-import { inventoryRestock, products, productVariants } from "@scalius/database/schema";
+import { inventoryRestock, productLowStockAlerts, products, productVariants } from "@scalius/database/schema";
 import { LIST_COUNT_CAP } from "@scalius/shared/pagination";
 import { buildNeedsRestockCondition } from "../products";
 import { setDefaultLowStockThreshold } from "./alerts";
@@ -79,6 +79,30 @@ export async function writeStockAtRandom(db: Database, writes: number): Promise<
     }
     // The writes did move SKUs in and out: an empty set would prove nothing.
     expect(changes).toBeGreaterThan(writes / 10);
+}
+
+/** Forty SKUs of one product: ten low, half of those marked as seen; twenty more had an alert once. */
+export async function expectAlertsExact(db: Database): Promise<void> {
+    const id = (index: number) => `var_${String(index).padStart(2, "0")}`;
+    await db.insert(products).values({ id: "prod_tee", name: "Cotton tee", slug: "tee", priceMinor: 1000 });
+    for (let index = 0; index < 40; index += 1) {
+        await db.insert(productVariants).values({ id: id(index), productId: "prod_tee", sku: `TEE-${String(index).padStart(2, "0")}`, optionCombinationKey: `size:${index}`, priceMinor: 1000, stock: index < 10 ? index : 10 + index, lowStockThreshold: 9 });
+        const status = index < 5 ? "acknowledged" : index >= 10 && index < 30 ? "resolved" : null;
+        if (status) await db.insert(productLowStockAlerts).values({ id: `al_${index}`, variantId: id(index), productId: "prod_tee", currentQty: 1, threshold: 9, alertStatus: status });
+    }
+    const range = (from: number, to: number) => Array.from({ length: to - from }, (_, index) => id(from + index));
+    const expected = { acknowledged: range(0, 5), active: range(5, 10), resolved: range(10, 30), all: range(0, 30) };
+    for (const [alertStatus, ids] of Object.entries(expected)) for (const search of ["", "cotton", "tee-07"]) for (const page of [1, 2]) {
+        const listed = await getInventoryOverview(db, { section: "alerts", search, status: "all", alertStatus, page, limit: 8 }) as {
+            alerts: Array<{ variantId: string; alertStatus: string }>; totals: { products: number; skus: number; atLeast: boolean }; pagination: { total: number };
+        };
+        const label = JSON.stringify({ alertStatus, search, page });
+        const found = search === "tee-07" ? ids.filter((variant) => variant === id(7)) : ids;
+        expect(listed.alerts.map(({ variantId }) => variantId), label).toEqual(found.slice((page - 1) * 8, page * 8));
+        if (alertStatus !== "all") expect(listed.alerts.every((alert) => alert.alertStatus === alertStatus), label).toBe(true);
+        expect(listed.totals, label).toEqual({ products: found.length > 0 ? 1 : 0, skus: found.length, atLeast: false });
+        expect(listed.pagination.total, label).toBe(found.length);
+    }
 }
 
 type ListQuery = { sort: "productName" | "sku" | "available"; order: "asc" | "desc"; status: "all" | "low" | "out" | "reserved"; search: string };
