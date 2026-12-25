@@ -215,7 +215,8 @@ export async function drainEnds(world: EndsWorld) {
   await world.db.update(paymentSessionAttempts).set({ claimExpiresAt: sql`unixepoch() - 1` }).where(inArray(paymentSessionAttempts.status, ["uncertain", "pending"]));
   await world.db.update(webhookEvents).set({ nextAttemptAt: sql`unixepoch() - 1` }).where(eq(webhookEvents.status, "retrying"));
   await world.db.update(paymentSessionAttempts).set({ updatedAt: sql`unixepoch() - 3600` }).where(eq(paymentSessionAttempts.status, "cancelling"));
-  await drainPaymentEvents(world.db, ENDS_ENV, world.ctx);
+  // Room for every page of the order: a real tick takes the oldest few.
+  await drainPaymentEvents(world.db, ENDS_ENV, world.ctx, 50);
   await world.settle();
 }
 
