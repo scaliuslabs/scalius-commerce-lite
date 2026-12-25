@@ -80,7 +80,7 @@ Font: Inter at weights 450 (normal), 550 (`font-medium`) and 650 (`font-semibold
 | Pressed | Inset shadow (`active:shadow-pressed`, `active:shadow-pressed-strong`) or a darker fill. |
 | Focus-visible | 2px `ring-ring`. |
 | Disabled | `opacity-50` with no pointer events. Fields use `bg-muted` and `opacity-60`. |
-| Loading | `<Button loading>` swaps the label for a spinner, keeps its width and ignores clicks. |
+| Loading | `<Button loading>` (`AlertDialogAction loading` in a confirmation) swaps the label for a spinner, keeps its width and the focus, and ignores presses. Never `disabled` for a button's own running action: the browser takes the focus away, and a dialog it opens has nowhere to return to. |
 | Selected | `aria-pressed` on toggle buttons. `data-state=active` on tabs (neutral fill). `data-state=selected` on table rows (`bg-accent`). `aria-current=page` on navigation rows (pill). |
 | Invalid | `aria-invalid` gives a field a critical border and tint. |
 
