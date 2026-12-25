@@ -549,6 +549,18 @@ export const MUTATIONS = {
     cases: ["the customer's cart with a check slower than the first view's wait"],
     expect: /first view: the lines showed \d+ms after the cart check was asked/,
   },
+  "H-r the form drawn under lines still loading on a wide screen": {
+    why: "a theme stands the form under the lines on a wide screen too: held back on a phone only, it and the summary's app block are drawn first and pushed down as the lines and the summary show",
+    rewrites: [rewrite(CART, "* #checkoutPanel { display: none; }", "* #checkoutPanel { @media (max-width: 63.99rem) { display: none; } }")],
+    cases: ["the customer's cart, its blocks drawn before its lines"],
+    expect: /layout shift: the page moved under the buyer as it arrived/,
+  },
+  "H-s the form drawn under an app's block still to come": {
+    why: "the form beside the lines is drawn whole at once: an app's block after the contact fields lands with the cart check and pushes the delivery section down",
+    rewrites: [rewrite(CART, '[data-buyer-ui-target="checkout.contact.after"] ~ *,', '[data-buyer-ui-target="none"] ~ *,')],
+    cases: ["the store's own cart with late blocks in the form, and the next view"],
+    expect: /layout shift: the page moved under the buyer as it arrived/,
+  },
   "H-i the dialog's actions stack with Confirm on top": {
     why: "Confirm comes first in the dialog's markup: where its large Confirm and Go back do not fit side by side, Confirm stacks on top, away from the thumb",
     rewrites: [rewrite(DIALOG, "  actions.append(back, confirm);", "  actions.append(confirm, back);")],
