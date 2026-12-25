@@ -63156,10 +63156,6 @@ export type GetApiV1AdminDashboardHomeSummaryResponses = {
         success: true;
         data: {
             stats: {
-                totalProducts: number;
-                totalProductsIsCapped: boolean;
-                totalCustomers: number;
-                totalCustomersIsCapped: boolean;
                 currentMonth: {
                     orders: number | null;
                     revenue: number | null;
