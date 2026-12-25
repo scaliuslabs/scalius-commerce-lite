@@ -146,13 +146,15 @@ async function erasureScope(db: Database, subjectId: string, encryptionKey: stri
     .all();
   const ids = JSON.stringify(records.map((record) => record.id));
   const inIds = (column: SQLWrapper): SQL => sql`${column} IN (SELECT CAST(value AS TEXT) FROM json_each(${ids}))`;
-  const theirOrders = or(inIds(orders.customerId), inIds(orders.accountOwnerCustomerId))!;
-  const orderIdSet = (column: SQLWrapper): SQL =>
-    sql`${column} IN (SELECT ${orders.id} FROM ${orders} WHERE ${theirOrders})`;
+  // Two reads, each on its own index: PostgreSQL has no index for an OR of two lists and reads every order.
+  const orderIdSet = (column: SQLWrapper): SQL => sql`${column} IN (
+    SELECT ${orders.id} FROM ${orders} WHERE ${inIds(orders.customerId)}
+    UNION SELECT ${orders.id} FROM ${orders} WHERE ${inIds(orders.accountOwnerCustomerId)})`;
+  const theirOrders = orderIdSet(orders.id);
   // The buyer's conversations: their store threads and the threads of their orders.
-  const theirConversations = or(inIds(conversations.customerId), orderIdSet(conversations.orderId))!;
-  const inTheirConversations = (column: SQLWrapper): SQL =>
-    sql`${column} IN (SELECT ${conversations.id} FROM ${conversations} WHERE ${theirConversations})`;
+  const inTheirConversations = (column: SQLWrapper): SQL => sql`${column} IN (
+    SELECT ${conversations.id} FROM ${conversations} WHERE ${inIds(conversations.customerId)}
+    UNION SELECT ${conversations.id} FROM ${conversations} WHERE ${orderIdSet(conversations.orderId)})`;
   const blockingOrder = and(
     theirOrders,
     sql`+${orders.status} IN (${sql.join(ERASURE_BLOCKING_ORDER_STATUSES.map((status) => sql`${status}`), sql`, `)})`,
