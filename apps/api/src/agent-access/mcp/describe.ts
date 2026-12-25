@@ -230,6 +230,20 @@ function inputParts(operation: AgentOperationManifestEntry) {
   return { parameters, bodySchema: json?.schema };
 }
 
+/** The parameters a call must name. */
+export function requiredParameters(operation: AgentOperationManifestEntry): Array<{ in: "path" | "query"; name: string }> {
+  return inputParts(operation).parameters
+    .filter((parameter) => (parameter.in === "path" || parameter.in === "query") && typeof parameter.name === "string" && (parameter.in === "path" || parameter.required === true))
+    .map((parameter) => ({ in: parameter.in as "path" | "query", name: parameter.name as string }));
+}
+
+/** The names in an answer's `data`; empty when it is a list or one of several shapes. */
+export function answerFields(operation: AgentOperationManifestEntry): string[] {
+  const output = node(operation.outputSchema);
+  const data = isRecord(output) && isRecord(output.properties) ? node(output.properties.data) : null;
+  return isRecord(data) && isRecord(data.properties) ? Object.keys(data.properties) : [];
+}
+
 /** The names a write body gives its own repeat key, beside the Idempotency-Key header. */
 const REPEAT_KEYS = ["requestKey", "operationKey"] as const;
 
