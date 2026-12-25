@@ -7985,7 +7985,7 @@ export const getApiV1AdminOrdersDisputesSummary = <ThrowOnError extends boolean 
 /**
  * Record a chargeback by hand on a payment
  *
- * For a payment whose gateway reports no disputes itself (cash on delivery, a bank transfer, a regional wallet): the buyer's bank took back, or asks to take back, part or all of it. The disputed amount comes off what the order was paid while it is withdrawn; refunds drawing on the payment wait while the dispute is open. Stock and fulfilment are not touched. Refused for a gateway that reports disputes (Stripe).
+ * For a payment whose gateway reports no disputes itself (cash on delivery, a bank transfer, a regional wallet): the buyer's bank took back, or asks to take back, part or all of it. The disputed amount is kept beside what the order was paid while it is withdrawn; refunds drawing on the payment wait while the dispute is open. Stock and fulfilment are not touched. Refused for a gateway that reports disputes (Stripe).
  */
 export const postApiV1AdminOrdersByIdPaymentsByPaymentIdDisputes = <ThrowOnError extends boolean = false>(options: Options<PostApiV1AdminOrdersByIdPaymentsByPaymentIdDisputesData, ThrowOnError>): RequestResult<PostApiV1AdminOrdersByIdPaymentsByPaymentIdDisputesResponses, PostApiV1AdminOrdersByIdPaymentsByPaymentIdDisputesErrors, ThrowOnError> => (options.client ?? client).post<PostApiV1AdminOrdersByIdPaymentsByPaymentIdDisputesResponses, PostApiV1AdminOrdersByIdPaymentsByPaymentIdDisputesErrors, ThrowOnError>({
     url: '/api/v1/admin/orders/{id}/payments/{paymentId}/disputes',
@@ -8929,7 +8929,7 @@ export const postApiV1AdminCatalogProjectionsRebuild = <ThrowOnError extends boo
 /**
  * Check, repair or rebuild the derived order projections
  *
- * Seals finished analytics days, then compares the analytics facts and sealed days, recommendation order pairs and inbox counters with their sources and rewrites what differs. `rebuild` recomputes the next 500 orders after `afterOrderId` instead of a sample: call again with the returned cursor until `done`.
+ * Seals finished analytics days, then compares the analytics facts and sealed days, recommendation order pairs, inbox counters and discount code uses with their sources and rewrites what differs. `rebuild` recomputes the next 500 orders after `afterOrderId` instead of a sample: call again with the returned cursor until `done`.
  */
 export const postApiV1AdminCatalogProjectionsDerived = <ThrowOnError extends boolean = false>(options: Options<PostApiV1AdminCatalogProjectionsDerivedData, ThrowOnError>): RequestResult<PostApiV1AdminCatalogProjectionsDerivedResponses, PostApiV1AdminCatalogProjectionsDerivedErrors, ThrowOnError> => (options.client ?? client).post<PostApiV1AdminCatalogProjectionsDerivedResponses, PostApiV1AdminCatalogProjectionsDerivedErrors, ThrowOnError>({
     url: '/api/v1/admin/catalog/projections/derived',
@@ -9493,7 +9493,7 @@ export const postApiV1AdminAppsRegistryInstall = <ThrowOnError extends boolean =
 /**
  * Update an app from its registry
  *
- * Verifies and stores the new release, then replaces the code. An update runs with the access already approved; new access it asks for stays off until a Super Admin approves it (needsApproval). An active app loads the new code and runs its data updates at once; when either fails, the previous version comes back (rolledBack) and the reason is reported.
+ * Verifies and stores the new release, then replaces the code. An update runs with the access already approved; new access it asks for stays off until a Super Admin approves it (needsApproval). The first signed version of an app installed without a signature needs a Super Admin's yes to its developer (acceptDeveloper). An active app loads the new code and runs its data updates at once; when either fails, the previous version comes back (rolledBack) and the reason is reported.
  */
 export const postApiV1AdminAppsByIdUpdate = <ThrowOnError extends boolean = false>(options: Options<PostApiV1AdminAppsByIdUpdateData, ThrowOnError>): RequestResult<PostApiV1AdminAppsByIdUpdateResponses, PostApiV1AdminAppsByIdUpdateErrors, ThrowOnError> => (options.client ?? client).post<PostApiV1AdminAppsByIdUpdateResponses, PostApiV1AdminAppsByIdUpdateErrors, ThrowOnError>({
     url: '/api/v1/admin/apps/{id}/update',
@@ -9507,7 +9507,7 @@ export const postApiV1AdminAppsByIdUpdate = <ThrowOnError extends boolean = fals
 /**
  * Install or update an app from a package file
  *
- * A ZIP of what `pnpm plugin pack` writes (manifest.json, plugin.js, assets/, signature.json when signed). It goes through the registry's checks. An unsigned package (allowUnsigned) or one signed by a developer the store does not trust yet (trustDeveloper) needs a Super Admin's explicit choice.
+ * A ZIP of what `pnpm plugin pack` writes (manifest.json, plugin.js, assets/, signature.json when signed). It goes through the registry's checks. An unsigned package (allowUnsigned) or one signed by a developer the store does not trust yet (trustDeveloper) needs a Super Admin's explicit choice, and so does the first signed version of an app installed without a signature (acceptDeveloper).
  */
 export const postApiV1AdminAppsUpload = <ThrowOnError extends boolean = false>(options: Options<PostApiV1AdminAppsUploadData, ThrowOnError>): RequestResult<PostApiV1AdminAppsUploadResponses, PostApiV1AdminAppsUploadErrors, ThrowOnError> => (options.client ?? client).post<PostApiV1AdminAppsUploadResponses, PostApiV1AdminAppsUploadErrors, ThrowOnError>({
     bodySerializer: null,
