@@ -14,6 +14,7 @@ import {
     codTracking,
     inventoryLocations,
     orderEvents,
+    orderSupportRequests,
 } from "@scalius/database/schema";
 import { listOrderDiscountLines } from "../../promotions";
 import { orderLineBuyerName, beyondTotalMinorSql, loweredMinorSql, loweredUnitsSql, type OrderAppFactRow, refundedUnitsSql, resolveOrderAppFacts, returnedNotChargedMinorSql, returnOwedUnitsSql, selectOrderAppFactRows, STOCK_HELD_REASONS, type StockHeldReason, unitsLeftSql } from "../../order-kernel";
@@ -245,6 +246,16 @@ async function getOrderDetailsOnce(
                     SELECT latest.id FROM ${orderEvents} AS latest WHERE latest.order_id = ${qualifiedColumn(orders.id)}
                     ORDER BY latest.created_at DESC, latest.id DESC LIMIT 1
                 )`,
+                // What the buyer asked to send back, read only while that request is open (an order has one open request at a time).
+                requestedReturnData: sql<string | null>`CASE WHEN EXISTS (
+                    SELECT 1 FROM ${orderSupportRequests}
+                    WHERE ${qualifiedColumn(orderSupportRequests.orderId)} = ${qualifiedColumn(orders.id)}
+                        AND ${qualifiedColumn(orderSupportRequests.type)} = 'return' AND ${qualifiedColumn(orderSupportRequests.activeKey)} IS NOT NULL
+                ) THEN (
+                    SELECT asked.data FROM ${orderEvents} AS asked
+                    WHERE asked.order_id = ${qualifiedColumn(orders.id)} AND asked.kind = 'request_submitted'
+                    ORDER BY asked.created_at DESC, asked.id DESC LIMIT 1
+                ) END`,
                 // Why a refund's cancel left the stock held (its latest `stock_held` line), read only for such an order.
                 stockHeldData: sql<string | null>`CASE WHEN ${qualifiedColumn(orders.status)} = 'cancelled' AND ${qualifiedColumn(orders.inventoryAction)} IN ('reserved', 'deducted') THEN (
                     SELECT held.data FROM ${orderEvents} AS held
@@ -282,6 +293,7 @@ async function getOrderDetailsOnce(
         totalShopMinor,
         inventoryAction,
         stockHeldData,
+        requestedReturnData,
         latestEventId,
     } = orderExtras;
     const customerRecord = recordId && recordName !== null && recordPhone !== null
@@ -434,7 +446,7 @@ async function getOrderDetailsOnce(
         shipmentRecovery,
         refundAttempts: refundAttemptViews,
         activeRefundOperation,
-        supportRequests,
+        supportRequests: supportRequests.map((request) => request.active && request.type === "return" ? { ...request, items: requestedReturnItems(requestedReturnData) } : request),
         paymentRecovery,
         actions,
         editReadiness: buildOrderEditReadiness(order),
@@ -451,6 +463,12 @@ async function getOrderDetailsOnce(
         stockHeld: presentStockHeld(order.status, inventoryAction, stockHeldData),
         latestEventId,
     };
+}
+
+/** The lines a return request named; none when it was made without them. */
+function requestedReturnItems(data: string | null): Array<{ orderItemId: string; quantity: number }> {
+    const items = data ? (JSON.parse(data) as { items?: Array<{ orderItemId: string; quantity: number }> }).items : null;
+    return items ?? [];
 }
 
 /**

@@ -27,7 +27,7 @@ import {
     urlRedirects,
     type MarketStatus,
 } from "@scalius/database/schema";
-import { buildBatchGuard, isBatchGuardError, safeBatch, isDatabaseError, type Database } from "@scalius/database/client";
+import { buildBatchGuard, holdCacheClock, isBatchGuardError, safeBatch, isDatabaseError, type Database } from "@scalius/database/client";
 import { isPriceIncrementMinor, priceIncrementChoices, resolvePriceIncrementMinor } from "@scalius/shared/currency-policy";
 import { getCountries } from "@scalius/shared/customer-utils";
 import { toHandle } from "@scalius/shared/handle";
@@ -564,9 +564,10 @@ export async function updateMarket(
         }
     }
 
+    const listWrites = currency.changed ? await onCurrencyChange?.(await marketCurrencyChange(db, current, { ...pricing, currencyCode: currency.code })) ?? [] : [];
     if (currency.changed) {
         writes.push(
-            ...await onCurrencyChange?.(await marketCurrencyChange(db, current, { ...pricing, currencyCode: currency.code })) ?? [],
+            ...listWrites,
             // An editor open on one of its lists holds amounts of the old currency: its save is refused.
             db.update(priceLists).set({ revision: sql`${priceLists.revision} + 1`, updatedAt: sql`unixepoch()` }).where(eq(priceLists.marketId, id)),
         );
@@ -625,8 +626,11 @@ export async function updateMarket(
         revision: sql`${markets.revision} + 1`,
         updatedAt: sql`unixepoch()`,
     }).where(eq(markets.id, id)));
+    const save = () => safeBatch(db, writes as never);
     try {
-        await safeBatch(db, writes as never);
+        // New list prices, a guard and at least one insert: every page of the market changes with them, so they mark the
+        // whole store's pages once instead of each product's, which would cost more rows than the prices.
+        await (listWrites.length > 1 ? holdCacheClock(save, { coarse: true }) : save());
     } catch (error) {
         throw marketWriteError(error);
     }

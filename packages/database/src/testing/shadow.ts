@@ -22,6 +22,7 @@ import { DatabaseSync, type StatementSync } from "node:sqlite";
 
 import { readSqliteTimeFrom } from "./sqlite-time";
 import { postgresDatabaseError, sqliteDatabaseError, type DatabaseError } from "../errors";
+import { SQLITE_LIST_LEAD } from "./statement-census";
 
 /** A database this far apart from its shadow has nothing more to say. */
 const MISMATCHES_PER_DATABASE = 25;
@@ -130,6 +131,7 @@ function step(sql: string, provider: ShadowProvider): Step {
   if (provider === "postgres" && /\bcache_(?:dep|clock)\b/i.test(text)) return { replay: false, skip: "cache-dep layout" };
   // A SQLite access path (rowid lookups, FTS5 candidates) the application takes only off PostgreSQL.
   if (provider === "postgres" && /\browid\b/i.test(text)) return { replay: false, skip: "rowid access path" };
+  if (provider === "postgres" && SQLITE_LIST_LEAD.test(text)) return { replay: false, skip: "list lead" };
   if (/^(?:create|drop|alter)\b/i.test(text)) {
     return provider === "turso" ? { replay: true } : { replay: false, stop: "DDL (a SQLite schema change has no PostgreSQL replay)" };
   }

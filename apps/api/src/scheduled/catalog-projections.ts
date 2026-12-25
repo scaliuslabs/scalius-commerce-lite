@@ -1,5 +1,5 @@
-// Nightly catalogue maintenance, run from the cron once a day (the 02:00
-// store-time minute: 20:00 UTC for Dhaka):
+// Nightly catalogue maintenance, run from the cron once a store day, from
+// 02:00 store time on (20:00 UTC for Dhaka):
 //
 // 1. `product_sales_stats` from the last 30 days of real order lines (the
 //    home page's "popular" list and the recommendation ranking's signal);
@@ -11,7 +11,7 @@
 //    public product is visited by the recommendation rotation.
 import type { Database } from "@scalius/database/client";
 import { getDb } from "@scalius/database/client";
-import { claimSystemKv, deleteSystemKv, getSystemKv, putSystemKv } from "@scalius/core/utils/system-kv";
+import { claimSystemKv, deleteSystemKv, getSystemKv, putSystemKv, replaceSystemKv } from "@scalius/core/utils/system-kv";
 import {
   recentlySoldPublicProducts,
   refreshProductRecommendations,
@@ -22,10 +22,16 @@ import { sha256Hex } from "@scalius/shared/hash";
 import { commerceCalendarDateKey, commerceWallTimeToEpoch } from "@scalius/shared/commerce-time";
 import { requestCatalogProjectionRebuild } from "../background/catalog";
 
-/** The store-time hour whose first minute runs the nightly pass. */
+/** The store-time hour from which a day's nightly pass is due. */
 const NIGHTLY_CATALOG_STORE_HOUR = 2;
-/** The cron fires every minute: exactly one tick falls in this window. */
-const NIGHTLY_WINDOW_MINUTES = 1;
+const HOUR_MS = 60 * 60 * 1_000;
+/**
+ * `system_kv` row: the store day whose nightly pass is done (`2026-12-25`), or
+ * begun and not done, with how often (`2026-12-25:2`).
+ */
+export const NIGHTLY_PASS_KEY = "scheduled:nightly-pass";
+/** Runs a day that begin the pass. One that fails every time is given up until tomorrow, so it never works all day unseen. */
+export const NIGHTLY_PASS_TRIES = 3;
 
 /** `system_kv` row: the Worker version whose post-deploy projection check ran. */
 export const PROJECTIONS_REBUILT_FOR_VERSION_KEY = "catalog:projections:rebuilt-for-version";
@@ -162,14 +168,37 @@ async function checkCatalogProjectionsNightly(db: Database): Promise<{ checked: 
 }
 
 /**
- * Whether a tick is the night's first: 02:00 in the store's zone, or just
- * after the gap on a night the clocks skip 02:00 (daylight saving).
+ * The store day whose pass is due at `at`: today's from 02:00 in the store's
+ * zone on (or just after the gap, on a night the clocks skip it), else yesterday's.
  */
-export function isNightlyCatalogTick(scheduledTime: number | undefined, timeZone: string): boolean {
-  if (typeof scheduledTime !== "number" || !Number.isFinite(scheduledTime)) return false;
-  const start = commerceWallTimeToEpoch(timeZone, commerceCalendarDateKey(timeZone, scheduledTime), NIGHTLY_CATALOG_STORE_HOUR, 0);
-  return start !== null && scheduledTime >= start * 1000 && scheduledTime < (start + NIGHTLY_WINDOW_MINUTES * 60) * 1000;
+export function nightlyPassDay(at: number, timeZone: string): string {
+  const today = commerceCalendarDateKey(timeZone, at);
+  const start = commerceWallTimeToEpoch(timeZone, today, NIGHTLY_CATALOG_STORE_HOUR, 0);
+  return start === null || at >= start * 1000 ? today : new Date(Date.parse(today) - 24 * HOUR_MS).toISOString().slice(0, 10);
 }
+
+/**
+ * The day whose nightly pass this tick runs, or null. Asked on the hour's
+ * first tick, by one read: a missed tick, a restored store and a pass that
+ * died are caught up within the hour. The try is counted before it starts, by
+ * whichever tick moves the row first, so two at once run it once and a run
+ * the host ends still counts.
+ */
+export async function claimNightlyPass(db: Database, scheduledAt: number | undefined, timeZone: string): Promise<string | null> {
+  if (scheduledAt === undefined || !Number.isFinite(scheduledAt) || scheduledAt % HOUR_MS >= 60_000) return null;
+  const day = nightlyPassDay(scheduledAt, timeZone);
+  const kept = await getSystemKv(db, NIGHTLY_PASS_KEY);
+  const [last = "", tries] = kept?.split(":") ?? [];
+  // A later day is kept when the store's time zone moved back.
+  if (last > day || (last === day && (!tries || Number(tries) >= NIGHTLY_PASS_TRIES))) return null;
+  const begun = last === day ? Number(tries) : 0;
+  if (!(await replaceSystemKv(db, NIGHTLY_PASS_KEY, kept, `${day}:${begun + 1}`))) return null;
+  if (begun > 0) console.warn(`[scheduled] The nightly pass of ${day} did not finish; try ${begun + 1} of ${NIGHTLY_PASS_TRIES}`);
+  return day;
+}
+
+/** The whole pass is done. */
+export const finishNightlyPass = (db: Database, day: string): Promise<void> => putSystemKv(db, NIGHTLY_PASS_KEY, day);
 
 export async function runNightlyCatalogMaintenance(
   db: Database,

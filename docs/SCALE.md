@@ -98,7 +98,7 @@ small capacity. The table is generated from `apps/api/src/testing/capacity-budge
 | `admin-transfer-ship` | 14 | 66 | 104 | 173 | 2 | - |
 | `admin-transfer-receive` | 12 | 64 | 104 | 172 | 2 | - |
 | `admin-transfer-cancel` | 13 | 65 | 104 | 173 | 2 | - |
-| `admin-setup-guide` | 15 | 19 | 0 | 2,124 | 8 | - |
+| `admin-setup-guide` | 15 | 19 | 0 | 2,125 | 9 | - |
 | `admin-order-list-deep` | 3 | 7 | 0 | 53 | 0 | - |
 | `admin-order-list-gift-cards` | 3 | 7 | 0 | 53 | 0 | - |
 | `admin-sku-picker` | 4 | 4 | 0 | 23 | 0 | - |
@@ -111,8 +111,9 @@ small capacity. The table is generated from `apps/api/src/testing/capacity-budge
 | `order-refund` | 24 | 44 | 21 | 23 | 2 | - |
 | `order-refund-gift-card` | 23 | 59 | 22 | 41 | 2 | - |
 | `sku-stock-change` | 9 | 17 | 6 | 14 | 2 | - |
-| `cron-idle` | 10 | 18 | 92 | 7,020 | 7 | 0 / 1.64 |
-| `cron-nightly` | 20 | 45 | 194 | 20,312 | 38 | - |
+| `market-currency-change` | 21 | 28 | 6,672 | 3,357 | 3 | - |
+| `cron-idle` | 10 | 19 | 92 | 7,020 | 7 | 0 / 1.65 |
+| `cron-nightly` | 25 | 49 | 197 | 20,313 | 38 | - |
 | `drain-busy` | 8 | 18 | 13 | 620 | 13 | - |
 | `drain-idle-pages` | 10 | 12 | 2 | 3 | 0 | - |
 | `order-3-line-commit` | 13 | 59 | 54 | 54 | 20 | - |

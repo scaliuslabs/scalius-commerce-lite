@@ -60,6 +60,14 @@ export async function claimSystemKv(db: Database, key: string, value: string): P
   return rows.length > 0;
 }
 
+/** Moves the row from the value it was read with (null: no row) to `value`. True for the one caller that moved it. */
+export async function replaceSystemKv(db: Database, key: string, from: string | null, value: string): Promise<boolean> {
+  const moved = from === null
+    ? await db.insert(systemKv).values({ key, value, expiresAt: null }).onConflictDoNothing().returning({ key: systemKv.key })
+    : await db.update(systemKv).set({ value }).where(and(eq(systemKv.key, key), eq(systemKv.value, from))).returning({ key: systemKv.key });
+  return moved.length > 0;
+}
+
 export async function deleteSystemKv(db: Database, key: string): Promise<void> {
   await db.delete(systemKv).where(eq(systemKv.key, key));
 }

@@ -2430,6 +2430,22 @@
            }
           },
           "additionalProperties": false
+         },
+         "contact": {
+          "type": "object",
+          "properties": {
+           "onErase": {
+            "type": "string",
+            "enum": [
+             "delete",
+             "clear"
+            ]
+           }
+          },
+          "required": [
+           "onErase"
+          ],
+          "additionalProperties": false
          }
         },
         "required": [

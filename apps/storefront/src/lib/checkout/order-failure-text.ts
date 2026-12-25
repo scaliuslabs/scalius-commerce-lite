@@ -106,6 +106,7 @@ export function checkoutOrderFailureText(
   details?: unknown,
   context: { lines?: FailureLines; locale?: string } = {},
 ): string {
+  if (errorCode === "market_prices_unavailable") return buyerApiErrorCopy(context.locale ?? pageLanguage()).marketPricesUnavailable;
   if (status !== undefined && status >= 500) {
     return status >= 502 && status <= 504 ? copy.checkoutUnavailableMessage : copy.orderProcessingFailedText;
   }

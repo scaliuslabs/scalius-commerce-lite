@@ -98,6 +98,8 @@ export interface MessageCopy {
   goodsNotSent: { title: (messages: number) => string; body: (orders: string, more: number) => string };
   /** Staff push when an ad platform refuses the store's saved settings, so its purchases wait. `days` is how old a purchase it still takes. */
   adPurchasesHeld: { title: (platform: string) => string; body: (platform: string, days: number) => string };
+  /** Staff push when a market's exchange rate app has given no new rate for half a day; `stopped`: orders there are refused already. */
+  oldRate: { title: (market: string, stopped: boolean) => string; body: (app: string, stopped: boolean) => string };
   /** Staff push when a gateway's payment events cannot be verified: its settings are missing or unreadable. */
   paymentCallbacksRefused: { title: (gateway: string) => string; body: (gateway: string) => string };
   /** Staff push when the platform revoked an AI connection because one of its refresh tokens was used twice. `name` is the connection's name. */
@@ -244,6 +246,10 @@ const EN: MessageCopy = {
     title: (channel) => `${channel} messages are not going out`,
     body: (channel) => `The ${channel} provider refused your store's settings. Customer messages are waiting and go out once it works again. Check it in Settings → Notifications.`,
     keyUnreadable: (channel) => `The saved ${channel} key can no longer be opened. Customer messages are waiting and go out once you save the key again. Start in Settings → Notifications.`,
+  },
+  oldRate: {
+    title: (market, stopped) => stopped ? `Buyers in ${market} can't order` : `Buyers in ${market} can't order for much longer`,
+    body: (app, stopped) => `${app} has given no new exchange rate for ${stopped ? "more than a day" : "half a day"}. Check the app, or type a rate yourself in Settings → Markets.`,
   },
   adPurchasesHeld: {
     title: (platform) => `${platform} is not getting your sales`,
@@ -397,6 +403,10 @@ const BN: MessageCopy = {
     title: (channel) => `${channel} মেসেজ যাচ্ছে না`,
     body: (channel) => `${channel} সেবাদাতা আপনার স্টোরের সেটিংস গ্রহণ করেনি। কাস্টমারদের মেসেজ অপেক্ষায় আছে, আবার ঠিক হলে চলে যাবে। সেটিংস → নোটিফিকেশন থেকে দেখে নিন।`,
     keyUnreadable: (channel) => `সেভ করা ${channel} কী আর খোলা যাচ্ছে না। কাস্টমারদের মেসেজ অপেক্ষায় আছে, কী আবার সেভ করলে চলে যাবে। সেটিংস → নোটিফিকেশন থেকে শুরু করুন।`,
+  },
+  oldRate: {
+    title: (market, stopped) => stopped ? `${market}-এর কাস্টমাররা অর্ডার করতে পারছেন না` : `${market}-এর কাস্টমাররা আর বেশিক্ষণ অর্ডার করতে পারবেন না`,
+    body: (app, stopped) => `${app} ${stopped ? "এক দিনের বেশি" : "আধা দিন"} ধরে নতুন এক্সচেঞ্জ রেট দেয়নি। অ্যাপটি দেখুন, অথবা সেটিংস → মার্কেট থেকে নিজে একটি রেট লিখুন।`,
   },
   adPurchasesHeld: {
     title: (platform) => `${platform} আপনার বিক্রির খবর পাচ্ছে না`,

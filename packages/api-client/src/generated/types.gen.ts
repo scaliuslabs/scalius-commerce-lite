@@ -7087,6 +7087,9 @@ export type ObjectField = {
         regex?: string | null;
         choices?: Array<string> | null;
     };
+    contact?: {
+        onErase: 'delete' | 'clear';
+    };
 };
 
 export type ObjectRecord = {
@@ -63475,6 +63478,23 @@ export type GetApiV1AdminDashboardSetupGuideResponses = {
                 failure?: 'threw' | 'timed_out' | 'invalid_answer' | 'call_refused' | 'could_not_run';
             }>;
             /**
+             * Active markets whose app has given no new exchange rate for half a day or more; empty otherwise.
+             */
+            oldRates: Array<{
+                marketId: string;
+                market: string;
+                appId: string;
+                app: string;
+                /**
+                 * When its app last gave a rate (ISO 8601); null when it never did.
+                 */
+                asOf: string | null;
+                /**
+                 * Buyers there cannot order any more: the rate is older than a day.
+                 */
+                stopped: boolean;
+            }>;
+            /**
              * The D1 database's size against the store's cap; null on Turso and PostgreSQL, or when D1 reports no size.
              */
             databaseStorage: {
@@ -76938,6 +76958,10 @@ export type PutApiV1AdminOrdersByIdSupportRequestsByRequestIdStatusResponses = {
                 actionLabel: string;
                 reason: string;
                 returnId: string | null;
+                items?: Array<{
+                    orderItemId: string;
+                    quantity: number;
+                }>;
                 submittedAt: NullableTimestamp;
                 resolvedAt: NullableTimestamp;
                 createdAt: NullableTimestamp;
@@ -76955,6 +76979,10 @@ export type PutApiV1AdminOrdersByIdSupportRequestsByRequestIdStatusResponses = {
                 actionLabel: string;
                 reason: string;
                 returnId: string | null;
+                items?: Array<{
+                    orderItemId: string;
+                    quantity: number;
+                }>;
                 submittedAt: NullableTimestamp;
                 resolvedAt: NullableTimestamp;
                 createdAt: NullableTimestamp;
@@ -80194,7 +80222,7 @@ export type GetApiV1AdminOrdersByIdResponses = {
             currencyCode: string;
             currencyDecimalPlaces: number;
             /**
-             * Placed to be paid at the door or by a plan: a courier may collect its balance.
+             * To be paid at the door or by a plan: a courier may collect its balance.
              */
             cashAtDoor?: boolean;
             paymentTerms: {
@@ -80211,7 +80239,7 @@ export type GetApiV1AdminOrdersByIdResponses = {
             moneyChain?: {
                 shopCurrencyCode: string;
                 /**
-                 * Shop currency units per order currency unit, locked at checkout.
+                 * Shop currency per order currency.
                  */
                 rate: string;
                 source: string;
@@ -80451,7 +80479,7 @@ export type GetApiV1AdminOrdersByIdResponses = {
             pickupReadyAt: NullableTimestamp;
             actions: OrderAdminActions;
             /**
-             * The returned items' share of the delivery charge, suggested with refundDue.
+             * Returned items' share of the delivery charge.
              */
             returnDeliveryShare?: number;
             /**
@@ -80459,7 +80487,7 @@ export type GetApiV1AdminOrdersByIdResponses = {
              */
             overpaid?: number;
             /**
-             * Worth of items that came back unpaid for: `balanceDue` is that much less.
+             * Worth of items back unpaid for: `balanceDue` is that much less.
              */
             returnedNotCharged?: number;
             editReadiness: {
@@ -80490,6 +80518,10 @@ export type GetApiV1AdminOrdersByIdResponses = {
                 actionLabel: string;
                 reason: string;
                 returnId: string | null;
+                items?: Array<{
+                    orderItemId: string;
+                    quantity: number;
+                }>;
                 submittedAt: NullableTimestamp;
                 resolvedAt: NullableTimestamp;
                 createdAt: NullableTimestamp;

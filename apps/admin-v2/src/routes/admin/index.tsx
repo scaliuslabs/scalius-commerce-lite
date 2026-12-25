@@ -149,7 +149,9 @@ function HomePage() {
   // refusing every recent checkout): the store sells nothing until it is fixed.
   const refusingApps = setupGuide.data?.refusingApps ?? [];
   // Each app by its name in the dashboard's language (the apps list is read only when one refuses).
-  const appText = useAppTexts(refusingApps.length > 0);
+  // Markets whose exchange rate app has gone quiet: buyers there cannot order once its last rate is a day old.
+  const oldRates = setupGuide.data?.oldRates ?? [];
+  const appText = useAppTexts(refusingApps.length + oldRates.length > 0);
   // A D1 database refuses writes, orders included, at its size cap: warned from 70%, or half a year before it is full.
   const storage = setupGuide.data?.databaseStorage;
   const storageFilling = storage && storage.state !== "ok" ? storage : null;
@@ -157,7 +159,7 @@ function HomePage() {
   const checks = [homeOrders, lowStock, feed, placements, sms, setupGuide].filter((query) => query.isEnabled);
   const unchecked = checks.filter((query) => query.isError);
   const checking = checks.some((query) => query.data === undefined && !query.isError);
-  const caughtUp = !checking && unchecked.length === 0 && orderWork.length === 0 && disputeCount === 0 && lowProducts === 0 && feedGaps === 0 && newFeedLinks === 0 && !needsHeaderMenu && !smsBlocked && waitingScripts === 0 && onlinePaymentBlocked === 0 && refusingApps.length === 0 && !storageFilling;
+  const caughtUp = !checking && unchecked.length === 0 && orderWork.length === 0 && disputeCount === 0 && lowProducts === 0 && feedGaps === 0 && newFeedLinks === 0 && !needsHeaderMenu && !smsBlocked && waitingScripts === 0 && onlinePaymentBlocked === 0 && refusingApps.length === 0 && oldRates.length === 0 && !storageFilling;
 
   return (
     <div className="space-y-4 pb-8">
@@ -289,6 +291,14 @@ function HomePage() {
                     : t("appRefusingCheckoutNoReason", { app: appText(app.appId)?.name ?? app.name })}
               </TodoLink>
             ))}
+            {oldRates.map((rate) => {
+              const words = { market: rate.market, app: appText(rate.appId)?.name ?? rate.app, ...(rate.asOf ? { time: formatDateTime(new Date(rate.asOf), { dateStyle: "medium", timeStyle: "short" }) } : {}) };
+              return (
+                <TodoLink key={rate.marketId} to={`/admin/settings/markets/${encodeURIComponent(rate.marketId)}`} icon={<TriangleAlert className="h-4 w-4" />}>
+                  {t(rate.stopped ? "oldRateStopped" : "oldRateSoon", { ...words, time: words.time ?? "—" })}
+                </TodoLink>
+              );
+            })}
             {smsBlocked ? (
               <TodoLink to="/admin/settings/notifications" icon={<TriangleAlert className="h-4 w-4" />}>
                 {t("smsCannotSend", { reason: sms.data?.activeProviderError ?? "" })}

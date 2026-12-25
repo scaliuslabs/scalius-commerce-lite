@@ -23,6 +23,9 @@ import { catalogDocument, getThemeWorkspace, publishThemeDraft, saveThemeDraft, 
 import { STOREFRONT_DEFAULT_LISTING_SORTS } from "@scalius/shared/listing-sorts";
 import { setProductChannels, setProductPublications, updateSalesChannel } from "@scalius/core/modules/sales-channels";
 import { updatePage } from "@scalius/core/modules/pages";
+import { getMarket, updateMarket } from "@scalius/core/modules/markets";
+import { marketPriceListWrites } from "@scalius/core/modules/price-lists";
+import { LIST_PRICE_CHOICES } from "@scalius/shared/market-pricing";
 import { backfillSearchText, reindexFts5Slice } from "@scalius/core/search";
 import { storeLimits } from "@scalius/shared/capacity";
 import { DVC_SEARCH_WORDS } from "./seed-store";
@@ -300,6 +303,21 @@ export const CURATED_ACTIONS: readonly CuratedAction[] = [
       }
       await restoreProduct(db, product.id, claim.expectedAggregateRevision);
       return `restoreProduct ${product.id}`;
+    },
+  },
+  {
+    // Settings -> Markets: a new currency prices the market's lists in the same save, marking the store and not each price.
+    name: "market-currency",
+    weight: 2,
+    async run({ sqlite, db, rng }) {
+      const [id] = ids(sqlite, "SELECT id FROM markets WHERE id = 'mkt_dvc_india'");
+      if (!id) return null;
+      const { revision, currencyCode } = await getMarket(db, id);
+      const to = rng.pick(["INR", "USD", "BDT"].filter((code) => code !== currencyCode));
+      const choice = rng.pick(LIST_PRICE_CHOICES);
+      await updateMarket(db, id, { expectedRevision: revision, currencyCode: to, ...(to === "BDT" ? {} : { fxRate: to === "INR" ? "0.7" : "0.0082" }) }, { chargeable: "any" },
+        (change) => marketPriceListWrites(db, change, choice));
+      return `updateMarket ${id} ${currencyCode} -> ${to} (${choice})`;
     },
   },
   {

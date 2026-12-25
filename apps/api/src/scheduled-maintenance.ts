@@ -35,7 +35,8 @@ import { DRAIN_TICK_MS, dueSweepIndexes, firstSweepRunOfHour, sweepPeriodMinutes
 import { type JobCost, type JobShare, shareOfRun } from "./scheduled/job-calls";
 import { saveWaitingJobs, takeWaitingJobs, WAITING_JOBS, type WaitingJob } from "./scheduled/waiting-jobs";
 import {
-  isNightlyCatalogTick,
+  claimNightlyPass,
+  finishNightlyPass,
   requestPostDeployProjectionRebuild,
   runNightlyCatalogMaintenance,
 } from "./scheduled/catalog-projections";
@@ -976,11 +977,19 @@ async function runScheduledMaintenanceInner(
   const timeZone = storeTimeZoneOf(env);
   const sweepsAt = (minute: number | undefined) => dueSweepIndexes(minute, MAINTENANCE_SWEEPS.length).map((index) => MAINTENANCE_SWEEPS[index]!);
 
-  // Once a day (the 02:00 store-time minute) the nightly pass has the
-  // invocation to itself; everything else continues next minute.
-  if (isNightlyCatalogTick(runContext.scheduledAt, timeZone)) {
+  // Once a store day the nightly pass has the invocation to itself; everything
+  // else continues next minute, this minute's sweeps first.
+  const night = await counted(() => timed("nightly_pass_claim", () => claimNightlyPass(db, runContext.scheduledAt, timeZone)))
+    .catch((error: unknown) => void failures.push(error)) ?? null;
+  if (night) {
     runContext.worked = true;
-    await counted(() => runNightlyPass({ db, runContext, timed })).catch((error: unknown) => failures.push(error));
+    await counted(async () => {
+      const waiting = await takeWaitingJobs(db);
+      const missed = sweepsAt(runContext.scheduledAt).filter(({ name }) => !waiting.some(({ job }) => job === name));
+      if (waiting.length + missed.length > 0) await saveWaitingJobs(db, [...waiting, ...missed.map(({ name }) => ({ job: name, at }))]);
+      await runNightlyPass({ db, runContext, timed });
+      await finishNightlyPass(db, night);
+    }).catch((error: unknown) => failures.push(error));
     await publishAndEnd();
     return;
   }
@@ -999,8 +1008,6 @@ async function runScheduledMaintenanceInner(
     const known = [...BACKGROUND_DRAINS, ...MAINTENANCE_SWEEPS].find(({ name }) => name === job);
     if (known) take(known, missed);
   }
-  const lastMinute = at === null ? undefined : at - DRAIN_TICK_MS;
-  if (isNightlyCatalogTick(lastMinute, timeZone)) for (const job of sweepsAt(lastMinute)) take(job, lastMinute!);
   for (const job of [...drains.filter((drain) => !drain.last), ...sweepsAt(runContext.scheduledAt), ...drains.filter((drain) => drain.last)]) take(job, at);
 
   const left: WaitingJob[] = [];

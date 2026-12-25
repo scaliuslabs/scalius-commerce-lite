@@ -96,7 +96,7 @@ categories, with one photo each, from DummyJSON (`dummyjson.com`, a free placeho
 ## Store time zone
 
 An IANA zone, the merchant calendar: report buckets, date filters, exports, invoices, cron schedules, the
-nightly pass (02:00 store time) and every displayed date. It lives in the `platform` document beside the
+nightly pass (from 02:00 store time on) and every displayed date. It lives in the `platform` document beside the
 units, so Worker entry already has it (no extra read). A missing value reads as `Asia/Dhaka`, metric,
 grams, so older stores behave as before.
 

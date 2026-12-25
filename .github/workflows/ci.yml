@@ -18,8 +18,9 @@ on:
   schedule:
     - cron: "17 3 * * 1"
 
+# A push ends the check of the push before it, never the whole run a schedule or a person started.
 concurrency:
-  group: ci-${{ github.ref }}
+  group: ci-${{ github.ref }}-${{ contains(fromJSON('["schedule", "workflow_dispatch"]'), github.event_name) && 'whole' || 'change' }}
   cancel-in-progress: true
 
 permissions:

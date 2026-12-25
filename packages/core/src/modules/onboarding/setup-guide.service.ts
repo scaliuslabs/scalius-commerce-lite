@@ -21,6 +21,7 @@ import {
 import type { Database } from "@scalius/database/client";
 import { PLACE_ADDRESS_COUNTRY } from "@scalius/shared/places";
 import { qualifiedColumn } from "../../utils/qualified-column";
+import { oldAppRatesSql, readOldAppRates, type OldAppRate } from "../markets";
 import { sampleProductCountSql, sampleProductSql } from "./sample-catalog.service";
 
 export interface SetupGuideFacts {
@@ -59,6 +60,8 @@ export interface SetupGuideFacts {
     onlinePaidProducts: number;
     /** The merchant's own running code that waits for marketing consent, because nobody said what it is for (`scriptNeedsConsentType`). */
     waitingScripts: number;
+    /** Markets whose app has given no new exchange rate for half a day or more. */
+    oldAppRates: OldAppRate[];
 }
 
 /** Home says "1,000+": the count stops there so the statement stays bounded. */
@@ -144,6 +147,7 @@ export async function getSetupGuideFacts(db: Database): Promise<SetupGuideFacts>
             ))`,
             waitingScripts: sql<number>`(SELECT COUNT(*) FROM ${analytics} WHERE ${analytics.type} = 'custom'
                 AND ${analytics.consentType} IS NULL AND ${analytics.isActive} = 1 AND ${analytics.deletedAt} IS NULL)`,
+            oldAppRates: oldAppRatesSql(),
         })
         .from(sql`(SELECT 1 AS one) AS setup_guide_state`)
         .get();
@@ -159,5 +163,6 @@ export async function getSetupGuideFacts(db: Database): Promise<SetupGuideFacts>
         hasOrders: Boolean(Number(row?.hasOrders ?? 0)),
         onlinePaidProducts: Number(row?.onlinePaidProducts ?? 0),
         waitingScripts: Number(row?.waitingScripts ?? 0),
+        oldAppRates: readOldAppRates(row?.oldAppRates),
     };
 }

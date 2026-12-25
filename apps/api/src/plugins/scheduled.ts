@@ -74,6 +74,7 @@ export async function runScheduledPluginMaintenance(
   const fx = bundled.fxApps && options.fxDue
     ? await (await import("./providers/fx")).refreshAppFxRates(db, env, ctx)
     : null;
+  if (fx && fx.failed > 0) await (await import("./providers/fx")).tellStaffOfOldRates(db, env);
   return { bundled, cron, prunedCronRuns: (await prunePluginCronRunsStatement(db)).length, fx };
 }
 

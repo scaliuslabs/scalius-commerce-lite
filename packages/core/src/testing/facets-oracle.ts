@@ -108,7 +108,7 @@ function skuMatchesOptionFilters(skuOwner: SQL, filters: readonly CatalogFacetFi
 }
 
 /** The SKU can be bought: untracked, or units left (the catalogues of these tests keep stock where the store sells from). */
-const buyable = (skuOwner: SQL) => sql`${skuOwner} IN (SELECT id FROM product_variants WHERE ${skuInStockSql("product_variants")})`;
+const buyable = (skuOwner: SQL) => sql`(SELECT CASE WHEN ${skuInStockSql("buyable_sku")} THEN 1 ELSE 0 END FROM product_variants AS buyable_sku WHERE buyable_sku.id = ${skuOwner}) = 1`;
 
 function productMatchesOptionFilters(product: SQL, filters: readonly CatalogFacetFilter[], inStock: boolean): SQL | undefined {
     const [first] = filters;

@@ -33,6 +33,8 @@ export const CHECKOUT_READINESS_CODES = {
     appFunctionFailing: "app_function_failing",
     /** An app's cart rule refused every recent checkout by its answer. */
     appRefusingCheckout: "app_refusing_checkout",
+    /** A market's exchange rate app has given no new rate for half a day or more. */
+    marketRateOld: "market_rate_old",
 } as const;
 
 export const CHECKOUT_READINESS_SHIPPING_ISSUE: ReadinessIssue = readinessIssue(
@@ -80,4 +82,14 @@ export function checkoutReadinessAppIssue(app: {
             `The app ${app.name} has refused every checkout since ${app.since}.${app.reason ? ` Its latest answer to buyers: ${app.reason}` : ""}`,
             `Change ${app.name}'s settings, or pause the app.`,
         );
+}
+
+/** A market whose exchange rate grows too old to sell at (`listOldAppRates`), as checkout readiness reports it. */
+export function checkoutReadinessOldRateIssue({ market, app, asOf, stopped }: { market: string; app: string; asOf: string | null; stopped: boolean }): ReadinessIssue {
+    const since = asOf ? `since ${asOf}` : "yet";
+    return readinessIssue(
+        CHECKOUT_READINESS_CODES.marketRateOld,
+        `${stopped ? `Buyers in ${market} can't order` : `Buyers in ${market} soon can't order`}: ${app} has given no new exchange rate ${since}, and a rate older than a day is not used.`,
+        `Check ${app}, or type a rate yourself for this market (set its exchange rate source to manual).`,
+    );
 }

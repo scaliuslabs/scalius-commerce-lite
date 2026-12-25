@@ -136,8 +136,8 @@ export async function syncBundledPlugins(
     ...read.installations.map((installation) => [installation.pluginId, { readable: true, installation }] as const),
   ]);
   // Read here, once, so a store without an exchange rate app reads nothing more for rates.
-  result.fxApps = [...installations.values()].some((installation) => installation.status === "active"
-    && (installation.grant?.providers ?? []).includes("fx")
+  // One switched off counts: its market's last rate grows old, which staff are told.
+  result.fxApps = [...installations.values()].some((installation) => (installation.grant?.providers ?? []).includes("fx")
     && installation.manifest.providers.some((provider) => provider.kind === "fx"));
   for (const { installation } of stored.values()) {
     if (installation.source !== "bundled" || Object.prototype.hasOwnProperty.call(registry, installation.pluginId)) continue;

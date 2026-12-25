@@ -222,6 +222,9 @@ export function convertStoreCurrencyMinor(
 /** App quotes expire after a day; merchant-entered manual rates have no automatic expiry. */
 export const MAX_APP_FX_RATE_AGE_SECONDS = 24 * 60 * 60;
 
+/** Staff are told of an app's quote this old, with half its time left. */
+export const OLD_APP_FX_RATE_AGE_SECONDS = MAX_APP_FX_RATE_AGE_SECONDS / 2;
+
 /** Freshness gates new checkouts only. Placed orders keep their stored rate. */
 export function isMarketFxRateFresh(
   money: Pick<PresentmentMoney, "fxSource" | "fxAsOf">,

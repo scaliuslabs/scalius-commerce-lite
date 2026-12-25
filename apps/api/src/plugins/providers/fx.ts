@@ -5,7 +5,9 @@
 // rate only.
 
 import { resolveAppProvider, type AppProviders } from "@scalius/core/integrations/provider-port";
-import { refreshMarketFxRates, type MarketFxRefreshResult } from "@scalius/core/modules/markets";
+import { getPluginInstallation } from "@scalius/core/modules/plugins";
+import { sendOldRateNotice } from "@scalius/core/modules/notifications";
+import { listOldAppRates, refreshMarketFxRates, type MarketFxRefreshResult, type OldAppRate } from "@scalius/core/modules/markets";
 import type { Database } from "@scalius/database/client";
 import type { FxRateSource } from "@scalius/shared/market-pricing";
 import { getCredentialEncryptionKey } from "../../utils/encryption-key";
@@ -35,4 +37,22 @@ export async function refreshAppFxRates(db: Database, env: Env, ctx: ExecutionCo
     const source = await appFxRateSource(apps, id);
     return "issue" in source ? null : source;
   });
+}
+
+/** Old rates with their app's name, read only while there is one. */
+export async function nameOldRates(db: Database, rates: readonly OldAppRate[]) {
+  return Promise.all(rates.map(async ({ marketId, market, appId, asOf, stopped }) => ({
+    marketId, market, appId, stopped,
+    app: (await getPluginInstallation(db, appId))?.manifest.name ?? appId,
+    asOf: asOf === null ? null : new Date(asOf * 1_000).toISOString(),
+  })));
+}
+
+/** After a refresh that failed: a push for each market whose last rate is half a day old or more. */
+export async function tellStaffOfOldRates(db: Database, env: Env): Promise<void> {
+  for (const rate of await nameOldRates(db, await listOldAppRates(db))) {
+    await sendOldRateNotice(db, env, rate).catch((error: unknown) => {
+      console.warn("[scheduled] The old rate notice was not sent:", error instanceof Error ? error.name : "error");
+    });
+  }
 }

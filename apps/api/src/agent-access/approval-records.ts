@@ -4,7 +4,7 @@
 // is cleaned, bounded and shown beside its id; a record with no name (gone, or
 // not of that kind) has none, and the change cannot be approved
 // (approvals.ts unnamedRecordReasons).
-import { eq, inArray, or } from "drizzle-orm";
+import { eq, inArray } from "drizzle-orm";
 import type { SQLiteColumn, SQLiteTable } from "drizzle-orm/sqlite-core";
 import type { Database } from "@scalius/database/client";
 import { inJsonArray } from "@scalius/core/utils/in-json-array";
@@ -162,13 +162,16 @@ const READERS: Readonly<Record<ApprovalRecordKind, Reader>> = {
   // An unfinished checkout by what it holds and when it began: the agent reads this
   // name too, so the buyer's name and contact stay out of it. A delete names its row,
   // an order made from it its checkout session.
-  abandoned_checkout: async (db, ids) => (await db.select({
-    id: abandonedCheckouts.id, checkoutId: abandonedCheckouts.checkoutId, data: abandonedCheckouts.checkoutData, createdAt: abandonedCheckouts.createdAt,
-  }).from(abandonedCheckouts).where(or(inJsonArray(abandonedCheckouts.id, ids), inJsonArray(abandonedCheckouts.checkoutId, ids))))
-    .flatMap((row) => {
+  abandoned_checkout: async (db, ids) => {
+    const by = (key: SQLiteColumn) => db.select({
+      id: abandonedCheckouts.id, checkoutId: abandonedCheckouts.checkoutId, data: abandonedCheckouts.checkoutData, createdAt: abandonedCheckouts.createdAt,
+    }).from(abandonedCheckouts).where(inJsonArray(key, ids));
+    // Each key by its own index: PostgreSQL reads the whole table for an OR of two sets.
+    return (await by(abandonedCheckouts.id).unionAll(by(abandonedCheckouts.checkoutId))).flatMap((row) => {
       const name = [...checkoutLines(row.data), `${row.createdAt.toISOString().slice(0, 16).replace("T", " ")} UTC`].join(", ");
       return [{ id: row.id, name }, { id: row.checkoutId, name }];
-    }),
+    });
+  },
   // What a buyer can download, by the file and the order that gave it.
   digital_access: async (db, ids) => (await db.select({ id: digitalEntitlements.id, file: digitalAssets.displayName, orderId: orders.id, orderNumber: orders.orderNumber })
     .from(digitalEntitlements).innerJoin(digitalAssets, eq(digitalAssets.id, digitalEntitlements.assetId)).innerJoin(orders, eq(orders.id, digitalEntitlements.orderId))
