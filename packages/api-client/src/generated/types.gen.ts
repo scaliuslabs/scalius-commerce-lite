@@ -5088,6 +5088,10 @@ export type PaymentLinkOrder = {
     total: number;
     paid: number;
     balanceDue: number;
+    /**
+     * What the items that came back before they were paid for were worth: no part of what the buyer pays.
+     */
+    returnedNotCharged: number;
     items: Array<{
         productName: string | null;
         variantLabel: string | null;
@@ -8036,6 +8040,9 @@ export type TranslatableResource = {
      * The resource's source title.
      */
     title: string;
+    /**
+     * What tells it from another of the same title: a page's type, a menu's handle, a delivery rate's zone.
+     */
     subtitle: string | null;
     /**
      * Source text by field.
@@ -8077,6 +8084,9 @@ export type TranslatableResource = {
      * The localized URL handle in this language, or null.
      */
     slug: string | null;
+    /**
+     * How it stands in this language; a product with its options and values, except in a walk of one type's resources, where each stands for itself.
+     */
     status: 'translated' | 'outdated' | 'partial' | 'untranslated';
 };
 
@@ -18909,6 +18919,10 @@ export type GetApiV1CustomerAuthOrdersByIdResponses = {
                 totalAmount: number;
                 paidAmount: number;
                 balanceDue: number;
+                /**
+                 * What the items that came back before they were paid for were worth: no part of what the buyer pays.
+                 */
+                returnedNotCharged: number;
                 shippingCharge: number;
                 discountAmount: number | null;
                 currencyCode: string | null;
@@ -26910,6 +26924,10 @@ export type PostApiV1OrdersLookupStatusResponses = {
                 total: number;
                 paid: number;
                 balanceDue: number;
+                /**
+                 * What the items that came back before they were paid for were worth: no part of what the buyer pays.
+                 */
+                returnedNotCharged: number;
                 items: Array<{
                     productName: string | null;
                     variantLabel: string | null;
@@ -28212,6 +28230,10 @@ export type GetApiV1OrdersReceiptByIdResponses = {
                 paymentStatus: string;
                 paidAmount: number;
                 balanceDue: number;
+                /**
+                 * What the items that came back before they were paid for were worth: no part of what the buyer pays.
+                 */
+                returnedNotCharged: number;
                 paymentTerms: {
                     kind: 'net';
                     days: number;
@@ -77634,6 +77656,14 @@ export type GetApiV1AdminOrdersByIdInvoiceResponses = {
             orderVersion: number;
             refundedSinceIssue?: number;
             /**
+             * What the items that came back before they were paid for were worth: no part of what the buyer pays
+             */
+            returnedNotCharged?: number;
+            /**
+             * What was paid for items that came back and is not given back yet
+             */
+            returnedToRefund?: number;
+            /**
              * The order was cancelled or came back since; nothing unpaid on it is due
              */
             orderClosedAs?: 'cancelled' | 'returned';
@@ -77914,6 +77944,14 @@ export type PostApiV1AdminOrdersByIdInvoiceResponses = {
             renderVersion: 'invoice-v1' | 'invoice-v2';
             orderVersion: number;
             refundedSinceIssue?: number;
+            /**
+             * What the items that came back before they were paid for were worth: no part of what the buyer pays
+             */
+            returnedNotCharged?: number;
+            /**
+             * What was paid for items that came back and is not given back yet
+             */
+            returnedToRefund?: number;
             /**
              * The order was cancelled or came back since; nothing unpaid on it is due
              */
@@ -79113,6 +79151,10 @@ export type GetApiV1AdminOrdersResponses = {
                 paymentStatus: string | null;
                 paidAmount: number;
                 /**
+                 * What the order still owes. Never the total less what was paid: items that came back and money let off are not owed.
+                 */
+                balanceDue: number;
+                /**
                  * How the buyer pays: `cod` is cash paid where the order is handed over ("Cash on delivery"; "Pay at pickup" when `shippingMethodKind` is `pickup`; "Pay on service" when nothing ships), `net_terms` an invoice paid later, `manual` paid to the store, `gift_card`, `stripe`, or an app's method `<plugin id>:<provider id>`.
                  */
                 paymentMethod: string | null;
@@ -79663,6 +79705,10 @@ export type GetApiV1AdminOrdersPaymentRecoveryResponses = {
                 status: string;
                 paymentStatus: string | null;
                 paidAmount: number;
+                /**
+                 * What the order still owes. Never the total less what was paid: items that came back and money let off are not owed.
+                 */
+                balanceDue: number;
                 /**
                  * How the buyer pays: `cod` is cash paid where the order is handed over ("Cash on delivery"; "Pay at pickup" when `shippingMethodKind` is `pickup`; "Pay on service" when nothing ships), `net_terms` an invoice paid later, `manual` paid to the store, `gift_card`, `stripe`, or an app's method `<plugin id>:<provider id>`.
                  */
@@ -81416,6 +81462,10 @@ export type GetApiV1AdminOrdersByIdResponses = {
              * To give back beside `refundDue`: held beyond the total.
              */
             overpaid?: number;
+            /**
+             * What the items that came back before they were paid for were worth: no part of what the buyer pays, so `balanceDue` is that much less.
+             */
+            returnedNotCharged?: number;
             editReadiness: {
                 items: {
                     allowed: boolean;
