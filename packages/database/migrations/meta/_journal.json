@@ -1700,7 +1700,28 @@
       "idx": 242,
       "version": "6",
       "when": 1798149600003,
-      "tag": "0242_newest_first_lists",
+      "tag": "0242_order_list_shop_total",
+      "breakpoints": true
+    },
+    {
+      "idx": 243,
+      "version": "6",
+      "when": 1798149600004,
+      "tag": "0243_message_outcomes",
+      "breakpoints": true
+    },
+    {
+      "idx": 244,
+      "version": "6",
+      "when": 1798149600005,
+      "tag": "0244_card_currencies_dependency",
+      "breakpoints": true
+    },
+    {
+      "idx": 245,
+      "version": "6",
+      "when": 1798149600003,
+      "tag": "0245_newest_first_lists",
       "breakpoints": true
     }
   ]
