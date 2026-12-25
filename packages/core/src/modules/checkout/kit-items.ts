@@ -4,13 +4,14 @@
 // its units per kit and its picture, in the kit's order). Built from the rows
 // the cart check already reads: its products (and its kits' items' products)
 // carry their translations as a column when a presence asks, its SKUs their
-// option values, and a kit's components their option values
-// (`kitComponentsSql` with `items`). No statement of its own; a check at the
-// store's own language reads what it read before, a kit's options aside.
+// option values in place of their label, and a kit's components their option
+// values (`kitComponentsSql` with `items`). No statement of its own; a check at
+// the store's own language reads what it read before, a kit's options aside.
 import { sql, type SQL } from "drizzle-orm";
 import {
     parseVariantOptionValues,
     resolveSkuImageRepresentation,
+    variantOptionLabelSql,
     variantOptionValuesSql,
     type KitComponentRef,
     type KitItem,
@@ -29,11 +30,19 @@ export function cartProductTranslationsSql(read: CartBuyerRead | undefined, prod
     return read?.translation ? { translations: productTranslationRowsSql(read.translation, productId) } : {};
 }
 
-/** The cart SKUs' option values (to word their label in the presence's language), only when a presence asks. */
-export function cartVariantOptionValuesSql(read: CartBuyerRead | undefined, variantId: SQL, cartVariantIds: readonly string[]): { optionValues?: SQL<string | null> } {
-    if (!read?.translation) return {};
-    // Only the cart's own SKUs pay for it: the CASE never runs the subquery for a sibling SKU.
-    return { optionValues: sql<string | null>`CASE WHEN ${variantId} IN (SELECT CAST(value AS TEXT) FROM json_each(${JSON.stringify([...new Set(cartVariantIds)])})) THEN ${variantOptionValuesSql(variantId)} END` };
+/**
+ * Each SKU's option label ("Red / L"). In a buyer's cart check the cart's own
+ * SKUs answer their option values instead, the same rows (`translateCartRows`
+ * words the label from them), so no SKU's options are read twice.
+ */
+export function cartVariantOptionsSql(read: CartBuyerRead | undefined, variantId: SQL, cartVariantIds: readonly string[]): { optionLabel: SQL<string | null>; optionValues?: SQL<string | null> } {
+    const optionLabel = variantOptionLabelSql(variantId);
+    if (!read) return { optionLabel };
+    const inCart = sql`${variantId} IN (SELECT CAST(value AS TEXT) FROM json_each(${JSON.stringify([...new Set(cartVariantIds)])}))`;
+    return {
+        optionLabel: sql<string | null>`CASE WHEN ${inCart} THEN NULL ELSE ${optionLabel} END`,
+        optionValues: sql<string | null>`CASE WHEN ${inCart} THEN ${variantOptionValuesSql(variantId)} END`,
+    };
 }
 
 type Chains = Map<string, TranslationRow[]>;
@@ -47,18 +56,18 @@ function optionWords(chains: Chains | null) {
 
 /**
  * The cart's rows in the presence's language: each product's name, and each
- * cart SKU's option label (its values in option order, " / " between, as
+ * cart SKU's options and label (its values in option order, " / " between, as
  * `variantOptionLabelSql` writes it). Every line, issue and kit item of the
- * check then reads one language. Rows without translations are returned as read.
+ * check then reads one language. Without a buyer's read, the rows as they are.
  */
 export function translateCartRows<
     P extends { id: string; name: string; translations?: string | null },
     V extends { productId: string; optionLabel: string | null; optionValues?: string | null },
->(read: CartBuyerRead | undefined, productRows: readonly P[], variantRows: readonly V[]): { productRows: P[]; variantRows: V[]; chains: Map<string, Chains> } {
+>(read: CartBuyerRead | undefined, productRows: readonly P[], variantRows: readonly V[]): { productRows: P[]; variantRows: Array<V & { options?: KitItem["options"] }>; chains: Map<string, Chains> } {
     const chains = new Map<string, Chains>();
-    if (!read?.translation) return { productRows: [...productRows], variantRows: [...variantRows], chains };
+    if (!read) return { productRows: [...productRows], variantRows: [...variantRows], chains };
     for (const row of productRows) {
-        if (row.translations) chains.set(row.id, foldedProductChains(read.translation, row.translations));
+        if (read.translation && row.translations) chains.set(row.id, foldedProductChains(read.translation, row.translations));
     }
     return {
         chains,
@@ -67,10 +76,9 @@ export function translateCartRows<
             return own ? { ...row, name: applyTranslation({ name: row.name }, own.get(`product:${row.id}`) ?? [], { name: "name" }).name } : row;
         }),
         variantRows: variantRows.map((row) => {
-            const own = chains.get(row.productId);
-            if (!own || !row.optionValues) return row;
-            const values = parseVariantOptionValues(row.optionValues, optionWords(own)).map((option) => option.value);
-            return values.length > 0 ? { ...row, optionLabel: values.join(" / ") } : row;
+            if (!row.optionValues) return row;
+            const options = parseVariantOptionValues(row.optionValues, optionWords(chains.get(row.productId) ?? null));
+            return { ...row, options, optionLabel: options.map((option) => option.value).join(" / ") || null };
         }),
     };
 }

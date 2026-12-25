@@ -47,7 +47,6 @@ import {
   type ProductMediaProjection,
   resolveSkuImageRepresentation,
   selectActiveProductBundleRows,
-  variantOptionLabelSql,
 } from "../products";
 import { hasFulfiller } from "../fulfilment";
 import { giftCardLineRecipientIssue } from "../gift-cards";
@@ -60,7 +59,7 @@ import { bundleGroupPricing } from "@scalius/shared/product-bundles";
 import { resolvePrice, storeAmountMinor, type AppLinePrice, type ResolvedPriceSource, type StoreAmountConversion } from "@scalius/shared/market-pricing";
 import { addOnChargeMinor, addOnUnavailable, bundleAnchors, reportAddOnCharge, resolveCartWithAppLinePrices, type AddOnReport, type AppLineAddOn, type AppLinePricer } from "./app-line-prices";
 import { expandCartKits, type CartTransformer, type TransformedCart } from "./cart-transform";
-import { cartKitItems, cartProductTranslationsSql, cartVariantOptionValuesSql, translateCartRows, type CartBuyerRead } from "./kit-items";
+import { cartKitItems, cartProductTranslationsSql, cartVariantOptionsSql, translateCartRows, type CartBuyerRead } from "./kit-items";
 import {
     checkoutListPricesSql,
     marketPricingMatrixSql,
@@ -307,6 +306,8 @@ export interface StorefrontCartValidatedItem {
      * buyer's kit line. Never on an order line.
      */
     kitItems?: KitItem[];
+    /** The product's name and the SKU's options as the buyer reads them, when the cart check asked (`buyerRead`): an expanded line keeps its own product's. */
+    words?: { name: string; options: KitItem["options"] };
 }
 
 /** A product whose cart quantity reached one of its bundle tiers. */
@@ -430,8 +431,10 @@ export interface StorefrontCartVariantRow {
     listPrices?: string | null;
     /** A kit's components (`kitComponentsSql`); null for a SKU that is not a kit. */
     kitComponents?: string | null;
-    /** A buyer's cart check in a presence, a cart SKU: its option values (`variantOptionValuesSql`); absent otherwise. */
+    /** A buyer's cart check, a cart SKU: its option values (`variantOptionValuesSql`); absent otherwise. */
     optionValues?: string | null;
+    /** Those values in the presence's language (`translateCartRows`). */
+    options?: KitItem["options"];
 }
 
 function variantLabel(variant: Pick<StorefrontCartVariantRow, "isDefault" | "optionLabel"> | undefined): string | null {
@@ -667,7 +670,7 @@ export function selectStorefrontCartVariantRows(
     productIds: readonly string[],
     variantIds: readonly string[],
     salesChannelId: string = ONLINE_STORE_CHANNEL_ID,
-    /** A buyer's cart check: its kits' components carry their option values, and in a presence its SKUs theirs (`translateCartRows`). */
+    /** A buyer's cart check: its SKUs and its kits' components carry their option values (`translateCartRows`). */
     buyerRead?: CartBuyerRead,
 ) {
     return db
@@ -676,7 +679,7 @@ export function selectStorefrontCartVariantRows(
             weight: productVariants.weight,
             productId: productVariants.productId,
             optionCombinationKey: productVariants.optionCombinationKey,
-            optionLabel: variantOptionLabelSql(productVariants.id),
+            ...cartVariantOptionsSql(buyerRead, sql`${productVariants.id}`, variantIds),
             stock: channelOnHandSql({ id: sql`${productVariants.id}`, stock: sql`${productVariants.stock}` }, salesChannelId).mapWith(Number),
             reservedStock: productVariants.reservedStock,
             preorderStock: productVariants.preorderStock,
@@ -704,7 +707,6 @@ export function selectStorefrontCartVariantRows(
             appFlags: appFlagsSql("variant", sql`${productVariants.id}`),
             // A kit's components (null for any other SKU): checkout sells the line as them.
             kitComponents: kitComponentsSql(sql`${productVariants.id}`, buyerRead !== undefined),
-            ...cartVariantOptionValuesSql(buyerRead, sql`${productVariants.id}`, variantIds),
         })
         .from(productVariants)
         // One id set (the cart's SKUs and its products' live SKUs), read by
@@ -1226,6 +1228,7 @@ export function resolveStorefrontCartValidationFromRows(
                 const kitItems = kit && options.buyerRead ? cartKitItems(kit, { products: productMap, variants: variantMap, mediaByProduct, chains: options.translationChains ?? new Map() }) : null;
                 return kitItems ? { kitItems } : {};
             })(),
+            ...(options.buyerRead ? { words: { name: product.name, options: variant.options ?? [] } } : {}),
         });
         if (bundleAddOns.length > 0) {
             bundleAnchors.push({
@@ -1759,6 +1762,7 @@ export function presentStorefrontCartValidation(
             bundleDiscountMinor: _bundleDiscountMinor,
             kitComponents: _kitComponents,
             kitItems,
+            words,
             priceSource: _priceSource,
             bundle,
             sourceIndex: _sourceIndex,
@@ -1770,6 +1774,7 @@ export function presentStorefrontCartValidation(
             bundle: bundle?.kind === "expand",
             // A kit line's items (the cart check's); null on any other line.
             kitItems: kitItems ?? null,
+            words: words ?? null,
             lineInputs: item.lineInputs ?? [],
             unitPrice: fromMinor(unitPriceMinor, decimalPlaces),
             baseUnitPrice: fromMinor(baseUnitPriceMinor, decimalPlaces),

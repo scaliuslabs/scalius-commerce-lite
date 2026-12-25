@@ -1880,6 +1880,19 @@ export type StorefrontCartCheckLine = {
      */
     kitItems: Array<KitItem> | null;
     /**
+     * The line's own product and its chosen options in the page's language: what a stored cart shows from now on. An expanded bundle's are its bundle SKU's, whatever title its app gave it (`productName`).
+     */
+    words: {
+        name: string;
+        /**
+         * The SKU's chosen option values (platform, format), in option order.
+         */
+        options: Array<{
+            name: string;
+            value: string;
+        }>;
+    } | null;
+    /**
      * A kit or an app's bundle sold as one line: its quantity is bundle units and its `adjustments` are each once per bundle unit.
      */
     bundle: boolean;
