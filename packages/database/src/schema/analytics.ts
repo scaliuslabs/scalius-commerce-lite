@@ -68,6 +68,8 @@ export const analyticsOrderFacts = sqliteTable("analytics_order_facts", {
   /** Money banks withdrew in disputes and kept (counted, not reinstated), in order-currency minor units: lost revenue, counted like a refund. */
   disputeSum: sum("dispute_sum"),
   codCollected: sum("cod_collected"),
+  /** What the order gave back, in order-currency minor units (`orderMoneyBackSql`); sales are net of this one. */
+  givenSum: sum("given_sum"),
 }, (t) => [
   index("analytics_facts_range_idx").on(t.createdAt, t.shopCurrency),
   index("analytics_facts_customer_range_idx").on(t.shopCurrency, t.createdAt, t.identity).where(sql`${t.orderCount} = 1`),

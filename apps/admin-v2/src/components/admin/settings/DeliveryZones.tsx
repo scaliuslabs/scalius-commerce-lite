@@ -27,10 +27,10 @@ import {
   type DeliveryLocation,
 } from "~/lib/api-query-options/delivery";
 import { parseAmountInput } from "~/lib/money-input";
+import { appProvidersQuery } from "~/lib/api-query-options/app-providers";
 import {
   ZONES_URL,
   areaCountsQuery,
-  appProvidersQuery,
   deliveryZonesQuery,
   type DeliveryZones,
 } from "~/lib/api-query-options/settings-screens";
@@ -197,8 +197,8 @@ const fieldId = (path: string, { rates }: { rates: Record<string, RateDraft> }):
   if (path === "name") return "zone-name";
   if (path === "locationIds" || path === "places") return "zone-places";
   if (path === "countries" || path === "regions" || path.startsWith("regions.")) return "zone-regions";
-  const [list, row, field = "name"] = path.split(".");
-  if (list !== "rates" || !row) return undefined;
+  const [list, row, field] = path.split(".");
+  if (list !== "rates" || !row || !field) return undefined;
   return `rate-${rates[row] ? rowsOf(rates).indexOf(rates[row]) : row}-${field}`;
 };
 

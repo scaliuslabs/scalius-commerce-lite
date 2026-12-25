@@ -14,7 +14,7 @@ import {
 
 import { maintainDerivedProjections } from "../../scheduled/derived-projections";
 import { ok } from "../../utils/api-response";
-import { errorResponses, jsonBody, jsonResponse, successEnvelope } from "../../schemas/responses";
+import { jsonBody, jsonResponse, successEnvelope } from "../../schemas/responses";
 import { PERMISSIONS } from "@scalius/core/auth/rbac/permissions";
 
 const app = adminRouter();
@@ -47,7 +47,6 @@ const rebuildRoute = createRoute({
             nextAfterProductId: z.string().nullable(),
             done: z.boolean(),
         }))),
-        ...errorResponses,
     },
 });
 
@@ -90,7 +89,6 @@ const derivedRoute = createRoute({
             nextAfterOrderId: z.string().nullable().optional(),
             done: z.boolean().optional(),
         }))),
-        ...errorResponses,
     },
 });
 

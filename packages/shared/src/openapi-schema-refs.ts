@@ -1,3 +1,5 @@
+import { isRecord } from "./record";
+
 /**
  * OpenAPI component schema references in the agent operation manifest.
  *
@@ -11,10 +13,6 @@
 export type ComponentSchemas = Readonly<Record<string, unknown>>;
 
 export const COMPONENT_SCHEMA_REF_PREFIX = "#/components/schemas/";
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return Boolean(value) && typeof value === "object" && !Array.isArray(value);
-}
 
 function decodeJsonPointerSegment(segment: string): string {
   return segment.replace(/~1/g, "/").replace(/~0/g, "~");

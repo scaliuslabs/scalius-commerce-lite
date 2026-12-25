@@ -41,3 +41,10 @@ export async function requireCustomerSession(c: Context<{ Bindings: Env }>) {
 
   return { session, token };
 }
+
+/** The signed-in buyer's customer id. */
+export async function requireAccountId(c: Context<{ Bindings: Env }>): Promise<string> {
+  const { session } = await requireCustomerSession(c);
+  if (!session.customerId) throw new UnauthorizedError("Session expired. Please log in again.");
+  return session.customerId;
+}

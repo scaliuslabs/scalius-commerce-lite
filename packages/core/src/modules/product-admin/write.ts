@@ -1233,6 +1233,9 @@ export async function updateProduct(
             freeDelivery: products.freeDelivery,
             storeCurrencyCode: storeCurrencyCodeSql(),
             storePriceIncrementMinor: storePriceIncrementSql(),
+            slugTaken: sql<boolean>`EXISTS (SELECT 1 FROM products AS slug_owner
+                WHERE slug_owner.slug = ${data.slug} AND slug_owner.id <> ${id} AND slug_owner.deleted_at IS NULL)`
+                .mapWith((value) => Number(value) === 1),
         })
         .from(products)
         .where(eq(products.id, id))
@@ -1242,19 +1245,7 @@ export async function updateProduct(
         throw new NotFoundError("Product not found");
     }
 
-    const existingSlug = await db
-        .select({ id: products.id })
-        .from(products)
-        .where(
-            and(
-                eq(products.slug, data.slug),
-                sql`${products.id} != ${id}`,
-                sql`${products.deletedAt} IS NULL`,
-            ),
-        )
-        .get();
-
-    if (existingSlug) {
+    if (existingProduct.slugTaken) {
         throw new ConflictError("A product with this slug already exists");
     }
 
