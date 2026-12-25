@@ -84,8 +84,7 @@ const runEnvelope = successEnvelope(z.object({ run: BulkRunResource }));
 const runResponses = {
   200: jsonResponse("The dry run's preview, or the finished run", runEnvelope),
   202: jsonResponse("The run started; read bulk_runs.get until it is done", runEnvelope),
-  
-  422: errorResponses[400], 
+  422: errorResponses[400],
 };
 
 /** Starts (or previews) a run; small runs finish here, large ones after the response. */
