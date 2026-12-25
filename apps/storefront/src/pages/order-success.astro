@@ -57,6 +57,7 @@ import { isGatewayEligibleForPaymentAmount } from "@/lib/checkout/gateway-amount
 import { DEFAULT_CURRENCY } from "@/lib/currency";
 
 import { checkoutLanguageBaseCode } from "@scalius/shared/checkout-language-format";
+import { isSettledAtCheckout } from "@scalius/shared/order-payment-methods";
 import { ENGLISH_CHECKOUT_LANGUAGE_DATA } from "@scalius/shared/checkout-language";
 import { pageWords } from "@/lib/checkout/page-words";
 import { receiptLinkRecoveryState } from "@/lib/order-success-recovery";
@@ -116,7 +117,7 @@ const hostedRecoveryPayment = requestedPayment
   && isPaymentMethodIdShape(requestedPayment)
   && requestedPayment !== "stripe"
   && requestedPayment !== "cod"
-  && requestedPayment !== "gift_card"
+  && !isSettledAtCheckout(requestedPayment)
   ? requestedPayment
   : null;
 

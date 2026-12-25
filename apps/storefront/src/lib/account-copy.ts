@@ -441,6 +441,8 @@ const EN: AccountCopy = {
     payOnDeliveryText: "Pay when you receive your order",
     invoicePaymentText: "Pay later by invoice",
     giftCardTitleText: "Gift card",
+    nothingToPayText: "Nothing to pay",
+    nothingToPayDescriptionText: "This order costs nothing. Place it to finish.",
   },
   recovery: {
     balanceTitle: "Remaining balance is due",
@@ -708,6 +710,8 @@ const BN: AccountCopy = {
     payOnDeliveryText: "অর্ডার পাওয়ার সময় মূল্য পরিশোধ করুন",
     invoicePaymentText: "পরে ইনভয়েসে পরিশোধ করুন",
     giftCardTitleText: "গিফট কার্ড",
+    nothingToPayText: "কিছু পরিশোধ করতে হবে না",
+    nothingToPayDescriptionText: "এই অর্ডারে কোনো খরচ নেই। শেষ করতে অর্ডার করুন।",
   },
   recovery: {
     balanceTitle: "বাকি টাকা পরিশোধ করতে হবে",

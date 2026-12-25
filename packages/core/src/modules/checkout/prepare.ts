@@ -27,6 +27,7 @@ import {
     quoteGiftCardTender,
 } from "../gift-cards";
 import { isGiftCardTenderBlocked } from "@scalius/shared/gift-card-tender";
+import { NO_PAYMENT_METHOD } from "@scalius/shared/order-payment-methods";
 import { isPaymentTermsDays } from "@scalius/shared/payment-terms";
 import { PAYMENT_TERMS_UNAVAILABLE_MESSAGE } from "./payment-terms";
 import { BUILT_IN_PAYMENT_PROVIDERS, CASH_ON_DELIVERY_AMOUNT_REASON, gatewayAmountLimits, type PaymentProviders } from "../payments";
@@ -848,8 +849,6 @@ export async function createStorefrontOrder(
             .countryIssue(paymentMethod, paymentCountry, handedOverAtStore ? "store" : "delivery");
         if (countryIssue) throw new ValidationError(countryIssue, { reason: PAYMENT_METHOD_UNAVAILABLE_REASON });
     };
-    // With gift cards the method is settled once the amount due is known.
-    if (giftCardHandles.length === 0) assertCashOnDeliveryFits(data.paymentMethod);
     if (requiresShipping && !data.shippingAddress?.trim()) {
         throw new ValidationError(
             "Enter the delivery address, city and thana, or choose pickup.",
@@ -1008,19 +1007,22 @@ export async function createStorefrontOrder(
     });
     const giftCardsApplied = giftCardTender.appliedTotalMinor > 0;
     const coveredByGiftCards = giftCardsApplied && giftCardTender.amountDueMinor === 0;
-    // Fully covered: the order is paid by gift card whatever method was sent.
-    const paymentMethod = coveredByGiftCards ? GIFT_CARD_PAYMENT_METHOD : data.paymentMethod;
-    if (paymentMethod === GIFT_CARD_PAYMENT_METHOD && !coveredByGiftCards) {
+    // Fully covered: the order is paid by gift card whatever method was sent; one that costs nothing is
+    // paid as it commits, with no method at all.
+    const nothingToPay = taxQuote.totalMinor === 0;
+    const paymentMethod = nothingToPay ? NO_PAYMENT_METHOD : coveredByGiftCards ? GIFT_CARD_PAYMENT_METHOD : data.paymentMethod;
+    const settled = nothingToPay || coveredByGiftCards;
+    if ((paymentMethod === GIFT_CARD_PAYMENT_METHOD || paymentMethod === NO_PAYMENT_METHOD) && !settled) {
         // The buyer saw the cards cover the order; they no longer do.
         if (giftCardHandles.length > 0) throw new GiftCardChangedError();
-        throw new ValidationError("Choose how to pay for this order.");
+        throw new ValidationError("Choose how to pay for this order.", { reason: PAYMENT_METHOD_UNAVAILABLE_REASON });
     }
-    if (giftCardHandles.length > 0) assertCashOnDeliveryFits(paymentMethod);
+    if (!settled) assertCashOnDeliveryFits(paymentMethod);
     // A deferred method (an invoice) charges nothing now: the order commits
     // unpaid with its terms, takes no advance deposit, and is refused unless
     // the API found this buyer eligible (the snapshot carries the terms).
     const paymentProviders = appOptions.paymentProviders ?? BUILT_IN_PAYMENT_PROVIDERS;
-    const deferred = !coveredByGiftCards && paymentProviders.isDeferred(paymentMethod);
+    const deferred = !settled && paymentProviders.isDeferred(paymentMethod);
     const paymentTermsDays = deferred ? checkoutPolicySnapshot?.paymentTermsDays ?? null : null;
     if (deferred && !isPaymentTermsDays(paymentTermsDays)) {
         throw new ValidationError(PAYMENT_TERMS_UNAVAILABLE_MESSAGE, { reason: PAYMENT_METHOD_UNAVAILABLE_REASON });
@@ -1051,7 +1053,8 @@ export async function createStorefrontOrder(
         cashFits: depositApplies,
     });
     const requiresCashCollection = paymentMethod === PaymentMethod.COD || due.type === "deposit";
-    if (deliveryPreflight.rateToken && deliveryPreflight.rateCod !== requiresCashCollection) {
+    // An order that costs nothing keeps its free delivery whichever way it was quoted: no cash is collected.
+    if (deliveryPreflight.rateToken && !nothingToPay && deliveryPreflight.rateCod !== requiresCashCollection) {
         throw new ValidationError("The payment choice changed the delivery requirements. Review delivery again.", {
             reason: DELIVERY_RATE_UNAVAILABLE_REASON,
             cod: requiresCashCollection,
@@ -1145,16 +1148,16 @@ export async function createStorefrontOrder(
             totalAmountMinor: taxQuote.totalMinor,
             taxLabel: taxQuote.displayLabel,
             pricesIncludeTax: taxQuote.pricesIncludeTax,
-            // Cash, invoice and fully-covered orders are placed; a gateway order waits for its payment.
-            status: paymentMethod === PaymentMethod.COD || paymentMethod === GIFT_CARD_PAYMENT_METHOD || deferred
+            // Cash, invoice, fully-covered and free orders are placed; a gateway order waits for its payment.
+            status: paymentMethod === PaymentMethod.COD || settled || deferred
                 ? OrderStatus.PENDING
                 : OrderStatus.INCOMPLETE,
             paymentMethod,
             // An app's method: how its provider says it is paid, kept for the reports after the app is gone.
             paymentKind: paymentProviders.recordedPaymentKind(paymentMethod),
-            paymentStatus: !giftCardsApplied
-                ? PaymentStatus.UNPAID
-                : coveredByGiftCards ? PaymentStatus.PAID : PaymentStatus.PARTIAL,
+            paymentStatus: settled
+                ? PaymentStatus.PAID
+                : giftCardsApplied ? PaymentStatus.PARTIAL : PaymentStatus.UNPAID,
             paidAmountMinor: giftCardTender.appliedTotalMinor,
             balanceDueMinor: giftCardTender.amountDueMinor,
             ...(paymentTermsDays !== null ? { paymentTermsDays } : {}),

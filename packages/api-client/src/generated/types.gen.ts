@@ -2155,7 +2155,7 @@ export type StorefrontCheckoutQuote = {
         hours: string | null;
     } | null;
     /**
-     * Payment methods for the amount due. Exactly ["gift_card"] when gift cards cover the whole order; cash on delivery only when something is shipped, collected or performed, and only for a delivery to a country it serves (Bangladesh).
+     * Payment methods for the amount due. Exactly ["gift_card"] when gift cards cover the whole order, and ["none"] when it costs nothing: place it with that method and there is no payment to start; cash on delivery only when something is shipped, collected or performed, and only for a delivery to a country it serves (Bangladesh).
      */
     allowedPaymentMethods: Array<string>;
     /**
@@ -14627,7 +14627,7 @@ export type PostApiV1StorefrontAgentContextsByContextIdCheckoutSubmitData = {
         notes: string | null;
         shippingRateToken?: string | null;
         /**
-         * `cod`, a gateway id or an app provider's `<plugin id>:<provider id>` (online methods continue to secure payment), or `gift_card` only when the applied gift cards cover the whole order.
+         * `cod`, a gateway id or an app provider's `<plugin id>:<provider id>` (online methods continue to secure payment), `gift_card` only when the applied gift cards cover the whole order, or `none` only when it costs nothing: what the quote's `allowedPaymentMethods` says.
          */
         paymentMethod?: string;
         /**
@@ -16374,7 +16374,7 @@ export type GetApiV1CheckoutConfigResponses = {
                 id: string;
                 name: string;
                 flow: 'card' | 'hosted' | 'cod' | 'deferred';
-                paymentKind: 'cash_on_delivery' | 'invoice' | 'paid_to_store' | 'gift_card' | 'online';
+                paymentKind: 'cash_on_delivery' | 'invoice' | 'paid_to_store' | 'gift_card' | 'none' | 'online';
                 dueInDays?: number;
                 currencies: Array<string>;
                 countries?: Array<string>;
@@ -16393,7 +16393,7 @@ export type GetApiV1CheckoutConfigResponses = {
                 id: string;
                 name: string;
                 flow: 'card' | 'hosted' | 'cod' | 'deferred';
-                paymentKind: 'cash_on_delivery' | 'invoice' | 'paid_to_store' | 'gift_card' | 'online';
+                paymentKind: 'cash_on_delivery' | 'invoice' | 'paid_to_store' | 'gift_card' | 'none' | 'online';
                 dueInDays?: number;
                 countries?: Array<string>;
                 testMode?: boolean;

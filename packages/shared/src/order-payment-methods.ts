@@ -15,10 +15,19 @@ import { isQualifiedProviderId } from "./plugins/providers/kinds";
  * - `manual`: paid as it was placed, to the store (staff's Mark as paid, an
  *   in-person sale), recorded by its way of payment;
  * - `gift_card`: paid entirely by gift cards at checkout;
+ * - `none`: nothing to pay (a discount covered everything, or every item is free);
  * - `stripe`: the built-in card gateway.
  */
-export const BUILT_IN_ORDER_PAYMENT_METHODS = ["cod", "net_terms", "manual", "gift_card", "stripe"] as const;
+export const BUILT_IN_ORDER_PAYMENT_METHODS = ["cod", "net_terms", "manual", "gift_card", "none", "stripe"] as const;
 export type BuiltInOrderPaymentMethod = (typeof BUILT_IN_ORDER_PAYMENT_METHODS)[number];
+
+/** The method of an order that costs nothing: no tender was asked, and none is owed back. */
+export const NO_PAYMENT_METHOD = "none" satisfies BuiltInOrderPaymentMethod;
+
+/** A method that leaves nothing to collect once the order commits (its gift cards paid it all, or it costs nothing): never a gateway, never retried. */
+export function isSettledAtCheckout(method: unknown): method is "gift_card" | "none" {
+  return method === "gift_card" || method === NO_PAYMENT_METHOD;
+}
 
 /** Money staff pay back by hand, never sent back by Scalius: cash (on delivery, at pickup, on service) and payments recorded as paid to the store. */
 export function isHandSettledPaymentMethod(method: unknown): boolean {
@@ -42,9 +51,10 @@ export function refundRecordedByHand(paymentMethod: unknown, sources: ReadonlyAr
  * - `invoice`: owed, paid later by its due date;
  * - `paid_to_store`: received by the store directly, in person or by transfer (never online);
  * - `gift_card`: gift cards the store sold earlier;
+ * - `none`: no money, the order costs nothing;
  * - `online`: a payment gateway (built-in or an app's).
  */
-export const ORDER_PAYMENT_KINDS = ["cash_on_delivery", "invoice", "paid_to_store", "gift_card", "online"] as const;
+export const ORDER_PAYMENT_KINDS = ["cash_on_delivery", "invoice", "paid_to_store", "gift_card", "none", "online"] as const;
 export type OrderPaymentKind = (typeof ORDER_PAYMENT_KINDS)[number];
 
 export function isOrderPaymentKind(value: unknown): value is OrderPaymentKind {
@@ -71,6 +81,7 @@ const KIND: Record<BuiltInOrderPaymentMethod, OrderPaymentKind> = {
   net_terms: "invoice",
   manual: "paid_to_store",
   gift_card: "gift_card",
+  none: "none",
   stripe: "online",
 };
 
@@ -83,6 +94,7 @@ export const ORDER_PAYMENT_METHOD_LABELS_EN: Record<BuiltInOrderPaymentMethod, s
   net_terms: "Invoice",
   manual: "Recorded payment",
   gift_card: "Gift card",
+  none: "Nothing to pay",
   stripe: "Card (Stripe)",
 };
 

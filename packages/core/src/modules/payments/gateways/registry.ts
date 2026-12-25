@@ -7,7 +7,7 @@
 // gateway: the kernel records it without a provider.
 //
 
-import { orderPaymentKind, providerPaymentKind, type OrderPaymentKind } from "@scalius/shared/order-payment-methods";
+import { NO_PAYMENT_METHOD, ORDER_PAYMENT_METHOD_LABELS_EN, orderPaymentKind, providerPaymentKind, type OrderPaymentKind } from "@scalius/shared/order-payment-methods";
 import { ValidationError } from "@scalius/core/errors";
 import { getDecimalPlaces, normalizeSupportedCurrencyCode } from "@scalius/shared/currency";
 import { cashOnDeliveryIncrementMinor, isWholeUnitIncrement } from "@scalius/shared/currency-policy";
@@ -198,6 +198,7 @@ export function createPaymentProviders(apps: readonly PaymentGateway[] = []): Pa
 
   const label = (id: string): string => {
     if (id === GIFT_CARD_TENDER_METHOD) return GIFT_CARD_TENDER_LABEL;
+    if (id === NO_PAYMENT_METHOD) return ORDER_PAYMENT_METHOD_LABELS_EN[NO_PAYMENT_METHOD];
     if (id === NET_TERMS_PAYMENT_METHOD) return NET_TERMS_LABEL;
     if (id === RECORDED_PAYMENT_METHOD) return RECORDED_PAYMENT_LABEL;
     return id === COD_PAYMENT_METHOD ? COD_LABEL : get(id)?.label ?? id;

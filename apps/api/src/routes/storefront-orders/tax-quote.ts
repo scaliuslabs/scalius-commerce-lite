@@ -50,6 +50,7 @@ import {
 } from "@scalius/core/modules/checkout";
 import { addOnFoldLabel, addOnTotals, lineAddOnsOf } from "@scalius/shared/add-on-folding";
 import { listActiveCheckoutRegistrations } from "@scalius/core/modules/plugins";
+import { NO_PAYMENT_METHOD } from "@scalius/shared/order-payment-methods";
 import { GIFT_CARD_PAYMENT_METHOD } from "@scalius/core/modules/gift-cards";
 import { readMasterSecret } from "@scalius/shared/runtime-secrets";
 import { workerCacheHint } from "@scalius/shared/worker-cache-hint";
@@ -131,7 +132,7 @@ const taxQuoteResponseSchema = z.object({
   /** Pickup location and hours, for a pickup method. */
   pickup: z.object({ address: z.string().nullable(), hours: z.string().nullable() }).nullable(),
   allowedPaymentMethods: allowedPaymentMethodsSchema.openapi({
-    description: "Payment methods for the amount due. Exactly [\"gift_card\"] when gift cards cover the whole order; cash on delivery only when something is shipped, collected or performed, and only for a delivery to a country it serves (Bangladesh).",
+    description: "Payment methods for the amount due. Exactly [\"gift_card\"] when gift cards cover the whole order, and [\"none\"] when it costs nothing: place it with that method and there is no payment to start; cash on delivery only when something is shipped, collected or performed, and only for a delivery to a country it serves (Bangladesh).",
   }),
   due: z.object({
     type: z.enum(["full", "deposit", "balance"]),
@@ -388,7 +389,10 @@ export async function quoteContextCheckout(
   const coveredByGiftCards = giftCardTender.appliedTotalMinor > 0 && giftCardTender.amountDueMinor === 0;
   // Paying later (an invoice) reaches only a signed-in buyer it names: read
   // only when such a method is enabled and the buyer is signed in.
-  const deferred = coveredByGiftCards
+  // An order that costs nothing asks for no method: it is placed and paid as it commits (`none`).
+  const nothingToPay = quote.totalMinor === 0;
+  const settled = nothingToPay || coveredByGiftCards;
+  const deferred = settled
     ? NO_DEFERRED_ELIGIBILITY
     : await resolveDeferredPaymentEligibility(db, {
       enabledMethods: paymentMethods.enabledMethods,
@@ -411,7 +415,7 @@ export async function quoteContextCheckout(
     due,
   }, paymentProviders);
   // Apps narrow and present the methods checkout allows; gift-card cover is tender, not a method.
-  const payment = coveredByGiftCards
+  const payment = settled
     ? { methods: [], changed: false }
     : await resolveAppPaymentMethods(apps, pricing.appCart, payable.methods, paymentProviders, deferred.gated);
   const toAmount = (minor: number) => fromMinor(minor, quote.decimalPlaces);
@@ -460,11 +464,11 @@ export async function quoteContextCheckout(
     deliveryMethodKind: delivery.kind,
     requiresShipping: delivery.fulfilment.requiresShipping,
     pickup: delivery.pickup,
-    allowedPaymentMethods: coveredByGiftCards
-      ? [GIFT_CARD_PAYMENT_METHOD]
+    allowedPaymentMethods: settled
+      ? [nothingToPay ? NO_PAYMENT_METHOD : GIFT_CARD_PAYMENT_METHOD]
       : payment.methods.map((method) => method.methodId),
     due: { ...due, now: toAmount(due.nowMinor), onDelivery: toAmount(due.onDeliveryMinor) },
-    noPaymentMethod: coveredByGiftCards || payment.methods.length > 0
+    noPaymentMethod: settled || payment.methods.length > 0
       ? null
       : presentNoPaymentMethod(payable.none ?? { reason: "store", atLeastMinor: null, atMostMinor: null }, quote.decimalPlaces),
     paymentMethods: payment.changed

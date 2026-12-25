@@ -2,6 +2,7 @@
 // Server-side proxy: keeps checkout same-origin while calling the public,
 // proof/origin-guarded backend order and payment-session routes.
 
+import { isSettledAtCheckout } from "@scalius/shared/order-payment-methods";
 import type { APIRoute } from "astro";
 import { shouldRejectCrossOriginCookieRequest } from "@scalius/shared/request-origin-guard";
 import { isPaymentMethodIdShape } from "@/lib/payment-method-id";
@@ -39,12 +40,12 @@ type InitialPaymentSessionResult =
   | { session?: never; error: string };
 
 /**
- * Every payment method except cash on delivery and a gift-card-paid order
- * (nothing left to collect) is an online gateway id: a built-in one or an
+ * Every payment method except cash on delivery and an order with nothing left
+ * to collect (gift cards paid it all, or it costs nothing) is an online gateway id: a built-in one or an
  * app provider's `<plugin id>:<provider id>`.
  */
 function isOnlinePaymentMethod(value: unknown): value is string {
-  return isPaymentMethodIdShape(value) && value !== "cod" && value !== "gift_card";
+  return isPaymentMethodIdShape(value) && value !== "cod" && !isSettledAtCheckout(value);
 }
 
 async function createInitialPaymentSession(

@@ -2,7 +2,8 @@ import type { GatewayConfig } from "./api/checkout";
 import type { CustomerPaymentRecovery } from "./api/customer-auth";
 import type { BuyerOrderDetailView } from "@scalius/shared/buyer-order-view";
 import type { OrderSuccessStateKind } from "./order-success-state";
-import { GIFT_CARD_PAYMENT_METHOD, RECORDED_PAYMENT_METHOD } from "./order-success-state";
+import { isSettledAtCheckout } from "@scalius/shared/order-payment-methods";
+import { RECORDED_PAYMENT_METHOD } from "./order-success-state";
 import { appGatewayName } from "./checkout/gateway-presentation";
 import { isPaymentMethodIdShape } from "./payment-method-id";
 /** An online gateway id (every payment method except "cod"). */
@@ -26,12 +27,12 @@ function retryEndpoint(gateway: string): string {
 
 /**
  * A gateway id that can be retried: never cash on delivery, never
- * `gift_card` (the order's cards paid in full at commit; nothing to collect),
+ * `gift_card` or `none` (paid in full at commit, or free; nothing to collect),
  * and never `manual` (paid as it was placed, to the store).
  */
 function normalizeHostedGateway(value: string | null | undefined): OrderSuccessRetryGateway | null {
   const method = normalize(value);
-  return isPaymentMethodIdShape(method) && method !== "cod" && method !== GIFT_CARD_PAYMENT_METHOD
+  return isPaymentMethodIdShape(method) && method !== "cod" && !isSettledAtCheckout(method)
     && method !== RECORDED_PAYMENT_METHOD
     ? method
     : null;

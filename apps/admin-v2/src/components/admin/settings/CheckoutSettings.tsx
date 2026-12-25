@@ -115,6 +115,8 @@ export const PAYMENT_START_TEXT_FIELDS = [
   "paymentPreparingText",
   "paymentRateExpiredText",
   "checkoutStorageBlockedText",
+  "nothingToPayText",
+  "nothingToPayDescriptionText",
 ] as const;
 /** The order form posted without JavaScript, refused before the order is placed. */
 export const ORDER_PROBLEM_TEXT_FIELDS = [

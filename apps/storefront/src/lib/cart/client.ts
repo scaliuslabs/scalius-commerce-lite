@@ -1120,7 +1120,7 @@ function pageGiftCardsLive(): boolean {
 function noMethodForCart(methods = latestAllowedPaymentMethods): boolean {
   if (typeof document === "undefined" || methods === null) return false;
   return methods.length === 0
-    || (document.getElementById("checkout-meta")?.dataset.codOnly === "true" && !methods.includes("cod"));
+    || (document.getElementById("checkout-meta")?.dataset.codOnly === "true" && !methods.includes("cod") && !methods.includes("none"));
 }
 
 /**
