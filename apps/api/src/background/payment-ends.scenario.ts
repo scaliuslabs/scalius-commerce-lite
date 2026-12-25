@@ -228,7 +228,7 @@ export async function readEndsOrder(db: Database, orderId: string) {
 const FINAL_REFUNDS = ["refunded", "failed", "cancelled"];
 /** What each run of the walk met, so a test can prove it went through the cases it claims. */
 export interface EndsSeen { late: number; aside: number; parked: number; asked: number; heldLate: number; released: number; recordedTwice: number; returned: number; faults: number; faultsAfterAnswer: number }
-const nothingSeen = (): EndsSeen => ({ late: 0, aside: 0, parked: 0, asked: 0, heldLate: 0, released: 0, recordedTwice: 0, returned: 0, faults: 0, faultsAfterAnswer: 0 });
+export const nothingSeen = (): EndsSeen => ({ late: 0, aside: 0, parked: 0, asked: 0, heldLate: 0, released: 0, recordedTwice: 0, returned: 0, faults: 0, faultsAfterAnswer: 0 });
 
 /** Every amount the provider holds of the buyer's is on the order, on its way back, or on a list staff see. */
 async function assertPaymentEnds(world: EndsWorld, provider: EndsProvider, orderId: string, step: string, seen?: EndsSeen) {
@@ -496,13 +496,22 @@ async function liveOneOrder(world: EndsWorld, seed: number, steps: number, seen:
   for (const [ref, hold] of provider.holds) if (hold.released) seen.released += ref ? 1 : 0;
 }
 
-/** The walk over many lives: every seed runs, and the first failures are told together. */
-export async function walkManyLives(world: EndsWorld, seeds: number): Promise<EndsSeen> {
-  const seen = nothingSeen();
+const LIVES_PER_GROUP = 20;
+
+/** The walk's groups of lives, each on a database of its own: one per change, `release` of them in the release tier. */
+export const lifeGroups = (release: number): number[] =>
+  Array.from({ length: Number(process.env.ENDS_GROUPS ?? (process.env.SCALIUS_TEST_TIER === "release" ? release : 1)) }, (_, group) => group);
+
+/** One group's lives: each runs to its end, and the first failures are told together. */
+export async function walkLives(world: EndsWorld, group: number, seen: EndsSeen): Promise<void> {
   const failed: string[] = [];
-  for (let seed = 1; seed <= seeds && failed.length < 4; seed += 1) {
+  for (let seed = group * LIVES_PER_GROUP + 1; seed <= (group + 1) * LIVES_PER_GROUP && failed.length < 4; seed += 1) {
     await walkPaymentEnds(world, seed, 30, seen).catch((error: Error) => { failed.push(error.message); });
   }
   if (failed.length > 0) throw new Error(failed.join("\n\n"));
-  return seen;
+}
+
+/** The walk met every case it claims to cover. */
+export function expectEverythingMet(seen: EndsSeen) {
+  for (const [name, count] of Object.entries(seen)) expect(count, name).toBeGreaterThan(0);
 }
