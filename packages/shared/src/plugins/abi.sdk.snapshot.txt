@@ -798,7 +798,17 @@ export type StorefrontSettingsOf<M, Kind extends "section" | "component" | "skin
 } ? NonNullable<L> : never, "type", Key>> : SettingsOfEntry<Declared<StorefrontOf<M> extends {
     skins?: infer L;
 } ? NonNullable<L> : never, "id", Key>>;
-export declare function defineManifest<const M extends Manifest>(manifest: M): DefinedManifest<M>;
+export interface UnknownManifestKey<Allowed> {
+    readonly theKeysHere: Allowed;
+}
+type KeysOf<Shape> = Shape extends unknown ? keyof Shape : never;
+type ValueAt<Shape, Key> = Shape extends unknown ? (Key extends keyof Shape ? NonNullable<Shape[Key]> : never) : never;
+type OnlyKnownKeys<T, Shape> = unknown extends Shape ? T : T extends readonly unknown[] ? {
+    [Index in keyof T]: OnlyKnownKeys<T[Index], Values<Shape>>;
+} : T extends object ? {
+    [Key in keyof T]: Key extends KeysOf<Shape> ? OnlyKnownKeys<T[Key], ValueAt<Shape, Key>> : UnknownManifestKey<KeysOf<Shape>>;
+} : T;
+export declare function defineManifest<const M extends Manifest>(manifest: M & OnlyKnownKeys<M, Manifest>): DefinedManifest<M>;
 export {};
 
 // packages/plugin-sdk/src/manifest.d.ts
@@ -4797,6 +4807,7 @@ export declare const EVENT_REPRESENTATION_SCHEMAS: {
             sku: z.ZodNullable<z.ZodString>;
             quantity: z.ZodNumber;
             fulfilledQuantity: z.ZodNumber;
+            addedAt: z.ZodOptional<z.ZodString>;
             unitPriceMinor: z.ZodNumber;
             subtotalMinor: z.ZodNumber;
             discountMinor: z.ZodNumber;
@@ -11170,7 +11181,16 @@ interface InputBase {
     visibleWhen?: PluginUiCondition;
 }
 export type JsonPrimitive = string | number | boolean | null;
-export declare function parsePluginUiActionResult(value: unknown): PluginUiActionResult;
+export declare function parsePluginUiActionResult(value: unknown): {
+    ok: true;
+    result: PluginUiActionResult;
+} | {
+    ok: false;
+    issues: Array<{
+        path: string;
+        message: string;
+    }>;
+};
 export declare function parsePluginUiDocument(value: unknown, surface?: PluginUiSurface): PluginUiParseResult;
 export declare const PLUGIN_UI_CHART_FORMATS: readonly [
     "number",
