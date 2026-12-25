@@ -120,7 +120,8 @@ app.openapi(createRoute({
       limit,
     }),
     load: (rows) => payoutRepresentations(db, rows),
-    position: (payout) => ({ values: [epochSeconds(payout.updatedAt)], id: payout.id }),
+    position: (row) => ({ values: [row.updatedAt], id: row.id }),
+    key: { row: (row) => row.id, item: (item) => item.id },
   });
   return ok(c, { payouts: page.items, nextCursor: page.nextCursor });
 });

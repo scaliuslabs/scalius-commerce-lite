@@ -60,7 +60,7 @@ app.openapi(createRoute({
     cursor: query.cursor,
     limit: query.limit,
     where,
-    ids: (condition, limit) => db.select({ id: abandonedCheckouts.id }).from(abandonedCheckouts).where(condition).orderBy(...keysetOrderBy(order)).limit(limit).all(),
+    ids: (fields, condition, limit) => db.select(fields).from(abandonedCheckouts).where(condition).orderBy(...keysetOrderBy(order)).limit(limit).all(),
     load: (ids) => readAbandonedCheckoutRepresentations(db, ids, runtime(c.env)),
   });
   return ok(c, { abandonedCheckouts: page.items, nextCursor: page.nextCursor });

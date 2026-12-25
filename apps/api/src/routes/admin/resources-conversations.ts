@@ -112,7 +112,8 @@ app.openapi(createRoute({
       limit,
     }),
     load: (rows) => conversationRepresentations(db, rows),
-    position: (conversation) => ({ values: [epochSeconds(conversation.updatedAt)], id: conversation.id }),
+    position: (row) => ({ values: [row.updatedAt], id: row.id }),
+    key: { row: (row) => row.id, item: (item) => item.id },
   });
   return ok(c, { conversations: page.items, nextCursor: page.nextCursor });
 });
@@ -161,7 +162,8 @@ app.openapi(createRoute({
     where: [],
     rows: (after, limit) => listConversationMessageRows(db, id, { ...(after ? { after } : {}), limit }),
     load: (rows) => conversationMessageRepresentations(db, rows),
-    position: (message) => ({ values: [message.seq], id: message.id }),
+    position: (row) => ({ values: [row.seq], id: row.id }),
+    key: { row: (row) => row.id, item: (item) => item.id },
   });
   return ok(c, { messages: page.items, nextCursor: page.nextCursor });
 });

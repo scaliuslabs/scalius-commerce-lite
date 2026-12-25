@@ -5,7 +5,7 @@
 // fits an app or agent result. The page's rows (or ids) are read first, then
 // what each answers, in one batched read.
 import { z } from "@hono/zod-openapi";
-import { and, type SQL, type SQLWrapper } from "drizzle-orm";
+import { and, sql, type SQL, type SQLWrapper } from "drizzle-orm";
 import { encodeListCursorOrNull, type CursorValue, type ListCursor, type ListCursorShape } from "@scalius/shared/pagination";
 import { keysetCondition, readListCursor, type KeysetOrder } from "@scalius/core/utils/keyset";
 
@@ -47,8 +47,14 @@ const CURSOR_SHAPE: ListCursorShape = { sort: "updatedAt", direction: "asc", kin
 
 /**
  * One page of rows in a keyset order the caller defines: `after` is the rows
- * past a decoded cursor of `shape`, `position` an answered item's place in
- * that order (its sort values and its unique tiebreaker).
+ * past a decoded cursor of `shape`, `position` a row's place in that order
+ * (its sort values and its unique tiebreaker), `key` what names one record in
+ * a row and in its item alike.
+ *
+ * The next cursor is always a row's place as this page found it. A record
+ * that changed between the two reads moves to a later page, never the cursor
+ * with it, so no record between is skipped; one deleted between them is left
+ * out of the page and still counts as read.
  */
 export async function keysetRowsPage<Row, Item>(options: {
   shape: ListCursorShape;
@@ -58,13 +64,14 @@ export async function keysetRowsPage<Row, Item>(options: {
   where: SQL[];
   rows: (where: SQL | undefined, limit: number) => Promise<Row[]>;
   load: (rows: Row[]) => Promise<Item[]> | Item[];
-  position: (item: Item) => { values: CursorValue[]; id: string };
+  position: (row: Row) => { values: CursorValue[]; id: string };
+  key: { row: (row: Row) => string; item: (item: Item) => string };
 }): Promise<{ items: Item[]; nextCursor: string | null }> {
   const where = [...options.where];
   if (options.cursor) where.push(options.after(readListCursor(options.cursor, options.shape)));
-  const rows = await options.rows(where.length > 0 ? and(...where) : undefined, options.limit + 1);
-  const more = rows.length > options.limit;
-  const items = await options.load(rows.slice(0, options.limit));
+  const found = await options.rows(where.length > 0 ? and(...where) : undefined, options.limit + 1);
+  const rows = found.slice(0, options.limit);
+  const items = rows.length > 0 ? await options.load(rows) : [];
   const kept: Item[] = [];
   let bytes = 0;
   const encoder = new TextEncoder();
@@ -74,35 +81,47 @@ export async function keysetRowsPage<Row, Item>(options: {
     kept.push(item);
     bytes += size;
   }
-  const last = kept.at(-1);
-  const cut = more || kept.length < items.length;
+  const lastKey = kept.length < items.length ? options.key.item(kept.at(-1)!) : null;
+  const last = lastKey !== null ? rows.find((row) => options.key.row(row) === lastKey) : found.length > rows.length ? rows.at(-1) : undefined;
   return {
     items: kept,
-    nextCursor: cut && last
+    nextCursor: last
       ? encodeListCursorOrNull({ sort: options.shape.sort, direction: options.shape.direction, ...options.position(last) })
       : null,
   };
 }
 
+/** What a resource list reads of each row first: its id, and its place in the order in whole seconds. */
+export interface ResourceRowFields {
+  id: SQL<string>;
+  updatedAt: SQL<number>;
+}
+
+export function resourceRowFields(order: KeysetOrder): ResourceRowFields {
+  return { id: sql<string>`${order.id}`, updatedAt: sql<number>`${order.column}`.mapWith(Number) };
+}
+
 /** One page of a resource list in (updatedAt, id) order (see the file comment): its ids, then their resources. */
-export async function resourcePage<T extends { id: string; updatedAt: string | Date | null }>(
+export async function resourcePage<T extends { id: string }>(
   options: {
     order: KeysetOrder;
     cursor: string | undefined;
     limit: number;
     where: SQL[];
-    ids: (where: SQL | undefined, limit: number) => Promise<{ id: string }[]>;
+    ids: (fields: ResourceRowFields, where: SQL | undefined, limit: number) => Promise<{ id: string; updatedAt: number }[]>;
     load: (ids: string[]) => Promise<T[]>;
   },
 ): Promise<{ items: T[]; nextCursor: string | null }> {
+  const fields = resourceRowFields(options.order);
   return keysetRowsPage({
     shape: CURSOR_SHAPE,
     after: (cursor) => keysetCondition(options.order, cursor),
     cursor: options.cursor,
     limit: options.limit,
     where: options.where,
-    rows: options.ids,
+    rows: (where, limit) => options.ids(fields, where, limit),
     load: (rows) => options.load(rows.map((row) => row.id)),
-    position: (item) => ({ values: [updatedSeconds(item.updatedAt)], id: item.id }),
+    position: (row) => ({ values: [row.updatedAt], id: row.id }),
+    key: { row: (row) => row.id, item: (item) => item.id },
   });
 }

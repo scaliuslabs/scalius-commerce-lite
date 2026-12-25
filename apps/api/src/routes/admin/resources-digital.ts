@@ -184,7 +184,7 @@ app.openapi(createRoute({
     cursor: query.cursor,
     limit: query.limit,
     where,
-    ids: (condition, limit) => db.select({ id: digitalAssets.id }).from(digitalAssets).where(condition).orderBy(...keysetOrderBy(order)).limit(limit).all(),
+    ids: (fields, condition, limit) => db.select(fields).from(digitalAssets).where(condition).orderBy(...keysetOrderBy(order)).limit(limit).all(),
     load: async (ids) => (await readDigitalAssetViews(db, ids)).map(assetResource),
   });
   return ok(c, { digitalAssets: page.items, nextCursor: page.nextCursor });
@@ -244,7 +244,7 @@ app.openapi(createRoute({
     cursor: query.cursor,
     limit: query.limit,
     where,
-    ids: (condition, limit) => db.select({ id: digitalEntitlements.id }).from(digitalEntitlements)
+    ids: (fields, condition, limit) => db.select(fields).from(digitalEntitlements)
       .innerJoin(orders, eq(orders.id, digitalEntitlements.orderId))
       .where(condition).orderBy(...keysetOrderBy(order)).limit(limit).all(),
     load: async (ids) => (await readDigitalAccessViews(db, ids)).map((access) => accessResource(access, now)),

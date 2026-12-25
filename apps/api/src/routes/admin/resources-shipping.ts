@@ -645,7 +645,8 @@ app.openapi(createRoute({
       updatedAt: products.updatedAt,
     }).from(products).where(condition).orderBy(...keysetOrderBy(PRODUCT_ORDER)).limit(limit).all(),
     load: (rows) => rows.map((row) => productShippingProfile({ ...row, shippingProfileId: row.shippingProfileId ?? DEFAULT_SHIPPING_PROFILE_ID })),
-    position: (item) => ({ values: [updatedSeconds(item.updatedAt)], id: item.productId }),
+    position: (row) => ({ values: [updatedSeconds(row.updatedAt)], id: row.productId }),
+    key: { row: (row) => row.productId, item: (item) => item.productId },
   });
   return ok(c, { productShippingProfiles: page.items, nextCursor: page.nextCursor });
 });
@@ -766,7 +767,8 @@ app.openapi(createRoute({
       externalIds: Object.fromEntries(Object.entries(parseJsonObject(row.externalIds))
         .filter((entry): entry is [string, string | number] => typeof entry[1] === "string" || typeof entry[1] === "number")),
     })),
-    position: (place) => ({ values: [place.name], id: place.id }),
+    position: (row) => ({ values: [row.name], id: row.id }),
+    key: { row: (row) => row.id, item: (item) => item.id },
   });
   return ok(c, { deliveryLocations: page.items, nextCursor: page.nextCursor });
 });

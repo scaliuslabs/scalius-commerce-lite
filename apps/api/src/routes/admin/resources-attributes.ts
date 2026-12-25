@@ -172,7 +172,7 @@ app.openapi(createRoute({
     cursor: query.cursor,
     limit: query.limit,
     where,
-    ids: (condition, limit) => db.select({ id: productAttributes.id }).from(productAttributes).where(condition).orderBy(...keysetOrderBy(order)).limit(limit).all(),
+    ids: (fields, condition, limit) => db.select(fields).from(productAttributes).where(condition).orderBy(...keysetOrderBy(order)).limit(limit).all(),
     load: (ids) => readAttributeResources(db, ids),
   });
   return ok(c, { attributes: page.items, nextCursor: page.nextCursor });
@@ -390,7 +390,7 @@ app.openapi(createRoute({
     cursor: query.cursor,
     limit: query.limit,
     where,
-    ids: (condition, limit) => db.select({ id: attributeValues.id }).from(attributeValues).where(condition).orderBy(...keysetOrderBy(order)).limit(limit).all(),
+    ids: (fields, condition, limit) => db.select(fields).from(attributeValues).where(condition).orderBy(...keysetOrderBy(order)).limit(limit).all(),
     load: (ids) => readAttributeValueResources(db, ids),
   });
   return ok(c, { attributeValues: page.items, nextCursor: page.nextCursor });
@@ -562,7 +562,7 @@ app.openapi(createRoute({
     cursor: query.cursor,
     limit: query.limit,
     where,
-    ids: (condition, limit) => db.select({ id: attributeGroups.id }).from(attributeGroups).where(condition).orderBy(...keysetOrderBy(order)).limit(limit).all(),
+    ids: (fields, condition, limit) => db.select(fields).from(attributeGroups).where(condition).orderBy(...keysetOrderBy(order)).limit(limit).all(),
     load: (ids) => readAttributeGroupResources(db, ids),
   });
   return ok(c, { attributeGroups: page.items, nextCursor: page.nextCursor });

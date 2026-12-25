@@ -44,7 +44,7 @@ import {
 import { nextCursorSchema } from "../../utils/bounded-page";
 import { ok } from "../../utils/api-response";
 import { AppError, NotFoundError, ValidationError } from "../../utils/api-error";
-import { epochSeconds, keysetRowsPage, resourcePageQueryWith } from "../../utils/resource-page";
+import { epochSeconds, keysetRowsPage, resourcePageQueryWith, resourceRowFields } from "../../utils/resource-page";
 import { PERMISSIONS } from "@scalius/core/auth/rbac/permissions";
 
 const app = adminRouter();
@@ -126,10 +126,11 @@ app.openapi(createRoute({
     cursor: query.cursor,
     limit: query.limit,
     where,
-    rows: (condition, limit) => db.select({ id: orderItemWarranties.id }).from(orderItemWarranties)
+    rows: (condition, limit) => db.select(resourceRowFields(LIST_ORDER)).from(orderItemWarranties)
       .where(condition ?? and(...where)).orderBy(UPDATED, orderItemWarranties.id).limit(limit).all(),
     load: (rows) => readWarrantyRepresentations(db, rows.map((row) => row.id)),
-    position: (warranty) => ({ values: [epochSeconds(warranty.updatedAt)], id: warranty.id }),
+    position: (row) => ({ values: [row.updatedAt], id: row.id }),
+    key: { row: (row) => row.id, item: (item) => item.id },
   });
   return ok(c, { warranties: page.items, nextCursor: page.nextCursor });
 });
