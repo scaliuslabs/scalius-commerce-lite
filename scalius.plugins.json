@@ -7,13 +7,13 @@
       "id": "scalius.bangladesh",
       "version": "2.1.7",
       "source": "plugins/bangladesh",
-      "sha256": "db6dce8000062bef9925b6b6b174b359b979331a19c3aad4a4e2d90c29d9f060"
+      "sha256": "0b741c223ea98511b6a2be823bb4a202014a3910203ffb1bde9204d348e8c8d6"
     },
     {
       "id": "scalius.noor",
       "version": "2.0.6",
       "source": "plugins/noor",
-      "sha256": "c287b52de544bc3d3d0c16296d773e0207eba865f2c0d4f76af6208235caa40d"
+      "sha256": "73360d4cce4ca4890d9b912a3a0966ede5d5dea46b70da0d35cf38a639175e47"
     }
   ]
 }
