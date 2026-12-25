@@ -1889,6 +1889,19 @@ export type StorefrontCartCheckLine = {
      */
     kitItems: Array<KitItem> | null;
     /**
+     * The line's own product and its chosen options in the page's language: what a stored cart shows from now on. An expanded bundle's are its bundle SKU's, whatever title its app gave it (`productName`).
+     */
+    words: {
+        name: string;
+        /**
+         * The SKU's chosen option values (platform, format), in option order.
+         */
+        options: Array<{
+            name: string;
+            value: string;
+        }>;
+    } | null;
+    /**
      * A kit or an app's bundle sold as one line: its quantity is bundle units and its `adjustments` are each once per bundle unit.
      */
     bundle: boolean;
@@ -5097,10 +5110,11 @@ export type OrderResource = {
     orderNumber: number | null;
     status: 'pending' | 'processing' | 'confirmed' | 'shipped' | 'delivered' | 'completed' | 'cancelled' | 'returned' | 'refunded' | 'incomplete';
     paymentStatus: 'unpaid' | 'partial' | 'paid' | 'partially_refunded' | 'refunded' | 'failed';
-    fulfillmentStatus: 'pending' | 'partial' | 'complete';
+    fulfillmentStatus: 'pending' | 'partial' | 'complete' | 'refunded';
     channel: 'online_store' | 'admin' | 'pos' | 'agent' | 'app';
     salesChannelId: string;
     marketId: string | null;
+    language: string;
     currency: string;
     subtotalMinor: number;
     shippingMinor: number;
@@ -5169,6 +5183,7 @@ export type OrderResource = {
         sku: string | null;
         quantity: number;
         fulfilledQuantity: number;
+        fulfillableQuantity?: number;
         addedAt?: string;
         unitPriceMinor: number;
         subtotalMinor: number;
@@ -5238,6 +5253,7 @@ export type OrderResource = {
         tenderedMinor: number;
         changeMinor: number;
     } | null;
+    placedAt: string | null;
     createdAt: string;
     updatedAt: string;
     deletedAt: string | null;
@@ -8779,6 +8795,10 @@ export type AdminOrderLine = {
      * Returned units no refund names yet.
      */
     returnOwedQuantity?: number;
+    /**
+     * Units left to hand over: ordered, less handed over, less those a refund gave the money back for.
+     */
+    fulfillableQuantity: number;
     extras?: OrderLineExtras;
 };
 
@@ -9555,6 +9575,10 @@ export type AppDetail = AppSummary & {
      * Events the app lists that the platform no longer sends: the rest of the app runs.
      */
     goneEvents: Array<string>;
+    /**
+     * People this app sent the most messages it may send one person in the last 24 hours (marketing has its own limit). It reads that it may go on later.
+     */
+    peopleAtMessageLimit: number;
     /**
      * The questions of `request.requiredQuestions` with the words buyers see.
      */
@@ -26781,6 +26805,7 @@ export type GetApiV1OrdersStatusByTokenResponses = {
         data: {
             status: string;
             orderId?: string;
+            orderNumber?: number | null;
             error?: string;
             message?: string;
         };
@@ -30640,6 +30665,76 @@ export type PostApiV1OrdersPaymentViewResponses = {
 };
 
 export type PostApiV1OrdersPaymentViewResponse = PostApiV1OrdersPaymentViewResponses[keyof PostApiV1OrdersPaymentViewResponses];
+
+export type PostApiV1OrdersStartOverData = {
+    body: {
+        orderId: string;
+        /**
+         * The order's receipt token; a payment link's token does not do.
+         */
+        receiptToken: string;
+    };
+    path?: never;
+    query?: never;
+    url: '/api/v1/orders/start-over';
+};
+
+export type PostApiV1OrdersStartOverErrors = {
+    /**
+     * Validation error
+     */
+    400: ErrorResponse;
+    /**
+     * Unauthorized
+     */
+    401: ErrorResponse;
+    /**
+     * Forbidden
+     */
+    403: ErrorResponse;
+    /**
+     * Not found
+     */
+    404: ErrorResponse;
+    /**
+     * The request body is larger than this operation takes (`payload_too_large`, `details.maxBytes`)
+     */
+    413: {
+        success: false;
+        error: {
+            code: string;
+            message: string;
+            details?: unknown;
+        };
+    };
+    /**
+     * Rate limit exceeded
+     */
+    429: ErrorResponse;
+    /**
+     * Server error
+     */
+    500: ErrorResponse;
+};
+
+export type PostApiV1OrdersStartOverError = PostApiV1OrdersStartOverErrors[keyof PostApiV1OrdersStartOverErrors];
+
+export type PostApiV1OrdersStartOverResponses = {
+    /**
+     * Whether the checkout ended
+     */
+    200: {
+        success: true;
+        data: {
+            /**
+             * False: it is no longer unpaid, or its payment is being started or completed; the payment page says which.
+             */
+            ended: boolean;
+        };
+    };
+};
+
+export type PostApiV1OrdersStartOverResponse = PostApiV1OrdersStartOverResponses[keyof PostApiV1OrdersStartOverResponses];
 
 export type GetApiV1AdminResourcesOrdersData = {
     body?: never;
@@ -47546,7 +47641,7 @@ export type GetApiV1AdminCustomersResponses = {
                 page: number;
                 limit: number;
                 /**
-                 * Matching rows: exact up to the store's count cap, otherwise the cap with totalIsCapped true.
+                 * Matching rows: exact, or a lower bound with totalIsCapped true.
                  */
                 total: number;
                 totalPages: number;
@@ -47560,7 +47655,7 @@ export type GetApiV1AdminCustomersResponses = {
                 offset: number | null;
             };
             /**
-             * Large lists are walked with opaque cursors: pass pageInfo.endCursor as `after` for the next page and pageInfo.startCursor as `before` for the previous one. `page` still works for the first rows, up to the store's count cap. `total` is exact up to that many rows and a lower bound above it (see totalIsCapped).
+             * Large lists are walked with opaque cursors: pass pageInfo.endCursor as `after` for the next page and pageInfo.startCursor as `before` for the previous one. `page` still works for the first rows, up to the store's limit. `total` is exact up to 1,000 rows and a lower bound above that, or for a search that matches thousands of rows (see totalIsCapped).
              */
             pageInfo: {
                 hasNextPage: boolean;
@@ -50196,7 +50291,7 @@ export type GetApiV1AdminDiscountsResponses = {
                 page: number;
                 limit: number;
                 /**
-                 * Matching rows: exact up to the store's count cap, otherwise the cap with totalIsCapped true.
+                 * Matching rows: exact, or a lower bound with totalIsCapped true.
                  */
                 total: number;
                 totalPages: number;
@@ -56863,7 +56958,7 @@ export type GetApiV1AdminInventoryData = {
          */
         section?: 'variants' | 'movements' | 'alerts';
         /**
-         * Product or SKU search term
+         * Words of the product name or the SKU (each from its start), or an exact barcode
          */
         search?: string;
         /**
@@ -56911,7 +57006,7 @@ export type GetApiV1AdminInventoryData = {
          */
         movementHealthOnly?: 'true';
         /**
-         * Sort field
+         * Sort field of the variants section. `available` reads every SKU: use `status` to find what is low or sold out.
          */
         sort?: 'productName' | 'sku' | 'available';
         /**
@@ -57037,14 +57132,24 @@ export type GetApiV1AdminInventoryResponses = {
                 limit: number;
                 total: number;
                 totalPages: number;
+                /**
+                 * More rows match than were counted (up to 1,000, or to the page shown when that is further): show "1,000+".
+                 */
+                totalIsCapped: boolean;
             };
-            stats?: {
-                totalVariants: number;
-                totalOnHand: number;
-                totalReserved: number;
-                totalAvailable: number;
-                outOfStockCount: number;
-                lowStockCount: number;
+            totals?: {
+                /**
+                 * Products with at least one SKU in this status: what a merchant restocks.
+                 */
+                products: number;
+                /**
+                 * SKUs in this status (every alert, not only the listed ones), counted up to 1,000.
+                 */
+                skus: number;
+                /**
+                 * More SKUs are in this status than were counted: show both numbers as "1,000+".
+                 */
+                atLeast: boolean;
             };
             ledgerHealth?: {
                 v2Rows: number;
@@ -57176,9 +57281,13 @@ export type GetApiV1AdminInventoryAlertsResponses = {
                  */
                 products: number;
                 /**
-                 * SKUs in this status (every alert, not only the first 50).
+                 * SKUs in this status (every alert, not only the listed ones), counted up to 1,000.
                  */
                 skus: number;
+                /**
+                 * More SKUs are in this status than were counted: show both numbers as "1,000+".
+                 */
+                atLeast: boolean;
             };
         };
     };
@@ -72922,6 +73031,7 @@ export type GetApiV1AdminSettingsDeliveryProvidersResponses = {
                 courierName: string;
                 requiredLocations: Array<'city' | 'zone' | 'area'>;
                 canFindShipment: boolean;
+                canCancelShipment: boolean;
                 isActive: boolean;
                 countries: 'any' | Array<string>;
                 readiness?: {
@@ -73029,6 +73139,7 @@ export type PostApiV1AdminSettingsDeliveryProvidersResponses = {
             courierName: string;
             requiredLocations: Array<'city' | 'zone' | 'area'>;
             canFindShipment: boolean;
+            canCancelShipment: boolean;
             isActive: boolean;
             countries: 'any' | Array<string>;
             readiness?: {
@@ -73131,6 +73242,7 @@ export type PutApiV1AdminSettingsDeliveryProvidersResponses = {
             courierName: string;
             requiredLocations: Array<'city' | 'zone' | 'area'>;
             canFindShipment: boolean;
+            canCancelShipment: boolean;
             isActive: boolean;
             countries: 'any' | Array<string>;
             readiness?: {
@@ -73169,6 +73281,7 @@ export type PutApiV1AdminSettingsDeliveryProvidersResponses = {
             courierName: string;
             requiredLocations: Array<'city' | 'zone' | 'area'>;
             canFindShipment: boolean;
+            canCancelShipment: boolean;
             isActive: boolean;
             countries: 'any' | Array<string>;
             readiness?: {
@@ -73302,6 +73415,7 @@ export type GetApiV1AdminSettingsDeliveryProvidersByIdResponses = {
             courierName: string;
             requiredLocations: Array<'city' | 'zone' | 'area'>;
             canFindShipment: boolean;
+            canCancelShipment: boolean;
             isActive: boolean;
             countries: 'any' | Array<string>;
             readiness?: {
@@ -76744,6 +76858,68 @@ export type PostApiV1AdminOrdersByIdShipmentsByShipmentIdRefreshResponses = {
 
 export type PostApiV1AdminOrdersByIdShipmentsByShipmentIdRefreshResponse = PostApiV1AdminOrdersByIdShipmentsByShipmentIdRefreshResponses[keyof PostApiV1AdminOrdersByIdShipmentsByShipmentIdRefreshResponses];
 
+export type PostApiV1AdminOrdersByIdShipmentsByShipmentIdCancelData = {
+    body?: never;
+    path: {
+        id: string;
+        shipmentId: string;
+    };
+    query?: never;
+    url: '/api/v1/admin/orders/{id}/shipments/{shipmentId}/cancel';
+};
+
+export type PostApiV1AdminOrdersByIdShipmentsByShipmentIdCancelErrors = {
+    /**
+     * Validation error
+     */
+    400: ErrorResponse;
+    /**
+     * Unauthorized
+     */
+    401: ErrorResponse;
+    /**
+     * Forbidden
+     */
+    403: ErrorResponse;
+    /**
+     * Not found
+     */
+    404: ErrorResponse;
+    /**
+     * Conflict
+     */
+    409: ErrorResponse;
+    /**
+     * Service unavailable
+     */
+    503: ErrorResponse;
+};
+
+export type PostApiV1AdminOrdersByIdShipmentsByShipmentIdCancelError = PostApiV1AdminOrdersByIdShipmentsByShipmentIdCancelErrors[keyof PostApiV1AdminOrdersByIdShipmentsByShipmentIdCancelErrors];
+
+export type PostApiV1AdminOrdersByIdShipmentsByShipmentIdCancelResponses = {
+    /**
+     * What the courier answered
+     */
+    200: {
+        success: true;
+        data: {
+            /**
+             * `cancelled`: done. `refused`: the courier goes on with the parcel and collects its cash. `requested`: it decides later. `no_answer`: nobody knows whether it heard. `moved`: it reported another state while it was asked (`shipmentStatus`).
+             */
+            outcome: 'cancelled' | 'refused' | 'requested' | 'no_answer' | 'moved';
+            courierName: string;
+            /**
+             * The courier's own words, when it gave any.
+             */
+            message: string | null;
+            shipmentStatus: string;
+        };
+    };
+};
+
+export type PostApiV1AdminOrdersByIdShipmentsByShipmentIdCancelResponse = PostApiV1AdminOrdersByIdShipmentsByShipmentIdCancelResponses[keyof PostApiV1AdminOrdersByIdShipmentsByShipmentIdCancelResponses];
+
 export type PostApiV1AdminOrdersByIdShipmentsByShipmentIdReconcileData = {
     body: {
         courierReport?: 'apply' | 'keep';
@@ -77419,9 +77595,20 @@ export type GetApiV1AdminOrdersByIdInvoiceResponses = {
                 quantity: number;
             }>;
             /**
+             * Units already handed over while others are left, by line: the packing slip leaves them out
+             */
+            sentUnits?: Array<{
+                itemId: string;
+                quantity: number;
+            }>;
+            /**
              * The language the buyer's copy prints in: the order's presence's, else the store's (as the buyer's emails speak it). A staff copy prints in the staff member's.
              */
             buyerLanguage: 'en' | 'bn';
+            /**
+             * The name an installed app gives the order's payment method (`SSLCommerz`); null for the platform's own methods and for an app that is gone.
+             */
+            paymentMethodName: string | null;
         };
     };
 };
@@ -77679,9 +77866,20 @@ export type PostApiV1AdminOrdersByIdInvoiceResponses = {
                 quantity: number;
             }>;
             /**
+             * Units already handed over while others are left, by line: the packing slip leaves them out
+             */
+            sentUnits?: Array<{
+                itemId: string;
+                quantity: number;
+            }>;
+            /**
              * The language the buyer's copy prints in: the order's presence's, else the store's (as the buyer's emails speak it). A staff copy prints in the staff member's.
              */
             buyerLanguage: 'en' | 'bn';
+            /**
+             * The name an installed app gives the order's payment method (`SSLCommerz`); null for the platform's own methods and for an app that is gone.
+             */
+            paymentMethodName: string | null;
         };
     };
 };
@@ -78657,7 +78855,7 @@ export type GetApiV1AdminOrdersCatalogProductsResponses = {
                 page: number;
                 limit: number;
                 /**
-                 * Matching rows: exact up to the store's count cap, otherwise the cap with totalIsCapped true.
+                 * Matching rows: exact, or a lower bound with totalIsCapped true.
                  */
                 total: number;
                 totalPages: number;
@@ -78671,7 +78869,7 @@ export type GetApiV1AdminOrdersCatalogProductsResponses = {
                 offset: number | null;
             };
             /**
-             * Large lists are walked with opaque cursors: pass pageInfo.endCursor as `after` for the next page and pageInfo.startCursor as `before` for the previous one. `page` still works for the first rows, up to the store's count cap. `total` is exact up to that many rows and a lower bound above it (see totalIsCapped).
+             * Large lists are walked with opaque cursors: pass pageInfo.endCursor as `after` for the next page and pageInfo.startCursor as `before` for the previous one. `page` still works for the first rows, up to the store's limit. `total` is exact up to 1,000 rows and a lower bound above that, or for a search that matches thousands of rows (see totalIsCapped).
              */
             pageInfo: {
                 hasNextPage: boolean;
@@ -78738,7 +78936,7 @@ export type GetApiV1AdminOrdersData = {
         /**
          * Filter by fulfillment status
          */
-        fulfillmentStatus?: 'pending' | 'partial' | 'complete';
+        fulfillmentStatus?: 'pending' | 'partial' | 'complete' | 'refunded';
         /**
          * How the order reaches the buyer: delivery (ships to an address), pickup, or none (nothing physical).
          */
@@ -78986,7 +79184,7 @@ export type GetApiV1AdminOrdersResponses = {
                 page: number;
                 limit: number;
                 /**
-                 * Matching rows: exact up to the store's count cap, otherwise the cap with totalIsCapped true.
+                 * Matching rows: exact, or a lower bound with totalIsCapped true.
                  */
                 total: number;
                 totalPages: number;
@@ -79000,7 +79198,7 @@ export type GetApiV1AdminOrdersResponses = {
                 offset: number | null;
             };
             /**
-             * Large lists are walked with opaque cursors: pass pageInfo.endCursor as `after` for the next page and pageInfo.startCursor as `before` for the previous one. `page` still works for the first rows, up to the store's count cap. `total` is exact up to that many rows and a lower bound above it (see totalIsCapped).
+             * Large lists are walked with opaque cursors: pass pageInfo.endCursor as `after` for the next page and pageInfo.startCursor as `before` for the previous one. `page` still works for the first rows, up to the store's limit. `total` is exact up to 1,000 rows and a lower bound above that, or for a search that matches thousands of rows (see totalIsCapped).
              */
             pageInfo: {
                 hasNextPage: boolean;
@@ -79221,7 +79419,7 @@ export type GetApiV1AdminOrdersExportData = {
         format?: 'summary' | 'items';
         paymentStatus?: 'unpaid' | 'partial' | 'paid' | 'partially_refunded' | 'refunded' | 'failed';
         paymentMethod?: string;
-        fulfillmentStatus?: 'pending' | 'partial' | 'complete';
+        fulfillmentStatus?: 'pending' | 'partial' | 'complete' | 'refunded';
         /**
          * How the order reaches the buyer: delivery (ships to an address), pickup, or none (nothing physical).
          */
@@ -79537,7 +79735,7 @@ export type GetApiV1AdminOrdersPaymentRecoveryResponses = {
                 page: number;
                 limit: number;
                 /**
-                 * Matching rows: exact up to the store's count cap, otherwise the cap with totalIsCapped true.
+                 * Matching rows: exact, or a lower bound with totalIsCapped true.
                  */
                 total: number;
                 totalPages: number;
@@ -79551,7 +79749,7 @@ export type GetApiV1AdminOrdersPaymentRecoveryResponses = {
                 offset: number | null;
             };
             /**
-             * Large lists are walked with opaque cursors: pass pageInfo.endCursor as `after` for the next page and pageInfo.startCursor as `before` for the previous one. `page` still works for the first rows, up to the store's count cap. `total` is exact up to that many rows and a lower bound above it (see totalIsCapped).
+             * Large lists are walked with opaque cursors: pass pageInfo.endCursor as `after` for the next page and pageInfo.startCursor as `before` for the previous one. `page` still works for the first rows, up to the store's limit. `total` is exact up to 1,000 rows and a lower bound above that, or for a search that matches thousands of rows (see totalIsCapped).
              */
             pageInfo: {
                 hasNextPage: boolean;
@@ -79598,7 +79796,7 @@ export type GetApiV1AdminOrdersPaymentRecoveryExportData = {
         /**
          * Filter by fulfillment status
          */
-        fulfillmentStatus?: 'pending' | 'partial' | 'complete';
+        fulfillmentStatus?: 'pending' | 'partial' | 'complete' | 'refunded';
         /**
          * Show archived orders
          */
@@ -80290,7 +80488,7 @@ export type PostApiV1AdminOrdersArchiveData = {
                 openRequest?: boolean;
                 paymentStatus?: 'unpaid' | 'partial' | 'paid' | 'partially_refunded' | 'refunded' | 'failed';
                 paymentMethod?: string;
-                fulfillmentStatus?: 'pending' | 'partial' | 'complete';
+                fulfillmentStatus?: 'pending' | 'partial' | 'complete' | 'refunded';
                 /**
                  * How the order reaches the buyer: delivery (ships to an address), pickup, or none (nothing physical).
                  */
@@ -81587,6 +81785,10 @@ export type GetApiV1AdminOrdersByIdItemsResponses = {
              * Returned units no refund names yet.
              */
             returnOwedQuantity?: number;
+            /**
+             * Units left to hand over: ordered, less handed over, less those a refund gave the money back for.
+             */
+            fulfillableQuantity: number;
             /**
              * The order's currency: the line's amounts are in it.
              */
@@ -85458,7 +85660,7 @@ export type GetApiV1AdminProductsResponses = {
                 page: number;
                 limit: number;
                 /**
-                 * Matching rows: exact up to the store's count cap, otherwise the cap with totalIsCapped true.
+                 * Matching rows: exact, or a lower bound with totalIsCapped true.
                  */
                 total: number;
                 totalPages: number;
@@ -85472,7 +85674,7 @@ export type GetApiV1AdminProductsResponses = {
                 offset: number | null;
             };
             /**
-             * Large lists are walked with opaque cursors: pass pageInfo.endCursor as `after` for the next page and pageInfo.startCursor as `before` for the previous one. `page` still works for the first rows, up to the store's count cap. `total` is exact up to that many rows and a lower bound above it (see totalIsCapped).
+             * Large lists are walked with opaque cursors: pass pageInfo.endCursor as `after` for the next page and pageInfo.startCursor as `before` for the previous one. `page` still works for the first rows, up to the store's limit. `total` is exact up to 1,000 rows and a lower bound above that, or for a search that matches thousands of rows (see totalIsCapped).
              */
             pageInfo: {
                 hasNextPage: boolean;
@@ -85852,7 +86054,7 @@ export type GetApiV1AdminProductsSummariesResponses = {
                 page: number;
                 limit: number;
                 /**
-                 * Matching rows: exact up to the store's count cap, otherwise the cap with totalIsCapped true.
+                 * Matching rows: exact, or a lower bound with totalIsCapped true.
                  */
                 total: number;
                 totalPages: number;
@@ -85866,7 +86068,7 @@ export type GetApiV1AdminProductsSummariesResponses = {
                 offset: number | null;
             };
             /**
-             * Large lists are walked with opaque cursors: pass pageInfo.endCursor as `after` for the next page and pageInfo.startCursor as `before` for the previous one. `page` still works for the first rows, up to the store's count cap. `total` is exact up to that many rows and a lower bound above it (see totalIsCapped).
+             * Large lists are walked with opaque cursors: pass pageInfo.endCursor as `after` for the next page and pageInfo.startCursor as `before` for the previous one. `page` still works for the first rows, up to the store's limit. `total` is exact up to 1,000 rows and a lower bound above that, or for a search that matches thousands of rows (see totalIsCapped).
              */
             pageInfo: {
                 hasNextPage: boolean;
@@ -95142,9 +95344,12 @@ export type GetApiV1AdminAgentAccessApprovalsByApprovalIdResponses = {
             unreviewable: Array<string>;
             recordsDigest: string;
             /**
-             * When exactly this change ran before, or may have, in the last day (ISO 8601): approved again, it runs again.
+             * Exactly this change ran before, or may have, in the last day, by any connection: when (ISO 8601), and what approving does now. `nothing`: it carries that run's retry key, so the store answers with its result; `change`: it runs again; `money`: it moves money a second time.
              */
-            ranBefore: string | null;
+            ranBefore: {
+                at: string;
+                again: 'nothing' | 'change' | 'money';
+            } | null;
         };
     };
 };
@@ -101461,7 +101666,7 @@ export type GetApiV1AdminGiftCardsResponses = {
             items: Array<AdminGiftCardSummary>;
             nextCursor: string | null;
             /**
-             * Cards the filter matches: exact up to the store's count cap, else the cap with totalIsCapped.
+             * Cards the filter matches: exact up to 1,000, else 1,000 with totalIsCapped.
              */
             total: number;
             totalIsCapped: boolean;

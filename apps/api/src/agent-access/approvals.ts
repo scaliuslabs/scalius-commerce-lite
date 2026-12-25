@@ -17,7 +17,7 @@
 // asks at once, meet on one row and get the live request's link instead of a
 // second one, and the owner never approves the same change twice.
 import { sha256Hex } from "@scalius/shared/hash";
-import { and, desc, eq, gt, inArray, isNull, lte, or, sql } from "drizzle-orm";
+import { and, desc, eq, gt, inArray, isNull, lte, notBetween, or, sql } from "drizzle-orm";
 import type { Database } from "@scalius/database/client";
 import { buildBatchGuard, isBatchGuardError, safeBatch } from "@scalius/database/client";
 import { agentAuditEvents, agentBrowserHandoffs } from "@scalius/database/schema";
@@ -46,6 +46,7 @@ import {
   type SummaryRowKind,
   type SummaryValueType,
 } from "./summary-rows";
+import type { ChangeMark } from "./change-mark";
 import type { AgentPrincipal } from "./types";
 import { afterResponse, type BackgroundCaller } from "../background/after-response";
 import { logOpsEvent } from "../utils/ops-log";
@@ -65,6 +66,8 @@ interface ApprovalPayload {
   /** What the owner reads, as typed rows (written by mcp/confirm-summary.ts, shaped by ./summary-rows.ts); the page labels each by its kind. */
   rows: SummaryRow[];
   operationIds: string[];
+  /** What each of those operations changes, as it is looked for among the changes that ran (./change-mark.ts). */
+  changes: ChangeMark[];
   /** A digest of all of it as it read when it was asked for: the rows and every record they name. */
   shown: string;
 }
@@ -230,7 +233,7 @@ async function readPayload(approvalId: string, encrypted: string, env: Env): Pro
       requireEncryptionKey(env),
       handoffActionOwner(approvalId),
     ))) as Partial<ApprovalPayload>;
-    if (value.kind !== "approval" || typeof value.binding !== "string" || !Array.isArray(value.rows) || !Array.isArray(value.operationIds) || typeof value.shown !== "string") return null;
+    if (value.kind !== "approval" || typeof value.binding !== "string" || !Array.isArray(value.rows) || !Array.isArray(value.operationIds) || !Array.isArray(value.changes) || typeof value.shown !== "string") return null;
     return value as ApprovalPayload;
   } catch {
     return null;
@@ -252,7 +255,7 @@ export async function requestAgentApproval(
   db: Database,
   env: Env,
   principal: AgentPrincipal,
-  input: { binding: string; rows: readonly SummaryRow[]; operationIds: readonly string[] },
+  input: { binding: string; rows: readonly SummaryRow[]; operationIds: readonly string[]; changes: readonly ChangeMark[] },
   caller?: BackgroundCaller,
 ): Promise<AgentApprovalLink & { summary: string; reused?: true }> {
   const approvalId = await approvalIdFor(principal, input.binding);
@@ -268,9 +271,12 @@ export async function requestAgentApproval(
   };
   const rows = storedRows(input.rows);
   const live = await findLiveApproval(db, env, principal, approvalId, input.binding);
-  const ranBefore = ranBeforeText(await lastRunOf(db, principal.grantId, approvalId));
+  const operationIds = [...input.operationIds].slice(0, 20);
+  const changes = [...input.changes].slice(0, 20);
+  const runs = await runsOf(db, operationIds, changes);
+  const ranBefore = ranBeforeText(ranBeforeOf(runs, principal.grantId, changes));
   const shown = await shownDigest(db, env, rows);
-  if (live?.payload.shown === shown) return reused(live);
+  if (live?.payload.shown === shown && !losesRetryKey(runs, principal.grantId, live.payload.changes, changes)) return reused(live);
   // The store moved since that one was asked for: the owner reads the change as it is now.
   if (live) await endApproval(db, approvalId, live.expiresAt);
   const now = Math.floor(Date.now() / 1000);
@@ -278,7 +284,8 @@ export async function requestAgentApproval(
     kind: "approval",
     binding: input.binding,
     rows,
-    operationIds: [...input.operationIds].slice(0, 20),
+    operationIds,
+    changes,
     shown,
   };
   const encryptedAction = await sealPayload(payload, env, approvalId);
@@ -427,13 +434,14 @@ export interface AgentApprovalView {
   /** Why the change cannot be approved (records it names that cannot be named, parts not shown); empty when it can. */
   unreviewable: string[];
   /**
-   * A digest of the records as the page shows them (names, amounts, a role's
-   * permissions): the page sends it back with its approval, which is refused
-   * when a record changed since the person read it.
+   * A digest of what the page shows beside the request: the records (names,
+   * amounts, a role's permissions) and whether the change ran before. The page
+   * sends it back with its approval, which is refused when any of it changed
+   * since the person read it.
    */
   recordsDigest: string;
-  /** When exactly this change ran before (or may have), in the last day: approved again, it runs again. */
-  ranBefore: string | null;
+  /** Exactly this change ran before (or may have), in the last day. */
+  ranBefore: AgentRanBefore | null;
 }
 
 async function readRequester(db: Database, grantId: string): Promise<AgentApprovalRequester | null> {
@@ -696,6 +704,7 @@ export async function readAgentApproval(
   const requester = await readRequester(db, row.grantId);
   const rows = storedRows(payload.rows);
   const targets = await readTargets(db, env, rows);
+  const ranBefore = ranBeforeOf(await runsOf(db, payload.operationIds, payload.changes), row.grantId, payload.changes);
   return {
     approvalId,
     status: row.status === "active" ? "pending" : "approved",
@@ -706,8 +715,8 @@ export async function readAgentApproval(
     requester,
     targets,
     unreviewable: [...incompleteSummaryReasons(rows), ...unnamedRecordReasons(rows, targets)],
-    recordsDigest: await recordsDigest(targets),
-    ranBefore: await lastRunOf(db, row.grantId, approvalId),
+    recordsDigest: await sha256Hex(JSON.stringify([await recordsDigest(targets), ranBefore])),
+    ranBefore,
   };
 }
 
@@ -797,7 +806,7 @@ export async function approveAgentChange(db: Database, env: Env, approvalId: str
 /** What the owner approved no longer reads as it did: nothing runs on it, and they are asked again. */
 export class AgentApprovalOutdatedError extends AgentDispatchError {
   constructor() {
-    super("approval_outdated", "Nothing ran: what the owner approved has changed since (a name, a code, a price or a balance). They are asked again, with how it reads now.", 409);
+    super("approval_outdated", "Nothing ran: what the owner approved has changed since (a name, a code, a price or a balance), or ran meanwhile. They are asked again, with how it reads now.", 409);
   }
 }
 
@@ -814,6 +823,7 @@ async function readOwnRequest(db: Database, env: Env, principal: AgentPrincipal,
   const row = await db.select({
     status: agentBrowserHandoffs.status,
     expiresAt: agentBrowserHandoffs.expiresAt,
+    consumedAt: agentBrowserHandoffs.consumedAt,
     encryptedAction: agentBrowserHandoffs.encryptedAction,
   }).from(agentBrowserHandoffs).where(and(
     eq(agentBrowserHandoffs.id, approvalId),
@@ -851,15 +861,66 @@ function usesOfApproval(db: Database, grantId: string, approvalId: string) {
 /** The store answered that it did not take the change: nothing of it was saved. */
 const refused = (use: { httpStatus: number | null }) => use.httpStatus !== null && use.httpStatus >= 400 && use.httpStatus < 500;
 
-/**
- * When exactly this change ran before (or may have), or null. Approved again it
- * runs again, so whoever is asked reads that first.
- */
-async function lastRunOf(db: Database, grantId: string, approvalId: string): Promise<string | null> {
-  return (await usesOfApproval(db, grantId, approvalId)).find((use) => !refused(use))?.createdAt.toISOString() ?? null;
+/** Exactly this change ran before, or may have, and what approving it now does. */
+export interface AgentRanBefore {
+  at: string;
+  /** `nothing`: it carries the retry key of that run, so the store answers with its result; `change`: it runs again; `money`: it moves money a second time. */
+  again: "nothing" | "change" | "money";
 }
 
-const ranBeforeText = (at: string | null) => at ? `\nNote: exactly this change already ran at ${at}, or may have. Approved again, it runs again.` : "";
+interface EarlierRun {
+  grantId: string | null;
+  createdAt: Date;
+  change: string;
+  keys: string;
+}
+
+/** The runs of these very changes in the last day, newest first, whichever connection or lane they came by; not those the store refused. */
+async function runsOf(db: Database, operationIds: readonly string[], changes: readonly ChangeMark[]): Promise<EarlierRun[]> {
+  if (changes.length === 0) return [];
+  const change = sql<string>`json_extract(${agentAuditEvents.metadataJson}, '$.change')`;
+  return db.select({
+    grantId: agentAuditEvents.grantId,
+    createdAt: agentAuditEvents.createdAt,
+    change,
+    keys: sql<string>`coalesce(json_extract(${agentAuditEvents.metadataJson}, '$.changeKeys'), '')`,
+  }).from(agentAuditEvents).where(and(
+    inArray(agentAuditEvents.operationId, [...new Set(operationIds)]),
+    gt(agentAuditEvents.createdAt, new Date(Date.now() - USED_APPROVAL_LOOKBACK_MS)),
+    or(isNull(agentAuditEvents.httpStatus), notBetween(agentAuditEvents.httpStatus, 400, 499)),
+    inArray(change, [...new Set(changes.map((mark) => mark.change))]),
+  )).orderBy(desc(agentAuditEvents.createdAt)).limit(100).catch(() => {
+    throw new AgentDispatchError("agent_audit_unavailable", "Nothing ran: whether this change ran before could not be read from the agent audit log. Try again in a moment.", 503);
+  });
+}
+
+/** What those runs say of these changes asked for by this connection: a retry key is a connection's own, so only its own run under it is answered again. */
+function ranBeforeOf(runs: readonly EarlierRun[], grantId: string, changes: readonly ChangeMark[]): AgentRanBefore | null {
+  const found = changes.flatMap((mark) => {
+    const same = runs.filter((run) => run.change === mark.change);
+    if (same.length === 0) return [];
+    const replayed = mark.key !== null && same.some((run) => run.grantId === grantId && run.keys.split(".").includes(mark.key!));
+    return [{ at: same[0]!.createdAt, again: replayed ? "nothing" as const : mark.money ? "money" as const : "change" as const }];
+  });
+  // What happens twice is said before what does not.
+  const said = (["money", "change", "nothing"] as const).map((again) => found.filter((each) => each.again === again)).find((each) => each.length > 0);
+  if (!said) return null;
+  const at = said.reduce((latest, each) => each.at > latest ? each.at : latest, said[0]!.at);
+  return { at: at.toISOString(), again: said[0]!.again };
+}
+
+/** The owner reads that a retry key keeps this from running twice, and it now comes without that key. */
+function losesRetryKey(runs: readonly EarlierRun[], grantId: string, shown: readonly ChangeMark[], now: readonly ChangeMark[]): boolean {
+  return ranBeforeOf(runs, grantId, shown)?.again === "nothing" && ranBeforeOf(runs, grantId, now)?.again !== "nothing";
+}
+
+function ranBeforeText(ran: AgentRanBefore | null): string {
+  if (!ran) return "";
+  const again = ran.again === "nothing" ? "It carries the same retry key as then, so nothing is done twice: the store answers with the first result."
+    : ran.again === "money" ? "Approved again, it moves the money a second time."
+      : "Approved again, it runs again.";
+  return `\nNote: exactly this change already ran at ${ran.at}, or may have. ${again}`;
+}
 
 /**
  * Why no live request answers to this id, as exactly as the store knows it.
@@ -904,7 +965,7 @@ export interface PendingAgentApprovalState {
   status: "pending";
   approvalId: string;
   expiresAt: Date;
-  rows: SummaryRow[];
+  payload: Pick<ApprovalPayload, "rows" | "operationIds" | "changes">;
 }
 
 /**
@@ -912,8 +973,9 @@ export interface PendingAgentApprovalState {
  * refusal, with the summary the agent reads. Built only for the answer sent.
  */
 export async function pendingApprovalError(db: Database, env: Env, grantId: string, pending: PendingAgentApprovalState): Promise<AgentApprovalPendingError> {
+  const { rows, operationIds, changes } = pending.payload;
   return new AgentApprovalPendingError({
-    summary: await approvalSummary(db, env, pending.rows) + ranBeforeText(await lastRunOf(db, grantId, pending.approvalId)),
+    summary: await approvalSummary(db, env, rows) + ranBeforeText(ranBeforeOf(await runsOf(db, operationIds, changes), grantId, changes)),
     approvalId: pending.approvalId,
     approvalUrl: approvalUrlFor(env, pending.approvalId),
     expiresAt: pending.expiresAt.toISOString(),
@@ -935,18 +997,28 @@ export async function peekAgentApproval(
   const row = await readOwnRequest(db, env, principal, approvalId, binding);
   if (!row) throw await invalidApproval(db, principal, approvalId, binding);
   if (row.status === "active") {
-    return { status: "pending", approvalId, expiresAt: row.expiresAt, rows: row.payload.rows };
+    return { status: "pending", approvalId, expiresAt: row.expiresAt, payload: row.payload };
   }
   if (row.status === "expired") throw new AgentDispatchError("confirmation_declined", DECLINED_MESSAGE, 403);
   if (row.status !== "consumed") throw await invalidApproval(db, principal, approvalId, binding);
   return { status: "approved" };
 }
 
+/** This change ran after its owner approved it (another connection's approval), or comes without the retry key they read of. */
+async function ranSince(db: Database, grantId: string, shown: ApprovalPayload, approvedAt: Date | null, changes: readonly ChangeMark[]): Promise<boolean> {
+  const runs = await runsOf(db, shown.operationIds, changes);
+  const ran = ranBeforeOf(runs, grantId, changes);
+  if (!ran || ran.again === "nothing") return false;
+  return (approvedAt !== null && new Date(ran.at) > approvedAt) || losesRetryKey(runs, grantId, shown.changes, changes);
+}
+
 /**
  * Runs the agent's retry only on an approval its owner gave for exactly this
  * grant, credential, operations and input; uses it up. A request still
  * waiting for the owner answers `approval_pending` (428) with its link.
- * `rows` are what the change reads as now, compared with what the owner saw;
+ * `rows` are what the change reads as now, compared with what the owner saw,
+ * and `changes` what it is: one that ran since they approved, or that comes
+ * without the retry key they were told of, is asked again;
  * null only for a checkout whose quote is refused now, which has no total to
  * compare: its order is held to the quote and cart the owner approved by its
  * own fingerprint and revision.
@@ -958,6 +1030,7 @@ export async function redeemAgentApproval(
   approvalId: string,
   binding: string,
   rows: readonly SummaryRow[] | null,
+  changes: readonly ChangeMark[],
 ): Promise<void> {
   const row = await readOwnRequest(db, env, principal, approvalId, binding);
   if (!row) throw await invalidApproval(db, principal, approvalId, binding);
@@ -966,14 +1039,14 @@ export async function redeemAgentApproval(
       status: "pending",
       approvalId,
       expiresAt: row.expiresAt,
-      rows: row.payload.rows,
+      payload: row.payload,
     });
   }
   // Declining writes `expired` before the window ends (decideAgentApproval), so
   // a row in it that the read above still found is a decline: say stop.
   if (row.status === "expired") throw new AgentDispatchError("confirmation_declined", DECLINED_MESSAGE, 403);
   if (row.status !== "consumed") throw await invalidApproval(db, principal, approvalId, binding);
-  if (rows && row.payload.shown !== await shownDigest(db, env, storedRows(rows))) {
+  if (rows && (row.payload.shown !== await shownDigest(db, env, storedRows(rows)) || await ranSince(db, principal.grantId, row.payload, row.consumedAt, changes))) {
     await endApproval(db, approvalId, row.expiresAt);
     logOpsEvent("info", "agent_access.approval_outdated", { approval: approvalTag(approvalId) });
     throw new AgentApprovalOutdatedError();

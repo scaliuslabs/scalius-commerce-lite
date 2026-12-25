@@ -2,11 +2,12 @@ import { useState } from "react";
 import { createFileRoute, redirect, useRouter } from "@tanstack/react-router";
 
 import { AccessPage } from "~/components/admin/agent-access";
+import { ApproveChange, useRanBeforeText } from "~/components/admin/agent-access/ApproveChange";
 import { ChangeApprovalSummary, ChangeApprovalTargets, changeRequesterText, closedTargetLists } from "~/components/admin/agent-access/ChangeApprovalDetails";
 import { describeApproval } from "~/components/admin/agent-access/approval-describe";
 import { SettingsCard } from "~/components/admin/settings/SettingsPage";
 import { Button } from "~/components/ui/button";
-import { formatDateTime, useLocale, useMessages } from "~/i18n";
+import { useLocale, useMessages } from "~/i18n";
 import { aiAccessMessages } from "~/i18n/settings-ai-access";
 import {
   getApiV1AdminAgentAccessApprovalsByApprovalId,
@@ -62,6 +63,7 @@ function ApprovalRoute() {
   const t = useMessages(aiAccessMessages);
   const locale = useLocale();
   const router = useRouter();
+  const ranBeforeText = useRanBeforeText(approval?.ranBefore ?? null, approval?.operationIds.length ?? 0);
   const [status, setStatus] = useState<"ready" | "saving" | "approved" | "declined" | "error" | "changed">(
     approval?.status === "approved" ? "approved" : "ready",
   );
@@ -125,8 +127,8 @@ function ApprovalRoute() {
           opened={opened}
           onOpen={(kind) => setOpened((current) => new Set(current).add(kind))}
         />
-        {approval.ranBefore && !answered ? (
-          <p role="alert" className="text-body text-destructive">{t("changeRanBefore", { time: formatDateTime(new Date(approval.ranBefore)) })}</p>
+        {ranBeforeText && !answered ? (
+          <p role="alert" className={approval.ranBefore?.again === "nothing" ? "text-body text-muted-foreground" : "text-body text-destructive"}>{ranBeforeText}</p>
         ) : null}
         {describable ? null : (
           <div role="alert" className="flex flex-col gap-1 text-body text-destructive">
@@ -154,15 +156,14 @@ function ApprovalRoute() {
         ) : null}
         {answered ? null : (
           <div className="flex flex-col gap-2 sm:flex-row">
-            <Button
-              type="button"
-              className="w-full sm:w-fit"
-              loading={status === "saving"}
+            <ApproveChange
+              ranBefore={approval.ranBefore}
+              steps={approval.operationIds.length}
+              amount={description.amount}
+              saving={status === "saving"}
               disabled={!describable || closed.length > 0 || unread}
-              onClick={() => void answer("approve")}
-            >
-              {t("changeApprove")}
-            </Button>
+              onApprove={() => void answer("approve")}
+            />
             <Button
               type="button"
               variant="outline"

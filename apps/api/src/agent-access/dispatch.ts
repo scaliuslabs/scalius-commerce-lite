@@ -14,6 +14,7 @@ import { withOperationDispatchPrincipal } from "./dispatch-context";
 import { nanoid } from "nanoid";
 import { getDb } from "@scalius/database/client";
 import { agentWriteResourceIds, attributionMetadata, readAgentConnection } from "./audit";
+import { runMark } from "./change-mark";
 import {
   AgentArtifactDeliveryError,
   stageAgentArtifact,
@@ -753,6 +754,8 @@ export async function dispatchOperationAs<P extends OperationPrincipal>(
   let auditErrorClass: string | null = null;
   // A write's one audit row: the admin boundary records it under this id before the route runs, and this completes it.
   const auditEventId = authority.writeAttribution && operation.risk !== "read" && !options.validateOnly ? `aae_${nanoid(20)}` : undefined;
+  // What it changes: an approval of the same change asked for later says that this one ran.
+  const change = auditEventId && !options.dryRun ? await runMark(operation, input) : null;
   let answerText: string | null = null;
   const traceLabel = { operationId: operation.operationId };
   // A response the agent must see once (a minted credential, a continuation's fields) never reaches a trace log.
@@ -813,6 +816,7 @@ export async function dispatchOperationAs<P extends OperationPrincipal>(
           validateOnly: options.validateOnly === true,
           ...(options.moneyFieldsChanged ? { moneyFieldsChanged: options.moneyFieldsChanged } : {}),
           ...(options.approvalId ? { approvalId: options.approvalId } : {}),
+          ...(change ? { change } : {}),
           ...(auditEventId ? { auditEventId } : {}),
         }),
         ctx,
@@ -948,6 +952,7 @@ export async function dispatchOperationAs<P extends OperationPrincipal>(
           ...(options.dryRun ? { dryRun: true } : {}),
           ...(w3cTraceId ? { w3cTraceId } : {}),
           ...(attribution ?? {}),
+          ...(change ?? {}),
         },
       }, env), traceLabel);
     } catch {

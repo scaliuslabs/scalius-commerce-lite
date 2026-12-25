@@ -43,6 +43,7 @@ import {
   requestAgentApproval,
 } from "../approvals";
 import {
+  changeMarks,
   approvalProofFor,
   approvalReason,
   confirmBinding,
@@ -904,7 +905,7 @@ async function resolveConfirmation(
   /** The only step is a checkout whose quote is refused now: its approval lets the order itself answer. */
   quoteRefused: boolean,
 ): Promise<ConfirmOutcome> {
-  const binding = await tracePhase("approval.binding", () => confirmBinding(steps));
+  const [binding, changes] = await tracePhase("approval.binding", () => Promise.all([confirmBinding(steps), changeMarks(steps)]));
   const rows = confirmSummaryRows(steps, await tracePhase("approval.summary_currencies", () => summaryCurrencies(deps.env, steps)));
   // Why it asks, machine-readable: the class, the money fields that set it
   // off, and that this grant has no standing pre-approval.
@@ -917,6 +918,7 @@ async function resolveConfirmation(
       binding,
       rows,
       operationIds: steps.filter(isStepGated).map((step) => step.operation.operationId),
+      changes,
     }, deps.ctx));
     return {
       kind: "respond",
@@ -933,7 +935,7 @@ async function resolveConfirmation(
   if (approvalId) {
     await chargeBeforeConfirming(deps, principal, steps);
     try {
-      await tracePhase("approval.redeem", () => redeemAgentApproval(getDb(deps.env), deps.env, principal, approvalId, binding, quoteRefused ? null : rows));
+      await tracePhase("approval.redeem", () => redeemAgentApproval(getDb(deps.env), deps.env, principal, approvalId, binding, quoteRefused ? null : rows, changes));
       return { kind: "confirmed", by: "approval", token: approvalId };
     } catch (error) {
       if (error instanceof AgentApprovalOutdatedError) return askOwner(error.message);
@@ -952,7 +954,7 @@ async function resolveConfirmation(
   if (given) {
     await chargeBeforeConfirming(deps, principal, steps);
     try {
-      await tracePhase("approval.redeem", () => redeemAgentApproval(getDb(deps.env), deps.env, principal, given, binding, rows));
+      await tracePhase("approval.redeem", () => redeemAgentApproval(getDb(deps.env), deps.env, principal, given, binding, rows, changes));
       return { kind: "confirmed", by: "approval", token: given };
     } catch (error) {
       if (!(error instanceof AgentApprovalOutdatedError)) throw error;
@@ -1355,6 +1357,7 @@ async function runWrite(deps: McpServerDependencies, args: WriteArgs, ctx: ToolC
           binding: await confirmBinding(confirmSteps),
           rows,
           operationIds: confirmSteps.filter(isStepGated).map((step) => step.operation.operationId),
+          changes: await changeMarks(confirmSteps),
         }, deps.ctx));
         confirmation = { ...link, approvalRequired: true, ...approvalReason(principal, confirmSteps) };
       } else {

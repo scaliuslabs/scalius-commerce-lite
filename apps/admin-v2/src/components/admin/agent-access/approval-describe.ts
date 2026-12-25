@@ -91,6 +91,8 @@ export interface ApprovalDescription {
   /** What the assistant wants to do, one phrase per operation ("refund money on an order"). */
   actions: string[];
   lines: ApprovalLine[];
+  /** The one amount it moves, with its currency; null when it states none, or several. */
+  amount: string | null;
   /** What approving allows from now on: whole sites, and on a site anyone can have a page on, the one address. */
   allows: { hosts: string[]; addresses: string[] };
   /** Every price it changes, the largest change first. */
@@ -242,7 +244,14 @@ export function describeApproval(rows: readonly ChangeRow[], locale: Locale, tar
   }
   // Every value the owner reads: what it says a browser would open, by its real name.
   const hosts = new Map(rows.flatMap((row) => [...(row.values ?? []), row.before]).flatMap((value) => typeof value === "string" ? foreignHosts(value) : []).map((host) => [host.shown, host]));
-  return { actions, lines: withEntryLines(rows, lines), prices: priceLines(), hosts: [...hosts.values()], allows: allowed(), undescribed, reasons: [...reasons] };
+  return { actions, lines: withEntryLines(rows, lines), amount: theAmount(), prices: priceLines(), hosts: [...hosts.values()], allows: allowed(), undescribed, reasons: [...reasons] };
+
+  function theAmount(): string | null {
+    const stated = rows.filter((row) => row.kind === "money");
+    const moved = stated.length > 0 ? stated : rows.filter((row) => row.kind === "note" && (row.code === "refund_all" || row.code === "whole_balance"));
+    const [only] = moved;
+    return moved.length === 1 && only!.amount && only!.currency && only!.before === undefined ? savedMoney(only!.amount, only!.currency) : null;
+  }
 
   /** Every price, the one that moves most first: a wrong one is seen before the ordinary ones. */
   function priceLines(): PriceLine[] {
