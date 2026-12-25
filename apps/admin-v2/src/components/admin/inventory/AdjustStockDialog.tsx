@@ -219,7 +219,7 @@ export function AdjustStockDialog({
       if (refusal?.reason === "stock_count_changed" && typeof refusal.onHand === "number") {
         // A sale or another count moved the shelf while this one was open: nothing was written.
         setMoved({ locationId, onHand: refusal.onHand });
-        setServerErrors({ quantity: t("countChanged", { count: formatNumber(refusal.onHand) }) });
+        setServerErrors({ quantity: t("countChanged", { count: refusal.onHand }) });
         fieldRefs.quantity.current?.focus();
         onSaved();
         return;

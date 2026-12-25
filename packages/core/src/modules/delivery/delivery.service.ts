@@ -565,7 +565,7 @@ export async function createShipment(
 
   const [{ itemCount: totalItemCount, itemDescription }, earlier] = await Promise.all([
     readCourierItems(db, orderId),
-    db.select({ id: deliveryShipments.id }).from(deliveryShipments).where(eq(deliveryShipments.orderId, orderId)).limit(1),
+    db.select({ id: deliveryShipments.id }).from(deliveryShipments).where(eq(deliveryShipments.orderId, orderId)),
   ]);
 
   // The local shipment id is the booking's idempotency key: a retry after a
