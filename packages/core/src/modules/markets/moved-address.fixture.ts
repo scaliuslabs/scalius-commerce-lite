@@ -33,4 +33,12 @@ export async function expectOldAddressesToFollow(db: Database): Promise<void> {
     await move(5, "cy-uk");
     await updateMarket(db, uk.id, { expectedRevision: 6, presence: null });
     expect(await redirects()).toEqual(["/en-gb /cy-uk", "/en-uk /cy-uk"]);
+
+    // A market in two languages moves both, each to its own; one taken away leads nowhere of its own
+    // (`gonePresenceTarget` finds the market by its country).
+    const belgium = await createMarket(db, { name: "Belgium", status: "active", countries: ["BE", "NL"], presence: { value: "nl-nl", locale: "nl" }, languages: ["nl", "fr"] });
+    await updateMarket(db, belgium.id, { expectedRevision: 1, presence: { value: "nl-be", locale: "nl" }, languages: ["nl", "fr"] });
+    expect((await redirects()).slice(2)).toEqual(["/fr-nl /fr-be", "/nl-nl /nl-be"]);
+    await updateMarket(db, belgium.id, { expectedRevision: 2, languages: ["nl"] });
+    expect((await redirects()).slice(2)).toEqual(["/fr-nl /fr-be", "/nl-nl /nl-be"]);
 }

@@ -114,6 +114,8 @@ screens. A control appears when a second of its kind exists.
   store's default language, the source text. Slugs are localized per language.
 - The default language is the backup market's root language. Each other published language is served on
   the backup market at `/<locale>`, with the root's prices.
+- Another market is read in the languages the merchant lists for it, each at its own subfolder with one
+  ending (`/nl-be`, `/fr-be`), the first shown first. Prices, currency and tax are the market's in all.
 - Hreflang, the language selector and the location suggestion appear only with two or more presences.
 
 ## A second currency

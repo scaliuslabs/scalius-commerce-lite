@@ -8,11 +8,13 @@
  */
 import {
   backupMarket,
+  defaultLocale,
   isStorefrontPagePath,
   marketLanguagePresences,
   marketOfPresence,
   presenceMarketCountry,
   presenceOfPath,
+  presencePath,
   stripPresencePath,
   type MarketMatrix,
   type PublicMarket,
@@ -74,6 +76,36 @@ export function languageOptions(market: PublicMarket): LanguageOption[] {
 export function selectedMarketCountry(matrix: MarketMatrix, presence: string | null): string | null {
   const market = pageMarket(matrix, presence);
   return market ? presenceMarketCountry(market, presence) : null;
+}
+
+/** The page market's languages as a header or a menu offers them: one form (POST to /localization), one choice each. */
+export interface LanguageChoice {
+  /** The country the page's market is chosen with (`country_code`). */
+  country: string;
+  /** The page a choice returns to (`return_to`). */
+  returnTo: string;
+  options: Array<LanguageOption & { selected: boolean }>;
+}
+
+/** The language choice of a page; null while its market has one language. */
+export function languageChoice(matrix: MarketMatrix | null | undefined, presence: string | null, path: string): LanguageChoice | null {
+  const market = matrix ? pageMarket(matrix, presence) : null;
+  const options = market ? languageOptions(market) : [];
+  const country = matrix && options.length > 1 ? selectedMarketCountry(matrix, presence) : null;
+  if (!market || !country) return null;
+  const selected = market.presences.find((each) => each.value === (presence ?? ""))?.locale;
+  return { country, returnTo: returnPath(presence, path), options: options.map((option) => ({ ...option, selected: option.locale === selected })) };
+}
+
+/** What a localization form sends as `return_to`: the page's own address, whose presence says which language the buyer reads. */
+export function returnPath(presence: string | null, path: string): string {
+  return presencePath(presence, stripPresencePath(path, presence));
+}
+
+/** The language of the page a localization form was sent from. */
+export function returnPathLanguage(matrix: MarketMatrix, returnTo: unknown): string | null {
+  const presence = typeof returnTo === "string" ? presenceOfPath(returnTo.split(/[?#]/)[0]!) : null;
+  return presence ? marketOfPresence(matrix, presence)?.presence.locale ?? null : defaultLocale(matrix);
 }
 
 export interface MarketSelectorCopy {

@@ -77,8 +77,8 @@ import { isVariantAvailable } from "@/lib/product-sellable-variants";
 import { MAX_PRODUCT_OPTION_COMBINATIONS } from "@scalius/shared/product-options";
 import { navigationFromCategoryTree, pruneNavigation, sourceNavigation } from "@/components/header/nav-tree";
 import { phoneNavigation } from "@/components/header/phone-navigation";
-import { hasSeveralMarkets, marketCountryOptions, selectedMarketCountry } from "@/lib/market-selector";
-import { MARKET_SELECTION_PATH, stripPresencePath, type MarketMatrix } from "@scalius/shared/markets";
+import { hasSeveralMarkets, languageChoice, marketCountryOptions, returnPath, selectedMarketCountry } from "@/lib/market-selector";
+import { MARKET_SELECTION_PATH, type MarketMatrix } from "@scalius/shared/markets";
 import type { RequestTheme } from "@/lib/storefront-theme-context";
 import {
   collectionShowsProducts,
@@ -135,6 +135,7 @@ export function headerMarket(input: {
   pathname: string;
 }): StorefrontHeaderMarket {
   const matrix = input.matrix ?? { markets: [] };
+  const languages = languageChoice(matrix, input.presence, input.pathname);
   return {
     country: selectedMarketCountry(matrix, input.presence),
     currency: input.currency,
@@ -142,11 +143,12 @@ export function headerMarket(input: {
     selection: hasSeveralMarkets(matrix)
       ? {
         action: MARKET_SELECTION_PATH,
-        returnTo: stripPresencePath(input.pathname, input.presence),
+        returnTo: returnPath(input.presence, input.pathname),
         countries: marketCountryOptions(matrix, input.language, input.shopCurrency)
           .map((option) => ({ code: option.code, name: option.name, currency: option.currencyCode ?? input.shopCurrency })),
       }
       : null,
+    languages: languages ? { action: MARKET_SELECTION_PATH, ...languages } : null,
   };
 }
 

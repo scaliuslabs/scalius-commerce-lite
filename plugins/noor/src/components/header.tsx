@@ -226,6 +226,20 @@ function DrawerMenu({ items, context, current, parent }: { items: StorefrontMenu
   );
 }
 
+/** The languages of the page's market, one button each: the store keeps the choice and returns to this page. */
+function LanguageForm({ languages, context }: { languages: NonNullable<HeaderProps["data"]["market"]>["languages"]; context: Context }) {
+  if (!languages) return null;
+  return (
+    <form class="noor-languages" method="post" action={languages.action} aria-label={t(context, { en: "Language", bn: "ভাষা" })}>
+      <input type="hidden" name="country_code" value={languages.country} />
+      <input type="hidden" name="return_to" value={languages.returnTo} />
+      {languages.options.map(({ locale, name, selected }) => selected
+        ? <span lang={locale} aria-current="true">{name}</span>
+        : <button type="submit" name="locale_code" value={locale} lang={locale}>{name}</button>)}
+    </form>
+  );
+}
+
 export function Header({ data, settings, context }: HeaderProps<HeaderSettings>) {
   const own = settings.announcements.flatMap((item) => (text(item.text) ? [{ text: text(item.text)!, link: text(item.link) }] : []));
   const announcements = own.length > 0 ? own : data.announcement ? [{ text: data.announcement.text, link: data.announcement.url }] : [];
@@ -327,6 +341,7 @@ export function Header({ data, settings, context }: HeaderProps<HeaderSettings>)
           </a>
         ) : null}
         <nav class="noor-drawer-nav" aria-label={t(context, { en: "Main", bn: "প্রধান" })}><DrawerMenu items={data.menu} context={context} current={current} /></nav>
+        <LanguageForm languages={data.market?.languages} context={context} />
         <div class="noor-drawer-foot">
           <a href={data.routes.account} {...accountLink()}><Icon name="user" size={18} />{t(context, { en: "My account", bn: "আমার অ্যাকাউন্ট" })}</a>
         </div>

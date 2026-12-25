@@ -14,6 +14,7 @@ import {
 import { getLayoutData } from "@/lib/api/storefront";
 import { countryName } from "@/lib/country-name";
 import { storefrontLanguage } from "@/lib/storefront-language";
+import { languageOptions } from "@/lib/market-selector";
 
 export const prerender = false;
 
@@ -43,6 +44,7 @@ export const GET: APIRoute = async ({ request, url }) => {
       country: geoCountry,
       // Named in the language of the banner's sentence (`marketSelectorCopy`), which has none but these.
       countryName: countryName(geoCountry, storefrontLanguage(resolution.presence?.locale)),
+      languages: languageOptions(resolution.suggestion.market),
     },
   }), { headers: HEADERS });
 };
