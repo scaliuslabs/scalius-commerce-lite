@@ -1,4 +1,5 @@
 import { defineMiddleware, sequence } from "astro:middleware";
+import { LAYOUT_FAILED_HEADER } from "@/lib/cache-policy";
 import { redirectPlaintextRequest } from "@scalius/shared/http-security";
 import { applyTransportSecurityHeaders, withPageCsp } from "@/lib/middleware-helper/private-download-security";
 
@@ -124,6 +125,7 @@ const responsePolicyMiddleware = defineMiddleware(async (context, next) => {
     return gonePresenceResponse(request.method, url, gonePresenceTarget(matrix, presence, presenceOfRedirect(movedTo)));
   }
   response.headers.set("X-Storefront-Build", BUILD_ID);
+  if (!layout) response.headers.set(LAYOUT_FAILED_HEADER, "1");
   // The cache lane, decided in one place (response-cache-lane.ts): only a MISS is stored.
   const lane = await storefrontCacheLane(request, response, () => pageRendersDegradedTheme({ request, locals }, response, layout));
   applyStorefrontCacheLane(response, lane, url.pathname);

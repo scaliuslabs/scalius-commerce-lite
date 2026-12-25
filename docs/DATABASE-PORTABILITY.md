@@ -105,7 +105,8 @@ Legacy operator-owned configs with `vars.DATABASE_PROVIDER` remain readable for 
 
 `DATABASE_MIGRATION_FREEZE` on the API Worker (`1`, `true` or `on`) stops all writes while an operator copies the database. The API Worker is the only Worker that writes to the database.
 
-- A request gets 503 `database_migration_in_progress` with `Retry-After: 60`. Only `GET` and `HEAD` of `/api/v1/health`, `/api/v1/readyz` and `/api/v1/meta` pass.
+- A request gets 503 `database_migration_in_progress` with `Retry-After: 60`. Only the probes pass (`/api/v1/health`, `/api/v1/readyz`, `/api/v1/meta`), and what the storefront needs to go on showing its stored pages: "did anything change?" and their photos.
+- Buyers see the pages their data center has, with "Ordering is paused for a few minutes. Your cart is kept." Any other page says the same with a 503.
 - The cron run does nothing. Background rows that are due wait in the database and run after the freeze ends.
 
 ## Cutover: D1 to TursoDB

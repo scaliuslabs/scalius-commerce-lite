@@ -135,6 +135,9 @@ export function markRenderUncacheable(headers: Headers): void {
   headers.set("Cache-Control", PRIVATE_NO_STORE_CACHE_CONTROL);
 }
 
+/** The middleware's word to the gateway, which takes it off again: the layout read failed, so the page drew without the store. */
+export const LAYOUT_FAILED_HEADER = "X-Scalius-Layout-Failed";
+
 /** Whether the page itself asked for its response never to be stored. */
 export function renderOptedOutOfSharedCache(headers: Headers): boolean {
   return /(?:^|,)\s*no-store\s*(?:,|$)/i.test(headers.get("Cache-Control") ?? "");

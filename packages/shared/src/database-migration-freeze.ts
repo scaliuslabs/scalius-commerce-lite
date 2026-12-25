@@ -1,4 +1,7 @@
+import { CACHE_FRONTIER_CHECK_PATH, CACHE_FRONTIER_PATH } from "./cache-frontier";
+
 const DATABASE_MIGRATION_RETRY_AFTER_SECONDS = 60;
+export const DATABASE_MIGRATION_CODE = "database_migration_in_progress";
 
 const ALLOWED_API_PROBE_PATHS = new Set([
   "/api/v1/health",
@@ -25,7 +28,7 @@ export function isDatabaseMigrationFrozen(
 
 /** What a write entry point throws while frozen: the same refusal the HTTP answer names. */
 export class DatabaseMigrationFrozenError extends Error {
-  readonly code = "database_migration_in_progress";
+  readonly code = DATABASE_MIGRATION_CODE;
   constructor() {
     super("Commerce data migration is in progress. Please retry shortly.");
     this.name = "DatabaseMigrationFrozenError";
@@ -41,9 +44,18 @@ export function assertDatabaseWritable(env: DatabaseMigrationFreezeEnvironment):
   if (isDatabaseMigrationFrozen(env)) throw new DatabaseMigrationFrozenError();
 }
 
+/** Where the storefront Worker reads the store's photos (R2, no database). */
+export const API_MEDIA_PREFIX = "/api/v1/media/";
+
+/**
+ * The probes, and what keeps the storefront's stored pages up while the store is closed: "did anything change?" and
+ * the pages' photos. None of them writes.
+ */
 function isAllowedApiProbe(request: Request): boolean {
+  const { pathname } = new URL(request.url);
+  if (request.method === "POST") return pathname === CACHE_FRONTIER_CHECK_PATH;
   if (request.method !== "GET" && request.method !== "HEAD") return false;
-  return ALLOWED_API_PROBE_PATHS.has(new URL(request.url).pathname);
+  return ALLOWED_API_PROBE_PATHS.has(pathname) || pathname === CACHE_FRONTIER_PATH || pathname.startsWith(API_MEDIA_PREFIX);
 }
 
 /**
@@ -63,7 +75,7 @@ export function createDatabaseMigrationFreezeResponse(
   return Response.json({
     success: false,
     error: "Commerce data migration is in progress. Please retry shortly.",
-    code: "database_migration_in_progress",
+    code: DATABASE_MIGRATION_CODE,
   }, {
     status: 503,
     headers: {

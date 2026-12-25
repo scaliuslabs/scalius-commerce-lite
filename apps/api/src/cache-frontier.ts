@@ -28,6 +28,8 @@ import type { Database } from "@scalius/database/client";
 import {
   CACHE_FRONTIER_CHECK_MAX_DEPS,
   CACHE_FRONTIER_CHECK_PATH,
+  CACHE_FRONTIER_KEPT_AT_PARAM,
+  CACHE_FRONTIER_KEPT_PARAM,
   CACHE_FRONTIER_KEY_HEADER,
   CACHE_FRONTIER_MAX_CHANGES,
   CACHE_FRONTIER_PATH,
@@ -37,6 +39,7 @@ import {
   type CacheFrontierCheck,
   type CacheFrontierDelta,
 } from "@scalius/shared/cache-frontier";
+import { DATABASE_MIGRATION_CODE, isDatabaseMigrationFrozen } from "@scalius/shared/database-migration-freeze";
 import { readWorkerVersion, type WorkerVersionMetadataEnv } from "@scalius/shared/cache-generation";
 import { deriveRuntimeSecret, readMasterSecret } from "@scalius/shared/runtime-secrets";
 import { constantTimeEqual } from "./utils/timing-safe";
@@ -232,7 +235,35 @@ export async function hasFrontierKey(request: Request, env: { SCALIUS_SECRET?: u
 // middleware chain: a quiet store's page hit blocks on this call, so it costs
 // one key check and one statement.
 
-type FrontierEnv = { SCALIUS_SECRET?: unknown } & WorkerVersionMetadataEnv;
+type FrontierEnv = { SCALIUS_SECRET?: unknown; DATABASE_MIGRATION_FREEZE?: unknown; CF_VERSION_METADATA?: { timestamp?: string } } & WorkerVersionMetadataEnv;
+
+/** While the store closes, requests that began before still write; an answer from after this long is final. */
+export const FREEZE_DRAIN_MS = 60_000;
+/** A closed store's database may be copied or migrated, and D1's export makes every read wait: the page does not. */
+const FROZEN_READ_TIMEOUT_MS = 1_000;
+
+/** Whether the storefront holds an answer that this version gave after the last write: then the database is not asked. */
+function heldAnswerIsFinal(url: URL, env: FrontierEnv, apiVersion: string): boolean {
+  // Closing the store made this version, so its age is the close's.
+  const closedAt = Date.parse(env.CF_VERSION_METADATA?.timestamp ?? "");
+  return url.searchParams.get(CACHE_FRONTIER_KEPT_PARAM) === apiVersion
+    && Number(url.searchParams.get(CACHE_FRONTIER_KEPT_AT_PARAM)) >= closedAt + FREEZE_DRAIN_MS;
+}
+
+/** A closed store's read, or null when its database does not answer in time. */
+async function readWhileFrozen<T>(read: Promise<T>): Promise<T | null> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const late = new Promise<null>((resolve) => { timer = setTimeout(() => resolve(null), FROZEN_READ_TIMEOUT_MS); });
+  try {
+    return await Promise.race([read.catch(() => null), late]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/** Nothing was written since `apiVersion` closed the store: 200 when that is known, 503 when only the database is silent. */
+const stillFrozen = (apiVersion: string, status: 200 | 503) =>
+  frontierJson({ success: status === 200, code: DATABASE_MIGRATION_CODE, data: { stillFrozen: apiVersion } }, status);
 
 const FRONTIER_HEADERS = { "Cache-Control": "private, no-store" } as const;
 const frontierJson = (body: unknown, status = 200) => Response.json(body, { status, headers: FRONTIER_HEADERS });
@@ -257,8 +288,13 @@ export async function serveCacheFrontierDelta(request: Request, env: FrontierEnv
     return frontierJson({ success: false, error: "since must be a clock value" }, 400);
   }
   const limit = nonNegativeInteger(Number(url.searchParams.get("limit") ?? CACHE_FRONTIER_MAX_CHANGES)) ?? CACHE_FRONTIER_MAX_CHANGES;
-  const delta = await readFrontierDelta(db(), since, Math.max(1, limit));
-  return frontierJson({ success: true, data: { ...delta, apiVersion } });
+  if (!isDatabaseMigrationFrozen(env)) {
+    const delta = await readFrontierDelta(db(), since, Math.max(1, limit));
+    return frontierJson({ success: true, data: { ...delta, apiVersion } });
+  }
+  if (heldAnswerIsFinal(url, env, apiVersion)) return stillFrozen(apiVersion, 200);
+  const delta = await readWhileFrozen(readFrontierDelta(db(), since, Math.max(1, limit)));
+  return delta ? frontierJson({ success: true, data: { ...delta, apiVersion, frozen: true } }) : stillFrozen(apiVersion, 503);
 }
 
 /** `POST /storefront/frontier/check`: did any of these hashed keys change after `s0`? */
@@ -272,6 +308,8 @@ export async function serveCacheFrontierCheck(request: Request, env: FrontierEnv
   if (s0 === null || !hashes || hashes.length > CACHE_FRONTIER_CHECK_MAX_DEPS || !hashes.every(isCacheDepHash)) {
     return frontierJson({ success: false, error: "Invalid frontier check" }, 400);
   }
-  const result = await checkHashedDependencies(db(), s0, hashes as string[]);
+  const check = checkHashedDependencies(db(), s0, hashes as string[]);
+  const result = isDatabaseMigrationFrozen(env) ? await readWhileFrozen(check) : await check;
+  if (!result) return stillFrozen(apiVersion, 503);
   return frontierJson({ success: true, data: { ...result, apiVersion } });
 }

@@ -2,6 +2,8 @@ import {
   CACHE_FRONTIER_CHECK_MAX_DEPS,
   DEPENDENCY_CACHE_RETENTION_SECONDS,
   CACHE_FRONTIER_CHECK_PATH,
+  CACHE_FRONTIER_KEPT_AT_PARAM,
+  CACHE_FRONTIER_KEPT_PARAM,
   CACHE_FRONTIER_KEY_HEADER,
   CACHE_FRONTIER_PATH,
   isCacheDepHash,
@@ -9,6 +11,7 @@ import {
   type CacheFrontier,
   type CacheFrontierCheck,
   type CacheFrontierDelta,
+  type CacheFrontierStill,
 } from "@scalius/shared/cache-frontier";
 
 /**
@@ -39,8 +42,12 @@ export const CACHE_FRONTIER_TIMEOUT_MS = 1_500;
 /** Delta pages one refresh reads before it gives up on catching up. */
 const MAX_REFRESH_ROUNDS = 4;
 
+/** The store is closed and nothing here proves a stored page: the closed page is the only true answer. */
+export class StoreClosedError extends Error {}
+
 export interface CacheFrontierClient {
-  delta(since: number | null): Promise<CacheFrontierDelta>;
+  /** `held`: a closed store's answer this data center has, and when its database was read. */
+  delta(since: number | null, held?: { apiVersion: string; readAt: number } | null): Promise<CacheFrontierDelta | CacheFrontierStill>;
   check(s0: number, depHashes: readonly string[]): Promise<CacheFrontierCheck>;
 }
 
@@ -65,7 +72,7 @@ export function parseCacheFrontierDelta(value: unknown): CacheFrontierDelta | nu
   const data = value as Partial<Record<keyof CacheFrontierDelta, unknown>> | null;
   if (!data || typeof data.apiVersion !== "string" || !data.apiVersion || !isClock(data.S) || !isClock(data.horizon) || !isClock(data.floor) || !isClock(data.clock)) return null;
   const changes = parseChanges(data.changes);
-  return changes ? { apiVersion: data.apiVersion, S: data.S, horizon: data.horizon, floor: data.floor, clock: data.clock, changes } : null;
+  return changes ? { apiVersion: data.apiVersion, S: data.S, horizon: data.horizon, floor: data.floor, clock: data.clock, changes, ...(data.frozen === true ? { frozen: true } : {}) } : null;
 }
 
 export function serializeCacheFrontier(frontier: CacheFrontier): string {
@@ -76,6 +83,7 @@ export function serializeCacheFrontier(frontier: CacheFrontier): string {
     horizon: frontier.horizon,
     floor: frontier.floor,
     changes: [...frontier.changes],
+    frozen: frontier.frozen,
   });
 }
 
@@ -89,7 +97,11 @@ export function parseCacheFrontier(text: string): CacheFrontier | null {
   if (!data || typeof data.apiVersion !== "string" || !data.apiVersion || !isClock(data.sentAt) || !isClock(data.S) || !isClock(data.horizon) || !isClock(data.floor)) return null;
   const changes = parseChanges(data.changes);
   if (!changes) return null;
-  return { apiVersion: data.apiVersion, sentAt: data.sentAt, S: data.S, horizon: data.horizon, floor: data.floor, changes: new Map(changes) };
+  const frozen = data.frozen as { pages?: unknown; readAt?: unknown } | undefined;
+  return {
+    apiVersion: data.apiVersion, sentAt: data.sentAt, S: data.S, horizon: data.horizon, floor: data.floor, changes: new Map(changes),
+    ...(frozen ? { frozen: { pages: typeof frozen.pages === "string" ? frozen.pages : null, readAt: isClock(frozen.readAt) ? frozen.readAt : 0 } } : {}),
+  };
 }
 
 export async function readStoredCacheFrontier(
@@ -127,7 +139,11 @@ export async function refreshCacheFrontier(
   const sentAt = now();
   let frontier = old;
   for (let round = 0; round < MAX_REFRESH_ROUNDS; round += 1) {
-    const delta = await client.delta(frontier?.S ?? null);
+    const delta = await client.delta(frontier?.S ?? null, frontier?.frozen ? { apiVersion: frontier.apiVersion, readAt: frontier.frozen.readAt } : null);
+    if ("stillFrozen" in delta) {
+      if (!frontier?.frozen || frontier.apiVersion !== delta.stillFrozen) throw new StoreClosedError();
+      return { ...frontier, sentAt };
+    }
     frontier = mergeCacheFrontier(frontier, delta, sentAt);
     if (delta.S >= delta.clock) return frontier;
   }
@@ -229,16 +245,19 @@ export function createCacheFrontierClient(
       headers,
       signal: AbortSignal.timeout(CACHE_FRONTIER_TIMEOUT_MS),
     }));
-    if (!response.ok) {
-      await response.body?.cancel();
+    const answer = response.ok || response.status === 503 ? await response.json().catch(() => null) as { data?: Partial<CacheFrontierStill> } | null : null;
+    if (!response.ok && typeof answer?.data?.stillFrozen !== "string") {
+      if (!answer) await response.body?.cancel().catch(() => undefined);
       throw new Error(`frontier ${response.status}`);
     }
-    return ((await response.json()) as { data?: unknown }).data;
+    return answer?.data;
   }
   return {
-    async delta(since) {
-      const query = since === null ? "" : `?since=${since}`;
-      const delta = parseCacheFrontierDelta(await call(`${CACHE_FRONTIER_PATH}${query}`, { method: "GET" }));
+    async delta(since, held) {
+      const query = since === null ? "" : `?since=${since}${held ? `&${CACHE_FRONTIER_KEPT_PARAM}=${encodeURIComponent(held.apiVersion)}&${CACHE_FRONTIER_KEPT_AT_PARAM}=${held.readAt}` : ""}`;
+      const data = await call(`${CACHE_FRONTIER_PATH}${query}`, { method: "GET" }) as Partial<CacheFrontierStill> | null;
+      if (typeof data?.stillFrozen === "string") return { stillFrozen: data.stillFrozen };
+      const delta = parseCacheFrontierDelta(data);
       if (!delta) throw new Error("frontier answer malformed");
       return delta;
     },

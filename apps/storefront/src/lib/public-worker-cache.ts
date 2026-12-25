@@ -11,16 +11,18 @@ import {
   type CacheFrontierEntry,
 } from "@scalius/shared/cache-frontier";
 import {
+  LAYOUT_FAILED_HEADER,
   isBuyerShellPathname,
   requestBypassesPublicStorefrontCache,
   toPublicCacheRequest,
 } from "@/lib/cache-policy";
 import { STOREFRONT_ROUTE_SEGMENTS } from "@scalius/shared/storefront-route-segments";
-import { applyBrowserCachePolicyForPublicResponse, pageEntityTag } from "@/lib/public-discovery-cache";
+import { applyBrowserCachePolicyForPublicResponse, getPublicDiscoveryCacheControl, pageEntityTag } from "@/lib/public-discovery-cache";
 import {
   CACHE_FRONTIER_DELTA_MS,
   CACHE_FRONTIER_STALE_MS,
   CACHE_FRONTIER_TIMEOUT_MS,
+  StoreClosedError,
   cacheFrontierKey,
   isCacheFrontierFresh,
   readStoredCacheFrontier,
@@ -38,7 +40,7 @@ import {
 import { presenceOfPath } from "@scalius/shared/markets";
 import { parseStorefrontExtensionPath } from "@scalius/shared/plugins/storefront-protocol";
 import { logicalUrl, withPresencePrefix } from "@/lib/market-presence";
-import { storefrontBusyResponse } from "@/lib/storefront-unavailable-response";
+import { storefrontBusyResponse, storeClosedResponse, withStoreClosedNotice } from "@/lib/storefront-unavailable-response";
 
 // Anonymous public pages carry dependency proofs and are validated against a
 // frontier at most 15 seconds old (one second for a request carrying `_sv` and
@@ -540,7 +542,32 @@ export async function servePublicStorefrontRequest(
   const workerVersion = policy ? context.workerVersion : null;
   return policy && workerVersion && context.frontier
     ? serveFrontierValidated(request, policy, workerVersion, context, context.frontier)
-    : context.render(request);
+    : unlessClosed(request, await context.render(request), context);
+}
+
+/** Whether the API says that the store is closed. Asked only after a page failed, so a store that sells never pays for it. */
+async function storeIsClosed(origin: string, context: PublicStorefrontCacheContext): Promise<boolean> {
+  if (!context.frontier || !context.workerVersion) return false;
+  const key = cacheFrontierKey(origin, context.buildId, context.workerVersion);
+  const stored = readStoredCacheFrontier(context.cache, key).catch(() => null);
+  const { frontier, closed } = await freshFrontier(context, context.frontier, key, null, CACHE_FRONTIER_DELTA_MS, stored);
+  return closed || frontier?.frozen !== undefined;
+}
+
+/** A page that a closed store could not fill (a 5xx, or one drawn without the store's layout) says that it is closed. */
+async function unlessClosed(request: Request, response: Response, context: PublicStorefrontCacheContext, degraded = false): Promise<Response> {
+  const withoutLayout = response.headers.has(LAYOUT_FAILED_HEADER);
+  if (request.method !== "GET" || !(response.status >= 500 || withoutLayout || degraded)) return response;
+  const { origin, pathname } = new URL(request.url);
+  const file = getPublicDiscoveryCacheControl(pathname) !== null;
+  if ((file || response.headers.get("Content-Type")?.includes("text/html")) && await storeIsClosed(origin, context)) {
+    void response.body?.cancel().catch(() => undefined);
+    return storeClosedResponse(request, file);
+  }
+  if (!withoutLayout) return response;
+  const page = new Response(response.body, response);
+  page.headers.delete(LAYOUT_FAILED_HEADER);
+  return page;
 }
 
 /**
@@ -589,15 +616,15 @@ async function freshFrontier(
   seenSeq: number | null,
   maxAgeMs: number,
   storedFrontier: Promise<CacheFrontier | null>,
-): Promise<{ frontier: CacheFrontier | null; waitedMs: number | null }> {
+): Promise<{ frontier: CacheFrontier | null; waitedMs: number | null; closed: boolean }> {
   const now = context.now ?? Date.now;
   const stored = await storedFrontier;
   const started = now();
-  if (isCacheFrontierFresh(stored, started, seenSeq, maxAgeMs)) {
+  if (isCacheFrontierFresh(stored, started, seenSeq, stored?.frozen ? CACHE_FRONTIER_DELTA_MS : maxAgeMs)) {
     if (started - stored.sentAt > CACHE_FRONTIER_DELTA_MS / 2) {
       refreshFrontierOnce(context, client, key, stored);
     }
-    return { frontier: stored, waitedMs: null };
+    return { frontier: stored, waitedMs: null, closed: false };
   }
   try {
     let flight = refreshFrontierOnce(context, client, key, stored);
@@ -608,9 +635,9 @@ async function freshFrontier(
     }
     const finished = now();
     // An `_sv` still ahead of a fresh frontier names no commit yet: ignore it.
-    return { frontier: next && isCacheFrontierFresh(next, finished, null, maxAgeMs) ? next : null, waitedMs: finished - started };
-  } catch {
-    return { frontier: null, waitedMs: now() - started };
+    return { frontier: next && isCacheFrontierFresh(next, finished, null, maxAgeMs) ? next : null, waitedMs: finished - started, closed: false };
+  } catch (error) {
+    return { frontier: null, waitedMs: now() - started, closed: error instanceof StoreClosedError };
   }
 }
 
@@ -642,7 +669,7 @@ async function serveFrontierValidated(
   if (stored && entry) {
     const seenSeq = readStorefrontSeenSeq(new URL(request.url));
     const maxAgeMs = frontierMaxAgeMs(pathname, seenSeq);
-    const { frontier, waitedMs } = await freshFrontier(context, client, frontierKey, seenSeq, maxAgeMs, storedFrontier);
+    const { frontier, waitedMs, closed } = await freshFrontier(context, client, frontierKey, seenSeq, maxAgeMs, storedFrontier);
     waits.frontierMs = waitedMs;
     const now = (context.now ?? Date.now)();
     const decision = frontier && isCacheFrontierFresh(frontier, now, null, maxAgeMs)
@@ -650,7 +677,8 @@ async function serveFrontierValidated(
     if (decision === "serve") {
       // Unrelated writes must not copy the HTML body. Rebase only when the
       // frontier horizon requires the indexed slow check below.
-      return fromStoredResponse(stored, request, pathname, waits);
+      const page = fromStoredResponse(stored, request, pathname, waits);
+      return frontier?.frozen ? withStoreClosedNotice(page) : page;
     }
     if (decision === "slow") {
       // Concurrent hits of one stored entry share one check (and one D1 scan);
@@ -667,17 +695,23 @@ async function serveFrontierValidated(
       waits.slowCheckMs = finishedAt - checkedAt;
       // The slow proof is only fresh from when its request started. Scheduled
       // transitions can pass while that request is in flight, without a write.
-      if (check && check.apiVersion === entry.apiVersion && !check.changed && check.S >= entry.s0 && check.S >= check.floor
+      if (check && check.apiVersion === frontier!.apiVersion && !check.changed && check.S >= entry.s0 && check.S >= check.floor
         && finishedAt >= checkedAt && finishedAt - checkedAt <= CACHE_FRONTIER_DELTA_MS
         && (entry.validUntil === null || finishedAt < entry.validUntil)
-        && (entry.softMaxAgeSeconds === null || finishedAt - entry.renderedAt < entry.softMaxAgeSeconds * 1000)) {
+        && (frontier!.frozen || entry.softMaxAgeSeconds === null || finishedAt - entry.renderedAt < entry.softMaxAgeSeconds * 1000)) {
         // Only the request that ran the check rebases the stored entry.
         if (flight.created) {
           const copy = stored.clone();
           context.waitUntil(storeCachedPage(context.cache, key, toStoredResponse(copy, { ...entry, s0: check.S })));
         }
-        return fromStoredResponse(stored, request, pathname, waits);
+        const page = fromStoredResponse(stored, request, pathname, waits);
+        return frontier!.frozen ? withStoreClosedNotice(page) : page;
       }
+    }
+    // Nothing can be rendered for a closed store.
+    if (closed || frontier?.frozen) {
+      void stored.body?.cancel().catch(() => undefined);
+      return storeClosedResponse(request, getPublicDiscoveryCacheControl(pathname) !== null);
     }
   }
   // A rejected/unproven entry is not consumed by the live render. Do not await
@@ -712,6 +746,7 @@ async function serveFrontierValidated(
     share(null);
     throw error;
   }
+  response = await unlessClosed(request, response, context, dependencies.degraded);
   const storable = request.method === "GET" && isStorableResponse(response);
   // A rejected entry's wait still delayed this answer.
   const status = response.headers.get("X-Cache-Status");
