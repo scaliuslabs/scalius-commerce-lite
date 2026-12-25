@@ -1,4 +1,3 @@
-import { addressCountry } from "@scalius/shared/place-fields";
 // src/modules/customers/customer-auth.service.ts
 // Customer sign-in: one-time codes, account resolution, sessions.
 // Used by the customer-auth route handler (apps/api/src/routes/customer-auth/).
@@ -9,6 +8,7 @@ import { addressCountry } from "@scalius/shared/place-fields";
 // guest types at checkout never change who an account belongs to, and never
 // block anyone from signing in.
 
+import { addressCountry } from "@scalius/shared/place-fields";
 import { isEmailAddress, trimTrailingCharacter } from "@scalius/shared/text-scan";
 import { nanoid } from "nanoid";
 import { customerAddresses, customerIdentities, customers, customerSessions, firstCustomerAddressId, orders } from "@scalius/database/schema";

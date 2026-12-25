@@ -9,9 +9,10 @@ import { safeProviderText } from "../provider-text";
 /**
  * A refusal by Resend's status and error name (resend.com/docs/api-reference/errors).
  * Every 401 and 403 is about the key, its scopes or the sending domain, and
- * the `from` address is the store's own. A key that no longer exists can also
- * come as a 400 `validation_error`, which only its fixed message tells from a
- * bad field.
+ * the `from` address is the store's own. Two answers are told only by their
+ * fixed message: a key that no longer exists, from a bad field (400
+ * `validation_error`), and an address a test sender does not write to, from
+ * an unverified domain (403 `validation_error`): the account's own address still works.
  */
 function resendFailure(status: number, error: { name?: unknown; message?: unknown }, keyed: boolean): ProviderError {
   const name = typeof error.name === "string" && /^[a-z_]{1,50}$/.test(error.name) ? error.name : `http_${status}`;
@@ -19,6 +20,7 @@ function resendFailure(status: number, error: { name?: unknown; message?: unknow
   const message = safeProviderText(words);
   const fail = (category: "declined" | "misconfigured" | "retryable", uncertain = false) =>
     new ProviderError(category, `Resend answered HTTP ${status}${message ? `: ${message}` : ""}`, { code: `resend_${name}`, uncertain });
+  if (words && /^You can only send testing emails to your own email address/i.test(words)) return fail("declined");
   if (status === 401 || status === 403 || name === "invalid_from_address" || words === "API key is invalid") return fail("misconfigured");
   if (status === 429 || status === 503 || name === "concurrent_idempotent_requests") return fail("retryable");
   // This key already carried another version of the message.
