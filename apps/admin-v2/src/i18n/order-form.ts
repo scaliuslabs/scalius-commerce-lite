@@ -173,6 +173,7 @@ export const orderFormMessages = defineMessages({
     characterCount: "{count}/{max}",
     inputRequired: "Fill in {label}.",
     inputInvalid: "Check {label}.",
+    inputDigitsOnly: "Use numbers only in {label}.",
     inputTooLong: "{label} can be at most {max} characters.",
     // A choice an app takes only with the buyer's agreement (a "No protection" decline).
     buyerAgrees: "The buyer agrees",
@@ -358,6 +359,7 @@ export const orderFormMessages = defineMessages({
     characterCount: "{count}/{max}",
     inputRequired: "{label} লিখুন।",
     inputInvalid: "{label} ঠিক আছে কিনা দেখুন।",
+    inputDigitsOnly: "{label}-এ শুধু সংখ্যা লিখুন।",
     inputTooLong: "{label} সর্বোচ্চ {max} অক্ষরের হতে পারে।",
     buyerAgrees: "কাস্টমার সম্মত",
     agreementRequired: "{label} বাছাই করার আগে কাস্টমারকে সম্মতিপত্রটি পড়ে শোনান এবং তিনি সম্মত হলে টিক দিন।",

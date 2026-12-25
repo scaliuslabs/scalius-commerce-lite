@@ -760,7 +760,7 @@ export const getApiV1CheckoutConfig = <ThrowOnError extends boolean = false>(opt
 /**
  * Apply a gift card to checkout
  *
- * Proves a gift-card code and returns an opaque apply handle for the tax quote and the order. A card in the shop currency or a market's own currency pays at the checkout's locked rate. Any unusable card (unknown, disabled, expired, spent or in a currency the store does not sell in) answers the same way.
+ * Proves a gift-card code and returns an opaque apply handle for the tax quote and the order. A card in the shop currency or a market's own currency pays an order in any currency of the store, at the store's rates. Any unusable card (unknown, disabled, expired, spent or in a currency the store has no rate for) answers the same way.
  */
 export const postApiV1CheckoutGiftCardsApply = <ThrowOnError extends boolean = false>(options: Options<PostApiV1CheckoutGiftCardsApplyData, ThrowOnError>): RequestResult<PostApiV1CheckoutGiftCardsApplyResponses, PostApiV1CheckoutGiftCardsApplyErrors, ThrowOnError> => (options.client ?? client).post<PostApiV1CheckoutGiftCardsApplyResponses, PostApiV1CheckoutGiftCardsApplyErrors, ThrowOnError>({
     url: '/api/v1/checkout/gift-cards/apply',
@@ -9101,7 +9101,7 @@ export const putApiV1AdminTaxesClassificationsByKindById = <ThrowOnError extends
 /**
  * Preview the tax of a sample order at an address, server-side
  *
- * Uses the saved regions, rates and provider, and the market of the address's country for whether prices include tax. A Bangladesh address names its City and Thana (and Area); another country's names its admin area or postal code. Without an address the order is taxed where the store ships from.
+ * Uses the saved regions, rates and provider, also while tax is turned off, and the market of the address's country for whether prices include tax. A Bangladesh address names its City and Thana (and Area); another country's names its admin area or postal code. Without an address the order is taxed where the store ships from.
  */
 export const postApiV1AdminTaxesPreview = <ThrowOnError extends boolean = false>(options: Options<PostApiV1AdminTaxesPreviewData, ThrowOnError>): RequestResult<PostApiV1AdminTaxesPreviewResponses, PostApiV1AdminTaxesPreviewErrors, ThrowOnError> => (options.client ?? client).post<PostApiV1AdminTaxesPreviewResponses, PostApiV1AdminTaxesPreviewErrors, ThrowOnError>({
     url: '/api/v1/admin/taxes/preview',

@@ -97,7 +97,7 @@ export function renderPrintableInvoice(
   language: InvoiceLanguage = "en",
 ): string {
   const { order, businessInfo } = document;
-  const decimals = order.currencyDecimalPlaces ?? 2;
+  const decimals = order.currencyDecimalPlaces;
   const copy = INVOICE_COPY[language];
   const money = (amount: number, minor = true) => formatMoney(amount, order.currencyCode, decimals, minor, language);
   const digitsLocale = language === "bn" ? "bn-BD" : "en-US";

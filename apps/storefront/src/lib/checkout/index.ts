@@ -12,6 +12,7 @@ import { formatPageNumber, formatStoreDateTime, pageLanguage, storeRegion } from
 import { numberLocale } from "@scalius/shared/locale-format";
 import { formatList } from "@scalius/shared/locale-words";
 import { cashUnpayableNames, pageBuyerSignedIn, whatCanPayText } from "./what-can-pay";
+import { storeCantTakePaymentText } from "@/lib/cart-payment-copy";
 import { formatMoney, DEFAULT_CURRENCY } from "@/lib/currency";
 import { fromMinor } from "@scalius/shared/money";
 import { printedLineAnswers } from "@scalius/shared/line-input-surfaces";
@@ -128,7 +129,7 @@ function handlerFor(methodId: string) {
 }
 
 /**
- * Pay later: "Net 30: pay by 19 November 2026", the date counted from today
+ * Pay later: "Pay within 30 days, by 19 November 2026", the date counted from today
  * in the store's time zone and the page's language. The order keeps the date
  * it is placed with (the receipt shows it).
  */
@@ -1063,7 +1064,9 @@ function drawPaymentChoices(
  * gateway refuses this order, its amount limits) the neutral words.
  */
 function whatCanPayHere(config: CheckoutConfig, quote: CheckoutTaxQuote): string {
-  const names = cashUnpayableNames(quote.items);
+  const closed = config.giftCardsLive === true ? null : storeCantTakePaymentText(config.gateways, pageBuyerSignedIn(), pageLanguage());
+  if (closed) return closed;
+  const names = cashUnpayableNames(quote.items, config.gateways);
   if (names.length === 0) return checkoutCopy.noPaymentMethodsText;
   return whatCanPayText(checkoutCopy, {
     items: formatList(names, numberLocale(pageLanguage() || "en", storeRegion())),
@@ -1079,6 +1082,7 @@ async function renderGateways(): Promise<void> {
   if (!container) return;
   parkPaymentControls();
   clearPaymentChoices(container);
+  hideReturnToCartAction();
   const eligibleGateways = eligibleCheckoutGateways();
   const singleMethod = eligibleGateways.length === 1;
   container.setAttribute("role", singleMethod ? "group" : "radiogroup");
@@ -1094,6 +1098,7 @@ async function renderGateways(): Promise<void> {
         ? checkoutConfig.unavailableMessage || checkoutCopy.noPaymentMethodsText
         : whatCanPayHere(checkoutConfig, authoritativeTaxQuote),
     );
+    showReturnToCartAction();
     setPayButton(checkoutCopy.checkoutUnavailableText, true);
     return;
   }

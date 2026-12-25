@@ -12,6 +12,7 @@ import {
     digitalLicenceKeys,
     productVariants,
     products,
+    variantComponents,
 } from "@scalius/database/schema";
 import {
     DIGITAL_MAX_FILE_ASSETS_PER_VARIANT,
@@ -23,14 +24,36 @@ import {
     isDigitalDownloadLimit,
     sanitizeDownloadFilename,
 } from "@scalius/shared/digital";
+import { advanceCacheDeps } from "@scalius/database/cache-dep-writes";
 import { AppError, ConflictError, NotFoundError, ServiceUnavailableError, ValidationError } from "@scalius/core/errors";
 import { and, asc, eq, inArray, isNull, ne, sql, type SQL } from "drizzle-orm";
+import type { BatchItem } from "drizzle-orm/batch";
 import { nanoid } from "nanoid";
+import { cacheDep } from "@scalius/shared/cache-deps";
+import { catalogProjectionRefreshStatements } from "../products/catalog-projections";
 
 export type DigitalAssetStatus = "draft" | "ready" | "archived";
 
 /** Batch guard marker: the SKU a first key pool starts tracking still tracks at commit. */
 const KEY_POOL_TRACKING_MARKER = "KEY_POOL_TRACKING";
+
+/**
+ * What a product can deliver decides whether it can be sold (`digitalDeliverableSql`),
+ * so a write that changes it also refreshes the stored card state of the product and
+ * of the kits its variants are in, and advances their cached pages, in its own batch.
+ */
+async function saleStateStatements(db: Database, productId: string): Promise<BatchItem<"sqlite">[]> {
+    const kits = await db.selectDistinct({ productId: sql<string>`kit_sku.product_id`.as("kit_product_id") })
+        .from(variantComponents)
+        .innerJoin(productVariants, eq(productVariants.id, variantComponents.componentVariantId))
+        .innerJoin(sql`product_variants AS kit_sku`, sql`kit_sku.id = ${variantComponents.kitVariantId}`)
+        .where(eq(productVariants.productId, productId)).all();
+    const ids = [...new Set([productId, ...kits.map((kit) => kit.productId)])];
+    return [
+        ...catalogProjectionRefreshStatements(db, ids, { facets: false }),
+        advanceCacheDeps(db, ids.map((id) => cacheDep.product(id))) as unknown as BatchItem<"sqlite">,
+    ];
+}
 
 export interface DigitalAssetView {
     id: string;
@@ -272,7 +295,7 @@ export async function createDigitalAsset(
             downloadLimit: null,
         });
         if (!startsTracking) {
-            await pool.run();
+            await safeBatch(db, [pool, ...await saleStateStatements(db, productId)]);
         } else {
             // Tracking starts at no stock: the keys imported next are all of it.
             try {
@@ -293,6 +316,7 @@ export async function createDigitalAsset(
                           AND ${productVariants.trackInventory} = 1
                     )`, KEY_POOL_TRACKING_MARKER),
                     pool,
+                    ...await saleStateStatements(db, productId),
                 ]);
             } catch (error) {
                 if (isBatchGuardError(error, KEY_POOL_TRACKING_MARKER)) {
@@ -472,6 +496,8 @@ export async function completeDigitalAssetUpload(
             throw new AppError(409, "upload_size_mismatch", "The uploaded file isn't the declared size. Start the upload again.");
         }
     }
+    const owner = await db.select({ productId: digitalAssets.productId }).from(digitalAssets).where(eq(digitalAssets.id, input.assetId)).get();
+    if (!owner) throw new NotFoundError("Digital item not found");
     await safeBatch(db, [
         db.update(digitalAssetUploads).set({ status: "complete", updatedAt: sql`unixepoch()` })
             .where(eq(digitalAssetUploads.id, upload.id)),
@@ -488,6 +514,7 @@ export async function completeDigitalAssetUpload(
             // Never move back to an older upload than the one serving now.
             sql`(${digitalAssets.currentR2Key} IS NULL OR ${digitalAssets.currentR2Key} = ${upload.r2Key} OR ${upload.status} = 'uploading')`,
         )),
+        ...await saleStateStatements(db, owner.productId),
     ]);
     return getDigitalAsset(db, input.assetId);
 }
@@ -508,7 +535,7 @@ export interface UpdateDigitalAssetInput {
  */
 export async function updateDigitalAsset(db: Database, assetId: string, input: UpdateDigitalAssetInput): Promise<DigitalAssetView> {
     checkLimits(input);
-    const asset = await db.select({ kind: digitalAssets.kind, currentR2Key: digitalAssets.currentR2Key })
+    const asset = await db.select({ productId: digitalAssets.productId, kind: digitalAssets.kind, currentR2Key: digitalAssets.currentR2Key })
         .from(digitalAssets).where(eq(digitalAssets.id, assetId)).get();
     if (!asset) throw new NotFoundError("Digital item not found");
     if (asset.kind === "licence_keys" && (input.downloadLimit !== undefined || input.accessDays !== undefined)) {
@@ -517,7 +544,7 @@ export async function updateDigitalAsset(db: Database, assetId: string, input: U
     if (input.status === "ready" && asset.kind === "file" && !asset.currentR2Key) {
         throw new ValidationError("Upload the file before offering it.");
     }
-    const updated = await db.update(digitalAssets).set({
+    const update = db.update(digitalAssets).set({
         ...(input.displayName !== undefined ? { displayName: displayNameOf(input.displayName, "Download") } : {}),
         ...(input.downloadLimit !== undefined ? { downloadLimit: input.downloadLimit } : {}),
         ...(input.accessDays !== undefined ? { accessDays: input.accessDays } : {}),
@@ -526,6 +553,7 @@ export async function updateDigitalAsset(db: Database, assetId: string, input: U
         updatedAt: sql`unixepoch()`,
     }).where(and(eq(digitalAssets.id, assetId), eq(digitalAssets.version, input.version)))
         .returning({ id: digitalAssets.id });
+    const updated = input.status === undefined ? await update : (await safeBatch(db, [update, ...await saleStateStatements(db, asset.productId)]))[0];
     if (updated.length === 0) throw new AppError(409, "digital_asset_changed", "Someone else changed this item. Reload and try again.");
     return getDigitalAsset(db, assetId);
 }
@@ -536,7 +564,7 @@ export async function updateDigitalAsset(db: Database, assetId: string, input: U
  */
 export async function deleteDigitalAsset(db: Database, bucket: R2Bucket | undefined, assetId: string): Promise<{ deleted: true }> {
     const asset = await db.select({
-        id: digitalAssets.id,
+        productId: digitalAssets.productId,
         entitlements: sql<number>`(SELECT count(*) FROM ${digitalEntitlements} e WHERE e.asset_id = "digital_assets"."id")`,
         keys: sql<number>`(SELECT count(*) FROM ${digitalLicenceKeys} k WHERE k.asset_id = "digital_assets"."id")`,
     }).from(digitalAssets).where(eq(digitalAssets.id, assetId)).get();
@@ -546,10 +574,13 @@ export async function deleteDigitalAsset(db: Database, bucket: R2Bucket | undefi
     }
     const uploads = await db.select({ r2Key: digitalAssetUploads.r2Key, r2UploadId: digitalAssetUploads.r2UploadId, status: digitalAssetUploads.status })
         .from(digitalAssetUploads).where(eq(digitalAssetUploads.assetId, assetId)).all();
-    const removed = await db.delete(digitalAssets).where(and(
-        eq(digitalAssets.id, assetId),
-        sql`NOT EXISTS (SELECT 1 FROM ${digitalEntitlements} e WHERE e.asset_id = ${assetId})`,
-    )).returning({ id: digitalAssets.id });
+    const [removed] = await safeBatch(db, [
+        db.delete(digitalAssets).where(and(
+            eq(digitalAssets.id, assetId),
+            sql`NOT EXISTS (SELECT 1 FROM ${digitalEntitlements} e WHERE e.asset_id = ${assetId})`,
+        )).returning({ id: digitalAssets.id }),
+        ...await saleStateStatements(db, asset.productId),
+    ]);
     if (removed.length === 0) throw new AppError(409, "digital_asset_in_use", "Customers received this item. Archive it instead.");
     if (bucket) {
         for (const upload of uploads) {

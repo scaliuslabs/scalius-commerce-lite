@@ -274,7 +274,7 @@ function NumberSetting({ id, label, help, error, value, spec, onChange }: {
             aria-label={label}
             value={number}
             onValueChange={(next) => {
-              if (next !== null && Number.isFinite(next)) onChange(clamp(next));
+              if (next !== null && !Number.isNaN(next)) onChange(clamp(next));
             }}
             className="w-20"
           />

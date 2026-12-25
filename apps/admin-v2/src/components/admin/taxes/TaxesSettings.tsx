@@ -5,6 +5,7 @@
 // market's (Settings → Markets).
 import { useRef, useState, type ReactNode } from "react";
 import { fromMinor } from "@scalius/shared/money";
+import { useCurrency } from "~/hooks/use-currency";
 import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { ChevronLeft, ChevronRight, Search } from "lucide-react";
@@ -59,7 +60,6 @@ import { basisPointsToPercent, taxSettingsIssue } from "./tax-form";
 import {
   NONE,
   CheckRow,
-  money,
   useCanManageTaxes,
   useGroupName,
   useRefreshTaxes,
@@ -550,6 +550,7 @@ export function TryItRow({ config }: { config: TaxConfigurationPayload }) {
   const stale = answer !== null && answer.key !== key;
   const result = answer && "result" in answer ? answer.result : null;
   const areas = rules.data?.adminAreas ?? [];
+  const { fmt } = useCurrency();
   return (
     <Dialog onOpenChange={reset}>
       <DialogTrigger asChild>
@@ -635,6 +636,7 @@ export function TryItRow({ config }: { config: TaxConfigurationPayload }) {
           {result && stale ? (
             <p role="status" className="text-body text-muted-foreground">{t("tryItStale")}</p>
           ) : null}
+          {result && !config.settings.enabled ? <p className="text-body text-muted-foreground">{t("tryItTaxOff")}</p> : null}
           {result ? (
             <dl
               className={cn("space-y-2 border-t border-border pt-4 text-body", stale && "text-muted-foreground opacity-60")}
@@ -645,17 +647,17 @@ export function TryItRow({ config }: { config: TaxConfigurationPayload }) {
               {result.components.map((component, index) => (
                 <div key={`${component.name}:${index}`} className="flex justify-between gap-4 text-muted-foreground">
                   <dt>{component.name} · {basisPointsToPercent(component.rateBps)}%</dt>
-                  <dd>{money(component.amountMinor / 10 ** result.decimalPlaces, result.currencyCode)}</dd>
+                  <dd>{fmt(component.amountMinor / 10 ** result.decimalPlaces)}</dd>
                 </div>
               ))}
               {result.components.length === 0 ? <p className="text-muted-foreground">{t("noMatchingRate")}</p> : null}
               <div className="flex justify-between gap-4 font-medium">
                 <dt>{result.displayLabel}</dt>
-                <dd>{money(fromMinor(result.taxMinor, result.decimalPlaces), result.currencyCode)}</dd>
+                <dd>{fmt(fromMinor(result.taxMinor, result.decimalPlaces))}</dd>
               </div>
               <div className="flex justify-between gap-4 font-medium">
                 <dt>{t("total")}</dt>
-                <dd>{money(fromMinor(result.totalMinor, result.decimalPlaces), result.currencyCode)}</dd>
+                <dd>{fmt(fromMinor(result.totalMinor, result.decimalPlaces))}</dd>
               </div>
               {result.pricesIncludeTax ? <p className="text-muted-foreground">{t("includedInPrice")}</p> : null}
             </dl>

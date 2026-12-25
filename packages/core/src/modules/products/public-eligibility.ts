@@ -2,7 +2,7 @@ import { products } from "@scalius/database/schema";
 import { eq, isNull, sql, type SQL } from "drizzle-orm";
 import { generateInternalCode128Barcode } from "@scalius/shared/barcode-identity";
 import { filterEquals, filterNull } from "../../utils/in-json-array";
-import { channelAvailableStockSql, productPublishedToChannelSql, skuStockRefs } from "./channel-publications";
+import { productPublishedToChannelSql } from "./channel-publications";
 
 function hasCustomerOptionPredicate(alias: string): SQL {
     return sql`trim(coalesce(${sql.raw(`${alias}.option_combination_key`)}, '')) <> ''`;
@@ -14,15 +14,6 @@ function activePersistedSkuPredicate(alias: string, productId: SQL): SQL {
         AND ${sql.raw(`${alias}.deleted_at`)} IS NULL
         AND ${sql.raw(`${alias}.id`)} <> 'default'
     `;
-}
-
-/** The SKU can be bought now in the online store: untracked, or units left at the locations it sells from. */
-function availableSkuPredicate(alias: string): SQL {
-    const available = channelAvailableStockSql(skuStockRefs(alias));
-    return sql`(
-        ${sql.raw(`${alias}.track_inventory`)} = 0
-        OR ${available} > 0
-    )`;
 }
 
 /**
@@ -50,24 +41,14 @@ export function operationalSkuRowPredicate(alias = "product_variants"): SQL {
 // it into a hashed subplan over every SKU (an OFFSET is its optimisation
 // fence), and runs it per product as an index probe. SQLite already stops at
 // the first row, so its plans are unchanged.
-function buyerOptionTopologyPredicate(
-    productId: SQL,
-    aliasPrefix: "buyer" | "buyer_available",
-    requireAvailable: boolean,
-): SQL {
-    const optionAlias = `${aliasPrefix}_option_sku`;
-    const availability = requireAvailable
-        ? sql`AND ${availableSkuPredicate(optionAlias)}`
-        : sql``;
-
+function buyerOptionTopologyPredicate(productId: SQL): SQL {
     return sql`(
         EXISTS (
             SELECT 1
-            FROM "product_variants" AS ${sql.raw(optionAlias)}
-            WHERE ${activePersistedSkuPredicate(optionAlias, productId)}
-              AND ${sql.raw(`${optionAlias}.is_default`)} = 0
-              AND ${hasCustomerOptionPredicate(optionAlias)}
-              ${availability}
+            FROM "product_variants" AS buyer_option_sku
+            WHERE ${activePersistedSkuPredicate("buyer_option_sku", productId)}
+              AND buyer_option_sku.is_default = 0
+              AND ${hasCustomerOptionPredicate("buyer_option_sku")}
             LIMIT 1 OFFSET 0
         )
         AND (SELECT count(*) FROM "product_option_definitions" AS buyer_axis
@@ -109,7 +90,7 @@ function buyerOptionTopologyPredicate(
  */
 export function publicProductHasBuyerResolvableSku(productId: SQL = sql`${products.id}`): SQL {
     return sql`(
-        ${buyerOptionTopologyPredicate(productId, "buyer", false)}
+        ${buyerOptionTopologyPredicate(productId)}
         OR (
             (
                 SELECT count(*)
@@ -128,28 +109,7 @@ export function publicProductHasBuyerResolvableSku(productId: SQL = sql`${produc
 }
 
 export function publicProductHasCustomerOptions(productId: SQL = sql`${products.id}`): SQL<boolean> {
-    return sql`${buyerOptionTopologyPredicate(productId, "buyer", false)}`;
-}
-
-export function publicProductHasAvailableBuyerSku(productId: SQL = sql`${products.id}`): SQL<boolean> {
-    return sql`(
-        ${buyerOptionTopologyPredicate(productId, "buyer_available", true)}
-        OR (
-            (
-                SELECT count(*)
-                FROM "product_variants" AS buyer_available_active_sku
-                WHERE ${activePersistedSkuPredicate("buyer_available_active_sku", productId)}
-            ) = 1
-            AND EXISTS (
-                SELECT 1
-                FROM "product_variants" AS buyer_available_simple_sku
-                WHERE ${activePersistedSkuPredicate("buyer_available_simple_sku", productId)}
-                  AND ${sql.raw("buyer_available_simple_sku.is_default")} = 1
-                  AND ${availableSkuPredicate("buyer_available_simple_sku")}
-                LIMIT 1 OFFSET 0
-            )
-        )
-    )`;
+    return sql`${buyerOptionTopologyPredicate(productId)}`;
 }
 
 /**

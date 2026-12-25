@@ -1090,7 +1090,8 @@ const CACHE_DEP_TABLE_RULES = {
   },
   translations: {
     kinds: ["tr"],
-    noise: ["updated_at"],
+    // `search_name`: search's copy of the name (a search depends on the resource's own search text, `srch`).
+    noise: ["updated_at", "search_name"],
     note: "A translation advances its resource's `tr:<type>:<id>` in every locale and market (presence reads of the resource declare it). A SKU's, an option's and an option value's advance their product's `tr:product:<id>`: the product page and cards declare that one key.",
     rules: [
       ...everyChange([{ prefix: "tr:", columns: ["resource_type", "resource_id"] }])
@@ -1218,6 +1219,9 @@ export const CACHE_DEP_EXEMPT_TABLES: Readonly<Record<string, string>> = {
   theme_template_designs: DRAFTS,
   theme_template_bases: DRAFTS,
   navigation_menu_items: DRAFTS,
+  // A product's files and keys decide whether it can be sold; buyers never see them.
+  digital_assets: "What a digital variant delivers: every write that changes it advances p:<product> (and its kits') in the same batch (core digital/assets.ts).",
+  digital_licence_keys: "A key pool is its variant's tracked stock: every import, sale and revoke moves that stock, whose band advances p:<product>.",
   media_folders: "Dashboard organisation of media; never shown to buyers.",
   media_upload_sessions: PRIVATE,
   media_upload_parts: PRIVATE,
@@ -1358,10 +1362,8 @@ export const CACHE_DEP_EXEMPT_TABLES: Readonly<Record<string, string>> = {
   agent_storefront_order_grants: PRIVATE,
   agent_storefront_continuations: PRIVATE,
   order_review_requests: PRIVATE,
-  digital_assets: PRIVATE,
   digital_asset_uploads: PRIVATE,
   digital_entitlements: PRIVATE,
-  digital_licence_keys: PRIVATE,
   order_line_messages: PRIVATE,
   gift_card_transactions: PRIVATE,
   payouts: PRIVATE,

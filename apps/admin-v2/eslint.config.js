@@ -122,11 +122,8 @@ const TABLE_OWNERS = [
   "src/components/admin/attributes-manager/components/AttributeValueEditor.tsx",
   "src/components/admin/price-lists/PriceListPrices.tsx",
   "src/components/admin/product-list/ProductBulkEditor.tsx",
-  "src/components/admin/purchasing/PurchaseOrderDetail.tsx",
-  "src/components/admin/purchasing/PurchaseOrderEditor.tsx",
   "src/components/admin/purchasing/ReceiveLines.tsx",
-  "src/components/admin/purchasing/TransferDetail.tsx",
-  "src/components/admin/purchasing/TransferEditor.tsx",
+  "src/components/admin/purchasing/stock-document.tsx",
   "src/components/admin/settings/languages/LanguagesSettings.tsx",
   "src/components/admin/settings/markets/MarketsList.tsx",
   "src/components/admin/settings/webhooks/WebhookDeliveriesSheet.tsx",
@@ -137,6 +134,15 @@ const rawTable = {
   message: "Lists of records use the index-table kit (components/admin/data-table, DESIGN.md Tables, T1).",
 };
 const sonnerToast = { name: "sonner", importNames: ["toast"], message: "Import toast from ~/lib/toast: sonner loads after a page's first render." };
+
+// An order or a checkout keeps its own currency: its screens format with the currency that came
+// with the amount (`fmtIn(amount, currencyCode)`, `useOrderMoney(order)`), never with the store's.
+const ORDER_SCREENS = ["src/components/admin/orderview/**/*.{ts,tsx}", "src/components/admin/order-list/**/*.{ts,tsx}"];
+const storeMoney = {
+  group: ["**/hooks/use-currency"],
+  importNames: ["useCurrency"],
+  message: "An order's amounts are in its own currency: use ~/hooks/use-order-currency.",
+};
 
 const designSystem = (level) => ({
   "shadcn/no-restyle": [
@@ -220,5 +226,10 @@ export default [
     files: ["src/**/*.{ts,tsx}"],
     ignores: ["src/**/*.test.{ts,tsx}", "src/lib/toast.ts", ...TABLE_OWNERS],
     rules: restrictedImports([sonnerToast], [rawTable]),
+  },
+  {
+    files: ORDER_SCREENS,
+    ignores: ["src/**/*.test.{ts,tsx}"],
+    rules: restrictedImports([sonnerToast], [rawTable, storeMoney]),
   },
 ];

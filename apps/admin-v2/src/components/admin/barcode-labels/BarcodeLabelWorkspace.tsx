@@ -351,8 +351,8 @@ export function BarcodeLabelWorkspace({
                         className="w-20"
                         aria-label={t("labelsFor", { name })}
                         value={quantities[variant.id] ?? 1}
-                        onValueChange={(copies) => {
-                          const value = Math.max(0, Math.min(MAX_LABEL_COPIES, Math.trunc(copies || 0)));
+                        onValueChange={(next) => {
+                          const value = Math.max(0, Math.min(MAX_LABEL_COPIES, Math.trunc(next || 0)));
                           setQuantities((current) => ({ ...current, [variant.id]: value }));
                         }}
                       />
