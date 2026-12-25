@@ -16,6 +16,7 @@ import { SANDBOX_RUNTIME_MODULE } from "../sandbox-runtime.gen";
 import { pluginBridgeFactory } from "./sandbox-availability";
 import type { PluginInvocationResult } from "@scalius/plugin-sdk/runtime";
 import { PluginLoadError, type PluginLoader, type PluginLoadTarget } from "./types";
+import { sha256Hex } from "@scalius/shared/hash";
 
 /**
  * The plugin isolate's compatibility date; the platform moves it, plugins do not choose it.
@@ -51,11 +52,6 @@ interface SandboxEntrypoint {
   invokeLifecycle(bridge: unknown, seed: unknown, hook: string, options: { keepData?: boolean; feature?: string }): Promise<PluginInvocationResult>;
   invokeMigration(bridge: unknown, seed: unknown, version: number): Promise<PluginInvocationResult>;
   invokeCheck(seed: unknown): Promise<PluginInvocationResult>;
-}
-
-async function sha256Hex(bytes: ArrayBuffer): Promise<string> {
-  const digest = await crypto.subtle.digest("SHA-256", bytes);
-  return Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, "0")).join("");
 }
 
 export class SandboxLoader implements PluginLoader {

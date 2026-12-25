@@ -39,6 +39,7 @@ import {
 } from "@scalius/shared/cache-frontier";
 import { readWorkerVersion, type WorkerVersionMetadataEnv } from "@scalius/shared/cache-generation";
 import { deriveRuntimeSecret, readMasterSecret } from "@scalius/shared/runtime-secrets";
+import { constantTimeEqual } from "./utils/timing-safe";
 
 /** The Platform settings row as stored (`settings` category `platform`, key `document`). */
 interface PlatformSettingsRow {
@@ -209,13 +210,6 @@ export async function checkHashedDependencies(
 export async function readCommitSeq(db: Database): Promise<number> {
   const rows = await namedRows<{ s: unknown }>(db.all(sql`SELECT clock.s AS s FROM ${CLOCK}`), ["s"]);
   return authoritativeClock(rows[0]?.s);
-}
-
-function constantTimeEqual(a: string, b: string): boolean {
-  if (a.length !== b.length) return false;
-  let difference = 0;
-  for (let index = 0; index < a.length; index += 1) difference |= a.charCodeAt(index) ^ b.charCodeAt(index);
-  return difference === 0;
 }
 
 /**

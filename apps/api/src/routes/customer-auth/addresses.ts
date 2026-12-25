@@ -16,8 +16,7 @@ import {
 import { customerAddressSchema } from "../../schemas/entities";
 import { errorResponses, jsonBody, jsonResponse, successEnvelope } from "../../schemas/responses";
 import { ok } from "../../utils/api-response";
-import { UnauthorizedError } from "../../utils/api-error";
-import { requireCustomerSession } from "./shared";
+import { requireAccountId } from "./shared";
 
 const NOT_FOR_AGENTS = "Customer-cookie address book for the hosted account page; use storefront.customer_addresses.manage with live delegated authority.";
 
@@ -31,12 +30,6 @@ const bookResponses = {
 const addressBodySchema = addressInputSchema.extend({ isDefault: z.boolean().optional(), isDefaultBilling: z.boolean().optional() }).strict();
 const addressPathSchema = z.object({ addressId: z.string().min(1).max(64) });
 
-async function accountId(c: Parameters<typeof requireCustomerSession>[0]): Promise<string> {
-    const { session } = await requireCustomerSession(c);
-    if (!session.customerId) throw new UnauthorizedError("Session expired. Please log in again.");
-    return session.customerId;
-}
-
 const listRoute = createRoute({
     method: "get",
     path: "/addresses",
@@ -47,7 +40,7 @@ const listRoute = createRoute({
     responses: bookResponses,
 });
 app.openapi(listRoute, async (c) => {
-    const customerId = await accountId(c);
+    const customerId = await requireAccountId(c);
     return ok(c, { addresses: await listCustomerAddresses(c.get("db"), customerId) });
 });
 
@@ -63,7 +56,7 @@ const createAddressRoute = createRoute({
     responses: bookResponses,
 });
 app.openapi(createAddressRoute, async (c) => {
-    const customerId = await accountId(c);
+    const customerId = await requireAccountId(c);
     const db = c.get("db");
     await createCustomerAddress(db, customerId, c.req.valid("json"));
     return ok(c, { addresses: await listCustomerAddresses(db, customerId) });
@@ -80,7 +73,7 @@ const updateAddressRoute = createRoute({
     responses: bookResponses,
 });
 app.openapi(updateAddressRoute, async (c) => {
-    const customerId = await accountId(c);
+    const customerId = await requireAccountId(c);
     const db = c.get("db");
     await updateCustomerAddress(db, customerId, c.req.valid("param").addressId, c.req.valid("json"));
     return ok(c, { addresses: await listCustomerAddresses(db, customerId) });
@@ -97,7 +90,7 @@ const setDefaultRoute = createRoute({
     responses: bookResponses,
 });
 app.openapi(setDefaultRoute, async (c) => {
-    const customerId = await accountId(c);
+    const customerId = await requireAccountId(c);
     const db = c.get("db");
     await setDefaultCustomerAddress(db, customerId, c.req.valid("param").addressId);
     return ok(c, { addresses: await listCustomerAddresses(db, customerId) });
@@ -114,7 +107,7 @@ const setDefaultBillingRoute = createRoute({
     responses: bookResponses,
 });
 app.openapi(setDefaultBillingRoute, async (c) => {
-    const customerId = await accountId(c);
+    const customerId = await requireAccountId(c);
     const db = c.get("db");
     await setDefaultBillingCustomerAddress(db, customerId, c.req.valid("param").addressId);
     return ok(c, { addresses: await listCustomerAddresses(db, customerId) });
@@ -132,7 +125,7 @@ const deleteAddressRoute = createRoute({
     responses: bookResponses,
 });
 app.openapi(deleteAddressRoute, async (c) => {
-    const customerId = await accountId(c);
+    const customerId = await requireAccountId(c);
     const db = c.get("db");
     await deleteCustomerAddress(db, customerId, c.req.valid("param").addressId);
     return ok(c, { addresses: await listCustomerAddresses(db, customerId) });

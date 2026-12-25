@@ -51,10 +51,6 @@ import { PERMISSIONS } from "@scalius/core/auth/rbac/permissions";
 
 const app = adminRouter();
 
-function actorIdOf(c: Parameters<typeof requestStaffId>[0]): string | null {
-    return requestStaffId(c);
-}
-
 const requestKeySchema = z.string().uuid().openapi({
     description: "Retry key: repeating the request returns the first result instead of acting twice.",
 });
@@ -177,7 +173,7 @@ export interface HandOverInput {
  */
 export async function handOverOrderLines(c: Context<{ Bindings: Env }>, orderId: string, body: HandOverInput) {
     const db = c.get("db");
-    const actorId = actorIdOf(c);
+    const actorId = requestStaffId(c);
     const result = await recordOrderFulfilment(db, orderId, fulfilmentInputOf(body), { type: "admin", id: actorId });
 
     // Cash taken at the counter settled the order in the same batch.
@@ -268,7 +264,7 @@ app.openapi(voidFulfilmentRoute, async (c) => {
         await recordOrderEvent(db, {
             orderId,
             kind: "parcel_returned",
-            actorId: actorIdOf(c),
+            actorId: requestStaffId(c),
             requestKey: `void:${fulfillmentId}`,
             data: { quantity: result.quantity },
         });
@@ -318,7 +314,7 @@ app.openapi(pickupReadyRoute, async (c) => {
         await recordOrderEvent(db, {
             orderId,
             kind: "status_changed",
-            actorId: actorIdOf(c),
+            actorId: requestStaffId(c),
             requestKey: `pickup-ready:${orderId}`,
             data: { pickupReady: true },
         });

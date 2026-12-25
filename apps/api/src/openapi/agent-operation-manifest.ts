@@ -310,10 +310,6 @@ const AGENT_CONTINUATION_FIELD_PATTERN = /^[A-Za-z][A-Za-z0-9_]{0,63}$/;
 const MERCHANT_DESTRUCTIVE_ACTION_PATTERN =
   /(?:^|_)(?:trash|archive|delete)(?:_|$)/;
 const MERCHANT_RESTORE_ACTION_PATTERN = /(?:^|_)restore(?:_|$)/;
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return value !== null && typeof value === "object" && !Array.isArray(value);
-}
-
 function asEnum<T extends string>(
   value: unknown,
   allowed: ReadonlySet<T>,
@@ -1427,6 +1423,7 @@ export const AGENT_OPERATION_POLICY_LOADER_SOURCE = `// This file is generated f
 
 import type { AgentOperationPolicy, AgentOperationPolicyData } from "../openapi/agent-operation-manifest";
 import index from "./agent-operation-policies.gen.txt";
+import { isRecord } from "@scalius/shared/record";
 
 // The policy index (no prose, no schemas): a small Text module that plugin
 // authority and admin agent checks parse instead of the full manifest.

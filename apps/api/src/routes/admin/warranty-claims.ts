@@ -7,7 +7,7 @@
 import { z } from "@hono/zod-openapi";
 import { createRoute } from "../../openapi/route";
 import { adminRouter } from "./admin-router";
-import type { Context } from "hono";
+import type {  } from "hono";
 import { getWarrantyClaim, listWarrantyClaims, updateWarrantyClaim } from "@scalius/core/modules/warranty";
 import { WARRANTY_CLAIM_STATUSES } from "@scalius/shared/warranty";
 import { ok } from "../../utils/api-response";
@@ -18,21 +18,15 @@ import {
   staffWarrantyClaimSchema,
   warrantyClaimIdSchema,
 } from "../../schemas/warranty";
-import { UnauthorizedError } from "../../utils/api-error";
 import { notificationSender } from "../../background/notification-sender";
 import { PERMISSIONS } from "@scalius/core/auth/rbac/permissions";
+import { requireStaffId } from "./request-actor";
 
 const app = adminRouter();
 
 const TAG = "Admin - Warranty claims";
 const claimParam = z.object({ id: warrantyClaimIdSchema });
 const claimEnvelope = successEnvelope(z.object({ claim: staffWarrantyClaimSchema }));
-
-function staffUserId(c: Context<{ Bindings: Env }>): string {
-  const user = c.get("user") as { id?: string } | undefined;
-  if (!user?.id) throw new UnauthorizedError("Sign in again to update claims.");
-  return user.id;
-}
 
 app.openapi(createRoute({
   operationId: "dashboard.warranty_claims.list",
@@ -95,7 +89,7 @@ app.openapi(createRoute({
     resolution: body.resolution ?? null,
     message: body.message ?? null,
     requestKey: body.requestKey ?? null,
-    staffUserId: staffUserId(c),
+    staffUserId: requireStaffId(c, "Sign in again to update claims."),
   }, { send: notificationSender(c) });
   return ok(c, { claim: presentStaffClaim(claim) });
 });

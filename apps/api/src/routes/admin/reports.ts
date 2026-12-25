@@ -39,6 +39,7 @@ import { errorResponses, jsonResponse, successEnvelope } from "../../schemas/res
 import { REPORT_CSV_MAX_BYTES } from "@scalius/core/modules/analytics";
 import { storeTimeZoneOf } from "../../utils/store-time-zone";
 import { requestPaymentProviders } from "../../plugins/providers/payment";
+import { csvStream } from "../../utils/csv-stream";
 
 const app = adminRouter();
 
@@ -482,22 +483,6 @@ const exportRoute = createRoute({
     ...errorResponses,
   },
 });
-
-function csvStream(chunks: readonly string[]): ReadableStream<Uint8Array> {
-  const encoder = new TextEncoder();
-  let index = 0;
-  return new ReadableStream({
-    pull(controller) {
-      const chunk = chunks[index];
-      if (chunk === undefined) {
-        controller.close();
-        return;
-      }
-      index += 1;
-      controller.enqueue(encoder.encode(chunk));
-    },
-  });
-}
 
 app.openapi(exportRoute, async (c) => {
   const { reportId } = c.req.valid("param");

@@ -34,7 +34,6 @@ import { requestAppProviders } from "../../plugins/providers/app-providers";
 import {
   IDENTITY_STATE_TTL_SECONDS,
   clearIdentityStateCookie,
-  constantTimeEqual,
   identityStateCookie,
   openIdentityState,
   pkceChallenge,
@@ -43,6 +42,7 @@ import {
   safeReturnTo,
   sealIdentityState,
 } from "./identity-state";
+import { constantTimeEqual } from "../../utils/timing-safe";
 
 const app = new OpenAPIHono<{ Bindings: Env }>();
 

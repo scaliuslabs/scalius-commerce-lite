@@ -16,9 +16,9 @@ import {
   readStaffAlerts,
   undoStaffAlertsClear,
 } from "@scalius/core/modules/notifications";
-import { UnauthorizedError } from "../../utils/api-error";
 import { ok } from "../../utils/api-response";
 import { conflictResponse, errorResponses, jsonBody, jsonResponse, successEnvelope } from "../../schemas/responses";
+import { requireStaffId } from "./request-actor";
 
 const app = adminRouter();
 const TAG = "Admin - Staff Alerts";
@@ -57,11 +57,7 @@ const mutationResponses = {
   409: conflictResponse,
 };
 
-function staffId(c: Context<{ Bindings: Env }>): string {
-  const user = c.get("user") as { id?: string } | undefined;
-  if (!user?.id) throw new UnauthorizedError("Sign in again to view notifications.");
-  return user.id;
-}
+const staffId = (c: Context<{ Bindings: Env }>) => requireStaffId(c, "Sign in again to view notifications.");
 
 // Before validation: a request with no staff member is refused first.
 app.use("*", async (c, next) => {

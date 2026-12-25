@@ -43,6 +43,7 @@ import { matchingSchema } from "../../../schemas/bulk-matching";
 import type { Database } from "@scalius/database/client";
 import type { OrderListFilter } from "@scalius/core/modules/orders";
 import { PERMISSIONS } from "@scalius/core/auth/rbac/permissions";
+import { csvStream } from "../../../utils/csv-stream";
 
 const app = adminRouter();
 
@@ -145,22 +146,6 @@ const ORDER_EXPORT_MAX_ROWS = 5_000;
 const ORDER_EXPORT_PAGE_SIZE = 90;
 const PAYMENT_RECOVERY_EXPORT_MAX_ROWS = 5_000;
 const PAYMENT_RECOVERY_EXPORT_PAGE_SIZE = 100;
-
-function csvStream(chunks: readonly string[]): ReadableStream<Uint8Array> {
-    const encoder = new TextEncoder();
-    let index = 0;
-    return new ReadableStream({
-        pull(controller) {
-            const chunk = chunks[index];
-            if (chunk === undefined) {
-                controller.close();
-                return;
-            }
-            index += 1;
-            controller.enqueue(encoder.encode(chunk));
-        },
-    });
-}
 
 /**
  * An export's order. A best-match order is computed per row and can only page

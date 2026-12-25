@@ -229,10 +229,6 @@ const updateStatusRoute = createRoute({
     responses: { 200: jsonResponse("The order after the change", successEnvelope(orderResourceSchema)), ...adminMutationErrorResponses }
 });
 
-function actorIdOf(c: Parameters<typeof requestStaffId>[0]): string | null {
-    return requestStaffId(c);
-}
-
 /** Hands the message rows a command committed with its change to the sender (the drain sends any it misses). */
 async function sendCommittedNotifications(c: Parameters<typeof notificationSender>[0], outboxIds: readonly string[] | undefined) {
     if (outboxIds && outboxIds.length > 0) await notificationSender(c)(outboxIds);
@@ -245,7 +241,7 @@ app.openapi(updateStatusRoute, async (c) => {
     // The change, its timeline line and its customer message commit together.
     const result = await updateOrderStatus(db, orderId, data.status, { expectedVersion: data.expectedRevision }, {
         event: {
-            actorId: actorIdOf(c),
+            actorId: requestStaffId(c),
             ...(data.status === "cancelled" && data.reason ? { data: { reason: data.reason } } : {}),
         },
         ...(data.notifyCustomer !== false ? { notify: { source: "orders-status-update" } } : {}),
@@ -275,7 +271,7 @@ const keepOwedRefundRoute = createRoute({
 });
 
 app.openapi(keepOwedRefundRoute, async (c) => {
-    const result = await keepOwedRefund(c.get("db"), c.req.valid("param").id, actorIdOf(c));
+    const result = await keepOwedRefund(c.get("db"), c.req.valid("param").id, requestStaffId(c));
     return ok(c, result);
 });
 
@@ -304,7 +300,7 @@ app.openapi(markDeliveredRoute, async (c) => {
     const db = c.get("db");
     const orderId = c.req.valid("param").id;
     const result = await markOrderDelivered(db, orderId, { expectedVersion: c.req.valid("json").expectedRevision }, {
-        event: { actorId: actorIdOf(c) },
+        event: { actorId: requestStaffId(c) },
         notify: { source: "orders-mark-delivered" },
     });
     await sendCommittedNotifications(c, result.outboxIds);
@@ -387,13 +383,13 @@ app.openapi(postCodRoute, async (c) => {
     }
     // Collected and returned write their timeline line and customer message
     // in the same batch as the cash or the status they announce.
-    const result = await processCodAction(db, orderId, data, { actorId: actorIdOf(c) });
+    const result = await processCodAction(db, orderId, data, { actorId: requestStaffId(c) });
     const { availabilityTransitionVariantIds: _availabilityTransitionVariantIds, outboxIds, ...responseData } = result;
 
     // Collected cash settles the order: hand over its automatic lines.
     if (data.action === "collected") await autoFulfilAfterResponse(c, db, orderId, "orders-cod-action");
     if (data.action === "failed") {
-        await recordOrderEvent(db, { orderId, kind: "cod_failed", actorId: actorIdOf(c), body: data.notes || null, data: { reason: data.reason } });
+        await recordOrderEvent(db, { orderId, kind: "cod_failed", actorId: requestStaffId(c), body: data.notes || null, data: { reason: data.reason } });
     }
     await sendCommittedNotifications(c, outboxIds);
 
@@ -500,7 +496,7 @@ export async function bookOrderShipment(
     await recordOrderEvent(db, {
         orderId,
         kind: "shipment_created",
-        actorId: actorIdOf(c),
+        actorId: requestStaffId(c),
         data: { courierName: provider?.name ?? null, trackingId: createdShipmentRecord.trackingId ?? null, final: true },
     });
 

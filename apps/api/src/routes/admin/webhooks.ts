@@ -37,6 +37,7 @@ import {
 } from "../../schemas/responses";
 import { afterResponse, executionContextOf } from "../../background/after-response";
 import { PERMISSIONS } from "@scalius/core/auth/rbac/permissions";
+import { requestStaffId } from "./request-actor";
 
 const app = adminRouter();
 
@@ -191,11 +192,8 @@ const createWebhookRoute = createRoute({
 
 app.openapi(createWebhookRoute, async (c) => {
   const input = c.req.valid("json");
-  // An agent acts for its owner; staff for themselves.
-  const principal = c.get("agentPrincipal") as { ownerUserId?: string } | undefined;
-  const user = c.get("user") as { id?: string } | undefined;
   const result = await createWebhookSubscription(c.get("db"), input, {
-    actorId: principal?.ownerUserId ?? user?.id ?? null,
+    actorId: requestStaffId(c),
     encryptionKey: getCredentialEncryptionKey(c.env as unknown as Record<string, unknown>),
   });
   return created(c, { subscription: subscriptionResponse(result.subscription), secret: result.secret });
