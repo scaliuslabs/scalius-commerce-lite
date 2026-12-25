@@ -93,6 +93,7 @@ type CheckoutRejectedCodeReason =
   | "lower_savings"
   | "needs_delivery"
   | "delivery_discount_applied"
+  | "already_used"
   | "unavailable"
   /** This storefront's own: a reason a newer API added, told in the storefront's words, never the API's. */
   | "later";
@@ -301,7 +302,7 @@ export function parsePreviewBundleDiscountLine(data: Record<string, unknown>): C
 const REJECTED_CODE_REASONS = new Set<CheckoutRejectedCodeReason>([
   "not_found", "needs_phone", "minimum_subtotal", "minimum_quantity",
   "get_items", "buy_items", "not_combinable", "lower_savings", "needs_delivery",
-  "delivery_discount_applied", "unavailable",
+  "delivery_discount_applied", "already_used", "unavailable",
 ]);
 
 /** The discount lines, offers and code statuses shared by the tax quote and the cart check's discount. */

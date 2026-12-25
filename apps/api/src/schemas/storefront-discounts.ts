@@ -84,6 +84,7 @@ export const rejectedDiscountCodeSchema = z.object({
     "lower_savings",
     "needs_delivery",
     "delivery_discount_applied",
+    "already_used",
     "unavailable",
   ]),
   message: z.string(),

@@ -561,6 +561,8 @@ export const ENGLISH_CHECKOUT_LANGUAGE_DATA = {
   freeDeliveryProgressText: "Add {amount} more for free delivery.",
   discountNeedsDeliveryText: "Choose your city and thana to use {code}.",
   discountOneDeliveryText: "Only one delivery discount can be used. {other} already applies to delivery.",
+  discountAlreadyUsedText:
+    "This code is already on an order with this phone number. If that order's payment didn't go through, pay for that order or try again in a few hours.",
   freeOverText: "Free over {amount}",
   chooseAddressForDeliveryText: "Choose your city and thana to see delivery options.",
   noDeliveryToAddressText: "We don't deliver to this address yet.",
@@ -1355,6 +1357,8 @@ export const BANGLA_CHECKOUT_LANGUAGE_DATA: CheckoutLanguageData = {
   freeDeliveryProgressText: "ফ্রি ডেলিভারির জন্য আরও {amount} যোগ করুন।",
   discountNeedsDeliveryText: "{code} ব্যবহার করতে শহর ও থানা বেছে নিন।",
   discountOneDeliveryText: "একটি ডেলিভারি ডিসকাউন্টই ব্যবহার করা যায়। {other} ইতিমধ্যে ডেলিভারিতে প্রযোজ্য।",
+  discountAlreadyUsedText:
+    "এই ফোন নম্বরের একটি অর্ডারে কোডটি আগেই ব্যবহার হয়েছে। সেই অর্ডারের পেমেন্ট না হয়ে থাকলে অর্ডারটির পেমেন্ট করুন, অথবা কয়েক ঘণ্টা পর আবার চেষ্টা করুন।",
   freeOverText: "{amount}-এর বেশি কিনলে ফ্রি",
   chooseAddressForDeliveryText: "ডেলিভারি অপশন দেখতে শহর ও থানা বেছে নিন।",
   noDeliveryToAddressText: "এই ঠিকানায় এখনো আমরা ডেলিভারি করি না।",

@@ -1,11 +1,14 @@
 // What happens to a limited discount code when an online checkout is never paid, through the real order
 // routes, the stale-checkout sweep and the staff cancel, on D1, Turso and PostgreSQL
 // (unpaid-code.d1.test.ts, unpaid-code.postgres-native.test.ts).
+import { readFileSync } from "node:fs";
 import { expect, it } from "vitest";
+import { sql } from "drizzle-orm";
 import type { Database } from "@scalius/database/client";
+import { promotionUsageDriftSql } from "@scalius/database/derived-projections";
 import { archiveStaleIncompleteOrders, updateOrderStatus } from "@scalius/core/modules/orders";
 import { processPaymentConfirmed, processPaymentFailed } from "@scalius/core/modules/payments";
-import { activatePromotion, createPromotionDraft } from "@scalius/core/modules/promotions";
+import { activatePromotion, createPromotionDraft, getPromotionOrderUsage } from "@scalius/core/modules/promotions";
 import { checkoutDocument, currencyDocument, paymentMethodsDocument, stripeDocument } from "@scalius/core/modules/settings";
 import { storefrontBrowser, storefrontCheckoutApp } from "../../testing/storefront-checkout";
 
@@ -40,8 +43,12 @@ export interface UnpaidCodeStore {
   run(statement: string): Promise<unknown> | unknown;
 }
 
-interface Tried { status: number; discountMinor: number; orderId?: string; said?: string }
+interface Tried { status: number; discountMinor: number; orderId?: string; said?: string; reason?: string }
 type Limits = { maxRedemptions?: number; maxRedemptionsPerCustomer?: number; maxDiscountSpendMinor?: number; budgetCurrencyCode?: string };
+
+/** The migration's own statement for the checkouts cleaned up before it. */
+const PAST_RELEASES = readFileSync(new URL("../../../../../packages/database/migrations/0250_unpaid_code_release.sql", import.meta.url), "utf8")
+  .split("--> statement-breakpoint").find((statement) => statement.trim().startsWith("INSERT INTO promotion_redemption_releases"))!;
 
 const RINA = "+8801711000001";
 const KARIM = "+8801711000002";
@@ -67,7 +74,7 @@ async function openShop(store: UnpaidCodeStore) {
       customerPhone: phone, items: [{ cartKey: "line:0", productId: "p_tea", variantId: "v_tea", quantity: 1, price: 500 }],
       city: "city_1", zone: "zone_1", shippingMethodId: "m_std", discountCodes: [code],
     };
-    const quoted = await browser.request<{ quoteFingerprint: string; discountMinor: number; discounts?: unknown }>("/orders/tax-quote", cart);
+    const quoted = await browser.request<{ quoteFingerprint: string; discountMinor: number; rejectedCodes: Array<{ reason: string }> }>("/orders/tax-quote", cart);
     expect(quoted.status, JSON.stringify(quoted.json)).toBe(200);
     const pay = async (paymentMethod = "stripe"): Promise<Tried> => {
       const placed = await browser.request<{ orderId: string }>("/orders", {
@@ -77,14 +84,18 @@ async function openShop(store: UnpaidCodeStore) {
       const { discountMinor } = quoted.json.data;
       return placed.status === 201
         ? { status: 201, discountMinor, orderId: placed.json.data.orderId }
-        : { status: placed.status, discountMinor, said: `${placed.json.error?.message} | cart: ${JSON.stringify(quoted.json.data.discounts)}` };
+        : { status: placed.status, discountMinor, said: placed.json.error?.message, reason: quoted.json.data.rejectedCodes[0]?.reason };
     };
     return { pay };
   }
 
+  const codeIds: string[] = [];
   return {
     ...store,
     browse,
+    codeIds,
+    /** Orders that hold a discount and were not cancelled. */
+    holding: async () => Number((await db.all<{ n: number }>(sql`SELECT count(*) AS n FROM orders WHERE status <> 'cancelled' AND discount_amount_minor > 0`))[0]!.n),
     checkout: async (phone: string, code: string, paymentMethod?: string) => (await browse(phone, code)).pay(paymentMethod),
     /** A live ৳50-off code with these limits. */
     async code(code: string, limits: Limits) {
@@ -92,6 +103,7 @@ async function openShop(store: UnpaidCodeStore) {
         name: code, method: "code", codes: [{ code }], ...limits,
         effects: [{ kind: "percentage_off", target: "order", allocation: "once", config: { basisPoints: 1_000 } }],
       });
+      codeIds.push(draft.id);
       await activatePromotion(db, draft.id, draft.revision, Math.floor(Date.now() / 1000));
     },
     /** The buyer left hours ago without paying. */
@@ -132,18 +144,15 @@ export function unpaidCodeTests(open: () => Promise<UnpaidCodeStore> | UnpaidCod
     expect(await shop.checkout(RINA, "ONCE")).toMatchObject({ discountMinor: 0 });
   });
 
-  it("b2. the same buyer starts a new checkout at once, the first still waiting for its payment", async () => {
+  it("b2. a new order at once, the first still waiting, is refused the code in words that say what to do", async () => {
     const shop = await shopWith("ONCE", { maxRedemptionsPerCustomer: 1 });
     const first = await shop.checkout(RINA, "ONCE");
     await processPaymentFailed(shop.db, { orderId: first.orderId!, provider: "stripe", providerRef: "pi_first" });
-    expect(await shop.checkout(RINA, "ONCE")).toMatchObject(ACCEPTED);
-  });
-
-  it("b3. the same buyer gives up on the online payment and orders for cash on delivery at once", async () => {
-    const shop = await shopWith("ONCE", { maxRedemptionsPerCustomer: 1 });
-    const first = await shop.checkout(RINA, "ONCE");
-    await processPaymentFailed(shop.db, { orderId: first.orderId!, provider: "stripe", providerRef: "pi_first" });
-    expect(await shop.checkout(RINA, "ONCE", "cod")).toMatchObject(ACCEPTED);
+    for (const method of ["stripe", "cod"]) {
+      const again = await shop.checkout(RINA, "ONCE", method);
+      expect(again).toMatchObject({ discountMinor: 0, reason: "already_used" });
+      expect(again.said).toContain("If that order's payment didn't go through, pay for that order or try again in a few hours.");
+    }
   });
 
   it("c1. an unpaid checkout gives its use of a code for the first orders back", async () => {
@@ -197,11 +206,57 @@ export function unpaidCodeTests(open: () => Promise<UnpaidCodeStore> | UnpaidCod
     const left = await shop.checkout(RINA, "LAST");
     await shop.abandon(left);
     await Promise.all([shop.sweep(), shop.checkout(KARIM, "LAST", "cod"), shop.checkout(MINA, "LAST", "cod")]);
-    const holding = async (phone: string) => (await shop.checkout(phone, "LAST", "cod")).discountMinor > 0 ? 1 : 0;
-    // Whoever came first, exactly one placed order holds the use in the end.
-    await holding("+8801711000005");
-    expect(await holding("+8801711000006")).toBe(0);
-    const placed = await shop.db.query.orders.findMany({ columns: { status: true, discountAmountMinor: true } });
-    expect(placed.filter((order) => order.status !== "cancelled" && order.discountAmountMinor > 0)).toHaveLength(1);
+    // Whoever came first, exactly one order holds the use in the end.
+    await shop.checkout("+8801711000005", "LAST", "cod");
+    expect(await shop.checkout("+8801711000006", "LAST", "cod")).toMatchObject({ discountMinor: 0 });
+    expect(await shop.holding()).toBe(1);
+  });
+
+  it("e4. the cleanup beside the buyer's second try leaves him one order with the code", async () => {
+    const shop = await shopWith("ONCE", { maxRedemptionsPerCustomer: 1 });
+    await shop.abandon(await shop.checkout(RINA, "ONCE"));
+    await Promise.all([shop.sweep(), shop.checkout(RINA, "ONCE")]);
+    await shop.sweep();
+    await shop.checkout(RINA, "ONCE");
+    expect(await shop.checkout(RINA, "ONCE")).toMatchObject({ discountMinor: 0 });
+    expect(await shop.holding()).toBe(1);
+  });
+
+  it.each(["before", "beside", "after"] as const)("e5. a late payment %s the cleanup keeps the use exactly when the order is placed", async (when) => {
+    const shop = await shopWith("LAST", { maxRedemptions: 1 });
+    const order = await shop.checkout(RINA, "LAST");
+    await shop.abandon(order);
+    const pay = () => processPaymentConfirmed(shop.db, { orderId: order.orderId!, provider: "stripe", amountMinor: 51_000, currency: "BDT", providerRef: "pi_late", secondaryRef: "ch_late" });
+    if (when === "before") await pay();
+    await Promise.allSettled([shop.sweep(), ...(when === "beside" ? [pay()] : [])]);
+    if (when === "after") await pay();
+    const [{ status }] = await shop.db.all<{ status: string }>(sql`SELECT status FROM orders WHERE id = ${order.orderId!}`) as [{ status: string }];
+    if (when !== "beside") expect(status).toBe(when === "before" ? "pending" : "cancelled");
+    expect(["pending", "cancelled"]).toContain(status);
+    expect((await shop.checkout(KARIM, "LAST", "cod")).discountMinor).toBe(status === "cancelled" ? 5_000 : 0);
+    expect((await shop.checkout(MINA, "LAST", "cod")).discountMinor).toBe(0);
+  });
+
+  it("shows the merchant the uses and savings of placed orders, and the nightly check agrees", async () => {
+    const shop = await shopWith("SHOWN", { maxRedemptionsPerCustomer: 1 });
+    await leaveUnpaid(shop, RINA, "SHOWN");
+    const drift = async () => Number((await shop.db.all<{ drift: number }>(sql.raw(promotionUsageDriftSql)))[0]!.drift);
+    expect(await getPromotionOrderUsage(shop.db, shop.codeIds[0]!)).toEqual({ redemptionCount: 0, discountSpendMinor: 0 });
+    expect(await drift()).toBe(0);
+    expect(await shop.checkout(KARIM, "SHOWN", "cod")).toMatchObject(ACCEPTED);
+    expect(await getPromotionOrderUsage(shop.db, shop.codeIds[0]!)).toEqual({ redemptionCount: 1, discountSpendMinor: 5_000 });
+    expect(await drift()).toBe(0);
+  });
+
+  it("gives back what the cleanup ended before the migration", async () => {
+    const shop = await shopWith("ONCE", { maxRedemptions: 1 });
+    await leaveUnpaid(shop, RINA, "ONCE");
+    // As it stood before: the use still counted.
+    await shop.run("DELETE FROM promotion_redemption_releases");
+    await shop.run("UPDATE promotion_usage SET uses = 1, discount_minor = 5000");
+    expect(await shop.checkout(KARIM, "ONCE", "cod")).toMatchObject({ discountMinor: 0 });
+    await shop.run(PAST_RELEASES);
+    expect(await shop.checkout(KARIM, "ONCE", "cod")).toMatchObject(ACCEPTED);
+    expect(await shop.checkout(MINA, "ONCE", "cod")).toMatchObject({ discountMinor: 0 });
   });
 }

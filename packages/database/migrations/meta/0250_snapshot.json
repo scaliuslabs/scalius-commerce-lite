@@ -1,8 +1,8 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "0cadbe14-8cec-4c59-8a9b-5a7020bf5ab2",
-  "prevId": "465ae9ac-2d5f-46d7-83c1-9d6f97dec12f",
+  "id": "0fefbffa-f339-400a-aeb3-75f5cd2d67c0",
+  "prevId": "0cadbe14-8cec-4c59-8a9b-5a7020bf5ab2",
   "tables": {
     "account": {
       "name": "account",
@@ -22687,6 +22687,45 @@
         }
       }
     },
+    "promotion_redemption_releases": {
+      "name": "promotion_redemption_releases",
+      "columns": {
+        "redemption_id": {
+          "name": "redemption_id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "(cast(strftime('%s','now') as int))"
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "promotion_redemption_releases_redemption_id_promotion_redemptions_id_fk": {
+          "name": "promotion_redemption_releases_redemption_id_promotion_redemptions_id_fk",
+          "tableFrom": "promotion_redemption_releases",
+          "tableTo": "promotion_redemptions",
+          "columnsFrom": [
+            "redemption_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {}
+    },
     "promotion_redemptions": {
       "name": "promotion_redemptions",
       "columns": {
@@ -22841,6 +22880,71 @@
         "promotion_redemptions_discount_positive": {
           "name": "promotion_redemptions_discount_positive",
           "value": "\"promotion_redemptions\".\"discount_amount_minor\" > 0"
+        }
+      }
+    },
+    "promotion_usage": {
+      "name": "promotion_usage",
+      "columns": {
+        "promotion_id": {
+          "name": "promotion_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "currency_code": {
+          "name": "currency_code",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "uses": {
+          "name": "uses",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "discount_minor": {
+          "name": "discount_minor",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "promotion_usage_promotion_id_promotions_id_fk": {
+          "name": "promotion_usage_promotion_id_promotions_id_fk",
+          "tableFrom": "promotion_usage",
+          "tableTo": "promotions",
+          "columnsFrom": [
+            "promotion_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {
+        "promotion_usage_promotion_id_currency_code_pk": {
+          "columns": [
+            "promotion_id",
+            "currency_code"
+          ],
+          "name": "promotion_usage_promotion_id_currency_code_pk"
+        }
+      },
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "promotion_usage_nonnegative": {
+          "name": "promotion_usage_nonnegative",
+          "value": "\"promotion_usage\".\"uses\" >= 0 AND \"promotion_usage\".\"discount_minor\" >= 0"
         }
       }
     },
@@ -25424,6 +25528,14 @@
           "notNull": true,
           "autoincrement": false
         },
+        "rate_bps_hundredths": {
+          "name": "rate_bps_hundredths",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": 0
+        },
         "priority": {
           "name": "priority",
           "type": "integer",
@@ -26706,7 +26818,7 @@
         },
         "agent_browser_handoffs_expiry": {
           "name": "agent_browser_handoffs_expiry",
-          "value": "\"agent_browser_handoffs\".\"expires_at\" > \"agent_browser_handoffs\".\"created_at\" AND \"agent_browser_handoffs\".\"expires_at\" <= \"agent_browser_handoffs\".\"created_at\" + 300"
+          "value": "\"agent_browser_handoffs\".\"expires_at\" > \"agent_browser_handoffs\".\"created_at\" AND \"agent_browser_handoffs\".\"expires_at\" <= \"agent_browser_handoffs\".\"created_at\" + CASE WHEN substr(\"agent_browser_handoffs\".\"operation_id\", 1, 9) = 'approval:' THEN 1800 ELSE 300 END"
         },
         "agent_browser_handoffs_state": {
           "name": "agent_browser_handoffs_state",

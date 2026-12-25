@@ -110,6 +110,8 @@ export type DiscountCodeRejectionReason =
     | "needs_delivery"
     /** Another delivery discount already applies; only one per order. */
     | "delivery_discount_applied"
+    /** This buyer used it as often as the code allows, or an order still waiting for its payment holds it. */
+    | "already_used"
     | "unavailable";
 
 /** A typed code that does not apply right now, and what the buyer can do about it. */
@@ -180,6 +182,11 @@ export interface StorefrontDiscountInput {
 export const MAX_SUBMITTED_DISCOUNT_CODES = 5;
 const MAX_OFFER_PRODUCTS = 3;
 
+/**
+ * One sentence for a use and for an unpaid order that still holds the code: a guest's phone number is
+ * only typed, so the page never tells whether its owner has an order waiting.
+ */
+const ALREADY_USED_MESSAGE = "This code is already on an order with this phone number. If that order's payment didn't go through, pay for that order or try again in a few hours.";
 const SEGMENT_SIGN_IN_MESSAGE = "This code is for selected customers. Sign in with an eligible account.";
 const SEGMENT_NOT_ELIGIBLE_MESSAGE = "This code is for selected customers, and your account isn't one of them.";
 
@@ -193,7 +200,7 @@ function genericRejectionMessage(reason: PromotionRejectionReason | "inactive"):
         case "budget_currency_mismatch":
             return "This discount is not available in the checkout currency.";
         case "redemption_limit_reached": return "This discount has reached its usage limit.";
-        case "customer_redemption_limit_reached": return "This discount has already reached your usage limit.";
+        case "customer_redemption_limit_reached": return ALREADY_USED_MESSAGE;
         case "discount_budget_exhausted":
         case "discount_budget_insufficient":
             return "This discount's campaign budget is no longer available.";
@@ -781,7 +788,11 @@ export async function quoteStorefrontDiscount(
                     ? { code, reason: "lower_savings", conflictsWith: better.promotionCode ?? better.promotionName }
                     : { code, reason: "lower_savings" });
         } else {
-            rejected.push({ code, reason: "unavailable", message: genericRejectionMessage(reason) });
+            rejected.push({
+                code,
+                reason: reason === "customer_redemption_limit_reached" ? "already_used" : "unavailable",
+                message: genericRejectionMessage(reason),
+            });
         }
     }
 
@@ -1035,7 +1046,7 @@ export function getPromotionRedemptionConstraintError(error: unknown): Validatio
         return new ValidationError("This discount has reached its usage limit.");
     }
     if (isBatchGuardError(error, "PROMOTION_REDEMPTION_CUSTOMER_LIMIT")) {
-        return new ValidationError("This discount has already reached your usage limit.");
+        return new ValidationError(ALREADY_USED_MESSAGE);
     }
     if (isBatchGuardError(error, "PROMOTION_REDEMPTION_SPEND_LIMIT")) {
         return new ValidationError("This discount's campaign budget is no longer available.");
