@@ -156,7 +156,7 @@ export async function renewContract(ctx: PluginContext, id: string, now: number)
 
   const charged = await ctx.api.call<{ outcome: string }>("payments.charge", {
     path: { id: orderId },
-    body: { paymentMethodId: method.id },
+    body: { paymentMethodId: method.id, amountMinor: "balance" },
     idempotencyKey: `${base}:charge:${contract.declines}`,
   });
   if (charged.ok && charged.data?.outcome === "succeeded") {

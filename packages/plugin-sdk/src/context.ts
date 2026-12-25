@@ -10,7 +10,9 @@ import type { PluginCustomerRole, PluginCustomerRoleGrant } from "@scalius/share
 import type { PluginJob } from "@scalius/shared/plugins/jobs";
 import type { PluginMessageResult } from "@scalius/shared/plugins/messaging";
 import type { PluginUpload, PluginUploadSlice } from "@scalius/shared/plugins/uploads";
+import type { StableOperations } from "./operations.gen";
 
+export type { StableInputSchemas, StableOperations, StableSchemas } from "./operations.gen";
 export type { PluginCustomerRole, PluginCustomerRoleGrant } from "@scalius/shared/plugins/customer-roles";
 export type { PluginJob, PluginJobStatus, PluginJobStepInput, PluginJobStepResult } from "@scalius/shared/plugins/jobs";
 export type { PluginMessageLater, PluginMessageRefusal, PluginMessageRefused, PluginMessageResult, PluginMessageSent } from "@scalius/shared/plugins/messaging";
@@ -53,6 +55,13 @@ export interface PluginApiResult<T = unknown> {
   error: { code: string; message: string; details?: Record<string, unknown> } | null;
 }
 
+/** A stable operation's app name (`orders.get`). */
+export type StableOperationName = keyof StableOperations;
+/** What a stable operation takes: its path, query, body and `idempotencyKey`. */
+export type OperationInput<Name extends StableOperationName> = StableOperations[Name]["input"];
+/** What a stable operation answers in `data`. */
+export type OperationData<Name extends StableOperationName> = StableOperations[Name]["data"];
+
 export interface PluginApi {
   /**
    * Calls a stable app-API operation by its app name, the resource and the
@@ -63,8 +72,18 @@ export interface PluginApi {
    * scopes do not cover with `api_operation_forbidden`. Buyer contact
    * fields (`x-scalius-protected` in the contract) read null unless the app
    * holds the matching `read_customer_*` scope.
+   *
+   * A stable operation named literally is typed from the contract: its input
+   * is checked and `data` is what it answers (`OperationData<"orders.get">`).
+   * A list of values it answers is open, so handle one you do not know. Name
+   * the shape yourself (`call<Mine>(…)`) only for an operation chosen at run
+   * time.
    */
-  call<T = unknown>(operation: string, input?: PluginApiCallInput): Promise<PluginApiResult<T>>;
+  call<T = unknown, Name extends string = string>(operation: Name extends StableOperationName ? never : Name, input?: PluginApiCallInput): Promise<PluginApiResult<T>>;
+  call<Name extends StableOperationName>(
+    operation: Name,
+    ...input: Record<string, never> extends OperationInput<Name> ? [input?: OperationInput<Name>] : [input: OperationInput<Name>]
+  ): Promise<PluginApiResult<OperationData<Name>>>;
 }
 
 /**

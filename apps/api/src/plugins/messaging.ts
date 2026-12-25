@@ -28,7 +28,7 @@ import type { MarketingSendPermission } from "@scalius/core/modules/customer-mar
 import { PluginError } from "@scalius/core/modules/plugins";
 import type { Database } from "@scalius/database/client";
 import { and, eq, lte, sql } from "drizzle-orm";
-import { pluginWithinMessageRate } from "./authority";
+import { pluginWithinRate } from "./authority";
 import type { PluginBridgeEnvironment } from "./bridge";
 import { createAppProviders } from "./providers/app-providers";
 import { createAppProviderRuntime } from "./providers/runtime";
@@ -54,7 +54,7 @@ function requireContactAccess(context: PluginMessagingContext): void {
 }
 
 const withinRate = (context: PluginMessagingContext) =>
-  pluginWithinMessageRate(context.runtime.env, context.pluginId, storeLimits().plugins.messagesPerMinute);
+  pluginWithinRate(context.runtime.env, "messaging", context.pluginId, storeLimits().plugins.messagesPerMinute);
 
 /** For every message but marketing: a job's step that throws this runs again later by itself, without using a try. */
 async function requireRate(context: PluginMessagingContext): Promise<void> {

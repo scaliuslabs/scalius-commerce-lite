@@ -55,7 +55,7 @@ import {
 } from "@scalius/core/settings-store";
 import { getCheckoutFlowSettingsDocument, saveCheckoutFlowSettingsDocument } from "@scalius/core/modules/checkout";
 
-import { buildClearNotificationProviderBlocksStatement } from "@scalius/core/modules/notifications";
+import { buildClearNotificationProviderBlocksStatements } from "@scalius/core/modules/notifications";
 import {
     normalizeMerchantCspSource,
     normalizePlatformOrigin,
@@ -598,7 +598,7 @@ app.openapi(saveAuthRoute, async (c) => {
     if (writes.length > 0) {
         await writeSettingsDocuments(db, writes, {
             after: whatsappProviderTouched
-                ? [buildClearNotificationProviderBlocksStatement(db, { channel: "whatsapp" })]
+                ? buildClearNotificationProviderBlocksStatements(db, { channel: "whatsapp" })
                 : [],
         });
     }
@@ -899,7 +899,7 @@ app.openapi(saveEmailRoute, async (c) => {
                 encryptionKey: credentialWriteKey ?? credentialEncryptionKey,
             }, {
                 expectedRevision,
-                after: [buildClearNotificationProviderBlocksStatement(db, { channel: "email" })],
+                after: buildClearNotificationProviderBlocksStatements(db, { channel: "email" }),
             }));
             // Email readiness is projected into the cached public checkout
             // configuration when customer sign-in is required.
@@ -988,7 +988,7 @@ app.openapi(saveFirebaseRoute, async (c) => {
         }, {
             expectedRevision,
             after: credentialChanged
-                ? [buildClearNotificationProviderBlocksStatement(db, { channel: "push" })]
+                ? buildClearNotificationProviderBlocksStatements(db, { channel: "push" })
                 : [],
         }));
     }

@@ -11,6 +11,8 @@ export const Route = createFileRoute("/admin/inbox/$conversationId")({
   validateSearch: validateInboxSearch,
   loader: ({ context: { queryClient }, params }) => warmRouteQuery(queryClient, threadQueryOptions(params.conversationId)),
   head: () => pageHead("inbox"),
+  // The list beside the conversation keeps its place while conversations open.
+  remountDeps: () => undefined,
   component: InboxConversationPage,
   errorComponent: RouteErrorComponent,
 });

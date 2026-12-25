@@ -1341,7 +1341,7 @@ export const postApiV1AbandonedCheckouts = <ThrowOnError extends boolean = false
 /**
  * Read the lines a checkout recovery link puts back in the cart
  *
- * The storefront's /cart/recover/{token} page posts the link's token (cr1.…) here. A valid, unexpired token of a checkout that still exists answers its lines (product, variant, quantity, title, slug, the buyer's inputs and purchase options), the discount codes and market presence: no contact, no prices (the cart checks and prices them again). Anything else is not found.
+ * The storefront's /cart/recover/{token} page posts the link's token (cr1.…) here. A valid, unexpired token of a checkout that still exists answers its lines (product, variant, quantity, title, slug) and market presence: no contact, no prices (the cart prices them again). Anything else is not found.
  */
 export const postApiV1AbandonedCheckoutsRecover = <ThrowOnError extends boolean = false>(options: Options<PostApiV1AbandonedCheckoutsRecoverData, ThrowOnError>): RequestResult<PostApiV1AbandonedCheckoutsRecoverResponses, PostApiV1AbandonedCheckoutsRecoverErrors, ThrowOnError> => (options.client ?? client).post<PostApiV1AbandonedCheckoutsRecoverResponses, PostApiV1AbandonedCheckoutsRecoverErrors, ThrowOnError>({
     url: '/api/v1/abandoned-checkouts/recover',
@@ -2402,7 +2402,7 @@ export const postApiV1AdminResourcesGiftCardsByIdAdjust = <ThrowOnError extends 
 /**
  * Create many products in one call
  *
- * Creates up to the store's bound of products (20 at standard capacity, fewer at small capacity), each the body of `products.create` plus a `key` of yours. Items run in order and one refusal never stops the others: each result is `created`, `replayed` (that key already created its product earlier; nothing is created again) or `failed` with the refusal's code. Results carry `{ id, slug, revision }`; read a full product with `products.get`. Send an Idempotency-Key too: a repeat of the whole request returns the first response.
+ * Creates up to the store's bound of products, at most 20, each the body of `products.create` plus a `key` of yours. Items run in order and one refusal never stops the others: each result is `created`, `replayed` (that key already created its product earlier; nothing is created again) or `failed` with the refusal's code. Results carry `{ id, slug, revision }`; read a full product with `products.get`. Send an Idempotency-Key too: a repeat of the whole request returns the first response.
  */
 export const postApiV1AdminResourcesProductsBatch = <ThrowOnError extends boolean = false>(options: Options<PostApiV1AdminResourcesProductsBatchData, ThrowOnError>): RequestResult<PostApiV1AdminResourcesProductsBatchResponses, PostApiV1AdminResourcesProductsBatchErrors, ThrowOnError> => (options.client ?? client).post<PostApiV1AdminResourcesProductsBatchResponses, PostApiV1AdminResourcesProductsBatchErrors, ThrowOnError>({
     url: '/api/v1/admin/resources/products/batch',
@@ -3380,7 +3380,7 @@ export const putApiV1AdminCategoriesById = <ThrowOnError extends boolean = false
 /**
  * Create many categories in one call
  *
- * Creates up to the store's bound of categories (50 at standard capacity, fewer at small capacity), each the body of `categories.create` plus a `key` of yours. Items run in order (put a parent before its children) and one refusal never stops the others: each result is `created`, `replayed` (that key already created its category earlier; nothing is created again) or `failed` with the refusal's code. Each result carries the category as `categories.get` reads it. Send an Idempotency-Key too: a repeat of the whole request returns the first response.
+ * Creates up to the store's bound of categories, at most 50, each the body of `categories.create` plus a `key` of yours. Items run in order (put a parent before its children) and one refusal never stops the others: each result is `created`, `replayed` (that key already created its category earlier; nothing is created again) or `failed` with the refusal's code. Each result carries the category as `categories.get` reads it. Send an Idempotency-Key too: a repeat of the whole request returns the first response.
  */
 export const postApiV1AdminCategoriesBatch = <ThrowOnError extends boolean = false>(options: Options<PostApiV1AdminCategoriesBatchData, ThrowOnError>): RequestResult<PostApiV1AdminCategoriesBatchResponses, PostApiV1AdminCategoriesBatchErrors, ThrowOnError> => (options.client ?? client).post<PostApiV1AdminCategoriesBatchResponses, PostApiV1AdminCategoriesBatchErrors, ThrowOnError>({
     url: '/api/v1/admin/categories/batch',
@@ -3495,7 +3495,7 @@ export const putApiV1AdminBrandsById = <ThrowOnError extends boolean = false>(op
 /**
  * Create many brands in one call
  *
- * Creates up to the store's bound of brands (50 at standard capacity, fewer at small capacity), each the body of `brands.create` plus a `key` of yours. Items run in order and one refusal never stops the others: each result is `created`, `replayed` (that key already created its brand earlier; nothing is created again) or `failed` with the refusal's code. Each result carries the brand as `brands.get` reads it. Send an Idempotency-Key too: a repeat of the whole request returns the first response.
+ * Creates up to the store's bound of brands, at most 50, each the body of `brands.create` plus a `key` of yours. Items run in order and one refusal never stops the others: each result is `created`, `replayed` (that key already created its brand earlier; nothing is created again) or `failed` with the refusal's code. Each result carries the brand as `brands.get` reads it. Send an Idempotency-Key too: a repeat of the whole request returns the first response.
  */
 export const postApiV1AdminBrandsBatch = <ThrowOnError extends boolean = false>(options: Options<PostApiV1AdminBrandsBatchData, ThrowOnError>): RequestResult<PostApiV1AdminBrandsBatchResponses, PostApiV1AdminBrandsBatchErrors, ThrowOnError> => (options.client ?? client).post<PostApiV1AdminBrandsBatchResponses, PostApiV1AdminBrandsBatchErrors, ThrowOnError>({
     url: '/api/v1/admin/brands/batch',
@@ -9101,7 +9101,7 @@ export const putApiV1AdminTaxesClassificationsByKindById = <ThrowOnError extends
 /**
  * Preview the tax of a sample order at an address, server-side
  *
- * Uses the saved regions, rates and provider, also while tax is turned off, and the market of the address's country for whether prices include tax. A Bangladesh address names its City and Thana (and Area); another country's names its admin area or postal code. Without an address the order is taxed where the store ships from.
+ * Uses the saved regions, rates and provider, and the market of the address's country for whether prices include tax. A Bangladesh address names its City and Thana (and Area); another country's names its admin area or postal code. Without an address the order is taxed where the store ships from.
  */
 export const postApiV1AdminTaxesPreview = <ThrowOnError extends boolean = false>(options: Options<PostApiV1AdminTaxesPreviewData, ThrowOnError>): RequestResult<PostApiV1AdminTaxesPreviewResponses, PostApiV1AdminTaxesPreviewErrors, ThrowOnError> => (options.client ?? client).post<PostApiV1AdminTaxesPreviewResponses, PostApiV1AdminTaxesPreviewErrors, ThrowOnError>({
     url: '/api/v1/admin/taxes/preview',
