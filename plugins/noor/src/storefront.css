@@ -37,6 +37,8 @@
   --n-btn-radius: var(--theme-button-radius, var(--radius, 0.4rem));
   --n-serif: var(--theme-font-heading, Georgia, serif);
   --n-sans: var(--theme-font-body, system-ui, sans-serif);
+  /* The store gives a Bangla page its taller line; a Bangla name on another page still keeps clear of the next line. */
+  --n-leading: max(1.2, var(--theme-heading-leading, 1.2));
   --n-gutter: var(--theme-gutter-phone, 1rem);
   --n-max: var(--theme-container-width, 85rem);
   --n-gap: var(--theme-grid-gap-phone, 0.75rem);
@@ -82,11 +84,6 @@
 .noor-s[data-tone="soft"] + .noor-s[data-tone="soft"],
 [data-home-render-unit]:has(> .noor-s[data-tone="soft"]) + [data-home-render-unit] > .noor-s[data-tone="soft"] { padding-block-start: 0; }
 
-:where(.noor-s) :where(h1, h2, h3, h4, p, ul, ol, dl, figure, blockquote) { margin: 0; }
-:where(.noor-s) :where(ul, ol) { padding: 0; list-style: none; }
-:where(.noor-s) :where(img) { display: block; max-inline-size: 100%; }
-:where(.noor-s) :where(a) { color: inherit; text-decoration: none; }
-
 .noor-cover {
   display: block;
   inline-size: 100%;
@@ -114,13 +111,14 @@
   font-weight: var(--theme-heading-weight, 400);
   letter-spacing: var(--theme-heading-tracking, -0.01em);
   text-transform: var(--theme-heading-transform, none);
+  line-height: var(--n-leading);
   text-wrap: balance;
   overflow-wrap: break-word;
 }
-.noor-display { font-size: clamp(2.25rem, 1.35rem + 3.6vw, 4.5rem); line-height: 1.02; }
-.noor-h1 { font-size: clamp(1.875rem, 1.35rem + 2.1vw, 3.25rem); line-height: 1.06; }
-.noor-h2 { font-size: clamp(1.625rem, 1.25rem + 1.5vw, 2.5rem); line-height: 1.08; }
-.noor-h3 { font-size: clamp(1.375rem, 1.15rem + 0.9vw, 1.875rem); line-height: 1.12; }
+.noor-display { font-size: clamp(2.25rem, 1.35rem + 3.6vw, 4.5rem); }
+.noor-h1 { font-size: clamp(1.875rem, 1.35rem + 2.1vw, 3.25rem); }
+.noor-h2 { font-size: clamp(1.625rem, 1.25rem + 1.5vw, 2.5rem); }
+.noor-h3 { font-size: clamp(1.375rem, 1.15rem + 0.9vw, 1.875rem); }
 .noor-h4 { font-family: var(--n-sans); font-size: 1rem; font-weight: 600; line-height: 1.35; letter-spacing: -0.005em; text-transform: none; }
 
 .noor-lede {
@@ -880,7 +878,7 @@ a.noor-split-media:hover .noor-cover:only-of-type { transform: scale(1.03); }
 .noor-tiles.is-mosaic.count-2 .noor-tile:first-child .noor-tile-photo, .noor-tiles.is-mosaic.count-4 .noor-tile:first-child .noor-tile-photo { aspect-ratio: 1; }
 .noor-tiles.is-mosaic .noor-tile-photo::after { content: ""; position: absolute; inset: 0; background: linear-gradient(to top, rgb(12 10 8 / 0.55), transparent 55%); }
 .noor-tiles.is-mosaic .noor-tile-copy { position: absolute; inset-inline: 0; inset-block-end: 0; z-index: 1; display: grid; gap: 0.125rem; padding: 0.875rem 1rem; color: #fff; }
-.noor-tiles.is-mosaic .noor-tile-title { font-family: var(--n-serif); font-size: clamp(1.25rem, 1rem + 0.9vw, 1.75rem); font-weight: 400; line-height: 1.1; }
+.noor-tiles.is-mosaic .noor-tile-title { font-family: var(--n-serif); font-size: clamp(1.25rem, 1rem + 0.9vw, 1.75rem); font-weight: 400; line-height: var(--n-leading); }
 .noor-tiles.is-mosaic .noor-tile-sub { color: rgb(255 255 255 / 0.82); }
 @media (min-width: 64rem) {
   .noor-tiles.is-mosaic { grid-template-columns: repeat(4, minmax(0, 1fr)); grid-auto-rows: clamp(12rem, 17vw, 16.5rem); }
@@ -921,7 +919,7 @@ a.noor-split-media:hover .noor-cover:only-of-type { transform: scale(1.03); }
 .noor-promo > *::after { content: ""; position: absolute; inset: 0; background: linear-gradient(to top, rgb(12 10 8 / 0.62), transparent 60%); }
 .noor-promo-copy { position: relative; z-index: 1; display: grid; gap: 0.375rem; padding: 1.25rem 1.25rem 1.375rem; }
 .noor-promo-copy .noor-eyebrow { color: rgb(255 255 255 / 0.85); }
-.noor-promo-title { font-family: var(--n-serif); font-size: clamp(1.5rem, 1.15rem + 1.3vw, 2.25rem); line-height: 1.08; text-wrap: balance; }
+.noor-promo-title { font-family: var(--n-serif); font-size: clamp(1.5rem, 1.15rem + 1.3vw, 2.25rem); line-height: var(--n-leading); text-wrap: balance; }
 .noor-promo-link { display: inline-flex; align-items: center; gap: 0.375rem; margin-block-start: 0.25rem; font-size: 0.875rem; font-weight: 600; text-decoration: underline; text-underline-offset: 0.3em; }
 @media (min-width: 48rem) {
   .noor-promos.count-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -1082,14 +1080,14 @@ a.noor-split-media:hover .noor-cover:only-of-type { transform: scale(1.03); }
 .noor-pdp-media .gallery-show-all-label { border-color: var(--n-line); border-radius: var(--n-btn-radius); }
 .noor-pdp-buy { display: grid; gap: 0.75rem; align-content: start; }
 /* Real product names run long: the page title stays a headline, not a poster. */
-.noor-pdp-buy > .noor-h1 { font-size: clamp(1.75rem, 1.3rem + 1.4vw, 2.5rem); line-height: 1.1; }
-.noor-pdp-description { margin-block-start: clamp(2rem, 1.5rem + 3vw, 4rem); }
-/* The store's reviews and related products bring the page container; inside
-   Noor's wrap they add no second gutter, so every edge lines up at the wrap. */
+.noor-pdp-buy > .noor-h1 { font-size: clamp(1.75rem, 1.3rem + 1.4vw, 2.5rem); }
+/* The store's parts bring the page container; inside Noor's wrap they add no
+   second gutter, so every edge lines up at the wrap. */
 .site-root .noor-s-pdp .noor-wrap .sf-container { max-inline-size: none; padding-inline: 0; }
-/* The reviews' top rule keeps the same air from the description above it. */
-.noor-s-pdp #reviews { margin-block-start: clamp(1.5rem, 1rem + 2vw, 3rem); }
-.noor-s-pdp #related-products { margin-block-start: clamp(1.5rem, 1rem + 2vw, 3rem); padding-block: 0; background: none; }
+.noor-pdp-more { margin-block-start: clamp(1.5rem, 1rem + 2vw, 3rem); }
+/* Every part below the fold stands between the same line and air. */
+.noor-pdp-more [data-product-module] { margin: 0; padding-block: 1.5rem; border-block-start: 1px solid var(--n-line); background: none; }
+@media (min-width: 64rem) { .noor-pdp-more [data-product-module] { padding-block: 2.5rem; } }
 @media (min-width: 48rem) {
   .noor-pdp { grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); }
   .noor-pdp.is-flipped .noor-pdp-media { order: 2; }
