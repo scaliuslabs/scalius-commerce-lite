@@ -31,13 +31,12 @@
 // secret rests in system_kv.
 import { z } from "@hono/zod-openapi";
 import type { Context, MiddlewareHandler } from "hono";
-import { currentReadObserver, runWithReadObserver, type ReadObserver } from "@scalius/database/read-observer";
 import { systemKv } from "@scalius/database/schema";
 import { and, eq, lte, sql } from "drizzle-orm";
 import { sha256Hex } from "@scalius/shared/hash";
 import { AppError } from "@scalius/core/errors";
 import type { AgentOperationPolicy } from "../../openapi/agent-operation-manifest";
-import { WRITE_STATEMENT } from "../../middleware/event-dispatch";
+import { countingWrites } from "../../utils/request-writes";
 import { routedApiPath } from "../../utils/routed-path";
 
 /** How long a key is remembered: a retry after this creates again. */
@@ -244,25 +243,6 @@ async function takeOver(c: Context, storeKey: string, raw: string, request: stri
   return taken.length > 0 ? own : null;
 }
 
-const EVERY_TABLE = { has: () => true } as unknown as ReadonlySet<string>;
-
-/** Whether the request sent a write to the database, beside the observer already listening (event dispatch). */
-function observeWrites(): ReadObserver & { readonly sent: boolean } {
-  const outer = currentReadObserver();
-  let sent = false;
-  return {
-    get sent() {
-      return sent;
-    },
-    valueTables: EVERY_TABLE,
-    observeTables: (tables) => outer?.observeTables(tables),
-    observeBoundStatement(tables, statement, params) {
-      sent ||= WRITE_STATEMENT.test(statement);
-      if (tables.some((table) => outer?.valueTables?.has(table))) outer?.observeBoundStatement?.(tables, statement, params);
-    },
-  };
-}
-
 const IN_PROGRESS = "A request with this Idempotency-Key is still running. Retry it shortly.";
 
 /**
@@ -300,12 +280,14 @@ export function replaysFirstResponse(
  * sent a key.
  */
 export const idempotentReplay: MiddlewareHandler<{ Bindings: Env }> = async (c, next) => {
+  // The change's own writes: an agent's audit row and the key's claim come before it.
+  const { writes, run } = countingWrites(c, next);
   const key = c.req.header("Idempotency-Key");
-  if (key === undefined || c.req.method === "GET" || c.req.method === "HEAD") return next();
+  if (key === undefined || c.req.method === "GET" || c.req.method === "HEAD") return run();
   // The operation catalog loads only for a request that sent a key (route families never initialize it).
   const { resolveDirectAgentOperation } = await import("../../agent-access/direct-operation");
   const operation = resolveDirectAgentOperation(c.req.method, routedApiPath(c));
-  if (!operation || !replaysFirstResponse(operation)) return next();
+  if (!operation || !replaysFirstResponse(operation)) return run();
   if (!IDEMPOTENCY_KEY_PATTERN.test(key)) {
     refuse(400, "idempotency_key_invalid", `Idempotency-Key is ${MIN_KEY} to ${MAX_KEY} printable characters.`);
   }
@@ -363,17 +345,16 @@ export const idempotentReplay: MiddlewareHandler<{ Bindings: Env }> = async (c, 
   const db = c.get("db");
   // Only this run's own claim is released or completed: a repeat that took over a lapsed lease owns the key now.
   const mine = and(eq(systemKv.key, storeKey), eq(systemKv.value, own));
-  const writes = observeWrites();
-  /** A fault: the key is free again, unless a create had already sent its write, which may stand. */
+  /** A fault: the key is free again, unless a create saved something, or may have. */
   const afterFault = async () => {
-    if (writes.sent && retryAfterLostResponse(operation) === "outcome_unknown") {
+    if (writes() > 0 && retryAfterLostResponse(operation) === "outcome_unknown") {
       await db.update(systemKv).set({ value: JSON.stringify({ state: "processing", request, leaseUntil: 0 } satisfies Stored) }).where(mine);
     } else {
       await db.delete(systemKv).where(mine);
     }
   };
   try {
-    await runWithReadObserver(writes, () => next());
+    await run();
   } catch (error) {
     // The claim's lease ends by itself when the database does not answer either.
     await afterFault().catch(() => undefined);

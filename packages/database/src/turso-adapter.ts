@@ -4,7 +4,7 @@ import {
   type Config as TursoConnectionConfig,
 } from "@tursodatabase/serverless";
 import type { AsyncBatchRemoteCallback, AsyncRemoteCallback } from "drizzle-orm/sqlite-proxy";
-import { countDatabaseCall, observeStatement } from "./read-observer";
+import { countDatabaseCall, observeStatement, savesChange } from "./read-observer";
 import { remoteDatabase, type RemoteDatabaseCallbacks } from "./remote-raw-rows";
 import type { Database } from "./types";
 import { databaseError, type DatabaseError, expressionIndexKey, indexNamed, refuseNulValues, sqliteDatabaseError, withConstraint } from "./errors";
@@ -197,12 +197,11 @@ export function tursoCallbacks(
   };
   const writeBatchMode = options.writeBatchMode ?? "immediate";
 
-  const executeRemoteBatch = async (
+  const executeRemoteBatch = (
     statements: BatchStatement[],
     batchOptions: { mode?: string; raw?: boolean },
     kind: "statement" | "batch",
-  ): Promise<TursoBatchResult[]> => {
-    countDatabaseCall();
+  ): Promise<TursoBatchResult[]> => countDatabaseCall(statements.some((statement) => savesChange(typeof statement === "string" ? statement : statement.sql)), async () => {
     if (!options.onOperation) {
       try {
         return await connection.batch(statements, batchOptions);
@@ -238,7 +237,7 @@ export function tursoCallbacks(
         // Diagnostics must never change database behavior.
       }
     }
-  };
+  });
 
   if (!Number.isSafeInteger(retryOptions.maxConflictAttempts) || retryOptions.maxConflictAttempts < 1) {
     throw new Error("Turso maxConflictAttempts must be a positive safe integer.");

@@ -6,6 +6,7 @@
 // session cookie, so it works without JavaScript; "Older orders" pages with
 // the API's opaque cursor.
 import Layout from "@/layouts/Layout.astro";
+import { layoutCurrency } from "@/lib/currency";
 import AccountShell from "@/components/account/AccountShell.astro";
 import StoreContact from "@/components/StoreContact.astro";
 import { getLayoutData } from "@/lib/api";
@@ -43,7 +44,7 @@ const copy = accountCopy();
 const words = copy.orders;
 const checkoutCopy = getCheckoutLanguagePreset(layoutData?.storefrontCopy?.languageCode);
 // The summary says the order count; without it (unreachable, or nothing yet) the heading does.
-const stats = accountSummaryStats(summary, { storeCurrency: layoutData?.currency?.code ?? "BDT", ordersHref: "#accountOrders" });
+const stats = accountSummaryStats(summary, { storeCurrency: layoutCurrency(layoutData).code, ordersHref: "#accountOrders" });
 const countText = page && !stats ? words.count(formatCount(page.totalOrders), page.totalOrders === 1) : null;
 
 const cards = accountOrderCards(orders, copy, checkoutCopy);

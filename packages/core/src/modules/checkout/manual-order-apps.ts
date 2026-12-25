@@ -84,8 +84,8 @@ export function createManualOrderAppFunctions(db: Database, apps: CheckoutAppFun
     return {
         price: (input) => applyManualOrderAppFunctions(db, apps, input),
         // The apps' holds and discount writes commit with the staff order, as with a buyer's (commit.ts).
-        commitStatements: (commits) => {
-            const { guards, writes } = appObjectCommitStatements(db, commits);
+        commitStatements: (commits, orderId) => {
+            const { guards, writes } = appObjectCommitStatements(db, commits, orderId);
             return [...guards, ...writes];
         },
         commitConflict: async (error) => isAppObjectCommitConflict(error)
@@ -146,6 +146,8 @@ function loadCartFacts(db: Database, input: CartSource, apps?: CheckoutAppFuncti
         ...(apps ? { apps, points: PRICING_POINTS } : {}),
         // An app's reads keyed by its answers (`attribute.<key>`) resolve as at checkout.
         ...(input.attributes ? { attributes: { ...input.attributes } } : {}),
+        // Staff discount by hand: a staff order carries no typed code.
+        discountCodes: [],
     });
 }
 

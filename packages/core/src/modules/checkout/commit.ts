@@ -387,11 +387,11 @@ function checkoutOrderFacts(
     // fails the order. A discount's write needs that app's applied discount.
     const storageCommits = payload.appObjectCommits ?? [];
     if (storageCommits.length > 0) {
-        const discounted = new Set(appDiscounts.map((discount) => discount.pluginId));
+        const discounted = new Set([...appDiscounts, ...payload.promotion?.cart.claims ?? []].map(({ pluginId }) => pluginId));
         if (storageCommits.some((commit) => commit.point === "checkout.discounts" && !discounted.has(commit.pluginId))) {
             throw new ValidationError("Committed app storage write has no applied discount.");
         }
-        const { guards, writes: commitWrites } = appObjectCommitStatements(db, storageCommits);
+        const { guards, writes: commitWrites } = appObjectCommitStatements(db, storageCommits, od.id);
         writes.push(...guards as SQLiteBatchItem[], ...commitWrites as SQLiteBatchItem[]);
     }
 

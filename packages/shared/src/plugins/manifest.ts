@@ -8,7 +8,7 @@
 import { z } from "zod";
 import { LANGUAGE_TAG } from "./reader-text-schema";
 import { CUSTOM_FIELD_TYPES, isCustomFieldKey, isCustomFieldObjectTarget } from "../custom-fields";
-import { isEventTopicFilter, topicMatchesAnyFilter, type EventTopic, type EventTopicFilter } from "../events";
+import { topicMatchesAnyFilter, type EventTopic, type EventTopicFilter } from "../events";
 import { SCALIUS_PLATFORM_VERSION, SUPPORTED_PLUGIN_API_VERSIONS } from "./api-version";
 import { parsePluginCronSchedule } from "./cron";
 import { PLUGIN_JOBS_MAX } from "./jobs";
@@ -31,9 +31,11 @@ import { FUNCTION_READS_MAX, functionReadDeclarationSchema, functionReadIssues }
 import { PROVIDER_KINDS } from "./providers/kinds";
 import { providerRequiredScopes } from "./protected-data";
 import { PIXEL_CONSENT_CATEGORIES, PIXEL_EVENT_NAMES } from "./buyer-events";
+import { nameKnownKeys } from "./unknown-keys";
 import { comparePluginVersions } from "./versions";
 import {
   PLUGIN_FEATURES_MAX,
+  declaredEventSchema,
   pluginFeatureOwners,
   pluginFeatureIssues,
   pluginFeatureSchema,
@@ -701,7 +703,7 @@ export const pluginManifestSchema = z.object({
   /** Outbound hosts for `ctx.http.fetch` (none means no network). */
   allowedHosts: z.array(z.string().toLowerCase().regex(PLUGIN_HOST_PATTERN)).max(20).default([]),
 
-  events: z.array(z.string().refine(isEventTopicFilter, "Unknown event topic.")).max(40).default([])
+  events: z.array(declaredEventSchema).max(40).default([])
     .transform((topics) => topics as EventTopicFilter[]),
   functions: z.array(z.object({
     point: z.enum(PLUGIN_FUNCTION_POINTS),
@@ -1084,7 +1086,8 @@ export const pluginManifestSchema = z.object({
     context.addIssue({ code: "custom", path: ["storefront", "proxy"], message: "The storefront proxy needs at least one public route." });
   }
   const unique = (values: string[], path: (string | number)[], what: string) => {
-    if (new Set(values).size !== values.length) context.addIssue({ code: "custom", path, message: `${what} must be unique.` });
+    const twice = values.find((value, index) => values.indexOf(value) !== index);
+    if (twice !== undefined) context.addIssue({ code: "custom", path, message: `${what} must be unique: "${twice}" is there twice.` });
   };
   unique(manifest.functions.map((fn) => fn.point), ["functions"], "Function points");
   manifest.migrations.forEach((migration, index) => {
@@ -1112,7 +1115,7 @@ export const pluginManifestSchema = z.object({
       objects: manifest.objects,
       customFields: manifest.customFields,
       attributes: (manifest.checkout?.attributes ?? []).map((attribute) => attribute.key),
-    })) context.addIssue({ code: "custom", path: ["functions", index, "reads", ...issue.path], message: issue.message });
+    }, { point: fn.point })) context.addIssue({ code: "custom", path: ["functions", index, "reads", ...issue.path], message: issue.message });
   });
   unique(manifest.providers.map((provider) => provider.id), ["providers"], "Provider ids");
   const settingKeys = new Set(manifest.settings.map((field) => field.key));
@@ -1203,7 +1206,7 @@ export const pluginManifestSchema = z.object({
       objects: manifest.objects,
       customFields: manifest.customFields,
       attributes: (manifest.checkout?.attributes ?? []).map((attribute) => attribute.key),
-    })) context.addIssue({ code: "custom", path: ["storefront", "extensions", index, "reads", ...issue.path], message: issue.message });
+    }, { slot: extension.target })) context.addIssue({ code: "custom", path: ["storefront", "extensions", index, "reads", ...issue.path], message: issue.message });
     extension.reads.forEach((read, readIndex) => {
       const declared = JSON.stringify(read);
       const before = extensionReads.get(read.as);
@@ -1216,7 +1219,7 @@ export const pluginManifestSchema = z.object({
   if (extensionReads.size > FUNCTION_READS_MAX) {
     context.addIssue({ code: "custom", path: ["storefront", "extensions"], message: `An app's extensions declare at most ${FUNCTION_READS_MAX} reads together.` });
   }
-  unique([...manifest.admin.pages, ...manifest.admin.cards, ...manifest.admin.actions, ...manifest.admin.widgets, ...manifest.admin.screens].map((item) => item.id), ["admin"], "Admin ids");
+  unique([...manifest.admin.pages, ...manifest.admin.cards, ...manifest.admin.actions, ...manifest.admin.widgets, ...manifest.admin.screens].map((item) => item.id), ["admin"], "Admin ids (pages, cards, actions, widgets and screens share one list)");
 });
 
 export type PluginManifestInput = z.input<typeof pluginManifestSchema>;
@@ -1225,7 +1228,7 @@ export type PluginManifest = z.output<typeof pluginManifestSchema>;
 export function parsePluginManifest(value: unknown):
   | { ok: true; manifest: PluginManifest }
   | { ok: false; issues: Array<{ path: string; message: string }> } {
-  const result = pluginManifestSchema.safeParse(value);
+  const result = pluginManifestSchema.safeParse(value, { error: nameKnownKeys });
   if (result.success) return { ok: true, manifest: result.data };
   return {
     ok: false,

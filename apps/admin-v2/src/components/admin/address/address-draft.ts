@@ -3,6 +3,8 @@
 // Bangladesh keeps its City → Thana → Area ids; another country fills the
 // canonical fields its rules use. The rules themselves come from the API.
 import { normalizeAddressText, type AddressField, type AddressRules } from "@scalius/shared/address";
+import { getStoreRegion } from "~/lib/store-time-zone";
+import { addressCountry } from "@scalius/shared/place-fields";
 import { DELIVERY_HIERARCHY_COUNTRY } from "@scalius/shared/markets";
 import { AdminApiResponseError } from "~/lib/admin-api-error";
 
@@ -63,10 +65,11 @@ export interface OrderAddressFields {
 }
 
 export function usesLocationPicker(countryCode: string | null | undefined): boolean {
-  return (countryCode || DELIVERY_HIERARCHY_COUNTRY) === DELIVERY_HIERARCHY_COUNTRY;
+  return addressCountry(countryCode) === DELIVERY_HIERARCHY_COUNTRY;
 }
 
-export function emptyAddressDraft(countryCode: string = DELIVERY_HIERARCHY_COUNTRY): AddressDraft {
+/** An empty address form: in the store's country unless the caller names one. */
+export function emptyAddressDraft(countryCode: string = getStoreRegion()): AddressDraft {
   return {
     countryCode,
     name: "", company: "", line1: "", line2: "",
@@ -78,7 +81,7 @@ export function emptyAddressDraft(countryCode: string = DELIVERY_HIERARCHY_COUNT
 export function addressDraftFrom(address: StoredAddress | null | undefined): AddressDraft {
   if (!address) return emptyAddressDraft();
   return {
-    countryCode: address.countryCode || DELIVERY_HIERARCHY_COUNTRY,
+    countryCode: addressCountry(address.countryCode),
     name: address.name ?? "",
     company: address.company ?? "",
     line1: address.line1 ?? "",
@@ -97,6 +100,8 @@ export function addressDraftFrom(address: StoredAddress | null | undefined): Add
 }
 
 export function orderAddressDraft(order: OrderAddressFields): AddressDraft {
+  // A pickup order or one with nothing to ship holds no address: its form starts as a new one.
+  if (!order.shippingCountryCode && !order.shippingAddress && !order.city) return emptyAddressDraft();
   return addressDraftFrom({
     countryCode: order.shippingCountryCode,
     company: order.shippingCompany,
@@ -219,7 +224,7 @@ export interface OrderBillingFields {
  * yet) an empty address in `fallbackCountry`. A billing address has no
  * City → Thana picker: Bangladesh fills its canonical fields.
  */
-export function orderBillingDraft(order: OrderBillingFields, fallbackCountry: string = DELIVERY_HIERARCHY_COUNTRY): AddressDraft {
+export function orderBillingDraft(order: OrderBillingFields, fallbackCountry?: string): AddressDraft {
   if (!order.billingCountryCode) return emptyAddressDraft(fallbackCountry);
   return addressDraftFrom({
     countryCode: order.billingCountryCode,

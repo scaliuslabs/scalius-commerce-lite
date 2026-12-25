@@ -98,6 +98,11 @@ export function isDatabaseError(
 /** Any refusal by an integrity rule: unique, foreign key, CHECK/NOT NULL or a trigger. */
 export const CONSTRAINT_KINDS: readonly DatabaseErrorKind[] = ["unique", "foreign_key", "check"];
 
+/** Whether the statement or batch that failed with `error` surely left nothing behind: refused, or never started. */
+export function savedNothing(error: unknown): boolean {
+  return isDatabaseError(error, ["guard", "write_conflict", ...CONSTRAINT_KINDS]) || databaseError(error)?.ranNothing === true;
+}
+
 /**
  * Whether `error` is the guard named `marker` refusing (a batch guard or a
  * marker-raising trigger). Markers are matched whole and case-blind as the

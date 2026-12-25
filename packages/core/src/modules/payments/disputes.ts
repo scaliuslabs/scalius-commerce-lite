@@ -464,7 +464,7 @@ async function applyDispute(db: Database, input: ApplyDisputeInput): Promise<App
 
         const aside = openRows[0]?.aside === 1;
         const withdrawn = (funds: DisputeFunds | null) => funds === "withdrawn" && !aside ? countedMinor : 0;
-        const totals: PaymentLedgerTotals = { receivedMinor: order.receivedMinor, returnedMinor: order.returnedMinor, withdrawnMinor: order.withdrawnMinor };
+        const totals: PaymentLedgerTotals = { receivedMinor: order.receivedMinor, returnedMinor: order.returnedMinor, notForgivenMinor: order.notForgivenMinor, withdrawnMinor: order.withdrawnMinor };
         const nextTotals: PaymentLedgerTotals = { ...totals, withdrawnMinor: totals.withdrawnMinor - withdrawn(before?.funds ?? null) + withdrawn(state.funds) };
         const money = deriveOrderPaymentState({
             totalAmountMinor: order.totalAmountMinor,

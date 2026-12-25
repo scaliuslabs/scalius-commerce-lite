@@ -259,6 +259,7 @@ terminate_owned_process() {
 # The mailbox is shared by every local stack and owned by none: scripts/dev-mailbox.mjs
 # reuses a running one or starts Mailpit detached (its own session), so stopping this
 # stack, or Ctrl+C on it, never takes the mailbox from another stack.
+MAILBOX="http://127.0.0.1:8025"
 start_mailpit() {
   echo "Starting local mailbox (port 8025)..."
   if [ "$DRY_RUN" = "1" ]; then
@@ -271,7 +272,11 @@ start_mailpit() {
     return
   fi
 
-  (cd "$ROOT_DIR" && node scripts/dev-mailbox.mjs ensure) || exit 1
+  # Nothing but reading mail needs it: say what is missing and go on.
+  (cd "$ROOT_DIR" && node scripts/dev-mailbox.mjs ensure) || {
+    echo "Starting without a mailbox: the emails and sign-in codes this store sends are lost." >&2
+    MAILBOX="none (see above)"
+  }
 }
 
 # Applies pending migrations to the database the API Worker will open: the
@@ -545,7 +550,7 @@ if [ "$HAS_FILTERS" = "1" ]; then
     echo "API dev server running. Ctrl+C to stop."
     echo "  API:     http://localhost:$API_PORT"
     echo "  OpenAPI: http://localhost:$API_PORT/api/v1/openapi.json"
-    echo "  Mailbox: http://127.0.0.1:8025"
+    echo "  Mailbox: $MAILBOX"
     echo ""
     supervise_services
     exit 0
@@ -598,6 +603,6 @@ echo "  API:        http://localhost:$API_PORT"
 echo "  Admin:      http://localhost:$ADMIN_PORT"
 echo "  Storefront: http://localhost:$STOREFRONT_PORT"
 echo "  OpenAPI:    http://localhost:$API_PORT/api/v1/openapi.json"
-echo "  Mailbox:    http://127.0.0.1:8025"
+echo "  Mailbox:    $MAILBOX"
 echo ""
 supervise_services

@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // The SDK's copy of the stable app API contract (and its generated docs,
-// docs/operations.md and docs/events.md: scripts/plugin-reference.mjs)
+// docs/operations.md and docs/events.md: scripts/plugin-reference.mjs;
+// docs/theme-template.md: scripts/plugin-theme-reference.mjs)
 // (apps/api/src/openapi/stable-operations.snapshot.json), which
 // `createContractApi` in `@scalius/plugin-sdk/testing` checks `ctx.api.call`
 // against. The SDK cannot import the API app, and a published SDK has no API
@@ -17,6 +18,7 @@ import { appOperationNames } from "../packages/shared/src/plugins/app-operations
 import { loadEsbuild } from "./plugin-build.mjs";
 import { renderOperationTypes } from "./plugin-operation-types.mjs";
 import { renderEventsReference, renderOperationsReference } from "./plugin-reference.mjs";
+import { renderThemeTemplateReference } from "./plugin-theme-reference.mjs";
 
 const root = resolve(import.meta.dirname, "..");
 export const STABLE_SNAPSHOT = join(root, "apps/api/src/openapi/stable-operations.snapshot.json");
@@ -26,6 +28,7 @@ export const SDK_OPERATION_TYPES_GEN = join(root, "packages/plugin-sdk/src/opera
 /** The generated references the SDK's docs ship (scripts/plugin-reference.mjs). */
 export const OPERATIONS_REFERENCE = join(root, "packages/plugin-sdk/docs/operations.md");
 export const EVENTS_REFERENCE = join(root, "packages/plugin-sdk/docs/events.md");
+export const THEME_REFERENCE = join(root, "packages/plugin-sdk/docs/theme-template.md");
 /** Every operation the host knows, with its stability (generated from the OpenAPI contract). */
 export const AGENT_OPERATIONS_MANIFEST = join(root, "apps/api/src/generated/agent-operations.gen.txt");
 
@@ -54,17 +57,26 @@ export function renderContractModule(snapshotText, manifestText) {
   ].join("\n");
 }
 
-/** The event catalogue as the events reference reads it: topics, their resources and each topic's facts as JSON Schema. */
-export async function loadEventCatalogue() {
+/** The event catalogue as the events reference reads it (topics, their resources, when each is sent and its facts as JSON Schema), and a theme template's schema and defaults. */
+export async function loadCatalogue() {
   const esbuild = await loadEsbuild();
   const result = await esbuild.build({
     stdin: {
       contents: [
         'import { z } from "zod";',
         'import { EVENT_TOPICS, EVENT_TOPIC_RESOURCE, EVENT_FACT_SCHEMAS } from "@scalius/shared/events";',
+        'import { EVENT_WHEN } from "@scalius/shared/event-when";',
+        'import { storefrontThemeBlocksSchema } from "@scalius/shared/storefront-theme/blocks";',
+        'import { DEFAULT_STOREFRONT_THEME } from "@scalius/shared/storefront-theme/templates";',
+        'import { storefrontThemeTokensSchema } from "@scalius/shared/storefront-theme/tokens";',
+        'import { STOREFRONT_THEME_DOCUMENT_VERSION } from "@scalius/shared/storefront-theme/version";',
         "export const topics = [...EVENT_TOPICS];",
         "export const resources = EVENT_TOPIC_RESOURCE;",
+        "export const when = EVENT_WHEN;",
+        'export { GONE_EVENTS as gone } from "@scalius/shared/gone";',
         'export const facts = Object.fromEntries(Object.entries(EVENT_FACT_SCHEMAS).map(([topic, schema]) => [topic, z.toJSONSchema(schema, { io: "output" })]));',
+        'const input = (schema) => z.toJSONSchema(schema, { io: "input", unrepresentable: "any" });',
+        "export const theme = { version: STOREFRONT_THEME_DOCUMENT_VERSION, tokens: input(storefrontThemeTokensSchema), blocks: input(storefrontThemeBlocksSchema), defaults: DEFAULT_STOREFRONT_THEME };",
       ].join("\n"),
       resolveDir: join(root, "packages/plugin-sdk"),
       loader: "ts",
@@ -82,12 +94,13 @@ export async function loadEventCatalogue() {
 /** Every generated file and its fresh contents. */
 export async function renderSdkContract() {
   const snapshot = readFileSync(STABLE_SNAPSHOT, "utf8");
-  const catalogue = await loadEventCatalogue();
+  const { theme, ...catalogue } = await loadCatalogue();
   return new Map([
     [SDK_CONTRACT_GEN, renderContractModule(snapshot, readFileSync(AGENT_OPERATIONS_MANIFEST, "utf8"))],
     [SDK_OPERATION_TYPES_GEN, renderOperationTypes(snapshot)],
     [OPERATIONS_REFERENCE, renderOperationsReference(snapshot)],
     [EVENTS_REFERENCE, renderEventsReference({ ...catalogue, stableOperations: Object.keys(JSON.parse(snapshot).operations) })],
+    [THEME_REFERENCE, renderThemeTemplateReference(theme)],
   ]);
 }
 

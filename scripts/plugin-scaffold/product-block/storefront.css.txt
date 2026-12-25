@@ -1,0 +1,35 @@
+/* On the store's own colours, type and corners; sides are logical, so a right-to-left page mirrors. */
+.__P__ {
+  display: block;
+  margin-block: 1rem;
+  padding: 0.875rem 1rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  color: var(--foreground);
+  font-family: var(--theme-font-body);
+}
+
+.__P__ h2 {
+  margin: 0 0 0.5rem;
+  font-size: 0.9375rem;
+  font-weight: 600;
+}
+
+.__P__ ul {
+  display: grid;
+  gap: 0.375rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.__P__ li {
+  padding-inline-start: 0.625rem;
+  border-inline-start: 2px solid transparent;
+  color: var(--muted-foreground);
+}
+
+.__P__ [data-chosen] {
+  border-color: var(--primary);
+  color: inherit;
+}

@@ -26,6 +26,7 @@ import {
   type PluginInstallation,
   type PluginLogInput,
 } from "@scalius/core/modules/plugins";
+import { isGoneEvent } from "@scalius/shared/gone";
 import { storeLimits } from "@scalius/shared/capacity";
 import { isWithinRateLimit } from "../utils/rate-limit";
 import { readStoreNameAndLanguage } from "@scalius/core/modules/notifications";
@@ -44,6 +45,7 @@ import {
 } from "@scalius/shared/plugins";
 import {
   ProviderError,
+  SEND_ANSWER_RULE,
   declaredProviderOperations,
   providerOperationSchemas,
   type ProviderErrorCategory,
@@ -295,7 +297,8 @@ export class PluginHost {
     if (!parsed.success) {
       const issue = parsed.error.issues[0];
       // The path only: an invalid answer can hold provider payloads or buyer data.
-      await this.incident(installation, source, `Invalid ${operation} answer${issue ? ` at ${issue.path.join(".") || "(root)"}` : ""}.`);
+      const rule = issue?.message === SEND_ANSWER_RULE ? `: ${SEND_ANSWER_RULE}` : "";
+      await this.incident(installation, source, `Invalid ${operation} answer${issue ? ` at ${issue.path.join(".") || "(root)"}` : ""}${rule}.`);
       throw new ProviderError("retryable", `${declaration.name} returned an invalid answer.`, { uncertain: true, code: "provider_invalid_response" });
     }
     return (operation === "testConnection" ? parsed.data : answerFor(parsed.data, this.language)) as HostAnswer<K, M>;
@@ -413,7 +416,11 @@ export class PluginHost {
         store: store ?? { name: "", url: null, currency: "", decimalPlaces: 0, timezone: storeTimeZoneOf(this.env), locale: "en" },
         settings: settings.values,
         objects: Object.keys(installation.manifest.objects),
-        inventory: pluginHandlerInventory(installation.manifest, installation.declaredManifest),
+        // The handler of an event that is gone stays listed: what a release is handed does not move when the platform stops sending one.
+        inventory: pluginHandlerInventory({
+          ...installation.manifest,
+          events: installation.declaredManifest.events.filter((name) => installation.manifest.events.includes(name) || isGoneEvent(name)),
+        }, installation.declaredManifest),
         features: installation.features,
       },
       secrets,
@@ -436,11 +443,6 @@ export class PluginHost {
       ...(mode.provider ? { provider: mode.provider } : {}),
       ...(mode.operator ? { operator: mode.operator } : {}),
     };
-  }
-
-  /** Incidents found after a run (an invalid answer): written to the plugin's log like the run's own. */
-  async reportIncident(installation: PluginInstallation, source: string, message: string): Promise<void> {
-    await this.incident(installation, source, message);
   }
 
   /**
@@ -676,8 +678,8 @@ export class PluginHost {
 
   /**
    * What the store changed in an answer it kept (a label drawn in its own
-   * word), logged for the app as a warning after the request (`waitUntil`):
-   * a checkout never waits on it. A notice repeats on every run while the
+   * word), or could not draw of a route's answer (routes.ts), logged for the
+   * app as a warning after the request (`waitUntil`): a checkout never waits on it. A notice repeats on every run while the
    * app's words stay, so each line (app, function point and words) is written
    * at most once per `PLUGIN_NOTICE_REPEAT_MS`: once per isolate by memory,
    * across isolates by the app's log itself (`hasRecentPluginLogLine`, as the

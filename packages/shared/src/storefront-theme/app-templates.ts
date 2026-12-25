@@ -17,16 +17,16 @@
 import { z } from "zod";
 import { parsePluginSurfaceKey } from "../plugins/storefront";
 import { storefrontThemeAppsSchema } from "./apps";
-import { storefrontThemeBlocksSchema } from "./blocks";
+import { storefrontThemeBlocksSchema, type StorefrontThemeBlocks } from "./blocks";
 import { storefrontPrivatePagesDefault, storefrontPrivatePagesTemplateSchema, type StorefrontPrivatePages } from "./private-schema";
 import { checkStorefrontThemeSave, storefrontThemeSaveReason, type StorefrontThemeSaveIssue } from "./save";
-import { storefrontSectionListSchema, type StorefrontSection } from "./sections";
+import { storefrontSectionListSchema, type StorefrontProductSource, type StorefrontSection } from "./sections";
 import { storefrontDarkColorsMissing, storefrontThemeShowsDarkColors, storefrontThemeTokensSchema, storefrontTokensKeepingColorScheme } from "./tokens";
 import { storefrontThemeWithReadableDarkColors, type StorefrontThemeDocument } from "./document";
 import { StorefrontThemeUpgradeError, upgradeStorefrontThemeDocument } from "./upgrade";
 import { DEFAULT_STOREFRONT_THEME } from "./templates";
 import { storefrontFingerprint } from "./fingerprint";
-import { carryStorefrontHome, storefrontTemplateHome, storefrontThemeTemplateKey, type StorefrontHomeCarry } from "./content";
+import { carryStorefrontHome, storefrontBlocksWithTemplate, storefrontTemplateHome, storefrontThemeTemplateKey, type StorefrontHomeCarry } from "./content";
 import type { StorefrontThemeSkins } from "./apps";
 import {
   resolveStorefrontHandles,
@@ -35,6 +35,7 @@ import {
   type StorefrontHandleRef,
 } from "./handles";
 import { isRecord } from "../record";
+import { nameKnownKeys } from "../plugins/unknown-keys";
 
 export const storefrontAppTemplateThemeSchema = z.object({
   tokens: storefrontThemeTokensSchema.optional(),
@@ -55,6 +56,33 @@ export const storefrontAppTemplateThemeSchema = z.object({
   }
 });
 export type StorefrontAppTemplateTheme = z.infer<typeof storefrontAppTemplateThemeSchema>;
+
+type RequiredKeys<T> = { [K in keyof T]-?: undefined extends T[K] ? never : K }[keyof T];
+/** True for a list and for an object that needs one, which `fillRequiredBlockFields` never fills. */
+type NeedsList<T> = T extends readonly unknown[] ? true : T extends object ? true extends { [K in RequiredKeys<T>]: NeedsList<T[K]> }[RequiredKeys<T>] ? true : false : false;
+/**
+ * TypeScript passes over an object whose keys are all optional when a value
+ * has none of them; with this it is an object like any other, so a block
+ * that does not exist is refused at its name.
+ */
+type Checked = { readonly [key: symbol]: never };
+
+/** A block as a template writes it: what it leaves out is the default theme's, except a list, which it states itself. */
+type Fillable<T> = T extends readonly unknown[] ? T
+  : T extends object
+    ? Checked & { [K in RequiredKeys<T> as true extends NeedsList<T[K]> ? K : never]: Fillable<T[K]> } & { [K in keyof T as true extends (K extends RequiredKeys<T> ? NeedsList<T[K]> : false) ? never : K]?: Fillable<T[K]> }
+    : T;
+/** A section as an app writes it: a product source may name a category or collection by its handle. */
+type ByHandle<T> = T extends StorefrontProductSource ? T | { kind: "category" | "collection"; handle: string }
+  : T extends object ? { [K in keyof T]: ByHandle<T[K]> } : T;
+
+/** Sections as an app writes them in a template or a page preset. */
+export type StorefrontAppSectionsDeclaration = Array<ByHandle<StorefrontSection>>;
+/** A template's `theme` as an app writes it, at this build's document version (docs/theme-template.md lists every key). */
+export type StorefrontAppTemplateDeclaration = Omit<z.input<typeof storefrontAppTemplateThemeSchema>, "blocks" | "sections"> & Checked & {
+  blocks?: Checked & { [Slot in keyof StorefrontThemeBlocks]?: Fillable<StorefrontThemeBlocks[Slot]> };
+  sections?: StorefrontAppSectionsDeclaration;
+};
 
 /**
  * A declaration read at this store's version: its value, or why it does not
@@ -273,9 +301,9 @@ function readTemplate(value: unknown, themeVersion: number, lookup: StorefrontHa
   const home = isRecord(pages) ? pages.home : undefined;
   // A block may leave required fields out: each takes the default theme's, then the whole is checked again.
   const candidate: Record<string, unknown> = structuredClone(home === undefined ? parts : { ...parts, sections: home });
-  let parsed = storefrontAppTemplateThemeSchema.safeParse(candidate);
+  let parsed = storefrontAppTemplateThemeSchema.safeParse(candidate, { error: nameKnownKeys });
   for (let round = 0; !parsed.success && round < 16 && fillRequiredBlockFields(candidate, parsed.error.issues); round += 1) {
-    parsed = storefrontAppTemplateThemeSchema.safeParse(candidate);
+    parsed = storefrontAppTemplateThemeSchema.safeParse(candidate, { error: nameKnownKeys });
   }
   if (!parsed.success) return schemaUnfit(parsed.error, "theme");
   const saved = templateSaveIssues(parsed.data, key);
@@ -381,7 +409,8 @@ function appsAfterTemplate(document: StorefrontThemeDocument, key: string, templ
  * (`appsAfterTemplate` says which of the merchant's skins stay), its
  * sections become the homepage's with the merchant's carried in
  * (`carryStorefrontHome`: content follows its type, a section no new one
- * takes stays hidden), and the document records the template it came from
+ * takes stays hidden), the merchant's announcement and footer words stay
+ * (`storefrontBlocksWithTemplate`), and the document records the template it came from
  * (`apps.template`). The merchant's colour scheme,
  * dark colours and switch stay unless the template shows dark colours of its
  * own (`storefrontTokensKeepingColorScheme`). `fromHome` is the homepage the
@@ -411,7 +440,7 @@ export function applyStorefrontAppTemplateCarry(
     theme: storefrontThemeWithReadableDarkColors({
       ...document,
       tokens: template.tokens ? storefrontTokensKeepingColorScheme(template.tokens, document.tokens) : document.tokens,
-      blocks: { ...document.blocks, ...(template.blocks ?? {}) },
+      blocks: storefrontBlocksWithTemplate(document.blocks, template.blocks),
       privatePages: privatePagesAfterTemplate(document.privatePages, key, template),
       apps: appsAfterTemplate(document, key, template),
       pages: { ...document.pages, home: carry ? carry.home : document.pages.home },

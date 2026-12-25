@@ -60,7 +60,7 @@ function reasonWords(incident: StorefrontIncident): string {
 
 /** The app log line of one incident: what, why and what the store drew instead. */
 export function storefrontIncidentLine(incident: StorefrontIncident): PluginLogInput {
-  const instead = incident.kind === "skin" ? "It showed your theme's own design instead." : "It left it out of the page.";
+  const instead = incident.kind === "skin" ? "It showed your store's own design instead." : "It left it out of the page.";
   return {
     level: incident.reason === "late" || incident.reason === "unavailable" ? "warn" : "error",
     source: storefrontIncidentSource(incident),

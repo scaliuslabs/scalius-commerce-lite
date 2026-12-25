@@ -33,17 +33,28 @@ export interface AppliedAppDiscount {
  */
 export interface AppObjectCommit {
   pluginId: string;
-  /** The answer it came from: a discount's write (only with an applied discount) or a hold (always with the order). */
+  /** The answer it came from: a discount's write (only with an applied discount or claim) or a hold (always with the order). */
   point: "checkout.discounts" | "cart.validate";
+  /** A discount's write of the record of a typed code (its id): only with that code's own discount or claim. */
+  ofCode?: true;
   object: string;
   public: boolean;
   events: boolean;
-  id: string;
+  /** Null: the order's own id (a read with `key: "order"`), filled in where the order is written. */
+  id: string | null;
   expectedRevision: number | null;
   /** The record as JSON, at most the storage record size. */
   dataJson: string;
   /** The record's index columns under the collection's declaration. */
   columns: Record<string, string | null>;
+}
+
+/** A typed code an app gave out for a store discount (`checkout.discounts` `claims`): the discount applies as with its own code. */
+export interface DiscountCodeClaim {
+  pluginId: string;
+  /** As the store matches it: trimmed, upper case. */
+  code: string;
+  discountId: string;
 }
 
 export interface CheckoutRateOption {
@@ -158,7 +169,7 @@ export interface ManualOrderAppOutcome {
 export interface ManualOrderAppFunctions {
   price(input: ManualOrderAppInput): Promise<ManualOrderAppOutcome>;
   /** The order batch's guarded writes of `appObjectCommits` (a hold another order took fails the batch). */
-  commitStatements?(commits: readonly AppObjectCommit[]): readonly unknown[];
+  commitStatements?(commits: readonly AppObjectCommit[], orderId: string): readonly unknown[];
   /** The staff's refusal when a failed batch lost a hold's race (`app_offer_changed`), else null. */
   commitConflict?(error: unknown): Promise<Error | null>;
   /** The purchase options the active apps offer, `<app id>.<key>` → title: what a line's `purchaseOptions` may name. */

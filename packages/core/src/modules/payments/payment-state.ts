@@ -26,6 +26,8 @@ export interface PaymentLedgerRow {
   paymentType: string;
   status: string;
   amountMinor: number;
+  /** Of a refund: the part that lets the buyer off nothing (`order_payments.not_forgiven_minor`). */
+  notForgivenMinor?: number;
   /** Its late mark (`late-mark.ts`), and a refund row's `sourcePaymentId`. */
   metadata: string | null;
 }
@@ -54,21 +56,29 @@ export interface DisputeLedgerRow {
  * Money set aside (a payment that came for something the order did not owe,
  * `late-mark.ts`) is none of the three, nor is its refund or a dispute of it:
  * it goes back whatever the order does, and the order owes what it owed.
+ *
+ * `notForgivenMinor` is the part of the returned money that forgives nothing
+ * (`notForgivenOf`): it takes a payment back, and what the order asks for
+ * stays asked. The rest of it lets the buyer off that much.
  */
 export interface PaymentLedgerTotals {
   receivedMinor: number;
   returnedMinor: number;
+  notForgivenMinor: number;
   withdrawnMinor: number;
 }
 
 export function paymentLedgerTotals(payments: readonly PaymentLedgerRow[], disputes: readonly DisputeLedgerRow[]): PaymentLedgerTotals {
   let receivedMinor = 0;
   let returnedMinor = 0;
+  let notForgivenMinor = 0;
   const aside = setAsideRowIds(payments);
   for (const payment of payments) {
     if (aside.has(payment.id)) continue;
     if (payment.paymentType === "refund") {
-      if (payment.status === PaymentRecordStatus.REFUNDED) returnedMinor += payment.amountMinor;
+      if (payment.status !== PaymentRecordStatus.REFUNDED) continue;
+      returnedMinor += payment.amountMinor;
+      notForgivenMinor += payment.notForgivenMinor ?? 0;
       continue;
     }
     if (payment.status === PaymentRecordStatus.SUCCEEDED) receivedMinor += payment.amountMinor;
@@ -81,7 +91,7 @@ export function paymentLedgerTotals(payments: readonly PaymentLedgerRow[], dispu
   for (const dispute of disputes) {
     if (dispute.funds === DISPUTE_FUNDS_WITHDRAWN && !aside.has(dispute.paymentId)) withdrawnMinor += dispute.countedMinor;
   }
-  return { receivedMinor, returnedMinor, withdrawnMinor };
+  return { receivedMinor, returnedMinor, notForgivenMinor, withdrawnMinor };
 }
 
 /** A dispute whose amount the bank has taken from the store (disputes.ts moves `funds`). */
@@ -92,11 +102,12 @@ export const DISPUTE_FUNDS_WITHDRAWN = "withdrawn";
  * id bound as a value, or the outer order row's id), so a writer reads them
  * with the order row in one statement, under the version its CAS then pins.
  */
-export function paymentLedgerTotalsSql(orderId: string | SQL): { receivedMinor: SQL<number>; returnedMinor: SQL<number>; withdrawnMinor: SQL<number> } {
+export function paymentLedgerTotalsSql(orderId: string | SQL): { [K in keyof PaymentLedgerTotals]: SQL<number> } {
   const sum = (expression: SQL) => sql<number>`(SELECT coalesce(sum(${expression}), 0) FROM ${orderPayments} WHERE ${orderPayments.orderId} = ${orderId} AND NOT ${setAsideRowSql()})`.mapWith(Number);
   return {
     receivedMinor: sum(sql`CASE WHEN ${orderPayments.paymentType} <> 'refund' AND ${orderPayments.status} IN (${PaymentRecordStatus.SUCCEEDED}, ${PaymentRecordStatus.REFUNDED}) THEN ${orderPayments.amountMinor} ELSE 0 END`),
     returnedMinor: sum(sql`CASE WHEN ${orderPayments.status} = ${PaymentRecordStatus.REFUNDED} THEN ${orderPayments.amountMinor} ELSE 0 END`),
+    notForgivenMinor: sum(sql`CASE WHEN ${orderPayments.status} = ${PaymentRecordStatus.REFUNDED} THEN ${orderPayments.notForgivenMinor} ELSE 0 END`),
     withdrawnMinor: sql<number>`(SELECT coalesce(sum(CASE WHEN ${paymentDisputes.funds} = ${DISPUTE_FUNDS_WITHDRAWN} THEN ${paymentDisputes.countedMinor} ELSE 0 END), 0)
       FROM ${paymentDisputes} WHERE ${paymentDisputes.orderId} = ${orderId} AND NOT ${disputeOfSetAsideSql()})`.mapWith(Number),
   };
@@ -113,22 +124,20 @@ export function paymentLedgerTotalsSql(orderId: string | SQL): { receivedMinor: 
  */
 export function ledgerTotalsCondition(orderId: string, totals: PaymentLedgerTotals): SQL {
   const now = paymentLedgerTotalsSql(orderId);
-  return sql`(${now.receivedMinor} = ${totals.receivedMinor} AND ${now.returnedMinor} = ${totals.returnedMinor} AND ${now.withdrawnMinor} = ${totals.withdrawnMinor})`;
+  return sql`(${now.receivedMinor} = ${totals.receivedMinor} AND ${now.returnedMinor} = ${totals.returnedMinor} AND ${now.notForgivenMinor} = ${totals.notForgivenMinor} AND ${now.withdrawnMinor} = ${totals.withdrawnMinor})`;
 }
 
 /** An order with no payment rows and no disputes (one being placed). */
-export const NO_PAYMENTS: PaymentLedgerTotals = { receivedMinor: 0, returnedMinor: 0, withdrawnMinor: 0 };
+export const NO_PAYMENTS: PaymentLedgerTotals = { receivedMinor: 0, returnedMinor: 0, notForgivenMinor: 0, withdrawnMinor: 0 };
 
 /** The totals once one more payment of `amountMinor` is received. */
 export function withReceived(totals: PaymentLedgerTotals, amountMinor: number): PaymentLedgerTotals {
-  return { receivedMinor: totals.receivedMinor + amountMinor, returnedMinor: totals.returnedMinor, withdrawnMinor: totals.withdrawnMinor };
-}
-
-function owed(totalAmountMinor: number, paidAmountMinor: number): Omit<OrderPaymentState, "disputedMinor"> {
-  const paid = Math.max(0, paidAmountMinor);
-  const balanceDueMinor = Math.max(0, totalAmountMinor - paid);
-  const paymentStatus = paid <= 0 ? PaymentStatus.UNPAID : balanceDueMinor === 0 ? PaymentStatus.PAID : PaymentStatus.PARTIAL;
-  return { isFullRefund: false, paidAmountMinor: paid, balanceDueMinor, paymentStatus };
+  return {
+    receivedMinor: totals.receivedMinor + amountMinor,
+    returnedMinor: totals.returnedMinor,
+    notForgivenMinor: totals.notForgivenMinor,
+    withdrawnMinor: totals.withdrawnMinor,
+  };
 }
 
 /**
@@ -136,16 +145,21 @@ function owed(totalAmountMinor: number, paidAmountMinor: number): Omit<OrderPaym
  * `disputed_minor`, computed from its payment rows and disputes: the one
  * computation every writer uses (a payment landing, cash collected, a
  * recorded payment, a refund settling, a gift-card hold given back, a
- * dispute's funds moving). Payment status is a projection of the ledger,
- * never a transition.
+ * dispute's funds moving, an edit's new total). Payment status is a
+ * projection of the ledger, never a transition.
  *
- * - Nothing given back: unpaid, partial or paid by what was received.
- * - Everything received given back: refunded, nothing paid, nothing owed.
- * - Money given back from an order that received its total: what it keeps
- *   still covers the total (an over-payment returned) reads paid; otherwise
- *   partially refunded, and the buyer owes nothing more.
- * - Money given back from an order that never received its total (a deposit,
- *   a part-paid invoice): what it keeps is paid and the rest is still owed.
+ * What the buyer still owes is the total less what came in and was not taken
+ * back (`receivedMinor - notForgivenMinor`). Any other refund lets the buyer
+ * off as much as it gives back, so it never makes a balance: not when it is
+ * made, and not when an edit raises the total afterwards.
+ *
+ * - All the money went back: the order is over, refunded, nothing owed. Only
+ *   what really went back counts, so a refund of which one part failed ends
+ *   nothing. A part-paid invoice is never over this way: what was not paid
+ *   yet stays owed.
+ * - Something is owed: unpaid, or partial once anything is kept.
+ * - Nothing is owed: paid, or partially refunded when what is kept no longer
+ *   covers the total.
  * - Money a bank withdrew in a dispute is the store's loss, not a balance the
  *   buyer owes: it changes neither paid, due nor status, and is
  *   `disputedMinor` (never more than paid: each dispute counts at most what
@@ -153,15 +167,24 @@ function owed(totalAmountMinor: number, paidAmountMinor: number): Omit<OrderPaym
  */
 export function deriveOrderPaymentState(input: {
   totalAmountMinor: number;
-  /** An invoice (net terms) order: money it was never paid stays owed after a refund. */
-  deferred?: boolean;
+  /** An invoice (net terms) order: what it was never paid stays owed, whatever goes back. */
+  deferred: boolean;
   /** The order's totals (`paymentLedgerTotals` of its rows and disputes, or `paymentLedgerTotalsSql`). */
   ledger: PaymentLedgerTotals;
 }): OrderPaymentState {
   const totalAmountMinor = Math.max(0, input.totalAmountMinor);
-  const { receivedMinor, returnedMinor } = input.ledger;
-  const settled = settledState(totalAmountMinor, input.deferred === true, receivedMinor, returnedMinor);
-  return { ...settled, disputedMinor: Math.min(settled.paidAmountMinor, Math.max(0, input.ledger.withdrawnMinor)) };
+  const { receivedMinor, returnedMinor, notForgivenMinor, withdrawnMinor } = input.ledger;
+  const countedMinor = receivedMinor - notForgivenMinor;
+  const paidAmountMinor = Math.max(0, receivedMinor - returnedMinor);
+  if (returnedMinor > 0 && paidAmountMinor === 0 && !(input.deferred && countedMinor < totalAmountMinor)) {
+    return { isFullRefund: true, paidAmountMinor: 0, balanceDueMinor: 0, paymentStatus: PaymentStatus.REFUNDED, disputedMinor: 0 };
+  }
+  const balanceDueMinor = Math.max(0, totalAmountMinor - countedMinor);
+  const paymentStatus = paidAmountMinor === 0 ? PaymentStatus.UNPAID
+    : balanceDueMinor > 0 ? PaymentStatus.PARTIAL
+      : paidAmountMinor < totalAmountMinor ? PaymentStatus.PARTIALLY_REFUNDED
+        : PaymentStatus.PAID;
+  return { isFullRefund: false, paidAmountMinor, balanceDueMinor, paymentStatus, disputedMinor: Math.min(paidAmountMinor, Math.max(0, withdrawnMinor)) };
 }
 
 /**
@@ -173,19 +196,43 @@ export function heldMinor(state: { paidAmountMinor: number; disputedMinor: numbe
   return Math.max(0, state.paidAmountMinor - state.disputedMinor);
 }
 
-function settledState(totalAmountMinor: number, deferred: boolean, receivedMinor: number, returnedMinor: number): Omit<OrderPaymentState, "disputedMinor"> {
-  const keptMinor = Math.max(0, receivedMinor - returnedMinor);
-  if (returnedMinor <= 0) return owed(totalAmountMinor, keptMinor);
-  // A part-paid invoice keeps owing the rest, even when all it received went back.
-  if (deferred && receivedMinor < totalAmountMinor) return owed(totalAmountMinor, keptMinor);
-  if (receivedMinor > 0 && returnedMinor >= receivedMinor) {
-    return { isFullRefund: true, paidAmountMinor: 0, balanceDueMinor: 0, paymentStatus: PaymentStatus.REFUNDED };
-  }
-  if (keptMinor >= totalAmountMinor) {
-    return { isFullRefund: false, paidAmountMinor: keptMinor, balanceDueMinor: 0, paymentStatus: PaymentStatus.PAID };
-  }
-  if (receivedMinor >= totalAmountMinor) {
-    return { isFullRefund: false, paidAmountMinor: keptMinor, balanceDueMinor: 0, paymentStatus: PaymentStatus.PARTIALLY_REFUNDED };
-  }
-  return owed(totalAmountMinor, keptMinor);
+/**
+ * Whether giving back `amountMinor` closes the order: all the store still
+ * holds of its money goes back. A part-paid invoice stays open and keeps
+ * owing.
+ */
+export function refundClosesOrder(
+  order: { paidAmountMinor: number; disputedMinor: number; paymentStatus: string; paymentTermsDays: number | null },
+  amountMinor: number,
+): boolean {
+  return amountMinor > 0 && amountMinor >= heldMinor(order)
+    && !(order.paymentTermsDays !== null && order.paymentStatus === PaymentStatus.PARTIAL);
+}
+
+/**
+ * How much of a refund being claimed forgives nothing, decided once and kept
+ * with it, as if the order goes on (one that gives everything back ends it by
+ * itself, `deriveOrderPaymentState`).
+ *
+ * A refund is for the goods it names; one that names none is for the goods
+ * that came back and are not paid for yet (`owedForGoodsMinor`). What it gives
+ * beyond them first returns what the order does not cost (`beyondMinor`). While
+ * the buyer still owes, one that names nothing gives back part of a deposit or
+ * of a part-paid invoice, which is owed again. Neither lets the buyer off, the
+ * rest does. Goodwill is for no goods, and is never asked back.
+ */
+export function notForgivenOf(input: {
+  amountMinor: number;
+  balanceDueMinor: number;
+  /** What the store owes for returned goods, and was paid beyond the total, before this refund (order-kernel/return-owed.ts). */
+  owedForGoodsMinor: number;
+  beyondMinor: number;
+  /** What the units it names are worth; null when it names none. */
+  namedValueMinor: number | null;
+  goodwill: boolean;
+}): number {
+  const { amountMinor, namedValueMinor, goodwill } = input;
+  const restMinor = Math.max(0, amountMinor - (goodwill ? 0 : namedValueMinor ?? input.owedForGoodsMinor));
+  if (input.balanceDueMinor > 0) return goodwill || namedValueMinor !== null ? 0 : restMinor;
+  return Math.min(restMinor, input.beyondMinor);
 }

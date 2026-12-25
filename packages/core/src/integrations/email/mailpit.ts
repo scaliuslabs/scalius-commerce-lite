@@ -2,7 +2,7 @@
 // Local development only: every message is captured by a loopback Mailpit
 // (LOCAL_MAILPIT_URL) instead of reaching a real sender.
 
-import { ServiceUnavailableError } from "@scalius/core/errors";
+import { ProviderError } from "@scalius/shared/plugins/providers";
 import { resolveSender, safeEmailHeaders, type EmailAdapter } from "./provider";
 import { providerFetch } from "../provider-fetch";
 
@@ -17,9 +17,7 @@ export const mailpitEmail: EmailAdapter = {
 
   async send({ to, subject, html, from, fromName, text, headers }, { settings: { runtime } }) {
     const baseUrl = runtime.localMailpitUrl;
-    if (!baseUrl) {
-      throw new ServiceUnavailableError("Local Mailpit URL is not configured");
-    }
+    if (!baseUrl) throw new ProviderError("misconfigured", "Local Mailpit has no URL.");
 
     const sender = resolveSender({ from, fromName }, runtime);
     const extraHeaders = safeEmailHeaders(headers);
@@ -35,9 +33,7 @@ export const mailpitEmail: EmailAdapter = {
         ...(extraHeaders ? { Headers: extraHeaders } : {}),
       }),
     }, { timeoutMs: MAILPIT_TIMEOUT_MS });
-    if (!response.ok) {
-      throw new ServiceUnavailableError(`Mailpit API error: ${response.status}`);
-    }
+    if (!response.ok) throw new ProviderError("retryable", `Mailpit answered HTTP ${response.status}`);
 
     const data: unknown = await response.json();
     const providerRef = typeof data === "object" && data !== null
@@ -45,10 +41,6 @@ export const mailpitEmail: EmailAdapter = {
       ? data.ID
       : undefined;
     console.log("[Email] Captured locally in Mailpit");
-    return {
-      success: true,
-      providerRef,
-      rawStatus: "captured",
-    };
+    return { ...(providerRef ? { providerRef } : {}), rawStatus: "captured" };
   },
 };

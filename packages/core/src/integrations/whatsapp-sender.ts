@@ -3,29 +3,16 @@
 // channel, as the merchant saved it (`whatsappDocument.provider`, "" = built in).
 //
 // Order notifications, customer-login codes and every readiness check go
-// through `resolveWhatsAppSender`, so they never ask which kind they got. A
-// send always answers (never throws for a provider failure), so the
-// notification and OTP queues keep their own retry rules for both kinds:
-// - `retryable`: retried, unless the provider may already have sent it
-//   (`uncertain`) and it does not declare `dedupesOnIdempotencyKey` (a send
-//   repeated under the message's key is applied once) with a key on the
-//   message; then it is never sent twice. A key alone proves nothing. The
-//   built-in Meta sender has no key to dedupe on, so a timeout, a lost answer
-//   or a server error of Meta's is final for that message (whatsapp.ts).
-// - `misconfigured`: final, worded "not configured" so the provider is paused
-//   until its settings are saved, like the built-in one.
-// Statuses are sanitized (no phone numbers, addresses or tokens) before they
-// reach a receipt or a log; an app's raw payloads never do.
+// through `resolveWhatsAppSender`, so they never ask which kind they got. Both
+// answer once the message was taken and throw a `ProviderError` otherwise.
 
 import { validateAndFormatPhone } from "@scalius/shared/customer-utils";
-import { providerErrorOf } from "@scalius/shared/plugins/providers";
+import { ProviderError, type MessageSent } from "@scalius/shared/plugins/providers";
 import type { Database } from "@scalius/database/client";
 import { isAppProviderId, resolveAppProvider, type AppProviders } from "./provider-port";
-import { sanitizeSmsProviderDiagnostic } from "./sms/retryability";
 import {
   getWhatsAppCloudApiSettings,
   sendWhatsAppTemplateMessage,
-  type SendWhatsAppTemplateMessageResult,
 } from "./whatsapp";
 
 /** The provider name of the built-in sender in receipts and provider blocks. */
@@ -52,7 +39,7 @@ export type WhatsAppSender =
     provider: string;
     /** The store's template for customer-login codes ("" when its name looks like a placeholder). */
     authTemplateName: string;
-    sendTemplate(input: WhatsAppTemplateSend): Promise<SendWhatsAppTemplateMessageResult>;
+    sendTemplate(input: WhatsAppTemplateSend): Promise<MessageSent>;
   }
   | {
     ready: false;
@@ -67,10 +54,6 @@ const TEMPLATE_NAME = /^[a-z0-9_]{1,512}$/;
 const TEMPLATE_LANGUAGE = /^[a-z]{2,3}(?:_[A-Z]{2})?$/;
 const MAX_TEMPLATE_PARAMETERS = 10;
 const MAX_TEMPLATE_PARAMETER_LENGTH = 1024;
-
-function sanitized(status: string): string {
-  return sanitizeSmsProviderDiagnostic(status) ?? "provider_failure";
-}
 
 function appTemplateParameters(values: readonly string[] | undefined): string[] {
   return (values ?? [])
@@ -126,41 +109,18 @@ export async function resolveWhatsAppSender(
     ready: true,
     provider: chosen,
     authTemplateName: config.authTemplateName,
-    async sendTemplate(input): Promise<SendWhatsAppTemplateMessageResult> {
+    async sendTemplate(input): Promise<MessageSent> {
       const templateName = input.templateName.trim();
       const language = input.languageCode?.trim() || "en_US";
       if (!TEMPLATE_NAME.test(templateName) || !TEMPLATE_LANGUAGE.test(language)) {
-        return { success: false, rawStatus: "invalid_whatsapp_template", retryable: false };
+        throw new ProviderError("declined", "The WhatsApp template's name or language is not valid.", { code: "invalid_whatsapp_template" });
       }
-      // An uncertain failure is repeated only under a key the app says it dedupes on.
-      const dedupable = provider.dedupesOnIdempotencyKey === true && input.idempotencyKey !== undefined;
-      try {
-        const answer = await provider.send({
-          channel: "whatsapp",
-          to: validateAndFormatPhone(input.to),
-          template: { name: templateName, language, parameters: appTemplateParameters(input.bodyParameters) },
-          ...(input.idempotencyKey !== undefined ? { idempotencyKey: input.idempotencyKey } : {}),
-        }, {});
-        return {
-          success: answer.success,
-          ...(answer.providerRef ? { providerRef: answer.providerRef } : {}),
-          rawStatus: answer.rawStatus === undefined
-            ? (answer.success ? "accepted" : "failed")
-            : sanitized(answer.rawStatus),
-          ...(answer.retryable === undefined ? {} : { retryable: answer.retryable }),
-        };
-      } catch (error) {
-        const failure = providerErrorOf(error);
-        if (!failure) throw error;
-        if (failure.category === "misconfigured") {
-          return { success: false, rawStatus: sanitized(`${provider.label} is not configured: ${failure.message}`), retryable: false };
-        }
-        return {
-          success: false,
-          rawStatus: sanitized(failure.message),
-          retryable: failure.category === "retryable" && (!failure.uncertain || dedupable),
-        };
-      }
+      return provider.send({
+        channel: "whatsapp",
+        to: validateAndFormatPhone(input.to),
+        template: { name: templateName, language, parameters: appTemplateParameters(input.bodyParameters) },
+        ...(input.idempotencyKey !== undefined ? { idempotencyKey: input.idempotencyKey } : {}),
+      }, {});
     },
   };
 }

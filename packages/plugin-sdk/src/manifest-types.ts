@@ -6,11 +6,22 @@
 // a manifest written inline or with `satisfies PluginManifestInput` keeps the
 // loose types, so every existing app compiles unchanged.
 
+import type { GONE_EVENTS, GoneEvent } from "@scalius/shared/gone";
 import type { PluginManifestInput, PluginSettingValue } from "@scalius/shared/plugins";
+import type { StorefrontAppSectionsDeclaration, StorefrontAppTemplateDeclaration } from "@scalius/shared/storefront-theme/app-templates";
 import type { StorefrontImage, StorefrontProductCard, StorefrontResolvedSettings } from "@scalius/shared/plugins/storefront-protocol";
 import type { PluginContext, PluginMoney, PluginObjectCollection, PluginObjects } from "./context";
 
-type Manifest = PluginManifestInput;
+type LooseStorefront = NonNullable<PluginManifestInput["storefront"]>;
+type LooseTemplate = NonNullable<LooseStorefront["templates"]>[number];
+type LoosePreset = NonNullable<LooseStorefront["pagePresets"]>[number];
+/** The manifest `defineManifest` takes: a template's theme and a preset's sections by their own keys, which the manifest schema leaves open. */
+type Manifest = Omit<PluginManifestInput, "storefront"> & {
+  storefront?: Omit<LooseStorefront, "templates" | "pagePresets"> & {
+    templates?: Array<Omit<LooseTemplate, "theme"> & { theme: StorefrontAppTemplateDeclaration }>;
+    pagePresets?: Array<Omit<LoosePreset, "sections"> & { sections: StorefrontAppSectionsDeclaration }>;
+  };
+};
 
 /** Marks a manifest from `defineManifest` (type only: no such property exists at runtime). */
 declare const DEFINED_MANIFEST: unique symbol;
@@ -119,12 +130,28 @@ export type StorefrontSettingsOf<M, Kind extends "section" | "component" | "skin
     : Kind extends "component" ? SettingsOfEntry<Declared<StorefrontOf<M> extends { components?: infer L } ? NonNullable<L> : never, "type", Key>>
       : SettingsOfEntry<Declared<StorefrontOf<M> extends { skins?: infer L } ? NonNullable<L> : never, "id", Key>>;
 
+/** Not a key of the manifest here: `Allowed` lists the ones there are. */
+export interface UnknownManifestKey<Allowed> { readonly theKeysHere: Allowed }
+type KeysOf<Shape> = Shape extends unknown ? keyof Shape & string : never;
+type ValueAt<Shape, Key> = Shape extends unknown ? (Key extends keyof Shape ? NonNullable<Shape[Key]> : never) : never;
+/** An event that left the platform: `ListenTo` names the one that took its place. */
+export interface EventIsGone<ListenTo> { readonly listenTo: ListenTo }
+type LiveEvents<T> = T extends readonly unknown[] ? { [Index in keyof T]: T[Index] extends GoneEvent ? EventIsGone<(typeof GONE_EVENTS)[T[Index]]> : T[Index] } : T;
+/** `T`, with every key its shape does not have marked as unknown (a generic parameter takes extra keys silently). */
+type OnlyKnownKeys<T, Shape> =
+  unknown extends Shape ? T
+    : T extends readonly unknown[] ? { [Index in keyof T]: OnlyKnownKeys<T[Index], Values<Shape>> }
+      : T extends object ? { [Key in keyof T]: Key extends "events" ? LiveEvents<T[Key]> : Key extends KeysOf<Shape> ? OnlyKnownKeys<T[Key], ValueAt<Shape, Key>> : UnknownManifestKey<KeysOf<Shape>> }
+        : T;
+
 /**
  * Declares a manifest with its literal types kept, so `definePlugin` can type
  * `ctx.objects` records and `ctx.settings` by key. A mistake is reported at
- * the key that is wrong (`placement: "oders"` → Did you mean "orders"?), not
- * as a wall of structural types. Identity at runtime.
+ * the key that is wrong (`placement: "oders"` → Did you mean "orders"?; an
+ * unknown key names the ones there are; an event that is gone names the one
+ * to listen to), not as a wall of structural types.
+ * Identity at runtime.
  */
-export function defineManifest<const M extends Manifest>(manifest: M): DefinedManifest<M> {
+export function defineManifest<const M extends Manifest>(manifest: M & OnlyKnownKeys<M, Manifest>): DefinedManifest<M> {
   return manifest;
 }

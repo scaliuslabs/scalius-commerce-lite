@@ -22,7 +22,8 @@ import { Badge } from "~/components/ui/badge";
 import { Button } from "~/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "~/components/ui/card";
 import { usePermissions } from "~/contexts/PermissionContext";
-import { useLocale, useMessages } from "~/i18n";
+import { formatList } from "@scalius/shared/locale-words";
+import { getLocale, useLocale, useMessages } from "~/i18n";
 import { providerLabel } from "~/i18n/provider-copy";
 import { installedAppsMessages } from "~/i18n/apps";
 import { appsLifecycleMessages } from "~/i18n/apps-lifecycle";
@@ -454,6 +455,11 @@ function AppPage({ app, section }: { app: AppDetail; section: AppSection }) {
             <TriangleAlert aria-hidden="true" />
             <AlertTitle>{t("needsApprovalTitle", { count: pending })}</AlertTitle>
             <AlertDescription>{t("needsApprovalBody")}</AlertDescription>
+          </Alert>
+        ) : null}
+        {app.goneEvents.length > 0 ? (
+          <Alert variant="info">
+            <AlertDescription>{t("goneEvents", { events: formatList(app.goneEvents, getLocale()) })}</AlertDescription>
           </Alert>
         ) : null}
         {/* A storefront part the store drew without lately: what, why and what shoppers saw. */}

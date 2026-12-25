@@ -65,6 +65,8 @@ import { describeForAgent, describeOperationBrief, dryRunSupportOf, filledRepeat
 import {
   agentErrorResult,
   buildAgentToolError,
+  errorAfterApproval,
+  errorFromDispatch,
   errorFromOperationResult,
   refusalOperationCandidates,
   errorFromUnknown,
@@ -918,6 +920,8 @@ async function resolveConfirmation(
   steps: readonly ConfirmStep[],
   approvalId: string | undefined,
   ctx: ToolContextLike | undefined,
+  /** The only step is a checkout whose quote is refused now: its approval lets the order itself answer. */
+  quoteRefused: boolean,
 ): Promise<ConfirmOutcome> {
   const binding = await tracePhase("approval.binding", () => confirmBinding(steps));
   const rows = confirmSummaryRows(steps, await tracePhase("approval.summary_currencies", () => summaryCurrencies(deps.env, steps)));
@@ -948,7 +952,7 @@ async function resolveConfirmation(
   if (approvalId) {
     await chargeBeforeConfirming(deps, principal, steps);
     try {
-      await tracePhase("approval.redeem", () => redeemAgentApproval(getDb(deps.env), deps.env, principal, approvalId, binding, rows));
+      await tracePhase("approval.redeem", () => redeemAgentApproval(getDb(deps.env), deps.env, principal, approvalId, binding, quoteRefused ? null : rows));
       return { kind: "confirmed", by: "approval", token: approvalId };
     } catch (error) {
       if (error instanceof AgentApprovalOutdatedError) return askOwner(error.message);
@@ -1096,7 +1100,8 @@ async function dryRunStep(
  * A read this connection can run to check a change that has no preview: the
  * operation's own `get`, the resources API's `get` (`dashboard.products.create`
  * -> `dashboard.resources.products.get` when the dashboard read is not offered
- * to agents), then `get_section` and the lists. Each candidate passes the same
+ * to agents), then `get_section` and the lists; else the read named beside it
+ * (`dashboard.settings.currency_update` -> `currency_get`). Each candidate passes the same
  * exposure and authorization check as scalius_describe, so the hint never
  * names an operation the agent would be refused.
  */
@@ -1108,12 +1113,14 @@ async function siblingRead(
   const prefix = operation.operationId.slice(0, operation.operationId.lastIndexOf("."));
   const [surface, ...rest] = prefix.split(".");
   const resources = rest[0] === "resources" ? null : [surface, "resources", ...rest].join(".");
+  const beside = /^.+_(?=[^_.]+$)/.exec(operation.operationId.slice(prefix.length + 1))?.[0];
   const candidates = [
     `${prefix}.get`,
     ...(resources ? [`${resources}.get`] : []),
     `${prefix}.get_section`,
     `${prefix}.list`,
     ...(resources ? [`${resources}.list`] : []),
+    ...(beside ? [`${prefix}.${beside}get`, `${prefix}.${beside}list`] : []),
   ];
   for (const id of candidates) {
     if (AGENT_OPERATIONS_BY_ID[id]?.risk !== "read") continue;
@@ -1274,8 +1281,12 @@ async function runWrite(deps: McpServerDependencies, args: WriteArgs, ctx: ToolC
   // or validation runs: while the owner has not answered, it waits for them,
   // and answers pending without touching the store.
   if (args.approvalId && !args.dryRun) {
-    const pending = await tracePhase("approval.wait", () => waitForApproval(deps, principal, prepared, args.approvalId!));
-    if (pending) return pending;
+    try {
+      const pending = await tracePhase("approval.wait", () => waitForApproval(deps, principal, prepared, args.approvalId!));
+      if (pending) return pending;
+    } catch (error) {
+      return approvalGone(deps, principal, prepared, error);
+    }
   }
   // A write that sets money in only some fields is gated when this request changes one.
   for (const step of prepared) {
@@ -1320,9 +1331,15 @@ async function runWrite(deps: McpServerDependencies, args: WriteArgs, ctx: ToolC
     }
   }
   // With an approval too: its total is part of what the owner approved, and is compared as it reads now.
+  let quoteRefused = false;
   if (!waived) {
     const unpriced = await tracePhase("write.price_checkout", () => priceCheckouts(deps, principal, prepared, options));
-    if (unpriced) return unpriced;
+    if (unpriced) {
+      // An approved order answers for itself (placed already, or refused): the quote speaks only while nobody approved, or when it is only busy.
+      const status = unpriced.structuredContent.error.status;
+      quoteRefused = args.approvalId !== undefined && !args.dryRun && prepared.length === 1 && status < 500 && status !== 429;
+      if (!quoteRefused) return unpriced;
+    }
   }
   const confirmSteps: ConfirmStep[] = prepared.map(({ operation, input, changedMoneyFields: changed, storedMoney, asked, lateRows, lateCovers, outside, orderTotal }) => ({
     operation,
@@ -1387,19 +1404,67 @@ async function runWrite(deps: McpServerDependencies, args: WriteArgs, ctx: ToolC
   if (!waived) {
     const invalid = await tracePhase("write.validate_before_approval", () => validateBeforeApproval(deps, principal, prepared, options));
     if (invalid) return invalid;
-    const outcome = await tracePhase("write.confirmation", () => resolveConfirmation(deps, principal, confirmSteps, args.approvalId, ctx));
+    let outcome: ConfirmOutcome;
+    try {
+      outcome = await tracePhase("write.confirmation", () => resolveConfirmation(deps, principal, confirmSteps, args.approvalId, ctx, quoteRefused));
+    } catch (error) {
+      return approvalGone(deps, principal, prepared, error);
+    }
     if (outcome.kind === "respond") return outcome.result;
     confirmation = { by: outcome.by, token: outcome.token };
   }
 
   if (args.steps) {
     const results = await runWriteSteps(deps, principal, prepared, options, confirmation);
+    const failed = results.at(-1)![1];
+    if (confirmation && !failed.ok) {
+      failed.error = await failedAfterApproval(deps, principal, prepared[results.length - 1]!, failed.error!, results.length > 1);
+    }
     return stepsResult(results, options.budget);
   }
   const step = prepared[0]!;
   const input = await withIdempotencyKey(step.operation, step.input, confirmation ? `${confirmation.token}:main` : undefined);
-  const written = await singleResult(deps, principal, step.operation, input, options, stepGated(step) ? confirmation ?? undefined : undefined, step.changedMoneyFields);
+  let written: Awaited<ReturnType<typeof singleResult>>;
+  try {
+    written = await singleResult(deps, principal, step.operation, input, options, stepGated(step) ? confirmation ?? undefined : undefined, step.changedMoneyFields);
+  } catch (error) {
+    if (!confirmation) throw error;
+    written = errorResult(error, step.operation.operationId);
+  }
+  const failed = (written.structuredContent as { error?: AgentToolError }).error;
+  if (confirmation && failed) return agentErrorResult(await failedAfterApproval(deps, principal, step, failed, false));
   return args.verify ? withVerification(deps, principal, step.operation, step.input, written) : written;
+}
+
+/** The read this grant can run that shows whether a change was saved: an order's payments for its money, else the record's own. */
+async function readThatTells(deps: McpServerDependencies, principal: AgentPrincipal, operation: AgentOperationManifestEntry): Promise<string | null> {
+  const money = operation.impact === "money" || operation.risk === "financial";
+  const payments = money && operation.operationId.startsWith("dashboard.orders.")
+    ? await getAuthorizedOperation("dashboard.orders.payments", deps.surface, principal) : null;
+  return payments?.operationId ?? siblingRead(deps, principal, operation);
+}
+
+/** A failed change whose approval is used up: what may have been saved, the read that tells, and how to ask again. */
+async function failedAfterApproval(
+  deps: McpServerDependencies,
+  principal: AgentPrincipal,
+  step: PreparedStep,
+  error: AgentToolError,
+  later: boolean,
+): Promise<AgentToolError> {
+  return errorAfterApproval({ ...error, operationId: step.operation.operationId }, await readThatTells(deps, principal, step.operation), later);
+}
+
+/** An approval that is not live any more (used, expired, another change's): the same way out, with the read this grant can run. */
+async function approvalGone(
+  deps: McpServerDependencies,
+  principal: AgentPrincipal,
+  prepared: readonly PreparedStep[],
+  error: unknown,
+): Promise<ReturnType<typeof agentErrorResult>> {
+  if (!(error instanceof AgentDispatchError) || (error.code !== "approval_used" && error.code !== "approval_invalid")) throw error;
+  const { operation } = prepared.find(stepGated) ?? prepared[0]!;
+  return agentErrorResult(errorFromDispatch(error, operation.operationId, await readThatTells(deps, principal, operation)));
 }
 
 // ─── Approval wait and read-back ─────────────────────────────────────────────

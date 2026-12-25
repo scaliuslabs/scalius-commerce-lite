@@ -23,7 +23,7 @@
 import { Hono, type Context } from "hono";
 import type { Database } from "@scalius/database/client";
 import { getActivePluginInstallation, maskPluginLogText, type PluginInstallation } from "@scalius/core/modules/plugins";
-import { PLUGIN_ID_PATTERN, PLUGIN_URL_NAME_PATTERN } from "@scalius/shared/plugins";
+import { PLUGIN_ID_PATTERN, PLUGIN_URL_NAME_PATTERN, pluginPageOutputProblem } from "@scalius/shared/plugins";
 import {
   APP_FORM_TOKEN_FIELD,
   APP_FORM_TOKEN_PURPOSE,
@@ -250,8 +250,6 @@ function withoutFormToken(body: unknown): unknown {
   return rest;
 }
 
-const FORM_EXPIRED_MESSAGE = "This form has expired. Reload the page and try again.";
-
 export interface PluginRouteDependencies {
   /** Test seam (the host's loader choice). */
   loaderFor?: PluginHostOptions["loaderFor"];
@@ -311,14 +309,7 @@ export async function handlePluginRoute(c: Context<{ Bindings: Env }>, deps: Plu
   const user = target.surface === "admin" ? (c.get("user") as { id?: string } | undefined) : undefined;
   const proxied = target.surface === "public" && Boolean(c.req.header(PLUGIN_APP_PROXY_HEADER)) && installation.manifest.storefront.proxy;
   if (proxied && !(await appFormVerified(c.env as unknown as Record<string, unknown>, target.pluginId, method, c.req.header("cookie"), c.req.header("content-type"), parsed.body))) {
-    // A plain form post (a navigation) reads a page in the store layout; the forms enhancer reads the message.
-    if (!(c.req.header("accept") ?? "").toLowerCase().includes("application/json")) {
-      return new Response(JSON.stringify({ page: { title: "Reload the page", html: `<p>${FORM_EXPIRED_MESSAGE}</p>` } }), {
-        status: 403,
-        headers: { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store", "Content-Security-Policy": ANSWER_CSP },
-      });
-    }
-    return jsonError(403, "form_expired", FORM_EXPIRED_MESSAGE);
+    return jsonError(403, "form_expired", "This form has expired. Reload the page and try again.");
   }
   const request: PluginRouteRequest = {
     method,
@@ -344,6 +335,12 @@ export async function handlePluginRoute(c: Context<{ Bindings: Env }>, deps: Plu
   }
 
   const { status, headers: pluginHeaders, body } = outcome.value;
+  if (status < 300) {
+    // A full screen and a signed-in device read any JSON; the dashboard itself reads UI only.
+    const drawn = target.surface === "admin" ? !c.get("appSignIn") && !c.req.header(APP_SCREEN_HEADER) : proxied && request.headers.accept?.includes("text/html");
+    const problem = drawn ? await undrawableAnswer(target.surface, method, body) : null;
+    if (problem) host.notice(installation, `route:${target.surface}/${target.name}`, [problem]);
+  }
   const headers = new Headers();
   let requestedCache: string | undefined;
   for (const [name, value] of Object.entries(pluginHeaders)) {
@@ -361,6 +358,14 @@ export async function handlePluginRoute(c: Context<{ Bindings: Env }>, deps: Plu
   headers.set("Content-Security-Policy", ANSWER_CSP);
   const empty = status === 204 || status === 205 || status === 304 || method === "HEAD";
   return new Response(empty ? null : JSON.stringify(body ?? null), { status, headers });
+}
+
+/** What the dashboard (a page, a card, an action's answer) or the store's layout (a proxy page) could not read of an answer, for the app's log. */
+async function undrawableAnswer(surface: PluginRouteSurface, method: string, body: unknown): Promise<string | null> {
+  if (surface !== "admin") return pluginPageOutputProblem(body);
+  const { parsePluginUiActionResult, parsePluginUiDocument } = await import("@scalius/shared/plugins/ui");
+  const read = method === "GET" ? parsePluginUiDocument(body) : parsePluginUiActionResult(body);
+  return read.ok ? null : `The dashboard could not read this answer: ${read.issues.map((issue) => `${issue.path}: ${issue.message}`).join("; ")}`;
 }
 
 /** The plugin route family: one catch-all per surface; the dashboard surface is behind the admin stack, or a device's sign-in to the app. */

@@ -8,7 +8,7 @@ import type { Database } from "@scalius/database/client";
 import { orders } from "@scalius/database/schema";
 import { returnOwedMinorSql } from "../../order-kernel";
 import { getDailyActivityData } from "../dashboard.service";
-import { deriveOrderPaymentState } from "../../payments";
+import { deriveOrderPaymentState, notForgivenOf } from "../../payments";
 import { createAnalyticsContext } from "./context";
 import { getAnalyticsOverview } from "./overview";
 import { getAnalyticsReportPage } from "./service";
@@ -125,9 +125,22 @@ function orderStatements(row: Pick<RefundCase, "id" | "status" | "archived" | "p
   const received = row.paid === false ? [] : row.received ?? [total];
   const sum = (amounts: readonly number[]) => amounts.reduce((all, amount) => all + amount, 0);
   // The money of its row, as every writer keeps it.
+  const receivedMinor = sum(received);
+  const returnedMinor = sum(refunds.map((refund) => refund.minor));
+  const partPaid = receivedMinor < total && (row.invoice || returnedMinor < receivedMinor);
+  let beyondMinor = Math.max(0, receivedMinor - (row.withdrawn ?? 0) - total);
+  // What each refund does not let the buyer off, as its claim decides.
+  const notForgiven = refunds.map((refund) => {
+    const minor = notForgivenOf({
+      amountMinor: refund.minor, balanceDueMinor: partPaid ? total - receivedMinor : 0, owedForGoodsMinor: 0, beyondMinor,
+      namedValueMinor: refund.card ? 50_000 : refund.units ? refund.units * (50_000 + tax / 2) : null, goodwill: refund.goodwill === true,
+    });
+    if (!partPaid) beyondMinor -= minor;
+    return minor;
+  });
   const money = deriveOrderPaymentState({
-    totalAmountMinor: total, deferred: row.invoice,
-    ledger: { receivedMinor: sum(received), returnedMinor: sum(refunds.map((refund) => refund.minor)), withdrawnMinor: row.withdrawn ?? 0 },
+    totalAmountMinor: total, deferred: row.invoice === true,
+    ledger: { receivedMinor, returnedMinor, notForgivenMinor: sum(notForgiven), withdrawnMinor: row.withdrawn ?? 0 },
   });
   const statements = [
     `INSERT INTO orders (id, customer_name, customer_phone, shipping_address, city, zone, city_name,
@@ -164,9 +177,11 @@ function orderStatements(row: Pick<RefundCase, "id" | "status" | "archived" | "p
       // Settled once its lines are written, as the app does.
       statements.push(`UPDATE order_refunds SET status = 'refunded' WHERE id = '${refundId}'`);
     }
-    statements.push(`INSERT INTO order_payments (id, order_id, amount_minor, currency, payment_method, payment_type, status, metadata, created_at, updated_at)
-      VALUES ('${refundId}_paid', '${id}', ${refund.minor}, 'BDT', 'cod', 'refund', 'refunded',
+    statements.push(`INSERT INTO order_payments (id, order_id, amount_minor, not_forgiven_minor, currency, payment_method, payment_type, status, metadata, created_at, updated_at)
+      VALUES ('${refundId}_paid', '${id}', ${refund.minor}, ${notForgiven[index]}, 'BDT', 'cod', 'refund', 'refunded',
         ${refund.external ? `'{"source":"external_refund_webhook"}'` : "'{}'"}, ${PLACED + 3600}, ${PLACED + 3600})`);
+    if (!refund.external) statements.push(`INSERT INTO refund_attempts (id, attempt_key, refund_group_id, order_id, source_payment_id, refund_payment_id, gateway, amount_minor, currency, reason, request_hash, provider_idempotency_key, refund_reference, status)
+      VALUES ('${refundId}_try', '${refundId}_try', '${refundId}', '${id}', '${id}_paid_0', '${refundId}_paid', 'cod', ${refund.minor}, 'BDT', 'x', 'h', '${refundId}_k', '${refundId}_r', 'refunded')`);
   }
   if (row.returned) {
     statements.push(

@@ -31543,7 +31543,6 @@
             "order.paid",
             "order.cancelled",
             "order.expired",
-            "order.fulfilled",
             "order.refunded",
             "return.updated",
             "product.created",
@@ -31895,7 +31894,6 @@
             "order.paid",
             "order.cancelled",
             "order.expired",
-            "order.fulfilled",
             "order.refunded",
             "return.updated",
             "product.created",
@@ -39104,6 +39102,12 @@
        },
        "fulfilledQuantity": {
         "type": "integer"
+       },
+       "addedAt": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 40,
+        "format": "date-time"
        },
        "unitPriceMinor": {
         "type": "integer"

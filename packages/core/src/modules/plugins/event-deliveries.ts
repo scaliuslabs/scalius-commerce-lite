@@ -16,7 +16,7 @@
 // app off (its attempt given back), and become due in the batch that makes
 // the app active again (`releaseHeldPluginDeliveriesStatement`). They are
 // bounded by the store's limits (`storeLimits().plugins.heldEventDays`, and
-// `heldEvents` per app, oldest dropped first: `dropExpiredHeldPluginDeliveries`),
+// `heldEvents` per app, oldest dropped first: `prunePluginEventDeliveries`),
 // and an event a delivery still waits for is never pruned. Only an uninstall
 // or a grant that no longer covers the topic cancels one.
 //
@@ -277,32 +277,29 @@ export async function listDuePluginEventDeliveryTargets(
 }
 
 /**
- * Bounds what apps that are not running keep (the store's
+ * One pass of retention, in one call, at most 500 rows of each.
+ *
+ * `dropped`: what apps that are not running keep is bounded (the store's
  * `plugins.heldEventDays`, and `plugins.heldEvents` per app): held
  * deliveries older than the window, or beyond an app's newest `heldEvents`,
- * are cancelled, at most 500 a run. The app reconciles what it missed by
- * reading with `updatedSince` (packages/plugin-sdk/README.md, "Events").
+ * are cancelled. The app reconciles what it missed by reading with
+ * `updatedSince` (packages/plugin-sdk/README.md, "Events").
+ *
+ * `deleted`: deliveries older than 30 days with nothing left to do. A
+ * `failed` delivery with a next attempt is still being retried (one held for
+ * a month and released is that old at its first try): it stays until it
+ * succeeds, runs out of attempts or is cancelled.
  */
-export async function dropExpiredHeldPluginDeliveries(db: Database, nowSeconds = Math.floor(Date.now() / 1000)): Promise<number> {
+export async function prunePluginEventDeliveries(db: Database, nowSeconds = Math.floor(Date.now() / 1000)): Promise<{ dropped: number; deleted: number }> {
   const { heldEventDays, heldEvents } = storeLimits().plugins;
   const cutoff = nowSeconds - heldEventDays * 24 * 60 * 60;
-  const rows = await PLUGIN_DELIVERY_QUEUE.cancel(db, inArray(pluginEventDeliveries.id, sql`(SELECT held.id FROM (
+  const drop = PLUGIN_DELIVERY_QUEUE.cancel(db, inArray(pluginEventDeliveries.id, sql`(SELECT held.id FROM (
       SELECT id, created_at, row_number() OVER (PARTITION BY plugin_id ORDER BY id DESC) AS newest
       FROM plugin_event_deliveries WHERE status = 'pending' AND next_attempt_at >= ${HELD_UNTIL}
     ) AS held WHERE held.newest > ${heldEvents} OR held.created_at < ${cutoff} LIMIT ${PRUNE_BATCH_SIZE})`),
   `The app was not running: it keeps at most ${heldEvents} events for ${heldEventDays} days.`)
     .returning({ id: pluginEventDeliveries.id });
-  return rows.length;
-}
-
-/**
- * Bounded delete (500 rows per run) of deliveries older than 30 days with
- * nothing left to do. A `failed` delivery with a next attempt is still being
- * retried (one held for a month and released is that old at its first try):
- * it stays until it succeeds, runs out of attempts or is cancelled.
- */
-export async function prunePluginEventDeliveries(db: Database, nowSeconds = Math.floor(Date.now() / 1000)): Promise<number> {
-  const rows = await db
+  const prune = db
     .delete(pluginEventDeliveries)
     .where(inArray(
       pluginEventDeliveries.id,
@@ -315,7 +312,8 @@ export async function prunePluginEventDeliveries(db: Database, nowSeconds = Math
         .limit(PRUNE_BATCH_SIZE),
     ))
     .returning({ id: pluginEventDeliveries.id });
-  return rows.length;
+  const [dropped = [], deleted = []] = await safeBatch(db, [drop, prune]);
+  return { dropped: dropped.length, deleted: deleted.length };
 }
 
 // ── Admin reads and actions ───────────────────────────────────────────────

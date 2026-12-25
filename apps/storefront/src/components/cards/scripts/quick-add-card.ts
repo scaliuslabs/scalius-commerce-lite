@@ -2,6 +2,7 @@ import type { ProductPageData } from "@/lib/api/product-payloads";
 import type { CartItem } from "@/store/cart";
 import { resolveVariantCartMedia } from "@/components/product/lib/cart-media";
 import { calculateVariantPrice } from "@/components/product/lib/pricing-engine";
+import { getCurrencyCode } from "@/lib/currency";
 import { isVariantAvailable, resolveBuyerVariants } from "@/lib/product-sellable-variants";
 
 /** Listing data has no SKU ID; the public detail read resolves the exact simple SKU on click. */
@@ -62,7 +63,7 @@ export function initQuickAddCards(): void {
       ]);
       const result = await fetchProductBySlugResult(decodeURIComponent(slug));
       const line = result.state === "found"
-        ? quickAddCartLine(result.data, window.__CURRENCY_CODE__ || "BDT")
+        ? quickAddCartLine(result.data, getCurrencyCode())
         : null;
       if (!line || !(await addToCart(line))) throw new Error("Product requires its detail page");
       const addedLineKey = await cartLineKeyFor({ id: line.id, variantId: line.variantId! }).catch(() => undefined);
