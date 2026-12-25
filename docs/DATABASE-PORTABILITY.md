@@ -1,8 +1,44 @@
-# Database portability and cutover
+# Databases, and moving a store to PostgreSQL
 
-This page covers the three database providers Scalius runs on (Cloudflare D1, TursoDB and PostgreSQL), how the API Worker selects one, and the runbook that moves a live store between them. It is for operators who run a cutover and contributors who touch provider code. [packages/database/README.md](../packages/database/README.md) owns the per-command reference, the migration files and the `migration-plan` contract.
+A store starts on Cloudflare D1, which costs almost nothing. When it outgrows D1 (10 GB, or more than about 2,000 orders a day), one command moves it to PostgreSQL. After that this page says how the API Worker selects its database, and what contributors keep in mind. [packages/database/README.md](../packages/database/README.md) owns the migration files and the `migration-plan` contract.
 
-The Workers never provision a database or move data. The operator runs the scripts in `packages/database/scripts` and owns provider accounts, secrets, deploys, health checks and rollback retention.
+## Move a store from D1 to PostgreSQL
+
+1. Create an empty PostgreSQL database, version 15 or newer, near your buyers. Any provider will do (Neon, for example).
+2. Deploy this release, so that the store and this checkout are at the same schema.
+3. Put the database's address into your shell. Take the direct address, not a pooler's, and the user that owns the database. Then ask what a move would do. This changes nothing:
+   ```bash
+   read -rs POSTGRES_DATABASE_URL && export POSTGRES_DATABASE_URL
+   pnpm store:move --api-url https://api.example.com
+   ```
+   It says what will happen, how long the shop will be closed, what it costs, what it needs, and whether anything stands in the way.
+4. At your quietest hour, run the same command with `--yes`. Leave the computer on until it ends.
+5. Run the deploy it prints. It puts the API beside its new database.
+
+`--account <id>` names the Cloudflare account when your login reaches several, `--wrangler-config <file>` a config of your own. `--json` writes every step as one line of JSON.
+
+**What it does.** It looks at both sides while the shop sells. It closes the shop, and D1 itself then refuses every write. It copies everything, builds the indexes and the planner's statistics, reads every row back and compares all tables. It compares the orders, payments, items in stock and customers with D1's. It points the API at PostgreSQL while the shop is still closed, sees it ready, and opens the shop.
+
+**Nothing can be lost.** Until the shop opens on PostgreSQL, every failure opens it on D1 as before. After that there is no way back, because D1 lacks the new orders. D1 stays closed and complete: keep it as long as you may want to look something up.
+
+### When it stops
+
+| What you see | What to do |
+|---|---|
+| "The store cannot move yet" | The shop is open. Repair what the lines name and run it again. |
+| "The move stopped and the shop is open on D1" | The shop is open. The last line says why. Run it again; it starts anew. |
+| The computer went off, the connection broke, or "the shop is still closed" | Run the same command with `--yes`. It finds out where it was and goes on. |
+| You want the shop open now | The same command with `--cancel` opens it on D1. |
+| "It did not open" or "it only opens the store now" | PostgreSQL holds the store, whole. Run the same command again until it says "Moved". |
+| You are not sure | `--status` says where the move stands. |
+
+It exits with 0 when all is well, 1 when the shop is open but has not moved, and 2 when the shop is closed or a person must look. The folder `~/.scalius/store-moves/<API host>` holds the copy of the store while it moves, and the receipt afterwards: every table's rows and SHA-256, both sets of numbers, the time of each step. The address and its password are in none of it.
+
+### How long
+
+@@TIMES@@
+
+After a move, an ordinary deploy needs `--database-provider postgres --database-target-host <host>`, and a release with migrations needs `upgrade:schema` first ("Release ledger and schema upgrades").
 
 ## Provider tiers
 
@@ -108,95 +144,26 @@ Legacy operator-owned configs with `vars.DATABASE_PROVIDER` remain readable for 
 - A request gets 503 `database_migration_in_progress` with `Retry-After: 60`. Only `GET` and `HEAD` of `/api/v1/health`, `/api/v1/readyz` and `/api/v1/meta` pass.
 - The cron run does nothing. Background rows that are due wait in the database and run after the freeze ends.
 
-## Cutover: D1 to TursoDB
+## TursoDB, by hand
 
-Persist a record of each step. Do not skip a gate.
+`store:move` does not reach TursoDB. An operator moves D1 to TursoDB with these steps, one after the other:
 
-1. Pin the source: set `DATABASE_PROVIDER=d1` on the API Worker before you install any Turso credential. Without the pin, Turso credentials switch the provider at once.
-   Gate: the operator's readiness read (`curl -H "X-API-Token: $(pnpm -s secret:derive --purpose ops-readiness)" …/api/v1/readyz`) shows `checks.d1.status` as `ok`.
-2. Set `DATABASE_MIGRATION_FREEZE=1` on the API Worker. Wait for in-flight requests to finish.
-   Gate: an API write answers 503 `database_migration_in_progress`, and `/api/v1/readyz` still answers.
-3. Read the D1 Time Travel bookmark and persist it.
+1. Pin the source: `DATABASE_PROVIDER=d1` on the API Worker, before any Turso credential is installed. Then set `DATABASE_MIGRATION_FREEZE=1` and wait until an API write answers 503 `database_migration_in_progress` for a minute.
+2. Read the bookmark (`pnpm --dir apps/api exec wrangler d1 time-travel info <d1-database> --json`) and export D1, fenced by it. The command fails when the bookmark moves:
    ```bash
-   pnpm --dir apps/api exec wrangler d1 time-travel info <d1-database> --json
+   pnpm --filter @scalius/database export:d1-portable --database <d1-database> --out <export-dir> --expected-bookmark <bookmark>
    ```
-4. Export the D1 database, fenced by that bookmark. The `--out` directory must not exist.
+3. Build the upload bundle (it needs `sqlite3`, and free disk of 3 times the export plus 2 GiB), then upload it with `TURSO_PLATFORM_API_TOKEN` set. The upload verifies the remote fingerprints, row counts and foreign keys, and resumes from its receipts:
    ```bash
-   pnpm --filter @scalius/database export:d1-portable \
-     --database <d1-database> --out <export-dir> --expected-bookmark <bookmark>
+   pnpm --filter @scalius/database prepare:turso-upload --export-bundle <export-dir> --out <bundle-dir>
+   pnpm --filter @scalius/database provision-upload:turso --bundle <bundle-dir> --organization <org> --group <group> --database <name>
    ```
-   Gate: exit 0 (`source.sql` and `export-evidence.json` written). The command fails when the live bookmark differs before the export or changes during it.
-5. Normalize the export into a Turso upload bundle. It needs the `sqlite3` binary (`SQLITE3_BIN` or `--sqlite-binary`) and free disk of 3 times the export plus 2 GiB.
-   ```bash
-   pnpm --filter @scalius/database prepare:turso-upload \
-     --export-bundle <export-dir> --out <bundle-dir>
-   ```
-   Gate: the summary shows `integrity: "ok"`, `foreignKeyViolations: 0` and `journalMode: "mvcc"`.
-6. Provision a Turso database and upload the bundle from a secured host. Set `TURSO_PLATFORM_API_TOKEN` first.
-   ```bash
-   pnpm --filter @scalius/database provision-upload:turso \
-     --bundle <bundle-dir> --organization <org> --group <group> --database <name>
-   ```
-   Gate: the command checks the organization's storage quota first (it needs `--allow-storage-overage` for a billable upload), then verifies the remote journal mode, the schema and data fingerprint, the row counts, `foreign_key_check` and `integrity_check`. It rotates the temporary tokens and writes its receipts into the bundle directory. A repeat run resumes from the receipts.
-7. Check the target schema. Use the provision receipt's hostname.
-   ```bash
-   TURSO_DATABASE_URL=turso://<host> TURSO_AUTH_TOKEN=<token> \
-     pnpm --filter @scalius/database upgrade:schema --provider turso \
-     --acknowledge-target-host <host> --dry-run --require-current
-   ```
-   Gate: exit code 0.
-8. Install `TURSO_DATABASE_URL`, `TURSO_AUTH_TOKEN` and `DATABASE_PROVIDER=turso` on the API Worker. Batches run as immediate transactions. Append `?write_mode=concurrent` to a `turso://` URL only after that target's own load proof shows concurrent batches are faster: every buyer-visible write raises the one cache clock row, so concurrent batches conflict and retry.
-9. Deploy the API Worker with the freeze still on (flags: "Release ledger and schema upgrades").
-   Gate: the deploy script's schema check passes and its `/readyz` samples are ready.
-10. Sample readiness again: `pnpm ops:check --api-base-url <api-origin>`.
-    Gate: every sample is ready, and the operator's readiness read shows `checks.turso.status` as `ok`.
-11. Remove `DATABASE_MIGRATION_FREEZE`. Then smoke-test public reads, an authenticated admin read, one idempotent checkout, an order transition, an inventory release, a notification sent by the cron drain, storefront rendering and browser hydration.
-    Gate: `pnpm ops:check --api-base-url <api-origin>` passes.
-    Gate: `pnpm release:check --api-base-url <api-origin> --storefront-url <store-origin> --dashboard-url <dashboard-url>` passes. Both commands default to the Scalius demo hosts.
-12. Keep the frozen D1 database for the rollback window. Destroy it only under a separate, explicit retention decision.
+4. Check the target with `upgrade:schema --provider turso --acknowledge-target-host <host> --dry-run --require-current`. Install `TURSO_DATABASE_URL`, `TURSO_AUTH_TOKEN` and `DATABASE_PROVIDER=turso`. Append `?write_mode=concurrent` to the URL only after a load proof on that target: every buyer-visible write raises the one cache clock row, so concurrent batches conflict and retry.
+5. Deploy with the freeze still on, run `pnpm ops:check`, remove the freeze, then run `pnpm ops:check` and `pnpm release:check`. Before the first write on the new side, setting `DATABASE_PROVIDER` back is the way back; after it there is none that keeps the new orders.
 
-Never use `turso db create --from-file ... --tursodb` for a cutover: a 2026-08-05 rehearsal reported success but created a target that held only Turso's internal MVCC table. Use `prepare:turso-upload` and `provision-upload:turso`, and require the exact remote fingerprints.
+Never use `turso db create --from-file ... --tursodb` for a cutover: a 2026-08-05 rehearsal reported success but created a target that held only Turso's internal MVCC table.
 
-## Cutover: D1 or TursoDB to PostgreSQL
-
-Both sources feed `migrate:sqlite-to-postgres` with one standalone canonical SQLite file.
-
-1. Pin the source provider (`DATABASE_PROVIDER=d1` or `turso`) before you install a PostgreSQL credential.
-   Gate: the operator's readiness read shows the source provider's check (`checks.d1` or `checks.turso`) as `ok`.
-2. Freeze writes as in step 2 of the Turso cutover.
-3. Export the frozen source.
-   - D1: run steps 3 and 4 of the Turso cutover.
-   - TursoDB, current engine: run `turso db export <database> --output-file <snapshot>` under the freeze. Then run the command below with `TURSO_DATABASE_URL` set.
-   - TursoDB, legacy SQLite-backed: omit `--snapshot` and `--snapshot-revision`. The command then pulls through Turso Sync until two pulls match, and needs `TURSO_AUTH_TOKEN`.
-   ```bash
-   pnpm --filter @scalius/database export:turso-portable --out <export-dir> \
-     --ack-source-host <host> --snapshot <snapshot> --snapshot-revision <freeze-proof>
-   ```
-   Gate: for a Turso source, the command writes `source.sqlite3` (ordinary SQLite, normalized) and `export-evidence.json`.
-4. Get one standalone canonical SQLite file. For a Turso source, use `source.sqlite3` from step 3. For a D1 source, write it from the export (`<canonical.sqlite>.retired.sqlite3` appears beside it when the store holds rows of retired tables: keep it):
-   ```bash
-   pnpm --filter @scalius/database normalize:d1-export --export-bundle <export-dir> --out <canonical.sqlite>
-   ```
-   Gate: the file has no `-wal`, `-shm` or `-journal` sidecar, passes `integrity_check` and `foreign_key_check`, and holds exactly the canonical application tables.
-5. Provision an empty PostgreSQL or Neon database. It must have no public tables or triggers.
-6. Run the migrator.
-   ```bash
-   POSTGRES_DATABASE_URL=<target-url> pnpm --filter @scalius/database \
-     migrate:sqlite-to-postgres --sqlite <canonical.sqlite> \
-     --checkpoint <checkpoint.json> --ack-target-host <host>
-   ```
-   Gate: the migrator copies each table with `COPY` under an advisory lock and records per-table receipts in the `_scalius_migration` schema. It completes only when the per-table and whole-database content fingerprints match and the schema objects and constraints are clean. After a crash, run the same command again: it resumes at the first missing table.
-7. Install `POSTGRES_DATABASE_URL`, or bind `HYPERDRIVE`, on the API Worker. A Hyperdrive configuration must use `--caching-disabled` (see "Runtime contract"). Then set `DATABASE_PROVIDER=postgres`.
-8. Finish as in steps 9 to 12 of the Turso cutover: deploy with the freeze on, sample readiness (the operator's readiness read shows `checks.postgres.status` as `ok`), remove the freeze, sample readiness again (the detail must end with `reads uncached`), run the smoke tests (add an inventory-ledger check and an order cancellation) and keep the frozen source for the rollback window.
-
-## Rollback
-
-Before the target accepts its first write, roll back by setting `DATABASE_PROVIDER` back to the source provider and redeploying. The frozen source is still current.
-
-After the target accepts a write, the retained source is stale. Switching credentials back loses orders, inventory movements, sessions and other merchant facts. Do one of these:
-
-- Migrate the target's data back into a verified source database, with the same freeze and fingerprint gates.
-- Restore the cutover snapshot as a deliberate decision to lose the later data.
+A store on TursoDB moves to PostgreSQL the same way: freeze, `turso db export <database> --output-file <snapshot>`, `export:turso-portable --out <export-dir> --ack-source-host <host> --snapshot <snapshot> --snapshot-revision <freeze-proof>`, then `migrate:sqlite-to-postgres --sqlite <export-dir>/source.sqlite3 --checkpoint <file> --ack-target-host <host>` with `POSTGRES_DATABASE_URL` in the shell. It copies table by table, resumes after a crash and ends only when every table's digest matches.
 
 ## Capacity claims
 
