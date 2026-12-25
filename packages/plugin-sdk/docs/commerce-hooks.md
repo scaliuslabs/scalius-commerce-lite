@@ -115,14 +115,30 @@ A function reads your app's own data through the manifest, never through I/O. Up
 ] }
 ```
 
-- Keys: `customer`, `line.variantId`, `line.productId`, `attribute.<key>` (the buyer's answer to one of your checkout attributes), or one hop `{ from: "<as>.<field>" }` along a `single_line_text` or `object_reference` field of an earlier single-key read.
-- A composite key `{ join: ["attribute.day", "attribute.window"] }` (2 to 4 of your attributes) names the record whose id joins their answers with `:`.
-- A list read `{ as, object, list: { where?, orderBy?, direction?, from?: "now", limit } }` answers up to 50 of your records through one declared index (`readList`), from the run's clock with `from: "now"` (an `integer` epoch-ms or `date_time` order field). Every input carries `now`, the minute the run started.
-- An extension may offer computed choices on a `text` attribute: `ui.field("day", { choices })` (at most 50). The store draws a select; the answer is still text your `cart.validate` checks.
+#### Keys
+
+A key names a record; your app never passes the name itself. The store fills it in from what it knows for sure. A key that names nothing here (a guest, an unanswered question) reads nothing: `null` for a key, `[]` for a list, never everybody's records.
+
+| Key | Names | In a list's `where` | Where it exists |
+|---|---|---|---|
+| `customer` | the signed-in buyer; nothing for a guest, or on a receipt opened by its link | yes | every function and slot |
+| `order` | the order the page shows | yes | order slots only |
+| `line.variantId`, `line.productId` | one record per SKU or product of the cart or order, and of the bundles they were bought as; at most `max` | no, it names several | where there are lines |
+| `attribute.<key>` | the buyer's answer to your checkout attribute | yes | checkout, and the answers an order keeps |
+| `{ join: ["attribute.day", "attribute.window"] }` | 2 to 4 of your attributes' answers, joined with `:`; nothing while one is empty | yes | as `attribute.<key>` |
+| `{ from: "<as>.<field>" }` | the id in a `single_line_text` or `object_reference` field of an earlier read of one record (one hop) | no | where that read names a record |
+
+`plugin validate` refuses a key where it can never name a record, such as `order` on `account.overview`.
+
+#### Lists and records
+
+- A list read `{ as, object, list: { where?, orderBy?, direction?, from?: "now", limit } }` answers up to 50 of your records through one declared index, as `ctx.objects.query` plans it: `where` names its leading fields, `orderBy` its next. A `where` value is a literal or a key: `where: { customer_id: { key: "customer" } }` is this buyer's own list. The field is a `single_line_text`, or a `customer_reference` for `customer` and an `order_reference` for `order`.
+- `from: "now"` starts at the run's clock, on an `integer` (epoch ms) or `date_time` order field. Every input carries `now`, the minute the run started: read the time only from there.
+- An extension may offer choices computed now, `ui.field("day", { choices })` (at most 50), over a `text` attribute (the answer stays text your `cart.validate` checks), a `date` (valid days) or a declared `choice` (some of its values). Label a choice with its own value and the store words it on every later surface: a day in the buyer's format, a declared choice under its translated label (example [`delivery-slots`](../examples/delivery-slots)).
 - Objects are your declared types. A custom-field read names up to 10 of your own fields of one owner type (`product`, `variant` or `customer`) and is keyed by that owner.
 - `input.reads[as]` is `{ revision, data } | null` for a single key, or `Record<key, { revision, data }>` (existing records only) per line. `readOne(reads, as)` and `readMany(reads, as)` read them typed. Custom-field records have revision 0. Data is in the same wire form `ctx.objects` reads (money as `{ amountMinor, currency }`). Weak references are not resolved.
 - Bounds: a function declares at most four reads. Each read asks for at most 200 keys (a per-line read counts its distinct SKUs or products, the ones its bundles were bought as included, at most its `max`), checked before anything is read, so four reads of a 99-line cart all run. The resolved JSON of the function's reads may total 256 KiB, measured after the records are read and decoded. Over a bound, the function does not run and `onError` applies.
-- Cost: reads ride the read batch checkout already sends. They add statements, never a round trip. A store whose apps declare no reads pays nothing.
+- Cost: reads ride the read batch checkout already sends: one statement per object type, hop, group of custom fields and list, never a round trip. A slot's reads run only on its own page, so a list on `account.overview` costs a checkout nothing. A store whose apps declare no reads pays nothing.
 
 ### Commits
 

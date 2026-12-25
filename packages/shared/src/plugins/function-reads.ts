@@ -10,6 +10,7 @@
 //     { as: "fields",  customFields: ["product:min_qty"] },                         // the app's own fields on the cart's products
 //     { as: "slot",    object: "slots", key: { join: ["attribute.day", "attribute.window"] } }, // record id `<day>:<window>`
 //     { as: "open",    object: "slots", list: { where: { status: "open" }, orderBy: "starts_at", from: "now", limit: 20 } },
+//     { as: "recent",  object: "entries", list: { where: { customer_id: { key: "customer" } }, orderBy: "at", direction: "desc", limit: 10 } }, // this buyer's own
 //   ] }]
 //
 // `input.reads[as]` is `{ revision, data } | null` for a single-key read,
@@ -22,6 +23,10 @@
 
 import { z } from "zod";
 import { OBJECT_TYPE_PATTERN, type ObjectTypeDeclaration } from "./objects";
+import {
+  ATTRIBUTE_RECORD_KEY, joinedRecordKeySchema, oneRecordKeySchema, recordKeyFieldTypes, recordKeyId, recordKeyMisplaced,
+  type OneRecordKey, type RecordKeyFacts, type RecordKeyPlace,
+} from "./record-keys";
 
 /** Reads one function declares. */
 export const FUNCTION_READS_MAX = 4;
@@ -33,9 +38,6 @@ export const FUNCTION_READ_BYTES_MAX = 256 * 1024;
 export const FUNCTION_READ_CUSTOM_FIELDS_MAX = 10;
 /** Records one list read answers at most (they count toward the function's keys). */
 export const FUNCTION_READ_LIST_MAX = 50;
-/** Attributes one composite key joins, and the separator between their values. */
-export const FUNCTION_READ_JOIN_MAX = 4;
-export const FUNCTION_READ_JOIN_SEPARATOR = ":";
 
 /**
  * The clock a run sees (`input.now`) and a list read `from: "now"` reads
@@ -47,7 +49,6 @@ export function functionClock(at: number = Date.now()): string {
 }
 
 export const FUNCTION_READ_AS_PATTERN = /^[a-z][a-z0-9_]{0,31}$/;
-const ATTRIBUTE_KEY = /^attribute\.[a-z][a-z0-9_-]{0,47}$/;
 const HOP = /^([a-z][a-z0-9_]{0,31})\.([a-z][a-z0-9_]{0,63})$/;
 /** Owner types a custom-field read reaches, and the key it implies. */
 export const FUNCTION_READ_CUSTOM_FIELD_OWNERS = { product: "line.productId", variant: "line.variantId", customer: "customer" } as const;
@@ -57,6 +58,7 @@ const CUSTOM_FIELD_NAME = /^(product|variant|customer):([a-z][a-z0-9_]{0,63})$/;
 /**
  * What a read is keyed by:
  * - `customer`: the signed-in buyer's id (no record for a guest);
+ * - `order`: the order a buyer's page shows (order slots only);
  * - `line.variantId` / `line.productId`: one record per distinct SKU or
  *   product in the cart, the ones its bundles were bought as
  *   (`bundle.parent`) included, at most `max`;
@@ -69,12 +71,10 @@ const CUSTOM_FIELD_NAME = /^(product|variant|customer):([a-z][a-z0-9_]{0,63})$/;
  *   name one slot); no record while any of them is empty.
  */
 export const functionReadKeySchema = z.union([
-  z.enum(["customer", "line.variantId", "line.productId"]),
-  z.string().regex(ATTRIBUTE_KEY, "Use attribute.<checkout attribute key>."),
+  z.enum(["customer", "order", "line.variantId", "line.productId"]),
+  z.string().regex(ATTRIBUTE_RECORD_KEY, "Use attribute.<checkout attribute key>."),
   z.object({ from: z.string().regex(HOP, "Use <as>.<field> of an earlier read.") }).strict(),
-  z.object({
-    join: z.array(z.string().regex(ATTRIBUTE_KEY, "Use attribute.<checkout attribute key>.")).min(2).max(FUNCTION_READ_JOIN_MAX),
-  }).strict(),
+  joinedRecordKeySchema,
 ]);
 export type FunctionReadKey = z.infer<typeof functionReadKeySchema>;
 
@@ -82,21 +82,47 @@ const as = z.string().regex(FUNCTION_READ_AS_PATTERN, "Use a short snake_case na
 const max = z.number().int().min(1).max(FUNCTION_READ_KEYS_PER_READ_MAX);
 
 const listScalar = z.union([z.string().min(1).max(200), z.number().finite(), z.boolean()]);
+/** A `where` value the platform fills in: the buyer, the order shown, an answer. */
+const keyedValue = z.object({ key: oneRecordKeySchema }).strict();
 /**
  * A list read: up to `limit` records of one of the app's object types, through
  * one declared index as `ctx.objects.query` reads it (`where`: equality on its
  * leading fields, `orderBy`: its next field). `from: "now"` starts at the
  * run's clock, on an `integer` (epoch milliseconds) or `date_time` order field.
- * Nothing in it comes from the buyer, so every checkout of a minute reads the same.
+ * A `where` value is a literal or `{ key }`, a key that names one thing
+ * (record-keys.ts): this buyer's entries, this order's requests. A key that
+ * names nothing (a guest) gives an empty list, read from nowhere.
  */
 export const functionListReadSchema = z.object({
-  where: z.record(z.string().regex(/^[a-z][a-z0-9_]{0,63}$/), listScalar).optional(),
+  where: z.record(z.string().regex(/^[a-z][a-z0-9_]{0,63}$/), z.union([listScalar, keyedValue])).optional(),
   orderBy: z.string().regex(/^[a-z][a-z0-9_]{0,63}$/).optional(),
   direction: z.enum(["asc", "desc"]).optional(),
   from: z.literal("now").optional(),
   limit: z.number().int().min(1).max(FUNCTION_READ_LIST_MAX),
 }).strict();
 export type FunctionListRead = z.infer<typeof functionListReadSchema>;
+
+/** The key of a keyed `where` value, or null for a literal. */
+export function listFilterKey(value: NonNullable<FunctionListRead["where"]>[string]): OneRecordKey | null {
+  return typeof value === "object" ? value.key : null;
+}
+
+/** A list read with its keys filled in. */
+export type ResolvedListRead = Omit<FunctionListRead, "where"> & { where: Record<string, string | number | boolean> };
+
+/**
+ * The list as it is read here, or null when one of its keys names nothing (a
+ * guest's `customer`): then nothing is read, never the list without it.
+ */
+export function resolveListRead(list: FunctionListRead, facts: RecordKeyFacts): ResolvedListRead | null {
+  const where: ResolvedListRead["where"] = {};
+  for (const [field, value] of Object.entries(list.where ?? {})) {
+    const filter = typeof value === "object" ? recordKeyId(value.key, facts) : value;
+    if (filter === null) return null;
+    where[field] = filter;
+  }
+  return { ...list, where };
+}
 
 export const functionReadDeclarationSchema = z.union([
   z.object({ as, object: z.string().regex(OBJECT_TYPE_PATTERN), key: functionReadKeySchema, max: max.optional() }).strict(),
@@ -146,9 +172,10 @@ export function isListRead(read: FunctionReadDeclaration): read is FunctionObjec
   return "list" in read;
 }
 
-/** The attribute keys (without `attribute.`) a composite key joins, or null for another key. */
-export function functionReadJoin(key: FunctionReadKey | null): string[] | null {
-  return key && typeof key === "object" && "join" in key ? key.join.map((part) => part.slice("attribute.".length)) : null;
+/** The checkout attributes (without `attribute.`) a key reads. */
+function functionReadAttributes(key: FunctionReadKey | null): string[] {
+  const parts = typeof key === "string" ? [key] : key && "join" in key ? key.join : [];
+  return parts.filter((part) => part.startsWith("attribute.")).map((part) => part.slice("attribute.".length));
 }
 
 /** The custom fields a read names, split into owner type and key. */
@@ -196,13 +223,24 @@ export function functionReadIssues(
     customFields: ReadonlyArray<{ ownerType: string; key: string }>;
     attributes: readonly string[];
   },
+  place: RecordKeyPlace,
 ): Array<{ path: (string | number)[]; message: string }> {
   const issues: Array<{ path: (string | number)[]; message: string }> = [];
   const seen = new Map<string, FunctionReadDeclaration>();
   reads.forEach((read, index) => {
     const issue = (path: (string | number)[], message: string) => issues.push({ path: [index, ...path], message });
     if (seen.has(read.as)) issue(["as"], `Read ${read.as} is declared twice.`);
+    const checkKey = (key: FunctionReadKey | null, path: string[]) => {
+      const names = functionReadAttributes(key);
+      for (const attribute of names) {
+        if (!manifest.attributes.includes(attribute)) issue(path, `Checkout attribute ${attribute} is not declared in checkout.attributes.`);
+      }
+      if (new Set(names).size !== names.length) issue([...path, "join"], "Join each attribute once.");
+      const misplaced = recordKeyMisplaced(key, place);
+      if (misplaced) issue(path, misplaced);
+    };
     if (isListRead(read)) {
+      for (const [field, value] of Object.entries(read.list.where ?? {})) checkKey(listFilterKey(value), ["list", "where", field]);
       for (const message of listReadIssues(read, manifest.objects[read.object])) issue(["list"], message);
       if (!manifest.objects[read.object]) issue(["object"], `Object type ${read.object} is not declared.`);
       seen.set(read.as, read);
@@ -210,13 +248,7 @@ export function functionReadIssues(
     }
     const key = functionReadKey(read);
     if ("max" in read && read.max !== undefined && !isPerLineRead(read)) issue(["max"], "Only a per-line read (line.variantId, line.productId) takes max.");
-    for (const attribute of [
-      ...(typeof key === "string" && key.startsWith("attribute.") ? [key.slice("attribute.".length)] : []),
-      ...(functionReadJoin(key) ?? []),
-    ]) {
-      if (!manifest.attributes.includes(attribute)) issue(["key"], `Checkout attribute ${attribute} is not declared in checkout.attributes.`);
-    }
-    if (functionReadJoin(key) && new Set(functionReadJoin(key)).size !== functionReadJoin(key)!.length) issue(["key", "join"], "Join each attribute once.");
+    checkKey(key, ["key"]);
     if (isCustomFieldsRead(read)) {
       const fields = customFieldsReadFields(read);
       if (new Set(fields.map((field) => field.ownerType)).size > 1) issue(["customFields"], "One custom-field read names fields of one owner type.");
@@ -235,7 +267,7 @@ export function functionReadIssues(
       if (hop) {
         const source = seen.get(hop.as);
         if (!source || isCustomFieldsRead(source) || isListRead(source) || isPerLineRead(source) || functionReadHop(source.key)) {
-          issue(["key", "from"], `A hop starts from an earlier single-key object read (customer or attribute), not ${hop.as}.`);
+          issue(["key", "from"], `A hop starts from an earlier single-key object read (customer, order or attribute), not ${hop.as}.`);
         } else {
           const field = manifest.objects[source.object]?.fields.find((candidate) => candidate.key === hop.field);
           if (!field || !HOP_FIELD_TYPES.has(field.type)) {
@@ -270,6 +302,13 @@ export function listReadIssues(
   const issues: string[] = [];
   for (const field of [...whereFields, ...(orderBy ? [orderBy] : [])]) {
     if (!object.fields.some((entry) => entry.key === field)) issues.push(`${field} is not a field of ${read.object}.`);
+  }
+  for (const [field, value] of Object.entries(where)) {
+    const key = listFilterKey(value);
+    const type = object.fields.find((entry) => entry.key === field)?.type;
+    if (key && type && !recordKeyFieldTypes(key).includes(type)) {
+      issues.push(`${field} must be a ${recordKeyFieldTypes(key).join(" or ")} field to be matched with ${typeof key === "string" ? key : `{ join: ${key.join.join(", ")} }`}.`);
+    }
   }
   if (from === "now") {
     const type = object.fields.find((entry) => entry.key === orderBy)?.type;

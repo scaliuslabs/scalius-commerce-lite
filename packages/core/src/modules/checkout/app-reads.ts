@@ -12,7 +12,9 @@
 // - one statement per (app, owner type) of custom-field reads;
 // - one statement per list read: the app's own records through one declared
 //   index (`planObjectRecordQuery`, as ctx.objects.query reads), at most
-//   its `limit`, from the run's clock when it says `from: "now"`.
+//   its `limit`, from the run's clock when it says `from: "now"`. A `where`
+//   the platform fills (`{ key: "customer" }`) names one thing; when it
+//   names nothing here (a guest) the list is empty and no statement is sent.
 //
 // Every list rides one bound JSON parameter (D1's 100-parameter limit), and
 // each function is bounded before anything is read: each read at most its
@@ -31,20 +33,20 @@ import { customFieldWireValue, isCustomFieldType, type CustomFieldCodecContext }
 import { objectDataWire, objectTypeId, type ObjectTypeDeclaration } from "@scalius/shared/plugins/objects";
 import {
   FUNCTION_READ_BYTES_MAX,
-  FUNCTION_READ_JOIN_SEPARATOR,
   FUNCTION_READ_KEYS_PER_READ_MAX,
   customFieldsReadFields,
   functionClock,
   functionReadHop,
-  functionReadJoin,
   functionReadKey,
   isCustomFieldsRead,
   isListRead,
-  type FunctionObjectListRead,
+  resolveListRead,
   type FunctionReadDeclaration,
   type FunctionReadRecord,
   type FunctionReads,
+  type ResolvedListRead,
 } from "@scalius/shared/plugins/function-reads";
+import { recordId, recordKeyId } from "@scalius/shared/plugins/record-keys";
 import type { BundleParent } from "@scalius/shared/line-properties";
 import type { PluginRunPoint } from "@scalius/shared/plugins";
 import { storeCurrencyCodeSql, storeCurrencyFromCode, storeDecimalPlacesFromCode } from "../settings";
@@ -61,6 +63,8 @@ export interface AppFunctionReadRequest {
 /** What the reads are keyed by: the checkout's buyer, lines and attributes. */
 export interface AppFunctionReadContext {
   customerId: string | null;
+  /** The placed order a buyer's page shows; absent at checkout, where there is none yet. */
+  orderId?: string | null;
   variantIds: readonly string[];
   productIds: readonly string[];
   /** Validated checkout attributes by `<app id>.<key>`. */
@@ -103,6 +107,7 @@ const unique = (values: readonly string[]) => [...new Set(values.filter((value) 
 export function appReadContextKey(context: AppFunctionReadContext): string {
   return JSON.stringify([
     context.customerId ?? null,
+    context.orderId ?? null,
     unique(context.variantIds),
     unique(context.productIds),
     Object.entries(context.attributes).sort(([left], [right]) => (left < right ? -1 : left > right ? 1 : 0)),
@@ -119,19 +124,17 @@ export function appCartFactIds(items: ReadonlyArray<BundleParent & { bundle?: { 
 export function appReadContextOfInput(input: unknown): AppFunctionReadContext {
   const value = (input ?? {}) as {
     cart?: { customer?: { id?: string } | null; lines?: Parameters<typeof appCartFactIds>[0]; attributes?: Record<string, string> } | null;
-    order?: { lines?: Parameters<typeof appCartFactIds>[0] } | null;
+    order?: { orderId?: string; lines?: Parameters<typeof appCartFactIds>[0] } | null;
     customer?: { id?: string } | null;
     attributes?: Record<string, string>;
   };
   return {
     customerId: value.cart?.customer?.id ?? value.customer?.id ?? null,
+    orderId: value.order?.orderId ?? null,
     ...appCartFactIds(value.cart?.lines ?? value.order?.lines ?? []),
     attributes: value.cart?.attributes ?? value.attributes ?? {},
   };
 }
-
-const recordId = (value: unknown): string | null =>
-  typeof value === "string" && value.length >= 1 && value.length <= 128 && !/\p{Cc}/u.test(value) ? value : null;
 
 type PlannedRead =
   | { as: string; kind: "object"; typeId: string; object: string; ids: string[]; perLine: boolean; single: string | null }
@@ -139,7 +142,7 @@ type PlannedRead =
   | { as: string; kind: "fields"; group: string; ownerIds: string[]; perLine: boolean; keys: string[] }
   | { as: string; kind: "list"; list: number; object: string; spec: PlannedList | null };
 
-interface PlannedList { typeId: string; declaration: ObjectTypeDeclaration; read: FunctionObjectListRead }
+interface PlannedList { typeId: string; declaration: ObjectTypeDeclaration; list: ResolvedListRead }
 
 interface PlannedFunction {
   key: string;
@@ -170,37 +173,29 @@ export function planAppFunctionReads(requests: readonly AppFunctionReadRequest[]
   const planned: PlannedFunction[] = live.map((request) => {
     const single = new Map<string, { typeId: string; id: string | null }>();
     const reads: PlannedRead[] = [];
-    let asked = 0;
     let exceeded: string | null = null;
+    const facts = {
+      customerId: context.customerId,
+      orderId: context.orderId ?? null,
+      attribute: (key: string) => context.attributes[`${request.pluginId}.${key}`],
+    };
     const keyIds = (read: FunctionReadDeclaration): { ids: string[]; perLine: boolean } => {
       const key = functionReadKey(read);
       if (key === "line.variantId") return { ids: variantIds, perLine: true };
       if (key === "line.productId") return { ids: productIds, perLine: true };
-      if (key === "customer") return { ids: context.customerId ? [context.customerId] : [], perLine: false };
-      if (typeof key === "string") {
-        const id = recordId(context.attributes[`${request.pluginId}.${key.slice("attribute.".length)}`]);
-        return { ids: id ? [id] : [], perLine: false };
-      }
-      // A composite key: every part answered, joined (a day and a window name one slot).
-      const join = functionReadJoin(key);
-      if (join) {
-        const parts = join.map((attribute) => context.attributes[`${request.pluginId}.${attribute}`]?.trim() ?? "");
-        const id = parts.every((part) => part.length > 0) ? recordId(parts.join(FUNCTION_READ_JOIN_SEPARATOR)) : null;
-        return { ids: id ? [id] : [], perLine: false };
-      }
-      return { ids: [], perLine: false };
+      const id = key && (typeof key === "string" || "join" in key) ? recordKeyId(key, facts) : null;
+      return { ids: id ? [id] : [], perLine: false };
     };
     for (const read of request.reads) {
       if (isListRead(read)) {
         const declaration = request.objects[read.object];
-        asked += read.list.limit;
-        reads.push({ as: read.as, kind: "list", list: -1, object: read.object, spec: declaration ? { typeId: objectTypeId(request.pluginId, read.object), declaration, read } : null });
+        const list = resolveListRead(read.list, facts);
+        reads.push({ as: read.as, kind: "list", list: -1, object: read.object, spec: declaration && list ? { typeId: objectTypeId(request.pluginId, read.object), declaration, list } : null });
         continue;
       }
       const { ids, perLine } = keyIds(read);
       const max = read.max ?? FUNCTION_READ_KEYS_PER_READ_MAX;
       if (perLine && ids.length > max) exceeded ??= `Read ${read.as} needs ${ids.length} records, more than its max of ${max}.`;
-      asked += perLine ? ids.length : 1;
       if (isCustomFieldsRead(read)) {
         const fields = customFieldsReadFields(read);
         const ownerType = fields[0]!.ownerType;
@@ -226,7 +221,11 @@ export function planAppFunctionReads(requests: readonly AppFunctionReadRequest[]
     if (!exceeded) {
       for (const read of reads) {
         if (read.kind === "list") {
-          if (read.spec) read.list = lists.push(read.spec) - 1;
+          if (!read.spec) continue;
+          // The same list at several points is one statement.
+          const same = JSON.stringify([read.spec.typeId, read.spec.list]);
+          read.list = lists.findIndex((entry) => JSON.stringify([entry.typeId, entry.list]) === same);
+          if (read.list < 0) read.list = lists.push(read.spec) - 1;
         } else if (read.kind === "object") {
           const set = objectIds.get(read.typeId) ?? new Set<string>();
           for (const id of read.ids) set.add(id);
@@ -403,7 +402,7 @@ const INDEX_SLOTS = ["k1", "k2", "k3", "k4"] as const;
  * then answers no records).
  */
 function listQuery(list: PlannedList, now: string) {
-  const { where = {}, orderBy, direction = "asc", from, limit } = list.read.list;
+  const { where, orderBy, direction = "asc", from, limit } = list.list;
   let plan: ReturnType<typeof planObjectRecordQuery>;
   try {
     plan = planObjectRecordQuery(list.declaration, { where, ...(orderBy ? { orderBy: { field: orderBy, direction } } : {}) });
