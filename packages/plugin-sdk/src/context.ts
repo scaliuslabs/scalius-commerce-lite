@@ -173,12 +173,13 @@ export interface PluginKv {
   get<T = unknown>(key: string): Promise<T | null>;
   /** The live entry and its revision, for `compareAndSet`. */
   getVersion<T = unknown>(key: string): Promise<{ value: T; revision: number } | null>;
-  set(key: string, value: unknown, options?: { ttlSeconds?: number }): Promise<{ revision: number }>;
+  /** `secret: true` encrypts the value at rest, for a credential a service gives your app; reads answer it opened. */
+  set(key: string, value: unknown, options?: { ttlSeconds?: number; secret?: boolean }): Promise<{ revision: number }>;
   /**
    * Sets the entry only while it is still at `expectedRevision` (null: no
    * live entry); otherwise nothing changes and it fails with `kv_conflict`.
    */
-  compareAndSet(key: string, expectedRevision: number | null, value: unknown, options?: { ttlSeconds?: number }): Promise<{ revision: number }>;
+  compareAndSet(key: string, expectedRevision: number | null, value: unknown, options?: { ttlSeconds?: number; secret?: boolean }): Promise<{ revision: number }>;
   delete(key: string): Promise<void>;
   list(prefix?: string): Promise<string[]>;
 }

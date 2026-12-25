@@ -469,6 +469,20 @@ A write refuses (`object_invalid`) a decimal, a bare number, another currency, a
 
 `ctx.kv` is a private cache with TTLs, never a content API. Values are at most 64 KiB, keys 256 characters, TTLs at most one year, `list(prefix)` at most 1,000 keys. `getVersion` and `compareAndSet(key, expectedRevision | null, value)` give a compare-and-set (`kv_conflict`).
 
+A credential an outside service gives your app (an access token, a refresh token) is written with `secret: true`: the platform encrypts it at rest, as it does your secret settings, and reads answer it opened. A secret value is at most 32 KiB. After the store's encryption key was replaced it reads as null, so fall back to what the merchant saved. The log masks your secret settings, not these: never log one.
+
+A refresh token that works once is lost if two runs spend it, or if a run stops before it saved the new pair. Claim the renewal first, then ask:
+
+```ts fragment
+const kept = await ctx.kv.getVersion<Pair>(key);
+// Another run claimed it (`kv_conflict`): keep the token that still works, or read again in a moment.
+const claim = await ctx.kv.compareAndSet(key, kept?.revision ?? null, { ...pair, renewingSince: Date.now() }, { secret: true });
+const next = await renewAt(service, pair.refreshToken);
+await ctx.kv.compareAndSet(key, claim.revision, next, { secret: true });
+```
+
+Put a hash of the saved credentials in the key, so credentials the merchant saves later start afresh. When the service refuses the pair, say so in the operation's error and with `ctx.messaging.notifyStaff` from a scheduled job. The Bangladesh pack's [`pathao-client.ts`](https://github.com/scaliuslabs/scalius-commerce-lite/blob/mono-repo/plugins/bangladesh/src/pathao-client.ts) is a complete example.
+
 ### Data updates
 
 Declare versioned updates of your own data in `manifest.migrations` and one handler each (`migrations: { "1": async (ctx) => { … } }`).

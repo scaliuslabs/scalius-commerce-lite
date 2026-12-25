@@ -642,7 +642,7 @@ export function createPluginTestHarness(module: unknown, options: PluginTestHarn
     kvSet: async (key, value, options) => {
       const expected = options?.expectedRevision === undefined ? undefined : requireKvRevision(options.expectedRevision);
       requireKvKey(key);
-      const stored = JSON.parse(requireKvValue(value)) as unknown;
+      const stored = JSON.parse(requireKvValue(value, options?.secret === true)) as unknown;
       const ttl = requireKvTtl(options?.ttlSeconds);
       const current = kvLive(key);
       if (expected !== undefined && current !== expected) {

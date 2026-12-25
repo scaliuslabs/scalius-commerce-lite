@@ -3,6 +3,9 @@
 // entries read as absent and are pruned a few at a time on writes. Every
 // write advances the entry's revision; `compareAndSet` writes only while the
 // live entry is still at the revision read (null: absent).
+//
+// A value written with `secret` is sealed at rest as the settings' secrets are
+// (settings-crypto.ts), bound to its app and key, and opened on every read.
 
 import type { Database } from "@scalius/database/client";
 import { buildBatchGuard, isBatchGuardError, safeBatch } from "@scalius/database/client";
@@ -11,11 +14,22 @@ import { and, asc, eq, gt, inArray, isNull, lte, or, sql } from "drizzle-orm";
 import { kvStorageRules, PLUGIN_KV_LIST_LIMIT } from "@scalius/shared/plugins/app-storage";
 import { startsWithText } from "../../utils/text-match";
 import { PluginError } from "./errors";
+import { derivePluginSettingsKey, isSealedPluginSecret, openPluginSecret, sealPluginSecret } from "./settings-crypto";
 
 const PRUNE_PER_WRITE = 20;
 const { requireKvKey, requireKvPrefix, requireKvRevision, requireKvValue, requireKvTtl } = kvStorageRules((code, message) => {
   throw new PluginError(code, message);
 });
+
+export interface PluginKvWriteOptions {
+  ttlSeconds?: number;
+  /** Seal the value at rest; needs `credentialEncryptionKey`. */
+  secret?: boolean;
+  credentialEncryptionKey?: string | null;
+}
+
+/** What a sealed entry is bound to beside its app: never a setting's name, which holds no control character. */
+const sealedField = (key: string) => `kv\u0000${key}`;
 
 const live = () => or(isNull(pluginKv.expiresAt), gt(pluginKv.expiresAt, sql`unixepoch()`));
 
@@ -23,11 +37,17 @@ export async function getPluginKvVersion(
   db: Database,
   pluginId: string,
   key: string,
+  credentialEncryptionKey?: string | null,
 ): Promise<{ value: unknown; revision: number } | null> {
   const row = await db.select({ valueJson: pluginKv.valueJson, revision: pluginKv.revision }).from(pluginKv)
     .where(and(eq(pluginKv.pluginId, pluginId), eq(pluginKv.key, requireKvKey(key)), live()))
     .get();
-  return row ? { value: JSON.parse(row.valueJson) as unknown, revision: row.revision } : null;
+  if (!row) return null;
+  const value = JSON.parse(row.valueJson) as unknown;
+  if (!isSealedPluginSecret(value)) return { value, revision: row.revision };
+  // As a secret setting does, one that no longer opens (a replaced key) reads as null; its revision still allows a new write.
+  const opened = await openPluginSecret(await derivePluginSettingsKey(credentialEncryptionKey), pluginId, sealedField(key), value);
+  return { value: opened === null ? null : JSON.parse(opened) as unknown, revision: row.revision };
 }
 
 export async function getPluginKv(db: Database, pluginId: string, key: string): Promise<unknown> {
@@ -41,7 +61,7 @@ export async function setPluginKv(
   pluginId: string,
   key: string,
   value: unknown,
-  options: { ttlSeconds?: number } = {},
+  options: PluginKvWriteOptions = {},
 ): Promise<{ revision: number }> {
   return writePluginKv(db, pluginId, key, value, options, undefined);
 }
@@ -56,7 +76,7 @@ export async function compareAndSetPluginKv(
   key: string,
   expectedRevision: unknown,
   value: unknown,
-  options: { ttlSeconds?: number } = {},
+  options: PluginKvWriteOptions = {},
 ): Promise<{ revision: number }> {
   return writePluginKv(db, pluginId, key, value, options, requireKvRevision(expectedRevision));
 }
@@ -66,11 +86,14 @@ async function writePluginKv(
   pluginId: string,
   key: string,
   value: unknown,
-  options: { ttlSeconds?: number },
+  options: PluginKvWriteOptions,
   expectedRevision: number | null | undefined,
 ): Promise<{ revision: number }> {
   const kvKey = requireKvKey(key);
-  const json = requireKvValue(value);
+  const plain = requireKvValue(value, options.secret === true);
+  const json = options.secret === true
+    ? JSON.stringify(await sealPluginSecret(await derivePluginSettingsKey(options.credentialEncryptionKey), pluginId, sealedField(kvKey), plain))
+    : plain;
   const ttl = requireKvTtl(options.ttlSeconds);
   const expiresAt = ttl === null ? null : sql`unixepoch() + ${ttl}`;
   const entry = and(eq(pluginKv.pluginId, pluginId), eq(pluginKv.key, kvKey));

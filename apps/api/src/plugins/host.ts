@@ -609,10 +609,11 @@ export class PluginHost {
     let error: string | null = null;
     let failure: PluginInvocationFailure = "error";
     try {
-      result = await Promise.race([
-        this.loaderFor(installation).invoke({ installation, invocation, seed, bridgeProps: this.bridgeProps(installation, mode) }),
-        timeout,
-      ]);
+      const running = this.loaderFor(installation).invoke({ installation, invocation, seed, bridgeProps: this.bridgeProps(installation, mode) });
+      // Nobody may be waiting any more (the buyer left, checkout's time ran out), but what the
+      // provider just answered may exist nowhere else: a booking, a renewed one-use token.
+      if (invocation.kind === "provider") this.ctx.waitUntil(running.catch(() => undefined));
+      result = await Promise.race([running, timeout]);
     } catch (thrown) {
       if (thrown instanceof PluginTimeoutError && budgetCut) {
         error = `${source} was stopped after ${timerMs} ms: checkout's time for apps ran out.`;

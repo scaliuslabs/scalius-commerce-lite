@@ -208,11 +208,13 @@ export interface PluginKv {
     } | null>;
     set(key: string, value: unknown, options?: {
         ttlSeconds?: number;
+        secret?: boolean;
     }): Promise<{
         revision: number;
     }>;
     compareAndSet(key: string, expectedRevision: number | null, value: unknown, options?: {
         ttlSeconds?: number;
+        secret?: boolean;
     }): Promise<{
         revision: number;
     }>;
@@ -2411,6 +2413,7 @@ export interface PluginRuntimeBridge {
     kvGet(key: string): Promise<unknown>;
     kvSet(key: string, value: unknown, options?: {
         ttlSeconds?: number;
+        secret?: boolean;
         expectedRevision?: number | null;
     }): Promise<{
         revision: number;
