@@ -150,8 +150,8 @@ function expectedReport(recount: Recount, ctx: AnalyticsContext, id: AnalyticsRe
     case "inventory_by_location": case "inventory_on_hand": return new Map();
     case "inventory_low_stock": return new Map(liveVariants.flatMap((variant) => {
       const available = num(variant.stock) - num(variant.reserved_stock);
-      const threshold = variant.low_stock_threshold === null ? null : num(variant.low_stock_threshold);
-      if (threshold === null || available > threshold) return [];
+      // At or under its alert level; without one, sold out.
+      if (available > num(variant.low_stock_threshold)) return [];
       const sold = total(recount.orders.filter((order) => recount.isSale(order) && order.row.shop_currency === ctx.currency.code && order.at >= now - 30 * DAY).flatMap((order) => order.lines).filter((line) => line.variant === variant.id), (line) => line.units);
       return [[str(variant.id), { available, units_sold_30_days: sold }] as const];
     }));
