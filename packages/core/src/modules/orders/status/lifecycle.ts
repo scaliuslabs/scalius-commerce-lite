@@ -70,6 +70,7 @@ import {
 import { assertGenericAdminOrderStatusTransition } from "./policy";
 import { assertOrderNotOnHold, noOpenOrderHoldCondition } from "../holds";
 import { inJsonArray } from "../../../utils/in-json-array";
+import { abandonedCheckoutInsert, putAwaySql } from "../unplaced";
 import { cancellationPaymentRecordsSafeCondition, giftCardOnlyTenders } from "./action-facts";
 import { orderActionFactsSelection, orderActionsFromFacts, type OrderActionFactsRow } from "./action-facts";
 
@@ -577,6 +578,10 @@ async function attemptOrderStatusChange(
     }
     const baseVersion = before?.nextVersion ?? existingOrder.version;
     const newVersion = changed ? baseVersion + 1 : baseVersion;
+    // An online checkout nobody paid was never an order: it is put away, and its buyer hears nothing of it.
+    const unplaced = changed && currentStatus === OrderStatus.INCOMPLETE && nextStatus === OrderStatus.CANCELLED
+        ? await db.select().from(orders).where(eq(orders.id, orderId)).get()
+        : undefined;
     const inventory = await prepareInventoryForStatusChange(db, orderId, nextStatus);
     // The change took effect: every dependent write after the CAS is conditioned on it.
     const landed = sql`EXISTS (
@@ -612,9 +617,11 @@ async function attemptOrderStatusChange(
         // customer message are one batch: they commit together or not at all.
         statements.push(db.update(orders).set({
             status: nextStatus,
+            ...(unplaced ? { deletedAt: putAwaySql() } : {}),
             version: newVersion,
             updatedAt: sql`unixepoch()`,
         }).where(casCondition) as SQLiteBatchItem);
+        if (unplaced) statements.push(abandonedCheckoutInsert(db, unplaced) as SQLiteBatchItem);
     }
     statements.push(...inventory.statements);
     if (isDeliveredOrCompleted) statements.push(manualDeliveryEvidenceUpdate(db, orderId));
@@ -622,7 +629,7 @@ async function attemptOrderStatusChange(
     if (changed && (PAYMENT_BLOCKED_ORDER_STATUSES as readonly string[]).includes(nextStatus)) statements.push(requestSessionCancelStatement(db, orderId, landed) as unknown as SQLiteBatchItem);
 
     // Build notification payload if the new status warrants one
-    const notificationType = options.notify?.notificationType ?? (changed ? NOTIFICATION_STATUSES[nextStatus] : undefined);
+    const notificationType = options.notify?.notificationType ?? (changed && !unplaced ? NOTIFICATION_STATUSES[nextStatus] : undefined);
     const notification = notificationType
         ? {
             orderId,
