@@ -175,7 +175,6 @@ type ReturnCommandReplay = {
   actorId: string | null;
 };
 
-/** A receipt returns the whole order only from these; a courier return already did. */
 /** When a receipt command started (stored epoch seconds), as ISO 8601. */
 function commandStartedAt(seconds: number | null): string | null {
   return seconds === null ? null : new Date(seconds * 1000).toISOString();
@@ -184,17 +183,15 @@ function commandStartedAt(seconds: number | null): string | null {
 /** Batch-guard marker: the order's status moved since a receipt decided to return it. */
 const RETURN_ORDER_MOVED = "return_order_moved";
 
+/** A receipt returns the whole order only from these; a courier return already did, and a refunded order stays refunded. */
 const WHOLE_RETURN_FROM_STATUSES = [
   OrderStatus.SHIPPED,
   OrderStatus.DELIVERED,
   OrderStatus.COMPLETED,
 ] as const;
 
-const RETURNABLE_ORDER_STATUSES = new Set<string>([
-  OrderStatus.SHIPPED,
-  OrderStatus.DELIVERED,
-  OrderStatus.COMPLETED,
-]);
+const COURIER_RETURNABLE_STATUSES = new Set<string>(WHOLE_RETURN_FROM_STATUSES);
+const BUYER_RETURNABLE_STATUSES = new Set<string>([OrderStatus.DELIVERED, OrderStatus.COMPLETED, OrderStatus.REFUNDED]);
 
 function stableStringify(value: unknown): string {
   if (value == null || typeof value !== "object") return JSON.stringify(value);
@@ -558,11 +555,10 @@ export async function createOrderReturn(
     throw orderChanged("Order changed while the return was being prepared. Reload and try again.");
   }
   // A parcel still with the courier comes back with Mark returned; a return
-  // is for goods the customer received (R3-ORD-14).
-  const returnable = source === "cod_return_to_sender"
-    ? RETURNABLE_ORDER_STATUSES.has(order.status)
-    : order.status === OrderStatus.DELIVERED || order.status === OrderStatus.COMPLETED;
-  if (!returnable) {
+  // is for goods the customer received (R3-ORD-14). They may come back after
+  // the money did: a refunded order takes a return of what it handed over.
+  const returnable = source === "cod_return_to_sender" ? COURIER_RETURNABLE_STATUSES : BUYER_RETURNABLE_STATUSES;
+  if (!returnable.has(order.status)) {
     throw new ValidationError(order.status === OrderStatus.SHIPPED
       ? "This order hasn't been delivered yet. If the parcel is coming back, use Mark returned."
       : "Returns can be requested only after an order is delivered.");
