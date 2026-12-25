@@ -193,6 +193,8 @@ let cartValidationTimer: ReturnType<typeof setTimeout> | null = null;
 let cartValidationSequence = 0;
 let isApplyingCartSnapshot = false;
 let cartTaxQuoteSequence = 0;
+/** The latest quote answered or is on its way: a cart check that changes nothing it priced leaves it alone. */
+let quoteStands = false;
 let cartTotalsInFlight: Promise<void> = Promise.resolve();
 /**
  * The cart lines a refused quote already sent back to the availability check.
@@ -321,6 +323,7 @@ let cartStoreUnsubscribe: (() => void) | null = null;
 function resetCartRuntimeListeners(): AbortSignal {
   const hadPendingDiscountValidation = pendingDiscountValidation !== null;
   cartTaxQuoteSequence += 1;
+  quoteStands = false;
   discountValidationSequence += 1;
   pendingDiscountValidation = null;
   latestDiscountFacts = null;
@@ -856,7 +859,7 @@ function renderAuthoritativeCartQuote(
     renderShippingLine(elements.shipping, { baseFee: 0, charged: 0, discounts: [] });
   }
   renderFreeDeliveryProgress(quote.shippingAmount, cartShippedSubtotal(cartStore.get().items), quote.decimalPlaces);
-  elements.total.textContent = formatMoney(quote.totalAmount);
+  showTotal(elements, quote.totalAmount);
   if (elements.totalLabel) {
     elements.totalLabel.textContent =
       elements.totalLabel.dataset.finalLabel || activeCheckoutCopy().totalText;
@@ -876,6 +879,11 @@ function renderAuthoritativeCartQuote(
   window.dispatchEvent(new CustomEvent("delivery-rates-quoted", {
     detail: { shippingRates: quote.shippingRates ?? null },
   }));
+}
+
+function showTotal({ total }: TotalsElements, amount: number): void {
+  total.textContent = formatMoney(amount);
+  total.removeAttribute("aria-busy");
 }
 
 function setTaxStatus(elements: TotalsElements, message: string): void {
@@ -1312,8 +1320,12 @@ function validateCartSnapshot(
 /** The cart check for the cart as it is now: the one in flight for it (the totals may have asked already), else a new one. */
 function checkCartNow(): Promise<boolean> {
   const latest = latestCartCheck;
-  return latest && !latest.done && latest.body === JSON.stringify(cartCheckRequest().body) ? latest.run : validateCartSnapshot();
+  return latest && !latest.done && latest.body === JSON.stringify(cartCheckRequest().body) ? latest.run : validateCartSnapshot({ renderUnchanged: false });
 }
+
+/** What the lines cost: what a quote is asked with, and their prices. Pictures, stock limits and free delivery (the quote prices it) are not in it. */
+const pricedLines = () => JSON.stringify(Object.entries(cartStore.get().items).map(([key, line]) =>
+  [key, line.id, line.variantId, line.quantity, line.price, line.properties, line.purchaseOptions, line.adjustments ?? [], line.fulfillmentKind ?? "physical"]));
 
 async function runCartCheck(renderUnchanged: boolean, { attributes, pricedCodes, body }: ReturnType<typeof cartCheckRequest>): Promise<boolean> {
   const attributesInput = document.getElementById("attributesInput") as HTMLInputElement | null;
@@ -1381,6 +1393,7 @@ async function runCartCheck(renderUnchanged: boolean, { attributes, pricedCodes,
     // re-prices) nothing, so choosing a delivery option quotes once; new add-on rows draw at once.
     const shown = () => JSON.stringify([cartStore.get().items, cartValidationIssues, cartRuleErrors(), cartValidationGlobalError, cartQuantityLimits, latestAllowedPaymentMethods, latestAddOnRows]);
     const shownBefore = shown();
+    const pricedBefore = pricedLines();
     const rawIssues = json?.data?.issues ?? json?.details?.itemIssues ?? [];
     let issues = Array.isArray(rawIssues) ? rawIssues : [];
     // A cart moved to a market in another currency takes its new prices at once,
@@ -1447,7 +1460,8 @@ async function runCartCheck(renderUnchanged: boolean, { attributes, pricedCodes,
       if (issues.length === 0) clearCartValidationSummary();
       updateCartValidationMessage();
     }
-    if (renderUnchanged || shown() !== shownBefore) await renderCartItems();
+    // A quote that stands is asked again only for lines that cost something else: the same request cannot change it.
+    if (renderUnchanged || shown() !== shownBefore) await renderCartItems(renderUnchanged || !quoteStands || pricedLines() !== pricedBefore);
     else {
       // The check names the inputs each line takes, whether or not the lines changed.
       paintLineInputs();
@@ -1562,6 +1576,7 @@ async function cartTotalsSettled(): Promise<void> {
 
 async function refreshTotals() {
   const quoteSequence = ++cartTaxQuoteSequence;
+  quoteStands = false;
   const { items: cartItems, discountCodes } = cartStore.get();
   // The estimate counts only what can be bought now (the quote refuses the rest):
   // the drawer's subtotal is the same `cartEstimate`.
@@ -1606,10 +1621,10 @@ async function refreshTotals() {
       : null);
   estimateShipping(latestDiscountFacts?.discounts ?? []);
   renderFreeDeliveryProgress(selectedMethod ? shippingFee : 0, totalAmount);
-  elements.taxRow?.classList.add("hidden");
   if (Object.keys(items).length === 0) {
     // Nothing left to buy: the total says so instead of keeping a stale amount.
-    if (Object.keys(cartItems).length > 0) totalEl.textContent = formatMoney(0);
+    elements.taxRow?.classList.add("hidden");
+    if (Object.keys(cartItems).length > 0) showTotal(elements, 0);
     return;
   }
 
@@ -1630,7 +1645,8 @@ async function refreshTotals() {
       estimateShipping(preview.discounts);
       setLineDiscounts(cartLineDiscountsOf(previewLines, previewLines.map(([key]) => sharesByKey.get(key) ?? 0)));
     }
-    totalEl.textContent = formatMoney(Math.max(0, totalAmount + shippingFee - discount));
+    elements.taxRow?.classList.add("hidden");
+    showTotal(elements, Math.max(0, totalAmount + shippingFee - discount));
     // No quote, so no buyer's methods: the cart page keeps its payment step.
     window.dispatchEvent(new CustomEvent("cart-quote-payment-methods", { detail: null }));
     if (elements.totalLabel) elements.totalLabel.textContent = activeCheckoutCopy().estimatedTotalText;
@@ -1644,7 +1660,10 @@ async function refreshTotals() {
     return;
   }
 
-  totalEl.textContent = activeCheckoutCopy().calculatingText;
+  // The last total and its tax stay until the new ones are here; only a first total says it is being worked out.
+  quoteStands = true;
+  totalEl.setAttribute("aria-busy", "true");
+  if (!/\p{Nd}/u.test(totalEl.textContent ?? "")) totalEl.textContent = activeCheckoutCopy().calculatingText;
   try {
     const { fetchAuthoritativeTaxQuote } = await loadTaxQuoteClient();
     const quote = await fetchAuthoritativeTaxQuote(quoteInput, fetch, QUOTE_RETRY_DELAYS_MS);
@@ -1660,6 +1679,7 @@ async function refreshTotals() {
     void renderBuyerUiWhenNeeded(quote.buyerUi, { onChange: refreshBuyerUi, targets: QUOTE_SLOTS, lineInputs: () => latestLineInputs });
   } catch (error) {
     if (quoteSequence !== cartTaxQuoteSequence) return;
+    quoteStands = false;
     // An item that changed is shown on its line and a refused delivery rate
     // re-reads the address's rates; only a real outage asks for a retry.
     const quoteClient = await loadTaxQuoteClient().catch(() => null);
@@ -1857,7 +1877,7 @@ function lineInputBar(): void {
   items.before(bar, status);
 }
 
-export async function renderCartItems() {
+export async function renderCartItems(reprice = true) {
   const lang = pageCheckoutLanguage();
   const cartItemsContainer = document.getElementById("cartItems");
   const cartItemsInput = document.getElementById(
@@ -1891,7 +1911,7 @@ export async function renderCartItems() {
   const pending = cartLinePending();
   if (pending) await pending;
   paintCartLines();
-  await updateTotals();
+  if (reprice) await updateTotals();
   syncCartPagePresentation(true);
 }
 
