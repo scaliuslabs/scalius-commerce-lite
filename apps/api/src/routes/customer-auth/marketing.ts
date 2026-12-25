@@ -6,10 +6,9 @@ import {
     updateAccountMarketingPreferences,
 } from "@scalius/core/modules/customer-marketing";
 import { MARKETING_CHANNELS, MARKETING_CONSENT_STATUSES } from "@scalius/shared/customer-marketing";
-import { errorResponses, jsonBody, jsonResponse, successEnvelope } from "../../schemas/responses";
+import { jsonBody, jsonResponse, successEnvelope } from "../../schemas/responses";
 import { ok } from "../../utils/api-response";
-import { UnauthorizedError } from "../../utils/api-error";
-import { requireCustomerSession } from "./shared";
+import { requireAccountId } from "./shared";
 import { notificationSender } from "../../background/notification-sender";
 
 const app = new OpenAPIHono<{ Bindings: Env }>();
@@ -23,12 +22,6 @@ const preferencesSchema = z.object({
     })),
 });
 
-async function accountId(c: Parameters<typeof requireCustomerSession>[0]): Promise<string> {
-    const { session } = await requireCustomerSession(c);
-    if (!session.customerId) throw new UnauthorizedError("Session expired. Please log in again.");
-    return session.customerId;
-}
-
 const getRoute = createRoute({
     method: "get",
     path: "/marketing",
@@ -40,11 +33,11 @@ const getRoute = createRoute({
     },
     tags: ["Customer Auth"],
     summary: "Get the account's marketing preferences",
-    responses: { 200: jsonResponse("Marketing preferences", successEnvelope(preferencesSchema)), ...errorResponses },
+    responses: { 200: jsonResponse("Marketing preferences", successEnvelope(preferencesSchema)) },
 });
 
 app.openapi(getRoute, async (c) => {
-    return ok(c, await getAccountMarketingPreferences(c.get("db"), await accountId(c)));
+    return ok(c, await getAccountMarketingPreferences(c.get("db"), await requireAccountId(c)));
 });
 
 const updateRoute = createRoute({
@@ -69,14 +62,11 @@ const updateRoute = createRoute({
             language: z.string().max(16).optional(),
         }).strict()),
     },
-    responses: {
-        200: jsonResponse("Preferences saved", successEnvelope(preferencesSchema.extend({ confirmationRequested: z.boolean() }))),
-        ...errorResponses,
-    },
+    responses: { 200: jsonResponse("Preferences saved", successEnvelope(preferencesSchema.extend({ confirmationRequested: z.boolean() }))) },
 });
 
 app.openapi(updateRoute, async (c) => {
-    const customerId = await accountId(c);
+    const customerId = await requireAccountId(c);
     const result = await updateAccountMarketingPreferences(c.get("db"), customerId, c.req.valid("json"), {
         env: c.env as never,
         send: notificationSender(c),

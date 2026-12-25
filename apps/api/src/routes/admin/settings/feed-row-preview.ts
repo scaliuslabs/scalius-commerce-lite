@@ -18,7 +18,7 @@ import {
 } from "@scalius/core/modules/settings";
 import { readStoreCurrency } from "@scalius/core/modules/markets";
 import { ok } from "../../../utils/api-response";
-import { errorResponses, jsonResponse, successEnvelope } from "../../../schemas/responses";
+import { jsonResponse, successEnvelope } from "../../../schemas/responses";
 import { PERMISSIONS } from "@scalius/core/auth/rbac/permissions";
 
 const app = adminRouter();
@@ -203,7 +203,6 @@ const route = createRoute({
   },
   responses: {
     200: jsonResponse("Bounded current-state emitted, omitted, or oversize outcomes in stable candidate order", successEnvelope(productFeedRowPreviewResponseSchema)),
-    ...errorResponses,
   },
 });
 

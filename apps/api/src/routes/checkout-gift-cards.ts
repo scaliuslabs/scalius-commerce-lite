@@ -17,10 +17,8 @@ import { ok } from "../utils/api-response";
 import { ServiceUnavailableError } from "../utils/api-error";
 import { getCredentialEncryptionKey } from "../utils/encryption-key";
 import {
-  errorResponses,
   jsonBody,
   jsonResponse,
-  serviceUnavailableResponse,
   successEnvelope,
 } from "../schemas/responses";
 
@@ -70,7 +68,8 @@ app.openapi(createRoute({
   summary: "Apply a gift card to checkout",
   description: "Proves a gift-card code and returns an opaque apply handle for the tax quote and the order. A card in the shop currency or a market's own currency pays an order in any currency of the store, at the store's rates. Any unusable card (unknown, disabled, expired, spent or in a currency the store has no rate for) answers the same way.",
   request: { body: jsonBody(codeBodySchema) },
-  responses: { 200: jsonResponse("The card can pay", successEnvelope(appliedGiftCardSchema)), ...errorResponses, 503: serviceUnavailableResponse },
+  responses: { 200: jsonResponse("The card can pay", successEnvelope(appliedGiftCardSchema)) },
+  errors: [503],
 }), async (c) => {
   const { code } = c.req.valid("json");
   const masterSecret = readMasterSecret(c.env);
@@ -106,7 +105,8 @@ app.openapi(createRoute({
   summary: "Check a gift card balance",
   description: "The last 4 characters, balance, expiry and status of a gift card, from its code in the POST body.",
   request: { body: jsonBody(codeBodySchema) },
-  responses: { 200: jsonResponse("Gift card balance", successEnvelope(giftCardBalanceSchema)), ...errorResponses, 503: serviceUnavailableResponse },
+  responses: { 200: jsonResponse("Gift card balance", successEnvelope(giftCardBalanceSchema)) },
+  errors: [503],
 }), async (c) => {
   const { code } = c.req.valid("json");
   const balance = await checkGiftCardBalance(c.get("db"), {

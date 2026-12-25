@@ -9,7 +9,7 @@ import {
 import { enforceBuyerWriteLimits } from "../../utils/conversation-http";
 import { validateReceiptToken } from "../../utils/order-receipt-token";
 import { created } from "../../utils/api-response";
-import { successEnvelope, errorResponses, conflictResponse, serviceUnavailableResponse } from "../../schemas/responses";
+import { successEnvelope } from "../../schemas/responses";
 import { sendOrderSupportRequestNotification } from "../../utils/order-notifications";
 import { receiptSupportRequestSchema, receiptSupportRequestActionSchema, supportRequestItemsSchema } from "./shared";
 import { notificationSender } from "../../background/notification-sender";
@@ -64,10 +64,8 @@ const createReceiptSupportRequestRoute = createRoute({
         },
       },
     },
-    409: conflictResponse,
-    ...errorResponses,
-    503: serviceUnavailableResponse,
   },
+  errors: [409, 503],
 });
 
 app.openapi(createReceiptSupportRequestRoute, async (c) => {

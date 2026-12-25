@@ -572,7 +572,7 @@ async function main() {
     writeFileSync(join(args.out, "results.json"), `${JSON.stringify(report, null, 2)}\n`);
     const reportFile = writeQualityReport(args.out, report);
     if (args.updateBaseline && summary.failingEntries === 0) {
-      rmSync(args.baseline, { recursive: true, force: true });
+      rmSync(join(args.baseline, "shots"), { recursive: true, force: true });
       cpSync(join(args.out, "shots"), join(args.baseline, "shots"), { recursive: true });
       console.log(`Baseline updated: ${args.baseline}`);
     } else if (args.updateBaseline) {

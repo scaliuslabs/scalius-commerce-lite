@@ -12,7 +12,7 @@ import { InlineError } from "~/components/admin/states/InlineError";
 import { useMessages } from "~/i18n";
 import { appKindsMessages } from "~/i18n/settings-app-kinds";
 import { useProviderPortAccess } from "~/lib/provider-port-access";
-import { appProvidersQuery, type AppProviderKind } from "~/lib/api-query-options/settings-screens";
+import { appProvidersQuery, type AppProviderKind } from "~/lib/api-query-options/app-providers";
 import { AppProviderStatus } from "./AppProviderStatus";
 import { SettingsCard } from "./SettingsPage";
 import { SwitchedOffServices, useSwitchedOffServices } from "./SwitchedOffServices";

@@ -29,6 +29,7 @@ import {
   DropdownMenuTrigger,
 } from "~/components/ui/dropdown-menu";
 import { Input } from "~/components/ui/input";
+import { NumberInput } from "~/components/ui/number-input";
 import { SearchableSelect } from "~/components/ui/searchable-select";
 import { Switch } from "~/components/ui/switch";
 import { Tabs, TabsList, TabsTrigger } from "~/components/ui/tabs";
@@ -47,7 +48,6 @@ import { countryName } from "~/lib/country-name";
 import { queryKeys } from "~/lib/query-keys";
 import { formatList } from "@scalius/shared/locale-words";
 import { formatNumber, getLocale, useLocale, useMessages } from "~/i18n";
-import { toLatinDigits } from "@scalius/shared/phone-input";
 import { settingsMessages } from "~/i18n/settings";
 import { shippingMessages } from "~/i18n/settings-shipping";
 import { ConfirmDialog } from "../shared/ConfirmDialog";
@@ -577,14 +577,13 @@ function DeleteAllDialog({
 }) {
   const t = useMessages(shippingMessages);
   const common = useMessages(settingsMessages);
-  const [typed, setTyped] = useState("");
+  const [typed, setTyped] = useState<number | null>(null);
   const shown = formatNumber(count);
-  const matches = toLatinDigits(typed).replace(/[,\s]/g, "") === String(count);
   return (
     <AlertDialog
       open={open}
       onOpenChange={(next) => {
-        if (!next) setTyped("");
+        if (!next) setTyped(null);
         onOpenChange(next);
       }}
     >
@@ -594,11 +593,11 @@ function DeleteAllDialog({
           <AlertDialogDescription>{t("deleteAllConfirm", { country: countryName(country) })}</AlertDialogDescription>
         </AlertDialogHeader>
         <SettingsField id="delete-all-confirm" label={t("deleteAllType", { count: shown })}>
-          <Input id="delete-all-confirm" inputMode="numeric" autoComplete="off" value={typed} onChange={(event) => setTyped(event.target.value)} />
+          <NumberInput id="delete-all-confirm" integer value={typed} onValueChange={setTyped} />
         </SettingsField>
         <AlertDialogFooter>
           <AlertDialogCancel disabled={deleting}>{common("cancel")}</AlertDialogCancel>
-          <Button type="button" variant="destructive" loading={deleting} disabled={!matches} onClick={onConfirm}>
+          <Button type="button" variant="destructive" loading={deleting} disabled={typed !== count} onClick={onConfirm}>
             {t("deleteAll")}
           </Button>
         </AlertDialogFooter>

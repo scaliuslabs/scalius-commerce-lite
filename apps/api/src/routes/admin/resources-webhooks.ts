@@ -29,7 +29,7 @@ import { PROTECTED_CUSTOMER_DATA } from "@scalius/shared/plugins/protected-data"
 import { AppError } from "@scalius/core/errors";
 import { created, ok } from "../../utils/api-response";
 import { getCredentialEncryptionKey } from "../../utils/encryption-key";
-import { conflictResponse, errorResponses, jsonBody, jsonResponse, successEnvelope } from "../../schemas/responses";
+import { jsonBody, jsonResponse, successEnvelope } from "../../schemas/responses";
 import { idempotencyKeyHeaderSchema } from "./idempotency";
 import { readAppWebhookAccess } from "../../plugins/webhook-access";
 import { requestStaffId } from "./request-actor";
@@ -109,8 +109,6 @@ const description = z.string().max(WEBHOOK_DESCRIPTION_MAX_LENGTH).nullable();
 const subscriptionId = z.object({ id: z.string().min(1).max(64) });
 const expectedRevision = z.number().int().positive().openapi({ description: "The subscription's `revision` you read; a stale one is refused with 409." });
 const subscriptionEnvelope = successEnvelope(z.object({ subscription: AppWebhookSubscription }));
-const writeResponses = { ...errorResponses, 409: conflictResponse };
-
 app.openapi(createRoute({
   operationId: "dashboard.resources.webhook_subscriptions.list",
   // An app's own webhook subscriptions (the route refuses any other caller).
@@ -131,7 +129,6 @@ app.openapi(createRoute({
       subscriptions: z.array(AppWebhookSubscription).max(MAX_APP_WEBHOOK_SUBSCRIPTIONS),
       nextCursor: nextCursorSchema,
     }))),
-    ...errorResponses,
   },
 }), async (c) => {
   const owner = await appOwner(c);
@@ -169,8 +166,8 @@ app.openapi(createRoute({
   },
   responses: {
     201: jsonResponse("The subscription and its signing secret (shown once)", successEnvelope(z.object({ subscription: AppWebhookSubscription, secret: z.string() }))),
-    ...writeResponses,
   },
+  errors: [409],
 }), async (c) => {
   const owner = await appOwner(c);
   c.set("idempotencySecretResponse", true);
@@ -203,7 +200,8 @@ app.openapi(createRoute({
       status: z.enum(["active", "disabled"]).optional(),
     }).strict()),
   },
-  responses: { 200: jsonResponse("The subscription", subscriptionEnvelope), ...writeResponses },
+  responses: { 200: jsonResponse("The subscription", subscriptionEnvelope) },
+  errors: [409],
 }), async (c) => {
   const owner = await appOwner(c);
   const { expectedRevision, ...changes } = c.req.valid("json");
@@ -221,7 +219,8 @@ app.openapi(createRoute({
   tags: ["App API - Webhooks"],
   summary: "Delete one of the app's webhook subscriptions and its delivery log",
   request: { params: subscriptionId, query: z.object({ expectedRevision: z.coerce.number().int().positive() }) },
-  responses: { 200: jsonResponse("Deleted", successEnvelope(z.object({ id: z.string(), deleted: z.literal(true) }))), ...writeResponses },
+  responses: { 200: jsonResponse("Deleted", successEnvelope(z.object({ id: z.string(), deleted: z.literal(true) }))) },
+  errors: [409],
 }), async (c) => {
   const owner = await appOwner(c);
   const { id } = c.req.valid("param");

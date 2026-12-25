@@ -25,11 +25,14 @@ import {
 import { NotFoundError, ConflictError, ValidationError } from "@scalius/core/errors";
 import { identityKey } from "@scalius/shared/identity-key";
 import {
+    attributeNumberStyle,
     canonicalAttributeNumber,
     defaultAttributeFacetDisplay,
     isAttributeFacetDisplayAllowed,
     parseAttributeNumber,
 } from "@scalius/shared/catalog-attributes";
+import { POINT_DECIMAL } from "@scalius/shared/number-text";
+import { readStoreCountry } from "../../utils/store-country";
 import { canonicalAttributeNumberSql } from "../../utils/attribute-number-sql";
 import type { BatchItem } from "drizzle-orm/batch";
 
@@ -1090,7 +1093,7 @@ async function findPresetRow(db: Database, attributeId: string, value: string) {
  * <unit>]`), whatever unit it names; null when the text holds no number.
  */
 function productValueNumberMatch(attributeId: string, value: string): SQL | null {
-    const number = parseAttributeNumber(value.trim().split(/\s+/, 1)[0] ?? "");
+    const number = parseAttributeNumber(value.trim().split(/\s+/, 1)[0] ?? "", POINT_DECIMAL);
     if (number === null) return null;
     const v = productAttributeValues;
     return and(
@@ -1171,7 +1174,7 @@ export async function renameAttributeValue(
         return;
     }
 
-    const encoded = encodeAttributeValue(attribute.valueType, target, attribute.unit);
+    const encoded = encodeAttributeValue(attribute.valueType, target, attribute.unit, attributeNumberStyle(await readStoreCountry(db)));
     if (encoded === null) {
         throw new ValidationError(
             attribute.valueType === "number"

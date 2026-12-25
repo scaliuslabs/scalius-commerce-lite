@@ -1,5 +1,5 @@
 // Plugin cron (packages/plugin-sdk/docs/apps.md, "Extension points" 5), run from the
-// API's sweep rotation (every 15 minutes at standard capacity, every 23 minutes at small capacity;
+// API's sweep rotation (every 15 minutes at standard capacity, about every 20 minutes at small capacity;
 // scheduled/slices.ts). Each tick, for every job of every active plugin, the latest
 // slot of its schedule at or before now (store wall clock, 24 hour lookback)
 // runs once:

@@ -23,7 +23,7 @@ export type StoreWordClass = "action" | "amount";
  */
 export const STORE_ACTION_AND_AMOUNT_WORDS: Readonly<Record<string, Readonly<{ en: string; bn: string; class: StoreWordClass }>>> = {
   subtotalText: { en: "Subtotal", bn: "পণ্যের মোট", class: "amount" },
-  shippingText: { en: "Shipping", bn: "ডেলিভারি চার্জ", class: "amount" },
+  shippingText: { en: "Delivery", bn: "ডেলিভারি", class: "amount" },
   discountText: { en: "Discount", bn: "ছাড়", class: "amount" },
   totalText: { en: "Total", bn: "সর্বমোট", class: "amount" },
   estimatedTotalText: { en: "Estimated total", bn: "আনুমানিক সর্বমোট", class: "amount" },
@@ -60,7 +60,7 @@ export const STORE_ACTION_AND_AMOUNT_WORDS: Readonly<Record<string, Readonly<{ e
  * held to the fixed words too, so no label is checked less strictly than a
  * sentence ("Place order" is refused as a heading as it is as a text).
  * `own` names the words that are a row's truthful name for itself (a
- * discount titled "Discount", a shipping rate named "Shipping"). A label of
+ * discount titled "Discount", a shipping rate named "Delivery"). A label of
  * an `action` or `amount` kind is also refused when one of its words mixes
  * Latin letters with Cyrillic or Greek ones ("Раy now").
  */
@@ -73,7 +73,7 @@ export const STORE_WORD_LABEL_KINDS = {
   "purchase-option": { reach: ["action", "fixed"] },
   // A name in the list of ways to pay or deliver the buyer picks from (a function's rename): never the store's action.
   "payment-method": { reach: ["action", "fixed"] },
-  // A delivery rate's name is drawn only inside the store's own words ("Delivery · {method}"), so "Shipping" is its own name.
+  // A delivery rate's name is drawn only inside the store's own words ("Delivery · {method}"), so "Delivery" is its own name.
   "shipping-rate": { reach: ["action", "fixed"], own: ["shippingText"] },
   // Drawn as or beside a money row.
   "add-on": { reach: ["amount", "fixed"] },
