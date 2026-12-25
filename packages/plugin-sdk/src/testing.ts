@@ -35,6 +35,7 @@ import {
   type PluginUiDocument,
   type PluginUiJson,
   type PluginUiNode,
+  type PluginUiRouteAction,
   type PluginFunctionInputDraft,
   type PluginFunctionOutput,
   type PluginFunctionPoint,
@@ -237,6 +238,13 @@ export type PluginFormTestResult = PluginUiFormSubmission & {
   /** The answer as the dashboard reads it (`parsePluginUiActionResult`); empty when nothing was sent. */
   result: PluginUiActionResult;
 };
+
+/** `pressAction`'s result: the body the dashboard sent, the route's run and its answer as the dashboard reads it. */
+export interface PluginActionTestResult {
+  sent: Record<string, unknown>;
+  run: PluginInvocationResult;
+  result: PluginUiActionResult;
+}
 
 /** `harness.fn`'s result: the checked answer, or the host's refusal (`function_invalid_output`). */
 export type PluginFunctionTestResult<P extends PluginRunPoint> = Omit<PluginInvocationResult, "value"> & { value: PluginFunctionOutput<P> | null };
@@ -1359,19 +1367,47 @@ export async function submitForm(
   }
   const submission = pluginUiFormSubmission(inputs, drafts, HARNESS_CURRENCY.get(harness) ?? "BDT");
   if (Object.keys(submission.problems).length > 0) return { ...submission, sent: null, run: null, result: {} };
-  const method = form.action.method ?? "POST";
-  const declared = harness.manifest.routes.admin.find((entry) => entry.name === form.action.route);
+  return { ...submission, ...await sendAction(harness, form.action, { values: submission.values }, options.resource) };
+}
+
+/**
+ * Presses one of a document's buttons as the dashboard does: the button with
+ * these words sends its action's body (plus `resource` and `ids` on a
+ * resource card: `options.resource`) to its route, and the answer is read as
+ * `submitForm` reads a form's. A `confirm` counts as confirmed; a disabled
+ * button and one that only opens a page throw, as nothing would be sent.
+ */
+export async function pressAction(
+  harness: PluginTestHarness,
+  document: PluginUiDocument,
+  label: string,
+  options: { resource?: { target: string; id: string } } = {},
+): Promise<PluginActionTestResult> {
+  const buttons = pluginUiNodes(document.root).filter((node): node is Extract<PluginUiNode, { type: "button" }> => node.type === "button");
+  const found = buttons.filter((button) => button.label === label);
+  if (found.length !== 1) throw new Error(`The document has ${found.length === 0 ? "no" : "more than one"} button ${JSON.stringify(label)} (its buttons: ${buttons.map((button) => button.label).join(", ") || "none"}).`);
+  const [button] = found;
+  if (button!.disabled) throw new Error(`The button ${JSON.stringify(label)} is disabled: staff cannot press it.`);
+  if (button!.action.kind !== "route") throw new Error(`The button ${JSON.stringify(label)} sends nothing to your app: its action is ${button!.action.kind}.`);
+  return sendAction(harness, button!.action, {}, options.resource);
+}
+
+/** What the dashboard does with a form's or button's action: its body and the dashboard's own keys to the declared route, the answer read. */
+async function sendAction(
+  harness: PluginTestHarness,
+  action: PluginUiRouteAction,
+  own: Record<string, unknown>,
+  resource: { target: string; id: string } | undefined,
+): Promise<PluginActionTestResult> {
+  const method = action.method ?? "POST";
+  const declared = harness.manifest.routes.admin.find((entry) => entry.name === action.route);
   if (!declared || !(declared.methods as readonly string[]).includes(method)) {
-    throw new Error(`The form sends ${method} to admin route ${form.action.route}, which the manifest does not declare: the dashboard sends nothing.`);
+    throw new Error(`The document sends ${method} to admin route ${action.route}, which the manifest does not declare: the dashboard sends nothing.`);
   }
   // The dashboard's own keys win over anything the app put in `body`.
-  const sent: Record<string, unknown> = {
-    ...(form.action.body ?? {}),
-    values: submission.values,
-    ...(options.resource ? { resource: options.resource.target, ids: [options.resource.id] } : {}),
-  };
-  const run = await harness.route("admin", form.action.route, { method, subpath: form.action.subpath ?? "", body: sent });
+  const sent = { ...(action.body ?? {}), ...own, ...(resource ? { resource: resource.target, ids: [resource.id] } : {}) };
+  const run = await harness.route("admin", action.route, { method, subpath: action.subpath ?? "", body: sent });
   const read = readActionResult((run.value as { body?: unknown } | null)?.body);
-  if (!read.ok) throw new Error(`Admin route ${form.action.route} answered no action result the dashboard can read (ui.result): ${read.issues.map((issue) => `${issue.path}: ${issue.message}`).join("; ")}`);
-  return { ...submission, sent, run, result: read.result };
+  if (!read.ok) throw new Error(`Admin route ${action.route} answered no action result the dashboard can read (ui.result): ${read.issues.map((issue) => `${issue.path}: ${issue.message}`).join("; ")}`);
+  return { sent, run, result: read.result };
 }

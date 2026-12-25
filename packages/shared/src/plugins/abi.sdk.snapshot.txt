@@ -2991,6 +2991,11 @@ export type PluginFormTestResult = PluginUiFormSubmission & {
     run: PluginInvocationResult | null;
     result: PluginUiActionResult;
 };
+export interface PluginActionTestResult {
+    sent: Record<string, unknown>;
+    run: PluginInvocationResult;
+    result: PluginUiActionResult;
+}
 export type PluginFunctionTestResult<P extends PluginRunPoint> = Omit<PluginInvocationResult, "value"> & {
     value: PluginFunctionOutput<P> | null;
 };
@@ -4524,6 +4529,12 @@ export declare function submitForm(harness: PluginTestHarness, document: PluginU
         id: string;
     };
 }): Promise<PluginFormTestResult>;
+export declare function pressAction(harness: PluginTestHarness, document: PluginUiDocument, label: string, options?: {
+    resource?: {
+        target: string;
+        id: string;
+    };
+}): Promise<PluginActionTestResult>;
 
 // packages/plugin-sdk/src/text.d.ts
 export declare function textFor<T>(language: string | null | undefined, texts: {
