@@ -1,8 +1,8 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "3bd67ef6-6caf-44ad-92d6-cefe312addfb",
-  "prevId": "3cf9e398-b123-41c0-889d-722374450562",
+  "id": "0cadbe14-8cec-4c59-8a9b-5a7020bf5ab2",
+  "prevId": "465ae9ac-2d5f-46d7-83c1-9d6f97dec12f",
   "tables": {
     "account": {
       "name": "account",
@@ -13931,12 +13931,12 @@
           ],
           "isUnique": false
         },
-        "orders_list_total_idx": {
-          "name": "orders_list_total_idx",
+        "orders_list_shop_total_idx": {
+          "name": "orders_list_shop_total_idx",
           "columns": [
             "deleted_at",
             "archived_at",
-            "total_amount_minor",
+            "total_shop_minor",
             "id"
           ],
           "isUnique": false

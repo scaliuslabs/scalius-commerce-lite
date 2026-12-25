@@ -1,21 +1,21 @@
-import { allowsCashOnDelivery, type FulfillmentType } from "./fulfilment";
+// What an order owes at checkout, as the server's quote says it: the storefront
+// draws it, and never works it out itself (core's `orderDue`, `payableMethods`).
 
-/**
- * Whether an order takes the store's deposit plan: the advance online now and
- * the rest in cash on delivery. The rest is cash, so the plan applies only
- * where cash fits every line (`allowsCashOnDelivery`): an order with a
- * download or a gift card is paid in full online and delivers them at once,
- * never waiting for a courier to collect a balance. Amounts must use the same
- * currency/unit; gift-card and foreign-currency flows disable deposits before
- * calling.
- */
-export function isDepositPaymentRequired(
-  config: { partialPaymentEnabled: boolean; partialPaymentAmount: number },
-  totalAmount: number,
-  /** The order's line types (`fulfillmentType`; null: a physical line before its delivery method). */
-  lineTypes: readonly (FulfillmentType | null)[],
-): boolean {
-  const deposit = Number(config.partialPaymentAmount);
-  return config.partialPaymentEnabled && allowsCashOnDelivery(lineTypes)
-    && Number.isFinite(deposit) && deposit > 0 && deposit < totalAmount;
+export interface OrderDue {
+  /** What an online payment started now is: the whole order, the advance, or what gift cards left. */
+  type: "full" | "deposit" | "balance";
+  nowMinor: number;
+  /** Collected in cash on delivery after an advance; else 0. */
+  onDeliveryMinor: number;
+}
+
+/** Why no method can pay an order, by what the buyer can do about it. */
+export const NO_PAYMENT_METHOD_REASONS = ["amount", "currency", "country", "lines", "buyer", "store"] as const;
+export type NoPaymentMethodReason = (typeof NO_PAYMENT_METHOD_REASONS)[number];
+
+/** Why nothing can pay; for `amount`, the smallest and largest charge a method takes (minor units), when known. */
+export interface NoPaymentMethod {
+  reason: NoPaymentMethodReason;
+  atLeastMinor: number | null;
+  atMostMinor: number | null;
 }

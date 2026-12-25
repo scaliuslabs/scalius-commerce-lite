@@ -775,6 +775,22 @@
   "kind": "max",
   "value": 5000
  },
+ "section|app.style.image max_length": {
+  "kind": "max",
+  "value": 64
+ },
+ "section|app.style.image min_length": {
+  "kind": "min",
+  "value": 1
+ },
+ "section|app.style.phoneImage max_length": {
+  "kind": "max",
+  "value": 64
+ },
+ "section|app.style.phoneImage min_length": {
+  "kind": "min",
+  "value": 1
+ },
  "section|banner_mosaic.bindings{key} max_length": {
   "kind": "max",
   "value": 160
@@ -826,6 +842,22 @@
  "section|banner_mosaic.skin.values{}|4[]{}|0 max_length": {
   "kind": "max",
   "value": 5000
+ },
+ "section|banner_mosaic.style.image max_length": {
+  "kind": "max",
+  "value": 64
+ },
+ "section|banner_mosaic.style.image min_length": {
+  "kind": "min",
+  "value": 1
+ },
+ "section|banner_mosaic.style.phoneImage max_length": {
+  "kind": "max",
+  "value": 64
+ },
+ "section|banner_mosaic.style.phoneImage min_length": {
+  "kind": "min",
+  "value": 1
  },
  "section|banner.bindings{key} max_length": {
   "kind": "max",
@@ -883,6 +915,22 @@
   "kind": "max",
   "value": 5000
  },
+ "section|banner.style.image max_length": {
+  "kind": "max",
+  "value": 64
+ },
+ "section|banner.style.image min_length": {
+  "kind": "min",
+  "value": 1
+ },
+ "section|banner.style.phoneImage max_length": {
+  "kind": "max",
+  "value": 64
+ },
+ "section|banner.style.phoneImage min_length": {
+  "kind": "min",
+  "value": 1
+ },
  "section|brand_wall.bindings{key} max_length": {
   "kind": "max",
   "value": 160
@@ -914,6 +962,22 @@
  "section|brand_wall.skin.values{}|4[]{}|0 max_length": {
   "kind": "max",
   "value": 5000
+ },
+ "section|brand_wall.style.image max_length": {
+  "kind": "max",
+  "value": 64
+ },
+ "section|brand_wall.style.image min_length": {
+  "kind": "min",
+  "value": 1
+ },
+ "section|brand_wall.style.phoneImage max_length": {
+  "kind": "max",
+  "value": 64
+ },
+ "section|brand_wall.style.phoneImage min_length": {
+  "kind": "min",
+  "value": 1
  },
  "section|category_tiles.bindings{key} max_length": {
   "kind": "max",
@@ -959,6 +1023,22 @@
   "kind": "max",
   "value": 5000
  },
+ "section|category_tiles.style.image max_length": {
+  "kind": "max",
+  "value": 64
+ },
+ "section|category_tiles.style.image min_length": {
+  "kind": "min",
+  "value": 1
+ },
+ "section|category_tiles.style.phoneImage max_length": {
+  "kind": "max",
+  "value": 64
+ },
+ "section|category_tiles.style.phoneImage min_length": {
+  "kind": "min",
+  "value": 1
+ },
  "section|collections.bindings{key} max_length": {
   "kind": "max",
   "value": 160
@@ -1003,6 +1083,22 @@
   "kind": "max",
   "value": 5000
  },
+ "section|collections.style.image max_length": {
+  "kind": "max",
+  "value": 64
+ },
+ "section|collections.style.image min_length": {
+  "kind": "min",
+  "value": 1
+ },
+ "section|collections.style.phoneImage max_length": {
+  "kind": "max",
+  "value": 64
+ },
+ "section|collections.style.phoneImage min_length": {
+  "kind": "min",
+  "value": 1
+ },
  "section|deal_block.bindings{key} max_length": {
   "kind": "max",
   "value": 160
@@ -1039,6 +1135,18 @@
   "kind": "min",
   "value": 1
  },
+ "section|deal_block.settings.source|products.productIds max_length": {
+  "kind": "max",
+  "value": 12
+ },
+ "section|deal_block.settings.source|products.productIds[] max_length": {
+  "kind": "max",
+  "value": 64
+ },
+ "section|deal_block.settings.source|products.productIds[] min_length": {
+  "kind": "min",
+  "value": 1
+ },
  "section|deal_block.settings.title max_length": {
   "kind": "max",
   "value": 80
@@ -1066,6 +1174,22 @@
  "section|deal_block.skin.values{}|4[]{}|0 max_length": {
   "kind": "max",
   "value": 5000
+ },
+ "section|deal_block.style.image max_length": {
+  "kind": "max",
+  "value": 64
+ },
+ "section|deal_block.style.image min_length": {
+  "kind": "min",
+  "value": 1
+ },
+ "section|deal_block.style.phoneImage max_length": {
+  "kind": "max",
+  "value": 64
+ },
+ "section|deal_block.style.phoneImage min_length": {
+  "kind": "min",
+  "value": 1
  },
  "section|editorial.bindings{key} max_length": {
   "kind": "max",
@@ -1159,6 +1283,22 @@
   "kind": "max",
   "value": 5000
  },
+ "section|editorial.style.image max_length": {
+  "kind": "max",
+  "value": 64
+ },
+ "section|editorial.style.image min_length": {
+  "kind": "min",
+  "value": 1
+ },
+ "section|editorial.style.phoneImage max_length": {
+  "kind": "max",
+  "value": 64
+ },
+ "section|editorial.style.phoneImage min_length": {
+  "kind": "min",
+  "value": 1
+ },
  "section|endless_grid.bindings{key} max_length": {
   "kind": "max",
   "value": 160
@@ -1190,6 +1330,22 @@
  "section|endless_grid.skin.values{}|4[]{}|0 max_length": {
   "kind": "max",
   "value": 5000
+ },
+ "section|endless_grid.style.image max_length": {
+  "kind": "max",
+  "value": 64
+ },
+ "section|endless_grid.style.image min_length": {
+  "kind": "min",
+  "value": 1
+ },
+ "section|endless_grid.style.phoneImage max_length": {
+  "kind": "max",
+  "value": 64
+ },
+ "section|endless_grid.style.phoneImage min_length": {
+  "kind": "min",
+  "value": 1
  },
  "section|faq.bindings{key} max_length": {
   "kind": "max",
@@ -1247,6 +1403,22 @@
   "kind": "max",
   "value": 5000
  },
+ "section|faq.style.image max_length": {
+  "kind": "max",
+  "value": 64
+ },
+ "section|faq.style.image min_length": {
+  "kind": "min",
+  "value": 1
+ },
+ "section|faq.style.phoneImage max_length": {
+  "kind": "max",
+  "value": 64
+ },
+ "section|faq.style.phoneImage min_length": {
+  "kind": "min",
+  "value": 1
+ },
  "section|hero.bindings{key} max_length": {
   "kind": "max",
   "value": 160
@@ -1282,10 +1454,6 @@
  "section|hero.settings.slides[].alt max_length": {
   "kind": "max",
   "value": 160
- },
- "section|hero.settings.slides[].alt min_length": {
-  "kind": "min",
-  "value": 1
  },
  "section|hero.settings.slides[].bindings{key} max_length": {
   "kind": "max",
@@ -1387,6 +1555,22 @@
   "kind": "max",
   "value": 5000
  },
+ "section|hero.style.image max_length": {
+  "kind": "max",
+  "value": 64
+ },
+ "section|hero.style.image min_length": {
+  "kind": "min",
+  "value": 1
+ },
+ "section|hero.style.phoneImage max_length": {
+  "kind": "max",
+  "value": 64
+ },
+ "section|hero.style.phoneImage min_length": {
+  "kind": "min",
+  "value": 1
+ },
  "section|lookbook.bindings{key} max_length": {
   "kind": "max",
   "value": 160
@@ -1412,6 +1596,18 @@
   "value": 64
  },
  "section|lookbook.settings.source|collection.collectionId min_length": {
+  "kind": "min",
+  "value": 1
+ },
+ "section|lookbook.settings.source|products.productIds max_length": {
+  "kind": "max",
+  "value": 12
+ },
+ "section|lookbook.settings.source|products.productIds[] max_length": {
+  "kind": "max",
+  "value": 64
+ },
+ "section|lookbook.settings.source|products.productIds[] min_length": {
   "kind": "min",
   "value": 1
  },
@@ -1442,6 +1638,22 @@
  "section|lookbook.skin.values{}|4[]{}|0 max_length": {
   "kind": "max",
   "value": 5000
+ },
+ "section|lookbook.style.image max_length": {
+  "kind": "max",
+  "value": 64
+ },
+ "section|lookbook.style.image min_length": {
+  "kind": "min",
+  "value": 1
+ },
+ "section|lookbook.style.phoneImage max_length": {
+  "kind": "max",
+  "value": 64
+ },
+ "section|lookbook.style.phoneImage min_length": {
+  "kind": "min",
+  "value": 1
  },
  "section|newsletter.bindings{key} max_length": {
   "kind": "max",
@@ -1491,6 +1703,22 @@
   "kind": "max",
   "value": 5000
  },
+ "section|newsletter.style.image max_length": {
+  "kind": "max",
+  "value": 64
+ },
+ "section|newsletter.style.image min_length": {
+  "kind": "min",
+  "value": 1
+ },
+ "section|newsletter.style.phoneImage max_length": {
+  "kind": "max",
+  "value": 64
+ },
+ "section|newsletter.style.phoneImage min_length": {
+  "kind": "min",
+  "value": 1
+ },
  "section|objects.bindings{key} max_length": {
   "kind": "max",
   "value": 160
@@ -1535,6 +1763,22 @@
   "kind": "max",
   "value": 5000
  },
+ "section|objects.style.image max_length": {
+  "kind": "max",
+  "value": 64
+ },
+ "section|objects.style.image min_length": {
+  "kind": "min",
+  "value": 1
+ },
+ "section|objects.style.phoneImage max_length": {
+  "kind": "max",
+  "value": 64
+ },
+ "section|objects.style.phoneImage min_length": {
+  "kind": "min",
+  "value": 1
+ },
  "section|product_grid.bindings{key} max_length": {
   "kind": "max",
   "value": 160
@@ -1571,6 +1815,18 @@
   "kind": "min",
   "value": 1
  },
+ "section|product_grid.settings.source|products.productIds max_length": {
+  "kind": "max",
+  "value": 12
+ },
+ "section|product_grid.settings.source|products.productIds[] max_length": {
+  "kind": "max",
+  "value": 64
+ },
+ "section|product_grid.settings.source|products.productIds[] min_length": {
+  "kind": "min",
+  "value": 1
+ },
  "section|product_grid.settings.title max_length": {
   "kind": "max",
   "value": 80
@@ -1599,6 +1855,22 @@
   "kind": "max",
   "value": 5000
  },
+ "section|product_grid.style.image max_length": {
+  "kind": "max",
+  "value": 64
+ },
+ "section|product_grid.style.image min_length": {
+  "kind": "min",
+  "value": 1
+ },
+ "section|product_grid.style.phoneImage max_length": {
+  "kind": "max",
+  "value": 64
+ },
+ "section|product_grid.style.phoneImage min_length": {
+  "kind": "min",
+  "value": 1
+ },
  "section|product_rail.bindings{key} max_length": {
   "kind": "max",
   "value": 160
@@ -1624,6 +1896,18 @@
   "value": 64
  },
  "section|product_rail.settings.source|collection.collectionId min_length": {
+  "kind": "min",
+  "value": 1
+ },
+ "section|product_rail.settings.source|products.productIds max_length": {
+  "kind": "max",
+  "value": 12
+ },
+ "section|product_rail.settings.source|products.productIds[] max_length": {
+  "kind": "max",
+  "value": 64
+ },
+ "section|product_rail.settings.source|products.productIds[] min_length": {
   "kind": "min",
   "value": 1
  },
@@ -1654,6 +1938,22 @@
  "section|product_rail.skin.values{}|4[]{}|0 max_length": {
   "kind": "max",
   "value": 5000
+ },
+ "section|product_rail.style.image max_length": {
+  "kind": "max",
+  "value": 64
+ },
+ "section|product_rail.style.image min_length": {
+  "kind": "min",
+  "value": 1
+ },
+ "section|product_rail.style.phoneImage max_length": {
+  "kind": "max",
+  "value": 64
+ },
+ "section|product_rail.style.phoneImage min_length": {
+  "kind": "min",
+  "value": 1
  },
  "section|product_tabs.bindings{key} max_length": {
   "kind": "max",
@@ -1699,6 +1999,18 @@
   "kind": "min",
   "value": 1
  },
+ "section|product_tabs.settings.tabs[].source|products.productIds max_length": {
+  "kind": "max",
+  "value": 12
+ },
+ "section|product_tabs.settings.tabs[].source|products.productIds[] max_length": {
+  "kind": "max",
+  "value": 64
+ },
+ "section|product_tabs.settings.tabs[].source|products.productIds[] min_length": {
+  "kind": "min",
+  "value": 1
+ },
  "section|product_tabs.settings.title max_length": {
   "kind": "max",
   "value": 80
@@ -1726,6 +2038,22 @@
  "section|product_tabs.skin.values{}|4[]{}|0 max_length": {
   "kind": "max",
   "value": 5000
+ },
+ "section|product_tabs.style.image max_length": {
+  "kind": "max",
+  "value": 64
+ },
+ "section|product_tabs.style.image min_length": {
+  "kind": "min",
+  "value": 1
+ },
+ "section|product_tabs.style.phoneImage max_length": {
+  "kind": "max",
+  "value": 64
+ },
+ "section|product_tabs.style.phoneImage min_length": {
+  "kind": "min",
+  "value": 1
  },
  "section|recently_viewed.bindings{key} max_length": {
   "kind": "max",
@@ -1758,6 +2086,22 @@
  "section|recently_viewed.skin.values{}|4[]{}|0 max_length": {
   "kind": "max",
   "value": 5000
+ },
+ "section|recently_viewed.style.image max_length": {
+  "kind": "max",
+  "value": 64
+ },
+ "section|recently_viewed.style.image min_length": {
+  "kind": "min",
+  "value": 1
+ },
+ "section|recently_viewed.style.phoneImage max_length": {
+  "kind": "max",
+  "value": 64
+ },
+ "section|recently_viewed.style.phoneImage min_length": {
+  "kind": "min",
+  "value": 1
  },
  "section|seo_text.bindings{key} max_length": {
   "kind": "max",
@@ -1794,6 +2138,22 @@
  "section|seo_text.skin.values{}|4[]{}|0 max_length": {
   "kind": "max",
   "value": 5000
+ },
+ "section|seo_text.style.image max_length": {
+  "kind": "max",
+  "value": 64
+ },
+ "section|seo_text.style.image min_length": {
+  "kind": "min",
+  "value": 1
+ },
+ "section|seo_text.style.phoneImage max_length": {
+  "kind": "max",
+  "value": 64
+ },
+ "section|seo_text.style.phoneImage min_length": {
+  "kind": "min",
+  "value": 1
  },
  "section|shop_by.bindings{key} max_length": {
   "kind": "max",
@@ -1859,6 +2219,22 @@
   "kind": "max",
   "value": 5000
  },
+ "section|shop_by.style.image max_length": {
+  "kind": "max",
+  "value": 64
+ },
+ "section|shop_by.style.image min_length": {
+  "kind": "min",
+  "value": 1
+ },
+ "section|shop_by.style.phoneImage max_length": {
+  "kind": "max",
+  "value": 64
+ },
+ "section|shop_by.style.phoneImage min_length": {
+  "kind": "min",
+  "value": 1
+ },
  "section|specifications.bindings{key} max_length": {
   "kind": "max",
   "value": 160
@@ -1910,6 +2286,22 @@
  "section|specifications.skin.values{}|4[]{}|0 max_length": {
   "kind": "max",
   "value": 5000
+ },
+ "section|specifications.style.image max_length": {
+  "kind": "max",
+  "value": 64
+ },
+ "section|specifications.style.image min_length": {
+  "kind": "min",
+  "value": 1
+ },
+ "section|specifications.style.phoneImage max_length": {
+  "kind": "max",
+  "value": 64
+ },
+ "section|specifications.style.phoneImage min_length": {
+  "kind": "min",
+  "value": 1
  },
  "section|usp_strip.bindings{key} max_length": {
   "kind": "max",
@@ -1963,6 +2355,22 @@
   "kind": "max",
   "value": 5000
  },
+ "section|usp_strip.style.image max_length": {
+  "kind": "max",
+  "value": 64
+ },
+ "section|usp_strip.style.image min_length": {
+  "kind": "min",
+  "value": 1
+ },
+ "section|usp_strip.style.phoneImage max_length": {
+  "kind": "max",
+  "value": 64
+ },
+ "section|usp_strip.style.phoneImage min_length": {
+  "kind": "min",
+  "value": 1
+ },
  "section|utility_cards.bindings{key} max_length": {
   "kind": "max",
   "value": 160
@@ -2014,5 +2422,81 @@
  "section|utility_cards.skin.values{}|4[]{}|0 max_length": {
   "kind": "max",
   "value": 5000
+ },
+ "section|utility_cards.style.image max_length": {
+  "kind": "max",
+  "value": 64
+ },
+ "section|utility_cards.style.image min_length": {
+  "kind": "min",
+  "value": 1
+ },
+ "section|utility_cards.style.phoneImage max_length": {
+  "kind": "max",
+  "value": 64
+ },
+ "section|utility_cards.style.phoneImage min_length": {
+  "kind": "min",
+  "value": 1
+ },
+ "section|video.bindings{key} max_length": {
+  "kind": "max",
+  "value": 160
+ },
+ "section|video.settings.mediaId max_length": {
+  "kind": "max",
+  "value": 64
+ },
+ "section|video.settings.mediaId min_length": {
+  "kind": "min",
+  "value": 1
+ },
+ "section|video.settings.title max_length": {
+  "kind": "max",
+  "value": 80
+ },
+ "section|video.settings.video max_length": {
+  "kind": "max",
+  "value": 300
+ },
+ "section|video.skin.bindings{key} max_length": {
+  "kind": "max",
+  "value": 160
+ },
+ "section|video.skin.values{}|0 max_length": {
+  "kind": "max",
+  "value": 5000
+ },
+ "section|video.skin.values{}|3 max_length": {
+  "kind": "max",
+  "value": 50
+ },
+ "section|video.skin.values{}|3[] max_length": {
+  "kind": "max",
+  "value": 64
+ },
+ "section|video.skin.values{}|4 max_length": {
+  "kind": "max",
+  "value": 24
+ },
+ "section|video.skin.values{}|4[]{}|0 max_length": {
+  "kind": "max",
+  "value": 5000
+ },
+ "section|video.style.image max_length": {
+  "kind": "max",
+  "value": 64
+ },
+ "section|video.style.image min_length": {
+  "kind": "min",
+  "value": 1
+ },
+ "section|video.style.phoneImage max_length": {
+  "kind": "max",
+  "value": 64
+ },
+ "section|video.style.phoneImage min_length": {
+  "kind": "min",
+  "value": 1
  }
 }

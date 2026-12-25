@@ -16,6 +16,15 @@ export interface PayableGateway {
   paymentKind?: string;
 }
 
+/**
+ * Every method the store takes, whatever this page's currency: an order is in
+ * its delivery country's, and its quote names the ones that pay it. (A
+ * configuration cached before the API answered them has the page's own.)
+ */
+export function storeMethods<T>(config: { gateways: T[]; storeGateways?: T[] }): T[] {
+  return config.storeGateways ?? config.gateways;
+}
+
 const isCash = (gateway: PayableGateway) => gateway.paymentKind === "cash_on_delivery" || gateway.flow === "cod";
 
 /**

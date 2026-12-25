@@ -28,6 +28,9 @@ export const HERO_SLIDE_DEFAULT_FOCAL_POINT: Readonly<HeroSlideFocalPoint> = STO
 export interface HeroSlide {
   id: string;
   url: string;
+  /** The image's own size, when Files knows it (a cropped banner asks for the width it draws). */
+  width?: number | null;
+  height?: number | null;
   /** The image's alt text (what it shows); never drawn over the banner. */
   title: string;
   /** Optional words drawn over the banner; empty for artwork that has its own text. */

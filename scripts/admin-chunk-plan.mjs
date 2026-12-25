@@ -10,7 +10,7 @@
 //
 // The build runs once to learn its chunks, plans, and builds for real with each
 // planned module assigned to its file (scripts/admin-locale-build.mjs).
-import { HOT_ROUTES, parseRouteTree, renderChunksByRoute, routeAncestry, staticClosure } from "./admin-route-graph.mjs";
+import { HOT_ROUTES, LAZY_ONLY_MODULES, parseRouteTree, renderChunksByRoute, routeAncestry, staticClosure } from "./admin-route-graph.mjs";
 
 /** What one more file costs a screen, in downloaded bytes: its headers, and text that compresses alone. */
 const FILE_COST_BYTES = 450;
@@ -86,7 +86,9 @@ export function planSharedChunks({ chunks, routesDir, routeTree }) {
     return value;
   };
 
-  let nodes = later.filter((chunk) => !chunk.isDynamicEntry).map((chunk) => nodeOf.get(chunk.fileName))
+  // Code that must not ride along (LAZY_ONLY_MODULES) stays in its own file: a screen gets it only by importing it.
+  const alone = (chunk) => chunk.moduleIds.some((id) => LAZY_ONLY_MODULES.some((rule) => rule.pattern.test(id.split("\\").join("/"))));
+  let nodes = later.filter((chunk) => !chunk.isDynamicEntry && !alone(chunk)).map((chunk) => nodeOf.get(chunk.fileName))
     .sort((a, b) => (a.chunks[0].moduleIds[0] < b.chunks[0].moduleIds[0] ? -1 : 1));
   const balance = loads.map(() => 0);
   const candidates = [];
