@@ -80,7 +80,6 @@ export const CONSENT_RUNTIME_SCRIPT =
   'var a=t.getAttribute("data-consent-action");' +
   'if(a==="accept")apply({analytics:true,marketing:true,saleOfData:true},true);' +
   'else if(a==="reject")apply({analytics:false,marketing:false,saleOfData:false},true);' +
-  'else if(a==="ok")apply({analytics:C().analytics,marketing:C().marketing,saleOfData:C().saleOfData},true);' +
   'else if(a==="manage"){sync();if(P){P.hidden=!P.hidden;M&&M.setAttribute("aria-expanded",String(!P.hidden));P.hidden||(P.querySelector("input:not([disabled])")||P).focus()}}' +
   'else if(a==="save"&&P){var v=function(n){var i=P.querySelector("input[name="+n+"]");return!!(i&&i.checked)};apply({analytics:v("analytics"),marketing:v("marketing"),saleOfData:v("saleOfData")},true)}' +
   'else if(a==="open"){d.documentElement.setAttribute("data-consent-banner","");sync();if(P){P.hidden=false;M&&M.setAttribute("aria-expanded","true")}var f=B.querySelector("button");f&&f.focus()}});' +
