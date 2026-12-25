@@ -156,7 +156,19 @@ function parseJsonObject(text: string): Record<string, unknown> | null {
 }
 
 const now = () => new Date().toISOString();
+
+/**
+ * One push's identity: what it says, and when the courier says it. A status
+ * comes again (a second attempt after a failed one), so without a time there
+ * is no id, and the platform applies the push as it stands.
+ */
+function pushEventId(what: string, ...times: unknown[]): { eventId?: string } {
+  const at = times.find((time) => (typeof time === "string" && time.trim()) || typeof time === "number");
+  return at === undefined ? {} : { eventId: clip(`${what}:${String(at).trim()}`, 200) };
+}
 const clip = (value: string, max: number) => value.slice(0, max);
+/** The order ID the courier echoes from the booking: the platform refuses a consignment of another order. */
+const echoedOrderId = (value: unknown) => (typeof value === "string" && value.trim() ? clip(value.trim(), 256) : undefined);
 const rejected = (reason: string, rejectStatus = 400): CourierWebhook => ({ status: "invalid", reason, rejectStatus });
 
 // ── Pathao ────────────────────────────────────────────────────────────────
@@ -492,6 +504,7 @@ const pathao = defineCourierProvider({
     const consignmentId = typeof payload.consignment_id === "string" || typeof payload.consignment_id === "number" ? String(payload.consignment_id).trim() : "";
     if (!consignmentId) return rejected("Missing consignment_id");
 
+    const orderId = echoedOrderId(payload.merchant_order_id);
     const status = mapPathaoStatus(event);
     const details: Details = {};
     if (typeof payload.collected_amount === "number" && Number.isFinite(payload.collected_amount)) details.collectedAmount = payload.collected_amount;
@@ -499,8 +512,9 @@ const pathao = defineCourierProvider({
     if (typeof payload.reason === "string" && payload.reason) details.lastReason = clip(payload.reason, 500);
     return {
       status: "update",
-      eventId: clip(event, 200),
+      ...pushEventId(event, payload.timestamp, payload.updated_at),
       externalId: clip(consignmentId, 256),
+      ...(orderId ? { orderId } : {}),
       tracking: { status, rawStatus: clip(event, 100), updatedAt: now(), details },
       reply: reply({ success: true, status }),
     };
@@ -523,19 +537,16 @@ function steadfastHeaders(ctx: PluginContext): { baseUrl: string; headers: Recor
 const STEADFAST_UNKNOWN = "Steadfast shipment outcome is unknown. Check the courier account for confirmation before another shipment is created.";
 const STEADFAST_OK = { status: 200, body: { status: "success", message: "Webhook received successfully." } } satisfies CourierWebhookReply;
 
-/** A push's dedup identity: the notification, and its status or time, so later changes are never collapsed. */
-export function steadfastPushEventId(payload: Record<string, unknown>): string {
+/** A tracking message's dedup identity: its time, else its words. */
+export function steadfastNoteEventId(payload: Record<string, unknown>): string {
   const part = (value: unknown) => {
     const raw = value === undefined || value === null || value === "" ? "unknown" : String(value);
     return trimTrailingCharacter(raw.toLowerCase().replace(/[^a-z0-9:_-]+/g, "-").replace(/-+/g, "-").replace(/^-/, ""), "-").slice(0, 120) || "unknown";
   };
-  const type = typeof payload.notification_type === "string" ? payload.notification_type : "unknown";
-  const eventPart = type === "delivery_status" ? payload.status : payload.updated_at ?? payload.tracking_message ?? "unknown";
-  return `${part(type)}:${part(eventPart)}`;
+  return `tracking_update:${part(payload.updated_at ?? payload.tracking_message)}`;
 }
 
 const steadfastConsignment = (value: unknown) => (Number.isSafeInteger(value) && Number(value) > 0 ? String(value) : null);
-const steadfastInvoice = (value: unknown) => (typeof value === "string" && value.trim() ? clip(value.trim(), 256) : undefined);
 
 const steadfast = defineCourierProvider({
   async testConnection(_input, ctx) {
@@ -665,15 +676,13 @@ const steadfast = defineCourierProvider({
     if (!payload) return rejected("The push is not JSON.");
     const type = payload.notification_type;
     const externalId = steadfastConsignment(payload.consignment_id);
-    const orderId = steadfastInvoice(payload.invoice);
-    const eventId = steadfastPushEventId(payload);
-
+    const orderId = echoedOrderId(payload.invoice);
     if (type === "tracking_update") {
       if (!externalId) return { status: "ignored", reason: "A tracking message without a consignment.", reply: STEADFAST_OK };
       const details: Details = {};
       if (typeof payload.tracking_message === "string") details.lastTrackingMessage = clip(payload.tracking_message, 500);
       if (typeof payload.updated_at === "string") details.lastTrackingUpdate = clip(payload.updated_at, 100);
-      return { status: "note", eventId, externalId, ...(orderId ? { orderId } : {}), details, reply: STEADFAST_OK };
+      return { status: "note", eventId: steadfastNoteEventId(payload), externalId, ...(orderId ? { orderId } : {}), details, reply: STEADFAST_OK };
     }
     if (type !== "delivery_status") return rejected(`Unknown notification_type: ${clip(String(type ?? ""), 60)}`);
     const rawStatus = typeof payload.status === "string" ? payload.status : "";
@@ -686,7 +695,7 @@ const steadfast = defineCourierProvider({
     if (typeof payload.tracking_message === "string" && payload.tracking_message) details.lastTrackingMessage = clip(payload.tracking_message, 500);
     return {
       status: "update",
-      eventId,
+      ...pushEventId(`delivery_status:${rawStatus.toLowerCase()}`, payload.updated_at),
       externalId,
       ...(orderId ? { orderId } : {}),
       tracking: { status: mapSteadfastStatus(rawStatus), rawStatus: clip(rawStatus, 100), updatedAt: now(), details },

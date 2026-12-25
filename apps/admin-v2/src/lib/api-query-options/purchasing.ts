@@ -301,10 +301,10 @@ export function useTransferCommand() {
 export function useReceiveTransfer() {
   const queryClient = useQueryClient();
   return useCommand({
-    mutationFn: (input: { id: string; lines: Array<{ lineId: string; quantity: number }> }, operationKey: string) =>
+    mutationFn: ({ id, ...body }: { id: string; expectedRevision: number; lines: Array<{ lineId: string; quantity: number }> }, operationKey: string) =>
       apiData(postApiV1AdminInventoryTransfersByTransferIdReceive({
-        path: { transferId: input.id },
-        body: { lines: input.lines, operationKey },
+        path: { transferId: id },
+        body: { ...body, operationKey },
       })),
     onSuccess: (result, input) => announceSave(presenceKey("transfer", input.id), result.revision),
     onSettled: (_result, error, input) => refreshDocuments(queryClient, "transfer", error ? null : input.id, true),
