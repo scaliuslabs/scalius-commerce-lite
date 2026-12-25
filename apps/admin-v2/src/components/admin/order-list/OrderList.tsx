@@ -217,7 +217,7 @@ export function OrderList({
         dateField={dateField}
         selectable
         isSelected={row.getIsSelected()}
-        onToggleSelection={() => row.toggleSelected()}
+        onToggleSelection={row.toggleSelected}
       />
     ),
     [dateField, presence],
@@ -415,7 +415,7 @@ export function OrderList({
         ) : (
           <FilteredEmptyState
             title={showArchived ? t("archivedEmptyTitle") : filtered ? t("noMatchTitle") : t("emptyTitle")}
-            description={showArchived ? t("archivedEmptyBody") : filtered ? undefined : t("emptyBody")}
+            description={showArchived ? t("archivedEmptyBody") : term.trim() ? t("noMatchSearchBody") : filtered ? undefined : t("emptyBody")}
             onClearFilters={filtered || showArchived ? clearFilters : undefined}
           />
         )}

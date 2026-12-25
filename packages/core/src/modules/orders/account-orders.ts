@@ -26,14 +26,17 @@ import {
     OrderStatus,
     paymentDisputes,
     paymentPlans,
+    PaymentPlanStatus,
     PaymentRecordStatus,
     PaymentStatus,
     products,
+    ShipmentStatus,
 } from "@scalius/database/schema";
-import { and, desc, eq, inArray, isNotNull, isNull, sql, type SQL } from "drizzle-orm";
+import { and, desc, eq, inArray, isNotNull, isNull, notInArray, sql, type SQL } from "drizzle-orm";
 import type { Database } from "@scalius/database/client";
 import { fromMinor } from "@scalius/shared/money";
-import { buyerLineUnitPrice, foldBuyerOrderLines, parcelItemsSql, readParcelItems } from "../order-kernel";
+import { SETTLED_SHIPMENT_STATUSES } from "@scalius/shared/shipment-state";
+import { buyerLineNames, buyerLineUnitPrice, foldBuyerOrderLines, parcelItemsSql, readParcelItems, returnedNotChargedMinorSql, unitsLeftSql } from "../order-kernel";
 import { presentBuyerPaymentTerms } from "./payment-terms-columns";
 import { NotFoundError, ValidationError } from "@scalius/core/errors";
 import { storedObjectKeyUrl } from "../../integrations/storage";
@@ -93,11 +96,10 @@ export function buildCustomerOrderItemDetailProjection() {
         productId: orderItems.productId,
         variantId: orderItems.variantId,
         quantity: orderItems.quantity,
-        productName: orderItems.productName,
+        ...buyerLineNames(),
         productSlug: products.slug,
         productImageObjectKey: publishedMediaObjectKey(),
         productImageStatus: media.status,
-        variantLabel: orderItems.variantLabel,
         unitPriceMinor: orderItems.unitPriceMinor,
         lineSubtotalMinor: orderItems.lineSubtotalMinor,
         discountAmountMinor: orderItems.discountAmountMinor,
@@ -105,6 +107,7 @@ export function buildCustomerOrderItemDetailProjection() {
         taxAmountMinor: orderItems.taxAmountMinor,
         fulfillmentType: orderItems.fulfillmentType,
         fulfilledQuantity: orderItems.fulfilledQuantity,
+        fulfillableQuantity: unitsLeftSql(),
         properties: orderItems.properties,
         propertiesPriceMinor: orderItems.propertiesPriceMinor,
         baseUnitPriceMinor: orderItems.baseUnitPriceMinor,
@@ -151,6 +154,7 @@ type CustomerOrderMilestone =
     | "placed"
     | "confirmed"
     | "shipped"
+    | "coming_back"
     | "delivered"
     | "cancelled"
     | "returned"
@@ -164,6 +168,7 @@ const MILESTONE_COPY: Record<CustomerOrderMilestone, { label: string; details: s
     placed: { label: "Order placed", details: "We received your order." },
     confirmed: { label: "Confirmed", details: "The store confirmed your order." },
     shipped: { label: "On its way", details: "Your order is with the courier." },
+    coming_back: { label: BUYER_ORDER_STATUS_WORDS_EN.coming_back, details: null },
     delivered: { label: "Delivered", details: null },
     cancelled: { label: "Cancelled", details: null },
     returned: { label: "Returned", details: null },
@@ -172,8 +177,8 @@ const MILESTONE_COPY: Record<CustomerOrderMilestone, { label: string; details: s
 };
 
 /** Where the tracker puts an order (its steps; the storefront words them for pickup and service). */
-function orderMilestone(status: string, fulfillmentStatus?: string | null): CustomerOrderMilestone {
-    const word = buyerOrderStatusWord({ status, fulfillmentStatus });
+function orderMilestone({ status, fulfillmentStatus, comingBack }: CustomerOrderTrackingInput["order"]): CustomerOrderMilestone {
+    const word = buyerOrderStatusWord({ status, fulfillmentStatus, comingBack: Boolean(Number(comingBack)) });
     return word === "awaiting_payment" || word === "checkout_expired" ? "placed" : word as CustomerOrderMilestone;
 }
 
@@ -202,6 +207,7 @@ const SHIPMENT_STATUS_LABELS: Record<string, string> = {
     delivered: "Delivered",
     partial_delivered: "Partly delivered",
     delivery_failed: "Delivery attempt failed",
+    returning: "On its way back to the store",
     pickup_failed: "Delayed",
     on_hold: "Delayed",
     returned: "Returned to the store",
@@ -215,12 +221,12 @@ export function customerShipmentStatusLabel(status: string): string {
 
 export interface CustomerOrderProgress {
     steps: Array<{ key: CustomerOrderStep; label: string; done: boolean; happenedAt: string | null }>;
-    /** Set when the order left the normal path (cancelled, returned, refunded). */
+    /** Set when the order left the normal path (coming back, cancelled, returned, refunded). */
     outcome: { key: CustomerOrderMilestone; label: string; happenedAt: string | null } | null;
 }
 
 export interface CustomerOrderTrackingInput {
-    order: { id: string; status: string; fulfillmentStatus?: string | null; createdAt: number | null };
+    order: { id: string; status: string; fulfillmentStatus?: string | null; comingBack?: number | boolean; createdAt: number | null };
     statusEvents: Array<{ notificationType: string; createdAt: number | null }>;
     shipments: Array<{ createdAt: string | null; providerName: string | null; courierName: string | null }>;
     payments: Array<{ id: string; status: string; createdAt: string | null; updatedAt: string | null }>;
@@ -284,9 +290,9 @@ export function buildCustomerOrderTracking(input: CustomerOrderTrackingInput): {
     const couriers = new Set(input.shipments.map((shipment) => shipment.providerName || shipment.courierName));
     const courier = couriers.size === 1 ? [...couriers][0] : null;
 
-    // An order sent in parts stays confirmed until the last one leaves; the buyer's first parcel is on its way.
-    const partSent = input.order.fulfillmentStatus === "partial" && input.order.status === "confirmed" && input.shipments.length > 0 && reachedAt.has("shipped");
-    const current = partSent ? "shipped" : orderMilestone(input.order.status, input.order.fulfillmentStatus);
+    // An order sent in parts stays confirmed until the last one leaves; the buyer's first parcel is on its way (unless it comes back).
+    const partSent = !Number(input.order.comingBack ?? 0) && input.order.fulfillmentStatus === "partial" && input.order.status === "confirmed" && input.shipments.length > 0 && reachedAt.has("shipped");
+    const current = partSent ? "shipped" : orderMilestone(input.order);
     // A customer's return that brought the whole order back is told as the return's arrival.
     if (current === "returned" && !reachedAt.has("returned")) {
         reach("returned", timestampToIso(input.statusEvents.find((event) => event.notificationType === "return_received")?.createdAt ?? null));
@@ -442,8 +448,8 @@ export function getCustomerVisibleBalanceDueMinor(order: CustomerOrderMoneyState
 
 /**
  * The columns a buyer's view of an order is decided from beyond its status,
- * payment and money (`buyerOrderFacts`): what disputes took or hold open, and
- * what was refunded.
+ * payment and money (`buyerOrderFacts`): what disputes took or hold open,
+ * what was refunded, and whether its parcels are on their way back.
  */
 export function buyerOrderViewSelection() {
     const outerOrderId = sql`${orders.id}`;
@@ -461,6 +467,11 @@ export function buyerOrderViewSelection() {
               AND ${orderPayments.status} = ${PaymentRecordStatus.REFUNDED}
               AND NOT ${setAsideRowSql()}
         ), 0)`.mapWith(Number),
+        // 1 when every parcel the courier still has is on its way back: nothing is coming to the buyer.
+        comingBack: sql<number>`COALESCE((
+            SELECT MIN(CASE WHEN ${deliveryShipments.status} = ${ShipmentStatus.RETURNING} THEN 1 ELSE 0 END) FROM ${deliveryShipments}
+            WHERE ${deliveryShipments.orderId} = ${outerOrderId} AND ${notInArray(deliveryShipments.status, [...SETTLED_SHIPMENT_STATUSES])}
+        ), 0)`.mapWith(Number),
     };
 }
 
@@ -476,6 +487,8 @@ export interface BuyerOrderFactsRow {
     disputedMinor: number;
     disputeOpen: number | boolean;
     refundedMinor: number;
+    /** 1 when every parcel the courier still has is on its way back (`buyerOrderViewSelection`). */
+    comingBack: number;
     /** 1 once an unpaid checkout's hold is over (`checkoutHoldExpiredSql`). */
     holdExpired: number;
     /** When staff said a pickup order is ready to collect. */
@@ -498,6 +511,7 @@ export function buyerOrderFacts(order: BuyerOrderFactsRow): BuyerOrderFacts {
         // An incomplete checkout still takes its payment until its hold is over.
         checkoutOpen: order.status === OrderStatus.INCOMPLETE && Number(order.holdExpired) !== 1,
         pickupReady: order.pickupReadyAt != null,
+        comingBack: Boolean(Number(order.comingBack)),
         onlinePayment: isOnlinePaymentMethod(order.paymentMethod),
         paidLater: order.paymentMethod === "net_terms" || order.paymentTermsDays !== null,
     };
@@ -619,6 +633,7 @@ export async function getCustomerOrders(
             disputedMinor: number;
             disputeOpen: number;
             refundedMinor: number;
+            comingBack: number;
             holdExpired: number;
             pickupReadyAt: Date | null;
             createdAt: number | null;
@@ -643,11 +658,10 @@ export async function getCustomerOrders(
                     variantId: orderItems.variantId,
                     quantity: orderItems.quantity,
                     unitPriceMinor: orderItems.unitPriceMinor,
-                    productName: orderItems.productName,
+                    ...buyerLineNames(),
                     productSlug: products.slug,
                     productImageObjectKey: publishedMediaObjectKey(),
                     productImageStatus: media.status,
-                    variantLabel: orderItems.variantLabel,
                     properties: orderItems.properties,
                 })
                 .from(orderItems)
@@ -737,8 +751,8 @@ export async function getCustomerOrders(
     }
 
     // Format response
-    const formattedOrders = customerOrders.map(({ disputedMinor, disputeOpen, refundedMinor, paymentTermsDays, holdExpired, pickupReadyAt, ...order }) => {
-        const buyerView = buyerOrderView(buyerOrderFacts({ ...order, paymentTermsDays, disputedMinor, disputeOpen, refundedMinor, holdExpired, pickupReadyAt }), "account");
+    const formattedOrders = customerOrders.map(({ disputedMinor, disputeOpen, refundedMinor, comingBack, paymentTermsDays, holdExpired, pickupReadyAt, ...order }) => {
+        const buyerView = buyerOrderView(buyerOrderFacts({ ...order, paymentTermsDays, disputedMinor, disputeOpen, refundedMinor, comingBack, holdExpired, pickupReadyAt }), "account");
         return {
         ...order,
         ...orderMoneyAmounts(order),
@@ -822,6 +836,7 @@ export async function getCustomerOwnedOrderForDetail(
             paymentHeld: paymentHeldSql(orderId),
             // Whether the order may take a deposit plan (payment recovery), in this statement.
             lineTypes: orderLineTypesSql(),
+            returnedMinor: returnedNotChargedMinorSql(),
             ...buyerOrderViewSelection(),
         })
         .from(orders)
@@ -887,7 +902,7 @@ function buyerTrackingUrl(value: string | null): string | null {
  */
 export async function getBuyerOrderTracking(
     db: Database,
-    order: { id: string; status: string; fulfillmentStatus?: string | null; createdAt: number | null },
+    order: CustomerOrderTrackingInput["order"],
 ) {
     const [shipments, payments, statusEvents, refunds, requests] = await Promise.all([
         db
@@ -1084,6 +1099,7 @@ export async function getCustomerOrderDetailForOrder(
             taxAmountMinor: number;
             fulfillmentType: string;
             fulfilledQuantity: number;
+            fulfillableQuantity: number;
             properties: string | null;
             propertiesPriceMinor: number;
             baseUnitPriceMinor: number | null;
@@ -1145,7 +1161,7 @@ export async function getCustomerOrderDetailForOrder(
     const optionalAmount = (minor: number | null) => minor === null ? null : amount(minor);
     // A kit's item split into two lines is one row (`foldBuyerOrderLines`); its bundle counts the kits over both.
     const formattedItems = foldBuyerOrderLines(items, {
-        sum: ["lineSubtotalMinor", "discountAmountMinor", "taxableAmountMinor", "taxAmountMinor", "fulfilledQuantity"],
+        sum: ["lineSubtotalMinor", "discountAmountMinor", "taxableAmountMinor", "taxAmountMinor", "fulfilledQuantity", "fulfillableQuantity"],
         perUnit: ["baseUnitPriceMinor"],
     }).map(({
         productImageObjectKey,
@@ -1204,7 +1220,8 @@ export async function getCustomerOrderDetailForOrder(
         ? {
             totalAmount: amount(plan.totalAmountMinor),
             depositAmount: amount(plan.depositAmountMinor),
-            balanceDue: amount(plan.balanceDueMinor),
+            // A deposit's rest is what the order owes now, whatever it was when the plan was made.
+            balanceDue: amount(plan.status === PaymentPlanStatus.DEPOSIT_PAID ? order.balanceDueMinor : plan.balanceDueMinor),
             balanceDueDate: plan.balanceDueDate,
             status: plan.status,
             depositPaidAt: timestampToIso(plan.depositPaidAt),
@@ -1259,6 +1276,7 @@ export async function getCustomerOrderDetailForOrder(
             statusLabel: customerOrderStatusLabel(buyerOrderView(buyerOrderFacts(order), "account").status),
             ...orderMoneyAmounts(order),
             balanceDue: amount(getCustomerVisibleBalanceDueMinor(order)),
+            returnedNotCharged: amount(order.returnedMinor),
             currencyCode: order.currencyCode,
             currencyDecimalPlaces: order.currencyDecimalPlaces,
             subtotalAmountMinor: order.subtotalAmountMinor,

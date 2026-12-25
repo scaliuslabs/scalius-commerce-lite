@@ -125,7 +125,7 @@ const textInput = (max: number) => characterText(max).nullable().optional();
 app.openapi(createRoute({
   operationId: CREATE_OPERATION,
   permission: PERMISSIONS.REVIEWS_MODERATE,
-  agent: { grantScope: "review_moderation", idempotency: "required", batch: "forbidden" },
+  agent: { principals: ["app"], grantScope: "review_moderation", idempotency: "required", batch: "forbidden" },
   when: "Use when an app imports a product review from another platform or a reviews service, verified only on a delivered order line.",
   method: "post",
   path: "/reviews",

@@ -8,7 +8,7 @@ import {
   addToCart,
   cartLineKeyFor,
   cartLinePropertyInputs,
-  adoptCheckedLinePrices,
+  adoptCheckedLines,
   repriceCartForCurrency,
   cartLineCheckPrice,
   type CartStore,
@@ -177,8 +177,8 @@ function useDrawerCartFacts(cart: CartStore, isOpen: boolean) {
   /** Bumped when a block changed what the check reads (an answer it set). */
   const [revision, setRevision] = useState(0);
   const recheck = useCallback(() => setRevision((value) => value + 1), []);
-  // What a check reads: the lines and their quantities. A line taking the store's price from the
-  // check (`adoptCheckedLinePrices`) changes neither, so it never asks for a second check.
+  // What a check reads: the lines and their quantities. A line taking its words and price from
+  // the check (`adoptCheckedLines`) changes neither, so it never asks for a second check.
   const checkKey = useMemo(() => JSON.stringify(Object.entries(cart.items).map(([key, item]) => [key, item.quantity])), [cart.items]);
   useEffect(() => {
     const items = Object.entries(cart.items);
@@ -228,7 +228,7 @@ function useDrawerCartFacts(cart: CartStore, isOpen: boolean) {
           const { issues: found, revalidate } = repriceCartForCurrency(json?.data, json?.data?.issues ?? json?.details?.itemIssues ?? []);
           if (revalidate) return recheck();
           // An edited line takes the store's price from this check.
-          if (json?.data?.items) adoptCheckedLinePrices(json.data.items);
+          if (json?.data?.items) adoptCheckedLines(json.data.items);
           setLineInputs(json?.data ? cartLineInputFacts(json.data, found) : NO_LINE_INPUTS);
           setLimits(Object.fromEntries((json?.data?.items ?? []).flatMap((line) => {
             const key = line.cartKey ?? items[line.index]?.[0];

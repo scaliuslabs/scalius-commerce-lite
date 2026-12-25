@@ -11,6 +11,7 @@
 // One lane per owner of the data: an app reaches the merchant's fields here
 // and its own through `ctx.customFields` (the bridge), so an app's call
 // reads and answers only `custom` namespace values, never another app's.
+import { buyerText } from "@scalius/shared/buyer-text";
 import { z } from "@hono/zod-openapi";
 import { createRoute } from "../../openapi/route";
 import { adminRouter } from "./admin-router";
@@ -82,17 +83,19 @@ const definitionListItemSchema = customFieldDefinitionSchema.extend({
   valueCount: z.number().int().min(0).describe("Owners holding a value; deleting the definition removes them."),
 });
 
-const ownerValuesSchema = z.object({
+const VALUE_DESCRIPTION = "JSON per the field type (lists as arrays, money as { amountMinor, currency }: integer minor units of the store currency); null when unset.";
+/** A customer's and an order's values may be what the buyer answered an app; the merchant writes every other record's. */
+const ownerValuesSchema = (ownerType: CustomFieldOwnerType) => z.object({
   ownerType: customFieldOwnerTypeSchema,
   ownerId: z.string(),
   fields: z.array(z.object({
     definition: customFieldDefinitionSchema,
-    value: z.unknown().describe("JSON per the field type (lists as arrays, money as { amountMinor, currency }: integer minor units of the store currency); null when unset."),
+    value: (ownerType === "customer" || ownerType === "order" ? buyerText(z.unknown()) : z.unknown()).openapi({ description: VALUE_DESCRIPTION }),
     updatedAt: nullableIsoTimestampSchema,
   })),
 });
 
-type OwnerValuesWire = z.output<typeof ownerValuesSchema>;
+type OwnerValuesWire = z.output<ReturnType<typeof ownerValuesSchema>>;
 
 /** The values as the caller sees them: an app (`ctx.api.call`) sees only the merchant's `custom` fields. */
 function valuesFor(c: Context, values: OwnerValuesWire): OwnerValuesWire {
@@ -160,7 +163,7 @@ const createDefinitionRoute = createRoute({
   path: "/",
   operationId: "dashboard.custom_field_definitions.create",
   permission: PERMISSIONS.SETTINGS_GENERAL_EDIT,
-  when: "Use when adding a custom field (metafield) to products, variants, customers, orders, categories, collections, brands or pages.",
+  when: "Use when keeping one more fact on products, customers, orders or pages (fabric, birthday): adds a custom field (metafield).",
   tags: DEFINITION_TAGS,
   summary: "Create a custom field definition",
   description: "Adds a field at the end of its owner type's order. Owner type, namespace, key and type are fixed once created.",
@@ -257,7 +260,7 @@ function registerOwnerValueRoutes(ownerType: CustomFieldOwnerType): void {
   const { label, named, view, edit } = OWNERS[ownerType];
   const params = z.object({ ownerId: customFieldOwnerIdSchema });
   const responses = {
-    200: jsonResponse(`Every ${label} custom field with this ${label}'s value`, successEnvelope(ownerValuesSchema)),
+    200: jsonResponse(`Every ${label} custom field with this ${label}'s value`, successEnvelope(ownerValuesSchema(ownerType))),
   };
 
   const getValuesRoute = createRoute({

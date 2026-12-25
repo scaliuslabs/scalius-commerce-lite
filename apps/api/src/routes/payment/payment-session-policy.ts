@@ -144,10 +144,7 @@ async function paymentOwed(
       if (paidAmountMinor > 0) throw new ValidationError("Order already has a partial payment; use a balance payment");
       return { owed: deposit(planDeposit, false), planned: true };
     }
-    if (planDeposit !== paidAmountMinor || planBalance !== Number(order.balanceDueMinor)) {
-      throw new ValidationError("Payment plan balance does not match the order balance");
-    }
-    return { owed: balance(planBalance), planned: true };
+    return { owed: balance(assertPositiveMinor(order.balanceDueMinor, "Balance due")), planned: true };
   }
 
   if (paidAmountMinor > 0) {
@@ -183,7 +180,8 @@ async function paymentOwed(
       if (due.type === "deposit") return { owed: deposit(due.nowMinor, true), planned: true };
     }
   }
-  return { owed: { paymentType: "full", chargeAmount: present(orderTotalMinor), chargeAmountMinor: orderTotalMinor }, planned: false };
+  const dueMinor = assertPositiveMinor(order.balanceDueMinor, "Balance due");
+  return { owed: { paymentType: "full", chargeAmount: present(dueMinor), chargeAmountMinor: dueMinor }, planned: false };
 }
 
 export async function loadCurrentCurrencyCode(db: Database): Promise<string> {

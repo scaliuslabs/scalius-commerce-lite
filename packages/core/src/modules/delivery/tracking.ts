@@ -83,7 +83,8 @@ async function anotherParcelIsOut(db: Database, orderId: string, shipmentId: str
 const ORDER_SYNC_ATTEMPTS = 3;
 
 /**
- * Updates the order status based on shipment status if applicable. An order
+ * Updates the order status based on shipment status if applicable (a cancelled
+ * parcel has its own write, fulfilment `takeBackCancelledParcel`). An order
  * that changed since it was read is read again: the courier says it once, so
  * its word is never dropped for a staff edit that landed beside it.
  * @param db - The database instance
@@ -172,24 +173,12 @@ async function syncOrderOnce(db: Database, shipmentId: string, newStatus: string
         // The courier gave the parcel up: the order waits to be sent again.
         if (order.status === "shipped" || order.status === "processing") newOrderStatus = "confirmed";
         break;
-      case "cancelled":
-        // Cancellation can come from various source points, handle differently
-        if (order.status === "shipped") {
-          // If it was already shipped, revert to confirmed
-          newOrderStatus = "confirmed";
-        } else if (
-          order.status === "pending" ||
-          order.status === "processing"
-        ) {
-          // If it was in early stages, mark as cancelled
-          newOrderStatus = "cancelled";
-        }
-        // Otherwise keep the current status
-        break;
       // A failed attempt ends nothing: the booking stands, and the courier tries again, brings it back or cancels.
+      // A parcel on its way back moves the order when it arrives (`returned`).
       case "pickup_failed":
       case "delivery_failed":
       case "on_hold":
+      case "returning":
       case "unknown":
       case "pending":
         break;

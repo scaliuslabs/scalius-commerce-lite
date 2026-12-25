@@ -125,7 +125,7 @@ export const staffConversationSummarySchema = z.object({
   assigneeEligible: z.boolean(),
   lastMessageAt: z.number().int().nullable(),
   lastAuthorType: authorTypeSchema.nullable(),
-  preview: z.string().nullable(),
+  preview: buyerText(z.string().nullable()),
   lastMessageVisibility: z.enum(["public", "internal"]).nullable(),
   unread: z.number().int(),
   version: z.number().int(),

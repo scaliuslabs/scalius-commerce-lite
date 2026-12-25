@@ -114,12 +114,8 @@ export async function search(runtime: Runtime, output: OutputOptions, query: str
     }));
     const lines = [renderTable(rows)];
     const top = hits[0];
-    const plan = top && isRecord(top.plan) ? top.plan : undefined;
-    const steps = Array.isArray(plan?.operationIds) ? plan.operationIds : Array.isArray(top?.operationIds) ? top.operationIds : undefined;
-    if (steps) lines.push("", `${plan ? "Plan" : "Steps"} for ${String(top!.id)}: ${steps.join(" -> ")}`);
-    for (const rule of Array.isArray(plan?.rules) ? plan.rules.slice(0, 4) : []) lines.push(`  - ${String(rule)}`);
-    const control = hits.find((hit) => hit.kind === "control");
-    if (control) lines.push("", `Control (${String(control.disposition)}, ${control.enforced === true ? "a rule the server enforces" : "guidance the server does not enforce"}): ${String(control.summary)}`);
+    if (Array.isArray(top?.operationIds)) lines.push("", `Steps for ${String(top.id)}: ${top.operationIds.join(" -> ")}`);
+    for (const rule of Array.isArray(top?.rules) ? top.rules.slice(0, 4) : []) lines.push(`  - ${String(rule)}`);
     const notes = Array.isArray(result.value.notes) ? result.value.notes : [];
     for (const note of notes) lines.push(`Note: ${String(note)}`);
     lines.push("", "Next: scalius describe <id>: an operation's inputs and an example, or a workflow's steps.");
@@ -199,8 +195,8 @@ function isPageCursor(cursor: string | undefined): boolean {
 }
 
 async function localOperation(runtime: Runtime, profile: ResolvedProfile, operationId: string): Promise<IndexedOperation> {
-  const { operations } = await getIndexedOperations(runtime, profile);
-  return findOperation(operations, operationId);
+  const { document, operations } = await getIndexedOperations(runtime, profile);
+  return findOperation(operations, operationId, document);
 }
 
 export async function readPage(
@@ -747,8 +743,8 @@ export async function batch(
   if (audiences.size !== 1) throw new CliError(5, "mixed_audience_batch", "Every step must use the same dashboard or storefront audience.");
   const audience = [...audiences][0]!;
   const profile = await profileFor(runtime, audience, output.profile);
-  const { operations } = await getIndexedOperations(runtime, profile);
-  const resolved = steps.map((step) => ({ step, operation: findOperation(operations, step.operationId) }));
+  const { document, operations } = await getIndexedOperations(runtime, profile);
+  const resolved = steps.map((step) => ({ step, operation: findOperation(operations, step.operationId, document) }));
   const reads = resolved.filter(({ operation }) => operation.agent.risk === "read").length;
   if (reads !== 0 && reads !== resolved.length) {
     throw new CliError(5, "mixed_batch", "A batch is all reads or all writes: split the reads from the changes.");

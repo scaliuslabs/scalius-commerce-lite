@@ -15851,6 +15851,7 @@
         "partial_delivered",
         "delivery_failed",
         "on_hold",
+        "returning",
         "failed",
         "cancelled",
         "returned",
@@ -15982,6 +15983,7 @@
         "partial_delivered",
         "delivery_failed",
         "on_hold",
+        "returning",
         "failed",
         "cancelled",
         "returned",
@@ -16084,6 +16086,7 @@
             "partial_delivered",
             "delivery_failed",
             "on_hold",
+            "returning",
             "failed",
             "cancelled",
             "returned",
@@ -16285,8 +16288,13 @@
      "$schema": "https://json-schema.org/draft/2020-12/schema",
      "type": "object",
      "properties": {
-      "cancelled": {
-       "type": "boolean"
+      "outcome": {
+       "type": "string",
+       "enum": [
+        "cancelled",
+        "refused",
+        "requested"
+       ]
       },
       "message": {
        "anyOf": [
@@ -16325,8 +16333,7 @@
       }
      },
      "required": [
-      "cancelled",
-      "message"
+      "outcome"
      ],
      "additionalProperties": false
     }
@@ -16416,6 +16423,7 @@
             "partial_delivered",
             "delivery_failed",
             "on_hold",
+            "returning",
             "failed",
             "cancelled",
             "returned",
@@ -23870,7 +23878,7 @@
   },
   "messaging_recipient_not_allowed": {
    "status": 400,
-   "meaning": "The recipient is neither a customer, staff nor a declared recipient, and the app lacks send_messages_any."
+   "meaning": "The address is neither a staff member's nor held in a declared recipient field, and the app lacks send_messages_any."
   },
   "messaging_invalid": {
    "status": 400,
@@ -25140,6 +25148,7 @@
          "partial_delivered",
          "delivery_failed",
          "on_hold",
+         "returning",
          "failed",
          "cancelled",
          "returned",
@@ -25170,6 +25179,7 @@
          "partial_delivered",
          "delivery_failed",
          "on_hold",
+         "returning",
          "failed",
          "cancelled",
          "returned",
@@ -27700,6 +27710,10 @@
      "value": 1000,
      "loosens": "up"
     },
+    "messages.personPerDay": {
+     "value": 10,
+     "loosens": "up"
+    },
     "uploads.readBytes": {
      "value": 262144,
      "loosens": "up"
@@ -28459,6 +28473,7 @@
     "out_for_delivery",
     "on_hold",
     "delivery_failed",
+    "returning",
     "unknown",
     "delivered",
     "partial_delivered",
@@ -28483,6 +28498,7 @@
       "out_for_delivery",
       "delivery_failed",
       "on_hold",
+      "returning",
       "unknown",
       "cancelled"
      ],
@@ -28502,6 +28518,7 @@
       "out_for_delivery",
       "delivery_failed",
       "on_hold",
+      "returning",
       "unknown",
       "cancelled"
      ],
@@ -28521,6 +28538,7 @@
       "out_for_delivery",
       "delivery_failed",
       "on_hold",
+      "returning",
       "unknown",
       "cancelled"
      ],
@@ -28540,6 +28558,7 @@
       "out_for_delivery",
       "delivery_failed",
       "on_hold",
+      "returning",
       "unknown",
       "cancelled"
      ],
@@ -28559,6 +28578,7 @@
       "out_for_delivery",
       "delivery_failed",
       "on_hold",
+      "returning",
       "unknown",
       "cancelled"
      ],
@@ -28578,6 +28598,7 @@
       "out_for_delivery",
       "delivery_failed",
       "on_hold",
+      "returning",
       "unknown",
       "cancelled"
      ],
@@ -28597,6 +28618,7 @@
       "out_for_delivery",
       "delivery_failed",
       "on_hold",
+      "returning",
       "unknown",
       "delivered"
      ],
@@ -28616,6 +28638,7 @@
       "out_for_delivery",
       "delivery_failed",
       "on_hold",
+      "returning",
       "unknown",
       "partial_delivered"
      ],
@@ -28635,6 +28658,7 @@
       "out_for_delivery",
       "delivery_failed",
       "on_hold",
+      "returning",
       "unknown",
       "cancelled"
      ],
@@ -28654,10 +28678,31 @@
       "out_for_delivery",
       "delivery_failed",
       "on_hold",
+      "returning",
       "unknown",
       "cancelled"
      ],
      "to": "on_hold",
+     "by": [
+      "courier"
+     ]
+    },
+    "returning": {
+     "from": [
+      "creating",
+      "pending",
+      "pickup_assigned",
+      "picked_up",
+      "pickup_failed",
+      "in_transit",
+      "out_for_delivery",
+      "delivery_failed",
+      "on_hold",
+      "returning",
+      "unknown",
+      "cancelled"
+     ],
+     "to": "returning",
      "by": [
       "courier"
      ]
@@ -28673,6 +28718,7 @@
       "out_for_delivery",
       "delivery_failed",
       "on_hold",
+      "returning",
       "unknown",
       "failed"
      ],
@@ -28711,6 +28757,7 @@
       "out_for_delivery",
       "delivery_failed",
       "on_hold",
+      "returning",
       "unknown",
       "delivered",
       "returned"
@@ -28731,6 +28778,7 @@
       "out_for_delivery",
       "delivery_failed",
       "on_hold",
+      "returning",
       "unknown"
      ],
      "to": "unknown",
@@ -28750,6 +28798,7 @@
       "out_for_delivery",
       "on_hold",
       "delivery_failed",
+      "returning",
       "unknown",
       "delivered",
       "partial_delivered",
@@ -28848,6 +28897,15 @@
       "reconcile_required"
      ],
      "to": "on_hold",
+     "by": [
+      "store"
+     ]
+    },
+    "restore_returning": {
+     "from": [
+      "reconcile_required"
+     ],
+     "to": "returning",
      "by": [
       "store"
      ]

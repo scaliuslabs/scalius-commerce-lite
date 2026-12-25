@@ -9,7 +9,6 @@ import { toast } from "~/lib/toast";
 import { orderErrorMessage, useOrderCommand } from "~/lib/api-mutations/orders";
 import { Button } from "~/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "~/components/ui/card";
-import { useHydrated } from "~/hooks/use-hydrated";
 import { useOrderMoney } from "~/hooks/use-order-currency";
 import { useOrderActionPermissions } from "~/hooks/use-order-action-permissions";
 import { useOpenedOnce } from "~/hooks/use-opened-once";
@@ -35,13 +34,12 @@ const ReceiveReturnDialog = lazy(() => import("./order-returns/ReceiveReturnDial
 
 type DialogType = "create" | ReturnDialogAction["type"];
 const EMPTY_RETURNS: readonly OrderReturnDto[] = [];
-// A parcel still out is "Mark returned", not a return request (R3-ORD-14). Goods may come back after a full refund.
-const RETURNABLE_ORDER_STATUSES = new Set(["delivered", "completed", "refunded"]);
+// A whole parcel still out is "Mark returned", which the server says (R3-ORD-14); some of its items may come back with the rider. Goods may come back after a full refund.
+const RETURNABLE_ORDER_STATUSES = new Set(["shipped", "delivered", "completed", "refunded"]);
 
 export function OrderReturnsCard({ order, onRefund }: { order: Order; onRefund: () => void }) {
   const t = useMessages(orderReturnMessages);
   const { fmt } = useOrderMoney(order);
-  const hydrated = useHydrated();
   const actions = useOrderActionPermissions();
   const canManage = actions.canChangeOrderStatus;
   const [dialog, setDialog] = useState<DialogType | null>(null);
@@ -49,7 +47,7 @@ export function OrderReturnsCard({ order, onRefund }: { order: Order; onRefund: 
   // The return a dialog acts on; kept after closing so the dialog can animate out.
   const [target, setTarget] = useState<OrderReturnDto | null>(null);
   const targetKey = target ? `${target.id}:${target.version}` : "none";
-  const query = useQuery({ ...orderReturnsQueryOptions(order.id), enabled: hydrated, staleTime: ORDER_DETAIL_PREFETCH_STALE_MS, refetchInterval: pollWhileOffline(30_000) });
+  const query = useQuery({ ...orderReturnsQueryOptions(order.id), staleTime: ORDER_DETAIL_PREFETCH_STALE_MS, refetchInterval: pollWhileOffline(30_000) });
   const returns = query.data?.returns ?? EMPTY_RETURNS;
   const itemsById = useMemo(() => new Map(order.items.map((item) => [item.id, item])), [order.items]);
   const remaining = useMemo(() => getRemainingReturnableQuantities(order.items, returns), [order.items, returns]);
@@ -80,7 +78,7 @@ export function OrderReturnsCard({ order, onRefund }: { order: Order; onRefund: 
   return (
     <Card>
       <CardHeader className="flex-row items-center justify-between gap-2 space-y-0">
-        <CardTitle as="h2">{t("returns.title")}</CardTitle>
+        <CardTitle>{t("returns.title")}</CardTitle>
         {canRequest && query.isSuccess ? (
           <Button type="button" size="sm" variant="outline" onClick={() => setDialog("create")}>
             {t("returns.new")}
@@ -88,7 +86,7 @@ export function OrderReturnsCard({ order, onRefund }: { order: Order; onRefund: 
         ) : null}
       </CardHeader>
       <CardContent className="space-y-3">
-        {!hydrated || query.isLoading ? (
+        {query.isLoading ? (
           <p className="text-muted-foreground">{t("read.loading")}</p>
         ) : query.isError ? (
           <InlineError title={t("returns.loadFailed")} error={query.error} onRetry={() => void query.refetch()} />

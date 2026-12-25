@@ -72,7 +72,7 @@ const returnLineSchema = z.object({
     rejectedQuantity: z.number().int(),
     remainingReturnableQuantity: z.number().int().min(0),
     reason: buyerText(z.string().nullable()),
-    notes: z.string().nullable(),
+    notes: buyerText(z.string().nullable()),
 });
 
 const returnReceiptSchema = z.object({
@@ -94,8 +94,8 @@ const orderReturnSchema = z.object({
     id: z.string(),
     orderId: z.string(),
     status: z.enum(RETURN_STATUSES),
-    reason: z.string(),
-    notes: z.string().nullable(),
+    reason: buyerText(z.string()),
+    notes: buyerText(z.string().nullable()),
     actorType: z.string(),
     actorId: z.string().nullable(),
     source: z.enum(RETURN_SOURCES),
@@ -155,7 +155,7 @@ const createRouteDefinition = createRoute({
     operationId: "dashboard.orders.return_create",
     permission: PERMISSIONS.ORDERS_CHANGE_STATUS,
     agent: { idempotency: "required", revision: "required" },
-    when: "Use when a customer returns items of an order: records the return request (then approve and receive it).",
+    when: "Use when a customer sends delivered items back, for their money or for another one: records the return request (then approve and receive it).",
     method: "post",
     path: "/{id}/returns",
     tags: ["Admin - Orders"],

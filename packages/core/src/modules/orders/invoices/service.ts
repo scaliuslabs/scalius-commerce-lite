@@ -17,7 +17,7 @@ import {
   ServiceUnavailableError,
   ValidationError,
 } from "@scalius/core/errors";
-import { foldBuyerOrderLines, unitsKeptBackSql, unitsLeftSql } from "../../order-kernel";
+import { foldBuyerOrderLines, unitsLeftSql } from "../../order-kernel";
 import { getBusinessSettings } from "../../settings";
 import { readInvoiceOrderSource, readInvoiceOrderToday } from "./order-reader";
 import {
@@ -141,10 +141,13 @@ async function consumeOperationForIssuedInvoice(params: {
   return parseStoredInvoice(issuedRow);
 }
 
-/** The order's own state beside its invoice: nothing is due on a cancelled or returned order, whatever the invoice froze. */
-function orderToday(order: { status: string; notes: string | null } | undefined): Pick<InvoiceDocument, "orderClosedAs" | "deliveryNote"> {
+/** The order's own state beside its invoice: nothing is due on a cancelled or returned order, nor for items that came back unpaid, whatever the invoice froze. */
+async function orderToday(db: Database, orderId: string, order: Awaited<ReturnType<typeof readInvoiceOrderToday>>, decimalPlaces: number): Promise<Pick<InvoiceDocument, "orderClosedAs" | "deliveryNote" | "returnedNotCharged" | "returnedToRefund">> {
   const closed = order?.status === "cancelled" || order?.status === "returned" ? order.status : null;
+  const returnedMinor = order && !closed ? order.returnedMinor : 0;
   return {
+    ...(returnedMinor > 0 ? { returnedNotCharged: fromMinor(returnedMinor, decimalPlaces) } : {}),
+    ...(order && !closed && order.returnOwedMinor > 0 ? { returnedToRefund: fromMinor(order.returnOwedMinor, decimalPlaces) } : {}),
     ...(closed ? { orderClosedAs: closed } : {}),
     ...(order?.notes?.trim() ? { deliveryNote: order.notes.trim() } : {}),
   };
@@ -160,16 +163,16 @@ async function notToPack(db: Database, orderId: string): Promise<Pick<InvoiceDoc
   const lines = foldBuyerOrderLines(await db
     .select({
       id: orderItems.id, variantId: orderItems.variantId, quantity: orderItems.quantity, properties: orderItems.properties, unitPriceMinor: orderItems.unitPriceMinor,
-      refunded: unitsKeptBackSql(), sent: orderItems.fulfilledQuantity, left: unitsLeftSql(),
+      sent: orderItems.fulfilledQuantity, left: unitsLeftSql(),
     })
     .from(orderItems)
     .where(eq(orderItems.orderId, orderId))
-    .orderBy(asc(orderItems.createdAt), asc(orderItems.id)), { sum: ["refunded", "sent", "left"] });
+    .orderBy(asc(orderItems.createdAt), asc(orderItems.id)), { sum: ["sent", "left"] });
   const units = (pick: (line: (typeof lines)[number]) => number) => {
     const some = lines.flatMap((line) => pick(line) > 0 ? [{ itemId: line.id, quantity: pick(line) }] : []);
     return some.length > 0 ? some : undefined;
   };
-  const refundedUnits = units((line) => line.refunded);
+  const refundedUnits = units((line) => line.quantity - line.sent - line.left);
   const sentUnits = lines.some((line) => line.left > 0) ? units((line) => line.sent) : undefined;
   return { ...(refundedUnits ? { refundedUnits } : {}), ...(sentUnits ? { sentUnits } : {}) };
 }
@@ -188,7 +191,7 @@ export async function getInvoiceDocument(
     return {
       ...document,
       ...(laterMinor > 0 ? { refundedSinceIssue: fromMinor(laterMinor, decimals) } : {}),
-      ...orderToday(today),
+      ...await orderToday(db, orderId, today, decimals),
       ...await notToPack(db, orderId),
     };
   }
@@ -208,7 +211,7 @@ export async function getInvoiceDocument(
     contentHash: null,
     renderVersion: INVOICE_RENDER_VERSION,
     orderVersion: order.version,
-    ...orderToday(order),
+    ...await orderToday(db, orderId, await readInvoiceOrderToday(db, orderId), order.currencyDecimalPlaces),
     ...await notToPack(db, orderId),
   };
 }

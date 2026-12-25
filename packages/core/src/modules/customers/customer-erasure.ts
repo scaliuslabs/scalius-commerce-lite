@@ -35,7 +35,9 @@
 //   0201): their rows are deleted and their objects become delete tasks;
 // - sign-in code delivery receipts sent to the buyer's own or their orders'
 //   email or phone: deleted, found by the keyed hash the receipts keep (so
-//   erasure needs the credential key, as sending a code does).
+//   erasure needs the credential key, as sending a code does);
+// - how many messages each app sent to those contacts today (`app-message-limit.ts`):
+//   deleted, found the same way.
 //
 // Outside the database (migration 0186, `customer_erasure_tasks`): the batch
 // also records one task a buyer image to delete from storage and one a saved
@@ -94,6 +96,7 @@ import { ERASED_TEXT, ERASURE_BLOCKING_ORDER_STATUSES } from "@scalius/shared/cu
 import { REVIEW_FALLBACK_DISPLAY_NAME } from "@scalius/shared/reviews";
 import { NotFoundError, ValidationError } from "@scalius/core/errors";
 import { filterNull, inJsonArray } from "../../utils/in-json-array";
+import { forgetAppMessageDays } from "./app-message-limit";
 import { hashCustomerAuthOtpIdentifier } from "./customer-auth-otp-challenges";
 import { eraseSignIn } from "./sign-in-writes";
 
@@ -151,22 +154,19 @@ async function erasureScope(db: Database, subjectId: string, encryptionKey: stri
     sql`+${orders.status} IN (${sql.join(ERASURE_BLOCKING_ORDER_STATUSES.map((status) => sql`${status}`), sql`, `)})`,
     filterNull(orders.deletedAt),
   )!;
-  const otpReceiptHashes = await otpReceiptHashesOf(db, records, theirOrders, encryptionKey);
-  return { records, inIds, theirOrders, orderIdSet, inTheirConversations, blockingOrder, otpReceiptHashes };
+  const contacts = await buyerContacts(db, records, theirOrders);
+  // None without the credential key: then no code could have been sent either.
+  const otpReceiptHashes = encryptionKey?.trim() ? await Promise.all(contacts.map((contact) => hashCustomerAuthOtpIdentifier(contact, encryptionKey))) : [];
+  const appMessageDays = await forgetAppMessageDays(db, encryptionKey, contacts);
+  return { records, inIds, theirOrders, orderIdSet, inTheirConversations, blockingOrder, otpReceiptHashes, appMessageDays };
 }
 
-/**
- * The keyed hashes a sign-in code receipt keeps for the buyer's contacts: the
- * records' email and phone and their orders' email, phone and WhatsApp. None
- * without the credential key (then no code could have been sent either).
- */
-async function otpReceiptHashesOf(
+/** The buyer's own contacts: the records' email and phone and their orders' email, phone and WhatsApp. */
+async function buyerContacts(
   db: Database,
   records: ReadonlyArray<{ phone: string | null; email: string | null }>,
   theirOrders: SQL,
-  encryptionKey: string | undefined,
 ): Promise<string[]> {
-  if (!encryptionKey?.trim()) return [];
   const orderContacts = await db.selectDistinct({ email: orders.customerEmail, phone: orders.customerPhone, whatsapp: orders.customerWhatsapp })
     .from(orders).where(theirOrders).all();
   const contacts = new Set<string>();
@@ -174,7 +174,7 @@ async function otpReceiptHashesOf(
     const contact = value?.trim().toLowerCase();
     if (contact && contact !== NO_PHONE) contacts.add(contact);
   }
-  return Promise.all([...contacts].map((contact) => hashCustomerAuthOtpIdentifier(contact, encryptionKey)));
+  return [...contacts];
 }
 
 type ErasureScope = Awaited<ReturnType<typeof erasureScope>>;
@@ -380,6 +380,7 @@ function scrubStatements(db: Database, subjectId: string, scope: ErasureScope): 
     ...(scope.otpReceiptHashes.length > 0
       ? [db.delete(authOtpDeliveryReceipts).where(inJsonArray(authOtpDeliveryReceipts.identifierHash, scope.otpReceiptHashes))]
       : []),
+    ...scope.appMessageDays,
     db.delete(customerPaymentMethods).where(inIds(customerPaymentMethods.customerId)),
     db.delete(customerMarketingConsents).where(inIds(customerMarketingConsents.customerId)),
     db.delete(customerMarketingConsentEvents).where(inIds(customerMarketingConsentEvents.customerId)),

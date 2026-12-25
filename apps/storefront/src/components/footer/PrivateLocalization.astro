@@ -6,6 +6,7 @@
 // the `localization` target's tokens give them their look.
 import { MARKET_SELECTION_PATH } from "@scalius/shared/markets";
 import { LANGUAGE_FORM_FONT, languageOptions, marketCountryOptions, marketSelectorCopy, selectedMarketCountry } from "@/lib/market-selector";
+import { storefrontLanguage } from "@/lib/storefront-language";
 import type { FooterLocalizationModel } from "./footer-localization";
 
 interface Props {
@@ -14,7 +15,7 @@ interface Props {
 
 const { localization } = Astro.props;
 const copy = marketSelectorCopy(localization?.pageLanguage);
-const countries = localization?.markets ? marketCountryOptions(localization.matrix, localization.pageLanguage, localization.currencyCode) : [];
+const countries = localization?.markets ? marketCountryOptions(localization.matrix, storefrontLanguage(localization.pageLanguage), localization.currencyCode) : [];
 const country = localization?.markets ? selectedMarketCountry(localization.matrix, localization.presence) : null;
 const languages = localization?.language ? languageOptions(localization.language.market) : [];
 const language = localization?.language

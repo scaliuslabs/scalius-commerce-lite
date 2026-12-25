@@ -67,7 +67,7 @@ The store's own header. With a header skin only the keys marked below still coun
 | `header.settings.search` | `icon`, `field` (`inline-nav`, `centered-logo`); `field`, `scoped` (`search-first`) | `scoped` | Search as an icon, a field, or a field with a department | no |
 | `header.settings.rowTone` | `page`, `header` | `page` | The page's colours, or those of `headerTone` | no |
 | `header.settings.cartTotal` | `true`, `false` | `true` | The cart's amount beside its icon | no |
-| `navigation.source` | `menu`, `category-tree`, `tree+menu` | `tree+menu` | The links of the menu: the merchant's menu, the categories, or both | counts |
+| `navigation.source` | `menu+tree`, `tree+menu`, `menu`, `category-tree` | `menu+tree` | The links of the menu: the merchant's menu, the categories, or both | counts |
 | `navigation.maxTopItems` | 1 to 18 | `8` | Top entries before the rest go behind More | no |
 | `navigation.linkBudget` | 20 to 150 | `150` | The most links all menus of the header hold together | no |
 | `desktopNav.variant` | `dropdown`, `cascading`, `mega-panel`, `drill-in-drawer`, `departments-rail`, `sticky-category-bar` | `mega-panel` | How the menu opens on computers | no |

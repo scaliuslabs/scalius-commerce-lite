@@ -7,8 +7,7 @@ import { trimTrailingCharacter } from "@scalius/shared/text-scan";
 import { orderSummaryRows, type OrderDeliveryMode, type OrderSummaryRow, type OrderSummaryRowWords } from "@scalius/shared/order-summary-rows";
 import { escapeHtml } from "@scalius/shared/html-escape";
 import { resolveTranslatedField, translationChain, type TranslationRow } from "@scalius/shared/translations";
-import { formatNumber, numberLocale } from "@scalius/shared/locale-format";
-import { formatMoney } from "@scalius/shared/currency";
+import { readerFormat, type ReaderLocale } from "@scalius/shared/reader-format";
 import type { CashCollectionPoint } from "@scalius/shared/order-payment-methods";
 import { storefrontThemeContrast, storefrontThemeReadableOn } from "@scalius/shared/storefront-theme/contrast";
 import { MESSAGE_COPY, type CashMessageSubject, type MessageLanguage } from "./message-copy";
@@ -163,7 +162,8 @@ export function defaultNotificationTemplates(language: MessageLanguage): Notific
       body: `${greeting}\n\n${events[event].message}`,
     }])) as Record<TemplatedNotificationType, EmailTemplate>,
     sms: Object.fromEntries(TEMPLATED_NOTIFICATION_TYPES.map((event) => [event, {
-      body: `${greeting} ${events[event].sms}`,
+      // A text from a number nobody saved says which store it is from (in the greeting's place: no longer, no dearer).
+      body: events[event].sms.includes("{{store_name}}") ? `${greeting} ${events[event].sms}` : `{{store_name}}: ${events[event].sms}`,
     }])) as Record<TemplatedNotificationType, SmsTemplate>,
   };
 }
@@ -331,6 +331,8 @@ export type EmailPayment =
 
 /** One order's facts for an email, money already formatted in its saved currency. */
 export interface OrderEmailFacts {
+  /** Whose numbers it writes (`readerFormat`); every amount and date here is already so written. */
+  reader: ReaderLocale;
   store: EmailStore;
   /** `unitPrice`/`subtotal` are null when the saved currency can't be shown. */
   /**
@@ -369,6 +371,7 @@ export interface OrderEmailFacts {
     discounts: readonly OrderSummaryRow[];
     tax: { label: string | null; amount: string; included: boolean } | null;
     total: string;
+    returned: OrderSummaryRow | null;
     giftCards: readonly OrderSummaryRow[];
     /** What is left after the gift cards; null when nothing is, or when no card paid. */
     due: string | null;
@@ -434,8 +437,8 @@ function bodyHtml(body: string, linkColor: string): string {
 
 /** The receipt's row words in the message's language (`orderSummaryRows`). */
 export function orderSummaryRowWords(language: MessageLanguage): OrderSummaryRowWords {
-  const { discount, delivery, pickup, free, giftCard } = MESSAGE_COPY[language];
-  return { discount, delivery, deliveryWith: (method) => `${delivery} · ${method}`, pickup, free, giftCard };
+  const { discount, delivery, pickup, free, giftCard, returned } = MESSAGE_COPY[language];
+  return { discount, delivery, deliveryWith: (method) => `${delivery} · ${method}`, pickup, free, giftCard, returned };
 }
 
 function paymentLine(language: MessageLanguage, payment: EmailPayment): string {
@@ -470,6 +473,7 @@ export function renderOrderEmail(input: {
 }): { subject: string; html: string; text: string } {
   const { language, facts, body, action } = input;
   const copy = MESSAGE_COPY[language];
+  const { count } = readerFormat(facts.reader);
   const subject = input.subject.replace(/[\r\n]+/g, " ").trim();
   const { amounts, support } = facts;
   const { link } = emailColors(facts.store.accent);
@@ -489,7 +493,7 @@ export function renderOrderEmail(input: {
         value: amounts.tax.amount,
       });
     }
-    summary.push({ label: copy.total, value: amounts.total, strong: true }, ...amounts.giftCards);
+    summary.push({ label: copy.total, value: amounts.total, strong: true }, ...(amounts.returned ? [amounts.returned] : []), ...amounts.giftCards);
     if (amounts.due) summary.push({ label: copy.amountDue, value: amounts.due });
   }
   const payment = paymentLine(language, facts.payment);
@@ -499,10 +503,10 @@ export function renderOrderEmail(input: {
     name: item.name || copy.itemUnavailable,
     variant: item.variant,
     properties: (item.properties ?? []).map((line) => line.replace(/\s+/g, " ").trim()).filter(Boolean),
-    // The count in the message's digits, as its money (`formatMoney(..., { language })`).
+    // The count in the reader's digits, as the money is.
     quantity: item.unitPrice
-      ? `${formatNumber(item.quantity, numberLocale(language))} × ${item.unitPrice}`
-      : copy.quantity(formatNumber(item.quantity, numberLocale(language))),
+      ? `${count(item.quantity)} × ${item.unitPrice}`
+      : copy.quantity(count(item.quantity)),
     subtotal: item.subtotal ?? "",
   }));
   const origin = action ? null : facts.origin;
@@ -590,10 +594,10 @@ ${action ? `<p style="margin:0 0 12px;">${emailButtonHtml(input.store, action)}<
 // Sample order for the dashboard preview and test sends
 // ─────────────────────────────────────────
 
-export function sampleVariables(storeName: string, language: MessageLanguage): NotificationVariableValues {
+export function sampleVariables(storeName: string, language: MessageLanguage, reader: ReaderLocale): NotificationVariableValues {
   const copy = MESSAGE_COPY[language];
-  // Sample money in the message's digits, as a real send writes it.
-  const money = (amount: number) => formatMoney(amount, { code: "BDT", language });
+  // Sample money as a real send writes it to that reader.
+  const money = (amount: number) => readerFormat(reader).money(amount, "BDT");
   return {
     customer_name: "Rahim Uddin",
     order_number: "#1001",
@@ -638,14 +642,15 @@ export function sampleVariables(storeName: string, language: MessageLanguage): N
 export function sampleOrderEmail(options: {
   event: TemplatedNotificationType;
   language: MessageLanguage;
+  reader: ReaderLocale;
   store: EmailStore;
   template: EmailTemplate;
   /** The storefront origin, so the preview shows the guest's order link. */
   origin?: string | null;
 }): { subject: string; html: string; text: string } {
   const origin = trimTrailingCharacter(options.origin ?? "", "/") || null;
-  const values = sampleVariables(options.store.name ?? "", options.language);
-  const money = (amount: number) => formatMoney(amount, { code: "BDT", language: options.language });
+  const values = sampleVariables(options.store.name ?? "", options.language, options.reader);
+  const money = (amount: number) => readerFormat(options.reader).money(amount, "BDT");
   if (isResolvedNotificationType(options.event) || options.event === "conversation_reply") {
     return renderMessageEmail({
       language: options.language,
@@ -657,13 +662,14 @@ export function sampleOrderEmail(options: {
     language: options.language,
     ...renderEmailTemplate(options.event, options.language, options.template, values),
     facts: {
+      reader: options.reader,
       store: options.store,
       items: [{ name: "Cotton panjabi", variant: "L", quantity: 1, unitPrice: money(1350), subtotal: money(1350) }],
       amounts: {
         subtotal: money(1350),
         ...orderSummaryRows({
           mode: "ship", methodName: "Inside Dhaka", shippingMinor: 0, methodFeeMinor: 60, discountMinor: 100,
-          discounts: [{ title: "Eid sale", code: "EID10", amountMinor: 100, shippingAmountMinor: 0 }], giftCards: [],
+          discounts: [{ title: "Eid sale", code: "EID10", amountMinor: 100, shippingAmountMinor: 0 }], giftCards: [], returnedMinor: 0,
         }, orderSummaryRowWords(options.language), money),
         tax: null,
         total: money(1250),

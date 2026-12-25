@@ -10,7 +10,7 @@ import {
     metaPixelParityStatuses,
 } from "@scalius/core/modules/analytics";
 import { manualLogCleanup, summarizeMetaRequestPayload, summarizeMetaResponsePayload } from "@scalius/core/integrations/meta/capi-settings";
-import { checkMetaPixel, requireAccepted } from "@scalius/core/integrations/service-check";
+import { acceptedOrKeptOff, checkMetaPixel } from "@scalius/core/integrations/service-check";
 import { releaseHeldMetaPurchases } from "@scalius/core/integrations/meta/purchase-outbox";
 import { metaConversionsDocument, type MetaConversionsSettings } from "@scalius/core/modules/settings";
 
@@ -23,6 +23,7 @@ import {
   successEnvelope,
 } from "../../../schemas/responses";
 
+import { serviceNotOnSchema } from "../../../schemas/service-not-on";
 import { getCredentialEncryptionKey, requireEncryptionKey } from "../../../utils/encryption-key";
 import { clearMetaCapiBrowserCircuit } from "../../../utils/meta-capi-circuit";
 import { PERMISSIONS } from "@scalius/core/auth/rbac/permissions";
@@ -158,6 +159,7 @@ app.openapi(getSettingsRoute, (async (c) => {
 // ── Save Settings ──
 
 const savedMetaConversionsSchema = metaConversionsSettingsResponseSchema.extend({
+    notOn: serviceNotOnSchema,
     revision: z.number().int().nonnegative(),
 });
 
@@ -167,7 +169,7 @@ const saveSettingsRoute = createRoute({
     operationId: "dashboard.meta_conversions.update",
     permission: PERMISSIONS.ANALYTICS_EDIT,
     agent: { revision: "required", risk: "security", batch: "forbidden", limits: { response: 16_384 } },
-    when: "Use when connecting or changing Meta Pixel + Conversions API: pixel id, access token, test event code.",
+    when: "Use when connecting the Facebook (Meta) pixel and conversions API: pixel id, access token, test code.",
     tags: ["Admin - Meta Conversions"],
     summary: "Save Meta Conversions API settings",
     request: { body: jsonBody(metaConversionsSettingsSchema) },
@@ -225,16 +227,17 @@ app.openapi(saveSettingsRoute, (async (c: AppRouteContext<typeof saveSettingsRou
     // A masked or omitted token keeps the stored ciphertext; an empty one clears it.
     const accessToken = isUsingMaskedAccessToken ? undefined : trimmedAccessToken;
     // Turned on, or moved to another token or pixel while on: Meta is asked first.
+    let turnsOn = true;
     const nextToken = accessToken ?? existing.value.accessToken;
     if (isEnabled && pixelId && nextToken
         && (!existing.value.isEnabled || nextToken !== existing.value.accessToken || pixelId !== existing.value.pixelId)) {
-        requireAccepted("Meta", await checkMetaPixel({ accessToken: nextToken, pixelId }));
+        turnsOn = acceptedOrKeptOff("Meta", await checkMetaPixel({ accessToken: nextToken, pixelId }), existing.value.isEnabled);
     }
     const saved = await metaConversionsDocument.write(db, {
         pixelId: pixelId ?? "",
         accessToken,
         testEventCode: testEventCode ?? "",
-        isEnabled,
+        isEnabled: isEnabled && turnsOn,
         logRetentionDays,
     }, {
         encryptionKey: accessToken
@@ -250,6 +253,7 @@ app.openapi(saveSettingsRoute, (async (c: AppRouteContext<typeof saveSettingsRou
             accessToken === undefined ? hasStoredAccessToken : Boolean(accessToken),
         ),
         revision: saved.revision,
+        ...(turnsOn ? {} : { notOn: "Meta" }),
     };
     return existing.stored ? ok(c, maskedResult) : created(c, maskedResult);
 }) as unknown as AppRouteHandler<typeof saveSettingsRoute>);

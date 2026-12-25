@@ -3,7 +3,7 @@
 
 import { formatStoreDateTime } from "./store-time-zone";
 import { formatMoney } from "@/lib/currency";
-import { shippingCountryName } from "@/lib/checkout/shipping-country";
+import { countryName } from "@/lib/country-name";
 import { getOrderPaymentPresentation } from "@/lib/order-success-state";
 import { ENGLISH_CHECKOUT_LANGUAGE_DATA, type CheckoutLanguageData } from "@scalius/shared/checkout-language";
 import { accountCopy } from "./account-copy";
@@ -67,7 +67,7 @@ export function formatAddressLines(address: {
   areaName?: string | null;
   zoneName?: string | null;
   cityName?: string | null;
-}, language = "en"): string[] {
+}, words: string): string[] {
   if (!address.countryCode || address.countryCode === "BD") {
     return [address.line1, address.line2, formatDeliveryArea(address)].filter((line): line is string => Boolean(line?.trim()));
   }
@@ -76,7 +76,7 @@ export function formatAddressLines(address: {
     address.line2,
     [address.dependentLocality, address.locality].filter(Boolean).join(", "),
     [address.adminArea, address.postalCode].filter(Boolean).join(" "),
-    shippingCountryName(address.countryCode, language),
+    countryName(address.countryCode, words),
   ].filter((line): line is string => Boolean(line?.trim()));
 }
 
@@ -93,7 +93,7 @@ export interface OrderShippingPlaces {
   cityName?: string | null;
 }
 
-export function formatOrderPlaces(order: OrderShippingPlaces, language = "en"): string {
+export function formatOrderPlaces(order: OrderShippingPlaces, words: string): string {
   if (!order.shippingCountryCode || order.shippingCountryCode === "BD") return formatDeliveryArea(order);
   return formatAddressLines({
     countryCode: order.shippingCountryCode,
@@ -102,7 +102,7 @@ export function formatOrderPlaces(order: OrderShippingPlaces, language = "en"): 
     locality: order.shippingLocality,
     adminArea: order.shippingAdminArea,
     postalCode: order.shippingPostalCode,
-  }, language).join(", ");
+  }, words).join(", ");
 }
 
 export function openRequestLabel(type: string | null | undefined): string | null {
@@ -123,6 +123,12 @@ type Milestone = keyof ReturnType<typeof accountCopy>["tracking"]["milestones"];
 
 function isMilestone(value: unknown): value is Milestone {
   return typeof value === "string" && value in accountCopy("en").tracking.milestones;
+}
+
+type DatedUpdate = keyof ReturnType<typeof accountCopy>["tracking"]["events"];
+
+function isDatedUpdate(value: unknown): value is DatedUpdate {
+  return typeof value === "string" && value in accountCopy("en").tracking.events;
 }
 
 /** A courier status in the page's language; booking and sync states read "Booked with courier". */
@@ -153,7 +159,7 @@ export function wordOrderTracking<P extends { steps: TrackingStep[]; outcome: Tr
   return {
     progress: progress ? { ...progress, steps: progress.steps.map(label), outcome: progress.outcome ? label(progress.outcome) : null } : null,
     timeline: timeline.map((event) => {
-      if (event.type === "order" && isMilestone(event.status)) {
+      if (event.type === "order" && isDatedUpdate(event.status)) {
         // The update says what happened ("Shipped"); the tracker step above it says where the order is ("On its way").
         return { ...event, label: words.events[event.status], details: details[event.status] ?? null };
       }

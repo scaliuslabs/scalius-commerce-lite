@@ -449,29 +449,8 @@ const productDetailVariantSchema = z.object({
   kit: z.union([storefrontKitSchema, z.null()]),
 });
 
-const recommendedProductSchema = z.object({
-  id: z.string(),
-  name: z.string(),
-  price: z.number(),
-  slug: z.string(),
-  discountType: z.string().nullable(),
-  discountPercentage: z.number().nullable(),
-  discountAmount: z.number().nullable(),
-  discountedPrice: z.number(),
-  hasVariants: z.boolean(),
-  availableForSale: z.boolean(),
-  quickAddEligible: z.boolean(),
-  priceVaries: z.boolean(),
-  freeDelivery: z.boolean(),
-  categoryId: z.string().nullable(),
-  imageUrl: z.string().nullable(),
-  imageMediaId: z.string().nullable(),
-  imageAlt: z.string().nullable(),
-  secondaryImageUrl: z.string().nullable(),
-  imageAspect: z.number().nullable(),
-  createdAt: z.string().nullable(),
-  rating: cardRatingSchema,
-});
+/** The listing's own card; its facts and fields are there when the read asked for them. */
+const recommendedProductSchema = storefrontProductSchema.omit({ category: true });
 
 const productRecommendationsSchema = z.object({
   reason: z.enum(["also_bought", "similar", "popular", "new_arrivals"]).openapi({
@@ -657,7 +636,7 @@ const listProductsRoute = createRoute({
   path: "/",
   operationId: "storefront.products.list",
   agent: { limits: { request: 16_384 } },
-  when: "Use when finding products for a customer: something they describe, another colour or size, a gift, under a price, in stock.",
+  when: "Use when a buyer looks for something to buy: products by word, category, colour, size or price; what is new, cheap, or cheaper than another.",
   tags: ["Products"],
   summary: "List storefront products",
   request: { query: productFilterSchema },
@@ -877,7 +856,7 @@ const productRecommendationsRoute = createRoute({
   path: "/recommendations",
   operationId: "storefront.products.list_recommendations",
   agent: { limits: { request: 16_384 } },
-  when: "Use when suggesting products related to what the buyer views or holds in the cart.",
+  when: "Use when a buyer wants something similar to a product, or what goes with it.",
   tags: ["Products"],
   summary: "Recommend products for products the buyer is looking at or has in the cart",
   description:
@@ -891,6 +870,9 @@ const productRecommendationsRoute = createRoute({
       limit: z.coerce.number().int().min(1).max(MAX_RECOMMENDATION_LIMIT).optional()
         .default(DEFAULT_RECOMMENDATION_LIMIT)
         .openapi({ description: "Products to return" }),
+      card: z.enum(["theme"]).optional().openapi({
+        description: "`theme` adds the facts and custom fields the published theme's product card shows (`cardFacts`, `fields`), for a page that draws cards. Left out, the products carry neither.",
+      }),
     }),
   },
   responses: { 200: jsonResponse("Recommended products and what kind of list it is", successEnvelope(productRecommendationsSchema)) },
@@ -898,10 +880,11 @@ const productRecommendationsRoute = createRoute({
 });
 
 app.openapi(productRecommendationsRoute, async (c) => {
-  const { productIds, limit } = c.req.valid("query");
+  const { productIds, limit, card } = c.req.valid("query");
   const result = await getStorefrontProductRecommendations(c.get("db"), {
     productIds: normalizeRecommendationSourceIds(productIds),
     limit,
+    card,
     pricing: publicMarketPricing(c),
   });
   return ok(c, result);
@@ -948,7 +931,7 @@ const compareProductsRoute = createRoute({
   path: "/compare",
   operationId: "storefront.products.compare",
   agent: { limits: { request: 16_384 } },
-  when: "Use when comparing up to four products side by side.",
+  when: "Use when a buyer asks which of two or more products is better: their differences side by side.",
   tags: ["Products"],
   summary: "Compare up to four products side by side",
   description:
@@ -999,7 +982,7 @@ const productCardsBySlugsRoute = createRoute({
   },
   responses: {
     200: jsonResponse("The named products' cards", successEnvelope(z.object({
-      products: z.array(storefrontProductSchema.omit({ category: true, createdAt: true, fields: true }).extend({
+      products: z.array(storefrontProductSchema.omit({ category: true, fields: true }).extend({
         reference: z.string().openapi({ description: "The handle the request named." }),
       })).max(MAX_PRODUCT_CARDS_BY_SLUG),
     }))),
@@ -1021,7 +1004,7 @@ const getProductSectionRoute = createRoute({
   path: "/{slug}/sections/{section}",
   operationId: "storefront.products.get_section",
   agent: { limits: { request: 16_384, response: 61_440 } },
-  when: "Use when reading one part of a product page (details, variants, specs, price).",
+  when: "Use when a buyer asks about one product: its details, sizes and colours, price, whether it is in stock, photos.",
   tags: ["Products"],
   summary: "Get one bounded, reconstructable storefront product section",
   request: {

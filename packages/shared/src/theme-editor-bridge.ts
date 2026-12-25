@@ -31,11 +31,6 @@ export const THEME_PREVIEW_BODY_MAX = 600_000;
 /** The preview-only routes the bridge posts unsaved state to (same origin as the page). */
 export const THEME_PREVIEW_RENDER_PATH = "/theme-preview/render";
 export const THEME_PREVIEW_PAINT_PATH = "/theme-preview/paint";
-/** A theme token: a custom property name without its dashes, and a value with no CSS structure. */
-export const THEME_PREVIEW_TOKEN_NAME = /^[a-z0-9-]{1,64}$/;
-export const THEME_PREVIEW_TOKEN_VALUE = /^[^;{}<>\\]{0,240}$/;
-const MAX_TOKENS = 96;
-const MAX_TEXT = 8_000;
 /** Scalar merchant copy only; filtered/repeated items require stable item identity. */
 export const THEME_TEXT_FIELDS = ["heading", "text", "cta.label", "body"] as const;
 /**
@@ -65,6 +60,8 @@ export type ThemePreviewMessage =
   | { source: typeof THEME_PREVIEW_SOURCE; type: "ready"; path: string; marks: string[]; fields?: 1 }
   /** Where each shown mark is, the scroll position and the page height. */
   | { source: typeof THEME_PREVIEW_SOURCE; type: "layout"; rects: Record<string, ThemePreviewRect>; scrollY: number; height: number; field?: ThemePreviewField | null }
+  /** Banner sections whose words stand on the photo without a shade: the contrast they reach there (WCAG ratio), when it changes. */
+  | { source: typeof THEME_PREVIEW_SOURCE; type: "words"; ratios: Record<string, number> }
   | { source: typeof THEME_PREVIEW_SOURCE; type: "hover"; id: string | null }
   /** The merchant clicked a marked part with the inspector on. */
   | { source: typeof THEME_PREVIEW_SOURCE; type: "select"; id: string; field?: ThemeTextField }
@@ -114,13 +111,6 @@ const finite = (value: unknown): value is number => typeof value === "number" &&
 const seqOf = (value: unknown): value is number => typeof value === "number" && Number.isSafeInteger(value) && value > 0;
 const rect = (value: unknown): value is ThemePreviewRect =>
   Array.isArray(value) && value.length === 4 && value.every(finite) && (value[2] as number) >= 0 && (value[3] as number) >= 0;
-const size = (value: unknown): boolean => {
-  try {
-    return JSON.stringify(value ?? null).length <= THEME_PREVIEW_BODY_MAX;
-  } catch {
-    return false;
-  }
-};
 
 /** A preview message's data, or null when it is not one. */
 export function readThemePreviewMessage(data: unknown): ThemePreviewMessage | null {
@@ -143,6 +133,11 @@ export function readThemePreviewMessage(data: unknown): ThemePreviewMessage | nu
       if (message.field !== undefined && message.field !== null && (!field || !markId(field.id) || !textField(field.field) || !rect(field.rect))) return null;
       return { source, type: "layout", rects: Object.fromEntries(entries) as Record<string, ThemePreviewRect>, scrollY: message.scrollY, height: message.height,
         ...(message.field === undefined ? {} : { field: field ? { id: field.id as string, field: field.field as ThemeTextField, rect: field.rect as ThemePreviewRect } : null }) };
+    }
+    case "words": {
+      const entries = Object.entries(record(message.ratios) ?? {});
+      return entries.length <= THEME_PREVIEW_MARKS_MAX && entries.every(([id, ratio]) => markId(id) && finite(ratio))
+        ? { source, type: "words", ratios: Object.fromEntries(entries) as Record<string, number> } : null;
     }
     case "hover":
       return message.id === null || markId(message.id) ? { source, type: "hover", id: message.id } : null;
@@ -168,63 +163,6 @@ export function readThemePreviewMessage(data: unknown): ThemePreviewMessage | nu
         ...(message.marks === undefined ? {} : { marks: [...(message.marks as string[])] }),
         ...(message.status === undefined ? {} : { status: message.status }),
       };
-    default:
-      return null;
-  }
-}
-
-/** An editor message's data, or null when it is not one. */
-export function readThemeEditorMessage(data: unknown): ThemeEditorMessage | null {
-  const message = record(data);
-  if (!message || message.source !== THEME_EDITOR_SOURCE) return null;
-  if (message.seq !== undefined && (!seqOf(message.seq) || message.type === "connect")) return null;
-  if (message.revision !== undefined && (!seqOf(message.revision) || message.type === "connect")) return null;
-  const command = readThemeEditorCommand(message);
-  return command && command.type !== "connect" ? {
-    ...command,
-    ...(seqOf(message.seq) ? { seq: message.seq } : {}),
-    ...(seqOf(message.revision) ? { revision: message.revision } : {}),
-  } as ThemeEditorMessage : command;
-}
-
-function readThemeEditorCommand(message: Record<string, unknown>): ThemeEditorCommand | null {
-  const source = THEME_EDITOR_SOURCE;
-  switch (message.type) {
-    case "connect":
-      return typeof message.inspector === "boolean" && (message.scrollY === null || finite(message.scrollY))
-        ? { source, type: "connect", inspector: message.inspector, scrollY: message.scrollY }
-        : null;
-    case "inspector":
-      return typeof message.on === "boolean" ? { source, type: "inspector", on: message.on } : null;
-    case "reveal":
-      return markId(message.id) && (message.slide === undefined || (Number.isInteger(message.slide) && (message.slide as number) >= 0 && (message.slide as number) < 100))
-        ? { source, type: "reveal", id: message.id, ...(message.slide === undefined ? {} : { slide: message.slide as number }) } : null;
-    case "tokens": {
-      const vars = record(message.vars);
-      if (!vars) return null;
-      const entries = Object.entries(vars);
-      if (entries.length > MAX_TOKENS || !entries.every(([name, value]) =>
-        THEME_PREVIEW_TOKEN_NAME.test(name) && typeof value === "string" && THEME_PREVIEW_TOKEN_VALUE.test(value))) return null;
-      return { source, type: "tokens", vars: Object.fromEntries(entries) as Record<string, string> };
-    }
-    case "paint":
-      return record(message.theme) && size(message.theme) ? { source, type: "paint", theme: message.theme } : null;
-    case "field": {
-      const target = record(message.target);
-      return message.target === null ? { source, type: "field", target: null }
-        : target && markId(target.id) && textField(target.field) ? { source, type: "field", target: { id: target.id, field: target.field } } : null;
-    }
-    case "text":
-      return markId(message.id) && textField(message.field) && typeof message.value === "string" && message.value.length <= MAX_TEXT
-        ? { source, type: "text", id: message.id, field: message.field, value: message.value } : null;
-    case "arrange":
-      return markId(message.region) && Array.isArray(message.order) && message.order.length <= THEME_PREVIEW_MARKS_MAX && message.order.every(markId)
-        ? { source, type: "arrange", region: message.region, order: [...message.order] }
-        : null;
-    case "render":
-      return record(message.body) && size(message.body) && (message.after === null || markId(message.after))
-        ? { source, type: "render", body: message.body, after: message.after }
-        : null;
     default:
       return null;
   }

@@ -22,6 +22,8 @@ import {
   customerAuthDocument,
   type CustomerCountries,
   customerCountriesDocument,
+  firebaseAccountStored,
+  firebaseDocument,
   metaConversionsDocument,
   paymentMethodsDocument,
   stripeDocument,
@@ -63,6 +65,7 @@ import { createStorefrontTaxAuthorityReadPlan, type StorefrontTaxAuthoritySnapsh
 import { resolveCheckoutPriceScope, type CheckoutMarketAuthority } from "../price-lists";
 import type { AppLinePricer } from "./app-line-prices";
 import { presentTransformedCart, type CartTransformer } from "./cart-transform";
+import { orderBuyerRead, translateCartRows } from "../products";
 import {
   ga4MeasurementDocument,
   ga4ServerEnabled,
@@ -85,11 +88,13 @@ const CHECKOUT_SETTINGS_DOCUMENTS = [
     stripeDocument,
     // Tracking consent, GA4 Measurement Protocol and TikTok Events API (audit spec S4).
     ...TRACKING_SETTINGS_DOCUMENTS,
+    // Whether the staff push can have a Firebase device; a store that never set it up has no row here.
+    firebaseDocument,
 ];
 
 /**
- * The server analytics destinations (Meta CAPI, GA4, TikTok): read with the
- * rest, but not fenced. An order's claims are decided at its read, and each
+ * The server analytics destinations (Meta CAPI, GA4, TikTok) and Firebase: read
+ * with the rest, but not fenced. An order's claims are decided at its read, and each
  * sender re-reads its settings before it sends, so a destination switched on
  * during a checkout starts with the next order and one switched off sends
  * nothing; saving them never sends a buyer back to the cart.
@@ -98,6 +103,7 @@ const CHECKOUT_UNFENCED_DOCUMENTS: ReadonlySet<{ key: string }> = new Set([
     metaConversionsDocument,
     ga4MeasurementDocument,
     tiktokEventsDocument,
+    firebaseDocument,
 ]);
 
 /** The settings documents whose change can move a quote, a payment, a contact rule, consent or a buyer message. */
@@ -211,6 +217,8 @@ export interface StorefrontCheckoutAuthorityInput {
     calculatedRates?: CalculatedRateOptions;
     customerEmail?: string | null;
     customerPhone?: string | null;
+    /** The storefront presence the buyer orders on: each line's names there ride its product's and SKU's rows (`orderBuyerRead`). */
+    presence?: string | null;
     /** The billed country: the order's market when nothing physical ships (MARKETS-DESIGN D5). */
     billingCountryCode?: string | null;
     /** The signed-in buyer: segment price lists price their members (awaited only when one applies). */
@@ -218,7 +226,7 @@ export interface StorefrontCheckoutAuthorityInput {
     /**
      * The sales channel the order sells from (MARKETS-DESIGN D6): its
      * publications and its locations' stock; absent: the online store.
-     * Every input of one batch sells from the same channel.
+     * Every input of one batch sells from the same channel, on the same presence.
      */
     salesChannelId?: string;
     /**
@@ -285,7 +293,7 @@ interface CheckoutStoreRow {
     backupPriceIncrementMinor: number | null;
     /** The countries the active markets sell to (comma-separated), read in this row. */
     sellingCountries: string | null;
-    /** Whether a staff device is registered for push, FCM or web push (1 or 0); not fenced. */
+    /** Whether a staff browser is subscribed to Web Push (1 or 0); not fenced. */
     hasStaffPushDevice: number;
     /** The read scopes' `checkout_fences` rows as a JSON array of `{ scope, revision }`. */
     fenceRows: string | null;
@@ -374,6 +382,7 @@ export function createStorefrontCheckoutAuthorityBatchReadPlan(
     if (inputs.some((input) => (input.salesChannelId ?? ONLINE_STORE_CHANNEL_ID) !== salesChannelId)) {
         throw new Error("Checkout authority batch inputs must sell from one sales channel.");
     }
+    const buyerRead = orderBuyerRead(inputs[0]!.presence);
     const allItems = inputs.flatMap((input) => input.items);
     const productIds = uniqueNonEmpty(allItems.map((item) => item.productId));
     const variantIds = uniqueNonEmpty(allItems.map((item) => item.variantId));
@@ -409,8 +418,8 @@ export function createStorefrontCheckoutAuthorityBatchReadPlan(
     const statements = [
         selectSettingsDocuments(db, CHECKOUT_SETTINGS_DOCUMENTS),
         selectSettingsDocuments(db, [checkoutDocument]),
-        selectStorefrontCartProductRows(db, productIds, salesChannelId, undefined, variantIds),
-        selectStorefrontCartVariantRows(db, variantIds, salesChannelId),
+        selectStorefrontCartProductRows(db, productIds, salesChannelId, undefined, variantIds, buyerRead),
+        selectStorefrontCartVariantRows(db, variantIds, salesChannelId, buyerRead),
         selectCheckoutProductMediaProjectionRows(db, productIds, variantIds),
         selectActiveDeliveryLocationRowsByIds(db, locationIds),
         selectDeliveryRateRowsByIds(db, shippingMethodIds, regionDestinations),
@@ -421,10 +430,9 @@ export function createStorefrontCheckoutAuthorityBatchReadPlan(
             backupPriceIncrementMinor: backupPriceIncrementSql(),
             // The countries checkout ships to, in the same row.
             sellingCountries: sellingCountriesSql(),
-            // A store with no staff device (FCM or web push) pays no push outbox row.
-            // Not fenced: a device registered mid-checkout misses that one order's push.
-            hasStaffPushDevice: sql<number>`(EXISTS(SELECT 1 FROM admin_fcm_tokens WHERE is_active = 1)
-                OR EXISTS(SELECT 1 FROM push_subscriptions WHERE audience = 'staff'))`,
+            // A store with no staff browser and no Firebase account pays no push outbox row.
+            // Not fenced: a browser subscribed mid-checkout misses that one order's push.
+            hasStaffPushDevice: sql<number>`EXISTS(SELECT 1 FROM push_subscriptions WHERE audience = 'staff')`,
             // The fence rows of every checkout of the batch, read with its facts
             // in this row (no statement of their own).
             fenceRows: checkoutFenceRowsJsonSql(allFenceScopes, variantIds),
@@ -444,7 +452,7 @@ export function createStorefrontCheckoutAuthorityBatchReadPlan(
                 ? results[0] as GatewaySettingsStoredRow[]
                 : [];
             const documentContext = { encryptionKey: credentialEncryptionKey };
-            const [currencyDocumentRead, countriesRead, notificationsRead, metaRead, checkoutRead, identityRead, consentRead, ga4Read, tiktokRead] = await Promise.all([
+            const [currencyDocumentRead, countriesRead, notificationsRead, metaRead, checkoutRead, identityRead, consentRead, ga4Read, tiktokRead, firebaseRead] = await Promise.all([
                 currencyDocument.fromRows(genericRows, documentContext),
                 customerCountriesDocument.fromRows(genericRows, documentContext),
                 notificationsDocument.fromRows(genericRows, documentContext),
@@ -457,6 +465,7 @@ export function createStorefrontCheckoutAuthorityBatchReadPlan(
                 trackingConsentDocument.fromRows(genericRows, documentContext),
                 ga4MeasurementDocument.fromRows(genericRows, documentContext),
                 tiktokEventsDocument.fromRows(genericRows, documentContext),
+                firebaseDocument.fromRows(genericRows, documentContext),
             ]);
             const tracking = {
                 ga4: ga4ServerEnabled(ga4Read),
@@ -478,12 +487,11 @@ export function createStorefrontCheckoutAuthorityBatchReadPlan(
             const metaPurchaseEnabled = meta.isEnabled
                 && meta.pixelId.trim().length > 0
                 && (meta.accessToken.trim().length > 0 || Boolean(metaRead.secretErrors.accessToken));
-            const productRows = Array.isArray(results[2])
-                ? results[2] as StorefrontCartProductRow[]
-                : [];
-            const variantRows = Array.isArray(results[3])
-                ? results[3] as StorefrontCartVariantRow[]
-                : [];
+            const { productRows, variantRows } = translateCartRows(
+                buyerRead,
+                Array.isArray(results[2]) ? results[2] as StorefrontCartProductRow[] : [],
+                Array.isArray(results[3]) ? results[3] as StorefrontCartVariantRow[] : [],
+            );
             const mediaByProduct = resolveCheckoutAuthorityStage(
                 "CHECKOUT_MEDIA_PROJECTION",
                 () => resolveProductMediaProjectionRows(
@@ -578,6 +586,7 @@ export function createStorefrontCheckoutAuthorityBatchReadPlan(
                             currencyCode: currency.currencyCode,
                             priceIncrementMinor: currency.priceIncrementMinor,
                             priceScope,
+                            buyerRead,
                             purchaseOptions: input.purchaseOptions?.(),
                             lineInputs: input.lineInputs?.(),
                             deferSubmittedPriceCheck: input.deferSubmittedPriceCheck?.() ?? false,
@@ -654,9 +663,9 @@ export function createStorefrontCheckoutAuthorityBatchReadPlan(
                                         && orderCreatedChannels.some((channel) =>
                                             channel === "sms" || channel === "whatsapp"
                                         ))
-                                    // Staff push needs the channel and a device registered at the read.
+                                    // Staff push needs the channel, and a browser or a Firebase account at the read.
                                     || (adminOrderCreatedChannels.includes("push")
-                                        && Number(storeRow?.hasStaffPushDevice) === 1)
+                                        && (Number(storeRow?.hasStaffPushDevice) === 1 || firebaseAccountStored(firebaseRead)))
                                     || staffEmailRecipients.length > 0,
                                 ),
                                 metaPurchase: metaPurchaseEnabled,

@@ -11,8 +11,17 @@ export const PAGE_REGION_ID = "admin-main-scroll";
 
 export function focusPageQuietly(): void {
   const page = document.getElementById(PAGE_REGION_ID);
-  if (!page) return;
-  page.setAttribute("data-quiet-focus", "");
-  page.addEventListener("blur", () => page.removeAttribute("data-quiet-focus"), { once: true });
-  page.focus({ preventScroll: true });
+  if (page) focusQuietly(page);
+}
+
+/** The same for one section of the page (a card whose button did its work and went). */
+export function focusQuietly(region: HTMLElement): void {
+  const reachable = region.hasAttribute("tabindex");
+  if (!reachable) region.tabIndex = -1;
+  region.setAttribute("data-quiet-focus", "");
+  region.addEventListener("blur", () => {
+    region.removeAttribute("data-quiet-focus");
+    if (!reachable) region.removeAttribute("tabindex");
+  }, { once: true });
+  region.focus({ preventScroll: true });
 }

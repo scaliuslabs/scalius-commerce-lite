@@ -71,6 +71,11 @@
      "minLength": 1,
      "maxLength": 128
     },
+    "language": {
+     "type": "string",
+     "minLength": 2,
+     "maxLength": 35
+    },
     "currency": {
      "type": "string",
      "minLength": 3,
@@ -439,6 +444,23 @@
         "nullable": true,
         "type": "string",
         "maxLength": 4000
+       },
+       "buyer": {
+        "type": "object",
+        "properties": {
+         "title": {
+          "type": "string"
+         },
+         "variantLabel": {
+          "nullable": true,
+          "type": "string",
+          "maxLength": 4000
+         }
+        },
+        "required": [
+         "title",
+         "variantLabel"
+        ]
        },
        "sku": {
         "nullable": true,
@@ -873,6 +895,13 @@
       "changeMinor"
      ]
     },
+    "placedAt": {
+     "nullable": true,
+     "type": "string",
+     "minLength": 1,
+     "maxLength": 40,
+     "format": "date-time"
+    },
     "createdAt": {
      "type": "string",
      "minLength": 1,
@@ -902,6 +931,7 @@
     "channel",
     "salesChannelId",
     "marketId",
+    "language",
     "currency",
     "subtotalMinor",
     "shippingMinor",
@@ -925,6 +955,7 @@
     "attributes",
     "discountApplications",
     "pointOfSale",
+    "placedAt",
     "createdAt",
     "updatedAt",
     "deletedAt"
@@ -2074,6 +2105,9 @@
       "store_credit"
      ]
     },
+    "priceReduction": {
+     "type": "boolean"
+    },
     "lines": {
      "type": "array",
      "items": {
@@ -2174,6 +2208,7 @@
       "partial_delivered",
       "delivery_failed",
       "on_hold",
+      "returning",
       "failed",
       "cancelled",
       "returned",
@@ -2440,7 +2475,8 @@
        },
        "title": {
         "type": "string",
-        "maxLength": 4000
+        "maxLength": 4000,
+        "x-scalius-buyer-text": true
        },
        "options": {
         "type": "array",
@@ -2449,11 +2485,13 @@
          "properties": {
           "name": {
            "type": "string",
-           "maxLength": 100
+           "maxLength": 100,
+           "x-scalius-buyer-text": true
           },
           "value": {
            "type": "string",
-           "maxLength": 200
+           "maxLength": 200,
+           "x-scalius-buyer-text": true
           }
          },
          "required": [
@@ -3313,6 +3351,7 @@
          },
          "name": {
           "nullable": true,
+          "x-scalius-buyer-text": true,
           "type": "string",
           "maxLength": 4000
          },

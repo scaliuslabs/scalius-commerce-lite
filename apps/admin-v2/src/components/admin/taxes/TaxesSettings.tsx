@@ -9,12 +9,12 @@ import { Link, useNavigate } from "@tanstack/react-router";
 import { ChevronLeft, ChevronRight, Search } from "lucide-react";
 import { toast } from "~/lib/toast";
 import {
-  deleteApiV1AdminTaxesClassesById,
-  postApiV1AdminTaxesClasses,
-  postApiV1AdminTaxesRegions,
-  putApiV1AdminTaxesClassesById,
-  putApiV1AdminTaxesClassificationsByKindById,
-  putApiV1AdminTaxesSettings,
+  deleteApiV1AdminResourcesTaxClassesById,
+  postApiV1AdminResourcesTaxClasses,
+  postApiV1AdminResourcesTaxRegions,
+  patchApiV1AdminResourcesTaxClassesById,
+  putApiV1AdminResourcesTaxClassifications,
+  patchApiV1AdminResourcesTaxSettings,
 } from "@scalius/api-client/sdk";
 import { SYSTEM_TAX_PROVIDER_ID } from "@scalius/shared/plugins/providers/kinds";
 import { Button } from "~/components/ui/button";
@@ -28,9 +28,7 @@ import { AdminApiResponseError, isAdminApiConflictError } from "~/lib/admin-api-
 import { apiData } from "~/lib/api";
 import { countryName } from "~/lib/country-name";
 import {
-  OVERRIDES_PAGE_SIZE,
   fetchTaxSettings,
-  withTaxRevision,
   taxClassificationsQueryOptions,
   taxConfigurationQueryOptions,
   taxSettingsQueryOptions,
@@ -50,7 +48,7 @@ import { taxesMessages } from "~/i18n/settings-taxes";
 import { appProvidersMessages } from "~/i18n/settings-app-providers";
 import { AppProviderStatus, appProviderOption } from "../settings/AppProviderStatus";
 import { ConfirmDialog } from "../shared/ConfirmDialog";
-import { useSaveBar, problemsAt } from "../shared/SaveBar";
+import { useSaveBar, useSaveScope, problemsAt } from "../shared/SaveBar";
 import { SettingsLoadFailure } from "../settings/SettingsLoadFailure";
 import { SettingsCard, SettingsCardLoading, SettingsDialog, SettingsField, SettingsRow } from "../settings/SettingsPage";
 import { taxSettingsIssue } from "./tax-form";
@@ -95,7 +93,7 @@ function StartGroup({ canEdit, onCreated }: { canEdit: boolean; onCreated: (id: 
   const t = useMessages(taxesMessages);
   const refresh = useRefreshTaxes();
   const create = useCommand({
-    mutationFn: () => apiData(postApiV1AdminTaxesClasses({ body: { name: t("standardGroupName"), isExempt: false } })),
+    mutationFn: () => apiData(postApiV1AdminResourcesTaxClasses({ body: { name: t("standardGroupName"), isExempt: false } })),
     onSuccess: async ({ taxClass }) => {
       await refresh();
       onCreated(taxClass.id);
@@ -124,16 +122,16 @@ export function TaxCollectionCard() {
   const services = useTaxServices();
   const configuration = useQuery(configurationQuery);
   const config = configuration.data;
-  const { values, setValue, isLoadError, refetch } = useSettingsForm<TaxSettingsRecord, ReturnType<typeof withTaxRevision>>({
+  const { values, setValue, isLoadError, refetch } = useSettingsForm<TaxSettingsRecord, TaxSettingsRecord>({
     label: t("collectionTitle"),
     fields: { label: "tax-label" },
     queryKey: taxSettingsQuery.queryKey,
     fetchFn: fetchTaxSettings,
-    saveFn: async (draft, expectedVersion) => {
+    saveFn: async (draft, expectedRevision) => {
       try {
-        const saved = await apiData(putApiV1AdminTaxesSettings({
+        const saved = await apiData(patchApiV1AdminResourcesTaxSettings({
           body: {
-            expectedVersion,
+            expectedRevision,
             enabled: draft.enabled,
             taxShipping: draft.taxShipping,
             defaultTaxClassId: draft.defaultTaxClassId,
@@ -142,7 +140,7 @@ export function TaxCollectionCard() {
             providerId: draft.providerId,
           },
         }));
-        return withTaxRevision(saved.settings);
+        return saved.taxSettings;
       } catch (error) {
         if (!isAdminApiConflictError(error)) throw new MerchantError(common("saveFailed"));
         // A 409 is either the version check (someone else saved first) or a rule the
@@ -150,11 +148,11 @@ export function TaxCollectionCard() {
         // Only a moved version is the settings conflict whose banner offers
         // "Reload and keep my edits" (the card's reload merges the newer version under the edits).
         const latest = await fetchTaxSettings().catch(() => null);
-        if (!latest || latest.version === expectedVersion) throw error;
+        if (!latest || latest.revision === expectedRevision) throw error;
         throw new AdminApiResponseError(t("conflict"), 409, "settings_revision_conflict", {
           document: "tax",
-          expectedRevision: expectedVersion,
-          currentRevision: latest.version,
+          expectedRevision,
+          currentRevision: latest.revision,
         });
       }
     },
@@ -165,7 +163,7 @@ export function TaxCollectionCard() {
     canEdit,
     problems: (draft) => {
       // Before the settings load the draft is empty.
-      if (draft.version === undefined) return [];
+      if (draft.displayLabel === undefined) return [];
       // Fail closed: saving waits for the groups and rates the draft is checked against.
       if (!config) return [{ message: bar("reloadFirst") }];
       const issue = taxSettingsIssue(draft, config);
@@ -173,8 +171,8 @@ export function TaxCollectionCard() {
     },
   });
 
-  if (values.version === undefined && !isLoadError) return <SettingsCardLoading />;
-  if (isLoadError || configuration.isError || values.version === undefined) {
+  if (values.displayLabel === undefined && !isLoadError) return <SettingsCardLoading />;
+  if (isLoadError || configuration.isError || values.displayLabel === undefined) {
     return (
       <SettingsLoadFailure
         title={t("loadSettings")}
@@ -282,13 +280,13 @@ function GroupForm({ group, config }: { group: TaxClassRecord | null; config: Ta
   const failWrite = useWriteFailure();
   const { draft, setDraft, base, entry } = useRecordDraft(group, {
     toDraft: (from) => ({ name: from?.name ?? "", isExempt: from?.isExempt ?? false }),
-    revisionOf: (from) => from.version,
+    revisionOf: (from) => from.revision,
     latest: async () => (await queryClient.fetchQuery({ ...configurationQuery, staleTime: 0 })).classes.find((other) => other.id === group?.id),
     send: async (next, from) => {
       const body = { name: next.name.trim(), isExempt: next.isExempt };
       await (from
-        ? apiData(putApiV1AdminTaxesClassesById({ path: { id: from.id }, body: { ...body, expectedVersion: from.version } }))
-        : apiData(postApiV1AdminTaxesClasses({ body })));
+        ? apiData(patchApiV1AdminResourcesTaxClassesById({ path: { id: from.id }, body: { ...body, expectedRevision: from.revision } }))
+        : apiData(postApiV1AdminResourcesTaxClasses({ body })));
       await refresh();
     },
     fields: (path) => ({ name: "tax-group-name", isExempt: "tax-group-exempt" } as Record<string, string>)[path],
@@ -297,17 +295,17 @@ function GroupForm({ group, config }: { group: TaxClassRecord | null; config: Ta
   const { settings } = config;
   const deliveryGroupId = settings.taxShipping ? settings.shippingTaxClassId ?? settings.defaultTaxClassId : null;
   const inSettings = Boolean(group) && (settings.defaultTaxClassId === group?.id || deliveryGroupId === group?.id);
-  const inUse = inSettings || config.rates.some((rate) => rate.taxClassId === group?.id);
+  const inUse = inSettings || config.rates.some((rate) => rate.taxClass.id === group?.id);
   const nameTaken = config.classes.some(
     (other) => other.id !== group?.id && other.name.trim().toLowerCase() === draft.name.trim().toLowerCase(),
   );
   // Collecting tax needs a rate on every taxed group in use.
   const needsRate = settings.enabled && inSettings && group?.isExempt === true && !draft.isExempt
-    && !config.rates.some((rate) => rate.isActive && rate.taxClassId === group?.id);
+    && !config.rates.some((rate) => rate.isActive && rate.taxClass.id === group?.id);
 
   const remove = useCommand({
     mutationFn: () =>
-      apiData(deleteApiV1AdminTaxesClassesById({ path: { id: base!.id }, query: { expectedVersion: base!.version } })),
+      apiData(deleteApiV1AdminResourcesTaxClassesById({ path: { id: base!.id }, query: { expectedRevision: base!.revision } })),
     onSuccess: async () => {
       toast.success(t("groupDeleted"));
       await refresh();
@@ -392,7 +390,7 @@ export function TaxGroupsCard() {
                   <SettingsRow
                     disabled={!canEdit}
                     label={groupName(group)}
-                    value={t("groupRateCount", { count: config.rates.filter((rate) => rate.taxClassId === group.id).length })}
+                    value={t("groupRateCount", { count: config.rates.filter((rate) => rate.taxClass.id === group.id).length })}
                   />
                 }
               >
@@ -409,7 +407,7 @@ export function TaxGroupsCard() {
 // ── Regions ─────────────────────────────────────────────────────────────
 
 /** Add a country: the store starts collecting tax there, then sets its rates on its page. */
-function AddCountryForm({ taken }: { taken: ReadonlySet<string> }) {
+function AddCountryForm({ taken, pageEdited }: { taken: ReadonlySet<string>; /** The page under the dialog has unsaved changes. */ pageEdited: boolean }) {
   const t = useMessages(taxesMessages);
   const navigate = useNavigate();
   const refresh = useRefreshTaxes();
@@ -417,11 +415,12 @@ function AddCountryForm({ taken }: { taken: ReadonlySet<string> }) {
   const [country, setCountry] = useState("");
   const options = useCountryOptions(taken);
   const create = useCommand({
-    mutationFn: () => apiData(postApiV1AdminTaxesRegions({ body: { countryCode: country } })),
-    onSuccess: async ({ region }) => {
+    mutationFn: () => apiData(postApiV1AdminResourcesTaxRegions({ body: { countryCode: country } })),
+    onSuccess: async ({ taxRegion }) => {
       await refresh();
-      // Never awaited: with changes on the page the guard asks first, and "Stay" would leave this dialog saving for good.
-      void navigate({ to: "/admin/settings/taxes", search: { region: region.id } });
+      // Its page opens for the rates, unless the settings under this dialog were edited: then the country stands in their
+      // list, and nobody is asked to give those edits up right after a save.
+      if (!pageEdited) void navigate({ to: "/admin/settings/taxes", search: { region: taxRegion.id } });
     },
   });
   useSaveBar({
@@ -470,6 +469,7 @@ export function TaxRegionsCard() {
   const t = useMessages(taxesMessages);
   const canEdit = useCanManageTaxes();
   const services = useTaxServices();
+  const page = useSaveScope();
   const { data: config, isError, refetch } = useQuery(configurationQuery);
   if (isError) return <SettingsLoadFailure title={t("loadRegions")} onRetry={refetch} />;
   if (!config) return <SettingsCardLoading />;
@@ -488,7 +488,7 @@ export function TaxRegionsCard() {
           title={t("addCountry")}
           trigger={<Button type="button" variant="outline" size="sm" disabled={!canEdit}>{t("addCountry")}</Button>}
         >
-          <AddCountryForm taken={new Set(countries.map((region) => region.countryCode))} />
+          <AddCountryForm taken={new Set(countries.map((region) => region.countryCode))} pageEdited={page?.navigationDirty === true} />
         </SettingsDialog>
       }
       rows={
@@ -534,24 +534,29 @@ export function TaxRegionsCard() {
 
 // ── Overrides ───────────────────────────────────────────────────────────
 
+/** A product, or a SKU of it by its options. */
+const itemName = (item: TaxClassificationItem) => (item.variantLabel ? `${item.productName} · ${item.variantLabel}` : item.productName);
+
 function OverrideForm({ item, groups, reread }: { item: TaxClassificationItem; groups: TaxClassRecord[]; reread: () => Promise<TaxClassificationItem | undefined> }) {
   const t = useMessages(taxesMessages);
   const queryClient = useQueryClient();
   const groupName = useGroupName();
   const { draft: { group: draft }, setDraft, entry } = useRecordDraft(item, {
     toDraft: (from) => ({ group: from?.taxClassId ?? NONE }),
-    // A product's group is saved under the product's revision, a SKU's under its own version too.
-    revisionOf: (from) => from.aggregateRevision + from.version,
+    // A product's group and its SKUs' are saved under the product's revision.
+    revisionOf: (from) => from.revision,
     latest: reread,
     send: async (next, from) => {
-      await apiData(putApiV1AdminTaxesClassificationsByKindById({
-        path: { kind: item.kind, id: item.id },
-        body: {
+      const { items: [saved] } = await apiData(putApiV1AdminResourcesTaxClassifications({
+        body: { items: [{
+          productId: item.productId,
+          variantId: item.kind === "variant" ? item.id : null,
           taxClassId: next.group === NONE ? null : next.group,
-          expectedVersion: from!.version,
-          expectedAggregateRevision: from!.aggregateRevision,
-        },
+          expectedRevision: from!.revision,
+        }] },
       }));
+      // Each item answers for itself: a refusal comes with the 200 of the batch.
+      if (saved?.error) throw new AdminApiResponseError(saved.error.message, saved.error.code.endsWith("_conflict") ? 409 : 400, saved.error.code);
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: queryKeys.settings.taxClassifications() }),
         queryClient.invalidateQueries({ queryKey: queryKeys.products.all }),
@@ -584,10 +589,11 @@ export function TaxOverridesCard() {
   const [kind, setKind] = useState<TaxClassificationKind>("product");
   const [searchDraft, setSearchDraft] = useState("");
   const [search, setSearch] = useState("");
-  const [page, setPage] = useState(1);
+  /** The cursors of the pages passed on the way here, the shown one last. */
+  const [cursors, setCursors] = useState<string[]>([]);
   const config = useQuery(configurationQuery);
   const list = useQuery({
-    ...taxClassificationsQueryOptions({ kind, page, limit: OVERRIDES_PAGE_SIZE, search }),
+    ...taxClassificationsQueryOptions({ kind, cursor: cursors.at(-1), search }),
     placeholderData: keepPreviousData,
   });
   if (list.isError || config.isError) {
@@ -598,8 +604,8 @@ export function TaxOverridesCard() {
       />
     );
   }
-  const totalPages = Math.max(1, Math.ceil((list.data?.total ?? 0) / OVERRIDES_PAGE_SIZE));
-  const items = list.data?.items ?? [];
+  const nextCursor = list.data?.nextCursor ?? null;
+  const items = list.data?.taxClassifications ?? [];
   let rows: ReactNode = null;
   if (list.data && config.data) {
     const groups = config.data.classes;
@@ -607,19 +613,19 @@ export function TaxOverridesCard() {
       items.map((item) => (
         <SettingsDialog
           key={`${item.kind}:${item.id}`}
-          title={t("overrideFor", { name: item.label })}
+          title={t("overrideFor", { name: itemName(item) })}
           trigger={
             <SettingsRow
               disabled={!canEdit}
-              label={item.label}
-              value={item.taxClassName ?? (item.kind === "variant" ? t("sameAsProduct") : t("useDefault"))}
+              label={itemName(item)}
+              value={groups.find((group) => group.id === item.taxClassId)?.name ?? (item.kind === "variant" ? t("sameAsProduct") : t("useDefault"))}
             />
           }
         >
           <OverrideForm
             item={item}
             groups={groups}
-            reread={async () => (await list.refetch()).data?.items.find((other) => other.kind === item.kind && other.id === item.id)}
+            reread={async () => (await list.refetch()).data?.taxClassifications.find((other) => other.kind === item.kind && other.id === item.id)}
           />
         </SettingsDialog>
       ))
@@ -635,26 +641,25 @@ export function TaxOverridesCard() {
       rows={
         <>
           {rows}
-          {totalPages > 1 ? (
+          {cursors.length > 0 || nextCursor ? (
             <div className="flex items-center justify-end gap-2 border-t border-border px-4 py-3 text-body text-muted-foreground">
               <Button
                 type="button"
                 variant="outline"
                 size="icon"
                 aria-label={t("previous")}
-                disabled={page <= 1 || list.isFetching}
-                onClick={() => setPage(page - 1)}
+                disabled={cursors.length === 0 || list.isFetching}
+                onClick={() => setCursors(cursors.slice(0, -1))}
               >
                 <ChevronLeft className="size-4" aria-hidden="true" />
               </Button>
-              <span>{t("pageOf", { page, total: totalPages })}</span>
               <Button
                 type="button"
                 variant="outline"
                 size="icon"
                 aria-label={t("next")}
-                disabled={page >= totalPages || list.isFetching}
-                onClick={() => setPage(page + 1)}
+                disabled={!nextCursor || list.isFetching}
+                onClick={() => setCursors([...cursors, nextCursor!])}
               >
                 <ChevronRight className="size-4" aria-hidden="true" />
               </Button>
@@ -672,7 +677,7 @@ export function TaxOverridesCard() {
             setKind(value as TaxClassificationKind);
             setSearchDraft("");
             setSearch("");
-            setPage(1);
+            setCursors([]);
           }}
           options={[{ value: "product", label: t("products") }, { value: "variant", label: t("variants") }]}
         />
@@ -683,7 +688,7 @@ export function TaxOverridesCard() {
           onSubmit={(event) => {
             event.preventDefault();
             setSearch(searchDraft.trim());
-            setPage(1);
+            setCursors([]);
           }}
         >
           <Input

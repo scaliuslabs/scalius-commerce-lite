@@ -1,7 +1,7 @@
 // One order: detail, items, payments, timeline and comments, notifications, edits, restore, recovery links and form data.
 import { readOrderLineBundle } from "@scalius/shared/line-properties";
 import { checkoutAttributeAppsSchema } from "../../../schemas/checkout-attribute-apps";
-import { readCheckoutAttributeApps, unitsLeftSql } from "@scalius/core/modules/order-kernel";
+import { orderLineBuyerName, readCheckoutAttributeApps, unitsLeftSql } from "@scalius/core/modules/order-kernel";
 import { z } from "@hono/zod-openapi";
 import { createRoute } from "../../../openapi/route";
 import { adminRouter } from "../admin-router";
@@ -257,8 +257,8 @@ const formDataProductSchema = z.object({
 const timelineEventSchema = z.object({
     id: z.string(),
     kind: z.enum(ORDER_EVENT_KINDS),
-    body: z.string().nullable().openapi({ description: "The line's words. On `request_submitted` they are the buyer's own: an app without `read_conversations` gets null, here and in `data.reason`." }),
-    data: z.record(z.string(), z.unknown()).nullable(),
+    body: buyerText(z.string().nullable()).openapi({ description: "The line's words. On `request_submitted` they are the buyer's own: an app without `read_conversations` gets null, here and in `data.reason`." }),
+    data: z.object({ reason: buyerText(z.unknown()) }).partial().catchall(z.unknown()).nullable(),
     actorName: z.string().nullable(),
     actorId: z.string().nullable().openapi({ description: "Who wrote the line: `app:<id>` for an app, the staff member's id for staff, null for the system." }),
     own: z.boolean().openapi({ description: "The viewer wrote this comment and may delete it." }),
@@ -301,7 +301,7 @@ const addCommentRoute = createRoute({
     operationId: "dashboard.orders.comment_add",
     permission: PERMISSIONS.ORDERS_EDIT,
     // A staff note: an app writes its own typed lines with ctx.timeline.add.
-    when: "Use when adding a staff note to an order's timeline.",
+    when: "Use when writing a staff note on an order (gift wrap, call first); the buyer does not see it.",
     method: "post",
     path: "/{id}/timeline",
     tags: ["Admin - Orders"],
@@ -473,7 +473,7 @@ const updateOrderDetailsRoute = createRoute({
         },
       },
     },
-    when: "Use when correcting a wrong name, phone or delivery address of an order before it is sent.",
+    when: "Use when correcting or changing the name, phone or delivery address of an order before it is sent (another address, their office).",
     method: "put",
     path: "/{id}/details",
     tags: ["Admin - Orders"],
@@ -613,6 +613,7 @@ app.openapi(getItemsRoute, async (c) => {
             productImageStatus: media.status,
             variantId: orderItems.variantId,
             variantLabel: orderItems.variantLabel,
+            buyerText: orderItems.buyerText,
             quantity: orderItems.quantity,
             currencyCode: orders.currencyCode,
             currencyDecimalPlaces: orders.currencyDecimalPlaces,
@@ -634,8 +635,9 @@ app.openapi(getItemsRoute, async (c) => {
         .where(eq(orderItems.orderId, orderId))
         .leftJoin(media, eq(orderItems.productImageMediaId, media.id));
 
-    return ok(c, items.map(({ productImageObjectKey, productImageStatus, currencyDecimalPlaces, ...item }) => ({
+    return ok(c, items.map(({ productImageObjectKey, productImageStatus, currencyDecimalPlaces, buyerText, ...item }) => ({
         ...item,
+        buyerName: orderLineBuyerName(buyerText),
         ...presentOrderLineFulfilment(item, currencyDecimalPlaces),
         price: fromMinor(item.unitPriceMinor, currencyDecimalPlaces),
         productImage:
@@ -676,7 +678,7 @@ const lateMoneySchema = z.object({
 const getPaymentsRoute = createRoute({
     operationId: "dashboard.orders.payments",
     permission: PERMISSIONS.ORDERS_VIEW,
-    when: "Use when reading an order's payments, refunds and payment plan.",
+    when: "Use when reading what was paid, refunded and is still owed on an order: its payments and payment plan.",
     method: "get",
     path: "/{id}/payments",
     tags: ["Admin - Orders"],
@@ -888,7 +890,7 @@ const resendNotificationRoute = createRoute({
     operationId: "dashboard.orders.notification_resend",
     permission: PERMISSIONS.ORDERS_EDIT,
     agent: { openWorld: true, idempotency: "required", batch: "forbidden" },
-    when: "Use when resending an order message the customer says they did not get.",
+    when: "Use when sending an order message again (confirmation, tracking) that the customer lost or did not get.",
     method: "post",
     path: "/{id}/notifications/{outboxId}/resend",
     tags: ["Admin - Orders"],

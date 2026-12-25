@@ -1,4 +1,5 @@
 // The dashboard order list: views, filters, search and export details.
+import { listCountCap } from "@scalius/shared/pagination";
 import { looksLikeDiscountCode, normalizeDiscountCode } from "@scalius/shared/discount-code";
 import { chunkForD1, type Database, getDatabaseProviderForClient, safeBatch } from "@scalius/database/client";
 import {
@@ -22,12 +23,12 @@ import {
     ShipmentStatus,
     webhookEvents,
 } from "@scalius/database/schema";
-import { and, asc, sql, desc, eq, inArray, notInArray, type SQL, type SQLWrapper } from "drizzle-orm";
+import { and, asc, sql, desc, eq, inArray, isNull, notInArray, type SQL, type SQLWrapper } from "drizzle-orm";
 import { BULK_MATCHING_SLICE, matchingSliceCondition, nextMatchingCursor } from "../../../utils/bulk-matching";
 import { ARCHIVABLE_ORDER_STATUSES } from "../archive-policy";
 import { overdueOrderCondition } from "../payment-terms-columns";
 import { containsText } from "../../../utils/text-match";
-import { anySetIsSmall } from "../../../utils/list-lead";
+import { inNamedSet, listTotal, planListRead, walkMatches, type ListSearch, type NamedSet } from "../../../utils/list-lead";
 import { inJsonArray } from "../../../utils/in-json-array";
 import { qualifiedColumn } from "../../../utils/qualified-column";
 import type { CursorValueKind } from "@scalius/shared/pagination";
@@ -38,14 +39,13 @@ import {
     planKeysetPage,
     resolveReferencedBoundary,
 } from "../../../utils/keyset";
-import { searchKeyColumn, searchKeys, searchPrefixKeys } from "../../../search";
+import { peopleSearch, searchKeyColumn } from "../../../search";
 import { fromMinor } from "@scalius/shared/money";
 import { unixToDate } from "@scalius/shared/utils";
 import type { OrderChannel } from "@scalius/shared/order-channel";
 import type { OrderBillingAddressFields, OrderPaymentRecoveryFilter, OrderShipmentSummary } from "../types";
 import { orderBillingAddressFields, orderBillingAddressSelection } from "../billing-address";
 import { orderNumberSearchCondition } from "../number";
-import { buildPhoneSearchTerms, isEmailSearch, isLikelyPhoneSearch } from "../../../utils/phone-search";
 import { orderMoneyAmounts, orderMoneySelection } from "../money";
 import { failedRefundOwedSql } from "./refund-kept";
 import { readMoneyToReturn } from "./money-to-return";
@@ -204,17 +204,15 @@ function namedOrderRowids(orderIds: SQL): SQL {
         CROSS JOIN orders AS named_order ON named_order.id = named.order_id`;
 }
 
-/**
- * The orders a set names, as a condition: an indexed lookup of the set,
- * never a per-order EXISTS probe of every order. When the set is small the
- * list reads it first (`orderListLeads`).
- */
-function ordersAmong(db: Database, orderIds: SQL): SQL {
-    if (getDatabaseProviderForClient(db) === "postgres") {
-        return sql`${orders.id} IN (SELECT named.order_id FROM (${orderIds}) AS named)`;
-    }
-    return sql`orders.rowid IN (${namedOrderRowids(orderIds)})`;
+/** The orders `orderIds` names, as a set of the list; `has` asks the same of one order. */
+function namedOrders(db: Database, orderIds: SQL, has?: SQL): NamedSet {
+    return getDatabaseProviderForClient(db) === "postgres"
+        ? { key: sql`${orders.id}`, keys: sql`SELECT named.order_id FROM (${orderIds}) AS named`, has }
+        : { key: sql`orders.rowid`, keys: namedOrderRowids(orderIds), has };
 }
+
+/** The orders a small set names, as a condition: an indexed lookup of the set, never a probe of every order. */
+const ordersAmong = (db: Database, orderIds: SQL): SQL => inNamedSet(namedOrders(db, orderIds));
 
 /**
  * The orders that redeemed a discount code (case and surrounding spaces
@@ -233,6 +231,11 @@ export function redeemedCodeOrderIds(code: string): SQL {
           AND ${promotionRedemptions.promotionCode} = ${normalized}`;
 }
 
+/** Whether one order redeemed the code: `redeemedCodeOrderIds`, asked by order. */
+function orderRedeemedCode(code: string): SQL {
+    return sql`EXISTS (${redeemedCodeOrderIds(code)} AND ${promotionRedemptions.orderId} = ${qualifiedColumn(orders.id)})`;
+}
+
 /** `redeemedCodeOrderIds` as a condition on `orders.id`. */
 export function redeemedCodeCondition(code: string): SQL {
     return sql`${orders.id} IN (${redeemedCodeOrderIds(code)})`;
@@ -245,20 +248,19 @@ function codTrackingOrderIds(statuses: readonly string[]): SQL {
         WHERE ${inArray(codTracking.codStatus, [...statuses])}`;
 }
 
+const OPEN_STATUSES = [OrderStatus.PENDING, OrderStatus.PROCESSING, OrderStatus.CONFIRMED];
 const COD_TO_COLLECT_STATUSES = [CodStatus.PENDING, CodStatus.FAILED] as const;
 const COD_FAILED_STATUSES = [CodStatus.FAILED] as const;
 
-function codTrackingStatusExists(db: Database, statuses: readonly string[]): SQL {
-    return ordersAmong(db, codTrackingOrderIds(statuses));
-}
+const codTrackingOrders = (db: Database, statuses: readonly string[]): NamedSet => namedOrders(db, codTrackingOrderIds(statuses),
+    sql`EXISTS (${codTrackingOrderIds(statuses)} AND ${codTracking.orderId} = ${qualifiedColumn(orders.id)})`);
 
 // Open customer requests (the active-key index).
 const openRequestOrderIds = () => sql`SELECT ${orderSupportRequests.orderId} AS order_id FROM ${orderSupportRequests}
     WHERE ${orderSupportRequests.activeKey} IS NOT NULL`;
 
-function openCustomerRequestExists(db: Database): SQL {
-    return ordersAmong(db, openRequestOrderIds());
-}
+const openRequestOrders = (db: Database): NamedSet => namedOrders(db, openRequestOrderIds(),
+    sql`EXISTS (${openRequestOrderIds()} AND ${orderSupportRequests.orderId} = ${qualifiedColumn(orders.id)})`);
 
 /**
  * The store holds money on an order that should not keep it, and nothing is
@@ -322,13 +324,14 @@ function moneyToReturnCandidateIds(): SQL {
 /**
  * The order tabs. Each view means money or work the merchant still has, so
  * cancelled, returned and unfinished online checkouts never sit in Unpaid or
- * Unfulfilled (ORD-09); cash on delivery gets its own views (ORD-29).
+ * Unfulfilled (ORD-09); cash on delivery gets its own views (ORD-29), each
+ * also within the cash still out (`orderListViewSet`).
  */
 function orderListViewCondition(db: Database, view: OrderListView): SQL {
     switch (view) {
         case "unfulfilled":
-            return sql`${inArray(orders.status, [OrderStatus.PENDING, OrderStatus.PROCESSING, OrderStatus.CONFIRMED])}
-                AND ${notInArray(orders.fulfillmentStatus, [FulfillmentStatus.COMPLETE, FulfillmentStatus.REFUNDED])}`;
+            return sql`${inArray(orders.status, OPEN_STATUSES)}
+                AND ${orders.fulfillmentStatus} <> ${FulfillmentStatus.COMPLETE} AND ${orders.fulfillmentStatus} <> ${FulfillmentStatus.REFUNDED}`;
         case "unpaid":
             return sql`${inArray(orders.paymentStatus, [PaymentStatus.UNPAID, PaymentStatus.PARTIAL])}
                 AND ${notInArray(orders.status, [
@@ -340,11 +343,9 @@ function orderListViewCondition(db: Database, view: OrderListView): SQL {
         case "cod_to_collect":
             return sql`${orders.paymentMethod} = ${PaymentMethod.COD}
                 AND ${inArray(orders.status, [OrderStatus.SHIPPED, OrderStatus.DELIVERED])}
-                AND ${orders.balanceDueMinor} > 0
-                AND ${codTrackingStatusExists(db, COD_TO_COLLECT_STATUSES)}`;
+                AND ${orders.balanceDueMinor} > 0`;
         case "delivery_failed":
-            return sql`${orders.status} = ${OrderStatus.SHIPPED}
-                AND ${codTrackingStatusExists(db, COD_FAILED_STATUSES)}`;
+            return sql`${orders.status} = ${OrderStatus.SHIPPED}`;
         case "returned":
             return sql`${orders.status} = ${OrderStatus.RETURNED}`;
         case "overdue":
@@ -363,10 +364,27 @@ function orderListViewCondition(db: Database, view: OrderListView): SQL {
             // are mostly shipped ones (PostgreSQL's compiler drops the `+`).
             return sql`${orders.shippingMethodKind} = 'pickup'
                 AND ${orders.pickupReadyAt} IS NOT NULL
-                AND ${notInArray(orders.fulfillmentStatus, [FulfillmentStatus.COMPLETE, FulfillmentStatus.REFUNDED])}
-                AND +${orders.status} IN (${sql.join([OrderStatus.PENDING, OrderStatus.PROCESSING, OrderStatus.CONFIRMED].map((value) => sql`${value}`), sql`, `)})`;
+                AND ${orders.fulfillmentStatus} <> ${FulfillmentStatus.COMPLETE} AND ${orders.fulfillmentStatus} <> ${FulfillmentStatus.REFUNDED}
+                AND +${orders.status} IN (${sql.join(OPEN_STATUSES.map((value) => sql`${value}`), sql`, `)})`;
         }
     }
+}
+
+/**
+ * The work a view follows, a few orders or thousands: cash couriers still hold, and the orders still open. A shop with
+ * years of sent orders and thirty to send would else walk them all to fill the page.
+ */
+function orderListViewSet(db: Database, view: OrderListView | undefined): NamedSet | undefined {
+    if (view === "unfulfilled" && getDatabaseProviderForClient(db) !== "postgres") return {
+        key: sql`orders.rowid`,
+        keys: sql`SELECT open_order.rowid FROM orders AS open_order INDEXED BY orders_status_idx
+            WHERE open_order.status IN (${sql.join(OPEN_STATUSES.map((value) => sql`${value}`), sql`, `)})
+                AND open_order.fulfillment_status <> ${FulfillmentStatus.COMPLETE} AND open_order.fulfillment_status <> ${FulfillmentStatus.REFUNDED}`,
+        // The view's own condition already asks it of a row.
+        has: sql`1 = 1`,
+    };
+    if (view === "cod_to_collect") return codTrackingOrders(db, COD_TO_COLLECT_STATUSES);
+    return view === "delivery_failed" ? codTrackingOrders(db, COD_FAILED_STATUSES) : undefined;
 }
 
 /** How the order reaches the buyer: shipped, collected, or nothing physical. */
@@ -391,46 +409,59 @@ function normalizeListPositiveInteger(value: number | undefined, fallback: numbe
     return max == null ? minBounded : Math.min(minBounded, max);
 }
 
-/**
- * The orders a search finds: the order number, a word of the buyer's name,
- * phone or email (the text index), a whole email, a phone written any way,
- * or the courier's consignment or tracking id. Every source is an index
- * lookup, so a search reads its matches only, never every order (a
- * million-order store); a phone matches from its start (with or without the
- * country code), as Shopify's search does.
- */
-function orderSearchCondition(db: Database, term: string): SQL {
-    return sql`orders.${sql.raw(searchKeyColumn(db))} IN (${orderSearchKeys(db, term)})`;
+/** What a search reads of an order to test it (`OrderSearch.matches`). */
+const orderSearchText = {
+    id: orders.id,
+    customerName: orders.customerName,
+    customerPhone: orders.customerPhone,
+    customerEmail: orders.customerEmail,
+};
+
+interface OrderSearch extends ListSearch<{ id: string; customerName: string; customerPhone: string | null; customerEmail: string | null; identified: number }> {
+    /** The sources that are not words, asked of one order: 1 or 0. */
+    identified: SQL<number>;
 }
 
-/** The search's matching keys (`searchKeyColumn`): one union of index lookups. */
-function orderSearchKeys(db: Database, term: string): SQL {
+/**
+ * The orders a search finds: the order number, its buyer (`peopleSearch`: the
+ * name in either script, the phone or its last digits, the e-mail), a
+ * discount code, or the courier's consignment or tracking id. Every source
+ * is an index lookup, so a search reads its matches only, never every order.
+ */
+function orderSearch(db: Database, term: string): OrderSearch {
     const key = sql.raw(searchKeyColumn(db));
-    // A full email finds that address only: "rahim@x.com" must not also
-    // find "rahima@x.com" through word matching (R2-ORD-14).
-    const emailCondition = isEmailSearch(term)
-        ? sql`lower(trim(${orders.customerEmail})) = lower(trim(${term}))`
-        : undefined;
     const orderNumberCondition = orderNumberSearchCondition(term);
-    const phoneTerms = isLikelyPhoneSearch(term) ? buildPhoneSearchTerms(term) : [];
-    const sources: SQL[] = [];
-    if (orderNumberCondition) sources.push(sql`SELECT ${key} FROM ${orders} WHERE ${orderNumberCondition}`);
-    if (emailCondition) {
-        sources.push(sql`SELECT ${key} FROM ${orders} WHERE ${emailCondition}`);
-    } else {
-        const words = searchKeys(db, "orders", term);
-        if (words) sources.push(words);
+    // "#1516" is an order and nothing else; "1516" may also end a phone.
+    if (orderNumberCondition && term.startsWith("#")) {
+        return {
+            set: { key: sql`orders.${key}`, keys: sql`SELECT ${key} FROM ${orders} WHERE ${orderNumberCondition}` },
+            identified: sql<number>`CASE WHEN ${orderNumberCondition} THEN 1 ELSE 0 END`,
+            matches: (order) => Number(order.identified) === 1,
+        };
     }
-    if (phoneTerms.length > 0) sources.push(searchPrefixKeys(db, "orders", "customer_phone", phoneTerms));
+    const people = peopleSearch(db, "orders", term);
     // A discount code finds the orders that redeemed it, typed in any case.
-    if (looksLikeDiscountCode(term)) sources.push(sql`SELECT ${key} FROM ${orders} WHERE ${orders.id} IN (${redeemedCodeOrderIds(term)})`);
+    const code = looksLikeDiscountCode(term) ? term : undefined;
     // Merchants also look orders up by the courier's consignment or tracking id.
-    sources.push(sql`SELECT ${key} FROM ${orders} WHERE ${orders.id} IN (
-        SELECT ${deliveryShipments.orderId} FROM ${deliveryShipments}
-        WHERE lower(${deliveryShipments.trackingId}) = lower(${term})
-          OR lower(${deliveryShipments.externalId}) = lower(${term})
-    )`);
-    return sql.join(sources, sql` UNION `);
+    const tracked = sql`(lower(${deliveryShipments.trackingId}) = lower(${term}) OR lower(${deliveryShipments.externalId}) = lower(${term}))`;
+    const sources: SQL[] = [
+        ...(orderNumberCondition ? [sql`SELECT ${key} FROM ${orders} WHERE ${orderNumberCondition}`] : []),
+        ...(people ? [people.keys] : []),
+        // One source: D1 takes five terms in a compound SELECT, and the list's plan adds one.
+        sql`SELECT ${key} FROM ${orders} WHERE ${orders.id} IN (${code ? sql`${redeemedCodeOrderIds(code)} UNION ALL ` : sql``}SELECT ${deliveryShipments.orderId} FROM ${deliveryShipments} WHERE ${tracked})`,
+    ];
+    const identities: SQL[] = [
+        ...(orderNumberCondition ? [orderNumberCondition] : []),
+        ...(code ? [orderRedeemedCode(code)] : []),
+        // The unary `+` keeps SQLite on the two id indexes, which hold no such id for nearly every order.
+        sql`EXISTS (SELECT 1 FROM ${deliveryShipments} WHERE +${deliveryShipments.orderId} = ${qualifiedColumn(orders.id)} AND ${tracked})`,
+    ];
+    return {
+        set: { key: sql`orders.${key}`, keys: sql.join(sources, sql` UNION ALL `) },
+        identified: sql<number>`CASE WHEN ${sql.join(identities, sql` OR `)} THEN 1 ELSE 0 END`,
+        matches: (order) => Number(order.identified) === 1
+            || (people?.matches({ text: [order.customerName, order.customerPhone, order.customerEmail, order.id], phone: order.customerPhone, email: order.customerEmail }) ?? false),
+    };
 }
 
 /** The order list's filters, shared by the list, its export and its "all matching" bulk actions. */
@@ -453,43 +484,27 @@ export interface OrderListFilter {
     startDate?: Date;
     endDate?: Date;
     appCondition?: SQL;
-    /**
-     * Read the orders the search or the open-request filter names first,
-     * then the other conditions; set when those are few (`orderListLeads`).
-     */
-    leadWithMatches?: boolean;
+}
+
+/** An order list's filter as SQL. */
+interface OrderListConditions {
+    /** Every condition but the live rows and the sets. */
+    filters: SQL[];
+    /** The sets of orders its filters name, but the search's. */
+    sets: NamedSet[];
+    search?: OrderSearch;
+    /** For an order-number search, its relevance order. */
+    rankExpression?: SQL;
+    /** The filters name few orders already (a selection, money to act on), so they are read first. */
+    named: boolean;
 }
 
 /**
- * Whether a list read should start from a set of orders its filter names
- * (`utils/list-lead.ts`): the search's matches, the orders with an open
- * request, or cash on delivery still out, when one of them is small.
- */
-export async function orderListLeads(
-    db: Database,
-    filter: Pick<OrderListFilter, "search" | "openRequest" | "ids" | "view" | "discountCode">,
-): Promise<boolean> {
-    if (filter.ids || getDatabaseProviderForClient(db) === "postgres") return false;
-    // Money to return and refunds to resolve name their own small sets (their indexes): always read them first.
-    if (filter.view === "money_to_return" || filter.view === "refunds_to_resolve") return true;
-    const sets: SQL[] = [];
-    const term = filter.search?.trim();
-    const searchRowids = term ? orderSearchKeys(db, term) : undefined;
-    if (searchRowids) sets.push(searchRowids);
-    if (filter.openRequest) sets.push(openRequestOrderIds());
-    if (filter.view === "cod_to_collect") sets.push(codTrackingOrderIds(COD_TO_COLLECT_STATUSES));
-    if (filter.view === "delivery_failed") sets.push(codTrackingOrderIds(COD_FAILED_STATUSES));
-    const code = filter.discountCode?.trim();
-    if (code) sets.push(redeemedCodeOrderIds(code));
-    return anySetIsSmall(db, sets);
-}
-
-/**
- * The list's WHERE conditions and, for a search, its relevance order: one
+ * The list's conditions and, for a search, its relevance order: one
  * definition for the rows the list shows and the rows an "all matching"
  * bulk action acts on.
  */
-export function orderListConditions(db: Database, filter: OrderListFilter): { conditions: SQL[]; rankExpression: SQL | undefined } {
+function orderListConditions(db: Database, filter: OrderListFilter): OrderListConditions {
     const {
         search,
         status,
@@ -509,13 +524,8 @@ export function orderListConditions(db: Database, filter: OrderListFilter): { co
         endDate,
     } = filter;
     const whereConditions: SQL[] = [];
+    const sets: NamedSet[] = [];
 
-    // Every list index starts with `deleted_at`: the unary `+` keeps SQLite
-    // off them, so it reads the named orders by rowid instead of walking an
-    // index past rows that cannot match.
-    whereConditions.push(filter.leadWithMatches || ids
-        ? sql`+${orders.deletedAt} IS NULL`
-        : sql`${orders.deletedAt} IS NULL`);
     if (filter.appCondition) whereConditions.push(filter.appCondition);
     if (ids) {
         // An explicit selection is exported as picked, archived or not.
@@ -529,9 +539,9 @@ export function orderListConditions(db: Database, filter: OrderListFilter): { co
 
     let rankExpression: SQL | undefined = undefined;
     const trimmedSearch = search?.trim();
-    if (trimmedSearch) {
+    const found = trimmedSearch ? orderSearch(db, trimmedSearch) : undefined;
+    if (trimmedSearch && found) {
         const orderNumberCondition = orderNumberSearchCondition(trimmedSearch);
-        whereConditions.push(orderSearchCondition(db, trimmedSearch));
         // "#1001" puts that order first; the other matches read newest first.
         if (orderNumberCondition) rankExpression = sql`CASE WHEN ${orderNumberCondition} THEN 0 ELSE 1 END ASC`;
     }
@@ -542,10 +552,12 @@ export function orderListConditions(db: Database, filter: OrderListFilter): { co
 
     if (view) {
         whereConditions.push(orderListViewCondition(db, view));
+        const cash = orderListViewSet(db, view);
+        if (cash) sets.push(cash);
     }
 
     if (openRequest) {
-        whereConditions.push(openCustomerRequestExists(db));
+        sets.push(openRequestOrders(db));
     }
 
     if (paymentStatus) {
@@ -573,7 +585,7 @@ export function orderListConditions(db: Database, filter: OrderListFilter): { co
     }
 
     if (discountCode?.trim()) {
-        whereConditions.push(ordersAmong(db, redeemedCodeOrderIds(discountCode)));
+        sets.push(namedOrders(db, redeemedCodeOrderIds(discountCode), orderRedeemedCode(discountCode)));
     }
 
     if (paymentRecovery) {
@@ -590,8 +602,39 @@ export function orderListConditions(db: Database, filter: OrderListFilter): { co
         whereConditions.push(sql`${orders.createdAt} <= ${endTs}`);
     }
 
-    return { conditions: whereConditions, rankExpression };
+    return {
+        filters: whereConditions,
+        sets,
+        search: found,
+        rankExpression,
+        // Money to return and refunds to resolve name their own small sets (their indexes).
+        named: ids !== undefined || view === "money_to_return" || view === "refunds_to_resolve",
+    };
 }
+
+/**
+ * Orders not in the trash. Every list index starts with `deleted_at`: where the
+ * filters name the orders, the unary `+` keeps SQLite off them, so it reads
+ * those by rowid instead of walking an index past rows that cannot match.
+ */
+const liveOrders = (named: boolean): SQL => named ? sql`+${orders.deletedAt} IS NULL` : isNull(orders.deletedAt);
+
+/** How an order list reads its rows (`utils/list-lead.ts`). */
+function planOrderListRead(db: Database, list: OrderListConditions) {
+    const conditions = (named: boolean) => [liveOrders(named || list.named), ...list.filters];
+    return planListRead(db, { table: sql`orders`, conditions, sets: list.sets, search: list.search });
+}
+
+/** The orders of a tab whose condition stands alone, for a count that stops at the lists' cap (Home counts these four). */
+export function orderViewWhere(db: Database, view: "unfulfilled" | "overdue" | "money_to_return" | "refunds_to_resolve"): SQL {
+    const list = orderListConditions(db, { view });
+    return and(liveOrders(list.named), ...list.filters)!;
+}
+
+/** The rows of a list's order a walk tests against its search. */
+const readForSearch = (db: Database, search: OrderSearch, where: SQL | undefined, orderBy: SQL[], window: { limit: number; offset: number }) => db
+    .select({ ...orderSearchText, version: orders.version, identified: search.identified })
+    .from(orders).where(where).orderBy(...orderBy).limit(window.limit).offset(window.offset);
 
 /**
  * One slice of "archive all matching orders" (`utils/bulk-matching.ts`): the
@@ -605,19 +648,20 @@ export async function listMatchingArchivableOrders(
     cursor: string | undefined,
     limit: number = BULK_MATCHING_SLICE,
 ): Promise<{ claims: Array<{ id: string; expectedVersion: number }>; next: string | null }> {
-    const leadWithMatches = await orderListLeads(db, { search: filter.search, openRequest: filter.openRequest, view: filter.view });
-    const { conditions } = orderListConditions(db, { ...filter, showArchived: false, ids: undefined, leadWithMatches });
-    const after = matchingSliceCondition(orders.id, cursor);
-    const rows = await db
+    const list = orderListConditions(db, { ...filter, showArchived: false, ids: undefined });
+    const read = await planOrderListRead(db, list);
+    const slice = (where: SQL) => and(
+        where,
+        matchingSliceCondition(orders.id, cursor),
+        inArray(orders.status, [...ARCHIVABLE_ORDER_STATUSES]),
+        // The archive write's own claim guard, so the prefilter offers only what it will archive.
+        noActiveShipmentClaimCondition(),
+    );
+    const walked = read.walk && await walkMatches(limit, (window) => readForSearch(db, list.search!, slice(read.where), [asc(orders.id)], window), read.walk.matches);
+    const rows = walked?.rows.slice(0, limit) ?? await db
         .select({ id: orders.id, version: orders.version })
         .from(orders)
-        .where(and(
-            ...conditions,
-            ...(after ? [after] : []),
-            inArray(orders.status, [...ARCHIVABLE_ORDER_STATUSES]),
-            // The archive write's own claim guard, so the prefilter offers only what it will archive.
-            noActiveShipmentClaimCondition(),
-        ))
+        .where(slice(read.walk?.where ?? read.where))
         .orderBy(asc(orders.id))
         .limit(limit);
     return {
@@ -666,6 +710,7 @@ export async function listOrders(db: Database, options: {
     counts?: boolean;
 }) {
     const {
+        counts = true,
         search,
         status,
         view,
@@ -692,7 +737,7 @@ export async function listOrders(db: Database, options: {
     const page = normalizeListPositiveInteger(rawPage, 1);
     const limit = normalizeListPositiveInteger(rawLimit, 10, MAX_ORDER_LIST_LIMIT);
 
-    const { conditions: whereConditions, rankExpression } = orderListConditions(db, {
+    const list = orderListConditions(db, {
         search,
         status,
         view,
@@ -710,12 +755,9 @@ export async function listOrders(db: Database, options: {
         startDate,
         endDate,
         appCondition: options.appCondition,
-        leadWithMatches: await orderListLeads(db, { search, openRequest, ids, view, discountCode }),
     });
-
-    const whereClause = whereConditions.length > 0
-        ? sql`${sql.join(whereConditions, sql` AND `)}`
-        : undefined;
+    const { rankExpression } = list;
+    const read = await planOrderListRead(db, list);
 
     // Relevance is the order number first, then newest first. An order-number
     // search ranks per row and cannot seek, so it pages by position inside
@@ -746,6 +788,12 @@ export async function listOrders(db: Database, options: {
             ]
             : undefined,
     });
+
+    // A search too common to read whole: the page's orders are found walking the sort order.
+    const walked = read.walk && !relevanceRanked
+        ? await walkMatches(plan.offset + plan.fetchLimit, (window) => readForSearch(db, list.search!, plan.pageWhere(read.where), plan.orderBy, window), read.walk.matches)
+        : null;
+    const whereClause = walked ? read.where : read.walk?.where ?? read.where;
 
     // The page's ids first, read from the sort index alone; the wide row and
     // its per-order facts are then read for those ids only. Sorting full rows
@@ -803,24 +851,33 @@ export async function listOrders(db: Database, options: {
         })
         .from(orders)
         .leftJoin(codTracking, eq(codTracking.orderId, orders.id))
-        .where(inArray(orders.id, pageKeys))
+        .where(walked
+            ? inJsonArray(orders.id, walked.rows.slice(plan.offset, plan.offset + plan.fetchLimit).map(({ id }) => id))
+            : inArray(orders.id, pageKeys))
         .orderBy(...plan.orderBy);
 
-    // The total reads at most `countCap` + 1 rows. A cursor page also
-    // counts the rows up to its cursor (same cap) so the dashboard can print
-    // "51-100 of 1,000+" instead of only a total.
-    const countProbe = (where: SQL | undefined) =>
-        cappedCountQuery(db, db.select(COUNT_PROBE_COLUMN).from(orders).where(where).$dynamic());
-    const statements: unknown[] = [dataQuery];
-    if (options.counts !== false) {
-        statements.push(countProbe(whereClause));
-        const positionWhere = plan.positionWhere(whereClause);
-        if (positionWhere) statements.push(countProbe(positionWhere));
-    }
+    // The total stops at `listCountCap`. A cursor page also counts the rows up
+    // to its cursor so the dashboard can print "51-100 of 1,000+" instead of
+    // only a total. Filters that name sets have their total already; past a
+    // large one, neither is counted. The list indexes hold the live orders by
+    // one of these fields, then by date (list-scale.d1.test.ts).
+    const fields = [status, paymentStatus, paymentMethod, fulfillmentStatus, channel].filter(Boolean).length;
+    const indexAlone = fields <= 1 && !(ids || search?.trim() || view || openRequest || paymentRecovery || deliveryMethod || channelSource || discountCode?.trim() || showArchived || options.appCondition);
+    const totalCap = listCountCap(indexAlone);
+    const positionCap = listCountCap(indexAlone && (keysetSort === "createdAt" || (fields === 0 && !startDate && !endDate)));
+    const countProbe = (where: SQL | undefined, cap: number) =>
+        cappedCountQuery(db, db.select(COUNT_PROBE_COLUMN).from(orders).where(where).$dynamic(), cap);
+    const positionWhere = counts && (!read.lead || read.lead.first) ? plan.positionWhere(whereClause) : null;
+    const statements: unknown[] = [
+        dataQuery,
+        ...(counts && !read.lead ? [countProbe(whereClause, totalCap)] : []),
+        ...(positionWhere ? [countProbe(positionWhere, positionCap)] : []),
+    ];
 
     // Batch counts + data in a single round-trip
     // eslint-disable-next-line @typescript-eslint/no-explicit-any -- Drizzle D1 batch typing limitation
     const batchResult = await db.batch(statements as any) as any;
+    const counted = (batchResult.slice(1) as { count: number }[][]).map(([row]) => Number(row?.count ?? 0));
     const fetched = batchResult[0] as ({
         id: string; customerName: string; customerPhone: string | null; customerEmail: string | null;
         customerId: string | null;
@@ -836,7 +893,8 @@ export async function listOrders(db: Database, options: {
         paymentRecoveryApplicable: number;
         keysetValue: number | string;
     } & OrderListFactsRow & OrderActionFactsRow)[];
-    const { rows: results, pageInfo, pageStart } = plan.finish(fetched, batchResult[2]?.[0]?.count);
+    const { rows: results, pageInfo, pageStart } = plan.finish(fetched, positionWhere ? counted.at(-1) : Number.POSITIVE_INFINITY, positionCap);
+    const total = listTotal(read.lead, { counted: counts ? counted[0] : undefined, walked, page: { start: pageStart, rows: results.length, more: pageInfo.hasNextPage } });
 
     const orderIds = results.map((r) => r.id);
 
@@ -999,7 +1057,7 @@ export async function listOrders(db: Database, options: {
 
     return {
         orders: formattedResults,
-        pagination: cappedPagination(batchResult[1]?.[0]?.count ?? 0, pageStart, limit),
+        pagination: cappedPagination(total.counted, pageStart, limit, { ...total, cap: totalCap }),
         pageInfo,
     };
 }

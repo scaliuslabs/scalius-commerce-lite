@@ -1,6 +1,7 @@
 // /account/orders/[id]: where the order is, what was bought, delivery,
 // payment (with a link to pay what is due) and order help.
 
+import { builtInWords } from "@/lib/country-name";
 import { checkoutText, pageDigits, pageOrderNumber, pagePhone, typedQuantity } from "@/lib/checkout-text";
 import { readAddOnRows } from "@scalius/shared/add-on-totals";
 import { addOnDocumentRows } from "@scalius/shared/add-on-document";
@@ -462,7 +463,7 @@ function renderItemsAndSummary(detail: AccountOrderDetail): void {
     const money = (value: number) => accountMoney(value, order.currencyCode);
     const tax = order.taxAmountMinor ?? 0;
     const paymentLine = orderPaymentLine(paymentFacts(detail), copy);
-    const { delivery, discounts, giftCards } = placedOrderRows(paymentFacts(detail), {
+    const { delivery, discounts, giftCards, returned } = placedOrderRows(paymentFacts(detail), {
       shippingMinor: order.shippingAmountMinor ?? 0,
       discountMinor: order.discountAmountMinor ?? 0,
       discounts: detail.discounts,
@@ -483,6 +484,7 @@ function renderItemsAndSummary(detail: AccountOrderDetail): void {
       ...discounts.map((line) => row(line.label, cell(line.value, "text-foreground"), "discount")),
       tax > 0 ? row(order.pricesIncludeTax ? words.taxIncluded(order.taxLabel || words.tax) : order.taxLabel || words.tax, cell(minor(tax)), "tax") : "",
       row(words.total, cell(minor(order.totalAmountMinor ?? 0)), "total"),
+      returned ? row(returned.label, cell(returned.value, "text-foreground"), "returned") : "",
       // Gift cards are payment: one row per card after the total, then what is left.
       ...giftCards.map((card) => row(card.label, cell(card.value, "text-foreground"), "paid")),
       giftCards.length > 0 && paymentLine.balanceDue > 0
@@ -513,7 +515,7 @@ function renderDelivery(detail: AccountOrderDetail): void {
         ? [block.text]
         : [
             block.address,
-            formatOrderPlaces(order, pageLanguage()),
+            formatOrderPlaces(order, builtInWords()),
             order.shippingMethodName ? words.deliveryMethod(order.shippingMethodName) : null,
           ];
     address.innerHTML = [
@@ -534,7 +536,7 @@ function renderDelivery(detail: AccountOrderDetail): void {
   if (answers) {
     const language = pageLanguage();
     answers.innerHTML = presentCheckoutAttributes(detail.appAnswers ?? {}, detail.attributeApps ?? [], {
-      locale: language, defaultLocale: language, words: copy, region: storeRegion(),
+      locale: language, defaultLocale: language, words: copy, numbers: { language: pageLanguage(), region: storeRegion() },
     }).map((group) => `<div class="mt-3 border-t border-border pt-3"><p class="font-medium text-foreground">${escapeHtml(group.appName)}</p>${group.entries
       .map((entry) => `<p class="break-words text-muted-foreground">${escapeHtml(entry.label)}: <span class="text-foreground">${escapeHtml(entry.value)}</span></p>`).join("")}</div>`).join("");
   }

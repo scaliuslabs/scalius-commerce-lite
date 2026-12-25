@@ -22,7 +22,11 @@ export interface OrderSummaryRowWords {
   free: string;
   /** "Gift card •••• 7K2Q", from the masked card. */
   giftCard: (card: string) => string;
+  returned: string;
 }
+
+/** The `returned` row's words, the same on every page, document and message. */
+export const RETURNED_NOT_CHARGED_TEXT = { en: "Returned items, not charged", bn: "ফেরত আসা পণ্য, দাম ধরা হয়নি" } as const;
 
 export interface OrderSummaryRowFacts {
   mode: OrderDeliveryMode;
@@ -38,6 +42,8 @@ export interface OrderSummaryRowFacts {
   discounts: ReadonlyArray<BuyerDiscountLine & { amountMinor: number; shippingAmountMinor: number }>;
   /** The gift cards still paying for the order (store credit is one): last 4 and amount. */
   giftCards: ReadonlyArray<{ last4: string; amountMinor: number }>;
+  /** Items that came back before they were paid for: no part of what the buyer pays. */
+  returnedMinor: number;
 }
 
 export interface OrderSummaryRow {
@@ -56,6 +62,8 @@ interface OrderSummaryRows {
   discounts: OrderSummaryRow[];
   /** One row per card, after the total: gift cards are payment. */
   giftCards: OrderSummaryRow[];
+  /** Right after the total, which keeps what was ordered. */
+  returned: OrderSummaryRow | null;
 }
 
 export function orderSummaryRows(
@@ -79,6 +87,7 @@ export function orderSummaryRows(
       ...(rest > 0 ? [plain(words.discount, `−${money(rest)}`)] : []),
     ],
     giftCards: facts.giftCards.map((card) => plain(words.giftCard(`•••• ${card.last4}`), `−${money(card.amountMinor)}`)),
+    returned: facts.returnedMinor > 0 ? plain(words.returned, `−${money(facts.returnedMinor)}`) : null,
   };
 }
 

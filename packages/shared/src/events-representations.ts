@@ -88,6 +88,12 @@ const orderLineSchema = z.object({
   title: text.nullable(),
   variantLabel: text.nullable(),
   /**
+   * The names the buyer read, when the order was placed in another language than
+   * the store's: name the line so in what you write to them. Absent where they
+   * are `title` and `variantLabel`, which stay the record of the sale.
+   */
+  buyer: z.object({ title: z.string(), variantLabel: text.nullable() }).optional(),
+  /**
    * The SKU code the line was sold under, frozen when the line was created
    * (0179); for lines created before 0179, the SKU's current code. Null for a
    * line without a SKU.
@@ -246,6 +252,8 @@ export const orderRepresentationSchema = z.object({
   channel: z.enum(ORDER_CHANNELS),
   salesChannelId: id,
   marketId: id.nullable(),
+  /** The language the buyer shopped in (`bn`), else the store's: the one a message about this order goes in. */
+  language: z.string().min(2).max(35),
   currency,
   subtotalMinor: minor,
   shippingMinor: minor,
@@ -317,6 +325,14 @@ export const orderRepresentationSchema = z.object({
     tenderedMinor: minor,
     changeMinor: minor,
   }).nullable(),
+  /**
+   * When it became an order. For cash, an invoice, a gift card that covered it
+   * or a staff order that is `createdAt`; an online checkout is an order once
+   * its payment arrived. Null means never placed (it waits for that payment,
+   * or ended without it) or not known: an order paid online before the store
+   * kept this moment.
+   */
+  placedAt: iso.nullable(),
   createdAt: iso,
   updatedAt: iso,
   deletedAt: iso.nullable(),
@@ -538,6 +554,8 @@ export const refundRepresentationSchema = z.object({
   amountMinor: minor,
   /** `original` (back to the payments) or `store_credit` (one new gift card). */
   settlement: z.enum(REFUND_SETTLEMENTS),
+  /** True: it gave less than its units cost, so those not sent yet are still sent. */
+  priceReduction: z.boolean().optional(),
   lines: z.array(z.object({ orderItemId: id, variantId: id.nullable(), quantity: z.number().int() })),
   paymentIds: z.array(id),
   createdAt: iso,
@@ -588,9 +606,10 @@ export const paymentRepresentationSchema = z.object({
 const checkoutLineSchema = z.object({
   productId: id,
   variantId: id.nullable(),
-  title: text,
+  /** As the buyer's browser saved it, like the options: nothing checked it against the catalogue. */
+  title: buyerText(text),
   /** The variant's option labels the buyer picked (`Size: M`). */
-  options: z.array(z.object({ name: z.string().max(100), value: z.string().max(200) })),
+  options: z.array(z.object({ name: buyerText(z.string().max(100)), value: buyerText(z.string().max(200)) })),
   quantity: z.number().int(),
   unitPriceMinor: minor,
   totalMinor: minor,
@@ -796,7 +815,7 @@ export const conversationMessageRepresentationSchema = z.object({
   attachments: z.array(z.object({
     kind: state,
     mediaType: text.nullable(),
-    name: text.nullable(),
+    name: buyerText(text.nullable()),
     sizeBytes: z.number().int().nullable(),
     ref: text.nullable(),
     url: text.nullable(),

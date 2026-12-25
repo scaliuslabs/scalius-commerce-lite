@@ -390,7 +390,6 @@ export function initCheckoutPhoneField(signal?: AbortSignal, options: CheckoutPh
         policy,
         selected: country,
         label: data.countryLabel ?? "",
-        languageCode: data.language || "en",
       });
       select.addEventListener(
         "change",

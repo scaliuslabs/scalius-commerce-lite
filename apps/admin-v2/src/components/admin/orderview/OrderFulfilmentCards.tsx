@@ -23,7 +23,6 @@ import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle }
 import { standaloneLinkTarget } from "~/components/ui/link";
 import { LazyMenu } from "~/components/ui/lazy-menu";
 import { useOrderMoney as useOrderFmt } from "~/hooks/use-order-currency";
-import { useHydrated } from "~/hooks/use-hydrated";
 import { useOrderActionPermissions } from "~/hooks/use-order-action-permissions";
 import { useOpenedOnce } from "~/hooks/use-opened-once";
 import { formatNumber, useMessages } from "~/i18n";
@@ -118,10 +117,9 @@ export function OrderFulfilmentCards({ order, request, onRecordPayment }: {
   onRecordPayment?: () => void;
 }) {
   const t = useMessages(orderDetailMessages);
-  const hydrated = useHydrated();
   const money = useOrderMoney(order);
   // The Returns card reads the same query; this only reuses it.
-  const returnsQuery = useQuery({ ...orderReturnsQueryOptions(order.id), enabled: hydrated, staleTime: ORDER_DETAIL_PREFETCH_STALE_MS });
+  const returnsQuery = useQuery({ ...orderReturnsQueryOptions(order.id), staleTime: ORDER_DETAIL_PREFETCH_STALE_MS });
   const returned = useMemo(() => returnedQuantities(returnsQuery.data?.returns ?? []), [returnsQuery.data]);
   const open = unfulfilledGroups(order);
   const done = fulfilledGroups(order);
@@ -207,6 +205,7 @@ function LineRow({ line, money, order, returned }: {
           {item.productName || t("items.unnamed")}
         </Link>
         {item.variantLabel ? <p className="text-muted-foreground">{item.variantLabel}</p> : null}
+        {item.buyerName ? <p className="text-muted-foreground">{t("items.buyerName", { name: item.buyerName })}</p> : null}
         <LineProperties item={item} money={money.major} />
         <p className="text-muted-foreground tabular-nums">
           {free ? <><s>{unit}</s> {money.minor(0)}</> : unit} × {formatNumber(quantity)}
@@ -232,7 +231,7 @@ function GroupHeader({ badge, badgeVariant, title, description, actions }: {
       <div className="flex items-start justify-between gap-2">
         <div className="flex min-w-0 flex-wrap items-center gap-2">
           {badge ? <Badge variant={badgeVariant}>{badge}</Badge> : null}
-          <CardTitle as="h2">{title}</CardTitle>
+          <CardTitle>{title}</CardTitle>
         </div>
         {actions}
       </div>

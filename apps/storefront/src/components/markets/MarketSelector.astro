@@ -5,6 +5,7 @@
 // chosen market's presence. Rendered only while the store has more than one
 // active presence.
 import { MARKET_SELECTION_PATH, type MarketMatrix } from "@scalius/shared/markets";
+import { storefrontLanguage } from "@/lib/storefront-language";
 import { marketCountryOptions, marketSelectorCopy, selectedMarketCountry } from "@/lib/market-selector";
 
 interface Props {
@@ -20,7 +21,7 @@ interface Props {
 
 const { matrix, presence, currencyCode, language, returnTo } = Astro.props;
 const copy = marketSelectorCopy(language);
-const options = marketCountryOptions(matrix, language, currencyCode);
+const options = marketCountryOptions(matrix, storefrontLanguage(language), currencyCode);
 const selected = selectedMarketCountry(matrix, presence);
 ---
 

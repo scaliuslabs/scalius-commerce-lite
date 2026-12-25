@@ -8,7 +8,7 @@
  */
 import { checkoutText } from "@/lib/checkout-text";
 import { validatePostalAddress, type AddressField, type AddressRules } from "@scalius/shared/address";
-import { MINIMAL_BILLING_IGNORED_FIELDS, type BillingAddressMode } from "@scalius/shared/billing-address";
+import { billingAddressFields, MINIMAL_BILLING_IGNORED_FIELDS, type BillingAddressMode } from "@scalius/shared/billing-address";
 import type { CheckoutLanguageData } from "@scalius/shared/checkout-language";
 import { BILLING_FIELD_RULE, type BillingAddressField } from "./billing-address";
 import { FOREIGN_FIELD_RULE, type ForeignAddressField } from "./shipping-country";
@@ -55,4 +55,37 @@ export function addressProblemMessage(
   if (problem === "invalid" && rule === "postalCode") return copy.billingPostalCodeInvalidText;
   if (problem === "invalid" && rule === "adminArea") return copy.billingAdminAreaInvalidText;
   return checkoutText(copy.billingFieldRequiredText, { field: label });
+}
+
+/** A country's rules as a billing address of a mode uses them: a minimal one only its required region and postal code. */
+export function billingRules(rules: AddressRules, mode: BillingAddressMode): AddressRules {
+  const fields = billingAddressFields(rules, mode);
+  return {
+    ...rules,
+    allowedFields: fields,
+    requiredFields: rules.requiredFields.filter((field) => fields.includes(field)),
+  };
+}
+
+/** Shows a country's fields as its rules describe them. */
+export function applyAddressRules(block: HTMLElement, rules: AddressRules): void {
+  const allowed = new Set<string>(rules.allowedFields);
+  const required = new Set<string>(rules.requiredFields);
+  for (const wrapper of block.querySelectorAll<HTMLElement>("[data-address-rule]")) {
+    const rule = wrapper.dataset.addressRule ?? "";
+    wrapper.hidden = !allowed.has(rule);
+    const input = wrapper.querySelector<HTMLInputElement>("input");
+    wrapper.querySelector<HTMLElement>("[data-required-mark]")?.classList.toggle("hidden", !required.has(rule));
+    if (!input) continue;
+    if (required.has(rule)) input.setAttribute("aria-required", "true");
+    else input.removeAttribute("aria-required");
+    if (rule === "postalCode") input.placeholder = rules.postalCodeExamples[0] ?? "";
+    if (rule === "adminArea" && input.list) {
+      input.list.replaceChildren(...rules.adminAreas.map((area) => {
+        const option = document.createElement("option");
+        option.value = area.name;
+        return option;
+      }));
+    }
+  }
 }

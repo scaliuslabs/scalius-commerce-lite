@@ -14,12 +14,12 @@ import type {
   ResolvedNotificationRecipient,
 } from "@scalius/core/modules/notifications";
 import { resolveGiftCardIssuedMessage, resolveGiftCardSentMessage } from "@scalius/core/modules/gift-cards";
-import { getDecimalPlaces, formatMoney } from "@scalius/shared/currency";
+import { getDecimalPlaces } from "@scalius/shared/currency";
 import { fromMinor } from "@scalius/shared/money";
 import { formatOrderNumber } from "@scalius/shared/order-utils";
 import { getCredentialEncryptionKey } from "../utils/encryption-key";
 import { storeTimeZoneOf } from "../utils/store-time-zone";
-import { dateLocale, formatDateTime } from "@scalius/shared/locale-format";
+import { readerFormat, type ReaderLocale } from "@scalius/shared/reader-format";
 
 export interface GiftCardIssuedContentInput {
   giftCardId: string;
@@ -37,15 +37,14 @@ export interface GiftCardIssuedContent {
   extraTemplateData: NotificationExtraTemplateData;
 }
 
-/** The card's last usable day in the message's language and the store's time zone. */
-function formatExpiry(epochSeconds: number | null, language: string, timeZone: string): string {
+/** The card's last usable day as the buyer's pages write it, in the store's time zone. */
+function formatExpiry(epochSeconds: number | null, reader: ReaderLocale, timeZone: string): string {
   if (epochSeconds === null) return "";
-  return formatDateTime(epochSeconds * 1000, dateLocale(language), { dateStyle: "medium", timeZone });
+  return readerFormat(reader).date(epochSeconds * 1000, { dateStyle: "medium", timeZone });
 }
 
-/** The card's value in the message's language (its digits). */
-function cardValue(amountMinor: number, currencyCode: string, language: string): string {
-  return formatMoney(fromMinor(amountMinor, getDecimalPlaces(currencyCode)), { code: currencyCode, language });
+function cardValue(amountMinor: number, currencyCode: string, reader: ReaderLocale): string {
+  return readerFormat(reader).money(fromMinor(amountMinor, getDecimalPlaces(currencyCode)), currencyCode);
 }
 
 export async function resolveGiftCardIssuedContent(
@@ -67,8 +66,8 @@ export async function resolveGiftCardIssuedContent(
     orderNumber,
     extraTemplateData: {
       gift_card_code: message.code,
-      gift_card_value: cardValue(message.amountMinor, message.currencyCode, scope.language),
-      gift_card_expires: formatExpiry(message.expiresAt, scope.language, storeTimeZoneOf(env)),
+      gift_card_value: cardValue(message.amountMinor, message.currencyCode, scope.reader),
+      gift_card_expires: formatExpiry(message.expiresAt, scope.reader, storeTimeZoneOf(env)),
       gift_card_message: message.message ?? "",
       gift_card_sender: message.senderName ?? "",
       gift_card_refund_order: message.isRefund ? orderNumber ?? "" : "",
@@ -92,7 +91,7 @@ export async function resolveGiftCardSentContent(
     orderId: message.orderId,
     orderNumber: formatOrderNumber(message.orderNumber, message.orderId),
     extraTemplateData: {
-      gift_card_value: cardValue(message.amountMinor, message.currencyCode, scope.language),
+      gift_card_value: cardValue(message.amountMinor, message.currencyCode, scope.reader),
       gift_card_recipient: message.recipientMasked,
     },
   };

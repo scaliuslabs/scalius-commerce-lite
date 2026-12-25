@@ -60,14 +60,8 @@ import { buildStorefrontTaxAllocationLineId } from "../tax";
 import { qualifiedColumn } from "../../utils/qualified-column";
 import { bundleAnchors } from "./app-line-prices";
 import type { KitItem } from "../products";
-import {
-    appCartMarketCountry,
-    buildAppFunctionCart,
-    functionStoreCurrency,
-    loadAppFunctionCartFacts,
-    type CheckoutAppFunctionResult,
-    type CheckoutAppFunctions,
-} from "./app-functions";
+import { readAppCart } from "./app-cart";
+import type { CheckoutAppFunctionResult, CheckoutAppFunctions } from "./app-functions";
 import type {
     CartLineBundle,
     StorefrontCartItemIssue,
@@ -83,10 +77,10 @@ export interface TransformedCart {
     items: StorefrontCartValidationItem[];
     /**
      * Per buyer line that was expanded: its components' quantity per bundle
-     * unit, by component position in `items`; a store kit's, its items as the
-     * buyer reads them when the read asked (`kitItems`).
+     * unit, by component position in `items`; when the read asked, its own
+     * product as the buyer reads it (`words`) and a store kit's items (`kitItems`).
      */
-    expansions: Array<{ sourceIndex: number; title: string; components: Array<{ position: number; perUnit: number }>; kitItems?: KitItem[] }>;
+    expansions: Array<{ sourceIndex: number; title: string; components: Array<{ position: number; perUnit: number }>; kitItems?: KitItem[]; words?: StorefrontCartValidatedItem["words"] }>;
 }
 
 /**
@@ -118,47 +112,16 @@ export function createCartTransformer(
     return async (items, preliminary) => {
         const valid = preliminary.items;
         if (valid.length === 0) return null;
-        const customerId = (await context.customerId) ?? null;
-        const lineIds = valid.map((item) => buildStorefrontTaxAllocationLineId(item.index, item.variantId));
-        const facts = await loadAppFunctionCartFacts(db, {
-            productIds: valid.map((item) => item.productId),
-            variantIds: valid.map((item) => item.variantId),
-            customerId,
-            marketCountry: appCartMarketCountry(context.destination ?? null),
-            market: preliminary.marketContext,
-            apps,
-            points: ["cart.transform"],
-            attributes,
+        const appCart = await readAppCart(db, apps, ["cart.transform"], {
+            cart: preliminary,
+            channel: context.channel,
+            customerId: await context.customerId,
+            destination: context.destination ?? null,
             discountCodes: context.discountCodes ?? [],
+            attributes,
         });
-        let cart: FunctionCart;
-        try {
-            cart = buildAppFunctionCart({
-                currency: { code: preliminary.money.currencyCode, decimalPlaces: preliminary.money.decimalPlaces, priceIncrementMinor: preliminary.money.incrementMinor },
-                storeCurrency: functionStoreCurrency(preliminary.money),
-                channel: context.channel,
-                segmentIds: preliminary.pricingSegmentIds,
-                lines: valid.map((item, position) => ({
-                    lineId: lineIds[position]!,
-                    productId: item.productId,
-                    variantId: item.variantId,
-                    title: item.variantLabel ? `${item.productName} (${item.variantLabel})` : item.productName,
-                    quantity: item.quantity,
-                    unitPriceMinor: item.unitPriceMinor,
-                    discountMinor: 0,
-                    properties: item.properties,
-                    purchaseOptions: (item.purchaseOptions ?? []).map((option) => option.id),
-                })),
-                facts,
-                destination: context.destination ?? null,
-                discountCodes: context.discountCodes ?? [],
-                attributes,
-            });
-        } catch (error) {
-            console.error(`[checkout] app transform cart could not be built: ${error instanceof Error ? error.name : "error"}`);
-            return null;
-        }
-        const results = await apps.run("cart.transform", { cart });
+        if (!appCart) return null;
+        const results = await apps.run("cart.transform", { cart: appCart.cart });
         const kits = cartKitExpansions(valid);
         if (kits.size === 0 && results.every((result) => result.output.operations.length === 0)) return null;
         // The product of each component SKU, in one read (live SKUs only); a kit is never a component.
@@ -181,7 +144,7 @@ export function createCartTransformer(
                 else products.set(row.id, row.productId);
             }
         }
-        return applyCartTransform(items, valid, lineIds, results, products, apps, kits, kitSkus);
+        return applyCartTransform(items, valid, appCart.lineIds, results, products, apps, kits, kitSkus);
     };
 }
 
@@ -233,7 +196,7 @@ export function expandCartKits(
 /** The transformed cart by the rules above (pure); null when no operation applies. */
 export function applyCartTransform(
     items: readonly StorefrontCartValidationItem[],
-    valid: ReadonlyArray<Pick<StorefrontCartValidatedItem, "index" | "isGiftCard" | "productName" | "variantLabel" | "properties"> & Partial<Pick<StorefrontCartValidatedItem, "canonicalProperties" | "propertiesPriceMinor" | "lineInputs">>>,
+    valid: ReadonlyArray<Pick<StorefrontCartValidatedItem, "index" | "isGiftCard" | "productName" | "variantLabel" | "properties"> & Partial<Pick<StorefrontCartValidatedItem, "canonicalProperties" | "propertiesPriceMinor" | "lineInputs" | "words">>>,
     lineIds: readonly string[],
     results: ReadonlyArray<Pick<CheckoutAppFunctionResult<"cart.transform">, "pluginId" | "output">>,
     componentProducts: ReadonlyMap<string, string>,
@@ -352,8 +315,9 @@ export function applyCartTransform(
             transformed.push({ ...item, sourceIndex, ...(bundle ? { bundle } : {}) });
             return;
         }
+        const position = valid.findIndex((line) => line.index === sourceIndex);
         const bundle: CartLineBundle = {
-            id: lineIds[valid.findIndex((line) => line.index === sourceIndex)]!,
+            id: lineIds[position]!,
             title: expansion.title,
             kind: "expand",
             units: item.quantity,
@@ -375,7 +339,8 @@ export function applyCartTransform(
                 ...(item.purchaseOptions !== undefined && item.purchaseOptions !== null ? { purchaseOptions: item.purchaseOptions } : {}),
             });
         }
-        expansions.push({ sourceIndex, title: expansion.title, components, ...(expansion.kitItems ? { kitItems: expansion.kitItems } : {}) });
+        const { words } = valid[position]!;
+        expansions.push({ sourceIndex, title: expansion.title, components, ...(expansion.kitItems ? { kitItems: expansion.kitItems } : {}), ...(words ? { words } : {}) });
     });
     return { items: transformed, expansions };
 }
@@ -526,6 +491,7 @@ export function presentTransformedCartLines(
             variantLabel: null,
             // A store kit's contents, as the buyer reads them (when the check asked).
             ...(expansion.kitItems ? { kitItems: expansion.kitItems } : {}),
+            words: expansion.words,
             availableQuantity: available,
             freeDelivery: components.every((component) => component.item!.freeDelivery),
         });

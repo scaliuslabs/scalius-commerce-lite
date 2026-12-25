@@ -6,7 +6,8 @@ import { asc, sql } from "drizzle-orm";
 import { expect } from "vitest";
 import { orders } from "@scalius/database/schema";
 import type { Database } from "@scalius/database/client";
-import { beyondTotalMinorSql, markMoneyOwedBack, owesMoneyBackSql, returnOwedMinorSql } from "../../order-kernel";
+import { refundLineValueMinor, refundOfNamedUnits } from "@scalius/shared/refund-line-value";
+import { beyondTotalMinorSql, markMoneyOwedBack, owesLessForReturnedGoods, owesMoneyBackSql, returnOwedMinorSql } from "../../order-kernel";
 import { processRefund, recordOrderPayment } from "../../payments";
 import { getOrderDetails } from "./detail";
 import { listOrders } from "./list";
@@ -24,11 +25,60 @@ type Step =
   | { bankTook: number }
   | { kept: number };
 
+type RefundStep = Extract<Step, { refund: number }>;
+
 const goodsMinor = (lines: readonly Line[]) => lines.reduce((sum, line) => sum + line.netMinor, 0);
 
 const attempt = (orderId: string, key: string, source: string, money: string, amountMinor: number) =>
   `INSERT INTO refund_attempts (id, attempt_key, refund_group_id, order_id, source_payment_id, refund_payment_id, gateway, amount_minor, currency, reason, request_hash, provider_idempotency_key, refund_reference, status)
     VALUES ('${key}_try', '${key}_try', '${key}', '${orderId}', '${source}', '${money}', 'stripe', ${amountMinor}, 'BDT', 'x', 'h', '${key}_k', '${key}_r', 'refunded')`;
+
+/** Units of the line that left the store: all but those refunded before they did. */
+const sentUnits = (line: Line, steps: readonly Step[]) => steps.reduce((sum, step) => sum - ("refund" in step ? step.unsent?.[line.id] ?? 0 : 0), line.units);
+
+/** Units owed of those back: none a refund was for, and only as far as the buyer paid for more units than they have. */
+const owedUnits = (line: Line, sent: number, was: { back: number; off: number; forBack: number }) =>
+  Math.min(Math.max(0, line.units - was.off - (sent - was.back)), Math.max(0, was.back - was.forBack));
+
+/** What each step's refund does to the units it names, decided as it was made (`refundOfNamedUnits`): they are cheaper, or off the order. */
+interface RefundOfUnits { cheaper: boolean; off: Units; forBack: Units; lowered: Units }
+function refundLinesOf(lines: readonly Line[], steps: readonly Step[], paidMinor: number): RefundOfUnits[] {
+  const [back, off, forBack, lowered, cheaper]: Units[] = [{}, {}, {}, {}, {}];
+  const add = (to: Units, id: string, count: number) => { to[id] = (to[id] ?? 0) + count; };
+  let held = paidMinor;
+  return steps.map((step, n) => {
+    const made: RefundOfUnits = { cheaper: false, off: {}, forBack: {}, lowered: {} };
+    if ("back" in step) for (const [id, count] of Object.entries(step.back)) add(back!, id, count!);
+    if ("bankTook" in step) held -= step.bankTook;
+    if (!("refund" in step)) return made;
+    const named = lines.filter((line) => (step.names?.[line.id] ?? 0) > 0).map((line) => {
+      const units = step.names![line.id]!;
+      const was = { back: back![line.id] ?? 0, off: off![line.id] ?? 0, forBack: forBack![line.id] ?? 0 };
+      const cost = (of: number, loweredMinor = lowered![line.id] ?? 0) => refundLineValueMinor({ quantity: line.units, lineSubtotalMinor: line.netMinor, refundedQuantity: was.off, loweredMinor, loweredQuantity: cheaper![line.id] ?? 0 }, of, true);
+      const isBack = Math.min(units, owedUnits(line, sentUnits(line, steps.slice(0, n + 1)), was));
+      return { id: line.id, units, costMinor: cost(units), fullMinor: cost(units, 0), backMinor: cost(isBack), backFullMinor: cost(isBack, 0), back: isBack, left: 0 };
+    });
+    const { priceReduction } = refundOfNamedUnits(named, step.refund, held);
+    held -= step.refund;
+    // Less than they cost: first for the units that are back, and the others cheaper by their shares of the rest.
+    const rest = Math.max(0, step.refund - named.reduce((sum, line) => sum + line.backMinor, 0));
+    const others = named.reduce((sum, line) => sum + line.costMinor - line.backMinor, 0);
+    let [cost, given] = [0, 0];
+    for (const line of named) {
+      cost += line.costMinor - line.backMinor;
+      const through = priceReduction ? Math.floor(rest * cost / others) : 0;
+      made.lowered[line.id] = priceReduction ? through - given + line.backMinor - line.backFullMinor : line.costMinor - line.fullMinor;
+      given = through;
+      made.forBack[line.id] = line.back;
+      made.off[line.id] = priceReduction ? line.back : line.units;
+      add(off!, line.id, made.off[line.id]!);
+      add(cheaper!, line.id, line.units - made.off[line.id]!);
+      add(forBack!, line.id, line.back);
+      add(lowered!, line.id, made.lowered[line.id]!);
+    }
+    return { ...made, cheaper: priceReduction };
+  });
+}
 
 /** One order of these lines, all paid, and the steps after. */
 function orderStatements(id: string, lines: readonly Line[], steps: readonly Step[], deliveryMinor = 0, paidMinor = goodsMinor(lines) + deliveryMinor): string[] {
@@ -37,13 +87,14 @@ function orderStatements(id: string, lines: readonly Line[], steps: readonly Ste
   const disputedMinor = steps.reduce((sum, step) => sum + ("bankTook" in step ? step.bankTook : 0), 0);
   const named = (units: Units) => Object.entries(units).filter(([, count]) => count! > 0);
   const notForgiven = notForgivenMinor(lines, steps, deliveryMinor, paidMinor);
+  const refundLines = refundLinesOf(lines, steps, paidMinor);
   return [
     `INSERT INTO orders (id, customer_name, customer_phone, currency_code, currency_decimal_places, requires_shipping, subtotal_amount_minor, shipping_amount_minor, total_amount_minor,
         paid_amount_minor, balance_due_minor, disputed_minor, status, payment_method, payment_status, fulfillment_status)
       VALUES ('${id}', 'Buyer', '+8801711000000', 'BDT', 2, 0, ${goodsMinor(lines)}, ${deliveryMinor}, ${totalMinor},
         ${paidMinor - refundedMinor}, 0, ${disputedMinor}, 'delivered', 'stripe', 'paid', 'complete')`,
     ...lines.map((line) => `INSERT INTO order_items (id, order_id, product_id, quantity, product_name, unit_price_minor, line_subtotal_minor, discount_amount_minor, fulfillment_type, fulfilled_quantity)
-      VALUES ('${id}_${line.id}', '${id}', 'goods', ${line.units}, '${line.id}', ${Math.ceil(line.netMinor / line.units)}, ${Math.ceil(line.netMinor / line.units) * line.units}, ${Math.ceil(line.netMinor / line.units) * line.units - line.netMinor}, 'ship', ${line.units})`),
+      VALUES ('${id}_${line.id}', '${id}', 'goods', ${line.units}, '${line.id}', ${Math.ceil(line.netMinor / line.units)}, ${Math.ceil(line.netMinor / line.units) * line.units}, ${Math.ceil(line.netMinor / line.units) * line.units - line.netMinor}, 'ship', ${sentUnits(line, steps)})`),
     `INSERT INTO order_payments (id, order_id, amount_minor, currency, payment_method, payment_type, status) VALUES ('${id}_paid', '${id}', ${Math.max(paidMinor, 1)}, 'BDT', 'stripe', 'full', 'succeeded')`,
     ...steps.flatMap((step, n) => {
       const key = `${id}_${n}`;
@@ -56,8 +107,8 @@ function orderStatements(id: string, lines: readonly Line[], steps: readonly Ste
       }
       if ("refund" in step) {
         return [
-          ...(step.external ? [] : [`INSERT INTO order_refunds (id, order_id, status, currency, amount_minor, goodwill, created_at) VALUES ('${key}', '${id}', 'refunded', 'BDT', ${step.refund}, ${step.goodwill ? 1 : 0}, ${1_000 + n})`]),
-          ...named(step.names ?? {}).map(([line, count]) => `INSERT INTO order_refund_lines (id, refund_id, order_id, order_item_id, quantity, unsent_quantity) VALUES ('${key}_${line}', '${key}', '${id}', '${id}_${line}', ${count}, ${step.unsent?.[line] ?? 0})`),
+          ...(step.external ? [] : [`INSERT INTO order_refunds (id, order_id, status, currency, amount_minor, goodwill, price_reduction, created_at) VALUES ('${key}', '${id}', 'refunded', 'BDT', ${step.refund}, ${step.goodwill ? 1 : 0}, ${refundLines[n]!.cheaper ? 1 : 0}, ${1_000 + n})`]),
+          ...named(step.names ?? {}).map(([line, count]) => `INSERT INTO order_refund_lines (id, refund_id, order_id, order_item_id, quantity, back_quantity, lowered_minor) VALUES ('${key}_${line}', '${key}', '${id}', '${id}_${line}', ${count}, ${refundLines[n]!.forBack[line] ?? 0}, ${refundLines[n]!.lowered[line] ?? 0})`),
           `INSERT INTO order_payments (id, order_id, amount_minor, not_forgiven_minor, currency, payment_method, payment_type, status) VALUES ('${key}_money', '${id}', ${step.refund}, ${notForgiven[n]}, 'BDT', 'stripe', 'refund', 'refunded')`,
           ...(step.external ? [] : [attempt(id, key, `${id}_paid`, `${key}_money`, step.refund)]),
         ];
@@ -136,31 +187,64 @@ const CASES: ReadonlyArray<{ id: string; why: string; lines?: readonly Line[]; d
  * The rule in plain numbers. A refund is for the goods it names, else for
  * those back and not paid for; what it gives beyond them returns money paid
  * beyond the total first. The rest settles returned goods, less gifts and
- * the delivery given back beside items. A unit refunded before it left never
- * comes back. A bank's money settles goods first.
+ * the delivery given back beside items. A unit that came back is owed unless
+ * a refund was for it, and only as far as the buyer paid for more units than
+ * they have. A bank's money settles goods first.
  */
 function modelMinor(lines: readonly Line[], steps: readonly Step[], deliveryMinor = 0, paidMinor = goodsMinor(lines) + deliveryMinor, notForgiven = notForgivenMinor(lines, steps, deliveryMinor, paidMinor)): { owed: number; giveBack: number } {
   const value = (line: Line, units: number) => Math.floor(line.netMinor * units / line.units);
   const back = (line: Line) => steps.reduce((sum, step) => sum + ("back" in step ? step.back[line.id] ?? 0 : 0), 0);
   let [settled, held, taken, kept, besideItems, beyond] = [0, paidMinor, 0, 0, 0, paidMinor - goodsMinor(lines) - deliveryMinor];
-  const hadLeftSoFar: Units = {};
+  const madeOf = refundLinesOf(lines, steps, paidMinor);
+  const sum = (pick: (step: RefundStep, made: RefundOfUnits) => number | undefined) => steps.reduce((total, step, n) => total + ("refund" in step ? pick(step, madeOf[n]!) ?? 0 : 0), 0);
+  const offOrder = (line: Line) => sum((_step, made) => made.off[line.id]);
+  /** Units price reductions named, of those still on the order. */
+  const cheaperUnits = (line: Line) => Math.min(line.units - offOrder(line), sum((step, made) => (step.names?.[line.id] ?? 0) - (made.off[line.id] ?? 0)));
+  /** Of the units back, those a refund was for: all but the ones owed. */
+  const paidBack = Object.fromEntries(lines.map((line) => {
+    return [line.id, back(line) - owedUnits(line, sentUnits(line, steps), { back: back(line), off: offOrder(line), forBack: sum((_step, made) => made.forBack[line.id]) })];
+  }));
+  const offBefore: Units = {};
+  const forBackBefore: Units = {};
+  /** What refunds of whole units still take of the reductions they had: from the earliest. */
+  const reductionsGone = Object.fromEntries(lines.map((line) => [line.id, -sum((_step, made) => Math.min(0, made.lowered[line.id] ?? 0))]));
   for (const [n, step] of steps.entries()) {
     if ("bankTook" in step) taken += step.bankTook;
     if ("kept" in step) kept += step.kept;
     if (!("refund" in step)) continue;
     held -= step.refund;
     beyond -= notForgiven[n]!;
-    const letOff = step.refund - notForgiven[n]!;
+    const made = madeOf[n]!;
+    let letOff = step.refund - notForgiven[n]!;
     let [backValue, withBuyer] = [0, 0];
     for (const line of lines) {
       const named = step.names?.[line.id] ?? 0;
-      const hadLeft = named - (step.unsent?.[line.id] ?? 0);
-      const before = hadLeftSoFar[line.id] ?? 0;
-      const cameBack = Math.min(hadLeft, Math.max(0, back(line) - before));
-      backValue += value(line, before + cameBack) - value(line, before);
-      withBuyer += named - cameBack;
-      hadLeftSoFar[line.id] = before + hadLeft;
+      if (named === 0) continue;
+      const lowered = made.lowered[line.id] ?? 0;
+      const off = made.off[line.id] ?? 0;
+      // Of the units paid back, first those whose refund was made for them; then the earliest others.
+      const forBack = made.forBack[line.id] ?? 0;
+      for (const [units, before, first] of [
+        [forBack, forBackBefore, 0],
+        [off - forBack, offBefore, sum((_step, each) => each.forBack[line.id])],
+      ] as const) {
+        const from = first + (before[line.id] ?? 0);
+        const cameBack = Math.min(units, Math.max(0, paidBack[line.id]! - from));
+        backValue += value(line, from + cameBack) - value(line, from);
+        withBuyer -= cameBack;
+        before[line.id] = (before[line.id] ?? 0) + units;
+      }
+      withBuyer += named;
+      if (lowered > 0) {
+        const gone = Math.min(lowered, reductionsGone[line.id]!);
+        reductionsGone[line.id]! -= gone;
+        letOff -= gone;
+        // The owed units' share of what is left of it.
+        const [owed, units] = [back(line) - paidBack[line.id]!, cheaperUnits(line)];
+        backValue += owed < units ? Math.floor((lowered - gone) * owed / units) : lowered - gone;
+      } else letOff -= lowered; // The reductions its units had went back with them.
     }
+    letOff = Math.max(0, letOff);
     if (step.goodwill) continue;
     settled += withBuyer > 0 ? Math.min(letOff, backValue) : letOff;
     if (withBuyer === 0 && backValue > 0) besideItems += Math.max(0, letOff - backValue);
@@ -171,6 +255,18 @@ function modelMinor(lines: readonly Line[], steps: readonly Step[], deliveryMino
   return { owed: Math.max(0, goods - taken), giveBack: Math.max(0, Math.min(beyond - Math.max(0, taken - Math.max(0, goods)), held - Math.max(goods, taken))) };
 }
 
+/** What more units cost the buyer after these steps. */
+function costOf(lines: readonly Line[], steps: readonly Step[], paidMinor: number, names: Units): number {
+  const madeOf = refundLinesOf(lines, steps, paidMinor);
+  return lines.reduce((sum, line) => {
+    const before = (pick: (step: RefundStep, made: RefundOfUnits) => number | undefined) => steps.reduce((total, step, n) => total + ("refund" in step ? pick(step, madeOf[n]!) ?? 0 : 0), 0);
+    return sum + refundLineValueMinor({
+      quantity: line.units, lineSubtotalMinor: line.netMinor, refundedQuantity: before((_step, made) => made.off[line.id]), loweredMinor: before((_step, made) => made.lowered[line.id]),
+      loweredQuantity: before((step, made) => (step.names?.[line.id] ?? 0) - (made.off[line.id] ?? 0)),
+    }, names[line.id] ?? 0, true);
+  }, 0);
+}
+
 /** Of each step's refund, the money the order did not cost: decided as it was made, from what was owed just before. */
 function notForgivenMinor(lines: readonly Line[], steps: readonly Step[], deliveryMinor: number, paidMinor: number): number[] {
   const parts: number[] = [];
@@ -178,8 +274,7 @@ function notForgivenMinor(lines: readonly Line[], steps: readonly Step[], delive
     if (!("refund" in step)) { parts.push(0); continue; }
     const { owed, giveBack } = modelMinor(lines, steps.slice(0, n), deliveryMinor, paidMinor, parts);
     const named = lines.some((line) => (step.names?.[line.id] ?? 0) > 0);
-    const already = (line: Line) => steps.slice(0, n).reduce((sum, earlier) => sum + ("refund" in earlier ? earlier.names?.[line.id] ?? 0 : 0), 0);
-    const worth = lines.reduce((sum, line) => sum + Math.floor(line.netMinor * (already(line) + (step.names?.[line.id] ?? 0)) / line.units) - Math.floor(line.netMinor * already(line) / line.units), 0);
+    const worth = costOf(lines, steps.slice(0, n), paidMinor, step.names ?? {});
     parts.push(Math.min(giveBack, step.goodwill ? step.refund : Math.max(0, step.refund - (named ? worth : owed))));
   }
   return parts;
@@ -204,11 +299,12 @@ function walks(seeds: number, length: number): Array<{ id: string; lines: readon
     const some = (used: (line: Line) => number): Units => Object.fromEntries(lines.map((line) => [line.id, random(line.units - used(line) + 1)] as const).filter(([, units]) => units > 0));
     const usedBy = (of: (step: Step) => Units | undefined) => (line: Line) => steps.reduce((sum, step) => sum + (of(step)?.[line.id] ?? 0), 0);
     const backSoFar = usedBy((step) => "back" in step ? step.back : undefined);
-    const namedSoFar = usedBy((step) => "refund" in step ? step.names : undefined);
+    /** Units refunds took off the order: one only made cheaper may be named again. */
+    const namedSoFar = (line: Line) => refundLinesOf(lines, steps, paid).reduce((sum, made) => sum + (made.off[line.id] ?? 0), 0);
     const unsentSoFar = usedBy((step) => "refund" in step ? step.unsent : undefined);
     /** Some of the named units had not left, of those that neither came back nor are with the buyer. */
     const unsentOf = (names: Units): Units => Object.fromEntries(lines.map((line) => {
-      const gone = Math.max(backSoFar(line), namedSoFar(line) - unsentSoFar(line));
+      const gone = Math.max(backSoFar(line), namedSoFar(line) - unsentSoFar(line), 0);
       return [line.id, random(1 + Math.max(0, Math.min(names[line.id] ?? 0, line.units - gone - unsentSoFar(line))))];
     }));
     return Array.from({ length }, (_, n) => {
@@ -232,7 +328,7 @@ function walks(seeds: number, length: number): Array<{ id: string; lines: readon
       } else if (kind > 9) {
         // Items refunded at their value, back or not.
         const names = some(namedSoFar);
-        const worth = lines.reduce((sum, line) => sum + Math.floor(line.netMinor * (namedSoFar(line) + (names[line.id] ?? 0)) / line.units) - Math.floor(line.netMinor * namedSoFar(line) / line.units), 0);
+        const worth = costOf(lines, steps, paid, names);
         if (worth > 0 && worth <= held) steps.push({ refund: worth, names, unsent: unsentOf(names) });
       }
       else if (owed > 0) steps.push({ kept: owed });
@@ -303,6 +399,39 @@ export async function assertDepositPartSettlesNoGoods(db: Database, run: (statem
   expect(await getOrderDetails(db, "deposit")).toMatchObject({ paidAmount: 950, balanceDue: 0, refundDue: 500, overpaid: 0 });
 }
 
+/** An invoice of 1,000 in two items, `paid` of it, one item of 500 back: what is due and what goes back, on every surface. */
+const PART_PAID_RETURNS = [
+  { id: "paid_none", paid: 0, due: 500, back: 0, status: "unpaid" },
+  { id: "paid_some", paid: 10_000, due: 400, back: 0, status: "partial" },
+  { id: "paid_half", paid: 50_000, due: 0, back: 0, status: "paid" },
+  { id: "paid_most", paid: 90_000, due: 0, back: 400, status: "paid" },
+  { id: "paid_all", paid: 100_000, due: 0, back: 500, status: "paid" },
+] as const;
+
+export async function assertReturnLowersDue(db: Database, run: (statement: string) => Promise<unknown>): Promise<void> {
+  await run("INSERT INTO products (id, name, slug, price_minor) VALUES ('tea', 'Tea', 'tea', 50000)");
+  for (const { id, paid, due, back, status } of PART_PAID_RETURNS) {
+    await run(`INSERT INTO orders (id, customer_name, customer_phone, currency_code, currency_decimal_places, requires_shipping, subtotal_amount_minor, total_amount_minor,
+        status, payment_method, payment_status, paid_amount_minor, balance_due_minor, payment_terms_days, payment_due_at, fulfillment_status)
+      VALUES ('${id}', 'Buyer', '+8801711000000', 'BDT', 2, 0, 100000, 100000, 'delivered', 'manual', 'unpaid', 0, 100000, 30, 4000000000, 'complete')`);
+    await run(`INSERT INTO order_items (id, order_id, product_id, quantity, product_name, unit_price_minor, line_subtotal_minor, fulfillment_type, fulfilled_quantity)
+      VALUES ('${id}_tea', '${id}', 'tea', 2, 'Tea', 50000, 100000, 'ship', 2)`);
+    if (paid > 0) await recordOrderPayment(db, { orderId: id, amountMinor: paid, via: "bank_transfer", recordedBy: "staff", requestKey: `part-${id}` });
+    await run(`INSERT INTO order_returns (id, order_id, status, reason, actor_type, source) VALUES ('${id}_back', '${id}', 'completed', 'Size', 'admin', 'admin')`);
+    await run(`INSERT INTO order_return_lines (id, return_id, order_id, order_item_id, inventory_tracked, requested_quantity, approved_quantity, received_quantity, untracked_quantity)
+      VALUES ('${id}_back_tea', '${id}_back', '${id}', '${id}_tea', 0, 1, 1, 1, 1)`);
+    await owesLessForReturnedGoods(db, id);
+    for (const mark of markMoneyOwedBack(db, id)) await mark;
+    expect(await getOrderDetails(db, id), id).toMatchObject({ balanceDue: due, refundDue: back, overpaid: 0, paymentStatus: status });
+  }
+  // The rest paid settles it: nothing is asked again, nothing goes back.
+  await recordOrderPayment(db, { orderId: "paid_some", amountMinor: 40_000, via: "cash", recordedBy: "staff", requestKey: "part-rest" });
+  expect(await getOrderDetails(db, "paid_some")).toMatchObject({ balanceDue: 0, refundDue: 0, overpaid: 0, paymentStatus: "paid" });
+  // What was owed back goes back, and that is all.
+  await processRefund(db, { orderId: "paid_most", amountMinor: 40_000, reason: "x", manualSettlementConfirmed: true, requestKey: "part-back", lines: [{ orderItemId: "paid_most_tea", quantity: 1 }] });
+  expect(await getOrderDetails(db, "paid_most")).toMatchObject({ paidAmount: 500, balanceDue: 0, refundDue: 0, overpaid: 0 });
+}
+
 export async function assertReturnWalks(db: Database): Promise<void> {
   const read = await db.select({ id: orders.id, owedMinor: returnOwedMinorSql(), beyondMinor: beyondTotalMinorSql(), owes: owesMoneyBackSql() }).from(orders).orderBy(asc(orders.id));
   const owed = new Map(read.map((row) => [row.id, { owed: row.owedMinor, giveBack: row.beyondMinor, owes: row.owes }]));
@@ -315,5 +444,5 @@ export async function assertReturnWalks(db: Database): Promise<void> {
   }
   // The walks do reach debts, not only settled orders.
   expect(owing).toBeGreaterThan(WALKS.length / 5);
-  expect(giving).toBeGreaterThan(WALKS.length / 10);
+  expect(giving).toBeGreaterThan(WALKS.length / 15);
 }

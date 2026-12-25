@@ -134,6 +134,16 @@ const settleCharge: Settle = async (db, input) => {
   return order ? { input: { ...input, body: { ...body, expectedRevision: order.version } } } : { input };
 };
 
+/** A capture names a hold, not an amount: what it takes now is what the order still owes of it, and nothing when it only releases it. */
+const showCapture = async (db: Database, input: AgentOperationInput): Promise<SettledRequest> => {
+  if (!input.path?.id) return { input };
+  const { prepareAuthorizationCommand } = await import("@scalius/core/modules/payments");
+  const plan = await prepareAuthorizationCommand(db, "capture", { paymentId: String(input.path.id), actor: { kind: "staff" } });
+  const { amountMinor, currency } = plan.kind === "settled" ? plan.outcome : plan.base;
+  const decimals = getDecimalPlaces(currency);
+  return { input, rows: [{ kind: "money", field: "amountMinor", text: "", amount: (amountMinor / 10 ** decimals).toFixed(decimals), currency }] };
+};
+
 export const SETTLES: Readonly<Record<string, Settle>> = {
   "dashboard.resources.variants.bulk_set_prices": settlePriceList,
   "dashboard.import.products_batch": settleProductImport,
@@ -142,14 +152,26 @@ export const SETTLES: Readonly<Record<string, Settle>> = {
   "dashboard.resources.payments.charge": settleCharge,
 };
 
-/** Requests that name their records by id already, whose prices the owner reads beside the ones they replace. */
-const SHOWS_PRICES: Readonly<Record<string, Settle>> = {
+/** Whether the units a refund names are still sent: its amount decides, against what they cost the buyer now. */
+const showUnsentUnits: Settle = async (db, input) => {
+  const { amountMinor, lines } = input.body as { amountMinor?: number; lines?: Array<{ orderItemId: string; quantity: number }> };
+  if (typeof amountMinor !== "number" || !lines || lines.length === 0 || !input.path?.id) return { input };
+  const { namedUnitsAfterRefund } = await import("@scalius/core/modules/payments");
+  const unsent = await namedUnitsAfterRefund(db, { orderId: String(input.path.id), amountMinor, lines });
+  return { input, ...(unsent ? { rows: [{ kind: "note", field: null, text: "", code: unsent === "still_sent" ? "units_still_sent" : "units_kept_back" }] } : {}) };
+};
+
+/** Requests that name their records by id already, with what they come to now: the prices they replace, the units a refund still sends. */
+const SHOWS_NOW: Readonly<Record<string, Settle>> = {
+  "dashboard.orders.refund": showUnsentUnits,
+  "dashboard.resources.refunds.create": showUnsentUnits,
   "dashboard.price_lists.prices_set": showListPrices,
   "dashboard.resources.price_lists.prices_set": showListPrices,
 };
 
 /** The request with every name in it settled to what it means now. Throws the write's own refusal of a name nothing has. */
 export async function settleLateNames(db: Database, operationId: string, input: AgentOperationInput): Promise<SettledRequest> {
-  const settle = [SETTLES, SHOWS_PRICES].find((each) => Object.hasOwn(each, operationId))?.[operationId];
+  if (operationId === "dashboard.resources.payments.capture") return showCapture(db, input);
+  const settle = [SETTLES, SHOWS_NOW].find((each) => Object.hasOwn(each, operationId))?.[operationId];
   return settle && input.body && typeof input.body === "object" && !Array.isArray(input.body) ? settle(db, input) : { input };
 }

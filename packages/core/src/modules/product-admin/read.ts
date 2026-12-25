@@ -1,4 +1,5 @@
 // Dashboard product reads: list, picker lookups, detail and stats.
+import { listCountCap } from "@scalius/shared/pagination";
 import {
     products,
     categories,
@@ -20,7 +21,7 @@ import {
 } from "../../utils/keyset";
 import { BULK_MATCHING_SLICE, matchingSliceCondition, nextMatchingCursor } from "../../utils/bulk-matching";
 import { searchKeyColumn, searchKeys, searchRank } from "../../search";
-import { anySetIsSmall } from "../../utils/list-lead";
+import { setIsSmall } from "../../utils/list-lead";
 import { ValidationError } from "@scalius/core/errors";
 import {
   buildBuyerCatalogPricingProjection,
@@ -124,7 +125,7 @@ function productSearchKeys(db: Database, search: string): SQL | undefined {
 export async function productListLeads(db: Database, filter: Pick<ProductListFilter, "search">): Promise<boolean> {
     const search = filter.search?.trim();
     const keys = search ? productSearchKeys(db, search) : undefined;
-    return keys ? anySetIsSmall(db, [keys]) : false;
+    return keys ? setIsSmall(db, keys) : false;
 }
 
 /**
@@ -327,17 +328,21 @@ export async function listProducts(db: Database, options: {
         .where(inArray(products.id, pageKeys))
         .orderBy(...plan.orderBy);
 
-    // The total reads at most `countCap` + 1 rows; a cursor page also
-    // counts the rows leading up to it (same cap) for its "51-100 of 1,000+".
+    // The total stops at `listCountCap`; a cursor page also counts the rows
+    // leading up to it for its "51-100 of 1,000+". Indexes hold the live
+    // products in each sort's order but the category's, and by status.
+    const every = !(search?.trim() || categoryId || showTrashed || salesChannelId || options.appCondition);
+    const totalCap = listCountCap(every);
+    const positionCap = listCountCap(every && !status && (sort === "updatedAt" || sort === "name" || sort === "price"));
     const positionWhere = plan.positionWhere(whereClause);
     const statements: unknown[] = [
-        cappedCountQuery(db, db.select(COUNT_PROBE_COLUMN).from(products).where(whereClause).$dynamic()),
+        cappedCountQuery(db, db.select(COUNT_PROBE_COLUMN).from(products).where(whereClause).$dynamic(), totalCap),
         productResultsQuery,
     ];
     if (positionWhere) {
         // A `category` position compares the joined category name.
         statements.push(cappedCountQuery(db, db.select(COUNT_PROBE_COLUMN).from(products)
-            .leftJoin(categories, eq(categories.id, products.categoryId)).where(positionWhere).$dynamic()));
+            .leftJoin(categories, eq(categories.id, products.categoryId)).where(positionWhere).$dynamic(), positionCap));
     }
     const [batchResult, decimalPlaces] = await Promise.all([
         // eslint-disable-next-line @typescript-eslint/no-explicit-any -- Drizzle D1 batch typing limitation
@@ -347,8 +352,9 @@ export async function listProducts(db: Database, options: {
     const { rows: productResults, pageInfo, pageStart } = plan.finish(
         batchResult[1] as Awaited<typeof productResultsQuery>,
         batchResult[2]?.[0]?.count,
+        positionCap,
     );
-    const pagination = cappedPagination((batchResult[0] as { count: number }[])[0]?.count ?? 0, pageStart, limit);
+    const pagination = cappedPagination((batchResult[0] as { count: number }[])[0]?.count ?? 0, pageStart, limit, { cap: totalCap });
 
     if (productResults.length === 0) {
         return { products: [], pagination, pageInfo };

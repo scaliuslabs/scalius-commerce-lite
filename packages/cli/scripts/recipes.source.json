@@ -8,7 +8,7 @@
         {
           "title": "How much did we sell today, and how many orders are unfulfilled?",
           "steps": [
-            ["answer", "How much did we sell today?"],
+            ["read", "dashboard.home.activity", "query {days:1}: today's orders and sales"],
             ["read", "dashboard.orders.list", "query {view:\"unfulfilled\", limit:1}: the count is meta.total"]
           ]
         },
@@ -333,12 +333,12 @@
         {
           "title": "Charge 5% VAT on Bangladesh orders",
           "steps": [
-            ["read", "dashboard.taxes.settings_get", "enabled, default class and version (a fresh store has tax off)"],
+            ["read", "dashboard.resources.tax_settings.get", "enabled, default class and revision (a fresh store has tax off)"],
             ["read", "dashboard.markets.get", "pricesIncludeTax belongs to the market, not the tax settings"],
-            ["write", "dashboard.taxes.regions_create", "countryCode BD"],
-            ["read", "dashboard.taxes.classes_list", "the standard class"],
-            ["write", "dashboard.taxes.rates_create", "name VAT, rateBps 500"],
-            ["write", "dashboard.taxes.settings_update", "enabled true and defaultTaxClassId the standard class; a region and rate alone do not turn tax on"],
+            ["write", "dashboard.resources.tax_regions.create", "countryCode BD"],
+            ["read", "dashboard.resources.tax_classes.list", "the standard class"],
+            ["write", "dashboard.resources.tax_rates.create", "name VAT, rateBps 500"],
+            ["write", "dashboard.resources.tax_settings.update", "enabled true and defaultTaxClassId the standard class; a region and rate alone do not turn tax on"],
             ["verify", "dashboard.taxes.preview", "a sample BD order"]
           ]
         },

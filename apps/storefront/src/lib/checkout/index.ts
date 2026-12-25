@@ -10,8 +10,8 @@ import { createHostedGatewayHandler } from "./handlers/hosted";
 import { createDeferredGatewayHandler } from "./handlers/deferred";
 import { formatCount, formatStoreDateTime, pageLanguage, storeRegion } from "@/lib/store-time-zone";
 import { numberLocale } from "@scalius/shared/locale-format";
-import { storefrontLanguage } from "@/lib/storefront-language";
-import { isLocationCountry, shippingCountryName } from "./shipping-country";
+import { builtInWords, countryName } from "@/lib/country-name";
+import { isLocationCountry } from "./shipping-country";
 import { formatList } from "@scalius/shared/locale-words";
 import { cashUnpayableNames, pageBuyerSignedIn, storeMethods, whatCanPayText } from "./what-can-pay";
 import { noMethodText, storeCantTakePaymentText } from "@/lib/cart-payment-copy";
@@ -587,7 +587,7 @@ function appendCheckoutReview(
       displayString(data.shippingAdminArea),
       displayString(data.shippingPostalCode),
       displayString(data.shippingCountryCode) && !isLocationCountry(String(data.shippingCountryCode))
-        ? shippingCountryName(String(data.shippingCountryCode), storefrontLanguage(pageLanguage()))
+        ? countryName(String(data.shippingCountryCode), builtInWords())
         : null,
     ].filter((value): value is string => Boolean(value)))].join(", ");
     appendReviewRow(review, checkoutCopy.shipToReviewText, [

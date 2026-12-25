@@ -12,7 +12,7 @@ import { fileURLToPath } from "node:url";
 
 const KEPT = {
   "A gate or a generator is built on it": [
-    "ANALYTICS_ENUM_VALUES", "APPROVAL_RECORD_READERS", "CACHE_DEP_UNREAD_KINDS", "FROM_JOBS", "IMPLICIT", "MACHINES", "NOT_MACHINES", "RTL_PSEUDO_LOCALE",
+    "ANALYTICS_ENUM_VALUES", "APPROVAL_RECORD_READERS", "BLIND", "CACHE_DEP_UNREAD_KINDS", "FROM_JOBS", "IMPLICIT", "MACHINES", "NOT_MACHINES", "RTL_PSEUDO_LOCALE",
     "SPOKEN", "STABLE_APP_OPERATION_NAME", "STOREFRONT_THEME_SAVE_REFUSALS", "assertAgentOperationManifestLoaderFresh", "assertCliMediaVariantsFresh",
     "assertOpenApiContractModuleFresh", "assertRoutePermissionsFresh", "betaPortsSeal", "buyerChromeCssProblem", "contractComparator",
     "eventRepresentationAppOwnedPaths", "generateAgentOperationManifestSource", "inertChromeHtml", "isCapabilityScope", "isProtectedDataScope",
@@ -20,21 +20,17 @@ const KEPT = {
     "routeHandlerCommands", "sdkSharedPublicDeclarations", "sealSdkSnapshot", "sealedSchemaRoots", "snapshotFingerprint",
     "storefrontThemeDocumentJsonSchema", "unacknowledgedBreaks", "unprojectableKeywords", "unusedConstantGrowth",
   ],
-  "Its table is read by hand-written SQL": ["analyticsOrderFacts", "analyticsSalesBuckets", "analyticsSealedDays", "eventDemand", "promotionRedemptionReleases"],
+  "Its table is read by hand-written SQL": [ "analyticsSalesBuckets", "analyticsSealedDays", "eventDemand", "promotionRedemptionReleases"],
   "In the SDK's published types": ["STOREFRONT_EMBED_TAG", "STOREFRONT_PACKAGE_DIR", "storefrontPublicFile"],
   "Released migrations are checked against it": ["buildD1RemoteMigrationQuery", "listPendingD1Migrations", "searchIndexPostgresRefreshStatements", "searchTextStaleTriggers"],
   "The other side's half of a signature, to test ours against": ["mintIdentityHandoffToken", "signFrontProxyRequest"],
   "A short way for tests to reach what ships under another name: move the test to the real road, then remove it": [
-    "AGENT_PROMPT_MAX_BYTES", "DEFAULT_EMI_SETTINGS", "ORDER_LINE_MESSAGE_CIPHERTEXT_MAX", "PLATFORM_CONFIG_PUBLIC_PATH", "PLUGIN_BULK_ACTION_MAX_IDS",
-    "PLUGIN_UPLOAD_LIFETIME_SECONDS", "PRODUCT_FEED_ROW_PREVIEW_MAX_OUTCOMES", "STALE_INCOMPLETE_ORDER_SWEEP_LIMIT", "THEME_DOCUMENT_MAX_BYTES",
+    "AGENT_PROMPT_MAX_BYTES", "ORDER_LINE_MESSAGE_CIPHERTEXT_MAX", "PLUGIN_BULK_ACTION_MAX_IDS", "PLUGIN_UPLOAD_LIFETIME_SECONDS",
     "applyInventoryForStatusChange", "attributeFacetValueKey", "buildCheckoutAttemptIdentity", "buildInventoryOperationRequestHash", "calculateTaxQuote",
-    "confirmSummary", "countOtpStoreChannelSend", "createPostgresDatabase", "createTursoDatabase", "deriveRuntimeSecretsFromEnv",
-    "emptyPluginGrantRequest", "exportAnalyticsReportCsv", "feedPositionFrom", "flushTrackingDeliveries", "foldInventoryLedgerV2", "getAllowedCountries",
-    "getAvailableOrderStatusTransitions", "getObjectRecord", "getPageBySlug", "getPluginKv", "isPluginCronSchedule", "isWarrantyCode",
-    "listApprovedEventPlugins", "listDuePluginEventDeliveries", "listDueWebhookDeliveries", "listOrderDisputes", "listOrderTimeline", "listPluginMigrations",
-    "optionFacetKey", "parseImportText", "parseSeoDiscoverySettings", "parseSeoReturnPolicySettings", "pluginDueForStorageMeasurement", "presentShopMinor",
-    "processEventDispatch", "prunePluginCronRuns", "purgeExpiredTrackingSignals", "putObjectRecord", "queuedRecommendationRefresh",
-    "rankRecommendationRows", "readPendingTotpMethodChallenge", "readSentStorefrontThemeDocument", "readStorefrontCheckoutFence", "readThemeEditorMessage",
+    "confirmSummary", "countOtpStoreChannelSend", "createPostgresDatabase", "createTursoDatabase", "deriveRuntimeSecrets", "emptyPluginGrantRequest",
+    "exportAnalyticsReportCsv", "feedPositionFrom", "flushTrackingDeliveries", "foldInventoryLedgerV2", "getObjectRecord", "getPluginKv", "isWarrantyCode",
+    "listDuePluginEventDeliveries", "listDueWebhookDeliveries", "listOrderDisputes", "listOrderTimeline", "listPluginMigrations", "optionFacetKey",
+    "parseImportText", "processEventDispatch", "putObjectRecord", "rankRecommendationRows", "readPendingTotpMethodChallenge", "readSentStorefrontThemeDocument", "readStorefrontCheckoutFence",
     "reserveStockBatch", "resolveCollectionProductsBatch", "runTrackingSweep", "staffAttemptCount", "validateDvcEntries",
   ],
 };

@@ -31,6 +31,7 @@ import {
 } from "../utils/public-search-query";
 import { optionalProductCardFacts } from "../schemas/product-card-facts";
 import { storefrontCustomFieldsSchema, storefrontCardFieldsSchema } from "../schemas/custom-fields";
+import { PRODUCT_CONDITION_VALUES } from "@scalius/shared/product-condition";
 import { majorMoney } from "@scalius/shared/money-field";
 
 // Create an OpenAPIHono app for collection routes
@@ -99,6 +100,7 @@ const collectionProductSchema = z.object({
   imageAlt: z.string().nullable(),
   secondaryImageUrl: z.string().nullable(),
   imageAspect: z.number().nullable(),
+  productCondition: z.enum(PRODUCT_CONDITION_VALUES).nullable(),
   cardFacts: optionalProductCardFacts,
   fields: storefrontCardFieldsSchema.optional(),
   discountedPrice: z.number(),

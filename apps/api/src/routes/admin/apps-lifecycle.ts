@@ -471,6 +471,7 @@ export function registerAppLifecycleRoutes(app: OpenAPIHono<{ Bindings: Env }>, 
         id: z.string().openapi({ description: "<plugin id>:<provider id>, as the store's settings keep it." }),
         kind: z.enum(["payment", "courier", "sms"]),
         name: z.string(),
+        ready: z.boolean().openapi({ description: "false: its keys are missing, so it is not working today either." }),
       })).openapi({ description: "What the store uses of them: payment methods checkout offers, active couriers, the chosen SMS service." }),
       themeApps: z.array(z.string()).openapi({ description: "The apps that draw parts of the published theme; the store's own design shows instead." }),
     }))) },
@@ -479,7 +480,7 @@ export function registerAppLifecycleRoutes(app: OpenAPIHono<{ Bindings: Env }>, 
     const db = c.get("db");
     const { dryRun } = c.req.valid("json");
     const running = (await listPluginInstallations(db)).filter((installation) => installation.status === "active");
-    const lost = await servicesOf(db, running);
+    const lost = await servicesOf(deps.lifecycleContext(c) as never, running);
     const apps = running.map((installation) => ({ id: installation.pluginId, name: installation.manifest.name }));
     if (dryRun) return ok(c, { dryRun, apps, ...lost });
     const stopped = new Set(await stopAllPlugins(db, "Stopped with the emergency switch."));

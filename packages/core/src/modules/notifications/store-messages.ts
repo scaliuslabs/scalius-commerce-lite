@@ -1,12 +1,13 @@
 // Store identity for buyer and staff messages (name, logo, language) and the
 // one-time-code message built from it.
 import { safeBatch, type Database } from "@scalius/database/client";
-import { marketPresences, media, orders, storeLanguages, themeSettings } from "@scalius/database/schema";
+import { marketCountries, marketPresences, media, orders, storeLanguages, themeSettings } from "@scalius/database/schema";
 import { checkoutLanguageBaseCode } from "@scalius/shared/checkout-language";
 import { escapeHtml } from "@scalius/shared/html-escape";
 import { formatOrderNumberIn } from "@scalius/shared/order-utils";
-import { numberLocale } from "@scalius/shared/locale-format";
-import { isMarketSubfolder } from "@scalius/shared/markets";
+import { baseLanguage } from "@scalius/shared/locale-format";
+import { DELIVERY_HIERARCHY_COUNTRY, isMarketSubfolder, presenceCountry } from "@scalius/shared/markets";
+import { readerFormat, type ReaderLocale } from "@scalius/shared/reader-format";
 import { normalizeStorefrontOrigin } from "@scalius/shared/storefront-url";
 import { presenceLocale, translationChain } from "@scalius/shared/translations";
 import { and, eq, notInArray, sql } from "drizzle-orm";
@@ -14,12 +15,15 @@ import { storedObjectKeyUrl } from "../../integrations/storage";
 import { businessDocument, type BusinessInfo, storeDisplayName } from "../settings";
 import { platformDocument } from "../platform";
 import { rememberSettingsDocuments, selectSettingsDocuments } from "../../settings-store";
+import { qualifiedColumn } from "../../utils/qualified-column";
 import { MESSAGE_COPY, type MessageCopy, type MessageLanguage } from "./message-copy";
 import { storeHeaderHtml, type EmailStore } from "./notification-templates";
 
 export interface StoreIdentity extends EmailStore {
   /** Bangla when the store default language is Bangla, else English. */
   language: MessageLanguage;
+  /** The language and country of the store's own pages: its numbers, money and dates (`readerFormat`). */
+  reader: ReaderLocale;
   business: BusinessInfo;
   /** True when no business name is set and `name` is the Store URL's host. */
   nameFromAddress: boolean;
@@ -37,10 +41,20 @@ export async function readStoreName(db: Database): Promise<string | null> {
 }
 
 function selectStoreLanguage(db: Database) {
-  return db.select({ locale: marketPresences.locale }).from(marketPresences)
+  return db.select({
+    locale: marketPresences.locale,
+    // The store's own country, as its pages take it (`homeCountry`).
+    country: sql<string | null>`(SELECT home.country_code FROM ${marketCountries} AS home
+      WHERE home.market_id = ${qualifiedColumn(marketPresences.marketId)} ORDER BY home.country_code = ${DELIVERY_HIERARCHY_COUNTRY} DESC, home.country_code LIMIT 1)`,
+  }).from(marketPresences)
     .where(and(eq(marketPresences.kind, "subfolder"), eq(marketPresences.value, "")))
     .limit(1);
 }
+
+type StoreLanguageRow = Awaited<ReturnType<typeof selectStoreLanguage>>[number];
+
+/** The language and country the store itself writes numbers in: its root presence's. */
+const readerOf = (rows: readonly StoreLanguageRow[]): ReaderLocale => ({ language: baseLanguage(rows[0]?.locale ?? "en"), region: rows[0]?.country ?? null });
 
 function languageOf(rows: ReadonlyArray<{ locale: string | null }>): MessageLanguage {
   return checkoutLanguageBaseCode(rows[0]?.locale) === "bn" ? "bn" : "en";
@@ -56,7 +70,10 @@ const MESSAGE_LANGUAGES: readonly MessageLanguage[] = ["en", "bn"];
 
 /** Where a buyer's message speaks from: its language and the storefront path its links start with. */
 export interface BuyerMessageScope {
+  /** The words' language. */
   language: MessageLanguage;
+  /** Whose numbers, money and dates it writes (`readerFormat`): the page's the buyer was on, also where the words fall back. */
+  reader: ReaderLocale;
   /** The presence's path (`/bn`), or "" at the root. */
   path: string;
   /** The presence's locale (`bn`), for the merchant's template in it; null at the root. */
@@ -70,10 +87,11 @@ export interface BuyerMessageScope {
  * default), and links into that presence. Without a presence (the root, a
  * staff order, an older order) it is the store's default language at the root.
  */
-export function buyerMessageScope(store: Pick<StoreIdentity, "language">, presence: string | null | undefined): BuyerMessageScope {
+export function buyerMessageScope(store: Pick<StoreIdentity, "language" | "reader">, presence: string | null | undefined): BuyerMessageScope {
   const scoped = isMarketSubfolder(presence) ? presence : null;
   const locale = scoped ? presenceLocale(scoped) : null;
-  return { language: messageLanguageOf(store, locale), path: scoped ? `/${scoped}` : "", locale };
+  const reader = scoped && locale ? { language: locale, region: presenceCountry(scoped) } : store.reader;
+  return { language: messageLanguageOf(store, locale), reader, path: scoped ? `/${scoped}` : "", locale };
 }
 
 /** The message copy a locale reads (`MESSAGE_COPY`), through `translationChain`: the locale, then the store's. */
@@ -104,10 +122,10 @@ export async function readOrderMessageScope(db: Database, orderId: string | null
   const [languageRows, orderRows] = await safeBatch(db, [
     selectStoreLanguage(db),
     db.select({ presence: orders.presence }).from(orders).where(eq(orders.id, orderId ?? "")).limit(1),
-  ]) as [Array<{ locale: string | null }>, Array<{ presence: string | null }>];
+  ]) as [StoreLanguageRow[], Array<{ presence: string | null }>];
   const storeLanguage = languageOf(languageRows);
   const presence = orderId ? orderRows[0]?.presence ?? null : null;
-  return { ...buyerMessageScope({ language: storeLanguage }, presence), presence, storeLanguage };
+  return { ...buyerMessageScope({ language: storeLanguage, reader: readerOf(languageRows) }, presence), presence, storeLanguage };
 }
 
 /**
@@ -179,7 +197,7 @@ export async function resolveStoreIdentity(results: readonly unknown[], db?: Dat
   const [rows, lookRows, languageRows] = (run?.results ?? results) as [
     Awaited<ReturnType<typeof selectSettingsDocuments>>,
     Array<{ accent: string | null; objectKey: string | null; kind: string | null }>,
-    Array<{ locale: string | null }>,
+    StoreLanguageRow[],
   ];
   if (db) rememberSettingsDocuments(db, [businessDocument, platformDocument], rows);
   const [business, platform] = await Promise.all([
@@ -196,6 +214,7 @@ export async function resolveStoreIdentity(results: readonly unknown[], db?: Dat
     logoUrl: logoUrl === null ? null : absoluteHttpUrl(logoUrl),
     accent: look?.accent ?? null,
     language: languageOf(languageRows),
+    reader: readerOf(languageRows),
     business: business.value,
     nameFromAddress: name !== null && !storeDisplayName(business.value, ""),
   };
@@ -231,7 +250,7 @@ function absoluteHttpUrl(value: string): string | null {
  * flow and one wording; payment recovery and order lookup name their action.
  */
 export function composeAuthOtpMessage(
-  store: Pick<StoreIdentity, "name" | "logoUrl" | "language">,
+  store: Pick<StoreIdentity, "name" | "logoUrl" | "language" | "reader">,
   input: { purpose: string | undefined; code: string; name: string; orderNumber?: number | null; maskedPhone?: string | null },
 ) {
   const copy = MESSAGE_COPY[store.language];
@@ -239,7 +258,7 @@ export function composeAuthOtpMessage(
   if (input.purpose === "phone_change") return composePhoneChangeCode(store, copy, input.code, input.name, input.maskedPhone ?? "");
   const intro = copy.otp.intro[
     input.purpose === "order_payment_recovery" || input.purpose === "order_lookup" ? input.purpose : "sign_in"
-  ](store.name, input.orderNumber ? formatOrderNumberIn(input.orderNumber, "", numberLocale(store.language)) : null);
+  ](store.name, input.orderNumber ? formatOrderNumberIn(input.orderNumber, "", readerFormat(store.reader).locale) : null);
   const greeting = copy.greeting(input.name.trim());
   const subject = copy.otp.subject(input.code, store.name).replace(/[\r\n]+/g, " ");
   const html = `<!doctype html><html lang="${store.language}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${escapeHtml(subject)}</title></head>
@@ -260,7 +279,7 @@ ${storeHeaderHtml(store)}
   };
 }
 
-function plainEmail(store: Pick<StoreIdentity, "name" | "logoUrl" | "language">, subject: string, paragraphs: string[], code: string | null): string {
+function plainEmail(store: Pick<StoreIdentity, "name" | "logoUrl" | "language" | "reader">, subject: string, paragraphs: string[], code: string | null): string {
   return `<!doctype html><html lang="${store.language}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${escapeHtml(subject)}</title></head>
 <body style="margin:0;background:#ffffff;">
 <div role="main" style="max-width:560px;margin:0 auto;padding:24px 20px;overflow-wrap:anywhere;background:#ffffff;color:#202124;font-family:Arial,Helvetica,sans-serif;font-size:16px;line-height:1.5;">
@@ -271,7 +290,7 @@ ${code ? `<p style="margin:16px 0 0;padding:20px;background:#f1f3f4;border-radiu
 }
 
 /** A phone change's code: names the new number's last digits and says not to share it. Never a sign-in wording. */
-function composePhoneChangeCode(store: Pick<StoreIdentity, "name" | "logoUrl" | "language">, copy: MessageCopy, code: string, name: string, phone: string) {
+function composePhoneChangeCode(store: Pick<StoreIdentity, "name" | "logoUrl" | "language" | "reader">, copy: MessageCopy, code: string, name: string, phone: string) {
   const subject = copy.otp.phoneChange.subject(code, store.name).replace(/[\r\n]+/g, " ");
   const greeting = copy.greeting(name.trim());
   const intro = copy.otp.phoneChange.intro(store.name, phone);
@@ -285,7 +304,7 @@ function composePhoneChangeCode(store: Pick<StoreIdentity, "name" | "logoUrl" | 
 }
 
 /** The notice that the sign-in phone changed: no code. */
-function composePhoneChangedNotice(store: Pick<StoreIdentity, "name" | "logoUrl" | "language">, copy: MessageCopy, name: string, phone: string) {
+function composePhoneChangedNotice(store: Pick<StoreIdentity, "name" | "logoUrl" | "language" | "reader">, copy: MessageCopy, name: string, phone: string) {
   const subject = copy.otp.phoneChanged.subject(store.name).replace(/[\r\n]+/g, " ");
   const greeting = copy.greeting(name.trim());
   const body = copy.otp.phoneChanged.body(store.name, phone);

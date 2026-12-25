@@ -13,7 +13,7 @@ import {
   normalizeCollectionConfig,
 } from "@scalius/core/modules/collections/browser";
 import { nullForAdminApiNotFound } from "~/lib/admin-api-error";
-import { pageHead } from "~/i18n/page-titles";
+import { recordHead } from "~/i18n/page-titles";
 import { loadEditorRecord } from "~/lib/route-query-warming";
 
 export const Route = createFileRoute("/admin/collections/$collectionId/edit")({
@@ -32,8 +32,9 @@ export const Route = createFileRoute("/admin/collections/$collectionId/edit")({
           console.warn("Collection product label prefetch skipped", error);
         });
     }
+    return { name: collection.name };
   },
-  head: () => pageHead("collection"),
+  head: ({ loaderData }) => recordHead(loaderData?.name, "collection"),
   errorComponent: RouteErrorComponent,
   component: EditCollectionPage,
 });

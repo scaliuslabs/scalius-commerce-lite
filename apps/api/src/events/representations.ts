@@ -48,6 +48,7 @@ import { readPayoutRepresentation } from "@scalius/core/modules/payouts";
 import { readWarrantyRepresentations } from "@scalius/core/modules/warranty";
 import { readConversationRepresentation } from "@scalius/core/modules/conversations";
 import { readStoreCurrency } from "@scalius/core/modules/markets";
+import { buyerLanguage, buyerLocaleSql } from "@scalius/core/modules/notifications";
 import { loadProductMediaProjections, parsePublishedChannelIds, productVariantBarcodeIdentityIn, publishedChannelIdsSql, resolveProductImageRepresentation } from "@scalius/core/modules/products";
 import { getBarcodeIdentityKey } from "@scalius/shared/barcode-identity";
 import type { OutboxEvent, WebhookRepresentationResolver } from "@scalius/core/modules/events";
@@ -63,7 +64,7 @@ import { isLineInputEntry, readLinePurchaseOptions, readOrderLineBundle, readOrd
 import { buyerLineAddOns } from "@scalius/shared/add-on-folding";
 import { appScopedKeyAppId } from "@scalius/shared/plugins/ids";
 import { readCheckoutAttributes } from "@scalius/shared/plugins/buyer-ui";
-import { resolveOrderAppFacts, unitsLeftSql, type OrderAppFactRow } from "@scalius/core/modules/order-kernel";
+import { readOrderLineBuyerText, type OrderAppFactRow, placedAtSql, resolveOrderAppFacts, unitsLeftSql } from "@scalius/core/modules/order-kernel";
 import { qualifiedColumn } from "@scalius/core/utils/qualified-column";
 import { POINT_OF_SALE_TENDER_VIAS } from "@scalius/shared/payment-terms";
 
@@ -91,7 +92,9 @@ function storedState<T extends EventRepresentationType, K extends keyof EventRep
   return value as EventRepresentationInput<T>[K];
 }
 
-type OrderRow = typeof orders.$inferSelect;
+/** D1 answers at most 100 columns and an order has 97: what no reader of this shape uses stays out. */
+const { paymentIntentId: _intent, shipmentClaimId: _claim, shipmentClaimExpiresAt: _claimEnds, ...ORDER_COLUMNS } = getTableColumns(orders);
+type OrderRow = Omit<typeof orders.$inferSelect, "paymentIntentId" | "shipmentClaimId" | "shipmentClaimExpiresAt"> & { placedAt: number | null };
 
 function shippingAddress(order: OrderRow) {
   return {
@@ -159,7 +162,9 @@ export async function readOrderRepresentations(db: Database, ids: readonly strin
   const orderId = qualifiedColumn(orders.id);
   const [rows, lineRows] = await db.batch([
     db.select({
-      ...getTableColumns(orders),
+      ...ORDER_COLUMNS,
+      // In the column's place: where it was ordered, else the store's root (`language`).
+      presence: buyerLocaleSql(orders.presence),
       // `order_discount_allocations_order_idx`: one entry per discount effect and line.
       discountAllocationsJson: sql<string>`(SELECT coalesce(json_group_array(json_object(
         'id', ${orderDiscountAllocations.id}, 'createdAt', ${orderDiscountAllocations.createdAt},
@@ -175,6 +180,7 @@ export async function readOrderRepresentations(db: Database, ids: readonly strin
       // An in-person sale's receipt facts (`pos_sale`, written with the order): only a `pos` order has one.
       pointOfSaleJson: sql<string | null>`(SELECT ${orderEvents.data} FROM ${orderEvents}
         WHERE ${orderEvents.orderId} = ${orderId} AND ${orderEvents.kind} = 'pos_sale' ORDER BY ${orderEvents.createdAt}, ${orderEvents.id} LIMIT 1)`,
+      placedAt: placedAtSql(),
     }).from(orders).where(inArray(orders.id, [...ids])),
     db.select({
       orderId: orderItems.orderId,
@@ -183,6 +189,7 @@ export async function readOrderRepresentations(db: Database, ids: readonly strin
       variantId: orderItems.variantId,
       title: orderItems.productName,
       variantLabel: orderItems.variantLabel,
+      buyerText: orderItems.buyerText,
       // The code it was sold under (0179); older lines read the SKU's current code, in the same read.
       sku: sql<string | null>`coalesce(${orderItems.sku}, (SELECT ${productVariants.sku} FROM ${productVariants} WHERE ${productVariants.id} = ${qualifiedColumn(orderItems.variantId)}))`,
       quantity: orderItems.quantity,
@@ -339,6 +346,7 @@ type OrderLineRow = {
   variantId: string | null;
   title: string | null;
   variantLabel: string | null;
+  buyerText: string | null;
   sku: string | null;
   quantity: number;
   fulfilledQuantity: number | null;
@@ -366,6 +374,7 @@ function orderFrom(
     channel: order.channel,
     salesChannelId: order.salesChannelId,
     marketId: order.marketId ?? null,
+    language: buyerLanguage(order.presence),
     currency: order.currencyCode,
     subtotalMinor: order.subtotalAmountMinor,
     shippingMinor: order.shippingAmountMinor,
@@ -387,10 +396,12 @@ function orderFrom(
     shippingAddress: order.requiresShipping ? shippingAddress(order) : null,
     billingAddress: billingAddress(order),
     revision: order.version,
-    lines: lines.map(({ orderId: _orderId, properties, ...line }) => {
+    lines: lines.map(({ orderId: _orderId, properties, buyerText, ...line }) => {
       const entries = orderLineEntries(properties, line.quantity);
+      const buyer = readOrderLineBuyerText(buyerText);
       return {
       ...line,
+      ...(buyer ? { buyer: { title: buyer.name, variantLabel: buyer.label } } : {}),
       ...entries,
       unitPriceMinor: line.unitPriceMinor ?? 0,
       subtotalMinor: line.subtotalMinor ?? 0,
@@ -403,6 +414,7 @@ function orderFrom(
     attributes: readCheckoutAttributes(order.attributes),
     discountApplications: [...discountApplications],
     pointOfSale,
+    placedAt: iso(order.placedAt),
     createdAt: isoRequired(order.createdAt),
     updatedAt: isoRequired(order.updatedAt),
     deletedAt: iso(order.deletedAt),
@@ -1012,6 +1024,7 @@ async function readRefundRepresentations(db: Database, where: { id: string } | {
     currency: row.currency,
     amountMinor: row.amountMinor,
     settlement: row.settlement,
+    priceReduction: row.priceReduction,
     lines: (lines.get(row.id) ?? []).slice(0, MAX_LINES).map(({ refundId: _refundId, ...line }) => ({ ...line, variantId: line.variantId ?? null })),
     paymentIds: (payments.get(row.id) ?? []).map((payment) => payment.paymentId),
     createdAt: isoRequired(row.createdAt),

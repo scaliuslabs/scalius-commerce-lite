@@ -17,6 +17,8 @@ import { resolveWhatsAppSender, type WhatsAppSender } from "../../integrations/w
 import { getSmsProviderReadiness } from "../../integrations/sms";
 import { getEmailProviderReadiness } from "../../integrations/email";
 import type { AppProviders } from "../../integrations/provider-port";
+import { readSettingsDocuments } from "../../settings-store";
+import { firebaseDocument } from "../settings";
 import {
     ADMIN_CHANNEL_ALLOWANCE,
     CUSTOMER_CHANNEL_ALLOWANCE,
@@ -52,6 +54,18 @@ export async function getNotificationSettings(
 ): Promise<NotificationSettings & { revision: number }> {
     const { value, revision } = await notificationsDocument.readDetailed(db);
     return { ...value, revision };
+}
+
+/**
+ * Whether to offer, once, to text buyers when their order is sent and
+ * delivered: SMS works, neither message goes by it, and the merchant has not
+ * saved the buyer rules since it works. Nothing is ever switched on for them
+ * (an SMS costs money), and any save of the rules, "No, thanks" included, is
+ * the answer.
+ */
+export function offersOrderSms(settings: Pick<NotificationSettings, "orderChannels" | "smsRulesChosen">, smsReady: boolean): boolean {
+    return smsReady && !settings.smsRulesChosen
+        && !(["order_shipped", "order_delivered"] as const).some((event) => settings.orderChannels[event]?.includes("sms"));
 }
 
 /**
@@ -93,8 +107,8 @@ export async function updateNotificationChannels(
         await assertNotificationProviderNotPaused(db, { channel: "email", provider: "email" });
     }
 
+    const smsReadiness = await getSmsProviderReadiness(db, encryptionKey, options.appProviders);
     if (channelWasEnabled(channels, currentChannels, "sms")) {
-        const smsReadiness = await getSmsProviderReadiness(db, encryptionKey, options.appProviders);
         if (!isReady(smsReadiness)) {
             const detail = smsReadiness.issues[0]?.message;
             throw new ValidationError(
@@ -114,7 +128,8 @@ export async function updateNotificationChannels(
 
     const { value } = await notificationsDocument.write(db, {
         orderChannels: channels,
-        ...(options.pushProvider === undefined ? {} : { pushProvider: options.pushProvider }),
+        // The browser notifications card sends the rules along unchanged: no answer about SMS.
+        ...(options.pushProvider === undefined ? (isReady(smsReadiness) ? { smsRulesChosen: true } : {}) : { pushProvider: options.pushProvider }),
         ...(template
             ? { whatsappOrderTemplateName: template.templateName, whatsappOrderTemplateLanguage: template.languageCode }
             : {}),
@@ -177,7 +192,9 @@ function normalizeWhatsAppTemplate(input: OrderWhatsAppTemplateSettings): OrderW
 
 /** Event -> enabled staff channels. Defaults to push for new/cancelled orders and support requests. */
 export async function getAdminNotificationChannels(db: Database): Promise<NotificationChannelRules> {
-    return (await notificationsDocument.read(db)).adminChannels;
+    // With the document the push these channels lead to reads next: a scoped handle keeps it.
+    const rows = await readSettingsDocuments(db, [notificationsDocument, firebaseDocument]);
+    return (await notificationsDocument.fromRows(rows)).value.adminChannels;
 }
 
 /** A new store's owner gets each new order by email from the start, until somebody saves these settings. */

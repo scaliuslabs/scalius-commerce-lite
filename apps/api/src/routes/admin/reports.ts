@@ -39,6 +39,7 @@ import { ok } from "../../utils/api-response";
 import { jsonResponse, successEnvelope } from "../../schemas/responses";
 import { REPORT_CSV_MAX_BYTES } from "@scalius/core/modules/analytics";
 import { storeTimeZoneOf } from "../../utils/store-time-zone";
+import { staffLanguage } from "../../plugins/providers/runtime";
 import { requestPaymentProviders } from "../../plugins/providers/payment";
 import { csvStream } from "../../utils/csv-stream";
 
@@ -206,6 +207,7 @@ const reportPageSchema = z.object({
   })).max(ANALYTICS_REPORT_MAX_PAGE_SIZE),
   totals: z.record(z.string(), cellSchema),
   notes: z.array(z.string().max(64)).max(8),
+  otherCurrencyOrders: z.number().int().openapi({ description: "Orders of the range placed in another shop currency: in no row and no total." }),
 });
 
 // ─── Edge projection (minor → major units) ──────────────────────────────────
@@ -318,7 +320,7 @@ const overviewRoute = createRoute({
   operationId: "dashboard.reports.overview",
   permission: PERMISSIONS.DASHBOARD_ANALYTICS,
   agent: { limits: { request: 16_384 } },
-  when: "Use when asked how sales went over a period vs another: net sales, orders, AOV, returns, COD share.",
+  when: "Use when asked how the shop is doing over a week, month or year, or against another period: sales, orders, average order, returns, cash on delivery share.",
   method: "get",
   path: "/overview",
   tags: ["Admin - Analytics"],
@@ -406,7 +408,7 @@ const reportRoute = createRoute({
   operationId: "dashboard.reports.get",
   permission: PERMISSIONS.DASHBOARD_ANALYTICS,
   agent: { limits: { request: 16_384 } },
-  when: "Use when running an analytics report: sales by product, variant, category, channel, city; customers; inventory; finance; taxes.",
+  when: "Use when asked for figures over a time: what sold best, how many of a product were sold, profit or loss, best customers, sales by product, SKU, category, channel, city; money received, cash on delivery; stock; taxes.",
   method: "get",
   path: "/{reportId}",
   tags: ["Admin - Analytics"],
@@ -439,6 +441,7 @@ app.openapi(reportRoute, async (c) => {
     })),
     totals: cellsView(page.report, page.totals, decimals),
     notes: page.notes.slice(0, 8),
+    otherCurrencyOrders: page.otherCurrencyOrders,
   });
 });
 
@@ -461,7 +464,7 @@ const exportRoute = createRoute({
       inlineOnRequest: true,
     },
   },
-  when: "Use when exporting an analytics report (sales by product, customers, inventory...) as CSV, or format html for a printable report.",
+  when: "Use when downloading figures as a file for an accountant or a spreadsheet: any analytics report (sales by product, customers, inventory, taxes) as CSV, or format html to print.",
   method: "get",
   path: "/{reportId}/export",
   tags: ["Admin - Analytics"],
@@ -498,6 +501,7 @@ app.openapi(exportRoute, async (c) => {
     const providers = await requestPaymentProviders(c);
     ctx.paymentMethodName = (id) => providers.label(id);
   }
+  ctx.language = staffLanguage(c.req.raw);
   const { format = "csv", ...request } = query;
   const exported = await exportAnalyticsReport(ctx, reportId, request, access(c), format);
   return c.body(csvStream(exported.artifact.chunks), 200, {

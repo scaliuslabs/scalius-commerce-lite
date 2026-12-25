@@ -20,7 +20,7 @@ import { orderMoneyAmounts, orderMoneySelection } from "../money";
 import { readOrderLineProperties } from "@scalius/shared/line-properties";
 import { buyerOrderAddOnTotals } from "@scalius/shared/add-on-folding";
 import { capAddOnDetails } from "@scalius/shared/add-on-document";
-import { buyerLineUnitPrice, foldBuyerOrderLines, readCheckoutAttributeApps } from "../../order-kernel";
+import { buyerLineUnitPrice, foldBuyerOrderLines, readCheckoutAttributeApps, returnedNotChargedMinorSql, returnOwedMinorSql } from "../../order-kernel";
 import { readCheckoutAttributes } from "@scalius/shared/plugins/buyer-ui";
 
 /**
@@ -41,13 +41,18 @@ function completedRefundCondition(orderId: string) {
   );
 }
 
-/** What an issued invoice's order is today: its refunds in minor units (the issued snapshot owns currency precision), state and note. */
+/** What an invoice's order is today: its money in minor units (the issued snapshot owns currency precision), state and note. */
 export async function readInvoiceOrderToday(db: Database, orderId: string) {
   return db
     .select({
       refundedMinor: sql<number>`CAST(COALESCE((
         SELECT SUM(${orderPayments.amountMinor}) FROM ${orderPayments} WHERE ${completedRefundCondition(orderId)}
       ), 0) AS BIGINT)`,
+      totalAmountMinor: orders.totalAmountMinor,
+      paidAmountMinor: orders.paidAmountMinor,
+      balanceDueMinor: orders.balanceDueMinor,
+      returnOwedMinor: returnOwedMinorSql(),
+      returnedMinor: returnedNotChargedMinorSql(),
       status: orders.status,
       notes: orders.notes,
     })
@@ -115,6 +120,7 @@ export async function readInvoiceOrderSource(
       quantity: orderItems.quantity,
       productName: orderItems.productName,
       variantLabel: orderItems.variantLabel,
+      buyerText: orderItems.buyerText,
       unitPriceMinor: orderItems.unitPriceMinor,
       lineSubtotalMinor: orderItems.lineSubtotalMinor,
       discountAmountMinor: orderItems.discountAmountMinor,
@@ -183,8 +189,9 @@ export async function readInvoiceOrderSource(
     items: foldBuyerOrderLines(
       items.map((item) => ({ ...item, returnedQuantity: returnedByItem.get(item.id) ?? 0 })),
       { sum: ["lineSubtotalMinor", "discountAmountMinor", "taxableAmountMinor", "taxAmountMinor", "returnedQuantity"] },
-    ).map(({ properties, lineIds: _lineIds, bundle: _bundle, addOns, unitsTotalMinor, ...item }) => ({
+    ).map(({ properties, lineIds: _lineIds, bundle: _bundle, addOns, unitsTotalMinor, buyerText, ...item }) => ({
       ...item,
+      ...(buyerText ? { buyerText } : {}),
       // The frozen buyer inputs, labels as the buyer saw them.
       properties: readOrderLineProperties(properties),
       // What the apps charged on the row, exactly: its one place (`buyerLineAddOnText` prints it).

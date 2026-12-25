@@ -1,4 +1,6 @@
 // Manual order quotes: SKU resolution, inventory facts and money for staff-created orders.
+import { type BuyerLineWords, buyerLineTitle } from "../../order-kernel";
+import { cartProductTranslationsSql, cartVariantOptionsSql, orderBuyerRead, translateCartRows, type CartBuyerRead } from "../../products";
 import type { AppProviders } from "../../../integrations/provider-port";
 import type { Database } from "@scalius/database/client";
 import { customers, products, productVariants, shippingMethods } from "@scalius/database/schema";
@@ -62,7 +64,6 @@ import {
   loadProductMediaProjections,
   parseKitComponents,
   resolveSkuImageRepresentation,
-  variantOptionLabelSql,
   type KitComponentRef,
 } from "../../products";
 import { resolveActiveDeliveryLocationNames } from "../../delivery";
@@ -91,6 +92,8 @@ interface AdminOrderKitLine { index: number; productId: string; variantId: strin
 type AdminOrderItemWithInventory<T extends AdminOrderSkuItem> = T & {
     variantId: string;
     inventoryTracked: boolean;
+    /** Units on every shelf less those held, as the read found them. */
+    freeUnits: number;
     productName: string;
     variantLabel: string | null;
     productImageMediaId: string | null;
@@ -104,8 +107,11 @@ type AdminOrderItemWithInventory<T extends AdminOrderSkuItem> = T & {
     appFlags: { product: string | null; variant: string | null };
     /** A kit SKU's components (`kitComponentsSql`): a staff order sells it as them (`expandAdminOrderKits`). */
     kitComponents: KitComponentRef[] | null;
-    /** A kit's component line: its kit's membership, frozen on the order line. */
+    /** A kit's component line: its kit's membership, frozen on the order line, and the title its buyer reads. */
     bundle?: OrderLineBundle;
+    kitBuyerTitle?: string | null;
+    /** Its names as the order's buyer reads them (an amended order placed in another language). */
+    words?: BuyerLineWords;
 };
 type AdminOrderSkuIssueCode =
     | "sku_required"
@@ -117,6 +123,8 @@ type AdminOrderSkuIssueCode =
     /** A choice that needs the buyer's agreement was sent without the agreement's current revision. */
     | "confirmation_required"
     | "fulfilment_unavailable"
+    /** More units than the store has free. */
+    | "quantity_unavailable"
     /** The line's purchase option is not offered by any active app. */
     | "purchase_option_unavailable";
 
@@ -299,12 +307,20 @@ export interface ManualOrderQuoteOptions {
     /** Who places the order and the sales channel it sells from, as the create resolved them (apps see both). */
     channel?: "admin" | "app" | "pos";
     salesChannelId?: string | null;
+    /** The presence an amended order was placed on: its lines keep the names its buyer reads there. */
+    presence?: string | null;
     /**
      * The buyer as tax sees them (an amendment keeps the exemption the order
      * was priced with). `undefined`: read from `data.customerId` (a
      * tax-exempt customer's order pays no tax); none: a guest.
      */
     taxCustomer?: TaxQuoteCustomer | null;
+    /**
+     * A quote refuses more units than are free, as the create will: nobody is
+     * asked for an order that cannot be placed. The create's own reservation
+     * decides; an amendment's units include those its order holds.
+     */
+    refusesShortStock?: boolean;
 }
 
 /** The customer an order is filed under, as tax sees them (one read, only for a named customer). */
@@ -521,9 +537,10 @@ export async function prepareManualOrderQuote(
     };
     // A kit already on the order changes as a whole (an amendment), never one item of it.
     if (retainedLines) assertKitsAmendedWhole(data.items, retainedLines);
+    const buyerRead = orderBuyerRead(options.presence);
     // A kit is sold as its items, here as at checkout.
     const { items: inputItems, resolved: resolvedItems } = await expandAdminOrderKits(
-        db, data.items, await resolveAdminOrderItemInventory(db, data.items, marketSignals), marketSignals, currency.priceIncrementMinor, retainedLines,
+        db, data.items, await resolveAdminOrderItemInventory(db, data.items, marketSignals, buyerRead), marketSignals, currency.priceIncrementMinor, retainedLines, buyerRead,
     );
     // The country of that market, for the apps' hooks: priced, hooked and placed in one market.
     const marketCountry = normalizeMarketCountry(checkoutMarketCountry(
@@ -600,6 +617,17 @@ export async function prepareManualOrderQuote(
         ...(item.bundle ? { properties: serializeOrderLineProperties([...readOrderLineProperties(lineProperties[index]!.properties), lineBundleProperty(item.bundle)]) } : {}),
         fulfillmentType: plan.lineTypes[index]!,
     }));
+    if (options.refusesShortStock) {
+        const asked = new Map<string, number>();
+        for (const item of trackedItems) asked.set(item.variantId, (asked.get(item.variantId) ?? 0) + item.quantity);
+        const short: AdminOrderSkuIssue[] = [];
+        trackedItems.forEach((item, index) => {
+            if (item.inventoryTracked && asked.get(item.variantId)! > item.freeUnits) {
+                addAdminOrderSkuIssue(short, item, index, "quantity_unavailable", item.freeUnits > 0 ? `Only ${item.freeUnits} available.` : "Out of stock.");
+            }
+        });
+        if (short.length > 0) throwAdminOrderSkuIssues(short);
+    }
     const outOfRange = trackedItems.findIndex((item) => !isLineAmountInRange(item.unitPriceMinor, item.quantity));
     if (outOfRange >= 0) {
         throw new ValidationError("That line comes to more than one order can hold. Lower its quantity.", {
@@ -710,7 +738,7 @@ export async function quoteManualOrder(
     data: QuoteManualOrderInput,
     options: Pick<ManualOrderQuoteOptions, "apps" | "appProviders"> = {},
 ): Promise<ManualOrderQuote> {
-    return (await prepareManualOrderQuote(db, data, undefined, undefined, { apps: options.apps, appProviders: options.appProviders })).quote;
+    return (await prepareManualOrderQuote(db, data, undefined, undefined, { apps: options.apps, appProviders: options.appProviders, refusesShortStock: true })).quote;
 }
 
 interface AdminOrderSkuIssue {
@@ -778,6 +806,7 @@ async function expandAdminOrderKits<T extends QuoteManualOrderInput["items"][num
     priceIncrementMinor: number,
     /** The order's kept lines (an amendment): their bundle ids are taken. */
     retainedLines?: ReadonlyMap<string, RetainedManualOrderLine>,
+    buyerRead?: CartBuyerRead,
 ): Promise<{ items: T[]; resolved: Array<AdminOrderItemWithInventory<T>> }> {
     if (!resolved.some((item) => item.kitComponents)) return { items: [...items], resolved };
     const issues: AdminOrderSkuIssue[] = [];
@@ -809,7 +838,7 @@ async function expandAdminOrderKits<T extends QuoteManualOrderInput["items"][num
         }
     });
     if (issues.length > 0) throwAdminOrderSkuIssues(issues);
-    const parts = await resolveAdminOrderItemInventory(db, componentInputs.map((part) => part.input), market);
+    const parts = await resolveAdminOrderItemInventory(db, componentInputs.map((part) => part.input), market, buyerRead);
     // Bundle ids the order already holds (an amendment keeps its kits' lines): a new kit never shares one.
     const taken = new Set([...(retainedLines?.values() ?? [])].flatMap((line) => frozenBundleIds(line.properties)));
     const outItems: T[] = [];
@@ -856,6 +885,7 @@ async function expandAdminOrderKits<T extends QuoteManualOrderInput["items"][num
                     id, title, kind: "kit", parent: { variantId: item.variantId, productId: item.productId },
                     anchor: position === anchor, units, perUnit: line.perUnit,
                 },
+                kitBuyerTitle: item.words ? buyerLineTitle(item.words) : null,
             });
         });
     });
@@ -940,19 +970,25 @@ export async function resolveAdminOrderItemInventory<T extends AdminOrderSkuItem
     items: T[],
     /** The order's market prices the lines (MARKETS-DESIGN D5); absent: base prices. */
     market?: CheckoutMarketSignals,
+    /** The names an amended order's buyer reads, beside the merchant's. */
+    buyerRead?: CartBuyerRead,
 ): Promise<Array<AdminOrderItemWithInventory<T>>> {
     assertAdminOrderItemsUseSkus(items);
 
     const variantIds = [...new Set(items.map((item) => item.variantId).filter((id): id is string => Boolean(id)))];
     if (variantIds.length === 0) return [];
 
+    const { optionLabel: variantLabel, ...optionValues } = cartVariantOptionsSql(buyerRead, sql`${productVariants.id}`);
     const rows = await db
         .select({
             id: productVariants.id,
             productId: productVariants.productId,
             trackInventory: productVariants.trackInventory,
+            stock: productVariants.stock,
+            reservedStock: productVariants.reservedStock,
             imageId: productVariants.imageId,
             productName: products.name,
+            ...cartProductTranslationsSql(buyerRead, sql`${products.id}`),
             productDiscountType: products.discountType,
             productDiscountBps: products.discountBps,
             productDiscountAmountMinor: products.discountAmountMinor,
@@ -963,7 +999,8 @@ export async function resolveAdminOrderItemInventory<T extends AdminOrderSkuItem
             variantDiscountBps: productVariants.discountBps,
             variantDiscountAmountMinor: productVariants.discountAmountMinor,
             taxClassId: sql<string | null>`coalesce(${productVariants.taxClassId}, ${products.taxClassId})`,
-            variantLabel: variantOptionLabelSql(productVariants.id),
+            variantLabel,
+            ...optionValues,
             variantDeletedAt: productVariants.deletedAt,
             // A kit's components (null for any other SKU): the order sells it as them.
             kitComponents: kitComponentsSql(sql`${productVariants.id}`),
@@ -983,6 +1020,13 @@ export async function resolveAdminOrderItemInventory<T extends AdminOrderSkuItem
         .where(inArray(productVariants.id, variantIds));
 
     const skuByVariantId = new Map(rows.map((row) => [row.id, row]));
+    const named = translateCartRows(
+        buyerRead,
+        rows.map((row) => ({ id: row.productId, name: row.productName, translations: row.translations })),
+        rows.map((row) => ({ ...row, optionLabel: row.variantLabel })),
+    );
+    const buyerNames = new Map(named.productRows.map((row) => [row.id, row.buyerName ?? row.name]));
+    const labels = new Map(named.variantRows.map((row) => [row.id, row]));
     const storeCurrency = storeCurrencyFromSql(rows[0]?.storeCurrencyCode, rows[0]?.storePriceIncrementMinor);
     const [mediaByProduct, marketScope] = await Promise.all([
         loadProductMediaProjections(db, [...new Set(rows.map((row) => row.productId))]),
@@ -1084,8 +1128,10 @@ export async function resolveAdminOrderItemInventory<T extends AdminOrderSkuItem
             ...item,
             variantId,
             inventoryTracked: sku.trackInventory,
+            freeUnits: sku.stock - sku.reservedStock,
             productName: sku.productName,
-            variantLabel: sku.variantLabel,
+            variantLabel: labels.get(variantId)?.optionLabel ?? null,
+            ...(buyerRead ? { words: { name: buyerNames.get(sku.productId) ?? sku.productName, options: labels.get(variantId)?.options ?? [] } } : {}),
             productImageMediaId: resolveSkuImageRepresentation(
                 mediaByProduct.get(sku.productId) ?? [],
                 sku.imageId,

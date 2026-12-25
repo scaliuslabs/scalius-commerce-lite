@@ -236,7 +236,7 @@ export const purchasingMessages = defineMessages({
     cancelTransfer: "Cancel transfer",
     cancelTransferTitle: "Cancel {number}?",
     cancelDraftBody: "The draft closes. No stock moves.",
-    cancelInTransitBody: "The {units} still in transit go back to {origin}. Units already received stay at {destination}.",
+    cancelInTransitBody: "What is still in transit ({units}) goes back to {origin}. Units already received stay at {destination}.",
     keepTransfer: "Keep transfer",
     transferCancelled: "Transfer cancelled",
     cancelFailed: "Couldn't cancel. Try again: a retry won't move the units twice.",

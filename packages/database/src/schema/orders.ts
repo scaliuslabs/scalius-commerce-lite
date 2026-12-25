@@ -348,6 +348,8 @@ export const orders = sqliteTable("orders", {
     index("orders_sales_rollup_idx").on(table.deletedAt, table.createdAt, table.status, table.totalShopMinor, table.shopCurrency),
     // Proven-contact sign-in must seek the latest live order without planner statistics.
     index("orders_customer_phone_lookup_idx").on(table.customerPhone, table.deletedAt, table.createdAt, table.id),
+    // A caller reads out the last digits of a phone: the search seeks its last four (core search/people-search.ts).
+    index("orders_phone_end_idx").on(sql`substr(${table.customerPhone}, length(${table.customerPhone}) - 3)`),
     index("orders_customer_email_lookup_idx").on(sql`lower(trim(${table.customerEmail}))`, table.deletedAt, table.createdAt, table.id),
     index("orders_shipment_claim_idx")
         .on(table.shipmentClaimId, table.shipmentClaimExpiresAt)
@@ -499,6 +501,14 @@ export const orderItems = sqliteTable("order_items", {
     quantity: integer("quantity").notNull(),
     productName: text("product_name"),
     variantLabel: text("variant_label"),
+    /**
+     * The line's names as its buyer read them where the order was placed, when
+     * they are not the merchant's above: `{name, label, kit}` (JSON, `kit` the
+     * title of the kit it was sold in; a long name is cut, `orderLineBuyerText`). Written with the names it stands
+     * beside, by the read that priced the line. Every buyer surface reads it
+     * through `buyerLineNames`; staff, reports and apps read `product_name`.
+     */
+    buyerText: text("buyer_text"),
     /**
      * The SKU code when this line was created (migration 0179), so an ERP
      * posts the sale by the code it was sold under even after the SKU is
@@ -1181,6 +1191,8 @@ export const orderRefunds = sqliteTable("order_refunds", {
     settlement: text("settlement", { enum: ["original", "store_credit"] }).notNull().default("original"),
     /** Money for no item, said so: it settles nothing the store owes for returned goods. */
     goodwill: integer("goodwill", { mode: "boolean" }).notNull().default(false),
+    /** It names units and gave less than they cost the buyer: those not back yet are only cheaper, still sent, and may be named again. */
+    priceReduction: integer("price_reduction", { mode: "boolean" }).notNull().default(false),
     /** The order may still owe money back after this refund: a candidate for Money to return. */
     owesRest: integer("owes_rest", { mode: "boolean" }).notNull().default(false),
     createdAt: integer("created_at").notNull().default(UNIX_NOW),
@@ -1199,7 +1211,7 @@ export const orderRefunds = sqliteTable("order_refunds", {
     // order_refund_lines_bounds_insert, order_refund_lines_update_blocked.
 ]);
 
-/** The order lines a refund is for: append-only, at most each line's quantity across live refunds. */
+/** The order lines a refund is for: append-only, at most each line's quantity across live refunds that gave the units' price back. */
 export const orderRefundLines = sqliteTable("order_refund_lines", {
     id: text("id").primaryKey(),
     refundId: text("refund_id")
@@ -1212,8 +1224,10 @@ export const orderRefundLines = sqliteTable("order_refund_lines", {
         .notNull()
         .references(() => orderItems.id, { onDelete: "restrict" }),
     quantity: integer("quantity").notNull(),
-    /** Of them, units that had not left the store when the refund was made: they never settle goods that come back. */
-    unsentQuantity: integer("unsent_quantity").notNull().default(0),
+    /** Of them, units that were back, and owed, when the refund was made: it was for those. */
+    backQuantity: integer("back_quantity").notNull().default(0),
+    /** What it took off the price of the line's units still on the order: a price reduction's share; below zero, the reductions that units it took off the order had. */
+    loweredMinor: integer("lowered_minor").notNull().default(0),
     createdAt: integer("created_at").notNull().default(UNIX_NOW),
 }, (table) => [
     uniqueIndex("order_refund_lines_refund_item_unique").on(table.refundId, table.orderItemId),

@@ -21,13 +21,13 @@ import { readHomeOrders } from "@scalius/core/modules/orders";
 import { getCheckoutConfig } from "@scalius/core/modules/checkout";
 import { getSetupGuideFacts, getStoreSetupStatus } from "@scalius/core/modules/onboarding";
 import { getPaymentGatewaySettingsSnapshot } from "@scalius/core/modules/payments";
-import { FUNCTION_FAILURES, getPluginInstallation, listRefusingFunctions, pluginNeedsApproval, type FunctionFailure } from "@scalius/core/modules/plugins";
+import { FUNCTION_FAILURES, listPluginsNamingCountries, listRefusingFunctions, pluginNeedsApproval, type FunctionFailure, type PluginInstallation } from "@scalius/core/modules/plugins";
 import { dismissSetupGuide, readSetupGuideDismissed, showSetupGuide } from "@scalius/core/modules/settings";
 
-import { BUNDLED_PLUGINS } from "../../plugins/bundled.gen";
 import { PLUGIN_CATALOG } from "../../plugins/catalog.gen";
 import { requestPaymentProviders } from "../../plugins/providers/payment";
 import { openPaymentMethods } from "@scalius/shared/open-payment";
+import { PLACE_ADDRESS_COUNTRY } from "@scalius/shared/places";
 import { requestAppProviders } from "../../plugins/providers/app-providers";
 import { getCredentialEncryptionKey } from "../../utils/encryption-key";
 import { readDatabaseRoom } from "../../scheduled/database-size";
@@ -39,7 +39,6 @@ import { majorMoney } from "@scalius/shared/money-field";
 import { storeTimeZoneOf } from "../../utils/store-time-zone";
 import { requireStaffId } from "./request-actor";
 
-const BANGLADESH_PACK_ID = "scalius.bangladesh";
 const app = adminRouter();
 const DASHBOARD_RECENT_ORDER_LIMIT = 11;
 const DASHBOARD_ORDER_ID_MAX_LENGTH = 128;
@@ -48,6 +47,40 @@ const DASHBOARD_ORDER_STATUS_MAX_LENGTH = 64;
 
 function boundedText(value: unknown, maximumLength: number): string {
     return typeof value === "string" ? value.slice(0, maximumLength) : "";
+}
+
+/** At most this many apps made for the store's country are named. */
+const COUNTRY_APPS_MAX = 10;
+
+const countryAppsSchema = z.array(z.object({
+    id: z.string(),
+    name: z.string(),
+    tagline: z.string().nullable(),
+    translations: z.record(z.string(), z.object({ name: z.string().optional(), tagline: z.string().optional() })),
+    status: z.enum(["active", "off", "available"]).openapi({ description: "off: installed, not turned on (or waiting for approval); available: a deploy adds it." }),
+})).openapi({ description: "The apps made for the store's country (`countries` in their manifest), whoever made them; empty when the store has no country." });
+
+/** The apps made for a country: installed ones, then those a deploy can add. An app for every country is none country's own. */
+function countryAppsOf(country: string, installations: readonly PluginInstallation[]): z.infer<typeof countryAppsSchema> {
+    const entry = (id: string, status: "active" | "off" | "available", listing: Pick<PluginInstallation["manifest"], "name" | "tagline"> & { translations?: Record<string, { name?: string; tagline?: string }> }) => ({
+        id, status, name: listing.name, tagline: listing.tagline ?? null,
+        translations: Object.fromEntries(Object.entries(listing.translations ?? {}).map(([tag, { name, tagline }]) => [tag, { name, tagline }])),
+    });
+    const installed = new Set(installations.map((installation) => installation.pluginId));
+    return [
+        ...installations.filter(({ manifest }) => manifest.countries?.includes(country))
+            .map((installation) => entry(installation.pluginId, installation.status === "active" && !pluginNeedsApproval(installation) ? "active" : "off", installation.manifest)),
+        ...PLUGIN_CATALOG.filter(({ id, listing }) => !installed.has(id) && listing.countries?.includes(country))
+            .map(({ id, listing }) => entry(id, "available", listing)),
+    ].slice(0, COUNTRY_APPS_MAX);
+}
+
+/** The installed app whose feature loads a country's delivery places: a running one first. */
+function placesAppOf(country: string, installations: readonly PluginInstallation[]) {
+    return installations.flatMap(({ pluginId, status, declaredManifest }) => declaredManifest.features
+        .filter((feature) => feature.deliveryPlaces?.includes(country))
+        .map((feature) => ({ id: pluginId, name: declaredManifest.name, active: status === "active", feature: { id: feature.id, name: feature.name } })))
+        .sort((a, b) => Number(b.active) - Number(a.active))[0] ?? null;
 }
 
 /** What this caller may see on Home beyond counts. */
@@ -212,7 +245,7 @@ const dashboardActivityRoute = createRoute({
     operationId: "dashboard.home.activity",
     permission: PERMISSIONS.DASHBOARD_VIEW,
     agent: { limits: { request: 16_384, response: 32_768 } },
-    when: "Use when asked about today's or recent daily sales, revenue, order count or new customers.",
+    when: "Use when asked about today or the last days: sales, revenue, order count, new customers, day by day.",
     request: {
         query: z.object({
             days: z.coerce.number().int().min(1).max(90).optional().default(90)
@@ -265,11 +298,9 @@ const setupGuideSchema = z.object({
         description: "A storefront link that puts a live product in the cart and opens checkout; null until the store has a web address and a live product.",
     }),
     shippingNeedsPlaces: z.boolean().openapi({
-        description: "A live delivery rate serves Bangladesh but buyers there have no City and Thana to choose: load Bangladesh's places (the Bangladesh pack's places feature).",
+        description: "A live delivery rate serves Bangladesh but buyers there have no City and Thana to choose: load Bangladesh's places.",
     }),
-    bangladeshPack: z.object({ active: z.boolean() }).nullable().openapi({
-        description: "The Bangladesh pack, for a Bangladesh store whose deployment includes it; null otherwise.",
-    }),
+    countryApps: countryAppsSchema,
     onlinePayment: z.object({
         ready: z.boolean().nullable().openapi({
             description: "Checkout offers a card or hosted payment method right now. False when it offers only cash on delivery; null when checkout is unavailable for another reason.",
@@ -317,11 +348,11 @@ async function readSetupSteps(c: Context<{ Bindings: Env }>) {
     const db = c.get("db");
     const encryptionKey = getCredentialEncryptionKey(c.env as Record<string, unknown>);
     // The store's setup carries its currency and web address: no read of their own.
-    const [facts, setup, providers, pack] = await Promise.all([
+    const [facts, setup, providers, installations] = await Promise.all([
         getSetupGuideFacts(db),
         getStoreSetupStatus(db),
         requestPaymentProviders(c),
-        getPluginInstallation(db, BANGLADESH_PACK_ID),
+        listPluginsNamingCountries(db),
     ]);
     // A store whose primary market names no country sells everywhere: it gets no country's own steps.
     const countryCode = setup.countryConfigured ? setup.current.countryCode : "ZZ";
@@ -361,9 +392,8 @@ async function readSetupSteps(c: Context<{ Bindings: Env }>) {
             order: facts.hasOrders,
         },
         shippingNeedsPlaces: facts.shippingNeedsPlaces,
-        bangladeshPack: countryCode !== "BD" || (!pack && !(BANGLADESH_PACK_ID in BUNDLED_PLUGINS) && !PLUGIN_CATALOG.some((entry) => entry.id === BANGLADESH_PACK_ID))
-            ? null
-            : { active: pack?.status === "active" && !pluginNeedsApproval(pack) },
+        countryApps: countryAppsOf(countryCode, installations),
+        placesApp: placesAppOf(PLACE_ADDRESS_COUNTRY, installations),
         onlinePayment: { ready: onlinePaymentReady, blockedProducts: onlinePaymentReady === false ? facts.onlinePaidProducts : 0 },
     };
 }
@@ -386,7 +416,8 @@ app.openapi(setupGuideRoute, async (c) => {
         point: entry.point,
         ...(entry.failure ? { failure: entry.failure } : {}),
     }), new Map<string, { appId: string; name: string; reason: string | null; since: string; failing: boolean; point: string; failure?: FunctionFailure }>()).values()];
-    return ok(c, { dismissed, ...facts, refusingApps, databaseStorage });
+    const { placesApp: _placesApp, ...guide } = facts;
+    return ok(c, { dismissed, ...guide, refusingApps, databaseStorage });
 });
 
 // ── Store setup checklist (agents) ──
@@ -405,11 +436,13 @@ const SETUP_CHECKLIST_STEPS = [
     { id: "order", title: "Place a test order through the storefront's checkout", operationId: "dashboard.resources.orders.create" },
 ] as const;
 
-/** The shipping step while only Bangladesh's places are missing: turning on the pack's places feature loads them. */
-const BANGLADESH_PLACES_STEP = {
-    title: "Load Bangladesh's delivery places (turn on the Bangladesh pack's Bangladesh places feature) so buyers there can choose a City and Thana",
-    operationId: "dashboard.apps.feature_enable",
-} as const;
+/** The shipping step while only Bangladesh's places are missing: an installed app that supplies them loads them, else the store imports its own. */
+function bangladeshPlacesStep(app: ReturnType<typeof placesAppOf>) {
+    const why = "so buyers there can choose a City and Thana";
+    return app
+        ? { title: `Load Bangladesh's delivery places (turn on "${app.feature.name}" of the app ${app.name}, ${app.id} feature ${app.feature.id}) ${why}`, operationId: "dashboard.apps.feature_enable" }
+        : { title: `Import Bangladesh's delivery places ${why}`, operationId: "dashboard.delivery_locations.import" };
+}
 
 const setupChecklistSchema = z.object({
     countryCode: z.string().length(2).openapi({ description: "The store's country (ZZ: none chosen yet)." }),
@@ -422,9 +455,7 @@ const setupChecklistSchema = z.object({
         done: z.boolean(),
         operationId: z.string().openapi({ description: "The operation that finishes this step." }),
     })),
-    bangladeshPack: z.object({ active: z.boolean() }).nullable().openapi({
-        description: "The Bangladesh pack, for a Bangladesh store whose deployment includes it; null otherwise.",
-    }),
+    countryApps: countryAppsSchema,
 });
 
 const setupChecklistRoute = createRoute({
@@ -447,7 +478,7 @@ app.openapi(setupChecklistRoute, async (c) => {
     const steps = SETUP_CHECKLIST_STEPS.map((step) => ({
         ...step,
         // Rates that serve Bangladesh are set, but buyers there have no City and Thana to choose.
-        ...(step.id === "shipping" && facts.shippingNeedsPlaces ? BANGLADESH_PLACES_STEP : {}),
+        ...(step.id === "shipping" && facts.shippingNeedsPlaces ? bangladeshPlacesStep(facts.placesApp) : {}),
         done: facts.steps[step.id],
     }));
     return ok(c, {
@@ -456,7 +487,7 @@ app.openapi(setupChecklistRoute, async (c) => {
         done: steps.filter((step) => step.done).length,
         total: steps.length,
         steps,
-        bangladeshPack: facts.bangladeshPack,
+        countryApps: facts.countryApps,
     });
 });
 

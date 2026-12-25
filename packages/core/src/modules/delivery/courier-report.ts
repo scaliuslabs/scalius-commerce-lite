@@ -85,7 +85,7 @@ function lineId(): string {
  */
 export function courierReportLine(
   db: Database,
-  input: { orderId: string; shipmentId: string; courierName: string | null; outcome: "held" | "recorded" | "dismissed" | "not_delivered"; previousStatus: string; reportedStatus: string; rawStatus: string },
+  input: { orderId: string; shipmentId: string; courierName: string | null; outcome: "held" | "recorded" | "dismissed" | "not_delivered" | "coming_back"; previousStatus: string; reportedStatus: string; rawStatus: string },
   landed: SQL,
 ) {
   const data = orderEventData({
@@ -108,6 +108,15 @@ export function courierReportLine(
     WHERE ${landed} AND NOT ${same}
   `);
 }
+
+/**
+ * The moves whose reason is news staff act on (they call the buyer): it stays
+ * on the timeline when the parcel moves on.
+ */
+const MOVES_ON_TIMELINE: Partial<Record<CourierShipmentStatus, "not_delivered" | "coming_back">> = {
+  delivery_failed: "not_delivered",
+  returning: "coming_back",
+};
 
 /** Applies a courier's report to a shipment (see the file's head). */
 export async function applyCourierReport(db: Database, shipmentId: string, report: CourierReport): Promise<CourierReportOutcome> {
@@ -156,11 +165,11 @@ export async function applyCourierReport(db: Database, shipmentId: string, repor
         rawStatus: report.rawStatus,
         metadata: JSON.stringify(metadata),
       }).returning({ id: deliveryShipments.id });
-      // Why a delivery failed is news staff act on (they call the buyer): it stays on the timeline when the parcel moves on.
-      const written = report.status !== ShipmentStatus.DELIVERY_FAILED ? await moved : (await safeBatch(db, [
+      const news = MOVES_ON_TIMELINE[report.status];
+      const written = !news ? await moved : (await safeBatch(db, [
         moved,
         courierReportLine(db, {
-          orderId: row.orderId, shipmentId, courierName: row.courierName, outcome: "not_delivered",
+          orderId: row.orderId, shipmentId, courierName: row.courierName, outcome: news,
           previousStatus: row.status, reportedStatus: report.status, rawStatus: report.rawStatus,
         }, sql`EXISTS (SELECT 1 FROM ${deliveryShipments} WHERE ${deliveryShipments.id} = ${shipmentId}
           AND ${deliveryShipments.status} = ${report.status} AND ${deliveryShipments.rawStatus} = ${report.rawStatus})`),

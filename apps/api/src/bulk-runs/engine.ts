@@ -399,7 +399,8 @@ function planPrices(rows: readonly PriceRow[], input: BulkSetPricesInput, increm
   return { plan, items };
 }
 
-function planStock(rows: readonly StockRow[], location: InventoryLocationRef) {
+/** `moving`: SKUs whose stock never held still long enough to count (`runStockChunk`). */
+function planStock(rows: readonly StockRow[], location: InventoryLocationRef, moving: ReadonlySet<string> = new Set()) {
   const plan: ChunkPlan = { ids: rows.map((row) => row.id), sample: [], failures: [], changed: 0, unchanged: 0 };
   const lines: Array<{ row: StockRow; delta: number }> = [];
   for (const row of rows) {
@@ -407,7 +408,7 @@ function planStock(rows: readonly StockRow[], location: InventoryLocationRef) {
       : row.deletedAt ? "retired"
         : row.fulfillmentKind && isDigitalKind(row.fulfillmentKind) ? "digital_stock"
           : row.fulfillmentKind !== "physical" ? "not_physical"
-            : row.expectedStockVersion !== undefined && row.expectedStockVersion !== row.stockVersion ? "stock_version_conflict"
+            : moving.has(row.id) || (row.expectedStockVersion !== undefined && row.expectedStockVersion !== row.stockVersion) ? "stock_version_conflict"
               : null;
     if (refusal) {
       plan.failures.push({ id: row.id, code: refusal });
@@ -743,12 +744,33 @@ async function runPriceChunk(db: Database, row: BulkRunRow, input: BulkSetPrices
   return done;
 }
 
+/** Plans a SKU may move under before it is left out as a failure: once more than this. */
+const SKU_MOVES_FOLLOWED = 3;
+/** Plans a chunk follows moves for, whichever SKUs moved: past them each SKU that moves is left out at once, so a busy chunk ends. */
+const CHUNK_MOVES_FOLLOWED = 12;
+
 async function runStockChunk(db: Database, row: BulkRunRow, input: BulkSetStockInput): Promise<boolean> {
+  const moves = new Map<string, number>();
+  const moving = new Set<string>();
+  for (let plans = 1; ; plans += 1) {
+    try {
+      return await countStockChunk(db, row, input, moving);
+    } catch (error) {
+      if (!(error instanceof AppError) || error.code !== "stock_version_conflict") throw error;
+      const { variantId } = error.details as { variantId: string };
+      const moved = (moves.get(variantId) ?? 0) + 1;
+      moves.set(variantId, moved);
+      if (moved > SKU_MOVES_FOLLOWED || plans > CHUNK_MOVES_FOLLOWED) moving.add(variantId);
+    }
+  }
+}
+
+async function countStockChunk(db: Database, row: BulkRunRow, input: BulkSetStockInput, moving: ReadonlySet<string>): Promise<boolean> {
   const location = await resolveActiveInventoryLocation(db, input.locationId);
   type Read = { planned: ReturnType<typeof planStock>; done: boolean };
   const read = async (): Promise<Read> => {
     const rows = await stockPage(db, input, location, row.cursor, BULK_CHUNK_ITEMS);
-    return { planned: planStock(rows, location), done: rows.length < BULK_CHUNK_ITEMS };
+    return { planned: planStock(rows, location, moving), done: rows.length < BULK_CHUNK_ITEMS };
   };
   const first = await read();
   if (first.planned.lines.length === 0) {
@@ -844,16 +866,12 @@ async function runChunk(db: Database, row: BulkRunRow): Promise<boolean> {
   }
 }
 
-/** A counted SKU's stock moved between the chunk's plan and its write. */
-const isStockMoved = (error: unknown) => error instanceof AppError && error.code === "stock_version_conflict";
-
 /** A lost race: another writer moved the run, a price or a SKU on since the read. */
 function isRetryable(error: unknown): boolean {
   return error instanceof StockCommandSubjectMovedError ||
     isBatchGuardError(error, RUN_MOVED) ||
     isBatchGuardError(error, PRICE_CAS) ||
     isBatchGuardError(error, PRODUCT_BULK_UPDATE_MOVED) ||
-    isStockMoved(error) ||
     error instanceof ConflictError ||
     error instanceof ServiceUnavailableError;
 }
@@ -873,7 +891,6 @@ function passesByItself(error: unknown): boolean {
     isBatchGuardError(error, RUN_MOVED) ||
     isBatchGuardError(error, PRICE_CAS) ||
     isBatchGuardError(error, PRODUCT_BULK_UPDATE_MOVED) ||
-    isStockMoved(error) ||
     error instanceof ServiceUnavailableError;
 }
 

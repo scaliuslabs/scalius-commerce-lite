@@ -1,5 +1,5 @@
 import {
-  adoptCheckedLinePrices,
+  adoptCheckedLines,
   cartStore,
   normalizeCartLineAdjustments,
   rekeyCartLine,
@@ -48,7 +48,7 @@ function sameDisplay(
 }
 
 /**
- * Applies what the server said about each line: its image, free-delivery
+ * Applies what the server said about each line: its words, its image, free-delivery
  * flag, fulfilment kind, the labels of its buyer inputs and the apps'
  * add-ons priced into it (display only). When the server
  * resolved the inputs to a different canonical hash (its word is final), the
@@ -60,7 +60,7 @@ function sameDisplay(
 export function reconcileValidatedCartSnapshot(
   validation: CartValidationResult,
 ): boolean {
-  const adopted = adoptCheckedLinePrices(validation.items);
+  const adopted = adoptCheckedLines(validation.items);
   const state = cartStore.get();
   const updates: CartLineItemUpdate[] = [];
   const rekeys: Array<{ key: string; hash: string; properties: CartLineProperty[] }> = [];

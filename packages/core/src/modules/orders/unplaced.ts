@@ -15,8 +15,12 @@ export function putAwaySql(): SQL {
     return sql`CASE WHEN ${lateMoneyToReturnSql(qualifiedColumn(orders.id))} THEN NULL ELSE unixepoch() END`;
 }
 
-/** Its row among the abandoned checkouts, as the order stood before it ended. */
-export function abandonedCheckoutInsert(db: Database, order: typeof orders.$inferSelect) {
+/**
+ * Its row among the abandoned checkouts, as the order stood before it ended.
+ * One staff ended (`byStaff`) is noted as abandoned already, so it is never
+ * announced (`checkout.abandoned`): no app reminds a buyer of what staff cancelled.
+ */
+export function abandonedCheckoutInsert(db: Database, order: typeof orders.$inferSelect, { byStaff = false } = {}) {
     return db.insert(abandonedCheckouts).values({
         id: `ab_ch_sys_${order.id}`,
         checkoutId: order.id,
@@ -24,6 +28,7 @@ export function abandonedCheckoutInsert(db: Database, order: typeof orders.$infe
         checkoutData: JSON.stringify(order),
         createdAt: order.createdAt || new Date(),
         updatedAt: order.updatedAt || new Date(),
+        ...(byStaff ? { abandonedAt: new Date() } : {}),
     }).onConflictDoNothing();
 }
 

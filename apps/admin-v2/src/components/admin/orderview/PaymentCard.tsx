@@ -14,10 +14,8 @@ import { Card, CardContent, CardHeader, CardTitle } from "~/components/ui/card";
 import { standaloneLinkClassName } from "~/components/ui/link";
 import { Badge } from "~/components/ui/badge";
 import { Button } from "~/components/ui/button";
-import { hasAppPaymentMethod, useAppPaymentMethodNames, useOrderPaymentProvider } from "~/hooks/use-app-payment-method-names";
-import { BANGLADESH_PACK_ID } from "~/lib/bangladesh-pack";
+import { hasAppPaymentMethod, useAppPaymentMethodNames, useOrderPaymentApp } from "~/hooks/use-app-payment-method-names";
 import { useOrderMoney } from "~/hooks/use-order-currency";
-import { useHydrated } from "~/hooks/use-hydrated";
 import { useOrderActionPermissions } from "~/hooks/use-order-action-permissions";
 import { formatNumber, useMessages } from "~/i18n";
 import { orderDetailLabel, orderDetailMessages, refundStateCopy, type OrderDetailMessageKey } from "~/i18n/order-detail";
@@ -44,7 +42,7 @@ import { giftCardTenderLines } from "./gift-card-tender-lines";
 import { getOrderItemName } from "./order-returns/shared";
 import { OrderSummaryRows } from "./OrderItemsCard";
 import type { Order, OrderRefundAttempt, OrderTimestamp } from "./types";
-import { fromMinor } from "@scalius/shared/money";
+import { fromMinor, toMinor } from "@scalius/shared/money";
 
 // The refund form loads the first time it opens.
 const RefundDialog = lazy(() => import("./RefundDialog"));
@@ -81,7 +79,6 @@ export function PaymentCard({ order, request }: { order: Order; request?: OrderA
   const t = useMessages(orderDetailMessages);
   const o = useMessages(orderMessages);
   const { fmt } = useOrderMoney(order);
-  const isHydrated = useHydrated();
   const cardRef = useRef<HTMLDivElement>(null);
   const orderActions = useOrderActionPermissions();
   const canRefund = orderActions.canRefundOrders;
@@ -112,7 +109,6 @@ export function PaymentCard({ order, request }: { order: Order; request?: OrderA
   // Payment history is optional: a failed read stays inside this card.
   const paymentsQuery = useQuery({
     ...orderPaymentsQueryOptions(order.id),
-    enabled: isHydrated,
     staleTime: ORDER_DETAIL_PREFETCH_STALE_MS,
     // Live through the realtime hub; polls only while it is unreachable.
     refetchInterval: (query) => {
@@ -125,11 +121,11 @@ export function PaymentCard({ order, request }: { order: Order; request?: OrderA
     },
   });
   // Ignore warm cache until hydration so server and first client render agree.
-  const paymentsResult = isHydrated ? paymentsQuery.data ?? null : null;
+  const paymentsResult = paymentsQuery.data ?? null;
   // Disputes (chargebacks): their own read, live through the realtime hub like the payments.
-  const disputesQuery = useQuery({ ...orderDisputesQueryOptions(order.id), enabled: isHydrated, staleTime: ORDER_DETAIL_PREFETCH_STALE_MS });
-  const disputesResult = isHydrated ? disputesQuery.data ?? null : null;
-  const historyFetching = isHydrated && paymentsQuery.isFetching;
+  const disputesQuery = useQuery({ ...orderDisputesQueryOptions(order.id), staleTime: ORDER_DETAIL_PREFETCH_STALE_MS });
+  const disputesResult = disputesQuery.data ?? null;
+  const historyFetching = paymentsQuery.isFetching;
   const refetchPayments = () => void paymentsQuery.refetch();
   const payments = paymentsResult?.payments ?? [];
   const sessionAttempts = paymentsResult?.paymentSessionAttempts ?? [];
@@ -138,7 +134,7 @@ export function PaymentCard({ order, request }: { order: Order; request?: OrderA
   const refundAttempts: OrderRefundAttempt[] = paymentsResult?.refundAttempts ?? order.refundAttempts ?? [];
   const activeRefund = paymentsResult?.activeRefundOperation ?? order.activeRefundOperation ?? null;
   // An app's method reads as its provider's name (orders store `<plugin id>:<provider id>`).
-  const appNames = useAppPaymentMethodNames(isHydrated && hasAppPaymentMethod([
+  const appNames = useAppPaymentMethodNames(hasAppPaymentMethod([
     order.paymentMethod,
     order.paymentRecovery?.gateway,
     activeRefund?.gateway,
@@ -148,14 +144,10 @@ export function PaymentCard({ order, request }: { order: Order; request?: OrderA
     ...refundAttempts.map((attempt) => attempt.gateway),
     ...(disputesResult?.disputes ?? []).map((dispute) => dispute.gateway),
   ]));
-  const methodLabel = (method: string) => paymentMethodLabel(o, method, order, isHydrated ? appNames : undefined);
+  const methodLabel = (method: string) => paymentMethodLabel(o, method, order, appNames);
   // An app's method whose app is not active (or removed) can't refund, check or take a payment.
-  const orderProvider = useOrderPaymentProvider(order.paymentMethod, isHydrated && hasAppPaymentMethod([order.paymentMethod]));
-  const inactiveApp = orderProvider === undefined || (orderProvider !== null && orderProvider.readiness?.enabled !== false)
-    ? null
-    : orderProvider?.appName ?? (order.paymentMethod?.startsWith(`${BANGLADESH_PACK_ID}:`)
-      ? t("payment.bangladeshPack")
-      : methodLabel(order.paymentMethod ?? ""));
+  const orderApp = useOrderPaymentApp(order.paymentMethod, hasAppPaymentMethod([order.paymentMethod]));
+  const inactiveApp = orderApp === undefined || orderApp?.working ? null : orderApp?.appName ?? methodLabel(order.paymentMethod ?? "");
   const activeRefundCopy = activeRefund
     ? refundStateCopy(t, activeRefund.status, activeRefund.gateway, methodLabel(activeRefund.gateway))
     : null;
@@ -203,12 +195,11 @@ export function PaymentCard({ order, request }: { order: Order; request?: OrderA
 
   const codQuery = useQuery({
     ...orderCodQueryOptions(order.id),
-    enabled: isHydrated && usesCashCollection,
+    enabled: usesCashCollection,
     staleTime: ORDER_DETAIL_PREFETCH_STALE_MS,
   });
   const codTracking = usesCashCollection ? codQuery.data?.tracking ?? null : null;
   const codRead = resolveOrderOperationalReadState({
-    hydrated: isHydrated,
     loading: codQuery.isLoading,
     error: codQuery.isError,
     fetching: codQuery.isFetching,
@@ -260,7 +251,7 @@ export function PaymentCard({ order, request }: { order: Order; request?: OrderA
   return (
     <Card ref={cardRef} id="order-payment" className="scroll-mt-4">
       <CardHeader className="flex-row items-center justify-between gap-2 space-y-0">
-        <CardTitle as="h2">{t("payment.title")}</CardTitle>
+        <CardTitle>{t("payment.title")}</CardTitle>
         {badge ? <Badge variant={badge.variant}>{o(badge.key)}</Badge> : null}
       </CardHeader>
       <CardContent className="space-y-4">
@@ -289,6 +280,7 @@ export function PaymentCard({ order, request }: { order: Order; request?: OrderA
 
         <dl className="space-y-1 tabular-nums">
           <OrderSummaryRows order={order} />
+          {(order.returnedNotCharged ?? 0) > 0 ? <Row label={t("payment.returnedNotCharged")} value={`−${money(order.returnedNotCharged!)}`} /> : null}
           {methodPaidMinor > 0 ? (
             <Row label={t("payment.paidWith", { method: methodLabel(order.paymentMethod ?? "cod") })} value={money(methodPaid)} />
           ) : order.paymentMethod === "gift_card" && giftCardHeldMinor > 0 ? null : (
@@ -340,7 +332,7 @@ export function PaymentCard({ order, request }: { order: Order; request?: OrderA
               />
               <Row
                 label={t("plan.balance")}
-                value={`${fmt(plan.balanceDue)} · ${plan.balancePaidAt
+                value={`${fmt(plan.status === "deposit_paid" ? presentation.amountDue : plan.balanceDue)} · ${plan.balancePaidAt
                   ? t("plan.paid")
                   : presentation.collectionClosed
                     ? t("plan.closed")
@@ -380,7 +372,7 @@ export function PaymentCard({ order, request }: { order: Order; request?: OrderA
           </section>
         ) : null}
 
-        {isHydrated && paymentsQuery.isError ? (
+        {paymentsQuery.isError ? (
           <InlineError title={t("history.failed")} error={paymentsQuery.error} onRetry={refetchPayments} />
         ) : null}
 
@@ -455,7 +447,7 @@ export function PaymentCard({ order, request }: { order: Order; request?: OrderA
           </section>
         ) : null}
 
-        {isHydrated && usesCashCollection ? (
+        {usesCashCollection ? (
           <section className="space-y-2" aria-label={hasCashBalanceDueOnDelivery ? cashBalanceLabel(o, order) : methodLabel("cod")}>
             <OperationalReadNotice read={codRead} label={t("cod.loadFailed")} onRetry={() => void codQuery.refetch()} />
             {codTracking && codRead.status !== "unavailable" ? (

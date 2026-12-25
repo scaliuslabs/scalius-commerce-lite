@@ -1,8 +1,8 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "4a4756fa-4d96-46c6-a25f-6d5726a3923b",
-  "prevId": "2044204a-f107-47a3-be5b-e40101ae8dba",
+  "id": "cf711fee-00a4-482b-98ab-179ae59f06b5",
+  "prevId": "d364767d-1e3c-4b3f-bd43-72e80ea7fcfe",
   "tables": {
     "account": {
       "name": "account",
@@ -7928,6 +7928,13 @@
           ],
           "isUnique": false
         },
+        "customers_phone_end_idx": {
+          "name": "customers_phone_end_idx",
+          "columns": [
+            "substr(\"phone\", length(\"phone\") - 3)"
+          ],
+          "isUnique": false
+        },
         "customers_email_norm_idx": {
           "name": "customers_email_norm_idx",
           "columns": [
@@ -10285,6 +10292,13 @@
           "notNull": false,
           "autoincrement": false
         },
+        "buyer_text": {
+          "name": "buyer_text",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
         "sku": {
           "name": "sku",
           "type": "text",
@@ -11086,8 +11100,16 @@
           "notNull": true,
           "autoincrement": false
         },
-        "unsent_quantity": {
-          "name": "unsent_quantity",
+        "back_quantity": {
+          "name": "back_quantity",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": 0
+        },
+        "lowered_minor": {
+          "name": "lowered_minor",
           "type": "integer",
           "primaryKey": false,
           "notNull": true,
@@ -11226,6 +11248,14 @@
         },
         "goodwill": {
           "name": "goodwill",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": false
+        },
+        "price_reduction": {
+          "name": "price_reduction",
           "type": "integer",
           "primaryKey": false,
           "notNull": true,
@@ -13646,6 +13676,13 @@
             "deleted_at",
             "created_at",
             "id"
+          ],
+          "isUnique": false
+        },
+        "orders_phone_end_idx": {
+          "name": "orders_phone_end_idx",
+          "columns": [
+            "substr(\"customer_phone\", length(\"customer_phone\") - 3)"
           ],
           "isUnique": false
         },
@@ -18553,6 +18590,37 @@
             "id"
           ],
           "onDelete": "restrict",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {}
+    },
+    "inventory_restock": {
+      "name": "inventory_restock",
+      "columns": {
+        "variant_id": {
+          "name": "variant_id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "inventory_restock_variant_id_product_variants_id_fk": {
+          "name": "inventory_restock_variant_id_product_variants_id_fk",
+          "tableFrom": "inventory_restock",
+          "tableTo": "product_variants",
+          "columnsFrom": [
+            "variant_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
           "onUpdate": "no action"
         }
       },
@@ -36271,6 +36339,13 @@
           }
         }
       },
+      "customers_phone_end_idx": {
+        "columns": {
+          "substr(\"phone\", length(\"phone\") - 3)": {
+            "isExpression": true
+          }
+        }
+      },
       "customers_email_norm_idx": {
         "columns": {
           "lower(trim(\"email\"))": {
@@ -36302,6 +36377,13 @@
       "customer_segments_name_unique": {
         "columns": {
           "lower(\"name\")": {
+            "isExpression": true
+          }
+        }
+      },
+      "orders_phone_end_idx": {
+        "columns": {
+          "substr(\"customer_phone\", length(\"customer_phone\") - 3)": {
             "isExpression": true
           }
         }

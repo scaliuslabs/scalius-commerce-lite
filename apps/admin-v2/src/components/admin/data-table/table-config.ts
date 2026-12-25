@@ -141,9 +141,8 @@ export class Row<TData extends TableRowData> {
     const can = this.table.options.enableRowSelection ?? true;
     return typeof can === "function" ? can(this) : can;
   }
-  toggleSelected(selected = !this.getIsSelected()): void {
-    this.table.select([this], selected);
-  }
+  /** The same function for as long as the row holds: a phone card that takes it is not drawn again for nothing. */
+  readonly toggleSelected = (selected = !this.getIsSelected()): void => this.table.select([this], selected);
 }
 
 /**

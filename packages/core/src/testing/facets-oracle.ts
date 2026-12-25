@@ -8,7 +8,7 @@ import { brands, productAttributes, attributeValues } from "@scalius/database/sc
 import { and, sql, type SQL } from "drizzle-orm";
 import type { Database } from "@scalius/database/client";
 import { REVIEW_RATING_FACET_STARS } from "@scalius/shared/reviews";
-import type { CatalogFacetFilter } from "../modules/products";
+import { skuInStockSql, type CatalogFacetFilter } from "../modules/products";
 import { buyerState } from "../modules/catalog/buyer-state";
 import { productMinRatingCondition, reviewStats } from "../modules/catalog/shared";
 import { reviewsEnabledSql, storeCurrencyCodeSql } from "../modules/settings";
@@ -107,7 +107,10 @@ function skuMatchesOptionFilters(skuOwner: SQL, filters: readonly CatalogFacetFi
     )`;
 }
 
-function productMatchesOptionFilters(product: SQL, filters: readonly CatalogFacetFilter[]): SQL | undefined {
+/** The SKU can be bought: untracked, or units left (the catalogues of these tests keep stock where the store sells from). */
+const buyable = (skuOwner: SQL) => sql`${skuOwner} IN (SELECT id FROM product_variants WHERE ${skuInStockSql("product_variants")})`;
+
+function productMatchesOptionFilters(product: SQL, filters: readonly CatalogFacetFilter[], inStock: boolean): SQL | undefined {
     const [first] = filters;
     if (!first) return undefined;
     return sql`EXISTS (
@@ -116,6 +119,7 @@ function productMatchesOptionFilters(product: SQL, filters: readonly CatalogFace
           AND option_sku.facet_key = ${first.id}
           AND option_sku.value_key IN ${jsonTextSet(first.keys)}
           ${filters.length > 1 ? sql`AND ${skuMatchesOptionFilters(sql.raw("option_sku.owner_id"), filters)}` : sql``}
+          ${inStock ? sql`AND ${buyable(sql.raw("option_sku.owner_id"))}` : sql``}
     )`;
 }
 
@@ -213,7 +217,7 @@ export async function oracleLiveCatalogFacets(
         SELECT ${buyerState.productId} AS product_id, ${buyerState.brandId} AS brand_id,
             ${buyerState.categoryId} AS category_id,
             ${productAttributeMissSql(scopeProduct, sets.attributes)} AS attribute_miss,
-            CASE WHEN ${truth(productMatchesOptionFilters(scopeProduct, sets.options))} THEN 1 ELSE 0 END AS option_match,
+            CASE WHEN ${truth(productMatchesOptionFilters(scopeProduct, sets.options, input.inStock === true))} THEN 1 ELSE 0 END AS option_match,
             CASE WHEN ${truth(sets.brand ? sql`${buyerState.brandId} IN ${jsonTextSet(sets.brand.keys)}` : undefined)} THEN 1 ELSE 0 END AS brand_match,
             ${readsRating ? sql`facet_rating.rating_avg_centi` : sql`NULL`} AS rating_centi,
             ${minRatingCenti === undefined
@@ -311,7 +315,8 @@ export async function oracleLiveCatalogFacets(
           AND ${valueKey} IN (SELECT CAST(value AS TEXT) FROM json_each(json_extract(facet_selected.value, '$.keys')))
     )`;
     const skuMatch = sets.options.length > 0
-        ? skuMatchesOptionFilters(sql.raw("facet_row.variant_id"), sets.options, sql.raw("facet_row.facet_key"))
+        ? sql`${skuMatchesOptionFilters(sql.raw("facet_row.variant_id"), sets.options, sql.raw("facet_row.facet_key"))}
+            ${input.inStock ? sql`AND ${buyable(sql.raw("facet_row.variant_id"))}` : sql``}`
         : undefined;
     const valueCounts = sql`
             SELECT CASE WHEN facet_row.variant_id IS NULL THEN 'attribute' ELSE 'option' END AS facet_kind,

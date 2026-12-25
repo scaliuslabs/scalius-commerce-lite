@@ -11,12 +11,12 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { toast } from "~/lib/toast";
 import {
-  deleteApiV1AdminTaxesRatesById,
-  deleteApiV1AdminTaxesRegionsById,
-  postApiV1AdminTaxesRates,
-  postApiV1AdminTaxesRegions,
-  putApiV1AdminTaxesRatesById,
-  putApiV1AdminTaxesRegionsById,
+  deleteApiV1AdminResourcesTaxRatesById,
+  deleteApiV1AdminResourcesTaxRegionsById,
+  patchApiV1AdminResourcesTaxRatesById,
+  patchApiV1AdminResourcesTaxRegionsById,
+  postApiV1AdminResourcesTaxRates,
+  postApiV1AdminResourcesTaxRegions,
 } from "@scalius/api-client/sdk";
 import { SYSTEM_TAX_PROVIDER_ID } from "@scalius/shared/plugins/providers/kinds";
 import { StatusBadge } from "~/components/admin/resource/StatusBadge";
@@ -28,13 +28,11 @@ import { useMessages } from "~/i18n";
 import { fieldErrorMessages } from "~/i18n/save-bar";
 import { settingsMessages, settingsNavMessages } from "~/i18n/settings";
 import { taxesMessages } from "~/i18n/settings-taxes";
-import { isAdminApiNotFoundError } from "~/lib/admin-api-error";
 import { apiData } from "~/lib/api";
 import { addressRulesQueryOptions } from "~/lib/api-query-options/address-rules";
 import { deliveryLocationLoader } from "~/lib/api-query-options/delivery";
 import {
   taxConfigurationQueryOptions,
-  taxRegionQueryOptions,
   type TaxConfigurationPayload,
   type TaxRateRecord,
   type TaxRegionRecord,
@@ -78,7 +76,7 @@ function ServiceCard({ region, config }: { region: TaxRegionRecord; config: TaxC
   // Null: untouched, so the card follows a live refresh; a choice keeps the version it was made against.
   const [chosen, setDraft] = useState<string | null>(null);
   const draft = chosen ?? saved;
-  const version = useEditBase(region.version, chosen !== null && chosen !== saved).base;
+  const version = useEditBase(region.revision, chosen !== null && chosen !== saved).base;
   const issue = taxSettingsIssue(config.settings, {
     ...config,
     regions: config.regions.map((candidate) => candidate.id === region.id
@@ -87,9 +85,9 @@ function ServiceCard({ region, config }: { region: TaxRegionRecord; config: TaxC
   });
   const issueText = issue?.key === "groupNeedsRate" ? t("groupNeedsRate", { name: issue.name }) : issue ? t(issue.key) : undefined;
   const save = useCommand({
-    mutationFn: () => apiData(putApiV1AdminTaxesRegionsById({
+    mutationFn: () => apiData(patchApiV1AdminResourcesTaxRegionsById({
       path: { id: region.id },
-      body: { expectedVersion: version, providerId: draft === NONE ? null : draft },
+      body: { expectedRevision: version, providerId: draft === NONE ? null : draft },
     })),
     onSuccess: async () => { await refresh(); setDraft(null); },
   });
@@ -164,14 +162,14 @@ function RateForm({ rate, country, regions, config }: {
     toDraft: (from): RateDraft => ({
       name: from?.name ?? "",
       percent: from ? basisPointsToPercent(from.rateBps) : "",
-      taxClassId: from?.taxClassId ?? config.settings.defaultTaxClassId ?? config.classes[0]?.id ?? "",
+      taxClassId: from?.taxClass.id ?? config.settings.defaultTaxClassId ?? config.classes[0]?.id ?? "",
       taxRegionId: from?.taxRegionId ?? country.id,
       combinable: from?.combinable ?? false,
       priority: String(from?.priority ?? 0),
       isCompound: from?.isCompound ?? false,
       isActive: from?.isActive ?? true,
     }),
-    revisionOf: (from) => from.version,
+    revisionOf: (from) => from.revision,
     latest: async () => (await queryClient.fetchQuery({ ...taxConfigurationQueryOptions(), staleTime: 0 })).rates.find((other) => other.id === rate?.id),
     send: async (next, from) => {
       const body = {
@@ -185,9 +183,9 @@ function RateForm({ rate, country, regions, config }: {
         isActive: next.isActive,
       };
       await (from
-        ? apiData(putApiV1AdminTaxesRatesById({ path: { id: from.id }, body: { ...body, taxClassId: next.taxClassId, expectedVersion: from.version } }))
+        ? apiData(patchApiV1AdminResourcesTaxRatesById({ path: { id: from.id }, body: { ...body, taxClassId: next.taxClassId, expectedRevision: from.revision } }))
         // The first rate starts the group it belongs to, in the same step.
-        : apiData(postApiV1AdminTaxesRates({ body: { ...body, ...(next.taxClassId ? { taxClassId: next.taxClassId } : { newTaxClassName: t("standardGroupName") }) } })));
+        : apiData(postApiV1AdminResourcesTaxRates({ body: { ...body, ...(next.taxClassId ? { taxClassId: next.taxClassId } : { newTaxClassName: t("standardGroupName") }) } })));
       await refresh();
     },
     fields: (path) => RATE_FIELDS[path],
@@ -198,13 +196,13 @@ function RateForm({ rate, country, regions, config }: {
   const rateBps = percentToBasisPoints(draft.percent);
   const priority = /^\d{1,4}$/.test(draft.priority) && Number(draft.priority) <= 1000 ? Number(draft.priority) : null;
   const roles = getRequiredTaxRateRoles(config, rate);
-  const breaksCoverage = roles.length > 0 && (!draft.isActive || draft.taxClassId !== rate?.taxClassId);
+  const breaksCoverage = roles.length > 0 && (!draft.isActive || draft.taxClassId !== rate?.taxClass.id);
   const onlyRateNote = roles.length === 2 ? t("onlyRateBoth") : roles[0] === "delivery" ? t("onlyRateDelivery") : t("onlyRateProducts");
   const inCountry = draft.taxRegionId === country.id;
 
   const remove = useCommand({
     mutationFn: () =>
-      apiData(deleteApiV1AdminTaxesRatesById({ path: { id: base!.id }, query: { expectedVersion: base!.version } })),
+      apiData(deleteApiV1AdminResourcesTaxRatesById({ path: { id: base!.id }, query: { expectedRevision: base!.revision } })),
     onSuccess: async () => {
       toast.success(t("rateDeleted"));
       await refresh();
@@ -329,7 +327,7 @@ function RegionForm({ country, regions }: { country: TaxRegionRecord; regions: T
   const prefix = kind === "postal_prefix" ? normalizePostalPrefix(value) : null;
   const ready = kind === "postal_prefix" ? prefix !== null : value !== "";
   const create = useCommand({
-    mutationFn: () => apiData(postApiV1AdminTaxesRegions({
+    mutationFn: () => apiData(postApiV1AdminResourcesTaxRegions({
       body: {
         countryCode: country.countryCode,
         ...(kind === "admin_area" ? { adminArea: value } : kind === "postal_prefix" ? { postalPrefix: prefix } : { placeId: value }),
@@ -420,7 +418,7 @@ function RemoveRegion({ region, label, onRemoved }: { region: TaxRegionRecord; l
   const [confirming, setConfirming] = useState(false);
   const country = region.kind === "country";
   const remove = useCommand({
-    mutationFn: () => apiData(deleteApiV1AdminTaxesRegionsById({ path: { id: region.id }, query: { expectedVersion: region.version } })),
+    mutationFn: () => apiData(deleteApiV1AdminResourcesTaxRegionsById({ path: { id: region.id }, query: { expectedRevision: region.revision } })),
     onSuccess: async () => {
       toast.success(t("removed"));
       setConfirming(false);
@@ -465,28 +463,34 @@ export function TaxRegionPage({ regionId }: { regionId: string }) {
   const regionName = useRegionName();
   const groupName = useGroupName();
   const refresh = useRefreshTaxes();
-  const detail = useQuery(taxRegionQueryOptions(regionId));
   const configuration = useQuery(taxConfigurationQueryOptions());
   const back = { to: "/admin/settings/taxes" as const, label: nav("taxes") };
 
-  if (detail.isError || configuration.isError) {
+  if (configuration.isError) {
     return (
       <SettingsPage page="taxes" back={back} title={nav("taxes")}>
-        {isAdminApiNotFoundError(detail.error)
-          ? <SettingsCard description={t("regionNotFound")} />
-          : <SettingsLoadFailure title={t("loadRegions")} onRetry={() => Promise.all([detail.refetch(), configuration.refetch()])} />}
+        <SettingsLoadFailure title={t("loadRegions")} onRetry={configuration.refetch} />
       </SettingsPage>
     );
   }
-  if (!detail.data || !configuration.data) {
+  if (!configuration.data) {
     return (
       <SettingsPage page="taxes" back={back} title={nav("taxes")}>
         <SettingsCardLoading />
       </SettingsPage>
     );
   }
-  const { region, subRegions, rates } = detail.data;
   const config = configuration.data;
+  const region = config.regions.find((each) => each.id === regionId);
+  if (!region) {
+    return (
+      <SettingsPage page="taxes" back={back} title={nav("taxes")}>
+        <SettingsCard description={t("regionNotFound")} />
+      </SettingsPage>
+    );
+  }
+  const subRegions = config.regions.filter((each) => each.countryCode === region.countryCode && each.id !== region.id);
+  const rates = config.rates.filter((rate) => rate.taxRegionId === region.id || subRegions.some((each) => each.id === rate.taxRegionId));
   const country = countryName(region.countryCode);
   const providerId = region.providerId ?? config.settings.providerId;
   const appProvider = providerId !== SYSTEM_TAX_PROVIDER_ID;
@@ -526,8 +530,8 @@ export function TaxRegionPage({ regionId }: { regionId: string }) {
                   value={t("rateSummary", {
                     percent: basisPointsToPercent(rate.rateBps),
                     where: where ? regionName(where) : t("wholeCountry", { country }),
-                    group: config.classes.find((group) => group.id === rate.taxClassId)
-                      ? groupName(config.classes.find((group) => group.id === rate.taxClassId)!)
+                    group: config.classes.find((group) => group.id === rate.taxClass.id)
+                      ? groupName(config.classes.find((group) => group.id === rate.taxClass.id)!)
                       : t("unknownGroup"),
                   })}
                 />
@@ -554,7 +558,7 @@ export function TaxRegionPage({ regionId }: { regionId: string }) {
           <div key={each.id} className="flex min-h-14 items-center gap-3 border-t border-border px-4 py-3 first:border-t-0">
             <span className="min-w-0 flex-1">
               <span className="block truncate text-body font-medium">{regionName(each)}</span>
-              <span className="block text-body text-muted-foreground">{t("groupRateCount", { count: each.rateCount })}</span>
+              <span className="block text-body text-muted-foreground">{t("groupRateCount", { count: each.rates.length })}</span>
             </span>
             {canEdit ? <RemoveRegion region={each} label={regionName(each)} /> : null}
           </div>

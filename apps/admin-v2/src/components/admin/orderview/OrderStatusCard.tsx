@@ -15,6 +15,7 @@ import type { OrderDetailMessageKey } from "~/i18n/order-detail";
 import { clearOrderNotice } from "~/lib/order-notice";
 import { useCancelRequestGuard } from "./CancelRequestGuard";
 import { restockedUnits, shippedCancelReason, unitsHandedOverForGood } from "./cancel-order";
+import { bookingsCanBeCancelled } from "./CancelBooking";
 import { listedActions, statusLock } from "./order-actions";
 import type { OrderActionRequest } from "./primary-action";
 import type { Order } from "./types";
@@ -22,7 +23,7 @@ import type { Order } from "./types";
 /** Why a status can't be chosen, from the reason the server listed it with. */
 export function statusBlockText(
   reason: OrderActionBlock,
-  order: Pick<Order, "items">,
+  order: Pick<Order, "items" | "shipments" | "deliveryProviders">,
   t: (key: OrderDetailMessageKey, vars?: { count: number }) => string,
 ): string {
   switch (reason) {
@@ -45,7 +46,8 @@ export function statusBlockText(
 // The cancel confirmation (its reason picker) loads when first asked for.
 const CancelOrderDialog = lazy(() => import("~/components/admin/order-list/CancelOrderDialog").then((module) => ({ default: module.CancelOrderDialog })));
 
-function courierNextStep(order: Pick<Order, "status" | "paymentMethod">): { href: string; label: OrderDetailMessageKey } {
+function courierNextStep(order: Pick<Order, "status" | "paymentMethod" | "shipments" | "deliveryProviders">): { href: string; label: OrderDetailMessageKey } {
+  if (bookingsCanBeCancelled(order)) return { href: "#order-shipments", label: "cancelBooking" };
   const status = order.status.toLowerCase();
   if (status !== "shipped") return { href: "#order-fulfilment", label: "shipments.cameBack" };
   return order.paymentMethod === "cod"
@@ -115,7 +117,7 @@ export function OrderStatusCard({ order, request }: { order: Order; request?: Or
   return (
     <Card>
       <CardHeader>
-        <CardTitle as="h2">{t("status.title")}</CardTitle>
+        <CardTitle>{t("status.title")}</CardTitle>
       </CardHeader>
       <CardContent className="space-y-2">
         {changeable ? (

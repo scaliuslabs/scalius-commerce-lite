@@ -75,7 +75,7 @@ import { publicSpecificationRows } from "@/components/product/lib/product-page-m
 import { objectFieldViews } from "@/lib/object-fields";
 import { isVariantAvailable } from "@/lib/product-sellable-variants";
 import { MAX_PRODUCT_OPTION_COMBINATIONS } from "@scalius/shared/product-options";
-import { navigationFromCategoryTree, pruneNavigation, sourceNavigation, type NavigationSource } from "@/components/header/nav-tree";
+import { navigationFromCategoryTree, pruneNavigation, sourceNavigation } from "@/components/header/nav-tree";
 import { phoneNavigation } from "@/components/header/phone-navigation";
 import { hasSeveralMarkets, marketCountryOptions, selectedMarketCountry } from "@/lib/market-selector";
 import { MARKET_SELECTION_PATH, stripPresencePath, type MarketMatrix } from "@scalius/shared/markets";
@@ -201,7 +201,7 @@ export function headerData(input: {
       darkLogo: storeLogo(input.theme, input.storeName, "darkLogo"),
       logoWidth: resolved.brand.logoWidth,
     },
-    menu: menuItems(sourceNavigation(resolved.blocks.navigation.source as NavigationSource, input.navigation, nodes)),
+    menu: menuItems(sourceNavigation(resolved.blocks.navigation.source, input.navigation, nodes)),
     categories: menuItems(navigationFromCategoryTree(nodes)),
     announcement: text ? { text, url: typeof settings.link === "string" && settings.link ? settings.link : null } : null,
     routes: storefrontThemeRoutes(),
@@ -426,7 +426,7 @@ export function productCardData(product: ProductCardProduct, model: ProductCardM
     ...(model.condition ? [{ kind: "condition" as const, text: model.condition }] : []),
     ...(delivery && words ? [{ kind: "delivery" as const, text: delivery.free ? words.freeDelivery : words.deliveryFrom(delivery.fee) }] : []),
   ];
-  return {
+  const card: StorefrontProductCard = {
     id: product.id,
     title: product.name,
     url: product.canonicalPath?.startsWith("/") ? product.canonicalPath : model.href,
@@ -440,12 +440,13 @@ export function productCardData(product: ProductCardProduct, model: ProductCardM
     rating: model.facts.rating,
     quickAdd: model.quickAddEligible,
     needsOptions: model.needsOptions,
-    facts,
     // Canonical data, as the API sends it (the card's facts lines are what it shows).
-    keySpecs: model.facts.keySpecRows.map(({ label, value, unit }) => ({ label, value, unit })),
+    keySpecs: model.facts.keySpecRows.map(({ key, label, value, unit }) => ({ key, label, value, unit })),
     cardFacts,
     fields: Object.fromEntries(Object.entries(product.fields ?? {}).map(([key, value]) => [key, fieldValue(value, page)])) as StorefrontProductCard["fields"],
   };
+  // The facts as one text list, which the types no longer name: a released bundle is handed what it was handed.
+  return { ...card, facts } as StorefrontProductCard;
 }
 
 type SectionObjects = NonNullable<Extract<StorefrontRenderJob, { kind: "section" }>["objects"]>;
@@ -617,6 +618,7 @@ export function productPageData(input: {
       })),
       // The specification table's rows (its filter and order), unformatted.
       specifications: publicSpecificationRows(product.attributes ?? []).map((row) => ({
+        key: row.slug,
         group: row.group,
         label: row.name,
         value: row.value,

@@ -114,6 +114,11 @@ async function offerPaymentProviders(services: Services, turnedOn: readonly stri
     if (!kept && answer.ok) add.push(id);
     if (kept && answer.refused) drop.add(id);
   }
+  await changePaymentMethods(db, add, drop);
+}
+
+/** Adds and takes away checkout's payment methods; cash on delivery is what is left when none is. */
+async function changePaymentMethods(db: Database, add: readonly string[], drop: ReadonlySet<string>): Promise<void> {
   if (add.length === 0 && drop.size === 0) return;
   await withRevisionRetry(async () => {
     const stored = await paymentMethodsDocument.readDetailed(db, undefined, { skipCache: true });
@@ -203,23 +208,34 @@ async function chosenProviders(db: Database, kinds: ReadonlySet<string>): Promis
 /**
  * Before an app's settings are saved: every service in use whose settings
  * would change is tried with the new ones, and the save is refused in the
- * service's own words when it does not accept them. Returns what to keep once
- * the save is done.
+ * service's own words when it does not accept them. A silent one that never
+ * worked yet keeps its new keys and leaves the place it waited in (checkout's
+ * methods, the SMS service): `notOn` names it. Returns what to keep once the
+ * save is done.
  */
 export async function tryServicesInUse(
   context: AdoptionContext & { language?: string | null },
   candidate: PluginInstallation,
   current: PluginInstallation,
-): Promise<Array<{ declaration: Declaration; result: ProviderConnectionTest }>> {
+): Promise<{ tried: Array<{ declaration: Declaration; result: ProviderConnectionTest }>; notOn: string | null }> {
   const { runtime, encryptionKey } = servicesFor(context, candidate);
   const chosen = await chosenProviders(context.db, new Set(candidate.manifest.providers.map((provider) => provider.kind)));
   const tried: Array<{ declaration: Declaration; result: ProviderConnectionTest }> = [];
+  let notOn: string | null = null;
   for (const declaration of candidate.manifest.providers) {
-    if (!chosen.has(qualifiedProviderId(candidate.pluginId, declaration.id)) || await sameProviderSettings(current, candidate, declaration)) continue;
-    const result = await requireAnsweringProvider({ ...runtime, language: context.language ?? null }, candidate, declaration, encryptionKey);
-    if (result) tried.push({ declaration, result });
+    const id = qualifiedProviderId(candidate.pluginId, declaration.id);
+    if (!chosen.has(id) || await sameProviderSettings(current, candidate, declaration)) continue;
+    const waits = (declaration.kind === "payment" || declaration.kind === "sms")
+      && !(await providerSetup(runtime, current, declaration, encryptionKey)).ready;
+    const result = await requireAnsweringProvider({ ...runtime, language: context.language ?? null }, candidate, declaration, encryptionKey, waits);
+    if (!result) continue;
+    tried.push({ declaration, result });
+    if (result.ok) continue;
+    notOn = declaration.name;
+    if (declaration.kind === "payment") await changePaymentMethods(context.db, [], new Set([id]));
+    else await smsDocument.write(context.db, { activeProvider: "" });
   }
-  return tried;
+  return { tried, notOn };
 }
 
 /** Before the store chooses an app's service for buyers: it is tried with its saved keys, and refused in its own words when they fail. */
@@ -239,7 +255,7 @@ export async function requireChosenServiceAnswers(
 }
 
 const runningProviders = (installations: readonly PluginInstallation[]) => installations.flatMap((installation) =>
-  installation.manifest.providers.map((provider) => ({ id: qualifiedProviderId(installation.pluginId, provider.id), provider })));
+  installation.manifest.providers.map((provider) => ({ id: qualifiedProviderId(installation.pluginId, provider.id), provider, installation })));
 
 /**
  * Whether a running provider is used by the store, for its status on the app
@@ -280,14 +296,18 @@ export async function publishedThemeAppReferences(db: Database) {
   return theme ? storefrontThemeAppReferences(theme).filter((reference) => !reference.hidden) : [];
 }
 
-export type AppService = { id: string; kind: "payment" | "courier" | "sms"; name: string };
+export type AppService = { id: string; kind: "payment" | "courier" | "sms"; name: string; ready: boolean };
 
 /**
  * What the store loses when these running apps stop: the payment methods
  * checkout offers, the couriers it books with, its SMS service, and the apps
- * that draw its published theme.
+ * that draw its published theme. One without its keys is `ready: false`:
+ * buyers never had it, so nothing is lost there.
  */
-export async function servicesOf(db: Database, installations: readonly PluginInstallation[]): Promise<{ services: AppService[]; themeApps: string[] }> {
+export async function servicesOf(
+  { db, env, ctx }: { db: Database; env: Env; ctx: ExecutionContext },
+  installations: readonly PluginInstallation[],
+): Promise<{ services: AppService[]; themeApps: string[] }> {
   const running = runningProviders(installations);
   const courierIds = running.flatMap(({ id, provider }) => provider.kind === "courier" ? [id] : []);
   const [use, couriers, references] = await Promise.all([
@@ -297,10 +317,17 @@ export async function servicesOf(db: Database, installations: readonly PluginIns
     publishedThemeAppReferences(db),
   ]);
   const booked = new Set(couriers.map((row) => row.type));
+  const used = running.filter(({ id, provider: { kind } }) =>
+    (kind === "payment" && use.get(id) === "offered") || (kind === "sms" && use.get(id) === "chosen") || (kind === "courier" && booked.has(id)));
+  const runtime = createAppProviderRuntime({ env, db, ctx });
+  const encryptionKey = getCredentialEncryptionKey(env as unknown as Record<string, unknown>);
   return {
-    services: running.flatMap(({ id, provider: { kind, name } }): AppService[] =>
-      (kind === "payment" && use.get(id) === "offered") || (kind === "sms" && use.get(id) === "chosen") || (kind === "courier" && booked.has(id))
-        ? [{ id, kind, name }] : []),
+    services: await Promise.all(used.map(async ({ id, provider, installation }) => ({
+      id,
+      kind: provider.kind as AppService["kind"],
+      name: provider.name,
+      ready: (await providerSetup(runtime, installation, provider, encryptionKey)).ready,
+    }))),
     themeApps: installations.map((installation) => installation.pluginId)
       .filter((pluginId) => references.some((reference) => reference.pluginId === pluginId)),
   };

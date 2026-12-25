@@ -87,7 +87,7 @@ export interface AgentMetadata {
   exposure?: "execute" | "continuation" | "device" | "excluded";
   /** The app-API tier: stable changes only additively; beta (every storefront operation) may change. */
   stability?: "stable" | "beta" | "internal";
-  principals?: Array<"admin" | "visitor" | "customer" | "internal">;
+  principals?: Array<"admin" | "visitor" | "customer" | "app" | "internal">;
   risk?: "read" | "write" | "destructive" | "financial" | "security";
   openWorld?: boolean;
   idempotency?: "none" | "supported" | "required";
@@ -154,6 +154,8 @@ export interface OpenApiRequestBody {
 
 export interface OpenApiDocument {
   openapi?: string;
+  /** `x-scalius-gone`: each operation that left, with the one to use instead. */
+  info?: { "x-scalius-gone"?: Record<string, string> };
   paths?: Record<string, OpenApiPathItem>;
   components?: Record<string, unknown>;
 }

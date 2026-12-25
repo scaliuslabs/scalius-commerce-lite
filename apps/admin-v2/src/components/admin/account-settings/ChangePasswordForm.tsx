@@ -9,7 +9,6 @@ import { Input } from "~/components/ui/input";
 import { Field } from "~/components/ui/field";
 import { UnsavedChangesGuard } from "~/components/admin/shared/UnsavedChangesGuard";
 import { OWN_SAVE_ATTRIBUTE } from "~/components/admin/shared/SaveBar";
-import { useHydrated } from "~/hooks/use-hydrated";
 import { apiData } from "~/lib/api";
 import { useMessages } from "~/i18n";
 import { accountMessages } from "~/i18n/account";
@@ -26,7 +25,6 @@ type PasswordKey = "current" | "next" | "confirm";
  */
 export function ChangePasswordForm() {
   const t = useMessages(accountMessages);
-  const isHydrated = useHydrated();
   const [values, setValues] = useState<Record<PasswordKey, string>>({ current: "", next: "", confirm: "" });
   const [touched, setTouched] = useState<Partial<Record<PasswordKey, boolean>>>({});
   const [shown, setShown] = useState(false);
@@ -87,7 +85,7 @@ export function ChangePasswordForm() {
           value={values[id]}
           autoComplete={autoComplete}
           required
-          disabled={!isHydrated || saving}
+          disabled={saving}
           onBlur={() => setTouched((current) => ({ ...current, [id]: Boolean(values[id]) || current[id] }))}
           onChange={(event) => set(id, event.target.value)}
         />
@@ -117,7 +115,7 @@ export function ChangePasswordForm() {
           {field("next", t("newPassword"), "new-password", t("passwordMinHelp"))}
           {field("confirm", t("confirmPassword"), "new-password")}
           <div>
-            <Button type="button" variant="link" size="sm" className="-ms-3 sm:-ms-2.5" disabled={!isHydrated || saving} aria-pressed={shown} onClick={() => setShown((value) => !value)}>
+            <Button type="button" variant="link" size="sm" className="-ms-3 sm:-ms-2.5" disabled={saving} aria-pressed={shown} onClick={() => setShown((value) => !value)}>
               {shown ? <EyeOff aria-hidden="true" /> : <Eye aria-hidden="true" />}
               {t(shown ? "hidePasswords" : "showPasswords")}
             </Button>
@@ -125,7 +123,7 @@ export function ChangePasswordForm() {
         </CardContent>
         <CardFooter className="justify-end">
           {/* Secondary: the page's one primary is "Turn on" two-step verification (C3); Save shows what is missing (C5). */}
-          <Button type="submit" variant="outline" loading={saving} disabled={!isHydrated}>
+          <Button type="submit" variant="outline" loading={saving}>
             {t("changePassword")}
           </Button>
         </CardFooter>

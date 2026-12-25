@@ -151,6 +151,8 @@ export type CartValidationItem = {
   fulfillmentType?: FulfillmentType | null;
   productName: string;
   variantLabel: string | null;
+  /** The line's own product and options in the page's language. */
+  words?: { name: string; options: Array<{ name: string; value: string }> } | null;
   freeDelivery: boolean;
   availableQuantity: number | null;
   productImageMediaId: string | null;

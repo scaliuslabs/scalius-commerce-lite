@@ -2,6 +2,7 @@
 // the buyer's order tracking both name it.
 import { sql, type SQL } from "drizzle-orm";
 import { deliveryShipments, orderFulfillmentLines, orderFulfillments, orderItems } from "@scalius/database/schema";
+import { buyerLineNames } from "./buyer-lines";
 import { qualifiedColumn } from "../../utils/qualified-column";
 
 export interface ParcelItem {
@@ -22,12 +23,13 @@ export function parcelItemsSql(): SQL<string | null> {
       WHERE handover.order_id = ${qualifiedColumn(deliveryShipments.orderId)} AND handover.shipment_id = ${qualifiedColumn(deliveryShipments.id)}
         AND handover.kind = 'ship' AND sent.order_item_id = ${sql.raw(line)}.id
     ), 0)`;
+  const names = buyerLineNames("line");
   return sql<string | null>`(CASE WHEN EXISTS (
     SELECT 1 FROM ${orderItems} AS whole
     WHERE whole.order_id = ${qualifiedColumn(deliveryShipments.orderId)} AND whole.fulfillment_type = 'ship' AND whole.quantity <> ${units("whole")}
   ) THEN (
-    SELECT json_group_array(json_object('name', packed.product_name, 'variantLabel', packed.variant_label, 'quantity', packed.units)) FROM (
-      SELECT line.product_name, line.variant_label, ${units("line")} AS units FROM ${orderItems} AS line
+    SELECT json_group_array(json_object('name', packed.name, 'variantLabel', packed.label, 'quantity', packed.units)) FROM (
+      SELECT ${names.productName} AS name, ${names.variantLabel} AS label, ${units("line")} AS units FROM ${orderItems} AS line
       WHERE line.order_id = ${qualifiedColumn(deliveryShipments.orderId)}
       ORDER BY line.created_at, line.id
     ) AS packed WHERE packed.units > 0

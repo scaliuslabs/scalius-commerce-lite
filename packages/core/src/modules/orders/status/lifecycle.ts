@@ -1,4 +1,5 @@
 // The order status kernel: validated status changes, inventory reconciliation, COD gates and cancel guards. Fulfilment actions call it.
+import { cashForDueMinor } from "@scalius/shared/currency-policy";
 import { buildBatchGuard, chunkForD1, isBatchGuardError, safeBatch, type Database } from "@scalius/database/client";
 import { orderHoldsNoMoney, orderMoneyDue, type OrderActionBlock, type OrderMoneyDue } from "@scalius/shared/order-admin-actions";
 import type { BatchItem } from "drizzle-orm/batch";
@@ -35,6 +36,7 @@ import {
   assertNoActivePaymentSessionAttempt,
   assertNoRefundLocksOrder,
   assertNoActiveShipmentClaim,
+  checkoutPlacedLine,
   noActivePaymentSessionAttemptForOrderIdCondition,
   noRefundLocksOrderForIdCondition,
   noActiveShipmentClaimCondition,
@@ -55,6 +57,7 @@ import {
 import {
   assertOrderPaymentCurrency,
   deriveOrderPaymentState,
+  NO_PAYMENTS,
   isCODCollectionConflictError,
   type OrderCurrencySnapshot,
   PAYMENT_BLOCKED_ORDER_STATUSES,
@@ -190,7 +193,7 @@ export async function releaseCancelledOrderGiftCards(
     const settled = deriveOrderPaymentState({
         totalAmountMinor: expected.totalAmountMinor,
         deferred: false,
-        ledger: { receivedMinor: release.releasedMinor, returnedMinor: release.releasedMinor, notForgivenMinor: 0, withdrawnMinor: 0 },
+        ledger: { ...NO_PAYMENTS, receivedMinor: release.releasedMinor, returnedMinor: release.releasedMinor },
     });
     const claim = and(
         eq(orders.id, orderId),
@@ -283,24 +286,17 @@ export async function getRecordedCodCollection(
     const collectedBy = rows[0]?.collectedBy?.trim();
     if (!collectedBy) return null;
     for (const row of rows) assertOrderPaymentCurrency(row.currency, currency, "Recorded COD payment");
-    return { amountMinor: rows.reduce((total, row) => total + row.amountMinor, 0), collectedBy };
+    return { amountMinor: cashForDueMinor(rows.reduce((total, row) => total + row.amountMinor, 0), currency.code), collectedBy };
 }
 
 /**
  * Why the order's money keeps it from being delivered or completed yet, in
- * the merchant's words, or null: money still due, or a cash order whose cash
- * is not recorded. An invoice (net terms) is delivered before it is paid and
- * completes once paid; only recorded terms open this.
+ * the merchant's words, or null once nothing is due (`orderMoneyDue`, the rule
+ * the dashboard shows both by). An invoice (net terms) is delivered before it
+ * is paid and completes once paid; only recorded terms open this.
  */
-export async function orderMoneyRefusal(
-    db: Database,
-    orderId: string,
-    order: OrderMoneyFactsRow & { currencyCode: string; currencyDecimalPlaces: number },
-    nextStatus: string,
-): Promise<string | null> {
+export function orderMoneyRefusal(order: OrderMoneyFactsRow, nextStatus: string): string | null {
     if (nextStatus === OrderStatus.DELIVERED && typeof order.paymentTermsDays === "number") return null;
-    const currency = resolveOrderCurrencySnapshot(order);
-    // The dashboard shows Mark delivered and Completed by the same rule.
     const due = orderMoneyDue({
         paymentStatus: order.paymentStatus,
         paid: order.paidAmountMinor,
@@ -309,11 +305,7 @@ export async function orderMoneyRefusal(
         paymentMethod: order.paymentMethod,
         paymentTermsDays: order.paymentTermsDays,
     });
-    if (due) return MONEY_DUE_MESSAGES[due];
-    if (order.paymentMethod !== PaymentMethod.COD) return null;
-    return order.paidAmountMinor > 0 && await getRecordedCodCollection(db, orderId, currency)
-        ? null
-        : "Mark the cash as collected first.";
+    return due ? MONEY_DUE_MESSAGES[due] : null;
 }
 
 // Statuses that warrant a customer notification email
@@ -537,7 +529,7 @@ async function attemptOrderStatusChange(
         await assertOrderLinesHandedOver(db, orderId, existingOrder.requiresShipping);
     }
     if (isDeliveredOrCompleted && !deliveredBeforeCash) {
-        const refusal = await orderMoneyRefusal(db, orderId, existingOrder, nextStatus);
+        const refusal = orderMoneyRefusal(existingOrder, nextStatus);
         if (refusal) throw new ValidationError(refusal);
     }
 
@@ -607,7 +599,8 @@ async function attemptOrderStatusChange(
             version: newVersion,
             updatedAt: sql`unixepoch()`,
         }).where(casCondition) as SQLiteBatchItem);
-        if (unplaced) statements.push(abandonedCheckoutInsert(db, unplaced) as SQLiteBatchItem);
+        if (unplaced) statements.push(abandonedCheckoutInsert(db, unplaced, { byStaff: true }) as SQLiteBatchItem);
+        else if (currentStatus === OrderStatus.INCOMPLETE) statements.push(checkoutPlacedLine(db, orderId) as SQLiteBatchItem);
     }
     statements.push(...inventory.statements);
     if (isDeliveredOrCompleted) statements.push(manualDeliveryEvidenceUpdate(db, orderId));
@@ -730,7 +723,7 @@ async function assertNothingHandedOver(db: Database, orderId: string): Promise<v
     const count = (type: string) => byType.get(type) ?? 0;
     const units = (quantity: number) => (quantity === 1 ? "1 item is" : `${quantity} items are`);
     if (count("ship") > 0) {
-        throw new ValidationError(`${units(count("ship"))} with the courier. Mark ${count("ship") === 1 ? "it" : "them"} returned or delivered first.`);
+        throw new ValidationError(`${units(count("ship"))} with the courier. Cancel the booking with the courier if nobody has picked it up, or mark ${count("ship") === 1 ? "it" : "them"} returned or delivered first.`);
     }
     if (count("pickup") > 0) {
         throw new ValidationError(`${count("pickup") === 1 ? "1 item was" : `${count("pickup")} items were`} picked up. Take ${count("pickup") === 1 ? "it" : "them"} back as a return first.`);

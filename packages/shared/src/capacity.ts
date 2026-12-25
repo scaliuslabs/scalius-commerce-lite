@@ -474,7 +474,7 @@ export const LIMITS = /* @__PURE__ */ (() => ({
   },
   lists: {
     countCap: limit({
-      means: "Rows a list counts for its total; past it the total reads \"N+\".",
+      means: "Rows a list counts for its total when it pages by number or one index alone answers the count; past it the total reads \"N+\".",
       costs: { dbRowsReadPerDay: [4_500_000, 500] },
       from: "Estimate: 500 counted lists a day, a row read for each row counted",
       floor: 100, ceiling: 10_000, ceilingWhy: "nobody pages further, and every counted row is read each time",
