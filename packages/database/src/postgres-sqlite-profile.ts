@@ -460,6 +460,12 @@ const POSTGRES_JSONB_EACH_HINT = "/* scalius:postgres-jsonb */";
 const POSTGRES_JSON_VALUE_PARAMETER_HINT = "/* scalius:json-value */";
 
 /**
+ * Marks a json_extract() that a partial index is made of: PostgreSQL uses the index only when the
+ * query asks with the same function, so it stays as written instead of becoming jsonb_extract_path.
+ */
+const POSTGRES_INDEXED_JSON_HINT = "/* scalius:as-indexed */";
+
+/**
  * An inert comment opts a hot json_each() source into a JSONB-valued Postgres
  * table function. SQLite/Turso ignore the comment and retain their native JSON
  * subtype; PostgreSQL avoids reparsing the same nested object for every field.
@@ -626,6 +632,11 @@ function compileSqliteJsonExtractPaths(sql: string): string {
       const opening = cursor + call[0].lastIndexOf("(");
       const closing = findSqlCallEnd(sql, opening);
       const argumentsList = splitSqlCallArguments(sql.slice(opening + 1, closing));
+      if (argumentsList.length === 2 && argumentsList[0]!.includes(POSTGRES_INDEXED_JSON_HINT)) {
+        output += `json_extract(${argumentsList[0]!.replace(POSTGRES_INDEXED_JSON_HINT, "").trim()}, ${argumentsList[1]})`;
+        cursor = closing + 1;
+        continue;
+      }
       if (argumentsList.length === 2) {
         const pathMatch = /^'\$((?:\.[A-Za-z0-9_]+)*)'$/.exec(argumentsList[1]!);
         if (pathMatch) {

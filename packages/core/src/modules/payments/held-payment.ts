@@ -13,7 +13,7 @@ import { sha256Hex } from "@scalius/shared/hash";
 import { fromMinor } from "@scalius/shared/money";
 import { orderEventData } from "../../utils/agent-attribution";
 import { qualifiedColumn } from "../../utils/qualified-column";
-import { heldNowSql, heldUntilOf, setAsideRowSql, withLateMark } from "./late-mark";
+import { heldNowSql, heldUntilOf, lateRefundMarkedSql, setAsideRowSql, withLateMark } from "./late-mark";
 
 type SQLiteBatchItem = BatchItem<"sqlite">;
 
@@ -100,7 +100,7 @@ export function dueHoldReleases(db: Database, limit: number) {
       WHERE ${paymentSessionAttempts.attemptKey} = 'void:' || ${qualifiedColumn(orderPayments.id)})`.mapWith(Number),
   })
     .from(orderPayments)
-    .where(sql`json_extract(${orderPayments.metadata}, '$.latePayment.refund') IN ('manual', 'retry')
+    .where(sql`${lateRefundMarkedSql(orderPayments.metadata)}
       AND json_extract(${orderPayments.metadata}, '$.latePayment.sending') IS NOT NULL
       AND ${heldNowSql(orderPayments)}
       AND NOT EXISTS (SELECT 1 FROM ${paymentSessionAttempts}

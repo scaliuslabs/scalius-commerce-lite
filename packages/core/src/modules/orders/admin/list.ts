@@ -56,6 +56,7 @@ import {
   selectActiveRefundAttemptRowsForOrders,
   lateMoneyToReturnSql,
   setAsideHeldSql,
+    lateRefundMarkedSql,
 } from "../../payments";
 import { activePaymentSessionAttemptExistsCondition, noActiveRefundAttemptForOrderColumnCondition, noActiveShipmentClaimCondition, refundsNeedingStaffOrderIds, owesMoneyBackSql } from "../../order-kernel";
 import {
@@ -301,7 +302,7 @@ function moneyToReturnCandidateIds(): SQL {
         WHERE ${orders.paidAmountMinor} > ${orders.totalAmountMinor}
         UNION
         SELECT ${orderPayments.orderId} AS order_id FROM ${orderPayments}
-        WHERE json_extract(${orderPayments.metadata}, '$.latePayment.refund') IN ('manual', 'retry')
+        WHERE ${lateRefundMarkedSql(orderPayments.metadata)}
         UNION
         SELECT ${orderRefunds.orderId} AS order_id FROM ${orderRefunds}
         WHERE ${orderRefunds.status} IN ('failed', 'partial')
