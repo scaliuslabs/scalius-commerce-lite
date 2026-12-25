@@ -20,6 +20,7 @@ import type { BatchItem } from "drizzle-orm/batch";
 import { identityKey } from "@scalius/shared/identity-key";
 import type { ProductImageBatch } from "@scalius/shared/store-transfer/products";
 import { AppError } from "@scalius/core/errors";
+import { filterEquals, inJsonArray } from "../../utils/in-json-array";
 import { executeProductAggregateMutationBatch, ProductRevisionConflictError } from "../product-admin";
 import { MAX_PRODUCT_MEDIA_ASSOCIATIONS } from "../products";
 import { ImportBudget, isWorkerLimitError } from "./budget";
@@ -99,7 +100,7 @@ async function findReusableMedia(db: Database, urls: readonly string[], prefixes
     const chunk = ranges.slice(index, index + 40);
     const rows = await db.select({ id: media.id, kind: media.kind }).from(media)
       .where(and(
-        eq(media.status, "ready"),
+        filterEquals(media.status, "ready"),
         sql`(${sql.join(chunk.map((prefix) => sql`(${media.id} >= ${prefix} AND ${media.id} < ${`${prefix}~`})`), sql` OR `)})`,
       ));
     for (const row of rows) {
@@ -110,7 +111,7 @@ async function findReusableMedia(db: Database, urls: readonly string[], prefixes
   const ownIds = [...new Set(own.values())];
   if (ownIds.length > 0) {
     const rows = await db.select({ id: media.id, kind: media.kind }).from(media)
-      .where(and(eq(media.status, "ready"), sql`${media.id} IN (SELECT CAST(value AS TEXT) FROM json_each(${JSON.stringify(ownIds)}))`));
+      .where(and(filterEquals(media.status, "ready"), inJsonArray(media.id, ownIds)));
     const byId = new Map(rows.map((row) => [row.id, row]));
     for (const [url, id] of own) {
       const row = byId.get(id);

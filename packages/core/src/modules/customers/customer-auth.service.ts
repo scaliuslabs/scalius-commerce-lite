@@ -37,7 +37,7 @@ import {
     enforceOtpSendRateLimits,
     OtpContactCeilingError,
 } from "./customer-auth-rate-limit";
-import { buildVerifiedContactOrderLink, phoneChangedHistory, signedUpHistory } from "./customer-identity";
+import { buildVerifiedContactOrderLink, joiningOrderProbe, phoneChangedHistory, signedUpHistory } from "./customer-identity";
 import { recoveryOwnerQuery } from "./sign-in-recovery";
 import {
     insertCustomer,
@@ -1273,9 +1273,10 @@ async function prepareNewAccount(
 }
 
 /**
- * Commits the account write, the D1 session and the verified-contact order
- * link in one batch. The raw bearer token only goes to the httpOnly cookie;
- * D1 stores an HMAC so a database leak cannot replay sessions.
+ * Commits the account write and the D1 session in one batch, which also asks
+ * whether guest orders join the account; only then does the link batch run.
+ * The raw bearer token only goes to the httpOnly cookie; D1 stores an HMAC so
+ * a database leak cannot replay sessions.
  */
 async function createSessionForCustomer(
     db: Database,
@@ -1300,14 +1301,18 @@ async function createSessionForCustomer(
             updatedAt: nowSeconds,
         }) as SQLiteBatchItem,
     ];
-    statements.push(...buildVerifiedContactOrderLink(db, {
+    const contact = {
         customerId: row.id,
         email: row.emailVerifiedAt ? row.email : null,
         phone: row.phoneVerifiedAt ? row.phone : null,
-    }) as SQLiteBatchItem[]);
+    };
+    const probe = joiningOrderProbe(db, contact);
+    if (probe) statements.push(probe as SQLiteBatchItem);
 
+    let joins = false;
     try {
-        await safeBatch(db, statements);
+        const results = await safeBatch(db, statements) as unknown[];
+        joins = probe !== null && (results.at(-1) as unknown[]).length > 0;
     } catch (error: unknown) {
         if (isBatchGuardError(error, CALLER_SESSION_ENDED)) throw new UnauthorizedError("Your session ended. Sign in again.");
         if (isSignInChangedError(error)) throw signInChangedConflict();
@@ -1317,6 +1322,14 @@ async function createSessionForCustomer(
         }
         console.warn("[CustomerAuth] Account/session persistence failed:", error instanceof Error ? error.name : typeof error);
         throw new ServiceUnavailableError("We couldn't sign you in. Please try again.");
+    }
+    if (joins) {
+        try {
+            await safeBatch(db, buildVerifiedContactOrderLink(db, contact) as SQLiteBatchItem[]);
+        } catch (error: unknown) {
+            // The buyer is signed in; their order page links what did not join here.
+            console.warn("[CustomerAuth] Guest orders not linked at sign-in:", error instanceof Error ? error.name : typeof error);
+        }
     }
 
     return {

@@ -8,7 +8,8 @@ import { trimTrailingCharacter } from "@scalius/shared/text-scan";
 // empty unless they hold `orders.view`. The projection happens here, at the
 // boundary, so no client can read what the role excludes.
 
-import { createRoute, z } from "@hono/zod-openapi";
+import { z } from "@hono/zod-openapi";
+import { createRoute } from "../../openapi/route";
 import { adminRouter } from "./admin-router";
 import type { Context } from "hono";
 import {
@@ -30,7 +31,7 @@ import { requestPaymentProviders } from "../../plugins/providers/payment";
 import { requestAppProviders } from "../../plugins/providers/app-providers";
 import { getCredentialEncryptionKey } from "../../utils/encryption-key";
 import { ok } from "../../utils/api-response";
-import { successEnvelope } from "../../schemas/responses";
+import { jsonResponse, successEnvelope } from "../../schemas/responses";
 import { protectedField as pii } from "../../schemas/protected";
 import { timestampSchema } from "../../schemas/timestamps";
 import { storeTimeZoneOf } from "../../utils/store-time-zone";
@@ -64,12 +65,6 @@ const counted = <T>(value: T, orders: boolean): T | null => (orders ? value : nu
 // ─── Response schemas ──
 
 const dashboardStatsSchema = z.object({
-    /** Counted up to the plan's list cap (`totalProductsIsCapped`: at least this many). */
-    totalProducts: z.number(),
-    totalProductsIsCapped: z.boolean(),
-    /** Counted up to the plan's list cap (`totalCustomersIsCapped`: at least this many). */
-    totalCustomers: z.number(),
-    totalCustomersIsCapped: z.boolean(),
     currentMonth: z.object({
         /** Null without the "View orders" permission. */
         orders: z.number().nullable(),
@@ -125,14 +120,12 @@ const dashboardHomeSummaryRoute = createRoute({
     path: "/home-summary",
     tags: ["Admin - Dashboard"],
     summary: "Get dashboard home metrics and recent orders",
-    description: "Answer current-month order-count, customer and recent-order questions. Revenue values are null unless the caller may view sales numbers; order counts are null and recent orders empty unless the caller may view orders.",
+    description: "Answer current-month order-count and recent-order questions. Revenue values are null unless the caller may view sales numbers; order counts are null and recent orders empty unless the caller may view orders.",
     operationId: "dashboard.home.summary",
-    responses: {
-        200: {
-            description: "Dashboard home summary data",
-            content: { "application/json": { schema: dashboardHomeSummaryResponseSchema } },
-        },
-    },
+    permission: PERMISSIONS.DASHBOARD_VIEW,
+    agent: { limits: { request: 16_384 } },
+    when: "Use when asked for this month's order and customer counts and the most recent orders.",
+    responses: { 200: jsonResponse("Dashboard home summary data", dashboardHomeSummaryResponseSchema) },
 });
 
 app.openapi(dashboardHomeSummaryRoute, async (c) => {
@@ -179,18 +172,16 @@ const dashboardActivityRoute = createRoute({
     summary: "Get dashboard daily activity chart data",
     description: "Answer daily or today's sales, revenue, order-count, and new-customer questions. Request days=1 for a minimal current-day result; the dashboard defaults to 90 days. Revenue is null unless the caller may view sales numbers; order counts are null unless the caller may view orders.",
     operationId: "dashboard.home.activity",
+    permission: PERMISSIONS.DASHBOARD_VIEW,
+    agent: { limits: { request: 16_384, response: 32_768 } },
+    when: "Use when asked about today's or recent daily sales, revenue, order count or new customers.",
     request: {
         query: z.object({
             days: z.coerce.number().int().min(1).max(90).optional().default(90)
                 .openapi({ description: "Merchant-calendar days ending today; use 1 for today's summary" }),
         }),
     },
-    responses: {
-        200: {
-            description: "Dashboard daily activity data",
-            content: { "application/json": { schema: dashboardActivityResponseSchema } },
-        },
-    },
+    responses: { 200: jsonResponse("Dashboard daily activity data", dashboardActivityResponseSchema) },
 });
 
 app.openapi(dashboardActivityRoute, async (c) => {
@@ -270,9 +261,12 @@ const setupGuideRoute = createRoute({
     summary: "Get Home's setup guide",
     description: "Which of the store's first steps are done (each read from the store's own data) and whether this staff member dismissed the guide.",
     operationId: "dashboard.home.setup_guide",
-    responses: {
-        200: { description: "Setup guide", content: { "application/json": { schema: successEnvelope(setupGuideSchema) } } },
+    permission: PERMISSIONS.DASHBOARD_VIEW,
+    agent: {
+      exposure: "excluded",
+      reason: "The setup guide is the signed-in staff member's own Home card; its dismissal is a personal preference, and the facts it shows are available through the settings, catalog and order operations.",
     },
+    responses: { 200: jsonResponse("Setup guide", successEnvelope(setupGuideSchema)) },
 });
 
 /** The store's own first-step facts: Home's guide and the store-wide checklist read the same. */
@@ -337,7 +331,6 @@ app.openapi(setupGuideRoute, async (c) => {
         // One `SELECT 1`: D1 reports the database's size with every result.
         getDatabaseProviderForClient(db) === "d1" && c.env.DB ? readD1DatabaseStorage(c.env.DB).catch(() => null) : null,
     ]);
-    c.header("Cache-Control", "private, no-store");
     // One per app: the first listed (a failing function before a refusing rule).
     const refusingApps = [...refusing.reduce((apps, entry) => apps.has(entry.pluginId) ? apps : apps.set(entry.pluginId, {
         appId: entry.pluginId,
@@ -395,9 +388,11 @@ const setupChecklistRoute = createRoute({
     summary: "What is left to set up before launch",
     description: "The store's launch steps in order, each read from the store's own data, with the operation that finishes each open one. Store-wide: no staff member's dismissal applies.",
     operationId: "dashboard.setup.checklist",
-    responses: {
-        200: { description: "Setup checklist", content: { "application/json": { schema: successEnvelope(setupChecklistSchema) } } },
-    },
+    permission: PERMISSIONS.DASHBOARD_VIEW,
+    // Store-wide launch steps (Home's guide without the staff dismissal).
+    agent: { limits: { request: 16_384 } },
+    when: "Use when asked what is left to set up before launch: the store-wide setup checklist and what each open step needs.",
+    responses: { 200: jsonResponse("Setup checklist", successEnvelope(setupChecklistSchema)) },
 });
 
 app.openapi(setupChecklistRoute, async (c) => {
@@ -408,7 +403,6 @@ app.openapi(setupChecklistRoute, async (c) => {
         ...(step.id === "shipping" && facts.shippingNeedsPlaces ? BANGLADESH_PLACES_STEP : {}),
         done: facts.steps[step.id],
     }));
-    c.header("Cache-Control", "private, no-store");
     return ok(c, {
         countryCode: facts.countryCode,
         setupNeeded: facts.setupNeeded,
@@ -426,14 +420,14 @@ const dismissSetupGuideRoute = createRoute({
     summary: "Dismiss Home's setup guide",
     description: "Hides the setup guide for the signed-in staff member only. Saying it again changes nothing.",
     operationId: "dashboard.home.setup_guide_dismiss",
-    responses: {
-        200: { description: "Setup guide dismissed", content: { "application/json": { schema: successEnvelope(z.object({ dismissed: z.literal(true) })) } } },
-    },
+    // Dismissing or showing the setup guide: one staff member's own preference.
+    permission: PERMISSIONS.DASHBOARD_VIEW,
+    agent: { exposure: "excluded", reason: "Dismissing the setup guide is the signed-in staff member's own Home preference." },
+    responses: { 200: jsonResponse("Setup guide dismissed", successEnvelope(z.object({ dismissed: z.literal(true) }))) },
 });
 
 app.openapi(dismissSetupGuideRoute, async (c) => {
     await dismissSetupGuide(c.get("db"), requireStaffId(c, "Sign in again."));
-    c.header("Cache-Control", "private, no-store");
     return ok(c, { dismissed: true as const });
 });
 
@@ -444,14 +438,13 @@ const showSetupGuideRoute = createRoute({
     summary: "Show Home's setup guide again",
     description: "Brings the setup guide back for the signed-in staff member only (Undo after a dismiss, or Home's menu). Saying it again changes nothing.",
     operationId: "dashboard.home.setup_guide_show",
-    responses: {
-        200: { description: "Setup guide shown", content: { "application/json": { schema: successEnvelope(z.object({ dismissed: z.literal(false) })) } } },
-    },
+    permission: PERMISSIONS.DASHBOARD_VIEW,
+    agent: { exposure: "excluded", reason: "Showing the setup guide again is the signed-in staff member's own Home preference." },
+    responses: { 200: jsonResponse("Setup guide shown", successEnvelope(z.object({ dismissed: z.literal(false) }))) },
 });
 
 app.openapi(showSetupGuideRoute, async (c) => {
     await showSetupGuide(c.get("db"), requireStaffId(c, "Sign in again."));
-    c.header("Cache-Control", "private, no-store");
     return ok(c, { dismissed: false as const });
 });
 

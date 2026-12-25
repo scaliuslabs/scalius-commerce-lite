@@ -1,4 +1,5 @@
-import { createRoute, z } from "@hono/zod-openapi";
+import { z } from "@hono/zod-openapi";
+import { createRoute } from "../../openapi/route";
 import { adminRouter } from "./admin-router";
 import {
     archivePromotionDraft,
@@ -23,12 +24,15 @@ import type { Database } from "@scalius/database/client";
 import { createDiscountBody, serviceRule, serviceUpdate, updateDiscountBody, wireRule, withWireRefusals } from "./discount-wire";
 
 import {
-    cappedPaginationSchema,
-    conflictResponse,
-    errorResponses,
-    successEnvelope,
+  cappedPaginationSchema,
+  conflictResponse,
+  errorResponses,
+  jsonBody,
+  jsonResponse,
+  successEnvelope,
 } from "../../schemas/responses";
 import { minorMoney } from "@scalius/shared/money-field";
+import { PERMISSIONS } from "@scalius/core/auth/rbac/permissions";
 
 // The one discount engine: code and automatic discounts (promotions tables).
 const app = adminRouter();
@@ -110,13 +114,16 @@ async function readDiscount(db: Database, id: string) {
     return { ...discountWire(discount), currency: currency.code, ...usage };
 }
 
-const mutationResponse = (description: string) => ({
-    description,
-    content: { "application/json": { schema: discountEnvelope } },
-});
+const mutationResponse = (description: string) => (jsonResponse(description, discountEnvelope));
 
 app.openapi(createRoute({
     operationId: "dashboard.discounts.list",
+    // =============================================
+    // Discounts API (SENSITIVE)
+    // =============================================
+    permission: PERMISSIONS.DISCOUNTS_VIEW,
+    // Page-numbered (dashboard-shaped): beta until a cursor list joins the stable API.
+    when: "Use when listing or searching discounts and coupon codes, active, scheduled or expired.",
     method: "get",
     path: "/",
     tags: [TAG],
@@ -133,15 +140,12 @@ app.openapi(createRoute({
         }),
     },
     responses: {
-        200: {
-            description: "Discounts, most recently updated first unless sorted",
-            content: { "application/json": { schema: successEnvelope(z.object({
-                discounts: z.array(z.object(discountShape).extend({
-                    codeCount: z.number().int().nonnegative().openapi({ description: "Codes the discount has; `codes` holds the first only." }),
-                })),
-                pagination: cappedPaginationSchema,
-            })) } },
-        },
+        200: jsonResponse("Discounts, most recently updated first unless sorted", successEnvelope(z.object({
+            discounts: z.array(z.object(discountShape).extend({
+                codeCount: z.number().int().nonnegative().openapi({ description: "Codes the discount has; `codes` holds the first only." }),
+            })),
+            pagination: cappedPaginationSchema,
+        }))),
         ...errorResponses,
     },
 }), async (c) => {
@@ -160,11 +164,14 @@ app.openapi(createRoute({
 
 app.openapi(createRoute({
     operationId: "dashboard.discounts.create",
+    permission: PERMISSIONS.DISCOUNTS_CREATE,
+    agent: { impact: "money" },
+    when: "Use when creating a coupon or automatic discount. Code: method code, codes [{code}], effects [{target order, allocation once, kind percentage_off {basisPoints} | fixed_amount_off {amountMinor,currency}}]; minimum_merchandise_subtotal.",
     method: "post",
     path: "/",
     tags: [TAG],
     summary: "Create a draft discount",
-    request: { body: { required: true, content: { "application/json": { schema: createDiscountBody } } } },
+    request: { body: jsonBody(createDiscountBody) },
     responses: { 201: mutationResponse("The new draft discount"), 409: conflictResponse, ...errorResponses },
 }), async (c) => {
     const db = c.get("db");
@@ -174,15 +181,14 @@ app.openapi(createRoute({
 
 app.openapi(createRoute({
     operationId: "dashboard.discounts.get",
+    permission: PERMISSIONS.DISCOUNTS_VIEW,
+    when: "Use when reading one discount's rules, codes and usage.",
     method: "get",
     path: "/{id}",
     tags: [TAG],
     summary: "Get a discount",
     request: { params: idParam },
-    responses: {
-        200: { description: "The discount", content: { "application/json": { schema: discountEnvelope } } },
-        ...errorResponses,
-    },
+    responses: { 200: jsonResponse("The discount", discountEnvelope), ...errorResponses },
 }), async (c) => {
     const db = c.get("db");
     const { id } = c.req.valid("param");
@@ -192,14 +198,14 @@ app.openapi(createRoute({
 
 app.openapi(createRoute({
     operationId: "dashboard.discounts.update",
+    permission: PERMISSIONS.DISCOUNTS_EDIT,
+    agent: { impact: "money", revision: "required" },
+    when: "Use when changing a discount's rules, value, dates, minimum or eligibility.",
     method: "put",
     path: "/{id}",
     tags: [TAG],
     summary: "Replace a discount's rules (revision-checked)",
-    request: {
-        params: idParam,
-        body: { required: true, content: { "application/json": { schema: updateDiscountBody } } },
-    },
+    request: { params: idParam, body: jsonBody(updateDiscountBody) },
     responses: { 200: mutationResponse("The discount as updated"), 409: conflictResponse, ...errorResponses },
 }), async (c) => {
     const db = c.get("db");
@@ -210,43 +216,32 @@ app.openapi(createRoute({
 
 app.openapi(createRoute({
     operationId: "dashboard.discounts.preview",
+    permission: PERMISSIONS.DISCOUNTS_VIEW,
+    agent: { risk: "read", revision: "required" },
+    when: "Use when testing what a saved discount gives a sample cart before relying on it.",
     method: "post",
     path: "/{id}/preview",
     tags: [TAG],
     summary: "Preview a saved discount against a cart",
     request: {
         params: idParam,
-        body: {
-            required: true,
-            content: {
-                "application/json": {
-                    schema: z.object({
-                        expectedRevision: expectedRevisionField,
-                        customerId: z.string().trim().min(1).max(180).nullable().optional().openapi({
-                            description: "Preview as this customer, signed in: their usage and customer segments. Without one, a discount limited to segments does not apply.",
-                        }),
-                        cart: promotionEvaluationCartSchema,
-                    }).strict(),
-                },
-            },
-        },
+        body: jsonBody(z.object({
+            expectedRevision: expectedRevisionField,
+            customerId: z.string().trim().min(1).max(180).nullable().optional().openapi({
+                description: "Preview as this customer, signed in: their usage and customer segments. Without one, a discount limited to segments does not apply.",
+            }),
+            cart: promotionEvaluationCartSchema,
+        }).strict()),
     },
     responses: {
-        200: {
-            description: "Deterministic evaluation",
-            content: {
-                "application/json": {
-                    schema: successEnvelope(z.object({
-                        evaluatorVersion: z.number().int().positive(),
-                        applied: z.unknown().nullable(),
-                        rejected: z.array(z.unknown()),
-                        unmatchedCodes: z.array(z.string()),
-                        assumedActive: z.boolean(),
-                        promotionRevision: z.number().int().positive(),
-                    })),
-                },
-            },
-        },
+        200: jsonResponse("Deterministic evaluation", successEnvelope(z.object({
+            evaluatorVersion: z.number().int().positive(),
+            applied: z.unknown().nullable(),
+            rejected: z.array(z.unknown()),
+            unmatchedCodes: z.array(z.string()),
+            assumedActive: z.boolean(),
+            promotionRevision: z.number().int().positive(),
+        }))),
         409: conflictResponse,
         ...errorResponses,
     },
@@ -260,17 +255,20 @@ app.openapi(createRoute({
     }));
 });
 
-for (const [command, summary, run] of [
-    ["activate", "Activate a discount", activatePromotion],
-    ["pause", "Deactivate a discount", pausePromotion],
+for (const [command, summary, agent, when, run] of [
+    ["activate", "Activate a discount", { impact: "money", revision: "required" }, "Use when turning a draft or paused discount or coupon code on.", activatePromotion],
+    ["pause", "Deactivate a discount", { revision: "required" }, "Use when turning an active discount or coupon code off.", pausePromotion],
 ] as const) {
     app.openapi(createRoute({
         operationId: `dashboard.discounts.${command}`,
+        permission: PERMISSIONS.DISCOUNTS_TOGGLE_STATUS,
+        agent,
+        when,
         method: "post",
         path: `/{id}/${command}`,
         tags: [TAG],
         summary,
-        request: { params: idParam, body: { required: true, content: { "application/json": { schema: revisionBody } } } },
+        request: { params: idParam, body: jsonBody(revisionBody) },
         responses: { 200: mutationResponse(summary), 409: conflictResponse, ...errorResponses },
     }), async (c) => {
         const db = c.get("db");
@@ -282,6 +280,9 @@ for (const [command, summary, run] of [
 
 app.openapi(createRoute({
     operationId: "dashboard.discounts.archive",
+    permission: PERMISSIONS.DISCOUNTS_DELETE,
+    agent: { risk: "destructive", revision: "required" },
+    when: "Use when deleting a discount or coupon code (orders keep their history).",
     method: "delete",
     path: "/{id}",
     tags: [TAG],

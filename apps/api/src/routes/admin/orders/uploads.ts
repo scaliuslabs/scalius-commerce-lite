@@ -1,17 +1,19 @@
 // The files buyers gave an order (COMMERCE-HOOKS H17): staff see every app's,
 // an app (`order_uploads.list`, `read_orders`) only those its own inputs
 // took. Each carries a signed link that streams the file for 5 minutes; links
-// are never logged. Permission: ORDERS_VIEW (route-permissions/orders.ts).
-import { createRoute, z } from "@hono/zod-openapi";
+// are never logged.
+import { z } from "@hono/zod-openapi";
+import { createRoute } from "../../../openapi/route";
 import { listOrderBuyerUploads, signBuyerUploadLink } from "@scalius/core/modules/buyer-uploads";
 import { BUYER_UPLOAD_TYPES, BUYER_UPLOADS_PER_ORDER_MAX } from "@scalius/shared/buyer-uploads";
 import { trimTrailingCharacter } from "@scalius/shared/text-scan";
 import { adminRouter } from "../admin-router";
 import { requestAppId } from "../request-actor";
 import { ok } from "../../../utils/api-response";
-import { errorResponses, successEnvelope } from "../../../schemas/responses";
+import { errorResponses, jsonResponse, successEnvelope } from "../../../schemas/responses";
 import { appOwnedField } from "../../../schemas/protected";
 import { isoTimestampSchema } from "../../../schemas/timestamps";
+import { PERMISSIONS } from "@scalius/core/auth/rbac/permissions";
 
 const app = adminRouter();
 
@@ -31,6 +33,9 @@ const orderUploadSchema = z.object({
 
 const listRoute = createRoute({
     operationId: "dashboard.orders.uploads",
+    permission: PERMISSIONS.ORDERS_VIEW,
+    // Short-lived signed links to a buyer's files (5 minutes), for staff, their agents and the owning app.
+    when: "Use when reading the files a buyer uploaded for an order (photos to print, documents) and getting short-lived download links.",
     method: "get",
     path: "/{id}/uploads",
     tags: ["Admin - Orders"],
@@ -44,17 +49,10 @@ const listRoute = createRoute({
         }),
     },
     responses: {
-        200: {
-            description: "The order's files",
-            content: {
-                "application/json": {
-                    schema: successEnvelope(z.object({
-                        uploads: appOwnedField("items", z.array(orderUploadSchema)),
-                        nextCursor: z.string().nullable(),
-                    })),
-                },
-            },
-        },
+        200: jsonResponse("The order's files", successEnvelope(z.object({
+            uploads: appOwnedField("items", z.array(orderUploadSchema)),
+            nextCursor: z.string().nullable(),
+        }))),
         400: errorResponses[400],
         404: errorResponses[404],
     },

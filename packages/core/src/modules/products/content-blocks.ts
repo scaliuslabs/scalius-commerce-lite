@@ -29,6 +29,7 @@ import {
     type ProductContentBlockPlacement,
     type ProductContentBlockValue,
 } from "@scalius/shared/product-content-blocks";
+import { filterEquals } from "../../utils/in-json-array";
 import { deps } from "../../cache-deps";
 import { storedMediaUrl } from "../../integrations/storage";
 
@@ -366,7 +367,7 @@ export async function buildProductContentBlockReplaceStatements(
     if (mediaIds.size > 0) {
         const found = await db.select({ id: media.id, kind: media.kind }).from(media).where(and(
             sql`${media.id} IN (SELECT CAST(value AS TEXT) FROM json_each(${JSON.stringify([...mediaIds])}))`,
-            eq(media.status, "ready"),
+            filterEquals(media.status, "ready"),
         )).all();
         const kinds = new Map(found.map((row) => [row.id, row.kind]));
         const missing = [...mediaIds].filter((id) => !kinds.has(id));
@@ -390,7 +391,7 @@ export async function buildProductContentBlockReplaceStatements(
         // A file trashed or claimed for deletion since the check above fails the whole batch.
         statements.push(buildBatchGuard(db, sql`NOT EXISTS (
             SELECT 1 FROM json_each(${JSON.stringify([...mediaIds])})
-            WHERE CAST(value AS TEXT) NOT IN (SELECT ${media.id} FROM ${media} WHERE ${media.status} = 'ready')
+            WHERE CAST(value AS TEXT) NOT IN (SELECT ${media.id} FROM ${media} WHERE ${media.id} = CAST(value AS TEXT) AND +${media.status} = 'ready')
         )`, PRODUCT_CONTENT_BLOCK_MEDIA_GUARD));
     }
     const removed = [...existing.values()].filter((row) => Number(row.legacy) !== 1 && !seen.has(row.id));
@@ -570,7 +571,7 @@ export async function loadProductPageBlockMedia(db: Database, mediaIds: readonly
         )`,
     }).from(media).where(and(
         sql`${media.id} IN (SELECT CAST(value AS TEXT) FROM json_each(${JSON.stringify(mediaIds.slice(0, PRODUCT_CONTENT_BLOCK_MEDIA_MAX))}))`,
-        eq(media.status, "ready"),
+        filterEquals(media.status, "ready"),
     )).all();
     deps.mediaItems(rows.map((row) => row.posterMediaId));
     // A row whose key cannot be published stays out (declared by storedMediaUrl).

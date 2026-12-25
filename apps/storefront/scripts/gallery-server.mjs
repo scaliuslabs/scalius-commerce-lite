@@ -163,6 +163,9 @@ export async function startStorefrontGallery({ port = DEFAULT_GALLERY_PORT, host
     response.end();
   };
   const http = createHttpServer((request, response) => handle(request, response));
+  // Never closes an idle connection: rendering blocks this process for seconds, and one it closes late resets the request
+  // a gate has just sent on it (ECONNRESET, "fetch failed").
+  http.keepAliveTimeout = 0;
   await new Promise((resolve, reject) => {
     http.once("error", reject);
     http.listen(port, host, resolve);

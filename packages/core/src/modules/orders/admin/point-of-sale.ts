@@ -112,7 +112,7 @@ export function buildPointOfSaleStockGuard(db: Database, orderId: string, locati
         SELECT 1 FROM ${orderItems} AS sold
         WHERE sold.order_id = ${orderId}
           AND sold.variant_id IS NOT NULL
-          AND sold.inventory_tracked
+          AND sold.inventory_tracked = 1
           AND sold.fulfillment_type = 'pickup'
           AND coalesce((
             SELECT level.on_hand FROM ${inventoryLevels} AS level
@@ -124,7 +124,7 @@ export function buildPointOfSaleStockGuard(db: Database, orderId: string, locati
             WHERE holder.fulfillment_location_id = ${locationId}
               AND holder.inventory_action = 'reserved'
               AND held.variant_id = sold.variant_id
-              AND held.inventory_tracked
+              AND held.inventory_tracked = 1
               AND held.fulfillment_type IN ('ship', 'pickup')
           )
     )`, POINT_OF_SALE_STOCK_GUARD);

@@ -566,18 +566,23 @@ export function orderListFactsSelection() {
         )`,
         codStatus: codTracking.codStatus,
         codDeliveryAttempts: codTracking.deliveryAttempts,
+        // Divided once per item, over all its returns: units sent back one at a time are worth the whole line.
         returnedValueMinor: sql<number>`COALESCE((
             SELECT SUM(
                 (${orderItems.lineSubtotalMinor} - ${orderItems.discountAmountMinor}
                   + CASE WHEN ${orders.pricesIncludeTax} = 1 THEN 0 ELSE ${orderItems.taxAmountMinor} END)
-                * ${orderReturnLines.receivedQuantity} / ${orderItems.quantity}
+                * came_back.units / ${orderItems.quantity}
             )
-            FROM ${orderReturnLines}
-            INNER JOIN ${orderReturns} ON ${orderReturns.id} = ${orderReturnLines.returnId}
-            INNER JOIN ${orderItems} ON ${orderItems.id} = ${orderReturnLines.orderItemId}
-            WHERE ${orderReturnLines.orderId} = ${outerOrderId}
-              AND ${orderReturns.status} NOT IN ('cancelled', 'rejected')
-              AND ${orderItems.quantity} > 0
+            FROM (
+                SELECT ${orderReturnLines.orderItemId} AS item_id, CAST(SUM(${orderReturnLines.receivedQuantity}) AS INTEGER) AS units
+                FROM ${orderReturnLines}
+                INNER JOIN ${orderReturns} ON ${orderReturns.id} = ${orderReturnLines.returnId}
+                WHERE ${orderReturnLines.orderId} = ${outerOrderId}
+                  AND ${orderReturns.status} NOT IN ('cancelled', 'rejected')
+                GROUP BY ${orderReturnLines.orderItemId}
+            ) AS came_back
+            INNER JOIN ${orderItems} ON ${orderItems.id} = came_back.item_id
+            WHERE ${orderItems.quantity} > 0
         ), 0)`,
         refundedMinor: sql<number>`COALESCE((
             SELECT SUM(${orderPayments.amountMinor}) FROM ${orderPayments}
@@ -601,9 +606,11 @@ export function presentOrderListFacts(order: OrderListFactsRow & {
 }) {
     const refundedMinor = Number(order.refundedMinor) || 0;
     const capturedMinor = order.paidAmountMinor + refundedMinor;
+    // What a bank took back in a dispute is with the buyer already, as a refund is.
+    const wentBackMinor = refundedMinor + (Number(order.disputedMinor) || 0);
     const refundDueMinor = Math.max(
         0,
-        Math.min(Number(order.returnedValueMinor) || 0, capturedMinor) - refundedMinor - (Number(order.keptMinor) || 0),
+        Math.min(Number(order.returnedValueMinor) || 0, capturedMinor) - wentBackMinor - (Number(order.keptMinor) || 0),
     );
     return {
         orderNumber: order.orderNumber,
