@@ -44,6 +44,7 @@ import {
   previewBulkRun,
   readBulkRun,
   resolvePriceRequest,
+  staffBulkRunCondition,
   type BulkRunRow,
 } from "../../bulk-runs/engine";
 import { requestActorId } from "./request-actor";
@@ -302,6 +303,8 @@ app.openapi(createRoute({
   if (cursor && (!anchor || !isStaffBulkRun(anchor) || !kinds.includes(anchor.kind))) throw new ValidationError("This page cursor is not valid.", { field: "cursor" });
   const rows = (await db.select().from(bulkRuns)
     .where(and(
+      // The staff list's index (bulk_runs_staff_created_idx) serves whatever kinds the reader may see.
+      staffBulkRunCondition(),
       inArray(bulkRuns.kind, kinds),
       status ? eq(bulkRuns.status, status) : undefined,
       anchor ? or(lt(bulkRuns.createdAt, anchor.createdAt), and(eq(bulkRuns.createdAt, anchor.createdAt), lt(bulkRuns.id, anchor.id))) : undefined,

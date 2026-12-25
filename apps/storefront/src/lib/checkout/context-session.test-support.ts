@@ -11,6 +11,7 @@
  *   ...
  *   expect(api.step("quote")[0]!.body).toMatchObject({ city: "city_1" });
  */
+import { expect } from "vitest";
 import {
   formatStorefrontContextCookie,
   type StorefrontContextSession,
@@ -87,7 +88,7 @@ export function fakeContextApi(options: { revision?: number } = {}): FakeContext
     const method = String(init.method ?? "GET");
     const match = CONTEXT_PATH.exec(path);
     const isCreate = path === "/storefront/agent-contexts/browser";
-    if (!isCreate && !match) throw new Error(`Unexpected API call ${method} ${path} (the fake serves only the storefront context)`);
+    if (!isCreate && !match) throw expect.unreachable(`Unexpected API call ${method} ${path} (the fake serves only the storefront context)`);
     const kind: ContextCallKind = isCreate
       ? "create"
       : !match![2]

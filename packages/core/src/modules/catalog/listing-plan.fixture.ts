@@ -13,9 +13,15 @@ import { resolvePublicAttributeFilters } from "./facets";
 import { KWD, LISTED, LISTED_LIVE, randomRequest, rng } from "./facets-live.fixture";
 import { getStorefrontBrandProducts, getStorefrontCategoryProducts, getStorefrontCollectionProducts, getStorefrontProducts } from "./listing";
 
-/** A picked collection and one of whole categories, for the collection listing. */
+/**
+ * A picked collection and one of whole categories, for the collection listing, and a hidden product
+ * dearer than every public one: a price range that reads hidden rows shows its price.
+ */
 export function seedListingCollections(sqlite: DatabaseSync): void {
-    sqlite.exec(`INSERT INTO collections (id, name, presentation, config, sort_order) VALUES
+    sqlite.exec(`
+        INSERT INTO products (id, name, price_minor, slug, category_id, is_active, created_at) VALUES ('p_hidden', 'Hidden bag', 9000000, 'p_hidden', 'cat_a', 0, 1700000000);
+        INSERT INTO product_variants (id, product_id, sku, price_minor, stock, is_default) VALUES ('var_p_hidden', 'p_hidden', 'var_p_hidden', 9000000, 3, 1);
+        INSERT INTO collections (id, name, presentation, config, sort_order) VALUES
         ('col_listing_manual', 'Picked', 'grid', '{"source":"manual","productIds":["p_0000","p_0003","p_0007","p_0011","p_0042","p_missing"]}', 0),
         ('col_listing_dynamic', 'Root', 'grid', '{"source":"dynamic","categoryIds":["cat_root","cat_loose"]}', 1)`);
 }
