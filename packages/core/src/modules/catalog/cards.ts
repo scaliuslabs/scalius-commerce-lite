@@ -16,6 +16,7 @@ import {
 } from "../products";
 import { storeCurrencyCodeSql, storeDecimalPlacesFromCode } from "../settings";
 import type { Database } from "@scalius/database/client";
+import type { ProductCondition } from "@scalius/shared/product-condition";
 import { isNeutralMarketPricing, priceProductCards, type MarketPriceContext } from "../price-lists";
 import { presentCardRating, reviewStats, reviewStatsJoin, type CardRating } from "./shared";
 import type { ProductCardFields, ProductCardFieldsById } from "./card-fields";
@@ -40,6 +41,7 @@ export const buildCollectionProductSelect = (buyerPricing: BuyerCatalogPricingPr
     ...buyerPricingSelection(buyerPricing),
     availableForSale: buyerPricing.availableForSale,
     quickAddEligible: quickAddEligibleSql(buyerPricing).as("collection_quick_add_eligible"),
+    productCondition: products.productCondition,
     freeDelivery: products.freeDelivery,
     categoryId: products.categoryId,
     hasVariants: buyerPricing.hasCustomerOptions,
@@ -58,6 +60,7 @@ export type RawProduct = BuyerPricingMinor & TranslatedRowColumns & {
     id: string;
     name: string;
     slug: string;
+    productCondition: ProductCondition | null;
     availableForSale: number;
     quickAddEligible: number;
     freeDelivery: boolean;
@@ -72,6 +75,7 @@ export type ResolvedProduct = {
     id: string;
     name: string;
     slug: string;
+    productCondition: ProductCondition | null;
     price: number;
     discountType: string | null;
     discountPercentage: number;

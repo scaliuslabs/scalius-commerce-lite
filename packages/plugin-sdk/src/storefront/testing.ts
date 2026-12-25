@@ -112,15 +112,14 @@ export function fixtureAppContext(
 
 /** The sample product's specifications, as the store's table lists them (a number's value carries its unit). */
 const SAMPLE_SPECIFICATIONS: StorefrontSpecification[] = [
-  { group: "Fabric", label: "Material", value: "Linen", unit: null, keySpec: true },
-  { group: "Fabric", label: "Weight", value: "180 gsm", unit: "gsm", keySpec: true },
-  { group: "Fit", label: "Sleeve", value: "Long", unit: null, keySpec: false },
+  { key: "material", group: "Fabric", label: "Material", value: "Linen", unit: null, keySpec: true },
+  { key: "weight", group: "Fabric", label: "Weight", value: "180 gsm", unit: "gsm", keySpec: true },
+  { key: "sleeve", group: "Fit", label: "Sleeve", value: "Long", unit: null, keySpec: false },
 ];
 
-/** A card's key specs and its fact lines, written from the same rows as the store writes them. */
-function cardKeySpecs(specifications: readonly StorefrontSpecification[]): Pick<StorefrontProductCard, "facts" | "keySpecs"> {
-  const keySpecs = specifications.filter((row) => row.keySpec).slice(0, CARD_KEY_SPECS_MAX).map(({ label, value, unit }) => ({ label, value, unit }));
-  return { facts: keySpecs.map((row) => `${row.label}: ${row.value}`), keySpecs };
+/** A card's key specs, from the same rows as the product page's table. */
+function cardKeySpecs(specifications: readonly StorefrontSpecification[]): Pick<StorefrontProductCard, "keySpecs"> {
+  return { keySpecs: specifications.filter((row) => row.keySpec).slice(0, CARD_KEY_SPECS_MAX).map(({ key, label, value, unit }) => ({ key, label, value, unit })) };
 }
 
 export function fixtureProductCard(overrides: Partial<StorefrontProductCard> = {}): StorefrontProductCard {
@@ -138,7 +137,6 @@ export function fixtureProductCard(overrides: Partial<StorefrontProductCard> = {
     rating: { average: 4.6, count: 12 },
     quickAdd: true,
     needsOptions: false,
-    facts: [],
     cardFacts: [],
     fields: {},
     ...overrides,
@@ -493,7 +491,7 @@ const SAMPLE_STORE: FixtureStore = {
 function bareCard(overrides: Partial<StorefrontProductCard> = {}): StorefrontProductCard {
   return fixtureProductCard({
     id: "prod_bare", title: "Untitled product", url: "/products/untitled-product",
-    compareAt: null, percentOff: null, image: null, hoverImage: null, rating: null, quickAdd: true, facts: [], keySpecs: [], ...overrides,
+    compareAt: null, percentOff: null, image: null, hoverImage: null, rating: null, quickAdd: true, keySpecs: [], ...overrides,
   });
 }
 
@@ -552,10 +550,10 @@ const OTHER_LOGO: StorefrontImage = { url: "https://media.example.com/harbor/log
 const OTHER_DARK_LOGO: StorefrontImage = { url: "https://media.example.com/harbor/logo-light.png", srcset: "https://media.example.com/harbor/logo-light.png 320w", width: 320, height: 96, alt: "Harbor & Pine" };
 
 const OTHER_SPECIFICATIONS: StorefrontSpecification[] = [
-  { group: "Size", label: "Diameter", value: "10 in", unit: "in", keySpec: true },
-  { group: "Size", label: "Weight", value: "5.1 lb", unit: "lb", keySpec: false },
-  { group: "Care", label: "Material", value: "Cast iron", unit: null, keySpec: true },
-  { group: "Care", label: "Oven safe to", value: "500 °F", unit: "°F", keySpec: true },
+  { key: "diameter", group: "Size", label: "Diameter", value: "10 in", unit: "in", keySpec: true },
+  { key: "weight", group: "Size", label: "Weight", value: "5.1 lb", unit: "lb", keySpec: false },
+  { key: "material", group: "Care", label: "Material", value: "Cast iron", unit: null, keySpec: true },
+  { key: "oven-safe-to", group: "Care", label: "Oven safe to", value: "500 °F", unit: "°F", keySpec: true },
 ];
 
 function otherCard(overrides: Partial<StorefrontProductCard> = {}): StorefrontProductCard {
@@ -577,8 +575,8 @@ const OTHER_WARRANTY: StorefrontWarranty = {
 function otherCards(): StorefrontProductCard[] {
   return [
     otherCard(),
-    otherCard({ id: "prod_board", title: "End-grain cutting board, walnut", url: "/products/walnut-board", price: usd(7200), compareAt: usd(9000), percentOff: 20, priceVaries: false, image: otherImage("board", "Walnut cutting board"), quickAdd: true, needsOptions: false, facts: [], keySpecs: [] }),
-    otherCard({ id: "prod_kettle", title: "Enamel kettle", url: "/products/enamel-kettle", price: usd(3900), priceVaries: false, image: otherImage("kettle", "Enamel kettle"), rating: null, soldOut: true, quickAdd: false, needsOptions: false, facts: [], keySpecs: [] }),
+    otherCard({ id: "prod_board", title: "End-grain cutting board, walnut", url: "/products/walnut-board", price: usd(7200), compareAt: usd(9000), percentOff: 20, priceVaries: false, image: otherImage("board", "Walnut cutting board"), quickAdd: true, needsOptions: false, keySpecs: [] }),
+    otherCard({ id: "prod_kettle", title: "Enamel kettle", url: "/products/enamel-kettle", price: usd(3900), priceVaries: false, image: otherImage("kettle", "Enamel kettle"), rating: null, soldOut: true, quickAdd: false, needsOptions: false, keySpecs: [] }),
   ];
 }
 

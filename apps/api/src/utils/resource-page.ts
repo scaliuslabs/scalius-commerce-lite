@@ -38,12 +38,10 @@ export function updatedSeconds(updatedAt: string | Date | null): number {
   return updatedAt ? epochSeconds(updatedAt) : 0;
 }
 
-/** Ascending (updatedAt, id): the order of every resource list. */
-export function updatedOrder(column: SQLWrapper, id: SQLWrapper): KeysetOrder {
-  return { column, id, direction: "asc" };
+/** Ascending (updatedAt, id): the order of every resource list; `desc` for one a person reads, newest change first. */
+export function updatedOrder(column: SQLWrapper, id: SQLWrapper, direction: KeysetOrder["direction"] = "asc"): KeysetOrder {
+  return { column, id, direction };
 }
-
-const CURSOR_SHAPE: ListCursorShape = { sort: "updatedAt", direction: "asc", kinds: ["number"] };
 
 /**
  * One page of rows in a keyset order the caller defines: `after` is the rows
@@ -111,7 +109,7 @@ export async function resourcePage<T extends { id: string }>(
 ): Promise<{ items: T[]; nextCursor: string | null }> {
   const fields = resourceRowFields(options.order);
   return keysetRowsPage({
-    shape: CURSOR_SHAPE,
+    shape: { sort: "updatedAt", direction: options.order.direction, kinds: ["number"] },
     after: (cursor) => keysetCondition(options.order, cursor),
     cursor: options.cursor,
     limit: options.limit,

@@ -9,6 +9,10 @@
  * Regenerate after a deliberate change with `pnpm capacity:budget --record`,
  * which prints this file's `BUDGETS` source.
  *
+ * A save ranks its own product alone, and only when it moved what ranks it; the bulk edit's products are listed and
+ * ranked before it, as a shop's are (2026-12-25): admin-bulk-edit-20 at standard 158 -> 96 statements.
+ * A search ranks its best matches in one read of the index (2026-12-25): page-search-miss 634 -> 326 rows, 16 -> 11 scans.
+ *
  * Refunds measured again (2026-12-25): each case makes one call and one statement less than recorded.
  *
  * An order asks first whether a product's listing row can have changed (2026-12-25): this meter's estimate counts
@@ -143,6 +147,10 @@
  * statement reads what it counts (sample records, drafts, digital SKUs), never the catalogue
  * (setup-guide-rows-read.test.ts measures that with D1's own rows read).
  *
+ * The taxes screen on the app operations (2026-12-25): opening it reads one statement less (no screen used the delivery
+ * places) and a country's page reads nothing of its own. A country's save reads its answer in the write's round trip:
+ * 5 -> 4 calls, 6 -> 8 statements. One product's group: the same 5 calls, 14 -> 16 statements. The product list counts
+ * no total any more (a count of every product, which this meter does not see) and reads its page's rows by id: 27 -> 52.
  * A shop without Firebase (2026-12-25) is not asked about it: the document comes with the settings an order's
  * message and a checkout read anyway, so every order, its message and its cancel take 1 call and 1 statement less.
  *
@@ -514,7 +522,7 @@ export const BUDGETS: Record<Capacity, Record<string, Budget>> = {
     "page-product-hit": { d1Calls: 1, d1Statements: 1, externalFetches: 0, rowsWritten: 0, rowsRead: 1, fullScans: 0 },
     "page-category-miss": { d1Calls: 6, d1Statements: 20, externalFetches: 0, rowsWritten: 0, rowsRead: 54, fullScans: 5 },
     "page-category-hit": { d1Calls: 1, d1Statements: 1, externalFetches: 0, rowsWritten: 0, rowsRead: 1, fullScans: 0 },
-    "page-search-miss": { d1Calls: 6, d1Statements: 17, externalFetches: 0, rowsWritten: 0, rowsRead: 634, fullScans: 16 },
+    "page-search-miss": { d1Calls: 6, d1Statements: 17, externalFetches: 0, rowsWritten: 0, rowsRead: 326, fullScans: 11 },
     "page-search-hit": { d1Calls: 1, d1Statements: 1, externalFetches: 0, rowsWritten: 0, rowsRead: 1, fullScans: 0 },
     "checkout-20-quote": { d1Calls: 14, d1Statements: 21, externalFetches: 0, rowsWritten: 2, rowsRead: 52, fullScans: 3 },
     "checkout-20-commit": { d1Calls: 13, d1Statements: 59, externalFetches: 0, rowsWritten: 173, rowsRead: 156, fullScans: 20 },
@@ -524,14 +532,21 @@ export const BUDGETS: Record<Capacity, Record<string, Budget>> = {
     // (the order route's one read holds the counters of the kits' items too).
     "checkout-kit-commit": { d1Calls: 13, d1Statements: 59, externalFetches: 0, rowsWritten: 71, rowsRead: 70, fullScans: 20 },
     "admin-order-list": { d1Calls: 3, d1Statements: 7, externalFetches: 0, rowsWritten: 0, rowsRead: 54, fullScans: 0 },
+    "admin-tax-open": { d1Calls: 2, d1Statements: 5, externalFetches: 0, rowsWritten: 0, rowsRead: 23, fullScans: 2 },
+    "admin-tax-settings": { d1Calls: 5, d1Statements: 6, externalFetches: 0, rowsWritten: 5, rowsRead: 15, fullScans: 1 },
+    "admin-tax-class": { d1Calls: 5, d1Statements: 5, externalFetches: 0, rowsWritten: 5, rowsRead: 4, fullScans: 0 },
+    "admin-tax-rate": { d1Calls: 5, d1Statements: 5, externalFetches: 0, rowsWritten: 5, rowsRead: 5, fullScans: 0 },
+    "admin-tax-region": { d1Calls: 4, d1Statements: 8, externalFetches: 0, rowsWritten: 5, rowsRead: 13, fullScans: 1 },
+    "admin-tax-products": { d1Calls: 3, d1Statements: 3, externalFetches: 0, rowsWritten: 0, rowsRead: 52, fullScans: 0 },
+    "admin-tax-product": { d1Calls: 5, d1Statements: 16, externalFetches: 0, rowsWritten: 10, rowsRead: 12, fullScans: 2 },
     "admin-setup-guide": { d1Calls: 15, d1Statements: 19, externalFetches: 0, rowsWritten: 0, rowsRead: 2124, fullScans: 8 },
     "admin-order-list-deep": { d1Calls: 3, d1Statements: 7, externalFetches: 0, rowsWritten: 0, rowsRead: 53, fullScans: 0 },
     "admin-order-list-gift-cards": { d1Calls: 3, d1Statements: 7, externalFetches: 0, rowsWritten: 0, rowsRead: 53, fullScans: 0 },
     // The SKU picker (2026-11-23): a page walks the products' name index (no scan); a search reads its matches and scans the option values (no text index).
     "admin-sku-picker": { d1Calls: 4, d1Statements: 4, externalFetches: 0, rowsWritten: 0, rowsRead: 23, fullScans: 0 },
     "admin-sku-picker-search": { d1Calls: 4, d1Statements: 4, externalFetches: 0, rowsWritten: 0, rowsRead: 212, fullScans: 2 },
-    "admin-bulk-edit-20": { d1Calls: 16, d1Statements: 53, externalFetches: 0, rowsWritten: 708, rowsRead: 506, fullScans: 12 },
-    "admin-product-save": { d1Calls: 15, d1Statements: 47, externalFetches: 0, rowsWritten: 30, rowsRead: 267, fullScans: 4 },
+    "admin-bulk-edit-20": { d1Calls: 15, d1Statements: 51, externalFetches: 0, rowsWritten: 335, rowsRead: 429, fullScans: 12 },
+    "admin-product-save": { d1Calls: 14, d1Statements: 33, externalFetches: 0, rowsWritten: 30, rowsRead: 249, fullScans: 4 },
     "order-status-change": { d1Calls: 16, d1Statements: 30, externalFetches: 0, rowsWritten: 8, rowsRead: 28, fullScans: 0 },
     "bulk-confirm": { d1Calls: 9, d1Statements: 75, externalFetches: 0, rowsWritten: 83, rowsRead: 50, fullScans: 0 },
     "bulk-confirm-repair": { d1Calls: 18, d1Statements: 95, externalFetches: 0, rowsWritten: 86, rowsRead: 72, fullScans: 11 },
@@ -602,7 +617,7 @@ export const BUDGETS: Record<Capacity, Record<string, Budget>> = {
     "page-product-hit": { d1Calls: 1, d1Statements: 1, externalFetches: 0, rowsWritten: 0, rowsRead: 1, fullScans: 0 },
     "page-category-miss": { d1Calls: 6, d1Statements: 20, externalFetches: 0, rowsWritten: 0, rowsRead: 54, fullScans: 5 },
     "page-category-hit": { d1Calls: 1, d1Statements: 1, externalFetches: 0, rowsWritten: 0, rowsRead: 1, fullScans: 0 },
-    "page-search-miss": { d1Calls: 6, d1Statements: 17, externalFetches: 0, rowsWritten: 0, rowsRead: 634, fullScans: 16 },
+    "page-search-miss": { d1Calls: 6, d1Statements: 17, externalFetches: 0, rowsWritten: 0, rowsRead: 326, fullScans: 11 },
     "page-search-hit": { d1Calls: 1, d1Statements: 1, externalFetches: 0, rowsWritten: 0, rowsRead: 1, fullScans: 0 },
     "checkout-20-quote": { d1Calls: 14, d1Statements: 21, externalFetches: 0, rowsWritten: 2, rowsRead: 52, fullScans: 3 },
     "checkout-20-commit": { d1Calls: 13, d1Statements: 59, externalFetches: 0, rowsWritten: 173, rowsRead: 156, fullScans: 20 },
@@ -612,14 +627,21 @@ export const BUDGETS: Record<Capacity, Record<string, Budget>> = {
     // (the order route's one read holds the counters of the kits' items too).
     "checkout-kit-commit": { d1Calls: 13, d1Statements: 59, externalFetches: 0, rowsWritten: 71, rowsRead: 70, fullScans: 20 },
     "admin-order-list": { d1Calls: 3, d1Statements: 7, externalFetches: 0, rowsWritten: 0, rowsRead: 54, fullScans: 0 },
+    "admin-tax-open": { d1Calls: 2, d1Statements: 5, externalFetches: 0, rowsWritten: 0, rowsRead: 23, fullScans: 2 },
+    "admin-tax-settings": { d1Calls: 5, d1Statements: 6, externalFetches: 0, rowsWritten: 5, rowsRead: 15, fullScans: 1 },
+    "admin-tax-class": { d1Calls: 5, d1Statements: 5, externalFetches: 0, rowsWritten: 5, rowsRead: 4, fullScans: 0 },
+    "admin-tax-rate": { d1Calls: 5, d1Statements: 5, externalFetches: 0, rowsWritten: 5, rowsRead: 5, fullScans: 0 },
+    "admin-tax-region": { d1Calls: 4, d1Statements: 8, externalFetches: 0, rowsWritten: 5, rowsRead: 13, fullScans: 1 },
+    "admin-tax-products": { d1Calls: 3, d1Statements: 3, externalFetches: 0, rowsWritten: 0, rowsRead: 52, fullScans: 0 },
+    "admin-tax-product": { d1Calls: 5, d1Statements: 16, externalFetches: 0, rowsWritten: 10, rowsRead: 12, fullScans: 2 },
     "admin-setup-guide": { d1Calls: 15, d1Statements: 19, externalFetches: 0, rowsWritten: 0, rowsRead: 2124, fullScans: 8 },
     "admin-order-list-deep": { d1Calls: 3, d1Statements: 7, externalFetches: 0, rowsWritten: 0, rowsRead: 53, fullScans: 0 },
     "admin-order-list-gift-cards": { d1Calls: 3, d1Statements: 7, externalFetches: 0, rowsWritten: 0, rowsRead: 53, fullScans: 0 },
     // The SKU picker (2026-11-23): a page walks the products' name index (no scan); a search reads its matches and scans the option values (no text index).
     "admin-sku-picker": { d1Calls: 4, d1Statements: 4, externalFetches: 0, rowsWritten: 0, rowsRead: 23, fullScans: 0 },
     "admin-sku-picker-search": { d1Calls: 4, d1Statements: 4, externalFetches: 0, rowsWritten: 0, rowsRead: 212, fullScans: 2 },
-    "admin-bulk-edit-20": { d1Calls: 16, d1Statements: 158, externalFetches: 0, rowsWritten: 2340, rowsRead: 810, fullScans: 12 },
-    "admin-product-save": { d1Calls: 15, d1Statements: 68, externalFetches: 0, rowsWritten: 30, rowsRead: 295, fullScans: 4 },
+    "admin-bulk-edit-20": { d1Calls: 15, d1Statements: 96, externalFetches: 0, rowsWritten: 815, rowsRead: 489, fullScans: 12 },
+    "admin-product-save": { d1Calls: 14, d1Statements: 33, externalFetches: 0, rowsWritten: 30, rowsRead: 249, fullScans: 4 },
     "order-status-change": { d1Calls: 16, d1Statements: 30, externalFetches: 0, rowsWritten: 8, rowsRead: 28, fullScans: 0 },
     "bulk-confirm": { d1Calls: 87, d1Statements: 418, externalFetches: 0, rowsWritten: 420, rowsRead: 266, fullScans: 0 },
     "bulk-confirm-repair": { d1Calls: 94, d1Statements: 258, externalFetches: 0, rowsWritten: 183, rowsRead: 168, fullScans: 11 },

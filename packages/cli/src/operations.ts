@@ -706,7 +706,7 @@ export async function operationsDescribe(
   full = false,
 ): Promise<Record<string, unknown>> {
   const { document, operations } = await getIndexedOperations(runtime, profile);
-  const selected = findOperation(operationsForProfile(profile, operations), id);
+  const selected = findOperation(operationsForProfile(profile, operations), id, document);
   return {
     operationId: selected.id,
     summary: selected.operation.summary ?? null,
@@ -728,7 +728,7 @@ export async function operationsDescribe(
 
 export async function operationsRun(runtime: Runtime, profile: ResolvedProfile, id: string, options: RunOperationOptions): Promise<OperationExecutionResult> {
   const { document, operations } = await getIndexedOperations(runtime, profile);
-  return executeOperation(runtime, profile, document, findOperation(operationsForProfile(profile, operations), id), options);
+  return executeOperation(runtime, profile, document, findOperation(operationsForProfile(profile, operations), id, document), options);
 }
 
 interface BatchStep {
@@ -837,7 +837,7 @@ export async function operationsBatch(runtime: Runtime, profile: ResolvedProfile
   const { document, operations } = await getIndexedOperations(runtime, profile);
   const batch = parseBatch(input);
   const selectedSteps = batch.steps.map((step) => {
-    const selected = findOperation(operations, step.operationId);
+    const selected = findOperation(operations, step.operationId, document);
     if (selected.agent.batch === "forbidden") throw new CliError(5, "batch_forbidden", `Operation '${selected.id}' cannot run in a batch.`);
     if (selected.agent.transport === "octet-stream") throw new CliError(5, "batch_forbidden", `Raw file operation '${selected.id}' cannot run in a batch.`);
     return { step, selected };

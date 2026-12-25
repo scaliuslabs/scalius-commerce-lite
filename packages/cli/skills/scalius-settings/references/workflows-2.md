@@ -36,5 +36,5 @@ ops: dashboard.setup.checklist -> dashboard.checkout.readiness_get
 - Report each open step with the operation it names; checkout readiness lists what blocks orders.
 
 ### Charge VAT or sales tax (`dashboard.vat-charge`)
-ops: dashboard.taxes.regions_list -> dashboard.taxes.regions_create[approval] -> dashboard.taxes.rates_create[approval] -> dashboard.taxes.preview
+ops: dashboard.resources.tax_regions.list -> dashboard.resources.tax_regions.create[approval] -> dashboard.resources.tax_rates.create[approval] -> dashboard.taxes.preview
 - Create the country's tax region if it is missing, then its rate; whether prices include tax belongs to the market.

@@ -25,7 +25,7 @@ import { orderErrorMessage, useRecordOrderDispute } from "~/lib/api-mutations/or
 import type { OrderPaymentsPayload } from "~/lib/api-query-options/orders";
 import { formatSavedMinorAmount } from "~/lib/order-money-format";
 import { typedMinor } from "~/lib/typed-money";
-import { MoneyInput } from "../shared/MoneyInput";
+import { MoneyInput, useUnreadAmount } from "../shared/MoneyInput";
 import { CommandKeyNotice } from "~/components/admin/shared/CommandKeyNotice";
 
 /** A payment and what it still holds: the most a chargeback on it may take. */
@@ -64,6 +64,7 @@ export function RecordDisputeDialog({
   if (payments.length > 0 && payments !== shown) setShown(payments);
   const list = payments.length > 0 ? payments : shown;
   const payment: Payment | undefined = list.find((each) => each.id === paymentId) ?? list[0];
+  const unread = useUnreadAmount(payment?.currency ?? "");
   const heldOf = (each: Payment) => fromMinor(each.heldMinor, getDecimalPlaces(each.currency));
   const heldMoneyOf = (each: Payment) =>
     formatSavedMinorAmount(each.heldMinor, { currencyCode: each.currency, decimalPlaces: getDecimalPlaces(each.currency) });
@@ -94,7 +95,7 @@ export function RecordDisputeDialog({
   function check() {
     if (!payment) return {};
     const found: { amount?: string; reason?: string } = {};
-    if (amount === null || !Number.isFinite(amount) || amount <= 0) found.amount = t("amountRequired");
+    if (amount === null || !Number.isFinite(amount) || amount <= 0) found.amount = unread(amount) ?? t("amountRequired");
     else if (typedMinor(amount, payment.currency) > payment.heldMinor) found.amount = t("amountTooHigh", { amount: heldMoney });
     if (!reason.trim()) found.reason = t("reasonRequired");
     return found;

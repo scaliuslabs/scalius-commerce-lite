@@ -78,6 +78,7 @@
        "shade": {
         "type": "string",
         "enum": [
+         "none",
          "light",
          "strong"
         ]
@@ -1476,6 +1477,7 @@
        "shade": {
         "type": "string",
         "enum": [
+         "none",
          "light",
          "strong"
         ]
@@ -2751,9 +2753,10 @@
        "source": {
         "type": "string",
         "enum": [
+         "menu+tree",
+         "tree+menu",
          "menu",
-         "category-tree",
-         "tree+menu"
+         "category-tree"
         ]
        },
        "maxTopItems": {
@@ -6546,6 +6549,7 @@
      "shade": {
       "type": "string",
       "enum": [
+       "none",
        "light",
        "strong"
       ]

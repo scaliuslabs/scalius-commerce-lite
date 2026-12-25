@@ -23,12 +23,9 @@ interface Props {
   class?: string;
 }
 
-const { shape, id, departments = [], class: className } = Astro.props;
+const { shape, id, departments: scopes = [], class: className } = Astro.props;
 const { language } = await currentRequestTheme(Astro.locals);
 const copy = storefrontCopy(language).chrome.header;
-const scopes = departments
-  .filter((item) => item.href?.startsWith("/categories/"))
-  .slice(0, 24);
 const currentQuery = Astro.url.pathname === "/search" ? Astro.url.searchParams.get("q")?.slice(0, 200) ?? "" : "";
 ---
 

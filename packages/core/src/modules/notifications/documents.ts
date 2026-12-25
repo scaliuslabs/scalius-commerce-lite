@@ -121,6 +121,8 @@ export interface NotificationSettings {
    * subscribers. Staff pushes always use Web Push and Firebase.
    */
   pushProvider: string;
+  /** The merchant saved the buyer rules while SMS worked: what is off there is off on purpose (`offersOrderSms`). */
+  smsRulesChosen: boolean;
 }
 
 export const notificationsDocument = defineSettingsDocument<NotificationSettings>({
@@ -140,6 +142,7 @@ export const notificationsDocument = defineSettingsDocument<NotificationSettings
     whatsappOrderTemplateName: z.string(),
     whatsappOrderTemplateLanguage: z.string(),
     pushProvider: z.string().max(160),
+    smsRulesChosen: z.boolean(),
   }),
   defaults: {
     orderChannels: DEFAULT_CUSTOMER_NOTIFICATION_CHANNELS,
@@ -148,6 +151,7 @@ export const notificationsDocument = defineSettingsDocument<NotificationSettings
     whatsappOrderTemplateName: "order_status_update",
     whatsappOrderTemplateLanguage: "en_US",
     pushProvider: "",
+    smsRulesChosen: false,
   },
 });
 

@@ -6,9 +6,8 @@
 //   `product_recommendations`; callers bound the list by the capacity.
 //   Only changed slots are written (D1 bills rows written): an unchanged list
 //   writes nothing.
-// - `recommendationRefreshTargets` is who to refresh after a catalogue
-//   write: the products, the products currently recommending them, and a
-//   bounded set of newest public peers in their categories.
+// - `refreshWrittenRecommendations` follows a catalogue write: the written
+//   products whose ranking it can change, and the neighbours of a new one.
 // - `recommendationRotationBatch`: the next public products after a
 //   persisted cursor, in id order, so a lap visits every public product once
 //   (an unchanged list leaves `computed_at` alone, so a staleness order would
@@ -26,6 +25,7 @@ import {
     orderReturnLines,
     orderReturns,
     orders,
+    productAttributeValues,
     productBuyerState,
     productRecommendations,
     productSalesStats,
@@ -37,16 +37,17 @@ import { and, asc, eq, gt, gte, sql, type SQL } from "drizzle-orm";
 import { cacheDep } from "@scalius/shared/cache-deps";
 import {
     ALSO_BOUGHT_WINDOW_SECONDS,
+    DEFAULT_RECOMMENDATION_LIMIT,
     POPULAR_WINDOW_SECONDS,
     rankRecommendationLists,
     recommendationRowReason,
     STORED_RECOMMENDATION_LIMIT,
 } from "./recommendations";
 
-/** Newest public category peers refreshed after a product write. */
-const RECOMMENDATION_CATEGORY_PEERS = 11;
-/** Products currently recommending a written product, refreshed with it. */
-const RECOMMENDATION_REVERSE_PEERS = 12;
+/** A write answered this long ago at most is the one the refresh follows. */
+const JUST_WRITTEN_SECONDS = 120;
+/** Neighbours a new product brings: as many as a page shows beside it. */
+const NEW_PRODUCT_NEIGHBOURS = DEFAULT_RECOMMENDATION_LIMIT;
 const SALES_WINDOW_SECONDS = 30 * 86_400;
 const REAL_ORDER_STATUSES = ["pending", "processing", "confirmed", "shipped", "delivered", "completed"] as const;
 
@@ -143,39 +144,44 @@ export async function refreshProductRecommendations(
 }
 
 /**
- * Who to refresh after the given products change: themselves, the products
- * whose stored lists name them, and the newest public products of their
- * published categories. Bounded to about 24 products per written product.
+ * After a save: ranks again those of the written products whose save changed a
+ * fact their ranking reads: the listing row (`product_buyer_state`:
+ * visibility, price, availability, category), an attribute value, or the
+ * product itself is gone. A new title, text, photo or search setting changes
+ * none, and refreshes nothing. A product seen for the first time (it has no
+ * stored list yet) also brings its nearest neighbours, the first of its own
+ * new list, so it is beside them the same day. The rotation follows with the
+ * rest, and with a product whose last attribute value was taken away (no row
+ * is left to tell): any such change starts its next lap
+ * (`recommendationInputsSince`). At most `limit` products in all.
  */
-export async function recommendationRefreshTargets(
-    db: Database,
-    productIds: readonly string[],
-): Promise<string[]> {
+export async function refreshWrittenRecommendations(db: Database, productIds: readonly string[], limit: number): Promise<void> {
     const ids = uniqueIds(productIds).slice(0, 90);
-    if (ids.length === 0) return [];
-    const peerLimit = RECOMMENDATION_CATEGORY_PEERS * ids.length;
-    const [reverse, categories] = await Promise.all([
-        db.select({ id: productRecommendations.productId })
-            .from(productRecommendations)
-            .where(sql`${productRecommendations.recommendedProductId} IN ${idSet(ids)}`)
-            .limit(RECOMMENDATION_REVERSE_PEERS * ids.length)
-            .all(),
-        // One index range per category, in the list's own order, never the whole category.
-        db.select({
-            peers: sql<string>`(SELECT json_group_array(json_object('id', peer.product_id, 'at', peer.product_created_at)) FROM (
-                SELECT newest.product_id, newest.product_created_at FROM product_buyer_state AS newest
-                WHERE newest.is_public = 1 AND newest.category_id = written.category_id
-                ORDER BY newest.product_created_at DESC, newest.product_id LIMIT ${sql.raw(String(peerLimit))}
-            ) AS peer)`,
-        })
-            .from(sql`(SELECT DISTINCT category_id FROM ${products} WHERE ${products.id} IN ${idSet(ids)} AND category_id IS NOT NULL) AS written`)
-            .all(),
-    ]);
-    const peers = categories
-        .flatMap((row) => JSON.parse(row.peers ?? "[]") as Array<{ id: string; at: number }>)
-        .sort((left, right) => right.at - left.at)
-        .slice(0, peerLimit);
-    return uniqueIds([...ids, ...reverse.map((row) => row.id), ...peers.map((row) => row.id)]);
+    if (ids.length === 0) return;
+    // `refreshed_at` moves only with a row that changed, by the database's clock.
+    const since = sql.raw(`unixepoch() - ${JUST_WRITTEN_SECONDS}`);
+    const moved = (await db.all<{ id: string; listed: number }>(sql`
+        SELECT CAST(written.value AS TEXT) AS "id",
+            CASE WHEN EXISTS (SELECT 1 FROM ${productRecommendations} WHERE ${productRecommendations.productId} = CAST(written.value AS TEXT)) THEN 1 ELSE 0 END AS "listed"
+        FROM json_each(${JSON.stringify(ids)}) AS written
+        LEFT JOIN ${productBuyerState} ON ${productBuyerState.productId} = CAST(written.value AS TEXT)
+        WHERE ${productBuyerState.productId} IS NULL OR ${productBuyerState.refreshedAt} >= ${since}
+            OR EXISTS (SELECT 1 FROM ${productAttributeValues} WHERE ${productAttributeValues.productId} = CAST(written.value AS TEXT)
+                AND ${productAttributeValues.createdAt} >= ${since})
+    `)).slice(0, limit);
+    await refreshProductRecommendations(db, moved.map((row) => row.id));
+    const arrived = moved.filter((row) => Number(row.listed) === 0).map((row) => row.id);
+    const room = Math.min(limit - moved.length, NEW_PRODUCT_NEIGHBOURS);
+    if (arrived.length === 0 || room <= 0) return;
+    // A product that is not public has no list, so it brings nobody.
+    const neighbours = await db.all<{ id: string }>(sql`
+        SELECT ${productRecommendations.recommendedProductId} AS "id" FROM ${productRecommendations}
+        WHERE ${productRecommendations.productId} IN ${idSet(arrived)} AND ${productRecommendations.reason} IN ('also_bought', 'similar')
+            AND ${productRecommendations.recommendedProductId} NOT IN ${idSet(moved.map((row) => row.id))}
+        GROUP BY ${productRecommendations.recommendedProductId}
+        ORDER BY MIN(${productRecommendations.position}), ${productRecommendations.recommendedProductId} LIMIT ${sql.raw(String(room))}
+    `);
+    await refreshProductRecommendations(db, neighbours.map((row) => row.id));
 }
 
 /** Public products with a real order line since `soldSince` (new co-purchases), at most `limit`. */

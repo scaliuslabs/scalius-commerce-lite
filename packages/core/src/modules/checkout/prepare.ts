@@ -1,3 +1,5 @@
+import { buyerLineTitle, orderLineBuyerText } from "../order-kernel";
+import { orderBuyerRead } from "../products";
 import { checkoutFileAttributeKeys, validateCheckoutAttributes } from "./attributes";
 // src/modules/checkout/prepare.ts
 // Storefront order creation — validates and prepares orders for the commit.
@@ -784,6 +786,7 @@ export async function createStorefrontOrder(
             // The apps' lines and line prices, as the quote saw them.
             linePricer: createAppLinePricer(storefrontDb, appOptions.apps, appContext),
             transformer: createCartTransformer(storefrontDb, appOptions.apps, appContext),
+            buyerRead: orderBuyerRead(data.presence),
         },
     );
 
@@ -905,6 +908,7 @@ export async function createStorefrontOrder(
     const lineTypeByIndex = new Map(cartValidation.items.map((item, position) => [item.index, lineTypes[position]!]));
     // Each bundle line's membership; an expanded bundle's buyer inputs are frozen once, on its anchor (the line holding its add-ons).
     const lineBundles = orderLineBundles(cartValidation.items);
+    const kitWords = new Map((cartValidation.transform?.expansions ?? []).flatMap(({ sourceIndex, words }) => words ? [[sourceIndex, words] as const] : []));
     const preparedItems = orderLines.map((item, idx) => {
         const validatedItem = validatedItemByIndex.get(idx)!;
         return {
@@ -930,6 +934,10 @@ export async function createStorefrontOrder(
             fulfillmentType: lineTypeByIndex.get(idx)!,
             productName: validatedItem.productName,
             variantLabel: validatedItem.variantLabel,
+            buyerText: orderLineBuyerText(validatedItem, validatedItem.words, validatedItem.bundle?.kit ? {
+                title: validatedItem.bundle.title,
+                buyerTitle: kitWords.has(validatedItem.sourceIndex) ? buyerLineTitle(kitWords.get(validatedItem.sourceIndex)!) : null,
+            } : null),
             inventoryTracked: validatedItem.inventoryTracked,
             taxClassId: validatedItem.taxClassId,
             productImageMediaId: validatedItem.productImageMediaId,
@@ -1187,6 +1195,7 @@ export async function createStorefrontOrder(
                 quantity: item.quantity,
                 productName: item.productName,
                 variantLabel: item.variantLabel,
+                buyerText: item.buyerText,
                 inventoryTracked: item.inventoryTracked,
                 productImageMediaId: item.productImageMediaId,
                 fulfillmentType: item.fulfillmentType,

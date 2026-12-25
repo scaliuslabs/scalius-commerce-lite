@@ -19,7 +19,7 @@ import { addressesIn, addressesInText, hostOfAddress, isSharedHost, type FoundAd
 import { eq } from "drizzle-orm";
 import type { AgentOperationPolicy } from "../openapi/agent-operation-manifest";
 import type { AgentOperationInput } from "./dispatch-error";
-import { UNTRUSTED_LABEL } from "./mcp/untrusted";
+import { UNTRUSTED_LABEL } from "@scalius/shared/buyer-text";
 import type { AgentPrincipal } from "./types";
 
 export interface OutsideReach {

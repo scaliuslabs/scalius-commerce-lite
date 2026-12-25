@@ -13,13 +13,7 @@ import {
 } from "./artifacts";
 import { sha256Hex } from "@scalius/shared/hash";
 import { AgentDispatchError } from "./dispatch-error";
-/**
- * The buyer-text label (`mcp/untrusted.ts` UNTRUSTED_LABEL), kept here so the
- * admin routes that import this module never load the operation manifest
- * that module reads (generated-payload-boundaries.test.ts).
- */
-export const ARTIFACT_UNTRUSTED_LABEL = "untrusted";
-const UNTRUSTED_LABEL = ARTIFACT_UNTRUSTED_LABEL;
+import { UNTRUSTED_LABEL } from "@scalius/shared/buyer-text";
 import type { AgentPrincipal } from "./types";
 
 const ARTIFACT_ID_PATTERN = /^aah_[A-Za-z0-9_-]{20}$/;

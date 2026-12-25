@@ -3291,6 +3291,7 @@
           },
           "value": {
            "nullable": true,
+           "x-scalius-buyer-text": true,
            "description": "JSON per the field type (lists as arrays, money as { amountMinor, currency }: integer minor units of the store currency); null when unset."
           },
           "updatedAt": {
@@ -3390,6 +3391,7 @@
           },
           "value": {
            "nullable": true,
+           "x-scalius-buyer-text": true,
            "description": "JSON per the field type (lists as arrays, money as { amountMinor, currency }: integer minor units of the store currency); null when unset."
           },
           "updatedAt": {
@@ -4233,6 +4235,7 @@
           },
           "value": {
            "nullable": true,
+           "x-scalius-buyer-text": true,
            "description": "JSON per the field type (lists as arrays, money as { amountMinor, currency }: integer minor units of the store currency); null when unset."
           },
           "updatedAt": {
@@ -4374,6 +4377,7 @@
           },
           "value": {
            "nullable": true,
+           "x-scalius-buyer-text": true,
            "description": "JSON per the field type (lists as arrays, money as { amountMinor, currency }: integer minor units of the store currency); null when unset."
           },
           "updatedAt": {
@@ -8849,11 +8853,18 @@
           "body": {
            "type": "string",
            "nullable": true,
+           "x-scalius-buyer-text": true,
            "description": "The line's words. On `request_submitted` they are the buyer's own: an app without `read_conversations` gets null, here and in `data.reason`."
           },
           "data": {
            "type": "object",
            "nullable": true,
+           "properties": {
+            "reason": {
+             "nullable": true,
+             "x-scalius-buyer-text": true
+            }
+           },
            "additionalProperties": {}
           },
           "actorName": {
@@ -27636,6 +27647,33 @@
       "description": "Only products or SKUs put in this class.",
       "name": "taxClassId",
       "in": "query"
+     },
+     {
+      "schema": {
+       "type": "string",
+       "minLength": 1,
+       "maxLength": 180,
+       "description": "Only products whose name or slug holds it, or SKUs whose code, options or product name does."
+      },
+      "required": false,
+      "description": "Only products whose name or slug holds it, or SKUs whose code, options or product name does.",
+      "name": "search",
+      "in": "query"
+     },
+     {
+      "schema": {
+       "type": "string",
+       "enum": [
+        "oldest",
+        "newest"
+       ],
+       "default": "oldest",
+       "description": "`oldest`: least recently updated first, for a sync; `newest`: the latest change first."
+      },
+      "required": false,
+      "description": "`oldest`: least recently updated first, for a sync; `newest`: the latest change first.",
+      "name": "order",
+      "in": "query"
      }
     ]
    },
@@ -27879,7 +27917,7 @@
           "type": "string",
           "minLength": 1,
           "maxLength": 180,
-          "description": "An active tax class (tax_classes.list)."
+          "description": "An active tax class (tax_classes.list). Send it or `newTaxClassName`, one of the two."
          },
          "name": {
           "type": "string",
@@ -27911,11 +27949,16 @@
          "isActive": {
           "type": "boolean",
           "default": true
+         },
+         "newTaxClassName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120,
+          "description": "Starts a tax class of this name with the rate, in one step; the store's default class when it has none."
          }
         },
         "required": [
          "taxRegionId",
-         "taxClassId",
          "name",
          "rateBps"
         ],
@@ -33095,7 +33138,8 @@
        },
        "title": {
         "type": "string",
-        "maxLength": 4000
+        "maxLength": 4000,
+        "x-scalius-buyer-text": true
        },
        "options": {
         "type": "array",
@@ -33104,11 +33148,13 @@
          "properties": {
           "name": {
            "type": "string",
-           "maxLength": 100
+           "maxLength": 100,
+           "x-scalius-buyer-text": true
           },
           "value": {
            "type": "string",
-           "maxLength": 200
+           "maxLength": 200,
+           "x-scalius-buyer-text": true
           }
          },
          "required": [
@@ -34446,7 +34492,8 @@
        "name": {
         "type": "string",
         "nullable": true,
-        "maxLength": 4000
+        "maxLength": 4000,
+        "x-scalius-buyer-text": true
        },
        "sizeBytes": {
         "type": "integer",
@@ -34683,7 +34730,8 @@
          "name": {
           "type": "string",
           "nullable": true,
-          "maxLength": 4000
+          "maxLength": 4000,
+          "x-scalius-buyer-text": true
          },
          "sizeBytes": {
           "type": "integer",
@@ -39098,6 +39146,23 @@
         "nullable": true,
         "maxLength": 4000
        },
+       "buyer": {
+        "type": "object",
+        "properties": {
+         "title": {
+          "type": "string"
+         },
+         "variantLabel": {
+          "type": "string",
+          "nullable": true,
+          "maxLength": 4000
+         }
+        },
+        "required": [
+         "title",
+         "variantLabel"
+        ]
+       },
        "sku": {
         "type": "string",
         "nullable": true,
@@ -42088,6 +42153,19 @@
     "productId": {
      "type": "string"
     },
+    "productName": {
+     "type": "string"
+    },
+    "variantLabel": {
+     "type": "string",
+     "nullable": true,
+     "description": "A SKU's options (`Red / M`); null for a product and for a product's only SKU."
+    },
+    "sku": {
+     "type": "string",
+     "nullable": true,
+     "description": "A SKU's code; null for a product."
+    },
     "taxClassId": {
      "type": "string",
      "nullable": true,
@@ -42108,6 +42186,9 @@
     "kind",
     "id",
     "productId",
+    "productName",
+    "variantLabel",
+    "sku",
     "taxClassId",
     "revision",
     "updatedAt"

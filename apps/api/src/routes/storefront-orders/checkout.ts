@@ -595,6 +595,7 @@ export async function submitContextCheckout(
         },
         customerEmail: data.customerEmail,
         customerPhone: data.customerPhone,
+        presence: data.presence,
         // The order's market prices the lines (MARKETS-DESIGN D5); a segment
         // price list reads the session row of this batch.
         billingCountryCode: data.billingCountryCode ?? agentBilling?.billingCountryCode,
