@@ -1,4 +1,4 @@
-import { checkoutText } from "@/lib/checkout-text";
+import { checkoutText, pageDigits } from "@/lib/checkout-text";
 import { addToCart, cartLineKeyFor, replaceCartLine, startBuyNow, type CartAddFailureReason, type CartItemOption } from "@/store/cart";
 import { clearCartLineEdit, readCartLineEdit, type CartLineEdit } from "@/lib/cart/line-edit";
 import { getCurrencyCode } from "@/lib/currency";
@@ -298,7 +298,7 @@ async function loadBuyerInputs(form: HTMLFormElement) {
 
 /** The edited line's quantity, answers and purchase options, in what the buyer has not changed yet. */
 function prefillEdit(edit: CartLineEdit) {
-  if (cache.quantity?.value === "1") cache.quantity.value = String(edit.quantity);
+  if (cache.quantity && currentQuantity() === 1) cache.quantity.value = pageDigits(String(edit.quantity));
   const answers = new Map(edit.properties.map(({ key, value }) => [`${BUYER_INPUT_FIELD_PREFIX}${key}`, value]));
   for (const field of buyerInputFields()) {
     const value = answers.get(field.name);
@@ -399,7 +399,7 @@ function hideExpiredOffers() {
 }
 
 /**
- * The quantity accepts Bangla digits, never changes silently, and says so
+ * The quantity shows the page's digits and accepts Bangla and Latin ones, never changes silently, and says so
  * when it is capped at the most one order line can hold.
  */
 function typedQuantity(value: string): number {
@@ -430,7 +430,7 @@ function readQuantity(): number {
   if (!input) return fieldlessQuantity();
   const typed = typedQuantity(input.value);
   const quantity = currentQuantity();
-  input.value = String(quantity);
+  input.value = pageDigits(String(quantity));
   const capped = Number.isFinite(typed) && typed > QUANTITY_CONSTRAINTS.MAX;
   if (message) {
     message.textContent = capped
@@ -1202,8 +1202,7 @@ async function addSelected(redirect: boolean, focusProblem: boolean, selection: 
   // instead (the answers stay in the form).
   if (buyerInputsReady && !(await buyerInputsReady)) {
     if (state.edit || !cache.form) return fail(cache.actions?.dataset.cartAddFailedText ?? "", "failed");
-    // Bangla digits become the quantity's own first, so the browser's
-    // (English) pattern message never shows for them.
+    // Tidied first, so the browser's (English) pattern message never shows for it.
     readQuantity();
     if (!cache.form.reportValidity()) return setError("input_invalid");
     const field = cache.form.querySelector<HTMLInputElement>('input[type="hidden"][name="variant"]');

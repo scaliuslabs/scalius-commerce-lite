@@ -540,6 +540,7 @@ interface CustomerOrderDetailCod {
 export interface CustomerOrderTimelineEvent {
   id: string;
   type: "order" | "payment" | "refund" | "request";
+  requestType?: string;
   status: string;
   label: string;
   happenedAt: string | null;
