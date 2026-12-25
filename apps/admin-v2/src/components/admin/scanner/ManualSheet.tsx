@@ -197,7 +197,7 @@ export function ManualSheet({
               onClick={() => {
                 setIsAbsolute(!isAbsolute);
                 setAdjustment(0);
-                setAbsoluteValue("");
+                setCounted(null);
               }}
               className="flex h-11 items-center gap-2 rounded-full bg-muted px-4 text-body text-muted-foreground active:bg-accent"
             >
