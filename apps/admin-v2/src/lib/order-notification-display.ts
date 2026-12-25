@@ -32,7 +32,7 @@ export function notificationIssue(value: string | null | undefined): Notificatio
   if (/attempt_limit_reached|dlq_terminal/.test(text)) return "stopped";
   if (
     /provider_blocked_until_settings_save|credential|could not be decrypted|api key|invalid token|invalid_grant|service account|private key|unauthori[sz]ed|authorization required|authentication failed|forbidden|sender|balance|credit/.test(text)
-    || /\b(?:http|status|code|error)[^0-9]*(?:400|401|402|403|404|405|422)\b/.test(text)
+    || /\b(?:http|status|code|error)[^0-9]*(?:401|402|403)\b/.test(text)
   ) {
     return "providerSetup";
   }

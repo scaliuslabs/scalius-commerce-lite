@@ -37,14 +37,14 @@ export function merchandise(input: {
 
 /** A cart line (the cart store's) with `quantity` units. */
 export function cartLine(
-  item: { id: string; variantId?: string; name?: string; price?: number },
+  item: { id: string; variantId?: string; name?: string; price?: number; currency?: string },
   quantity: number,
 ): BuyerLine {
-  return { merchandise: merchandise({ productId: item.id, variantId: item.variantId, title: item.name, price: item.price }), quantity };
+  return { merchandise: merchandise({ productId: item.id, variantId: item.variantId, title: item.name, price: item.price, currency: item.currency }), quantity };
 }
 
 /** The lines of a cart (the cart store's items), bounded. */
-export function cartLines(items: Readonly<Record<string, { id: string; variantId?: string; name?: string; price?: number; quantity: number }>>): BuyerLine[] {
+export function cartLines(items: Readonly<Record<string, { id: string; variantId?: string; name?: string; price?: number; currency?: string; quantity: number }>>): BuyerLine[] {
   return Object.values(items).slice(0, BUYER_EVENT_LIMITS.lines).map((item) => cartLine(item, item.quantity));
 }
 

@@ -1,4 +1,4 @@
-// The bundled loader (Workers Free, or the operator's choice): plugins listed
+// The bundled loader (small capacity, or the operator's choice): plugins listed
 // in scalius.plugins.json are compiled into the API Worker through the
 // generated `bundled.gen.ts` map of lazy imports, so a plugin costs nothing
 // until it runs. It runs in-process with the same wrapper semantics as the

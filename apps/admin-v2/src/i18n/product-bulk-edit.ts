@@ -38,7 +38,7 @@ export const productBulkEditMessages = defineMessages({
     bulkEditGoneBody: "They were deleted or moved to trash since you chose them. Select products again in the Products list.",
     bulkEditSomeGone: "{count, plural, one {# chosen product is no longer here: it was deleted or moved to trash.} other {# chosen products are no longer here: they were deleted or moved to trash.}}",
     bulkEditLoading: "Loading products",
-    /** Shown while a save takes more than one request (a plan's share per request). */
+    /** Shown while a save takes more than one request (the store's share per request). */
     bulkEditSaving: "Saved {done} of {total} products…",
   },
   bn: {

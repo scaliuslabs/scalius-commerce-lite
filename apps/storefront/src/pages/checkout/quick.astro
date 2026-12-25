@@ -51,7 +51,7 @@ import { applyQuickCheckoutLineInputs, quickCheckoutCheckItems } from "@/lib/che
 import { cartLineInputCopy } from "@/lib/cart-line-input-copy";
 import { lineEntryWords } from "@scalius/shared/line-entry-words";
 import { describeRejectedCode } from "@/lib/cart/discount-panel";
-import { formatMoney } from "@/lib/currency";
+import { pageMoney } from "@/lib/currency";
 import { ENDED_CUSTOMER_SESSION_COOKIES, getCustomerSessionTokenFromCookie } from "@/lib/customer-session-cookie";
 import { createOrderReceiptCookieHeader } from "@/lib/order-receipt-cookie";
 import { pendingStorefrontContextCookie } from "@/lib/checkout/context-session";
@@ -399,7 +399,7 @@ const codeApplied = Boolean(form.discountCode && quote?.discounts.some((line) =>
 const codeMessage = !form.discountCode || !quote
   ? ""
   : codeRejection
-    ? `${form.discountCode}: ${describeRejectedCode(codeRejection, copy)}`
+    ? `${form.discountCode}: ${describeRejectedCode(codeRejection, copy, quote.currencyCode)}`
     : codeApplied
       ? checkoutText(copy.discountAppliedText, { code: form.discountCode })
       : "";
@@ -408,12 +408,13 @@ const deliveryCharged = quote
   ? Math.max(0, quote.shippingAmount - deliveryDiscounts.reduce((sum, line) => sum + line.shippingAmount, 0))
   : 0;
 const dueText = mode === "pickup" ? copy.dueAtPickupText : mode === "none" ? copy.dueAtServiceText : copy.dueOnDeliveryText;
-// Rates are listed in the page's currency; the quote is in the order's
-// (its market's, MARKETS-DESIGN step 6), which checkout charges.
+// Rates and the quote each name their currency: the market's selling to the
+// address (MARKETS-DESIGN step 6), which checkout charges, not always the page's.
 const pageCurrency = { code: layoutData?.currency?.code ?? "BDT", symbol: layoutData?.currency?.symbol };
-const quoteMoney = (amount: number) => formatMoney(amount, quote && quote.currencyCode !== pageCurrency.code ? { code: quote.currencyCode } : pageCurrency);
+const moneyIn = pageMoney(pageCurrency);
+const quoteMoney = (amount: number) => moneyIn(amount, quote?.currencyCode);
 const rateLabel = (rate: ShippingMethod & { quoted?: true }) =>
-  hasPendingShippingRate(rate) ? copy.loadingText : rate.fee === 0 ? copy.freeText : formatMoney(rate.fee, pageCurrency);
+  hasPendingShippingRate(rate) ? copy.loadingText : rate.fee === 0 ? copy.freeText : moneyIn(rate.fee, rate.currencyCode);
 
 const labelClass = "mb-1 block text-sm font-medium text-foreground";
 const fieldClass =
@@ -688,7 +689,7 @@ if (pendingContextCookie) Astro.response.headers.append("Set-Cookie", pendingCon
                   {item.variantLabel && <p class="text-muted-foreground">{item.variantLabel}</p>}
                   {(item.purchaseOptions ?? []).map((option) => <p class="font-medium text-foreground">{option.title}</p>)}
                   {[...item.properties, ...(item.adjustments ?? [])].map((property) => (
-                    <p class="break-words text-muted-foreground"><LongAnswer text={cartLinePropertyText(property, copy.customizationSurchargeText, copy, quote?.currencyCode)} words={longAnswerWords(pageLanguage())}>{cartLinePropertyText(property, copy.customizationSurchargeText, copy, quote?.currencyCode)}</LongAnswer></p>
+                    <p class="break-words text-muted-foreground"><LongAnswer text={cartLinePropertyText(property, copy.customizationSurchargeText, copy, quote!.currencyCode)} words={longAnswerWords(pageLanguage())}>{cartLinePropertyText(property, copy.customizationSurchargeText, copy, quote!.currencyCode)}</LongAnswer></p>
                   ))}
                   <p class="text-muted-foreground">{checkoutText(copy.quantityShortText, { quantity: item.quantity })} × {quoteMoney(item.unitPrice)}</p>
                 </div>

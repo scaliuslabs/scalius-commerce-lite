@@ -35,7 +35,7 @@ import { buildStorefrontBuyerStateConditions, productMinRatingCondition, reviewS
 import { categoryScope, deps } from "./declare-deps";
 import { reviewsEnabledSql, storeCurrencyCodeSql } from "../settings";
 import { REVIEW_RATING_FACET_STARS } from "@scalius/shared/reviews";
-import { planLimits } from "@scalius/shared/plan-limits";
+import { storeLimits } from "@scalius/shared/capacity";
 import { allOf } from "../../utils/all-of";
 import { namedRows } from "../../utils/named-rows";
 
@@ -61,14 +61,14 @@ export const MAX_PUBLIC_FACET_FILTER_VALUES = 90;
 /**
  * A narrowed listing (search, filters, selections) counts attribute and
  * option values from its scope's own facet rows only while the scope holds at
- * most this many products (`planLimits().lists.facetLiveProducts`: about a
- * dozen facet rows a product, so Free's 1,000 stays inside its rows-read
+ * most this many products (`storeLimits().lists.facetLiveProducts`: about a
+ * dozen facet rows a product, so small capacity's 1,000 stays inside its rows-read
  * budget). A larger narrowed scope still gets its brand, category and rating
  * facets, which read the scope rows alone. Plain category, brand and shop-all
  * pages read the maintained counts at any size (`precomputed`, `allPublic`).
  */
 export function facetLiveScopeLimit(): number {
-    return planLimits().lists.facetLiveProducts;
+    return storeLimits().lists.facetLiveProducts;
 }
 
 const RANGE_QUERY_KEY = /^([a-z0-9]+(?:-[a-z0-9]+)*)\.(min|max)$/;
