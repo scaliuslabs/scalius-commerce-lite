@@ -27,7 +27,8 @@ export type AccessChange =
     /** Without `permissions` only its name or description changes. */
     | { kind: "edit_role"; roleId: string; displayName?: string; description?: string; permissions?: readonly PermissionRow[] }
     | { kind: "delete_role"; roleId: string }
-    | { kind: "give_role" | "take_role"; roleId: string; userId: string; by: string }
+    | { kind: "give_role"; roleId: string; userId: string; by: string }
+    | { kind: "take_role"; roleId: string; userId: string }
     /** `granted` null removes the person's own grant or denial. */
     | { kind: "override"; userId: string; permission: string; granted: boolean | null; by: string };
 
@@ -53,14 +54,15 @@ function changed(access: StoredAccess, change: AccessChange, named: readonly str
     const people = new Map([...access.people].map(([id, person]) => [id, { roleIds: new Set(person.roleIds), overrides: new Map(person.overrides) }]));
     const rolesAfter = new Map(access.rolePermissions);
     if (change.kind === "edit_role" && change.permissions) rolesAfter.set(change.roleId, change.permissions.map((row) => row.name));
-    if (change.kind === "give_role" || change.kind === "take_role" || change.kind === "override") {
-        const person = people.get(change.userId);
-        if (change.kind === "give_role") {
-            person?.roleIds.add(change.roleId);
-            rolesAfter.set(change.roleId, [...named]);
-        } else if (change.kind === "take_role") person?.roleIds.delete(change.roleId);
-        else if (change.granted === null) person?.overrides.delete(change.permission);
-        else person?.overrides.set(change.permission, change.granted);
+    if (change.kind === "give_role") {
+        people.get(change.userId)?.roleIds.add(change.roleId);
+        rolesAfter.set(change.roleId, [...named]);
+    }
+    if (change.kind === "take_role") people.get(change.userId)?.roleIds.delete(change.roleId);
+    if (change.kind === "override") {
+        const overrides = people.get(change.userId)?.overrides;
+        if (change.granted === null) overrides?.delete(change.permission);
+        else overrides?.set(change.permission, change.granted);
     }
     return { people, rolePermissions: rolesAfter };
 }

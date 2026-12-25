@@ -533,7 +533,7 @@ app.openapi(removeRoleRoute, async (c) => {
             throw new ValidationError("Staff need a role. Give them another role first");
         }
 
-        await changeAccess(c, { kind: "take_role", roleId: data.roleId, userId: data.userId, by: sessionUser.id });
+        await changeAccess(c, { kind: "take_role", roleId: data.roleId, userId: data.userId });
 
         return ok(c, {});
     } catch (error: unknown) {
