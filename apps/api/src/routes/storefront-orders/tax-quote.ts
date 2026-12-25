@@ -3,7 +3,7 @@ import { MAX_ORDER_LINES } from "@scalius/shared/order-limits";
 import { storefrontUiSlotsOn } from "@scalius/shared/plugins/storefront-protocol";
 // Authoritative checkout tax quote.
 import { z } from "@hono/zod-openapi";
-import { agentContextBillingLocation, AgentStorefrontContextRevisionConflictError } from "@scalius/core/modules/agent-storefront";
+import { agentContextBillingLocation, AgentStorefrontContextRevisionConflictError, assertContextCartNotOrdered } from "@scalius/core/modules/agent-storefront";
 import { contextCartFields, sessionCustomerOf, presentStorefrontBuyerUi, storefrontBuyerUiSchema, type CheckoutHandlerContext, type ContextCheckoutCall } from "./context-checkout";
 import { buyerCartLineSchema, validateBuyerCart } from "./buyer-cart";
 import { requestAppProviders } from "../../plugins/providers/app-providers";
@@ -249,6 +249,7 @@ export async function quoteContextCheckout(
 ): Promise<z.infer<typeof storefrontCheckoutQuoteSchema>> {
   const db = c.get("db");
   const { expectedRevision, ...quoted } = body;
+  await assertContextCartNotOrdered(db, call.state, expectedRevision);
   if (expectedRevision !== undefined && expectedRevision !== call.state.row.revision) {
     throw new AgentStorefrontContextRevisionConflictError(call.state.row.id, expectedRevision, call.state.row.revision);
   }
