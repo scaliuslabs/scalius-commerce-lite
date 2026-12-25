@@ -65,6 +65,10 @@ const [layoutData, checkoutConfig, checkoutLanguage, opened] = await Promise.all
 ]);
 const { proof } = opened;
 let view: PayView = opened.view;
+// A checkout that ended unpaid: its buyer reads what became of it on the order page.
+if (view.link === "ended" && proof && proof === readOrderReceiptCookie(cookies, orderId)) {
+  return Astro.redirect(serverPagePath(`/order-success${Astro.url.search}`), 303);
+}
 if (proof && proofs.length > 1 && proof !== proofs[0]) Astro.response.headers.append("Set-Cookie", clearPayLinkCookieHeader(orderId));
 let state: PayPageState = payPageState(view, back);
 // A buyer back from paying: ask the provider once, so the page need not wait for its message.

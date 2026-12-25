@@ -1,7 +1,7 @@
 ---
 import { canonicalRedirect } from "@/lib/canonical-redirect";
 import WindowGlobals from "@/components/WindowGlobals.astro";
-import { checkoutText } from "@/lib/checkout-text";
+import { checkoutText, pageOrderNumber } from "@/lib/checkout-text";
 import OrderConversationPanel from "@/components/conversation/OrderConversationPanel.astro";
 import ReceiptCards from "@/components/order/ReceiptCards.astro";
 import ReceiptStatusHeader from "@/components/order/ReceiptStatusHeader.astro";
@@ -41,6 +41,7 @@ import {
   clearOrderReceiptFinalizeCookieHeader,
   createOrderReceiptCookieHeader,
   readOrderReceiptFinalizeCookie,
+  readLaterOrderId,
   readOrderReceiptCookie,
 } from "@/lib/order-receipt-cookie";
 import { getCustomerSessionTokenFromCookie } from "@/lib/customer-session-cookie";
@@ -109,6 +110,7 @@ let recoveryState: {
   message: string;
   status: number;
   action: { href: string; label: string };
+  second?: { href: string; label: string };
 } | null = null;
 
 const [layoutData, checkoutConfig, checkoutLanguageResponse]: [
@@ -151,7 +153,21 @@ if (!orderId || !receiptToken) {
       };
     }
   } catch (e: unknown) {
-    if (e instanceof OrderReceiptAccessError && e.status === 404) {
+    if (e instanceof OrderReceiptAccessError && e.ended) {
+      const words = payCopy(checkoutLanguage.code);
+      // The payment page the buyer comes from took nothing, by its provider's own answer (payment-routes.ts).
+      const money = e.ended.money === "open" && (paymentResult === "cancelled" || paymentResult === "failed") ? "none" : e.ended.money;
+      const later = readLaterOrderId(requestCookieHeader, orderId);
+      const cart = { href: serverPagePath("/cart"), label: words.openCart };
+      recoveryState = {
+        title: words.endedTitle(e.ended.orderNumber === null ? "" : pageOrderNumber(e.ended.orderNumber, orderId)),
+        message: `${words.endedMoney[money]} ${words.endedNext}`,
+        status: 200,
+        ...(later
+          ? { action: { href: serverPagePath(`/order-success?orderId=${encodeURIComponent(later)}`), label: words.latestOrder }, second: cart }
+          : { action: cart }),
+      };
+    } else if (e instanceof OrderReceiptAccessError && e.status === 404) {
       recoveryState = {
         title: copy.orderReceiptExpiredTitleText,
         message: copy.orderReceiptTrackOrderHelpText,
@@ -403,7 +419,7 @@ const orderRecommendations = order && showsSuccessHero && !statusView
         {recoveryState && (
           <div class="flex flex-col justify-center gap-3 sm:flex-row">
             <a href={recoveryState.action.href} class="inline-flex min-h-11 items-center justify-center rounded-lg bg-primary px-5 py-2.5 text-sm font-semibold text-primary-foreground transition-colors hover:bg-primary-hover">{recoveryState.action.label}</a>
-            <a href="/" class="inline-flex min-h-11 items-center justify-center rounded-lg border border-border px-5 py-2.5 text-sm font-semibold text-foreground transition-colors hover:bg-muted">{copy.continueShoppingText}</a>
+            <a href={recoveryState.second?.href ?? "/"} class="inline-flex min-h-11 items-center justify-center rounded-lg border border-border px-5 py-2.5 text-sm font-semibold text-foreground transition-colors hover:bg-muted">{recoveryState.second?.label ?? copy.continueShoppingText}</a>
           </div>
         )}
       </div>

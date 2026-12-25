@@ -4,6 +4,7 @@
 // in a page URL, a log or the browser's scripts.
 import type { PaymentRefusal } from "@scalius/shared/buyer-order-view";
 import { apiFetch } from "@/lib/api/transport";
+import { endedCheckoutOf } from "@/lib/api/orders";
 import type { CustomerPaymentRecovery } from "@/lib/api/customer-auth";
 import { normalizeHostedCheckoutUrl } from "@/lib/checkout/redirect-url";
 import { getPaymentSessionApiErrorCode, PAYMENT_AMOUNT_CHANGED, PAYMENT_SESSION_PROXY_TIMEOUT_MS } from "@/lib/checkout/payment-session-proxy";
@@ -38,7 +39,7 @@ interface PayOrder {
 
 export type PayView =
   | { link: "active"; order: PayOrder; payment: CustomerPaymentRecovery }
-  | { link: "expired" | "off" | "unknown" | "unavailable" };
+  | { link: "expired" | "off" | "unknown" | "unavailable" | "ended" };
 
 async function askPaymentView(request: Request, body: { token: string; orderId?: string }): Promise<Response> {
   return apiFetch("/orders/payment-view", {
@@ -68,6 +69,7 @@ export async function openPayLink(request: Request, token: string): Promise<{ li
 async function readPayView(request: Request, token: string, orderId: string): Promise<PayView> {
   try {
     const response = await askPaymentView(request, { token, orderId });
+    if (await endedCheckoutOf(response)) return { link: "ended" };
     if (response.status === 404 || response.status === 400) return { link: "unknown" };
     if (!response.ok) return { link: "unavailable" };
     const { data } = await response.json() as { data: { link: "active" | "expired" | "off"; order: PayOrder; payment: CustomerPaymentRecovery } };
@@ -83,7 +85,7 @@ export async function openPayView(request: Request, proofs: readonly string[], o
   let refused: PayView = { link: "unknown" };
   for (const [index, proof] of proofs.entries()) {
     const view = await readPayView(request, proof, orderId);
-    if (view.link === "active" || view.link === "unavailable") return { view, proof };
+    if (view.link === "active" || view.link === "unavailable" || view.link === "ended") return { view, proof };
     if (index === 0) refused = view;
   }
   return { view: refused, proof: null };
@@ -192,7 +194,7 @@ const REFUSAL_MESSAGE: Record<PaymentRefusal, PayMessage> = {
 
 /** What the page says, from the order as the store has it now; the return's own words are only a hint. */
 export function payPageState(view: PayView, back: PayReturn): PayPageState {
-  if (view.link !== "active") return { kind: "message", message: view.link };
+  if (view.link !== "active") return { kind: "message", message: view.link === "ended" ? "closed" : view.link };
   const { order, payment } = view;
   if (order.balanceDue <= 0 && order.paid > 0) return { kind: "message", message: "paid" };
   // A card is authorized: nothing to wait for on this page, and nothing more to pay.

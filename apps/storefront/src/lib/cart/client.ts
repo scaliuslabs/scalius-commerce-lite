@@ -291,7 +291,7 @@ async function refreshCheckoutRecovery(signal: AbortSignal): Promise<void> {
   if (signal.aborted || JSON.stringify(readHostedPaymentRecoverySession()) !== JSON.stringify(recovery)) return;
   if (checkout.status === "active") {
     const reference = document.getElementById("checkoutRecoveryReference");
-    if (reference) reference.textContent = pageOrderNumber(checkout.orderNumber, recovery.orderId, pageCheckoutLanguage().code);
+    if (reference) reference.textContent = pageOrderNumber(checkout.orderNumber, recovery.orderId);
   }
   if (checkout.status !== "expired") return;
   clearHostedPaymentRecoverySession();

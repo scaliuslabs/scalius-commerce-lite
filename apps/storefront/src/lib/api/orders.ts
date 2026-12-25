@@ -17,8 +17,21 @@ import { parseCartRuleErrors } from "@/lib/cart/rule-errors";
 import { apiAnswerWaitSeconds } from "@/lib/rate-limited";
 import { isRecord } from "@/lib/is-record";
 
+/** A checkout that ended unpaid (`checkout_ended`): its number and what became of the buyer's money. */
+export interface EndedCheckout {
+  orderNumber: number | null;
+  money: "none" | "returned" | "open";
+}
+
+/** The ended checkout an API refusal names, or null. */
+export async function endedCheckoutOf(response: Response): Promise<EndedCheckout | null> {
+  if (response.status !== 404) return null;
+  const body = await response.clone().json().catch(() => null) as { error?: { code?: unknown; details?: EndedCheckout } } | null;
+  return body?.error?.code === "checkout_ended" && body.error.details ? body.error.details : null;
+}
+
 export class OrderReceiptAccessError extends Error {
-  constructor(public readonly status: number) {
+  constructor(public readonly status: number, public readonly ended: EndedCheckout | null = null) {
     super(status === 404 ? "Order receipt proof is invalid or expired." : "Order receipt is unavailable.");
     this.name = "OrderReceiptAccessError";
   }
@@ -409,7 +422,7 @@ export async function getOrderReceipt(
     },
     { retries: 2, timeout: 5000, auth: false },
   );
-  if (!response.ok) throw new OrderReceiptAccessError(response.status);
+  if (!response.ok) throw new OrderReceiptAccessError(response.status, await endedCheckoutOf(response));
 
   const data = await response.json();
   const receipt = unwrapData<{ order: OrderReceipt & { buyerUi?: BuyerUiBlock[] } }>(data)?.order ?? null;

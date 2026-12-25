@@ -76,7 +76,7 @@ import { NotFoundError, RateLimitError, UnauthorizedError } from "../../utils/ap
 import { isWithinRateLimit } from "../../utils/rate-limit";
 import { getCredentialEncryptionKey, getCustomerSessionHashKey } from "../../utils/encryption-key";
 import { requestAppProviders } from "../../plugins/providers/app-providers";
-import { validateReceiptToken } from "../../utils/order-receipt-token";
+import { refuseClosedOrder, validateReceiptToken } from "../../utils/order-receipt-token";
 import { ok } from "../../utils/api-response";
 import {
   successEnvelope,
@@ -631,9 +631,7 @@ app.openapi(getOrderReceiptRoute, async (c) => {
     .where(and(eq(orders.id, id), isNull(orders.deletedAt)))
     .get();
 
-  if (!order) {
-    throw new NotFoundError("Order receipt not found");
-  }
+  if (!order) return refuseClosedOrder(db, id, "Order receipt not found");
 
   const [items, supportState, discountLines, { tracking, refundInFlight }] = await Promise.all([
     db
