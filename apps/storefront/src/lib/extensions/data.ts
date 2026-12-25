@@ -689,7 +689,9 @@ export function coreSectionSkinData<Type extends StorefrontSkinnableSection>(
   const settings = coreSectionSkinSettings<Type>(shown, {
     image: (id) => storefrontImageOf(homepageMedia(content, id)),
     products: (source) => {
-      const list = homepageSourceProducts(source, limits.get(storefrontProductSourceKey(source)) ?? HOME_PRODUCT_LIST_LIMIT, content);
+      const found = homepageSourceProducts(source, limits.get(storefrontProductSourceKey(source)) ?? HOME_PRODUCT_LIST_LIMIT, content);
+      // Only the newest products, as nothing is sold: the skin would draw them under the section's own title. Without them core draws the section, renamed.
+      const list = found?.nothingSold ? null : found;
       return { title: list?.title ?? "", url: list?.href ?? null, cards: list ? cards(list.products) : [] };
     },
     tiles: (kind, ids) => ids.flatMap((id): StorefrontTile[] => {

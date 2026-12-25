@@ -35,7 +35,7 @@ cd ~/code/acme-studio && npx scalius-plugin add --scalius ~/scalius
 While you design, run `add` again after a change and reload the page: markup, styles and islands are there in about ten seconds. A changed template (tokens, blocks, homepage sections) waits on the Theme page as an update to put in the draft and publish, as it will for a merchant.
 
 - **The page is empty below your header.** The new store has no products, and a row without products draws nothing. Add some, with photos in the shapes your buyers will have.
-- **A `popular` row shows the newest products** until the store has sold something, under the heading you gave it.
+- **A `popular` row stays empty** until the store has sold something: give your template a `newest` row too, so that a new store's home is not bare.
 - **`pnpm dev` says there is no mailbox.** Go on: only the emails the store sends are lost.
 
 **Which stores can take your theme:** a store with live installs takes the ZIP on its Apps page. Every other store, small capacity included, takes no upload: whoever operates it runs `add` in its checkout and deploys ([Quick start](../README.md#quick-start)).
