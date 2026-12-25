@@ -26,35 +26,6 @@ import { scopedRequestKey } from "../idempotency";
 import { requestActorId } from "../request-actor";
 
 const app = adminRouter();
-const paramsSchema = z.object({ id: z.string() });
-const MESSAGE_CHANNELS = ["email", "sms"] as const;
-
-const paymentLinkSchema = z.object({
-  payable: z.boolean().openapi({ description: "The order can be paid online now; when false, `refusal` says why." }),
-  refusal: z.enum(PAYMENT_REFUSAL_CODES).nullable().openapi({
-    description: "Why a link would not take a payment: `not_payable` (paid, cancelled or refunded), `no_online_method` (the store has no online payment method turned on), `checkout_expired` (an unpaid checkout ran out: place the order again), `payment_in_progress` and `order_busy` (try again soon), `method_unavailable` and `method_not_accepted` (no turned-on method can take this order).",
-  }),
-  amountDue: z.number().openapi({ description: "What the buyer pays now, in the order's currency: all of it, a deposit, or the rest." }),
-  currency: z.string(),
-  paymentType: z.enum(["full", "deposit", "balance"]).nullable(),
-  methods: z.array(z.string()).openapi({ description: "The online payment methods the buyer can choose from." }),
-  sendTo: z.object({
-    email: z.string().nullable(),
-    sms: z.string().nullable(),
-  }).openapi({ description: "Where a message would go, masked; null when the order has no such contact, the store cannot send by it, or its notification rule is off." }),
-  activeLinks: z.number().int().openapi({ description: "Links already sent or copied that still open the order." }),
-  expiresAt: nullableIsoTimestampSchema.openapi({ description: "When the last active link stops working." }),
-  courier: z.string().nullable().openapi({
-    description: "The courier that has the parcel and was told what cash to collect. Paying online does not change that: ask the courier to collect less.",
-  }),
-}).openapi("OrderPaymentLink");
-
-const errors = { ...adminOrderResourceMutationErrorResponses, 503: serviceUnavailableResponse };
-const response = (description: string) => ({
-  200: { description, content: { "application/json": { schema: successEnvelope(paymentLinkSchema) } } },
-  ...errors,
-});
-
 type LinkContext = Parameters<typeof resolvePaymentSessionRecovery>[0];
 
 /** The courier holding an open parcel of the order, by name. */

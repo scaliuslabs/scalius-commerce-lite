@@ -255,7 +255,7 @@ const orderShipmentSummarySchema = z.object({
   createdAt: timestampSchema,
 });
 
-export const orderPaymentRecoverySchema = z.object({
+const orderPaymentRecoverySchema = z.object({
   state: z.enum(["none", "awaiting_payment", "processing", "needs_attention"]),
   label: z.string(),
   message: z.string().nullable(),

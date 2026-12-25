@@ -14,6 +14,7 @@ import WindowGlobals from "@/components/WindowGlobals.astro";
 import { getAccountOwnerReceiptProof, getActiveCheckoutLanguage, getLayoutData } from "@/lib/api";
 import { getCheckoutConfig } from "@/lib/api/checkout";
 import { markPaymentPage } from "@/lib/analytics-csp";
+import { FORM_REQUEST_MAX_BYTES, readBoundedForm } from "@/lib/bounded-body";
 import { PRIVATE_NO_STORE_CACHE_CONTROL } from "@/lib/cache-policy";
 import { checkoutText, pageOrderNumber, pageDigits } from "@/lib/checkout-text";
 import { getGatewayPresentation } from "@/lib/checkout/gateway-presentation";
@@ -85,7 +86,8 @@ const publishableKey = typeof card?.configured?.publishableKey === "string" ? ca
 let leaving: { href: string; provider: string } | null = null;
 let chosen = methods[0]?.id ?? "";
 if (isPost && proof && view.link === "active" && state.kind === "form") {
-  const gateway = (await Astro.request.formData().catch(() => null))?.get("gateway");
+  const posted = await readBoundedForm(Astro.request, FORM_REQUEST_MAX_BYTES);
+  const gateway = posted.ok ? posted.value.get("gateway") : null;
   const method = methods.find((each) => each.id === gateway);
   if (method) chosen = method.id;
   if (method?.id === "stripe") state = { kind: "form", notice: "card_script" };

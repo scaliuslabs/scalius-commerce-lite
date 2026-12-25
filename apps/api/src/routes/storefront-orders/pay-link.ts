@@ -79,7 +79,7 @@ app.openapi(createRoute({
         "application/json": {
           schema: successEnvelope(z.object({
             link: z.enum(["active", "expired", "off"]),
-            order: payOrderSchema.nullable(),
+            order: z.union([payOrderSchema, z.null()]),
             payment: buyerPaymentRecoverySchema.nullable(),
           })),
         },
