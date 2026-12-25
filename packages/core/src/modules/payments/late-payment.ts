@@ -85,6 +85,19 @@ export async function refundLatePayment(
   input: { orderId: string; paymentId: string },
   deps: { encryptionKey: string | undefined; providers: PaymentProvidersSource; lastAttempt?: boolean },
 ): Promise<LatePaymentRefundOutcome> {
+  try {
+    return await sendLateRefund(db, input, deps);
+  } catch (error: unknown) {
+    if (!deps.lastAttempt || isLateRefundWaitingForRefundError(error)) throw error;
+    return putLateRefundBeforeStaff(db, { ...input, ...await readLatePayment(db, input), reason: error instanceof Error ? error.message : "The refund failed", permanent: false });
+  }
+}
+
+async function sendLateRefund(
+  db: Database,
+  input: { orderId: string; paymentId: string },
+  deps: { encryptionKey: string | undefined; providers: PaymentProvidersSource },
+): Promise<LatePaymentRefundOutcome> {
   const payment = await readLatePayment(db, input);
   // `permanent`: the provider has no refund at all; otherwise the failure may heal.
   const manual = (reason: string, permanent = false) => putLateRefundBeforeStaff(db, { ...input, ...payment, reason, permanent });
@@ -120,7 +133,6 @@ export async function refundLatePayment(
     if (attempt?.status === "failed") return manual(attempt.lastError ?? (error instanceof Error ? error.message : "The refund failed"));
     if (error instanceof ValidationError) return manual(error.message);
     if (await anotherRefundInFlight(db, input.orderId)) throw new LateRefundWaitsForRefundError();
-    if (deps.lastAttempt) return manual(error instanceof Error ? error.message : "The refund failed");
     throw error;
   }
   // A replay of a refund that failed is not a refund.

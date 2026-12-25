@@ -170,6 +170,13 @@ const SETTLED_PAYMENT_STATUSES = [
     PaymentStatus.REFUNDED,
 ] as const;
 
+/** A provider's payment event the store could not apply on its own: staff check it with the provider. */
+export function unappliedPaymentEventCondition() {
+    return sql`${onlinePaymentMethodCondition(webhookEvents.provider)}
+        AND ${webhookEvents.eventType} NOT LIKE 'courier.%'
+        AND ${webhookEvents.status} IN ('failed', 'manual_reconciliation')`;
+}
+
 export function paymentRecoveryLifecycleCondition() {
     const orderIdSql = sql`${orders.id}`;
     // Open, unsettled orders retain their existing recovery policy. Closed or
@@ -180,10 +187,7 @@ export function paymentRecoveryLifecycleCondition() {
     return sql<number>`CASE
         WHEN EXISTS (
             SELECT 1 FROM ${webhookEvents}
-            WHERE ${webhookEvents.orderId} = ${orderIdSql}
-              AND ${onlinePaymentMethodCondition(webhookEvents.provider)}
-              AND ${webhookEvents.eventType} NOT LIKE 'courier.%'
-              AND ${webhookEvents.status} IN ('failed', 'manual_reconciliation')
+            WHERE ${webhookEvents.orderId} = ${orderIdSql} AND ${unappliedPaymentEventCondition()}
         ) THEN 2
         WHEN NOT ${inArray(orders.status, [...PAYMENT_BLOCKED_ORDER_STATUSES])}
             AND NOT ${inArray(orders.paymentStatus, [...SETTLED_PAYMENT_STATUSES])} THEN 1

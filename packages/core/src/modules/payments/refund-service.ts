@@ -286,6 +286,8 @@ interface RefundAllocation {
     settlementMode?: RefundSettlementMode;
     /** gift_card: the card the tender debited. store_credit: the new card. */
     giftCardId?: string;
+    /** How many refunds under the same request key failed before this one. */
+    requestGeneration?: number;
 }
 
 /** Provider status of internally settled attempts; reconciliation finalizes them as accepted. */
@@ -364,19 +366,28 @@ export function refundRequestAttemptKeyPrefix(orderId: string, requestKey: strin
     return `refund_request:${orderId}:${requestKey}:`;
 }
 
+/** Which of a request key's refunds an attempt belongs to: `<n>.<allocation>`, or `<allocation>` alone for the first. */
+const attemptKeyGeneration = (attemptKey: string, prefix: string) => {
+    const [generation, index] = attemptKey.slice(prefix.length).split(".");
+    return index === undefined ? 0 : Number(generation);
+};
+
 /**
- * The refund an earlier call with this request key made, if any. The same key
- * for a different amount is refused rather than silently ignored.
+ * The refund an earlier call with this request key made, if any. A different
+ * refund under the key is refused rather than silently ignored, unless every
+ * attempt under it failed: nothing moved, so it runs (`generation` keeps its
+ * attempts' keys apart from theirs).
  */
 async function findRefundRequestReplay(
     db: Database,
     params: RefundRequest & { requestKey: string },
     order: { paymentStatus: string },
     currency: { code: string; decimalPlaces: number },
-): Promise<RefundResult | null> {
+): Promise<{ replay: RefundResult } | { generation: number }> {
     const prefix = refundRequestAttemptKeyPrefix(params.orderId, params.requestKey);
-    const rows = await db.select({
+    const found = await db.select({
         id: refundAttempts.id,
+        attemptKey: refundAttempts.attemptKey,
         refundGroupId: refundAttempts.refundGroupId,
         gateway: refundAttempts.gateway,
         amountMinor: refundAttempts.amountMinor,
@@ -388,33 +399,36 @@ async function findRefundRequestReplay(
         eq(refundAttempts.orderId, params.orderId),
         sql`substr(${refundAttempts.attemptKey}, 1, ${prefix.length}) = ${prefix}`,
     )).all();
-    if (rows.length === 0) return null;
-    // Another request under the key: once money moved or may move under it, the key is used
-    // (422 idempotency_key_reused); a key whose every attempt failed moved nothing.
-    const keyReused = (message: string) => rows.some((row) => row.status !== "failed")
-        ? new AppError(422, "idempotency_key_reused", message)
-        : new ConflictError(message);
+    if (found.length === 0) return { generation: 0 };
+    // Only the last refund under the key can have moved money: another one ran only after it failed.
+    const generation = Math.max(...found.map((row) => attemptKeyGeneration(row.attemptKey, prefix)));
+    const rows = found.filter((row) => attemptKeyGeneration(row.attemptKey, prefix) === generation);
+    if (rows.some((row) => row.status === "pending" || row.status === "processing")) {
+        throw new ConflictError(REFUND_IN_PROGRESS_MESSAGE);
+    }
+    const nothingMoved = rows.every((row) => row.status === "failed");
+    const another = (message: string): { generation: number } => {
+        if (nothingMoved) return { generation: generation + 1 };
+        throw new AppError(422, "idempotency_key_reused", message);
+    };
     const amountMinor = rows.reduce((sum, row) => sum + row.amountMinor, 0);
     const requestedMinor = params.amountMinor;
     if (requestedMinor !== undefined && requestedMinor !== amountMinor) {
-        throw keyReused("This refund request key was already used for a different amount. Use a new key.");
+        return another("This refund request key was already used for a different amount. Use a new key.");
     }
     const settlement: RefundSettlement = rows.some((row) =>
         parseRefundMetadata(row.metadata).settlementMode === "store_credit") ? "store_credit" : "original";
     if ((params.settlement ?? "original") !== settlement) {
-        throw keyReused("This refund request key was already used for a different refund. Use a new key.");
+        return another("This refund request key was already used for a different refund. Use a new key.");
     }
     const orderRefundId = rows[0]!.refundGroupId;
     const recordedLines = await db.select({ orderItemId: orderRefundLines.orderItemId, quantity: orderRefundLines.quantity })
         .from(orderRefundLines).where(eq(orderRefundLines.refundId, orderRefundId)).all();
     if (!sameRefundLines(normalizeRefundLines(params.lines), normalizeRefundLines(recordedLines))) {
-        throw keyReused("This refund request key was already used for different order lines. Use a new key.");
+        return another("This refund request key was already used for different order lines. Use a new key.");
     }
     // A replay answers what the request did: while any money moved or may still move
     // under this key it repeats that answer, never a refusal (which invites a second refund).
-    if (rows.some((row) => row.status === "pending" || row.status === "processing")) {
-        throw new ConflictError(REFUND_IN_PROGRESS_MESSAGE);
-    }
     const sumOf = (keep: (row: typeof rows[number]) => boolean) => rows.filter(keep).reduce((sum, row) => sum + row.amountMinor, 0);
     const parts: RefundParts = {
         settled: sumOf((row) => row.status === "refunded" || row.status === "reconcile_required"),
@@ -443,7 +457,7 @@ async function findRefundRequestReplay(
             ))
             .get()
         : undefined;
-    return {
+    return { replay: {
         success: !failed,
         ...(failed ? { error: failed.lastError ?? "Refund processing failed" } : {}),
         gateway: rows[0]!.gateway,
@@ -463,7 +477,7 @@ async function findRefundRequestReplay(
                 amountMinor: storeCredit.amountMinor,
             },
         } : {}),
-    };
+    } };
 }
 
 /** What became of a refund's money, in minor units: completed, taken by the provider, of unknown outcome, ended. */
@@ -1424,7 +1438,7 @@ function buildRefundAttemptInsert(params: {
 function getRefundAttemptKeyForRequest(request: RefundRequest, allocation: RefundAllocation): string {
     const requestKey = request.requestKey?.trim();
     return requestKey
-        ? `${refundRequestAttemptKeyPrefix(request.orderId, requestKey)}${allocation.index}`
+        ? `${refundRequestAttemptKeyPrefix(request.orderId, requestKey)}${allocation.requestGeneration ? `${allocation.requestGeneration}.` : ""}${allocation.index}`
         : getRefundAttemptKey(allocation);
 }
 
@@ -1463,6 +1477,8 @@ async function markRefundAttemptProcessing(
         attempts: sql`${refundAttempts.attempts} + 1`,
         claimExpiresAt: sql`unixepoch() + ${REFUND_ATTEMPT_LEASE_SECONDS}`,
         lastError: null,
+        // Paid back by hand, as staff confirmed: whoever finishes this never asks a provider about it.
+        ...(allocationSettlementMode(allocation) === "manual_external" ? { providerStatus: acceptedProviderStatus(allocation) } : {}),
     }).returning({ id: refundAttempts.id });
     if (started.length === 0) throw new RefundAttemptClaimLostError();
 }
@@ -2008,10 +2024,8 @@ export async function prepareRefund(
     const currency = resolveOrderCurrencySnapshot(order);
     const refundLines = normalizeRefundLines(params.lines);
     const requestKey = params.requestKey?.trim();
-    if (requestKey) {
-        const replay = await findRefundRequestReplay(db, { ...params, requestKey }, order, currency);
-        if (replay) return { kind: "replay" as const, result: replay };
-    }
+    const earlier = requestKey ? await findRefundRequestReplay(db, { ...params, requestKey }, order, currency) : { generation: 0 };
+    if ("replay" in earlier) return { kind: "replay" as const, result: earlier.replay };
     if (order.discountAmountMinor > 0) {
         await readPromotionRefundSnapshot(db, {
             orderId: order.id,
@@ -2215,6 +2229,7 @@ export async function prepareRefund(
         refund: "by_hand",
         data: { amount: fromMinor(allocation.amountMinor, currency.decimalPlaces), decidedBy: params.actorUserId ?? null },
     })))).map((decision) => decision.statement);
+    for (const allocation of allocations) allocation.requestGeneration = earlier.generation;
     const hasManualCodAllocation = allocations.some(
         (allocation) => allocationSettlementMode(allocation) === "manual_external",
     );
@@ -2400,18 +2415,14 @@ export async function processRefund(
         }
         if (isBatchGuardError(error, REFUND_CLAIM_CONFLICT)) {
             // Lost the claim: another refund, payment or edit got there first.
-            const replay = requestKey
-                ? await findRefundRequestReplay(db, { ...params, requestKey }, order, currency)
-                : null;
-            if (replay) return replay;
+            const earlier = requestKey ? await findRefundRequestReplay(db, { ...params, requestKey }, order, currency) : null;
+            if (earlier && "replay" in earlier) return earlier.replay;
             throw new ConflictError("Refund failed due to a concurrent modification. Please retry.");
         }
         if (isDatabaseError(error, CONSTRAINT_KINDS)) {
             // The same request key raced in from a second click.
-            const replay = requestKey
-                ? await findRefundRequestReplay(db, { ...params, requestKey }, order, currency)
-                : null;
-            if (replay) return replay;
+            const earlier = requestKey ? await findRefundRequestReplay(db, { ...params, requestKey }, order, currency) : null;
+            if (earlier && "replay" in earlier) return earlier.replay;
             throw new ConflictError(REFUND_IN_PROGRESS_MESSAGE);
         }
         throw error;
@@ -2454,30 +2465,42 @@ export async function processRefund(
                 encryptionKey,
                 providers,
             );
-            if (answer && answer.outcome !== "accepted") {
-                const taken = { refundId: answer.refundId, providerStatus: answer.providerStatus ?? answer.outcome ?? "processing" };
-                // Its reference is kept at once: a run that takes it over (its lease ran out) probes this refund.
-                await db.update(refundAttempts).set({
-                    providerRefundId: taken.refundId ?? null,
-                    providerStatus: taken.providerStatus,
-                    updatedAt: sql`unixepoch()`,
-                }).where(heldByRequest(getRefundAttemptId(allocation), refundGroupId, ["processing"]));
-                inFlight.set(allocation.id, taken);
-                continue;
-            }
-
+            // The provider has it (or staff paid it back): no error from here on may end it as failed.
+            // Until its record is written it is in flight, and reconciliation finishes what this run cannot.
             const refundId = answer?.refundId;
-            const completedAllocation = { ...allocation, refundId };
-            await markRefundAllocationAccepted(db, completedAllocation, refundGroupId, buildRefundMetadata({
-                request: params,
-                allocation,
-                groupId: refundGroupId,
-                claimVersion,
-                allocationCount: allocations.length,
-                status: "refunded",
-                refundId,
-            }));
-            completedAllocations.push(completedAllocation);
+            const accepted = !answer || answer.outcome === "accepted";
+            const taken = { refundId, providerStatus: accepted ? acceptedProviderStatus(allocation) : answer.providerStatus ?? answer.outcome ?? "processing" };
+            inFlight.set(allocation.id, taken);
+            try {
+                if (!accepted) {
+                    // Its reference is kept at once: a run that takes it over (its lease ran out) probes this refund.
+                    await db.update(refundAttempts).set({
+                        providerRefundId: taken.refundId ?? null,
+                        providerStatus: taken.providerStatus,
+                        updatedAt: sql`unixepoch()`,
+                    }).where(heldByRequest(getRefundAttemptId(allocation), refundGroupId, ["processing"]));
+                    continue;
+                }
+                const completedAllocation = { ...allocation, refundId };
+                await markRefundAllocationAccepted(db, completedAllocation, refundGroupId, buildRefundMetadata({
+                    request: params,
+                    allocation,
+                    groupId: refundGroupId,
+                    claimVersion,
+                    allocationCount: allocations.length,
+                    status: "refunded",
+                    refundId,
+                }));
+                inFlight.delete(allocation.id);
+                completedAllocations.push(completedAllocation);
+            } catch (error: unknown) {
+                if (error instanceof RefundAttemptClaimLostError) {
+                    // Reconciliation took it over, and it is settling it.
+                    inFlight.delete(allocation.id);
+                    throw error;
+                }
+                throw new ProviderRefundOutcomeUnknownError(error);
+            }
         }
     } catch (error: unknown) {
         caught = error;

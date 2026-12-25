@@ -17,7 +17,7 @@ import type { BatchItem } from "drizzle-orm/batch";
 
 type SQLiteBatchItem = BatchItem<"sqlite">;
 import type { ConsentState } from "@scalius/shared/tracking-consent";
-import { setAsideRowSql } from "../../modules/payments/late-mark";
+import { setAsideRowSql } from "../../modules/payments";
 import { selectSettingsDocuments } from "../../settings-store";
 import { createMetaPurchaseEventId, isOrderEligibleForMetaPurchase } from "../meta/purchase-outbox";
 import {
