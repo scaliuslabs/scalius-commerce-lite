@@ -451,10 +451,7 @@ async function findRefundRequestReplay(
     const storeCredit = settlement === "store_credit"
         ? await db.select({ id: giftCards.id, last4: giftCards.codeLast4, amountMinor: giftCards.initialAmountMinor })
             .from(giftCards)
-            .where(and(
-                eq(giftCards.source, "refund"),
-                inJsonArray(giftCards.sourceRefundAttemptId, rows.map((row) => row.id)),
-            ))
+            .where(creditCardsOf(rows.map((row) => row.id)))
             .get()
         : undefined;
     return { replay: {
@@ -1228,6 +1225,15 @@ function attemptsStillAsRead(attempts: ReadonlyArray<{ id: string; status: strin
         ON json_extract(seen.value, '$.id') = ra.id AND json_extract(seen.value, '$.status') = ra.status) = ${attempts.length}`;
 }
 
+/**
+ * The store-credit cards these refund attempts issued. The source stands in
+ * the statement itself: PostgreSQL uses a partial index only for a condition
+ * it can read there, and scans every card for one whose value is bound.
+ */
+function creditCardsOf(attemptIds: readonly string[]): SQL {
+    return sql`${giftCards.source} = 'refund' AND ${inJsonArray(giftCards.sourceRefundAttemptId, attemptIds)}`;
+}
+
 /** Batch-guard marker: the order moved since finalization read it. */
 const REFUND_FINALIZE_CONFLICT = "refund_finalize_conflict";
 
@@ -1256,7 +1262,7 @@ async function buildRefundAnnouncement(
         .map((attempt) => attempt.id);
     const storeCredit = storeCreditAttemptIds.length > 0
         ? await db.select({ id: giftCards.id, last4: giftCards.codeLast4 }).from(giftCards)
-            .where(and(eq(giftCards.source, "refund"), inJsonArray(giftCards.sourceRefundAttemptId, storeCreditAttemptIds)))
+            .where(creditCardsOf(storeCreditAttemptIds))
             .get()
         : undefined;
     const notificationType: RefundCompletionNotificationType = input.isFullRefund ? "order_refunded" : "order_partially_refunded";

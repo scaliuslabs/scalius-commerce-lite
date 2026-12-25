@@ -53,8 +53,8 @@ import {
 import { chargeKind, PAYMENT_MACHINE } from "@scalius/shared/payment-record-state";
 import { buildMetaPurchaseOutboxClaimInsert, isOrderEligibleForMetaPurchase } from "../../integrations/meta/purchase-outbox";
 import {
+  countsLateMoney,
   getUnpayableOrderReason,
-  orderStillOwes,
   PAYMENT_BLOCKED_ORDER_STATUSES,
   PAYMENT_BLOCKED_PAYMENT_STATUSES,
 } from "./payable-order";
@@ -431,7 +431,7 @@ async function landLatePayment(
       ...paymentLedgerTotalsSql(params.orderId),
     }).from(orders).where(eq(orders.id, params.orderId)).get();
     if (!order) return { success: false, error: `Order ${params.orderId} not found` };
-    const setAside = orderStillOwes(order);
+    const setAside = !countsLateMoney(order);
     const next = deriveOrderPaymentState({
       totalAmountMinor: order.totalAmountMinor,
       deferred: order.paymentTermsDays !== null,
