@@ -16,6 +16,11 @@ export function currencySymbol(code: string): string {
   }
 }
 
+/** What stands before an amount: a sign touches it (৳100, €3.99), letters keep a space (KWD 1.248, kr 100). */
+export function moneyPrefix(symbol: string): string {
+  return /\p{L}$/u.test(symbol) ? `${symbol} ` : symbol;
+}
+
 /** Currencies grouped in lakhs and crores (12,34,567): Bangladesh's and India's. */
 const LAKH_CURRENCIES = new Set(["BDT", "INR"]);
 

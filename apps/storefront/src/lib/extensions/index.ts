@@ -15,7 +15,7 @@ import { getRuntime, getRuntimePresence, getRuntimePrivateImageOrigins, getRunti
 import { INERT_MARKUP_MAX_BYTES, inertChrome, type InertChrome, type InertPanel } from "@scalius/shared/plugins/inert-html";
 import { cspSourcesAllowImage } from "@scalius/shared/security-csp";
 import { buyerChromeRoot } from "@/lib/cache-policy";
-import { layoutPageLanguage } from "@/lib/market-selector";
+import { layoutPageLanguage } from "@/lib/page-language";
 import { resolveStoreDisplayName } from "@/lib/store-identity";
 import { getAbsoluteStorefrontSeoBaseUrl } from "@/lib/seo-base-url";
 import { appComponentsRenderOn, storefrontAppPage } from "@/lib/app-scripts";

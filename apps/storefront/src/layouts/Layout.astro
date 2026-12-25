@@ -87,7 +87,8 @@ import {
 import { partytownLoaderPath } from "virtual:scalius/partytown";
 import { getRuntimePresence } from "@/lib/api/runtime";
 import { hreflangAlternates, marketOfPresence, presenceCountry, stripPresencePath } from "@scalius/shared/markets";
-import { hasSeveralMarkets, hasSeveralPresences, languageOptions, pageMarket, presencePageLanguage, selectedMarketCountry } from "@/lib/market-selector";
+import { hasSeveralMarkets, languageOptions, pageMarket, selectedMarketCountry } from "@/lib/market-selector";
+import { hasSeveralPresences, presencePageLanguage } from "@/lib/page-language";
 import type { FooterLocalizationModel } from "../components/footer/footer-localization";
 import MarketSuggestion from "../components/markets/MarketSuggestion.astro";
 import type { LocalizedPaths } from "@/lib/localized-paths";

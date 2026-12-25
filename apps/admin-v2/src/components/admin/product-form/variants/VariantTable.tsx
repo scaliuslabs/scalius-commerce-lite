@@ -53,6 +53,7 @@ import { DigitalStockCell } from "../DigitalStock";
 import { formatMargin } from "~/components/admin/inventory/cost-fields";
 import { costMargin, costProblem } from "~/lib/api-query-options/inventory-costs";
 import { getDecimalPlaces } from "@scalius/shared/currency";
+import { moneyPrefix } from "@scalius/shared/money-format";
 import {
   AdvancedSkuFields,
   InventoryQuantityInput,
@@ -195,7 +196,7 @@ export function VariantTable(props: VariantTableProps) {
   const { code, symbol, fmt, salePrice, priceIncrementMinor } = currency;
   const money = React.useMemo(() => ({
     code, symbol, fmt, salePrice,
-    whole: (amount: number) => (isWholeUnitIncrement(code, resolvePriceIncrementMinor(code, priceIncrementMinor)) ? `${symbol}${formatNumber(Math.round(amount))}` : fmt(amount)),
+    whole: (amount: number) => (isWholeUnitIncrement(code, resolvePriceIncrementMinor(code, priceIncrementMinor)) ? `${moneyPrefix(symbol)}${formatNumber(Math.round(amount))}` : fmt(amount)),
   }) as Money, [code, symbol, fmt, salePrice, priceIncrementMinor]);
 
   // The product kind decides the columns: a gift card tracks no quantity (and has no cost per item).

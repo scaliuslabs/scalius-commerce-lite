@@ -37,9 +37,9 @@ export function storeRegion(): string {
 }
 
 /**
- * The language the page is written in: the store's words (server renders read
- * the request's layout payload; browser code the `lang` Layout.astro puts on
- * <html>). Its digits are the page's digits: Bangla on a Bangla page.
+ * The page's language (server renders read the request's layout payload;
+ * browser code the `lang` Layout.astro puts on <html>, the same rule:
+ * ./page-language). Its digits are the page's digits: Bangla on a Bangla page.
  */
 export function pageLanguage(): string {
   const server = getRuntimeStoreLanguage();
