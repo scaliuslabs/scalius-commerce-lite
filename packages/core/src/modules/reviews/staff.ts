@@ -38,10 +38,12 @@ import {
   type ReviewStatus,
 } from "./browser";
 import {
+  buyerLiveReviewIdSql,
   decodeCheckFlags,
   isoFromSeconds,
   notFoundReview,
   nowSeconds,
+  reviewBuyerKeySql,
 } from "./shared";
 
 export interface AdminReview {
@@ -341,8 +343,21 @@ export interface ModerateReviewsResult {
   updated: Array<{ id: string; previousStatus: ReviewStatus; version: number }>;
   /** Ids not moved: not in a status the action applies to, changed since staff saw them, or missing. */
   skipped: string[];
+  /** The skipped ones a restore left rejected because their buyer has a newer live review, with that review. */
+  replaced: Array<{ id: string; liveReviewId: string }>;
   /** Whether a published review appeared or disappeared (the route bumps the cache). */
   publicChange: boolean;
+}
+
+/** Which of these reviews, at the version staff saw, stay rejected because their buyer has another live one. */
+async function replacedReviews(db: Database, ids: readonly string[], seen: ReadonlyMap<string, number>): Promise<ModerateReviewsResult["replaced"]> {
+  if (ids.length === 0) return [];
+  const rows = await db
+    .select({ id: productReviews.id, version: productReviews.version, liveReviewId: buyerLiveReviewIdSql(productReviews.productId, reviewBuyerKeySql()) })
+    .from(productReviews)
+    .where(and(inArray(productReviews.id, [...ids]), inArray(productReviews.status, [...REVIEW_MACHINE.moves.restore.from])))
+    .all();
+  return rows.flatMap(({ id, version, liveReviewId }) => liveReviewId && version === seen.get(id) ? [{ id, liveReviewId }] : []);
 }
 
 /**
@@ -371,13 +386,29 @@ export async function moderateReviews(db: Database, input: ModerateReviewsInput)
   }
   // A moderation action is the review machine's move of the same name.
   const { from, to: toStatus } = REVIEW_MACHINE.moves[input.action];
+  // A buyer who wrote again after a rejection keeps that review: the old one stays rejected
+  // (skipped), and two of theirs in one batch restore one.
+  const noOtherLive = input.action === "restore" ? sql`${buyerLiveReviewIdSql(productReviews.productId, reviewBuyerKeySql())} IS NULL` : undefined;
+  const restoring = new Set<string>();
   const before = (await db
-    .select({ id: productReviews.id, status: productReviews.status, version: productReviews.version })
+    .select({
+      id: productReviews.id, status: productReviews.status, version: productReviews.version,
+      productId: productReviews.productId, buyerKey: reviewBuyerKeySql(),
+    })
     .from(productReviews)
-    .where(and(inArray(productReviews.id, ids), inArray(productReviews.status, [...from])))
+    .where(and(inArray(productReviews.id, ids), inArray(productReviews.status, [...from]), noOtherLive))
     .all())
-    .filter((row) => row.version === seen.get(row.id));
-  if (before.length === 0) return { updated: [], skipped: ids, publicChange: false };
+    .filter((row) => row.version === seen.get(row.id))
+    .filter((row) => {
+      if (input.action !== "restore") return true;
+      const slot = `${row.productId}\u0000${row.buyerKey}`;
+      return !restoring.has(slot) && Boolean(restoring.add(slot));
+    });
+  const leftBehind = async (skipped: string[]) => ({
+    skipped,
+    replaced: input.action === "restore" ? await replacedReviews(db, skipped, seen) : [],
+  });
+  if (before.length === 0) return { updated: [], ...await leftBehind(ids), publicChange: false };
 
   const claims = JSON.stringify(before.map(({ id, version }) => ({ id, version })));
   const now = nowSeconds();
@@ -392,6 +423,7 @@ export async function moderateReviews(db: Database, input: ModerateReviewsInput)
     .where(and(
       inArray(productReviews.id, before.map((row) => row.id)),
       inArray(productReviews.status, [...from]),
+      noOtherLive,
       // The version staff saw, also against a buyer edit between the read and this write.
       sql`${productReviews.version} = (
         SELECT CAST(json_extract(claim.value, '$.version') AS INTEGER) FROM json_each(${claims}) AS claim
@@ -407,7 +439,7 @@ export async function moderateReviews(db: Database, input: ModerateReviewsInput)
     .map((id) => ({ id, previousStatus: previous.get(id)!, version: movedVersions.get(id)! }));
   return {
     updated,
-    skipped: ids.filter((id) => !movedVersions.has(id)),
+    ...await leftBehind(ids.filter((id) => !movedVersions.has(id))),
     publicChange: updated.some((row) => row.previousStatus === "published" || toStatus === "published"),
   };
 }

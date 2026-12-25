@@ -3,7 +3,8 @@
 // export and one customer's marketing consent. Money in segment definitions
 // crosses this edge in decimal major units (the store currency) and is stored
 // in integer minor units.
-import { createRoute, z } from "@hono/zod-openapi";
+import { z } from "@hono/zod-openapi";
+import { createRoute } from "../../openapi/route";
 import { adminRouter } from "./admin-router";
 import { isoTimestampSchema, nullableIsoTimestampSchema } from "../../schemas/timestamps";
 import { assertContactSearchAllowed } from "./contact-access";
@@ -56,7 +57,15 @@ import { fromMinor, toMinor } from "@scalius/shared/money";
 import { eq, inArray } from "drizzle-orm";
 import { ok, created, noContent } from "../../utils/api-response";
 import { NotFoundError, ValidationError } from "../../utils/api-error";
-import { conflictResponse, errorResponses, namedSharedSchema, noContentResponse, successEnvelope } from "../../schemas/responses";
+import {
+  conflictResponse,
+  errorResponses,
+  jsonBody,
+  jsonResponse,
+  namedSharedSchema,
+  noContentResponse,
+  successEnvelope,
+} from "../../schemas/responses";
 import { customerSummarySchema } from "../../schemas/entities";
 import { customerEnvelope, readCustomerResource } from "./customer-resource";
 import { matchingResultSchema, matchingSchema, requireOneSelection, type MatchingResult } from "../../schemas/bulk-matching";
@@ -64,6 +73,7 @@ import { appListQuerySchema, planAppList } from "../../plugins/list-columns";
 import { BULK_MATCHING_SLICE, readMatchingCursor } from "@scalius/core/utils/bulk-matching";
 import { notificationSender } from "../../background/notification-sender";
 import { requestActorId } from "./request-actor";
+import { PERMISSIONS } from "@scalius/core/auth/rbac/permissions";
 
 const listFilterQuery = {
     tag: z.string().max(200).optional().openapi({ description: "Customers with this tag" }),
@@ -142,6 +152,9 @@ const tagList = z.array(z.string().max(200)).max(CUSTOMER_TAGS_PER_CUSTOMER_MAX)
 
 const listTagsRoute = createRoute({
     operationId: "dashboard.customers.tags_list",
+    // Customers & marketing: tags, saved segments, export, consent.
+    permission: PERMISSIONS.CUSTOMERS_VIEW,
+    when: "Use when listing customer tags and how many customers carry each.",
     method: "get",
     path: "/tags",
     tags: ["Admin - Customers"],
@@ -154,10 +167,7 @@ const listTagsRoute = createRoute({
         }),
     },
     responses: {
-        200: {
-            description: "Tags",
-            content: { "application/json": { schema: successEnvelope(z.object({ tags: z.array(z.object({ tag: z.string(), customers: z.number().int() })) })) } },
-        },
+        200: jsonResponse("Tags", successEnvelope(z.object({ tags: z.array(z.object({ tag: z.string(), customers: z.number().int() })) }))),
         ...errorResponses,
     },
 });
@@ -169,35 +179,28 @@ app.openapi(listTagsRoute, async (c) => {
 
 const bulkTagsRoute = createRoute({
     operationId: "dashboard.customers.tags_bulk_update",
+    permission: PERMISSIONS.CUSTOMERS_EDIT,
+    agent: { moneyFields: { fields: {}, references: { tags: ["/body/add", "/body/remove"] } }, batch: "sequential" },
+    when: "Use when adding or removing tags on up to 500 customers by id, or a slice of a filter (tag, segment, subscribers).",
     method: "post",
     path: "/tags/bulk",
     tags: ["Admin - Customers"],
     summary: "Add or remove tags on many customers",
     request: {
-        body: {
-            required: true,
-            content: {
-                "application/json": {
-                    schema: z.object({
-                        customerIds: z.array(z.string().min(1).max(128)).min(1).max(500).optional(),
-                        matching: customerMatchingSchema.optional(),
-                        add: z.array(z.string().max(200)).max(CUSTOMER_TAGS_PER_REQUEST_MAX).optional(),
-                        remove: z.array(z.string().max(200)).max(CUSTOMER_TAGS_PER_REQUEST_MAX).optional(),
-                    }).strict(),
-                },
-            },
-        },
+        body: jsonBody(z.object({
+            customerIds: z.array(z.string().min(1).max(128)).min(1).max(500).optional(),
+            matching: customerMatchingSchema.optional(),
+            add: z.array(z.string().max(200)).max(CUSTOMER_TAGS_PER_REQUEST_MAX).optional(),
+            remove: z.array(z.string().max(200)).max(CUSTOMER_TAGS_PER_REQUEST_MAX).optional(),
+        }).strict()),
     },
     responses: {
-        200: {
-            description: "Tags changed",
-            content: { "application/json": { schema: successEnvelope(z.object({
-                customers: z.number().int(),
-                added: z.array(z.string()),
-                removed: z.array(z.string()),
-                matching: matchingResultSchema.optional(),
-            })) } },
-        },
+        200: jsonResponse("Tags changed", successEnvelope(z.object({
+            customers: z.number().int(),
+            added: z.array(z.string()),
+            removed: z.array(z.string()),
+            matching: matchingResultSchema.optional(),
+        }))),
         ...errorResponses,
     },
 });
@@ -224,18 +227,15 @@ app.openapi(bulkTagsRoute, async (c) => {
 
 const setTagsRoute = createRoute({
     operationId: "dashboard.customers.tags_set",
+    permission: PERMISSIONS.CUSTOMERS_EDIT,
+    agent: { moneyFields: { fields: {}, references: { tags: ["/body/tags"], storedTagsOf: "id" } } },
+    when: "Use when replacing one customer's tags.",
     method: "put",
     path: "/{id}/tags",
     tags: ["Admin - Customers"],
     summary: "Replace one customer's tags",
-    request: {
-        params: customerIdParam,
-        body: { required: true, content: { "application/json": { schema: z.object({ tags: tagList }).strict() } } },
-    },
-    responses: {
-        200: { description: "The customer with its new tags", content: { "application/json": { schema: customerEnvelope } } },
-        ...errorResponses,
-    },
+    request: { params: customerIdParam, body: jsonBody(z.object({ tags: tagList }).strict()) },
+    responses: { 200: jsonResponse("The customer with its new tags", customerEnvelope), ...errorResponses },
 });
 
 app.openapi(setTagsRoute, async (c) => {
@@ -264,6 +264,19 @@ export async function customerListFiltersFromQuery(
 
 const exportRoute = createRoute({
     operationId: "dashboard.customers.export",
+    permission: PERMISSIONS.CUSTOMERS_VIEW,
+    // Customers & marketing.
+    agent: {
+      batch: "forbidden",
+      artifact: {
+        mediaTypes: ["text/csv"],
+        disposition: "attachment",
+        filenamePolicy: "content-disposition",
+        maxArtifactBytes: 16_777_216,
+        delivery: "authenticated-handle",
+      },
+    },
+    when: "Use when exporting customers (by tag, segment, subscriber channel or ids) as CSV.",
     method: "get",
     path: "/export",
     tags: ["Admin - Customers"],
@@ -312,14 +325,13 @@ app.openapi(exportRoute, async (c) => {
 
 const listSegmentsRoute = createRoute({
     operationId: "dashboard.customers.segments_list",
+    permission: PERMISSIONS.CUSTOMERS_VIEW,
+    when: "Use when listing saved customer segments.",
     method: "get",
     path: "/segments",
     tags: ["Admin - Customers"],
     summary: "List saved customer segments",
-    responses: {
-        200: { description: "Segments", content: { "application/json": { schema: successEnvelope(z.object({ segments: z.array(segmentSchema) })) } } },
-        ...errorResponses,
-    },
+    responses: { 200: jsonResponse("Segments", successEnvelope(z.object({ segments: z.array(segmentSchema) }))), ...errorResponses },
 });
 
 app.openapi(listSegmentsRoute, async (c) => {
@@ -339,16 +351,14 @@ const segmentBody = z.object({
 
 const createSegmentRoute = createRoute({
     operationId: "dashboard.customers.segments_create",
+    permission: PERMISSIONS.CUSTOMERS_EDIT,
+    when: "Use when saving a customer segment (for example customers with more than 3 orders, or big spenders) for targeting.",
     method: "post",
     path: "/segments",
     tags: ["Admin - Customers"],
     summary: "Save a customer segment",
-    request: { body: { required: true, content: { "application/json": { schema: segmentBody } } } },
-    responses: {
-        201: { description: "Segment saved", content: { "application/json": { schema: successEnvelope(segmentSchema) } } },
-        ...errorResponses,
-        409: conflictResponse,
-    },
+    request: { body: jsonBody(segmentBody) },
+    responses: { 201: jsonResponse("Segment saved", successEnvelope(segmentSchema)), ...errorResponses, 409: conflictResponse },
 });
 
 app.openapi(createSegmentRoute, async (c) => {
@@ -360,17 +370,18 @@ app.openapi(createSegmentRoute, async (c) => {
 
 const previewSegmentRoute = createRoute({
     operationId: "dashboard.customers.segments_preview",
+    // A preview evaluates an unsaved filter and changes nothing.
+    permission: PERMISSIONS.CUSTOMERS_VIEW,
+    agent: { risk: "read" },
+    when: "Use when testing segment rules (order count, spend, location, tag) before saving: count and sample, changes nothing.",
     method: "post",
     path: "/segments/preview",
     tags: ["Admin - Customers"],
     summary: "Count and sample a segment before saving it",
     description: "Live member count (capped) and the first customers of an unsaved definition. Changes nothing.",
-    request: { body: { required: true, content: { "application/json": { schema: z.object({ definition: segmentDefinitionSchema }).strict() } } } },
+    request: { body: jsonBody(z.object({ definition: segmentDefinitionSchema }).strict()) },
     responses: {
-        200: {
-            description: "Preview",
-            content: { "application/json": { schema: successEnvelope(countSchema.extend({ customers: z.array(customerSummarySchema) })) } },
-        },
+        200: jsonResponse("Preview", successEnvelope(countSchema.extend({ customers: z.array(customerSummarySchema) }))),
         ...errorResponses,
     },
 });
@@ -384,15 +395,15 @@ app.openapi(previewSegmentRoute, async (c) => {
 
 const getSegmentRoute = createRoute({
     operationId: "dashboard.customers.segments_get",
+    // Deleting a saved filter deletes no customer: an edit, not customers.delete.
+    permission: PERMISSIONS.CUSTOMERS_VIEW,
+    when: "Use when reading a saved segment's rules.",
     method: "get",
     path: "/segments/{segmentId}",
     tags: ["Admin - Customers"],
     summary: "Get a customer segment",
     request: { params: segmentIdParam },
-    responses: {
-        200: { description: "Segment", content: { "application/json": { schema: successEnvelope(segmentSchema) } } },
-        ...errorResponses,
-    },
+    responses: { 200: jsonResponse("Segment", successEnvelope(segmentSchema)), ...errorResponses },
 });
 
 app.openapi(getSegmentRoute, async (c) => {
@@ -402,26 +413,15 @@ app.openapi(getSegmentRoute, async (c) => {
 
 const updateSegmentRoute = createRoute({
     operationId: "dashboard.customers.segments_update",
+    permission: PERMISSIONS.CUSTOMERS_EDIT,
+    agent: { moneyFields: { fields: {}, references: { segment: "segmentId" } }, revision: "required" },
+    when: "Use when changing a saved customer segment's rules or name.",
     method: "put",
     path: "/segments/{segmentId}",
     tags: ["Admin - Customers"],
     summary: "Change a customer segment",
-    request: {
-        params: segmentIdParam,
-        body: {
-            required: true,
-            content: {
-                "application/json": {
-                    schema: segmentBody.partial().extend({ expectedRevision: z.number().int().min(1) }).strict(),
-                },
-            },
-        },
-    },
-    responses: {
-        200: { description: "Segment saved", content: { "application/json": { schema: successEnvelope(segmentSchema) } } },
-        ...errorResponses,
-        409: conflictResponse,
-    },
+    request: { params: segmentIdParam, body: jsonBody(segmentBody.partial().extend({ expectedRevision: z.number().int().min(1) }).strict()) },
+    responses: { 200: jsonResponse("Segment saved", successEnvelope(segmentSchema)), ...errorResponses, 409: conflictResponse },
 });
 
 app.openapi(updateSegmentRoute, async (c) => {
@@ -438,17 +438,16 @@ app.openapi(updateSegmentRoute, async (c) => {
 
 const deleteSegmentRoute = createRoute({
     operationId: "dashboard.customers.segments_delete",
+    permission: PERMISSIONS.CUSTOMERS_EDIT,
+    agent: { risk: "destructive" },
+    when: "Use when deleting a saved customer segment.",
     method: "delete",
     path: "/segments/{segmentId}",
     tags: ["Admin - Customers"],
     summary: "Delete a customer segment",
     description: "Refused while a discount (not archived) is limited to it.",
     request: { params: segmentIdParam },
-    responses: {
-        204: noContentResponse,
-        ...errorResponses,
-        409: conflictResponse,
-    },
+    responses: { 204: noContentResponse, ...errorResponses, 409: conflictResponse },
 });
 
 app.openapi(deleteSegmentRoute, async (c) => {
@@ -458,15 +457,14 @@ app.openapi(deleteSegmentRoute, async (c) => {
 
 const countSegmentRoute = createRoute({
     operationId: "dashboard.customers.segments_count",
+    permission: PERMISSIONS.CUSTOMERS_VIEW,
+    when: "Use when asked how many customers are in a saved segment right now.",
     method: "get",
     path: "/segments/{segmentId}/count",
     tags: ["Admin - Customers"],
     summary: "Count a segment's members now",
     request: { params: segmentIdParam },
-    responses: {
-        200: { description: "Live member count (capped)", content: { "application/json": { schema: successEnvelope(countSchema) } } },
-        ...errorResponses,
-    },
+    responses: { 200: jsonResponse("Live member count (capped)", successEnvelope(countSchema)), ...errorResponses },
 });
 
 app.openapi(countSegmentRoute, async (c) => {
@@ -477,6 +475,8 @@ app.openapi(countSegmentRoute, async (c) => {
 
 const membersRoute = createRoute({
     operationId: "dashboard.customers.segments_members",
+    permission: PERMISSIONS.CUSTOMERS_VIEW,
+    when: "Use when walking every member id of a saved segment page by page.",
     method: "get",
     path: "/segments/{segmentId}/members",
     tags: ["Admin - Customers"],
@@ -490,10 +490,7 @@ const membersRoute = createRoute({
         }),
     },
     responses: {
-        200: {
-            description: "A page of member ids; `next` is null only once every customer was examined",
-            content: { "application/json": { schema: successEnvelope(z.object({ customerIds: z.array(z.string()), next: z.string().nullable() })) } },
-        },
+        200: jsonResponse("A page of member ids; `next` is null only once every customer was examined", successEnvelope(z.object({ customerIds: z.array(z.string()), next: z.string().nullable() }))),
         ...errorResponses,
     },
 });
@@ -573,16 +570,15 @@ async function marketingPayload(db: Database, customerId: string) {
 
 const getMarketingRoute = createRoute({
     operationId: "dashboard.customers.marketing_get",
+    permission: PERMISSIONS.CUSTOMERS_VIEW,
+    when: "Use when checking whether a customer agreed to email, SMS or WhatsApp marketing, and their tags.",
     method: "get",
     path: "/{id}/marketing",
     tags: ["Admin - Customers"],
     summary: "Get a customer's marketing consent and tags",
     description: "Consent per channel (what applies to the current address), the consent audit log and the tags.",
     request: { params: customerIdParam },
-    responses: {
-        200: { description: "Consent, audit log and tags", content: { "application/json": { schema: successEnvelope(marketingPayloadSchema) } } },
-        ...errorResponses,
-    },
+    responses: { 200: jsonResponse("Consent, audit log and tags", successEnvelope(marketingPayloadSchema)), ...errorResponses },
 });
 
 app.openapi(getMarketingRoute, async (c) => {
@@ -591,6 +587,9 @@ app.openapi(getMarketingRoute, async (c) => {
 
 const updateMarketingRoute = createRoute({
     operationId: "dashboard.customers.marketing_update",
+    permission: PERMISSIONS.CUSTOMERS_EDIT,
+    agent: { moneyFields: { fields: {}, references: { customerAttributes: { fields: ["marketing_consent"] } } } },
+    when: "Use when recording a customer's marketing subscription or unsubscribe for one channel.",
     method: "put",
     path: "/{id}/marketing",
     tags: ["Admin - Customers"],
@@ -598,23 +597,13 @@ const updateMarketingRoute = createRoute({
     description: "Subscribe (consent the customer gave outside the store; a note saying how is required) or unsubscribe one channel. Kept on the audit log with the author.",
     request: {
         params: customerIdParam,
-        body: {
-            required: true,
-            content: {
-                "application/json": {
-                    schema: z.object({
-                        channel: z.enum(MARKETING_CHANNELS),
-                        state: z.enum(["subscribed", "unsubscribed"]),
-                        note: z.string().max(500).nullable().optional(),
-                    }).strict(),
-                },
-            },
-        },
+        body: jsonBody(z.object({
+            channel: z.enum(MARKETING_CHANNELS),
+            state: z.enum(["subscribed", "unsubscribed"]),
+            note: z.string().max(500).nullable().optional(),
+        }).strict()),
     },
-    responses: {
-        200: { description: "Consent recorded", content: { "application/json": { schema: successEnvelope(marketingPayloadSchema) } } },
-        ...errorResponses,
-    },
+    responses: { 200: jsonResponse("Consent recorded", successEnvelope(marketingPayloadSchema)), ...errorResponses },
 });
 
 app.openapi(updateMarketingRoute, async (c) => {

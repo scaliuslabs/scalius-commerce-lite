@@ -5,14 +5,14 @@
 // the page's currency (the store's when an older snapshot did not say).
 // The recovery link is signed only when the caller passes the runtime.
 
-import { and, eq, isNull, sql } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 import type { Database } from "@scalius/database/client";
 import { abandonedCheckouts, customerMarketingConsents, customers } from "@scalius/database/schema";
 import { getDecimalPlaces } from "@scalius/shared/currency";
 import { MAX_MINOR_AMOUNT } from "@scalius/shared/money";
 import { buildEventRepresentation, type EventRepresentation } from "@scalius/shared/events";
 import { allProtectedData } from "@scalius/shared/plugins/protected-data";
-import { inJsonArray } from "../../../utils/in-json-array";
+import { filterNull, inJsonArray } from "../../../utils/in-json-array";
 import { readStoreCurrency } from "../../markets";
 import { checkoutRecoveryLink, type CheckoutRecoveryEnv } from "./recovery";
 
@@ -95,8 +95,7 @@ export async function readAbandonedCheckoutRepresentations(
       reminderSentAt: customerMarketingConsents.reminderSentAt,
     }).from(customers)
       .leftJoin(customerMarketingConsents, eq(customerMarketingConsents.customerId, customers.id))
-      // `+deleted_at`: the phone list, not the live-row index, drives the read.
-      .where(and(inJsonArray(customers.phone, phones), sql`+${customers.deletedAt} IS NULL`, isNull(customers.mergedIntoCustomerId))),
+      .where(and(inJsonArray(customers.phone, phones), filterNull(customers.deletedAt), filterNull(customers.mergedIntoCustomerId))),
   ]);
   // The phone's record as checkout files a guest under it: the unclaimed
   // profile first, else the account (COMMERCE-HOOKS H16).

@@ -19,7 +19,6 @@ import {
   checkReviewContent,
   defaultReviewerDisplayName,
   isReviewRejectionReason,
-  LIVE_REVIEW_STATUSES,
   normalizeReviewText,
   type ReviewRejectionReason,
 } from "@scalius/shared/reviews";
@@ -28,10 +27,12 @@ import type { ReviewStatus } from "./browser";
 import { isConstraintFailure, readRating, readText } from "./buyer";
 import { readOrderVariantLabel } from "./lines";
 import {
+  buyerLiveReviewIdSql,
   encodeCheckFlags,
   notFoundReview,
   nowSeconds,
   requireReviewSettings,
+  reviewBuyerKeySql,
   reviewableLineConditions,
   reviewerKeyOf,
 } from "./shared";
@@ -216,8 +217,7 @@ export async function createAppReview(db: Database, input: AppReviewInput): Prom
   const live = await db
     .select({ id: productReviews.id })
     .from(productReviews)
-    .where(sql`(${productReviews.productId} = ${input.productId} AND ${productReviews.reviewerKey} = ${reviewerKey}
-      AND ${productReviews.status} IN ('pending', 'published'))${orderItemId ? sql` OR ${productReviews.orderItemId} = ${orderItemId}` : sql``}`)
+    .where(sql`${productReviews.id} = ${buyerLiveReviewIdSql(input.productId, reviewerKey)}${orderItemId ? sql` OR ${productReviews.orderItemId} = ${orderItemId}` : sql``}`)
     .get();
   if (live) throw reviewExists(live.id);
 
@@ -258,8 +258,7 @@ export async function createAppReview(db: Database, input: AppReviewInput): Prom
       const winner = await db
         .select({ id: productReviews.id })
         .from(productReviews)
-        .where(sql`(${productReviews.productId} = ${input.productId} AND ${productReviews.reviewerKey} = ${reviewerKey}
-          AND ${productReviews.status} IN ('pending', 'published'))${orderItemId ? sql` OR ${productReviews.orderItemId} = ${orderItemId}` : sql``}`)
+        .where(sql`${productReviews.id} = ${buyerLiveReviewIdSql(input.productId, reviewerKey)}${orderItemId ? sql` OR ${productReviews.orderItemId} = ${orderItemId}` : sql``}`)
         .get();
       if (winner) throw reviewExists(winner.id);
     }
@@ -287,7 +286,8 @@ export async function setReviewStatus(db: Database, input: SetReviewStatusInput)
   const current = await db
     .select({
       id: productReviews.id, status: productReviews.status, version: productReviews.version, moderationReason: productReviews.moderationReason,
-      productId: productReviews.productId, reviewerKey: productReviews.reviewerKey,
+      productId: productReviews.productId, buyerKey: reviewBuyerKeySql(),
+      liveReviewId: buyerLiveReviewIdSql(productReviews.productId, reviewBuyerKeySql()),
     })
     .from(productReviews)
     .where(eq(productReviews.id, input.reviewId))
@@ -303,6 +303,8 @@ export async function setReviewStatus(db: Database, input: SetReviewStatusInput)
   if (current.status !== input.status && !canTransitionReviewStatus(current.status, input.status, "staff")) {
     throw new AppError(409, "review_state_conflict", `A ${current.status} review cannot be ${input.status}.`, { status: current.status });
   }
+  // Restoring a rejected review whose buyer wrote another live one since.
+  if (current.status === "rejected" && input.status === "published" && current.liveReviewId) throw reviewExists(current.liveReviewId);
   const now = nowSeconds();
   let moved: { id: string }[];
   try {
@@ -321,17 +323,9 @@ export async function setReviewStatus(db: Database, input: SetReviewStatusInput)
       ))
       .returning({ id: productReviews.id });
   } catch (error) {
-    // Restoring a rejected review whose buyer wrote another live one since.
+    // The other one landed between the read and this write.
     if (input.status === "published" && isConstraintFailure(error, /UNIQUE|unique|duplicate key/)) {
-      const other = await db
-        .select({ id: productReviews.id })
-        .from(productReviews)
-        .where(and(
-          eq(productReviews.productId, current.productId),
-          eq(productReviews.reviewerKey, current.reviewerKey),
-          inArray(productReviews.status, [...LIVE_REVIEW_STATUSES]),
-        ))
-        .get();
+      const other = await db.get<{ id: string | null }>(sql`SELECT ${buyerLiveReviewIdSql(current.productId, current.buyerKey)} AS id`);
       throw reviewExists(other?.id ?? input.reviewId);
     }
     throw error;

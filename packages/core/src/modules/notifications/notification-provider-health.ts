@@ -207,7 +207,8 @@ function recoveryStatements(
             .where(and(
                 eq(notificationDeliveryReceipts.channel, options.channel),
                 eq(notificationDeliveryReceipts.provider, provider),
-                inArray(notificationDeliveryReceipts.status, ["skipped", "failed"]),
+                // Verbatim the WHERE of notification_delivery_receipts_provider_failure_idx.
+                sql`${notificationDeliveryReceipts.status} IN ('skipped', 'failed')`,
                 noMarker,
             ))
             .orderBy(desc(notificationDeliveryReceipts.updatedAt))

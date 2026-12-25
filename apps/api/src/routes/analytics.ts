@@ -1,10 +1,11 @@
-import { OpenAPIHono, createRoute, z } from "@hono/zod-openapi";
+import { OpenAPIHono, z } from "@hono/zod-openapi";
+import { createRoute } from "../openapi/route";
 
 import { analytics } from "@scalius/database/schema";
 import { and, eq, isNull } from "drizzle-orm";
 import { deps } from "@scalius/core/cache-deps";
 import { ok } from "../utils/api-response";
-import { successEnvelope, errorResponses } from "../schemas/responses";
+import { errorResponses, jsonResponse, successEnvelope } from "../schemas/responses";
 import {
   normalizeCloudflareWebAnalyticsConfig,
   processAnalyticsScript,
@@ -16,23 +17,25 @@ const app = new OpenAPIHono<{ Bindings: Env }>();
 
 // GET /analytics/configurations — get active analytics configurations
 const getConfigurationsRoute = createRoute({
+  agent: {
+    exposure: "excluded",
+    principals: ["internal"],
+    reason: "Processed analytics snippets and trusted custom browser code are rendering infrastructure, not structured agent data.",
+  },
   method: "get",
   path: "/configurations",
   tags: ["Analytics"],
   summary: "Get active analytics configurations",
   responses: {
-    200: {
-      description: "Active analytics configurations",
-      content: { "application/json": { schema: successEnvelope(z.object({
-        analytics: z.array(z.object({
-          id: z.string(),
-          type: z.string(),
-          config: z.string(),
-          usePartytown: z.boolean(),
-          location: z.string(),
-        }).passthrough()),
-      })) } },
-    },
+    200: jsonResponse("Active analytics configurations", successEnvelope(z.object({
+      analytics: z.array(z.object({
+        id: z.string(),
+        type: z.string(),
+        config: z.string(),
+        usePartytown: z.boolean(),
+        location: z.string(),
+      }).passthrough()),
+    }))),
     500: errorResponses[500],
   }
 });

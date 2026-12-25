@@ -1,5 +1,6 @@
 // Buyer-verified hosted payment recovery: send and verify the recovery OTP.
-import { OpenAPIHono, createRoute, z } from "@hono/zod-openapi";
+import { OpenAPIHono, z } from "@hono/zod-openapi";
+import { createRoute } from "../../openapi/route";
 import {
   sendOrderPaymentRecoveryOtp,
   verifyOrderPaymentRecoveryOtp,
@@ -28,6 +29,12 @@ const orderCodeSentSchema = z.object({
 });
 
 const sendOrderPaymentRecoveryOtpRoute = createRoute({
+  agent: {
+    exposure: "excluded",
+    risk: "security",
+    openWorld: true,
+    reason: "Starts private-order buyer verification; use storefront.payment_recovery.begin and status so identity and OTP state remain in the hosted continuation.",
+  },
   method: "post",
   path: "/payment-recovery/send-otp",
   tags: ["Orders"],
@@ -62,9 +69,6 @@ const sendOrderPaymentRecoveryOtpRoute = createRoute({
 app.openapi(sendOrderPaymentRecoveryOtpRoute, async (c) => {
   const db = c.get("db");
   const body = c.req.valid("json");
-  c.header("Cache-Control", "private, no-cache, no-store, must-revalidate");
-  c.header("Pragma", "no-cache");
-  c.header("Expires", "0");
 
   let result: Awaited<ReturnType<typeof sendOrderPaymentRecoveryOtp>>;
   try {
@@ -99,6 +103,13 @@ app.openapi(sendOrderPaymentRecoveryOtpRoute, async (c) => {
 });
 
 const verifyOrderPaymentRecoveryOtpRoute = createRoute({
+  agent: {
+    exposure: "excluded",
+    principals: ["internal"],
+    risk: "security",
+    sensitive: true,
+    reason: "Service-authenticated storefront proxy accepts a raw OTP and returns a private receipt bearer; use the hosted storefront.payment_recovery continuation.",
+  },
   method: "post",
   path: "/payment-recovery/verify-otp",
   tags: ["Orders"],
@@ -147,9 +158,6 @@ app.use("/payment-recovery/verify-otp", authMiddleware);
 app.openapi(verifyOrderPaymentRecoveryOtpRoute, async (c) => {
   const db = c.get("db");
   const body = c.req.valid("json");
-  c.header("Cache-Control", "private, no-cache, no-store, must-revalidate");
-  c.header("Pragma", "no-cache");
-  c.header("Expires", "0");
 
   const result = await verifyOrderPaymentRecoveryOtp(db, {
     orderId: body.orderId,

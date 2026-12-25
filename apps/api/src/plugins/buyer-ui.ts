@@ -1,11 +1,12 @@
 import { media } from "@scalius/database/schema";
-import { and, eq, inArray } from "drizzle-orm";
+import { and, inArray } from "drizzle-orm";
 import type { Database } from "@scalius/database/client";
 import { resolveMediaUrl } from "@scalius/shared/media-url";
 import { computedChoicesFit, type BuyerUiBlock } from "@scalius/shared/plugins/buyer-ui";
 import { pluginUiNodes } from "@scalius/shared/plugins/ui";
 import { purchaseOptionId } from "@scalius/shared/plugins/ids";
 import type { RegisteredPlugin } from "@scalius/core/modules/plugins";
+import { filterEquals } from "@scalius/core/utils/in-json-array";
 import { STOREFRONT_UI_SLOT_PAGES, type StorefrontUiSlotPage } from "@scalius/shared/plugins/storefront-protocol";
 
 /** The page groups whose blocks may change the cart. */
@@ -46,7 +47,7 @@ export async function prepareBuyerUiBlocks(db: Database, blocks: BuyerUiBlock[],
   const allIds = [...ids];
   for (let offset = 0; offset < allIds.length; offset += 90) {
     const rows = await db.select({ id: media.id, objectKey: media.objectKey }).from(media)
-      .where(and(inArray(media.id, allIds.slice(offset, offset + 90)), eq(media.status, "ready"), eq(media.kind, "image"))).all();
+      .where(and(inArray(media.id, allIds.slice(offset, offset + 90)), filterEquals(media.status, "ready"), filterEquals(media.kind, "image"))).all();
     for (const row of rows) {
       const url = resolveMediaUrl(row.objectKey, mediaBase);
       if (/^https?:\/\//.test(url)) urls[row.id] = url;

@@ -7,9 +7,10 @@
 //   buyer read queued (catalog/recommendation-queue.ts: a page found no
 //   stored list and was served the fallback), then the next public products
 //   after a persisted cursor (`system_kv`). A lap visits every public product
-//   once, and the next lap starts a day after this one started, so a small
-//   catalogue is not re-ranked all day and a large one still gets a lap a day
-//   up to the plan's per-run size times the runs in a day.
+//   once. The next starts a day after this one started at the earliest, and
+//   only once something a ranking reads changed since (one statement of index
+//   probes: recommendationInputsSince), so an idle store re-ranks nothing; a
+//   weekly lap repairs what no probe sees.
 // - The buyer-state/facet projection rebuild: a request stores a lap in
 //   `system_kv`; every drain runs a bounded number of keyset chunks and
 //   saves the lap (compare-and-set, so a request that lands meanwhile wins)
@@ -46,16 +47,26 @@ export async function refreshRecommendationsAfterWrite(
 
 /** A rotation lap starts at most this often. */
 export const RECOMMENDATION_LAP_SECONDS = 86_400;
+/** A lap starts after this long even when no ranking input changed. */
+export const RECOMMENDATION_REPAIR_LAP_SECONDS = 7 * 86_400;
 
-/** The rotation cursor: when the lap started, the last product it refreshed (null: none yet), and whether it is done. */
-type RotationCursor = { lapStartedAt: number; after: string | null; done: boolean };
+/**
+ * The rotation cursor: when the lap started and the change clock then (null:
+ * unknown), the last product it refreshed (null: none yet), and whether it is done.
+ */
+type RotationCursor = { lapStartedAt: number; seq: number | null; after: string | null; done: boolean };
 
 function readRotationCursor(raw: string | null): RotationCursor | null {
   if (!raw) return null;
   try {
     const value = JSON.parse(raw) as Partial<RotationCursor>;
     if (typeof value.lapStartedAt !== "number" || typeof value.done !== "boolean") return null;
-    return { lapStartedAt: value.lapStartedAt, after: typeof value.after === "string" ? value.after : null, done: value.done };
+    return {
+      lapStartedAt: value.lapStartedAt,
+      seq: typeof value.seq === "number" ? value.seq : null,
+      after: typeof value.after === "string" ? value.after : null,
+      done: value.done,
+    };
   } catch {
     return null;
   }
@@ -64,8 +75,8 @@ function readRotationCursor(raw: string | null): RotationCursor | null {
 /**
  * One rotation step: first the products a buyer read queued (no stored list
  * yet), then the next public products of the lap, up to the plan's per-run
- * size in all. Returns how many were refreshed (0 while nothing is queued
- * and the day's lap is done).
+ * size in all. Returns how many were refreshed (0 while nothing is queued,
+ * the day's lap is done or no ranking input changed since it started).
  */
 export async function rotateRecommendations(db: Database, nowSeconds = Math.floor(Date.now() / 1000)): Promise<number> {
   const catalog = await import("@scalius/core/modules/catalog");
@@ -81,10 +92,14 @@ export async function rotateRecommendations(db: Database, nowSeconds = Math.floo
   if (room <= 0) return queued.length;
   let cursor = readRotationCursor(state.cursor);
   if (cursor?.done && nowSeconds - cursor.lapStartedAt < RECOMMENDATION_LAP_SECONDS) return queued.length;
-  if (!cursor || cursor.done) cursor = { lapStartedAt: nowSeconds, after: null, done: false };
+  if (!cursor || cursor.done) {
+    const inputs = await catalog.recommendationInputsSince(db, { startedAt: cursor?.lapStartedAt ?? nowSeconds, seq: cursor?.seq ?? null }, nowSeconds);
+    if (cursor && !inputs.changed && nowSeconds - cursor.lapStartedAt < RECOMMENDATION_REPAIR_LAP_SECONDS) return queued.length;
+    cursor = { lapStartedAt: nowSeconds, seq: inputs.seq, after: null, done: false };
+  }
   const ids = await catalog.recommendationRotationBatch(db, { after: cursor.after, limit: room });
   if (ids.length > 0) await catalog.refreshProductRecommendations(db, ids);
-  const next: RotationCursor = { lapStartedAt: cursor.lapStartedAt, after: ids.at(-1) ?? cursor.after, done: ids.length < room };
+  const next: RotationCursor = { ...cursor, after: ids.at(-1) ?? cursor.after, done: ids.length < room };
   await putSystemKv(db, RECOMMENDATION_ROTATION_CURSOR_KEY, JSON.stringify(next));
   return queued.length + ids.length;
 }

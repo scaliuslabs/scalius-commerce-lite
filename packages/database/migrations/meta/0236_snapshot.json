@@ -1,8 +1,8 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "03750d8d-d951-48f4-9ddd-56f702f17b09",
-  "prevId": "2348e1db-1f5f-4c50-850b-4cadb62a5439",
+  "id": "4591a14a-ecd9-46f3-b868-3cb0a5f2d079",
+  "prevId": "03750d8d-d951-48f4-9ddd-56f702f17b09",
   "tables": {
     "account": {
       "name": "account",
@@ -3848,14 +3848,6 @@
           "name": "product_variants_image_idx",
           "columns": [
             "image_id"
-          ],
-          "isUnique": false
-        },
-        "product_variants_track_inventory_idx": {
-          "name": "product_variants_track_inventory_idx",
-          "columns": [
-            "track_inventory",
-            "deleted_at"
           ],
           "isUnique": false
         },
@@ -9794,14 +9786,6 @@
             "order_id"
           ],
           "isUnique": false
-        },
-        "checkout_attempts_status_claim_idx": {
-          "name": "checkout_attempts_status_claim_idx",
-          "columns": [
-            "status",
-            "claim_expires_at"
-          ],
-          "isUnique": false
         }
       },
       "foreignKeys": {},
@@ -13023,15 +13007,7 @@
           "default": "(cast(strftime('%s','now') as int))"
         }
       },
-      "indexes": {
-        "order_tax_snapshots_created_idx": {
-          "name": "order_tax_snapshots_created_idx",
-          "columns": [
-            "created_at"
-          ],
-          "isUnique": false
-        }
-      },
+      "indexes": {},
       "foreignKeys": {
         "order_tax_snapshots_order_id_orders_id_fk": {
           "name": "order_tax_snapshots_order_id_orders_id_fk",
@@ -14057,16 +14033,6 @@
           "isUnique": false,
           "where": "\"orders\".\"status\" = 'cancelled' AND \"orders\".\"paid_amount_minor\" > \"orders\".\"disputed_minor\""
         },
-        "orders_payment_queue_idx": {
-          "name": "orders_payment_queue_idx",
-          "columns": [
-            "deleted_at",
-            "payment_method",
-            "payment_status",
-            "updated_at"
-          ],
-          "isUnique": false
-        },
         "orders_payment_due_idx": {
           "name": "orders_payment_due_idx",
           "columns": [
@@ -14076,16 +14042,6 @@
           ],
           "isUnique": false,
           "where": "\"orders\".\"payment_due_at\" IS NOT NULL AND \"orders\".\"balance_due_minor\" > 0"
-        },
-        "orders_fulfillment_queue_idx": {
-          "name": "orders_fulfillment_queue_idx",
-          "columns": [
-            "deleted_at",
-            "fulfillment_status",
-            "payment_status",
-            "updated_at"
-          ],
-          "isUnique": false
         },
         "orders_sales_rollup_idx": {
           "name": "orders_sales_rollup_idx",
@@ -17632,25 +17588,6 @@
           ],
           "isUnique": false
         },
-        "notification_delivery_receipts_subject_created_idx": {
-          "name": "notification_delivery_receipts_subject_created_idx",
-          "columns": [
-            "subject_type",
-            "subject_id",
-            "created_at"
-          ],
-          "isUnique": false
-        },
-        "notification_delivery_receipts_subject_channel_idx": {
-          "name": "notification_delivery_receipts_subject_channel_idx",
-          "columns": [
-            "subject_type",
-            "subject_id",
-            "channel",
-            "accepted_at"
-          ],
-          "isUnique": false
-        },
         "notification_delivery_receipts_order_id_created_at_idx": {
           "name": "notification_delivery_receipts_order_id_created_at_idx",
           "columns": [
@@ -17660,41 +17597,15 @@
           "isUnique": false,
           "where": "\"notification_delivery_receipts\".\"order_id\" IS NOT NULL"
         },
-        "notification_delivery_receipts_pending_idx": {
-          "name": "notification_delivery_receipts_pending_idx",
-          "columns": [
-            "status",
-            "next_attempt_at",
-            "created_at"
-          ],
-          "isUnique": false
-        },
-        "notification_delivery_receipts_claim_idx": {
-          "name": "notification_delivery_receipts_claim_idx",
-          "columns": [
-            "status",
-            "claim_expires_at",
-            "created_at"
-          ],
-          "isUnique": false
-        },
-        "notification_delivery_receipts_provider_message_idx": {
-          "name": "notification_delivery_receipts_provider_message_idx",
-          "columns": [
-            "provider",
-            "provider_message_id"
-          ],
-          "isUnique": false
-        },
-        "notification_delivery_receipts_provider_status_updated_idx": {
-          "name": "notification_delivery_receipts_provider_status_updated_idx",
+        "notification_delivery_receipts_provider_failure_idx": {
+          "name": "notification_delivery_receipts_provider_failure_idx",
           "columns": [
             "channel",
             "provider",
-            "status",
             "updated_at"
           ],
-          "isUnique": false
+          "isUnique": false,
+          "where": "\"notification_delivery_receipts\".\"status\" IN ('skipped', 'failed')"
         }
       },
       "foreignKeys": {
@@ -17909,14 +17820,6 @@
           "columns": [
             "status",
             "claim_expires_at"
-          ],
-          "isUnique": false
-        },
-        "notification_outbox_subject_idx": {
-          "name": "notification_outbox_subject_idx",
-          "columns": [
-            "subject_type",
-            "subject_id"
           ],
           "isUnique": false
         },
@@ -20742,14 +20645,6 @@
         }
       },
       "indexes": {
-        "delivery_shipments_provider_status_idx": {
-          "name": "delivery_shipments_provider_status_idx",
-          "columns": [
-            "provider_id",
-            "status"
-          ],
-          "isUnique": false
-        },
         "delivery_shipments_order_id_idx": {
           "name": "delivery_shipments_order_id_idx",
           "columns": [
@@ -27738,13 +27633,6 @@
           "name": "agent_storefront_contexts_customer_session_idx",
           "columns": [
             "customer_session_token_hash"
-          ],
-          "isUnique": false
-        },
-        "agent_storefront_contexts_last_used_idx": {
-          "name": "agent_storefront_contexts_last_used_idx",
-          "columns": [
-            "last_used_at"
           ],
           "isUnique": false
         }

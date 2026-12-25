@@ -3,7 +3,8 @@
 // category's or a search's typed facets with counts, read from the catalogue
 // projections (catalog/facets.ts). Listings return the same facets beside
 // their products; storefront pages never call these routes.
-import { OpenAPIHono, createRoute, z } from "@hono/zod-openapi";
+import { OpenAPIHono, z } from "@hono/zod-openapi";
+import { createRoute } from "../openapi/route";
 
 import {
   categories
@@ -14,7 +15,7 @@ import { productFacetSchema } from "../schemas/catalog-facets";
 import { NotFoundError } from "../utils/api-error";
 
 import { ok } from "../utils/api-response";
-import { successEnvelope, errorResponses } from "../schemas/responses";
+import { errorResponses, jsonResponse, successEnvelope } from "../schemas/responses";
 import { normalizePublicFtsSearchQuery } from "../utils/public-search-query";
 import { getPublicCategoryById } from "@scalius/core/modules/categories";
 import { deps } from "@scalius/core/cache-deps";
@@ -33,6 +34,11 @@ const categoryAttributesRoute = createRoute({
   method: "get",
   path: "/category/{categoryId}",
   operationId: "storefront.attributes.category_id_alias",
+  agent: {
+    exposure: "excluded",
+    limits: { request: 16_384 },
+    reason: "ID compatibility alias; use storefront.attributes.list_for_category with the public category slug.",
+  },
   tags: ["Attributes"],
   summary: "Get the facets of a category by ID",
   request: {
@@ -40,13 +46,7 @@ const categoryAttributesRoute = createRoute({
       categoryId: z.string().trim().min(1).max(180),
     }),
   },
-  responses: {
-    200: {
-      description: "Category-specific filterable attributes",
-      content: { "application/json": { schema: filterResponseSchema } },
-    },
-    500: errorResponses[500],
-  }
+  responses: { 200: jsonResponse("Category-specific filterable attributes", filterResponseSchema), 500: errorResponses[500] }
 });
 
 app.openapi(categoryAttributesRoute, async (c) => {
@@ -63,6 +63,8 @@ const categorySlugAttributesRoute = createRoute({
   method: "get",
   path: "/category-slug/{categorySlug}",
   operationId: "storefront.attributes.list_for_category",
+  agent: { limits: { request: 16_384 } },
+  when: "Use when asked which filters (brand, size, colour, specs) a category offers.",
   tags: ["Attributes"],
   summary: "Get the facets of a category by slug",
   description:
@@ -73,10 +75,7 @@ const categorySlugAttributesRoute = createRoute({
     }),
   },
   responses: {
-    200: {
-      description: "Category-specific filterable attributes",
-      content: { "application/json": { schema: filterResponseSchema } },
-    },
+    200: jsonResponse("Category-specific filterable attributes", filterResponseSchema),
     404: errorResponses[404],
     500: errorResponses[500],
   }
@@ -108,6 +107,8 @@ const searchFiltersRoute = createRoute({
   method: "get",
   path: "/search-filters",
   operationId: "storefront.attributes.list_for_search",
+  agent: { limits: { request: 16_384 } },
+  when: "Use when asked which filters apply to search results.",
   tags: ["Attributes"],
   summary: "Get the facets of search results",
   request: {
@@ -116,13 +117,7 @@ const searchFiltersRoute = createRoute({
       categoryId: z.string().trim().min(1).max(180).optional().openapi({ description: "Optional category filter" })
     })
   },
-  responses: {
-    200: {
-      description: "Search-specific filterable attributes",
-      content: { "application/json": { schema: filterResponseSchema } },
-    },
-    500: errorResponses[500],
-  }
+  responses: { 200: jsonResponse("Search-specific filterable attributes", filterResponseSchema), 500: errorResponses[500] }
 });
 
 app.openapi(searchFiltersRoute, async (c) => {

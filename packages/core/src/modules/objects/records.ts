@@ -182,7 +182,7 @@ export async function resolveObjectReferences(db: Database, fields: readonly Obj
     const table = kind === "object_reference" ? "object_records" : targets[kind];
     if (!table) continue;
     const typeId = field.to ? `oty_${field.to}` : null;
-    const rows = await db.all<{ id: string }>(sql`SELECT id FROM ${sql.raw(table)} WHERE id IN (SELECT CAST(value AS TEXT) FROM json_each(${JSON.stringify(ids)})) ${kind === "object_reference" ? sql`AND type_id = ${typeId}` : sql`AND deleted_at IS NULL`}`);
+    const rows = await db.all<{ id: string }>(sql`SELECT id FROM ${sql.raw(table)} WHERE id IN (SELECT CAST(value AS TEXT) FROM json_each(${JSON.stringify(ids)})) ${kind === "object_reference" ? sql`AND type_id = ${typeId}` : sql`AND +deleted_at IS NULL`}`);
     const present = new Set(rows.map((row) => row.id));
     for (const record of records) {
       const value = record[field.key];
@@ -353,8 +353,8 @@ export async function writeObjectRecords(
   const implicitStatus = operations.filter((operation) => operation.op === "put" && operation.status === undefined && objects(operation.object).storefront);
   if (implicitStatus.length) {
     const keys = implicitStatus.map((operation) => ({ typeId: objectTypeId(namespace, operation.object), id: requireRecordId(operation.id) }));
-    const current = await db.select({ typeId: objectRecords.typeId, id: objectRecords.id, revision: objectRecords.revision, status: objectRecords.status }).from(objectRecords)
-      .where(sql`EXISTS (SELECT 1 FROM json_each(${JSON.stringify(keys)}) AS wanted WHERE json_extract(wanted.value, '$.typeId') = ${objectRecords.typeId} AND json_extract(wanted.value, '$.id') = ${objectRecords.id})`).all();
+    const current = await db.select({ typeId: objectRecords.typeId, id: objectRecords.id, revision: objectRecords.revision, status: objectRecords.status }).from(sql`json_each(${JSON.stringify(keys)}) AS wanted`).crossJoin(objectRecords)
+      .where(sql`${objectRecords.typeId} = json_extract(wanted.value, '$.typeId') AND ${objectRecords.id} = json_extract(wanted.value, '$.id')`).all();
     operations = operations.map((operation) => {
       if (operation.op !== "put" || operation.status !== undefined || !objects(operation.object).storefront) return operation;
       const row = current.find((entry) => entry.typeId === objectTypeId(namespace, operation.object) && entry.id === operation.id);
