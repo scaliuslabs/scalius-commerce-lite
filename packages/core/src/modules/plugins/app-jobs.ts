@@ -22,6 +22,13 @@ export function appJobKeyPrefix(pluginId: string, job?: string): string {
   return job === undefined ? `app:${pluginId}:` : `app:${pluginId}:${job}:`;
 }
 
+/**
+ * The `system_kv` row that holds the most jobs the app may have open: each
+ * start adds one, and the open ones are counted again only when it reaches the
+ * limit. Jobs that end leave it too high, never too low.
+ */
+export const openAppJobsKey = (pluginId: string) => `app-jobs-open:${pluginId}`;
+
 /** The app's job rows (of one job when `job` is given). */
 export function appJobRowsCondition(pluginId: string, job?: string): SQL {
   const prefix = appJobKeyPrefix(pluginId, job);

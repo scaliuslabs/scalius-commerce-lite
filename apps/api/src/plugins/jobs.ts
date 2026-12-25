@@ -29,9 +29,9 @@
 // bulk run. A drain without a Worker runtime (tests, scripts) skips them.
 import type { Database } from "@scalius/database/client";
 import { buildBatchGuard, isBatchGuardError, safeBatch } from "@scalius/database/client";
-import { APP_JOB_RUN_KIND, bulkRuns } from "@scalius/database/schema";
-import { and, desc, eq, sql, type SQL } from "drizzle-orm";
-import { appJobDueAt, appJobKeyPrefix, appJobRowsCondition, getPluginInstallation, holdTimedAppJobsStatement, openAppJobsCondition, postponeTimedAppJobsStatement, PLUGIN_STAFF_NOTICE_KEPT_MS, PluginError, type PluginInstallation } from "@scalius/core/modules/plugins";
+import { APP_JOB_RUN_KIND, bulkRuns, systemKv } from "@scalius/database/schema";
+import { and, desc, eq, isNull, lte, sql, type SQL } from "drizzle-orm";
+import { appJobDueAt, appJobKeyPrefix, appJobRowsCondition, getPluginInstallation, holdTimedAppJobsStatement, openAppJobsCondition, openAppJobsKey, postponeTimedAppJobsStatement, PLUGIN_STAFF_NOTICE_KEPT_MS, PluginError, type PluginInstallation } from "@scalius/core/modules/plugins";
 import { storeLimits } from "@scalius/shared/capacity";
 import {
   checkPluginJobTime,
@@ -62,6 +62,8 @@ const RETRY_AFTER_SECONDS = 60;
 const LOOK_AGAIN_SECONDS = 5 * 60;
 /** Waits after a minute's limit stopped a step, each twice the last; stopped again after them (an hour), it is a failed attempt. */
 const LIMITED_WAITS = 6;
+/** The longest lease of a job without a set time: the last of those waits. */
+const LONGEST_UNTIMED_LEASE_SECONDS = RETRY_AFTER_SECONDS * 2 ** (LIMITED_WAITS - 1);
 const JOBS_RUNNING_LIMIT = "APP_JOBS_RUNNING_LIMIT";
 const JOBS_OPEN_LIMIT = "APP_JOBS_OPEN_LIMIT";
 const PLUGIN_JOB_NAME_PATTERN = /^[a-z][a-z0-9_]{0,47}$/u;
@@ -204,13 +206,26 @@ export async function startPluginJob(
   }
   const { runningJobs, waitingJobs } = storeLimits().plugins;
   // A query brings its own brackets into `sql`; a second pair is a statement Turso refuses.
-  const fewerThan = (limit: number, scope?: SQL) => sql`(SELECT count(*) FROM ${
-    db.select({ id: bulkRuns.id }).from(bulkRuns).where(and(openAppJobsCondition(pluginId), scope)).limit(limit)
-  } AS open_jobs) < ${limit}`;
+  const count = (limit: number, ...scope: SQL[]) => sql`(SELECT count(*) FROM ${
+    db.select({ id: bulkRuns.id }).from(bulkRuns).where(and(openAppJobsCondition(pluginId), ...scope)).limit(limit)
+  } AS open_jobs)`;
+  // Only the leases a running job can have: neither read meets the jobs that wait longer, this app's or another's.
+  const untimed = sql`${appJobDueAt} IS NULL`;
+  const running = sql`${count(runningJobs, isNull(bulkRuns.leaseUntil), untimed)}
+    + ${count(runningJobs, lte(bulkRuns.leaseUntil, nowSeconds() + LONGEST_UNTIMED_LEASE_SECONDS), untimed)}`;
+  const openKey = openAppJobsKey(pluginId);
+  const most = sql`CAST(${systemKv.value} AS INTEGER)`;
+  const known = sql`EXISTS (SELECT 1 FROM ${systemKv} WHERE ${systemKv.key} = ${openKey})`;
   try {
     await safeBatch(db, [
-      ...(dueAt === null ? [buildBatchGuard(db, fewerThan(runningJobs, sql`${appJobDueAt} IS NULL`), JOBS_RUNNING_LIMIT)] : []),
-      buildBatchGuard(db, fewerThan(waitingJobs), JOBS_OPEN_LIMIT),
+      ...(dueAt === null ? [buildBatchGuard(db, sql`${running} < ${runningJobs}`, JOBS_RUNNING_LIMIT)] : []),
+      // One more than it may have now (`openAppJobsKey`), counted when nothing is known or the limit is reached.
+      db.insert(systemKv).values({ key: openKey, value: sql`CAST(CASE WHEN ${known} THEN 0 ELSE ${count(waitingJobs)} END + 1 AS TEXT)`, expiresAt: null })
+        .onConflictDoUpdate({
+          target: systemKv.key,
+          set: { value: sql`CAST(CASE WHEN ${most} < ${waitingJobs} THEN ${most} ELSE ${count(waitingJobs)} END + 1 AS TEXT)` },
+        }),
+      buildBatchGuard(db, sql`(SELECT ${most} FROM ${systemKv} WHERE ${systemKv.key} = ${openKey}) <= ${waitingJobs}`, JOBS_OPEN_LIMIT),
       db.insert(bulkRuns).values({
         id,
         kind: APP_JOB_RUN_KIND,

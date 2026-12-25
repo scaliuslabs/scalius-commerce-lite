@@ -50,7 +50,7 @@ import {
 import { and, asc, count, eq, ne, sql, type SQL } from "drizzle-orm";
 import { listObjectTypes } from "../objects";
 import { startsWithText } from "../../utils/text-match";
-import { appJobKeyPrefix, appJobRowsCondition } from "./app-jobs";
+import { appJobKeyPrefix, appJobRowsCondition, openAppJobsKey } from "./app-jobs";
 import { PluginError } from "./errors";
 
 const RETAINED_PREFIX = "plugin-retained:";
@@ -218,6 +218,7 @@ export function appDataDeleteStatements(db: Database, pluginId: string) {
     // The roles it granted customers and its background jobs.
     db.delete(pluginCustomerRoles).where(eq(pluginCustomerRoles.pluginId, pluginId)),
     db.delete(bulkRuns).where(appJobRowsCondition(pluginId)),
+    db.delete(systemKv).where(eq(systemKv.key, openAppJobsKey(pluginId))),
     // Which catalogue items it created: the items themselves stay the store's.
     db.delete(appResourceOwners).where(eq(appResourceOwners.pluginId, pluginId)),
     db.delete(webhookSubscriptions).where(eq(webhookSubscriptions.pluginId, pluginId)),
