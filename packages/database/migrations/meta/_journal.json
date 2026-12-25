@@ -1681,6 +1681,13 @@
       "when": 1798149600002,
       "tag": "0239_analytics_delivery_place",
       "breakpoints": true
+    },
+    {
+      "idx": 240,
+      "version": "6",
+      "when": 1798149600001,
+      "tag": "0240_line_change_event",
+      "breakpoints": true
     }
   ]
 }

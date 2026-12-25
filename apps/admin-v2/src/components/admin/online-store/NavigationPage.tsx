@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useState } from "react";
 import { useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { ChevronRight, Plus } from "lucide-react";
@@ -19,7 +19,8 @@ import {
 } from "~/components/ui/dialog";
 import { Input } from "~/components/ui/input";
 import { SearchableSelect } from "~/components/ui/searchable-select";
-import { SaveBarProvider } from "~/components/admin/shared/SaveBar";
+import { SaveBarProvider, useSaveBar } from "~/components/admin/shared/SaveBar";
+import { useRecordDraft } from "~/hooks/use-record-draft";
 import { apiData } from "~/lib/api";
 import type {
   NavigationMenuSummary,
@@ -34,7 +35,7 @@ import { useMessages } from "~/i18n";
 import { onlineStoreMessages } from "~/i18n/online-store";
 import { ADMIN_PERMISSIONS } from "~/lib/admin-permissions";
 import { HeaderMenuNotice, useHeaderMenuReach, type HeaderMenuReach } from "./header-menu-reach";
-import { actionErrorText, failSave, Field, OnlineStorePage, SectionCard, useDocumentDraft } from "./shared";
+import { actionErrorText, Field, OnlineStorePage, SectionCard } from "./shared";
 
 /** Storefront slots a menu can fill: the header menu and four footer columns. */
 const SLOTS = [
@@ -53,6 +54,12 @@ function findPlacement(placements: NavigationPlacementSetting[], slot: Slot) {
     placement.slot === slot.slot &&
     placement.position === slot.position
   ));
+}
+
+/** The menu saved in a place, or "" for none. */
+function menuIn(placements: NavigationPlacementSetting[], slot: Slot): string {
+  const placement = findPlacement(placements, slot)?.placement;
+  return placement?.isEnabled ? placement.menuId : "";
 }
 
 function useSlotLabel() {
@@ -204,24 +211,18 @@ function LocationsCard({ reach }: { reach: HeaderMenuReach }) {
   const slotLabel = useSlotLabel();
   const queryClient = useQueryClient();
   const { data: menus } = useSuspenseQuery(navigationMenusQueryOptions());
-  const placementsQuery = useSuspenseQuery(navigationPlacementsQueryOptions());
-  const placements = placementsQuery.data;
-  const saved = useMemo(
-    () => Object.fromEntries(SLOTS.map((slot) => {
-      const placement = findPlacement(placements, slot)?.placement;
-      return [slotKey(slot), placement?.isEnabled ? placement.menuId : ""];
-    })) as Record<string, string>,
-    [placements],
-  );
-  const { draft, setDraft } = useDocumentDraft({
-    label: t("menuLocations"),
-    saved,
-    save: async (next) => {
+  const { data: placements } = useSuspenseQuery(navigationPlacementsQueryOptions());
+  const { draft, setDraft, entry } = useRecordDraft(placements, {
+    toDraft: (from) => Object.fromEntries(SLOTS.map((slot) => [slotKey(slot), menuIn(from!, slot)])) as Record<string, string>,
+    // Each place has its own version: together they only grow.
+    revisionOf: (from) => from.reduce((sum, { placement }) => sum + placement.revision, 0),
+    latest: () => queryClient.fetchQuery({ ...navigationPlacementsQueryOptions(), staleTime: 0 }),
+    send: async (next, from) => {
       try {
         for (const slot of SLOTS) {
-          const key = slotKey(slot);
-          if (next[key] === saved[key]) continue;
-          const current = findPlacement(placements, slot)?.placement;
+          const menuId = next[slotKey(slot)];
+          const current = findPlacement(from!, slot)?.placement;
+          if (menuId === menuIn(from!, slot)) continue;
           await apiData(putApiV1AdminNavigationPlacementsByPlacementId({
             path: { placementId: current?.id ?? `placement_${slot.surface}_${slot.slot}_${slot.position}` },
             body: {
@@ -229,14 +230,12 @@ function LocationsCard({ reach }: { reach: HeaderMenuReach }) {
               surface: slot.surface,
               slot: slot.slot,
               position: slot.position,
-              menuId: next[key] || current!.menuId,
+              menuId: menuId || current!.menuId,
               labelOverride: current?.labelOverride ?? null,
-              isEnabled: Boolean(next[key]),
+              isEnabled: Boolean(menuId),
             },
           }));
         }
-      } catch (error) {
-        failSave(error, () => void placementsQuery.refetch());
       } finally {
         await Promise.all([
           queryClient.invalidateQueries({ queryKey: navigationPlacementsQueryOptions().queryKey }),
@@ -244,7 +243,12 @@ function LocationsCard({ reach }: { reach: HeaderMenuReach }) {
         ]);
       }
     },
+    describe: (path) => {
+      const slot = SLOTS.find((candidate) => slotKey(candidate) === path);
+      return slot && slotLabel(slot);
+    },
   });
+  useSaveBar({ ...entry, label: t("menuLocations") });
   const choices = menus.items.filter((menu) => menu.publishedRevision != null);
   const menuOptions = [
     { value: "none", label: t("noMenu") },
@@ -257,7 +261,8 @@ function LocationsCard({ reach }: { reach: HeaderMenuReach }) {
         {SLOTS.map((slot) => {
           const key = slotKey(slot);
           // The live header menu (saved, not a pending choice) and whether the theme draws it.
-          const headerNote = slot.surface === "header" && saved[key] && draft[key] === saved[key];
+          const savedMenu = menuIn(placements, slot);
+          const headerNote = slot.surface === "header" && savedMenu && draft[key] === savedMenu;
           return (
             <div key={key} className="flex flex-col gap-2">
               <Field id={`menu-location-${key}`} label={slotLabel(slot)}>
