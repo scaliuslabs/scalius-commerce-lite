@@ -111,6 +111,8 @@ interface Placed {
   given: number;
   disputed: number;
   lines: Array<{ id: string; quantity: number; accepted: number }>;
+  /** Gift card lines not refunded yet. */
+  cards: Array<{ id: string; quantity: number; paid: number }>;
 }
 
 /**
@@ -208,7 +210,7 @@ export async function writeHistory(store: HistoryStore, seed: string, options: {
     }
     if (method === "cod") await store.run(insert("cod_tracking", { id: `cod_${orderId}`, order_id: orderId, cod_status: "pending" }));
     else await store.run(insert("order_payments", { id: `pay_${orderId}`, order_id: orderId, amount_minor: paid || total, currency, payment_method: method, payment_type: "full", status: paid ? "succeeded" : "pending", created_at: at, updated_at: at }));
-    placed.push({ id: orderId, at, total, method, currency, status, paid, given: 0, disputed: 0, lines: lines.filter((line) => !line.card).map((line) => ({ id: line.id, quantity: line.quantity, accepted: 0 })) });
+    placed.push({ id: orderId, at, total, method, currency, status, paid, given: 0, disputed: 0, lines: lines.filter((line) => !line.card).map((line) => ({ id: line.id, quantity: line.quantity, accepted: 0 })), cards: lines.filter((line) => line.card).map((line) => ({ id: line.id, quantity: line.quantity, paid: line.subtotal })) });
     // A shopper's checkouts left behind first, sometimes two before one order.
     if (dice.chance(0.3)) {
       for (let n = dice.int(1, 2); n > 0; n -= 1) {
@@ -276,6 +278,23 @@ export async function writeHistory(store: HistoryStore, seed: string, options: {
       await store.run(insert("order_payments", { id: id("ref"), order_id: order.id, amount_minor: amount, currency: order.currency, payment_method: order.method, payment_type: "refund", status: "refunded",
         metadata: JSON.stringify({ sourcePaymentId: key }), created_at: order.at + DAY, updated_at: order.at + DAY }));
     },
+    async refundCard(order) {
+      // Staff refund a gift card by its line, sometimes with goodwill on top; the refund settles after its rows, or fails.
+      const card = order.cards.pop();
+      if (!card || order.paid - order.given - order.disputed < card.paid) return;
+      const key = id("rfd");
+      const extra = dice.chance(0.3) ? Math.min(dice.int(1, 5_000), order.paid - order.given - order.disputed - card.paid) : 0;
+      await store.run(insert("order_refunds", { id: key, order_id: order.id, status: "pending", currency: order.currency, amount_minor: card.paid + extra }));
+      await store.run(insert("order_refund_lines", { id: `${key}_l`, refund_id: key, order_id: order.id, order_item_id: card.id, quantity: card.quantity }));
+      if (dice.chance(0.2)) return store.run(`UPDATE order_refunds SET status = 'failed' WHERE id = ${q(key)}`);
+      const settle = () => store.run(`UPDATE order_refunds SET status = 'refunded' WHERE id = ${q(key)}`);
+      const first = dice.chance(0.5);
+      if (first) await settle();
+      await store.run(insert("order_payments", { id: `${key}_p`, order_id: order.id, amount_minor: card.paid + extra, currency: order.currency, payment_method: order.method, payment_type: "refund", status: "refunded", created_at: order.at + DAY, updated_at: order.at + DAY }));
+      order.given += card.paid + extra;
+      await setPaid(order);
+      if (!first) await settle();
+    },
     async refund(order) {
       const left = order.paid - order.given - order.disputed;
       if (left <= 0) return;
@@ -334,7 +353,7 @@ export async function writeHistory(store: HistoryStore, seed: string, options: {
       order.total += Number(line.unit);
       const own = order.lines.find((entry) => entry.id === line.id);
       if (own) own.quantity += 1;
-      await store.run(`UPDATE order_items SET quantity = quantity + 1, line_subtotal_minor = line_subtotal_minor + unit_price_minor WHERE id = ${q(line.id)}`);
+      await store.run(`UPDATE order_items SET quantity = quantity + 1, fulfilled_quantity = fulfilled_quantity + 1, line_subtotal_minor = line_subtotal_minor + unit_price_minor WHERE id = ${q(line.id)}`);
       await store.run(`UPDATE orders SET subtotal_amount_minor = subtotal_amount_minor + ${line.unit}, total_amount_minor = ${order.total}, balance_due_minor = ${order.total} WHERE id = ${q(order.id)}`);
     },
     async trash(order) { if (dice.chance(0.2)) await store.run(`UPDATE orders SET deleted_at = ${order.at + DAY} WHERE id = ${q(order.id)}`); },
@@ -381,7 +400,7 @@ export async function writeHistory(store: HistoryStore, seed: string, options: {
     async seal() { await store.seal(); },
   };
   const names = [
-    ...Object.keys(moves), "deliver", "deliver", "deliver", "collect", "collect", "refund", "refund", "takeBack", "takeBack", "dispute", "payTwice", "finishPayment", "sendBack",
+    ...Object.keys(moves), "deliver", "deliver", "deliver", "collect", "collect", "refund", "refund", "takeBack", "takeBack", "dispute", "refundCard", "refundCard", "payTwice", "finishPayment", "sendBack",
   ];
   while (placed.length < options.orders) {
     await place();
