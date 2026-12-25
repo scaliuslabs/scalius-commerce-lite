@@ -1849,6 +1849,13 @@
       "when": 1798181322385,
       "tag": "0263_discount_guards_trust_revision",
       "breakpoints": true
+    },
+    {
+      "idx": 264,
+      "version": "6",
+      "when": 1798181322386,
+      "tag": "0264_drop_unused_tables",
+      "breakpoints": true
     }
   ]
 }

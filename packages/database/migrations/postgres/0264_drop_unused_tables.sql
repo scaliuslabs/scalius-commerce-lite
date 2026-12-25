@@ -1,4 +1,4 @@
--- See ../0263_drop_unused_tables.sql.
+-- See ../0264_drop_unused_tables.sql.
 DROP TABLE "marketing_contact_slots";
 --> statement-breakpoint
 DROP TABLE "marketing_run_recipients";
@@ -7,4 +7,4 @@ DROP TABLE "marketing_runs";
 --> statement-breakpoint
 DROP TABLE "cache_generation";
 --> statement-breakpoint
-INSERT INTO scalius_schema_migrations (version, name, source_sha256) VALUES (263, '0263_drop_unused_tables', 'ea25ab68251de527a65327bdeb3d2372363e952c54e901183e8984080aa433de');
+INSERT INTO scalius_schema_migrations (version, name, source_sha256) VALUES (264, '0264_drop_unused_tables', '09e68950f2dd7fd72e4ba453a5d2f6d152eee0fc5f72daf37215f904eb851460');

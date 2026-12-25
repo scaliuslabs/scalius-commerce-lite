@@ -1,8 +1,8 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "8b698f78-b9ff-422d-9b84-f2b62b4f17d5",
-  "prevId": "0819686c-13e6-4269-8939-5cf65c9393d1",
+  "id": "15398ce8-983a-4862-8496-bcc892710c9a",
+  "prevId": "8b698f78-b9ff-422d-9b84-f2b62b4f17d5",
   "tables": {
     "account": {
       "name": "account",
@@ -24163,44 +24163,6 @@
       "compositePrimaryKeys": {},
       "uniqueConstraints": {},
       "checkConstraints": {}
-    },
-    "cache_generation": {
-      "name": "cache_generation",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "text",
-          "primaryKey": true,
-          "notNull": true,
-          "autoincrement": false,
-          "default": "'default'"
-        },
-        "generation": {
-          "name": "generation",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "updated_at": {
-          "name": "updated_at",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false,
-          "default": "(cast(strftime('%s','now') as int))"
-        }
-      },
-      "indexes": {},
-      "foreignKeys": {},
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "checkConstraints": {
-        "cache_generation_singleton": {
-          "name": "cache_generation_singleton",
-          "value": "\"cache_generation\".\"id\" = 'default'"
-        }
-      }
     },
     "checkout_fences": {
       "name": "checkout_fences",
