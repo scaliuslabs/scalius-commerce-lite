@@ -4,7 +4,7 @@ import { and, eq, isNull, sql, type SQL, type SQLWrapper } from "drizzle-orm";
 import { alias } from "drizzle-orm/sqlite-core";
 import { fromMinor } from "@scalius/shared/money";
 import { effectivePriceMinorSql } from "./money";
-import { channelAvailableStockSql, skuStockRefs } from "./channel-publications";
+import { skuStockRefs } from "./channel-publications";
 import { sellableUnitsSql } from "./kits";
 
 type DiscountColumns = { discountType: SQL; discountBps: SQL; discountAmountMinor: SQL };
@@ -373,12 +373,12 @@ export function buyerCatalogHasSkuInPriceRange(
     maxPriceMinor?: number | SQL<number>,
     market?: MarketListPriceFilter,
 ): SQL {
-    const buyerFilterAvailable = channelAvailableStockSql(skuStockRefs("buyer_filter_sku"));
-    const buyerAvailableSkuAvailable = channelAvailableStockSql(skuStockRefs("buyer_filter_available_sku"));
-    const available = sql`(
-        buyer_filter_sku.track_inventory = 0
-        OR ${buyerFilterAvailable} > 0
-    )`;
+    // As the card's projection reads it: a bundle by its items, a digital SKU by what it can deliver.
+    const available = (sku: string) => sql`${sellableUnitsSql({
+        ...skuStockRefs(sku),
+        track: sql.raw(`${sku}.track_inventory`),
+        fulfillmentKind: sql.raw(`${sku}.fulfillment_kind`),
+    })} <> 0`;
     const effectivePrice = effectivePriceMinorSql({
         priceMinor: sql.raw("buyer_filter_sku.price_minor"),
         discountType: sql.raw("buyer_filter_sku.discount_type"),
@@ -414,7 +414,7 @@ export function buyerCatalogHasSkuInPriceRange(
               )
           )
           AND (
-              ${available}
+              ${available("buyer_filter_sku")}
               OR NOT EXISTS (
                   SELECT 1
                   FROM product_variants AS buyer_filter_available_sku
@@ -433,10 +433,7 @@ export function buyerCatalogHasSkuInPriceRange(
                               AND trim(coalesce(buyer_filter_available_option_sku.option_combination_key, '')) <> ''
                         )
                     )
-                    AND (
-                        buyer_filter_available_sku.track_inventory = 0
-                        OR ${buyerAvailableSkuAvailable} > 0
-                    )
+                    AND ${available("buyer_filter_available_sku")}
               )
           )
           ${inRange}
