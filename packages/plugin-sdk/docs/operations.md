@@ -757,14 +757,14 @@ Body:
 | Field | Type | Required | Notes |
 | --- | --- | --- | --- |
 | `name` | string | yes | 1 to 120 characters |
-| `description` | string \| null |  | Buyer-facing brand story shown on the brand page (sanitised rich text); at most 20000 characters |
+| `description` | string \| null |  | Buyer-facing brand story shown on the brand page (sanitised rich text). Omit to keep it; at most 20000 characters |
 | `logoMediaId` | string \| null |  | A ready image from Files, or null for no logo; 1 to 180 characters |
 | `sortOrder` | integer |  | Brand wall and brand list order, lowest first; ties sort by name; -1000000 to 1000000 |
 | `metaTitle` | string \| null |  | at most 70 characters |
 | `metaDescription` | string \| null |  | at most 200 characters |
 | `canonicalPath` | string \| null |  |  |
-| `noIndex` | boolean |  | default `false` |
-| `excludeFromSitemap` | boolean |  | default `false` |
+| `noIndex` | boolean |  |  |
+| `excludeFromSitemap` | boolean |  |  |
 | `listingTemplate` | string \| null |  | A listing template id from the theme, or null for the theme's default brand listing; pattern `^[a-z0-9][a-z0-9-]{0,39}$` |
 | `slug` | string | yes | 1 to 100 characters; pattern `^[a-z0-9]+(?:-[a-z0-9]+)*$` |
 | `status` | "draft" \| "published" | yes |  |
@@ -1003,8 +1003,8 @@ Body:
 | `metaTitle` | string \| null | yes | at most 70 characters |
 | `metaDescription` | string \| null | yes | at most 200 characters |
 | `canonicalPath` | string \| null |  |  |
-| `noIndex` | boolean |  | default `false` |
-| `excludeFromSitemap` | boolean |  | default `false` |
+| `noIndex` | boolean |  |  |
+| `excludeFromSitemap` | boolean |  |  |
 | `image` | { id: string, url: string, filename: string, size: integer, createdAt?: string } \| null | yes |  |
 | `parentId` | string \| null |  | The parent category's id, or null for a top-level category. The tree has at most four levels; 1 to 180 characters |
 | `listingTemplate` | string \| null |  | A listing template id from the theme, or null for the theme's default category listing; pattern `^[a-z0-9][a-z0-9-]{0,39}$` |
@@ -2180,7 +2180,7 @@ Body:
 | `combinesWith` | { product: boolean, order: boolean, shipping: boolean } |  | Which other discount classes may apply to the same order (both sides must allow it); default `{"product":false,"order":false,"shipping":false}` |
 | `startsAt` | string \| null |  | When it starts; null: now; ISO 8601 date-time; default `null` |
 | `endsAt` | string \| null |  | When it ends; null: never; ISO 8601 date-time; default `null` |
-| `timeZone` | string |  | The schedule's IANA time zone, such as Europe/London. Omit it for the store's zone (Settings → Store details); 1 to 80 characters |
+| `timeZone` | string |  | The schedule's IANA time zone, such as Europe/London. A new discount without one takes the store's zone (Settings → Store details); 1 to 80 characters |
 | `maxRedemptions` | integer \| null |  | at least 0; default `null` |
 | `maxRedemptionsPerCustomer` | integer \| null |  | at least 0; default `null` |
 | `maxDiscountSpendMinor` | integer \| null |  | Integer minor units (100 = 1.00 in a two-decimal currency) of the named currency; 0 to 9000000000000; default `null` |
@@ -2280,23 +2280,23 @@ Body:
 | Field | Type | Required | Notes |
 | --- | --- | --- | --- |
 | `expectedRevision` | integer | yes | The discount's `revision` you read; a discount changed since is refused with 409 and nothing changes; at least 0 |
-| `name` | string | yes | 1 to 160 characters |
+| `name` | string |  | 1 to 160 characters |
 | `title` | string \| null |  | 1 to 200 characters |
-| `method` | "automatic" \| "code" | yes |  |
-| `priority` | integer |  | 0 to 10000; default `100` |
-| `conflictPolicy` | "best" |  | default `"best"` |
-| `combinesWith` | { product: boolean, order: boolean, shipping: boolean } |  | Which other discount classes may apply to the same order (both sides must allow it); default `{"product":false,"order":false,"shipping":false}` |
-| `startsAt` | string \| null |  | When it starts; null: now; ISO 8601 date-time; default `null` |
-| `endsAt` | string \| null |  | When it ends; null: never; ISO 8601 date-time; default `null` |
-| `timeZone` | string |  | The schedule's IANA time zone, such as Europe/London. Omit it for the store's zone (Settings → Store details); 1 to 80 characters |
-| `maxRedemptions` | integer \| null |  | at least 0; default `null` |
-| `maxRedemptionsPerCustomer` | integer \| null |  | at least 0; default `null` |
-| `maxDiscountSpendMinor` | integer \| null |  | Integer minor units (100 = 1.00 in a two-decimal currency) of the named currency; 0 to 9000000000000; default `null` |
-| `budgetCurrency` | string \| null |  | The spend budget's currency (ISO 4217), with maxDiscountSpendMinor; pattern `^[A-Z]{3}$`; default `null` |
-| `codes` | { code: string, isActive?: boolean }[] |  | at most 90 items; default `[]` |
-| `conditions` | { kind: "minimum_merchandise_subtotal", config: { amountMinor, currency, productIds?, collectionIds?, shippingOnly? } } \| { kind: "minimum_item_quantity", config: { quantity, productIds?, collectionIds? } }[] |  | at most 20 items; default `[]` |
-| `effects` | { target: "line" \| "order" \| "shipping", allocation: "across" \| "once", kind: "percentage_off", config: { basisPoints, productIds?, collectionIds?, buy?, getQuantity?, maxUsesPerOrder? } } \| { target: "line" \| "order" \| "shipping", allocation: "across" \| "once", kind: "fixed_amount_off", config: { amountMinor, currency, productIds?, collectionIds?, eachItem? } } \| { kind: "free", target: "shipping", allocation: "once", config: { maxRateMinor?, excludedProfileIds? } }[] | yes | One value; a product or order value may add free shipping as a second effect; 1 to 2 items |
-| `customerSegmentIds` | string[] |  | Only signed-in customers in any of these customer segments get this discount; empty means every customer; at most 5 items; default `[]` |
+| `method` | "automatic" \| "code" |  |  |
+| `priority` | integer |  | 0 to 10000 |
+| `conflictPolicy` | "best" |  |  |
+| `combinesWith` | { product: boolean, order: boolean, shipping: boolean } |  | Which other discount classes may apply to the same order (both sides must allow it) |
+| `startsAt` | string \| null |  | When it starts; null: now; ISO 8601 date-time |
+| `endsAt` | string \| null |  | When it ends; null: never; ISO 8601 date-time |
+| `timeZone` | string |  | The schedule's IANA time zone, such as Europe/London. A new discount without one takes the store's zone (Settings → Store details); 1 to 80 characters |
+| `maxRedemptions` | integer \| null |  | at least 0 |
+| `maxRedemptionsPerCustomer` | integer \| null |  | at least 0 |
+| `maxDiscountSpendMinor` | integer \| null |  | Integer minor units (100 = 1.00 in a two-decimal currency) of the named currency; 0 to 9000000000000 |
+| `budgetCurrency` | string \| null |  | The spend budget's currency (ISO 4217), with maxDiscountSpendMinor; pattern `^[A-Z]{3}$` |
+| `codes` | { code: string, isActive?: boolean }[] |  | at most 90 items |
+| `conditions` | { kind: "minimum_merchandise_subtotal", config: { amountMinor, currency, productIds?, collectionIds?, shippingOnly? } } \| { kind: "minimum_item_quantity", config: { quantity, productIds?, collectionIds? } }[] |  | at most 20 items |
+| `effects` | { target: "line" \| "order" \| "shipping", allocation: "across" \| "once", kind: "percentage_off", config: { basisPoints, productIds?, collectionIds?, buy?, getQuantity?, maxUsesPerOrder? } } \| { target: "line" \| "order" \| "shipping", allocation: "across" \| "once", kind: "fixed_amount_off", config: { amountMinor, currency, productIds?, collectionIds?, eachItem? } } \| { kind: "free", target: "shipping", allocation: "once", config: { maxRateMinor?, excludedProfileIds? } }[] |  | One value; a product or order value may add free shipping as a second effect; 1 to 2 items |
+| `customerSegmentIds` | string[] |  | Only signed-in customers in any of these customer segments get this discount; empty means every customer; at most 5 items |
 
 Response `data`:
 
