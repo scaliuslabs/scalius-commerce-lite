@@ -1,6 +1,7 @@
 // src/lib/rbac/page-permissions.ts
 // Maps admin page routes to their required permissions for UI filtering and middleware enforcement.
 import { PERMISSIONS } from "./permissions";
+import { holdsAppPermission } from "./app-rights";
 import { isScannerOnlyRole } from "./scanner-access";
 import { TRANSLATION_VIEW } from "./route-permissions/shared";
 
@@ -13,7 +14,12 @@ export interface PagePermissionConfig {
   allOf?: string[];
   // Authenticated users with any admin access may open this page.
   allowAnyAdmin?: boolean;
+  /** Also open to whoever holds a permission of the app the address names; the API says which of its pages. */
+  orOfApp?: true;
 }
+
+/** The app whose page or full screen an address is. */
+const APP_OF_PAGE = /^\/(?:admin\/apps|app-screen)\/([^/]+)\//;
 
 const TEAM_PAGE_PERMISSIONS = [
   PERMISSIONS.TEAM_VIEW,
@@ -293,9 +299,13 @@ const DYNAMIC_PAGE_PERMISSIONS: Array<{
     config: { permission: PERMISSIONS.CONVERSATIONS_VIEW },
   },
 
-  // Apps: one app (activation, settings and removal are gated inside), one
-  // section of its page, and one of its own pages (its actions need apps.use,
-  // checked by the API).
+  // Apps: one of its own pages (its actions need apps.use, checked by the
+  // API), then one app (activation, settings and removal are gated inside)
+  // and one section of its page.
+  {
+    pattern: /^\/admin\/apps\/[^/]+\/pages\/[^/]+$/,
+    config: { permission: PERMISSIONS.APPS_VIEW, orOfApp: true },
+  },
   {
     pattern: /^\/admin\/apps\/[^/]+(?:\/pages)?(?:\/[^/]+)?$/,
     config: { permission: PERMISSIONS.APPS_VIEW },
@@ -339,7 +349,7 @@ const DYNAMIC_PAGE_PERMISSIONS: Array<{
   },
 
   // An app's full screen (outside the shell): as the app's pages. The API also asks for the screen's own scope.
-  { pattern: /^\/app-screen\/[^/]+\/[^/]+$/, config: { permission: PERMISSIONS.APPS_VIEW } },
+  { pattern: /^\/app-screen\/[^/]+\/[^/]+$/, config: { permission: PERMISSIONS.APPS_VIEW, orOfApp: true } },
 
   // One market (saving needs settings.markets.edit, which settings.general.edit includes).
   {
@@ -420,6 +430,8 @@ export function hasPageAccess(
   const config = getPagePermission(pathname);
   if (!config) return false;
   if (config.allowAnyAdmin) return true;
+  const ofApp = config.orOfApp && APP_OF_PAGE.exec(pathname)?.[1];
+  if (ofApp && holdsAppPermission(permissions, ofApp)) return true;
 
   if (config.permission) {
     return permissions.has(config.permission);
