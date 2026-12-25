@@ -7,7 +7,7 @@ import { useForm } from "react-hook-form";
 import { FormField } from "../ui/form";
 import { Card, CardContent, CardHeader, CardTitle } from "../ui/card";
 import { Input } from "../ui/input";
-import { StoreInstantInput } from "../ui/date-time-input";
+import { StoreInstantInput } from "../ui/late-date-time-input";
 import { Textarea } from "../ui/textarea";
 import { Alert, AlertDescription, AlertTitle } from "../ui/alert";
 import { Checkbox } from "../ui/checkbox";

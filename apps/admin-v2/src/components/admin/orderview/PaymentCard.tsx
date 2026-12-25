@@ -1,7 +1,7 @@
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { orderHeldAmount } from "@scalius/shared/order-admin-actions";
 import { refundRecordedByHand } from "@scalius/shared/order-payment-methods";
-import { RECORDED_PAYMENT_METHOD } from "@scalius/shared/payment-terms";
+import { RECORDED_PAYMENT_METHOD } from "@scalius/shared/recorded-payment";
 import { isQualifiedProviderId } from "@scalius/shared/plugins/providers/kinds";
 import { SETTLED_SHIPMENT_STATUSES } from "@scalius/shared/shipment-state";
 import { providerLabel } from "~/i18n/provider-copy";

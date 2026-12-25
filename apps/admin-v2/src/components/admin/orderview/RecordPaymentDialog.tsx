@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from "react";
-import { RECORDED_PAYMENT_VIAS, type RecordedPaymentVia } from "@scalius/shared/payment-terms";
+import { RECORDED_PAYMENT_VIAS, type RecordedPaymentVia } from "@scalius/shared/recorded-payment";
 import { typedMinor } from "~/lib/typed-money";
 import { Alert, AlertDescription } from "~/components/ui/alert";
 import { Button } from "~/components/ui/button";

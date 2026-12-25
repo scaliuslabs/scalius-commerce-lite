@@ -4,7 +4,7 @@ import type { ProductContentBlockType } from "@scalius/shared/product-content-bl
 import { mediaImageUrl } from "@scalius/shared/media-variants";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { StoreInstantInput } from "@/components/ui/date-time-input";
+import { StoreInstantInput } from "@/components/ui/late-date-time-input";
 import { Field, FieldSet, ReadOnlyValue } from "~/components/ui/field";
 import { RichContent } from "~/components/ui/rich-content";
 import { Textarea } from "@/components/ui/textarea";

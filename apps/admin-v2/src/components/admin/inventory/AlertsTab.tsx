@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { lazy, Suspense, useEffect, useState } from "react";
 import { createDateColumn } from "~/components/admin/data-table/columns/column-factories";
 import { toast } from "~/lib/toast";
 import { useQueryClient } from "@tanstack/react-query";
@@ -22,7 +22,6 @@ import { queryKeys } from "~/lib/query-keys";
 import { formatNumber, useMessages } from "~/i18n";
 import { inventoryMessages } from "~/i18n/inventory";
 import { resourceMessages } from "~/i18n/resource";
-import { AlertLevelForm } from "./AlertLevelForm";
 import { VariantName } from "./VariantsTab";
 import { IdText } from "~/components/admin/data-table/cells";
 import {
@@ -33,6 +32,9 @@ import {
   type InventoryFiltersChange,
 } from "./inventory-search";
 import { useCommand } from "~/lib/use-command";
+
+/** Its number field loads with the first time it is opened. */
+const AlertLevelForm = lazy(() => import("./AlertLevelForm").then((module) => ({ default: module.AlertLevelForm })));
 
 const ALERT_LABEL = {
   active: "alertActive",
@@ -66,7 +68,7 @@ function StoreAlertLevel({ level, canEdit, open, onOpenChange }: {
         <Button type="button" variant="outline">{label}</Button>
       </PopoverTrigger>
       <PopoverContent align="end" className="w-auto max-w-sm">
-        <AlertLevelForm
+        <Suspense fallback={null}><AlertLevelForm
           id="inventory-store-alert-level"
           label={t("storeAlertLevel")}
           help={t("storeAlertLevelHelp")}
@@ -75,7 +77,7 @@ function StoreAlertLevel({ level, canEdit, open, onOpenChange }: {
           savedText={t("storeAlertLevelSaved")}
           failedText={t("storeAlertLevelFailed")}
           onClose={() => onOpenChange(false)}
-        />
+        /></Suspense>
       </PopoverContent>
     </Popover>
   );

@@ -9,4 +9,6 @@ export function startAfterPaint(history: RouterHistory): void {
   watchOverlaysForBack(history);
   // The language this staff member chose follows them to this browser.
   void followAccountLocale();
+  // What a create needs to survive a lost answer (lib/api.ts): here before the first one is sent.
+  void import("~/lib/create-attempts").catch(() => {});
 }

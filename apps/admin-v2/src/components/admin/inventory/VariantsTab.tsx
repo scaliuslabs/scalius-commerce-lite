@@ -36,7 +36,6 @@ import { inventoryMessages } from "~/i18n/inventory";
 import { resourceMessages } from "~/i18n/resource";
 import { putApiV1AdminInventoryByVariantIdAlertLevel } from "@scalius/api-client/sdk";
 import { apiData } from "~/lib/api";
-import { AlertLevelForm } from "./AlertLevelForm";
 import {
   STOCK_FILTERS,
   variantsQuery,
@@ -45,6 +44,9 @@ import {
   type StockFilter,
   type VariantSort,
 } from "./inventory-search";
+
+/** Its number field loads with the first time it is opened. */
+const AlertLevelForm = lazy(() => import("./AlertLevelForm").then((module) => ({ default: module.AlertLevelForm })));
 
 // The adjust and bulk cost dialogs load on the first Adjust or Edit cost, then stay mounted.
 const AdjustStockDialog = lazy(() => import("./AdjustStockDialog").then((module) => ({ default: module.AdjustStockDialog })));
@@ -111,7 +113,7 @@ function AvailableBreakdown({ variant, storeLevel, canSetLevel, summary, childre
         <p className="pt-3 text-body text-muted-foreground">{t("availableHelp")}</p>
         {canSetLevel ? (
           <div className="mt-3 border-t pt-3">
-            <AlertLevelForm
+            <Suspense fallback={null}><AlertLevelForm
               id={`alert-level-${variant.id}`}
               label={t("alertLevel")}
               help={storeLevel ? t("alertLevelDefaultHelp", { level: storeLevel }) : t("alertLevelHelp")}
@@ -121,7 +123,7 @@ function AvailableBreakdown({ variant, storeLevel, canSetLevel, summary, childre
               savedText={t("alertLevelSaved")}
               failedText={t("alertLevelFailed")}
               onClose={() => setOpen(false)}
-            />
+            /></Suspense>
           </div>
         ) : (
           <p className="flex justify-between gap-4 border-t pt-2 mt-3 text-body">

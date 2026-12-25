@@ -6,7 +6,6 @@ import { useStoreOwnerName } from "~/components/admin/states/store-owner";
 import { useMessages } from "~/i18n";
 import { statesMessages } from "~/i18n/states";
 import { withDashboardBasePath } from "~/lib/dashboard-base-path";
-import { signOutOfDashboard } from "~/lib/end-session";
 import { pageHead } from "~/i18n/page-titles";
 
 export const Route = createFileRoute("/admin/access-denied")({
@@ -45,6 +44,7 @@ function NoAccess() {
   const signOut = async () => {
     setSigningOut(true);
     try {
+      const { signOutOfDashboard } = await import("~/lib/end-session");
       if (!await signOutOfDashboard()) setSigningOut(false);
     } catch {
       // The sign-in page reads the session again and sends a live one back here.

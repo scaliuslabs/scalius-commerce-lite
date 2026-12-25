@@ -16,7 +16,7 @@ import { SearchableSelect } from "~/components/ui/searchable-select";
 import { Button } from "~/components/ui/button";
 import { Loader2, RotateCcw } from "lucide-react";
 import { useOrderForm } from "./OrderFormContext";
-import { DeliveryChargeChoice, type DeliveryChange } from "./DeliveryChargeChoice";
+import type { DeliveryChange } from "./DeliveryChargeChoice";
 import { useOrderFormMoney } from "./order-form-money";
 import { isPhysicalLine } from "./order-line-properties";
 import { getDecimalPlaces } from "@scalius/shared/currency";
@@ -28,6 +28,9 @@ import { orderFormMessages } from "~/i18n/order-form";
 import { resourceMessages } from "~/i18n/resource";
 import { resolveDestinationZoneId } from "@scalius/core/modules/delivery/browser";
 import { Field, FieldRow } from "~/components/ui/field";
+
+/** Asked only once an order's address moves to another delivery method. */
+const DeliveryChargeChoice = React.lazy(() => import("./DeliveryChargeChoice").then((module) => ({ default: module.DeliveryChargeChoice })));
 
 const discountGuidanceId = "manual-order-discount-guidance";
 const discountErrorId = "manual-order-discount-error";
@@ -213,7 +216,7 @@ export function SummarySection() {
       <CardContent className="space-y-4">
         {hasPhysical ? null : <p className="text-body text-muted-foreground">{t("noDeliveryNeeded")}</p>}
         {hasPhysical && moved ? (
-          <DeliveryChargeChoice
+          <React.Suspense fallback={null}><DeliveryChargeChoice
             change={moved}
             value={choice}
             money={(minor) => fmt(fromMinor(minor, getDecimalPlaces(code)))}
@@ -222,7 +225,7 @@ export function SummarySection() {
               if (next === "keep") takeCharge(savedMethodId, moved.currentMinor);
               else takeCharge(moved.offered!.methodId, moved.offered!.amountMinor);
             }}
-          />
+          /></React.Suspense>
         ) : null}
         <FieldRow>
           {hasPhysical && (rates.length > 0 || savedOption) ? (
