@@ -4,6 +4,7 @@ import { fromMinor, toMinor } from "@scalius/shared/money";
 
 import { safeBatch, isDatabaseError, CONSTRAINT_KINDS, type Database } from "@scalius/database/client";
 import {
+  orderItems,
   invoiceIssueCommands,
   invoiceSequences,
   orderInvoices,
@@ -16,6 +17,8 @@ import {
   ServiceUnavailableError,
   ValidationError,
 } from "@scalius/core/errors";
+import { qualifiedColumn } from "../../../utils/qualified-column";
+import { refundedNotReturnedUnitsSql } from "../../order-kernel/return-owed";
 import { getBusinessSettings } from "../../settings";
 import { readInvoiceOrderSource, readInvoiceOrderToday } from "./order-reader";
 import {
@@ -148,6 +151,17 @@ function orderToday(order: { status: string; notes: string | null } | undefined)
   };
 }
 
+/** The units refunded without coming back, by line: the packing slip leaves them out. Read today, as the issued invoice never changes. */
+async function refundedToday(db: Database, orderId: string): Promise<Pick<InvoiceDocument, "refundedUnits">> {
+  const lines = await db
+    .select({ itemId: orderItems.id, quantity: refundedNotReturnedUnitsSql(qualifiedColumn(orderItems.id)) })
+    .from(orderItems)
+    .where(eq(orderItems.orderId, orderId))
+    .orderBy(orderItems.id);
+  const refunded = lines.filter((line) => line.quantity > 0);
+  return refunded.length > 0 ? { refundedUnits: refunded } : {};
+}
+
 export async function getInvoiceDocument(
   db: Database,
   orderId: string,
@@ -163,6 +177,7 @@ export async function getInvoiceDocument(
       ...document,
       ...(laterMinor > 0 ? { refundedSinceIssue: fromMinor(laterMinor, decimals) } : {}),
       ...orderToday(today),
+      ...await refundedToday(db, orderId),
     };
   }
 
@@ -182,6 +197,7 @@ export async function getInvoiceDocument(
     renderVersion: INVOICE_RENDER_VERSION,
     orderVersion: order.version,
     ...orderToday(order),
+    ...await refundedToday(db, orderId),
   };
 }
 

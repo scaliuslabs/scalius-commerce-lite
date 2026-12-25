@@ -19,6 +19,11 @@ export function unfulfilledUnits(item: Pick<OrderItem, "quantity" | "fulfilledQu
   return Math.max(0, item.quantity - fulfilledUnits(item));
 }
 
+/** Unsent units the buyer already has the money back for: refunds beyond what was sent can only be for those. */
+export function refundedUnsentUnits(item: Pick<OrderItem, "quantity" | "fulfilledQuantity" | "refundedQuantity">): number {
+  return Math.min(unfulfilledUnits(item), Math.max(0, (item.refundedQuantity ?? 0) - fulfilledUnits(item)));
+}
+
 export interface GroupLine {
   item: OrderItem;
   /** Units of this line in the group. */

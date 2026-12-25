@@ -52,6 +52,12 @@ export function returnOwedUnitsSql(itemId: SQL): SQL<number> {
     FROM (SELECT ${receivedUnitsSql(itemId)} - ${refundedUnitsSql(itemId)} AS units) AS back)`.mapWith(Number);
 }
 
+/** Units of an order line refunds name that never came back: before the parcel is packed, units it must not carry. */
+export function refundedNotReturnedUnitsSql(itemId: SQL): SQL<number> {
+  return sql<number>`(SELECT CASE WHEN kept.units > 0 THEN kept.units ELSE 0 END
+    FROM (SELECT ${refundedUnitsSql(itemId)} - ${receivedUnitsSql(itemId)} AS units) AS kept)`.mapWith(Number);
+}
+
 /** The order's own money refunded so far (never money set aside), minor units. Correlated to the outer select's `orders` row. */
 export function refundedMinorSql(): SQL<number> {
   return sql<number>`COALESCE((

@@ -206,6 +206,8 @@ export interface InvoiceDocument {
   orderClosedAs?: "cancelled" | "returned";
   /** The buyer's note on the order, for the packing slip (live; an invoice does not print it). */
   deliveryNote?: string;
+  /** Units refunded that never came back, by line (live): the packing slip leaves them out. */
+  refundedUnits?: Array<{ itemId: string; quantity: number }>;
 }
 
 export function formatInvoiceNumber(prefix: string, number: number): string {
