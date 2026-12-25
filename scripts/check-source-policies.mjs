@@ -106,6 +106,22 @@ const JSON_MEMBER_PATH_LITERAL = {
 
 export const policies = [
   {
+    rule: "bytes and text become base64url, and come back, only through @scalius/shared/base64url",
+    why: "every copy was the same five lines, and one that forgets the padding or the alphabet breaks a signature or a cursor on some values only",
+    paths: ["apps/api/src", storefront, "apps/admin-v2/src", "packages/core/src", "packages/shared/src"],
+    allow: {
+      "packages/shared/src/base64url.ts": "the one place",
+      "packages/shared/src/runtime-secrets.ts": "scripts/deploy.mjs loads it in plain Node, so it has no imports",
+      "apps/api/src/plugins/testing/identity-fixture.ts": "the source of a test app, which has no imports",
+    },
+    forbid: [
+      /\.replace(?:All)?\(\s*(?:\/\\+\+\/gu?|["']\+["'])\s*,\s*["']-["']\s*\)/,
+      /\.replace(?:All)?\(\s*(?:\/-\/gu?|["']-["'])\s*,\s*["']\+["']\s*\)/,
+      /\bbtoa\([\s\S]{0,200}?\)\s*\.replace\(\s*\/=/,
+    ],
+    sample: 'return btoa(binary).replace(/\\+/g, "-").replace(/\\//g, "_");',
+  },
+  {
     rule: "what a write changed is read from the rows it returns, never from the driver's count",
     why: "each provider reports its own number of changed rows under its own name, or none; RETURNING answers the same on all of them",
     paths: ["apps/api/src", "packages/core/src"],

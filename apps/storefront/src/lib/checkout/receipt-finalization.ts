@@ -5,10 +5,11 @@ import {
   clearCheckoutSession,
   clearHostedPaymentRecoverySession,
   fingerprintCheckoutCart,
-  hashCheckoutCartFingerprint,
   readCheckoutId,
   readHostedPaymentRecoverySession,
 } from "./session-state";
+import { hashCheckoutCartFingerprint } from "./cart-fingerprint";
+import { LAST_ORDER_KEY, readSessionValue, SUBMITTED_CART_KEY } from "./submitted-cart";
 
 export type CheckoutReceiptState =
   | "order_placed"
@@ -53,26 +54,6 @@ export function resolveCheckoutReceiptCleanup(options: {
   };
 }
 
-const SUBMITTED_CART_KEY = "scalius_submitted_cart";
-const LAST_ORDER_KEY = "scalius_last_order";
-
-/** The exact cart lines this tab submitted for an order, kept until its receipt. */
-export function rememberSubmittedCart(cartItems: string): void {
-  try {
-    sessionStorage.setItem(SUBMITTED_CART_KEY, cartItems);
-  } catch {
-    // Without it the receipt falls back to matching the whole cart.
-  }
-}
-
-function readSessionValue(key: string): string | null {
-  try {
-    return sessionStorage.getItem(key);
-  } catch {
-    return null;
-  }
-}
-
 /** A later rejected submit may replace the snapshot; the committed recovery keeps its original quantities. */
 function cartFromRecoveryFingerprint(fingerprint: string | null): string | null {
   if (!fingerprint) return null;
@@ -86,12 +67,6 @@ function cartFromRecoveryFingerprint(fingerprint: string | null): string | null 
   } catch {
     return null;
   }
-}
-
-/** The order this tab last placed, so a stale /checkout can point to it. */
-export function readLastPlacedOrderId(): string | null {
-  const value = readSessionValue(LAST_ORDER_KEY);
-  return value && /^[A-Za-z0-9_-]{1,64}$/.test(value) ? value : null;
 }
 
 /**

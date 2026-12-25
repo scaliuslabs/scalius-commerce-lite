@@ -9,6 +9,7 @@
 // stay inside what its grant approved (hosts, topics, customer data; checked
 // again at each delivery, so a narrowed grant narrows them at once).
 
+import { bytesToBase64Url } from "@scalius/shared/base64url";
 import type { Database } from "@scalius/database/client";
 import {
   webhookSubscriptions,
@@ -188,15 +189,9 @@ export function toWebhookSubscriptionView(row: WebhookSubscription): WebhookSubs
   };
 }
 
-function base64Url(bytes: Uint8Array): string {
-  let binary = "";
-  for (const byte of bytes) binary += String.fromCharCode(byte);
-  return btoa(binary).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
-}
-
 /** `whsec_` + 32 random bytes, base64url (43 characters). */
 export function generateWebhookSecret(): string {
-  return `${WEBHOOK_SECRET_PREFIX}${base64Url(crypto.getRandomValues(new Uint8Array(32)))}`;
+  return `${WEBHOOK_SECRET_PREFIX}${bytesToBase64Url(crypto.getRandomValues(new Uint8Array(32)))}`;
 }
 
 function secretHint(secret: string): string {
