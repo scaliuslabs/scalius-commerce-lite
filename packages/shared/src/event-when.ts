@@ -1,0 +1,57 @@
+// When each event topic is sent, in the words of the event reference
+// (packages/plugin-sdk/docs/events.md, rendered by scripts/plugin-contract.mjs).
+// A file of its own: events.ts is bundled by the dashboard, the API and every
+// app that reads the manifest, and none of them needs these words.
+//
+// Each sentence says what the topic's triggers do today
+// (packages/database/scripts/event-outbox-triggers.ts), odd cases included:
+// change a trigger's condition and its sentence in the same commit. A topic
+// without a sentence does not compile.
+import type { EventTopic } from "./events";
+
+export const EVENT_WHEN = {
+  "order.created": "Sent when an order is placed: at once for cash on delivery, an invoice, staff and counter orders; for an online payment when it is paid or authorized. Never for an online checkout that ended unpaid.",
+  "order.updated": "Sent when something you can see on a placed order changes: a status, an amount, the payment method, the contact, an address, the delivery method, the note, the invoice number, archiving; also when a line is exchanged at the same total. Sent beside `order.paid` and `order.cancelled`. Tags, holds and custom fields send nothing. It can also follow `order.expired`, for an order you never heard of: that checkout goes to the bin, or its money comes late.",
+  "order.paid": "Sent when the payment status becomes `paid`, also for an order placed already paid. It can come again for one order that owed more after a change. Never for a cancelled order: money that comes too late goes back by itself.",
+  "order.cancelled": "Sent when a placed order is cancelled. An online checkout that ended unpaid sends `order.expired` instead.",
+  "order.expired": "Sent when an online checkout ends before its order was placed, by time or by staff. Give back what your function committed with it. No `order.created` came before it.",
+  "order.fulfilled": "Sent at every hand-over, a part of the order included; `lines` says which units. The same moment and lines as `fulfillment.created`. It does not mean that the whole order is sent: read `fulfillmentStatus`.",
+  "order.refunded": "Sent for each payment whose money went back, so a refund over two payments sends two. Also for refunds made at the provider, outside the store.",
+  "return.updated": "Sent when a return is opened and whenever its status changes. Units received while it stays in one status send nothing: read `returns.get`.",
+  "product.created": "Sent when a product is created, drafts included.",
+  "product.updated": "Sent once for every saved change of a product or its SKUs, its tax class, and when it comes back from the bin. Stock sends `variant.inventory_changed` instead.",
+  "product.deleted": "Sent when a product goes to the bin (`deletion: \"trashed\"`), and again if it is later deleted for good (`\"permanent\"`).",
+  "product.publication_changed": "Sent when a product is put on a sales channel or taken off it.",
+  "variant.inventory_changed": "Sent for every change of the units on hand at a location. Units reserved for an order or let go again send nothing, though they change what can be sold.",
+  "purchase_order.updated": "Sent when a purchase order is created, at every saved change, and when a draft is deleted (`status: \"deleted\"`).",
+  "inventory_transfer.updated": "Sent when a transfer is created, at every saved change, and when a draft is deleted (`status: \"deleted\"`).",
+  "customer.created": "Sent when a customer record is created: by staff, a sign-up, an import, or a guest's first order.",
+  "customer.updated": "Sent when a customer's name, e-mail, phone, account, tax exemption or an address changes, when it is merged into another (read `mergedIntoCustomerId` with `customers.get`), and when it goes to the bin or comes back. Tags and custom fields send nothing.",
+  "customer.consent_changed": "Sent when a customer first answers about marketing on a channel, and whenever that answer changes.",
+  "customer.erased": "Sent once when a customer's personal data is erased. No `customer.updated` comes with it. Delete what you keep about them.",
+  "fulfillment.created": "Sent at every hand-over: a parcel sent, a pickup collected, a service done, a counter sale. `lines` are its units.",
+  "fulfillment.voided": "Sent when a hand-over is taken back; `lines` are the units it had.",
+  "refund.created": "Sent when staff, an app or an agent starts a refund, before the money has gone back. Refunds made at the provider have none: `order.refunded` tells of them.",
+  "refund.updated": "Sent when a refund settles or changes state: `refunded`, `partial` or `failed`. Act on money here, not on `refund.created`.",
+  "shipment.updated": "Sent when a parcel's status changes, by the courier's report or by staff. The row's first status sends nothing.",
+  "payment.updated": "Sent when a payment is recorded and whenever its status changes. A refund's own payment rows send it too.",
+  "checkout.abandoned": "Sent once when a buyer's checkout has been idle for an hour. If the buyer comes back, the same checkout is not announced again.",
+  "discount.created": "Sent when a discount is created, drafts included.",
+  "discount.updated": "Sent at every saved change of a discount and when its status changes.",
+  "discount.deleted": "Sent when a discount is deleted.",
+  "discount.redeemed": "Sent when an order uses a discount code, also while that order still waits for its payment. Automatic discounts send nothing. A cancelled order keeps its use. When a checkout ends unpaid its use is given back, and `order.expired` is the only event that tells you.",
+  "review.created": "Sent when a review is written or imported, usually before it is approved: look at `status`.",
+  "review.updated": "Sent when a review's status changes. An edited text or a reply sends nothing.",
+  "gift_card.created": "Sent when a gift card is issued.",
+  "gift_card.updated": "Sent when a gift card is disabled or enabled. A new owner or expiry date sends nothing; a changed balance sends `gift_card_transaction.created`.",
+  "gift_card_transaction.created": "Sent for every movement of a gift card's balance; `kind` says which.",
+  "object.created": "Sent when a record is created, for object types declared with `events: true`.",
+  "object.updated": "Sent at every write of such a record.",
+  "object.deleted": "Sent when such a record is deleted.",
+  "conversation.message_received": "Sent for every message a buyer writes, in the store or on a chat channel. Replies of staff and apps send nothing.",
+  "payout.created": "Sent when your app starts a payout. Only the app that sent it hears of it.",
+  "payout.updated": "Sent when the status of your app's payout changes.",
+  "payout.reversal_updated": "Sent when a reversal of your app's payout is started and whenever its status changes.",
+  "warranty.issued": "Sent when units of an order line get a warranty: the store's own at hand-over, or an app's.",
+  "warranty.voided": "Sent when a warranty is ended before its time.",
+} as const satisfies Record<EventTopic, string>;
