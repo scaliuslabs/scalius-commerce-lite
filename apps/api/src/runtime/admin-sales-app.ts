@@ -15,6 +15,7 @@ import { adminResourceGiftCardRoutes } from "../routes/admin/resources-gift-card
 import { adminResourceProductRoutes } from "../routes/admin/resources-products";
 import { adminResourceRefundRoutes } from "../routes/admin/resources-refunds";
 import { adminResourcePaymentMethodRoutes } from "../routes/admin/resources-payment-methods";
+import { adminResourceOrderMarginRoutes } from "../routes/admin/resources-order-margins";
 import { adminResourcePayoutRoutes } from "../routes/admin/resources-payouts";
 import { adminResourceConversationRoutes } from "../routes/admin/resources-conversations";
 import { adminResourceWebhookRoutes } from "../routes/admin/resources-webhooks";
@@ -35,6 +36,7 @@ export const adminSalesParts: RouteGroupParts<"admin-sales"> = {
   routers: {
     adminResourceRoutes,
     adminResourceOrderDetailsRoutes,
+    adminResourceOrderMarginRoutes,
     adminResourceBulkRoutes,
     adminResourceGiftCardRoutes,
     adminResourceProductRoutes,

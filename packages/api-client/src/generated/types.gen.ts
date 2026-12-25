@@ -5671,6 +5671,77 @@ export type PriceListSku = {
     }>;
 };
 
+export type OrderMarginResource = {
+    orderId: string;
+    orderNumber: number | null;
+    /**
+     * When it was placed; null while it waits for its first payment, or when the store does not know.
+     */
+    placedAt: string | null;
+    updatedAt: string;
+    /**
+     * False for an unfinished or cancelled order: it sold nothing, so its sales, costs and units are 0 and it has no lines. What a courier or a payment provider charged for it all the same is still said.
+     */
+    counted: boolean;
+    /**
+     * The store's currency when the order was placed: every amount here is in it. An order in another currency is converted at the rate its checkout locked.
+     */
+    currency: string;
+    /**
+     * The goods after discounts, returned goods and money given back; without tax. Money given back that names no item is taken off here and off no line, so the lines may add up to more.
+     */
+    netSalesMinor: number;
+    /**
+     * The delivery charge the buyer paid, less what was given back of it; without tax.
+     */
+    shippingMinor: number;
+    /**
+     * The tax of what was kept.
+     */
+    taxMinor: number;
+    /**
+     * What the kept units cost, as each item's cost stood when it was sold: only the units with a known cost (`unitsCosted`).
+     */
+    costMinor: number;
+    /**
+     * Units sold and not returned.
+     */
+    unitsKept: number;
+    /**
+     * Those of `unitsKept` whose cost was known when they were sold. Fewer than `unitsKept`: `costMinor` is not the whole cost.
+     */
+    unitsCosted: number;
+    /**
+     * What couriers charged for the order's parcels, as they answered the bookings, with what they keep for collecting cash when they say so. Null: some parcel left whose charge nobody said (the store's own rider, a courier that names none). 0: no parcel left, or they were free. A booking that was refused or cancelled counts as no parcel.
+     */
+    courierChargeMinor: number | null;
+    /**
+     * What payment providers kept of the order's payments. Null: a provider took money and has not said its fee, or said it in a currency with no known rate. 0: nothing went through a provider (cash, a payment recorded by hand, a gift card, nothing paid yet), or it was free. The fee of a disputed payment is not in it, as it is not in the store's own profit report.
+     */
+    paymentFeesMinor: number | null;
+    /**
+     * The goods and services sold. A gift card is no sale until it is spent, so its line is not here.
+     */
+    lines: Array<{
+        orderItemId: string;
+        productId: string;
+        variantId: string | null;
+        quantity: number;
+        /**
+         * Units of accepted returns; all of them once the whole order was returned or refunded.
+         */
+        returnedQuantity: number;
+        /**
+         * The line after its discount and its returned units; without tax.
+         */
+        netSalesMinor: number;
+        /**
+         * What one unit cost when it was sold; null when the item had no cost then.
+         */
+        unitCostMinor: number | null;
+    }>;
+};
+
 export type BulkRun = {
     /**
      * The run's id; null for a dry run (nothing was started).
@@ -34011,6 +34082,77 @@ export type PutApiV1AdminResourcesPriceListsByIdPricesResponses = {
 };
 
 export type PutApiV1AdminResourcesPriceListsByIdPricesResponse = PutApiV1AdminResourcesPriceListsByIdPricesResponses[keyof PutApiV1AdminResourcesPriceListsByIdPricesResponses];
+
+export type GetApiV1AdminResourcesOrderMarginsData = {
+    body?: never;
+    path?: never;
+    query?: {
+        /**
+         * The `nextCursor` of the page before; leave it out for the first page.
+         */
+        cursor?: string;
+        /**
+         * At most this many records; a page may hold fewer to stay within the response budget.
+         */
+        limit?: number;
+        /**
+         * Only records updated at or after this ISO 8601 time: keep the last `updatedAt` you saw to resume a sync.
+         */
+        updatedSince?: string;
+        /**
+         * Only these orders: up to 50 comma-separated ids. Ids that match nothing are left out.
+         */
+        ids?: string;
+    };
+    url: '/api/v1/admin/resources/order-margins';
+};
+
+export type GetApiV1AdminResourcesOrderMarginsErrors = {
+    /**
+     * Validation error
+     */
+    400: ErrorResponse;
+    /**
+     * Unauthorized
+     */
+    401: ErrorResponse;
+    /**
+     * Forbidden
+     */
+    403: ErrorResponse;
+    /**
+     * Not found
+     */
+    404: ErrorResponse;
+    /**
+     * Rate limit exceeded
+     */
+    429: ErrorResponse;
+    /**
+     * Server error
+     */
+    500: ErrorResponse;
+};
+
+export type GetApiV1AdminResourcesOrderMarginsError = GetApiV1AdminResourcesOrderMarginsErrors[keyof GetApiV1AdminResourcesOrderMarginsErrors];
+
+export type GetApiV1AdminResourcesOrderMarginsResponses = {
+    /**
+     * A page of order margins
+     */
+    200: {
+        success: true;
+        data: {
+            margins: Array<OrderMarginResource>;
+            /**
+             * Pass it as `cursor` for the next page; null on the last page.
+             */
+            nextCursor: string | null;
+        };
+    };
+};
+
+export type GetApiV1AdminResourcesOrderMarginsResponse = GetApiV1AdminResourcesOrderMarginsResponses[keyof GetApiV1AdminResourcesOrderMarginsResponses];
 
 export type PostApiV1AdminResourcesVariantsBulkSetPricesData = {
     body: {
