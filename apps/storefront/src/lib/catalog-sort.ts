@@ -24,9 +24,21 @@ function readCanonicalFilters(
 }
 
 /**
+ * Whether the buyer chose before this script was there to hear it. The markup
+ * keeps browsers from putting an old choice back (`autocomplete="off"`); one
+ * that does so on the way back through history is not a choice.
+ */
+function chosenBeforeScript(select: HTMLSelectElement): boolean {
+  const drawn = [...select.options].find((option) => option.hasAttribute("selected"));
+  const [navigation] = performance.getEntriesByType("navigation") as PerformanceNavigationTiming[];
+  return Boolean(drawn && !drawn.selected && navigation?.type !== "back_forward");
+}
+
+/**
  * Listing view selects (the sort, and the page size when the select's name
  * is `limit`): a change reloads the listing with that choice on page one,
- * keeping the buyer's filters.
+ * keeping the buyer's filters. A choice made while the script was still on its
+ * way counts too.
  */
 export function setupCatalogSorts(): void {
   document
@@ -35,7 +47,7 @@ export function setupCatalogSorts(): void {
       if (sortSelect.dataset.sortBound === "true") return;
       sortSelect.dataset.sortBound = "true";
 
-      sortSelect.addEventListener("change", () => {
+      const openChoice = () => {
         const currentFilters = readCanonicalFilters(sortSelect);
         const rawQuery = currentFilters.q;
         const query = normalizeSearchQuery(
@@ -52,6 +64,8 @@ export function setupCatalogSorts(): void {
             page: 1,
           },
         });
-      });
+      };
+      sortSelect.addEventListener("change", openChoice);
+      if (chosenBeforeScript(sortSelect)) openChoice();
     });
 }

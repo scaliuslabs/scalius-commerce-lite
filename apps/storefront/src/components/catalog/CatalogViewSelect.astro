@@ -35,6 +35,8 @@ const selectClass =
   "rounded-lg border-border bg-background text-sm text-foreground focus:border-primary focus:ring-2 focus:ring-primary";
 const attributes = {
   name,
+  // A browser that put an old choice back would look like a buyer who chose before the script loaded (lib/catalog-sort.ts).
+  autocomplete: "off" as const,
   "data-catalog-sort": true,
   "data-list-pathname": pathname,
   "data-current-filters": JSON.stringify(currentFilters),
