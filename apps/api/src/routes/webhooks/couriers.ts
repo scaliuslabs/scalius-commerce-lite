@@ -226,7 +226,7 @@ async function handleCourierWebhook(c: Context<{ Bindings: Env }>, courierId: st
   // The push proves the booking: an order still claimed by it (a booking whose
   // invocation died) is finished first, in this invocation, and the courier
   // is asked to resend: its status then applies in a fresh invocation (one
-  // invocation could not afford both on Free). A booking still finishing, or
+  // invocation could not afford both at small capacity). A booking still finishing, or
   // one held for staff, is never written over.
   const settled = await settleShipmentClaimForCourierPush(db, shipment.id);
   if (settled.state !== "ready") return retryLater(c);

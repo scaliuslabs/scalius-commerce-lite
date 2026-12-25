@@ -61,7 +61,7 @@ export type PriceListStatus = (typeof PRICE_LIST_STATUSES)[number];
 export const MARKET_PRICE_MODES = ["fixed", "fx"] as const;
 export type MarketPriceMode = (typeof MARKET_PRICE_MODES)[number];
 
-/** Limits a store keeps (the same on every plan profile). */
+/** Limits a store keeps (the same on every capacity). */
 export const MAX_PRICE_LISTS = 100;
 export const MAX_PRICE_LIST_PRICES = 5_000;
 /** Quantity breaks of one SKU in one currency of one list (its base row included). */

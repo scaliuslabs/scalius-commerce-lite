@@ -1,7 +1,7 @@
 /**
  * A seeded store behind the metered bindings, driven through the real
  * `ApiWorker` (fetch and scheduled entrypoints). Test-only; used by
- * the Workers Free plan budget (apps/api/src/free-plan-budget.test.ts).
+ * the small capacity budget (apps/api/src/capacity-budget.test.ts).
  */
 import { eq } from "drizzle-orm";
 import type { DatabaseSync } from "node:sqlite";
@@ -20,7 +20,7 @@ import { savePlatformSettings } from "@scalius/core/modules/platform";
 import { settingsMirror } from "@scalius/core/settings-store";
 import { composeApiRuntimeEnv } from "../runtime/runtime-env";
 
-import { createFreePlanMeter, type FreePlanMeter } from "./free-plan-meter";
+import { createCapacityMeter, type CapacityMeter } from "./capacity-meter";
 
 export const STORE = {
   dashboard: "https://admin.shop.test",
@@ -28,7 +28,7 @@ export const STORE = {
   api: "https://api.shop.test",
   ownerEmail: "owner@shop.test",
   ownerPassword: "Correct-Horse-Battery-9",
-  masterSecret: "free-plan-budget-master-secret-with-more-than-32-chars",
+  masterSecret: "capacity-budget-master-secret-with-more-than-32-chars",
 } as const;
 
 interface TestWorker {
@@ -38,12 +38,12 @@ interface TestWorker {
   scheduled(controller: ScheduledController): Promise<void>;
 }
 
-export interface FreePlanStore {
+export interface CapacityStore {
   /** Every message the metered EMAIL binding accepted. */
   emails: unknown[];
   sqlite: DatabaseSync;
   db: Database;
-  meter: FreePlanMeter;
+  meter: CapacityMeter;
   env: Env;
   worker: TestWorker;
   /** The runtime env as the Worker composes it (derived secrets, Platform origins). */
@@ -61,7 +61,7 @@ export interface FreePlanStore {
   close(): void;
 }
 
-export interface CreateFreePlanStoreOptions {
+export interface CreateCapacityStoreOptions {
   /** Extra bindings merged over the defaults (EMAIL, ...). */
   bindings?: Record<string, unknown>;
   /**
@@ -77,17 +77,17 @@ function emailBinding(sent: Array<unknown> = []) {
   return { send: async (message: unknown) => { sent.push(message); return { messageId: `m_${sent.length}` }; } };
 }
 
-export async function createFreePlanStore(options: CreateFreePlanStoreOptions = {}): Promise<FreePlanStore> {
+export async function createCapacityStore(options: CreateCapacityStoreOptions = {}): Promise<CapacityStore> {
   const connection = replaceableSqlite(createMigratedSqlite({ foreignKeys: true }));
   const { sqlite, binding } = createSqliteD1Database({ sqlite: connection.sqlite });
-  const meter = createFreePlanMeter({ d1: binding, sqlite });
+  const meter = createCapacityMeter({ d1: binding, sqlite });
   const emails: unknown[] = [];
   const env = {
     ...meter.bindings,
     EMAIL: meter.service(emailBinding(emails)),
     SCALIUS_SECRET: STORE.masterSecret,
     CREDENTIAL_ENCRYPTION_KEY: btoa("0123456789abcdef0123456789abcdef"),
-    CF_VERSION_METADATA: { id: "free-plan-budget", tag: "", timestamp: "" },
+    CF_VERSION_METADATA: { id: "capacity-budget", tag: "", timestamp: "" },
     ...options.bindings,
   } as unknown as Env;
   const db = getDb({ DB: binding } as unknown as Env);

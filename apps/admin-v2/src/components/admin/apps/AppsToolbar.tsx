@@ -64,8 +64,8 @@ function StopAllDialog({ count, open, onOpenChange }: { count: number; open: boo
   );
 }
 
-/** Buttons for the page header. `sandboxAvailable`: the store can install from the dashboard (a package upload). */
-export function AppsToolbar({ apps, sandboxAvailable }: { apps: AppSummary[]; sandboxAvailable: boolean }) {
+/** Buttons for the page header. `liveInstalls`: the store can install from the dashboard (a package upload). */
+export function AppsToolbar({ apps, liveInstalls }: { apps: AppSummary[]; liveInstalls: boolean }) {
   const t = useMessages(appsLifecycleMessages);
   const r = useMessages(resourceMessages);
   const { hasPermission } = usePermissions();
@@ -79,7 +79,7 @@ export function AppsToolbar({ apps, sandboxAvailable }: { apps: AppSummary[]; sa
   };
   return (
     <>
-      {canManage && sandboxAvailable ? (
+      {canManage && liveInstalls ? (
         <Button type="button" variant="outline" onClick={() => setDialog("upload")}>{t("uploadApp")}</Button>
       ) : null}
       <DropdownMenu>

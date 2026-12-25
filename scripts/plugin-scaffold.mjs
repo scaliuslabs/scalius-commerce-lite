@@ -143,6 +143,7 @@ export function scaffoldFiles(id, name, { standalone = false, sdkVersion: versio
           jsxImportSource: "@scalius/plugin-sdk/storefront",
           paths: { "@scalius/shared/*": ["../../packages/shared/src/*"] },
           noEmit: true,
+          incremental: true,
           tsBuildInfoFile: `../../node_modules/.cache/tsbuild/plugin-${name}.tsbuildinfo`,
         },
         include: ["src/**/*"],

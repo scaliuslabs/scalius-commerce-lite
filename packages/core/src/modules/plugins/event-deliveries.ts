@@ -15,7 +15,7 @@
 // attempt (`HELD_UNTIL`), written at fan-out or when a claimed one finds the
 // app off (its attempt given back), and become due in the batch that makes
 // the app active again (`releaseHeldPluginDeliveriesStatement`). They are
-// bounded by the plan (`planLimits().plugins.heldEventDays`, and
+// bounded by the store's limits (`storeLimits().plugins.heldEventDays`, and
 // `heldEvents` per app, oldest dropped first: `dropExpiredHeldPluginDeliveries`),
 // and an event a delivery still waits for is never pruned. Only an uninstall
 // or a grant that no longer covers the topic cancels one.
@@ -42,7 +42,7 @@ import {
   type PluginEventDeliveryStatus,
 } from "@scalius/database/schema";
 import { eventRecipientApp, topicMatchesAnyFilter } from "@scalius/shared/events";
-import { planLimits } from "@scalius/shared/plan-limits";
+import { storeLimits } from "@scalius/shared/capacity";
 import { and, asc, desc, eq, inArray, lt, or, sql } from "drizzle-orm";
 import type { EventFanOutTarget, FannedOutDelivery } from "../events";
 import { PluginError } from "./errors";
@@ -277,14 +277,14 @@ export async function listDuePluginEventDeliveryTargets(
 }
 
 /**
- * Bounds what apps that are not running keep (the plan's
+ * Bounds what apps that are not running keep (the store's
  * `plugins.heldEventDays`, and `plugins.heldEvents` per app): held
  * deliveries older than the window, or beyond an app's newest `heldEvents`,
  * are cancelled, at most 500 a run. The app reconciles what it missed by
  * reading with `updatedSince` (packages/plugin-sdk/README.md, "Events").
  */
 export async function dropExpiredHeldPluginDeliveries(db: Database, nowSeconds = Math.floor(Date.now() / 1000)): Promise<number> {
-  const { heldEventDays, heldEvents } = planLimits().plugins;
+  const { heldEventDays, heldEvents } = storeLimits().plugins;
   const cutoff = nowSeconds - heldEventDays * 24 * 60 * 60;
   const rows = await PLUGIN_DELIVERY_QUEUE.cancel(db, inArray(pluginEventDeliveries.id, sql`(SELECT held.id FROM (
       SELECT id, created_at, row_number() OVER (PARTITION BY plugin_id ORDER BY id DESC) AS newest

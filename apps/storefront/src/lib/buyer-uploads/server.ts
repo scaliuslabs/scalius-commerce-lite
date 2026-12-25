@@ -13,7 +13,7 @@ import { relayApiAnswer } from "@/lib/rate-limited";
 
 const UPLOAD_TIMEOUT_MS = 120_000;
 const REMOVE_TIMEOUT_MS = 10_000;
-/** The largest file any plan takes, and the multipart framing around it. */
+/** The largest file any store takes, and the multipart framing around it. */
 export const BUYER_UPLOAD_MAX_BODY_BYTES = BUYER_UPLOAD_DECLARATION_LIMITS.maxBytes + 64 * 1024;
 
 const HEADERS = {

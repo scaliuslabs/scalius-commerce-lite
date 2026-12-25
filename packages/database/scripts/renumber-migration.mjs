@@ -62,7 +62,8 @@ export function renumberMigration(root, from, to, snapshot = drizzleSnapshot) {
     if (!existsSync(join(root, directory, matches[0]))) throw new Error(`${directory}/${matches[0]} is missing.`);
   }
 
-  const merged = snapshot(root);
+  // The newest one moves along when it already describes the merged schema.
+  const merged = snapshot(root) ?? readFileSync(join(root, "migrations/meta", snapshots(root).at(-1)), "utf8");
   const newName = `${number}${oldName.slice(4)}`;
   const top = git(root, "rev-parse", "--show-toplevel").stdout.trim();
   for (const file of git(top, "grep", "-lzF", "--untracked", oldName).stdout.split("\0").filter(Boolean)) {
@@ -77,10 +78,8 @@ export function renumberMigration(root, from, to, snapshot = drizzleSnapshot) {
     const end = sql.lastIndexOf(STATEMENT_BREAKPOINT) + STATEMENT_BREAKPOINT.length;
     writeFileSync(path, `${sql.slice(0, end)}\n${ledgerInsert(newName, digest)}\n`);
   }
-  if (merged) {
-    for (const file of snapshots(root)) rmSync(join(root, "migrations/meta", file));
-    writeFileSync(join(root, `migrations/meta/${number}_snapshot.json`), merged);
-  }
+  for (const file of snapshots(root)) rmSync(join(root, "migrations/meta", file));
+  writeFileSync(join(root, `migrations/meta/${number}_snapshot.json`), merged);
   writeMigrationIndex(root);
   return newName;
 }

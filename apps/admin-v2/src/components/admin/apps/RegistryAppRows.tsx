@@ -110,7 +110,7 @@ export function RegistryAppRows({ query, chevron, empty, hasOther }: RegistryApp
       ) : hasOther ? null : empty(data.apps.length === 0)}
       {loaded ? (
         <Suspense fallback={null}>
-          <RegistryAppDialog app={selected} installMode={data.installMode} open={open} onOpenChange={setOpen} />
+          <RegistryAppDialog app={selected} liveInstalls={data.liveInstalls} open={open} onOpenChange={setOpen} />
         </Suspense>
       ) : null}
     </>

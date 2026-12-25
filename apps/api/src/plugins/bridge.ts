@@ -53,7 +53,7 @@ export interface PluginBridgeProps {
   /** Private host metadata, never accepted from plugin input. */
   operator?: { userId: string };
   /**
-   * The plan's quotas for this run (packages/plugin-sdk/docs/apps.md, "Quotas"):
+   * The store's quotas for this run (packages/plugin-sdk/docs/apps.md, "Quotas"):
    * calls per run (counted here for bundled apps; the sandbox counts its
    * own), and whether the app's measured storage is at its size limit, when
    * writes that add data are refused and recorded as a breach.

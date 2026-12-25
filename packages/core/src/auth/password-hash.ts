@@ -1,15 +1,15 @@
 /**
- * Password hashes: self-describing, versioned, and sized to the plan.
+ * Password hashes: self-describing, versioned, and sized to the host.
  *
  * Better Auth hashes with scrypt (N=16384, r=16, p=1: 32 MiB of memory and
- * about 80 ms of CPU in workerd, measured). Workers Free allows 10 ms of CPU
+ * about 80 ms of CPU in workerd, measured). small capacity allows 10 ms of CPU
  * for a whole request, so a sign-in could never succeed there. This module
  * replaces the hash and verify functions with one format that carries its own
- * parameters, so the cost is chosen per plan (`planLimits().password`) and a
- * store that moves between plans keeps working:
+ * parameters, so the cost is chosen per capacity (`storeLimits().password`) and a
+ * store that changes capacity keeps working:
  *
- *   $sc1$pbkdf2-sha256$i=30000,k=1$<salt>$<hash>        Free: WebCrypto, native, ~4 ms
- *   $sc1$scrypt$N=16384,r=16,p=1,k=1$<salt>$<hash>      Paid: memory-hard, as strong as before
+ *   $sc1$pbkdf2-sha256$i=30000,k=1$<salt>$<hash>        small capacity: WebCrypto, native, ~4 ms
+ *   $sc1$scrypt$N=16384,r=16,p=1,k=1$<salt>$<hash>      standard capacity: memory-hard, as strong as before
  *   <32 hex>:<128 hex>                                  Better Auth's own scrypt hash (verified, then upgraded)
  *
  * `sc1` is the format version; `k=1` says the password was keyed with the
@@ -23,12 +23,12 @@
  * A successful verify reports `needsRehash` when the stored hash does not match
  * what this deployment would write now (another algorithm or cost, no pepper,
  * or Better Auth's format), and the caller rewrites it with the password it
- * just checked: a Paid store upgrades a Free hash at the next login, and a
- * store that dropped to Free stops paying for scrypt after one login.
+ * just checked: a standard capacity store upgrades a small capacity hash at the next login, and a
+ * store that moved to small capacity stops paying for scrypt after one login.
  */
 import { scrypt as nodeScrypt } from "node:crypto";
 import { verifyPassword as verifyBetterAuthPassword } from "better-auth/crypto";
-import { planLimits, type PasswordHashSpec } from "@scalius/shared/plan-limits";
+import { storeLimits, type PasswordHashSpec } from "@scalius/shared/capacity";
 import { ServiceUnavailableError } from "../errors";
 
 export const PASSWORD_HASH_PREFIX = "$sc1$";
@@ -44,7 +44,7 @@ const MAX_SCRYPT_MEMORY_BYTES = 128 * 1024 * 1024;
 const BETTER_AUTH_HASH = /^[0-9a-f]{32}:[0-9a-f]{128}$/;
 
 export interface PasswordHashOptions {
-  /** What a new hash costs; defaults to this deployment's plan profile. */
+  /** What a new hash costs; defaults to this deployment's capacity. */
   spec?: PasswordHashSpec;
   /** CREDENTIAL_ENCRYPTION_KEY (base64): required for creating or verifying a password hash. */
   pepperKey?: string | undefined;
@@ -186,9 +186,9 @@ function sameSpec(params: StoredParams, spec: PasswordHashSpec): boolean {
     : params.algorithm === "pbkdf2-sha256" && spec.algorithm === "pbkdf2-sha256" && params.iterations === spec.iterations;
 }
 
-/** A new hash of `password`, in the format and at the cost of `options.spec` (default: this plan's). */
+/** A new hash of `password`, in the format and at the cost of `options.spec` (default: this capacity's). */
 export async function hashPassword(password: string, options: PasswordHashOptions = {}): Promise<string> {
-  const spec = options.spec ?? planLimits().password;
+  const spec = options.spec ?? storeLimits().password;
   const pepper = await derivePepper(options.pepperKey);
   if (!pepper) throw new ServiceUnavailableError("Password signing key is not configured.");
   const params: StoredParams = spec.algorithm === "scrypt"
@@ -210,7 +210,7 @@ export function isPasswordHash(stored: string): boolean {
  * with Better Auth's function and always ask for a rewrite.
  */
 export async function verifyPassword(stored: string, password: string, options: PasswordHashOptions = {}): Promise<PasswordVerdict> {
-  const spec = options.spec ?? planLimits().password;
+  const spec = options.spec ?? storeLimits().password;
   const pepper = await derivePepper(options.pepperKey);
   if (!pepper) return { valid: false, needsRehash: false };
   const parsed = parseStored(stored);

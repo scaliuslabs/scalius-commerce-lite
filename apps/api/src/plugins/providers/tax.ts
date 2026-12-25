@@ -1,7 +1,7 @@
 // App tax providers as the tax port checkout calls (`@scalius/core/modules/tax`,
 // `quoteTax`): the same port as the built-in system provider. Each operation
-// the app declares runs through the plugin host (bundled on Workers Free, the
-// sandbox on Workers Paid), which validates both sides of the port. Core
+// the app declares runs through the plugin host (bundled at small capacity, the
+// sandbox at standard capacity), which validates both sides of the port. Core
 // fails closed on any failure: checkout refuses rather than charging no tax.
 
 import type { BoundProvider } from "@scalius/core/integrations/provider-port";
