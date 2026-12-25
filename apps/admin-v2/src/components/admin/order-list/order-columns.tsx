@@ -45,7 +45,7 @@ export interface OrderRowHandlers {
   /** Rows show the time they are sorted by: last update when sorting by it, otherwise when placed. */
   dateField: "createdAt" | "updatedAt";
   selectable: boolean;
-  /** Money to return: how much goes back stands beside the total. */
+  /** Money to return: how much goes back stands where the total does. */
   showsMoneyToReturn?: boolean;
   orderActions: OrderActionPermissions;
   updatingStatusIds: ReadonlySet<string>;
@@ -351,9 +351,9 @@ export const ORDER_COLUMN_LAYOUT = {
   total: { minWidth: 120, money: true },
   moneyToReturn: { minWidth: 120, money: true },
   payment: { priority: 92, minWidth: { en: 136, bn: 178 } },
-  fulfillment: { priority: 90, minWidth: { en: 142, bn: 178 } },
+  fulfillment: { priority: 90, minWidth: { en: 132, bn: 156 } },
   // Payment over fulfilment in one cell, where the two don't fit side by side.
-  paymentFulfillment: { priority: 92, minWidth: { en: 142, bn: 178 }, combines: ["payment", "fulfillment"] },
+  paymentFulfillment: { priority: 92, minWidth: { en: 136, bn: 178 }, combines: ["payment", "fulfillment"] },
   items: { priority: 30, minWidth: { en: 100, bn: 108 }, numeric: true },
   deliveryStatus: { priority: 70, maxWidth: 176, minWidth: 188 },
   deliveryMethod: { priority: 20, maxWidth: 128, minWidth: 140 },
@@ -365,7 +365,7 @@ type OrderColumnKey = keyof typeof ORDER_COLUMN_LAYOUT;
 /**
  * Shopify's orders columns: Order (presence beneath its number), Date,
  * Customer (name over phone on every row), Channel, Total (on Money to return
- * also how much goes back), Payment,
+ * how much goes back instead), Payment,
  * Fulfillment, Items, Delivery
  * status, Delivery method and Status, then any data-backed columns `extra`
  * (apps' fields). Badges are the same size everywhere; an empty cell reads
@@ -390,8 +390,9 @@ export function getOrderColumns(handlers: OrderRowHandlers, extra: ColumnDef<Ord
     )),
     column("customer", ({ row }) => <CustomerCell order={row.original} />),
     column("channel", ({ row }) => <ChannelCell order={row.original} />),
-    column("total", ({ row }) => <TotalCell order={row.original} />),
-    ...(handlers.showsMoneyToReturn ? [column("moneyToReturn", ({ row }) => <MoneyToReturnCell order={row.original} />)] : []),
+    handlers.showsMoneyToReturn
+      ? column("moneyToReturn", ({ row }) => <MoneyToReturnCell order={row.original} />)
+      : column("total", ({ row }) => <TotalCell order={row.original} />),
     column("payment", ({ row }) => <div data-part="payment"><PaymentCell order={row.original} /></div>),
     column("fulfillment", ({ row }) => <div data-part="fulfillment"><FulfilmentCell order={row.original} /></div>),
     column("paymentFulfillment", ({ row }) => (
