@@ -5,6 +5,7 @@ import ProductCard from "@/components/cards/ProductCard.astro";
 import ProductGrid from "@/components/cards/ProductGrid.astro";
 import Layout from "@/layouts/Layout.astro";
 import { getLayoutData, getProductRecommendations } from "@/lib/api";
+import { layoutCurrency } from "@/lib/currency";
 import { getUrlRedirect } from "@/lib/api/navigation";
 import { recommendationTitle } from "@/lib/recommendations";
 import { serverPagePath } from "@/lib/server-presence";
@@ -47,8 +48,8 @@ const copy = pagesCopy(pageLanguage()).notFound;
         {products.map((product) => (
           <ProductCard
             product={product}
-            currencySymbol={layoutData?.currency?.symbol}
-            currencyCode={layoutData?.currency?.code}
+            currencySymbol={layoutCurrency(layoutData).symbol}
+            currencyCode={layoutCurrency(layoutData).code}
           />
         ))}
       </ProductGrid>

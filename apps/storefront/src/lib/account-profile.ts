@@ -6,6 +6,7 @@ import { MIN_SHIPPING_ADDRESS_LENGTH } from "@/lib/checkout/shipping-address";
 import {
   FOREIGN_ADDRESS_FIELDS,
   isLocationCountry,
+  LOCATION_COUNTRY,
   readForeignAddressFields,
   shippingCountryOf,
   type ForeignAddressField,
@@ -57,8 +58,8 @@ function field(form: FormData, key: string): string {
   return typeof value === "string" ? value.slice(0, MAX_FIELD).trim() : "";
 }
 
-/** An empty form in a country (Bangladesh unless the store sells only elsewhere). */
-export function emptyAddressDraft(countryCode = "BD"): AddressDraft {
+/** An empty form in a country the store sells to (`defaultShippingCountry`). */
+export function emptyAddressDraft(countryCode: string): AddressDraft {
   return {
     addressId: "",
     countryCode,
@@ -168,7 +169,7 @@ const orNull = (value: string) => value.trim() || null;
 export function addressBookInput(draft: AddressDraft) {
   const common = { line1: orNull(draft.address), ...(draft.isDefault ? { isDefault: true } : {}) };
   if (isLocationCountry(draft.countryCode)) {
-    return { countryCode: "BD", ...common, city: orNull(draft.city), zone: orNull(draft.zone), area: orNull(draft.area) };
+    return { countryCode: LOCATION_COUNTRY, ...common, city: orNull(draft.city), zone: orNull(draft.zone), area: orNull(draft.area) };
   }
   return {
     countryCode: draft.countryCode,

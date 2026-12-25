@@ -7,7 +7,6 @@
 // is one call to the app (lib/extensions/host.ts). Apps' card slots
 // (`product_card.badges`, `.meta`) draw on the core card here and on a
 // card skin where it places them, from the same projection.
-import { DEFAULT_CURRENCY } from "@scalius/shared/currency";
 import AppSlot from "@/components/apps/AppSlot.astro";
 import Skin from "@/components/apps/Skin.astro";
 import { requestExtensions } from "@/lib/extensions";
@@ -24,7 +23,7 @@ let projection: Promise<StorefrontProductCardData> | undefined;
 // Built once, and only when a skin or a slot component draws.
 const data = () => projection ??= (async () => {
   const { resolved, language } = await currentRequestTheme(Astro.locals);
-  const page = { currencySymbol: props.currencySymbol ?? DEFAULT_CURRENCY.symbol, currencyCode: props.currencyCode ?? DEFAULT_CURRENCY.code };
+  const page = { currencySymbol: props.currencySymbol, currencyCode: props.currencyCode };
   const model = productCardModel(props.product, {
     ...page,
     // The skin decides whether to show the second photo (its own card settings).

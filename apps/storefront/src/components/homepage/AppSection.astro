@@ -19,7 +19,7 @@ import { currentRequestTheme } from "@/lib/storefront-theme-context";
 import { productCardModel, type ProductCardProduct } from "@/components/cards/card-model";
 import { getLayoutData } from "@/lib/api/storefront";
 import type { HomepageMediaAsset } from "@/lib/api/storefront";
-import { DEFAULT_CURRENCY } from "@scalius/shared/currency";
+import { layoutCurrency } from "@/lib/currency";
 
 interface Props {
   section: StorefrontAppSection;
@@ -42,7 +42,7 @@ const schema = extension?.sectionSettings[component.type];
 if (extension && schema && extension.sections.includes(component.type)) {
   const [{ resolved, preview: themePreview, bindingContext, language }, layoutData] = await Promise.all([currentRequestTheme(Astro.locals), getLayoutData()]);
   preview = themePreview !== null;
-  const currency = { symbol: layoutData?.currency?.symbol ?? DEFAULT_CURRENCY.symbol, code: layoutData?.currency?.code ?? DEFAULT_CURRENCY.code };
+  const currency = layoutCurrency(layoutData);
   const media = new Map([...component.media, ...sourceMedia, ...bindingResourceMedia(bindingContext.resource)].flatMap((asset) => {
     const image = storefrontImageOf(asset);
     return image ? [[asset.id, image] as const] : [];

@@ -41,7 +41,8 @@
 //    a discount that takes nothing (nothing was left to take).
 
 import type { PresentmentMoney } from "@scalius/shared/presentment";
-import { DELIVERY_HIERARCHY_COUNTRY, MARKET_COUNTRY_PATTERN } from "@scalius/shared/markets";
+import { addressCountry } from "@scalius/shared/place-fields";
+import { MARKET_COUNTRY_PATTERN } from "@scalius/shared/markets";
 import type { Database } from "@scalius/database/client";
 import { BACKUP_MARKET_ID, categoryClosure, collections, customerOrderStats, customerTagLinks, customers, productVariants, products } from "@scalius/database/schema";
 import {
@@ -209,7 +210,7 @@ export interface AppCartDestinationSource {
 function appCartDestination(source: AppCartDestinationSource | null): FunctionCart["destination"] {
   if (!source || !(source.city || source.zone || source.country)) return null;
   return {
-    country: source.country ?? DELIVERY_HIERARCHY_COUNTRY,
+    country: addressCountry(source.country),
     city: source.city?.slice(0, 120) ?? null,
     zone: source.zone?.slice(0, 120) ?? null,
   };

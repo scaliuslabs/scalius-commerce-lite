@@ -27,6 +27,7 @@ import {
 } from "@scalius/shared/platform-config";
 import { isValidTimeZone } from "@scalius/shared/commerce-time";
 import { presenceCountry } from "@scalius/shared/markets";
+import { homeCountry } from "@scalius/shared/place-fields";
 import { baseLanguage } from "@scalius/shared/locale-format";
 import {
   deriveRuntimeSecret,
@@ -321,7 +322,7 @@ export function applyPlatformOrigins(
   const presence = store.MARKET_PRESENCE;
   // A market's subfolder names its country; the root and a language subfolder are the backup's.
   const country = presenceCountry(presence)
-    ?? layout?.markets?.markets.find((market) => market.isBackup)?.countries[0];
+    ?? homeCountry(layout?.markets?.markets.find((market) => market.isBackup)?.countries ?? []);
   store.STORE_REGION = country && /^[A-Z]{2}$/.test(country) ? country : undefined;
   store.STORE_LANGUAGE = layout?.storefrontCopy?.languageCode || layout?.markets
     ? baseLanguage(layoutPageLanguage(layout, presence ?? null))

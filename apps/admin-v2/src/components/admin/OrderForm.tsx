@@ -1,4 +1,6 @@
 import { Checkbox } from "~/components/ui/checkbox";
+import { getStoreRegion } from "~/lib/store-time-zone";
+import { addressCountry } from "@scalius/shared/place-fields";
 import { useCreateDraft } from "./shared/use-create-draft";
 import React, { useEffect } from "react";
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -101,6 +103,7 @@ import {
   readBillingAddressProblems,
   type AddressDraft,
   type AddressProblem,
+  usesLocationPicker,
 } from "./address/address-draft";
 import { BillingSection } from "./order-form/BillingSection";
 import { formProblems, useFormDirty } from "./shared/use-form-save-bar";
@@ -157,8 +160,8 @@ function toOrderAddressInput(values: OrderFormValues) {
     return { shippingAddress: null, city: null, zone: null, area: null, areaName: null };
   }
   const skip = values.skipAddressValidation ? { skipAddressValidation: true } : {};
-  const country = values.shippingCountryCode || "BD";
-  if (country !== "BD") {
+  const country = addressCountry(values.shippingCountryCode);
+  if (!usesLocationPicker(country)) {
     return {
       shippingCountryCode: country,
       shippingAddress: values.shippingAddress,
@@ -373,7 +376,8 @@ function OrderEditor({
       paymentMethod: "cod",
       paymentTermsDays: null,
       billingSameAsShipping: true,
-      billing: emptyAddressDraft(defaultValues?.shippingCountryCode || "BD"),
+      shippingCountryCode: getStoreRegion(),
+      billing: emptyAddressDraft(defaultValues?.shippingCountryCode),
       ...defaultValues,
       customerPhone: normalizeAdminPhone(defaultValues?.customerPhone ?? ""),
     },
@@ -415,7 +419,7 @@ function OrderEditor({
     ],
   });
   const initialBilling = form.formState.defaultValues?.billing as AddressDraft | undefined;
-  const billingErrors = useAddressErrors(billingProblems, billingDraft?.countryCode ?? "BD");
+  const billingErrors = useAddressErrors(billingProblems, billingDraft?.countryCode ?? getStoreRegion());
   // Bangladesh is taxed by City/Thana/Area; another country by its country (until tax regions).
   const abroad = Boolean(quoteCountry && quoteCountry !== "BD");
   const needsAddress = orderNeedsAddress({ items: quoteItems, shippingMethodKind: quoteMethodKind });
@@ -722,7 +726,7 @@ function OrderEditor({
       }
       const problems = result.outcome === "error" ? readAddressProblems(result.error) : null;
       if (problems) {
-        showAddressProblems(problems, enrichedValues.shippingCountryCode || "BD");
+        showAddressProblems(problems, addressCountry(enrichedValues.shippingCountryCode));
         throw new SaveNeedsFixes();
       }
       const billingRefusal = result.outcome === "error" ? readBillingAddressProblems(result.error) : null;

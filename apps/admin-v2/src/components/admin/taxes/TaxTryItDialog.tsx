@@ -1,5 +1,6 @@
 // Settings → Taxes, "Try it": the sample order's form and its answer.
 import { useEffect, useRef, useState } from "react";
+import { getStoreRegion } from "~/lib/store-time-zone";
 import { useQuery } from "@tanstack/react-query";
 import { postApiV1AdminTaxesPreview } from "@scalius/api-client/sdk";
 import { fromMinor } from "@scalius/shared/money";
@@ -59,7 +60,7 @@ export function TaxTryItDialog({ config, open }: { config: TaxConfigurationPaylo
   const t = useMessages(taxesMessages);
   const groupName = useGroupName();
   const countries = config.regions.filter((region) => region.kind === "country").map((region) => region.countryCode);
-  const [country, setCountry] = useState(countries.includes("BD") ? "BD" : countries[0] ?? "BD");
+  const [country, setCountry] = useState(countries.includes(getStoreRegion()) ? getStoreRegion() : countries[0] ?? getStoreRegion());
   const [price, setPrice] = useState("1000");
   const [delivery, setDelivery] = useState("0");
   const [group, setGroup] = useState(NONE);

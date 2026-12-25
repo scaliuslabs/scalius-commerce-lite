@@ -33,7 +33,7 @@ import {
 } from "@/lib/product-list-query";
 import { buildAbsoluteStorefrontSeoUrl } from "@/lib/seo-base-url";
 import { storefrontDataUnavailableResponse } from "@/lib/storefront-unavailable-response";
-import { DEFAULT_CURRENCY } from "@scalius/shared/currency";
+import { layoutCurrency } from "@/lib/currency";
 
 // Search within a category (a header's department select, `searchScopes`):
 // the category's own listing answers, with its filters and search; an empty
@@ -122,8 +122,7 @@ const canonicalUrl = isIndexableProductListView(currentFilters)
   : null;
 const searchOnlyHref = buildProductListHref({ pathname: "/search", currentFilters: query ? { q: query } : {} });
 
-const currencySymbol = layoutData?.currency?.symbol ?? DEFAULT_CURRENCY.symbol;
-const currencyCode = layoutData?.currency?.code ?? DEFAULT_CURRENCY.code;
+const { symbol: currencySymbol, code: currencyCode } = layoutCurrency(layoutData);
 
 ---
 

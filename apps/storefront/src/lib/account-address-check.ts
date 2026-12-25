@@ -1,4 +1,4 @@
-import { LOCATION_COUNTRY } from "./checkout/shipping-country";
+import { isLocationCountry } from "./checkout/shipping-country";
 import { sayInvalid, sayInvalidInPageWords } from "./invalid-in-page-words";
 
 /**
@@ -11,7 +11,7 @@ export function checkAddressBeforeSending(form: HTMLFormElement): void {
   sayInvalidInPageWords();
   form.addEventListener("submit", (event) => {
     const control = <T extends Element>(selector: string) => form.querySelector<T>(selector);
-    const bangladesh = (control<HTMLSelectElement>('[name="shippingCountryCode"]')?.value || LOCATION_COUNTRY) === LOCATION_COUNTRY;
+    const bangladesh = isLocationCountry(control<HTMLSelectElement>('[name="shippingCountryCode"]')?.value);
     const words = form.dataset;
     const problems: Array<[HTMLInputElement | null | undefined, string | undefined]> = [];
     const address = control<HTMLInputElement>('[name="address"]');

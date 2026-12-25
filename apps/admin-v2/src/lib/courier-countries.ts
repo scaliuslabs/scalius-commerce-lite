@@ -2,15 +2,14 @@
 // order page and the bulk dialog offer a courier only for orders shipping
 // there, and say why the others are left out, so a booking never fails on it.
 
-/** An order without a shipping country ships in Bangladesh (its address predates country-aware addresses). */
-const DEFAULT_COUNTRY = "BD";
+import { addressCountry } from "@scalius/shared/place-fields";
 
 export type CourierCountries = "any" | readonly string[];
 
 /** Whether a courier delivers to the order's shipping country (an order without one ships in Bangladesh). */
 export function courierServesCountry(countries: CourierCountries | undefined, countryCode: string | null | undefined): boolean {
   if (!countries || countries === "any") return true;
-  return countries.includes(countryCode || DEFAULT_COUNTRY);
+  return countries.includes(addressCountry(countryCode));
 }
 
 /** The couriers that deliver to the order's country, and those left out. */

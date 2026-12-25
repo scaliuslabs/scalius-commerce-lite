@@ -16,6 +16,7 @@
  *   address country); this module never loads phone metadata.
  */
 import { DELIVERY_HIERARCHY_COUNTRY, normalizeMarketCountry } from "./markets";
+import { addressCountry } from "./place-fields";
 import { toLatinDigits } from "./phone-input";
 
 /** The fields a country's rules can allow, require or order. */
@@ -232,7 +233,7 @@ export interface DeliveryHierarchyLocation {
 
 /** Whether a country's addresses use the City/Thana/Area adapter (Bangladesh). */
 export function usesDeliveryHierarchy(countryCode: string | null | undefined): boolean {
-  return (normalizeMarketCountry(countryCode) ?? DELIVERY_HIERARCHY_COUNTRY) === DELIVERY_HIERARCHY_COUNTRY;
+  return addressCountry(normalizeMarketCountry(countryCode)) === DELIVERY_HIERARCHY_COUNTRY;
 }
 
 /**
