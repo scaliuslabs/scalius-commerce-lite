@@ -1,4 +1,4 @@
-import { readLastPlacedOrderId } from "../checkout/receipt-finalization";
+import { readLastPlacedOrderId } from "../checkout/submitted-cart";
 import { installCartCalls } from "./cart-calls";
 import { checkoutText, pageOrderNumber } from "@/lib/checkout-text";
 import { holdFocus, redraw, redrawHtml } from "@/lib/redraw";
