@@ -7,8 +7,8 @@
 // - `status`: needs_response -> under_review -> won | lost. Won and lost are
 //   final: a late `updated` never reopens a closed dispute.
 // - `funds`, the store's money: held -> withdrawn -> reinstated. A withdrawal
-//   takes the disputed amount off what the order was paid (payment-state.ts
-//   sums it beside the payment rows, so every reader agrees); a reinstatement
+//   is kept beside what the order was paid, never taken off it (payment-state.ts
+//   sums both, so every reader agrees); a reinstatement
 //   gives it back; a lost dispute keeps it withdrawn for good. A dispute fee
 //   is recorded as information, never as buyer money.
 //
