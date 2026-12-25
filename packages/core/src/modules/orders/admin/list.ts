@@ -61,7 +61,7 @@ import {
   setAsideHeldSql,
     lateRefundMarkedSql,
 } from "../../payments";
-import { activePaymentSessionAttemptExistsCondition, noActiveRefundAttemptForOrderColumnCondition, noActiveShipmentClaimCondition, refundsNeedingStaffOrderIds, shipUnitsLeftCondition, owesMoneyBackSql } from "../../order-kernel";
+import { activePaymentSessionAttemptExistsCondition, noActiveRefundAttemptForOrderColumnCondition, noActiveShipmentClaimCondition, refundsNeedingStaffOrderIds, shipUnitsLeftCondition, owesMoneyBackSql, settledRestSql } from "../../order-kernel";
 import {
     onlinePaymentMethod,
     paymentRecoveryLifecycleCondition,
@@ -279,12 +279,13 @@ const openRequestOrders = (db: Database): NamedSet => namedOrders(db, openReques
  *   is and whether or not that money counts as paid on it;
  * - it holds more than it may keep, its delivery charge having come down since (`beyondTotalMinorSql`);
  * - it owes for returned goods (`returnOwedMinorSql`).
+ * Once money went back by hand, less than a step of cash is settled (`settledRestSql`).
  */
 function moneyToReturnCondition(db: Database): SQL {
     const orderId = qualifiedColumn(orders.id);
     return sql`${ordersAmong(db, moneyToReturnCandidateIds())}
         AND ${noActiveRefundAttemptForOrderColumnCondition()}
-        AND ((${orders.status} = ${OrderStatus.CANCELLED} AND ${orders.paidAmountMinor} > ${orders.disputedMinor})
+        AND ((${orders.status} = ${OrderStatus.CANCELLED} AND ${orders.paidAmountMinor} > ${orders.disputedMinor} + ${settledRestSql()})
             OR (${triedRefundSql(orderId)} > 0 AND ${orders.paidAmountMinor} - ${orders.disputedMinor} + ${setAsideHeldSql(orderId)} > 0)
             OR ${lateMoneyToReturnSql(orderId)}
             OR ${owesMoneyBackSql()} = 1)`;

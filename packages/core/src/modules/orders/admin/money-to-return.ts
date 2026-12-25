@@ -5,7 +5,7 @@ import { sql, type SQL } from "drizzle-orm";
 import type { Database } from "@scalius/database/client";
 import { inJsonArray } from "../../../utils/in-json-array";
 import { qualifiedColumn } from "../../../utils/qualified-column";
-import { beyondTotalMinorSql, returnOwedMinorSql, setAsideMarkSql } from "../../order-kernel";
+import { beyondTotalMinorSql, returnOwedMinorSql, setAsideMarkSql, settledRestSql } from "../../order-kernel";
 import { lateMoneyLeftSql, lateRefundMarkedSql, setAsideHeldSql } from "../../payments";
 import { triedRefundSql } from "./refund-kept";
 
@@ -58,6 +58,7 @@ export function moneyDecidedSelection() {
         setAsideHeldMinor: setAsideHeldSql(id),
         lateCountedMinor: late(sql`NOT ${onTop}`),
         lateAsideMinor: late(onTop),
+        settledRestMinor: settledRestSql(),
     };
 }
 
@@ -70,6 +71,6 @@ export function moneyToReturnOf(order: { status: string; paidAmountMinor: number
     // What was paid beyond the total also goes back as a gesture, for no item.
     const besideMinor = Math.max(0, order.gestureMinor - beyondMinor) + Math.max(0, order.triedMinor - ownMinor);
     const triedMinor = Math.max(0, Math.min(besideMinor, held + Math.max(0, order.setAsideHeldMinor) - ownMinor));
-    const minor = order.status === OrderStatus.CANCELLED ? held : Math.max(ownMinor + triedMinor, Math.min(order.lateCountedMinor, held));
+    const minor = order.status === OrderStatus.CANCELLED ? (held > order.settledRestMinor ? held : 0) : Math.max(ownMinor + triedMinor, Math.min(order.lateCountedMinor, held));
     return { minor: minor + order.lateAsideMinor, goodsMinor, beyondMinor, triedMinor };
 }
