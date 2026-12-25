@@ -73,13 +73,10 @@ export async function countBuyerGiftCards(
 /**
  * The gift cards still paying for an order (succeeded tender rows, in commit
  * order): last 4 and amount only, for the receipt and the buyer's order page.
- * Released and refunded tenders are left out.
+ * Released and refunded tenders are left out. A query: await it, or put it in a batch.
  */
-export async function listOrderGiftCardTenders(
-    db: Database,
-    orderId: string,
-): Promise<Array<{ last4: string; amountMinor: number }>> {
-    const rows = await db.select({ last4: giftCards.codeLast4, amountMinor: orderPayments.amountMinor })
+export function listOrderGiftCardTenders(db: Database, orderId: string) {
+    return db.select({ last4: giftCards.codeLast4, amountMinor: orderPayments.amountMinor })
         .from(orderPayments)
         .innerJoin(giftCardTransactions, and(
             eq(giftCardTransactions.id, orderPayments.providerRef),
@@ -91,7 +88,5 @@ export async function listOrderGiftCardTenders(
             eq(orderPayments.paymentMethod, "gift_card"),
             eq(orderPayments.status, "succeeded"),
         ))
-        .orderBy(asc(orderPayments.createdAt), asc(orderPayments.id))
-        .all();
-    return rows;
+        .orderBy(asc(orderPayments.createdAt), asc(orderPayments.id));
 }

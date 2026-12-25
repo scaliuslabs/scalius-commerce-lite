@@ -2,7 +2,7 @@
 // date. One vocabulary for checkout, staff and app orders, the dashboard, the
 // buyer's pages and emails. Browser-safe.
 //
-// - The built-in method is `net_terms` ("Invoice / net terms"): the merchant
+// - The built-in method is `net_terms` ("Pay later by invoice"): the merchant
 //   picks the days (net 7, 15, 30 or 60) and who may use it (customer tags,
 //   segments, or an app's `checkout.payment_methods` decision). It is never
 //   offered to a guest.
@@ -17,8 +17,8 @@ import { z } from "zod";
 
 /** The built-in deferred method: an invoice paid within the merchant's net days. */
 export const NET_TERMS_PAYMENT_METHOD = "net_terms";
-/** Its default name; buyers see "Invoice (net 30)" (`netTermsLabel`). */
-export const NET_TERMS_LABEL = "Invoice / net terms";
+/** Its name, the one buyers read at checkout, on the receipt and in the emails. */
+export const NET_TERMS_LABEL = "Pay later by invoice";
 
 /** The net terms a merchant picks for the built-in method. */
 export const NET_TERMS_DAYS = [7, 15, 30, 60] as const;

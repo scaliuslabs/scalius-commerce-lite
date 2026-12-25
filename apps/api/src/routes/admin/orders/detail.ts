@@ -40,6 +40,7 @@ import {
     readStoredCustomization,
 } from "@scalius/core/modules/products";
 import { withoutSkuCost } from "@scalius/core/modules/inventory";
+import { presencePath } from "@scalius/shared/markets";
 import { fromMinor } from "@scalius/shared/money";
 import { presentOrderLineFulfilment } from "@scalius/core/modules/orders/browser";
 import {
@@ -143,7 +144,7 @@ function buildPaymentRecoveryUrl(
     storefrontUrl: URL,
     result: OrderPaymentRecoveryPreview,
 ): string {
-    const url = new URL("/payment-recovery", storefrontUrl);
+    const url = new URL(presencePath(result.presence, "/payment-recovery"), storefrontUrl);
     url.searchParams.set("orderId", result.orderId);
     url.searchParams.set("payment", result.gateway);
     url.searchParams.set("result", "failed");

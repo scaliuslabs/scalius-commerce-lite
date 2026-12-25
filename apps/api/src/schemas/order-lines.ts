@@ -162,6 +162,7 @@ export const appLineInputViewSchema = z.object({
   help: z.string().optional(),
   type: z.enum(LINE_INPUT_FIELD_TYPES),
   maxLength: z.number().int().optional(),
+  digits: z.boolean().optional().openapi({ description: "`text`: numbers and nothing else; Bangla digits are saved as 0-9." }),
   options: z.array(z.object({
     value: z.string(),
     label: z.string(),
@@ -310,6 +311,7 @@ export const customizationViewSchema = z.object({
     help: z.string().nullable(),
     /** text/textarea only; null otherwise. */
     maxLength: z.number().int().nullable(),
+    digits: z.literal(true).optional().openapi({ description: "text only: numbers and nothing else; Bangla digits are saved as 0-9." }),
     /** text/textarea/checkbox surcharge per unit, in major units; 0 for selects. */
     price: z.number(),
     priceMinor: z.number().int(),
