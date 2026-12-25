@@ -886,6 +886,11 @@ export function createPluginTestHarness(module: unknown, options: PluginTestHarn
   type CommitTarget = { object: string; id: string | null; revision: number | null };
   /** Results of `fn` whose answer may commit holds, with the records their reads named. */
   const commitTargets = new WeakMap<object, { point: PluginFunctionPoint; targets: Record<string, CommitTarget> }>();
+  /** The reads a test passes itself; none, or `{}` as a fixture has it, means the harness's own records are read. */
+  const givenReads = (input: unknown): FunctionReads | undefined => {
+    const given = (input as { reads?: FunctionReads }).reads;
+    return given && Object.keys(given).length > 0 ? given : undefined;
+  };
   /**
    * The function's declared reads as the host resolves them
    * (packages/core/src/modules/checkout/app-reads.ts), from the harness's own
@@ -1084,7 +1089,7 @@ export function createPluginTestHarness(module: unknown, options: PluginTestHarn
       const declaration = manifest.functions.find((fn) => fn.point === point);
       if (!declaration) throw new Error(`The manifest declares no ${point} function.`);
       const scoped = withRoles(input);
-      const given = (input as { reads?: FunctionReads }).reads;
+      const given = givenReads(input);
       const timed = { now: functionClock(clock()), language: options.language ?? "en", ...scoped };
       const { reads, targets } = resolveReads(declaration.reads ?? [], timed, given);
       const checked = PLUGIN_FUNCTION_SCHEMAS[point].input.safeParse(given === undefined ? { ...timed, reads } : timed);
@@ -1147,9 +1152,7 @@ export function createPluginTestHarness(module: unknown, options: PluginTestHarn
       if (!declared) throw new Error(`The manifest declares no ${target} extension.`);
       // The slot's declared reads come from the harness's records, as the host resolves them, unless the input passes its own.
       const timed = { now: functionClock(clock()), ...withRoles(input) };
-      const given = (input as { reads?: FunctionReads }).reads;
-      const passed = given !== undefined && Object.keys(given).length > 0;
-      const checked = PLUGIN_EXTENSION_SCHEMAS.input.safeParse(passed ? timed : { ...timed, reads: resolveReads(declared.reads ?? [], timed, undefined).reads });
+      const checked = PLUGIN_EXTENSION_SCHEMAS.input.safeParse(givenReads(input) ? timed : { ...timed, reads: resolveReads(declared.reads ?? [], timed, undefined).reads });
       if (!checked.success) {
         const issue = checked.error.issues[0];
         throw new TypeError(`Invalid ${target} extension input at ${issue?.path.join(".") || "(root)"}: ${issue?.message ?? "invalid"}.`);
