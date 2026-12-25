@@ -1,4 +1,3 @@
-import { trimTrailingCharacter } from "@scalius/shared/text-scan";
 // Typed app and merchant Objects (`ctx.objects.<type>`): JSON records in
 // `object_records`, queried only through the object's declared indexes so
 // every read is an index range (no table scans, predictable cost on every
@@ -26,7 +25,8 @@ import { objectRecordStatuses } from "@scalius/shared/plugins/object-status";
 import { customFieldMoney, isCustomFieldMoney, type CustomFieldCodecContext, type CustomFieldMoney } from "@scalius/shared/custom-fields";
 import { readStoreCurrency } from "../markets";
 import { storeCurrencyCodeSql, storeCurrencyFromCode, storeDecimalPlacesFromCode } from "../settings";
-import { encodeIndexTuple, indexPrefixUpperBound, indexScalar, type IndexScalar } from "./index-encoding";
+import { OBJECT_BATCH_MAX_OPS, OBJECT_INDEX_COLUMNS, OBJECT_UNIQUE_COLUMNS } from "@scalius/shared/plugins/app-storage";
+import { encodeIndexTuple, indexPrefixUpperBound, indexScalar, recordIndexColumns, requireRecord, requireRecordId, type IndexScalar } from "./index-encoding";
 
 /** Equality filters; a money field matches `{ amountMinor, currency }` or its integer minor units. */
 export type ObjectWhere = Record<string, string | number | boolean | null | CustomFieldMoney>;
@@ -44,74 +44,12 @@ export interface ObjectQueryResult {
   nextCursor: string | null;
 }
 
-export const OBJECT_RECORD_MAX_BYTES = 64 * 1024;
-/** Operations in one atomic `objects.batch`. */
-export const OBJECT_BATCH_MAX_OPS = 25;
-export const OBJECT_RECORD_ID_MAX_LENGTH = 128;
 export const OBJECT_DEFAULT_LIMIT = 50;
 export const OBJECT_MAX_LIMIT = 100;
 const REINDEX_PAGE = 50;
-const INDEX_COLUMNS = ["k1", "k2", "k3", "k4"] as const;
-const UNIQUE_COLUMNS = ["u1", "u2"] as const;
-type IndexColumn = (typeof INDEX_COLUMNS)[number];
+type IndexColumn = (typeof OBJECT_INDEX_COLUMNS)[number];
 
 const fieldsOf = (entry: string | readonly string[]): string[] => (typeof entry === "string" ? [entry] : [...entry]);
-
-export function requireRecordId(id: unknown): string {
-  if (typeof id !== "string" || id.length < 1 || id.length > OBJECT_RECORD_ID_MAX_LENGTH || /\p{Cc}/u.test(id)) {
-    throw new ObjectError("object_invalid_id", `Record ids are 1 to ${OBJECT_RECORD_ID_MAX_LENGTH} printable characters.`);
-  }
-  return id;
-}
-
-function requireRecord(record: unknown): { data: Record<string, unknown>; json: string } {
-  if (typeof record !== "object" || record === null || Array.isArray(record)) {
-    throw new ObjectError("object_invalid", "A record is a plain JSON object.");
-  }
-  let json: string;
-  try {
-    json = JSON.stringify(record);
-  } catch {
-    throw new ObjectError("object_invalid", "A record must be JSON-serializable.");
-  }
-  if (new TextEncoder().encode(json).byteLength > OBJECT_RECORD_MAX_BYTES) {
-    throw new ObjectError("object_record_too_large", `A record is at most ${OBJECT_RECORD_MAX_BYTES} bytes of JSON.`);
-  }
-  return { data: JSON.parse(json) as Record<string, unknown>, json };
-}
-
-/** Decimal text sorts exactly, including fractions too precise for a JS number. */
-function indexedValue(declaration: ObjectTypeDeclaration, field: string, value: unknown): IndexScalar {
-  const type = declaration.fields.find((entry) => entry.key === field)?.type;
-  if (type !== "decimal" || value === undefined || value === null) return indexScalar(value, field);
-  const text = String(value);
-  if (!/^-?\d+(?:\.\d+)?$/.test(text)) throw new ObjectError("object_invalid_index_value", `${field} must be a decimal.`);
-  const negative = text.startsWith("-");
-  const [whole = "0", fraction = ""] = text.replace(/^-/, "").split(".");
-  const combined = whole + fraction;
-  const leading = combined.match(/^0*/)?.[0].length ?? 0;
-  const digits = trimTrailingCharacter(combined.slice(leading), "0");
-  if (!digits) return "1";
-  const exponent = 10000 + whole.length - leading;
-  const ordered = negative ? [...digits].map((digit) => String(9 - Number(digit))).join("") : digits;
-  return `${negative ? "0" : "2"}${String(negative ? 20000 - exponent : exponent).padStart(5, "0")}${ordered}${negative ? ":" : "!"}`;
-}
-
-/** The generic index and unique columns of one record under a declaration. */
-export function recordIndexColumns(declaration: ObjectTypeDeclaration, data: Record<string, unknown>) {
-  const columns: Record<string, string | null> = { k1: null, k2: null, k3: null, k4: null, u1: null, u2: null };
-  declaration.indexes.forEach((entry, index) => {
-    const fields = fieldsOf(entry);
-    columns[INDEX_COLUMNS[index]!] = encodeIndexTuple(fields.map((field) => indexedValue(declaration, field, data[field])), fields);
-  });
-  declaration.unique.forEach((entry, index) => {
-    const fields = fieldsOf(entry);
-    const values = fields.map((field) => indexedValue(declaration, field, data[field]));
-    // A record missing any unique field is exempt, as SQL NULLs are distinct.
-    columns[UNIQUE_COLUMNS[index]!] = values.some((value) => value === null) ? null : encodeIndexTuple(values, fields);
-  });
-  return columns;
-}
 
 function uniqueViolation(error: unknown, declaration: ObjectTypeDeclaration): ObjectError | null {
   for (let current: unknown = error, hops = 0; current && hops < 5; hops += 1) {
@@ -576,7 +514,7 @@ export function planObjectRecordQuery(
     if (orderField !== undefined && orderField !== "id") {
       if (exact ? !fields.includes(orderField) : fields[whereFields.length] !== orderField) continue;
     }
-    const column = INDEX_COLUMNS[slot]!;
+    const column = OBJECT_INDEX_COLUMNS[slot]!;
     const target = objectRecords[column];
     if (whereFields.length === 0) return { column, condition: undefined, orderByIndex: true, fingerprint: `${column}::${orderField ?? ""}` };
     const encoded = encodeIndexTuple(fixed.map((field) => scalarOf(where, field, declaration)), fixed);
@@ -596,7 +534,7 @@ export function planObjectRecordQuery(
     const fields = fieldsOf(entry);
     if (!sameFields(fields, whereFields) || fields.some((field) => where[field] === null || where[field] === undefined)) continue;
     if (orderField !== undefined && orderField !== "id" && !fields.includes(orderField)) continue;
-    const column = UNIQUE_COLUMNS[slot]!;
+    const column = OBJECT_UNIQUE_COLUMNS[slot]!;
     const encoded = encodeIndexTuple(fields.map((field) => scalarOf(where, field, declaration)), fields);
     return { column: null, condition: eq(objectRecords[column], encoded), orderByIndex: false, fingerprint: `${column}:${fnv1a(encoded)}:${orderField ?? ""}` };
   }
@@ -739,7 +677,7 @@ export async function reindexObjectType(
     if (!rows.length) break;
     for (const row of rows) {
       const columns = recordIndexColumns(declaration, JSON.parse(row.dataJson) as Record<string, unknown>);
-      for (const [slot, key] of UNIQUE_COLUMNS.entries()) {
+      for (const [slot, key] of OBJECT_UNIQUE_COLUMNS.entries()) {
         const value = columns[key];
         if (value !== null && value !== undefined) {
           if (unique[slot]!.has(value)) throw new ObjectError("object_unique_violation", "Existing records share a value required to be unique.");

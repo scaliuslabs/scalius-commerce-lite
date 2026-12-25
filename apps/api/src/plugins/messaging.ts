@@ -21,7 +21,7 @@ import { customers, systemKv, user } from "@scalius/database/schema";
 import { sha256Hex } from "@scalius/shared/hash";
 import { compactPhone, normalizeBdMobile } from "@scalius/shared/phone-input";
 import { storeLimits } from "@scalius/shared/capacity";
-import { PLUGIN_MESSAGE_LIMITS, PLUGIN_MESSAGE_RECIPIENT_RULE, pluginMessageTextFits } from "@scalius/shared/plugins/messaging";
+import { PLUGIN_MESSAGE_KEY_SECONDS, PLUGIN_MESSAGE_LIMITS, PLUGIN_MESSAGE_RECIPIENT_RULE, pluginMessageTextFits } from "@scalius/shared/plugins/messaging";
 import type { ObjectTypeDeclaration } from "@scalius/shared/plugins/objects";
 import { PluginError } from "@scalius/core/modules/plugins";
 import { and, eq, lte, sql } from "drizzle-orm";
@@ -176,8 +176,6 @@ function requireOneRecipient(input: { customerId?: unknown; to?: unknown }): voi
   }
 }
 
-/** How long a sent email's or SMS's key is remembered: a repeat within it sends nothing. */
-export const PLUGIN_EMAIL_IDEMPOTENCY_SECONDS = 24 * 60 * 60;
 /** A send claim older than this (a run that died mid-send) may be taken again. */
 const PLUGIN_EMAIL_SEND_CLAIM_SECONDS = 120;
 const IDEMPOTENCY_KEY = /^[\x20-\x7E]{8,200}$/u;
@@ -223,7 +221,7 @@ async function sendOnce(
     throw error;
   }
   if (result.queued) {
-    await db.update(systemKv).set({ value: "sent", expiresAt: now + PLUGIN_EMAIL_IDEMPOTENCY_SECONDS }).where(eq(systemKv.key, storeKey)).run();
+    await db.update(systemKv).set({ value: "sent", expiresAt: now + PLUGIN_MESSAGE_KEY_SECONDS }).where(eq(systemKv.key, storeKey)).run();
   } else {
     await db.delete(systemKv).where(eq(systemKv.key, storeKey)).run();
   }
