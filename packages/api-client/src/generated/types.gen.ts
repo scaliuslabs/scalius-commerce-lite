@@ -90369,7 +90369,6 @@ export type PostApiV1AdminAttributesBulkDeleteResponse = PostApiV1AdminAttribute
 export type PostApiV1AdminAttributesBulkRestoreData = {
     body: {
         ids: Array<string>;
-        permanent?: boolean;
     };
     path?: never;
     query?: never;

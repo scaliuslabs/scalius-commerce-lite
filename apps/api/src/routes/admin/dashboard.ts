@@ -28,6 +28,7 @@ import { dismissSetupGuide, getCurrencySettings, readSetupGuideDismissed, showSe
 import { BUNDLED_PLUGINS } from "../../plugins/bundled.gen";
 import { PLUGIN_CATALOG } from "../../plugins/catalog.gen";
 import { requestPaymentProviders } from "../../plugins/providers/payment";
+import { openPaymentMethods } from "@scalius/shared/open-payment";
 import { requestAppProviders } from "../../plugins/providers/app-providers";
 import { getCredentialEncryptionKey } from "../../utils/encryption-key";
 import { ok } from "../../utils/api-response";
@@ -65,6 +66,7 @@ const counted = <T>(value: T, orders: boolean): T | null => (orders ? value : nu
 // ─── Response schemas ──
 
 const dashboardStatsSchema = z.object({
+    /** Orders and revenue are the Analytics overview's sales orders and total sales. */
     currentMonth: z.object({
         /** Null without the "View orders" permission. */
         orders: z.number().nullable(),
@@ -72,13 +74,6 @@ const dashboardStatsSchema = z.object({
         revenue: z.number().nullable(),
         orderGrowth: z.number().nullable(),
         revenueGrowth: z.number().nullable(),
-        /** Null without the "View orders" permission. */
-        orderStatus: z.object({
-            delivered: z.number(),
-            processing: z.number(),
-            shipping: z.number(),
-            cancelled: z.number(),
-        }).nullable(),
     }),
     lastMonth: z.object({
         orders: z.number().nullable(),
@@ -101,7 +96,8 @@ const dailyActivitySchema = z.object({
     orders: z.number().nullable(),
     /** Null without the "View sales numbers" permission. */
     revenue: z.number().nullable(),
-    newCustomers: z.number(),
+    /** Customers whose first sales order was that day. */
+    newCustomers: z.number().nullable(),
 });
 
 const dashboardHomeSummaryResponseSchema = successEnvelope(z.object({
@@ -142,7 +138,6 @@ app.openapi(dashboardHomeSummaryRoute, async (c) => {
                 ...stats.currentMonth,
                 orders: counted(stats.currentMonth.orders, access.orders),
                 orderGrowth: counted(stats.currentMonth.orderGrowth, access.orders),
-                orderStatus: counted(stats.currentMonth.orderStatus, access.orders),
                 revenue: money(stats.currentMonth.revenue, access.sales),
                 revenueGrowth: access.sales ? stats.currentMonth.revenueGrowth : null,
             },
@@ -194,7 +189,7 @@ app.openapi(dashboardActivityRoute, async (c) => {
             date: boundedText(entry.date, 10),
             orders: counted(entry.orders, orders),
             revenue: money(entry.revenue, sales),
-            newCustomers: entry.newCustomers,
+            newCustomers: counted(entry.newCustomers, orders),
         })),
     });
 });
@@ -292,10 +287,13 @@ async function readSetupSteps(c: Context<{ Bindings: Env }>) {
     ]);
     const onlinePaymentReady = checkout === null || checkout.unavailable
         ? null
-        : checkout.gateways.some((gateway) => gateway.id !== "cod" && gateway.flow !== "cod");
-    const offered = providers
-        .filterForCurrency(snapshot.activePaymentMethods.enabledMethods, currency.currencyCode)
-        .filter((method) => providers.countryIssue(method, setup.current.countryCode) === null);
+        : openPaymentMethods(checkout.gateways).some((gateway) => gateway.id !== "cod" && gateway.flow !== "cod");
+    // Ready means an ordinary buyer at home can pay: an invoice for chosen customers doesn't open the shop.
+    const open = openPaymentMethods(
+        providers.filterForCurrency(snapshot.activePaymentMethods.enabledMethods, currency.currencyCode)
+            .map((id) => ({ id, flow: providers.get(id)?.flow, countries: providers.countries(id) })),
+        setup.current.countryCode,
+    );
     const storefrontOrigin = trimTrailingCharacter(platform.storefrontUrl.trim(), "/");
     return {
         countryCode,
@@ -309,7 +307,7 @@ async function readSetupSteps(c: Context<{ Bindings: Env }>) {
             product: facts.hasProducts,
             details: setup.current.storeName.trim() !== "",
             theme: facts.themePublished,
-            payments: offered.length > 0,
+            payments: open.length > 0,
             shipping: facts.shippingReady,
             domain: platform.storefrontUrl.trim() !== "",
             order: facts.hasOrders,
@@ -352,7 +350,7 @@ app.openapi(setupGuideRoute, async (c) => {
 const SETUP_CHECKLIST_STEPS = [
     { id: "details", title: "Name the store and choose its country and currency", operationId: "dashboard.settings.store_setup_apply" },
     { id: "product", title: "Add a product of your own and make it active (sample products do not count)", operationId: "dashboard.products.create" },
-    { id: "payments", title: "Offer a payment method buyers in the store's country can use", operationId: "dashboard.payments.methods_update" },
+    { id: "payments", title: "Offer a payment method every buyer in the store's country can use (an invoice reaches only the customers you choose)", operationId: "dashboard.payments.methods_update" },
     { id: "shipping", title: "Set delivery rates or local pickup", operationId: "dashboard.shipping_zones.create" },
     { id: "theme", title: "Publish the theme", operationId: "dashboard.theme.publish" },
     { id: "domain", title: "Set the storefront web address", operationId: "dashboard.settings.platform_update" },

@@ -6,7 +6,7 @@
 // the default can move to another language; a language no web address uses
 // can go. Machine translation shows once there is a language to translate to.
 import { useState } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { MoreHorizontal } from "lucide-react";
 import { Badge } from "~/components/ui/badge";
@@ -28,6 +28,7 @@ import {
   DropdownMenuTrigger,
 } from "~/components/ui/dropdown-menu";
 import { Label } from "~/components/ui/label";
+import { standaloneLinkClassName } from "~/components/ui/link";
 import { SearchableSelect } from "~/components/ui/searchable-select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "~/components/ui/table";
 import { ConfirmDialog } from "~/components/admin/shared/ConfirmDialog";
@@ -36,6 +37,7 @@ import { useLocale, useMessages } from "~/i18n";
 import { translationsMessages } from "~/i18n/translations";
 import { resourceMessages } from "~/i18n/resource";
 import { ADMIN_PERMISSIONS } from "~/lib/admin-permissions";
+import { cn } from "@scalius/shared/utils";
 import { getServerFnError } from "~/lib/api-helpers";
 import { toast } from "~/lib/toast";
 import {
@@ -48,8 +50,8 @@ import {
 import { LANGUAGE_CODES, languageName, nativeLanguageName } from "../../translations/translation-form";
 import { SettingsCard, SettingsCardLoading } from "../SettingsPage";
 import { SettingsLoadFailure } from "../SettingsLoadFailure";
-import { AppProviderStatus } from "../AppProviderStatus";
-import { appProvidersQuery } from "~/lib/api-query-options/settings-screens";
+import { AppServices } from "../AppKindCard";
+import { queryKeys } from "~/lib/query-keys";
 import { Field } from "~/components/ui/field";
 
 export function LanguagesSettings() {
@@ -110,6 +112,10 @@ export function LanguagesSettings() {
                     {nativeLanguageName(language.locale) !== name(language.locale) ? (
                       <span className="block text-body text-muted-foreground">{nativeLanguageName(language.locale)}</span>
                     ) : null}
+                    {/* On a phone the row's actions are scrolled out of sight. */}
+                    {language.isDefault ? null : (
+                      <Link to="/admin/translations" search={{ locale: language.locale }} className={cn(standaloneLinkClassName, "sm:hidden")}>{t("translate")}</Link>
+                    )}
                   </TableCell>
                   <TableCell>
                     <Badge variant={language.published ? "success" : "secondary"}>
@@ -117,9 +123,9 @@ export function LanguagesSettings() {
                     </Badge>
                   </TableCell>
                   <TableCell>
-                    {language.presences.length > 0 ? (
+                    {language.livePaths.length > 0 ? (
                       <span className="flex flex-wrap gap-1">
-                        {language.presences.map((presence) => (
+                        {language.livePaths.map((presence) => (
                           presence === ""
                             ? <span key="root" className="text-body">{t("rootAddress")}</span>
                             : <code key={presence}>/{presence}</code>
@@ -222,24 +228,20 @@ export function LanguagesSettings() {
 function MachineTranslationCard() {
   const t = useMessages(translationsMessages);
   const r = useMessages(resourceMessages);
-  const providers = useQuery(appProvidersQuery("translation"));
+  const queryClient = useQueryClient();
   return (
     <SettingsCard id="machineTranslation" title={t("machineTitle")} description={t("machineDescription")}>
-      {providers.data && providers.data.length > 0 ? (
-        <div className="flex flex-col gap-4">
-          {providers.data.map((provider) => <AppProviderStatus key={provider.id} provider={provider} />)}
-        </div>
-      ) : providers.isPending ? null : providers.isError ? (
+      <AppServices
+        kind="translation"
+        empty={t("machineEmpty")}
         // A failed read is not "no app": an installed one may be there.
-        <div role="alert" className="flex flex-wrap items-center gap-3">
-          <p className="text-body">{t("machineLoadFailed")}</p>
-          <Button type="button" variant="outline" size="sm" onClick={() => void providers.refetch()}>{r("retry")}</Button>
-        </div>
-      ) : (
-        <p className="text-body text-muted-foreground">
-          {t("machineEmpty")} <Link to="/admin/apps" className="text-link hover:underline">{t("browseApps")}</Link>
-        </p>
-      )}
+        failed={
+          <div role="alert" className="flex flex-wrap items-center gap-3">
+            <p className="text-body">{t("machineLoadFailed")}</p>
+            <Button type="button" variant="outline" size="sm" onClick={() => void queryClient.invalidateQueries({ queryKey: queryKeys.settings.appProviders("translation") })}>{r("retry")}</Button>
+          </div>
+        }
+      />
     </SettingsCard>
   );
 }

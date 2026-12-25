@@ -114,20 +114,6 @@ export function commerceCalendarDayBounds(timeZone: string, dateKey: string): { 
   return { start, end: next - 1 };
 }
 
-/** Exact current and previous merchant-month starts (epoch seconds). */
-export function commerceMonthBounds(timeZone: string, value: Date | number = new Date()): {
-  currentMonthStart: number;
-  previousMonthStart: number;
-} {
-  const today = commerceCalendarDateKey(timeZone, value);
-  const currentMonth = `${today.slice(0, 7)}-01`;
-  const previousMonth = `${shiftCommerceCalendarDateKey(currentMonth, -1).slice(0, 7)}-01`;
-  return {
-    currentMonthStart: commerceDayStart(timeZone, currentMonth),
-    previousMonthStart: commerceDayStart(timeZone, previousMonth),
-  };
-}
-
 /**
  * The instant (epoch seconds) a merchant wall-clock time names, e.g. a
  * discount that starts "2026-03-29 09:00" in the store's zone. A time inside a

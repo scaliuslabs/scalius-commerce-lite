@@ -24,7 +24,7 @@ import { createPurchaseEventId } from "./tracking/meta-purchase-guard";
 
 // Window augmentation for dataLayer, fbq, ttq and Zaraz is in src/env.d.ts.
 
-type Item = { id: string; quantity: number; price?: number; name?: string };
+type Item = { id: string; productId: string; quantity: number; price?: number; name?: string };
 
 /** One event in the destinations' common terms (decimal amounts, as their APIs take them). */
 interface Commerce {
@@ -35,10 +35,6 @@ interface Commerce {
   category?: string;
   orderId?: string;
   query?: string;
-  /** A list (category, collection, an order): Meta's `product_group`. */
-  group?: boolean;
-  /** Ids other than the items' (a product page names the product). */
-  contentIds?: string[];
 }
 
 type Params = Record<string, unknown>;
@@ -56,7 +52,7 @@ const major = (money: BuyerMoney | null | undefined): number | undefined =>
   money ? fromMinor(money.amountMinor, getDecimalPlaces(money.currency)) : undefined;
 
 function itemOf(merchandise: BuyerMerchandise, quantity = 1): Item {
-  return { id: merchandise.variantId ?? merchandise.productId, quantity, price: major(merchandise.price), name: merchandise.title || undefined };
+  return { id: merchandise.variantId ?? merchandise.productId, productId: merchandise.productId, quantity, price: major(merchandise.price), name: merchandise.title || undefined };
 }
 
 function sum(items: Item[]): number | undefined {
@@ -71,14 +67,19 @@ function ofLines(lines: BuyerLine[], total: BuyerMoney | null, extra: Partial<Co
 }
 
 const quantityOf = (c: Commerce) => c.items.reduce((total, item) => total + item.quantity, 0);
-const idsOf = (c: Commerce) => c.contentIds ?? c.items.map((item) => item.id);
+/**
+ * Meta and TikTok look an event's items up in the store's catalog. The feed
+ * names a row by its SKU, which no event knows, but every row carries its
+ * product as `item_group_id`: `product_group` with product ids, on every event.
+ */
+const productIds = (c: Commerce) => [...new Set(c.items.map((item) => item.productId))];
 
 /** Meta Pixel (`eventID`) and its server relay under one id; `relay: false` when the server outbox sends it. */
 function meta(name: MetaCapiEventPayload["eventName"], c: Commerce, eventId: string, relay = true): void {
   const data = clean({
-    content_ids: idsOf(c),
-    content_type: c.group ? "product_group" as const : "product" as const,
-    contents: c.items.map((item) => ({ id: item.id, quantity: item.quantity, item_price: item.price })),
+    content_ids: productIds(c),
+    content_type: "product_group" as const,
+    contents: c.items.map((item) => ({ id: item.productId, quantity: item.quantity, item_price: item.price })),
     content_name: c.name,
     content_category: c.category,
     currency: c.currency,
@@ -98,9 +99,9 @@ function tiktok(name: string, c: Commerce | null, eventId: string): void {
   const params = c
     ? {
       event_id: eventId,
-      content_type: "product",
-      content_ids: idsOf(c),
-      contents: c.items.map((item) => ({ content_id: item.id, quantity: item.quantity })),
+      content_type: "product_group",
+      content_ids: productIds(c),
+      contents: c.items.map((item) => ({ content_id: item.productId, quantity: item.quantity })),
       quantity: quantityOf(c),
       currency: c.currency,
       value: c.value,
@@ -158,7 +159,7 @@ function hear(event: AnyBuyerEvent): void {
     case "product_viewed": {
       const { merchandise, category } = event.data;
       const item = itemOf(merchandise);
-      const c: Commerce = { items: [item], contentIds: [merchandise.productId], currency: merchandise.price?.currency ?? getCurrencyCode(), value: item.price, name: merchandise.title || undefined, category: category ?? undefined };
+      const c: Commerce = { items: [item], currency: merchandise.price?.currency ?? getCurrencyCode(), value: item.price, name: merchandise.title || undefined, category: category ?? undefined };
       meta("ViewContent", c, id("ViewContent"));
       tiktok("ViewContent", c, id("ViewContent"));
       zaraz("Product Viewed", c, { product_id: item.id, sku: item.id, name: c.name, category: c.category, price: item.price, quantity: 1, products: undefined });
@@ -167,7 +168,7 @@ function hear(event: AnyBuyerEvent): void {
     }
     case "collection_viewed": {
       const { collection, products } = event.data;
-      const c = ofLines(products.map((merchandise) => ({ merchandise, quantity: 1 })), null, { group: true, name: collection.title, category: collection.title });
+      const c = ofLines(products.map((merchandise) => ({ merchandise, quantity: 1 })), null, { name: collection.title, category: collection.title });
       meta("ViewContent", c, id("ViewContent"));
       zaraz("Product List Viewed", c, { list_id: collection.id ?? undefined, category: collection.title });
       ga4("view_item_list", { ...c, value: undefined }, id("ViewContent"), { item_list_id: collection.id ?? undefined, item_list_name: collection.title });
@@ -226,7 +227,7 @@ function hear(event: AnyBuyerEvent): void {
     }
     case "checkout_completed": {
       const orderId = event.data.order.id;
-      const c = ofLines(event.data.checkout.lines, event.data.checkout.total, { orderId, group: true, name: `Order ${orderId}` });
+      const c = ofLines(event.data.checkout.lines, event.data.checkout.total, { orderId, name: `Order ${orderId}` });
       const purchaseId = createPurchaseEventId(orderId);
       // The Conversions API purchase comes from the server outbox, under the same id.
       meta("Purchase", c, purchaseId, false);

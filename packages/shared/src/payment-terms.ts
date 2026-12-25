@@ -14,16 +14,14 @@
 //   (placement + days). It is paid later by a recorded payment (staff or the
 //   app API) and is overdue once its due date passes with money still due.
 import { z } from "zod";
+import { type NetTermsSettings, NET_TERMS_TAGS_MAX, NET_TERMS_SEGMENTS_MAX, DEFAULT_NET_TERMS_SETTINGS } from "./net-terms";
+
+export * from "./net-terms";
 
 /** The built-in deferred method: an invoice paid within the merchant's net days. */
 export const NET_TERMS_PAYMENT_METHOD = "net_terms";
 /** Its default name; buyers see "Invoice (net 30)" (`netTermsLabel`). */
 export const NET_TERMS_LABEL = "Invoice / net terms";
-
-/** The net terms a merchant picks for the built-in method. */
-export const NET_TERMS_DAYS = [7, 15, 30, 60] as const;
-export type NetTermsDays = (typeof NET_TERMS_DAYS)[number];
-export const DEFAULT_NET_TERMS_DAYS: NetTermsDays = 30;
 
 /** The longest terms any deferred order carries (staff, apps and app methods). */
 export const PAYMENT_TERMS_MAX_DAYS = 365;
@@ -38,30 +36,6 @@ export type PaymentTerms = z.infer<typeof paymentTermsSchema>;
 export function isPaymentTermsDays(value: unknown): value is number {
   return typeof value === "number" && Number.isSafeInteger(value) && value >= 1 && value <= PAYMENT_TERMS_MAX_DAYS;
 }
-
-/**
- * Who may pay by the built-in invoice (Settings → Payments). A signed-in
- * customer with one of `customerTags`, or in one of `segmentIds`, is offered
- * it; with `appsDecide`, an installed app's `checkout.payment_methods`
- * function may also allow it (`{ op: "allow" }`) for a buyer neither list
- * names. Nobody else is offered it, and a guest never is.
- */
-export interface NetTermsSettings {
-  dueInDays: NetTermsDays;
-  customerTags: string[];
-  segmentIds: string[];
-  appsDecide: boolean;
-}
-
-export const NET_TERMS_TAGS_MAX = 20;
-export const NET_TERMS_SEGMENTS_MAX = 10;
-
-export const DEFAULT_NET_TERMS_SETTINGS: NetTermsSettings = {
-  dueInDays: DEFAULT_NET_TERMS_DAYS,
-  customerTags: [],
-  segmentIds: [],
-  appsDecide: false,
-};
 
 /** A customer tag as Customers → Tags stores it: lowercase, at most 40 characters. */
 const tag = z.string().trim().toLowerCase().min(1).max(40);
@@ -79,11 +53,6 @@ export const netTermsSettingsSchema = z.object({
 export function readNetTermsSettings(value: unknown): NetTermsSettings {
   const parsed = netTermsSettingsSchema.safeParse(value);
   return parsed.success ? parsed.data : { ...DEFAULT_NET_TERMS_SETTINGS };
-}
-
-/** Whether the settings name anyone at all (an enabled method with nobody eligible offers nothing). */
-export function netTermsNamesAnyone(settings: NetTermsSettings): boolean {
-  return settings.customerTags.length > 0 || settings.segmentIds.length > 0 || settings.appsDecide;
 }
 
 /** Whether a deferred order is overdue: its due date passed and money is still due. */
