@@ -6296,7 +6296,7 @@ export type TaxRegionResource = {
             isExempt: boolean;
         };
         /**
-         * The rate in basis points: 1500 is 15.00%.
+         * The rate in basis points, with up to two decimals: 1500 is 15%, 997.5 is 9.975%.
          */
         rateBps: number;
         /**
@@ -6511,7 +6511,7 @@ export type TaxRateResource = {
         isExempt: boolean;
     };
     /**
-     * The rate in basis points: 1500 is 15.00%.
+     * The rate in basis points, with up to two decimals: 1500 is 15%, 997.5 is 9.975%.
      */
     rateBps: number;
     /**
@@ -9035,10 +9035,6 @@ export type AppSummary = {
      * The app asks for access that is not approved (an update's new permissions, or a blocking the store turned off): it keeps running with what was approved, and the rest stays off until a Super Admin approves it (`added` lists it).
      */
     needsApproval: boolean;
-    /**
-     * Not published by Scalius: the emergency switch for third-party apps stops it.
-     */
-    thirdParty: boolean;
     /**
      * Its code was verified against a trusted developer key (registry or signed upload); bundled code is the operator's own.
      */
@@ -12584,7 +12580,7 @@ export type GetApiV1ArticlesSlugBySlugResponse = GetApiV1ArticlesSlugBySlugRespo
 export type PostApiV1MetaEventsData = {
     body: {
         eventId?: string;
-        eventName: 'ViewContent' | 'Search' | 'AddToCart' | 'InitiateCheckout' | 'AddPaymentInfo' | 'Purchase' | 'Lead' | 'CompleteRegistration';
+        eventName: 'ViewContent' | 'Search' | 'AddToCart' | 'InitiateCheckout' | 'AddPaymentInfo' | 'Lead' | 'CompleteRegistration';
         eventSourceUrl: string;
         actionSource?: 'website' | 'app' | 'offline' | 'chat' | 'physical_store' | 'system_generated' | 'business_messaging' | 'other';
         userData: {
@@ -14541,6 +14537,10 @@ export type PostApiV1StorefrontAgentContextsByContextIdCheckoutCheckData = {
         shippingAdminArea?: string | null;
         shippingPostalCode?: string | null;
         shippingMethodId?: string | null;
+        /**
+         * The billing country of a cart that ships nothing: its market prices the cart, as the quote and the order do.
+         */
+        billingCountryCode?: string | null;
         /**
          * The page's subfolder presence (`en-in`): before an address is known, its market prices the cart. Omit at the root.
          */
@@ -39442,7 +39442,7 @@ export type PatchApiV1AdminResourcesTaxRatesByIdData = {
         taxClassId?: string;
         name?: string;
         /**
-         * Basis points, 0 to 10000: 1500 is 15.00%.
+         * Basis points, 0 to 10000 with up to two decimals: 1500 is 15%, 997.5 is 9.975%.
          */
         rateBps?: number;
         /**
@@ -39539,7 +39539,7 @@ export type PostApiV1AdminResourcesTaxRatesData = {
         taxClassId: string;
         name: string;
         /**
-         * Basis points, 0 to 10000: 1500 is 15.00%.
+         * Basis points, 0 to 10000 with up to two decimals: 1500 is 15%, 997.5 is 9.975%.
          */
         rateBps: number;
         /**
@@ -63349,6 +63349,84 @@ export type GetApiV1AdminDashboardHomeSummaryResponses = {
 
 export type GetApiV1AdminDashboardHomeSummaryResponse = GetApiV1AdminDashboardHomeSummaryResponses[keyof GetApiV1AdminDashboardHomeSummaryResponses];
 
+export type GetApiV1AdminDashboardHomeOrdersData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/v1/admin/dashboard/home-orders';
+};
+
+export type GetApiV1AdminDashboardHomeOrdersErrors = {
+    /**
+     * Validation error
+     */
+    400: ErrorResponse;
+    /**
+     * Unauthorized
+     */
+    401: ErrorResponse;
+    /**
+     * Forbidden
+     */
+    403: ErrorResponse;
+    /**
+     * Not found
+     */
+    404: ErrorResponse;
+    /**
+     * Rate limit exceeded
+     */
+    429: ErrorResponse;
+    /**
+     * Server error
+     */
+    500: ErrorResponse;
+};
+
+export type GetApiV1AdminDashboardHomeOrdersError = GetApiV1AdminDashboardHomeOrdersErrors[keyof GetApiV1AdminDashboardHomeOrdersErrors];
+
+export type GetApiV1AdminDashboardHomeOrdersResponses = {
+    /**
+     * Newest orders and waiting order work
+     */
+    200: {
+        success: true;
+        data: {
+            recentOrders: Array<{
+                id: string;
+                orderNumber: number | null;
+                customerName: string;
+                totalAmount: number;
+                currencyCode: string;
+                status: string;
+                createdAt: string | number;
+            }>;
+            toFulfil: {
+                count: number;
+                atLeast: boolean;
+            };
+            overdueInvoices: {
+                count: number;
+                atLeast: boolean;
+            };
+            moneyToReturn: {
+                count: number;
+                atLeast: boolean;
+            };
+            refundsToResolve: {
+                count: number;
+                atLeast: boolean;
+            };
+            disputes: {
+                awaitingResponse: number;
+                nextEvidenceDueAt: string | null;
+            };
+        };
+    };
+};
+
+export type GetApiV1AdminDashboardHomeOrdersResponse = GetApiV1AdminDashboardHomeOrdersResponses[keyof GetApiV1AdminDashboardHomeOrdersResponses];
+
 export type GetApiV1AdminDashboardActivityData = {
     body?: never;
     path?: never;
@@ -74360,6 +74438,7 @@ export type PutApiV1AdminSettingsNotificationChannelsAdminChannelsData = {
             review_pending?: Array<'push' | 'email'>;
             digital_keys_exhausted?: Array<'push' | 'email'>;
             payment_disputed?: Array<'push' | 'email'>;
+            agent_approval_waiting?: Array<'push' | 'email'>;
         };
         expectedRevision: number;
     };
@@ -81077,6 +81156,18 @@ export type GetApiV1AdminOrdersByIdPaymentsResponses = {
                 settlement: 'provider' | 'manual' | 'gift_card';
                 refundable: number;
                 returnableByHand?: true;
+                setAside?: true;
+            }>;
+            /**
+             * Payments and holds that came late, for an order that could not take them, and have not gone back to the customer (`listLateMoney`).
+             */
+            lateMoney: Array<{
+                paymentId: string;
+                paymentMethod: string;
+                amount: number;
+                held: boolean;
+                asked: boolean;
+                heldUntil: string | number | null;
             }>;
             /**
              * The most a refund naming no lines may give back while the gift cards this order sold bound it (some were spent), in the order's currency; null when only the paid amount bounds it.
@@ -91279,6 +91370,10 @@ export type PostApiV1AdminCatalogProjectionsDerivedResponses = {
                 drift: number;
                 repaired: boolean;
             };
+            discountUses: {
+                drift: number;
+                repaired: boolean;
+            };
             nextAfterOrderId?: string | null;
             done?: boolean;
         };
@@ -95308,14 +95403,19 @@ export type PostApiV1AdminAppsUploadResponses = {
 
 export type PostApiV1AdminAppsUploadResponse = PostApiV1AdminAppsUploadResponses[keyof PostApiV1AdminAppsUploadResponses];
 
-export type PostApiV1AdminAppsStopThirdPartyData = {
-    body?: never;
+export type PostApiV1AdminAppsStopAllData = {
+    body: {
+        /**
+         * true: only say what would stop.
+         */
+        dryRun: boolean;
+    };
     path?: never;
     query?: never;
-    url: '/api/v1/admin/apps/stop-third-party';
+    url: '/api/v1/admin/apps/stop-all';
 };
 
-export type PostApiV1AdminAppsStopThirdPartyErrors = {
+export type PostApiV1AdminAppsStopAllErrors = {
     /**
      * Validation error
      */
@@ -95337,26 +95437,56 @@ export type PostApiV1AdminAppsStopThirdPartyErrors = {
      */
     409: ErrorResponse;
     /**
+     * The request body is larger than this operation takes (`payload_too_large`, `details.maxBytes`)
+     */
+    413: {
+        success: false;
+        error: {
+            code: string;
+            message: string;
+            details?: unknown;
+        };
+    };
+    /**
      * Service unavailable
      */
     503: ErrorResponse;
 };
 
-export type PostApiV1AdminAppsStopThirdPartyError = PostApiV1AdminAppsStopThirdPartyErrors[keyof PostApiV1AdminAppsStopThirdPartyErrors];
+export type PostApiV1AdminAppsStopAllError = PostApiV1AdminAppsStopAllErrors[keyof PostApiV1AdminAppsStopAllErrors];
 
-export type PostApiV1AdminAppsStopThirdPartyResponses = {
+export type PostApiV1AdminAppsStopAllResponses = {
     /**
-     * Stopped
+     * The apps, and what goes off with them
      */
     200: {
         success: true;
         data: {
-            stopped: Array<string>;
+            dryRun: boolean;
+            apps: Array<{
+                id: string;
+                name: string;
+            }>;
+            /**
+             * What the store uses of them: payment methods checkout offers, active couriers, the chosen SMS service.
+             */
+            services: Array<{
+                /**
+                 * <plugin id>:<provider id>, as the store's settings keep it.
+                 */
+                id: string;
+                kind: 'payment' | 'courier' | 'sms';
+                name: string;
+            }>;
+            /**
+             * The apps that draw parts of the published theme; the store's own design shows instead.
+             */
+            themeApps: Array<string>;
         };
     };
 };
 
-export type PostApiV1AdminAppsStopThirdPartyResponse = PostApiV1AdminAppsStopThirdPartyResponses[keyof PostApiV1AdminAppsStopThirdPartyResponses];
+export type PostApiV1AdminAppsStopAllResponse = PostApiV1AdminAppsStopAllResponses[keyof PostApiV1AdminAppsStopAllResponses];
 
 export type PostApiV1AdminAppsByIdStopData = {
     body?: never;
