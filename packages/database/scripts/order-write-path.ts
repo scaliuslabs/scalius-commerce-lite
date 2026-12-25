@@ -55,10 +55,5 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1] && pro
   const result = renderOrderWritePathMigration(ddl);
   writeFileSync(path, result.sqlite);
   writeFileSync(new URL(`../migrations/postgres/${ORDER_WRITE_PATH_MIGRATION}.sql`, import.meta.url), result.postgres);
-  const contractPath = new URL("../src/schema-contract.ts", import.meta.url);
-  let contract = readFileSync(contractPath, "utf8").replace(/version: 145,\n {2}name: "0145_conversation_search_cursor"/, `version: 146,\n  name: "${ORDER_WRITE_PATH_MIGRATION}"`);
-  const entry = `  {\n    version: 146,\n    name: "${ORDER_WRITE_PATH_MIGRATION}",\n    sourceSha256: "${result.digest}",\n  },\n`;
-  contract = contract.includes('version: 146,\n    name:') ? contract.replace(/ {2}\{\n {4}version: 146,[\s\S]*?\n {2}\},\n/, entry) : contract.replace("] as const;", `${entry}] as const;`);
-  writeFileSync(contractPath, contract);
   process.stdout.write(`Generated ${ORDER_WRITE_PATH_MIGRATION}: ${result.sqlite.split(BREAKPOINT).length} statements, digest ${result.digest}\n`);
 }
