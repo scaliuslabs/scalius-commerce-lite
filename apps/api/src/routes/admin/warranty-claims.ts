@@ -7,32 +7,26 @@
 import { z } from "@hono/zod-openapi";
 import { createRoute } from "../../openapi/route";
 import { adminRouter } from "./admin-router";
-import type { Context } from "hono";
+import type {  } from "hono";
 import { getWarrantyClaim, listWarrantyClaims, updateWarrantyClaim } from "@scalius/core/modules/warranty";
 import { WARRANTY_CLAIM_STATUSES } from "@scalius/shared/warranty";
 import { ok } from "../../utils/api-response";
-import { conflictResponse, errorResponses, jsonBody, jsonResponse, successEnvelope } from "../../schemas/responses";
+import { jsonBody, jsonResponse, successEnvelope } from "../../schemas/responses";
 import {
   presentStaffClaim,
   staffClaimUpdateBodySchema,
   staffWarrantyClaimSchema,
   warrantyClaimIdSchema,
 } from "../../schemas/warranty";
-import { UnauthorizedError } from "../../utils/api-error";
 import { notificationSender } from "../../background/notification-sender";
 import { PERMISSIONS } from "@scalius/core/auth/rbac/permissions";
+import { requireStaffId } from "./request-actor";
 
 const app = adminRouter();
 
 const TAG = "Admin - Warranty claims";
 const claimParam = z.object({ id: warrantyClaimIdSchema });
 const claimEnvelope = successEnvelope(z.object({ claim: staffWarrantyClaimSchema }));
-
-function staffUserId(c: Context<{ Bindings: Env }>): string {
-  const user = c.get("user") as { id?: string } | undefined;
-  if (!user?.id) throw new UnauthorizedError("Sign in again to update claims.");
-  return user.id;
-}
 
 app.openapi(createRoute({
   operationId: "dashboard.warranty_claims.list",
@@ -49,10 +43,7 @@ app.openapi(createRoute({
       cursor: z.string().max(100).optional(),
     }),
   },
-  responses: {
-    200: jsonResponse("Claims", successEnvelope(z.object({ items: z.array(staffWarrantyClaimSchema), nextCursor: z.string().nullable() }))),
-    ...errorResponses,
-  },
+  responses: { 200: jsonResponse("Claims", successEnvelope(z.object({ items: z.array(staffWarrantyClaimSchema), nextCursor: z.string().nullable() }))) },
 }), async (c) => {
   const page = await listWarrantyClaims(c.get("db"), c.req.valid("query"));
   const now = Math.floor(Date.now() / 1000);
@@ -68,7 +59,7 @@ app.openapi(createRoute({
   tags: [TAG],
   summary: "One claim with its warranty, the policy revision the buyer bought, the order and the item",
   request: { params: claimParam },
-  responses: { 200: jsonResponse("The claim", claimEnvelope), ...errorResponses },
+  responses: { 200: jsonResponse("The claim", claimEnvelope) },
 }), async (c) => {
   return ok(c, { claim: presentStaffClaim(await getWarrantyClaim(c.get("db"), c.req.valid("param").id)) });
 });
@@ -86,7 +77,8 @@ app.openapi(createRoute({
   tags: [TAG],
   summary: "Move a claim (in progress, resolved with how, declined, reopened), optionally replying to the buyer",
   request: { params: claimParam, body: jsonBody(staffClaimUpdateBodySchema) },
-  responses: { 200: jsonResponse("The claim", claimEnvelope), ...errorResponses, 409: conflictResponse },
+  responses: { 200: jsonResponse("The claim", claimEnvelope) },
+  errors: [409],
 }), async (c) => {
   const body = c.req.valid("json");
   const claim = await updateWarrantyClaim(c.get("db"), c.req.valid("param").id, {
@@ -95,7 +87,7 @@ app.openapi(createRoute({
     resolution: body.resolution ?? null,
     message: body.message ?? null,
     requestKey: body.requestKey ?? null,
-    staffUserId: staffUserId(c),
+    staffUserId: requireStaffId(c, "Sign in again to update claims."),
   }, { send: notificationSender(c) });
   return ok(c, { claim: presentStaffClaim(claim) });
 });

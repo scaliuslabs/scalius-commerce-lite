@@ -21,7 +21,7 @@ import { buyerUiBlockSchema, PLUGIN_EXTENSION_RUN } from "@scalius/shared/plugin
 import { createCheckoutAppFunctions, requestBuyerLanguage } from "../../plugins/checkout-functions";
 import { getOptionalExecutionContext } from "../../utils/execution-context";
 import { ok } from "../../utils/api-response";
-import { errorResponses, jsonResponse, successEnvelope } from "../../schemas/responses";
+import { jsonResponse, successEnvelope } from "../../schemas/responses";
 import { UnauthorizedError } from "../../utils/api-error";
 import { requireCustomerSession } from "./shared";
 
@@ -63,7 +63,7 @@ app.openapi(createRoute({
     "x-storefront-language": z.string().min(1).max(35).optional(),
     "x-storefront-locale": z.string().min(1).max(35).optional(),
   }) },
-  responses: { 200: jsonResponse("Account summary", successEnvelope(customerAccountSummarySchema)), ...errorResponses },
+  responses: { 200: jsonResponse("Account summary", successEnvelope(customerAccountSummarySchema)) },
 }), async (c) => {
   const { session } = await requireCustomerSession(c);
   const customerId = session.customerId;

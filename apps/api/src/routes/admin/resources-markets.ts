@@ -25,7 +25,7 @@ import { MAX_FX_LOCK_MINUTES, MIN_FX_LOCK_MINUTES } from "@scalius/shared/presen
 import { MAX_MINOR_AMOUNT } from "@scalius/shared/money";
 import { minorMoney } from "@scalius/shared/money-field";
 import { created, ok } from "../../utils/api-response";
-import { conflictResponse, errorResponses, jsonBody, jsonResponse, successEnvelope } from "../../schemas/responses";
+import { jsonBody, jsonResponse, successEnvelope } from "../../schemas/responses";
 import { idempotencyKeyHeaderSchema } from "./idempotency";
 import { MarketResource, marketResource } from "./resources-settings";
 import { saveMarketEdit } from "./settings/market-writes";
@@ -36,8 +36,6 @@ const app = adminRouter();
 const TAG = "App API - Markets";
 const idParam = z.object({ id: z.string().min(1).max(64) });
 const marketEnvelope = successEnvelope(z.object({ market: MarketResource }));
-const writeResponses = { ...errorResponses, 409: conflictResponse };
-
 const presenceInput = z.object({
   value: z.string().trim().max(5).openapi({ description: "The subfolder: the language and the country (`en-in`)." }),
   locale: z.string().trim().length(2).openapi({ description: "The language of its pages (ISO 639-1), the subfolder's first two letters." }),
@@ -85,7 +83,8 @@ app.openapi(createRoute({
   summary: "Create a market",
   description: "A market sells to its countries (each country belongs to one market) in the shop currency until an edit gives it its own (markets.update). It may have a subfolder presence such as /en-in. A store has at most 50 markets. Only an active market resolves for buyers.",
   request: { headers: idempotencyKeyHeaderSchema, body: jsonBody(createBody) },
-  responses: { 201: jsonResponse("The market", marketEnvelope), ...writeResponses },
+  responses: { 201: jsonResponse("The market", marketEnvelope) },
+  errors: [409],
 }), async (c) => {
   const market = await createMarket(c.get("db"), c.req.valid("json"));
   return created(c, { market: marketResource(market) });
@@ -102,7 +101,8 @@ app.openapi(createRoute({
   summary: "Edit a market",
   description: "Changes the fields sent under the revision read; fields left out keep their value. Another market may sell in its own currency at its exchange rate, priced from the product prices converted, adjusted, rounded up to a step and ending in an amount, unless a price list fixes them. The backup market sells in the shop currency at the product prices; only its name, handle, countries, whether its prices include tax and its price increment change.",
   request: { headers: idempotencyKeyHeaderSchema, params: idParam, body: jsonBody(updateBody) },
-  responses: { 200: jsonResponse("The market", marketEnvelope), ...writeResponses },
+  responses: { 200: jsonResponse("The market", marketEnvelope) },
+  errors: [409],
 }), async (c) => {
   const { currency, ...edit } = c.req.valid("json");
   const market = await saveMarketEdit(c, c.req.valid("param").id, {
@@ -127,7 +127,8 @@ app.openapi(createRoute({
     params: idParam,
     query: z.object({ expectedRevision: z.coerce.number().int().min(1).openapi({ description: "The market's `revision` you read." }) }),
   },
-  responses: { 200: jsonResponse("Deleted", successEnvelope(z.object({ id: z.string(), deleted: z.literal(true) }))), ...writeResponses },
+  responses: { 200: jsonResponse("Deleted", successEnvelope(z.object({ id: z.string(), deleted: z.literal(true) }))) },
+  errors: [409],
 }), async (c) => {
   const { id } = c.req.valid("param");
   await deleteMarket(c.get("db"), id, c.req.valid("query").expectedRevision);

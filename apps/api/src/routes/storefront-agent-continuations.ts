@@ -39,11 +39,8 @@ import {
 } from "../utils/encryption-key";
 import { requestAppProviders } from "../plugins/providers/app-providers";
 import {
-  conflictResponse,
-  errorResponses,
   jsonBody,
   jsonResponse,
-  serviceUnavailableResponse,
   successEnvelope,
 } from "../schemas/responses";
 import {
@@ -69,15 +66,6 @@ const GENERIC_RECOVERY_MESSAGE =
   "If this order is eligible, a verification code will be sent to the buyer contact.";
 const continuationPathSchema = z.object({ continuationId: continuationIdSchema });
 const channelSchema = z.enum(CUSTOMER_AUTH_OTP_CHANNELS);
-const continuationErrors = {
-  400: errorResponses[400],
-  401: errorResponses[401],
-  403: errorResponses[403],
-  404: errorResponses[404],
-  409: conflictResponse,
-  500: errorResponses[500],
-};
-
 const customerAuthInputSchema = z.object({
   method: z.enum(["email", "phone"]),
   channel: channelSchema.optional(),
@@ -129,8 +117,8 @@ const exchangeThemePreviewRoute = createRoute({
       token: z.string().length(52).regex(/^tpv_[A-Za-z0-9_-]{48}$/),
       expiresAt: z.any(),
     }))),
-    ...continuationErrors,
   },
+  onlyErrors: [400, 401, 403, 404, 409, 500],
 });
 app.openapi(exchangeThemePreviewRoute, async (c) => {
   noReferrer(c);
@@ -166,8 +154,8 @@ const claimContinuationBootstrapRoute = createRoute({
       kind: z.enum(["customer_auth", "payment", "payment_recovery"]),
       expiresAt: z.string(),
     }))),
-    ...continuationErrors,
   },
+  onlyErrors: [400, 401, 403, 404, 409, 500],
 });
 app.openapi(claimContinuationBootstrapRoute, async (c) => {
   noReferrer(c);
@@ -193,8 +181,8 @@ const getContinuationRoute = createRoute({
       status: z.enum(["pending", "complete", "expired", "failed"]),
       expiresAt: z.string(),
     }))),
-    ...continuationErrors,
   },
+  onlyErrors: [400, 401, 403, 404, 409, 500],
 });
 app.openapi(getContinuationRoute, async (c) => {
   noReferrer(c);
@@ -216,11 +204,8 @@ const sendCustomerOtpRoute = createRoute({
   summary: "Send a customer OTP inside a secure storefront continuation",
   security: [{ bearerAuth: [] }],
   request: { params: continuationPathSchema, body: jsonBody(customerAuthInputSchema) },
-  responses: {
-    200: jsonResponse("OTP delivery accepted", successEnvelope(z.object({ message: z.string() }))),
-    503: serviceUnavailableResponse,
-    ...continuationErrors,
-  },
+  responses: { 200: jsonResponse("OTP delivery accepted", successEnvelope(z.object({ message: z.string() }))) },
+  onlyErrors: [400, 401, 403, 404, 409, 500, 503],
 });
 app.openapi(sendCustomerOtpRoute, async (c) => {
   noReferrer(c);
@@ -257,8 +242,8 @@ const verifyCustomerOtpRoute = createRoute({
       customer: z.object({}).passthrough().optional(),
       isNewUser: z.boolean(),
     }))),
-    ...continuationErrors,
   },
+  onlyErrors: [400, 401, 403, 404, 409, 500],
 });
 app.openapi(verifyCustomerOtpRoute, async (c) => {
   noReferrer(c);
@@ -308,9 +293,8 @@ const startPaymentRoute = createRoute({
   responses: {
     200: jsonResponse("Buyer-only payment session", successEnvelope(z.object({}).passthrough())),
     202: paymentSessionProcessingResponse,
-    503: serviceUnavailableResponse,
-    ...continuationErrors,
   },
+  onlyErrors: [400, 401, 403, 404, 409, 500, 503],
 });
 app.openapi(startPaymentRoute, async (c) => {
   noReferrer(c);
@@ -345,9 +329,8 @@ const reconcilePaymentRoute = createRoute({
       status: z.literal("scheduled"),
       providerStatus: z.string().nullable(),
     }))),
-    503: serviceUnavailableResponse,
-    ...continuationErrors,
   },
+  onlyErrors: [400, 401, 403, 404, 409, 500, 503],
 });
 app.openapi(reconcilePaymentRoute, async (c) => {
   noReferrer(c);
@@ -379,11 +362,8 @@ const sendRecoveryOtpRoute = createRoute({
   summary: "Send buyer verification for payment recovery",
   security: [{ bearerAuth: [] }],
   request: { params: continuationPathSchema, body: jsonBody(z.object({ channel: channelSchema.optional() }).strict()) },
-  responses: {
-    200: jsonResponse("Recovery verification accepted", successEnvelope(z.object({ message: z.string(), channel: channelSchema.optional() }))),
-    503: serviceUnavailableResponse,
-    ...continuationErrors,
-  },
+  responses: { 200: jsonResponse("Recovery verification accepted", successEnvelope(z.object({ message: z.string(), channel: channelSchema.optional() }))) },
+  onlyErrors: [400, 401, 403, 404, 409, 500, 503],
 });
 app.openapi(sendRecoveryOtpRoute, async (c) => {
   noReferrer(c);
@@ -426,8 +406,8 @@ const verifyRecoveryOtpRoute = createRoute({
       orderId: z.string(),
       receiptProof: z.string(),
     }))),
-    ...continuationErrors,
   },
+  onlyErrors: [400, 401, 403, 404, 409, 500],
 });
 app.openapi(verifyRecoveryOtpRoute, async (c) => {
   noReferrer(c);

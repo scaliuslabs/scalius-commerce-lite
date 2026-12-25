@@ -29,8 +29,6 @@ import { PERMISSIONS } from "@scalius/core/auth/rbac/permissions";
 import { dashboardReservedSegment } from "@scalius/shared/platform-config";
 import { NotFoundError } from "../../utils/api-error";
 import {
-  conflictResponse,
-  errorResponses,
   jsonBody,
   jsonResponse,
   messageResponse,
@@ -150,7 +148,7 @@ const listRoute = createRoute({
         .openapi({ description: "Sort order" }),
     }),
   },
-  responses: { 200: jsonResponse("Page list with pagination", paginatedEnvelope("pages", pageSchema)), ...errorResponses },
+  responses: { 200: jsonResponse("Page list with pagination", paginatedEnvelope("pages", pageSchema)) },
 });
 
 app.openapi(listRoute, async (c) => {
@@ -180,7 +178,8 @@ const createPageRoute = createRoute({
   permission: PERMISSIONS.PAGES_CREATE,
   when: "Use when writing a new content page or article, such as About Us, FAQ, size guide or a blog post (publish it with publishedAt).",
   request: { body: jsonBody(createPageSchema) },
-  responses: { 201: jsonResponse("The new page", pageEnvelope), ...errorResponses, 409: conflictResponse },
+  responses: { 201: jsonResponse("The new page", pageEnvelope) },
+  errors: [409],
 });
 
 /** The dashboard's first path segment is never a valid CMS page slug on a shared host. */
@@ -216,7 +215,8 @@ const bulkDeleteRoute = createRoute({
       permanent: z.boolean().default(false),
     })),
   },
-  responses: { 200: pageBulkResult, ...errorResponses, 409: conflictResponse },
+  responses: { 200: pageBulkResult },
+  errors: [409],
 });
 
 app.openapi(bulkDeleteRoute, async (c) => {
@@ -237,7 +237,8 @@ const bulkPublishRoute = createRoute({
   agent: { revision: "required", limits: { response: 16_384 } },
   when: "Use when publishing several content pages at once.",
   request: { body: jsonBody(pageSelectionSchema) },
-  responses: { 200: pageBulkResult, ...errorResponses, 409: conflictResponse },
+  responses: { 200: pageBulkResult },
+  errors: [409],
 });
 
 app.openapi(bulkPublishRoute, async (c) => {
@@ -257,7 +258,8 @@ const bulkUnpublishRoute = createRoute({
   agent: { revision: "required", limits: { response: 16_384 } },
   when: "Use when hiding several published content pages at once.",
   request: { body: jsonBody(pageSelectionSchema) },
-  responses: { 200: pageBulkResult, ...errorResponses, 409: conflictResponse },
+  responses: { 200: pageBulkResult },
+  errors: [409],
 });
 
 app.openapi(bulkUnpublishRoute, async (c) => {
@@ -277,7 +279,8 @@ const bulkRestoreRoute = createRoute({
   agent: { revision: "required", limits: { response: 16_384 } },
   when: "Use when restoring several trashed content pages at once.",
   request: { body: jsonBody(pageSelectionSchema) },
-  responses: { 200: pageBulkResult, ...errorResponses, 409: conflictResponse },
+  responses: { 200: pageBulkResult },
+  errors: [409],
 });
 
 app.openapi(bulkRestoreRoute, async (c) => {
@@ -297,7 +300,8 @@ const restoreRoute = createRoute({
   agent: { revision: "required", limits: { response: 16_384 } },
   when: "Use when bringing one trashed content page back.",
   request: { params: z.object({ id: z.string() }), body: jsonBody(pageRevisionBodySchema) },
-  responses: { 200: jsonResponse("Page restored", messageResponse), ...errorResponses, 409: conflictResponse },
+  responses: { 200: jsonResponse("Page restored", messageResponse) },
+  errors: [409],
 });
 
 app.openapi(restoreRoute, async (c) => {
@@ -323,7 +327,7 @@ const getByIdRoute = createRoute({
   permission: PERMISSIONS.PAGES_VIEW,
   when: "Use when reading one content page (About Us, FAQ, policy, article) before editing it.",
   request: { params: z.object({ id: z.string() }) },
-  responses: { 200: jsonResponse("The page", pageEnvelope), ...errorResponses },
+  responses: { 200: jsonResponse("The page", pageEnvelope) },
 });
 
 app.openapi(getByIdRoute, async (c) => {
@@ -343,7 +347,8 @@ const updatePageRoute = createRoute({
   agent: { revision: "required" },
   when: "Use when editing a content page's text, slug, SEO, or publishing/unpublishing it.",
   request: { params: z.object({ id: z.string() }), body: jsonBody(updatePageSchema) },
-  responses: { 200: jsonResponse("The page as updated", pageEnvelope), ...errorResponses, 409: conflictResponse },
+  responses: { 200: jsonResponse("The page as updated", pageEnvelope) },
+  errors: [409],
 });
 
 app.openapi(updatePageRoute, async (c) => {
@@ -368,7 +373,8 @@ const deletePageRoute = createRoute({
   agent: { risk: "destructive", revision: "required", limits: { response: 16_384 } },
   when: "Use when moving one content page to trash.",
   request: { params: z.object({ id: z.string() }), body: jsonBody(pageRevisionBodySchema) },
-  responses: { 204: noContentResponse, ...errorResponses, 409: conflictResponse },
+  responses: { 204: noContentResponse },
+  errors: [409],
 });
 
 app.openapi(deletePageRoute, async (c) => {
@@ -391,7 +397,8 @@ const permanentDeleteRoute = createRoute({
   agent: { risk: "destructive", revision: "required", limits: { response: 16_384 } },
   when: "Use when a trashed content page must be deleted for good.",
   request: { params: z.object({ id: z.string() }), body: jsonBody(pageRevisionBodySchema) },
-  responses: { 204: noContentResponse, ...errorResponses, 409: conflictResponse },
+  responses: { 204: noContentResponse },
+  errors: [409],
 });
 
 app.openapi(permanentDeleteRoute, async (c) => {

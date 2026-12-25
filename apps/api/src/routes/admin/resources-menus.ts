@@ -36,7 +36,7 @@ import { AppError } from "@scalius/core/errors";
 import type { Database } from "@scalius/database/client";
 import { created, ok } from "../../utils/api-response";
 import { NotFoundError, ValidationError } from "../../utils/api-error";
-import { conflictResponse, errorResponses, jsonBody, jsonResponse, successEnvelope } from "../../schemas/responses";
+import { jsonBody, jsonResponse, successEnvelope } from "../../schemas/responses";
 import { isoTimestampSchema, nullableIsoTimestampSchema } from "../../schemas/timestamps";
 import { idempotencyKeyHeaderSchema } from "./idempotency";
 import { requestActorId } from "./request-actor";
@@ -238,7 +238,7 @@ app.openapi(createRoute({
   tags: ["App API - Menus"],
   summary: "Read a menu and its links by id or handle",
   request: { params: menuParams },
-  responses: { 200: jsonResponse("The menu", successEnvelope(z.object({ menu: menuSchema }))), ...errorResponses },
+  responses: { 200: jsonResponse("The menu", successEnvelope(z.object({ menu: menuSchema }))) },
 }), async (c) => {
   const db = c.get("db");
   return ok(c, { menu: await presentMenu(db, await menuOrNotFound(db, c.req.valid("param").menu)) });
@@ -265,7 +265,8 @@ app.openapi(createRoute({
   summary: "Create a menu with all its links",
   description: "Creates the menu and its links in one write, and publishes it when `publish` is true. Send an Idempotency-Key: a repeat returns the first menu.",
   request: { headers: idempotencyKeyHeaderSchema, body: jsonBody(createBody) },
-  responses: { 201: jsonResponse("The menu", menuEnvelope), 409: conflictResponse, ...errorResponses },
+  responses: { 201: jsonResponse("The menu", menuEnvelope) },
+  errors: [409],
 }), async (c) => {
   const db = c.get("db");
   const body = c.req.valid("json");
@@ -296,7 +297,8 @@ app.openapi(createRoute({
   summary: "Rename a menu or replace its links under the revision you read, and publish it",
   description: "One write that advances the revision once: the name and handle when given, and all the links when `items` is given. With nothing to change and `publish: true`, publishes the current revision.",
   request: { params: menuParams, headers: idempotencyKeyHeaderSchema, body: jsonBody(updateBody) },
-  responses: { 200: jsonResponse("The menu", menuEnvelope), 409: conflictResponse, ...errorResponses },
+  responses: { 200: jsonResponse("The menu", menuEnvelope) },
+  errors: [409],
 }), async (c) => {
   const db = c.get("db");
   const body = c.req.valid("json");

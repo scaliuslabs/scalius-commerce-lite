@@ -9,7 +9,7 @@ import { EVENT_REPRESENTATION_SCHEMAS } from "@scalius/shared/events";
 import { fromMinor, MAX_MINOR_AMOUNT } from "@scalius/shared/money";
 import { minorMoney } from "@scalius/shared/money-field";
 import { RECORDED_PAYMENT_VIAS } from "@scalius/shared/payment-terms";
-import { conflictResponse, errorResponses, namedSharedSchema, successEnvelope } from "../../../schemas/responses";
+import { namedSharedSchema, successEnvelope } from "../../../schemas/responses";
 import { idempotencyKeyHeaderSchema, scopedRequestKey } from "../../../routes/admin/idempotency";
 import { optionalOrderRevisionSchema } from "../../../routes/admin/order-resource";
 import { requestStaffId } from "../../../routes/admin/request-actor";
@@ -50,9 +50,8 @@ export const RECORD_PAYMENT = defineOperation({
     },
     responses: {
       201: { description: "The recorded payment", content: { "application/json": { schema: successEnvelope(z.object({ payment: PaymentResource })) } } },
-      ...errorResponses,
-      409: conflictResponse,
     },
+    errors: [409],
   },
   // Recording money received over a gift card or download still owed hands
   // them over (an app's word holds them for staff), so it has its own
