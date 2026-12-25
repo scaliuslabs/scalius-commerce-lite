@@ -37,7 +37,7 @@ import {
     enforceOtpSendRateLimits,
     OtpContactCeilingError,
 } from "./customer-auth-rate-limit";
-import { buildVerifiedContactOrderLink, joiningOrderProbe, phoneChangedHistory, signedUpHistory } from "./customer-identity";
+import { buildVerifiedContactOrderLink, joiningContactProbe, phoneChangedHistory, signedUpHistory } from "./customer-identity";
 import { recoveryOwnerQuery } from "./sign-in-recovery";
 import {
     insertCustomer,
@@ -583,13 +583,12 @@ export async function sendOtp(
 /**
  * Checks a one-time code and signs the buyer in. One flow for everyone:
  * - the proven identifier already has an account → signed in;
- * - a proven phone matches an unclaimed CRM profile → that profile becomes
- *   the buyer's account;
  * - otherwise the code is kept (not used up) and the buyer is asked for their
  *   name (and phone, for email sign-ups); the second call with `account`
  *   creates the account.
  * On every sign-in, guest orders whose contact matches an identifier the
- * account has VERIFIED are added to its order history.
+ * account has VERIFIED are added to its order history, and the record the store
+ * already had for that contact (an imported customer) is merged into it.
  */
 export async function verifyOtp(
     db: Database,
@@ -1275,7 +1274,8 @@ async function prepareNewAccount(
 
 /**
  * Commits the account write and the D1 session in one batch, which also asks
- * whether guest orders join the account; only then does the link batch run.
+ * whether guest orders or a record of the proven contact join the account; only
+ * then does the link batch run.
  * The raw bearer token only goes to the httpOnly cookie; D1 stores an HMAC so
  * a database leak cannot replay sessions.
  */
@@ -1307,7 +1307,7 @@ async function createSessionForCustomer(
         email: row.emailVerifiedAt ? row.email : null,
         phone: row.phoneVerifiedAt ? row.phone : null,
     };
-    const probe = joiningOrderProbe(db, contact);
+    const probe = joiningContactProbe(db, contact);
     if (probe) statements.push(probe as SQLiteBatchItem);
 
     let joins = false;
