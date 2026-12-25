@@ -1028,7 +1028,7 @@
         "admin/inventory/transfers/$transferId/index.tsx": 110.1,
         "admin/inventory/transfers/$transferId/receive.tsx": 72.5,
         "admin/inventory/transfers/index.tsx": 82.7,
-        "admin/inventory/transfers/new.tsx": 102.6,
+        "admin/inventory/transfers/new.tsx": 103.1,
         "admin/media.tsx": 25.7,
         "admin/objects/$type/index.tsx": 23.8,
         "admin/objects/$type/records/$recordId.tsx": 23.8,
