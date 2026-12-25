@@ -13,6 +13,7 @@ import type { DiscountInput, DiscountRecord, DiscountUpdateInput } from "~/lib/a
 import { getStoreTimeZone } from "~/lib/store-time-zone";
 import type { DiscountType } from "./discount-kinds";
 import { toLatinDigits } from "@scalius/shared/phone-input";
+import { PROMOTION_BUY_LIMIT_FIELDS, PROMOTION_LIMIT_FIELDS } from "@scalius/core/modules/promotions/browser";
 
 export type DiscountClass = "product" | "order" | "shipping";
 export type ScopeKind = "products" | "collections";
@@ -491,15 +492,27 @@ export function draftToInput(draft: DiscountDraft, currencyCode: string): Omit<D
   };
 }
 
+/** A condition or effect with every limit it could have: null for each the form does not set, so a switched-off one is taken off. */
+function withEveryLimit<Part extends { kind: keyof typeof PROMOTION_LIMIT_FIELDS; config: object }>(part: Part): Part {
+  const none = (fields: readonly string[]) => Object.fromEntries(fields.map((field) => [field, null]));
+  const config = { ...none(PROMOTION_LIMIT_FIELDS[part.kind]), ...part.config };
+  const buy = "buy" in config && config.buy ? { buy: { ...none(PROMOTION_BUY_LIMIT_FIELDS), ...config.buy } } : {};
+  return { ...part, config: { ...config, ...buy } };
+}
+
 /**
- * What an edit sends of the codes: none unless the code or the method
- * changed. The form shows the first code of a discount that can hold
- * thousands, and a list sent replaces them all.
+ * What an edit sends. Its lists replace the stored ones, so each condition
+ * and effect says every limit. The codes go only when the code or the method
+ * changed: the form shows the first code of a discount that can hold thousands.
  */
-export function withoutUnchangedCodes<Input extends { codes?: unknown }>(input: Input, draft: DiscountDraft, saved: DiscountDraft): Omit<Input, "codes"> & Partial<Pick<Input, "codes">> {
-  if (draft.method !== saved.method || draft.code !== saved.code) return input;
-  const { codes: _unchanged, ...rest } = input;
-  return rest;
+export function editInput(input: ReturnType<typeof draftToInput>, draft: DiscountDraft, saved: DiscountDraft): ReturnType<typeof draftToInput> {
+  const { codes, conditions, effects, ...rest } = input;
+  return {
+    ...rest,
+    conditions: conditions?.map(withEveryLimit),
+    effects: effects?.map(withEveryLimit),
+    ...(draft.method !== saved.method || draft.code !== saved.code ? { codes } : {}),
+  };
 }
 
 /** Classes this draft may combine with (its own class never; nor shipping when it bundles free shipping). */
