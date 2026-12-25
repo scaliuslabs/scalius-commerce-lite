@@ -13,7 +13,7 @@ import { applyCourierReport, holdUnfollowed } from "../delivery";
 import { deriveGiftCardKeys } from "../gift-cards/crypto";
 import { buildGiftCardIssueStatements } from "../gift-cards/issue";
 import { buildGiftCardRedemptionStatements } from "../gift-cards/ledger";
-import { setStock } from "../inventory";
+import { adjustStock, setStock } from "../inventory";
 import { approveOrderReturn, cancelOrderReturn, createOrderReturn, getOrderDetails, getOrderReturn, receiveOrderReturn, updateOrderStatus } from "../orders";
 import { processCodAction } from "./delivery-outcomes";
 import { askedOfParcels, expectAWayOn } from "./parcel-asks.scenario";
@@ -60,6 +60,13 @@ const units = (order: Awaited<ReturnType<typeof readOrder>>, pick: "sent" | "bac
 export function walkClock(): () => number {
   let now = Date.now();
   return () => now += 1;
+}
+
+/** The shelf as full as at first: a store that many seeds share runs dry after some hundred of them, and a late seed then says nothing of parcels. */
+async function fullShelf(db: Database, seed: string): Promise<void> {
+  for (const { id, free } of await db.select({ id: productVariants.id, free: sql<number>`${productVariants.stock} - ${productVariants.reservedStock}`.mapWith(Number) }).from(productVariants).orderBy(productVariants.id).all()) {
+    if (free < 1_000) await adjustStock(db, id, 1_000 - free, `full-shelf-${seed}-${id}`, "Found");
+  }
 }
 
 /** One order through `steps` random moves of the courier, staff and the buyer. Answers its history, what was met goes to `seen`. */
@@ -194,6 +201,7 @@ export const WALK_MEETS = ["courier", "it is here", "counted", "send it again", 
 export async function openWalkOrder(db: Database, open: (sql: string) => unknown, id: string, seed: number): Promise<void> {
   const random = randomOf(seed + 7_919);
   const [kurta, mug] = [1 + random(3), random(3)];
+  await fullShelf(db, id);
   await open(refundedUnitsOrder(id, { kurta, ...(mug ? { mug } : {}) }));
   if (random(2) === 0) await open(paidInCash(id));
   // A fifth are over at once: all the money back and the booking called off, whichever came first.
@@ -295,6 +303,7 @@ export async function assertEitherWay(db: Database, open: (sql: string) => unkno
   const ids = [`e${seed}a`, `e${seed}b`] as const;
   const log = `seed ${seed}: ${kurta} kurta, ${mug} mug, ${own && kurta > 1 ? "one sent before, " : ""}paid ${way}; ${first} / ${second}`;
   const no = new Array<string>();
+  await fullShelf(db, ids[0]);
   for (const [index, id] of ids.entries()) {
     await open(refundedUnitsOrder(id, { kurta, ...(mug ? { mug } : {}) }));
     await paidWith(db, open, id, way);
@@ -343,6 +352,7 @@ export async function assertEitherWay(db: Database, open: (sql: string) => unkno
 export async function assertCountOnce(db: Database, open: (sql: string) => unknown, seed: number, seen: Set<string>): Promise<void> {
   const random = randomOf(seed + 15_485_863);
   const shelf = async () => (await db.select({ stock: productVariants.stock }).from(productVariants).where(eq(productVariants.id, "v_kurta")).get())!.stock;
+  await fullShelf(db, `count-${seed}`);
   const before = await shelf(), log: string[] = [], parcels: Array<{ id: string; booked: string; units: number; end: string }> = [];
   for (let n = 0; n < 1 + random(3); n += 1) {
     const id = `c${seed}_${n}`, units = 1 + random(3), end = (["cancelled", "all money back", "goods' money back", "left open"] as const)[random(4)]!;
@@ -374,6 +384,7 @@ export async function assertCountOnce(db: Database, open: (sql: string) => unkno
 /** "Delivered" is never lost: held while the order was busy, then lesser words, then the money or none of it back, then Repair. */
 export async function assertDeliveredOutlives(db: Database, open: (sql: string) => unknown, seed: number): Promise<void> {
   const random = randomOf(seed + 32_452_843), id = `d${seed}`;
+  await fullShelf(db, id);
   await open(refundedUnitsOrder(id, { kurta: 2 }));
   const booked = await bookParcel(db, id);
   await push(db, booked, "in_transit");
@@ -393,6 +404,7 @@ export async function assertDeliveredOutlives(db: Database, open: (sql: string) 
 /** A booking called off or given up for lost while the order was busy, then the rider has the parcel, then vague words, then Repair: the rider has it, and its units are out. */
 export async function assertRiderOutlives(db: Database, open: (sql: string) => unknown, seed: number): Promise<void> {
   const random = randomOf(seed + 49_979_687), id = `h${seed}`;
+  await fullShelf(db, id);
   await open(refundedUnitsOrder(id, { kurta: 1 + random(3) }));
   const booked = await bookParcel(db, id), held = (["cancelled", "failed", "pending"] as const)[random(3)]!;
   if (held !== "pending") await applyCourierReport(db, booked, { status: held, rawStatus: held });
@@ -411,6 +423,7 @@ export async function assertRiderOutlives(db: Database, open: (sql: string) => u
 export async function assertAskedWhenUnpaid(db: Database, open: (sql: string) => unknown, seed: number, seen: Set<string>): Promise<void> {
   const random = randomOf(seed + 67_867_967), id = `u${seed}`, sizes = Array.from({ length: 2 + random(2) }, () => 1 + random(2));
   const all = sizes.reduce((sum, size) => sum + size, 0), refunded = random(all + 1);
+  await fullShelf(db, id);
   await open(refundedUnitsOrder(id, { kurta: all }));
   const own: Array<{ id: string; size: number }> = [];
   for (const size of sizes) {

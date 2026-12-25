@@ -111,6 +111,7 @@ export async function takeParcelBack(
     input: { orderId: string; shipmentId: string; actorId: string | null; lines?: readonly ParcelBackLine[]; notes?: string | null },
 ): Promise<ParcelBack> {
     const { orderId, shipmentId, actorId } = input;
+    let read: number | null = null;
     for (let attempt = 1; ; attempt += 1) {
         const parcel = await db.select({
             orderId: deliveryShipments.orderId, status: deliveryShipments.status, returningAt: deliveryShipments.returningAt, courierName: deliveryShipments.courierName,
@@ -195,7 +196,11 @@ export async function takeParcelBack(
             await safeBatch(db, statements as never);
         } catch (error) {
             // The order, the parcel, its return or the stock moved since the read: read them again.
-            if (!isBatchGuardError(error, PARCEL_BACK_GUARD) && !isOrderInventoryConflictError(error) && !isDatabaseError(error, CONSTRAINT_KINDS)) throw error;
+            const refused = isDatabaseError(error, CONSTRAINT_KINDS);
+            if (!isBatchGuardError(error, PARCEL_BACK_GUARD) && !isOrderInventoryConflictError(error) && !refused) throw error;
+            // Refused twice for the same order: nobody changed it, so to reload would never help.
+            if (refused && read === order.version) throw error;
+            read = order.version;
             if (attempt >= ATTEMPTS) throw new ConflictError("This order kept changing. Reload to see the latest, then try again.");
             continue;
         }
