@@ -9,7 +9,7 @@
 import { CAPACITIES, HOST_FACTS } from "../packages/shared/src/capacity.ts";
 
 const RENAMED_FLAGS = {
-  "--plan": "--capacity small|standard|large",
+  "--plan": "--capacity small|standard",
   "--plugin-sandbox": "--capacity standard (live installs are on by default there; --no-live-installs turns them off)",
 };
 const RENAMED_ENV = { SCALIUS_PLAN: "SCALIUS_CAPACITY", SCALIUS_PLUGIN_SANDBOX: "SCALIUS_LIVE_INSTALLS (0 turns live installs off)" };
@@ -69,6 +69,48 @@ export function withHost(config, host, { constants = true } = {}) {
     ...(cpuMsSetting === null ? {} : { limits: { ...config.limits, cpu_ms: cpuMsSetting } }),
     ...(liveInstalls ? { worker_loaders: [...loaders, { binding: "LOADER" }] } : {}),
   };
+}
+
+const RENAMED_CONSTANTS = { __SCALIUS_PLAN__: "define.__SCALIUS_CAPACITY__ (\"small\" or \"standard\")" };
+
+/** A build constant's value: Wrangler takes a JSON literal in a string. */
+function constant(config, name) {
+  const text = config?.define?.[name];
+  if (text === undefined) return undefined;
+  try {
+    return JSON.parse(text);
+  } catch {
+    return text;
+  }
+}
+
+/**
+ * The host a store's own `--wrangler-config` deploys. The Worker runs as small unless the config says otherwise, so a config
+ * whose parts do not agree is refused: an old or unknown name, or a CPU limit that belongs to another capacity.
+ */
+export function customHost(config) {
+  for (const [name, now] of Object.entries(RENAMED_CONSTANTS)) {
+    if (config?.define?.[name] !== undefined) throw new Error(`The custom Wrangler config sets define.${name}, which nothing reads any more: the store would run as small. Use ${now}.`);
+  }
+  const name = constant(config, "__SCALIUS_HOST__") ?? "cloudflare";
+  const capacity = constant(config, "__SCALIUS_CAPACITY__") ?? "small";
+  if (!Object.hasOwn(HOST_FACTS, name)) throw new Error(`The custom Wrangler config sets define.__SCALIUS_HOST__ to ${JSON.stringify(name)}; it must be one of ${Object.keys(HOST_FACTS).join(", ")}.`);
+  if (!CAPACITIES.includes(capacity)) throw new Error(`The custom Wrangler config sets define.__SCALIUS_CAPACITY__ to ${JSON.stringify(capacity)}; it must be one of ${CAPACITIES.join(", ")}.`);
+  const cpuMs = config?.limits?.cpu_ms;
+  const { cpuMsSetting } = HOST_FACTS[name][capacity];
+  if (cpuMsSetting === null && cpuMs !== undefined) throw new Error("The custom Wrangler config sets limits.cpu_ms but names no larger capacity, so the store would run as small. Set define.__SCALIUS_CAPACITY__ to \"standard\", or remove limits.cpu_ms.");
+  if (cpuMsSetting !== null && !(cpuMs >= cpuMsSetting)) throw new Error(`The custom Wrangler config names ${capacity} capacity: it needs limits.cpu_ms of at least ${cpuMsSetting}.`);
+  return { name, capacity, liveInstalls: (config.worker_loaders ?? []).some((loader) => loader?.binding === "LOADER") };
+}
+
+/**
+ * Why this deploy would make a running store smaller, or null. `cpuMs` is the CPU limit of the version that serves now:
+ * every deploy above small sets one, under any flag this script ever had, and small accounts accept none.
+ */
+export function capacityDrop({ worker, cpuMs, host }) {
+  if (!cpuMs || HOST_FACTS[host.name][host.capacity].cpuMsSetting !== null) return null;
+  return `The ${worker} Worker that serves now has a CPU limit of ${cpuMs} ms, so it is above small capacity; this deploy would run it as small: about one message a minute, one maintenance job a minute, and shorter lists.`
+    + " Add --capacity standard, or --lower-capacity if the store is meant to get smaller.";
 }
 
 /** What a committed Wrangler config must leave to the deploy. Returns problems. */

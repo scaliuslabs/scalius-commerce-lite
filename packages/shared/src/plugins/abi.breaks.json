@@ -4399,28 +4399,28 @@
   "snapshot": "./abi.sdk.snapshot.txt",
   "from": "ca859910ac13dd0d",
   "change": "sdk.packages/plugin-sdk/src/testing.d.ts#import:WorkersPlan: the declaration was removed.",
-  "reason": "The test harness takes `capacity: \"small\" | \"standard\" | \"large\"` (default small) where it took a vendor's price plan, and `harness.capacity` says which; the limits it enforces are the same.",
+  "reason": "The test harness takes `capacity: \"small\" | \"standard\"` (default small) where it took a vendor's price plan, and `harness.capacity` says which; the limits it enforces are the same.",
   "type": "break"
  },
  {
   "snapshot": "./abi.sdk.snapshot.txt",
   "from": "ca859910ac13dd0d",
   "change": "sdk.packages/plugin-sdk/src/testing.d.ts#InterfaceDeclaration:PluginTestHarnessOptions: an existing signature changed or gained a required member.",
-  "reason": "The test harness takes `capacity: \"small\" | \"standard\" | \"large\"` (default small) where it took a vendor's price plan, and `harness.capacity` says which; the limits it enforces are the same.",
+  "reason": "The test harness takes `capacity: \"small\" | \"standard\"` (default small) where it took a vendor's price plan, and `harness.capacity` says which; the limits it enforces are the same.",
   "type": "break"
  },
  {
   "snapshot": "./abi.sdk.snapshot.txt",
   "from": "ca859910ac13dd0d",
   "change": "sdk.packages/plugin-sdk/src/testing.d.ts#FunctionDeclaration:createPluginTestHarness: an existing signature changed or gained a required member.",
-  "reason": "The test harness takes `capacity: \"small\" | \"standard\" | \"large\"` (default small) where it took a vendor's price plan, and `harness.capacity` says which; the limits it enforces are the same.",
+  "reason": "The test harness takes `capacity: \"small\" | \"standard\"` (default small) where it took a vendor's price plan, and `harness.capacity` says which; the limits it enforces are the same.",
   "type": "break"
  },
  {
   "snapshot": "./abi.sdk.snapshot.txt",
   "from": "ca859910ac13dd0d",
   "change": "sdk.packages/shared/src/plan-limits.d.ts: the declaration file was removed.",
-  "reason": "The test harness takes `capacity: \"small\" | \"standard\" | \"large\"` (default small) where it took a vendor's price plan, and `harness.capacity` says which; the limits it enforces are the same.",
+  "reason": "The test harness takes `capacity: \"small\" | \"standard\"` (default small) where it took a vendor's price plan, and `harness.capacity` says which; the limits it enforces are the same.",
   "type": "break"
  }
 ]

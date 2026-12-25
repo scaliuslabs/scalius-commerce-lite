@@ -7,9 +7,8 @@
 //
 // The limit (developers.cloudflare.com/workers/platform/limits, checked
 // 2026-10-03): 64 MiB of UNCOMPRESSED script on small and standard capacity
-// alike, with no compressed-size limit. The old 3 MiB (small capacity) / 10 MiB (standard capacity)
-// compressed limits are gone, so the gate budgets the uncompressed size the
-// platform counts and only reports gzip. The Worker's global scope must also
+// alike, with no compressed-size limit, so the gate budgets the uncompressed
+// size the platform counts and only reports gzip. The Worker's global scope must also
 // run within one second at startup (every capacity): the size is a coarse proxy
 // for it, and the dynamic imports in apps/api/src/worker.ts keep route graphs
 // out of that scope.
@@ -35,8 +34,6 @@ import { gzipSync } from "node:zlib";
 const root = resolve(import.meta.dirname, "..");
 
 export const WORKER_SIZE_LIMIT_BYTES = 64 * 1024 * 1024;
-/** The superseded small capacity limit on the compressed size: reported when exceeded, never a failure. */
-export const LEGACY_COMPRESSED_LIMIT_BYTES = 3 * 1024 * 1024;
 export const API_BUNDLE_MARGIN = 0.1;
 export const API_BUNDLE_BUDGET_BYTES = Math.floor(WORKER_SIZE_LIMIT_BYTES * (1 - API_BUNDLE_MARGIN));
 /** JavaScript compiled at every isolate start; data belongs in a Text module. */
@@ -270,9 +267,6 @@ function main(args) {
     }
     console.log("✓ zod ships only its English locale, and only zod imports the aliased locale catalogue.");
     if (args.includes("--explain")) explainLiteralData(directory, console.log);
-    if (gzip > LEGACY_COMPRESSED_LIMIT_BYTES) {
-      console.warn(`! ${mib(gzip)} gzip is above the 3 MiB compressed limit small capacity used to have; the current limits page has no compressed limit, so this is only a note.`);
-    }
   } finally {
     if (temporary) rmSync(temporary, { recursive: true, force: true });
   }

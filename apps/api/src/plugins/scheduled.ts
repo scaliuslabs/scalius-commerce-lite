@@ -60,8 +60,11 @@ export async function runScheduledPluginMaintenance(
   scheduledAtMs?: number,
   options: { fxDue?: boolean } = {},
 ): Promise<{ bundled: BundledSyncResult; cron: PluginCronTickResult; prunedCronRuns: number; fx: MarketFxRefreshResult | null }> {
-  const bundled = await syncBundledPlugins(db);
-  const cron: PluginCronTickResult = await runDuePluginCron({ db, env, ctx, nowMs: scheduledAtMs ?? Date.now() });
+  const limits = storeLimits().background;
+  const bundled = await syncBundledPlugins(db, undefined, limits.bundledAppSyncsPerTick);
+  // Bringing an app in step costs what a cron run does, so each takes one of this run's.
+  const maxRuns = Math.max(0, limits.pluginCronPerRun - bundled.installed.length - bundled.updated.length);
+  const cron: PluginCronTickResult = await runDuePluginCron({ db, env, ctx, nowMs: scheduledAtMs ?? Date.now(), maxRuns });
   // Exchange rates from apps (markets.fx_rate_source), hourly (the caller
   // says when), only while an exchange rate app is active.
   const fx = bundled.fxApps && options.fxDue

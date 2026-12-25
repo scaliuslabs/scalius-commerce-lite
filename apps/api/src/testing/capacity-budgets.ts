@@ -408,7 +408,7 @@ export interface Budget {
   meanRowsRead?: number;
 }
 
-export const BUDGETS: Record<Exclude<Capacity, "large">, Record<string, Budget>> = {
+export const BUDGETS: Record<Capacity, Record<string, Budget>> = {
   small: {
     // Cart check, 20 lines, one bundled app drawing under each line (2026-11-23): one run of the app for the
     // whole cart (never one per line) and one run of its own pricing for the offers; no write.
