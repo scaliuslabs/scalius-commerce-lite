@@ -3,7 +3,7 @@ import { MAX_LINE_QUANTITY, MAX_ORDER_LINES } from "@scalius/shared/order-limits
 // Checkout: the idempotent storefront order commit.
 import { z } from "@hono/zod-openapi";
 import { minorMoney } from "@scalius/shared/money-field";
-import { AgentStorefrontContextRevisionConflictError } from "@scalius/core/modules/agent-storefront";
+import { AgentStorefrontContextRevisionConflictError, assertContextCartNotOrdered } from "@scalius/core/modules/agent-storefront";
 import { contextBillingFallback } from "./tax-quote";
 import { contextCartFields, lazyCallCustomerId, type CheckoutHandlerContext, type ContextCheckoutCall } from "./context-checkout";
 import { PaymentMethod, PaymentStatus, InventoryPool } from "@scalius/database/schema";
@@ -538,6 +538,7 @@ export async function submitContextCheckout(
     // The commit emptied the cart: only a retry of that order replays.
     const replay = await resolveExistingCheckoutAttempt<CheckoutCreatedPayload>(db, attemptIdentity, lazyCallCustomerId(c, call));
     if (replay) return replay.response;
+    await assertContextCartNotOrdered(db, call.state, body.expectedRevision);
     throw new ValidationError("Add at least one item before checkout.");
   }
   let data: CreateOrderInput;
@@ -642,6 +643,7 @@ export async function submitContextCheckout(
       return existingAttempt.response;
     }
     if (call.state.row.revision !== body.expectedRevision) {
+      await assertContextCartNotOrdered(db, call.state, body.expectedRevision);
       throw new AgentStorefrontContextRevisionConflictError(contextId, body.expectedRevision, call.state.row.revision);
     }
 
