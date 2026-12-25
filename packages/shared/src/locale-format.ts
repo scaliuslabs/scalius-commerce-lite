@@ -54,6 +54,13 @@ export function numberLocale(language: string, region?: string | null): string {
 const CACHE_LIMIT = 256;
 const cache = /* @__PURE__ */ new Map<string, unknown>();
 
+/**
+ * Arabic with Latin digits, as shops in the Gulf write prices. CLDR gives some
+ * Arab countries Arabic-Indic digits and others Latin ones, and an amount, whose
+ * locale names no country, Latin ones: one page wrote both.
+ */
+const withDigits = (locale: string) => /^ar(?!.*-u-)(?:-|$)/.test(locale) ? `${locale}-u-nu-latn` : locale;
+
 /** One immutable Intl formatter per kind, locale and options (./locale-words builds its own through it). */
 export function cachedFormatter<T>(kind: string, locale: string, options: object | undefined, build: (locale: string) => T): T {
   const key = kind + locale + JSON.stringify(options);
@@ -61,7 +68,7 @@ export function cachedFormatter<T>(kind: string, locale: string, options: object
   if (found === undefined) {
     // Tags come from numberLocale/dateLocale, which only build well-formed ones;
     // a language the runtime lacks falls back inside Intl.
-    found = build(locale);
+    found = build(withDigits(locale));
     if (cache.size >= CACHE_LIMIT) cache.clear();
     cache.set(key, found);
   }

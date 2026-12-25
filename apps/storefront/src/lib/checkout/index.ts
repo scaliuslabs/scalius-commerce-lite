@@ -8,7 +8,7 @@ import { codHandler } from "./handlers/cod";
 import { resetStripePaymentElement, stripeHandler } from "./handlers/stripe";
 import { createHostedGatewayHandler } from "./handlers/hosted";
 import { createDeferredGatewayHandler } from "./handlers/deferred";
-import { formatPageNumber, formatStoreDateTime, pageLanguage, storeRegion } from "@/lib/store-time-zone";
+import { formatCount, formatStoreDateTime, pageLanguage, storeRegion } from "@/lib/store-time-zone";
 import { numberLocale } from "@scalius/shared/locale-format";
 import { formatList } from "@scalius/shared/locale-words";
 import { cashUnpayableNames, pageBuyerSignedIn, storeMethods, whatCanPayText } from "./what-can-pay";
@@ -135,10 +135,9 @@ function deferredPresentation(
   presentation: GatewayPresentation,
 ): GatewayPresentation {
   const days = typeof gateway.dueInDays === "number" && gateway.dueInDays > 0 ? gateway.dueInDays : null;
-  const language = pageLanguage();
   const description = days === null ? presentation.description : checkoutText(checkoutCopy.invoicePaymentDescriptionText, {
-    days: formatPageNumber(days, language),
-    date: formatStoreDateTime(Date.now() + days * 86_400_000, language, { dateStyle: "long" }),
+    days: formatCount(days),
+    date: formatStoreDateTime(Date.now() + days * 86_400_000, { dateStyle: "long" }),
   });
   return {
     ...presentation,

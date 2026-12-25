@@ -1,7 +1,7 @@
 import { formatCheckoutLanguageText } from "@scalius/shared/checkout-language-format";
 import { formatOrderNumber } from "@scalius/shared/order-utils";
 import { formatBdMobile, toLatinDigits } from "@scalius/shared/phone-input";
-import { formatCount, formatPageNumber, pageLanguage } from "@/lib/store-time-zone";
+import { formatCount } from "@/lib/store-time-zone";
 
 /**
  * A catalogue template filled for the page: `{name}` placeholders take their
@@ -21,9 +21,9 @@ export function checkoutText(template: string, values: Readonly<Record<string, s
  * own (Bangla on a Bangla page); everything else stays as it is. Links keep
  * the Latin text (`tel:`); this is only what the buyer reads.
  */
-export function pageDigits(value: string | null | undefined, language: string = pageLanguage()): string {
+export function pageDigits(value: string | null | undefined): string {
   const text = value ?? "";
-  const zero = formatPageNumber(0, language);
+  const zero = formatCount(0);
   if (zero === "0" || zero.length !== 1) return text;
   const base = zero.codePointAt(0)!;
   return text.replace(/[0-9]/g, (digit) => String.fromCodePoint(base + Number(digit)));
@@ -34,8 +34,8 @@ export function pageDigits(value: string | null | undefined, language: string = 
  * ("০১৭১২-৩৪৫৬৭৮" on a Bangla page), in the page's digits. A `tel:` link and
  * a field's value take `fieldPhone`, in Latin digits.
  */
-export function pagePhone(phone: string, language?: string): string {
-  return pageDigits(formatBdMobile(phone), language);
+export function pagePhone(phone: string): string {
+  return pageDigits(formatBdMobile(phone));
 }
 
 /** A phone number as a field holds it (Latin digits, grouped as typed): what a buyer edits and sends. */
@@ -54,7 +54,7 @@ export function typedQuantity(text: string, max: number): number {
  * shared format in the page's digits. An order without a number shows its
  * reference as it is.
  */
-export function pageOrderNumber(orderNumber: number | null | undefined, fallbackId: string, language?: string): string {
+export function pageOrderNumber(orderNumber: number | null | undefined, fallbackId: string): string {
   const text = formatOrderNumber(orderNumber, fallbackId);
-  return typeof orderNumber === "number" ? pageDigits(text, language) : text;
+  return typeof orderNumber === "number" ? pageDigits(text) : text;
 }

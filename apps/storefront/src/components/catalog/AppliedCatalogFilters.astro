@@ -12,7 +12,7 @@ import {
 } from "@/lib/product-list-query";
 import { formatMoney } from "@/lib/currency";
 import { catalogCopy } from "@/lib/catalog-copy";
-import { formatPageNumber } from "@/lib/store-time-zone";
+import { formatCount } from "@/lib/store-time-zone";
 import { currentRequestTheme } from "@/lib/storefront-theme-context";
 import Icon from "@/components/icons/Icon.astro";
 
@@ -107,7 +107,7 @@ for (const [key, rawValue] of Object.entries(currentFilters)) {
   }
   if (key === PRODUCT_LIST_MIN_RATING_PARAM) {
     const stars = single(key);
-    if (stars) appliedFilters.push({ key: `${key}:${stars}`, label: `${formatPageNumber(Number(stars), language)}★ ${copy.filters.andUp}`, href: withoutFilterValue(key) });
+    if (stars) appliedFilters.push({ key: `${key}:${stars}`, label: `${formatCount(Number(stars))}★ ${copy.filters.andUp}`, href: withoutFilterValue(key) });
     continue;
   }
   const values = Array.isArray(rawValue) ? rawValue : [rawValue];

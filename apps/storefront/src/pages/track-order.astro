@@ -138,7 +138,7 @@ const trackingText: OrderTrackingText = {
   done: copy.orderTrackingStepDoneText,
   trackingId: copy.orderTrackingIdText,
   trackWithCourier: copy.orderTrackWithCourierText,
-  formatDate: (iso) => formatOrderReceiptDate(iso, languageCode) ?? "",
+  formatDate: (iso) => formatOrderReceiptDate(iso) ?? "",
 };
 const deliveryView = status
   ? { status: status.status, requiresShipping: status.requiresShipping, shippingMethodKind: status.shippingMethodKind }
@@ -154,14 +154,14 @@ const shipments = (tracked?.shipments ?? []).map((shipment) => orderShipmentMark
   courier: shipment.courierName,
   trackingId: shipment.trackingId,
   trackingUrl: safeTrackingUrl(shipment.trackingUrl),
-  contents: parcelContentsText(shipment.items, languageCode),
+  contents: parcelContentsText(shipment.items),
 }, trackingText)).join("");
 const channelName: Record<OrderCodeChannel, string> = {
   email: copy.trackOrderChannelEmailText,
   sms: copy.trackOrderChannelSmsText,
   whatsapp: copy.trackOrderChannelWhatsappText,
 };
-const placedAt = status ? formatOrderReceiptDate(status.createdAt, languageCode) : null;
+const placedAt = status ? formatOrderReceiptDate(status.createdAt) : null;
 // The receipt's and the account's words for the order, from the API's view of it.
 const statusLabel = status && deliveryView
   ? buyerOrderStatusText(status.buyerView.status, copy)

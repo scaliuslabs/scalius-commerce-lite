@@ -15,7 +15,7 @@ import {
   getPriceIncrementMinor,
 } from "@/lib/currency";
 import { isVariantAvailable } from "@/lib/product-sellable-variants";
-import { formatCount, formatPageNumber } from "@/lib/store-time-zone";
+import { formatCount } from "@/lib/store-time-zone";
 import {
   discountedPriceMinor,
   fromMinor,
@@ -185,7 +185,7 @@ export function formatDiscountBadge(originalPrice: number, finalPrice: number, l
   if (!(originalPrice > 0) || !(finalPrice < originalPrice)) return null;
   const percent = discountPercentOff(originalPrice, finalPrice);
   if (percent === null) return null;
-  return `-${language ? formatPageNumber(percent, language) : formatCount(percent)}%`;
+  return `-${language ? formatCount(percent) : formatCount(percent)}%`;
 }
 
 /** Final price of one SKU; see `calculateVariantPrice`. */

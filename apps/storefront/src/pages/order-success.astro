@@ -252,14 +252,14 @@ const trackingText: OrderTrackingText = {
   done: copy.orderTrackingStepDoneText,
   trackingId: copy.orderTrackingIdText,
   trackWithCourier: copy.orderTrackWithCourierText,
-  formatDate: (iso) => formatOrderReceiptDate(iso, checkoutLanguage.code) ?? "",
+  formatDate: (iso) => formatOrderReceiptDate(iso) ?? "",
 };
 const trackingShipments = (tracking?.shipments ?? []).map((shipment) => orderShipmentMarkup({
   statusLabel: shipment.statusLabel,
   courier: shipment.courierName,
   trackingId: shipment.trackingId,
   trackingUrl: safeTrackingUrl(shipment.trackingUrl),
-  contents: parcelContentsText(shipment.items, checkoutLanguage.code),
+  contents: parcelContentsText(shipment.items),
 }, trackingText)).join("");
 // Keep shopping, on the fresh confirmation only (never the status view):
 // products related to what was just ordered, from public catalog data.
