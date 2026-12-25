@@ -45,8 +45,9 @@ export interface AppObjectCommit {
   expectedRevision: number | null;
   /** The record as JSON, at most the storage record size. */
   dataJson: string;
-  /** The record's index columns under the collection's declaration. */
+  /** The record's index columns under the collection's declaration, and that part of the declaration as the store keeps it: the commit holds only while it does. */
   columns: Record<string, string | null>;
+  shape: { indexesJson: string; uniqueJson: string; totalsJson: string | null };
 }
 
 /** A typed code an app gave out for a store discount (`checkout.discounts` `claims`): the discount applies as with its own code. */

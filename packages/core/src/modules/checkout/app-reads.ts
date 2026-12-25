@@ -10,8 +10,8 @@
 //   `type_id = ? AND id IN (json_each(?))`, the primary key;
 // - one statement per hop, the source record's field read in a subquery;
 // - one statement per (app, owner type) of custom-field reads;
-// - one statement per list read: the app's own records through one declared
-//   index (`planObjectRecordQuery`, as ctx.objects.query reads), at most
+// - one statement per type read by a list (is its index built), and one per
+//   list read: the app's own records through one declared index (`planObjectRecordQuery`, as ctx.objects.query reads), at most
 //   its `limit`, from the run's clock when it says `from: "now"`. A `where`
 //   the platform fills (`{ key: "customer" }`) names one thing; when it
 //   names nothing here (a guest) the list is empty and no statement is sent.
@@ -28,7 +28,7 @@
 
 import type { Database } from "@scalius/database/client";
 import { customFieldDefinitions, customFieldValues, objectRecords } from "@scalius/database/schema";
-import { and, asc, desc, eq, gte, lte, sql } from "drizzle-orm";
+import { and, asc, desc, eq, sql } from "drizzle-orm";
 import { customFieldWireValue, isCustomFieldType, type CustomFieldCodecContext } from "@scalius/shared/custom-fields";
 import { objectDataWire, objectTypeId, type ObjectTypeDeclaration } from "@scalius/shared/plugins/objects";
 import {
@@ -51,7 +51,7 @@ import { normalizeDiscountCode } from "@scalius/shared/discount-code";
 import type { BundleParent } from "@scalius/shared/line-properties";
 import type { PluginRunPoint } from "@scalius/shared/plugins";
 import { storeCurrencyCodeSql, storeCurrencyFromCode, storeDecimalPlacesFromCode } from "../settings";
-import { encodeIndexTuple, indexScalar, planObjectRecordQuery } from "../objects";
+import { isBuilt, objectTypeState, planObjectRecordQuery, type ObjectTypeState } from "../objects";
 
 /** One app's reads at one point, with the declarations they name. */
 export interface AppFunctionReadRequest {
@@ -264,6 +264,8 @@ export function planAppFunctionReads(requests: readonly AppFunctionReadRequest[]
   const objectTypes = [...objectIds.keys()].sort();
   const fieldGroups = [...groups.keys()].sort();
   const listQueries = lists.map((list) => listQuery(list, now));
+  // A list is read only through an index its type has built.
+  const listTypes = unique(lists.filter((_list, at) => listQueries[at]?.column).map((list) => list.typeId));
   const contextKey = appReadContextKey(context);
 
   return {
@@ -287,6 +289,7 @@ export function planAppFunctionReads(requests: readonly AppFunctionReadRequest[]
             .from(sql`(SELECT 1) AS hop_scope`)
             .leftJoin(objectRecords, and(eq(objectRecords.typeId, hop.typeId), eq(objectRecords.id, hopId)));
         }),
+        ...listTypes.map((typeId) => objectTypeState(db, typeId)),
         ...listQueries.map((query) => {
           const columns = { id: objectRecords.id, revision: objectRecords.revision, dataJson: objectRecords.dataJson, currencyCode: currency };
           return query
@@ -323,6 +326,8 @@ export function planAppFunctionReads(requests: readonly AppFunctionReadRequest[]
         }
       }
       const hopRows = hops.map(() => ((rows[cursor++] ?? []) as Array<{ hopId: string | null; revision: number | null; dataJson: string | null; currencyCode: unknown }>)[0] ?? null);
+      const typeStates = new Map(listTypes.map((typeId) => [typeId, ((rows[cursor++] ?? []) as ObjectTypeState[])[0]]));
+      const listBuilt = lists.map((list, at) => !listQueries[at]?.column || isBuilt(typeStates.get(list.typeId), list.declaration, listQueries[at].column));
       const listRows = listQueries.map(() => (rows[cursor++] ?? []) as Array<{ id: string; revision: number; dataJson: string; currencyCode: unknown }>);
       const fieldRows = new Map<string, Map<string, Record<string, unknown>>>();
       for (const name of fieldGroups) {
@@ -342,6 +347,11 @@ export function planAppFunctionReads(requests: readonly AppFunctionReadRequest[]
       for (const fn of planned) {
         if (fn.exceeded) {
           results.set(fn.key, { ok: false, reason: fn.exceeded });
+          continue;
+        }
+        const waits = fn.reads.find((read) => read.kind === "list" && read.list >= 0 && !listBuilt[read.list]);
+        if (waits) {
+          results.set(fn.key, { ok: false, reason: `Read ${waits.as} goes through a new index the store is still building.` });
           continue;
         }
         const reads: FunctionReads = {};
@@ -413,8 +423,6 @@ export function planAppFunctionReads(requests: readonly AppFunctionReadRequest[]
   };
 }
 
-const INDEX_SLOTS = ["k1", "k2", "k3", "k4"] as const;
-
 /**
  * One list read as a query: the app's records of one type through the
  * declared index `ctx.objects.query` would use (equality on its leading
@@ -424,30 +432,19 @@ const INDEX_SLOTS = ["k1", "k2", "k3", "k4"] as const;
  */
 function listQuery(list: PlannedList, now: string) {
   const { where, orderBy, direction = "asc", from, limit } = list.list;
+  const type = list.declaration.fields.find((field) => field.key === orderBy)?.type;
+  const clock = from === "now" && orderBy && !(orderBy in where) ? { [orderBy]: { [direction === "desc" ? "lte" : "gte"]: type === "integer" ? Date.parse(now) : now } } : {};
   let plan: ReturnType<typeof planObjectRecordQuery>;
   try {
-    plan = planObjectRecordQuery(list.declaration, { where, ...(orderBy ? { orderBy: { field: orderBy, direction } } : {}) });
+    plan = planObjectRecordQuery(list.declaration, { where: { ...where, ...clock }, ...(orderBy ? { orderBy: { field: orderBy } } : {}) });
   } catch {
     return null;
   }
-  const column = plan.orderByIndex && plan.column ? objectRecords[plan.column] : null;
-  let bound: ReturnType<typeof gte> | undefined;
-  if (from === "now" && column && plan.column && orderBy) {
-    const entry = list.declaration.indexes[INDEX_SLOTS.indexOf(plan.column)];
-    const fields = entry === undefined ? [] : typeof entry === "string" ? [entry] : [...entry];
-    const prefix = fields.slice(0, Object.keys(where).length);
-    const type = list.declaration.fields.find((field) => field.key === orderBy)?.type;
-    const clock = type === "integer" ? Date.parse(now) : now;
-    try {
-      const at = encodeIndexTuple([...prefix.map((field) => indexScalar(where[field], field)), clock], [...prefix, orderBy]);
-      bound = direction === "desc" ? lte(column, at) : gte(column, at);
-    } catch {
-      return null;
-    }
-  }
+  const column = plan.ordered ? objectRecords[plan.column!] : null;
   const order = direction === "desc" ? desc : asc;
   return {
-    where: and(eq(objectRecords.typeId, list.typeId), plan.condition, bound),
+    column: plan.column,
+    where: and(eq(objectRecords.typeId, list.typeId), plan.condition),
     orderBy: column ? [order(column), order(objectRecords.id)] : [order(objectRecords.id)],
     limit,
   };

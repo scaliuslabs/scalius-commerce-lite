@@ -92,7 +92,7 @@ const declarationShape = {
   description: z.string().trim().max(300).optional(),
   fields: z.array(objectFieldSchema).min(1).max(OBJECT_FIELDS_MAX),
   display: fieldKey.optional(),
-  /** Query paths (`ctx.objects.<type>.query`): equality on an index's leading fields, ordered by its next one. */
+  /** Query paths (`ctx.objects.<type>.query`): values for an index's leading fields, then a range or the order on its next one. */
   indexes: z.array(indexSchema).max(4).default([]),
   /** Unique field sets; each one also answers an exact lookup on all its fields, with no index slot of its own. */
   unique: z.array(indexSchema).max(2).default([]),
@@ -158,6 +158,8 @@ export interface ObjectTypeView {
   admin: "none" | "read" | "edit";
   events: boolean;
   handleEnabled: boolean;
+  /** What the store adds up with every write of an app's type; absent: nothing. */
+  totals?: ObjectTypeDeclaration["totals"];
   owner: "merchant" | "app";
   recordCount: number;
   revision: number;
@@ -183,6 +185,9 @@ function codecType(field: ObjectField): CustomFieldType {
   if (["customer_reference", "order_reference", "object_reference"].includes(field.type)) return "product_reference";
   return field.type as CustomFieldType;
 }
+/** Money below zero is a field's own choice: its `min` says so. */
+export const objectFieldContext = <C extends CustomFieldCodecContext>(field: Pick<ObjectField, "type" | "validations">, context: C): C =>
+  field.type.endsWith("money") && Number(field.validations.min ?? 0) < 0 ? { ...context, signedMoney: true } : context;
 export interface ObjectDataIssue { key: string; message: string }
 export function prepareObjectData(
   declaration: Pick<ObjectTypeDeclaration, "fields">,
@@ -201,9 +206,10 @@ export function prepareObjectData(
       if (field.required && status !== "draft") issues.push({ key: field.key, message: "This field is required." });
       continue;
     }
-    const validations = parseCustomFieldValidations(type, field.validations, context);
+    const codec = objectFieldContext(field, context);
+    const validations = parseCustomFieldValidations(type, field.validations, codec);
     if (!validations.ok) { issues.push({ key: field.key, message: validations.issue.message }); continue; }
-    const value = parseCustomFieldValue({ type, validations: validations.value }, inputValue, context);
+    const value = parseCustomFieldValue({ type, validations: validations.value }, inputValue, codec);
     if (!value.ok) { issues.push({ key: field.key, message: value.issue.message }); continue; }
     if (value.value === null) {
       if (field.required && status !== "draft") issues.push({ key: field.key, message: "This field is required." });

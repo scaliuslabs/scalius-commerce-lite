@@ -18,7 +18,6 @@ import type {
 } from "@scalius/plugin-sdk";
 import { PluginError } from "@scalius/core/modules/plugins";
 import { ObjectError, type ObjectRecordVersion, type ObjectOperation, type ObjectQueryResult } from "@scalius/core/modules/objects";
-import { TOTALS_NOT_YET } from "@scalius/shared/plugins/not-yet";
 import type { ObjectTypeDeclaration } from "@scalius/shared/plugins/objects";
 import { checkOutboundUrl, describeOutboundUrlIssue } from "@scalius/shared/outbound-url";
 import { MAX_IN_REQUEST_TIMEOUT_MS, ProviderTimeoutError, providerFetch } from "@scalius/core/integrations/provider-fetch";
@@ -298,10 +297,11 @@ export class PluginBridgeHost implements PluginBridgeApi {
     });
   }
 
-  async objectsTotals(object: string, _name: string, _query?: PluginTotalsQuery): Promise<{ rows: PluginTotalsRow[] }> {
+  async objectsTotals(object: string, name: string, query: PluginTotalsQuery = {}): Promise<{ rows: PluginTotalsRow[] }> {
     return this.guard("objectsTotals", async () => {
-      this.object(object);
-      return fail("object_unindexed_query", TOTALS_NOT_YET);
+      const declaration = this.object(object);
+      const { readObjectTotals } = await import("@scalius/core/modules/objects");
+      return await readObjectTotals(this.runtime.db(), this.pluginId, object, declaration, name, query) as { rows: PluginTotalsRow[] };
     });
   }
 

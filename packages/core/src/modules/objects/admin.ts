@@ -11,10 +11,10 @@ export type { ObjectRecordView } from "@scalius/shared/plugins/objects";
 export function objectDeclaration(type: ObjectTypeView) {
   return objectTypeDeclarationSchema.parse({ name: type.name, description: type.description ?? undefined, fields: type.fields,
     display: type.display ?? undefined, indexes: type.indexes, unique: type.unique, handle: type.handleEnabled,
-    storefront: type.storefront, admin: type.admin, events: type.events });
+    storefront: type.storefront, admin: type.admin, events: type.events, totals: type.totals });
 }
 async function visibleType(db: Database, id: string, write = false): Promise<ObjectTypeView> {
-  const type = await getObjectType(db, id);
+  const type = await getObjectType(db, id, { counted: false });
   if (!type || type.admin === "none") throw new ObjectError("object_not_found", "Object type not found.");
   if (write && type.admin !== "edit") throw new ObjectError("object_forbidden", "This app's objects are read-only.");
   return type;
@@ -102,6 +102,6 @@ export async function deleteObjectEntry(db: Database, typeId: string, id: string
 }
 
 export async function getObjectEventRepresentation(db: Database, typeId: string, id: string): Promise<ObjectRecordView | null> {
-  const type = await getObjectType(db, typeId);
+  const type = await getObjectType(db, typeId, { counted: false });
   return type && type.admin !== "none" ? present(db, type, id) : null;
 }

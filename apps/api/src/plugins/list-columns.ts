@@ -75,7 +75,7 @@ export async function planAppList(
     return { ...filter, value: String(toMinor(amount, places)) };
   });
   return {
-    condition: appListFilterCondition(idColumn, filters, resolved.installations),
+    condition: await appListFilterCondition(db, idColumn, filters, resolved.installations),
     values: async (rowIds) => {
       if (resolved.columns.length === 0) return undefined;
       const values = await readAppListValues(db, resource, resolved.columns, rowIds);

@@ -1996,6 +1996,13 @@
       "when": 1798149600008,
       "tag": "0284_all_money_back_all_units_off",
       "breakpoints": true
+    },
+    {
+      "idx": 285,
+      "version": "6",
+      "when": 1798237058156,
+      "tag": "0285_app_totals",
+      "breakpoints": true
     }
   ]
 }
