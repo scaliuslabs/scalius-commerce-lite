@@ -7,8 +7,9 @@ import { useCurrency } from "./use-currency";
 /**
  * `fmt` for an amount of a given currency (an order in a market's own
  * currency, MARKETS-DESIGN step 6): the store's format for its own
- * currency, else that currency's symbol and places. Only order screens
- * load it, so other pages keep their first download.
+ * currency, else that currency's symbol and places. Only the screens that show
+ * another currency (orders, price lists) load it, so other pages keep their
+ * first download.
  */
 export function useOrderCurrency() {
   const { fmt, code } = useCurrency();
