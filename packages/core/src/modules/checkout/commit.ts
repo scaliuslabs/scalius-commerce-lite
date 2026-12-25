@@ -391,7 +391,7 @@ function checkoutOrderFacts(
         if (storageCommits.some((commit) => commit.point === "checkout.discounts" && !discounted.has(commit.pluginId))) {
             throw new ValidationError("Committed app storage write has no applied discount.");
         }
-        const { guards, writes: commitWrites } = appObjectCommitStatements(db, storageCommits);
+        const { guards, writes: commitWrites } = appObjectCommitStatements(db, storageCommits, od.id);
         writes.push(...guards as SQLiteBatchItem[], ...commitWrites as SQLiteBatchItem[]);
     }
 

@@ -271,10 +271,11 @@ const listRoute = createRoute({
   path: "/",
   operationId: "dashboard.checkout_languages.list",
   permission: PERMISSIONS.SETTINGS_GENERAL_VIEW,
-  agent: { limits: { request: 16_384, response: CHECKOUT_LANGUAGE_RESPONSE_MAX_BYTES } },
+  agent: { limits: { request: 16_384 } },
   when: "Use when listing the checkout page wording sets.",
   tags: ["Checkout Languages"],
   summary: "List all checkout languages with pagination",
+  description: "Each language without its text, which is large: read one language's text with dashboard.checkout_languages.get, selecting the keys you need.",
   request: {
     query: z.object({
       page: z.coerce.number().int().min(1).max(1_000_000).optional().default(1).openapi({ description: "Page number" }),
@@ -282,11 +283,12 @@ const listRoute = createRoute({
       search: z.string().max(100).optional().default("").openapi({ description: "Search query" }),
       sort: z.enum(["name", "code", "isActive", "isDefault", "createdAt", "updatedAt"]).optional().default("name").openapi({ description: "Sort field" }),
       order: z.enum(["asc", "desc"]).optional().default("asc").openapi({ description: "Sort order" }),
-      trashed: z.enum(["true", "false"]).optional().default("false").openapi({ description: "Show trashed items" })
+      trashed: z.enum(["true", "false"]).optional().default("false").openapi({ description: "Show trashed items" }),
+      withText: z.enum(["true", "false"]).optional().default("false").openapi({ description: "Include every language's whole text (languageData), for an editor; too large for an agent" })
     })
   },
   responses: {
-    200: jsonResponse("Checkout language list with pagination", successEnvelope(z.object({ languages: z.array(checkoutLanguageSchema).max(10), pagination: z.object({ page: z.number(), limit: z.number(), total: z.number(), totalPages: z.number(), hasNextPage: z.boolean(), hasPrevPage: z.boolean() }) }))),
+    200: jsonResponse("Checkout language list with pagination", successEnvelope(z.object({ languages: z.array(checkoutLanguageSchema.extend({ languageData: checkoutLanguageDataSchema.optional() })).max(10), pagination: z.object({ page: z.number(), limit: z.number(), total: z.number(), totalPages: z.number(), hasNextPage: z.boolean(), hasPrevPage: z.boolean() }) }))),
   }
 });
 
@@ -336,14 +338,14 @@ adminApp.openapi(listRoute, async (c) => {
 
   const total = countResult?.count || 0;
   return ok(c, {
-    languages: results.map((language) => ({
-      ...language,
-      ...publicCheckoutLanguageProjection(
+    languages: results.map((language) => {
+      const { languageData, fieldVisibility } = publicCheckoutLanguageProjection(
         language.code,
         language.languageData,
         language.fieldVisibility,
-      ),
-    })),
+      );
+      return { ...language, fieldVisibility, languageData: q.withText === "true" ? languageData : undefined };
+    }),
     pagination: {
       page,
       limit,
@@ -457,6 +459,7 @@ const updateRoute = createRoute({
   when: "Use when changing checkout page labels, placeholders or button text.",
   tags: ["Checkout Languages"],
   summary: "Update a checkout language",
+  description: "languageData may hold only the keys that change: the others keep their text. With a new code, the keys left out take that language's built-in text.",
   request: {
     params: z.object({
       id: z.string().max(64),
@@ -490,9 +493,12 @@ adminApp.openapi(updateRoute, async (c) => {
   if (data.name !== undefined) updateData.name = data.name;
   if (data.code !== undefined) updateData.code = data.code;
   if (data.languageData !== undefined) {
+    // A caller may send only what it changes (a whole language is too large for an agent's
+    // request), so the merchant's other wording stays. Another language starts from its own text.
+    const kept = data.code && data.code !== existing.code ? {} : parseStoredObject(existing.languageData);
     updateData.languageData = JSON.stringify(resolveCheckoutLanguageData(
       data.code ?? existing.code,
-      data.languageData,
+      { ...kept, ...data.languageData },
     ));
   }
   if (data.fieldVisibility !== undefined) updateData.fieldVisibility = JSON.stringify(data.fieldVisibility);

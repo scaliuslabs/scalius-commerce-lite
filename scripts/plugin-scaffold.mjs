@@ -72,10 +72,9 @@ export function sdkRefreshCommand({ repo, app }) {
  *
  * `theme` scaffolds the theme starter instead (`themeFiles`). Every app gets
  * an `AGENTS.md` (and a `CLAUDE.md` pointing to it) for AI coding agents;
- * `repo` and `app` are the checkout and the app folder as the user types
- * them, for its commands.
+ * `app` is the app folder as the user types it, for its commands.
  */
-export function scaffoldFiles(id, name, { standalone = false, sdkVersion: version = sdkVersion(), sdkDependency = `^${version}`, theme = false, storefront = false, repo, app } = {}) {
+export function scaffoldFiles(id, name, { standalone = false, sdkVersion: version = sdkVersion(), sdkDependency = `^${version}`, theme = false, storefront = false, app } = {}) {
   // The app's own name comes from its id, never the folder it was made in
   // (`--dir ./acme-engrave` for acme.engrave is still "acme-engrave", not "acme-acme-engrave").
   const [vendor, appName] = id.split(".");
@@ -150,7 +149,7 @@ export function scaffoldFiles(id, name, { standalone = false, sdkVersion: versio
         references: [{ path: "../../packages/shared" }, { path: "../../packages/plugin-sdk" }],
       }, null, 2)}\n`,
     };
-  const guide = agentGuideFiles({ id, title, theme, standalone, repo, app: app ?? (standalone ? "." : `plugins/${name}`) });
+  const guide = agentGuideFiles({ id, title, theme, standalone, app: app ?? (standalone ? "." : `plugins/${name}`) });
   if (theme) return { ...project, ...guide, ...themeFiles(id, appName, title, vendor) };
   return {
     ...project,
@@ -346,12 +345,12 @@ const SDK_DOCS_URL = "https://github.com/scaliuslabs/scalius-commerce-lite/blob/
  * points to it): the rules first, short, with the commands to run before
  * packing and links to the full guides.
  */
-export function agentGuideFiles({ id, title, theme, standalone, repo, app }) {
+export function agentGuideFiles({ id, title, theme, standalone, app }) {
   const docs = standalone ? "node_modules/@scalius/plugin-sdk/docs" : "../../packages/plugin-sdk/docs";
   const examples = standalone ? "node_modules/@scalius/plugin-sdk/examples" : "../../packages/plugin-sdk/examples";
   const scalius = standalone ? `npx ${SDK_CLI}` : "pnpm plugin";
   const target = standalone ? "." : app;
-  const install = standalone ? `npx ${SDK_CLI} add --scalius ${repo ?? "<your Scalius checkout>"}` : `pnpm plugin add ${app}`;
+  const install = standalone ? `npx ${SDK_CLI} add --scalius <your Scalius checkout>` : `pnpm plugin add ${app}`;
   const test = standalone ? "npm test" : `pnpm --dir ${app} test`;
   const agents = `# ${title} (${id}): rules for AI agents
 

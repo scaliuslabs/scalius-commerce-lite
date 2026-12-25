@@ -54,7 +54,7 @@ export function renderContractModule(snapshotText, manifestText) {
   ].join("\n");
 }
 
-/** The event catalogue as the events reference reads it: topics, their resources and each topic's facts as JSON Schema. */
+/** The event catalogue as the events reference reads it: topics, their resources, when each is sent and its facts as JSON Schema. */
 export async function loadEventCatalogue() {
   const esbuild = await loadEsbuild();
   const result = await esbuild.build({
@@ -62,8 +62,10 @@ export async function loadEventCatalogue() {
       contents: [
         'import { z } from "zod";',
         'import { EVENT_TOPICS, EVENT_TOPIC_RESOURCE, EVENT_FACT_SCHEMAS } from "@scalius/shared/events";',
+        'import { EVENT_WHEN } from "@scalius/shared/event-when";',
         "export const topics = [...EVENT_TOPICS];",
         "export const resources = EVENT_TOPIC_RESOURCE;",
+        "export const when = EVENT_WHEN;",
         'export const facts = Object.fromEntries(Object.entries(EVENT_FACT_SCHEMAS).map(([topic, schema]) => [topic, z.toJSONSchema(schema, { io: "output" })]));',
       ].join("\n"),
       resolveDir: join(root, "packages/plugin-sdk"),

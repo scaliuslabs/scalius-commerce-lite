@@ -119,12 +119,24 @@ export type StorefrontSettingsOf<M, Kind extends "section" | "component" | "skin
     : Kind extends "component" ? SettingsOfEntry<Declared<StorefrontOf<M> extends { components?: infer L } ? NonNullable<L> : never, "type", Key>>
       : SettingsOfEntry<Declared<StorefrontOf<M> extends { skins?: infer L } ? NonNullable<L> : never, "id", Key>>;
 
+/** Not a key of the manifest here: `Allowed` lists the ones there are. */
+export interface UnknownManifestKey<Allowed> { readonly theKeysHere: Allowed }
+type KeysOf<Shape> = Shape extends unknown ? keyof Shape : never;
+type ValueAt<Shape, Key> = Shape extends unknown ? (Key extends keyof Shape ? NonNullable<Shape[Key]> : never) : never;
+/** `T`, with every key its shape does not have marked as unknown (a generic parameter takes extra keys silently). */
+type OnlyKnownKeys<T, Shape> =
+  unknown extends Shape ? T
+    : T extends readonly unknown[] ? { [Index in keyof T]: OnlyKnownKeys<T[Index], Values<Shape>> }
+      : T extends object ? { [Key in keyof T]: Key extends KeysOf<Shape> ? OnlyKnownKeys<T[Key], ValueAt<Shape, Key>> : UnknownManifestKey<KeysOf<Shape>> }
+        : T;
+
 /**
  * Declares a manifest with its literal types kept, so `definePlugin` can type
  * `ctx.objects` records and `ctx.settings` by key. A mistake is reported at
- * the key that is wrong (`placement: "oders"` → Did you mean "orders"?), not
- * as a wall of structural types. Identity at runtime.
+ * the key that is wrong (`placement: "oders"` → Did you mean "orders"?; an
+ * unknown key names the ones there are), not as a wall of structural types.
+ * Identity at runtime.
  */
-export function defineManifest<const M extends Manifest>(manifest: M): DefinedManifest<M> {
+export function defineManifest<const M extends Manifest>(manifest: M & OnlyKnownKeys<M, Manifest>): DefinedManifest<M> {
   return manifest;
 }

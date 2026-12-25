@@ -212,8 +212,9 @@ export const functionCartSchema = z.object({
   priceIncrementMinor: nonNegativeMinor.min(1).optional(),
   /**
    * The store's own currency, the one your settings' amounts are in. It is
-   * `currency` unless the market sells in another; answer a fixed amount
-   * with `currency: "store"` and core converts it as it does a product price.
+   * `currency` unless the market sells in another; answer a price or an
+   * add-on (`cart.line_prices`) with `currency: "store"` and core converts it
+   * as it does a product price.
    */
   storeCurrency: z.object({ code: z.string().length(3), decimalPlaces: z.number().int().min(0).max(4) }).strict(),
   channel: z.enum(FUNCTION_CART_CHANNELS),

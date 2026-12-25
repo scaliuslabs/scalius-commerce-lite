@@ -212,4 +212,6 @@ export const SCHEMA_MIGRATIONS = [
   { version: 259, name: "0259_courier_facts", sourceSha256: "127fa0b3377e5edc91ee9219a21b324c087cc3b8390aaf70e9414e8cf4469348" },
   { version: 260, name: "0260_refunds_owe_rest", sourceSha256: "d0077cdc5354e285c00c24ed6272f8eeb56138d906b8d4fabc452bd5b1d06f25" },
   { version: 261, name: "0261_refund_not_forgiven", sourceSha256: "6cdbd013a5d85cf059fede417ce05347f48838eefa3bf786a39aae1a2974204e" },
+  { version: 262, name: "0262_bulk_runs_due", sourceSha256: "d050e77532348baa14589ac5fe2375095b089430bff2ccf03ab6f5e6bfc43aa6" },
+  { version: 263, name: "0263_refund_beyond_cost", sourceSha256: "d6866554ef94b1a82b991a36d00a30b33e728ac6f2e28422b60b5b1a958780d8" },
 ] as const;

@@ -52,24 +52,6 @@
         ".astro/**"
       ]
     },
-    "@scalius/storefront#typecheck": {
-      "dependsOn": [],
-      "inputs": [
-        "src/**",
-        "public/**",
-        "scripts/**",
-        "package.json",
-        "tsconfig.json",
-        "*.config.*",
-        "$TURBO_ROOT$/packages/shared/**",
-        "$TURBO_ROOT$/packages/api-client/src/**",
-        "$TURBO_ROOT$/packages/api-client/package.json",
-        "$TURBO_ROOT$/packages/tsconfig/**",
-        "!**/.DS_Store",
-        "!src/config/build-id.ts"
-      ],
-      "outputs": []
-    },
     "lint": {
       "dependsOn": ["^build"],
       "inputs": [

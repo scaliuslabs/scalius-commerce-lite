@@ -10747,6 +10747,8 @@ export const getApiV1AdminSettingsCheckoutLanguagesActive = <ThrowOnError extend
 
 /**
  * List all checkout languages with pagination
+ *
+ * Each language without its text, which is large: read one language's text with dashboard.checkout_languages.get, selecting the keys you need.
  */
 export const getApiV1AdminSettingsCheckoutLanguages = <ThrowOnError extends boolean = false>(options?: Options<GetApiV1AdminSettingsCheckoutLanguagesData, ThrowOnError>): RequestResult<GetApiV1AdminSettingsCheckoutLanguagesResponses, GetApiV1AdminSettingsCheckoutLanguagesErrors, ThrowOnError> => (options?.client ?? client).get<GetApiV1AdminSettingsCheckoutLanguagesResponses, GetApiV1AdminSettingsCheckoutLanguagesErrors, ThrowOnError>({ url: '/api/v1/admin/settings/checkout-languages', ...options });
 
@@ -10779,6 +10781,8 @@ export const patchApiV1AdminSettingsCheckoutLanguagesById = <ThrowOnError extend
 
 /**
  * Update a checkout language
+ *
+ * languageData may hold only the keys that change: the others keep their text. With a new code, the keys left out take that language's built-in text.
  */
 export const putApiV1AdminSettingsCheckoutLanguagesById = <ThrowOnError extends boolean = false>(options: Options<PutApiV1AdminSettingsCheckoutLanguagesByIdData, ThrowOnError>): RequestResult<PutApiV1AdminSettingsCheckoutLanguagesByIdResponses, PutApiV1AdminSettingsCheckoutLanguagesByIdErrors, ThrowOnError> => (options.client ?? client).put<PutApiV1AdminSettingsCheckoutLanguagesByIdResponses, PutApiV1AdminSettingsCheckoutLanguagesByIdErrors, ThrowOnError>({
     url: '/api/v1/admin/settings/checkout-languages/{id}',

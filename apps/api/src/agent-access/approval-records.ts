@@ -4,14 +4,15 @@
 // is cleaned, bounded and shown beside its id; a record with no name (gone, or
 // not of that kind) has none, and the change cannot be approved
 // (approvals.ts unnamedRecordReasons).
-import { eq, inArray } from "drizzle-orm";
+import { eq, inArray, or } from "drizzle-orm";
 import type { SQLiteColumn, SQLiteTable } from "drizzle-orm/sqlite-core";
 import type { Database } from "@scalius/database/client";
+import { inJsonArray } from "@scalius/core/utils/in-json-array";
 import {
-  agentGrants, analytics, attributeGroups, mediaFolders, orderReturns, urlRedirects, brands, categories, checkoutLanguages, collections, customFieldDefinitions, customerPaymentMethods,
-  customerSegments, customers, deliveryProviders, deliveryZones, digitalAssets, giftCards, inventoryLocations, inventoryTransfers,
-  markets, media, navigationMenus, orderItems, orderPayments, orders, pages, paymentDisputes, permissions, places, pluginInstallations,
-  priceLists, productAttributes, productMedia, productVariants, products, promotions, purchaseOrders, rolePermissions, roles, salesChannels,
+  abandonedCheckouts, agentGrants, analytics, attributeGroups, mediaFolders, orderReturns, urlRedirects, brands, categories, checkoutLanguages, collections, customFieldDefinitions, customerPaymentMethods,
+  customerSegments, customers, deliveryProviders, deliveryZones, digitalAssets, digitalEntitlements, giftCards, inventoryLocations, inventoryTransfers,
+  markets, media, navigationMenus, orderItems, orderPayments, orders, pages, paymentDisputes, payouts, permissions, places, pluginInstallations,
+  priceLists, productAttributes, productMedia, productOptionDefinitions, productOptionValues, productVariants, products, promotions, purchaseOrders, rolePermissions, roles, salesChannels,
   shippingMethods, shippingProfiles, suppliers, taxClasses, taxRates, taxRegions, user, warrantyPolicies, webhookSubscriptions,
 } from "@scalius/database/schema";
 import { variantOptionLabelSql } from "@scalius/core/modules/products";
@@ -19,6 +20,8 @@ import { cleanAgentLabel } from "@scalius/shared/agent-label";
 import type { ApprovalRecordKind } from "@scalius/shared/agent-approval";
 import { getDecimalPlaces } from "@scalius/shared/currency";
 import { formatOrderNumber } from "@scalius/shared/order-utils";
+import { parseQualifiedProviderId } from "@scalius/shared/plugins/providers/kinds";
+import { getCredentialEncryptionKey } from "../utils/encryption-key";
 import { cleanSummaryText } from "./summary-rows";
 import { BUILT_IN_ROLE_NAMES, builtInRoleKey, type BuiltInRoleKey } from "@scalius/shared/built-in-roles";
 
@@ -49,7 +52,7 @@ const CHUNK = 90;
 /** A product's image entry, as opposed to the file in the library (`med_…`). */
 const PRODUCT_MEDIA_PREFIX = "pmed_";
 
-type Reader = (db: Database, ids: string[]) => Promise<Found[]>;
+type Reader = (db: Database, ids: string[], env: Env) => Promise<Found[]>;
 
 /** A reader that selects an id and a name column from one table. */
 const named = (table: SQLiteTable, id: SQLiteColumn, name: SQLiteColumn): Reader =>
@@ -131,8 +134,8 @@ const READERS: Readonly<Record<ApprovalRecordKind, Reader>> = {
   transfer: async (db, ids) => (await db.select({ id: inventoryTransfers.id, number: inventoryTransfers.number }).from(inventoryTransfers).where(inArray(inventoryTransfers.id, ids)))
     .map((row) => ({ id: row.id, name: `#${row.number}` })),
   // A product's image entry (`pmed_…`, what a variant's `imageId` names) is known by its file.
-  media: async (db, ids) => [
-    ...await named(media, media.id, media.filename)(db, ids.filter((id) => !id.startsWith(PRODUCT_MEDIA_PREFIX))),
+  media: async (db, ids, env) => [
+    ...await named(media, media.id, media.filename)(db, ids.filter((id) => !id.startsWith(PRODUCT_MEDIA_PREFIX)), env),
     ...await db.select({ id: productMedia.id, name: media.filename }).from(productMedia).innerJoin(media, eq(media.id, productMedia.mediaId))
       .where(inArray(productMedia.id, ids.filter((id) => id.startsWith(PRODUCT_MEDIA_PREFIX)))),
   ],
@@ -151,26 +154,89 @@ const READERS: Readonly<Record<ApprovalRecordKind, Reader>> = {
   order_return: async (db, ids) => (await db.select({ id: orderReturns.id, orderId: orders.id, orderNumber: orders.orderNumber })
     .from(orderReturns).innerJoin(orders, eq(orders.id, orderReturns.orderId)).where(inArray(orderReturns.id, ids)))
     .map((row) => ({ id: row.id, name: formatOrderNumber(row.orderNumber, row.orderId) })),
-  // A custom object's entry (`type/id`) by its title, with its type's name: two types may share an entry id.
-  object: async (db, ids) => {
-    const { getObjectEntry, getObjectType, ObjectError } = await import("@scalius/core/modules/objects");
-    const found: Found[] = [];
-    for (const id of ids) {
+  // An unfinished checkout by what it holds and when it began: the agent reads this
+  // name too, so the buyer's name and contact stay out of it. A delete names its row,
+  // an order made from it its checkout session.
+  abandoned_checkout: async (db, ids) => (await db.select({
+    id: abandonedCheckouts.id, checkoutId: abandonedCheckouts.checkoutId, data: abandonedCheckouts.checkoutData, createdAt: abandonedCheckouts.createdAt,
+  }).from(abandonedCheckouts).where(or(inJsonArray(abandonedCheckouts.id, ids), inJsonArray(abandonedCheckouts.checkoutId, ids))))
+    .flatMap((row) => {
+      const name = [...checkoutLines(row.data), `${row.createdAt.toISOString().slice(0, 16).replace("T", " ")} UTC`].join(", ");
+      return [{ id: row.id, name }, { id: row.checkoutId, name }];
+    }),
+  // What a buyer can download, by the file and the order that gave it.
+  digital_access: async (db, ids) => (await db.select({ id: digitalEntitlements.id, file: digitalAssets.displayName, orderId: orders.id, orderNumber: orders.orderNumber })
+    .from(digitalEntitlements).innerJoin(digitalAssets, eq(digitalAssets.id, digitalEntitlements.assetId)).innerJoin(orders, eq(orders.id, digitalEntitlements.orderId))
+    .where(inArray(digitalEntitlements.id, ids)))
+    .map((row) => ({ id: row.id, name: `${row.file} (${formatOrderNumber(row.orderNumber, row.orderId)})` })),
+  // Its row is encrypted whole: unnamed when it cannot be read.
+  fraud_provider: async (db, ids, env) => {
+    const { getFraudProvider } = await import("@scalius/core/modules/fraud-checker");
+    const key = getCredentialEncryptionKey(env as unknown as Record<string, unknown>);
+    return (await Promise.all(ids.map((id) => getFraudProvider(db, id, key)))).filter((row) => row !== null);
+  },
+  payout: async (db, ids) => (await db.select({ id: payouts.id, payee: payouts.payeeRef, amountMinor: payouts.amountMinor, currency: payouts.currency })
+    .from(payouts).where(inArray(payouts.id, ids)))
+    .map(({ payee, ...row }) => ({ ...row, name: payee })),
+  app_provider: (db, ids) => appProviderNames(db, ids),
+  // An uninstalled app's kept data, by the app's name; an installed app has none.
+  removed_app: async (db, ids) => {
+    const { removedAppDataOf } = await import("@scalius/core/modules/plugins");
+    return (await Promise.all(ids.map((id) => removedAppDataOf(db, id)))).flatMap((row) => row ? [{ id: row.pluginId, name: row.name }] : []);
+  },
+  product_option: async (db, ids) => (await db.select({ id: productOptionDefinitions.id, option: productOptionDefinitions.name, product: products.name })
+    .from(productOptionDefinitions).innerJoin(products, eq(products.id, productOptionDefinitions.productId)).where(inArray(productOptionDefinitions.id, ids)))
+    .map((row) => ({ id: row.id, name: `${row.product}: ${row.option}` })),
+  product_option_value: async (db, ids) => (await db.select({ id: productOptionValues.id, value: productOptionValues.value, option: productOptionDefinitions.name, product: products.name })
+    .from(productOptionValues).innerJoin(productOptionDefinitions, eq(productOptionDefinitions.id, productOptionValues.optionDefinitionId))
+    .innerJoin(products, eq(products.id, productOptionDefinitions.productId)).where(inArray(productOptionValues.id, ids)))
+    .map((row) => ({ id: row.id, name: `${row.product}: ${row.option} ${row.value}` })),
+  // Payment methods are code: a built-in one by its label, an app's by its provider's name.
+  payment_method: async (db, ids) => {
+    const { paymentMethodLabel } = await import("@scalius/core/modules/payments");
+    const builtIn = ids.filter((id) => !parseQualifiedProviderId(id))
+      .map((id) => ({ id, name: paymentMethodLabel(id) })).filter((row) => row.name !== row.id);
+    return [...builtIn, ...await appProviderNames(db, ids)];
+  },
+  // `<type>/<id>`: an entry's id is unique only within its type.
+  custom_object: async (db, ids) => {
+    const { getObjectEntry, getObjectType } = await import("@scalius/core/modules/objects");
+    const found = await Promise.all(ids.map(async (id): Promise<Found | null> => {
       const slash = id.indexOf("/");
-      if (slash < 1) continue;
-      const type = await getObjectType(db, id.slice(0, slash));
-      if (!type) continue;
-      try {
-        const entry = await getObjectEntry(db, type.id, id.slice(slash + 1));
-        if (entry) found.push({ id, name: `${entry.displayName} (${type.name})` });
-      } catch (error) {
-        // A type hidden from staff has no name here, so its entry cannot be approved.
-        if (!(error instanceof ObjectError)) throw error;
-      }
-    }
-    return found;
+      const type = slash > 0 ? await getObjectType(db, id.slice(0, slash)) : null;
+      const entry = type && type.admin !== "none" ? await getObjectEntry(db, type.id, id.slice(slash + 1)) : null;
+      return type && entry ? { id, name: `${type.name}: ${entry.displayName}` } : null;
+    }));
+    return found.filter((row) => row !== null);
   },
 };
+
+/** The products in a stored checkout's cart ("2 × Shirt"), the first few. */
+function checkoutLines(json: string): string[] {
+  try {
+    const items = (JSON.parse(json) as { cart?: { items?: unknown } } | null)?.cart?.items;
+    return (Array.isArray(items) ? items : []).slice(0, 5)
+      .flatMap((item: { name?: unknown; quantity?: unknown } | null) => typeof item?.name === "string" ? [`${Number(item.quantity) || 1} × ${item.name}`] : []);
+  } catch {
+    return [];
+  }
+}
+
+/** Installed apps' providers (`<plugin id>:<provider id>`), each by its name with its app's, a turned-off feature's too. */
+async function appProviderNames(db: Database, ids: readonly string[]): Promise<Found[]> {
+  const wanted = ids.flatMap((id) => {
+    const parsed = parseQualifiedProviderId(id);
+    return parsed ? [{ id, ...parsed }] : [];
+  });
+  if (wanted.length === 0) return [];
+  const { listPluginInstallations } = await import("@scalius/core/modules/plugins");
+  const installed = new Map((await listPluginInstallations(db)).map((app) => [app.pluginId, app.declaredManifest]));
+  return wanted.flatMap(({ id, pluginId, providerId }) => {
+    const manifest = installed.get(pluginId);
+    const provider = manifest?.providers.find((each) => each.id === providerId);
+    return manifest && provider ? [{ id, name: `${provider.name} (${manifest.name})` }] : [];
+  });
+}
 
 function manifestName(json: string): string | null {
   try {
@@ -200,11 +266,11 @@ async function rolePermissionNames(db: Database, ids: string[]): Promise<Map<str
 }
 
 /** The records of one kind, in the order of `ids`, each with its name (null when there is none). */
-export async function readApprovalRecords(db: Database, kind: ApprovalRecordKind, ids: readonly string[]): Promise<AgentApprovalRecord[]> {
+export async function readApprovalRecords(db: Database, env: Env, kind: ApprovalRecordKind, ids: readonly string[]): Promise<AgentApprovalRecord[]> {
   const unique = [...new Set(ids)];
   const found = new Map<string, Found>();
   for (let start = 0; start < unique.length; start += CHUNK) {
-    for (const row of await READERS[kind](db, unique.slice(start, start + CHUNK))) found.set(row.id, row);
+    for (const row of await READERS[kind](db, unique.slice(start, start + CHUNK), env)) found.set(row.id, row);
   }
   const roles = kind === "role" && unique.length > 0 ? await rolePermissionNames(db, unique.slice(0, CHUNK)) : null;
   return unique.map((id) => {

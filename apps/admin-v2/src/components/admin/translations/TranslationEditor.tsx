@@ -18,7 +18,7 @@ import { Label } from "~/components/ui/label";
 import { Skeleton } from "~/components/ui/skeleton";
 import { Textarea } from "~/components/ui/textarea";
 import { ConfirmDialog } from "~/components/admin/shared/ConfirmDialog";
-import { useSaveBar } from "~/components/admin/shared/SaveBar";
+import { useFieldProblem, useSaveBar } from "~/components/admin/shared/SaveBar";
 import { sameFormValue } from "~/lib/form-values";
 import { useLocale, useMessages } from "~/i18n";
 import { translationsMessages } from "~/i18n/translations";
@@ -143,6 +143,7 @@ function EditorForm({ type, id, locale, marketId, canEdit, view }: TranslationEd
   const provider = providers.data?.items[0] ?? null;
   const emptyRows = rows.filter((row) => !(draft[draftKey(row)] ?? "").trim());
   const slugId = `slug-${id}`;
+  const slugRefused = useFieldProblem(slugId);
 
   // The page's save bar saves it, and the leave guard asks before another
   // item, kind, language or market (or another page) would drop it.
@@ -214,10 +215,10 @@ function EditorForm({ type, id, locale, marketId, canEdit, view }: TranslationEd
         {view.resource.sourceSlug !== null ? (
           <div className="grid gap-2 border-t pt-4 md:grid-cols-2 md:gap-4">
             <ReadOnlyValue label={t("field_slug")} value={slugPath} mono />
-            <Field id={slugId} label={t("field_slug")} hideLabel help={marketId !== null ? t("slugMarketHelp") : t("slugHelp", { path: slugPath ?? "" })}>
+            <Field id={slugId} label={t("field_slug")} hideLabel error={slugRefused.error} help={marketId !== null ? t("slugMarketHelp") : t("slugHelp", { path: slugPath ?? "" })}>
               <Input
                 value={slug}
-                onChange={(event) => setSlug(event.target.value.toLowerCase())}
+                onChange={(event) => { slugRefused.clear(); setSlug(event.target.value.toLowerCase()); }}
                 disabled={!canEdit || marketId !== null}
                 maxLength={100}
                 autoComplete="off"

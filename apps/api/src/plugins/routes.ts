@@ -23,7 +23,7 @@
 import { Hono, type Context } from "hono";
 import type { Database } from "@scalius/database/client";
 import { getActivePluginInstallation, maskPluginLogText, type PluginInstallation } from "@scalius/core/modules/plugins";
-import { PLUGIN_ID_PATTERN, PLUGIN_URL_NAME_PATTERN } from "@scalius/shared/plugins";
+import { PLUGIN_ID_PATTERN, PLUGIN_URL_NAME_PATTERN, pluginPageOutputProblem } from "@scalius/shared/plugins";
 import {
   APP_FORM_TOKEN_FIELD,
   APP_FORM_TOKEN_PURPOSE,
@@ -344,6 +344,12 @@ export async function handlePluginRoute(c: Context<{ Bindings: Env }>, deps: Plu
   }
 
   const { status, headers: pluginHeaders, body } = outcome.value;
+  if (status < 300) {
+    // A full screen and a signed-in device read any JSON; the dashboard itself reads UI only.
+    const drawn = target.surface === "admin" ? !c.get("appSignIn") && !c.req.header(APP_SCREEN_HEADER) : proxied && request.headers.accept?.includes("text/html");
+    const problem = drawn ? await undrawableAnswer(target.surface, method, body) : null;
+    if (problem) host.notice(installation, `route:${target.surface}/${target.name}`, [problem]);
+  }
   const headers = new Headers();
   let requestedCache: string | undefined;
   for (const [name, value] of Object.entries(pluginHeaders)) {
@@ -361,6 +367,14 @@ export async function handlePluginRoute(c: Context<{ Bindings: Env }>, deps: Plu
   headers.set("Content-Security-Policy", ANSWER_CSP);
   const empty = status === 204 || status === 205 || status === 304 || method === "HEAD";
   return new Response(empty ? null : JSON.stringify(body ?? null), { status, headers });
+}
+
+/** What the dashboard (a page, a card, an action's answer) or the store's layout (a proxy page) could not read of an answer, for the app's log. */
+async function undrawableAnswer(surface: PluginRouteSurface, method: string, body: unknown): Promise<string | null> {
+  if (surface !== "admin") return pluginPageOutputProblem(body);
+  const { parsePluginUiActionResult, parsePluginUiDocument } = await import("@scalius/shared/plugins/ui");
+  const read = method === "GET" ? parsePluginUiDocument(body) : parsePluginUiActionResult(body);
+  return read.ok ? null : `The dashboard could not read this answer: ${read.issues.map((issue) => `${issue.path}: ${issue.message}`).join("; ")}`;
 }
 
 /** The plugin route family: one catch-all per surface; the dashboard surface is behind the admin stack, or a device's sign-in to the app. */

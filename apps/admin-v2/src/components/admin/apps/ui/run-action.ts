@@ -30,12 +30,14 @@ export interface AppActionOutcome {
   ok: boolean;
   status: number;
   result: PluginUiActionResult;
+  /** The app answered 2xx with something that is no action result: what was pressed may have been done. */
+  unreadable: boolean;
 }
 
 /**
  * Sends `body` to one of the app's declared admin routes. Platform failures
  * (and undeclared routes) throw; the app's own answer, whatever its status,
- * comes back as an action result (any other JSON is an empty result).
+ * comes back as an action result.
  */
 export async function runAppRoute(
   app: Pick<AppSurfaces, "id" | "routes">,
@@ -45,12 +47,19 @@ export async function runAppRoute(
   const method = action.method ?? "POST";
   if (!isAppRouteDeclared(app, action.route, method)) throw new UndeclaredAppRouteError();
   const response = await fetchAppRoute(app.id, action.route, { method, subpath: action.subpath, body });
-  return { ok: response.ok, status: response.status, result: parsePluginUiActionResult(response.body) };
+  const read = parsePluginUiActionResult(response.body);
+  return { ok: response.ok, status: response.status, result: read.ok ? read.result : {}, unreadable: response.ok && !read.ok };
 }
 
 /** Whether the answer asks the dashboard to do anything. */
 export function hasActionEffect(result: PluginUiActionResult): boolean {
   return Boolean(result.toast || result.errors || result.refresh || result.navigate || result.ui);
+}
+
+/** The message for an answer that says nothing staff can act on: the app refused in silence, or could not be read; else null. */
+export function actionProblem({ ok, result, unreadable }: AppActionOutcome): "actionFailed" | "answerUnreadable" | null {
+  if (unreadable) return "answerUnreadable";
+  return !ok && !hasActionEffect(result) ? "actionFailed" : null;
 }
 
 /** Staff-facing text for a failed request (the app's masked reason when the platform gave one). */
@@ -96,8 +105,9 @@ export async function runManifestAction(
     return false;
   }
   const { ok, result } = outcome;
-  if (!ok && !hasActionEffect(result)) {
-    toast.error(translate(appUiMessages, "actionFailed"));
+  const problem = actionProblem(outcome);
+  if (problem) {
+    toast.error(translate(appUiMessages, problem));
     return false;
   }
   showActionToast(result, ok);

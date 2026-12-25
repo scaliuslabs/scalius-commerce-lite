@@ -273,7 +273,8 @@ async function trust(name, publicKey) {
 }
 
 async function main(argv) {
-  const [command, ...rest] = argv;
+  // `create --help` asks for the help too.
+  const [command, ...rest] = argv.some((arg) => arg === "--help" || arg === "-h") ? ["help"] : argv;
   const positional = rest.filter((value) => !value.startsWith("--"));
   switch (command) {
     case "trust": {

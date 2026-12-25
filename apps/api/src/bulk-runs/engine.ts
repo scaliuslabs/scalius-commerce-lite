@@ -23,7 +23,7 @@
 // lease and drain: the drain hands them to `advanceAppJob` with the Worker
 // runtime it was given. A drain without one (tests, scripts) leaves them
 // for a drain that has one; staff reads never show them.
-import { and, asc, desc, eq, gt, gte, isNull, lt, sql, type SQL } from "drizzle-orm";
+import { and, asc, desc, eq, gt, gte, inArray, isNull, lt, ne, sql, type SQL } from "drizzle-orm";
 import type { BatchItem } from "drizzle-orm/batch";
 import { buildBatchGuard, isBatchGuardError, safeBatch, withCoarseCacheClock, type Database } from "@scalius/database/client";
 import { isDatabaseError } from "@scalius/database/errors";
@@ -31,7 +31,8 @@ import { APP_JOB_RUN_KIND, bulkRuns, customerOrderStats, customerTagLinks, custo
 import { filterNull } from "@scalius/core/utils/in-json-array";
 import type { AppJobRuntime } from "../plugins/jobs";
 import { roundToIncrementMinor } from "@scalius/shared/money";
-import { BULK_RUN_MAX_STALLS, dueBulkRunCondition, handBack } from "./due";
+import { runCountingDatabaseCalls, type DatabaseCalls } from "@scalius/database/read-observer";
+import { BULK_RUN_MAX_STALLS, dueBulkRunCondition, handBack, nextDueBulkRuns, staffBulkRunCondition } from "./due";
 import { RUNNER_NEVER_FINISHED } from "@scalius/core/utils/queue-claim";
 import { AppError, ConflictError, NotFoundError, ServiceUnavailableError, ValidationError } from "@scalius/core/errors";
 import { readStoreCurrency } from "@scalius/core/modules/markets";
@@ -552,9 +553,6 @@ export function isStaffBulkRun(row: BulkRunRow): row is BulkRunRow & { kind: Bul
   return row.kind !== APP_JOB_RUN_KIND;
 }
 
-/** Staff bulk runs only, for the bulk-run reads. The kind is inline, as the partial index `bulk_runs_staff_created_idx` spells it. */
-export const staffBulkRunCondition = (): SQL => sql`${bulkRuns.kind} <> ${sql.raw(`'${APP_JOB_RUN_KIND}'`)}`;
-
 export function presentBulkRun(row: BulkRunRow & { kind: BulkRunKind }, currency: string | null): BulkRunView {
   const results = readResults(row);
   return {
@@ -591,7 +589,7 @@ async function refuseBesideUnfinishedRun(db: Database, run: BulkRunInput, hash: 
   if (run.kind !== "variants.set_prices" || run.input.change.mode === "set") return;
   const unfinished = await db.select({ id: bulkRuns.id, processed: bulkRuns.processed, total: bulkRuns.total }).from(bulkRuns)
     .where(and(
-      eq(bulkRuns.status, "failed"),
+      staffBulkRunCondition("failed"),
       gt(bulkRuns.createdAt, sql`unixepoch() - ${UNFINISHED_RUN_DAYS * 86_400}`),
       eq(bulkRuns.kind, run.kind),
       eq(bulkRuns.requestHash, hash),
@@ -877,23 +875,25 @@ async function readRun(db: Database, id: string): Promise<BulkRunRow | undefined
 }
 
 /**
- * Commits up to `maxChunks` chunks of one run. A lost race re-reads the run
+ * Commits up to `maxChunks` chunks of one run, the ones after the first while
+ * there is `more` room. A lost race re-reads the run
  * and tries the chunk again (a few times). A failure that passes by itself
  * hands the run back, to go on from its last committed chunk in a minute: a run
  * stopped part way invites a second one, which would raise the finished prices
  * again. Any other error, or a day without progress, stops the run as failed
- * with its code. Returns the run as it stands. An app job runs its
- * steps only with a Worker `runtime` (left as it is without one).
+ * with its code. Returns the run as it stands. An app job runs its steps only
+ * with a Worker `runtime` (left as it is without one). `run` is its id, or its
+ * row as a claim just returned it.
  */
-export async function advanceBulkRun(db: Database, id: string, maxChunks: number, runtime?: AppJobRuntime): Promise<BulkRunRow | undefined> {
-  let row = await readRun(db, id);
+export async function advanceBulkRun(db: Database, run: string | BulkRunRow, maxChunks: number, runtime?: AppJobRuntime, more: () => boolean = () => true): Promise<BulkRunRow | undefined> {
+  let row = typeof run === "string" ? await readRun(db, run) : run;
   if (row?.kind === APP_JOB_RUN_KIND) {
     if (!runtime) return row;
     const { advanceAppJob } = await import("../plugins/jobs");
-    return advanceAppJob(db, id, maxChunks, runtime);
+    return advanceAppJob(db, row, maxChunks, runtime, more);
   }
   let races = 0;
-  for (let chunk = 0; row && row.status === "running" && chunk < maxChunks;) {
+  for (let chunk = 0; row && row.status === "running" && chunk < maxChunks && (chunk === 0 || more());) {
     try {
       // Coarse cache clock (as the projection rebuild): a chunk of 90 items
       // advances `store` a few times instead of every row's keys, so a
@@ -919,11 +919,11 @@ export async function advanceBulkRun(db: Database, id: string, maxChunks: number
           leaseUntil: null,
           updatedAt: sql`unixepoch()`,
         }).where(and(eq(bulkRuns.id, row.id), eq(bulkRuns.status, "running")));
-        return readRun(db, id);
+        return readRun(db, row.id);
       }
       races += 1;
     }
-    row = await readRun(db, id);
+    row = await readRun(db, row.id);
   }
   if (row?.status === "running") {
     await db.update(bulkRuns).set(handBack(null)).where(eq(bulkRuns.id, row.id));
@@ -932,59 +932,81 @@ export async function advanceBulkRun(db: Database, id: string, maxChunks: number
 }
 
 /**
- * Claims the oldest due run nobody holds (app jobs only with a runtime to run
- * them), counting the claim as a stall until the drain hands the run back. A
- * run whose drain died `BULK_RUN_MAX_STALLS` times in a row is failed by the
- * same batch instead (`runner_never_finished`; an app job's `job_step_failed`,
- * its code for a step that never finishes), and the next due run is taken.
+ * Claims those of `ids` nobody holds and returns their rows, counting the claim as a stall until the
+ * drain hands the run back. A run whose drain died `BULK_RUN_MAX_STALLS` times
+ * in a row is failed by the same batch instead (`runner_never_finished`; an
+ * app job's `job_step_failed`, its code for a step that never finishes).
  */
-async function claimDueRun(db: Database, withAppJobs: boolean): Promise<string | null> {
-  for (;;) {
-    const now = nowSeconds();
-    const due = await db.select({ id: bulkRuns.id }).from(bulkRuns)
-      .where(and(dueBulkRunCondition(now), withAppJobs ? undefined : staffBulkRunCondition()))
-      .orderBy(asc(bulkRuns.createdAt), asc(bulkRuns.id))
-      .limit(1)
-      .get();
-    if (!due) return null;
-    const [gaveUp, claimed] = await safeBatch(db, [
-      db.update(bulkRuns).set({
-        status: "failed",
-        errorCode: sql`CASE WHEN ${bulkRuns.kind} = ${APP_JOB_RUN_KIND} THEN 'job_step_failed' ELSE ${RUNNER_NEVER_FINISHED} END`,
-        finishedAt: sql`unixepoch()`,
-        leaseUntil: null,
-        updatedAt: sql`unixepoch()`,
-      }).where(and(eq(bulkRuns.id, due.id), dueBulkRunCondition(now), gte(bulkRuns.stalls, BULK_RUN_MAX_STALLS)))
-        .returning({ id: bulkRuns.id }),
-      db.update(bulkRuns).set({ leaseUntil: now + LEASE_SECONDS, stalls: sql`${bulkRuns.stalls} + 1` })
-        .where(and(eq(bulkRuns.id, due.id), dueBulkRunCondition(now), lt(bulkRuns.stalls, BULK_RUN_MAX_STALLS)))
-        .returning({ id: bulkRuns.id }),
-    ]);
-    if ((gaveUp as unknown[]).length > 0) {
-      console.warn("[bulk-runs] run stopped", { code: RUNNER_NEVER_FINISHED });
-      continue;
-    }
-    return (claimed as Array<{ id: string }>)[0]?.id ?? null;
-  }
+async function claimRuns(db: Database, ids: string[]): Promise<BulkRunRow[]> {
+  const now = nowSeconds();
+  const due = and(inArray(bulkRuns.id, ids), dueBulkRunCondition(now));
+  const [gaveUp, claimed] = await safeBatch(db, [
+    db.update(bulkRuns).set({
+      status: "failed",
+      errorCode: sql`CASE WHEN ${bulkRuns.kind} = ${APP_JOB_RUN_KIND} THEN 'job_step_failed' ELSE ${RUNNER_NEVER_FINISHED} END`,
+      finishedAt: sql`unixepoch()`,
+      leaseUntil: null,
+      updatedAt: sql`unixepoch()`,
+    }).where(and(due, gte(bulkRuns.stalls, BULK_RUN_MAX_STALLS))).returning({ id: bulkRuns.id }),
+    db.update(bulkRuns).set({ leaseUntil: now + LEASE_SECONDS, stalls: sql`${bulkRuns.stalls} + 1` })
+      .where(and(due, lt(bulkRuns.stalls, BULK_RUN_MAX_STALLS))).returning(),
+  ]);
+  if ((gaveUp as unknown[]).length > 0) console.warn("[bulk-runs] run stopped", { code: RUNNER_NEVER_FINISHED });
+  return claimed as BulkRunRow[];
 }
+
+/** App jobs a drain runs side by side at most: a step mostly waits for a provider. */
+export const JOBS_TOGETHER = 5;
+/** Runs one look finds in the lane by time: several groups' worth, so a backlog is not looked up again for each. */
+const LOOKED_UP = 20;
+/** Database calls to keep for each of them (an app's run makes about 20 and the host 10). */
+const JOB_STEP_CALLS = 30;
+
+/** The first run, with the app jobs after it that may run beside it: none that died before, so a death never counts against a neighbour twice. */
+function togetherFrom<T extends { kind: string; stalls: number }>(runs: readonly T[], most: number): T[] {
+  const apart = runs.findIndex((run) => run.kind !== APP_JOB_RUN_KIND || run.stalls > 0);
+  return runs.slice(0, Math.max(1, Math.min(most, apart === -1 ? runs.length : apart)));
+}
+
+/** Seconds a drain goes on taking steps: on the tick, and after a response, where the host ends the run half a minute later. */
+const TICK_DRAIN_SECONDS = 40;
+export const AFTER_RESPONSE_DRAIN_SECONDS = 10;
 
 /**
  * The background drain (right after a large run's request or an app job's
- * start, and every minute): up to `maxChunks` chunks (or app job steps) of
- * due runs, oldest first. App jobs run only with a Worker `runtime`.
+ * start, and on every tick): steps of due runs until it has made `calls`
+ * database calls or its `seconds` are over. What was just started goes first
+ * and takes at most half of what is left while other work is due; the rest
+ * goes by time, so neither waits for the other. App jobs run only with a
+ * Worker `runtime`. Returns the turns it gave.
  */
-export async function drainBulkRuns(db: Database, maxChunks: number, runtime?: AppJobRuntime): Promise<number> {
-  let budget = maxChunks;
-  let runs = 0;
-  while (budget > 0) {
-    const id = await claimDueRun(db, runtime !== undefined);
-    if (!id) break;
-    const before = await readRun(db, id);
-    const after = await advanceBulkRun(db, id, budget, runtime);
-    budget -= Math.max(1, (after?.chunks ?? 0) - (before?.chunks ?? 0));
-    runs += 1;
-  }
-  return runs;
+export async function drainBulkRuns(db: Database, calls: number, runtime?: AppJobRuntime, seconds = TICK_DRAIN_SECONDS): Promise<number> {
+  const spent: DatabaseCalls = { made: 0 };
+  const deadline = Date.now() + seconds * 1000;
+  const roomTo = (end: number) => () => spent.made < end && Date.now() < deadline;
+  return runCountingDatabaseCalls(spent, async () => {
+    let turns = 0;
+    do {
+      const due = await nextDueBulkRuns(db, nowSeconds(), runtime !== undefined, LOOKED_UP);
+      const lanes = [due.started, due.byTime].filter((lane) => lane.length > 0);
+      if (lanes.length === 0) break;
+      for (const [index, lane] of lanes.entries()) {
+        const turnEnds = spent.made + (calls - spent.made) / (lanes.length - index);
+        const more = roomTo(turnEnds);
+        for (let waiting = lane; waiting.length > 0 && (waiting === lane || more());) {
+          const group = togetherFrom(waiting, Math.min(JOBS_TOGETHER, Math.floor((turnEnds - spent.made) / JOB_STEP_CALLS)));
+          waiting = waiting.slice(group.length);
+          const claimed = await claimRuns(db, group.map((run) => run.id));
+          const ended = await Promise.allSettled(claimed.map((run) => advanceBulkRun(db, run, Number.POSITIVE_INFINITY, runtime, more)));
+          turns += claimed.length;
+          const died = ended.find((run) => run.status === "rejected");
+          if (died) throw died.reason;
+        }
+        if (!roomTo(calls)()) break;
+      }
+    } while (roomTo(calls)());
+    return turns;
+  });
 }
 
 export async function readBulkRun(db: Database, id: string): Promise<BulkRunRow | undefined> {

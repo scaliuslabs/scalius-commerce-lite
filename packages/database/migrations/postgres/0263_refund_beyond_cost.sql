@@ -1,4 +1,4 @@
--- See ../0262_refund_beyond_cost.sql.
+-- See ../0263_refund_beyond_cost.sql.
 UPDATE "order_payments" SET "not_forgiven_minor" = "part"."minor"
 FROM (
 	SELECT "id", CASE WHEN "offered" < "over" - "before" THEN "offered" ELSE "over" - "before" END AS "minor"
@@ -56,4 +56,4 @@ WHERE "owes_refund" = 0 AND "status" IN ('receiving', 'completed') AND "order_id
 	AND "o"."id" IN (SELECT "order_id" FROM "order_payments" WHERE "not_forgiven_minor" > 0)
 );
 --> statement-breakpoint
-INSERT INTO scalius_schema_migrations (version, name, source_sha256) VALUES (262, '0262_refund_beyond_cost', 'd6866554ef94b1a82b991a36d00a30b33e728ac6f2e28422b60b5b1a958780d8');
+INSERT INTO scalius_schema_migrations (version, name, source_sha256) VALUES (263, '0263_refund_beyond_cost', 'd6866554ef94b1a82b991a36d00a30b33e728ac6f2e28422b60b5b1a958780d8');

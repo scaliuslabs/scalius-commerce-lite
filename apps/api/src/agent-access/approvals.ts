@@ -10,7 +10,8 @@
 // summary): pending (`active`) for 30 minutes, long enough for an owner who is
 // told by a push or an email (approval-notices.ts);
 // then approved (`consumed`, with a fresh 5-minute window to redeem it) or
-// declined (`expired`). Redeeming deletes the row, so a replay finds nothing.
+// declined (`expired`). Redeeming deletes the row, so a replay runs
+// nothing and is told what became of the change (`invalidApproval`).
 // One change has one request: its id derives from the grant, credential,
 // authority revision and binding (`approvalIdFor`), so asking again, or two
 // asks at once, meet on one row and get the live request's link instead of a
@@ -19,7 +20,7 @@ import { sha256Hex } from "@scalius/shared/hash";
 import { and, desc, eq, gt, inArray, isNull, lte, or, sql } from "drizzle-orm";
 import type { Database } from "@scalius/database/client";
 import { buildBatchGuard, isBatchGuardError, safeBatch } from "@scalius/database/client";
-import { agentBrowserHandoffs } from "@scalius/database/schema";
+import { agentAuditEvents, agentBrowserHandoffs } from "@scalius/database/schema";
 import { APPROVAL_RECORD_KINDS, type ApprovalRecordKind } from "@scalius/shared/agent-approval";
 import { readApprovalRecords, type AgentApprovalRecord } from "./approval-records";
 import { decryptCredentialBytes, encryptCredential } from "@scalius/core/utils/credential-encryption";
@@ -261,13 +262,13 @@ export async function requestAgentApproval(
       approvalId: live.approvalId,
       approvalUrl: approvalUrlFor(env, live.approvalId),
       expiresAt: live.expiresAt.toISOString(),
-      summary: await approvalSummary(db, live.payload.rows),
+      summary: await approvalSummary(db, env, live.payload.rows),
       reused: true as const,
     };
   };
   const rows = storedRows(input.rows);
   const live = await findLiveApproval(db, env, principal, approvalId, input.binding);
-  const shown = await shownDigest(db, rows);
+  const shown = await shownDigest(db, env, rows);
   if (live?.payload.shown === shown) return reused(live);
   // The store moved since that one was asked for: the owner reads the change as it is now.
   if (live) await endApproval(db, approvalId, live.expiresAt);
@@ -281,7 +282,7 @@ export async function requestAgentApproval(
   };
   const encryptedAction = await sealPayload(payload, env, approvalId);
   // Asked only for what the owner can approve: the reasons their page would refuse it for are the agent's to fix.
-  const summary = await reviewableSummary(db, payload.rows);
+  const summary = await reviewableSummary(db, env, payload.rows);
   const request = {
     grantId: principal.grantId,
     credentialId: principal.credentialId,
@@ -334,8 +335,8 @@ export async function requestAgentApproval(
  * record they name with its name, code and amount. An approval holds while
  * this is what it was; the same request meaning something else is another change.
  */
-async function shownDigest(db: Database, rows: readonly SummaryRow[]): Promise<string> {
-  return sha256Hex(JSON.stringify([rows, largestList(rows) > APPROVAL_MAX_RECORDS ? null : await recordsDigest(await readTargets(db, rows))]));
+async function shownDigest(db: Database, env: Env, rows: readonly SummaryRow[]): Promise<string> {
+  return sha256Hex(JSON.stringify([rows, largestList(rows) > APPROVAL_MAX_RECORDS ? null : await recordsDigest(await readTargets(db, env, rows))]));
 }
 
 /** Takes an approval's row away, answered or not, as it was read. */
@@ -449,10 +450,10 @@ function namedIds(rows: readonly SummaryRow[]): Map<ApprovalRecordKind, string[]
 }
 
 /** Every record the rows name, each kind's names in bounded reads (an approval bounds its ids). */
-async function readTargets(db: Database, rows: readonly SummaryRow[]): Promise<AgentApprovalTarget[]> {
+async function readTargets(db: Database, env: Env, rows: readonly SummaryRow[]): Promise<AgentApprovalTarget[]> {
   const targets: AgentApprovalTarget[] = [];
   for (const [kind, ids] of namedIds(rows)) {
-    targets.push({ kind, total: ids.length, records: await readApprovalRecords(db, kind, ids) });
+    targets.push({ kind, total: ids.length, records: await readApprovalRecords(db, env, kind, ids) });
   }
   return targets;
 }
@@ -462,29 +463,29 @@ async function readTargets(db: Database, rows: readonly SummaryRow[]): Promise<A
  * page names (a name with its id beside), never bare ids. The rows are cleaned
  * as they are stored, so an id list the approval would refuse reads no records.
  */
-export async function approvalSummary(db: Database, rows: readonly SummaryRow[]): Promise<string> {
+export async function approvalSummary(db: Database, env: Env, rows: readonly SummaryRow[]): Promise<string> {
   const kept = storedRows(rows);
-  return summaryText(kept, largestList(kept) > APPROVAL_MAX_RECORDS ? [] : await readTargets(db, kept));
+  return summaryText(kept, largestList(kept) > APPROVAL_MAX_RECORDS ? [] : await readTargets(db, env, kept));
 }
 
 /** The summary of a change about to be asked for, or the refusal of one the owner could never approve. */
-async function reviewableSummary(db: Database, rows: readonly SummaryRow[]): Promise<string> {
-  const targets = await readTargets(db, rows);
+async function reviewableSummary(db: Database, env: Env, rows: readonly SummaryRow[]): Promise<string> {
+  const targets = await readTargets(db, env, rows);
   const reasons = [...incompleteSummaryReasons(rows), ...unnamedRecordReasons(rows, targets)];
   if (reasons.length > 0) throw new AgentApprovalUnaskableError(reasons, unnamedIds(rows, targets));
   return summaryText(rows, targets);
 }
 
 /** What a dry run says of the approval its change needs: the summary, and what would stop the request, if anything. */
-export async function approvalPreview(db: Database, rows: readonly SummaryRow[]): Promise<{ summary: string; blocked?: { code: string; message: string } }> {
+export async function approvalPreview(db: Database, env: Env, rows: readonly SummaryRow[]): Promise<{ summary: string; blocked?: { code: string; message: string } }> {
   const kept = storedRows(rows);
   const largest = largestList(kept);
   try {
     if (largest > APPROVAL_MAX_RECORDS) throw new AgentApprovalTooLargeError(APPROVAL_MAX_RECORDS);
-    return { summary: await reviewableSummary(db, kept) };
+    return { summary: await reviewableSummary(db, env, kept) };
   } catch (error) {
     if (!(error instanceof AgentDispatchError)) throw error;
-    return { summary: await approvalSummary(db, rows), blocked: { code: error.code, message: error.message } };
+    return { summary: await approvalSummary(db, env, rows), blocked: { code: error.code, message: error.message } };
   }
 }
 
@@ -691,7 +692,7 @@ export async function readAgentApproval(
   if (!payload) return null;
   const requester = await readRequester(db, row.grantId);
   const rows = storedRows(payload.rows);
-  const targets = await readTargets(db, rows);
+  const targets = await readTargets(db, env, rows);
   return {
     approvalId,
     status: row.status === "active" ? "pending" : "approved",
@@ -826,12 +827,53 @@ async function readOwnRequest(db: Database, env: Env, principal: AgentPrincipal,
   return { ...row, payload };
 }
 
-function invalidApproval(): AgentDispatchError {
+/** How long back a used approval's own audit rows are looked for: far longer than an approval lives. */
+const USED_APPROVAL_LOOKBACK_MS = 24 * 60 * 60 * 1000;
+
+/**
+ * Why no live request answers to this id, as exactly as the store knows it.
+ * An agent whose call got no answer repeats it: it must learn that its
+ * approval was used and what came of that, never only that it needs a new
+ * one. The audit row says it: a dashboard write's is written before it runs.
+ */
+async function invalidApproval(db: Database, principal: AgentPrincipal, approvalId: string, binding: string): Promise<AgentDispatchError> {
+  const uses = await db.select({
+    operationId: agentAuditEvents.operationId,
+    outcome: agentAuditEvents.outcome,
+    httpStatus: agentAuditEvents.httpStatus,
+    createdAt: agentAuditEvents.createdAt,
+  }).from(agentAuditEvents).where(and(
+    eq(agentAuditEvents.grantId, principal.grantId),
+    gt(agentAuditEvents.createdAt, new Date(Date.now() - USED_APPROVAL_LOOKBACK_MS)),
+    sql`json_extract(${agentAuditEvents.metadataJson}, '$.approvalId') = ${approvalId}`,
+  )).orderBy(desc(agentAuditEvents.createdAt)).limit(20);
+  const refused = (use: (typeof uses)[number]) => use.httpStatus !== null && use.httpStatus >= 400 && use.httpStatus < 500;
+  // Several steps ran on one approval: the one that did not surely run is what the agent must know.
+  const use = uses.find((each) => each.outcome !== "success" && !refused(each)) ?? uses.find(refused) ?? uses[0];
+  if (use) {
+    const came = use.outcome === "success" ? "it ran and is saved"
+      : refused(use) ? `the store refused it (HTTP ${use.httpStatus})`
+        : "it ended without a sure answer and may have been saved";
+    return new AgentDispatchError("approval_used", `Nothing ran now: this approval was used at ${use.createdAt.toISOString()} for ${use.operationId}, and ${came}.`, 409);
+  }
+  // A storefront write's audit row comes only after it ran, so a request for exactly this change that is gone may be one it used.
+  if (principal.resource === "storefront" && approvalId === await approvalIdFor(principal, binding) && !await requestExists(db, approvalId)) {
+    return usedWithoutAnswer();
+  }
   return new AgentDispatchError(
     "approval_invalid",
-    "This approval is not for this connection, operation and input, or expired. Repeat the change without it for a new approval link.",
+    "Nothing ran now: this approval expired, or is not for this connection, operation and input. If an earlier call with it got no answer, that change may have been saved.",
     400,
   );
+}
+
+function usedWithoutAnswer(): AgentDispatchError {
+  return new AgentDispatchError("approval_used", "Nothing ran now: an earlier call used this approval, and its change may have been saved.", 409);
+}
+
+async function requestExists(db: Database, approvalId: string): Promise<boolean> {
+  return await db.select({ id: agentBrowserHandoffs.id }).from(agentBrowserHandoffs)
+    .where(and(eq(agentBrowserHandoffs.id, approvalId), isApproval)).get() !== undefined;
 }
 
 const DECLINED_MESSAGE = "The store owner declined this change in the dashboard. Do not repeat it unless they ask for it again.";
@@ -850,7 +892,7 @@ export interface PendingAgentApprovalState {
  */
 export async function pendingApprovalError(db: Database, env: Env, pending: PendingAgentApprovalState): Promise<AgentApprovalPendingError> {
   return new AgentApprovalPendingError({
-    summary: await approvalSummary(db, pending.rows),
+    summary: await approvalSummary(db, env, pending.rows),
     approvalId: pending.approvalId,
     approvalUrl: approvalUrlFor(env, pending.approvalId),
     expiresAt: pending.expiresAt.toISOString(),
@@ -870,12 +912,12 @@ export async function peekAgentApproval(
   binding: string,
 ): Promise<{ status: "approved" } | PendingAgentApprovalState> {
   const row = await readOwnRequest(db, env, principal, approvalId, binding);
-  if (!row) throw invalidApproval();
+  if (!row) throw await invalidApproval(db, principal, approvalId, binding);
   if (row.status === "active") {
     return { status: "pending", approvalId, expiresAt: row.expiresAt, rows: row.payload.rows };
   }
   if (row.status === "expired") throw new AgentDispatchError("confirmation_declined", DECLINED_MESSAGE, 403);
-  if (row.status !== "consumed") throw invalidApproval();
+  if (row.status !== "consumed") throw await invalidApproval(db, principal, approvalId, binding);
   return { status: "approved" };
 }
 
@@ -883,8 +925,10 @@ export async function peekAgentApproval(
  * Runs the agent's retry only on an approval its owner gave for exactly this
  * grant, credential, operations and input; uses it up. A request still
  * waiting for the owner answers `approval_pending` (428) with its link.
- * Returns how to give the approval back, within its own time, when the change
- * it was used for did not run.
+ * `rows` are what the change reads as now, compared with what the owner saw;
+ * null only for a checkout whose quote is refused now, which has no total to
+ * compare: its order is held to the quote and cart the owner approved by its
+ * own fingerprint and revision.
  */
 export async function redeemAgentApproval(
   db: Database,
@@ -892,10 +936,10 @@ export async function redeemAgentApproval(
   principal: AgentPrincipal,
   approvalId: string,
   binding: string,
-  rows: readonly SummaryRow[],
-): Promise<() => Promise<void>> {
+  rows: readonly SummaryRow[] | null,
+): Promise<void> {
   const row = await readOwnRequest(db, env, principal, approvalId, binding);
-  if (!row) throw invalidApproval();
+  if (!row) throw await invalidApproval(db, principal, approvalId, binding);
   if (row.status === "active") {
     throw await pendingApprovalError(db, env, {
       status: "pending",
@@ -907,8 +951,8 @@ export async function redeemAgentApproval(
   // Declining writes `expired` before the window ends (decideAgentApproval), so
   // a row in it that the read above still found is a decline: say stop.
   if (row.status === "expired") throw new AgentDispatchError("confirmation_declined", DECLINED_MESSAGE, 403);
-  if (row.status !== "consumed") throw invalidApproval();
-  if (row.payload.shown !== await shownDigest(db, storedRows(rows))) {
+  if (row.status !== "consumed") throw await invalidApproval(db, principal, approvalId, binding);
+  if (rows && row.payload.shown !== await shownDigest(db, env, storedRows(rows))) {
     await endApproval(db, approvalId, row.expiresAt);
     logOpsEvent("info", "agent_access.approval_outdated", { approval: approvalTag(approvalId) });
     throw new AgentApprovalOutdatedError();
@@ -916,11 +960,7 @@ export async function redeemAgentApproval(
   const used = await db.delete(agentBrowserHandoffs).where(and(
     eq(agentBrowserHandoffs.id, approvalId),
     eq(agentBrowserHandoffs.status, "consumed"),
-  )).returning();
-  if (used.length !== 1) throw new AgentDispatchError("approval_used", "This approval was already used", 409);
+  )).returning({ id: agentBrowserHandoffs.id });
+  if (used.length !== 1) throw usedWithoutAnswer();
   logOpsEvent("info", "agent_access.approval_redeemed", { approval: approvalTag(approvalId) });
-  return async () => {
-    await db.insert(agentBrowserHandoffs).values(used[0]!).onConflictDoNothing();
-    logOpsEvent("info", "agent_access.approval_given_back", { approval: approvalTag(approvalId) });
-  };
 }
