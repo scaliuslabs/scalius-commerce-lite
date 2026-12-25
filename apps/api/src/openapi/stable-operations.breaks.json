@@ -1458,13 +1458,6 @@
  {
   "snapshot": "stable-operations.snapshot.json",
   "from": "09a8dbf0ff04bb51",
-  "change": "discounts.update input body.conditions[][variant 0].config.currency: a new required field.",
-  "reason": "Pre-lock (audit L6): one spelling per concept. A currency is `currency` (a second one on the same object `<role>Currency`, so `budgetCurrencyCode` is `budgetCurrency`), a time zone is `timeZone`, and no sealed schema emits a default zone (an omitted zone is the store's, applied by the handler; the schema advertised Asia/Dhaka).",
-  "type": "pre-lock"
- },
- {
-  "snapshot": "stable-operations.snapshot.json",
-  "from": "09a8dbf0ff04bb51",
   "change": "discounts.update input body.effects[][variant 0].config.buy.currencyCode: the field is no longer accepted.",
   "reason": "Pre-lock (audit L6): one spelling per concept. A currency is `currency` (a second one on the same object `<role>Currency`, so `budgetCurrencyCode` is `budgetCurrency`), a time zone is `timeZone`, and no sealed schema emits a default zone (an omitted zone is the store's, applied by the handler; the schema advertised Asia/Dhaka).",
   "type": "pre-lock"
@@ -1473,13 +1466,6 @@
   "snapshot": "stable-operations.snapshot.json",
   "from": "09a8dbf0ff04bb51",
   "change": "discounts.update input body.effects[][variant 1].config.currencyCode: the field is no longer accepted.",
-  "reason": "Pre-lock (audit L6): one spelling per concept. A currency is `currency` (a second one on the same object `<role>Currency`, so `budgetCurrencyCode` is `budgetCurrency`), a time zone is `timeZone`, and no sealed schema emits a default zone (an omitted zone is the store's, applied by the handler; the schema advertised Asia/Dhaka).",
-  "type": "pre-lock"
- },
- {
-  "snapshot": "stable-operations.snapshot.json",
-  "from": "09a8dbf0ff04bb51",
-  "change": "discounts.update input body.effects[][variant 1].config.currency: a new required field.",
   "reason": "Pre-lock (audit L6): one spelling per concept. A currency is `currency` (a second one on the same object `<role>Currency`, so `budgetCurrencyCode` is `budgetCurrency`), a time zone is `timeZone`, and no sealed schema emits a default zone (an omitted zone is the store's, applied by the handler; the schema advertised Asia/Dhaka).",
   "type": "pre-lock"
  },
@@ -4338,5 +4324,341 @@
   "change": "webhook_subscriptions.update input body.topics[]: no longer accepts \"customer.redact_requested\", \"customer.data_requested\".",
   "reason": "Pre-release (rc.1 contract decisions, Nov 27, 2026): the reserved privacy-request topics `customer.redact_requested` and `customer.data_requested` leave the event catalogue because nothing emits them; a subscription could never have received one. The topics list's cap is the catalogue's filter count, so it falls by the same two.",
   "type": "pre-lock"
+ },
+ {
+  "snapshot": "stable-operations.snapshot.json",
+  "from": "3b7a2f6349b88cde",
+  "change": "fulfillments.void output data.order.fulfillmentLocationId: the field was removed.",
+  "reason": "Pre-release (order facts, Dec 25, 2026): an order can ship from more than one place, so an order-level location would be wrong once it does. Each fulfilment names its own `locationId`; read that. A counter sale keeps `pointOfSale.locationId`.",
+  "type": "break"
+ },
+ {
+  "snapshot": "stable-operations.snapshot.json",
+  "from": "3b7a2f6349b88cde",
+  "change": "fulfillments.void output data.order.lines[].bundle.kit: the field was removed.",
+  "reason": "Pre-release (bundles, Dec 25, 2026): `bundle.kit` named what the buyer chose for a store kit only, so an app could not tell which product an app's expanded bundle was. `bundle.parent` names it for both kinds, with the same ids, and is null for merged lines.",
+  "type": "break"
+ },
+ {
+  "snapshot": "stable-operations.snapshot.json",
+  "from": "3b7a2f6349b88cde",
+  "change": "orders.mark_delivered output data.order.fulfillmentLocationId: the field was removed.",
+  "reason": "Pre-release (order facts, Dec 25, 2026): an order can ship from more than one place, so an order-level location would be wrong once it does. Each fulfilment names its own `locationId`; read that. A counter sale keeps `pointOfSale.locationId`.",
+  "type": "break"
+ },
+ {
+  "snapshot": "stable-operations.snapshot.json",
+  "from": "3b7a2f6349b88cde",
+  "change": "orders.mark_delivered output data.order.lines[].bundle.kit: the field was removed.",
+  "reason": "Pre-release (bundles, Dec 25, 2026): `bundle.kit` named what the buyer chose for a store kit only, so an app could not tell which product an app's expanded bundle was. `bundle.parent` names it for both kinds, with the same ids, and is null for merged lines.",
+  "type": "break"
+ },
+ {
+  "snapshot": "stable-operations.snapshot.json",
+  "from": "3b7a2f6349b88cde",
+  "change": "orders.mark_pickup_ready output data.order.fulfillmentLocationId: the field was removed.",
+  "reason": "Pre-release (order facts, Dec 25, 2026): an order can ship from more than one place, so an order-level location would be wrong once it does. Each fulfilment names its own `locationId`; read that. A counter sale keeps `pointOfSale.locationId`.",
+  "type": "break"
+ },
+ {
+  "snapshot": "stable-operations.snapshot.json",
+  "from": "3b7a2f6349b88cde",
+  "change": "orders.mark_pickup_ready output data.order.lines[].bundle.kit: the field was removed.",
+  "reason": "Pre-release (bundles, Dec 25, 2026): `bundle.kit` named what the buyer chose for a store kit only, so an app could not tell which product an app's expanded bundle was. `bundle.parent` names it for both kinds, with the same ids, and is null for merged lines.",
+  "type": "break"
+ },
+ {
+  "snapshot": "stable-operations.snapshot.json",
+  "from": "3b7a2f6349b88cde",
+  "change": "orders.set_status output data.order.fulfillmentLocationId: the field was removed.",
+  "reason": "Pre-release (order facts, Dec 25, 2026): an order can ship from more than one place, so an order-level location would be wrong once it does. Each fulfilment names its own `locationId`; read that. A counter sale keeps `pointOfSale.locationId`.",
+  "type": "break"
+ },
+ {
+  "snapshot": "stable-operations.snapshot.json",
+  "from": "3b7a2f6349b88cde",
+  "change": "orders.set_status output data.order.lines[].bundle.kit: the field was removed.",
+  "reason": "Pre-release (bundles, Dec 25, 2026): `bundle.kit` named what the buyer chose for a store kit only, so an app could not tell which product an app's expanded bundle was. `bundle.parent` names it for both kinds, with the same ids, and is null for merged lines.",
+  "type": "break"
+ },
+ {
+  "snapshot": "stable-operations.snapshot.json",
+  "from": "3b7a2f6349b88cde",
+  "change": "fulfillments.create output data.order.fulfillmentLocationId: the field was removed.",
+  "reason": "Pre-release (order facts, Dec 25, 2026): an order can ship from more than one place, so an order-level location would be wrong once it does. Each fulfilment names its own `locationId`; read that. A counter sale keeps `pointOfSale.locationId`.",
+  "type": "break"
+ },
+ {
+  "snapshot": "stable-operations.snapshot.json",
+  "from": "3b7a2f6349b88cde",
+  "change": "fulfillments.create output data.order.lines[].bundle.kit: the field was removed.",
+  "reason": "Pre-release (bundles, Dec 25, 2026): `bundle.kit` named what the buyer chose for a store kit only, so an app could not tell which product an app's expanded bundle was. `bundle.parent` names it for both kinds, with the same ids, and is null for merged lines.",
+  "type": "break"
+ },
+ {
+  "snapshot": "stable-operations.snapshot.json",
+  "from": "3b7a2f6349b88cde",
+  "change": "orders.create output data.order.fulfillmentLocationId: the field was removed.",
+  "reason": "Pre-release (order facts, Dec 25, 2026): an order can ship from more than one place, so an order-level location would be wrong once it does. Each fulfilment names its own `locationId`; read that. A counter sale keeps `pointOfSale.locationId`.",
+  "type": "break"
+ },
+ {
+  "snapshot": "stable-operations.snapshot.json",
+  "from": "3b7a2f6349b88cde",
+  "change": "orders.create output data.order.lines[].bundle.kit: the field was removed.",
+  "reason": "Pre-release (bundles, Dec 25, 2026): `bundle.kit` named what the buyer chose for a store kit only, so an app could not tell which product an app's expanded bundle was. `bundle.parent` names it for both kinds, with the same ids, and is null for merged lines.",
+  "type": "break"
+ },
+ {
+  "snapshot": "stable-operations.snapshot.json",
+  "from": "3b7a2f6349b88cde",
+  "change": "orders.get output data.order.fulfillmentLocationId: the field was removed.",
+  "reason": "Pre-release (order facts, Dec 25, 2026): an order can ship from more than one place, so an order-level location would be wrong once it does. Each fulfilment names its own `locationId`; read that. A counter sale keeps `pointOfSale.locationId`.",
+  "type": "break"
+ },
+ {
+  "snapshot": "stable-operations.snapshot.json",
+  "from": "3b7a2f6349b88cde",
+  "change": "orders.get output data.order.lines[].bundle.kit: the field was removed.",
+  "reason": "Pre-release (bundles, Dec 25, 2026): `bundle.kit` named what the buyer chose for a store kit only, so an app could not tell which product an app's expanded bundle was. `bundle.parent` names it for both kinds, with the same ids, and is null for merged lines.",
+  "type": "break"
+ },
+ {
+  "snapshot": "stable-operations.snapshot.json",
+  "from": "3b7a2f6349b88cde",
+  "change": "orders.list output data.orders[].fulfillmentLocationId: the field was removed.",
+  "reason": "Pre-release (order facts, Dec 25, 2026): an order can ship from more than one place, so an order-level location would be wrong once it does. Each fulfilment names its own `locationId`; read that. A counter sale keeps `pointOfSale.locationId`.",
+  "type": "break"
+ },
+ {
+  "snapshot": "stable-operations.snapshot.json",
+  "from": "3b7a2f6349b88cde",
+  "change": "orders.list output data.orders[].lines[].bundle.kit: the field was removed.",
+  "reason": "Pre-release (bundles, Dec 25, 2026): `bundle.kit` named what the buyer chose for a store kit only, so an app could not tell which product an app's expanded bundle was. `bundle.parent` names it for both kinds, with the same ids, and is null for merged lines.",
+  "type": "break"
+ },
+ {
+  "snapshot": "stable-operations.snapshot.json",
+  "from": "3b7a2f6349b88cde",
+  "change": "orders.release_hold output data.order.fulfillmentLocationId: the field was removed.",
+  "reason": "Pre-release (order facts, Dec 25, 2026): an order can ship from more than one place, so an order-level location would be wrong once it does. Each fulfilment names its own `locationId`; read that. A counter sale keeps `pointOfSale.locationId`.",
+  "type": "break"
+ },
+ {
+  "snapshot": "stable-operations.snapshot.json",
+  "from": "3b7a2f6349b88cde",
+  "change": "orders.release_hold output data.order.lines[].bundle.kit: the field was removed.",
+  "reason": "Pre-release (bundles, Dec 25, 2026): `bundle.kit` named what the buyer chose for a store kit only, so an app could not tell which product an app's expanded bundle was. `bundle.parent` names it for both kinds, with the same ids, and is null for merged lines.",
+  "type": "break"
+ },
+ {
+  "snapshot": "stable-operations.snapshot.json",
+  "from": "3b7a2f6349b88cde",
+  "change": "orders.update output data.order.fulfillmentLocationId: the field was removed.",
+  "reason": "Pre-release (order facts, Dec 25, 2026): an order can ship from more than one place, so an order-level location would be wrong once it does. Each fulfilment names its own `locationId`; read that. A counter sale keeps `pointOfSale.locationId`.",
+  "type": "break"
+ },
+ {
+  "snapshot": "stable-operations.snapshot.json",
+  "from": "3b7a2f6349b88cde",
+  "change": "orders.update output data.order.lines[].bundle.kit: the field was removed.",
+  "reason": "Pre-release (bundles, Dec 25, 2026): `bundle.kit` named what the buyer chose for a store kit only, so an app could not tell which product an app's expanded bundle was. `bundle.parent` names it for both kinds, with the same ids, and is null for merged lines.",
+  "type": "break"
+ },
+ {
+  "snapshot": "stable-operations.snapshot.json",
+  "from": "3b7a2f6349b88cde",
+  "change": "behaviour: orders.create with pointOfSale and fulfillments.create with cashReceivedMinor are refused to an app without write_payments.",
+  "reason": "Pre-release (money received, Dec 25, 2026): both record a payment, yet asked only for `write_orders` or `write_fulfillments`, so a store that never approved an app to record payments still took its word that an order was paid. Money received needs `write_payments` on whatever operation carries it: declare the scope beside the one you have. Without it the call answers 403 `app_scope_required` and writes nothing. `orders.quote` needs no new scope: it records nothing.",
+  "type": "break"
+ },
+ {
+  "snapshot": "stable-operations.snapshot.json",
+  "from": "3b7a2f6349b88cde",
+  "change": "behaviour: payments.capture and payments.void reach only a payment the app's own payments.charge holds; any other is 404.",
+  "reason": "Pre-release (money of one app, Dec 25, 2026): an app with `write_payment_methods` could take or release any payment held on the store, one of a buyer's own checkout or of another app included. The scope says it covers the cards kept for the app's own purchase options, and now the money those charges hold is the app's alone. Capture or void the payment your own `payments.charge` (`capture: \"manual\"`) answered; staff settle every other one.",
+  "type": "break"
+ },
+ {
+  "snapshot": "stable-operations.snapshot.json",
+  "from": "3b7a2f6349b88cde",
+  "change": "discounts.create input body.customerSegmentIds[variant 0]: type changed from array to string.",
+  "reason": "Pre-release (left-out fields, Dec 25, 2026): leaving `customerSegmentIds` out gave the discount to every buyer. Send the list of segments, or `\"all\"` for every buyer.",
+  "type": "break"
+ },
+ {
+  "snapshot": "stable-operations.snapshot.json",
+  "from": "3b7a2f6349b88cde",
+  "change": "discounts.create input body.customerSegmentIds[variant 0]: no longer accepts (any value).",
+  "reason": "Pre-release (left-out fields, Dec 25, 2026): leaving `customerSegmentIds` out gave the discount to every buyer. Send the list of segments, or `\"all\"` for every buyer.",
+  "type": "break"
+ },
+ {
+  "snapshot": "stable-operations.snapshot.json",
+  "from": "3b7a2f6349b88cde",
+  "change": "discounts.create input body.customerSegmentIds[variant 0]: maxItems 5 left the schema (a refinement may hold it now).",
+  "reason": "Pre-release (left-out fields, Dec 25, 2026): leaving `customerSegmentIds` out gave the discount to every buyer. Send the list of segments, or `\"all\"` for every buyer.",
+  "type": "break"
+ },
+ {
+  "snapshot": "stable-operations.snapshot.json",
+  "from": "3b7a2f6349b88cde",
+  "change": "discounts.create input body.customerSegmentIds[variant 0]: the default changed from [] to none.",
+  "reason": "Pre-release (left-out fields, Dec 25, 2026): leaving `customerSegmentIds` out gave the discount to every buyer. Send the list of segments, or `\"all\"` for every buyer.",
+  "type": "break"
+ },
+ {
+  "snapshot": "stable-operations.snapshot.json",
+  "from": "3b7a2f6349b88cde",
+  "change": "discounts.create input body.customerSegmentIds: a new required field.",
+  "reason": "Pre-release (left-out fields, Dec 25, 2026): leaving `customerSegmentIds` out gave the discount to every buyer. Send the list of segments, or `\"all\"` for every buyer.",
+  "type": "break"
+ },
+ {
+  "snapshot": "stable-operations.snapshot.json",
+  "from": "3b7a2f6349b88cde",
+  "change": "discounts.update input body.startsAt: the default changed from null to none.",
+  "reason": "An update changes only the fields it names: a field left out keeps its stored value instead of going back to a default, so a changed percentage no longer drops the end date, the limits or the audience. Send null or an empty list to clear one.",
+  "type": "break"
+ },
+ {
+  "snapshot": "stable-operations.snapshot.json",
+  "from": "3b7a2f6349b88cde",
+  "change": "discounts.update input body.endsAt: the default changed from null to none.",
+  "reason": "An update changes only the fields it names: a field left out keeps its stored value instead of going back to a default, so a changed percentage no longer drops the end date, the limits or the audience. Send null or an empty list to clear one.",
+  "type": "break"
+ },
+ {
+  "snapshot": "stable-operations.snapshot.json",
+  "from": "3b7a2f6349b88cde",
+  "change": "discounts.update input body.maxRedemptions: the default changed from null to none.",
+  "reason": "An update changes only the fields it names: a field left out keeps its stored value instead of going back to a default, so a changed percentage no longer drops the end date, the limits or the audience. Send null or an empty list to clear one.",
+  "type": "break"
+ },
+ {
+  "snapshot": "stable-operations.snapshot.json",
+  "from": "3b7a2f6349b88cde",
+  "change": "discounts.update input body.maxRedemptionsPerCustomer: the default changed from null to none.",
+  "reason": "An update changes only the fields it names: a field left out keeps its stored value instead of going back to a default, so a changed percentage no longer drops the end date, the limits or the audience. Send null or an empty list to clear one.",
+  "type": "break"
+ },
+ {
+  "snapshot": "stable-operations.snapshot.json",
+  "from": "3b7a2f6349b88cde",
+  "change": "discounts.update input body.maxDiscountSpendMinor: the default changed from null to none.",
+  "reason": "An update changes only the fields it names: a field left out keeps its stored value instead of going back to a default, so a changed percentage no longer drops the end date, the limits or the audience. Send null or an empty list to clear one.",
+  "type": "break"
+ },
+ {
+  "snapshot": "stable-operations.snapshot.json",
+  "from": "3b7a2f6349b88cde",
+  "change": "discounts.update input body.budgetCurrency: the default changed from null to none.",
+  "reason": "An update changes only the fields it names: a field left out keeps its stored value instead of going back to a default, so a changed percentage no longer drops the end date, the limits or the audience. Send null or an empty list to clear one.",
+  "type": "break"
+ },
+ {
+  "snapshot": "stable-operations.snapshot.json",
+  "from": "3b7a2f6349b88cde",
+  "change": "discounts.update input body.conditions: the default changed from [] to none.",
+  "reason": "An update changes only the fields it names: a field left out keeps its stored value instead of going back to a default, so a changed percentage no longer drops the end date, the limits or the audience. Send null or an empty list to clear one.",
+  "type": "break"
+ },
+ {
+  "snapshot": "stable-operations.snapshot.json",
+  "from": "3b7a2f6349b88cde",
+  "change": "discounts.update input body.customerSegmentIds[variant 0]: type changed from array to string.",
+  "reason": "An update that leaves `customerSegmentIds` out keeps whom the discount is for. A list names customer segments and `\"all\"` is every customer; an empty list, which meant every customer, is refused.",
+  "type": "break"
+ },
+ {
+  "snapshot": "stable-operations.snapshot.json",
+  "from": "3b7a2f6349b88cde",
+  "change": "discounts.update input body.customerSegmentIds[variant 0]: no longer accepts (any value).",
+  "reason": "An update that leaves `customerSegmentIds` out keeps whom the discount is for. A list names customer segments and `\"all\"` is every customer; an empty list, which meant every customer, is refused.",
+  "type": "break"
+ },
+ {
+  "snapshot": "stable-operations.snapshot.json",
+  "from": "3b7a2f6349b88cde",
+  "change": "discounts.update input body.customerSegmentIds[variant 0]: maxItems 5 left the schema (a refinement may hold it now).",
+  "reason": "An update that leaves `customerSegmentIds` out keeps whom the discount is for. A list names customer segments and `\"all\"` is every customer; an empty list, which meant every customer, is refused.",
+  "type": "break"
+ },
+ {
+  "snapshot": "stable-operations.snapshot.json",
+  "from": "3b7a2f6349b88cde",
+  "change": "discounts.update input body.customerSegmentIds[variant 0]: the default changed from [] to none.",
+  "reason": "An update that leaves `customerSegmentIds` out keeps whom the discount is for. A list names customer segments and `\"all\"` is every customer; an empty list, which meant every customer, is refused.",
+  "type": "break"
+ },
+ {
+  "snapshot": "stable-operations.snapshot.json",
+  "from": "3b7a2f6349b88cde",
+  "change": "fulfillments.create input body.lines: a new required field.",
+  "reason": "Pre-release (left-out fields, Dec 25, 2026): leaving `lines` out handed over every unit left. Send the lines, or `\"all\"`.",
+  "type": "break"
+ },
+ {
+  "snapshot": "stable-operations.snapshot.json",
+  "from": "3b7a2f6349b88cde",
+  "change": "payments.charge input body.amountMinor: a new required field.",
+  "reason": "Pre-release (left-out fields, Dec 25, 2026): leaving `amountMinor` out charged the card the whole balance. Send the amount in minor units, or `\"balance\"`.",
+  "type": "break"
+ },
+ {
+  "snapshot": "stable-operations.snapshot.json",
+  "from": "3b7a2f6349b88cde",
+  "change": "brands.update input body.noIndex: the default changed from false to none.",
+  "reason": "An update changes only the fields it names: a field left out keeps its stored value instead of going back to a default, so a changed percentage no longer drops the end date, the limits or the audience. Send null or an empty list to clear one.",
+  "type": "break"
+ },
+ {
+  "snapshot": "stable-operations.snapshot.json",
+  "from": "3b7a2f6349b88cde",
+  "change": "brands.update input body.excludeFromSitemap: the default changed from false to none.",
+  "reason": "An update changes only the fields it names: a field left out keeps its stored value instead of going back to a default, so a changed percentage no longer drops the end date, the limits or the audience. Send null or an empty list to clear one.",
+  "type": "break"
+ },
+ {
+  "snapshot": "stable-operations.snapshot.json",
+  "from": "3b7a2f6349b88cde",
+  "change": "categories.update input body.noIndex: the default changed from false to none.",
+  "reason": "An update changes only the fields it names: a field left out keeps its stored value instead of going back to a default, so a changed percentage no longer drops the end date, the limits or the audience. Send null or an empty list to clear one.",
+  "type": "break"
+ },
+ {
+  "snapshot": "stable-operations.snapshot.json",
+  "from": "3b7a2f6349b88cde",
+  "change": "categories.update input body.excludeFromSitemap: the default changed from false to none.",
+  "reason": "An update changes only the fields it names: a field left out keeps its stored value instead of going back to a default, so a changed percentage no longer drops the end date, the limits or the audience. Send null or an empty list to clear one.",
+  "type": "break"
+ },
+ {
+  "snapshot": "stable-operations.snapshot.json",
+  "from": "3b7a2f6349b88cde",
+  "change": "discounts.update input body.priority: the default changed from 100 to none.",
+  "reason": "An update changes only the fields it names: a field left out keeps its stored value instead of going back to a default, so a changed percentage no longer drops the end date, the limits or the audience. Send null or an empty list to clear one.",
+  "type": "break"
+ },
+ {
+  "snapshot": "stable-operations.snapshot.json",
+  "from": "3b7a2f6349b88cde",
+  "change": "discounts.update input body.conflictPolicy: the default changed from \"best\" to none.",
+  "reason": "An update changes only the fields it names: a field left out keeps its stored value instead of going back to a default, so a changed percentage no longer drops the end date, the limits or the audience. Send null or an empty list to clear one.",
+  "type": "break"
+ },
+ {
+  "snapshot": "stable-operations.snapshot.json",
+  "from": "3b7a2f6349b88cde",
+  "change": "discounts.update input body.combinesWith: the default changed from {\"product\":false,\"order\":false,\"shipping\":false} to none.",
+  "reason": "An update changes only the fields it names: a field left out keeps its stored value instead of going back to a default, so a changed percentage no longer drops the end date, the limits or the audience. Send null or an empty list to clear one.",
+  "type": "break"
+ },
+ {
+  "snapshot": "stable-operations.snapshot.json",
+  "from": "3b7a2f6349b88cde",
+  "change": "discounts.update input body.codes: the default changed from [] to none.",
+  "reason": "An update changes only the fields it names: a field left out keeps its stored value instead of going back to a default, so a changed percentage no longer drops the end date, the limits or the audience. Send null or an empty list to clear one.",
+  "type": "break"
  }
 ]

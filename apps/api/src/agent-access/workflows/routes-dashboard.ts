@@ -75,6 +75,7 @@ export const DASHBOARD_AGENT_WORKFLOW_ROUTES = [
       "Orders count by placement date; cancelled and incomplete orders are excluded (cancellations only in the cancellation rate); returns and refunds count against the order's own date.",
       "Read dashboard.reports.list first; a report with available=false is unavailable (customer_access or unit_cost): say so, never approximate it.",
       "Customer reports name people only with customers.view; never repeat customer phones beyond what the merchant asked for.",
+      "Visits, traffic and conversion are not measured: say so, never infer them from orders.",
     ],
   },
   {
@@ -1430,7 +1431,7 @@ export const DASHBOARD_AGENT_WORKFLOW_ROUTES = [
     requiresConfirmation: true,
     requiresVerification: true,
     rules: [
-      "Install and update only when installMode is dashboard (Workers Paid); otherwise give the merchant the installCommand.",
+      "Install and update only when liveInstalls is true; otherwise give the merchant the installCommand.",
       "A new install waits for a Super Admin's approval in the dashboard. An update runs at once with the access already approved; new access it asks for stays off until approved (needsApproval).",
       "A failing blocking function (dashboard.apps.get refusing.failing) refuses every order: the merchant may let checkout continue past it (function_blocking_update, blocking false), update or stop the app.",
       "An update may roll back by itself: report rolledBack and its error in plain words.",
@@ -1533,6 +1534,7 @@ export const DASHBOARD_AGENT_WORKFLOW_ROUTES = [
       "Send dryRun: true first and show the before/after sample and totals; apply only after the merchant confirms.",
       "Amounts are minor units of the store currency; new prices round to the store's price increment.",
       "More than 250 SKUs starts a run: read dashboard.resources.bulk_runs.get with its `run.id` until it is done.",
+      "A failed run has changed `processed` of `total`: finish it with the same request and `continueRunId`, never by starting the change again.",
     ],
   },
   {

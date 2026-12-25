@@ -40,6 +40,7 @@ import {
     readStoredCustomization,
 } from "@scalius/core/modules/products";
 import { withoutSkuCost } from "@scalius/core/modules/inventory";
+import { presencePath } from "@scalius/shared/markets";
 import { fromMinor } from "@scalius/shared/money";
 import { presentOrderLineFulfilment } from "@scalius/core/modules/orders/browser";
 import {
@@ -143,7 +144,7 @@ function buildPaymentRecoveryUrl(
     storefrontUrl: URL,
     result: OrderPaymentRecoveryPreview,
 ): string {
-    const url = new URL("/payment-recovery", storefrontUrl);
+    const url = new URL(presencePath(result.presence, "/payment-recovery"), storefrontUrl);
     url.searchParams.set("orderId", result.orderId);
     url.searchParams.set("payment", result.gateway);
     url.searchParams.set("result", "failed");
@@ -532,7 +533,7 @@ app.openapi(getOrderRoute, (async (c: AdminRouteContext<typeof getOrderRoute>) =
             orderId,
             orderItemIds: result.items.map((item) => item.id),
             audience: "staff",
-            currencyDecimalPlaces: result.currencyDecimalPlaces ?? 2,
+            currencyDecimalPlaces: result.currencyDecimalPlaces,
             deliveryMessages: true,
         }),
         // The words of its app checkout answers (none: no read).
@@ -553,6 +554,7 @@ const updateOrderDetailsRoute = createRoute({
         preconditions: [{ input: "/body/expectedVersion", read: "/data/version" }],
         fields: {
           "/body/customerPhone": "/data/customerPhone",
+          "/body/customerEmail": "/data/customerEmail",
           "/body/shippingCountryCode": "/data/shippingCountryCode",
           "/body/shippingAddress": "/data/shippingAddress",
           "/body/shippingAddressLine2": "/data/shippingAddressLine2",
@@ -655,7 +657,9 @@ const getItemsRoute = createRoute({
     tags: ["Admin - Orders"],
     summary: "Get order items with product details",
     request: { params: z.object({ id: z.string() }) },
-    responses: { 200: jsonResponse("Order items", successEnvelope(z.array(orderItemSchema))) }
+    responses: { 200: jsonResponse("Order items", successEnvelope(z.array(orderItemSchema.extend({
+        currencyCode: z.string().openapi({ description: "The order's currency: the line's amounts are in it." }),
+    })))) }
 });
 
 app.openapi(getItemsRoute, async (c) => {
@@ -672,6 +676,7 @@ app.openapi(getItemsRoute, async (c) => {
             variantId: orderItems.variantId,
             variantLabel: orderItems.variantLabel,
             quantity: orderItems.quantity,
+            currencyCode: orders.currencyCode,
             currencyDecimalPlaces: orders.currencyDecimalPlaces,
             inventoryTracked: orderItems.inventoryTracked,
             unitPriceMinor: orderItems.unitPriceMinor,

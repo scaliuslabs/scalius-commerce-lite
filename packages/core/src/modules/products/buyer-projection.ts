@@ -4,7 +4,7 @@ import { and, eq, isNull, sql, type SQL, type SQLWrapper } from "drizzle-orm";
 import { alias } from "drizzle-orm/sqlite-core";
 import { fromMinor } from "@scalius/shared/money";
 import { effectivePriceMinorSql } from "./money";
-import { channelAvailableStockSql, skuStockRefs } from "./channel-publications";
+import { skuStockRefs } from "./channel-publications";
 import { sellableUnitsSql } from "./kits";
 
 type DiscountColumns = { discountType: SQL; discountBps: SQL; discountAmountMinor: SQL };
@@ -107,12 +107,11 @@ export function buildBuyerCatalogPricingProjection(
 ) {
     const pricingProduct = alias(products, "buyer_pricing_product");
     const pricingSku = alias(productVariants, "buyer_pricing_sku");
-    const availableStock = channelAvailableStockSql(skuStockRefs("buyer_pricing_sku"), options.channelId);
-    // Sellable units: -1 untracked, else available (at least 0); a kit's from its items (`sellableUnitsSql`).
-    const units = sellableUnitsSql(sql`${pricingSku.id}`, sql`(CASE
-        WHEN ${pricingSku.trackInventory} = 0 THEN -1
-        ELSE MAX(${availableStock}, 0)
-    END)`, options.channelId);
+    const units = sellableUnitsSql({
+        ...skuStockRefs("buyer_pricing_sku"),
+        track: sql`${pricingSku.trackInventory}`,
+        fulfillmentKind: sql`${pricingSku.fulfillmentKind}`,
+    }, options.channelId);
     const effectivePrice = effectivePriceMinorSql({
         priceMinor: sql`${pricingSku.priceMinor}`,
         discountType: sql`${pricingSku.discountType}`,
@@ -367,19 +366,15 @@ export function marketListSkuInPriceRangeSql(
  * common min/max shortcut where a product with only 50 and 150 SKUs
  * incorrectly matches an 80–120 filter. In a market with live lists
  * (`market`), a SKU with a list price is tested by it, in the market's
- * currency; the others by the base bounds.
+ * currency; the others by the base bounds. As on the card, only what can be
+ * bought counts (a bundle by its items, a digital SKU by its files), unless
+ * the card itself says nothing of the product can (its stored flag).
  */
 export function buyerCatalogHasSkuInPriceRange(
     minPriceMinor?: number | SQL<number>,
     maxPriceMinor?: number | SQL<number>,
     market?: MarketListPriceFilter,
 ): SQL {
-    const buyerFilterAvailable = channelAvailableStockSql(skuStockRefs("buyer_filter_sku"));
-    const buyerAvailableSkuAvailable = channelAvailableStockSql(skuStockRefs("buyer_filter_available_sku"));
-    const available = sql`(
-        buyer_filter_sku.track_inventory = 0
-        OR ${buyerFilterAvailable} > 0
-    )`;
     const effectivePrice = effectivePriceMinorSql({
         priceMinor: sql.raw("buyer_filter_sku.price_minor"),
         discountType: sql.raw("buyer_filter_sku.discount_type"),
@@ -415,29 +410,15 @@ export function buyerCatalogHasSkuInPriceRange(
               )
           )
           AND (
-              ${available}
-              OR NOT EXISTS (
+              ${sellableUnitsSql({
+                  ...skuStockRefs("buyer_filter_sku"),
+                  track: sql.raw("buyer_filter_sku.track_inventory"),
+                  fulfillmentKind: sql.raw("buyer_filter_sku.fulfillment_kind"),
+              })} <> 0
+              OR EXISTS (
                   SELECT 1
-                  FROM product_variants AS buyer_filter_available_sku
-                  WHERE buyer_filter_available_sku.product_id = ${products.id}
-                    AND buyer_filter_available_sku.deleted_at IS NULL
-                    AND buyer_filter_available_sku.id <> 'default'
-                    AND (
-                        buyer_filter_available_sku.is_default = 0
-                        OR NOT EXISTS (
-                            SELECT 1
-                            FROM product_variants AS buyer_filter_available_option_sku
-                            WHERE buyer_filter_available_option_sku.product_id = ${products.id}
-                              AND buyer_filter_available_option_sku.deleted_at IS NULL
-                              AND buyer_filter_available_option_sku.id <> 'default'
-                              AND buyer_filter_available_option_sku.is_default = 0
-                              AND trim(coalesce(buyer_filter_available_option_sku.option_combination_key, '')) <> ''
-                        )
-                    )
-                    AND (
-                        buyer_filter_available_sku.track_inventory = 0
-                        OR ${buyerAvailableSkuAvailable} > 0
-                    )
+                  FROM product_buyer_state AS buyer_filter_card
+                  WHERE buyer_filter_card.product_id = ${products.id} AND buyer_filter_card.available_for_sale = 0
               )
           )
           ${inRange}

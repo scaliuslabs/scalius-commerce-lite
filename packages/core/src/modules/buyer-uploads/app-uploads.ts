@@ -17,7 +17,7 @@ import {
     type AdminUploadType,
 } from "@scalius/shared/buyer-uploads";
 import { sha256Hex } from "@scalius/shared/hash";
-import { planLimits } from "@scalius/shared/plan-limits";
+import { storeLimits } from "@scalius/shared/capacity";
 import {
     PLUGIN_UPLOAD_ID_PATTERN,
     pluginUploadReadBounds,
@@ -48,7 +48,7 @@ export interface StageAppUploadInput {
     appId: string;
     /** The admin route whose form takes the file. */
     route: string;
-    /** The most bytes this deployment takes (`planLimits().uploads.maxBytes`). */
+    /** The most bytes this deployment takes (`storeLimits().uploads.maxBytes`). */
     maxBytes: number;
     /** The name the browser sent (cleaned; its extension follows the sniffed type). */
     filename: string | null;
@@ -68,7 +68,7 @@ export interface StagedAppUpload {
 /**
  * Stores staff's file for one of the app's admin forms: typed from its bytes
  * (UTF-8 text without control characters or markup, whatever its name or
- * declared type), at most `maxBytes`, and at most the plan's
+ * declared type), at most `maxBytes`, and at most the store's
  * `stagedPerVisitor` live uploads per staff member. The object is written
  * first; a failed insert deletes it again.
  */
@@ -82,7 +82,7 @@ export async function stageAppUpload(db: Database, bucket: R2Bucket, input: Stag
         throw new AppError(400, "upload_type_not_accepted", "This file type is not accepted here. Choose a CSV file.", { accept: ADMIN_UPLOAD_TYPES });
     }
     const now = Math.floor(Date.now() / 1000);
-    const cap = planLimits().uploads.stagedPerVisitor;
+    const cap = storeLimits().uploads.stagedPerVisitor;
     const live = await db.select({ id: buyerUploads.id, createdAt: buyerUploads.createdAt }).from(buyerUploads)
         .where(and(isNull(buyerUploads.orderId), eq(buyerUploads.uploaderKey, input.uploaderKey), gte(buyerUploads.createdAt, now - BUYER_UPLOAD_ORPHAN_SECONDS)))
         .limit(cap)

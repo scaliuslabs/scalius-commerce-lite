@@ -27,6 +27,7 @@ import {
   summarizeDraft,
   sameDiscountDraft,
   validateDraft,
+  withoutUnchangedCodes,
   type DiscountDraft,
   type Scope,
   type SummaryFormat,
@@ -272,7 +273,7 @@ function EditorPage({ type, discount }: { type: DiscountType; discount?: Discoun
       }
       const result = await updateMutation.mutateAsync({
         id: discount.id,
-        input: { ...input, expectedRevision: revision ?? discount.revision },
+        input: { ...withoutUnchangedCodes(input, draft, baseline), expectedRevision: revision ?? discount.revision },
       });
       setRevision(result.revision);
       setStatus(result.status);

@@ -1,4 +1,5 @@
 import { appScopedKey, appScopedKeyAppId, isAppScopedKey } from "./plugins/ids";
+import { toLatinDigits } from "./phone-input";
 import { sha256HexSync } from "./hash";
 import { LINE_ADJUSTMENT_KEY, LINE_BUNDLE_KEY, LINE_ENTRY_WORDS_EN } from "./line-entry-words";
 import { ADD_ON_DETAILS_MAX, readAddOnDetails } from "./add-on-totals";
@@ -144,6 +145,8 @@ interface CustomizationFieldBase {
 export interface CustomizationTextField extends CustomizationFieldBase {
   type: "text" | "textarea";
   maxLength: number;
+  /** `text` only: the answer is numbers and nothing else (a player ID). Bangla digits and spaces are taken and stored as 0-9. */
+  digits?: true;
   /** Added once when the buyer fills the field. */
   priceMinor: number;
 }
@@ -328,10 +331,14 @@ function readField(
         ? CUSTOMIZATION_LIMITS.textMaxLength
         : CUSTOMIZATION_LIMITS.textareaMaxLength;
       if (raw.options !== undefined) issues.push(`${path}.options are only for select fields`);
+      if (raw.digits !== undefined && (typeof raw.digits !== "boolean" || (raw.digits && raw.type !== "text"))) {
+        issues.push(`${path}.digits is true or false, on text fields only`);
+      }
       return {
         ...base,
         type: raw.type,
         maxLength: readMaxLength(issues, `${path}.maxLength`, raw.maxLength, limit),
+        ...(raw.digits === true ? { digits: true as const } : {}),
         priceMinor: readPrice(issues, `${path}.priceMinor`, raw.priceMinor, options),
       };
     }
@@ -516,6 +523,9 @@ export function readLinePurchaseOptions(properties: string | readonly unknown[] 
 /** A transformed line's bundle (`cart.transform`), frozen beside its inputs as its title. */
 export const LINE_BUNDLE_PROPERTY_KEY = LINE_BUNDLE_KEY;
 
+/** The SKU and product a bundle was bought as. */
+export interface BundleParent { variantId: string; productId: string }
+
 /**
  * A bundle line's membership as checkout freezes it on the line's `_bundle`
  * entry (`cart.transform`): which bought bundle the line is part of and its
@@ -528,8 +538,12 @@ export interface OrderLineBundle {
   title: string;
   /** `kit`: the store's kit (a SKU made of other SKUs), sold as its items; `expand` and `merge`: an app's `cart.transform`. */
   kind: "expand" | "merge" | "kit";
-  /** A kit's own SKU and product, the thing the buyer chose; null for an app's bundle. */
-  kit: { variantId: string; productId: string } | null;
+  /**
+   * The SKU and product the buyer chose, sold as its components: a kit's, or
+   * an app's expanded bundle's. Null for a merged bundle (its lines are what
+   * the buyer chose) and for an app's bundle ordered before checkout froze it.
+   */
+  parent: BundleParent | null;
   /**
    * The one line of the bundle its buyer inputs and app add-ons are frozen
    * on: an expanded bundle's component holding the fewest per bundle unit
@@ -542,15 +556,15 @@ export interface OrderLineBundle {
   perUnit: number | null;
 }
 
-/** The facts a `_bundle` entry carries beside its title. */
-type FrozenBundleFacts = Omit<OrderLineBundle, "title">;
+/** The facts a `_bundle` entry carries beside its title. An order line never changes, so the parent keeps the key it was first stored under. */
+type FrozenBundleFacts = Omit<OrderLineBundle, "title" | "parent"> & { kit: BundleParent | null };
 
 /** A bundle line's `_bundle` entry: its title, as every surface shows it, and its membership. */
 export function lineBundleProperty(bundle: OrderLineBundle): ResolvedLineProperty & { bundle: FrozenBundleFacts } {
   const title = bundle.title.slice(0, 200);
   return {
     key: LINE_BUNDLE_PROPERTY_KEY, type: "text", label: LINE_ENTRY_WORDS_EN.lineBundleText, value: title, displayValue: title, priceMinor: 0,
-    bundle: { id: bundle.id, kind: bundle.kind, kit: bundle.kit, anchor: bundle.anchor, units: bundle.units, perUnit: bundle.perUnit },
+    bundle: { id: bundle.id, kind: bundle.kind, kit: bundle.parent, anchor: bundle.anchor, units: bundle.units, perUnit: bundle.perUnit },
   };
 }
 
@@ -573,19 +587,19 @@ export function readOrderLineBundle(
   if (!isRecord(entry) || typeof entry.value !== "string" || !isRecord(entry.bundle)) return null;
   const { id, kind, anchor, units, perUnit, kit } = entry.bundle;
   if (typeof id !== "string" || id.length === 0 || id.length > 128 || typeof anchor !== "boolean") return null;
-  if (kind === "merge") return { id, title: entry.value, kind, kit: null, anchor, units: null, perUnit: null };
+  if (kind === "merge") return { id, title: entry.value, kind, parent: null, anchor, units: null, perUnit: null };
   if ((kind !== "expand" && kind !== "kit") || !positiveCount(units) || !positiveCount(perUnit)) return null;
-  const kitSku = kind === "kit" && isRecord(kit) && typeof kit.variantId === "string" && kit.variantId.length > 0 && typeof kit.productId === "string" && kit.productId.length > 0
+  const parent = isRecord(kit) && typeof kit.variantId === "string" && kit.variantId.length > 0 && typeof kit.productId === "string" && kit.productId.length > 0
     ? { variantId: kit.variantId, productId: kit.productId }
     : null;
-  if (kind === "kit" && !kitSku) return null;
+  if (kind === "kit" && !parent) return null;
   // A store kit changes only in whole kits (staff amendments are refused otherwise), and order lines
   // are frozen: its lines read the kits they hold now. An app's bundle reads them only while unchanged.
   if (kind === "kit") return quantity % perUnit === 0
-    ? { id, title: entry.value, kind, kit: kitSku, anchor, units: quantity / perUnit, perUnit }
-    : { id, title: entry.value, kind, kit: kitSku, anchor, units: null, perUnit: null };
+    ? { id, title: entry.value, kind, parent, anchor, units: quantity / perUnit, perUnit }
+    : { id, title: entry.value, kind, parent, anchor, units: null, perUnit: null };
   const whole = units * perUnit === quantity;
-  return { id, title: entry.value, kind, kit: kitSku, anchor, units: whole ? units : null, perUnit: whole ? perUnit : null };
+  return { id, title: entry.value, kind, parent, anchor, units: whole ? units : null, perUnit: whole ? perUnit : null };
 }
 
 /**
@@ -644,12 +658,14 @@ export interface AppLineInputDeclaration {
   help?: string;
   type: LineInputFieldType;
   maxLength?: number;
+  /** `text` only: numbers and nothing else (`CustomizationTextField.digits`). */
+  digits?: boolean;
   options?: ReadonlyArray<{ value: string; label: string; confirm?: LineInputConfirm }>;
   /** Cart-wide apply and clear actions the host draws. */
   bulk?: LineInputBulk;
   /** Where the host draws its control (`LINE_INPUT_SURFACES`); absent: the buy form and the cart. */
   surfaces?: readonly LineInputSurface[];
-  /** `file`: the types, size and count it takes (`withBuyerUploadBounds` applies the plan's bounds). */
+  /** `file`: the types, size and count it takes (`withBuyerUploadBounds` applies the store's bounds). */
   accept?: readonly BuyerUploadType[];
   maxBytes?: number;
   maxFiles?: number;
@@ -827,7 +843,7 @@ export function withAppLineInputs(
         });
       } else {
         const limit = input.type === "text" ? CUSTOMIZATION_LIMITS.textMaxLength : CUSTOMIZATION_LIMITS.textareaMaxLength;
-        fields.push({ ...base, type: input.type, maxLength: Math.min(input.maxLength ?? limit, limit), priceMinor: 0 });
+        fields.push({ ...base, type: input.type, maxLength: Math.min(input.maxLength ?? limit, limit), ...(input.type === "text" && input.digits ? { digits: true as const } : {}), priceMinor: 0 });
       }
     }
   }
@@ -916,6 +932,7 @@ function fieldValue(field: CustomizationField, raw: string): string | null {
     const ids = parseBuyerUploadValue(value, field.maxFiles);
     return ids ? formatBuyerUploadValue(ids) : value;
   }
+  if (field.type === "text" && field.digits) return toLatinDigits(value).replace(/\s+/g, "");
   return value;
 }
 
@@ -961,6 +978,7 @@ function invalid(key: string | null, reason: string): ResolveLinePropertiesResul
 export type LineInputProblem =
   | { kind: "required" }
   | { kind: "too_long"; maxLength: number }
+  | { kind: "not_digits" }
   | { kind: "invalid" };
 
 /**
@@ -981,6 +999,9 @@ function fieldValueProblem(
       }
       if (hasControlCharacter(value) || (field.type === "text" && LINE_BREAKS.test(value))) {
         return { kind: "invalid", reason: "contains characters that are not allowed" };
+      }
+      if (field.type === "text" && field.digits && !/^[0-9]+$/.test(fieldValue(field, value)!)) {
+        return { kind: "not_digits", reason: "numbers only (0-9)" };
       }
       return null;
     case "checkbox":

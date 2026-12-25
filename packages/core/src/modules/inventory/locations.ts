@@ -277,19 +277,21 @@ export const updateInventoryLocationSchema = inventoryLocationInputSchema.extend
 });
 export type UpdateInventoryLocationInput = z.input<typeof updateInventoryLocationSchema>;
 
-/** The stored shape of a location form: blank optional text is null. */
+const blankIsNull = (value: string | null | undefined) => (value === undefined ? undefined : blankToNull(value));
+
+/** The stored shape of a location form: blank optional text is null. Left out: nothing on a new location, kept on an edit. */
 function locationValues(input: z.output<typeof inventoryLocationInputSchema>) {
     return {
         name: input.name,
         code: input.code,
-        kind: input.kind ?? "warehouse",
-        addressLine1: blankToNull(input.addressLine1),
-        addressLine2: blankToNull(input.addressLine2),
-        city: blankToNull(input.city),
-        postalCode: blankToNull(input.postalCode),
+        kind: input.kind,
+        addressLine1: blankIsNull(input.addressLine1),
+        addressLine2: blankIsNull(input.addressLine2),
+        city: blankIsNull(input.city),
+        postalCode: blankIsNull(input.postalCode),
         // Omitted: a new location takes the store's country, an edit keeps its own.
         countryCode: input.countryCode?.toUpperCase(),
-        phone: blankToNull(input.phone),
+        phone: blankIsNull(input.phone),
     };
 }
 
@@ -406,6 +408,7 @@ export async function createInventoryLocation(
         await db.insert(inventoryLocations).values({
             id,
             ...data,
+            kind: data.kind ?? "warehouse",
             countryCode,
             isDefault: false,
             status: "active",
@@ -662,7 +665,13 @@ export async function getVariantInventoryLevels(db: Database, variantId: string)
 export interface ProductInventoryLevels {
     productId: string;
     /** Every live SKU's units at each location holding some (zero levels are omitted). */
-    levels: Array<{ variantId: string; locationId: string; onHand: number }>;
+    levels: Array<{
+        variantId: string;
+        locationId: string;
+        onHand: number;
+        /** Of those, the units a transfer can take: never ones open orders hold. */
+        movable: number;
+    }>;
     /**
      * Units coming to each location: open purchase order quantities and
      * transfers in transit (rows with nothing incoming are omitted). Not on
@@ -681,6 +690,8 @@ export async function getProductInventoryLevels(db: Database, productId: string)
         variantId: inventoryLevels.variantId,
         locationId: inventoryLevels.locationId,
         onHand: inventoryLevels.onHand,
+        stock: productVariants.stock,
+        reservedStock: productVariants.reservedStock,
     })
         .from(inventoryLevels)
         .innerJoin(productVariants, eq(productVariants.id, inventoryLevels.variantId))
@@ -704,7 +715,10 @@ export async function getProductInventoryLevels(db: Database, productId: string)
         .where(and(eq(productVariants.productId, productId), isNull(productVariants.deletedAt)))
         .all();
     const incoming = await readIncomingStock(db, variantIds.map((row) => row.id));
-    return { productId, levels: rows.map((row) => ({ ...row, onHand: Number(row.onHand) })), incoming };
+    return { productId, levels: rows.map(({ stock, reservedStock, ...row }) => {
+        const onHand = Number(row.onHand);
+        return { ...row, onHand, movable: Math.min(onHand, Math.max(Number(stock) - Number(reservedStock), 0)) };
+    }), incoming };
 }
 
 /** A SKU's units held anywhere but the default location, largest first. */

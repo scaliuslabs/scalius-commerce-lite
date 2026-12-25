@@ -62,7 +62,6 @@ function EditCollectionPage() {
   });
   return (
     <CollectionForm
-      key={collectionId}
       categories={fo.categories || []}
       products={productLookup?.products ?? []}
       defaultValues={{

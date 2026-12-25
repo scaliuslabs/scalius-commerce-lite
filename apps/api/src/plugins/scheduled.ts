@@ -1,7 +1,7 @@
 // The plugin platform's part of the sweep rotation: bundled installations in
 // step with the deployed code, due cron slots and cron history retention; and,
 // on the nightly pass, every app's storage size (the bridge refuses new data
-// above the plan's size limit).
+// above the store's size limit).
 // With no bundled plugin and no active cron job it costs one indexed read;
 // market exchange rates refresh only while an exchange rate app is active.
 // (Event delivery retries and their retention ride the event sweep,
@@ -14,7 +14,7 @@ import { syncBundledPlugins, type BundledSyncResult } from "./bundled-sync";
 import { runDuePluginCron, type PluginCronTickResult } from "./cron";
 import type { MarketFxRefreshResult } from "@scalius/core/modules/markets";
 import { claimSystemKv, deleteSystemKv } from "@scalius/core/utils/system-kv";
-import { planLimits } from "@scalius/shared/plan-limits";
+import { storeLimits } from "@scalius/shared/capacity";
 import { workerCacheHint } from "@scalius/shared/worker-cache-hint";
 
 const BUNDLED_SYNCED_FOR_VERSION_KEY = "plugins:bundled-synced-for-version";
@@ -26,11 +26,15 @@ const BUNDLED_SYNCED_FOR_VERSION_KEY = "plugins:bundled-synced-for-version";
  * unreadable and does nothing (its payment methods leave checkout). Once per
  * Worker version, claimed in system_kv; the per-colo hint makes every later
  * tick free. A failed sync releases the claim, so the next tick retries. Each
- * tick syncs at most the plan's `bundledAppSyncsPerTick` apps (an install fills
- * most of a Free tick's 50 D1 queries) and releases the claim while any app is
+ * tick syncs at most the store's `bundledAppSyncsPerTick` apps (an install fills
+ * most of a small capacity tick's 50 D1 queries) and releases the claim while any app is
  * still behind, so the following ticks finish the rest.
  */
-export async function syncBundledPluginsOncePerDeploy(db: Database, env: Env): Promise<BundledSyncResult | null> {
+export async function syncBundledPluginsOncePerDeploy(
+  db: Database,
+  env: Env,
+  limit = storeLimits().background.bundledAppSyncsPerTick,
+): Promise<BundledSyncResult | null> {
   const version = env.CF_VERSION_METADATA?.id;
   if (typeof version !== "string" || version === "") return null;
   const hint = workerCacheHint(env, "bundled-sync", 86_400);
@@ -40,7 +44,7 @@ export async function syncBundledPluginsOncePerDeploy(db: Database, env: Env): P
     return null;
   }
   try {
-    const result = await syncBundledPlugins(db, undefined, planLimits().background.bundledAppSyncsPerTick);
+    const result = await syncBundledPlugins(db, undefined, limit);
     if (result.pending) {
       await deleteSystemKv(db, BUNDLED_SYNCED_FOR_VERSION_KEY);
       return result;
@@ -58,14 +62,17 @@ export async function runScheduledPluginMaintenance(
   env: Env,
   ctx: ExecutionContext,
   scheduledAtMs?: number,
-  options: { fxDue?: boolean } = {},
+  options: { fxDue?: boolean; maxRuns?: number } = {},
 ): Promise<{ bundled: BundledSyncResult; cron: PluginCronTickResult; prunedCronRuns: number; fx: MarketFxRefreshResult | null }> {
-  const bundled = await syncBundledPlugins(db);
-  const cron: PluginCronTickResult = await runDuePluginCron({ db, env, ctx, nowMs: scheduledAtMs ?? Date.now() });
+  const runs = options.maxRuns ?? storeLimits().background.pluginCronPerRun;
+  const bundled = await syncBundledPlugins(db, undefined, runs);
+  // Bringing an app in step costs what a cron run does, so each takes one of this run's.
+  const maxRuns = Math.max(0, runs - bundled.installed.length - bundled.updated.length);
+  const cron: PluginCronTickResult = await runDuePluginCron({ db, env, ctx, nowMs: scheduledAtMs ?? Date.now(), maxRuns });
   // Exchange rates from apps (markets.fx_rate_source), hourly (the caller
   // says when), only while an exchange rate app is active.
   const fx = bundled.fxApps && options.fxDue
-    ? await (await import("./providers/fx")).refreshAppFxRates(db, env)
+    ? await (await import("./providers/fx")).refreshAppFxRates(db, env, ctx)
     : null;
   return { bundled, cron, prunedCronRuns: (await prunePluginCronRunsStatement(db)).length, fx };
 }

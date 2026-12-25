@@ -299,7 +299,7 @@ const orderCreateObject = z.object({
     description: "File the order under this customer: its name, phone and email become the order's contact, so the app needs no contact scope. Send this or contact.",
   }),
   contact: z.object({
-    name: z.string().trim().min(3).max(100),
+    name: z.string().trim().min(1).max(100),
     email: z.string().trim().email().max(254).nullable().optional(),
     phone: z.string().trim().min(7).max(16).nullable().optional().openapi({ description: "Required for a cash-on-delivery order." }),
   }).strict().optional(),
@@ -333,7 +333,7 @@ const orderCreateObject = z.object({
     description: "The sales channel it sells from; omitted, the online store. An in-person sale names one: an app sells from its own channel (`<app id>:<channel>`, declared in its manifest).",
   }),
   pointOfSale: pointOfSaleInputSchema.optional().openapi({
-    description: "An in-person sale (channel `pos`): handed over at the counter of `locationId`, one of the sales channel's locations, whose stock it takes; paid by its `tenders` as it is placed (each recorded as a payment of its `via`; only cash gives change, `changeMinor` on the order's `pointOfSale`), and attributed to `staffMemberId` (staff.list). Send no delivery method or address, `shippingMinor: 0`, and no paymentMethod or paymentTerms. Refused before anything is written when the tenders do not cover the total (422 `pos_tender_short`, `pos_change_without_cash`) or the location lacks the units (409 `inventory_location_shortfall`).",
+    description: "An in-person sale (channel `pos`): handed over at the counter of `locationId`, one of the sales channel's locations, whose stock it takes; paid by its `tenders` as it is placed (each recorded as a payment of its `via`, so an app needs `write_payments` too; only cash gives change, `changeMinor` on the order's `pointOfSale`), and attributed to `staffMemberId` (staff.list). Send no delivery method or address, `shippingMinor: 0`, and no paymentMethod or paymentTerms. Refused before anything is written when the tenders do not cover the total (422 `pos_tender_short`, `pos_change_without_cash`) or the location lacks the units (409 `inventory_location_shortfall`).",
   }),
   expectedTotalMinor: minorMoney(z.number().int().min(0).max(MAX_MINOR_AMOUNT)).optional().openapi({
     description: "The total a quote (orders.quote) showed, in minor units: an order that would total anything else now (a price, a discount or tax changed since) is refused with 409 `manual_order_total_changed` and nothing is written.",
@@ -648,10 +648,15 @@ const fulfillmentCreateBody = z.object({
   kind: z.enum(MANUAL_FULFILLMENT_TYPES).openapi({
     description: "`ship`: sent with your own rider or carrier. `pickup`: the buyer collected it. `service`: the service was performed.",
   }),
-  lines: z.array(z.object({
-    orderItemId: z.string().min(1).max(180),
-    quantity: z.number().int().min(1).max(MAX_LINE_QUANTITY),
-  })).min(1).max(MAX_ORDER_LINES).optional().openapi({ description: "Which units to hand over; part of a line is fine. Omit for every unit of this kind not handed over yet." }),
+  lines: z.union([
+    z.literal("all"),
+    z.array(z.object({
+      orderItemId: z.string().min(1).max(180),
+      quantity: z.number().int().min(1).max(MAX_LINE_QUANTITY),
+    })).min(1).max(MAX_ORDER_LINES),
+  ], { error: "Say what you hand over: `lines` is a list of order lines with their units, or \"all\" for every unit of this kind not handed over yet. Leaving it out meant \"all\" before 2.0.0." }).openapi({
+    description: "Which units to hand over (part of a line is fine), or `all`: every unit of this kind not handed over yet.",
+  }),
   tracking: z.object({
     courierName: z.string().trim().max(120).optional(),
     trackingId: z.string().trim().max(180).optional(),
@@ -660,7 +665,7 @@ const fulfillmentCreateBody = z.object({
     amountMinor: minorAmount.optional().openapi({ description: "What the delivery cost, in minor units of the order's currency." }),
   }).strict().optional().openapi({ description: "Parcel details; only for `ship`." }),
   cashReceivedMinor: minorAmount.optional().openapi({
-    description: "Cash on delivery taken in the same action (`pickup`/`service`), in minor units of the order's currency. Must equal the balance due.",
+    description: "Cash on delivery taken in the same action (`pickup`/`service`), in minor units of the order's currency. Must equal the balance due. It records a payment, so an app needs `write_payments` too.",
   }),
 }).strict();
 
@@ -669,7 +674,7 @@ export async function resourceHandOver(c: Context, body: z.infer<typeof fulfillm
   return {
     requestKey: await scopedRequestKey(c, "dashboard.resources.fulfillments.create", headerKey),
     kind: body.kind,
-    lines: body.lines?.map((line) => ({ orderItemId: line.orderItemId, quantity: line.quantity })),
+    ...(body.lines === "all" ? {} : { lines: body.lines.map((line) => ({ orderItemId: line.orderItemId, quantity: line.quantity })) }),
     tracking: body.tracking && {
       courierName: body.tracking.courierName,
       trackingId: body.tracking.trackingId,

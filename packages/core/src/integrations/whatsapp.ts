@@ -56,6 +56,8 @@ type WhatsAppTemplateComponent =
 export interface WhatsAppCloudApiSettings {
   accessToken?: string;
   accessTokenConfigured: boolean;
+  /** A token is saved and cannot be opened any more. */
+  accessTokenUnreadable?: boolean;
   phoneNumberId?: string;
   authTemplateName: string;
   /** "" sends through the built-in Meta Cloud API; else an app messaging provider id (`<plugin id>:<provider id>`). */
@@ -105,7 +107,7 @@ export async function getWhatsAppCloudApiSettings(
   db: Database,
   encryptionKey?: string,
 ): Promise<WhatsAppCloudApiSettings> {
-  const stored = (await whatsappDocument.readDetailed(db, { encryptionKey })).value;
+  const { value: stored, secretErrors } = await whatsappDocument.readDetailed(db, { encryptionKey });
   const clean = (value: string) => {
     const trimmed = value.trim();
     return trimmed && !looksLikeWhatsAppPlaceholderCredential(trimmed) ? trimmed : undefined;
@@ -116,6 +118,7 @@ export async function getWhatsAppCloudApiSettings(
   return {
     accessToken,
     accessTokenConfigured: Boolean(accessToken),
+    ...(secretErrors.accessToken ? { accessTokenUnreadable: true } : {}),
     phoneNumberId: clean(stored.phoneNumberId),
     authTemplateName: !rawTemplateName
       ? "auth_otp"
@@ -206,7 +209,7 @@ export async function sendWhatsAppTemplateMessage(
   if (!response.ok) {
     return {
       success: false,
-      rawStatus: `HTTP ${response.status}`,
+      rawStatus: describeRefusal(response.status, responseText),
       rawResponse: summarizeWhatsAppErrorResponse(responseText, response.status),
       retryable: isRetryableWhatsAppFailure(response.status, responseText),
     };
@@ -297,12 +300,41 @@ const NOT_PROCESSED_GRAPH_CODES = new Set([4, 80007, 130429, 131056, 131016]);
  */
 function isRetryableWhatsAppFailure(status: number, responseText: string): boolean {
   if (status === 429 || status === 503) return true;
+  const code = graphErrorCode(responseText);
+  return code !== null && NOT_PROCESSED_GRAPH_CODES.has(code);
+}
+
+/** Meta's own number for the error, or null when its answer carries none. */
+function graphErrorCode(responseText: string): number | null {
   try {
-    const code = (JSON.parse(responseText) as { error?: { code?: unknown } }).error?.code;
-    return typeof code === "number" && NOT_PROCESSED_GRAPH_CODES.has(code);
+    const code = (JSON.parse(responseText) as { error?: { code?: unknown } | null } | null)?.error?.code;
+    return typeof code === "number" ? code : null;
   } catch {
-    return false;
+    return null;
   }
+}
+
+/**
+ * Graph error codes about the store's own token, permission, account or
+ * number: 0 and 190 (the token), 3, 10 and 131005 (permission), 33, 131045
+ * and 133010 (the sending number is gone or not registered), 368 and 131031
+ * (the account is blocked or locked) and 131042 (its payment method). 200 to
+ * 299 are permissions too. Every message fails while one of these stands.
+ */
+const SENDER_SETUP_GRAPH_CODES = new Set([0, 3, 10, 33, 190, 368, 131005, 131031, 131042, 131045, 133010]);
+
+/**
+ * The status a refusal is recorded under: Meta's own code when it sent one
+ * (its HTTP status alone cannot tell a wrong recipient from a wrong token),
+ * worded so the channel's block (notification-provider-health.ts) knows a
+ * sender setup failure from an answer about one message.
+ */
+function describeRefusal(status: number, responseText: string): string {
+  const code = graphErrorCode(responseText);
+  if (code === null) return `HTTP ${status}`;
+  return SENDER_SETUP_GRAPH_CODES.has(code) || (code >= 200 && code <= 299)
+    ? `sender not ready: Meta error ${code}`
+    : `Meta error ${code}`;
 }
 
 export function looksLikeWhatsAppPlaceholderCredential(

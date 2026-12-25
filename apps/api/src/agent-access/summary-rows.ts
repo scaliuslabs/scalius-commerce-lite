@@ -4,7 +4,7 @@
 // manifest is loaded); reading, cleaning and rendering stored rows needs none,
 // so the approvals runtime never loads the agent manifest.
 
-import { APPROVAL_RECORD_KINDS, approvalFieldKey, approvalFieldParentKey, approvalPercentOf, type ApprovalRecordKind } from "@scalius/shared/agent-approval";
+import { APPROVAL_RECORD_KINDS, approvalChannelsEvent, approvalFieldKey, approvalFieldParentKey, approvalPercentOf, approvalValueKey, type ApprovalRecordKind } from "@scalius/shared/agent-approval";
 import { APPROVAL_VOCABULARY_EN } from "../text-data/approval-vocabulary";
 
 export const SUMMARY_ROW_KINDS = ["change", "money", "target", "setting", "words", "note"] as const;
@@ -15,7 +15,7 @@ export const SUMMARY_VALUE_TYPES = ["enum", "text", "number", "boolean", "id", "
 export type SummaryValueType = (typeof SUMMARY_VALUE_TYPES)[number];
 
 /** What a note says; the page words it by its code, never by its text. */
-export const SUMMARY_NOTE_CODES = ["money_field", "step_reference", "body_not_shown", "refund_all", "refund_part", "left_out_all", "no_amount"] as const;
+export const SUMMARY_NOTE_CODES = ["money_field", "step_reference", "body_not_shown", "refund_all", "refund_part", "whole_balance", "no_amount", "contact_opens"] as const;
 export type SummaryNoteCode = (typeof SUMMARY_NOTE_CODES)[number];
 
 /**
@@ -31,11 +31,11 @@ export interface SummaryRow {
   field: string | null;
   /** The value, cleaned and bounded, as plain text: a title, ids, a setting's value, the agent's words. */
   text: string;
-  /** Money rows, and what a refund's order still has paid: the amount in major units, formatted (`99999.00`). */
+  /** Money rows, and what a note's order has paid or owes: the amount in major units, formatted (`99999.00`). */
   amount?: string;
   /** Money rows: the ISO 4217 code, or null when it cannot be resolved. */
   currency?: string | null;
-  /** Money rows: the stored amount it replaces, formatted as `amount` is, when the store read it. */
+  /** The stored value it replaces, when the store read it: a money row's formatted as `amount` is, a setting row's text ("" for none). */
   before?: string;
   /** Setting, target and words rows: every value the field carries (a target row: its ids; a secret: its last characters). */
   values?: Array<string | number | boolean | null>;
@@ -85,6 +85,8 @@ export function cleanSummaryText(value: string, max = SUMMARY_TEXT_MAX): string 
 function fieldWords(field: string | null): string {
   if (!field) return "Note";
   const labels = APPROVAL_VOCABULARY_EN.fields;
+  const event = approvalChannelsEvent(field);
+  if (event) return `${event.charAt(0).toUpperCase()}${event.slice(1).replaceAll("_", " ")}`;
   const parent = approvalFieldParentKey(field);
   if (parent && Object.hasOwn(labels, parent)) return labels[parent]!;
   const key = approvalFieldKey(field);
@@ -105,7 +107,7 @@ function valueWords(field: string | null, value: unknown): string {
     const values = APPROVAL_VOCABULARY_EN.values;
     const parent = approvalFieldParentKey(field);
     if (parent && Object.hasOwn(values, `${parent}=${text}`)) return values[`${parent}=${text}`]!;
-    const key = approvalFieldKey(field);
+    const key = approvalValueKey(field);
     if (Object.hasOwn(values, `${key}=${text}`)) return values[`${key}=${text}`]!;
   }
   return text;
@@ -139,12 +141,11 @@ export function summaryText(rows: readonly SummaryRow[], targets: ReadonlyArray<
         return `${fieldWords(row.field)} (the agent's own words, not checked by Scalius): ${JSON.stringify(typeof row.values?.[0] === "string" ? row.values[0] : row.text)}`;
       case "setting": {
         const values = row.values ?? [];
-        return `${fieldWords(row.field)}: ${values.length > 0 ? (row.type === "masked" ? values.map((tail) => `a secret ending in ${String(tail)}`) : values.map((value) => valueWords(row.field, value))).join(", ") : row.text || "none"}`;
+        const from = row.before !== undefined ? `${valueWords(row.field, row.before)} → ` : "";
+        return `${fieldWords(row.field)}: ${from}${values.length > 0 ? (row.type === "masked" ? values.map((tail) => `a secret ending in ${String(tail)}`) : values.map((value) => valueWords(row.field, value))).join(", ") : row.text || "none"}`;
       }
       case "note":
-        return row.code === "left_out_all"
-          ? `${fieldWords(row.field)}: not named, so this covers all of them`
-          : `Note: ${row.text}${row.amount ? ` (${row.amount} ${row.currency ?? ""}`.trimEnd() + " paid)" : ""}`;
+        return `Note: ${row.text}${row.amount ? ` (${row.amount} ${row.currency ?? ""}`.trimEnd() + (row.code === "whole_balance" ? " now)" : " paid)") : ""}`;
     }
   }).join("\n");
 }

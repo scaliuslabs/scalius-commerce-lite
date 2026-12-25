@@ -20,7 +20,7 @@ const label = appTextSchema(120);
 /**
  * What a `file` input (a line input or a checkout attribute) takes: the
  * accepted types (default every one of `BUYER_UPLOAD_TYPES`), the largest
- * file and the most files of one answer (default 1). The deployment's plan
+ * file and the most files of one answer (default 1). The store's capacity
  * bounds both again (`buyerUploadBounds`); the platform takes the lower value.
  */
 const fileDeclaration = {
@@ -141,6 +141,8 @@ export const lineInputDeclarationSchema = z.object({
   type: z.enum(LINE_INPUT_FIELD_TYPES),
   /** text up to 200 characters, textarea up to 1,000 (the default). */
   maxLength: z.number().int().min(1).max(CUSTOMIZATION_LIMITS.textareaMaxLength).optional(),
+  /** text only: numbers and nothing else (a player ID). The buyer may type Bangla digits; the app reads 0-9. */
+  digits: z.boolean().optional(),
   options: z.array(z.object({
     value: z.string().trim().min(1).max(CUSTOMIZATION_LIMITS.optionValueLength).regex(/^[^\r\n]*$/u),
     label: lineInputLabel,
@@ -193,6 +195,7 @@ export const lineInputDeclarationSchema = z.object({
   if (field.type === "select" ? !field.options?.length : field.options !== undefined) ctx.addIssue({ code: "custom", path: ["options"], message: field.type === "select" ? "A select needs options." : "Only a select has options." });
   if (field.options && new Set(field.options.map((option) => option.value)).size !== field.options.length) ctx.addIssue({ code: "custom", path: ["options"], message: "Option values must be unique." });
   if (field.maxLength !== undefined && field.type !== "text" && field.type !== "textarea") ctx.addIssue({ code: "custom", path: ["maxLength"], message: "Only text inputs have a maximum length." });
+  if (field.digits && field.type !== "text") ctx.addIssue({ code: "custom", path: ["digits"], message: "Only a text input takes numbers only." });
   if (field.maxLength !== undefined && field.type === "text" && field.maxLength > CUSTOMIZATION_LIMITS.textMaxLength) ctx.addIssue({ code: "custom", path: ["maxLength"], message: `A text input holds at most ${CUSTOMIZATION_LIMITS.textMaxLength} characters.` });
   const apply = field.bulk?.apply;
   if (apply) {

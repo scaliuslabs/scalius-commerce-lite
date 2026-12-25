@@ -106,7 +106,7 @@ export function registerAgentResources(server: McpServer, deps: ResourceDependen
     const operation = await getAuthorizedOperation(operationId, deps.surface, principal);
     if (!operation) throw new ResourceNotFoundError(uri.href);
     const described = describeForAgent(operation, "compact");
-    return json(uri, { ...describeOperation(operation, true), brief: described.value });
+    return json(uri, { ...describeOperation(operation), brief: described.value });
   });
 
   // Shared shapes only (the same names every full description and the public OpenAPI contract use):

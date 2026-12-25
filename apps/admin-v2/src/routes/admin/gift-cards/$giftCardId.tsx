@@ -18,5 +18,5 @@ export const Route = createFileRoute("/admin/gift-cards/$giftCardId")({
 function GiftCardPage() {
   const { giftCardId } = Route.useParams();
   const { data } = useSuspenseQuery(giftCardQueryOptions(giftCardId));
-  return <GiftCardDetail key={data.giftCard.id} card={data.giftCard} transactions={data.transactions} />;
+  return <GiftCardDetail card={data.giftCard} transactions={data.transactions} />;
 }

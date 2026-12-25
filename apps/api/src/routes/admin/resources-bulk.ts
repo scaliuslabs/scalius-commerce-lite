@@ -13,7 +13,7 @@ import type { Context } from "hono";
 import { and, desc, eq, lt, or } from "drizzle-orm";
 import { bulkRuns, BULK_RUN_KINDS, type BulkRunKind } from "@scalius/database/schema";
 import { readStoreCurrency } from "@scalius/core/modules/markets";
-import { planLimits } from "@scalius/shared/plan-limits";
+import { storeLimits } from "@scalius/shared/capacity";
 import { NotFoundError, ValidationError } from "../../utils/api-error";
 import { ok } from "../../utils/api-response";
 import {
@@ -75,7 +75,7 @@ const BulkRunResource = namedSharedSchema(z.object({
     id: z.string(),
     code: z.string().openapi({ description: "price_changed, price_not_positive, stock_version_conflict, below_reserved, not_found, retired, digital_stock, not_physical, product_revision_conflict or needs_price: a stale read has the name the single writes answer with." }),
   })),
-  errorCode: z.string().nullable().openapi({ description: "Why a failed run stopped." }),
+  errorCode: z.string().nullable().openapi({ description: "Why a failed run stopped. It keeps what it changed (`processed` of `total`): send its request again with `continueRunId` to finish it." }),
   createdAt: nullableIsoTimestampSchema,
   finishedAt: nullableIsoTimestampSchema,
 }), "BulkRun");
@@ -91,21 +91,23 @@ const runResponses = {
 };
 
 /** Starts (or previews) a run; small runs finish here, large ones after the response. */
-async function startRun(c: Context<{ Bindings: Env }>, operationId: string, run: BulkRunInput, idempotencyKey: string | undefined, dryRun: boolean | undefined) {
+async function startRun(c: Context<{ Bindings: Env }>, operationId: string, run: BulkRunInput, idempotencyKey: string | undefined, how: { dryRun?: boolean; continueRunId?: string }) {
   const db = c.get("db");
-  if (dryRun) return ok(c, { run: await previewBulkRun(db, run) });
+  if (how.dryRun && how.continueRunId) throw new ValidationError("A dry run previews the whole selection: leave out continueRunId.", { field: "continueRunId" });
+  if (how.dryRun) return ok(c, { run: await previewBulkRun(db, run) });
   const operationKey = await scopedRequestKey(c, operationId, idempotencyKey);
   const createdBy = requestActorId(c);
-  const { row, created } = await createBulkRun(db, run, { operationKey, createdBy, lease: true });
+  const { row, created } = await createBulkRun(db, run, { operationKey, createdBy, lease: true, continueRunId: how.continueRunId });
   const currency = run.kind === "variants.set_prices" ? (await readStoreCurrency(db)).code : null;
   let current: BulkRunRow | undefined = row;
-  if (created && row.total <= BULK_SYNC_MAX_ITEMS) {
+  const left = Math.max(0, row.total - row.processed);
+  if (created && left <= BULK_SYNC_MAX_ITEMS) {
     // One more chunk than the items need closes the walk on an exact multiple.
-    current = await advanceBulkRun(db, row.id, Math.ceil(row.total / BULK_CHUNK_ITEMS) + 1);
+    current = await advanceBulkRun(db, row.id, Math.ceil(left / BULK_CHUNK_ITEMS) + 1);
   } else if (created) {
     await db.update(bulkRuns).set({ leaseUntil: null }).where(eq(bulkRuns.id, row.id));
     // The drain may reach app jobs too, so it carries the Worker runtime they run with.
-    await afterResponse(c, "bulk run", () => drainBulkRuns(db, planLimits().background.bulkRunChunksPerDrain, { env: c.env, ctx: executionContextOf(c) }));
+    await afterResponse(c, "bulk run", () => drainBulkRuns(db, storeLimits().background.bulkRunChunksPerDrain, { env: c.env, ctx: executionContextOf(c) }));
     current = await readBulkRun(db, row.id);
   }
   const latest = current && isStaffBulkRun(current) ? current : row;
@@ -133,7 +135,7 @@ app.openapi(createRoute({
   responses: runResponses,
 }), async (c) => {
   const input = c.req.valid("json");
-  const { dryRun, ...rest } = input;
+  const { dryRun, continueRunId, ...rest } = input;
   const { change } = rest;
   if (change.mode === "set" || change.mode === "each") {
     const { priceIncrementMinor } = await readStoreCurrency(c.get("db"));
@@ -142,7 +144,7 @@ app.openapi(createRoute({
       throw new ValidationError(`Prices go in steps of ${priceIncrementMinor} minor units.`, { field: change.mode === "set" ? "change.amountMinor" : "variants" });
     }
   }
-  return startRun(c, "dashboard.resources.variants.bulk_set_prices", { kind: "variants.set_prices", input: await resolvePriceRequest(c.get("db"), rest) }, c.req.valid("header")["idempotency-key"], dryRun) as never;
+  return startRun(c, "dashboard.resources.variants.bulk_set_prices", { kind: "variants.set_prices", input: await resolvePriceRequest(c.get("db"), rest) }, c.req.valid("header")["idempotency-key"], { dryRun, continueRunId }) as never;
 });
 
 app.openapi(createRoute({
@@ -158,8 +160,8 @@ app.openapi(createRoute({
   request: { headers: idempotencyKeyHeaderSchema, body: jsonBody(bulkSetStockSchema) },
   responses: runResponses,
 }), async (c) => {
-  const { dryRun, ...input } = c.req.valid("json");
-  return startRun(c, "dashboard.resources.variants.bulk_set_stock", { kind: "variants.set_stock", input }, c.req.valid("header")["idempotency-key"], dryRun) as never;
+  const { dryRun, continueRunId, ...input } = c.req.valid("json");
+  return startRun(c, "dashboard.resources.variants.bulk_set_stock", { kind: "variants.set_stock", input }, c.req.valid("header")["idempotency-key"], { dryRun, continueRunId }) as never;
 });
 
 app.openapi(createRoute({
@@ -180,8 +182,8 @@ app.openapi(createRoute({
   request: { headers: idempotencyKeyHeaderSchema, body: jsonBody(bulkTagCustomersSchema) },
   responses: runResponses,
 }), async (c) => {
-  const { dryRun, ...input } = c.req.valid("json");
-  return startRun(c, "dashboard.resources.customers.bulk_tag", { kind: "customers.tag", input }, c.req.valid("header")["idempotency-key"], dryRun) as never;
+  const { dryRun, continueRunId, ...input } = c.req.valid("json");
+  return startRun(c, "dashboard.resources.customers.bulk_tag", { kind: "customers.tag", input }, c.req.valid("header")["idempotency-key"], { dryRun, continueRunId }) as never;
 });
 
 app.openapi(createRoute({
@@ -203,8 +205,8 @@ app.openapi(createRoute({
   request: { headers: idempotencyKeyHeaderSchema, body: jsonBody(bulkSetProductStatusSchema) },
   responses: runResponses,
 }), async (c) => {
-  const { dryRun, ...input } = c.req.valid("json");
-  return startRun(c, "dashboard.resources.products.bulk_set_status", { kind: "products.set_status", input }, c.req.valid("header")["idempotency-key"], dryRun) as never;
+  const { dryRun, continueRunId, ...input } = c.req.valid("json");
+  return startRun(c, "dashboard.resources.products.bulk_set_status", { kind: "products.set_status", input }, c.req.valid("header")["idempotency-key"], { dryRun, continueRunId }) as never;
 });
 
 app.openapi(createRoute({
@@ -225,8 +227,8 @@ app.openapi(createRoute({
   request: { headers: idempotencyKeyHeaderSchema, body: jsonBody(bulkPublishProductsSchema) },
   responses: runResponses,
 }), async (c) => {
-  const { dryRun, ...input } = c.req.valid("json");
-  return startRun(c, "dashboard.resources.products.bulk_publish", { kind: "products.publish", input }, c.req.valid("header")["idempotency-key"], dryRun) as never;
+  const { dryRun, continueRunId, ...input } = c.req.valid("json");
+  return startRun(c, "dashboard.resources.products.bulk_publish", { kind: "products.publish", input }, c.req.valid("header")["idempotency-key"], { dryRun, continueRunId }) as never;
 });
 
 const readResponses = { 400: errorResponses[400], 401: errorResponses[401], 403: errorResponses[403], 404: errorResponses[404], 429: errorResponses[429], 500: errorResponses[500] };

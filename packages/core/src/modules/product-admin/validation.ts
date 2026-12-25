@@ -35,7 +35,7 @@ import { unitCostAmountSchema } from "../inventory";
 import { templateAssignmentSchema } from "@scalius/shared/catalog-tree";
 import { MAX_PRODUCT_OPTION_COMBINATIONS } from "@scalius/shared/product-options";
 import { checkOutboundUrl, describeOutboundUrlIssue, OUTBOUND_URL_MAX_LENGTH } from "@scalius/shared/outbound-url";
-import { PLAN_LIMITS } from "@scalius/shared/plan-limits";
+import { LIMITS } from "@scalius/shared/capacity";
 
 const MIB = 1024 * 1024;
 
@@ -161,7 +161,7 @@ export const createProductMediaInputSchema = z.array(z.object({
 export const productMediaSourceUrlSchema = z.string().trim().max(OUTBOUND_URL_MAX_LENGTH).superRefine((value, context) => {
     const checked = checkOutboundUrl(value);
     if (!checked.ok) context.addIssue({ code: "custom", message: describeOutboundUrlIssue(checked.issue) });
-}).describe(`A public HTTPS image address, instead of mediaId: the create downloads it into the media library (once per store: a URL imported before is reused) and attaches it. One create imports at most ${PLAN_LIMITS.free.productImageImports.perCreate} addresses of files up to ${PLAN_LIMITS.free.productImageImports.maxBytes / MIB} MB on Workers Free (${PLAN_LIMITS.paid.productImageImports.perCreate} up to ${PLAN_LIMITS.paid.productImageImports.maxBytes / MIB} MB on Paid); import more or larger files with dashboard.media.import_url and name them by mediaId.`);
+}).describe(`A public HTTPS image address, instead of mediaId: the create downloads it into the media library (once per store: a URL imported before is reused) and attaches it. One create imports a few addresses (${LIMITS.productImageImports.perCreate.ceiling} at most, and files up to ${LIMITS.productImageImports.maxBytes.ceiling / MIB} MB; fewer and smaller where the store's host allows less, and the refusal names the number); import more or larger files with dashboard.media.import_url and name them by mediaId.`);
 
 /**
  * The create request's media: each item names its file by `mediaId` or by
@@ -257,8 +257,9 @@ const productBaseSchema = z.object({
         "Legacy variant-image metadata is not allowed. Assign images directly to SKUs.",
     ),
     canonicalPath: canonicalPathSchema,
-    noIndex: z.boolean().optional().default(false),
-    excludeFromSitemap: z.boolean().optional().default(false),
+    /** An edit that omits either keeps it; a create starts with both off. */
+    noIndex: z.boolean().optional(),
+    excludeFromSitemap: z.boolean().optional(),
     productCondition: productConditionSchema.nullable(),
     slug: z
         .string()
@@ -335,6 +336,8 @@ export const productCollectionIdsSchema = z.array(z.string().trim().min(1).max(1
 function createProductBody<Media extends z.ZodType>(media: Media) {
     return productBaseSchema
     .extend({
+        noIndex: z.boolean().optional().default(false),
+        excludeFromSitemap: z.boolean().optional().default(false),
         slug: productBaseSchema.shape.slug.optional()
             .describe("Omit to derive the web address from the name; a taken one gets a -2, -3… suffix."),
         productCondition: productConditionSchema,

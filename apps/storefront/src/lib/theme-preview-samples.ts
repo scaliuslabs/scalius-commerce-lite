@@ -196,6 +196,7 @@ export function themePreviewSampleReceipt(currency: SampleCurrency, languageCode
     zoneName: words.zone,
     areaName: null,
     totalAmount: major(amounts.total),
+    currencyDecimalPlaces: currency.decimalPlaces,
     shippingCharge: major(amounts.shipping),
     discountAmount: null,
     paymentMethod: "cod",

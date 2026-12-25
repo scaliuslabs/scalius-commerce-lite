@@ -888,7 +888,7 @@ async function resolveConfirmation(
     binding,
     rows,
     operationIds: steps.filter((step) => isConfirmGated(step.operation, step.changedMoneyFields)).map((step) => step.operation.operationId),
-  }));
+  }, deps.ctx));
   return {
     kind: "respond",
     result: agentErrorResult(
@@ -1225,7 +1225,7 @@ async function runWrite(deps: McpServerDependencies, args: WriteArgs, ctx: ToolC
           binding: await confirmBinding(confirmSteps),
           rows,
           operationIds: confirmSteps.filter((step) => isConfirmGated(step.operation, step.changedMoneyFields)).map((step) => step.operation.operationId),
-        }));
+        }, deps.ctx));
         confirmation = { ...link, approvalRequired: true, ...approvalReason(principal, confirmSteps) };
       } else {
         // A preview may select by filter; the change itself names its records, and the dry run says so.

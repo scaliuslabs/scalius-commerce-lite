@@ -34,7 +34,7 @@ import { and, sql, desc, eq, isNull, inArray, or, lt, type SQL } from "drizzle-o
 import { unixToDate } from "@scalius/shared/utils";
 import { base64UrlToText, textToBase64Url } from "@scalius/shared/base64url";
 import { maskPublicBuyerAvailability } from "@scalius/shared/buyer-availability";
-import { GOOGLE_CHANNEL_ID, ONLINE_STORE_CHANNEL_ID, type CatalogChannelId } from "@scalius/shared/sales-channels";
+import { AGENTS_CHANNEL_ID, GOOGLE_CHANNEL_ID, ONLINE_STORE_CHANNEL_ID, type CatalogChannelId } from "@scalius/shared/sales-channels";
 import type { Database } from "@scalius/database/client";
 import { ValidationError } from "@scalius/core/errors";
 import { storeCurrencyCodeSql, storeDecimalPlacesFromCode } from "../settings";
@@ -145,9 +145,10 @@ type StorefrontFeedProductListRow = {
 const STOREFRONT_FEED_CURSOR_PREFIX = "feed-v1.";
 
 /**
- * Merchant catalogue feeds list physical goods only (Wave A §15 Q12):
- * services and gift cards are left out, and digital SKUs wait for a Wave B
- * feed policy. The UCP catalogue reads the same projection.
+ * The ad feeds (Google, Meta) list physical goods with a picture only (Wave A
+ * §15 Q12). Buyer agents (the UCP catalogue, `AGENTS_CHANNEL_ID`) read the
+ * same projection without that rule: a download, a service or a product without
+ * a picture is for sale in the shop, so an agent can find it. Gift cards are in neither.
  */
 export const FEED_FULFILLMENT_KIND = "physical" as const;
 
@@ -336,17 +337,17 @@ async function readStorefrontFeedVariantMap(
     }
 
     const productsWithNonPhysicalSkus = new Set<string>();
-    const physicalRows = rows.filter((row) => {
-        if (row.fulfillmentKind === FEED_FULFILLMENT_KIND) return true;
+    const listedRows = rows.filter((row) => {
+        if (channel === AGENTS_CHANNEL_ID || row.fulfillmentKind === FEED_FULFILLMENT_KIND) return true;
         productsWithNonPhysicalSkus.add(row.productId);
         return false;
     });
     const [selectedOptionMap, mediaMap, market] = await Promise.all([
-        loadVariantSelectedOptions(db, physicalRows.map((row) => row.id)),
+        loadVariantSelectedOptions(db, listedRows.map((row) => row.id)),
         mediaMapPromise,
         marketPriceContextOf(marketPricing?.pricing),
     ]);
-    const { rows: pricedRows, productPrices } = feedRowsInMarket(market, physicalRows, marketPricing);
+    const { rows: pricedRows, productPrices } = feedRowsInMarket(market, listedRows, marketPricing);
     const variantMap = new Map<string, StorefrontFeedProductVariant[]>();
     for (const { fulfillmentKind: _fulfillmentKind, ...row } of pricedRows) {
         const resolvedImage = resolveSkuImageRepresentation(
@@ -453,8 +454,8 @@ export async function getStorefrontFeedProducts(
     // is on (an uncorrelated check, decided once).
     conditions.push(productPublishedToChannelSql(PRODUCT_ID_REF, channel));
     conditions.push(salesChannelActiveSql(channel));
-    conditions.push(feedSellsPhysicalGoods());
-    conditions.push(publicProductHasPrimaryDiscoveryImage());
+    if (channel === AGENTS_CHANNEL_ID) conditions.push(eq(products.isGiftCard, false));
+    else conditions.push(feedSellsPhysicalGoods(), publicProductHasPrimaryDiscoveryImage());
     // A presence's feed in its language (MARKETS-DESIGN D9): titles,
     // descriptions, handles, option labels, categories and brands.
     const translation = translationScopeOf(marketPricing);

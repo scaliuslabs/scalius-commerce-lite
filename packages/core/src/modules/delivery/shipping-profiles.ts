@@ -76,6 +76,8 @@ function shippedSkus(extra: ReturnType<typeof sql>) {
 }
 
 export async function listShippingProfiles(db: Database, decimalPlaces: number): Promise<ShippingProfileView[]> {
+    // Inlined, so the selected and grouped expressions are the same text on every provider.
+    const profileOf = sql<string>`coalesce(${products.shippingProfileId}, ${sql.raw(`'${DEFAULT_SHIPPING_PROFILE_ID}'`)})`;
     const [profiles, rates, counts] = await Promise.all([
         db.select().from(shippingProfiles).orderBy(sql`${shippingProfiles.id} <> ${DEFAULT_SHIPPING_PROFILE_ID}`, asc(shippingProfiles.createdAt), asc(shippingProfiles.id)),
         db.select().from(shippingProfileRates)
@@ -83,13 +85,13 @@ export async function listShippingProfiles(db: Database, decimalPlaces: number):
             .where(isNull(shippingMethods.deletedAt))
             .orderBy(asc(shippingProfileRates.sortOrder), asc(shippingProfileRates.id)),
         db.select({
-            profileId: sql<string>`coalesce(${products.shippingProfileId}, ${DEFAULT_SHIPPING_PROFILE_ID})`,
+            profileId: profileOf,
             count: sql<number>`count(*)`,
             unweighed: sql<number>`sum(CASE WHEN EXISTS (${shippedSkus(sql`AND ${productVariants.weight} IS NULL`)}) THEN 1 ELSE 0 END)`,
         })
             .from(products)
             .where(and(isNull(products.deletedAt), eq(products.isGiftCard, false), sql`EXISTS (${shippedSkus(sql``)})`))
-            .groupBy(sql`coalesce(${products.shippingProfileId}, ${DEFAULT_SHIPPING_PROFILE_ID})`),
+            .groupBy(profileOf),
     ]);
     const money = (minor: number | null) => (minor === null ? null : fromMinor(minor, decimalPlaces));
     return profiles.map((profile) => ({
@@ -289,7 +291,7 @@ export async function updateShippingProfile(
         await safeBatch(db, [
             buildBatchGuard(db, sql`EXISTS (SELECT 1 FROM shipping_profiles WHERE id = ${id} AND revision = ${expectedRevision})`, PROFILE_REVISION_GUARD),
             db.update(shippingProfiles)
-                .set({ name, defaultWeightGrams, revision: expectedRevision + 1, updatedAt: now })
+                .set({ name, ...(input.defaultWeightGrams === undefined ? {} : { defaultWeightGrams }), revision: expectedRevision + 1, updatedAt: now })
                 .where(eq(shippingProfiles.id, id)),
             ...(input.rates !== undefined
                 ? [db.delete(shippingProfileRates).where(eq(shippingProfileRates.profileId, id)), ...rateInsertStatements(db, id, rates)]

@@ -64,7 +64,7 @@ const anchor = (index: number) => `department-${index + 1}`;
     </nav>
     <header class="cat-index-head">
       <h1>{title}</h1>
-      {total > 0 && <p>{copy.directory.counts(formatCount(departments.length), formatCount(total))}</p>}
+      {total > 0 && <p>{copy.directory.counts(formatCount(total))}</p>}
     </header>
 
     {

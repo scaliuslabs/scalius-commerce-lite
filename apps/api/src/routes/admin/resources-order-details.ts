@@ -29,7 +29,7 @@ const orderUpdateBody = z.object({
     description: "The order `revision` you read (orders.get, or any order write's answer); a change since is refused with 409 `order_revision_conflict` and nothing changes.",
   }),
   contact: z.object({
-    name: z.string().trim().min(3).max(100).optional().openapi({ description: "Needs read_customer_names." }),
+    name: z.string().trim().min(1).max(100).optional().openapi({ description: "Needs read_customer_names." }),
     email: z.string().trim().email().max(254).nullable().optional().openapi({ description: "Null removes it. Needs read_customer_emails." }),
     phone: z.string().trim().min(7).max(16).optional().openapi({
       description: "Needs read_customer_phones. A new phone files the order under that phone's customer (unless a storefront account owns the order).",
@@ -111,8 +111,9 @@ app.openapi(createRoute({
   permission: PERMISSIONS.ORDERS_EDIT,
   // The dashboard's details edit (core updateOrderDetails) under the order's
   // required revision. Like dashboard.orders.update_details, a new phone or
-  // delivery address changes who receives the goods and pays on delivery: an
-  // agent's change of one waits for the owner.
+  // delivery address changes who receives the goods and pays on delivery, and
+  // whoever proves the order's phone or email sees the order: an agent's
+  // change of one waits for the owner.
   agent: {
     revision: "required",
     batch: "forbidden",
@@ -121,6 +122,7 @@ app.openapi(createRoute({
       preconditions: [{ input: "/body/expectedRevision", read: "/data/order/revision" }],
       fields: {
         "/body/contact/phone": "/data/order/contact/phone",
+        "/body/contact/email": "/data/order/contact/email",
         "/body/shippingAddress/countryCode": "/data/order/shippingAddress/countryCode",
         "/body/shippingAddress/line1": "/data/order/shippingAddress/line1",
         "/body/shippingAddress/line2": "/data/order/shippingAddress/line2",

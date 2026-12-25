@@ -9,7 +9,7 @@ import { getDecimalPlaces } from "@scalius/shared/currency";
 import { defaultPriceIncrementMinor, isWholeUnitIncrement } from "@scalius/shared/currency-policy";
 
 import type { DiscountMessageKey } from "~/i18n/discounts";
-import type { DiscountInput, DiscountRecord } from "~/lib/api-query-options/discounts";
+import type { DiscountInput, DiscountRecord, DiscountUpdateInput } from "~/lib/api-query-options/discounts";
 import { getStoreTimeZone } from "~/lib/store-time-zone";
 import type { DiscountType } from "./discount-kinds";
 import { toLatinDigits } from "@scalius/shared/phone-input";
@@ -307,8 +307,8 @@ export function draftFromDiscount(record: DiscountRecord, currencyCode: string):
     limitTotal: record.maxRedemptions !== null,
     totalUses: String(record.maxRedemptions ?? ""),
     oncePerCustomer: record.maxRedemptionsPerCustomer !== null,
-    eligibility: record.customerSegmentIds.length > 0 ? "segments" : "all",
-    customerSegmentIds: [...record.customerSegmentIds],
+    eligibility: record.customerSegmentIds === "all" ? "all" : "segments",
+    customerSegmentIds: record.customerSegmentIds === "all" ? [] : [...record.customerSegmentIds],
     combines: { ...record.combinesWith },
     startDate: start?.date ?? "",
     startTime: start?.time ?? "",
@@ -407,7 +407,7 @@ function scopeConfig(scope: Scope) {
 }
 
 /** API rule for a valid draft (call `validateDraft` first). */
-export function draftToInput(draft: DiscountDraft, currencyCode: string): DiscountInput {
+export function draftToInput(draft: DiscountDraft, currencyCode: string): Omit<DiscountUpdateInput, "expectedRevision"> {
   const currency = currencyCode.toUpperCase();
   const code = draft.code.trim().toUpperCase();
   const value = () => draft.valueKind === "percentage"
@@ -487,8 +487,19 @@ export function draftToInput(draft: DiscountDraft, currencyCode: string): Discou
     codes: isCode ? [{ code, isActive: true }] : [],
     conditions,
     effects,
-    customerSegmentIds: draft.eligibility === "segments" ? draft.customerSegmentIds : [],
+    customerSegmentIds: draft.eligibility === "segments" ? draft.customerSegmentIds : "all",
   };
+}
+
+/**
+ * What an edit sends of the codes: none unless the code or the method
+ * changed. The form shows the first code of a discount that can hold
+ * thousands, and a list sent replaces them all.
+ */
+export function withoutUnchangedCodes<Input extends { codes?: unknown }>(input: Input, draft: DiscountDraft, saved: DiscountDraft): Omit<Input, "codes"> & Partial<Pick<Input, "codes">> {
+  if (draft.method !== saved.method || draft.code !== saved.code) return input;
+  const { codes: _unchanged, ...rest } = input;
+  return rest;
 }
 
 /** Classes this draft may combine with (its own class never; nor shipping when it bundles free shipping). */

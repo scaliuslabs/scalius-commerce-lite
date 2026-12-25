@@ -27,6 +27,7 @@ import {
 import { PRODUCT_CONDITION_VALUES } from "@scalius/shared/product-condition";
 import { ATTRIBUTE_VALUE_MAX_LENGTH } from "@scalius/shared/catalog-attributes";
 import { MAX_MAJOR_AMOUNT } from "@scalius/shared/money";
+import { searchTextWithNames } from "../../search";
 import { sanitizeRichText } from "../../utils/rich-text";
 import { templateAssignmentSchema } from "@scalius/shared/catalog-tree";
 import {
@@ -276,7 +277,9 @@ type SQLiteBatchItem = BatchItem<"sqlite">;
 
 function chunkResult(value: string | null, totalCharacters: number, offset: number) {
     const text = value ?? "";
-    const nextOffset = offset + text.length < totalCharacters ? offset + text.length : null;
+    // Counted as the database counts them (`substr`, `length`): an emoji is one character.
+    const end = offset + Array.from(text).length;
+    const nextOffset = end < totalCharacters ? end : null;
     return { value: text, totalCharacters, offset, nextOffset, isNull: value === null };
 }
 
@@ -668,11 +671,12 @@ function applyTextRange(
     fieldName: string,
 ) {
     if (value === null) return null;
-    const text = current ?? "";
+    // Counted as `chunkResult` counts what the caller read.
+    const text = Array.from(current ?? "");
     if (offset > text.length || deleteCount > text.length - offset) {
         throw new ValidationError(`${fieldName} text range is outside the current value.`);
     }
-    const next = text.slice(0, offset) + value + text.slice(offset + deleteCount);
+    const next = text.slice(0, offset).join("") + value + text.slice(offset + deleteCount).join("");
     if (next.length > 100_000) {
         throw new ValidationError(`${fieldName} must contain at most 100000 characters.`);
     }
@@ -772,7 +776,7 @@ export async function planProductBaseSection(
         emiEligible: next.emiEligible,
         description: next.description,
         // Search reads this, not the markup (sanitizeRichText).
-        descriptionSearchText: description?.searchText.description,
+        descriptionSearchText: searchTextWithNames("product", description?.searchText.description),
         // The revision moves with the search text: the stale trigger keeps it.
         descriptionSearchRev: description ? sql`${products.descriptionSearchRev} + 1` : undefined,
         metaTitle: next.metaTitle,
@@ -887,7 +891,7 @@ async function updateTextSection(
         ? await sanitizeRichText({ description: value }, () => ({ description: row.value?.length }))
         : null;
     const values = description
-        ? { description: description.html.description ?? null, descriptionSearchText: description.searchText.description ?? null, descriptionSearchRev: sql`${products.descriptionSearchRev} + 1` }
+        ? { description: description.html.description ?? null, descriptionSearchText: searchTextWithNames("product", description.searchText.description ?? null), descriptionSearchRev: sql`${products.descriptionSearchRev} + 1` }
         : patch.field === "metaTitle"
             ? { metaTitle: value }
             : { metaDescription: value };

@@ -39,6 +39,7 @@ import {
   buildProductContentBlockCopyStatements,
   buildProductContentBlockReplaceStatements,
   catalogPriceColumns,
+  withKeptDiscount,
   catalogProjectionRefreshStatements,
   type CustomizationSchemaInput,
   type CustomizationView,
@@ -102,6 +103,7 @@ import { handleOrNumberedCopy } from "../../utils/text-match";
 import { getProductDetails } from "./read";
 import { COLLECTION_CONFIG_ID_LIMIT, normalizeCollectionConfig, stringifyCollectionConfig } from "../collections/browser";
 import { qualifiedColumn } from "../../utils/qualified-column";
+import { searchTextWithNames } from "../../search";
 import { sanitizeRichText } from "../../utils/rich-text";
 import { filterNull } from "../../utils/in-json-array";
 
@@ -860,8 +862,9 @@ type ProductSavePlan = {
     priceMinor: number;
     productPrice: ReturnType<typeof catalogPriceColumns>;
     customizationSchema: string | null | undefined;
-    attributes: readonly PlannedProductAttributeValue[];
-    content: ReadonlyArray<{ id: string; title: string; content: string; sortOrder: number }>;
+    /** Null: left out, so as stored. */
+    attributes: readonly PlannedProductAttributeValue[] | null;
+    content: ReadonlyArray<{ id: string; title: string; content: string; sortOrder: number }> | null;
     activeVariants: ReadonlyArray<{
         isDefault: boolean;
         optionCombinationKey: string | null;
@@ -967,8 +970,8 @@ async function unchangedProductSaveRevision(
         metaTitle: data.metaTitle,
         metaDescription: data.metaDescription,
         canonicalPath: data.canonicalPath ?? null,
-        noIndex: data.noIndex ?? false,
-        excludeFromSitemap: data.excludeFromSitemap ?? false,
+        noIndex: data.noIndex,
+        excludeFromSitemap: data.excludeFromSitemap,
         productCondition: data.productCondition,
         isActive: data.isActive,
         discountType,
@@ -1001,15 +1004,17 @@ async function unchangedProductSaveRevision(
     // Attribute values: the same typed rows (a new enum value is a change).
     const valueKey = (row: { attributeId: string; value: string; valueNumber: number | null; valueId: string | null }) =>
         JSON.stringify([row.attributeId, row.value, row.valueNumber === null ? null : Number(row.valueNumber), row.valueId ?? null]);
-    if (plan.attributes.some((row) => row.kind === "enum" && row.valueId === null)) return null;
-    const plannedValues = plan.attributes.map(valueKey).sort();
-    const storedValues = attributeRows.map(valueKey).sort();
-    if (JSON.stringify(plannedValues) !== JSON.stringify(storedValues)) return null;
+    if (plan.attributes) {
+        if (plan.attributes.some((row) => row.kind === "enum" && row.valueId === null)) return null;
+        const plannedValues = plan.attributes.map(valueKey).sort();
+        const storedValues = attributeRows.map(valueKey).sort();
+        if (JSON.stringify(plannedValues) !== JSON.stringify(storedValues)) return null;
+    }
 
     // Rich content: the same items.
     const contentKey = (row: { id: string; title: string; content: string; sortOrder: number }) =>
         JSON.stringify([row.id, row.title, row.content, row.sortOrder]);
-    if (JSON.stringify(plan.content.map(contentKey).sort()) !== JSON.stringify(contentRows.map(contentKey).sort())) return null;
+    if (plan.content && JSON.stringify(plan.content.map(contentKey).sort()) !== JSON.stringify(contentRows.map(contentKey).sort())) return null;
 
     return current.aggregateRevision;
 }
@@ -1176,10 +1181,10 @@ function planProductSaveCosts(
               AND ${productVariants.productId} = ${id}
               AND ${productVariants.deletedAt} IS NULL
             WHERE ${productVariants.id} IS NULL
-               OR NOT (${productVariants.costMinor} IS json_extract(change.value, '$.expected'))
+               OR NOT (${productVariants.costMinor} IS CAST(json_extract(change.value, '$.expected') AS INTEGER))
         )`, SKU_COST_CHANGED_GUARD),
         db.update(productVariants).set({
-            costMinor: sql`(SELECT json_extract(change.value, '$.cost') FROM json_each(${payload}) AS change
+            costMinor: sql`(SELECT CAST(json_extract(change.value, '$.cost') AS INTEGER) FROM json_each(${payload}) AS change
                 WHERE json_extract(change.value, '$.id') = ${productVariants.id})`,
             updatedAt: sql`unixepoch()`,
         }).where(and(
@@ -1230,6 +1235,9 @@ export async function updateProduct(
             isGiftCard: products.isGiftCard,
             shippingProfileId: products.shippingProfileId,
             freeDelivery: products.freeDelivery,
+            discountType: products.discountType,
+            discountBps: products.discountBps,
+            discountAmountMinor: products.discountAmountMinor,
             storeCurrencyCode: storeCurrencyCodeSql(),
             storePriceIncrementMinor: storePriceIncrementSql(),
         })
@@ -1257,20 +1265,20 @@ export async function updateProduct(
         throw new ConflictError("A product with this slug already exists");
     }
 
-    const attributeRows = await prepareProductAttributeValueRows(db, id, data.attributes ?? []);
+    // Attributes and detail tabs left out stay as they are; an empty list removes them.
+    const attributeRows = data.attributes === undefined ? null : await prepareProductAttributeValueRows(db, id, data.attributes);
     await assertLiveCatalogRefs(db, { brandId: data.brandId });
     data = withoutGiftCardWarranty(data, data.isGiftCard ?? existingProduct.isGiftCard === true);
     await assertLiveWarrantyPolicy(db, data.warrantyPolicyId);
     const shippingProfile = await resolveProductShippingProfile(db, data, existingProduct);
     const currency = storeCurrencyFromSql(existingProduct.storeCurrencyCode, existingProduct.storePriceIncrementMinor);
-    const productPrice = catalogPriceColumns(data, currency);
     const priceMinor = toStoreMinor(data.price, currency);
     // Omitted keeps the stored buyer inputs; null removes them.
     const customizationSchema = data.customizationSchema === undefined
         ? undefined
         : toStoredCustomizationSchema(data.customizationSchema, currency);
 
-    const contentToInsert = (data.additionalInfo ?? [])
+    const contentToInsert = data.additionalInfo === undefined ? null : data.additionalInfo
         .filter((item) => item.title.trim() && item.content.trim())
         .map((item) => ({
             id: item.id.startsWith("item-") ? `prc_${nanoid()}` : item.id,
@@ -1303,8 +1311,11 @@ export async function updateProduct(
     const isGiftCard = data.isGiftCard ?? existingProduct.isGiftCard === true;
     if (isGiftCard) assertGiftCardUpdateAllowed(data, activeVariants);
     // Options sent with this save, or kept from before (a save without a simple SKU keeps them).
-    assertNoProductDiscountWithOptions(data, Boolean(data.optionMatrix)
-        || (!data.defaultSku && activeVariants.some((variant) => !variant.isDefault)));
+    const hasOptions = Boolean(data.optionMatrix) || (!data.defaultSku && activeVariants.some((variant) => !variant.isDefault));
+    assertNoProductDiscountWithOptions(data, hasOptions);
+    // A discount left out stays; a product with options or a gift card has none to keep.
+    if (!hasOptions && !isGiftCard) data = withKeptDiscount(data, existingProduct, currency.decimalPlaces);
+    const productPrice = catalogPriceColumns(data, currency);
     // The Shipping card's kind: a SKU turns digital only without stock (its
     // stock becomes its licence keys). Gift cards keep their own rules.
     const fulfillmentKind = data.fulfillmentKind;
@@ -1346,7 +1357,7 @@ export async function updateProduct(
         priceMinor,
         productPrice,
         customizationSchema,
-        attributes: attributeRows.planned,
+        attributes: attributeRows?.planned ?? null,
         content: contentToInsert,
         activeVariants,
         mediaPlan,
@@ -1371,7 +1382,7 @@ export async function updateProduct(
             .set({
                 name: data.name,
                 description: data.description,
-                descriptionSearchText: sanitized.descriptionSearchText,
+                descriptionSearchText: searchTextWithNames("product", sanitized.descriptionSearchText),
                 // The revision moves with the search text: the stale trigger keeps it.
                 descriptionSearchRev: sanitized.descriptionSearchText === undefined ? undefined : sql`${products.descriptionSearchRev} + 1`,
                 priceMinor: productPriceMinorSql(id, priceMinor),
@@ -1384,8 +1395,9 @@ export async function updateProduct(
                 metaTitle: data.metaTitle,
                 metaDescription: data.metaDescription,
                 canonicalPath: data.canonicalPath ?? null,
-                noIndex: data.noIndex ?? false,
-                excludeFromSitemap: data.excludeFromSitemap ?? false,
+                // Omitted keeps both search switches.
+                noIndex: data.noIndex,
+                excludeFromSitemap: data.excludeFromSitemap,
                 productCondition: data.productCondition,
                 isActive: data.isActive,
                 discountType: data.discountType || "percentage",
@@ -1410,12 +1422,12 @@ export async function updateProduct(
     }
     if (detailsChanged) batchOps.push(
         ...buildProductMediaUpdateStatements(db, id, mediaPlan, clearSkuImageIds),
-        db.delete(productAttributeValues).where(eq(productAttributeValues.productId, id)),
-        db.delete(productRichContent).where(eq(productRichContent.productId, id)),
-        ...attributeRows.statements,
+        ...(attributeRows ? [db.delete(productAttributeValues).where(eq(productAttributeValues.productId, id))] : []),
+        ...(contentToInsert ? [db.delete(productRichContent).where(eq(productRichContent.productId, id))] : []),
+        ...(attributeRows?.statements ?? []),
     );
 
-    if (detailsChanged && contentToInsert.length > 0) {
+    if (detailsChanged && contentToInsert && contentToInsert.length > 0) {
         for (let index = 0; index < contentToInsert.length; index += PRODUCT_AGGREGATE_INSERT_CHUNK) {
             batchOps.push(db.insert(productRichContent).values(
                 contentToInsert.slice(index, index + PRODUCT_AGGREGATE_INSERT_CHUNK),
@@ -1618,6 +1630,7 @@ function customizationInputFromView(view: CustomizationView | null): Customizati
             required: field.required,
             help: field.help,
             ...(field.maxLength !== null ? { maxLength: field.maxLength } : {}),
+            ...(field.digits ? { digits: true } : {}),
             ...(field.type === "select"
                 ? { options: field.options.map((option) => ({ value: option.value, label: option.label, price: option.price })) }
                 : { price: field.price }),

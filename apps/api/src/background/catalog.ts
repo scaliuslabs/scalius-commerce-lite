@@ -2,7 +2,7 @@
 //
 // - Recommendation refresh after a catalogue write: the written products and
 //   their bounded peers are recomputed right after the response, as many as
-//   the plan profile allows; the rotation heals the rest.
+//   the capacity allows; the rotation heals the rest.
 // - The recommendation rotation: each run first refreshes the products a
 //   buyer read queued (catalog/recommendation-queue.ts: a page found no
 //   stored list and was served the fallback), then the next public products
@@ -21,7 +21,7 @@
 import type { Database } from "@scalius/database/client";
 import { systemKv } from "@scalius/database/schema";
 import { getSystemKv, putSystemKv } from "@scalius/core/utils/system-kv";
-import { planLimits } from "@scalius/shared/plan-limits";
+import { storeLimits } from "@scalius/shared/capacity";
 import { and, desc, eq, gt, lt, or } from "drizzle-orm";
 import type { CatalogProjectionRebuildResult } from "@scalius/core/modules/products";
 import { afterResponse, type BackgroundCaller } from "./after-response";
@@ -41,7 +41,7 @@ export async function refreshRecommendationsAfterWrite(
   await afterResponse(caller, "recommendation refresh", async () => {
     const { recommendationRefreshTargets, refreshProductRecommendations } = await import("@scalius/core/modules/catalog");
     const targets = await recommendationRefreshTargets(db, productIds);
-    await refreshProductRecommendations(db, targets.slice(0, planLimits().background.recommendationProductsAfterWrite));
+    await refreshProductRecommendations(db, targets.slice(0, storeLimits().background.recommendationProductsAfterWrite));
   });
 }
 
@@ -74,13 +74,13 @@ function readRotationCursor(raw: string | null): RotationCursor | null {
 
 /**
  * One rotation step: first the products a buyer read queued (no stored list
- * yet), then the next public products of the lap, up to the plan's per-run
+ * yet), then the next public products of the lap, up to the store's per-run
  * size in all. Returns how many were refreshed (0 while nothing is queued,
  * the day's lap is done or no ranking input changed since it started).
  */
 export async function rotateRecommendations(db: Database, nowSeconds = Math.floor(Date.now() / 1000)): Promise<number> {
   const catalog = await import("@scalius/core/modules/catalog");
-  const limit = planLimits().background.recommendationRotationPerRun;
+  const limit = storeLimits().background.recommendationRotationPerRun;
   // The cursor and the queue in one read.
   const state = await catalog.readRecommendationRotation(db, RECOMMENDATION_ROTATION_CURSOR_KEY, limit);
   const queued = state.queued;
@@ -204,22 +204,24 @@ export function projectionRebuildDueProbe(db: Database) {
 }
 
 /**
- * Runs up to this plan's chunks of a requested lap. Returns the products
+ * Runs up to the store's chunks of a requested lap. Returns the products
  * recomputed. Each save is a compare-and-set on the stored state: a request
  * that lands meanwhile wins, and the next drain continues from it.
  */
-export async function drainCatalogProjectionRebuild(db: Database): Promise<number> {
+export async function drainCatalogProjectionRebuild(db: Database, chunks = storeLimits().background.catalogRebuildChunksPerDrain): Promise<number> {
   // One read: the lap's state and whether a kit's items moved (the queue's keys sort before the cursor's).
   const found = await db.select({ key: systemKv.key, value: systemKv.value }).from(systemKv)
     .where(or(eq(systemKv.key, PROJECTION_REBUILD_CURSOR_KEY), and(gt(systemKv.key, "catalog:kit-items:"), lt(systemKv.key, "catalog:kit-items;"))))
     .orderBy(desc(systemKv.key)).limit(2);
   const products = await import("@scalius/core/modules/products");
-  const limits = planLimits().background;
+  const limits = storeLimits().background;
   let processed = 0;
+  let left = chunks;
   // The kits whose items moved since their last refresh, a chunk at a time, first.
   if (found.some((row) => row.key !== PROJECTION_REBUILD_CURSOR_KEY)) {
     const seen = new Set<string>();
-    for (let chunk = 0; chunk < limits.catalogRebuildChunksPerDrain; chunk += 1) {
+    while (left > 0) {
+      left -= 1;
       const kits = await products.refreshQueuedKitItems(db, limits.catalogRebuildChunk, seen);
       processed += kits.processed;
       if (kits.done) break;
@@ -228,7 +230,8 @@ export async function drainCatalogProjectionRebuild(db: Database): Promise<numbe
   let raw = found.find((row) => row.key === PROJECTION_REBUILD_CURSOR_KEY)?.value ?? null;
   let state = parseCatalogRebuildState(raw);
   if (raw === null || state === null) return processed;
-  for (let chunk = 0; chunk < limits.catalogRebuildChunksPerDrain; chunk += 1) {
+  while (left > 0) {
+    left -= 1;
     const range = { afterProductId: state.after, untilProductId: state.wrapped ? state.stop : null };
     const result: CatalogProjectionRebuildResult = state.mode === "bands"
       ? await products.refreshCatalogAvailabilityBands(db, { ...range, limit: limits.catalogBandRefreshChunk })
@@ -257,15 +260,15 @@ export async function drainCatalogProjectionRebuild(db: Database): Promise<numbe
 /**
  * Catalogue feed files: a start inside any file holding more products than a
  * file lists (core/modules/catalog/feed-files.ts), a bounded number of file
- * reads per drain. Due only after a plan change, while checking every file,
+ * reads per drain. Due only after the capacity changes, while checking every file,
  * or once products were created.
  */
-export async function drainFeedFiles(db: Database) {
+export async function drainFeedFiles(db: Database, checks = storeLimits().background.feedFileChecksPerDrain) {
   const { maintainFeedFiles } = await import("@scalius/core/modules/catalog");
-  return maintainFeedFiles(db, planLimits().lists.feedProductsPerRequest, planLimits().background.feedFileChecksPerDrain);
+  return maintainFeedFiles(db, storeLimits().lists.feedProductsPerRequest, checks);
 }
 
 export async function feedFilesDueProbes() {
   const { feedFilesDueProbes: probes } = await import("@scalius/core/modules/catalog");
-  return probes(planLimits().lists.feedProductsPerRequest);
+  return probes(storeLimits().lists.feedProductsPerRequest);
 }

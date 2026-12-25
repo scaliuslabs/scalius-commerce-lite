@@ -119,7 +119,7 @@
           },
           "minItems": 1,
           "maxItems": 50,
-          "description": "The items to create, each the single create's body plus `key`. At most the plan's bound per call (Free fewer than Paid): over it is refused with 400 and nothing is created."
+          "description": "The items to create, each the single create's body plus `key`. At most the store's own bound per call: over it is refused with 400 and nothing is created."
          }
         },
         "required": [
@@ -739,7 +739,7 @@
           "type": "string",
           "nullable": true,
           "maxLength": 20000,
-          "description": "Buyer-facing brand story shown on the brand page (sanitised rich text)."
+          "description": "Buyer-facing brand story shown on the brand page (sanitised rich text). Omit to keep it."
          },
          "logoMediaId": {
           "type": "string",
@@ -769,12 +769,10 @@
           "nullable": true
          },
          "noIndex": {
-          "type": "boolean",
-          "default": false
+          "type": "boolean"
          },
          "excludeFromSitemap": {
-          "type": "boolean",
-          "default": false
+          "type": "boolean"
          },
          "listingTemplate": {
           "type": "string",
@@ -991,7 +989,7 @@
           },
           "minItems": 1,
           "maxItems": 50,
-          "description": "The items to create, each the single create's body plus `key`. At most the plan's bound per call (Free fewer than Paid): over it is refused with 400 and nothing is created."
+          "description": "The items to create, each the single create's body plus `key`. At most the store's own bound per call: over it is refused with 400 and nothing is created."
          }
         },
         "required": [
@@ -1586,12 +1584,10 @@
           "nullable": true
          },
          "noIndex": {
-          "type": "boolean",
-          "default": false
+          "type": "boolean"
          },
          "excludeFromSitemap": {
-          "type": "boolean",
-          "default": false
+          "type": "boolean"
          },
          "image": {
           "type": "object",
@@ -5680,7 +5676,7 @@
           "type": "string",
           "minLength": 1,
           "maxLength": 80,
-          "description": "The schedule's IANA time zone, such as Europe/London. Omit it for the store's zone (Settings → Store details)."
+          "description": "The schedule's IANA time zone, such as Europe/London. A new discount without one takes the store's zone (Settings → Store details)."
          },
          "maxRedemptions": {
           "type": "integer",
@@ -6396,15 +6392,13 @@
          "priority": {
           "type": "integer",
           "minimum": 0,
-          "maximum": 10000,
-          "default": 100
+          "maximum": 10000
          },
          "conflictPolicy": {
           "type": "string",
           "enum": [
            "best"
-          ],
-          "default": "best"
+          ]
          },
          "combinesWith": {
           "type": "object",
@@ -6419,11 +6413,6 @@
             "type": "boolean"
            }
           },
-          "default": {
-           "product": false,
-           "order": false,
-           "shipping": false
-          },
           "required": [
            "product",
            "order",
@@ -6436,35 +6425,31 @@
           "type": "string",
           "nullable": true,
           "format": "date-time",
-          "default": null,
           "description": "When it starts; null: now."
          },
          "endsAt": {
           "type": "string",
           "nullable": true,
           "format": "date-time",
-          "default": null,
           "description": "When it ends; null: never."
          },
          "timeZone": {
           "type": "string",
           "minLength": 1,
           "maxLength": 80,
-          "description": "The schedule's IANA time zone, such as Europe/London. Omit it for the store's zone (Settings → Store details)."
+          "description": "The schedule's IANA time zone, such as Europe/London. A new discount without one takes the store's zone (Settings → Store details)."
          },
          "maxRedemptions": {
           "type": "integer",
           "nullable": true,
           "minimum": 0,
-          "exclusiveMinimum": true,
-          "default": null
+          "exclusiveMinimum": true
          },
          "maxRedemptionsPerCustomer": {
           "type": "integer",
           "nullable": true,
           "minimum": 0,
-          "exclusiveMinimum": true,
-          "default": null
+          "exclusiveMinimum": true
          },
          "maxDiscountSpendMinor": {
           "type": "integer",
@@ -6472,7 +6457,6 @@
           "minimum": 0,
           "exclusiveMinimum": true,
           "maximum": 9000000000000,
-          "default": null,
           "x-scalius-money": {
            "unit": "minor",
            "currency": "named"
@@ -6483,7 +6467,6 @@
           "type": "string",
           "nullable": true,
           "pattern": "^[A-Z]{3}$",
-          "default": null,
           "description": "The spend budget's currency (ISO 4217), with maxDiscountSpendMinor."
          },
          "codes": {
@@ -6508,8 +6491,7 @@
            ],
            "additionalProperties": false
           },
-          "maxItems": 90,
-          "default": []
+          "maxItems": 90
          },
          "conditions": {
           "type": "array",
@@ -6630,8 +6612,7 @@
             }
            ]
           },
-          "maxItems": 20,
-          "default": []
+          "maxItems": 20
          },
          "effects": {
           "type": "array",
@@ -6912,15 +6893,11 @@
            "maxLength": 40
           },
           "maxItems": 5,
-          "default": [],
           "description": "Only signed-in customers in any of these customer segments get this discount; empty means every customer."
          }
         },
         "required": [
-         "expectedRevision",
-         "name",
-         "method",
-         "effects"
+         "expectedRevision"
         ],
         "additionalProperties": false
        }
@@ -21122,7 +21099,7 @@
           },
           "minItems": 1,
           "maxItems": 20,
-          "description": "The items to create, each the single create's body plus `key`. At most the plan's bound per call (Free fewer than Paid): over it is refused with 400 and nothing is created."
+          "description": "The items to create, each the single create's body plus `key`. At most the store's own bound per call: over it is refused with 400 and nothing is created."
          }
         },
         "required": [
@@ -24961,6 +24938,10 @@
            "note": {
             "type": "string",
             "maxLength": 500
+           },
+           "sendUnpaid": {
+            "type": "boolean",
+            "description": "Book the courier although the order still owes money the courier will not collect (an online order not paid in full). Without it such an order is refused."
            }
           },
           "additionalProperties": false
@@ -38162,12 +38143,6 @@
       "placeIds"
      ]
     },
-    "fulfillmentLocationId": {
-     "type": "string",
-     "nullable": true,
-     "minLength": 1,
-     "maxLength": 128
-    },
     "revision": {
      "type": "integer"
     },
@@ -38379,7 +38354,7 @@
            "kit"
           ]
          },
-         "kit": {
+         "parent": {
           "type": "object",
           "nullable": true,
           "properties": {
@@ -38419,7 +38394,7 @@
          "id",
          "title",
          "kind",
-         "kit",
+         "parent",
          "anchor",
          "units",
          "perUnit"
@@ -38641,7 +38616,6 @@
     "shippingMethodId",
     "shippingAddress",
     "billingAddress",
-    "fulfillmentLocationId",
     "revision",
     "lines",
     "attributes",
@@ -41022,6 +40996,13 @@
      },
      "description": "Market web addresses in this language (`en-in`; `''` is the store's own URL)."
     },
+    "livePaths": {
+     "type": "array",
+     "items": {
+      "type": "string"
+     },
+     "description": "Where buyers read it now, as subfolders of the store (`bn` is `/bn`; `''` is the store's own URL); empty while unpublished."
+    },
     "translatedResources": {
      "type": "integer",
      "minimum": 0,
@@ -41033,6 +41014,7 @@
     "published",
     "isDefault",
     "presences",
+    "livePaths",
     "translatedResources"
    ]
   },

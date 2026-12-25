@@ -12,7 +12,7 @@ import { trimTrailingCharacter } from "@scalius/shared/text-scan";
 //   5. each listing image against the digest sealed in the bundle.
 //
 // Then the bundle and images go to R2 under the private prefix, and the
-// installation is written. Sandboxed installs need Workers Paid; on Free the
+// installation is written. Sandboxed installs need standard capacity; at small capacity the
 // Apps page shows `pnpm plugin add <id>` instead.
 
 import {

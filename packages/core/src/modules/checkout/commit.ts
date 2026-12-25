@@ -183,7 +183,8 @@ function buildReservationItemIssues(
             const index = payload.items.findIndex((item) => item.variantId === result.variantId);
             const item = index >= 0 ? payload.items[index] : undefined;
             // A kit's item speaks for the kit's line (the buyer bought the kit) and names the item.
-            const kit = item ? readOrderLineBundle(item.properties, item.quantity)?.kit ?? null : null;
+            const bundle = item ? readOrderLineBundle(item.properties, item.quantity) : null;
+            const kit = bundle?.kind === "kit" ? bundle.parent : null;
             const productName = item?.productName ?? "This item";
             const variantLabel = item?.variantLabel ?? null;
             return {
@@ -411,7 +412,7 @@ function checkoutOrderFacts(
 
     if (
         payload.checkoutSideEffects?.metaPurchase !== false
-        && isStorefrontOrderPayloadEligibleForMetaPurchase(payload, customer.id)
+        && isOrderEligibleForMetaPurchase({ status: od.status, deletedAt: null })
     ) {
         writes.push(buildMetaPurchaseOutboxClaimInsert(db, {
             orderId: od.id,
@@ -442,33 +443,6 @@ function checkoutOrderFacts(
 export function wantsOrderCreatedNotification(payload: StorefrontOrderCommitPayload): boolean {
     return payload.checkoutSideEffects?.orderCreatedNotification !== false
         && shouldCreateOrderCreatedNotification(payload.orderData);
-}
-
-function isStorefrontOrderPayloadEligibleForMetaPurchase(
-    payload: StorefrontOrderCommitPayload,
-    customerId: string | null,
-): boolean {
-    const od = payload.orderData;
-    return isOrderEligibleForMetaPurchase({
-        id: od.id,
-        customerId,
-        customerName: od.customerName,
-        customerPhone: od.customerPhone,
-        customerEmail: od.customerEmail,
-        city: od.city,
-        cityName: od.cityName,
-        shippingCountryCode: od.shippingCountryCode,
-        shippingLocality: od.shippingLocality,
-        shippingPostalCode: od.shippingPostalCode,
-        currencyCode: od.currencyCode,
-        currencyDecimalPlaces: od.currencyDecimalPlaces,
-        totalAmountMinor: od.totalAmountMinor,
-        status: od.status,
-        paymentMethod: od.paymentMethod,
-        paymentStatus: od.paymentStatus,
-        paidAmountMinor: od.paidAmountMinor,
-        deletedAt: null,
-    });
 }
 
 /**

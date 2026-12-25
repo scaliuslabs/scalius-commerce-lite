@@ -597,7 +597,7 @@ Body:
 
 | Field | Type | Required | Notes |
 | --- | --- | --- | --- |
-| `items` | { name: string, description?: string \| null, logoMediaId?: string \| null, sortOrder?: integer, metaTitle?: string \| null, metaDescription?: string \| null, canonicalPath?: string \| null, noIndex?: boolean, excludeFromSitemap?: boolean, listingTemplate?: string \| null, slug?: string, status?: "draft" \| "published", key: string }[] | yes | The items to create, each the single create's body plus `key`. At most the plan's bound per call (Free fewer than Paid): over it is refused with 400 and nothing is created; 1 to 50 items |
+| `items` | { name: string, description?: string \| null, logoMediaId?: string \| null, sortOrder?: integer, metaTitle?: string \| null, metaDescription?: string \| null, canonicalPath?: string \| null, noIndex?: boolean, excludeFromSitemap?: boolean, listingTemplate?: string \| null, slug?: string, status?: "draft" \| "published", key: string }[] | yes | The items to create, each the single create's body plus `key`. At most the store's own bound per call: over it is refused with 400 and nothing is created; 1 to 50 items |
 
 Response `data`:
 
@@ -829,7 +829,7 @@ Body:
 
 | Field | Type | Required | Notes |
 | --- | --- | --- | --- |
-| `items` | { name: string, description?: string \| null, content?: string \| null, slug?: string, metaTitle?: string \| null, metaDescription?: string \| null, canonicalPath?: string \| null, noIndex?: boolean, excludeFromSitemap?: boolean, image?: { id, url, filename, size, createdAt? } \| null, parentId?: string \| null, listingTemplate?: string \| null, status?: "draft" \| "published" \| "internal", key: string }[] | yes | The items to create, each the single create's body plus `key`. At most the plan's bound per call (Free fewer than Paid): over it is refused with 400 and nothing is created; 1 to 50 items |
+| `items` | { name: string, description?: string \| null, content?: string \| null, slug?: string, metaTitle?: string \| null, metaDescription?: string \| null, canonicalPath?: string \| null, noIndex?: boolean, excludeFromSitemap?: boolean, image?: { id, url, filename, size, createdAt? } \| null, parentId?: string \| null, listingTemplate?: string \| null, status?: "draft" \| "published" \| "internal", key: string }[] | yes | The items to create, each the single create's body plus `key`. At most the store's own bound per call: over it is refused with 400 and nothing is created; 1 to 50 items |
 
 Response `data`:
 
@@ -4401,7 +4401,7 @@ Body:
 
 | Field | Type | Required | Notes |
 | --- | --- | --- | --- |
-| `items` | { name: string, description?: string \| null, slug?: string, status?: "active" \| "draft", condition: "new" \| "refurbished" \| "used", categoryId?: string \| null, brandId?: string \| null, metaTitle?: string \| null, metaDescription?: string \| null, options?: { name, values, standardMapping?, swatches? }[], variants: { sku, priceMinor, optionValues?, barcode?, barcodeType?, trackInventory?, weightGrams? }[], mediaIds?: string[], salesChannelIds?: string[], attributes?: { attributeId, value }[], key: string }[] | yes | The items to create, each the single create's body plus `key`. At most the plan's bound per call (Free fewer than Paid): over it is refused with 400 and nothing is created; 1 to 20 items |
+| `items` | { name: string, description?: string \| null, slug?: string, status?: "active" \| "draft", condition: "new" \| "refurbished" \| "used", categoryId?: string \| null, brandId?: string \| null, metaTitle?: string \| null, metaDescription?: string \| null, options?: { name, values, standardMapping?, swatches? }[], variants: { sku, priceMinor, optionValues?, barcode?, barcodeType?, trackInventory?, weightGrams? }[], mediaIds?: string[], salesChannelIds?: string[], attributes?: { attributeId, value }[], key: string }[] | yes | The items to create, each the single create's body plus `key`. At most the store's own bound per call: over it is refused with 400 and nothing is created; 1 to 20 items |
 
 Response `data`:
 
@@ -7494,9 +7494,8 @@ Type: { type: "resource", resourceType: "page" | "category" | "collection" | "pr
 | `shippingMethodId` | string \| null | yes | 1 to 128 characters |
 | `shippingAddress` | { name: string \| null, phone: string \| null, company: string \| null, line1: string \| null, line2: string \| null, dependentLocality: string \| null, locality: string \| null, adminArea: string \| null, postalCode: string \| null, countryCode: string \| null, placeIds: { city, zone, area } } \| null | yes |  |
 | `billingAddress` | { name: string \| null, phone: string \| null, company: string \| null, line1: string \| null, line2: string \| null, dependentLocality: string \| null, locality: string \| null, adminArea: string \| null, postalCode: string \| null, countryCode: string \| null, placeIds: { city, zone, area } } \| null | yes |  |
-| `fulfillmentLocationId` | string \| null | yes | 1 to 128 characters |
 | `revision` | integer | yes |  |
-| `lines` | { id: string, productId: string, variantId: string \| null, title: string \| null, variantLabel: string \| null, sku: string \| null, quantity: integer, fulfilledQuantity: integer, unitPriceMinor: integer, subtotalMinor: integer, discountMinor: integer, taxMinor: integer, purchaseOptions: string[], properties: { key, label, value, displayValue, priceMinor, appId, textRevision?, revision?, confirmation? }[], addOns: { appId, title, totalMinor, amountMinor, per, units }[], bundle?: { id, title, kind, kit, anchor, units, perUnit } \| null }[] | yes |  |
+| `lines` | { id: string, productId: string, variantId: string \| null, title: string \| null, variantLabel: string \| null, sku: string \| null, quantity: integer, fulfilledQuantity: integer, unitPriceMinor: integer, subtotalMinor: integer, discountMinor: integer, taxMinor: integer, purchaseOptions: string[], properties: { key, label, value, displayValue, priceMinor, appId, textRevision?, revision?, confirmation? }[], addOns: { appId, title, totalMinor, amountMinor, per, units }[], bundle?: { id, title, kind, parent, anchor, units, perUnit } \| null }[] | yes |  |
 | `attributes` | Record<string, string> | yes | its keys are `<app id>.<key>`; an app reads and writes only its own |
 | `discountApplications` | { source: "store" \| "app", discountId: string \| null, appId: string \| null, title: string, code: string \| null, method: "automatic" \| "code", amountMinor: integer, shippingAmountMinor: integer, lines: { orderItemId, amountMinor }[] }[] | yes |  |
 | `pointOfSale` | { locationId: string, staffMemberId: string \| null, tenders: { via, amountMinor, reference }[], tenderedMinor: integer, changeMinor: integer } \| null | yes |  |

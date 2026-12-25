@@ -68,7 +68,7 @@ const idParam = z.object({ id: z.string().min(1).max(128) });
 const readResponses = { 400: errorResponses[400], 401: errorResponses[401], 403: errorResponses[403], 404: errorResponses[404], 429: errorResponses[429], 500: errorResponses[500] };
 
 /** The calling app: payouts are sent and read by apps only. */
-function appIdOf(c: Context): string {
+export function appIdOf(c: Context): string {
   const appId = requestAppId(c);
   if (!appId) throw new AppError(403, "app_principal_required", "Only an app sends and reads its payouts.");
   return appId;

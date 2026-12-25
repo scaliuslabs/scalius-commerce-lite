@@ -3,7 +3,6 @@ import {
   flexRender,
   type Column,
   type Row,
-  type Table,
   type TableRowData,
 } from "./table-config";
 import { columnAttributes } from "./column-attributes";
@@ -38,7 +37,6 @@ import { useMessages } from "~/i18n";
 import { dataTableMessages } from "~/i18n/data-table";
 
 export interface SortableDataTableContentProps<TData extends TableRowData> {
-  table: Table<TData>;
   /** Columns to show, in order (the table's column layout). */
   columns: Column<TData, unknown>[];
   rows: Row<TData>[];
@@ -97,7 +95,6 @@ function SortableTableRow<TData extends TableRowData>({
 }
 
 export function SortableDataTableContent<TData extends TableRowData>({
-  table,
   columns,
   rows,
   hasRows,
@@ -116,7 +113,6 @@ export function SortableDataTableContent<TData extends TableRowData>({
   );
 
   const sortableIds = useMemo(() => rows.map((row) => row.id), [rows]);
-  const headers = new Map(table.getFlatHeaders().map((header) => [header.column.id, header]));
   const hasSelect = columns.some((column) => column.id === SELECT_COLUMN);
 
   const handleDragEnd = useCallback(
@@ -145,14 +141,12 @@ export function SortableDataTableContent<TData extends TableRowData>({
       >
         <UITable>
           <TableHeader>
-            {table.getHeaderGroups().map((headerGroup) => (
-              <TableRow key={headerGroup.id}>
-                <TableHead className="w-[40px]" />
-                {columns.map((column, index) => (
-                  <DataTableHeadCell key={column.id} column={column} previous={columns[index - 1]} header={headers.get(column.id)} hasSelect={hasSelect} />
-                ))}
-              </TableRow>
-            ))}
+            <TableRow>
+              <TableHead className="w-[40px]" />
+              {columns.map((column, index) => (
+                <DataTableHeadCell key={column.id} column={column} previous={columns[index - 1]} hasSelect={hasSelect} />
+              ))}
+            </TableRow>
           </TableHeader>
           <TableBody>
             {hasRows ? (
