@@ -21,16 +21,23 @@ import { WeightInput, useWeightUnit } from "~/components/admin/product-form/vari
 import { formatWeight } from "~/components/admin/product-form/variants/weight-format";
 import { ADMIN_PERMISSIONS } from "~/lib/admin-permissions";
 import { AdminApiResponseError } from "~/lib/admin-api-error";
-import { apiClient, apiData } from "~/lib/api";
+import { apiData, type ApiBody } from "~/lib/api";
+import {
+  deleteApiV1AdminResourcesShippingProfilesById,
+  patchApiV1AdminResourcesShippingProfilesById,
+  postApiV1AdminResourcesShippingProfiles,
+} from "@scalius/api-client/sdk";
+import { minorText, textMinor } from "~/lib/typed-money";
 import { draftAmount } from "~/lib/money-input";
 import {
-  PROFILES_URL,
   deliveryZonesQuery,
   shippingProfilesQuery,
   type DeliveryZones,
   type ShippingProfile,
   type ShippingProfileRate,
-} from "~/lib/api-query-options/settings-screens";
+  type ShippingRate,
+  type ShippingZone,
+} from "~/lib/api-query-options/shipping";
 import { seededName, savedSeededName } from "~/lib/seeded-names";
 import { queryKeys } from "~/lib/query-keys";
 import { formatNumber, useMessages } from "~/i18n";
@@ -46,40 +53,22 @@ import { useCommand } from "~/lib/use-command";
 type Messages = ReturnType<typeof useMessages<keyof typeof shippingMessages.en>>;
 
 const MAX_AMOUNT = 100_000;
-const json = { "Content-Type": "application/json" };
-const send = (method: "post" | "put" | "delete", url: string, body?: unknown) =>
-  apiData(apiClient[method]({ url, headers: json, ...(body === undefined ? {} : { body }) }));
-
 /** A delivery option a profile can price: a zone's rate or a pickup point. */
-interface DeliveryOption {
-  id: string;
-  label: string;
-  fee: number;
-  freeOver: number | null;
-  calculated: boolean;
-}
+type DeliveryOption = ShippingRate & { label: string };
 
-function deliveryOptions(zones: DeliveryZones, t: Messages): DeliveryOption[] {
-  const option = (zoneName: string, rate: DeliveryZones["zones"][number]["rates"][number]): DeliveryOption => ({
-    id: rate.id,
-    label: t("profileOptionZone", { zone: zoneName, option: rate.name }),
-    fee: rate.fee,
-    freeOver: rate.freeOver,
-    calculated: rate.rateSource !== "flat",
-  });
-  return [
-    ...zones.zones.flatMap((zone) => zone.rates.map((rate) => option(zone.name, rate))),
-    ...zones.pickup.rates.map((rate) => option(t("pickupTitle"), rate)),
-  ];
+function deliveryOptions({ zones, pickup }: DeliveryZones, t: Messages): DeliveryOption[] {
+  const options = (zone: ShippingZone, zoneName: string) =>
+    zone.rates.map((rate) => ({ ...rate, label: t("profileOptionZone", { zone: zoneName, option: rate.name }) }));
+  return [...zones.flatMap((zone) => options(zone, zone.name)), ...options(pickup, t("pickupTitle"))];
 }
 
 /** An option's own charge, General's price: "৳60 · free when General's products total ৳3,000". */
 function useZoneChargeWords() {
   const t = useMessages(shippingMessages);
-  const { fmt } = useCurrency();
-  return (option: DeliveryOption) => [
-    option.calculated ? t("calculatedCharge") : option.fee === 0 ? t("free") : fmt(option.fee),
-    option.freeOver === null || option.calculated ? null : t("profileZoneFreeOver", { amount: fmt(option.freeOver) }),
+  const { fmtMinor } = useCurrency();
+  return (option: DeliveryOption) => option.rateSource !== "flat" ? t("calculatedCharge") : [
+    option.feeMinor === 0 ? t("free") : fmtMinor(option.feeMinor),
+    option.freeOverMinor === null ? null : t("profileZoneFreeOver", { amount: fmtMinor(option.freeOverMinor) }),
   ].filter(Boolean).join(" · ");
 }
 
@@ -94,7 +83,7 @@ function useRefreshProfiles() {
 /** One charge in plain words: "৳120 for 2 kg to 5 kg, orders ৳1,000–৳5,000 · free over ৳1,500 of these items". */
 function useRateWords() {
   const t = useMessages(shippingMessages);
-  const { fmt } = useCurrency();
+  const { fmtMinor } = useCurrency();
   const unit = useWeightUnit();
   return (rate: ShippingProfileRate) => {
     const weight = (grams: number) => formatWeight(grams, unit);
@@ -104,14 +93,14 @@ function useRateWords() {
     const conditions = [
       band(rate.minWeightGrams === null ? null : weight(rate.minWeightGrams), rate.maxWeightGrams === null ? null : weight(rate.maxWeightGrams)),
       (() => {
-        const range = band(rate.minSubtotal === null ? null : fmt(rate.minSubtotal), rate.maxSubtotal === null ? null : fmt(rate.maxSubtotal));
+        const range = band(rate.minSubtotalMinor === null ? null : fmtMinor(rate.minSubtotalMinor), rate.maxSubtotalMinor === null ? null : fmtMinor(rate.maxSubtotalMinor));
         return range ? t("profileRateOrders", { range }) : null;
       })(),
     ].filter((part): part is string => Boolean(part));
-    const fee = rate.fee === 0 ? t("free") : fmt(rate.fee);
+    const fee = rate.feeMinor === 0 ? t("free") : fmtMinor(rate.feeMinor);
     return [
       conditions.length ? t("profileRateFor", { fee, condition: conditions.join(", ") }) : t("profileRateAny", { fee }),
-      rate.freeOver === null ? null : t("profileRateFreeOver", { amount: fmt(rate.freeOver) }),
+      rate.freeOverMinor === null ? null : t("profileRateFreeOver", { amount: fmtMinor(rate.freeOverMinor) }),
     ].filter(Boolean).join(" · ");
   };
 }
@@ -120,7 +109,7 @@ function useRateWords() {
 
 interface RateDraft {
   key: string;
-  methodId: string;
+  shippingRateId: string;
   fee: string;
   minWeightGrams: number | null;
   maxWeightGrams: number | null;
@@ -131,12 +120,11 @@ interface RateDraft {
 
 interface ProfileDraft {
   name: string;
-  freeDelivery: boolean;
+  freeShipping: boolean;
   defaultWeightGrams: number | null;
   rates: RateDraft[];
 }
 
-const text = (value: number | null) => (value === null ? "" : String(value));
 let draftKey = 0;
 const newKey = () => `rate-${(draftKey += 1)}`;
 
@@ -149,31 +137,32 @@ type OptionCharges = Record<string, RateDraft[]>;
 const chargesOf = (options: OptionCharges): RateDraft[] => Object.values(options).filter(Boolean).flat();
 function byOption(rates: readonly RateDraft[]): OptionCharges {
   const options: OptionCharges = {};
-  for (const rate of rates) (options[rate.methodId] ??= []).push(rate);
+  for (const rate of rates) (options[rate.shippingRateId] ??= []).push(rate);
   return options;
 }
 
 function toDraft(profile: ShippingProfile | null): ProfileDraft {
   const placed = new Map<string, number>();
   // By its place among its option's charges: a save writes every charge anew, so an id names nothing afterwards.
-  const keyOf = ({ methodId }: ShippingProfileRate) => {
-    const place = placed.get(methodId) ?? 0;
-    placed.set(methodId, place + 1);
-    return `${methodId}-${place}`;
+  const keyOf = ({ shippingRateId }: ShippingProfileRate) => {
+    const place = placed.get(shippingRateId) ?? 0;
+    placed.set(shippingRateId, place + 1);
+    return `${shippingRateId}-${place}`;
   };
+  const text = (minor: number | null) => minorText(minor, profile!.currency);
   return {
     name: profile ? seededName(profile) : "",
-    freeDelivery: profile?.freeDelivery ?? false,
+    freeShipping: profile?.freeShipping ?? false,
     defaultWeightGrams: profile?.defaultWeightGrams ?? null,
     rates: (profile?.rates ?? []).map((rate) => ({
       key: keyOf(rate),
-      methodId: rate.methodId,
-      fee: String(rate.fee),
+      shippingRateId: rate.shippingRateId,
+      fee: text(rate.feeMinor),
       minWeightGrams: rate.minWeightGrams,
       maxWeightGrams: rate.maxWeightGrams,
-      minSubtotal: text(rate.minSubtotal),
-      maxSubtotal: text(rate.maxSubtotal),
-      freeOver: text(rate.freeOver),
+      minSubtotal: text(rate.minSubtotalMinor),
+      maxSubtotal: text(rate.maxSubtotalMinor),
+      freeOver: text(rate.freeOverMinor),
     })),
   };
 }
@@ -205,26 +194,25 @@ export function profileRateErrors(rate: RateDraft, wholeTaka = false): Partial<R
   return errors;
 }
 
-const amount = (raw: string) => (raw.trim() ? draftAmount(raw) : null);
 const grams = (value: number | null) => (value === null ? null : Math.round(value));
 
-/** One charge as the API takes it: whole grams, decimal major units. */
-const rateInput = (rate: RateDraft): ShippingProfileRate => ({
-  methodId: rate.methodId,
-  fee: amount(rate.fee) ?? 0,
+/** One charge as the API takes it: whole grams, minor units. */
+const rateInput = (rate: RateDraft, currency: string): ShippingProfileRate => ({
+  shippingRateId: rate.shippingRateId,
+  feeMinor: textMinor(rate.fee, currency) ?? 0,
   minWeightGrams: grams(rate.minWeightGrams),
   maxWeightGrams: grams(rate.maxWeightGrams),
-  minSubtotal: amount(rate.minSubtotal),
-  maxSubtotal: amount(rate.maxSubtotal),
-  freeOver: amount(rate.freeOver),
+  minSubtotalMinor: textMinor(rate.minSubtotal, currency),
+  maxSubtotalMinor: textMinor(rate.maxSubtotal, currency),
+  freeOverMinor: textMinor(rate.freeOver, currency),
 });
 
 /** The API body of a profile. */
-export function profileBody(draft: ProfileDraft) {
+export function profileBody(draft: ProfileDraft, currency: string): ApiBody<typeof postApiV1AdminResourcesShippingProfiles> {
   return {
     name: draft.name.trim(),
     defaultWeightGrams: grams(draft.defaultWeightGrams),
-    ...(draft.freeDelivery ? {} : { rates: draft.rates.map(rateInput) }),
+    ...(draft.freeShipping ? {} : { rates: draft.rates.map((rate) => rateInput(rate, currency)) }),
   };
 }
 
@@ -236,7 +224,7 @@ function ProfileForm({ profile, options, storeWeightGrams }: {
 }) {
   const t = useMessages(shippingMessages);
   const common = useMessages(settingsMessages);
-  const { symbol } = useCurrency();
+  const { symbol, code: currency } = useCurrency();
   const zoneCharge = useZoneChargeWords();
   const wholeTaka = useWholeUnitPrices();
   const queryClient = useQueryClient();
@@ -253,8 +241,11 @@ function ProfileForm({ profile, options, storeWeightGrams }: {
       const values = { ...next, rates: chargesOf(next.rates) };
       await (from
         // The seeded name shown in this language, untouched, stays stored as it was.
-        ? send("put", `${PROFILES_URL}/${encodeURIComponent(from.id)}`, { ...profileBody(values), name: savedSeededName(from, values.name), expectedRevision: from.revision })
-        : send("post", PROFILES_URL, { ...profileBody(values), freeDelivery: values.freeDelivery }));
+        ? apiData(patchApiV1AdminResourcesShippingProfilesById({
+          path: { id: from.id },
+          body: { ...profileBody(values, currency), name: savedSeededName(from, values.name), expectedRevision: from.revision },
+        }))
+        : apiData(postApiV1AdminResourcesShippingProfiles({ body: { ...profileBody(values, currency), freeShipping: values.freeShipping } })));
       await refresh();
     },
     fields: (path, { rates }) => {
@@ -262,15 +253,15 @@ function ProfileForm({ profile, options, storeWeightGrams }: {
       if (field === "name") return "profile-name";
       if (field === "defaultWeightGrams") return "profile-weight";
       // The API's path; a whole option's charges (a merge choice) have no control of their own.
-      if (field === "rates" && row !== undefined && rateField) return `profile-rate-${chargesOf(rates)[Number(row)]?.key}-${rateField}`;
+      if (field === "rates" && row !== undefined && rateField) return `profile-rate-${chargesOf(rates)[Number(row)]?.key}-${rateField.replace(/Minor$/, "")}`;
       return undefined;
     },
     describe: (path) => {
-      const [field, methodId] = path.split(".");
-      return field === "rates" ? options.find((option) => option.id === methodId)?.label ?? t("fee") : undefined;
+      const [field, rateId] = path.split(".");
+      return field === "rates" ? options.find((option) => option.id === rateId)?.label ?? t("fee") : undefined;
     },
     show: (path, value) => path.startsWith("rates.") && Array.isArray(value)
-      ? (value as RateDraft[]).map((rate) => words(rateInput(rate))).join("; ")
+      ? (value as RateDraft[]).map((rate) => words(rateInput(rate, currency))).join("; ")
       : undefined,
   });
   const draft: ProfileDraft = useMemo(() => ({ ...kept, rates: chargesOf(kept.rates) }), [kept]);
@@ -283,7 +274,7 @@ function ProfileForm({ profile, options, storeWeightGrams }: {
   const isDefault = profile?.isDefault === true;
   const remove = useCommand({
     // Deletes the revision on screen: a profile someone changed since is refused and reloaded.
-    mutationFn: () => send("delete", `${PROFILES_URL}/${encodeURIComponent(base!.id)}?expectedRevision=${base!.revision}`),
+    mutationFn: () => apiData(deleteApiV1AdminResourcesShippingProfilesById({ path: { id: base!.id }, query: { expectedRevision: base!.revision } })),
     onSuccess: async () => {
       toast.success(t("profileDeleted"));
       await refresh();
@@ -331,13 +322,13 @@ function ProfileForm({ profile, options, storeWeightGrams }: {
         <Input id="profile-name" value={draft.name} maxLength={80} placeholder={t("profileNamePlaceholder")} onChange={(event) => setDraft({ ...draft, name: event.target.value })} />
       </SettingsField>
       {profile ? (
-        draft.freeDelivery ? <p className="text-body text-muted-foreground">{t("profileShipsFreeFixed")}</p> : null
+        draft.freeShipping ? <p className="text-body text-muted-foreground">{t("profileShipsFreeFixed")}</p> : null
       ) : (
         <ChoiceField
           id="profile-free"
           label={t("profileShipsFree")}
           help={t("profileShipsFreeHelp")}
-          control={<Checkbox id="profile-free" checked={draft.freeDelivery} onCheckedChange={(checked) => setDraft({ ...draft, freeDelivery: checked === true, rates: [] })} />}
+          control={<Checkbox id="profile-free" checked={draft.freeShipping} onCheckedChange={(checked) => setDraft({ ...draft, freeShipping: checked === true, rates: [] })} />}
         />
       )}
       <SettingsField
@@ -361,7 +352,7 @@ function ProfileForm({ profile, options, storeWeightGrams }: {
             ))}
           </ul>
         </section>
-      ) : draft.freeDelivery ? null : (
+      ) : draft.freeShipping ? null : (
         <section className="space-y-4 border-t border-border pt-4">
           <div className="space-y-1">
             <h3 className="text-heading-sm">{t("profileRatesTitle")}</h3>
@@ -373,7 +364,7 @@ function ProfileForm({ profile, options, storeWeightGrams }: {
             </Alert>
           ) : null}
           {options.map((option) => {
-            const rates = draft.rates.filter((rate) => rate.methodId === option.id);
+            const rates = draft.rates.filter((rate) => rate.shippingRateId === option.id);
             return (
               <fieldset key={option.id} className="space-y-3 border-t border-border pt-4 first-of-type:border-t-0 first-of-type:pt-0">
                 <legend className="text-body font-medium">{option.label}</legend>
@@ -402,7 +393,7 @@ function ProfileForm({ profile, options, storeWeightGrams }: {
                   size="sm"
                   onClick={() => setDraft((current) => ({
                     ...current,
-                    rates: [...current.rates, { key: newKey(), methodId: option.id, fee: "", minWeightGrams: null, maxWeightGrams: null, minSubtotal: "", maxSubtotal: "", freeOver: "" }],
+                    rates: [...current.rates, { key: newKey(), shippingRateId: option.id, fee: "", minWeightGrams: null, maxWeightGrams: null, minSubtotal: "", maxSubtotal: "", freeOver: "" }],
                   }))}
                 >
                   <Plus aria-hidden="true" />
@@ -449,18 +440,18 @@ export function ShippingProfilesCard() {
   if (!profiles.data || !zones.data) return <SettingsCardLoading />;
   const list = profiles.data;
   const storeWeightGrams = list.find((profile) => profile.isDefault)?.defaultWeightGrams ?? null;
-  const optionLabel = (methodId: string) => options.find((option) => option.id === methodId)?.label ?? "";
+  const optionLabel = (rateId: string) => options.find((option) => option.id === rateId)?.label ?? "";
   const summary = (profile: ShippingProfile) => {
     const products = profile.isDefault ? t("profileDefaultProducts") : t("profileProducts", { count: profile.productCount });
-    const live = profile.rates.filter((rate) => options.some((option) => option.id === rate.methodId));
-    const charges = profile.freeDelivery
+    const live = profile.rates.filter((rate) => options.some((option) => option.id === rate.shippingRateId));
+    const charges = profile.freeShipping
       ? t("profileFreeSummary")
       : live.length === 0
         ? t(profile.isDefault ? "profileZoneRates" : "profileSameAsDefault")
         : live.length <= 2
           // Each charge names its delivery option (QA D11).
-          ? live.map((rate) => t("profileOptionCharge", { option: optionLabel(rate.methodId), charge: words(rate) })).join(" · ")
-          : t("profileOwnRates", { count: new Set(live.map((rate) => rate.methodId)).size });
+          ? live.map((rate) => t("profileOptionCharge", { option: optionLabel(rate.shippingRateId), charge: words(rate) })).join(" · ")
+          : t("profileOwnRates", { count: new Set(live.map((rate) => rate.shippingRateId)).size });
     return `${products} · ${charges}`;
   };
   return (

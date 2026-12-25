@@ -13,7 +13,7 @@ export const CREATE_PATHS = [
   "media/folders", "media/uploads/import-url", "navigation/menus", "navigation/menus/+/items", "objects/types",
   "orders/+/timeline", "pages", "price-lists", "products", "products/+/digital-assets", "products/+/duplicate", "products/+/variants",
   "rbac/roles", "resources/inventory-transfers", "resources/purchase-orders", "resources/suppliers", "resources/tax-classes", "resources/tax-rates", "resources/tax-regions", "settings/checkout-languages", "settings/delivery-locations", "settings/delivery-providers", "settings/languages",
-  "settings/markets", "settings/shipping-methods", "settings/shipping-methods/profiles",
+  "settings/markets", "resources/shipping-zones", "resources/shipping-profiles",
   "url-redirects", "warranty-policies", "webhooks",
 ] as const;
 const CREATE_PATH = new RegExp(`/api/v1/admin/(?:${CREATE_PATHS.join("|").replaceAll("+", "[^/]+")})/?$`);

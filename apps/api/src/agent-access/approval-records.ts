@@ -15,6 +15,7 @@ import {
   priceLists, productAttributes, productMedia, productOptionDefinitions, productOptionValues, productVariants, products, promotions, purchaseOrders, rolePermissions, roles, salesChannels,
   shippingMethods, shippingProfiles, suppliers, taxClasses, taxRates, taxRegions, user, warrantyPolicies, webhookSubscriptions,
 } from "@scalius/database/schema";
+import { PICKUP_ZONE_ID } from "@scalius/core/modules/delivery";
 import { variantOptionLabelSql } from "@scalius/core/modules/products";
 import { cleanAgentLabel } from "@scalius/shared/agent-label";
 import type { ApprovalRecordKind } from "@scalius/shared/agent-approval";
@@ -105,7 +106,11 @@ const READERS: Readonly<Record<ApprovalRecordKind, Reader>> = {
     }
     return found;
   },
-  delivery_zone: named(deliveryZones, deliveryZones.id, deliveryZones.name),
+  // Local pickup is a zone without a row of its own.
+  delivery_zone: async (db, ids, env) => [
+    ...await named(deliveryZones, deliveryZones.id, deliveryZones.name)(db, ids, env),
+    ...ids.filter((id) => id === PICKUP_ZONE_ID).map((id) => ({ id, name: "Local pickup" })),
+  ],
   shipping_method: named(shippingMethods, shippingMethods.id, shippingMethods.name),
   shipping_profile: named(shippingProfiles, shippingProfiles.id, shippingProfiles.name),
   place: named(places, places.id, places.name),

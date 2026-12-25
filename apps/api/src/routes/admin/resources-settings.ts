@@ -26,7 +26,7 @@ import { adminRouter } from "./admin-router";
 import { shippingProfileRates } from "@scalius/database/schema";
 import type { Database } from "@scalius/database/client";
 import { createAnalyticsContext, getAnalyticsOverview, type SalesMeasures } from "@scalius/core/modules/analytics";
-import { listDeliveryZones, type DeliveryRateView, type DeliveryZoneView } from "@scalius/core/modules/delivery";
+import { getShippingZone, listShippingZones } from "@scalius/core/modules/delivery";
 import { listMarkets, readStoreCurrency, type MarketRecord } from "@scalius/core/modules/markets";
 import { getTaxRegion, getTaxRegionsByIds, listTaxRegions, type TaxRegionDetail, type TaxRegionRecord } from "@scalius/core/modules/tax";
 import { inJsonArray } from "@scalius/core/utils/in-json-array";
@@ -86,7 +86,7 @@ async function loadedPage<R, T>(
 }
 
 /** Code-unit order: the order `boundedPage` compares cursor values in. */
-function byKey<T>(key: (item: T) => string, id: (item: T) => string) {
+export function byKey<T>(key: (item: T) => string, id: (item: T) => string) {
   return (left: T, right: T) => {
     const a = key(left);
     const b = key(right);
@@ -264,84 +264,12 @@ export const ShippingZoneResource = z.object({
   rates: z.array(ShippingRate),
 }).openapi("ShippingZoneResource");
 
-export type ShippingZone = z.infer<typeof ShippingZoneResource>;
-type ShippingRateData = z.infer<typeof ShippingRate>;
-type ProfileRateRows = Map<string, ShippingRateData["profileRates"]>;
+type ShippingZone = z.infer<typeof ShippingZoneResource>;
 
-export const PICKUP_ZONE_ID = "pickup";
-
-function rateResource(rate: DeliveryRateView, profileRates: ProfileRateRows): ShippingRateData {
-  // `listDeliveryZones(db, 0)` converts nothing: with no decimals its "major" amounts are the stored minor units.
-  return {
-    id: rate.id,
-    kind: rate.kind,
-    name: rate.name,
-    feeMinor: rate.fee,
-    freeOverMinor: rate.freeOver,
-    rateSource: rate.rateSource,
-    rateService: rate.rateService,
-    fallbackFeeMinor: rate.fallbackFee,
-    description: rate.description,
-    pickupAddress: rate.pickupAddress,
-    pickupHours: rate.pickupHours,
-    isActive: rate.isActive,
-    profileRates: profileRates.get(rate.id) ?? [],
-  };
-}
-
-function zoneResource(zone: DeliveryZoneView, currency: string, profileRates: ProfileRateRows): ShippingZone {
-  return {
-    id: zone.id,
-    name: zone.name,
-    kind: "delivery",
-    revision: zone.revision,
-    currency,
-    regions: zone.regions.map((region) => ({
-      countryCode: region.countryCode,
-      scope: region.postalPrefix ? "postal_prefix" : region.adminArea ? "admin_area" : "country",
-      adminArea: region.adminArea,
-      postalPrefix: region.postalPrefix,
-    })),
-    places: zone.locations.map((place) => ({ id: place.id, name: place.name, type: place.type, parentName: place.parentName })),
-    rates: zone.rates.map((rate) => rateResource(rate, profileRates)),
-  };
-}
-
-/** Delivery zones by name, then the store's local pickup points as the last zone. */
+/** Every zone in the store's order, then local pickup. */
 export async function readShippingZones(db: Database): Promise<ShippingZone[]> {
-  const [{ code: currency }, view, bands] = await Promise.all([
-    readStoreCurrency(db),
-    listDeliveryZones(db, 0),
-    db.select().from(shippingProfileRates).orderBy(asc(shippingProfileRates.sortOrder), asc(shippingProfileRates.id)),
-  ]);
-  const profileRates: ProfileRateRows = new Map();
-  for (const band of bands) {
-    const rows = profileRates.get(band.methodId) ?? [];
-    rows.push({
-      profileId: band.profileId,
-      feeMinor: band.feeMinor,
-      minWeightGrams: band.minWeightGrams ?? null,
-      maxWeightGrams: band.maxWeightGrams ?? null,
-      minSubtotalMinor: band.minSubtotalMinor ?? null,
-      maxSubtotalMinor: band.maxSubtotalMinor ?? null,
-      freeOverMinor: band.freeOverMinor ?? null,
-    });
-    profileRates.set(band.methodId, rows);
-  }
-  const zones = view.zones
-    .map((zone) => zoneResource(zone, currency, profileRates))
-    .sort(byKey<ShippingZone>((zone) => zone.name, (zone) => zone.id));
-  const pickup: ShippingZone = {
-    id: PICKUP_ZONE_ID,
-    name: "Local pickup",
-    kind: "pickup",
-    revision: view.pickup.revision,
-    currency,
-    regions: [],
-    places: [],
-    rates: view.pickup.rates.map((rate) => rateResource(rate, profileRates)),
-  };
-  return [...zones, pickup];
+  const [{ code: currency }, zones] = await Promise.all([readStoreCurrency(db), listShippingZones(db)]);
+  return zones.map((zone) => ({ ...zone, currency }));
 }
 
 const zoneSortKey = (zone: ShippingZone) => `${zone.kind === "pickup" ? 1 : 0}:${zone.name}`;
@@ -388,10 +316,9 @@ app.openapi(createRoute({
   request: { params: idParam },
   responses: { 200: jsonResponse("The shipping zone", successEnvelope(z.object({ shippingZone: ShippingZoneResource }))) },
 }), async (c) => {
-  const { id } = c.req.valid("param");
-  const zone = (await readShippingZones(c.get("db"))).find((candidate) => candidate.id === id);
-  if (!zone) throw new NotFoundError("Shipping zone not found");
-  return ok(c, { shippingZone: zone });
+  const db = c.get("db");
+  const [{ code: currency }, zone] = await Promise.all([readStoreCurrency(db), getShippingZone(db, c.req.valid("param").id)]);
+  return ok(c, { shippingZone: { ...zone, currency } });
 });
 
 // ─── Tax regions ────────────────────────────────────────────────────────────

@@ -165,6 +165,8 @@ export interface PreparedSettingsWrite<T extends object> {
 export interface SettingsDocumentWriteResult<T> {
   value: T;
   revision: number;
+  /** What the batch's `after` statements answered, in order. */
+  after?: unknown[];
 }
 
 export interface SettingsDocument<T extends object> {
@@ -427,7 +429,7 @@ export async function writeSettingsDocuments(
       await Promise.all(prepared.map((write) => write.committed()));
       // A read through the handle while the batch ran may have kept the old row.
       for (const write of prepared) forgetScopedRead(db, documentReadKey(write.key));
-      return prepared.map((write, index) => ({ value: write.value, revision: written[index]!.revision }));
+      return prepared.map((write, index) => ({ value: write.value, revision: written[index]!.revision, ...(after.length > 0 ? { after: results.slice(offset + prepared.length) } : {}) }));
     }
 
     // Tell a moved revision apart from any other failure (e.g. a media guard).

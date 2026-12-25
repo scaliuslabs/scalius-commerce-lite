@@ -429,7 +429,7 @@ const SETUP_CHECKLIST_STEPS = [
     { id: "details", title: "Name the store, choose its country and currency, and add a phone or an email", operationId: "dashboard.settings.store_setup_apply" },
     { id: "product", title: "Add a product of your own and make it active (sample products do not count)", operationId: "dashboard.products.create" },
     { id: "payments", title: "Offer a payment method every buyer in the store's country can use (an invoice reaches only the customers you choose)", operationId: "dashboard.payments.methods_update" },
-    { id: "shipping", title: "Set delivery rates or local pickup", operationId: "dashboard.shipping_zones.create" },
+    { id: "shipping", title: "Set delivery rates or local pickup", operationId: "dashboard.resources.shipping_zones.create" },
     { id: "theme", title: "Publish the theme", operationId: "dashboard.theme.publish" },
     { id: "policy", title: "Link a return and refund policy page", operationId: "dashboard.policies.update" },
     { id: "domain", title: "Set the storefront web address", operationId: "dashboard.settings.platform_update" },

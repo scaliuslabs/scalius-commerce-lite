@@ -3,7 +3,6 @@ import { usesLocationPicker } from "~/components/admin/address/address-draft";
 import { addressCountry } from "@scalius/shared/place-fields";
 import { useQuery } from "@tanstack/react-query";
 import { useWatch } from "react-hook-form";
-import { getApiV1AdminSettingsShippingMethods } from "@scalius/api-client/sdk";
 import {
   Card,
   CardContent,
@@ -23,8 +22,7 @@ import { useOrderFormMoney } from "./order-form-money";
 import { isPhysicalLine } from "./order-line-properties";
 import { getDecimalPlaces } from "@scalius/shared/currency";
 import { fromMinor } from "@scalius/shared/money";
-import { apiData, type ApiResult } from "~/lib/api";
-import { queryKeys } from "~/lib/query-keys";
+import { deliveryZonesQuery, type DeliveryZones, type ShippingZone } from "~/lib/api-query-options/shipping";
 import { useMessages } from "~/i18n";
 import { orderFormMessages } from "~/i18n/order-form";
 import { resourceMessages } from "~/i18n/resource";
@@ -37,7 +35,6 @@ const DeliveryChargeChoice = React.lazy(() => import("./DeliveryChargeChoice").t
 const discountGuidanceId = "manual-order-discount-guidance";
 const discountErrorId = "manual-order-discount-error";
 const CUSTOM_CHARGE = "custom";
-type DeliveryZones = ApiResult<typeof getApiV1AdminSettingsShippingMethods>;
 type DeliveryAddress = {
   /** Absent or BD: Bangladesh, by its City/Thana/Area. */
   countryCode?: string | null;
@@ -57,19 +54,21 @@ type DeliveryAddress = {
 function deliveryRatesForAddress(data: DeliveryZones | undefined, address: DeliveryAddress) {
   if (!data) return [];
   // "Zone · Rate", unless the rate is named after its zone ("Inside Dhaka" in "Inside Dhaka").
-  const named = (zone: DeliveryZones["zones"][number]) =>
-    zone.rates.map((rate) => ({
+  const priced = (zone: ShippingZone) =>
+    zone.rates.map((rate) => ({ ...rate, fee: fromMinor(rate.feeMinor, getDecimalPlaces(zone.currency)) }));
+  const named = (zone: ShippingZone) =>
+    priced(zone).map((rate) => ({
       ...rate,
       name: rate.name.trim().toLowerCase() === zone.name.trim().toLowerCase() ? rate.name : `${zone.name} · ${rate.name}`,
     }));
-  const pickup = data.pickup.rates;
+  const pickup = priced(data.pickup);
   const active = (rate: (typeof pickup)[number]) => rate.isActive;
   const country = addressCountry(address.countryCode);
   if (country === "BD" && !address.city) return [...data.zones.flatMap(named), ...pickup].filter(active);
   const zoneId = resolveDestinationZoneId(
     { countryCode: country, city: address.city, zone: address.zone, area: address.area, adminArea: address.adminArea, postalCode: address.postalCode },
     {
-      locations: data.zones.flatMap((zone) => zone.locations.map((location) => ({ id: location.id, deliveryZoneId: zone.id }))),
+      locations: data.zones.flatMap((zone) => zone.places.map((place) => ({ id: place.id, deliveryZoneId: zone.id }))),
       regions: data.zones.flatMap((zone) => zone.regions.map((region) => ({ ...region, zoneId: zone.id }))),
     },
   );
@@ -78,18 +77,10 @@ function deliveryRatesForAddress(data: DeliveryZones | undefined, address: Deliv
 }
 
 /**
- * The store's delivery zones for the delivery method picker: whoever may take
- * or edit an order may read them. Same key as Settings → Shipping, so both
- * share one cache entry.
+ * The store's delivery zones for the delivery method picker, from the same
+ * cache entry as Settings → Shipping.
  */
-function useDeliveryZones() {
-  return useQuery({
-    queryKey: queryKeys.settings.shippingMethods(),
-    queryFn: () => apiData(getApiV1AdminSettingsShippingMethods()),
-    staleTime: 5 * 60 * 1000,
-    retry: false,
-  }).data;
-}
+const useDeliveryZones = () => useQuery({ ...deliveryZonesQuery, staleTime: 5 * 60 * 1000, retry: false }).data;
 
 /** Payment card: delivery charge, discount and the order total from the server quote. */
 export function SummarySection() {

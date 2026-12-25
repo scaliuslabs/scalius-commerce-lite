@@ -37,6 +37,9 @@ export function useCurrency() {
     [symbol, code, locale],
   );
 
+  /** An amount in minor units of the store currency, as the API answers it. */
+  const fmtMinor = useCallback((minor: number) => fmt(fromMinor(minor, getDecimalPlaces(code))), [fmt, code]);
+
   /** What customers pay after a catalog discount, or null when nothing is off. */
   const salePrice = useCallback(
     (price: number, discount: { discountType?: string | null; discountPercentage?: number | null; discountAmount?: number | null }) => {
@@ -59,5 +62,5 @@ export function useCurrency() {
     [code, priceIncrementMinor],
   );
 
-  return { symbol, code, priceIncrementMinor, fmt, formatPrice: fmt, salePrice };
+  return { symbol, code, priceIncrementMinor, fmt, fmtMinor, formatPrice: fmt, salePrice };
 }

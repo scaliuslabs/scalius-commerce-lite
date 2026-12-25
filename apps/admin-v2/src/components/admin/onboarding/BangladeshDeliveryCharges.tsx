@@ -23,7 +23,8 @@ import { formatNumber, useMessages } from "~/i18n";
 import { storeSetupMessages } from "~/i18n/store-setup";
 import { ADMIN_PERMISSIONS } from "~/lib/admin-permissions";
 import { apiData } from "~/lib/api";
-import { areaCountsQuery, deliveryZonesQuery } from "~/lib/api-query-options/settings-screens";
+import { areaCountsQuery } from "~/lib/api-query-options/settings-screens";
+import { deliveryZonesQuery } from "~/lib/api-query-options/shipping";
 import { queryKeys } from "~/lib/query-keys";
 import { toast } from "~/lib/toast";
 import { useCommand } from "~/lib/use-command";
@@ -33,7 +34,7 @@ const STARTING = DELIVERY_ZONE_TEMPLATE_FEES.dhaka_two_zone;
 export function BangladeshDeliveryCharges({ placesOn }: { placesOn: boolean }) {
   const t = useMessages(storeSetupMessages);
   const queryClient = useQueryClient();
-  const { code, fmt } = useCurrency();
+  const { code, fmtMinor } = useCurrency();
   const canView = useHasPermission(ADMIN_PERMISSIONS.SETTINGS_SHIPPING_METHODS_VIEW);
   const canEdit = useHasPermission(ADMIN_PERMISSIONS.SETTINGS_SHIPPING_METHODS_EDIT);
   const canSeePlaces = useHasPermission(ADMIN_PERMISSIONS.SETTINGS_DELIVERY_LOCATIONS_VIEW);
@@ -77,7 +78,7 @@ export function BangladeshDeliveryCharges({ placesOn }: { placesOn: boolean }) {
 
   if (!empty) {
     const rates = zones.data.zones.flatMap((zone) => zone.rates.filter((rate) => rate.isActive))
-      .map((rate) => `${rate.name} ${rate.fee === 0 ? t("bdChargesFree") : fmt(rate.fee)}`);
+      .map((rate) => `${rate.name} ${rate.feeMinor === 0 ? t("bdChargesFree") : fmtMinor(rate.feeMinor)}`);
     return (
       <section className="flex flex-col gap-1" aria-labelledby="bd-charges-title">
         <h2 id="bd-charges-title" className="text-heading-sm font-semibold">{t("bdChargesTitle")}</h2>

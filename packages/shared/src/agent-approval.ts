@@ -203,7 +203,7 @@ const RECORD_SEGMENTS: Readonly<Record<string, ApprovalRecordKind>> = {
   products: "product", variants: "variant", skus: "variant", orders: "order", customers: "customer",
   discounts: "discount", categories: "category", collections: "collection", brands: "brand", pages: "page",
   menus: "menu", users: "staff", roles: "role", payments: "payment", disputes: "dispute",
-  "shipping-methods": "delivery_zone", rates: "shipping_method", profiles: "shipping_profile",
+  "shipping-methods": "delivery_zone", rates: "shipping_method",
   "delivery-locations": "place", markets: "market", locations: "location", "sales-channels": "sales_channel",
   "price-lists": "price_list", "customer-segments": "segment", segments: "segment", classes: "tax_class",
   regions: "tax_region", "tax-classes": "tax_class", "tax-regions": "tax_region", "tax-rates": "tax_rate", webhooks: "webhook", "webhook-subscriptions": "webhook", "gift-cards": "gift_card",
@@ -246,12 +246,8 @@ export const APPROVAL_VALUE_IDS: ReadonlySet<string> = new Set([
   "taxExemptionId",
 ]);
 
-/**
- * Keys one operation uses for another kind than `RECORD_KEYS` says: a
- * delivery zone's `locationIds` are delivery places, not stock locations.
- */
+/** Keys one operation uses for another kind than `RECORD_KEYS` says. */
 const RECORD_KEYS_BY_OPERATION: Readonly<Record<string, ApprovalRecordKind>> = {
-  "shipping_zones.create:locationIds": "place", "shipping_zones.update:locationIds": "place",
   // A buyer checkout's shopping session: the page shows its lines and subtotal.
   "checkout.submit:path.contextId": "shopping_session",
   // An order line's delivery message names the order line (`path.itemId`), not a menu item.

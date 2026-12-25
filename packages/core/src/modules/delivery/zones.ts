@@ -51,10 +51,10 @@ import {
     type ShippingLine,
 } from "./profile-pricing";
 import { defaultPriceIncrementMinor } from "@scalius/shared/currency-policy";
-import { fromMinor, isIncrementMultipleMinor, priceIncrementMessage, toMinor } from "@scalius/shared/money";
+import { isIncrementMultipleMinor, priceIncrementMessage, toMinor } from "@scalius/shared/money";
 import type { StoreCurrency } from "../settings";
-import { ConflictError, NotFoundError, ValidationError } from "@scalius/core/errors";
-import { defineSettingsDocument, SettingsRevisionConflictError } from "../../settings-store";
+import { AppError, ConflictError, NotFoundError, ValidationError } from "@scalius/core/errors";
+import { defineSettingsDocument, selectSettingsDocuments, SettingsRevisionConflictError } from "../../settings-store";
 import {
     deliveryCoverageFactsFromText,
     destinationCountry,
@@ -592,58 +592,45 @@ const pickupDocument = defineSettingsDocument<Record<string, never>>({
     defaults: {},
 });
 
-export interface DeliveryZoneLocationView {
+/** The zone that holds the store's local pickup points; its revision is 0 until they are first saved. */
+export const PICKUP_ZONE_ID = "pickup";
+
+/** A zone as every caller reads it; amounts are minor units of the store currency. */
+export interface ShippingZoneView {
     id: string;
     name: string;
-    type: "city" | "zone" | "area";
-    /** "Dhaka" for a zone, "Mirpur, Dhaka" for an area; null for a city. */
-    parentName: string | null;
-}
-
-export interface DeliveryZoneRegionView {
-    countryCode: string;
-    /** Null with a null postal prefix: the whole country. */
-    adminArea: string | null;
-    postalPrefix: string | null;
-}
-
-export interface DeliveryRateView {
-    id: string;
     kind: DeliveryRateKind;
-    name: string;
-    fee: number;
-    rateSource: string;
-    rateService: string | null;
-    fallbackFee: number | null;
-    freeOver: number | null;
-    description: string | null;
-    pickupAddress: string | null;
-    pickupHours: string | null;
-    isActive: boolean;
-}
-
-export interface DeliveryZoneView {
-    id: string;
-    name: string;
     revision: number;
-    /** Countries, admin areas and postal prefixes, sorted. */
-    regions: DeliveryZoneRegionView[];
-    /** Bangladesh delivery locations. */
-    locations: DeliveryZoneLocationView[];
-    rates: DeliveryRateView[];
+    regions: Array<{ countryCode: string; scope: "country" | "admin_area" | "postal_prefix"; adminArea: string | null; postalPrefix: string | null }>;
+    /** Bangladesh delivery locations; `parentName` is "Dhaka" for a zone, "Mirpur, Dhaka" for an area, null for a city. */
+    places: Array<{ id: string; name: string; type: "city" | "zone" | "area"; parentName: string | null }>;
+    rates: Array<{
+        id: string;
+        kind: DeliveryRateKind;
+        name: string;
+        feeMinor: number;
+        freeOverMinor: number | null;
+        rateSource: string;
+        rateService: string | null;
+        fallbackFeeMinor: number | null;
+        description: string | null;
+        pickupAddress: string | null;
+        pickupHours: string | null;
+        isActive: boolean;
+        /** The shipping profiles' own rates behind this option. */
+        profileRates: ProfileRateRow[];
+    }>;
 }
 
-export interface DeliveryZonesView {
-    zones: DeliveryZoneView[];
-    pickup: { revision: number; rates: DeliveryRateView[] };
-}
-
-export async function listDeliveryZones(db: Database, decimalPlaces: number): Promise<DeliveryZonesView> {
+/** What `presentZones` is made of, for one batch: a write ends its own with these and answers the zone as it now is. */
+function zoneReads(db: Database, only?: string) {
     const parent = alias(places, "parent_location");
     const grandparent = alias(places, "grandparent_location");
-    const [zones, regions, locations, rates, pickup] = await Promise.all([
-        db.select().from(deliveryZones).orderBy(asc(deliveryZones.sortOrder), asc(deliveryZones.createdAt)),
-        db.select().from(deliveryZoneRegions)
+    const liveRates = and(isNull(shippingMethods.deletedAt), only === undefined ? undefined : rateScope(only === PICKUP_ZONE_ID ? null : only));
+    return [
+        db.select().from(deliveryZones).where(only === undefined ? undefined : eq(deliveryZones.id, only))
+            .orderBy(asc(deliveryZones.sortOrder), asc(deliveryZones.createdAt)),
+        db.select().from(deliveryZoneRegions).where(only === undefined ? undefined : eq(deliveryZoneRegions.zoneId, only))
             .orderBy(asc(deliveryZoneRegions.countryCode), asc(deliveryZoneRegions.adminArea), asc(deliveryZoneRegions.postalPrefix)),
         db
             .select({
@@ -651,80 +638,115 @@ export async function listDeliveryZones(db: Database, decimalPlaces: number): Pr
                 id: places.id,
                 name: places.name,
                 type: placeAddressFieldSql,
-                parentName: parent.name,
-                grandparentName: grandparent.name,
+                // A batched read maps columns by name: the three names need their own.
+                parentName: sql<string | null>`${parent.name}`.as("parent_name"),
+                grandparentName: sql<string | null>`${grandparent.name}`.as("grandparent_name"),
             })
             .from(deliveryZoneLocations)
             .innerJoin(places, eq(places.id, deliveryZoneLocations.locationId))
             .leftJoin(parent, eq(parent.id, places.parentId))
             .leftJoin(grandparent, eq(grandparent.id, parent.parentId))
-            .where(isNull(places.deletedAt))
+            .where(and(isNull(places.deletedAt), only === undefined ? undefined : eq(deliveryZoneLocations.zoneId, only)))
             .orderBy(asc(places.name)),
-        db.select().from(shippingMethods).where(isNull(shippingMethods.deletedAt))
-            .orderBy(asc(shippingMethods.sortOrder), asc(shippingMethods.name)),
-        pickupDocument.readDetailed(db, {}, { skipCache: true }),
-    ]);
-    const ratesOf = (zoneId: string | null): DeliveryRateView[] => rates
+        db.select().from(shippingMethods).where(liveRates).orderBy(asc(shippingMethods.sortOrder), asc(shippingMethods.name)),
+        db.select().from(shippingProfileRates)
+            .where(only === undefined ? undefined : inArray(shippingProfileRates.methodId, db.select({ id: shippingMethods.id }).from(shippingMethods).where(liveRates)))
+            .orderBy(asc(shippingProfileRates.sortOrder), asc(shippingProfileRates.id)),
+        selectSettingsDocuments(db, [pickupDocument]),
+    ] as const;
+}
+const runZoneReads = (db: Database, only?: string) => db.batch([...zoneReads(db, only)]);
+type ZoneRows = Awaited<ReturnType<typeof runZoneReads>>;
+
+function presentZones([zones, regions, locations, rates, profileRates, pickup]: ZoneRows, only?: string): ShippingZoneView[] {
+    const ratesOf = (zoneId: string | null): ShippingZoneView["rates"] => rates
         .filter((rate) => (rate.zoneId ?? null) === zoneId && (zoneId !== null || rate.kind === "pickup"))
         .map((rate) => ({
             id: rate.id,
             kind: rate.kind,
             name: rate.name,
-            fee: fromMinor(rate.feeMinor, decimalPlaces),
+            feeMinor: rate.feeMinor,
+            freeOverMinor: rate.freeOverMinor,
             rateSource: rate.rateSource,
             rateService: rate.rateService,
-            fallbackFee: rate.fallbackFeeMinor === null ? null : fromMinor(rate.fallbackFeeMinor, decimalPlaces),
-            freeOver: rate.freeOverMinor === null ? null : fromMinor(rate.freeOverMinor, decimalPlaces),
+            fallbackFeeMinor: rate.fallbackFeeMinor,
             description: rate.description,
             pickupAddress: rate.pickupAddress,
             pickupHours: rate.pickupHours,
             isActive: rate.isActive,
+            profileRates: profileRates.filter((band) => band.methodId === rate.id).map((band) => ({
+                profileId: band.profileId,
+                feeMinor: band.feeMinor,
+                minWeightGrams: band.minWeightGrams,
+                maxWeightGrams: band.maxWeightGrams,
+                minSubtotalMinor: band.minSubtotalMinor,
+                maxSubtotalMinor: band.maxSubtotalMinor,
+                freeOverMinor: band.freeOverMinor,
+            })),
         }));
-    return {
-        zones: zones.map((zone) => ({
+    return [
+        ...zones.map((zone): ShippingZoneView => ({
             id: zone.id,
             name: zone.name,
+            kind: "delivery",
             revision: zone.revision,
-            regions: regions
-                .filter((region) => region.zoneId === zone.id)
-                .map((region) => ({
-                    countryCode: region.countryCode,
-                    adminArea: region.adminArea || null,
-                    postalPrefix: region.postalPrefix || null,
-                })),
-            locations: locations
-                .filter((location) => location.zoneId === zone.id)
-                .map((location) => ({
-                    id: location.id,
-                    name: location.name,
-                    type: location.type,
-                    parentName: [location.parentName, location.grandparentName].filter(Boolean).join(", ") || null,
-                })),
+            regions: regions.filter((region) => region.zoneId === zone.id).map(({ countryCode, adminArea, postalPrefix }) => ({
+                countryCode,
+                scope: postalPrefix ? "postal_prefix" : adminArea ? "admin_area" : "country",
+                adminArea: adminArea || null,
+                postalPrefix: postalPrefix || null,
+            })),
+            places: locations.filter((location) => location.zoneId === zone.id).map((location) => ({
+                id: location.id,
+                name: location.name,
+                type: location.type,
+                parentName: [location.parentName, location.grandparentName].filter(Boolean).join(", ") || null,
+            })),
             rates: ratesOf(zone.id),
         })),
-        pickup: { revision: pickup.revision, rates: ratesOf(null) },
-    };
+        ...(only === undefined || only === PICKUP_ZONE_ID
+            ? [{ id: PICKUP_ZONE_ID, name: "Local pickup", kind: "pickup" as const, revision: pickup[0]?.revision ?? 0, regions: [], places: [], rates: ratesOf(null) }]
+            : []),
+    ];
 }
 
-/** Rates as the dashboard sends them; amounts are decimal major units. */
+/** The zone a write batch that ended with `zoneReads` left. */
+const writtenZone = (results: unknown, id: string): ShippingZoneView => presentZones((results as unknown[]).slice(-6) as unknown as ZoneRows, id)[0]!;
+
+/** Every zone in the store's order, then local pickup as the last; or only the one asked for (none when it is gone). One read. */
+export async function listShippingZones(db: Database, only?: string): Promise<ShippingZoneView[]> {
+    return presentZones(await runZoneReads(db, only), only);
+}
+
+export async function getShippingZone(db: Database, id: string): Promise<ShippingZoneView> {
+    const [zone] = await listShippingZones(db, id);
+    if (!zone) throw new NotFoundError("Shipping zone not found");
+    return zone;
+}
+
+/**
+ * A rate as a caller sends it; amounts are minor units of the store currency.
+ * With `id` it keeps that rate, and what it leaves out stays as stored; a new
+ * one needs a name and a charge.
+ */
 export interface DeliveryRateInput {
     id?: string | null;
-    kind?: DeliveryRateKind;
     pickupAddress?: string | null;
     pickupHours?: string | null;
-    name: string;
-    fee: number;
+    name?: string;
+    feeMinor?: number;
     rateSource?: string;
     rateService?: string | null;
-    fallbackFee?: number | null;
-    freeOver?: number | null;
+    fallbackFeeMinor?: number | null;
+    freeOverMinor?: number | null;
     description?: string | null;
-    isActive: boolean;
+    isActive?: boolean;
 }
 
-/** One region of a zone: a whole country, or one admin area or postal prefix of it. */
+/** One region of a zone: a whole country (`scope: "country"`, or both parts null), or one admin area or postal prefix of it. */
 export interface DeliveryZoneRegionInput {
     countryCode: string;
+    scope?: "country" | "admin_area" | "postal_prefix";
     adminArea?: string | null;
     postalPrefix?: string | null;
 }
@@ -734,11 +756,12 @@ export interface DeliveryZoneInput {
     /** Countries, admin areas and postal prefixes. */
     regions?: DeliveryZoneRegionInput[];
     /** Bangladesh delivery locations (cities, thanas, areas). */
-    locationIds?: string[];
-    rates: DeliveryRateInput[];
+    placeIds?: string[];
+    rates?: DeliveryRateInput[];
 }
 
-interface Issue {
+/** One refused field of an input, by its path there. */
+export interface Issue {
     path: Array<string | number>;
     message: string;
 }
@@ -750,9 +773,9 @@ interface ParsedRate {
     pickupHours: string | null;
     name: string;
     feeMinor: number;
-    rateSource?: string;
-    rateService?: string | null;
-    fallbackFeeMinor?: number | null;
+    rateSource: string;
+    rateService: string | null;
+    fallbackFeeMinor: number | null;
     freeOverMinor: number | null;
     description: string | null;
     isActive: boolean;
@@ -764,75 +787,54 @@ interface ParsedRegion {
     postalPrefix: string;
 }
 
-function amountToMinor(value: number, currency: StoreCurrency, path: Issue["path"], issues: Issue[]): number {
-    if (!Number.isFinite(value) || value < 0 || value > MAX_DELIVERY_AMOUNT) {
+/** A delivery charge or threshold: at most `MAX_DELIVERY_AMOUNT`, and on the store's price increment (a BDT store's default, whole taka, is also what riders collect). */
+export function checkDeliveryAmount(minor: number, currency: StoreCurrency, path: Issue["path"], issues: Issue[]): number {
+    if (!Number.isSafeInteger(minor) || minor < 0 || minor > MAX_DELIVERY_AMOUNT * 10 ** currency.decimalPlaces) {
         issues.push({ path, message: "Enter an amount from 0 to 1,00,000." });
-        return 0;
-    }
-    const minor = toMinor(value, currency.decimalPlaces);
-    if (fromMinor(minor, currency.decimalPlaces) !== value) {
-        issues.push({ path, message: `Use up to ${currency.decimalPlaces} decimal places.` });
     } else if (!isIncrementMultipleMinor(minor, currency.priceIncrementMinor)) {
-        // A delivery charge or threshold is a price: on the store's increment
-        // (a BDT store's default, whole taka, is also what riders collect).
         issues.push({ path, message: priceIncrementMessage(currency.code, currency.priceIncrementMinor) });
     }
     return minor;
 }
 
-function parseRates(
-    rates: readonly DeliveryRateInput[],
-    currency: StoreCurrency,
-    issues: Issue[],
-    scope: "zone" | "pickup",
-): ParsedRate[] {
+function parseRates(rates: readonly DeliveryRateInput[], currency: StoreCurrency, issues: Issue[], kind: DeliveryRateKind): ParsedRate[] {
     const seen = new Set<string>();
     return rates.map((rate, index) => {
-        const kind = scope === "pickup" ? "pickup" : rate.kind ?? "delivery";
-        const pickupAddress = kind === "pickup" ? rate.pickupAddress?.trim() || null : null;
-        const pickupHours = kind === "pickup" ? rate.pickupHours?.trim() || null : null;
-        if (kind === "pickup" && scope === "zone") {
-            issues.push({ path: ["rates", index, "kind"], message: "Add pickup under Local pickup: it's offered to every buyer." });
-        }
-        if (kind === "pickup" && !pickupAddress) {
-            issues.push({ path: ["rates", index, "pickupAddress"], message: "Enter the address where buyers pick up." });
-        } else if ((pickupAddress?.length ?? 0) > 500) {
-            issues.push({ path: ["rates", index, "pickupAddress"], message: "Use 500 characters or fewer." });
-        }
-        if ((pickupHours?.length ?? 0) > 120) {
-            issues.push({ path: ["rates", index, "pickupHours"], message: "Use 120 characters or fewer." });
-        }
-        const name = rate.name.trim();
-        if (!name) issues.push({ path: ["rates", index, "name"], message: "Enter a name buyers will see." });
-        else if (seen.has(name.toLowerCase())) {
-            issues.push({ path: ["rates", index, "name"], message: "Use a different name for each rate." });
-        }
+        const refuse = (field: string, message: string) => issues.push({ path: ["rates", index, field], message });
+        const amount = (field: "feeMinor" | "fallbackFeeMinor" | "freeOverMinor") => checkDeliveryAmount(rate[field]!, currency, ["rates", index, field], issues);
+        const pickupAddress = rate.pickupAddress?.trim() || null;
+        const pickupHours = rate.pickupHours?.trim() || null;
+        if (kind === "delivery") {
+            if (pickupAddress) refuse("pickupAddress", "Add pickup under Local pickup: it's offered to every buyer.");
+            if (pickupHours) refuse("pickupHours", "Add pickup under Local pickup: it's offered to every buyer.");
+        } else if (!pickupAddress) refuse("pickupAddress", "Enter the address where buyers pick up.");
+        if ((pickupAddress?.length ?? 0) > 500) refuse("pickupAddress", "Use 500 characters or fewer.");
+        if ((pickupHours?.length ?? 0) > 120) refuse("pickupHours", "Use 120 characters or fewer.");
+        const name = rate.name?.trim() ?? "";
+        if (!name) refuse("name", "Enter a name buyers will see.");
+        else if (seen.has(name.toLowerCase())) refuse("name", "Use a different name for each rate.");
         seen.add(name.toLowerCase());
-        const freeOver = rate.freeOver ?? null;
         const rateSource = rate.rateSource ?? "flat";
         const rateService = rate.rateService?.trim() || null;
-        const fallbackFee = rate.fallbackFee ?? null;
-        if (rateSource !== "flat" && (!isQualifiedProviderId(rateSource) || kind !== "delivery")) {
-            issues.push({ path: ["rates", index, "rateSource"], message: "Choose a courier for a delivery rate." });
-        }
-        if ((rateService?.length ?? 0) > 128 || (rateSource === "flat" && (rateService || fallbackFee !== null))) {
-            issues.push({ path: ["rates", index, "rateService"], message: "Service and fallback apply only to calculated delivery rates." });
-        }
+        const quoted = rateSource !== "flat";
+        if (quoted && kind === "pickup") refuse("rateSource", "Pickup uses a fixed charge.");
+        else if (quoted && !isQualifiedProviderId(rateSource)) refuse("rateSource", "Choose a courier app or a fixed charge.");
+        if ((rateService?.length ?? 0) > 128 || (!quoted && rateService)) refuse("rateService", "A fixed charge has no courier service.");
+        if (!quoted && rate.fallbackFeeMinor != null) refuse("fallbackFeeMinor", "A fixed charge has no fallback charge.");
+        if (rate.feeMinor === undefined) refuse("feeMinor", "Enter a charge.");
         return {
             id: rate.id?.trim() || null,
             kind,
             pickupAddress,
             pickupHours,
             name,
-            feeMinor: amountToMinor(rate.fee, currency, ["rates", index, "fee"], issues),
+            feeMinor: rate.feeMinor === undefined ? 0 : amount("feeMinor"),
             rateSource,
             rateService,
-            fallbackFeeMinor: fallbackFee === null ? null : amountToMinor(fallbackFee, currency, ["rates", index, "fallbackFee"], issues),
-            freeOverMinor: freeOver === null
-                ? null
-                : amountToMinor(freeOver, currency, ["rates", index, "freeOver"], issues),
+            fallbackFeeMinor: rate.fallbackFeeMinor == null ? null : amount("fallbackFeeMinor"),
+            freeOverMinor: rate.freeOverMinor == null ? null : amount("freeOverMinor"),
             description: rate.description?.trim() || null,
-            isActive: rate.isActive,
+            isActive: rate.isActive ?? true,
         };
     });
 }
@@ -884,7 +886,7 @@ function parseRegions(regions: readonly DeliveryZoneRegionInput[], issues: Issue
     return [...parsed.values()];
 }
 
-function throwIssues(issues: readonly Issue[]): void {
+export function throwIssues(issues: readonly Issue[]): void {
     if (issues.length > 0) throw new ValidationError(issues[0]!.message, { issues });
 }
 
@@ -895,11 +897,9 @@ function rateScope(zoneId: string | null): SQL {
         : and(isNull(shippingMethods.zoneId), eq(shippingMethods.kind, "pickup"))!;
 }
 
-async function liveRateIds(db: Database, zoneId: string | null): Promise<string[]> {
-    const rows = await db.select({ id: shippingMethods.id }).from(shippingMethods)
-        .where(and(rateScope(zoneId), isNull(shippingMethods.deletedAt)));
-    return rows.map((row) => row.id);
-}
+const selectLiveRates = (db: Database, zoneId: string | null) => db.select().from(shippingMethods)
+    .where(and(rateScope(zoneId), isNull(shippingMethods.deletedAt)));
+type StoredRate = typeof shippingMethods.$inferSelect;
 
 /**
  * Soft-deletes rates the merchant removed, updates kept ones in place (ids
@@ -934,9 +934,9 @@ function rateWriteStatements(
             pickupHours: rate.pickupHours,
             name: rate.name,
             feeMinor: rate.feeMinor,
-            rateSource: rate.rateSource ?? "flat",
-            rateService: rate.rateService ?? null,
-            fallbackFeeMinor: rate.fallbackFeeMinor ?? null,
+            rateSource: rate.rateSource,
+            rateService: rate.rateService,
+            fallbackFeeMinor: rate.fallbackFeeMinor,
             freeOverMinor: rate.freeOverMinor,
             description: rate.description,
             isActive: rate.isActive,
@@ -974,14 +974,14 @@ function parseZone(input: DeliveryZoneInput, currency: StoreCurrency) {
     const name = input.name.trim();
     if (!name) issues.push({ path: ["name"], message: "Enter a zone name." });
     const regions = parseRegions(input.regions ?? [], issues);
-    const locationIds = [...new Set((input.locationIds ?? []).map((id) => id.trim()).filter(Boolean))];
+    const locationIds = [...new Set((input.placeIds ?? []).map((id) => id.trim()).filter(Boolean))];
     if (regions.length === 0 && locationIds.length === 0 && !issues.some((issue) => issue.path[0] === "regions")) {
         issues.push({ path: ["regions"], message: "Choose at least one country, region or delivery area." });
     }
     if (locationIds.length > 0 && regions.some((region) => region.countryCode === DELIVERY_HIERARCHY_COUNTRY)) {
-        issues.push({ path: ["locationIds"], message: "Choose all of Bangladesh or some of its delivery areas, not both." });
+        issues.push({ path: ["placeIds"], message: "Choose all of Bangladesh or some of its delivery areas, not both." });
     }
-    const rates = parseRates(input.rates, currency, issues, "zone");
+    const rates = parseRates(input.rates ?? [], currency, issues, "delivery");
     throwIssues(issues);
     return { name, regions, locationIds, rates };
 }
@@ -1003,7 +1003,7 @@ async function assertLocationsAssignable(db: Database, zoneId: string | null, lo
             )));
     }
     const fail = (message: string) => {
-        throw new ValidationError(message, { issues: [{ path: ["locationIds"], message }] });
+        throw new ValidationError(message, { issues: [{ path: ["placeIds"], message }] });
     };
     if (rows.length !== locationIds.length) fail("Some of the chosen areas no longer exist. Reload and choose again.");
     const taken = rows.find((row) => row.zoneId && row.zoneId !== zoneId);
@@ -1043,8 +1043,8 @@ async function assertRegionsAssignable(db: Database, zoneId: string | null, regi
  * pickup), so orders and shipping-profile rates that name it stay with it.
  * Any other id, or one id sent twice, is refused: it never becomes a new rate.
  */
-function assertKnownRateIds(rates: readonly ParsedRate[], currentIds: readonly string[]): void {
-    const current = new Set(currentIds);
+function assertKnownRateIds(rates: readonly DeliveryRateInput[], stored: readonly StoredRate[]): void {
+    const current = new Set(stored.map((rate) => rate.id));
     const seen = new Set<string>();
     const issues: Issue[] = [];
     rates.forEach((rate, index) => {
@@ -1076,14 +1076,14 @@ export async function createDeliveryZone(
     db: Database,
     input: DeliveryZoneInput,
     currency: StoreCurrency,
-): Promise<{ id: string; revision: number }> {
+): Promise<ShippingZoneView> {
+    assertKnownRateIds(input.rates ?? [], []);
     const zone = parseZone(input, currency);
-    assertKnownRateIds(zone.rates, []);
     await assertLocationsAssignable(db, null, zone.locationIds);
     await assertRegionsAssignable(db, null, zone.regions);
     const id = `dz_${nanoid()}`;
     try {
-        await safeBatch(db, [
+        return writtenZone(await safeBatch(db, [
             db.insert(deliveryZones).values({
                 id,
                 name: zone.name,
@@ -1091,11 +1091,11 @@ export async function createDeliveryZone(
                 sortOrder: sql`(SELECT coalesce(max(${deliveryZones.sortOrder}), -1) + 1 FROM ${deliveryZones})`,
             }),
             ...zoneStatements(db, id, zone, []),
-        ] as never);
+            ...zoneReads(db, id),
+        ] as never), id);
     } catch (error) {
         rethrowZoneWriteConflict(error);
     }
-    return { id, revision: 1 };
 }
 
 const ZONE_REVISION_GUARD = "DELIVERY_ZONE_REVISION_GUARD";
@@ -1109,113 +1109,103 @@ function zoneRevisionGuard(db: Database, id: string, expectedRevision: number) {
     );
 }
 
+/** A write based on a revision that is no longer current; `current` is 0 for a zone deleted since. */
+const staleZone = (expected: number, current: number) => new AppError(409, "shipping_zone_revision_conflict",
+    "The shipping zone changed since its revision was read. Read it again, then retry.", { expectedRevision: expected, currentRevision: current });
+
 /** The zone's current revision, or a refusal naming it when it is not the one the caller read. */
-async function assertZoneRevision(db: Database, id: string, expectedRevision: number | undefined): Promise<void> {
+async function assertZoneRevision(db: Database, id: string, expectedRevision: number): Promise<void> {
     const current = await db.select({ revision: deliveryZones.revision }).from(deliveryZones)
         .where(eq(deliveryZones.id, id)).get();
     if (!current) throw new NotFoundError("Shipping zone not found");
-    if (expectedRevision !== undefined && current.revision !== expectedRevision) {
-        throw new SettingsRevisionConflictError("delivery_zone", expectedRevision, current.revision);
-    }
+    if (current.revision !== expectedRevision) throw staleZone(expectedRevision, current.revision);
 }
 
-/** A write's guard tripped: another write moved the zone first. Names its revision now (0: deleted). */
+/** A write's guard tripped: another write moved the zone first. */
 async function rethrowZoneRevisionGuard(db: Database, id: string, expectedRevision: number, error: unknown): Promise<void> {
     if (!isBatchGuardError(error, ZONE_REVISION_GUARD)) return;
     const latest = await db.select({ revision: deliveryZones.revision }).from(deliveryZones)
         .where(eq(deliveryZones.id, id)).get();
-    throw new SettingsRevisionConflictError("delivery_zone", expectedRevision, latest?.revision ?? 0);
+    throw staleZone(expectedRevision, latest?.revision ?? 0);
 }
 
 /**
- * The edit with the places it leaves out as they are stored: only an empty
- * list takes them away, and a country the zone serves in part is served whole
- * only when the region says so (`adminArea` or `postalPrefix` null).
+ * The regions sent, or the stored ones: a country the zone serves in part is
+ * served whole only when the region says so (`scope: "country"`, or a null part).
  */
-async function withStoredDestinations(db: Database, id: string, input: DeliveryZoneInput): Promise<DeliveryZoneInput> {
-    const [regions, locations] = await db.batch([
-        db.select({
-            countryCode: deliveryZoneRegions.countryCode,
-            adminArea: deliveryZoneRegions.adminArea,
-            postalPrefix: deliveryZoneRegions.postalPrefix,
-        }).from(deliveryZoneRegions).where(eq(deliveryZoneRegions.zoneId, id)),
-        db.select({ id: deliveryZoneLocations.locationId }).from(deliveryZoneLocations).where(eq(deliveryZoneLocations.zoneId, id)),
-    ]);
-    const parts = (list: readonly DeliveryZoneRegionInput[]) => list.map(({ countryCode, adminArea, postalPrefix }) => ({
+function sentRegions(sent: readonly DeliveryZoneRegionInput[] | undefined, stored: ReadonlyArray<typeof deliveryZoneRegions.$inferSelect>): DeliveryZoneRegionInput[] {
+    if (!sent) return stored.map(({ countryCode, adminArea, postalPrefix }) => ({ countryCode, adminArea, postalPrefix }));
+    const parts = (list: readonly DeliveryZoneRegionInput[]) => list.map(({ countryCode, scope, adminArea, postalPrefix }) => ({
         countryCode: countryCode.trim().toUpperCase(),
-        part: adminArea === undefined && postalPrefix === undefined ? undefined : adminArea || postalPrefix || null,
+        part: scope !== "country" && adminArea === undefined && postalPrefix === undefined ? undefined : adminArea || postalPrefix || null,
     }));
-    const whole = leftOutLimit(parts(regions), parts(input.regions ?? []), (region) => String(region.countryCode), () => ["part"]);
+    const whole = leftOutLimit(parts(stored), parts(sent), (region) => String(region.countryCode), () => ["part"]);
     if (whole) {
-        const country = parts(input.regions!)[whole.index]!.countryCode;
-        const field = regions.some((region) => region.countryCode === country && region.adminArea) ? "adminArea" : "postalPrefix";
+        const country = parts(sent)[whole.index]!.countryCode;
+        const field = stored.some((region) => region.countryCode === country && region.adminArea) ? "adminArea" : "postalPrefix";
         const message = leftOutLimitMessage(field);
         throw new ValidationError(message, { issues: [{ path: ["regions", whole.index, field], message }] });
     }
-    return { ...input, regions: input.regions ?? regions, locationIds: input.locationIds ?? locations.map((row) => row.id) };
+    return [...sent];
 }
 
-/** The sent rates, each kept one (`id`) with the fields it leaves out as they are stored; a flat rate has no service or fallback. */
-async function withStoredRates(db: Database, zoneId: string | null, rates: readonly DeliveryRateInput[], currency: StoreCurrency): Promise<DeliveryRateInput[]> {
-    if (!rates.some((rate) => rate.id)) return [...rates];
-    const stored = new Map((await db.select().from(shippingMethods).where(and(rateScope(zoneId), isNull(shippingMethods.deletedAt))))
-        .map((row) => [row.id, row]));
-    const major = (minor: number | null) => (minor === null ? null : fromMinor(minor, currency.decimalPlaces));
-    return rates.map((rate) => {
-        const kept = rate.id ? stored.get(rate.id) : undefined;
+/** The sent rates (none sent: every stored one), each kept one (`id`) with the fields it leaves out as they are stored; a flat rate has no service or fallback. */
+function withStoredRates(stored: readonly StoredRate[], sent: readonly DeliveryRateInput[] | undefined): DeliveryRateInput[] {
+    if (!sent) return [...stored].sort((left, right) => left.sortOrder - right.sortOrder);
+    assertKnownRateIds(sent, stored);
+    return sent.map((rate) => {
+        const kept = rate.id ? stored.find((row) => row.id === rate.id) : undefined;
         if (!kept) return rate;
-        const rateSource = rate.rateSource ?? kept.rateSource;
-        const quoted = rateSource !== "flat";
-        return {
-            ...rate,
-            rateSource,
-            freeOver: rate.freeOver !== undefined ? rate.freeOver : major(kept.freeOverMinor),
-            rateService: rate.rateService !== undefined ? rate.rateService : quoted ? kept.rateService : null,
-            fallbackFee: rate.fallbackFee !== undefined ? rate.fallbackFee : quoted ? major(kept.fallbackFeeMinor) : null,
-            description: rate.description !== undefined ? rate.description : kept.description,
-            pickupAddress: rate.pickupAddress !== undefined ? rate.pickupAddress : kept.pickupAddress,
-            pickupHours: rate.pickupHours !== undefined ? rate.pickupHours : kept.pickupHours,
-        };
+        const changes = Object.fromEntries(Object.entries(rate).filter(([, value]) => value !== undefined)) as DeliveryRateInput;
+        const flat = (changes.rateSource ?? kept.rateSource) === "flat";
+        return { ...kept, ...(flat ? { rateService: null, fallbackFeeMinor: null } : {}), ...changes };
     });
 }
 
-/** Replaces a zone's name and rates against the revision read (a kept rate keeps the fields it leaves out); its regions and areas too when the edit sends them. */
+/** Changes the zone under the revision read: what is left out stays as stored, an empty list takes its regions, places or rates away. */
 export async function updateDeliveryZone(
     db: Database,
     id: string,
-    input: DeliveryZoneInput,
+    input: Partial<DeliveryZoneInput>,
     expectedRevision: number,
     currency: StoreCurrency,
-): Promise<{ id: string; revision: number }> {
-    await assertZoneRevision(db, id, expectedRevision);
+): Promise<ShippingZoneView> {
+    const [[stored], regions, held, rates] = await db.batch([
+        db.select({ name: deliveryZones.name, revision: deliveryZones.revision }).from(deliveryZones).where(eq(deliveryZones.id, id)),
+        db.select().from(deliveryZoneRegions).where(eq(deliveryZoneRegions.zoneId, id)),
+        db.select({ id: deliveryZoneLocations.locationId }).from(deliveryZoneLocations).where(eq(deliveryZoneLocations.zoneId, id)),
+        selectLiveRates(db, id),
+    ]);
+    if (!stored) throw new NotFoundError("Shipping zone not found");
+    if (stored.revision !== expectedRevision) throw staleZone(expectedRevision, stored.revision);
     const zone = parseZone({
-        ...await withStoredDestinations(db, id, input),
-        rates: await withStoredRates(db, id, input.rates, currency),
+        name: input.name ?? stored.name,
+        regions: sentRegions(input.regions, regions),
+        placeIds: input.placeIds ?? held.map((row) => row.id),
+        rates: withStoredRates(rates, input.rates),
     }, currency);
-    const currentRateIds = await liveRateIds(db, id);
-    assertKnownRateIds(zone.rates, currentRateIds);
     await assertLocationsAssignable(db, id, zone.locationIds);
     await assertRegionsAssignable(db, id, zone.regions);
     try {
-        await safeBatch(db, [
+        return writtenZone(await safeBatch(db, [
             // The whole write applies only to the revision the merchant edited.
             zoneRevisionGuard(db, id, expectedRevision),
             db.update(deliveryZones)
                 .set({ name: zone.name, revision: expectedRevision + 1, updatedAt: now })
                 .where(eq(deliveryZones.id, id)),
-            ...zoneStatements(db, id, zone, currentRateIds),
-        ] as never);
+            ...zoneStatements(db, id, zone, rates.map((rate) => rate.id)),
+            ...zoneReads(db, id),
+        ] as never), id);
     } catch (error) {
         await rethrowZoneRevisionGuard(db, id, expectedRevision, error);
         rethrowZoneWriteConflict(error);
     }
-    return { id, revision: expectedRevision + 1 };
 }
 
-/** A narrow change to one rate of a zone; amounts are decimal major units, `freeOver: null` clears the threshold. */
+/** A narrow change to one rate of a zone; `freeOverMinor: null` clears the threshold. */
 export interface DeliveryRatePatch {
-    fee?: number;
-    freeOver?: number | null;
+    feeMinor?: number;
+    freeOverMinor?: number | null;
     isActive?: boolean;
 }
 
@@ -1238,9 +1228,9 @@ export async function updateDeliveryZoneRate(
     if (!rate) throw new NotFoundError("Delivery rate not found in this zone");
     const issues: Issue[] = [];
     const values: Partial<typeof shippingMethods.$inferInsert> = {};
-    if (patch.fee !== undefined) values.feeMinor = amountToMinor(patch.fee, currency, ["fee"], issues);
-    if (patch.freeOver !== undefined) {
-        values.freeOverMinor = patch.freeOver === null ? null : amountToMinor(patch.freeOver, currency, ["freeOver"], issues);
+    if (patch.feeMinor !== undefined) values.feeMinor = checkDeliveryAmount(patch.feeMinor, currency, ["feeMinor"], issues);
+    if (patch.freeOverMinor !== undefined) {
+        values.freeOverMinor = patch.freeOverMinor === null ? null : checkDeliveryAmount(patch.freeOverMinor, currency, ["freeOverMinor"], issues);
     }
     if (patch.isActive !== undefined) values.isActive = patch.isActive;
     if (Object.keys(values).length === 0) issues.push({ path: [], message: "Change the fee, the free-delivery threshold or whether the rate is active." });
@@ -1262,43 +1252,43 @@ export async function updateDeliveryZoneRate(
 
 /**
  * Deletes a zone; its rates are soft-deleted and its addresses fall to the
- * next matching zone, or none. With `expectedRevision`, only the revision the
- * caller read is deleted (a zone edited since is refused).
+ * next matching zone, or none. Only the revision the caller read is deleted.
  */
-export async function deleteDeliveryZone(db: Database, id: string, expectedRevision?: number): Promise<void> {
+export async function deleteDeliveryZone(db: Database, id: string, expectedRevision: number): Promise<void> {
+    if (id === PICKUP_ZONE_ID) throw new ConflictError("Local pickup can't be deleted: save it with no rates to offer none.");
     await assertZoneRevision(db, id, expectedRevision);
     try {
         await safeBatch(db, [
-            ...(expectedRevision !== undefined ? [zoneRevisionGuard(db, id, expectedRevision)] : []),
+            zoneRevisionGuard(db, id, expectedRevision),
             db.update(shippingMethods).set({ deletedAt: now, updatedAt: now })
                 .where(and(eq(shippingMethods.zoneId, id), isNull(shippingMethods.deletedAt))),
             db.delete(deliveryZones).where(eq(deliveryZones.id, id)),
         ] as never);
     } catch (error) {
-        if (expectedRevision !== undefined) await rethrowZoneRevisionGuard(db, id, expectedRevision, error);
+        await rethrowZoneRevisionGuard(db, id, expectedRevision, error);
         throw error;
     }
 }
 
-/** Saves the local pickup rates against the revision the editor loaded. */
+/** Saves the local pickup rates against the revision the editor loaded; none sent keeps them. */
 export async function updatePickupRates(
     db: Database,
-    rates: readonly DeliveryRateInput[],
+    rates: readonly DeliveryRateInput[] | undefined,
     expectedRevision: number,
     currency: StoreCurrency,
-): Promise<{ revision: number }> {
+): Promise<ShippingZoneView> {
     const issues: Issue[] = [];
-    const parsed = parseRates(await withStoredRates(db, null, rates, currency), currency, issues, "pickup");
+    const stored = await selectLiveRates(db, null);
+    const parsed = parseRates(withStoredRates(stored, rates), currency, issues, "pickup");
     throwIssues(issues);
-    const currentRateIds = await liveRateIds(db, null);
-    assertKnownRateIds(parsed, currentRateIds);
     try {
-        const { revision } = await pickupDocument.write(db, {}, undefined, {
+        const { after } = await pickupDocument.write(db, {}, undefined, {
             expectedRevision,
-            after: rateWriteStatements(db, null, parsed, currentRateIds),
+            after: [...rateWriteStatements(db, null, parsed, stored.map((rate) => rate.id)), ...zoneReads(db, PICKUP_ZONE_ID)],
         });
-        return { revision };
+        return writtenZone(after, PICKUP_ZONE_ID);
     } catch (error) {
+        if (error instanceof SettingsRevisionConflictError) throw staleZone(expectedRevision, (error.details as { currentRevision: number | null }).currentRevision ?? 0);
         rethrowZoneWriteConflict(error);
     }
 }
@@ -1364,22 +1354,23 @@ export async function applyDeliveryZoneTemplate(
         throw new ValidationError("Add Dhaka to your delivery areas first, or import Bangladesh locations.");
     }
     const nearDhaka = template === "dhaka_three_zone" ? named(NEAR_DHAKA) : [];
+    const fee = (major: number) => toMinor(major, currency.decimalPlaces);
     const zones: DeliveryZoneInput[] = [
         {
             name: copy.inside,
-            locationIds: dhaka.map((row) => row.id),
-            rates: [{ name: copy.inside, fee: fees.inside, description: promise("inside"), isActive: true }],
+            placeIds: dhaka.map((row) => row.id),
+            rates: [{ name: copy.inside, feeMinor: fee(fees.inside), description: promise("inside"), isActive: true }],
         },
         ...(nearDhaka.length > 0 ? [{
             name: copy.near,
-            locationIds: nearDhaka.map((row) => row.id),
-            rates: [{ name: copy.near, fee: fees.near ?? fees.outside, description: promise("near"), isActive: true }],
+            placeIds: nearDhaka.map((row) => row.id),
+            rates: [{ name: copy.near, feeMinor: fee(fees.near ?? fees.outside), description: promise("near"), isActive: true }],
         }] : []),
         {
             // The rest of the country: named for what it is beside Inside Dhaka (reports list zones by name).
             name: copy.outside,
             regions: [{ countryCode: DELIVERY_HIERARCHY_COUNTRY }],
-            rates: [{ name: copy.outside, fee: fees.outside, description: promise("outside"), isActive: true }],
+            rates: [{ name: copy.outside, feeMinor: fee(fees.outside), description: promise("outside"), isActive: true }],
         },
     ];
     const statements = zones.flatMap((input, sortOrder) => {
