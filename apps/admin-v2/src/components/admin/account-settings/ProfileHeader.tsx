@@ -38,13 +38,13 @@ export function ProfileHeader({ user }: { user: User }) {
   const [image, setImage] = useState(user.image || "");
   const [touched, setTouched] = useState(false);
   const [saving, setSaving] = useState(false);
-  // Pressing Save with a short name reveals its message even before the field is left.
+  // Pressing Save without a name reveals its message even before the field is left.
   const { revealed } = useFieldProblem("profile-name");
 
   const trimmed = name.trim();
   const hasChanges = trimmed !== saved.name || image !== saved.image;
-  const nameTooShort = trimmed.length < 2;
-  const nameInvalid = (touched || revealed) && nameTooShort;
+  const nameMissing = trimmed === "";
+  const nameInvalid = (touched || revealed) && nameMissing;
 
   // A fresh route context (another tab, a refresh) updates the saved values;
   // it replaces the fields only when there is nothing unsaved in them.
@@ -85,7 +85,7 @@ export function ProfileHeader({ user }: { user: User }) {
     }
   };
 
-  useSaveBar({ dirty: hasChanges, saving, problems: problemsAt({ "profile-name": nameTooShort && t("nameTooShort") }), label: t("profile"), save, discard });
+  useSaveBar({ dirty: hasChanges, saving, problems: problemsAt({ "profile-name": nameMissing && t("nameRequired") }), label: t("profile"), save, discard });
 
   return (
     <Card id="profile" className="scroll-mt-4">
@@ -120,7 +120,7 @@ export function ProfileHeader({ user }: { user: User }) {
               </Button>
             ) : null}
           </div>
-          <Field id="profile-name" label={t("name")} error={nameInvalid ? t("nameTooShort") : undefined}>
+          <Field id="profile-name" label={t("name")} error={nameInvalid ? t("nameRequired") : undefined}>
             <Input
               id="profile-name"
               value={name}

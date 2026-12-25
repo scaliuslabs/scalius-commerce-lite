@@ -1,3 +1,4 @@
+import { nameSchema } from "@scalius/shared/name";
 import { randomString } from "@scalius/shared/random";
 // src/server/routes/admin/auth-management.ts
 // Admin OpenAPI routes for auth management (users, profile, 2FA, setup).
@@ -1022,7 +1023,7 @@ app.openapi(changePasswordRoute, async (c) => {
 });
 
 const updateProfileSchema = z.object({
-    name: z.string().min(2, "Name must be at least 2 characters").max(100).optional(),
+    name: nameSchema.optional(),
     image: z.string().url().max(2048).refine((value) => {
         const protocol = new URL(value).protocol;
         return protocol === "https:" || protocol === "http:";

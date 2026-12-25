@@ -22,7 +22,7 @@ export const accountMessages = defineMessages({
     addPhoto: "Add photo",
     changePhoto: "Change photo",
     removePhoto: "Remove photo",
-    nameTooShort: "Enter at least 2 characters.",
+    nameRequired: "Enter your name.",
 
     password: "Password",
     passwordHelp: "Change the password you use to sign in.",
@@ -139,7 +139,7 @@ export const accountMessages = defineMessages({
     addPhoto: "ছবি যোগ করুন",
     changePhoto: "ছবি বদলান",
     removePhoto: "ছবি সরান",
-    nameTooShort: "কমপক্ষে ২টি অক্ষর লিখুন।",
+    nameRequired: "আপনার নাম লিখুন।",
 
     password: "পাসওয়ার্ড",
     passwordHelp: "সাইন ইন করার পাসওয়ার্ড বদলান।",

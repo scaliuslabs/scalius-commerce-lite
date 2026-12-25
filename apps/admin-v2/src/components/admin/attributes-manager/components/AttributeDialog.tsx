@@ -83,7 +83,7 @@ export function AttributeDialog({ open, attribute, onClose }: AttributeDialogPro
   const autoHandle = attribute || slug ? undefined : madeHandle;
   const slugInvalid = autoHandle === undefined && (slug.length < 2 || !HANDLE.test(slug));
   const errors = {
-    name: checked.name && name.trim().length < 2 ? t("nameTooShort") : null,
+    name: checked.name && !name.trim() ? t("nameRequired") : null,
     slug: serverError?.field === "slug"
       ? serverError.message
       : checked.slug && slugInvalid ? t("handleInvalid") : null,
@@ -164,7 +164,7 @@ export function AttributeDialog({ open, attribute, onClose }: AttributeDialogPro
               event.preventDefault();
               setChecked({ name: true, slug: true });
               setServerError(null);
-              if (name.trim().length < 2 || slugInvalid) return;
+              if (!name.trim() || slugInvalid) return;
               // One request at a time (the command drops a double click): the attribute is created once.
               save.mutate(undefined);
             }}

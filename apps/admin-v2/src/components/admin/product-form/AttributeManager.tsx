@@ -164,10 +164,6 @@ export function AttributeManager({
   const handleCreateAttribute = async (rawName: string): Promise<boolean> => {
     const name = rawName.trim();
     if (!name) return false;
-    if (name.length < 2) {
-      toast.error(t("attributeNameShort"));
-      return false;
-    }
 
     setIsCreating(true);
     try {
