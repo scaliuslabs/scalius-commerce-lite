@@ -73,8 +73,13 @@ export function recordColumns(declaration: Pick<ObjectTypeDeclaration, "fields">
   return { ...recordIndexColumns(declaration, data), totalsJson: totals && JSON.stringify(totals) };
 }
 
-/** What a change of the type still fills (build.ts): `slots` names index columns and totals (`t:<what it adds up>`). */
-export interface ObjectBuild { slots: string[]; after: string; blocked?: string }
+/**
+ * What a change of the type still fills (build.ts): `slots` names index columns and totals (`t:<what it adds up>`),
+ * `done` of `total` the records walked past, `blocked` what the walk stands still at, `told` the day the app's log last said so.
+ */
+export interface ObjectBuild { slots: string[]; after: string; done?: number; total?: number; blocked?: string; told?: string }
+/** How much is built, whole percent: never 100 while something is missing. */
+export const buildPercent = ({ done = 0, total = 0 }: ObjectBuild): number => (total > 0 ? Math.min(99, Math.floor((done * 100) / total)) : 0);
 export const parseBuild = (text: string | null): ObjectBuild | null => (text ? JSON.parse(text) as ObjectBuild : null);
 export const totalSlot = (id: string) => `t:${id}`;
 /** The type's row as a read needs it; the store's currency beside it for a total, whose sums may have no record to tell. */
@@ -94,7 +99,10 @@ export function isBuilt(state: Omit<ObjectTypeState, "currencyCode"> | undefined
   return JSON.stringify(stored[kind][at]) === JSON.stringify(declaration[kind][at]);
 }
 export function requireBuilt(state: ObjectTypeState | undefined, declaration: ObjectShape, slot: string): void {
-  if (!isBuilt(state, declaration, slot)) throw new ObjectError("object_index_building", "This index or total is new, and the store is still building it over the records there were. Try again later.");
+  if (isBuilt(state, declaration, slot)) return;
+  const build = parseBuild(state!.buildJson);
+  const percent = build ? buildPercent(build) : 0;
+  throw new ObjectError("object_index_building", `This index or total is new, and the store is still building it over the records there were: ${percent}% is done. ${build?.blocked ?? "Try again later."}`, { percent });
 }
 
 /** Reads through one index column or total, with the type's word that it is built in the same call. */
@@ -366,7 +374,7 @@ export async function writeObjectRecords(
     });
   }
   const needsCurrency = operations.some((operation) => operation.op === "put" && objects(operation.object).fields.some((field) => field.type === "money" || field.type === "list.money"));
-  const context = needsCurrency ? await readStoreCurrency(db).then((value) => ({ currencyCode: value.code, decimalPlaces: value.decimalPlaces, priceIncrementMinor: value.priceIncrementMinor })) : { currencyCode: "USD", decimalPlaces: 2 };
+  const context = needsCurrency ? await readStoreCurrency(db).then((value) => ({ currencyCode: value.code, decimalPlaces: value.decimalPlaces })) : { currencyCode: "USD", decimalPlaces: 2 };
   // The declaration's own until the stored type turns out to have another: it was updated under this run.
   const shapes = new Map<string, ObjectShape>();
   let planned: PlannedWrite;

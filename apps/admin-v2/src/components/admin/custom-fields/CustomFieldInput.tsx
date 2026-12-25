@@ -42,6 +42,8 @@ interface ItemProps {
   invalid?: boolean;
   describedBy?: string;
   label: string;
+  /** Any minor unit: a record's money (a cost, a fee), which no price step holds. */
+  exactMoney?: boolean;
 }
 
 const loadProducts: SearchableSelectLoader = async ({ search, page, signal }) => {
@@ -186,8 +188,7 @@ function ItemInput(props: ItemProps) {
         <MoneyInput
           {...common}
           currencyCode={code}
-          // An amount that may be below zero is an entry in a ledger, not a price: no price step holds it.
-          exact={Number(props.validations.min ?? 0) < 0}
+          exact={props.exactMoney}
           value={props.value.trim() === "" || Number.isNaN(Number(props.value)) ? null : Number(props.value)}
           onValueChange={(value) => props.onChange(value === null ? "" : String(value))}
         />
@@ -239,7 +240,7 @@ function ItemInput(props: ItemProps) {
 }
 
 /** The field's input, a repeated item input for list types. */
-export function CustomFieldInput({ id, type, validations, draft, onChange, disabled, invalid, describedBy, label }: {
+export function CustomFieldInput({ id, type, validations, draft, onChange, disabled, invalid, describedBy, label, exactMoney }: {
   id: string;
   type: CustomFieldType;
   validations: CustomFieldWireValidations;
@@ -249,6 +250,7 @@ export function CustomFieldInput({ id, type, validations, draft, onChange, disab
   invalid?: boolean;
   describedBy?: string;
   label: string;
+  exactMoney?: boolean;
 }) {
   const t = useMessages(customFieldMessages);
   if (!isCustomFieldListType(type)) {
@@ -263,6 +265,7 @@ export function CustomFieldInput({ id, type, validations, draft, onChange, disab
         invalid={invalid}
         describedBy={describedBy}
         label={label}
+        exactMoney={exactMoney}
       />
     );
   }
@@ -284,6 +287,7 @@ export function CustomFieldInput({ id, type, validations, draft, onChange, disab
               invalid={invalid}
               describedBy={describedBy}
               label={`${label} ${index + 1}`}
+              exactMoney={exactMoney}
             />
           </div>
           {disabled || items.length === 1 ? null : (

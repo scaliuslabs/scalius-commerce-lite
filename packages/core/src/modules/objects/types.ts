@@ -66,7 +66,7 @@ async function parseType(db: Database, { totals, ...input }: TypeInput) {
     issues: parsed.error.issues.slice(0, 20).map((issue) => ({ path: issue.path.map(String), code: "invalid", message: issue.message })),
   });
   const currency = parsed.data.fields.some((field) => field.type === "money" || field.type === "list.money") ? await readStoreCurrency(db) : null;
-  const context = currency ? { decimalPlaces: currency.decimalPlaces, currencyCode: currency.code, priceIncrementMinor: currency.priceIncrementMinor } : { decimalPlaces: 2, currencyCode: "USD" };
+  const context = currency ? { decimalPlaces: currency.decimalPlaces, currencyCode: currency.code } : { decimalPlaces: 2, currencyCode: "USD" };
   for (const field of parsed.data.fields) {
     const type = field.type === "list.object_reference" ? "list.product_reference"
       : ["customer_reference", "order_reference", "object_reference"].includes(field.type) ? "product_reference" : field.type;
@@ -143,7 +143,7 @@ export async function updateObjectType(
       ...(freed[0] ? [db.update(objectRecords).set({ u1: null }).where(holding(objectRecords.u1))] : []),
       ...(freed[1] ? [db.update(objectRecords).set({ u2: null }).where(holding(objectRecords.u2))] : []),
       ...(restated ? [restateRecords(db, current.id, spec)] : []),
-      db.update(objectTypes).set({ ...values(spec, current.namespace), buildJson: buildJsonSql(current.id, slots), revision: sql`${objectTypes.revision} + 1`, updatedAt: sql`unixepoch()` })
+      db.update(objectTypes).set({ ...values(spec, current.namespace), buildJson: buildJsonSql(current.id, slots, current.recordCount), revision: sql`${objectTypes.revision} + 1`, updatedAt: sql`unixepoch()` })
         .where(eq(objectTypes.id, current.id)),
     ] as never);
   } catch (error) {
@@ -151,7 +151,7 @@ export async function updateObjectType(
     throw error;
   }
   // The change stands; what this leaves undone, or fails at, the maintenance drain goes on with.
-  if (slots.length) await buildObjectTypes(db, { pages: PAGES_AT_ONCE, writes: Infinity, quiet: true }, current.id).catch((error: unknown) => {
+  if (slots.length) await buildObjectTypes(db, { pages: PAGES_AT_ONCE, writes: Infinity }, current.id).catch((error: unknown) => {
     console.warn(`[objects] ${current.id} is built later (${error instanceof Error ? error.name : "error"})`);
   });
   return requireType(db, current.id);

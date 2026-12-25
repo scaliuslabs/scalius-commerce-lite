@@ -198,7 +198,7 @@ export const APP_ERROR_CODES = {
   object_response_too_large: { status: 400, meaning: "A single record is over the list response budget; get it directly." },
   object_invalid_index_value: { status: 400, meaning: "An indexed field holds a value the index cannot store." },
   object_unindexed_query: { status: 400, meaning: "The query filters or sorts by a field no index leads with." },
-  object_index_building: { status: 409, meaning: "An index or total an update just added is still being built over the records there were; try again later." },
+  object_index_building: { status: 409, meaning: "An index or total an update just added is still being built over the records there were; try again later (`details.percent` is how much is done).", details: fields({ percent: { type: "integer" } }, ["percent"]) },
   object_undeclared_total: { status: 400, meaning: "The object type declares no total of that name." },
   object_totals_too_wide: { status: 400, meaning: "The total adds up too many rows, answers too many groups or has a sum past the largest whole number kept exact; narrow where." },
   object_invalid_cursor: { status: 400, meaning: "The object query cursor is not valid." },

@@ -5,6 +5,7 @@ import { recordId, recordKeyId } from "@scalius/shared/plugins/record-keys";
 import { kvStorageRules, OBJECT_BATCH_MAX_OPS, objectStorageRules, PLUGIN_KV_LIST_LIMIT, type ObjectQueryPlan, type StoredTotal } from "@scalius/shared/plugins/app-storage";
 import { pluginManifestGoneIssues, pluginManifestPolicyIssues } from "@scalius/shared/plugins/manifest-policy";
 import { PLUGIN_MARKETING_KEY_SECONDS, PLUGIN_MESSAGE_KEY_SECONDS, type Buyer, type Person } from "@scalius/shared/plugins/messaging";
+import { defaultPriceIncrementMinor } from "@scalius/shared/currency-policy";
 import { customFieldWireValue, isCustomFieldMoney, parseCustomFieldValidations, parseCustomFieldValue, type CustomFieldType } from "@scalius/shared/custom-fields";
 // `@scalius/plugin-sdk/testing`: run a plugin's handlers in a unit test with
 // the same runtime the platform uses (./runtime), over an in-memory bridge.
@@ -677,14 +678,16 @@ export function createPluginTestHarness(module: unknown, options: PluginTestHarn
       const declared = new Set(manifest.customFields.filter((field) => field.ownerType === ownerType).map((field) => field.key));
       const undeclared = Object.keys(values).find((key) => !declared.has(key));
       if (undeclared) refuse("custom_fields_undeclared", `Custom field ${ownerType}.${undeclared} is not declared in the manifest.`);
-      // The platform's codec: a value it would refuse is refused here (money takes { amountMinor, currency } only).
+      // The platform's codec: a value it would refuse is refused here (money takes { amountMinor, currency } only, on the
+      // step a new store in the currency prices in: whole taka).
       const next: Record<string, unknown> = { ...customFields.get(`${ownerType}:${ownerId}`) };
       for (const [key, value] of Object.entries(values)) {
         const field = manifest.customFields.find((entry) => entry.ownerType === ownerType && entry.key === key)!;
         const type = field.type as CustomFieldType;
+        const written = { ...codec, priceIncrementMinor: defaultPriceIncrementMinor(codec.currencyCode) };
         const validations = parseCustomFieldValidations(type, field.to ? { to: field.to } : {}, codec);
         if (!validations.ok) refuse("custom_fields_invalid", `${ownerType}.${key}: ${validations.issue.message}`);
-        const parsed = parseCustomFieldValue({ type, validations: validations.value }, value, codec);
+        const parsed = parseCustomFieldValue({ type, validations: validations.value }, value, written);
         if (!parsed.ok) refuse("custom_fields_invalid", `${ownerType}.${key}: ${parsed.issue.message}`);
         // Kept in the wire form a read returns (money as { amountMinor, currency }).
         if (parsed.value === null) delete next[key];

@@ -6809,7 +6809,12 @@ export declare const APP_ERROR_CODES: {
     };
     readonly object_index_building: {
         readonly status: 409;
-        readonly meaning: "An index or total an update just added is still being built over the records there were; try again later.";
+        readonly meaning: "An index or total an update just added is still being built over the records there were; try again later (`details.percent` is how much is done).";
+        readonly details: {
+            readonly type: "object";
+            readonly properties: Record<string, unknown>;
+            readonly required: string[];
+        };
     };
     readonly object_undeclared_total: {
         readonly status: 400;

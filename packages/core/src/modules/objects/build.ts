@@ -16,7 +16,7 @@ import { indexFields, OBJECT_INDEX_COLUMNS, objectTotalId, OBJECT_UNIQUE_COLUMNS
 import type { ObjectField, ObjectTypeDeclaration } from "@scalius/shared/plugins/objects";
 import { and, asc, eq, gt, isNotNull, sql, type SQL } from "drizzle-orm";
 import { ObjectError } from "./errors";
-import { parseBuild, recordColumns, storedShape, totalSlot, type ObjectBuild, type ObjectShape } from "./records";
+import { buildPercent, parseBuild, recordColumns, storedShape, totalSlot, type ObjectBuild, type ObjectShape } from "./records";
 
 /** Records one page holds; each is one database call. */
 export const OBJECT_BUILD_PAGE = 90;
@@ -41,9 +41,10 @@ export function slotsToBuild(before: ObjectShape & { building?: readonly string[
 }
 
 /** `build_json` of a type that lacks these: nothing to build where there are no records. */
-export function buildJsonSql(typeId: string, slots: string[]): SQL<string | null> | null {
+export function buildJsonSql(typeId: string, slots: string[], records: number): SQL<string | null> | null {
   if (!slots.length) return null;
-  return sql<string | null>`CASE WHEN EXISTS (SELECT 1 FROM ${objectRecords} WHERE ${objectRecords.typeId} = ${typeId}) THEN ${JSON.stringify({ slots, after: "" } satisfies ObjectBuild)} ELSE NULL END`;
+  const walks = new Set(slots.map((slot) => slot.startsWith("u"))).size;
+  return sql<string | null>`CASE WHEN EXISTS (SELECT 1 FROM ${objectRecords} WHERE ${objectRecords.typeId} = ${typeId}) THEN ${JSON.stringify({ slots, after: "", done: 0, total: records * walks } satisfies ObjectBuild)} ELSE NULL END`;
 }
 
 /**
@@ -81,8 +82,8 @@ interface Room {
   pages: number;
   /** Rows of the database left to write (an estimate: `rowWrites`). */
   writes: number;
-  /** The caller tells nobody what stops a walk: the next run that does says it. */
-  quiet?: true;
+  /** The day it is for whoever tells the app how far a walk is and what stops it. Left out, the caller tells nobody, and the next run that does says it. */
+  day?: string;
 }
 /** Rows one filled record writes: itself, an entry for each index or total, and one it leaves or starts. */
 const rowWrites = (slots: number) => 2 + slots;
@@ -92,12 +93,14 @@ export interface ObjectBuildResult {
   rowsWritten: number;
   /** What stops a walk until a record changes, told once. */
   blocked: Array<{ typeId: string; message: string }>;
+  /** How far each walk is, once a day while it lasts, and once more when it ends. */
+  progress: Array<{ typeId: string; percent: number }>;
   more: boolean;
 }
 
 /** Walks on through the types that lack something, one of them when `typeId` says so. */
 export async function buildObjectTypes(db: Database, room: Room, typeId?: string): Promise<ObjectBuildResult> {
-  const result: ObjectBuildResult = { records: 0, rowsWritten: 0, blocked: [], more: false };
+  const result: ObjectBuildResult = { records: 0, rowsWritten: 0, blocked: [], progress: [], more: false };
   const left = { ...room };
   const types = await db.select({
     id: objectTypes.id, revision: objectTypes.revision, fieldsJson: objectTypes.fieldsJson, indexesJson: objectTypes.indexesJson,
@@ -135,7 +138,13 @@ async function buildType(db: Database, type: BuildingType, room: Room, result: O
     let next: ObjectBuild | null = build;
     let fills: Fill[] = [];
     let stands = false;
+    if (!page && room.day && build.told !== room.day) {
+      next = { ...build, told: room.day };
+      result.progress.push({ typeId: type.id, percent: buildPercent(build) });
+    }
     if (page) {
+      const { blocked: _passed, ...at } = build;
+      const past = (records: number) => ({ ...at, done: (build.done ?? 0) + records });
       const planned = planPage(declaration, columns, page);
       fills = planned.fills;
       const shared: Stop | undefined = slots === uniques ? await sharedValue(db, type.id, declaration.unique, columns, page, fills, room) : undefined;
@@ -143,11 +152,11 @@ async function buildType(db: Database, type: BuildingType, room: Room, result: O
       if (stop) {
         const before: PageRow[] = page.slice(0, stop.at);
         fills = fills.filter((fill) => before.some((row) => row.id === fill.id));
-        next = { slots: build.slots, after: before.at(-1)?.id ?? build.after, ...(room.quiet ? {} : { blocked: stop.message }) };
+        next = { ...past(before.length), after: before.at(-1)?.id ?? build.after, ...(room.day ? { blocked: stop.message } : {}) };
         stands = true;
         if (stop.message !== build.blocked) result.blocked.push({ typeId: type.id, message: stop.message });
-      } else if (planned.end < page.length || page.length === OBJECT_BUILD_PAGE) next = { slots: build.slots, after: page[planned.end - 1]!.id };
-      else next = slots !== uniques && uniques.length ? { slots: uniques, after: "" } : null;
+      } else if (planned.end < page.length || page.length === OBJECT_BUILD_PAGE) next = { ...past(planned.end), after: page[planned.end - 1]!.id };
+      else next = slots !== uniques && uniques.length ? { ...past(page.length), slots: uniques, after: "" } : null;
     }
     const nextText: string | null = next && JSON.stringify(next);
     const at = and(eq(objectTypes.id, type.id), eq(objectTypes.revision, type.revision), eq(objectTypes.buildJson, text));
@@ -172,6 +181,7 @@ async function buildType(db: Database, type: BuildingType, room: Room, result: O
     result.records += fills.length;
     result.rowsWritten += fills.length * rowWrites(slots.length);
     room.writes -= fills.length * rowWrites(slots.length);
+    if (!next && build.told) result.progress.push({ typeId: type.id, percent: 100 });
     if (!next || stands) return true;
     [text, build, page] = [nextText!, next, results.at(-1) as PageRow[]];
   }
