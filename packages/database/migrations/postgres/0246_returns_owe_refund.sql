@@ -1,4 +1,4 @@
--- See ../0242_returns_owe_refund.sql.
+-- See ../0246_returns_owe_refund.sql.
 ALTER TABLE "order_refunds" ADD COLUMN "goodwill" bigint DEFAULT 0 NOT NULL;
 --> statement-breakpoint
 ALTER TABLE "order_returns" ADD COLUMN "owes_refund" bigint DEFAULT 0 NOT NULL;
@@ -41,4 +41,4 @@ CREATE TRIGGER "order_returns_owe_again"
 AFTER UPDATE OF "paid_amount_minor", "disputed_minor" ON "orders"
 FOR EACH ROW EXECUTE FUNCTION scalius_compat."order_returns_owe_again_fn"();
 --> statement-breakpoint
-INSERT INTO scalius_schema_migrations (version, name, source_sha256) VALUES (242, '0242_returns_owe_refund', '6ba45ad09076bf149b22b2857e98cc4801b0510228ebdad8e4f9042a9fa80204');
+INSERT INTO scalius_schema_migrations (version, name, source_sha256) VALUES (246, '0246_returns_owe_refund', '6ba45ad09076bf149b22b2857e98cc4801b0510228ebdad8e4f9042a9fa80204');

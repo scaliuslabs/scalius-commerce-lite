@@ -155,7 +155,7 @@ export type ProductCardFacts = {
     soldLast30Days: number | null;
     packSize: string | null;
     /**
-     * Free when the product ships free, else the cheapest active delivery rate; null without a rate.
+     * Free when the product ships free, else the cheapest active rate that delivers to the page's market; null without one.
      */
     delivery: {
         free: true;
@@ -927,15 +927,7 @@ export type StorefrontSectionList = Array<{
     hidden?: boolean;
     aiDraft?: true;
     keptFrom?: string | string;
-    style?: {
-        scheme?: 'soft' | 'accent' | 'brand' | 'dark';
-        image?: string;
-        phoneImage?: string;
-        width?: 'narrow' | 'wide';
-        spaceAbove?: 'none' | 'small' | 'medium' | 'large' | 'extra';
-        spaceBelow?: 'none' | 'small' | 'medium' | 'large' | 'extra';
-        hideOn?: 'phone' | 'computer';
-    };
+    style?: StorefrontSectionStyle;
     settings: {
         layout: 'full-bleed' | 'contained-banners' | 'split' | 'full-screen' | 'wide-editorial';
         slides: Array<{
@@ -988,15 +980,7 @@ export type StorefrontSectionList = Array<{
     hidden?: boolean;
     aiDraft?: true;
     keptFrom?: string | string;
-    style?: {
-        scheme?: 'soft' | 'accent' | 'brand' | 'dark';
-        image?: string;
-        phoneImage?: string;
-        width?: 'narrow' | 'wide';
-        spaceAbove?: 'none' | 'small' | 'medium' | 'large' | 'extra';
-        spaceBelow?: 'none' | 'small' | 'medium' | 'large' | 'extra';
-        hideOn?: 'phone' | 'computer';
-    };
+    style?: StorefrontSectionStyle;
     settings: {
         style: 'icons' | 'ticker';
         source: {
@@ -1020,15 +1004,7 @@ export type StorefrontSectionList = Array<{
     hidden?: boolean;
     aiDraft?: true;
     keptFrom?: string | string;
-    style?: {
-        scheme?: 'soft' | 'accent' | 'brand' | 'dark';
-        image?: string;
-        phoneImage?: string;
-        width?: 'narrow' | 'wide';
-        spaceAbove?: 'none' | 'small' | 'medium' | 'large' | 'extra';
-        spaceBelow?: 'none' | 'small' | 'medium' | 'large' | 'extra';
-        hideOn?: 'phone' | 'computer';
-    };
+    style?: StorefrontSectionStyle;
     settings: {
         style: 'photo' | 'photo-grid' | 'round' | 'round-small' | 'round-row' | 'icons' | 'quad' | 'square';
         title: string;
@@ -1043,15 +1019,7 @@ export type StorefrontSectionList = Array<{
     hidden?: boolean;
     aiDraft?: true;
     keptFrom?: string | string;
-    style?: {
-        scheme?: 'soft' | 'accent' | 'brand' | 'dark';
-        image?: string;
-        phoneImage?: string;
-        width?: 'narrow' | 'wide';
-        spaceAbove?: 'none' | 'small' | 'medium' | 'large' | 'extra';
-        spaceBelow?: 'none' | 'small' | 'medium' | 'large' | 'extra';
-        hideOn?: 'phone' | 'computer';
-    };
+    style?: StorefrontSectionStyle;
     settings: {
         carousel: 'large' | 'compact';
         collectionIds: Array<string>;
@@ -1066,15 +1034,7 @@ export type StorefrontSectionList = Array<{
     hidden?: boolean;
     aiDraft?: true;
     keptFrom?: string | string;
-    style?: {
-        scheme?: 'soft' | 'accent' | 'brand' | 'dark';
-        image?: string;
-        phoneImage?: string;
-        width?: 'narrow' | 'wide';
-        spaceAbove?: 'none' | 'small' | 'medium' | 'large' | 'extra';
-        spaceBelow?: 'none' | 'small' | 'medium' | 'large' | 'extra';
-        hideOn?: 'phone' | 'computer';
-    };
+    style?: StorefrontSectionStyle;
     settings: {
         title: string;
         source: StorefrontProductSource;
@@ -1089,15 +1049,7 @@ export type StorefrontSectionList = Array<{
     hidden?: boolean;
     aiDraft?: true;
     keptFrom?: string | string;
-    style?: {
-        scheme?: 'soft' | 'accent' | 'brand' | 'dark';
-        image?: string;
-        phoneImage?: string;
-        width?: 'narrow' | 'wide';
-        spaceAbove?: 'none' | 'small' | 'medium' | 'large' | 'extra';
-        spaceBelow?: 'none' | 'small' | 'medium' | 'large' | 'extra';
-        hideOn?: 'phone' | 'computer';
-    };
+    style?: StorefrontSectionStyle;
     settings: {
         title: string;
         source: StorefrontProductSource;
@@ -1113,15 +1065,7 @@ export type StorefrontSectionList = Array<{
     hidden?: boolean;
     aiDraft?: true;
     keptFrom?: string | string;
-    style?: {
-        scheme?: 'soft' | 'accent' | 'brand' | 'dark';
-        image?: string;
-        phoneImage?: string;
-        width?: 'narrow' | 'wide';
-        spaceAbove?: 'none' | 'small' | 'medium' | 'large' | 'extra';
-        spaceBelow?: 'none' | 'small' | 'medium' | 'large' | 'extra';
-        hideOn?: 'phone' | 'computer';
-    };
+    style?: StorefrontSectionStyle;
     settings: {
         title: string;
         source: StorefrontProductSource;
@@ -1137,15 +1081,7 @@ export type StorefrontSectionList = Array<{
     hidden?: boolean;
     aiDraft?: true;
     keptFrom?: string | string;
-    style?: {
-        scheme?: 'soft' | 'accent' | 'brand' | 'dark';
-        image?: string;
-        phoneImage?: string;
-        width?: 'narrow' | 'wide';
-        spaceAbove?: 'none' | 'small' | 'medium' | 'large' | 'extra';
-        spaceBelow?: 'none' | 'small' | 'medium' | 'large' | 'extra';
-        hideOn?: 'phone' | 'computer';
-    };
+    style?: StorefrontSectionStyle;
     settings: {
         title: string;
         tabs: Array<{
@@ -1165,15 +1101,7 @@ export type StorefrontSectionList = Array<{
     hidden?: boolean;
     aiDraft?: true;
     keptFrom?: string | string;
-    style?: {
-        scheme?: 'soft' | 'accent' | 'brand' | 'dark';
-        image?: string;
-        phoneImage?: string;
-        width?: 'narrow' | 'wide';
-        spaceAbove?: 'none' | 'small' | 'medium' | 'large' | 'extra';
-        spaceBelow?: 'none' | 'small' | 'medium' | 'large' | 'extra';
-        hideOn?: 'phone' | 'computer';
-    };
+    style?: StorefrontSectionStyle;
     settings: {
         title: string;
         cards: Array<{
@@ -1194,15 +1122,7 @@ export type StorefrontSectionList = Array<{
     hidden?: boolean;
     aiDraft?: true;
     keptFrom?: string | string;
-    style?: {
-        scheme?: 'soft' | 'accent' | 'brand' | 'dark';
-        image?: string;
-        phoneImage?: string;
-        width?: 'narrow' | 'wide';
-        spaceAbove?: 'none' | 'small' | 'medium' | 'large' | 'extra';
-        spaceBelow?: 'none' | 'small' | 'medium' | 'large' | 'extra';
-        hideOn?: 'phone' | 'computer';
-    };
+    style?: StorefrontSectionStyle;
     settings: {
         tiles: Array<{
             mediaId: string;
@@ -1221,15 +1141,7 @@ export type StorefrontSectionList = Array<{
     hidden?: boolean;
     aiDraft?: true;
     keptFrom?: string | string;
-    style?: {
-        scheme?: 'soft' | 'accent' | 'brand' | 'dark';
-        image?: string;
-        phoneImage?: string;
-        width?: 'narrow' | 'wide';
-        spaceAbove?: 'none' | 'small' | 'medium' | 'large' | 'extra';
-        spaceBelow?: 'none' | 'small' | 'medium' | 'large' | 'extra';
-        hideOn?: 'phone' | 'computer';
-    };
+    style?: StorefrontSectionStyle;
     settings: {
         title: string;
         mediaId: string | null;
@@ -1245,15 +1157,7 @@ export type StorefrontSectionList = Array<{
     hidden?: boolean;
     aiDraft?: true;
     keptFrom?: string | string;
-    style?: {
-        scheme?: 'soft' | 'accent' | 'brand' | 'dark';
-        image?: string;
-        phoneImage?: string;
-        width?: 'narrow' | 'wide';
-        spaceAbove?: 'none' | 'small' | 'medium' | 'large' | 'extra';
-        spaceBelow?: 'none' | 'small' | 'medium' | 'large' | 'extra';
-        hideOn?: 'phone' | 'computer';
-    };
+    style?: StorefrontSectionStyle;
     settings: {
         layout: 'full' | 'two-up' | 'four-up';
         heading: string;
@@ -1280,15 +1184,7 @@ export type StorefrontSectionList = Array<{
     hidden?: boolean;
     aiDraft?: true;
     keptFrom?: string | string;
-    style?: {
-        scheme?: 'soft' | 'accent' | 'brand' | 'dark';
-        image?: string;
-        phoneImage?: string;
-        width?: 'narrow' | 'wide';
-        spaceAbove?: 'none' | 'small' | 'medium' | 'large' | 'extra';
-        spaceBelow?: 'none' | 'small' | 'medium' | 'large' | 'extra';
-        hideOn?: 'phone' | 'computer';
-    };
+    style?: StorefrontSectionStyle;
     settings: {
         title: string;
         style: 'grid' | 'rail';
@@ -1302,15 +1198,7 @@ export type StorefrontSectionList = Array<{
     hidden?: boolean;
     aiDraft?: true;
     keptFrom?: string | string;
-    style?: {
-        scheme?: 'soft' | 'accent' | 'brand' | 'dark';
-        image?: string;
-        phoneImage?: string;
-        width?: 'narrow' | 'wide';
-        spaceAbove?: 'none' | 'small' | 'medium' | 'large' | 'extra';
-        spaceBelow?: 'none' | 'small' | 'medium' | 'large' | 'extra';
-        hideOn?: 'phone' | 'computer';
-    };
+    style?: StorefrontSectionStyle;
     settings: {
         layout: 'rich-text';
         heading: string;
@@ -1348,15 +1236,7 @@ export type StorefrontSectionList = Array<{
     hidden?: boolean;
     aiDraft?: true;
     keptFrom?: string | string;
-    style?: {
-        scheme?: 'soft' | 'accent' | 'brand' | 'dark';
-        image?: string;
-        phoneImage?: string;
-        width?: 'narrow' | 'wide';
-        spaceAbove?: 'none' | 'small' | 'medium' | 'large' | 'extra';
-        spaceBelow?: 'none' | 'small' | 'medium' | 'large' | 'extra';
-        hideOn?: 'phone' | 'computer';
-    };
+    style?: StorefrontSectionStyle;
     settings: {
         heading: string;
         objectField?: string;
@@ -1376,15 +1256,7 @@ export type StorefrontSectionList = Array<{
     hidden?: boolean;
     aiDraft?: true;
     keptFrom?: string | string;
-    style?: {
-        scheme?: 'soft' | 'accent' | 'brand' | 'dark';
-        image?: string;
-        phoneImage?: string;
-        width?: 'narrow' | 'wide';
-        spaceAbove?: 'none' | 'small' | 'medium' | 'large' | 'extra';
-        spaceBelow?: 'none' | 'small' | 'medium' | 'large' | 'extra';
-        hideOn?: 'phone' | 'computer';
-    };
+    style?: StorefrontSectionStyle;
     settings: {
         heading: string;
         items: Array<{
@@ -1403,15 +1275,7 @@ export type StorefrontSectionList = Array<{
     hidden?: boolean;
     aiDraft?: true;
     keptFrom?: string | string;
-    style?: {
-        scheme?: 'soft' | 'accent' | 'brand' | 'dark';
-        image?: string;
-        phoneImage?: string;
-        width?: 'narrow' | 'wide';
-        spaceAbove?: 'none' | 'small' | 'medium' | 'large' | 'extra';
-        spaceBelow?: 'none' | 'small' | 'medium' | 'large' | 'extra';
-        hideOn?: 'phone' | 'computer';
-    };
+    style?: StorefrontSectionStyle;
     settings: {
         cards: Array<{
             title: string;
@@ -1430,15 +1294,7 @@ export type StorefrontSectionList = Array<{
     hidden?: boolean;
     aiDraft?: true;
     keptFrom?: string | string;
-    style?: {
-        scheme?: 'soft' | 'accent' | 'brand' | 'dark';
-        image?: string;
-        phoneImage?: string;
-        width?: 'narrow' | 'wide';
-        spaceAbove?: 'none' | 'small' | 'medium' | 'large' | 'extra';
-        spaceBelow?: 'none' | 'small' | 'medium' | 'large' | 'extra';
-        hideOn?: 'phone' | 'computer';
-    };
+    style?: StorefrontSectionStyle;
     settings: {
         title: string;
         pageSize: 12 | 24 | 36;
@@ -1452,15 +1308,7 @@ export type StorefrontSectionList = Array<{
     hidden?: boolean;
     aiDraft?: true;
     keptFrom?: string | string;
-    style?: {
-        scheme?: 'soft' | 'accent' | 'brand' | 'dark';
-        image?: string;
-        phoneImage?: string;
-        width?: 'narrow' | 'wide';
-        spaceAbove?: 'none' | 'small' | 'medium' | 'large' | 'extra';
-        spaceBelow?: 'none' | 'small' | 'medium' | 'large' | 'extra';
-        hideOn?: 'phone' | 'computer';
-    };
+    style?: StorefrontSectionStyle;
     settings: {
         title: string;
         video: string;
@@ -1475,15 +1323,7 @@ export type StorefrontSectionList = Array<{
     hidden?: boolean;
     aiDraft?: true;
     keptFrom?: string | string;
-    style?: {
-        scheme?: 'soft' | 'accent' | 'brand' | 'dark';
-        image?: string;
-        phoneImage?: string;
-        width?: 'narrow' | 'wide';
-        spaceAbove?: 'none' | 'small' | 'medium' | 'large' | 'extra';
-        spaceBelow?: 'none' | 'small' | 'medium' | 'large' | 'extra';
-        hideOn?: 'phone' | 'computer';
-    };
+    style?: StorefrontSectionStyle;
     settings: {
         heading: string;
         body: string;
@@ -1497,15 +1337,7 @@ export type StorefrontSectionList = Array<{
     hidden?: boolean;
     aiDraft?: true;
     keptFrom?: string | string;
-    style?: {
-        scheme?: 'soft' | 'accent' | 'brand' | 'dark';
-        image?: string;
-        phoneImage?: string;
-        width?: 'narrow' | 'wide';
-        spaceAbove?: 'none' | 'small' | 'medium' | 'large' | 'extra';
-        spaceBelow?: 'none' | 'small' | 'medium' | 'large' | 'extra';
-        hideOn?: 'phone' | 'computer';
-    };
+    style?: StorefrontSectionStyle;
     settings: {
         title: string;
     };
@@ -1518,15 +1350,7 @@ export type StorefrontSectionList = Array<{
     hidden?: boolean;
     aiDraft?: true;
     keptFrom?: string | string;
-    style?: {
-        scheme?: 'soft' | 'accent' | 'brand' | 'dark';
-        image?: string;
-        phoneImage?: string;
-        width?: 'narrow' | 'wide';
-        spaceAbove?: 'none' | 'small' | 'medium' | 'large' | 'extra';
-        spaceBelow?: 'none' | 'small' | 'medium' | 'large' | 'extra';
-        hideOn?: 'phone' | 'computer';
-    };
+    style?: StorefrontSectionStyle;
     settings: {
         heading: string;
         typeId: string;
@@ -1542,15 +1366,7 @@ export type StorefrontSectionList = Array<{
     hidden?: boolean;
     aiDraft?: true;
     keptFrom?: string | string;
-    style?: {
-        scheme?: 'soft' | 'accent' | 'brand' | 'dark';
-        image?: string;
-        phoneImage?: string;
-        width?: 'narrow' | 'wide';
-        spaceAbove?: 'none' | 'small' | 'medium' | 'large' | 'extra';
-        spaceBelow?: 'none' | 'small' | 'medium' | 'large' | 'extra';
-        hideOn?: 'phone' | 'computer';
-    };
+    style?: StorefrontSectionStyle;
     settings: {
         heading: string;
         text: string;
@@ -1568,21 +1384,23 @@ export type StorefrontSectionList = Array<{
     hidden?: boolean;
     aiDraft?: true;
     keptFrom?: string | string;
-    style?: {
-        scheme?: 'soft' | 'accent' | 'brand' | 'dark';
-        image?: string;
-        phoneImage?: string;
-        width?: 'narrow' | 'wide';
-        spaceAbove?: 'none' | 'small' | 'medium' | 'large' | 'extra';
-        spaceBelow?: 'none' | 'small' | 'medium' | 'large' | 'extra';
-        hideOn?: 'phone' | 'computer';
-    };
+    style?: StorefrontSectionStyle;
     settings: {
         app: string;
         values: StorefrontAppSettingValues;
     };
     bindings?: StorefrontSettingBindings;
 }>;
+
+export type StorefrontSectionStyle = {
+    scheme?: 'soft' | 'accent' | 'brand' | 'dark';
+    image?: string;
+    phoneImage?: string;
+    width?: 'narrow' | 'wide';
+    spaceAbove?: 'none' | 'small' | 'medium' | 'large' | 'extra';
+    spaceBelow?: 'none' | 'small' | 'medium' | 'large' | 'extra';
+    hideOn?: 'phone' | 'computer';
+};
 
 export type StorefrontProductSource = {
     kind: 'newest';
@@ -1946,6 +1764,14 @@ export type StorefrontCartValidation = {
      * Payment methods this cart may use. Cash on delivery is offered only when something is shipped, collected or performed.
      */
     allowedPaymentMethods: Array<string>;
+    /**
+     * Why no payment method can take this order; null when one can. `amount`: outside what the methods charge (`atLeast`, `atMost`, in this answer's currency, when known); `currency`: none charges it; `country`: none serves the delivery country; `lines`: only cash is left and an item is sent once paid; `buyer`: only for buyers the store approved; `store`: the store takes no payment.
+     */
+    noPaymentMethod: {
+        reason: 'amount' | 'currency' | 'country' | 'lines' | 'buyer' | 'store';
+        atLeast: number | null;
+        atMost: number | null;
+    } | null;
     giftCardIssues: Array<{
         handle: string | null;
         code: 'gift_card_unusable' | 'gift_card_duplicate' | 'gift_card_not_needed' | 'gift_card_not_eligible';
@@ -2332,6 +2158,24 @@ export type StorefrontCheckoutQuote = {
      * Payment methods for the amount due. Exactly ["gift_card"] when gift cards cover the whole order; cash on delivery only when something is shipped, collected or performed, and only for a delivery to a country it serves (Bangladesh).
      */
     allowedPaymentMethods: Array<string>;
+    /**
+     * What an online payment started now charges, in the quote's currency: the whole order (`full`), the store's advance (`deposit`, the rest `onDelivery` in cash) or what gift cards left (`balance`). The order and its payment ask exactly this.
+     */
+    due: {
+        type: 'full' | 'deposit' | 'balance';
+        nowMinor: number;
+        now: number;
+        onDeliveryMinor: number;
+        onDelivery: number;
+    };
+    /**
+     * Why no payment method can take this order; null when one can. `amount`: outside what the methods charge (`atLeast`, `atMost`, in this answer's currency, when known); `currency`: none charges it; `country`: none serves the delivery country; `lines`: only cash is left and an item is sent once paid; `buyer`: only for buyers the store approved; `store`: the store takes no payment.
+     */
+    noPaymentMethod: {
+        reason: 'amount' | 'currency' | 'country' | 'lines' | 'buyer' | 'store';
+        atLeast: number | null;
+        atMost: number | null;
+    } | null;
     /**
      * One line per applied discount (automatic and code), with its own amount.
      */
@@ -3610,7 +3454,7 @@ export type BuyerPaymentRecovery = {
     /**
      * Why no session would start, a code the storefront words; null exactly when eligible.
      */
-    refusal: 'not_payable' | 'checkout_expired' | 'payment_attempts_exhausted' | 'payment_window_ended' | 'method_not_accepted' | 'payment_in_progress' | 'order_busy' | 'method_unavailable' | null;
+    refusal: 'not_payable' | 'payment_held' | 'no_online_method' | 'checkout_expired' | 'payment_attempts_exhausted' | 'payment_window_ended' | 'method_not_accepted' | 'payment_in_progress' | 'order_busy' | 'method_unavailable' | null;
     requiresCardForm: boolean;
     hostedRedirect: boolean;
 };
@@ -5194,6 +5038,43 @@ export type StagedBuyerUpload = {
     filename: string;
     mediaType: 'image/jpeg' | 'image/png' | 'image/webp' | 'application/pdf';
     sizeBytes: number;
+};
+
+export type PaymentLinkOrder = {
+    id: string;
+    orderNumber: number | null;
+    /**
+     * First name only.
+     */
+    firstName: string | null;
+    status: string;
+    paymentStatus: string;
+    /**
+     * The order's own method (`cod`, `net_terms` or a gateway); it stays so until an online payment lands.
+     */
+    paymentMethod: string;
+    /**
+     * The delivery area without the street line; null when nothing ships.
+     */
+    address: string | null;
+    /**
+     * The last four digits of the phone, masked.
+     */
+    phone: string | null;
+    currencyCode: string;
+    subtotal: number;
+    shipping: number;
+    discount: number;
+    tax: number;
+    total: number;
+    paid: number;
+    balanceDue: number;
+    items: Array<{
+        productName: string | null;
+        variantLabel: string | null;
+        quantity: number;
+        productImage: string | null;
+    }>;
 };
 
 export type OrderResource = {
@@ -8198,7 +8079,7 @@ export type NotificationTemplateResource = {
     /**
      * The message: an order event (`order_shipped`, `order_delivered`...), digital delivery, a gift card, a review request or a reply in the inbox. The list may grow.
      */
-    event: 'order_created' | 'order_confirmed' | 'order_processing' | 'order_shipped' | 'order_ready_for_pickup' | 'order_delivered' | 'order_completed' | 'order_cancelled' | 'order_returned' | 'order_updated' | 'return_approved' | 'return_received' | 'refund_processing' | 'refund_failed' | 'order_refunded' | 'order_partially_refunded' | 'payment_balance_paid' | 'support_request_submitted' | 'support_request_status_updated' | 'order_digital_delivered' | 'gift_card_issued' | 'gift_card_sent' | 'review_request' | 'conversation_reply';
+    event: 'order_created' | 'order_confirmed' | 'order_processing' | 'order_shipped' | 'order_ready_for_pickup' | 'order_delivered' | 'order_completed' | 'order_cancelled' | 'order_returned' | 'order_updated' | 'return_approved' | 'return_received' | 'refund_processing' | 'refund_failed' | 'order_refunded' | 'order_partially_refunded' | 'payment_balance_paid' | 'support_request_submitted' | 'support_request_status_updated' | 'order_digital_delivered' | 'gift_card_issued' | 'gift_card_sent' | 'review_request' | 'payment_request' | 'conversation_reply';
     /**
      * The store language it is in.
      */
@@ -8843,6 +8724,50 @@ export type OrderBuyerUpload = {
     url: string;
     urlExpiresAt: string;
     attachedAt: string;
+};
+
+export type OrderPaymentLink = {
+    /**
+     * The order can be paid online now; when false, `refusal` says why.
+     */
+    payable: boolean;
+    /**
+     * Why a link would not take a payment: `not_payable` (paid, cancelled or refunded), `no_online_method` (the store has no online payment method turned on), `checkout_expired` (an unpaid checkout ran out: place the order again), `payment_held` (a card is authorized for the order: charge or cancel it first), `payment_in_progress` and `order_busy` (try again soon), `method_unavailable` and `method_not_accepted` (no turned-on method can take this order).
+     */
+    refusal: 'not_payable' | 'payment_held' | 'no_online_method' | 'checkout_expired' | 'payment_attempts_exhausted' | 'payment_window_ended' | 'method_not_accepted' | 'payment_in_progress' | 'order_busy' | 'method_unavailable' | null;
+    /**
+     * What the buyer pays now, in the order's currency: all of it, a deposit, or the rest.
+     */
+    amountDue: number;
+    currency: string;
+    paymentType: 'full' | 'deposit' | 'balance' | null;
+    /**
+     * The online payment methods the buyer can choose from.
+     */
+    methods: Array<string>;
+    /**
+     * Where a message would go, masked; null when the order has no such contact, the store cannot send by it, or its notification rule is off.
+     */
+    sendTo: {
+        email: string | null;
+        sms: string | null;
+    };
+    /**
+     * Links already sent or copied that still open the order.
+     */
+    activeLinks: number;
+    /**
+     * When the last active link stops working.
+     */
+    expiresAt: string | null;
+    /**
+     * Staff turned the order's links off: no order email or message still waiting makes one. Sending a link turns them on again.
+     */
+    off: boolean;
+    /**
+     * The courier or the store's own rider that has the parcel and was told what cash to collect; empty when it has no name. Paying online does not change that: ask them to collect less.
+     */
+    courier: string | null;
 };
 
 export type ProductMutationConflict = {
@@ -16532,6 +16457,9 @@ export type GetApiV1CheckoutConfigResponses = {
     200: {
         success: true;
         data: {
+            /**
+             * The methods that pay in this page's currency.
+             */
             gateways: Array<{
                 id: string;
                 name: string;
@@ -16547,6 +16475,19 @@ export type GetApiV1CheckoutConfigResponses = {
                     min: number;
                     max: number;
                 };
+            }>;
+            /**
+             * Every method the store takes, in any currency. An order is in its delivery country's currency, whatever page the buyer came from: its quote's `allowedPaymentMethods` names the ones that pay it.
+             */
+            storeGateways: Array<{
+                id: string;
+                name: string;
+                flow: 'card' | 'hosted' | 'cod' | 'deferred';
+                paymentKind: 'cash_on_delivery' | 'invoice' | 'paid_to_store' | 'gift_card' | 'online';
+                dueInDays?: number;
+                countries?: Array<string>;
+                testMode?: boolean;
+                publishableKey?: string;
             }>;
             activeDefaultMethod?: string;
             guestCheckoutEnabled: boolean;
@@ -16597,7 +16538,7 @@ export type GetApiV1CheckoutConfigResponses = {
                 };
             };
             /**
-             * The store holds a live gift card (active, unexpired, with a balance, in a currency this page sells in). Read only when every enabled method is cash on delivery or the invoice (a guest there has cash alone, or nothing, and a gift card is their other way to pay); false on any other store.
+             * The store holds a live gift card (active, unexpired, with a balance, in the shop's or a market's currency). Read only when every enabled method is cash on delivery or the invoice (a guest there has cash alone, or nothing, and a gift card is their other way to pay); false on any other store.
              */
             giftCardsLive: boolean;
         };
@@ -19014,6 +18955,13 @@ export type PostApiV1CustomerAuthOrdersByIdPaymentSessionData = {
     body: {
         gateway?: string;
         replaceExistingAttempt?: boolean;
+        /**
+         * The amount (in the order's currency) and the currency the buyer was shown. The payment starts only for exactly this: otherwise 409 `payment_amount_changed`, with the amount and currency the order asks for now.
+         */
+        shown: {
+            amount: number;
+            currency: string;
+        };
     };
     path: {
         id: string;
@@ -26462,156 +26410,6 @@ export type GetApiV1OrdersStatusByTokenResponses = {
 
 export type GetApiV1OrdersStatusByTokenResponse = GetApiV1OrdersStatusByTokenResponses[keyof GetApiV1OrdersStatusByTokenResponses];
 
-export type PostApiV1OrdersPaymentRecoverySendOtpData = {
-    body: {
-        orderId: string;
-        channel?: 'email' | 'sms' | 'whatsapp';
-    };
-    path?: never;
-    query?: never;
-    url: '/api/v1/orders/payment-recovery/send-otp';
-};
-
-export type PostApiV1OrdersPaymentRecoverySendOtpErrors = {
-    /**
-     * Validation error
-     */
-    400: ErrorResponse;
-    /**
-     * Unauthorized
-     */
-    401: ErrorResponse;
-    /**
-     * Forbidden
-     */
-    403: ErrorResponse;
-    /**
-     * Not found
-     */
-    404: ErrorResponse;
-    /**
-     * The request body is larger than this operation takes (`payload_too_large`, `details.maxBytes`)
-     */
-    413: {
-        success: false;
-        error: {
-            code: string;
-            message: string;
-            details?: unknown;
-        };
-    };
-    /**
-     * Rate limit exceeded
-     */
-    429: ErrorResponse;
-    /**
-     * Server error
-     */
-    500: ErrorResponse;
-    /**
-     * Service unavailable
-     */
-    503: ErrorResponse;
-};
-
-export type PostApiV1OrdersPaymentRecoverySendOtpError = PostApiV1OrdersPaymentRecoverySendOtpErrors[keyof PostApiV1OrdersPaymentRecoverySendOtpErrors];
-
-export type PostApiV1OrdersPaymentRecoverySendOtpResponses = {
-    /**
-     * Payment recovery code request accepted
-     */
-    200: {
-        success: true;
-        data: {
-            message: string;
-            destination?: string;
-            orderNumber?: number | null;
-            resendAfterSeconds?: number;
-        };
-    };
-};
-
-export type PostApiV1OrdersPaymentRecoverySendOtpResponse = PostApiV1OrdersPaymentRecoverySendOtpResponses[keyof PostApiV1OrdersPaymentRecoverySendOtpResponses];
-
-export type PostApiV1OrdersPaymentRecoveryVerifyOtpData = {
-    body: {
-        orderId: string;
-        code: string;
-    };
-    path?: never;
-    query?: never;
-    url: '/api/v1/orders/payment-recovery/verify-otp';
-};
-
-export type PostApiV1OrdersPaymentRecoveryVerifyOtpErrors = {
-    /**
-     * Validation error
-     */
-    400: ErrorResponse;
-    /**
-     * Unauthorized
-     */
-    401: ErrorResponse;
-    /**
-     * Forbidden
-     */
-    403: ErrorResponse;
-    /**
-     * Not found
-     */
-    404: ErrorResponse;
-    /**
-     * The request body is larger than this operation takes (`payload_too_large`, `details.maxBytes`)
-     */
-    413: {
-        success: false;
-        error: {
-            code: string;
-            message: string;
-            details?: unknown;
-        };
-    };
-    /**
-     * Rate limit exceeded
-     */
-    429: ErrorResponse;
-    /**
-     * Server error
-     */
-    500: ErrorResponse;
-    /**
-     * Service unavailable
-     */
-    503: ErrorResponse;
-};
-
-export type PostApiV1OrdersPaymentRecoveryVerifyOtpError = PostApiV1OrdersPaymentRecoveryVerifyOtpErrors[keyof PostApiV1OrdersPaymentRecoveryVerifyOtpErrors];
-
-export type PostApiV1OrdersPaymentRecoveryVerifyOtpResponses = {
-    /**
-     * Payment recovery verified
-     */
-    200: {
-        success: true;
-        data: {
-            orderId: string;
-            receiptToken: string;
-            expiresAt: number;
-            gateway: string;
-            paymentType: 'full' | 'deposit' | 'balance' | null;
-            depositAmount: number | null;
-            redirectParams: {
-                payment: string;
-                result: 'failed';
-                paymentType?: string;
-                depositAmount?: number;
-            };
-        };
-    };
-};
-
-export type PostApiV1OrdersPaymentRecoveryVerifyOtpResponse = PostApiV1OrdersPaymentRecoveryVerifyOtpResponses[keyof PostApiV1OrdersPaymentRecoveryVerifyOtpResponses];
-
 export type PostApiV1OrdersLookupStatusData = {
     body: {
         /**
@@ -30372,6 +30170,83 @@ export type GetApiV1OrdersUploadsByIdByExpBySigResponses = {
 };
 
 export type GetApiV1OrdersUploadsByIdByExpBySigResponse = GetApiV1OrdersUploadsByIdByExpBySigResponses[keyof GetApiV1OrdersUploadsByIdByExpBySigResponses];
+
+export type PostApiV1OrdersPaymentViewData = {
+    body: {
+        /**
+         * A payment link's token, or the order's receipt token.
+         */
+        token: string;
+        /**
+         * The order to read. Without it a link's token answers only which order it opens; a receipt token needs it.
+         */
+        orderId?: string;
+    };
+    path?: never;
+    query?: never;
+    url: '/api/v1/orders/payment-view';
+};
+
+export type PostApiV1OrdersPaymentViewErrors = {
+    /**
+     * Validation error
+     */
+    400: ErrorResponse;
+    /**
+     * Unauthorized
+     */
+    401: ErrorResponse;
+    /**
+     * Forbidden
+     */
+    403: ErrorResponse;
+    /**
+     * Not found
+     */
+    404: ErrorResponse;
+    /**
+     * The request body is larger than this operation takes (`payload_too_large`, `details.maxBytes`)
+     */
+    413: {
+        success: false;
+        error: {
+            code: string;
+            message: string;
+            details?: unknown;
+        };
+    };
+    /**
+     * Rate limit exceeded
+     */
+    429: ErrorResponse;
+    /**
+     * Server error
+     */
+    500: ErrorResponse;
+    /**
+     * Service unavailable
+     */
+    503: ErrorResponse;
+};
+
+export type PostApiV1OrdersPaymentViewError = PostApiV1OrdersPaymentViewErrors[keyof PostApiV1OrdersPaymentViewErrors];
+
+export type PostApiV1OrdersPaymentViewResponses = {
+    /**
+     * The link's state, and the order when it is open
+     */
+    200: {
+        success: true;
+        data: {
+            link: 'active' | 'expired' | 'off';
+            orderId: string | null;
+            order: PaymentLinkOrder | null;
+            payment: BuyerPaymentRecovery & unknown;
+        };
+    };
+};
+
+export type PostApiV1OrdersPaymentViewResponse = PostApiV1OrdersPaymentViewResponses[keyof PostApiV1OrdersPaymentViewResponses];
 
 export type GetApiV1AdminResourcesOrdersData = {
     body?: never;
@@ -62184,7 +62059,7 @@ export type GetApiV1AdminResourcesNotificationTemplatesByEventData = {
         /**
          * The message: an order event (`order_shipped`, `order_delivered`...), digital delivery, a gift card, a review request or a reply in the inbox. The list may grow.
          */
-        event: 'order_created' | 'order_confirmed' | 'order_processing' | 'order_shipped' | 'order_ready_for_pickup' | 'order_delivered' | 'order_completed' | 'order_cancelled' | 'order_returned' | 'order_updated' | 'return_approved' | 'return_received' | 'refund_processing' | 'refund_failed' | 'order_refunded' | 'order_partially_refunded' | 'payment_balance_paid' | 'support_request_submitted' | 'support_request_status_updated' | 'order_digital_delivered' | 'gift_card_issued' | 'gift_card_sent' | 'review_request' | 'conversation_reply';
+        event: 'order_created' | 'order_confirmed' | 'order_processing' | 'order_shipped' | 'order_ready_for_pickup' | 'order_delivered' | 'order_completed' | 'order_cancelled' | 'order_returned' | 'order_updated' | 'return_approved' | 'return_received' | 'refund_processing' | 'refund_failed' | 'order_refunded' | 'order_partially_refunded' | 'payment_balance_paid' | 'support_request_submitted' | 'support_request_status_updated' | 'order_digital_delivered' | 'gift_card_issued' | 'gift_card_sent' | 'review_request' | 'payment_request' | 'conversation_reply';
     };
     query?: {
         /**
@@ -62266,7 +62141,7 @@ export type PatchApiV1AdminResourcesNotificationTemplatesByEventData = {
         /**
          * The message: an order event (`order_shipped`, `order_delivered`...), digital delivery, a gift card, a review request or a reply in the inbox. The list may grow.
          */
-        event: 'order_created' | 'order_confirmed' | 'order_processing' | 'order_shipped' | 'order_ready_for_pickup' | 'order_delivered' | 'order_completed' | 'order_cancelled' | 'order_returned' | 'order_updated' | 'return_approved' | 'return_received' | 'refund_processing' | 'refund_failed' | 'order_refunded' | 'order_partially_refunded' | 'payment_balance_paid' | 'support_request_submitted' | 'support_request_status_updated' | 'order_digital_delivered' | 'gift_card_issued' | 'gift_card_sent' | 'review_request' | 'conversation_reply';
+        event: 'order_created' | 'order_confirmed' | 'order_processing' | 'order_shipped' | 'order_ready_for_pickup' | 'order_delivered' | 'order_completed' | 'order_cancelled' | 'order_returned' | 'order_updated' | 'return_approved' | 'return_received' | 'refund_processing' | 'refund_failed' | 'order_refunded' | 'order_partially_refunded' | 'payment_balance_paid' | 'support_request_submitted' | 'support_request_status_updated' | 'order_digital_delivered' | 'gift_card_issued' | 'gift_card_sent' | 'review_request' | 'payment_request' | 'conversation_reply';
     };
     query?: never;
     url: '/api/v1/admin/resources/notification-templates/{event}';
@@ -63504,9 +63379,17 @@ export type GetApiV1AdminDashboardSetupGuideResponses = {
                  */
                 capBytes: number;
                 /**
-                 * warning from 70% of the cap, critical from 90%. At the cap D1 refuses writes, orders included.
+                 * warning from 70% of the cap or with less than six months of room, critical from 90%. At the cap D1 refuses writes, orders included.
                  */
                 state: 'ok' | 'warning' | 'critical';
+                /**
+                 * The day (YYYY-MM-DD) the cap is reached at the last month's pace; null when that is over ten years away or the pace is not known yet.
+                 */
+                roomUntil: string | null;
+                /**
+                 * Whether the size was saved on enough days (14) to know the pace.
+                 */
+                paceKnown: boolean;
             } | null;
         };
     };
@@ -73532,6 +73415,10 @@ export type GetApiV1AdminSettingsNotificationChannelsTemplatesResponses = {
                         subject: string;
                         body: string;
                     };
+                    payment_request: {
+                        subject: string;
+                        body: string;
+                    };
                     conversation_reply: {
                         subject: string;
                         body: string;
@@ -73607,6 +73494,9 @@ export type GetApiV1AdminSettingsNotificationChannelsTemplatesResponses = {
                     review_request: {
                         body: string;
                     };
+                    payment_request: {
+                        body: string;
+                    };
                     conversation_reply: {
                         body: string;
                     };
@@ -73643,7 +73533,7 @@ export type GetApiV1AdminSettingsNotificationChannelsTemplatesResponse = GetApiV
 
 export type PutApiV1AdminSettingsNotificationChannelsTemplatesData = {
     body: {
-        event: 'order_created' | 'order_confirmed' | 'order_processing' | 'order_shipped' | 'order_ready_for_pickup' | 'order_delivered' | 'order_completed' | 'order_cancelled' | 'order_returned' | 'order_updated' | 'return_approved' | 'return_received' | 'refund_processing' | 'refund_failed' | 'order_refunded' | 'order_partially_refunded' | 'payment_balance_paid' | 'support_request_submitted' | 'support_request_status_updated' | 'order_digital_delivered' | 'gift_card_issued' | 'gift_card_sent' | 'review_request' | 'conversation_reply';
+        event: 'order_created' | 'order_confirmed' | 'order_processing' | 'order_shipped' | 'order_ready_for_pickup' | 'order_delivered' | 'order_completed' | 'order_cancelled' | 'order_returned' | 'order_updated' | 'return_approved' | 'return_received' | 'refund_processing' | 'refund_failed' | 'order_refunded' | 'order_partially_refunded' | 'payment_balance_paid' | 'support_request_submitted' | 'support_request_status_updated' | 'order_digital_delivered' | 'gift_card_issued' | 'gift_card_sent' | 'review_request' | 'payment_request' | 'conversation_reply';
         email?: {
             subject: string;
             body: string;
@@ -73807,6 +73697,10 @@ export type PutApiV1AdminSettingsNotificationChannelsTemplatesResponses = {
                         subject: string;
                         body: string;
                     };
+                    payment_request: {
+                        subject: string;
+                        body: string;
+                    };
                     conversation_reply: {
                         subject: string;
                         body: string;
@@ -73882,6 +73776,9 @@ export type PutApiV1AdminSettingsNotificationChannelsTemplatesResponses = {
                     review_request: {
                         body: string;
                     };
+                    payment_request: {
+                        body: string;
+                    };
                     conversation_reply: {
                         body: string;
                     };
@@ -73898,7 +73795,7 @@ export type PutApiV1AdminSettingsNotificationChannelsTemplatesResponse = PutApiV
 export type PostApiV1AdminSettingsNotificationChannelsTemplatesTestData = {
     body: {
         channel: 'email';
-        event: 'order_created' | 'order_confirmed' | 'order_processing' | 'order_shipped' | 'order_ready_for_pickup' | 'order_delivered' | 'order_completed' | 'order_cancelled' | 'order_returned' | 'order_updated' | 'return_approved' | 'return_received' | 'refund_processing' | 'refund_failed' | 'order_refunded' | 'order_partially_refunded' | 'payment_balance_paid' | 'support_request_submitted' | 'support_request_status_updated' | 'order_digital_delivered' | 'gift_card_issued' | 'gift_card_sent' | 'review_request' | 'conversation_reply';
+        event: 'order_created' | 'order_confirmed' | 'order_processing' | 'order_shipped' | 'order_ready_for_pickup' | 'order_delivered' | 'order_completed' | 'order_cancelled' | 'order_returned' | 'order_updated' | 'return_approved' | 'return_received' | 'refund_processing' | 'refund_failed' | 'order_refunded' | 'order_partially_refunded' | 'payment_balance_paid' | 'support_request_submitted' | 'support_request_status_updated' | 'order_digital_delivered' | 'gift_card_issued' | 'gift_card_sent' | 'review_request' | 'payment_request' | 'conversation_reply';
         subject: string;
         body: string;
         /**
@@ -73907,7 +73804,7 @@ export type PostApiV1AdminSettingsNotificationChannelsTemplatesTestData = {
         locale?: string;
     } | {
         channel: 'sms';
-        event: 'order_created' | 'order_confirmed' | 'order_processing' | 'order_shipped' | 'order_ready_for_pickup' | 'order_delivered' | 'order_completed' | 'order_cancelled' | 'order_returned' | 'order_updated' | 'return_approved' | 'return_received' | 'refund_processing' | 'refund_failed' | 'order_refunded' | 'order_partially_refunded' | 'payment_balance_paid' | 'support_request_submitted' | 'support_request_status_updated' | 'order_digital_delivered' | 'gift_card_issued' | 'gift_card_sent' | 'review_request' | 'conversation_reply';
+        event: 'order_created' | 'order_confirmed' | 'order_processing' | 'order_shipped' | 'order_ready_for_pickup' | 'order_delivered' | 'order_completed' | 'order_cancelled' | 'order_returned' | 'order_updated' | 'return_approved' | 'return_received' | 'refund_processing' | 'refund_failed' | 'order_refunded' | 'order_partially_refunded' | 'payment_balance_paid' | 'support_request_submitted' | 'support_request_status_updated' | 'order_digital_delivered' | 'gift_card_issued' | 'gift_card_sent' | 'review_request' | 'payment_request' | 'conversation_reply';
         body: string;
         phone: string;
         /**
@@ -74103,6 +74000,7 @@ export type PutApiV1AdminSettingsNotificationChannelsData = {
             gift_card_issued?: Array<'email' | 'sms'>;
             gift_card_sent?: Array<'email' | 'sms'>;
             review_request?: Array<'email' | 'sms'>;
+            payment_request?: Array<'email' | 'sms'>;
         };
         whatsappTemplate?: {
             templateName: string;
@@ -75715,7 +75613,7 @@ export type PostApiV1AdminOrdersByIdCodData = {
         action: 'collected';
         collectedBy: string;
         /**
-         * The cash collected, in minor units of the order's currency; the whole balance due.
+         * All the cash the rider brought, in minor units of the order's currency: at least the balance due. What is above it, or all of it when the order was paid online meanwhile, is listed as money to return to the customer.
          */
         collectedAmountMinor: number;
         receiptUrl?: string;
@@ -79918,7 +79816,10 @@ export type GetApiV1AdminOrdersByIdTimelineResponses = {
         data: {
             events: Array<{
                 id: string;
-                kind: 'placed' | 'comment' | 'status_changed' | 'details_edited' | 'items_edited' | 'shipment_created' | 'cod_started' | 'cod_collected' | 'cod_failed' | 'cod_returned' | 'payment_recorded' | 'refund_recorded' | 'refund_kept' | 'return_created' | 'return_approved' | 'return_received' | 'parcel_returned' | 'request_submitted' | 'request_resolved' | 'archived' | 'unarchived' | 'invoice_issued' | 'fulfillment_location_changed' | 'prices_set' | 'pos_sale' | 'app_event' | 'stock_held' | 'late_payment' | 'payment_dispute' | 'delivery_message' | 'terms_accepted' | 'courier_report';
+                kind: 'placed' | 'comment' | 'status_changed' | 'details_edited' | 'items_edited' | 'shipment_created' | 'cod_started' | 'cod_collected' | 'cod_failed' | 'cod_returned' | 'payment_recorded' | 'refund_recorded' | 'refund_kept' | 'return_created' | 'return_approved' | 'return_received' | 'parcel_returned' | 'request_submitted' | 'request_resolved' | 'archived' | 'unarchived' | 'invoice_issued' | 'fulfillment_location_changed' | 'prices_set' | 'pos_sale' | 'app_event' | 'stock_held' | 'late_payment' | 'payment_link' | 'payment_dispute' | 'delivery_message' | 'terms_accepted' | 'courier_report';
+                /**
+                 * The line's words. On `request_submitted` they are the buyer's own: an app without `read_conversations` gets null, here and in `data.reason`.
+                 */
                 body: string | null;
                 data: {
                     [key: string]: unknown;
@@ -80002,7 +79903,10 @@ export type PostApiV1AdminOrdersByIdTimelineResponses = {
         success: true;
         data: {
             id: string;
-            kind: 'placed' | 'comment' | 'status_changed' | 'details_edited' | 'items_edited' | 'shipment_created' | 'cod_started' | 'cod_collected' | 'cod_failed' | 'cod_returned' | 'payment_recorded' | 'refund_recorded' | 'refund_kept' | 'return_created' | 'return_approved' | 'return_received' | 'parcel_returned' | 'request_submitted' | 'request_resolved' | 'archived' | 'unarchived' | 'invoice_issued' | 'fulfillment_location_changed' | 'prices_set' | 'pos_sale' | 'app_event' | 'stock_held' | 'late_payment' | 'payment_dispute' | 'delivery_message' | 'terms_accepted' | 'courier_report';
+            kind: 'placed' | 'comment' | 'status_changed' | 'details_edited' | 'items_edited' | 'shipment_created' | 'cod_started' | 'cod_collected' | 'cod_failed' | 'cod_returned' | 'payment_recorded' | 'refund_recorded' | 'refund_kept' | 'return_created' | 'return_approved' | 'return_received' | 'parcel_returned' | 'request_submitted' | 'request_resolved' | 'archived' | 'unarchived' | 'invoice_issued' | 'fulfillment_location_changed' | 'prices_set' | 'pos_sale' | 'app_event' | 'stock_held' | 'late_payment' | 'payment_link' | 'payment_dispute' | 'delivery_message' | 'terms_accepted' | 'courier_report';
+            /**
+             * The line's words. On `request_submitted` they are the buyer's own: an app without `read_conversations` gets null, here and in `data.reason`.
+             */
             body: string | null;
             data: {
                 [key: string]: unknown;
@@ -80126,77 +80030,6 @@ export type PostApiV1AdminOrdersByIdHoldsByHoldIdReleaseResponses = {
 
 export type PostApiV1AdminOrdersByIdHoldsByHoldIdReleaseResponse = PostApiV1AdminOrdersByIdHoldsByHoldIdReleaseResponses[keyof PostApiV1AdminOrdersByIdHoldsByHoldIdReleaseResponses];
 
-export type PostApiV1AdminOrdersByIdPaymentRecoveryLinkData = {
-    body?: never;
-    path: {
-        id: string;
-    };
-    query?: never;
-    url: '/api/v1/admin/orders/{id}/payment-recovery-link';
-};
-
-export type PostApiV1AdminOrdersByIdPaymentRecoveryLinkErrors = {
-    /**
-     * Validation error
-     */
-    400: ErrorResponse;
-    /**
-     * Unauthorized
-     */
-    401: ErrorResponse;
-    /**
-     * Forbidden
-     */
-    403: ErrorResponse;
-    /**
-     * Not found
-     */
-    404: ErrorResponse;
-    /**
-     * Conflict
-     */
-    409: ErrorResponse;
-    /**
-     * Service unavailable
-     */
-    503: ErrorResponse;
-};
-
-export type PostApiV1AdminOrdersByIdPaymentRecoveryLinkError = PostApiV1AdminOrdersByIdPaymentRecoveryLinkErrors[keyof PostApiV1AdminOrdersByIdPaymentRecoveryLinkErrors];
-
-export type PostApiV1AdminOrdersByIdPaymentRecoveryLinkResponses = {
-    /**
-     * Hosted-payment recovery link issued
-     */
-    201: {
-        success: true;
-        data: {
-            orderId: string;
-            url: string;
-            expiresAt: string | number | null;
-            accessMode: 'buyer_verified_receipt';
-            note: string;
-            gateway: string;
-            paymentType: 'full' | 'deposit' | 'balance' | null;
-            depositAmount: number | null;
-            paymentRecovery: {
-                state: 'none' | 'awaiting_payment' | 'processing' | 'needs_attention';
-                label: string;
-                message: string | null;
-                gateway: string | null;
-                paymentType: string | null;
-                status: string | null;
-                attempts: number;
-                activeProcessing: boolean;
-                staleProcessing: boolean;
-                updatedAt: NullableTimestamp;
-            };
-        };
-    };
-};
-
-export type PostApiV1AdminOrdersByIdPaymentRecoveryLinkResponse = PostApiV1AdminOrdersByIdPaymentRecoveryLinkResponses[keyof PostApiV1AdminOrdersByIdPaymentRecoveryLinkResponses];
-
 export type GetApiV1AdminOrdersByIdData = {
     body?: never;
     path: {
@@ -80242,6 +80075,10 @@ export type GetApiV1AdminOrdersByIdResponses = {
             discountAmount: number;
             currencyCode: string;
             currencyDecimalPlaces: number;
+            /**
+             * The order was placed to be paid in cash at the door, or by a payment plan: a courier may have been told to collect its balance.
+             */
+            cashAtDoor?: boolean;
             paymentTerms: {
                 kind: 'net';
                 days: number;
@@ -80498,11 +80335,11 @@ export type GetApiV1AdminOrdersByIdResponses = {
             editReadiness: {
                 items: {
                     allowed: boolean;
-                    reason: 'shipped' | 'part_sent' | 'closed' | 'paid' | 'online_payment' | 'discount' | 'history' | 'inventory' | 'archived' | 'busy' | 'unavailable' | null;
+                    reason: 'shipped' | 'part_sent' | 'closed' | 'paid' | 'online_payment' | 'paying' | 'discount' | 'history' | 'inventory' | 'archived' | 'busy' | 'unavailable' | null;
                 };
                 details: {
                     allowed: boolean;
-                    reason: 'shipped' | 'part_sent' | 'closed' | 'paid' | 'online_payment' | 'discount' | 'history' | 'inventory' | 'archived' | 'busy' | 'unavailable' | null;
+                    reason: 'shipped' | 'part_sent' | 'closed' | 'paid' | 'online_payment' | 'paying' | 'discount' | 'history' | 'inventory' | 'archived' | 'busy' | 'unavailable' | null;
                 };
             };
             fulfillmentLocationId: string | null;
@@ -80662,6 +80499,44 @@ export type PutApiV1AdminOrdersByIdDetailsResponses = {
 };
 
 export type PutApiV1AdminOrdersByIdDetailsResponse = PutApiV1AdminOrdersByIdDetailsResponses[keyof PutApiV1AdminOrdersByIdDetailsResponses];
+
+export type GetApiV1AdminOrdersByIdFulfillmentLocationData = {
+    body?: never;
+    path: {
+        id: string;
+    };
+    query?: never;
+    url: '/api/v1/admin/orders/{id}/fulfillment-location';
+};
+
+export type GetApiV1AdminOrdersByIdFulfillmentLocationErrors = {
+    /**
+     * Not found
+     */
+    404: ErrorResponse;
+};
+
+export type GetApiV1AdminOrdersByIdFulfillmentLocationError = GetApiV1AdminOrdersByIdFulfillmentLocationErrors[keyof GetApiV1AdminOrdersByIdFulfillmentLocationErrors];
+
+export type GetApiV1AdminOrdersByIdFulfillmentLocationResponses = {
+    /**
+     * Locations
+     */
+    200: {
+        success: true;
+        data: {
+            needed: number;
+            locations: Array<{
+                id: string;
+                name: string;
+                isDefault: boolean;
+                units: number;
+            }>;
+        };
+    };
+};
+
+export type GetApiV1AdminOrdersByIdFulfillmentLocationResponse = GetApiV1AdminOrdersByIdFulfillmentLocationResponses[keyof GetApiV1AdminOrdersByIdFulfillmentLocationResponses];
 
 export type PutApiV1AdminOrdersByIdFulfillmentLocationData = {
     body: {
@@ -80960,6 +80835,18 @@ export type GetApiV1AdminOrdersByIdPaymentsResponses = {
                 settlement: 'provider' | 'manual' | 'gift_card';
                 refundable: number;
                 returnableByHand?: true;
+                setAside?: true;
+            }>;
+            /**
+             * Payments and holds that came late, for an order that could not take them, and have not gone back to the customer (`listLateMoney`).
+             */
+            lateMoney: Array<{
+                paymentId: string;
+                paymentMethod: string;
+                amount: number;
+                held: boolean;
+                asked: boolean;
+                heldUntil: string | number | null;
             }>;
             /**
              * The most a refund naming no lines may give back while the gift cards this order sold bound it (some were spent), in the order's currency; null when only the paid amount bounds it.
@@ -81200,11 +81087,11 @@ export type GetApiV1AdminOrdersByIdFormDataResponses = {
             editReadiness: {
                 items: {
                     allowed: boolean;
-                    reason: 'shipped' | 'part_sent' | 'closed' | 'paid' | 'online_payment' | 'discount' | 'history' | 'inventory' | 'archived' | 'busy' | 'unavailable' | null;
+                    reason: 'shipped' | 'part_sent' | 'closed' | 'paid' | 'online_payment' | 'paying' | 'discount' | 'history' | 'inventory' | 'archived' | 'busy' | 'unavailable' | null;
                 };
                 details: {
                     allowed: boolean;
-                    reason: 'shipped' | 'part_sent' | 'closed' | 'paid' | 'online_payment' | 'discount' | 'history' | 'inventory' | 'archived' | 'busy' | 'unavailable' | null;
+                    reason: 'shipped' | 'part_sent' | 'closed' | 'paid' | 'online_payment' | 'paying' | 'discount' | 'history' | 'inventory' | 'archived' | 'busy' | 'unavailable' | null;
                 };
             };
             productsWithVariants: Array<{
@@ -82306,6 +82193,215 @@ export type PostApiV1AdminOrdersByIdItemsByItemIdDeliveryMessageRevealResponses 
 };
 
 export type PostApiV1AdminOrdersByIdItemsByItemIdDeliveryMessageRevealResponse = PostApiV1AdminOrdersByIdItemsByItemIdDeliveryMessageRevealResponses[keyof PostApiV1AdminOrdersByIdItemsByItemIdDeliveryMessageRevealResponses];
+
+export type DeleteApiV1AdminOrdersByIdPaymentLinkData = {
+    body?: never;
+    path: {
+        id: string;
+    };
+    query?: never;
+    url: '/api/v1/admin/orders/{id}/payment-link';
+};
+
+export type DeleteApiV1AdminOrdersByIdPaymentLinkErrors = {
+    /**
+     * Validation error
+     */
+    400: ErrorResponse;
+    /**
+     * Unauthorized
+     */
+    401: ErrorResponse;
+    /**
+     * Forbidden
+     */
+    403: ErrorResponse;
+    /**
+     * Not found
+     */
+    404: ErrorResponse;
+    /**
+     * Conflict
+     */
+    409: ErrorResponse;
+    /**
+     * Rate limit exceeded
+     */
+    429: ErrorResponse;
+    /**
+     * Server error
+     */
+    500: ErrorResponse;
+    /**
+     * Service unavailable
+     */
+    503: ErrorResponse;
+};
+
+export type DeleteApiV1AdminOrdersByIdPaymentLinkError = DeleteApiV1AdminOrdersByIdPaymentLinkErrors[keyof DeleteApiV1AdminOrdersByIdPaymentLinkErrors];
+
+export type DeleteApiV1AdminOrdersByIdPaymentLinkResponses = {
+    /**
+     * The order's payment link state, with no active links
+     */
+    200: {
+        success: true;
+        data: OrderPaymentLink;
+    };
+};
+
+export type DeleteApiV1AdminOrdersByIdPaymentLinkResponse = DeleteApiV1AdminOrdersByIdPaymentLinkResponses[keyof DeleteApiV1AdminOrdersByIdPaymentLinkResponses];
+
+export type GetApiV1AdminOrdersByIdPaymentLinkData = {
+    body?: never;
+    path: {
+        id: string;
+    };
+    query?: never;
+    url: '/api/v1/admin/orders/{id}/payment-link';
+};
+
+export type GetApiV1AdminOrdersByIdPaymentLinkErrors = {
+    /**
+     * Validation error
+     */
+    400: ErrorResponse;
+    /**
+     * Unauthorized
+     */
+    401: ErrorResponse;
+    /**
+     * Forbidden
+     */
+    403: ErrorResponse;
+    /**
+     * Not found
+     */
+    404: ErrorResponse;
+    /**
+     * Conflict
+     */
+    409: ErrorResponse;
+    /**
+     * Rate limit exceeded
+     */
+    429: ErrorResponse;
+    /**
+     * Server error
+     */
+    500: ErrorResponse;
+    /**
+     * Service unavailable
+     */
+    503: ErrorResponse;
+};
+
+export type GetApiV1AdminOrdersByIdPaymentLinkError = GetApiV1AdminOrdersByIdPaymentLinkErrors[keyof GetApiV1AdminOrdersByIdPaymentLinkErrors];
+
+export type GetApiV1AdminOrdersByIdPaymentLinkResponses = {
+    /**
+     * Whether a payment link would work, the amount, and where it can be sent
+     */
+    200: {
+        success: true;
+        data: OrderPaymentLink;
+    };
+};
+
+export type GetApiV1AdminOrdersByIdPaymentLinkResponse = GetApiV1AdminOrdersByIdPaymentLinkResponses[keyof GetApiV1AdminOrdersByIdPaymentLinkResponses];
+
+export type PostApiV1AdminOrdersByIdPaymentLinkData = {
+    body: {
+        /**
+         * `copy` returns the link once, to paste in a chat; `email` and `sms` send it to the order's own contact.
+         */
+        via: 'copy' | 'email' | 'sms';
+    };
+    headers?: {
+        /**
+         * Retry key (8 to 200 printable characters): repeating the request with it within 24 hours returns the first response (Idempotent-Replayed: true) instead of acting twice.
+         */
+        'idempotency-key'?: string;
+    };
+    path: {
+        id: string;
+    };
+    query?: never;
+    url: '/api/v1/admin/orders/{id}/payment-link';
+};
+
+export type PostApiV1AdminOrdersByIdPaymentLinkErrors = {
+    /**
+     * Validation error
+     */
+    400: ErrorResponse;
+    /**
+     * Unauthorized
+     */
+    401: ErrorResponse;
+    /**
+     * Forbidden
+     */
+    403: ErrorResponse;
+    /**
+     * Not found
+     */
+    404: ErrorResponse;
+    /**
+     * Conflict
+     */
+    409: ErrorResponse;
+    /**
+     * The request body is larger than this operation takes (`payload_too_large`, `details.maxBytes`)
+     */
+    413: {
+        success: false;
+        error: {
+            code: string;
+            message: string;
+            details?: unknown;
+        };
+    };
+    /**
+     * Rate limit exceeded
+     */
+    429: ErrorResponse;
+    /**
+     * Server error
+     */
+    500: ErrorResponse;
+    /**
+     * Service unavailable
+     */
+    503: ErrorResponse;
+};
+
+export type PostApiV1AdminOrdersByIdPaymentLinkError = PostApiV1AdminOrdersByIdPaymentLinkErrors[keyof PostApiV1AdminOrdersByIdPaymentLinkErrors];
+
+export type PostApiV1AdminOrdersByIdPaymentLinkResponses = {
+    /**
+     * The link, or where it was sent
+     */
+    200: {
+        success: true;
+        data: {
+            /**
+             * The private link, returned once and only for `copy`. Anyone who has it can pay the order.
+             */
+            url: string | null;
+            /**
+             * The masked contact the message goes to.
+             */
+            sentTo: string | null;
+            /**
+             * When the copied link stops working.
+             */
+            expiresAt: string | null;
+        };
+    };
+};
+
+export type PostApiV1AdminOrdersByIdPaymentLinkResponse = PostApiV1AdminOrdersByIdPaymentLinkResponses[keyof PostApiV1AdminOrdersByIdPaymentLinkResponses];
 
 export type GetApiV1AdminConversationsData = {
     body?: never;
@@ -103510,6 +103606,13 @@ export type PostApiV1PaymentByProviderSessionData = {
         paymentType?: 'full' | 'deposit' | 'balance';
         depositAmount?: number;
         replaceExistingAttempt?: boolean;
+        /**
+         * The amount (in the order's currency) and the currency the buyer was shown. The payment starts only for exactly this: otherwise 409 `payment_amount_changed`, with the amount and currency the order asks for now.
+         */
+        shown: {
+            amount: number;
+            currency: string;
+        };
     };
     headers?: {
         'X-Receipt-Token'?: string;

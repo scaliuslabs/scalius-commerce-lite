@@ -1700,7 +1700,35 @@
       "idx": 242,
       "version": "6",
       "when": 1798149600005,
-      "tag": "0242_returns_owe_refund",
+      "tag": "0242_order_list_shop_total",
+      "breakpoints": true
+    },
+    {
+      "idx": 243,
+      "version": "6",
+      "when": 1798149600006,
+      "tag": "0243_message_outcomes",
+      "breakpoints": true
+    },
+    {
+      "idx": 244,
+      "version": "6",
+      "when": 1798149600007,
+      "tag": "0244_idle_payment_pages",
+      "breakpoints": true
+    },
+    {
+      "idx": 245,
+      "version": "6",
+      "when": 1798149600008,
+      "tag": "0245_tax_reverses_the_sale",
+      "breakpoints": true
+    },
+    {
+      "idx": 246,
+      "version": "6",
+      "when": 1798149600009,
+      "tag": "0246_returns_owe_refund",
       "breakpoints": true
     }
   ]

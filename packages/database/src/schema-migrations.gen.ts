@@ -192,5 +192,9 @@ export const SCHEMA_MIGRATIONS = [
   { version: 239, name: "0239_analytics_delivery_place", sourceSha256: "47d173a15a75c6d77997e190cb2973ad347f07e2d943c8772a2c5fc5c2c8bdcf" },
   { version: 240, name: "0240_line_change_event", sourceSha256: "043940c4d0e51e770e52eee3b633c8d52a86ce91bdd08b41709eb05860c1dced" },
   { version: 241, name: "0241_payment_attempt_app", sourceSha256: "969ff98a3d37654105b780df7f67c8361b78d2b51ee9bebee9c09bef19f33e8f" },
-  { version: 242, name: "0242_returns_owe_refund", sourceSha256: "6ba45ad09076bf149b22b2857e98cc4801b0510228ebdad8e4f9042a9fa80204" },
+  { version: 242, name: "0242_order_list_shop_total", sourceSha256: "576d1246c032a338f6c499fcaa7ed8552a98f318cb7cf4daf4074201eb29224d" },
+  { version: 243, name: "0243_message_outcomes", sourceSha256: "41e6808fd39b5e6dc289cdfec34cae8e3fc0a4bb638c91f28b16c43d1af52f77" },
+  { version: 244, name: "0244_idle_payment_pages", sourceSha256: "9eaf329c23771f5a4a7b0bd0219caa43f7516a0bffaabad8cfd018d18ef52ff7" },
+  { version: 245, name: "0245_tax_reverses_the_sale", sourceSha256: "7ca12d446dbbb94ed10a60c71a11bdc4f3b85487bed4a458b61c7ff7b16c6b05" },
+  { version: 246, name: "0246_returns_owe_refund", sourceSha256: "6ba45ad09076bf149b22b2857e98cc4801b0510228ebdad8e4f9042a9fa80204" },
 ] as const;
