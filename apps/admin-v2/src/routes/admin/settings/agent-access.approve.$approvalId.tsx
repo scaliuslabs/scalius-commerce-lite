@@ -67,6 +67,8 @@ function ApprovalRoute() {
   );
   // The long lists under Affects the person has opened: each is opened before Approve is offered.
   const [opened, setOpened] = useState<ReadonlySet<string>>(() => new Set());
+  // The long texts opened, by their line: all of one is read before it can be approved.
+  const [openedTexts, setOpenedTexts] = useState<ReadonlySet<number>>(() => new Set());
 
   const answer = async (decision: "approve" | "decline") => {
     setStatus("saving");
@@ -81,6 +83,7 @@ function ApprovalRoute() {
       if (readAdminApiErrorCode(error) === "approval_changed") {
         // Read it again: the page shows what changed, and the person decides again.
         setOpened(new Set());
+        setOpenedTexts(new Set());
         setStatus("changed");
         await router.invalidate();
         return;
@@ -106,11 +109,17 @@ function ApprovalRoute() {
   // here (fail closed); the server refuses the same (`unreviewable`), and says so when the page did not.
   const describable = description.undescribed.length === 0 && approval.unreviewable.length === 0;
   const reasons = description.reasons.length > 0 || describable ? description.reasons : [t("changeWhyUnnamed")];
+  const unread = description.lines.some((line, index) => line.long && !openedTexts.has(index));
   const closed = closedTargetLists(approval.targets, opened);
   return (
     <AccessPage title={t("changeTitle")}>
       <SettingsCard>
-        <ChangeApprovalSummary description={description} requester={requester} />
+        <ChangeApprovalSummary
+          description={description}
+          requester={requester}
+          openedTexts={openedTexts}
+          onOpenText={(line) => setOpenedTexts((current) => new Set(current).add(line))}
+        />
         <ChangeApprovalTargets
           targets={approval.targets}
           opened={opened}
@@ -124,6 +133,9 @@ function ApprovalRoute() {
         )}
         {describable && closed.length > 0 && !answered ? (
           <p role="status" className="text-body text-muted-foreground">{t("changeWhyListClosed")}</p>
+        ) : null}
+        {describable && unread && !answered ? (
+          <p role="status" className="text-body text-muted-foreground">{t("changeWhyTextClosed")}</p>
         ) : null}
         {status === "error" ? (
           <p role="alert" className="text-body text-destructive">{t("changeFailed")}</p>
@@ -143,7 +155,7 @@ function ApprovalRoute() {
               type="button"
               className="w-full sm:w-fit"
               loading={status === "saving"}
-              disabled={!describable || closed.length > 0}
+              disabled={!describable || closed.length > 0 || unread}
               onClick={() => void answer("approve")}
             >
               {t("changeApprove")}

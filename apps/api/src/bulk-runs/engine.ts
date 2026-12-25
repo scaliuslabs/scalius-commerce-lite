@@ -364,6 +364,14 @@ function newPriceMinor(before: number, change: BulkSetPricesInput["change"], own
   }
 }
 
+/** What a price request does to each SKU it names, as the run would compute it now. A SKU that is gone is not in it. */
+export async function plannedPriceChanges(db: Database, input: BulkSetPricesInput): Promise<Array<{ id: string; beforeMinor: number; afterMinor: number }>> {
+  const { priceIncrementMinor } = await readStoreCurrency(db);
+  const named = new Map((input.variants ?? []).map((variant) => [variant.id, variant]));
+  const rows = await pricePage(db, input, null, named.size);
+  return rows.map((row) => ({ id: row.id, beforeMinor: row.priceMinor, afterMinor: newPriceMinor(row.priceMinor, input.change, named.get(row.id)?.amountMinor, priceIncrementMinor) }));
+}
+
 function planPrices(rows: readonly PriceRow[], input: BulkSetPricesInput, increment: number) {
   const named = new Map((input.variants ?? []).map((variant) => [variant.id, variant]));
   const items: PricePlanItem[] = [];
