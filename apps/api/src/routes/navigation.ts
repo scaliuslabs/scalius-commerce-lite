@@ -1,6 +1,5 @@
 import { OpenAPIHono, z } from "@hono/zod-openapi";
 import { base64UrlToText, textToBase64Url } from "@scalius/shared/base64url";
-import { encodeJsonToken } from "@scalius/shared/pagination";
 import { createRoute } from "../openapi/route";
 import {
   getNavigationPlacementManifest,
@@ -217,7 +216,7 @@ app.openapi(getPublishedMenuItemsRoute, async (c) => {
     throw new NotFoundError("This navigation revision is no longer current.");
   }
   const nextCursor = result.nextCursor
-    ? encodeJsonToken(result.nextCursor)
+    ? textToBase64Url(JSON.stringify(result.nextCursor))
     : null;
   return ok(c, { ...result, nextCursor });
 });
