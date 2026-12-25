@@ -22,8 +22,7 @@
  * - Arrow keys: Left/Right/Home/End move along a menu row, Down opens a
  *   popup and enters it, Up/Down/Home/End move inside an open popup. A row
  *   item's control is a core `.desktop-nav-link` or carries `data-nav-link`.
- * - Once installed, `<html data-nav-disclosure>`: CSS that reveals menus on
- *   hover or focus before the script runs turns itself off.
+ * - Once installed, `<html data-nav-disclosure>`.
  * - `[data-pill-scroller]`: the current pill is scrolled into view.
  */
 
@@ -290,7 +289,6 @@ export function installNavDisclosure(doc: Document = document): void {
   const view = doc.defaultView as NavWindow | null;
   if (!view || view.__scaliusNavDisclosure) return;
   view.__scaliusNavDisclosure = true;
-  // Stylesheets that open menus on hover/focus before the script (app headers) stand down.
   doc.documentElement.setAttribute("data-nav-disclosure", "");
 
   const timers = new Map<HTMLElement, number>();

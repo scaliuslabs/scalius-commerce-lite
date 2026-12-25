@@ -606,9 +606,10 @@
   margin-block-end: calc(-1px - var(--noor-bar));
   &:not([data-scrolled], :has(.noor-nav:hover, .noor-nav :focus-visible, .noor-nav [aria-expanded="true"])) {
     & .noor-header { background: transparent; border-color: transparent; color: #fff; }
-    /* A shade from the top, so the white words hold on a light photo. */
-    & .noor-header::before { content: ""; position: absolute; inset: 0 0 -3rem; z-index: -1; background: linear-gradient(rgb(20 16 12 / 0.6) 40%, transparent); pointer-events: none; }
+    /* A shade as tall as the header, so the white words keep 4.5 to 1 even on a white photo. */
+    & .noor-header::before { content: ""; position: absolute; inset: 0 0 -3rem; z-index: -1; background: linear-gradient(rgb(20 16 12 / 0.62) calc(100% - 3rem), transparent); pointer-events: none; }
     & .noor-search-trigger { color: inherit; }
+    & :is(.noor-languages > button, .noor-nav .noor-icon) { opacity: 1; }
     /* The logo for dark pages in either scheme, else the logo knocked out in white. */
     & .noor-logo-img:not(.noor-logo-light, .noor-logo-dark) { filter: brightness(0) invert(1); }
     & .noor-logo .noor-logo-light { display: none; }
