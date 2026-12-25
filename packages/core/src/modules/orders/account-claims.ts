@@ -4,7 +4,7 @@ import { customers, orders } from "@scalius/database/schema";
 import { and, eq, isNull, sql, type SQL } from "drizzle-orm";
 
 import { AppError, ConflictError, NotFoundError } from "@scalius/core/errors";
-import { createOrderReceiptToken, recordOrderReceipt } from "./receipts";
+import { createOrderReceiptToken, recordOrderReceipt } from "../order-kernel";
 import { customerAccountOrderVisibilityCondition } from "./account-orders";
 
 /**

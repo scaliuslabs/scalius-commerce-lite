@@ -34,7 +34,6 @@ export const TAX_QUOTE_MAX_RESPONSE_BYTES = 256 * 1024;
 const MAX_CART_KEY_LENGTH = 256;
 const MAX_LABEL_LENGTH = 200;
 const MAX_LOCATION_LENGTH = 180;
-const MAX_PHONE_LENGTH = 16;
 const MAX_DISPLAY_LABEL_LENGTH = 80;
 const MAX_SHIPPING_METHOD_DESCRIPTION_LENGTH = 255;
 /** Bounds for the options and methods a store app leaves on a quote. */
@@ -90,7 +89,6 @@ export interface TaxQuoteRequest {
   shippingRateToken?: string;
   cod?: boolean;
   discountCodes: string[];
-  customerPhone?: string;
   /** Applied gift cards by apply handle (never a code); absent without cards. */
   giftCards?: Array<{ handle: string }>;
 }
@@ -367,8 +365,6 @@ export function normalizeTaxQuoteRequest(value: unknown): TaxQuoteRequest {
   const codes = value.discountCodes ?? [];
   if (!Array.isArray(codes) || codes.length > MAX_DISCOUNT_CODES) fail();
   const discountCodes = codes.map((code) => requiredString(code, MAX_CODE_LENGTH).toUpperCase());
-  const customerPhone = optionalString(value.customerPhone, MAX_PHONE_LENGTH);
-  if (customerPhone && customerPhone.length < 7) fail();
   const giftCards = parseRequestGiftCards(value.giftCards);
   const attributes = parseCheckoutAttributes(value.attributes);
 
@@ -388,7 +384,6 @@ export function normalizeTaxQuoteRequest(value: unknown): TaxQuoteRequest {
     ...(shippingRateToken ? { shippingRateToken } : {}),
     ...(value.cod === undefined ? {} : { cod: value.cod as boolean }),
     discountCodes: [...new Set(discountCodes)],
-    ...(customerPhone ? { customerPhone } : {}),
     ...(giftCards ? { giftCards } : {}),
     ...(attributes ? { attributes } : {}),
   };

@@ -1,4 +1,5 @@
 const RECEIPT_COOKIE_PREFIX = "scalius_receipt_";
+const PAY_LINK_COOKIE_PREFIX = "scalius_pay_";
 const RECEIPT_FINALIZE_COOKIE_PREFIX = "scalius_receipt_finalize_";
 import { trimCharacter } from "@scalius/shared/text-scan";
 
@@ -128,10 +129,34 @@ export function readOrderReceiptFinalizeCookie(
 }
 
 export function readOrderReceiptCookie(cookieHeader: string | null | undefined, orderId: string): string {
-  const normalizedOrderId = orderId.trim();
-  if (!cookieHeader || !normalizedOrderId) return "";
+  return readProofCookie(cookieHeader, orderId, getOrderReceiptCookieName(orderId));
+}
 
-  const cookieName = getOrderReceiptCookieName(normalizedOrderId);
+/** The pay link this browser opened for the order (`/pay/<token>`): it opens the payment page only, never the receipt. */
+function getPayLinkCookieName(orderId: string): string {
+  const normalized = orderId.trim();
+  return `${PAY_LINK_COOKIE_PREFIX}${safeCookieNameSegment(normalized)}_${fnv1a32(normalized)}`;
+}
+
+export function createPayLinkCookieHeader(orderId: string, token: string): string {
+  return [
+    `${getPayLinkCookieName(orderId)}=${encodeURIComponent(token)}`,
+    `Max-Age=${ORDER_RECEIPT_COOKIE_MAX_AGE_SECONDS}`,
+    "Path=/",
+    "HttpOnly",
+    "Secure",
+    "SameSite=Lax",
+  ].join("; ");
+}
+
+/** What this browser may pay the order with: the link it opened last, else its receipt. */
+export function readOrderPaymentProofs(cookieHeader: string | null | undefined, orderId: string): string[] {
+  return [readProofCookie(cookieHeader, orderId, getPayLinkCookieName(orderId)), readOrderReceiptCookie(cookieHeader, orderId)]
+    .filter((proof) => proof !== "");
+}
+
+function readProofCookie(cookieHeader: string | null | undefined, orderId: string, cookieName: string): string {
+  if (!cookieHeader || !orderId.trim()) return "";
   for (const part of cookieHeader.split(";")) {
     const [rawName, ...rawValueParts] = part.trim().split("=");
     if (rawName !== cookieName) continue;
@@ -145,4 +170,9 @@ export function readOrderReceiptCookie(cookieHeader: string | null | undefined, 
   }
 
   return "";
+}
+
+/** Forgets a link that no longer opens the order, so the buyer's receipt is used instead. */
+export function clearPayLinkCookieHeader(orderId: string): string {
+  return `${getPayLinkCookieName(orderId)}=; Max-Age=0; Path=/; HttpOnly; Secure; SameSite=Lax`;
 }

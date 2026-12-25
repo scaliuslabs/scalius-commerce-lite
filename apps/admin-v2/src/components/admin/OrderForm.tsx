@@ -26,6 +26,7 @@ import {
   SaveBarProvider,
   SaveConflict,
   SaveErrorBanner,
+  SaveNeedsFixes,
   SaveNotCompleted,
   useSaveBar,
   useSaveScope,
@@ -102,7 +103,7 @@ import {
   type AddressProblem,
 } from "./address/address-draft";
 import { BillingSection } from "./order-form/BillingSection";
-import { useFormDirty } from "./shared/use-form-save-bar";
+import { formProblems, useFormDirty } from "./shared/use-form-save-bar";
 import { addressMessages } from "@/i18n/address";
 import { locationMessages } from "@/i18n/location";
 import { addressRulesQueryOptions } from "@/lib/api-query-options/address-rules";
@@ -333,8 +334,8 @@ function OrderEditor({
   const confirmation = React.useRef<{ resolve: () => void; reject: (error: unknown) => void } | null>(null);
   // The dialog stays mounted; the last amendment is kept while it animates closed.
   const [confirmOpen, setConfirmOpen] = React.useState(false);
-  // Shopify's "Send invoice / notify customer" on an edited order: off by default, staff choose.
-  const [notifyCustomer, setNotifyCustomer] = React.useState(false);
+  // On for a new and an edited order: a customer who gave an email expects to hear what they owe.
+  const [notifyCustomer, setNotifyCustomer] = React.useState(true);
   const [pendingAmendment, setPendingAmendment] = React.useState<{
     input: ManualOrderAmendmentInput;
     quoteFingerprint: string;
@@ -637,10 +638,9 @@ function OrderEditor({
         form.setFocus("discountAmount");
         throw new SaveNotCompleted(t("fixDiscount"));
       }
-      throw new SaveNotCompleted(manualQuote.isLoading
-        ? t("waitForTotal")
-        : manualQuote.ruleErrors ? t("appRulesTitle")
-          : manualQuote.errorMessage ?? (manualQuote.itemIssues ? t("itemsRefused", { count: manualQuote.itemIssues.length }) : t("totalFailed")));
+      throw new SaveNotCompleted(manualQuote.ruleErrors
+        ? t("appRulesTitle")
+        : manualQuote.errorMessage ?? (manualQuote.itemIssues ? t("itemsRefused", { count: manualQuote.itemIssues.length }) : t("totalFailed")));
     }
     if (submitLock.current) throw new SaveNotCompleted(undefined, []);
     // The server stores the names of the places it validates; these only label the review.
@@ -683,13 +683,14 @@ function OrderEditor({
       createRequestKey.current = requestKey;
       // The total the summary shows: the order is created only at it (saveValues refused any save without a current quote).
       const reviewed = manualQuote.data as ApiResult<typeof postApiV1AdminOrdersQuote> | null;
-      if (!reviewed) throw new SaveNotCompleted(t("waitForTotal"));
+      if (!reviewed) throw new SaveNotCompleted(t("totalFailed"));
       const result = await executeManualOrderCreateWithRecovery({
         requestKey,
         submit: (submittedRequestKey) => {
           rememberSubmittedAdminOrderRequestKey(submittedRequestKey);
           return createMutation.mutateAsync({
             ...toCreateOrderInput(enrichedValues, submittedRequestKey, initialBilling, currencyCode),
+            ...(notifyCustomer && (enrichedValues.customerEmail || enrichedValues.customerPhone) ? { notifyCustomer: true } : {}),
             expectedTotalMinor: reviewed.totalMinor,
             ...(abandonedCheckoutId.current ? { abandonedCheckoutId: abandonedCheckoutId.current } : {}),
           });
@@ -719,12 +720,12 @@ function OrderEditor({
       const problems = result.outcome === "error" ? readAddressProblems(result.error) : null;
       if (problems) {
         showAddressProblems(problems, enrichedValues.shippingCountryCode || "BD");
-        throw new SaveNotCompleted(r("fixFields"));
+        throw new SaveNeedsFixes();
       }
       const billingRefusal = result.outcome === "error" ? readBillingAddressProblems(result.error) : null;
       if (billingRefusal) {
         setBillingProblems(billingRefusal);
-        throw new SaveNotCompleted(r("fixFields"));
+        throw new SaveNeedsFixes();
       }
       throw result.outcome === "wait"
         // No answer yet whether the order was made: the same Save checks again, never twice.
@@ -735,17 +736,32 @@ function OrderEditor({
     }
   };
 
-  /** The save bar's Save (and ⌘S, ⌘/Ctrl+Enter, Enter in a field): validate, then save. */
-  const save = () =>
+  /** Validates what the form holds, then saves it. */
+  const submit = () =>
     new Promise<void>((resolve, reject) => {
+      let refused = false;
       void form.handleSubmit(
         (values) => saveValues(values).then(resolve, reject),
         (errors) => {
           focusFirstError(errors);
-          reject(new SaveNotCompleted(r("fixFields")));
+          refused = true;
         },
-      )();
+      // Once the form has marked its fields: Save names them.
+      )().then(() => { if (refused) reject(new SaveNeedsFixes()); });
     });
+
+  // Pressing Save while the total is being worked out waits for it, then saves the form as it is by then.
+  const settled = React.useRef({ loading: manualQuote.isLoading, submit, waiting: [] as Array<() => void> });
+  useEffect(() => {
+    settled.current.loading = manualQuote.isLoading;
+    settled.current.submit = submit;
+    if (!manualQuote.isLoading) for (const resume of settled.current.waiting.splice(0)) resume();
+  });
+  /** The save bar's Save (and ⌘S, ⌘/Ctrl+Enter, Enter in a field). */
+  const save = async () => {
+    if (settled.current.loading) await new Promise<void>((resume) => settled.current.waiting.push(resume));
+    return settled.current.submit();
+  };
 
   /** Cancelling the review keeps the bar as it was: nothing was saved, nothing failed. */
   const closeConfirm = (saved: boolean) => {
@@ -765,7 +781,7 @@ function OrderEditor({
         ...pending.input,
         requestKey: pending.requestKey,
         quoteFingerprint: pending.quoteFingerprint,
-        ...(notifyCustomer ? { notifyCustomer: true } : {}),
+        ...(notifyCustomer && (defaultValues?.customerEmail || defaultValues?.customerPhone) ? { notifyCustomer: true } : {}),
       });
       setCompleted(true);
       closeConfirm(true);
@@ -791,7 +807,8 @@ function OrderEditor({
     // Every value compared with the loaded order (or the empty draft).
     dirty: formDirty,
     saving: isSubmitting,
-    invalid: !canSave || Object.keys(form.formState.errors).length > 0,
+    locked: !canSave,
+    problems: formProblems(form.formState.errors),
     save,
     discard: () => {
       form.reset();
@@ -850,6 +867,8 @@ function OrderEditor({
             manualQuote={manualQuote}
             currencyCode={currencyCode}
             addressRefused={addressRefused}
+            notifyCustomer={notifyCustomer}
+            onNotifyCustomerChange={setNotifyCustomer}
           >
             <div className="grid gap-4 lg:grid-cols-3">
               <div className="min-w-0 space-y-4 lg:col-span-2">
@@ -904,7 +923,7 @@ function OrderEditor({
               <AlertDescription>{amendError}</AlertDescription>
             </Alert>
           ) : null}
-          {defaultValues?.customerEmail ? (
+          {defaultValues?.customerEmail || defaultValues?.customerPhone ? (
             <label className="flex items-start gap-3 text-body">
               <Checkbox checked={notifyCustomer} onCheckedChange={(checked) => setNotifyCustomer(checked === true)} className="mt-0.5" />
               <span>{t("notifyUpdated")}</span>

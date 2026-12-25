@@ -7,6 +7,7 @@ import { dirname, resolve } from "path";
 import { fileURLToPath, pathToFileURL } from "url";
 import { promisify } from "util";
 import { resolvePnpmExecutable } from "./dev-local-utils.mjs";
+import { checkPrivateMediaRefused } from "./private-media-check.mjs";
 import {
   ANONYMOUS_READ_UNCHECKED,
   READINESS_TOKEN_REFUSED,
@@ -686,6 +687,12 @@ export async function runOpsCheck(options, {
     await runStep(result, "deployment", () =>
       checkDeployment(options, { execFileImpl, pnpmExecutable, rootDir, logger }));
   }
+
+  const media = await runStep(result, "privateMedia", () => checkPrivateMediaRefused(
+    buildApiV1Url(options.apiBaseUrl, "/platform"),
+    { fetchImpl, timeoutMs: options.timeoutMs, headers: { "X-Request-Id": requestId } },
+  ));
+  logger?.log(media.status === "skipped" ? `  Private files not checked: ${media.reason}` : "✓ The media address refuses private files (403)");
 
   result.status = "passed";
   logger?.log("✓ Production ops check passed.");

@@ -320,8 +320,9 @@ function codState(facts: OrderActionFacts, status: string, action: OrderCodActio
   const lock = orderLock(facts);
   if (lock) return blocked(lock);
   if (action === "collected") {
-    if (!takesCashAtDoor(facts)) return blocked(facts.paymentPlanStatus !== null ? "deposit_not_paid" : "not_cash_on_delivery");
-    if ((facts.total ?? 0) - (facts.paid ?? 0) <= 0) return blocked("nothing_due");
+    // An order that was to be paid at the door and was paid online meanwhile: the rider may bring the cash all the same.
+    const wasCash = facts.paymentPlanStatus !== null ? facts.paymentPlanStatus === "completed" : facts.codStatus !== null;
+    if (!takesCashAtDoor(facts) && !wasCash) return blocked(facts.paymentPlanStatus !== null ? "deposit_not_paid" : "not_cash_on_delivery");
   } else if (facts.codStatus === null) {
     // A failed attempt and a return to sender move the cash record; without one there is none to move.
     return blocked("not_cash_on_delivery");

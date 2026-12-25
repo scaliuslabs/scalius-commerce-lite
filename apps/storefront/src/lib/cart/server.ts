@@ -378,7 +378,9 @@ export async function processOrder(
     // This form places cash-on-delivery orders only; a cart that can't be
     // paid in cash (nothing handed over in person, or a delivery to a
     // country cash on delivery doesn't serve) is refused before commit.
-    if (Array.isArray(validated.allowedPaymentMethods) && !validated.allowedPaymentMethods.includes("cod")) {
+    // Its quote said there is nothing to pay: no method is asked (the API refuses `none` for an order that costs something).
+    const nothingToPay = formData.get("nothingToPay") === "1";
+    if (!nothingToPay && Array.isArray(validated.allowedPaymentMethods) && !validated.allowedPaymentMethods.includes("cod")) {
       if (mode === "delivery" && foreignAddress) {
         throw new CheckoutBuyerMessage(checkoutText(copy.cashOnDeliveryCountryUnavailableText, {
           country: shippingCountryName(shippingCountryCode, options.languageCode),
@@ -445,7 +447,7 @@ export async function processOrder(
       shippingMethodId: mode === "none" ? null : shippingLocationId,
       ...(mode === "delivery" && shippingRateToken ? { shippingRateToken } : {}),
       discountCodes,
-      paymentMethod: "cod",
+      paymentMethod: nothingToPay ? "none" : "cod",
       // Only when the buyer ticked the marketing consent box.
       ...marketingConsentOrderField(formData),
       // The terms box, when the store asks for it (the API refuses an order without it then).

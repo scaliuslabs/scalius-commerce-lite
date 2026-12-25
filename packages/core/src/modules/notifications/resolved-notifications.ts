@@ -10,6 +10,8 @@ import { recordStaffAlert } from "./staff-alerts";
 //     the gift card's recipient), by email and SMS, from the merchant's
 //     templates. Code-bearing messages scrub their resolved values from every
 //     recorded provider status and keep no raw provider response.
+//   payment_request: the buyer, by the one channel staff chose (`channels`);
+//     its link is a private token, scrubbed like a code.
 //   review_pending / digital_keys_exhausted: staff push and staff email, with
 //     no buyer content.
 //   A resolver that finds nothing to send ends the row as sent with one
@@ -92,6 +94,8 @@ export interface ResolvedNotificationSend {
   orderNumber: string | null;
   recipient: ResolvedNotificationRecipient;
   extraTemplateData: NotificationExtraTemplateData;
+  /** The channels staff chose for this one message; the merchant's rules otherwise. */
+  channels?: readonly string[];
 }
 
 export interface ResolvedNotificationOptions {
@@ -145,11 +149,13 @@ export async function sendResolvedNotification(
   const outcomes: OrderNotificationChannelOutcome[] = [];
   const base = { db, outboxId: input.outboxId, notificationType: type, ...receiptSubject(input) };
 
-  let channels = DEFAULT_CUSTOMER_NOTIFICATION_CHANNELS[type] ?? ["email"];
-  try {
-    channels = (await getNotificationChannels(db))[type] ?? channels;
-  } catch (error: unknown) {
-    console.warn(`[Notifications] Failed to read ${type} channels, using the defaults:`, compactProviderLogDetail(error));
+  let channels = input.channels ?? DEFAULT_CUSTOMER_NOTIFICATION_CHANNELS[type] ?? ["email"];
+  if (!input.channels) {
+    try {
+      channels = (await getNotificationChannels(db))[type] ?? channels;
+    } catch (error: unknown) {
+      console.warn(`[Notifications] Failed to read ${type} channels, using the defaults:`, compactProviderLogDetail(error));
+    }
   }
   if (!channels.includes("email") && !channels.includes("sms")) {
     outcomes.push(await recordSkippedDelivery({

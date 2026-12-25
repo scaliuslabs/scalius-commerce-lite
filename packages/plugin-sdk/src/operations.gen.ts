@@ -37,7 +37,7 @@ export interface StableSchemas {
   MarketResource: { id: string; handle: string; name: string; status: "draft" | "active" | (string & {}); isBackup: boolean; revision: number; countries: Array<string>; presence: { value: string; locale: string } | null; currency: string; shopCurrency: string; ownCurrency: boolean; priceMode: "fixed" | "fx" | (string & {}); fxRate: string | null; fxRateAsOf: string | null; fxRateSource: string; fxLockMinutes: number; priceAdjustmentBps: number; priceRoundingMinor: number | null; priceEndingMinor: number | null; priceIncrementMinor: number; priceIncrementInherited: boolean; pricesIncludeTax: boolean; hasOrders: boolean; createdAt: string; updatedAt: string };
   MenuLinkTarget: ({ type: "resource" | (string & {}); resourceType: "page" | "category" | "collection" | "product" | (string & {}); resourceId: string; query: string | null }) | ({ type: "system" | (string & {}); key: string }) | ({ type: "internal_path" | (string & {}); path: string }) | ({ type: "external_url" | (string & {}); url: string }) | ({ type: "label" | (string & {}) });
   MenuResource: { id: string; name: string; handle: string; revision: number; publishedRevision: number | null; trashed: boolean; updatedAt: string; deletedAt: string | null; items: Array<{ id: string; parentId: string | null; label: string; labelMode: "custom" | "resource" | (string & {}); target: StableSchemas["MenuLinkTarget"]; openInNewTab: boolean; isEnabled: boolean }> | null };
-  NotificationTemplateResource: { event: "order_created" | "order_confirmed" | "order_processing" | "order_shipped" | "order_ready_for_pickup" | "order_delivered" | "order_completed" | "order_cancelled" | "order_returned" | "order_updated" | "return_approved" | "return_received" | "refund_processing" | "refund_failed" | "order_refunded" | "order_partially_refunded" | "payment_balance_paid" | "support_request_submitted" | "support_request_status_updated" | "order_digital_delivered" | "gift_card_issued" | "gift_card_sent" | "review_request" | "conversation_reply" | (string & {}); locale: string; email: { subject: string; body: string }; sms: { body: string }; customized: { email: boolean; sms: boolean }; variables: Array<string>; revision: number };
+  NotificationTemplateResource: { event: "order_created" | "order_confirmed" | "order_processing" | "order_shipped" | "order_ready_for_pickup" | "order_delivered" | "order_completed" | "order_cancelled" | "order_returned" | "order_updated" | "return_approved" | "return_received" | "refund_processing" | "refund_failed" | "order_refunded" | "order_partially_refunded" | "payment_balance_paid" | "support_request_submitted" | "support_request_status_updated" | "order_digital_delivered" | "gift_card_issued" | "gift_card_sent" | "review_request" | "payment_request" | "conversation_reply" | (string & {}); locale: string; email: { subject: string; body: string }; sms: { body: string }; customized: { email: boolean; sms: boolean }; variables: Array<string>; revision: number };
   ObjectField: { key: string; name: string; type: "single_line_text" | "multi_line_text" | "integer" | "decimal" | "boolean" | "date" | "date_time" | "url" | "color" | "json" | "money" | "product_reference" | "variant_reference" | "collection_reference" | "media_reference" | "object_reference" | "list.single_line_text" | "list.multi_line_text" | "list.integer" | "list.decimal" | "list.date" | "list.date_time" | "list.url" | "list.color" | "list.money" | "list.product_reference" | "list.variant_reference" | "list.collection_reference" | "list.media_reference" | "list.object_reference" | "customer_reference" | "order_reference" | (string & {}); to?: string; required?: boolean; description?: string; validations?: { min?: (string) | (number) | null; max?: (string) | (number) | null; regex?: string | null; choices?: Array<string> | null } };
   ObjectRecord: { id: string; typeId: string; handle: string | null; status: "active" | "draft" | "published" | (string & {}); displayName: string; data: Record<string, unknown>; position: number; revision: number; createdAt: string; updatedAt: string };
   ObjectType: { id: string; handle: string; namespace: string; type: string; name: string; description: string | null; fields: Array<StableSchemas["ObjectField"]>; indexes: Array<(string) | (Array<string>)>; unique: Array<(string) | (Array<string>)>; display: string | null; storefront: boolean; admin: "none" | "read" | "edit" | (string & {}); events: boolean; handleEnabled: boolean; owner: "merchant" | "app" | (string & {}); recordCount: number; revision: number; createdAt: string; updatedAt: string };
@@ -384,7 +384,7 @@ export interface StableOperations {
   };
   /** POST /api/v1/admin/orders/{id}/mark-delivered */
   "orders.mark_delivered": {
-    input: { path: { id: string }; body: { expectedRevision?: number }; idempotencyKey?: string };
+    input: { path: { id: string }; body: { expectedRevision?: number; notifyCustomer?: boolean }; idempotencyKey?: string };
     data: { order: StableSchemas["OrderResource"] };
   };
   /** POST /api/v1/admin/orders/{id}/pickup-ready */
@@ -395,7 +395,7 @@ export interface StableOperations {
   /** GET /api/v1/admin/orders/{id}/timeline */
   "order_timeline.list": {
     input: { path: { id: string }; query?: { cursor?: string; limit?: number } };
-    data: { events: Array<{ id: string; kind: "placed" | "comment" | "status_changed" | "details_edited" | "items_edited" | "shipment_created" | "cod_started" | "cod_collected" | "cod_failed" | "cod_returned" | "payment_recorded" | "refund_recorded" | "refund_kept" | "return_created" | "return_approved" | "return_received" | "parcel_returned" | "request_submitted" | "request_resolved" | "archived" | "unarchived" | "invoice_issued" | "fulfillment_location_changed" | "prices_set" | "pos_sale" | "app_event" | "stock_held" | "late_payment" | "payment_dispute" | "delivery_message" | "terms_accepted" | "courier_report" | (string & {}); body: string | null; data: Record<string, unknown> | null; actorName: string | null; actorId: string | null; own: boolean; createdAt: string }>; nextCursor: string | null };
+    data: { events: Array<{ id: string; kind: "placed" | "comment" | "status_changed" | "details_edited" | "items_edited" | "shipment_created" | "cod_started" | "cod_collected" | "cod_failed" | "cod_returned" | "payment_recorded" | "payment_shared" | "refund_recorded" | "refund_kept" | "return_created" | "return_approved" | "return_received" | "parcel_returned" | "request_submitted" | "request_resolved" | "archived" | "unarchived" | "invoice_issued" | "fulfillment_location_changed" | "prices_set" | "pos_sale" | "app_event" | "stock_held" | "late_payment" | "payment_link" | "payment_dispute" | "delivery_message" | "terms_accepted" | "courier_report" | (string & {}); body: string | null; data: Record<string, unknown> | null; actorName: string | null; actorId: string | null; own: boolean; createdAt: string }>; nextCursor: string | null };
   };
   /** PUT /api/v1/admin/orders/{id}/status */
   "orders.set_status": {
@@ -789,7 +789,7 @@ export interface StableOperations {
   };
   /** GET /api/v1/admin/resources/notification-templates/{event} */
   "notification_templates.get": {
-    input: { path: { event: "order_created" | "order_confirmed" | "order_processing" | "order_shipped" | "order_ready_for_pickup" | "order_delivered" | "order_completed" | "order_cancelled" | "order_returned" | "order_updated" | "return_approved" | "return_received" | "refund_processing" | "refund_failed" | "order_refunded" | "order_partially_refunded" | "payment_balance_paid" | "support_request_submitted" | "support_request_status_updated" | "order_digital_delivered" | "gift_card_issued" | "gift_card_sent" | "review_request" | "conversation_reply" }; query?: { locale?: string } };
+    input: { path: { event: "order_created" | "order_confirmed" | "order_processing" | "order_shipped" | "order_ready_for_pickup" | "order_delivered" | "order_completed" | "order_cancelled" | "order_returned" | "order_updated" | "return_approved" | "return_received" | "refund_processing" | "refund_failed" | "order_refunded" | "order_partially_refunded" | "payment_balance_paid" | "support_request_submitted" | "support_request_status_updated" | "order_digital_delivered" | "gift_card_issued" | "gift_card_sent" | "review_request" | "payment_request" | "conversation_reply" }; query?: { locale?: string } };
     data: { notificationTemplate: StableSchemas["NotificationTemplateResource"] };
   };
   /** GET /api/v1/admin/resources/notification-templates */
@@ -799,7 +799,7 @@ export interface StableOperations {
   };
   /** PATCH /api/v1/admin/resources/notification-templates/{event} */
   "notification_templates.update": {
-    input: { path: { event: "order_created" | "order_confirmed" | "order_processing" | "order_shipped" | "order_ready_for_pickup" | "order_delivered" | "order_completed" | "order_cancelled" | "order_returned" | "order_updated" | "return_approved" | "return_received" | "refund_processing" | "refund_failed" | "order_refunded" | "order_partially_refunded" | "payment_balance_paid" | "support_request_submitted" | "support_request_status_updated" | "order_digital_delivered" | "gift_card_issued" | "gift_card_sent" | "review_request" | "conversation_reply" }; body: { expectedRevision: number; locale?: string; email?: { subject?: string; body?: string }; sms?: { body?: string } }; idempotencyKey?: string };
+    input: { path: { event: "order_created" | "order_confirmed" | "order_processing" | "order_shipped" | "order_ready_for_pickup" | "order_delivered" | "order_completed" | "order_cancelled" | "order_returned" | "order_updated" | "return_approved" | "return_received" | "refund_processing" | "refund_failed" | "order_refunded" | "order_partially_refunded" | "payment_balance_paid" | "support_request_submitted" | "support_request_status_updated" | "order_digital_delivered" | "gift_card_issued" | "gift_card_sent" | "review_request" | "payment_request" | "conversation_reply" }; body: { expectedRevision: number; locale?: string; email?: { subject?: string; body?: string }; sms?: { body?: string } }; idempotencyKey?: string };
     data: { notificationTemplate: StableSchemas["NotificationTemplateResource"] };
   };
   /** POST /api/v1/admin/resources/orders */
@@ -859,7 +859,7 @@ export interface StableOperations {
   };
   /** POST /api/v1/admin/resources/orders/{id}/payments */
   "payments.create": {
-    input: { path: { id: string }; body: { amountMinor: number; via: "bank_transfer" | "cash" | "cheque" | "card_terminal" | "mobile_wallet" | "other"; reference?: string | null; note?: string | null; expectedRevision?: number; allowOpenAttempt?: boolean }; idempotencyKey: string };
+    input: { path: { id: string }; body: { amountMinor: number; via: "bank_transfer" | "cash" | "cheque" | "card_terminal" | "mobile_wallet" | "other"; reference?: string | null; note?: string | null; expectedRevision?: number; allowReusedReference?: boolean; allowOpenAttempt?: boolean }; idempotencyKey: string };
     data: { payment: StableSchemas["PaymentResource"] };
   };
   /** GET /api/v1/admin/resources/orders/{id}/payments */
@@ -1019,7 +1019,7 @@ export interface StableOperations {
   };
   /** POST /api/v1/admin/resources/orders/{id}/refunds */
   "refunds.create": {
-    input: { path: { id: string }; body: { amountMinor: number; lines?: Array<{ orderItemId: string; quantity: number }>; reason: string; settlement?: "original" | "store_credit"; gateway?: string; manualSettlementConfirmed?: boolean }; idempotencyKey: string };
+    input: { path: { id: string }; body: { amountMinor: number; lines?: Array<{ orderItemId: string; quantity: number }>; goodwill?: boolean; reason: string; settlement?: "original" | "store_credit"; gateway?: string; manualSettlementConfirmed?: boolean }; idempotencyKey: string };
     data: { refund: StableSchemas["RefundResource"] };
   };
   /** GET /api/v1/admin/resources/orders/{id}/refunds */

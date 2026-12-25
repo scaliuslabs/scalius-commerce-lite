@@ -19,14 +19,15 @@ import { formatUnitRange } from "@scalius/shared/locale-words";
 import { pageLanguage, storeRegion } from "./store-time-zone";
 import { isPaymentMethodIdShape } from "./payment-method-id";
 import { orderPaymentKind } from "@scalius/shared/order-payment-methods";
+import { fromMinor } from "@scalius/shared/money";
+import { goodsUnitMinor } from "@scalius/shared/goods-value";
 import { orderDeliveryMode } from "@scalius/shared/order-summary-rows";
 import type { OrderFulfilmentView } from "./order-line-groups";
 import { giftCardCheckoutCopy } from "./checkout/gift-cards";
 
 
 /** `orders.payment_method` of an order its gift cards paid in full (Wave B §4.3). */
-export const GIFT_CARD_PAYMENT_METHOD = "gift_card";
-export { RECORDED_PAYMENT_METHOD };
+const GIFT_CARD_PAYMENT_METHOD = "gift_card";
 
 /** One gift card that paid part of the order, as the receipt shows it (never a code). */
 export interface ReceiptGiftCardTender {
@@ -76,7 +77,7 @@ export function formatOrderSuccessPaymentMethod(
 const FAILED_PAYMENT_RESULTS = new Set(["failed", "cancelled"]);
 
 /** The return says the payment failed or was cancelled. */
-export function isFailedPaymentResult(result: string | null | undefined): boolean {
+function isFailedPaymentResult(result: string | null | undefined): boolean {
   return FAILED_PAYMENT_RESULTS.has(normalize(result));
 }
 export type OrderSuccessStateKind = BuyerOrderKind;
@@ -123,7 +124,7 @@ function isOnlineMethod(paymentMethod: string | null | undefined): boolean {
 function isPrepaidPaymentMethod(paymentMethod: string | null | undefined): boolean {
   const method = normalize(paymentMethod);
   const kind = orderPaymentKind(method);
-  return isOnlineMethod(method) || kind === "gift_card" || kind === "paid_to_store";
+  return isOnlineMethod(method) || kind === "gift_card" || kind === "none" || kind === "paid_to_store";
 }
 
 type OrderDeliveryFacts = Partial<Pick<OrderFulfilmentView, "requiresShipping" | "shippingMethodKind">>;
@@ -363,9 +364,18 @@ export function shouldClearCheckoutCartForOrder(order: { buyerView: Pick<BuyerOr
 }
 
 export function createPurchaseTrackingPayload(
-  order: Pick<OrderReceipt, "id" | "totalAmount">,
+  order: Pick<OrderReceipt, "id" | "totalAmount" | "pricesIncludeTax" | "currencyDecimalPlaces">,
   items: OrderItem[],
 ): PurchaseTrackingPayload {
+  // A unit as sold, after its share of the discounts and without tax: the number the server's purchase carries too.
+  const soldPrice = (item: OrderItem) => typeof item.lineSubtotalMinor === "number"
+    ? fromMinor(goodsUnitMinor({
+      quantity: item.quantity,
+      lineSubtotalMinor: item.lineSubtotalMinor,
+      discountAmountMinor: item.discountAmountMinor ?? 0,
+      taxAmountMinor: item.taxAmountMinor ?? 0,
+    }, order.pricesIncludeTax === true), order.currencyDecimalPlaces)
+    : item.price;
   return {
     order: {
       id: order.id,
@@ -375,7 +385,7 @@ export function createPurchaseTrackingPayload(
       productId: item.productId,
       variantId: item.variantId,
       quantity: item.quantity,
-      price: item.price,
+      price: soldPrice(item),
     })),
   };
 }

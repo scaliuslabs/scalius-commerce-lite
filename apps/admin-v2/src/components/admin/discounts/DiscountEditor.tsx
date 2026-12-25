@@ -274,8 +274,12 @@ function EditorPage({ type, discount }: { type: DiscountType; discount?: Discoun
 
   useSaveBar({
     dirty,
-    // Invalid drafts don't save: pressing Save shows what to fix.
-    invalid: !canSave || Object.keys(errors).length > 0 || codeTaken,
+    locked: !canSave,
+    // Each is marked at its field, which shows the same words.
+    problems: [
+      ...Object.values(errors).map((error) => ({ message: t(error, errorVars) })),
+      ...(codeTaken && !errors.code ? [{ message: t("errorCodeTaken") }] : []),
+    ],
     save,
     discard: () => setDraft(baseline),
   });

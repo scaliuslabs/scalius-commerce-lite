@@ -29,12 +29,12 @@ export type NotificationChannelRules = Record<string, string[]>;
 
 /**
  * Buyer defaults: email for every buyer message; ready-for-pickup, digital
- * delivery and gift cards also text; review requests are email only (an SMS
+ * delivery, gift cards and payment links also text; review requests are email only (an SMS
  * costs the merchant). Staff alerts never reach the buyer (Wave B §10).
  */
 function defaultCustomerChannels(type: NotificationType): string[] {
   if (customerChannelsForType(type).length === 0) return [];
-  if (type === "order_ready_for_pickup" || type === "order_digital_delivered" || type === "gift_card_issued") {
+  if (type === "order_ready_for_pickup" || type === "order_digital_delivered" || type === "gift_card_issued" || type === "payment_request") {
     return ["email", "sms"];
   }
   return ["email"];

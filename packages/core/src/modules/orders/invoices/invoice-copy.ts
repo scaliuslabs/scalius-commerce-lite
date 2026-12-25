@@ -22,6 +22,9 @@ export interface InvoiceCopy {
   /** Cash, named for where it is paid (`cashCollectionPoint`). */
   cash: Readonly<Record<CashCollectionPoint, string>>;
   paymentStatus: Readonly<Record<string, string>>;
+  /** The order was cancelled or came back; nothing is due on it. */
+  closed: Readonly<Record<"cancelled" | "returned", string>>;
+  nothingDue: string;
   taxExempt: string;
   terms: (days: string) => string;
   due: (date: string) => string;
@@ -58,6 +61,8 @@ const EN: InvoiceCopy = {
   payment: "Payment",
   cash: CASH_PAYMENT_LABELS_EN,
   paymentStatus: { paid: "paid", unpaid: "unpaid", partial: "partly paid", refunded: "refunded", partially_refunded: "partly refunded", failed: "failed" },
+  closed: { cancelled: "Order cancelled", returned: "Order returned" },
+  nothingDue: "nothing due",
   taxExempt: "Tax exempt",
   terms: (days) => `Payment terms: ${days} days`,
   due: (date) => `due ${date}`,
@@ -94,6 +99,8 @@ const BN: InvoiceCopy = {
   payment: "পেমেন্ট",
   cash: { delivery: "ক্যাশ অন ডেলিভারি", pickup: "সংগ্রহের সময় পরিশোধ", service: "সেবার সময় পরিশোধ" },
   paymentStatus: { paid: "পরিশোধিত", unpaid: "অপরিশোধিত", partial: "আংশিক পরিশোধিত", refunded: "ফেরত দেওয়া হয়েছে", partially_refunded: "আংশিক ফেরত", failed: "ব্যর্থ" },
+  closed: { cancelled: "অর্ডার বাতিল হয়েছে", returned: "অর্ডার ফেরত এসেছে" },
+  nothingDue: "কিছু দিতে হবে না",
   taxExempt: "করমুক্ত",
   terms: (days) => `শর্ত: ${days} দিনে পরিশোধ`,
   due: (date) => `শেষ তারিখ ${date}`,

@@ -1,5 +1,5 @@
 import { drizzleD1 } from "./drizzle-clients";
-import { sqliteDatabaseError } from "./errors";
+import { refuseNulValues, sqliteDatabaseError } from "./errors";
 import { registerDatabaseProvider } from "./provider";
 import { countDatabaseCall, observeD1Prepare, observeD1Statement } from "./read-observer";
 import type { Database } from "./types";
@@ -28,7 +28,10 @@ function mappedStatement(statement: D1PreparedStatement): D1PreparedStatement {
   const proxy = new Proxy(statement, {
     get(target, property) {
       if (property === "bind") {
-        return (...values: unknown[]) => mappedStatement(target.bind(...values));
+        return (...values: unknown[]) => {
+          refuseNulValues(values, "d1");
+          return mappedStatement(target.bind(...values));
+        };
       }
       const value = Reflect.get(target, property, target) as unknown;
       if (typeof value !== "function") return value;

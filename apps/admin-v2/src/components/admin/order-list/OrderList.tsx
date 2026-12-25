@@ -1,7 +1,7 @@
 import { lazy, Suspense, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { toast } from "~/lib/toast";
-import { Archive, Blocks, CircleCheck, Download, MoreHorizontal, Printer, Send, ShoppingBag, Truck } from "lucide-react";
+import { Archive, Blocks, CircleCheck, Download, MoreHorizontal, Package, Printer, Send, ShoppingBag, Truck } from "lucide-react";
 import { postApiV1AdminOrdersArchive } from "@scalius/api-client/sdk";
 import type { OrderListItem } from "@scalius/core/modules/orders/browser";
 import { Button } from "~/components/ui/button";
@@ -228,9 +228,9 @@ export function OrderList({
     else archive(selectedRows, clearAll);
   };
 
-  const printInvoices = () => {
+  const printDocuments = (slip: boolean) => {
     const ids = selectedIds.slice(0, PRINT_LIMIT).join(",");
-    window.open(withDashboardBasePath(`/invoices?ids=${ids}`), "_blank", "noopener");
+    window.open(withDashboardBasePath(`/invoices?ids=${ids}${slip ? "&slip=1" : ""}`), "_blank", "noopener");
   };
 
   const canArchiveSelection =
@@ -248,7 +248,10 @@ export function OrderList({
   }));
   const moreActions = [
     !allSelected && orderActions.canPrintInvoices
-      ? { key: "print", icon: Printer, label: t("printInvoices"), disabled: selectedIds.length > PRINT_LIMIT, hint: undefined, onSelect: printInvoices }
+      ? { key: "print", icon: Printer, label: t("printInvoices"), disabled: selectedIds.length > PRINT_LIMIT, hint: undefined, onSelect: () => printDocuments(false) }
+      : null,
+    !allSelected && orderActions.canPrintInvoices
+      ? { key: "slips", icon: Package, label: t("printSlips"), disabled: selectedIds.length > PRINT_LIMIT, hint: undefined, onSelect: () => printDocuments(true) }
       : null,
     { key: "export", icon: Download, label: t("export"), disabled: false, hint: undefined, onSelect: () => exportDialog.setOpen(true) },
     !showArchived && orderActions.canBulkDeleteOrders

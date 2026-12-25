@@ -36,6 +36,7 @@ import {
 } from "../../../schemas/responses";
 import { majorMoney } from "@scalius/shared/money-field";
 import { PERMISSIONS } from "@scalius/core/auth/rbac/permissions";
+import { DELIVERY_METHODS_READ } from "@scalius/core/auth/rbac/route-permissions/shared";
 
 // Shipping zones (Shopify's model, MARKETS-DESIGN step 3b): the countries,
 // admin areas, postal-code prefixes and Bangladesh delivery areas each zone
@@ -147,7 +148,7 @@ const listRoute = createRoute({
     path: "/",
     operationId: "dashboard.shipping_methods.list",
     // Admin Settings
-    permission: PERMISSIONS.SETTINGS_SHIPPING_METHODS_VIEW,
+    permission: DELIVERY_METHODS_READ,
     when: "Use when reading delivery zones and each zone's rates with their fees (zones[].rates[].fee), and local pickup.",
     tags: TAGS,
     summary: "List shipping zones (their regions, delivery areas and rates) and local pickup",

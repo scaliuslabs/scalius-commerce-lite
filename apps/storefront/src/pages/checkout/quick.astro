@@ -51,7 +51,7 @@ import { validateCartItems } from "@/lib/api/orders";
 import { applyQuickCheckoutLineInputs, quickCheckoutCheckItems } from "@/lib/checkout/quick-checkout-line-inputs";
 import { cartLineInputCopy } from "@/lib/cart-line-input-copy";
 import { lineEntryWords } from "@scalius/shared/line-entry-words";
-import { describeRejectedCode } from "@/lib/cart/discount-panel";
+import { describeRejectedCode, perCustomerLimitText } from "@/lib/cart/discount-panel";
 import { pageMoney } from "@/lib/currency";
 import { ENDED_CUSTOMER_SESSION_COOKIES, getCustomerSessionTokenFromCookie } from "@/lib/customer-session-cookie";
 import { createOrderReceiptCookieHeader } from "@/lib/order-receipt-cookie";
@@ -235,7 +235,7 @@ const quoteAddOns = addOnRowsOver(quote?.subtotalMinor ?? 0, quote?.addOns);
 // delivery serves Bangladesh), and cash only when every line is handed over
 // in person. This page places cash orders, so without cash it sends the buyer
 // to the cart.
-const codFitsOrder = quote === null || quote.allowedPaymentMethods.includes("cod");
+const codFitsOrder = quote === null || quote.allowedPaymentMethods.includes("cod") || quote.allowedPaymentMethods.includes("none");
 // The quote carries the apps' blocks unchecked (the cart page draws them lazily); this page checks them here, on the server.
 // A quote an app's rule refused carries the blocks that answer it (a delivery day and window to choose).
 const quoteBlocks = buyerUiBlockSchema.array().safeParse(
@@ -396,19 +396,19 @@ const fieldMessage: Record<QuickCheckoutFieldError, string> = {
 const errorFor = (field: QuickCheckoutFieldError) => (fieldErrors.includes(field) ? fieldMessage[field] : "");
 
 const codeRejection = quote?.rejectedCodes.find((rejection) => rejection.code === form.discountCode);
-const codeApplied = Boolean(form.discountCode && quote?.discounts.some((line) => line.code === form.discountCode));
+const codeLine = form.discountCode ? quote?.discounts.find((line) => line.code === form.discountCode) : undefined;
 const codeMessage = !form.discountCode || !quote
   ? ""
   : codeRejection
     ? `${form.discountCode}: ${describeRejectedCode(codeRejection, copy, quote.currencyCode)}`
-    : codeApplied
-      ? checkoutText(copy.discountAppliedText, { code: form.discountCode })
+    : codeLine
+      ? [checkoutText(copy.discountAppliedText, { code: form.discountCode }), perCustomerLimitText(codeLine, copy)].filter(Boolean).join(". ")
       : "";
 const deliveryDiscounts = quote?.discounts.filter((line) => line.shippingAmount > 0) ?? [];
 const deliveryCharged = quote
   ? Math.max(0, quote.shippingAmount - deliveryDiscounts.reduce((sum, line) => sum + line.shippingAmount, 0))
   : 0;
-const dueText = mode === "pickup" ? copy.dueAtPickupText : mode === "none" ? copy.dueAtServiceText : copy.dueOnDeliveryText;
+const dueText = quote?.allowedPaymentMethods.includes("none") ? copy.nothingToPayText : mode === "pickup" ? copy.dueAtPickupText : mode === "none" ? copy.dueAtServiceText : copy.dueOnDeliveryText;
 // Rates and the quote each name their currency: the market's selling to the
 // address (MARKETS-DESIGN step 6), which checkout charges, not always the page's.
 const pageCurrency = { code: layoutData?.currency?.code ?? "BDT", symbol: layoutData?.currency?.symbol };

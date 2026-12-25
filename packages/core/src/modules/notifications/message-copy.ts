@@ -8,6 +8,13 @@ import { pluralCategory } from "@scalius/shared/locale-words";
 
 export type MessageLanguage = "en" | "bn";
 
+/**
+ * What a cash order's message is about besides the whole order still to come:
+ * one parcel of several (the cash is the whole order's, not this parcel's), or
+ * an order already handed over, whose cash is not due at a door any more.
+ */
+export type CashMessageSubject = "parcel" | "delivered";
+
 type RequestStatus = "submitted" | "under_review" | "approved" | "rejected" | "withdrawn" | "completed";
 
 export interface MessageCopy {
@@ -44,13 +51,15 @@ export interface MessageCopy {
   nothingDue: string;
   paid: string;
   partiallyPaid: string;
-  /** Cash on delivery: what is left to pay at the door (`due` null when amounts are unavailable). */
   /** Cash still due, named for where it is paid (`cashCollectionPoint`): on delivery, at pickup, on service. */
-  cod: (due: string | null, partiallyPaid: boolean, at: CashCollectionPoint) => string;
+  cod: (due: string | null, partiallyPaid: boolean, at: CashCollectionPoint, about?: CashMessageSubject) => string;
   /** An invoice (net terms): what is left to pay and the date it is due by. */
   invoice: (due: string | null, dueDate: string, partiallyPaid: boolean) => string;
   paymentNotCompleted: string;
   deliveryAddress: string;
+  payNow: (amount: string) => string;
+  /** A deposit asked for now, and the rest paid where the order's cash is. */
+  nowAndLater: (now: string, later: string, at: CashCollectionPoint) => string;
   /** Heads the buyer's name and phone when nothing is delivered. */
   contact: string;
   viewOrder: string;
@@ -173,7 +182,9 @@ const EN: MessageCopy = {
   nothingDue: "No payment is due for this order.",
   paid: "Paid",
   partiallyPaid: "Partially paid",
-  cod: (due, partiallyPaid, at) => {
+  cod: (due, partiallyPaid, at, about) => {
+    if (due && about === "delivered") return `${CASH_PAYMENT_LABELS_EN[at]}: ${due}.`;
+    if (due && about === "parcel") return `${CASH_PAYMENT_LABELS_EN[at]}. ${due} due for the whole order.`;
     const when = { delivery: "on delivery", pickup: "at pickup", service: "on service" }[at];
     return `${partiallyPaid ? "Partially paid." : `${CASH_PAYMENT_LABELS_EN[at]}.`} ${due ? `${due} due ${when}.` : `Payment is due ${when}.`}`;
   },
@@ -181,6 +192,8 @@ const EN: MessageCopy = {
     `${partiallyPaid ? "Partially paid." : "Pay later by invoice."} ${due ? `${due} due by ${dueDate}.` : `Payment is due by ${dueDate}.`}`,
   paymentNotCompleted: "Payment not completed",
   deliveryAddress: "Delivery address",
+  payNow: (amount) => `Pay ${amount} now`,
+  nowAndLater: (now, later, at) => `${now} now, ${later} ${{ delivery: "on delivery", pickup: "at pickup", service: "on service" }[at]}`,
   contact: "Contact",
   viewOrder: "View your order",
   trackOrder: "Track your order",
@@ -319,8 +332,10 @@ const BN: MessageCopy = {
   nothingDue: "এই অর্ডারের জন্য কোনো টাকা দিতে হবে না।",
   paid: "পরিশোধিত",
   partiallyPaid: "আংশিক পরিশোধিত",
-  cod: (due, partiallyPaid, at) => {
+  cod: (due, partiallyPaid, at, about) => {
     const name = { delivery: "ক্যাশ অন ডেলিভারি", pickup: "সংগ্রহের সময় পরিশোধ", service: "সেবার সময় পরিশোধ" }[at];
+    if (due && about === "delivered") return `${name}: ${due}।`;
+    if (due && about === "parcel") return `${name}। পুরো অর্ডারের জন্য ${due} দিতে হবে।`;
     const when = { delivery: "ডেলিভারির সময়", pickup: "সংগ্রহের সময়", service: "সেবার সময়" }[at];
     return `${partiallyPaid ? "আংশিক পরিশোধিত।" : `${name}।`} ${due ? `${when} ${due} দিতে হবে।` : `${when} টাকা দিতে হবে।`}`;
   },
@@ -328,6 +343,8 @@ const BN: MessageCopy = {
     `${partiallyPaid ? "আংশিক পরিশোধিত।" : "পরে ইনভয়েসে পরিশোধ।"} ${due ? `${dueDate}-এর মধ্যে ${due} পরিশোধ করুন।` : `${dueDate}-এর মধ্যে পরিশোধ করুন।`}`,
   paymentNotCompleted: "পেমেন্ট সম্পন্ন হয়নি",
   deliveryAddress: "ডেলিভারি ঠিকানা",
+  payNow: (amount) => `এখনই ${amount} পরিশোধ করুন`,
+  nowAndLater: (now, later, at) => `এখন ${now}, ${{ delivery: "ডেলিভারির সময়", pickup: "সংগ্রহের সময়", service: "সেবার সময়" }[at]} ${later}`,
   contact: "যোগাযোগ",
   viewOrder: "আপনার অর্ডার দেখুন",
   trackOrder: "অর্ডার ট্র্যাক করুন",

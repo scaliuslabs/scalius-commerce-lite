@@ -44,6 +44,9 @@ export function redirectPlaintextRequest(request: Request): Response | null {
  */
 export const ANSWER_CSP = "default-src 'none'; frame-ancestors 'none'";
 
+/** For an SVG file an app ships, opened on its own: it may style itself; nothing in it runs or loads. */
+export const SVG_FILE_CSP = "default-src 'none'; style-src 'unsafe-inline'; sandbox";
+
 /** No document may use the camera, microphone or location. */
 export const PERMISSIONS_POLICY = "camera=(), microphone=(), geolocation=()";
 

@@ -7,6 +7,7 @@ import { Field } from "~/components/ui/field";
 import { Badge } from "~/components/ui/badge";
 import { RadioGroup, RadioGroupItem } from "~/components/ui/radio-group";
 import { useMessages } from "~/i18n";
+import { fieldErrorMessages } from "~/i18n/save-bar";
 import { themeEditorFull } from "~/i18n/theme-editor-panes";
 import type { Theme } from "../theme-fields";
 import type { LandingPreset } from "./landing-presets";
@@ -25,13 +26,16 @@ export function CreateLandingDialogContent({ open, theme, presets = [], onCreate
   onCloseAutoFocus?: (event: Event) => void;
 }) {
   const t = useMessages(themeEditorFull);
+  const fieldErrors = useMessages(fieldErrorMessages);
   const [title, setTitle] = useState("");
   const [slug, setSlug] = useState("");
   const [slugEdited, setSlugEdited] = useState(false);
   const [presetKey, setPresetKey] = useState(BLANK);
   const [productId, setProductId] = useState("");
+  // Pressing Add says what is missing and goes there; a greyed-out button would keep the reason to itself.
+  const [tried, setTried] = useState(false);
   useEffect(() => {
-    if (!open) { setTitle(""); setSlug(""); setSlugEdited(false); setPresetKey(BLANK); setProductId(""); }
+    if (!open) { setTitle(""); setSlug(""); setSlugEdited(false); setPresetKey(BLANK); setProductId(""); setTried(false); }
   }, [open]);
   // Spelled as an ordinary page's: a Bangla title gets its address too.
   const suggested = useAutoHandle(title, "page");
@@ -39,7 +43,9 @@ export function CreateLandingDialogContent({ open, theme, presets = [], onCreate
   const taken = Boolean(theme.pages.landing[handle]);
   const handleValid = storefrontLandingSlugSchema.safeParse(handle).success && !taken;
   const preset = presets.find((each) => each.key === presetKey) ?? null;
-  const valid = handleValid && title.trim().length > 0 && (!preset?.needsProduct || productId !== "");
+  const slugWrong = !handleValid && (handle !== "" || tried);
+  const productMissing = Boolean(preset?.needsProduct) && productId === "";
+  const firstProblem = !title.trim() ? "new-landing-title" : !handleValid ? "new-landing-slug" : productMissing ? "new-landing-product" : null;
   return (
       <DialogContent onCloseAutoFocus={onCloseAutoFocus}>
         <DialogHeader>
@@ -52,10 +58,13 @@ export function CreateLandingDialogContent({ open, theme, presets = [], onCreate
           className="space-y-3"
           onSubmit={(event) => {
             event.preventDefault();
-            if (valid) onCreate(handle, title.trim(), preset ? { preset, productId: productId || null } : null);
+            if (firstProblem) {
+              setTried(true);
+              document.getElementById(firstProblem)?.focus();
+            } else onCreate(handle, title.trim(), preset ? { preset, productId: productId || null } : null);
           }}
         >
-          <Field id="new-landing-title" label={t("landingTitle")}>
+          <Field id="new-landing-title" label={t("landingTitle")} error={tried && !title.trim() ? fieldErrors("required") : undefined}>
             <Input id="new-landing-title" value={title} maxLength={STOREFRONT_LANDING_TITLE_MAX} onChange={(event) => setTitle(event.target.value)} autoFocus />
           </Field>
           <Field id="new-landing-slug" label={t("landingSlug")}>
@@ -63,12 +72,12 @@ export function CreateLandingDialogContent({ open, theme, presets = [], onCreate
               id="new-landing-slug"
               value={handle}
               maxLength={100}
-              aria-invalid={handle !== "" && !handleValid}
+              aria-invalid={slugWrong}
               aria-describedby="landing-slug-help"
               onChange={(event) => { setSlugEdited(true); setSlug(event.target.value); }}
             />
-            <p id="landing-slug-help" className={handle !== "" && !handleValid ? "text-body text-destructive" : "text-body text-muted-foreground"}>
-              {handle !== "" && !handleValid ? t(taken ? "landingSlugTaken" : "landingSlugInvalid") : t("landingSlugHelp", { path: `/pages/${handle || "…"}` })}
+            <p id="landing-slug-help" className={slugWrong ? "text-body text-destructive" : "text-body text-muted-foreground"}>
+              {slugWrong ? t(taken ? "landingSlugTaken" : "landingSlugInvalid") : t("landingSlugHelp", { path: `/pages/${handle || "…"}` })}
             </p>
           </Field>
           {presets.length > 0 ? (
@@ -98,7 +107,7 @@ export function CreateLandingDialogContent({ open, theme, presets = [], onCreate
             </fieldset>
           ) : null}
           {preset?.needsProduct ? (
-            <Field id="new-landing-product" label={t("landingProduct")}>
+            <Field id="new-landing-product" label={t("landingProduct")} error={tried && productMissing ? fieldErrors("required") : undefined}>
               <Suspense fallback={<Input id="new-landing-product" disabled aria-busy="true" />}>
                 <ProductSelect id="new-landing-product" value={productId} onChange={setProductId} />
               </Suspense>
@@ -107,7 +116,7 @@ export function CreateLandingDialogContent({ open, theme, presets = [], onCreate
           ) : null}
         </form>
         <DialogFooter>
-          <Button type="submit" form="new-landing-form" disabled={!valid}>{t("addLanding")}</Button>
+          <Button type="submit" form="new-landing-form">{t("addLanding")}</Button>
         </DialogFooter>
       </DialogContent>
   );

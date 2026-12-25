@@ -16,7 +16,7 @@ import { Button } from "~/components/ui/button";
 import { Checkbox } from "~/components/ui/checkbox";
 import { ReadOnlyValue } from "~/components/ui/field";
 import { ConfirmDialog } from "~/components/admin/shared/ConfirmDialog";
-import { useSaveBar } from "~/components/admin/shared/SaveBar";
+import { useSaveBar, problemsAt } from "~/components/admin/shared/SaveBar";
 import { SettingsLoadFailure } from "~/components/admin/settings/SettingsLoadFailure";
 import { SettingsCard, SettingsCardLoading, SettingsPage } from "~/components/admin/settings/SettingsPage";
 import {
@@ -175,7 +175,8 @@ function StaffAccessForm({ member }: { member: AdminUser }) {
   useSaveBar({
     dirty: !sameAccess(saved, draft),
     saving: save.isPending,
-    invalid: locked || noRole,
+    locked,
+    problems: problemsAt({ "staff-roles": noRole && t("pickRole") }),
     save: () => save.mutateAsync().catch((error: unknown) => {
       throw saveFailure(error, t, common("saveFailed"));
     }),
@@ -188,7 +189,7 @@ function StaffAccessForm({ member }: { member: AdminUser }) {
   return (
     <>
       <SettingsCard title={t("roles")} description={roles.some((role) => !canGrantRole(role, viewer)) ? t("onlyYourAccess") : undefined}>
-        <div role="group" aria-label={t("roles")}>
+        <div id="staff-roles" role="group" aria-label={t("roles")}>
           {roles.map((role) => {
             const held = draft.roleIds.includes(role.id);
             return (

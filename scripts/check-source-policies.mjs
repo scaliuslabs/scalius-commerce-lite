@@ -74,6 +74,13 @@ const JSON_MEMBER_PATH_LITERAL = {
 
 export const policies = [
   {
+    rule: "what a write changed is read from the rows it returns, never from the driver's count",
+    why: "each provider reports its own number of changed rows under its own name, or none; RETURNING answers the same on all of them",
+    paths: ["apps/api/src", "packages/core/src"],
+    forbid: [/\bmeta\s*\??\.\s*changes\b/, /\.rowsAffected\b/],
+    sample: "const voided = result.meta?.changes ?? 0;",
+  },
+  {
     rule: "a dashboard route writes roles, who holds them, and a person's grants and denials only through apps/api/src/routes/admin/access-changes.ts (changeAccess)",
     why: "it alone works out what everyone may do before and after and refuses a change that moves a right the caller lacks; a write beside it lets a lead give or take what they do not hold",
     paths: ["apps/api/src"],
@@ -468,12 +475,12 @@ export const policies = [
     sample: "const ready = Boolean(variant.optionCombinationKey);",
   },
   {
-    rule: "sensitive storefront forms (auth OTP, cart checkout, payment recovery, product buyer inputs) submit with method=post",
+    rule: "sensitive storefront forms (auth OTP, cart checkout, the payment page, product buyer inputs) submit with method=post",
     why: "phone, OTP, cart, discount, payment and buyer-input values must not enter URLs before hydration or without JavaScript",
     paths: [
       `${storefront}/components/AuthModal.tsx`,
       `${storefront}/pages/cart.astro`,
-      `${storefront}/pages/payment-recovery.astro`,
+      `${storefront}/pages/pay/index.astro`,
       `${storefront}/components/product/ProductBuyerInputs.astro`,
       `${storefront}/components/conversation/ConversationReplyForm.astro`,
       `${storefront}/pages/account/inbox/index.astro`,
@@ -1252,6 +1259,7 @@ export const SIGN_IN_TEST_SEEDERS = {
   "apps/api/src/routes/__tests__/conversation-harness.ts": "seeds a test database for the conversation route tests",
   "packages/core/src/modules/analytics/reports/agreement.history.ts": "removes customers from a test database for the reports' agreement tests",
   "packages/core/src/modules/analytics/reports/reports.fixture.ts": "seeds a test database for the report metric tests",
+  "packages/core/src/modules/customers/code-answers.fixture.ts": "seeds a test database for the scenarios of what a code answers",
   "packages/core/src/modules/analytics/reports/reports.scale-store.ts": "bulk-loads a test database for the report scale run",
 };
 /** Columns of how a customer signs in, as drizzle keys and as SQL names. */
