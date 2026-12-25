@@ -4338,5 +4338,117 @@
   "change": "webhook_subscriptions.update input body.topics[]: no longer accepts \"customer.redact_requested\", \"customer.data_requested\".",
   "reason": "Pre-release (rc.1 contract decisions, Nov 27, 2026): the reserved privacy-request topics `customer.redact_requested` and `customer.data_requested` leave the event catalogue because nothing emits them; a subscription could never have received one. The topics list's cap is the catalogue's filter count, so it falls by the same two.",
   "type": "pre-lock"
+ },
+ {
+  "snapshot": "stable-operations.snapshot.json",
+  "from": "3b7a2f6349b88cde",
+  "change": "brands.update input body.noIndex: the default changed from false to none.",
+  "reason": "An update changes only the fields it names: a field left out keeps its stored value instead of going back to a default, so a changed percentage no longer drops the end date, the limits or the audience. Send null or an empty list to clear one.",
+  "type": "break"
+ },
+ {
+  "snapshot": "stable-operations.snapshot.json",
+  "from": "3b7a2f6349b88cde",
+  "change": "brands.update input body.excludeFromSitemap: the default changed from false to none.",
+  "reason": "An update changes only the fields it names: a field left out keeps its stored value instead of going back to a default, so a changed percentage no longer drops the end date, the limits or the audience. Send null or an empty list to clear one.",
+  "type": "break"
+ },
+ {
+  "snapshot": "stable-operations.snapshot.json",
+  "from": "3b7a2f6349b88cde",
+  "change": "categories.update input body.noIndex: the default changed from false to none.",
+  "reason": "An update changes only the fields it names: a field left out keeps its stored value instead of going back to a default, so a changed percentage no longer drops the end date, the limits or the audience. Send null or an empty list to clear one.",
+  "type": "break"
+ },
+ {
+  "snapshot": "stable-operations.snapshot.json",
+  "from": "3b7a2f6349b88cde",
+  "change": "categories.update input body.excludeFromSitemap: the default changed from false to none.",
+  "reason": "An update changes only the fields it names: a field left out keeps its stored value instead of going back to a default, so a changed percentage no longer drops the end date, the limits or the audience. Send null or an empty list to clear one.",
+  "type": "break"
+ },
+ {
+  "snapshot": "stable-operations.snapshot.json",
+  "from": "3b7a2f6349b88cde",
+  "change": "discounts.update input body.priority: the default changed from 100 to none.",
+  "reason": "An update changes only the fields it names: a field left out keeps its stored value instead of going back to a default, so a changed percentage no longer drops the end date, the limits or the audience. Send null or an empty list to clear one.",
+  "type": "break"
+ },
+ {
+  "snapshot": "stable-operations.snapshot.json",
+  "from": "3b7a2f6349b88cde",
+  "change": "discounts.update input body.conflictPolicy: the default changed from \"best\" to none.",
+  "reason": "An update changes only the fields it names: a field left out keeps its stored value instead of going back to a default, so a changed percentage no longer drops the end date, the limits or the audience. Send null or an empty list to clear one.",
+  "type": "break"
+ },
+ {
+  "snapshot": "stable-operations.snapshot.json",
+  "from": "3b7a2f6349b88cde",
+  "change": "discounts.update input body.combinesWith: the default changed from {\"product\":false,\"order\":false,\"shipping\":false} to none.",
+  "reason": "An update changes only the fields it names: a field left out keeps its stored value instead of going back to a default, so a changed percentage no longer drops the end date, the limits or the audience. Send null or an empty list to clear one.",
+  "type": "break"
+ },
+ {
+  "snapshot": "stable-operations.snapshot.json",
+  "from": "3b7a2f6349b88cde",
+  "change": "discounts.update input body.startsAt: the default changed from null to none.",
+  "reason": "An update changes only the fields it names: a field left out keeps its stored value instead of going back to a default, so a changed percentage no longer drops the end date, the limits or the audience. Send null or an empty list to clear one.",
+  "type": "break"
+ },
+ {
+  "snapshot": "stable-operations.snapshot.json",
+  "from": "3b7a2f6349b88cde",
+  "change": "discounts.update input body.endsAt: the default changed from null to none.",
+  "reason": "An update changes only the fields it names: a field left out keeps its stored value instead of going back to a default, so a changed percentage no longer drops the end date, the limits or the audience. Send null or an empty list to clear one.",
+  "type": "break"
+ },
+ {
+  "snapshot": "stable-operations.snapshot.json",
+  "from": "3b7a2f6349b88cde",
+  "change": "discounts.update input body.maxRedemptions: the default changed from null to none.",
+  "reason": "An update changes only the fields it names: a field left out keeps its stored value instead of going back to a default, so a changed percentage no longer drops the end date, the limits or the audience. Send null or an empty list to clear one.",
+  "type": "break"
+ },
+ {
+  "snapshot": "stable-operations.snapshot.json",
+  "from": "3b7a2f6349b88cde",
+  "change": "discounts.update input body.maxRedemptionsPerCustomer: the default changed from null to none.",
+  "reason": "An update changes only the fields it names: a field left out keeps its stored value instead of going back to a default, so a changed percentage no longer drops the end date, the limits or the audience. Send null or an empty list to clear one.",
+  "type": "break"
+ },
+ {
+  "snapshot": "stable-operations.snapshot.json",
+  "from": "3b7a2f6349b88cde",
+  "change": "discounts.update input body.maxDiscountSpendMinor: the default changed from null to none.",
+  "reason": "An update changes only the fields it names: a field left out keeps its stored value instead of going back to a default, so a changed percentage no longer drops the end date, the limits or the audience. Send null or an empty list to clear one.",
+  "type": "break"
+ },
+ {
+  "snapshot": "stable-operations.snapshot.json",
+  "from": "3b7a2f6349b88cde",
+  "change": "discounts.update input body.budgetCurrency: the default changed from null to none.",
+  "reason": "An update changes only the fields it names: a field left out keeps its stored value instead of going back to a default, so a changed percentage no longer drops the end date, the limits or the audience. Send null or an empty list to clear one.",
+  "type": "break"
+ },
+ {
+  "snapshot": "stable-operations.snapshot.json",
+  "from": "3b7a2f6349b88cde",
+  "change": "discounts.update input body.codes: the default changed from [] to none.",
+  "reason": "An update changes only the fields it names: a field left out keeps its stored value instead of going back to a default, so a changed percentage no longer drops the end date, the limits or the audience. Send null or an empty list to clear one.",
+  "type": "break"
+ },
+ {
+  "snapshot": "stable-operations.snapshot.json",
+  "from": "3b7a2f6349b88cde",
+  "change": "discounts.update input body.conditions: the default changed from [] to none.",
+  "reason": "An update changes only the fields it names: a field left out keeps its stored value instead of going back to a default, so a changed percentage no longer drops the end date, the limits or the audience. Send null or an empty list to clear one.",
+  "type": "break"
+ },
+ {
+  "snapshot": "stable-operations.snapshot.json",
+  "from": "3b7a2f6349b88cde",
+  "change": "discounts.update input body.customerSegmentIds: the default changed from [] to none.",
+  "reason": "An update changes only the fields it names: a field left out keeps its stored value instead of going back to a default, so a changed percentage no longer drops the end date, the limits or the audience. Send null or an empty list to clear one.",
+  "type": "break"
  }
 ]

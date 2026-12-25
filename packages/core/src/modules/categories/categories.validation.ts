@@ -48,7 +48,7 @@ const categorySchema = z.object({
     metaTitle: nullableText(70),
     metaDescription: nullableText(200),
     canonicalPath: canonicalPathSchema,
-    /** Omitted: off on a new one, kept on an edit. */
+    /** An edit that omits either keeps it; a create starts with both off. */
     noIndex: z.boolean().optional(),
     excludeFromSitemap: z.boolean().optional(),
     image: imageSchema,
@@ -93,6 +93,8 @@ const omittedAsNull = <T extends z.ZodType>(schema: T) =>
     schema.optional().transform((value) => value ?? null);
 
 export const createCategorySchema = categorySchema.extend({
+    noIndex: z.boolean().optional().default(false),
+    excludeFromSitemap: z.boolean().optional().default(false),
     ...categoryPlacementFields,
     image: omittedAsNull(imageSchema),
     description: omittedAsNull(categorySchema.shape.description),

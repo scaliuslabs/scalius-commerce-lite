@@ -257,7 +257,7 @@ const productBaseSchema = z.object({
         "Legacy variant-image metadata is not allowed. Assign images directly to SKUs.",
     ),
     canonicalPath: canonicalPathSchema,
-    /** Omitted: off on a new one, kept on an edit. */
+    /** An edit that omits either keeps it; a create starts with both off. */
     noIndex: z.boolean().optional(),
     excludeFromSitemap: z.boolean().optional(),
     productCondition: productConditionSchema.nullable(),
@@ -336,6 +336,8 @@ export const productCollectionIdsSchema = z.array(z.string().trim().min(1).max(1
 function createProductBody<Media extends z.ZodType>(media: Media) {
     return productBaseSchema
     .extend({
+        noIndex: z.boolean().optional().default(false),
+        excludeFromSitemap: z.boolean().optional().default(false),
         slug: productBaseSchema.shape.slug.optional()
             .describe("Omit to derive the web address from the name; a taken one gets a -2, -3… suffix."),
         productCondition: productConditionSchema,

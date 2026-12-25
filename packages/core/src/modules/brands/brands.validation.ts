@@ -55,7 +55,7 @@ const brandFields = z.object({
     metaTitle: nullableText(70),
     metaDescription: nullableText(200),
     canonicalPath: canonicalPathSchema,
-    /** Omitted: off on a new one, kept on an edit. */
+    /** An edit that omits either keeps it; a create starts with both off. */
     noIndex: z.boolean().optional(),
     excludeFromSitemap: z.boolean().optional(),
     listingTemplate: templateAssignmentSchema.optional()
@@ -79,6 +79,8 @@ function requireCanonicalBrandHandle(
 const expectedRevisionSchema = z.number().int().min(1);
 
 export const createBrandSchema = brandFields.extend({
+    noIndex: z.boolean().optional().default(false),
+    excludeFromSitemap: z.boolean().optional().default(false),
     slug: brandSlugSchema.optional()
         .describe("Omit to derive the web address from the name; a taken one gets a -2, -3… suffix."),
     status: brandStatusSchema.optional().default("draft"),

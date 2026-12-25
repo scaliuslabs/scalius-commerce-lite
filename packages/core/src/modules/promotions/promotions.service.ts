@@ -598,7 +598,7 @@ function storedRule(promotion: PromotionAggregate): CreatePromotionDraftInput {
 
 /**
  * Edits a discount under the revision read. A field left out stays as it is
- * (its codes are not even rewritten); null or an empty list clears it. The
+ * (its codes and conditions are not even rewritten); null or an empty list clears it. The
  * rule the edit leaves is checked whole.
  */
 export async function updatePromotionDraft(
@@ -632,7 +632,7 @@ export async function updatePromotionDraft(
 
     const statements: BatchItem<"sqlite">[] = [
         ...(codesNamed ? [db.delete(promotionCodes).where(eq(promotionCodes.promotionId, promotionId))] : []),
-        db.delete(promotionConditions).where(eq(promotionConditions.promotionId, promotionId)),
+        ...(rawInput.conditions !== undefined ? [db.delete(promotionConditions).where(eq(promotionConditions.promotionId, promotionId))] : []),
         db.delete(promotionCustomerSegments).where(eq(promotionCustomerSegments.promotionId, promotionId)),
         db.update(promotionEffects)
             .set({ deletedAt: sql`unixepoch()` })
@@ -661,7 +661,7 @@ export async function updatePromotionDraft(
     for (const rows of chunkForD1(codesNamed ? buildCodeRows(promotionId, input) : [], CHILD_INSERT_CHUNK_SIZE)) {
         if (rows.length > 0) statements.push(db.insert(promotionCodes).values(rows));
     }
-    for (const rows of chunkForD1(buildConditionRows(promotionId, input), CHILD_INSERT_CHUNK_SIZE)) {
+    for (const rows of chunkForD1(rawInput.conditions !== undefined ? buildConditionRows(promotionId, input) : [], CHILD_INSERT_CHUNK_SIZE)) {
         if (rows.length > 0) statements.push(db.insert(promotionConditions).values(rows));
     }
     statements.push(...buildSegmentLinkInserts(db, promotionId, input));

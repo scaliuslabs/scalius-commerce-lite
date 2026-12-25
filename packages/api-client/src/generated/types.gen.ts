@@ -42980,7 +42980,7 @@ export type PutApiV1AdminBrandsByIdData = {
     body: {
         name: string;
         /**
-         * Buyer-facing brand story shown on the brand page (sanitised rich text).
+         * Buyer-facing brand story shown on the brand page (sanitised rich text). Omit to keep it.
          */
         description?: string | null;
         /**
@@ -49703,7 +49703,7 @@ export type PostApiV1AdminDiscountsData = {
          */
         endsAt?: string | null;
         /**
-         * The schedule's IANA time zone, such as Europe/London. Omit it for the store's zone (Settings → Store details).
+         * The schedule's IANA time zone, such as Europe/London. A new discount without one takes the store's zone (Settings → Store details).
          */
         timeZone?: string;
         maxRedemptions?: number | null;
@@ -50010,9 +50010,9 @@ export type PutApiV1AdminDiscountsByIdData = {
          * The discount's `revision` you read; a discount changed since is refused with 409 and nothing changes.
          */
         expectedRevision: number;
-        name: string;
+        name?: string;
         title?: string | null;
-        method: 'automatic' | 'code';
+        method?: 'automatic' | 'code';
         priority?: number;
         conflictPolicy?: 'best';
         /**
@@ -50032,7 +50032,7 @@ export type PutApiV1AdminDiscountsByIdData = {
          */
         endsAt?: string | null;
         /**
-         * The schedule's IANA time zone, such as Europe/London. Omit it for the store's zone (Settings → Store details).
+         * The schedule's IANA time zone, such as Europe/London. A new discount without one takes the store's zone (Settings → Store details).
          */
         timeZone?: string;
         maxRedemptions?: number | null;
@@ -50081,7 +50081,7 @@ export type PutApiV1AdminDiscountsByIdData = {
         /**
          * One value; a product or order value may add free shipping as a second effect.
          */
-        effects: Array<{
+        effects?: Array<{
             target: 'line' | 'order' | 'shipping';
             allocation: 'across' | 'once';
             kind: 'percentage_off';
@@ -64125,6 +64125,9 @@ export type PostApiV1AdminFraudCheckerResponse = PostApiV1AdminFraudCheckerRespo
 export type PutApiV1AdminFraudCheckerData = {
     body: {
         name: string;
+        /**
+         * Whether lookups use it. Omit to keep it as it is.
+         */
         isActive?: boolean;
         providerType: string;
         id: string;
@@ -66192,8 +66195,8 @@ export type GetApiV1AdminSettingsMediaResponses = {
     200: {
         success: true;
         data: {
-            canonicalCdnUrl?: string;
-            canonicalHostAliases?: Array<string>;
+            canonicalCdnUrl: string;
+            canonicalHostAliases: Array<string>;
             revision: number;
         };
     };
@@ -66263,8 +66266,8 @@ export type PostApiV1AdminSettingsMediaResponses = {
     200: {
         success: true;
         data: {
-            canonicalCdnUrl?: string;
-            canonicalHostAliases?: Array<string>;
+            canonicalCdnUrl: string;
+            canonicalHostAliases: Array<string>;
             revision: number;
             message: string;
         };
@@ -67047,7 +67050,10 @@ export type GetApiV1AdminSettingsAllowedCountriesResponse = GetApiV1AdminSetting
 export type PutApiV1AdminSettingsAllowedCountriesData = {
     body: {
         allowedCountries: Array<string>;
-        mode?: 'include' | 'exclude';
+        /**
+         * include: only these countries; exclude: every country but these.
+         */
+        mode: 'include' | 'exclude';
         expectedRevision: number;
     };
     path?: never;
@@ -70386,7 +70392,7 @@ export type PostApiV1AdminSettingsShippingMethodsData = {
     body: {
         name: string;
         /**
-         * Countries, admin areas and postal-code prefixes. A region belongs to one zone. Bangladesh is served whole here or through `locationIds`.
+         * Countries, admin areas and postal-code prefixes. Omit to keep an existing zone's; [] removes them. A region belongs to one zone. Bangladesh is served whole here or through `locationIds`.
          */
         regions?: Array<{
             countryCode: string;
@@ -70400,7 +70406,7 @@ export type PostApiV1AdminSettingsShippingMethodsData = {
             postalPrefix?: string | null;
         }>;
         /**
-         * Bangladesh delivery areas (cities, thanas, areas). A place belongs to one zone.
+         * Bangladesh delivery areas (cities, thanas, areas). Omit to keep an existing zone's; [] removes them. A place belongs to one zone.
          */
         locationIds?: Array<string>;
         rates: Array<{
@@ -70725,7 +70731,7 @@ export type PutApiV1AdminSettingsShippingMethodsByIdData = {
     body: {
         name: string;
         /**
-         * Countries, admin areas and postal-code prefixes. A region belongs to one zone. Bangladesh is served whole here or through `locationIds`.
+         * Countries, admin areas and postal-code prefixes. Omit to keep an existing zone's; [] removes them. A region belongs to one zone. Bangladesh is served whole here or through `locationIds`.
          */
         regions?: Array<{
             countryCode: string;
@@ -70739,7 +70745,7 @@ export type PutApiV1AdminSettingsShippingMethodsByIdData = {
             postalPrefix?: string | null;
         }>;
         /**
-         * Bangladesh delivery areas (cities, thanas, areas). A place belongs to one zone.
+         * Bangladesh delivery areas (cities, thanas, areas). Omit to keep an existing zone's; [] removes them. A place belongs to one zone.
          */
         locationIds?: Array<string>;
         rates: Array<{
@@ -73919,6 +73925,7 @@ export type GetApiV1AdminSettingsNotificationChannelsResponse = GetApiV1AdminSet
 
 export type PutApiV1AdminSettingsNotificationChannelsData = {
     body: {
+        pushProvider?: string;
         channels: {
             order_created: Array<'email' | 'sms' | 'whatsapp' | 'push'>;
             order_confirmed: Array<'email' | 'sms' | 'whatsapp' | 'push'>;
@@ -73949,7 +73956,6 @@ export type PutApiV1AdminSettingsNotificationChannelsData = {
             templateName: string;
             languageCode: string;
         };
-        pushProvider?: string;
         expectedRevision: number;
     };
     path?: never;
@@ -74069,6 +74075,10 @@ export type PutApiV1AdminSettingsNotificationChannelsResponse = PutApiV1AdminSet
 
 export type PutApiV1AdminSettingsNotificationChannelsAdminChannelsData = {
     body: {
+        /**
+         * Every address that gets new-order emails, with the buyer's name, phone and address; replaces the stored list.
+         */
+        emailRecipients: Array<string>;
         channels: {
             order_created: Array<'push'>;
             order_confirmed: Array<'push'>;
@@ -74094,7 +74104,6 @@ export type PutApiV1AdminSettingsNotificationChannelsAdminChannelsData = {
             digital_keys_exhausted?: Array<'push' | 'email'>;
             payment_disputed?: Array<'push' | 'email'>;
         };
-        emailRecipients: Array<string>;
         expectedRevision: number;
     };
     path?: never;
