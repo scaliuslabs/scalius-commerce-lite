@@ -3,6 +3,7 @@
 
 import { z } from "@hono/zod-openapi";
 import { createRoute } from "../../openapi/route";
+import { base64UrlToText, textToBase64Url } from "@scalius/shared/base64url";
 import { NAVIGATION_SYSTEM_KEYS } from "@scalius/shared/navigation-system-targets";
 import { adminRouter } from "./admin-router";
 import {
@@ -38,6 +39,7 @@ import { ok } from "../../utils/api-response";
 import { jsonBody, jsonResponse, successEnvelope } from "../../schemas/responses";
 import { requestActorId } from "./request-actor";
 import { majorMoney } from "@scalius/shared/money-field";
+import { encodeJsonToken } from "@scalius/shared/pagination";
 import { PERMISSIONS } from "@scalius/core/auth/rbac/permissions";
 
 const navigationResourceTypeSchema = z.enum([
@@ -128,16 +130,13 @@ const flatMenuItemSchema = z.object({
 });
 
 function encodeCursor(value: Record<string, unknown> | null): string | null {
-    if (!value) return null;
-    return btoa(JSON.stringify(value)).replaceAll("+", "-").replaceAll("/", "_").replace(/=+$/g, "");
+    return value ? textToBase64Url(JSON.stringify(value)) : null;
 }
 
 function decodeCursor<T>(value: string | undefined): T | undefined {
     if (!value) return undefined;
     try {
-        const normalized = value.replaceAll("-", "+").replaceAll("_", "/");
-        const padded = normalized.padEnd(Math.ceil(normalized.length / 4) * 4, "=");
-        return JSON.parse(atob(padded)) as T;
+        return JSON.parse(base64UrlToText(value)) as T;
     } catch {
         throw new ValidationError("Invalid navigation cursor.");
     }

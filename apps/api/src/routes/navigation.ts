@@ -1,4 +1,6 @@
 import { OpenAPIHono, z } from "@hono/zod-openapi";
+import { base64UrlToText, textToBase64Url } from "@scalius/shared/base64url";
+import { encodeJsonToken } from "@scalius/shared/pagination";
 import { createRoute } from "../openapi/route";
 import {
   getNavigationPlacementManifest,
@@ -196,8 +198,7 @@ app.openapi(getPublishedMenuItemsRoute, async (c) => {
   let cursor: { position: number; id: string } | undefined;
   if (query.cursor) {
     try {
-      const normalized = query.cursor.replaceAll("-", "+").replaceAll("_", "/");
-      const decoded = JSON.parse(atob(normalized.padEnd(Math.ceil(normalized.length / 4) * 4, "=")));
+      const decoded = JSON.parse(base64UrlToText(query.cursor));
       if (!Number.isInteger(decoded?.position) || typeof decoded?.id !== "string") throw new Error();
       cursor = decoded;
     } catch {
@@ -216,7 +217,7 @@ app.openapi(getPublishedMenuItemsRoute, async (c) => {
     throw new NotFoundError("This navigation revision is no longer current.");
   }
   const nextCursor = result.nextCursor
-    ? btoa(JSON.stringify(result.nextCursor)).replaceAll("+", "-").replaceAll("/", "_").replace(/=+$/g, "")
+    ? encodeJsonToken(result.nextCursor)
     : null;
   return ok(c, { ...result, nextCursor });
 });
