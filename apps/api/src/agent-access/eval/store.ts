@@ -195,7 +195,7 @@ export async function createEvalStore(): Promise<EvalStore> {
     },
     async drainBulkRuns() {
       const { drainBulkRuns } = await import("../../bulk-runs/engine");
-      for (let tick = 0; tick < 5; tick += 1) await drainBulkRuns(db, 3);
+      for (let tick = 0; tick < 5; tick += 1) await drainBulkRuns(db, 21);
       await store.settle();
     },
     useGrant(grant) {

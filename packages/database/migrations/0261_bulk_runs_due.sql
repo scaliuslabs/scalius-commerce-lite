@@ -1,0 +1,18 @@
+-- An app's timed jobs keep a row each until their time and 90 days after, so
+-- each read of bulk_runs gets an index that holds only the rows it wants: the
+-- next due run, one app job's runs, the expired jobs.
+DROP INDEX `bulk_runs_status_created_idx`;
+--> statement-breakpoint
+-- rewrites bulk_runs: one index entry per bulk run and app job, bounded by the retained runs (few on any store before timed jobs)
+CREATE INDEX `bulk_runs_due_idx` ON `bulk_runs` (`status`,`lease_until`,`created_at`);
+--> statement-breakpoint
+-- rewrites bulk_runs: one row per app job of the store so far (imports staff started, a few)
+UPDATE `bulk_runs` SET `created_by` = `created_by` || ':' || json_extract(`input`, '$.name') WHERE `kind` = 'app.job';
+--> statement-breakpoint
+-- rewrites bulk_runs: one index entry per app job
+CREATE INDEX `bulk_runs_app_jobs_idx` ON `bulk_runs` (`created_by`,`created_at`,`id`) WHERE "bulk_runs"."kind" = 'app.job';
+--> statement-breakpoint
+-- rewrites bulk_runs: one index entry per finished app job
+CREATE INDEX `bulk_runs_finished_jobs_idx` ON `bulk_runs` (`finished_at`) WHERE "bulk_runs"."kind" = 'app.job' AND "bulk_runs"."finished_at" IS NOT NULL;
+--> statement-breakpoint
+INSERT INTO scalius_schema_migrations (version, name, source_sha256) VALUES (261, '0261_bulk_runs_due', 'd050e77532348baa14589ac5fe2375095b089430bff2ccf03ab6f5e6bfc43aa6');

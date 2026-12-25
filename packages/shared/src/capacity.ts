@@ -396,11 +396,11 @@ export const LIMITS = /* @__PURE__ */ (() => ({
       from: "Estimate: 0.01 ms each",
       floor: 1, ceiling: 9_000, ceilingWhy: "the check moves on through the catalogue every night",
     }),
-    bulkRunChunksPerDrain: limit({
-      means: "Steps of 90 items of a bulk change one drain commits.",
-      costs: { dbCallsPerRun: [29, 7] },
-      from: `${BUDGETS}, bulk-run-chunk`,
-      floor: 1, ceiling: 12, ceilingWhy: TICK_WHY,
+    bulkRunCallsPerDrain: limit({
+      means: "Database calls one drain spends on bulk changes and app jobs before it leaves the rest due. A step that has begun ends.",
+      costs: { dbCallsPerRun: [29, 1] },
+      from: `${BUDGETS}, bulk-run-chunk: 7 for 90 items of a bulk change`,
+      floor: 7, ceiling: 300, ceilingWhy: "the same run may hold every maintenance job (600 calls)",
     }),
     feedFileChecksPerDrain: limit({
       means: "Product feed files one drain checks and splits.",
@@ -680,14 +680,14 @@ export const LIMITS = /* @__PURE__ */ (() => ({
     runningJobs: limit({
       means: "Background jobs one app may have running at once.",
       costs: { dbCallsPerRun: [29, 7] },
-      from: "As background.bulkRunChunksPerDrain: a tick moves each one step",
+      from: "A tick moves each one step of about 7 calls",
       floor: 3, ceiling: 10, ceilingWhy: "each waits for the others",
     }),
     waitingJobs: limit({
       means: "Background jobs one app may have waiting for their time, its running ones counted with them.",
       costs: { databaseBytes: [418_000_000, 80 * KIB], dbRowsReadPerDay: [4_000_000, 1_000] },
-      from: "packages/shared/src/plugins/jobs.ts: at most 80 KiB each (input and state). Estimate: 1,000 starts a day, each counting them",
-      floor: 1_000, ceiling: 10_000, ceilingWhy: "each start counts them; an app keeps a longer list as its own records",
+      from: "packages/shared/src/plugins/jobs.ts: at most 80 KiB each (input and state). Estimate: 1,000 starts a day, each counting them (near the limit; below it a start counts none)",
+      floor: 1_000, ceiling: 10_000, ceilingWhy: "near the limit each start counts them; an app keeps a longer list as its own records",
     }),
     heldEventDays: limit({
       means: "Days an app that is turned off keeps its events, to receive when it runs again.",

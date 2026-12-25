@@ -738,10 +738,10 @@ export const MAINTENANCE_SWEEPS: readonly MaintenanceSweep[] = [
   {
     // Retention of settled events and deliveries, after the dispatch sweep.
     name: "event_outbox_retention",
-    cost: { own: 18 },
+    cost: { own: 19 },
     async run({ db, env, timed, runContext, share }) {
       const nowSeconds = Math.floor(tickDate(runContext).getTime() / 1000);
-      // Three independent purges: a failure of one is logged (by `timed`) and
+      // Independent purges: a failure of one is logged (by `timed`) and
       // rethrown after the others ran, so it never skips them.
       const parts: Array<() => Promise<void>> = [
         async () => {
@@ -762,6 +762,11 @@ export const MAINTENANCE_SWEEPS: readonly MaintenanceSweep[] = [
             limit: share.scaled(CAPI_LOG_PURGE_LIMIT),
           }));
           if (capiLogs > 0) console.log(`[scheduled] Meta CAPI log retention: deleted=${capiLogs}`);
+        },
+        async () => {
+          const { APP_JOB_RETENTION_LIMIT, pruneFinishedAppJobs } = await import("./bulk-runs/retention");
+          const jobs = await timed("app_job_retention", () => pruneFinishedAppJobs(db, { nowSeconds, limit: share.scaled(APP_JOB_RETENTION_LIMIT) }));
+          if (jobs > 0) console.log(`[scheduled] App job retention: deleted=${jobs}`);
         },
         async () => {
           // Per-order history past every window that reads it (checkout replays,
@@ -1040,11 +1045,11 @@ export const BACKGROUND_DRAINS: ReadonlyArray<BackgroundDrain> = [
     // app background jobs (plugins/jobs.ts): both are due bulk_runs rows, so
     // one probe serves them.
     name: "bulk_run_drain",
-    cost: { own: 8, limits: ["background.bulkRunChunksPerDrain"] },
+    cost: { own: 8, limits: ["background.bulkRunCallsPerDrain"] },
     due: (db) => dueBulkRunProbes(db),
     async run({ db, env, executionCtx, share }) {
       const { drainBulkRuns } = await import("./bulk-runs/engine");
-      return drainBulkRuns(db, share.of("background.bulkRunChunksPerDrain"), { env, ctx: executionCtx });
+      return drainBulkRuns(db, share.of("background.bulkRunCallsPerDrain"), { env, ctx: executionCtx });
     },
   },
   {
