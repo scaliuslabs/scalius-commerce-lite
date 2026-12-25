@@ -117,5 +117,19 @@
   "change": "order lines[].bundle.kit: the field was removed.",
   "reason": "Pre-release (bundles, Dec 25, 2026): `bundle.kit` named what the buyer chose for a store kit only, so an app could not tell which product an app's expanded bundle was. `bundle.parent` names it for both kinds, with the same ids, and is null for merged lines.",
   "type": "break"
+ },
+ {
+  "snapshot": "events.representations.snapshot.json",
+  "from": "d88880185b732940",
+  "change": "behaviour: `object.*` events reach an app, by its handler and by its own webhook endpoint, only for records of its own types, and of the merchant's (`custom.*`) while it holds `read_objects`.",
+  "reason": "Pre-release (who may read it may hear of it, Dec 26, 2026): events now follow the same right as reading. Ask for `read_objects` to hear of the merchant's records. Another app's records are not told to yours. The store's own webhook endpoints are unchanged.",
+  "type": "break"
+ },
+ {
+  "snapshot": "events.representations.snapshot.json",
+  "from": "d88880185b732940",
+  "change": "behaviour: a delivery to an app's own webhook endpoint is cancelled (`app_read_not_granted`) while the app's live grant may not read the record it carries.",
+  "reason": "Pre-release (who may read it may hear of it, Dec 26, 2026): a delivery carries the whole record, so it needs the scope the record's own read needs (`read_orders` for an order, as `orders.get`). Purchase orders and conversations already did; now every topic does. The app's handlers still hear of the topics the merchant approved, with ids and states. The store's own endpoints are unchanged.",
+  "type": "break"
  }
 ]

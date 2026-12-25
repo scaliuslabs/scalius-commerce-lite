@@ -26,7 +26,7 @@ export const APP_ERROR_CODE_NAMES = [
   "attribute_group_revision_conflict", "attribute_set_revision_conflict", "price_changed", "phone_required",
   "sku_taken", "segment_name_taken", "media_dependency_conflict", "inventory_location_shortfall",
   "quantity_exceeds_open", "stock_committed", "variant_retired", "supplier_has_open_purchase_orders",
-  "cost_scope_required", "conversation_scope_required", "menu_in_trash", "handle_unresolved", "section_not_found",
+  "menu_in_trash", "handle_unresolved", "section_not_found",
   "template_not_owned", "template_unavailable", "object_type_taken", "object_limit", "payment_declined",
   "payment_outcome_unknown", "payment_in_progress", "payment_not_possible", "payment_method_customer_mismatch",
   "provider_invalid_response", "app_gift_card_limit", "payout_provider_unavailable", "payout_reversal_unsupported",
