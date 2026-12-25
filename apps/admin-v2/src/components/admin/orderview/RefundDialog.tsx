@@ -283,6 +283,10 @@ export default function RefundDialog({ order, open, onOpenChange, paid: ownPaid,
               onBlur={() => setAmountError(amount === null ? null : problem())}
             />
           </Field>
+          {/* Beside the amount that decides it: on a phone the items are below. */}
+          <p role="status" className="text-body font-medium empty:hidden">
+            {unsent?.unsent === "still_sent" ? t("refund.stillSent", { cost: money(unsent.costMinor / 10 ** decimalPlaces) }) : unsent?.unsent === "kept_back" && !cancelsOrder ? t("refund.keptBack") : null}
+          </p>
           <Field id="refundReason" label={t("refund.reason")}>
             <SearchableSelect
               triggerClassName="w-full"
@@ -331,9 +335,6 @@ export default function RefundDialog({ order, open, onOpenChange, paid: ownPaid,
                 })}
               </ul>
               <p className="text-body text-muted-foreground">{t("refund.linesHelp")}</p>
-              <p role="status" className="text-body font-medium empty:hidden">
-                {unsent?.unsent === "still_sent" ? t("refund.stillSent", { cost: money(unsent.costMinor / 10 ** decimalPlaces) }) : unsent?.unsent === "kept_back" && !cancelsOrder ? t("refund.keptBack") : null}
-              </p>
               {asksPurpose ? (
                 <ChoiceField
                   id="refundGoodwill"

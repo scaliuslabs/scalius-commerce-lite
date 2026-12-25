@@ -168,7 +168,7 @@ function noteText(code: SummaryNoteCode, field: string | null, count?: number): 
     case "refund_all": return "This is everything the customer has paid on the order and not been refunded";
     case "refund_part": return "This is part of what the customer has paid on the order";
     case "units_still_sent": return "This is less than what the customer paid for the items it names: they are still sent";
-    case "units_kept_back": return "The items it names that are not sent yet stay in the store";
+    case "units_kept_back": return "The items it names stay in the store and are not sent";
     case "no_amount": return "The request names no amount of money, so this page cannot say how much it comes to";
     case "contact_opens": return "Whoever has the new phone or email may be able to sign in with a code and see this as their own";
     case "whole_balance": return "This takes the whole balance the order owes when it runs";
