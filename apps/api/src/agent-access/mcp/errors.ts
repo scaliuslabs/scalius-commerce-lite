@@ -91,7 +91,7 @@ function commandOperation(stem: string, command: string): string | null {
   return [`${stem}${command}`, `${other}${command}`].find((id) => AGENT_OPERATIONS_BY_ID[id] !== undefined) ?? null;
 }
 
-/** A record's commands are named by their operation's last word (`dashboard.purchase_orders.cancel`, `dashboard.orders.return_cancel`). */
+/** A record's commands are named by their operation's last word (`dashboard.resources.purchase_orders.cancel`, `dashboard.orders.return_cancel`). */
 function commandStem(operationId: string | undefined, move: unknown): string | null {
   if (!operationId || typeof move !== "string" || move.length === 0 || !operationId.endsWith(move)) return null;
   const stem = operationId.slice(0, -move.length);

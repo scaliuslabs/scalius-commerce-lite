@@ -6,8 +6,8 @@
 import { queryOptions, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { useCommand } from "../use-command";
 import {
-  deleteApiV1AdminInventoryPurchaseOrdersByPurchaseOrderId,
-  deleteApiV1AdminInventoryTransfersByTransferId,
+  deleteApiV1AdminInventoryPurchaseOrdersById,
+  deleteApiV1AdminInventoryTransfersById,
   getApiV1AdminInventoryPurchaseOrders,
   getApiV1AdminInventorySuppliers,
   getApiV1AdminInventoryTransfers,
@@ -17,8 +17,8 @@ import {
   patchApiV1AdminResourcesInventoryTransfersById,
   patchApiV1AdminResourcesPurchaseOrdersById,
   patchApiV1AdminResourcesSuppliersById,
-  postApiV1AdminInventorySuppliersBySupplierIdArchive,
-  postApiV1AdminInventorySuppliersBySupplierIdUnarchive,
+  postApiV1AdminInventorySuppliersByIdArchive,
+  postApiV1AdminInventorySuppliersByIdUnarchive,
   postApiV1AdminResourcesInventoryTransfers,
   postApiV1AdminResourcesInventoryTransfersByIdCancel,
   postApiV1AdminResourcesInventoryTransfersByIdReceive,
@@ -165,10 +165,10 @@ export function useSupplierAction() {
   const queryClient = useQueryClient();
   return useCommand({
     mutationFn: (input: { id: string; action: "archive" | "unarchive" }) => {
-      const options = { path: { supplierId: input.id } };
+      const options = { path: { id: input.id } };
       return apiData(input.action === "archive"
-        ? postApiV1AdminInventorySuppliersBySupplierIdArchive(options)
-        : postApiV1AdminInventorySuppliersBySupplierIdUnarchive(options));
+        ? postApiV1AdminInventorySuppliersByIdArchive(options)
+        : postApiV1AdminInventorySuppliersByIdUnarchive(options));
     },
     onSettled: () => queryClient.invalidateQueries({ queryKey: purchasingKeys.suppliers() }),
   });
@@ -208,8 +208,8 @@ export function useDeletePurchaseOrder() {
   const queryClient = useQueryClient();
   return useCommand({
     mutationFn: (input: { id: string; revision: number }) =>
-      apiData(deleteApiV1AdminInventoryPurchaseOrdersByPurchaseOrderId({
-        path: { purchaseOrderId: input.id },
+      apiData(deleteApiV1AdminInventoryPurchaseOrdersById({
+        path: { id: input.id },
         query: { expectedRevision: input.revision },
       })),
     onSuccess: (_result, input) => queryClient.removeQueries({ queryKey: purchasingKeys.purchaseOrder(input.id), exact: true }),
@@ -247,8 +247,8 @@ export function useDeleteTransfer() {
   const queryClient = useQueryClient();
   return useCommand({
     mutationFn: (input: { id: string; revision: number }) =>
-      apiData(deleteApiV1AdminInventoryTransfersByTransferId({
-        path: { transferId: input.id },
+      apiData(deleteApiV1AdminInventoryTransfersById({
+        path: { id: input.id },
         query: { expectedRevision: input.revision },
       })),
     onSuccess: (_result, input) => queryClient.removeQueries({ queryKey: purchasingKeys.transfer(input.id), exact: true }),

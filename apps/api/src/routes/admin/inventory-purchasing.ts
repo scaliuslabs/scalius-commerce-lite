@@ -25,13 +25,12 @@ import { InventoryTransferDetailResource, presentCosts, PurchaseOrderDetailResou
 import { PERMISSIONS } from "@scalius/core/auth/rbac/permissions";
 
 const TAG = "Admin - Inventory";
+const idParam = z.object({ id: z.string().trim().min(1).max(100) });
 const named = z.object({ id: z.string(), name: z.string() });
 const draftDeleted = jsonResponse("Draft deleted", successEnvelope(z.object({ id: z.string(), deleted: z.literal(true) })));
 const deleteQuery = z.object({ expectedRevision: z.coerce.number().int().min(1) });
 
 // ─── Suppliers ──────────────────────────────────────────────────────────
-
-const supplierParams = z.object({ supplierId: z.string().trim().min(1).max(100) });
 
 export const adminSupplierRoutes = adminRouter();
 
@@ -54,7 +53,7 @@ adminSupplierRoutes.openapi(createRoute({
 
 adminSupplierRoutes.openapi(createRoute({
   method: "post",
-  path: "/{supplierId}/archive",
+  path: "/{id}/archive",
   operationId: "dashboard.inventory_suppliers.archive",
   permission: PERMISSIONS.INVENTORY_MANAGE,
   agent: { risk: "destructive" },
@@ -62,23 +61,23 @@ adminSupplierRoutes.openapi(createRoute({
   tags: [TAG],
   summary: "Archive a supplier",
   description: "Refused while purchase orders are still expected from the supplier.",
-  request: { params: supplierParams },
+  request: { params: idParam },
   responses: { 200: jsonResponse("Supplier archived", supplierEnvelope) },
   onlyErrors: [404, 409],
-}), async (c) => ok(c, { supplier: supplierResource(await archiveSupplier(c.get("db"), c.req.valid("param").supplierId)) }));
+}), async (c) => ok(c, { supplier: supplierResource(await archiveSupplier(c.get("db"), c.req.valid("param").id)) }));
 
 adminSupplierRoutes.openapi(createRoute({
   method: "post",
-  path: "/{supplierId}/unarchive",
+  path: "/{id}/unarchive",
   operationId: "dashboard.inventory_suppliers.unarchive",
   permission: PERMISSIONS.INVENTORY_MANAGE,
   when: "Use when reactivating an archived supplier.",
   tags: [TAG],
   summary: "Make an archived supplier active again",
-  request: { params: supplierParams },
+  request: { params: idParam },
   responses: { 200: jsonResponse("Supplier active", supplierEnvelope) },
   onlyErrors: [404],
-}), async (c) => ok(c, { supplier: supplierResource(await unarchiveSupplier(c.get("db"), c.req.valid("param").supplierId)) }));
+}), async (c) => ok(c, { supplier: supplierResource(await unarchiveSupplier(c.get("db"), c.req.valid("param").id)) }));
 
 // ─── Purchase orders ────────────────────────────────────────────────────
 
@@ -87,7 +86,6 @@ const PurchaseOrderRow = PurchaseOrderDetailResource.pick({
   id: true, number: true, displayNumber: true, status: true, expectedOn: true, reference: true, currency: true, quantity: true, receivedQuantity: true,
   subtotalMinor: true, totalMinor: true, revision: true, orderedAt: true, receivedAt: true, cancelledAt: true, createdAt: true, updatedAt: true, actions: true,
 }).extend({ supplier: named.nullable(), destination: named });
-const poParams = z.object({ purchaseOrderId: z.string().trim().min(1).max(100) });
 
 export const adminPurchaseOrderRoutes = adminRouter();
 
@@ -107,7 +105,7 @@ adminPurchaseOrderRoutes.openapi(createRoute({
 
 adminPurchaseOrderRoutes.openapi(createRoute({
   method: "delete",
-  path: "/{purchaseOrderId}",
+  path: "/{id}",
   operationId: "dashboard.purchase_orders.delete",
   permission: PERMISSIONS.INVENTORY_MANAGE,
   agent: { risk: "destructive", revision: "required" },
@@ -115,14 +113,14 @@ adminPurchaseOrderRoutes.openapi(createRoute({
   tags: [TAG],
   summary: "Delete a draft purchase order",
   description: "Drafts only; an ordered purchase order is cancelled instead.",
-  request: { params: poParams, query: deleteQuery },
+  request: { params: idParam, query: deleteQuery },
   responses: { 200: draftDeleted },
   onlyErrors: [404, 409],
-}), async (c) => ok(c, await deletePurchaseOrder(c.get("db"), c.req.valid("param").purchaseOrderId, c.req.valid("query").expectedRevision)));
+}), async (c) => ok(c, await deletePurchaseOrder(c.get("db"), c.req.valid("param").id, c.req.valid("query").expectedRevision)));
 
 adminPurchaseOrderRoutes.openapi(createRoute({
   method: "get",
-  path: "/{purchaseOrderId}/export",
+  path: "/{id}/export",
   operationId: "dashboard.purchase_orders.export",
   permission: { allOf: [PERMISSIONS.INVENTORY_VIEW, PERMISSIONS.PRODUCTS_VIEW_COSTS] },
   agent: {
@@ -138,11 +136,11 @@ adminPurchaseOrderRoutes.openapi(createRoute({
   when: "Use when downloading a purchase order as CSV.",
   tags: [TAG],
   summary: "Download a purchase order as CSV",
-  request: { params: poParams },
+  request: { params: idParam },
   responses: { 200: { description: "Purchase order CSV attachment", content: { "text/csv": { schema: z.string() } } } },
   onlyErrors: [404],
 }), async (c) => {
-  const artifact = await buildPurchaseOrderCsv(c.get("db"), c.req.valid("param").purchaseOrderId);
+  const artifact = await buildPurchaseOrderCsv(c.get("db"), c.req.valid("param").id);
   c.header("Content-Type", artifact.contentType);
   c.header("Content-Disposition", `attachment; filename="${artifact.filename}"`);
   c.header("Content-Length", String(artifact.byteLength));
@@ -157,7 +155,6 @@ const TransferRow = InventoryTransferDetailResource.pick({
   id: true, number: true, displayNumber: true, status: true, expectedOn: true, reference: true, quantity: true, receivedQuantity: true, returnedQuantity: true,
   inTransitQuantity: true, revision: true, shippedAt: true, receivedAt: true, cancelledAt: true, createdAt: true, updatedAt: true, actions: true,
 }).extend({ origin: named, destination: named });
-const transferParams = z.object({ transferId: z.string().trim().min(1).max(100) });
 
 export const adminTransferRoutes = adminRouter();
 
@@ -177,14 +174,14 @@ adminTransferRoutes.openapi(createRoute({
 
 adminTransferRoutes.openapi(createRoute({
   method: "delete",
-  path: "/{transferId}",
+  path: "/{id}",
   operationId: "dashboard.inventory_transfers.delete",
   permission: PERMISSIONS.INVENTORY_MANAGE,
   agent: { risk: "destructive", revision: "required" },
   when: "Use when deleting a draft stock transfer.",
   tags: [TAG],
   summary: "Delete a draft transfer",
-  request: { params: transferParams, query: deleteQuery },
+  request: { params: idParam, query: deleteQuery },
   responses: { 200: draftDeleted },
   onlyErrors: [404, 409],
-}), async (c) => ok(c, await deleteTransfer(c.get("db"), c.req.valid("param").transferId, c.req.valid("query").expectedRevision)));
+}), async (c) => ok(c, await deleteTransfer(c.get("db"), c.req.valid("param").id, c.req.valid("query").expectedRevision)));

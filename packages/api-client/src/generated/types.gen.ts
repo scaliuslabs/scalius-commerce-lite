@@ -1938,7 +1938,7 @@ export type OrderLineProperty = {
         text: string;
     };
     /**
-     * A choice its app draws itself (an input with `surfaces: []`, a select or a checkbox). Where the row also holds an add-on of the same app, that add-on states it: a buyer surface prints the add-on, not this answer.
+     * A choice its app draws itself. Where the row also holds that app's add-on, a buyer surface prints the add-on, not this answer.
      */
     appDrawnChoice?: true;
     details?: Array<string>;
@@ -7557,7 +7557,7 @@ export type PurchaseOrderResource = {
 export type PurchaseOrderDetailResource = {
     id: string;
     number: number;
-    status: string;
+    status: 'draft' | 'ordered' | 'partially_received' | 'received' | 'cancelled';
     supplierId: string | null;
     destinationLocationId: string;
     reference: string | null;
@@ -7711,7 +7711,7 @@ export type InventoryTransferResource = {
 export type InventoryTransferDetailResource = {
     id: string;
     number: number;
-    status: string;
+    status: 'draft' | 'in_transit' | 'partially_received' | 'received' | 'cancelled';
     originLocationId: string;
     destinationLocationId: string;
     reference: string | null;
@@ -8864,11 +8864,11 @@ export type OrderRefundAttempt = {
     refundedAt: NullableTimestamp;
     failedAt: NullableTimestamp;
     /**
-     * The provider took the refund and is completing it: the money is on its way, and only another refund of it or a dispute's settling waits for it.
+     * The provider took the refund and is completing it; only another refund or a dispute's settling waits for it.
      */
     providerProcessing?: boolean;
     /**
-     * A refund holds the order's status, fulfilment, courier booking and archive: its outcome is still open, or its money is being recorded.
+     * Holds the order's status, fulfilment, booking and archive: its outcome is open or being recorded.
      */
     locksOrder?: boolean;
     reason?: string;
@@ -55812,16 +55812,16 @@ export type GetApiV1AdminInventorySuppliersResponses = {
 
 export type GetApiV1AdminInventorySuppliersResponse = GetApiV1AdminInventorySuppliersResponses[keyof GetApiV1AdminInventorySuppliersResponses];
 
-export type PostApiV1AdminInventorySuppliersBySupplierIdArchiveData = {
+export type PostApiV1AdminInventorySuppliersByIdArchiveData = {
     body?: never;
     path: {
-        supplierId: string;
+        id: string;
     };
     query?: never;
-    url: '/api/v1/admin/inventory/suppliers/{supplierId}/archive';
+    url: '/api/v1/admin/inventory/suppliers/{id}/archive';
 };
 
-export type PostApiV1AdminInventorySuppliersBySupplierIdArchiveErrors = {
+export type PostApiV1AdminInventorySuppliersByIdArchiveErrors = {
     /**
      * Not found
      */
@@ -55832,9 +55832,9 @@ export type PostApiV1AdminInventorySuppliersBySupplierIdArchiveErrors = {
     409: ErrorResponse;
 };
 
-export type PostApiV1AdminInventorySuppliersBySupplierIdArchiveError = PostApiV1AdminInventorySuppliersBySupplierIdArchiveErrors[keyof PostApiV1AdminInventorySuppliersBySupplierIdArchiveErrors];
+export type PostApiV1AdminInventorySuppliersByIdArchiveError = PostApiV1AdminInventorySuppliersByIdArchiveErrors[keyof PostApiV1AdminInventorySuppliersByIdArchiveErrors];
 
-export type PostApiV1AdminInventorySuppliersBySupplierIdArchiveResponses = {
+export type PostApiV1AdminInventorySuppliersByIdArchiveResponses = {
     /**
      * Supplier archived
      */
@@ -55846,27 +55846,27 @@ export type PostApiV1AdminInventorySuppliersBySupplierIdArchiveResponses = {
     };
 };
 
-export type PostApiV1AdminInventorySuppliersBySupplierIdArchiveResponse = PostApiV1AdminInventorySuppliersBySupplierIdArchiveResponses[keyof PostApiV1AdminInventorySuppliersBySupplierIdArchiveResponses];
+export type PostApiV1AdminInventorySuppliersByIdArchiveResponse = PostApiV1AdminInventorySuppliersByIdArchiveResponses[keyof PostApiV1AdminInventorySuppliersByIdArchiveResponses];
 
-export type PostApiV1AdminInventorySuppliersBySupplierIdUnarchiveData = {
+export type PostApiV1AdminInventorySuppliersByIdUnarchiveData = {
     body?: never;
     path: {
-        supplierId: string;
+        id: string;
     };
     query?: never;
-    url: '/api/v1/admin/inventory/suppliers/{supplierId}/unarchive';
+    url: '/api/v1/admin/inventory/suppliers/{id}/unarchive';
 };
 
-export type PostApiV1AdminInventorySuppliersBySupplierIdUnarchiveErrors = {
+export type PostApiV1AdminInventorySuppliersByIdUnarchiveErrors = {
     /**
      * Not found
      */
     404: ErrorResponse;
 };
 
-export type PostApiV1AdminInventorySuppliersBySupplierIdUnarchiveError = PostApiV1AdminInventorySuppliersBySupplierIdUnarchiveErrors[keyof PostApiV1AdminInventorySuppliersBySupplierIdUnarchiveErrors];
+export type PostApiV1AdminInventorySuppliersByIdUnarchiveError = PostApiV1AdminInventorySuppliersByIdUnarchiveErrors[keyof PostApiV1AdminInventorySuppliersByIdUnarchiveErrors];
 
-export type PostApiV1AdminInventorySuppliersBySupplierIdUnarchiveResponses = {
+export type PostApiV1AdminInventorySuppliersByIdUnarchiveResponses = {
     /**
      * Supplier active
      */
@@ -55878,7 +55878,7 @@ export type PostApiV1AdminInventorySuppliersBySupplierIdUnarchiveResponses = {
     };
 };
 
-export type PostApiV1AdminInventorySuppliersBySupplierIdUnarchiveResponse = PostApiV1AdminInventorySuppliersBySupplierIdUnarchiveResponses[keyof PostApiV1AdminInventorySuppliersBySupplierIdUnarchiveResponses];
+export type PostApiV1AdminInventorySuppliersByIdUnarchiveResponse = PostApiV1AdminInventorySuppliersByIdUnarchiveResponses[keyof PostApiV1AdminInventorySuppliersByIdUnarchiveResponses];
 
 export type GetApiV1AdminInventoryPurchaseOrdersData = {
     body?: never;
@@ -55908,7 +55908,7 @@ export type GetApiV1AdminInventoryPurchaseOrdersResponses = {
                  * `PO1001`.
                  */
                 displayNumber: string;
-                status: string;
+                status: 'draft' | 'ordered' | 'partially_received' | 'received' | 'cancelled';
                 expectedOn: string | null;
                 reference: string | null;
                 currency: string;
@@ -55953,18 +55953,18 @@ export type GetApiV1AdminInventoryPurchaseOrdersResponses = {
 
 export type GetApiV1AdminInventoryPurchaseOrdersResponse = GetApiV1AdminInventoryPurchaseOrdersResponses[keyof GetApiV1AdminInventoryPurchaseOrdersResponses];
 
-export type DeleteApiV1AdminInventoryPurchaseOrdersByPurchaseOrderIdData = {
+export type DeleteApiV1AdminInventoryPurchaseOrdersByIdData = {
     body?: never;
     path: {
-        purchaseOrderId: string;
+        id: string;
     };
     query: {
         expectedRevision: number;
     };
-    url: '/api/v1/admin/inventory/purchase-orders/{purchaseOrderId}';
+    url: '/api/v1/admin/inventory/purchase-orders/{id}';
 };
 
-export type DeleteApiV1AdminInventoryPurchaseOrdersByPurchaseOrderIdErrors = {
+export type DeleteApiV1AdminInventoryPurchaseOrdersByIdErrors = {
     /**
      * Not found
      */
@@ -55975,9 +55975,9 @@ export type DeleteApiV1AdminInventoryPurchaseOrdersByPurchaseOrderIdErrors = {
     409: ErrorResponse;
 };
 
-export type DeleteApiV1AdminInventoryPurchaseOrdersByPurchaseOrderIdError = DeleteApiV1AdminInventoryPurchaseOrdersByPurchaseOrderIdErrors[keyof DeleteApiV1AdminInventoryPurchaseOrdersByPurchaseOrderIdErrors];
+export type DeleteApiV1AdminInventoryPurchaseOrdersByIdError = DeleteApiV1AdminInventoryPurchaseOrdersByIdErrors[keyof DeleteApiV1AdminInventoryPurchaseOrdersByIdErrors];
 
-export type DeleteApiV1AdminInventoryPurchaseOrdersByPurchaseOrderIdResponses = {
+export type DeleteApiV1AdminInventoryPurchaseOrdersByIdResponses = {
     /**
      * Draft deleted
      */
@@ -55990,34 +55990,34 @@ export type DeleteApiV1AdminInventoryPurchaseOrdersByPurchaseOrderIdResponses = 
     };
 };
 
-export type DeleteApiV1AdminInventoryPurchaseOrdersByPurchaseOrderIdResponse = DeleteApiV1AdminInventoryPurchaseOrdersByPurchaseOrderIdResponses[keyof DeleteApiV1AdminInventoryPurchaseOrdersByPurchaseOrderIdResponses];
+export type DeleteApiV1AdminInventoryPurchaseOrdersByIdResponse = DeleteApiV1AdminInventoryPurchaseOrdersByIdResponses[keyof DeleteApiV1AdminInventoryPurchaseOrdersByIdResponses];
 
-export type GetApiV1AdminInventoryPurchaseOrdersByPurchaseOrderIdExportData = {
+export type GetApiV1AdminInventoryPurchaseOrdersByIdExportData = {
     body?: never;
     path: {
-        purchaseOrderId: string;
+        id: string;
     };
     query?: never;
-    url: '/api/v1/admin/inventory/purchase-orders/{purchaseOrderId}/export';
+    url: '/api/v1/admin/inventory/purchase-orders/{id}/export';
 };
 
-export type GetApiV1AdminInventoryPurchaseOrdersByPurchaseOrderIdExportErrors = {
+export type GetApiV1AdminInventoryPurchaseOrdersByIdExportErrors = {
     /**
      * Not found
      */
     404: ErrorResponse;
 };
 
-export type GetApiV1AdminInventoryPurchaseOrdersByPurchaseOrderIdExportError = GetApiV1AdminInventoryPurchaseOrdersByPurchaseOrderIdExportErrors[keyof GetApiV1AdminInventoryPurchaseOrdersByPurchaseOrderIdExportErrors];
+export type GetApiV1AdminInventoryPurchaseOrdersByIdExportError = GetApiV1AdminInventoryPurchaseOrdersByIdExportErrors[keyof GetApiV1AdminInventoryPurchaseOrdersByIdExportErrors];
 
-export type GetApiV1AdminInventoryPurchaseOrdersByPurchaseOrderIdExportResponses = {
+export type GetApiV1AdminInventoryPurchaseOrdersByIdExportResponses = {
     /**
      * Purchase order CSV attachment
      */
     200: string;
 };
 
-export type GetApiV1AdminInventoryPurchaseOrdersByPurchaseOrderIdExportResponse = GetApiV1AdminInventoryPurchaseOrdersByPurchaseOrderIdExportResponses[keyof GetApiV1AdminInventoryPurchaseOrdersByPurchaseOrderIdExportResponses];
+export type GetApiV1AdminInventoryPurchaseOrdersByIdExportResponse = GetApiV1AdminInventoryPurchaseOrdersByIdExportResponses[keyof GetApiV1AdminInventoryPurchaseOrdersByIdExportResponses];
 
 export type GetApiV1AdminInventoryTransfersData = {
     body?: never;
@@ -56046,7 +56046,7 @@ export type GetApiV1AdminInventoryTransfersResponses = {
                  * `T1001`.
                  */
                 displayNumber: string;
-                status: string;
+                status: 'draft' | 'in_transit' | 'partially_received' | 'received' | 'cancelled';
                 expectedOn: string | null;
                 reference: string | null;
                 /**
@@ -56087,18 +56087,18 @@ export type GetApiV1AdminInventoryTransfersResponses = {
 
 export type GetApiV1AdminInventoryTransfersResponse = GetApiV1AdminInventoryTransfersResponses[keyof GetApiV1AdminInventoryTransfersResponses];
 
-export type DeleteApiV1AdminInventoryTransfersByTransferIdData = {
+export type DeleteApiV1AdminInventoryTransfersByIdData = {
     body?: never;
     path: {
-        transferId: string;
+        id: string;
     };
     query: {
         expectedRevision: number;
     };
-    url: '/api/v1/admin/inventory/transfers/{transferId}';
+    url: '/api/v1/admin/inventory/transfers/{id}';
 };
 
-export type DeleteApiV1AdminInventoryTransfersByTransferIdErrors = {
+export type DeleteApiV1AdminInventoryTransfersByIdErrors = {
     /**
      * Not found
      */
@@ -56109,9 +56109,9 @@ export type DeleteApiV1AdminInventoryTransfersByTransferIdErrors = {
     409: ErrorResponse;
 };
 
-export type DeleteApiV1AdminInventoryTransfersByTransferIdError = DeleteApiV1AdminInventoryTransfersByTransferIdErrors[keyof DeleteApiV1AdminInventoryTransfersByTransferIdErrors];
+export type DeleteApiV1AdminInventoryTransfersByIdError = DeleteApiV1AdminInventoryTransfersByIdErrors[keyof DeleteApiV1AdminInventoryTransfersByIdErrors];
 
-export type DeleteApiV1AdminInventoryTransfersByTransferIdResponses = {
+export type DeleteApiV1AdminInventoryTransfersByIdResponses = {
     /**
      * Draft deleted
      */
@@ -56124,7 +56124,7 @@ export type DeleteApiV1AdminInventoryTransfersByTransferIdResponses = {
     };
 };
 
-export type DeleteApiV1AdminInventoryTransfersByTransferIdResponse = DeleteApiV1AdminInventoryTransfersByTransferIdResponses[keyof DeleteApiV1AdminInventoryTransfersByTransferIdResponses];
+export type DeleteApiV1AdminInventoryTransfersByIdResponse = DeleteApiV1AdminInventoryTransfersByIdResponses[keyof DeleteApiV1AdminInventoryTransfersByIdResponses];
 
 export type GetApiV1AdminInventoryData = {
     body?: never;
@@ -78307,7 +78307,7 @@ export type GetApiV1AdminOrdersResponses = {
                  */
                 balanceDue: number;
                 /**
-                 * How the buyer pays: `cod` is cash paid where the order is handed over ("Cash on delivery"; "Pay at pickup" when `shippingMethodKind` is `pickup`; "Pay on service" when nothing ships), `net_terms` an invoice paid later, `manual` paid to the store, `gift_card`, `stripe`, or an app's method `<plugin id>:<provider id>`.
+                 * How the buyer pays: `cod`, cash where the order is handed over (at the door, at pickup, on service); `net_terms`, an invoice paid later; `manual`, paid to the store; `gift_card`; `stripe`; or an app's `<plugin id>:<provider id>`.
                  */
                 paymentMethod: string | null;
                 fulfillmentStatus: string | null;
@@ -78384,11 +78384,11 @@ export type GetApiV1AdminOrdersResponses = {
                     lastProbeAt: NullableTimestamp;
                     providerStatus: string | null;
                     /**
-                     * The provider took the refund and is completing it: the money is on its way, and only another refund of it or a dispute's settling waits for it.
+                     * The provider took the refund and is completing it; only another refund or a dispute's settling waits for it.
                      */
                     providerProcessing?: boolean;
                     /**
-                     * A refund holds the order's status, fulfilment, courier booking and archive: its outcome is still open, or its money is being recorded.
+                     * Holds the order's status, fulfilment, booking and archive: its outcome is open or being recorded.
                      */
                     locksOrder?: boolean;
                 } | null;
@@ -78398,11 +78398,11 @@ export type GetApiV1AdminOrdersResponses = {
                 orderNumber: number | null;
                 archivedAt: NullableTimestamp;
                 /**
-                 * Where the order came from, set once when it was created: online_store (storefront checkout), admin (staff in the dashboard), pos, agent (a buyer's AI agent) or app.
+                 * Where the order came from: online_store, admin (staff), pos, agent (a buyer's AI agent) or app.
                  */
                 channel: 'online_store' | 'admin' | 'pos' | 'agent' | 'app';
                 /**
-                 * Where it came in within the channel, as a lowercase slug: facebook, instagram, whatsapp, phone, walk_in, the merchant's own label, or an app id.
+                 * Where in the channel, a lowercase slug: facebook, whatsapp, phone, walk_in, the merchant's own label, or an app id.
                  */
                 channelSource: string | null;
                 /**
@@ -78862,7 +78862,7 @@ export type GetApiV1AdminOrdersPaymentRecoveryResponses = {
                  */
                 balanceDue: number;
                 /**
-                 * How the buyer pays: `cod` is cash paid where the order is handed over ("Cash on delivery"; "Pay at pickup" when `shippingMethodKind` is `pickup`; "Pay on service" when nothing ships), `net_terms` an invoice paid later, `manual` paid to the store, `gift_card`, `stripe`, or an app's method `<plugin id>:<provider id>`.
+                 * How the buyer pays: `cod`, cash where the order is handed over (at the door, at pickup, on service); `net_terms`, an invoice paid later; `manual`, paid to the store; `gift_card`; `stripe`; or an app's `<plugin id>:<provider id>`.
                  */
                 paymentMethod: string | null;
                 fulfillmentStatus: string | null;
@@ -78939,11 +78939,11 @@ export type GetApiV1AdminOrdersPaymentRecoveryResponses = {
                     lastProbeAt: NullableTimestamp;
                     providerStatus: string | null;
                     /**
-                     * The provider took the refund and is completing it: the money is on its way, and only another refund of it or a dispute's settling waits for it.
+                     * The provider took the refund and is completing it; only another refund or a dispute's settling waits for it.
                      */
                     providerProcessing?: boolean;
                     /**
-                     * A refund holds the order's status, fulfilment, courier booking and archive: its outcome is still open, or its money is being recorded.
+                     * Holds the order's status, fulfilment, booking and archive: its outcome is open or being recorded.
                      */
                     locksOrder?: boolean;
                 } | null;
@@ -78953,11 +78953,11 @@ export type GetApiV1AdminOrdersPaymentRecoveryResponses = {
                 orderNumber: number | null;
                 archivedAt: NullableTimestamp;
                 /**
-                 * Where the order came from, set once when it was created: online_store (storefront checkout), admin (staff in the dashboard), pos, agent (a buyer's AI agent) or app.
+                 * Where the order came from: online_store, admin (staff), pos, agent (a buyer's AI agent) or app.
                  */
                 channel: 'online_store' | 'admin' | 'pos' | 'agent' | 'app';
                 /**
-                 * Where it came in within the channel, as a lowercase slug: facebook, instagram, whatsapp, phone, walk_in, the merchant's own label, or an app id.
+                 * Where in the channel, a lowercase slug: facebook, whatsapp, phone, walk_in, the merchant's own label, or an app id.
                  */
                 channelSource: string | null;
                 /**
@@ -80427,7 +80427,7 @@ export type GetApiV1AdminOrdersByIdResponses = {
             status: string;
             paymentStatus: string | null;
             /**
-             * How the buyer pays: `cod` is cash paid where the order is handed over ("Cash on delivery"; "Pay at pickup" when `shippingMethodKind` is `pickup`; "Pay on service" when nothing ships), `net_terms` an invoice paid later, `manual` paid to the store, `gift_card`, `stripe`, or an app's method `<plugin id>:<provider id>`.
+             * How the buyer pays: `cod`, cash where the order is handed over (at the door, at pickup, on service); `net_terms`, an invoice paid later; `manual`, paid to the store; `gift_card`; `stripe`; or an app's `<plugin id>:<provider id>`.
              */
             paymentMethod: string | null;
             fulfillmentStatus: string | null;
@@ -80545,11 +80545,11 @@ export type GetApiV1AdminOrdersByIdResponses = {
                 lastProbeAt: NullableTimestamp;
                 providerStatus: string | null;
                 /**
-                 * The provider took the refund and is completing it: the money is on its way, and only another refund of it or a dispute's settling waits for it.
+                 * The provider took the refund and is completing it; only another refund or a dispute's settling waits for it.
                  */
                 providerProcessing?: boolean;
                 /**
-                 * A refund holds the order's status, fulfilment, courier booking and archive: its outcome is still open, or its money is being recorded.
+                 * Holds the order's status, fulfilment, booking and archive: its outcome is open or being recorded.
                  */
                 locksOrder?: boolean;
                 reason?: string | null;
@@ -80565,11 +80565,11 @@ export type GetApiV1AdminOrdersByIdResponses = {
             orderNumber: number | null;
             archivedAt: NullableTimestamp;
             /**
-             * Where the order came from, set once when it was created: online_store (storefront checkout), admin (staff in the dashboard), pos, agent (a buyer's AI agent) or app.
+             * Where the order came from: online_store, admin (staff), pos, agent (a buyer's AI agent) or app.
              */
             channel: 'online_store' | 'admin' | 'pos' | 'agent' | 'app';
             /**
-             * Where it came in within the channel, as a lowercase slug: facebook, instagram, whatsapp, phone, walk_in, the merchant's own label, or an app id.
+             * Where in the channel, a lowercase slug: facebook, whatsapp, phone, walk_in, the merchant's own label, or an app id.
              */
             channelSource: string | null;
             /**
@@ -81147,11 +81147,11 @@ export type GetApiV1AdminOrdersByIdPaymentsResponses = {
                 lastProbeAt: NullableTimestamp;
                 providerStatus: string | null;
                 /**
-                 * The provider took the refund and is completing it: the money is on its way, and only another refund of it or a dispute's settling waits for it.
+                 * The provider took the refund and is completing it; only another refund or a dispute's settling waits for it.
                  */
                 providerProcessing?: boolean;
                 /**
-                 * A refund holds the order's status, fulfilment, courier booking and archive: its outcome is still open, or its money is being recorded.
+                 * Holds the order's status, fulfilment, booking and archive: its outcome is open or being recorded.
                  */
                 locksOrder?: boolean;
                 reason?: string | null;
