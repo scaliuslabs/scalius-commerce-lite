@@ -101,7 +101,7 @@ import { REVIEW_FALLBACK_DISPLAY_NAME } from "@scalius/shared/reviews";
 import { NotFoundError, ValidationError } from "@scalius/core/errors";
 import { filterNull, inJsonArray } from "../../utils/in-json-array";
 import { hashCustomerAuthOtpIdentifier } from "./customer-auth-otp-challenges";
-import { scrubOrderText, scrubStorefrontCarts } from "./customer-erasure-text";
+import { foundByAny, scrubOrderText, scrubStorefrontCarts } from "./customer-erasure-text";
 import { eraseSignIn } from "./sign-in-writes";
 
 type SQLiteBatchItem = BatchItem<"sqlite">;
@@ -200,7 +200,6 @@ async function readBlockingOrder(db: Database, scope: ErasureScope) {
     .where(scope.blockingOrder).limit(1).get();
 }
 
-/** One delete task a buyer image of the customer's conversations (a repeat is a no-op). */
 /**
  * The files the buyer uploaded for their orders' app inputs (buyer uploads,
  * migration 0201): one `delete_file` task each (`upload:<id>`, a repeat is a
@@ -219,6 +218,7 @@ function enqueueUploadTasks(
   `).onConflictDoNothing() as unknown as SQLiteBatchItem;
 }
 
+/** One delete task a buyer image of the customer's conversations (a repeat is a no-op). */
 function enqueueFileTasks(
   db: Database,
   subjectId: string,
@@ -422,7 +422,7 @@ function scrubStatements(db: Database, subjectId: string, scope: ErasureScope): 
     db.update(trackingDeliveries).set({ matchSignals: null }).where(and(orderIdSet(trackingDeliveries.orderId), isNotNull(trackingDeliveries.matchSignals))),
     db.update(productReviews).set({ authorDisplayName: REVIEW_FALLBACK_DISPLAY_NAME })
       .where(and(
-        or(inIds(productReviews.reviewerKey), inIds(productReviews.customerId), orderIdSet(productReviews.orderId)),
+        foundByAny(productReviews.id, inIds(productReviews.reviewerKey), inIds(productReviews.customerId), orderIdSet(productReviews.orderId)),
         sql`${productReviews.authorDisplayName} <> ${REVIEW_FALLBACK_DISPLAY_NAME}`,
       )),
     // Search terms first: they are derived from the bodies about to go.

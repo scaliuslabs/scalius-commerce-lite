@@ -36,4 +36,6 @@ CREATE TRIGGER "order_return_receipt_lines_update_blocked"
 BEFORE UPDATE ON "order_return_receipt_lines"
 FOR EACH ROW EXECUTE FUNCTION scalius_compat."order_return_receipt_lines_update_blocked_fn"();
 --> statement-breakpoint
-INSERT INTO scalius_schema_migrations (version, name, source_sha256) VALUES (242, '0242_erasure_clears_line_words', 'c7f35dbd47458b6784b46a57dbd61318ec825273ad73bf43c52833f853e2f724');
+CREATE INDEX "notification_outbox_person_idx" ON "notification_outbox" ("subject_id") WHERE "notification_outbox"."subject_type" IN ('customer', 'gift_card');
+--> statement-breakpoint
+INSERT INTO scalius_schema_migrations (version, name, source_sha256) VALUES (242, '0242_erasure_clears_line_words', 'a3f934568030242fcf0bc5fa08aeeaa590e392df1949b6bc9f03286d567e3676');

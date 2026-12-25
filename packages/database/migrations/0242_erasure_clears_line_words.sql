@@ -1,3 +1,7 @@
+-- The erasure finds the messages about a customer or a gift card by an index
+-- of those alone: an order's messages, nearly every row, are not in it.
+-- rewrites notification_outbox: one entry of the new index per message about a customer or a gift card
+--
 -- Two guards freeze text that a buyer's erasure (`eraseCustomer`) clears.
 -- order_items_properties_immutable: what the buyer typed for a line stays as
 -- checkout froze it, until its order is erased (its name is the marker, which
@@ -31,4 +35,6 @@ BEGIN
   SELECT RAISE(ABORT, 'return receipt dispositions are immutable');
 END;
 --> statement-breakpoint
-INSERT INTO scalius_schema_migrations (version, name, source_sha256) VALUES (242, '0242_erasure_clears_line_words', 'c7f35dbd47458b6784b46a57dbd61318ec825273ad73bf43c52833f853e2f724');
+CREATE INDEX `notification_outbox_person_idx` ON `notification_outbox` (`subject_id`) WHERE "notification_outbox"."subject_type" IN ('customer', 'gift_card');
+--> statement-breakpoint
+INSERT INTO scalius_schema_migrations (version, name, source_sha256) VALUES (242, '0242_erasure_clears_line_words', 'a3f934568030242fcf0bc5fa08aeeaa590e392df1949b6bc9f03286d567e3676');

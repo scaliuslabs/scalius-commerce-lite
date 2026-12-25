@@ -192,7 +192,7 @@ export const SCHEMA_MIGRATIONS = [
   { version: 239, name: "0239_analytics_delivery_place", sourceSha256: "47d173a15a75c6d77997e190cb2973ad347f07e2d943c8772a2c5fc5c2c8bdcf" },
   { version: 240, name: "0240_line_change_event", sourceSha256: "043940c4d0e51e770e52eee3b633c8d52a86ce91bdd08b41709eb05860c1dced" },
   { version: 241, name: "0241_payment_attempt_app", sourceSha256: "969ff98a3d37654105b780df7f67c8361b78d2b51ee9bebee9c09bef19f33e8f" },
-  { version: 242, name: "0242_erasure_clears_line_words", sourceSha256: "c7f35dbd47458b6784b46a57dbd61318ec825273ad73bf43c52833f853e2f724" },
+  { version: 242, name: "0242_erasure_clears_line_words", sourceSha256: "a3f934568030242fcf0bc5fa08aeeaa590e392df1949b6bc9f03286d567e3676" },
   { version: 243, name: "0243_script_consent_type", sourceSha256: "0d759853f8d42d2fc60efe26320535d7ae2b82ed545a15d9aca6b8831dbe03d8" },
   { version: 244, name: "0244_opt_outs_by_contact", sourceSha256: "320501bb664b24eb87601df1cc0467617e73d0c65b695b08f60d85ab739cff8c" },
   { version: 245, name: "0245_unconfirmed_phone_numbers", sourceSha256: "5224da1497f7c89e09e91cbf024a43d81d65b7dd7d7a17b7cd97807f8ecf6a83" },

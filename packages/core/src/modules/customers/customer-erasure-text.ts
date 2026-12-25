@@ -41,6 +41,7 @@ import { REFUND_REASON_CODES } from "@scalius/shared/refund-reasons";
 import { LINE_ADJUSTMENT_PROPERTY_KEY, LINE_BUNDLE_PROPERTY_KEY, LINE_PURCHASE_OPTION_PROPERTY_KEY } from "@scalius/shared/line-properties";
 import { and, eq, inArray, isNotNull, ne, notInArray, or, sql, type SQL, type SQLWrapper } from "drizzle-orm";
 import type { BatchItem } from "drizzle-orm/batch";
+import type { SQLiteColumn } from "drizzle-orm/sqlite-core";
 
 type SQLiteBatchItem = BatchItem<"sqlite">;
 
@@ -55,6 +56,14 @@ export interface ErasureTextScope {
 const WORD_FIELD_TYPES = [
   "single_line_text", "multi_line_text", "url", "json", "list.single_line_text", "list.multi_line_text", "list.url",
 ] as const satisfies readonly CustomFieldType[];
+
+/**
+ * The rows of a table that any of these finds, each by its own index:
+ * PostgreSQL reads the whole table for an OR of two lookups. At most five (D1's
+ * limit of a compound SELECT).
+ */
+export const foundByAny = (id: SQLiteColumn, ...ways: readonly SQL[]): SQL =>
+  sql`${id} IN (${sql.join(ways.map((way) => sql`SELECT ${id} FROM ${id.table} WHERE ${way}`), sql` UNION `)})`;
 
 /** Written, and not yet the marker. */
 const holdsText = (column: SQLWrapper): SQL => sql`(${column} IS NOT NULL AND ${column} <> ${ERASED_TEXT})`;
@@ -137,11 +146,14 @@ function scrubPaymentWords(db: Database, scope: ErasureTextScope): SQLiteBatchIt
  * that contains that hash, and the provider's answer.
  */
 function scrubMessageRecipients(db: Database, scope: ErasureTextScope, theirCards: SQL): SQLiteBatchItem[] {
-  const toTheBuyer = and(eq(notificationOutbox.audience, "customer"), or(
+  // Word for word the condition of notification_outbox_person_idx, which holds no order's message.
+  const aboutAPerson = sql`${notificationOutbox.subjectType} IN ('customer', 'gift_card')`;
+  const toTheBuyer = and(eq(notificationOutbox.audience, "customer"), foundByAny(
+    notificationOutbox.id,
     scope.orderIdSet(notificationOutbox.orderId),
     scope.inTheirConversations(notificationOutbox.conversationId),
-    and(eq(notificationOutbox.subjectType, "customer"), scope.inIds(notificationOutbox.subjectId)),
-    and(eq(notificationOutbox.subjectType, "gift_card"), sql`${notificationOutbox.subjectId} IN (SELECT ${giftCards.id} FROM ${giftCards} WHERE ${theirCards})`),
+    sql`${aboutAPerson} AND ${notificationOutbox.subjectType} = 'customer' AND ${scope.inIds(notificationOutbox.subjectId)}`,
+    sql`${aboutAPerson} AND ${notificationOutbox.subjectType} = 'gift_card' AND ${notificationOutbox.subjectId} IN (SELECT ${giftCards.id} FROM ${giftCards} WHERE ${theirCards})`,
   ));
   return [
     db.update(notificationDeliveryReceipts).set({
@@ -188,7 +200,7 @@ export function scrubOrderText(db: Database, scope: ErasureTextScope): SQLiteBat
   const { inIds, orderIdSet, inTheirConversations } = scope;
   const now = sql`unixepoch()`;
   // The cards they own, and the cards they bought: the recipient and the message are what they typed.
-  const theirCards = or(inIds(giftCards.customerId), orderIdSet(giftCards.sourceOrderId))!;
+  const theirCards = foundByAny(giftCards.id, inIds(giftCards.customerId), orderIdSet(giftCards.sourceOrderId));
   return [
     scrubLineEntries(db, scope),
     scrubTimeline(db, scope),
@@ -203,7 +215,7 @@ export function scrubOrderText(db: Database, scope: ErasureTextScope): SQLiteBat
     db.update(orderReturnCommands).set({ requestPayload: null })
       .where(and(orderIdSet(orderReturnCommands.orderId), eq(orderReturnCommands.status, "committed"), isNotNull(orderReturnCommands.requestPayload))),
     db.update(orderSupportRequests).set({ reason: ERASED_TEXT })
-      .where(and(or(orderIdSet(orderSupportRequests.orderId), inIds(orderSupportRequests.customerId)), holdsText(orderSupportRequests.reason))),
+      .where(and(foundByAny(orderSupportRequests.id, orderIdSet(orderSupportRequests.orderId), inIds(orderSupportRequests.customerId)), holdsText(orderSupportRequests.reason))),
     db.update(orderHolds).set({ reason: ERASED_TEXT }).where(and(orderIdSet(orderHolds.orderId), holdsText(orderHolds.reason))),
     // Copies of the order and its lines around a staff edit: contact, address and answers. Nothing reads
     // them back; the edit's totals are on the timeline and its stock in the movements.
