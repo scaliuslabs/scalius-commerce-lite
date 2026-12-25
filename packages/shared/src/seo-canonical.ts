@@ -105,6 +105,11 @@ export function normalizeResourceCanonicalPath(
   return isValidResourceCanonicalPath(kind, normalized) ? normalized : null;
 }
 
+/** A page's or an article's own storefront path. */
+export function contentEntryPath(contentType: "page" | "article", slug: string): string {
+  return contentType === "article" ? `/blog/${slug}` : `/${slug}`;
+}
+
 /** The search engine fields every catalogue and content resource has (an SEO app's patch: a field left out keeps its value). */
 export interface ResourceSeoPatch {
   metaTitle?: string | null;

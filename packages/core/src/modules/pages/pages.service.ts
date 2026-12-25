@@ -21,6 +21,7 @@ import {
 } from "drizzle-orm";
 import { searchMatch, searchTextWithNames } from "../../search";
 import { insertWithDerivedHandle } from "../../utils/derived-handle";
+import { contentEntryPath } from "@scalius/shared/seo-canonical";
 import { nanoid } from "nanoid";
 import { buildBatchGuard, safeBatch, isBatchGuardError, isDatabaseError, type Database } from "@scalius/database/client";
 import {
@@ -40,7 +41,6 @@ import {
 import {
   createPageSchema,
   updatePageSchema,
-  contentEntryPath,
   isValidContentEntryPath,
   type ContentEntryType,
   type CreatePageInput,
