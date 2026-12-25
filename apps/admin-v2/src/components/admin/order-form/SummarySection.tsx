@@ -19,8 +19,6 @@ import { useOrderForm } from "./OrderFormContext";
 import { useOrderFormMoney } from "./order-form-money";
 import { isPhysicalLine } from "./order-line-properties";
 import { fromMinor } from "@scalius/shared/money";
-import { usePermissions } from "~/contexts/PermissionContext";
-import { ADMIN_PERMISSIONS } from "~/lib/admin-permissions";
 import { apiData, type ApiResult } from "~/lib/api";
 import { queryKeys } from "~/lib/query-keys";
 import { useMessages } from "~/i18n";
@@ -73,15 +71,14 @@ function deliveryRatesForAddress(data: DeliveryZones | undefined, address: Deliv
 }
 
 /**
- * The store's delivery zones for the delivery method picker; none without
- * access. Same key as Settings → Shipping, so both share one cache entry.
+ * The store's delivery zones for the delivery method picker: whoever may take
+ * or edit an order may read them. Same key as Settings → Shipping, so both
+ * share one cache entry.
  */
 function useDeliveryZones() {
-  const { hasPermission } = usePermissions();
   return useQuery({
     queryKey: queryKeys.settings.shippingMethods(),
     queryFn: () => apiData(getApiV1AdminSettingsShippingMethods()),
-    enabled: hasPermission(ADMIN_PERMISSIONS.SETTINGS_SHIPPING_METHODS_VIEW),
     staleTime: 5 * 60 * 1000,
     retry: false,
   }).data;
@@ -170,7 +167,7 @@ export function SummarySection() {
   return (
     <Card>
       <CardHeader>
-        <CardTitle>{t("payment")}</CardTitle>
+        <CardTitle>{t("summary")}</CardTitle>
         {isEdit ? null : (
           <CardDescription>
             {t(paymentMethod === "net_terms" ? "invoiceNote" : paymentMethod === "paid" ? "paidNote" : "codNote")}

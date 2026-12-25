@@ -88,6 +88,7 @@ export const CHECKOUT_LANGUAGE_LONG_TEXT_KEYS =/* @__PURE__ */ new Set<CheckoutL
   "paymentRecoveryMessageText",
   "checkoutAppUnavailableText",
   "checkoutAppOfferChangedText",
+  "nothingToPayDescriptionText",
   "paymentRecoveryVerificationFailedText",
   "orderReceiptBrowserOnlyMessageText",
   "orderReceiptPrivateUnavailableMessageText",

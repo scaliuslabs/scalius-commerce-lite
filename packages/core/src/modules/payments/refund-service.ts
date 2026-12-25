@@ -46,6 +46,8 @@ import {
   canTransitionTo,
   noActivePaymentSessionAttemptForOrderIdCondition,
   noActiveRefundAttemptForOrderIdCondition,
+  markReturnDebt,
+  returnOwedMinorSql,
   REFUND_ATTEMPT_CLAIM_LOST,
   REFUND_IN_PROGRESS_MESSAGE,
   RefundAttemptClaimLostError,
@@ -56,6 +58,7 @@ import {
 import { fromMinor } from "@scalius/shared/money";
 import { isSetAside, lateMoneyOnItsWay, latePaymentOf, mayReturnByHand, refundSourcePaymentId, returnedLatePayments, setAsideHeldSql, setAsideRowIds } from "./late-mark";
 import { latePaymentEventStatement } from "./held-payment";
+import { assertTypedRefundAmount } from "./refund-amount";
 import { DISPUTE_FUNDS_WITHDRAWN, heldMinor, deriveOrderPaymentState, ledgerTotalsCondition, paymentLedgerTotals, type DisputeLedgerRow, type PaymentLedgerRow, type PaymentLedgerTotals } from "./payment-state";
 import { OPEN_DISPUTE_STATUSES, PAYMENT_DISPUTED_REASON, PAYMENT_LOST_TO_DISPUTE_REASON, isOpenDispute, orderDisputeLedgerRead, parkedDisputeOnPaymentsSql, type OrderDisputeLedgerRow } from "./disputes";
 import {
@@ -140,6 +143,14 @@ export interface RefundRequest {
      * quantity less what refunds that did not fail already named.
      */
     lines?: readonly RefundLineInput[];
+    /**
+     * Money for no item, said so: a later return still owes its goods in
+     * full. Without it, a refund that names no lines settles what the order
+     * owes for returned goods, now or later. Never together with `lines`.
+     */
+    goodwill?: boolean;
+    /** A person typed the amount: unless it is owed or names lines, it is on the store's price increment. */
+    typedAmount?: boolean;
 }
 
 /** One order line a refund is for. */
@@ -424,8 +435,12 @@ async function findRefundRequestReplay(
         return another("This refund request key was already used for a different refund. Use a new key.");
     }
     const orderRefundId = rows[0]!.refundGroupId;
-    const recordedLines = await db.select({ orderItemId: orderRefundLines.orderItemId, quantity: orderRefundLines.quantity })
-        .from(orderRefundLines).where(eq(orderRefundLines.refundId, orderRefundId)).all();
+    const recorded = await db.select({ goodwill: orderRefunds.goodwill, orderItemId: orderRefundLines.orderItemId, quantity: orderRefundLines.quantity })
+        .from(orderRefunds).leftJoin(orderRefundLines, eq(orderRefundLines.refundId, orderRefunds.id)).where(eq(orderRefunds.id, orderRefundId)).all();
+    if (!params.sourcePaymentId && (params.goodwill === true) !== recorded.some((row) => row.goodwill)) {
+        return another("This refund request key was already used for a different refund. Use a new key.");
+    }
+    const recordedLines = recorded.flatMap((row) => row.orderItemId && row.quantity ? [{ orderItemId: row.orderItemId, quantity: row.quantity }] : []);
     if (!sameRefundLines(normalizeRefundLines(params.lines), normalizeRefundLines(recordedLines))) {
         return another("This refund request key was already used for different order lines. Use a new key.");
     }
@@ -809,6 +824,7 @@ async function buildRefundRequestHash(params: {
         settlement: params.request.settlement === "store_credit" ? "store_credit" : undefined,
         // Omitted without lines, for the same reason.
         lines: params.request.lines?.length ? normalizeRefundLines(params.request.lines) : undefined,
+        goodwill: params.request.goodwill === true ? true : undefined,
         currency: params.currency,
         allocations: params.allocations.map((allocation) => ({
             sourcePaymentId: allocation.sourcePayment.id,
@@ -974,6 +990,7 @@ export async function finalizeAcceptedRefundAttemptIds(
                     orderId,
                     attempts: announced,
                     isFullRefund,
+                    cancelsOrder: nextOrderStatus === OrderStatus.CANCELLED,
                     currency,
                     actorUserId: options.actorUserId ?? null,
                 })
@@ -1054,6 +1071,7 @@ export async function finalizeAcceptedRefundAttemptIds(
                     ...settlements.flatMap((settlement) => settlement.statements),
                     ...(inventory?.statements ?? []),
                     ...(stockHeldLine ? [stockHeldLine] : []),
+                    markReturnDebt(db, orderId),
                 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- Drizzle D1 batch typing limitation
                 ] as any);
             } catch (error: unknown) {
@@ -1254,6 +1272,8 @@ async function buildRefundAnnouncement(
         orderId: string;
         attempts: ReadonlyArray<{ id: string; amountMinor: number; providerRefundId: string | null; gateway: string; reason: string | null; metadata: string | null }>;
         isFullRefund: boolean;
+        /** The refund closed an order nothing had left yet. */
+        cancelsOrder: boolean;
         currency: OrderCurrencySnapshot;
         actorUserId: string | null;
     },
@@ -1293,6 +1313,7 @@ async function buildRefundAnnouncement(
     const eventData = orderEventData({
         amount,
         full: input.isFullRefund,
+        ...(input.cancelsOrder ? { cancelled: true } : {}),
         ...(storeCredit ? { settlement: "store_credit", giftCardId: storeCredit.id, giftCardLast4: storeCredit.last4 } : {}),
     });
     // A staff account only; an agent, app or the sweep records no name.
@@ -2043,6 +2064,9 @@ export async function prepareRefund(
     }
     const currency = resolveOrderCurrencySnapshot(order);
     const refundLines = normalizeRefundLines(params.lines);
+    if (params.goodwill && refundLines.length > 0) {
+        throw new ValidationError("A goodwill refund is for no item: name the order lines it is for, or mark it as goodwill, not both.");
+    }
     const requestKey = params.requestKey?.trim();
     const earlier = requestKey ? await findRefundRequestReplay(db, { ...params, requestKey }, order, currency) : { generation: 0 };
     if ("replay" in earlier) return { kind: "replay" as const, result: earlier.replay };
@@ -2128,7 +2152,7 @@ export async function prepareRefund(
         throw new ValidationError("Refund amount must be a whole number of minor units greater than zero");
     }
     // Any whole amount up to what was paid: a late payment, a line's exact total or tax goes back as it
-    // was paid. The price increment binds only what a person types (assertTypedRefundAmount, at the route).
+    // was paid. The price increment binds only what a person types.
     const refundAmount = params.amountMinor ?? paidAmount;
 
     if (refundAmount <= 0) {
@@ -2143,6 +2167,10 @@ export async function prepareRefund(
                 : `Refund amount (${display(refundAmount)}) exceeds paid amount (${display(paidAmount)})`,
             { maxRefundMinor: paidAmount, ...(order.disputedMinor > 0 ? { reason: PAYMENT_LOST_TO_DISPUTE_REASON } : {}) },
         );
+    }
+    if (params.typedAmount && refundLines.length === 0) {
+        const debt = await db.select({ owedMinor: returnOwedMinorSql() }).from(orders).where(eq(orders.id, params.orderId)).get();
+        if (debt?.owedMinor !== refundAmount) await assertTypedRefundAmount(db, params.orderId, refundAmount);
     }
     await assertRefundableLines(db, params.orderId, refundLines);
 
@@ -2348,6 +2376,8 @@ export async function processRefund(
                 currency: currency.code,
                 amountMinor: refundAmount,
                 settlement,
+                // The return of a payment that came late: it paid for nothing on the order.
+                goodwill: params.goodwill === true || params.sourcePaymentId !== undefined,
                 createdAt: sql`unixepoch()`,
                 updatedAt: sql`unixepoch()`,
             }),

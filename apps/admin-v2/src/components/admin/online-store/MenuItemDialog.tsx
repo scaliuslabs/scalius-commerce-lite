@@ -162,7 +162,10 @@ function ItemForm({
   const linkType: LinkType = target.type === "resource" ? target.resourceType : target.type;
   const [urlLeft, setUrlLeft] = useState(false);
   const urlValid = target.type !== "external_url" || isWebAddress(target.url);
-  const valid = Boolean(draft.label.trim()) && urlValid && (target.type !== "resource" || Boolean(target.resourceId));
+  const resourceMissing = target.type === "resource" && !target.resourceId;
+  // Pressing Add says what is missing and goes there; a greyed-out button would keep the reason to itself.
+  const [tried, setTried] = useState(false);
+  const firstProblem = !draft.label.trim() ? "menu-item-label" : resourceMissing ? "menu-item-resource" : urlValid ? null : "menu-item-url";
   // The live theme's landing pages: a menu is live at once, so a page still in the draft would open nothing.
   const { data: theme } = useQuery({ ...themeWorkspaceQueryOptions(), enabled: linkType === "page" });
   const landingPages = useMemo(
@@ -189,7 +192,11 @@ function ItemForm({
       className="space-y-4"
       onSubmit={(event) => {
         event.preventDefault();
-        if (valid && !busy) void save();
+        if (busy) return;
+        if (firstProblem) {
+          setTried(true);
+          document.getElementById(firstProblem)?.focus();
+        } else void save();
       }}
     >
       {error ? (
@@ -222,6 +229,7 @@ function ItemForm({
           id="menu-item-resource"
           type={target.resourceType}
           value={target.resourceId}
+          invalid={tried && resourceMissing}
           fallbackLabel={editing ? draft.label : undefined}
           onValueChange={({ id: resourceId, name, url }) => setDraft((current) => {
             // A landing page lives in the theme, not among the store's records: its address is the target.
@@ -256,14 +264,13 @@ function ItemForm({
         </Field>
       ) : null}
       {target.type === "external_url" ? (
-        <Field id="menu-item-url" label={t("link_external_url")} error={urlLeft && !urlValid ? t("urlInvalid") : undefined}>
+        <Field id="menu-item-url" label={t("link_external_url")} error={(urlLeft || tried) && !urlValid ? t("urlInvalid") : undefined}>
           <Input
             id="menu-item-url"
             type="url"
             inputMode="url"
             placeholder="https://example.com"
             value={target.url}
-            aria-invalid={urlLeft && !urlValid ? true : undefined}
             // A pasted address that repeats "https://" is written once.
             onChange={(event) => setTarget({ type: "external_url", url: event.target.value.replace(/^(?:https?:\/+)+(?=https?:)/i, "") })}
             onBlur={() => {
@@ -300,7 +307,7 @@ function ItemForm({
       ) : null}
       <DialogFooter>
         <Button type="button" variant="outline" disabled={busy} onClick={onClose}>{t("cancel")}</Button>
-        <Button type="submit" loading={busy} disabled={!valid}>{t(editing ? "save" : "add")}</Button>
+        <Button type="submit" loading={busy}>{t(editing ? "save" : "add")}</Button>
       </DialogFooter>
     </form>
   );

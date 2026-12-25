@@ -32,8 +32,8 @@ export const NOTIFICATION_DEFAULT_COPY: Record<MessageLanguage, { greeting: stri
       },
       order_shipped: {
         subject: "Order {{order_number}} is on its way",
-        message: "Your order is on its way.\nCourier: {{courier_name}}\nTracking ID: {{tracking_id}}\nTrack your parcel: {{tracking_url}}",
-        sms: "your order {{order_number}} is on its way!\nTracking: {{tracking_id}} ({{courier_name}})",
+        message: "Your order is on its way.\nIn this parcel: {{items}}\nCourier: {{courier_name}}\nTracking ID: {{tracking_id}}\nTrack your parcel: {{tracking_url}}",
+        sms: "your order {{order_number}} is on its way!\nIn this parcel: {{items}}\nTracking: {{tracking_id}} ({{courier_name}})",
       },
       order_ready_for_pickup: {
         subject: "Order {{order_number}} is ready for pickup",
@@ -56,24 +56,24 @@ export const NOTIFICATION_DEFAULT_COPY: Record<MessageLanguage, { greeting: stri
         sms: "your order {{order_number}} has been cancelled. Contact us if you have questions.",
       },
       order_returned: {
-        subject: "Order {{order_number}} returned",
-        message: "We've received the return for your order.",
-        sms: "your order {{order_number}} has been marked as returned. Contact us if you have questions.",
+        subject: "Order {{order_number}} came back to us",
+        message: "Your order has come back to us. If you still want it, or have a question, contact us.\nYou paid {{paid_amount}}; we'll let you know about your refund.",
+        sms: "your order {{order_number}} has come back to us. If you still want it, or have a question, contact us.",
       },
       order_updated: {
         subject: "Order {{order_number}} was updated",
-        message: "We changed your order at your request. Here is the updated order.",
+        message: "We updated your order. Here is what it looks like now.",
         sms: "your order {{order_number}} was updated. New total: {{order_total}}.",
       },
       return_approved: {
         subject: "Your return for order {{order_number}} is approved",
-        message: "We approved your return. Please send the items back, and we'll let you know when they arrive.",
-        sms: "your return for order {{order_number}} is approved. Please send the items back.",
+        message: "We approved your return. Please send the items back, and we'll let you know when they arrive.\nTo send back: {{items}}",
+        sms: "your return for order {{order_number}} is approved. Please send the items back.\nTo send back: {{items}}",
       },
       return_received: {
         subject: "We received your return for order {{order_number}}",
-        message: "The items you sent back have arrived. We'll let you know about your refund.",
-        sms: "we received the items you returned for order {{order_number}}.",
+        message: "The items you sent back have arrived.\nReceived: {{items}}\nYou paid {{paid_amount}} for this order; we'll let you know about your refund.",
+        sms: "we received the items you returned for order {{order_number}}.\nReceived: {{items}}",
       },
       refund_processing: {
         subject: "Refund in progress for order {{order_number}}",
@@ -122,8 +122,8 @@ export const NOTIFICATION_DEFAULT_COPY: Record<MessageLanguage, { greeting: stri
       },
       gift_card_issued: {
         subject: "Your {{store_name}} gift card",
-        message: "You've received a gift card.\nFrom: {{gift_card_sender}}\n{{gift_card_message}}\nGift card code: {{gift_card_code}}\nValue: {{gift_card_value}}\nExpires: {{gift_card_expires}}\nUse it at checkout: {{gift_card_link}}",
-        sms: "you've received a {{gift_card_value}} gift card from {{store_name}}.\nCode: {{gift_card_code}}\nExpires: {{gift_card_expires}}",
+        message: "You've received a gift card.\nStore credit for your refund on order {{gift_card_refund_order}}\nFrom: {{gift_card_sender}}\n{{gift_card_message}}\nGift card code: {{gift_card_code}}\nValue: {{gift_card_value}}\nExpires: {{gift_card_expires}}\nUse it at checkout: {{gift_card_link}}",
+        sms: "you've received a {{gift_card_value}} gift card from {{store_name}}.\nRefund for order {{gift_card_refund_order}}\nCode: {{gift_card_code}}\nExpires: {{gift_card_expires}}",
       },
       gift_card_sent: {
         subject: "Your gift card from order {{order_number}} was sent",
@@ -162,8 +162,8 @@ export const NOTIFICATION_DEFAULT_COPY: Record<MessageLanguage, { greeting: stri
       },
       order_shipped: {
         subject: "অর্ডার {{order_number}} পাঠানো হয়েছে",
-        message: "আপনার অর্ডার পাঠানো হয়েছে।\nকুরিয়ার: {{courier_name}}\nট্র্যাকিং আইডি: {{tracking_id}}\nপার্সেল ট্র্যাক করুন: {{tracking_url}}",
-        sms: "আপনার অর্ডার {{order_number}} পাঠানো হয়েছে!\nট্র্যাকিং: {{tracking_id}} ({{courier_name}})",
+        message: "আপনার অর্ডার পাঠানো হয়েছে।\nএই পার্সেলে আছে: {{items}}\nকুরিয়ার: {{courier_name}}\nট্র্যাকিং আইডি: {{tracking_id}}\nপার্সেল ট্র্যাক করুন: {{tracking_url}}",
+        sms: "আপনার অর্ডার {{order_number}} পাঠানো হয়েছে!\nএই পার্সেলে আছে: {{items}}\nট্র্যাকিং: {{tracking_id}} ({{courier_name}})",
       },
       order_ready_for_pickup: {
         subject: "অর্ডার {{order_number}} পিকআপের জন্য প্রস্তুত",
@@ -186,24 +186,24 @@ export const NOTIFICATION_DEFAULT_COPY: Record<MessageLanguage, { greeting: stri
         sms: "আপনার অর্ডার {{order_number}} বাতিল করা হয়েছে। কোনো প্রশ্ন থাকলে যোগাযোগ করুন।",
       },
       order_returned: {
-        subject: "অর্ডার {{order_number}} রিটার্ন হয়েছে",
-        message: "আপনার অর্ডারের রিটার্ন আমরা পেয়েছি।",
-        sms: "আপনার অর্ডার {{order_number}}-এর রিটার্ন আমরা পেয়েছি। কোনো প্রশ্ন থাকলে যোগাযোগ করুন।",
+        subject: "অর্ডার {{order_number}} আমাদের কাছে ফেরত এসেছে",
+        message: "আপনার অর্ডার আমাদের কাছে ফেরত এসেছে। এখনও নিতে চাইলে বা কোনো প্রশ্ন থাকলে যোগাযোগ করুন।\nআপনি {{paid_amount}} পরিশোধ করেছেন; রিফান্ডের খবর আমরা জানাব।",
+        sms: "আপনার অর্ডার {{order_number}} আমাদের কাছে ফেরত এসেছে। এখনও নিতে চাইলে বা কোনো প্রশ্ন থাকলে যোগাযোগ করুন।",
       },
       order_updated: {
         subject: "অর্ডার {{order_number}} আপডেট হয়েছে",
-        message: "আপনার অনুরোধে আমরা অর্ডারটি বদলেছি। আপডেট করা অর্ডার নিচে দেওয়া হলো।",
+        message: "আপনার অর্ডারটি আপডেট করা হয়েছে। এখন অর্ডারটি এরকম।",
         sms: "আপনার অর্ডার {{order_number}} আপডেট হয়েছে। নতুন মোট: {{order_total}}।",
       },
       return_approved: {
         subject: "অর্ডার {{order_number}}-এর ফেরত অনুমোদিত হয়েছে",
-        message: "আমরা আপনার ফেরত অনুমোদন করেছি। প্রোডাক্টগুলো ফেরত পাঠান, পৌঁছালে আমরা জানাব।",
-        sms: "অর্ডার {{order_number}}-এর ফেরত অনুমোদিত হয়েছে। প্রোডাক্টগুলো ফেরত পাঠান।",
+        message: "আমরা আপনার ফেরত অনুমোদন করেছি। প্রোডাক্টগুলো ফেরত পাঠান, পৌঁছালে আমরা জানাব।\nযা ফেরত পাঠাবেন: {{items}}",
+        sms: "অর্ডার {{order_number}}-এর ফেরত অনুমোদিত হয়েছে। প্রোডাক্টগুলো ফেরত পাঠান।\nযা ফেরত পাঠাবেন: {{items}}",
       },
       return_received: {
         subject: "অর্ডার {{order_number}}-এর ফেরত আমরা পেয়েছি",
-        message: "আপনার ফেরত পাঠানো প্রোডাক্টগুলো পৌঁছেছে। রিফান্ডের খবর আমরা জানাব।",
-        sms: "অর্ডার {{order_number}}-এর ফেরত পাঠানো প্রোডাক্টগুলো আমরা পেয়েছি।",
+        message: "আপনার ফেরত পাঠানো প্রোডাক্টগুলো পৌঁছেছে।\nযা পেয়েছি: {{items}}\nএই অর্ডারে আপনি {{paid_amount}} পরিশোধ করেছেন; রিফান্ডের খবর আমরা জানাব।",
+        sms: "অর্ডার {{order_number}}-এর ফেরত পাঠানো প্রোডাক্টগুলো আমরা পেয়েছি।\nযা পেয়েছি: {{items}}",
       },
       refund_processing: {
         subject: "অর্ডার {{order_number}}-এর রিফান্ড প্রক্রিয়াধীন",
@@ -252,8 +252,8 @@ export const NOTIFICATION_DEFAULT_COPY: Record<MessageLanguage, { greeting: stri
       },
       gift_card_issued: {
         subject: "আপনার {{store_name}} গিফট কার্ড",
-        message: "আপনি একটি গিফট কার্ড পেয়েছেন।\nপাঠিয়েছেন: {{gift_card_sender}}\n{{gift_card_message}}\nগিফট কার্ড কোড: {{gift_card_code}}\nমূল্য: {{gift_card_value}}\nমেয়াদ: {{gift_card_expires}}\nচেকআউটে ব্যবহার করুন: {{gift_card_link}}",
-        sms: "{{store_name}} থেকে আপনি {{gift_card_value}}-এর একটি গিফট কার্ড পেয়েছেন।\nকোড: {{gift_card_code}}\nমেয়াদ: {{gift_card_expires}}",
+        message: "আপনি একটি গিফট কার্ড পেয়েছেন।\nঅর্ডার {{gift_card_refund_order}}-এর রিফান্ড, স্টোর ক্রেডিট হিসেবে\nপাঠিয়েছেন: {{gift_card_sender}}\n{{gift_card_message}}\nগিফট কার্ড কোড: {{gift_card_code}}\nমূল্য: {{gift_card_value}}\nমেয়াদ: {{gift_card_expires}}\nচেকআউটে ব্যবহার করুন: {{gift_card_link}}",
+        sms: "{{store_name}} থেকে আপনি {{gift_card_value}}-এর একটি গিফট কার্ড পেয়েছেন।\nঅর্ডার {{gift_card_refund_order}}-এর রিফান্ড\nকোড: {{gift_card_code}}\nমেয়াদ: {{gift_card_expires}}",
       },
       gift_card_sent: {
         subject: "অর্ডার {{order_number}}-এর গিফট কার্ড পাঠানো হয়েছে",

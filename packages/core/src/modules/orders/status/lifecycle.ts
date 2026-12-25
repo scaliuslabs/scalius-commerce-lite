@@ -484,8 +484,8 @@ export interface OrderStatusChangeOptions {
         dedupeKey?: string;
         data?: Record<string, unknown>;
     };
-    /** Write the event and message even when the status is unchanged (what `before` wrote is the news). */
-    announceUnchanged?: boolean;
+    /** Write the event even when the status is unchanged (what `before` wrote is the news); a message goes only with a change. */
+    recordUnchanged?: boolean;
 }
 
 async function attemptOrderStatusChange(
@@ -643,8 +643,7 @@ async function attemptOrderStatusChange(
                 : {}),
         }
         : undefined;
-    const announce = changed || options.announceUnchanged === true;
-    if (announce && options.event) {
+    if ((changed || options.recordUnchanged) && options.event) {
         const kind = options.event.kind ?? "status_changed";
         statements.push(buildOrderEventInsert(db, {
             // The line commits with the change, so it needs no key unless the caller replays one;
@@ -661,7 +660,7 @@ async function attemptOrderStatusChange(
         }, landed) as SQLiteBatchItem);
     }
     const outboxIds: string[] = [];
-    if (announce && options.notify && notification) {
+    if (changed && options.notify && notification) {
         const outbox = buildOrderNotificationOutboxInsert(db, {
             orderId,
             notificationType: notification.notificationType,
@@ -716,7 +715,7 @@ async function attemptOrderStatusChange(
 
     return {
         message: changed ? "Order status updated successfully" : "Status unchanged; inventory reconciled",
-        ...(changed || options.announceUnchanged ? { notification } : {}),
+        ...(changed ? { notification } : {}),
         ...(outboxIds.length > 0 ? { outboxIds } : {}),
         availabilityTransitionVariantIds: inventory.availabilityTransitionVariantIds,
     };

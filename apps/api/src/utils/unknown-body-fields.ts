@@ -277,7 +277,8 @@ export function unknownBodyFieldGuard(schema: unknown, scope: UnknownFieldScope)
         // Malformed or empty: the route's own validator answers it.
         return next();
       }
-      const unknown = scope === "deep" ? unknownBodyFields(schema, body) : undeclaredTopLevelFields(schema, body);
+      // An agent is told at any depth: it would report a change the route dropped as made.
+      const unknown = scope === "deep" || c.get("agentPrincipal") ? unknownBodyFields(schema, body) : undeclaredTopLevelFields(schema, body);
       if (unknown.length > 0) {
         // Answered here, as the route's own validators answer a refusal.
         const refusal = errorResponseFromError(unknownFieldsError(unknown, schemaIssues(schema, body)));

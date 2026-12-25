@@ -655,6 +655,8 @@ export const orderReturns = sqliteTable("order_returns", {
     activeCommandHash: text("active_command_hash"),
     activeCommandType: text("active_command_type"),
     activeCommandStartedAt: integer("active_command_started_at"),
+    /** The order may still owe for returned goods: a candidate for Money to return (`markReturnDebt`). */
+    owesRefund: integer("owes_refund", { mode: "boolean" }).notNull().default(false),
     requestedAt: integer("requested_at", { mode: "timestamp" }).notNull().default(UNIX_NOW),
     approvedAt: integer("approved_at", { mode: "timestamp" }),
     receivingStartedAt: integer("receiving_started_at", { mode: "timestamp" }),
@@ -666,6 +668,8 @@ export const orderReturns = sqliteTable("order_returns", {
 }, (table) => [
     index("order_returns_order_created_idx").on(table.orderId, table.createdAt),
     index("order_returns_order_status_idx").on(table.orderId, table.status),
+    // Money to return reads the returns that still owe, never the history.
+    index("order_returns_owes_refund_idx").on(table.orderId).where(sql`${table.owesRefund} = 1`),
     uniqueIndex("order_returns_source_reference_unique").on(table.source, table.sourceReferenceId),
     uniqueIndex("order_returns_active_order_key_unique").on(table.activeOrderKey),
     check("order_returns_version_positive", sql`${table.version} >= 1`),
@@ -1162,6 +1166,8 @@ export const orderRefunds = sqliteTable("order_refunds", {
     currency: text("currency").notNull(),
     amountMinor: integer("amount_minor").notNull(),
     settlement: text("settlement", { enum: ["original", "store_credit"] }).notNull().default("original"),
+    /** Money for no item, said so: it settles nothing the store owes for returned goods. */
+    goodwill: integer("goodwill", { mode: "boolean" }).notNull().default(false),
     createdAt: integer("created_at").notNull().default(UNIX_NOW),
     updatedAt: integer("updated_at").notNull().default(UNIX_NOW),
 }, (table) => [

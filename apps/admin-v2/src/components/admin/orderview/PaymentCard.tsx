@@ -1,6 +1,7 @@
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { orderHeldAmount } from "@scalius/shared/order-admin-actions";
 import { refundRecordedByHand } from "@scalius/shared/order-payment-methods";
+import { RECORDED_PAYMENT_METHOD } from "@scalius/shared/payment-terms";
 import { isQualifiedProviderId } from "@scalius/shared/plugins/providers/kinds";
 import { SETTLED_SHIPMENT_STATUSES } from "@scalius/shared/shipment-state";
 import { providerLabel } from "~/i18n/provider-copy";
@@ -10,6 +11,7 @@ import { pollWhileOffline } from "~/lib/admin-query-client";
 import { useQuery } from "@tanstack/react-query";
 import { Alert, AlertDescription, AlertTitle } from "~/components/ui/alert";
 import { Card, CardContent, CardHeader, CardTitle } from "~/components/ui/card";
+import { standaloneLinkClassName } from "~/components/ui/link";
 import { Badge } from "~/components/ui/badge";
 import { Button } from "~/components/ui/button";
 import { hasAppPaymentMethod, useAppPaymentMethodNames, useOrderPaymentProvider } from "~/hooks/use-app-payment-method-names";
@@ -39,6 +41,7 @@ import { paymentBadge, statusBadgeVariant } from "./status-badges";
 import { resolveOrderPrimaryAction, type OrderActionRequest } from "./primary-action";
 import { isOffered, listedActions } from "./order-actions";
 import { giftCardTenderLines } from "./gift-card-tender-lines";
+import { getOrderItemName } from "./order-returns/shared";
 import { OrderSummaryRows } from "./OrderItemsCard";
 import type { Order, OrderRefundAttempt, OrderTimestamp } from "./types";
 import { fromMinor } from "@scalius/shared/money";
@@ -47,7 +50,7 @@ import { fromMinor } from "@scalius/shared/money";
 const RefundDialog = lazy(() => import("./RefundDialog"));
 // So do the cash-on-delivery dialogs (collected, failed, returned).
 const CodDialogs = lazy(() => import("./CodDialogs").then((module) => ({ default: module.CodDialogs })));
-// And the invoice's record-a-payment dialog.
+// And the record-a-payment dialog.
 const RecordPaymentDialog = lazy(() => import("./RecordPaymentDialog").then((module) => ({ default: module.RecordPaymentDialog })));
 // And the one that sends the customer a payment link.
 const PaymentLinkDialog = lazy(() => import("./PaymentLinkDialog").then((module) => ({ default: module.PaymentLinkDialog })));
@@ -219,6 +222,8 @@ export function PaymentCard({ order, request }: { order: Order; request?: OrderA
   const badge = paymentBadge(order);
   // Whether a link would work now, and why not, is the server's answer when the dialog opens.
   const canSendPaymentLink = orderActions.canEditOrders && !presentation.collectionClosed && presentation.amountDue > 0;
+  // Money that came by hand (a bKash transfer, a cheque) on any order that still owes it.
+  const canRecordByHand = canRecordPayment && !presentation.collectionClosed && presentation.amountDue > 0;
   const courierToTell = order.cashAtDoor && !terms ? courierToldCashBefore(order, payments) : null;
 
   const openCod = (action: CodAction) => {
@@ -255,7 +260,7 @@ export function PaymentCard({ order, request }: { order: Order; request?: OrderA
   return (
     <Card ref={cardRef} id="order-payment" className="scroll-mt-4">
       <CardHeader className="flex-row items-center justify-between gap-2 space-y-0">
-        <CardTitle>{t("payment.title")}</CardTitle>
+        <CardTitle as="h2">{t("payment.title")}</CardTitle>
         {badge ? <Badge variant={badge.variant}>{o(badge.key)}</Badge> : null}
       </CardHeader>
       <CardContent className="space-y-4">
@@ -289,10 +294,11 @@ export function PaymentCard({ order, request }: { order: Order; request?: OrderA
           ) : order.paymentMethod === "gift_card" && giftCardHeldMinor > 0 ? null : (
             <Row label={t("payment.method")} value={methodLabel(order.paymentMethod ?? "cod")} />
           )}
-          {giftCardLines.length > 0 ? <Suspense fallback={null}><GiftCardTenderRows order={order} payments={payments} /></Suspense> : null}
+          {giftCardLines.some((line) => line.kind === "tender") ? <Suspense fallback={null}><GiftCardTenderRows order={order} payments={payments} kind="tender" /></Suspense> : null}
           {refundedAmount > 0 ? (
             <>
               <Row label={t("payment.refunded")} value={`−${money(refundedAmount)}`} />
+              {giftCardLines.some((line) => line.kind === "storeCredit") ? <Suspense fallback={null}><GiftCardTenderRows order={order} payments={payments} kind="storeCredit" /></Suspense> : null}
               <div className="flex justify-between gap-4 border-t pt-1 font-medium">
                 <dt>{t("payment.net")}</dt>
                 <dd>{money(paid)}</dd>
@@ -365,19 +371,6 @@ export function PaymentCard({ order, request }: { order: Order; request?: OrderA
                 </dd>
               </div>
             </dl>
-            {canRecordPayment && !presentation.collectionClosed && presentation.amountDue > 0 ? (
-              <Button
-                size="sm"
-                variant="outline"
-                disabled={isRefundLocked}
-                onClick={() => {
-                  setRecordSession((session) => session + 1);
-                  setRecordOpen(true);
-                }}
-              >
-                {t("netTerms.recordPayment")}
-              </Button>
-            ) : null}
           </section>
         ) : null}
 
@@ -395,10 +388,28 @@ export function PaymentCard({ order, request }: { order: Order; request?: OrderA
           </Alert>
         ) : null}
 
-        {canSendPaymentLink ? (
-          <Button type="button" variant="outline" size="sm" disabled={isRefundLocked} onClick={() => setLinkOpen(true)}>
-            {t("paymentLink.send")}
-          </Button>
+        {canSendPaymentLink || canRecordByHand ? (
+          <div className="flex flex-wrap gap-2">
+            {canSendPaymentLink ? (
+              <Button type="button" variant="outline" size="sm" disabled={isRefundLocked} onClick={() => setLinkOpen(true)}>
+                {t("paymentLink.send")}
+              </Button>
+            ) : null}
+            {canRecordByHand ? (
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                disabled={isRefundLocked}
+                onClick={() => {
+                  setRecordSession((session) => session + 1);
+                  setRecordOpen(true);
+                }}
+              >
+                {t("netTerms.recordPayment")}
+              </Button>
+            ) : null}
+          </div>
         ) : null}
 
         {webhookIssues.length > 0 || lateMoney.length > 0 ? (
@@ -503,6 +514,11 @@ export function PaymentCard({ order, request }: { order: Order; request?: OrderA
                     <p className="text-muted-foreground">
                       {[attempt.reason ? orderDetailLabel(t, "refund.reason.", attempt.reason) : null, when].filter(Boolean).join(" · ")}
                     </p>
+                    {attempt.lines?.length ? (
+                      <p className="text-muted-foreground">
+                        {attempt.lines.map((line) => `${formatNumber(line.quantity)} × ${getOrderItemName(order.items.find((item) => item.id === line.orderItemId))}`).join(", ")}
+                      </p>
+                    ) : null}
                     {canRefund && attempt.active && MANUAL_REFUND_CHECK_STATUSES.has(attempt.status) ? (
                       <Button
                         type="button"
@@ -546,7 +562,7 @@ export function PaymentCard({ order, request }: { order: Order; request?: OrderA
                       ].filter(Boolean).join(" · ")}
                     </p>
                     {payment.codReceiptUrl ? (
-                      <a href={payment.codReceiptUrl} target="_blank" rel="noreferrer" className="text-link hover:underline">
+                      <a href={payment.codReceiptUrl} target="_blank" rel="noreferrer" className={standaloneLinkClassName}>
                         {t("cod.receipt")}
                       </a>
                     ) : null}
@@ -586,7 +602,7 @@ export function PaymentCard({ order, request }: { order: Order; request?: OrderA
         </Suspense>
       ) : null}
 
-      {recordLoaded && terms ? (
+      {recordLoaded ? (
         <Suspense fallback={null}>
           <RecordPaymentDialog
             key={recordSession}
@@ -596,6 +612,7 @@ export function PaymentCard({ order, request }: { order: Order; request?: OrderA
             orderVersion={order.version}
             currencyCode={order.currencyCode}
             balanceDue={presentation.amountDue}
+            invoice={Boolean(terms)}
             money={money}
           />
         </Suspense>
@@ -626,14 +643,14 @@ const momentOf = (value: OrderTimestamp): number => new Date(typeof value === "n
 
 /**
  * The courier service or own rider holding a parcel sent before the customer
- * paid online: they still collect what they were told then. Null when there is none.
+ * paid online or by hand: they still collect what they were told then. Null when there is none.
  */
 function courierToldCashBefore(order: Pick<Order, "shipments">, payments: ReadonlyArray<Pick<Payment, "paymentMethod" | "paymentType" | "status" | "createdAt">>): string | null {
-  const online = payments.filter((payment) => payment.status === "succeeded" && payment.paymentType !== "refund"
-    && (payment.paymentMethod === "stripe" || isQualifiedProviderId(payment.paymentMethod)));
+  const paidSince = payments.filter((payment) => payment.status === "succeeded" && payment.paymentType !== "refund"
+    && (payment.paymentMethod === "stripe" || payment.paymentMethod === RECORDED_PAYMENT_METHOD || isQualifiedProviderId(payment.paymentMethod)));
   const parcel = (order.shipments ?? []).find((shipment) =>
     !(SETTLED_SHIPMENT_STATUSES as readonly string[]).includes(shipment.status)
-    && online.some((payment) => momentOf(payment.createdAt) > momentOf(shipment.createdAt)));
+    && paidSince.some((payment) => momentOf(payment.createdAt) > momentOf(shipment.createdAt)));
   return parcel ? (parcel.providerType === "manual" ? parcel.courierName : parcel.providerName ?? parcel.courierName) ?? "" : null;
 }
 

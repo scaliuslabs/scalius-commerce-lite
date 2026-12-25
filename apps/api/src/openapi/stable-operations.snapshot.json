@@ -8600,6 +8600,10 @@
           "type": "integer",
           "minimum": 1,
           "description": "The order's revision you read: `revision` in the order orders.get and every order write answer (the dashboard's order page calls it `version`). A change since is refused with 409 `order_revision_conflict` and nothing changes. Omit it to act on the order as it is."
+         },
+         "notifyCustomer": {
+          "type": "boolean",
+          "description": "False sends the customer no delivered message. Default true."
          }
         },
         "additionalProperties": false
@@ -8816,6 +8820,7 @@
             "cod_failed",
             "cod_returned",
             "payment_recorded",
+            "payment_shared",
             "refund_recorded",
             "refund_kept",
             "return_created",
@@ -19019,7 +19024,7 @@
           "type": "string",
           "nullable": true,
           "maxLength": 120,
-          "description": "The bank, cheque or transfer reference."
+          "description": "The transaction, bank or cheque reference, such as a bKash transaction id. One already recorded on another payment is refused with 409 `payment_reference_used` (`details.orderId`, `details.orderNumber`); capitals and spaces do not matter. Not checked for `cash` and `other`."
          },
          "note": {
           "type": "string",
@@ -19030,6 +19035,10 @@
           "type": "integer",
           "minimum": 1,
           "description": "The order's revision you read: `revision` in the order orders.get and every order write answer (the dashboard's order page calls it `version`). A change since is refused with 409 `order_revision_conflict` and nothing changes. Omit it to act on the order as it is."
+         },
+         "allowReusedReference": {
+          "type": "boolean",
+          "description": "Record it although its reference is on another recorded payment: one transfer paid for both. Ask staff first."
          },
          "allowOpenAttempt": {
           "type": "boolean",
@@ -23203,7 +23212,11 @@
           },
           "minItems": 1,
           "maxItems": 99,
-          "description": "Which order lines (and how many units of each) the refund is for; each at most its quantity less what earlier refunds named. They set no amount. Omit for an amount-only refund."
+          "description": "Which order lines (and how many units of each) the refund is for; each at most its quantity less what earlier refunds named. They set no amount. They say what the refund's documents show, not what the order owes: money for units that have not come back settles no returned goods, any other refund does unless it is marked `goodwill`."
+         },
+         "goodwill": {
+          "type": "boolean",
+          "description": "True for money given for no item (a late delivery): items that come back later are still owed in full. Without it, a refund settles what the order owes for returned goods, now or later. Not together with lines."
          },
          "reason": {
           "type": "string",

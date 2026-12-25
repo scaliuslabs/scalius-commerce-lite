@@ -124,7 +124,7 @@ function isOnlineMethod(paymentMethod: string | null | undefined): boolean {
 function isPrepaidPaymentMethod(paymentMethod: string | null | undefined): boolean {
   const method = normalize(paymentMethod);
   const kind = orderPaymentKind(method);
-  return isOnlineMethod(method) || kind === "gift_card" || kind === "paid_to_store";
+  return isOnlineMethod(method) || kind === "gift_card" || kind === "none" || kind === "paid_to_store";
 }
 
 type OrderDeliveryFacts = Partial<Pick<OrderFulfilmentView, "requiresShipping" | "shippingMethodKind">>;

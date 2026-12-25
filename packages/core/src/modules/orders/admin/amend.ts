@@ -33,7 +33,7 @@ import {
 } from "../../inventory";
 import { sql, eq, inArray, isNull, and } from "drizzle-orm";
 import { customerAddressColumns, guestRecordForContact, insertCustomer, type ResolvedAddress } from "../../customers";
-import { nothingHandedOverCondition } from "../../order-kernel";
+import { nothingHandedOverCondition, orderWriteConflict } from "../../order-kernel";
 import { orderShippingAddressColumns, resolveOrderAddress } from "../shipping-address";
 import {
     orderBillingAddressColumns,
@@ -48,7 +48,7 @@ import type {
     ConfirmManualOrderAmendmentInput,
     PreviewManualOrderAmendmentInput,
 } from "../validation";
-import { AppError, NotFoundError, ValidationError, ConflictError, ServiceUnavailableError } from "@scalius/core/errors";
+import { AppError, NotFoundError, OrderRevisionConflictError, ValidationError, ConflictError, ServiceUnavailableError } from "@scalius/core/errors";
 import { buildOrderEventInsert, newOrderEventId, recordOrderEvent } from "../timeline";
 import { currentWarrantyRevisionSql } from "../commit-order";
 import { paymentTakenCondition, paymentUnderwayCondition, requestSessionCancelStatement, resolveOrderCurrencySnapshot } from "../../payments";
@@ -163,9 +163,7 @@ async function requireAmendableOrder(
         .get();
     if (!order) throw new NotFoundError("Order not found");
     if (order.version !== expectedVersion) {
-        throw new ConflictError(
-            "This order changed after you opened it. Reload and review the latest values.",
-        );
+        throw new OrderRevisionConflictError();
     }
     const readiness = await getOrderEditReadiness(db, orderId);
     if (!readiness?.items.allowed) {
@@ -707,9 +705,7 @@ export async function confirmManualOrderAmendment(
             || isInventoryReservationConflictError(error)
             || isPreparedReservedStockReleaseConflictError(error)
         ) {
-            throw new ConflictError(
-                "This order changed while the amendment was being confirmed. Reload and review it.",
-            );
+            throw await orderWriteConflict(db, orderId, data.expectedVersion, "This order's stock, payment or delivery changed while it was being saved. Reload and review it.");
         }
         throw error;
     }

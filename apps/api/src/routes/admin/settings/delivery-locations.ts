@@ -35,6 +35,7 @@ import {
 } from "../../../schemas/responses";
 import { isDatabaseError } from "@scalius/database/client";
 import { PERMISSIONS } from "@scalius/core/auth/rbac/permissions";
+import { DELIVERY_PLACES_READ } from "@scalius/core/auth/rbac/route-permissions/shared";
 
 const app = adminRouter();
 type AppRouteHandler<R extends RouteConfig> = RouteHandler<R, { Bindings: Env }>;
@@ -210,7 +211,7 @@ const listRoute = createRoute({
     method: "get",
     path: "/",
     operationId: "dashboard.delivery_locations.list",
-    permission: PERMISSIONS.SETTINGS_DELIVERY_LOCATIONS_VIEW,
+    permission: DELIVERY_PLACES_READ,
     when: "Use when listing or searching delivery places (cities, zones, areas).",
     tags: ["Admin - Delivery Locations"],
     summary: "List places (delivery locations)",

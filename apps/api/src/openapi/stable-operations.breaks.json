@@ -4881,6 +4881,13 @@
  {
   "snapshot": "stable-operations.snapshot.json",
   "from": "3b7a2f6349b88cde",
+  "change": "behaviour: payments.create records money on any open order that owes it, not only on invoices, and refuses a reference another recorded payment has (409 payment_reference_used) or an order whose courier is being booked (409 courier_booking).",
+  "reason": "Pre-release (money received by hand, Dec 25, 2026): a bKash transfer for a cash on delivery or an unpaid online order could not be written down at all, and two people could record one transfer twice. `allowReusedReference` records a transfer that paid two orders; a booking stops it for at most its 15 minute lease, so the courier is never told an amount that is already paid.",
+  "type": "break"
+ },
+ {
+  "snapshot": "stable-operations.snapshot.json",
+  "from": "3b7a2f6349b88cde",
   "change": "discounts.update input body.startsAt: the default changed from null to none.",
   "reason": "An update changes only the fields it names: a field left out keeps its stored value instead of going back to a default, so a changed percentage no longer drops the end date, the limits or the audience. Send null or an empty list to clear one.",
   "type": "break"

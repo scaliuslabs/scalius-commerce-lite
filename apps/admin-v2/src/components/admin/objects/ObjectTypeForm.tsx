@@ -20,7 +20,7 @@ import { PageHeader } from "~/components/admin/resource/PageHeader";
 import { ReadOnlyNotice } from "~/components/admin/resource/ReadOnlyNotice";
 import { SettingsField } from "~/components/admin/settings/SettingsPage";
 import { ConfirmDialog } from "~/components/admin/shared/ConfirmDialog";
-import { SaveBarProvider, SaveErrorBanner, useSaveBar, useSaveScope } from "~/components/admin/shared/SaveBar";
+import { SaveBarProvider, SaveErrorBanner, useSaveBar, useSaveScope, problemsAt } from "~/components/admin/shared/SaveBar";
 import { Alert, AlertDescription } from "~/components/ui/alert";
 import { Button } from "~/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "~/components/ui/card";
@@ -133,7 +133,15 @@ function TypeFormPage({ initial }: { initial: ObjectType | null }) {
   useSaveBar({
     label: t("detailsTitle"),
     dirty,
-    invalid: !canEdit || hasTypeProblems(problems),
+    locked: !canEdit,
+    problems: problemsAt({
+      "object-name": say(problems.name),
+      "object-handle": say(problems.handle),
+      ...Object.fromEntries(Object.entries(problems.rows).flatMap(([rowId, row]) => [
+        [`object-field-${rowId}-name`, say(row.name)], [`object-field-${rowId}-key`, say(row.key)],
+      ])),
+      "object-add-field": say(problems.fields),
+    }),
     fields: fieldId,
     save: async () => {
       const sent = draft;
@@ -214,7 +222,7 @@ function TypeFormPage({ initial }: { initial: ObjectType | null }) {
                   <CardTitle>{t("detailsTitle")}</CardTitle>
                 </CardHeader>
                 <CardContent className="space-y-4">
-                  <SettingsField id="object-name" label={t("name")} help={t("nameHelp")} error={say(problems.name)}>
+                  <SettingsField id="object-name" label={t("name")} help={t("nameHelp")}>
                     <Input
                       id="object-name"
                       value={draft.name}
@@ -227,7 +235,6 @@ function TypeFormPage({ initial }: { initial: ObjectType | null }) {
                     id="object-handle"
                     label={t("handle")}
                     help={creating ? t("handleHelp", { binding }) : t("handleFixed", { binding })}
-                    error={say(problems.handle)}
                   >
                     <Input
                       id="object-handle"
@@ -276,7 +283,7 @@ function TypeFormPage({ initial }: { initial: ObjectType | null }) {
                           </Button>
                         </div>
                         <FieldRow>
-                          <SettingsField id={`${rid}-name`} label={t("fieldName")} error={say(rowProblems?.name)}>
+                          <SettingsField id={`${rid}-name`} label={t("fieldName")}>
                             <Input
                               id={`${rid}-name`}
                               value={row.name}
@@ -302,7 +309,6 @@ function TypeFormPage({ initial }: { initial: ObjectType | null }) {
                             id={`${rid}-key`}
                             label={t("fieldKey")}
                             help={row.saved ? t("fieldKeyFixed") : t("fieldKeyHelp")}
-                            error={say(rowProblems?.key)}
                           >
                             <Input
                               id={`${rid}-key`}
@@ -357,6 +363,7 @@ function TypeFormPage({ initial }: { initial: ObjectType | null }) {
                   {problems.fields && revealed ? <p role="alert" className="text-body text-destructive">{say(problems.fields)}</p> : null}
                   {draft.fields.length < OBJECT_FIELDS_MAX ? (
                     <Button
+                      id="object-add-field"
                       type="button"
                       variant="outline"
                       size="sm"

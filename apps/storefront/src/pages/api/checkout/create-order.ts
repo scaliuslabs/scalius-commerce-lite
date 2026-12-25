@@ -2,6 +2,7 @@
 // Server-side proxy: keeps checkout same-origin while calling the public,
 // proof/origin-guarded backend order route.
 
+import { isSettledAtCheckout } from "@scalius/shared/order-payment-methods";
 import type { APIRoute } from "astro";
 import { shouldRejectCrossOriginCookieRequest } from "@scalius/shared/request-origin-guard";
 import type { CreateOrderPayload } from "@/lib/api/types";

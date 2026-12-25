@@ -7,7 +7,7 @@ import { claimGuestOrderToAccount } from "@scalius/core/modules/orders";
 import { buyerUiOrderLines, getCustomerOrderDetailForOrder, getCustomerOwnedOrderForDetail, getCustomerPaymentSessionOrderForDetail } from "@scalius/core/modules/orders";
 import { listOrderDiscountLines } from "@scalius/core/modules/promotions";
 import { orderDiscountLineSchema, presentOrderDiscountLines } from "../../schemas/storefront-discounts";
-import { buyerOrderProgressSchema, buyerOrderTimelineSchema } from "../../schemas/order-tracking";
+import { buyerOrderProgressSchema, buyerOrderTimelineSchema, parcelItemsSchema } from "../../schemas/order-tracking";
 import {
     CUSTOMER_ORDER_SUPPORT_REQUEST_TYPES,
     getOrderSupportRequestStatusLabel,
@@ -263,6 +263,7 @@ const customerOrderDetailSchema = z.object({
     note: z.string().nullable(),
     shipmentAmount: z.number().nullable(),
     isFinalShipment: z.boolean(),
+    items: parcelItemsSchema,
     statusLabel: z.string(),
     lastChecked: nullableTimestampSchema,
     updatedAt: nullableTimestampSchema,

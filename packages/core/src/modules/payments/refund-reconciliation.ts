@@ -53,9 +53,10 @@ const REFUND_RECONCILIATION_LEASE_SECONDS = 5 * 60;
 const REFUND_RECONCILIATION_RETRY_SECONDS = 15 * 60;
 const REFUND_RECONCILIATION_MANUAL_REVIEW_SECONDS = 6 * 60 * 60;
 const MAX_REFUND_RECONCILIATION_ERROR_LENGTH = 500;
+/** `metadata.source` of a refund made at the provider, outside Scalius: it names no lines and has no record. */
+const EXTERNAL_REFUND_SOURCE = "external_refund_webhook";
 /** webhook_events.event_type of a provider-reported refund awaiting import. */
 export const REFUND_OBSERVED_EVENT_TYPE = "refund.observed";
-const EXTERNAL_REFUND_SOURCE = "external_refund_webhook";
 /**
  * Why a provider-reported refund still waits: one of the order's own refunds
  * is in flight (its provider refund id not yet recorded). Not a merchant

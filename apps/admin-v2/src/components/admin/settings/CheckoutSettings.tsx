@@ -35,10 +35,11 @@ import {
 } from "~/lib/api-query-options/settings-screens";
 import { queryKeys } from "~/lib/query-keys";
 import { useMessages } from "~/i18n";
+import { fieldErrorMessages } from "~/i18n/save-bar";
 import { settingsMessages } from "~/i18n/settings";
 import { checkoutMessages } from "~/i18n/settings-checkout";
 import { ConfirmDialog } from "../shared/ConfirmDialog";
-import { useSaveBar } from "../shared/SaveBar";
+import { useSaveBar, problemsAt } from "../shared/SaveBar";
 import { useCheckoutFlowForm } from "./PaymentsSettings";
 import { SettingsLoadFailure } from "./SettingsLoadFailure";
 import { SettingsCard, SettingsDialog, SettingsField, SettingsRow, SettingsCardLoading } from "./SettingsPage";
@@ -114,6 +115,8 @@ export const PAYMENT_START_TEXT_FIELDS = [
   "paymentPreparingText",
   "paymentRateExpiredText",
   "checkoutStorageBlockedText",
+  "nothingToPayText",
+  "nothingToPayDescriptionText",
 ] as const;
 /** The order form posted without JavaScript, refused before the order is placed. */
 export const ORDER_PROBLEM_TEXT_FIELDS = [
@@ -252,7 +255,7 @@ function FormFields({ language, disabled }: { language: Language | undefined; di
     },
     fields: (path) => `checkout-field-${path}`,
   });
-  useSaveBar({ ...entry, label: t("contactTitle"), invalid: disabled });
+  useSaveBar({ ...entry, label: t("contactTitle"), locked: disabled });
   return FORM_FIELDS.map(([key, label, help]) => (
     <SettingsCheckbox
       key={key}
@@ -274,7 +277,7 @@ export function CustomerContactCard() {
   // Requiring accounts fails closed until customer sign-in is known to work.
   const signInReady = readiness.data?.hasUsableCustomerSignIn === true;
   const { values, setValue, isLoaded, isLoadError, refetch } = useCheckoutFlowForm(
-    (draft) => draft.guestCheckoutEnabled || signInReady,
+    (draft) => problemsAt({ "checkout-guest": draft.guestCheckoutEnabled === false && !signInReady && t("signInNotReady") }),
     t("contactTitle"),
   );
   if (isLoadError) return <SettingsLoadFailure title={t("loadFlow")} onRetry={refetch} />;
@@ -290,9 +293,6 @@ export function CustomerContactCard() {
         disabled={!canEdit}
         onCheckedChange={(on) => setValue("guestCheckoutEnabled", on)}
       />
-      {!values.guestCheckoutEnabled && !signInReady ? (
-        <p role="alert" className="text-body text-destructive">{t("signInNotReady")}</p>
-      ) : null}
       <SettingsCheckbox
         id="checkout-full-billing"
         label={t("fullBillingAddress")}
@@ -331,7 +331,7 @@ export function CustomerContactCard() {
 export function DigitalDeliveryCard() {
   const t = useMessages(checkoutMessages);
   const canEdit = useCanEditCheckout();
-  const { values, setValue, isLoaded, isLoadError, refetch } = useCheckoutFlowForm(() => true, t("digitalDeliveryTitle"));
+  const { values, setValue, isLoaded, isLoadError, refetch } = useCheckoutFlowForm(undefined, t("digitalDeliveryTitle"));
   if (isLoadError) return <SettingsLoadFailure title={t("digitalDeliveryTitle")} onRetry={refetch} />;
   if (!isLoaded) return <SettingsCardLoading />;
   const modes = [
@@ -381,6 +381,7 @@ function toDraft(language: Language | null): LanguageDraft {
 
 function LanguageForm({ language }: { language: Language | null }) {
   const t = useMessages(checkoutMessages);
+  const fieldErrors = useMessages(fieldErrorMessages);
   const common = useMessages(settingsMessages);
   const refresh = useRefreshLanguages();
   const latest = useLatestLanguage(language?.id);
@@ -397,7 +398,14 @@ function LanguageForm({ language }: { language: Language | null }) {
     },
     fields: (path) => ({ name: "language-name", code: "language-code" } as Record<string, string>)[path],
   });
-  useSaveBar({ ...entry, invalid: !draft.name.trim() || !draft.code.trim() || !termsTextKeepsLinks(draft.languageData) });
+  useSaveBar({
+    ...entry,
+    problems: problemsAt({
+      "language-name": !draft.name.trim() && fieldErrors("required"),
+      "language-code": !draft.code.trim() && fieldErrors("required"),
+      "language-terms": !termsTextKeepsLinks(draft.languageData) && t("termsLinksMissing"),
+    }),
+  });
   const remove = useCommand({
     mutationFn: () => apiData(deleteApiV1AdminSettingsCheckoutLanguagesById({ path: { id: language!.id } })),
     onSuccess: async () => {
@@ -440,7 +448,6 @@ function LanguageForm({ language }: { language: Language | null }) {
         id="language-terms"
         label={t("termsText")}
         help={t("termsTextHelp")}
-        error={termsTextKeepsLinks(draft.languageData) ? null : t("termsLinksMissing")}
       >
         <Textarea id="language-terms" rows={2} value={draft.languageData.termsText ?? ""} onChange={(event) => setText("termsText", event.target.value)} />
       </SettingsField>

@@ -706,6 +706,9 @@ export const ENGLISH_CHECKOUT_LANGUAGE_DATA = {
   amountDueText: "Amount due",
   paidWithGiftCardText: "Paid with gift card",
   paidWithGiftCardDescriptionText: "Your gift cards cover the whole order.",
+  // An order that costs nothing (a discount covers it all, or every item is free).
+  nothingToPayText: "Nothing to pay",
+  nothingToPayDescriptionText: "This order costs nothing. Place it to finish.",
   giftCardPayOnDeliveryText: "Pay {amount} when you receive your order",
   giftCardCheckoutStepText: "Have a gift card? Pay with it on the next step",
   // A product cash can't pay for on a store that takes only cash and holds a live gift card.
@@ -1456,6 +1459,8 @@ export const BANGLA_CHECKOUT_LANGUAGE_DATA: CheckoutLanguageData = {
   amountDueText: "পরিশোধযোগ্য টাকা",
   paidWithGiftCardText: "গিফট কার্ডে পরিশোধিত",
   paidWithGiftCardDescriptionText: "আপনার গিফট কার্ডেই পুরো অর্ডারের দাম পরিশোধ হচ্ছে।",
+  nothingToPayText: "কিছু পরিশোধ করতে হবে না",
+  nothingToPayDescriptionText: "এই অর্ডারে কোনো খরচ নেই। শেষ করতে অর্ডার করুন।",
   giftCardPayOnDeliveryText: "অর্ডার পাওয়ার সময় {amount} পরিশোধ করুন",
   giftCardCheckoutStepText: "গিফট কার্ড আছে? পেমেন্ট ধাপে ব্যবহার করুন",
   giftCardPaysText: "এই পণ্যের দাম এখানে ক্যাশে দেওয়া যায় না। চেকআউটে গিফট কার্ড দিয়ে দাম দিন।",

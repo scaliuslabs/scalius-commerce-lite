@@ -407,6 +407,8 @@ export interface CustomerOrderShipment {
   courierName: string | null;
   /** Buyer words for the courier state ("On its way"); never provider states. */
   statusLabel: string;
+  /** What it carries when the order went out in parts. */
+  items?: Array<{ name: string | null; variantLabel: string | null; quantity: number }>;
   lastChecked: string | null;
   updatedAt: string | null;
   createdAt: string | null;

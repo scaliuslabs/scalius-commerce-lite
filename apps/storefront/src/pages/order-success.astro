@@ -49,6 +49,7 @@ import { payCopy } from "@/lib/pay-copy";
 import { serverPagePath } from "@/lib/server-presence";
 
 import { checkoutLanguageBaseCode } from "@scalius/shared/checkout-language-format";
+import { isSettledAtCheckout } from "@scalius/shared/order-payment-methods";
 import { ENGLISH_CHECKOUT_LANGUAGE_DATA } from "@scalius/shared/checkout-language";
 import { pageWords } from "@/lib/checkout/page-words";
 import { receiptLinkRecoveryState } from "@/lib/order-success-recovery";
@@ -58,6 +59,7 @@ import {
   orderProgressMarkup,
   orderShipmentMarkup,
   orderTimelineMarkup,
+  parcelContentsText,
   safeTrackingUrl,
   type OrderTrackingText,
 } from "@/lib/order-tracking-markup";
@@ -244,7 +246,7 @@ const receiptTracking = statusView ? order?.tracking ?? null : null;
 // Pickup and no-delivery orders track as "Ready for pickup"/"Picked up" or "Preparing"/"Completed".
 // In the page's words by their keys, as every order-status surface words them (presentOrderTracking).
 const tracking = order && receiptTracking
-  ? presentOrderTracking(receiptTracking, receiptTracking.shipments[0]?.courierName ?? null, order, copy)
+  ? presentOrderTracking(receiptTracking, order, copy)
   : null;
 const trackingText: OrderTrackingText = {
   done: copy.orderTrackingStepDoneText,
@@ -257,6 +259,7 @@ const trackingShipments = (tracking?.shipments ?? []).map((shipment) => orderShi
   courier: shipment.courierName,
   trackingId: shipment.trackingId,
   trackingUrl: safeTrackingUrl(shipment.trackingUrl),
+  contents: parcelContentsText(shipment.items, checkoutLanguage.code),
 }, trackingText)).join("");
 // Keep shopping, on the fresh confirmation only (never the status view):
 // products related to what was just ordered, from public catalog data.

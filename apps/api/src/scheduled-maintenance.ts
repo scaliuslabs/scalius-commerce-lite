@@ -512,8 +512,7 @@ export const MAINTENANCE_SWEEPS: readonly MaintenanceSweep[] = [
           send: undefined,
           orderIds: [booked.orderId],
           newStatus: booked.orderStatus,
-          trackingByOrderId: { [booked.orderId]: booked.trackingId },
-          dedupeKeyByOrderId: { [booked.orderId]: `shipment:${booked.shipmentId}:order_${booked.orderStatus}` },
+          parcelByOrderId: { [booked.orderId]: booked },
           source: "expired-shipment-claim-sweep",
         });
       }

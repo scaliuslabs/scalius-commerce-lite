@@ -237,8 +237,7 @@ async function handleCourierWebhook(c: Context<{ Bindings: Env }>, courierId: st
         send: notificationSender(c),
         orderIds: [settled.finalized.orderId],
         newStatus: settled.finalized.orderStatus,
-        trackingByOrderId: { [settled.finalized.orderId]: settled.finalized.trackingId },
-        dedupeKeyByOrderId: { [settled.finalized.orderId]: `shipment:${shipment.id}:order_${settled.finalized.orderStatus}` },
+        parcelByOrderId: { [settled.finalized.orderId]: { shipmentId: shipment.id, trackingId: settled.finalized.trackingId } },
         source: "courier-webhook",
       });
     }
@@ -301,7 +300,7 @@ async function handleCourierWebhook(c: Context<{ Bindings: Env }>, courierId: st
       db,
       send: notificationSender(c),
       statusChange: statusResult?.statusChange ?? null,
-      trackingId: shipment.trackingId,
+      parcel: { shipmentId: shipment.id, trackingId: shipment.trackingId },
       source: "courier-webhook",
     });
 

@@ -16,27 +16,27 @@ import { emiSettingsQuery } from "~/lib/api-query-options/emi";
 import { useMessages } from "~/i18n";
 import { settingsMessages } from "~/i18n/settings";
 import { emiMessages } from "~/i18n/settings-emi";
-import { SettingsCard, SettingsCardLoading } from "./SettingsPage";
+import { SettingsCard, SettingsCardLoading, SettingsField } from "./SettingsPage";
 import { SettingsCheckbox } from "./SettingsCheckbox";
 import { SettingsLoadFailure } from "./SettingsLoadFailure";
-import { Field } from "~/components/ui/field";
+import { problemsAt } from "~/components/admin/shared/SaveBar";
 
 type EmiDocument = ApiResult<typeof getApiV1AdminSettingsEmi>;
 type EmiValues = Omit<EmiDocument, "revision">;
 type Plan = EmiValues["plans"][number];
 
 
-/** Why each plan can't be saved yet, one line per problem. */
-function emiPlanProblems(values: EmiValues, t: (key: "planProvider" | "planMonths" | "planFee" | "planMin", vars: { row: number }) => string): string[] {
-  const lines: string[] = [];
-  values.plans.forEach((plan, index) => {
+/** Why each plan can't be saved yet, at the field to fix. */
+function emiPlanProblems(values: EmiValues, t: (key: "planProvider" | "planMonths" | "planFee" | "planMin", vars: { row: number }) => string) {
+  return problemsAt(Object.assign({}, ...values.plans.map((plan, index) => {
     const row = index + 1;
-    if (!plan.provider.trim()) lines.push(t("planProvider", { row }));
-    if (!Number.isInteger(plan.months) || plan.months < EMI_MIN_MONTHS || plan.months > EMI_MAX_MONTHS) lines.push(t("planMonths", { row }));
-    if (!Number.isFinite(plan.feePercentage) || plan.feePercentage < 0 || plan.feePercentage > 50) lines.push(t("planFee", { row }));
-    if (!Number.isFinite(plan.minAmount) || plan.minAmount < 0) lines.push(t("planMin", { row }));
-  });
-  return lines;
+    return {
+      [`emi-${plan.id}-provider`]: !plan.provider.trim() && t("planProvider", { row }),
+      [`emi-${plan.id}-months`]: (!Number.isInteger(plan.months) || plan.months < EMI_MIN_MONTHS || plan.months > EMI_MAX_MONTHS) && t("planMonths", { row }),
+      [`emi-${plan.id}-fee`]: (!Number.isFinite(plan.feePercentage) || plan.feePercentage < 0 || plan.feePercentage > 50) && t("planFee", { row }),
+      [`emi-${plan.id}-min`]: (!Number.isFinite(plan.minAmount) || plan.minAmount < 0) && t("planMin", { row }),
+    };
+  })));
 }
 
 /**
@@ -48,7 +48,6 @@ export function EmiPlansCard() {
   const common = useMessages(settingsMessages);
   const { code } = useCurrency();
   const canEdit = useHasPermission(ADMIN_PERMISSIONS.SETTINGS_GENERAL_EDIT);
-  const problemsOf = (values: EmiValues) => emiPlanProblems(values, t);
   const { values, setValue, isLoaded, isLoadError, refetch } = useSettingsForm<EmiValues, EmiDocument>({
     label: t("title"),
     queryKey: emiSettingsQuery.queryKey,
@@ -64,12 +63,11 @@ export function EmiPlansCard() {
     defaultValues: { enabled: false, plans: [] },
     errorMessage: common("saveFailed"),
     canEdit,
-    isValid: (draft) => problemsOf(draft).length === 0,
+    problems: (draft) => emiPlanProblems(draft, t),
   });
   if (isLoadError) return <SettingsLoadFailure title={t("loadFailed")} onRetry={refetch} />;
   if (!isLoaded) return <SettingsCardLoading />;
 
-  const problems = problemsOf(values);
   const update = (id: string, patch: Partial<Plan>) =>
     setValue("plans", values.plans.map((plan) => (plan.id === id ? { ...plan, ...patch } : plan)));
 
@@ -90,7 +88,7 @@ export function EmiPlansCard() {
               const idFor = (field: string) => `emi-${plan.id}-${field}`;
               return (
                 <li key={plan.id} className="grid gap-3 p-3 sm:grid-cols-12">
-                  <Field id={idFor("provider")} label={t("provider")} className="sm:col-span-4">
+                  <div className="sm:col-span-4"><SettingsField id={idFor("provider")} label={t("provider")}>
                     <Input
                       id={idFor("provider")}
                       maxLength={60}
@@ -99,16 +97,16 @@ export function EmiPlansCard() {
                       disabled={!canEdit}
                       onChange={(event) => update(plan.id, { provider: event.target.value })}
                     />
-                  </Field>
-                  <Field id={idFor("months")} label={t("months")} className="sm:col-span-2">
+                  </SettingsField></div>
+                  <div className="sm:col-span-2"><SettingsField id={idFor("months")} label={t("months")}>
                     <NumberInput id={idFor("months")} integer value={plan.months} disabled={!canEdit} onValueChange={(months) => update(plan.id, { months: months ?? Number.NaN })} />
-                  </Field>
-                  <Field id={idFor("fee")} label={t("fee")} className="sm:col-span-2">
+                  </SettingsField></div>
+                  <div className="sm:col-span-2"><SettingsField id={idFor("fee")} label={t("fee")}>
                     <PercentInput id={idFor("fee")} value={plan.feePercentage} disabled={!canEdit} onValueChange={(fee) => update(plan.id, { feePercentage: fee ?? 0 })} />
-                  </Field>
-                  <Field id={idFor("min")} label={t("minAmount")} className="sm:col-span-3">
+                  </SettingsField></div>
+                  <div className="sm:col-span-3"><SettingsField id={idFor("min")} label={t("minAmount")}>
                     <MoneyInput id={idFor("min")} currencyCode={code} value={plan.minAmount} disabled={!canEdit} onValueChange={(minAmount) => update(plan.id, { minAmount: minAmount ?? 0 })} />
-                  </Field>
+                  </SettingsField></div>
                   <div className="flex items-end justify-end sm:col-span-1">
                     {canEdit ? (
                       <Button
@@ -140,7 +138,6 @@ export function EmiPlansCard() {
             {t("addPlan")}
           </Button>
         ) : null}
-        {problems.map((problem) => <p key={problem} role="alert" className="text-body text-destructive">{problem}</p>)}
       </div>
     </SettingsCard>
   );
