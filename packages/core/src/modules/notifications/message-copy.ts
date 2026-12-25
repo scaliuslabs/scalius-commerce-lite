@@ -374,7 +374,7 @@ const BN: MessageCopy = {
     },
     payment_disputed: {
       title: "একটি পেমেন্ট নিয়ে বিরোধ উঠেছে",
-      body: (order) => `অর্ডার ${order}-এর ক্রেতা তাঁর ব্যাংকে পেমেন্টটি নিয়ে আপত্তি জানিয়েছেন। নির্ধারিত সময়ের আগে বিরোধের জবাব দিন; রিফান্ড করবেন না।`,
+      body: (order) => `অর্ডার ${order}-এর কাস্টমার তাঁর ব্যাংকে পেমেন্টটি নিয়ে আপত্তি জানিয়েছেন। নির্ধারিত সময়ের আগে বিরোধের জবাব দিন; রিফান্ড করবেন না।`,
     },
     emailSubject: (store, title) => `${store ? `[${store}] ` : ""}${title}`,
     action: "অর্ডার দেখুন",
@@ -395,8 +395,8 @@ const BN: MessageCopy = {
   channelBlocked: {
     channel: { email: "ইমেইল", sms: "এসএমএস", whatsapp: "হোয়াটসঅ্যাপ", push: "পুশ" },
     title: (channel) => `${channel} মেসেজ যাচ্ছে না`,
-    body: (channel) => `${channel} সেবাদাতা আপনার স্টোরের সেটিংস গ্রহণ করেনি। ক্রেতাদের মেসেজ অপেক্ষায় আছে, আবার ঠিক হলে চলে যাবে। সেটিংস → নোটিফিকেশন থেকে দেখে নিন।`,
-    keyUnreadable: (channel) => `সেভ করা ${channel} কী আর খোলা যাচ্ছে না। ক্রেতাদের মেসেজ অপেক্ষায় আছে, কী আবার সেভ করলে চলে যাবে। সেটিংস → নোটিফিকেশন থেকে শুরু করুন।`,
+    body: (channel) => `${channel} সেবাদাতা আপনার স্টোরের সেটিংস গ্রহণ করেনি। কাস্টমারদের মেসেজ অপেক্ষায় আছে, আবার ঠিক হলে চলে যাবে। সেটিংস → নোটিফিকেশন থেকে দেখে নিন।`,
+    keyUnreadable: (channel) => `সেভ করা ${channel} কী আর খোলা যাচ্ছে না। কাস্টমারদের মেসেজ অপেক্ষায় আছে, কী আবার সেভ করলে চলে যাবে। সেটিংস → নোটিফিকেশন থেকে শুরু করুন।`,
   },
   adPurchasesHeld: {
     title: (platform) => `${platform} আপনার বিক্রির খবর পাচ্ছে না`,
@@ -404,7 +404,7 @@ const BN: MessageCopy = {
   },
   goodsNotSent: {
     title: (messages) => `${formatNumber(messages, "bn-BD")}টি ডাউনলোড বা গিফট কার্ডের মেসেজ যায়নি`,
-    body: (orders, more) => `মেসেজের মাধ্যম কাজ না করায় এগুলো ৩০ দিন অপেক্ষায় ছিল।${orders ? ` অর্ডার: ${orders}${more > 0 ? ` এবং আরও ${formatNumber(more, "bn-BD")}টি` : ""}।` : ""} ক্রেতাদের কেনা জিনিস অন্যভাবে পৌঁছে দিন এবং সেটিংস → নোটিফিকেশন দেখে নিন।`,
+    body: (orders, more) => `মেসেজের মাধ্যম কাজ না করায় এগুলো ৩০ দিন অপেক্ষায় ছিল।${orders ? ` অর্ডার: ${orders}${more > 0 ? ` এবং আরও ${formatNumber(more, "bn-BD")}টি` : ""}।` : ""} কাস্টমারদের কেনা জিনিস অন্যভাবে পৌঁছে দিন এবং সেটিংস → নোটিফিকেশন দেখে নিন।`,
   },
   webhookDisabled: {
     title: "ওয়েবহুক বন্ধ করা হয়েছে",
@@ -412,7 +412,7 @@ const BN: MessageCopy = {
   },
   conversation: {
     sharedProducts: (count) => `${formatNumber(count, "bn-BD")}টি পণ্য শেয়ার করা হয়েছে`,
-    staffTitle: (order) => (order ? `${order} নিয়ে নতুন মেসেজ` : "ক্রেতার নতুন মেসেজ"),
+    staffTitle: (order) => (order ? `${order} নিয়ে নতুন মেসেজ` : "কাস্টমারের নতুন মেসেজ"),
     staffBody: "পড়তে ও উত্তর দিতে ইনবক্স খুলুন।",
     staffEmailSubject: (store, order, customer) => `${store ? `[${store}] ` : ""}${customer}-এর নতুন মেসেজ${order ? ` (${order})` : ""}`,
     staffEmailBody: (customer, order) => `${customer} একটি মেসেজ পাঠিয়েছেন${order ? ` (অর্ডার ${order})` : ""}। পড়তে ও উত্তর দিতে ইনবক্স খুলুন।`,

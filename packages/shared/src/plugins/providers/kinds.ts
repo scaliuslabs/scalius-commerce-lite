@@ -13,7 +13,7 @@
 //
 // Kept free of zod: the sandbox wrapper and the SDK root bundle this file.
 
-import { appTextIn, isAppText, type AppText } from "../reader-text";
+import { englishWords, isAppText, type AppText } from "../reader-text";
 
 export const PROVIDER_KINDS = [
   "payment", "courier", "sms", "email", "courier_history", "tax", "translation", "ai",
@@ -160,7 +160,8 @@ const ERROR_CODE = /^[a-z][a-z0-9_.-]{0,63}$/;
  * merchant: never a raw provider body, a credential or buyer contact data.
  * `code` is a short stable identifier (`bkash_2023`, `provider_timeout`).
  * Give the message by language (`{ en, bn }`) and staff read their own
- * (`text` keeps them all; `message` is the English one until a reader is known).
+ * (`text` keeps them all; `message` is the English words until the platform
+ * writes it for a reader, its values included).
  */
 export class ProviderError extends Error {
   readonly category: ProviderErrorCategory;
@@ -169,7 +170,7 @@ export class ProviderError extends Error {
   readonly text: AppText;
 
   constructor(category: ProviderErrorCategory, message: AppText, options: { uncertain?: boolean; code?: string } = {}) {
-    super(appTextIn(message));
+    super(englishWords(message));
     this.text = message;
     this.name = "ProviderError";
     this.category = category;
@@ -184,10 +185,12 @@ export function providerErrorOf(error: unknown): ProviderError | null {
   if (!(error instanceof Error) && (typeof error !== "object" || error === null)) return null;
   const candidate = error as { category?: unknown; message?: unknown; text?: unknown; uncertain?: unknown; code?: unknown };
   if (!(PROVIDER_ERROR_CATEGORIES as readonly unknown[]).includes(candidate.category)) return null;
-  return new ProviderError(
+  const crossed = new ProviderError(
     candidate.category as ProviderErrorCategory,
     isAppText(candidate.text) ? candidate.text
       : typeof candidate.message === "string" ? candidate.message : "The provider could not complete the operation.",
     { uncertain: candidate.uncertain === true, ...(typeof candidate.code === "string" ? { code: candidate.code } : {}) },
   );
+  if (typeof candidate.message === "string") crossed.message = candidate.message;
+  return crossed;
 }

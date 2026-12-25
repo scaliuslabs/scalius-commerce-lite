@@ -5,6 +5,7 @@
 
 import { orderEventData } from "../../utils/agent-attribution";
 import { inJsonArray } from "../../utils/in-json-array";
+import { qualifiedColumn } from "../../utils/qualified-column";
 import { readGiftCardSettings } from "../settings";
 import { eq, inArray, sql, desc, and, type SQL } from "drizzle-orm";
 import {
@@ -33,7 +34,7 @@ import {
     type PaymentProvidersSource,
 } from "./gateways/registry";
 import { canOperateExistingPayments } from "./gateways/port";
-import { fulfilmentStatusAgain, orderFulfilmentStatusSql, REFUND_ATTEMPT_MACHINE, REFUND_TAKEN_STATUS, nothingHandedOverCondition, ownRefundId, refundAttemptMove, refundedBeforeLeavingSql, refundRecordMove, statusWithNothingLeftSql } from "../order-kernel";
+import { fulfilmentStatusAgain, orderFulfilmentStatusSql, REFUND_ATTEMPT_MACHINE, REFUND_TAKEN_STATUS, nothingHandedOverCondition, ownRefundId, refundAttemptMove, refundRecordMove, statusWithNothingLeftSql, loweredMinorSql, loweredUnitsSql, refundedUnitsSql, returnOwedUnitsSql, unitsLeftSql } from "../order-kernel";
 import { presentedSettlement } from "@scalius/shared/money-chain";
 import { orderMoneyDue } from "@scalius/shared/order-admin-actions";
 import { providerErrorOf } from "@scalius/shared/plugins/providers/kinds";
@@ -59,7 +60,7 @@ import {
   shipmentClaimShipmentStatusSql,
 } from "../order-kernel";
 import { fromMinor } from "@scalius/shared/money";
-import { refundLineValueMinor } from "@scalius/shared/refund-line-value";
+import { type NamedRefundUnits, type NamedUnitsAfterRefund, refundLineValueMinor, refundOfNamedUnits } from "@scalius/shared/refund-line-value";
 import { isSetAside, lateMoneyOnItsWay, latePaymentOf, mayReturnByHand, refundSourcePaymentId, returnedLatePayments, setAsideHeldSql, setAsideRowIds } from "./late-mark";
 import { latePaymentEventStatement } from "./held-payment";
 import { assertTypedRefundAmount } from "./refund-amount";
@@ -194,6 +195,8 @@ export interface RefundResult {
      */
     processingAmountMinor?: number;
     isFullRefund: boolean;
+    /** What became of the named units not sent yet. */
+    unsentUnits?: NamedUnitsAfterRefund;
     /** True when at least one allocation records a confirmed off-platform COD repayment. */
     manualSettlementRecorded?: boolean;
     /** This request key was already used: nothing new was refunded, notified or logged. */
@@ -541,47 +544,88 @@ function normalizeRefundLines(lines: RefundRequest["lines"]): RefundLineInput[] 
     return normalized.sort((left, right) => (left.orderItemId < right.orderItemId ? -1 : left.orderItemId > right.orderItemId ? 1 : 0));
 }
 
+/** A line of a refund as it is read, before what the refund makes of its units is decided. */
+type NamedLine = RefundLineInput & NamedRefundUnits & {
+    /** Of what it costs, the part of its units that are back. */
+    backCostMinor: number;
+    /** The price reductions its units had, which go off the order with them (zero or less), and those of its units that are back. */
+    loweredMinor: number;
+    backLoweredMinor: number;
+};
+
 /**
  * Each line is one of the order's and within what is left of it: its
- * quantity less what refunds that did not fail already named (the
+ * quantity less what refunds that took units off the order already named (the
  * `order_refund_lines_bounds_insert` trigger keeps it so under races) and
- * the units a settlement withheld (their money already went back). Answers
- * what the named units are worth; null when none is named.
+ * the units a settlement withheld (their money already went back).
  */
-async function refundableLinesValueMinor(db: Database, orderId: string, lines: readonly RefundLineInput[], pricesIncludeTax: boolean): Promise<number | null> {
-    if (lines.length === 0) return null;
+async function readNamedUnits(db: Database, orderId: string, lines: readonly RefundLineInput[], pricesIncludeTax: boolean): Promise<NamedLine[]> {
+    if (lines.length === 0) return [];
     const ids = lines.map((line) => line.orderItemId);
-    const [items, refunded, withheld] = await db.batch([
-        db.select({
-            id: orderItems.id, quantity: orderItems.quantity,
-            lineSubtotalMinor: orderItems.lineSubtotalMinor, discountAmountMinor: orderItems.discountAmountMinor, taxAmountMinor: orderItems.taxAmountMinor,
-        }).from(orderItems).where(and(eq(orderItems.orderId, orderId), inJsonArray(orderItems.id, ids))),
-        db.select({ orderItemId: orderRefundLines.orderItemId, quantity: sql<number>`sum(${orderRefundLines.quantity})` })
-            .from(orderRefundLines)
-            .innerJoin(orderRefunds, eq(orderRefunds.id, orderRefundLines.refundId))
-            .where(and(eq(orderRefundLines.orderId, orderId), inJsonArray(orderRefundLines.orderItemId, ids), sql`${orderRefunds.status} <> 'failed'`))
-            .groupBy(orderRefundLines.orderItemId),
-        db.select({ orderItemId: orderWithheldUnits.orderItemId, quantity: sql<number>`sum(${orderWithheldUnits.quantity})` })
-            .from(orderWithheldUnits)
-            .where(and(eq(orderWithheldUnits.orderId, orderId), inJsonArray(orderWithheldUnits.orderItemId, ids)))
-            .groupBy(orderWithheldUnits.orderItemId),
-    ]);
+    const id = qualifiedColumn(orderItems.id);
+    const items = await db.select({
+        id: orderItems.id, quantity: orderItems.quantity, fulfillmentType: orderItems.fulfillmentType,
+        lineSubtotalMinor: orderItems.lineSubtotalMinor, discountAmountMinor: orderItems.discountAmountMinor, taxAmountMinor: orderItems.taxAmountMinor,
+        refundedQuantity: refundedUnitsSql(id),
+        loweredMinor: loweredMinorSql(),
+        loweredQuantity: loweredUnitsSql(),
+        back: returnOwedUnitsSql(),
+        left: unitsLeftSql(),
+        withheld: sql<number>`COALESCE((SELECT sum(${qualifiedColumn(orderWithheldUnits.quantity)}) FROM ${orderWithheldUnits} WHERE ${qualifiedColumn(orderWithheldUnits.orderItemId)} = ${id}), 0)`.mapWith(Number),
+    }).from(orderItems).where(and(eq(orderItems.orderId, orderId), inJsonArray(orderItems.id, ids)));
     const itemOf = new Map(items.map((item) => [item.id, item]));
-    const named = new Map(refunded.map((row) => [row.orderItemId, Number(row.quantity) || 0]));
-    const already = new Map(named);
-    for (const row of withheld) already.set(row.orderItemId, (already.get(row.orderItemId) ?? 0) + (Number(row.quantity) || 0));
-    let valueMinor = 0;
-    for (const line of lines) {
+    return lines.map((line) => {
         const item = itemOf.get(line.orderItemId);
         if (!item) throw new ValidationError(`Order line ${line.orderItemId} is not a line of this order.`);
         const { quantity } = item;
-        const left = quantity - (already.get(line.orderItemId) ?? 0);
+        const left = quantity - item.refundedQuantity - item.withheld;
         if (line.quantity > left) {
             throw new ValidationError(`Order line ${line.orderItemId} has ${Math.max(0, left)} of ${quantity} left to refund.`);
         }
-        valueMinor += refundLineValueMinor({ ...item, refundedQuantity: named.get(item.id) ?? 0 }, line.quantity, pricesIncludeTax);
-    }
-    return valueMinor;
+        const costMinor = refundLineValueMinor(item, line.quantity, pricesIncludeTax);
+        // A bought gift card is taken back by any refund that names it: never only made cheaper.
+        const back = item.fulfillmentType === "gift_card" ? line.quantity : Math.min(line.quantity, item.back);
+        const backCostMinor = refundLineValueMinor(item, back, pricesIncludeTax);
+        const fullPrice = (units: number) => refundLineValueMinor({ ...item, loweredMinor: 0 }, units, pricesIncludeTax);
+        return {
+            ...line,
+            units: line.quantity,
+            costMinor,
+            back,
+            backCostMinor,
+            left: item.left,
+            loweredMinor: costMinor - fullPrice(line.quantity),
+            backLoweredMinor: backCostMinor - fullPrice(back),
+        };
+    });
+}
+
+/**
+ * The refund's lines as they are written. A price reduction is first for the
+ * named units that are back; the rest of it makes the others cheaper, each by
+ * its share of what they cost.
+ */
+function refundLineRows(lines: readonly NamedLine[], refund: { amountMinor: number; priceReduction: boolean }) {
+    const rows = lines.map(({ orderItemId, quantity, back, loweredMinor }) => ({ orderItemId, quantity, backQuantity: back, loweredMinor }));
+    if (!refund.priceReduction) return rows;
+    const rest = Math.max(0, refund.amountMinor - lines.reduce((sum, line) => sum + line.backCostMinor, 0));
+    const costs = lines.map((line) => line.costMinor - line.backCostMinor);
+    const total = costs.reduce((sum, cost) => sum + cost, 0);
+    let [cost, given] = [0, 0];
+    return rows.map((row, index) => {
+        cost += costs[index]!;
+        const through = Number(BigInt(rest) * BigInt(cost) / BigInt(total));
+        const share = through - given;
+        given = through;
+        return { ...row, loweredMinor: share + lines[index]!.backLoweredMinor };
+    });
+}
+
+/** What a refund asked for would make of the units it names that are not sent yet, for who approves it. */
+export async function namedUnitsAfterRefund(db: Database, refund: { orderId: string; amountMinor: number; lines: readonly RefundLineInput[] }): Promise<NamedUnitsAfterRefund | null> {
+    const order = await db.select({ paidAmountMinor: orders.paidAmountMinor, disputedMinor: orders.disputedMinor, pricesIncludeTax: orders.pricesIncludeTax }).from(orders).where(eq(orders.id, refund.orderId)).get();
+    if (!order) return null;
+    return refundOfNamedUnits(await readNamedUnits(db, refund.orderId, normalizeRefundLines(refund.lines), order.pricesIncludeTax), refund.amountMinor, heldMinor(order)).unsent;
 }
 
 const sameRefundLines = (left: readonly RefundLineInput[], right: readonly RefundLineInput[]) =>
@@ -1876,13 +1920,13 @@ function buildRefundStateNotificationFact(params: {
 const REFUND_CLAIM_CONFLICT = "refund_claim_conflict";
 const REFUND_LINES_CONFLICT = "refund_lines_withheld_conflict";
 
-/** Every named line still has room: units named by refunds that did not fail, this one's included, plus withheld units. */
+/** Every named line still has room: units refunds took off the order, this one's included, plus withheld units. */
 function refundLinesFitCondition(orderId: string, lines: readonly RefundLineInput[]): SQL {
     return sql`NOT EXISTS (
         SELECT 1 FROM ${orderItems} AS line
         WHERE line.order_id = ${orderId}
           AND line.id IN (SELECT value FROM json_each(${JSON.stringify(lines.map((item) => item.orderItemId))}))
-          AND (SELECT coalesce(sum(rl.quantity), 0) FROM ${orderRefundLines} AS rl
+          AND (SELECT coalesce(sum(CASE WHEN r.price_reduction = 1 THEN rl.back_quantity ELSE rl.quantity END), 0) FROM ${orderRefundLines} AS rl
                INNER JOIN ${orderRefunds} AS r ON r.id = rl.refund_id
                WHERE rl.order_item_id = line.id AND r.status <> 'failed')
             + (SELECT coalesce(sum(w.quantity), 0) FROM ${orderWithheldUnits} AS w WHERE w.order_item_id = line.id) > line.quantity
@@ -2220,7 +2264,7 @@ export async function prepareRefund(
     if (params.typedAmount && refundLines.length === 0) {
         if (order.returnOwedMinor !== refundAmount) await assertTypedRefundAmount(db, params.orderId, refundAmount);
     }
-    const namedValueMinor = await refundableLinesValueMinor(db, params.orderId, refundLines, order.pricesIncludeTax);
+    const namedLines = await readNamedUnits(db, params.orderId, refundLines, order.pricesIncludeTax);
 
     const capturedPayments = paymentLedgerRows
         .filter(isCapturedPaymentRow)
@@ -2237,12 +2281,13 @@ export async function prepareRefund(
         .filter((source) => isSetAside(source.payment.metadata))
         .reduce((sum, source) => sum + source.refundableMinor, 0));
     const isFullRefund = refundClosesOrder(order, ownRefundMinor);
+    const named = refundOfNamedUnits(namedLines, refundAmount, ownHeldMinor);
     let notForgivenMinor = notForgivenOf({
         amountMinor: ownRefundMinor,
         balanceDueMinor: order.balanceDueMinor,
         owedForGoodsMinor: order.returnOwedMinor,
         beyondMinor: order.beyondTotalMinor,
-        namedValueMinor,
+        namedValueMinor: namedLines.length > 0 ? named.costMinor : null,
         goodwill: params.goodwill === true,
     });
 
@@ -2355,6 +2400,8 @@ export async function prepareRefund(
     const resultGateway = getResultGateway(allocations);
     return {
         kind: "refund" as const,
+        named,
+        refundLineRows: refundLineRows(namedLines, { amountMinor: refundAmount, priceReduction: named.priceReduction }),
         order, settlement, currency, refundLines, requestKey, refundAmount, isFullRefund, giftCardClawback,
         claimVersion, refundGroupId, allocations, actor, storeCredit, decisions, hasManualCodAllocation,
         refundRequestHash, resultGateway,
@@ -2390,7 +2437,7 @@ export async function processRefund(
         };
     }
     const {
-        order, settlement, currency, refundLines, requestKey, refundAmount, isFullRefund, giftCardClawback,
+        order, settlement, currency, refundLines, refundLineRows: lineRows, named, requestKey, refundAmount, isFullRefund, giftCardClawback,
         claimVersion, refundGroupId, allocations, actor, storeCredit, decisions, hasManualCodAllocation,
         refundRequestHash, resultGateway,
     } = plan;
@@ -2437,16 +2484,18 @@ export async function processRefund(
                 settlement,
                 // The return of a payment that came late: it paid for nothing on the order.
                 goodwill: params.goodwill === true || params.sourcePaymentId !== undefined,
+                priceReduction: named.priceReduction,
                 createdAt: sql`unixepoch()`,
                 updatedAt: sql`unixepoch()`,
             }),
-            ...refundLines.map((line, index) => db.insert(orderRefundLines).values({
+            ...lineRows.map((line, index) => db.insert(orderRefundLines).values({
                 id: `${refundGroupId}_line_${index + 1}`,
                 refundId: refundGroupId,
                 orderId: params.orderId,
                 orderItemId: line.orderItemId,
                 quantity: line.quantity,
-                unsentQuantity: refundedBeforeLeavingSql(line.orderItemId, line.quantity),
+                backQuantity: line.backQuantity,
+                loweredMinor: line.loweredMinor,
                 createdAt: sql`unixepoch()`,
             })),
             // The lines' bounds trigger counts named units only: a settlement that withheld units
@@ -2522,7 +2571,7 @@ export async function processRefund(
         }
         if (isBatchGuardError(error, REFUND_LINES_CONFLICT)) {
             // Name the line that no longer fits, as the read before the claim does.
-            const namedValueMinor = await refundableLinesValueMinor(db, params.orderId, refundLines, order.pricesIncludeTax);
+            await readNamedUnits(db, params.orderId, refundLines, order.pricesIncludeTax);
             throw new ConflictError("The order's lines changed while this refund was prepared; review them and try again.");
         }
         if (isBatchGuardError(error, REFUND_CLAIM_CONFLICT)) {
@@ -2766,6 +2815,7 @@ export async function processRefund(
         // The provider took this part and is completing it: it counts as paid until it reports it done.
         ...(takenAmount > 0 ? { processingAmountMinor: takenAmount } : {}),
         isFullRefund,
+        ...(named.unsent ? { unsentUnits: named.unsent } : {}),
         manualSettlementRecorded: hasManualCodAllocation,
         settlement,
         ...(storeCredit && storeCreditCard ? {

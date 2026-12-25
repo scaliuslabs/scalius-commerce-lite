@@ -151,6 +151,11 @@
  * places) and a country's page reads nothing of its own. A country's save reads its answer in the write's round trip:
  * 5 -> 4 calls, 6 -> 8 statements. One product's group: the same 5 calls, 14 -> 16 statements. The product list counts
  * no total any more (a count of every product, which this meter does not see) and reads its page's rows by id: 27 -> 52.
+ * Purchasing on the app operations (2026-12-25): a purchase order or a transfer opens in one read, header, lines and
+ * history together (3 -> 2 calls), so each save, which answers the document, costs one call less too. Receiving 20 lines
+ * looks at every SKU's low-stock level in one read instead of two calls a line: 49 -> 12 calls, 97 -> 64 statements
+ * (a transfer sent: 51 -> 14). Two of those calls keep the first answer under the request's key, as for every app
+ * operation, and one reads the answer: the document, which its page read again before (3 calls more).
  * A shop without Firebase (2026-12-25) is not asked about it: the document comes with the settings an order's
  * message and a checkout read anyway, so every order, its message and its cancel take 1 call and 1 statement less.
  *
@@ -539,6 +544,23 @@ export const BUDGETS: Record<Capacity, Record<string, Budget>> = {
     "admin-tax-region": { d1Calls: 4, d1Statements: 8, externalFetches: 0, rowsWritten: 5, rowsRead: 13, fullScans: 1 },
     "admin-tax-products": { d1Calls: 3, d1Statements: 3, externalFetches: 0, rowsWritten: 0, rowsRead: 52, fullScans: 0 },
     "admin-tax-product": { d1Calls: 5, d1Statements: 16, externalFetches: 0, rowsWritten: 10, rowsRead: 12, fullScans: 2 },
+    "admin-suppliers-list": { d1Calls: 2, d1Statements: 3, externalFetches: 0, rowsWritten: 0, rowsRead: 3, fullScans: 0 },
+    "admin-supplier-save": { d1Calls: 4, d1Statements: 4, externalFetches: 0, rowsWritten: 1, rowsRead: 4, fullScans: 0 },
+    "admin-supplier-create": { d1Calls: 6, d1Statements: 6, externalFetches: 0, rowsWritten: 3, rowsRead: 4, fullScans: 0 },
+    "admin-purchase-orders-list": { d1Calls: 2, d1Statements: 3, externalFetches: 0, rowsWritten: 0, rowsRead: 11, fullScans: 2 },
+    "admin-purchase-order-open": { d1Calls: 2, d1Statements: 4, externalFetches: 0, rowsWritten: 0, rowsRead: 22, fullScans: 0 },
+    "admin-purchase-order-create": { d1Calls: 11, d1Statements: 15, externalFetches: 0, rowsWritten: 23, rowsRead: 47, fullScans: 0 },
+    "admin-purchase-order-save": { d1Calls: 7, d1Statements: 14, externalFetches: 0, rowsWritten: 41, rowsRead: 46, fullScans: 0 },
+    "admin-purchase-order-order": { d1Calls: 8, d1Statements: 12, externalFetches: 0, rowsWritten: 1, rowsRead: 28, fullScans: 0 },
+    "admin-purchase-order-receive": { d1Calls: 12, d1Statements: 64, externalFetches: 0, rowsWritten: 104, rowsRead: 152, fullScans: 2 },
+    "admin-purchase-order-cancel": { d1Calls: 6, d1Statements: 9, externalFetches: 0, rowsWritten: 1, rowsRead: 25, fullScans: 0 },
+    "admin-transfers-list": { d1Calls: 2, d1Statements: 3, externalFetches: 0, rowsWritten: 0, rowsRead: 11, fullScans: 2 },
+    "admin-transfer-open": { d1Calls: 2, d1Statements: 4, externalFetches: 0, rowsWritten: 0, rowsRead: 42, fullScans: 0 },
+    "admin-transfer-create": { d1Calls: 10, d1Statements: 14, externalFetches: 0, rowsWritten: 23, rowsRead: 46, fullScans: 0 },
+    "admin-transfer-save": { d1Calls: 7, d1Statements: 13, externalFetches: 0, rowsWritten: 41, rowsRead: 45, fullScans: 0 },
+    "admin-transfer-ship": { d1Calls: 14, d1Statements: 66, externalFetches: 0, rowsWritten: 104, rowsRead: 173, fullScans: 2 },
+    "admin-transfer-receive": { d1Calls: 12, d1Statements: 64, externalFetches: 0, rowsWritten: 104, rowsRead: 172, fullScans: 2 },
+    "admin-transfer-cancel": { d1Calls: 13, d1Statements: 65, externalFetches: 0, rowsWritten: 104, rowsRead: 173, fullScans: 2 },
     "admin-setup-guide": { d1Calls: 15, d1Statements: 19, externalFetches: 0, rowsWritten: 0, rowsRead: 2124, fullScans: 8 },
     "admin-order-list-deep": { d1Calls: 3, d1Statements: 7, externalFetches: 0, rowsWritten: 0, rowsRead: 53, fullScans: 0 },
     "admin-order-list-gift-cards": { d1Calls: 3, d1Statements: 7, externalFetches: 0, rowsWritten: 0, rowsRead: 53, fullScans: 0 },
@@ -634,6 +656,23 @@ export const BUDGETS: Record<Capacity, Record<string, Budget>> = {
     "admin-tax-region": { d1Calls: 4, d1Statements: 8, externalFetches: 0, rowsWritten: 5, rowsRead: 13, fullScans: 1 },
     "admin-tax-products": { d1Calls: 3, d1Statements: 3, externalFetches: 0, rowsWritten: 0, rowsRead: 52, fullScans: 0 },
     "admin-tax-product": { d1Calls: 5, d1Statements: 16, externalFetches: 0, rowsWritten: 10, rowsRead: 12, fullScans: 2 },
+    "admin-suppliers-list": { d1Calls: 2, d1Statements: 3, externalFetches: 0, rowsWritten: 0, rowsRead: 3, fullScans: 0 },
+    "admin-supplier-save": { d1Calls: 4, d1Statements: 4, externalFetches: 0, rowsWritten: 1, rowsRead: 4, fullScans: 0 },
+    "admin-supplier-create": { d1Calls: 6, d1Statements: 6, externalFetches: 0, rowsWritten: 3, rowsRead: 4, fullScans: 0 },
+    "admin-purchase-orders-list": { d1Calls: 2, d1Statements: 3, externalFetches: 0, rowsWritten: 0, rowsRead: 11, fullScans: 2 },
+    "admin-purchase-order-open": { d1Calls: 2, d1Statements: 4, externalFetches: 0, rowsWritten: 0, rowsRead: 22, fullScans: 0 },
+    "admin-purchase-order-create": { d1Calls: 11, d1Statements: 15, externalFetches: 0, rowsWritten: 23, rowsRead: 47, fullScans: 0 },
+    "admin-purchase-order-save": { d1Calls: 7, d1Statements: 14, externalFetches: 0, rowsWritten: 41, rowsRead: 46, fullScans: 0 },
+    "admin-purchase-order-order": { d1Calls: 8, d1Statements: 12, externalFetches: 0, rowsWritten: 1, rowsRead: 28, fullScans: 0 },
+    "admin-purchase-order-receive": { d1Calls: 12, d1Statements: 64, externalFetches: 0, rowsWritten: 104, rowsRead: 152, fullScans: 2 },
+    "admin-purchase-order-cancel": { d1Calls: 6, d1Statements: 9, externalFetches: 0, rowsWritten: 1, rowsRead: 25, fullScans: 0 },
+    "admin-transfers-list": { d1Calls: 2, d1Statements: 3, externalFetches: 0, rowsWritten: 0, rowsRead: 11, fullScans: 2 },
+    "admin-transfer-open": { d1Calls: 2, d1Statements: 4, externalFetches: 0, rowsWritten: 0, rowsRead: 42, fullScans: 0 },
+    "admin-transfer-create": { d1Calls: 10, d1Statements: 14, externalFetches: 0, rowsWritten: 23, rowsRead: 46, fullScans: 0 },
+    "admin-transfer-save": { d1Calls: 7, d1Statements: 13, externalFetches: 0, rowsWritten: 41, rowsRead: 45, fullScans: 0 },
+    "admin-transfer-ship": { d1Calls: 14, d1Statements: 66, externalFetches: 0, rowsWritten: 104, rowsRead: 173, fullScans: 2 },
+    "admin-transfer-receive": { d1Calls: 12, d1Statements: 64, externalFetches: 0, rowsWritten: 104, rowsRead: 172, fullScans: 2 },
+    "admin-transfer-cancel": { d1Calls: 13, d1Statements: 65, externalFetches: 0, rowsWritten: 104, rowsRead: 173, fullScans: 2 },
     "admin-setup-guide": { d1Calls: 15, d1Statements: 19, externalFetches: 0, rowsWritten: 0, rowsRead: 2124, fullScans: 8 },
     "admin-order-list-deep": { d1Calls: 3, d1Statements: 7, externalFetches: 0, rowsWritten: 0, rowsRead: 53, fullScans: 0 },
     "admin-order-list-gift-cards": { d1Calls: 3, d1Statements: 7, externalFetches: 0, rowsWritten: 0, rowsRead: 53, fullScans: 0 },

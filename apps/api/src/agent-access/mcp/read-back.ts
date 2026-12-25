@@ -18,7 +18,7 @@ export interface ReadBack {
 /** A bulk change answers the run that carries it, whatever it changes. */
 const RUN_READ = "dashboard.resources.bulk_runs.get";
 /** One record under two addresses. */
-const SAME_ADDRESS: Readonly<Record<string, string>> = { "shipping-methods": "shipping-zones", profiles: "shipping-profiles", "normalized-values": "values" };
+const SAME_ADDRESS: Readonly<Record<string, string>> = { "shipping-methods": "shipping-zones", profiles: "shipping-profiles", "normalized-values": "values", transfers: "inventory-transfers" };
 /** The answer names the new record; the address named the one it was made from. */
 const COPIES: ReadonlySet<string> = new Set(["dashboard.products.duplicate"]);
 const REMOVES = /(?:^|_)(?:delete|remove|trash|erase|purge|uninstall)(?:_|$)/;

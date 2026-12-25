@@ -14988,7 +14988,7 @@
       "type": "object",
       "properties": {
        "transfer": {
-        "$ref": "#/components/schemas/InventoryTransferResource"
+        "$ref": "#/components/schemas/InventoryTransferDetailResource"
        }
       },
       "required": [
@@ -15059,6 +15059,11 @@
           "nullable": true,
           "maxLength": 100
          },
+         "notes": {
+          "type": "string",
+          "nullable": true,
+          "maxLength": 2000
+         },
          "lines": {
           "type": "array",
           "items": {
@@ -15107,7 +15112,7 @@
       "type": "object",
       "properties": {
        "transfer": {
-        "$ref": "#/components/schemas/InventoryTransferResource"
+        "$ref": "#/components/schemas/InventoryTransferDetailResource"
        }
       },
       "required": [
@@ -15161,7 +15166,7 @@
       "type": "object",
       "properties": {
        "transfer": {
-        "$ref": "#/components/schemas/InventoryTransferResource"
+        "$ref": "#/components/schemas/InventoryTransferDetailResource"
        }
       },
       "required": [
@@ -15361,6 +15366,11 @@
           },
           "minItems": 1,
           "maxItems": 100
+         },
+         "expectedRevision": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "The revision the units were counted against: a receipt booked since is refused with 409. Left out, the receipt is booked whatever happened since."
          }
         },
         "required": [
@@ -15385,7 +15395,7 @@
       "type": "object",
       "properties": {
        "transfer": {
-        "$ref": "#/components/schemas/InventoryTransferResource"
+        "$ref": "#/components/schemas/InventoryTransferDetailResource"
        }
       },
       "required": [
@@ -15471,7 +15481,7 @@
       "type": "object",
       "properties": {
        "transfer": {
-        "$ref": "#/components/schemas/InventoryTransferResource"
+        "$ref": "#/components/schemas/InventoryTransferDetailResource"
        }
       },
       "required": [
@@ -15556,6 +15566,11 @@
           "nullable": true,
           "maxLength": 100
          },
+         "notes": {
+          "type": "string",
+          "nullable": true,
+          "maxLength": 2000
+         },
          "lines": {
           "type": "array",
           "items": {
@@ -15603,7 +15618,7 @@
       "type": "object",
       "properties": {
        "transfer": {
-        "$ref": "#/components/schemas/InventoryTransferResource"
+        "$ref": "#/components/schemas/InventoryTransferDetailResource"
        }
       },
       "required": [
@@ -22533,7 +22548,7 @@
       "type": "object",
       "properties": {
        "purchaseOrder": {
-        "$ref": "#/components/schemas/PurchaseOrderResource"
+        "$ref": "#/components/schemas/PurchaseOrderDetailResource"
        }
       },
       "required": [
@@ -22603,6 +22618,11 @@
           "nullable": true,
           "maxLength": 100,
           "description": "The supplier's invoice or order reference."
+         },
+         "notes": {
+          "type": "string",
+          "nullable": true,
+          "maxLength": 2000
          },
          "shippingMinor": {
           "type": "integer",
@@ -22695,7 +22715,7 @@
       "type": "object",
       "properties": {
        "purchaseOrder": {
-        "$ref": "#/components/schemas/PurchaseOrderResource"
+        "$ref": "#/components/schemas/PurchaseOrderDetailResource"
        }
       },
       "required": [
@@ -22756,7 +22776,7 @@
       "type": "object",
       "properties": {
        "purchaseOrder": {
-        "$ref": "#/components/schemas/PurchaseOrderResource"
+        "$ref": "#/components/schemas/PurchaseOrderDetailResource"
        }
       },
       "required": [
@@ -22980,7 +23000,7 @@
       "type": "object",
       "properties": {
        "purchaseOrder": {
-        "$ref": "#/components/schemas/PurchaseOrderResource"
+        "$ref": "#/components/schemas/PurchaseOrderDetailResource"
        }
       },
       "required": [
@@ -23071,6 +23091,11 @@
          "updateCost": {
           "type": "boolean",
           "default": false
+         },
+         "expectedRevision": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "The revision the units were counted against: a receipt booked since is refused with 409. Left out, the receipt is booked whatever happened since."
          }
         },
         "required": [
@@ -23095,7 +23120,7 @@
       "type": "object",
       "properties": {
        "purchaseOrder": {
-        "$ref": "#/components/schemas/PurchaseOrderResource"
+        "$ref": "#/components/schemas/PurchaseOrderDetailResource"
        }
       },
       "required": [
@@ -23180,6 +23205,11 @@
           "nullable": true,
           "maxLength": 100,
           "description": "The supplier's invoice or order reference."
+         },
+         "notes": {
+          "type": "string",
+          "nullable": true,
+          "maxLength": 2000
          },
          "shippingMinor": {
           "type": "integer",
@@ -23276,7 +23306,7 @@
       "type": "object",
       "properties": {
        "purchaseOrder": {
-        "$ref": "#/components/schemas/PurchaseOrderResource"
+        "$ref": "#/components/schemas/PurchaseOrderDetailResource"
        }
       },
       "required": [
@@ -23368,7 +23398,7 @@
           },
           "minItems": 1,
           "maxItems": 99,
-          "description": "Which order lines (and how many units of each) the refund is for; each at most its quantity less what earlier refunds named. They set no amount. They say what the refund's documents show, not what the order owes: money for units that have not come back settles no returned goods, any other refund does unless it is marked `goodwill`."
+          "description": "Which order lines (and how many units of each) the refund is for; each at most its quantity less what earlier refunds took off the order. They set no amount. Units not sent yet stay in the store when the refund gives back what they cost the buyer; when it gives less it only lowers their price, and they are still sent. They say what the refund's documents show, not what the order owes: money for units that have not come back settles no returned goods, any other refund does unless it is marked `goodwill`."
          },
          "goodwill": {
           "type": "boolean",
@@ -37390,6 +37420,362 @@
     "updatedAt"
    ]
   },
+  "InventoryTransferActions": {
+   "type": "object",
+   "properties": {
+    "update": {
+     "$ref": "#/components/schemas/StockDocumentActionState"
+    },
+    "ship": {
+     "$ref": "#/components/schemas/StockDocumentActionState"
+    },
+    "receive": {
+     "$ref": "#/components/schemas/StockDocumentActionState"
+    },
+    "cancel": {
+     "$ref": "#/components/schemas/StockDocumentActionState"
+    },
+    "delete": {
+     "$ref": "#/components/schemas/StockDocumentActionState"
+    }
+   },
+   "required": [
+    "update",
+    "ship",
+    "receive",
+    "cancel",
+    "delete"
+   ],
+   "description": "What may be done to the transfer now, by command (`dashboard.resources.inventory_transfers.<command>`; `delete` is `dashboard.inventory_transfers.delete`): available, or blocked with its reason."
+  },
+  "InventoryTransferDetailResource": {
+   "type": "object",
+   "properties": {
+    "id": {
+     "type": "string",
+     "minLength": 1,
+     "maxLength": 128
+    },
+    "number": {
+     "type": "integer"
+    },
+    "status": {
+     "type": "string",
+     "enum": [
+      "draft",
+      "in_transit",
+      "partially_received",
+      "received",
+      "cancelled"
+     ]
+    },
+    "originLocationId": {
+     "type": "string",
+     "minLength": 1,
+     "maxLength": 128
+    },
+    "destinationLocationId": {
+     "type": "string",
+     "minLength": 1,
+     "maxLength": 128
+    },
+    "reference": {
+     "type": "string",
+     "nullable": true,
+     "maxLength": 4000
+    },
+    "expectedOn": {
+     "type": "string",
+     "nullable": true,
+     "maxLength": 4000
+    },
+    "revision": {
+     "type": "integer"
+    },
+    "lines": {
+     "type": "array",
+     "items": {
+      "type": "object",
+      "properties": {
+       "id": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 128
+       },
+       "variantId": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 128
+       },
+       "quantity": {
+        "type": "integer"
+       },
+       "receivedQuantity": {
+        "type": "integer"
+       },
+       "shippedQuantity": {
+        "type": "integer"
+       },
+       "returnedQuantity": {
+        "type": "integer"
+       },
+       "productId": {
+        "type": "string"
+       },
+       "productName": {
+        "type": "string",
+        "nullable": true
+       },
+       "sku": {
+        "type": "string"
+       },
+       "barcode": {
+        "type": "string",
+        "nullable": true
+       },
+       "optionLabel": {
+        "type": "string",
+        "nullable": true,
+        "description": "The SKU's options (`Red / M`)."
+       },
+       "retired": {
+        "type": "boolean",
+        "description": "The SKU was removed from its product."
+       },
+       "inTransitQuantity": {
+        "type": "integer"
+       }
+      },
+      "required": [
+       "id",
+       "variantId",
+       "quantity",
+       "receivedQuantity",
+       "shippedQuantity",
+       "returnedQuantity",
+       "productId",
+       "productName",
+       "sku",
+       "barcode",
+       "optionLabel",
+       "retired",
+       "inTransitQuantity"
+      ]
+     }
+    },
+    "shippedAt": {
+     "type": "string",
+     "nullable": true,
+     "minLength": 1,
+     "maxLength": 40,
+     "format": "date-time"
+    },
+    "receivedAt": {
+     "type": "string",
+     "nullable": true,
+     "minLength": 1,
+     "maxLength": 40,
+     "format": "date-time"
+    },
+    "cancelledAt": {
+     "type": "string",
+     "nullable": true,
+     "minLength": 1,
+     "maxLength": 40,
+     "format": "date-time"
+    },
+    "createdAt": {
+     "type": "string",
+     "minLength": 1,
+     "maxLength": 40,
+     "format": "date-time"
+    },
+    "updatedAt": {
+     "type": "string",
+     "minLength": 1,
+     "maxLength": 40,
+     "format": "date-time"
+    },
+    "displayNumber": {
+     "type": "string",
+     "description": "`T1001`."
+    },
+    "origin": {
+     "type": "object",
+     "properties": {
+      "id": {
+       "type": "string"
+      },
+      "name": {
+       "type": "string"
+      },
+      "code": {
+       "type": "string"
+      },
+      "status": {
+       "type": "string"
+      }
+     },
+     "required": [
+      "id",
+      "name",
+      "code",
+      "status"
+     ]
+    },
+    "destination": {
+     "type": "object",
+     "properties": {
+      "id": {
+       "type": "string"
+      },
+      "name": {
+       "type": "string"
+      },
+      "code": {
+       "type": "string"
+      },
+      "status": {
+       "type": "string"
+      }
+     },
+     "required": [
+      "id",
+      "name",
+      "code",
+      "status"
+     ]
+    },
+    "notes": {
+     "type": "string",
+     "nullable": true,
+     "description": "The store's own notes."
+    },
+    "quantity": {
+     "type": "integer",
+     "description": "Units on the transfer, every line."
+    },
+    "receivedQuantity": {
+     "type": "integer"
+    },
+    "returnedQuantity": {
+     "type": "integer"
+    },
+    "inTransitQuantity": {
+     "type": "integer",
+     "description": "Shipped, not yet received or returned: out of both locations and of stock."
+    },
+    "createdBy": {
+     "type": "string",
+     "nullable": true
+    },
+    "activity": {
+     "type": "array",
+     "items": {
+      "type": "object",
+      "properties": {
+       "operationKey": {
+        "type": "string"
+       },
+       "createdAt": {
+        "type": "string",
+        "format": "date-time"
+       },
+       "actorName": {
+        "type": "string",
+        "description": "The staff member's name, an app's id, \"Former admin\" or \"System\": `actorType` says which."
+       },
+       "actorType": {
+        "type": "string",
+        "enum": [
+         "system",
+         "admin",
+         "former_admin",
+         "app"
+        ]
+       },
+       "kind": {
+        "type": "string",
+        "enum": [
+         "ship",
+         "receive",
+         "return"
+        ]
+       },
+       "lines": {
+        "type": "array",
+        "items": {
+         "type": "object",
+         "properties": {
+          "lineId": {
+           "type": "string"
+          },
+          "variantId": {
+           "type": "string"
+          },
+          "sku": {
+           "type": "string"
+          },
+          "quantity": {
+           "type": "integer"
+          },
+          "locationId": {
+           "type": "string"
+          }
+         },
+         "required": [
+          "lineId",
+          "variantId",
+          "sku",
+          "quantity",
+          "locationId"
+         ]
+        }
+       }
+      },
+      "required": [
+       "operationKey",
+       "createdAt",
+       "actorName",
+       "actorType",
+       "kind",
+       "lines"
+      ]
+     },
+     "description": "Each shipment, receipt and return, the first one first."
+    },
+    "actions": {
+     "$ref": "#/components/schemas/InventoryTransferActions"
+    }
+   },
+   "required": [
+    "id",
+    "number",
+    "status",
+    "originLocationId",
+    "destinationLocationId",
+    "reference",
+    "expectedOn",
+    "revision",
+    "lines",
+    "shippedAt",
+    "receivedAt",
+    "cancelledAt",
+    "createdAt",
+    "updatedAt",
+    "displayNumber",
+    "origin",
+    "destination",
+    "notes",
+    "quantity",
+    "receivedQuantity",
+    "returnedQuantity",
+    "inTransitQuantity",
+    "createdBy",
+    "activity",
+    "actions"
+   ]
+  },
   "InventoryTransferResource": {
    "type": "object",
    "properties": {
@@ -40705,6 +41091,424 @@
     "attributes"
    ]
   },
+  "PurchaseOrderActions": {
+   "type": "object",
+   "properties": {
+    "update": {
+     "$ref": "#/components/schemas/StockDocumentActionState"
+    },
+    "mark_ordered": {
+     "$ref": "#/components/schemas/StockDocumentActionState"
+    },
+    "receive": {
+     "$ref": "#/components/schemas/StockDocumentActionState"
+    },
+    "cancel": {
+     "$ref": "#/components/schemas/StockDocumentActionState"
+    },
+    "delete": {
+     "$ref": "#/components/schemas/StockDocumentActionState"
+    }
+   },
+   "required": [
+    "update",
+    "mark_ordered",
+    "receive",
+    "cancel",
+    "delete"
+   ],
+   "description": "What may be done to the purchase order now, by command (`dashboard.resources.purchase_orders.<command>`; `delete` is `dashboard.purchase_orders.delete`): available, or blocked with its reason."
+  },
+  "PurchaseOrderDetailResource": {
+   "type": "object",
+   "properties": {
+    "id": {
+     "type": "string",
+     "minLength": 1,
+     "maxLength": 128
+    },
+    "number": {
+     "type": "integer"
+    },
+    "status": {
+     "type": "string",
+     "enum": [
+      "draft",
+      "ordered",
+      "partially_received",
+      "received",
+      "cancelled"
+     ]
+    },
+    "supplierId": {
+     "type": "string",
+     "nullable": true,
+     "minLength": 1,
+     "maxLength": 128
+    },
+    "destinationLocationId": {
+     "type": "string",
+     "minLength": 1,
+     "maxLength": 128
+    },
+    "reference": {
+     "type": "string",
+     "nullable": true,
+     "maxLength": 4000
+    },
+    "expectedOn": {
+     "type": "string",
+     "nullable": true,
+     "maxLength": 4000
+    },
+    "currency": {
+     "type": "string",
+     "minLength": 3,
+     "maxLength": 3
+    },
+    "shippingMinor": {
+     "type": "integer"
+    },
+    "otherCostsMinor": {
+     "type": "integer"
+    },
+    "taxMinor": {
+     "type": "integer"
+    },
+    "revision": {
+     "type": "integer"
+    },
+    "lines": {
+     "type": "array",
+     "items": {
+      "type": "object",
+      "properties": {
+       "id": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 128
+       },
+       "variantId": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 128
+       },
+       "quantity": {
+        "type": "integer"
+       },
+       "receivedQuantity": {
+        "type": "integer"
+       },
+       "unitCostMinor": {
+        "type": "integer"
+       },
+       "productId": {
+        "type": "string"
+       },
+       "productName": {
+        "type": "string",
+        "nullable": true
+       },
+       "sku": {
+        "type": "string"
+       },
+       "barcode": {
+        "type": "string",
+        "nullable": true
+       },
+       "optionLabel": {
+        "type": "string",
+        "nullable": true,
+        "description": "The SKU's options (`Red / M`)."
+       },
+       "retired": {
+        "type": "boolean",
+        "description": "The SKU was removed from its product."
+       },
+       "currentCostMinor": {
+        "type": "integer",
+        "nullable": true,
+        "x-scalius-money": {
+         "unit": "minor",
+         "currency": "store"
+        },
+        "description": "The SKU's unit cost now, in minor units."
+       }
+      },
+      "required": [
+       "id",
+       "variantId",
+       "quantity",
+       "receivedQuantity",
+       "unitCostMinor",
+       "productId",
+       "productName",
+       "sku",
+       "barcode",
+       "optionLabel",
+       "retired",
+       "currentCostMinor"
+      ]
+     }
+    },
+    "orderedAt": {
+     "type": "string",
+     "nullable": true,
+     "minLength": 1,
+     "maxLength": 40,
+     "format": "date-time"
+    },
+    "receivedAt": {
+     "type": "string",
+     "nullable": true,
+     "minLength": 1,
+     "maxLength": 40,
+     "format": "date-time"
+    },
+    "cancelledAt": {
+     "type": "string",
+     "nullable": true,
+     "minLength": 1,
+     "maxLength": 40,
+     "format": "date-time"
+    },
+    "createdAt": {
+     "type": "string",
+     "minLength": 1,
+     "maxLength": 40,
+     "format": "date-time"
+    },
+    "updatedAt": {
+     "type": "string",
+     "minLength": 1,
+     "maxLength": 40,
+     "format": "date-time"
+    },
+    "displayNumber": {
+     "type": "string",
+     "description": "`PO1001`."
+    },
+    "supplier": {
+     "type": "object",
+     "nullable": true,
+     "properties": {
+      "id": {
+       "type": "string"
+      },
+      "name": {
+       "type": "string"
+      },
+      "status": {
+       "type": "string"
+      },
+      "phone": {
+       "type": "string",
+       "nullable": true
+      },
+      "email": {
+       "type": "string",
+       "nullable": true
+      },
+      "contactName": {
+       "type": "string",
+       "nullable": true
+      }
+     },
+     "required": [
+      "id",
+      "name",
+      "status",
+      "phone",
+      "email",
+      "contactName"
+     ]
+    },
+    "destination": {
+     "type": "object",
+     "properties": {
+      "id": {
+       "type": "string"
+      },
+      "name": {
+       "type": "string"
+      },
+      "code": {
+       "type": "string"
+      },
+      "status": {
+       "type": "string"
+      }
+     },
+     "required": [
+      "id",
+      "name",
+      "code",
+      "status"
+     ]
+    },
+    "notes": {
+     "type": "string",
+     "nullable": true,
+     "description": "The store's own notes."
+    },
+    "quantity": {
+     "type": "integer",
+     "description": "Units ordered, every line."
+    },
+    "receivedQuantity": {
+     "type": "integer"
+    },
+    "subtotalMinor": {
+     "type": "integer",
+     "x-scalius-money": {
+      "unit": "minor",
+      "currency": "store"
+     },
+     "description": "Every line's quantity at its unit cost, in minor units."
+    },
+    "totalMinor": {
+     "type": "integer",
+     "x-scalius-money": {
+      "unit": "minor",
+      "currency": "store"
+     },
+     "description": "The subtotal with shipping, other costs and tax, in minor units."
+    },
+    "createdBy": {
+     "type": "string",
+     "nullable": true
+    },
+    "receipts": {
+     "type": "array",
+     "items": {
+      "type": "object",
+      "properties": {
+       "operationKey": {
+        "type": "string"
+       },
+       "createdAt": {
+        "type": "string",
+        "format": "date-time"
+       },
+       "actorName": {
+        "type": "string",
+        "description": "The staff member's name, an app's id, \"Former admin\" or \"System\": `actorType` says which."
+       },
+       "actorType": {
+        "type": "string",
+        "enum": [
+         "system",
+         "admin",
+         "former_admin",
+         "app"
+        ]
+       },
+       "lines": {
+        "type": "array",
+        "items": {
+         "type": "object",
+         "properties": {
+          "lineId": {
+           "type": "string"
+          },
+          "variantId": {
+           "type": "string"
+          },
+          "sku": {
+           "type": "string"
+          },
+          "quantity": {
+           "type": "integer"
+          },
+          "unitCostMinor": {
+           "type": "integer",
+           "x-scalius-money": {
+            "unit": "minor",
+            "currency": "store"
+           },
+           "description": "The unit cost received, in minor units."
+          },
+          "costBeforeMinor": {
+           "type": "integer",
+           "nullable": true,
+           "x-scalius-money": {
+            "unit": "minor",
+            "currency": "store"
+           },
+           "description": "The SKU's unit cost before the receipt, in minor units."
+          },
+          "costAfterMinor": {
+           "type": "integer",
+           "nullable": true,
+           "x-scalius-money": {
+            "unit": "minor",
+            "currency": "store"
+           },
+           "description": "The SKU's unit cost after it, in minor units."
+          },
+          "costUpdated": {
+           "type": "boolean"
+          }
+         },
+         "required": [
+          "lineId",
+          "variantId",
+          "sku",
+          "quantity",
+          "unitCostMinor",
+          "costBeforeMinor",
+          "costAfterMinor",
+          "costUpdated"
+         ]
+        }
+       }
+      },
+      "required": [
+       "operationKey",
+       "createdAt",
+       "actorName",
+       "actorType",
+       "lines"
+      ]
+     },
+     "description": "Each receipt booked, the first one first."
+    },
+    "actions": {
+     "$ref": "#/components/schemas/PurchaseOrderActions"
+    }
+   },
+   "required": [
+    "id",
+    "number",
+    "status",
+    "supplierId",
+    "destinationLocationId",
+    "reference",
+    "expectedOn",
+    "currency",
+    "shippingMinor",
+    "otherCostsMinor",
+    "taxMinor",
+    "revision",
+    "lines",
+    "orderedAt",
+    "receivedAt",
+    "cancelledAt",
+    "createdAt",
+    "updatedAt",
+    "displayNumber",
+    "supplier",
+    "destination",
+    "notes",
+    "quantity",
+    "receivedQuantity",
+    "subtotalMinor",
+    "totalMinor",
+    "createdBy",
+    "receipts",
+    "actions"
+   ]
+  },
   "PurchaseOrderResource": {
    "type": "object",
    "properties": {
@@ -40884,6 +41688,9 @@
       "original",
       "store_credit"
      ]
+    },
+    "priceReduction": {
+     "type": "boolean"
     },
     "lines": {
      "type": "array",
@@ -41988,6 +42795,33 @@
     "updatedAt"
    ]
   },
+  "StockDocumentActionState": {
+   "type": "object",
+   "properties": {
+    "available": {
+     "type": "boolean"
+    },
+    "reason": {
+     "type": "string",
+     "nullable": true,
+     "enum": [
+      "status",
+      "no_lines",
+      "location_archived",
+      "supplier_archived",
+      "nothing_in_transit",
+      "stock_short",
+      "sku_retired",
+      null
+     ],
+     "description": "Null exactly when available. `status`: the record's state refuses it."
+    }
+   },
+   "required": [
+    "available",
+    "reason"
+   ]
+  },
   "StoreLanguage": {
    "type": "object",
    "properties": {
@@ -42069,6 +42903,10 @@
     },
     "revision": {
      "type": "integer"
+    },
+    "openPurchaseOrders": {
+     "type": "integer",
+     "description": "Purchase orders still expected from the supplier; left out of `suppliers.list`."
     },
     "createdAt": {
      "type": "string",

@@ -17,7 +17,7 @@ export const BUILT_IN_ROLE_NAMES = {
     manager: "ম্যানেজার",
     sales_rep: "সেলস রিপ্রেজেন্টেটিভ",
     content_editor: "কনটেন্ট এডিটর",
-    product_specialist: "প্রোডাক্ট স্পেশালিস্ট",
+    product_specialist: "পণ্য স্পেশালিস্ট",
   },
 } as const satisfies Record<"en" | "bn", Record<string, string>>;
 

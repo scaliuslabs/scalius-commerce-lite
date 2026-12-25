@@ -33,6 +33,8 @@ export interface StableSchemas {
   InventoryLevelResource: { variantId: string; productId: string; sku: string; locationId: string; onHand: number; stockVersion: number; updatedAt: string };
   InventoryLocationAddress: { name: string | null; phone: string | null; company: string | null; line1: string | null; line2: string | null; dependentLocality: string | null; locality: string | null; adminArea: string | null; postalCode: string | null; countryCode: string; placeIds: { city: string | null; zone: string | null; area: string | null } };
   InventoryLocationResource: { id: string; name: string; code: string; kind: "warehouse" | "store" | "other" | (string & {}); isDefault: boolean; status: "active" | "archived" | (string & {}); position: number; revision: number; address: StableSchemas["InventoryLocationAddress"]; createdAt: string; updatedAt: string };
+  InventoryTransferActions: { update: StableSchemas["StockDocumentActionState"]; ship: StableSchemas["StockDocumentActionState"]; receive: StableSchemas["StockDocumentActionState"]; cancel: StableSchemas["StockDocumentActionState"]; delete: StableSchemas["StockDocumentActionState"] };
+  InventoryTransferDetailResource: { id: string; number: number; status: "draft" | "in_transit" | "partially_received" | "received" | "cancelled" | (string & {}); originLocationId: string; destinationLocationId: string; reference: string | null; expectedOn: string | null; revision: number; lines: Array<{ id: string; variantId: string; quantity: number; receivedQuantity: number; shippedQuantity: number; returnedQuantity: number; productId: string; productName: string | null; sku: string; barcode: string | null; optionLabel: string | null; retired: boolean; inTransitQuantity: number }>; shippedAt: string | null; receivedAt: string | null; cancelledAt: string | null; createdAt: string; updatedAt: string; displayNumber: string; origin: { id: string; name: string; code: string; status: string }; destination: { id: string; name: string; code: string; status: string }; notes: string | null; quantity: number; receivedQuantity: number; returnedQuantity: number; inTransitQuantity: number; createdBy: string | null; activity: Array<{ operationKey: string; createdAt: string; actorName: string; actorType: "system" | "admin" | "former_admin" | "app" | (string & {}); kind: "ship" | "receive" | "return" | (string & {}); lines: Array<{ lineId: string; variantId: string; sku: string; quantity: number; locationId: string }> }>; actions: StableSchemas["InventoryTransferActions"] };
   InventoryTransferResource: { id: string; number: number; status: string; originLocationId: string; destinationLocationId: string; reference: string | null; expectedOn: string | null; revision: number; lines: Array<{ id: string; variantId: string; quantity: number; receivedQuantity: number; shippedQuantity: number; returnedQuantity: number }>; shippedAt: string | null; receivedAt: string | null; cancelledAt: string | null; createdAt: string; updatedAt: string };
   MarketResource: { id: string; handle: string; name: string; status: "draft" | "active" | (string & {}); isBackup: boolean; revision: number; countries: Array<string>; presence: { value: string; locale: string } | null; currency: string; shopCurrency: string; ownCurrency: boolean; priceMode: "fixed" | "fx" | (string & {}); fxRate: string | null; fxRateAsOf: string | null; fxRateSource: string; fxLockMinutes: number; priceAdjustmentBps: number; priceRoundingMinor: number | null; priceEndingMinor: number | null; priceIncrementMinor: number; priceIncrementInherited: boolean; pricesIncludeTax: boolean; hasOrders: boolean; createdAt: string; updatedAt: string };
   MenuLinkTarget: ({ type: "resource" | (string & {}); resourceType: "page" | "category" | "collection" | "product" | (string & {}); resourceId: string; query: string | null }) | ({ type: "system" | (string & {}); key: string }) | ({ type: "internal_path" | (string & {}); path: string }) | ({ type: "external_url" | (string & {}); url: string }) | ({ type: "label" | (string & {}) });
@@ -53,8 +55,10 @@ export interface StableSchemas {
   ProductResource: { id: string; name: string; slug: string; status: "active" | "draft" | "trashed" | (string & {}); brandId: string | null; categoryId: string | null; revision: number; isGiftCard: boolean; imageUrl: string | null; currency: string; priceMinor: number; variants: Array<{ id: string; sku: string; priceMinor: number; barcode: string | null; trackInventory: boolean; fulfillmentKind: string; isDefault: boolean; barcodeType: string | null; weightGrams: number | null; optionValues: Record<string, string>; mediaId: string | null }>; createdAt: string; updatedAt: string; deletedAt: string | null; description: string | null; condition: string | null; metaTitle: string | null; metaDescription: string | null; salesChannelIds: Array<string>; media: Array<{ id: string; mediaId: string; kind: string; url: string; altText: string | null; featured: boolean }>; options: Array<{ id: string; name: string; standardMapping: string; values: Array<string> }> };
   ProductShippingProfileResource: { productId: string; shippingProfileId: string; revision: number; updatedAt: string };
   ProductSpecResource: { productId: string; revision: number; updatedAt: string; attributes: Array<{ attributeId: string; valueId: string | null; value: string; valueNumber: number | null }> };
+  PurchaseOrderActions: { update: StableSchemas["StockDocumentActionState"]; mark_ordered: StableSchemas["StockDocumentActionState"]; receive: StableSchemas["StockDocumentActionState"]; cancel: StableSchemas["StockDocumentActionState"]; delete: StableSchemas["StockDocumentActionState"] };
+  PurchaseOrderDetailResource: { id: string; number: number; status: "draft" | "ordered" | "partially_received" | "received" | "cancelled" | (string & {}); supplierId: string | null; destinationLocationId: string; reference: string | null; expectedOn: string | null; currency: string; shippingMinor: number; otherCostsMinor: number; taxMinor: number; revision: number; lines: Array<{ id: string; variantId: string; quantity: number; receivedQuantity: number; unitCostMinor: number; productId: string; productName: string | null; sku: string; barcode: string | null; optionLabel: string | null; retired: boolean; currentCostMinor: number | null }>; orderedAt: string | null; receivedAt: string | null; cancelledAt: string | null; createdAt: string; updatedAt: string; displayNumber: string; supplier: { id: string; name: string; status: string; phone: string | null; email: string | null; contactName: string | null } | null; destination: { id: string; name: string; code: string; status: string }; notes: string | null; quantity: number; receivedQuantity: number; subtotalMinor: number; totalMinor: number; createdBy: string | null; receipts: Array<{ operationKey: string; createdAt: string; actorName: string; actorType: "system" | "admin" | "former_admin" | "app" | (string & {}); lines: Array<{ lineId: string; variantId: string; sku: string; quantity: number; unitCostMinor: number; costBeforeMinor: number | null; costAfterMinor: number | null; costUpdated: boolean }> }>; actions: StableSchemas["PurchaseOrderActions"] };
   PurchaseOrderResource: { id: string; number: number; status: string; supplierId: string | null; destinationLocationId: string; reference: string | null; expectedOn: string | null; currency: string; shippingMinor: number; otherCostsMinor: number; taxMinor: number; revision: number; lines: Array<{ id: string; variantId: string; quantity: number; receivedQuantity: number; unitCostMinor: number }>; orderedAt: string | null; receivedAt: string | null; cancelledAt: string | null; createdAt: string; updatedAt: string };
-  RefundResource: { id: string; orderId: string; status: "pending" | "refunded" | "failed" | "partial" | (string & {}); currency: string; amountMinor: number; settlement: "original" | "store_credit" | (string & {}); lines: Array<{ orderItemId: string; variantId: string | null; quantity: number }>; paymentIds: Array<string>; createdAt: string; updatedAt: string };
+  RefundResource: { id: string; orderId: string; status: "pending" | "refunded" | "failed" | "partial" | (string & {}); currency: string; amountMinor: number; settlement: "original" | "store_credit" | (string & {}); priceReduction?: boolean; lines: Array<{ orderItemId: string; variantId: string | null; quantity: number }>; paymentIds: Array<string>; createdAt: string; updatedAt: string };
   ReturnResource: { id: string; orderId: string; status: "requested" | "approved" | "receiving" | "completed" | "rejected" | "cancelled" | (string & {}); reason: string; source: "admin" | "support_request" | "cod_return_to_sender" | "app" | (string & {}); appId: string | null; revision: number; requestedAt: string; approvedAt: string | null; completedAt: string | null; rejectedAt: string | null; cancelledAt: string | null; lines: Array<{ id: string; orderItemId: string; variantId: string | null; requestedQuantity: number; approvedQuantity: number; receivedQuantity: number; restockQuantity: number; damagedQuantity: number; untrackedQuantity: number; rejectedQuantity: number }>; createdAt: string; updatedAt: string };
   ReviewResource: { id: string; productId: string; variantId: string | null; orderId: string | null; customerId: string | null; status: "pending" | "published" | "rejected" | "withdrawn" | (string & {}); rating: number; title: string | null; body: string | null; authorDisplayName: string | null; publishedAt: string | null; repliedAt: string | null; revision: number; createdAt: string; updatedAt: string; orderItemId: string | null; verified: boolean; appId: string | null; moderationReason: "spam" | "abusive" | "personal_info" | "off_topic" | "not_about_product" | (string & {}) | null; reply: string | null };
   SeoFieldsResource: { resourceType: "product" | "category" | "collection" | "brand" | "page" | (string & {}); resourceId: string; handle: string | null; metaTitle: string | null; metaDescription: string | null; canonicalPath: string | null; noIndex: boolean; excludeFromSitemap: boolean; revision: number; updatedAt: string };
@@ -64,8 +68,9 @@ export interface StableSchemas {
   ShippingRate: { id: string; kind: "delivery" | "pickup" | (string & {}); name: string; feeMinor: number; freeOverMinor: number | null; rateSource: string; rateService: string | null; fallbackFeeMinor: number | null; description: string | null; pickupAddress: string | null; pickupHours: string | null; isActive: boolean; profileRates: Array<{ profileId: string; feeMinor: number; minWeightGrams: number | null; maxWeightGrams: number | null; minSubtotalMinor: number | null; maxSubtotalMinor: number | null; freeOverMinor: number | null }> };
   ShippingZoneResource: { id: string; name: string; kind: "delivery" | "pickup" | (string & {}); revision: number; currency: string; regions: Array<{ countryCode: string; scope: "country" | "admin_area" | "postal_prefix" | (string & {}); adminArea: string | null; postalPrefix: string | null }>; places: Array<{ id: string; name: string; type: "city" | "zone" | "area" | (string & {}); parentName: string | null }>; rates: Array<StableSchemas["ShippingRate"]> };
   StaffMemberResource: { id: string; name: string; isOwner: boolean; active: boolean; roles: Array<{ id: string; name: string; displayName: string }>; createdAt: string; updatedAt: string };
+  StockDocumentActionState: { available: boolean; reason: "status" | "no_lines" | "location_archived" | "supplier_archived" | "nothing_in_transit" | "stock_short" | "sku_retired" | (string & {}) | null };
   StoreLanguage: { locale: string; published: boolean; isDefault: boolean; presences: Array<string>; livePaths: Array<string>; translatedResources: number };
-  SupplierResource: { id: string; name: string; contactName: string | null; phone: string | null; email: string | null; notes: string | null; status: "active" | "archived" | (string & {}); revision: number; createdAt: string; updatedAt: string };
+  SupplierResource: { id: string; name: string; contactName: string | null; phone: string | null; email: string | null; notes: string | null; status: "active" | "archived" | (string & {}); revision: number; openPurchaseOrders?: number; createdAt: string; updatedAt: string };
   TaxClassResource: { id: string; name: string; description: string | null; isExempt: boolean; revision: number; createdAt: string; updatedAt: string };
   TaxClassificationResource: { kind: "product" | "variant" | (string & {}); id: string; productId: string; productName: string; variantLabel: string | null; sku: string | null; taxClassId: string | null; revision: number; updatedAt: string };
   TaxRateResource: { id: string; taxRegionId: string; name: string; taxClass: { id: string; name: string; isExempt: boolean }; rateBps: number; priority: number; isCompound: boolean; combinable: boolean; isActive: boolean; revision: number; createdAt: string; updatedAt: string };
@@ -715,17 +720,17 @@ export interface StableOperations {
   /** POST /api/v1/admin/resources/inventory-transfers/{id}/cancel */
   "inventory_transfers.cancel": {
     input: { path: { id: string }; body: { expectedRevision: number }; idempotencyKey: string };
-    data: { transfer: StableSchemas["InventoryTransferResource"] };
+    data: { transfer: StableSchemas["InventoryTransferDetailResource"] };
   };
   /** POST /api/v1/admin/resources/inventory-transfers */
   "inventory_transfers.create": {
-    input: { body: { originLocationId: string; destinationLocationId: string; expectedOn?: string | null; reference?: string | null; lines?: Array<{ variantId: string; quantity: number }> }; idempotencyKey?: string };
-    data: { transfer: StableSchemas["InventoryTransferResource"] };
+    input: { body: { originLocationId: string; destinationLocationId: string; expectedOn?: string | null; reference?: string | null; notes?: string | null; lines?: Array<{ variantId: string; quantity: number }> }; idempotencyKey?: string };
+    data: { transfer: StableSchemas["InventoryTransferDetailResource"] };
   };
   /** GET /api/v1/admin/resources/inventory-transfers/{id} */
   "inventory_transfers.get": {
     input: { path: { id: string } };
-    data: { transfer: StableSchemas["InventoryTransferResource"] };
+    data: { transfer: StableSchemas["InventoryTransferDetailResource"] };
   };
   /** GET /api/v1/admin/resources/inventory-transfers */
   "inventory_transfers.list": {
@@ -734,18 +739,18 @@ export interface StableOperations {
   };
   /** POST /api/v1/admin/resources/inventory-transfers/{id}/receive */
   "inventory_transfers.receive": {
-    input: { path: { id: string }; body: { lines: Array<{ lineId: string; quantity: number }> }; idempotencyKey: string };
-    data: { transfer: StableSchemas["InventoryTransferResource"] };
+    input: { path: { id: string }; body: { lines: Array<{ lineId: string; quantity: number }>; expectedRevision?: number }; idempotencyKey: string };
+    data: { transfer: StableSchemas["InventoryTransferDetailResource"] };
   };
   /** POST /api/v1/admin/resources/inventory-transfers/{id}/ship */
   "inventory_transfers.ship": {
     input: { path: { id: string }; body: { expectedRevision: number }; idempotencyKey: string };
-    data: { transfer: StableSchemas["InventoryTransferResource"] };
+    data: { transfer: StableSchemas["InventoryTransferDetailResource"] };
   };
   /** PATCH /api/v1/admin/resources/inventory-transfers/{id} */
   "inventory_transfers.update": {
-    input: { path: { id: string }; body: { expectedRevision: number; originLocationId?: string; destinationLocationId?: string; expectedOn?: string | null; reference?: string | null; lines?: Array<{ variantId: string; quantity: number }> }; idempotencyKey?: string };
-    data: { transfer: StableSchemas["InventoryTransferResource"] };
+    input: { path: { id: string }; body: { expectedRevision: number; originLocationId?: string; destinationLocationId?: string; expectedOn?: string | null; reference?: string | null; notes?: string | null; lines?: Array<{ variantId: string; quantity: number }> }; idempotencyKey?: string };
+    data: { transfer: StableSchemas["InventoryTransferDetailResource"] };
   };
   /** POST /api/v1/admin/resources/markets */
   "markets.create": {
@@ -985,17 +990,17 @@ export interface StableOperations {
   /** POST /api/v1/admin/resources/purchase-orders/{id}/cancel */
   "purchase_orders.cancel": {
     input: { path: { id: string }; body: { expectedRevision: number }; idempotencyKey?: string };
-    data: { purchaseOrder: StableSchemas["PurchaseOrderResource"] };
+    data: { purchaseOrder: StableSchemas["PurchaseOrderDetailResource"] };
   };
   /** POST /api/v1/admin/resources/purchase-orders */
   "purchase_orders.create": {
-    input: { body: { supplierId?: string | null; expectedOn?: string | null; reference?: string | null; shippingMinor?: number; otherCostsMinor?: number; taxMinor?: number; destinationLocationId?: string; lines?: Array<{ variantId: string; quantity: number; unitCostMinor: number }> }; idempotencyKey?: string };
-    data: { purchaseOrder: StableSchemas["PurchaseOrderResource"] };
+    input: { body: { supplierId?: string | null; expectedOn?: string | null; reference?: string | null; notes?: string | null; shippingMinor?: number; otherCostsMinor?: number; taxMinor?: number; destinationLocationId?: string; lines?: Array<{ variantId: string; quantity: number; unitCostMinor: number }> }; idempotencyKey?: string };
+    data: { purchaseOrder: StableSchemas["PurchaseOrderDetailResource"] };
   };
   /** GET /api/v1/admin/resources/purchase-orders/{id} */
   "purchase_orders.get": {
     input: { path: { id: string } };
-    data: { purchaseOrder: StableSchemas["PurchaseOrderResource"] };
+    data: { purchaseOrder: StableSchemas["PurchaseOrderDetailResource"] };
   };
   /** GET /api/v1/admin/resources/purchase-orders */
   "purchase_orders.list": {
@@ -1005,17 +1010,17 @@ export interface StableOperations {
   /** POST /api/v1/admin/resources/purchase-orders/{id}/mark-ordered */
   "purchase_orders.mark_ordered": {
     input: { path: { id: string }; body: { expectedRevision: number }; idempotencyKey?: string };
-    data: { purchaseOrder: StableSchemas["PurchaseOrderResource"] };
+    data: { purchaseOrder: StableSchemas["PurchaseOrderDetailResource"] };
   };
   /** POST /api/v1/admin/resources/purchase-orders/{id}/receive */
   "purchase_orders.receive": {
-    input: { path: { id: string }; body: { lines: Array<{ lineId: string; quantity: number }>; updateCost?: boolean }; idempotencyKey: string };
-    data: { purchaseOrder: StableSchemas["PurchaseOrderResource"] };
+    input: { path: { id: string }; body: { lines: Array<{ lineId: string; quantity: number }>; updateCost?: boolean; expectedRevision?: number }; idempotencyKey: string };
+    data: { purchaseOrder: StableSchemas["PurchaseOrderDetailResource"] };
   };
   /** PATCH /api/v1/admin/resources/purchase-orders/{id} */
   "purchase_orders.update": {
-    input: { path: { id: string }; body: { expectedRevision: number; supplierId?: string | null; expectedOn?: string | null; reference?: string | null; shippingMinor?: number; otherCostsMinor?: number; taxMinor?: number; destinationLocationId?: string; lines?: Array<{ variantId: string; quantity: number; unitCostMinor: number }> }; idempotencyKey?: string };
-    data: { purchaseOrder: StableSchemas["PurchaseOrderResource"] };
+    input: { path: { id: string }; body: { expectedRevision: number; supplierId?: string | null; expectedOn?: string | null; reference?: string | null; notes?: string | null; shippingMinor?: number; otherCostsMinor?: number; taxMinor?: number; destinationLocationId?: string; lines?: Array<{ variantId: string; quantity: number; unitCostMinor: number }> }; idempotencyKey?: string };
+    data: { purchaseOrder: StableSchemas["PurchaseOrderDetailResource"] };
   };
   /** POST /api/v1/admin/resources/orders/{id}/refunds */
   "refunds.create": {

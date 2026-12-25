@@ -10,7 +10,7 @@
 import { z } from "@hono/zod-openapi";
 import { createRoute } from "../../../openapi/route";
 import { adminRouter } from "../admin-router";
-import { listPluginInstallations, type PluginInstallation } from "@scalius/core/modules/plugins";
+import { getPluginInstallation, listPluginInstallations, type PluginInstallation } from "@scalius/core/modules/plugins";
 import {
   PROVIDER_KINDS,
   parseQualifiedProviderId,
@@ -30,6 +30,9 @@ import { readAppProviderSettings, requestProviderRuntime } from "../../../plugin
 import { pluginAssetUrl, providerIconUrl } from "../../../plugins/listing";
 import { providerConnectionSchema } from "../../../schemas/app-settings";
 import { providerConnections, providerSetup, recordProviderConnectionTest, testProviderConnection } from "../../../plugins/provider-connection";
+import { turnServiceOn } from "../../../plugins/provider-adoption";
+import { canBeChosen } from "../../../plugins/service-answers";
+import { executionContextOf } from "../../../background/after-response";
 import { PERMISSIONS } from "@scalius/core/auth/rbac/permissions";
 
 const app = adminRouter();
@@ -208,6 +211,46 @@ app.openapi(testRoute, async (c) => {
   const outcome = await testProviderConnection(runtime, installation, declaration);
   await recordProviderConnectionTest(c.get("db"), installation, declaration, outcome);
   return ok(c, { ...outcome, message: appTextIn(outcome.message, runtime.language) });
+});
+
+const turnOnRoute = createRoute({
+  method: "post",
+  path: "/providers/{id}/turn-on",
+  operationId: "dashboard.settings_providers.turn_on",
+  permission: { anyOf: [PERMISSIONS.SETTINGS_GENERAL_EDIT, PERMISSIONS.SETTINGS_NOTIFICATIONS_EDIT] },
+  agent: {
+    exposure: "excluded",
+    risk: "security",
+    limits: { request: 4096, response: 4096 },
+    reason: "The app page's one press; agents choose payment methods and senders with the settings operations of each (dashboard.settings_sms.sms and the like).",
+    stability: "internal",
+  },
+  tags: ["Admin - Settings"],
+  summary: "Turn an app's payment, SMS, e-mail or WhatsApp service on for buyers",
+  description: "Asks the service with its saved keys and refuses in its own words when it does not accept them; then offers the payment method at checkout, or makes it the store's sender of its kind.",
+  request: { params: z.object({ id: z.string().max(160) }) },
+  responses: { 200: jsonResponse("On", successEnvelope(z.object({ id: z.string() }))) },
+  errors: [409, 503],
+});
+
+app.openapi(turnOnRoute, async (c) => {
+  const id = c.req.valid("param").id;
+  const parsed = parseQualifiedProviderId(id);
+  if (!parsed) throw new ValidationError("Name an app provider as <plugin id>:<provider id>.");
+  const db = c.get("db");
+  const installation = await getPluginInstallation(db, parsed.pluginId);
+  const declaration = installation?.manifest.providers.find((candidate) => candidate.id === parsed.providerId);
+  if (!installation || !declaration) throw new NotFoundError("This app provider is not installed.");
+  // The same permission that chooses this port's built-in providers.
+  if (!canUseProviderPort(c.get("adminPermissions"), declaration.kind, "manage")) {
+    throw new ForbiddenError("You do not have permission to turn this service on.");
+  }
+  if (!canBeChosen(declaration)) throw new ValidationError(`${declaration.name} is not a service buyers meet.`);
+  const runtime = requestProviderRuntime(c);
+  const setup = await providerSetup(runtime, installation, declaration, getCredentialEncryptionKey(c.env as Record<string, unknown>));
+  if (!setup.ready) throw new ValidationError(setup.reason);
+  await turnServiceOn({ db, env: c.env, ctx: executionContextOf(c), language: runtime.language ?? null }, installation, declaration);
+  return ok(c, { id });
 });
 
 export { app as appProviderSettingsRoutes };

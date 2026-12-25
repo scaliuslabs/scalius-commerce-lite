@@ -22,7 +22,8 @@ export const supplierInputSchema = z.object({
 });
 export type SupplierInput = z.input<typeof supplierInputSchema>;
 
-export const updateSupplierSchema = supplierInputSchema.extend({
+/** What is left out is kept. */
+export const updateSupplierSchema = supplierInputSchema.partial().extend({
   expectedVersion: z.number().int().min(1),
 });
 export type UpdateSupplierInput = z.input<typeof updateSupplierSchema>;
@@ -51,10 +52,10 @@ export interface SupplierRecord {
 }
 
 /** Blank text is null; left out: nothing on a new supplier, kept on an edit. */
-function values(input: z.output<typeof supplierInputSchema>) {
+function values(input: Partial<z.output<typeof supplierInputSchema>>) {
   const text = (value: string | null | undefined) => (value === undefined ? undefined : blankToNull(value));
   return {
-    name: input.name,
+    ...(input.name === undefined ? {} : { name: input.name }),
     contactName: text(input.contactName),
     phone: text(input.phone),
     email: text(input.email),
@@ -112,11 +113,12 @@ export async function getSupplier(db: Database, id: string): Promise<SupplierRec
 }
 
 export async function createSupplier(db: Database, input: SupplierInput): Promise<SupplierRecord> {
-  const data = values(parseInventoryInput(supplierInputSchema, input, "Invalid supplier"));
+  const data = parseInventoryInput(supplierInputSchema, input, "Invalid supplier");
   const id = `sup_${nanoid(16)}`;
   await db.insert(suppliers).values({
     id,
-    ...data,
+    ...values(data),
+    name: data.name,
     status: "active",
     version: 1,
     createdAt: sql`unixepoch()`,

@@ -6,6 +6,7 @@
 // section draws nothing. Publishing refuses a theme with such parts, and the
 // dashboard warns which published parts fall back before an app is turned off.
 
+import { wordsIn, type AppWords } from "../plugins/reader-text";
 import { parsePluginSurfaceKey } from "../plugins/storefront";
 import { storefrontComponentProductSlot, type StorefrontSkinTarget } from "../plugins/storefront-protocol";
 import type { StorefrontExtension } from "../plugins/storefront-components";
@@ -136,9 +137,9 @@ export interface StorefrontThemeAppManifest {
   manifest: {
     name: string;
     storefront: {
-      sections: ReadonlyArray<{ type: string; name: string }>;
-      skins: ReadonlyArray<{ id: string; name: string }>;
-      components: ReadonlyArray<{ type: string; name: string }>;
+      sections: ReadonlyArray<{ type: string; name: AppWords }>;
+      skins: ReadonlyArray<{ id: string; name: AppWords }>;
+      components: ReadonlyArray<{ type: string; name: AppWords }>;
     };
   };
 }
@@ -166,17 +167,18 @@ export interface StorefrontThemeAppProblem {
 /** Most parts one answer lists (across apps); the rest are counted. */
 export const STOREFRONT_THEME_APP_PARTS_MAX = 20;
 
-function partName(app: StorefrontThemeAppManifest | undefined, reference: StorefrontThemeAppReference): string | undefined {
+function partName(app: StorefrontThemeAppManifest | undefined, reference: StorefrontThemeAppReference, reader: string | null): string | undefined {
   const storefront = app?.manifest.storefront;
   if (!storefront) return undefined;
-  if (reference.kind === "section") return storefront.sections.find((entry) => entry.type === reference.type)?.name;
-  if (reference.kind === "product_block") return storefront.components.find((entry) => entry.type === reference.type)?.name;
-  return storefront.skins.find((entry) => entry.id === reference.type)?.name;
+  const name = reference.kind === "section" ? storefront.sections.find((entry) => entry.type === reference.type)?.name
+    : reference.kind === "product_block" ? storefront.components.find((entry) => entry.type === reference.type)?.name
+      : storefront.skins.find((entry) => entry.id === reference.type)?.name;
+  return name === undefined ? undefined : wordsIn(name, reader);
 }
 
-/** A reference as a named part. */
-export function storefrontThemeAppPart(reference: StorefrontThemeAppReference, app?: StorefrontThemeAppManifest): StorefrontThemeAppPart {
-  const name = partName(app, reference);
+/** A reference as a named part, its name in the staff member's language (`reader`; English without one). */
+export function storefrontThemeAppPart(reference: StorefrontThemeAppReference, app?: StorefrontThemeAppManifest, reader: string | null = null): StorefrontThemeAppPart {
+  const name = partName(app, reference, reader);
   return {
     kind: reference.kind,
     type: reference.type,
@@ -194,11 +196,11 @@ export function storefrontThemeAppPart(reference: StorefrontThemeAppReference, a
 export function storefrontThemeAppParts(
   references: readonly StorefrontThemeAppReference[],
   apps: Iterable<StorefrontThemeAppManifest>,
-  limit = STOREFRONT_THEME_APP_PARTS_MAX,
+  { limit = STOREFRONT_THEME_APP_PARTS_MAX, reader = null }: { limit?: number; reader?: string | null } = {},
 ): { parts: StorefrontThemeAppPart[]; more: number } {
   const byId = new Map([...apps].map((app) => [app.pluginId, app]));
   return {
-    parts: references.slice(0, limit).map((reference) => storefrontThemeAppPart(reference, byId.get(reference.pluginId))),
+    parts: references.slice(0, limit).map((reference) => storefrontThemeAppPart(reference, byId.get(reference.pluginId), reader)),
     more: Math.max(0, references.length - limit),
   };
 }

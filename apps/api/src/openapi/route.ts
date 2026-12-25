@@ -22,6 +22,12 @@ export interface OperationPolicy {
   /** The staff permission (required on every dashboard route); an app's scope and an agent's grant reach it through the same rule. */
   permission?: PermissionName | RoutePermission;
   /**
+   * What an app needs beside `permission`: a permission a part of the answer
+   * asks for. Staff (and an assistant) without it get the answer with that
+   * part left out; an app gets every field its types name, or a refusal.
+   */
+  appPermission?: PermissionName;
+  /**
    * What a body option asks for beside `permission`: a permission by the name
    * of the top-level body field. A request that turns the option on (`true`,
    * or a value that is not empty) is refused without it. The dashboard router
@@ -52,7 +58,7 @@ export function createRoute<P extends string, R extends Omit<RouteConfig, "path"
 
 /** Takes the policy fields off a generated OpenAPI operation, which spreads every field of its route's config. */
 export function takeOperationPolicy(operation: Record<string, unknown>): OperationPolicy {
-  const { permission, optionPermissions, agent, when } = operation as OperationPolicy;
-  for (const field of ["permission", "optionPermissions", "agent", "when"]) delete operation[field];
-  return { permission, optionPermissions, agent, when };
+  const { permission, appPermission, optionPermissions, agent, when } = operation as OperationPolicy;
+  for (const field of ["permission", "appPermission", "optionPermissions", "agent", "when"]) delete operation[field];
+  return { permission, appPermission, optionPermissions, agent, when };
 }

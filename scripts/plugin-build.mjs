@@ -352,7 +352,7 @@ export function sealBundle(code, assets) {
 
 const STOREFRONT_SOURCE_EXTENSIONS = ["tsx", "ts", "jsx", "js"];
 
-function firstExisting(directory, base) {
+export function firstExisting(directory, base) {
   for (const extension of STOREFRONT_SOURCE_EXTENSIONS) {
     const candidate = join(directory, `${base}.${extension}`);
     if (existsSync(candidate)) return candidate;
@@ -378,7 +378,8 @@ function storefrontFile(contract, path, bytes) {
  * required field, a fixture value), images and products from the SDK's fixtures
  * (`store`: one of its fixture stores, `fixtureStore(name)`; default the sample).
  */
-export function smokeSettings(contract, schema, store = null) {
+export function smokeSettings(contract, declared, store = null) {
+  const schema = contract.storefrontSettingsIn(declared, store ? [store.context().store.language] : []);
   const stored = {};
   const item = (fields) => Object.fromEntries(fields.map((field) => [field.key, fixtureValue(field)]));
   function fixtureValue(field) {
@@ -432,6 +433,26 @@ export async function bundleStorefrontModule(entry, directory, sdk = sdkResoluti
     logLevel: "silent",
   });
   return result.outputFiles[0].text;
+}
+
+/** An app's island (`src/islands/<name>.ts`) as the module a buyer's browser loads: esbuild's result with its metafile. `sdk` as in bundlePlugin. */
+export async function bundleIsland(entry, directory, sdk = sdkResolution()) {
+  const esbuild = await loadEsbuild();
+  return esbuild.build({
+    entryPoints: [entry],
+    plugins: [sdk],
+    absWorkingDir: directory,
+    bundle: true,
+    write: false,
+    format: "esm",
+    platform: "browser",
+    target: ["es2022", "chrome111", "safari16.4", "firefox115"],
+    minify: true,
+    metafile: true,
+    legalComments: "none",
+    charset: "utf8",
+    logLevel: "silent",
+  });
 }
 
 /**
@@ -545,21 +566,7 @@ export async function packStorefront(contract, manifest, source) {
   for (const island of storefront.islands) {
     const entry = firstExisting(islandsDir, island.name);
     if (!entry) fail(`the island ${island.name} has no src/islands/${island.name}.ts.`);
-    const result = await esbuild.build({
-      entryPoints: [entry],
-      plugins: [sdkResolution()],
-      absWorkingDir: directory,
-      bundle: true,
-      write: false,
-      format: "esm",
-      platform: "browser",
-      target: ["es2022", "chrome111", "safari16.4", "firefox115"],
-      minify: true,
-      metafile: true,
-      legalComments: "none",
-      charset: "utf8",
-      logLevel: "silent",
-    });
+    const result = await bundleIsland(entry, directory);
     const code = result.outputFiles[0].text;
     const output = Object.values(result.metafile.outputs)[0];
     if (!output?.exports?.includes("default")) fail(`src/islands/${island.name} has no default export (export default defineIsland(…)).`);

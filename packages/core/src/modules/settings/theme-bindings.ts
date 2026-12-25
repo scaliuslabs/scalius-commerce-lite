@@ -3,7 +3,8 @@ import { customFieldDefinitions, objectTypes, pluginInstallations } from "@scali
 import { and, eq, sql } from "drizzle-orm";
 import { z } from "zod";
 import { themeRefusal } from "./theme-refusal";
-import { pluginSettingsSchemaSchema, type PluginSettingsSchema } from "@scalius/shared/plugins";
+import { type PluginSettingsSchema } from "@scalius/shared/plugins";
+import { storefrontSettingsIn, storefrontSettingsSchemaSchema } from "@scalius/shared/plugins/settings-schema";
 import {
   bindingSettingType,
   bindingSourceCompatible,
@@ -141,8 +142,8 @@ function appSchema(manifest: string | undefined, app: NonNullable<BindingSite["a
     const declarations = storefront?.[app.kind];
     if (!Array.isArray(declarations)) return null;
     const surface = declarations.find((item: unknown) => record(item) && (app.kind === "skins" ? item.id === app.surface && item.target === app.target : item.type === app.surface));
-    const settings = pluginSettingsSchemaSchema.safeParse(surface?.settings ?? null);
-    return settings.success ? settings.data : null;
+    const settings = storefrontSettingsSchemaSchema.safeParse(surface?.settings ?? null);
+    return settings.success ? storefrontSettingsIn(settings.data, null) : null;
   } catch { return null; }
 }
 

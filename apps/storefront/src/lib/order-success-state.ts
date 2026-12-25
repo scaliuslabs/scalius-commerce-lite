@@ -314,7 +314,7 @@ export function localizedDeliveryEstimate(description: string, language: string,
  * Shopify's "what happens next" for a just-placed order. The delivery estimate
  * comes only from the chosen delivery method's own description.
  */
-type ReceiptLineFacts = Pick<OrderItem, "quantity" | "fulfillmentType" | "fulfilledQuantity">;
+type ReceiptLineFacts = Pick<OrderItem, "quantity" | "fulfillmentType" | "fulfilledQuantity" | "fulfillableQuantity">;
 
 /**
  * A downloadable line whose files and keys are still being prepared: the
@@ -326,7 +326,7 @@ export function isDigitalLinePreparing(
   order: Pick<OrderReceipt, "status" | "paymentStatus"> & { balanceDue?: number | null },
 ): boolean {
   if (line.fulfillmentType !== "digital") return false;
-  if ((line.fulfilledQuantity ?? 0) >= line.quantity) return false;
+  if ((line.fulfillableQuantity ?? line.quantity - (line.fulfilledQuantity ?? 0)) <= 0) return false;
   if (["cancelled", "returned", "refunded"].includes(normalize(order.status))) return false;
   return normalize(order.paymentStatus) === "paid" || order.balanceDue === 0;
 }

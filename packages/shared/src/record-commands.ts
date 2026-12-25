@@ -1,6 +1,6 @@
 // The commands a caller sends to a record with a lifecycle (a return, a
 // purchase order, a transfer), each named by its operation's last word
-// (`dashboard.purchase_orders.<command>`), over the record's machine
+// (`dashboard.resources.purchase_orders.<command>`), over the record's machine
 // (`./machine`). One declaration answers three questions the same way: which
 // states a command is taken in (the writer's WHERE), what a refusal names as
 // open instead, and what the record's read lists as available.

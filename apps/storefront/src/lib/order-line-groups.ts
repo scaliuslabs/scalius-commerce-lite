@@ -23,6 +23,8 @@ export interface OrderLineGroupLine {
   quantity: number;
   /** Units handed over so far (sent, picked up, performed). */
   fulfilledQuantity?: number | null;
+  /** Units still to come: never one refunded instead of sent. */
+  fulfillableQuantity?: number | null;
 }
 
 /** The order-level facts the grouping, the delivery block and the wording read. */
@@ -79,9 +81,10 @@ function groupStatus(
   copy: CheckoutLanguageData,
 ): string | null {
   const status = normalize(order.status);
-  if (NO_LINE_STATUS_ORDER_STATUSES.has(status)) return null;
+  // Nothing of it is coming: all of it was refunded before it left.
+  if (NO_LINE_STATUS_ORDER_STATUSES.has(status) || counts.total === 0) return null;
   const orderDone = DONE_ORDER_STATUSES.has(status);
-  const allHandedOver = counts.total > 0 && counts.done >= counts.total;
+  const allHandedOver = counts.done >= counts.total;
   switch (type) {
     case "ship":
       if (orderDone) return copy.orderLineDeliveredText;
@@ -119,8 +122,10 @@ export function groupOrderLines<T extends OrderLineGroupLine>(
   return ORDER_LINE_GROUP_ORDER.flatMap((type) => {
     const lines = byType.get(type);
     if (!lines) return [];
-    const total = lines.reduce((sum, line) => sum + wholeUnits(line.quantity), 0);
-    const done = lines.reduce((sum, line) => sum + Math.min(wholeUnits(line.fulfilledQuantity), wholeUnits(line.quantity)), 0);
+    const handedOver = (line: T) => Math.min(wholeUnits(line.fulfilledQuantity), wholeUnits(line.quantity));
+    const done = lines.reduce((sum, line) => sum + handedOver(line), 0);
+    // Of what the buyer gets: a unit refunded instead of sent is not waited for.
+    const total = lines.reduce((sum, line) => sum + (line.fulfillableQuantity == null ? wholeUnits(line.quantity) : handedOver(line) + wholeUnits(line.fulfillableQuantity)), 0);
     const statusLabel = groupStatus(type, { done, total }, order, copy);
     const partial = done > 0 && done < total;
     return [{

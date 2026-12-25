@@ -80,6 +80,7 @@ import { STOREFRONT_CORE_ROUTES } from "@scalius/shared/storefront-routes";
 import { localizePluginSettingValues, PLUGIN_SETTING_TRANSLATIONS_KEY, type PluginSettingTranslations } from "@scalius/shared/plugins/settings-schema";
 import { appLineInputsInLanguage } from "@scalius/shared/plugins/line-input-text";
 import { pluginTextChain } from "@scalius/shared/plugins/manifest-text";
+import { appTextIn } from "@scalius/shared/plugins/reader-text";
 import type { AppLineInputDeclaration } from "@scalius/shared/line-properties";
 import type { EventFacts, EventTopic } from "@scalius/shared/events";
 import type { AppErrorCode } from "@scalius/shared/plugins/app-errors";
@@ -892,6 +893,8 @@ export function createPluginTestHarness(module: unknown, options: PluginTestHarn
       : seed;
     const result = await invokePluginDefinition(module, copy(invocation), copy(runSeed), invocation.kind === "function" ? null : metered(runBridge));
     logs.push(...result.logs);
+    // As the platform writes it: the wrapper sends a refusal's words and values apart.
+    if (result.error?.text) result.error.message = appTextIn(result.error.text);
     return copy(result);
   };
 

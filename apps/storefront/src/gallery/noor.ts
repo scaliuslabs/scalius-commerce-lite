@@ -1,5 +1,6 @@
 /** Real bundled Noor metadata and fixture data; all rendering stays in the production host. */
 import { parsePluginManifest } from "@scalius/shared/plugins/manifest";
+import { storefrontSettingsIn } from "@scalius/shared/plugins/settings-schema";
 import { storefrontSettingNeeds, type StorefrontExtension, type StorefrontSkinTarget } from "@scalius/shared/plugins/storefront-components";
 import { applyStorefrontAppTemplate, readStorefrontAppTemplateTheme, readStorefrontPagePresetSections, type StorefrontSection, type StorefrontThemeDocument } from "@scalius/shared/storefront-theme";
 import { BUNDLED_STOREFRONT_EXTENSIONS } from "../extensions/bundled.gen";
@@ -23,9 +24,9 @@ export const NOOR_EXTENSION: StorefrontExtension = {
   source: "bundled",
   release: bundled.release,
   sections: storefront.sections.map((section) => section.type),
-  sectionSettings: Object.fromEntries(storefront.sections.map((section) => [section.type, section.settings])),
-  skins: storefront.skins.map(({ id, target, settings }) => ({ id, target: target as StorefrontSkinTarget, settings })),
-  components: storefront.components.map(({ type, targets, settings }) => ({ type, targets: [...targets], settings })),
+  sectionSettings: Object.fromEntries(storefront.sections.map((section) => [section.type, storefrontSettingsIn(section.settings, [])])),
+  skins: storefront.skins.map(({ id, target, settings }) => ({ id, target: target as StorefrontSkinTarget, settings: storefrontSettingsIn(settings, []) })),
+  components: storefront.components.map(({ type, targets, settings }) => ({ type, targets: [...targets], settings: storefrontSettingsIn(settings, []) })),
   islands: storefront.islands.map((island) => island.name),
   stylesheet: storefront.stylesheet,
   connect: storefront.connect,

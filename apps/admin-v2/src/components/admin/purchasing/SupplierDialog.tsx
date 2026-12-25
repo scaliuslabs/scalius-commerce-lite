@@ -82,7 +82,7 @@ export function SupplierDialog({
     save.mutate(
       {
         id: supplier?.id ?? null,
-        version: supplier?.version ?? null,
+        revision: supplier?.revision ?? null,
         body: {
           name: fields.name.trim(),
           contactName: blank(fields.contactName),
@@ -106,7 +106,7 @@ export function SupplierDialog({
     <Dialog open={open} onOpenChange={save.guardClose(onOpenChange)}>
       <DialogContent data-presence-root={key ?? undefined}>
         <DialogHeader>
-          <div className="flex flex-wrap items-center gap-2"><DialogTitle className="min-w-0 flex-1">{t(supplier ? "editSupplier" : "addSupplier")}</DialogTitle><PresenceSlot presenceKey={key} revision={supplier?.version} dirty={dirty} /></div>
+          <div className="flex flex-wrap items-center gap-2"><DialogTitle className="min-w-0 flex-1">{t(supplier ? "editSupplier" : "addSupplier")}</DialogTitle><PresenceSlot presenceKey={key} revision={supplier?.revision} dirty={dirty} /></div>
           {supplier ? <DialogDescription>{supplier.name}</DialogDescription> : null}
         </DialogHeader>
         <form

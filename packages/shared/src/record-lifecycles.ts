@@ -86,7 +86,7 @@ export const PURCHASE_ORDER_MACHINE = defineMachine({
   },
 });
 
-/** A purchase order's commands (`dashboard.purchase_orders.<command>`). Edits and deletes move nothing: they name their states. */
+/** A purchase order's commands (`dashboard.resources.purchase_orders.<command>`). Edits and deletes move nothing: they name their states. */
 export const PURCHASE_ORDER_LIFECYCLE = defineRecordLifecycle(PURCHASE_ORDER_MACHINE, {
   // A draft takes any change; an ordered one only its supplier, dates, notes and costs.
   update: { in: ["draft", "ordered", "partially_received"] },
@@ -143,7 +143,7 @@ export const INVENTORY_TRANSFER_MACHINE = defineMachine({
   },
 });
 
-/** A transfer's commands (`dashboard.inventory_transfers.<command>`). */
+/** A transfer's commands (`dashboard.resources.inventory_transfers.<command>`). */
 export const INVENTORY_TRANSFER_LIFECYCLE = defineRecordLifecycle(INVENTORY_TRANSFER_MACHINE, {
   update: { in: ["draft"] },
   ship: { moves: ["ship"] },

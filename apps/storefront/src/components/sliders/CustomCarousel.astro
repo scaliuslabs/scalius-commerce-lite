@@ -55,6 +55,7 @@ const {
 } = Astro.props;
 const { language } = await currentRequestTheme(Astro.locals);
 const copy = storefrontCopy(language).home;
+const arrowsBelow = overlay !== "editorial" && (look?.placement === "start" || look?.placement === "end");
 const corner = rounded ? (layout === "wide-editorial" ? " rounded-2xl" : " rounded-xl") : "";
 const canRotate = autoRotate && images.length > 1;
 const presentation = HERO_SLIDE_PRESENTATION[type];
@@ -132,7 +133,7 @@ if (images.length === 0) return;
                     decoding={index === 0 && priority ? "sync" : "async"}
                   />
                 </picture>
-                <HeroCopy heading={headline} text={supportingText} buttonLabel={buttonLabel} price={image.price} tone={overlay} look={look} pager={images.length > 1} />
+                <HeroCopy heading={headline} text={supportingText} buttonLabel={buttonLabel} price={image.price} tone={overlay} look={look} pager={images.length > 1} edge={layout === "full-bleed" || layout === "full-screen" ? "page" : undefined} />
               </SlideFrame>
             </div>
           );
@@ -161,7 +162,7 @@ if (images.length === 0) return;
     {/* Pager dots: 44px targets, only the dot is drawn. */}
     {
       images.length > 1 && (
-        <div class="carousel-dots absolute bottom-0 left-1/2 z-10 flex -translate-x-1/2">
+        <div class:list={["carousel-dots absolute left-1/2 z-10 flex -translate-x-1/2", arrowsBelow ? "bottom-2" : "bottom-0"]}>
           {images.map((_: Props["images"][0], index: number) => (
             <button
               type="button"
@@ -184,13 +185,14 @@ if (images.length === 0) return;
       )
     }
 
-    {/* Arrows on wider screens; phones swipe or use the dots, so nothing covers the headline. */}
+    {/* Arrows on wider screens; phones swipe or use the dots, so nothing covers the headline. Words that stand in the
+        middle row at a side are where the arrows are: then both arrows go down beside the dots. */}
     {
       images.length > 1 && (
-        <>
+        <div class={arrowsBelow ? "absolute inset-x-0 bottom-2 z-10 mx-auto hidden justify-between md:flex" : "contents"} style={arrowsBelow ? `max-inline-size:${images.length * 2.75 + 7}rem;pointer-events:none` : undefined}>
           <button
             type="button"
-            class="nav-button absolute inset-s-4 top-1/2 -translate-y-1/2 w-11 h-11 hidden md:flex items-center justify-center rounded-full bg-background/85 text-foreground z-10 hover:bg-background transition-colors shadow-lg backdrop-blur-sm"
+            class:list={["nav-button w-11 h-11 hidden md:flex items-center justify-center rounded-full bg-background/85 text-foreground z-10 hover:bg-background transition-colors shadow-lg backdrop-blur-sm", arrowsBelow ? "pointer-events-auto" : "absolute inset-s-4 top-1/2 -translate-y-1/2"]}
             aria-label={copy.previousSlide}
             data-nav="prev"
           >
@@ -200,7 +202,7 @@ if (images.length === 0) return;
           </button>
           <button
             type="button"
-            class="nav-button absolute inset-e-4 top-1/2 -translate-y-1/2 w-11 h-11 hidden md:flex items-center justify-center rounded-full bg-background/85 text-foreground z-10 hover:bg-background transition-colors shadow-lg backdrop-blur-sm"
+            class:list={["nav-button w-11 h-11 hidden md:flex items-center justify-center rounded-full bg-background/85 text-foreground z-10 hover:bg-background transition-colors shadow-lg backdrop-blur-sm", arrowsBelow ? "pointer-events-auto" : "absolute inset-e-4 top-1/2 -translate-y-1/2"]}
             aria-label={copy.nextSlide}
             data-nav="next"
           >
@@ -208,7 +210,7 @@ if (images.length === 0) return;
               <path stroke-linecap="round" stroke-linejoin="round" d="M8.25 4.5l7.5 7.5-7.5 7.5" />
             </svg>
           </button>
-        </>
+        </div>
       )
     }
   </div>
@@ -663,7 +665,6 @@ if (images.length === 0) return;
   }
 
   .nav-button {
-    transform: translateY(-50%);
     opacity: 0.95;
     transition:
       background-color 0.2s ease,
@@ -711,7 +712,6 @@ if (images.length === 0) return;
       bottom: 0;
       inset-inline-start: auto;
       translate: none;
-      transform: none;
     }
 
     [data-carousel-layout="wide-editorial"] [data-nav="prev"] { inset-inline-end: calc(48% + 3.5rem); }

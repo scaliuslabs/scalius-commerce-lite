@@ -38,9 +38,8 @@ import {
   type InventoryLocationRef,
 } from "./locations";
 import { normalizeInventoryOperationKey } from "./inventory-operations";
-import { checkAndAlertLowStock } from "./alerts";
+import { refreshLowStockAlerts } from "./alerts";
 import { catalogBuyerStateRefreshStatementsForSkus, digitalStockError, isDigitalKind } from "../products";
-import { mapWithBoundedConcurrency } from "../../utils/bounded-concurrency";
 
 const MAX_ATTEMPTS = 3;
 const BASE_BACKOFF_MS = 40;
@@ -132,9 +131,9 @@ export interface StockCommandInput<R> {
   /** Re-read the subject and plan the command; called again after a lost race. */
   plan: () => Promise<StockCommandPlan<R>>;
   /**
-   * Refresh each moved SKU's low-stock alert after the commit (default). A
-   * caller committing many commands in one request refreshes them once, in
-   * one batched pass (`refreshLowStockAlerts`), instead.
+   * Refresh the moved SKUs' low-stock alerts after the commit (default). A
+   * caller committing many commands in one request refreshes them once, after
+   * the last (`refreshLowStockAlerts`), instead.
    */
   refreshAlerts?: boolean;
 }
@@ -507,14 +506,12 @@ export async function executeStockCommand<R>(db: Database, input: StockCommandIn
     }
 
     if (input.refreshAlerts === false) return result;
-    await mapWithBoundedConcurrency(edges, 4, async (edge) => {
-      try {
-        await checkAndAlertLowStock(db, edge.before.id);
-      } catch (error) {
-        // The command committed; an alert refresh never turns it into a failure.
-        console.warn("[inventory/stock-command] low-stock refresh failed", error instanceof Error ? error.name : "unknown");
-      }
-    });
+    try {
+      await refreshLowStockAlerts(db, edges.map((edge) => edge.before.id));
+    } catch (error) {
+      // The command committed; an alert refresh never turns it into a failure.
+      console.warn("[inventory/stock-command] low-stock refresh failed", error instanceof Error ? error.name : "unknown");
+    }
     return result;
   }
   throw new ConflictError("Stock changed while this was being saved. Reload and try again.");

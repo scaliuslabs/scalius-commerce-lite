@@ -33,7 +33,7 @@ import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSyn
 import { tmpdir } from "node:os";
 import { dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { bundlePlugin, bundleStorefrontModule } from "./plugin-build.mjs";
+import { bundleIsland, bundlePlugin, bundleStorefrontModule } from "./plugin-build.mjs";
 import { CHECKOUT, loadEsbuild } from "./plugin-host.mjs";
 import { scaffoldFiles } from "./plugin-scaffold.mjs";
 
@@ -100,7 +100,8 @@ export const RUNTIME_MODULE_MAX_KIB = 32;
  * entries) over its measurement on 2026-12-13, after the scope and error
  * tables left the app path: the runtime reads the error codes' names alone
  * (`app-error-code-names.ts`), and the scope table holds no spread, so an app
- * that never reads it drops it. The 2026-11-27 measurement in brackets.
+ * that never reads it drops it. On 2026-12-25 money lost its rounding library (currency.js, about 7 KiB in
+ * every app). The 2026-11-27 measurement in brackets.
  */
 export const SDK_SIZE_BUDGETS_KIB = {
   // The published entry with every chunk it imports, unminified.
@@ -108,11 +109,12 @@ export const SDK_SIZE_BUDGETS_KIB = {
     // The root re-exports the sealed scope and error tables whole: they grew with the stable API wave's
     // scopes and codes (+5.2), the dashboard UI builders (+1.9) and the code names the runtime reads (+4.4).
     // An app route open to devices, and full screens in the manifest's types and rules (+2).
-    ".": 99, // 97.5 (94.9)
-    "./runtime": 37, // 35.1 (52.3)
+    ".": 95.5, // 94.2 (94.9)
+    // Counts the whole chunk it shares with the root, money formats included; the wrapper the sandbox loads has none.
+    "./runtime": 48.5, // 47.1 (52.3)
     // Image's phone density cap (@scalius/shared/responsive-sizes, +3.1 unminified, about 1 minified in a theme)
     // keeps a DPR 3 phone from fetching 3x photo bytes from every theme.
-    "./storefront": 48, // 46.0 (42.9)
+    "./storefront": 45.5, // 43.6 (42.9)
     "./storefront/jsx-runtime": 7, // 5.9
     "./storefront/jsx-dev-runtime": 7, // 5.9
     "./island": 12.5, // 11.1 (11.1)
@@ -129,20 +131,23 @@ export const SDK_SIZE_BUDGETS_KIB = {
   },
   // Apps bundled against the packed SDK: `plugin.js` (unminified) and `storefront.js` (minified).
   apps: {
-    "scaffold plugin.js": 29, // 27.0 (38.1)
-    "scaffold --storefront plugin.js": 29.5, // 27.3 (38.5)
-    "scaffold --storefront storefront.js": 10, // 8.4
-    "scaffold --theme plugin.js": 21.5, // 19.4 (32.5)
-    "scaffold --theme storefront.js": 16, // 14.1
-    "root helper storefront.js": 14.5, // 12.6 (16.6)
-    "example cart-recovery plugin.js": 22, // 19.7 (32.8)
-    "example chat plugin.js": 23, // 20.9 (33.9)
-    "example country plugin.js": 27, // 25.0
-    "example delivery-slots plugin.js": 32, // 30.1 (41.3)
-    "example marketplace plugin.js": 42, // 39.8 (52.9)
-    "example pixel plugin.js": 19, // 17.1 (30.1)
-    "example pos plugin.js": 22.5, // 20.7 (33.8)
-    "example reviews plugin.js": 31, // 29.0 (40.1)
+    "scaffold plugin.js": 22, // 20.0 (38.1)
+    "scaffold --storefront plugin.js": 22.5, // 20.3 (38.5)
+    "scaffold --storefront storefront.js": 7.5, // 5.4
+    "scaffold --theme plugin.js": 14.5, // 12.3 (32.5)
+    // `t` writes a sentence's numbers and amounts too, so a theme that says a word carries the currency table (+1.9).
+    "scaffold --theme storefront.js": 18.5, // 17.6
+    "root helper storefront.js": 11.5, // 9.5 (16.6)
+    // What the SDK adds to every island a phone loads: a table that cannot be dropped shows here first.
+    "empty island": 0.2, // 0.1 (1.5 until 2026-12-25)
+    "example cart-recovery plugin.js": 15, // 12.7 (32.8)
+    "example chat plugin.js": 16, // 13.7 (33.9)
+    "example country plugin.js": 20, // 17.9
+    "example delivery-slots plugin.js": 25, // 23.0 (41.3)
+    "example marketplace plugin.js": 36, // 33.8 (52.9)
+    "example pixel plugin.js": 12, // 9.9 (30.1)
+    "example pos plugin.js": 16.5, // 14.4 (33.8)
+    "example reviews plugin.js": 24, // 21.8 (40.1)
   },
 };
 
@@ -256,6 +261,9 @@ export async function measureSdk() {
       const storefront = join(directory, "src/storefront.tsx");
       if (existsSync(storefront)) apps[`${label} storefront.js`] = Buffer.byteLength(await bundleStorefrontModule(storefront, directory, sdk));
     }
+    const island = join(scratch, "apps", "island.ts");
+    writeFileSync(island, "import { defineIsland } from \"@scalius/plugin-sdk/island\";\nexport default defineIsland(() => {});\n");
+    apps["empty island"] = Buffer.byteLength((await bundleIsland(island, dirname(island), sdk)).outputFiles[0].text);
     return { entries, inputs: result.metafile.inputs, apps };
   } finally {
     rmSync(scratch, { recursive: true, force: true });

@@ -20,8 +20,8 @@ import {
     planKeysetPage,
 } from "../../utils/keyset";
 import { BULK_MATCHING_SLICE, matchingSliceCondition, nextMatchingCursor } from "../../utils/bulk-matching";
-import { searchKeyColumn, searchKeys, searchRank } from "../../search";
-import { setIsSmall } from "../../utils/list-lead";
+import { searchBestFirst, searchKeyColumn, searchKeys, searchRank } from "../../search";
+import { listTotal, planListRead, setIsSmall } from "../../utils/list-lead";
 import { ValidationError } from "@scalius/core/errors";
 import {
   buildBuyerCatalogPricingProjection,
@@ -108,9 +108,13 @@ function productSearchKeys(db: Database, search: string): SQL | undefined {
     const variantKeys = searchKeys(db, "product_variants", search);
     if (productKeys) sources.push(productKeys);
     if (variantKeys) {
-        sources.push(sql`SELECT matched_product.${key} FROM ${productVariants}
+        // On D1 the index drives, so a LIMIT stops it too; `IN` would list every match first.
+        const matched = searchKeyColumn(db) === "rowid"
+            ? { from: sql`(SELECT NULL AS sku_key WHERE 1 = 0 UNION ALL ${variantKeys}) AS sku_match CROSS JOIN ${productVariants}`, where: sql`${productVariants}.rowid = sku_match.sku_key` }
+            : { from: sql`${productVariants}`, where: sql`${productVariants}.${key} IN (${variantKeys})` };
+        sources.push(sql`SELECT matched_product.${key} FROM ${matched.from}
             INNER JOIN ${products} AS matched_product ON matched_product.id = ${productVariants.productId}
-            WHERE ${productVariants}.${key} IN (${variantKeys}) AND ${productVariants.deletedAt} IS NULL`);
+            WHERE ${matched.where} AND ${productVariants.deletedAt} IS NULL`);
     }
     const barcodeKey = getBarcodeIdentityKey(search);
     if (barcodeKey) {
@@ -118,7 +122,8 @@ function productSearchKeys(db: Database, search: string): SQL | undefined {
             INNER JOIN ${products} AS matched_product ON matched_product.id = ${productVariants.productId}
             WHERE ${productVariantBarcodeIdentityEquals(barcodeKey)} AND ${productVariants.deletedAt} IS NULL`);
     }
-    return sources.length > 0 ? sql.join(sources, sql` UNION `) : undefined;
+    // UNION would build the whole set before a LIMIT stops it; a key may repeat.
+    return sources.length > 0 ? sql.join(sources, sql` UNION ALL `) : undefined;
 }
 
 /** Whether the list should read the search's matches first: they are few (`utils/list-lead.ts`). */
@@ -126,6 +131,42 @@ export async function productListLeads(db: Database, filter: Pick<ProductListFil
     const search = filter.search?.trim();
     const keys = search ? productSearchKeys(db, search) : undefined;
     return keys ? setIsSmall(db, keys) : false;
+}
+
+/**
+ * Of the first `LIST_LEAD_LIMIT` matches of a common word, how many the
+ * list's other filters must keep for `commonWordProducts`: with fewer, the
+ * index would be read to its end to fill a page. It goes by the search, never
+ * by the page, so every page of one search comes from the same order.
+ */
+const COMMON_WORD_KEPT = 20;
+
+/**
+ * The first `need` products of a search too common to read whole, fewer when
+ * there are no more: the products whose words match, best first, then those
+ * found by a code alone (the exact barcode, then a SKU, oldest first). D1's
+ * index hands both over in that order and is read until the page is full.
+ * Null where the provider's index cannot (`searchBestFirst`).
+ */
+async function commonWordProducts(db: Database, search: string, conditions: SQL[], need: number): Promise<string[] | null> {
+    const words = searchBestFirst(db, "products", search, { weights: [1, 1] });
+    const codes = searchBestFirst(db, "product_variants", search, { weights: [1] });
+    if (!words || !codes) return null;
+    const byWord = (await db.select({ id: products.id }).from(sql`${words.from}`).crossJoin(products)
+        .where(and(words.where, sql`products.rowid = best_match.rowid`, ...conditions))
+        .orderBy(sql`best_match.rank`).limit(need)).map(({ id }) => id);
+    if (byWord.length === need) return byWord;
+
+    const others = [sql`${products.id} = ${productVariants.productId}`, sql`+${productVariants.deletedAt} IS NULL`,
+        sql`${products.id} NOT IN (SELECT CAST(value AS TEXT) FROM json_each(${JSON.stringify(byWord)}))`, ...conditions];
+    const barcode = getBarcodeIdentityKey(search);
+    // CROSS JOIN keeps the index outer, so DISTINCT meets its rows in order and LIMIT stops the read.
+    const bySku = db.selectDistinct({ id: products.id }).from(sql`${codes.from}`).crossJoin(productVariants).crossJoin(products)
+        .where(and(codes.where, sql`product_variants.rowid = best_match.rowid`, ...others))
+        .orderBy(sql`best_match.rowid`).limit(need - byWord.length);
+    const byBarcode = barcode === null ? [] : await db.selectDistinct({ id: products.id }).from(productVariants).crossJoin(products)
+        .where(and(productVariantBarcodeIdentityEquals(barcode), ...others)).orderBy(products.id);
+    return [...new Set([...byWord, ...byBarcode.map(({ id }) => id), ...(await bySku).map(({ id }) => id)])].slice(0, need);
 }
 
 /**
@@ -261,18 +302,16 @@ export async function listProducts(db: Database, options: {
         salesChannelState = "published",
     } = options;
 
-    const { conditions: whereConditions, rankExpression, rankJoin } = productListConditions(db, {
-        search,
-        categoryId,
-        showTrashed,
-        status,
-        salesChannelId,
-        salesChannelState,
-        appCondition: options.appCondition,
-        leadWithMatches: await productListLeads(db, { search }),
+    const filter: ProductListFilter = { categoryId, showTrashed, status, salesChannelId, salesChannelState, appCondition: options.appCondition };
+    const searched = search ? productSearchKeys(db, search) : undefined;
+    const key = sql.raw(searchKeyColumn(db));
+    const read = await planListRead(db, {
+        table: sql`products`,
+        conditions: (named) => productListConditions(db, { ...filter, leadWithMatches: named }).conditions,
+        sets: searched ? [{ key: sql`products.${key}`, keys: searched }] : [],
     });
-    const whereClause =
-        whereConditions.length > 0 ? and(...whereConditions) : undefined;
+    const whereClause = read.where;
+    const { rankExpression, rankJoin } = productListConditions(db, { search });
 
     // A text search is ordered by relevance (computed per row), so it pages by
     // position inside the first matches; every other sort walks by keyset.
@@ -281,7 +320,8 @@ export async function listProducts(db: Database, options: {
         sort: rankExpression ? "relevance" : sort,
         order: { column: keysetSpec.column, id: products.id, direction: order, nullable: keysetSpec.nullable },
         kind: keysetSpec.kind,
-        ranked: rankExpression ? [rankExpression, sql`${products.id} asc`] : undefined,
+        // Equal ranks in the index's own order, so a page reads the same whichever way it is found.
+        ranked: rankExpression ? [rankExpression, sql`products.${key} asc`] : undefined,
     });
 
     // The page's ids first, from the sort index; the wide row and its
@@ -324,9 +364,15 @@ export async function listProducts(db: Database, options: {
         .from(products)
         .leftJoin(categories, eq(categories.id, products.categoryId))
         .$dynamic();
-    const productResultsQuery = (rankJoin ? productResultsBase.leftJoin(rankJoin.join, rankJoin.on) : productResultsBase)
-        .where(inArray(products.id, pageKeys))
-        .orderBy(...plan.orderBy);
+    const found = rankExpression && read.lead && !read.lead.first && read.lead.matching >= COMMON_WORD_KEPT
+        ? await commonWordProducts(db, search!, productListConditions(db, { ...filter, leadWithMatches: true }).conditions, plan.offset + plan.fetchLimit)
+        : null;
+    const foundPage = found?.slice(plan.offset);
+    const productResultsQuery = foundPage
+        ? productResultsBase.where(inJsonArray(products.id, foundPage))
+        : (rankJoin ? productResultsBase.leftJoin(rankJoin.join, rankJoin.on) : productResultsBase)
+            .where(inArray(products.id, pageKeys))
+            .orderBy(...plan.orderBy);
 
     // The total stops at `listCountCap`; a cursor page also counts the rows
     // leading up to it for its "51-100 of 1,000+". Indexes hold the live
@@ -336,8 +382,8 @@ export async function listProducts(db: Database, options: {
     const positionCap = listCountCap(every && !status && (sort === "updatedAt" || sort === "name" || sort === "price"));
     const positionWhere = plan.positionWhere(whereClause);
     const statements: unknown[] = [
-        cappedCountQuery(db, db.select(COUNT_PROBE_COLUMN).from(products).where(whereClause).$dynamic(), totalCap),
         productResultsQuery,
+        ...(read.lead ? [] : [cappedCountQuery(db, db.select(COUNT_PROBE_COLUMN).from(products).where(whereClause).$dynamic(), totalCap)]),
     ];
     if (positionWhere) {
         // A `category` position compares the joined category name.
@@ -349,12 +395,19 @@ export async function listProducts(db: Database, options: {
         db.batch(statements as any) as Promise<any>,
         readStoreDecimalPlaces(db),
     ]);
+    const fetched = batchResult[0] as Awaited<typeof productResultsQuery>;
+    if (foundPage) fetched.sort((left, right) => foundPage.indexOf(left.id) - foundPage.indexOf(right.id));
     const { rows: productResults, pageInfo, pageStart } = plan.finish(
-        batchResult[1] as Awaited<typeof productResultsQuery>,
-        batchResult[2]?.[0]?.count,
+        fetched,
+        positionWhere ? batchResult.at(-1)?.[0]?.count : undefined,
         positionCap,
     );
-    const pagination = cappedPagination((batchResult[0] as { count: number }[])[0]?.count ?? 0, pageStart, limit, { cap: totalCap });
+    const total = listTotal(read.lead, {
+        counted: read.lead ? undefined : Number(batchResult[1]?.[0]?.count ?? 0),
+        walked: null,
+        page: { start: pageStart, rows: productResults.length, more: pageInfo.hasNextPage },
+    });
+    const pagination = cappedPagination(total.counted, pageStart, limit, { ...total, cap: totalCap });
 
     if (productResults.length === 0) {
         return { products: [], pagination, pageInfo };

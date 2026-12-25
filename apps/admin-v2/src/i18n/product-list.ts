@@ -56,7 +56,7 @@ const ownCopy = defineMessages({
     needsPriceMore: "আগে {name} আর আরও {count}টির দাম দিন।",
     nothingChanged: "কোনো পণ্য বদলায়নি",
     draftConfirmTitle: "{count}টি পণ্য খসড়া করবেন?",
-    draftConfirmBody: "এর মধ্যে {count}টি এখন আপনার স্টোরে আছে। আবার অ্যাক্টিভ না করা পর্যন্ত কাস্টমাররা এগুলো দেখতে পাবেন না।",
+    draftConfirmBody: "এর মধ্যে {count}টি এখন আপনার স্টোরে আছে। আবার সক্রিয় না করা পর্যন্ত কাস্টমাররা এগুলো দেখতে পাবেন না।",
     makeAvailable: "চ্যানেলে পাওয়া যাবে",
     makeUnavailable: "চ্যানেলে পাওয়া যাবে না",
     columnInventory: "স্টক",

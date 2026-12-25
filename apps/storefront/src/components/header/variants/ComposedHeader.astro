@@ -417,6 +417,17 @@ const style = `--hdr-main: ${spec.mainHeight}rem; --hdr-menu: ${spec.menuHeight 
     .hdr-logo-image {
       max-width: min(var(--header-logo-mobile-width), 5.75rem);
     }
+
+    /* The store's name in two smaller lines, never cut. */
+    .hdr .hdr-logo-text {
+      display: -webkit-box;
+      -webkit-box-orient: vertical;
+      -webkit-line-clamp: 2;
+      font-size: 1rem;
+      line-height: 1.15;
+      text-align: center;
+      white-space: normal;
+    }
   }
 
   .hdr-logo-text {

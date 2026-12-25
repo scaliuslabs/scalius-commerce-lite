@@ -6,16 +6,25 @@
 import type { StorefrontRenderContext } from "@scalius/shared/plugins/storefront-protocol";
 import { baseLanguage, dateLocale, formatDateTime, formatNumber as formatLocaleNumber, numberLocale } from "@scalius/shared/locale-format";
 import { pluralCategory } from "@scalius/shared/locale-words";
-import { formatMoney as formatStoreMoney, getDecimalPlaces } from "@scalius/shared/currency";
+import { currencyExponent } from "@scalius/shared/currency-policy";
 import { commerceWallTimeToEpoch } from "@scalius/shared/commerce-time";
+import { isAppText, moneyIn, type AppText } from "@scalius/shared/plugins/reader-text";
+import { t as read } from "../text";
 
 type Context = Pick<StorefrontRenderContext, "store">;
 
 /** Words by language: English is required (the fallback), any other BCP-47 language is optional. */
 export type Words<T = string> = { en: T } & { [language: string]: T | undefined };
 
-/** The page language's words: the exact tag ("pt-BR"), then its language ("pt"), then English. */
-export function t<T = string>(context: Context, words: Words<T>): T {
+/**
+ * An `AppText` in the page's language, as text for your markup: the exact tag
+ * ("pt-BR"), then its language ("pt"), then English. Anything else you keep by
+ * language (a list, an image) is picked the same way.
+ */
+export function t(context: Context, text: AppText): string;
+export function t<T = string>(context: Context, words: Words<T>): T;
+export function t<T>(context: Context, words: Words<T> | AppText): T | string {
+  if (typeof words === "string" || isAppText(words)) return read(context, words);
   const language = context.store.language;
   return words[language] || words[baseLanguage(language)] || words.en;
 }
@@ -36,7 +45,7 @@ export function formatNumber(context: Context, value: number, options?: Intl.Num
  * `StorefrontMoney.formatted`.
  */
 export function formatMoney(context: Context, money: { amountMinor: number; currency: string }): string {
-  return formatStoreMoney(money.amountMinor / 10 ** getDecimalPlaces(money.currency), { code: money.currency, language: context.store.language, region: region(context) });
+  return moneyIn(money, { language: context.store.language, region: region(context) });
 }
 
 /**
@@ -45,7 +54,7 @@ export function formatMoney(context: Context, money: { amountMinor: number; curr
  * merchant typed in major units into a `StorefrontMoney.amountMinor`.
  */
 export function currencyDecimalPlaces(currency: string): number {
-  return getDecimalPlaces(currency);
+  return currencyExponent(currency);
 }
 
 /**

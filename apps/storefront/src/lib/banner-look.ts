@@ -35,7 +35,10 @@ export function bannerCopyStyles(look: StorefrontBannerLook | undefined, tokens:
   if (look?.placement || look?.behind) {
     const { block, inline } = storefrontBannerAlignment(look?.placement ?? "bottom-start");
     const under = pager && block === "end" ? "3.5rem" : "1rem";
-    box.push(`inset-block-start:0;display:flex;align-items:${block};justify-content:${inline};padding:1rem 1rem ${under}`);
+    // The page's own column where the photo runs edge to edge (HeroCopy's `edge`), else 16px inside the frame.
+    const [start, end] = ["var(--copy-start,1rem)", "var(--copy-end,1rem)"];
+    const sides = inline === "center" ? `max(${start},${end})` : `${start} ${end}`;
+    box.push(`inset-block-start:0;display:flex;align-items:${block};justify-content:${inline};padding-block:1rem ${under};padding-inline:${sides}`);
     if (look?.behind === "picture" && percent > 0) box.push(`background:${paint}`);
     body.push(
       `max-inline-size:min(100%,36rem);padding:${wholePicture ? "0" : "1rem 1.25rem"};align-items:${inline};text-align:${inline}`,
