@@ -6,8 +6,7 @@
 // refused at dispatch whatever the grant says.
 
 import { PERMISSION_METADATA } from "../../auth/rbac/permission-metadata";
-import { FIRST_PARTY_PLUGIN_VENDOR, pluginScopePermissions, type PluginGrantRequest } from "@scalius/shared/plugins";
-import type { PluginInstallationSource } from "@scalius/database/schema";
+import { pluginScopePermissions, type PluginGrantRequest } from "@scalius/shared/plugins";
 
 /**
  * RBAC resources a plugin can never hold: staff and roles (`team`), agent
@@ -47,13 +46,4 @@ export function isKnownPermission(permission: string): boolean {
 export function effectivePluginPermissions(grant: Pick<PluginGrantRequest, "scopes"> | null): Set<string> {
   if (!grant) return new Set();
   return new Set([...pluginScopePermissions(grant.scopes)].filter(isPluginGrantablePermission));
-}
-
-/**
- * A bundled first-party app (`scalius.*` compiled into this deployment): it
- * may also call `beta` operations. Everything else is third-party and reaches
- * the stable app API only.
- */
-export function isFirstPartyBundledPlugin(installation: { pluginId: string; source: PluginInstallationSource }): boolean {
-  return installation.source === "bundled" && installation.pluginId.startsWith(`${FIRST_PARTY_PLUGIN_VENDOR}.`);
 }

@@ -4,10 +4,10 @@
 // manifest is loaded); reading, cleaning and rendering stored rows needs none,
 // so the approvals runtime never loads the agent manifest.
 
-import { APPROVAL_RECORD_KINDS, approvalChannelsEvent, approvalFieldKey, approvalFieldParentKey, approvalPercentOf, approvalValueKey, type ApprovalRecordKind } from "@scalius/shared/agent-approval";
+import { APPROVAL_RECORD_KINDS, approvalAction, approvalChannelsEvent, approvalFieldKey, approvalFieldParentKey, approvalPercentOf, approvalValueKey, type ApprovalRecordKind } from "@scalius/shared/agent-approval";
 import { APPROVAL_VOCABULARY_EN } from "../text-data/approval-vocabulary";
 
-export const SUMMARY_ROW_KINDS = ["change", "address", "money", "target", "setting", "words", "note"] as const;
+export const SUMMARY_ROW_KINDS = ["change", "address", "price", "money", "target", "setting", "words", "note"] as const;
 export type SummaryRowKind = (typeof SUMMARY_ROW_KINDS)[number];
 
 /** What a setting's value is, so the page words it (an enum by its label, a boolean as a statement). */
@@ -45,6 +45,8 @@ export interface SummaryRow {
   count?: number;
   /** Target rows: the kind of store record its ids name (the page names each), or `part` for a part of the record the change edits. */
   record?: ApprovalRecordKind | "part";
+  /** Price rows: of each id in `values`, its price before (null: none), after, and from how many units, in `currency`. */
+  prices?: Array<[before: string | null, after: string, fromQuantity: number]>;
   /** Rows of a list's entries (`items.*.quantity`): each value's entry, so the page shows one row per entry. */
   entries?: number[];
 }
@@ -62,6 +64,7 @@ export function incompleteSummaryReasons(rows: readonly SummaryRow[]): string[] 
   const reasons: string[] = [];
   for (const row of rows) {
     if (row.kind === "note" && row.code && INCOMPLETE_NOTES.has(row.code)) reasons.push(row.code);
+    if (row.kind === "price" && (!row.currency || row.prices?.length !== row.values?.length)) reasons.push("money_unclear:prices");
     if (row.kind === "money" && (!row.currency || !row.amount)) reasons.push(`money_unclear:${row.field ?? ""}`);
   }
   if (!rows.some((row) => row.kind === "change")) reasons.push("no_change");
@@ -72,8 +75,12 @@ export function incompleteSummaryReasons(rows: readonly SummaryRow[]): string[] 
 export const CONFIRM_TARGET_KINDS = APPROVAL_RECORD_KINDS;
 
 const SUMMARY_TEXT_MAX = 240;
-/** An address, and the words of a message to a person: shown whole, or the change is not asked for. */
-export const SUMMARY_WHOLE_MAX = 12_000;
+/**
+ * The longest text an approval holds. The owner reads every character of it
+ * (the page shows it whole, unseen characters as their codes), so a value is
+ * kept as it was sent and one longer than this is refused before anyone is asked.
+ */
+export const SUMMARY_VALUE_MAX = 60_000;
 /** Control characters, line and paragraph separators, and Unicode format characters (direction overrides, zero-width). */
 const UNSAFE_CHARACTERS = /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]+/gu;
 
@@ -82,6 +89,15 @@ export function cleanSummaryText(value: string, max = SUMMARY_TEXT_MAX): string 
   const text = value.replace(UNSAFE_CHARACTERS, " ").replace(/\s+/g, " ").trim();
   return text.length > max ? `${text.slice(0, max)}… (cut, ${text.length} characters)` : text;
 }
+
+/** A text in the agent's own summary: short, and it says so. The owner's page shows all of it. */
+function shortText(value: string): string {
+  const text = value.replace(UNSAFE_CHARACTERS, " ").replace(/\s+/g, " ").trim();
+  return text.length > SUMMARY_TEXT_MAX ? `${text.slice(0, SUMMARY_TEXT_MAX)}… (shortened here: the owner reads all ${value.length} characters)` : text;
+}
+
+/** Price lines in the agent's own summary; the owner's page has every one. */
+const PRICES_IN_TEXT = 20;
 
 /** The English label of a field, from the approval page's own vocabulary (its parent and key first). */
 function fieldWords(field: string | null): string {
@@ -102,9 +118,9 @@ function valueWords(field: string | null, value: unknown): string {
   // A percentage as the page shows it (basis points 1000 → "10%"), never the raw number.
   if (typeof value === "number" && field) {
     const percent = approvalPercentOf(field, value);
-    if (percent !== null) return `${Number(percent.toFixed(2))}%`;
+    if (percent !== null) return `${Number(percent.toFixed(10))}%`;
   }
-  const text = String(value);
+  const text = shortText(String(value));
   if (field) {
     const values = APPROVAL_VOCABULARY_EN.values;
     const parent = approvalFieldParentKey(field);
@@ -129,9 +145,10 @@ export function summaryText(rows: readonly SummaryRow[], targets: ReadonlyArray<
   return rows.map((row) => {
     switch (row.kind) {
       case "change":
-        return `Wants to: ${APPROVAL_VOCABULARY_EN.actions[row.operationId] ?? row.text} (${row.operationId})`;
+        return `Wants to: ${approvalAction(APPROVAL_VOCABULARY_EN.actions, row.operationId, rows) ?? row.text} (${row.operationId})`;
       case "money": {
         const amount = `${row.amount ?? ""} ${row.currency ?? "(currency unknown)"}`.trim();
+        if (row.values) return `${fieldWords(row.field)}: ${row.values.join(", ")} ${row.currency ?? "(currency unknown)"}`;
         const from = row.before !== undefined && !row.count ? `${row.before} → ` : "";
         return `${fieldWords(row.field)}: ${from}${row.count ? `${amount} in all, across ${row.count} amounts` : amount}${row.text && !row.count ? ` (${row.text})` : ""}`;
       }
@@ -140,9 +157,13 @@ export function summaryText(rows: readonly SummaryRow[], targets: ReadonlyArray<
         return `${fieldWords(row.field)}: ${ids.length > 0 ? ids.map(named).join(", ") : row.text || "none"}`;
       }
       case "address":
-        return (row.values ?? []).map((address) => `Address outside your shop (${row.text}): ${String(address)}`).join("\n");
+        return (row.values ?? []).map((address) => `Address outside your shop (${row.text}): ${shortText(String(address))}`).join("\n");
+      case "price": {
+        const lines = (row.prices ?? []).map(([before, after, from], index) => `${named(String(row.values?.[index] ?? ""))}${from > 1 ? ` from ${from} units` : ""}: ${before ?? "no price"} → ${after} ${row.currency ?? "(currency unknown)"}`);
+        return `Prices: ${lines.slice(0, PRICES_IN_TEXT).join("; ")}${lines.length > PRICES_IN_TEXT ? `; and ${lines.length - PRICES_IN_TEXT} more (shortened here: the owner reads every price)` : ""}`;
+      }
       case "words":
-        return `${fieldWords(row.field)} (the agent's own words, not checked by Scalius): ${JSON.stringify(typeof row.values?.[0] === "string" ? row.values[0] : row.text)}`;
+        return `${fieldWords(row.field)} (the agent's own words, not checked by Scalius): ${JSON.stringify(shortText(typeof row.values?.[0] === "string" ? row.values[0] : row.text))}`;
       case "setting": {
         const values = row.values ?? [];
         const from = row.before !== undefined ? `${valueWords(row.field, row.before)} → ` : "";

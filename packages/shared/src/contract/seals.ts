@@ -53,9 +53,3 @@ export const CONTRACT_TESTS: readonly string[] = [
 
 /** The break ledgers, once each. */
 export const CONTRACT_LEDGERS: readonly string[] = [...new Set(CONTRACT_SEALS.map((seal) => seal.ledger))];
-
-export function contractSeal(path: string): ContractSeal {
-  const seal = CONTRACT_SEALS.find((entry) => entry.path === path);
-  if (!seal) throw new Error(`${path} is not a contract seal (contract/seals.ts).`);
-  return seal;
-}

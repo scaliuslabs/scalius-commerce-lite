@@ -3,7 +3,7 @@ import { useMemo, useState } from "react";
 import { Search, X } from "lucide-react";
 import { getCountries, getCountryCallingCode } from "@scalius/shared/customer-utils";
 import { SYSTEM_WEIGHT_UNITS, type UnitSystem, type WeightUnit } from "@scalius/shared/store-defaults";
-import { getApiV1AdminSettingsStoreDefaults, postApiV1AdminSettingsStoreDefaults, putApiV1AdminSettingsAllowedCountries } from "@scalius/api-client/sdk";
+import { postApiV1AdminSettingsStoreDefaults, putApiV1AdminSettingsAllowedCountries } from "@scalius/api-client/sdk";
 import { Input } from "~/components/ui/input";
 import { RadioGroup, RadioGroupItem } from "~/components/ui/radio-group";
 import { SearchableSelect } from "~/components/ui/searchable-select";
@@ -11,9 +11,9 @@ import { useHasPermission } from "~/contexts/PermissionContext";
 import { useSettingsForm } from "~/hooks/use-settings-form";
 import { ADMIN_PERMISSIONS } from "~/lib/admin-permissions";
 import { apiData } from "~/lib/api";
-import { storeDefaultsQueryOptions, type StoreDefaultsPayload } from "~/lib/api-query-options/store-defaults";
+import { readStoreDefaults, storeDefaultsQueryOptions, type StoreDefaultsPayload } from "~/lib/api-query-options/store-defaults";
 import { countriesQuery, platformQuery, type CountryPolicy } from "~/lib/api-query-options/settings-screens";
-import { setStoreTimeZone } from "~/lib/store-time-zone";
+import { getStoreRegion, getStoreTimeZone, setStoreTimeZone } from "~/lib/store-time-zone";
 import { timeZoneOptions } from "~/lib/time-zone-options";
 import { queryKeys } from "~/lib/query-keys";
 import { sortedUniqueStrings } from "~/lib/form-values";
@@ -27,13 +27,11 @@ type CountryMode = CountryPolicy["allowedCountriesMode"];
 const storeDefaultsQuery = storeDefaultsQueryOptions();
 const useCanEditStore = () => useHasPermission(ADMIN_PERMISSIONS.SETTINGS_GENERAL_EDIT);
 
-const STORE_DEFAULTS_FALLBACK: StoreDefaultsPayload = { timeZone: "Asia/Dhaka", unitSystem: "metric", weightUnit: "g", revision: 0, countryCode: "BD" };
-
 function useStoreDefaultsForm() {
   const common = useMessages(settingsMessages);
   return useSettingsForm<StoreDefaultsPayload>({
     queryKey: storeDefaultsQuery.queryKey,
-    fetchFn: () => apiData(getApiV1AdminSettingsStoreDefaults()),
+    fetchFn: readStoreDefaults,
     saveFn: async (draft, expectedRevision) => {
       const saved = await apiData(postApiV1AdminSettingsStoreDefaults({
         body: { expectedRevision, timeZone: draft.timeZone, unitSystem: draft.unitSystem, weightUnit: draft.weightUnit },
@@ -42,7 +40,7 @@ function useStoreDefaultsForm() {
       // The country is Settings → Markets'; this card leaves it as read.
       return { ...saved, countryCode: draft.countryCode };
     },
-    defaultValues: STORE_DEFAULTS_FALLBACK,
+    defaultValues: { timeZone: getStoreTimeZone(), unitSystem: "metric", weightUnit: "g", revision: 0, countryCode: getStoreRegion() },
     // The platform document holds them: the web addresses card reloads its revision.
     invalidateQueryKeys: [platformQuery.queryKey, queryKeys.settings.storefrontUrl()],
     errorMessage: common("saveFailed"),

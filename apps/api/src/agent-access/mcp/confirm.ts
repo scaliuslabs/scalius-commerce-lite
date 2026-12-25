@@ -20,6 +20,7 @@ import { getDb } from "@scalius/database/client";
 import type { AgentOperationPolicy } from "../../openapi/agent-operation-manifest";
 import { AgentDispatchError, type AgentOperationInput } from "../dispatch-error";
 import type { OutsideReach } from "../outside";
+import type { LateRow } from "../late-names";
 import type { AgentGrantKind, AgentPrincipal } from "../types";
 import { APPROVAL_CLASSES, approvalClassOf as sharedApprovalClassOf, type ApprovalClass } from "@scalius/shared/agent-approval";
 
@@ -176,7 +177,14 @@ export async function writeAgentConfirmPolicy(env: Env, grantId: string, policy:
 
 export interface ConfirmStep {
   operation: AgentOperationPolicy;
+  /** What runs and what the owner reads: every late name settled (../late-names.ts). */
   input: AgentOperationInput;
+  /** The request as the agent sent it, when settling changed it: what the approval is found by. */
+  asked?: AgentOperationInput;
+  /** The records its late names meant. */
+  lateRows?: readonly LateRow[];
+  /** Input fields those rows show in full (`body.variants.*.id`). */
+  lateCovers?: readonly string[];
   /** For a `money_fields` write: the money fields this request changes (input pointers). */
   changedMoneyFields?: readonly string[];
   /** Addresses and contacts no owner allowed (../outside.ts). */
@@ -208,7 +216,7 @@ async function sha256Hex(value: string): Promise<string> {
 
 /** The exact operations and inputs a token covers; the idempotency key is excluded (it is generated per call). */
 export async function confirmBinding(steps: readonly ConfirmStep[]): Promise<string> {
-  return sha256Hex(JSON.stringify(canonical(steps.map(({ operation, input }) => ({
+  return sha256Hex(JSON.stringify(canonical(steps.map(({ operation, input: settled, asked }) => ({ operation, input: asked ?? settled })).map(({ operation, input }) => ({
     operationId: operation.operationId,
     path: input.path ?? {},
     query: input.query ?? {},

@@ -297,15 +297,13 @@ export async function voidAppWarranties(
   let voided = 0;
   if (toVoid.length > 0) {
     const now = options.now ?? nowSeconds();
-    const result = await db.update(orderItemWarranties)
+    voided = (await db.update(orderItemWarranties)
       .set({ voidedAt: now })
       .where(and(
         inArray(orderItemWarranties.id, sql`(SELECT value FROM json_each(${JSON.stringify(toVoid)}))`),
         isNull(orderItemWarranties.voidedAt),
       ))
-      .run();
-    voided = Number((result as { meta?: { changes?: number }; rowsAffected?: number }).meta?.changes
-      ?? (result as { rowsAffected?: number }).rowsAffected ?? toVoid.length);
+      .returning({ id: orderItemWarranties.id })).length;
   }
   return { warranties: await lineAppWarranties(db, input.appId, input.orderItemId), voided };
 }

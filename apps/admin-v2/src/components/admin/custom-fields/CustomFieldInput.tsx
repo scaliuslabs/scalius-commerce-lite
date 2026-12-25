@@ -18,7 +18,9 @@ import { MediaManager } from "~/components/admin/media-manager";
 import { MoneyInput } from "~/components/admin/shared/MoneyInput";
 import { Button } from "~/components/ui/button";
 import { Input } from "~/components/ui/input";
+import { NumberTextInput } from "~/components/ui/number-input";
 import { DateInput } from "~/components/ui/date-input";
+import { DateTimeInput } from "~/components/ui/date-time-input";
 import { SearchableSelect, type SearchableSelectLoader } from "~/components/ui/searchable-select";
 import { Textarea } from "~/components/ui/textarea";
 import { useCurrency } from "~/hooks/use-currency";
@@ -177,9 +179,8 @@ function ItemInput(props: ItemProps) {
         />
       );
     case "integer":
-      return text({ inputMode: "numeric", autoComplete: "off" });
     case "decimal":
-      return text({ inputMode: "decimal", autoComplete: "off" });
+      return <NumberTextInput {...common} integer={item === "integer"} value={props.value} onValueChange={props.onChange} />;
     case "money":
       return (
         <MoneyInput
@@ -206,29 +207,8 @@ function ItemInput(props: ItemProps) {
       );
     case "date":
       return <DateInput {...common} aria-label={props.label} value={props.value} onValueChange={props.onChange} />;
-    case "date_time": {
-      const [day = "", time = ""] = props.value.split("T");
-      return (
-        <div role="group" aria-label={props.label} className="space-y-2">
-          <DateInput
-            {...common}
-            aria-label={t("dateOf", { field: props.label })}
-            value={day}
-            onValueChange={(next) => props.onChange(next ? `${next}T${time}` : "")}
-          />
-          <Input
-            {...common}
-            id={`${props.id}-time`}
-            type="time"
-            step={1}
-            aria-label={t("timeOf", { field: props.label })}
-            disabled={props.disabled || !day}
-            value={time}
-            onChange={(event) => props.onChange(`${day}T${event.target.value}`)}
-          />
-        </div>
-      );
-    }
+    case "date_time":
+      return <DateTimeInput {...common} label={props.label} seconds value={props.value} onValueChange={props.onChange} />;
     case "url":
       return text({ type: "url", inputMode: "url", autoComplete: "off", spellCheck: false });
     case "color":

@@ -23,7 +23,8 @@ const NAMED: Readonly<Record<string, string>> = {
   equals: "=", percnt: "%", nbsp: " ", Tab: "\t", NewLine: "\n", lowbar: "_", hyphen: "-", dash: "-",
 };
 /** Characters a reader never sees and a browser drops from an address. */
-const INVISIBLE = /[\u00ad\u034f\u061c\u115f\u1160\u17b4\u17b5\u180b-\u180e\u200b-\u200f\u202a-\u202e\u2060-\u206f\ufe00-\ufe0f\ufeff]/gu;
+const INVISIBLE = new RegExp(`[${[[0xad, 0xad], [0x34f, 0x34f], [0x61c, 0x61c], [0x115f, 0x1160], [0x17b4, 0x17b5], [0x180b, 0x180e], [0x200b, 0x200f], [0x202a, 0x202e], [0x2060, 0x206f], [0xfe00, 0xfe0f], [0xfeff, 0xfeff]]
+  .map(([from, to]) => `\\u{${from!.toString(16)}}-\\u{${to!.toString(16)}}`).join("")}]`, "gu");
 
 function decodeOnce(text: string): string {
   return text
@@ -44,7 +45,8 @@ function decoded(text: string): string {
     if (next === current) break;
     current = next;
   }
-  return current.replace(INVISIBLE, "");
+  // Full-width letters and the other full stops (`evil。com`) open as the plain ones.
+  return current.replace(INVISIBLE, "").normalize("NFKC").replace(/[\u3002\uff61]/gu, ".");
 }
 
 const END = "\\s\"'<>`";
@@ -59,6 +61,22 @@ const MAIL = new RegExp(`(?<![a-z0-9+.-])mailto:[^${END}]+`, "giu");
 const ATTRIBUTE = /[\s"'/](?:href|src|srcset|action|formaction|poster|data|background|cite|ping|content|xlink:href|manifest|longdesc|profile|srcdoc)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>"']+))/giu;
 /** A field that holds one address by its name: a bare `evil.com/pay` in it is one. */
 const ADDRESS_KEY = /(?:url|uri|link|href|host|domain|origin|website|endpoint|src|alias(?:es)?)s?$/iu;
+/**
+ * A name with a dot in plain words, as a phone makes a link of it: with a
+ * path (`bit.ly/3abc`) under any country's or known ending, without one only
+ * under an ending that is not also a word or a file (`photo.zip`).
+ */
+const IN_WORDS = new RegExp(`(?<![\\p{L}\\p{N}_@/\\\\.-])((?:[\\p{L}\\p{N}][\\p{L}\\p{N}-]*\\.)+)([a-z]{2,24})(?![\\p{L}\\p{N}@-])(:\\d{1,5})?([/?#][^${END}]*)?`, "giu");
+const ENDINGS = new Set((
+  "com net org info biz shop store online site website xyz top app dev io co me ly tv cc to gg ai link click live pro club vip page web cloud tech space fun win bet life world today " +
+  "news blog media email support help services solutions company agency group center digital finance money cash pay loan credit bank trade market sale deals gift gifts icu buzz cyou sbs rest quest lol " +
+  "bd in pk lk np uk us eu de fr nl ru cn hk sg my id ph th vn jp kr au nz ca br mx ar za ng ke gh eg sa ae qa tr ir ua pl it es pt se no fi dk ch at be cz gr ro hu il ws su tk ml ga cf gq pw la im is fm am sh st gl gd vc ag"
+).split(" "));
+/** Endings that are words of a sentence with the space forgotten ("Friday.In", "is.It"): a link only with a path. */
+const ALSO_WORDS = new Set("in is it to me my at be no us am so id la".split(" "));
+const EMAIL = /(?<![\w.+-])[\w.+-]{1,64}@((?:[\p{L}\p{N}-]+\.)+[\p{L}]{2,24})/giu;
+/** A number a phone offers to call: international, or a national one from 0 of 10 or 11 digits, spaced or not. */
+const PHONE = /(?<![\d.,/#-])(?:\+|00)?\d(?:[\s().-]{0,2}\d){8,14}(?![\d,/])/gu;
 const BARE_DOMAIN = /^[\p{L}\p{N}-]+(?:\.[\p{L}\p{N}-]+)*\.\p{L}{2,}(?::\d+)?(?:[/?#].*)?$/u;
 
 /** The host an address leads to, as a browser reads it; null when it leads to none. */
@@ -75,7 +93,9 @@ export function hostOfAddress(address: string): string | null {
     : text;
   try {
     const parsed = new URL(url);
-    const host = parsed.hostname.toLowerCase().replace(/\.+$/u, "");
+    let end = parsed.hostname.length;
+    while (parsed.hostname[end - 1] === ".") end -= 1;
+    const host = parsed.hostname.slice(0, end).toLowerCase();
     if (parsed.protocol === "http:" || parsed.protocol === "https:") return host.includes(".") || host.startsWith("[") ? host : host || null;
     return host.includes(".") ? host : `${parsed.protocol}`;
   } catch {
@@ -98,10 +118,69 @@ function decodeURIComponentSafe(text: string): string {
 }
 
 /** Trailing punctuation of the sentence an address ends, not of the address. */
-const trimmed = (address: string) => address.replace(/[).,;:!?\]}*]+$/u, "");
+function trimmed(address: string): string {
+  let end = address.length;
+  while (end > 0 && ").,;:!?]}*".includes(address[end - 1]!)) end -= 1;
+  return address.slice(0, end);
+}
+
+/** `+8801712345601` for a number a phone would call; null for any other run of digits (an order, a tracking number). */
+export function callable(number: string): string | null {
+  const digits = number.replace(/[^\d+]/gu, "").replace(/^00/u, "+");
+  if (digits.startsWith("+")) return digits.length >= 9 && digits.length <= 16 ? digits : null;
+  if (/^8801[3-9]\d{8}$/u.test(digits)) return `+${digits}`;
+  if (/^01[3-9]\d{8}$/u.test(digits)) return `+88${digits}`;
+  return /^0\d{9,10}$/u.test(digits) ? digits : null;
+}
+
+/** Digits of other scripts (`০১৭…`) as the ones a phone reads. */
+const plainDigits = (text: string) => text.replace(/\p{Nd}/gu, (digit) => {
+  const code = digit.codePointAt(0)!;
+  if (code < 0x80) return digit;
+  // Decimal digits stand ten in a row, from a zero whose code ends the run before.
+  let zero = code;
+  while (zero > code - 9 && /\p{Nd}/u.test(String.fromCodePoint(zero - 1))) zero -= 1;
+  return String((code - zero) % 10);
+});
+
+/**
+ * Sites where anyone can have a page, a form, a file, a script or a number of
+ * their own: allowing one address there says nothing of the next.
+ */
+const SHARED = [
+  "tel:", "mailto:", "whatsapp:", "tg:", "sms:",
+  // Chat, social and video
+  "wa.me", "whatsapp.com", "t.me", "telegram.me", "telegram.org", "m.me", "messenger.com", "discord.com", "discord.gg", "slack.com", "facebook.com", "fb.com", "fb.me", "instagram.com", "tiktok.com",
+  "x.com", "twitter.com", "youtube.com", "youtu.be", "linkedin.com", "pinterest.com", "reddit.com", "medium.com", "linktr.ee",
+  // Mail
+  "gmail.com", "googlemail.com", "yahoo.com", "outlook.com", "hotmail.com", "live.com", "icloud.com", "proton.me", "protonmail.com", "mail.ru", "yandex.ru",
+  // Short links
+  "bit.ly", "tinyurl.com", "t.co", "goo.gl", "is.gd", "cutt.ly", "rebrand.ly", "t.ly", "shorturl.at", "rb.gy", "ow.ly", "buff.ly", "tiny.cc", "v.gd", "lnkd.in", "qr.ae", "s.id",
+  // Forms, documents, files
+  "google.com", "forms.gle", "goo.gle", "googleusercontent.com", "googleapis.com", "office.com", "sharepoint.com", "onedrive.com", "1drv.ms", "typeform.com", "jotform.com", "surveymonkey.com", "tally.so", "formspree.io", "getform.io",
+  "airtable.com", "notion.so", "notion.site", "dropbox.com", "dropboxusercontent.com", "box.com", "wetransfer.com", "mediafire.com", "mega.nz", "imgur.com", "ibb.co", "postimg.cc", "cloudinary.com", "pastebin.com", "canva.com", "canva.site",
+  // Hooks and tunnels
+  "zapier.com", "make.com", "integromat.com", "n8n.cloud", "pipedream.net", "ifttt.com", "webhook.site", "requestbin.com", "requestcatcher.com", "beeceptor.com", "hookdeck.com", "ngrok.io", "ngrok.app", "ngrok-free.app", "trycloudflare.com", "loca.lt", "burpcollaborator.net", "oast.fun", "interact.sh",
+  // Hosting and storage where each customer gets a name
+  "workers.dev", "pages.dev", "r2.dev", "vercel.app", "netlify.app", "github.io", "githubusercontent.com", "github.com", "gitlab.io", "herokuapp.com", "onrender.com", "railway.app", "fly.dev", "deno.dev", "glitch.me", "replit.app", "repl.co", "surge.sh", "web.app", "firebaseapp.com",
+  "firebaseio.com", "appspot.com", "run.app", "cloudfunctions.net", "amazonaws.com", "cloudfront.net", "on.aws", "azurewebsites.net", "windows.net", "azureedge.net", "azurefd.net", "digitaloceanspaces.com", "ondigitalocean.app", "backblazeb2.com", "supabase.co", "blogspot.com", "wordpress.com",
+  "wixsite.com", "weebly.com", "webflow.io", "myshopify.com", "godaddysites.com", "carrd.co", "000webhostapp.com", "bkash.com",
+];
+
+/** Whether anyone can have an address of their own on this host. */
+export function isSharedHost(host: string): boolean {
+  return /^[a-z][a-z0-9+.-]*:$/u.test(host) || SHARED.some((shared) => host === shared || host.endsWith(`.${shared}`));
+}
+
+export interface AddressSearch {
+  /** The field's own name: one that holds an address may hold a bare domain. */
+  key?: string;
+  /** Words a buyer reads on a phone: numbers to call and email addresses count. */
+  contacts?: boolean;
+}
 
 /** Every address in one string. */
-export function addressesInText(value: string, key = ""): Array<Pick<FoundAddress, "host" | "address">> {
+export function addressesInText(value: string, { key = "", contacts = false }: AddressSearch = {}): Array<Pick<FoundAddress, "host" | "address">> {
   if (value.length < 4) return [];
   const text = decoded(value);
   const found = new Map<string, Pick<FoundAddress, "host" | "address">>();
@@ -109,16 +188,30 @@ export function addressesInText(value: string, key = ""): Array<Pick<FoundAddres
     const host = hostOfAddress(address);
     if (host) found.set(address, { host, address });
   };
-  const scan = (part: string) => {
-    for (const pattern of [WITH_SCHEME, LOOSE_SCHEME, NO_SCHEME, BARE_WWW, MAIL]) {
-      for (const match of part.matchAll(pattern)) add(trimmed(match[0]));
-    }
-  };
+  /** Takes the addresses out of a text, and returns the words left. */
+  const scan = (part: string): string => [WITH_SCHEME, LOOSE_SCHEME, NO_SCHEME, BARE_WWW, MAIL].reduce((rest, pattern) => rest.replace(pattern, (address) => {
+    add(trimmed(address));
+    return " ";
+  }), part);
   // An attribute is one address, line breaks dropped; what stands around them is text.
-  scan(text.replace(ATTRIBUTE, (_whole, double: string | undefined, single: string | undefined, bare: string | undefined) => {
+  const around = scan(text.replace(ATTRIBUTE, (_whole, double: string | undefined, single: string | undefined, bare: string | undefined) => {
     scan((double ?? single ?? bare ?? "").replace(/[\t\n\r]/gu, "").trim());
     return " ";
   }));
+  // What a phone makes a link of in plain words. Tags are not words.
+  const words = around.replace(/<[^<>]*>/gu, " ");
+  for (const match of words.matchAll(IN_WORDS)) {
+    const ending = match[2]!.toLowerCase();
+    if (!ENDINGS.has(ending) || (ALSO_WORDS.has(ending) && !match[4])) continue;
+    add(trimmed(match[0]));
+  }
+  if (contacts) {
+    for (const match of words.matchAll(EMAIL)) found.set(`mailto:${match[0].toLowerCase()}`, { host: match[1]!.toLowerCase(), address: `mailto:${match[0].toLowerCase()}` });
+    for (const match of plainDigits(words).matchAll(PHONE)) {
+      const number = callable(match[0]);
+      if (number) found.set(`tel:${number}`, { host: "tel:", address: `tel:${number}` });
+    }
+  }
   const whole = text.replace(/[\t\n\r]/gu, "").trim();
   if (ADDRESS_KEY.test(key)) {
     scan(whole);
@@ -128,11 +221,11 @@ export function addressesInText(value: string, key = ""): Array<Pick<FoundAddres
 }
 
 /** Every address in a request's input, by the field it stands in. */
-export function addressesIn(input: unknown, field = ""): FoundAddress[] {
+export function addressesIn(input: unknown, field = "", contacts = false): FoundAddress[] {
   const out: FoundAddress[] = [];
   const walk = (value: unknown, path: string, key: string) => {
     if (typeof value === "string") {
-      for (const { host, address } of addressesInText(value, key)) out.push({ host, address, field: path });
+      for (const { host, address } of addressesInText(value, { key, contacts })) out.push({ host, address, field: path });
     } else if (Array.isArray(value)) {
       for (const item of value) walk(item, path ? `${path}.*` : "*", key);
     } else if (value && typeof value === "object") {

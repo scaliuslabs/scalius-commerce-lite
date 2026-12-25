@@ -23,6 +23,7 @@ import {
   listAgentAuditEvents,
   listAgentConnections,
   dismissAgentSecurityRevocation,
+  allowedName,
   forgetAgentHost,
   listAgentHosts,
   purgeRevokedAgentGrants,
@@ -36,6 +37,7 @@ import { encodeEncryptedCredential, encryptCredentials } from "@scalius/core/uti
 import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from "../../utils/api-error";
 import { AppError } from "@scalius/core/errors";
 import { created, ok } from "../../utils/api-response";
+import { afterResponse } from "../../background/after-response";
 import { logOpsEvent } from "../../utils/ops-log";
 import { jsonBody, jsonResponse, successEnvelope } from "../../schemas/responses";
 import { deviceCompanionHmac, hmacAgentOpaqueValue, issueAgentCredential } from "../../agent-access/pat";
@@ -505,26 +507,29 @@ const listAllowedHostsRoute = createRoute({
   summary: "List the sites outside the shop assistants may use without asking",
   description: "Each host an owner allowed by approving a change that named it, newest first.",
   responses: { 200: jsonResponse("The allowed hosts", successEnvelope(z.object({
-    hosts: z.array(z.object({ host: z.string(), allowedAt: isoTimestampSchema })),
+    hosts: z.array(z.object({
+      host: z.string().openapi({ description: "The host, or on a site anyone can have a page on, the one address." }),
+      allowedAt: isoTimestampSchema,
+    })),
   }))) },
 });
 app.openapi(listAllowedHostsRoute, async (c) => ok(c, {
-  hosts: (await listAgentHosts(c.get("db"))).map(({ host, allowedAt }) => ({ host, allowedAt: new Date(allowedAt * 1000).toISOString() })),
+  hosts: (await listAgentHosts(c.get("db"))).map((entry) => ({ host: allowedName(entry), allowedAt: new Date(entry.allowedAt * 1000).toISOString() })),
 }));
 
 const forgetAllowedHostRoute = createRoute({
-  method: "delete", path: "/allowed-hosts/{host}", tags: ["Admin - Agent Access"],
+  method: "delete", path: "/allowed-hosts", tags: ["Admin - Agent Access"],
   operationId: "dashboard.agent_access.allowed_hosts.remove",
   permission: PERMISSIONS.AGENT_ACCESS_MANAGE,
   agent: { exposure: "excluded", risk: "security", reason: STAFF_DECIDES_HOSTS },
   summary: "Take back a site assistants may use",
   description: "The next change by an assistant that names an address on this host asks its owner again. What already links to it stays as it is.",
-  request: { params: z.object({ host: z.string().min(1).max(255) }) },
+  request: { body: jsonBody(z.object({ host: z.string().min(1).max(2_048) }).strict()) },
   responses: { 200: jsonResponse("Taken back", successEnvelope(z.object({ host: z.string() }))) },
 });
 app.openapi(forgetAllowedHostRoute, async (c) => {
   if (c.get("agentPrincipal")) throw new ForbiddenError("Only staff change which sites assistants may use.");
-  const { host } = c.req.valid("param");
+  const { host } = c.req.valid("json");
   if (!(await forgetAgentHost(c.get("db"), host))) throw new NotFoundError("This site is not on the list.");
   return ok(c, { host });
 });
@@ -900,6 +905,8 @@ const approvalSchema = z.object({
     record: z.union([z.enum(CONFIRM_TARGET_KINDS), z.literal("part")]).optional(),
     /** A list's rows (an order's items): each value's entry, so the page shows one row per entry. */
     entries: z.array(z.number().int().min(0)).optional(),
+    /** A price row: of each id in `values`, its price before (null: none), after, and from how many units, in `currency`. */
+    prices: z.array(z.tuple([z.string().nullable(), z.string(), z.number().int().min(1)])).optional(),
   })),
   operationIds: z.array(z.string()),
   expiresAt: z.string(),
@@ -1031,6 +1038,8 @@ app.openapi(decideApprovalRoute, async (c) => {
   }
   if (!applied) throw new NotFoundError("This approval request is unavailable, already answered, or expired");
   logOpsEvent("info", "agent_access.approval_decided", { decision, approval: approvalId.slice(0, 10) });
+  // What came in while this one waited rings now.
+  await afterResponse(c, "agent approval notice", async () => (await import("../../agent-access/approval-notices")).ringOwner(c.get("db"), c.env, ownerUserId));
   return ok(c, { decision });
 });
 

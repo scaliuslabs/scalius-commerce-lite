@@ -25,6 +25,7 @@ import { applyOrderStatusChange, listOrderHolds, noOpenOrderHoldCondition } from
 import { awaitingAppHoldDecision } from "./hold-window";
 import { type AutoFulfilMode, checkoutDocument } from "../settings";
 import { noActiveRefundAttemptForOrderIdCondition } from "../order-kernel";
+import { setAsideRowSql } from "../payments";
 import { DIGITAL_KEYS_EXHAUSTED } from "../digital";
 import { ConflictError } from "../../errors";
 import { qualifiedColumn } from "../../utils/qualified-column";
@@ -57,7 +58,7 @@ const STAFF_CONFIRMED_ORDER_STATUSES = [
 function refundedAmountSql(orderId: string) {
     return sql<number>`(SELECT coalesce(sum(${orderPayments.amountMinor}), 0) FROM ${orderPayments}
         WHERE ${orderPayments.orderId} = ${orderId} AND ${orderPayments.paymentType} = 'refund'
-          AND ${orderPayments.status} = 'refunded')`;
+          AND ${orderPayments.status} = 'refunded' AND NOT ${setAsideRowSql()})`;
 }
 
 function refundedLineQuantitySql() {

@@ -994,7 +994,8 @@ const saveMediaOptimizationRoute = createRoute({
   summary: "Save media delivery host settings",
   operationId: "dashboard.settings.media_delivery_update",
   permission: PERMISSIONS.SETTINGS_GENERAL_EDIT,
-  agent: { revision: "required", limits: { request: 16_384, response: 16_384 } },
+  // Every picture of the shop comes from this host: a foreign one sees each visitor and may show them anything.
+  agent: { impact: "security", revision: "required", limits: { request: 16_384, response: 16_384 } },
   when: "Use when changing the media delivery host.",
   request: {
     // A field left out stays as it is: neither may fall back to a default (`.partial()` would keep one).

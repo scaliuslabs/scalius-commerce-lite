@@ -6,14 +6,17 @@
 //
 // - the bytes must match the declared type (magic numbers), within the size cap;
 // - an SVG is parsed as XML and must use only drawing elements, no event
-//   handler attributes, no references except to its own `#ids`, and no
-//   `@import`, `url()` to outside or `expression()` in styles. No DOCTYPE or
-//   entity. An SVG that breaks a rule is refused, never rewritten.
+//   handler attributes, no references except to its own `#ids`, and nothing
+//   in its styles that loads: styles are read as the browser reads them, with
+//   entities decoded and then CSS escapes (`cssTokens`). No DOCTYPE, entity
+//   declaration or encoding but UTF-8. An SVG that breaks a rule is refused,
+//   never rewritten.
 //
-// The API also serves every image with `Content-Security-Policy: sandbox` and
-// `nosniff`, so a check that missed something still cannot run.
+// Every image is also served under `SVG_FILE_CSP` (http-security.ts) and
+// `nosniff`, so a check that missed something still runs and loads nothing.
 
 import { Parser } from "htmlparser2";
+import { cssTokens } from "./buyer-chrome-css";
 import { STOREFRONT_COMPONENT_LIMITS, STOREFRONT_FILE_PATH, STOREFRONT_PUBLIC_FILE_TYPES } from "./storefront-components";
 import {
   PLUGIN_ICON_MAX_BYTES,
@@ -31,9 +34,36 @@ const SVG_ELEMENTS = new Set([
   "filter", "feblend", "fecolormatrix", "fecomposite", "feflood", "fegaussianblur", "femerge", "femergenode", "feoffset",
 ]);
 
-/** `url(#id)` only: a reference into the same image. */
-const OUTSIDE_URL = /url\(\s*(?!['"]?#)/i;
-const UNSAFE_STYLE = /@import|expression\s*\(|javascript:|behavior\s*:|-moz-binding/i;
+/** CSS functions that load, or pick at computed time what to load; `url()` is read on its own. */
+const LOADING_FUNCTIONS = new Set([
+  "image-set", "-webkit-image-set", "src", "image", "cross-fade", "-webkit-cross-fade", "element", "-moz-element", "attr", "expression",
+]);
+/** Names that ran code or loaded in older browsers when a colon follows. */
+const UNSAFE_NAMES = new Set(["javascript", "behavior", "-moz-binding"]);
+
+/**
+ * Whether CSS text (a style sheet, a `style` attribute or a presentation
+ * attribute, entities already decoded) refers to anything but the image's own
+ * `#ids`: read token by token as the browser does, so an escaped spelling
+ * (`u\\72l(`) is the name it spells.
+ */
+function loadsFromStyle(css: string): boolean {
+  const tokens = cssTokens(css).filter((token) => token.type !== "ws");
+  return tokens.some((token, index) => {
+    const next = tokens[index + 1];
+    switch (token.type) {
+      case "bad-url": return true;
+      case "url": return !token.value.trim().startsWith("#");
+      case "at-keyword": return token.value.toLowerCase() === "import";
+      case "ident": return next?.type === "colon" && UNSAFE_NAMES.has(token.value.toLowerCase());
+      case "function": {
+        const name = token.value.toLowerCase();
+        return LOADING_FUNCTIONS.has(name) || (name === "url" && !(next?.type === "string" && next.value.trim().startsWith("#")));
+      }
+      default: return false;
+    }
+  });
+}
 
 /** Null when the SVG is safe to serve, else the reason it is refused. */
 export function checkPluginSvg(text: string): string | null {
@@ -41,7 +71,8 @@ export function checkPluginSvg(text: string): string | null {
   let problem: string | null = null;
   let depth = 0;
   let root: string | null = null;
-  let inStyle = false;
+  /** The open style element's text: it arrives in pieces (an entity, a comment or CDATA splits it) and is one sheet. */
+  let style: string | null = null;
   const fail = (reason: string) => {
     problem ??= reason;
   };
@@ -52,28 +83,33 @@ export function checkPluginSvg(text: string): string | null {
         if (depth === 0) root ??= element;
         depth += 1;
         if (!SVG_ELEMENTS.has(element)) return fail(`An SVG may not use <${name}>.`);
-        if (element === "style") inStyle = true;
+        if (style !== null) return fail("An SVG style may hold only text.");
+        if (element === "style") style = "";
         for (const [attribute, value] of Object.entries(attributes)) {
           const key = attribute.toLowerCase();
-          if (key.startsWith("on")) return fail(`An SVG may not use the ${attribute} attribute.`);
+          if (key.startsWith("on") || key === "xml:base") return fail(`An SVG may not use the ${attribute} attribute.`);
           if ((key === "href" || key.endsWith(":href")) && !value.trim().startsWith("#")) {
             return fail("An SVG may refer only to its own elements (#id).");
           }
-          if (OUTSIDE_URL.test(value) || UNSAFE_STYLE.test(value)) return fail(`An SVG may not load anything (${attribute}).`);
+          if ((key === "style" || value.includes("(")) && loadsFromStyle(value)) return fail(`An SVG may not load anything (${attribute}).`);
         }
       },
       ontext(data) {
-        if (inStyle && (OUTSIDE_URL.test(data) || UNSAFE_STYLE.test(data))) fail("An SVG style may not load anything.");
+        if (style !== null) style += data;
       },
       onclosetag(name) {
         depth -= 1;
-        if (name.toLowerCase() === "style") inStyle = false;
+        if (name.toLowerCase() !== "style" || style === null) return;
+        if (loadsFromStyle(style)) fail("An SVG style may not load anything.");
+        style = null;
       },
-      onprocessinginstruction(name) {
+      onprocessinginstruction(name, data) {
         if (!/^\?xml$/i.test(name)) fail("An SVG may not hold processing instructions.");
+        const encoding = /encoding\s*=\s*["']([^"']*)/i.exec(data)?.[1];
+        if (encoding !== undefined && encoding.toLowerCase() !== "utf-8") fail("An SVG must be UTF-8.");
       },
       oncdatastart() {
-        if (!inStyle) fail("An SVG may not hold CDATA outside a style.");
+        if (style === null) fail("An SVG may not hold CDATA outside a style.");
       },
     },
     { xmlMode: true, recognizeCDATA: true },

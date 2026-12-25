@@ -229,18 +229,15 @@ export function searchRank(
     : "tf");
   const alias = sql.raw(options.alias);
   const constant = (name: string) => sql.raw(`${options.alias}.${name}`);
-  const documents = sql`FROM ${BY_TERM} WHERE source = ${source} AND term = '' AND col = -1`;
   const length = sql`(SELECT tf FROM ${BY_DOC} WHERE source = ${source} AND doc_id = ${row} AND term = '' AND col = -1)`;
   // FTS5: score = -sum(idf * (f * (k1 + 1)) / (f + k1 * (1 - b + b * D / avgdl))), idf = ln((N - n + 0.5) / (n + 0.5)) or 1e-6.
   // The per-query constants (each word's idf, the average row length) are one row, read once
   // (`LIMIT 1` keeps SQLite from inlining it, where a nested evaluation reran them per row).
-  const counts = sql.join([
-    sql`(SELECT CAST(count(*) AS float) ${documents}) AS n`,
-    sql`(SELECT CAST(sum(tf) AS float) / count(*) ${documents}) AS avgdl`,
-    ...terms.map((term, position) => sql`(SELECT count(DISTINCT doc_id) FROM ${BY_TERM} WHERE source = ${source} AND ${termCondition(term)}) AS ${sql.raw(`h${position}`)}`),
-  ], sql`, `);
+  const matched = terms.map((term, position) => sql`(SELECT count(DISTINCT doc_id) FROM ${BY_TERM} WHERE source = ${source} AND ${termCondition(term)}) AS ${sql.raw(`h${position}`)}`);
+  // One read of the length rows gives both the row count and the average length.
+  const counts = sql`SELECT CAST(count(*) AS float) AS n, CAST(sum(tf) AS float) / count(*) AS avgdl, ${sql.join(matched, sql`, `)} FROM ${BY_TERM} WHERE source = ${source} AND term = '' AND col = -1`;
   const idfs = sql.raw(terms.map((_, position) => `max(ln((counts.n - counts.h${position} + 0.5) / (counts.h${position} + 0.5)), 0.000001) AS idf${position}`).join(", "));
-  const constants = sql`(SELECT ${idfs}, counts.avgdl AS avgdl FROM (SELECT ${counts} LIMIT 1) AS counts LIMIT 1) AS ${alias}`;
+  const constants = sql`(SELECT ${idfs}, counts.avgdl AS avgdl FROM (${counts} LIMIT 1) AS counts LIMIT 1) AS ${alias}`;
   // Per row, written (k1 + 1) / (1 + k1 * K / f) so each count is read once: one doc-index seek
   // per word and for the length. f 0 (a row that misses a word) makes the score NULL, then 0.
   const parts = terms.map((term, position) => {

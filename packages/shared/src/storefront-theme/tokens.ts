@@ -16,6 +16,7 @@ import {
   storefrontThemeLuminance,
   storefrontThemeHoverSurface,
   storefrontThemeMix,
+  storefrontThemeReadableOn,
   type StorefrontThemeColorKey,
   type StorefrontThemeColors,
   type StorefrontThemeHeaderTone,
@@ -414,15 +415,6 @@ export const STOREFRONT_THEME_PALETTES = {
 
 export type StorefrontThemePaletteKey = keyof typeof STOREFRONT_THEME_PALETTES;
 export const STOREFRONT_THEME_PALETTE_KEYS = Object.keys(STOREFRONT_THEME_PALETTES) as StorefrontThemePaletteKey[];
-
-/** `color` moved toward `toward` until it reads (AA, or `min`) on every surface; `toward` itself at worst. */
-export function storefrontThemeReadableOn(color: string, surfaces: readonly string[], toward: string, min = STOREFRONT_THEME_MIN_CONTRAST): string {
-  for (let step = 0; step <= 20; step += 1) {
-    const candidate = storefrontThemeMix(color, toward, step / 20);
-    if (surfaces.every((surface) => storefrontThemeContrast(candidate, surface) >= min)) return candidate;
-  }
-  return toward;
-}
 
 /** A field border that shows (3:1) on every surface, from its tint toward the ink. */
 function fieldBorder(tint: string, surfaces: readonly string[], ink: string): string {

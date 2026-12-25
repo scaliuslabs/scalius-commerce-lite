@@ -34,9 +34,8 @@ export type AgentOperationExposure =
   | "device"
   | "excluded";
 /**
- * The app-API tier (operation-registry/entry.ts): third-party apps call
- * `stable` operations only, bundled first-party apps also `beta`, no app
- * ever `internal`. Agents ignore it.
+ * The app-API tier (operation-registry/entry.ts): apps call `stable`
+ * operations only. Agents ignore it.
  */
 export type AgentOperationStability = "stable" | "beta" | "internal";
 export type AgentOperationPrincipal =

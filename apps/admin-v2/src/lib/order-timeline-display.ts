@@ -1,3 +1,4 @@
+import { formatOrderDate } from "~/components/admin/orderview/formatters";
 import { orderDetailLabel } from "~/i18n/order-detail";
 import { seededName } from "~/lib/seeded-names";
 import type { OrderTimelineMessageKey } from "~/i18n/order-timeline";
@@ -146,10 +147,12 @@ export function describeTimelineEvent(
       };
     }
     case "late_payment":
-      // Money a provider took after the order closed: refunded automatically, or (failed) for staff to return.
+      // Money a provider took or held that the order did not owe: given back automatically, or (failed) for staff to return.
       return {
-        text: t(text(data.refund) === "failed" ? "timeline.latePaymentUnrefunded" : "timeline.latePayment", { amount: money(count(data.amount)) }),
-        detail: null,
+        text: t(data.held === true
+          ? text(data.refund) === "failed" ? "timeline.lateHoldUnreleased" : "timeline.lateHold"
+          : text(data.refund) === "failed" ? "timeline.latePaymentUnrefunded" : "timeline.latePayment", { amount: money(count(data.amount)) }),
+        detail: count(data.heldUntil) > 0 ? t("timeline.lateHoldUntil", { date: formatOrderDate(count(data.heldUntil)) ?? "" }) : null,
       };
     case "payment_dispute": {
       // One line per dispute fact applied: its weightiest change says what happened.

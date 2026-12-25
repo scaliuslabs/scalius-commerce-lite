@@ -28,7 +28,7 @@ import {
 } from "@scalius/core/modules/plugins";
 import { storeLimits } from "@scalius/shared/capacity";
 import { isWithinRateLimit } from "../utils/rate-limit";
-import { readStoreIdentity } from "@scalius/core/modules/notifications";
+import { readStoreNameAndLanguage } from "@scalius/core/modules/notifications";
 import { readStoreCurrency } from "@scalius/core/modules/markets";
 import { storeTimeZoneOf } from "../utils/store-time-zone";
 import {
@@ -50,8 +50,10 @@ import {
   type ProviderKind,
   type ProviderOperation,
   type ProviderOperationInput,
-  type ProviderOperationOutput,
+  type ProviderAnswer,
+  type ProviderConnection,
 } from "@scalius/shared/plugins/providers";
+import { appTextIn, mapAppText, type AppText } from "@scalius/shared/plugins/reader-text";
 import { PROVIDER_PROTECTED_DATA, grantedProtectedData, projectProviderInput } from "@scalius/shared/plugins/protected-data";
 import { checkPluginJobStep, type PluginJobStepInput } from "@scalius/shared/plugins/jobs";
 import type { PluginEvent, PluginRouteRequest, PluginRouteResponse, PluginStoreInfo } from "@scalius/plugin-sdk";
@@ -96,11 +98,16 @@ export interface PluginInvocationOutcome<T = null> {
   failure?: PluginInvocationFailure;
 }
 
+/** What `invokeProvider` answers: sentences read, except a connection test's, which is stored in every language. */
+export type HostAnswer<K extends ProviderKind, M extends ProviderOperation<K>> = M extends "testConnection" ? ProviderConnection : ProviderAnswer<K, M>;
+
 export interface PluginHostOptions {
   /** The composed request env (derived secrets, Platform origins). */
   env: Env;
   ctx: ExecutionContext;
   db?: Database;
+  /** The staff member's language: provider messages (`AppText`) are read in it. Absent outside a dashboard request: English. */
+  language?: string | null;
   /** Test seam: replaces the loader choice. */
   loaderFor?: (installation: PluginInstallation) => PluginLoader;
   /** Store facts supplied by a caller that already read them. */
@@ -178,6 +185,7 @@ export class PluginHost {
   private readonly env: Env;
   private readonly ctx: ExecutionContext;
   private readonly db: Database;
+  private readonly language: string | null;
   private readonly loaderFor: (installation: PluginInstallation) => PluginLoader;
   private storeInfo: Promise<PluginStoreInfo> | null = null;
   private readonly storeSource: (() => Promise<PluginStoreInfo>) | undefined;
@@ -190,6 +198,7 @@ export class PluginHost {
     this.env = options.env;
     this.ctx = options.ctx;
     this.db = options.db ?? getDb(options.env);
+    this.language = options.language ?? null;
     this.storeSource = options.store;
     const bridgeEnvironment: PluginBridgeEnvironment = {
       env: this.env,
@@ -238,7 +247,9 @@ export class PluginHost {
    * provider's own category, `retryable` + `uncertain` for a timeout, a
    * throw or an invalid answer (it may have acted), `misconfigured` when the
    * app cannot run (inactive, not approved, unreadable secrets, no sandbox).
-   * Messages are masked against the app's secrets.
+   * Messages are masked against the app's secrets and read in the staff
+   * member's language; a connection test keeps every language, because its
+   * outcome is stored and read again (`provider-connection.ts`).
    */
   async invokeProvider<K extends ProviderKind, M extends ProviderOperation<K>>(
     installation: PluginInstallation,
@@ -247,7 +258,7 @@ export class PluginHost {
     operation: M,
     input: ProviderOperationInput<K, M>,
     options: { wallMs?: number } = {},
-  ): Promise<ProviderOperationOutput<K, M>> {
+  ): Promise<HostAnswer<K, M>> {
     const source = `provider:${providerId}.${operation}`;
     const declaration = installation.manifest.providers.find((provider) => provider.id === providerId && provider.kind === kind);
     if (!declaration) throw new ProviderError("misconfigured", `${installation.manifest.name} does not provide this ${kind} provider.`);
@@ -279,7 +290,7 @@ export class PluginHost {
       wallMs,
       { provider: { kind } },
     );
-    if (!outcome.ok) throw providerFailure(outcome, declaration.name);
+    if (!outcome.ok) throw providerFailure(outcome, declaration.name, this.language);
     const parsed = schemas.output.safeParse(outcome.value);
     if (!parsed.success) {
       const issue = parsed.error.issues[0];
@@ -287,7 +298,7 @@ export class PluginHost {
       await this.incident(installation, source, `Invalid ${operation} answer${issue ? ` at ${issue.path.join(".") || "(root)"}` : ""}.`);
       throw new ProviderError("retryable", `${declaration.name} returned an invalid answer.`, { uncertain: true, code: "provider_invalid_response" });
     }
-    return parsed.data as ProviderOperationOutput<K, M>;
+    return (operation === "testConnection" ? parsed.data : answerFor(parsed.data, this.language)) as HostAnswer<K, M>;
   }
 
   async invokeEvent(installation: PluginInstallation, event: PluginEvent): Promise<PluginInvocationOutcome> {
@@ -376,7 +387,7 @@ export class PluginHost {
       this.storeInfo ??= this.storeSource();
       return this.storeInfo;
     }
-    this.storeInfo ??= Promise.all([readStoreIdentity(this.db), readStoreCurrency(this.db)]).then(([identity, currency]) => ({
+    this.storeInfo ??= Promise.all([readStoreNameAndLanguage(this.db), readStoreCurrency(this.db)]).then(([identity, currency]) => ({
       name: identity.name ?? "",
       url: this.env.STOREFRONT_URL?.trim() || null,
       currency: currency.code,
@@ -644,7 +655,7 @@ export class PluginHost {
             category: result.error.category,
             uncertain: result.error.uncertain === true,
             code: result.error.code,
-            message: maskPluginLogText(result.error.message, secrets),
+            text: mapAppText(result.error.text ?? result.error.message, (words) => maskPluginLogText(words, secrets)),
           };
         } else if (invocation.kind === "job" && result.error?.code === "rate_limited" && !result.error.uncertain) {
           failure = "limited";
@@ -774,7 +785,7 @@ interface RunProviderError {
   category: ProviderErrorCategory;
   uncertain: boolean;
   code: string | null;
-  message: string;
+  text: AppText;
 }
 
 type RunOutcome =
@@ -785,21 +796,35 @@ function failed<T>(outcome: Extract<RunOutcome, { ok: false }>): PluginInvocatio
   return { ok: false, value: null, error: outcome.error, failure: outcome.failure };
 }
 
-/** A failed provider run as the port's error (see `invokeProvider`). */
-function providerFailure(outcome: Extract<RunOutcome, { ok: false }>, providerName: string): ProviderError {
+/** The answer's sentence for staff (a courier lookup's or cancellation's `message`, a refund probe's `error`) in the reader's language. */
+function answerFor(answer: unknown, language: string | null): unknown {
+  if (!isRecord(answer)) return answer;
+  const read = { ...answer };
+  for (const key of ["message", "error"]) if (isRecord(read[key])) read[key] = appTextIn(read[key] as AppText, language);
+  return read;
+}
+
+/** A failed provider run as the port's error (see `invokeProvider`), its message in the reader's language. */
+function providerFailure(outcome: Extract<RunOutcome, { ok: false }>, providerName: string, language: string | null): ProviderError {
+  const failure = providerFailureOf(outcome, providerName);
+  failure.message = appTextIn(failure.text, language);
+  return failure;
+}
+
+function providerFailureOf(outcome: Extract<RunOutcome, { ok: false }>, providerName: string): ProviderError {
   if (outcome.provider) {
-    return new ProviderError(outcome.provider.category, outcome.provider.message.slice(0, 300), {
+    return new ProviderError(outcome.provider.category, mapAppText(outcome.provider.text, (words) => words.slice(0, 300)), {
       uncertain: outcome.provider.uncertain,
       ...(outcome.provider.code ? { code: outcome.provider.code } : {}),
     });
   }
   switch (outcome.failure) {
     case "timeout":
-      return new ProviderError("retryable", `${providerName} did not answer in time.`, { uncertain: true, code: "provider_timeout" });
+      return new ProviderError("retryable", { en: `${providerName} did not answer in time.`, bn: `${providerName} সময়মতো উত্তর দেয়নি।` }, { uncertain: true, code: "provider_timeout" });
     case "outdated":
-      return new ProviderError("retryable", `${providerName} was just updated; try again.`, { code: "provider_updated" });
+      return new ProviderError("retryable", { en: `${providerName} was just updated; try again.`, bn: `${providerName} এইমাত্র হালনাগাদ হয়েছে; আবার চেষ্টা করুন।` }, { code: "provider_updated" });
     case "limited":
-      return new ProviderError("retryable", `${providerName} is busy; try again shortly.`, { code: "provider_limited" });
+      return new ProviderError("retryable", { en: `${providerName} is busy; try again shortly.`, bn: `${providerName} এখন ব্যস্ত; একটু পরে আবার চেষ্টা করুন।` }, { code: "provider_limited" });
     case "inactive":
     case "unavailable":
     case "load_failed":
@@ -808,7 +833,7 @@ function providerFailure(outcome: Extract<RunOutcome, { ok: false }>, providerNa
       return new ProviderError("misconfigured", outcome.error.slice(0, 300), { code: `provider_${outcome.failure}` });
     default:
       // A throw that was not a ProviderError: the provider may have acted before it.
-      return new ProviderError("retryable", `${providerName} could not complete the operation.`, { uncertain: true, code: "provider_error" });
+      return new ProviderError("retryable", { en: `${providerName} could not complete the operation.`, bn: `${providerName} কাজটি শেষ করতে পারেনি।` }, { uncertain: true, code: "provider_error" });
   }
 }
 

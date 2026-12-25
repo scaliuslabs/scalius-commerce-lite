@@ -29,14 +29,15 @@ export function bannerCopyStyles(look: StorefrontBannerLook | undefined, tokens:
   if ([tokens.colors, tokens.darkColors].some((colors) => colors && storefrontThemeContrast(colors.primary, under) < MIN_BUTTON_CONTRAST)) {
     box.push(`--primary:${ink}`, `--primary-foreground:${shade}`, `--primary-hover:${storefrontThemeMix(ink, shade, 0.12)}`);
   }
-  if (look?.placement || look?.behind) {
-    const { block, inline } = storefrontBannerAlignment(look.placement ?? "bottom-start");
+  const wholePicture = look?.behind === "picture";
+  if (look?.placement || wholePicture) {
+    const { block, inline } = storefrontBannerAlignment(look?.placement ?? "bottom-start");
     const under = pager && block === "end" ? "3.5rem" : "1rem";
     box.push(`inset-block-start:0;display:flex;align-items:${block};justify-content:${inline};padding:1rem 1rem ${under}`);
-    if (look.behind) box.push(`background:${paint}`);
+    if (wholePicture) box.push(`background:${paint}`);
     body.push(
-      `max-inline-size:min(100%,36rem);padding:${look.behind ? "0" : "1rem 1.25rem"};align-items:${inline};text-align:${inline}`,
-      look.behind ? "background:none" : "border-radius:var(--radius)",
+      `max-inline-size:min(100%,36rem);padding:${wholePicture ? "0" : "1rem 1.25rem"};align-items:${inline};text-align:${inline}`,
+      wholePicture ? "background:none" : "border-radius:var(--radius)",
     );
   }
   return { box: box.join(";") || undefined, body: body.join(";") || undefined };

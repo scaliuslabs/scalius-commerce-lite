@@ -95,9 +95,6 @@ const MAX_ATTEMPTS = 12;
  * one way a registered table can go stale.)
  */
 export const STRUCTURAL_OP_GAPS: Readonly<Record<string, string>> = {
-  "promotion_redemptions:update": "immutable (PROMOTION_REDEMPTION_IMMUTABLE trigger)",
-  "promotion_redemptions:delete": "immutable (PROMOTION_REDEMPTION_IMMUTABLE trigger)",
-  "promotion_redemptions:insert": "needs a matching order_discount_allocations row, and a delete+insert is refused as immutable",
   "category_closure:update": "trigger-owned: the category tree triggers only insert and delete closure rows",
   "gift_cards:delete": "durable records (gift_cards_delete_blocked trigger)",
 };

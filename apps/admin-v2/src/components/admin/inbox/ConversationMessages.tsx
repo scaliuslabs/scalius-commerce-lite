@@ -1,5 +1,5 @@
 import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { Loader2, Lock } from "lucide-react";
+import { Lock } from "lucide-react";
 import { flushSync } from "react-dom";
 import { Button } from "~/components/ui/button";
 import { commerceCalendarDateKey } from "@scalius/shared/commerce-time";
@@ -292,12 +292,10 @@ function ThreadMessages({ thread, currentUserId, className, restoreFocus, active
     return (
       <div className="flex flex-col items-center gap-2 pb-3">
         {failedBefore === beforeSeq ? <p role="alert" className="text-body text-destructive">{t("loadOlderFailed")}</p> : null}
-        <Button type="button" size="sm" variant="ghost" aria-label={label} aria-busy={busy || undefined} aria-disabled={busy || undefined}
-          disabled={loadingBefore !== null && !busy}
+        <Button type="button" size="sm" variant="ghost" aria-label={label} loading={busy}
+          disabled={loadingBefore !== null}
           onClick={(event) => void loadOlder(beforeSeq, event.currentTarget)}>
-          {/* Keep the active trigger focused while loading; request.current blocks repeated activation. */}
-          <span className={busy ? "invisible contents" : undefined}>{label}</span>
-          {busy ? <span className="absolute inset-0 flex items-center justify-center"><Loader2 className="animate-spin" aria-hidden /></span> : null}
+          {label}
         </Button>
       </div>
     );

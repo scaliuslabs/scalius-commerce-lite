@@ -425,9 +425,9 @@ function documentIdempotencyKeyHeader(operation: OpenApiOperation): void {
  * each operation carries its own in `x-scalius-agent.stability`.
  */
 export const API_STABILITY = {
-  stable: "The frozen app API (v2.0): resource-shaped dashboard operations a third-party app may call. They change only additively.",
+  stable: "The frozen app API (v2.0): resource-shaped dashboard operations, the only ones an app may call. They change only additively.",
   beta: "May change in any release: the dashboard's own projections and editor flows, and every storefront operation. The headless storefront contract stabilises in a later 2.x.",
-  internal: "Never callable by apps: staff, team, agent access, security, webhooks and app management.",
+  internal: "Private: staff, team, agent access, security, webhooks and app management.",
 } as const;
 
 function applyApiStability(spec: OpenApiDocument): void {

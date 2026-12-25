@@ -1,5 +1,5 @@
 import {
-  deleteApiV1AdminAgentAccessAllowedHostsByHost,
+  deleteApiV1AdminAgentAccessAllowedHosts,
   deleteApiV1AdminAgentAccessConnectionsRevoked,
   getApiV1AdminAgentAccessAllowedHosts,
   postApiV1AdminAgentAccessConnectionsByGrantIdDismissSecurityNotice,
@@ -62,7 +62,7 @@ export async function listAllowedAgentHosts() {
 }
 
 export function removeAllowedAgentHost(host: string) {
-  return apiData(deleteApiV1AdminAgentAccessAllowedHostsByHost({ path: { host } }));
+  return apiData(deleteApiV1AdminAgentAccessAllowedHosts({ body: { host } }));
 }
 
 export async function countClearableAgentConnections(): Promise<AgentClearableConnections> {

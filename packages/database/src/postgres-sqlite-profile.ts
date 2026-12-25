@@ -1377,6 +1377,8 @@ const compiledSqliteText = textMemo(2_000_000, (compiled: CompiledPostgresStatem
       // name, which PostgreSQL would read as CURRENT_USER.
       else if (normalized === "user") replacement = '"user"';
       else if (normalized === "integer" && previousWord === "as") replacement = "bigint";
+      // SQLite's REAL has eight bytes; PostgreSQL's has four, and 15.6 cast to it is more than 15.6.
+      else if (normalized === "real" && previousWord === "as") replacement = "double precision";
       // SQLite's byte order is PostgreSQL's "C": every PostgreSQL text column
       // is COLLATE "C", and text made in a statement (read from JSON, cast)
       // marked COLLATE BINARY orders and compares as the columns do, whatever

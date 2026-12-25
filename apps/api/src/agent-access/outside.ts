@@ -12,8 +12,8 @@
 // - a message to a contact that is not the one the agent acts for.
 import type { Database } from "@scalius/database/client";
 import { getDb } from "@scalius/database/client";
-import { user } from "@scalius/database/schema";
-import { addressesIn, hostOfAddress, type FoundAddress } from "@scalius/shared/outside-address";
+import { inventoryLocations, user } from "@scalius/database/schema";
+import { addressesIn, callable, hostOfAddress, isSharedHost, type FoundAddress } from "@scalius/shared/outside-address";
 import { eq } from "drizzle-orm";
 import type { AgentOperationPolicy } from "../openapi/agent-operation-manifest";
 import type { AgentOperationInput } from "./dispatch-error";
@@ -37,6 +37,21 @@ type ReachingOperation = Pick<AgentOperationPolicy, "operationId" | "risk" | "su
 export const SENDS_TO: Readonly<Record<string, readonly string[]>> = {
   "dashboard.notifications.template_test_send": ["phone", "email"],
 };
+
+/**
+ * Operations whose words a buyer reads on a phone, which offers to call every
+ * number and write to every email address in them: those that are not the
+ * shop's ask too.
+ */
+export const READ_BY_BUYERS: ReadonlySet<string> = new Set([
+  "dashboard.conversations.post",
+  "dashboard.conversations.order_post",
+  "dashboard.conversations.saved_replies.create",
+  "dashboard.conversations.saved_replies.update",
+  "dashboard.resources.conversations.messages_create",
+  "dashboard.reviews.reply",
+  "dashboard.resources.reviews.reply",
+]);
 
 /** The read whose answer holds what a write replaces, where it is not the resource's own `.get`. */
 const STORED_BY: Readonly<Record<string, string>> = {
@@ -73,11 +88,12 @@ async function unknownAddresses(
   env: Env,
   ctx: ExecutionContext,
 ): Promise<FoundAddress[]> {
-  const named = [...addressesIn(input.body, "body"), ...addressesIn(input.query, "query")];
+  const contacts = READ_BY_BUYERS.has(operation.operationId);
+  const named = [...addressesIn(input.body, "body", contacts), ...addressesIn(input.query, "query")];
   // Most writes name none: they cost this scan and nothing else.
   if (named.length === 0) return [];
-  const known = await knownHosts(db, env);
-  const unknown = named.filter(({ host }) => !known.has(host));
+  const known = await knownNames(db, env, contacts);
+  const unknown = named.filter(({ host, address }) => !known.has(address) && (isSharedHost(host) || address.startsWith("mailto:") || !known.has(host)));
   if (unknown.length === 0) return [];
   const stored = await storedAddresses(operation, input, principal, env, ctx);
   const asking = new Map<string, FoundAddress>();
@@ -85,18 +101,26 @@ async function unknownAddresses(
   return [...asking.values()];
 }
 
-/** The shop's own hosts and those an owner allowed. */
-async function knownHosts(db: Database, env: Env): Promise<ReadonlySet<string>> {
-  const [{ listAgentHosts }, { getPlatformSettings }] = await Promise.all([
+/** The shop's own hosts, its phones and emails when buyers would call or write to them, and what an owner allowed. */
+async function knownNames(db: Database, env: Env, contacts: boolean): Promise<ReadonlySet<string>> {
+  const [{ allowedName, listAgentHosts }, { getPlatformSettings }] = await Promise.all([
     import("@scalius/core/modules/agent-access"),
     import("@scalius/core/modules/platform"),
   ]);
-  const [allowed, platform] = await Promise.all([listAgentHosts(db), getPlatformSettings(db)]);
-  const own = [
+  const [allowed, platform, own] = await Promise.all([listAgentHosts(db), getPlatformSettings(db), contacts ? shopContacts(db) : []]);
+  const addresses = [
     platform.storefrontUrl, platform.apiUrl, platform.dashboardUrl, platform.mediaUrl,
     env.STOREFRONT_URL, env.PUBLIC_API_BASE_URL, env.BETTER_AUTH_URL,
   ];
-  return new Set([...allowed.map(({ host }) => host), ...own.flatMap((address) => (address && hostOfAddress(address)) || [])]);
+  return new Set([...allowed.map(allowedName), ...own, ...addresses.flatMap((address) => (address && hostOfAddress(address)) || [])]);
+}
+
+/** The phones and emails the shop shows buyers itself: its own details and its branches'. */
+async function shopContacts(db: Database): Promise<string[]> {
+  const { getBusinessSettings } = await import("@scalius/core/modules/settings");
+  const [business, branches] = await Promise.all([getBusinessSettings(db), db.select({ phone: inventoryLocations.phone }).from(inventoryLocations)]);
+  const phones = [business.phone, ...branches.map(({ phone }) => phone)].flatMap((phone) => (phone && callable(phone)) || []);
+  return [...phones.map((phone) => `tel:${phone}`), ...(business.email ? [`mailto:${business.email.toLowerCase()}`] : [])];
 }
 
 /** Every address the record already carries in the shop's own words: sent again as it is, it asks nothing. */
@@ -125,7 +149,7 @@ async function storedAddresses(
     }
     const result = await dispatchAgentOperation({ operation: read, input: { path }, principal, env, ctx });
     if (!result.ok) return none;
-    return new Set(addressesIn(withoutStrangers(result.data), "").map(({ address }) => address));
+    return new Set(addressesIn(withoutStrangers(result.data), "", READ_BY_BUYERS.has(operation.operationId)).map(({ address }) => address));
   } catch {
     // What cannot be compared is new.
     return none;

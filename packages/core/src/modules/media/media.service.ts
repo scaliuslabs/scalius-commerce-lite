@@ -551,7 +551,7 @@ async function commitCompletedUpload(db: Database, session: typeof mediaUploadSe
 /**
  * Completes an upload. The original is committed alone: the WebP renditions
  * come from the dashboard browser pipeline (or the CLI's local encoder), and an
- * image that has none yet stays "pending" (`needsMediaVariants`) and serves its
+ * image that has none yet stays "pending" and serves its
  * original until a dashboard tab renders them.
  */
 export async function completeMediaUpload(
@@ -964,11 +964,6 @@ export async function readMediaOriginal(db: Database, id: string, bucket: R2Buck
     const object = await bucket.get(row.objectKey);
     if (!object || !("body" in object)) throw new NotFoundError("Media object not found");
     return { body: object.body, mimeType: row.mimeType };
-}
-
-/** Whether a presented or stored media row still publishes only its original. */
-export function needsMediaVariants(row: { kind: string; mimeType: string; variantWidth?: number | null }): boolean {
-    return canHaveVariants(row) && row.variantWidth == null;
 }
 
 export async function moveMediaFiles(

@@ -18,7 +18,8 @@
  * (`CREATE DATABASE … TEMPLATE`). A change to any of them names a new
  * template; one advisory lock per name makes concurrent test processes build
  * it once. A template stays on the server for later runs until a day passes
- * with no test process opening it and another template is built.
+ * with no test process opening it and another template is built. Databases that
+ * killed test processes left there go as later ones start.
  *
  * Never import this from Worker code.
  */
@@ -26,8 +27,9 @@ import { createHash, randomUUID } from "node:crypto";
 import type { DatabaseSync, SQLOutputValue } from "node:sqlite";
 import { Client, Pool, type PoolClient, types } from "pg";
 
-import { connectNativePostgres, createPostgresDatabase, type NativePostgresConnectionOptions } from "../postgres-adapter";
+import { connectNativePostgres, createPostgresDatabase, type NativePostgresConnectionOptions, type PostgresHttpConnection } from "../postgres-adapter";
 import type { Database } from "../types";
+import "./statement-writers";
 import { createMigratedSqlite } from "./sqlite-d1";
 
 /**
@@ -60,8 +62,13 @@ export interface NativePostgresOptions {
   label: string;
   /** Load the rows the migrations seed (default). `false`: the bare schema. */
   seed?: boolean;
-  /** An ICU locale for the database's default collation (default: "C", whatever the server's default). */
-  icuLocale?: string;
+  /**
+   * The database's default collation. A hosted server speaks a language ("en-US", the default here): it orders
+   * text and changes case by it, É included, so SQL that leans on SQLite's byte order fails its test. "C": bytes.
+   */
+  collation?: "en-US" | "C";
+  /** Wraps the connection the application's database uses (fault injection). */
+  connection?: (connection: PostgresHttpConnection) => PostgresHttpConnection;
   /** Released only by its own `close()`, never by `closeNativePostgres` (a shadow store outlives a suite's stores). */
   detached?: boolean;
 }
@@ -198,9 +205,9 @@ function currentMigrationSeed(): { tables: SeedTables; digest: string } {
  * server's own default (en_US.utf8 in the postgres image, "C" on `ci:local`'s cluster) never
  * decides how a test sorts text.
  */
-function localeSql(icuLocale: string | undefined): string {
-  return icuLocale
-    ? ` TEMPLATE template0 ENCODING 'UTF8' LOCALE 'C' LOCALE_PROVIDER icu ICU_LOCALE '${icuLocale.replace(/[^A-Za-z0-9-]/g, "")}'`
+function localeSql(collation: "en-US" | "C"): string {
+  return collation === "en-US"
+    ? " TEMPLATE template0 ENCODING 'UTF8' LOCALE 'C' LOCALE_PROVIDER icu ICU_LOCALE 'en-US'"
     : " TEMPLATE template0 ENCODING 'UTF8' LOCALE 'C' LOCALE_PROVIDER libc";
 }
 
@@ -209,6 +216,22 @@ const TEMPLATE_BUILD = 2;
 
 /** A template no test process has opened for this long is dropped when another one is built. */
 const TEMPLATE_IDLE_MS = 24 * 60 * 60 * 1000;
+
+/** Every test database's name starts so; its store's admin session carries the whole name (`application_name`) until it is closed. */
+const TEST_DATABASE = "scalius_test_";
+
+/**
+ * Drops test databases whose owner is gone: a killed process never reaches its own drop, and the
+ * server ends its session. A few per call, so a long list never holds one test back.
+ */
+export async function dropOrphanDatabases(admin: Client, limit = 20): Promise<void> {
+  const orphans = await admin.query(
+    `SELECT datname FROM pg_database WHERE starts_with(datname, $1)
+      AND NOT EXISTS (SELECT 1 FROM pg_stat_activity WHERE application_name = pg_database.datname) LIMIT $2`,
+    [TEST_DATABASE, limit],
+  );
+  for (const { datname } of orphans.rows) await admin.query(`DROP DATABASE IF EXISTS ${quote(datname)} WITH (FORCE)`).catch(() => undefined);
+}
 
 /** A template's comment is when a test process last opened it. */
 async function markTemplateUsed(admin: Client, template: string): Promise<void> {
@@ -220,10 +243,10 @@ async function markTemplateUsed(admin: Client, template: string): Promise<void> 
  * connected to, built under its advisory lock unless another process (or an
  * earlier run) already did.
  */
-async function ensureTemplate(admin: Client, serverUrl: string, schema: CanonicalSchema, seed: boolean, icuLocale?: string): Promise<string> {
+async function ensureTemplate(admin: Client, serverUrl: string, schema: CanonicalSchema, seed: boolean, collation: "en-US" | "C"): Promise<string> {
   const seedRows = seed ? currentMigrationSeed() : null;
   const digest = createHash("sha256")
-    .update(JSON.stringify([TEMPLATE_BUILD, schema.preDataSql, schema.postDataSql, seedRows?.digest ?? null, icuLocale ?? null]))
+    .update(JSON.stringify([TEMPLATE_BUILD, schema.preDataSql, schema.postDataSql, seedRows?.digest ?? null, collation]))
     .digest("hex").slice(0, 24);
   const template = `scalius_tpl_${digest}`;
   const building = `${template}_build`;
@@ -243,7 +266,7 @@ async function ensureTemplate(admin: Client, serverUrl: string, schema: Canonica
     for (const name of stale) await admin.query(`DROP DATABASE IF EXISTS ${name}`).catch(() => undefined);
     // A build that a killed process left half done.
     await admin.query(`DROP DATABASE IF EXISTS ${building} WITH (FORCE)`);
-    await admin.query(`CREATE DATABASE ${building}${localeSql(icuLocale)}`);
+    await admin.query(`CREATE DATABASE ${building}${localeSql(collation)}`);
     const url = new URL(serverUrl);
     url.pathname = `/${building}`;
     const client = new Client({ connectionString: url.toString() });
@@ -275,8 +298,8 @@ type PooledSession = ReturnType<NonNullable<NativePostgresConnectionOptions["cre
  * `connectNativePostgres` with its own per-operation sessions stays proved by
  * the suites that pass it directly (postgres-chain, the race suites).
  */
-function pooledDatabase(url: string): { db: Database; pool: Pool } {
-  const pool = new Pool({ connectionString: url, max: POOL_SESSIONS });
+function pooledDatabase(url: string, wrap: NonNullable<NativePostgresOptions["connection"]> = (connection) => connection): { db: Database; pool: Pool } {
+  const pool = new Pool({ connectionString: url, max: POOL_SESSIONS, pipeline: true });
   // A dropped database ends its idle sessions; that is not a test failure.
   pool.on("error", () => undefined);
   const createClient = (): PooledSession => {
@@ -298,7 +321,7 @@ function pooledDatabase(url: string): { db: Database; pool: Pool } {
       },
     };
   };
-  const db = createPostgresDatabase(url, { connect: (connectionString) => connectNativePostgres(connectionString, { createClient }) });
+  const db = createPostgresDatabase(url, { connect: (connectionString) => wrap(connectNativePostgres(connectionString, { createClient })) });
   return { db, pool };
 }
 
@@ -311,12 +334,17 @@ export async function createNativePostgres(options: NativePostgresOptions): Prom
   }>).then((script) => script.compileCanonicalPostgresSchema());
   const schema = await canonicalSchema;
 
-  const name = `scalius_${options.label.replace(/[^a-z0-9]/gi, "_")}_${randomUUID().replaceAll("-", "")}`;
-  const admin = new Client({ connectionString: serverUrl });
+  // Within PostgreSQL's 63 bytes: a longer name is cut without a word, and with it what makes it unique.
+  const label = options.label.replace(/[^a-z0-9]/gi, "_").slice(0, 17);
+  const name = `${TEST_DATABASE}${label}_${randomUUID().replaceAll("-", "")}`;
+  const admin = new Client({ connectionString: serverUrl, application_name: name });
   const url = new URL(serverUrl);
   url.pathname = `/${name}`;
+  // PostgreSQL compiles a query it guesses is dear to machine code, on every run: on a store of a few
+  // hundred products that took ten times as long as the reads themselves, and changes no answer.
+  url.searchParams.set("options", "-c jit=off");
   const client = new Client({ connectionString: url.toString(), types: { getTypeParser: parseBigint } });
-  const { db, pool } = pooledDatabase(url.toString());
+  const { db, pool } = pooledDatabase(url.toString(), options.connection);
   let created = false;
   let closing: Promise<void> | undefined;
   const close = (): Promise<void> => closing ??= (async () => {
@@ -336,14 +364,16 @@ export async function createNativePostgres(options: NativePostgresOptions): Prom
   if (!options.detached) open.add(close);
   try {
     await admin.connect();
-    const key = JSON.stringify([options.seed !== false, options.icuLocale ?? null]);
+    const key = JSON.stringify([options.seed !== false, options.collation ?? "en-US"]);
     let template = templates.get(key);
     if (!template) {
-      template = ensureTemplate(admin, serverUrl, schema, options.seed !== false, options.icuLocale);
+      await dropOrphanDatabases(admin);
+      template = ensureTemplate(admin, serverUrl, schema, options.seed !== false, options.collation ?? "en-US");
       templates.set(key, template);
       template.catch(() => templates.delete(key));
     }
-    await admin.query(`CREATE DATABASE ${name} TEMPLATE ${await template}`);
+    // Copied as files, not through the write-ahead log, which makes concurrent copies wait for each other.
+    await admin.query(`CREATE DATABASE ${name} TEMPLATE ${await template} STRATEGY FILE_COPY`);
     created = true;
     await client.connect();
     return { db, client, url: url.toString(), name, close };

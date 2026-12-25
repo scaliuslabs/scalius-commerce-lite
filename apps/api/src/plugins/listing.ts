@@ -11,6 +11,7 @@
 // assets.gen.ts; a sandboxed app's from R2 beside its bundle. Every image is
 // checked again before it is served (@scalius/shared/plugins/assets).
 
+import { SVG_FILE_CSP } from "@scalius/shared/http-security";
 import { checkPluginAsset, type PluginAssetRole } from "@scalius/shared/plugins/assets";
 import { pluginAssetContentType, type PluginCategory, type PluginManifest, type PluginTranslation } from "@scalius/shared/plugins";
 
@@ -133,8 +134,7 @@ export function pluginAssetResponse(bytes: Uint8Array<ArrayBuffer>, path: string
       "Content-Disposition": "inline",
       "X-Content-Type-Options": "nosniff",
       "Cache-Control": immutable ? "private, max-age=31536000, immutable" : "private, no-cache",
-      // An SVG may style itself; nothing in it may run or load.
-      "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'; sandbox",
+      "Content-Security-Policy": SVG_FILE_CSP,
       "Cross-Origin-Resource-Policy": "same-origin",
     },
   });

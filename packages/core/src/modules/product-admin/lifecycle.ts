@@ -24,6 +24,7 @@ import {
 } from "./aggregate-revision";
 import { type SQLiteBatchItem, defaultVariantValues } from "./write";
 import { catalogProjectionRefreshStatements } from "../products";
+import { inJsonArray } from "../../utils/in-json-array";
 import { productRuleGuards, rethrowProductRuleViolation, unpricedProductSql } from "./sellable-price";
 
 /**
@@ -520,16 +521,22 @@ export type ProductBulkUpdateResult = {
     skipped: Array<{ id: string; name: string; reason: "needs_price" }>;
 };
 
+/** A product lost its price between the read and the commit of a bulk change recorded in the same batch: read again. */
+export const PRODUCT_BULK_UPDATE_MOVED = "PRODUCT_BULK_UPDATE_MOVED";
+
 /**
  * Sets status and/or category on up to 90 products in one batch. Every applied
  * claim is revision-guarded, so those change together or not at all. Activating
  * skips (and reports) products without a positive price on the product and
- * every live SKU; the others still change.
+ * every live SKU; the others still change. `recordedWith` commits a caller's
+ * record of the change in that batch, from what is skipped: then every other
+ * claim changes, or nothing does (`PRODUCT_BULK_UPDATE_MOVED`).
  */
 export async function bulkUpdateProducts(
     db: Database,
     claims: ProductAggregateRevisionClaim[],
     changes: ProductBulkChanges,
+    recordedWith?: (skipped: ProductBulkUpdateResult["skipped"]) => SQLiteBatchItem[],
 ): Promise<ProductBulkUpdateResult> {
     const ids = claims.map((claim) => claim.id);
     if (ids.length === 0) throw new ValidationError("No product IDs provided");
@@ -560,7 +567,11 @@ export async function bulkUpdateProducts(
     const skippedIds = new Set(skipped.map((row) => row.id));
     const applied = claims.filter((claim) => !skippedIds.has(claim.id));
     const skippedRows = skipped.map((row) => ({ ...row, reason: "needs_price" as const }));
-    if (applied.length === 0) return { products: [], skipped: skippedRows };
+    const record = recordedWith?.(skippedRows) ?? [];
+    if (applied.length === 0) {
+        if (record.length > 0) await safeBatch(db, record);
+        return { products: [], skipped: skippedRows };
+    }
     // A product that already has the requested values is left untouched: its
     // revision and `updated_at` (the sitemap lastmod and feed `updatedAt`)
     // move only when a value really changes.
@@ -584,6 +595,12 @@ export async function bulkUpdateProducts(
             .returning({ aggregateRevision: products.aggregateRevision }),
     ]);
     statements.push(...catalogProjectionRefreshStatements(db, applied.map((claim) => claim.id)));
+    if (record.length > 0) {
+        statements.push(buildBatchGuard(db, sql`NOT EXISTS (
+            SELECT 1 FROM ${products}
+            WHERE ${inJsonArray(products.id, applied.map((claim) => claim.id))} AND ${changed}
+        )`, PRODUCT_BULK_UPDATE_MOVED), ...record);
+    }
     try {
         const results = await safeBatch(db, statements as never) as unknown[];
         const written = applied.flatMap((claim, index) => {

@@ -1,7 +1,8 @@
 // The two lists that follow from the migration files: Drizzle Kit's journal
 // and the ledger every release expects (`src/schema-migrations.gen.ts`, bundled
-// into the Workers, which cannot read files). `pnpm regen` rebuilds both, so
-// two branches that each added a migration never merge them by hand.
+// into the Workers, which cannot read files). `pnpm regen` rebuilds both, and
+// refuses two migrations with one number. Git stops a merge of two branches that
+// each added one at the journal (.gitattributes): take either side, then run it.
 import { createHash } from "node:crypto";
 import { readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
@@ -36,7 +37,10 @@ function renderJournal(root) {
   // Read as text: after a merge without the driver it may hold both sides.
   const times = new Map([...readFileSync(join(root, JOURNAL), "utf8").matchAll(/"when": (\d+),\s*"tag": "([^"]+)"/g)].map(([, when, tag]) => [tag, Number(when)]));
   let last = 0;
-  const entries = migrationFiles(root).map((file) => {
+  const files = migrationFiles(root);
+  const second = files.find((file, index) => file.slice(0, 4) === files[index - 1]?.slice(0, 4));
+  if (second) throw new Error(`Two migrations are ${second.slice(0, 4)}: ${files.filter((file) => file.startsWith(second.slice(0, 5))).join(" and ")}. Move the one main does not have: pnpm db:renumber <its name>.`);
+  const entries = files.map((file) => {
     const tag = file.replace(/\.sql$/, "");
     last = times.get(tag) ?? last + 1;
     return { idx: Number(tag.slice(0, 4)), version: "6", when: last, tag, breakpoints: true };

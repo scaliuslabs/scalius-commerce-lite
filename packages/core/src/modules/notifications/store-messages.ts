@@ -124,33 +124,61 @@ export function buyerStorefrontLink(storefrontUrl: string | null | undefined, pr
 }
 
 /**
- * The published theme's logo as its original upload (mail clients get the
- * file as uploaded, not a WebP rendition); null without a logo.
+ * What a message takes from the live theme: its button colour, and its logo as
+ * the original upload (mail clients get the file as uploaded, not a WebP
+ * rendition). No row while the store has published no theme.
  */
-function selectPublishedLogo(db: Database) {
-  return db.select({ objectKey: media.objectKey, kind: media.kind }).from(media).where(and(
-    sql`${media.id} = (SELECT json_extract(${themeSettings.colors}, '$.brand.logo') FROM ${themeSettings} WHERE ${themeSettings.id} = 'default')`,
+function selectPublishedLook(db: Database) {
+  return db.select({
+    accent: sql<string | null>`json_extract(${themeSettings.colors}, '$.tokens.colors.primary')`,
+    objectKey: media.objectKey,
+    kind: media.kind,
+  }).from(themeSettings).leftJoin(media, and(
+    sql`${media.id} = json_extract(${themeSettings.colors}, '$.brand.logo')`,
     notInArray(media.status, ["deleting", "deleted"]),
-  )).limit(1);
+  )).where(eq(themeSettings.id, "default")).limit(1);
 }
 
-/** The statements a store identity is read from, for a caller's own batch (`resolveStoreIdentity`). */
+const RUN_IDENTITY = Symbol("scalius.runStoreIdentity");
+
+/** What a run's first message read of the store, for its later ones. */
+interface RunStoreIdentity {
+  results?: readonly unknown[];
+}
+
+const runIdentityOf = (db: Database | undefined) => (db as unknown as { [RUN_IDENTITY]?: RunStoreIdentity } | undefined)?.[RUN_IDENTITY];
+
+/**
+ * A handle for one run that sends many messages: they all speak for one
+ * store, so its identity is read with the first and shared by the rest. What
+ * may change between two messages (a blocked provider, a template) is still
+ * read for each (`withScopedReads`).
+ */
+export function withRunStoreIdentity(db: Database): Database {
+  return Object.create(db, { [RUN_IDENTITY]: { value: {} satisfies RunStoreIdentity } }) as Database;
+}
+
+/** The statements a store identity is read from, for a caller's own batch (`resolveStoreIdentity`); none once the run holds it. */
 export function storeIdentityStatements(db: Database) {
+  if (runIdentityOf(db)?.results) return [];
   return [
     selectSettingsDocuments(db, [businessDocument, platformDocument]),
-    selectPublishedLogo(db),
+    selectPublishedLook(db),
     selectStoreLanguage(db),
-  ] as const;
+  ];
 }
 
 /**
  * The store identity from the results of `storeIdentityStatements`, in order.
- * With `db`, a scoped handle keeps the documents it read (`withScopedReads`).
+ * With `db`, a scoped handle keeps the documents it read (`withScopedReads`)
+ * and a run keeps them all (`withRunStoreIdentity`).
  */
 export async function resolveStoreIdentity(results: readonly unknown[], db?: Database): Promise<StoreIdentity> {
-  const [rows, logoRows, languageRows] = results as [
+  const run = runIdentityOf(db);
+  if (run && results.length > 0) run.results = results;
+  const [rows, lookRows, languageRows] = (run?.results ?? results) as [
     Awaited<ReturnType<typeof selectSettingsDocuments>>,
-    Array<{ objectKey: string; kind: string }>,
+    Array<{ accent: string | null; objectKey: string | null; kind: string | null }>,
     Array<{ locale: string | null }>,
   ];
   if (db) rememberSettingsDocuments(db, [businessDocument, platformDocument], rows);
@@ -158,13 +186,15 @@ export async function resolveStoreIdentity(results: readonly unknown[], db?: Dat
     businessDocument.fromRows(rows),
     platformDocument.fromRows(rows),
   ]);
-  const logo = logoRows.find((row) => row.kind === "image");
+  const look = lookRows[0];
+  const logo = look?.kind === "image" ? look.objectKey : null;
   const name = storeDisplayName(business.value, platform.value.storefrontUrl);
-  const logoUrl = logo ? storedObjectKeyUrl(logo.objectKey, { source: "store logo", publicUrl: platform.value.mediaUrl.trim() || undefined }) : null;
+  const logoUrl = logo ? storedObjectKeyUrl(logo, { source: "store logo", publicUrl: platform.value.mediaUrl.trim() || undefined }) : null;
   return {
     name,
     // Messages leave the request (queues, cron): the Platform media URL makes the logo absolute.
     logoUrl: logoUrl === null ? null : absoluteHttpUrl(logoUrl),
+    accent: look?.accent ?? null,
     language: languageOf(languageRows),
     business: business.value,
     nameFromAddress: name !== null && !storeDisplayName(business.value, ""),
@@ -173,7 +203,18 @@ export async function resolveStoreIdentity(results: readonly unknown[], db?: Dat
 
 /** The store's name, logo and message language: one round trip. */
 export async function readStoreIdentity(db: Database): Promise<StoreIdentity> {
-  return resolveStoreIdentity(await safeBatch(db, storeIdentityStatements(db)), db);
+  const statements = storeIdentityStatements(db);
+  return resolveStoreIdentity(statements.length > 0 ? await safeBatch(db, statements) : [], db);
+}
+
+/** What an app is told of the store: its name and message language, not its logo or colours. One round trip. */
+export async function readStoreNameAndLanguage(db: Database): Promise<Pick<StoreIdentity, "name" | "language">> {
+  const [rows, languageRows] = await safeBatch(db, [
+    selectSettingsDocuments(db, [businessDocument, platformDocument]),
+    selectStoreLanguage(db),
+  ]) as [Awaited<ReturnType<typeof selectSettingsDocuments>>, Array<{ locale: string | null }>];
+  const [business, platform] = await Promise.all([businessDocument.fromRows(rows), platformDocument.fromRows(rows)]);
+  return { name: storeDisplayName(business.value, platform.value.storefrontUrl), language: languageOf(languageRows) };
 }
 
 function absoluteHttpUrl(value: string): string | null {

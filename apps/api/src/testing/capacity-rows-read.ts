@@ -25,8 +25,8 @@ export interface RowsReadCounters {
 export interface MeteredD1 {
   binding: D1Database;
   counters: RowsReadCounters;
-  /** Each statement and its rows read since the last reset (with `statements: true`). */
-  statements: Array<{ sql: string; rowsRead: number }>;
+  /** Each statement and its rows since the last reset (with `statements: true`). */
+  statements: Array<{ sql: string; rowsRead: number; rowsWritten: number }>;
   reset(): void;
   dispose(): Promise<void>;
 }
@@ -106,7 +106,7 @@ export async function meterSeededD1(seeded: DatabaseSync, options: { statements?
   mf = new Miniflare(miniflareOptions() as never);
 
   const counters: RowsReadCounters = { calls: 0, statements: 0, rowsRead: 0, rowsWritten: 0 };
-  const log = options.statements ? [] as Array<{ sql: string; rowsRead: number }> : undefined;
+  const log = options.statements ? [] as MeteredD1["statements"] : undefined;
   const send = async (statements: Array<{ sql: string; params: unknown[] }>, batch: boolean): Promise<WireResult[]> => {
     const response = await mf.dispatchFetch("http://d1/", {
       method: "POST",
@@ -119,7 +119,7 @@ export async function meterSeededD1(seeded: DatabaseSync, options: { statements?
     (body.results ?? []).forEach((result, index) => {
       counters.rowsRead += Number(result.meta?.rows_read ?? 0);
       counters.rowsWritten += Number(result.meta?.rows_written ?? 0);
-      log?.push({ sql: statements[index]?.sql ?? "?", rowsRead: Number(result.meta?.rows_read ?? 0) });
+      log?.push({ sql: statements[index]?.sql ?? "?", rowsRead: Number(result.meta?.rows_read ?? 0), rowsWritten: Number(result.meta?.rows_written ?? 0) });
     });
     return body.results ?? [];
   };

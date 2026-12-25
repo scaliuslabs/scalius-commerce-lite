@@ -72,6 +72,9 @@ function normalizeOptions(payload: unknown): CartValidationOptions {
   // The page's presence (`en-in`): its market prices the cart before an address.
   const presenceValue = optionalString(payload, "presence");
   const presence = isMarketSubfolder(presenceValue) ? { presence: presenceValue } : {};
+  // A cart that ships nothing is priced in its billing country's market.
+  const billingCountry = optionalString(payload, "billingCountryCode")?.toUpperCase() ?? "";
+  if (/^[A-Z]{2}$/.test(billingCountry)) return { billingCountryCode: billingCountry, ...presence };
   // Another country's delivery: its rate is checked against its region and postal code, never a Bangladesh City/Thana.
   const country = optionalString(payload, "shippingCountryCode")?.toUpperCase() ?? null;
   if (country && country !== "BD" && /^[A-Z]{2}$/.test(country)) {
@@ -102,12 +105,11 @@ function normalizeOptions(payload: unknown): CartValidationOptions {
  * answers the cart's discounts; absent, none is asked for. The API checks the
  * codes exactly (how many, how long); this only keeps the shape.
  */
-function discountOptions(payload: unknown): Pick<CartValidationOptions, "discountCodes" | "customerPhone"> | null {
+function discountOptions(payload: unknown): Pick<CartValidationOptions, "discountCodes"> | null {
   if (!isRecord(payload) || payload.discountCodes === undefined) return {};
   const codes = payload.discountCodes;
   if (!Array.isArray(codes) || codes.length > 10 || codes.some((code) => typeof code !== "string" || code.length > 64)) return null;
-  const phone = optionalString(payload, "customerPhone");
-  return { discountCodes: codes as string[], ...(phone && phone.length <= 32 ? { customerPhone: phone } : {}) };
+  return { discountCodes: codes as string[] };
 }
 
 /** Whether the cart's buyer answers pass what the API takes together (`CART_LINE_INPUT_LIMITS`). */

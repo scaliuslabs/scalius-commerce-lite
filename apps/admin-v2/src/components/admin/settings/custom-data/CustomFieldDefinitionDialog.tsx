@@ -33,7 +33,10 @@ import { Alert, AlertDescription } from "~/components/ui/alert";
 import { Button } from "~/components/ui/button";
 import { Checkbox } from "~/components/ui/checkbox";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "~/components/ui/dialog";
+import { DateInput } from "~/components/ui/date-input";
+import { DateTimeInput } from "~/components/ui/date-time-input";
 import { Input } from "~/components/ui/input";
+import { NumberTextInput } from "~/components/ui/number-input";
 import { Label } from "~/components/ui/label";
 import { SearchableSelect } from "~/components/ui/searchable-select";
 import { Textarea } from "~/components/ui/textarea";
@@ -47,7 +50,7 @@ import {
   useSaveCustomFieldDefinition,
   type CustomFieldDefinition,
 } from "~/lib/api-query-options/custom-fields";
-import { localDateTime } from "~/components/admin/custom-fields/custom-field-draft";
+import { storeInstant, storeWallTime } from "~/lib/store-wall-time";
 import { Field, ChoiceField } from "~/components/ui/field";
 
 /** Scalar types with a list form (all but true/false and JSON). */
@@ -89,7 +92,7 @@ type BoundContext = { decimalPlaces: number; currencyCode: string };
 function boundDraft(type: CustomFieldType, value: string | number | null | undefined, context: BoundContext): string {
   if (value === null || value === undefined) return "";
   if (customFieldItemType(type) === "money") return customFieldMoneyMajorText({ amountMinor: Number(value), currency: context.currencyCode }, context);
-  return customFieldItemType(type) === "date_time" && typeof value === "string" ? localDateTime(value) : String(value);
+  return customFieldItemType(type) === "date_time" && typeof value === "string" ? storeWallTime(new Date(value)) : String(value);
 }
 
 function draftOf(definition: CustomFieldDefinition | null, context: BoundContext): Draft {
@@ -113,7 +116,7 @@ function typeOf(draft: Draft): CustomFieldType {
   return draft.list && isCustomFieldType(listed) ? listed : draft.itemType;
 }
 
-/** The wire validations of a draft (bounds as typed; date-times from local time; money to minor units). */
+/** The wire validations of a draft (bounds as typed; date-times from store time; money to minor units). */
 function validationsOf(draft: Draft, context: BoundContext): CustomFieldWireValidations {
   const type = typeOf(draft);
   const bound = (text: string) => {
@@ -121,10 +124,8 @@ function validationsOf(draft: Draft, context: BoundContext): CustomFieldWireVali
     if (!value) return null;
     // An unreadable amount is sent as typed, so the codec refuses it.
     if (customFieldItemType(type) === "money") return customFieldMoneyFromMajor(value, context)?.amountMinor ?? value;
-    if (customFieldItemType(type) === "date_time") {
-      const date = new Date(value);
-      return Number.isNaN(date.getTime()) ? value : date.toISOString();
-    }
+    // A day without its time is sent as typed, so the codec refuses it.
+    if (customFieldItemType(type) === "date_time") return storeInstant(value)?.toISOString() ?? value;
     return value;
   };
   const kind = customFieldBoundKind(type);
@@ -283,18 +284,19 @@ export function CustomFieldDefinitionDialog({ ownerType, definition, open, onOpe
     const id = `custom-field-definition-${side}`;
     const label = boundKind === "length" ? (side === "min" ? "minLength" : "maxLength") : (side === "min" ? "minValue" : "maxValue");
     const item = customFieldItemType(type);
-    const inputType = boundKind === "length" ? "text" : item === "date" ? "date" : item === "date_time" ? "datetime-local" : "text";
+    const dates = boundKind !== "length" && (item === "date" || item === "date_time");
+    const control = {
+      id,
+      value: draft[side],
+      onValueChange: (value: string) => set(side, value),
+      "aria-invalid": errors[side] || errors.range ? true : undefined,
+      "aria-describedby": errors.range ? RANGE_ERROR_ID : undefined,
+    };
     return (
       <Field id={id} label={t(label)} error={errors[side]}>
-        <Input
-          id={id}
-          type={inputType}
-          inputMode={boundKind === "length" || item === "integer" ? "numeric" : item === "decimal" || item === "money" ? "decimal" : undefined}
-          value={draft[side]}
-          aria-invalid={errors[side] || errors.range ? true : undefined}
-          aria-describedby={errors.range ? RANGE_ERROR_ID : undefined}
-          onChange={(event) => set(side, event.target.value)}
-        />
+        {!dates
+          ? <NumberTextInput {...control} integer={boundKind === "length" || item === "integer"} />
+          : item === "date" ? <DateInput {...control} aria-label={t(label)} /> : <DateTimeInput {...control} label={t(label)} seconds />}
       </Field>
     );
   };

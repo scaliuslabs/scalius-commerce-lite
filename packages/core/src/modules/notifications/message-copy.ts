@@ -83,10 +83,14 @@ export interface MessageCopy {
   };
   /** Staff push when download links or gift cards waited 30 days for a channel and were given up. `orders` lists the first ones ("" for none), `more` counts the rest. */
   goodsNotSent: { title: (messages: number) => string; body: (orders: string, more: number) => string };
+  /** Staff push when an ad platform refuses the store's saved settings, so its purchases wait. `days` is how old a purchase it still takes. */
+  adPurchasesHeld: { title: (platform: string) => string; body: (platform: string, days: number) => string };
   /** Staff push when a gateway's payment events cannot be verified: its settings are missing or unreadable. */
   paymentCallbacksRefused: { title: (gateway: string) => string; body: (gateway: string) => string };
   /** Staff push when the platform revoked an AI connection because one of its refresh tokens was used twice. `name` is the connection's name. */
   agentRefreshTokenReused: { title: string; body: (name: string) => string };
+  /** To the owner of an AI connection whose changes wait for their approval. `name` is the connection, null when several wait; `wants` is one change's English action phrase ("refund money on an order"). */
+  agentApprovalWaiting: { title: string; body: (name: string | null, count: number, wants: string | null) => string; action: string };
   /** Thread notifications: a reply to the buyer, a new buyer message to staff. `order` is "#1057" or null. */
   conversation: {
     sharedProducts: (count: number) => string;
@@ -207,6 +211,11 @@ const EN: MessageCopy = {
     title: "AI connection revoked: possible stolen key",
     body: (name) => `A sign-in key of ${name} was used twice, which means someone else may have a copy. The connection was revoked and no longer has access. Review its activity in Settings → AI and apps, then connect the assistant again if you trust it.`,
   },
+  agentApprovalWaiting: {
+    title: "An AI assistant is waiting for your approval",
+    body: (name, count, wants) => `${name ?? "Your AI assistants"} ${wants ? `wants to ${wants}` : `asked for ${count === 1 ? "a change" : `${formatNumber(count, "en")} changes`}`}. Only you can approve it, and nothing has changed yet. Open to approve or decline: a request ends 30 minutes after it was made.`,
+    action: "Review the request",
+  },
   paymentCallbacksRefused: {
     title: (gateway) => `${gateway} payments are not being recorded`,
     body: (gateway) => `${gateway} is reporting payments, but its key is missing or cannot be read. Orders paid with ${gateway} stay unpaid until the key is corrected in Settings → Payments. If you cannot change it, tell the store's owner. ${gateway} sends the payments again after that.`,
@@ -216,6 +225,10 @@ const EN: MessageCopy = {
     title: (channel) => `${channel} messages are not going out`,
     body: (channel) => `The ${channel} provider refused your store's settings. Customer messages are waiting and go out once it works again. Check it in Settings → Notifications.`,
     keyUnreadable: (channel) => `The saved ${channel} key can no longer be opened. Customer messages are waiting and go out once you save the key again. Start in Settings → Notifications.`,
+  },
+  adPurchasesHeld: {
+    title: (platform) => `${platform} is not getting your sales`,
+    body: (platform, days) => `${platform} does not accept the settings your store has saved. Your sales are waiting: save a new access key in Settings → Integrations and they go out. After ${formatNumber(days, "en")} days ${platform} no longer takes a sale.`,
   },
   goodsNotSent: {
     title: (messages) => `${formatNumber(messages, "en")} download or gift card ${pluralCategory(messages, "en") === "one" ? "message was" : "messages were"} never sent`,
@@ -345,6 +358,11 @@ const BN: MessageCopy = {
     title: "এআই সংযোগ বাতিল: কী চুরি হয়ে থাকতে পারে",
     body: (name) => `${name}-এর একটি সাইন-ইন কী দুবার ব্যবহার করা হয়েছে, অর্থাৎ অন্য কারও কাছে এর একটি কপি থাকতে পারে। সংযোগটি বাতিল করা হয়েছে এবং এর আর কোনো অ্যাক্সেস নেই। সেটিংস → এআই ও অ্যাপস থেকে এর কার্যকলাপ দেখুন, তারপর বিশ্বাস করলে অ্যাসিস্ট্যান্টটি আবার সংযুক্ত করুন।`,
   },
+  agentApprovalWaiting: {
+    title: "একটি এআই অ্যাসিস্ট্যান্ট আপনার অনুমোদনের অপেক্ষায়",
+    body: (name, count) => `${name ?? "আপনার এআই অ্যাসিস্ট্যান্টগুলো"} ${formatNumber(count, "bn-BD")}টি পরিবর্তন করতে চায়, যা শুধু আপনিই অনুমোদন করতে পারেন। এখনো কিছু বদলায়নি। অনুরোধটি খুলে অনুমোদন বা প্রত্যাখ্যান করুন: অনুরোধ করার ৩০ মিনিট পর এটি শেষ হয়ে যায়।`,
+    action: "অনুরোধটি দেখুন",
+  },
   paymentCallbacksRefused: {
     title: (gateway) => `${gateway} পেমেন্ট রেকর্ড হচ্ছে না`,
     body: (gateway) => `${gateway} পেমেন্টের খবর পাঠাচ্ছে, কিন্তু এর কী নেই বা পড়া যাচ্ছে না। সেটিংস → পেমেন্ট থেকে কী ঠিক না করা পর্যন্ত ${gateway} দিয়ে পরিশোধ করা অর্ডার অপরিশোধিত থাকবে। আপনি বদলাতে না পারলে স্টোরের মালিককে জানান। এরপর ${gateway} পেমেন্টের খবর আবার পাঠাবে।`,
@@ -354,6 +372,10 @@ const BN: MessageCopy = {
     title: (channel) => `${channel} মেসেজ যাচ্ছে না`,
     body: (channel) => `${channel} সেবাদাতা আপনার স্টোরের সেটিংস গ্রহণ করেনি। ক্রেতাদের মেসেজ অপেক্ষায় আছে, আবার ঠিক হলে চলে যাবে। সেটিংস → নোটিফিকেশন থেকে দেখে নিন।`,
     keyUnreadable: (channel) => `সেভ করা ${channel} কী আর খোলা যাচ্ছে না। ক্রেতাদের মেসেজ অপেক্ষায় আছে, কী আবার সেভ করলে চলে যাবে। সেটিংস → নোটিফিকেশন থেকে শুরু করুন।`,
+  },
+  adPurchasesHeld: {
+    title: (platform) => `${platform} আপনার বিক্রির খবর পাচ্ছে না`,
+    body: (platform, days) => `আপনার স্টোরে সেভ করা সেটিংস ${platform} গ্রহণ করছে না। বিক্রির খবর অপেক্ষায় আছে: সেটিংস → ইন্টিগ্রেশন থেকে নতুন অ্যাক্সেস কী সেভ করলে চলে যাবে। ${formatNumber(days, "bn-BD")} দিনের পুরোনো বিক্রি ${platform} আর নেয় না।`,
   },
   goodsNotSent: {
     title: (messages) => `${formatNumber(messages, "bn-BD")}টি ডাউনলোড বা গিফট কার্ডের মেসেজ যায়নি`,

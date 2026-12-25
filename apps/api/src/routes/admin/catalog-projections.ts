@@ -74,7 +74,7 @@ const derivedRoute = createRoute({
     summary: "Check, repair or rebuild the derived order projections",
     description:
         "Seals finished analytics days, then compares the analytics facts and sealed days, recommendation order "
-        + "pairs and inbox counters with their sources and rewrites what differs. `rebuild` recomputes the next 500 "
+        + "pairs, inbox counters and discount code uses with their sources and rewrites what differs. `rebuild` recomputes the next 500 "
         + "orders after `afterOrderId` instead of a sample: call again with the returned cursor until `done`.",
     request: {
         body: jsonBody(z.object({
@@ -85,7 +85,7 @@ const derivedRoute = createRoute({
     responses: {
         200: jsonResponse("Projections checked", successEnvelope(z.object({
             sealedDays: z.number().int().nonnegative(),
-            analytics: checked, recommendations: checked, inbox: checked,
+            analytics: checked, recommendations: checked, inbox: checked, discountUses: checked,
             nextAfterOrderId: z.string().nullable().optional(),
             done: z.boolean().optional(),
         }))),

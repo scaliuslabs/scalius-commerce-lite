@@ -331,7 +331,7 @@ function SecurityRevokedRow({ connection, canManage }: { connection: AgentConnec
             {t("close")}
           </Button>
           {canManage ? (
-            <Button type="button" disabled={dismiss.isPending} onClick={() => dismiss.mutate()}>
+            <Button type="button" loading={dismiss.isPending} onClick={() => dismiss.mutate()}>
               {t("dismissNotice")}
             </Button>
           ) : null}

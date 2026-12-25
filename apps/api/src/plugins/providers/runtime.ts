@@ -24,6 +24,8 @@ export interface AppProviderRuntime {
   db: Database;
   /** The request's plugin host, created on first use. */
   host(): Promise<PluginHost>;
+  /** The staff member's language on a dashboard request; null for buyers, webhooks and background work. */
+  language?: string | null;
   /** Whether this deployment can run the installation's code. */
   canRun(installation: PluginInstallation): boolean;
 }
@@ -33,14 +35,15 @@ export interface AppProviderRuntime {
  * reaches the store through, so without them the app cannot run
  * (`canInstallLive`) and its provider reads as not ready.
  */
-export function createAppProviderRuntime(options: { env: Env; db: Database; ctx: ExecutionContext }): AppProviderRuntime {
-  const { ctx } = options;
+export function createAppProviderRuntime(options: { env: Env; db: Database; ctx: ExecutionContext; language?: string | null }): AppProviderRuntime {
+  const { ctx, language = null } = options;
   let host: Promise<PluginHost> | null = null;
   return {
     env: options.env,
     db: options.db,
+    language,
     host() {
-      host ??= import("../host").then(({ PluginHost }) => new PluginHost({ env: options.env, ctx, db: options.db }));
+      host ??= import("../host").then(({ PluginHost }) => new PluginHost({ env: options.env, ctx, db: options.db, language }));
       return host;
     },
     canRun(installation) {
@@ -59,9 +62,20 @@ export interface RequestLike {
   executionCtx?: unknown;
 }
 
+/**
+ * The language a dashboard request is read in: the first tag of its
+ * `Accept-Language`, which the dashboard sets to its own. Only on
+ * `/api/v1/admin`, whose answers no cache keeps (middleware/private-no-store.ts):
+ * a cached public answer never depends on it.
+ */
+export function staffLanguage(request: Request): string | null {
+  if (!/\/api\/v1\/admin(?:\/|$)/.test(new URL(request.url).pathname)) return null;
+  return /^\s*([a-z]{2,3}(?:-[a-z0-9]{2,8})*)/i.exec(request.headers.get("accept-language") ?? "")?.[1] ?? null;
+}
+
 /** The runtime app providers of one Hono request use (one plugin host per request). */
 export function requestProviderRuntime(c: RequestLike): AppProviderRuntime {
-  return createAppProviderRuntime({ env: c.env, db: c.get("db"), ctx: executionContextOf(c as BackgroundCaller) });
+  return createAppProviderRuntime({ env: c.env, db: c.get("db"), ctx: executionContextOf(c as BackgroundCaller), language: staffLanguage(c.req.raw) });
 }
 
 /** What an app provider's saved settings allow, as every settings page and readiness check reads it. */

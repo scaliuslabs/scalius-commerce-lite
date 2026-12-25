@@ -8,6 +8,7 @@
 import type { TaxCalculateInput, TaxCalculation, TaxCalculationLine } from "@scalius/shared/plugins/providers/tax";
 import { ValidationError } from "@scalius/core/errors";
 import { MAX_LINE_QUANTITY } from "@scalius/shared/order-limits";
+import { TAX_RATE_WHOLE, taxRateHundredths } from "@scalius/shared/tax-rate";
 import { allocateMinorAmount, allocateWeightedMinorAmount, multiplyMinorByRate, roundToUnit } from "./money";
 import {
     isCountryTaxRegion,
@@ -95,16 +96,16 @@ function inclusiveComponentWeights(rates: readonly TaxRateDefinition[]): Array<{
     let index = 0;
     while (index < rates.length) {
         const priority = rates[index]!.priority;
-        const nextDenominator = denominator * 10_000n;
+        const nextDenominator = denominator * BigInt(TAX_RATE_WHOLE);
         let layerTax = 0n;
         while (index < rates.length && rates[index]!.priority === priority) {
             const rate = rates[index++]!;
             const base = rate.isCompound ? denominator + completedTax : denominator;
-            const numerator = base * BigInt(rate.rateBps);
+            const numerator = base * BigInt(taxRateHundredths(rate.rateBps));
             shares.push({ key: rate.id, numerator, denominator: nextDenominator });
             layerTax += numerator;
         }
-        completedTax = completedTax * 10_000n + layerTax;
+        completedTax = completedTax * BigInt(TAX_RATE_WHOLE) + layerTax;
         denominator = nextDenominator;
     }
     return shares.map((share) => ({ key: share.key, weight: share.numerator * (denominator / share.denominator) }));
