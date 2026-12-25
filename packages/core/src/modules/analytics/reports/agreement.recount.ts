@@ -5,6 +5,7 @@
 import { normalizeDeliveryDestination } from "../../delivery/zones";
 import { resolveDestinationZoneId } from "../../delivery/zone-match";
 import { analyticsBuckets, type AnalyticsGranularity, type AnalyticsRange } from "@scalius/shared/analytics-period";
+import { dateTimeFormatter } from "@scalius/shared/locale-format";
 
 type Row = Record<string, string | number | null>;
 const num = (value: unknown) => Number(value ?? 0);
@@ -58,7 +59,7 @@ export class Recount {
   private readonly dayOf: (at: number) => string;
   private readonly aside: Set<string>;
   constructor(readonly rows: SourceRows, readonly currency: string, timeZone: string) {
-    const format = new Intl.DateTimeFormat("en-CA", { timeZone, year: "numeric", month: "2-digit", day: "2-digit" });
+    const format = dateTimeFormatter("en-CA", { timeZone, year: "numeric", month: "2-digit", day: "2-digit" });
     this.dayOf = (at) => format.format(new Date(at * 1000));
     this.aside = new Set(rows.payments.filter((entry) => metadataOf(entry).latePayment?.counts === "no").map((entry) => str(entry.id)));
     this.orders = rows.orders.filter((row) => row.deleted_at === null).map((row) => this.count(row));
