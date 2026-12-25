@@ -57,8 +57,8 @@ const migratedImages = new Map<string, Uint8Array>();
 
 /** node:sqlite serialize/deserialize (Node 24.x); older typings omit them. */
 type SerializableSqlite = DatabaseSync & {
-  serialize?: () => Uint8Array;
-  deserialize?: (image: Uint8Array) => void;
+  serialize: () => Uint8Array;
+  deserialize: (image: Uint8Array) => void;
 };
 
 /**
@@ -202,9 +202,8 @@ export function prebuildMigratedImages(targets: readonly MigratedImageTarget[]):
       return false;
     });
     if (missing.length === 0) continue;
-    const sqlite: SerializableSqlite = new DatabaseSync(":memory:");
+    const sqlite = new DatabaseSync(":memory:") as SerializableSqlite;
     try {
-      if (!sqlite.serialize) continue;
       let applied = 0;
       for (const step of missing) {
         for (; applied < step.applied; applied += 1) sqlite.exec(compiled[applied]!);
@@ -252,30 +251,30 @@ export function pruneMigratedImageCache(maxAgeDays = 14): number {
 /**
  * The serialized database the provider's migrations (before `beforeMigration`)
  * build, from this process's memo, the shared cache, or one replay that then
- * fills both. Each caller restores a copy (`deserialize` copies the bytes).
- * Undefined when this Node's node:sqlite cannot serialize: the caller replays.
+ * fills both. A production tool leaves the shared cache out (`shared: false`):
+ * the times its migrations seed are then this run's. Each caller restores a
+ * copy (`deserialize` copies the bytes).
  */
-export function migratedImage(provider: SqliteProvider = "d1", beforeMigration?: string): Uint8Array | undefined {
-  const imageKey = `${provider}:${beforeMigration ?? ""}`;
+export function migratedImage(provider: SqliteProvider = "d1", beforeMigration?: string, { shared = true } = {}): Uint8Array {
+  const imageKey = `${provider}:${beforeMigration ?? ""}:${shared}`;
   const memo = migratedImages.get(imageKey);
   if (memo) return memo;
-  const sqlite: SerializableSqlite = new DatabaseSync(":memory:");
-  try {
-    if (!sqlite.serialize || !sqlite.deserialize) return undefined;
-    let image = readImageFile(provider, beforeMigration);
-    if (!image) {
+  let image = shared ? readImageFile(provider, beforeMigration) : undefined;
+  if (!image) {
+    // In memory: on a file every statement of the chain would wait for the disk.
+    const sqlite = new DatabaseSync(":memory:") as SerializableSqlite;
+    try {
       sqlite.exec(compiledMigrationSql(provider, beforeMigration));
       image = sqlite.serialize();
-      writeImageFile(provider, beforeMigration, image);
+    } finally {
+      sqlite.close();
     }
-    migratedImages.set(imageKey, image);
-    return image;
-  } finally {
-    sqlite.close();
+    if (shared) writeImageFile(provider, beforeMigration, image);
   }
+  migratedImages.set(imageKey, image);
+  return image;
 }
 
-/** Replaces `sqlite`'s (empty) main database with a copy of `image`. */
 export function restoreMigratedImage(sqlite: DatabaseSync, image: Uint8Array): void {
-  (sqlite as SerializableSqlite).deserialize!(image);
+  (sqlite as SerializableSqlite).deserialize(image);
 }
