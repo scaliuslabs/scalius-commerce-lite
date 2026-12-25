@@ -8904,7 +8904,7 @@ export const postApiV1AdminCatalogProjectionsRebuild = <ThrowOnError extends boo
 /**
  * Check, repair or rebuild the derived order projections
  *
- * Seals finished analytics days, then compares the analytics facts and sealed days, recommendation order pairs and inbox counters with their sources and rewrites what differs. `rebuild` recomputes the next 500 orders after `afterOrderId` instead of a sample: call again with the returned cursor until `done`.
+ * Seals finished analytics days, then compares the analytics facts and sealed days, recommendation order pairs, inbox counters and discount code uses with their sources and rewrites what differs. `rebuild` recomputes the next 500 orders after `afterOrderId` instead of a sample: call again with the returned cursor until `done`.
  */
 export const postApiV1AdminCatalogProjectionsDerived = <ThrowOnError extends boolean = false>(options: Options<PostApiV1AdminCatalogProjectionsDerivedData, ThrowOnError>): RequestResult<PostApiV1AdminCatalogProjectionsDerivedResponses, PostApiV1AdminCatalogProjectionsDerivedErrors, ThrowOnError> => (options.client ?? client).post<PostApiV1AdminCatalogProjectionsDerivedResponses, PostApiV1AdminCatalogProjectionsDerivedErrors, ThrowOnError>({
     url: '/api/v1/admin/catalog/projections/derived',
