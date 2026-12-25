@@ -41,6 +41,8 @@ export type PluginErrorCode =
   | "signature_invalid"
   /** An update signed by another key than the one the app was installed with. */
   | "signature_signer_changed"
+  /** A signed update of an app installed unsigned: a Super Admin accepts the developer first. */
+  | "signature_developer_new"
   /** An install whose id has data kept from another developer's release (delete it first). */
   | "retained_data_other_developer"
   /** Deleting an app's data refused: the draft or live theme shows one of its product fields on cards. */
@@ -108,6 +110,7 @@ const STATUS: Partial<Record<PluginErrorCode, number>> = {
   "signature_untrusted": 409,
   "signature_invalid": 422,
   "signature_signer_changed": 409,
+  "signature_developer_new": 409,
   "retained_data_other_developer": 409,
   "custom_field_in_theme": 409,
   "installation_incompatible": 409,

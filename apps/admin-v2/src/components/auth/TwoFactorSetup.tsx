@@ -191,7 +191,10 @@ export function TwoFactorSetup({ userEmail }: { userEmail: string }) {
       {step === "password" ? (
         <AuthHeader title={t("setupTwoFactorTitle")} description={t("setupTwoFactorDescription", { email: userEmail })} />
       ) : (
-        <AuthHeader title={t("checkEmailTitle")} description={t("emailDescription", { email: userEmail })} />
+        <AuthHeader
+          title={t(failure?.key === "codeNotSent" ? "setupTwoFactorTitle" : "checkEmailTitle")}
+          description={failure?.key === "codeNotSent" ? undefined : t("emailDescription", { email: userEmail })}
+        />
       )}
       <form method="post" action="/auth/setup-2fa" onSubmit={handleSubmit} noValidate className="flex flex-col gap-4">
         <AuthAlert message={failure} />

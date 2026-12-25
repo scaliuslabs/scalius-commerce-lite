@@ -3,6 +3,7 @@ import { getBarcodeValidationError } from "@scalius/shared/barcode-identity";
 import { getDecimalPlaces } from "@scalius/shared/currency";
 import { PRINT_ON_LOAD_SCRIPT } from "@scalius/shared/http-security";
 import { formatAmount, moneyLocale } from "@scalius/shared/money-format";
+import { spreadsheetSafeCsvCell } from "@scalius/shared/spreadsheet-csv";
 
 export const INVENTORY_LABEL_ARTIFACT_MAX_COPIES = 1_000;
 export const INVENTORY_LABEL_ARTIFACT_MAX_BYTES = 16 * 1024 * 1024;
@@ -183,12 +184,6 @@ function buildCopies(variants: readonly InventoryLabelArtifactVariant[], job: In
   return copies;
 }
 
-function csvCell(value: unknown): string {
-  let text = value === null || value === undefined ? "" : String(value);
-  if (/^[=+\-@\t\r]/.test(text)) text = `'${text}`;
-  return `"${text.replaceAll('"', '""')}"`;
-}
-
 /**
  * The dashboard's money format (its label preview): store symbol, the
  * currency's grouping (lakhs for taka) and decimals, digits in the dashboard
@@ -201,7 +196,7 @@ function formatPrice(value: number, currency: InventoryLabelCurrency, locale: In
 
 function renderCsv(copies: readonly LabelCopy[], job: InventoryLabelArtifactJob, currency: InventoryLabelCurrency): string {
   return [
-    ["Product", "Variant", "SKU", "Barcode", "Barcode type", "Price", "Copy"].map(csvCell).join(","),
+    ["Product", "Variant", "SKU", "Barcode", "Barcode type", "Price", "Copy"].map(spreadsheetSafeCsvCell).join(","),
     ...copies.map((copy) => [
       copy.productName,
       copy.optionLabel,
@@ -210,7 +205,7 @@ function renderCsv(copies: readonly LabelCopy[], job: InventoryLabelArtifactJob,
       copy.barcodeType,
       formatPrice(copy.effectivePrice, currency, job.locale),
       copy.copyIndex + 1,
-    ].map(csvCell).join(",")),
+    ].map(spreadsheetSafeCsvCell).join(",")),
   ].join("\n") + "\n";
 }
 

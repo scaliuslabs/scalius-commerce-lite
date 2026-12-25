@@ -10,6 +10,7 @@ import {
     metaPixelParityStatuses,
 } from "@scalius/core/modules/analytics";
 import { manualLogCleanup, summarizeMetaRequestPayload, summarizeMetaResponsePayload } from "@scalius/core/integrations/meta/capi-settings";
+import { releaseHeldMetaPurchases } from "@scalius/core/integrations/meta/purchase-outbox";
 import { metaConversionsDocument, type MetaConversionsSettings } from "@scalius/core/modules/settings";
 
 import { ok, created } from "../../../utils/api-response";
@@ -232,7 +233,7 @@ app.openapi(saveSettingsRoute, (async (c: AppRouteContext<typeof saveSettingsRou
         encryptionKey: accessToken
             ? requireEncryptionKey(c.env as unknown as Record<string, unknown>)
             : getCredentialEncryptionKey(c.env as unknown as Record<string, unknown>),
-    }, { expectedRevision: validation.expectedRevision });
+    }, { expectedRevision: validation.expectedRevision, after: [releaseHeldMetaPurchases(db)] });
 
     await clearMetaCapiBrowserCircuit(db, c.env);
 

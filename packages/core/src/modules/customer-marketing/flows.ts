@@ -127,7 +127,6 @@ async function resolveSubscriberCustomer(db: Database, contact: { phone: string;
             phone: contact.phone,
             email: contact.email,
             origin: "order",
-            totalOrders: 0,
             createdAt: sql`unixepoch()`,
             updatedAt: sql`unixepoch()`,
         }).onConflictDoNothing().returning({ id: customers.id });

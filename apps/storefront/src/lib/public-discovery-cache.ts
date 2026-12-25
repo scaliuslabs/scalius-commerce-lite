@@ -63,6 +63,8 @@ export function applyBrowserCachePolicyForPublicResponse(
   }
 
   if (isBuyerShellPathname(pathname)) {
+    // Kept by no browser, so there is never a copy to ask about.
+    response.headers.delete("ETag");
     response.headers.set("Cache-Control", PRIVATE_NO_STORE_CACHE_CONTROL);
     response.headers.set("Pragma", "no-cache");
     response.headers.set("Expires", "0");
@@ -72,6 +74,47 @@ export function applyBrowserCachePolicyForPublicResponse(
   response.headers.set("Cache-Control", HTML_BROWSER_CACHE_CONTROL);
   response.headers.delete("Pragma");
   response.headers.delete("Expires");
+}
+
+/** What a stored page says about its own delivery and its proof (`X-Scalius-*`): never what makes it another page. */
+const DELIVERY_HEADER = /^(?:cache-control|date|etag|x-cache-status|x-storefront-build|x-scalius-.*)$/;
+
+/**
+ * The tag of a stored page: its bytes and every header a browser keeps with
+ * them. The headers count because a browser that hears "not modified" keeps
+ * its old `Content-*` ones, the page's policy included. Weak: the edge
+ * compresses the page per browser.
+ */
+export async function pageEntityTag(headers: Headers, body: ArrayBuffer): Promise<string> {
+  const kept = [...headers].filter(([name]) => !DELIVERY_HEADER.test(name)).map(([name, value]) => `${name}: ${value}\n`).join("");
+  const head = new TextEncoder().encode(`${kept}\n`);
+  const bytes = new Uint8Array(head.byteLength + body.byteLength);
+  bytes.set(head);
+  bytes.set(new Uint8Array(body), head.byteLength);
+  const hash = new Uint8Array(await crypto.subtle.digest("SHA-256", bytes)).subarray(0, 12);
+  return `W/"${btoa(String.fromCharCode(...hash)).replaceAll("+", "-").replaceAll("/", "_")}"`;
+}
+
+/** All a "not modified" answer says; the browser has the rest. */
+const NOT_MODIFIED_HEADERS = ["Cache-Control", "ETag", "Vary", "Strict-Transport-Security", "X-Cache-Status", "X-Storefront-Build"];
+
+/**
+ * The gateway's last step: a browser or crawler that already holds exactly
+ * this page gets "not modified" instead of the page again. The page was
+ * validated for this request as for any other, so a change shows at once. A
+ * response without a tag (a live render, a buyer's own copy) is always sent.
+ */
+export function answerUnchangedPage(request: Request, response: Response): Response {
+  const tag = response.headers.get("ETag");
+  const held = request.headers.get("If-None-Match");
+  if (!tag || !held || response.status !== 200 || !held.split(",").some((value) => value.trim() === tag)) return response;
+  void response.body?.cancel().catch(() => undefined);
+  const headers = new Headers();
+  for (const name of NOT_MODIFIED_HEADERS) {
+    const value = response.headers.get(name);
+    if (value !== null) headers.set(name, value);
+  }
+  return new Response(null, { status: 304, headers });
 }
 
 export function isSuccessfulPublicDiscoveryResponse(

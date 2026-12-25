@@ -18,7 +18,6 @@ import {
   getCheckoutLanguagePreset,
   resolveCheckoutLanguageData,
 } from "@scalius/shared/checkout-language";
-import { StatusBadge } from "~/components/admin/resource/StatusBadge";
 import { Badge } from "~/components/ui/badge";
 import { Button } from "~/components/ui/button";
 import { Input } from "~/components/ui/input";
@@ -198,9 +197,9 @@ function useCanEditCheckout() {
   return useHasPermission(ADMIN_PERMISSIONS.SETTINGS_GENERAL_EDIT);
 }
 
-/** The storefront uses the active language, else the fallback one. */
+/** The text in use: the default language's, whose form fields every language's checkout has. */
 function checkoutLanguage(languages: readonly Language[] | undefined): Language | undefined {
-  return languages?.find((language) => language.isActive) ?? languages?.find((language) => language.isDefault);
+  return languages?.find((language) => language.isActive);
 }
 
 function visibility(language: Language | undefined, key: FieldKey): boolean {
@@ -245,8 +244,6 @@ function FormFields({ language, disabled }: { language: Language | undefined; di
             body: {
               name: "English",
               code: "en",
-              isActive: true,
-              isDefault: true,
               languageData: getCheckoutLanguagePreset("en"),
               fieldVisibility,
             },
@@ -368,20 +365,16 @@ export function DigitalDeliveryCard() {
 interface LanguageDraft {
   name: string;
   code: string;
-  isActive: boolean;
-  isDefault: boolean;
   languageData: Record<string, string>;
 }
 
 function toDraft(language: Language | null): LanguageDraft {
   if (!language) {
-    return { name: "", code: "", isActive: false, isDefault: false, languageData: getCheckoutLanguagePreset("en") };
+    return { name: "", code: "", languageData: getCheckoutLanguagePreset("en") };
   }
   return {
     name: language.name,
     code: language.code,
-    isActive: language.isActive,
-    isDefault: language.isDefault,
     languageData: { ...getCheckoutLanguagePreset(language.code), ...(language.languageData as Record<string, string>) },
   };
 }
@@ -402,7 +395,7 @@ function LanguageForm({ language }: { language: Language | null }) {
         : apiData(postApiV1AdminSettingsCheckoutLanguages({ body: next })));
       await refresh();
     },
-    fields: (path) => ({ name: "language-name", code: "language-code", isActive: "language-isActive", isDefault: "language-isDefault" } as Record<string, string>)[path],
+    fields: (path) => ({ name: "language-name", code: "language-code" } as Record<string, string>)[path],
   });
   useSaveBar({ ...entry, invalid: !draft.name.trim() || !draft.code.trim() || !termsTextKeepsLinks(draft.languageData) });
   const remove = useCommand({
@@ -436,15 +429,6 @@ function LanguageForm({ language }: { language: Language | null }) {
           />
         </SettingsField>
       </FieldRow>
-      {(["isActive", "isDefault"] as const).map((key) => (
-        <SettingsCheckbox
-          key={key}
-          id={`language-${key}`}
-          label={key === "isActive" ? t("useAtCheckout") : t("useAsFallback")}
-          checked={draft[key]}
-          onCheckedChange={(on) => setDraft({ ...draft, [key]: on })}
-        />
-      ))}
       <div className="grid gap-4 border-t border-border pt-4 sm:grid-cols-2">
         {TEXT_FIELDS.map((key) => (
           <SettingsField key={key} id={`language-${key}`} label={t(key)}>
@@ -564,8 +548,7 @@ export function CheckoutTextCard() {
                     label={
                       <span className="flex items-center gap-2">
                         {language.name}
-                        {language.isActive ? <StatusBadge status="active">{t("active")}</StatusBadge> : null}
-                        {language.isDefault ? <Badge variant="secondary">{t("fallback")}</Badge> : null}
+                        {language.isActive ? <Badge variant="secondary">{t("mainText")}</Badge> : null}
                       </span>
                     }
                     value={language.code}

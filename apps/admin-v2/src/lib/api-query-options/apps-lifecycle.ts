@@ -43,20 +43,28 @@ export function installRegistryApp(app: Pick<RegistryApp, "registryId" | "id" | 
   return apiData(postApiV1AdminAppsRegistryInstall({ body: { registryId: app.registryId, id: app.id, version: app.version } }));
 }
 
-export function updateRegistryApp(app: Pick<AppDetail, "id" | "revision">, registryId: string, version: string) {
+export function updateRegistryApp(app: Pick<AppDetail, "id" | "revision">, registryId: string, version: string, acceptDeveloper?: string) {
   return apiData(postApiV1AdminAppsByIdUpdate({
     path: { id: app.id },
-    body: { expectedRevision: app.revision, registryId, version },
+    body: { expectedRevision: app.revision, registryId, version, ...(acceptDeveloper ? { acceptDeveloper } : {}) },
   }));
 }
 
-/** Only a Super Admin may pass `allowUnsigned` or `trustDeveloper` (the API answers 403 otherwise). */
-export function uploadAppPackage(file: Blob, trust: { allowUnsigned?: boolean; trustDeveloper?: boolean } = {}) {
+/** A Super Admin's choices about who made a package (the API answers anyone else 403). */
+export interface AppPackageTrust {
+  allowUnsigned?: boolean;
+  trustDeveloper?: boolean;
+  /** The key of the developer who may take over an app installed unsigned. */
+  acceptDeveloper?: string;
+}
+
+export function uploadAppPackage(file: Blob, trust: AppPackageTrust = {}) {
   return apiData(postApiV1AdminAppsUpload({
     body: file,
     query: {
       ...(trust.allowUnsigned ? { allowUnsigned: "true" as const } : {}),
       ...(trust.trustDeveloper ? { trustDeveloper: "true" as const } : {}),
+      ...(trust.acceptDeveloper ? { acceptDeveloper: trust.acceptDeveloper } : {}),
     },
   }));
 }
@@ -88,7 +96,7 @@ export function saveRegistrySettings(
   return apiData(putApiV1AdminAppsRegistrySettings({ body: { expectedRevision, registries, trustedKeys } }));
 }
 
-/** The refusal's own details (`signature_untrusted` names the developer and key). */
+/** The refusal's own details (`signature_untrusted` and `signature_developer_new` name the developer and key). */
 export function appErrorDetails(error: unknown): {
   code: string | null; keyId: string | null; developer: string | null;
   /** retained_data_other_developer: the release's key (null: unsigned) and the kept group's revision. */

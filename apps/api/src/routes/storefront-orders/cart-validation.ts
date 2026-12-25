@@ -24,7 +24,7 @@ import {
   presentStorefrontDeliveryPreflight,
   offeredDeferredMethods,
   paymentCountryIsStore,
-  checkoutFlowInCurrency,
+  orderPaymentFlow,
   payableMethods,
   paymentCountryOf,
   resolveDeferredPaymentEligibility,
@@ -55,7 +55,6 @@ import { buyerCartLineSchema, validateBuyerCart } from "./buyer-cart";
 import { KIT_ITEMS_MAX, kitItemSchema } from "../../schemas/kits";
 import { cartDiscountSchema, priceCartDiscount } from "./cart-discount";
 import { discountCodeListSchema } from "../../schemas/storefront-discounts";
-import { phoneNumberSchema } from "@scalius/shared/customer-utils";
 import { checkoutPresenceSchema, giftCardHandlesSchema, giftCardIssueSchema, persistedStorefrontVariantIdSchema, storefrontShippingMethodSnapshotSchema } from "./shared";
 import {
   GIFT_CARD_UNUSABLE_CODE,
@@ -157,13 +156,13 @@ export const cartValidationBodySchema = z.object({
   shippingAdminArea: z.string().trim().max(120).optional().nullable(),
   shippingPostalCode: z.string().trim().max(20).optional().nullable(),
   shippingMethodId: z.string().min(1).max(180).optional().nullable(),
+  billingCountryCode: z.string().trim().length(2).optional().nullable().openapi({ description: "The billing country of a cart that ships nothing: its market prices the cart, as the quote and the order do." }),
   presence: checkoutPresenceSchema,
   discountCodes: discountCodeListSchema.optional(),
   attributes: checkoutAttributesSchema.optional(),
   shippingRateToken: z.string().min(1).max(2048).optional().nullable(),
   cod: z.boolean().optional(),
   giftCards: giftCardHandlesSchema,
-  customerPhone: phoneNumberSchema.optional().nullable().openapi({ description: "The buyer's phone, for codes limited per customer. Omitted, a buyer agent's context uses the phone it gave discount.apply." }),
 });
 
 export type CartValidationBody = z.infer<typeof cartValidationBodySchema>;
@@ -178,6 +177,7 @@ export const contextValidationBodySchema = cartValidationBodySchema.omit({
   shippingAdminArea: true,
   shippingPostalCode: true,
   shippingMethodId: true,
+  billingCountryCode: true,
   presence: true,
   discountCodes: true,
 }).strict();
@@ -394,6 +394,8 @@ export async function validateContextCart(
       presence: data.presence,
       // A Bangladesh address is its city and thana, sent without a country (as the quote reads it).
       shippingCountryCode: data.shippingCountryCode ?? (data.city ? DELIVERY_HIERARCHY_COUNTRY : null),
+      // A cart that ships nothing is placed in its billing country; a buyer agent's context names one country for both.
+      billingCountryCode: data.billingCountryCode ?? (browserItems ? null : data.shippingCountryCode),
       customerId: sessionCustomerId,
     },
     appContext,
@@ -460,11 +462,12 @@ export async function validateContextCart(
         }))
         : null,
     ]);
+    const paymentCountryCode = paymentCountryOf(fulfilment, deliveryCountryCode, storeCountry) ?? deliveryCountryCode;
     const { methods, none } = payableMethods(paymentMethods.enabledMethods, {
-      flow: checkoutFlowInCurrency(paymentRules.settings, money.currencyCode, currency.code),
+      flow: orderPaymentFlow(paymentRules.settings, { currencyCode: money.currencyCode, shopCurrencyCode: currency.code, paymentCountryCode }),
       currencyCode: money.currencyCode,
       cashFits: fulfilment.allowsCashOnDelivery,
-      paymentCountryCode: paymentCountryOf(fulfilment, deliveryCountryCode, storeCountry) ?? deliveryCountryCode,
+      paymentCountryCode,
       deferredOffered: deferred ? offeredDeferredMethods(deferred) : undefined,
       // The total waits for delivery and tax: the quote judges amounts.
       due: null,
@@ -489,8 +492,6 @@ export async function validateContextCart(
       apps,
       codes: data.discountCodes,
       customerId: await sessionCustomerId,
-      // The phone sent, else the one the context kept from discount.apply.
-      customerPhone: data.customerPhone ?? call.state.customerPhone,
       delivery,
       shipsNothing: !cartOnly.requiresDeliveryMethod,
       destination: appContext.destination,

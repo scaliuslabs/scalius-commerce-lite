@@ -84,6 +84,8 @@ import {
     orderLinePropertySchema,
 } from "../../../schemas/order-lines";
 import {
+    lateMoneyOnItsWay,
+    listLateMoney,
     listOrderPaymentSessionAttempts,
     listOrderRefundAttempts,
     listRefundSources,
@@ -721,6 +723,21 @@ const refundSourceSchema = z.object({
     refundable: z.number(),
     /** A late payment whose automatic refund failed: staff may return it by hand instead (`returnLatePaymentByHand`). */
     returnableByHand: z.literal(true).optional(),
+    /** Money that came late and is no part of what the order was paid: it can go back whatever the order owes. */
+    setAside: z.literal(true).optional(),
+});
+
+const lateMoneySchema = z.object({
+    paymentId: z.string(),
+    paymentMethod: z.string(),
+    /** What of it has not gone back, and no refund on its way has. */
+    amount: z.number(),
+    /** Held at the provider, not taken: it is let go there, never refunded. */
+    held: z.boolean(),
+    /** Nothing sends it back by itself any more: staff return it. False: the store or its provider is still at it. */
+    asked: z.boolean(),
+    /** A hold: when its provider lets it go if nobody does, when it said. */
+    heldUntil: timestampSchema.nullable(),
 });
 
 const getPaymentsRoute = createRoute({
@@ -742,6 +759,9 @@ const getPaymentsRoute = createRoute({
             paymentSessionAttempts: z.array(paymentSessionAttemptSchema),
             // Where an original-method refund draws from, in refund order (`listRefundSources`).
             refundSources: z.array(refundSourceSchema),
+            lateMoney: z.array(lateMoneySchema).openapi({
+                description: "Payments and holds that came late, for an order that could not take them, and have not gone back to the customer (`listLateMoney`).",
+            }),
             refundLimit: z.number().nullable().openapi({
                 description: "The most a refund naming no lines may give back while the gift cards this order sold bound it (some were spent), in the order's currency; null when only the paid amount bounds it.",
             }),
@@ -786,6 +806,7 @@ app.openapi(getPaymentsRoute, (async (c: AdminRouteContext<typeof getPaymentsRou
     // After the parallel reads, so the handler never holds more than six D1 connections.
     const giftCardLinks = await listGiftCardPaymentLinks(db, orderId, payments);
     const disputeLedger = disputes;
+    const onItsWay = await lateMoneyOnItsWay(db, orderId, payments);
     const refundLimitMinor = await previewGiftCardRefundLimitMinor(db, orderId, payments, disputeLedger);
     return ok(c, {
         payments: payments.map(({ amountMinor, metadata, ...payment }) => ({
@@ -806,9 +827,14 @@ app.openapi(getPaymentsRoute, (async (c: AdminRouteContext<typeof getPaymentsRou
         activeRefundOperation: summarizeActiveRefundOperation(refundAttemptViews, "admin"),
         paymentWebhookIssues,
         paymentSessionAttempts: paymentSessionAttemptViews,
-        refundSources: listRefundSources(payments, disputeLedger).map(({ refundableMinor, ...source }) => ({
+        refundSources: listRefundSources(payments, disputeLedger, onItsWay).map(({ refundableMinor, ...source }) => ({
             ...source,
             refundable: amount(refundableMinor),
+        })),
+        lateMoney: listLateMoney(payments, disputeLedger, onItsWay).map(({ amountMinor, heldUntil, ...late }) => ({
+            ...late,
+            amount: amount(amountMinor),
+            heldUntil: heldUntil === null ? null : new Date(heldUntil * 1000),
         })),
         refundLimit: refundLimitMinor === null ? null : amount(refundLimitMinor),
     });

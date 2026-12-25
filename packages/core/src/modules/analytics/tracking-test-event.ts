@@ -67,8 +67,8 @@ export async function sendTrackingTestEvent(
       throw new ConflictError("GA4 Measurement Protocol is off or has no readable API secret.");
     }
     const payload = await buildGa4PurchasePayload(
-      { id: eventId, customerId: null, currencyCode: "USD", currencyDecimalPlaces: 2, totalAmountMinor: 100, taxAmountMinor: 0, shippingAmountMinor: 0, committedAt: now },
-      [{ productId: "test-product", variantId: null, productName: "Scalius test product", variantLabel: null, quantity: 1, unitPriceMinor: 100 }],
+      { id: eventId, customerId: null, currencyCode: "USD", currencyDecimalPlaces: 2, taxAmountMinor: 0, shippingAmountMinor: 0, pricesIncludeTax: false, committedAt: now },
+      [{ productId: "test-product", variantId: null, productName: "Scalius test product", variantLabel: null, quantity: 1, lineSubtotalMinor: 100, discountAmountMinor: 0, taxAmountMinor: 0 }],
       { clientId: null, sessionId: null, adsConsent: false },
       now,
     );

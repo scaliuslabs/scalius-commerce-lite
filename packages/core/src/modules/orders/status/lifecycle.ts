@@ -57,6 +57,7 @@ import {
   isCODCollectionConflictError,
   type OrderCurrencySnapshot,
   resolveOrderCurrencySnapshot,
+  setAsideRowSql,
 } from "../../payments";
 import type { StatusUpdateResult } from "../types";
 import {
@@ -148,6 +149,7 @@ function giftCardOnlyCancellationPaymentCondition(orderId: string, paidAmountMin
             WHERE ${orderPayments.orderId} = ${orderId}
               AND ${orderPayments.paymentMethod} <> ${GIFT_CARD_PAYMENT_METHOD}
               AND ${inArray(orderPayments.status, [...PAYMENT_HOLDING_STATUSES])}
+              AND NOT ${setAsideRowSql()}
         )
         AND ${paidAmountMinor} = (
             SELECT coalesce(sum(${orderPayments.amountMinor}), 0) FROM ${orderPayments}

@@ -39,7 +39,7 @@ import { reconcileCheckoutAfterSignIn } from "../checkout/session-state";
 interface AuthApiEnvelope<T = unknown> {
   success: boolean;
   data?: T;
-  error?: string | { code?: string; message?: string; details?: { retryAfterSeconds?: number; attemptsLeft?: number; reason?: string; field?: string } };
+  error?: string | { code?: string; message?: string; details?: { retryAfterSeconds?: number; reason?: string; field?: string } };
 }
 
 interface SendOtpData {
@@ -131,7 +131,8 @@ export type SendCustomerOtpResult =
 export type VerifyCustomerOtpResult =
   | { success: true; status: "signed_in"; customer: CustomerInfo; isNewUser: boolean }
   | { success: true; status: "needs_account_details"; suggestion: NewCustomerSuggestion | null }
-  | { success: false; error: string; attemptsLeft?: number };
+  /** `codeRefused`: the code itself was refused (wrong, used, expired: never which). */
+  | { success: false; error: string; codeRefused?: true };
 
 function optionalText(value: unknown): string | null {
   return typeof value === "string" && value.trim() ? value.trim() : null;
@@ -204,7 +205,7 @@ async function readEnvelope<T>(res: Response): Promise<AuthApiEnvelope<T>> {
   }
 }
 
-function errorDetails(raw: AuthApiEnvelope): { retryAfterSeconds?: number; attemptsLeft?: number; reason?: string; field?: string } {
+function errorDetails(raw: AuthApiEnvelope): { retryAfterSeconds?: number; reason?: string; field?: string } {
   return typeof raw.error === "object" && raw.error.details ? raw.error.details : {};
 }
 
@@ -332,7 +333,7 @@ export async function verifyCustomerOtp(input: VerifyCustomerOtpInput): Promise<
     const raw = await readEnvelope<VerifyOtpData>(res);
     const data = raw.data;
     if (!res.ok || isFailedEnvelope(raw) || !data?.status) {
-      return { success: false, error: failureMessage(res, raw), attemptsLeft: errorDetails(raw).attemptsLeft };
+      return { success: false, error: failureMessage(res, raw), ...(buyerApiErrorKind(raw, res.status) === "codeRefused" ? { codeRefused: true as const } : {}) };
     }
     if (data.status === "needs_account_details") {
       return { success: true, status: data.status, suggestion: readSuggestion(data.suggestion) };
@@ -765,7 +766,7 @@ export type PhoneCodeConfirmWith = "email" | "phone";
  * - `phone_on_another_account`: the number is proven on another account: sign in with it.
  * - `current_sign_in_code_required`: the code sent to `confirmWith` is missing.
  * - `codes_still_valid`: too soon for new codes; the codes already sent still work.
- * - `wrong_code` / `expired_code`: one of the two codes is wrong, or can't be used anymore.
+ * - `code_refused`: one of the two codes is wrong or can't be used anymore (the API never says which).
  * - `codes_unavailable`: the store can't send text codes right now.
  * - `invalid_phone` / `bd_mobile_required` / `country_not_accepted`: the new number can't be read, isn't a Bangladesh mobile, or is from a country the store doesn't take.
  */
@@ -774,8 +775,7 @@ export type PhoneCodeRefusal =
   | "phone_on_another_account"
   | "current_sign_in_code_required"
   | "codes_still_valid"
-  | "wrong_code"
-  | "expired_code"
+  | "code_refused"
   | "codes_unavailable"
   | "invalid_phone"
   | "bd_mobile_required"
@@ -787,7 +787,7 @@ export type SendPhoneVerificationCodeResult =
 
 export type VerifyPhoneResult =
   | { success: true; movedOrders: number }
-  | { success: false; error: string; status: number; attemptsLeft?: number; refusal?: PhoneCodeRefusal };
+  | { success: false; error: string; status: number; refusal?: PhoneCodeRefusal };
 
 const NAMED_PHONE_REFUSALS: ReadonlySet<string> = new Set(["no_sign_in_to_confirm", "phone_on_another_account", "current_sign_in_code_required"]);
 /** How the API reads a typed number (`parseContactPhone`'s reasons) on the `phone` field. */
@@ -801,10 +801,7 @@ function phoneCodeRefusal(res: Response, raw: AuthApiEnvelope): PhoneCodeRefusal
   if (reason && NAMED_PHONE_REFUSALS.has(reason)) return reason as PhoneCodeRefusal;
   if (reason && field === "phone" && Object.hasOwn(PHONE_NUMBER_REFUSALS, reason)) return PHONE_NUMBER_REFUSALS[reason];
   if (isCodeStillValidRefusal(reason)) return "codes_still_valid";
-  const kind = buyerApiErrorKind(raw, res.status);
-  if (kind === "wrongCode") return "wrong_code";
-  if (kind === "expiredCode") return "expired_code";
-  return undefined;
+  return buyerApiErrorKind(raw, res.status) === "codeRefused" ? "code_refused" : undefined;
 }
 
 /**
@@ -862,7 +859,6 @@ export async function verifyPhone(codes: { code: string; currentCode: string; ph
         success: false,
         error: failureMessage(res, raw),
         status: res.status,
-        attemptsLeft: errorDetails(raw).attemptsLeft,
         ...(refusal ? { refusal } : {}),
       };
     }

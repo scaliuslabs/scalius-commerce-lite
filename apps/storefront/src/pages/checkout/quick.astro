@@ -51,7 +51,7 @@ import { validateCartItems } from "@/lib/api/orders";
 import { applyQuickCheckoutLineInputs, quickCheckoutCheckItems } from "@/lib/checkout/quick-checkout-line-inputs";
 import { cartLineInputCopy } from "@/lib/cart-line-input-copy";
 import { lineEntryWords } from "@scalius/shared/line-entry-words";
-import { describeRejectedCode } from "@/lib/cart/discount-panel";
+import { describeRejectedCode, perCustomerLimitText } from "@/lib/cart/discount-panel";
 import { pageMoney } from "@/lib/currency";
 import { ENDED_CUSTOMER_SESSION_COOKIES, getCustomerSessionTokenFromCookie } from "@/lib/customer-session-cookie";
 import { createOrderReceiptCookieHeader } from "@/lib/order-receipt-cookie";
@@ -396,13 +396,13 @@ const fieldMessage: Record<QuickCheckoutFieldError, string> = {
 const errorFor = (field: QuickCheckoutFieldError) => (fieldErrors.includes(field) ? fieldMessage[field] : "");
 
 const codeRejection = quote?.rejectedCodes.find((rejection) => rejection.code === form.discountCode);
-const codeApplied = Boolean(form.discountCode && quote?.discounts.some((line) => line.code === form.discountCode));
+const codeLine = form.discountCode ? quote?.discounts.find((line) => line.code === form.discountCode) : undefined;
 const codeMessage = !form.discountCode || !quote
   ? ""
   : codeRejection
     ? `${form.discountCode}: ${describeRejectedCode(codeRejection, copy, quote.currencyCode)}`
-    : codeApplied
-      ? checkoutText(copy.discountAppliedText, { code: form.discountCode })
+    : codeLine
+      ? [checkoutText(copy.discountAppliedText, { code: form.discountCode }), perCustomerLimitText(codeLine, copy)].filter(Boolean).join(". ")
       : "";
 const deliveryDiscounts = quote?.discounts.filter((line) => line.shippingAmount > 0) ?? [];
 const deliveryCharged = quote
