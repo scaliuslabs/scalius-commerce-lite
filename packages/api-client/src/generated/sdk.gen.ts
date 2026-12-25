@@ -760,7 +760,7 @@ export const getApiV1CheckoutConfig = <ThrowOnError extends boolean = false>(opt
 /**
  * Apply a gift card to checkout
  *
- * Proves a gift-card code and returns an opaque apply handle for the tax quote and the order. A card in the shop currency or a market's own currency pays at the checkout's locked rate. Any unusable card (unknown, disabled, expired, spent or in a currency the store does not sell in) answers the same way.
+ * Proves a gift-card code and returns an opaque apply handle for the tax quote and the order. A card in the shop currency or a market's own currency pays an order in any currency of the store, at the store's rates. Any unusable card (unknown, disabled, expired, spent or in a currency the store has no rate for) answers the same way.
  */
 export const postApiV1CheckoutGiftCardsApply = <ThrowOnError extends boolean = false>(options: Options<PostApiV1CheckoutGiftCardsApplyData, ThrowOnError>): RequestResult<PostApiV1CheckoutGiftCardsApplyResponses, PostApiV1CheckoutGiftCardsApplyErrors, ThrowOnError> => (options.client ?? client).post<PostApiV1CheckoutGiftCardsApplyResponses, PostApiV1CheckoutGiftCardsApplyErrors, ThrowOnError>({
     url: '/api/v1/checkout/gift-cards/apply',
@@ -1341,7 +1341,7 @@ export const postApiV1AbandonedCheckouts = <ThrowOnError extends boolean = false
 /**
  * Read the lines a checkout recovery link puts back in the cart
  *
- * The storefront's /cart/recover/{token} page posts the link's token (cr1.…) here. A valid, unexpired token of a checkout that still exists answers its lines (product, variant, quantity, title, slug) and market presence: no contact, no prices (the cart prices them again). Anything else is not found.
+ * The storefront's /cart/recover/{token} page posts the link's token (cr1.…) here. A valid, unexpired token of a checkout that still exists answers its lines (product, variant, quantity, title, slug, the buyer's inputs and purchase options), the discount codes and market presence: no contact, no prices (the cart checks and prices them again). Anything else is not found.
  */
 export const postApiV1AbandonedCheckoutsRecover = <ThrowOnError extends boolean = false>(options: Options<PostApiV1AbandonedCheckoutsRecoverData, ThrowOnError>): RequestResult<PostApiV1AbandonedCheckoutsRecoverResponses, PostApiV1AbandonedCheckoutsRecoverErrors, ThrowOnError> => (options.client ?? client).post<PostApiV1AbandonedCheckoutsRecoverResponses, PostApiV1AbandonedCheckoutsRecoverErrors, ThrowOnError>({
     url: '/api/v1/abandoned-checkouts/recover',
@@ -2542,14 +2542,14 @@ export const postApiV1AdminResourcesOrdersByIdPaymentsCharge = <ThrowOnError ext
 /**
  * Capture an authorized payment
  *
- * Captures an authorization in full: the payment becomes `succeeded` and is credited to its order (`payment.updated`, `order.paid` once nothing is due). One capture per authorization whatever the key: a repeat answers the first outcome. Send an Idempotency-Key.
+ * Captures an authorization in full: the payment becomes `succeeded` and is credited to its order (`payment.updated`, `order.paid` once nothing is due). One capture per authorization whatever the key: a repeat answers the first outcome. An app captures only what its own payments.charge holds; any other payment reads as 404. Send an Idempotency-Key.
  */
 export const postApiV1AdminResourcesPaymentsByIdCapture = <ThrowOnError extends boolean = false>(options: Options<PostApiV1AdminResourcesPaymentsByIdCaptureData, ThrowOnError>): RequestResult<PostApiV1AdminResourcesPaymentsByIdCaptureResponses, PostApiV1AdminResourcesPaymentsByIdCaptureErrors, ThrowOnError> => (options.client ?? client).post<PostApiV1AdminResourcesPaymentsByIdCaptureResponses, PostApiV1AdminResourcesPaymentsByIdCaptureErrors, ThrowOnError>({ url: '/api/v1/admin/resources/payments/{id}/capture', ...options });
 
 /**
  * Void an authorized payment
  *
- * Releases an authorization at its provider: the payment becomes `cancelled` (`payment.updated`) and the order stays unpaid. A captured payment is refunded instead. Send an Idempotency-Key.
+ * Releases an authorization at its provider: the payment becomes `cancelled` (`payment.updated`) and the order stays unpaid. A captured payment is refunded instead. An app releases only what its own payments.charge holds; any other payment reads as 404. Send an Idempotency-Key.
  */
 export const postApiV1AdminResourcesPaymentsByIdVoid = <ThrowOnError extends boolean = false>(options: Options<PostApiV1AdminResourcesPaymentsByIdVoidData, ThrowOnError>): RequestResult<PostApiV1AdminResourcesPaymentsByIdVoidResponses, PostApiV1AdminResourcesPaymentsByIdVoidErrors, ThrowOnError> => (options.client ?? client).post<PostApiV1AdminResourcesPaymentsByIdVoidResponses, PostApiV1AdminResourcesPaymentsByIdVoidErrors, ThrowOnError>({ url: '/api/v1/admin/resources/payments/{id}/void', ...options });
 
@@ -9101,7 +9101,7 @@ export const putApiV1AdminTaxesClassificationsByKindById = <ThrowOnError extends
 /**
  * Preview the tax of a sample order at an address, server-side
  *
- * Uses the saved regions, rates and provider, and the market of the address's country for whether prices include tax. A Bangladesh address names its City and Thana (and Area); another country's names its admin area or postal code. Without an address the order is taxed where the store ships from.
+ * Uses the saved regions, rates and provider, also while tax is turned off, and the market of the address's country for whether prices include tax. A Bangladesh address names its City and Thana (and Area); another country's names its admin area or postal code. Without an address the order is taxed where the store ships from.
  */
 export const postApiV1AdminTaxesPreview = <ThrowOnError extends boolean = false>(options: Options<PostApiV1AdminTaxesPreviewData, ThrowOnError>): RequestResult<PostApiV1AdminTaxesPreviewResponses, PostApiV1AdminTaxesPreviewErrors, ThrowOnError> => (options.client ?? client).post<PostApiV1AdminTaxesPreviewResponses, PostApiV1AdminTaxesPreviewErrors, ThrowOnError>({
     url: '/api/v1/admin/taxes/preview',

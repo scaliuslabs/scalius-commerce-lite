@@ -15,7 +15,7 @@ import { afterResponse, executionContextOf, type BackgroundCaller } from "./afte
  * detach; one that cannot be reached, or does not confirm, throws its short
  * `code` and the task retries later.
  */
-function erasureDetacher(env: Env, db: Database, ctx?: ExecutionContext) {
+function erasureDetacher(env: Env, db: Database, ctx: ExecutionContext) {
   const providers = appPaymentProvidersLoader(env, db, ctx);
   const encryptionKey = getCredentialEncryptionKey(env as unknown as Record<string, unknown>);
   return {
@@ -34,7 +34,7 @@ function erasureDetacher(env: Env, db: Database, ctx?: ExecutionContext) {
 export async function drainCustomerErasure(
   db: Database,
   env: Env,
-  options: { customerId?: string; ctx?: ExecutionContext } = {},
+  options: { customerId?: string; ctx: ExecutionContext },
 ) {
   const { drainCustomerErasureTasks } = await import("@scalius/core/modules/customers");
   return drainCustomerErasureTasks(db, {

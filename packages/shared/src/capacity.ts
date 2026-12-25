@@ -890,7 +890,7 @@ export function fitsInRun(calls: RunCalls, facts: Facts = storeFacts()): boolean
 
 /** This store's value of a limit, and the calls one unit of it makes. */
 export function limitCost(name: string): { value: number; each: RunCalls } {
-  const spec = namedLimits().find(([known]) => known === name)?.[1];
+  const spec = [...namedLimits()].find(([known]) => known === name)?.[1];
   if (!spec || isChoice(spec)) throw new Error(`${name} is not a limit with a cost.`);
   const value = name.split(".").reduce<unknown>((group, key) => (group as Record<string, unknown>)[key], storeLimits()) as number;
   return { value, each: { database: spec.costs.dbCallsPerRun?.[1] ?? 0, outside: spec.costs.outsideCallsPerRun?.[1] ?? 0 } };
