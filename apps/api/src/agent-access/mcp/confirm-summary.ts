@@ -303,14 +303,17 @@ function stepRows(step: ConfirmStep, currencies: SummaryCurrencies): SummaryRow[
   const settings: SummaryRow[] = [];
   for (const [key, value] of Object.entries(input.path ?? {})) {
     if (disposition(`path.${key}`) === "no_effect") continue;
-    const text = cleanSummaryText(String(value), 64);
-    const role = approvalIdRole(operation, `path.${key}`);
+    const role = approvalIdRole(operation, `path.${key}`, input.path);
+    // A record's id is kept whole, since its name is read by it (an app service's runs to 150 characters);
+    // one unique only within its type (a custom object's entry) is named by both.
+    const text = role.role === "record"
+      ? cleanSummaryText(role.within ? `${role.within}/${String(value)}` : String(value), 290)
+      : cleanSummaryText(String(value), 64);
     if (role.role === "value") {
       settings.push(row("setting", `path.${key}`, text, { values: [text], type: "text" }));
       continue;
     }
-    const id = role.role === "record" && role.kind === "object" ? cleanSummaryText(`${String(input.path?.type)}/${String(value)}`) : text;
-    rows.push(row("target", `path.${key}`, id, { values: [id], type: "id", ...recordOf(role) }));
+    rows.push(row("target", `path.${key}`, text, { values: [text], type: "id", ...recordOf(role) }));
   }
   const byPath = new Map<string, Leaf[]>();
   for (const leaf of all) {

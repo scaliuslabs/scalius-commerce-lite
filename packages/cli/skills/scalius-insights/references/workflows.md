@@ -9,7 +9,7 @@ ops: dashboard.home.activity
 
 ### Daily operations snapshot (`dashboard.daily-operations-snapshot`)
 ops: dashboard.home.activity -> dashboard.orders.list -> dashboard.orders.payment_recovery_list -> dashboard.inventory_alerts.list -> dashboard.checkout.readiness_get -> dashboard.payments.methods_get -> dashboard.shipping_methods.list -> dashboard.settings.currency_get
-- Interpret activity.daily.bookedRevenue as store-calendar order-day booked gross, not collected cash, profit, or net settlement.
+- Interpret activity.daily.bookedRevenueMajorUnits as store-calendar order-day booked gross, not collected cash, profit, or net settlement.
 
 ### Sales analytics and reports (`dashboard.sales-analytics`)
 ops: dashboard.reports.overview -> dashboard.reports.list -> dashboard.reports.get
