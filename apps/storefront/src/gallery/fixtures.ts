@@ -28,7 +28,7 @@ const MEDIA_SHAPES: Record<string, GalleryMediaShape> = {
 };
 
 /** The media kind is the id's prefix (`product-12`, `banner-eid`). */
-function mediaShape(id: string): GalleryMediaShape {
+export function mediaShape(id: string): GalleryMediaShape {
   return MEDIA_SHAPES[id.split("-")[0] ?? ""] ?? MEDIA_SHAPES.square!;
 }
 
