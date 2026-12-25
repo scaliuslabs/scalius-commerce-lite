@@ -120,7 +120,8 @@ export const SDK_SIZE_BUDGETS_KIB = {
     "./manifest": 1445, // 1394.0 (1375.7)
     // The harness answers every stable operation as the sealed contract does (+105, the wave's operations) and
     // checks and sends an admin screen as the dashboard does (+21, the newer blocks and the form logic).
-    "./testing": 2260, // 2154.3 (2015.9)
+    // The stable operations of December, the payment link among them, took it to 2262.9 on 2026-12-25.
+    "./testing": 2370, // 2262.9 (2015.9)
     "./storefront/testing": 1030, // 981.8 (980.8)
   },
   // Apps bundled against the packed SDK: `plugin.js` (unminified) and `storefront.js` (minified).

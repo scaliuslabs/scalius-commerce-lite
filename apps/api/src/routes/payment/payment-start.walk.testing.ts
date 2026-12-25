@@ -223,6 +223,8 @@ export function createPaymentWalk(input: { store: Awaited<ReturnType<typeof crea
     async settle(order: { id: string; proof: string }) {
       for (let round = 0; round < 6; round += 1) {
         for (const message of mail.splice(0)) await deliver(message);
+        // An event that met another write waits a while before its next try: that time passes.
+        await rows("UPDATE webhook_events SET next_attempt_at = 0 WHERE status = 'retrying'");
         await drain();
       }
       const now = await read(order.id);
