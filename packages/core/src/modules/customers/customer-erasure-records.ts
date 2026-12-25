@@ -7,11 +7,12 @@
 // was written since the read. A store without such a field reads no record.
 import { safeBatch, type Database } from "@scalius/database/client";
 import { objectRecords, objectTypes } from "@scalius/database/schema";
+import { OBJECT_INDEX_COLUMNS, OBJECT_UNIQUE_COLUMNS } from "@scalius/shared/plugins/app-storage";
 import type { ObjectTypeDeclaration } from "@scalius/shared/plugins/objects";
 import { compactPhone } from "@scalius/shared/phone-input";
 import { and, asc, eq, gt, gte, or, sql, type SQL } from "drizzle-orm";
 import { inJsonArray } from "../../utils/in-json-array";
-import { hasShape, recordColumns, shapeColumns } from "../objects";
+import { hasShape, recordColumns, shapeColumns, type ObjectShape } from "../objects";
 
 const PAGE = 5_000;
 /** The longest country code: what a number typed without it may lack. */
@@ -59,6 +60,23 @@ async function recordsOf(db: Database, typeId: string, field: string, contacts: 
   }
 }
 
+/**
+ * What the record fills with a field less. Its values were indexed when the app wrote them; one an index or total still
+ * being built cannot take (build.ts stands still there) stays outside that one, and never holds up the erasure.
+ */
+function clearedColumns(type: ContactType, data: Record<string, unknown>): Record<string, string | null> {
+  const none = { fields: type.fields, indexes: [], unique: [] };
+  const filled = (part: Partial<ObjectShape>) => {
+    try { return recordColumns({ ...none, ...part }, data); } catch { return null; }
+  };
+  const totals = Object.entries(type.totals ?? {}).filter(([name, total]) => filled({ totals: { [name]: total } }));
+  return filled(type) ?? {
+    ...filled({ totals: Object.fromEntries(totals) }),
+    ...Object.fromEntries(type.indexes.map((entry, at) => [OBJECT_INDEX_COLUMNS[at], filled({ indexes: [entry] })?.k1 ?? null])),
+    ...Object.fromEntries(type.unique.map((entry, at) => [OBJECT_UNIQUE_COLUMNS[at], filled({ unique: [entry] })?.u1 ?? null])),
+  };
+}
+
 /** For the erasure's batch: each record that names the person goes, or loses only the field, as its type says. */
 export async function eraseRecordContacts(db: Database, types: readonly ContactType[], contacts: readonly string[]) {
   if (contacts.length === 0) return [];
@@ -79,8 +97,7 @@ export async function eraseRecordContacts(db: Database, types: readonly ContactT
     if (cleared.length === 0) continue;
     for (const row of await db.select({ id: objectRecords.id, dataJson: objectRecords.dataJson, revision: objectRecords.revision }).from(objectRecords).where(of(cleared)).all()) {
       const data = Object.fromEntries(Object.entries(JSON.parse(row.dataJson) as Record<string, unknown>).filter(([key]) => !emptied.get(row.id)!.includes(key)));
-      // The values were indexed when the app wrote them: a record with one less cannot be refused.
-      const { k1, k2, k3, k4, u1, u2, totalsJson } = recordColumns(type, data);
+      const { k1, k2, k3, k4, u1, u2, totalsJson } = clearedColumns(type, data);
       // Only as it was read, and its type too: what the app wrote or changed since is found by the look after the commit
       // (eraseLateRecordContacts).
       statements.push(db.update(objectRecords).set({ dataJson: JSON.stringify(data), revision: row.revision + 1, updatedAt: sql`unixepoch()`, k1, k2, k3, k4, u1, u2, totalsJson })

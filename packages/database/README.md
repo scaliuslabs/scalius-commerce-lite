@@ -85,6 +85,7 @@ Constraints, triggers and indexes protect these rules. Do not work around them i
 | Promotions | Discount allocations and redemptions are immutable. Triggers enforce redemption limits and spend budgets. |
 | Invoices and returns | Issued invoices, invoice commands and return receipt lines are immutable. |
 | Customers | `customer_order_stats` is a trigger projection of orders. |
+| App records | `object_totals` is a trigger projection of `object_records.totals_json`: what each record adds to its type's totals, moved by every write's difference. `object_types.build_json` names the indexes and totals the maintenance drain still fills. |
 | Content | A page's or article's slug is unique per content type, trash included (`pages_content_type_slug_idx`, 0231): `/foo` and `/blog/foo` coexist. A localized page handle never equals a source slug of its own content type (LOCALIZED_SLUG_TAKEN). |
 | Search | Listing indexes such as `products_public_newest_idx`, `products_public_category_newest_idx` and `product_attribute_values_attr_value_product_idx` are measured. Do not change them without `EXPLAIN QUERY PLAN` evidence on D1. |
 
