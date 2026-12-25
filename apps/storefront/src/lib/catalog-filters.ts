@@ -1,5 +1,5 @@
 import type { BuyerPriceRange, ProductFacet, RatingFacetValue } from "@/lib/api";
-import { browserApiUrl } from "@/lib/api/browser-url";
+import { marketApiUrl } from "@/lib/api/browser-url";
 import { readInBackground } from "@/lib/background-read";
 import { isProductListQueryKey } from "./product-list-query";
 import { navigateToCatalogFilterSearch } from "./catalog-filter-dialog";
@@ -11,7 +11,7 @@ import {
   type ProductListFilterState,
   type ProductListRangeBound,
 } from "./product-list-query";
-import { currentPresence, pagePath } from "@/lib/presence-url";
+import { pagePath } from "@/lib/presence-url";
 import { formatCount } from "@/lib/store-time-zone";
 import { onTextEdit } from "@/lib/text-edits";
 
@@ -323,9 +323,6 @@ export function catalogCountQuery(params: URLSearchParams): URLSearchParams {
     query.append(key === "q" ? "search" : key, value);
   }
   query.set("limit", "1");
-  // A presence page counts and prices in its market (MARKETS-DESIGN D5).
-  const presence = currentPresence();
-  if (presence) query.set("presence", presence);
   return query;
 }
 
@@ -350,7 +347,7 @@ function readListingFacets(endpoint: string): Promise<ProductFacet[] | null> {
     listingFacetsRequest = {
       key,
       // A throttled read waits and tries again; still throttled, the list stays as it is.
-      facets: readInBackground(() => fetch(browserApiUrl(key)))
+      facets: readInBackground(() => fetch(marketApiUrl(key)))
         .then((response) => (response?.ok ? response.json() : null))
         .then((body: { data?: { facets?: unknown } } | null) => {
           const facets = body?.data?.facets;
@@ -722,7 +719,7 @@ export function setupCatalogFilters(): void {
       try {
         // Throttled: the neutral label stays while the read waits its turn; still throttled, it stays.
         const response = await readInBackground(() => fetch(
-          browserApiUrl(`${endpoint}?${catalogCountQuery(catalogFilterSearchParams(form))}`),
+          marketApiUrl(`${endpoint}?${catalogCountQuery(catalogFilterSearchParams(form))}`),
           { signal: request.signal },
         ), { signal: request.signal });
         if (!response) return;

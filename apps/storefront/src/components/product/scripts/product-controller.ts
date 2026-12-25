@@ -215,16 +215,8 @@ export function init() {
       number(cache.container.dataset.productDiscountPercentage) || null,
     discountAmount:
       number(cache.container.dataset.productDiscountAmount) || null,
-    currencyDecimalPlaces: Math.min(
-      6,
-      Math.max(
-        0,
-        Number.parseInt(
-          cache.container.dataset.currencyDecimalPlaces || "2",
-          10,
-        ) || 2,
-      ),
-    ),
+    // Absent, the pricing engine takes the currency's own (yen has none: 0 is a real answer).
+    currencyDecimalPlaces: Number.parseInt(cache.container.dataset.currencyDecimalPlaces ?? "", 10),
   };
 
   const requestedId = new URLSearchParams(window.location.search).get(
