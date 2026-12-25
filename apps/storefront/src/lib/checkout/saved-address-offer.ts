@@ -31,16 +31,20 @@ export function offerSavedAddress(saved: SavedAddress, edited: Set<string>, keep
   const country = select && savedAddressCountry(saved, [...select.options].map((option) => option.value));
   if (!select || !country || select.value === country) return;
 
-  const copy = COPY[storefrontLanguage(pageLanguage())];
+  // The country is named in the sentence's language: a German page of an English store reads "Germany".
+  const language = storefrontLanguage(pageLanguage());
+  const copy = COPY[language];
   const offer = document.createElement("p");
   offer.id = OFFER_ID;
-  offer.className = "mt-1 text-sm text-muted-foreground";
+  offer.className = "mt-1 flex flex-wrap items-center gap-x-2 text-sm text-muted-foreground";
   offer.setAttribute("role", "status");
   const use = document.createElement("button");
   use.type = "button";
   use.className = "min-h-11 font-medium text-foreground underline underline-offset-2 sm:min-h-0";
   use.textContent = copy.use;
-  offer.append(`${copy.elsewhere(shippingCountryName(country, pageLanguage()))} `, use);
+  const sentence = document.createElement("span");
+  sentence.textContent = copy.elsewhere(shippingCountryName(country, language));
+  offer.append(sentence, " ", use);
   // It names the account's address: gone with the account, and once the form stands there.
   const done = new AbortController();
   const close = () => {

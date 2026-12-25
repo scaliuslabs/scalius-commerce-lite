@@ -1262,6 +1262,7 @@ const dialogLabels = Object.fromEntries(Object.entries(cartPlan.labels).filter((
     enhanceLocationSelects,
     fetchLocationOptions,
     type LocationPrefillDetail,
+    type LocationSelection,
   } from "@/lib/checkout/location-select";
   import {
     checkoutPhoneResult,
@@ -1604,7 +1605,9 @@ const dialogLabels = Object.fromEntries(Object.entries(cartPlan.labels).filter((
   // ── Draft and account prefill ─────────────────────────────────────────────
 
   const buyerEditedFields = new Set<string>();
-  const contactFields = ["customerName", "customerEmail", "shippingAddress", "notes"] as const;
+  /** The fields of a person: restored from their draft, and emptied for the next one. */
+  const personFields = ["customerName", "customerEmail", "shippingAddress", "notes", ...FOREIGN_ADDRESS_FIELDS] as const;
+  const locationFields = ["city", "cityName", "zone", "zoneName", "area", "areaName"] as const;
 
   const setFieldValue = (name: string, value: string | null | undefined, overwrite: boolean) => {
     const el = document.querySelector<HTMLInputElement | HTMLTextAreaElement>(`[name="${name}"]`);
@@ -1649,17 +1652,8 @@ const dialogLabels = Object.fromEntries(Object.entries(cartPlan.labels).filter((
     "deliveryMode",
     "shippingCountryCode",
     "shippingAddress",
-    "shippingAddressLine2",
-    "shippingDependentLocality",
-    "shippingLocality",
-    "shippingAdminArea",
-    "shippingPostalCode",
-    "city",
-    "cityName",
-    "zone",
-    "zoneName",
-    "area",
-    "areaName",
+    ...FOREIGN_ADDRESS_FIELDS,
+    ...locationFields,
     "shippingLocation",
     "notes",
   ] as const;
@@ -1690,7 +1684,7 @@ const dialogLabels = Object.fromEntries(Object.entries(cartPlan.labels).filter((
         !buyerEditedFields.has(field) &&
         (!captureAllFields || (
           field === "customerPhone" && draft &&
-          Object.prototype.hasOwnProperty.call(draft, field)
+          field in draft
         ))
       ) {
         if (draft && field in draft) values[field] = draft[field] ?? "";
@@ -1786,10 +1780,7 @@ const dialogLabels = Object.fromEntries(Object.entries(cartPlan.labels).filter((
     const draft = ownerVerified ? readCheckoutFormDraft() : null;
     if (!draft) return;
     chooseShippingCountry(draft.shippingCountryCode);
-    for (const field of contactFields) setFieldValue(field, draft[field], false);
-    for (const field of ["shippingAddressLine2", "shippingDependentLocality", "shippingLocality", "shippingAdminArea", "shippingPostalCode"] as const) {
-      setFieldValue(field, draft[field], false);
-    }
+    for (const field of personFields) setFieldValue(field, draft[field], false);
     if (draft.customerPhone) {
       window.dispatchEvent(
         new CustomEvent("phone-prefill", { detail: draft.customerPhone }),
@@ -1799,7 +1790,7 @@ const dialogLabels = Object.fromEntries(Object.entries(cartPlan.labels).filter((
 
   /** Clears every contact and address field (another person's draft, or sign-out). */
   const clearCustomerFields = () => {
-    for (const field of contactFields) setFieldValue(field, "", true);
+    for (const field of personFields) setFieldValue(field, "", true);
     const phone = document.getElementById("customerPhone-input") as HTMLInputElement | null;
     if (phone) phone.value = "";
     buyerEditedFields.clear();
@@ -1828,15 +1819,8 @@ const dialogLabels = Object.fromEntries(Object.entries(cartPlan.labels).filter((
     window.addEventListener(
       "checkout-location-change",
       (event) => {
-        const detail = (event as CustomEvent<Record<string, unknown>>).detail;
-        latestDraftLocation = {
-          city: typeof detail?.cityId === "string" ? detail.cityId : "",
-          cityName: typeof detail?.cityName === "string" ? detail.cityName : "",
-          zone: typeof detail?.zoneId === "string" ? detail.zoneId : "",
-          zoneName: typeof detail?.zoneName === "string" ? detail.zoneName : "",
-          area: typeof detail?.areaId === "string" ? detail.areaId : "",
-          areaName: typeof detail?.areaName === "string" ? detail.areaName : "",
-        };
+        const { cityId: city, cityName, zoneId: zone, zoneName, areaId: area, areaName } = (event as CustomEvent<LocationSelection>).detail;
+        latestDraftLocation = { city, cityName, zone, zoneName, area, areaName };
         persistCheckoutFormDraft();
       },
       { signal: cartPageSignal },
@@ -1871,19 +1855,8 @@ const dialogLabels = Object.fromEntries(Object.entries(cartPlan.labels).filter((
     try {
       if (!overwrite && (latestDraftLocation.city || latestDraftLocation.cityName)) return;
       const draft = overwrite ? null : readCheckoutFormDraft();
-      const draftOwnsLocation = Boolean(
-        draft && ["city", "cityName", "zone", "zoneName", "area", "areaName"]
-          .some((field) => Object.prototype.hasOwnProperty.call(draft, field)),
-      );
-      const preferred = draftOwnsLocation
-        ? {
-            city: draft?.city,
-            cityName: draft?.cityName,
-            zone: draft?.zone,
-            zoneName: draft?.zoneName,
-            area: draft?.area,
-            areaName: draft?.areaName,
-          }
+      const preferred: LocationPrefillDetail | null | undefined = draft && locationFields.some((field) => field in draft)
+        ? draft
         // The default address fills City/Thana/Area only when it is in Bangladesh.
         : savedAddressCountry(customer.defaultAddress, marketCountries()) === LOCATION_COUNTRY ? customer.defaultAddress : null;
       if (!preferred?.cityName && !preferred?.city) return;
@@ -1896,14 +1869,7 @@ const dialogLabels = Object.fromEntries(Object.entries(cartPlan.labels).filter((
       }
       window.dispatchEvent(
         new CustomEvent("location-prefill", {
-          detail: {
-            city: preferred.city,
-            cityName: preferred.cityName,
-            zone: preferred.zone,
-            zoneName: preferred.zoneName,
-            area: preferred.area,
-            areaName: preferred.areaName,
-          },
+          detail: Object.fromEntries(locationFields.map((field) => [field, preferred[field]])),
         }),
       );
     } catch (err: unknown) {
