@@ -3,6 +3,7 @@ import { WorkerEntrypoint } from "cloudflare:workers";
 
 import { readWorkerVersion } from "@scalius/shared/cache-generation";
 import { servePublicStorefrontRequest } from "./lib/public-worker-cache";
+import { mayRender } from "./lib/miss-limit";
 import { createCacheFrontierClient, type CacheFrontierClient } from "./lib/cache-frontier";
 import { CACHE_FRONTIER_SECRET_PURPOSE } from "@scalius/shared/cache-frontier";
 import { INTERNAL_SERVICE_ORIGIN } from "@scalius/shared/platform-config";
@@ -125,6 +126,7 @@ export default class StorefrontGateway extends WorkerEntrypoint<Env> {
       render: (renderRequest) => this.render(renderRequest),
       waitUntil: (promise) => this.ctx.waitUntil(promise),
       frontier: frontierClient(this.env),
+      mayRender: (visitor, pageUrl) => mayRender(visitor, pageUrl, this.env.RL_STANDARD),
       verifyThemePreview: async (cookie) => verifyThemePreviewCookie(cookie, await themePreviewCookieKey(this.env), new URL(request.url).origin),
     });
     // A signed-in buyer's page: the platform's token in every app POST form,

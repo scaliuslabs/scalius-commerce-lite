@@ -104,6 +104,10 @@ A page entry is valid by committed dependencies, not by age, so an unchanged ent
 - A scheduled change (a promotion start or end) sets `validUntil`, and the gateway never serves the entry at or after it. Buyer facts have no stale-if-error allowance.
 - Public product, search and feed projections carry `availabilityBand`. `stock` and `reservedStock` are stable compatibility values, never exact quantity. A write inside one band changes no bytes and no dependency. Cart and checkout stay the live authority.
 
+### A limit on made-up addresses
+
+A miss whose canonical address has a query (search words, filters, sort, page number) counts against its client address: 300 renders a minute per data center (`apps/storefront/src/lib/miss-limit.ts`, the `RL_STANDARD` binding), then a 429 page before any render or API read. Hits and pages without a query are never counted.
+
 ## Buyer shells: cart and checkout
 
 The `GET /cart` and `GET /checkout` HTML does not depend on the buyer, so the gateway caches it like a public page (`isBuyerShellPathname` in `apps/storefront/src/lib/cache-policy.ts`). A page that always rendered paid one placed-API round trip per view; a shell hit costs what any page hit costs.
