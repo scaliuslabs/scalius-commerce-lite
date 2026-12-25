@@ -83,18 +83,22 @@ export function renderPrintableInvoice(
    */
   language: InvoiceLanguage = "en",
   /** Whose numbers, money and dates it writes (`readerFormat`): the order's page's, also where its words fall back. */
-  reader: ReaderLocale = { language, region: null },
+  buyer?: ReaderLocale,
   /** What an installed app calls the order's payment method; null for the platform's own. */
   appMethodName: string | null = null,
 ): string {
   const { order, businessInfo } = document;
   const decimals = order.currencyDecimalPlaces;
   const copy = INVOICE_COPY[language];
+  // Issued as `invoice-v1`, it is the same paper as then (`INVOICE_RENDER_VERSION`).
+  const first = document.renderVersion === "invoice-v1";
+  const reader = first || !buyer ? { language, region: null } : buyer;
   const format = readerFormat(reader);
+  const dates = first && language === "en" ? readerFormat({ language, region: "GB" }) : format;
   const money = (minor: number) => html(format.codedMoney(fromMinor(minor, decimals), order.currencyCode?.trim().toUpperCase() || "BDT", decimals));
   const number = format.count;
   // The store's calendar day.
-  const day = (value: Date) => format.date(value, { timeZone, dateStyle: "medium" });
+  const day = (value: Date) => dates.date(value, { timeZone, dateStyle: "medium" });
   // A Bangladesh address reads as it always has (line, area, thana, city);
   // another country's adds its region, postal code and country name.
   const address = html(formatOrderShippingAddress(order, { countryName: (code) => countryDisplayName(code, language) }));

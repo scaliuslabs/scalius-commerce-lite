@@ -6,7 +6,13 @@ import { type BusinessInfo, normalizeBusinessEmail } from "../../settings";
 import type { CheckoutAttributeApp } from "@scalius/shared/plugins/checkout-attribute-text";
 import type { AddOnTotalRow } from "@scalius/shared/add-on-totals";
 
-export const INVOICE_RENDER_VERSION = "invoice-v1" as const;
+/**
+ * How an invoice prints, kept from the day it was issued so that it is the same
+ * paper every time: `invoice-v1` writes numbers and dates in the language of its
+ * words ("15 Nov 2023"), `invoice-v2` as the pages the order was placed on do.
+ */
+export const INVOICE_RENDER_VERSION = "invoice-v2" as const;
+export type InvoiceRenderVersion = "invoice-v1" | typeof INVOICE_RENDER_VERSION;
 
 /** A buyer input frozen on the order line, as the invoice prints it. */
 interface InvoiceLinePropertySnapshot {
@@ -178,7 +184,7 @@ export const INVOICE_SNAPSHOT_SCHEMA_VERSION = 8 as const;
 
 export interface StoredInvoiceSnapshot {
   schemaVersion: 1 | 2 | 3 | 4 | 5 | 6 | 7 | typeof INVOICE_SNAPSHOT_SCHEMA_VERSION;
-  renderVersion: typeof INVOICE_RENDER_VERSION;
+  renderVersion: InvoiceRenderVersion;
   invoiceNumber: number;
   formattedNumber: string;
   prefix: string;
@@ -195,7 +201,7 @@ export interface InvoiceDocument {
   businessInfo: BusinessInfo;
   issuedAt: number | null;
   contentHash: string | null;
-  renderVersion: typeof INVOICE_RENDER_VERSION;
+  renderVersion: InvoiceRenderVersion;
   orderVersion: number;
   /**
    * Refunds made after this invoice was issued (major units). The issued
