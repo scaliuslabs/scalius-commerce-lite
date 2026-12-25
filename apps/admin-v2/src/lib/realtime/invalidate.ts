@@ -71,7 +71,6 @@ export const TOPIC_READS: Readonly<Record<RealtimeTopic, TopicReads>> = {
     home: true,
     record: (id) => [
       { prefix: queryKeys.products.list() },
-      { prefix: queryKeys.products.stats() },
       { prefix: queryKeys.products.detail(id) },
       { prefix: queryKeys.products.variants(id) },
     ],

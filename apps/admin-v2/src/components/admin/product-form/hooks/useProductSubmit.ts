@@ -162,7 +162,6 @@ export function useProductSubmit({
         queryClient.invalidateQueries({ queryKey: queryKeys.products.list() }),
         queryClient.invalidateQueries({ queryKey: queryKeys.products.byIds() }),
         queryClient.invalidateQueries({ queryKey: queryKeys.products.collectionOptions() }),
-        queryClient.invalidateQueries({ queryKey: queryKeys.products.stats() }),
         queryClient.invalidateQueries({ queryKey: queryKeys.dashboard.all }),
         // Per-channel product counts.
         queryClient.invalidateQueries({ queryKey: salesChannelKeys.list() }),
