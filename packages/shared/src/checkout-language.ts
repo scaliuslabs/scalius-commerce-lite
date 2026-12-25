@@ -49,6 +49,7 @@ export const PRODUCT_PAGE_COPY_KEYS = [
   "onlinePaymentRequiredText",
   "giftCardPaysText",
   "deliveryUnavailableText",
+  "deliveryCountryUnavailableText",
   "customizationNeededText",
   "customizationInvalidText",
   "updateCartItemText",
