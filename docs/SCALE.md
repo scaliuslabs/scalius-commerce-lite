@@ -46,7 +46,7 @@ small capacity. The table is generated from `apps/api/src/testing/capacity-budge
 | `page-product-hit` | 1 | 1 | 0 | 1 | 0 | - |
 | `page-category-miss` | 6 | 20 | 0 | 54 | 5 | - |
 | `page-category-hit` | 1 | 1 | 0 | 1 | 0 | - |
-| `page-search-miss` | 6 | 17 | 0 | 634 | 16 | - |
+| `page-search-miss` | 6 | 17 | 0 | 326 | 11 | - |
 | `page-search-hit` | 1 | 1 | 0 | 1 | 0 | - |
 | `checkout-20-quote` | 14 | 21 | 2 | 52 | 3 | - |
 | `checkout-20-commit` | 13 | 59 | 173 | 156 | 20 | - |
