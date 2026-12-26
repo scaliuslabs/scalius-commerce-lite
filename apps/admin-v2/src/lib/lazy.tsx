@@ -1,12 +1,9 @@
 // eslint-disable-next-line no-restricted-syntax -- the one place that may: it is what the rule names
 import { lazy as reactLazy, type ComponentType, type LazyExoticComponent } from "react";
-import { InlineError } from "~/components/admin/states/InlineError";
-import { isRecoverableRouteLoadError, reloadPage } from "./recoverable-route-error";
 
-let kit: typeof import("./lazy-stand-in") | null = null;
-const loadKit = () => import("./lazy-stand-in").then((module) => (kit = module));
+const kit = () => import("./lazy-stand-in").catch(() => null);
 // With the page's first files, so it is in memory when a part is missing: no line then would bring it.
-loadKit().catch(() => undefined);
+void kit();
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- as React's own `lazy` types it
 type Any = ComponentType<any>;
@@ -29,12 +26,9 @@ export const lazy = <T extends Any>(load: Load<T>): LazyExoticComponent<T> => or
 export const lazyQuiet = <T extends Any>(load: Load<T>): LazyExoticComponent<T> => orStandIn<T>(load, true);
 
 const orStandIn = <T extends Any>(load: () => Promise<{ default: T }>, quiet: boolean) => reactLazy<T>(() => load().catch(async (error: unknown) => {
-  // The file came and failed as it ran: a fault of ours, which only the console tells.
-  if (!isRecoverableRouteLoadError(error)) console.error(error);
-  const ready = kit ?? await loadKit().catch(() => null);
-  return { default: (ready ? ready.standIn(load, error, quiet) : plain(error, quiet)) as unknown as T };
+  const ready = await kit();
+  if (ready) return { default: ready.standIn(load, error, quiet) as unknown as T };
+  // Not even the stand-in came, so no file does: the page's boundary says so, and of a quiet part nobody.
+  if (!quiet) throw error;
+  return { default: (() => null) as unknown as T };
 }));
-
-/** Not even the stand-in came: the sentence, and the page asked for again. */
-const plain = (error: unknown, quiet: boolean) => ({ open }: { open?: boolean }) =>
-  quiet || open === false ? null : <InlineError error={error} onRetry={reloadPage} />;

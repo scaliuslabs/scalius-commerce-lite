@@ -55,10 +55,3 @@ export function reloadRecoverableRouteOnce({
   reload();
   return true;
 }
-
-/** Loads the page anew. With text in one of its fields the browser asks first: a press on "Try again" must not lose it unasked. */
-export function reloadPage(): void {
-  const fields = document.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>("textarea, input:not([type=checkbox], [type=radio], [type=hidden])");
-  if ([...fields].some((field) => field.value.trim())) window.addEventListener("beforeunload", (event) => event.preventDefault(), { once: true });
-  window.location.reload();
-}

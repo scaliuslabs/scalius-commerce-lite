@@ -8,7 +8,7 @@ import { Button } from "~/components/ui/button";
 import { useMessages } from "~/i18n";
 import { resourceMessages } from "~/i18n/resource";
 import { shellMessages } from "~/i18n/shell";
-import { reloadPage } from "./recoverable-route-error";
+import { isRecoverableRouteLoadError } from "./recoverable-route-error";
 
 /** What a window (`open`, `onOpenChange`) or a menu (`trigger`) gets beside its own props; any other part has neither. */
 interface OpenedProps {
@@ -26,6 +26,8 @@ const QUIET_WAIT_MS = 15_000;
 
 /** Stands where a part's file did not come, until it does: then every place draws the part. */
 export function standIn(load: () => Promise<{ default: Part }>, first: unknown, quiet: boolean): ComponentType<OpenedProps> {
+  // The file came and failed as it ran: a fault of ours, which only the console tells.
+  if (!isRecoverableRouteLoadError(first)) console.error(first);
   let Arrived: Part | null = null;
   let error: unknown = first;
   let failed = true;
@@ -101,6 +103,13 @@ export function standIn(load: () => Promise<{ default: Part }>, first: unknown, 
     if (open === undefined && !trigger) return sentence;
     return <>{button}<SmallWindow onClose={() => setWanted(false)}>{sentence}</SmallWindow></>;
   };
+}
+
+/** Loads the page anew. With text in one of its fields the browser asks first: a press on "Try again" must not lose it unasked. */
+function reloadPage(): void {
+  const fields = document.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>("textarea, input:not([type=checkbox], [type=radio], [type=hidden])");
+  if ([...fields].some((field) => field.value.trim())) window.addEventListener("beforeunload", (event) => event.preventDefault(), { once: true });
+  window.location.reload();
 }
 
 /** Holds the focus where the pressed button was, so that the next Tab goes into the part. */
