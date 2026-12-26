@@ -10533,6 +10533,13 @@ export interface StorefrontProductCard {
         value: string;
         unit: string | null;
     }>;
+    swatches?: {
+        values: Array<{
+            label: string;
+            swatch: string;
+        }>;
+        more: number;
+    } | null;
     fields: Record<string, CustomFieldWireValue | StorefrontMoney | StorefrontMoney[]>;
 }
 export interface StorefrontMenuItem {

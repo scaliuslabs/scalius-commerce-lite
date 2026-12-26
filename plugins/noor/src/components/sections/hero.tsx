@@ -5,6 +5,7 @@
 
 import { Image, Island, Price, t, type SectionProps, type StorefrontFocalPoint, type StorefrontImage, type StorefrontProductCard } from "@scalius/plugin-sdk/storefront";
 import { Icon } from "../icons";
+import { ProductPhoto } from "../photo";
 import { Button, Section, choice, cx, digits, hand, text, type Context } from "../ui";
 
 export interface Opening {
@@ -162,8 +163,8 @@ export function NamedOpening({ settings, context, eager = true }: { settings: Na
           {products.length > 0 ? (
             <ul class="noor-open-products">
               {products.map((product, index) => (
-                <li><a href={product.url} aria-label={product.title}>
-                  <Image image={product.image} alt="" class="noor-cover" loading={eager ? "eager" : "lazy"} fetchpriority={index === 0 ? undefined : "auto"}
+                <li><a class="noor-table" href={product.url} aria-label={product.title}>
+                  <ProductPhoto image={product.image} title={product.title} eager={!eager ? undefined : index === 0 ? "high" : "normal"}
                     sizes={index === 0 ? "(min-width: 48rem) 36vw, 34vw" : "(min-width: 48rem) 22vw, 34vw"} />
                 </a></li>
               ))}

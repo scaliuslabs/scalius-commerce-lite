@@ -47,8 +47,7 @@
 .noor-open-products { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0.25rem; background: var(--n-bg); }
 .count-2 > .noor-open-products { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .count-1 > .noor-open-products { grid-template-columns: minmax(0, 1fr); }
-.noor-open-products li { position: relative; aspect-ratio: 4 / 5; overflow: hidden; background: var(--n-table); }
-.noor-open-products a { position: absolute; inset: 0; }
+.noor-open-products a { aspect-ratio: 4 / 5; }
 .noor-open-products a:focus-visible { outline-offset: -4px; }
 @media (min-width: 48rem) {
   .noor-open.is-named.count-0 { min-block-size: min(var(--h), 30rem); grid-template-columns: minmax(0, 1fr); padding-inline-end: var(--n-gutter); }
@@ -56,7 +55,7 @@
   .count-3 > .noor-open-products { grid-template-columns: minmax(0, 1.65fr) minmax(0, 1fr); }
   .count-2 > .noor-open-products { grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); }
   .count-1 > .noor-open-products { grid-template-rows: minmax(0, 1fr); }
-  .noor-open-products li { aspect-ratio: auto; }
+  .noor-open-products a { aspect-ratio: auto; block-size: 100%; }
   .count-3 > .noor-open-products li:first-child { grid-row: span 2; }
 }
 

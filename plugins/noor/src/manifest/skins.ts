@@ -48,9 +48,9 @@ export const skins = [
   {
     id: "noor_card", target: "product_card", name: card.name, description: card.description,
     settings: [
-      { key: "align", label: COMMON.align, type: "select", default: "start", options: [{ value: "start", label: COMMON.left }, { value: "center", label: COMMON.centre }] },
-      { key: "action", label: card.action, type: "select", default: "bar", options: [{ value: "bar", label: card.bar }, { value: "icon", label: card.round }, { value: "button", label: card.button }, { value: "none", label: COMMON.none }] },
+      { key: "action", label: card.action, type: "select", default: "icon", options: [{ value: "icon", label: card.round }, { value: "button", label: card.button }, { value: "none", label: COMMON.none }] },
       { key: "show_rating", label: card.rating, type: "boolean", default: true },
+      { key: "show_colours", label: card.colours, type: "boolean", default: true },
       { key: "show_hover", label: card.hover, type: "boolean", default: true },
     ],
   },

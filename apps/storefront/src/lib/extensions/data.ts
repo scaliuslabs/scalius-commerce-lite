@@ -415,8 +415,10 @@ function fieldValue(value: unknown, page: StorefrontPageMoney): unknown {
 export function productCardData(product: ProductCardProduct, model: ProductCardModel, page: StorefrontPageMoney): StorefrontProductCard {
   // The core card's price rule (priceLineClaim), so a skin's "-13%" matches the store's own.
   const claim = priceLineClaim({ current: product.discountedPrice, regular: product.price });
+  // The size of the 480px rendition its URL names, from the stored photo's proportions: a theme tells a wide photo from a tall one.
+  const aspect = product.imageAspect && product.imageAspect > 0 ? product.imageAspect : null;
   const image = model.image
-    ? { url: model.image.src, srcset: model.image.srcset ?? null, width: null, height: null, alt: model.image.alt }
+    ? { url: model.image.src, srcset: model.image.srcset ?? null, width: aspect && 480, height: aspect && Math.round(480 / aspect), alt: model.image.alt }
     : null;
   const hover = model.hoverImage
     ? { url: getProductImageUrl(model.hoverImage.url, 480), srcset: getProductImageSrcSet(model.hoverImage.url) ?? null, width: null, height: null, alt: "" }
@@ -447,6 +449,9 @@ export function productCardData(product: ProductCardProduct, model: ProductCardM
     // Canonical data, as the API sends it (the card's facts lines are what it shows).
     keySpecs: model.facts.keySpecRows.map(({ key, label, value, unit }) => ({ key, label, value, unit })),
     cardFacts,
+    swatches: model.facts.swatches.items.length > 0
+      ? { values: model.facts.swatches.items.map(({ label, colour }) => ({ label, swatch: colour })), more: model.facts.swatches.more }
+      : null,
     fields: Object.fromEntries(Object.entries(product.fields ?? {}).map(([key, value]) => [key, fieldValue(value, page)])) as StorefrontProductCard["fields"],
   };
   // The facts as one text list, which the types no longer name: a released bundle is handed what it was handed.

@@ -510,6 +510,7 @@ export interface StorefrontProductCard {
   priceVaries: boolean;
   /** That same SKU's whole percent off ("-50%"), rounded down; null without a discount. */
   percentOff: number | null;
+  /** The photo. `width` and `height` are a rendition's, in the photo's own proportions; null for a photo of unknown size. */
   image: StorefrontImage | null;
   /** The second photo when the product has one; the component decides whether to show it (on hover, in a gallery). */
   hoverImage: StorefrontImage | null;
@@ -537,6 +538,13 @@ export interface StorefrontProductCard {
    * while the theme's card shows a facts line or a skin draws the card.
    */
   keySpecs?: Array<{ key?: string; label: string; value: string; unit: string | null }>;
+  /**
+   * The colours the product comes in: the colour option's values that have a
+   * swatch colour (`#rrggbb`, the merchant's own from Products, never one
+   * guessed from the name), five at most, and how many colours more there
+   * are. Null without any. Absent from older stores.
+   */
+  swatches?: { values: Array<{ label: string; swatch: string }>; more: number } | null;
   /** Requested storefront-visible custom fields, keyed by namespace.key (money as `StorefrontMoney`). */
   fields: Record<string, CustomFieldWireValue | StorefrontMoney | StorefrontMoney[]>;
 }

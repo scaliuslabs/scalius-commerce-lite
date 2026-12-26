@@ -17,6 +17,7 @@ import {
 import { Icon } from "../icons";
 import { Button, Empty, Rail, Section, SectionHead, Stars, choice, cx, digits, zeroDigit, ratingLabel, ratingValue, reviewCount, hand, saleBadge, text, type Context } from "../ui";
 import { Products, actionWords } from "../card";
+import { ProductPhoto } from "../photo";
 import type { Words } from "./content";
 
 // ── Products ─────────────────────────────────────────────────────────────
@@ -95,19 +96,17 @@ export interface FeaturedSettings {
 export function FeaturedProduct({ settings, context }: SectionProps<FeaturedSettings>) {
   const product = settings.product ?? settings.products[0];
   if (!product) return <Empty context={context} words={{ en: "Shows your best seller once something is sold, or the product you choose here.", bn: "কিছু বিক্রি হলে সবচেয়ে বেশি বিক্রি হওয়া পণ্যটি দেখাবে, অথবা এখানে যে পণ্যটি বাছবেন।" }} />;
-  const photo = settings.image ?? product.image;
   const heading = text(settings.heading) ?? product.title;
   const eyebrow = text(settings.eyebrow) ?? (settings.product ? null : t(context, { en: "Best seller", bn: "সবচেয়ে বেশি বিক্রি" }));
   const points = settings.points.flatMap((point) => (text(point.text) ? [text(point.text)!] : []));
   return (
     <Section name="feature" tone={settings.tone} space={settings.spacing}>
-      <div class={cx("noor-split", !photo && "is-text", settings.image_side === "end" && "is-flipped")}>
-        {photo ? (
-          <a class="noor-split-media" href={product.url} tabindex="-1" aria-hidden="true">
-            <Image image={photo} sizes="(min-width: 48rem) 50vw, 100vw" alt="" class="noor-cover" />
-            {product.percentOff ? saleBadge(context, product.percentOff) : null}
-          </a>
-        ) : null}
+      <div class={cx("noor-split", settings.image_side === "end" && "is-flipped")}>
+        <a class="noor-split-media noor-table" href={product.url} tabindex="-1" aria-hidden="true">
+          {settings.image ? <Image image={settings.image} sizes="(min-width: 48rem) 50vw, 100vw" alt="" class="noor-cover" />
+            : <ProductPhoto image={product.image} title={product.title} sizes="(min-width: 48rem) 50vw, 100vw" />}
+          {product.percentOff ? saleBadge(context, product.percentOff) : null}
+        </a>
         <div class="noor-split-copy">
           {eyebrow ? <p class="noor-eyebrow">{eyebrow}</p> : null}
           <h2 class={cx("noor-h2", hand(heading))}><a href={product.url}>{heading}</a></h2>
@@ -217,9 +216,9 @@ export function CollectionTiles({ settings, context }: SectionProps<TilesSetting
       {tiles.map((item, index) => {
         const body = (
           <>
-            <span class="noor-tile-photo">{item.image
+            <span class="noor-tile-photo" aria-hidden="true">{item.image
               ? <Image image={item.image} alt="" class="noor-cover" sizes={layout === "mosaic" && index === 0 ? "(min-width: 64rem) 50vw, 100vw" : sizes} />
-              : layout === "circles" ? null : <span class={cx("noor-tile-plate", hand(item.title))} aria-hidden="true">{item.title}</span>}</span>
+              : layout === "circles" ? null : <span class={cx("noor-plate", hand(item.title))}><span>{item.title}</span></span>}</span>
             <span class="noor-tile-copy">
               <span class={cx("noor-tile-title", hand(item.title))}>{item.title}</span>
               {text(item.subtitle) && layout !== "circles" ? <span class="noor-tile-sub">{item.subtitle}</span> : null}
