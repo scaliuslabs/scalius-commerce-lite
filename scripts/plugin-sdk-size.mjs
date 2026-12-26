@@ -123,14 +123,15 @@ export const SDK_SIZE_BUDGETS_KIB = {
     "./screen": 2, // 1.0
     // Tooling: they run in Node; the ceiling only stops a runaway.
     "./fixtures": 16.5, // 15.0 (15.0)
-    // An app's files (+1.2): the link that saves one and the two limits on them.
-    "./manifest": 1502, // measured below
+    // What three parts of the app platform declare: an order slot's fields and a route's proof, the link that saves
+    // a file with its two limits, and a chat's words and pay link.
+    "./manifest": 1505, // 1502.5 (1460.2)
     // The harness answers every stable operation as the sealed contract does (+105, the wave's operations) and
     // checks and sends an admin screen as the dashboard does (+21, the newer blocks and the form logic).
     // It also runs a full screen and an app's own device outside the dashboard as the store does.
     // Its records are found, ordered and added up by the store's own planner (+9.9).
-    // An app's files in the test kit (+9.4): made, appended to, fetched, read, saved and answered by a route, with the store's own checks.
-    "./testing": 2395, // 2384.9 (2352.9), a developer's own tests: the sealed contract is most of it
+    // An app's files and chat messages in the test kit, checked as the store checks them, and the contract that grew with them.
+    "./testing": 2406, // 2403 (2352.9), a developer's own tests: the sealed contract is most of it
     "./storefront/testing": 1030, // 981.8 (980.8)
   },
   // Apps bundled against the packed SDK: `plugin.js` (unminified) and `storefront.js` (minified).
