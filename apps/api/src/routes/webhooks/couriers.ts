@@ -228,7 +228,7 @@ async function handleCourierWebhook(c: Context<{ Bindings: Env }>, courierId: st
   // is asked to resend: its status then applies in a fresh invocation (one
   // invocation could not afford both at small capacity). A booking still finishing, or
   // one held for staff, is never written over.
-  const settled = await settleShipmentClaimForCourierPush(db, shipment.id);
+  const settled = await settleShipmentClaimForCourierPush(db, shipment.id, tracking.status);
   if (settled.state !== "ready") return retryLater(c);
   if (settled.finalized) {
     if (settled.finalized.orderStatusChanged) {

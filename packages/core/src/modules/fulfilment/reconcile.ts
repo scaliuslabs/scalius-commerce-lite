@@ -404,10 +404,15 @@ export async function resolveUnknownOrderShipment(
             input.encryptionKey,
             input.couriers,
         );
-        if (lookup.confirmed && (input.outcome === "confirmed_not_created" || lookup.status !== ShipmentStatus.CANCELLED)) {
+        // A state the store cannot read may be the cancellation itself: then courier support's word counts.
+        const unread = lookup.confirmed && lookup.status === ShipmentStatus.UNKNOWN;
+        if (lookup.confirmed && (input.outcome === "confirmed_not_created"
+            || (lookup.status !== ShipmentStatus.CANCELLED && !(unread && input.evidenceSource === "courier_support")))) {
             throw new ConflictError(input.outcome === "confirmed_not_created"
                 ? `${lookup.courier} confirms a shipment for this order. Record the confirmed shipment or a courier-confirmed cancellation; it cannot be marked not created.`
-                : `${lookup.courier} shows this order's booking as active. Record the confirmed shipment instead.`);
+                : unread
+                    ? `${lookup.courier} has this order's booking, but gives a status the store can't read. Ask courier support whether it is cancelled, and record their answer with their reference.`
+                    : `${lookup.courier} shows this order's booking as active. Record the confirmed shipment instead.`);
         }
         // A lookup that could not run proves nothing: the lock stays, unless
         // courier support answered (the one way out of a lookup that never comes back).
@@ -1098,10 +1103,13 @@ export async function sweepExpiredShipmentClaims(
  * be finishing, the courier should send again; `unresolved`: it could not be
  * finished now, and the courier should too. A shipment held for staff is
  * `ready`: the push is kept with the hold, and nothing is written over it.
+ * A push whose state nobody can read (`said`) finishes nothing: it may say that
+ * the courier called the parcel off, and finishing marks the order sent.
  */
 export async function settleShipmentClaimForCourierPush(
     db: Database,
     shipmentId: string,
+    said: CourierShipmentStatus,
     nowSeconds = Math.floor(Date.now() / 1000),
 ): Promise<{ state: "ready" | "in_flight" | "unresolved"; finalized?: OrderShipmentReconciliationResult }> {
     const shipment = await db
@@ -1114,7 +1122,8 @@ export async function settleShipmentClaimForCourierPush(
     // repairs it, but goes on to be kept with the hold (the courier's latest word).
     // Nor one whose order could not follow it: staff put right what refused it.
     const held = shipment.status === ShipmentStatus.RECONCILE_REQUIRED;
-    if (held && (shipment.rawStatus === COURIER_REPORT_HELD || shipment.rawStatus === ORDER_SYNC_FAILED)) return { state: "ready" };
+    const unread = said === ShipmentStatus.UNKNOWN;
+    if (held && (unread || shipment.rawStatus === COURIER_REPORT_HELD || shipment.rawStatus === ORDER_SYNC_FAILED)) return { state: "ready" };
     const order = await db
         .select({ shipmentClaimId: orders.shipmentClaimId, shipmentClaimExpiresAt: orders.shipmentClaimExpiresAt })
         .from(orders)
@@ -1130,6 +1139,7 @@ export async function settleShipmentClaimForCourierPush(
         }
     }
     if (isShipmentClaimLeaseLive(order, nowSeconds) && !isShipmentClaimHeld(order)) return { state: "in_flight" };
+    if (unread) return { state: "unresolved" };
     try {
         return { state: "ready", finalized: await reconcileOrderShipment(db, shipment.orderId, shipmentId) };
     } catch (error) {

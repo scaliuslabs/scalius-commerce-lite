@@ -30,6 +30,7 @@ export async function compareMargins(db: Database, raw: Pick<HistoryStore, "run"
       shippingMinor: sold ? order.shipping : 0,
       chargesMinor: sold ? order.charges : 0,
       taxMinor: sold ? order.taxes : 0,
+      revenueMinor: sold ? order.gross - order.disc - order.returns + order.shipping + order.charges : 0,
       costMinor: sold ? sum(costed, (line) => line.cost! * line.kept) : 0,
       unitsKept: sold ? sum(order.lines, (line) => line.kept) : 0,
       unitsCosted: sold ? sum(costed, (line) => line.kept) : 0,
@@ -41,20 +42,24 @@ export async function compareMargins(db: Database, raw: Pick<HistoryStore, "run"
   }
 
   // What the history holds of what the comparison is for: all of it, or it proves nothing.
-  const sales = recount.orders.filter((order) => recount.isSale(order));
+  const sold = recount.orders.filter((order) => recount.isSale(order));
   const holds = {
-    returned: sales.some((order) => order.lines.some((line) => line.units > 0 && line.units < line.quantity)),
-    refundedInPart: sales.some((order) => !order.reversed && order.beside !== 0),
-    charged: sales.some((order) => order.charges > 0),
-    taxInside: sales.some((order) => order.row.prices_include_tax === 1 && order.taxes > 0),
-    foreign: sales.some((order) => order.row.currency_code !== order.row.shop_currency),
-    giftCard: sales.some((order) => order.lines.length < rows.items.filter((item) => item.order_id === order.id).length),
-    noCost: sales.some((order) => order.lines.some((line) => line.cost === null)),
+    returned: sold.some((order) => order.lines.some((line) => line.units > 0 && line.units < line.quantity)),
+    refundedInPart: sold.some((order) => !order.reversed && order.beside !== 0),
+    charged: sold.some((order) => order.charges > 0),
+    taxInside: sold.some((order) => order.row.prices_include_tax === 1 && order.taxes > 0),
+    foreign: sold.some((order) => order.row.currency_code !== order.row.shop_currency),
+    giftCard: sold.some((order) => order.lines.length < rows.items.filter((item) => item.order_id === order.id).length),
+    noCost: sold.some((order) => order.lines.some((line) => line.cost === null)),
   };
 
   const ctx = await createAnalyticsContext(db, "UTC", new Date(NOW * 1000));
   const report = await getAnalyticsReportPage(ctx, "profit_by_product", { from: "2026-01-20", to: "2026-06-17", page: 1, pageSize: 50 }, { customers: true, costs: true });
   const counted = margins.filter((margin) => margin.counted && margin.currency === ctx.currency.code);
+  for (const margin of margins) expect(margin.revenueMinor, `${seed} ${margin.orderId}`).toBe(margin.netSalesMinor + margin.shippingMinor + margin.chargesMinor);
+  // The profit the reports show: what they say was sold, delivery with it and tax without, less the profit report's cost of goods.
+  const sales = (await getAnalyticsReportPage(ctx, "sales_over_time", { from: "2026-01-20", to: "2026-06-17", page: 1, pageSize: 50 }, { customers: true, costs: true })).totals;
+  expect(sum(counted, (margin) => margin.revenueMinor - margin.costMinor), seed).toBe(Number(sales.total_sales) - Number(sales.taxes) - Number(report.totals.cost_of_goods));
   expect({
     items_kept: sum(counted, (margin) => margin.unitsKept),
     costed_items: sum(counted, (margin) => margin.unitsCosted),

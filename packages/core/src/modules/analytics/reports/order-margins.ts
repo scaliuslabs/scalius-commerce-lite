@@ -41,6 +41,8 @@ export interface OrderMargin {
   /** What apps charged beside goods and delivery. */
   chargesMinor: number;
   taxMinor: number;
+  /** All the order brought in, without tax. A profit is worked out from this, never from its parts. */
+  revenueMinor: number;
   costMinor: number;
   unitsKept: number;
   unitsCosted: number;
@@ -125,6 +127,7 @@ export async function readOrderMargins(db: Database, where: SQL | undefined, lim
         shippingMinor: num(row.shipping),
         chargesMinor: num(row.charges),
         taxMinor: num(row.taxes),
+        revenueMinor: num(row.net_sales) + num(row.shipping) + num(row.charges),
         costMinor: 0,
         unitsKept: 0,
         unitsCosted: 0,

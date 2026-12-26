@@ -5504,78 +5504,15 @@
   {
     "snapshot": "./abi.protocol.snapshot.json",
     "from": "fc49aa098964611c",
-    "change": "providers.courier.createShipment output label[variant 0].url: maxLength 2048 left the schema (a refinement may hold it now).",
-    "reason": "Pre-release (a paper is never worth its parcel, Dec 26, 2026): an answer that fits as before still fits, and one that did not no longer fails a parcel that is booked: the label is missing and staff are told. A usable link is https and at most 2048 characters; a usable PDF begins with `%PDF-` and is at most 1 MiB before base64, line breaks allowed.",
+    "change": "providers.courier.createShipment output label[variant 1].pdfBase64: pattern changed.",
+    "reason": "Pre-release (a label is a PDF, Dec 26, 2026): `label.pdfBase64` may hold line breaks, and must be the base64 of a PDF of at most 1 MiB. A store keeps no other file; it books the parcel all the same and says that the label is missing.",
     "type": "break"
   },
   {
     "snapshot": "./abi.protocol.snapshot.json",
     "from": "fc49aa098964611c",
-    "change": "providers.courier.createShipment output label[variant 0].url: format \"uri\" left the schema (a refinement may hold it now).",
-    "reason": "Pre-release (a paper is never worth its parcel, Dec 26, 2026): an answer that fits as before still fits, and one that did not no longer fails a parcel that is booked: the label is missing and staff are told. A usable link is https and at most 2048 characters; a usable PDF begins with `%PDF-` and is at most 1 MiB before base64, line breaks allowed.",
-    "type": "break"
-  },
-  {
-    "snapshot": "./abi.protocol.snapshot.json",
-    "from": "fc49aa098964611c",
-    "change": "providers.courier.createShipment output label[variant 1].pdfBase64: maxLength 1400000 left the schema (a refinement may hold it now).",
-    "reason": "Pre-release (a paper is never worth its parcel, Dec 26, 2026): an answer that fits as before still fits, and one that did not no longer fails a parcel that is booked: the label is missing and staff are told. A usable link is https and at most 2048 characters; a usable PDF begins with `%PDF-` and is at most 1 MiB before base64, line breaks allowed.",
-    "type": "break"
-  },
-  {
-    "snapshot": "./abi.protocol.snapshot.json",
-    "from": "fc49aa098964611c",
-    "change": "providers.courier.createShipment output label[variant 1].pdfBase64: minLength 8 left the schema (a refinement may hold it now).",
-    "reason": "Pre-release (a paper is never worth its parcel, Dec 26, 2026): an answer that fits as before still fits, and one that did not no longer fails a parcel that is booked: the label is missing and staff are told. A usable link is https and at most 2048 characters; a usable PDF begins with `%PDF-` and is at most 1 MiB before base64, line breaks allowed.",
-    "type": "break"
-  },
-  {
-    "snapshot": "./abi.protocol.snapshot.json",
-    "from": "fc49aa098964611c",
-    "change": "providers.courier.createShipment output label[variant 1].pdfBase64: pattern \"^[A-Za-z0-9+/]+={0,2}$\" left the schema (a refinement may hold it now).",
-    "reason": "Pre-release (a paper is never worth its parcel, Dec 26, 2026): an answer that fits as before still fits, and one that did not no longer fails a parcel that is booked: the label is missing and staff are told. A usable link is https and at most 2048 characters; a usable PDF begins with `%PDF-` and is at most 1 MiB before base64, line breaks allowed.",
-    "type": "break"
-  },
-  {
-    "snapshot": "./abi.protocol.snapshot.json",
-    "from": "fc49aa098964611c",
-    "change": "providers.courier.findShipment output [variant 0].label[variant 0].url: maxLength 2048 left the schema (a refinement may hold it now).",
-    "reason": "Pre-release (a paper is never worth its parcel, Dec 26, 2026): an answer that fits as before still fits, and one that did not no longer fails a parcel that is booked: the label is missing and staff are told. A usable link is https and at most 2048 characters; a usable PDF begins with `%PDF-` and is at most 1 MiB before base64, line breaks allowed.",
-    "type": "break"
-  },
-  {
-    "snapshot": "./abi.protocol.snapshot.json",
-    "from": "fc49aa098964611c",
-    "change": "providers.courier.findShipment output [variant 0].label[variant 0].url: format \"uri\" left the schema (a refinement may hold it now).",
-    "reason": "Pre-release (a paper is never worth its parcel, Dec 26, 2026): an answer that fits as before still fits, and one that did not no longer fails a parcel that is booked: the label is missing and staff are told. A usable link is https and at most 2048 characters; a usable PDF begins with `%PDF-` and is at most 1 MiB before base64, line breaks allowed.",
-    "type": "break"
-  },
-  {
-    "snapshot": "./abi.protocol.snapshot.json",
-    "from": "fc49aa098964611c",
-    "change": "providers.courier.findShipment output [variant 0].label[variant 1].pdfBase64: maxLength 1400000 left the schema (a refinement may hold it now).",
-    "reason": "Pre-release (a paper is never worth its parcel, Dec 26, 2026): an answer that fits as before still fits, and one that did not no longer fails a parcel that is booked: the label is missing and staff are told. A usable link is https and at most 2048 characters; a usable PDF begins with `%PDF-` and is at most 1 MiB before base64, line breaks allowed.",
-    "type": "break"
-  },
-  {
-    "snapshot": "./abi.protocol.snapshot.json",
-    "from": "fc49aa098964611c",
-    "change": "providers.courier.findShipment output [variant 0].label[variant 1].pdfBase64: minLength 8 left the schema (a refinement may hold it now).",
-    "reason": "Pre-release (a paper is never worth its parcel, Dec 26, 2026): an answer that fits as before still fits, and one that did not no longer fails a parcel that is booked: the label is missing and staff are told. A usable link is https and at most 2048 characters; a usable PDF begins with `%PDF-` and is at most 1 MiB before base64, line breaks allowed.",
-    "type": "break"
-  },
-  {
-    "snapshot": "./abi.protocol.snapshot.json",
-    "from": "fc49aa098964611c",
-    "change": "providers.courier.findShipment output [variant 0].label[variant 1].pdfBase64: pattern \"^[A-Za-z0-9+/]+={0,2}$\" left the schema (a refinement may hold it now).",
-    "reason": "Pre-release (a paper is never worth its parcel, Dec 26, 2026): an answer that fits as before still fits, and one that did not no longer fails a parcel that is booked: the label is missing and staff are told. A usable link is https and at most 2048 characters; a usable PDF begins with `%PDF-` and is at most 1 MiB before base64, line breaks allowed.",
-    "type": "break"
-  },
-  {
-    "snapshot": "./abi.sdk.snapshot.txt",
-    "from": "b694ad678310802b",
-    "change": "sdk.packages/shared/src/plugins/providers.d.ts#TypeAliasDeclaration:Ports: an existing signature changed or gained a required member.",
-    "reason": "Pre-release (a paper is never worth its parcel, Dec 26, 2026): a courier's `label` of another shape is read as a missing label instead of failing the booking, so the schema of `createShipment` and `findShipment` has a step before it. What you answer, and its type, are unchanged.",
+    "change": "providers.courier.findShipment output [variant 0].label[variant 1].pdfBase64: pattern changed.",
+    "reason": "Pre-release (a label is a PDF, Dec 26, 2026): `label.pdfBase64` may hold line breaks, and must be the base64 of a PDF of at most 1 MiB. A store keeps no other file; it books the parcel all the same and says that the label is missing.",
     "type": "break"
   }
 ]

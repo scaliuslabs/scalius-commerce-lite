@@ -5775,6 +5775,10 @@ export type OrderMarginResource = {
      */
     taxMinor: number;
     /**
+     * All the order brought in, without tax: goods, delivery and the apps' charges, after discounts, returned goods and money given back. Work out a profit from this, never from its parts: a later version may add to them. 0 for an order that is not `counted`.
+     */
+    revenueMinor: number;
+    /**
      * What the kept units cost, as each item's cost stood when it was sold: only the units with a known cost (`unitsCosted`).
      */
     costMinor: number;

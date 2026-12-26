@@ -34,6 +34,7 @@ const OrderMarginResource = z.object({
   shippingMinor: minor("The delivery charge the buyer paid, less what was given back of it; without tax."),
   chargesMinor: minor("What apps charged beside goods and delivery (a fee for cash on delivery, a gift box), less what was given back of it; without tax."),
   taxMinor: minor("The tax of what was kept."),
+  revenueMinor: minor("All the order brought in, without tax: goods, delivery and the apps' charges, after discounts, returned goods and money given back. Work out a profit from this, never from its parts: a later version may add to them. 0 for an order that is not `counted`."),
   costMinor: minor("What the kept units cost, as each item's cost stood when it was sold: only the units with a known cost (`unitsCosted`)."),
   unitsKept: z.number().int().openapi({ description: "Units that cost the store something. A sold unit does unless it is back on the shelf, or never left: one that came back damaged, or was refunded and never sent back, still counts, and so does one still to be sent." }),
   unitsCosted: z.number().int().openapi({ description: "Those of `unitsKept` whose cost was known when they were sold. Fewer than `unitsKept`: `costMinor` is not the whole cost." }),
