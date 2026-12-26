@@ -1,6 +1,7 @@
-import { lazy, Suspense, useState } from "react";
+import { Suspense, useState } from "react";
 import { useOpenedOnce } from "~/hooks/use-opened-once";
 import { useMarkOrderDelivered } from "~/lib/api-mutations/orders";
+import { lazy } from "~/lib/lazy";
 import type { Order } from "./types";
 
 const MarkDeliveredDialog = lazy(() => import("./MarkDeliveredDialog").then((module) => ({ default: module.MarkDeliveredDialog })));

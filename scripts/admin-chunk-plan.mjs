@@ -16,8 +16,8 @@ import { HOT_ROUTES, LAZY_ONLY_MODULES, parseRouteTree, renderChunksByRoute, rou
 const FILE_COST_BYTES = 450;
 /** The part of it that is bytes, surely: what the promise below may spend (at 300, 39 of 124 screens grew, one by 7.6 KiB). */
 const FILE_COST_FLOOR_BYTES = 60;
-/** The most a screen may download beyond what its saved files give back. */
-const PAGE_LOSS_BYTES = 512;
+/** The most a screen may download beyond what its saved files give back (measured: 256 and 384 cost the average screen 0.4 to 0.6 KiB, 640 saves it 0.3, from 768 single screens grow). */
+const PAGE_LOSS_BYTES = 640;
 /** Compressed bytes per byte of a minified chunk. */
 const COMPRESSED_RATIO = 0.4;
 /** Everyday screens count four times; a dialog or card that loads later, a twentieth. */

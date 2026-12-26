@@ -6,7 +6,7 @@
  * CMS pages preview one of the store's own; the tree says which ("Previewing
  * …"), with a way to change it.
  */
-import { lazy, Suspense, useRef, useState, type ComponentProps } from "react";
+import { Suspense, useRef, useState, type ComponentProps } from "react";
 import { useInfiniteQuery } from "@tanstack/react-query";
 import { Check, ChevronDown, Plus } from "lucide-react";
 import {
@@ -21,6 +21,7 @@ import { Popover, PopoverContent, PopoverTrigger } from "~/components/ui/popover
 import { useMessages } from "~/i18n";
 import { themeEditorMessages } from "~/i18n/theme-editor";
 import { navigationResourcesQueryOptions, type NavigationResourceOption } from "~/lib/api-query-options/navigation";
+import { lazy } from "~/lib/lazy";
 import { NavigationResourcePicker } from "../NavigationResourcePicker";
 import type { Theme } from "../theme-fields";
 import { STORE_PAGE_KINDS, samePage, type EditorPage, type ResourcePageKind } from "./editor-pages";
@@ -29,7 +30,7 @@ const loadCreateLandingDialog = () => import("./CreateLandingDialog");
 const CreateLandingDialogContent = lazy(() => loadCreateLandingDialog().then((module) => ({ default: module.CreateLandingDialogContent })));
 
 /** Keep the dialog/focus scope and close animation while the form downloads only on first use. */
-export function CreateLandingDialog(props: ComponentProps<typeof CreateLandingDialogContent> & { onOpenChange: (open: boolean) => void }) {
+export function CreateLandingDialog(props: ComponentProps<typeof CreateLandingDialogContent>) {
   const t = useMessages(themeEditorMessages);
   const opened = useOpenedOnce(props.open);
   const open = useRef(props.open);

@@ -129,7 +129,7 @@ const labelOf = (tab: PhoneTab): string => (tab.kind === "link" ? tab.label : co
 
   // Under an app header: the Categories tab opens the header's own drawer.
   bindAppMenuTab(document);
-  // The Compare tab opens the buyer's list (CompareTray keeps it in this
+  // The Compare tab opens the buyer's list (pages/compare.astro keeps it in this
   // browser); without JavaScript or a list it opens the empty comparison.
   const tab = document.querySelector<HTMLAnchorElement>("[data-compare-tab]");
   if (tab) {
@@ -158,10 +158,14 @@ const labelOf = (tab: PhoneTab): string => (tab.kind === "link" ? tab.label : co
     --mobile-tabs-reserve: calc(var(--mobile-tabs-height) + 1px + env(safe-area-inset-bottom, 0px));
   }
 
-  /* Reserve the bar's height (the product buy bar's own reserve wins while it replaces the tabs), only where the bar
+  /* `--page-bottom-room`: how much of the page's bottom edge the store's own bar covers now, the safe area included.
+     This bar writes it, the product buy bar while it shows (StickyBuyBar.astro); what floats above them reads it, with
+     its own distance on top (the consent banner), and works out nothing by itself. Unset: no bar.
+     Reserve the bar's height (the product buy bar's own reserve wins while it replaces the tabs), only where the bar
      is drawn: an app header skin draws its own phone navigation and no tab bar. */
   @media (max-width: 63.999rem) {
     :where(html[data-mobile-nav="tabs"]:has(#mobile-tab-bar)) {
+      --page-bottom-room: var(--mobile-tabs-reserve);
       scroll-padding-bottom: calc(var(--mobile-tabs-reserve) + 0.5rem);
     }
 

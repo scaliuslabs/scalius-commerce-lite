@@ -5,13 +5,14 @@
  * views (record nouns, the store owner's name) load lazily and are preloaded
  * once the first page is up (`preloadRouteStateViews`).
  */
-import { lazy, Suspense, useEffect, type JSX, type ReactNode } from "react";
+import { Suspense, useEffect, type JSX, type ReactNode } from "react";
 import { useMatch, useRouter } from "@tanstack/react-router";
 import { ErrorState } from "~/components/admin/states/ErrorState";
 import { classifyFailure } from "~/components/admin/states/failure";
 import { BootSpinner, PageSkeleton, type PageSkeletonKind } from "~/components/admin/states/PageSkeleton";
 import { titleFromHead } from "~/i18n/page-titles";
 import { reloadRecoverableRouteOnce } from "./recoverable-route-error";
+import { lazy } from "~/lib/lazy";
 
 const loadMissingViews = () => import("./route-not-found");
 const LazyMissingView = lazy(() => loadMissingViews().then((module) => ({ default: module.MissingView })));

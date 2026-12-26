@@ -1,4 +1,5 @@
-import { Component, lazy, Suspense, type ErrorInfo, type ReactNode } from "react";
+import { Component, Suspense, type ErrorInfo, type ReactNode } from "react";
+import { lazy } from "~/lib/lazy";
 
 // The fallback loads only when something crashed: no page pays for it up front.
 const ErrorState = lazy(() => import("./states/ErrorState").then((module) => ({ default: module.ErrorState })));

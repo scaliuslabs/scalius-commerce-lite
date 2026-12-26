@@ -58,7 +58,7 @@ function bookingEndsAt(error: unknown): string | null {
  */
 export function RecordPaymentDialog({
   open,
-  onClose,
+  onOpenChange,
   orderId,
   orderVersion,
   currencyCode,
@@ -67,7 +67,7 @@ export function RecordPaymentDialog({
   money,
 }: {
   open: boolean;
-  onClose: () => void;
+  onOpenChange: (open: boolean) => void;
   orderId: string;
   orderVersion: number;
   currencyCode: string;
@@ -77,6 +77,7 @@ export function RecordPaymentDialog({
   invoice: boolean;
   money: (major: number) => string;
 }) {
+  const onClose = () => onOpenChange(false);
   const t = useMessages(orderPaymentDialogMessages);
   const r = useMessages(resourceMessages);
   const mutation = useRecordOrderPayment();

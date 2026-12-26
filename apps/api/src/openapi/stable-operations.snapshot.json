@@ -16863,6 +16863,137 @@
     ]
    }
   },
+  "order_margins.list": {
+   "method": "GET",
+   "path": "/api/v1/admin/resources/order-margins",
+   "statuses": [
+    200
+   ],
+   "risk": "read",
+   "idempotency": "none",
+   "revision": "none",
+   "scopes": [],
+   "scopeSets": [
+    [
+     "read_orders",
+     "read_product_costs"
+    ],
+    [
+     "write_orders",
+     "read_product_costs"
+    ],
+    [
+     "write_payments",
+     "read_product_costs"
+    ],
+    [
+     "write_payment_methods",
+     "read_product_costs"
+    ],
+    [
+     "write_refunds",
+     "read_product_costs"
+    ],
+    [
+     "write_fulfillments",
+     "read_product_costs"
+    ],
+    [
+     "write_digital_access",
+     "read_product_costs"
+    ],
+    [
+     "write_warranties",
+     "read_product_costs"
+    ]
+   ],
+   "input": {
+    "parameters": [
+     {
+      "schema": {
+       "type": "string",
+       "maxLength": 1024,
+       "description": "The `nextCursor` of the page before; leave it out for the first page."
+      },
+      "required": false,
+      "description": "The `nextCursor` of the page before; leave it out for the first page.",
+      "name": "cursor",
+      "in": "query"
+     },
+     {
+      "schema": {
+       "type": "integer",
+       "minimum": 1,
+       "maximum": 50,
+       "default": 50,
+       "description": "At most this many records; a page may hold fewer to stay within the response budget."
+      },
+      "required": false,
+      "description": "At most this many records; a page may hold fewer to stay within the response budget.",
+      "name": "limit",
+      "in": "query"
+     },
+     {
+      "schema": {
+       "type": "string",
+       "format": "date-time",
+       "description": "Only records updated at or after this ISO 8601 time: keep the last `updatedAt` you saw to resume a sync."
+      },
+      "required": false,
+      "description": "Only records updated at or after this ISO 8601 time: keep the last `updatedAt` you saw to resume a sync.",
+      "name": "updatedSince",
+      "in": "query"
+     },
+     {
+      "schema": {
+       "type": "string",
+       "minLength": 1,
+       "maxLength": 6450,
+       "description": "Only these orders: up to 50 comma-separated ids. Ids that match nothing are left out."
+      },
+      "required": false,
+      "description": "Only these orders: up to 50 comma-separated ids. Ids that match nothing are left out.",
+      "name": "ids",
+      "in": "query"
+     }
+    ]
+   },
+   "output": {
+    "type": "object",
+    "properties": {
+     "success": {
+      "type": "boolean",
+      "enum": [
+       true
+      ]
+     },
+     "data": {
+      "type": "object",
+      "properties": {
+       "margins": {
+        "type": "array",
+        "items": {
+         "$ref": "#/components/schemas/OrderMarginResource"
+        }
+       },
+       "nextCursor": {
+        "type": "string",
+        "nullable": true,
+        "description": "Pass it as `cursor` for the next page; null on the last page."
+       }
+      },
+      "required": [
+       "margins",
+       "nextCursor"
+      ]
+     }
+    },
+    "required": [
+     "success",
+     "data"
+    ]
+   }
+  },
   "orders.create": {
    "method": "POST",
    "path": "/api/v1/admin/resources/orders",
@@ -39119,6 +39250,141 @@
     "attachedAt"
    ]
   },
+  "OrderMarginResource": {
+   "type": "object",
+   "properties": {
+    "orderId": {
+     "type": "string"
+    },
+    "orderNumber": {
+     "type": "integer",
+     "nullable": true
+    },
+    "placedAt": {
+     "type": "string",
+     "nullable": true,
+     "format": "date-time",
+     "description": "When it was placed; null while it waits for its first payment, or when the store does not know."
+    },
+    "updatedAt": {
+     "type": "string",
+     "format": "date-time"
+    },
+    "counted": {
+     "type": "boolean",
+     "description": "False for an unfinished or cancelled order: it sold nothing, so its sales, costs and units are 0 and it has no lines. What a courier or a payment provider charged for it all the same is still said."
+    },
+    "currency": {
+     "type": "string",
+     "description": "The store's currency when the order was placed: every amount here is in it. An order in another currency is converted at the rate its checkout locked."
+    },
+    "netSalesMinor": {
+     "type": "integer",
+     "description": "The goods after discounts, returned goods and money given back; without tax. Money given back that names no item is taken off here and off no line, so the lines may add up to more."
+    },
+    "shippingMinor": {
+     "type": "integer",
+     "description": "The delivery charge the buyer paid, less what was given back of it; without tax."
+    },
+    "taxMinor": {
+     "type": "integer",
+     "description": "The tax of what was kept."
+    },
+    "revenueMinor": {
+     "type": "integer",
+     "description": "All the order brought in, without tax: goods, delivery and any charge of its own, after discounts, returned goods and money given back. Work out a profit from this, never from its parts: a later version may add to them. 0 for an order that is not `counted`."
+    },
+    "costMinor": {
+     "type": "integer",
+     "description": "What the kept units cost, as each item's cost stood when it was sold: only the units with a known cost (`unitsCosted`)."
+    },
+    "unitsKept": {
+     "type": "integer",
+     "description": "Units that cost the store something. A sold unit does unless it is back on the shelf, or never left: one that came back damaged, or was refunded and never sent back, still counts, and so does one still to be sent."
+    },
+    "unitsCosted": {
+     "type": "integer",
+     "description": "Those of `unitsKept` whose cost was known when they were sold. Fewer than `unitsKept`: `costMinor` is not the whole cost."
+    },
+    "courierChargeMinor": {
+     "type": "integer",
+     "nullable": true,
+     "description": "What couriers charged for the order's parcels, as they answered the bookings, with what they keep for collecting cash when they say so. Null: some parcel left whose charge nobody said (the store's own rider, a courier that names none). 0: no parcel left, or they were free. A booking that was refused or cancelled counts as no parcel."
+    },
+    "paymentFeesMinor": {
+     "type": "integer",
+     "nullable": true,
+     "description": "What payment providers kept of the order's payments. Null: a provider took money and has not said its fee, or said it in a currency with no known rate. 0: nothing went through a provider (cash, a payment recorded by hand, a gift card, nothing paid yet), or it was free. The fee of a disputed payment is not in it, as it is not in the store's own profit report."
+    },
+    "lines": {
+     "type": "array",
+     "items": {
+      "type": "object",
+      "properties": {
+       "orderItemId": {
+        "type": "string"
+       },
+       "productId": {
+        "type": "string"
+       },
+       "variantId": {
+        "type": "string",
+        "nullable": true
+       },
+       "quantity": {
+        "type": "integer"
+       },
+       "returnedQuantity": {
+        "type": "integer",
+        "description": "Units whose sale was taken back: those of accepted returns; all of them once the whole order was returned or refunded."
+       },
+       "unitsKept": {
+        "type": "integer",
+        "description": "The line's part of the order's `unitsKept`: a sold unit counts unless it is back on the shelf, or never left. The line cost `unitCostMinor` times this."
+       },
+       "netSalesMinor": {
+        "type": "integer",
+        "description": "The line after its discount and its returned units; without tax."
+       },
+       "unitCostMinor": {
+        "type": "integer",
+        "nullable": true,
+        "description": "What one unit cost when it was sold; null when the item had no cost then."
+       }
+      },
+      "required": [
+       "orderItemId",
+       "productId",
+       "variantId",
+       "quantity",
+       "returnedQuantity",
+       "unitsKept",
+       "netSalesMinor",
+       "unitCostMinor"
+      ]
+     },
+     "description": "The goods and services sold. A gift card is no sale until it is spent, so its line is not here."
+    }
+   },
+   "required": [
+    "orderId",
+    "orderNumber",
+    "placedAt",
+    "updatedAt",
+    "counted",
+    "currency",
+    "netSalesMinor",
+    "shippingMinor",
+    "taxMinor",
+    "revenueMinor",
+    "costMinor",
+    "unitsKept",
+    "unitsCosted",
+    "courierChargeMinor",
+    "paymentFeesMinor",
+    "lines"
+   ]
+  },
   "OrderQuoteResource": {
    "type": "object",
    "properties": {
@@ -42023,7 +42289,8 @@
       "admin",
       "support_request",
       "cod_return_to_sender",
-      "app"
+      "app",
+      "courier_return"
      ]
     },
     "appId": {

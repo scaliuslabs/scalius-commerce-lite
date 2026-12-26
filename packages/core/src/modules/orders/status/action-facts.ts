@@ -15,6 +15,7 @@ import {
     orderSupportRequests,
     PaymentRecordStatus,
     PaymentStatus,
+    ShipmentStatus,
 } from "@scalius/database/schema";
 import { eq, inArray, sql, type SQL } from "drizzle-orm";
 import { PAYMENT_HOLDING_STATUSES, PAYMENT_IN_FLIGHT_STATUSES } from "@scalius/shared/payment-record-state";
@@ -26,7 +27,9 @@ import {
     noRefundLocksOrderForColumnCondition,
     orderPaymentPlanStatusSql,
     shipmentClaimShipmentStatusSql,
+    refundedUnitsSql,
     unitsLeftSql,
+    unitsOutSql,
 } from "../../order-kernel";
 import { qualifiedColumn } from "../../../utils/qualified-column";
 import { noOpenOrderHoldCondition } from "../holds";
@@ -101,11 +104,12 @@ export async function giftCardOnlyTenders(
 const OUTER = qualifiedColumn(orders.id);
 const q = qualifiedColumn;
 
-/** One kind of line's units, still to hand over (`left`) or handed over. */
-function units(type: string | null, which: "left" | "handedOver"): SQL<number> {
-    const amount = which === "left"
-        ? unitsLeftSql()
-        : sql`${orderItems.fulfilledQuantity}`;
+/** Of an order's parcels, one held for staff comes before the latest: it locks the order, so the order must show it. */
+export const waitsForStaffFirst = sql`CASE WHEN ${deliveryShipments.status} = ${ShipmentStatus.RECONCILE_REQUIRED} THEN 0 ELSE 1 END`;
+
+/** One kind of line's units: still to hand over (`left`), handed over, or out (handed over and not back). */
+function units(type: string | null, which: "left" | "handedOver" | "out"): SQL<number> {
+    const amount = which === "left" ? unitsLeftSql() : which === "out" ? unitsOutSql() : sql`${orderItems.fulfilledQuantity}`;
     return sql<number>`(SELECT coalesce(sum(${amount}), 0) FROM ${orderItems}
         WHERE ${orderItems.orderId} = ${OUTER}${type ? sql` AND ${orderItems.fulfillmentType} = ${type}` : sql``})`.mapWith(Number);
 }
@@ -157,12 +161,17 @@ export function orderActionFactsSelection() {
         serviceLeft: units("service", "left").as("action_service_left"),
         shipSent: units("ship", "handedOver").as("action_ship_sent"),
         handedOver: units(null, "handedOver").as("action_handed_over"),
+        out: units(null, "out").as("action_units_out"),
+        goodsRefunded: sql<number>`CASE WHEN ${orders.paymentStatus} = ${PaymentStatus.PARTIALLY_REFUNDED} AND NOT EXISTS (SELECT 1 FROM ${orderItems}
+            WHERE ${orderItems.orderId} = ${OUTER} AND ${orderItems.quantity} > ${refundedUnitsSql()}) THEN 1 ELSE 0 END`.mapWith(Number).as("action_goods_refunded"),
+        restUncounted: sql<number>`EXISTS (SELECT 1 FROM ${deliveryShipments} WHERE ${deliveryShipments.orderId} = ${OUTER}
+            AND ${deliveryShipments.status} = ${ShipmentStatus.PARTIAL_DELIVERED} AND ${deliveryShipments.returningAt} IS NOT NULL)`.mapWith(Number).as("action_rest_uncounted"),
         autoLines: sql<number>`EXISTS (SELECT 1 FROM ${orderItems} WHERE ${orderItems.orderId} = ${OUTER}
             AND ${orderItems.fulfillmentType} IN ('digital', 'gift_card'))`.mapWith(Number).as("action_auto_lines"),
         latestShipmentStatus: sql<string | null>`(SELECT ${deliveryShipments.status} FROM ${deliveryShipments}
-            WHERE ${deliveryShipments.orderId} = ${OUTER} ORDER BY ${deliveryShipments.createdAt} DESC, ${deliveryShipments.id} DESC LIMIT 1)`.as("action_latest_shipment_status"),
+            WHERE ${deliveryShipments.orderId} = ${OUTER} ORDER BY ${waitsForStaffFirst}, ${deliveryShipments.createdAt} DESC, ${deliveryShipments.id} DESC LIMIT 1)`.as("action_latest_shipment_status"),
         latestShipmentRawStatus: sql<string | null>`(SELECT ${deliveryShipments.rawStatus} FROM ${deliveryShipments}
-            WHERE ${deliveryShipments.orderId} = ${OUTER} ORDER BY ${deliveryShipments.createdAt} DESC, ${deliveryShipments.id} DESC LIMIT 1)`.as("action_latest_shipment_raw_status"),
+            WHERE ${deliveryShipments.orderId} = ${OUTER} ORDER BY ${waitsForStaffFirst}, ${deliveryShipments.createdAt} DESC, ${deliveryShipments.id} DESC LIMIT 1)`.as("action_latest_shipment_raw_status"),
         refundLocksOrder: sql<number>`NOT (${noRefundLocksOrderForColumnCondition(OUTER)})`.mapWith(Number).as("action_refund_locks_order"),
         refundInFlight: sql<number>`NOT (${noActiveRefundAttemptForOrderColumnCondition(OUTER)})`.mapWith(Number).as("action_refund_in_flight"),
         paymentSessionActive: sql<number>`${activePaymentSessionAttemptExistsCondition(OUTER)}`.mapWith(Number).as("action_payment_session_active"),
@@ -211,6 +220,9 @@ export interface OrderActionFactsRow {
     serviceLeft: number;
     shipSent: number;
     handedOver: number;
+    out: number;
+    goodsRefunded: number;
+    restUncounted: number;
     /** Some line is sent once paid (a download, a gift card). */
     autoLines: number;
     latestShipmentStatus: string | null;
@@ -260,6 +272,9 @@ export function orderActionsFromFacts(facts: OrderActionFactsRow, nowSeconds = M
             { fulfillmentType: "service", left: facts.serviceLeft, handedOver: facts.handedOver - facts.shipSent },
             ...(facts.autoLines ? [{ fulfillmentType: "digital", left: 0, handedOver: 0 }] : []),
         ]),
+        unitsOut: facts.out,
+        goodsRefunded: Boolean(facts.goodsRefunded),
+        restUncounted: Boolean(facts.restUncounted),
         latestShipment: latestShipment && { status: latestShipment.status },
         refundLocksOrder: Boolean(facts.refundLocksOrder),
         refundInFlight: Boolean(facts.refundInFlight),

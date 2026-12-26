@@ -16,17 +16,14 @@ export interface HandOverUnitRow {
 export function summarizeHandOverUnits(rows: readonly HandOverUnitRow[]) {
     const left = { ship: 0, pickup: 0, service: 0 };
     let shipUnitsSent = 0;
-    let unitsHandedOver = 0;
     let cashFitsLines = true;
     for (const row of rows) {
         const type = row.fulfillmentType as keyof typeof left;
         if (type in left) left[type] += Math.max(0, Number(row.left) || 0);
         if (isAutoFulfillmentType(row.fulfillmentType as FulfillmentType)) cashFitsLines = false;
-        const out = Math.max(0, Number(row.handedOver) || 0);
-        unitsHandedOver += out;
-        if (type === "ship") shipUnitsSent += out;
+        if (type === "ship") shipUnitsSent += Math.max(0, Number(row.handedOver) || 0);
     }
-    return { unitsLeft: left, shipUnitsSent, unitsHandedOver, cashFitsLines };
+    return { unitsLeft: left, shipUnitsSent, cashFitsLines };
 }
 
 const CLOSED_SHIPMENT_STATUSES = new Set(["cancelled", "failed", "returned"]);
@@ -53,6 +50,12 @@ export interface OrderActionRow {
 /** What the reads beside the row say: the lines, the latest parcel, work in progress and the money facts. */
 export interface OrderActionReads {
     units: ReturnType<typeof summarizeHandOverUnits>;
+    /** Units that left and are not back (`unitsOutSql`). */
+    unitsOut: number;
+    /** Refunds took every item off the order. */
+    goodsRefunded?: boolean;
+    /** The rest of a partly delivered parcel waits to be counted. */
+    restUncounted?: boolean;
     latestShipment: { status: string } | null;
     /** A refund locks the order (`locksOrder`): its outcome is open or its money is being recorded. */
     refundLocksOrder: boolean;
@@ -78,6 +81,9 @@ export function presentOrderActions(order: OrderActionRow, reads: OrderActionRea
         requiresShipping: order.requiresShipping !== false,
         fulfillmentStatus: order.fulfillmentStatus,
         ...reads.units,
+        unitsOut: reads.unitsOut,
+        goodsRefunded: reads.goodsRefunded,
+        restUncounted: reads.restUncounted,
         pickupOrder: order.shippingMethodKind === "pickup",
         pickupReady: order.pickupReadyAt !== null && order.pickupReadyAt !== undefined,
         courierBooked: reads.latestShipment !== null && !CLOSED_SHIPMENT_STATUSES.has(reads.latestShipment.status.toLowerCase()),

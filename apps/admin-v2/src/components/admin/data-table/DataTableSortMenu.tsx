@@ -1,4 +1,4 @@
-import { Suspense, lazy } from "react";
+import { Suspense } from "react";
 import { ArrowUpDown } from "lucide-react";
 import { Button } from "~/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "~/components/ui/popover";
@@ -7,6 +7,7 @@ import { useMessages } from "~/i18n";
 import { dataTableMessages } from "~/i18n/data-table";
 import { columnLabel, sortableColumns } from "./DataTableColumnMenu";
 import type { Table, TableRowData } from "./table-config";
+import { lazy } from "~/lib/lazy";
 
 /** A field the list sorts by on the server. */
 export interface SortField {

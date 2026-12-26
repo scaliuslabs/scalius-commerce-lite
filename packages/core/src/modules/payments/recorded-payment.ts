@@ -381,6 +381,7 @@ export async function recordOrderPayment(
       updatedAt: sql<Date>`unixepoch()`.as("updated_at"),
       settlementProvenance: sql<typeof settlement.settlementProvenance>`${settlement.settlementProvenance}`.as("settlement_provenance"),
       notForgivenMinor: sql<number>`0`.as("not_forgiven_minor"),
+      settlementFeeMinor: sql<null>`NULL`.as("settlement_fee_minor"),
     }).from(orders).where(orderUnchanged)).onConflictDoNothing({ target: orderPayments.id }) as unknown as SQLiteBatchItem,
     db.update(orders).set({
       ...(placed ? { status } : {}),

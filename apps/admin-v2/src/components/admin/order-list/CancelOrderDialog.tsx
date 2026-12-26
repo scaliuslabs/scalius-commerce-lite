@@ -109,11 +109,13 @@ export function CancelOrderDialog({
 export function OrderRowCancelDialog({
   order,
   pending,
+  open,
   onOpenChange,
   onConfirm,
 }: {
   order: OrderListItem | null;
   pending: boolean;
+  open: boolean;
   onOpenChange: (open: boolean) => void;
   onConfirm: (order: OrderListItem, reason?: CancelReason, notifyCustomer?: boolean) => void;
 }) {
@@ -128,7 +130,7 @@ export function OrderRowCancelDialog({
   });
   return (
     <CancelOrderDialog
-      open={order !== null}
+      open={open}
       onOpenChange={onOpenChange}
       orderName={shown ? formatOrderNumber(shown.orderNumber, shown.id) : ""}
       restock={items.data ? restockedUnits({ items: items.data }) : null}

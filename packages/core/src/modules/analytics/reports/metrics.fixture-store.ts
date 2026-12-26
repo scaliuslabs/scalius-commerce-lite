@@ -34,6 +34,7 @@ export function seedKnownAnswerStore(f: AnalyticsFixture): void {
     lines: [{ id: "o2_b", productId: "prod_b", variantId: "var_b", quantity: 1, unitMinor: 30_000 }],
   });
   f.cod({ orderId: "o2", status: "returned" });
+  f.returnCase({ id: "ret_o2", orderId: "o2", status: "completed", lines: [{ itemId: "o2_b", variantId: "var_b", approved: 1 }] });
   f.shipment({ id: "s2", orderId: "o2", status: "returned", courier: "Pathao", providerType: "pathao", createdAt: "2026-08-07T09:00:00+06:00" });
 
   // O3: prepaid, tax-exclusive, c1's second order, one Tee returned, ৳200 refunded.

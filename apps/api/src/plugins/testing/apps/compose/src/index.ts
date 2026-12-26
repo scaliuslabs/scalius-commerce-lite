@@ -6,7 +6,7 @@
 // signed-in parts) with a merchant-picked promo image, a listing skin with
 // the category's children, a buy-box line with the SKU code and EMI, a heavy
 // part deferred past the first paint, the cart drawer and the cart page, and
-// one component that always fails (the store must draw on without it).
+// one component that always fails (the store must draw on without it), and a help button over the page.
 
 import { definePlugin, PLUGIN_API_VERSION, ui, type PluginManifestInput } from "@scalius/plugin-sdk";
 
@@ -31,6 +31,7 @@ export const manifest = {
       },
       { type: "product_code", name: "Product code and EMI", targets: ["product.buy_box.after"], settings: [] },
       { type: "spec_wall", name: "Specification wall", targets: ["product.below"], settings: [] },
+      { type: "help_button", name: "Help button", targets: ["float.button"], settings: [] },
       { type: "broken", name: "Always fails", targets: ["header.actions"], settings: [] },
     ],
     skins: [

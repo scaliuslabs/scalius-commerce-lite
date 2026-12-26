@@ -201,6 +201,7 @@ function appCourier(
     id: qualifiedProviderId(installation.pluginId, declaration.id),
     label: declaration.name,
     countries: declaration.kind === "courier" ? declaration.countries : "any",
+    files: runtime.env.BUCKET,
     ...(declaration.locations ? { requiredLocations: declaration.locations.required } : {}),
     ...(declaration.bookingOptions ? { bookingOptions: declaration.bookingOptions } : {}),
     ...(declaration.statusWords ? {

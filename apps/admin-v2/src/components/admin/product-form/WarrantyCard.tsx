@@ -9,8 +9,9 @@ import { useMessages } from "~/i18n";
 import { productMessages } from "~/i18n/products";
 import type { ProductFormValues } from "./types";
 import { LazyPart } from "~/components/admin/states/loading-sign";
+import { lazy } from "~/lib/lazy";
 
-const WarrantyPolicyPicker = React.lazy(() =>
+const WarrantyPolicyPicker = lazy(() =>
   import("./WarrantyPolicyPicker").then((module) => ({ default: module.WarrantyPolicyPicker })));
 
 export function WarrantyCard({ form, readOnly }: {

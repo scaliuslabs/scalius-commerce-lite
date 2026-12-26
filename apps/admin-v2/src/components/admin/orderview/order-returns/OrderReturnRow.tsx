@@ -37,7 +37,7 @@ export function OrderReturnRow({
   const canReceive = (orderReturn.status === "approved" || orderReturn.status === "receiving")
     && orderReturn.lines.some((line) => getOutstandingReceiptQuantity(line) > 0);
   const trackedLineIds = new Set(orderReturn.lines.filter((line) => line.inventoryTracked).map((line) => line.id));
-  const courierReturn = orderReturn.source === "cod_return_to_sender";
+  const courierReturn = orderReturn.source === "cod_return_to_sender" || orderReturn.source === "courier_return";
   // A store with several locations sees where each receipt's units went back into stock.
   const restocked = orderReturn.receipts.some((receipt) => receipt.restockQuantity > 0 && receipt.restockLocationId);
   const { data: locations } = useQuery({ ...inventoryLocationsQueryOptions(true), enabled: restocked });

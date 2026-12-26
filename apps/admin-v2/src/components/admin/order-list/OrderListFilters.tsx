@@ -1,4 +1,4 @@
-import { lazy, Suspense, useState } from "react";
+import { Suspense, useState } from "react";
 import { Calendar as CalendarIcon } from "lucide-react";
 import type { DateRange } from "react-day-picker";
 import { Button } from "~/components/ui/button";
@@ -11,6 +11,7 @@ import { isQualifiedProviderId } from "@scalius/shared/plugins/providers/ids";
 import { useAppPaymentMethodNames } from "~/hooks/use-app-payment-method-names";
 import { SearchableSelect, type SearchableSelectOption } from "~/components/ui/searchable-select";
 import { formatDateOnly, parseDateOnly } from "~/lib/date-only";
+import { lazy } from "~/lib/lazy";
 import { formatDateTime, useMessages } from "~/i18n";
 import {
   deliveryMethodLabel,

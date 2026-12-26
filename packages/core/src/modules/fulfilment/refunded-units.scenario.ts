@@ -19,6 +19,7 @@ import { processRefund } from "../payments/refund-service";
 import { bulkFulfillOrders, bulkShipOrders } from "./bulk";
 import { markOrderDelivered } from "./delivery-outcomes";
 import { recordOrderFulfilment, voidOrderFulfilment } from "./ledger";
+import { sendParcelAgain, takeParcelBack } from "./parcel-back";
 import { cancelCourierParcel, followParcel } from "./parcel-cancel";
 
 const STAFF = { type: "admin" as const, id: null };
@@ -57,6 +58,9 @@ export function refundedUnitsOrder(id: string, units: Units): string {
 const key = (what: string) => `${what}-${crypto.randomUUID()}`;
 /** What the courier was told to carry. */
 const booked: Array<number | null> = [];
+/** The cash each booking asked the rider to collect, in minor units. */
+export const cashAsked: number[] = [];
+const bookedParcels: string[] = [];
 export const gateway = createFakeGateway();
 export const inTransit: Courier["trackShipment"] = async () => ({ status: "in_transit", rawStatus: "In transit", updatedAt: "2026-01-01T00:00:00.000Z" });
 /** What the courier answers when it is asked to cancel, and where the parcel is; a test sets others. */
@@ -66,6 +70,8 @@ const couriers = createCourierProviders([{
   setup: async (provider) => ({ settings: {}, readiness: getDeliveryProviderReadinessSummary({ type: provider.type, activationBlockers: [], isActive: provider.isActive }) }),
   createShipment: async (input) => {
     booked.push(input.itemCount);
+    cashAsked.push(input.codAmountMinor);
+    bookedParcels.push(input.idempotencyKey);
     return { externalId: key("X"), trackingId: key("T"), status: "pending" as const, rawStatus: "Pending", chargeMinor: null, label: null };
   },
   trackShipment: (input, call) => courier.track(input, call),
@@ -75,11 +81,11 @@ const couriers = createCourierProviders([{
 
 const linesOf = (id: string, units: Units) => SKUS.flatMap((sku) => units[sku] ? [{ id: `${id}_${sku}`, quantity: units[sku] }] : []);
 /** Gives back what the units cost, or `amountMinor`. */
-export const refund = (db: Database, id: string, units: Units, options: { declined?: true; amountMinor?: number } = {}) => {
+export const refund = (db: Database, id: string, units: Units, options: { declined?: true; amountMinor?: number; goodwill?: true } = {}) => {
   if (options.declined) gateway.state.refundError = new ProviderError("declined", "The refund window has closed.", { code: "window_closed" });
   const lines = linesOf(id, units);
   return processRefund(db, {
-    orderId: id, amountMinor: options.amountMinor ?? lines.reduce((sum, line) => sum + line.quantity * PRICE, 0), reason: "requested_by_customer", requestKey: key("refund"),
+    orderId: id, amountMinor: options.amountMinor ?? lines.reduce((sum, line) => sum + line.quantity * PRICE, 0), reason: "requested_by_customer", requestKey: key("refund"), manualSettlementConfirmed: true, ...(options.goodwill ? { goodwill: true } : {}),
     lines: lines.map((line) => ({ orderItemId: line.id, quantity: line.quantity })),
   }, undefined, gateway.providers);
 };
@@ -91,15 +97,17 @@ const sendInBulk = async (db: Database, id: string) => (await bulkFulfillOrders(
 const book = async (db: Database, id: string) => (await bulkShipOrders(db, [id], "prov_1", {}, undefined, couriers))[0]!;
 /** Books what is left, and answers the parcel. */
 export async function bookParcel(db: Database, id: string): Promise<string> {
-  expect(await book(db, id)).toMatchObject({ success: true });
-  return (await db.select({ id: deliveryShipments.id }).from(deliveryShipments).where(and(eq(deliveryShipments.orderId, id), eq(deliveryShipments.status, "pending"))).get())!.id;
+  const answer = await book(db, id);
+  // A refusal in its own words, not "expected true".
+  expect(answer.success ? "booked" : answer, `the booking of ${id}`).toBe("booked");
+  return bookedParcels.at(-1)!;
 }
 /** Staff press Cancel booking. */
 export const cancelBooking = (db: Database, id: string, shipmentId: string) => cancelCourierParcel(db, { orderId: id, shipmentId, actorId: null, couriers });
 /** The courier's push, applied as its webhook applies it. */
 export async function push(db: Database, shipmentId: string, status: CourierShipmentStatus, rawStatus: string = status) {
   const applied = await applyCourierReport(db, shipmentId, { status, rawStatus });
-  if (applied.outcome === "applied") await followParcel(db, shipmentId, status);
+  if (applied.outcome === "applied") await followParcel(db, shipmentId, applied.status);
   return applied.outcome;
 }
 
@@ -428,12 +436,12 @@ export async function assertRefundedUnitsWalk(db: Database, open: (sql: string) 
           expect({ lines, onShelf }, `${id} came back before it did`).toEqual({ lines: now.lines, onShelf: now.shelf });
           return parcel;
         },
-        /** One of several is there: the last one brings its whole order back, which is another story. */
+        /** It is there: the courier may say so, and staff do. */
         async arriveBack() {
           const [parcel] = await parcelsIn("returning");
-          const out = await db.select({ id: orderFulfillments.id }).from(orderFulfillments).where(and(eq(orderFulfillments.orderId, id), eq(orderFulfillments.status, "active"))).all();
-          if (!parcel || out.length < 2 || now.status !== "shipped") return "skip";
-          return await push(db, parcel, "returned") === "applied" ? parcel : "skip";
+          if (!parcel) return "skip";
+          if (random(2)) await push(db, parcel, "returned");
+          return random(2) ? (await takeParcelBack(db, { orderId: id, shipmentId: parcel, actorId: null })).outcome : `again: ${(await sendParcelAgain(db, { orderId: id, shipmentId: parcel, actorId: null })).outcome}`;
         },
         deliver: () => markOrderDelivered(db, id),
         async sendBack() {
@@ -479,8 +487,8 @@ export async function assertRefundedUnitsWalk(db: Database, open: (sql: string) 
         const rows = Object.values(after.lines);
         const badge = rows.every((line) => line.left === 0) ? (rows.some((line) => line.sent > 0) ? "complete" : "refunded") : rows.every((line) => line.sent === 0) ? "pending" : "partial";
         expect(after.badge, `badge, ${at}`).toBe(badge);
-        // Nothing left and something sent: the order has gone on (not yet when one of its parcels arrived back: it goes back to confirmed first).
-        if (name !== "arriveBack" && !log.some((each) => each.startsWith("arriveBack shp_")) && rows.every((line) => line.left === 0) && rows.some((line) => line.sent > 0)) expect(after.status, `status, ${at}`).not.toBe("confirmed");
+        // Nothing left and something sent: the order has gone on.
+        if (rows.every((line) => line.left === 0) && rows.some((line) => line.sent > 0)) expect(after.status, `status, ${at}`).not.toBe("confirmed");
       }
     }
     // The next order starts from the shelf this one leaves, holding nothing.

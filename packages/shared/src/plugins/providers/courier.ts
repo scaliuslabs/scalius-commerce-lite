@@ -35,6 +35,7 @@ import {
 // The states themselves live beside the shipment machine (zod-free), so an
 // app's code that reads them never carries this port's schemas.
 import { COURIER_SHIPMENT_STATUSES } from "../../shipment-state";
+import { SHIPMENT_DOCUMENT_MAX_BYTES } from "../../shipment-documents";
 
 export const courierShipmentStatusSchema = z.enum(COURIER_SHIPMENT_STATUSES);
 export type CourierShipmentStatus = z.infer<typeof courierShipmentStatusSchema>;
@@ -159,10 +160,18 @@ export const courierShipmentInputSchema = z.object({
 }).strict();
 export type CourierShipmentInput = z.infer<typeof courierShipmentInputSchema>;
 
+const https = (value: string) => value.startsWith("https://") && !/^https:\/\/[^/?#]*@/.test(value);
+/** Base64 of what begins with `%PDF-`; its lines may be broken. */
+const PDF_BASE64 = /^\s*JVBERi[0-3][A-Za-z0-9+/\s]*(?:=\s*){0,2}$/;
+const withinPaperLimit = (value: string) => Math.floor(value.replace(/[\s=]+/g, "").length * 3 / 4) <= SHIPMENT_DOCUMENT_MAX_BYTES;
+
+const LABEL_RULE = "Answer { url }, an https address of at most 2048 characters without a user name or password, { pdfBase64 }, the base64 of a PDF of at most 1 MiB, or null.";
+
+/** What a label must be for the store to use it. A store books the parcel whatever its label is, and says that it is missing (`salvage.ts`). */
 const courierLabelSchema = z.union([
-  z.object({ url: z.string().url().max(2048).refine((value) => value.startsWith("https://"), "Use an https URL.") }).strict(),
-  z.object({ pdfBase64: z.string().min(8).max(1_400_000).regex(/^[A-Za-z0-9+/]+={0,2}$/) }).strict(),
-]);
+  z.object({ url: z.string().url(LABEL_RULE).max(2048, LABEL_RULE).refine(https, LABEL_RULE) }).strict(),
+  z.object({ pdfBase64: z.string().min(8, LABEL_RULE).max(1_450_000, LABEL_RULE).regex(PDF_BASE64, LABEL_RULE).refine(withinPaperLimit, LABEL_RULE) }).strict(),
+], { error: LABEL_RULE });
 
 /** A booking as the courier confirmed it. */
 export const courierShipmentSchema = z.object({
@@ -175,7 +184,13 @@ export const courierShipmentSchema = z.object({
   rawStatus: text(100),
   /** The delivery charge the courier quoted for this booking, in minor units of the order currency. */
   chargeMinor: providerMinorSchema.nullable(),
-  /** A printable label: a URL the courier hosts, or a PDF the platform stores privately. */
+  /**
+   * A printable label: an https URL the courier hosts, or a PDF of at most
+   * 1 MiB (base64; line breaks are fine) the store keeps privately. One it
+   * cannot keep is missing, and the parcel is booked. Ask the courier for it
+   * in a request of its own, after the booking, and answer null when only the
+   * label failed: raise here and staff must look for a parcel that is booked.
+   */
   label: courierLabelSchema.nullable(),
   /** The courier's own booking facts kept with the shipment for staff (fee, invoice): never contact data or secrets. */
   details: providerDetailsSchema.optional(),

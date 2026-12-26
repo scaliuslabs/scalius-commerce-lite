@@ -39,6 +39,9 @@ const OVERTAKING_FACTS = [
     "left",
     /** The buyer has it. */
     "handed_over",
+    /** It is delivered, or completed: after a cancel or a return its parcel reached the buyer all the same. */
+    "delivered_after_all",
+    "completed",
     /** It stands ready for its buyer to collect. */
     "ready",
     /** The parcel the message names came to an end, or is on its way back. */
@@ -71,9 +74,9 @@ export const ORDER_MESSAGE_OVERTAKEN_BY: Readonly<Record<OrderNotificationType, 
     order_shipped: ["cancelled", "refunded", "returned", "handed_over", "parcel_over"],
     order_ready_for_pickup: ["cancelled", "refunded", "returned", "handed_over"],
     order_delivered: ["returned"],
-    order_completed: ["refunded", "returned"],
-    order_cancelled: [],
-    order_returned: [],
+    order_completed: ["refunded", "returned", "delivered_after_all"],
+    order_cancelled: ["refunded", "returned", "delivered_after_all", "completed"],
+    order_returned: ["delivered_after_all", "completed"],
     // It shows the order as it is when it goes.
     order_updated: ["cancelled", "refunded", "returned"],
     return_approved: ["return_over"],

@@ -1,5 +1,6 @@
-import { lazy, Suspense, type ComponentProps } from "react";
+import { Suspense, type ComponentProps } from "react";
 import type { CustomFieldsCard as CustomFieldsCardType } from "./CustomFieldsCard";
+import { lazy } from "~/lib/lazy";
 
 // The Custom data card (its field inputs, the media picker's copy and the
 // card's own save) loads just after the page that shows it: the order and

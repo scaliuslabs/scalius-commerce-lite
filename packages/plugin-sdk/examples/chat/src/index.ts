@@ -23,6 +23,8 @@
 // paid: in words while WhatsApp still takes them, else by the merchant's own
 // template. Every step is keyed by the buyer's message, so a redelivery repeats
 // nothing.
+// On the store's pages it shows a chat button (`float.button`, src/storefront.tsx): a link that needs no JavaScript, and
+// with it (src/islands/contact.ts) a panel in the same box.
 // Deterministic and offline: a test fixture, not a shipped app.
 
 import {
@@ -87,6 +89,13 @@ export const manifest = {
         { key: "contact", name: "Contact", type: "single_line_text" },
       ],
     },
+  },
+  // The number is the storefront's to know (`public`): the button links to it.
+  settings: [{ key: "whatsapp", label: "WhatsApp number", type: "text", default: "", maxLength: 20, public: true, help: "With its country code. The store's pages then show a chat button." }],
+  storefront: {
+    components: [{ type: "contact", name: "Chat button", targets: ["float.button"], settings: [] }],
+    islands: [{ name: "contact" }],
+    stylesheet: true,
   },
   providers: {
     messaging: [{

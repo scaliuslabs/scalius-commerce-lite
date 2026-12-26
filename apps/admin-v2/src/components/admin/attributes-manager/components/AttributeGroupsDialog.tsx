@@ -29,7 +29,8 @@ import { useCommand } from "~/lib/use-command";
  * Each change saves at once (like the values editor); deleting a group
  * leaves its attributes ungrouped.
  */
-export function AttributeGroupsDialog({ open, onClose, canEdit }: { open: boolean; onClose: () => void; canEdit: boolean }) {
+export function AttributeGroupsDialog({ open, onOpenChange, canEdit }: { open: boolean; onOpenChange: (open: boolean) => void; canEdit: boolean }) {
+  const onClose = () => onOpenChange(false);
   const t = useMessages(attributeTypeMessages);
   const queryClient = useQueryClient();
   const { data, isPending } = useQuery({ ...attributeGroupsQueryOptions(), enabled: open });

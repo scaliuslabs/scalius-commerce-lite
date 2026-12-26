@@ -1,5 +1,4 @@
 import {
-  lazy,
   memo,
   Suspense,
   useCallback,
@@ -14,6 +13,7 @@ import { MoreHorizontal } from "lucide-react";
 import type { DataTableRowActionsMenuProps } from "./DataTableRowActionsMenu";
 import { useMessages } from "~/i18n";
 import { resourceMessages } from "~/i18n/resource";
+import { lazy } from "~/lib/lazy";
 
 export interface ExtraAction {
   label: string;

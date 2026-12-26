@@ -6,7 +6,7 @@
 // its URL, so a link (Settings › Languages, a product's Translate action)
 // opens the same item.
 import { seededName } from "~/lib/seeded-names";
-import { lazy, Suspense, useEffect, useState } from "react";
+import { Suspense, useEffect, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { ArrowLeft, Languages } from "lucide-react";
@@ -38,6 +38,7 @@ import { STATUS_BADGE, TYPE_LABEL_KEYS, translationNavigationKeepsDraft } from "
 import { SaveBarProvider } from "~/components/admin/shared/SaveBar";
 import { canEditTranslations, readableTranslationTypes } from "./translation-permissions";
 import { AdminApiResponseError } from "~/lib/admin-api-error";
+import { lazy } from "~/lib/lazy";
 import { Field } from "~/components/ui/field";
 
 // The editor downloads when the first item opens. Rich text fields use the

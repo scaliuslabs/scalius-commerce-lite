@@ -1,4 +1,4 @@
-import { lazy, Suspense, useMemo, useRef, useState } from "react";
+import { Suspense, useMemo, useRef, useState } from "react";
 import { IdText } from "~/components/admin/data-table/cells";
 import { createFileRoute } from "@tanstack/react-router";
 import { ListTree } from "lucide-react";
@@ -15,6 +15,7 @@ import { apiData } from "~/lib/api";
 import { queryKeys } from "~/lib/query-keys";
 import { warmRouteQuery } from "~/lib/route-query-warming";
 import { attributesQueryOptions, type AttributeDto } from "~/lib/api-query-options/attributes";
+import { lazy } from "~/lib/lazy";
 import { useCatalogActionPermissions } from "~/hooks/use-catalog-action-permissions";
 import { Button } from "~/components/ui/button";
 import type { ColumnDef } from "~/components/admin/data-table/table-config";
@@ -181,13 +182,13 @@ function AttributesPage() {
         }}
       />
       <Suspense fallback={null}>
-        {groupsOpen !== null ? <AttributeGroupsDialog open={groupsOpen} onClose={() => setGroupsOpen(false)} canEdit={can.canEdit} /> : null}
+        {groupsOpen !== null ? <AttributeGroupsDialog open={groupsOpen} onOpenChange={setGroupsOpen} canEdit={can.canEdit} /> : null}
         {dialog.key > 0 ? (
           <AttributeDialog
             key={dialog.key}
             open={editing !== null}
             attribute={dialog.target === "new" ? undefined : dialog.target}
-            onClose={() => setEditing(null)}
+            onOpenChange={(open) => { if (!open) setEditing(null); }}
           />
         ) : null}
       </Suspense>

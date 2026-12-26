@@ -1,7 +1,8 @@
-import { lazy, Suspense } from "react";
+import { Suspense } from "react";
 import { Skeleton } from "~/components/ui/skeleton";
 import type { SettingWidgetProps } from "./SchemaSettingsForm";
 import { Field } from "~/components/ui/field";
+import { lazy } from "~/lib/lazy";
 
 // The picker and its copy load when a Content types section is first edited.
 const ObjectTypeField = lazy(() =>

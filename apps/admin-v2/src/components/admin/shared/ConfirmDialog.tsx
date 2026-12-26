@@ -1,4 +1,4 @@
-import { lazy, Suspense, useState, type ReactNode } from "react";
+import { Suspense, useState, type ReactNode } from "react";
 import { Loader2 } from "lucide-react";
 import { typedConfirmMatches } from "./typed-confirm";
 
@@ -16,6 +16,7 @@ import {
 } from "~/components/ui/alert-dialog";
 import { useMessages } from "~/i18n";
 import { resourceMessages } from "~/i18n/resource";
+import { lazy } from "~/lib/lazy";
 
 interface ConfirmDialogProps {
   open: boolean;
