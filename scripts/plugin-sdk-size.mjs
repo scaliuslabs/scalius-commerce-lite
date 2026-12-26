@@ -124,8 +124,8 @@ export const SDK_SIZE_BUDGETS_KIB = {
     // Tooling: they run in Node; the ceiling only stops a runaway.
     "./fixtures": 16.5, // 15.0 (15.0)
     // What three parts of the app platform declare: an order slot's fields and a route's proof, the link that saves
-    // a file with its two limits, and a chat's words and pay link.
-    "./manifest": 1525, // MEASURE
+    // a file with its two limits, a chat's words and pay link, and the styles of a theme's looks.
+    "./manifest": 1509, // 1507.9 (1460.2)
     // The harness answers every stable operation as the sealed contract does (+105, the wave's operations) and
     // checks and sends an admin screen as the dashboard does (+21, the newer blocks and the form logic).
     // It also runs a full screen and an app's own device outside the dashboard as the store does.
