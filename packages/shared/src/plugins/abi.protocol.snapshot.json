@@ -592,7 +592,6 @@
         }
        },
        "paymentMethod": {
-        "default": null,
         "anyOf": [
          {
           "type": "object",
@@ -1455,7 +1454,6 @@
         }
        },
        "paymentMethod": {
-        "default": null,
         "anyOf": [
          {
           "type": "object",
@@ -2534,7 +2532,6 @@
         }
        },
        "paymentMethod": {
-        "default": null,
         "anyOf": [
          {
           "type": "object",
@@ -3475,7 +3472,6 @@
         }
        },
        "paymentMethod": {
-        "default": null,
         "anyOf": [
          {
           "type": "object",
@@ -4450,7 +4446,6 @@
         }
        },
        "paymentMethod": {
-        "default": null,
         "anyOf": [
          {
           "type": "object",
@@ -5370,7 +5365,6 @@
         }
        },
        "paymentMethod": {
-        "default": null,
         "anyOf": [
          {
           "type": "object",
@@ -6269,7 +6263,6 @@
         }
        },
        "paymentMethod": {
-        "default": null,
         "anyOf": [
          {
           "type": "object",
@@ -7139,7 +7132,6 @@
          }
         },
         "paymentMethod": {
-         "default": null,
          "anyOf": [
           {
            "type": "object",
