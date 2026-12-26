@@ -57,14 +57,14 @@ export function confirmLineChoice(words: ConfirmChoiceWords, doc: Document = doc
   dialog.dataset.cartLineConfirm = "";
   // The private pages' anatomy: a theme's tokens reach the dialog by these hooks (never a stylesheet).
   dialog.dataset.private = "dialog";
-  dialog.className = "m-auto w-[min(32rem,calc(100vw-2rem))] rounded-xl border border-border bg-card p-0 text-card-foreground shadow-xl backdrop:bg-black/50";
+  dialog.className = "m-auto w-[min(32rem,calc(100vw-2rem))] rounded-card border border-border bg-card p-0 text-card-foreground shadow-float backdrop:bg-black/50";
 
   const form = doc.createElement("form");
   form.method = "dialog";
   form.className = "grid gap-4 p-5";
   const title = doc.createElement("h2");
   title.id = `${id}-title`;
-  title.className = "text-lg font-semibold text-foreground";
+  title.className = "type-block text-foreground";
   title.textContent = words.title;
   title.dataset.part = "dialog-title";
   const text = doc.createElement("p");
@@ -106,14 +106,14 @@ export function confirmLineChoice(words: ConfirmChoiceWords, doc: Document = doc
   actions.dataset.part = "dialog-actions";
   const back = doc.createElement("button");
   back.type = "button";
-  back.className = "min-h-11 rounded-md border border-border px-4 py-2 text-center text-sm font-medium text-foreground hover:bg-muted max-sm:grow";
+  back.className = "min-h-11 rounded-button border border-border px-4 py-2 text-center text-sm font-medium text-foreground hover:bg-muted max-sm:grow";
   back.textContent = themeLabel(doc, "dialog.goBack") ?? words.goBack;
   back.dataset.part = "dialog-back";
   back.dataset.control = "action";
   const confirm = doc.createElement("button");
   confirm.type = "submit";
   confirm.disabled = box !== null;
-  confirm.className = "min-h-11 rounded-md bg-primary px-4 py-2 text-center text-sm font-semibold text-primary-foreground disabled:cursor-not-allowed disabled:opacity-50 max-sm:grow";
+  confirm.className = "min-h-11 rounded-button bg-primary px-4 py-2 text-center text-sm font-semibold text-primary-foreground disabled:cursor-not-allowed disabled:opacity-50 max-sm:grow";
   confirm.textContent = themeLabel(doc, "dialog.confirm") ?? words.confirm;
   confirm.dataset.part = "dialog-confirm";
   actions.append(back, confirm);

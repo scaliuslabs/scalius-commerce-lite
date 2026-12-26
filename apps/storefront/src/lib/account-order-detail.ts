@@ -193,7 +193,7 @@ function openSupportForm(type: CustomerOrderSupportRequestType): void {
   (itemsList?.querySelector("input") ?? reasons?.querySelector("input"))?.focus();
 }
 
-const RETURN_QUANTITY_CLASS = "h-11 w-20 rounded-lg border border-input bg-background px-2 text-end tabular-nums";
+const RETURN_QUANTITY_CLASS = "h-11 w-20 rounded-control border border-input bg-background px-2 text-end tabular-nums";
 
 /** The chosen return lines; null when the form names items but none is chosen. */
 function chosenReturnItems(): Array<{ orderItemId: string; quantity: number }> | null | undefined {
@@ -230,7 +230,7 @@ function renderSupport(detail: AccountOrderDetail): void {
       return text ? `<p class="mt-1 text-foreground">${escapeHtml(text)}</p>` : "";
     };
     requests.innerHTML = detail.supportRequests.map((request) => `
-      <article class="rounded-lg border border-border p-4 text-sm">
+      <article class="rounded-card border border-border p-4 text-sm">
         <h3 class="font-medium text-foreground">${escapeHtml(requestLabel(request.type, request.status))}</h3>
         <p class="mt-1 text-muted-foreground">${escapeHtml(requestReason(request.reason))}</p>${returnAddress(request)}
         <time class="mt-1 block text-muted-foreground" datetime="${escapeHtml(request.submittedAt || request.createdAt || "")}">${escapeHtml(formatAccountDate(request.submittedAt || request.createdAt))}</time>
@@ -240,7 +240,7 @@ function renderSupport(detail: AccountOrderDetail): void {
   if (actions) {
     actions.hidden = !canRequest;
     actions.innerHTML = detail.supportRequestActions.map((action) => `
-      <button type="button" data-support-request-type="${escapeHtml(action.type)}" ${action.eligible ? "" : "disabled"} class="min-h-11 rounded-lg border border-border px-3 py-2 text-start text-sm transition-colors ${action.eligible ? "text-foreground hover:bg-muted" : "cursor-not-allowed text-muted-foreground"}">
+      <button type="button" data-support-request-type="${escapeHtml(action.type)}" ${action.eligible ? "" : "disabled"} class="min-h-11 rounded-card border border-border px-3 py-2 text-start text-sm transition-colors ${action.eligible ? "text-foreground hover:bg-muted" : "cursor-not-allowed text-muted-foreground"}">
         <span class="font-medium">${escapeHtml(getOrderReceiptSupportActionLabel(action.type, copy))}</span>
         <span class="mt-0.5 block text-muted-foreground">${escapeHtml(requestText(action, detail.order))}</span>
       </button>`).join("");
@@ -359,7 +359,7 @@ function renderItemsAndSummary(detail: AccountOrderDetail): void {
         : `<p class="font-medium text-foreground" data-part="line-title">${name}</p>`;
     };
     // The image in its box, as the cart draws it: a theme sizes the box and fits the image in it.
-    const image = (item: Row) => `<div class="h-16 w-16 shrink-0 overflow-hidden rounded-lg border border-border bg-card" data-part="line-image"><img src="${escapeHtml(getProductImageUrl(item.productImage, 128))}" alt="" class="h-full w-full object-contain" loading="lazy" /></div>`;
+    const image = (item: Row) => `<div class="h-16 w-16 shrink-0 overflow-hidden rounded-card border border-border bg-card" data-part="line-image"><img src="${escapeHtml(getProductImageUrl(item.productImage, 128))}" alt="" class="h-full w-full object-contain" loading="lazy" /></div>`;
     // The apps' blocks for one row (`order.line.after`, keyed by the row's id as the API keys them), under it.
     const lineTarget = (item: Row) => {
       const name = item.productName || words.product;

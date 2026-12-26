@@ -71,7 +71,7 @@ export function parcelContentsText(items: ReadonlyArray<{ name: string | null; v
 }
 
 export function orderShipmentMarkup(shipment: OrderTrackingShipment, text: OrderTrackingText): string {
-  return `<article class="rounded-lg border border-border p-4 text-sm">
+  return `<article class="rounded-card border border-border p-4 text-sm">
     <p class="font-medium text-foreground">${escapeHtml([shipment.statusLabel, shipment.courier].filter(Boolean).join(" · "))}</p>${shipment.contents ? ` <p class="break-words text-foreground">${escapeHtml(shipment.contents)}</p>` : ""}
     ${shipment.trackingId ? `<p class="text-muted-foreground">${escapeHtml(text.trackingId)} <span class="font-mono">${escapeHtml(shipment.trackingId)}</span></p>` : ""}
     ${shipment.trackingUrl ? `<a href="${escapeHtml(shipment.trackingUrl)}" target="_blank" rel="noopener noreferrer" class="inline-flex min-h-11 items-center font-medium text-primary hover:underline">${escapeHtml(text.trackWithCourier)}</a>` : ""}

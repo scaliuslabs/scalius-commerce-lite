@@ -355,10 +355,6 @@
   "kind": "max",
   "value": 160
  },
- "$.blocks.product.buyBox|marketplace-3col.bindings{key} max_length": {
-  "kind": "max",
-  "value": 160
- },
  "$.blocks.product.gallery|classic.bindings{key} max_length": {
   "kind": "max",
   "value": 160

@@ -32,10 +32,10 @@ const restore = lines?.map((line) => ({
   <meta slot="head" name="referrer" content="no-referrer" />
   <section class="container mx-auto px-4 py-10 sm:py-14" data-cart-recovery={lines ? "restoring" : "expired"}>
     <div class="mx-auto w-full max-w-xl text-center">
-      <h1 class="text-2xl font-semibold text-foreground">{lines ? copy.title : copy.expiredTitle}</h1>
+      <h1 class="type-page text-foreground">{lines ? copy.title : copy.expiredTitle}</h1>
       <p class="mt-2 text-base text-muted-foreground" data-cart-recovery-status>{lines ? copy.restoring : copy.expired}</p>
       {lines ? <noscript><p class="mt-2 text-sm text-muted-foreground">{copy.noScript}</p></noscript> : null}
-      <a href={serverPagePath("/")} class="mt-6 inline-flex min-h-11 items-center justify-center rounded-lg border border-border bg-background px-5 text-sm font-medium text-foreground hover:bg-muted">
+      <a href={serverPagePath("/")} class="mt-6 inline-flex min-h-11 items-center justify-center rounded-button border border-border bg-background px-5 text-sm font-medium text-foreground hover:bg-muted">
         {copy.shop}
       </a>
     </div>

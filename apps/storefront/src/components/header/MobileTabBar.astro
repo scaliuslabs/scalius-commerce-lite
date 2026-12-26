@@ -158,6 +158,11 @@ const labelOf = (tab: PhoneTab): string => (tab.kind === "link" ? tab.label : co
     --mobile-tabs-reserve: calc(var(--mobile-tabs-height) + 1px + env(safe-area-inset-bottom, 0px));
   }
 
+  /* A Bangla label is 14px. */
+  :where(:root:lang(bn)) {
+    --mobile-tabs-height: 4.25rem;
+  }
+
   /* `--page-bottom-room`: how much of the page's bottom edge the store's own bar covers now, the safe area included.
      This bar writes it, the product buy bar while it shows (StickyBuyBar.astro); what floats above them reads it, with
      its own distance on top (the consent banner), and works out nothing by itself. Unset: no bar.
@@ -185,7 +190,7 @@ const labelOf = (tab: PhoneTab): string => (tab.kind === "link" ? tab.label : co
     -webkit-backdrop-filter: blur(16px) saturate(1.4);
     backdrop-filter: blur(16px) saturate(1.4);
     transition:
-      transform 200ms ease,
+      transform var(--theme-duration-base) var(--theme-ease),
       visibility 0s linear 0s;
   }
 
@@ -199,8 +204,8 @@ const labelOf = (tab: PhoneTab): string => (tab.kind === "link" ? tab.label : co
     transform: translateY(100%);
     visibility: hidden;
     transition:
-      transform 200ms ease,
-      visibility 0s linear 200ms;
+      transform var(--theme-duration-base) var(--theme-ease),
+      visibility 0s linear var(--theme-duration-base);
   }
 
   /* Every tab shares two rows, centred in the bar: the icons' row as tall as the largest icon box (the current tab's
@@ -237,8 +242,8 @@ const labelOf = (tab: PhoneTab): string => (tab.kind === "link" ? tab.label : co
     height: 100%;
     min-height: 2.75rem;
     color: var(--muted-foreground);
-    font-size: 0.75rem;
-    font-weight: 500;
+    font-size: var(--theme-text-note);
+    font-weight: 400;
     line-height: 1;
     letter-spacing: var(--theme-label-tracking, 0.01em);
     -webkit-tap-highlight-color: transparent;
@@ -247,7 +252,7 @@ const labelOf = (tab: PhoneTab): string => (tab.kind === "link" ? tab.label : co
   /* The current tab: its words and a weight 200 heavier (a cue besides colour, WCAG 1.4.1). */
   :where(.mobile-tab[aria-current]) {
     color: var(--foreground);
-    font-weight: 700;
+    font-weight: 600;
   }
 
   /* A label is never cut: a long name ("Gaming News" at 320px, in English or Bangla) takes a second line, and its box
@@ -303,7 +308,7 @@ const labelOf = (tab: PhoneTab): string => (tab.kind === "link" ? tab.label : co
     stroke-width: 1.6;
     stroke-linecap: round;
     stroke-linejoin: round;
-    transition: transform 120ms ease;
+    transition: transform var(--theme-duration-base) var(--theme-ease);
   }
 
   :where(.mobile-tab[aria-current] svg[data-part="tab-icon"]) {
@@ -328,13 +333,13 @@ const labelOf = (tab: PhoneTab): string => (tab.kind === "link" ? tab.label : co
     box-shadow: 0 0 0 2px var(--background);
     background: var(--destructive);
     color: var(--destructive-foreground);
-    font-size: 0.625rem;
-    font-weight: 700;
+    font-size: var(--theme-text-note);
+    font-weight: 600;
     font-variant-numeric: tabular-nums;
     transition:
-      scale 200ms ease,
-      opacity 200ms ease,
-      transform 150ms ease;
+      scale var(--theme-duration-base) var(--theme-ease),
+      opacity var(--theme-duration-base) var(--theme-ease),
+      transform var(--theme-duration-base) var(--theme-ease);
   }
 
   @media (prefers-reduced-motion: reduce) {

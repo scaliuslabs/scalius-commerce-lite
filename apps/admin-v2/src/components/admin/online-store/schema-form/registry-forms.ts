@@ -39,7 +39,7 @@ export function blockSettingSpec(slot: StorefrontBlockSlot, variant: string): Ob
 }
 
 /** The store-wide look beyond colours and type: every token here gets its control in Theme settings, Style. */
-const STYLE_TOKENS = { headerTone: true, density: true, container: true, radius: true, buttonShape: true, surface: true, imageRatio: true, imageFit: true } as const;
+const STYLE_TOKENS = { headerTone: true, density: true, radius: true, buttonShape: true, surface: true, imageRatio: true, imageFit: true } as const;
 export const STYLE_LABEL_SCOPE: LabelScope = ["t"];
 export function styleTokensSpec(): SettingSpec {
   return described("tokens:style", storefrontThemeTokensSchema.pick(STYLE_TOKENS));

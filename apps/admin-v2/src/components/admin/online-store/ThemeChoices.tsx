@@ -391,7 +391,6 @@ const CORNERS: Record<StorefrontThemeTokens["radius"], string> = {
   square: "rounded-none",
   subtle: "rounded-xs",
   rounded: "rounded-sm",
-  soft: "rounded-md",
 };
 
 /** What a card renders: its photo shape, badge, buy button and second photo. */
@@ -496,12 +495,11 @@ export function ProductPageSketch({ layout }: { layout: StorefrontGalleryRendere
 }
 
 /**
- * Section titles against body text: small (flat), today's size (retail) and
- * large display titles, as a bar over two lines of text.
+ * Section titles against body text: the standard size and the
+ * larger display one, as a bar over two lines of text.
  */
 const TYPE_SCALE_TITLE: Record<StorefrontTypeScale, string> = {
-  flat: "h-1.5 w-8",
-  retail: "h-2.5 w-12",
+  standard: "h-2.5 w-12",
   display: "h-4 w-16",
 };
 

@@ -47,5 +47,19 @@
   "change": "pack.reasons: \"Full screens\" was added: a new refusal.",
   "reason": "Pre-release (full screens, Dec 25, 2026): `scalius-plugin validate` and `pnpm plugin pack` build an app's full screens (`admin.screens`) and stop when one does not build or passes its size. An app without full screens, which is every app of an earlier release, is never refused by it.",
   "type": "break"
+ },
+ {
+  "snapshot": "storefront-theme/compat.snapshot.json",
+  "from": "8f162c7419d6395c",
+  "change": "version: rose from 16 to 17: stored themes go through a new upgrade step.",
+  "reason": "Pre-release (the standard design, Dec 26, 2026): three looks with styles in place of five. A stored theme of a look that is gone opens as Department with its own colours and settings; an app template written for version 16 is upgraded like it. No store runs a prerelease.",
+  "type": "break"
+ },
+ {
+  "snapshot": "storefront-theme/read-bounds.snapshot.json",
+  "from": "dc9b940fe65cef75",
+  "change": "$.blocks.product.buyBox|marketplace-3col.bindings{key} max_length: the max of 160 left the read (a refinement may hold it now).",
+  "reason": "Pre-release (the standard design, Dec 26, 2026): the marketplace buy box is gone; a stored one reads as the classic box (upgrade step 16 to 17).",
+  "type": "break"
  }
 ]

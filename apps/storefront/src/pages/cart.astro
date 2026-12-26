@@ -382,7 +382,7 @@ const submitLabel = codOnly
 // One input style for every checkout field.
 const labelClass = "mb-1 block text-sm font-medium text-foreground";
 const fieldClass =
-  "block h-11 w-full rounded-lg border border-input bg-background px-3 text-base text-foreground placeholder:text-muted-foreground focus:border-ring focus:outline-none focus:ring-2 focus:ring-ring/30 aria-[invalid=true]:border-destructive";
+  "block h-11 w-full rounded-control border border-input bg-background px-3 text-base text-foreground placeholder:text-muted-foreground focus:border-ring focus:outline-none focus:ring-2 focus:ring-ring/30 aria-[invalid=true]:border-destructive";
 const errorClass = "mt-1 hidden text-sm font-medium text-destructive";
 // Settings → Customers: the marketing consent box (unchecked, never required).
 const marketingConsent = marketingConsentCheckbox(checkoutConfig, lang.code);
@@ -396,7 +396,7 @@ const cartStyle = privateStyle(cartRequestTheme.theme, "cart");
 // The theme's words for the confirmation dialog's buttons (lib/cart/confirm-dialog.ts reads them).
 // The theme's choices for the lines and the summary (private-anatomy.ts): the heading above the card, an Items row.
 const headingAbove = cartPlan.variants.lines === "heading-above";
-const headingClass = headingAbove ? "text-2xl font-semibold text-foreground" : "text-lg font-semibold text-foreground";
+const headingClass = headingAbove ? "type-page text-foreground" : "type-section text-foreground";
 const linesIntro = cartPlan.labels["cart.intro"];
 const summaryHeading = cartPlan.labels["cart.summaryHeading"];
 const itemsRow = cartPlan.variants.summary === "with-items" ? privateVariantWord("items", pageLanguageCode) : null;
@@ -475,7 +475,7 @@ const dialogLabels = Object.fromEntries(Object.entries(cartPlan.labels).filter((
           to load, so no endless skeleton or empty form, only this note. */}
       <style>#cartPageRoot [data-cart-grid] { display: none; }</style>
       <div
-        class="mb-3 rounded-lg border border-border bg-muted/50 px-3 py-2 text-sm text-foreground"
+        class="mb-3 rounded-card border border-border bg-muted/50 px-3 py-2 text-sm text-foreground"
         role="alert"
       >
         {copy.noScriptText}
@@ -493,7 +493,7 @@ const dialogLabels = Object.fromEntries(Object.entries(cartPlan.labels).filter((
     {
       checkoutUnavailable && (
         <div
-          class="mb-3 rounded-lg border border-destructive/30 bg-destructive/10 px-4 py-3 text-sm text-destructive"
+          class="mb-3 rounded-card border border-destructive/30 bg-destructive/10 px-4 py-3 text-sm text-destructive"
           role="alert"
           data-part="notice"
         >
@@ -506,7 +506,7 @@ const dialogLabels = Object.fromEntries(Object.entries(cartPlan.labels).filter((
     {
       errorMessage && (
         <div
-          class="mb-3 rounded-lg border border-destructive/30 bg-destructive/10 px-4 py-3 text-sm text-destructive"
+          class="mb-3 rounded-card border border-destructive/30 bg-destructive/10 px-4 py-3 text-sm text-destructive"
           role="alert"
           data-part="notice"
         >
@@ -524,7 +524,7 @@ const dialogLabels = Object.fromEntries(Object.entries(cartPlan.labels).filter((
         notice is revealed from the URL in the browser, before first paint. */}
     <div
       id="quickBuyStorageNotice"
-      class="mb-3 rounded-lg border border-destructive/30 bg-destructive/10 px-4 py-3 text-sm text-destructive"
+      class="mb-3 rounded-card border border-destructive/30 bg-destructive/10 px-4 py-3 text-sm text-destructive"
       role="alert"
       hidden
       data-part="notice"
@@ -535,7 +535,7 @@ const dialogLabels = Object.fromEntries(Object.entries(cartPlan.labels).filter((
 
     <aside
       id="checkoutRecoveryNotice"
-      class="hidden mb-3 rounded-xl border border-border bg-muted px-4 py-3 text-foreground"
+      class="hidden mb-3 rounded-card border border-border bg-muted px-4 py-3 text-foreground"
       role="status"
       aria-hidden="true"
       data-part="notice"
@@ -549,7 +549,7 @@ const dialogLabels = Object.fromEntries(Object.entries(cartPlan.labels).filter((
         </div>
         <a
           id="checkoutRecoveryLink"
-          class="inline-flex min-h-11 shrink-0 items-center justify-center rounded-lg bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground transition-colors hover:bg-primary-hover"
+          class="inline-flex min-h-11 shrink-0 items-center justify-center rounded-button bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground transition-colors hover:bg-primary-hover"
         >
           {copy.reviewExistingCheckoutText}
         </a>
@@ -567,7 +567,7 @@ const dialogLabels = Object.fromEntries(Object.entries(cartPlan.labels).filter((
           aria-controls="orderSummaryBody"
           aria-expanded="false"
           data-part="fold-toggle"
-          class="mb-3 flex min-h-12 w-full items-center justify-between gap-3 rounded-xl border border-border bg-card px-4 py-3 text-start text-sm font-semibold text-foreground transition-colors hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring lg:hidden group-data-[cart-state=empty]:hidden"
+          class="mb-3 flex min-h-12 w-full items-center justify-between gap-3 rounded-control border border-border bg-card px-4 py-3 text-start text-sm font-semibold text-foreground transition-colors hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring lg:hidden group-data-[cart-state=empty]:hidden"
         >
           <span class="flex items-center gap-1.5">
             <span class="group-data-[summary=open]:hidden">{foldWords.show}</span>
@@ -600,7 +600,7 @@ const dialogLabels = Object.fromEntries(Object.entries(cartPlan.labels).filter((
             )}
             <a
               href="/"
-              class="inline-flex min-h-11 items-center gap-1.5 rounded-lg px-2 text-sm font-medium text-foreground underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-ring group-data-[cart-state=empty]:hidden sm:min-h-9"
+              class="inline-flex min-h-11 items-center gap-1.5 rounded-button px-2 text-sm font-medium text-foreground underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-ring group-data-[cart-state=empty]:hidden sm:min-h-9"
               data-part="lines-continue"
             >
               <span aria-hidden="true">←</span>
@@ -644,12 +644,12 @@ const dialogLabels = Object.fromEntries(Object.entries(cartPlan.labels).filter((
               <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 3h2l.4 2M7 13h10l4-8H5.4M7 13L5.4 5M7 13l-2.293 2.293c-.63.63-.184 1.707.707 1.707H17m0 0a2 2 0 100 4 2 2 0 000-4zm-8 2a2 2 0 11-4 0 2 2 0 014 0z" />
             </svg>
             )}
-            <h2 class="mt-2 text-lg font-medium text-foreground">{copy.emptyCartText}</h2>
+            <h2 class="mt-2 type-block text-foreground">{copy.emptyCartText}</h2>
             <p class="mt-1 text-sm text-muted-foreground" data-cart-empty-message>{copy.emptyCartDescriptionText}</p>
             <div class="mt-6 flex flex-col items-center justify-center gap-2 sm:flex-row" data-cart-empty-actions>
               <a
                 href="/"
-                class="inline-flex items-center px-4 py-2 border border-transparent shadow-sm text-sm font-medium rounded-md text-primary-foreground bg-primary hover:bg-primary-hover"
+                class="inline-flex items-center px-4 py-2 border border-transparent text-sm font-medium rounded-button text-primary-foreground bg-primary hover:bg-primary-hover"
                 data-cart-empty-continue
               >
                 <svg class="-ms-1 me-2 h-5 w-5" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
@@ -710,7 +710,7 @@ const dialogLabels = Object.fromEntries(Object.entries(cartPlan.labels).filter((
                   class="text-sm font-semibold text-foreground"
                   >{copy.estimatedTotalText}</span
                 >
-                <span id="total" class="text-xl font-semibold tabular-nums text-foreground">—</span>
+                <span id="total" class="type-price text-foreground">—</span>
               </div>
               <p id="taxStatus" class="mt-1 hidden text-sm text-destructive" role="status"></p>
               <p id="estimateNote" class="mt-1 hidden text-sm text-muted-foreground" role="status"></p>
@@ -737,7 +737,7 @@ const dialogLabels = Object.fromEntries(Object.entries(cartPlan.labels).filter((
                   type="submit"
                   id="applyDiscountBtn"
                   data-control="action"
-                  class="h-11 shrink-0 rounded-lg border border-border bg-background px-4 text-sm font-semibold text-foreground transition-colors hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring disabled:opacity-50"
+                  class="h-11 shrink-0 rounded-button border border-border bg-background px-4 text-sm font-semibold text-foreground transition-colors hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring disabled:opacity-50"
                 >
                   {copy.applyDiscountText}
                 </button>
@@ -752,7 +752,7 @@ const dialogLabels = Object.fromEntries(Object.entries(cartPlan.labels).filter((
                 painted lines, so it lands without moving them. */}
             <div
               id="cartValidationMessage"
-              class="hidden mt-3 rounded-lg border border-destructive/30 bg-destructive/10 px-3 py-2 text-sm font-medium text-destructive"
+              class="hidden mt-3 rounded-card border border-destructive/30 bg-destructive/10 px-3 py-2 text-sm font-medium text-destructive"
               role="alert"
               data-part="summary-validation"
             >
@@ -767,7 +767,7 @@ const dialogLabels = Object.fromEntries(Object.entries(cartPlan.labels).filter((
                   <li>
                     <a
                       href={node.canonicalPath ?? `/categories/${encodeURIComponent(node.slug)}`}
-                      class="inline-flex min-h-11 items-center rounded-lg border border-border bg-card px-4 text-sm font-medium text-foreground hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+                      class="inline-flex min-h-11 items-center rounded-button border border-border bg-card px-4 text-sm font-medium text-foreground hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
                     >{node.name}</a>
                   </li>
                 ))}
@@ -787,7 +787,7 @@ const dialogLabels = Object.fromEntries(Object.entries(cartPlan.labels).filter((
             type="button"
             data-open-auth="sign_in"
             data-control="action"
-            class="flex min-h-11 w-full items-center justify-between gap-3 rounded-lg border border-border bg-card px-4 py-3 text-start text-sm text-foreground transition-colors hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+            class="flex min-h-11 w-full items-center justify-between gap-3 rounded-button border border-border bg-card px-4 py-3 text-start text-sm text-foreground transition-colors hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
           >
             <span class="font-medium">
               {checkoutConfig.guestCheckoutEnabled === false
@@ -802,7 +802,7 @@ const dialogLabels = Object.fromEntries(Object.entries(cartPlan.labels).filter((
           id="checkoutFormCard"
           data-part="details-form"
           class:list={[
-            "rounded-xl border border-border bg-card p-4 sm:p-5",
+            "rounded-card border border-border bg-card p-4 sm:p-5",
             { hidden: checkoutConfig.guestCheckoutEnabled === false },
           ]}
         >
@@ -940,7 +940,7 @@ const dialogLabels = Object.fromEntries(Object.entries(cartPlan.labels).filter((
 
             {/* Nothing physical in the cart (services): no delivery section. */}
             <p
-              class="hidden rounded-lg border border-border bg-muted/50 px-3 py-2 text-sm text-foreground group-data-[delivery-need=none]:block"
+              class="hidden rounded-card border border-border bg-muted/50 px-3 py-2 text-sm text-foreground group-data-[delivery-need=none]:block"
               data-no-delivery-note
               role="status"
             >
@@ -949,7 +949,7 @@ const dialogLabels = Object.fromEntries(Object.entries(cartPlan.labels).filter((
 
             {/* A cart that needs delivery in a store that delivers nowhere it sells (shown by the style below). */}
             {!physicalDelivery && (
-              <p class="hidden rounded-lg border border-destructive/30 bg-destructive/10 px-3 py-2 text-sm font-medium text-destructive" data-store-not-delivering data-message={noDelivery} role="alert">
+              <p class="hidden rounded-card border border-destructive/30 bg-destructive/10 px-3 py-2 text-sm font-medium text-destructive" data-store-not-delivering data-message={noDelivery} role="alert">
                 {noDelivery}
                 {cartRequestTheme.preview !== null && (
                   <span class="mt-1 block font-normal text-muted-foreground" data-merchant-hint>{catalogCopy(cartRequestTheme.language).delivery.setupHint}</span>
@@ -966,7 +966,7 @@ const dialogLabels = Object.fromEntries(Object.entries(cartPlan.labels).filter((
                       ["delivery", copy.deliveryModeShipText],
                       ["pickup", copy.deliveryModePickupText],
                     ] as const).map(([mode, label]) => (
-                      <label class="flex min-h-11 cursor-pointer items-center gap-2 rounded-lg border border-border bg-background px-3 py-2 text-sm font-medium text-foreground transition-colors hover:bg-muted/50 has-[:checked]:border-primary has-[:checked]:ring-1 has-[:checked]:ring-primary has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-ring">
+                      <label class="flex min-h-11 cursor-pointer items-center gap-2 rounded-card border border-border bg-background px-3 py-2 text-sm font-medium text-foreground transition-colors hover:bg-muted/50 has-[:checked]:border-primary has-[:checked]:ring-1 has-[:checked]:ring-primary has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-ring">
                         <input
                           type="radio"
                           name="deliveryMode"
@@ -1113,7 +1113,7 @@ const dialogLabels = Object.fromEntries(Object.entries(cartPlan.labels).filter((
               <div
                 id="cartRuleErrors"
                 data-part="details-errors"
-                class="mb-3 hidden rounded-lg border border-destructive/30 bg-destructive/10 px-3 py-2 text-sm text-destructive"
+                class="mb-3 hidden rounded-card border border-destructive/30 bg-destructive/10 px-3 py-2 text-sm text-destructive"
                 role="alert"
                 tabindex="-1"
               >
@@ -1121,7 +1121,7 @@ const dialogLabels = Object.fromEntries(Object.entries(cartPlan.labels).filter((
               <p
                 id="checkoutFormMessage"
                 data-part="details-errors"
-                class="mb-3 hidden rounded-lg border border-destructive/30 bg-destructive/10 px-3 py-2 text-sm font-medium text-destructive"
+                class="mb-3 hidden rounded-card border border-destructive/30 bg-destructive/10 px-3 py-2 text-sm font-medium text-destructive"
                 role="alert"
                 tabindex="-1"
               >
@@ -1164,7 +1164,7 @@ const dialogLabels = Object.fromEntries(Object.entries(cartPlan.labels).filter((
         <button
           type="submit"
           form="checkoutForm"
-          class="flex min-h-12 w-full flex-wrap items-center justify-center rounded-lg bg-primary px-4 py-2 text-center text-base font-semibold text-primary-foreground transition-colors hover:bg-primary-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring disabled:cursor-not-allowed disabled:opacity-50"
+          class="flex min-h-12 w-full flex-wrap items-center justify-center rounded-button bg-primary px-4 py-2 text-center text-base font-semibold text-primary-foreground transition-colors hover:bg-primary-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring disabled:cursor-not-allowed disabled:opacity-50"
           id="submitButton"
           data-part="details-submit"
           aria-describedby={checkoutUnavailable ? "submitButtonReason" : undefined}

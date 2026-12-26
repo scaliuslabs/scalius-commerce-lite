@@ -62,11 +62,11 @@ const photo = (product: CompareProduct) =>
   noindex={true}
 >
   <section class="compare-page container mx-auto px-4 py-6 sm:py-8">
-    <h1 class="text-2xl font-semibold text-foreground">{copy.title}</h1>
+    <h1 class="type-page text-foreground">{copy.title}</h1>
 
     {
       products.length === 0 ? (
-        <div class="mt-6 rounded-md border border-border p-6 text-muted-foreground">
+        <div class="mt-6 rounded-control border border-border p-6 text-muted-foreground">
           <p>{canStartCompare ? copy.emptyHow : copy.empty}</p>
           <a href="/" class="mt-3 inline-flex min-h-11 items-center text-primary underline underline-offset-4">{copy.continueShopping}</a>
         </div>
@@ -182,7 +182,7 @@ const photo = (product: CompareProduct) =>
     width: 100%;
     min-width: calc(9rem + 11rem * 2);
     border-collapse: collapse;
-    font-size: 0.875rem;
+    font-size: var(--theme-text-small);
     color: var(--foreground);
   }
 
@@ -227,7 +227,7 @@ const photo = (product: CompareProduct) =>
     height: 100%;
     background: var(--muted);
     color: var(--muted-foreground);
-    font-size: 2.5rem;
+    font-size: var(--theme-text-section);
   }
 
   .compare-name,
@@ -246,14 +246,14 @@ const photo = (product: CompareProduct) =>
   }
 
   .compare-price {
-    font-size: 1.0625rem;
-    font-weight: 700;
+    font-size: var(--theme-text-body);
+    font-weight: 600;
     color: var(--destructive);
   }
 
   .compare-regular {
     margin-inline-start: 0.5rem;
-    font-size: 0.8125rem;
+    font-size: var(--theme-text-small);
     font-weight: 500;
     color: var(--muted-foreground);
   }
@@ -265,7 +265,7 @@ const photo = (product: CompareProduct) =>
     min-height: 2.75rem;
     width: 100%;
     max-width: 13.75rem;
-    border-radius: 0.3125rem;
+    border-radius: var(--radius);
     background: var(--primary);
     color: var(--primary-foreground);
     font-weight: 600;
@@ -283,7 +283,7 @@ const photo = (product: CompareProduct) =>
   }
 
   .compare-remove {
-    font-size: 0.8125rem;
+    font-size: var(--theme-text-small);
     color: var(--muted-foreground);
     text-decoration: underline;
     text-underline-offset: 0.2em;
@@ -292,7 +292,7 @@ const photo = (product: CompareProduct) =>
   .compare-group th {
     background: var(--muted);
     color: var(--foreground);
-    font-weight: 700;
+    font-weight: 600;
   }
 
   .compare-row-differs td {

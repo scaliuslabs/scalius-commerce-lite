@@ -63,7 +63,7 @@ const { menus, label } = Astro.props;
   .footer-menu > summary::after {
     content: "+";
     margin-inline-start: auto;
-    font-size: 1.25rem;
+    font-size: var(--theme-text-section);
     line-height: 1;
   }
 
@@ -77,8 +77,8 @@ const { menus, label } = Astro.props;
   }
 
   .footer-menu h2 {
-    font-size: var(--theme-text-sm, 0.875rem);
-    font-weight: 700;
+    font-size: var(--theme-text-small);
+    font-weight: 600;
     letter-spacing: 0.06em;
     text-transform: uppercase;
   }

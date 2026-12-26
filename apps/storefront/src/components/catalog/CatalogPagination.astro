@@ -31,7 +31,7 @@ function paginationItems(currentPage: number, pageCount: number): (number | "…
         <a
           href={getPageUrl(page - 1)}
           aria-label={copy.previous}
-          class="inline-flex h-10 w-10 items-center justify-center rounded-md border border-border text-foreground transition-colors hover:bg-muted"
+          class="inline-flex h-10 w-10 items-center justify-center rounded-button border border-border text-foreground transition-colors hover:bg-muted"
         >
           <Icon name="chevron-left" class="h-4 w-4" aria-hidden="true" />
         </a>
@@ -40,7 +40,7 @@ function paginationItems(currentPage: number, pageCount: number): (number | "…
           type="button"
           disabled
           aria-label={copy.previous}
-          class="inline-flex h-10 w-10 items-center justify-center rounded-md border border-border/60 text-muted-foreground/40"
+          class="inline-flex h-10 w-10 items-center justify-center rounded-button border border-border/60 text-muted-foreground/40"
         >
           <Icon name="chevron-left" class="h-4 w-4" aria-hidden="true" />
         </button>
@@ -53,9 +53,9 @@ function paginationItems(currentPage: number, pageCount: number): (number | "…
             aria-label={copy.page(formatCount(item))}
             aria-current={page === item ? "page" : undefined}
             class:list={[
-              "inline-flex h-10 min-w-10 items-center justify-center rounded-md border text-sm font-medium transition-colors",
+              "inline-flex h-10 min-w-10 items-center justify-center rounded-button border text-sm font-medium transition-colors",
               page === item
-                ? "border-primary bg-primary text-primary-foreground shadow-sm"
+                ? "border-primary bg-primary text-primary-foreground"
                 : "border-border text-foreground hover:bg-muted max-[389px]:hidden",
             ]}
           >
@@ -73,7 +73,7 @@ function paginationItems(currentPage: number, pageCount: number): (number | "…
           href={getPageUrl(page + 1)}
           data-catalog-next
           aria-label={copy.next}
-          class="inline-flex h-10 w-10 items-center justify-center rounded-md border border-border text-foreground transition-colors hover:bg-muted"
+          class="inline-flex h-10 w-10 items-center justify-center rounded-button border border-border text-foreground transition-colors hover:bg-muted"
         >
           <Icon name="chevron-right" class="h-4 w-4" aria-hidden="true" />
         </a>
@@ -82,7 +82,7 @@ function paginationItems(currentPage: number, pageCount: number): (number | "…
           type="button"
           disabled
           aria-label={copy.next}
-          class="inline-flex h-10 w-10 items-center justify-center rounded-md border border-border/60 text-muted-foreground/40"
+          class="inline-flex h-10 w-10 items-center justify-center rounded-button border border-border/60 text-muted-foreground/40"
         >
           <Icon name="chevron-right" class="h-4 w-4" aria-hidden="true" />
         </button>

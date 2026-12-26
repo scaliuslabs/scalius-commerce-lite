@@ -134,7 +134,7 @@ const style = `--hdr-main: ${spec.mainHeight}rem; --hdr-menu: ${spec.menuHeight 
               srcset={logoSrcSet}
               sizes={logoSrcSet ? `(min-width: 1024px) ${logoWidth}px, ${mobileLogoWidth}px` : undefined}
               alt={logo.alt}
-              class:list={["hdr-logo-image", logo.darkSrc && "dark:hidden"]}
+              class:list={["hdr-logo-image", logo.darkSrc && "dark:hidden", logo.light]}
               width={240}
               height={80}
               loading={logo.darkSrc && logo.darkFirst ? "lazy" : "eager"}
@@ -264,7 +264,7 @@ const style = `--hdr-main: ${spec.mainHeight}rem; --hdr-menu: ${spec.menuHeight 
   }
 
   .hdr.is-scrolled {
-    box-shadow: 0 4px 12px -6px rgb(0 0 0 / 0.18);
+    box-shadow: var(--theme-float-shadow);
   }
 
   .hdr-inner {
@@ -423,7 +423,7 @@ const style = `--hdr-main: ${spec.mainHeight}rem; --hdr-menu: ${spec.menuHeight 
       display: -webkit-box;
       -webkit-box-orient: vertical;
       -webkit-line-clamp: 2;
-      font-size: 1rem;
+      font-size: var(--theme-text-body);
       line-height: 1.15;
       text-align: center;
       white-space: normal;
@@ -433,8 +433,8 @@ const style = `--hdr-main: ${spec.mainHeight}rem; --hdr-menu: ${spec.menuHeight 
   .hdr-logo-text {
     overflow: hidden;
     text-overflow: ellipsis;
-    font-size: 1.25rem;
-    font-weight: 700;
+    font-size: var(--theme-text-section);
+    font-weight: 600;
     letter-spacing: -0.01em;
     white-space: nowrap;
   }
@@ -485,7 +485,7 @@ const style = `--hdr-main: ${spec.mainHeight}rem; --hdr-menu: ${spec.menuHeight 
     width: 2.75rem;
     height: 2.75rem;
     border-radius: 9999px;
-    transition: background-color 150ms ease;
+    transition: background-color var(--theme-duration-base) var(--theme-ease);
   }
 
   .hdr-util:focus-visible,
@@ -519,13 +519,13 @@ const style = `--hdr-main: ${spec.mainHeight}rem; --hdr-menu: ${spec.menuHeight 
     border-radius: 9999px;
     background: var(--destructive);
     color: var(--destructive-foreground);
-    font-size: 0.625rem;
-    font-weight: 700;
+    font-size: var(--theme-text-note);
+    font-weight: 600;
     font-variant-numeric: tabular-nums;
     transition:
       scale 200ms ease,
-      opacity 200ms ease,
-      transform 150ms ease;
+      opacity var(--theme-duration-base) var(--theme-ease),
+      transform var(--theme-duration-base) var(--theme-ease);
   }
 
   /* Phones: a search row under the bar that folds away on scroll, so the
@@ -685,7 +685,7 @@ const style = `--hdr-main: ${spec.mainHeight}rem; --hdr-menu: ${spec.menuHeight 
     }
 
     .hdr[data-hdr-sticky="menu-row"].is-scrolled .hdr-menu-row {
-      box-shadow: 0 4px 12px -6px rgb(0 0 0 / 0.18);
+      box-shadow: var(--theme-float-shadow);
     }
 
     /* A cart with its running total reads it beside the icon. */
@@ -704,12 +704,12 @@ const style = `--hdr-main: ${spec.mainHeight}rem; --hdr-menu: ${spec.menuHeight 
     }
 
     .hdr-cart:has(#cart-total-display) .hdr-util-text small {
-      font-size: var(--theme-text-xs, 0.75rem);
+      font-size: var(--theme-text-note);
     }
 
     .hdr-cart:has(#cart-total-display) .hdr-util-text strong {
-      font-size: var(--theme-text-sm, 0.875rem);
-      font-weight: 700;
+      font-size: var(--theme-text-small);
+      font-weight: 600;
     }
   }
 

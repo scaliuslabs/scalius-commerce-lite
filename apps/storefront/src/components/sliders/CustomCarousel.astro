@@ -56,7 +56,7 @@ const {
 const { language } = await currentRequestTheme(Astro.locals);
 const copy = storefrontCopy(language).home;
 const arrowsBelow = overlay !== "editorial" && (look?.placement === "start" || look?.placement === "end");
-const corner = rounded ? (layout === "wide-editorial" ? " rounded-2xl" : " rounded-xl") : "";
+const corner = rounded ? " rounded-card" : "";
 const canRotate = autoRotate && images.length > 1;
 const presentation = HERO_SLIDE_PRESENTATION[type];
 const transparentPixel =
@@ -99,7 +99,7 @@ if (images.length === 0) return;
           const source = candidate.srcset ?? candidate.src;
           return (
             <div
-              class={`slide absolute inset-0 transition-opacity duration-500 ${index === 0 ? "opacity-100" : "opacity-0 pointer-events-none"}`}
+              class={`slide absolute inset-0 transition-opacity ${index === 0 ? "opacity-100" : "opacity-0 pointer-events-none"}`}
               role="group"
               aria-roledescription="slide"
               aria-label={copy.slideOf(index + 1, images.length)}
@@ -177,7 +177,7 @@ if (images.length === 0) return;
                   index === 0
                     ? "bg-white scale-110 ring-2 ring-white/30"
                     : "bg-white/70 group-hover:bg-white group-hover:scale-110"
-                } shadow-[0_0_5px_rgba(0,0,0,0.5)] group-hover:shadow-[0_0_8px_rgba(255,255,255,0.5)]`}
+                }`}
               />
             </button>
           ))}
@@ -192,7 +192,7 @@ if (images.length === 0) return;
         <div class={arrowsBelow ? "absolute inset-x-0 bottom-2 z-10 mx-auto hidden justify-between md:flex" : "contents"} style={arrowsBelow ? `max-inline-size:${images.length * 2.75 + 7}rem;pointer-events:none` : undefined}>
           <button
             type="button"
-            class:list={["nav-button w-11 h-11 hidden md:flex items-center justify-center rounded-full bg-background/85 text-foreground z-10 hover:bg-background transition-colors shadow-lg backdrop-blur-sm", arrowsBelow ? "pointer-events-auto" : "absolute inset-s-4 top-1/2 -translate-y-1/2"]}
+            class:list={["nav-button w-11 h-11 hidden md:flex items-center justify-center rounded-full bg-background/85 text-foreground z-10 hover:bg-background transition-colors shadow-float backdrop-blur-sm", arrowsBelow ? "pointer-events-auto" : "absolute inset-s-4 top-1/2 -translate-y-1/2"]}
             aria-label={copy.previousSlide}
             data-nav="prev"
           >
@@ -202,7 +202,7 @@ if (images.length === 0) return;
           </button>
           <button
             type="button"
-            class:list={["nav-button w-11 h-11 hidden md:flex items-center justify-center rounded-full bg-background/85 text-foreground z-10 hover:bg-background transition-colors shadow-lg backdrop-blur-sm", arrowsBelow ? "pointer-events-auto" : "absolute inset-e-4 top-1/2 -translate-y-1/2"]}
+            class:list={["nav-button w-11 h-11 hidden md:flex items-center justify-center rounded-full bg-background/85 text-foreground z-10 hover:bg-background transition-colors shadow-float backdrop-blur-sm", arrowsBelow ? "pointer-events-auto" : "absolute inset-e-4 top-1/2 -translate-y-1/2"]}
             aria-label={copy.nextSlide}
             data-nav="next"
           >
@@ -667,11 +667,9 @@ if (images.length === 0) return;
   .nav-button {
     opacity: 0.95;
     transition:
-      background-color 0.2s ease,
-      opacity 0.2s ease;
-    box-shadow:
-      0 0 10px rgba(0, 0, 0, 0.2),
-      0 0 5px rgba(255, 255, 255, 0.1);
+      background-color var(--theme-duration-base) var(--theme-ease),
+      opacity var(--theme-duration-base) var(--theme-ease);
+    box-shadow: var(--theme-float-shadow);
   }
 
   .nav-button:hover {

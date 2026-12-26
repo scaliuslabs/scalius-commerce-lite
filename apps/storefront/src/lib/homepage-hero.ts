@@ -11,12 +11,12 @@ import { capSizesDensity, coverSizes } from "@scalius/shared/responsive-sizes";
 
 /**
  * Rendered banner width per viewport: hero.astro's contained banner, the
- * page container (up to 80rem) minus its gutters (16, 24 and 32px). Phones get the
+ * page container (up to 90rem) minus its gutters (16, 24 and 32px). Phones get the
  * phone banner below md (48rem), everything wider the desktop banner.
  */
 const HERO_IMAGE_SIZES: Record<HeroSlideViewport, string> = {
   mobile: "calc(100vw - 2rem)",
-  desktop: "(min-width: 80rem) 76rem, (min-width: 64rem) calc(100vw - 4rem), calc(100vw - 3rem)",
+  desktop: "(min-width: 100rem) 86rem, (min-width: 80rem) calc(90vw - 4rem), (min-width: 64rem) calc(100vw - 4rem), calc(100vw - 3rem)",
 };
 
 const HERO_VIEWPORT_MEDIA: Record<HeroSlideViewport, string> = {
@@ -77,10 +77,6 @@ export function heroImageSizes(layout: StorefrontHeroLayout, viewport: HeroSlide
       return "100vw";
     case "split":
       return viewport === "desktop" ? "50vw" : "100vw";
-    case "wide-editorial":
-      return viewport === "desktop"
-        ? "(min-width: 97rem) 93rem, calc(100vw - 4rem)"
-        : "calc(100vw - 2rem)";
     default:
       return HERO_IMAGE_SIZES[viewport];
   }

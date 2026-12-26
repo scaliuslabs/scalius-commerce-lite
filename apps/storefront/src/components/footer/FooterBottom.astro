@@ -73,7 +73,7 @@ const rights = copyrightName ? copy.footer.rights(year, copyrightName) : copy.fo
                   ) : glyph ? (
                     <svg viewBox="0 0 24 24" aria-hidden="true" set:html={socialGlyphMarkup(glyph)} />
                   ) : (
-                    <span aria-hidden="true" class="font-bold text-sm uppercase">
+                    <span aria-hidden="true" class="font-semibold text-sm uppercase">
                       {displayTitle.charAt(0)}
                     </span>
                   )}
@@ -96,7 +96,7 @@ const rights = copyrightName ? copy.footer.rights(year, copyrightName) : copy.fo
     height: 2.75rem;
     border-radius: 9999px;
     background: color-mix(in srgb, var(--secondary-foreground) 10%, transparent);
-    transition: background-color 150ms ease;
+    transition: background-color var(--theme-duration-base) var(--theme-ease);
   }
 
   .footer-social:hover {

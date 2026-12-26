@@ -124,8 +124,8 @@ const { resolved, preview, language } = await currentRequestTheme(Astro.locals);
 // The listing's own words, in the store's language.
 const copy = catalogCopy(language);
 const listingPresentation = catalogListingPresentation(resolved, listingTemplate);
-// The listing's page chrome (blocks.listing): band, phone bar, link style.
-const { band: bandStyle, phoneBar, links } = resolved.blocks.listing;
+// The listing's page chrome (blocks.listing): the title band and the link style.
+const { band: bandStyle, links } = resolved.blocks.listing;
 // A search can spend the results width on products (Star Tech): a sidebar's
 // facets move into the drawer; category pages keep the column.
 const specSearch = kind === "search" && listingPresentation.filters.placement === "sidebar" && listingPresentation.filters.searchPlacement === "drawer";
@@ -142,8 +142,6 @@ const placement = presentation.filters.placement;
 const drawer = placement === "drawer";
 // Dawn's band: the title alone, then the count and controls over the facet bar.
 const boutiqueBar = bandStyle === "inline" && placement === "bar";
-// Target's phone row: a Filter pill, sort and the quick and popular chips.
-const massRetailPhoneBar = phoneBar === "pill-row";
 
 // Filters beyond the search itself (a search is undone by its chip).
 const refinementCount = countActiveProductListFilters(currentFilters) - (query ? 1 : 0);
@@ -171,8 +169,6 @@ const showFilters = controls.filters;
 const ruledRail = showFilters && placement === "sidebar" && presentation.filters.ruled;
 // Star Tech: the breadcrumb above, the title band in the results column beside the facets.
 const specRail = bandStyle === "beside-filters" && (placement === "sidebar" || specSearch);
-// Amazon and Daraz: the phone's chip row, the facets in a split sheet.
-const marketplacePhoneFilters = phoneBar === "split-sheet" && showFilters;
 const sortOptions = catalogSortOptions({ defaultSort, sortBy, newestLabel: newestLabel ?? copy.sort.latest, hasReviews, copy: copy.sort });
 const viewSelect = { pathname, currentFilters };
 // More than one page, or a size the buyer chose: the page size helps.
@@ -219,7 +215,7 @@ const facetValueChips = piece("facet-value-chips")
   : null;
 // Aspect chips share the phone bar's line when there is one.
 const phoneChips = aspectChips.length > 0 && showFilters;
-const quickFilters = (drawer || marketplacePhoneFilters || massRetailPhoneBar) && showFilters ? catalogQuickFilters({ currentFilters, pathname, copy: copy.filters }) : [];
+const quickFilters = drawer && showFilters ? catalogQuickFilters({ currentFilters, pathname, copy: copy.filters }) : [];
 
 // Shelves are a browse landing: the plain first page, never a filtered,
 // sorted or later page (those list products in the grid).
@@ -274,112 +270,55 @@ const bandTools = {
   {!boutiqueBar && <CatalogBandTools {...bandTools} />}
 </div>}
 
+{!specRail && <slot name="description" />}
+
 {specRail && <CatalogChipLinks label={pillLabel} links={pillLinks} class={specSearch ? "catalog-spec-pills catalog-spec-search-pills mb-2 pb-1" : "catalog-spec-pills mb-3 pb-1"} />}
 
 {showPhoneBar && (
   <div
     class:list={[
-      specSearch ? "z-30 mb-2 bg-background lg:hidden" : "sticky z-30 mb-3 bg-background/95 backdrop-blur lg:hidden",
-      marketplacePhoneFilters ? "catalog-marketplace-phone-bar top-0" : "top-[calc(var(--header-height,3.5rem)+0.5rem)]",
+      specSearch ? "z-30 mb-2 bg-background lg:hidden" : "sticky top-[calc(var(--header-height,3.5rem)+0.5rem)] z-30 mb-3 bg-background/95 backdrop-blur lg:hidden",
       boutiqueBar && "catalog-boutique-phone-bar",
-      massRetailPhoneBar && "catalog-mass-retail-phone-bar catalog-chip-row -mx-4 flex items-center gap-2 overflow-x-auto px-4 py-1",
       // eBay's phone row: Filters, sort and one chip per facet on one
       // scrolling line, so the results start one row higher.
-      boutiqueBar ? "flex items-center gap-2" : !marketplacePhoneFilters && !massRetailPhoneBar && (phoneChips || showViewToggle)
+      boutiqueBar ? "flex items-center gap-2" : phoneChips || showViewToggle
         ? "catalog-chip-row -mx-4 flex items-center gap-2 overflow-x-auto px-4 py-1"
-        : !marketplacePhoneFilters && !massRetailPhoneBar && ["-mx-1 grid gap-2 rounded-xl p-1", showFilters && showSort ? "grid-cols-2" : "grid-cols-1"],
+        : ["-mx-1 grid gap-2 rounded-card p-1", showFilters && showSort ? "grid-cols-2" : "grid-cols-1"],
     ]}
     data-catalog-phone-bar
   >
-    {marketplacePhoneFilters ? (
-      <Fragment>
-        <div class="catalog-marketplace-phone-controls catalog-chip-row">
-          <button
-            type="button"
-            id="mobile-filter-toggle"
-            aria-controls="filter-section"
-            aria-expanded="false"
-            class="catalog-marketplace-filter-toggle relative flex min-h-11 shrink-0 items-center justify-center rounded-full border border-border bg-background px-3 py-2 text-sm font-semibold text-foreground shadow-sm"
-          >
-            <Icon name="sliders-horizontal" class="h-4 w-4" />
-            <span class="sr-only">{copy.listing.filters}</span>
-            {refinementCount > 0 && (
-              <span class="absolute -inset-e-1 -top-1 flex h-5 min-w-5 items-center justify-center rounded-full bg-primary px-1 text-xs text-primary-foreground">
-                {formatCount(refinementCount)}
-              </span>
-            )}
-          </button>
-          {showSort && <CatalogViewSelect id="sortByMobile" name="sortBy" variant="compact" options={sortOptions} selected={sortBy} {...viewSelect} />}
-          {showViewToggle && <CatalogViewToggle defaultView={phoneDefaultView} mobile />}
-          {quickFilters.map((link) => (
-            <a
-              href={link.href}
-              aria-current={link.active ? "true" : undefined}
-              class:list={["catalog-marketplace-quick-filter", link.active && "is-active"]}
-            >{link.label}</a>
-          ))}
-          {phoneChips && <CatalogAspectChips chips={aspectChips} inline />}
-        </div>
-      </Fragment>
-    ) : massRetailPhoneBar ? (
-      <Fragment>
-        {showFilters && (
-          <button
-            type="button"
-            id="mobile-filter-toggle"
-            aria-controls="filter-section"
-            aria-expanded="false"
-            class="relative inline-flex min-h-11 shrink-0 items-center justify-center gap-1.5 rounded-full border border-border bg-background px-3 text-sm font-semibold text-foreground"
-          >
-            <Icon name="sliders-horizontal" class="h-4 w-4" />
-            <span>{copy.listing.filter}</span>
-            {refinementCount > 0 && (
-              <span class="flex h-5 min-w-5 items-center justify-center rounded-full bg-primary px-1 text-xs text-primary-foreground">
-                {formatCount(refinementCount)}<span class="sr-only"> {copy.listing.applied}</span>
-              </span>
-            )}
-          </button>
+    {showFilters && (
+      <button
+        type="button"
+        id="mobile-filter-toggle"
+        aria-controls="filter-section"
+        aria-expanded="false"
+        class:list={[
+          "relative flex min-h-11 shrink-0 items-center justify-center gap-2 border border-border bg-background px-3 py-2 text-sm font-semibold text-foreground",
+          phoneChips ? "rounded-full" : "rounded-button",
+          boutiqueBar && "catalog-boutique-filter-toggle",
+        ]}
+      >
+        <Icon name="sliders-horizontal" class="h-4 w-4" />
+        <span>{copy.listing.filters}</span>
+        {refinementCount > 0 && (
+          <span class="absolute -inset-e-1 -top-1 flex h-5 min-w-5 items-center justify-center rounded-full bg-primary px-1 text-xs text-primary-foreground">
+            {formatCount(refinementCount)}
+          </span>
         )}
-        {showSort && <CatalogViewSelect id="sortByMobile" name="sortBy" variant="compact" options={sortOptions} selected={sortBy} {...viewSelect} />}
-        {showViewToggle && <CatalogViewToggle defaultView={phoneDefaultView} mobile />}
-        <CatalogChipLinks label={copy.listing.productFilters} links={[...quickFilters, ...popularFilters]} inline />
-      </Fragment>
-    ) : (
-      <Fragment>
-        {showFilters && (
-          <button
-            type="button"
-            id="mobile-filter-toggle"
-            aria-controls="filter-section"
-            aria-expanded="false"
-            class:list={[
-              "relative flex min-h-11 shrink-0 items-center justify-center gap-2 border border-border bg-background px-3 py-2 text-sm font-semibold text-foreground shadow-sm",
-              phoneChips ? "rounded-full" : "rounded-lg",
-              boutiqueBar && "catalog-boutique-filter-toggle",
-            ]}
-          >
-            <Icon name="sliders-horizontal" class="h-4 w-4" />
-            <span>{copy.listing.filters}</span>
-            {refinementCount > 0 && (
-              <span class="absolute -inset-e-1 -top-1 flex h-5 min-w-5 items-center justify-center rounded-full bg-primary px-1 text-xs text-primary-foreground">
-                {formatCount(refinementCount)}
-              </span>
-            )}
-          </button>
-        )}
-        {showSort && <CatalogViewSelect id="sortByMobile" name="sortBy" variant="compact" options={sortOptions} selected={sortBy} {...viewSelect} />}
-        {showViewToggle && !phoneChips && <CatalogViewToggle defaultView={phoneDefaultView} mobile />}
-        {phoneChips && <CatalogAspectChips chips={aspectChips} inline />}
-        {countLabel && boutiqueBar && <p class="catalog-band-count ms-auto shrink-0">{countLabel}</p>}
-      </Fragment>
+      </button>
     )}
+    {showSort && <CatalogViewSelect id="sortByMobile" name="sortBy" variant="compact" options={sortOptions} selected={sortBy} {...viewSelect} />}
+    {showViewToggle && !phoneChips && <CatalogViewToggle defaultView={phoneDefaultView} mobile />}
+    {phoneChips && <CatalogAspectChips chips={aspectChips} inline />}
+    {countLabel && boutiqueBar && <p class="catalog-band-count ms-auto shrink-0">{countLabel}</p>}
   </div>
 )}
 
 {!specRail && <CatalogChipLinks label={pillLabel} links={pillLinks} class={showcaseTabs && pillLinks.length > 1 ? "catalog-showcase-tabs mb-3" : "mb-3 pb-1"} />}
 {!phoneChips && <CatalogAspectChips chips={aspectChips} />}
-{/* One chip row on phones: the sub-categories. Popular filters are in the Filters sheet (Target's own phone bar carries them). */}
-<CatalogChipLinks label={copy.listing.popularFilters} links={popularFilters} class={massRetailPhoneBar ? "catalog-mass-retail-desktop-chips mb-3 pb-1" : "mb-3 pb-1 max-lg:hidden"} />
+{/* One chip row on phones: the sub-categories. Popular filters are in the Filters sheet. */}
+<CatalogChipLinks label={copy.listing.popularFilters} links={popularFilters} class="mb-3 pb-1 max-lg:hidden" />
 
 <div class:list={["flex flex-col", placement === "sidebar" ? "gap-6 lg:flex-row" : "gap-3"]} data-catalog-layout={placement} data-catalog-kind={kind} data-catalog-rail={ruledRail ? "fashion" : undefined} data-catalog-boutique={boutiqueBar ? "" : undefined}>
   {showFilters && (
@@ -388,7 +327,6 @@ const bandTools = {
       data-theme-section-id={preview ? THEME_EDITOR_MARKS.listingFilters : undefined}
       aria-labelledby="mobile-filter-title"
       data-catalog-dialog={drawer ? "drawer" : undefined}
-      data-marketplace-filter-rail={marketplacePhoneFilters ? "" : undefined}
       data-placement={placement}
       style={presentation.filters.styleVars || undefined}
       class:list={[
@@ -398,20 +336,20 @@ const bandTools = {
     >
       <div
         class:list={[
-          "filter-sheet flex max-h-[88dvh] w-full flex-col rounded-t-2xl bg-background text-foreground",
+          "filter-sheet flex max-h-[88dvh] w-full flex-col rounded-t-sheet bg-background text-foreground",
           drawer
-            ? "lg:h-full lg:max-h-none lg:w-[22.5rem] lg:max-w-[calc(100vw-3rem)] lg:rounded-none lg:shadow-xl"
+            ? "lg:h-full lg:max-h-none lg:w-[22.5rem] lg:max-w-[calc(100vw-3rem)] lg:rounded-none lg:shadow-float"
             : "lg:max-h-none lg:rounded-none lg:bg-transparent",
         ]}
       >
         <div class:list={["flex items-center justify-between border-b border-border bg-background p-4", !drawer && "lg:hidden"]}>
           {/* A label, not a heading: on some layouts the filters come before the page title in the source. */}
-          <p id="mobile-filter-title" class="text-lg font-semibold">{copy.listing.filters}</p>
+          <p id="mobile-filter-title" class="type-block">{copy.listing.filters}</p>
           <button
             type="button"
             id="mobile-filter-close"
             aria-label={copy.listing.closeFilters}
-            class="inline-flex h-11 w-11 items-center justify-center rounded-lg hover:bg-muted"
+            class="inline-flex h-11 w-11 items-center justify-center rounded-button hover:bg-muted"
           >
             <Icon name="x" class="h-5 w-5" />
           </button>
@@ -430,7 +368,6 @@ const bandTools = {
           currencySymbol={currencySymbol}
           currencyCode={currencyCode}
           presentation={presentation.filters}
-          mobileFacetRail={marketplacePhoneFilters}
           withoutCategories={pillLinks.length > 0 && pills.length === 0 && searchPills.length === 0}
           ratingRows={ratingRows}
         />
@@ -450,7 +387,7 @@ const bandTools = {
         </div>
         <div class="catalog-band-tools">
           {drawer && showFilters && (
-            <button type="button" data-catalog-filter-toggle aria-controls="filter-section" aria-expanded="false" class="inline-flex min-h-9 items-center gap-2 rounded-lg border border-border bg-background px-3 text-sm font-semibold text-foreground hover:bg-muted">
+            <button type="button" data-catalog-filter-toggle aria-controls="filter-section" aria-expanded="false" class="inline-flex min-h-9 items-center gap-2 rounded-button border border-border bg-background px-3 text-sm font-semibold text-foreground hover:bg-muted">
               <Icon name="sliders-horizontal" class="h-4 w-4" /> {copy.listing.filters}
             </button>
           )}
@@ -460,7 +397,7 @@ const bandTools = {
         </div>
       </div>
     )}
-    <slot name="description" />
+    {specRail && <slot name="description" />}
     {piece("applied-chips") && <AppliedCatalogFilters
       facets={filterFacets}
       currentFilters={currentFilters}
@@ -493,7 +430,7 @@ const bandTools = {
       <Fragment>
         {paging !== "numbered" && pagination.page > 1 && (
           <p class="mb-4">
-            <a href={pageUrl(pagination.page - 1)} class="inline-flex min-h-11 items-center text-sm font-semibold text-primary hover:underline">
+            <a href={pageUrl(pagination.page - 1)} class="inline-flex min-h-11 items-center text-sm font-semibold text-foreground underline underline-offset-4">
               {copy.listing.showPrevious}
             </a>
           </p>
@@ -544,51 +481,7 @@ const bandTools = {
   import { returnListingFocus } from "@/lib/listing-focus";
   import { setupCatalogPaging, setupCatalogViewToggle } from "@/lib/catalog-paging";
 
-  let railCleanup: (() => void) | undefined;
-  let railNode: HTMLElement | null = null;
-  const setupMarketplaceFacetRail = () => {
-    const section = document.querySelector<HTMLElement>("#filter-section[data-marketplace-filter-rail]");
-    if (section === railNode) return;
-    railCleanup?.();
-    railNode = section;
-    if (!section) return;
-    const facets = [...section.querySelectorAll<HTMLDetailsElement>("details[data-catalog-mobile-facet]")];
-    if (facets.length === 0) return;
-    const mobile = window.matchMedia("(max-width: 1023px)");
-    const sync = () => {
-      if (mobile.matches) {
-        const active = facets.find((facet) => facet.dataset.selected === "true") ?? facets[0];
-        facets.forEach((facet) => {
-          facet.open = facet === active;
-          facet.setAttribute("name", "catalog-mobile-facets");
-        });
-        section.setAttribute("data-mobile-facet-rail", "");
-      } else {
-        section.removeAttribute("data-mobile-facet-rail");
-        facets.forEach((facet) => {
-          facet.removeAttribute("name");
-          facet.open = facet.dataset.initialOpen === "true";
-        });
-      }
-    };
-    const keepOneOpen = (event: MouseEvent) => {
-      if (!mobile.matches || !(event.target instanceof Element)) return;
-      const facet = event.target.closest("summary")?.parentElement;
-      if (!(facet instanceof HTMLDetailsElement) || !facets.includes(facet)) return;
-      event.preventDefault();
-      facets.forEach((item) => { item.open = item === facet; });
-    };
-    sync();
-    section.addEventListener("click", keepOneOpen);
-    mobile.addEventListener("change", sync);
-    railCleanup = () => {
-      section.removeEventListener("click", keepOneOpen);
-      mobile.removeEventListener("change", sync);
-    };
-  };
-
   const setupCatalog = () => {
-    setupMarketplaceFacetRail();
     setupCatalogFilterDialog();
     setupCatalogFilters();
     setupCatalogSorts();

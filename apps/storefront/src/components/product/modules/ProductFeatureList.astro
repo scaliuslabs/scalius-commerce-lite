@@ -20,7 +20,7 @@ const { features, variant, title = null } = Astro.props;
       <ul class="space-y-1 text-sm text-foreground">
         {features.map((feature) => (
           <li class="flex items-start gap-1.5">
-            <Icon name="check" class="mt-0.5 h-4 w-4 shrink-0 text-primary" aria-hidden="true" />
+            <Icon name="check" class="mt-0.5 h-4 w-4 shrink-0 text-success" aria-hidden="true" />
             <span>{feature}</span>
           </li>
         ))}

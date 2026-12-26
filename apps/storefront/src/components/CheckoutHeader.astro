@@ -6,6 +6,7 @@
 // store's controls where the theme places them there (`privatePages.controls:
 // header`): the light or dark switch and the market and language forms.
 import type { LayoutData } from "@/lib/api";
+import { lightLogoClass } from "./header/header-variants";
 import PrivateSchemeSwitch from "./header/PrivateSchemeSwitch.astro";
 import PrivateLocalization from "./footer/PrivateLocalization.astro";
 import type { FooterLocalizationModel } from "./footer/footer-localization";
@@ -33,7 +34,7 @@ const merchantName = resolveStoreName(layoutData?.business) || copy.pageTitle;
   <div class="mx-auto flex min-h-14 w-full max-w-7xl flex-wrap items-center justify-between gap-x-4 px-4 py-1 sm:min-h-18 sm:px-6 lg:px-8">
     <a
       href="/"
-      class="inline-flex min-h-11 items-center rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
+      class="inline-flex min-h-11 items-center rounded-button focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
     >
       {
         logoSrc ? (
@@ -42,12 +43,12 @@ const merchantName = resolveStoreName(layoutData?.business) || copy.pageTitle;
             alt={merchantName}
             width="120"
             height="48"
-            class:list={["h-8 w-auto max-w-40 object-contain sm:h-9 sm:max-w-48", darkLogoSrc ? "dark:hidden" : "dark:bg-white dark:px-2 dark:py-1"]}
+            class:list={["h-8 w-auto max-w-40 object-contain sm:h-9 sm:max-w-48", darkLogoSrc && "dark:hidden", lightLogoClass(theme, "background")]}
             loading={darkLogoSrc && darkFirst ? "lazy" : undefined}
             decoding="async"
           />
         ) : (
-          <span class:list={["text-xl leading-snug text-foreground sm:text-2xl lg:text-[1.75rem]", darkLogoSrc && "dark:hidden"]} style="font-family:var(--theme-font-heading);font-weight:var(--theme-heading-weight,650);letter-spacing:var(--theme-heading-tracking,-0.02em)">{merchantName}</span>
+          <span class:list={["type-section", darkLogoSrc && "dark:hidden"]} style="font-family:var(--theme-font-heading);font-weight:var(--theme-heading-weight,650);letter-spacing:var(--theme-heading-tracking,-0.02em)">{merchantName}</span>
         )
       }
       {

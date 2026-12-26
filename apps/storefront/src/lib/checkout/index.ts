@@ -840,7 +840,7 @@ export function renderOrderSummaryDetails(
     details,
     checkoutCopy.totalText,
     currencyFmt(quote.totalAmount, quote),
-    "flex justify-between font-bold text-foreground pt-2 border-t border-border mt-2 mb-2",
+    "flex justify-between font-semibold text-foreground pt-2 border-t border-border mt-2 mb-2",
   );
   total.dataset.summaryRow = "total";
   (total.firstElementChild as HTMLElement).dataset.part = "summary-total-label";
@@ -860,14 +860,14 @@ export function renderOrderSummaryDetails(
       details,
       giftCopy.amountDueText,
       currencyFmt(quoteAmountDue(quote).amountDue, quote),
-      "flex justify-between rounded-lg border border-primary/20 bg-primary/10 p-2 font-semibold text-primary-ink",
+      "flex justify-between rounded-card border border-primary/20 bg-primary/10 p-2 font-semibold text-primary-ink",
     ).dataset.summaryRow = "due";
   } else if (quote.due.type === "deposit") {
     appendSummaryRow(
       details,
       checkoutCopy.dueNowText,
       currencyFmt(quote.due.now, quote),
-      "flex justify-between rounded-lg border border-primary/20 bg-primary/10 p-2 font-semibold text-primary-ink",
+      "flex justify-between rounded-card border border-primary/20 bg-primary/10 p-2 font-semibold text-primary-ink",
     ).dataset.summaryRow = "due";
     appendSummaryRow(
       details,

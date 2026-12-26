@@ -10,7 +10,7 @@ import { buyerUploadAcceptAttribute, buyerUploadDataset, buyerUploadHint, type B
 
 export const BUYER_UPLOAD_CLASSES = {
   root: "space-y-2",
-  pick: "inline-flex min-h-11 w-full cursor-pointer items-center justify-center rounded-lg border border-dashed border-input bg-background px-4 text-sm font-medium text-foreground hover:bg-muted has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-ring/30 sm:w-auto",
+  pick: "inline-flex min-h-11 w-full cursor-pointer items-center justify-center rounded-button border border-dashed border-input bg-background px-4 text-sm font-medium text-foreground hover:bg-muted has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-ring/30 sm:w-auto",
   input: "sr-only",
   hint: "text-sm text-muted-foreground",
   list: "space-y-2",

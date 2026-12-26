@@ -91,7 +91,7 @@ function hasCustomerAuthMirrorCookie(): boolean {
 }
 
 const inputClass =
-  "h-11 w-full rounded-lg border border-input bg-background px-3 text-base focus:border-ring focus:outline-none focus:ring-1 focus:ring-ring disabled:opacity-60 aria-[invalid=true]:border-destructive";
+  "h-11 w-full rounded-control border border-input bg-background px-3 text-base focus:border-ring focus:outline-none focus:ring-1 focus:ring-ring disabled:opacity-60 aria-[invalid=true]:border-destructive";
 const linkButtonClass =
   "min-h-11 text-sm font-medium text-primary hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:text-muted-foreground disabled:no-underline";
 
@@ -450,17 +450,17 @@ export default function AuthModal() {
         role="dialog"
         aria-modal="true"
         aria-labelledby="customer-auth-title"
-        className="flex max-h-[calc(100dvh-1rem)] w-full max-w-md flex-col overflow-hidden rounded-t-xl border border-border bg-background shadow-xl focus:outline-none sm:rounded-xl"
+        className="flex max-h-[calc(100dvh-1rem)] w-full max-w-md flex-col overflow-hidden rounded-t-card border border-border bg-background shadow-float focus:outline-none sm:rounded-card"
         data-private="dialog"
         data-part="sign-in"
       >
         <div className="flex shrink-0 items-center justify-between gap-3 px-4 pt-4 sm:px-6 sm:pt-6">
-          <h2 id="customer-auth-title" className="text-xl font-semibold" data-part="dialog-title">{title}</h2>
+          <h2 id="customer-auth-title" className="type-section" data-part="dialog-title">{title}</h2>
           <button
             type="button"
             onClick={close}
             aria-label={copy.close}
-            className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg text-muted-foreground hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            className="flex h-11 w-11 shrink-0 items-center justify-center rounded-button text-muted-foreground hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           >
             <X className="h-5 w-5" aria-hidden="true" />
           </button>
@@ -494,7 +494,7 @@ export default function AuthModal() {
                   {isEmail ? copy.intro.email : copy.intro.phone}
                 </p>
                 {ui.showMethodSwitcher && (
-                  <div className="flex gap-1 rounded-lg border border-border bg-muted/50 p-1" role="group" aria-label={copy.method.group}>
+                  <div className="flex gap-1 rounded-card border border-border bg-muted/50 p-1" role="group" aria-label={copy.method.group}>
                     {ui.requestOptions.map((option) => (
                       <button
                         type="button"
@@ -508,7 +508,7 @@ export default function AuthModal() {
                           const prefill = prefillRef.current;
                           setContact(option.method === "email" ? prefill.email ?? "" : prefill.phone ? fieldPhone(prefill.phone, pagePhoneCountry()) : "");
                         }}
-                        className={`min-h-11 flex-1 rounded-md px-2 text-sm font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${channel === option.channel ? "inline-flex items-center justify-center gap-1.5 bg-background font-semibold text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground"}`}
+                        className={`min-h-11 flex-1 rounded-button px-2 text-sm font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${channel === option.channel ? "inline-flex items-center justify-center gap-1.5 bg-background font-semibold text-foreground " : "text-muted-foreground hover:text-foreground"}`}
                       >
                         {/* The chosen channel is marked by more than colour: its weight and a tick (its focus ring stays the ring). */}
                         {channel === option.channel && <svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round"><path d="M20 6 9 17l-5-5" /></svg>}
@@ -567,7 +567,7 @@ export default function AuthModal() {
                         <a
                           href={app.href}
                           rel="nofollow"
-                          className="inline-flex min-h-11 w-full items-center justify-center rounded-lg border border-border bg-background px-4 text-sm font-medium text-foreground transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                          className="inline-flex min-h-11 w-full items-center justify-center rounded-button border border-border bg-background px-4 text-sm font-medium text-foreground transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                         >
                           {app.label}
                         </a>
@@ -684,7 +684,7 @@ export default function AuthModal() {
                   </div>
                 )}
                 {orderAddress && (
-                  <label htmlFor="auth-save-address" className="flex min-h-11 cursor-pointer items-start gap-3 rounded-lg border border-border p-3 text-sm">
+                  <label htmlFor="auth-save-address" className="flex min-h-11 cursor-pointer items-start gap-3 rounded-card border border-border p-3 text-sm">
                     <input
                       id="auth-save-address"
                       type="checkbox"
@@ -715,7 +715,7 @@ export default function AuthModal() {
                   <a
                     href={pagePath("/account")}
                     data-part="dialog-confirm"
-                    className="flex min-h-11 flex-1 items-center justify-center rounded-lg bg-primary px-3 text-sm font-medium text-primary-foreground hover:bg-primary-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                    className="flex min-h-11 flex-1 items-center justify-center rounded-button bg-primary px-3 text-sm font-medium text-primary-foreground hover:bg-primary-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                   >
                     {copy.viewAccount}
                   </a>
@@ -724,7 +724,7 @@ export default function AuthModal() {
                     onClick={() => void signOut()}
                     disabled={loading}
                     data-part="dialog-back"
-                    className="min-h-11 rounded-lg border border-border px-3 text-sm font-medium hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                    className="min-h-11 rounded-button border border-border px-3 text-sm font-medium hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                   >
                     {copy.signOut}
                   </button>
@@ -738,7 +738,7 @@ export default function AuthModal() {
                     || (step === "code" && (code.length !== 6 || locked))
                   }
                   data-part="dialog-confirm"
-                  className="min-h-11 flex-1 rounded-lg bg-primary px-3 text-sm font-medium text-primary-foreground hover:bg-primary-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50"
+                  className="min-h-11 flex-1 rounded-button bg-primary px-3 text-sm font-medium text-primary-foreground hover:bg-primary-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50"
                 >
                   {loading
                     ? step === "contact" ? copy.submit.sending : step === "code" ? copy.submit.verifying : copy.submit.creating

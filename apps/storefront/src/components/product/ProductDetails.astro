@@ -45,7 +45,7 @@ const tabbed = tabs.length > 1;
       class="mt-1.5 border-t border-border pt-1.5 lg:mt-2 lg:pt-2"
     >
       <div class="product-details-tabs" data-product-details-tabs>
-        {!tabbed && <h2 id="details-tab-description" class:list={["text-foreground", section ? "section-heading mb-4" : "mb-2 mt-2 text-base font-semibold"]}>{tabs[0]!.label}</h2>}
+        {!tabbed && <h2 id="details-tab-description" class:list={["text-foreground", section ? "type-section mb-4" : "mb-2 mt-2 text-base font-semibold"]}>{tabs[0]!.label}</h2>}
         {tabbed && <div
           class="product-details-tab-rail sticky z-[var(--scalius-z-content-bar,40)] flex border-b border-border bg-background"
           data-tab-rail
@@ -69,9 +69,9 @@ const tabbed = tabs.length > 1;
                   aria-controls={`details-panel-${tab.id}`}
                   tabindex={index === 0 ? 0 : -1}
                   class:list={[
-                    "flex min-h-11 shrink-0 items-center whitespace-nowrap border-b-2 px-1.5 py-2.5 text-sm font-medium transition-colors duration-150 md:px-1 md:py-3",
+                    "flex min-h-11 shrink-0 items-center whitespace-nowrap border-b-2 px-1.5 py-2.5 text-sm font-medium transition-colors md:px-1 md:py-3",
                     index === 0
-                      ? "border-primary text-primary"
+                      ? "border-foreground text-foreground"
                       : "border-transparent text-muted-foreground hover:text-foreground hover:border-muted-foreground",
                   ]}
                 >
@@ -84,11 +84,11 @@ const tabbed = tabs.length > 1;
               <>
                 <div
                   id="fade-left"
-                  class="pointer-events-none absolute inset-s-0 top-0 bottom-0 w-12 bg-linear-to-r rtl:bg-linear-to-l from-background to-transparent opacity-0 transition-opacity duration-200"
+                  class="pointer-events-none absolute inset-s-0 top-0 bottom-0 w-12 bg-linear-to-r rtl:bg-linear-to-l from-background to-transparent opacity-0 transition-opacity"
                 />
                 <div
                   id="fade-right"
-                  class="pointer-events-none absolute inset-e-0 top-0 bottom-0 w-12 bg-linear-to-l rtl:bg-linear-to-r from-background to-transparent opacity-0 transition-opacity duration-200"
+                  class="pointer-events-none absolute inset-e-0 top-0 bottom-0 w-12 bg-linear-to-l rtl:bg-linear-to-r from-background to-transparent opacity-0 transition-opacity"
                 />
               </>
             )}
@@ -100,7 +100,7 @@ const tabbed = tabs.length > 1;
                 type="button"
                 id="scroll-left"
                 disabled
-                class="flex w-10 shrink-0 items-center justify-center transition-opacity duration-200"
+                class="flex w-10 shrink-0 items-center justify-center transition-opacity"
                 aria-label={copy.previousTabs}
               >
                 <Icon name="chevron-left" class="h-5 w-5 text-muted-foreground rtl:rotate-180" />
@@ -109,7 +109,7 @@ const tabbed = tabs.length > 1;
                 type="button"
                 id="scroll-right"
                 disabled
-                class="flex w-10 shrink-0 items-center justify-center transition-opacity duration-200"
+                class="flex w-10 shrink-0 items-center justify-center transition-opacity"
                 aria-label={copy.moreTabs}
               >
                 <Icon name="chevron-right" class="h-5 w-5 text-muted-foreground rtl:rotate-180" />
@@ -135,7 +135,7 @@ const tabbed = tabs.length > 1;
                   <ul class="grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-2">
                     {features.map((feature) => (
                       <li class="flex items-start">
-                        <Icon name="check" class="h-4 w-4 text-primary me-2 shrink-0 mt-0.5" />
+                        <Icon name="check" class="h-4 w-4 text-success me-2 shrink-0 mt-0.5" />
                         <span class="text-sm text-foreground">{feature}</span>
                       </li>
                     ))}
@@ -143,7 +143,7 @@ const tabbed = tabs.length > 1;
                 </div>
               )}
               {description && (
-                <div class="prose prose-sm max-w-prose text-foreground">
+                <div class="text-foreground">
                   <RichContent content={description} />
                 </div>
               )}
@@ -160,7 +160,7 @@ const tabbed = tabs.length > 1;
                   data-tab-panel={section.id}
                   class="tab-panel hidden"
                 >
-                  <div class="prose prose-sm max-w-prose text-foreground">
+                  <div class="text-foreground">
                     <RichContent content={section.content} />
                   </div>
                 </div>
@@ -256,20 +256,12 @@ const tabbed = tabs.length > 1;
 </style>
 
 <style is:global>
-  /* One primary top bar at a time. Local detail tabs remain in their normal
-     flow when a product section bar or the desktop buy bar is active. */
-  @media (max-width: 63.999rem) {
-    #product-container:has([data-section-nav-phone]) .product-details-tab-rail {
-      position: relative;
-      top: auto;
-    }
-    #product-container:has([data-section-nav-phone]) .tab-panel { scroll-margin-top: 0.5rem; }
-  }
+  /* One top bar at a time: the detail tabs stay in their place while the desktop buy bar is there. */
   @media (min-width: 64rem) {
-    #product-container:has([data-section-nav-desktop], [data-sticky-buy-screens="desktop"]:not(.invisible), [data-sticky-buy-screens="all"]:not(.invisible)) .product-details-tab-rail {
+    #product-container:has([data-sticky-buy-screens="desktop"]:not(.invisible), [data-sticky-buy-screens="all"]:not(.invisible)) .product-details-tab-rail {
       position: relative;
       top: auto;
     }
-    #product-container:has([data-section-nav-desktop], [data-sticky-buy-screens="desktop"]:not(.invisible), [data-sticky-buy-screens="all"]:not(.invisible)) .tab-panel { scroll-margin-top: 0.5rem; }
+    #product-container:has([data-sticky-buy-screens="desktop"]:not(.invisible), [data-sticky-buy-screens="all"]:not(.invisible)) .tab-panel { scroll-margin-top: 0.5rem; }
   }
 </style>

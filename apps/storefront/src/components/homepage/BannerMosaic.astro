@@ -55,7 +55,7 @@ function phoneShape(index: number): string {
             rel={external ? "noopener noreferrer" : undefined}
             aria-label={tile.href && !tile.alt.trim() ? copy.promotion(index + 1) : undefined}
             class:list={[
-              "group relative block overflow-hidden rounded-xl bg-muted",
+              "group relative block overflow-hidden rounded-card bg-muted",
               large
                 ? ["col-span-2 aspect-[4/3]", tiles.length > 1 ? "lg:col-span-2 lg:row-span-2 lg:aspect-auto" : "lg:aspect-[18/5]"]
                 : [phoneShape(index - 1), smallSpan(index - 1), "lg:aspect-auto"],
@@ -72,7 +72,7 @@ function phoneShape(index: number): string {
               height={tile.photo.height ?? 800}
               loading={aboveFold && large ? "eager" : "lazy"}
               decoding="async"
-              class="absolute inset-0 h-full w-full object-cover transition-transform duration-500 group-hover:scale-[1.02] motion-reduce:transition-none motion-reduce:group-hover:scale-100"
+              class="absolute inset-0 h-full w-full object-cover transition-transform group-hover:scale-[1.02] motion-reduce:transition-none motion-reduce:group-hover:scale-100"
             />
           </Frame>
         );

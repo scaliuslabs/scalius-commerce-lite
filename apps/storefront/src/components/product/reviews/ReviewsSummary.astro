@@ -48,7 +48,7 @@ const ratings = summary
     gap: 0.375rem;
     min-height: 2rem;
     margin-bottom: 0.25rem;
-    font-size: 0.875rem;
+    font-size: var(--theme-text-small);
     line-height: 1.25;
     color: var(--foreground);
     text-decoration: none;
@@ -61,7 +61,9 @@ const ratings = summary
     --sc-star: 1rem;
   }
   .review-summary-count {
-    color: var(--primary);
+    color: var(--muted-foreground);
+    text-decoration: underline;
+    text-underline-offset: 0.2em;
   }
   .review-summary-line:hover .review-summary-count,
   .review-summary-line:focus-visible .review-summary-count {

@@ -2,7 +2,7 @@
 
 # Template reference
 
-Every key of a template's `tokens` and `blocks` at `themeVersion` 16, its values and what the default theme has. `defineManifest` types the same keys, so your editor completes them and marks a wrong one. How a template works: [Build a theme](themes.md#templates).
+Every key of a template's `tokens` and `blocks` at `themeVersion` 17, its values and what the default theme has. `defineManifest` types the same keys, so your editor completes them and marks a wrong one. How a template works: [Build a theme](themes.md#templates).
 
 - **`tokens` is all or nothing.** Set it, and every token below is required (`darkColors` may be `null` while no page is dark).
 - **A block may leave keys out**: they take the default theme's value, as long as you keep its `variant`. A list is never filled in: a `listing` block states `toolbar`, a `product` block states `below`, a `receipt` block states `sections`.
@@ -14,16 +14,15 @@ Every key of a template's `tokens` and `blocks` at `themeVersion` 16, its values
 | `colorScheme` | `light`, `dark`, `system` | `light` | Which colours buyers see: these, the dark ones, or what their device asks for |
 | `colorSchemeToggle` | `true`, `false` | `false` | A switch between light and dark in the header |
 | `typography` | `retail`, `market`, `editorial`, `fresh`, `beauty`, `heritage`, `tech`, `bilingual` | `retail` | The heading and text fonts, with a Bangla font for each |
-| `typeScale` | `flat`, `retail`, `display` | `retail` | How large headings are beside the text |
+| `typeScale` | `standard`, `display` | `standard` | The size of titles |
 | `headingCase` | `sentence`, `uppercase` | `sentence` | Headings as written, or in capitals |
 | `density` | `dense`, `compact`, `comfortable`, `airy` | `compact` | Card width, gaps, control height and space between sections |
-| `radius` | `square`, `subtle`, `rounded`, `soft` | `subtle` | Corners of cards, fields and photos |
-| `buttonShape` | `square`, `radius`, `pill` | `radius` | Corners of buttons |
-| `surface` | `flat`, `hairline`, `raised` | `hairline` | Cards without an edge, with a line, or with a soft shadow |
-| `imageRatio` | `auto`, `square`, `portrait`, `phone`, `landscape` | `square` | The frame of a product photo on cards; `auto` takes the shape most photos of the page have |
-| `imageFit` | `contain`, `cover` | `cover` | A photo shown whole, or cropped to fill its shape |
+| `radius` | `square`, `subtle`, `rounded` | `subtle` | Corners: a field, a card and a sheet, from one choice |
+| `buttonShape` | `radius`, `pill` | `radius` | Buttons with a field's corners, or round |
+| `surface` | `flat`, `hairline` | `hairline` | Cards without an edge, or with a line |
+| `imageRatio` | `auto`, `square`, `portrait`, `phone`, `landscape` | `auto` | The frame of a product photo on cards; `auto` takes the shape most photos of the page have |
+| `imageFit` | `contain`, `cover` | `contain` | A photo shown whole, or cropped to fill its shape |
 | `headerTone` | `light`, `dark`, `brand` | `light` | The colours of the store's header |
-| `container` | `1200`, `1290`, `1360`, `1440`, `full` | `1200` | The widest the page's content gets, in px |
 | `colors`, `darkColors` | every colour below, as `#rrggbb`; `darkColors` may be `null` |  | The colours of light and of dark pages |
 | `pagePaint` | [a colour or a gradient](themes.md#templates) | none | The ground of every page the store draws |
 
@@ -112,9 +111,8 @@ Categories, collections, brands and search. With a listing skin only the keys ma
 | `listing.toolbar` | list of `breadcrumb`, `category-banner`, `subcategory-pills`, `facet-value-chips`, `popular-filter-chips`, `aspect-chips`, `result-count`, `sort`, `per-page`, `applied-chips`, `grid-list-toggle` | `["breadcrumb","result-count","sort","applied-chips"]` | What stands above the results; with a skin only `category-banner` counts: it fills `data.image` | counts |
 | `listing.phoneLayout` | `grid`, `list-row` | `grid` | Cards or rows on phones | no |
 | `listing.paging` | `numbered`, `load-more`, `infinite` | `numbered` | Page numbers, a button, or loading while scrolling | no |
-| `listing.surface` | `page`, `muted` | `muted` | The ground behind the whole listing | counts |
+| `listing.surface` | `page`, `muted` | `page` | The ground behind the whole listing | counts |
 | `listing.band` | `standard`, `inline`, `beside-filters` | `standard` | Where the title and the controls stand | no |
-| `listing.phoneBar` | `standard`, `pill-row`, `split-sheet` | `standard` | The row of filter and sort buttons on phones | no |
 | `listing.links` | `chips`, `tabs` | `chips` | Sub-categories as chips or as tabs | no |
 | `listing.phoneBanner` | `true`, `false` | `true` | The category banner on phones too | no |
 | `listing.maxColumns` | 3 to 6, `null` | `null` | The most columns; `null`: as `density` allows | no |
@@ -127,17 +125,16 @@ With a product page skin these keys draw the store's parts you place: `<Gallery 
 | --- | --- | --- | --- | --- |
 | `product.gallery.variant` | `classic`, `thumbs-below`, `thumbs-left`, `stacked`, `portrait`, `image-grid` | `classic` | `<Gallery />`: thumbnails beside or below, stacked photos, a grid | counts |
 | `product.gallery.settings.phoneSideThumbnails` | `true`, `false` (`thumbs-left`) |  | Thumbnails beside the photo on phones too | counts |
-| `product.buyBox.variant` | `classic`, `marketplace-3col` | `classic` | `<BuyForm />`: one column, or a delivery column beside it | counts |
-| `product.buyBox.settings.cta` | `row`, `stack` (`classic`) | `row` | The two buttons side by side or stacked | counts |
-| `product.buyBox.settings.features` | `true`, `false` (`classic`) | `true` | The product's key features under the buttons | counts |
-| `product.buyBox.settings.details` | `buy-box`, `below` (`classic`) | `below` | The description in the buy box or below | no |
-| `product.buyBox.settings.emi` | `true`, `false` (`classic`) | `false` | The cheapest monthly payment | counts |
-| `product.buyBox.settings.whatsapp` | `true`, `false` (`classic`) | `false` | The store's contact links | counts |
-| `product.below` | list of `key_attributes`, `about_bullets`, `spec_table`, `description`, `content_blocks`, `compare_similar`, `reviews`, `policies`, `related`, `recently_viewed` | `["description","reviews","related","recently_viewed"]` | The modules of the page, in order. `<ProductModule />` draws only a module this list names (`description` always) | counts |
+| `product.buyBox.variant` | `classic` | `classic` | `<BuyForm />`: one column, or a delivery column beside it | counts |
+| `product.buyBox.settings.cta` | `row`, `stack` | `row` | The two buttons side by side or stacked | counts |
+| `product.buyBox.settings.features` | `true`, `false` | `true` | The product's key features under the buttons | counts |
+| `product.buyBox.settings.details` | `buy-box`, `below` | `below` | The description in the buy box or below | no |
+| `product.buyBox.settings.emi` | `true`, `false` | `false` | The cheapest monthly payment | counts |
+| `product.buyBox.settings.whatsapp` | `true`, `false` | `false` | The store's contact links | counts |
+| `product.below` | list of `key_attributes`, `about_bullets`, `spec_table`, `description`, `content_blocks`, `compare_similar`, `reviews`, `policies`, `related`, `recently_viewed` | a list | The modules of the page, in order. `<ProductModule />` draws only a module this list names (`description` always) | counts |
 | `product.apps` | up to 10 |  | Components of apps, in order | counts |
-| `product.sticky.phoneTop` | `none`, `anchor-bar` | `none` | Section links that stay at the top on phones | counts |
-| `product.sticky.phoneBottom` | `none`, `buy-bar` | `buy-bar` | The price and Add to cart that stay at the bottom on phones | counts |
-| `product.sticky.desktop` | `none`, `anchor-bar`, `product-bar` | `none` | What stays in view on computers | counts |
+| `product.sticky.phone` | `none`, `buy-bar` | `buy-bar` | The price and Add to cart that stay at the bottom on phones | counts |
+| `product.sticky.desktop` | `none`, `product-bar` | `none` | What stays in view on computers | counts |
 
 ### Footer
 

@@ -82,7 +82,7 @@ const columns = {
             target={external ? "_blank" : undefined}
             rel={external ? "noopener noreferrer" : undefined}
             class:list={[
-              "group relative block overflow-hidden rounded-xl",
+              "group relative block overflow-hidden rounded-card",
               photo ? `${RATIO[layout]} bg-muted` : "flex min-h-40 flex-col justify-center bg-secondary p-6 md:min-h-56 md:p-10",
             ]}
             style={height && photo ? `aspect-ratio:auto;height:${HEIGHT[height]}` : undefined}
@@ -100,7 +100,7 @@ const columns = {
                 height={photo.height ?? 600}
                 loading={aboveFold ? "eager" : "lazy"}
                 decoding="async"
-                class="absolute inset-0 h-full w-full object-cover transition-transform duration-500 group-hover:scale-[1.02] motion-reduce:transition-none motion-reduce:group-hover:scale-100"
+                class="absolute inset-0 h-full w-full object-cover transition-transform group-hover:scale-[1.02] motion-reduce:transition-none motion-reduce:group-hover:scale-100"
               />
             )}
             <HeroCopy

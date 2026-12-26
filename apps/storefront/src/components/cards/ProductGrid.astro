@@ -8,20 +8,23 @@
 // `sparse` is for a home section with one or two products: a two-column grid
 // capped at a readable width, aligned to the section header, so a lone card
 // is neither stretched across the row nor left beside an empty row.
+// `wholeRows` is for a short pick of products (suggestions): two, three or
+// four across, and a last row that would stay unfilled is left out.
 import type { ProductGridPhoneLayout } from "@/lib/product-card-layout";
 
 interface Props {
   class?: string;
   phoneLayout?: ProductGridPhoneLayout;
   sparse?: boolean;
+  wholeRows?: boolean;
   style?: string;
   [data: `data-${string}`]: string | undefined;
 }
 
-const { class: className, phoneLayout = "grid", sparse = false, ...frame } = Astro.props;
+const { class: className, phoneLayout = "grid", sparse = false, wholeRows = false, ...frame } = Astro.props;
 ---
 
-<div class:list={["product-grid-frame", className]} data-sparse={sparse ? "" : undefined} {...frame}>
+<div class:list={["product-grid-frame", className]} data-sparse={sparse ? "" : undefined} data-whole-rows={wholeRows ? "" : undefined} {...frame}>
   <div class="product-grid" data-phone-layout={phoneLayout === "list-row" ? "list-row" : undefined}>
     <slot />
   </div>

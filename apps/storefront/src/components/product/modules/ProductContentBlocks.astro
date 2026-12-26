@@ -47,18 +47,18 @@ function statementParts(text: string, accent: string): [string, string, string] 
     if (block.type === "rich-text") {
       return (
         <div data-content-block={block.type}>
-          {block.settings.title && <h3 class="mb-2 text-lg font-semibold text-foreground">{block.settings.title}</h3>}
-          <div class="prose prose-sm max-w-none text-foreground"><RichContent content={block.settings.html} /></div>
+          {block.settings.title && <h3 class="mb-2 type-block text-foreground">{block.settings.title}</h3>}
+          <div class="text-foreground"><RichContent content={block.settings.html} /></div>
         </div>
       );
     }
     if (block.type === "feature-list") {
       return (
         <div data-content-block={block.type}>
-          {block.settings.heading && <h3 class="mb-3 text-lg font-semibold text-foreground">{block.settings.heading}</h3>}
+          {block.settings.heading && <h3 class="mb-3 type-block text-foreground">{block.settings.heading}</h3>}
           <ul class:list={["grid gap-3", block.settings.style === "cards" ? "sm:grid-cols-2 lg:grid-cols-3" : ""]}>
             {block.settings.items.map((item) => (
-              <li class:list={[block.settings.style === "cards" && "rounded-lg border border-border bg-card p-4"]}>
+              <li class:list={[block.settings.style === "cards" && "rounded-card border border-border bg-card p-4"]}>
                 <p class="font-medium text-foreground">{item.title}</p>
                 {item.text && <p class="mt-1 text-sm text-muted-foreground">{item.text}</p>}
               </li>
@@ -70,8 +70,8 @@ function statementParts(text: string, accent: string): [string, string, string] 
     if (block.type === "faq") {
       return (
         <div data-content-block={block.type}>
-          {block.settings.heading && <h3 class="mb-3 text-lg font-semibold text-foreground">{block.settings.heading}</h3>}
-          <div class="divide-y divide-border rounded-lg border border-border">
+          {block.settings.heading && <h3 class="mb-3 type-block text-foreground">{block.settings.heading}</h3>}
+          <div class="divide-y divide-border rounded-card border border-border">
             {block.settings.items.map((item) => (
               <details class="group px-4 py-3">
                 <summary class="flex min-h-11 cursor-pointer list-none items-center font-medium text-foreground">{item.question}</summary>
@@ -85,7 +85,7 @@ function statementParts(text: string, accent: string): [string, string, string] 
     if (block.type === "statement") {
       const [before, accent, after] = statementParts(block.settings.text, block.settings.accent);
       return (
-        <p data-content-block={block.type} class="max-w-4xl text-2xl font-semibold leading-snug text-foreground lg:text-3xl">
+        <p data-content-block={block.type} class="max-w-text type-section text-foreground">
           {before}{accent && <span class="text-primary">{accent}</span>}{after}
         </p>
       );
@@ -95,8 +95,8 @@ function statementParts(text: string, accent: string): [string, string, string] 
       if (!video) return null;
       return (
         <div data-content-block={block.type}>
-          {block.settings.heading && <h3 class="mb-3 text-lg font-semibold text-foreground">{block.settings.heading}</h3>}
-          <div class="relative aspect-video w-full overflow-hidden rounded-lg bg-muted">
+          {block.settings.heading && <h3 class="mb-3 type-block text-foreground">{block.settings.heading}</h3>}
+          <div class="relative aspect-video w-full overflow-hidden rounded-card bg-muted">
             <VideoFacade
               kind={video.kind}
               src={video.src}

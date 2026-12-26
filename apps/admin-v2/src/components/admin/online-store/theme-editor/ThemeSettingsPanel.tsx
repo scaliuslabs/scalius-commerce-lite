@@ -35,7 +35,8 @@ import { SchemaSettingsForm } from "../schema-form/SchemaSettingsForm";
 import { MediaField, type MediaPreviews, type SectionMediaPreview } from "../schema-form/resource-fields";
 import { BlockSettingsFields, ColorFields, FitNote, useFitReason, variantRenders, type SetTheme, type Theme } from "../theme-fields";
 import { CardStyleSketch, FooterSketch, HeaderSketch, MobileNavigationSketch, NavigationSketch, VisualChoice } from "../ThemeChoices";
-import { blockFallback, darkLogoHelp, darkLogoMissing, darkLogoOffered, setBlockVariant, THEME_FIELD_IDS, type ThemeBlockSlot } from "../theme-settings";
+import { SwitchField } from "./ListingPanels";
+import { blockFallback, darkLogoHelp, darkLogoMissing, darkLogoOffered, lightLogoOffered, setBlockVariant, THEME_FIELD_IDS, type ThemeBlockSlot } from "../theme-settings";
 import { TypographyCard } from "../TypographyCard";
 import { ThemeRevealContext, useThemeReveal, type ThemeRevealRequest, type ThemeSettingsGroup } from "../theme-reveal";
 import { Field } from "~/components/ui/field";
@@ -177,6 +178,15 @@ function BrandFields({ theme, media, setDraft }: { theme: Theme; media: MediaPre
       ) : null}
       {darkLogoOffered(theme) ? (
         <MediaField id={THEME_FIELD_IDS.darkLogo} label={t("darkLogo")} help={t(darkLogoHelp(theme))} {...image("darkLogo")} />
+      ) : null}
+      {lightLogoOffered(theme) ? (
+        <SwitchField
+          id={THEME_FIELD_IDS.lightLogo}
+          label={t("lightLogo")}
+          help={t("lightLogoHelp")}
+          checked={brand.lightLogo}
+          onCheckedChange={(lightLogo) => setBrand({ lightLogo })}
+        />
       ) : null}
       {darkLogoMissing(theme) ? (
         <Alert variant="warning">

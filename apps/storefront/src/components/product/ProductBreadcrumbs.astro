@@ -16,16 +16,16 @@ const copy = catalogCopy((await currentRequestTheme(Astro.locals)).language).bre
 
 <Container
   as="nav"
-  class="py-1 sm:py-1.5 lg:py-2"
+  class="pt-3 pb-1 lg:py-3"
   aria-label={copy.label}
 >
   <ol
-    class="flex items-center space-x-1 overflow-hidden text-ellipsis whitespace-nowrap text-[11px] sm:text-xs lg:space-x-1.5"
+    class="flex items-center space-x-1 overflow-hidden text-ellipsis whitespace-nowrap text-sm lg:space-x-1.5"
   >
     <li>
       <a
         href="/"
-        class="text-muted-foreground hover:text-primary transition-colors duration-200 font-medium"
+        class="text-muted-foreground hover:text-foreground transition-colors"
         >{copy.home}</a
       >
     </li>
@@ -38,7 +38,7 @@ const copy = catalogCopy((await currentRequestTheme(Astro.locals)).language).bre
           <li>
             <a
               href={`/categories/${category.slug}`}
-              class="text-muted-foreground hover:text-primary transition-colors duration-200 font-medium"
+              class="text-muted-foreground hover:text-foreground transition-colors"
             >
               {category.name}
             </a>
@@ -49,6 +49,6 @@ const copy = catalogCopy((await currentRequestTheme(Astro.locals)).language).bre
         </>
       )
     }
-    <li class="text-foreground font-semibold truncate">{product.name}</li>
+    <li class="text-foreground truncate">{product.name}</li>
   </ol>
 </Container>

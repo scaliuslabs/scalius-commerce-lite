@@ -442,10 +442,10 @@ const rateLabel = (rate: ShippingMethod & { quoted?: true }) =>
 
 const labelClass = "mb-1 block text-sm font-medium text-foreground";
 const fieldClass =
-  "block h-11 w-full rounded-lg border border-input bg-background px-3 text-base text-foreground placeholder:text-muted-foreground focus:border-ring focus:outline-none focus:ring-2 focus:ring-ring/30 aria-[invalid=true]:border-destructive";
+  "block h-11 w-full rounded-control border border-input bg-background px-3 text-base text-foreground placeholder:text-muted-foreground focus:border-ring focus:outline-none focus:ring-2 focus:ring-ring/30 aria-[invalid=true]:border-destructive";
 const errorClass = "mt-1 text-sm font-medium text-destructive";
 const secondaryButtonClass =
-  "inline-flex min-h-11 items-center justify-center rounded-lg border border-border bg-background px-4 text-sm font-semibold text-foreground transition-colors hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring";
+  "inline-flex min-h-11 items-center justify-center rounded-card border border-border bg-background px-4 text-sm font-semibold text-foreground transition-colors hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring";
 // A payment page: only the payment provider's scripts run here, none of the store's (lib/analytics-csp.ts).
 markPaymentPage(Astro.locals);
 // The storefront context this page's checks ran on, when the request started it.
@@ -467,10 +467,10 @@ if (pendingContextCookie) Astro.response.headers.append("Set-Cookie", pendingCon
     <h1 class="sr-only">{copy.pageTitle}</h1>
 
     {!errorMessage && totalUpdatedNotice && (
-      <p class="mb-4 rounded-lg border border-border bg-muted/50 px-4 py-3 text-sm font-medium text-foreground" role="status">{totalUpdatedNotice}</p>
+      <p class="mb-4 rounded-card border border-border bg-muted/50 px-4 py-3 text-sm font-medium text-foreground" role="status">{totalUpdatedNotice}</p>
     )}
     {errorMessage && (
-      <div class="mb-4 rounded-lg border border-destructive/30 bg-destructive/10 px-4 py-3 text-sm font-medium text-destructive" role="alert">
+      <div class="mb-4 rounded-card border border-destructive/30 bg-destructive/10 px-4 py-3 text-sm font-medium text-destructive" role="alert">
         {errorMessage}
         {ruleMessages.length > 0 && (
           <ul class="mt-1 list-disc space-y-0.5 ps-5 font-normal">
@@ -489,7 +489,7 @@ if (pendingContextCookie) Astro.response.headers.append("Set-Cookie", pendingCon
       {quote && <input type="hidden" name="expectedQuoteFingerprint" value={quote.quoteFingerprint} />}
       {quote && quoteChoices && <input type="hidden" name="reviewedChoices" value={quoteChoices} />}
 
-      <div class="order-2 min-w-0 space-y-6 rounded-xl border border-border bg-card p-4 sm:p-5 lg:order-1 lg:col-span-7">
+      <div class="order-2 min-w-0 space-y-6 rounded-card border border-border bg-card p-4 sm:p-5 lg:order-1 lg:col-span-7">
         <section aria-labelledby="quickContactHeading" class="space-y-3">
           <h2 id="quickContactHeading" class="text-base font-semibold text-foreground">{copy.contactHeadingText}</h2>
           <div class="grid gap-3 sm:grid-cols-2">
@@ -526,7 +526,7 @@ if (pendingContextCookie) Astro.response.headers.append("Set-Cookie", pendingCon
         </section>
 
         {mode === "none" ? (
-          <p class="rounded-lg border border-border bg-muted/50 px-3 py-2 text-sm text-foreground" role="status">{copy.noDeliveryNeededText}</p>
+          <p class="rounded-card border border-border bg-muted/50 px-3 py-2 text-sm text-foreground" role="status">{copy.noDeliveryNeededText}</p>
         ) : (
           <section aria-labelledby="quickDeliveryHeading" class="space-y-3">
             <h2 id="quickDeliveryHeading" class="text-base font-semibold text-foreground">{copy.deliveryHeadingText}</h2>
@@ -535,7 +535,7 @@ if (pendingContextCookie) Astro.response.headers.append("Set-Cookie", pendingCon
                 <legend class="sr-only">{copy.deliveryMethodLegendText}</legend>
                 <div class="grid grid-cols-2 gap-2">
                   {([["delivery", copy.deliveryModeShipText], ["pickup", copy.deliveryModePickupText]] as const).map(([value, label]) => (
-                    <label class="flex min-h-11 cursor-pointer items-center gap-2 rounded-lg border border-border bg-background px-3 py-2 text-sm font-medium text-foreground has-[:checked]:border-primary has-[:checked]:ring-1 has-[:checked]:ring-primary">
+                    <label class="flex min-h-11 cursor-pointer items-center gap-2 rounded-card border border-border bg-background px-3 py-2 text-sm font-medium text-foreground has-[:checked]:border-primary has-[:checked]:ring-1 has-[:checked]:ring-primary">
                       <input type="radio" name="deliveryMode" value={value} checked={mode === value} class="h-4 w-4 shrink-0 accent-primary" />
                       <span>{label}</span>
                     </label>
@@ -616,7 +616,7 @@ if (pendingContextCookie) Astro.response.headers.append("Set-Cookie", pendingCon
                 ) : (
                   <div class="grid grid-cols-1 gap-2 sm:grid-cols-2">
                     {rates.map((rate) => (
-                      <label class="flex cursor-pointer gap-3 rounded-lg border border-border bg-background p-3 text-sm has-[:checked]:border-primary has-[:checked]:ring-1 has-[:checked]:ring-primary">
+                      <label class="flex cursor-pointer gap-3 rounded-card border border-border bg-background p-3 text-sm has-[:checked]:border-primary has-[:checked]:ring-1 has-[:checked]:ring-primary">
                         <input type="radio" name="shippingLocation" value={rate.id} aria-label={rate.name} checked={rate.id === rateId} class="mt-0.5 h-4 w-4 shrink-0 accent-primary" />
                         <span class="min-w-0 flex-1">
                           <span class="flex justify-between gap-2 font-medium text-foreground">
@@ -683,22 +683,22 @@ if (pendingContextCookie) Astro.response.headers.append("Set-Cookie", pendingCon
 
         {quote && codAvailable && codServesDestination && codFitsOrder ? (
           <div class="space-y-2">
-            <button type="submit" name="intent" value="place" class="flex h-12 w-full items-center justify-center rounded-lg bg-primary px-4 text-base font-semibold text-primary-foreground transition-colors hover:bg-primary-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">
+            <button type="submit" name="intent" value="place" class="flex h-12 w-full items-center justify-center rounded-button bg-primary px-4 text-base font-semibold text-primary-foreground transition-colors hover:bg-primary-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">
               {copy.placeOrderText} · {quoteMoney(quote.totalAmount)}
             </button>
             <p class="text-center text-sm text-muted-foreground">{dueText}</p>
           </div>
         ) : (
-          <button type="submit" name="intent" value="review" class="flex h-12 w-full items-center justify-center rounded-lg bg-primary px-4 text-base font-semibold text-primary-foreground transition-colors hover:bg-primary-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">
+          <button type="submit" name="intent" value="review" class="flex h-12 w-full items-center justify-center rounded-button bg-primary px-4 text-base font-semibold text-primary-foreground transition-colors hover:bg-primary-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">
             {copy.continueText}
           </button>
         )}
       </div>
 
       <aside class="order-1 min-w-0 lg:order-2 lg:col-span-5" aria-labelledby="quickSummaryHeading">
-        <div class="overflow-hidden rounded-xl border border-border bg-card">
+        <div class="overflow-hidden rounded-card border border-border bg-card">
           <div class="flex items-center justify-between gap-2 border-b border-border px-4 py-3">
-            <h2 id="quickSummaryHeading" class="text-lg font-semibold text-foreground">{copy.orderSummaryText}</h2>
+            <h2 id="quickSummaryHeading" class="type-block text-foreground">{copy.orderSummaryText}</h2>
             <a href="/" class="text-sm font-medium text-foreground underline-offset-2 hover:underline">{copy.continueShoppingText}</a>
           </div>
           <ul class="divide-y divide-border px-4" role="list">
@@ -761,7 +761,7 @@ if (pendingContextCookie) Astro.response.headers.append("Set-Cookie", pendingCon
                       {field.view.input.help && <p class="text-xs text-muted-foreground">{field.view.input.help}</p>}
                       {field.undecided && decisionMessage && <p class={errorClass}>{lineInputWords.undecided}</p>}
                       {field.pending && (
-                        <div class="space-y-2 rounded-lg border border-border bg-muted/50 p-3" role="group" aria-labelledby={`${field.agreeName}-text`}>
+                        <div class="space-y-2 rounded-card border border-border bg-muted/50 p-3" role="group" aria-labelledby={`${field.agreeName}-text`}>
                           <p id={`${field.agreeName}-text`} class="whitespace-pre-line text-sm text-foreground">{field.pending.text}</p>
                           <label class="flex min-h-11 items-start gap-3 text-sm font-medium text-foreground">
                             <input type="checkbox" name={field.agreeName} value="true" required aria-describedby={`${field.agreeName}-note`} class="mt-0.5 size-5 shrink-0 accent-primary" />
@@ -776,7 +776,7 @@ if (pendingContextCookie) Astro.response.headers.append("Set-Cookie", pendingCon
               ))}
               {/* Lines still without a decision: agree once to the input's choice for all of them. */}
               {lineInputs.proceed.map((proceed) => (
-                <div class="space-y-2 rounded-lg border border-border bg-muted/50 p-3" role="group" aria-labelledby={`${proceed.name}-title`} data-quick-line-proceed={proceed.view.key}>
+                <div class="space-y-2 rounded-card border border-border bg-muted/50 p-3" role="group" aria-labelledby={`${proceed.name}-title`} data-quick-line-proceed={proceed.view.key}>
                   <p id={`${proceed.name}-title`} class="text-sm font-semibold text-foreground">{proceed.confirm.title ?? lineInputWords.agreeForAll}</p>
                   {proceed.confirm.title && <p class="text-sm text-muted-foreground">{lineInputWords.agreeForAll}</p>}
                   <p id={`${proceed.name}-text`} class="whitespace-pre-line text-sm text-foreground">{proceed.confirm.text}</p>
@@ -819,7 +819,7 @@ if (pendingContextCookie) Astro.response.headers.append("Set-Cookie", pendingCon
                 )}
                 <div class="flex items-baseline justify-between border-t border-border pt-2" data-summary-row="total">
                   <span class="font-semibold text-foreground">{copy.totalText}</span>
-                  <span class="text-xl font-semibold tabular-nums text-foreground">{quoteMoney(quote.totalAmount)}</span>
+                  <span class="type-price text-foreground">{quoteMoney(quote.totalAmount)}</span>
                 </div>
               </>
             ) : (

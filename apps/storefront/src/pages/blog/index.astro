@@ -123,7 +123,7 @@ function pageHref(nextPage: number): string {
   <div class="mx-auto w-full max-w-7xl px-4 py-8 sm:px-6 sm:py-12 lg:px-8">
     <header class="max-w-2xl">
       <h1
-        class="text-3xl font-semibold tracking-tight text-foreground sm:text-4xl"
+        class="type-page text-foreground"
       >
         {title}
       </h1>
@@ -187,7 +187,7 @@ function pageHref(nextPage: number): string {
                 {image && (
                   <a
                     href={`/blog/${article.slug}`}
-                    class="block overflow-hidden rounded-[var(--radius)] bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+                    class="block overflow-hidden rounded-card bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
                   >
                     <img
                       src={image}
@@ -198,7 +198,7 @@ function pageHref(nextPage: number): string {
                       height="450"
                       loading="lazy"
                       decoding="async"
-                      class="aspect-video w-full object-cover transition-transform duration-300 group-hover:scale-[1.02]"
+                      class="aspect-video w-full object-cover transition-transform duration-slow group-hover:scale-[1.02]"
                     />
                   </a>
                 )}
@@ -218,7 +218,7 @@ function pageHref(nextPage: number): string {
                   )}
                   {article.author && <span>{article.author}</span>}
                 </div>
-                <h2 class="mt-2 text-xl font-semibold leading-7 tracking-tight text-foreground">
+                <h2 class="mt-2 type-section text-foreground">
                   <a href={`/blog/${article.slug}`} class="hover:underline">
                     {article.title}
                   </a>
@@ -233,7 +233,7 @@ function pageHref(nextPage: number): string {
           })}
         </section>
       ) : (
-        <div class="mt-10 rounded-xl border border-dashed border-border px-5 py-14 text-center">
+        <div class="mt-10 rounded-card border border-dashed border-border px-5 py-14 text-center">
           <h2 class="text-base font-medium text-foreground">{copy.emptyTitle}</h2>
           <p class="mt-1 text-sm text-muted-foreground">
             {copy.emptyText}
@@ -251,7 +251,7 @@ function pageHref(nextPage: number): string {
           {page > 1 ? (
             <a
               href={pageHref(page - 1)}
-              class="rounded-md border border-border px-4 py-2 text-sm font-medium hover:bg-muted"
+              class="rounded-button border border-border px-4 py-2 text-sm font-medium hover:bg-muted"
             >
               {copy.previous}
             </a>
@@ -264,7 +264,7 @@ function pageHref(nextPage: number): string {
           {page < pagination.totalPages ? (
             <a
               href={pageHref(page + 1)}
-              class="rounded-md border border-border px-4 py-2 text-sm font-medium hover:bg-muted"
+              class="rounded-button border border-border px-4 py-2 text-sm font-medium hover:bg-muted"
             >
               {copy.next}
             </a>

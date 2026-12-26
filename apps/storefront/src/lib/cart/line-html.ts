@@ -91,7 +91,7 @@ export const detailsPart = (inner: string): string => `<div class="mt-0.5 text-s
 
 /** The `remove` sub-part: the same named control in every variant, its look and content the variant's. */
 export function lineRemove({ words, describedBy, cartKey }: CartLineHtmlSlots, look: string, content: string): string {
-  return `<button type="button" aria-label="${escapeHtml(words.remove)}"${describedBy} ${cartCallAttributes("removeFromCart", cartKey)} data-part="line-remove" data-control="action" class="shrink-0 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring ${look}">${content}</button>`;
+  return `<button type="button" aria-label="${escapeHtml(words.remove)}"${describedBy} ${cartCallAttributes("removeFromCart", cartKey)} data-part="line-remove" data-control="action" class="shrink-0 items-center justify-center rounded-control text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring ${look}">${content}</button>`;
 }
 
 function priceHtml(view: CartLineView, words: CartLineHtmlWords): string {
@@ -121,7 +121,7 @@ export function hostLineParts(view: CartLineView, slots: CartLineHtmlSlots): Rec
   const { words, cartKey, describedBy } = slots;
   const key = escapeHtml(view.key);
   return {
-    image: `<div class="h-16 w-16 max-w-full shrink-0 overflow-hidden rounded-lg bg-muted sm:h-20 sm:w-20" data-part="line-image"><img src="${escapeHtml(lineImageUrl(view.image))}" alt="" width="80" height="80" loading="lazy" decoding="async" class="h-full w-full object-contain object-center" /></div>`,
+    image: `<div class="h-16 w-16 max-w-full shrink-0 overflow-hidden rounded-card bg-muted sm:h-20 sm:w-20" data-part="line-image"><img src="${escapeHtml(lineImageUrl(view.image))}" alt="" width="80" height="80" loading="lazy" decoding="async" class="h-full w-full object-contain object-center" /></div>`,
     title: `<h3 class="text-sm font-medium text-foreground sm:text-base" data-part="line-title"><a href="${escapeHtml(view.productHref)}" class="line-clamp-2 break-words hover:text-muted-foreground" data-cart-line-name>${escapeHtml(view.name)}</a></h3>`,
     details: detailsPart(lineDetails(view, slots).join("")),
     inputs: `<div class="mt-1.5 grid max-w-sm gap-2" data-cart-line-inputs data-line-key="${key}" data-part="line-inputs" hidden></div>`,
@@ -131,7 +131,7 @@ export function hostLineParts(view: CartLineView, slots: CartLineHtmlSlots): Rec
     // 4px border (88px) in a theme's narrow column (a layout node is a size container: its content never widens
     // a `min-content` track): it never cuts "−" or "+". Its edge is a border, so a theme's `border-width` and
     // `border-style` are what a buyer sees, and the save checks the edge it draws (or, with none, its fill).
-    quantity: `<div class="flex h-11 min-w-22 shrink-0 items-center justify-center overflow-hidden rounded-md border border-border sm:h-9" data-part="line-quantity">
+    quantity: `<div class="flex h-11 min-w-22 shrink-0 items-center justify-center overflow-hidden rounded-control border border-border sm:h-9" data-part="line-quantity">
                 <button type="button" aria-label="${escapeHtml(words.decrease)}"${describedBy} class="${STEPPER_BUTTON}" ${cartCallAttributes("updateCartQuantity", cartKey, view.decreaseTo)}>−</button>
                 <span class="flex h-full min-w-8 items-center justify-center px-1 text-center text-sm tabular-nums text-foreground" aria-live="polite" data-cart-line-quantity>${escapeHtml(view.quantityText)}</span>
                 <button type="button" aria-label="${escapeHtml(words.increase)}"${describedBy} ${view.increaseBlocked ? 'aria-disabled="true"' : ""} class="${STEPPER_BUTTON}" ${cartCallAttributes("updateCartQuantity", cartKey, view.increaseTo)}>+</button>

@@ -14,7 +14,6 @@
 import { namedActionLabel } from "@/lib/action-label";
 import "./product-card.css";
 import SurfaceSheet from "@/components/SurfaceSheet.astro";
-import { buildStorefrontThemeTokens } from "@scalius/shared/storefront-theme";
 import { currentRequestTheme } from "@/lib/storefront-theme-context";
 import { storefrontCopy } from "@/lib/storefront-copy";
 import { cardCondition } from "./card-model";
@@ -29,7 +28,7 @@ import {
   type ProductGridContext,
   type ProductGridPhoneLayout,
 } from "@/lib/product-card-layout";
-import { capPhoneSizesDensity, scaleSizes } from "@/lib/responsive-image";
+import { capPhoneSizesDensity } from "@/lib/responsive-image";
 import { coverSizes } from "@scalius/shared/responsive-sizes";
 import { CARD_IMAGE_DIMENSIONS, productCardModel, type ProductCardProduct } from "./card-model";
 import CardMedia from "./parts/CardMedia.astro";
@@ -57,7 +56,6 @@ interface Props {
    * The page container's max width when it is not the theme's (the product
    * page keeps `max-w-7xl` at 80rem), so `sizes` caps where the grid does.
    */
-  containerWidth?: string;
   /**
    * The photo's `sizes` when the card sits in a layout the grid model does
    * not describe (listing list rows, shelves, the quick-add grid).
@@ -84,7 +82,6 @@ const {
   aboveFold = false,
   context = "grid",
   phoneLayout = "grid",
-  containerWidth: containerWidthOverride,
   sizes: sizesOverride,
   headingLevel = "h3",
   maxColumns,
@@ -95,22 +92,19 @@ const { resolved, layout, language } = await currentRequestTheme(Astro.locals);
 const card = layout.productCard;
 const copy = storefrontCopy(language).card;
 const grid = productGridSpec(layout.grid, card.imageRatio);
-const containerWidth = containerWidthOverride ?? buildStorefrontThemeTokens(resolved)["theme-container-width"]!;
-const loading = productCardImageLoading(productGridFirstRow(grid, containerWidth, maxColumns), { index, aboveFold });
+const loading = productCardImageLoading(productGridFirstRow(grid, maxColumns), { index, aboveFold });
 const filterColumnPx = filterColumnOverride
   ?? (context === "beside-filters" ? listingFilterColumnPx(resolved.blocks.listing.filters) : 0);
-// The fit is the merchant's choice, whatever the photo's shape. A contained
-// photo is drawn inside a 6% margin (product-card.css), so it asks for that
-// much less; one wider than the box it covers is drawn as tall as the box, so
+// The fit is the merchant's choice, whatever the photo's shape. A photo wider than the box it covers is drawn as tall as the box, so
 // it asks for more (coverSizes, at most twice); DPR-3 phones fetch about 2x pixels.
 const box = CARD_IMAGE_DIMENSIONS[card.imageRatio];
 const contained = card.imageFit === "contain";
 const wider = (product.imageAspect ?? 0) / (box.width / box.height);
-const drawn = contained ? 0.88 : Math.min(2, Math.max(1, wider));
-const slotSizes = sizesOverride ?? productCardImageSizes(grid, containerWidth, context, phoneLayout, maxColumns, filterColumnPx);
-const sizes = capPhoneSizesDensity(contained ? scaleSizes(slotSizes, drawn) : coverSizes(slotSizes, 1, { width: drawn, height: 1 }));
+const drawn = contained ? 1 : Math.min(2, Math.max(1, wider));
+const slotSizes = sizesOverride ?? productCardImageSizes(grid, context, phoneLayout, maxColumns, filterColumnPx);
+const sizes = capPhoneSizesDensity(contained ? slotSizes : coverSizes(slotSizes, 1, { width: drawn, height: 1 }));
 const imageMaxWidth = sizesOverride ? undefined : Math.ceil(
-  productCardImageMaxCssWidth(grid, containerWidth, context, phoneLayout, maxColumns, filterColumnPx) * 2 * drawn,
+  productCardImageMaxCssWidth(grid, context, phoneLayout, maxColumns, filterColumnPx) * 2 * drawn,
 );
 const model = productCardModel(product, {
   currencySymbol,

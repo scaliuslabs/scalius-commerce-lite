@@ -27,7 +27,7 @@ const bodyId = "catalog-description-body";
 ---
 
 <div data-catalog-description={clamp ? "" : undefined}>
-  <div id={clamp ? bodyId : undefined} class:list={["text-base leading-relaxed text-muted-foreground sm:text-lg", clamp && "catalog-description-clamp"]}>
+  <div id={clamp ? bodyId : undefined} class:list={["text-base leading-relaxed text-muted-foreground", clamp && "catalog-description-clamp"]}>
     <RichContent content={content} processShortcodes={false} />
   </div>
   {clamp && (
@@ -35,7 +35,7 @@ const bodyId = "catalog-description-body";
       type="button"
       aria-expanded="false"
       aria-controls={bodyId}
-      class="catalog-description-toggle min-h-11 text-sm font-semibold text-foreground underline underline-offset-4 hover:text-primary"
+      class="catalog-description-toggle min-h-11 text-sm font-semibold text-foreground underline underline-offset-4"
     >
       <span data-description-more>{copy.readMore}<span class="sr-only"> {copy.about(name)}</span></span>
       <span data-description-less hidden>{copy.readLess}<span class="sr-only"> {copy.about(name)}</span></span>
@@ -45,7 +45,7 @@ const bodyId = "catalog-description-body";
 {clamp && (
   <noscript>
     <style>
-      .catalog-description-clamp { max-height: none !important; }
+      .catalog-description-clamp { display: block !important; }
       .catalog-description-toggle { display: none !important; }
     </style>
   </noscript>
@@ -55,7 +55,9 @@ const bodyId = "catalog-description-body";
   /* Phones only: from 640px there is room for the whole text. */
   @media (max-width: 39.999rem) {
     .catalog-description-clamp:not([data-expanded]) {
-      max-height: 2lh;
+      display: -webkit-box;
+      -webkit-box-orient: vertical;
+      -webkit-line-clamp: 2;
       overflow: hidden;
     }
   }

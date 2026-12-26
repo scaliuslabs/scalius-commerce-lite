@@ -41,7 +41,7 @@ const hasActions = Astro.slots.has("actions");
 {/* His sentence has the row to itself on a phone, the link under it. */}
 <div class:list={["sf-section-header", className]} style={text ? "flex-wrap:wrap" : undefined}>
   <div class="sf-section-header-text" style={text ? "flex:1 1 17rem" : undefined}>
-    <SectionWords settings={{ eyebrow }}><Heading id={id} class="section-heading sf-section-title">{title}</Heading></SectionWords>
+    <SectionWords settings={{ eyebrow }}><Heading id={id} class="type-section sf-section-title">{title}</Heading></SectionWords>
     {subtitle && <p class="sf-section-subtitle">{subtitle}</p>}
   </div>
   {(href || hasActions) && (
@@ -83,7 +83,7 @@ const hasActions = Astro.slots.has("actions");
   .site-root .sf-section-subtitle {
     margin: 0.25rem 0 0;
     color: var(--muted-foreground);
-    font-size: var(--theme-text-sm, 0.875rem);
+    font-size: var(--theme-text-small);
     line-height: 1.5;
   }
 
@@ -100,7 +100,7 @@ const hasActions = Astro.slots.has("actions");
     gap: 0.25rem;
     min-block-size: var(--target-min, 1.5rem);
     color: var(--foreground);
-    font-size: var(--theme-text-sm, 0.875rem);
+    font-size: var(--theme-text-small);
     font-weight: 600;
     text-decoration: underline;
     text-decoration-color: color-mix(in oklab, currentColor 35%, transparent);

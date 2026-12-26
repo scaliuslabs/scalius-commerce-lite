@@ -7,7 +7,6 @@
 import type { Product } from "@/lib/api";
 import ProductCard from "@/components/cards/ProductCard.astro";
 import ProductGrid from "@/components/cards/ProductGrid.astro";
-import { buildStorefrontThemeTokens } from "@scalius/shared/storefront-theme";
 import { currentRequestTheme } from "@/lib/storefront-theme-context";
 import {
   productCardImageSizes,
@@ -57,7 +56,7 @@ if (results === "list") {
 } else if (results === "quick") {
   const grid = quickGridSpec(productGridSpec(layout.grid, layout.productCard.imageRatio));
   const fluid = productGridFluidCss(grid);
-  sizes = restoreView ? LIST_ROW_IMAGE_SIZES : productCardImageSizes(grid, buildStorefrontThemeTokens(theme)["theme-container-width"]!, context, "grid", Infinity, columnPx);
+  sizes = restoreView ? LIST_ROW_IMAGE_SIZES : productCardImageSizes(grid, context, "grid", Infinity, columnPx);
   style = [
     `--theme-card-min-phone:${grid.cardMin.phone}`,
     `--theme-card-min-tablet:${grid.cardMin.tablet}`,

@@ -2,7 +2,7 @@
 // The buy bar (theme `product.sticky`): while the buy buttons are out of
 // view (on a phone, below the fold too), a bar keeps the price and "Add to
 // cart" in reach. On phones it is
-// pinned to the bottom (`phoneBottom: buy-bar`, thumb reach); on computers
+// pinned to the bottom (`phone: buy-bar`, thumb reach); on computers
 // it is Target's product bar pinned under the header (`desktop:
 // product-bar`). It drives the real buttons, so options, stock and cart
 // rules stay in one place. One bar serves both screens.
@@ -34,12 +34,12 @@ const chooseLabel = storefrontCopy(language).card.chooseOptions;
     data-sticky-buy
     data-sticky-buy-screens={screens}
     class:list={[
-      "invisible fixed inset-x-0 z-[var(--scalius-z-content-bar,40)] translate-y-full bg-background/95 px-4 backdrop-blur transition-transform duration-200 motion-reduce:transition-none",
+      "invisible fixed inset-x-0 z-[var(--scalius-z-content-bar,40)] translate-y-full bg-background/95 px-4 backdrop-blur transition-transform motion-reduce:transition-none",
       phone
-        ? "bottom-0 border-t border-border pt-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] shadow-[0_-8px_24px_-16px_rgb(0_0_0/0.4)]"
+        ? "bottom-0 border-t border-border pt-2 pb-[max(0.5rem,env(safe-area-inset-bottom))]"
         : "max-lg:hidden",
       desktop
-        ? "lg:top-[var(--header-height,0px)] lg:bottom-auto lg:translate-y-0 lg:border-t-0 lg:border-b lg:border-border lg:py-2 lg:shadow-[0_8px_24px_-16px_rgb(0_0_0/0.4)]"
+        ? "lg:top-[var(--header-height,0px)] lg:bottom-auto lg:translate-y-0 lg:border-t-0 lg:border-b lg:border-border lg:py-2"
         : "lg:hidden",
     ]}
     inert
@@ -57,7 +57,7 @@ const chooseLabel = storefrontCopy(language).card.chooseOptions;
         type="button"
         data-sticky-buy-action
         data-choose-label={chooseLabel}
-        class="flex min-h-11 shrink-0 items-center justify-center rounded-lg bg-primary px-5 text-sm font-semibold text-primary-foreground hover:bg-primary-hover disabled:bg-muted disabled:text-muted-foreground"
+        class="flex min-h-11 shrink-0 items-center justify-center rounded-button bg-primary px-5 text-sm font-semibold text-primary-foreground hover:bg-primary-hover disabled:bg-muted disabled:text-muted-foreground"
         disabled={action.disabled}
       >
         {action.label}

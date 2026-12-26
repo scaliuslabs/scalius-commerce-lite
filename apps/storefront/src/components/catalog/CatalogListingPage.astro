@@ -158,7 +158,7 @@ const listingEmbeds: EmbedRenderers = { filters: embed("filters"), toolbar: embe
         fetchpriority="high"
         decoding="async"
         data-catalog-banner
-        class:list={["mt-3 aspect-[3/1] w-full rounded-2xl bg-muted object-cover sm:aspect-[1344/296]", !phoneBanner && "hidden sm:block"]}
+        class:list={["mt-3 aspect-[3/1] w-full rounded-card bg-muted object-cover sm:aspect-[1344/296]", !phoneBanner && "hidden sm:block"]}
       />
     )}
     <slot name="intro" />
@@ -169,7 +169,7 @@ const listingEmbeds: EmbedRenderers = { filters: embed("filters"), toolbar: embe
       pills={(hero.links ?? []).map((link) => ({ id: link.href, label: link.label, href: link.href }))}
     >
       {projection.descriptionHtml && descriptionAbove && (
-        <section slot="description" class="mb-4" aria-label={copy.listing.about(projection.title)} data-catalog-content="above">
+        <section slot="description" class="mt-1 mb-4 max-w-text" aria-label={copy.listing.about(projection.title)} data-catalog-content="above">
           <CatalogDescription content={projection.descriptionHtml} name={projection.title} clamp />
         </section>
       )}
@@ -188,7 +188,6 @@ const listingEmbeds: EmbedRenderers = { filters: embed("filters"), toolbar: embe
           {guide && (
             <RichContent
               content={guide.html}
-              className="prose-sm sm:prose-base prose-headings:scroll-mt-24"
               processShortcodes={false}
             />
           )}

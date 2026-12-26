@@ -32,7 +32,7 @@ const options = sort
   ? sortOptions ?? []
   : PRODUCT_LIST_PAGE_SIZES.map((size) => ({ value: String(size), label: formatCount(size) }));
 const selectClass =
-  "rounded-lg border-border bg-background text-sm text-foreground focus:border-primary focus:ring-2 focus:ring-primary";
+  "min-h-10 rounded-control border border-border bg-background ps-3 text-sm text-foreground";
 const attributes = {
   name,
   // A browser that put an old choice back would look like a buyer who chose before the script loaded (lib/catalog-sort.ts).
@@ -49,7 +49,7 @@ const attributes = {
     <select
       id={id}
       {...attributes}
-      class="min-h-11 w-full rounded-lg border-border bg-background py-2.5 ps-3 pe-8 text-sm font-semibold text-foreground shadow-sm focus:border-primary focus:ring-2 focus:ring-primary"
+      class="min-h-11 w-full rounded-control border border-border bg-background px-3 text-sm font-semibold text-foreground"
     >
       {options.map(({ value, label }) => <option value={value} selected={selected === value}>{label}</option>)}
     </select>

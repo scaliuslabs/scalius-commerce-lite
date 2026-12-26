@@ -67,7 +67,7 @@ const body = extension ? appMarkup(extension, "component", html) : null;
 
   {page ? (
     <div class="mx-auto w-full max-w-7xl px-4 py-6 sm:px-6 lg:px-8 lg:py-10" data-app-page={pluginId}>
-      <h1 class="text-2xl font-bold leading-tight text-foreground [overflow-wrap:anywhere] lg:text-3xl">{page.title}</h1>
+      <h1 class="type-page text-foreground [overflow-wrap:anywhere]">{page.title}</h1>
       {body
         ? <div class="mt-4 [overflow-wrap:anywhere]" data-app-page-body><AppComponent markup={body} /></div>
         : <p class="mt-4 text-base text-muted-foreground" data-app-page-unavailable>{copy.appPage.unavailable}</p>}

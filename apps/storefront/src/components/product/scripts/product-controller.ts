@@ -19,7 +19,6 @@ import {
   getVariantOptionAvailabilityMap,
   loadOptionsFromDOM,
   loadVariantsFromDOM,
-  pricedVariantForOption,
   reconcileSelectionForValue,
   resolveExactVariantSelection,
   resolveVariantImageForSelection,
@@ -735,9 +734,9 @@ export function revealSelectedOptions(roots: readonly ParentNode[] = cache.scope
 }
 
 const OPTION_CLASSES = [
-  "bg-primary",
-  "text-primary-foreground",
-  "border-primary",
+  "bg-foreground",
+  "text-background",
+  "border-foreground",
   "bg-muted",
   "border-dashed",
   "border-muted-foreground",
@@ -772,26 +771,13 @@ function updateOptionButtons() {
       select.value = chosen;
     }
     const buttons = cache.optionButtons.filter((button) => button.dataset.optionDefinitionId === option.id);
-    const optionPrices = new Map<string, number>();
-    if (buttons.some((button) => button.querySelector("[data-option-price]"))) {
-      for (const value of option.values) {
-        const variant = pricedVariantForOption(state.variants, state.selection, option.id, value.id, state.options.length);
-        if (variant?.discountedPrice != null) optionPrices.set(value.id, variant.discountedPrice);
-      }
-      // A price on each value only when the values are priced differently.
-      if (new Set(optionPrices.values()).size <= 1) optionPrices.clear();
-    }
+    const chosenName = buttons.find((button) => button.dataset.optionValueId === state.selection[option.id])?.dataset.optionValue ?? "";
+    const named = buttons[0]?.closest('[data-sx-buy="option-group"]')?.querySelector<HTMLElement>("[data-option-chosen]");
+    if (named) named.textContent = chosenName;
     for (const button of buttons) {
       const valueId = button.dataset.optionValueId!;
       const status = availability.get(valueId) ?? "sold_out";
       const selected = state.selection[option.id] === valueId;
-      const priceNode = button.querySelector<HTMLElement>("[data-option-price]");
-      let optionPrice: string | null = null;
-      if (priceNode) {
-        optionPrice = optionPrices.has(valueId) ? formatPrice(optionPrices.get(valueId)!) : null;
-        priceNode.textContent = optionPrice ?? "";
-        priceNode.hidden = !optionPrice;
-      }
       button.classList.remove(...OPTION_CLASSES);
       button.classList.add("bg-background", "text-foreground", "border-input");
       if (selected) {
@@ -800,7 +786,7 @@ function updateOptionButtons() {
           "text-foreground",
           "border-input",
         );
-        button.classList.add("bg-primary", "text-primary-foreground", "border-primary");
+        button.classList.add("bg-foreground", "text-background", "border-foreground");
       } else if (status === "incompatible") {
         button.classList.remove("bg-background", "border-input");
         button.classList.add(
@@ -823,7 +809,7 @@ function updateOptionButtons() {
           option.name,
           button.dataset.optionValue || "",
           status,
-        ) + (optionPrice ? ` ${optionPrice}.` : ""),
+        ),
       );
     }
   }
@@ -888,7 +874,7 @@ function updateStockAndActions() {
     cache.unavailableNotice.classList.toggle("hidden", !linked);
   }
   if (cache.stockBadge) {
-    cache.stockBadge.classList.toggle("text-primary", summary.tone === "available");
+    cache.stockBadge.classList.toggle("text-success", summary.tone === "available");
     cache.stockBadge.classList.toggle("text-destructive", summary.tone !== "available");
   }
   if (cache.stockText) {
@@ -1323,7 +1309,7 @@ function showError(message: string, error: StorefrontProductError, focus = false
   errorMessage?.remove();
   const element = (errorMessage = document.createElement("p"));
   element.dataset.productActionError = "";
-  element.className = "rounded-md border border-destructive/25 bg-destructive/10 px-3 py-2 text-sm font-medium text-destructive";
+  element.className = "rounded-control border border-destructive/25 bg-destructive/10 px-3 py-2 text-sm font-medium text-destructive";
   element.textContent = message;
   element.setAttribute("role", "alert");
   element.tabIndex = -1;

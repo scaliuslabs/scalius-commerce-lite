@@ -104,9 +104,8 @@ const items: Array<{ title: string; detail: string; icon: LucideIconName; href?:
     padding: 0;
     list-style: none;
     border: var(--theme-surface-border, 1px solid var(--border));
-    border-radius: var(--radius);
+    border-radius: var(--theme-card-radius);
     background: var(--card);
-    box-shadow: var(--theme-surface-shadow, none);
   }
 
   /* One pixel gap on a border-coloured ground draws the dividers, whatever
@@ -149,7 +148,7 @@ const items: Array<{ title: string; detail: string; icon: LucideIconName; href?:
 
   .usp-title {
     display: block;
-    font-size: var(--theme-text-sm, 0.875rem);
+    font-size: var(--theme-text-small);
     font-weight: 600;
     line-height: 1.3;
   }
@@ -157,7 +156,7 @@ const items: Array<{ title: string; detail: string; icon: LucideIconName; href?:
   .usp-detail {
     display: block;
     color: var(--muted-foreground);
-    font-size: var(--theme-text-sm, 0.875rem);
+    font-size: var(--theme-text-small);
     line-height: 1.4;
   }
 
@@ -195,7 +194,7 @@ const items: Array<{ title: string; detail: string; icon: LucideIconName; href?:
     gap: 0.25rem 1.5rem;
     padding: 0.625rem 1rem;
     color: var(--foreground);
-    font-size: var(--theme-text-sm, 0.875rem);
+    font-size: var(--theme-text-small);
     text-align: center;
   }
 

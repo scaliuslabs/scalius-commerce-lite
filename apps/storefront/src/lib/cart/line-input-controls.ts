@@ -207,7 +207,7 @@ function fieldLabel(text: string, id: string): HTMLLabelElement {
   return label;
 }
 
-const FIELD = "min-h-11 w-full rounded-md border border-input bg-background px-3 text-sm text-foreground sm:min-h-9";
+const FIELD = "min-h-11 w-full rounded-control border border-input bg-background px-3 text-sm text-foreground sm:min-h-9";
 
 /** One input's control on one line. */
 function inputControl(
@@ -265,7 +265,7 @@ function inputControl(
     if (view.input.maxLength) field.maxLength = view.input.maxLength;
     if (view.input.digits) field.inputMode = "numeric";
     field.value = answer?.value ?? "";
-    const save = element("button", "min-h-11 shrink-0 rounded-md border border-border px-3 text-sm font-medium text-foreground hover:bg-muted sm:min-h-9", copy.save);
+    const save = element("button", "min-h-11 shrink-0 rounded-button border border-border px-3 text-sm font-medium text-foreground hover:bg-muted sm:min-h-9", copy.save);
     save.type = "button";
     save.dataset.control = "action";
     save.setAttribute("aria-label", copy.saveFor(view.input.label, cartLineName(item)));
@@ -316,7 +316,7 @@ export function mountCartLineInputs(root: ParentNode, facts: CartLineInputFacts)
     panel.hidden = lines.length === 0;
     if (lines.length === 0) continue;
     const headingId = `cart-line-decisions-${++controlSequence}`;
-    const section = element("section", "grid gap-3 rounded-xl border border-border bg-card p-4");
+    const section = element("section", "grid gap-3 rounded-card border border-border bg-card p-4");
     section.setAttribute("aria-labelledby", headingId);
     const heading = element("h2", "text-base font-semibold text-foreground", copy.decisionsHeading);
     heading.id = headingId;
@@ -368,8 +368,8 @@ export function mountCartLineInputs(root: ParentNode, facts: CartLineInputFacts)
       for (const [action, shown, label] of [["apply", apply, view.input.bulk?.apply?.label], ["clear", clear, view.input.bulk?.clear?.label]] as const) {
         if (!shown || !label) continue;
         const button = element("button", action === "apply"
-          ? "min-h-11 rounded-md bg-primary px-3 text-sm font-semibold text-primary-foreground hover:bg-primary-hover sm:min-h-9"
-          : "min-h-11 rounded-md border border-border px-3 text-sm font-medium text-foreground hover:bg-muted sm:min-h-9", label);
+          ? "min-h-11 rounded-button bg-primary px-3 text-sm font-semibold text-primary-foreground hover:bg-primary-hover sm:min-h-9"
+          : "min-h-11 rounded-button border border-border px-3 text-sm font-medium text-foreground hover:bg-muted sm:min-h-9", label);
         button.type = "button";
         button.dataset.cartLineInputBulk = `${action}:${view.key}`;
         button.addEventListener("click", () => {

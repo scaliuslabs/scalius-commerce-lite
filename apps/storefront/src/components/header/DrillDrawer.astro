@@ -126,7 +126,7 @@ const wrapperProps = depth === 0 ? { class: "drill", "data-menu-root": "", "data
     padding-inline: 0.75rem;
     border-radius: var(--radius);
     color: inherit;
-    font-size: 1rem;
+    font-size: var(--theme-text-body);
     text-align: start;
     overflow-wrap: anywhere;
     list-style: none;
@@ -175,7 +175,7 @@ const wrapperProps = depth === 0 ? { class: "drill", "data-menu-root": "", "data
     background: currentColor;
     -webkit-mask: var(--nav-chevron-right) center / contain no-repeat;
     mask: var(--nav-chevron-right) center / contain no-repeat;
-    transition: transform 200ms ease;
+    transition: transform var(--theme-duration-base) var(--theme-ease);
   }
 
   .drill-next::before {
@@ -206,8 +206,8 @@ const wrapperProps = depth === 0 ? { class: "drill", "data-menu-root": "", "data
   .drill-level::before {
     min-height: 3rem;
     padding: 0.625rem 1.25rem;
-    font-size: 0.9375rem;
-    font-weight: 700;
+    font-size: var(--theme-text-body);
+    font-weight: 600;
     line-height: 1.35;
   }
 
@@ -221,7 +221,7 @@ const wrapperProps = depth === 0 ? { class: "drill", "data-menu-root": "", "data
     border-radius: 0;
     background: var(--card);
     color: var(--card-foreground);
-    font-weight: 700;
+    font-weight: 600;
   }
 
   .drill-node[open] > .drill-next::before {
@@ -262,7 +262,7 @@ const wrapperProps = depth === 0 ? { class: "drill", "data-menu-root": "", "data
     overscroll-behavior: contain;
     background: var(--card);
     color: var(--card-foreground);
-    animation: drill-in 200ms ease-out;
+    animation: drill-in var(--theme-duration-base) var(--theme-ease);
   }
 
   @keyframes drill-in {

@@ -52,7 +52,7 @@ const styles = tone === "band" ? bannerCopyStyles(look, (await currentRequestThe
   <div class="hero-copy" data-tone={tone} data-size={size} data-words-bare={bare ? "" : undefined} data-edge={edge} style={styles?.box}>
     {tone === "band" && !bare && !look?.placement && !look?.behind && <div class="hero-copy-lead" aria-hidden="true" />}
     <div class="hero-copy-body" style={styles?.body}>
-      {eyebrow && <p class="hero-copy-text" style="font-size:.8125rem;font-weight:600;letter-spacing:var(--theme-label-tracking,.06em);text-transform:uppercase">{eyebrow}</p>}
+      {eyebrow && <p class="hero-copy-text" style="font-size:var(--theme-text-small);font-weight:600;letter-spacing:var(--theme-label-tracking,.06em);text-transform:uppercase">{eyebrow}</p>}
       {heading && <Heading data-theme-field={previewFields ? "heading" : undefined} id={headingId} class="hero-copy-heading">{heading}</Heading>}
       {text && <p data-theme-field={previewFields ? "text" : undefined} class="hero-copy-text">{text}</p>}
       {price && (
@@ -134,11 +134,9 @@ const styles = tone === "band" ? bannerCopyStyles(look, (await currentRequestThe
   .site-root .hero-copy-heading {
     margin: 0;
     max-inline-size: 36rem;
-    font-family: var(--theme-font-heading);
-    font-size: var(--theme-text-2xl, 1.5rem);
-    font-weight: var(--theme-heading-weight, 650);
-    line-height: var(--theme-heading-leading, 1.15);
-    letter-spacing: var(--theme-heading-tracking, -0.02em);
+    font: var(--theme-heading-weight) var(--theme-text-banner) / var(--theme-heading-leading) var(--theme-font-heading);
+    letter-spacing: var(--theme-heading-tracking);
+    text-transform: var(--theme-heading-transform);
     text-wrap: balance;
     display: -webkit-box;
     -webkit-box-orient: vertical;
@@ -146,19 +144,14 @@ const styles = tone === "band" ? bannerCopyStyles(look, (await currentRequestThe
     overflow: hidden;
   }
 
-  .site-root[data-theme-heading-case="uppercase"] .hero-copy-heading {
-    text-transform: uppercase;
-    letter-spacing: var(--theme-label-tracking, 0.06em);
-  }
-
   .site-root .hero-copy[data-size="md"] .hero-copy-heading {
-    font-size: var(--theme-text-xl, 1.25rem);
+    font-size: var(--theme-text-section);
   }
 
   .site-root .hero-copy-text {
     margin: 0;
     max-inline-size: 34rem;
-    font-size: var(--theme-text-sm, 0.875rem);
+    font-size: var(--theme-text-small);
     line-height: 1.5;
     display: -webkit-box;
     -webkit-box-orient: vertical;
@@ -179,16 +172,8 @@ const styles = tone === "band" ? bannerCopyStyles(look, (await currentRequestThe
       padding-block-end: 3.5rem;
     }
 
-    .site-root .hero-copy-heading {
-      font-size: var(--theme-text-4xl, 2.25rem);
-    }
-
-    .site-root .hero-copy[data-size="md"] .hero-copy-heading {
-      font-size: var(--theme-text-2xl, 1.5rem);
-    }
-
     .site-root .hero-copy-text {
-      font-size: var(--theme-text-base, 1rem);
+      font-size: var(--theme-text-body);
     }
   }
 
@@ -219,8 +204,7 @@ const styles = tone === "band" ? bannerCopyStyles(look, (await currentRequestThe
   }
 
   .site-root .hero-copy[data-tone="editorial"] .hero-copy-heading {
-    font-size: clamp(1.5rem, 2.1vw, 2.25rem);
-    line-height: 1.16;
+    font-size: var(--theme-text-page);
   }
 
   @media (min-width: 48rem) {

@@ -15,7 +15,7 @@
     <div class="flex gap-3 items-center">
       <label class="font-medium text-foreground text-sm whitespace-nowrap" for="sortByDesktop">
         "Sort by:"
-      <select autocomplete="off" class="bg-background border-border focus:border-primary focus:ring-2 focus:ring-primary min-w-[160px] rounded-lg text-foreground text-sm" data-catalog-sort="true" data-current-filters="{"size":["L"]}" data-list-pathname="/categories/sarees" id="sortByDesktop" name="sortBy">
+      <select autocomplete="off" class="bg-background border border-border min-h-10 min-w-[160px] ps-3 rounded-control text-foreground text-sm" data-catalog-sort="true" data-current-filters="{"size":["L"]}" data-list-pathname="/categories/sarees" id="sortByDesktop" name="sortBy">
         <option selected="" value="newest">
           "Latest"
         <option value="popular">
@@ -30,8 +30,8 @@
           "Name: Z to A"
         <option value="discount">
           "Biggest discount"
-<div class="-mx-1 backdrop-blur bg-background/95 gap-2 grid grid-cols-2 lg:hidden mb-3 p-1 rounded-xl sticky top-[calc(var(--header-height,3.5rem)+0.5rem)] z-30" data-catalog-phone-bar="">
-  <button aria-controls="filter-section" aria-expanded="false" class="bg-background border border-border flex font-semibold gap-2 items-center justify-center min-h-11 px-3 py-2 relative rounded-lg shadow-sm shrink-0 text-foreground text-sm" id="mobile-filter-toggle" type="button">
+<div class="-mx-1 backdrop-blur bg-background/95 gap-2 grid grid-cols-2 lg:hidden mb-3 p-1 rounded-card sticky top-[calc(var(--header-height,3.5rem)+0.5rem)] z-30" data-catalog-phone-bar="">
+  <button aria-controls="filter-section" aria-expanded="false" class="bg-background border border-border flex font-semibold gap-2 items-center justify-center min-h-11 px-3 py-2 relative rounded-button shrink-0 text-foreground text-sm" id="mobile-filter-toggle" type="button">
     <svg aria-hidden="true" class="h-4 w-4" fill="none" height="24" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" stroke="currentColor" viewBox="0 0 24 24" width="24">
       <path d="M10 5H3">
       <path d="M12 19H3">
@@ -49,7 +49,7 @@
   <label class="block relative">
     <span class="sr-only">
       "Sort products"
-    <select autocomplete="off" class="bg-background border-border focus:border-primary focus:ring-2 focus:ring-primary font-semibold min-h-11 pe-8 ps-3 py-2.5 rounded-lg shadow-sm text-foreground text-sm w-full" data-catalog-sort="true" data-current-filters="{"size":["L"]}" data-list-pathname="/categories/sarees" id="sortByMobile" name="sortBy">
+    <select autocomplete="off" class="bg-background border border-border font-semibold min-h-11 px-3 rounded-control text-foreground text-sm w-full" data-catalog-sort="true" data-current-filters="{"size":["L"]}" data-list-pathname="/categories/sarees" id="sortByMobile" name="sortBy">
       <option selected="" value="newest">
         "Latest"
       <option value="popular">
@@ -66,11 +66,11 @@
         "Biggest discount"
 <div class="flex flex-col gap-6 lg:flex-row" data-catalog-layout="sidebar">
   <aside aria-labelledby="mobile-filter-title" class="bg-black/50 fixed hidden inset-0 lg:bg-transparent lg:block lg:shrink-0 lg:static lg:z-auto z-[var(--scalius-z-overlay,70)]" data-placement="sidebar" id="filter-section" style="--catalog-filter-column:262px;--catalog-filter-row:24px;--catalog-filter-label:14px">
-    <div class="bg-background filter-sheet flex flex-col lg:bg-transparent lg:max-h-none lg:rounded-none max-h-[88dvh] rounded-t-2xl text-foreground w-full">
+    <div class="bg-background filter-sheet flex flex-col lg:bg-transparent lg:max-h-none lg:rounded-none max-h-[88dvh] rounded-t-sheet text-foreground w-full">
       <div class="bg-background border-b border-border flex items-center justify-between lg:hidden p-4">
-        <p class="font-semibold text-lg" id="mobile-filter-title">
+        <p class="type-block" id="mobile-filter-title">
           "Filters"
-        <button aria-label="Close filters" class="h-11 hover:bg-muted inline-flex items-center justify-center rounded-lg w-11" id="mobile-filter-close" type="button">
+        <button aria-label="Close filters" class="h-11 hover:bg-muted inline-flex items-center justify-center rounded-button w-11" id="mobile-filter-close" type="button">
           <svg aria-hidden="true" class="h-5 w-5" fill="none" height="24" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" stroke="currentColor" viewBox="0 0 24 24" width="24">
             <path d="M18 6 6 18">
             <path d="m6 6 12 12">
@@ -237,9 +237,9 @@
             "Clear all"
         <div class="bg-background border-border border-t bottom-0 fixed inset-x-0 lg:hidden p-4 pb-[max(1rem,env(safe-area-inset-bottom))] z-50" data-catalog-apply-bar="">
           <div class="gap-3 grid grid-cols-2">
-            <a class="bg-background border border-border font-semibold h-12 inline-flex items-center justify-center px-4 rounded-lg text-foreground text-sm" href="/categories/sarees">
+            <a class="bg-background border border-border font-semibold h-12 inline-flex items-center justify-center px-4 rounded-button text-foreground text-sm" href="/categories/sarees">
               "Clear all"
-            <button aria-live="polite" class="bg-primary disabled:cursor-not-allowed disabled:opacity-50 font-semibold h-12 inline-flex items-center justify-center px-4 rounded-lg text-primary-foreground text-sm" data-catalog-filter-apply="" data-show-many="Show {count} products" data-show-none="No matching products" data-show-one="Show {count} product" data-show-plain="Show products" disabled="" type="submit">
+            <button aria-live="polite" class="bg-primary disabled:cursor-not-allowed disabled:opacity-50 font-semibold h-12 inline-flex items-center justify-center px-4 rounded-button text-primary-foreground text-sm" data-catalog-filter-apply="" data-show-many="Show {count} products" data-show-none="No matching products" data-show-one="Show {count} product" data-show-plain="Show products" disabled="" type="submit">
               "No matching products"
   <div class="flex-1 min-w-0">
     <nav aria-label="Applied filters" class="flex gap-2 items-center lg:flex-wrap mb-4 overflow-x-auto pb-1">

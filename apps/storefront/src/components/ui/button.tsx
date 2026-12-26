@@ -4,29 +4,18 @@ import { cva, type VariantProps } from "class-variance-authority";
 
 import { cn } from "@scalius/shared/utils";
 
+/** The React button: the same look as Button.astro, flat, in the theme's button corners. */
 const buttonVariants = cva(
-  "inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-md text-sm font-medium ring-offset-background transition-all duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:size-4 [&_svg]:shrink-0 active:scale-[0.97] active:translate-y-[1px] shadow-[0_2px_0_rgba(0,0,0,0.1)] relative after:absolute after:inset-0 after:rounded-md after:shadow-[inset_0_1px_0_rgba(255,255,255,0.15)] after:pointer-events-none",
+  "inline-flex items-center justify-center gap-2 rounded-button px-5 py-2 text-center text-sm font-semibold transition-colors disabled:pointer-events-none disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:size-5 [&_svg]:shrink-0",
   {
     variants: {
       variant: {
-        default:
-          "bg-gradient-to-b from-primary to-primary/95 text-primary-foreground shadow-md hover:shadow-lg hover:from-primary/95 hover:to-primary/90 border border-primary/20 after:shadow-[inset_0_1px_0_rgba(255,255,255,0.2)]",
-        destructive:
-          "bg-gradient-to-b from-destructive to-destructive/95 text-destructive-foreground shadow-md hover:shadow-lg hover:from-destructive/95 hover:to-destructive/90 border border-destructive/20 after:shadow-[inset_0_1px_0_rgba(255,255,255,0.2)]",
-        outline:
-          "border-2 border-input bg-background/90 shadow-sm hover:bg-accent/50 hover:text-accent-foreground hover:border-accent/50 backdrop-blur-sm after:shadow-[inset_0_1px_0_rgba(255,255,255,0.3)]",
-        secondary:
-          "bg-gradient-to-b from-secondary to-secondary/95 text-secondary-foreground shadow-sm hover:shadow hover:from-secondary/95 hover:to-secondary/90 border border-secondary/30 after:shadow-[inset_0_1px_0_rgba(255,255,255,0.15)]",
-        ghost:
-          "hover:bg-accent/40 hover:text-accent-foreground hover:shadow-sm shadow-none after:shadow-none",
-        subtle:
-          "bg-gradient-to-b from-primary/15 to-primary/10 text-primary hover:from-primary/20 hover:to-primary/15 border border-primary/20 shadow-sm after:shadow-[inset_0_1px_0_rgba(255,255,255,0.25)]",
+        default: "bg-primary text-primary-foreground hover:bg-primary-hover",
+        outline: "border border-input bg-background text-foreground hover:bg-muted",
       },
       size: {
-        default: "h-10 px-4 py-2",
-        sm: "h-9 rounded-md px-3 text-xs",
-        lg: "h-11 rounded-md px-8 text-base",
-        icon: "h-10 w-10",
+        default: "min-h-11",
+        lg: "min-h-12 text-base",
       },
     },
     defaultVariants: {

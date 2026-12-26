@@ -74,7 +74,7 @@ const shellState = reviews.ok ? "ok" : reviews.reason === "signed_out" ? "signed
         {topNotice && <Fragment set:html={topNotice} />}
 
         <section aria-labelledby="to-review-heading" id="to-review">
-          <h2 id="to-review-heading" class="mb-3 text-lg font-semibold text-foreground">
+          <h2 id="to-review-heading" class="mb-3 type-section text-foreground">
             {copy.reviewsToReviewTitleText}
             {data.toReview.length > 0 && <span class="ms-1 text-muted-foreground">({formatCount(data.toReview.length)})</span>}
           </h2>
@@ -89,7 +89,7 @@ const shellState = reviews.ok ? "ok" : reviews.reason === "signed_out" ? "signed
         </section>
 
         <section aria-labelledby="written-heading" id="written">
-          <h2 id="written-heading" class="mb-3 text-lg font-semibold text-foreground">{copy.reviewsWrittenTitleText}</h2>
+          <h2 id="written-heading" class="mb-3 type-section text-foreground">{copy.reviewsWrittenTitleText}</h2>
           {data.reviews.length > 0 ? (
             <ul class="space-y-4" set:html={writtenMarkup} />
           ) : (

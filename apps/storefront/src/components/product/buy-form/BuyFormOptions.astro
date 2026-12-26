@@ -4,10 +4,10 @@
 // selection. Drawn in the form (ProductSummary.astro) or where a product_main
 // skin placed it (`<BuyFormPart name="options" />`), in one of the layouts
 // `STOREFRONT_BUY_FORM_OPTION_LAYOUTS` names:
-// - `buttons`: each value a button (`data-sx-buy="option"`);
-// - `swatches`: the same buttons, each the merchant's swatch (its image from
-//   Files, else its colour; its name for assistive technology), a word for a
-//   value without one;
+// - `swatches` (the default): each value a button (`data-sx-buy="option"`), a
+//   dot where the merchant set a colour or an image (the chosen one's name
+//   stands beside the option), a word elsewhere;
+// - `buttons`: every value a word;
 // - `select`: one dropdown per axis (`data-sx-buy="option-select"`), its
 //   values' words saying sold out or unavailable.
 // Without JavaScript none of them chooses: the form's own picker shows instead.
@@ -24,8 +24,6 @@ export interface BuyFormOptionGroup {
     value: string;
     selected: boolean;
     status: VariantOptionAvailability;
-    /** The value's price when values are priced differently (the facts column). */
-    price: string | null;
     ariaLabel: string;
     /** The merchant's swatch for the value (a colour, an image from Files), else null: a word. */
     swatch: { color: string | null; imageUrl: string | null } | null;
@@ -34,12 +32,10 @@ export interface BuyFormOptionGroup {
 
 interface Props {
   groups: BuyFormOptionGroup[];
-  /** The marketplace box's facts column: each value shows its price. */
-  pricedValues: boolean;
   layout?: StorefrontBuyFormOptionLayout;
 }
 
-const { groups, pricedValues, layout = "buttons" } = Astro.props;
+const { groups, layout = "swatches" } = Astro.props;
 ---
 
 <div class="variant-option-panels" data-buy-part="options" data-option-layout={layout}>
@@ -51,7 +47,7 @@ const { groups, pricedValues, layout = "buttons" } = Astro.props;
           <label for={`product-option-${option.id}-select`} data-buy-field-part="label" class="mb-1 block text-sm font-medium text-foreground">{option.name}</label>
           <select
             id={`product-option-${option.id}-select`}
-            class="variant-option-select block h-11 w-full rounded-lg border border-input bg-background px-3 text-base text-foreground"
+            class="variant-option-select block h-11 w-full rounded-control border border-input bg-background px-3 text-base text-foreground"
             data-sx-buy="option-select"
             data-buy-field-part="control"
             data-option-definition-id={option.id}
@@ -72,7 +68,7 @@ const { groups, pricedValues, layout = "buttons" } = Astro.props;
         </div>
       ) : (
         <fieldset class="variant-option-selector" data-sx-buy="option-group" data-buy-field="option" data-option-definition-id={option.id} aria-describedby={`product-option-${option.id}-missing`}>
-          <legend data-buy-field-part="label" class="mb-1 text-sm font-medium text-foreground">{option.name}</legend>
+          <legend data-buy-field-part="label" class="mb-1 text-sm font-medium text-foreground">{option.name}{layout === "swatches" && option.values.some((value) => value.swatch) && <span data-option-chosen class="ms-1.5 font-normal text-muted-foreground" aria-hidden="true">{option.values.find((value) => value.selected)?.value}</span>}</legend>
           <div class="variant-option-values flex flex-wrap gap-1.5" data-sx-buy="option-values" data-buy-field-part="control" data-option-overflow={option.overflow ? "" : undefined}>
             {option.values.map((value) => {
               const swatch = layout === "swatches" ? value.swatch : null;
@@ -82,7 +78,7 @@ const { groups, pricedValues, layout = "buttons" } = Astro.props;
                   class:list={[
                     "variant-option-btn cursor-pointer",
                     {
-                      "border-primary bg-primary text-primary-foreground": value.selected,
+                      "border-foreground bg-foreground text-background": value.selected,
                       "border-input bg-background text-foreground": !value.selected && value.status === "available",
                       "border-dashed border-muted-foreground bg-muted text-foreground": !value.selected && value.status === "incompatible",
                       "border-input bg-background text-muted-foreground": !value.selected && value.status === "sold_out",
@@ -107,7 +103,6 @@ const { groups, pricedValues, layout = "buttons" } = Astro.props;
                       : <span>{value.value}</span>}
                   {/* Hidden by default: a theme that writes a colour's name beside its swatch shows it. */}
                   {swatch && <span class="sr-only" data-buy-field-part="name">{value.value}</span>}
-                  {pricedValues && <span data-option-price hidden={!value.price}>{value.price ?? ""}</span>}
                 </button>
               );
             })}
@@ -120,17 +115,22 @@ const { groups, pricedValues, layout = "buttons" } = Astro.props;
 </div>
 
 <style is:global>
-  /* A swatch value: a round chip of the value's colour, ringed when chosen (product-controller.ts swaps the state classes). */
-  :where(.variant-option-btn[data-option-swatch]) {
-    min-width: calc(var(--spacing) * 11);
+  /* A swatch value: a round chip of the value's colour, its chosen one ringed in ink (product-controller.ts swaps the state classes) and named beside the option. */
+  .variant-option-btn[data-option-swatch] {
+    width: calc(var(--spacing) * 11);
+    height: calc(var(--spacing) * 11);
+    border-width: 2px;
     border-radius: 9999px;
     padding: 3px;
+    background-color: transparent;
+  }
+  .variant-option-btn[data-option-swatch]:not([aria-pressed="true"], :hover) {
+    border-color: transparent;
   }
   .variant-option-swatch-dot {
     display: block;
     width: 100%;
     height: 100%;
-    min-width: 2rem;
     border-radius: 9999px;
     background: var(--option-swatch, transparent);
     object-fit: cover;

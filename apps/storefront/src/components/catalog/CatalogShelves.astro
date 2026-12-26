@@ -29,12 +29,12 @@ const SHELF_IMAGE_SIZES = "(max-width: 639px) 46vw, (max-width: 1023px) 32vw, (m
       <div class="mb-3 flex items-baseline justify-between gap-4">
         <h2
           id={`catalog-shelf-${shelfIndex}`}
-          class="min-w-0 text-lg font-semibold text-foreground [text-transform:var(--theme-heading-transform,none)] sm:text-xl"
+          class="min-w-0 type-section text-foreground"
         >
           {shelf.title}
         </h2>
         {shelf.href && (
-          <a href={shelf.href} class="inline-flex min-h-11 shrink-0 items-center text-sm font-semibold text-primary hover:underline" aria-label={namedActionLabel(copy.viewAll, shelf.title)}>
+          <a href={shelf.href} class="inline-flex min-h-11 shrink-0 items-center text-sm font-semibold text-foreground underline underline-offset-4" aria-label={namedActionLabel(copy.viewAll, shelf.title)}>
             {copy.viewAll}
           </a>
         )}

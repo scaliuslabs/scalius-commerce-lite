@@ -130,9 +130,6 @@ export function parseStorefrontProductSourceKey(key: string): StorefrontProductS
 /** The product lists a section shows (a tabbed block has one per tab), with how many products each needs. */
 export function homeSectionProductLists(section: StorefrontSection): Array<{ source: StorefrontProductSource; limit: number }> {
   switch (section.type) {
-    // An app's design opens the page without a photo: beside the newest products.
-    case "hero":
-      return section.skin && section.settings.slides.length === 0 ? [{ source: { kind: "newest" }, limit: HOME_OPENING_PRODUCTS }] : [];
     case "product_rail":
       return [{ source: section.settings.source, limit: section.settings.limit }];
     case "product_grid":
@@ -146,6 +143,9 @@ export function homeSectionProductLists(section: StorefrontSection): Array<{ sou
     // Daraz "Just For You": the newest products, the listing continues them.
     case "endless_grid":
       return [{ source: { kind: "newest" }, limit: section.settings.pageSize }];
+    // A hero without a slide to show: the newest product with a photo, or an app's design beside the newest products.
+    case "hero":
+      return section.settings.slides.some((slide) => !slide.hidden) ? [] : [{ source: { kind: "newest" }, limit: section.skin ? HOME_OPENING_PRODUCTS : HOME_COLLECTIONS_FALLBACK_LIMIT }];
     // A store without homepage collections shows its newest products instead.
     case "collections":
       return [{ source: { kind: "newest" }, limit: HOME_COLLECTIONS_FALLBACK_LIMIT }];
@@ -222,6 +222,8 @@ function readPage(sections: readonly StorefrontSection[], homeMode: StorefrontHo
   const objects = new Map<string, HomeObjectRequest>();
   const pickedIds = new Set<string>();
   let brandLimit = 0;
+  // A product homepage that names no product opens on the newest.
+  if (homeMode.kind === "product" && homeMode.productId === null) lists.set("newest", { key: "newest", source: { kind: "newest" }, limit: 1 });
   let topCategories = 0;
   for (const shown of sections) {
     if (shown.hidden) continue;

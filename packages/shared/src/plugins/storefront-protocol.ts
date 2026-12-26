@@ -1208,7 +1208,7 @@ export interface StorefrontUspStripSkinSettings {
 export interface StorefrontCategoryTilesSkinSettings {
   eyebrow?: string; text?: string; cta?: { label: string; href: string } | null;
   /** The list may grow: treat an unknown value as `photo`. */
-  style: "photo" | "photo-grid" | "round" | "round-small" | "round-row" | "icons" | "quad" | "square";
+  style: "photo" | "photo-grid" | "round" | "round-small" | "round-row" | "icons" | "square";
   title: string;
   categories: StorefrontTile[];
 }

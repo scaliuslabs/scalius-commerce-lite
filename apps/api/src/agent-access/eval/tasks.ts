@@ -772,7 +772,7 @@ export const MERCHANT_TASKS: readonly MerchantTask[] = [
   },
   {
     n: 27,
-    budget: { calls: 8, describes: 1, resultBytes: 7900 },
+    budget: { calls: 8, describes: 1, resultBytes: 8000 },
     prompt: () => "Change the homepage hero headline and publish the theme",
     ops: ["dashboard.theme.publish"],
     grant: "full",

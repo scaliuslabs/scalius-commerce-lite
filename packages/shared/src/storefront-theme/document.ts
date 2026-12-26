@@ -52,19 +52,26 @@ import { STOREFRONT_THEME_DOCUMENT_VERSION } from "./version";
 export { STOREFRONT_THEME_DOCUMENT_VERSION };
 
 /**
- * The five presets of one design system ("Scalius Base"), named by
- * archetype: Department (the default), Boutique, Marketplace, Essentials
- * and Landing. Each is a set of token values and block choices, never a
- * look of its own.
+ * The looks, each a set of token values and block choices on the one design
+ * system: Department (the default: many kinds of goods), Boutique (one
+ * brand) and One product (a seller of one to ten).
  */
-export const STOREFRONT_TEMPLATE_IDS = [
-  "department-mall",
-  "boutique",
-  "marketplace",
-  "daily-essentials",
-  "showcase-landing",
-] as const;
+export const STOREFRONT_TEMPLATE_IDS = ["department", "boutique", "one-product"] as const;
 export type StorefrontTemplateId = (typeof STOREFRONT_TEMPLATE_IDS)[number];
+
+/** The styles, by the look each belongs to; a look's first is its default. A style is colours, type and a few settings chosen together. */
+export const STOREFRONT_TEMPLATE_STYLES = {
+  department: ["ink", "grocer", "signal"],
+  boutique: ["linen", "blush", "loom", "midnight"],
+  "one-product": ["paper", "bold"],
+} as const satisfies Record<StorefrontTemplateId, readonly string[]>;
+export type StorefrontStyleId = (typeof STOREFRONT_TEMPLATE_STYLES)[StorefrontTemplateId][number];
+export const STOREFRONT_STYLE_IDS = STOREFRONT_TEMPLATE_IDS.flatMap((id) => [...STOREFRONT_TEMPLATE_STYLES[id]]) as [StorefrontStyleId, ...StorefrontStyleId[]];
+
+/** The look a style belongs to. */
+export function storefrontStyleTemplate(style: StorefrontStyleId): StorefrontTemplateId {
+  return STOREFRONT_TEMPLATE_IDS.find((id) => (STOREFRONT_TEMPLATE_STYLES[id] as readonly string[]).includes(style))!;
+}
 
 /**
  * A variant and every variant it can fall back to: the resolver picks one
@@ -137,11 +144,12 @@ export function storefrontContrastRoleToken(
  * What `/` shows: the homepage sections, or one product's page (a single
  * product store, the BD F-commerce shape). `product` answers `/` with a
  * redirect to that product's own URL (its canonical), so the page has one
- * address; while the product is not public, `/` renders the sections.
+ * address; `productId: null` is the store's newest product. While there is no
+ * such public product, `/` renders the sections.
  */
 export const storefrontHomeModeSchema = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("sections") }).strict(),
-  z.object({ kind: z.literal("product"), productId: z.string().trim().min(1).max(64) }).strict(),
+  z.object({ kind: z.literal("product"), productId: z.string().trim().min(1).max(64).nullable() }).strict(),
 ]);
 export type StorefrontHomeMode = z.infer<typeof storefrontHomeModeSchema>;
 
@@ -176,6 +184,8 @@ export function buildStorefrontThemeDocumentSchemas(name: StorefrontSchemaNamer 
      * blocks from any template (or a builder) mix freely.
      */
     template: z.enum(STOREFRONT_TEMPLATE_IDS),
+    /** The style the tokens and blocks started from: a label too. */
+    style: z.enum(STOREFRONT_STYLE_IDS),
     tokens,
     /** The logo, its width, the footer logo and the tab icon (media ids). */
     brand: storefrontThemeBrandSchema,

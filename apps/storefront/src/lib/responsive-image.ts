@@ -5,13 +5,12 @@
  */
 import { mediaImageSrcSet, mediaImageUrl } from "@scalius/shared/media-variants";
 
-// The `sizes` arithmetic (density caps, scaling) is shared with the app SDK's `Image`.
+// The `sizes` arithmetic (density caps) is shared with the app SDK's `Image`.
 export {
   DENSITY_CAP_SCALE,
   PHONE_DENSITY_CAP_MAX_VIEWPORT_PX,
   capPhoneSizesDensity,
   capSizesDensity,
-  scaleSizes,
 } from "@scalius/shared/responsive-sizes";
 
 export interface ImageSlot {

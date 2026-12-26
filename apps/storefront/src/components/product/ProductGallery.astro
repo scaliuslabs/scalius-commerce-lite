@@ -160,7 +160,7 @@ const listHidden = Math.max(0, listMedia.length - LIST_VISIBLE);
   data-gallery={layout.gallery}
   data-phone-thumbnails={layout.phoneSideThumbnails ? "beside" : undefined}
   data-mobile-swipe={mobileSwipe ? "" : undefined}
-  class="group/gallery relative w-full lg:col-span-7 xl:col-span-6"
+  class="group/gallery relative w-full md:col-span-6 lg:col-span-7 xl:col-span-6"
 >
   <div
     class:list={[
@@ -186,7 +186,7 @@ const listHidden = Math.max(0, listMedia.length - LIST_VISIBLE);
             data-image-stage="mobile"
             data-mobile-image-trigger
             class:list={[
-              "mobile-media-stage relative aspect-square w-full cursor-zoom-in overflow-hidden rounded-lg bg-muted text-start transition-transform duration-200 active:scale-[0.99] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foreground lg:hidden motion-reduce:transition-none",
+              "mobile-media-stage relative aspect-square w-full cursor-zoom-in overflow-hidden rounded-card bg-muted text-start transition-transform active:scale-[0.99] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foreground lg:hidden motion-reduce:transition-none",
               mobileSwipe && "touch-pan-y",
               videoFirst && "hidden",
             ]}
@@ -207,7 +207,7 @@ const listHidden = Math.max(0, listMedia.length - LIST_VISIBLE);
               decoding="sync"
             />
             <span
-              class="pointer-events-none absolute inset-e-3 bottom-3 flex items-center gap-1 rounded-full bg-black/40 p-2 text-xs font-medium text-white opacity-0 backdrop-blur-md transition-opacity duration-300 group-hover/main:opacity-100 motion-reduce:transition-none"
+              class="pointer-events-none absolute inset-e-3 bottom-3 flex items-center gap-1 rounded-full bg-black/40 p-2 text-xs font-medium text-white opacity-0 backdrop-blur-md transition-opacity duration-slow group-hover/main:opacity-100 motion-reduce:transition-none"
             >
               <Icon name="maximize-2" class="h-3 w-3" />
               {words.zoom}
@@ -217,14 +217,14 @@ const listHidden = Math.max(0, listMedia.length - LIST_VISIBLE);
           <div
             data-image-stage="desktop"
             class:list={[
-              "relative hidden aspect-square w-full cursor-zoom-in overflow-hidden rounded-xl bg-muted lg:block",
+              "relative hidden aspect-square w-full cursor-zoom-in overflow-hidden rounded-card bg-muted lg:block",
               videoFirst && "lg:!hidden",
             ]}
             style={stageStyle}
           >
             <div
               data-desktop-image-zoom
-              class="group relative aspect-square w-full cursor-crosshair overflow-hidden rounded-xl border border-border bg-background"
+              class="group relative aspect-square w-full cursor-crosshair overflow-hidden rounded-card border border-border bg-background"
               style={`contain: layout style;${stageStyle ? ` ${stageStyle}` : ""}`}
             >
               {/* Same src/srcset/sizes as the mobile image: the browser picks
@@ -237,14 +237,14 @@ const listHidden = Math.max(0, listMedia.length - LIST_VISIBLE);
                 alt={initialImageAlt}
                 width={GALLERY_IMAGE_WIDTHS.main}
                 height={GALLERY_IMAGE_WIDTHS.main}
-                class="h-full w-full object-contain object-center transition-opacity duration-150 motion-reduce:transition-none"
+                class="h-full w-full object-contain object-center transition-opacity motion-reduce:transition-none"
                 loading={mainImageLoading}
                 fetchpriority={mainImagePriority}
                 decoding="async"
               />
               <div
                 data-desktop-zoom-layer
-                class="pointer-events-none absolute inset-0 bg-background bg-no-repeat opacity-0 transition-opacity duration-150 motion-reduce:transition-none"
+                class="pointer-events-none absolute inset-0 bg-background bg-no-repeat opacity-0 transition-opacity motion-reduce:transition-none"
                 aria-hidden="true"
               >
               </div>
@@ -254,7 +254,7 @@ const listHidden = Math.max(0, listMedia.length - LIST_VISIBLE);
                   type="button"
                   data-gallery-step={step === "previous" ? "-1" : "1"}
                   class:list={[
-                    "gallery-step absolute top-1/2 z-10 inline-flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-full bg-background/90 text-foreground shadow-sm ring-1 ring-border backdrop-blur transition-opacity hover:bg-background focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foreground motion-reduce:transition-none",
+                    "gallery-step absolute top-1/2 z-10 inline-flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-full bg-background/90 text-foreground ring-1 ring-border backdrop-blur transition-opacity hover:bg-background focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foreground motion-reduce:transition-none",
                     step === "previous" ? "inset-s-3" : "inset-e-3",
                   ]}
                   aria-label={step === "previous" ? stepLabels.previous : stepLabels.next}
@@ -266,7 +266,7 @@ const listHidden = Math.max(0, listMedia.length - LIST_VISIBLE);
               <button
                 type="button"
                 data-zoom-trigger
-                class="gallery-zoom-trigger absolute inset-e-3 bottom-3 z-10 inline-flex h-11 w-11 items-center justify-center rounded-full bg-background/90 text-foreground shadow-sm ring-1 ring-border backdrop-blur transition-colors hover:bg-background focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foreground motion-reduce:transition-none"
+                class="gallery-zoom-trigger absolute inset-e-3 bottom-3 z-10 inline-flex h-11 w-11 items-center justify-center rounded-full bg-background/90 text-foreground ring-1 ring-border backdrop-blur transition-colors hover:bg-background focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foreground motion-reduce:transition-none"
                 aria-label={zoomLabel}
               >
                 <Icon name="maximize-2" class="h-4 w-4" aria-hidden="true" />
@@ -278,7 +278,7 @@ const listHidden = Math.max(0, listMedia.length - LIST_VISIBLE);
             <div
               data-video-stage
               class:list={[
-                "mobile-media-stage relative aspect-square w-full overflow-hidden rounded-lg bg-muted lg:rounded-xl",
+                "mobile-media-stage relative aspect-square w-full overflow-hidden rounded-card bg-muted lg:rounded-card",
                 !videoFirst && "hidden",
               ]}
               style={stageStyle}
@@ -298,13 +298,13 @@ const listHidden = Math.max(0, listMedia.length - LIST_VISIBLE);
           {mobileSwipe && (
             <div data-gallery-position class:list={["pointer-events-none absolute inset-x-0 bottom-3 z-10 flex justify-center lg:hidden", initialImageIndex < 0 && "hidden"]} hidden={initialImageIndex < 0}>
               {galleryImages.length <= 9 ? (
-                <div class="flex items-center gap-1.5 rounded-full bg-background/85 px-2 py-1 shadow-sm" aria-hidden="true">
+                <div class="flex items-center gap-1.5 rounded-full bg-background/85 px-2 py-1" aria-hidden="true">
                   {galleryImages.map(({ item }, index) => (
                     <span data-gallery-dot data-product-media-id={item.id} class:list={["h-1.5 w-1.5 rounded-full", index === initialImageIndex ? "bg-foreground" : "bg-muted-foreground/40"]} />
                   ))}
                 </div>
               ) : (
-                <span data-gallery-position-count class="rounded-full bg-background/85 px-2 py-1 text-xs font-medium text-foreground shadow-sm" aria-hidden="true">{count(initialImageIndex + 1)} / {count(galleryImages.length)}</span>
+                <span data-gallery-position-count class="rounded-full bg-background/85 px-2 py-1 text-xs font-medium text-foreground" aria-hidden="true">{count(initialImageIndex + 1)} / {count(galleryImages.length)}</span>
               )}
               <span data-gallery-position-label data-template={positionLabel("{position}", "{total}")} class="sr-only" role="status" aria-live="polite">{positionLabel(count(initialImageIndex + 1), count(galleryImages.length))}</span>
             </div>
@@ -317,11 +317,11 @@ const listHidden = Math.max(0, listMedia.length - LIST_VISIBLE);
               <button
                 type="button"
                 data-scroll-control="mobile-up"
-                class="pointer-events-none absolute -top-1 inset-s-0 inset-e-0 z-10 flex h-11 items-start justify-center opacity-0 transition-opacity duration-300 focus-visible:outline-2 focus-visible:outline-foreground motion-reduce:transition-none"
+                class="pointer-events-none absolute -top-1 inset-s-0 inset-e-0 z-10 flex h-11 items-start justify-center opacity-0 transition-opacity duration-slow focus-visible:outline-2 focus-visible:outline-foreground motion-reduce:transition-none"
                 aria-label={words.scrollMediaUp}
                 tabindex="-1"
               >
-                <span class="rounded-full border border-border bg-background p-0.5 text-muted-foreground shadow-xs">
+                <span class="rounded-full border border-border bg-background p-0.5 text-muted-foreground">
                   <Icon name="chevron-up" class="h-3 w-3" />
                 </span>
               </button>
@@ -379,11 +379,11 @@ const listHidden = Math.max(0, listMedia.length - LIST_VISIBLE);
                             class="absolute inset-0 flex items-center justify-center bg-black/12 text-white"
                             aria-hidden="true"
                           >
-                            <span class="flex h-8 w-8 items-center justify-center rounded-full bg-black/65 shadow-sm">
+                            <span class="flex h-8 w-8 items-center justify-center rounded-full bg-black/65">
                               <Icon name="play" class="ms-0.5 h-4 w-4 fill-current" />
                             </span>
                           </span>
-                          <span class="absolute bottom-1 inset-s-1 rounded bg-black/70 px-1 py-0.5 text-[9px] font-semibold leading-none text-white">
+                          <span class="absolute bottom-1 inset-s-1 rounded-control bg-black/70 px-1 py-0.5 text-xs font-semibold leading-none text-white">
                             {words.video}
                             {itemData.duration ? ` · ${clock(itemData.duration)}` : ""}
                           </span>
@@ -406,11 +406,11 @@ const listHidden = Math.max(0, listMedia.length - LIST_VISIBLE);
               <button
                 type="button"
                 data-scroll-control="mobile-down"
-                class="pointer-events-none absolute bottom-0 inset-s-0 inset-e-0 z-10 flex h-11 items-end justify-center pb-1 opacity-0 transition-opacity duration-300 focus-visible:outline-2 focus-visible:outline-foreground motion-reduce:transition-none"
+                class="pointer-events-none absolute bottom-0 inset-s-0 inset-e-0 z-10 flex h-11 items-end justify-center pb-1 opacity-0 transition-opacity duration-slow focus-visible:outline-2 focus-visible:outline-foreground motion-reduce:transition-none"
                 aria-label={words.scrollMediaDown}
                 tabindex="-1"
               >
-                <span class="rounded-full border border-border bg-background p-0.5 text-muted-foreground shadow-xs">
+                <span class="rounded-full border border-border bg-background p-0.5 text-muted-foreground">
                   <Icon name="chevron-down" class="h-3 w-3" />
                 </span>
               </button>
@@ -426,11 +426,11 @@ const listHidden = Math.max(0, listMedia.length - LIST_VISIBLE);
           <button
             type="button"
             data-scroll-control="desktop-up"
-            class="pointer-events-none absolute -top-1 inset-s-0 inset-e-0 z-10 flex h-11 items-start justify-center opacity-0 transition-opacity duration-300 focus-visible:outline-2 focus-visible:outline-foreground motion-reduce:transition-none"
+            class="pointer-events-none absolute -top-1 inset-s-0 inset-e-0 z-10 flex h-11 items-start justify-center opacity-0 transition-opacity duration-slow focus-visible:outline-2 focus-visible:outline-foreground motion-reduce:transition-none"
             aria-label={words.scrollMediaUp}
             tabindex="-1"
           >
-            <span class="rounded-full border border-border bg-background p-0.5 text-muted-foreground shadow-xs">
+            <span class="rounded-full border border-border bg-background p-0.5 text-muted-foreground">
               <Icon name="chevron-up" class="h-4 w-4" />
             </span>
           </button>
@@ -466,7 +466,7 @@ const listHidden = Math.max(0, listMedia.length - LIST_VISIBLE);
                     alt=""
                     width={desktopThumb.imageSize}
                     height={desktopThumb.imageSize}
-                    class="h-full w-full object-contain object-center transition-transform duration-500 group-hover:scale-105 motion-reduce:transition-none motion-reduce:group-hover:scale-100"
+                    class="h-full w-full object-contain object-center transition-transform group-hover:scale-105 motion-reduce:transition-none motion-reduce:group-hover:scale-100"
                     loading={index < GALLERY_EAGER_THUMBNAILS ? "eager" : "lazy"}
                     decoding="async"
                     fetchpriority="low"
@@ -485,11 +485,11 @@ const listHidden = Math.max(0, listMedia.length - LIST_VISIBLE);
                       class="absolute inset-0 flex items-center justify-center bg-black/12 text-white"
                       aria-hidden="true"
                     >
-                      <span class="flex h-8 w-8 items-center justify-center rounded-full bg-black/65 shadow-sm">
+                      <span class="flex h-8 w-8 items-center justify-center rounded-full bg-black/65">
                         <Icon name="play" class="ms-0.5 h-4 w-4 fill-current" />
                       </span>
                     </span>
-                    <span class="absolute bottom-1 inset-s-1 rounded bg-black/70 px-1.5 py-0.5 text-[10px] font-semibold leading-none text-white">
+                    <span class="absolute bottom-1 inset-s-1 rounded-control bg-black/70 px-1.5 py-0.5 text-xs font-semibold leading-none text-white">
                       {words.video}{itemData.duration ? ` · ${clock(itemData.duration)}` : ""}
                     </span>
                   </>
@@ -509,11 +509,11 @@ const listHidden = Math.max(0, listMedia.length - LIST_VISIBLE);
           <button
             type="button"
             data-scroll-control="desktop-down"
-            class="pointer-events-none absolute bottom-0 inset-s-0 inset-e-0 z-10 flex h-11 items-end justify-center pb-1 opacity-0 transition-opacity duration-300 focus-visible:outline-2 focus-visible:outline-foreground motion-reduce:transition-none"
+            class="pointer-events-none absolute bottom-0 inset-s-0 inset-e-0 z-10 flex h-11 items-end justify-center pb-1 opacity-0 transition-opacity duration-slow focus-visible:outline-2 focus-visible:outline-foreground motion-reduce:transition-none"
             aria-label={words.scrollMediaDown}
             tabindex="-1"
           >
-            <span class="rounded-full border border-border bg-background p-0.5 text-muted-foreground shadow-xs">
+            <span class="rounded-full border border-border bg-background p-0.5 text-muted-foreground">
               <Icon name="chevron-down" class="h-4 w-4" />
             </span>
           </button>
@@ -535,7 +535,7 @@ const listHidden = Math.max(0, listMedia.length - LIST_VISIBLE);
           : null;
         return (
           <li
-            class:list={["relative aspect-square w-full overflow-hidden rounded-xl bg-muted", index >= LIST_VISIBLE && "gallery-extra"]}
+            class:list={["relative aspect-square w-full overflow-hidden rounded-card bg-muted", index >= LIST_VISIBLE && "gallery-extra"]}
             style={layout.gallery === "stacked" && entry.item.aspectRatio !== null ? ratioStyle(boundedStageRatio(entry.item.aspectRatio)) : stageStyle}
           >
             {sources ? (
@@ -567,7 +567,7 @@ const listHidden = Math.max(0, listMedia.length - LIST_VISIBLE);
                 data-zoom-trigger
                 data-zoom-url={mediaImageUrl(entry.url, GALLERY_IMAGE_WIDTHS.zoom) || entry.url}
                 data-zoom-alt={entry.altText}
-                class="gallery-zoom-trigger absolute inset-e-3 bottom-3 z-10 inline-flex h-11 w-11 items-center justify-center rounded-full bg-background/90 text-foreground shadow-sm ring-1 ring-border backdrop-blur transition-colors hover:bg-background focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foreground motion-reduce:transition-none"
+                class="gallery-zoom-trigger absolute inset-e-3 bottom-3 z-10 inline-flex h-11 w-11 items-center justify-center rounded-full bg-background/90 text-foreground ring-1 ring-border backdrop-blur transition-colors hover:bg-background focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foreground motion-reduce:transition-none"
                 aria-label={zoomOfLabel(count(listImages.indexOf(entry) + 1), count(listImages.length))}
               >
                 <Icon name="maximize-2" class="h-4 w-4" aria-hidden="true" />
@@ -579,14 +579,14 @@ const listHidden = Math.max(0, listMedia.length - LIST_VISIBLE);
     </ul>
   )}
   {listMedia.length > 0 && listHidden > 0 && (
-    <label for="gallery-show-all" class="gallery-show-all-label hidden min-h-11 cursor-pointer items-center justify-center rounded-lg border border-border bg-background px-4 text-sm font-semibold text-foreground lg:flex">
+    <label for="gallery-show-all" class="gallery-show-all-label hidden min-h-11 cursor-pointer items-center justify-center rounded-card border border-border bg-background px-4 text-sm font-semibold text-foreground lg:flex">
       {showAllLabel(listMedia.length)}
     </label>
   )}
 
   <div
     data-mobile-zoom-modal
-    class="pointer-events-none fixed inset-0 z-[var(--scalius-z-overlay,70)] flex touch-none flex-col bg-black/98 opacity-0 backdrop-blur-2xl transition-all duration-300 motion-reduce:transition-none"
+    class="pointer-events-none fixed inset-0 z-[var(--scalius-z-overlay,70)] flex touch-none flex-col bg-black/98 opacity-0 backdrop-blur-2xl transition-all duration-slow motion-reduce:transition-none"
     role="dialog"
     aria-modal="true"
     aria-label={words.imageZoom}
@@ -617,7 +617,7 @@ const listHidden = Math.max(0, listMedia.length - LIST_VISIBLE);
         height={GALLERY_IMAGE_WIDTHS.zoom}
         loading="lazy"
         decoding="async"
-        class="max-h-full max-w-full origin-center object-contain transition-transform duration-100 ease-out will-change-transform motion-reduce:transition-none"
+        class="max-h-full max-w-full origin-center object-contain transition-transform will-change-transform motion-reduce:transition-none"
       />
     </div>
     <div
@@ -641,7 +641,7 @@ const listHidden = Math.max(0, listMedia.length - LIST_VISIBLE);
     min-height: calc(var(--spacing) * 11);
     flex-shrink: 0;
     overflow: hidden;
-    border-radius: calc(var(--radius) + 1px);
+    border-radius: var(--radius);
     border-style: var(--tw-border-style);
     border-width: 1px;
     border-color: var(--border);
@@ -671,10 +671,10 @@ const listHidden = Math.max(0, listMedia.length - LIST_VISIBLE);
     pointer-events: none;
     position: absolute;
     inset: 0;
-    border-radius: calc(var(--radius) + 1px);
+    border-radius: var(--radius);
     border-style: var(--tw-border-style);
     border-width: 2px;
-    border-color: #0000;
+    border-color: transparent;
     transition-property: color, background-color, border-color, outline-color, text-decoration-color, fill, stroke, --tw-gradient-from, --tw-gradient-via, --tw-gradient-to;
     transition-timing-function: var(--tw-ease, var(--default-transition-timing-function));
     --tw-duration: 0.2s;
@@ -711,7 +711,7 @@ const listHidden = Math.max(0, listMedia.length - LIST_VISIBLE);
   /* The thumbnail rail's scrollbar in the theme's own neutrals. */
   .custom-scrollbar:not(.\#)::-webkit-scrollbar-thumb {
     background-color: var(--border);
-    border-radius: 20px;
+    border-radius: var(--radius);
   }
   .custom-scrollbar:hover:not(.\#)::-webkit-scrollbar-thumb {
     background-color: var(--muted-foreground);
@@ -826,7 +826,8 @@ const listHidden = Math.max(0, listMedia.length - LIST_VISIBLE);
       margin-top: 0.5rem;
     }
   }
-  @media (max-width: 1023px) {
+  /* From 768px the photo has a column of its own, which bounds it. */
+  @media (max-width: 767px) {
     .mobile-media-stage:not(.\#) {
       max-height: var(--gallery-mobile-max-height);
     }

@@ -31,7 +31,6 @@ import { getBuyerStockSummary, isVariantAvailable } from "@/lib/product-sellable
 import {
   getVariantOptionAvailabilityMap,
   initialVariantPresentation,
-  pricedVariantForOption,
   shouldShowStartingVariantPrice,
   variantChoiceLabel,
   variantsInOptionOrder,
@@ -55,7 +54,7 @@ import type { StorefrontBuyBoxLook } from "@scalius/shared/storefront-theme";
 import type { StorefrontBuyFormOptionLayout, StorefrontBuyFormPart, StorefrontProductPage } from "@scalius/shared/plugins/storefront-protocol";
 import { specificationText } from "@/lib/specification-text";
 
-const CLASSIC_LOOK: StorefrontBuyBoxLook = { cta: { layout: "row" }, facts: "list", features: "none", details: "buy-box" };
+const CLASSIC_LOOK: StorefrontBuyBoxLook = { cta: { layout: "row" }, features: "none", details: "buy-box" };
 
 interface Props {
   product: Product;
@@ -91,7 +90,7 @@ interface Props {
   actionCopy?: Partial<ProductActionCopy & CheckoutLanguageData>;
   /** A fulfilment badge beside the stock badge ("No delivery needed" for services). */
   fulfilmentBadge?: string | null;
-  /** The buy box's arrangement (buttons, facts column, key features, description). */
+  /** The buy box's arrangement (buttons, key features, description). */
   look?: StorefrontBuyBoxLook;
   /** The stock line's words (the store's language); sold out is the checkout language's. */
   stockWords?: { inStock: string; lowStock: string };
@@ -150,7 +149,7 @@ const {
   detailsFeatures = true,
   title = true,
   nativeOptions = true,
-  optionsLayout = "buttons",
+  optionsLayout = "swatches",
   nativeActions = true,
   nativeQuantity = true,
   placed = [],
@@ -163,17 +162,6 @@ const catalogWords = catalogCopy(language).product;
 const shopWords = shopCopy(language).product;
 const stockWords = givenStockWords ?? shopWords.stock;
 const soldOutCopy = givenSoldOutCopy ?? { note: shopWords.soldOutNote, similar: shopWords.seeSimilar };
-const factsColumn = look.facts === "column";
-const savedFacts = (product.attributes ?? []).filter((row) => row.name.trim() && row.value.trim() && row.name.trim().toLowerCase() !== "brand");
-const savedBrand = product.brand?.name?.trim();
-const compactFacts = factsColumn
-  ? [
-      ...(savedBrand ? [{ name: catalogWords.brand, value: savedBrand, unit: null }] : []),
-      ...savedFacts.filter((row) => row.keySpec),
-      ...savedFacts.filter((row) => !row.keySpec),
-    ].slice(0, 5)
-  : [];
-
 const pageCopy: CheckoutLanguageData = { ...ENGLISH_CHECKOUT_LANGUAGE_DATA, ...providedCopy };
 const actionCopy: ProductActionCopy = pageCopy;
 const formatPrice = (price: number) => formatMoney(price, { code: currencyCode, symbol: currencySymbol });
@@ -313,44 +301,21 @@ const optionsJson = serializeJsonForInlineScript(options.map((option) => ({
   name: option.name,
   values: option.values.map((value) => ({ id: value.id })),
 })));
-// The option buttons, one group per axis (the facts column prices each value
-// when the values are priced differently).
+// The option buttons, one group per axis.
 const optionGroups: BuyFormOptionGroup[] = options.map((option) => {
   const availability = getVariantOptionAvailabilityMap(variants, option.id, option.values.map((value) => value.id), initialSelection);
-  const pricedOptions = new Map(option.values.flatMap((value) => {
-    const variant = factsColumn
-      ? pricedVariantForOption(variants, initialSelection, option.id, value.id, options.length)
-      : null;
-    return variant ? [[value.id, getVariantDiscountedPrice(
-      variant.price,
-      product.price,
-      variant.discountType,
-      variant.discountPercentage,
-      variant.discountAmount,
-      product.discountType,
-      product.discountPercentage,
-      product.discountAmount,
-      currencyDecimalPlaces,
-      currencyCode,
-      priceIncrementMinor,
-    )] as const] : [];
-  }));
-  // A price on each value only when the values are priced differently.
-  const optionPrices = onlyWhenDifferent(pricedOptions);
   return {
     id: option.id,
     name: option.name,
     overflow: option.values.length > 8,
     values: option.values.map((value) => {
       const status = availability.get(value.id) ?? "sold_out";
-      const price = optionPrices.has(value.id) ? formatPrice(optionPrices.get(value.id)!) : null;
       return {
         id: value.id,
         value: value.value,
         selected: initialSelection[option.id] === value.id,
         status,
-        price,
-        ariaLabel: `${optionAriaLabel(option, value.value, status)}${price ? ` ${price}.` : ""}`,
+        ariaLabel: optionAriaLabel(option, value.value, status),
         // The merchant's swatch (Products): its image's small rendition, else its colour; none: a word.
         swatch: optionsLayout === "swatches" && value.swatch && (value.swatch.color || value.swatch.imageUrl)
           ? { color: value.swatch.color, imageUrl: value.swatch.imageUrl ? mediaImageUrl(value.swatch.imageUrl, 96) || null : null }
@@ -413,7 +378,7 @@ function optionAriaLabel(
           fromTemplate={actionCopy.fromPriceText}
         />
       )}
-      {only === "options" && <BuyFormOptions groups={optionGroups} pricedValues={factsColumn} layout={optionsLayout} />}
+      {only === "options" && <BuyFormOptions groups={optionGroups} layout={optionsLayout} />}
       {only === "quantity" && (
         <BuyFormQuantity formId={buyFormId} hidden={allSoldOut} label={actionCopy.quantityLabelText} decrease={catalogWords.decreaseQuantity} increase={catalogWords.increaseQuantity} />
       )}
@@ -431,7 +396,6 @@ function optionAriaLabel(
   data-sx-product-summary
   data-sticky-column
   data-cta-layout={look.cta.layout}
-  data-facts-column={factsColumn ? "" : undefined}
 >
   {/* Before first paint: a `?variant=` link holds the choice-dependent parts
       (VARIANT_PREPAINT_SCRIPT) until product-controller.ts selects its SKU. */}
@@ -457,12 +421,12 @@ function optionAriaLabel(
       data-update-cart-text={hasBuyerInputs ? buyerInputCopy.updateCartItemText : undefined}
     >
     <div class="buy-box-main">
-    <div class="mb-2 border-b border-border pb-2">
+    <div class="mb-3 border-b border-border pb-3">
       <div class="buy-box-title">
-        {title && <h1 class="mb-1 text-lg font-semibold leading-tight text-foreground lg:mb-2 lg:text-3xl">{projection?.product.title ?? product.name}</h1>}
+        {title && <h1 class="mb-2 type-product text-foreground">{projection?.product.title ?? product.name}</h1>}
         <slot name="after-title" />
       </div>
-      {quickBuyNotice ? <div class="mb-2 rounded-md border border-destructive/25 bg-destructive/10 px-3 py-2 text-sm font-medium text-destructive" role="alert">{quickBuyNotice}</div> : null}
+      {quickBuyNotice ? <div class="mb-2 rounded-control border border-destructive/25 bg-destructive/10 px-3 py-2 text-sm font-medium text-destructive" role="alert">{quickBuyNotice}</div> : null}
       {showPart("price") && (
         <BuyFormPrice
           price={showsStartingPrice ? checkoutText(actionCopy.fromPriceText, { price: openingPrice }) : openingPrice}
@@ -475,23 +439,23 @@ function optionAriaLabel(
       {bundleTiers.length > 0 ? (
         <ul class="mt-2 flex flex-wrap gap-1.5" data-product-bundles aria-label={bundleListLabel}>
           {bundleTiers.map((tier) => (
-            <li class="inline-flex min-h-8 items-center gap-1.5 rounded-md border border-primary/30 bg-primary/5 px-2.5 py-1 text-sm text-foreground" data-bundle-quantity={tier.quantity}>
-              {tier.label ? <span class="font-semibold text-primary">{tier.label}</span> : null}
+            <li class="inline-flex min-h-8 items-center gap-1.5 rounded-control border border-border bg-muted px-2.5 py-1 text-sm text-foreground" data-bundle-quantity={tier.quantity}>
+              {tier.label ? <span class="font-semibold">{tier.label}</span> : null}
               <span>{tier.text}</span>
             </li>
           ))}
         </ul>
       ) : null}
       <slot name="after-price" />
-      {!factsColumn && showPart("stock") && <BuyFormStock {...stockProps} class="mt-2" />}
+      {showPart("stock") && <BuyFormStock {...stockProps} class="mt-2" />}
       {offers.length > 0 && (
         <ul class="mt-2 space-y-1" data-product-offers>
           {offers.map((offer) => (
             <li class="flex items-start gap-1.5 text-sm text-foreground" data-sx-buy="offer" data-offer-ends={offer.endsAtEpochSeconds ?? ""}>
-              <Icon name="tag" class="mt-0.5 h-4 w-4 shrink-0 text-primary" aria-hidden="true" />
+              <Icon name="tag" class="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
               <span>
                 <span class="font-medium">{offer.title}:</span> {offer.text.before}{offer.products.length === 1 && offer.products[0]!.slug !== product.slug
-                  ? <a href={`/products/${encodeURIComponent(offer.products[0]!.slug)}`} class="font-medium text-primary underline underline-offset-2">{offer.text.item}</a>
+                  ? <a href={`/products/${encodeURIComponent(offer.products[0]!.slug)}`} class="font-medium underline underline-offset-2">{offer.text.item}</a>
                   : offer.text.item}{offer.text.after}
               </span>
             </li>
@@ -504,32 +468,21 @@ function optionAriaLabel(
     <script is:inline type="application/json" id="product-options-data" data-sx-buy="options" set:html={optionsJson} />
 
     <div class="space-y-3 pt-1 lg:pt-2">
-      <div id="variant-unavailable-query-notice" data-sx-buy="unavailable-notice" class="hidden rounded-md border border-destructive/25 bg-destructive/10 px-3 py-2 text-sm font-medium text-destructive" role="alert"></div>
+      <div id="variant-unavailable-query-notice" data-sx-buy="unavailable-notice" class="hidden rounded-control border border-destructive/25 bg-destructive/10 px-3 py-2 text-sm font-medium text-destructive" role="alert"></div>
 
-      {showPart("options") && <BuyFormOptions groups={optionGroups} pricedValues={factsColumn} layout={optionsLayout} />}
-
-      {compactFacts.length > 0 && (
-        <dl class="hidden space-y-1 pt-1 text-sm leading-5 lg:block" data-product-compact-facts>
-          {compactFacts.map((row) => (
-            <div class="grid grid-cols-[minmax(0,10rem)_minmax(0,1fr)] gap-x-3">
-              <dt class="min-w-0 break-words font-semibold text-foreground">{row.name}</dt>
-              <dd class="min-w-0 break-words text-foreground">{specificationText(row)}</dd>
-            </div>
-          ))}
-        </dl>
-      )}
+      {showPart("options") && <BuyFormOptions groups={optionGroups} layout={optionsLayout} />}
 
       {customizationUnavailable ? (
-        <p id="product-customization-unavailable" data-purchase-blocked data-sx-buy="blocked" class="rounded-md border border-destructive/25 bg-destructive/10 px-3 py-2 text-sm font-medium text-destructive" role="alert">{pageCopy.customizationUnavailableText}</p>
+        <p id="product-customization-unavailable" data-purchase-blocked data-sx-buy="blocked" class="rounded-control border border-destructive/25 bg-destructive/10 px-3 py-2 text-sm font-medium text-destructive" role="alert">{pageCopy.customizationUnavailableText}</p>
       ) : onlinePaymentUnavailable ? (
-        <p id="product-online-payment-unavailable" data-purchase-blocked data-sx-buy="blocked" class="rounded-md border border-border bg-muted px-3 py-2 text-sm font-medium text-foreground" role="status">{pageCopy.onlinePaymentRequiredText}</p>
+        <p id="product-online-payment-unavailable" data-purchase-blocked data-sx-buy="blocked" class="rounded-control border border-border bg-muted px-3 py-2 text-sm font-medium text-foreground" role="status">{pageCopy.onlinePaymentRequiredText}</p>
       ) : deliveryUnavailable ? (
-        <p id="product-delivery-unavailable" data-purchase-blocked data-sx-buy="blocked" class="rounded-md border border-border bg-muted px-3 py-2 text-sm font-medium text-foreground" role="status">
+        <p id="product-delivery-unavailable" data-purchase-blocked data-sx-buy="blocked" class="rounded-control border border-border bg-muted px-3 py-2 text-sm font-medium text-foreground" role="status">
           {deliveryUnavailableText ?? pageCopy.deliveryUnavailableText}
           {deliveryPreviewHint && <span class="mt-1 block font-normal text-muted-foreground" data-merchant-hint>{catalogCopy(language).delivery.setupHint}</span>}
         </p>
       ) : giftCardOnly ? (
-        <p id="product-gift-card-only" class="rounded-md border border-border bg-muted px-3 py-2 text-sm font-medium text-foreground" role="status">{pageCopy.giftCardPaysText}</p>
+        <p id="product-gift-card-only" class="rounded-control border border-border bg-muted px-3 py-2 text-sm font-medium text-foreground" role="status">{pageCopy.giftCardPaysText}</p>
       ) : null}
 
       {showPart("inputs") && <BuyFormInputs {...formInputs} />}
@@ -540,7 +493,7 @@ function optionAriaLabel(
         <noscript>
           <style is:inline>.variant-option-panels{display:none}</style>
           <label for="product-variant-noscript" class="mb-1 block text-sm font-medium text-foreground">{options.map((option) => option.name).join(" / ")}</label>
-          <select id="product-variant-noscript" name={BUY_FORM_VARIANT_FIELDS.picker} form={buyFormId} class="block h-11 w-full rounded-lg border border-input bg-background px-3 text-base text-foreground">
+          <select id="product-variant-noscript" name={BUY_FORM_VARIANT_FIELDS.picker} form={buyFormId} class="block h-11 w-full rounded-control border border-input bg-background px-3 text-base text-foreground">
             {noScriptVariants.map((variant) => (
               <option value={variant.id} selected={variant.id === initialSelectedVariant?.id}>{variant.label}</option>
             ))}
@@ -551,14 +504,6 @@ function optionAriaLabel(
     </div>
     </div>
       <div class="buy-box-purchase">
-      {factsColumn && (
-        <p data-sx-buy="price" class="purchase-price product-price text-2xl text-foreground" aria-live="polite" data-from-template={actionCopy.fromPriceText}>
-          {showsStartingPrice
-            ? checkoutText(actionCopy.fromPriceText, { price: formatPrice(pricing.finalPrice) })
-            : formatPrice(pricing.finalPrice)}
-        </p>
-      )}
-      {factsColumn && showPart("stock") && <BuyFormStock {...stockProps} />}
       {showPart("quantity") && (
         <BuyFormQuantity formId={buyFormId} hidden={allSoldOut} label={actionCopy.quantityLabelText} decrease={catalogWords.decreaseQuantity} increase={catalogWords.increaseQuantity} />
       )}
@@ -569,19 +514,12 @@ function optionAriaLabel(
       {allSoldOut && (
         <div class="space-y-2" data-product-sold-out>
           <p class="text-sm text-muted-foreground">{soldOutCopy.note}</p>
-          <a href={similarHref} class="flex min-h-12 items-center justify-center rounded-[var(--theme-button-radius,var(--radius))] border border-primary bg-primary px-4 text-sm font-medium text-primary-foreground transition-colors hover:bg-primary-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">{soldOutCopy.similar}</a>
+          <a href={similarHref} class="flex min-h-12 items-center justify-center rounded-button border border-primary bg-primary px-4 text-sm font-medium text-primary-foreground transition-colors hover:bg-primary-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">{soldOutCopy.similar}</a>
         </div>
-      )}
-      {factsColumn && (
-        <aside class="buy-box-facts">
-          <slot name="after-actions" />
-        </aside>
       )}
       </div>
     </div>
-    {!factsColumn && (
-      <slot name="after-actions" />
-    )}
+    <slot name="after-actions" />
     {details && <ProductDetails product={product} features={detailsFeatures} />}
   </div>
 </div>
@@ -604,22 +542,22 @@ function optionAriaLabel(
     min-width: calc(var(--spacing) * 11);
     align-items: center;
     justify-content: center;
-    border-radius: calc(var(--radius) - 2px);
+    border-radius: var(--radius);
     border-style: var(--tw-border-style);
     border-width: 1px;
     padding-inline: calc(var(--spacing) * 3);
-    font-size: var(--text-sm);
-    line-height: var(--tw-leading, var(--text-sm--line-height));
-    --tw-font-weight: var(--font-weight-medium);
-    font-weight: var(--font-weight-medium);
+    font-size: var(--theme-text-small);
+    line-height: 1.4;
+    --tw-font-weight: 500;
+    font-weight: 500;
     transition-property: color, background-color, border-color, outline-color, text-decoration-color, fill, stroke, --tw-gradient-from, --tw-gradient-via, --tw-gradient-to;
-    transition-timing-function: var(--tw-ease, var(--default-transition-timing-function));
-    transition-duration: var(--tw-duration, var(--default-transition-duration));
+    transition-timing-function: var(--theme-ease);
+    transition-duration: var(--theme-duration-base);
   }
 
   @media (hover: hover) {
     :where(.variant-option-btn):hover {
-      border-color: var(--primary);
+      border-color: var(--foreground);
     }
   }
 
@@ -641,13 +579,6 @@ function optionAriaLabel(
   /* Global, written as Astro scoped it: each `:not(.\#)` (always true) carries
      the weight of the scope attribute it replaces, so the cascade is unchanged
      and no element carries data-astro-cid-* (it repeated on every element). */
-  /* The buy box has two arrangements. Settings choose how the buttons sit
-     (side by side, or stacked and full width). The marketplace box adds a
-     purchase column from 80rem; below that it reads as the classic box. */
-  .buy-box-price-fact:not(.\#),
-  .buy-box-regular-fact:not(.\#) {
-    display: contents;
-  }
   .buy-box-purchase:not(.\#) {
     display: flex;
     flex-direction: column;
@@ -658,20 +589,13 @@ function optionAriaLabel(
     display: contents;
   }
   .buy-box-ctas:not(.\#) > button:not(.\#) {
-    font-size: var(--theme-text-sm, 0.875rem);
+    font-size: var(--theme-text-small);
   }
   [data-cta-layout="stack"]:not(.\#) .buy-box-ctas:not(.\#) {
     flex-direction: column;
   }
   .variant-option-panels:not(.\#) > *:not(.\#) + *:not(.\#) {
     margin-top: 0.75rem;
-  }
-  [data-product-summary][data-facts-column] .purchase-price:not(.\#) {
-    display: none;
-  }
-  [data-option-price]:not([hidden]):not(.\#) {
-    font-size: 0.75rem;
-    font-weight: 700;
   }
   /* On a computer, a buy box taller than the window (an app's gift message or
      engraving above the buttons) keeps the buy buttons at the window's foot
@@ -681,15 +605,14 @@ function optionAriaLabel(
      they keep their place in the flow (the padding is given back by the
      margin) and fade what scrolls beneath them. While the buyer types in a
      field above, or moves through it by keyboard, they step back to their
-     place, so they never cover what has the focus. The marketplace box has a
-     purchase column of its own from 80rem (below). */
+     place, so they never cover what has the focus. */
   @media (min-width: 64rem) {
     [data-product-summary] .buy-box-purchase:not(.\#) {
       display: contents;
     }
-    /* The box's gap, kept between the parts it draws (a hidden quantity, the
-       facts box's price below 80rem and an idle status draw nothing). */
-    [data-product-summary] .buy-box-purchase:not(.\#) > :not([hidden], .purchase-price, [data-buy-part="status"][data-state="idle"]) ~ *:not(.\#) {
+    /* The box's gap, kept between the parts it draws (a hidden quantity
+       and an idle status draw nothing). */
+    [data-product-summary] .buy-box-purchase:not(.\#) > :not([hidden], [data-buy-part="status"][data-state="idle"]) ~ *:not(.\#) {
       margin-top: 0.75rem;
     }
     [data-product-summary] .buy-box-purchase:not(.\#) > .buy-box-ctas:not(.\#) {
@@ -711,59 +634,6 @@ function optionAriaLabel(
     }
     [data-product-summary]:has(.buy-box-main :is(:focus-visible, textarea:focus, select:focus, input:not([type="checkbox"], [type="radio"]):focus)) .buy-box-purchase:not(.\#) > .buy-box-ctas:not(.\#) {
       position: relative;
-    }
-  }
-  /* Keep the variant selectors in the detail column while the existing form,
-     quantity buttons, purchase buttons and delivery facts share one card. */
-  @media (min-width: 80rem) {
-    [data-product-summary][data-facts-column] #product-actions:not(.\#) {
-      display: grid;
-      grid-template-columns: minmax(0, 1fr) 17.5rem;
-      gap: 1.5rem;
-      align-items: start;
-    }
-    [data-product-summary][data-facts-column] .buy-box-purchase:not(.\#) {
-      display: flex;
-      border: 1px solid var(--border);
-      border-radius: var(--radius);
-      padding: 1rem;
-    }
-    [data-product-summary][data-facts-column] .purchase-price:not(.\#) {
-      display: block;
-      color: var(--foreground);
-      font-size: var(--theme-text-2xl, 1.5rem);
-      font-weight: 700;
-    }
-    [data-product-summary][data-facts-column] .variant-option-btn:not(.\#) {
-      flex-direction: column;
-      align-items: flex-start;
-      height: auto;
-      min-height: 2.75rem;
-      text-align: start;
-    }
-    [data-product-summary][data-facts-column] .buy-box-ctas:not(.\#) {
-      flex-direction: column;
-    }
-    [data-product-summary][data-facts-column] .buy-box-purchase:not(.\#) > .buy-box-ctas:not(.\#) {
-      position: static;
-      margin: 0;
-      padding-bottom: 0;
-    }
-    [data-product-summary][data-facts-column] .buy-box-purchase:not(.\#) > :not(.\#) ~ *:not(.\#) {
-      margin-top: 0;
-    }
-    [data-product-summary][data-facts-column] .buy-box-purchase:not(.\#) > .buy-box-ctas:not(.\#)::before {
-      content: none;
-    }
-    [data-product-summary][data-facts-column] .buy-box-ctas:not(.\#) > [data-action="add-to-cart"]:not(.\#) {
-      border-color: var(--accent);
-      background: var(--accent);
-      color: var(--accent-foreground);
-    }
-    [data-product-summary][data-facts-column] .buy-box-ctas:not(.\#) > button:disabled:not(.\#) {
-      border-color: var(--border);
-      background: var(--muted);
-      color: var(--muted-foreground);
     }
   }
 </style>

@@ -1,6 +1,7 @@
 ---
 import HomepageSections from "./HomepageSections.astro";
 import { homepageContent, homepageLeadSection } from "@/lib/homepage-sections";
+import { currentRequestTheme } from "@/lib/storefront-theme-context";
 import type { StorefrontSection } from "@scalius/shared/storefront-theme";
 import type { HomepageSectionData } from "@/lib/api/storefront";
 import type { DeliveryFact } from "@/lib/delivery-facts";
@@ -15,6 +16,7 @@ interface Props {
   languageCode?: string;
 }
 const { sections, data, deliveryFacts, ...props } = Astro.props;
-const content = homepageContent(data, deliveryFacts);
+const { automatic } = await currentRequestTheme(Astro.locals);
+const content = homepageContent(data, deliveryFacts, automatic, sections);
 ---
 <HomepageSections sections={sections} content={content} leadSectionId={homepageLeadSection(sections, content)?.id ?? null} {...props} />

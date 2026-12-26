@@ -53,22 +53,22 @@ const narrow = arranged ? arranged.frame === "narrow" : top;
     <CheckoutProgress slot="progress" current="payment" copy={copy} />
 
     {/* No checkout to pay for: the cart's own empty state, with the way back to the shop. */}
-    <section slot="empty" class="hidden group-data-[checkout-state=missing]:block mx-auto max-w-lg rounded-xl border border-border bg-card px-4 py-10 text-center" aria-labelledby="checkoutEmptyHeading" data-part="checkout-empty">
+    <section slot="empty" class="hidden group-data-[checkout-state=missing]:block mx-auto max-w-lg rounded-card border border-border bg-card px-4 py-10 text-center" aria-labelledby="checkoutEmptyHeading" data-part="checkout-empty">
       <svg class="mx-auto h-12 w-12 text-muted-foreground" fill="none" viewBox="0 0 24 24" stroke="currentColor" aria-hidden="true">
         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 3h2l.4 2M7 13h10l4-8H5.4M7 13L5.4 5M7 13l-2.293 2.293c-.63.63-.184 1.707.707 1.707H17m0 0a2 2 0 100 4 2 2 0 000-4zm-8 2a2 2 0 11-4 0 2 2 0 014 0z" />
       </svg>
-      <h1 id="checkoutEmptyHeading" class="mt-3 text-lg font-semibold text-foreground">{copy.emptyCartText}</h1>
+      <h1 id="checkoutEmptyHeading" class="mt-3 type-page text-foreground">{copy.emptyCartText}</h1>
       <p class="mt-1 text-sm text-muted-foreground">{copy.emptyCartDescriptionText}</p>
       <a
         href="/"
-        class="mt-6 inline-flex min-h-11 items-center justify-center rounded-lg bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground shadow-sm transition-colors hover:bg-primary-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
+        class="mt-6 inline-flex min-h-11 items-center justify-center rounded-button bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground transition-colors hover:bg-primary-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
       >{copy.continueShoppingText}</a>
     </section>
 
       <aside
         slot="summary"
         id="orderSummary"
-        class={top || arranged ? "order-1 overflow-hidden rounded-xl border border-border bg-card" : "order-1 overflow-hidden rounded-xl border border-border bg-card lg:order-2 lg:sticky lg:top-6"}
+        class={top || arranged ? "order-1 overflow-hidden rounded-card border border-border bg-card" : "order-1 overflow-hidden rounded-card border border-border bg-card lg:order-2 lg:sticky lg:top-6"}
         aria-label={copy.orderSummaryText}
         aria-busy="true"
         data-part="summary"
@@ -93,9 +93,9 @@ const narrow = arranged ? arranged.frame === "narrow" : top;
           <h2 class={top ? "sr-only" : "mb-3 hidden text-sm font-semibold text-foreground lg:block"} data-part="summary-heading">{copy.orderSummaryText}</h2>
           <div class="space-y-2 text-sm text-muted-foreground" id="summaryDetails">
             {/* Shown until the script draws the reviewed summary (at once) and then the page's quote. */}
-            <div class="h-12 animate-pulse rounded-lg bg-muted/60" aria-hidden="true"></div>
-            <div class="h-4 animate-pulse rounded bg-muted/60" aria-hidden="true"></div>
-            <div class="h-4 animate-pulse rounded bg-muted/60" aria-hidden="true"></div>
+            <div class="h-12 animate-pulse rounded-card bg-muted/60" aria-hidden="true"></div>
+            <div class="h-4 animate-pulse rounded-control bg-muted/60" aria-hidden="true"></div>
+            <div class="h-4 animate-pulse rounded-control bg-muted/60" aria-hidden="true"></div>
           </div>
           {/* Store apps' blocks under the order summary (they fold with it on phones); hidden until one lands. */}
           <div data-buyer-ui-target="checkout.summary.after" class="mt-4 space-y-3" hidden></div>
@@ -103,13 +103,13 @@ const narrow = arranged ? arranged.frame === "narrow" : top;
       </aside>
 
         <div slot="heading" class="mb-5">
-          <h1 id="paymentHeading" class="text-2xl font-semibold tracking-tight text-foreground" data-part="heading">{copy.paymentPageTitle}</h1>
+          <h1 id="paymentHeading" class="type-page text-foreground" data-part="heading">{copy.paymentPageTitle}</h1>
         </div>
 
         <Fragment slot="notices">
         <div
           id="errorMsg"
-          class="mb-4 hidden rounded-lg border border-destructive bg-destructive px-4 py-3 text-sm text-destructive-foreground"
+          class="mb-4 hidden rounded-card border border-destructive bg-destructive px-4 py-3 text-sm text-destructive-foreground"
           role="alert"
           aria-live="assertive"
           data-part="notice"
@@ -120,7 +120,7 @@ const narrow = arranged ? arranged.frame === "narrow" : top;
           href="/cart"
           hidden
           data-control="action"
-          class="mb-4 inline-flex min-h-11 w-fit items-center justify-center rounded-lg border border-border bg-background px-4 py-2 text-sm font-semibold text-foreground shadow-sm transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
+          class="mb-4 inline-flex min-h-11 w-fit items-center justify-center rounded-button border border-border bg-background px-4 py-2 text-sm font-semibold text-foreground transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
         >
           {copy.returnToCartText}
         </a>
@@ -128,7 +128,7 @@ const narrow = arranged ? arranged.frame === "narrow" : top;
 
         {/* Gift card: a POST form, so the code never enters a URL even before
             the script runs; the script applies it in place (apply handle only). */}
-        <section slot="giftCard" id="giftCardSection" class="mb-5 rounded-xl border border-border bg-card p-4" aria-labelledby="giftCardHeading" data-part="gift-card">
+        <section slot="giftCard" id="giftCardSection" class="mb-5 rounded-card border border-border bg-card p-4" aria-labelledby="giftCardHeading" data-part="gift-card">
           <h2 id="giftCardHeading" class="text-sm font-semibold text-foreground">{giftCopy.giftCardTitleText}</h2>
           <form id="giftCardForm" method="post" action="/api/gift-cards/apply" class="mt-3 flex gap-2" novalidate>
             <label for="giftCardCode" class="sr-only">{giftCopy.giftCardCodeLabelText}</label>
@@ -143,13 +143,13 @@ const narrow = arranged ? arranged.frame === "narrow" : top;
               maxlength="32"
               placeholder="XXXX-XXXX-XXXX-XXXX"
               aria-describedby="giftCardMessage"
-              class="block h-11 w-0 min-w-0 flex-1 rounded-lg border border-input bg-background px-3 font-mono text-base uppercase tracking-wide text-foreground placeholder:normal-case placeholder:tracking-normal placeholder:text-muted-foreground focus:border-ring focus:outline-none focus:ring-2 focus:ring-ring/30 aria-[invalid=true]:border-destructive disabled:opacity-60"
+              class="block h-11 w-0 min-w-0 flex-1 rounded-control border border-input bg-background px-3 font-mono text-base uppercase tracking-wide text-foreground placeholder:normal-case placeholder:tracking-normal placeholder:text-muted-foreground focus:border-ring focus:outline-none focus:ring-2 focus:ring-ring/30 aria-[invalid=true]:border-destructive disabled:opacity-60"
             />
             <button
               id="giftCardApply"
               data-control="action"
               type="submit"
-              class="inline-flex h-11 shrink-0 items-center justify-center rounded-lg border border-border bg-background px-4 text-sm font-semibold text-foreground transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50"
+              class="inline-flex h-11 shrink-0 items-center justify-center rounded-button border border-border bg-background px-4 text-sm font-semibold text-foreground transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50"
             >{giftCopy.giftCardApplyText}</button>
           </form>
           {/* Apply pressed before the page script has loaded: kept for it, never
@@ -170,8 +170,8 @@ const narrow = arranged ? arranged.frame === "narrow" : top;
           aria-busy="true"
           data-part="payment"
         >
-          <div class="h-16 animate-pulse rounded-xl border border-border bg-muted/50" aria-hidden="true"></div>
-          <div class="h-16 animate-pulse rounded-xl border border-border bg-muted/50" aria-hidden="true"></div>
+          <div class="h-16 animate-pulse rounded-card border border-border bg-muted/50" aria-hidden="true"></div>
+          <div class="h-16 animate-pulse rounded-card border border-border bg-muted/50" aria-hidden="true"></div>
           <span class="sr-only" role="status">{copy.loadingPaymentMethodsText}</span>
         </div>
         {tiles && <div id={PAYMENT_CHOICE_DETAILS_ID} class="mt-3 space-y-3 empty:hidden"></div>}
@@ -180,7 +180,7 @@ const narrow = arranged ? arranged.frame === "narrow" : top;
         <div slot="parking" id="paymentActionParking" class="hidden">
           <div
             id="testModeNotice"
-            class="hidden rounded-lg border border-border bg-muted px-3 py-2 text-xs font-medium text-foreground"
+            class="hidden rounded-card border border-border bg-muted px-3 py-2 text-xs font-medium text-foreground"
             role="status"
           >
             {copy.testModeNoticeText}
@@ -189,7 +189,7 @@ const narrow = arranged ? arranged.frame === "narrow" : top;
           <div id="stripeSection" class="hidden space-y-2">
             <h3 class="text-sm font-semibold text-foreground">{copy.cardDetailsText}</h3>
             {/* The gateway's own surface (its card form, its frame): no theme reaches into it; the store's words around it read their row. */}
-            <div id="stripeCardElement" class="min-h-12 rounded-lg border border-input bg-background p-3" data-part="gateway"></div>
+            <div id="stripeCardElement" class="min-h-12 rounded-card border border-input bg-background p-3" data-part="gateway"></div>
             <div id="stripeError" class="hidden text-xs font-medium text-foreground" role="alert" aria-live="polite"></div>
           </div>
 
@@ -200,7 +200,7 @@ const narrow = arranged ? arranged.frame === "narrow" : top;
 
             <button
               id="payButton"
-              class="min-h-12 w-full rounded-lg bg-primary px-4 py-3 text-base font-semibold text-primary-foreground shadow-sm transition-colors hover:bg-primary-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50"
+              class="min-h-12 w-full rounded-button bg-primary px-4 py-3 text-base font-semibold text-primary-foreground transition-colors hover:bg-primary-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50"
               disabled
               data-part="pay"
             >

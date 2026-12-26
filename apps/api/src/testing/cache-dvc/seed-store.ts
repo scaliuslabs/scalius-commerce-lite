@@ -57,7 +57,7 @@ export const DVC_IDS = {
 
 /** The seeded published theme: every section type and every kind of theme content. */
 function everySectionTheme() {
-  const theme = storefrontTemplateTheme("department-mall");
+  const theme = storefrontTemplateTheme("department");
   const sections: StorefrontSection[] = STOREFRONT_SECTION_TYPES.map((type, index) => storefrontSectionDefault(type, `s${index}`));
   const set = (type: string, settings: Record<string, unknown>, id = type) => {
     const section = { id, type, version: 1, settings } as StorefrontSection;
@@ -91,7 +91,7 @@ function everySectionTheme() {
   };
   // A product homepage: the homepage read follows the product's buyer state.
   theme.pages.homeMode = { kind: "product", productId: "p_linen" };
-  theme.brand = { logo: "media_logo", logoWidth: 180, darkLogo: "media_dark_logo", footerLogo: "media_story", favicon: "media_side" };
+  theme.brand = { logo: "media_logo", logoWidth: 180, darkLogo: "media_dark_logo", lightLogo: false, footerLogo: "media_story", favicon: "media_side" };
   theme.blocks.topBar = { variant: "utility", settings: { text: "Free delivery in Dhaka", link: "/shipping-policy" } };
   theme.blocks.footer = { ...theme.blocks.footer, settings: { ...theme.blocks.footer.settings, tagline: "Handmade", about: "Since 1978", copyright: "Test Store Ltd" } } as typeof theme.blocks.footer;
   // An app component on the product page reads its records for the product shown (the product template's part).

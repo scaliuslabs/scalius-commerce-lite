@@ -56,7 +56,7 @@ const letter = (name: string) => {
   </Fragment>
 
   <div class="mx-auto w-full max-w-7xl px-4 pb-12 pt-4 sm:px-6 lg:px-8">
-    <nav aria-label={catalog.breadcrumb.label} class="text-[0.8125rem] text-muted-foreground">
+    <nav aria-label={catalog.breadcrumb.label} class="text-xs text-muted-foreground">
       <ol class="flex flex-wrap gap-1.5">
         <li><a href="/" class="hover:text-foreground hover:underline">{catalog.breadcrumb.home}</a></li>
         <li aria-hidden="true">/</li>
@@ -64,7 +64,7 @@ const letter = (name: string) => {
       </ol>
     </nav>
     <header class="mb-5 mt-3">
-      <h1 class="text-2xl font-bold leading-tight text-foreground">{title}</h1>
+      <h1 class="type-page text-foreground">{title}</h1>
       {collections.length > 0 && (
         <p class="mt-1 text-sm text-muted-foreground">{copy.count(formatCount(collections.length), collections.length === 1)}</p>
       )}
@@ -78,7 +78,7 @@ const letter = (name: string) => {
       <ul class="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 md:gap-4">
         {collections.map((collection, index) => (
           <li>
-            <a href={hrefOf(collection)} class="group flex h-full flex-col overflow-hidden rounded-lg border border-border bg-card text-card-foreground transition-colors hover:border-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">
+            <a href={hrefOf(collection)} class="group flex h-full flex-col overflow-hidden rounded-card border border-border bg-card text-card-foreground transition-colors hover:border-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">
               <span class="grid aspect-square w-full place-items-center overflow-hidden bg-muted" aria-hidden="true">
                 {collection.imageUrl ? (
                   <img
@@ -90,10 +90,10 @@ const letter = (name: string) => {
                     height="300"
                     loading={index < 4 ? "eager" : "lazy"}
                     decoding="async"
-                    class="h-full w-full object-cover transition-transform duration-300 group-hover:scale-[1.03] motion-reduce:transition-none"
+                    class="h-full w-full object-cover transition-transform duration-slow group-hover:scale-[1.03] motion-reduce:transition-none"
                   />
                 ) : (
-                  <span class="text-3xl font-semibold text-muted-foreground">{letter(collection.name)}</span>
+                  <span class="type-section text-muted-foreground">{letter(collection.name)}</span>
                 )}
               </span>
               <span class="flex flex-1 flex-col gap-0.5 p-3">

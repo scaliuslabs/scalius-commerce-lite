@@ -134,8 +134,8 @@ const title = leaving ? words.leaving(leaving.provider) : message ? words.state[
 if (view.link === "unavailable") Astro.response.status = 503;
 // The card form reports its own success; hosted methods come back here through the API.
 const done = serverPagePath(`/pay?${new URLSearchParams({ orderId, payment: "stripe", paymentType: payment?.paymentType ?? "full" })}`);
-const button = "inline-flex min-h-12 w-full items-center justify-center rounded-lg bg-primary px-5 text-base font-semibold text-primary-foreground transition-colors hover:bg-primary-hover disabled:cursor-not-allowed disabled:opacity-60";
-const quietButton = "inline-flex min-h-11 items-center justify-center rounded-lg border border-border bg-background px-5 text-sm font-medium text-foreground hover:bg-muted";
+const button = "inline-flex min-h-12 w-full items-center justify-center rounded-card bg-primary px-5 text-base font-semibold text-primary-foreground transition-colors hover:bg-primary-hover disabled:cursor-not-allowed disabled:opacity-60";
+const quietButton = "inline-flex min-h-11 items-center justify-center rounded-card border border-border bg-background px-5 text-sm font-medium text-foreground hover:bg-muted";
 const row = "flex justify-between gap-4";
 ---
 
@@ -145,7 +145,7 @@ const row = "flex justify-between gap-4";
   {refresh && <meta slot="head" http-equiv="refresh" content={refresh} />}
   <section class="container mx-auto px-4 py-6 sm:py-10" data-pay={leaving ? "leaving" : message ?? "form"}>
     <div class="mx-auto w-full max-w-md">
-      <h1 class="text-2xl font-semibold text-foreground">{title}</h1>
+      <h1 class="type-page text-foreground">{title}</h1>
       {order && (
         <p class="mt-1 text-sm text-muted-foreground">
           {copy.orderReceiptOrderNumberText} <span class="font-medium text-foreground">{pageOrderNumber(order.orderNumber, order.id)}</span>
@@ -172,7 +172,7 @@ const row = "flex justify-between gap-4";
         <form
           method="post"
           action={serverPagePath(`/pay?orderId=${encodeURIComponent(order.id)}`)}
-          class="mt-5 rounded-xl border border-border bg-card p-4 sm:p-6"
+          class="mt-5 rounded-card border border-border bg-card p-4 sm:p-6"
           data-pay-form
           data-order-id={order.id}
           data-payment-type={payment.paymentType}
@@ -180,13 +180,13 @@ const row = "flex justify-between gap-4";
           data-currency={order.currencyCode}
           data-done={done}
         >
-          {state.notice && <p role="status" class="mb-4 rounded-lg border border-border bg-muted/40 p-3 text-sm text-foreground" data-pay-notice={state.notice}>{words.notice[state.notice]}</p>}
+          {state.notice && <p role="status" class="mb-4 rounded-card border border-border bg-muted/40 p-3 text-sm text-foreground" data-pay-notice={state.notice}>{words.notice[state.notice]}</p>}
           {/* The payment starts only for the amount this page shows. */}
           <input type="hidden" name="amount" value={payment.amountDue} />
           <input type="hidden" name="currency" value={order.currencyCode} />
           {order.firstName && <p class="text-sm text-muted-foreground">{words.greeting(order.firstName)}</p>}
           <p class="mt-1 text-sm text-muted-foreground">{payment.paymentType === "deposit" ? words.dueDeposit : payment.paymentType === "balance" ? words.dueRest : words.dueNow}</p>
-          <p class="text-3xl font-bold text-foreground" data-pay-amount>{amountText}</p>
+          <p class="type-price text-foreground" data-pay-amount>{amountText}</p>
           {order.paymentMethod === "cod" && <p class="mt-2 text-sm text-muted-foreground">{words.cashNote}</p>}
 
           {methods.length > 1 ? (
@@ -194,7 +194,7 @@ const row = "flex justify-between gap-4";
               <legend class="text-sm font-medium text-foreground">{words.methods}</legend>
               <div class="mt-2 grid gap-2">
                 {methods.map((method) => (
-                  <label class="flex min-h-14 cursor-pointer items-center gap-3 rounded-lg border border-border bg-background px-3 text-sm text-foreground has-checked:border-primary has-checked:ring-1 has-checked:ring-primary">
+                  <label class="flex min-h-14 cursor-pointer items-center gap-3 rounded-card border border-border bg-background px-3 text-sm text-foreground has-checked:border-primary has-checked:ring-1 has-checked:ring-primary">
                     <input type="radio" name="gateway" value={method.id} checked={method.id === chosen} class="h-4 w-4 accent-primary" />
                     <span class="min-w-0 flex-1 font-medium">{method.buyerLabel}</span>
                     {method.markSrc && <img src={method.markSrc} alt="" width={method.markKind === "wordmark" ? 52 : 20} height="20" class="h-5 w-auto max-w-16 object-contain" />}
@@ -218,7 +218,7 @@ const row = "flex justify-between gap-4";
           {publishableKey && (
             <div id="stripeSection" class="mt-4 hidden" data-publishable-key={publishableKey}>
               <p class="text-sm font-medium text-foreground">{copy.cardDetailsText}</p>
-              <div id="stripeCardElement" class="mt-2 rounded-lg border border-input bg-background p-3"></div>
+              <div id="stripeCardElement" class="mt-2 rounded-card border border-input bg-background p-3"></div>
               <p id="stripeError" class="mt-2 hidden text-sm text-destructive" aria-live="polite"></p>
             </div>
           )}
@@ -238,7 +238,7 @@ const row = "flex justify-between gap-4";
           <ul class="mt-2 divide-y divide-border">
             {order.items.map((item) => (
               <li class="flex items-center gap-3 py-3">
-                {item.productImage && <img src={item.productImage} alt="" width="48" height="48" loading="lazy" class="h-12 w-12 shrink-0 rounded-lg border border-border object-cover" />}
+                {item.productImage && <img src={item.productImage} alt="" width="48" height="48" loading="lazy" class="h-12 w-12 shrink-0 rounded-card border border-border object-cover" />}
                 <span class="min-w-0 flex-1">
                   <span class="block font-medium text-foreground">{item.productName}</span>
                   {item.variantLabel && <span class="block text-muted-foreground">{item.variantLabel}</span>}

@@ -29,8 +29,8 @@ const headingId = `home-${section.id}-title`;
 {src && (
   <section class="home-section w-full" aria-labelledby={title ? headingId : undefined} aria-label={title ? undefined : label}>
     <Container>
-      <SectionWords settings={{ eyebrow, text }}>{title && <h2 id={headingId} class="section-heading mb-4 text-foreground [overflow-wrap:anywhere] md:mb-6">{title}</h2>}</SectionWords>
-      <div class="relative aspect-video w-full overflow-hidden rounded-xl bg-muted [&_[data-video-poster]]:object-cover">
+      <SectionWords settings={{ eyebrow, text }}>{title && <h2 id={headingId} class="type-section mb-4 text-foreground [overflow-wrap:anywhere] md:mb-6">{title}</h2>}</SectionWords>
+      <div class="relative aspect-video w-full overflow-hidden rounded-card bg-muted [&_[data-video-poster]]:object-cover">
         <VideoFacade
           kind="embed"
           src={src}

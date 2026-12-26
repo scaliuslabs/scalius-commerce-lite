@@ -35,7 +35,6 @@ const tokens = {
   imageRatio: "auto",
   imageFit: "contain",
   headerTone: "light",
-  container: "1360",
   // The merchant's own dark colours and switch stay: applying a light look never takes them away.
   colorScheme: "light",
   darkColors: null,
@@ -67,7 +66,6 @@ const blocks = {
     paging: "numbered",
     surface: "page",
     band: "standard",
-    phoneBar: "standard",
     links: "chips",
     phoneBanner: false,
     maxColumns: 4,
@@ -77,7 +75,7 @@ const blocks = {
     buyBox: { variant: "classic", settings: { cta: "stack", features: false, details: "below", emi: false, whatsapp: false } },
     // The description and the details stand folded in the buy column (components/product.tsx).
     below: ["about_bullets", "content_blocks", "reviews", "related", "recently_viewed"],
-    sticky: { phoneTop: "none", phoneBottom: "buy-bar", desktop: "none" },
+    sticky: { phone: "buy-bar", desktop: "none" },
   },
   footer: { variant: "columns", settings: { tone: "muted", tagline: "", about: "", copyright: "" } },
   checkout: { summary: "side", paymentChoices: "list" },
@@ -89,7 +87,7 @@ export const templates = [{
   id: "noor",
   name: STARTS.template,
   description: STARTS.templateDescription,
-  themeVersion: 16,
+  themeVersion: 17,
   theme: {
     tokens,
     blocks,

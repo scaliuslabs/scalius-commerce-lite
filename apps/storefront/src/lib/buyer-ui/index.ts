@@ -39,7 +39,7 @@ const ACTION_FAILED = {
   en: "This action could not be completed. Try again.",
   bn: "কাজটি সম্পন্ন করা যায়নি। আবার চেষ্টা করুন।",
 } as const;
-const controlClass ="w-full rounded-md border border-input bg-background px-3 py-2 text-sm text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring";
+const controlClass ="w-full rounded-control border border-input bg-background px-3 py-2 text-sm text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring";
 const toneClasses = {
   neutral: "border-border bg-muted/40", info: "border-border bg-muted/40",
   // A tinted surface; the words stay in the text colour, readable in the light and the dark colours. The critical tone too:
@@ -162,7 +162,7 @@ function buttonNode(node: PluginUiButton, block: BuyerUiBlock, options: BuyerUiO
   const tone = node.tone ?? "secondary";
   if (action.kind === "cart" && !isCartSlot(block.target)) return null;
   // At least 44px tall on a phone (a tap target); its words decide its height from `sm`.
-  const buttonClass = "inline-flex min-h-11 items-center justify-center rounded-md border border-border bg-background px-3 py-2 text-sm font-medium text-foreground hover:bg-muted disabled:opacity-50 sm:min-h-0";
+  const buttonClass = "inline-flex min-h-11 items-center justify-center rounded-button border border-border bg-background px-3 py-2 text-sm font-medium text-foreground hover:bg-muted disabled:opacity-50 sm:min-h-0";
   if (action.kind === "navigate") {
     const href = storeHref(action.to);
     if (!href) return null;
@@ -236,7 +236,7 @@ function drawNode(node: PluginUiNode, block: BuyerUiBlock, options: BuyerUiOptio
       const tone = node.type === "stack" ? node.tone : undefined;
       const container = element("div", node.type === "columns" ? "grid gap-3 sm:grid-cols-2" : horizontal ? `flex flex-wrap items-center gap-3${tone ? ` ${TONED_ROW}` : ""}` : "flex flex-col gap-3");
       // A toned stack is a surface of its own (an offer row, a status box): its height is its padding, gap and pieces.
-      if (tone) container.className += ` rounded-md border p-3 text-sm ${toneClasses[tone]}`;
+      if (tone) container.className += ` rounded-control border p-3 text-sm ${toneClasses[tone]}`;
       for (const child of node.children) {
         const rendered = renderNode(child, block, options);
         if (!rendered) continue;
@@ -270,7 +270,7 @@ function drawNode(node: PluginUiNode, block: BuyerUiBlock, options: BuyerUiOptio
     // One box (inline-block): a badge that wraps keeps its words inside its border, never cut through by it.
     case "badge": return element("span", `inline-block w-fit max-w-full rounded-full border px-2 py-1 text-xs ${toneClasses[node.tone ?? "neutral"]}`, node.text);
     case "banner": {
-      const container = element("div", `rounded-md border p-3 text-sm ${toneClasses[node.tone]}`);
+      const container = element("div", `rounded-control border p-3 text-sm ${toneClasses[node.tone]}`);
       if (node.title) container.append(element("p", "font-medium", node.title));
       if (node.text) container.append(element("p", "whitespace-pre-wrap", node.text));
       for (const action of node.actions ?? []) { const rendered = buttonNode(action, block, options); if (rendered) container.append(rendered); }
@@ -285,7 +285,7 @@ function drawNode(node: PluginUiNode, block: BuyerUiBlock, options: BuyerUiOptio
     case "image": {
       const path = typeof node.src === "string" ? null : buyerImagePath(node.src, block);
       if (!path) return null;
-      const image = element("img", "max-h-80 max-w-full rounded-md object-contain");
+      const image = element("img", "max-h-80 max-w-full rounded-control object-contain");
       image.src = path; image.alt = node.alt; image.loading = "lazy"; image.referrerPolicy = "no-referrer";
       if (node.width) image.width = node.width;
       if (node.height) image.height = node.height;
@@ -306,7 +306,7 @@ function drawNode(node: PluginUiNode, block: BuyerUiBlock, options: BuyerUiOptio
     // The browser's own disclosure: it opens with a click, Enter or Space, and without this script's help.
     case "disclosure": {
       // A named group: the marker turns with its own disclosure, never an open ancestor's.
-      const details = element("details", "group/disclosure rounded-md border border-border");
+      const details = element("details", "group/disclosure rounded-control border border-border");
       details.open = node.open === true;
       const summary = element("summary", "flex min-h-11 cursor-pointer list-none items-center justify-between gap-3 px-3 text-sm font-medium text-foreground focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring sm:min-h-9 [&::-webkit-details-marker]:hidden");
       const marker = element("span", "shrink-0 transition-transform group-open/disclosure:rotate-180", "\u25BE");

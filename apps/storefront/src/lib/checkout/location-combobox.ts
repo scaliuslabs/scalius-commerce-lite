@@ -83,7 +83,7 @@ export function enhanceLocationCombobox(
   // Below the field on a wide screen; a full-height sheet on a phone.
   const popup = doc.createElement("div");
   popup.hidden = true;
-  popup.className = "fixed inset-0 z-[var(--scalius-z-overlay,70)] flex flex-col bg-background sm:absolute sm:inset-x-0 sm:bottom-auto sm:top-full sm:z-[var(--scalius-z-overlay,70)] sm:mt-1 sm:block sm:rounded-lg sm:border sm:border-border sm:shadow-lg";
+  popup.className = "fixed inset-0 z-[var(--scalius-z-overlay,70)] flex flex-col bg-background sm:absolute sm:inset-x-0 sm:bottom-auto sm:top-full sm:z-[var(--scalius-z-overlay,70)] sm:mt-1 sm:block sm:rounded-card sm:border sm:border-border sm:shadow-float";
 
   const sheetHead = doc.createElement("div");
   sheetHead.className = "flex items-center gap-2 border-b border-border p-3 sm:hidden";
@@ -100,7 +100,7 @@ export function enhanceLocationCombobox(
   if (label) search.setAttribute("aria-labelledby", label.id);
   const close = doc.createElement("button");
   close.type = "button";
-  close.className = "inline-flex size-11 shrink-0 items-center justify-center rounded-lg text-foreground hover:bg-muted";
+  close.className = "inline-flex size-11 shrink-0 items-center justify-center rounded-card text-foreground hover:bg-muted";
   close.setAttribute("aria-label", copy.closeText);
   close.innerHTML = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg>';
   sheetHead.append(search, close);

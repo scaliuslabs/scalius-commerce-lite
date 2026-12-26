@@ -59,19 +59,7 @@ export function ProductMainSettings({ theme, resolved, media, setDraft }: {
         <BlockSettingsFields slot="gallery" theme={theme} setDraft={setDraft} media={media} />
       </div>
       <div className="space-y-3 border-t border-border pt-4">
-        <VisualChoice
-          label={t("purchasePanel")}
-          showLabel
-          value={blockVariant(theme, "buyBox")}
-          className="grid-cols-2"
-          options={storefrontBlockVariants("buyBox").map((value) => ({
-            value,
-            label: t(`buyBox_${value}` as MessageKey),
-            sketch: <BuyBoxSketch box={variantRenders<ResolvedStorefrontThemeLayout["buyBox"]>("buyBox", value)} />,
-          }))}
-          onChange={(variant) => setDraft((current) => setBlockVariant(current, "buyBox", variant))}
-        />
-        <FitNote fallback={blockFallback(resolved, "buyBox")} name={(variant) => t(`buyBox_${variant}` as MessageKey)} reason={fitReason} />
+        <p className="text-body font-medium">{t("purchasePanel")}</p>
         <BlockSettingsFields slot="buyBox" theme={theme} setDraft={setDraft} media={media} />
       </div>
       <div className="space-y-4 border-t border-border pt-4" data-product-page-extras>
@@ -80,15 +68,8 @@ export function ProductMainSettings({ theme, resolved, media, setDraft }: {
           id="theme-sticky-phone-buy-bar"
           label={t("stickyPhoneBuyBar")}
           help={t("stickyPhoneBuyBarHelp")}
-          checked={sticky.phoneBottom === "buy-bar"}
-          onCheckedChange={(checked) => setSticky({ phoneBottom: checked ? "buy-bar" : "none" })}
-        />
-        <SwitchField
-          id="theme-sticky-phone-anchor-bar"
-          label={t("stickyPhoneAnchorBar")}
-          help={t("stickyPhoneAnchorBarHelp")}
-          checked={sticky.phoneTop === "anchor-bar"}
-          onCheckedChange={(checked) => setSticky({ phoneTop: checked ? "anchor-bar" : "none" })}
+          checked={sticky.phone === "buy-bar"}
+          onCheckedChange={(checked) => setSticky({ phone: checked ? "buy-bar" : "none" })}
         />
         <Field id="theme-sticky-desktop" label={t("stickyDesktop")} help={t("stickyDesktopHelp")}>
           <SearchableSelect

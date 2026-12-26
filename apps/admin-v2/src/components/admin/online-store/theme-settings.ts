@@ -51,6 +51,7 @@ import {
   type StorefrontProductModule,
   type StorefrontSection,
   type StorefrontSkinRef,
+  type StorefrontStyleId,
   type StorefrontTemplateId,
   type StorefrontThemeColorKey,
   type StorefrontThemeDocument,
@@ -336,7 +337,7 @@ const PLACEABLE_CONTRAST = 2;
  */
 function colorReference(theme: StorefrontThemeDocument, set: StorefrontThemeColorSet, current: Record<StorefrontThemeColorKey, string>): Record<StorefrontThemeColorKey, string> {
   if (storefrontThemeContrast(current.foreground, current.background) >= PLACEABLE_CONTRAST) return current;
-  return set === "colors" ? storefrontTemplateTheme(theme.template).tokens.colors : storefrontDarkPalette(theme.tokens.colors);
+  return set === "colors" ? storefrontTemplateTheme(theme.template, theme.style).tokens.colors : storefrontDarkPalette(theme.tokens.colors);
 }
 
 /** Every token a colour field writes. */
@@ -539,10 +540,16 @@ export function themeColorProblem(theme: StorefrontThemeDocument): { set: Storef
   return null;
 }
 
+/** The header logo can stand on a dark surface (dark pages, dark colours or a dark header) and has no logo of its own for it. */
+export function lightLogoOffered(theme: StorefrontThemeDocument): boolean {
+  const { brand, tokens } = theme;
+  return brand.logo !== null && brand.darkLogo === null
+    && (themeColorSets(theme).includes("darkColors") || tokens.headerTone !== "light" || storefrontThemeColorsAreDark(tokens.colors));
+}
+
 /** Dark pages can show while the header logo has no dark version: it may not show on them. */
 export function darkLogoMissing(theme: StorefrontThemeDocument): boolean {
-  return themeColorSets(theme).includes("darkColors") && !storefrontThemeColorsAreDark(theme.tokens.colors)
-    && theme.brand.logo !== null && theme.brand.darkLogo === null;
+  return lightLogoOffered(theme) && !theme.brand.lightLogo && !storefrontThemeColorsAreDark(theme.tokens.colors);
 }
 
 /**
@@ -603,20 +610,13 @@ export function announcementLinkInvalid(theme: StorefrontThemeDocument): boolean
   return link !== null && canonicalStorefrontLink(link) !== link;
 }
 
-/** A one-product homepage without its product. */
-export function homeProductMissing(theme: StorefrontThemeDocument): boolean {
-  return theme.pages.homeMode.kind === "product" && !theme.pages.homeMode.productId;
-}
-
 /**
  * True while the document cannot be saved: a colour that is not #rrggbb, text
- * below AA, an announcement link that is not a usable link, or a one-product
- * homepage without its product. Each field says why.
+ * below AA, or an announcement link that is not a usable link. Each field says why.
  */
 export function themeDraftInvalid(theme: StorefrontThemeDocument): boolean {
   return themeColorProblem(theme) !== null
-    || announcementLinkInvalid(theme)
-    || homeProductMissing(theme);
+    || announcementLinkInvalid(theme);
 }
 
 /** DOM ids of the theme's own fields (brand images, the homepage's product). */
@@ -624,6 +624,7 @@ export const THEME_FIELD_IDS = {
   logo: "theme-brand-logo",
   logoWidth: "theme-logo-width",
   darkLogo: "theme-brand-dark-logo",
+  lightLogo: "theme-brand-light-logo",
   footerLogo: "theme-brand-footer-logo",
   favicon: "theme-brand-favicon",
   homeProduct: "theme-home-product",
@@ -665,16 +666,24 @@ export function applyAppTemplate(template: AppTemplateEntry, current: Storefront
   return applyStorefrontAppTemplate(current, template.key, template.theme);
 }
 
-/** Each template's complete document, for previews and matching. */
-export const TEMPLATE_THEMES: ReadonlyArray<{ id: StorefrontTemplateId; theme: StorefrontThemeDocument }> =
-  STOREFRONT_TEMPLATES.map(({ id }) => ({ id, theme: storefrontTemplateTheme(id) }));
+/** Every look in every style, as a new store starts on it; a look's first style is its default. */
+export const STYLE_THEMES: ReadonlyArray<{ id: StorefrontTemplateId; style: StorefrontStyleId; theme: StorefrontThemeDocument }> =
+  STOREFRONT_TEMPLATES.map(({ id, style }) => ({ id, style, theme: storefrontTemplateTheme(id, style) }));
+/** The looks, each in its default style. */
+export const TEMPLATE_THEMES = STYLE_THEMES.filter(({ id }, index) => STYLE_THEMES.findIndex((each) => each.id === id) === index);
 
-const TEMPLATE_LOOKS = TEMPLATE_THEMES.map(({ id, theme }) => ({ id, look: storefrontThemeLook(theme) }));
+const STYLE_LOOKS = STYLE_THEMES.map(({ id, style, theme }) => ({ id, style, look: storefrontThemeLook(theme) }));
 
-/** The template whose every choice the theme still matches, if any (its content aside). */
-export function selectedTemplate(theme: StorefrontThemeDocument): StorefrontTemplateId | null {
+/** The look and style whose every choice the theme still matches, if any (its content aside). */
+export function selectedStyle(theme: StorefrontThemeDocument): { id: StorefrontTemplateId; style: StorefrontStyleId } | null {
   const look = storefrontThemeLook(theme);
-  return TEMPLATE_LOOKS.find((template) => sameLook(template.look, look))?.id ?? null;
+  const found = STYLE_LOOKS.find((each) => sameLook(each.look, look));
+  return found ? { id: found.id, style: found.style } : null;
+}
+
+/** The look whose every choice the theme still matches, in any of its styles. */
+export function selectedTemplate(theme: StorefrontThemeDocument): StorefrontTemplateId | null {
+  return selectedStyle(theme)?.id ?? null;
 }
 
 /**
@@ -695,7 +704,7 @@ export type TypeTokens = Pick<StorefrontThemeTokens, TypeTokenKey>;
 
 /** The type tokens of the template the theme is based on. */
 export function templateTypeTokens(theme: StorefrontThemeDocument): TypeTokens {
-  const { tokens } = storefrontTemplateTheme(theme.template);
+  const { tokens } = storefrontTemplateTheme(theme.template, theme.style);
   return { typography: tokens.typography, typeScale: tokens.typeScale, headingCase: tokens.headingCase };
 }
 

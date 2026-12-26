@@ -15,7 +15,7 @@ interface Props {
   from?: boolean;
   /** The amount saved, formatted; shows "Save ৳600" after the struck price. */
   saving?: string | null;
-  /** `card` 16/600 (cards, rails, cart lines); `page` 24/700 (the product page). */
+  /** `card` 16/600 (cards, rails, cart lines); `page` 22 to 24/600 (the product page). */
   size?: "card" | "page";
   as?: "p" | "div" | "span";
   class?: string;
@@ -55,7 +55,7 @@ const discounted = Boolean(compareAt);
 
   .site-root .sf-price-current {
     color: var(--foreground);
-    font-size: var(--theme-text-base, 1rem);
+    font-size: var(--theme-text-body);
     font-weight: 600;
   }
 
@@ -65,22 +65,21 @@ const discounted = Boolean(compareAt);
 
   .site-root .sf-price-compare {
     color: var(--muted-foreground);
-    font-size: var(--theme-text-xs, 0.75rem);
+    font-size: var(--theme-text-note);
     font-weight: 400;
   }
 
   .site-root .sf-price-save {
     color: var(--theme-sale, var(--destructive));
-    font-size: var(--theme-text-xs, 0.75rem);
+    font-size: var(--theme-text-note);
     font-weight: 600;
   }
 
   .site-root .sf-price[data-size="page"] .sf-price-current {
-    font-size: var(--theme-text-2xl, 1.5rem);
-    font-weight: 700;
+    font-size: var(--theme-text-price);
   }
 
   .site-root .sf-price[data-size="page"] :is(.sf-price-compare, .sf-price-save) {
-    font-size: var(--theme-text-base, 1rem);
+    font-size: var(--theme-text-body);
   }
 </style>

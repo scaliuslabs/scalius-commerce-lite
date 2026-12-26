@@ -493,7 +493,7 @@ export interface DeliveryMarkupContext {
   nowMs?: number;
 }
 
-const BUTTON = "inline-flex min-h-11 items-center justify-center rounded-lg px-4 text-sm font-medium transition-colors";
+const BUTTON = "inline-flex min-h-11 items-center justify-center rounded-card px-4 text-sm font-medium transition-colors";
 const PRIMARY_BUTTON = `${BUTTON} bg-primary text-primary-foreground hover:bg-primary-hover`;
 const SECONDARY_BUTTON = `${BUTTON} border border-border bg-background text-foreground hover:bg-muted`;
 
@@ -580,7 +580,7 @@ export function renderDownloadLines(lines: readonly BuyerDigitalLine[], options:
       `<a href="${escapeHtml(orderHref)}" class="font-medium text-primary hover:underline">${escapeHtml(fillCopy(downloadCopy().order, { number: pageOrderNumber(line.orderNumber, line.orderId) }))}</a>`,
       delivered ? escapeHtml(fillCopy(downloadCopy().deliveredOn, { date: delivered })) : "",
     ].filter(Boolean).join(" · ");
-    return `<li data-part="card" class="rounded-xl border border-border bg-card p-5">
+    return `<li data-part="card" class="rounded-card border border-border bg-card p-5">
       <h2 data-part="card-title" class="break-words text-base font-semibold text-foreground">${escapeHtml(line.productName ?? downloadCopy().productFallback)}</h2>
       ${line.variantLabel ? `<p class="text-sm text-muted-foreground">${escapeHtml(line.variantLabel)}</p>` : ""}
       <p class="mt-1 text-sm text-muted-foreground">${meta}</p>

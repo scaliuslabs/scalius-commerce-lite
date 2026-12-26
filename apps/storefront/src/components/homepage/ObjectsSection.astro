@@ -44,10 +44,10 @@ const entries = object.entries.map((entry) => {
 
 <section class="home-section w-full" aria-labelledby={headingId}>
   <div class:list={["mx-auto px-4 sm:px-6 lg:px-8", layout === "grid" ? "max-w-7xl" : "max-w-3xl"]}>
-    <SectionWords settings={{ eyebrow, text }}><h2 id={headingId} class="section-heading mb-3 text-foreground [overflow-wrap:anywhere] md:mb-5">{heading}</h2></SectionWords>
+    <SectionWords settings={{ eyebrow, text }}><h2 id={headingId} class="type-section mb-3 text-foreground [overflow-wrap:anywhere] md:mb-5">{heading}</h2></SectionWords>
 
     {layout === "list" && (
-      <ul class="divide-y divide-border rounded-xl border border-border bg-card">
+      <ul class="divide-y divide-border rounded-card border border-border bg-card">
         {entries.map((entry) => (
           <li class="px-4 py-4 md:px-5">
             <h3 class="text-base font-semibold text-foreground [overflow-wrap:anywhere]">{entry.title}</h3>
@@ -69,7 +69,7 @@ const entries = object.entries.map((entry) => {
     {layout === "grid" && (
       <ul class="grid gap-3 sm:grid-cols-2 md:gap-4 lg:grid-cols-3">
         {entries.map((entry) => (
-          <li class="flex min-w-0 flex-col overflow-hidden rounded-xl border border-border bg-card">
+          <li class="flex min-w-0 flex-col overflow-hidden rounded-card border border-border bg-card">
             {entry.cover && (
               <img
                 src={mediaImageUrl(entry.cover.url, 640)}
@@ -102,7 +102,7 @@ const entries = object.entries.map((entry) => {
     )}
 
     {layout === "accordion" && (
-      <div class="divide-y divide-border rounded-xl border border-border bg-card">
+      <div class="divide-y divide-border rounded-card border border-border bg-card">
         {entries.map((entry) => (
           entry.fields.length > 0 ? (
             <details class="group">

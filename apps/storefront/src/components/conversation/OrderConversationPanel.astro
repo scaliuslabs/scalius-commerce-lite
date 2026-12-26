@@ -40,7 +40,7 @@ const copy = conversationCopy();
 const {
   orderId,
   access,
-  class: className = "rounded-xl border border-border bg-card p-5",
+  class: className = "rounded-card border border-border bg-card p-5",
 } = Astro.props;
 
 const target: ConversationTarget | null = isOrderId(orderId)
