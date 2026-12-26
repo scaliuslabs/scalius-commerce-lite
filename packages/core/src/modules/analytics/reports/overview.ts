@@ -38,6 +38,8 @@ export interface SalesMeasures {
   returns: number;
   netSales: number;
   shipping: number;
+  /** The apps' charges (a cash fee, a gift box), without tax. */
+  charges: number;
   taxes: number;
   totalSales: number;
   netItemsSold: number;
@@ -135,6 +137,7 @@ const EMPTY_MEASURES: SalesMeasures = {
   returns: 0,
   netSales: 0,
   shipping: 0,
+  charges: 0,
   taxes: 0,
   totalSales: 0,
   netItemsSold: 0,
@@ -160,6 +163,7 @@ function measuresOf(row: Record<string, unknown>): SalesMeasures {
     returns: num(row.returns),
     netSales: num(row.net_sales),
     shipping: num(row.shipping),
+    charges: num(row.charges),
     taxes: num(row.taxes),
     totalSales: num(row.total_sales),
     netItemsSold: num(row.net_items_sold),
@@ -178,6 +182,7 @@ function addMeasures(left: SalesMeasures, right: SalesMeasures): SalesMeasures {
     returns: left.returns + right.returns,
     netSales: left.netSales + right.netSales,
     shipping: left.shipping + right.shipping,
+    charges: left.charges + right.charges,
     taxes: left.taxes + right.taxes,
     totalSales: left.totalSales + right.totalSales,
     netItemsSold: left.netItemsSold + right.netItemsSold,
@@ -187,7 +192,7 @@ function addMeasures(left: SalesMeasures, right: SalesMeasures): SalesMeasures {
 
 const ROLLUP_MEASURES = [
   "order_count", "placed", "cancelled", "gross", "disc", "returns", "shipping", "taxes",
-  "net_units", "cod", "rts", "cod_delivered", "refunded",
+  "net_units", "cod", "rts", "cod_delivered", "refunded", "charges",
 ] as const;
 type RollupSums = Record<(typeof ROLLUP_MEASURES)[number], number>;
 /** The projection's dimension kind behind each breakdown. */
@@ -326,7 +331,7 @@ function groupsQuery(ctx: AnalyticsContext, plans: readonly PeriodPlan[], kinds:
     left join inventory_locations il on px.dimension_kind = 'location' and il.id = ${locationKey}`);
 }
 
-const DAY_FIELDS = ["pn", "day", "orders", "gross_sales", "discounts", "returns", "net_sales", "shipping", "taxes", "total_sales", "net_items_sold"] as const;
+const DAY_FIELDS = ["pn", "day", "orders", "gross_sales", "discounts", "returns", "net_sales", "shipping", "charges", "taxes", "total_sales", "net_items_sold"] as const;
 
 /** Sales of each merchant day with any: sealed quarter hours from buckets, the rest from facts. */
 function daysQuery(ctx: AnalyticsContext, plans: readonly PeriodPlan[]) {
@@ -405,8 +410,9 @@ function measureRow(kind: string, k1: string, k2: string, s: RollupSums, extra: 
     returns: s.returns,
     net_sales: netSales,
     shipping: s.shipping,
+    charges: s.charges,
     taxes: s.taxes,
-    total_sales: netSales + s.shipping + s.taxes,
+    total_sales: netSales + s.shipping + s.charges + s.taxes,
     net_items_sold: s.net_units,
     x1: extra[0], x2: extra[1], x3: extra[2], x4: extra[3],
   };

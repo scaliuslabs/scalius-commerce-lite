@@ -1,5 +1,6 @@
 import { toMinor } from "@scalius/shared/money";
 import { refundLineValueMinor, refundOfNamedUnits } from "@scalius/shared/refund-line-value";
+import type { OrderCharge } from "@scalius/shared/order-charges";
 import type { Order, OrderItem } from "./types";
 
 /** The lines a refund can name: everything but gift cards, which the refund dialog never lists. */
@@ -58,8 +59,15 @@ export function initialRefundAmount(order: Owed): number | null {
 export function suggestedRefundAmount(
   order: Owed & Pick<Order, "items" | "pricesIncludeTax" | "currencyDecimalPlaces">,
   quantities: Readonly<Record<string, number>>,
+  /** What the named charges cost the buyer: beside the lines, or alone. */
+  chargesMinor = 0,
 ): number | null {
   const lines = refundLinesBody(order.items, quantities) ?? [];
+  if (chargesMinor > 0) {
+    const places = order.currencyDecimalPlaces ?? 2;
+    const forLines = suggestedRefundAmount(order, quantities) ?? 0;
+    return Math.min(toMinor(forLines, places) + chargesMinor, toMinor(Number(order.paidAmount ?? 0), places)) / 10 ** places;
+  }
   if (lines.length === 0) return null;
   const owed = owedLineQuantities(order.items);
   if (Object.keys(owed).length === lines.length && lines.every((line) => owed[line.orderItemId] === line.quantity)) {
@@ -73,6 +81,9 @@ export function suggestedRefundAmount(
   const minor = Math.min(valueMinor, paidMinor);
   return minor > 0 ? minor / 10 ** decimalPlaces : null;
 }
+
+/** The charges a refund can still give back. */
+export const refundableCharges = (order: Pick<Order, "charges">): OrderCharge[] => (order.charges ?? []).filter((charge) => !charge.refunded);
 
 /** Whether the named units not sent yet are still sent after a refund of `amountMinor`, as the server decides it; null when none is named. */
 export function unsentAfterRefund(

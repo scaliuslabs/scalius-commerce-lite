@@ -3565,6 +3565,35 @@ export type BuyerLineAddOn = {
     details?: Array<string>;
 };
 
+export type OrderCharge = {
+    /**
+     * The app that added it.
+     */
+    appId: string;
+    /**
+     * The app's own name for it, which a refund names it by.
+     */
+    key: string;
+    /**
+     * What the buyer read.
+     */
+    title: string;
+    /**
+     * In minor units of the order's currency, as charged: with its tax where prices include tax.
+     */
+    amountMinor: number;
+    taxMinor: number;
+    /**
+     * What the buyer pays for it: `amountMinor`, and `taxMinor` where prices exclude tax.
+     */
+    totalMinor: number;
+    taxable: boolean;
+    /**
+     * A refund gave it back.
+     */
+    refunded: boolean;
+};
+
 export type BuyerPaymentRecovery = {
     eligible: boolean;
     /**
@@ -5191,6 +5220,13 @@ export type PaymentLinkOrder = {
     subtotal: number;
     shipping: number;
     discount: number;
+    /**
+     * Charges installed apps added to the order, each under its own title.
+     */
+    charges: Array<{
+        title: string;
+        amount: number;
+    }>;
     tax: number;
     total: number;
     paid: number;
@@ -5352,6 +5388,16 @@ export type OrderResource = {
             amountMinor: number;
         }>;
     }>;
+    charges: Array<{
+        appId: string;
+        key: string;
+        title: string;
+        amountMinor: number;
+        taxMinor: number;
+        totalMinor: number;
+        taxable: boolean;
+        refunded: boolean;
+    }>;
     pointOfSale: {
         locationId: string;
         staffMemberId: string | null;
@@ -5409,6 +5455,16 @@ export type OrderQuoteResource = {
          * Off delivery. Integer minor units (100 = 1.00 in a two-decimal currency) of the store currency.
          */
         shippingMinor: number;
+    }>;
+    /**
+     * Charges the store's apps add (a cash fee, a gift box), each in `totalMinor`; no discount reaches them.
+     */
+    charges: Array<{
+        appId: string;
+        key: string;
+        title: string;
+        amountMinor: number;
+        taxMinor: number;
     }>;
     /**
      * An in-person sale: its counter and what its tenders pay; null otherwise.
@@ -19598,6 +19654,7 @@ export type GetApiV1CustomerAuthOrdersByIdResponses = {
                  */
                 kind: 'buy_x_get_y' | 'product' | 'order' | 'shipping';
             }>;
+            charges: Array<OrderCharge>;
             paymentRecovery: BuyerPaymentRecovery;
             buyerView: BuyerOrderDetailView;
             giftCardTenders: Array<OrderGiftCardTender>;
@@ -28639,6 +28696,7 @@ export type GetApiV1OrdersReceiptByIdResponses = {
                      */
                     kind: 'buy_x_get_y' | 'product' | 'order' | 'shipping';
                 }>;
+                charges: Array<OrderCharge>;
                 notes: string | null;
                 tracking: {
                     progress: {
@@ -36050,6 +36108,13 @@ export type PostApiV1AdminResourcesOrdersByIdRefundsData = {
          * True for money given for no item (a late delivery): items that come back later are still owed in full. Without it, a refund settles what the order owes for returned goods, now or later. Not together with lines.
          */
         goodwill?: boolean;
+        /**
+         * Which of the order's charges (a cash on delivery fee, a gift box) go back, as the order's `charges` name them: each whole and once. They set no amount: `amountMinor` holds their `totalMinor` beside what the lines cost, and with charges alone is exactly theirs. Goods refunded without naming a charge leave it with the store; refunding everything paid gives every charge back unnamed. Not together with `goodwill`.
+         */
+        charges?: Array<{
+            appId: string;
+            key: string;
+        }>;
         /**
          * Why, for the order timeline (staff read it).
          */
@@ -63992,6 +64057,10 @@ export type GetApiV1AdminReportsOverviewResponses = {
                     returns: number;
                     netSales: number;
                     shipping: number;
+                    /**
+                     * Charges installed apps added to orders (a cash on delivery fee, a gift box), without tax.
+                     */
+                    charges: number;
                     taxes: number;
                     totalSales: number;
                     netItemsSold: number;
@@ -64034,6 +64103,10 @@ export type GetApiV1AdminReportsOverviewResponses = {
                     returns: number;
                     netSales: number;
                     shipping: number;
+                    /**
+                     * Charges installed apps added to orders (a cash on delivery fee, a gift box), without tax.
+                     */
+                    charges: number;
                     taxes: number;
                     totalSales: number;
                     netItemsSold: number;
@@ -64072,6 +64145,10 @@ export type GetApiV1AdminReportsOverviewResponses = {
                     returns: number;
                     netSales: number;
                     shipping: number;
+                    /**
+                     * Charges installed apps added to orders (a cash on delivery fee, a gift box), without tax.
+                     */
+                    charges: number;
                     taxes: number;
                     totalSales: number;
                     netItemsSold: number;
@@ -64092,6 +64169,10 @@ export type GetApiV1AdminReportsOverviewResponses = {
                     returns: number;
                     netSales: number;
                     shipping: number;
+                    /**
+                     * Charges installed apps added to orders (a cash on delivery fee, a gift box), without tax.
+                     */
+                    charges: number;
                     taxes: number;
                     totalSales: number;
                     netItemsSold: number;
@@ -64112,6 +64193,10 @@ export type GetApiV1AdminReportsOverviewResponses = {
                     returns: number;
                     netSales: number;
                     shipping: number;
+                    /**
+                     * Charges installed apps added to orders (a cash on delivery fee, a gift box), without tax.
+                     */
+                    charges: number;
                     taxes: number;
                     totalSales: number;
                     netItemsSold: number;
@@ -64132,6 +64217,10 @@ export type GetApiV1AdminReportsOverviewResponses = {
                     returns: number;
                     netSales: number;
                     shipping: number;
+                    /**
+                     * Charges installed apps added to orders (a cash on delivery fee, a gift box), without tax.
+                     */
+                    charges: number;
                     taxes: number;
                     totalSales: number;
                     netItemsSold: number;
@@ -64152,6 +64241,10 @@ export type GetApiV1AdminReportsOverviewResponses = {
                     returns: number;
                     netSales: number;
                     shipping: number;
+                    /**
+                     * Charges installed apps added to orders (a cash on delivery fee, a gift box), without tax.
+                     */
+                    charges: number;
                     taxes: number;
                     totalSales: number;
                     netItemsSold: number;
@@ -76467,6 +76560,13 @@ export type PostApiV1AdminOrdersByIdRefundData = {
          * True for money given for no item (a late delivery): items that come back later are still owed in full. Without it, a refund settles what the order owes for returned goods, now or later. Not together with lines.
          */
         goodwill?: boolean;
+        /**
+         * Which of the order's charges (a cash on delivery fee, a gift box) go back, as the order's `charges` name them: each whole and once. They set no amount: `amountMinor` holds their `totalMinor` beside what the lines cost, and with charges alone is exactly theirs. Goods refunded without naming a charge leave it with the store; refunding everything paid gives every charge back unnamed. Not together with `goodwill`.
+         */
+        charges?: Array<{
+            appId: string;
+            key: string;
+        }>;
     };
     headers?: {
         /**
@@ -79342,6 +79442,22 @@ export type PostApiV1AdminOrdersQuoteResponses = {
                  */
                 shippingMinor: number;
             }>;
+            /**
+             * Installed apps' charges (a cash fee, a gift box), each in totalMinor and a row of its own; no discount reaches them. An amendment keeps the ones the order has.
+             */
+            charges: Array<{
+                appId: string;
+                key: string;
+                title: string;
+                /**
+                 * As charged: with its tax where prices include tax. Integer minor units (100 = 1.00 in a two-decimal currency) of the named currency.
+                 */
+                amountMinor: number;
+                /**
+                 * Integer minor units (100 = 1.00 in a two-decimal currency) of the named currency.
+                 */
+                taxMinor: number;
+            }>;
         };
     };
 };
@@ -79606,6 +79722,22 @@ export type PostApiV1AdminOrdersByIdAmendmentsPreviewResponses = {
                  * Off delivery. Integer minor units (100 = 1.00 in a two-decimal currency) of the named currency.
                  */
                 shippingMinor: number;
+            }>;
+            /**
+             * Installed apps' charges (a cash fee, a gift box), each in totalMinor and a row of its own; no discount reaches them. An amendment keeps the ones the order has.
+             */
+            charges: Array<{
+                appId: string;
+                key: string;
+                title: string;
+                /**
+                 * As charged: with its tax where prices include tax. Integer minor units (100 = 1.00 in a two-decimal currency) of the named currency.
+                 */
+                amountMinor: number;
+                /**
+                 * Integer minor units (100 = 1.00 in a two-decimal currency) of the named currency.
+                 */
+                taxMinor: number;
             }>;
             orderId: string;
             expectedVersion: number;
@@ -80652,6 +80784,7 @@ export type GetApiV1AdminOrdersByIdResponses = {
             totalAmountMinor: number | null;
             taxLabel: string | null;
             pricesIncludeTax: boolean;
+            charges: Array<OrderCharge>;
             discounts: Array<{
                 source: 'promotion' | 'app';
                 promotionId: string | null;

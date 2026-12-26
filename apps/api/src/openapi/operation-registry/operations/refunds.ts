@@ -83,6 +83,14 @@ const goodwillSchema = z.boolean().optional().openapi({
   description: "True for money given for no item (a late delivery): items that come back later are still owed in full. Without it, a refund settles what the order owes for returned goods, now or later. Not together with lines.",
 });
 
+/** The order's charges a refund gives back (`charges` of the order), each whole and once. */
+const refundChargesSchema = z.array(z.object({
+  appId: z.string().min(1).max(128),
+  key: z.string().min(1).max(40),
+}).strict()).min(1).max(50).openapi({
+  description: "Which of the order's charges (a cash on delivery fee, a gift box) go back, as the order's `charges` name them: each whole and once. They set no amount: `amountMinor` holds their `totalMinor` beside what the lines cost, and with charges alone is exactly theirs. Goods refunded without naming a charge leave it with the store; refunding everything paid gives every charge back unnamed. Not together with `goodwill`.",
+});
+
 const refundOrderBodySchema = z.object({
   // Always named: `lines` never sets it, so a refund of one line cannot become a refund of everything.
   amountMinor: minorMoney(z.number({ error: "Say how much goes back, in minor units of the order's currency (dashboard.orders.payments shows what was paid)." }).int().min(1).max(MAX_MINOR_AMOUNT), "order").openapi({
@@ -106,6 +114,7 @@ const refundOrderBodySchema = z.object({
   }),
   lines: refundLinesSchema.optional(),
   goodwill: goodwillSchema,
+  charges: refundChargesSchema.optional(),
 // A field it does not know is refused, never dropped: an amount sent under
 // another name must not become a refund of everything.
 }).strict();
@@ -152,6 +161,7 @@ export const ORDER_REFUND = defineOperation({
       actorUserId: requestStaffId(c),
       ...(json.lines ? { lines: json.lines } : {}),
       ...(json.goodwill ? { goodwill: true } : {}),
+      ...(json.charges ? { charges: json.charges } : {}),
     } satisfies RefundRequest & { requestKey: string };
   },
   prepare: prepareOrderRefund,
@@ -166,6 +176,7 @@ const refundCreateBody = z.object({
   }),
   lines: refundLinesSchema.optional(),
   goodwill: goodwillSchema,
+  charges: refundChargesSchema.optional(),
   reason: z.string().trim().min(1).max(300).openapi({ description: "Why, for the order timeline (staff read it)." }),
   settlement: z.enum(REFUND_SETTLEMENTS).default("original").openapi({
     description: "`original`: back to the payments it came from. `store_credit`: one new gift card for the whole amount, sent to the order contact. An app or agent may give store credit only for money a provider captured (or gift-card value); over a cash-on-delivery or recorded payment it is refused with reason `store_credit_needs_staff`.",
@@ -217,6 +228,7 @@ export const APP_REFUND = defineOperation({
     ...(json.manualSettlementConfirmed !== undefined ? { manualSettlementConfirmed: json.manualSettlementConfirmed } : {}),
     ...(json.lines ? { lines: json.lines } : {}),
     ...(json.goodwill ? { goodwill: true } : {}),
+    ...(json.charges ? { charges: json.charges } : {}),
     requestKey: await scopedRequestKey(c, "dashboard.resources.refunds.create", header["idempotency-key"]),
     actorUserId: requestStaffId(c),
   }) satisfies RefundRequest & { requestKey: string },

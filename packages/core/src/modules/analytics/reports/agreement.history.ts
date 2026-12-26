@@ -164,8 +164,12 @@ export async function writeHistory(store: HistoryStore, seed: string, options: {
     const sum = (of: (line: (typeof lines)[number]) => number) => lines.reduce((total, line) => total + of(line), 0);
     const subtotal = sum((line) => line.subtotal);
     const discount = sum((line) => line.discount) + shippingDiscount;
-    const tax = sum((line) => line.tax) + shippingTax;
-    const total = subtotal + shipping - discount + (incl ? 0 : tax);
+    // What apps charge beside goods and delivery: a cash fee taxed as delivery is, a tip that is not.
+    const charges = dice.chance(0.3) ? [
+      { key: "cash_fee", amount: Math.round(2_000 * scale), taxed: true }, ...(dice.chance(0.4) ? [{ key: "tip", amount: Math.round(dice.int(100, 5_000) * scale), taxed: false }] : []),
+    ].filter(({ amount }) => amount > 0).map((charge) => ({ ...charge, tax: charge.taxed && taxed ? Math.round(charge.amount * (incl ? 0.15 / 1.15 : 0.15)) : 0 })) : [];
+    const tax = sum((line) => line.tax) + shippingTax + charges.reduce((all, charge) => all + charge.tax, 0);
+    const total = subtotal + shipping - discount + charges.reduce((all, charge) => all + charge.amount, 0) + (incl ? 0 : tax);
     const method = dice.pick(["cod", "cod", "cod", "stripe", "manual", "acme-pay:card"]);
     const inShop = (minor: number) => foreign ? Math.round(minor * Number(rate) * 10 ** (2 - foreign[1])) : minor;
     const buyer = dice.chance(0.9) && customers.length > 0 ? dice.pick(customers) : null;
@@ -209,6 +213,9 @@ export async function writeHistory(store: HistoryStore, seed: string, options: {
           currency_code: currency, base_amount_minor: line.subtotal, discount_amount_minor: dice.chance(0.5) ? line.discount : dice.int(1, line.discount), quantity: line.quantity,
         }));
       }
+    }
+    for (const [position, charge] of charges.entries()) {
+      await store.run(insert("order_charges", { order_id: orderId, position, app_id: "acme.charges", key: charge.key, title: charge.key, amount_minor: charge.amount, tax_minor: charge.tax, taxable: charge.taxed ? 1 : 0 }));
     }
     if (method === "cod") await store.run(insert("cod_tracking", { id: `cod_${orderId}`, order_id: orderId, cod_status: "pending" }));
     else await store.run(insert("order_payments", { id: `pay_${orderId}`, order_id: orderId, amount_minor: paid || total, currency, payment_method: method, payment_type: "full", status: paid ? "succeeded" : "pending", created_at: at, updated_at: at }));

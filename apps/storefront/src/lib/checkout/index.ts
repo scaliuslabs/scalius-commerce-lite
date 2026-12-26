@@ -825,6 +825,10 @@ export function renderOrderSummaryDetails(
     row.dataset.discountLine = discountLineKey(discount, position);
     row.dataset.summaryRow = "discount";
   });
+  // The store apps' charges (a cash fee, a gift box): what the total holds beside the goods and the delivery.
+  for (const charge of quote.charges ?? []) {
+    appendSummaryRow(details, charge.title, currencyFmt(fromMinor(charge.amountMinor, quote.decimalPlaces), quote)).dataset.summaryRow = "charge";
+  }
   if (quote.taxMinor > 0) {
     appendSummaryRow(
       details,
@@ -1051,7 +1055,7 @@ function whatCanPayHere(config: CheckoutConfig, quote: CheckoutTaxQuote): string
   }) ?? checkoutCopy.noPaymentMethodsText;
 }
 
-async function renderGateways(): Promise<void> {
+async function renderGateways(repricedAway = false): Promise<void> {
   if (!checkoutConfig || !checkoutData || !authoritativeTaxQuote) return;
   const container = document.getElementById("paymentMethods");
   if (!container) return;
@@ -1089,7 +1093,7 @@ async function renderGateways(): Promise<void> {
     eligibleGateways.find(
       (gateway) => gateway.id === checkoutConfig?.activeDefaultMethod,
     ) ?? eligibleGateways[0];
-  if (initialGateway) await selectMethod(initialGateway.id, initialGateway);
+  if (initialGateway) await selectMethod(initialGateway.id, initialGateway, repricedAway);
 }
 
 // ── Gateway selection ─────────────────────────────────────────────────────────
@@ -1097,6 +1101,8 @@ async function renderGateways(): Promise<void> {
 async function selectMethod(
   methodId: string,
   gw: CheckoutConfig["gateways"][number],
+  /** The method chosen before this one could not pay its own price: this choice says so instead of moving on again. */
+  repricedAway = false,
 ): Promise<void> {
   if (submitBusy(paySubmit.state.status)) return;
   if (methodId !== "stripe") samePageStripeRetry = null;
@@ -1118,17 +1124,26 @@ async function selectMethod(
     return;
   }
 
-  // Courier rates may charge differently for cash collection. Review that
+  // Courier rates may charge differently for cash collection, and a store app
+  // may price by the method (a cash fee, 5% off with bKash). Review that
   // quote before enabling the selected payment method.
   const courierCod = methodId === "cod" || authoritativeTaxQuote?.due.type === "deposit";
-  if (checkoutData && authoritativeTaxQuote?.shippingRateToken && (checkoutData.cod === true) !== courierCod) {
+  const courierMoves = Boolean(authoritativeTaxQuote?.shippingRateToken) && (checkoutData?.cod === true) !== courierCod;
+  const methodMoves = authoritativeTaxQuote?.paymentMethodPrices === true && checkoutData?.quotedPaymentMethod !== methodId;
+  if (checkoutData && (courierMoves || methodMoves)) {
+    const pricedBy = {
+      ...(courierMoves ? { cod: courierCod } : {}),
+      ...(methodMoves ? { quotedPaymentMethod: methodId } : {}),
+    };
     try {
-      const quote = await fetchAuthoritativeTaxQuote({ ...checkoutData, cod: courierCod, shippingRateToken: undefined });
+      const quote = await fetchAuthoritativeTaxQuote({ ...checkoutData, ...pricedBy, ...(courierMoves ? { shippingRateToken: undefined } : {}) });
       if (selectionId !== selectionVersion) return;
-      checkoutData = { ...checkoutData, cod: courierCod };
+      checkoutData = { ...checkoutData, ...pricedBy };
       adoptQuote(quote);
       renderSummary(quote);
       if (!quote.allowedPaymentMethods.includes(methodId)) {
+        // At this price another method pays it (gift cards cover it all): the page offers those.
+        if (methodMoves && !repricedAway) return void await renderGateways(true);
         showError(checkoutCopy.paymentMethodUnavailableMessage);
         setPayButton(checkoutCopy.paymentMethodUnavailableText, true);
         return;

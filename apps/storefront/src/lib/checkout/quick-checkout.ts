@@ -324,6 +324,8 @@ export function quickCheckoutQuoteInput(
     ...(form.attributes ? { attributes: form.attributes } : {}),
     deliveryMode: mode,
     cod: true,
+    // This page takes cash alone: its total is the cash one, a store app's cash fee included.
+    quotedPaymentMethod: "cod",
     ...(mode === "delivery"
       ? isQuickCheckoutAbroad(form)
         ? {

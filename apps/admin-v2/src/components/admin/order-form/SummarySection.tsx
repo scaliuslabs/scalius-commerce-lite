@@ -374,6 +374,12 @@ export function SummarySection() {
               <dd>−{fmt(major(entry.amountMinor + entry.shippingMinor))}</dd>
             </div>
           ))}
+          {(quote?.charges ?? []).map((charge) => (
+            <div key={`${charge.appId}:${charge.key}`} className="flex justify-between gap-4">
+              <dt className="text-muted-foreground">{charge.title}</dt>
+              <dd>{fmt(major(charge.amountMinor))}</dd>
+            </div>
+          ))}
           {quote && (quote.taxEnabled || quote.taxMinor > 0) ? (
             <div className="flex justify-between gap-4">
               <dt className="text-muted-foreground">

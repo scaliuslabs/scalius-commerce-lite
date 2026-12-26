@@ -10,6 +10,7 @@ import { readGiftCardSettings } from "../settings";
 import { eq, inArray, sql, desc, and, type SQL } from "drizzle-orm";
 import {
     orders,
+    orderCharges,
     orderEvents,
     orderItems,
     orderPayments,
@@ -34,7 +35,8 @@ import {
     type PaymentProvidersSource,
 } from "./gateways/registry";
 import { canOperateExistingPayments } from "./gateways/port";
-import { fulfilmentStatusAgain, orderFulfilmentStatusSql, REFUND_ATTEMPT_MACHINE, REFUND_TAKEN_STATUS, nothingHandedOverCondition, ownRefundId, refundAttemptMove, refundRecordMove, statusWithNothingLeftSql, loweredMinorSql, loweredUnitsSql, refundedUnitsSql, returnOwedUnitsSql, unitsLeftSql } from "../order-kernel";
+import { isForChargesAlone, normalizeRefundCharges, readNamedCharges, refundedChargeStatements, type RefundChargeInput } from "./refund-charges";
+import { fulfilmentStatusAgain, orderChargesMinor, orderFulfilmentStatusSql, REFUND_ATTEMPT_MACHINE, REFUND_TAKEN_STATUS, nothingHandedOverCondition, ownRefundId, refundAttemptMove, refundRecordMove, statusWithNothingLeftSql, loweredMinorSql, loweredUnitsSql, refundedUnitsSql, returnOwedUnitsSql, unitsLeftSql } from "../order-kernel";
 import { presentedSettlement } from "@scalius/shared/money-chain";
 import { orderMoneyDue } from "@scalius/shared/order-admin-actions";
 import { providerErrorOf } from "@scalius/shared/plugins/providers/kinds";
@@ -153,6 +155,13 @@ export interface RefundRequest {
      * owes for returned goods, now or later. Never together with `lines`.
      */
     goodwill?: boolean;
+    /**
+     * The order's charges the refund gives back (`order_charges`), each whole
+     * and once; `amount` holds them beside what the lines cost. With charges
+     * and no lines the amount is exactly theirs, and it settles no returned
+     * goods. A full refund gives every charge back unnamed.
+     */
+    charges?: readonly RefundChargeInput[];
 }
 
 /** One order line a refund is for. */
@@ -443,8 +452,14 @@ async function findRefundRequestReplay(
     const orderRefundId = rows[0]!.refundGroupId;
     const recorded = await db.select({ goodwill: orderRefunds.goodwill, orderItemId: orderRefundLines.orderItemId, quantity: orderRefundLines.quantity })
         .from(orderRefunds).leftJoin(orderRefundLines, eq(orderRefundLines.refundId, orderRefunds.id)).where(eq(orderRefunds.id, orderRefundId)).all();
-    if (!params.sourcePaymentId && (params.goodwill === true) !== recorded.some((row) => row.goodwill)) {
+    if (!params.sourcePaymentId && (params.goodwill === true || isForChargesAlone(params)) !== recorded.some((row) => row.goodwill)) {
         return another("This refund request key was already used for a different refund. Use a new key.");
+    }
+    if (params.charges?.length) {
+        const given = await db.select({ appId: orderCharges.appId, key: orderCharges.key }).from(orderCharges).where(and(eq(orderCharges.orderId, params.orderId), eq(orderCharges.refundId, orderRefundId))).all();
+        if (normalizeRefundCharges(params.charges).some((asked) => !given.some((charge) => charge.appId === asked.appId && charge.key === asked.key))) {
+            return another("This refund request key was already used for different charges. Use a new key.");
+        }
     }
     const recordedLines = recorded.flatMap((row) => row.orderItemId && row.quantity ? [{ orderItemId: row.orderItemId, quantity: row.quantity }] : []);
     if (!sameRefundLines(normalizeRefundLines(params.lines), normalizeRefundLines(recordedLines))) {
@@ -879,6 +894,7 @@ async function buildRefundRequestHash(params: {
         // Omitted without lines, for the same reason.
         lines: params.request.lines?.length ? normalizeRefundLines(params.request.lines) : undefined,
         goodwill: params.request.goodwill === true ? true : undefined,
+        charges: params.request.charges?.length ? normalizeRefundCharges(params.request.charges) : undefined,
         currency: params.currency,
         allocations: params.allocations.map((allocation) => ({
             sourcePaymentId: allocation.sourcePayment.id,
@@ -2137,6 +2153,10 @@ export async function prepareRefund(
             currencyCode: orders.currencyCode,
             currencyDecimalPlaces: orders.currencyDecimalPlaces,
             discountAmountMinor: orders.discountAmountMinor,
+            totalAmountMinor: orders.totalAmountMinor,
+            subtotalAmountMinor: orders.subtotalAmountMinor,
+            shippingAmountMinor: orders.shippingAmountMinor,
+            taxAmountMinor: orders.taxAmountMinor,
             customerName: orders.customerName,
             customerEmail: orders.customerEmail,
             customerPhone: orders.customerPhone,
@@ -2161,6 +2181,10 @@ export async function prepareRefund(
     const refundLines = normalizeRefundLines(params.lines);
     if (params.goodwill && refundLines.length > 0) {
         throw new ValidationError("A goodwill refund is for no item: name the order lines it is for, or mark it as goodwill, not both.");
+    }
+    const refundCharges = normalizeRefundCharges(params.charges);
+    if (params.goodwill && refundCharges.length > 0) {
+        throw new ValidationError("A refund that names charges is for them: leave goodwill out.");
     }
     const requestKey = params.requestKey?.trim();
     const earlier = requestKey ? await findRefundRequestReplay(db, { ...params, requestKey }, order, currency) : { generation: 0 };
@@ -2208,7 +2232,7 @@ export async function prepareRefund(
     }
 
     // A refund that names units gives back what was paid for them: the order's own money, never what came late.
-    const setAsideMinor = refundLines.length > 0 ? 0 : Math.max(0, order.setAsideMinor);
+    const setAsideMinor = refundLines.length > 0 || refundCharges.length > 0 ? 0 : Math.max(0, order.setAsideMinor);
     if (setAsideMinor === 0 && (order.paymentStatus === PaymentStatus.UNPAID || order.paymentStatus === PaymentStatus.FAILED)) {
         throw new ValidationError(
             order.paymentMethod === "cod"
@@ -2264,6 +2288,9 @@ export async function prepareRefund(
         );
     }
     const namedLines = await readNamedUnits(db, params.orderId, refundLines, order.pricesIncludeTax);
+    const namedCharges = await readNamedCharges(db, order, { charges: refundCharges, amountMinor: refundAmount, namesLines: namedLines.length > 0 });
+    // What is left for the lines once the named charges have theirs.
+    const forLinesMinor = refundAmount - namedCharges.totalMinor;
 
     const capturedPayments = paymentLedgerRows
         .filter(isCapturedPaymentRow)
@@ -2273,20 +2300,20 @@ export async function prepareRefund(
         }))
         .filter((payment) => !params.gateway || payment.paymentMethod === params.gateway)
         .filter((payment) => !params.sourcePaymentId || payment.id === params.sourcePaymentId)
-        .filter((payment) => refundLines.length === 0 || !isSetAside(payment.metadata));
+        .filter((payment) => (refundLines.length === 0 && refundCharges.length === 0) || !isSetAside(payment.metadata));
     const priorRefundRows = paymentLedgerRows.filter(isRefundedPaymentRow);
     // Money set aside goes back first (`orderedRefundSources`); the rest is the order's own.
     const ownRefundMinor = Math.max(0, refundAmount - orderedRefundSources(capturedPayments, priorRefundRows, disputes)
         .filter((source) => isSetAside(source.payment.metadata))
         .reduce((sum, source) => sum + source.refundableMinor, 0));
     const isFullRefund = refundClosesOrder(order, ownRefundMinor);
-    const named = refundOfNamedUnits(namedLines, refundAmount, ownHeldMinor, order.currencyCode);
+    const named = refundOfNamedUnits(namedLines, forLinesMinor, ownHeldMinor - namedCharges.totalMinor, order.currencyCode);
     let notForgivenMinor = notForgivenOf({
         amountMinor: ownRefundMinor,
         balanceDueMinor: order.balanceDueMinor,
         owedForGoodsMinor: order.returnOwedMinor,
         beyondMinor: order.beyondTotalMinor,
-        namedValueMinor: namedLines.length > 0 ? named.costMinor : null,
+        namedValueMinor: namedLines.length > 0 || refundCharges.length > 0 ? named.costMinor + namedCharges.totalMinor : null,
         goodwill: params.goodwill === true,
     });
 
@@ -2400,8 +2427,8 @@ export async function prepareRefund(
     return {
         kind: "refund" as const,
         named,
-        refundLineRows: refundLineRows(namedLines, { amountMinor: refundAmount, priceReduction: named.priceReduction }),
-        order, settlement, currency, refundLines, requestKey, refundAmount, isFullRefund, giftCardClawback,
+        refundLineRows: refundLineRows(namedLines, { amountMinor: forLinesMinor, priceReduction: named.priceReduction }),
+        order, settlement, currency, refundLines, refundCharges, requestKey, refundAmount, isFullRefund, giftCardClawback,
         claimVersion, refundGroupId, allocations, actor, storeCredit, decisions, hasManualCodAllocation,
         refundRequestHash, resultGateway,
     };
@@ -2436,7 +2463,7 @@ export async function processRefund(
         };
     }
     const {
-        order, settlement, currency, refundLines, refundLineRows: lineRows, named, requestKey, refundAmount, isFullRefund, giftCardClawback,
+        order, settlement, currency, refundLines, refundCharges, refundLineRows: lineRows, named, requestKey, refundAmount, isFullRefund, giftCardClawback,
         claimVersion, refundGroupId, allocations, actor, storeCredit, decisions, hasManualCodAllocation,
         refundRequestHash, resultGateway,
     } = plan;
@@ -2482,7 +2509,7 @@ export async function processRefund(
                 amountMinor: refundAmount,
                 settlement,
                 // The return of a payment that came late: it paid for nothing on the order.
-                goodwill: params.goodwill === true || params.sourcePaymentId !== undefined,
+                goodwill: params.goodwill === true || params.sourcePaymentId !== undefined || isForChargesAlone(params),
                 priceReduction: named.priceReduction,
                 createdAt: sql`unixepoch()`,
                 updatedAt: sql`unixepoch()`,
@@ -2497,6 +2524,8 @@ export async function processRefund(
                 loweredMinor: line.loweredMinor,
                 createdAt: sql`unixepoch()`,
             })),
+            // The charges it gives back; an order without charges writes nothing.
+            ...(orderChargesMinor(order) > 0 ? refundedChargeStatements(db, { id: refundGroupId, orderId: params.orderId, charges: refundCharges, everything: isFullRefund }) : []),
             // The lines' bounds trigger counts named units only: a settlement that withheld units
             // since the lines were read must leave room too (named + withheld <= the line's quantity).
             ...(refundLines.length > 0 ? [buildBatchGuard(db, refundLinesFitCondition(params.orderId, refundLines), REFUND_LINES_CONFLICT)] : []),

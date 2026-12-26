@@ -117,6 +117,13 @@ const manualOrderQuoteSchema = z.object({
     })).optional().openapi({
         description: "Installed apps' discounts (checkout functions), applied after the staff discount and included in discountMinor. Amendment previews carry none.",
     }),
+    charges: z.array(z.object({
+        appId: z.string(),
+        key: z.string(),
+        title: z.string(),
+        amountMinor: quoteMinor("As charged: with its tax where prices include tax."),
+        taxMinor: quoteMinor(),
+    })).openapi({ description: "Installed apps' charges (a cash fee, a gift box), each in totalMinor and a row of its own; no discount reaches them. An amendment keeps the ones the order has." }),
 });
 
 const manualOrderAmendmentPreviewSchema = manualOrderQuoteSchema.extend({

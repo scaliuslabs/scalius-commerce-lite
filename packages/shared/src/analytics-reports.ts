@@ -68,6 +68,7 @@ const ORDER_SALES_COLUMNS: readonly AnalyticsColumn[] = [
   money("returns"),
   money("net_sales"),
   money("shipping"),
+  money("charges"),
   money("taxes"),
   money("total_sales"),
   { key: "average_order_value", type: "money" },

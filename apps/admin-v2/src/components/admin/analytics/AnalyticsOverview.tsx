@@ -297,6 +297,8 @@ function SalesBreakdownCard({ current, previous, compared, money }: { current: P
     { key: "returns", label: "kpi.returns", sign: -1, upIsGood: false },
     { key: "netSales", label: "kpi.netSales", strong: true },
     { key: "shipping", label: "kpi.shipping" },
+    // Only a store whose apps charge something has this figure.
+    ...(current.totals.charges || previous?.totals.charges ? [{ key: "charges" as const, label: "kpi.charges" as const }] : []),
     { key: "taxes", label: "kpi.taxes" },
     { key: "totalSales", label: "kpi.totalSales", strong: true },
   ];

@@ -14,7 +14,7 @@ const str = (value: unknown) => value === null || value === undefined ? "" : Str
 export interface SourceRows {
   orders: Row[]; items: Row[]; payments: Row[]; disputes: Row[]; returnLines: Row[]; refunds: Row[]; refundLines: Row[]; allocations: Row[]; cod: Row[]; shipments: Row[];
   products: Row[]; variants: Row[]; categories: Row[]; collections: Row[]; methods: Row[]; zoneLocations: Row[]; zoneRegions: Row[]; zones: Row[]; locations: Row[]; levels: Row[];
-  giftCards: Row[]; giftCardMoves: Row[]; abandoned: Row[]; taxClasses: Row[]; customers: Row[];
+  giftCards: Row[]; giftCardMoves: Row[]; abandoned: Row[]; taxClasses: Row[]; customers: Row[]; charges: Row[];
 }
 
 const QUERIES: Record<keyof SourceRows, string> = {
@@ -25,7 +25,7 @@ const QUERIES: Record<keyof SourceRows, string> = {
   methods: "SELECT id, zone_id FROM shipping_methods", zoneLocations: "SELECT * FROM delivery_zone_locations", zoneRegions: "SELECT * FROM delivery_zone_regions", zones: "SELECT id, name FROM delivery_zones",
   locations: "SELECT id, name, is_default FROM inventory_locations", levels: "SELECT * FROM inventory_levels",
   giftCards: "SELECT * FROM gift_cards", giftCardMoves: "SELECT * FROM gift_card_transactions", abandoned: "SELECT id, customer_phone, created_at, updated_at FROM abandoned_checkouts",
-  taxClasses: "SELECT order_item_id, tax_class_name FROM order_item_tax_snapshots", customers: "SELECT id, name, phone, created_at FROM customers",
+  taxClasses: "SELECT order_item_id, tax_class_name FROM order_item_tax_snapshots", customers: "SELECT id, name, phone, created_at FROM customers", charges: "SELECT * FROM order_charges",
 };
 
 export async function readSourceRows(all: <T>(query: string) => Promise<T[]>): Promise<SourceRows> {
@@ -35,7 +35,7 @@ export async function readSourceRows(all: <T>(query: string) => Promise<T[]>): P
 }
 
 export interface Measures {
-  orders: number; gross_sales: number; discounts: number; returns: number; net_sales: number; shipping: number; taxes: number; total_sales: number; net_items_sold: number;
+  orders: number; gross_sales: number; discounts: number; returns: number; net_sales: number; shipping: number; charges: number; taxes: number; total_sales: number; net_items_sold: number;
   average_order_value: number;
 }
 export interface Line {
@@ -47,7 +47,7 @@ export interface Counted {
   beside: number;
   /** What it took off the taxes, below zero. */
   besideTax: number;
-  gross: number; disc: number; returns: number; shipping: number; shippingTax: number; taxes: number; units: number; total: number; lines: Line[];
+  gross: number; disc: number; returns: number; shipping: number; shippingTax: number; charges: number; chargeTax: number; taxes: number; units: number; total: number; lines: Line[];
 }
 
 /** Half away from zero, on amounts that are whole numbers of minor units. */
@@ -111,7 +111,10 @@ export class Recount {
     const goods = sum((line) => line.gross - line.disc);
     const keptTax = sum((line) => line.tax);
     const orderTax = this.toShop(row, num(row.tax_amount_minor));
-    const shippingTax = orderTax - allTax;
+    // The apps' charges and their tax, each summed in the order's currency, then converted.
+    const chargeTax = this.toShop(row, mine(rows.charges).reduce((total, charge) => total + num(charge.tax_minor), 0));
+    const chargesMade = this.toShop(row, mine(rows.charges).reduce((total, charge) => total + num(charge.amount_minor), 0)) - (inclusive ? chargeTax : 0);
+    const shippingTax = orderTax - allTax - chargeTax;
     const charged = this.toShop(row, num(row.shipping_amount_minor)) - (this.toShop(row, num(row.discount_amount_minor)) - allDiscount) - (inclusive ? shippingTax : 0);
     // Its total, less what its payments left the store with (money set aside was never its) and what it still owes.
     const money = mine(rows.payments).filter((entry) => !this.setAside(entry));
@@ -128,13 +131,16 @@ export class Recount {
     // What went back: a reversed order everything; else the money, off the returned goods' tax, the goods, the delivery, then the taxes left; no money yet: the goods.
     let returns = sum((line) => line.returns);
     let shipping = reversed ? 0 : charged;
-    let taxes = keptTax + (reversed ? 0 : shippingTax);
+    let charges = reversed ? 0 : chargesMade;
+    let taxes = keptTax + (reversed ? 0 : shippingTax + chargeTax);
     const taxed = taxes;
     if (!reversed && given > 0) {
       const offGoods = given - (allTax - keptTax);
       returns = Math.max(0, Math.min(offGoods, goods));
       shipping -= Math.max(0, Math.min(offGoods - goods, Math.max(0, charged)));
-      taxes -= Math.max(0, Math.min(offGoods - Math.max(0, goods) - Math.max(0, charged), taxes));
+      const offCharges = offGoods - Math.max(0, goods) - Math.max(0, charged);
+      charges -= Math.max(0, Math.min(offCharges, chargesMade));
+      taxes -= Math.max(0, Math.min(offCharges - chargesMade, taxes));
     }
     const gross = sum((line) => line.gross);
     const disc = sum((line) => line.disc);
@@ -154,7 +160,7 @@ export class Recount {
       zone: zoneId, zoneLabel: str(rows.zones.find((entry) => entry.id === zoneId)?.name),
       location: str(row.fulfillment_location_id) || str(rows.locations.find((entry) => num(entry.is_default) === 1)?.id),
       cod: row.payment_method === "cod", collected: mine(rows.cod).some((entry) => entry.cod_status === "collected"), reversed,
-      beside: returns - sum((line) => line.returns), besideTax: taxes - taxed, gross, disc, returns, shipping, shippingTax: reversed ? 0 : shippingTax, taxes, units: sum((line) => line.units), total: gross - disc - returns + shipping + taxes, lines,
+      beside: returns - sum((line) => line.returns), besideTax: taxes - taxed, gross, disc, returns, shipping, shippingTax: reversed ? 0 : shippingTax, charges, chargeTax: reversed ? 0 : chargeTax, taxes, units: sum((line) => line.units), total: gross - disc - returns + shipping + charges + taxes, lines,
     };
   }
 
@@ -171,7 +177,7 @@ export class Recount {
     const disc = sum((order) => order.disc);
     return {
       orders: orders.length, gross_sales: gross, discounts: disc, returns: sum((order) => order.returns), net_sales: sum((order) => order.gross - order.disc - order.returns),
-      shipping: sum((order) => order.shipping), taxes: sum((order) => order.taxes), total_sales: sum((order) => order.total), net_items_sold: sum((order) => order.units),
+      shipping: sum((order) => order.shipping), charges: sum((order) => order.charges), taxes: sum((order) => order.taxes), total_sales: sum((order) => order.total), net_items_sold: sum((order) => order.units),
       average_order_value: orders.length ? Math.round((gross - disc) / orders.length) : 0,
     };
   }

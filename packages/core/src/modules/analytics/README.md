@@ -117,9 +117,10 @@ Per line of a sales order:
 | Discounts | The line's discount allocation. Shipping discounts reduce shipping instead. |
 | Returns | One definition, `orderGivenBackText`. A reversed order (`returned` or `refunded`): all of gross - discounts. Once any money went back (`orderMoneyBackSql`: the total less what the store holds and is still owed, so not the return of a payment that came twice): that money converted to shop currency, less the tax of the accepted returned goods, at most gross - discounts. Until then: the share of gross - discounts for units in accepted return cases (`approved`, `receiving`, `completed`; `approved_quantity`, capped at the line quantity), floored to the minor unit. So once money went back, total sales is what the store kept and is still owed. |
 | Net sales | Gross - discounts - returns |
-| Taxes | Line tax less its returned share, plus shipping tax (order tax - every line's tax), less what a refund gave back beyond the merchandise and the shipping. None on a reversed order. |
+| Taxes | Line tax less its returned share, plus shipping and charge tax (order tax - every line's tax), less what a refund gave back beyond the merchandise, the shipping and the charges. None on a reversed order. |
 | Shipping | Shipping charged - shipping discount (order discount - every line's discount) - included shipping tax - what a refund gave back beyond the merchandise. Zero on a reversed order. |
-| Total sales | Net sales + shipping + taxes |
+| Other charges | What apps added to the order (`order_charges`: a cash fee, a gift box) - their included tax - what a refund gave back beyond the merchandise and the shipping. Zero on a reversed order. Never merchandise. |
+| Total sales | Net sales + shipping + other charges + taxes |
 | Net items sold | Quantity - returned quantity |
 | Average order value | (Gross - discounts) / orders, rounded to the minor unit |
 | Refunded | Confirmed refunds (`order_payments` with `payment_type = 'refund'` and `status = 'refunded'`) on the period's placed orders, cancelled ones included. The overview converts an order's refunds to the shop currency together, the payment and refund reports each one, so an order in another currency with several refunds can differ by a minor unit. They leave sales through Returns. A money refund is not itemised, so the reports by product, variant, category and brand, by tax class and of profit show the part no returned unit explains in one row, "Refunds not tied to a product" (`__beside_goods`), and still add up to the overview. The collection report has no such row: its rows overlap and have no total. |
@@ -162,7 +163,7 @@ The catalog has 26 reports in six categories (`sales`, `customers`, `inventory`,
 | Refunds | Refunds of the orders placed in the range, cancelled ones included, unfinished ones not: the overview's Refunded. |
 | Cash on delivery | COD sales orders by where the cash stands. Outstanding is the balance due on orders that can still be collected. |
 | Gift cards | Liability now (active, unexpired balance), unusable balance, cards issued in the range, amount redeemed on the range's orders (net of releases). |
-| Taxes | Kept tax by line tax class, plus shipping and the refunds not tied to a product. |
+| Taxes | Kept tax by line tax class, plus shipping, other charges and the refunds not tied to a product. |
 | Delivery performance | Parcels of the range's orders by courier. Rates use parcels with an outcome. |
 | Abandoned checkouts | Checkouts started in the range. Recovered means a sales order from the same phone within 7 days of the buyer's last activity; an order recovers one checkout, the latest before it, and counts at its total sales. Finished checkouts are deleted at once. Rows are kept 30 days (`abandoned_retention` note). |
 | Profit by product | Uses `order_items.unit_cost_minor`, the SKU cost a trigger snapshots when the line is inserted (migration 0109). Lines without a cost are left out of cost and profit. Coverage shows how much was costed. |

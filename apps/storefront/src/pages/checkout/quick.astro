@@ -811,6 +811,9 @@ if (pendingContextCookie) Astro.response.headers.append("Set-Cookie", pendingCon
                 {quote.discounts.filter((line) => line.amount > 0).map((line) => (
                   <div class="flex justify-between gap-3 text-primary" data-summary-row="discount"><span>{formatDiscountLineLabel(copy.discountText, line)}</span><span class="shrink-0 font-medium tabular-nums">-{quoteMoney(line.amount)}</span></div>
                 ))}
+                {(quote.charges ?? []).map((charge) => (
+                  <div class="flex justify-between gap-3 text-muted-foreground" data-summary-row="charge"><span>{charge.title}</span><span class="shrink-0 font-medium tabular-nums text-foreground">{quoteMoney(fromMinor(charge.amountMinor, quote.decimalPlaces))}</span></div>
+                ))}
                 {quote.taxMinor > 0 && (
                   <div class="flex justify-between text-muted-foreground" data-summary-row="tax"><span>{quote.displayLabel}{quote.pricesIncludeTax ? ` (${copy.includedText})` : ""}</span><span class="tabular-nums text-foreground">{quoteMoney(quote.taxAmount)}</span></div>
                 )}

@@ -68,7 +68,7 @@ const total = <T>(items: readonly T[], of: (item: T) => number) => items.reduce(
 
 function overviewCells(measures: SalesMeasures): Cells {
   return {
-    orders: measures.orders, gross_sales: measures.grossSales, discounts: measures.discounts, returns: measures.returns, net_sales: measures.netSales, shipping: measures.shipping,
+    orders: measures.orders, gross_sales: measures.grossSales, discounts: measures.discounts, returns: measures.returns, net_sales: measures.netSales, shipping: measures.shipping, charges: measures.charges,
     taxes: measures.taxes, total_sales: measures.totalSales, net_items_sold: measures.netItemsSold, average_order_value: measures.averageOrderValue,
   };
 }
@@ -186,6 +186,8 @@ function expectedReport(recount: Recount, ctx: AnalyticsContext, id: AnalyticsRe
       ...[...groups(lines, (line) => line.taxClass)].map(([key, own]): [string, Cells] => [key, { taxable_sales: recount.lineMeasures(own).net_sales, tax_collected: total(own, (line) => line.tax) }]),
       ...[{ taxable_sales: total(sales, (order) => order.shipping), tax_collected: total(sales, (order) => order.shippingTax) }]
         .filter((cells) => cells.taxable_sales !== 0 || cells.tax_collected !== 0).map((cells): [string, Cells] => ["__shipping", cells]),
+      ...[{ taxable_sales: total(sales, (order) => order.charges), tax_collected: total(sales, (order) => order.chargeTax) }]
+        .filter((cells) => cells.taxable_sales !== 0 || cells.tax_collected !== 0).map((cells): [string, Cells] => ["__charges", cells]),
       ...(beside === 0 && besideTax === 0 ? [] : [["__beside_goods", { taxable_sales: -beside, tax_collected: besideTax }]] as Array<[string, Cells]>),
     ]);
     case "delivery_performance": {

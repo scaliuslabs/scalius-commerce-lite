@@ -35,6 +35,7 @@ import {
   initialRefundAmount,
   owedLineQuantities,
   refundLinesBody,
+  refundableCharges,
   refundableLines,
   suggestedRefundAmount,
   unitsLeftToRefund,
@@ -128,6 +129,12 @@ export default function RefundDialog({ order, open, onOpenChange, paid: ownPaid,
   // A refund of what came back starts with the returned lines named.
   const [lineQuantities, setLineQuantities] = useState<Record<string, number>>(() => order.refundDue > 0 ? owedLineQuantities(order.items) : {});
   const lineChoices = refundableLines(order.items);
+  // The order's charges (a cash fee, a gift box): never given back with goods unless staff tick them.
+  const chargeChoices = refundableCharges(order);
+  const [chargeKeys, setChargeKeys] = useState<ReadonlySet<string>>(new Set());
+  const chargeId = (charge: { appId: string; key: string }) => `${charge.appId}.${charge.key}`;
+  const namedCharges = chargeChoices.filter((charge) => chargeKeys.has(chargeId(charge)));
+  const chargesMinor = namedCharges.reduce((sum, charge) => sum + charge.totalMinor, 0);
   // Money that names no item: staff say it is goodwill, so an item that comes back later is still owed in full.
   const [goodwill, setGoodwill] = useState(false);
   const [purposeError, setPurposeError] = useState(false);
@@ -140,7 +147,8 @@ export default function RefundDialog({ order, open, onOpenChange, paid: ownPaid,
   const refusal = giftCardRefundLimit(mutation.error, decimalPlaces);
   // The true maximum from the start (the payments read, for a refund naming no lines), then what
   // the server said for the lines named: naming gift-card units not issued yet can raise it.
-  const namesLines = Object.values(lineQuantities).some((quantity) => quantity > 0);
+  const namesItems = Object.values(lineQuantities).some((quantity) => quantity > 0);
+  const namesLines = namesItems || namedCharges.length > 0;
   // A refund that names units gives back the order's own money only, as the server allocates it.
   const paid = namesLines ? ownPaid : Number((ownPaid + setAside).toFixed(6));
   const sources = namesLines ? refundSources.filter((source) => !source.setAside) : refundSources;
@@ -171,9 +179,15 @@ export default function RefundDialog({ order, open, onOpenChange, paid: ownPaid,
   // What notes and coins can make of it (whole taka): the refund is recorded as it is owed.
   const manualCash = cashForDue(manualMinor / 10 ** decimalPlaces, order.currencyCode);
   const cancelsOrder = valid && toMinor(value, decimalPlaces) >= toMinor(paid, decimalPlaces) && fullRefundCancelsOrder(order);
-  const unsent = valid ? unsentAfterRefund(order, lineQuantities, toMinor(value, decimalPlaces), toMinor(ownPaid, decimalPlaces)) : null;
+  const unsent = valid ? unsentAfterRefund(order, lineQuantities, toMinor(value, decimalPlaces) - chargesMinor, toMinor(ownPaid, decimalPlaces) - chargesMinor) : null;
   const asksPurpose = !namesLines && asksWhatRefundIsFor(order, amount);
-  const problem = (): string | null => (valid ? null : unread(amount) ?? t("refund.amountInvalid", { amount: money(limit) }));
+  // Charges alone go back exactly, and never less than what they cost.
+  const chargeProblem = (): string | null => {
+    if (chargesMinor === 0 || !valid) return null;
+    const minor = toMinor(value, decimalPlaces);
+    return minor < chargesMinor || (!namesItems && minor !== chargesMinor) ? t("refund.chargesAmount", { amount: money(chargesMinor / 10 ** decimalPlaces) }) : null;
+  };
+  const problem = (): string | null => (valid ? chargeProblem() : unread(amount) ?? t("refund.amountInvalid", { amount: money(limit) }));
   // The confirm button echoes the live amount, e.g. "Record ৳500 cash refund", only while it is valid.
   const confirmLabel = settlement === "store_credit"
     ? valid ? g("refundTo.issueAmount", { amount: money(value) }) : g("refundTo.issue")
@@ -206,7 +220,8 @@ export default function RefundDialog({ order, open, onOpenChange, paid: ownPaid,
       reason,
       lines: refundLinesBody(order.items, lineQuantities),
       // Money paid beyond the total settles no item either: one that comes back later is still owed in full.
-      ...(asksPurpose || (value <= overpaid && !refundLinesBody(order.items, lineQuantities)) ? { goodwill: true } : {}),
+      ...(asksPurpose || (value <= overpaid && !namesLines) ? { goodwill: true } : {}),
+      ...(namedCharges.length > 0 ? { charges: namedCharges.map(({ appId, key }) => ({ appId, key })) } : {}),
       manualSettlementConfirmed: manual ? true : undefined,
       ...(byHand && canReturnByHand ? { returnLatePaymentByHand: true } : {}),
       ...refundSettlementBody(settlement),
@@ -331,8 +346,8 @@ export default function RefundDialog({ order, open, onOpenChange, paid: ownPaid,
                           const next = { ...lineQuantities, [item.id]: clampQuantity(value, left) };
                           setLineQuantities(next);
                           // The amount follows the items until staff type their own.
-                          if (amount === null || amount === suggestedRefundAmount(order, lineQuantities)) {
-                            setAmount(suggestedRefundAmount(order, next));
+                          if (amount === null || amount === suggestedRefundAmount(order, lineQuantities, chargesMinor)) {
+                            setAmount(suggestedRefundAmount(order, next, chargesMinor));
                             setAmountError(null);
                           }
                           // Naming unissued gift-card units changes the most the server allows: ask it again.
@@ -362,6 +377,37 @@ export default function RefundDialog({ order, open, onOpenChange, paid: ownPaid,
                   )}
                 />
               ) : null}
+            </div>
+          ) : null}
+          {chargeChoices.length > 0 ? (
+            <div role="group" aria-labelledby="refundCharges-label" className="flex min-w-0 flex-col gap-1">
+              <Label id="refundCharges-label">{t("refund.charges")}</Label>
+              {chargeChoices.map((charge) => (
+                <ChoiceField
+                  key={chargeId(charge)}
+                  id={`refund-charge-${chargeId(charge)}`}
+                  label={`${charge.title} (${money(charge.totalMinor / 10 ** decimalPlaces)})`}
+                  control={(
+                    <Checkbox
+                      id={`refund-charge-${chargeId(charge)}`}
+                      checked={chargeKeys.has(chargeId(charge))}
+                      disabled={locked}
+                      onCheckedChange={(checked) => {
+                        const next = new Set(chargeKeys);
+                        if (checked === true) next.add(chargeId(charge));
+                        else next.delete(chargeId(charge));
+                        setChargeKeys(next);
+                        const nextMinor = chargeChoices.filter((each) => next.has(chargeId(each))).reduce((sum, each) => sum + each.totalMinor, 0);
+                        if (amount === null || amount === suggestedRefundAmount(order, lineQuantities, chargesMinor)) {
+                          setAmount(suggestedRefundAmount(order, lineQuantities, nextMinor));
+                          setAmountError(null);
+                        }
+                      }}
+                    />
+                  )}
+                />
+              ))}
+              <p className="text-body text-muted-foreground">{t("refund.chargesHelp")}</p>
             </div>
           ) : null}
           {order.items.some((item) => item.fulfillmentType === "gift_card") ? (
