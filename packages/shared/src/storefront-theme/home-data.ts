@@ -137,6 +137,9 @@ export function homeSectionProductLists(section: StorefrontSection): Array<{ sou
     // Daraz "Just For You": the newest products, the listing continues them.
     case "endless_grid":
       return [{ source: { kind: "newest" }, limit: section.settings.pageSize }];
+    // A hero without a slide to show draws the newest product with a photo.
+    case "hero":
+      return section.settings.slides.some((slide) => !slide.hidden) ? [] : [{ source: { kind: "newest" }, limit: HOME_COLLECTIONS_FALLBACK_LIMIT }];
     // A store without homepage collections shows its newest products instead.
     case "collections":
       return [{ source: { kind: "newest" }, limit: HOME_COLLECTIONS_FALLBACK_LIMIT }];
@@ -213,6 +216,8 @@ function readPage(sections: readonly StorefrontSection[], homeMode: StorefrontHo
   const objects = new Map<string, HomeObjectRequest>();
   const pickedIds = new Set<string>();
   let brandLimit = 0;
+  // A product homepage that names no product opens on the newest.
+  if (homeMode.kind === "product" && homeMode.productId === null) lists.set("newest", { key: "newest", source: { kind: "newest" }, limit: 1 });
   for (const shown of sections) {
     if (shown.hidden) continue;
     // Hidden blocks read nothing (a hidden slide's image, a hidden tab's products).

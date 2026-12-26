@@ -31,6 +31,7 @@ import { STOREFRONT_COMPONENT_LIMITS, STOREFRONT_PLACED_KIT_ITEMS_MAX, STOREFRON
 import { STOREFRONT_SEARCH_SCOPE_PARAM as SEARCH_SCOPE_PARAM, storefrontThemeRoutes } from "@scalius/shared/storefront-routes";
 import {
   HOME_PRODUCT_LIST_LIMIT,
+  STOREFRONT_DEFAULT_FOCAL_POINT,
   coreSectionSkinSettings,
   homeSectionProductLists,
   storefrontProductSourceKey,
@@ -82,7 +83,9 @@ import { MARKET_SELECTION_PATH, type MarketMatrix } from "@scalius/shared/market
 import type { RequestTheme } from "@/lib/storefront-theme-context";
 import {
   collectionShowsProducts,
+  homepageAutomaticHero,
   homepageBrandHref,
+  homepageCategoryTiles,
   homepageCollectionsFallback,
   homepageMedia,
   homepagePickedProduct,
@@ -687,18 +690,29 @@ export function listingPageData(input: {
  * (`coreSectionSkinSettings`), each product source to as many cards as
  * the core section shows.
  */
+/** Names the automatic hero's photo, a product's, among the section's media ids. */
+const AUTOMATIC_IMAGE = "automatic";
+
 export function coreSectionSkinData<Type extends StorefrontSkinnableSection>(
   section: StorefrontSectionOf<Type>,
   content: HomepageContent,
   money: { currencySymbol: string; currencyCode: string; ratings: boolean },
   aboveFold = false,
 ): StorefrontSectionSkinData<StorefrontSectionSkinSettings[Type]> {
-  const shown = storefrontVisibleSection(section);
+  const own: StorefrontSection = storefrontVisibleSection(section);
+  // An empty hero and empty category tiles reach a theme's design filled, as the store's own draws them.
+  const automatic = own.type === "hero" ? homepageAutomaticHero(own, content) : null;
+  const shown = (automatic
+    ? { ...own, settings: { ...own.settings, slides: [{ image: AUTOMATIC_IMAGE, focalPoint: STOREFRONT_DEFAULT_FOCAL_POINT, alt: automatic.product.name, heading: automatic.heading, buttonLabel: automatic.buttonLabel, link: automatic.link }] } }
+    : own.type === "category_tiles" && own.settings.categoryIds.length === 0
+      ? { ...own, settings: { ...own.settings, categoryIds: homepageCategoryTiles(own, content).map(({ id }) => id) } }
+      : own) as unknown as StorefrontSectionOf<Type>;
   const visible: StorefrontSection = shown;
+  const categories = new Map([...(content.automatic?.categories ?? []).map((category) => [category.id, category] as const), ...content.categories]);
   const cards = (products: readonly unknown[]) => productCardsOf(products as ProductCardProduct[], money);
   const limits = new Map(homeSectionProductLists(shown).map((list) => [storefrontProductSourceKey(list.source), list.limit]));
   const settings = coreSectionSkinSettings<Type>(shown, {
-    image: (id) => storefrontImageOf(homepageMedia(content, id)),
+    image: (id) => storefrontImageOf(automatic && id === AUTOMATIC_IMAGE ? { url: automatic.imageUrl, alt: automatic.product.name } : homepageMedia(content, id)),
     products: (source) => {
       const found = homepageSourceProducts(source, limits.get(storefrontProductSourceKey(source)) ?? HOME_PRODUCT_LIST_LIMIT, content);
       // Only the newest products, as nothing is sold: the skin would draw them under the section's own title. Without them core draws the section, renamed.
@@ -707,7 +721,7 @@ export function coreSectionSkinData<Type extends StorefrontSkinnableSection>(
     },
     tiles: (kind, ids) => ids.flatMap((id): StorefrontTile[] => {
       if (kind === "category") {
-        const category = content.categories.get(id);
+        const category = categories.get(id);
         return category ? [{
           id,
           title: category.name,

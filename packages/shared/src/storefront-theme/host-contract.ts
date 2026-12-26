@@ -29,7 +29,7 @@ export const STOREFRONT_HOST_CSS_VARIABLES = [
   "--theme-image-ratio", "--theme-image-fit",
   // Surfaces and the colour roles beyond the palette.
   "--theme-header-background", "--theme-header-foreground", "--theme-sale", "--theme-success", "--theme-warning", "--theme-rating",
-  "--theme-surface-border", "--theme-surface-shadow", "--theme-float-shadow",
+  "--theme-surface-border", "--theme-float-shadow",
   // Motion: a press, a colour or a photo, a sheet, and the one curve.
   "--theme-duration-fast", "--theme-duration-base", "--theme-duration-slow", "--theme-ease",
 ] as const;

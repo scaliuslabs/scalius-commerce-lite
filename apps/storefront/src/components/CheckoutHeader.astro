@@ -5,6 +5,7 @@
 // store's controls where the theme places them there (`privatePages.controls:
 // header`): the light or dark switch and the market and language forms.
 import type { LayoutData } from "@/lib/api";
+import { lightLogoClass } from "./header/header-variants";
 import PrivateSchemeSwitch from "./header/PrivateSchemeSwitch.astro";
 import PrivateLocalization from "./footer/PrivateLocalization.astro";
 import type { FooterLocalizationModel } from "./footer/footer-localization";
@@ -41,7 +42,7 @@ const merchantName = resolveStoreName(layoutData?.business) || copy.pageTitle;
             alt={merchantName}
             width="120"
             height="48"
-            class:list={["h-8 w-auto max-w-40 object-contain sm:h-9 sm:max-w-48", darkLogoSrc && "dark:hidden"]}
+            class:list={["h-8 w-auto max-w-40 object-contain sm:h-9 sm:max-w-48", darkLogoSrc && "dark:hidden", lightLogoClass(theme, "background")]}
             loading={darkLogoSrc && darkFirst ? "lazy" : undefined}
             decoding="async"
           />

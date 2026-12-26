@@ -39,7 +39,6 @@ import ProductBreadcrumbs from "@/components/product/ProductBreadcrumbs.astro";
 import ProductGallery from "@/components/product/ProductGallery.astro";
 import Container from "@/components/ui/Container.astro";
 import ProductPageLayout from "@/components/product/ProductPageLayout.astro";
-import ProductSectionNav from "@/components/product/ProductSectionNav.astro";
 import ProductBuyBox from "@/components/product/ProductBuyBox.astro";
 import RelatedProducts from "@/components/product/RelatedProducts.astro";
 import RecentlyViewedRecord from "@/components/homepage/RecentlyViewedRecord.astro";
@@ -50,7 +49,6 @@ import {
   KEY_ATTRIBUTES_MAX,
   compareSimilarProducts,
   descriptionInInfoColumn,
-  detailAnchorId as firstDetailAnchorId,
   featuresPlacement,
   productPageModules,
   publicSpecificationRows,
@@ -163,7 +161,6 @@ const resolvedTheme = resolveProductPageTheme(
 const themeLayout = resolvedTheme.layout;
 const productPageLayout = themeLayout.productPage;
 const buyBoxLook = themeLayout.buyBox.look;
-const factsColumn = buyBoxLook.facts === "column";
 // Call and WhatsApp links and the EMI line show only when the buy box's settings ask for them.
 const contactLinks = themeLayout.buyBox.whatsapp
   ? storeContactLinks(layoutData.business).filter((link) => link.kind !== "email")
@@ -580,10 +577,6 @@ const detailsContent = (detailsDescription && Boolean(product.description))
 const drawnModules = pageModules.filter((module) => module !== "description" || detailsContent);
 const shownModules = drawnModules.filter((module) => !placedModules.has(module)
   && !(module === "reviews" && skinEmbeds.has("reviews")) && !(module === "related" && skinEmbeds.has("recommendations")));
-// The anchor bar links only modules the page draws.
-const detailAnchorId = firstDetailAnchorId(drawnModules);
-const exploreAnchorId = drawnModules.includes("related") && recommendations.products.length > 0 ? "related-products" : null;
-const reviewsAnchorId = drawnModules.includes("reviews") && readProductReviews(product.reviews) ? "reviews" : null;
 const appsBelow = (await appSlotComponents(Astro.locals, Astro.url, "product.below")).length > 0;
 const buyBox = {
   // The warranty row opens on the SKU the page opens with.
@@ -672,7 +665,7 @@ const skinBuyBox = {
     details: false,
     title: skinBuyFormData.title !== "false",
     nativeOptions: skinBuyFormData.options !== "false",
-    optionsLayout: buyFormOptionLayoutOf(skinBuyFormData["options-layout"]) ?? "buttons",
+    optionsLayout: buyFormOptionLayoutOf(skinBuyFormData["options-layout"]) ?? "swatches",
     nativeActions: skinBuyFormData.actions !== "false",
     nativeQuantity: skinBuyFormData.quantity !== "false",
     actionCopy: {
@@ -933,10 +926,9 @@ const productCategoryAnalytics = productCategory
         <Container
           as="section"
           class="py-2 sm:py-4 lg:py-6"
-          style={factsColumn ? "max-inline-size: 87.5rem" : undefined}
           data-theme-section-id={editorMarks ? THEME_EDITOR_MARKS.productMain : undefined}
         >
-          <ProductPageLayout gallery={productPageLayout.gallery} factsColumn={factsColumn}>
+          <ProductPageLayout gallery={productPageLayout.gallery}>
             <ProductGallery {...productGalleryProps} />
             <ProductBuyBox {...buyBox} />
           </ProductPageLayout>
@@ -950,16 +942,8 @@ const productCategoryAnalytics = productCategory
         ? { label: skinBuyLabels.add ?? productPageCopy.addToCartText, disabled: false }
         : { label: productPageCopy.unavailableText, disabled: true }}
       price={formatMoney(buyerDisplayedPrice, { code: currencyCode, symbol: currencySymbol })}
-      phone={sticky.phoneBottom === "buy-bar"}
+      phone={sticky.phone === "buy-bar"}
       desktop={sticky.desktop === "product-bar"}
-    />
-
-    <ProductSectionNav
-      detailsId={detailAnchorId}
-      exploreId={exploreAnchorId}
-      reviewsId={reviewsAnchorId}
-      phone={sticky.phoneTop === "anchor-bar"}
-      desktop={sticky.desktop === "anchor-bar"}
     />
 
     {/* The template's modules below the fold, in its order (each a preview mark in the theme editor). */}

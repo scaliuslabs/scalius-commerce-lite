@@ -3,4 +3,4 @@
 // loading the document schema.
 
 /** The theme document version this build writes and reads without an upgrade. */
-export const STOREFRONT_THEME_DOCUMENT_VERSION = 16 as const;
+export const STOREFRONT_THEME_DOCUMENT_VERSION = 17 as const;

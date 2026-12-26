@@ -15,7 +15,7 @@ import {
   storefrontThemeReadableOn,
   type StorefrontThemeColors,
 } from "./contrast";
-import { STOREFRONT_ELEVATION, buildStorefrontColorCss, storefrontThemeColorsAreDark, type StorefrontThemeTokens } from "./tokens";
+import { STOREFRONT_SURFACE_BORDER, buildStorefrontColorCss, storefrontThemeColorsAreDark, type StorefrontThemeTokens } from "./tokens";
 
 /** Colours a section can take, each made from the theme's own: a soft panel, the accent, the button colour, or dark. */
 export const STOREFRONT_SECTION_SCHEMES = ["soft", "accent", "brand", "dark"] as const;
@@ -121,8 +121,7 @@ export function buildStorefrontSectionSchemeCss(tokens: Pick<StorefrontThemeToke
   const css = Object.entries(buildStorefrontColorCss(own, tokens.headerTone)).filter(([key]) => !/^theme-(header|ink)/.test(key));
   return {
     ...Object.fromEntries(css),
-    "theme-surface-border": STOREFRONT_ELEVATION[tokens.surface].border,
-    "theme-surface-shadow": STOREFRONT_ELEVATION[tokens.surface].shadow,
+    "theme-surface-border": STOREFRONT_SURFACE_BORDER[tokens.surface],
     "section-shade": `${storefrontShadeOver(own.background, own.foreground)}%`,
   };
 }

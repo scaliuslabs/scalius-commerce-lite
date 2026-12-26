@@ -20,6 +20,8 @@ export const storefrontThemeBrandSchema = z.object({
   logoWidth: z.number().int().min(HEADER_LOGO_WIDTH_MIN).max(HEADER_LOGO_WIDTH_MAX).multipleOf(HEADER_LOGO_WIDTH_STEP),
   /** The logo on dark pages (the theme's dark colours on screen, a light logo); null: the logo everywhere. */
   darkLogo: mediaId.nullable(),
+  /** While no `darkLogo` is chosen: the header logo in one light colour, made from the logo itself, wherever it stands on a dark surface. */
+  lightLogo: z.boolean(),
   /** The footer's own logo (a light logo on a dark footer); null: the store name in text. */
   footerLogo: mediaId.nullable(),
   /** The browser tab icon; null: the platform icon. */
@@ -31,6 +33,7 @@ export const DEFAULT_STOREFRONT_THEME_BRAND: StorefrontThemeBrand = Object.freez
   logo: null,
   logoWidth: HEADER_LOGO_WIDTH_DEFAULT,
   darkLogo: null,
+  lightLogo: false,
   footerLogo: null,
   favicon: null,
 });

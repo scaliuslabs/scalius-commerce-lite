@@ -5409,5 +5409,47 @@
   "change": "sdk.packages/shared/src/storefront-theme/app-templates.d.ts#TypeAliasDeclaration:StorefrontAppTemplateDeclaration: an existing signature changed or gained a required member.",
   "reason": "A template's `typography` takes one more value, `bilingual` (Tiro Bangla with Hind Siliguri, which hold both scripts); every template written before still fits.",
   "type": "break"
+ },
+ {
+  "snapshot": "./abi.protocol.snapshot.json",
+  "from": "fc49aa098964611c",
+  "change": "tables.hostCssVariables: \"--theme-surface-shadow\" was removed.",
+  "reason": "The standard design (Dec 26, 2026): a card has no shadow; only what floats over the page has one, `--theme-float-shadow`.",
+  "type": "break"
+ },
+ {
+  "snapshot": "./abi.sdk.snapshot.txt",
+  "from": "b694ad678310802b",
+  "change": "sdk.packages/shared/src/plugins/storefront-protocol.d.ts#InterfaceDeclaration:StorefrontCategoryTilesSkinSettings: an existing signature changed or gained a required member.",
+  "reason": "The standard design (Dec 26, 2026): three looks with styles. A template's tokens leave out `container` (the page has one width), `typeScale` is `standard` or `display`, `radius` has no `soft`, `buttonShape` no `square`, `surface` no `raised`; `product.sticky` is `{ phone, desktop }`; `listing.phoneBar`, the `marketplace-3col` buy box and the `quad` tiles are gone. Write `themeVersion: 17`; a template written for 16 is upgraded when it is read.",
+  "type": "break"
+ },
+ {
+  "snapshot": "./abi.sdk.snapshot.txt",
+  "from": "b694ad678310802b",
+  "change": "sdk.packages/shared/src/storefront-theme/app-templates.d.ts#TypeAliasDeclaration:StorefrontAppSectionsDeclaration: an existing signature changed or gained a required member.",
+  "reason": "The standard design (Dec 26, 2026): three looks with styles. A template's tokens leave out `container` (the page has one width), `typeScale` is `standard` or `display`, `radius` has no `soft`, `buttonShape` no `square`, `surface` no `raised`; `product.sticky` is `{ phone, desktop }`; `listing.phoneBar`, the `marketplace-3col` buy box and the `quad` tiles are gone. Write `themeVersion: 17`; a template written for 16 is upgraded when it is read.",
+  "type": "break"
+ },
+ {
+  "snapshot": "./abi.sdk.snapshot.txt",
+  "from": "b694ad678310802b",
+  "change": "sdk.packages/shared/src/storefront-theme/app-templates.d.ts#variable:storefrontAppTemplateThemeSchema: an existing signature changed or gained a required member.",
+  "reason": "The standard design (Dec 26, 2026): three looks with styles. A template's tokens leave out `container` (the page has one width), `typeScale` is `standard` or `display`, `radius` has no `soft`, `buttonShape` no `square`, `surface` no `raised`; `product.sticky` is `{ phone, desktop }`; `listing.phoneBar`, the `marketplace-3col` buy box and the `quad` tiles are gone. Write `themeVersion: 17`; a template written for 16 is upgraded when it is read.",
+  "type": "break"
+ },
+ {
+  "snapshot": "./abi.sdk.snapshot.txt",
+  "from": "b694ad678310802b",
+  "change": "sdk.packages/shared/src/storefront-theme/blocks.d.ts#TypeAliasDeclaration:StorefrontThemeBlocks: an existing signature changed or gained a required member.",
+  "reason": "The standard design (Dec 26, 2026): three looks with styles. A template's tokens leave out `container` (the page has one width), `typeScale` is `standard` or `display`, `radius` has no `soft`, `buttonShape` no `square`, `surface` no `raised`; `product.sticky` is `{ phone, desktop }`; `listing.phoneBar`, the `marketplace-3col` buy box and the `quad` tiles are gone. Write `themeVersion: 17`; a template written for 16 is upgraded when it is read.",
+  "type": "break"
+ },
+ {
+  "snapshot": "./abi.sdk.snapshot.txt",
+  "from": "b694ad678310802b",
+  "change": "sdk.packages/shared/src/storefront-theme/sections.d.ts#TypeAliasDeclaration:StorefrontPlatformSection: an existing signature changed or gained a required member.",
+  "reason": "The standard design (Dec 26, 2026): three looks with styles. A template's tokens leave out `container` (the page has one width), `typeScale` is `standard` or `display`, `radius` has no `soft`, `buttonShape` no `square`, `surface` no `raised`; `product.sticky` is `{ phone, desktop }`; `listing.phoneBar`, the `marketplace-3col` buy box and the `quad` tiles are gone. Write `themeVersion: 17`; a template written for 16 is upgraded when it is read.",
+  "type": "break"
  }
 ]

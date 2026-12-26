@@ -77,7 +77,7 @@ const homeSections = requestTheme.resolved.pages.home;
 
 // A product homepage answers `/` with its product's own page while that
 // product is public; otherwise `/` renders the sections.
-const landingPath = homepageLandingPath(requestTheme.resolved.pages.homeMode, sectionData.homeProduct);
+const landingPath = homepageLandingPath(requestTheme.resolved.pages.homeMode, sectionData.homeProduct, sectionData.lists);
 if (landingPath) {
   const redirect = canonicalRedirect(Astro.url, landingPath, 302);
   if (redirect) return redirect;
@@ -120,7 +120,7 @@ const deliveryFacts = showsDeliveryFacts
     })
   : [];
 
-const content = homepageContent(sectionData, deliveryFacts);
+const content = homepageContent(sectionData, deliveryFacts, requestTheme.automatic, homeSections);
 const leadSection = homepageLeadSection(homeSections, content);
 const phoneSections = homepagePhoneSections(homeSections, content);
 const headerLead = homepageLead(homeSections, phoneSections, content);
@@ -154,7 +154,6 @@ const phoneCategorySizes = phoneCategoryStyle ? {
   "round-small": "56px",
   "round-row": "30vw",
   square: "30vw",
-  quad: "45vw",
 }[phoneCategoryStyle] : "";
 
 // A homepage on which no section shows anything (a new store) says so, never

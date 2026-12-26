@@ -233,6 +233,63 @@ function mobileTabObjects(document: Json): Json {
   return { ...document, blocks: { ...blocks, mobileNav: { ...blocks.mobileNav, settings: { ...settings, tabs } } } };
 }
 
+/** The looks version 16 named, each as the look and the style nearest to it; the ones that are gone open as Department. */
+const V16_TEMPLATES: Readonly<Record<string, readonly [template: string, style: string]>> = {
+  "department-mall": ["department", "ink"],
+  boutique: ["boutique", "linen"],
+  marketplace: ["department", "signal"],
+  "daily-essentials": ["department", "grocer"],
+  "showcase-landing": ["one-product", "paper"],
+};
+/** Token values version 17 leaves out, each as the nearest that stays. */
+const V16_TOKENS: Readonly<Record<string, Readonly<Record<string, string>>>> = {
+  typeScale: { flat: "standard", retail: "standard" },
+  radius: { soft: "rounded" },
+  buttonShape: { square: "radius" },
+  surface: { raised: "hairline" },
+};
+
+/** The three looks and their styles, with what the dropped looks alone had left out: see version 16 → 17 below. */
+function threeLooks(document: Json): Json {
+  let next: Json = { ...document };
+  if (typeof next.template === "string") {
+    const [template, style] = V16_TEMPLATES[next.template] ?? [next.template, next.style ?? "ink"];
+    next = { ...next, template, style };
+  }
+  if (isRecord(next.brand)) next.brand = { lightLogo: false, ...next.brand };
+  if (isRecord(next.tokens)) {
+    const { container: _container, ...tokens } = next.tokens;
+    next.tokens = Object.fromEntries(Object.entries(tokens).map(([key, value]) => [key, typeof value === "string" ? V16_TOKENS[key]?.[value] ?? value : value]));
+  }
+  const { blocks } = next;
+  if (isRecord(blocks)) {
+    const { product, listing } = blocks;
+    const changed: Json = { ...blocks };
+    if (isRecord(product)) {
+      const buyBox = isRecord(product.buyBox) && product.buyBox.variant === "marketplace-3col"
+        ? { variant: "classic", settings: { cta: "stack", features: false, details: "below", emi: false, whatsapp: false } }
+        : product.buyBox;
+      const sticky = isRecord(product.sticky) && "phoneBottom" in product.sticky
+        ? { phone: product.sticky.phoneBottom ?? "none", desktop: product.sticky.desktop === "anchor-bar" ? "none" : product.sticky.desktop ?? "none" }
+        : product.sticky;
+      changed.product = { ...product, ...(buyBox === undefined ? {} : { buyBox }), ...(sticky === undefined ? {} : { sticky }) };
+    }
+    if (isRecord(listing)) {
+      const { phoneBar: _phoneBar, ...rest } = listing;
+      changed.listing = rest;
+    }
+    next.blocks = changed;
+  }
+  return mapSectionLists(next, (list) => Array.isArray(list) ? list.map((section) => {
+    if (!isRecord(section)) return section;
+    const settings = isRecord(section.settings) && section.type === "category_tiles" && section.settings.style === "quad"
+      ? { ...section.settings, style: "square" }
+      : section.settings;
+    const keptFrom = typeof section.keptFrom === "string" ? V16_TEMPLATES[section.keptFrom]?.[0] ?? section.keptFrom : undefined;
+    return { ...section, ...(settings === undefined ? {} : { settings }), ...(keptFrom === undefined ? {} : { keptFrom }) };
+  }) : list);
+}
+
 /**
  * The document steps by the version they upgrade from: entry `n` turns a
  * version `n` document into version `n + 1`. compat.test.ts requires one for
@@ -263,6 +320,13 @@ function mobileTabObjects(document: Json): Json {
  *   when they are read.
  * - 15 → 16: the bottom bar's tabs are objects (`mobileTabObjects`), the
  *   store's destinations as `{ kind }`, so a theme's link tab sits among them.
+ * - 16 → 17: three looks with styles (`threeLooks`): `template` names one of
+ *   them and `style` the style nearest to the look it was; the page has one
+ *   width (no `container` token), titles two sizes, corners three choices and
+ *   buttons two, and a card no shadow; `product.sticky` is one choice for
+ *   phones and one for computers (the section links are gone); the listing's
+ *   one phone bar needs no name; the facts column reads as the one buy box,
+ *   the four-in-one tiles as square ones.
  */
 export const STOREFRONT_THEME_DOCUMENT_UPGRADES: Readonly<Record<number, StorefrontThemeDocumentUpgrade>> = {
   10: (document) => snakeAppKeys(document) as Json,
@@ -271,6 +335,7 @@ export const STOREFRONT_THEME_DOCUMENT_UPGRADES: Readonly<Record<number, Storefr
   13: privatePageBlocks,
   14: (document) => unstoredFocusRing(privatePageLayouts(document)),
   15: mobileTabObjects,
+  16: threeLooks,
 };
 
 /** A chain: the versions it reads, its document steps and each section type's own. */

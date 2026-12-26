@@ -35,7 +35,7 @@ const aiDraft = z.literal(true).optional();
 export const storefrontSectionKeptFromSchema = z.union([z.string().regex(/^[a-z][a-z0-9-]{0,39}$/), storefrontAppKeySchema]);
 
 /** How `category_tiles` draws the categories (see the section's comment). */
-export const STOREFRONT_CATEGORY_TILE_STYLES = ["photo", "photo-grid", "round", "round-small", "round-row", "icons", "quad", "square"] as const;
+export const STOREFRONT_CATEGORY_TILE_STYLES = ["photo", "photo-grid", "round", "round-small", "round-row", "icons", "square"] as const;
 export type StorefrontCategoryTileStyle = (typeof STOREFRONT_CATEGORY_TILE_STYLES)[number];
 
 /** Categories a tile style needs to render: one for the photo styles (today's rail), two for the denser ones. */
@@ -234,7 +234,7 @@ function storefrontSectionRegistryOf({ skin, bindings, productSource, style, ...
         // Full-bleed 2.6:1; contained (+ 2 side banners); split halves; a
         // full-screen phone frame; wide editorial (copy beside the image).
         layout: z.enum(["full-bleed", "contained-banners", "split", "full-screen", "wide-editorial"]),
-        /** The slides, in order. A hero without one renders nothing. */
+        /** The slides, in order. Empty is automatic: one banner from the store's newest product with a photo, under the store's name. */
         slides: z.array(storefrontHeroSlideSchema).max(STOREFRONT_HERO_SLIDE_LIMIT),
         /** Keep the desktop order, but let category tiles lead on phones. */
         phonePlacement: z.enum(["after-categories"]).optional(),
@@ -288,8 +288,8 @@ function storefrontSectionRegistryOf({ skin, bindings, productSource, style, ...
      * Aarong's department grid (two to four across); `round` a grid of round
      * photos (3 to 8 across); `round-small` Apple Gadgets' 56px circles;
      * `round-row` Target's round photos in one scrolling row on phones;
-     * `icons` Star Tech's icon grid; `quad` Amazon's cards of four; `square`
-     * eBay's gallery.
+     * `icons` Star Tech's icon grid; `square` eBay's gallery. An empty
+     * `categoryIds` is automatic: the store's main categories, in its order.
      */
     "category_tiles": section({
       type: "category_tiles",
@@ -733,13 +733,9 @@ function filled(...values: Array<string | null | undefined>): boolean {
  */
 export function storefrontSectionNeedsContent(saved: StorefrontSection): boolean {
   const section = storefrontSectionHeaded(saved);
-  // Hidden blocks show nothing: a hero whose slides are all hidden needs content.
+  // Hidden blocks show nothing. An empty hero and empty category tiles are automatic: the store fills them.
   const each = storefrontVisibleSection(section);
   switch (each.type) {
-    case "hero":
-      return each.settings.slides.length === 0;
-    case "category_tiles":
-      return each.settings.categoryIds.length < storefrontCategoryTilesMinimum(each.settings.style);
     case "usp_strip":
       return each.settings.source.kind === "custom" && each.settings.source.items.length === 0;
     // Hand-picked products, with none picked yet.

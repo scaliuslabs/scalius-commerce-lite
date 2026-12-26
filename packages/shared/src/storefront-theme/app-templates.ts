@@ -469,7 +469,7 @@ type StorefrontTemplateSkins = NonNullable<NonNullable<StorefrontThemeDocument["
  */
 function appsAfterTemplate(document: StorefrontThemeDocument, key: string, template: StorefrontAppTemplateTheme): NonNullable<StorefrontThemeDocument["apps"]> {
   const current: StorefrontThemeSkins = document.apps?.skins ?? {};
-  const brought: StorefrontTemplateSkins | null = storefrontTemplateHome(storefrontThemeTemplateKey(document)) !== null
+  const brought: StorefrontTemplateSkins | null = storefrontTemplateHome(document) !== null
     ? {}
     : document.apps?.templateSkins ?? null;
   const own = brought === null
@@ -512,7 +512,7 @@ export function applyStorefrontAppTemplateCarry(
   document: StorefrontThemeDocument,
   key: string,
   template: StorefrontAppTemplateTheme,
-  fromHome?: readonly StorefrontSection[] | null,
+  fromHome: readonly StorefrontSection[] | null = storefrontTemplateHome(document),
 ): { theme: StorefrontThemeDocument; carry: StorefrontHomeCarry | null } {
   const carry = template.sections
     ? carryStorefrontHome(template.sections, document.pages.home, { from: storefrontThemeTemplateKey(document), to: key, fromHome })

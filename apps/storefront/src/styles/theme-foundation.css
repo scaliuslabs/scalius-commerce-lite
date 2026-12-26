@@ -2,6 +2,10 @@
    colours on <html data-color-scheme="dark">, or the device's dark setting
    while `system` is not yet settled (a page without JavaScript). Screens
    only: a printed page keeps the light colours. */
+/* A logo in one light colour, made from the logo itself (`brand.lightLogo`). */
+@utility logo-light {
+  filter: brightness(0) invert(1);
+}
 @custom-variant dark {
   @media screen {
     &:where([data-color-scheme="dark"] *) {
@@ -22,7 +26,7 @@
 :where(:root) {
   --product-sticky-height: 0px;
   /* The storefront's one layering, lowest first: sticky content bars (the
-     product's section nav, the buy bar, the phone tab bar, the compare tray),
+     buy bar, the phone tab bar, the compare tray),
      the header, its menus, the consent banner, then whatever the buyer opened
      (sheets, drawers, pickers, dialogs) and last a page-blocking overlay. The
      banner never covers what the buyer is using, and sits above the bars. */
@@ -407,7 +411,6 @@ html {
    Host geometry reads the resulting position and clears sticky offsets. */
 @media (max-height: 30rem) {
   [data-storefront-header] [data-sticky-header],
-  [data-product-section-nav],
   .product-details-tab-rail {
     position: relative !important;
     inset-block: auto !important;

@@ -2,7 +2,7 @@ import { trimTrailingCharacter } from "@scalius/shared/text-scan";
 // Where the footer's one "Track your order" link goes: the store's Help
 // column when it has one, else the bottom row. A menu that already links
 // /track-order keeps its own link and no second one is added.
-import type { FooterMenuLink } from "@/lib/api";
+import type { FooterMenu, FooterMenuLink } from "@/lib/api";
 
 export const TRACK_ORDER_PATH = "/track-order";
 
@@ -26,4 +26,27 @@ export function placeTrackOrderLink<Menu extends { title: string; links: FooterM
       index === help ? { ...menu, links: [...menu.links, { title: label, href: TRACK_ORDER_PATH }] } : menu),
     inBottomRow: false,
   };
+}
+
+/** Main categories an automatic footer links. */
+const AUTOMATIC_FOOTER_CATEGORIES = 8;
+
+/**
+ * The footer's menus: the merchant's, or, while he has made none, the
+ * store's own: its main categories, then order tracking and its policies.
+ */
+export function footerMenus(
+  menus: readonly FooterMenu[] | null | undefined,
+  store: { categories: ReadonlyArray<{ id: string; name: string; slug: string; canonicalPath: string | null }>; policies: ReadonlyArray<{ title: string; path: string }> },
+  copy: { categories: string; policies: string; trackOrder: string },
+): FooterMenu[] {
+  if (menus?.some((menu) => (menu.links ?? []).length > 0)) return [...menus];
+  const categories = store.categories.slice(0, AUTOMATIC_FOOTER_CATEGORIES)
+    .map((category) => ({ title: category.name, href: category.canonicalPath || `/categories/${encodeURIComponent(category.slug)}` }));
+  const help = [{ title: copy.trackOrder, href: TRACK_ORDER_PATH }, ...store.policies.map((policy) => ({ title: policy.title, href: policy.path }))];
+  return [
+    ...(categories.length > 0 ? [{ id: "automatic-categories", title: copy.categories, links: categories }] : []),
+    // Tracking alone already has its place in the bottom row.
+    ...(help.length > 1 ? [{ id: "automatic-help", title: copy.policies, links: help }] : []),
+  ];
 }

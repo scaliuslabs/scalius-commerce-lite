@@ -17,7 +17,6 @@ import {
 } from "@scalius/shared/storefront-theme";
 import {
   announcementLinkInvalid,
-  homeProductMissing,
   invalidAppSkins,
   sectionSkinInvalid,
   productAppBlocksInvalid,
@@ -167,7 +166,6 @@ function checkedParts(theme: Theme, apps: DraftApps): DraftPart[] {
   const parts: DraftPart[] = [];
   if (themeColorProblem(theme)) parts.push("tokens");
   if (announcementLinkInvalid(theme)) parts.push("block:topBar");
-  if (homeProductMissing(theme)) parts.push("homeMode");
   if (productAppBlocksInvalid(theme, apps.blocks)) parts.push("block:product.apps");
   for (const unit of invalidAppSkins(theme, apps.skins)) parts.push(`skin:${unit}`);
   const lists: Array<[string, StorefrontSection[]]> = [

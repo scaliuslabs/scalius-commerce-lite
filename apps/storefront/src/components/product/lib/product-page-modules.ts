@@ -48,14 +48,6 @@ export const PRODUCT_MODULE_DETAIL_ANCHORS = {
   content_blocks: "content",
 } as const satisfies Partial<Record<StorefrontProductModule, string>>;
 
-/** The anchor the Details link leads to: the first drawn module that has one. */
-export function detailAnchorId(drawn: readonly StorefrontProductModule[]): string | null {
-  for (const module of drawn) {
-    if (Object.hasOwn(PRODUCT_MODULE_DETAIL_ANCHORS, module)) return PRODUCT_MODULE_DETAIL_ANCHORS[module as keyof typeof PRODUCT_MODULE_DETAIL_ANCHORS];
-  }
-  return null;
-}
-
 /** Most key-spec rows the key-attributes table shows (Amazon's top table). */
 export const KEY_ATTRIBUTES_MAX = 8;
 
@@ -93,8 +85,8 @@ export function productPageModules(
   const has: Record<StorefrontProductModule, boolean> = {
     description: hasDescription(product) && !descriptionInInfoColumn(context.look),
     spec_table: attributes.length > 0,
-    // Highlights add nothing the spec table or the buy box's own facts column already lists: they show only above a longer table.
-    key_attributes: context.look.facts !== "column" && attributes.some((row) => row.keySpec) && attributes.length > attributes.filter((row) => row.keySpec).length,
+    // Highlights add nothing the spec table already lists: they show only above a longer table.
+    key_attributes: attributes.some((row) => row.keySpec) && attributes.length > attributes.filter((row) => row.keySpec).length,
     // The buy box already lists the features when its look carries them.
     about_bullets: (product.features?.length ?? 0) > 0 && context.look.features === "none",
     content_blocks: renderedContentBlocks(product).length > 0,

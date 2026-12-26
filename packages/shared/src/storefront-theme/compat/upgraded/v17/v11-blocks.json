@@ -1,7 +1,8 @@
 [
  {
-  "version": 16,
-  "template": "department-mall",
+  "version": 17,
+  "template": "department",
+  "style": "ink",
   "tokens": {
    "colors": {
     "background": "#ffffff",
@@ -27,7 +28,7 @@
    "darkColors": null,
    "colorSchemeToggle": false,
    "typography": "retail",
-   "typeScale": "retail",
+   "typeScale": "standard",
    "headingCase": "sentence",
    "density": "compact",
    "radius": "subtle",
@@ -35,13 +36,13 @@
    "surface": "hairline",
    "imageRatio": "square",
    "imageFit": "cover",
-   "headerTone": "light",
-   "container": "1200"
+   "headerTone": "light"
   },
   "brand": {
    "logo": null,
    "logoWidth": 180,
    "darkLogo": null,
+   "lightLogo": false,
    "footerLogo": null,
    "favicon": null
   },
@@ -105,7 +106,6 @@
     "paging": "numbered",
     "surface": "muted",
     "band": "standard",
-    "phoneBar": "standard",
     "links": "chips",
     "phoneBanner": true,
     "maxColumns": null
@@ -131,8 +131,7 @@
      "related"
     ],
     "sticky": {
-     "phoneTop": "none",
-     "phoneBottom": "buy-bar",
+     "phone": "buy-bar",
      "desktop": "none"
     }
    },
@@ -195,8 +194,9 @@
   }
  },
  {
-  "version": 16,
-  "template": "department-mall",
+  "version": 17,
+  "template": "department",
+  "style": "ink",
   "tokens": {
    "colors": {
     "background": "#ffffff",
@@ -222,7 +222,7 @@
    "darkColors": null,
    "colorSchemeToggle": false,
    "typography": "retail",
-   "typeScale": "retail",
+   "typeScale": "standard",
    "headingCase": "sentence",
    "density": "compact",
    "radius": "subtle",
@@ -230,13 +230,13 @@
    "surface": "hairline",
    "imageRatio": "square",
    "imageFit": "cover",
-   "headerTone": "light",
-   "container": "1200"
+   "headerTone": "light"
   },
   "brand": {
    "logo": null,
    "logoWidth": 180,
    "darkLogo": null,
+   "lightLogo": false,
    "footerLogo": null,
    "favicon": null
   },
@@ -303,7 +303,6 @@
     "paging": "numbered",
     "surface": "muted",
     "band": "standard",
-    "phoneBar": "standard",
     "links": "chips",
     "phoneBanner": true,
     "maxColumns": null
@@ -314,8 +313,14 @@
      "settings": {}
     },
     "buyBox": {
-     "variant": "marketplace-3col",
-     "settings": {}
+     "variant": "classic",
+     "settings": {
+      "cta": "stack",
+      "features": false,
+      "details": "below",
+      "emi": false,
+      "whatsapp": false
+     }
     },
     "below": [
      "description",
@@ -323,8 +328,7 @@
      "related"
     ],
     "sticky": {
-     "phoneTop": "none",
-     "phoneBottom": "buy-bar",
+     "phone": "buy-bar",
      "desktop": "none"
     }
    },
@@ -387,8 +391,9 @@
   }
  },
  {
-  "version": 16,
-  "template": "department-mall",
+  "version": 17,
+  "template": "department",
+  "style": "ink",
   "tokens": {
    "colors": {
     "background": "#ffffff",
@@ -414,7 +419,7 @@
    "darkColors": null,
    "colorSchemeToggle": false,
    "typography": "retail",
-   "typeScale": "retail",
+   "typeScale": "standard",
    "headingCase": "sentence",
    "density": "compact",
    "radius": "subtle",
@@ -422,13 +427,13 @@
    "surface": "hairline",
    "imageRatio": "square",
    "imageFit": "cover",
-   "headerTone": "light",
-   "container": "1200"
+   "headerTone": "light"
   },
   "brand": {
    "logo": null,
    "logoWidth": 180,
    "darkLogo": null,
+   "lightLogo": false,
    "footerLogo": null,
    "favicon": null
   },
@@ -516,7 +521,6 @@
     "paging": "numbered",
     "surface": "muted",
     "band": "standard",
-    "phoneBar": "standard",
     "links": "chips",
     "phoneBanner": true,
     "maxColumns": null
@@ -544,8 +548,7 @@
      "related"
     ],
     "sticky": {
-     "phoneTop": "none",
-     "phoneBottom": "buy-bar",
+     "phone": "buy-bar",
      "desktop": "none"
     }
    },
@@ -608,8 +611,9 @@
   }
  },
  {
-  "version": 16,
-  "template": "department-mall",
+  "version": 17,
+  "template": "department",
+  "style": "ink",
   "tokens": {
    "colors": {
     "background": "#ffffff",
@@ -635,7 +639,7 @@
    "darkColors": null,
    "colorSchemeToggle": false,
    "typography": "retail",
-   "typeScale": "retail",
+   "typeScale": "standard",
    "headingCase": "sentence",
    "density": "compact",
    "radius": "subtle",
@@ -643,13 +647,13 @@
    "surface": "hairline",
    "imageRatio": "square",
    "imageFit": "cover",
-   "headerTone": "light",
-   "container": "1200"
+   "headerTone": "light"
   },
   "brand": {
    "logo": null,
    "logoWidth": 180,
    "darkLogo": null,
+   "lightLogo": false,
    "footerLogo": null,
    "favicon": null
   },
@@ -716,7 +720,6 @@
     "paging": "numbered",
     "surface": "muted",
     "band": "standard",
-    "phoneBar": "standard",
     "links": "chips",
     "phoneBanner": true,
     "maxColumns": null
@@ -742,8 +745,7 @@
      "related"
     ],
     "sticky": {
-     "phoneTop": "none",
-     "phoneBottom": "buy-bar",
+     "phone": "buy-bar",
      "desktop": "none"
     }
    },
@@ -806,8 +808,9 @@
   }
  },
  {
-  "version": 16,
-  "template": "department-mall",
+  "version": 17,
+  "template": "department",
+  "style": "ink",
   "tokens": {
    "colors": {
     "background": "#ffffff",
@@ -833,7 +836,7 @@
    "darkColors": null,
    "colorSchemeToggle": false,
    "typography": "retail",
-   "typeScale": "retail",
+   "typeScale": "standard",
    "headingCase": "sentence",
    "density": "compact",
    "radius": "subtle",
@@ -841,13 +844,13 @@
    "surface": "hairline",
    "imageRatio": "square",
    "imageFit": "cover",
-   "headerTone": "light",
-   "container": "1200"
+   "headerTone": "light"
   },
   "brand": {
    "logo": null,
    "logoWidth": 180,
    "darkLogo": null,
+   "lightLogo": false,
    "footerLogo": null,
    "favicon": null
   },
@@ -916,7 +919,6 @@
     "paging": "numbered",
     "surface": "muted",
     "band": "standard",
-    "phoneBar": "standard",
     "links": "chips",
     "phoneBanner": true,
     "maxColumns": null
@@ -942,8 +944,7 @@
      "related"
     ],
     "sticky": {
-     "phoneTop": "none",
-     "phoneBottom": "buy-bar",
+     "phone": "buy-bar",
      "desktop": "none"
     }
    },
@@ -1006,8 +1007,9 @@
   }
  },
  {
-  "version": 16,
-  "template": "department-mall",
+  "version": 17,
+  "template": "department",
+  "style": "ink",
   "tokens": {
    "colors": {
     "background": "#ffffff",
@@ -1033,7 +1035,7 @@
    "darkColors": null,
    "colorSchemeToggle": false,
    "typography": "retail",
-   "typeScale": "retail",
+   "typeScale": "standard",
    "headingCase": "sentence",
    "density": "compact",
    "radius": "subtle",
@@ -1041,13 +1043,13 @@
    "surface": "hairline",
    "imageRatio": "square",
    "imageFit": "cover",
-   "headerTone": "light",
-   "container": "1200"
+   "headerTone": "light"
   },
   "brand": {
    "logo": null,
    "logoWidth": 180,
    "darkLogo": null,
+   "lightLogo": false,
    "footerLogo": null,
    "favicon": null
   },
@@ -1116,7 +1118,6 @@
     "paging": "numbered",
     "surface": "muted",
     "band": "standard",
-    "phoneBar": "standard",
     "links": "chips",
     "phoneBanner": true,
     "maxColumns": null
@@ -1142,8 +1143,7 @@
      "related"
     ],
     "sticky": {
-     "phoneTop": "none",
-     "phoneBottom": "buy-bar",
+     "phone": "buy-bar",
      "desktop": "none"
     }
    },

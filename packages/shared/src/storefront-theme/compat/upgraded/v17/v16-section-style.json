@@ -1,7 +1,8 @@
 [
  {
-  "version": 16,
-  "template": "department-mall",
+  "version": 17,
+  "template": "department",
+  "style": "ink",
   "tokens": {
    "colors": {
     "background": "#ffffff",
@@ -27,7 +28,7 @@
    "darkColors": null,
    "colorSchemeToggle": false,
    "typography": "retail",
-   "typeScale": "retail",
+   "typeScale": "standard",
    "headingCase": "sentence",
    "density": "compact",
    "radius": "subtle",
@@ -35,13 +36,13 @@
    "surface": "hairline",
    "imageRatio": "square",
    "imageFit": "cover",
-   "headerTone": "light",
-   "container": "1200"
+   "headerTone": "light"
   },
   "brand": {
    "logo": null,
    "logoWidth": 180,
    "darkLogo": null,
+   "lightLogo": false,
    "footerLogo": null,
    "favicon": null
   },
@@ -142,7 +143,6 @@
     "paging": "numbered",
     "surface": "muted",
     "band": "standard",
-    "phoneBar": "standard",
     "links": "chips",
     "phoneBanner": true,
     "maxColumns": null
@@ -168,8 +168,7 @@
      "related"
     ],
     "sticky": {
-     "phoneTop": "none",
-     "phoneBottom": "buy-bar",
+     "phone": "buy-bar",
      "desktop": "none"
     }
    },
@@ -204,6 +203,10 @@
      "id": "hero",
      "type": "hero",
      "version": 1,
+     "style": {
+      "spaceBelow": "none",
+      "hideOn": "phone"
+     },
      "settings": {
       "layout": "contained-banners",
       "slides": [
@@ -255,54 +258,97 @@
         "alt": "Laptops for students",
         "href": "/categories/laptops"
        }
-      ]
+      ],
+      "look": {
+       "placement": "start",
+       "words": "dark",
+       "shade": "light",
+       "behind": "picture",
+       "height": "tall"
+      }
      }
     },
     {
-     "id": "collections",
-     "type": "collections",
+     "id": "film",
+     "type": "video",
      "version": 1,
+     "style": {
+      "scheme": "dark",
+      "width": "narrow",
+      "spaceAbove": "large",
+      "spaceBelow": "extra"
+     },
      "settings": {
-      "carousel": "large",
-      "collectionIds": [
-       "col-eid",
-       "col-new",
-       "col-tech",
-       "col-bangla"
-      ]
+      "title": "How our sarees are woven",
+      "video": "https://www.youtube.com/watch?v=dQw4w9WgXcQ",
+      "mediaId": "banner-eid"
      }
     },
     {
-     "id": "categories",
-     "type": "category_tiles",
+     "id": "picks",
+     "type": "product_rail",
      "version": 1,
+     "style": {
+      "scheme": "soft"
+     },
      "settings": {
-      "style": "photo",
-      "title": "Shop by category",
-      "categoryIds": [
-       "cat-0",
-       "cat-1",
-       "cat-2",
-       "cat-3",
-       "cat-4",
-       "cat-5",
-       "cat-6",
-       "cat-7",
-       "cat-8",
-       "cat-9",
-       "cat-10",
-       "cat-11"
-      ]
-     }
-    },
-    {
-     "id": "delivery",
-     "type": "usp_strip",
-     "version": 1,
-     "settings": {
-      "style": "icons",
+      "title": "Our picks",
       "source": {
-       "kind": "delivery-facts"
+       "kind": "products",
+       "productIds": [
+        "prod-2",
+        "prod-1"
+       ]
+      },
+      "limit": 8
+     }
+    },
+    {
+     "id": "sale",
+     "type": "banner",
+     "version": 1,
+     "settings": {
+      "layout": "full",
+      "heading": "Eid sale",
+      "text": "",
+      "mediaId": "banner-eid",
+      "cta": null,
+      "look": {
+       "placement": "top-end",
+       "height": "short"
+      }
+     }
+    },
+    {
+     "id": "questions",
+     "type": "faq",
+     "version": 1,
+     "style": {
+      "image": "banner-tech",
+      "phoneImage": "phone-eid"
+     },
+     "settings": {
+      "heading": "Questions",
+      "items": [
+       {
+        "question": "Cash on delivery?",
+        "answer": "Yes."
+       }
+      ]
+     }
+    },
+    {
+     "id": "promo",
+     "type": "app",
+     "version": 1,
+     "style": {
+      "scheme": "accent",
+      "hideOn": "computer"
+     },
+     "settings": {
+      "app": "acme.theme/promo",
+      "values": {
+       "heading": "Shop now"
       }
      }
     }
@@ -326,16 +372,6 @@
     }
    }
   },
-  "translations": [
-   {
-    "locale": "bn",
-    "marketId": null,
-    "fields": {
-     "News": "খবর",
-     "Support": "সাপোর্ট"
-    }
-   }
-  ],
   "privatePages": {
    "pages": {
     "cart": {

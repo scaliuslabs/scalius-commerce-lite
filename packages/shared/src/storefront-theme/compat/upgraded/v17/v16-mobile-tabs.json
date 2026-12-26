@@ -1,7 +1,8 @@
 [
  {
-  "version": 16,
-  "template": "department-mall",
+  "version": 17,
+  "template": "department",
+  "style": "ink",
   "tokens": {
    "colors": {
     "background": "#ffffff",
@@ -27,7 +28,7 @@
    "darkColors": null,
    "colorSchemeToggle": false,
    "typography": "retail",
-   "typeScale": "retail",
+   "typeScale": "standard",
    "headingCase": "sentence",
    "density": "compact",
    "radius": "subtle",
@@ -35,13 +36,13 @@
    "surface": "hairline",
    "imageRatio": "square",
    "imageFit": "cover",
-   "headerTone": "light",
-   "container": "1200"
+   "headerTone": "light"
   },
   "brand": {
    "logo": null,
    "logoWidth": 180,
    "darkLogo": null,
+   "lightLogo": false,
    "footerLogo": null,
    "favicon": null
   },
@@ -73,8 +74,40 @@
     }
    },
    "mobileNav": {
-    "variant": "accordion-drawer",
-    "settings": {}
+    "variant": "bottom-tabs",
+    "settings": {
+     "tabs": [
+      {
+       "kind": "home"
+      },
+      {
+       "kind": "link",
+       "label": "News",
+       "icon": {
+        "source": "store",
+        "name": "news"
+       },
+       "href": "/blog"
+      },
+      {
+       "kind": "link",
+       "label": "Support",
+       "icon": {
+        "source": "app",
+        "app": "arcade.theme",
+        "file": "icons/support.svg"
+       },
+       "href": "/support"
+      },
+      {
+       "kind": "cart"
+      },
+      {
+       "kind": "account"
+      }
+     ],
+     "drawer": "drill-in"
+    }
    },
    "card": {
     "variant": "standard",
@@ -110,7 +143,6 @@
     "paging": "numbered",
     "surface": "muted",
     "band": "standard",
-    "phoneBar": "standard",
     "links": "chips",
     "phoneBanner": true,
     "maxColumns": null
@@ -136,8 +168,7 @@
      "related"
     ],
     "sticky": {
-     "phoneTop": "none",
-     "phoneBottom": "buy-bar",
+     "phone": "buy-bar",
      "desktop": "none"
     }
    },
@@ -294,6 +325,16 @@
     }
    }
   },
+  "translations": [
+   {
+    "locale": "bn",
+    "marketId": null,
+    "fields": {
+     "News": "খবর",
+     "Support": "সাপোর্ট"
+    }
+   }
+  ],
   "privatePages": {
    "pages": {
     "cart": {
@@ -409,7 +450,7 @@
    "labels": {},
    "icons": {},
    "compiled": {
-    "anatomy": 5,
+    "anatomy": 1,
     "sanitizer": 0,
     "css": {}
    }

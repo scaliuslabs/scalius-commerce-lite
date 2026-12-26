@@ -17,7 +17,8 @@ import ThemeFonts from "../components/ThemeFonts.astro";
 import ThemeHead from "../components/ThemeHead.astro";
 import ThemePreviewBar from "../components/ThemePreviewBar.astro";
 import { getLayoutData, type LayoutData } from "@/lib/api";
-import { resolveRequestTheme } from "@/lib/storefront-theme-context";
+import { automaticContent, resolveRequestTheme } from "@/lib/storefront-theme-context";
+import { footerMenus } from "@/lib/footer-links";
 import { storefrontCopy } from "@/lib/storefront-copy";
 import { checkoutLanguageBaseCode } from "@scalius/shared/checkout-language-format";
 import { themePaint } from "@/lib/theme-paint";
@@ -204,6 +205,12 @@ const {
   language: themeLanguage,
 } = await resolveRequestTheme(Astro, layoutData);
 const chromeCopy = storefrontCopy(themeLanguage).chrome;
+// The merchant's footer menus, or the store's own while he has made none.
+const footerMenuList = footerMenus(
+  layoutData?.footerMenus,
+  { categories: automaticContent(layoutData).categories, policies: layoutData?.policies ?? [] },
+  { categories: storefrontCopy(themeLanguage).home.shopByCategory, policies: chromeCopy.footer.support, trackOrder: chromeCopy.nav.trackOrder },
+);
 const isThemePreview = themePreview !== null;
 // The stylesheets of the apps the page may show (theme-named, page-wide slots, its proxy page): immutable, cached files.
 // None on a buyer's page, where app components never render.
@@ -398,7 +405,7 @@ const { header: buyerHeader, footer: buyerFooter } = chromeTheme ? await buyerPa
     market: headerMarket({ matrix: layoutData?.markets, presence: marketPresence, currency: currencyCode, shopCurrency: layoutData?.currency?.shopCode ?? currencyCode, language: pageLanguage, pathname: Astro.url.pathname }),
   }),
   footer: hideFooter ? null : () => footerData({
-    theme: chromeTheme, storeName: storeDisplayName, storePhone, menus: layoutData?.footerMenus ?? [], policies: layoutData?.policies ?? [], business: businessInfo, social: storeSocial,
+    theme: chromeTheme, storeName: storeDisplayName, storePhone, menus: footerMenuList, policies: layoutData?.policies ?? [], business: businessInfo, social: storeSocial,
   }),
 }) : { header: null, footer: null };
 // The store's own surfaces this page draws, linked in the head (lib/surface-sheets.ts): the header and
@@ -684,7 +691,7 @@ const pageStoreTimeZone = storeTimeZone();
       !hideFooter && (
         <div data-theme-section-id={isThemePreview ? THEME_EDITOR_MARKS.footer : undefined}>
           <Footer
-            menus={layoutData?.footerMenus ?? []}
+            menus={footerMenuList}
             storeName={storeDisplayName}
             storePhone={storePhone}
             social={storeSocial}

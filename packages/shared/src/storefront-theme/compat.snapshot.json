@@ -1,5 +1,5 @@
 {
- "version": 16,
+ "version": 17,
  "oldestReadable": 10,
  "sections": {
   "hero": {
@@ -419,7 +419,6 @@
        "round-small",
        "round-row",
        "icons",
-       "quad",
        "square"
       ]
      },
@@ -2940,16 +2939,28 @@
   "properties": {
    "version": {
     "type": "number",
-    "const": 16
+    "const": 17
    },
    "template": {
     "type": "string",
     "enum": [
-     "department-mall",
+     "department",
      "boutique",
-     "marketplace",
-     "daily-essentials",
-     "showcase-landing"
+     "one-product"
+    ]
+   },
+   "style": {
+    "type": "string",
+    "enum": [
+     "ink",
+     "grocer",
+     "signal",
+     "linen",
+     "blush",
+     "loom",
+     "midnight",
+     "paper",
+     "bold"
     ]
    },
    "tokens": {
@@ -2995,8 +3006,7 @@
      "typeScale": {
       "type": "string",
       "enum": [
-       "flat",
-       "retail",
+       "standard",
        "display"
       ]
      },
@@ -3021,14 +3031,12 @@
       "enum": [
        "square",
        "subtle",
-       "rounded",
-       "soft"
+       "rounded"
       ]
      },
      "buttonShape": {
       "type": "string",
       "enum": [
-       "square",
        "radius",
        "pill"
       ]
@@ -3037,8 +3045,7 @@
       "type": "string",
       "enum": [
        "flat",
-       "hairline",
-       "raised"
+       "hairline"
       ]
      },
      "imageRatio": {
@@ -3062,16 +3069,6 @@
        "light",
        "dark",
        "brand"
-      ]
-     },
-     "container": {
-      "type": "string",
-      "enum": [
-       "1200",
-       "1290",
-       "1360",
-       "1440",
-       "full"
       ]
      },
      "pagePaint": {
@@ -3159,8 +3156,7 @@
      "surface",
      "imageRatio",
      "imageFit",
-     "headerTone",
-     "container"
+     "headerTone"
     ],
     "additionalProperties": false
    },
@@ -3193,6 +3189,9 @@
        }
       ]
      },
+     "lightLogo": {
+      "type": "boolean"
+     },
      "footerLogo": {
       "anyOf": [
        {
@@ -3218,6 +3217,7 @@
      "logo",
      "logoWidth",
      "darkLogo",
+     "lightLogo",
      "footerLogo",
      "favicon"
     ],
@@ -4001,14 +4001,6 @@
          "beside-filters"
         ]
        },
-       "phoneBar": {
-        "type": "string",
-        "enum": [
-         "standard",
-         "pill-row",
-         "split-sheet"
-        ]
-       },
        "links": {
         "type": "string",
         "enum": [
@@ -4042,7 +4034,6 @@
        "paging",
        "surface",
        "band",
-       "phoneBar",
        "links",
        "phoneBanner",
        "maxColumns"
@@ -4246,28 +4237,6 @@
            "settings"
           ],
           "additionalProperties": false
-         },
-         {
-          "type": "object",
-          "properties": {
-           "variant": {
-            "type": "string",
-            "const": "marketplace-3col"
-           },
-           "settings": {
-            "type": "object",
-            "properties": {},
-            "additionalProperties": false
-           },
-           "bindings": {
-            "$ref": "#/$defs/__schema5"
-           }
-          },
-          "required": [
-           "variant",
-           "settings"
-          ],
-          "additionalProperties": false
          }
         ]
        },
@@ -4288,14 +4257,7 @@
        "sticky": {
         "type": "object",
         "properties": {
-         "phoneTop": {
-          "type": "string",
-          "enum": [
-           "none",
-           "anchor-bar"
-          ]
-         },
-         "phoneBottom": {
+         "phone": {
           "type": "string",
           "enum": [
            "none",
@@ -4306,14 +4268,12 @@
           "type": "string",
           "enum": [
            "none",
-           "anchor-bar",
            "product-bar"
           ]
          }
         },
         "required": [
-         "phoneTop",
-         "phoneBottom",
+         "phone",
          "desktop"
         ],
         "additionalProperties": false
@@ -4620,9 +4580,16 @@
           "const": "product"
          },
          "productId": {
-          "type": "string",
-          "minLength": 1,
-          "maxLength": 64
+          "anyOf": [
+           {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64
+           },
+           {
+            "type": "null"
+           }
+          ]
          }
         },
         "required": [
@@ -4683,6 +4650,7 @@
   "required": [
    "version",
    "template",
+   "style",
    "tokens",
    "brand",
    "blocks",
@@ -5527,7 +5495,6 @@
            "round-small",
            "round-row",
            "icons",
-           "quad",
            "square"
           ]
          },

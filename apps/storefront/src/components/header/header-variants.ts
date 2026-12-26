@@ -9,7 +9,8 @@
  * row for `search-first` that folds away on scroll, so the sticky stack
  * stays under 120px.
  */
-import type { StorefrontBlockVariant } from "@scalius/shared/storefront-theme";
+import type { StorefrontBlockVariant, StorefrontThemeDocument } from "@scalius/shared/storefront-theme";
+import { surfaceIsDark } from "../footer/footer-model";
 
 type HeaderVariant = StorefrontBlockVariant<"header">;
 
@@ -23,6 +24,8 @@ export interface HeaderLogo {
   darkSrc: string;
   /** The theme opens dark: the dark logo loads first, the other only if it shows. */
   darkFirst: boolean;
+  /** The class that draws the logo in one light colour where it stands on a dark surface ("" for never). */
+  light: "" | "logo-light" | "dark:logo-light";
   alt: string;
   width: number;
 }
@@ -115,4 +118,11 @@ export function headerSpec(variant: string, settings: Record<string, unknown>): 
     search: layout === "search-first" && search === "icon" ? "field" : search,
     cartTotal: settings.cartTotal === true,
   };
+}
+
+/** How the logo on `surface` is made light (`brand.lightLogo`): never, on dark pages, or on every page where the surface is dark anyway. */
+export function lightLogoClass(theme: Pick<StorefrontThemeDocument, "tokens" | "brand">, surface: "header" | "background"): HeaderLogo["light"] {
+  const { tokens, brand } = theme;
+  if (!brand.lightLogo || brand.darkLogo) return "";
+  return surfaceIsDark(tokens.colors, tokens.headerTone, surface) ? "logo-light" : "dark:logo-light";
 }

@@ -8,11 +8,9 @@
 /** A product page: today's page (classic) or one template's own product page. */
 export const PRODUCT_PAGE_TEMPLATE_IDS = [
   "classic",
-  "department-mall",
+  "department",
   "boutique",
-  "marketplace",
-  "daily-essentials",
-  "showcase-landing",
+  "one-product",
 ] as const;
 
 /** A listing: a layout, or where its filters sit. */

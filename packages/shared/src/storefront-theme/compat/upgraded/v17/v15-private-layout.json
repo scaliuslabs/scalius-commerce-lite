@@ -1,7 +1,8 @@
 [
  {
-  "version": 16,
-  "template": "department-mall",
+  "version": 17,
+  "template": "department",
+  "style": "ink",
   "tokens": {
    "colors": {
     "background": "#ffffff",
@@ -27,7 +28,7 @@
    "darkColors": null,
    "colorSchemeToggle": false,
    "typography": "retail",
-   "typeScale": "retail",
+   "typeScale": "standard",
    "headingCase": "sentence",
    "density": "compact",
    "radius": "subtle",
@@ -35,13 +36,13 @@
    "surface": "hairline",
    "imageRatio": "square",
    "imageFit": "cover",
-   "headerTone": "light",
-   "container": "1200"
+   "headerTone": "light"
   },
   "brand": {
    "logo": null,
    "logoWidth": 180,
    "darkLogo": null,
+   "lightLogo": false,
    "footerLogo": null,
    "favicon": null
   },
@@ -110,7 +111,6 @@
     "paging": "numbered",
     "surface": "muted",
     "band": "standard",
-    "phoneBar": "standard",
     "links": "chips",
     "phoneBanner": true,
     "maxColumns": null
@@ -136,8 +136,7 @@
      "related"
     ],
     "sticky": {
-     "phoneTop": "none",
-     "phoneBottom": "buy-bar",
+     "phone": "buy-bar",
      "desktop": "none"
     }
    },
@@ -151,19 +150,19 @@
     }
    },
    "checkout": {
-    "summary": "side",
-    "paymentChoices": "list"
+    "summary": "top",
+    "paymentChoices": "tiles"
    },
    "receipt": {
-    "layout": "stacked",
+    "layout": "split",
     "sections": [
+     "items",
      "order",
-     "delivery",
-     "items"
+     "delivery"
     ]
    },
    "account": {
-    "navigation": "tabs"
+    "navigation": "sidebar"
    }
   },
   "pages": {
@@ -295,20 +294,130 @@
    }
   },
   "privatePages": {
-   "pages": {},
+   "pages": {
+    "cart": {
+     "frame": "narrow",
+     "layout": [
+      {
+       "type": "part",
+       "part": "progress"
+      },
+      {
+       "type": "part",
+       "part": "notices"
+      },
+      {
+       "type": "layout",
+       "layout": "stack",
+       "children": [
+        {
+         "type": "layout",
+         "layout": "stack",
+         "children": [
+          {
+           "type": "layout",
+           "layout": "fold",
+           "children": [
+            {
+             "type": "part",
+             "part": "lines"
+            },
+            {
+             "type": "part",
+             "part": "summary"
+            },
+            {
+             "type": "part",
+             "part": "discount"
+            },
+            {
+             "type": "target",
+             "target": "cart.page.summary"
+            }
+           ]
+          },
+          {
+           "type": "target",
+           "target": "cart.page.below"
+          },
+          {
+           "type": "part",
+           "part": "empty"
+          }
+         ]
+        },
+        {
+         "type": "part",
+         "part": "details"
+        }
+       ]
+      }
+     ]
+    },
+    "cartDrawer": {
+     "frame": "wide",
+     "layout": [
+      {
+       "type": "part",
+       "part": "header"
+      },
+      {
+       "type": "part",
+       "part": "added"
+      },
+      {
+       "type": "layout",
+       "layout": "scroll",
+       "children": [
+        {
+         "type": "part",
+         "part": "lines"
+        }
+       ]
+      },
+      {
+       "type": "part",
+       "part": "undo"
+      },
+      {
+       "type": "part",
+       "part": "offers"
+      },
+      {
+       "type": "layout",
+       "layout": "group",
+       "children": [
+        {
+         "type": "part",
+         "part": "summary"
+        },
+        {
+         "type": "target",
+         "target": "cart_drawer.footer"
+        },
+        {
+         "type": "part",
+         "part": "actions"
+        }
+       ]
+      }
+     ]
+    }
+   },
    "tokens": {},
    "labels": {},
    "icons": {},
    "compiled": {
-    "anatomy": 5,
+    "anatomy": 1,
     "sanitizer": 0,
     "css": {}
    }
   }
  },
  {
-  "version": 16,
+  "version": 17,
   "template": "boutique",
+  "style": "linen",
   "tokens": {
    "colors": {
     "background": "#f6f4ef",
@@ -342,13 +451,13 @@
    "surface": "flat",
    "imageRatio": "square",
    "imageFit": "cover",
-   "headerTone": "light",
-   "container": "1200"
+   "headerTone": "light"
   },
   "brand": {
    "logo": null,
    "logoWidth": 180,
    "darkLogo": null,
+   "lightLogo": false,
    "footerLogo": null,
    "favicon": null
   },
@@ -412,7 +521,6 @@
     "paging": "numbered",
     "surface": "page",
     "band": "inline",
-    "phoneBar": "standard",
     "links": "chips",
     "phoneBanner": true,
     "maxColumns": null
@@ -442,8 +550,7 @@
      "related"
     ],
     "sticky": {
-     "phoneTop": "none",
-     "phoneBottom": "none",
+     "phone": "none",
      "desktop": "none"
     }
    },
@@ -613,15 +720,16 @@
    "labels": {},
    "icons": {},
    "compiled": {
-    "anatomy": 5,
+    "anatomy": 1,
     "sanitizer": 0,
     "css": {}
    }
   }
  },
  {
-  "version": 16,
-  "template": "marketplace",
+  "version": 17,
+  "template": "department",
+  "style": "signal",
   "tokens": {
    "colors": {
     "background": "#ffffff",
@@ -647,7 +755,7 @@
    "darkColors": null,
    "colorSchemeToggle": false,
    "typography": "market",
-   "typeScale": "flat",
+   "typeScale": "standard",
    "headingCase": "sentence",
    "density": "compact",
    "radius": "subtle",
@@ -655,13 +763,13 @@
    "surface": "flat",
    "imageRatio": "square",
    "imageFit": "contain",
-   "headerTone": "dark",
-   "container": "full"
+   "headerTone": "dark"
   },
   "brand": {
    "logo": null,
    "logoWidth": 180,
    "darkLogo": null,
+   "lightLogo": false,
    "footerLogo": null,
    "favicon": null
   },
@@ -729,7 +837,6 @@
     "paging": "numbered",
     "surface": "muted",
     "band": "standard",
-    "phoneBar": "split-sheet",
     "links": "chips",
     "phoneBanner": true,
     "maxColumns": null
@@ -742,8 +849,14 @@
      }
     },
     "buyBox": {
-     "variant": "marketplace-3col",
-     "settings": {}
+     "variant": "classic",
+     "settings": {
+      "cta": "stack",
+      "features": false,
+      "details": "below",
+      "emi": false,
+      "whatsapp": false
+     }
     },
     "below": [
      "about_bullets",
@@ -754,8 +867,7 @@
      "related"
     ],
     "sticky": {
-     "phoneTop": "anchor-bar",
-     "phoneBottom": "buy-bar",
+     "phone": "buy-bar",
      "desktop": "none"
     }
    },
@@ -770,14 +882,14 @@
    },
    "checkout": {
     "summary": "side",
-    "paymentChoices": "list"
+    "paymentChoices": "tiles"
    },
    "receipt": {
     "layout": "stacked",
     "sections": [
-     "order",
      "delivery",
-     "items"
+     "items",
+     "order"
     ]
    },
    "account": {
@@ -849,7 +961,7 @@
      "type": "category_tiles",
      "version": 1,
      "settings": {
-      "style": "quad",
+      "style": "square",
       "title": "Shop by category",
       "categoryIds": [
        "cat-0",
@@ -910,391 +1022,110 @@
    }
   },
   "privatePages": {
-   "pages": {},
+   "pages": {
+    "cartDrawer": {
+     "layout": [
+      {
+       "type": "part",
+       "part": "header"
+      },
+      {
+       "type": "part",
+       "part": "added"
+      },
+      {
+       "type": "layout",
+       "layout": "scroll",
+       "children": [
+        {
+         "type": "part",
+         "part": "lines"
+        }
+       ]
+      },
+      {
+       "type": "part",
+       "part": "undo"
+      },
+      {
+       "type": "part",
+       "part": "offers"
+      },
+      {
+       "type": "layout",
+       "layout": "group",
+       "children": [
+        {
+         "type": "part",
+         "part": "summary"
+        },
+        {
+         "type": "target",
+         "target": "cart_drawer.footer"
+        },
+        {
+         "type": "part",
+         "part": "actions"
+        }
+       ]
+      }
+     ]
+    }
+   },
    "tokens": {},
    "labels": {},
    "icons": {},
    "compiled": {
-    "anatomy": 5,
+    "anatomy": 1,
     "sanitizer": 0,
     "css": {}
    }
   }
  },
  {
-  "version": 16,
-  "template": "daily-essentials",
+  "version": 17,
+  "template": "boutique",
+  "style": "linen",
   "tokens": {
    "colors": {
-    "background": "#ffffff",
-    "foreground": "#15231b",
-    "card": "#ffffff",
-    "card-foreground": "#15231b",
-    "popover": "#ffffff",
-    "popover-foreground": "#15231b",
-    "primary": "#0b7a3e",
-    "primary-foreground": "#ffffff",
-    "secondary": "#f1f6f1",
-    "secondary-foreground": "#15231b",
-    "muted": "#f1f6f1",
-    "muted-foreground": "#4b5a51",
-    "accent": "#e3f4e6",
-    "accent-foreground": "#0b4f2a",
-    "destructive": "#c0262d",
+    "background": "#f6f4ef",
+    "foreground": "#242220",
+    "card": "#f6f4ef",
+    "card-foreground": "#242220",
+    "popover": "#f6f4ef",
+    "popover-foreground": "#242220",
+    "primary": "#242220",
+    "primary-foreground": "#f6f4ef",
+    "secondary": "#ebe7df",
+    "secondary-foreground": "#242220",
+    "muted": "#ebe7df",
+    "muted-foreground": "#5a554d",
+    "accent": "#e3ddd2",
+    "accent-foreground": "#242220",
+    "destructive": "#9b1c1c",
     "destructive-foreground": "#ffffff",
-    "border": "#dde8de",
-    "input": "#c6d6c8"
+    "border": "#d9d3c7",
+    "input": "#c9c1b3"
    },
    "colorScheme": "light",
    "darkColors": null,
    "colorSchemeToggle": false,
-   "typography": "fresh",
-   "typeScale": "retail",
+   "typography": "editorial",
+   "typeScale": "display",
    "headingCase": "sentence",
-   "density": "compact",
-   "radius": "rounded",
+   "density": "airy",
+   "radius": "square",
    "buttonShape": "radius",
    "surface": "flat",
    "imageRatio": "square",
-   "imageFit": "contain",
-   "headerTone": "light",
-   "container": "1360"
-  },
-  "brand": {
-   "logo": null,
-   "logoWidth": 180,
-   "darkLogo": null,
-   "footerLogo": null,
-   "favicon": null
-  },
-  "blocks": {
-   "topBar": {
-    "variant": "utility",
-    "settings": {
-     "text": "Free delivery inside Dhaka on orders over ৳3,000",
-     "link": "/delivery"
-    }
-   },
-   "header": {
-    "variant": "search-first",
-    "settings": {
-     "search": "scoped",
-     "rowTone": "page",
-     "cartTotal": true
-    }
-   },
-   "navigation": {
-    "source": "tree+menu",
-    "maxTopItems": 16,
-    "linkBudget": 150
-   },
-   "desktopNav": {
-    "variant": "sticky-category-bar",
-    "settings": {
-     "flyouts": "cascading"
-    }
-   },
-   "mobileNav": {
-    "variant": "bottom-tabs",
-    "settings": {
-     "tabs": [
-      {
-       "kind": "home"
-      },
-      {
-       "kind": "categories"
-      },
-      {
-       "kind": "offers"
-      },
-      {
-       "kind": "account"
-      }
-     ],
-     "drawer": "drill-in"
-    }
-   },
-   "card": {
-    "variant": "standard",
-    "settings": {
-     "facts": "none",
-     "action": "quick-add",
-     "hoverImage": false
-    }
-   },
-   "listing": {
-    "layout": {
-     "variant": "grid",
-     "settings": {}
-    },
-    "searchLayout": "same",
-    "descriptionPlacement": "below",
-    "filters": {
-     "style": "sidebar-comfortable",
-     "openByDefault": true,
-     "searchPlacement": "same",
-     "ruled": false
-    },
-    "toolbar": [
-     "breadcrumb",
-     "result-count",
-     "sort",
-     "applied-chips"
-    ],
-    "phoneLayout": "grid",
-    "paging": "numbered",
-    "surface": "muted",
-    "band": "standard",
-    "phoneBar": "standard",
-    "links": "chips",
-    "phoneBanner": true,
-    "maxColumns": null
-   },
-   "product": {
-    "gallery": {
-     "variant": "thumbs-left",
-     "settings": {
-      "phoneSideThumbnails": false
-     }
-    },
-    "buyBox": {
-     "variant": "classic",
-     "settings": {
-      "cta": "row",
-      "features": false,
-      "details": "below",
-      "emi": false,
-      "whatsapp": true
-     }
-    },
-    "below": [
-     "description",
-     "related"
-    ],
-    "sticky": {
-     "phoneTop": "none",
-     "phoneBottom": "none",
-     "desktop": "none"
-    }
-   },
-   "footer": {
-    "variant": "directory",
-    "settings": {
-     "style": "columns",
-     "tagline": "Handwoven sarees and genuine electronics, delivered across Bangladesh.",
-     "about": "Nakshi Bazar started as one stall in New Market in 2009.\n\nToday we ship to all 64 districts from our warehouse in Tejgaon, with cash on delivery and official warranty.",
-     "copyright": "Nakshi Bazar Limited"
-    }
-   },
-   "checkout": {
-    "summary": "side",
-    "paymentChoices": "list"
-   },
-   "receipt": {
-    "layout": "stacked",
-    "sections": [
-     "order",
-     "delivery",
-     "items"
-    ]
-   },
-   "account": {
-    "navigation": "tabs"
-   }
-  },
-  "pages": {
-   "home": [
-    {
-     "id": "hero",
-     "type": "hero",
-     "version": 1,
-     "settings": {
-      "layout": "full-bleed",
-      "slides": [
-       {
-        "image": "banner-eid",
-        "phoneImage": "phone-eid",
-        "focalPoint": {
-         "x": 50,
-         "y": 40
-        },
-        "alt": "Campaign photo: eid",
-        "heading": "Eid collection 2026",
-        "text": "Handwoven jamdani, delivered in 2 days across Dhaka",
-        "buttonLabel": "Shop the edit",
-        "link": "/collections/col-eid"
-       },
-       {
-        "image": "banner-tech",
-        "focalPoint": {
-         "x": 50,
-         "y": 40
-        },
-        "alt": "Campaign photo: tech",
-        "heading": "Galaxy A56 5G",
-        "text": "From ৳48,999 or ৳4,083/month EMI",
-        "buttonLabel": "Buy now",
-        "link": "/products/galaxy-a56"
-       },
-       {
-        "image": "banner-boishakh",
-        "focalPoint": {
-         "x": 50,
-         "y": 40
-        },
-        "alt": "Campaign photo: boishakh",
-        "heading": "হাতে বোনা ঢাকাই জামদানি শাড়ি, সুতি ও রেশমের মিশ্রণে তৈরি, নকশিকাঁথা ফোঁড়ের পাড় সহ উৎসবের বিশেষ সংস্করণ",
-        "buttonLabel": "কিনুন",
-        "link": "/collections/col-eid"
-       }
-      ],
-      "sideBanners": [
-       {
-        "mediaId": "banner-side-1",
-        "alt": "Free delivery over ৳3,000",
-        "href": "/pages/delivery"
-       },
-       {
-        "mediaId": "banner-side-2",
-        "alt": "Laptops for students",
-        "href": "/categories/laptops"
-       }
-      ]
-     }
-    },
-    {
-     "id": "categories",
-     "type": "category_tiles",
-     "version": 1,
-     "settings": {
-      "style": "photo",
-      "title": "Shop by category",
-      "categoryIds": [
-       "cat-0",
-       "cat-1",
-       "cat-2",
-       "cat-3",
-       "cat-4",
-       "cat-5",
-       "cat-6",
-       "cat-7",
-       "cat-8",
-       "cat-9",
-       "cat-10",
-       "cat-11"
-      ]
-     }
-    },
-    {
-     "id": "popular",
-     "type": "product_grid",
-     "version": 1,
-     "settings": {
-      "title": "Top selling products",
-      "source": {
-       "kind": "popular"
-      },
-      "columns": 4,
-      "rows": 1
-     }
-    },
-    {
-     "id": "brands",
-     "type": "brand_wall",
-     "version": 1,
-     "settings": {
-      "title": "Official brand partners",
-      "style": "rail"
-     }
-    },
-    {
-     "id": "offers",
-     "type": "product_grid",
-     "version": 1,
-     "settings": {
-      "title": "Best sellers this week",
-      "source": {
-       "kind": "on-sale"
-      },
-      "columns": 4,
-      "rows": 2
-     }
-    }
-   ],
-   "homeMode": {
-    "kind": "sections"
-   },
-   "landing": {},
-   "templates": {
-    "product": {
-     "sections": [],
-     "main": 0
-    },
-    "collection": {
-     "sections": [],
-     "main": 0
-    },
-    "page": {
-     "sections": [],
-     "main": 0
-    }
-   }
-  },
-  "privatePages": {
-   "pages": {},
-   "tokens": {},
-   "labels": {},
-   "icons": {},
-   "compiled": {
-    "anatomy": 5,
-    "sanitizer": 0,
-    "css": {}
-   }
-  }
- },
- {
-  "version": 16,
-  "template": "showcase-landing",
-  "tokens": {
-   "colors": {
-    "background": "#ffffff",
-    "foreground": "#1d1c1a",
-    "card": "#ffffff",
-    "card-foreground": "#1d1c1a",
-    "popover": "#ffffff",
-    "popover-foreground": "#1d1c1a",
-    "primary": "#1d1c1a",
-    "primary-foreground": "#fbfaf7",
-    "secondary": "#f1eee8",
-    "secondary-foreground": "#1d1c1a",
-    "muted": "#f1eee8",
-    "muted-foreground": "#5d5850",
-    "accent": "#e9e3d8",
-    "accent-foreground": "#1d1c1a",
-    "destructive": "#b42318",
-    "destructive-foreground": "#ffffff",
-    "border": "#e5e0d6",
-    "input": "#d3ccbf"
-   },
-   "colorScheme": "light",
-   "darkColors": null,
-   "colorSchemeToggle": false,
-   "typography": "retail",
-   "typeScale": "display",
-   "headingCase": "sentence",
-   "density": "comfortable",
-   "radius": "rounded",
-   "buttonShape": "pill",
-   "surface": "flat",
-   "imageRatio": "square",
    "imageFit": "cover",
-   "headerTone": "light",
-   "container": "1200"
+   "headerTone": "light"
   },
   "brand": {
    "logo": null,
    "logoWidth": 180,
    "darkLogo": null,
+   "lightLogo": false,
    "footerLogo": null,
    "favicon": null
   },
@@ -1330,9 +1161,9 @@
    "card": {
     "variant": "standard",
     "settings": {
-     "facts": "none",
-     "action": "full",
-     "hoverImage": false
+     "facts": "swatches",
+     "action": "none",
+     "hoverImage": true
     }
    },
    "listing": {
@@ -1343,31 +1174,31 @@
     "searchLayout": "same",
     "descriptionPlacement": "below",
     "filters": {
-     "style": "drawer",
+     "style": "bar-dropdowns",
      "openByDefault": false,
      "searchPlacement": "same",
      "ruled": false
     },
     "toolbar": [
-     "subcategory-pills",
-     "facet-value-chips",
+     "breadcrumb",
      "result-count",
      "sort",
      "applied-chips"
     ],
     "phoneLayout": "grid",
     "paging": "numbered",
-    "surface": "muted",
-    "band": "standard",
-    "phoneBar": "standard",
-    "links": "tabs",
+    "surface": "page",
+    "band": "inline",
+    "links": "chips",
     "phoneBanner": true,
     "maxColumns": null
    },
    "product": {
     "gallery": {
-     "variant": "thumbs-below",
-     "settings": {}
+     "variant": "thumbs-left",
+     "settings": {
+      "phoneSideThumbnails": false
+     }
     },
     "buyBox": {
      "variant": "classic",
@@ -1376,17 +1207,18 @@
       "features": false,
       "details": "buy-box",
       "emi": false,
-      "whatsapp": true
+      "whatsapp": false
      }
     },
     "below": [
-     "content_blocks",
      "description",
-     "reviews"
+     "content_blocks",
+     "policies",
+     "reviews",
+     "related"
     ],
     "sticky": {
-     "phoneTop": "none",
-     "phoneBottom": "buy-bar",
+     "phone": "none",
      "desktop": "none"
     }
    },
@@ -1422,7 +1254,7 @@
      "type": "hero",
      "version": 1,
      "settings": {
-      "layout": "full-bleed",
+      "layout": "split",
       "slides": [
        {
         "image": "banner-eid",
@@ -1476,14 +1308,13 @@
      }
     },
     {
-     "id": "promise",
-     "type": "usp_strip",
+     "id": "intro",
+     "type": "editorial",
      "version": 1,
      "settings": {
-      "style": "icons",
-      "source": {
-       "kind": "delivery-facts"
-      }
+      "layout": "rich-text",
+      "heading": "Made by hand in Bangladesh",
+      "body": "Every saree is woven by a master weaver in Narayanganj.\n\nWe pay fair wages and ship from our own warehouse in Dhaka."
      }
     },
     {
@@ -1495,24 +1326,12 @@
       "source": {
        "kind": "newest"
       },
-      "columns": 3,
+      "columns": 4,
       "rows": 2
      }
     },
     {
-     "id": "feature",
-     "type": "editorial",
-     "version": 1,
-     "settings": {
-      "layout": "image-with-text",
-      "heading": "Made by hand in Bangladesh",
-      "body": "Every saree is woven by a master weaver in Narayanganj.\n\nWe pay fair wages and ship from our own warehouse in Dhaka.",
-      "mediaId": null,
-      "imageSide": "end"
-     }
-    },
-    {
-     "id": "highlights",
+     "id": "values",
      "type": "editorial",
      "version": 1,
      "settings": {
@@ -1531,44 +1350,16 @@
      }
     },
     {
-     "id": "faq",
-     "type": "faq",
+     "id": "newsletter",
+     "type": "newsletter",
      "version": 1,
      "settings": {
-      "heading": "Frequently asked questions",
-      "items": [
-       {
-        "question": "Do you deliver outside Dhaka?",
-        "answer": "Yes, to all 64 districts in 2-4 days. Delivery is ৳120 outside Dhaka."
-       },
-       {
-        "question": "Can I pay cash on delivery?",
-        "answer": "Yes. You can also pay with bKash, Nagad or a card."
-       },
-       {
-        "question": "ফেরত দেওয়ার নিয়ম কী?",
-        "answer": "হাতে বোনা ঢাকাই জামদানি শাড়ি, সুতি ও রেশমের মিশ্রণে তৈরি, নকশিকাঁথা ফোঁড়ের পাড় সহ উৎসবের বিশেষ সংস্করণ"
-       },
-       {
-        "question": "Do phones come with an official warranty?",
-        "answer": "Every phone and laptop has the brand's official warranty. Keep the box and the invoice."
-       }
-      ]
-     }
-    },
-    {
-     "id": "order",
-     "type": "banner",
-     "version": 1,
-     "settings": {
-      "layout": "full",
-      "heading": "Winter shawls are here",
-      "text": "Pashmina and cotton shawls woven in Rajshahi, from ৳1,250.",
-      "mediaId": "banner-shawl",
-      "cta": {
-       "label": "Shop shawls",
-       "href": "/categories/women"
-      }
+      "heading": "Get Eid offers first",
+      "text": "SMS and email, twice a month. Unsubscribe any time.",
+      "mediaId": "banner-eid",
+      "email": "optional",
+      "whatsapp": false,
+      "buttonLabel": "Subscribe"
      }
     }
    ],
@@ -1592,12 +1383,149 @@
    }
   },
   "privatePages": {
-   "pages": {},
+   "pages": {
+    "cart": {
+     "layout": [
+      {
+       "type": "part",
+       "part": "notices"
+      },
+      {
+       "type": "layout",
+       "layout": "columns",
+       "hook": "acme-grid",
+       "children": [
+        {
+         "type": "layout",
+         "layout": "stack",
+         "children": [
+          {
+           "type": "part",
+           "part": "lines"
+          },
+          {
+           "type": "target",
+           "target": "cart.page.below"
+          },
+          {
+           "type": "part",
+           "part": "empty"
+          }
+         ]
+        },
+        {
+         "type": "layout",
+         "layout": "stack",
+         "hook": "acme-side",
+         "children": [
+          {
+           "type": "part",
+           "part": "summary"
+          },
+          {
+           "type": "part",
+           "part": "discount"
+          },
+          {
+           "type": "target",
+           "target": "cart.page.summary"
+          },
+          {
+           "type": "part",
+           "part": "details"
+          }
+         ]
+        }
+       ]
+      }
+     ],
+     "items": {
+      "line": [
+       {
+        "type": "layout",
+        "layout": "grid",
+        "hook": "acme-line",
+        "children": [
+         {
+          "type": "part",
+          "part": "image"
+         },
+         {
+          "type": "layout",
+          "layout": "stack",
+          "children": [
+           {
+            "type": "part",
+            "part": "title"
+           },
+           {
+            "type": "part",
+            "part": "details"
+           },
+           {
+            "type": "part",
+            "part": "inputs"
+           },
+           {
+            "type": "target",
+            "target": "cart.line.after"
+           }
+          ]
+         },
+         {
+          "type": "layout",
+          "layout": "stack",
+          "children": [
+           {
+            "type": "part",
+            "part": "price"
+           },
+           {
+            "type": "part",
+            "part": "quantity"
+           },
+           {
+            "type": "part",
+            "part": "remove"
+           }
+          ]
+         }
+        ]
+       },
+       {
+        "type": "part",
+        "part": "limit"
+       },
+       {
+        "type": "part",
+        "part": "issue"
+       },
+       {
+        "type": "part",
+        "part": "rule"
+       }
+      ]
+     }
+    },
+    "cartDrawer": {
+     "frame": "wide"
+    }
+   },
    "tokens": {},
-   "labels": {},
-   "icons": {},
+   "labels": {
+    "cart.heading": {
+     "en": "Your Cart",
+     "bn": "আপনার কার্ট"
+    }
+   },
+   "icons": {
+    "cart.empty": {
+     "app": "acme.studio",
+     "file": "icons/bag.svg"
+    }
+   },
    "compiled": {
-    "anatomy": 5,
+    "anatomy": 1,
     "sanitizer": 0,
     "css": {}
    }

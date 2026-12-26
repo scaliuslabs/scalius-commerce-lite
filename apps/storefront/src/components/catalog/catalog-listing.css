@@ -205,33 +205,7 @@
   white-space: nowrap;
 }
 
-.catalog-mass-retail-phone-bar {
-  background: var(--background);
-  border-bottom: 1px solid var(--border);
-}
-
-.catalog-mass-retail-phone-bar label:has([data-catalog-sort]) {
-  flex: none;
-  width: 8rem;
-}
-
-.catalog-mass-retail-phone-bar select {
-  border-radius: 9999px;
-  box-shadow: none;
-}
-
-.catalog-mass-retail-phone-bar nav a {
-  padding-inline: 0.75rem;
-}
-
-.catalog-mass-retail-desktop-chips.catalog-chip-row {
-  display: none;
-}
-
 @media (min-width: 64rem) {
-  .catalog-mass-retail-desktop-chips.catalog-chip-row {
-    display: flex;
-  }
   .catalog-band[data-boutique-bar] {
     padding-block: 2.5rem 0;
   }
@@ -301,10 +275,6 @@
 
 .catalog-facet {
   border-bottom: 1px solid var(--border);
-}
-
-.catalog-mobile-facet-title {
-  display: none;
 }
 
 .catalog-facet-summary {
@@ -847,208 +817,6 @@
     flex-direction: column;
     justify-content: flex-end;
   }
-
-  .catalog-marketplace-phone-bar {
-    display: flex;
-    flex-direction: column;
-    margin-inline: -1rem;
-    border-bottom: 1px solid var(--border);
-  }
-
-  .catalog-marketplace-phone-controls {
-    display: flex;
-    align-items: center;
-    gap: 0.5rem;
-    min-height: 2.75rem;
-    overflow-x: auto;
-    padding-inline: 0.5rem;
-    white-space: nowrap;
-  }
-
-  .catalog-marketplace-filter-toggle {
-    width: 5rem;
-  }
-
-  .catalog-marketplace-phone-controls label {
-    flex: 0 0 auto;
-    max-width: 8rem;
-  }
-
-  .catalog-marketplace-phone-controls select {
-    min-width: 8rem;
-    max-width: 8rem;
-    border-radius: 9999px;
-  }
-
-  .catalog-marketplace-quick-filter {
-    display: inline-flex;
-    min-height: 2.75rem;
-    flex: 0 0 auto;
-    align-items: center;
-    padding-inline: 0.875rem;
-    border: 1px solid var(--border);
-    border-radius: 9999px;
-    background: var(--background);
-    font-size: var(--theme-text-small);
-    color: var(--foreground);
-  }
-
-  .catalog-marketplace-quick-filter.is-active {
-    border-color: var(--foreground);
-    background: var(--foreground);
-    color: var(--background);
-  }
-
-  #filter-section[data-mobile-facet-rail] .filter-sheet {
-    height: 88dvh;
-    max-height: 88dvh;
-    border-radius: 0;
-  }
-
-  #filter-section[data-mobile-facet-rail] .filter-sheet > div:first-child {
-    flex: 0 0 3.25rem;
-    padding: 0.25rem 0.75rem;
-  }
-
-  #filter-section[data-mobile-facet-rail] .catalog-filter-form {
-    position: relative;
-    display: flex;
-    min-height: 0;
-    flex-direction: column;
-    overflow: hidden;
-  }
-
-  #filter-section[data-mobile-facet-rail] .catalog-filter-groups {
-    display: block;
-    width: 31%;
-    min-height: 0;
-    flex: 1;
-    overflow-y: auto;
-    padding: 0;
-    background: var(--muted);
-  }
-
-  #filter-section[data-mobile-facet-rail] .catalog-facet {
-    border-bottom: 1px solid var(--border);
-  }
-
-  #filter-section[data-mobile-facet-rail] .catalog-facet-summary {
-    min-height: 3.25rem;
-    padding: 0.5rem 0.75rem;
-    font-size: var(--theme-text-small);
-    font-weight: 500;
-    white-space: normal;
-  }
-
-  #filter-section[data-mobile-facet-rail] .catalog-facet-summary > span:first-child {
-    overflow: visible;
-    text-overflow: clip;
-    white-space: normal;
-  }
-
-  #filter-section[data-mobile-facet-rail] .catalog-facet[open] > .catalog-facet-summary {
-    border-inline-start: 4px solid var(--primary);
-    padding-inline-start: 0.5rem;
-    background: var(--background);
-    color: var(--primary);
-    font-weight: 600;
-  }
-
-  #filter-section[data-mobile-facet-rail] .catalog-facet-chevron {
-    display: none;
-  }
-
-  #filter-section[data-mobile-facet-rail] .catalog-facet[open] > .catalog-mobile-facet-title {
-    position: absolute;
-    top: 0;
-    inset-inline-end: 0;
-    inset-inline-start: 31%;
-    z-index: 2;
-    display: block;
-    min-height: 3.5rem;
-    padding: 1rem;
-    background: var(--background);
-    font-size: var(--theme-text-body);
-  }
-
-  #filter-section[data-mobile-facet-rail] .catalog-facet-body {
-    position: absolute;
-    top: 3.5rem;
-    inset-inline-end: 0;
-    bottom: calc(4rem + env(safe-area-inset-bottom));
-    inset-inline-start: 31%;
-    z-index: 1;
-    display: flex;
-    align-content: flex-start;
-    flex-wrap: wrap;
-    gap: 0.5rem;
-    min-width: 0;
-    overflow-y: auto;
-    padding: 0.75rem;
-    background: var(--background);
-  }
-
-  #filter-section[data-mobile-facet-rail] .catalog-facet-values,
-  #filter-section[data-mobile-facet-rail] .catalog-facet-links {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 0.5rem;
-    width: 100%;
-  }
-
-  #filter-section[data-mobile-facet-rail] .catalog-facet-row {
-    position: relative;
-    min-height: 2.75rem;
-    width: auto;
-    padding: 0.5rem 0.75rem;
-    border: 1px solid var(--border);
-    border-radius: 9999px;
-    font-size: var(--theme-text-small);
-  }
-
-  #filter-section[data-mobile-facet-rail] .catalog-facet-row:has(input:checked) {
-    border-color: var(--foreground);
-    background: var(--foreground);
-    color: var(--background);
-  }
-
-  #filter-section[data-mobile-facet-rail] .catalog-facet-row:has(input:focus-visible) {
-    outline: 2px solid var(--ring);
-    outline-offset: 2px;
-  }
-
-  #filter-section[data-mobile-facet-rail] .catalog-facet-check:not(.sr-only) {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    opacity: 0;
-  }
-
-  #filter-section[data-mobile-facet-rail] .catalog-facet-count {
-    display: none;
-  }
-
-  #filter-section[data-mobile-facet-rail] .catalog-price-fields,
-  #filter-section[data-mobile-facet-rail] .catalog-price-slider,
-  #filter-section[data-mobile-facet-rail] .catalog-facet-search {
-    width: 100%;
-  }
-
-  /* The apply bar ends the sheet's column in flow, so the facet panes end where it starts
-     whatever its height (a reserve guessed in rem was a pixel short, then 16 over). */
-  #filter-section[data-mobile-facet-rail] .catalog-filter-form > div:last-child {
-    position: static;
-    flex: none;
-    padding: 0.5rem 0.75rem max(0.5rem, env(safe-area-inset-bottom));
-  }
-
-  #filter-section[data-mobile-facet-rail] [data-catalog-filter-apply] {
-    width: min(100%, 14rem);
-    justify-self: end;
-    border-radius: 9999px;
-    background: var(--accent);
-    color: var(--accent-foreground);
-  }
 }
 
 @media (min-width: 64rem) {
@@ -1178,7 +946,7 @@
   display: none;
 }
 
-/* Showcase collection links read as one navigation strip at every width. */
+/* Collection links (`listing.links: tabs`) read as one navigation strip at every width. */
 .catalog-showcase-tabs {
   width: 100%;
   gap: 0;

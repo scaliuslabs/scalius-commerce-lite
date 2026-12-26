@@ -33,7 +33,7 @@ import { currentRequestTheme } from "@/lib/storefront-theme-context";
 import { storefrontCopy } from "@/lib/storefront-copy";
 import { THEME_EDITOR_MARKS } from "@scalius/shared/theme-editor-bridge";
 import ThemeEditorMark from "@/components/ThemeEditorMark.astro";
-import { headerCondense, headerGeometryStyle, headerSpec, type HeaderLogo } from "./header-variants";
+import { headerCondense, headerGeometryStyle, headerSpec, lightLogoClass, type HeaderLogo } from "./header-variants";
 import {
   countNavigationLinks,
   estimateNavRowFit,
@@ -79,6 +79,7 @@ const logo: HeaderLogo = {
   src: brand.logo?.url ?? "",
   darkSrc: brand.darkLogo?.url ?? "",
   darkFirst: theme.tokens.colorScheme === "dark",
+  light: lightLogoClass(theme, (header.settings as { rowTone?: unknown }).rowTone === "header" ? "header" : "background"),
   alt: storeName || copy.home,
   width: normalizeHeaderLogoWidth(resolved.brand.logoWidth),
 };

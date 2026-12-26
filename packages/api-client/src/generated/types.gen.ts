@@ -504,24 +504,24 @@ export type MarketPresence = {
 };
 
 export type StorefrontThemeDocument = {
-    version: 16;
-    template: 'department-mall' | 'boutique' | 'marketplace' | 'daily-essentials' | 'showcase-landing';
+    version: 17;
+    template: 'department' | 'boutique' | 'one-product';
+    style: 'ink' | 'grocer' | 'signal' | 'linen' | 'blush' | 'loom' | 'midnight' | 'paper' | 'bold';
     tokens: {
         colors: StorefrontThemeColors;
         colorScheme: 'light' | 'dark' | 'system';
         darkColors: StorefrontThemeColors | null;
         colorSchemeToggle: boolean;
         typography: 'retail' | 'market' | 'editorial' | 'fresh' | 'beauty' | 'heritage' | 'tech' | 'bilingual';
-        typeScale: 'flat' | 'retail' | 'display';
+        typeScale: 'standard' | 'display';
         headingCase: 'sentence' | 'uppercase';
         density: 'dense' | 'compact' | 'comfortable' | 'airy';
-        radius: 'square' | 'subtle' | 'rounded' | 'soft';
-        buttonShape: 'square' | 'radius' | 'pill';
-        surface: 'flat' | 'hairline' | 'raised';
+        radius: 'square' | 'subtle' | 'rounded';
+        buttonShape: 'radius' | 'pill';
+        surface: 'flat' | 'hairline';
         imageRatio: 'square' | 'portrait' | 'landscape';
         imageFit: 'contain' | 'cover';
         headerTone: 'light' | 'dark' | 'brand';
-        container: '1200' | '1290' | '1360' | '1440' | 'full';
         pagePaint?: {
             kind: 'color';
             color: 'background' | 'foreground' | 'card' | 'card-foreground' | 'popover' | 'popover-foreground' | 'primary' | 'primary-foreground' | 'secondary' | 'secondary-foreground' | 'muted' | 'muted-foreground' | 'accent' | 'accent-foreground' | 'destructive' | 'destructive-foreground' | 'border' | 'input';
@@ -539,6 +539,7 @@ export type StorefrontThemeDocument = {
         logo: string | null;
         logoWidth: number;
         darkLogo: string | null;
+        lightLogo: boolean;
         footerLogo: string | null;
         favicon: string | null;
     };
@@ -731,7 +732,6 @@ export type StorefrontThemeDocument = {
             paging: 'numbered' | 'load-more' | 'infinite';
             surface: 'page' | 'muted';
             band: 'standard' | 'inline' | 'beside-filters';
-            phoneBar: 'standard' | 'pill-row' | 'split-sheet';
             links: 'chips' | 'tabs';
             phoneBanner: boolean;
             maxColumns: number | null;
@@ -784,12 +784,6 @@ export type StorefrontThemeDocument = {
                     whatsapp: boolean;
                 };
                 bindings?: StorefrontSettingBindings;
-            } | {
-                variant: 'marketplace-3col';
-                settings: {
-                    [key: string]: never;
-                };
-                bindings?: StorefrontSettingBindings;
             };
             below: Array<'key_attributes' | 'about_bullets' | 'spec_table' | 'description' | 'content_blocks' | 'compare_similar' | 'reviews' | 'policies' | 'related' | 'recently_viewed'>;
             apps?: Array<{
@@ -799,9 +793,8 @@ export type StorefrontThemeDocument = {
                 bindings?: StorefrontSettingBindings;
             }>;
             sticky: {
-                phoneTop: 'none' | 'anchor-bar';
-                phoneBottom: 'none' | 'buy-bar';
-                desktop: 'none' | 'anchor-bar' | 'product-bar';
+                phone: 'none' | 'buy-bar';
+                desktop: 'none' | 'product-bar';
             };
         };
         footer: {
@@ -867,7 +860,7 @@ export type StorefrontThemeDocument = {
             kind: 'sections';
         } | {
             kind: 'product';
-            productId: string;
+            productId: string | null;
         };
         landing: {
             [key: string]: StorefrontLandingPage;
@@ -1020,7 +1013,7 @@ export type StorefrontSectionList = Array<{
     keptFrom?: StorefrontSectionKeptFrom;
     style?: StorefrontSectionStyle;
     settings: {
-        style: 'photo' | 'photo-grid' | 'round' | 'round-small' | 'round-row' | 'icons' | 'quad' | 'square';
+        style: 'photo' | 'photo-grid' | 'round' | 'round-small' | 'round-row' | 'icons' | 'square';
         title: string;
         eyebrow?: StorefrontSectionEyebrow;
         text?: StorefrontSectionText;
@@ -67565,6 +67558,10 @@ export type PostApiV1AdminSettingsThemeTemplateData = {
         expectedDraftRevision: number;
         basePublishedRevision: number;
         template: string;
+        /**
+         * A built-in look's style; its first when left out.
+         */
+        style?: 'ink' | 'grocer' | 'signal' | 'linen' | 'blush' | 'loom' | 'midnight' | 'paper' | 'bold';
     };
     path?: never;
     query?: never;

@@ -107,7 +107,6 @@ export const PRODUCT_PAGE_SCRIPTS = [
   "src/components/footer/DirectoryFooter.astro",
   "src/components/markets/MarketSuggestion.astro",
   "src/components/product/ProductGallery.astro",
-  "src/components/product/ProductSectionNav.astro",
   "src/components/product/ProductDetails.astro",
   "src/components/product/StickyBuyBar.astro",
   "src/components/product/reviews/ProductReviews.astro",

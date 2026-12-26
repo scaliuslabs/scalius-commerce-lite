@@ -8,7 +8,7 @@
  * read, and nothing when the app drew nothing.
  */
 import { productCardModel, type ProductCardProduct } from "@/components/cards/card-model";
-import { HOME_COLLECTIONS_FALLBACK_LIMIT, HOME_NOTHING_SOLD_KEY, HOME_PICKED_PRODUCTS_KEY, homeSectionProductLists, storefrontCategoryTilesMinimum, storefrontProductSourceKey, storefrontSectionHeaded, storefrontSectionNeedsContent, storefrontSectionRenderer, type StorefrontProductSource, type StorefrontSection, type StorefrontSectionOf } from "@scalius/shared/storefront-theme";
+import { STOREFRONT_CATEGORY_TILES_LIMIT, HOME_COLLECTIONS_FALLBACK_LIMIT, HOME_NOTHING_SOLD_KEY, HOME_PICKED_PRODUCTS_KEY, homeSectionProductLists, storefrontCategoryTilesMinimum, storefrontProductSourceKey, storefrontSectionHeaded, storefrontSectionNeedsContent, storefrontSectionRenderer, type StorefrontProductSource, type StorefrontSection, type StorefrontSectionOf } from "@scalius/shared/storefront-theme";
 import { storefrontCanonicalJson } from "@scalius/shared/storefront-theme/fingerprint";
 import type { CollectionWithProducts, Product } from "@/lib/api";
 import type {
@@ -23,6 +23,7 @@ import type {
 import type { DeliveryFact } from "@/lib/delivery-facts";
 import { resolveHomepageHero, type ResolvedHomepageHero } from "@/lib/homepage-hero";
 import { readHomepageAppSurfaces, type HomepageAppComponent, type HomepageAppSurface } from "@/lib/app-surfaces";
+import type { AutomaticContent } from "@/lib/storefront-theme-context";
 import { storefrontCopy, type StorefrontLanguage } from "@/lib/storefront-copy";
 
 /**
@@ -33,6 +34,8 @@ export interface HomepageContent {
   bindingObjects?: import("@scalius/shared/storefront-theme/bindings").BindingObjects;
   resourceFields?: import("@scalius/shared/storefront-theme/bindings").BindingResource["customFields"];
   deliveryFacts: DeliveryFact[];
+  /** A section of the page lists the newest products (assumed while unsaid): a popular list with nothing sold does not repeat them. */
+  newestListed?: boolean;
   lists: ReadonlyMap<string, HomepageProductList>;
   media: ReadonlyMap<string, HomepageMediaAsset>;
   /** The category tiles' published categories, by id. */
@@ -48,6 +51,8 @@ export interface HomepageContent {
   apps?: ReadonlyMap<string, HomepageAppSurface>;
   /** The Objects sections' content types, by definition id; absent or missing: nothing. */
   objects?: ReadonlyMap<string, HomepageObject>;
+  /** What an empty hero and empty category tiles fill themselves from (the store's name, its main categories). */
+  automatic?: AutomaticContent;
   /** The store's language for default titles (English when absent). */
   language?: StorefrontLanguage;
 }
@@ -66,8 +71,13 @@ export const EMPTY_HOMEPAGE_SECTION_DATA: HomepageSectionData = {
 export function homepageContent(
   data: Partial<HomepageSectionData> | null | undefined,
   deliveryFacts: DeliveryFact[],
+  automatic?: AutomaticContent,
+  /** The page's sections: they tell whether one of them lists the newest products (an automatic banner reads them and shows one). */
+  sections?: readonly StorefrontSection[],
 ): HomepageContent {
   return {
+    automatic,
+    newestListed: !sections || sections.some((section) => section.type !== "hero" && homeSectionProductLists(section).some(({ source }) => source.kind === "newest")),
     bindingObjects: data?.bindingObjects,
     deliveryFacts,
     lists: new Map((data?.lists ?? []).map((list) => [list.key, list])),
@@ -128,6 +138,30 @@ export function homepageHero(
   });
 }
 
+/** A hero without a slide to show: the store's name and one way in, beside its newest product with a photo. */
+export interface AutomaticHero {
+  heading: string;
+  buttonLabel: string;
+  link: string;
+  imageUrl: string;
+  product: { name: string; href: string };
+}
+
+/** What an empty hero shows (null: it has slides, or the store has no product with a photo yet). */
+export function homepageAutomaticHero(section: StorefrontSectionOf<"hero">, content: HomepageContent): AutomaticHero | null {
+  if (section.settings.slides.some((slide) => !slide.hidden)) return null;
+  const product = (content.lists.get("newest")?.products ?? []).find((each) => each.imageUrl) as Product | undefined;
+  if (!product?.imageUrl) return null;
+  const copy = storefrontCopy(content.language ?? "en").home;
+  return {
+    heading: content.automatic?.storeName || product.name,
+    buttonLabel: copy.shopAll,
+    link: "/search",
+    imageUrl: product.imageUrl,
+    product: { name: product.name, href: `/products/${encodeURIComponent(product.slug)}` },
+  };
+}
+
 /** The title category tiles show: the section's own, else "Shop by category". */
 export function homepageCategoryTilesTitle(section: StorefrontSectionOf<"category_tiles">, language: StorefrontLanguage = "en"): string {
   return section.settings.title.trim() || storefrontCopy(language).home.shopByCategory;
@@ -152,11 +186,12 @@ export function balancedColumns(count: number, max: number, min = 2): number {
   return best;
 }
 
-/** A category-tiles section's categories, in the section's order (ones that are not public are skipped). */
+/** A category-tiles section's categories, in the section's order (ones that are not public are skipped); the store's main ones while it names none. */
 export function homepageCategoryTiles(
   section: StorefrontSectionOf<"category_tiles">,
   content: HomepageContent,
 ): HomepageCategory[] {
+  if (section.settings.categoryIds.length === 0) return (content.automatic?.categories ?? []).slice(0, STOREFRONT_CATEGORY_TILES_LIMIT);
   return section.settings.categoryIds.flatMap((id) => {
     const category = content.categories.get(id);
     return category ? [category] : [];
@@ -248,7 +283,7 @@ export function homepageSourceProducts(
   const unsold = source.kind === "popular" ? (content.lists.get(HOME_NOTHING_SOLD_KEY)?.products ?? []).slice(0, limit) as Product[] : [];
   if (unsold.length > 0) {
     const named = sourceTitleAndHref({ kind: "newest" }, undefined, content.language ?? "en");
-    return named && !content.lists.get("newest")?.products.length ? { products: unsold, ...named, nothingSold: true } : null;
+    return named && !(content.newestListed !== false && content.lists.get("newest")?.products.length) ? { products: unsold, ...named, nothingSold: true } : null;
   }
   const list = content.lists.get(storefrontProductSourceKey(source));
   const named = sourceTitleAndHref(source, list, content.language ?? "en");
@@ -270,7 +305,7 @@ export function homepageSectionProducts(
   section: StorefrontSection,
   content: HomepageContent,
 ): HomepageSectionProducts | null {
-  if (section.type === "collections" || section.type === "product_tabs") return null;
+  if (section.type === "collections" || section.type === "product_tabs" || section.type === "hero") return null;
   const [request] = homeSectionProductLists(section);
   if (!request) return null;
   const shown = homepageSourceProducts(request.source, request.limit, content);
@@ -389,7 +424,7 @@ export function homepageSectionRenders(saved: StorefrontSection, content: Homepa
     case "recently_viewed":
       return true;
     case "hero":
-      return homepageHero(section, content).desktop.length > 0;
+      return homepageHero(section, content).desktop.length > 0 || homepageAutomaticHero(section, content) !== null;
     case "usp_strip":
       return section.settings.source.kind === "delivery-facts"
         ? content.deliveryFacts.length >= HOME_USP_MIN_FACTS
@@ -459,7 +494,8 @@ export type HomepageSectionEmptyReason = "hero" | "content" | "products" | "cate
  */
 export function homepageSectionEmptyReason(section: StorefrontSection, content: HomepageContent): HomepageSectionEmptyReason | null {
   if (section.hidden || section.type === "app" || homepageSectionRenders(section, content)) return null;
-  if (storefrontSectionNeedsContent(section)) return section.type === "hero" ? "hero" : "content";
+  if (storefrontSectionNeedsContent(section)) return "content";
+  if (section.type === "hero" && section.settings.slides.length === 0) return "hero";
   switch (section.type) {
     // Settings that name the merchant's own photos and words, which are gone
     // (a deleted photo) or blank: the merchant's content is missing, not the store's data.

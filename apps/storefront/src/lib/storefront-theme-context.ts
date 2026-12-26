@@ -28,7 +28,9 @@ import {
   type StorefrontThemeDocument,
   type SettingBindingContext,
 } from "@scalius/shared/storefront-theme";
-import { resolveThemePreview, type ThemePreviewData } from "./api/storefront";
+import { resolveThemePreview, type CategoryNavigationNode, type ThemePreviewData } from "./api/storefront";
+import { resolveStoreDisplayName } from "./store-identity";
+import { getAbsoluteStorefrontSeoBaseUrl } from "./seo-base-url";
 import { readThemePreviewCookie } from "./theme-preview-cookie";
 import { isBuyerOwnPagePath } from "./theme-preview-route";
 import { storefrontLanguage, type StorefrontLanguage } from "./storefront-language";
@@ -57,6 +59,8 @@ export interface RequestTheme {
   language: StorefrontLanguage;
   bindingContext: SettingBindingContext;
   shape: StoreShape;
+  /** What the sections and footer a merchant left empty fill themselves from. */
+  automatic: AutomaticContent;
   /** The page renders the default in place of an unreadable document: never shared-cached. */
   degraded: boolean;
   /**
@@ -67,6 +71,23 @@ export interface RequestTheme {
   objectReaders: { sections: ReadonlySet<string>; components: ReadonlySet<string> };
   /** The product page's app components' object records, by block id (the product template's part). */
   componentObjects?: ReadonlyMap<string, ComponentObjects>;
+}
+
+/** The store's own name and main categories (the layout's), for a section left empty. */
+export interface AutomaticContent {
+  storeName: string | null;
+  categories: ReadonlyArray<{ id: string; name: string; slug: string; description: null; imageUrl: string | null; canonicalPath: string | null }>;
+}
+const NO_AUTOMATIC_CONTENT: AutomaticContent = { storeName: null, categories: [] };
+
+export function automaticContent(layoutData: { business?: unknown; categoryTree?: unknown } | null | undefined): AutomaticContent {
+  const business = layoutData?.business as Parameters<typeof resolveStoreDisplayName>[0];
+  const nodes = (layoutData?.categoryTree as { nodes?: CategoryNavigationNode[] } | null | undefined)?.nodes ?? [];
+  return {
+    storeName: resolveStoreDisplayName(business, getAbsoluteStorefrontSeoBaseUrl()),
+    categories: nodes.filter((node) => node.parentId === null && node.slug)
+      .map(({ id, name, slug, imageUrl, canonicalPath }) => ({ id, name, slug, description: null, imageUrl, canonicalPath })),
+  };
 }
 
 type ComponentObjects = NonNullable<Extract<StorefrontRenderJob, { kind: "section" }>["objects"]>;
@@ -258,7 +279,7 @@ function readSkinMedia(value: unknown, theme: StorefrontThemeDocument): Readonly
 export function requestThemeFor(
   theme: StorefrontThemeDocument,
   shape: StoreShape = EMPTY_STORE_SHAPE,
-  options: { previewToken?: string | null; preview?: ThemePreviewData | null; previewEnded?: boolean; brand?: unknown; skinMedia?: unknown; languageCode?: unknown; bindings?: SettingBindingContext; degraded?: boolean; appExtensions?: unknown } = {},
+  options: { previewToken?: string | null; preview?: ThemePreviewData | null; previewEnded?: boolean; brand?: unknown; skinMedia?: unknown; languageCode?: unknown; bindings?: SettingBindingContext; degraded?: boolean; appExtensions?: unknown; automatic?: AutomaticContent } = {},
 ): RequestTheme {
   const bindingContext = { language: storefrontLanguage(options.languageCode), ...options.bindings };
   theme = boundTheme(theme, bindingContext);
@@ -275,6 +296,7 @@ export function requestThemeFor(
     language: storefrontLanguage(options.languageCode),
     bindingContext,
     shape,
+    automatic: options.automatic ?? NO_AUTOMATIC_CONTENT,
     degraded: options.degraded ?? false,
     objectReaders: objectReadersOf(options.appExtensions),
   };
@@ -282,7 +304,7 @@ export function requestThemeFor(
 
 export function resolveRequestTheme(
   astro: { request: Request; locals: object },
-  layoutData: { theme?: unknown; storeShape?: unknown; brand?: unknown; skinMedia?: unknown; storefrontCopy?: { languageCode?: unknown } | null; appExtensions?: unknown } | null | undefined,
+  layoutData: { theme?: unknown; storeShape?: unknown; brand?: unknown; skinMedia?: unknown; storefrontCopy?: { languageCode?: unknown } | null; appExtensions?: unknown; business?: unknown; categoryTree?: unknown } | null | undefined,
   bindings?: SettingBindingContext,
 ): Promise<RequestTheme> {
   const locals = astro.locals as ThemeLocals;
@@ -311,6 +333,7 @@ export function resolveRequestTheme(
         languageCode: layoutData?.storefrontCopy?.languageCode,
         bindings,
         appExtensions: layoutData?.appExtensions,
+        automatic: automaticContent(layoutData),
       },
     );
   })();

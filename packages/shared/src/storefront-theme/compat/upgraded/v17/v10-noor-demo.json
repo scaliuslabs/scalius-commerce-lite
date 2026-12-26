@@ -1,7 +1,8 @@
 [
  {
-  "version": 16,
-  "template": "department-mall",
+  "version": 17,
+  "template": "department",
+  "style": "ink",
   "tokens": {
    "colors": {
     "background": "#f7f3ec",
@@ -35,13 +36,13 @@
    "surface": "flat",
    "imageRatio": "portrait",
    "imageFit": "cover",
-   "headerTone": "light",
-   "container": "1360"
+   "headerTone": "light"
   },
   "brand": {
    "logo": null,
    "logoWidth": 180,
    "darkLogo": null,
+   "lightLogo": false,
    "footerLogo": null,
    "favicon": null
   },
@@ -110,7 +111,6 @@
     "paging": "numbered",
     "surface": "muted",
     "band": "standard",
-    "phoneBar": "standard",
     "links": "chips",
     "phoneBanner": true,
     "maxColumns": null
@@ -136,8 +136,7 @@
      "related"
     ],
     "sticky": {
-     "phoneTop": "none",
-     "phoneBottom": "buy-bar",
+     "phone": "buy-bar",
      "desktop": "none"
     }
    },

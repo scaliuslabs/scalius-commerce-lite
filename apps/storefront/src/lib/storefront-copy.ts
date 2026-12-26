@@ -143,8 +143,8 @@ const EN: StorefrontCopy = {
   signIn: SIGN_IN_EN,
   home: {
     emptyHero: {
-      title: "Add a slide to show this hero",
-      text: "A hero with no slides shows nothing on your store. Add a slide with a photo in this section's settings.",
+      title: "Your banner appears here",
+      text: "Without slides it shows your newest product with a photo. Add a photo to a product, or a slide in this section's settings.",
     },
     emptySection: {
       title: "This section has nothing to show yet",
@@ -237,8 +237,8 @@ const BN: StorefrontCopy = {
   signIn: SIGN_IN_BN,
   home: {
     emptyHero: {
-      title: "এই হিরো দেখাতে একটি স্লাইড যোগ করুন",
-      text: "স্লাইড ছাড়া হিরো আপনার স্টোরে কিছুই দেখায় না। এই সেকশনের সেটিংসে ছবিসহ একটি স্লাইড যোগ করুন।",
+      title: "আপনার ব্যানার এখানে দেখাবে",
+      text: "স্লাইড না থাকলে এখানে ছবিসহ আপনার নতুন পণ্যটি দেখায়। পণ্যে ছবি দিন, অথবা এই সেকশনের সেটিংসে একটি স্লাইড যোগ করুন।",
     },
     emptySection: {
       title: "এই সেকশনে এখনো দেখানোর কিছু নেই",

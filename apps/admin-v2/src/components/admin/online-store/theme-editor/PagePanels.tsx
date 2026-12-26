@@ -30,7 +30,7 @@ import { THEME_FIELD_IDS } from "../theme-settings";
 export function HomePageSettings({ theme, setDraft }: { theme: Theme; setDraft: SetTheme }) {
   const t = useMessages(onlineStoreMessages);
   const mode = theme.pages.homeMode;
-  const productId = mode.kind === "product" ? mode.productId : "";
+  const productId = (mode.kind === "product" ? mode.productId : null) ?? "";
   // Switching to sections and back keeps the product chosen before.
   const [lastProduct, setLastProduct] = useState(productId);
   const { data } = useQuery(productsByIdsQueryOptions(productId ? [productId] : []));
@@ -46,7 +46,7 @@ export function HomePageSettings({ theme, setDraft }: { theme: Theme; setDraft: 
       <RadioGroup
         value={mode.kind}
         aria-label={t("homeMode")}
-        onValueChange={(kind) => setMode(kind === "product" ? { kind: "product", productId: productId || lastProduct } : { kind: "sections" })}
+        onValueChange={(kind) => setMode(kind === "product" ? { kind: "product", productId: productId || lastProduct || null } : { kind: "sections" })}
       >
         {(["sections", "product"] as const).map((value) => (
           <label key={value} className="flex min-h-11 items-start gap-2 py-1 text-body">
@@ -59,7 +59,7 @@ export function HomePageSettings({ theme, setDraft }: { theme: Theme; setDraft: 
         ))}
       </RadioGroup>
       {mode.kind === "product" ? (
-        <Field id={THEME_FIELD_IDS.homeProduct} label={t("homeProduct")} error={productId ? undefined : t("chooseProduct")}>
+        <Field id={THEME_FIELD_IDS.homeProduct} label={t("homeProduct")} help={t("homeProductHelp")}>
           <ProductSelect
             id={THEME_FIELD_IDS.homeProduct}
             value={productId}

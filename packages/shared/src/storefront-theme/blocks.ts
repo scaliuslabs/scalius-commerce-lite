@@ -129,34 +129,24 @@ export interface StorefrontGalleryRenderer {
   thumbnails: "beside" | "below";
   /** Keep a narrow thumbnail rail beside the stage on phones. */
   phoneSideThumbnails?: boolean;
-  /** The stage photo box, width / height: 1 square, 0.75 the 3:4 portrait. */
+  /** The stage photo box, width / height: 1 square, 0.8 the 4:5 portrait. */
   stageRatio: number;
   /** Computer thumbnail edge in px; null keeps classic's 80/100px rail. */
   thumbnailSize: number | null;
 }
 
 /**
- * A buy box's arrangement. Its type scale, button height and shape come from
- * the theme tokens, never from the box: only how the parts sit differs.
+ * A buy box's arrangement. Its type, button height and shape come from the
+ * theme's tokens, never from the box: only how the parts sit differs.
  */
 export interface StorefrontBuyBoxLook {
   /** The buttons side by side or one over the other (full width on phones). */
   cta: { layout: "row" | "stack" };
-  /** Delivery, cash on delivery, returns and warranty: a list under the buttons or a column at the right (computers from 1280px). */
-  facts: "list" | "column";
   /** Key features under the title, or none (they show once, below). */
   features: "list" | "none";
   /** The description tabs sit in the buy box, or the modules below the fold carry the description. */
   details: "buy-box" | "below";
 }
-
-/** The marketplace buy box: stacked buttons and a facts column from 1280px (below that it reads as the classic box). */
-export const STOREFRONT_MARKETPLACE_BUY_BOX_LOOK = {
-  cta: { layout: "stack" },
-  facts: "column",
-  features: "none",
-  details: "below",
-} as const satisfies StorefrontBuyBoxLook;
 
 export interface StorefrontBuyBoxRenderer {
   look: StorefrontBuyBoxLook;
@@ -628,15 +618,6 @@ export const STOREFRONT_LISTING_SURFACES = ["page", "muted"] as const;
  * (or a search whose facets moved to the drawer); otherwise `standard`.
  */
 export const STOREFRONT_LISTING_BANDS = ["standard", "inline", "beside-filters"] as const;
-/**
- * The phone row of Filters, Sort and the view switch:
- * - `standard`: buttons, or one scrolling chip row when facet chips or the view switch join it;
- * - `pill-row` (Target): a Filter pill, sort and the quick and popular filter chips on one scrolling row;
- * - `split-sheet` (Amazon, Daraz): an icon Filters button, sort and quick filters, with the facets
- *   opening as a split sheet (facet names at the left, values at the right);
- * - `bottom` (Fabrilife): the row pinned to the bottom of the screen while the results scroll.
- */
-export const STOREFRONT_LISTING_PHONE_BARS = ["standard", "pill-row", "split-sheet"] as const;
 /** Sub-listing links over the results: chips, or one tab strip that starts with "All" (outside search). */
 export const STOREFRONT_LISTING_LINK_STYLES = ["chips", "tabs"] as const;
 /** Most result columns on computers; null keeps the density's (the card may cap it too). */
@@ -657,8 +638,8 @@ export const STOREFRONT_GALLERY_VARIANTS = {
   }),
   // Dawn "stacked": every photo full width beside a sticky info column.
   stacked: gallery({ gallery: "stacked", thumbnails: "below", stageRatio: 1, thumbnailSize: null }),
-  // Aarong: a 3:4 portrait stage over the strip.
-  portrait: gallery({ gallery: "beside", thumbnails: "below", stageRatio: 0.75, thumbnailSize: 88 }),
+  // Aarong: a tall 4:5 stage over the strip.
+  portrait: gallery({ gallery: "beside", thumbnails: "below", stageRatio: 0.8, thumbnailSize: 88 }),
   // Target: the photos two across beside the info column.
   "image-grid": gallery({ gallery: "grid", thumbnails: "below", stageRatio: 1, thumbnailSize: null }),
 };
@@ -675,15 +656,10 @@ export const STOREFRONT_BUY_BOX_VARIANTS = {
     },
     defaults: { cta: "row", features: false, details: "buy-box", emi: false, whatsapp: false },
     renders: (settings) => ({
-      look: { cta: { layout: settings.cta }, facts: "list", features: settings.features ? "list" : "none", details: settings.details },
+      look: { cta: { layout: settings.cta }, features: settings.features ? "list" : "none", details: settings.details },
       emi: settings.emi,
       whatsapp: settings.whatsapp,
     } satisfies StorefrontBuyBoxRenderer),
-  }),
-  // Daraz/Amazon: delivery, cash on delivery, return and warranty column (from 1280px).
-  "marketplace-3col": variant({
-    contrastPairs: [["foreground", "muted"]],
-    renders: { look: STOREFRONT_MARKETPLACE_BUY_BOX_LOOK, emi: false, whatsapp: false } satisfies StorefrontBuyBoxRenderer,
   }),
 };
 
@@ -726,22 +702,15 @@ export const STOREFRONT_PRODUCT_MODULES = {
 export const STOREFRONT_RENDERED_CONTENT_BLOCK_TYPES = ["rich-text", "feature-list", "faq", "video", "statement"] as const;
 
 /**
- * Sticky bars on the product page; at most one at the top and one at the
- * bottom on phones (mix rule 6):
- * - `phoneTop: anchor-bar` (Amazon, Daraz): Top, Details, Explore and
- *   Reviews links pinned under the header while the sections pass;
- * - `phoneBottom: buy-bar`: the price and Add to cart once the buy buttons
- *   scroll away;
- * - `desktop: anchor-bar` (Star Tech): the same section links pinned under
- *   the header on computers; `product-bar` (Target): the product's name,
- *   price and Add to cart pinned under the header once the buy buttons
- *   scroll away. Stacked and image-grid galleries keep their details column
- *   sticky whatever this says (that is their layout).
+ * What stays in view on the product page once the buy buttons scroll away:
+ * on phones the buy bar (the price and Add to cart at the bottom), on
+ * computers the product bar (its name, price and Add to cart under the
+ * header). Stacked and image-grid galleries keep their details column sticky
+ * whatever this says (that is their layout).
  */
 export const STOREFRONT_PRODUCT_STICKY = {
-  phoneTop: ["none", "anchor-bar"],
-  phoneBottom: ["none", "buy-bar"],
-  desktop: ["none", "anchor-bar", "product-bar"],
+  phone: ["none", "buy-bar"],
+  desktop: ["none", "product-bar"],
 } as const;
 
 /** Footer words: limits of the tagline, the about text and the name after ©. */
@@ -883,7 +852,6 @@ export const storefrontThemeBlocksSchemaOf = (
     paging: z.enum(STOREFRONT_LISTING_PAGING),
     surface: z.enum(STOREFRONT_LISTING_SURFACES),
     band: z.enum(STOREFRONT_LISTING_BANDS),
-    phoneBar: z.enum(STOREFRONT_LISTING_PHONE_BARS),
     links: z.enum(STOREFRONT_LISTING_LINK_STYLES),
     /** The `category-banner` piece on phones too (Apple Gadgets shows it on computers only). */
     phoneBanner: z.boolean(),
@@ -900,8 +868,7 @@ export const storefrontThemeBlocksSchemaOf = (
      */
     apps: storefrontProductAppBlocksSchemaOf(values, bindings).optional(),
     sticky: z.object({
-      phoneTop: z.enum(STOREFRONT_PRODUCT_STICKY.phoneTop),
-      phoneBottom: z.enum(STOREFRONT_PRODUCT_STICKY.phoneBottom),
+      phone: z.enum(STOREFRONT_PRODUCT_STICKY.phone),
       desktop: z.enum(STOREFRONT_PRODUCT_STICKY.desktop),
     }).strict(),
   }).strict(),

@@ -45,7 +45,7 @@ export const STOREFRONT_TYPE_PAIRINGS = [
   "bilingual",
 ] as const;
 /** Which titles a theme sets (STOREFRONT_TYPE_ROLES): `display` is the larger set. */
-export const STOREFRONT_TYPE_SCALES = ["flat", "retail", "display"] as const;
+export const STOREFRONT_TYPE_SCALES = ["standard", "display"] as const;
 export const STOREFRONT_HEADING_CASES = ["sentence", "uppercase"] as const;
 /**
  * How much fits on screen. Grids are fluid (auto-fill columns with a minimum
@@ -53,11 +53,11 @@ export const STOREFRONT_HEADING_CASES = ["sentence", "uppercase"] as const;
  * sets that minimum, the gaps, control height and the type/spacing scale.
  */
 export const STOREFRONT_DENSITIES = ["dense", "compact", "comfortable", "airy"] as const;
-export const STOREFRONT_THEME_RADII = ["square", "subtle", "rounded", "soft"] as const;
-/** Button corners: square, the theme radius, or fully rounded (pill). */
-export const STOREFRONT_THEME_BUTTON_SHAPES = ["square", "radius", "pill"] as const;
-/** flat: no border or shadow; hairline: a 1px border; raised: a soft shadow (never both a border and a shadow). */
-export const STOREFRONT_THEME_SURFACES = ["flat", "hairline", "raised"] as const;
+export const STOREFRONT_THEME_RADII = ["square", "subtle", "rounded"] as const;
+/** Button corners: a control's, or round. */
+export const STOREFRONT_THEME_BUTTON_SHAPES = ["radius", "pill"] as const;
+/** flat: no edge; hairline: a 1px border. Shadows belong to what floats, never to a card. */
+export const STOREFRONT_THEME_SURFACES = ["flat", "hairline"] as const;
 export const STOREFRONT_IMAGE_RATIOS = ["square", "portrait", "landscape"] as const;
 /** contain: catalogue photos on white; cover: lifestyle photos. */
 export const STOREFRONT_IMAGE_FITS = ["contain", "cover"] as const;
@@ -69,8 +69,6 @@ export const STOREFRONT_HEADER_TONES = ["light", "dark", "brand"] as const;
  * is made in the browser before the first paint.
  */
 export const STOREFRONT_COLOR_SCHEMES = ["light", "dark", "system"] as const;
-/** Content width cap in px (`full` caps at 2560px for image sizing). */
-export const STOREFRONT_CONTAINERS = ["1200", "1290", "1360", "1440", "full"] as const;
 
 export type StorefrontTypePairing = (typeof STOREFRONT_TYPE_PAIRINGS)[number];
 export type StorefrontTypeScale = (typeof STOREFRONT_TYPE_SCALES)[number];
@@ -82,7 +80,6 @@ export type StorefrontThemeSurface = (typeof STOREFRONT_THEME_SURFACES)[number];
 export type StorefrontImageRatio = (typeof STOREFRONT_IMAGE_RATIOS)[number];
 export type StorefrontImageFit = (typeof STOREFRONT_IMAGE_FITS)[number];
 export type StorefrontHeaderTone = (typeof STOREFRONT_HEADER_TONES)[number];
-export type StorefrontContainer = (typeof STOREFRONT_CONTAINERS)[number];
 export type StorefrontColorScheme = (typeof STOREFRONT_COLOR_SCHEMES)[number];
 /** The two colour sets of the tokens: the colours, and the dark colours. */
 export type StorefrontThemeColorSet = "colors" | "darkColors";
@@ -120,7 +117,7 @@ export interface StorefrontDensitySpec extends StorefrontGridSpec {
 export const STOREFRONT_TYPE_ROLES = {
   standard: { banner: [32, 48], page: [24, 30], product: [22, 30], section: [20, 24] },
   display: { banner: [36, 60], page: [28, 40], product: [26, 36], section: [24, 32] },
-} as const satisfies Record<string, Record<string, readonly [phone: number, desktop: number]>>;
+} as const satisfies Record<StorefrontTypeScale, Record<string, readonly [phone: number, desktop: number]>>;
 
 /** The roles every type scale shares: a block's title and running text in the body face. On a Bangla page a note is 14. */
 export const STOREFRONT_TEXT_ROLES = { price: [22, 24], block: 16, body: 16, small: 14, note: 12 } as const;
@@ -155,19 +152,8 @@ export const STOREFRONT_STATUS_COLORS = {
   warning: { light: "#8a5a00", dark: "#e6b450" },
 } as const;
 
-/**
- * Elevation, one rule for every card-like surface (product cards, facet
- * groups, buy-box panels, tiles): flat has no edge, hairline a 1px border,
- * raised a soft shadow. Never a border and a shadow together.
- */
-export const STOREFRONT_ELEVATION = {
-  flat: { border: "0 solid transparent", shadow: "none" },
-  hairline: { border: "1px solid var(--border)", shadow: "none" },
-  raised: {
-    border: "0 solid transparent",
-    shadow: "0 1px 2px color-mix(in oklab, var(--foreground) 6%, transparent), 0 8px 24px -12px color-mix(in oklab, var(--foreground) 18%, transparent)",
-  },
-} as const satisfies Record<StorefrontThemeSurface, { border: string; shadow: string }>;
+/** The edge of every card-like surface (product cards, facet groups, buy-box panels, tiles). */
+export const STOREFRONT_SURFACE_BORDER = { flat: "0 solid transparent", hairline: "1px solid var(--border)" } as const satisfies Record<StorefrontThemeSurface, string>;
 
 /**
  * Density steps, on the spacing scale. Card minimums are grid minimums, not
@@ -207,15 +193,9 @@ export const STOREFRONT_CORNERS = {
   square: { control: 0, card: 0, sheet: 0 },
   subtle: { control: 6, card: 8, sheet: 12 },
   rounded: { control: 10, card: 14, sheet: 20 },
-  soft: { control: 10, card: 14, sheet: 20 },
 } as const satisfies Record<StorefrontThemeRadius, { control: number; card: number; sheet: number }>;
-const CONTAINER_TOKENS = {
-  "1200": "75rem",
-  "1290": "80.625rem",
-  "1360": "85rem",
-  "1440": "90rem",
-  full: "160rem",
-} as const satisfies Record<StorefrontContainer, string>;
+/** The page's width, its margins included: 1280px, growing to 1440 on a screen of 1600 and more. */
+export const STOREFRONT_PAGE_WIDTH = "clamp(80rem, 90vw, 90rem)";
 const IMAGE_RATIO_TOKENS = { square: "1 / 1", portrait: "4 / 5", landscape: "4 / 3" } as const satisfies Record<StorefrontImageRatio, string>;
 // ─── Fonts ────────────────────────────────────────────────────────────────
 
@@ -349,17 +329,15 @@ export function storefrontThemeFieldBorder(colors: Pick<StorefrontThemeColors, "
 }
 
 /**
- * Curated palettes: ink, a single restrained brand colour, neutrals tinted
- * toward the palette's hue (never raw grey on a warm page), surfaces, and
- * semantic tones. Templates choose one and never hard-code colour. Each
- * passes every AA pair of every block and the helper-vs-error rule
- * (tested). Rationale per palette: storefront-theme.md.
+ * The colours of each style (templates.ts `STOREFRONT_STYLES`), and the
+ * ready-made colours the theme editor offers: ink, one restrained action
+ * colour, neutrals tinted toward the palette's hue, and the error colour,
+ * never close to the action colour. Each passes every AA pair of every block
+ * and the helper-vs-error rule, in light and in dark (tested).
  */
 export const STOREFRONT_THEME_PALETTES = {
-  // Horizon/Dawn, Allbirds, Game Ghor: a white page (every reference of the
-  // templates on this palette is white), charcoal ink, charcoal buttons;
-  // sand neutrals carry the warmth, the brand colour stays quiet.
-  retail: palette({
+  // Department. A white shelf, charcoal ink and buttons, sand under the goods.
+  ink: palette({
     background: "#ffffff", foreground: "#1d1c1a", card: "#ffffff", "card-foreground": "#1d1c1a",
     primary: "#1d1c1a", "primary-foreground": "#fbfaf7",
     secondary: "#f1eee8", "secondary-foreground": "#1d1c1a",
@@ -368,31 +346,8 @@ export const STOREFRONT_THEME_PALETTES = {
     destructive: "#b42318", "destructive-foreground": "#ffffff",
     border: "#e5e0d6", input: "#d3ccbf",
   }),
-  // Daraz/Target: bright white, near-black ink, cool neutral panels
-  // for density, one saturated orange reserved for buying actions.
-  marketplace: palette({
-    background: "#ffffff", foreground: "#0f1111", card: "#ffffff", "card-foreground": "#0f1111",
-    primary: "#c2410c", "primary-foreground": "#ffffff",
-    secondary: "#f2f4f5", "secondary-foreground": "#0f1111",
-    muted: "#f2f4f5", "muted-foreground": "#565959",
-    accent: "#fff1e6", "accent-foreground": "#7a2e0e",
-    destructive: "#b12704", "destructive-foreground": "#ffffff",
-    border: "#e3e6e6", input: "#c7cccc",
-  }),
-  // COS/Aesop/Ssense: linen page, espresso ink, no colour at all; hierarchy
-  // comes from type and space.
-  boutique: palette({
-    background: "#f6f4ef", foreground: "#242220", card: "#f6f4ef", "card-foreground": "#242220",
-    primary: "#242220", "primary-foreground": "#f6f4ef",
-    secondary: "#ebe7df", "secondary-foreground": "#242220",
-    muted: "#ebe7df", "muted-foreground": "#5a554d",
-    accent: "#e3ddd2", "accent-foreground": "#242220",
-    destructive: "#9b1c1c", "destructive-foreground": "#ffffff",
-    border: "#d9d3c7", input: "#c9c1b3",
-  }),
-  // Instacart/Ocado/Chaldal: clean white with a fresh leaf green for buying,
-  // soft green-tinted panels for categories and delivery facts.
-  fresh: palette({
+  // Department. Leaf green for buying, a breath of it under the produce.
+  grocer: palette({
     background: "#ffffff", foreground: "#15231b", card: "#ffffff", "card-foreground": "#15231b",
     primary: "#0b7a3e", "primary-foreground": "#ffffff",
     secondary: "#f1f6f1", "secondary-foreground": "#15231b",
@@ -401,39 +356,76 @@ export const STOREFRONT_THEME_PALETTES = {
     destructive: "#c0262d", "destructive-foreground": "#ffffff",
     border: "#dde8de", input: "#c6d6c8",
   }),
-  // Glossier/Sephora: black type and black pill buttons on white, a blush
-  // accent used sparingly on surfaces, never on text.
-  beauty: palette({
-    background: "#ffffff", foreground: "#1a1718", card: "#ffffff", "card-foreground": "#1a1718",
-    primary: "#1a1718", "primary-foreground": "#ffffff",
-    secondary: "#fbf1f0", "secondary-foreground": "#1a1718",
-    muted: "#fbf4f3", "muted-foreground": "#625a5b",
-    accent: "#f8e1e1", "accent-foreground": "#5c1f2a",
-    destructive: "#b4232c", "destructive-foreground": "#ffffff",
-    border: "#f0e2e1", input: "#e2cfcd",
+  // Department. A dark header over cool grey, one blue that means "press here".
+  signal: palette({
+    background: "#ffffff", foreground: "#10151d", card: "#ffffff", "card-foreground": "#10151d",
+    primary: "#1450c4", "primary-foreground": "#ffffff",
+    secondary: "#f1f3f6", "secondary-foreground": "#10151d",
+    muted: "#f1f3f6", "muted-foreground": "#525c69",
+    accent: "#dfe8fb", "accent-foreground": "#0f3a8c",
+    destructive: "#b3261e", "destructive-foreground": "#ffffff",
+    border: "#dfe3e9", input: "#c5ccd6",
   }),
-  // Aarong/Fabindia/Anthropologie: hand-made paper, umber ink and a madder
-  // terracotta for actions; jute-tinted neutrals.
-  heritage: palette({
+  // Boutique. Linen page, espresso ink, no colour at all.
+  linen: palette({
+    background: "#f6f4ef", foreground: "#242220", card: "#f6f4ef", "card-foreground": "#242220",
+    primary: "#242220", "primary-foreground": "#f6f4ef",
+    secondary: "#ebe7df", "secondary-foreground": "#242220",
+    muted: "#ebe7df", "muted-foreground": "#5a554d",
+    accent: "#e3ddd2", "accent-foreground": "#242220",
+    destructive: "#9b1c1c", "destructive-foreground": "#ffffff",
+    border: "#d9d3c7", input: "#c9c1b3",
+  }),
+  // Boutique. Black type on white, blush on surfaces and never on words.
+  blush: palette({
+    background: "#ffffff", foreground: "#1f191b", card: "#ffffff", "card-foreground": "#1f191b",
+    primary: "#1f191b", "primary-foreground": "#ffffff",
+    secondary: "#faf0ef", "secondary-foreground": "#1f191b",
+    muted: "#faf0ef", "muted-foreground": "#665b5d",
+    accent: "#f6dcdb", "accent-foreground": "#5c1f2a",
+    destructive: "#b4232c", "destructive-foreground": "#ffffff",
+    border: "#efe0df", input: "#e2cfcd",
+  }),
+  // Boutique. Hand-made paper, umber ink, a deep alta red for buying: the sale red is brighter, so the two never mix.
+  loom: palette({
     background: "#faf6ef", foreground: "#2a2018", card: "#fffdf8", "card-foreground": "#2a2018",
-    primary: "#8a3b1e", "primary-foreground": "#fffdf8",
+    primary: "#6e1f22", "primary-foreground": "#fffdf8",
     secondary: "#f2eadd", "secondary-foreground": "#2a2018",
     muted: "#f2eadd", "muted-foreground": "#665646",
     accent: "#ecdfc9", "accent-foreground": "#4a2c14",
-    destructive: "#a3191b", "destructive-foreground": "#ffffff",
+    destructive: "#b3261e", "destructive-foreground": "#ffffff",
     border: "#e2d5bf", input: "#d2c2a6",
   }),
-  // Apple/Nothing/Linear: layered near-blacks (page, card, panel), white ink
-  // and white buttons; one soft zinc for secondary text.
+  // Boutique. Layered near-blacks with a warm white ink and white buttons.
   midnight: palette({
-    background: "#0a0a0b", foreground: "#f4f4f5", card: "#141416", "card-foreground": "#f4f4f5",
-    primary: "#f4f4f5", "primary-foreground": "#0a0a0b",
-    secondary: "#1c1c1f", "secondary-foreground": "#f4f4f5",
-    muted: "#1c1c1f", "muted-foreground": "#a8a8b0",
-    accent: "#232327", "accent-foreground": "#f4f4f5",
+    background: "#0f0e0d", foreground: "#f3f0ea", card: "#181715", "card-foreground": "#f3f0ea",
+    primary: "#f3f0ea", "primary-foreground": "#0f0e0d",
+    secondary: "#1f1d1b", "secondary-foreground": "#f3f0ea",
+    muted: "#1f1d1b", "muted-foreground": "#aaa49b",
+    accent: "#2a2724", "accent-foreground": "#f3f0ea",
     // Error text sits on the dark page, so the red must be light.
-    destructive: "#f87171", "destructive-foreground": "#0a0a0b",
-    border: "#27272b", input: "#34343a",
+    destructive: "#f08a80", "destructive-foreground": "#0f0e0d",
+    border: "#2d2a27", input: "#3a3733",
+  }),
+  // One product. A quiet sheet of paper and a bottle-green order button.
+  paper: palette({
+    background: "#fdfcf9", foreground: "#1d211f", card: "#ffffff", "card-foreground": "#1d211f",
+    primary: "#175443", "primary-foreground": "#ffffff",
+    secondary: "#f2f0e8", "secondary-foreground": "#1d211f",
+    muted: "#f2f0e8", "muted-foreground": "#575c57",
+    accent: "#dfe9e2", "accent-foreground": "#123f33",
+    destructive: "#b42318", "destructive-foreground": "#ffffff",
+    border: "#e4e1d6", input: "#cdcabd",
+  }),
+  // One product. Black on white over one loud yellow.
+  bold: palette({
+    background: "#ffffff", foreground: "#141414", card: "#ffffff", "card-foreground": "#141414",
+    primary: "#141414", "primary-foreground": "#ffffff",
+    secondary: "#ffdd33", "secondary-foreground": "#141414",
+    muted: "#fff6cf", "muted-foreground": "#55503d",
+    accent: "#ffdd33", "accent-foreground": "#141414",
+    destructive: "#b3180f", "destructive-foreground": "#ffffff",
+    border: "#e8e2c8", input: "#cfc7a4",
   }),
 } as const satisfies Record<string, Palette>;
 
@@ -639,7 +631,6 @@ export const storefrontThemeTokensSchemaOf = (colorsSchema: typeof storefrontThe
   imageRatio: z.enum(STOREFRONT_IMAGE_RATIOS),
   imageFit: z.enum(STOREFRONT_IMAGE_FITS),
   headerTone: z.enum(STOREFRONT_HEADER_TONES),
-  container: z.enum(STOREFRONT_CONTAINERS),
   /** The page's paint (`storefrontPagePaintSchema`); absent: the page colour. */
   pagePaint: storefrontPagePaintSchema.optional(),
 }).strict();
@@ -738,7 +729,7 @@ export function storefrontThemeColorsAreDark(colors: Pick<StorefrontThemeColors,
 export function buildStorefrontTokenCss(tokens: StorefrontThemeTokens): Record<string, string> {
   const density = STOREFRONT_DENSITY_SPECS[tokens.density];
   const type = STOREFRONT_TYPE_PAIRING_SPECS[tokens.typography];
-  const titles = STOREFRONT_TYPE_ROLES[tokens.typeScale === "display" ? "display" : "standard"];
+  const titles = STOREFRONT_TYPE_ROLES[tokens.typeScale];
   const corners = STOREFRONT_CORNERS[tokens.radius];
   const rem = (px: number) => `${px / 16}rem`;
   const colors = buildStorefrontColorCss(tokens.colors, tokens.headerTone);
@@ -759,9 +750,7 @@ export function buildStorefrontTokenCss(tokens: StorefrontThemeTokens): Record<s
     radius: rem(corners.control),
     "theme-card-radius": rem(corners.card),
     "theme-sheet-radius": rem(corners.sheet),
-    "theme-button-radius": tokens.buttonShape === "pill"
-      ? "9999px"
-      : tokens.buttonShape === "square" ? "0rem" : rem(corners.control),
+    "theme-button-radius": tokens.buttonShape === "pill" ? "9999px" : rem(corners.control),
     "theme-control-height": density.control,
     "theme-card-min-phone": density.cardMin.phone,
     "theme-card-min-tablet": density.cardMin.tablet,
@@ -785,12 +774,11 @@ export function buildStorefrontTokenCss(tokens: StorefrontThemeTokens): Record<s
     "primary-soft-hover": colors["primary-soft-hover"],
     "primary-link-hover": colors["primary-link-hover"],
     "theme-rating": STOREFRONT_RATING_COLOR,
-    "theme-surface-border": STOREFRONT_ELEVATION[tokens.surface].border,
-    "theme-surface-shadow": STOREFRONT_ELEVATION[tokens.surface].shadow,
+    "theme-surface-border": STOREFRONT_SURFACE_BORDER[tokens.surface],
     "theme-float-shadow": STOREFRONT_FLOAT_SHADOW,
     "theme-surface-pad-phone": `${STOREFRONT_SURFACE_PADDING.phone / 16}rem`,
     "theme-surface-pad-desktop": `${STOREFRONT_SURFACE_PADDING.desktop / 16}rem`,
-    "theme-container-width": CONTAINER_TOKENS[tokens.container],
+    "theme-container-width": STOREFRONT_PAGE_WIDTH,
     "theme-gutter-phone": `${STOREFRONT_GUTTERS.phone / 16}rem`,
     "theme-gutter-tablet": `${STOREFRONT_GUTTERS.tablet / 16}rem`,
     "theme-gutter-desktop": `${STOREFRONT_GUTTERS.desktop / 16}rem`,

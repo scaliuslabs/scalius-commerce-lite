@@ -11,7 +11,7 @@
  * An app's new release of the template the draft is on is offered as a theme
  * update (`ThemeUpdateCard`).
  */
-import { Suspense, lazy, useMemo, useState, type CSSProperties, type ReactNode } from "react";
+import { Suspense, lazy, useMemo, useState, type ReactNode } from "react";
 import { useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { toast } from "~/lib/toast";
@@ -26,6 +26,7 @@ import {
   type ResolvedStorefrontThemeLayout,
   type StoreShape,
   type StorefrontSection,
+  type StorefrontStyleId,
   type StorefrontTemplateChoice,
   type StorefrontTemplateId,
   type StorefrontTemplateSwitchPlan,
@@ -49,7 +50,7 @@ import { themeWorkspaceQueryOptions, type ThemeWorkspaceDocument } from "~/lib/a
 import { OnlineStorePage, SectionCard, actionErrorText } from "./shared";
 import { HeaderRows, ProductTile, Sketch, VisualChoice } from "./ThemeChoices";
 import { useOpenThemePreview } from "./theme-preview";
-import { TEMPLATE_THEMES, appTemplates, applyAppTemplate, editedDarkColorsReplaced, resolveThemeForStore, selectedTemplate } from "./theme-settings";
+import { STYLE_THEMES, TEMPLATE_THEMES, appTemplates, applyAppTemplate, editedDarkColorsReplaced, resolveThemeForStore, selectedStyle } from "./theme-settings";
 import { appSectionsByKey } from "./theme-editor/section-names";
 import { useSectionName } from "./theme-editor/section-names";
 import { useTemplateName } from "./use-template-name";
@@ -78,62 +79,12 @@ function TemplatePreview({ theme, layout, className = "h-28" }: { theme: Theme; 
       }}
       className={className}
     >
-      {theme.template === "marketplace" ? (
-        <span
-          data-marketplace-preview
-          style={{ "--sk-purchase": colors.accent } as CSSProperties}
-          className="flex min-h-0 flex-1 flex-col gap-1"
-        >
-          <span data-marketplace-header className="flex h-7 shrink-0 flex-col gap-1 rounded-xs bg-(--sk-ink) p-1">
-            <span className="flex items-center gap-1">
-              <span className="h-1 w-4 bg-(--sk-paper)" />
-              <span className="flex h-2 flex-1 overflow-clip rounded-xs bg-(--sk-paper)">
-                <span className="ms-auto w-2 bg-(--sk-purchase)" />
-              </span>
-              <span className="size-1 rounded-full bg-(--sk-paper)" />
-              <span className="size-1 rounded-full bg-(--sk-paper)" />
-            </span>
-            <span className="flex gap-1">
-              <span className="h-0.5 w-4 bg-(--sk-paper)" />
-              <span className="h-0.5 w-3 bg-(--sk-paper)" />
-              <span className="h-0.5 w-3 bg-(--sk-paper)" />
-            </span>
-          </span>
-          <span className="flex min-h-0 flex-1 gap-1">
-            <span data-marketplace-category-grid className="grid min-w-0 flex-1 grid-cols-2 gap-1 border-e border-(--sk-edge) pe-1">
-              {[0, 1, 2, 3].map((index) => (
-                <span key={index} className="flex min-h-0 flex-col gap-0.5 rounded-xs border border-(--sk-edge) p-0.5">
-                  <span className="min-h-0 flex-1 bg-(--sk-soft)" />
-                  <span className="h-0.5 w-3/4 bg-(--sk-line)" />
-                  <span className="h-0.5 w-1/2 bg-(--sk-ink)" />
-                </span>
-              ))}
-            </span>
-            <span data-marketplace-search-list className="flex min-w-0 flex-1 flex-col gap-1">
-              {[0, 1].map((index) => (
-                <span key={index} data-marketplace-result-row className="flex min-h-0 flex-1 gap-1 border-b border-(--sk-edge) pb-0.5 last:border-0">
-                  <span className="aspect-square h-full max-h-7 shrink-0 rounded-xs bg-(--sk-soft)" />
-                  <span className="flex min-w-0 flex-1 flex-col justify-center gap-0.5">
-                    <span className="h-1 w-4/5 bg-(--sk-line)" />
-                    <span className="h-0.5 w-2/3 bg-(--sk-line)" />
-                    <span className="h-1 w-1/3 bg-(--sk-ink)" />
-                    <span className="h-1 w-1/2 rounded-full bg-(--sk-purchase)" />
-                  </span>
-                </span>
-              ))}
-            </span>
-          </span>
-        </span>
-      ) : (
-        <>
-          <HeaderRows kind={layout.header} />
-          <span className="mt-1 flex justify-center gap-1.5">
-            {[0, 1, 2].map((index) => (
-              <ProductTile key={index} card={layout.productCard} radius={radius} badge={index === 0} className="max-w-11" />
-            ))}
-          </span>
-        </>
-      )}
+      <HeaderRows kind={layout.header} />
+      <span className="mt-1 flex justify-center gap-1.5">
+        {[0, 1, 2].map((index) => (
+          <ProductTile key={index} card={layout.productCard} radius={radius} badge={index === 0} className="max-w-11" />
+        ))}
+      </span>
     </Sketch>
   );
 }
@@ -151,8 +102,10 @@ function ThemeOverview({ workspace, refetch }: {
   const canEdit = useHasPermission(ADMIN_PERMISSIONS.SETTINGS_THEME_EDIT);
   const storeShape = workspace.storeShape as StoreShape;
   const draft = workspace.draft.theme as Theme;
-  /** A built-in template's id, or an app template's key (`<app id>/<template id>`). */
-  const [pendingTemplate, setPendingTemplate] = useState<string | null>(null);
+  /** A built-in look's id with a style of it, or an app template's key (`<app id>/<template id>`). */
+  const [pending, setPending] = useState<{ template: string; style?: StorefrontStyleId } | null>(null);
+  const pendingTemplate = pending?.template ?? null;
+  const pendingStyle = pending?.style;
   const [confirmPublish, setConfirmPublish] = useState(false);
   const [busy, setBusy] = useState<"template" | "publish" | "preview" | null>(null);
   const option = (key: string) => t(key as MessageKey);
@@ -161,7 +114,8 @@ function ThemeOverview({ workspace, refetch }: {
   const fromApps = useMemo(() => offered.map((template) => ({ template, theme: applyAppTemplate(template, draft) })), [offered, draft]);
   // An applied app template is the current one while the draft names it; otherwise the built-in one its look matches.
   const appTemplate = draft.apps?.template ? fromApps.find((each) => each.template.key === draft.apps?.template)?.template : undefined;
-  const builtIn = draft.apps?.template ? null : selectedTemplate(draft);
+  const match = draft.apps?.template ? null : selectedStyle(draft);
+  const builtIn = match?.id ?? null;
   const selected = appTemplate?.key ?? builtIn;
   const templateName = useTemplateName(workspace.apps);
   const sectionName = useSectionName(useMemo(() => appSectionsByKey(workspace.apps), [workspace.apps]));
@@ -176,11 +130,11 @@ function ThemeOverview({ workspace, refetch }: {
     const app = fromApps.find((each) => each.template.key === pendingTemplate)?.template;
     const choice: StorefrontTemplateChoice = app
       ? { kind: "app", key: app.key, theme: app.theme }
-      : { kind: "core", key: pendingTemplate as StorefrontTemplateId };
+      : { kind: "core", key: pendingTemplate as StorefrontTemplateId, style: pendingStyle };
     // An app template's theme tells its untouched sections and words apart (a built-in one is known).
     const fromTheme = currentKey.includes("/") ? fromApps.find((each) => each.template.key === currentKey)?.template.theme ?? null : undefined;
     return { ...switchStorefrontTemplate(draft, choice, { fromTheme }), savedAt: null };
-  }, [pendingTemplate, currentKey, workspace.templateDesigns, draft, fromApps]);
+  }, [pendingTemplate, pendingStyle, currentKey, workspace.templateDesigns, draft, fromApps]);
   const refresh = async () => {
     await refetch();
     void queryClient.invalidateQueries({ queryKey: ["theme-versions"] });
@@ -190,7 +144,7 @@ function ThemeOverview({ workspace, refetch }: {
     if (isAdminApiConflictError(error)) await refresh();
   };
 
-  const chooseTemplate = async (id: string) => {
+  const chooseTemplate = async (id: string, style?: StorefrontStyleId) => {
     setBusy("template");
     try {
       const switched = await apiData(postApiV1AdminSettingsThemeTemplate({
@@ -198,6 +152,7 @@ function ThemeOverview({ workspace, refetch }: {
           expectedDraftRevision: workspace.draft.revision,
           basePublishedRevision: workspace.draft.basePublishedRevision,
           template: id,
+          ...(style ? { style } : {}),
         },
       }));
       toast.success(switched.plan.restored ? editor("templateRestored", { name: templateName(id) }) : editor("templateApplied"));
@@ -313,14 +268,31 @@ function ThemeOverview({ workspace, refetch }: {
               sketch: <TemplatePreview theme={theme} layout={resolveThemeForStore(theme, storeShape).layout} />,
             })),
           ]}
-          onChange={(id) => { if (canEdit && id !== selected && busy === null) setPendingTemplate(id); }}
+          onChange={(id) => { if (canEdit && id !== selected && busy === null) setPending({ template: id }); }}
         />
+        {draft.apps?.template ? null : (
+          <div className="mt-4 border-t border-border pt-4">
+            <VisualChoice
+              label={t("themeStyle")}
+              showLabel
+              value={match?.id === draft.template ? match.style : null}
+              className="grid-cols-2 sm:grid-cols-4"
+              options={STYLE_THEMES.filter(({ id }) => id === draft.template).map(({ style, theme }) => ({
+                value: style,
+                label: option(`style_${style}`),
+                help: option(`style_${style}Help`),
+                sketch: <TemplatePreview theme={theme} layout={resolveThemeForStore(theme, storeShape).layout} />,
+              }))}
+              onChange={(style) => { if (canEdit && busy === null) setPending({ template: draft.template, style }); }}
+            />
+          </div>
+        )}
       </SectionCard>
 
       <ConfirmDialog
         open={pendingTemplate !== null}
-        onOpenChange={(open) => { if (!open) setPendingTemplate(null); }}
-        title={t("templateSwitchTitle", { name: pendingTemplate ? templateName(pendingTemplate) : "" })}
+        onOpenChange={(open) => { if (!open) setPending(null); }}
+        title={t("templateSwitchTitle", { name: pendingStyle ? option(`style_${pendingStyle}`) : pendingTemplate ? templateName(pendingTemplate) : "" })}
         description={[
           pendingSwitch?.savedAt
             ? editor("templateSwitchRestored", {
@@ -336,9 +308,9 @@ function ThemeOverview({ workspace, refetch }: {
         confirmLabel={t("templateSwitchConfirm")}
         variant="default"
         onConfirm={() => {
-          const id = pendingTemplate;
-          setPendingTemplate(null);
-          if (id) void chooseTemplate(id);
+          const chosen = pending;
+          setPending(null);
+          if (chosen) void chooseTemplate(chosen.template, chosen.style);
         }}
       >
         {pendingSwitch ? (

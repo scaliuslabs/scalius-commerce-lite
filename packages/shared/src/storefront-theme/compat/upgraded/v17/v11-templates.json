@@ -1,7 +1,8 @@
 [
  {
-  "version": 16,
-  "template": "department-mall",
+  "version": 17,
+  "template": "department",
+  "style": "ink",
   "tokens": {
    "colors": {
     "background": "#ffffff",
@@ -27,7 +28,7 @@
    "darkColors": null,
    "colorSchemeToggle": false,
    "typography": "retail",
-   "typeScale": "retail",
+   "typeScale": "standard",
    "headingCase": "sentence",
    "density": "compact",
    "radius": "subtle",
@@ -35,13 +36,13 @@
    "surface": "hairline",
    "imageRatio": "square",
    "imageFit": "cover",
-   "headerTone": "light",
-   "container": "1200"
+   "headerTone": "light"
   },
   "brand": {
    "logo": null,
    "logoWidth": 180,
    "darkLogo": null,
+   "lightLogo": false,
    "footerLogo": null,
    "favicon": null
   },
@@ -110,7 +111,6 @@
     "paging": "numbered",
     "surface": "muted",
     "band": "standard",
-    "phoneBar": "standard",
     "links": "chips",
     "phoneBanner": true,
     "maxColumns": null
@@ -136,8 +136,7 @@
      "related"
     ],
     "sticky": {
-     "phoneTop": "none",
-     "phoneBottom": "buy-bar",
+     "phone": "buy-bar",
      "desktop": "none"
     }
    },
@@ -307,8 +306,9 @@
   }
  },
  {
-  "version": 16,
+  "version": 17,
   "template": "boutique",
+  "style": "linen",
   "tokens": {
    "colors": {
     "background": "#f6f4ef",
@@ -342,13 +342,13 @@
    "surface": "flat",
    "imageRatio": "square",
    "imageFit": "cover",
-   "headerTone": "light",
-   "container": "1200"
+   "headerTone": "light"
   },
   "brand": {
    "logo": null,
    "logoWidth": 180,
    "darkLogo": null,
+   "lightLogo": false,
    "footerLogo": null,
    "favicon": null
   },
@@ -412,7 +412,6 @@
     "paging": "numbered",
     "surface": "page",
     "band": "inline",
-    "phoneBar": "standard",
     "links": "chips",
     "phoneBanner": true,
     "maxColumns": null
@@ -442,8 +441,7 @@
      "related"
     ],
     "sticky": {
-     "phoneTop": "none",
-     "phoneBottom": "none",
+     "phone": "none",
      "desktop": "none"
     }
    },
@@ -620,8 +618,9 @@
   }
  },
  {
-  "version": 16,
-  "template": "marketplace",
+  "version": 17,
+  "template": "department",
+  "style": "signal",
   "tokens": {
    "colors": {
     "background": "#ffffff",
@@ -647,7 +646,7 @@
    "darkColors": null,
    "colorSchemeToggle": false,
    "typography": "market",
-   "typeScale": "flat",
+   "typeScale": "standard",
    "headingCase": "sentence",
    "density": "compact",
    "radius": "subtle",
@@ -655,13 +654,13 @@
    "surface": "flat",
    "imageRatio": "square",
    "imageFit": "contain",
-   "headerTone": "dark",
-   "container": "full"
+   "headerTone": "dark"
   },
   "brand": {
    "logo": null,
    "logoWidth": 180,
    "darkLogo": null,
+   "lightLogo": false,
    "footerLogo": null,
    "favicon": null
   },
@@ -729,7 +728,6 @@
     "paging": "numbered",
     "surface": "muted",
     "band": "standard",
-    "phoneBar": "split-sheet",
     "links": "chips",
     "phoneBanner": true,
     "maxColumns": null
@@ -742,8 +740,14 @@
      }
     },
     "buyBox": {
-     "variant": "marketplace-3col",
-     "settings": {}
+     "variant": "classic",
+     "settings": {
+      "cta": "stack",
+      "features": false,
+      "details": "below",
+      "emi": false,
+      "whatsapp": false
+     }
     },
     "below": [
      "about_bullets",
@@ -754,8 +758,7 @@
      "related"
     ],
     "sticky": {
-     "phoneTop": "anchor-bar",
-     "phoneBottom": "buy-bar",
+     "phone": "buy-bar",
      "desktop": "none"
     }
    },
@@ -849,7 +852,7 @@
      "type": "category_tiles",
      "version": 1,
      "settings": {
-      "style": "quad",
+      "style": "square",
       "title": "Shop by category",
       "categoryIds": [
        "cat-0",
@@ -922,8 +925,9 @@
   }
  },
  {
-  "version": 16,
-  "template": "daily-essentials",
+  "version": 17,
+  "template": "department",
+  "style": "grocer",
   "tokens": {
    "colors": {
     "background": "#ffffff",
@@ -949,7 +953,7 @@
    "darkColors": null,
    "colorSchemeToggle": false,
    "typography": "fresh",
-   "typeScale": "retail",
+   "typeScale": "standard",
    "headingCase": "sentence",
    "density": "compact",
    "radius": "rounded",
@@ -957,13 +961,13 @@
    "surface": "flat",
    "imageRatio": "square",
    "imageFit": "contain",
-   "headerTone": "light",
-   "container": "1360"
+   "headerTone": "light"
   },
   "brand": {
    "logo": null,
    "logoWidth": 180,
    "darkLogo": null,
+   "lightLogo": false,
    "footerLogo": null,
    "favicon": null
   },
@@ -1045,7 +1049,6 @@
     "paging": "numbered",
     "surface": "muted",
     "band": "standard",
-    "phoneBar": "standard",
     "links": "chips",
     "phoneBanner": true,
     "maxColumns": null
@@ -1072,8 +1075,7 @@
      "related"
     ],
     "sticky": {
-     "phoneTop": "none",
-     "phoneBottom": "none",
+     "phone": "none",
      "desktop": "none"
     }
    },
@@ -1253,8 +1255,9 @@
   }
  },
  {
-  "version": 16,
-  "template": "showcase-landing",
+  "version": 17,
+  "template": "one-product",
+  "style": "paper",
   "tokens": {
    "colors": {
     "background": "#ffffff",
@@ -1288,13 +1291,13 @@
    "surface": "flat",
    "imageRatio": "square",
    "imageFit": "cover",
-   "headerTone": "light",
-   "container": "1200"
+   "headerTone": "light"
   },
   "brand": {
    "logo": null,
    "logoWidth": 180,
    "darkLogo": null,
+   "lightLogo": false,
    "footerLogo": null,
    "favicon": null
   },
@@ -1359,7 +1362,6 @@
     "paging": "numbered",
     "surface": "muted",
     "band": "standard",
-    "phoneBar": "standard",
     "links": "tabs",
     "phoneBanner": true,
     "maxColumns": null
@@ -1385,8 +1387,7 @@
      "reviews"
     ],
     "sticky": {
-     "phoneTop": "none",
-     "phoneBottom": "buy-bar",
+     "phone": "buy-bar",
      "desktop": "none"
     }
    },

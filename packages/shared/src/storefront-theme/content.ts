@@ -10,7 +10,7 @@ import { DEFAULT_STOREFRONT_THEME_BRAND, STOREFRONT_BRAND_IMAGE_KEYS } from "./b
 import { storefrontVariantSpec } from "./blocks";
 import { STOREFRONT_LIGHT_COLOR_SCHEME, storefrontThemeFieldBorder, storefrontTokensKeepingColorScheme } from "./tokens";
 import { emptyStorefrontPageTemplates } from "./pages";
-import { STOREFRONT_TEMPLATE_IDS, storefrontThemeWithReadableDarkColors, type StorefrontTemplateId, type StorefrontThemeDocument } from "./document";
+import { storefrontThemeWithReadableDarkColors, type StorefrontThemeDocument } from "./document";
 import { STOREFRONT_MAX_SECTIONS, STOREFRONT_SECTION_REGISTRY, STOREFRONT_SECTION_WORDS, type StorefrontSection, type StorefrontSectionType } from "./sections";
 import { storefrontSectionMedia, storefrontSectionWithoutMedia } from "./section-media";
 import { STOREFRONT_THEME_TRANSLATION_LIMITS, type StorefrontThemeTranslation } from "./text";
@@ -187,11 +187,9 @@ export function storefrontThemeTemplateKey(theme: Pick<StorefrontThemeDocument, 
   return theme.apps?.template ?? theme.template;
 }
 
-/** A built-in template's homepage as it starts, or null for an app template's key. */
-export function storefrontTemplateHome(key: string): readonly StorefrontSection[] | null {
-  return (STOREFRONT_TEMPLATE_IDS as readonly string[]).includes(key)
-    ? storefrontTemplateTheme(key as StorefrontTemplateId).pages.home
-    : null;
+/** The homepage the document's built-in look starts with, in its style; null on an app's template. */
+export function storefrontTemplateHome(theme: Pick<StorefrontThemeDocument, "template" | "style" | "apps">): readonly StorefrontSection[] | null {
+  return storefrontThemeTemplateKey(theme) === theme.template ? storefrontTemplateTheme(theme.template, theme.style).pages.home : null;
 }
 
 /** A section a theme switch kept from another theme, still hidden (`keptFrom`). */
@@ -256,16 +254,16 @@ export interface StorefrontHomeCarry {
  * hidden and marked with the theme it came from (`keptFrom`), when the
  * themes differ; restyling the same theme keeps it as it was. Left out (it
  * stays in the theme it was in): a section of that theme's own homepage the
- * merchant never changed (`fromHome`; a built-in template's is known), one
+ * merchant never changed (`fromHome`), one
  * already kept hidden from an earlier switch, and any past the section limit.
  */
 export function carryStorefrontHome(
   target: readonly StorefrontSection[],
   source: readonly StorefrontSection[],
-  options: { from: string; to: string; fromHome?: readonly StorefrontSection[] | null },
+  options: { from: string; to: string; fromHome: readonly StorefrontSection[] | null },
 ): StorefrontHomeCarry {
   const sameTheme = options.from === options.to;
-  const fromHome = options.fromHome === undefined ? storefrontTemplateHome(options.from) : options.fromHome;
+  const { fromHome } = options;
   /** The section of the old theme's own homepage this one is, while the merchant leaves that theme. */
   const ownOf = (section: StorefrontSection) => sameTheme ? undefined
     : fromHome?.find((own) => own.id === section.id && sectionKind(own) === sectionKind(section));
@@ -360,7 +358,10 @@ function lookWithContent(target: StorefrontThemeDocument, source: StorefrontThem
     pages: {
       ...target.pages,
       home,
-      homeMode: structuredClone(source.pages.homeMode),
+      // The product the merchant named is content; a mode that names none came with the look he leaves.
+      homeMode: structuredClone(source.template === target.template || (source.pages.homeMode.kind === "product" && source.pages.homeMode.productId !== null)
+        ? source.pages.homeMode
+        : target.pages.homeMode),
       landing: structuredClone(source.pages.landing),
       // The merchant's sections around the fixed parts are content too.
       templates: structuredClone(source.pages.templates),
@@ -389,7 +390,7 @@ export function storefrontThemeWithDesign(design: StorefrontThemeDocument, curre
 export function storefrontThemeWithContentCarry(
   target: StorefrontThemeDocument,
   source: StorefrontThemeDocument,
-  fromHome?: readonly StorefrontSection[] | null,
+  fromHome: readonly StorefrontSection[] | null = storefrontTemplateHome(source),
 ): { theme: StorefrontThemeDocument; carry: StorefrontHomeCarry } {
   const carry = carryStorefrontHome(target.pages.home, source.pages.home, {
     from: storefrontThemeTemplateKey(source),

@@ -27344,7 +27344,6 @@
     "--theme-warning",
     "--theme-rating",
     "--theme-surface-border",
-    "--theme-surface-shadow",
     "--theme-float-shadow",
     "--theme-duration-fast",
     "--theme-duration-base",

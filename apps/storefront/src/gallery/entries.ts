@@ -239,7 +239,7 @@ export function templateWithContent(id: StorefrontTemplateId): StorefrontThemeDo
 
 /** The default theme (Department) with content: the base every non-template entry varies. */
 export function baseTheme(): StorefrontThemeDocument {
-  const theme = templateWithContent("department-mall");
+  const theme = templateWithContent("department");
   theme.pages.home = HOME_SHOWCASE();
   return theme;
 }
@@ -250,7 +250,8 @@ function withHome(theme: StorefrontThemeDocument, home: StorefrontSection[]): St
   return next;
 }
 
-const TECH_TEMPLATES = new Set<string>(["marketplace", "department-mall", "daily-essentials"]);
+/** The looks drawn with an electronics product; the others with clothes. */
+const TECH_LOOKS = new Set<string>(["department"]);
 
 // ─── Families ─────────────────────────────────────────────────────────────
 
@@ -270,7 +271,7 @@ function templateEntries(): GalleryEntry[] {
       page,
       theme: templateWithContent(template),
       focus: WHOLE_PAGE,
-      scenario: { product: TECH_TEMPLATES.has(template) ? "electronics" : "fashion", logo: true },
+      scenario: { product: TECH_LOOKS.has(template) ? "electronics" : "fashion", logo: true },
     })),
   );
 }
@@ -558,7 +559,7 @@ function productEntries(): GalleryEntry[] {
   entries.push({ id: "product-content-blocks", family: "product:state", title: "Authored body content and FAQ", page: "product", theme: content, focus: { include: ["[data-product-content-blocks] [data-content-block]"] }, scenario: { product: "fashion", productContent: true } });
   for (const locale of [undefined, "ar"] as const) {
     const theme = clone(base);
-    theme.blocks.product.sticky = { phoneTop: "none", phoneBottom: "buy-bar", desktop: "none" };
+    theme.blocks.product.sticky = { phone: "buy-bar", desktop: "none" };
     entries.push({ id: locale ? "product-tabs-dense-rtl" : "product-tabs-dense", family: "product:state", title: `Dense detail tabs, ${locale ? "RTL" : "LTR"}`, page: "product", theme, focus: { include: ["[data-product-details-tabs] #tab-nav"] }, scenario: { product: "fashion", productInfo: "dense-tabs", ...(locale ? { locale } : {}) } });
   }
   const recent = clone(base);
@@ -787,7 +788,7 @@ function noorEntries(): GalleryEntry[] {
   base.blocks.product = {
     ...base.blocks.product,
     below: ["description", "spec_table", "reviews", "related"],
-    sticky: { phoneTop: "anchor-bar", phoneBottom: "buy-bar", desktop: "anchor-bar" },
+    sticky: { phone: "buy-bar", desktop: "product-bar" },
   };
   const product = (id: string, title: string, values: StorefrontSkinRef["values"] = {}, scenario: GalleryScenario = {}): GalleryEntry => {
     const theme = clone(base);
@@ -827,7 +828,7 @@ function noorEntries(): GalleryEntry[] {
   buyBar.theme.blocks.product.sticky.desktop = "product-bar";
   entries.push(buyBar);
   const tabs = product("noor-product-tabs", "Noor sticky header + standalone core detail tabs", {}, { productInfo: "dense-tabs" });
-  tabs.theme.blocks.product.sticky = { phoneTop: "none", phoneBottom: "buy-bar", desktop: "none" };
+  tabs.theme.blocks.product.sticky = { phone: "buy-bar", desktop: "none" };
   entries.push(tabs);
   const home = clone(base);
   home.apps!.skins!.header!.values.transparent_home = true;

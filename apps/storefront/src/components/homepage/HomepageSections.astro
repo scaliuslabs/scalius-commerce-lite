@@ -22,6 +22,7 @@ import { bindingResourceMedia } from "@/lib/setting-bindings";
 import {
   dealEndsAt,
   homepageAppSurface,
+  homepageAutomaticHero,
   homepageCategoryTiles,
   homepageCategoryTilesTitle,
   homepageCollections,
@@ -40,6 +41,7 @@ import {
   type HomepageSectionEmptyReason,
 } from "@/lib/homepage-sections";
 import Hero from "@/components/hero.astro";
+import AutomaticBanner from "./AutomaticBanner.astro";
 import UspStrip from "./UspStrip.astro";
 import CategoryTiles from "./CategoryTiles.astro";
 import CollectionsSection from "./CollectionsSection.astro";
@@ -193,6 +195,7 @@ const root = only
     const section = storefrontSectionHeaded(unit.section);
     const lead = section.id === leadSectionId;
     const list = homepageSectionProducts(section, content);
+    const automaticHero = section.type === "hero" ? homepageAutomaticHero(section, content) : null;
     const appSurface = homepageAppSurface(section, content);
     const object = homepageObject(section, content);
     const headingId = `home-${section.id}-title`;
@@ -200,7 +203,9 @@ const root = only
       <div {...wrapper} data-home-section={section.type} data-section-id={section.id} data-theme-section-id={marks ? section.id : undefined}>
         <SectionFrame style={section.style} picture={homepageMedia(content, section.style?.image)} phonePicture={homepageMedia(content, section.style?.phoneImage)}>
         <SectionSkin section={unit.section} content={content} aboveFold={lead} {...money}>
-        {section.type === "hero" && (
+        {section.type === "hero" && (automaticHero ? (
+          <AutomaticBanner banner={automaticHero} edge={section.settings.layout !== "contained-banners" && section.settings.layout !== "wide-editorial"} priority={lead} />
+        ) : (
           <section class:list={["w-full", section.settings.layout === "wide-editorial" && "md:mb-5"]}>
             <Hero
               hero={homepageHero(section, content, money)}
@@ -216,7 +221,7 @@ const root = only
               })}
             />
           </section>
-        )}
+        ))}
 
         {section.type === "usp_strip" && <UspStrip section={section} deliveryFacts={content.deliveryFacts} />}
 

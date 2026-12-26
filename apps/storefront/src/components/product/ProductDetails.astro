@@ -256,20 +256,12 @@ const tabbed = tabs.length > 1;
 </style>
 
 <style is:global>
-  /* One primary top bar at a time. Local detail tabs remain in their normal
-     flow when a product section bar or the desktop buy bar is active. */
-  @media (max-width: 63.999rem) {
-    #product-container:has([data-section-nav-phone]) .product-details-tab-rail {
-      position: relative;
-      top: auto;
-    }
-    #product-container:has([data-section-nav-phone]) .tab-panel { scroll-margin-top: 0.5rem; }
-  }
+  /* One top bar at a time: the detail tabs stay in their place while the desktop buy bar is there. */
   @media (min-width: 64rem) {
-    #product-container:has([data-section-nav-desktop], [data-sticky-buy-screens="desktop"]:not(.invisible), [data-sticky-buy-screens="all"]:not(.invisible)) .product-details-tab-rail {
+    #product-container:has([data-sticky-buy-screens="desktop"]:not(.invisible), [data-sticky-buy-screens="all"]:not(.invisible)) .product-details-tab-rail {
       position: relative;
       top: auto;
     }
-    #product-container:has([data-section-nav-desktop], [data-sticky-buy-screens="desktop"]:not(.invisible), [data-sticky-buy-screens="all"]:not(.invisible)) .tab-panel { scroll-margin-top: 0.5rem; }
+    #product-container:has([data-sticky-buy-screens="desktop"]:not(.invisible), [data-sticky-buy-screens="all"]:not(.invisible)) .tab-panel { scroll-margin-top: 0.5rem; }
   }
 </style>

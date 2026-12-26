@@ -6,7 +6,6 @@
 // - icons: an icon grid, 3 across on phones.
 // - round / round-small / round-row: round images (round-row is one scrolling
 //   row on phones).
-// - quad: cards of four labelled images in a 2x2 grid.
 // - square: a square gallery.
 // Grids use the widest column count that leaves no stranded row
 // (balancedColumns), so twelve tiles are 6 or 4 across, never 8 + 4. A
@@ -41,7 +40,6 @@ const count = categories.length;
 // Columns per width step: phone, 640px, 1024px.
 const columns = (phone: number, tablet: number, desktop: number) =>
   `--cols-phone:${balancedColumns(count, phone)};--cols-tablet:${balancedColumns(count, tablet)};--cols-desktop:${balancedColumns(count, desktop)};`;
-const quads = Array.from({ length: Math.ceil(count / 4) }, (_, index) => categories.slice(index * 4, index * 4 + 4));
 const shown = photo ? count >= 1 : count >= 2;
 const named = photo && categories.every((category) => !category.imageUrl);
 ---
@@ -153,30 +151,6 @@ const named = photo && categories.every((category) => !category.imageUrl);
         </ul>
       )}
 
-      {style === "quad" && (
-        <ul class="cat-quads" style={`--cols-desktop:${balancedColumns(quads.length, 4, 1)};`}>
-          {quads.map((group) => (
-            <li class="cat-quad">
-              <ul class="grid grid-cols-2 gap-3">
-                {group.map((category) => (
-                  <li>
-                    <a href={hrefOf(category)} class="group block">
-                      <span class="cat-square-photo cat-quad-photo" aria-hidden="true">
-                        {category.imageUrl ? (
-                          <img src={mediaImageUrl(category.imageUrl, 320)} srcset={mediaImageSrcSet(category.imageUrl)} sizes="(max-width: 639px) 45vw, (max-width: 1023px) 23vw, 150px" alt="" width="150" height="150" loading="lazy" decoding="async" class="h-full w-full object-cover transition-transform duration-slow group-hover:scale-[1.03] motion-reduce:transition-none motion-reduce:group-hover:scale-100" />
-                        ) : (
-                          <CategoryMonogram name={category.name} />
-                        )}
-                      </span>
-                      <span class="cat-label cat-label-start">{category.name}</span>
-                    </a>
-                  </li>
-                ))}
-              </ul>
-            </li>
-          ))}
-        </ul>
-      )}
     </Container>
   </section>
 )}
@@ -213,6 +187,7 @@ const named = photo && categories.every((category) => !category.imageUrl);
     gap: 0.75rem;
     margin-inline: calc(var(--theme-gutter-phone, 1rem) * -1);
     padding-inline: var(--theme-gutter-phone, 1rem);
+    scroll-padding-inline: var(--theme-gutter-phone, 1rem);
     overflow-x: auto;
     scroll-snap-type: x mandatory;
     scrollbar-width: none;
@@ -289,7 +264,6 @@ const named = photo && categories.every((category) => !category.imageUrl);
     border: var(--theme-surface-border, 1px solid var(--border));
     border-radius: var(--radius);
     background: var(--card);
-    box-shadow: var(--theme-surface-shadow);
     color: var(--foreground);
     font-size: var(--theme-text-small);
     font-weight: 600;
@@ -329,7 +303,6 @@ const named = photo && categories.every((category) => !category.imageUrl);
     border: var(--theme-surface-border, 1px solid var(--border));
     border-radius: var(--theme-card-radius);
     background: var(--card);
-    box-shadow: var(--theme-surface-shadow);
     text-align: center;
   }
 
@@ -417,7 +390,7 @@ const named = photo && categories.every((category) => !category.imageUrl);
     .cat-round-row { grid-template-columns: repeat(var(--cols-desktop), minmax(0, 1fr)); }
   }
 
-  /* Square gallery and quad cards. */
+  /* Square gallery. */
   .cat-square {
     display: grid;
     grid-template-columns: repeat(var(--cols-phone), minmax(0, 1fr));
@@ -438,27 +411,5 @@ const named = photo && categories.every((category) => !category.imageUrl);
 
   @media (min-width: 64rem) {
     .cat-square { grid-template-columns: repeat(var(--cols-desktop), minmax(0, 1fr)); column-gap: 1rem; }
-  }
-
-  .cat-quads {
-    display: grid;
-    gap: 0.75rem;
-  }
-
-  .cat-quad {
-    padding: var(--theme-surface-pad-phone, 0.75rem);
-    border: var(--theme-surface-border, 1px solid var(--border));
-    border-radius: var(--theme-card-radius);
-    background: var(--card);
-    box-shadow: var(--theme-surface-shadow);
-  }
-
-  @media (min-width: 40rem) {
-    .cat-quads { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem; }
-  }
-
-  @media (min-width: 64rem) {
-    .cat-quads { grid-template-columns: repeat(var(--cols-desktop), minmax(0, 1fr)); }
-    .cat-quad { padding: var(--theme-surface-pad-desktop, 1rem); }
   }
 </style>

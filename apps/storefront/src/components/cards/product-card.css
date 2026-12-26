@@ -16,7 +16,6 @@
   border: var(--theme-surface-border, 0 solid transparent);
   border-radius: var(--theme-card-radius);
   background: var(--card);
-  box-shadow: var(--theme-surface-shadow);
   color: var(--card-foreground);
   transition:
     border-color var(--theme-duration-base) var(--theme-ease),
@@ -36,10 +35,6 @@
 @media (hover: hover) and (pointer: fine) {
   .site-root .product-card[data-surface="hairline"]:hover {
     border-color: color-mix(in oklab, var(--foreground) 28%, var(--border));
-  }
-
-  .site-root .product-card[data-surface="raised"]:hover {
-    box-shadow: var(--theme-float-shadow);
   }
 }
 
