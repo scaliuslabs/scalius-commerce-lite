@@ -98,9 +98,19 @@ export function localeDigits(text: string, locale: string): string {
   return text.replace(/[0-9]/g, (digit) => String.fromCodePoint(base + Number(digit)));
 }
 
-/** An instant in `options.timeZone` (callers pass the store's zone). */
+/** The part of the day Bangla says before the hour ("রাত ৯:০৫"), by its first hour. */
+const BANGLA_DAY_PARTS = [[20, "রাত"], [18, "সন্ধ্যা"], [15, "বিকেল"], [12, "দুপুর"], [6, "সকাল"], [4, "ভোর"], [0, "রাত"]] as const;
+
+/** An instant in `options.timeZone` (callers pass the store's zone). Intl knows only "PM" for Bangla: its times say the part of the day. */
 export function formatDateTime(value: Date | number, locale: string, options?: Intl.DateTimeFormatOptions): string {
-  return dateTimeFormatter(locale, options).format(value);
+  const said = baseLanguage(locale) === "bn" && options !== undefined && (options.timeStyle || options.hour)
+    && options.hourCycle === undefined && options.hour12 === undefined;
+  if (!said) return dateTimeFormatter(locale, options).format(value);
+  const hour = Number(dateTimeFormatter("en", { hour: "numeric", hourCycle: "h23", timeZone: options.timeZone }).format(value));
+  const part = BANGLA_DAY_PARTS.find(([from]) => hour >= from)![1];
+  return dateTimeFormatter(locale, { ...options, hourCycle: "h12" }).formatToParts(value)
+    .map(({ type, value: text }) => type === "dayPeriod" ? "" : type === "hour" ? `${part} ${text}` : text)
+    .join("").replace(/\s+/g, " ").trim();
 }
 
 // ---------------------------------------------------------------------------

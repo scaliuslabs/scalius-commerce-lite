@@ -1,5 +1,6 @@
 ---
 // src/pages/cart.astro
+import Icon from "@/components/icons/Icon.astro";
 import WindowGlobals from "@/components/WindowGlobals.astro";
 import { CART_COLUMN_PLACE_SCRIPT, CART_EARLY_CONTROLS_SCRIPT, CART_FIRST_PAINT_SCRIPT, CART_LOADING_LINES_SCRIPT, CART_PICKUP_CHOICE_SCRIPT, CART_QUICK_BUY_NOTICE_SCRIPT, CART_SUMMARY_FOLD_SCRIPT } from "@/lib/cart/cart-page-scripts";
 import { CART_RESERVED_SLOTS } from "@/lib/cart/reveal";
@@ -603,7 +604,7 @@ const dialogLabels = Object.fromEntries(Object.entries(cartPlan.labels).filter((
               class="inline-flex min-h-11 items-center gap-1.5 rounded-button px-2 text-sm font-medium text-foreground underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-ring group-data-[cart-state=empty]:hidden sm:min-h-9"
               data-part="lines-continue"
             >
-              <span aria-hidden="true">←</span>
+              <Icon name="chevron-left" class="size-4" aria-hidden="true" />
               {copy.continueShoppingText}
             </a>
           </div>
@@ -794,7 +795,7 @@ const dialogLabels = Object.fromEntries(Object.entries(cartPlan.labels).filter((
                 ? copy.signInToCheckoutText
                 : copy.signInPromptText}
             </span>
-            <span aria-hidden="true">→</span>
+            <Icon name="chevron-right" class="size-4 shrink-0" aria-hidden="true" />
           </button>
         </div>
 

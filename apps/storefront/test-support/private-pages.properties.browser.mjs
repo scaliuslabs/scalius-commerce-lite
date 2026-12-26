@@ -2881,11 +2881,11 @@ try {
       // theme's chrome) keeps its compile; what it forged is never drawn (`forgedAbsent`).
       const forgedInput = ["pages", "tokens", "labels", "icons", "controls"].some((key) => entry.request?.forged?.[key] !== undefined);
       if (compileRefused !== forgedInput && state === states[0]) failures.push({ index, name: entry.name, where: "read", problems: [compileRefused ? "the read refused a legal document's private pages" : "the read kept the private pages of a document forged past its save"], document: entry });
-      // Where the store's controls are drawn: the theme's place (the customer's: the header), the switch where the store
+      // Where the store's controls are drawn: the theme's place (the customer's: the header; unset: at the page's end), the switch where the store
       // offers it, the market forms where it sells in two markets. A forged document's private pages draw the default
-      // look's place (the header) under its own theme's switch.
+      // look's place (the page's end) under its own theme's switch.
       const controls = {
-        place: degraded || compileRefused ? "header" : entry.request?.reference && !entry.privatePages ? "header" : entry.privatePages?.controls ?? "header",
+        place: degraded || compileRefused ? "footer" : entry.request?.reference && !entry.privatePages ? "header" : entry.privatePages?.controls ?? "footer",
         scheme: !degraded && entry.request?.toggle === true,
         localization: entry.request?.localization === true,
       };

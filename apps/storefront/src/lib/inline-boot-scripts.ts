@@ -40,7 +40,7 @@ export const AD_CLICK_ID_SCRIPT =
  */
 export const STALE_ASSET_RECOVERY_SCRIPT =
   '(()=>{const f=t=>{t.dataset.failed=""};addEventListener("error",e=>{e.target instanceof HTMLImageElement&&f(e.target)},!0);' +
-  'for(const t of document.images)t.complete&&!t.naturalWidth&&t.currentSrc&&f(t);' +
+  'for(const t of document.querySelectorAll("img"))t.complete&&!t.naturalWidth&&t.currentSrc&&f(t);' +
   'const r=sessionStorage.getItem("_ar");if(r&&Date.now()-parseInt(r,10)<3e4)return;' +
   'const g=()=>{sessionStorage.setItem("_ar",Date.now().toString());location.reload()};' +
   'addEventListener("error",e=>{const t=e.target,s=t instanceof HTMLScriptElement;' +

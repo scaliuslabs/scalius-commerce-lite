@@ -403,12 +403,13 @@ settlePhotoFrame(receiptTheme, orderRecommendations);
         <h2 id="order-recommendations" class="mb-4 type-section text-foreground">
           {recommendationTitle(orderRecommendations.reason)}
         </h2>
-        <ProductGrid>
+        <ProductGrid wholeRows>
           {orderRecommendations.products.map((product) => (
             <ProductCard
               product={product}
               currencySymbol={layoutCurrency(layoutData).symbol}
               currencyCode={layoutCurrency(layoutData).code}
+              maxColumns={4}
             />
           ))}
         </ProductGrid>

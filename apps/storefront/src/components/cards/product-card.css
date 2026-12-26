@@ -53,6 +53,11 @@
   object-position: center;
 }
 
+/* A photo that does not load leaves its quiet box, never the browser's broken mark (lib/inline-boot-scripts.ts marks it). */
+.site-root .product-card-photo[data-failed] {
+  visibility: hidden;
+}
+
 /* Contain: the whole photo on the muted ground, so its box and the words under it share an edge. */
 .site-root .product-card[data-fit="contain"] .product-card-photo {
   object-fit: contain;

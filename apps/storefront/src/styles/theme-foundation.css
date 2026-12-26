@@ -468,11 +468,6 @@ html {
   }
 }
 
-/* A photo that does not load leaves its quiet box, never the browser's broken mark (inline-boot-scripts.ts marks it). */
-:is(.product-card-media, .cat-photo, .cat-icon-box, .cat-round-photo, .cat-square-photo) img[data-failed] {
-  visibility: hidden;
-}
-
 /* A home section with one or two products (ProductGrid `sparse`): two
    columns, capped so a card stays a readable size and starts under the
    section header. Never one card stretched across the row. */

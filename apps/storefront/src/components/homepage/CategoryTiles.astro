@@ -162,6 +162,9 @@ const named = photo && categories.every((category) => !category.imageUrl);
     list-style: none;
   }
 
+  /* A photo that does not load leaves its quiet box, never the browser's broken mark (lib/inline-boot-scripts.ts marks it). */
+  img[data-failed] { visibility: hidden; }
+
   .cat-label {
     display: -webkit-box;
     -webkit-box-orient: vertical;
