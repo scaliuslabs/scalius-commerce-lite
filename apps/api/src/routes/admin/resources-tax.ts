@@ -22,7 +22,7 @@
 // No tax preview: `orders.quote` already prices an order's tax at an address.
 import { z } from "@hono/zod-openapi";
 import { createRoute } from "../../openapi/route";
-import { eq, gte, isNull, type SQL } from "drizzle-orm";
+import { eq, isNull, type SQL } from "drizzle-orm";
 import { adminRouter } from "./admin-router";
 import type { Database } from "@scalius/database/client";
 import { productVariants, products, taxClasses } from "@scalius/database/schema";
@@ -51,7 +51,7 @@ import { jsonBody, jsonResponse, successEnvelope } from "../../schemas/responses
 import { rateBpsSchema } from "../../schemas/tax-rate";
 import { isoTimestampSchema, nullableIsoTimestampSchema } from "../../schemas/timestamps";
 import { nextCursorSchema } from "../../utils/bounded-page";
-import { epochSeconds, resourcePage, resourcePageQuery, updatedOrder } from "../../utils/resource-page";
+import { resourcePage, resourcePageQuery, updatedOrder } from "../../utils/resource-page";
 import { assertProviderChoiceInstalled } from "../../plugins/providers/app-providers";
 import { idempotencyKeyHeaderSchema } from "./idempotency";
 import { taxRegionResource, TaxRegionResource } from "./resources-settings";
@@ -347,12 +347,11 @@ app.openapi(createRoute({
   const query = c.req.valid("query");
   const db = c.get("db");
   const where: SQL[] = [isNull(taxClasses.deletedAt)];
-  if (query.updatedSince) where.push(gte(taxClasses.updatedAt, new Date(epochSeconds(query.updatedSince) * 1000)));
   const order = updatedOrder(taxClasses.updatedAt, taxClasses.id);
   const page = await resourcePage({
     order,
-    cursor: query.cursor,
-    limit: query.limit,
+    db,
+    query,
     where,
     ids: (fields, condition, limit) => db.select(fields).from(taxClasses).where(condition).orderBy(...keysetOrderBy(order)).limit(limit).all(),
     load: async (ids) => (await getTaxClassesByIds(db, ids)).map(classResource),
@@ -491,15 +490,14 @@ app.openapi(createRoute({
   const order = updatedOrder(table.updatedAt, table.id, query.order === "newest" ? "desc" : "asc");
   const page = await resourcePage({
     order,
-    cursor: query.cursor,
-    limit: query.limit,
+    db,
+    query,
     where: [
       isNull(products.deletedAt),
       ...(kind === "variant" ? [isNull(productVariants.deletedAt)] : []),
       ...(query.productId ? [eq(kind === "product" ? products.id : productVariants.productId, query.productId)] : []),
       ...(query.taxClassId ? [eq(table.taxClassId, query.taxClassId)] : []),
       ...(query.search ? [taxClassificationSearch(kind, query.search)] : []),
-      ...(query.updatedSince ? [gte(table.updatedAt, new Date(epochSeconds(query.updatedSince) * 1000))] : []),
     ],
     ids: (fields, condition, limit) => (kind === "product"
       ? db.select(fields).from(products)

@@ -301,7 +301,7 @@ The apps Scalius ships follow the same table: whatever they do, yours can do. An
 ### Rules every stable operation follows
 
 - **Names.** `<resource>.<verb>`: `orders.get`, `products.create`, `objects.upsert`, `variants.bulk_set_stock`. One sealed table maps each name to its operation. A dashboard operation id is refused with `api_unknown_operation`, whose message names the app name. `stableContract.operations` in `@scalius/plugin-sdk/testing` lists them all.
-- **Lists.** `cursor` and `limit` in; `{ <plural>, nextCursor }` out. Lists page in `updatedAt, id` order; `updatedSince` starts a sync. An unknown cursor is `invalid_cursor`.
+- **Lists.** `cursor` and `limit` in; `{ <plural>, nextCursor }` out. Lists page in `updatedAt, id` order; `updatedSince` starts a sync ([following a list](#following-a-list)). An unknown cursor is `invalid_cursor`.
 - **Instants.** Every instant is an ISO 8601 date-time string, in and out.
 - **Errors.** Every code is lower_snake (`price_changed`, `api_operation_not_stable`); an area prefix is `<area>_<code>`. `APP_ERROR_CODES` lists every code with its HTTP status. A code is only ever added and its status never changes.
 - **Money.** Integer `*Minor` fields with an ISO 4217 `currency` beside them. No stable operation takes a decimal amount.
@@ -320,6 +320,10 @@ The apps Scalius ships follow the same table: whatever they do, yours can do. An
   - another command on the same order still running: `return_command_in_progress` (retry with the same key); a segment name in use: `segment_name_taken`;
   - a webhook subscription to records the app may not read: `app_scope_required` ([your own webhook endpoints](apps.md#your-own-webhook-endpoints)).
 - **Checkout refusals.** What your functions answer can refuse a buyer's checkout, with the store's words for the buyer and these reasons for you: `properties_invalid` (an answer your line input refuses, or a key no active app declares), `purchase_option_unavailable` (an option no active app offers, or two of one app on a line), `checkout_app_unavailable` (an option's owning app did not answer its line), `purchase_options_conflict` (two owners priced one line) and `add_on_unavailable` (an add-on the line cannot take).
+
+### Following a list
+
+To keep a copy of the store's records, always send `updatedSince`: the first time `1970-01-01T00:00:00Z`, and after that the last `updatedAt` you saw. Walk `nextCursor` to the end each time. Add no overlap of your own: the store shows a change only once nothing can be written behind it any more, so none is missed. A change therefore shows up a few seconds after it is made (about 20 on a store whose database is Turso, and later while a long write is open on PostgreSQL). The records of the last second you saw come again at the next sync, so write by `id` and let a repeat change nothing. A record that changes while you walk may come twice, the later time as it is then. A list says what changed, never what was deleted: that is an event. For a change at once, take the event ([webhooks](apps.md#your-own-webhook-endpoints)) and use the list to catch up after a gap. A few facts a record shows belong to others and do not move it: a customer's `totalOrders` and `lastOrderAt` (follow the orders), a level's `stockVersion` (a refused stock write answers the one of now), and that a checkout was abandoned (`checkout.abandoned`). A read by `ids`, or without `updatedSince`, shows everything at once and is no place to start following from.
 
 ### Value lists you read are open
 

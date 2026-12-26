@@ -52,17 +52,6 @@ export interface OrderMargin {
 /** The walk of `updatedSince`: least recently changed first. */
 export const ORDER_MARGINS_ORDER: KeysetOrder = { column: orders.updatedAt, id: orders.id, direction: "asc" };
 
-/**
- * A walk hands out an order only once the second it changed in is over, and
- * the write of that second visible. Its cursor stands at a second and an id:
- * another order changed in that same second, or in a write that took a moment
- * to commit (PostgreSQL), would land behind it and be missed for good.
- */
-const SETTLE_SECONDS = 5;
-export function orderMarginsSettled(): SQL {
-  return sql`${orders.updatedAt} < unixepoch() - ${sql.raw(String(SETTLE_SECONDS))}`;
-}
-
 /** The charges for an order's parcels, null where the courier named none. No parcel: a booking the courier refused, or one that was called off. */
 function parcelChargesSql(): SQL {
   return sql`(SELECT json_group_array(parcel.courier_charge_minor) FROM ${deliveryShipments} AS parcel

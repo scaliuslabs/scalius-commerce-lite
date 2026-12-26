@@ -7,7 +7,7 @@
 // between, both run again on what is true then.
 // (scripts/check-source-policies.mjs lets no other route write these tables.)
 import type { Context } from "hono";
-import { eq, inArray } from "drizzle-orm";
+import { eq, inArray, sql } from "drizzle-orm";
 import { inAccessStep, type AccessStep } from "@scalius/core/auth/rbac/access-step";
 import {
     assignRoleToUser,
@@ -189,7 +189,7 @@ async function writeChange(db: Database, change: AccessChange, step: AccessStep)
                     db.update(roles).set({ ...(displayName && { displayName }), ...(description !== undefined && { description }), updatedAt: now }).where(eq(roles.id, roleId)),
                     // The staff directory shows each holder's roles by display name: a rename changes their
                     // record, so a sync by updatedSince (staff.list) reads it again.
-                    db.update(user).set({ updatedAt: now })
+                    db.update(user).set({ updatedAt: sql`unixepoch()` })
                         .where(inArray(user.id, db.select({ id: userRoles.userId }).from(userRoles).where(eq(userRoles.roleId, roleId)))),
                 ] : []),
                 // The old set is replaced: never a role left without its permissions.

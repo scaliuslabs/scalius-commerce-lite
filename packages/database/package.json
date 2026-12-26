@@ -18,6 +18,7 @@
     "./postgres-jit": "./src/postgres-jit.ts",
     "./read-observer": "./src/read-observer.ts",
     "./read-freshness": "./src/read-freshness.ts",
+    "./settled-writes": "./src/settled-writes.ts",
     "./migration-artifacts": "./src/migration-artifacts.ts",
     "./migration-plan": "./src/migration-plan.ts",
     "./schema-contract": "./src/schema-contract.ts",

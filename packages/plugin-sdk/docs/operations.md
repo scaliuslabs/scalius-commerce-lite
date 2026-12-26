@@ -109,7 +109,7 @@ Parameters:
 | --- | --- | --- | --- | --- |
 | `cursor` | query | string |  | The `nextCursor` of the page before; leave it out for the first page; at most 1024 characters |
 | `limit` | query | integer |  | At most this many records; a page may hold fewer to stay within the response budget; 1 to 50; default `20` |
-| `updatedSince` | query | string |  | Only records updated at or after this ISO 8601 time: keep the last `updatedAt` you saw to resume a sync; ISO 8601 date-time |
+| `updatedSince` | query | string |  | Only records updated at or after this ISO 8601 time: keep the last `updatedAt` you saw to resume a sync. A change comes a few seconds after it is made, so that none is missed; ISO 8601 date-time |
 | `status` | query | "open" \| "abandoned" |  | Only checkouts in this state; omitted, both |
 
 Response `data`:
@@ -233,7 +233,7 @@ Parameters:
 | --- | --- | --- | --- | --- |
 | `cursor` | query | string |  | The `nextCursor` of the page before; leave it out for the first page; at most 1024 characters |
 | `limit` | query | integer |  | At most this many records; a page may hold fewer to stay within the response budget; 1 to 50; default `20` |
-| `updatedSince` | query | string |  | Only records updated at or after this ISO 8601 time: keep the last `updatedAt` you saw to resume a sync; ISO 8601 date-time |
+| `updatedSince` | query | string |  | Only records updated at or after this ISO 8601 time: keep the last `updatedAt` you saw to resume a sync. A change comes a few seconds after it is made, so that none is missed; ISO 8601 date-time |
 
 Response `data`:
 
@@ -398,7 +398,7 @@ Parameters:
 | `id` | path | string | yes | 1 to 180 characters |
 | `cursor` | query | string |  | The `nextCursor` of the page before; leave it out for the first page; at most 1024 characters |
 | `limit` | query | integer |  | At most this many records; a page may hold fewer to stay within the response budget; 1 to 100; default `50` |
-| `updatedSince` | query | string |  | Only records updated at or after this ISO 8601 time: keep the last `updatedAt` you saw to resume a sync; ISO 8601 date-time |
+| `updatedSince` | query | string |  | Only records updated at or after this ISO 8601 time: keep the last `updatedAt` you saw to resume a sync. A change comes a few seconds after it is made, so that none is missed; ISO 8601 date-time |
 
 Response `data`:
 
@@ -496,7 +496,7 @@ Parameters:
 | --- | --- | --- | --- | --- |
 | `cursor` | query | string |  | The `nextCursor` of the page before; leave it out for the first page; at most 1024 characters |
 | `limit` | query | integer |  | At most this many records; a page may hold fewer to stay within the response budget; 1 to 50; default `20` |
-| `updatedSince` | query | string |  | Only records updated at or after this ISO 8601 time: keep the last `updatedAt` you saw to resume a sync; ISO 8601 date-time |
+| `updatedSince` | query | string |  | Only records updated at or after this ISO 8601 time: keep the last `updatedAt` you saw to resume a sync. A change comes a few seconds after it is made, so that none is missed; ISO 8601 date-time |
 | `groupId` | query | string |  | Only the attributes of this group; 1 to 180 characters |
 | `search` | query | string |  | Only attributes whose name or slug contains this text (any case); 1 to 120 characters |
 | `trashed` | query | "true" \| "false" |  | true lists trashed attributes instead |
@@ -667,7 +667,7 @@ Parameters:
 | --- | --- | --- | --- | --- |
 | `cursor` | query | string |  | The `nextCursor` of the page before; leave it out for the first page; at most 1024 characters |
 | `limit` | query | integer |  | At most this many records; a page may hold fewer to stay within the response budget; 1 to 50; default `20` |
-| `updatedSince` | query | string |  | Only records updated at or after this ISO 8601 time: keep the last `updatedAt` you saw to resume a sync; ISO 8601 date-time |
+| `updatedSince` | query | string |  | Only records updated at or after this ISO 8601 time: keep the last `updatedAt` you saw to resume a sync. A change comes a few seconds after it is made, so that none is missed; ISO 8601 date-time |
 | `status` | query | "draft" \| "published" |  | Only brands in this status; `published` brands are public |
 | `trashed` | query | "true" \| "false" |  | true lists trashed brands instead |
 
@@ -900,7 +900,7 @@ Parameters:
 | --- | --- | --- | --- | --- |
 | `cursor` | query | string |  | The `nextCursor` of the page before; leave it out for the first page; at most 1024 characters |
 | `limit` | query | integer |  | At most this many records; a page may hold fewer to stay within the response budget; 1 to 50; default `20` |
-| `updatedSince` | query | string |  | Only records updated at or after this ISO 8601 time: keep the last `updatedAt` you saw to resume a sync; ISO 8601 date-time |
+| `updatedSince` | query | string |  | Only records updated at or after this ISO 8601 time: keep the last `updatedAt` you saw to resume a sync. A change comes a few seconds after it is made, so that none is missed; ISO 8601 date-time |
 | `parentId` | query | string |  | Only the direct children of this category; `root` lists the top level; 1 to 180 characters |
 | `trashed` | query | "true" \| "false" |  | true lists trashed categories instead |
 
@@ -1082,7 +1082,7 @@ Parameters:
 | --- | --- | --- | --- | --- |
 | `cursor` | query | string |  | The `nextCursor` of the page before; leave it out for the first page; at most 1024 characters |
 | `limit` | query | integer |  | At most this many records; a page may hold fewer to stay within the response budget; 1 to 50; default `20` |
-| `updatedSince` | query | string |  | Only records updated at or after this ISO 8601 time: keep the last `updatedAt` you saw to resume a sync; ISO 8601 date-time |
+| `updatedSince` | query | string |  | Only records updated at or after this ISO 8601 time: keep the last `updatedAt` you saw to resume a sync. A change comes a few seconds after it is made, so that none is missed; ISO 8601 date-time |
 | `trashed` | query | "true" \| "false" |  | true lists trashed collections instead |
 
 Response `data`:
@@ -1260,7 +1260,7 @@ Parameters:
 | --- | --- | --- | --- | --- |
 | `cursor` | query | string |  | The `nextCursor` of the page before; leave it out for the first page; at most 1024 characters |
 | `limit` | query | integer |  | At most this many records; a page may hold fewer to stay within the response budget; 1 to 50; default `20` |
-| `updatedSince` | query | string |  | Only records updated at or after this ISO 8601 time: keep the last `updatedAt` you saw to resume a sync; ISO 8601 date-time |
+| `updatedSince` | query | string |  | Only records updated at or after this ISO 8601 time: keep the last `updatedAt` you saw to resume a sync. A change comes a few seconds after it is made, so that none is missed; ISO 8601 date-time |
 | `status` | query | "open" \| "pending" \| "closed" |  | Only threads in this status |
 | `channel` | query | "whatsapp" \| "messenger" \| "instagram" \| "telegram" \| "viber" \| string |  | Only this chat channel's threads: a built-in channel (whatsapp, messenger, instagram, telegram, viber) or an app's own `<app id>:<key>` |
 
@@ -1755,7 +1755,7 @@ Parameters:
 | --- | --- | --- | --- | --- |
 | `cursor` | query | string |  | The `nextCursor` of the page before; leave it out for the first page; at most 1024 characters |
 | `limit` | query | integer |  | At most this many records; a page may hold fewer to stay within the response budget; 1 to 50; default `20` |
-| `updatedSince` | query | string |  | Only records updated at or after this ISO 8601 time: keep the last `updatedAt` you saw to resume a sync; ISO 8601 date-time |
+| `updatedSince` | query | string |  | Only records updated at or after this ISO 8601 time: keep the last `updatedAt` you saw to resume a sync. A change comes a few seconds after it is made, so that none is missed; ISO 8601 date-time |
 
 Response `data`:
 
@@ -1890,7 +1890,7 @@ Parameters:
 | --- | --- | --- | --- | --- |
 | `cursor` | query | string |  | The `nextCursor` of the page before; leave it out for the first page; at most 1024 characters |
 | `limit` | query | integer |  | At most this many records; a page may hold fewer to stay within the response budget; 1 to 50; default `20` |
-| `updatedSince` | query | string |  | Only records updated at or after this ISO 8601 time: keep the last `updatedAt` you saw to resume a sync; ISO 8601 date-time |
+| `updatedSince` | query | string |  | Only records updated at or after this ISO 8601 time: keep the last `updatedAt` you saw to resume a sync. A change comes a few seconds after it is made, so that none is missed; ISO 8601 date-time |
 | `email` | query | string |  | The customer's email, matched whole; an account that did not prove it is left out, since it may be somebody else's. Needs read_customer_emails; at most 254 characters; email |
 | `phone` | query | string |  | The customer's phone in E.164, matched whole; an account that did not prove it is left out, since it may be somebody else's. Needs read_customer_phones; pattern `^\+[1-9]\d{6,14}$` |
 | `ids` | query | string |  | Only these records: up to 90 comma-separated ids. Ids that match nothing are left out; the rest page in the list's order; 1 to 11610 characters |
@@ -2047,7 +2047,7 @@ Parameters:
 | --- | --- | --- | --- | --- |
 | `cursor` | query | string |  | The `nextCursor` of the page before; leave it out for the first page; at most 1024 characters |
 | `limit` | query | integer |  | At most this many records; a page may hold fewer to stay within the response budget; 1 to 50; default `20` |
-| `updatedSince` | query | string |  | Only records updated at or after this ISO 8601 time: keep the last `updatedAt` you saw to resume a sync; ISO 8601 date-time |
+| `updatedSince` | query | string |  | Only records updated at or after this ISO 8601 time: keep the last `updatedAt` you saw to resume a sync. A change comes a few seconds after it is made, so that none is missed; ISO 8601 date-time |
 | `orderId` | query | string |  | Only this order's access; 1 to 80 characters |
 | `customerId` | query | string |  | Only access given by this customer's orders; 1 to 80 characters |
 
@@ -2109,7 +2109,7 @@ Parameters:
 | --- | --- | --- | --- | --- |
 | `cursor` | query | string |  | The `nextCursor` of the page before; leave it out for the first page; at most 1024 characters |
 | `limit` | query | integer |  | At most this many records; a page may hold fewer to stay within the response budget; 1 to 50; default `20` |
-| `updatedSince` | query | string |  | Only records updated at or after this ISO 8601 time: keep the last `updatedAt` you saw to resume a sync; ISO 8601 date-time |
+| `updatedSince` | query | string |  | Only records updated at or after this ISO 8601 time: keep the last `updatedAt` you saw to resume a sync. A change comes a few seconds after it is made, so that none is missed; ISO 8601 date-time |
 | `productId` | query | string |  | Only this product's files and pools; 1 to 80 characters |
 
 Response `data`:
@@ -2230,7 +2230,7 @@ Parameters:
 | --- | --- | --- | --- | --- |
 | `cursor` | query | string |  | The `nextCursor` of the page before; leave it out for the first page; at most 1024 characters |
 | `limit` | query | integer |  | At most this many records; a page may hold fewer to stay within the response budget; 1 to 50; default `20` |
-| `updatedSince` | query | string |  | Only records updated at or after this ISO 8601 time: keep the last `updatedAt` you saw to resume a sync; ISO 8601 date-time |
+| `updatedSince` | query | string |  | Only records updated at or after this ISO 8601 time: keep the last `updatedAt` you saw to resume a sync. A change comes a few seconds after it is made, so that none is missed; ISO 8601 date-time |
 | `ids` | query | string |  | Only these records: up to 90 comma-separated ids. Ids that match nothing are left out; the rest page in the list's order; 1 to 11610 characters |
 | `status` | query | "draft" \| "active" \| "paused" \| "archived" |  | Only discounts in this status; omitted, every status (archived too) |
 
@@ -2598,7 +2598,7 @@ Parameters:
 | --- | --- | --- | --- | --- |
 | `cursor` | query | string |  | The `nextCursor` of the page before; leave it out for the first page; at most 1024 characters |
 | `limit` | query | integer |  | At most this many records; a page may hold fewer to stay within the response budget; 1 to 250; default `100` |
-| `updatedSince` | query | string |  | Only records updated at or after this ISO 8601 time: keep the last `updatedAt` you saw to resume a sync; ISO 8601 date-time |
+| `updatedSince` | query | string |  | Only records updated at or after this ISO 8601 time: keep the last `updatedAt` you saw to resume a sync. A change comes a few seconds after it is made, so that none is missed; ISO 8601 date-time |
 | `variantIds` | query | string |  | Only these SKUs: 1 to 90 variant ids, comma separated |
 | `productId` | query | string |  | Only this product's SKUs; 1 to 128 characters |
 | `locationId` | query | string |  | Only this location (`inventory_locations.list`); 1 to 128 characters |
@@ -2715,7 +2715,7 @@ Parameters:
 | --- | --- | --- | --- | --- |
 | `cursor` | query | string |  | The `nextCursor` of the page before; leave it out for the first page; at most 1024 characters |
 | `limit` | query | integer |  | At most this many records; a page may hold fewer to stay within the response budget; 1 to 50; default `20` |
-| `updatedSince` | query | string |  | Only records updated at or after this ISO 8601 time: keep the last `updatedAt` you saw to resume a sync; ISO 8601 date-time |
+| `updatedSince` | query | string |  | Only records updated at or after this ISO 8601 time: keep the last `updatedAt` you saw to resume a sync. A change comes a few seconds after it is made, so that none is missed; ISO 8601 date-time |
 | `status` | query | "draft" \| "in_transit" \| "partially_received" \| "received" \| "cancelled" |  | Only transfers in this status |
 | `locationId` | query | string |  | Only transfers from or to this location; 1 to 128 characters |
 
@@ -3462,7 +3462,7 @@ Parameters:
 | --- | --- | --- | --- | --- |
 | `cursor` | query | string |  | The `nextCursor` of the page before; leave it out for the first page; at most 1024 characters |
 | `limit` | query | integer |  | At most this many records; a page may hold fewer to stay within the response budget; 1 to 50; default `50` |
-| `updatedSince` | query | string |  | Only records updated at or after this ISO 8601 time: keep the last `updatedAt` you saw to resume a sync; ISO 8601 date-time |
+| `updatedSince` | query | string |  | Only records updated at or after this ISO 8601 time: keep the last `updatedAt` you saw to resume a sync. A change comes a few seconds after it is made, so that none is missed; ISO 8601 date-time |
 | `ids` | query | string |  | Only these orders: up to 50 comma-separated ids. Ids that match nothing are left out; 1 to 6450 characters |
 
 Response `data`:
@@ -3583,7 +3583,7 @@ Parameters:
 | --- | --- | --- | --- | --- |
 | `cursor` | query | string |  | The `nextCursor` of the page before; leave it out for the first page; at most 1024 characters |
 | `limit` | query | integer |  | At most this many records; a page may hold fewer to stay within the response budget; 1 to 50; default `20` |
-| `updatedSince` | query | string |  | Only records updated at or after this ISO 8601 time: keep the last `updatedAt` you saw to resume a sync; ISO 8601 date-time |
+| `updatedSince` | query | string |  | Only records updated at or after this ISO 8601 time: keep the last `updatedAt` you saw to resume a sync. A change comes a few seconds after it is made, so that none is missed; ISO 8601 date-time |
 | `status` | query | string |  | 1 to 64 characters |
 | `paymentStatus` | query | string |  | 1 to 64 characters |
 | `fulfillmentStatus` | query | string |  | 1 to 64 characters |
@@ -3839,7 +3839,7 @@ Parameters:
 | --- | --- | --- | --- | --- |
 | `cursor` | query | string |  | The `nextCursor` of the page before; leave it out for the first page; at most 1024 characters |
 | `limit` | query | integer |  | At most this many records; a page may hold fewer to stay within the response budget; 1 to 50; default `20` |
-| `updatedSince` | query | string |  | Only records updated at or after this ISO 8601 time: keep the last `updatedAt` you saw to resume a sync; ISO 8601 date-time |
+| `updatedSince` | query | string |  | Only records updated at or after this ISO 8601 time: keep the last `updatedAt` you saw to resume a sync. A change comes a few seconds after it is made, so that none is missed; ISO 8601 date-time |
 | `contentType` | query | "page" \| "article" |  | `page` (About Us, policies) or `article` (blog posts); omit for both |
 | `trashed` | query | "true" \| "false" |  | true lists trashed pages instead |
 
@@ -4124,7 +4124,7 @@ Parameters:
 | --- | --- | --- | --- | --- |
 | `cursor` | query | string |  | The `nextCursor` of the page before; leave it out for the first page; at most 1024 characters |
 | `limit` | query | integer |  | At most this many records; a page may hold fewer to stay within the response budget; 1 to 50; default `20` |
-| `updatedSince` | query | string |  | Only records updated at or after this ISO 8601 time: keep the last `updatedAt` you saw to resume a sync; ISO 8601 date-time |
+| `updatedSince` | query | string |  | Only records updated at or after this ISO 8601 time: keep the last `updatedAt` you saw to resume a sync. A change comes a few seconds after it is made, so that none is missed; ISO 8601 date-time |
 | `status` | query | "pending" \| "processing" \| "paid" \| "failed" |  | Only payouts in this status |
 
 Response `data`:
@@ -4346,7 +4346,7 @@ Parameters:
 | --- | --- | --- | --- | --- |
 | `cursor` | query | string |  | The `nextCursor` of the page before; leave it out for the first page; at most 1024 characters |
 | `limit` | query | integer |  | At most this many records; a page may hold fewer to stay within the response budget; 1 to 250; default `100` |
-| `updatedSince` | query | string |  | Only records updated at or after this ISO 8601 time: keep the last `updatedAt` you saw to resume a sync; ISO 8601 date-time |
+| `updatedSince` | query | string |  | Only records updated at or after this ISO 8601 time: keep the last `updatedAt` you saw to resume a sync. A change comes a few seconds after it is made, so that none is missed; ISO 8601 date-time |
 | `productIds` | query | string |  | Only these products: 1 to 100 product ids, comma separated |
 | `shippingProfileId` | query | string |  | Only the products in this profile (the default profile's id: every product without another); 1 to 128 characters |
 
@@ -4390,7 +4390,7 @@ Parameters:
 | --- | --- | --- | --- | --- |
 | `cursor` | query | string |  | The `nextCursor` of the page before; leave it out for the first page; at most 1024 characters |
 | `limit` | query | integer |  | At most this many records; a page may hold fewer to stay within the response budget; 1 to 50; default `20` |
-| `updatedSince` | query | string |  | Only records updated at or after this ISO 8601 time: keep the last `updatedAt` you saw to resume a sync; ISO 8601 date-time |
+| `updatedSince` | query | string |  | Only records updated at or after this ISO 8601 time: keep the last `updatedAt` you saw to resume a sync. A change comes a few seconds after it is made, so that none is missed; ISO 8601 date-time |
 | `productIds` | query | string |  | Only these records: up to 90 comma-separated ids. Ids that match nothing are left out; the rest page in the list's order; 1 to 11610 characters |
 | `trashed` | query | "true" \| "false" |  | true reads trashed products instead |
 
@@ -4554,7 +4554,7 @@ Parameters:
 | --- | --- | --- | --- | --- |
 | `cursor` | query | string |  | The `nextCursor` of the page before; leave it out for the first page; at most 1024 characters |
 | `limit` | query | integer |  | At most this many records; a page may hold fewer to stay within the response budget; 1 to 50; default `20` |
-| `updatedSince` | query | string |  | Only records updated at or after this ISO 8601 time: keep the last `updatedAt` you saw to resume a sync; ISO 8601 date-time |
+| `updatedSince` | query | string |  | Only records updated at or after this ISO 8601 time: keep the last `updatedAt` you saw to resume a sync. A change comes a few seconds after it is made, so that none is missed; ISO 8601 date-time |
 | `status` | query | "active" \| "draft" \| "trashed" |  | Omit for active and draft products |
 | `ids` | query | string |  | Only these records: up to 90 comma-separated ids. Ids that match nothing are left out; the rest page in the list's order; 1 to 11610 characters |
 | `sku` | query | string |  | The product with this SKU (any case); 1 to 100 characters |
@@ -4759,7 +4759,7 @@ Parameters:
 | --- | --- | --- | --- | --- |
 | `cursor` | query | string |  | The `nextCursor` of the page before; leave it out for the first page; at most 1024 characters |
 | `limit` | query | integer |  | At most this many records; a page may hold fewer to stay within the response budget; 1 to 50; default `20` |
-| `updatedSince` | query | string |  | Only records updated at or after this ISO 8601 time: keep the last `updatedAt` you saw to resume a sync; ISO 8601 date-time |
+| `updatedSince` | query | string |  | Only records updated at or after this ISO 8601 time: keep the last `updatedAt` you saw to resume a sync. A change comes a few seconds after it is made, so that none is missed; ISO 8601 date-time |
 | `status` | query | "draft" \| "ordered" \| "partially_received" \| "received" \| "cancelled" |  | Only purchase orders in this status |
 | `supplierId` | query | string |  | 1 to 128 characters |
 | `locationId` | query | string |  | Only purchase orders arriving at this location; 1 to 128 characters |
@@ -5120,7 +5120,7 @@ Parameters:
 | --- | --- | --- | --- | --- |
 | `cursor` | query | string |  | The `nextCursor` of the page before; leave it out for the first page; at most 1024 characters |
 | `limit` | query | integer |  | At most this many records; a page may hold fewer to stay within the response budget; 1 to 50; default `20` |
-| `updatedSince` | query | string |  | Only records updated at or after this ISO 8601 time: keep the last `updatedAt` you saw to resume a sync; ISO 8601 date-time |
+| `updatedSince` | query | string |  | Only records updated at or after this ISO 8601 time: keep the last `updatedAt` you saw to resume a sync. A change comes a few seconds after it is made, so that none is missed; ISO 8601 date-time |
 | `productId` | query | string |  | Only this product's reviews; 1 to 128 characters |
 | `status` | query | "pending" \| "published" \| "rejected" \| "withdrawn" |  | Only reviews in this status (`pending` is the moderation queue); omitted, every status |
 | `customerId` | query | string |  | Only this customer's reviews; 1 to 128 characters |
@@ -5224,7 +5224,7 @@ Parameters:
 | `ids` | query | string |  | Comma-separated resource ids, at most 50; at most 4000 characters |
 | `cursor` | query | string |  | The `nextCursor` of the page before; leave it out for the first page; at most 1024 characters |
 | `limit` | query | integer |  | At most this many records; a page may hold fewer to stay within the response budget; 1 to 50; default `20` |
-| `updatedSince` | query | string |  | Only records updated at or after this ISO 8601 time: keep the last `updatedAt` you saw to resume a sync; ISO 8601 date-time |
+| `updatedSince` | query | string |  | Only records updated at or after this ISO 8601 time: keep the last `updatedAt` you saw to resume a sync. A change comes a few seconds after it is made, so that none is missed; ISO 8601 date-time |
 
 Response `data`:
 
@@ -5621,7 +5621,7 @@ Parameters:
 | --- | --- | --- | --- | --- |
 | `cursor` | query | string |  | The `nextCursor` of the page before; leave it out for the first page; at most 1024 characters |
 | `limit` | query | integer |  | At most this many records; a page may hold fewer to stay within the response budget; 1 to 50; default `20` |
-| `updatedSince` | query | string |  | Only records updated at or after this ISO 8601 time: keep the last `updatedAt` you saw to resume a sync; ISO 8601 date-time |
+| `updatedSince` | query | string |  | Only records updated at or after this ISO 8601 time: keep the last `updatedAt` you saw to resume a sync. A change comes a few seconds after it is made, so that none is missed; ISO 8601 date-time |
 | `active` | query | "true" \| "false" |  | `true`: only staff who can work now; `false`: only suspended and removed ones. Omitted: everyone |
 
 Response `data`:
@@ -5685,7 +5685,7 @@ Parameters:
 | --- | --- | --- | --- | --- |
 | `cursor` | query | string |  | The `nextCursor` of the page before; leave it out for the first page; at most 1024 characters |
 | `limit` | query | integer |  | At most this many records; a page may hold fewer to stay within the response budget; 1 to 50; default `20` |
-| `updatedSince` | query | string |  | Only records updated at or after this ISO 8601 time: keep the last `updatedAt` you saw to resume a sync; ISO 8601 date-time |
+| `updatedSince` | query | string |  | Only records updated at or after this ISO 8601 time: keep the last `updatedAt` you saw to resume a sync. A change comes a few seconds after it is made, so that none is missed; ISO 8601 date-time |
 | `status` | query | "active" \| "archived" |  | Only suppliers in this status |
 
 Response `data`:
@@ -5798,7 +5798,7 @@ Parameters:
 | --- | --- | --- | --- | --- |
 | `cursor` | query | string |  | The `nextCursor` of the page before; leave it out for the first page; at most 1024 characters |
 | `limit` | query | integer |  | At most this many records; a page may hold fewer to stay within the response budget; 1 to 50; default `20` |
-| `updatedSince` | query | string |  | Only records updated at or after this ISO 8601 time: keep the last `updatedAt` you saw to resume a sync; ISO 8601 date-time |
+| `updatedSince` | query | string |  | Only records updated at or after this ISO 8601 time: keep the last `updatedAt` you saw to resume a sync. A change comes a few seconds after it is made, so that none is missed; ISO 8601 date-time |
 
 Response `data`:
 
@@ -5849,7 +5849,7 @@ Parameters:
 | --- | --- | --- | --- | --- |
 | `cursor` | query | string |  | The `nextCursor` of the page before; leave it out for the first page; at most 1024 characters |
 | `limit` | query | integer |  | At most this many records; a page may hold fewer to stay within the response budget; 1 to 50; default `20` |
-| `updatedSince` | query | string |  | Only records updated at or after this ISO 8601 time: keep the last `updatedAt` you saw to resume a sync; ISO 8601 date-time |
+| `updatedSince` | query | string |  | Only records updated at or after this ISO 8601 time: keep the last `updatedAt` you saw to resume a sync. A change comes a few seconds after it is made, so that none is missed; ISO 8601 date-time |
 | `kind` | query | "product" \| "variant" |  | default `"product"` |
 | `productId` | query | string |  | Only this product (kind product) or its SKUs (kind variant); 1 to 180 characters |
 | `taxClassId` | query | string |  | Only products or SKUs put in this class; 1 to 180 characters |
@@ -6394,7 +6394,7 @@ Parameters:
 | --- | --- | --- | --- | --- |
 | `cursor` | query | string |  | The `nextCursor` of the page before; leave it out for the first page; at most 1024 characters |
 | `limit` | query | integer |  | At most this many records; a page may hold fewer to stay within the response budget; 1 to 50; default `20` |
-| `updatedSince` | query | string |  | Only records updated at or after this ISO 8601 time: keep the last `updatedAt` you saw to resume a sync; ISO 8601 date-time |
+| `updatedSince` | query | string |  | Only records updated at or after this ISO 8601 time: keep the last `updatedAt` you saw to resume a sync. A change comes a few seconds after it is made, so that none is missed; ISO 8601 date-time |
 | `search` | query | string |  | 1 to 255 characters |
 
 Response `data`:
@@ -6683,7 +6683,7 @@ Parameters:
 | --- | --- | --- | --- | --- |
 | `cursor` | query | string |  | The `nextCursor` of the page before; leave it out for the first page; at most 1024 characters |
 | `limit` | query | integer |  | At most this many records; a page may hold fewer to stay within the response budget; 1 to 50; default `50` |
-| `updatedSince` | query | string |  | Only records updated at or after this ISO 8601 time: keep the last `updatedAt` you saw to resume a sync; ISO 8601 date-time |
+| `updatedSince` | query | string |  | Only records updated at or after this ISO 8601 time: keep the last `updatedAt` you saw to resume a sync. A change comes a few seconds after it is made, so that none is missed; ISO 8601 date-time |
 | `orderId` | query | string |  | The order; leave it out to list the app's own records across the store; 1 to 80 characters |
 | `orderItemId` | query | string |  | Only this line's records; 1 to 80 characters |
 | `status` | query | "active" \| "expired" \| "voided" |  | `active`: not voided, lifetime or not yet ended; `expired`: a period that ended; `voided` |

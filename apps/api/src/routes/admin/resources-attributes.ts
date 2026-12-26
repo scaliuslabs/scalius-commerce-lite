@@ -26,7 +26,7 @@ import { nameSchema } from "@scalius/shared/name";
 import { z } from "@hono/zod-openapi";
 import { createRoute } from "../../openapi/route";
 import { adminRouter } from "./admin-router";
-import { eq, gte, isNotNull, isNull, or, sql, type SQL } from "drizzle-orm";
+import { eq, isNotNull, isNull, or, sql, type SQL } from "drizzle-orm";
 import { attributeGroups, attributeValues, productAttributes } from "@scalius/database/schema";
 import type { Database } from "@scalius/database/client";
 import {
@@ -64,7 +64,7 @@ import { NotFoundError } from "../../utils/api-error";
 import { jsonBody, jsonResponse, successEnvelope } from "../../schemas/responses";
 import { isoTimestampSchema, nullableIsoTimestampSchema } from "../../schemas/timestamps";
 import { nextCursorSchema } from "../../utils/bounded-page";
-import { epochSeconds, resourcePage, resourcePageQuery, resourcePageQueryWith, updatedOrder } from "../../utils/resource-page";
+import { resourcePage, resourcePageQuery, resourcePageQueryWith, updatedOrder } from "../../utils/resource-page";
 import { idempotencyKeyHeaderSchema } from "./idempotency";
 import { projectionRefresh } from "./attributes";
 import { PERMISSIONS } from "@scalius/core/auth/rbac/permissions";
@@ -164,14 +164,13 @@ app.openapi(createRoute({
   const query = c.req.valid("query");
   const db = c.get("db");
   const where: SQL[] = [query.trashed === "true" ? isNotNull(productAttributes.deletedAt) : isNull(productAttributes.deletedAt)];
-  if (query.updatedSince) where.push(gte(sql`${productAttributes.updatedAt}`, epochSeconds(query.updatedSince)));
   if (query.groupId) where.push(eq(productAttributes.groupId, query.groupId));
   if (query.search) where.push(or(containsText(productAttributes.name, query.search), containsText(productAttributes.slug, query.search))!);
   const order = updatedOrder(productAttributes.updatedAt, productAttributes.id);
   const page = await resourcePage({
     order,
-    cursor: query.cursor,
-    limit: query.limit,
+    db,
+    query,
     where,
     ids: (fields, condition, limit) => db.select(fields).from(productAttributes).where(condition).orderBy(...keysetOrderBy(order)).limit(limit).all(),
     load: (ids) => readAttributeResources(db, ids),
@@ -372,12 +371,11 @@ app.openapi(createRoute({
   const attribute = await db.select({ id: productAttributes.id }).from(productAttributes).where(eq(productAttributes.id, id)).get();
   if (!attribute) throw new NotFoundError("Attribute not found");
   const where: SQL[] = [eq(attributeValues.attributeId, id), isNull(attributeValues.deletedAt)];
-  if (query.updatedSince) where.push(gte(sql`${attributeValues.updatedAt}`, epochSeconds(query.updatedSince)));
   const order = updatedOrder(attributeValues.updatedAt, attributeValues.id);
   const page = await resourcePage({
     order,
-    cursor: query.cursor,
-    limit: query.limit,
+    db,
+    query,
     where,
     ids: (fields, condition, limit) => db.select(fields).from(attributeValues).where(condition).orderBy(...keysetOrderBy(order)).limit(limit).all(),
     load: (ids) => readAttributeValueResources(db, ids),
@@ -543,12 +541,11 @@ app.openapi(createRoute({
   const db = c.get("db");
   const query = c.req.valid("query");
   const where: SQL[] = [isNull(attributeGroups.deletedAt)];
-  if (query.updatedSince) where.push(gte(sql`${attributeGroups.updatedAt}`, epochSeconds(query.updatedSince)));
   const order = updatedOrder(attributeGroups.updatedAt, attributeGroups.id);
   const page = await resourcePage({
     order,
-    cursor: query.cursor,
-    limit: query.limit,
+    db,
+    query,
     where,
     ids: (fields, condition, limit) => db.select(fields).from(attributeGroups).where(condition).orderBy(...keysetOrderBy(order)).limit(limit).all(),
     load: (ids) => readAttributeGroupResources(db, ids),

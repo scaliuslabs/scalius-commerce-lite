@@ -4,9 +4,9 @@
 // Costs are the merchant's: it needs "View product costs" beside the orders
 // (an app: read_orders and read_product_costs), and no event carries them.
 import { z } from "@hono/zod-openapi";
-import { gte, isNull, sql, type SQL } from "drizzle-orm";
+import { isNull, sql, type SQL } from "drizzle-orm";
 import { orders } from "@scalius/database/schema";
-import { ORDER_MARGINS_ORDER, orderMarginsSettled, readOrderMargins } from "@scalius/core/modules/analytics";
+import { ORDER_MARGINS_ORDER, readOrderMargins } from "@scalius/core/modules/analytics";
 import { keysetCondition } from "@scalius/core/utils/keyset";
 import { PERMISSIONS } from "@scalius/core/auth/rbac/permissions";
 import { createRoute } from "../../openapi/route";
@@ -15,7 +15,7 @@ import { jsonResponse, successEnvelope } from "../../schemas/responses";
 import { isoTimestampSchema, nullableIsoTimestampSchema } from "../../schemas/timestamps";
 import { nextCursorSchema } from "../../utils/bounded-page";
 import { ok } from "../../utils/api-response";
-import { epochSeconds, keysetRowsPage, resourcePageQueryWith, updatedSeconds } from "../../utils/resource-page";
+import { keysetRowsPage, resourcePageQueryWith, updatedSeconds } from "../../utils/resource-page";
 import { inJsonArray } from "@scalius/core/utils/in-json-array";
 
 const app = adminRouter();
@@ -59,7 +59,7 @@ app.openapi(createRoute({
   path: "/order-margins",
   tags: ["App API - Orders"],
   summary: "List what each order earned, least recently updated first",
-  description: "Sales, costs, courier charges and payment fees of each order (OrderMarginResource) in the store's currency, by the rules of the store's own Profit by product report, in (updatedAt, id) order. Start a sync with updatedSince, follow nextCursor, and keep the last `updatedAt` you saw for the next one: whatever changes an order's figures moves its `updatedAt`. An order that changed within the last few seconds is left for the next read, so that none is missed; `ids` reads it at once. A checkout that ended unpaid was never an order and is not listed. It carries no buyer data.",
+  description: "Sales, costs, courier charges and payment fees of each order (OrderMarginResource) in the store's currency, by the rules of the store's own Profit by product report, in (updatedAt, id) order. Start a sync with updatedSince, follow nextCursor, and keep the last `updatedAt` you saw for the next one: whatever changes an order's figures moves its `updatedAt`. A checkout that ended unpaid was never an order and is not listed. It carries no buyer data.",
   request: {
     query: z.object({
       ...resourcePageQueryWith(ORDERS_PER_PAGE, ORDERS_PER_PAGE),
@@ -72,18 +72,19 @@ app.openapi(createRoute({
   responses: { 200: jsonResponse("A page of order margins", successEnvelope(z.object({ margins: z.array(OrderMarginResource), nextCursor: nextCursorSchema }))) },
 }), async (c) => {
   const query = c.req.valid("query");
+  const db = c.get("db");
   const where: SQL[] = [];
-  if (query.ids === undefined) where.push(isNull(orders.deletedAt), orderMarginsSettled());
+  if (query.ids === undefined) where.push(isNull(orders.deletedAt));
   // Beside named rows `+deleted_at` keeps the planner on the ids (resources.ts trashFilter).
   else where.push(inJsonArray(orders.id, idsOf(query.ids)), sql`+${orders.deletedAt} IS NULL`);
-  if (query.updatedSince) where.push(gte(sql`${orders.updatedAt}`, epochSeconds(query.updatedSince)));
   const page = await keysetRowsPage({
     shape: { sort: "updatedAt", direction: "asc", kinds: ["number"] },
     after: (cursor) => keysetCondition(ORDER_MARGINS_ORDER, cursor),
-    cursor: query.cursor,
-    limit: query.limit,
+    db,
+    query,
+    updated: orders.updatedAt,
     where,
-    rows: (condition, limit) => readOrderMargins(c.get("db"), condition, limit),
+    rows: (condition, limit) => readOrderMargins(db, condition, limit),
     load: (margins) => margins,
     position: (margin) => ({ values: [updatedSeconds(margin.updatedAt)], id: margin.orderId }),
     key: { row: (margin) => margin.orderId, item: (margin) => margin.orderId },

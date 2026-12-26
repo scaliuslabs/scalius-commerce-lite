@@ -2281,7 +2281,7 @@ export const putApiV1AdminResourcesPriceListsByIdPrices = <ThrowOnError extends 
 /**
  * List what each order earned, least recently updated first
  *
- * Sales, costs, courier charges and payment fees of each order (OrderMarginResource) in the store's currency, by the rules of the store's own Profit by product report, in (updatedAt, id) order. Start a sync with updatedSince, follow nextCursor, and keep the last `updatedAt` you saw for the next one: whatever changes an order's figures moves its `updatedAt`. An order that changed within the last few seconds is left for the next read, so that none is missed; `ids` reads it at once. A checkout that ended unpaid was never an order and is not listed. It carries no buyer data.
+ * Sales, costs, courier charges and payment fees of each order (OrderMarginResource) in the store's currency, by the rules of the store's own Profit by product report, in (updatedAt, id) order. Start a sync with updatedSince, follow nextCursor, and keep the last `updatedAt` you saw for the next one: whatever changes an order's figures moves its `updatedAt`. A checkout that ended unpaid was never an order and is not listed. It carries no buyer data.
  */
 export const getApiV1AdminResourcesOrderMargins = <ThrowOnError extends boolean = false>(options?: Options<GetApiV1AdminResourcesOrderMarginsData, ThrowOnError>): RequestResult<GetApiV1AdminResourcesOrderMarginsResponses, GetApiV1AdminResourcesOrderMarginsErrors, ThrowOnError> => (options?.client ?? client).get<GetApiV1AdminResourcesOrderMarginsResponses, GetApiV1AdminResourcesOrderMarginsErrors, ThrowOnError>({ url: '/api/v1/admin/resources/order-margins', ...options });
 

@@ -1534,6 +1534,76 @@ export function signInWriteViolations(files, allow = CUSTOMER_UPDATE_ALLOW) {
   return violations;
 }
 
+/** Why a file may give a followed row another time than the database's. */
+const FOLLOWED_TIME_ALLOW = {
+  "packages/core/src/modules/orders/unplaced.ts": "an ended order's row among the abandoned checkouts keeps the order's own time: its hour of idleness counts from there",
+};
+
+/** The tables whose rows an app follows by `updatedSince`, read from the lists themselves. A warranty has no `updated_at`: it is made, then voided. */
+export function followedTables(files) {
+  const tables = new Map([["orderItemWarranties", ["createdAt", "voidedAt"]]]);
+  for (const { text } of files) for (const [, table] of text.matchAll(/(?:updatedOrder\(|\bupdated: )(\w+)\.updatedAt\b/g)) if (table !== "table") tables.set(table, ["updatedAt"]);
+  return tables;
+}
+
+/**
+ * A write of a followed row whose time is not the database's. Packages/database/src/settled-writes.ts says from the
+ * database which changes are all written; it can say nothing of a time the Worker took before it sent the write.
+ */
+export function followedTimeViolations(files, tables, allow = FOLLOWED_TIME_ALLOW) {
+  const violations = [];
+  for (const { name, text } of files) {
+    if (Object.hasOwn(allow, name) || !/\.(?:insert|update)\(/.test(text)) continue;
+    const source = ts.createSourceFile(name, text, ts.ScriptTarget.Latest, true, name.endsWith("x") ? ts.ScriptKind.TSX : ts.ScriptKind.TS);
+    const objects = new Map();
+    const collect = (node) => {
+      if (ts.isVariableDeclaration(node) && ts.isIdentifier(node.name) && node.initializer) objects.set(node.name.text, [...objects.get(node.name.text) ?? [], node.initializer]);
+      if (ts.isBinaryExpression(node) && node.operatorToken.kind === ts.SyntaxKind.EqualsToken && ts.isPropertyAccessExpression(node.left) && ts.isIdentifier(node.left.expression)) {
+        const key = `${node.left.expression.text}.${node.left.name.text}`;
+        objects.set(key, [...objects.get(key) ?? [], node.right]);
+      }
+      ts.forEachChild(node, collect);
+    };
+    collect(source);
+    const fromDatabase = (value) => ts.isIdentifier(value) ? objects.has(value.text) && objects.get(value.text).every((each) => !ts.isIdentifier(each) && fromDatabase(each)) : /^sql\b/.test(value.getText(source)) && /unixepoch\(|strftime\('%s'|excluded\./.test(value.getText(source));
+    const check = (node, columns, table) => {
+      const refuse = (value) => violations.push(`${name}:${source.getLineAndCharacterOfPosition(value.getStart(source)).line + 1}: ${table} gets a time that is not the database's (${value.getText(source).slice(0, 60)}); write sql\`unixepoch()\``);
+      const values = (inner) => {
+        if (ts.isPropertyAssignment(inner) && columns.includes(inner.name.getText(source).replace(/["']/g, ""))) {
+          if (!fromDatabase(inner.initializer)) refuse(inner);
+          return;
+        }
+        if (ts.isShorthandPropertyAssignment(inner) && columns.includes(inner.name.text)) refuse(inner);
+        ts.forEachChild(inner, values);
+      };
+      values(node);
+      if (!ts.isIdentifier(node)) return;
+      for (const object of objects.get(node.text) ?? []) values(object);
+      for (const column of columns) for (const value of objects.get(`${node.text}.${column}`) ?? []) if (!fromDatabase(value)) refuse(value);
+    };
+    const visit = (node) => {
+      if (ts.isCallExpression(node) && ts.isPropertyAccessExpression(node.expression) && ["insert", "update"].includes(node.expression.name.text) && node.arguments.length === 1) {
+        const table = node.arguments[0].getText(source).split(".").at(-1);
+        const columns = tables.get(table);
+        // The chain that hangs on it: .set(...), .values(...), .onConflictDoUpdate(...).
+        for (let call = node; columns && ts.isPropertyAccessExpression(call.parent) && ts.isCallExpression(call.parent.parent); call = call.parent.parent) {
+          if (["set", "values", "onConflictDoUpdate"].includes(call.parent.name.text)) for (const argument of call.parent.parent.arguments) check(argument, columns, table);
+        }
+      }
+      ts.forEachChild(node, visit);
+    };
+    visit(source);
+  }
+  return violations;
+}
+
+function collectFollowedTimeViolations() {
+  const read = (paths) => paths.filter((file) => !/\.(?:test|scenario|fixture)\.|\/testing\/|\/eval\//.test(file)).map((file) => ({ name: relative(root, file), text: readFileSync(file, "utf8") }));
+  const tables = followedTables(read(codeFiles("apps/api/src/routes/admin").filter((file) => /\/resources[^/]*\.ts$/.test(file))));
+  if (tables.size < 20) throw new Error("The lists an app follows can no longer be read from apps/api/src/routes/admin/resources*.ts.");
+  return followedTimeViolations(read(["packages/core/src", "apps/api/src"].flatMap((path) => codeFiles(path))), tables);
+}
+
 function collectSignInWriteViolations() {
   const files = SIGN_IN_WRITE_ROOTS.flatMap((path) => codeFiles(path))
     .map((file) => ({ name: relative(root, file), text: readFileSync(file, "utf8") }));
@@ -1834,6 +1904,7 @@ export function collectSourcePolicyViolations() {
     ...collectCoreBoundaryViolations().map((v) => `core domain boundaries (scripts/core-boundaries.mjs)\n    ${v}`),
     ...collectStorefrontClientViolations().map((v) => `a buyer page's scripts never load the storefront Worker's own code; move what both need to its own module (scripts/storefront-client-boundaries.mjs)\n    ${v}`),
     ...collectOurAppIdViolations().map((v) => `no code outside plugins/ names an app of ours: whatever ours can do, any app can do through the manifest and the SDK\n    ${v}`),
+    ...collectFollowedTimeViolations().map((v) => `a row an app follows by updatedSince takes its time from the database, or a change is missed (packages/database/src/settled-writes.ts)\n    ${v}`),
     ...collectSignInWriteViolations().map((v) => `how a customer signs in is written only by ${SIGN_IN_WRITER}, which names the version each write read\n    ${v}`),
   ];
 }

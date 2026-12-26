@@ -7,6 +7,7 @@ import {
   withD1Errors,
 } from "@scalius/database/client";
 import { readPostgresJit } from "@scalius/database/postgres-jit";
+import { postgresHorizon } from "@scalius/database/settled-writes";
 import { assertReadsAreUncached } from "@scalius/database/read-freshness";
 import {
   assertDatabaseSchemaCompatible,
@@ -45,6 +46,8 @@ type ReadinessCheck = {
   storage?: { state: DatabaseStorageState };
   /** PostgreSQL: whether it compiles queries, which slows them (postgres-jit.ts). Never degraded by it; ops:check warns. */
   jit?: "on" | "off";
+  /** PostgreSQL: whether an open transaction holds back the lists apps follow (settled-writes.ts). Never degraded by it; ops:check warns. */
+  openWrites?: "no" | "hidden" | "too_long";
 };
 
 type CheckResult = {
@@ -97,7 +100,7 @@ async function withTimeout<T>(
 async function runProbe(
   name: string,
   required: boolean,
-  probe: () => Promise<string | undefined | { detail: string; storage?: { state: DatabaseStorageState } | null; jit?: "on" | "off" }>,
+  probe: () => Promise<string | undefined | { detail: string; storage?: { state: DatabaseStorageState } | null } & Pick<ReadinessCheck, "jit" | "openWrites">>,
   timeoutMs = READINESS_REMOTE_PROBE_TIMEOUT_MS,
 ): Promise<CheckResult> {
   const started = nowMs();
@@ -105,7 +108,7 @@ async function runProbe(
   try {
     const outcome = await withTimeout(probe(), timeoutMs);
     const detail = typeof outcome === "object" ? outcome.detail : outcome;
-    const { storage = null, jit = undefined } = typeof outcome === "object" ? outcome : {};
+    const { storage = null, jit = undefined, openWrites = undefined } = typeof outcome === "object" ? outcome : {};
     return {
       name,
       required,
@@ -115,6 +118,7 @@ async function runProbe(
         ...(detail ? { detail } : {}),
         ...(storage ? { storage } : {}),
         ...(jit ? { jit } : {}),
+        ...(openWrites ? { openWrites } : {}),
       },
     };
   } catch (error: unknown) {
@@ -192,15 +196,15 @@ async function databaseCheck(env: Env): Promise<CheckResult> {
     }
     const state = await readDatabaseSchemaState(getDb(env));
     if (config.provider === "postgres") {
-      const jit = await readPostgresJit(getDb(env));
+      const [jit, { waits: openWrites }] = [await readPostgresJit(getDb(env)), await postgresHorizon(getDb(env))];
       // Hyperdrive caches plain reads by default; DVC, idempotency and
       // checkout authority need every read to see the last commit. The probe
       // writes one private row, so it waits while a cutover freeze copies data.
       if (isDatabaseMigrationFrozen(env)) {
-        return { detail: `schema ${state.version}/${state.name}; read freshness unchecked during write freeze`, jit };
+        return { detail: `schema ${state.version}/${state.name}; read freshness unchecked during write freeze`, jit, openWrites };
       }
       await assertReadsAreUncached(getDb(env));
-      return { detail: `schema ${state.version}/${state.name}; reads uncached`, jit };
+      return { detail: `schema ${state.version}/${state.name}; reads uncached`, jit, openWrites };
     }
     return `schema ${state.version}/${state.name}`;
   }, READINESS_REMOTE_PROBE_TIMEOUT_MS);

@@ -267,6 +267,20 @@ export function jitWarning(jit) {
     + "As the database's owner run ALTER DATABASE <name> SET jit = off, then let the pool open new connections.";
 }
 
+/** Whether an open transaction holds back the lists apps follow, as the operator's /readyz read reports it (null otherwise). */
+export function readinessOpenWrites(payload) {
+  const waits = readinessChecksOf(payload)?.postgres?.openWrites;
+  return ["no", "hidden", "too_long"].includes(waits) ? waits : null;
+}
+
+/** The store works; what its apps read by `updatedSince` is ten minutes behind, and nobody would see why. */
+export function openWritesWarning(waits) {
+  if (waits === null || waits === "no") return null;
+  return (waits === "too_long" ? "A transaction has been open on the store's PostgreSQL database for more than ten minutes" : "Another role writes to the store's PostgreSQL database and hides since when")
+    + ": every list its apps follow is ten minutes behind, and a change the transaction still makes may be missed by them. "
+    + "Find it in pg_stat_activity (by xact_start) and end it with pg_terminate_backend(pid).";
+}
+
 export function evaluateReadinessSamples(samples) {
   if (!Array.isArray(samples) || samples.length === 0) {
     throw new Error("At least one readiness sample is required.");
@@ -316,6 +330,7 @@ async function fetchReadinessSample(apiBaseUrl, {
       summary: getReadinessCheckSummary(payload, response.statusCode),
       storage: readinessStorage(payload),
       jit: readinessJit(payload),
+      openWrites: readinessOpenWrites(payload),
       detailed: readinessChecksOf(payload) !== null,
     };
   } catch (error) {
@@ -375,7 +390,8 @@ async function runReadinessSamples(options, {
   const storage = samples.at(-1)?.storage ?? null;
   const warning = storageWarning(storage);
   const slow = jitWarning(samples.at(-1)?.jit ?? null);
-  for (const said of [warning, slow]) if (said) logger?.warn(`⚠ ${said}`);
+  const behind = openWritesWarning(samples.at(-1)?.openWrites ?? null);
+  for (const said of [warning, slow, behind]) if (said) logger?.warn(`⚠ ${said}`);
   const anonymous = samples.at(-1)?.detailed === false;
   if (anonymous) {
     logger?.log(
@@ -385,12 +401,13 @@ async function runReadinessSamples(options, {
   }
 
   return {
-    status: evaluation.transientRecovery || warning || slow ? "warning" : "passed",
+    status: evaluation.transientRecovery || warning || slow || behind ? "warning" : "passed",
     read: anonymous ? "anonymous" : "operator",
     unchecked: anonymous ? [...ANONYMOUS_READ_UNCHECKED] : [],
     storage,
     storageWarning: warning,
     jitWarning: slow,
+    openWritesWarning: behind,
     readyCount: evaluation.readyCount,
     sampleCount: evaluation.sampleCount,
     requiredReadyCount: evaluation.requiredReadyCount,
@@ -670,6 +687,7 @@ export async function runOpsCheck(options, {
   }
   if (readiness.storageWarning) result.warnings.push(readiness.storageWarning);
   if (readiness.jitWarning) result.warnings.push(readiness.jitWarning);
+  if (readiness.openWritesWarning) result.warnings.push(readiness.openWritesWarning);
 
   await runStep(result, "openapi", () =>
     checkOpenApi(options, { fetchImpl, requestId, logger }));

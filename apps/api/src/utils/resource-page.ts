@@ -8,6 +8,8 @@ import { z } from "@hono/zod-openapi";
 import { and, sql, type SQL, type SQLWrapper } from "drizzle-orm";
 import { encodeListCursorOrNull, type CursorValue, type ListCursor, type ListCursorShape } from "@scalius/shared/pagination";
 import { keysetCondition, readListCursor, type KeysetOrder } from "@scalius/core/utils/keyset";
+import type { Database } from "@scalius/database/client";
+import { settledBefore } from "@scalius/database/settled-writes";
 
 /** A page stops before its JSON passes this (an app or agent result is 64 KiB). */
 const PAGE_BYTE_BUDGET = 56 * 1024;
@@ -21,7 +23,7 @@ export function resourcePageQueryWith(max: number, fallback: number) {
     limit: z.coerce.number().int().min(1).max(max).default(fallback)
       .openapi({ description: "At most this many records; a page may hold fewer to stay within the response budget." }),
     updatedSince: z.string().datetime({ offset: true }).optional()
-      .openapi({ description: "Only records updated at or after this ISO 8601 time: keep the last `updatedAt` you saw to resume a sync." }),
+      .openapi({ description: "Only records updated at or after this ISO 8601 time: keep the last `updatedAt` you saw to resume a sync. A change comes a few seconds after it is made, so that none is missed." }),
   };
 }
 
@@ -43,6 +45,30 @@ export function updatedOrder(column: SQLWrapper, id: SQLWrapper, direction: Keys
   return { column, id, direction };
 }
 
+/** The page a list was asked for. */
+interface PageQuery { cursor?: string; limit: number; ids?: string }
+/**
+ * What an app may follow by `updatedSince` says the column it follows; a list
+ * that takes no `updatedSince` has none. So a query that carries one cannot be
+ * handed to a page that would not hear of it.
+ */
+type Followed =
+  | { query: PageQuery & { updatedSince?: string }; db: Database; updated: SQLWrapper }
+  | { query: PageQuery & { updatedSince?: undefined }; db?: undefined; updated?: undefined };
+
+/**
+ * The rows a follower may be shown: changed at or after `updatedSince`, and only
+ * once nothing can be written behind them any more (`settledBefore`). The one
+ * place of every list that takes `updatedSince`. Rows asked for by id are no
+ * walk: they come at once.
+ */
+async function followedRows(followed: Followed): Promise<SQL[]> {
+  const { query, db, updated } = followed;
+  if (!db || query.updatedSince === undefined) return [];
+  const since = sql`${updated} >= ${epochSeconds(query.updatedSince)}`;
+  return query.ids === undefined ? [since, sql`${updated} < ${await settledBefore(db)}`] : [since];
+}
+
 /**
  * One page of rows in a keyset order the caller defines: `after` is the rows
  * past a decoded cursor of `shape`, `position` a row's place in that order
@@ -54,21 +80,20 @@ export function updatedOrder(column: SQLWrapper, id: SQLWrapper, direction: Keys
  * with it, so no record between is skipped; one deleted between them is left
  * out of the page and still counts as read.
  */
-export async function keysetRowsPage<Row, Item>(options: {
+export async function keysetRowsPage<Row, Item>(options: Followed & {
   shape: ListCursorShape;
   after: (cursor: ListCursor) => SQL;
-  cursor: string | undefined;
-  limit: number;
   where: SQL[];
   rows: (where: SQL | undefined, limit: number) => Promise<Row[]>;
   load: (rows: Row[]) => Promise<Item[]> | Item[];
   position: (row: Row) => { values: CursorValue[]; id: string };
   key: { row: (row: Row) => string; item: (item: Item) => string };
 }): Promise<{ items: Item[]; nextCursor: string | null }> {
-  const where = [...options.where];
-  if (options.cursor) where.push(options.after(readListCursor(options.cursor, options.shape)));
-  const found = await options.rows(where.length > 0 ? and(...where) : undefined, options.limit + 1);
-  const rows = found.slice(0, options.limit);
+  const { cursor, limit } = options.query;
+  const where = [...options.where, ...await followedRows(options)];
+  if (cursor) where.push(options.after(readListCursor(cursor, options.shape)));
+  const found = await options.rows(where.length > 0 ? and(...where) : undefined, limit + 1);
+  const rows = found.slice(0, limit);
   const items = rows.length > 0 ? await options.load(rows) : [];
   const kept: Item[] = [];
   let bytes = 0;
@@ -100,8 +125,8 @@ export function resourceRowFields(order: KeysetOrder): ResourceRowFields {
 export async function resourcePage<T extends { id: string }>(
   options: {
     order: KeysetOrder;
-    cursor: string | undefined;
-    limit: number;
+    db: Database;
+    query: PageQuery & { updatedSince?: string };
     where: SQL[];
     ids: (fields: ResourceRowFields, where: SQL | undefined, limit: number) => Promise<{ id: string; updatedAt: number }[]>;
     load: (ids: string[]) => Promise<T[]>;
@@ -111,8 +136,9 @@ export async function resourcePage<T extends { id: string }>(
   return keysetRowsPage({
     shape: { sort: "updatedAt", direction: options.order.direction, kinds: ["number"] },
     after: (cursor) => keysetCondition(options.order, cursor),
-    cursor: options.cursor,
-    limit: options.limit,
+    query: options.query,
+    db: options.db,
+    updated: options.order.column,
     where: options.where,
     rows: (where, limit) => options.ids(fields, where, limit),
     load: (rows) => options.load(rows.map((row) => row.id)),

@@ -144,7 +144,7 @@ export async function getOrCreateOrderThread(db: Database, orderId: string): Pro
     orderId,
     status: "open",
     createdAt: now,
-    updatedAt: now,
+    updatedAt: sql`unixepoch()`,
   }).onConflictDoNothing();
   const created = await readOrderThread(db, orderId);
   if (!created) throw new ConflictError("The conversation could not be started. Please try again.");
@@ -335,7 +335,7 @@ export function planConversationAppend(
       lastMessageAt: now,
       lastAuthorType: line.authorType,
       version: sql`${conversations.version} + 1`,
-      updatedAt: now,
+      updatedAt: sql`unixepoch()`,
       // The move's target, written only from its source states (a thread already there keeps its status).
       ...(status ? {
         status: sql`CASE WHEN ${inArray(conversations.status, [...status.from])} THEN ${status.to} ELSE ${conversations.status} END`,
@@ -735,7 +735,7 @@ export async function createStoreThread(
       topic,
       status: "open",
       createdAt: now,
-      updatedAt: now,
+      updatedAt: sql`unixepoch()`,
     }),
     ...plan.statements,
   ] as BatchStatements);
@@ -1023,7 +1023,7 @@ export async function closeBuyerThread(db: Database, thread: ThreadRow): Promise
     status: move.to,
     closedAt: now,
     version: sql`${conversations.version} + 1`,
-    updatedAt: now,
+    updatedAt: sql`unixepoch()`,
   }).where(and(eq(conversations.id, thread.id), inArray(conversations.status, [...move.from])))
     .returning();
   if (rows[0]) return rows[0];
@@ -1391,7 +1391,7 @@ export async function updateStaffThread(
     } : {}),
     ...(assigning ? { assigneeUserId: input.assigneeUserId } : {}),
     version: sql`${conversations.version} + 1`,
-    updatedAt: now,
+    updatedAt: sql`unixepoch()`,
   }).where(and(
     eq(conversations.id, conversationId),
     eq(conversations.version, input.version),

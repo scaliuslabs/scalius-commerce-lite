@@ -336,7 +336,7 @@ export async function deleteShippingProfile(db: Database, id: string, expectedRe
         await safeBatch(db, [
             profileRevisionGuard(db, id, expectedRevision),
             // The default profile ships nothing free, so its products' mirror is 0.
-            db.update(products).set({ shippingProfileId: null, freeDelivery: false }).where(eq(products.shippingProfileId, id)),
+            db.update(products).set({ shippingProfileId: null, freeDelivery: false, updatedAt: sql`unixepoch()` }).where(eq(products.shippingProfileId, id)),
             db.delete(shippingProfiles).where(eq(shippingProfiles.id, id)),
         ] as never);
     } catch (error) {

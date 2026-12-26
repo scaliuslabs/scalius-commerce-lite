@@ -247,7 +247,7 @@ export async function issueAppWarranties(
       startsAt: now,
       expiresAt,
       replacementUntil: null,
-      createdAt: now,
+      createdAt: sql`unixepoch()`,
       appId: input.appId,
       unitNumber: firstUnit + index,
       code: newWarrantyCode(),
@@ -283,7 +283,6 @@ export async function issueAppWarranties(
 export async function voidAppWarranties(
   db: Database,
   input: VoidAppWarrantiesInput,
-  options: { now?: number } = {},
 ): Promise<{ warranties: WarrantyRepresentation[]; voided: number }> {
   const quantity = assertUnits(input.quantity, "quantity", 0);
   await readCoverableLine(db, input.orderItemId);
@@ -296,9 +295,8 @@ export async function voidAppWarranties(
     .map((row) => row.id);
   let voided = 0;
   if (toVoid.length > 0) {
-    const now = options.now ?? nowSeconds();
     voided = (await db.update(orderItemWarranties)
-      .set({ voidedAt: now })
+      .set({ voidedAt: sql`unixepoch()` })
       .where(and(
         inArray(orderItemWarranties.id, sql`(SELECT value FROM json_each(${JSON.stringify(toVoid)}))`),
         isNull(orderItemWarranties.voidedAt),

@@ -30,7 +30,7 @@ import type {
   MessagingInboundMessage,
   MessagingReceipt,
 } from "@scalius/shared/plugins/providers";
-import { and, eq, inArray } from "drizzle-orm";
+import { and, eq, inArray, sql } from "drizzle-orm";
 import { ConflictError } from "../../errors";
 import type { NotificationSender } from "../notifications";
 import {
@@ -180,7 +180,7 @@ export async function receiveChannelMessage(
           channel: contact.channel,
           status: "open",
           createdAt: now,
-          updatedAt: now,
+          updatedAt: sql`unixepoch()`,
         }),
         db.insert(conversationChannelContacts).values({
           conversationId: id,

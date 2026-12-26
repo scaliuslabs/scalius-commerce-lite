@@ -8,7 +8,7 @@
 // order, or aged out, is gone (404): that is how an app knows not to send.
 import { z } from "@hono/zod-openapi";
 import { createRoute } from "../../openapi/route";
-import { gte, isNotNull, isNull, sql, type SQL } from "drizzle-orm";
+import { isNotNull, isNull, sql, type SQL } from "drizzle-orm";
 import { abandonedCheckouts } from "@scalius/database/schema";
 import { readAbandonedCheckoutRepresentations } from "@scalius/core/modules/checkout";
 import { keysetOrderBy } from "@scalius/core/utils/keyset";
@@ -18,7 +18,7 @@ import { ok } from "../../utils/api-response";
 import { NotFoundError } from "../../utils/api-error";
 import { jsonResponse, namedSharedSchema, successEnvelope } from "../../schemas/responses";
 import { nextCursorSchema } from "../../utils/bounded-page";
-import { epochSeconds, resourcePage, resourcePageQuery, updatedOrder } from "../../utils/resource-page";
+import { resourcePage, resourcePageQuery, updatedOrder } from "../../utils/resource-page";
 import { PERMISSIONS } from "@scalius/core/auth/rbac/permissions";
 
 const app = adminRouter();
@@ -52,12 +52,11 @@ app.openapi(createRoute({
   const db = c.get("db");
   const where: SQL[] = [];
   if (query.status) where.push(query.status === "abandoned" ? isNotNull(abandonedCheckouts.abandonedAt) : isNull(abandonedCheckouts.abandonedAt));
-  if (query.updatedSince) where.push(gte(sql`${abandonedCheckouts.updatedAt}`, epochSeconds(query.updatedSince)));
   const order = updatedOrder(abandonedCheckouts.updatedAt, abandonedCheckouts.id);
   const page = await resourcePage({
     order,
-    cursor: query.cursor,
-    limit: query.limit,
+    db,
+    query,
     where,
     ids: (fields, condition, limit) => db.select(fields).from(abandonedCheckouts).where(condition).orderBy(...keysetOrderBy(order)).limit(limit).all(),
     load: (ids) => readAbandonedCheckoutRepresentations(db, ids, runtime(c.env)),

@@ -10,7 +10,7 @@ import type { Context } from "hono";
 import { ADMIN_SETUP_TOKEN_HEADER } from "@scalius/shared/setup-token";
 import { settingsMirror } from "@scalius/core/settings-store";
 import { inJsonArray } from "@scalius/core/utils/in-json-array";
-import { and, desc, eq, gt, inArray, isNotNull, ne, or, sql } from "drizzle-orm";
+import { and, desc, eq, gt, inArray, isNotNull, ne, or, sql, type SQL } from "drizzle-orm";
 import { getCookies, parseSetCookieHeader, splitSetCookieHeader } from "better-auth/cookies";
 import {
     buildBatchGuard,
@@ -810,12 +810,11 @@ app.openapi(setAdminSuspensionRoute, async (c) => {
         });
     }
 
-    const changedAt = new Date();
     if (!suspended) {
         await changeStaff(c, userId, "give", (step) => safeBatch(db, [
             ...step,
             db.update(user)
-                .set({ banned: false, banReason: null, banExpires: null, updatedAt: changedAt })
+                .set({ banned: false, banReason: null, banExpires: null, updatedAt: sql`unixepoch()` })
                 .where(and(eq(user.id, userId), eq(user.banned, true))),
         ] as unknown as Parameters<typeof safeBatch>[1]));
 
@@ -883,7 +882,7 @@ app.openapi(setAdminSuspensionRoute, async (c) => {
                     banned: true,
                     banReason: "Store access suspended by an administrator",
                     banExpires: null,
-                    updatedAt: changedAt,
+                    updatedAt: sql`unixepoch()`,
                 })
                 .where(and(eq(user.id, userId), eq(user.banned, false))),
             ...endStaffSignIns(db, userId),
@@ -995,7 +994,7 @@ app.openapi(changePasswordRoute, async (c) => {
     const changedAt = new Date();
     await db.batch([
         db.update(user)
-            .set({ mustChangePassword: false, updatedAt: changedAt })
+            .set({ mustChangePassword: false, updatedAt: sql`unixepoch()` })
             .where(eq(user.id, sessionUser.id)),
         // Better Auth ended the other sessions; the devices in apps end with them.
         endStaffAppSignIns(db, sessionUser.id),
@@ -1055,7 +1054,7 @@ app.openapi(updateProfileRoute, async (c) => {
     const sessionUser = c.get("user");
     const { name, image } = c.req.valid("json");
 
-    const updateData: { name?: string; image?: string | null; updatedAt: Date } = { updatedAt: new Date() };
+    const updateData: { name?: string; image?: string | null; updatedAt: SQL } = { updatedAt: sql`unixepoch()` };
     if (name !== undefined) updateData.name = name.trim();
     if (image !== undefined) updateData.image = image;
 
@@ -1574,7 +1573,7 @@ app.openapi(update2faMethodRoute, async (c) => {
                             twoFactorEnabled: true,
                             twoFactorMethod: "email",
                             mustEnrollTwoFactor: false,
-                            updatedAt: claimedAt,
+                            updatedAt: sql`unixepoch()`,
                         })
                         .where(eq(user.id, sessionUser.id)),
                     db.update(sessionTable)
@@ -1643,7 +1642,7 @@ app.openapi(update2faMethodRoute, async (c) => {
                         twoFactorEnabled: true,
                         twoFactorMethod: "totp",
                         mustEnrollTwoFactor: false,
-                        updatedAt: claimedAt,
+                        updatedAt: sql`unixepoch()`,
                     })
                     .where(eq(user.id, sessionUser.id)),
                 db.update(sessionTable)
@@ -1724,7 +1723,7 @@ app.openapi(update2faMethodRoute, async (c) => {
                     twoFactorEnabled: true,
                     twoFactorMethod: method,
                     mustEnrollTwoFactor: false,
-                    updatedAt: committedAt,
+                    updatedAt: sql`unixepoch()`,
                 })
                 .where(eq(user.id, sessionUser.id)),
             db.update(sessionTable)
@@ -1811,7 +1810,6 @@ app.openapi(disable2faRoute, async (c) => {
     }
     await verifySessionTwoFactorCode(c, sessionUser.twoFactorMethod === "totp" ? "totp" : "email", code);
 
-    const changedAt = new Date();
     const stillAllowed = buildBatchGuard(db, sql`EXISTS (
         SELECT 1 FROM ${user}
         WHERE ${user.id} = ${sessionUser.id}
@@ -1826,7 +1824,7 @@ app.openapi(disable2faRoute, async (c) => {
             stillAllowed,
             db.delete(twoFactorTable).where(eq(twoFactorTable.userId, sessionUser.id)),
             db.update(user)
-                .set({ twoFactorEnabled: false, twoFactorMethod: null, updatedAt: changedAt })
+                .set({ twoFactorEnabled: false, twoFactorMethod: null, updatedAt: sql`unixepoch()` })
                 .where(eq(user.id, sessionUser.id)),
             db.delete(verification).where(
                 eq(verification.identifier, getTwoFactorMethodChallengeIdentifier(sessionUser.id, session.id)),

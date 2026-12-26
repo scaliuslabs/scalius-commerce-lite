@@ -419,7 +419,7 @@ export async function moderateReviews(db: Database, input: ModerateReviewsInput)
       moderationReason: reason,
       ...(toStatus === "published" ? { publishedAt: sql`coalesce(${productReviews.publishedAt}, ${now})` } : {}),
       version: sql`${productReviews.version} + 1`,
-      updatedAt: now,
+      updatedAt: sql`unixepoch()`,
     })
     .where(and(
       inArray(productReviews.id, before.map((row) => row.id)),
@@ -465,7 +465,7 @@ export async function setReviewReply(
       replyUserId: text.value === null ? null : input.userId,
       repliedAt: text.value === null ? null : now,
       version: input.version + 1,
-      updatedAt: now,
+      updatedAt: sql`unixepoch()`,
     })
     .where(and(eq(productReviews.id, input.reviewId), eq(productReviews.version, input.version)))
     .returning({ id: productReviews.id, status: productReviews.status });
@@ -511,7 +511,7 @@ export async function openReviewThread(db: Database, reviewId: string): Promise<
     subject,
     status: "open",
     createdAt: now,
-    updatedAt: now,
+    updatedAt: sql`unixepoch()`,
   }).onConflictDoNothing();
   const created = await existing();
   if (!created) throw new ConflictError("The conversation could not be started. Please try again.");

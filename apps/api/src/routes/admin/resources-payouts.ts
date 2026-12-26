@@ -42,7 +42,7 @@ import {
 import { nextCursorSchema } from "../../utils/bounded-page";
 import { created, ok } from "../../utils/api-response";
 import { AppError, NotFoundError } from "../../utils/api-error";
-import { epochSeconds, keysetRowsPage, resourcePageQueryWith, updatedOrder } from "../../utils/resource-page";
+import { keysetRowsPage, resourcePageQueryWith, updatedOrder } from "../../utils/resource-page";
 import {
   PAYOUT_OUTCOME_UNKNOWN_CODE,
   PAYOUT_REVERSAL_OUTCOME_UNKNOWN_CODE,
@@ -102,13 +102,13 @@ app.openapi(createRoute({
   const page = await keysetRowsPage({
     shape: LIST_CURSOR,
     after: (cursor) => keysetCondition(LIST_ORDER, cursor),
-    cursor: query.cursor,
-    limit: query.limit,
+    db,
+    query,
+    updated: payouts.updatedAt,
     where: [],
     rows: (after, limit) => listAppPayouts(db, {
       appId,
       ...(query.status ? { status: query.status } : {}),
-      ...(query.updatedSince ? { updatedSinceSeconds: epochSeconds(query.updatedSince) } : {}),
       ...(after ? { after } : {}),
       limit,
     }),

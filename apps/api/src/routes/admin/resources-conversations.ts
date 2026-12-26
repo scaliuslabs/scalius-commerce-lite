@@ -43,7 +43,7 @@ import {
 import { nextCursorSchema } from "../../utils/bounded-page";
 import { created, ok } from "../../utils/api-response";
 import { AppError, NotFoundError, UnauthorizedError } from "../../utils/api-error";
-import { epochSeconds, keysetRowsPage, resourcePageQueryWith, updatedOrder } from "../../utils/resource-page";
+import { keysetRowsPage, resourcePageQueryWith, updatedOrder } from "../../utils/resource-page";
 import { notificationSender } from "../../background/notification-sender";
 import { requestAppProviders } from "../../plugins/providers/app-providers";
 import { PERMISSIONS } from "@scalius/core/auth/rbac/permissions";
@@ -94,13 +94,13 @@ app.openapi(createRoute({
   const page = await keysetRowsPage({
     shape: LIST_CURSOR,
     after: (cursor) => keysetCondition(LIST_ORDER, cursor),
-    cursor: query.cursor,
-    limit: query.limit,
+    db,
+    query,
+    updated: conversations.updatedAt,
     where: [],
     rows: (after, limit) => listConversationRows(db, {
       ...(query.status ? { status: query.status } : {}),
       ...(query.channel ? { channel: query.channel } : {}),
-      ...(query.updatedSince ? { updatedSinceSeconds: epochSeconds(query.updatedSince) } : {}),
       ...(after ? { after } : {}),
       limit,
     }),
@@ -147,8 +147,7 @@ app.openapi(createRoute({
   const page = await keysetRowsPage({
     shape: MESSAGE_CURSOR,
     after: (cursor) => keysetCondition(MESSAGE_ORDER, cursor),
-    cursor: query.cursor,
-    limit: query.limit,
+    query,
     where: [],
     rows: (after, limit) => listConversationMessageRows(db, id, { ...(after ? { after } : {}), limit }),
     load: (rows) => conversationMessageRepresentations(db, rows),

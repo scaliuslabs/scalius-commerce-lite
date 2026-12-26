@@ -32,7 +32,7 @@
 // or `shipping_profile_revision_conflict` and nothing changes.
 import { z } from "@hono/zod-openapi";
 import { createRoute } from "../../openapi/route";
-import { eq, gte, isNull, sql, type SQL } from "drizzle-orm";
+import { eq, isNull, sql, type SQL } from "drizzle-orm";
 import { DEFAULT_SHIPPING_PROFILE_ID, placeAddressFieldSql, places, products } from "@scalius/database/schema";
 import type { Database } from "@scalius/database/client";
 import {
@@ -73,7 +73,7 @@ import { created, ok } from "../../utils/api-response";
 import { ValidationError } from "../../utils/api-error";
 import { jsonBody, jsonResponse, successEnvelope } from "../../schemas/responses";
 import { boundedPage, boundedPageQuery, nextCursorSchema } from "../../utils/bounded-page";
-import { epochSeconds, keysetRowsPage, resourcePageQueryWith, updatedOrder, updatedSeconds } from "../../utils/resource-page";
+import { keysetRowsPage, resourcePageQueryWith, updatedOrder, updatedSeconds } from "../../utils/resource-page";
 import { isoTimestampSchema } from "../../schemas/timestamps";
 import { idempotencyKeyHeaderSchema } from "./idempotency";
 import { ShippingZoneResource, byKey } from "./resources-settings";
@@ -435,12 +435,12 @@ app.openapi(createRoute({
       ? isNull(products.shippingProfileId)
       : eq(products.shippingProfileId, query.shippingProfileId));
   }
-  if (query.updatedSince) where.push(gte(sql`${products.updatedAt}`, epochSeconds(query.updatedSince)));
   const page = await keysetRowsPage({
     shape: PRODUCT_CURSOR,
     after: (cursor) => keysetCondition(PRODUCT_ORDER, cursor),
-    cursor: query.cursor,
-    limit: query.limit,
+    db,
+    query,
+    updated: products.updatedAt,
     where,
     rows: (condition, limit) => db.select({
       productId: products.id,
@@ -546,8 +546,7 @@ app.openapi(createRoute({
   const page = await keysetRowsPage({
     shape: PLACE_CURSOR,
     after: (cursor) => keysetCondition(PLACE_ORDER, cursor),
-    cursor: query.cursor,
-    limit: query.limit,
+    query,
     where,
     rows: (condition, limit) => db.select({
       id: places.id,
