@@ -119,9 +119,8 @@
 @media (min-width: 64rem) {
   .noor-rail .noor-tiles.is-row { --r-cols: min(var(--n-count), 6); }
   .noor-tiles.is-row.count-1 .noor-tile-photo { aspect-ratio: 3 / 1; }
-  .noor-tiles.is-row.count-2 .noor-tile-photo { aspect-ratio: 16 / 9; }
-  .noor-tiles.is-row.count-3 .noor-tile-photo { aspect-ratio: 4 / 3; }
-  .noor-tiles.is-row.count-4 .noor-tile-photo { aspect-ratio: 1; }
+  .noor-tiles.is-row.count-2 .noor-tile-photo { aspect-ratio: 4 / 3; }
+  .noor-tiles.is-row.count-3 .noor-tile-photo { aspect-ratio: 1; }
   .noor-tiles.is-row.is-names:not(.count-1) .noor-tile-photo { aspect-ratio: 16 / 10; }
 }
 
