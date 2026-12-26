@@ -63,6 +63,8 @@ export const manifest = {
   settings: [
     { key: "reminder_template", label: "Reminder template", type: "text", help: "The name of a template approved in your WhatsApp account, with the pay link as its one value." },
     { key: "reminder_language", label: "Its language", type: "text", default: "en", help: "As WhatsApp lists it: en, en_US or bn." },
+    // The number is the storefront's to know (`public`): the button links to it.
+    { key: "whatsapp", label: "WhatsApp number", type: "text", default: "", maxLength: 20, public: true, help: "With its country code. The store's pages then show a chat button." },
   ],
   objects: {
     sales: {
@@ -90,8 +92,6 @@ export const manifest = {
       ],
     },
   },
-  // The number is the storefront's to know (`public`): the button links to it.
-  settings: [{ key: "whatsapp", label: "WhatsApp number", type: "text", default: "", maxLength: 20, public: true, help: "With its country code. The store's pages then show a chat button." }],
   storefront: {
     components: [{ type: "contact", name: "Chat button", targets: ["float.button"], settings: [] }],
     islands: [{ name: "contact" }],
