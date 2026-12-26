@@ -711,6 +711,8 @@ export interface CustomerOrderDetail {
   timeline: CustomerOrderTimelineEvent[];
   /** Each discount used, as on the receipt: `amount` off the items, `shippingAmount` off delivery. */
   discounts?: OrderReceiptDiscount[];
+  /** The charges apps added to the order, as on the receipt. */
+  charges?: Array<{ title: string; amountMinor: number }>;
 }
 
 /** The account's own phone, still unverified, when the store can text it a code. */

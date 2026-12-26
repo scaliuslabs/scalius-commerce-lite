@@ -1,12 +1,12 @@
 // Order lookup OTP, the guest receipt, and the account-owner receipt proof.
 import { checkoutAttributeAppsSchema } from "../../schemas/checkout-attribute-apps";
-import { buyerLineNames, buyerLineUnitPrice, foldBuyerOrderLines, orderChargesMinor, orderChargesOf, pricedForMethodSql, readCheckoutAttributeApps, returnedNotChargedMinorSql, selectOrderCharges, unitsLeftSql } from "@scalius/core/modules/order-kernel";
+import { buyerLineNames, buyerLineUnitPrice, foldBuyerOrderLines, pricedForMethodSql, readOrderCharges, readCheckoutAttributeApps, returnedNotChargedMinorSql, unitsLeftSql } from "@scalius/core/modules/order-kernel";
 import { OpenAPIHono, z } from "@hono/zod-openapi";
 import { refundedOfTotalMinor } from "@scalius/shared/order-summary-rows";
 import { createRoute } from "../../openapi/route";
 import { orders, orderItems, media } from "@scalius/database/schema";
 import { listOrderDiscountLines } from "@scalius/core/modules/promotions";
-import { orderDiscountLineSchema, presentOrderDiscountLines } from "../../schemas/storefront-discounts";
+import { orderChargeSchema, orderDiscountLineSchema, presentOrderDiscountLines } from "../../schemas/storefront-discounts";
 import { and, eq, isNull, sql } from "drizzle-orm";
 import {
   getCustomerBySession,
@@ -151,6 +151,7 @@ const orderReceiptSchema = z.object({
   discountAmountMinor: z.number().int().nullable(),
   /** Each discount the order used: `amount` off the items, `shippingAmount` off delivery. */
   discounts: z.array(orderDiscountLineSchema),
+  charges: z.array(orderChargeSchema),
   /** The buyer's order note. */
   notes: z.string().nullable(),
   /** Where the order is: shown when the receipt is opened to track it. */
@@ -333,6 +334,7 @@ app.openapi(orderLookupStatusRoute, async (c) => {
       currencyCode: orders.currencyCode,
       subtotalAmountMinor: orders.subtotalAmountMinor,
       taxAmountMinor: orders.taxAmountMinor,
+      pricesIncludeTax: orders.pricesIncludeTax,
       paymentTermsDays: orders.paymentTermsDays,
       pickupReadyAt: orders.pickupReadyAt,
       ...orderMoneySelection(orders),
@@ -388,6 +390,7 @@ app.openapi(orderLookupStatusRoute, async (c) => {
       balanceDue: money.balanceDue,
       returnedNotCharged: fromMinor(order.returnedMinor, places),
       refunded: fromMinor(refundedOfTotalMinor(order), places),
+      charges: (await readOrderCharges(db, order)).map((charge) => ({ title: charge.title, amount: fromMinor(charge.amountMinor, places) })),
       // A kit's item split into two lines is one row (`foldBuyerOrderLines`).
       items: foldBuyerOrderLines(items).map((item) => ({
         productName: item.productName,
@@ -689,6 +692,7 @@ app.openapi(getOrderReceiptRoute, async (c) => {
     audience: "buyer",
     currencyDecimalPlaces: order.currencyDecimalPlaces,
   });
+  const charges = await readOrderCharges(db, order);
   const giftCardTenders = order.paidAmountMinor > 0
     ? await presentOrderGiftCardTenders(db, id, order.currencyDecimalPlaces)
     : [];
@@ -774,6 +778,7 @@ app.openapi(getOrderReceiptRoute, async (c) => {
       shippingFeeWaived: order.shippingFeeWaived,
       discountAmountMinor: order.discountAmountMinor,
       discounts: presentOrderDiscountLines(discountLines, order.currencyDecimalPlaces),
+      charges,
       notes: order.notes?.trim() || null,
       tracking,
       taxAmountMinor: order.taxAmountMinor,

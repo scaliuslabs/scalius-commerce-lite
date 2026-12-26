@@ -3,6 +3,7 @@
 // account order and the order emails, so they never tell a buyer two things
 // about one order. The caller words them and formats the money.
 import { formatDiscountLineLabel, type BuyerDiscountLine } from "./checkout-language-format";
+import { orderChargeRows, type OrderCharge } from "./order-charges";
 import { isOrderOver, orderDueMinor, type OrderDueFacts } from "./order-due";
 
 /** How the order reaches the buyer: to an address, picked up, or nothing to deliver. */
@@ -57,6 +58,8 @@ export interface OrderSummaryRowFacts {
   discountMinor: number;
   /** Each discount the order used: what it took off the items and off delivery. */
   discounts: ReadonlyArray<BuyerDiscountLine & { amountMinor: number; shippingAmountMinor: number }>;
+  /** The charges apps added to the order: a cash fee, a gift box, a tip. */
+  charges?: ReadonlyArray<Pick<OrderCharge, "title" | "amountMinor">>;
   /** The gift cards still paying for the order (store credit is one): last 4 and amount. */
   giftCards: ReadonlyArray<{ last4: string; amountMinor: number }>;
   /** What of the total nobody pays: items that came back before they were paid for, and on an order that is over all that is left. */
@@ -79,6 +82,8 @@ interface OrderSummaryRows {
   delivery: OrderSummaryRow | null;
   /** "Discount · Eid sale (EID10)" rows, then one plain "Discount" for any rest. */
   discounts: OrderSummaryRow[];
+  /** Each app charge under its own title, after the discounts (none reaches a charge) and before the tax. */
+  charges: OrderSummaryRow[];
   /** One row per card, after the total: gift cards are payment. */
   giftCards: OrderSummaryRow[];
   /** Right after the total, which keeps what was ordered. */
@@ -107,6 +112,7 @@ export function orderSummaryRows(
         .map((line) => plain(formatDiscountLineLabel(words.discount, line), `−${money(line.amountMinor)}`)),
       ...(rest > 0 ? [plain(words.discount, `−${money(rest)}`)] : []),
     ],
+    charges: orderChargeRows(facts.charges, money).map((charge) => plain(charge.label, charge.value)),
     giftCards: facts.giftCards.map((card) => plain(words.giftCard(`•••• ${card.last4}`), `−${money(card.amountMinor)}`)),
     returned: facts.returnedMinor > 0 ? plain(words.returned, `−${money(facts.returnedMinor)}`) : null,
     refunded: facts.refundedMinor > 0 ? plain(words.refunded, `−${money(facts.refundedMinor)}`) : null,

@@ -51,7 +51,7 @@ export function presentOrderCharge(row: SelectedOrderCharge, pricesIncludeTax: b
   };
 }
 
-export const orderChargesOf = (rows: readonly SelectedOrderCharge[], orderId: string, pricesIncludeTax: boolean): OrderCharge[] =>
+const orderChargesOf = (rows: readonly SelectedOrderCharge[], orderId: string, pricesIncludeTax: boolean): OrderCharge[] =>
   rows.filter((row) => row.orderId === orderId).map((row) => presentOrderCharge(row, pricesIncludeTax));
 
 /** What an order's total holds for charges, from its row alone (their tax is in `tax_amount_minor`): no read for the order that has none. */
@@ -78,3 +78,30 @@ export function pricedForMethodInserts(db: Database, orderId: string, method: st
 
 /** 1 when the unpaid order `orderId` may be paid by its own method alone: a field of the read that has the order anyway, by one key. */
 export const pricedForMethodSql = (orderId: string) => sql<number>`(EXISTS (SELECT 1 FROM ${orderEvents} AS priced_for WHERE priced_for.id = ${pricedForMethodId(orderId)}))`.mapWith(Number);
+
+export interface ChargedOrder {
+  id: string;
+  totalAmountMinor: number;
+  subtotalAmountMinor: number | null;
+  shippingAmountMinor: number;
+  discountAmountMinor: number;
+  taxAmountMinor: number;
+  pricesIncludeTax: boolean;
+}
+
+/** Each order's charges, by order id: one read for the orders whose totals hold any, none when no order does. */
+export async function readChargesOfOrders(db: Database, list: readonly ChargedOrder[]): Promise<Map<string, OrderCharge[]>> {
+  const charged = list.filter((order) => orderChargesMinor({ ...order, subtotalAmountMinor: order.subtotalAmountMinor ?? 0 }) > 0);
+  const found = new Map<string, OrderCharge[]>();
+  for (let from = 0; from < charged.length; from += 90) {
+    const page = charged.slice(from, from + 90);
+    const rows = await selectOrderCharges(db, page.map((order) => order.id)).all();
+    for (const order of page) found.set(order.id, orderChargesOf(rows, order.id, order.pricesIncludeTax));
+  }
+  return found;
+}
+
+/** One order's charges as every page, document and message shows them. */
+export async function readOrderCharges(db: Database, order: ChargedOrder): Promise<OrderCharge[]> {
+  return (await readChargesOfOrders(db, [order])).get(order.id) ?? [];
+}

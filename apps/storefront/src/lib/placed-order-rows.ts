@@ -23,6 +23,7 @@ export function placedOrderRows(
     shippingMethodBaseAmountMinor?: number | null;
     returnedNotCharged?: number;
     refundedAmount?: number;
+    charges?: OrderSummaryRowFacts["charges"];
   },
   /** Discounts and gift cards come in major units; `money` takes the order's minor units. */
   saved: Pick<OrderSummaryRowFacts, "shippingMinor" | "discountMinor"> & {
@@ -46,6 +47,7 @@ export function placedOrderRows(
       amountMinor: minor(line.amount),
       shippingAmountMinor: minor(line.shippingAmount),
     })),
+    charges: order.charges,
     giftCards: readReceiptGiftCardTenders(order).map((card) => ({ last4: card.last4, amountMinor: minor(card.amount) })),
     returnedMinor: minor(order.returnedNotCharged ?? 0),
     refundedMinor: minor(order.refundedAmount ?? 0),

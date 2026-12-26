@@ -1,4 +1,4 @@
-import { buyerLineNames } from "../order-kernel";
+import { buyerLineNames, readOrderCharges } from "../order-kernel";
 import { buildBatchGuard, isBatchGuardError, safeBatch, type Database } from "@scalius/database/client";
 import {
   agentStorefrontContexts,
@@ -680,6 +680,7 @@ export async function getAgentStorefrontReceipt(
   return {
     ...orderFacts,
     ...orderMoneyAmounts(order),
+    charges: await readOrderCharges(db, order),
     createdAt: order.createdAt ? new Date(order.createdAt * 1_000).toISOString() : null,
     updatedAt: order.updatedAt ? new Date(order.updatedAt * 1_000).toISOString() : null,
     // The buyer's rows: a kit's item split into two lines is one (`foldBuyerOrderLines`), its real lines in `lineIds`.

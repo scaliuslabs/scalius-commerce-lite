@@ -17,7 +17,7 @@ import {
     orderSupportRequests,
 } from "@scalius/database/schema";
 import { listOrderDiscountLines } from "../../promotions";
-import { beyondTotalMinorSql, orderLineBuyerName, loweredMinorSql, loweredUnitsSql, type OrderAppFactRow, refundedUnitsSql, resolveOrderAppFacts, returnedNotChargedMinorSql, returnOwedUnitsSql, selectOrderAppFactRows, STOCK_HELD_REASONS, type StockHeldReason, unitsLeftSql } from "../../order-kernel";
+import { beyondTotalMinorSql, orderLineBuyerName, readOrderCharges, loweredMinorSql, loweredUnitsSql, type OrderAppFactRow, refundedUnitsSql, resolveOrderAppFacts, returnedNotChargedMinorSql, returnOwedUnitsSql, selectOrderAppFactRows, STOCK_HELD_REASONS, type StockHeldReason, unitsLeftSql } from "../../order-kernel";
 import { qualifiedColumn } from "../../../utils/qualified-column";
 import { listOrderHolds } from "../holds";
 import { sql, desc, eq, type SQL } from "drizzle-orm";
@@ -350,6 +350,7 @@ async function getOrderDetailsOnce(
             createdAt: unixToDate(latestShipmentRow.createdAt) ?? new Date(),
         }
         : null;
+    const charges = await readOrderCharges(db, order);
     const nowSeconds = Math.floor(Date.now() / 1000);
     // What the returned items still owed for paid for delivery: suggested with their refund. Not while their price is
     // owed only in part, for the rest lowered what the buyer had to pay: more than that part would be asked again.
@@ -411,6 +412,7 @@ async function getOrderDetailsOnce(
         createdAt: new Date(order.createdAt * 1000),
         updatedAt: new Date(order.updatedAt * 1000),
         deletedAt: order.deletedAt ? new Date(order.deletedAt * 1000) : null,
+        charges,
         discounts: promotionRows.map((row) => ({
             source: row.appId ? "app" as const : "promotion" as const,
             promotionId: row.promotionId,

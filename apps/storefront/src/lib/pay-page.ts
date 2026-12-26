@@ -30,6 +30,7 @@ interface PayOrder {
   subtotal: number;
   shipping: number;
   discount: number;
+  charges?: Array<{ title: string; amount: number }>;
   tax: number;
   total: number;
   paid: number;

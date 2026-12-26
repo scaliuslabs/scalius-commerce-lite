@@ -871,6 +871,8 @@ export interface OrderReceipt extends OrderFulfilmentFacts {
   discountAmountMinor?: number | null;
   /** Each discount used: `amount` off the items, `shippingAmount` off delivery. */
   discounts?: OrderReceiptDiscount[];
+  /** The charges apps added to the order (a cash fee, a gift box). */
+  charges?: Array<{ title: string; amountMinor: number }>;
   /** The buyer's order note. */
   notes?: string | null;
   taxAmountMinor?: number;

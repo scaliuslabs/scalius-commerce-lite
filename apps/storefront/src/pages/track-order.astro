@@ -258,6 +258,9 @@ const invalid = (field: "reference" | "contact" | "code", errorId: string) => fi
               {status.discount > 0 && (
                 <div class="flex justify-between gap-4" data-summary-row="discount"><dt class="text-muted-foreground">{copy.discountText}</dt><dd>−{money(status.discount)}</dd></div>
               )}
+              {(status.charges ?? []).map((charge) => (
+                <div class="flex justify-between gap-4" data-summary-row="charge"><dt class="text-muted-foreground">{charge.title}</dt><dd>{money(charge.amount)}</dd></div>
+              ))}
               {status.tax > 0 && (
                 <div class="flex justify-between gap-4" data-summary-row="tax"><dt class="text-muted-foreground">{copy.taxText}</dt><dd>{money(status.tax)}</dd></div>
               )}

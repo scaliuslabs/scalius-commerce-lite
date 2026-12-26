@@ -38,7 +38,7 @@ import { checkoutLineInputs, checkoutPurchaseOptions, PAYMENT_METHOD_UNAVAILABLE
 import { undecidedLineIssues } from "./line-decisions";
 import { createAppLinePricer } from "./app-line-prices";
 import { bundleLineProperties, createCartTransformer, orderLineBundles, presentTransformedCart, ruleErrorsOnBuyerLines } from "./cart-transform";
-import { assertNoCheckoutRuleErrors, priceStorefrontCheckout } from "./pricing";
+import { assertNoCheckoutRuleErrors, priceStorefrontCheckoutForMethod } from "./pricing";
 import type { AppProviders } from "../../integrations/provider-port";
 import type { CheckoutFence } from "./authority";
 import {
@@ -54,7 +54,7 @@ import { DELIVERY_HIERARCHY_COUNTRY, isMarketSubfolder } from "@scalius/shared/m
 import { resolveAddressWithLocation, type ResolvedAddress } from "../customers";
 import { checkoutDocument } from "../settings";
 import { assertTermsAccepted } from "./terms-acceptance";
-import { orderDue, orderPaymentFlow } from "./order-payment";
+import { orderDue, orderPaymentFlow, pricedPaymentMethod } from "./order-payment";
 import { ValidationError } from "@scalius/core/errors";
 import {
   orderBillingAddressColumns,

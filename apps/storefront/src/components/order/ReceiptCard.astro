@@ -123,6 +123,12 @@ const lineBlocks = new Set(((order as { buyerUi?: Array<{ target?: unknown; line
               <span class="shrink-0 whitespace-nowrap font-medium text-foreground">{line.value}</span>
             </div>
           ))}
+          {receiptRows.charges.map((charge) => (
+            <div class="flex justify-between gap-4" data-summary-row="charge">
+              <span class="text-muted-foreground">{charge.label}</span>
+              <span class="shrink-0 font-medium tabular-nums">{charge.value}</span>
+            </div>
+          ))}
           {savedMoneySummary && receiptMoney.tax > 0 && <div class="flex justify-between gap-4" data-summary-row="tax">
             <span class="text-muted-foreground">{savedMoneySummary.taxLabel}{savedMoneySummary.pricesIncludeTax ? ` (${copy.includedText})` : ""}</span>
             <span class="font-medium">{formatReceiptAmount(receiptMoney.tax)}</span>

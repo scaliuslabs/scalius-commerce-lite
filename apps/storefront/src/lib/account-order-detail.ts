@@ -75,7 +75,7 @@ export type AccountOrderDetail = CustomerOrderDetail;
  * read defensively until every client carries it).
  */
 function paymentFacts(detail: AccountOrderDetail) {
-  return { ...detail.order, buyerView: detail.buyerView, giftCardTenders: (detail as { giftCardTenders?: unknown }).giftCardTenders };
+  return { ...detail.order, charges: detail.charges, buyerView: detail.buyerView, giftCardTenders: (detail as { giftCardTenders?: unknown }).giftCardTenders };
 }
 
 type DetailWindow = Window & {
@@ -476,7 +476,7 @@ function renderItemsAndSummary(detail: AccountOrderDetail): void {
     const money = (value: number) => accountMoney(value, order.currencyCode);
     const tax = order.taxAmountMinor ?? 0;
     const paymentLine = orderPaymentLine(paymentFacts(detail), copy);
-    const { delivery, discounts, giftCards, returned, refunded } = placedOrderRows(paymentFacts(detail), {
+    const { delivery, discounts, charges, giftCards, returned, refunded } = placedOrderRows(paymentFacts(detail), {
       shippingMinor: order.shippingAmountMinor ?? 0,
       discountMinor: order.discountAmountMinor ?? 0,
       discounts: detail.discounts,
@@ -495,6 +495,7 @@ function renderItemsAndSummary(detail: AccountOrderDetail): void {
         "delivery",
       ),
       ...discounts.map((line) => row(line.label, cell(line.value, "text-foreground"), "discount")),
+      ...charges.map((charge) => row(charge.label, cell(charge.value, "text-foreground"), "charge")),
       tax > 0 ? row(order.pricesIncludeTax ? words.taxIncluded(order.taxLabel || words.tax) : order.taxLabel || words.tax, cell(minor(tax)), "tax") : "",
       row(words.total, cell(minor(order.totalAmountMinor ?? 0)), "total"),
       returned ? row(returned.label, cell(returned.value, "text-foreground"), "returned") : "",

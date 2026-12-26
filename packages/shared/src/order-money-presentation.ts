@@ -1,3 +1,5 @@
+import { chargesTotalMinor } from "./order-charges";
+
 export interface SavedOrderMoneyFields {
   currencyCode?: string | null;
   currencyDecimalPlaces?: number | null;
@@ -8,6 +10,8 @@ export interface SavedOrderMoneyFields {
   totalAmountMinor?: number | null;
   taxLabel?: string | null;
   pricesIncludeTax?: boolean | null;
+  /** The apps' charges in the total (`OrderCharge`); absent or empty: none. */
+  charges?: ReadonlyArray<{ title: string; amountMinor: number }> | null;
 }
 
 export interface SavedOrderMoneySummary {
@@ -17,6 +21,7 @@ export interface SavedOrderMoneySummary {
   shippingMinor: number;
   discountMinor: number;
   taxMinor: number;
+  charges: ReadonlyArray<{ title: string; amountMinor: number }>;
   totalMinor: number;
   taxLabel: string;
   pricesIncludeTax: boolean;
@@ -79,7 +84,8 @@ export function resolveSavedOrderMoneySummary(
   ) return null;
 
   const [subtotalMinor, shippingMinor, discountMinor, taxMinor, totalMinor] = amounts as [number, number, number, number, number];
-  const expectedTotal = subtotalMinor + shippingMinor - discountMinor
+  const charges = order.charges ?? [];
+  const expectedTotal = subtotalMinor + shippingMinor - discountMinor + chargesTotalMinor(charges)
     + (order.pricesIncludeTax ? 0 : taxMinor);
   if (!Number.isSafeInteger(expectedTotal) || expectedTotal !== totalMinor) return null;
 
@@ -90,6 +96,7 @@ export function resolveSavedOrderMoneySummary(
     shippingMinor,
     discountMinor,
     taxMinor,
+    charges,
     totalMinor,
     taxLabel,
     pricesIncludeTax: order.pricesIncludeTax,

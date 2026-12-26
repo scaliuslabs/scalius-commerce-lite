@@ -13,7 +13,7 @@ import { eq } from "drizzle-orm";
 import { media, orderItems, orders } from "@scalius/database/schema";
 import { maskPhone } from "@scalius/core/modules/notifications";
 import { refundedOfTotalMinor } from "@scalius/shared/order-summary-rows";
-import { buyerLineNames, foldBuyerOrderLines, refundedMinorSql, returnedNotChargedMinorSql } from "@scalius/core/modules/order-kernel";
+import { buyerLineNames, foldBuyerOrderLines, readOrderCharges, refundedMinorSql, returnedNotChargedMinorSql } from "@scalius/core/modules/order-kernel";
 import { isPayLinkToken, orderLineTypesSql, readPayLink, startCheckoutOver } from "@scalius/core/modules/orders";
 import { orderMoneyAmounts, orderMoneySelection } from "@scalius/core/modules/orders/browser";
 import { publishedMediaObjectKey } from "@scalius/core/modules/media-references";
@@ -43,6 +43,7 @@ const payOrderSchema = z.object({
   subtotal: z.number(),
   shipping: z.number(),
   discount: z.number(),
+  charges: z.array(z.object({ title: z.string(), amount: z.number() })).openapi({ description: "Charges installed apps added to the order, each under its own title." }),
   tax: z.number(),
   total: z.number(),
   paid: z.number(),
@@ -133,6 +134,7 @@ app.openapi(createRoute({
       currencyCode: orders.currencyCode,
       subtotalAmountMinor: orders.subtotalAmountMinor,
       taxAmountMinor: orders.taxAmountMinor,
+      pricesIncludeTax: orders.pricesIncludeTax,
       deletedAt: orders.deletedAt,
       lineTypes: orderLineTypesSql(),
       returnedMinor: returnedNotChargedMinorSql(),
@@ -172,6 +174,7 @@ app.openapi(createRoute({
       subtotal: fromMinor(order.subtotalAmountMinor ?? 0, places),
       shipping: money.shippingCharge,
       discount: money.discountAmount ?? 0,
+      charges: (await readOrderCharges(db, order)).map((charge) => ({ title: charge.title, amount: fromMinor(charge.amountMinor, places) })),
       tax: fromMinor(order.taxAmountMinor, places),
       total: money.totalAmount,
       paid: money.paidAmount,

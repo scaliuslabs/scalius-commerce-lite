@@ -38,7 +38,7 @@ import { fromMinor } from "@scalius/shared/money";
 import { orderDueMinor } from "@scalius/shared/order-due";
 import { refundedOfTotalMinor } from "@scalius/shared/order-summary-rows";
 import { SETTLED_SHIPMENT_STATUSES } from "@scalius/shared/shipment-state";
-import { buyerLineNames, buyerLineUnitPrice, foldBuyerOrderLines, orderChargesMinor, orderChargesOf, selectOrderCharges, pricedForMethodSql, type ParcelItem, parcelItemsSql, readParcelItems, refundedMinorSql, returnedNotChargedMinorSql, unitsLeftSql } from "../order-kernel";
+import { buyerLineNames, buyerLineUnitPrice, foldBuyerOrderLines, pricedForMethodSql, type ParcelItem, parcelItemsSql, readParcelItems, refundedMinorSql, returnedNotChargedMinorSql, unitsLeftSql } from "../order-kernel";
 import { presentBuyerPaymentTerms } from "./payment-terms-columns";
 import { NotFoundError, ValidationError } from "@scalius/core/errors";
 import { storedObjectKeyUrl } from "../../integrations/storage";

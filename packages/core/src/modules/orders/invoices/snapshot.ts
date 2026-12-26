@@ -148,6 +148,8 @@ export interface InvoiceOrderSnapshot {
    * as the receipt and the emails do. Absent: none, or an older invoice.
    */
   addOnRows?: AddOnTotalRow[];
+  /** The charges apps added to the order (a cash fee, a gift box; minor units), each printed under its own title. Absent: none. */
+  charges?: Array<{ title: string; amountMinor: number }>;
   /**
    * An invoice paid later (net terms): its days and due date (ISO 8601), as
    * placed. Null when the order is paid now; absent on invoices issued before
@@ -338,6 +340,7 @@ export function snapshotInvoiceOrder(
     ...(order.addOnRows?.length
       ? { addOnRows: order.addOnRows.map(({ appId, title, amountMinor, details, folded }) => ({ appId, title, amountMinor, ...(details?.length ? { details: [...details] } : {}), ...(folded ? { folded } : {}) })) }
       : {}),
+    ...(order.charges?.length ? { charges: order.charges.map(({ title, amountMinor }) => ({ title, amountMinor })) } : {}),
     createdAt: timestamp(order.createdAt),
     updatedAt: timestamp(order.updatedAt),
     items: order.items.map((item) => ({

@@ -626,6 +626,7 @@ const UNUSED_ANSWER: Record<PluginRunPoint, string> = {
   "checkout.discounts": "discounts are not applied",
   "checkout.shipping_rates": "delivery rates are not applied",
   "checkout.payment_methods": "payment rules are not applied",
+  "checkout.charges": "charges are not added",
   [PLUGIN_EXTENSION_RUN]: "parts of the store's pages are not shown",
 };
 

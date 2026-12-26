@@ -20,7 +20,7 @@ import { orderMoneyAmounts, orderMoneySelection } from "../money";
 import { readOrderLineProperties } from "@scalius/shared/line-properties";
 import { buyerOrderAddOnTotals } from "@scalius/shared/add-on-folding";
 import { capAddOnDetails } from "@scalius/shared/add-on-document";
-import { buyerLineUnitPrice, foldBuyerOrderLines, readCheckoutAttributeApps, refundedMinorSql, returnedNotChargedMinorSql, returnOwedMinorSql } from "../../order-kernel";
+import { buyerLineUnitPrice, foldBuyerOrderLines, readCheckoutAttributeApps, readOrderCharges, refundedMinorSql, returnedNotChargedMinorSql, returnOwedMinorSql } from "../../order-kernel";
 import { readCheckoutAttributes } from "@scalius/shared/plugins/buyer-ui";
 
 /**
@@ -143,6 +143,7 @@ export async function readInvoiceOrderSource(
   const returnedByItem = new Map(returnedRows.map((row) => [row.orderItemId, Number(row.quantity) || 0]));
 
   const discountRows = await listOrderDiscountLines(db, orderId);
+  const charges = await readOrderCharges(db, order);
 
   const {
     paidAmountMinor: _paidAmountMinor,
@@ -176,6 +177,7 @@ export async function readInvoiceOrderSource(
       amount: fromMinor(row.amountMinor + row.shippingAmountMinor, order.currencyDecimalPlaces),
       shippingAmount: fromMinor(row.shippingAmountMinor, order.currencyDecimalPlaces),
     })),
+    ...(charges.length > 0 ? { charges: charges.map(({ title, amountMinor }) => ({ title, amountMinor })) } : {}),
     // The apps' add-ons as summary rows, from the real lines before any fold: the receipt's rows.
     // (A row folded past `ADD_ON_ROWS_MAX` under the neutral label keeps `folded`: each print words it in its language.)
     // Only the detail lines a document prints (`capAddOnDetails`), so the snapshot stays within its column.
