@@ -6,7 +6,7 @@
 import { Image, Slot, editable, t, type FooterProps } from "@scalius/plugin-sdk/storefront";
 import { MenuLinks } from "./header";
 import { Icon, SocialIcon, socialNetworkName } from "./icons";
-import { cx, digits, text, type SkinSettings } from "./ui";
+import { cx, digits, hand, text, type SkinSettings } from "./ui";
 
 type Settings = SkinSettings<"noor_footer">;
 type FooterStore = FooterProps<Settings>["data"]["store"];
@@ -66,10 +66,10 @@ export function Footer({ data, settings, context }: FooterProps<Settings>) {
         {heading && data.newsletter ? (
           <section class="noor-footer-band" aria-labelledby="noor-footer-signup">
             <div>
-              <h2 id="noor-footer-signup" class="noor-h3" {...editable(context, "newsletter_heading")}>{heading}</h2>
+              <h2 id="noor-footer-signup" class={cx("noor-h3", hand(heading))} {...editable(context, "newsletter_heading")}>{heading}</h2>
               {text(settings.newsletter_text) ? <p {...editable(context, "newsletter_text")}>{settings.newsletter_text}</p> : null}
             </div>
-            <a class="noor-btn is-light" href={data.routes.newsletter}>
+            <a class="noor-btn is-solid" href={data.routes.newsletter}>
               <span {...editable(context, "newsletter_button")}>{text(settings.newsletter_button) ?? t(context, { en: "Join the list", bn: "যুক্ত হন" })}</span>
               <Icon name="arrow" size={16} />
             </a>

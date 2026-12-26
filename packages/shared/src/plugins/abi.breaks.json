@@ -5402,5 +5402,12 @@
   "change": "tables.hostCssVariables: \"--theme-section-weight\" was removed.",
   "reason": "The standard design (one set of type roles, Dec 26, 2026): every title has one weight, --theme-heading-weight; a title's size is its role's (--theme-text-page, --theme-text-section ...).",
   "type": "break"
+ },
+ {
+  "snapshot": "./abi.sdk.snapshot.txt",
+  "from": "b694ad678310802b",
+  "change": "sdk.packages/shared/src/storefront-theme/app-templates.d.ts#TypeAliasDeclaration:StorefrontAppTemplateDeclaration: an existing signature changed or gained a required member.",
+  "reason": "A template's `typography` takes one more value, `bilingual` (Tiro Bangla with Hind Siliguri, which hold both scripts); every template written before still fits.",
+  "type": "break"
  }
 ]

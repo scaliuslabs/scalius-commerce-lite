@@ -3,9 +3,9 @@
 // cap, so the first screen always shows the hero and the start of what
 // follows; phones get their own crop (a separate phone photo when set).
 
-import { Image, Island, editable, t, type SectionProps, type StorefrontImage } from "@scalius/plugin-sdk/storefront";
+import { Image, Island, editable, t, type SectionProps, type StorefrontFocalPoint, type StorefrontImage } from "@scalius/plugin-sdk/storefront";
 import { Icon } from "../icons";
-import { Button, Section, choice, cx, digits, text, type Context } from "../ui";
+import { Button, Section, choice, cx, digits, hand, text, type Context } from "../ui";
 
 export interface HeroSettings {
   eyebrow: string | null;
@@ -13,6 +13,8 @@ export interface HeroSettings {
   text: string | null;
   image: StorefrontImage | null;
   phone_image: StorefrontImage | null;
+  focus?: StorefrontFocalPoint | null;
+  phone_focus?: StorefrontFocalPoint | null;
   primary_label: string | null;
   primary_link: string | null;
   secondary_label: string | null;
@@ -24,10 +26,20 @@ export interface HeroSettings {
   tone: string;
 }
 
-function Photo({ image, phone, eager, sizes }: { image: StorefrontImage | null; phone: StorefrontImage | null; eager: boolean; sizes: string }) {
+const at = (point: StorefrontFocalPoint | null | undefined) => (point ? `${point.x}% ${point.y}%` : undefined);
+
+/** A photo that fills its frame around the point the merchant marked: the phone's own photo has its own point. */
+function Photo({ image, phone, focus, phoneFocus, eager, sizes }: {
+  image: StorefrontImage | null;
+  phone: StorefrontImage | null;
+  focus?: StorefrontFocalPoint | null | undefined;
+  phoneFocus?: StorefrontFocalPoint | null | undefined;
+  eager: boolean;
+  sizes: string;
+}) {
   if (!image && !phone) return <span class="noor-hero-blank" />;
   return (
-    <picture>
+    <picture style={focus || phoneFocus ? { "--noor-focus": at(focus), "--noor-focus-phone": at(phoneFocus) } : undefined}>
       {image && phone ? <source media="(max-width: 47.99rem)" srcset={phone.srcset ?? phone.url} sizes="100vw" width={phone.width} height={phone.height} /> : null}
       <Image image={image ?? phone} sizes={sizes} loading={eager ? "eager" : "lazy"} class="noor-hero-img" />
     </picture>
@@ -40,12 +52,12 @@ function Copy({ settings, context, light }: { settings: HeroSettings; context: C
   return (
     <div class="noor-hero-copy">
       {text(settings.eyebrow) ? <p class="noor-eyebrow" {...editable(context, "eyebrow")}>{settings.eyebrow}</p> : null}
-      {text(settings.heading) ? <h2 class="noor-display" {...editable(context, "heading")}>{settings.heading}</h2> : null}
+      {text(settings.heading) ? <h2 class={cx("noor-display", hand(settings.heading))} {...editable(context, "heading")}>{settings.heading}</h2> : null}
       {text(settings.text) ? <p class="noor-hero-text" {...editable(context, "text")}>{settings.text}</p> : null}
       {primary || secondary ? (
         <div class="noor-actions-row">
-          {primary ? <Button href={settings.primary_link!} variant={light ? "light" : "solid"} size="large" editableKey="primary_label" context={context}>{settings.primary_label}</Button> : null}
-          {secondary ? <Button href={settings.secondary_link!} variant="outline" size="large" editableKey="secondary_label" context={context}>{settings.secondary_label}</Button> : null}
+          {primary ? <Button href={settings.primary_link!} variant={light ? "light" : "solid"} editableKey="primary_label" context={context}>{settings.primary_label}</Button> : null}
+          {secondary ? <Button href={settings.secondary_link!} variant="outline" editableKey="secondary_label" context={context}>{settings.secondary_label}</Button> : null}
         </div>
       ) : null}
     </div>
@@ -62,7 +74,7 @@ export function Hero({ settings, context }: SectionProps<HeroSettings>) {
     return (
       <Section name="hero" tone={settings.tone} space="none" bleed>
         <div class={cx("noor-hero is-split", `h-${height}`, choice(settings.position, ["start", "end"] as const, "start") === "end" && "is-flipped")}>
-          <div class="noor-hero-media"><Photo image={settings.image} phone={settings.phone_image} eager={eager} sizes="(min-width: 768px) 50vw, 100vw" /></div>
+          <div class="noor-hero-media"><Photo image={settings.image} phone={settings.phone_image} focus={settings.focus} phoneFocus={settings.phone_focus} eager={eager} sizes="(min-width: 768px) 50vw, 100vw" /></div>
           <div class="noor-hero-panel"><Copy settings={settings} context={context} light={false} /></div>
         </div>
       </Section>
@@ -72,7 +84,7 @@ export function Hero({ settings, context }: SectionProps<HeroSettings>) {
     <Section name="hero" space="none" bleed>
       <div class={cx("noor-hero is-overlay", `h-${height}`, `at-${choice(settings.position, ["start", "center", "end"] as const, "start")}`,
         `scrim-${choice(settings.scrim, ["none", "soft", "strong"] as const, "soft")}`)}>
-        <div class="noor-hero-media"><Photo image={settings.image} phone={settings.phone_image} eager={eager} sizes="100vw" /></div>
+        <div class="noor-hero-media"><Photo image={settings.image} phone={settings.phone_image} focus={settings.focus} phoneFocus={settings.phone_focus} eager={eager} sizes="100vw" /></div>
         <div class="noor-hero-over"><div class="noor-wrap"><Copy settings={settings} context={context} light /></div></div>
       </div>
     </Section>
@@ -83,6 +95,8 @@ export interface SlideshowSettings {
   slides: Array<{
     image: StorefrontImage | null;
     phone_image: StorefrontImage | null;
+    focus?: StorefrontFocalPoint | null;
+    phone_focus?: StorefrontFocalPoint | null;
     eyebrow: string | null;
     heading: string | null;
     text: string | null;
@@ -113,15 +127,15 @@ export function Slideshow({ settings, context, instanceId }: SectionProps<Slides
                 <li class={cx("noor-slide", `at-${choice(slide.position, ["start", "center", "end"] as const, "start")}`)} data-slide
                   aria-roledescription="slide" aria-label={`${digits(context, index + 1)} / ${digits(context, slides.length)}`} id={`noor-${instanceId}-slide-${index}`}>
                   <div class="noor-hero-media">
-                    <Photo image={slide.image} phone={slide.phone_image} eager={index === 0} sizes="100vw" />
+                    <Photo image={slide.image} phone={slide.phone_image} focus={slide.focus} phoneFocus={slide.phone_focus} eager={index === 0} sizes="100vw" />
                   </div>
                   <div class="noor-hero-over">
                     <div class="noor-wrap">
                       <div class="noor-hero-copy">
                         {text(slide.eyebrow) ? <p class="noor-eyebrow">{slide.eyebrow}</p> : null}
-                        {text(slide.heading) ? (index === 0 ? <h2 class="noor-display">{slide.heading}</h2> : <p class="noor-display" role="heading" aria-level="2">{slide.heading}</p>) : null}
+                        {text(slide.heading) ? (index === 0 ? <h2 class={cx("noor-display", hand(slide.heading))}>{slide.heading}</h2> : <p class={cx("noor-display", hand(slide.heading))} role="heading" aria-level="2">{slide.heading}</p>) : null}
                         {text(slide.text) ? <p class="noor-hero-text">{slide.text}</p> : null}
-                        {label && link ? <div class="noor-actions-row"><Button href={link} variant="light" size="large" context={context}>{label}</Button></div> : null}
+                        {label && link ? <div class="noor-actions-row"><Button href={link} variant="light" context={context}>{label}</Button></div> : null}
                       </div>
                     </div>
                   </div>
@@ -144,7 +158,7 @@ export function Slideshow({ settings, context, instanceId }: SectionProps<Slides
                   data-pause-label={t(context, { en: "Pause slideshow", bn: "স্লাইডশো থামান" })}
                   data-play-label={t(context, { en: "Play slideshow", bn: "স্লাইডশো চালান" })}
                   aria-label={t(context, { en: "Pause slideshow", bn: "স্লাইডশো থামান" })}>
-                  <span data-pause-icon><svg class="noor-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M9 5v14M15 5v14" /></svg></span>
+                  <span data-pause-icon><Icon name="pause" size={18} /></span>
                   <span data-play-icon hidden><Icon name="play" size={18} /></span>
                 </button>
               ) : null}

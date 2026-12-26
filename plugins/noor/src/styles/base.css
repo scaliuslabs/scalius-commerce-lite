@@ -1,0 +1,300 @@
+/* ── Roles: the only place that names a colour, a size, a radius or a time ── */
+
+:root, :host { --noor-sticky: calc(var(--header-height, 0px) + 1.5rem); }
+
+/* A card outside a Noor section (the store's own grids) carries the roles itself; inside one it takes the section's. */
+.noor-s,
+.noor-header-shell,
+.noor-footer,
+.noor-marquee,
+.noor-card:not(.noor-s *) {
+  --n-ink: var(--foreground);
+  --n-bg: var(--background);
+  --n-surface: var(--popover);
+  --n-soft: var(--secondary);
+  --n-muted: var(--muted-foreground);
+  --n-line: var(--border);
+  /* A field's border is its only edge: it shows 3 to 1 where a divider need not (WCAG 1.4.11). */
+  --n-field: var(--input);
+  --n-brand: var(--primary);
+  --n-brand-ink: var(--primary-foreground);
+  --n-tint: var(--accent);
+  --n-tint-ink: var(--accent-foreground);
+  --n-sale: var(--destructive);
+  --n-sale-ink: var(--destructive-foreground);
+  --n-star: var(--theme-rating);
+  --n-focus: var(--n-ink);
+  /* The light table: the ground of every product photo. Light in both schemes, since a photo is multiplied into it. */
+  --n-table: var(--secondary);
+  --n-table-ink: var(--theme-ink, var(--foreground));
+  /* Words on a photo, and the veil that is there because of them. */
+  --n-photo-ink: #fff;
+  --n-photo-veil: 24 32 28;
+
+  /* Seven sizes. The two pairs run between their ends. */
+  --n-12: 0.75rem;
+  --n-14: 0.875rem;
+  --n-16: 1rem;
+  --n-20: 1.25rem;
+  --n-28: 1.75rem;
+  --n-28-40: clamp(1.75rem, 1.456rem + 1.304vw, 2.5rem);
+  --n-40-64: clamp(2.5rem, 1.913rem + 2.609vw, 4rem);
+  --n-display: var(--theme-font-heading, Georgia, serif);
+  --n-text: var(--theme-font-body, system-ui, sans-serif);
+
+  --n-gutter: var(--theme-gutter-phone, 1rem);
+  --n-max: var(--theme-container-width, 85rem);
+  --n-gap: 0.75rem;
+  --n-gap-down: 2rem;
+  --n-section: 4rem;
+  --n-head: 1.5rem;
+
+  /* Corners: square for what is looked at, the theme's radius for what is pressed or typed into, round for an icon. */
+  --n-radius: var(--theme-button-radius, 0.4rem);
+  --n-shadow: 0 12px 32px -12px rgb(24 32 28 / 0.22);
+
+  --n-press: 120ms ease-out;
+  --n-ease: cubic-bezier(0.2, 0.7, 0.2, 1);
+  --n-change: 200ms var(--n-ease);
+  --n-open: 280ms var(--n-ease);
+  font-family: var(--n-text);
+}
+
+/* A theme whose soft ground is dark still gets a light table, in the ground's own hue. */
+@supports (color: oklch(from red l c h)) {
+  .noor-s,
+  .noor-header-shell,
+  .noor-footer,
+  .noor-marquee,
+  .noor-card:not(.noor-s *) {
+    --n-table: oklch(from var(--secondary) max(l, 0.955) min(c, 0.02) h);
+    --n-table-ink: oklch(from var(--foreground) min(l, 0.25) c h);
+  }
+}
+
+@media (min-width: 40rem) {
+  .noor-s, .noor-header-shell, .noor-footer, .noor-marquee, .noor-card:not(.noor-s *) { --n-gutter: var(--theme-gutter-tablet, 1.5rem); }
+}
+
+@media (min-width: 64rem) {
+  .noor-s, .noor-header-shell, .noor-footer, .noor-marquee, .noor-card:not(.noor-s *) {
+    --n-gutter: var(--theme-gutter-desktop, 2rem);
+    --n-gap: 1.5rem;
+    --n-gap-down: 3rem;
+    --n-section: 6rem;
+    --n-head: 2rem;
+  }
+}
+
+/* A dark ground and the brand's ground give the same roles other colours, so nothing on them needs a rule of its own. */
+.noor-s[data-tone="ink"], .noor-footer.tone-ink, .noor-marquee.style-solid, .noor-sale.is-ink, .noor-callout.is-ink {
+  --n-ink: var(--theme-ink-foreground, var(--background));
+  --n-bg: var(--theme-ink, var(--foreground));
+}
+.noor-s[data-tone="accent"], .noor-sale.is-accent, .noor-callout.is-accent {
+  --n-ink: var(--primary-foreground);
+  --n-bg: var(--primary);
+}
+:is(.noor-s[data-tone="ink"], .noor-s[data-tone="accent"], .noor-footer.tone-ink, .noor-marquee.style-solid, .noor-sale:is(.is-ink, .is-accent), .noor-callout:is(.is-ink, .is-accent)) {
+  --n-muted: color-mix(in oklab, var(--n-ink) 78%, var(--n-bg));
+  --n-line: color-mix(in oklab, var(--n-ink) 20%, var(--n-bg));
+  --n-field: color-mix(in oklab, var(--n-ink) 55%, var(--n-bg));
+  --n-soft: color-mix(in oklab, var(--n-ink) 10%, var(--n-bg));
+  --n-surface: var(--n-soft);
+  --n-brand: var(--n-ink);
+  --n-brand-ink: var(--n-bg);
+  --n-tint: var(--n-soft);
+  --n-tint-ink: var(--n-ink);
+  --n-sale: var(--n-ink);
+  --n-sale-ink: var(--n-bg);
+}
+
+/* ── Sections ───────────────────────────────────────────────────────────── */
+
+.noor-wrap {
+  inline-size: 100%;
+  max-inline-size: var(--n-max);
+  margin-inline: auto;
+  padding-inline: var(--n-gutter);
+}
+
+/* Half the space between two sections stands above, half below. */
+.noor-s {
+  color: var(--n-ink);
+  background: var(--n-bg);
+  font-size: var(--n-16);
+  line-height: 1.6;
+  padding-block: calc(var(--n-section) / 2);
+}
+.noor-s[data-space="none"] { padding-block: 0; }
+.noor-s[data-space="s"] { padding-block: calc(var(--n-section) / 4); }
+.noor-s[data-space="l"] { padding-block: calc(var(--n-section) * 0.75); }
+.noor-s[data-tone="soft"] { background: var(--n-soft); }
+/* Two sections on the same ground read as one band. */
+.noor-s[data-tone="soft"] + .noor-s[data-tone="soft"],
+[data-home-render-unit]:has(> .noor-s[data-tone="soft"]) + [data-home-render-unit] > .noor-s[data-tone="soft"] { padding-block-start: 0; }
+
+.noor-cover {
+  display: block;
+  inline-size: 100%;
+  block-size: 100%;
+  object-fit: cover;
+}
+
+/* ── Type ───────────────────────────────────────────────────────────────── */
+
+/* The display face, from 28 px up. */
+.noor-display, .noor-h1, .noor-h2, .noor-h3 {
+  font-family: var(--n-display);
+  font-weight: var(--theme-heading-weight, 400);
+  letter-spacing: var(--theme-heading-tracking, 0);
+  text-transform: var(--theme-heading-transform, none);
+  line-height: 1.12;
+  text-wrap: balance;
+  overflow-wrap: break-word;
+}
+.noor-display { font-size: var(--n-40-64); }
+.noor-h1, .noor-h2 { font-size: var(--n-28-40); }
+.noor-h3 { font-size: var(--n-28); }
+/* Bangla hangs marks above and below its line, whatever the page's language: the words choose their leading. */
+:is(.noor-display, .noor-h1, .noor-h2, .noor-h3, .noor-tile-title, .noor-promo-title).is-bangla { line-height: 1.35; letter-spacing: 0; }
+
+/* A heading in the text face: a group, a tile, a question. */
+.noor-h4 { font-family: var(--n-text); font-size: var(--n-20); font-weight: 600; line-height: 1.35; letter-spacing: 0; text-transform: none; }
+
+/* A quiet line above a heading. */
+.noor-eyebrow { font-size: var(--n-14); line-height: 1.5; color: var(--n-muted); }
+
+.noor-lede { max-inline-size: 36rem; font-size: var(--n-16); line-height: 1.6; color: var(--n-muted); text-wrap: pretty; }
+.noor-prose { display: grid; gap: 0.75rem; max-inline-size: 36rem; font-size: var(--n-16); line-height: 1.6; color: var(--n-muted); }
+.noor-prose p { text-wrap: pretty; }
+
+.noor-head { display: flex; flex-wrap: wrap; align-items: end; justify-content: space-between; gap: 0.75rem 1.5rem; margin-block-end: var(--n-head); }
+.noor-head-copy { display: grid; gap: 0.5rem; min-inline-size: 0; max-inline-size: 44rem; }
+.noor-head-side { display: flex; flex-wrap: wrap; align-items: center; gap: 0.75rem 1.5rem; }
+.noor-head.is-center { flex-direction: column; align-items: center; text-align: center; }
+.noor-head.is-center .noor-head-copy { justify-items: center; }
+.noor-head.is-center .noor-lede { margin-inline: auto; }
+
+.noor-more {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-block-size: 2.75rem;
+  font-size: var(--n-16);
+  font-weight: 600;
+  line-height: 1.3;
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 0.3em;
+  text-decoration-color: var(--n-field);
+  transition: text-decoration-color var(--n-press);
+}
+.noor-more:hover { text-decoration-color: currentColor; }
+/* Arrows and chevrons point the way the text reads. */
+[dir="rtl"] .noor-icon.is-dir { scale: -1 1; }
+
+.noor-sr { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+/* ── Buttons ────────────────────────────────────────────────────────────── */
+
+.noor-btn {
+  --b-bg: var(--n-brand);
+  --b-ink: var(--n-brand-ink);
+  --b-line: var(--b-bg);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  min-block-size: 3rem;
+  padding: 0.75rem 1.5rem;
+  border: 1px solid var(--b-line);
+  border-radius: var(--n-radius);
+  background: var(--b-bg);
+  color: var(--b-ink);
+  font-family: var(--n-text);
+  font-size: var(--n-16);
+  font-weight: 600;
+  line-height: 1.3;
+  text-align: center;
+  text-decoration: none;
+  cursor: pointer;
+  transition: background-color var(--n-press), color var(--n-press), border-color var(--n-press);
+}
+.noor-btn:hover { --b-bg: color-mix(in oklab, var(--n-brand) 88%, var(--n-ink)); }
+.noor-btn.is-outline { --b-bg: transparent; --b-ink: currentColor; --b-line: var(--n-field); }
+.noor-btn.is-outline:hover { --b-bg: transparent; --b-line: currentColor; }
+/* On a photo, or on a ground that takes the page's colour for its button. */
+.noor-btn.is-light { --b-bg: var(--n-photo-ink); --b-ink: rgb(var(--n-photo-veil)); }
+.noor-btn.is-light:hover { --b-bg: color-mix(in oklab, var(--n-photo-ink) 90%, rgb(var(--n-photo-veil))); }
+.noor-btn.is-small { min-block-size: 2.75rem; padding: 0.5rem 1rem; font-size: var(--n-14); }
+
+.noor-actions-row { display: flex; flex-wrap: wrap; align-items: center; gap: 0.75rem; }
+.noor-actions-row.is-center { justify-content: center; }
+
+.noor-round {
+  display: inline-grid;
+  place-items: center;
+  inline-size: 2.75rem;
+  block-size: 2.75rem;
+  border: 1px solid var(--n-line);
+  border-radius: 999px;
+  background: var(--n-surface);
+  color: var(--n-ink);
+  cursor: pointer;
+  transition: border-color var(--n-press), opacity var(--n-press);
+}
+.noor-round:hover:not(:disabled) { border-color: var(--n-ink); }
+.noor-round:disabled { opacity: 0.35; cursor: default; }
+.noor-round.is-glass { border-color: transparent; background: rgb(var(--n-photo-veil) / 0.62); color: var(--n-photo-ink); }
+.noor-round.is-glass:hover { background: rgb(var(--n-photo-veil) / 0.8); }
+
+.noor-icon { flex: none; }
+
+/* Every control Noor draws shows where the keyboard is, in the ink of its ground. */
+:is(.noor-s, .noor-header-shell, .noor-footer, .noor-card) :is(a, button, summary, input):focus-visible { outline: 2px solid var(--n-focus); outline-offset: 2px; }
+
+/* ── Small marks ────────────────────────────────────────────────────────── */
+
+.noor-pill { inline-size: fit-content; font-size: var(--n-14); color: var(--n-muted); }
+
+.noor-badge {
+  position: absolute;
+  inset-block-start: 0.75rem;
+  inset-inline-start: 0.75rem;
+  z-index: 2;
+  padding: 0.125rem 0.375rem;
+  background: var(--n-bg);
+  color: var(--n-ink);
+  font-size: var(--n-12);
+  font-weight: 600;
+  line-height: 1.5;
+}
+.noor-badge.is-sale { background: var(--n-sale); color: var(--n-sale-ink); }
+.noor-badge.is-inline { position: static; }
+
+.noor-stars { display: inline-flex; color: var(--n-line); font-size: var(--n-14); }
+.noor-stars .is-on { color: var(--n-star); }
+
+.noor-price { display: inline-flex; flex-wrap: wrap; align-items: baseline; gap: 0 0.5rem; font-size: var(--n-16); line-height: 1.5; font-variant-numeric: tabular-nums; }
+.noor-price [data-price-current] { font-weight: 600; }
+.noor-price [data-price-regular] { font-size: var(--n-14); color: var(--n-muted); }
+.noor-price:has([data-price-regular]) [data-price-current] { color: var(--n-sale); }
+.noor-price:is(.is-large, .is-xl) { font-size: var(--n-20); }
+
+.noor-save { color: var(--n-sale); font-size: var(--n-14); font-weight: 600; }
+.noor-rating-line { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; font-size: var(--n-14); color: var(--n-muted); }
+
+.noor-checks { display: grid; gap: 0.5rem; }
+.noor-checks li { display: flex; gap: 0.75rem; align-items: flex-start; }
+.noor-checks .noor-icon { margin-block-start: 0.3em; }
+
+.noor-empty { padding: 1.5rem; border: 1px dashed var(--n-field); color: var(--n-muted); text-align: center; font-size: var(--n-14); }
+
+/* ── Motion: only what a hand opened ────────────────────────────────────── */
+
+@keyframes noor-fade { from { opacity: 0; } }
+
+@media (prefers-reduced-motion: reduce) {
+  :is(.noor-s, .noor-header-shell, .noor-footer, .noor-marquee, .noor-card) :is(*, *::before, *::after) { animation: none !important; transition-duration: 0s !important; }
+}

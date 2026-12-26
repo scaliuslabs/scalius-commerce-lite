@@ -42,6 +42,7 @@ export const STOREFRONT_TYPE_PAIRINGS = [
   "beauty",
   "heritage",
   "tech",
+  "bilingual",
 ] as const;
 /** Which titles a theme sets (STOREFRONT_TYPE_ROLES): `display` is the larger set. */
 export const STOREFRONT_TYPE_SCALES = ["flat", "retail", "display"] as const;
@@ -215,7 +216,7 @@ const CONTAINER_TOKENS = {
   "1440": "90rem",
   full: "160rem",
 } as const satisfies Record<StorefrontContainer, string>;
-const IMAGE_RATIO_TOKENS = { square: "1 / 1", portrait: "3 / 4", landscape: "4 / 3" } as const satisfies Record<StorefrontImageRatio, string>;
+const IMAGE_RATIO_TOKENS = { square: "1 / 1", portrait: "4 / 5", landscape: "4 / 3" } as const satisfies Record<StorefrontImageRatio, string>;
 // ─── Fonts ────────────────────────────────────────────────────────────────
 
 /**
@@ -232,6 +233,9 @@ export const STOREFRONT_FONTS = {
   "dm-sans": { family: "DM Sans", fallback: '"DM Sans Fallback", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif' },
   "nunito-sans": { family: "Nunito Sans", fallback: '"Nunito Sans Fallback", "Avenir Next", Avenir, ui-sans-serif, system-ui, sans-serif' },
   "cormorant-garamond": { family: "Cormorant Garamond", fallback: '"Cormorant Garamond Fallback", Garamond, "Iowan Old Style", Georgia, serif' },
+  // These two hold Bangla as well, drawn with their Latin.
+  "tiro-bangla": { family: "Tiro Bangla", fallback: '"Tiro Bangla Fallback", Georgia, "Times New Roman", serif' },
+  "hind-siliguri": { family: "Hind Siliguri", fallback: '"Hind Siliguri Fallback", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif' },
 } as const;
 export type StorefrontFontKey = keyof typeof STOREFRONT_FONTS;
 
@@ -260,6 +264,8 @@ export const STOREFRONT_TYPE_PAIRING_SPECS = {
   heritage: { heading: "cormorant-garamond", body: "inter", bangla: "serif", headingWeight: 600, headingTracking: "0em", headingLeading: "1.1", bodyLeading: "1.7", labelTracking: "0.12em" },
   // Apple/Nothing/Linear: precise grotesque, tight tracking on dark.
   tech: { heading: "inter", body: "inter", bangla: "sans", headingWeight: 600, headingTracking: "-0.03em", headingLeading: "1.1", bodyLeading: "1.6", labelTracking: "0.08em" },
+  // Bangla and English from one hand each: a book face for headings, a plain sans for text and prices.
+  bilingual: { heading: "tiro-bangla", body: "hind-siliguri", bangla: "hind", headingWeight: 400, headingTracking: "0em", headingLeading: "1.12", bodyLeading: "1.6", labelTracking: "0em" },
 } as const satisfies Record<StorefrontTypePairing, {
   heading: StorefrontFontKey;
   body: StorefrontFontKey;
@@ -284,16 +290,24 @@ export function storefrontPairingFonts(pairing: StorefrontTypePairing): {
 /**
  * The storefront's local Bengali face (`apps/storefront/src/lib/theme-fonts.ts`):
  * the installed system Bengali font under one name, right after the Bengali
- * web family. Without it, the Taka sign of every price (outside the web
- * font's range) and Bangla text while that font loads fall to the platform's
- * font search on the first layout: about 35 ms on a laptop, 4x on a phone.
+ * web family. Without it, Bangla text while that font loads falls to the
+ * platform's font search on the first layout: about 35 ms on a laptop, 4x on
+ * a phone.
  */
 export const STOREFRONT_BENGALI_SYSTEM_FONT = "Bengali System";
+
+/**
+ * The Taka sign alone, right after the Bengali web family, whose range leaves
+ * it out so that a price never downloads that family on an English page. A
+ * family of its own: a face with another weight range inside the Bengali
+ * family would take its place, not add to it.
+ */
+export const STOREFRONT_TAKA_FONT = "Taka Sign";
 
 function fontStack(font: StorefrontFontKey, bangla: keyof typeof STOREFRONT_BANGLA_FONTS): string {
   const latin = STOREFRONT_FONTS[font];
   const bengali = STOREFRONT_BANGLA_FONTS[bangla];
-  return `"${latin.family}", "${bengali.family}", "${STOREFRONT_BENGALI_SYSTEM_FONT}", ${latin.fallback}, ${bengali.fallback}`;
+  return `"${latin.family}", "${bengali.family}", "${STOREFRONT_TAKA_FONT}", "${STOREFRONT_BENGALI_SYSTEM_FONT}", ${latin.fallback}, ${bengali.fallback}`;
 }
 
 // ─── Palettes ─────────────────────────────────────────────────────────────

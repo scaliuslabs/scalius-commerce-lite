@@ -5,7 +5,7 @@
 // draw, Noor where they stand; the store draws each with its own data.
 import { BuyForm, Gallery, ProductModule, Recommendations, Reviews, t, type ProductMainProps } from "@scalius/plugin-sdk/storefront";
 import { Icon } from "./icons";
-import { cx, type SkinSettings } from "./ui";
+import { cx, hand, type SkinSettings } from "./ui";
 
 export function ProductPage({ settings, data, context }: ProductMainProps<SkinSettings<"noor_product">>) {
   const { product } = data;
@@ -26,7 +26,7 @@ export function ProductPage({ settings, data, context }: ProductMainProps<SkinSe
           <div class="noor-pdp-media"><Gallery /></div>
           <div class="noor-pdp-buy" data-sticky-column>
             {product.brand ? <p class="noor-eyebrow"><a href={product.brand.url}>{product.brand.title}</a></p> : null}
-            <h1 class="noor-h1">{product.title}</h1>
+            <h1 class={cx("noor-h1", hand(product.title))}>{product.title}</h1>
             {/* The buy form opens with the store's rating line: one linked summary, not two. */}
             <BuyForm title={false} />
           </div>

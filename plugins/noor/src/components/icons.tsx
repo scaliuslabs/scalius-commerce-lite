@@ -1,4 +1,4 @@
-// Noor's icons: one stroke family (24px grid, 1.6 stroke, round joins) drawn
+// Noor's icons: one stroke family (24px grid, 1.5 stroke, round joins) drawn
 // inline, so an icon costs no request and takes the text colour.
 
 import { raw, type Html } from "@scalius/plugin-sdk/storefront";
@@ -44,7 +44,7 @@ const DIRECTIONAL = new Set<IconName>(["chevron", "arrow", "back"]);
 
 export function Icon({ name, size = 20, label }: { name: IconName; size?: number; label?: string }): Html {
   const a11y = label ? `role="img" aria-label="${label.replace(/[<>&"]/g, "")}"` : 'aria-hidden="true" focusable="false"';
-  return raw(`<svg class="noor-icon${DIRECTIONAL.has(name) ? " is-dir" : ""}" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" ${a11y}>${PATHS[name]}</svg>`);
+  return raw(`<svg class="noor-icon${DIRECTIONAL.has(name) ? " is-dir" : ""}" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" ${a11y}>${PATHS[name]}</svg>`);
 }
 
 const SOCIAL: Record<string, string> = {
@@ -74,5 +74,5 @@ export function socialNetworkName(network: string): string | null {
 /** A social network's icon; a generic link icon for others. */
 export function SocialIcon({ network, label }: { network: string; label: string }): Html {
   const path = SOCIAL[network] ?? '<path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1"/><path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/>';
-  return raw(`<svg class="noor-icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" role="img" aria-label="${label.replace(/[<>&"]/g, "")}">${path}</svg>`);
+  return raw(`<svg class="noor-icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" role="img" aria-label="${label.replace(/[<>&"]/g, "")}">${path}</svg>`);
 }

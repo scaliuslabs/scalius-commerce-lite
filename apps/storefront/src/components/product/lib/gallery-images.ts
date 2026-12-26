@@ -56,7 +56,7 @@ export function galleryStageRatio(
 ): number {
   if (layout.stageRatio !== 1) return layout.stageRatio;
   if (firstPhotoRatio !== null && Number.isFinite(firstPhotoRatio) && firstPhotoRatio > 0) return boundedStageRatio(firstPhotoRatio);
-  return imageRatio === "portrait" ? 0.75 : imageRatio === "landscape" ? 4 / 3 : 1;
+  return imageRatio === "portrait" ? 0.8 : imageRatio === "landscape" ? 4 / 3 : 1;
 }
 
 /** Below 1024px: full row width (12px gutters), capped at the 384px stage. */
