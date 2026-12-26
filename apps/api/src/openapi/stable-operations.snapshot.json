@@ -12592,7 +12592,9 @@
         "type": "object",
         "properties": {
          "customerId": {
-          "type": "string"
+          "type": "string",
+          "nullable": true,
+          "description": "The customer you named; null for a `contact`."
          },
          "channel": {
           "type": "string",
@@ -12608,8 +12610,10 @@
            "subscribed",
            "pending",
            "unsubscribed",
-           "not_subscribed"
-          ]
+           "not_subscribed",
+           "received"
+          ],
+          "description": "How the consent of a customer you named now stands. For a `contact` the same for everybody: `received`, or `pending` when the store confirms by e-mail."
          }
         },
         "required": [

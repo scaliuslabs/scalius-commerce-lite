@@ -1325,7 +1325,7 @@ export function createPluginTestHarness(module: unknown, options: PluginTestHarn
         },
       });
       const problem = result.ok ? pluginRouteAnswerProblem(surface, (result.value ?? {}) as Record<string, unknown>) : null;
-      return problem ? { ...result, ok: false, value: null, error: { code: "plugin_invalid_response", message: problem } } : result;
+      return problem ? { ...result, ok: false, value: null, error: { code: null, message: problem } } : result;
     },
     /**
      * Customer roles the app granted (`ctx.customers.roles`), by customer id:
