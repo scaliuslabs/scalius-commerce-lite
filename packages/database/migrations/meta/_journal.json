@@ -2003,6 +2003,13 @@
       "when": 1798149600009,
       "tag": "0285_kit_item_fulfillment_queue",
       "breakpoints": true
+    },
+    {
+      "idx": 286,
+      "version": "6",
+      "when": 1798149600010,
+      "tag": "0286_app_totals",
+      "breakpoints": true
     }
   ]
 }

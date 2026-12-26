@@ -70,7 +70,7 @@ import { appCartFactIds } from "./app-reads";
 import { checkoutPaymentMethodName, presentCheckoutRateOptions } from "./pricing";
 import { APP_OFFER_CHANGED_REASON } from "./commit";
 import { readCheckoutCopy } from "./store-copy";
-import { appObjectCommitStatements, isAppObjectCommitConflict } from "../objects";
+import { appObjectCommitStatements, isAppObjectCommitConflict, refreshAppObjectCommits } from "../objects";
 import { DELIVERY_HIERARCHY_COUNTRY } from "@scalius/shared/markets";
 import { RECORDED_PAYMENT_METHOD } from "@scalius/shared/payment-terms";
 import { DELIVERY_RATE_UNAVAILABLE_REASON, listDeliveryRatesForDestination } from "../delivery";
@@ -88,6 +88,7 @@ export function createManualOrderAppFunctions(db: Database, apps: CheckoutAppFun
             const { guards, writes } = appObjectCommitStatements(db, commits, orderId);
             return [...guards, ...writes];
         },
+        refreshCommits: (commits, error) => refreshAppObjectCommits(db, commits, error),
         commitConflict: async (error) => isAppObjectCommitConflict(error)
             ? new ValidationError(await readCheckoutCopy(db, "checkoutAppOfferChangedText"), { reason: APP_OFFER_CHANGED_REASON })
             : null,

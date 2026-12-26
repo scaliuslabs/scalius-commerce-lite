@@ -91,7 +91,7 @@ import {
 } from "./settings-crypto";
 import { pluginGrantApproving, pluginGrantWithin, pluginManifestWithinGrant } from "@scalius/shared/plugins/grant-within";
 import { pluginLogStatements } from "./logs";
-import { syncAppObjectTypes } from "../objects";
+import { isObjectTypeMoved, listIndexConflict, planAppObjectTypes, prepareAppListIndexes, syncAppObjectTypes } from "../objects";
 import { captureEventStartExclusions } from "../events";
 
 /** One function point the store let checkout continue past, who did it and when (unix seconds). */
@@ -825,6 +825,7 @@ export async function activatePlugin(
       currentRevision: installation.revision,
     });
   }
+  await prepareAppListIndexes(db, pluginId, installation.manifest);
   try {
     await safeBatch(db, [
       revisionGuard(db, pluginId, options.expectedRevision),
@@ -911,6 +912,7 @@ export async function setPluginFeature(
       currentRevision: installation.revision,
     });
   }
+  if (options.enabled) await prepareAppListIndexes(db, pluginId, pluginManifestWithFeatures(declared, features), "The feature stays off until it is built. Turn it on then.");
   // On approves the feature's own claims and keeps what was granted; anything
   // still waiting (an update's new permissions, a blocking turned off) stays
   // out. Off only ever narrows.
@@ -982,13 +984,19 @@ export async function markPluginFailed(db: Database, pluginId: string, reason: s
   ] as never);
 }
 
+const objectProblems = (manifest: PluginManifest, problems: readonly string[]) => `${manifest.name}'s object types could not be saved: ${problems.join("; ")}`;
+async function failInstallationObjects(db: Database, pluginId: string, manifest: PluginManifest, problems: readonly string[]): Promise<never> {
+  const reason = objectProblems(manifest, problems);
+  await markPluginFailed(db, pluginId, reason);
+  throw new PluginError("installation_objects_invalid", reason);
+}
 /** An app cannot run against an object schema its release could not apply. */
 async function syncInstallationObjects(db: Database, pluginId: string, manifest: PluginManifest): Promise<void> {
   let reason: string;
   try {
     const problems = await syncAppObjectTypes(db, pluginId, manifest.objects);
     if (problems.length === 0) return;
-    reason = `${manifest.name}'s object types could not be saved: ${problems.join("; ")}`;
+    reason = objectProblems(manifest, problems);
   } catch (error) {
     console.warn(`[plugins] ${pluginId} object types could not be synced (${error instanceof Error ? error.name : "error"})`);
     reason = `${manifest.name}'s object types could not be saved.`;
@@ -1141,6 +1149,15 @@ export async function updatePluginInstallation(
   const settings = migrateStoredSettings(current.storedSettings, manifest.settings);
   // The release this replaces stays the base of its templates the store's theme uses (template-bases.ts).
   const templateBases = await themeTemplateBasesBeforeUpdate(db, pluginId, current);
+  // The running version goes on until the indexes the new one reads at checkout are built. A deploy took a bundled app's old code along.
+  const release = pluginManifestWithFeatures(manifest, features);
+  if (status === "active" && input.source !== "bundled") {
+    const conflict = current.status === "active" && current.manifest ? listIndexConflict(current.manifest, release) : null;
+    if (conflict) throw new PluginError("installation_incompatible", conflict, { reason: "list_index" });
+    await prepareAppListIndexes(db, pluginId, release);
+  }
+  // The types change in the write that changes the manifest: no request that ends between leaves one beside the other's.
+  const types = await planAppObjectTypes(db, pluginId, manifest.objects, current.manifest);
 
   try {
     await safeBatch(db, [
@@ -1167,13 +1184,16 @@ export async function updatePluginInstallation(
       ...(status === "active" ? [releaseHeldPluginDeliveriesStatement(db, pluginId), releaseTimedAppJobsStatement(db, pluginId)] : []),
       ...templateBases,
       ...goneLogStatements(db, manifest),
+      ...types.statements,
     ] as never);
   } catch (error) {
     if (isBatchGuardError(error, REVISION_GUARD)) await requireRevision(db, pluginId, input.expectedRevision, []);
+    if (isObjectTypeMoved(error)) throw new PluginError("installation_revision_conflict", `${manifest.name}'s records changed shape meanwhile; reload and try again.`, { currentRevision: input.expectedRevision });
     throw error;
   }
 
-  await syncInstallationObjects(db, pluginId, manifest);
+  if (types.problems.length) await failInstallationObjects(db, pluginId, manifest, types.problems);
+  await types.build();
   return requirePluginInstallation(db, pluginId);
 }
 

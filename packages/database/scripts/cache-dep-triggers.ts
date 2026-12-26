@@ -166,7 +166,7 @@ export const CACHE_DEP_LATER_TRIGGERS: Readonly<Record<string, string>> = {
   // and the records led by its filter string, not every record (0203).
   cdep_object_types_ins: "0203_object_record_dependencies",
   cdep_object_types_del: "0203_object_record_dependencies",
-  cdep_object_types_upd: "0203_object_record_dependencies",
+  cdep_object_types_upd: "0286_app_totals",
   cdep_object_types_upd_old: "0203_object_record_dependencies",
   cdep_object_records_ins: "0203_object_record_dependencies",
   cdep_object_records_del: "0203_object_record_dependencies",

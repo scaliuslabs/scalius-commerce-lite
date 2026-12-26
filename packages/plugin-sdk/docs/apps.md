@@ -413,10 +413,10 @@ Small things most apps that talk to a service need, exported by the SDK root:
 
 ### Objects
 
-`ctx.objects.<type>` holds typed records of your declared object types (`<app id>.<type>`). Methods: `get`, `getVersion`, `getByHandle`, `put`, `update`, `increment`, `delete`, `query`, `count`. The type name `batch` is reserved.
+`ctx.objects.<type>` holds typed records of your declared object types (`<app id>.<type>`). Methods: `get`, `getVersion`, `getByHandle`, `put`, `update`, `increment`, `delete`, `query`, `count`, `totals`. The type name `batch` is reserved.
 
 - A type declares up to 40 fields, up to 4 `indexes` and up to 2 `unique` sets. A record is at most 64 KiB; its id is 1 to 128 printable characters.
-- An index entry is one field or a list of 1 to 4 fields. `json` and `list.*` fields cannot be indexed. A query uses equality on the leading fields of one index and orders by its next field. A `unique` set also answers an exact lookup on all its fields. `limit` is at most 100 (default 50).
+- An index entry is one field or a list of 1 to 4 fields. `json` and `list.*` fields cannot be indexed. A query gives values for the leading fields of one index, then a range or the order on its next field. A `unique` set also answers an exact lookup on all its fields. `limit` is at most 100 (default 50).
 - Every write advances the record's revision. A conditional write passes `expectedRevision` (`null` means "must not exist"). A conflict throws `object_conflict` and changes nothing.
 - `update` merges top-level fields and, without a pinned revision, retries the merge so no update is lost. `increment` adds to a whole-number field within optional `min`/`max` bounds (`object_out_of_range`).
 - `ctx.objects.batch([...])` writes up to 25 `put`, `delete` and `check` operations across types, all or nothing.
@@ -433,15 +433,17 @@ await ctx.objects.balances.put(customerId, next, { expectedRevision: current?.re
 // A write landed since (or the record exists when null was expected): `object_conflict`, nothing changed.
 ```
 
+Any write may answer `object_conflict` when many reach one type at the same moment: nothing was written, so read and try again.
+
 ### Ranges and totals
 
-> Not yet in this version. `validate` and every store refuse a type with `totals`, or a money field whose `min` is below zero; a range in `where` and a call of `totals` fail with `object_unindexed_query`. Until then, order by an index and stop where you need to, and keep a sum in a record of its own.
-
-A `where` takes values for an index's leading fields and then at most one range, on its next field: `gte`, `gt`, `lte`, `lt`. A record without a value there never matches. December, for the index `["account", "day"]`:
+A `where` takes values for an index's leading fields and then at most one range, on its next field: `gte`, `gt`, `lte`, `lt`. The page is then in that field's order. A record without a value there never matches, and a bound is checked as a value of the field is: end a month with `lt` the first of the next. December, for the index `["account", "day"]`:
 
 ```ts fragment
 await ctx.objects.expenses.query({ where: { account: "rent", day: { gte: "2026-12-01", lt: "2027-01-01" } } });
 ```
+
+A cursor holds a place in the order, not a copy of the list: a record whose place changes while you page can be skipped or come twice.
 
 A total is a count and sums the store keeps with the records, in the same write, so reading a year costs the same as reading a day. Declare what you group `by` (1 to 4 fields, the one you will give a value for first) and what you `sum` (up to 4 integer or money fields):
 
@@ -454,9 +456,19 @@ const { rows } = await ctx.objects.expenses.totals("by_month", { where: { month:
 // [{ key: { account: "rent" }, count: 1, sums: { amount: { amountMinor: 4500000, currency: "BDT" } } }, …]
 ```
 
-- Without `groupBy` there is always exactly one row, of zeros when nothing matches.
+- `where` follows `by` as it follows an index: values for its first fields, then at most one range, on the next. For a span of days by account declare `by: ["day", "account"]`, not the other way round.
+- Without `groupBy` there is always exactly one row, of zeros when nothing matches. With it the rows come in the order of the key.
+- Writing the same record again changes no sum, so a handler that hears an event twice counts it once. A deleted record, one erased with its customer too, leaves the sum.
+- One call adds up at most 10,000 kept rows (days × accounts) and answers at most 500 groups; past either, or with a sum past 9,007,199,254,740,991, it fails with `object_totals_too_wide`. Nothing is ever cut or rounded.
 - `by` takes no contact field, no `json` and no `list.*`. A type a `cart.validate` or `checkout.discounts` function reads by key has no totals: every buyer would wait for the same row.
 - A money field takes amounts below zero when its declaration says so: `validations: { min: -9000000000000 }`.
+
+An update may add an index, a unique set or a total to a type that has records. The store builds it in the background: a few hundred records at once, the rest within minutes (a store at small capacity spends at most 24,000 written rows a day on it, about 8,000 records). Until it is built, a read through it fails with `object_index_building`, whose message (and `error.details.percent` of `ctx.api.call`) says how much is done; everything else goes on, and writes fill it at once. While a build lasts, the log on your app's page says once a day how far it is, and when it ended: show your users the same, not an error.
+
+- The store knows an index by its fields and a total by what it adds up, never by its place: order them as you like. An index an update drops keeps its records while a place is free, so undoing the update finds it ready.
+- An update of a running app whose checkout functions or buyer pages list records through a new index starts when that index is built. Until then the update is refused with `object_index_building`, the version before goes on, and the store builds the index beside its own. An index the running version lists by at checkout keeps its place beside the new version's, so that an update can be undone: four in all, or the update is refused (`installation_incompatible`). Stop listing by one a release before you drop it for a fourth new one. A feature whose function lists records turns on once its index is built.
+- While both versions run, a write of either fills what the other needs. A value the installed version cannot index or add up is refused.
+- Records that already share a value of a new unique set, or hold more than 256 bytes in a text to be indexed (about 85 letters of Bangla), stop the update with the reason.
 
 ### Another app's records
 
@@ -530,7 +542,7 @@ await ctx.objects.wallets!.put(customerId, { balance: { amountMinor: 125000, cur
 const wallet = await ctx.objects.wallets!.get(customerId); // { balance: { amountMinor: 125000, currency: "BDT" } }
 ```
 
-A write refuses (`object_invalid`) a decimal, a bare number, another currency, a negative or fractional `amountMinor`, and an amount off the store's price increment. Validation bounds (`min`, `max`) on a money field are integer minor units of the store currency. A `where` filter on a money field takes the `PluginMoney` you read or its `amountMinor`; on the HTTP API, `where[price]=125000`. The storefront contract (sections, components, skins and islands) adds the store's text: `StorefrontMoney` is `{ amountMinor, currency, formatted }`, and `formatMoney(context, money)` takes either shape.
+A write refuses (`object_invalid`) a decimal, a bare number, another currency and a fractional `amountMinor`; a negative one too, unless the record field's `min` is below zero. Records hold any minor unit: a cost, a commission or a ledger entry of 12.34 taka is fine. The step a store prices in (whole taka in a new BDT store) holds what a buyer pays: checkout keeps it for every price, add-on and discount your app answers, and `ctx.customFields.set` refuses an amount off it (`custom_fields_invalid`), in the test harness too. Validation bounds (`min`, `max`) on a money field are integer minor units of the store currency. A `where` filter on a money field takes the `PluginMoney` you read or its `amountMinor`; on the HTTP API, `where[price]=125000`. The storefront contract (sections, components, skins and islands) adds the store's text: `StorefrontMoney` is `{ amountMinor, currency, formatted }`, and `formatMoney(context, money)` takes either shape.
 
 ### Key/value cache
 

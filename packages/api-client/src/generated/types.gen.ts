@@ -7154,6 +7154,12 @@ export type ObjectType = {
     admin: 'none' | 'read' | 'edit';
     events: boolean;
     handleEnabled: boolean;
+    totals?: {
+        [key: string]: {
+            by: Array<string>;
+            sum?: Array<string>;
+        };
+    };
     owner: 'merchant' | 'app';
     recordCount: number;
     revision: number;
@@ -45522,6 +45528,10 @@ export type GetApiV1AdminObjectsByTypeErrors = {
      * Not found
      */
     404: ErrorResponse;
+    /**
+     * Conflict
+     */
+    409: ErrorResponse;
     /**
      * Rate limit exceeded
      */

@@ -259,6 +259,8 @@ export interface CustomFieldCodecContext {
    * was valid when it was written.
    */
   readonly priceIncrementMinor?: number;
+  /** An object field whose `min` is below zero (a ledger's amount, a loss): the only money that may be negative. */
+  readonly signedMoney?: boolean;
 }
 
 export type CustomFieldJson =
@@ -301,7 +303,7 @@ export function customFieldMoney(amountMinor: number, context: Pick<CustomFieldC
  */
 export function customFieldMoneyFromMajor(text: string, context: CustomFieldCodecContext): CustomFieldMoney | null {
   const decimal = canonicalDecimal(text);
-  if (decimal === null || decimal.startsWith("-") || (decimal.split(".")[1] ?? "").length > context.decimalPlaces) return null;
+  if (decimal === null || (decimal.startsWith("-") && !context.signedMoney) || (decimal.split(".")[1] ?? "").length > context.decimalPlaces) return null;
   try {
     return customFieldMoney(toMinor(Number(decimal), context.decimalPlaces), context);
   } catch {
@@ -525,7 +527,9 @@ function canonicalItem(type: CustomFieldScalarType, input: unknown, context: Cus
     case "money": {
       if (!isCustomFieldMoney(input)) return fail("invalid", `Enter an amount of money as { amountMinor, currency: "${context.currencyCode}" }.`);
       const minor = input.amountMinor;
-      if (!Number.isSafeInteger(minor) || minor < 0 || minor > MAX_MINOR_AMOUNT) return fail("invalid", "Enter a whole number of minor units, 0 or more.");
+      if (!Number.isSafeInteger(minor) || (minor < 0 && !context.signedMoney) || Math.abs(minor) > MAX_MINOR_AMOUNT) {
+        return fail("invalid", `Enter a whole number of minor units${context.signedMoney ? "" : ", 0 or more"}.`);
+      }
       if (input.currency !== context.currencyCode) return fail("invalid", `Enter an amount in ${context.currencyCode}, the store currency.`);
       const increment = context.priceIncrementMinor;
       if (increment !== undefined && !isIncrementMultipleMinor(minor, increment)) {
@@ -657,7 +661,7 @@ export function parseCustomFieldValidations(
       result[side] = count;
     } else if (item === "money") {
       const minor = canonicalInteger(raw[side]);
-      if (minor === null || minor.startsWith("-") || Number(minor) > MAX_MINOR_AMOUNT) {
+      if (minor === null || (minor.startsWith("-") && !context.signedMoney) || Math.abs(Number(minor)) > MAX_MINOR_AMOUNT) {
         return invalid(`The ${side === "min" ? "minimum" : "maximum"} is a whole number of minor units of the store currency.`, side);
       }
       result[side] = minor;
@@ -887,7 +891,7 @@ function scalarWire(type: CustomFieldScalarType, stored: string, context: Custom
 /** Whether a stored item is canonical for its type (so the wire form is truthful). */
 function isStoredItem(type: CustomFieldScalarType, stored: unknown, context: CustomFieldCodecContext): stored is string {
   if (typeof stored !== "string") return false;
-  if (type === "money") return /^(0|[1-9]\d{0,15})$/.test(stored) && Number.isSafeInteger(Number(stored));
+  if (type === "money") return /^(0|-?[1-9]\d{0,15})$/.test(stored) && Number.isSafeInteger(Number(stored));
   if (type === "json") {
     try {
       JSON.parse(stored);
