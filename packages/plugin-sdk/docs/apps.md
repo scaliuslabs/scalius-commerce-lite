@@ -488,8 +488,7 @@ const { records } = await ctx.objects["acme.pos.sessions"]!.query({ where: { clo
 The merchant agrees to each type by name; the other app need not. Its developer may change the type in any release, so read the fields you know and expect none. `where` and `totals` use the indexes and totals the other app declares.
 
 - `object_not_found` with "is not there to read": the other app is not installed, keeps the type from staff (`admin: "none"`), or the merchant has not agreed yet. The yes is for the type that was there: when the other app comes later, or was removed with its data and comes back, your app's page asks the merchant again. Work without the records until then. An app that is only turned off keeps its records, and you read them.
-- A person's email or phone (a field the other app marks `contact`) reads null unless you hold `read_customer_emails` and `read_customer_phones`. Without both, a filter or order by it answers `object_forbidden`, and an index that holds one cannot be used.
-- In an admin route, a contact also needs to be the staff member's to see.
+- A type that holds people's emails or phones (a field the other app marks `contact`) needs both `read_customer_emails` and `read_customer_phones`. Without them every read of it answers `object_forbidden`, naming the scopes, and your handler hears nothing of it: the phone may be the record's id. In an admin route, the staff member must be allowed to see contacts too.
 - You write nothing there (`object_read_only`). To act together, both apps use the store: a tag, a custom field, an order.
 
 **One app tells another.** The app with the news keeps a type with `events: true`; yours names it, listens and reads. This hears of each loyalty member who moves up:

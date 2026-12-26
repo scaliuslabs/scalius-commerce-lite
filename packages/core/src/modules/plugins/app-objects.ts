@@ -14,6 +14,7 @@
 
 import type { Database } from "@scalius/database/client";
 import { objectTypes, pluginInstallations } from "@scalius/database/schema";
+import { APP_OBJECT_CONTACT_SCOPES, holdsContacts } from "@scalius/shared/plugins/app-object-reads";
 import { objectTypeId, parseObjectTypeHandle, type ObjectTypeView } from "@scalius/shared/plugins/objects";
 import { and, eq, inArray, ne } from "drizzle-orm";
 import { presentObjectType } from "../objects";
@@ -46,8 +47,9 @@ export function readsAppObject(agreed: Readonly<Record<string, number>>, name: s
   return made !== undefined && Object.hasOwn(agreed, name) && agreed[name] === made;
 }
 
-/** For each app, the other apps' types it may read now. One read for all of them, none when nobody asks for any. */
+/** For each app, the other apps' types it may hear of now: one that holds contacts only with both of their scopes, since a record's id alone may be the phone. One read for all of them, none when nobody asks for any. */
 export async function appObjectReaders(db: Database, apps: readonly PluginInstallation[]): Promise<(app: PluginInstallation) => ReadonlySet<string>> {
   const readable = await readableAppObjects(db, apps.flatMap((app) => app.grant?.readAppObjects ?? []));
-  return (app) => new Set((app.grant?.readAppObjects ?? []).filter((name) => readsAppObject(app.agreedAppObjects, name, readable)));
+  return (app) => new Set((app.grant?.readAppObjects ?? []).filter((name) => readsAppObject(app.agreedAppObjects, name, readable)
+    && (!holdsContacts(readable.get(name)!.type) || APP_OBJECT_CONTACT_SCOPES.every((scope) => app.grant!.scopes.includes(scope)))));
 }

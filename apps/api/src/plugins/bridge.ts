@@ -20,7 +20,7 @@ import { PluginError } from "@scalius/core/modules/plugins";
 import { ObjectError, type ObjectRecordVersion, type ObjectOperation, type ObjectQueryResult } from "@scalius/core/modules/objects";
 import type { ObjectTypeDeclaration } from "@scalius/shared/plugins/objects";
 import { merchantHostRefusal } from "@scalius/shared/plugins/merchant-hosts";
-import { appObjectAbsent, appObjectReader, appObjectReadOnly } from "@scalius/shared/plugins/app-object-reads";
+import { appObjectAbsent, appObjectReadOnly, appObjectWithheld, holdsContacts } from "@scalius/shared/plugins/app-object-reads";
 import { checkOutboundUrl, describeOutboundUrlIssue } from "@scalius/shared/outbound-url";
 import { MAX_IN_REQUEST_TIMEOUT_MS, ProviderTimeoutError, providerFetch } from "@scalius/core/integrations/provider-fetch";
 import { isPluginHostAllowed } from "@scalius/shared/plugins/manifest";
@@ -311,17 +311,16 @@ export class PluginBridgeHost implements PluginBridgeApi {
   /**
    * A read of records: of the app's own type, or of another app's the merchant
    * agreed to. The other app's is a read of the store, asked anew each time:
-   * the approval, the person, the type and what of it this app may see
-   * (core's plugins/app-objects.ts, `appObjectReader`).
+   * the approval, the person, the type, and the contacts in it
+   * (core's plugins/app-objects.ts, `holdsContacts`).
    */
   private async reading<T>(
     method: string,
     object: string,
-    query: unknown,
-    work: (from: { namespace: string; type: string; declaration: ObjectTypeDeclaration; show: <R extends { data: Record<string, unknown> }>(record: R) => R }) => Promise<T>,
+    work: (from: { namespace: string; type: string; declaration: ObjectTypeDeclaration }) => Promise<T>,
   ): Promise<T> {
     if (!this.isAppObject(object)) {
-      return this.guard(method, async () => work({ namespace: this.pluginId, type: object, declaration: this.object(object), show: (record) => record }));
+      return this.guard(method, async () => work({ namespace: this.pluginId, type: object, declaration: this.object(object) }));
     }
     return this.asking(method, "read", async (principal) => {
       if (principal.operator && !principal.operator.inApp) fail("object_forbidden", "The person this run is for may not use the app any more.");
@@ -332,10 +331,8 @@ export class PluginBridgeHost implements PluginBridgeApi {
       if (!found || !readsAppObject(agreed, object, readable)) fail("object_not_found", appObjectAbsent(object));
       const declaration = objectDeclaration(found.type);
       // Asked only of a type that holds contacts, so the audit names a right only where it opened one.
-      const reader = appObjectReader(declaration, !declaration.fields.some((field) => field.contact) || principal.appObjects!.contacts);
-      const refusal = reader.refusal(object, isRecord(query) ? query : {});
-      if (refusal) fail("object_forbidden", refusal);
-      return work({ namespace: found.type.namespace, type: found.type.type, declaration: reader.declaration, show: (record) => ({ ...record, data: reader.show(record.data) }) });
+      if (holdsContacts(declaration) && !principal.appObjects!.contacts) fail("object_forbidden", appObjectWithheld(object));
+      return work({ namespace: found.type.namespace, type: found.type.type, declaration });
     });
   }
 
@@ -361,18 +358,16 @@ export class PluginBridgeHost implements PluginBridgeApi {
   // ── objects ────────────────────────────────────────────────────────────
 
   async objectsGet(object: string, id: string): Promise<ObjectRecordVersion | null> {
-    return this.reading("objectsGet", object, null, async ({ namespace, type, show }) => {
+    return this.reading("objectsGet", object, async ({ namespace, type }) => {
       const { getObjectRecordVersion } = await import("@scalius/core/modules/objects");
-      const record = await getObjectRecordVersion(this.runtime.db(), namespace, type, id);
-      return record && show(record);
+      return getObjectRecordVersion(this.runtime.db(), namespace, type, id);
     });
   }
 
   async objectsGetByHandle(object: string, handle: string): Promise<(ObjectRecordVersion & { id: string }) | null> {
-    return this.reading("objectsGetByHandle", object, null, async ({ namespace, type, show }) => {
+    return this.reading("objectsGetByHandle", object, async ({ namespace, type }) => {
       const { getObjectRecordByHandle } = await import("@scalius/core/modules/objects");
-      const record = await getObjectRecordByHandle(this.runtime.db(), namespace, type, handle);
-      return record && show(record);
+      return getObjectRecordByHandle(this.runtime.db(), namespace, type, handle);
     });
   }
 
@@ -390,23 +385,22 @@ export class PluginBridgeHost implements PluginBridgeApi {
   }
 
   async objectsQuery(object: string, query: PluginObjectQuery = {}): Promise<ObjectQueryResult> {
-    return this.reading("objectsQuery", object, query, async ({ namespace, type, declaration, show }) => {
+    return this.reading("objectsQuery", object, async ({ namespace, type, declaration }) => {
       if (!isRecord(query)) fail("object_unindexed_query", "A query is an object with where, orderBy, limit and cursor.");
       const { queryObjectRecords } = await import("@scalius/core/modules/objects");
-      const page = await queryObjectRecords(this.runtime.db(), namespace, type, declaration, query);
-      return { ...page, records: page.records.map(show) };
+      return queryObjectRecords(this.runtime.db(), namespace, type, declaration, query);
     });
   }
 
   async objectsCount(object: string, where: PluginObjectQuery["where"] = {}): Promise<number> {
-    return this.reading("objectsCount", object, { where }, async ({ namespace, type, declaration }) => {
+    return this.reading("objectsCount", object, async ({ namespace, type, declaration }) => {
       const { countObjectRecords } = await import("@scalius/core/modules/objects");
       return countObjectRecords(this.runtime.db(), namespace, type, declaration, where ?? {});
     });
   }
 
   async objectsTotals(object: string, name: string, query: PluginTotalsQuery = {}): Promise<{ rows: PluginTotalsRow[] }> {
-    return this.reading("objectsTotals", object, query, async ({ namespace, type, declaration }) => {
+    return this.reading("objectsTotals", object, async ({ namespace, type, declaration }) => {
       const { readObjectTotals } = await import("@scalius/core/modules/objects");
       return await readObjectTotals(this.runtime.db(), namespace, type, declaration, name, query) as { rows: PluginTotalsRow[] };
     });

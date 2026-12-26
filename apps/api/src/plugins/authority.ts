@@ -27,6 +27,7 @@ import {
 import { grantedProtectedData } from "@scalius/shared/plugins/protected-data";
 import { PLUGIN_MESSAGE_ANY_SCOPE } from "@scalius/shared/plugins/messaging";
 import { pluginMessageRecipientKey } from "@scalius/shared/plugins/manifest";
+import { APP_OBJECT_CONTACT_SCOPES } from "@scalius/shared/plugins/app-object-reads";
 import { PLUGIN_SCOPES, type PluginScope } from "@scalius/shared/plugins/scopes";
 import { eq } from "drizzle-orm";
 import { AGENT_OPERATION_POLICIES } from "../generated/agent-operation-policies.gen";
@@ -35,7 +36,6 @@ import { isAgentRiskAllowed, type AgentRisk, type PluginPrincipal } from "../age
 import { staffInApp } from "./staff-in-app";
 import { isWithinRateLimit } from "../utils/rate-limit";
 
-const CONTACT_SCOPES = ["read_customer_emails", "read_customer_phones"] as const satisfies readonly PluginScope[];
 const RISK_ORDER: readonly AgentRisk[] = ["read", "write", "destructive", "financial", "security"];
 
 function rbacPermissions(rbac: AgentOperationRbac): string[] | null {
@@ -204,7 +204,7 @@ export async function resolvePluginPrincipal(
       agreed: Object.fromEntries(Object.entries(installation.agreedAppObjects).filter(([name]) => grant.readAppObjects.includes(name))),
       // A contact is an email or a phone, and its field does not say which.
       get contacts() {
-        return CONTACT_SCOPES.every(mayUse);
+        return APP_OBJECT_CONTACT_SCOPES.every(mayUse);
       },
     } } : {}),
     ...(operator ? { operator: { userId: operator.userId, inApp: staff!.inApp } } : {}),

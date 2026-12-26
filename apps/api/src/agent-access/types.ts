@@ -49,7 +49,7 @@ export interface PluginPrincipal {
   /**
    * The other apps' record types the merchant agreed it reads, each with the
    * time that type was made (@scalius/core/modules/plugins, app-objects.ts),
-   * and whether it sees the contacts in them. Absent: it names none.
+   * and whether it may read the types that hold contacts. Absent: it names none.
    */
   appObjects?: { readonly agreed: Readonly<Record<string, number>>; readonly contacts: boolean };
   /**

@@ -1,6 +1,6 @@
 import { normalizeDiscountCode } from "@scalius/shared/discount-code";
 import { OBJECT_HANDLE_PATTERN, prepareObjectData, objectDataWire, objectTypeDeclarationSchema, type ObjectTypeDeclaration } from "@scalius/shared/plugins/objects";
-import { appObjectAbsent, appObjectReader, appObjectReadOnly, type AppObjectReader } from "@scalius/shared/plugins/app-object-reads";
+import { APP_OBJECT_CONTACT_SCOPES, appObjectAbsent, appObjectReadOnly, appObjectWithheld, holdsContacts } from "@scalius/shared/plugins/app-object-reads";
 import { customFieldsReadFields, functionClock, functionReadHop, functionReadKey, isCustomFieldsRead, isListRead, isKeyedRead, lineInputAnswers, lineInputOfKey, resolveListRead, type FunctionReadDeclaration, type FunctionReadRecord, type FunctionReads } from "@scalius/shared/plugins/function-reads";
 import { recordId, recordKeyId } from "@scalius/shared/plugins/record-keys";
 import { kvStorageRules, OBJECT_BATCH_MAX_OPS, objectStorageRules, PLUGIN_KV_LIST_LIMIT, type ObjectQueryPlan, type StoredTotal } from "@scalius/shared/plugins/app-storage";
@@ -311,17 +311,14 @@ export function createPluginTestHarness(module: unknown, options: PluginTestHarn
   const records = new Map<string, Map<string, Record<string, unknown>>>(Object.keys(manifest.objects).map((name) => [name, new Map()]));
   // Another app's types beside its own: read as the platform reads them (apps/api/src/plugins/bridge.ts).
   const types: Record<string, ObjectTypeDeclaration> = { ...manifest.objects };
-  const contacts = manifest.scopes.includes("read_customer_emails") && manifest.scopes.includes("read_customer_phones");
-  const readers = new Map<string, AppObjectReader>();
+  const contacts = APP_OBJECT_CONTACT_SCOPES.every((scope) => manifest.scopes.includes(scope));
   const appRecords = new Map<string, Map<string, Record<string, unknown>>>();
   for (const [name, { type, records: kept = {} }] of Object.entries(options.appObjects ?? {})) {
     if (!manifest.readAppObjects?.includes(name)) throw new Error(`appObjects: name "${name}" in the manifest's readAppObjects, or leave it out here.`);
     const declaration = objectTypeDeclarationSchema.parse(type);
     // The other app keeps it to itself: as if it were not there.
     if (declaration.admin === undefined || declaration.admin === "none") continue;
-    const reader = appObjectReader(declaration, contacts);
-    readers.set(name, reader);
-    types[name] = reader.declaration;
+    types[name] = declaration;
     appRecords.set(name, new Map(Object.entries(kept)));
   }
   const merchantHosts = new Set(options.merchantHosts ?? []);
@@ -445,16 +442,15 @@ export function createPluginTestHarness(module: unknown, options: PluginTestHarn
     if (!permissions.has("customers.view")) refuse("customers_not_allowed", "Customer roles need the read_customers scope.");
   };
 
+  /** Another app's records, or its refusal: a type that holds contacts opens with both scopes. */
+  const openAppRecords = (name: string) => {
+    if (appRecords.has(name) && !contacts && holdsContacts(types[name]!)) refuse("object_forbidden", appObjectWithheld(name));
+    return appRecords.get(name);
+  };
   const isAppObject = (name: unknown) => typeof name === "string" && manifest.readAppObjects?.includes(name) === true;
-  const object = (name: string) => records.get(name) ?? appRecords.get(name) ?? (isAppObject(name)
+  const object = (name: string) => records.get(name) ?? openAppRecords(name) ?? (isAppObject(name)
     ? refuse("object_not_found", appObjectAbsent(name))
     : refuse("object_undeclared_type", `Object type "${name}" is not declared in the manifest.`));
-  /** A record as this app sees it: a contact in another app's reads null without the scopes. */
-  const shown = (name: string, data: Record<string, unknown>) => readers.get(name)?.show(data) ?? data;
-  const requireShown = (name: string, query: { where?: unknown; orderBy?: unknown }) => {
-    const refusal = readers.get(name)?.refusal(name, query);
-    if (refusal) refuse("object_forbidden", refusal);
-  };
 
   // The store's per-app limits, enforced on every run as the host's bridge does.
   const caps = CAPACITY_LIMITS[options.capacity ?? "small"].plugins;
@@ -581,12 +577,12 @@ export function createPluginTestHarness(module: unknown, options: PluginTestHarn
       : { ok: false, status: 404, data: null, error: { code: "api_unknown_operation", message: `Unknown operation ${operation}.` } }),
     objectsGet: async (name, id) => {
       const data = object(name).get(requireRecordId(id));
-      return data ? copy({ data: shown(name, data), revision: revisions.get(revisionKey(name, id)) ?? 1, ...(metadata.get(revisionKey(name, id)) ?? { handle: null, status: defaultStatus(name) }) }) : null;
+      return data ? copy({ data: data, revision: revisions.get(revisionKey(name, id)) ?? 1, ...(metadata.get(revisionKey(name, id)) ?? { handle: null, status: defaultStatus(name) }) }) : null;
     },
     objectsGetByHandle: async (name, handle) => {
       for (const [id, data] of object(name)) {
         if (metadata.get(revisionKey(name, id))?.handle === handle) {
-          return copy({ id, data: shown(name, data), revision: revisions.get(revisionKey(name, id)) ?? 1, ...metadata.get(revisionKey(name, id))! });
+          return copy({ id, data: data, revision: revisions.get(revisionKey(name, id)) ?? 1, ...metadata.get(revisionKey(name, id))! });
         }
       }
       return null;
@@ -673,7 +669,6 @@ export function createPluginTestHarness(module: unknown, options: PluginTestHarn
     objectsQuery: async (name, query) => {
       const { where: requested = {}, orderBy, limit = 50, cursor } = (query ?? {}) as { where?: Record<string, unknown>; orderBy?: { field: string; direction?: string }; limit?: number; cursor?: string | null };
       object(name);
-      requireShown(name, { where: requested, orderBy });
       const plan = planQuery(types[name]!, storedWhere(types[name]!, requested, codec), orderBy);
       const all = found(name, plan, orderBy?.direction);
       const from = cursor ? decodeCursor(plan, orderBy?.direction, cursor) : null;
@@ -681,18 +676,16 @@ export function createPluginTestHarness(module: unknown, options: PluginTestHarn
       const rest = from ? all.filter(({ id, sort }) => sign * (byText(sort, from.sort) || byText(id, from.id)) > 0) : all;
       const page = rest.slice(0, Math.min(Math.max(1, limit), 100));
       return copy({
-        records: page.map(({ id, data }) => ({ id, data: shown(name, data), revision: revisions.get(revisionKey(name, id)) ?? 1, ...(metadata.get(revisionKey(name, id)) ?? { handle: null, status: defaultStatus(name) }) })),
+        records: page.map(({ id, data }) => ({ id, data: data, revision: revisions.get(revisionKey(name, id)) ?? 1, ...(metadata.get(revisionKey(name, id)) ?? { handle: null, status: defaultStatus(name) }) })),
         nextCursor: page.length < rest.length ? encodeCursor(plan, orderBy?.direction, page.at(-1)!) : null,
       });
     },
     objectsCount: async (name, where) => {
       object(name);
-      requireShown(name, { where });
       return found(name, planQuery(types[name]!, storedWhere(types[name]!, where ?? {}, codec))).length;
     },
     objectsTotals: async (name, total, query) => {
       object(name);
-      requireShown(name, (query ?? {}) as object);
       const declaration = types[name]!;
       const { where = {}, groupBy } = (query ?? {}) as { where?: unknown; groupBy?: unknown };
       const plan = planTotals(declaration, total, storedWhere(declaration, where, codec), groupBy);
