@@ -2,7 +2,7 @@
 // licence keys left (with tracking) or unlimited downloads (without), and
 // whether checkout accepts it yet. Never an input: keys move stock only
 // through import and revoke, files are unlimited.
-import { lazy, Suspense, useState } from "react";
+import { Suspense, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Skeleton } from "@/components/ui/skeleton";
 import { cn } from "@scalius/shared/utils";
@@ -11,6 +11,7 @@ import { useMessages } from "~/i18n";
 import { digitalMessages } from "~/i18n/digital";
 import { revealCard } from "./CollapsibleCard";
 import { DIGITAL_CARD_ID, digitalAssetsKey, digitalAssetsQueryOptions, digitalSkuStock } from "./digital-stock";
+import { lazy } from "~/lib/lazy";
 
 // The import dialog's code loads on the first Import keys, then stays mounted.
 const KeyImportDialog = lazy(() => import("./DigitalKeyDialogs").then((module) => ({ default: module.KeyImportDialog })));
@@ -90,7 +91,8 @@ export function DigitalStockStatus({ productId, variantId, tracked }: {
           <KeyImportDialog
             productId={productId}
             target={importing ? { variantId, label: null, poolId } : null}
-            onOpenChange={(open) => { if (!open) setImporting(false); }}
+            open={importing}
+            onOpenChange={setImporting}
             onChanged={() => void queryClient.invalidateQueries({ queryKey: digitalAssetsKey(productId) })}
           />
         </Suspense>

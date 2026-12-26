@@ -1,7 +1,8 @@
-import { lazy, Suspense, useState, type ReactNode } from "react";
+import { Suspense, useState, type ReactNode } from "react";
 import { Link } from "@tanstack/react-router";
 import { CircleHelp, Languages, LogOut, SunMoon, UserRound } from "lucide-react";
 import { toast } from "~/lib/toast";
+import { lazy } from "~/lib/lazy";
 import {
   DropdownMenu,
   DropdownMenuContent,

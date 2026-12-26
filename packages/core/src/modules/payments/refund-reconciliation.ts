@@ -456,7 +456,7 @@ async function writeAttemptFailed(
       failedAt: sql`unixepoch()`,
     }),
     ...(settlement?.statements ?? []),
-    fulfilmentStatusAgain(db, attempt.orderId),
+    fulfilmentStatusAgain(db, attempt.orderId, attempt.refundGroupId),
   // eslint-disable-next-line @typescript-eslint/no-explicit-any -- Drizzle D1 batch typing limitation
   ] as any);
 }

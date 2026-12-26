@@ -38,13 +38,13 @@ type Payment = OrderPaymentsPayload["payments"][number] & { heldMinor: number };
  */
 export function RecordDisputeDialog({
   open,
-  onClose,
+  onOpenChange,
   orderId,
   payments,
   methodLabel,
 }: {
   open: boolean;
-  onClose: () => void;
+  onOpenChange: (open: boolean) => void;
   orderId: string;
   /**
    * The payments a chargeback may be recorded on, each with what it still holds. The
@@ -55,6 +55,7 @@ export function RecordDisputeDialog({
   payments: readonly Payment[];
   methodLabel: (method: string) => string;
 }) {
+  const onClose = () => onOpenChange(false);
   const t = useMessages(orderDisputeMessages);
   const r = useMessages(resourceMessages);
   const mutation = useRecordOrderDispute();

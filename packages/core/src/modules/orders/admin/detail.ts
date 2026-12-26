@@ -51,7 +51,7 @@ import {
 import { buildOrderEditReadiness } from "./readiness";
 import { presentOrderLineFulfilment, presentOrderPickup } from "../line-presentation";
 import { findOrderConversationForStaff, listAdminOrderFulfilments } from "../fulfilment-reads";
-import { orderActionFactsSelection, orderActionsFromFacts } from "../status/action-facts";
+import { orderActionFactsSelection, orderActionsFromFacts, waitsForStaffFirst } from "../status/action-facts";
 
 const ORDER_EDIT_EVIDENCE_KEYS = [
     "inventoryAction",
@@ -196,7 +196,7 @@ async function getOrderDetailsOnce(
                 eq(deliveryShipments.providerId, deliveryProviders.id),
             )
             .where(eq(deliveryShipments.orderId, id))
-            .orderBy(desc(deliveryShipments.createdAt))
+            .orderBy(waitsForStaffFirst, desc(deliveryShipments.createdAt), desc(deliveryShipments.id))
             .limit(1),
         listOrderRefundAttempts(db, id),
         listOrderSupportRequests(db, id),

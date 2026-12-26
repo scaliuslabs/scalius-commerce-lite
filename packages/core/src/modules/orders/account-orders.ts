@@ -637,7 +637,7 @@ export async function getCustomerOrders(
                 .from(deliveryShipments)
                 .leftJoin(deliveryProviders, eq(deliveryProviders.id, deliveryShipments.providerId))
                 .where(sql`${deliveryShipments.orderId} IN ${orderIds}`)
-                .orderBy(desc(deliveryShipments.createdAt)),
+                .orderBy(desc(deliveryShipments.createdAt), desc(deliveryShipments.id)),
             // A request holds its active key only while it is open.
             db
                 .select({ orderId: orderSupportRequests.orderId, type: orderSupportRequests.type })
@@ -868,7 +868,7 @@ export async function getBuyerOrderTracking(
             .from(deliveryShipments)
             .leftJoin(deliveryProviders, eq(deliveryProviders.id, deliveryShipments.providerId))
             .where(eq(deliveryShipments.orderId, order.id))
-            .orderBy(desc(deliveryShipments.createdAt)),
+            .orderBy(desc(deliveryShipments.createdAt), desc(deliveryShipments.id)),
         db
             .select({
                 id: orderPayments.id,
@@ -966,7 +966,7 @@ export async function getCustomerOrderDetailForOrder(
             .from(deliveryShipments)
             .leftJoin(deliveryProviders, eq(deliveryProviders.id, deliveryShipments.providerId))
             .where(eq(deliveryShipments.orderId, orderId))
-            .orderBy(desc(deliveryShipments.createdAt)),
+            .orderBy(desc(deliveryShipments.createdAt), desc(deliveryShipments.id)),
         db
             .select({
                 id: orderPayments.id,

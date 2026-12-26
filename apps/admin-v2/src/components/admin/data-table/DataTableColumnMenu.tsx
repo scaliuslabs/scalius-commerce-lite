@@ -1,4 +1,4 @@
-import { Suspense, createContext, lazy, useContext, type ReactNode } from "react";
+import { Suspense, createContext, useContext, type ReactNode } from "react";
 import { Columns3 } from "lucide-react";
 import { Button } from "~/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "~/components/ui/popover";
@@ -8,6 +8,7 @@ import { dataTableMessages } from "~/i18n/data-table";
 import type { ColumnLayout } from "./column-layout";
 import type { ColumnMenuPanelProps } from "./DataTableColumnMenuPanel";
 import type { Column, Table, TableRowData } from "./table-config";
+import { lazy } from "~/lib/lazy";
 
 /** The column name people see: `meta.label`, a plain-text or `sortHeader` header, else the id. */
 export function columnLabel<TData extends TableRowData>(column: Column<TData, unknown>): string {

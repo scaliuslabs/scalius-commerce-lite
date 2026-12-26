@@ -218,14 +218,14 @@ function expectedReport(recount: Recount, ctx: AnalyticsContext, id: AnalyticsRe
     case "profit_by_product": return new Map([
       ...[...groups(lines, (line) => line.product)].map(([key, own]): [string, Cells] => {
         const costed = own.filter((line) => line.cost !== null);
-        const cost = total(costed, (line) => line.cost! * line.units);
+        const cost = total(costed, (line) => line.cost! * line.kept);
         const net = recount.lineMeasures(costed).net_sales;
         return [key, {
-          net_items_sold: total(own, (line) => line.units), costed_items: total(costed, (line) => line.units), net_sales: recount.lineMeasures(own).net_sales, cost_of_goods: cost,
+          items_kept: total(own, (line) => line.kept), costed_items: total(costed, (line) => line.kept), net_sales: recount.lineMeasures(own).net_sales, cost_of_goods: cost,
           gross_profit: net - cost, gross_margin: percent(net - cost, net),
         }];
       }),
-      ...besideRow({ net_items_sold: 0, costed_items: 0, net_sales: -beside, cost_of_goods: 0, gross_profit: -beside }),
+      ...besideRow({ items_kept: 0, costed_items: 0, net_sales: -beside, cost_of_goods: 0, gross_profit: -beside }),
     ]);
   }
 }

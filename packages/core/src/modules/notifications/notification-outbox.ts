@@ -31,6 +31,7 @@ import type {
     NotificationSubjectType,
     OutboxNotificationType,
 } from "./notification-types";
+import { timeId } from "../../utils/time-id";
 
 export type { NotificationOutboxStatus };
 
@@ -529,5 +530,5 @@ function valuesToRow(values: NotificationOutboxInsert): NotificationOutboxRow {
 
 /** Ids sort by the time they were made. One fixed by its order's placing (`ono_created_`) sorts before them all, one fixed by a payment or refund after. */
 function createNotificationOutboxId(): string {
-    return `ono_${Date.now().toString(36).padStart(9, "0")}${crypto.randomUUID().replace(/-/g, "")}`;
+    return timeId("ono", crypto.randomUUID().replace(/-/g, ""));
 }

@@ -1,14 +1,14 @@
--- See ../0289_order_charges.sql.
+-- See ../0292_order_charges.sql.
 CREATE TABLE "order_charges" (
-	"order_id" text NOT NULL,
+	"order_id" text COLLATE "C" NOT NULL,
 	"position" bigint NOT NULL,
-	"app_id" text NOT NULL,
-	"key" text NOT NULL,
-	"title" text NOT NULL,
+	"app_id" text COLLATE "C" NOT NULL,
+	"key" text COLLATE "C" NOT NULL,
+	"title" text COLLATE "C" NOT NULL,
 	"amount_minor" bigint NOT NULL,
 	"tax_minor" bigint DEFAULT 0 NOT NULL,
 	"taxable" bigint NOT NULL,
-	"refund_id" text,
+	"refund_id" text COLLATE "C",
 	PRIMARY KEY("order_id", "position"),
 	FOREIGN KEY ("order_id") REFERENCES "orders"("id") ON UPDATE no action ON DELETE cascade DEFERRABLE INITIALLY DEFERRED,
 	CONSTRAINT "order_charges_amount_positive" CHECK("order_charges"."amount_minor" > 0),
@@ -66,4 +66,4 @@ CREATE TRIGGER "analytics_charges_delete"
 AFTER DELETE ON "order_charges"
 FOR EACH ROW EXECUTE FUNCTION scalius_compat."analytics_charges_delete_fn"();
 --> statement-breakpoint
-INSERT INTO scalius_schema_migrations (version, name, source_sha256) VALUES (289, '0289_order_charges', '3e1a909af09a00c2dd1ff947d50d231f4416e35b08755f30fff2cae04b420c3d');
+INSERT INTO scalius_schema_migrations (version, name, source_sha256) VALUES (292, '0292_order_charges', '3e1a909af09a00c2dd1ff947d50d231f4416e35b08755f30fff2cae04b420c3d');

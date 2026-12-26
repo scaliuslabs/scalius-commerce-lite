@@ -1,7 +1,8 @@
-import { lazy, Suspense, type ComponentProps } from "react";
+import { Suspense, type ComponentProps } from "react";
 import { PERMISSIONS } from "@scalius/core/auth/rbac/permissions";
 import { useHasPermission } from "~/contexts/PermissionContext";
 import type { OrderConversationCard as OrderConversationCardType } from "./OrderConversationCard";
+import { lazy } from "~/lib/lazy";
 
 // The Messages card (its thread read, reply box and copy) sits below the
 // money cards, so its code loads right after the page instead of with it. The

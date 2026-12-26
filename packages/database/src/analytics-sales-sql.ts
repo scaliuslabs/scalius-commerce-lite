@@ -22,8 +22,13 @@ export const COUNTED_RETURN_STATUSES = ["approved", "receiving", "completed"] as
 const quoted = (values: readonly string[]) => values.map((value) => `'${value}'`).join(", ");
 
 export interface SalesLineOptions {
-  /** Read `order_items.unit_cost_minor`, the sale-time unit cost (profit reports only). */
-  unitCost?: boolean;
+  /**
+   * Profit reports only: read `order_items.unit_cost_minor`, the sale-time unit
+   * cost, and `kept`, the units that cost the store something. The value is the
+   * SQL of those units for the line `oi`, asked only of an order that a return,
+   * a refund or a withheld unit touched (`so.touched`); any other keeps all it sold.
+   */
+  unitsCosted?: string;
 }
 
 /**
@@ -39,7 +44,7 @@ export interface SalesLineOptions {
  * - kept_tax: the line tax less the returned share
  */
 export function salesLinesCtesText(options: SalesLineOptions = {}): string {
-  const unitCost = options.unitCost ? ", oi.unit_cost_minor as unit_cost" : "";
+  const unitCost = options.unitsCosted ? `, oi.unit_cost_minor as unit_cost, case when so.touched = 1 then ${options.unitsCosted} end as units_costed` : "";
   // Accepted return quantities of the scope's lines, read once through
   // order_return_lines(order_id, order_item_id) and joined by line, rather
   // than a correlated subquery the planner may repeat for every reference.
@@ -67,7 +72,7 @@ export function salesLinesCtesText(options: SalesLineOptions = {}): string {
     where oi.order_id = so.id and oi.fulfillment_type <> 'gift_card'
   ),
   lv as (
-    select sl.*,
+    select sl.*,${options.unitsCosted ? " coalesce(sl.units_costed, sl.quantity - sl.returned_qty) as kept," : ""}
       ${lineReturnsSql("sl.gross", "sl.disc", "sl.quantity", "sl.returned_qty")} as returns,
       ${lineKeptTaxSql("sl.tax", "sl.quantity", "sl.returned_qty")} as kept_tax
     from sl

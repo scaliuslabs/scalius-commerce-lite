@@ -29,10 +29,10 @@ import {
   NON_SALES_STATUSES,
   orderShopMinorSql,
   salesLinesCtes,
+  costedLinesCtes,
   salesOrdersCte,
   scopeOffsets,
   shopMinorSql,
-  type SalesLineOptions,
 } from "./sales-sql";
 import { num, type AnalyticsContext } from "./context";
 import { averageOrderValueMinor, percentOf, readOrderBreakdown, type OrderBreakdown, type OverviewBreakdownRow } from "./overview";
@@ -70,12 +70,12 @@ function rangeDaySql(ctx: AnalyticsContext, range: AnalyticsRange, column: strin
 }
 
 /** The sales orders of a range and their lines: `so`, `lv`. */
-function salesCtes(ctx: AnalyticsContext, range: AnalyticsRange, options: SalesLineOptions = {}): SQL {
-  return sql`${rangeSalesOrders(ctx, range)}, ${salesLinesCtes(options)}`;
+function salesCtes(ctx: AnalyticsContext, range: AnalyticsRange): SQL {
+  return sql`${rangeSalesOrders(ctx, range)}, ${salesLinesCtes()}`;
 }
 
-function rangeSalesOrders(ctx: AnalyticsContext, range: AnalyticsRange): SQL {
-  return salesOrdersCte({ ...rangeInstants(ctx, range), currency: ctx.currency.code });
+function rangeSalesOrders(ctx: AnalyticsContext, range: AnalyticsRange, options: { costs?: boolean } = {}): SQL {
+  return salesOrdersCte({ ...rangeInstants(ctx, range), currency: ctx.currency.code }, options);
 }
 
 function finishOrderRow(values: Record<string, ReportCell>): void {
@@ -914,25 +914,27 @@ const abandonedCheckouts: ReportImplementation = {
  * Gross profit by product from the unit cost recorded on each order line at
  * the time of sale. Lines without a recorded cost are left out of cost and
  * profit (never priced at today's cost); coverage says how much was costed.
+ * A sold unit costs the store unless it is back on the shelf, or never left
+ * (`costedLinesCtes`): goods refunded and not sent back, or back damaged, are lost.
  * Money given back beside the returned goods lowers profit by its whole amount.
  */
 const profitByProduct: SqlReport = {
   kind: "sql",
   async build(ctx, params) {
     return {
-      ctes: salesCtes(ctx, requireRange(params), { unitCost: true }),
+      ctes: sql`${rangeSalesOrders(ctx, requireRange(params), { costs: true })}, ${costedLinesCtes()}`,
       select: sql`select x.*,
           case when x.costed_net_sales > 0 then x.gross_profit * 100.0 / x.costed_net_sales end as gross_margin,
-          case when x.net_items_sold > 0 then x.costed_items * 100.0 / x.net_items_sold end as cost_coverage
+          case when x.items_kept > 0 then x.costed_items * 100.0 / x.items_kept end as cost_coverage
         from (
           select lv.product_id as id, ${sql.raw(PRODUCT_NAME)} as product,
-            coalesce(sum(lv.quantity - lv.returned_qty), 0) as net_items_sold,
-            coalesce(sum(case when lv.unit_cost is not null then lv.quantity - lv.returned_qty else 0 end), 0) as costed_items,
+            coalesce(sum(lv.kept), 0) as items_kept,
+            coalesce(sum(case when lv.unit_cost is not null then lv.kept else 0 end), 0) as costed_items,
             coalesce(sum(lv.gross - lv.disc - lv.returns), 0) as net_sales,
             coalesce(sum(case when lv.unit_cost is not null
-              then lv.unit_cost * (lv.quantity - lv.returned_qty) else 0 end), 0) as cost_of_goods,
+              then lv.unit_cost * lv.kept else 0 end), 0) as cost_of_goods,
             coalesce(sum(case when lv.unit_cost is not null
-              then lv.gross - lv.disc - lv.returns - lv.unit_cost * (lv.quantity - lv.returned_qty) else 0 end), 0) as gross_profit,
+              then lv.gross - lv.disc - lv.returns - lv.unit_cost * lv.kept else 0 end), 0) as gross_profit,
             coalesce(sum(case when lv.unit_cost is not null then lv.gross - lv.disc - lv.returns else 0 end), 0) as costed_net_sales,
             lv.product_id as link_product_id
           from lv left join products p on p.id = lv.product_id
@@ -947,7 +949,7 @@ const profitByProduct: SqlReport = {
     const profit = num(totals.gross_profit);
     const costedSales = profit + num(totals.cost_of_goods);
     totals.gross_margin = percentOf(profit, costedSales);
-    totals.cost_coverage = percentOf(num(totals.costed_items), num(totals.net_items_sold));
+    totals.cost_coverage = percentOf(num(totals.costed_items), num(totals.items_kept));
   },
 };
 

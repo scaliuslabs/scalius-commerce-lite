@@ -1,4 +1,4 @@
-import { lazy, Suspense, useState } from "react";
+import { Suspense, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { Braces } from "lucide-react";
@@ -43,6 +43,7 @@ import { useLocale, useMessages } from "~/i18n";
 import { SearchableSelect } from "~/components/ui/searchable-select";
 import { languageName } from "~/lib/language-name";
 import { getStoreRegion } from "~/lib/store-time-zone";
+import { lazy } from "~/lib/lazy";
 import { settingsMessages } from "~/i18n/settings";
 import { notificationEventMessages } from "~/i18n/notification-events";
 import { notificationTemplateMessages, notificationsMessages } from "~/i18n/settings-notifications";

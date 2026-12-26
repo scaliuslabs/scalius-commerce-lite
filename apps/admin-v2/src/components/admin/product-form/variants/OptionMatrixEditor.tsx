@@ -93,6 +93,7 @@ import { usePermissions } from "~/contexts/PermissionContext";
 import { useCurrency } from "@/hooks/use-currency";
 import { getDecimalPlaces } from "@scalius/shared/currency";
 import { useCommand } from "~/lib/use-command";
+import { lazy } from "~/lib/lazy";
 
 const MAX_AXES = MAX_PRODUCT_OPTION_AXES;
 const MAX_COMBINATIONS = MAX_PRODUCT_OPTION_COMBINATIONS;
@@ -1077,7 +1078,7 @@ function movedEarlier<T>(items: readonly T[], index: number): T[] {
 }
 
 // The swatch editor loads only when a merchant opens it (product routes stay within their budget).
-const OptionSwatchPicker = React.lazy(() => import("./OptionSwatchPicker"));
+const OptionSwatchPicker = lazy(() => import("./OptionSwatchPicker"));
 
 /** A value's swatch, shown on its chip: the image, else the colour, else a palette mark to add one. */
 function ValueSwatch({ value, onChange }: {

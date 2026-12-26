@@ -524,7 +524,8 @@ function lineInserts(db: Database, purchaseOrderId: string, lines: readonly Plan
     createdAt: sql`unixepoch()`,
     updatedAt: sql`unixepoch()`,
   }));
-  return chunkRowsForD1(rows, 10).map((chunk) => db.insert(purchaseOrderLines).values(chunk) as unknown as BatchItem<"sqlite">);
+  // Eight bound values a row: the two times are SQL.
+  return chunkRowsForD1(rows, 8).map((chunk) => db.insert(purchaseOrderLines).values(chunk) as unknown as BatchItem<"sqlite">);
 }
 
 function subjectGuard(db: Database, id: string, revision: number, statuses: readonly PurchaseOrderStatus[]): BatchItem<"sqlite"> {

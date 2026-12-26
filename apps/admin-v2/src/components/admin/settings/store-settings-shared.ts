@@ -1,8 +1,8 @@
-import { lazy } from "react";
 import type { getApiV1AdminSettingsBusiness, getApiV1AdminSettingsPlatform } from "@scalius/api-client/sdk";
 import { useHasPermission } from "~/contexts/PermissionContext";
 import { ADMIN_PERMISSIONS } from "~/lib/admin-permissions";
 import type { ApiResult } from "~/lib/api";
+import { lazy } from "~/lib/lazy";
 import { getLocale } from "~/i18n";
 
 // What the Store details cards and their dialogs' fields (StoreSettingsFields,

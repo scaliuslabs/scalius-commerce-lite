@@ -12,14 +12,15 @@ const num = (value: unknown) => Number(value ?? 0);
 const str = (value: unknown) => value === null || value === undefined ? "" : String(value);
 
 export interface SourceRows {
-  orders: Row[]; items: Row[]; payments: Row[]; disputes: Row[]; returnLines: Row[]; refunds: Row[]; refundLines: Row[]; allocations: Row[]; cod: Row[]; shipments: Row[];
+  orders: Row[]; items: Row[]; payments: Row[]; withheld: Row[]; disputes: Row[]; returnLines: Row[]; refunds: Row[]; refundLines: Row[]; allocations: Row[]; cod: Row[]; shipments: Row[];
   products: Row[]; variants: Row[]; categories: Row[]; collections: Row[]; methods: Row[]; zoneLocations: Row[]; zoneRegions: Row[]; zones: Row[]; locations: Row[]; levels: Row[];
   giftCards: Row[]; giftCardMoves: Row[]; abandoned: Row[]; taxClasses: Row[]; customers: Row[]; charges: Row[];
 }
 
 const QUERIES: Record<keyof SourceRows, string> = {
   orders: "SELECT * FROM orders", items: "SELECT * FROM order_items", payments: "SELECT * FROM order_payments", refunds: "SELECT * FROM order_refunds", refundLines: "SELECT * FROM order_refund_lines", disputes: "SELECT * FROM payment_disputes",
-  returnLines: "SELECT l.order_id, l.order_item_id, l.approved_quantity, r.status FROM order_return_lines l JOIN order_returns r ON r.id = l.return_id",
+  returnLines: "SELECT l.order_id, l.order_item_id, l.approved_quantity, l.received_quantity, l.damaged_quantity, r.status FROM order_return_lines l JOIN order_returns r ON r.id = l.return_id",
+  withheld: "SELECT * FROM order_withheld_units",
   allocations: "SELECT * FROM order_discount_allocations", cod: "SELECT * FROM cod_tracking", shipments: "SELECT * FROM delivery_shipments",
   products: "SELECT * FROM products", variants: "SELECT * FROM product_variants", categories: "SELECT * FROM categories", collections: "SELECT id, config FROM collections",
   methods: "SELECT id, zone_id FROM shipping_methods", zoneLocations: "SELECT * FROM delivery_zone_locations", zoneRegions: "SELECT * FROM delivery_zone_regions", zones: "SELECT id, name FROM delivery_zones",
@@ -39,7 +40,7 @@ export interface Measures {
   average_order_value: number;
 }
 export interface Line {
-  id: string; orderId: string; product: string; variant: string | null; name: string; label: string; quantity: number; units: number; gross: number; disc: number; returns: number; tax: number; cost: number | null; taxClass: string;
+  id: string; orderId: string; product: string; variant: string | null; name: string; label: string; quantity: number; units: number; kept: number; gross: number; disc: number; returns: number; tax: number; cost: number | null; taxClass: string;
 }
 export interface Counted {
   row: Row; id: string; at: number; day: string; identity: string; zone: string; zoneLabel: string; location: string; cod: boolean; collected: boolean; reversed: boolean;
@@ -103,7 +104,7 @@ export class Recount {
       const gross = this.toShop(row, num(item.line_subtotal_minor) - (inclusive ? num(item.tax_amount_minor) : 0));
       lines.push({
         id: str(item.id), orderId: id, product: str(item.product_id), variant: item.variant_id === null ? null : str(item.variant_id), name: str(item.product_name), label: str(item.variant_label),
-        quantity, units: quantity - back, gross, disc, returns: Math.trunc((gross - disc) * back / quantity), tax: tax - Math.trunc(tax * back / quantity),
+        quantity, units: quantity - back, kept: this.kept(row, item), gross, disc, returns: Math.trunc((gross - disc) * back / quantity), tax: tax - Math.trunc(tax * back / quantity),
         cost: item.unit_cost_minor === null ? null : num(item.unit_cost_minor), taxClass: str(rows.taxClasses.find((entry) => entry.order_item_id === item.id)?.tax_class_name),
       });
     }
@@ -162,6 +163,22 @@ export class Recount {
       cod: row.payment_method === "cod", collected: mine(rows.cod).some((entry) => entry.cod_status === "collected"), reversed,
       beside: returns - sum((line) => line.returns), besideTax: taxes - taxed, gross, disc, returns, shipping, shippingTax: reversed ? 0 : shippingTax, charges, chargeTax: reversed ? 0 : chargeTax, taxes, units: sum((line) => line.units), total: gross - disc - returns + shipping + charges + taxes, lines,
     };
+  }
+
+  /** Units that cost the store something: a sold one does unless it is back on the shelf, or never left. */
+  private kept(order: Row, item: Row): number {
+    const sum = (rows: Row[], of: (row: Row) => number) => rows.filter((row) => row.order_item_id === item.id).reduce((total, row) => total + of(row), 0);
+    const live = this.rows.returnLines.filter((line) => !["cancelled", "rejected"].includes(str(line.status)));
+    const [back, damaged] = [sum(live, (line) => num(line.received_quantity)), sum(live, (line) => num(line.damaged_quantity))];
+    const sent = num(item.fulfilled_quantity);
+    const gone = Math.max(0, sent - (back - damaged));
+    if (["returned", "refunded"].includes(str(order.status))) return gone;
+    const refunds = this.rows.refundLines.map((line) => ({ line, refund: this.rows.refunds.find((refund) => refund.id === line.refund_id)! })).filter(({ line, refund }) => line.order_item_id === item.id && refund.status !== "failed");
+    const total = (of: (entry: (typeof refunds)[number]) => number) => refunds.reduce((units, entry) => units + of(entry), 0);
+    // A price reduction leaves its units on the order, until all the money is back.
+    const off = Math.min(num(item.quantity), total(({ line, refund }) => num(refund.price_reduction) === 1 && order.payment_status !== "refunded" ? num(line.back_quantity) : num(line.quantity)));
+    const keptBack = off - Math.min(back, total(({ line }) => num(line.back_quantity))) + sum(this.rows.withheld, (row) => num(row.quantity));
+    return gone + Math.max(0, num(item.quantity) - sent - Math.max(0, keptBack));
   }
 
   /** Orders placed on the range's store days. */

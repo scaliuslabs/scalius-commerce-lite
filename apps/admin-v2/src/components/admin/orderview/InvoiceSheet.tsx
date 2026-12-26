@@ -17,6 +17,7 @@ import { lineEntryWords, presentLineEntry } from "@scalius/shared/line-entry-wor
 import { addOnDocumentRows } from "@scalius/shared/add-on-document";
 import { buyerLineAddOnRows, rowItemsOnly } from "@scalius/shared/buyer-line-add-on-text";
 import { presentCheckoutAttributes } from "@scalius/shared/plugins/checkout-attribute-text";
+import { taxLabelText } from "~/i18n/order-document";
 import { orderInvoiceMessages as orderDetailMessages } from "~/i18n/order-invoice";
 import { orderMessages, paymentMethodLabel, paymentStatusLabel } from "~/i18n/orders";
 import type { ApiResult } from "~/lib/api";
@@ -30,7 +31,6 @@ import { resolveDeliveryMethodPresentation } from "~/lib/delivery-method-present
 import { summarizeOrderDiscounts } from "~/lib/order-discount-summary";
 import { formatBillingAddressLines, formatShippingAddress } from "~/lib/location-presentation";
 import { countryNameIn } from "~/lib/country-name";
-import { taxLabelText } from "./OrderItemsCard";
 
 export type InvoiceDocument = ApiResult<typeof getApiV1AdminOrdersByIdInvoice>;
 

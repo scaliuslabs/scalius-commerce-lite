@@ -35,6 +35,7 @@ import {
 // The states themselves live beside the shipment machine (zod-free), so an
 // app's code that reads them never carries this port's schemas.
 import { COURIER_SHIPMENT_STATUSES } from "../../shipment-state";
+import { asShipmentPaper } from "../../shipment-documents";
 
 export const courierShipmentStatusSchema = z.enum(COURIER_SHIPMENT_STATUSES);
 export type CourierShipmentStatus = z.infer<typeof courierShipmentStatusSchema>;
@@ -159,10 +160,17 @@ export const courierShipmentInputSchema = z.object({
 }).strict();
 export type CourierShipmentInput = z.infer<typeof courierShipmentInputSchema>;
 
-const courierLabelSchema = z.union([
-  z.object({ url: z.string().url().max(2048).refine((value) => value.startsWith("https://"), "Use an https URL.") }).strict(),
-  z.object({ pdfBase64: z.string().min(8).max(1_400_000).regex(/^[A-Za-z0-9+/]+={0,2}$/) }).strict(),
-]);
+/**
+ * Anything passes here: a paper is never worth its parcel, so one the store
+ * cannot use is reported as missing (`../../shipment-documents.ts`) and the
+ * booking stands. A usable link is https, at most 2048 characters, without a
+ * user name or password; a usable PDF begins with `%PDF-` and is at most
+ * 1 MiB before base64.
+ */
+const courierLabelSchema = z.preprocess(asShipmentPaper, z.union([
+  z.object({ url: z.string() }).strict(),
+  z.object({ pdfBase64: z.string() }).strict(),
+]).nullable());
 
 /** A booking as the courier confirmed it. */
 export const courierShipmentSchema = z.object({
@@ -175,8 +183,14 @@ export const courierShipmentSchema = z.object({
   rawStatus: text(100),
   /** The delivery charge the courier quoted for this booking, in minor units of the order currency. */
   chargeMinor: providerMinorSchema.nullable(),
-  /** A printable label: a URL the courier hosts, or a PDF the platform stores privately. */
-  label: courierLabelSchema.nullable(),
+  /**
+   * A printable label: an https URL the courier hosts, or a PDF of at most
+   * 1 MiB (base64; line breaks are fine) the store keeps privately. One it
+   * cannot keep is missing, and the parcel is booked. Ask the courier for it
+   * in a request of its own, after the booking, and answer null when only the
+   * label failed: raise here and staff must look for a parcel that is booked.
+   */
+  label: courierLabelSchema,
   /** The courier's own booking facts kept with the shipment for staff (fee, invoice): never contact data or secrets. */
   details: providerDetailsSchema.optional(),
 }).strict();
@@ -206,7 +220,7 @@ export const courierFindSchema = z.discriminatedUnion("found", [
     /** What `createShipment` would have answered, so a booking whose answer was lost ends as complete as any other. */
     trackingId: providerRefSchema.nullable().optional(),
     chargeMinor: providerMinorSchema.nullable().optional(),
-    label: courierLabelSchema.nullable().optional(),
+    label: courierLabelSchema.optional(),
   }).strict(),
   z.object({ found: z.literal(false), message: providerTextSchema }).strict(),
 ]);

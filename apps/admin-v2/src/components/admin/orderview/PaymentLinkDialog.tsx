@@ -30,7 +30,8 @@ const SETTINGS_REFUSALS: ReadonlySet<string> = new Set(["no_online_method", "met
  * paste in a chat, or emailed or texted to the order's contact. What is due,
  * and why a link would not work, is the server's answer as the dialog opens.
  */
-export function PaymentLinkDialog({ open, onClose, orderId }: { open: boolean; onClose: () => void; orderId: string }) {
+export function PaymentLinkDialog({ open, onOpenChange, orderId }: { open: boolean; onOpenChange: (open: boolean) => void; orderId: string }) {
+  const onClose = () => onOpenChange(false);
   const t = useMessages(orderPaymentLinkMessages);
   const r = useMessages(resourceMessages);
   const query = useQuery({ ...orderPaymentLinkQueryOptions(orderId), enabled: open });

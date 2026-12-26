@@ -9,6 +9,7 @@ import { sha256Hex } from "@scalius/shared/hash";
 import { encodeListCursor } from "@scalius/shared/pagination";
 import { invalidCursor, keysetCondition, readListCursor } from "@scalius/core/utils/keyset";
 import { ORDER_APP_FACT_KINDS, ORDER_PRICED_FOR_METHOD_KIND, placedOrderEventId } from "../order-kernel";
+import { timeId } from "../../utils/time-id";
 
 /** What happened to an order. The dashboard words each kind; `data` carries the facts. */
 export const ORDER_EVENT_KINDS = [
@@ -152,7 +153,7 @@ async function orderEventId(orderId: string, kind: string, requestKey?: string |
 
 /** A time-sortable line id (for a line written in its change's own batch, which needs no request key). */
 export function newOrderEventId(): string {
-    return `oev_${Date.now().toString(36).padStart(9, "0")}${nanoid(8)}`;
+    return timeId("oev", nanoid(8));
 }
 
 /** Staff accounts only; an agent or system actor records no name. */

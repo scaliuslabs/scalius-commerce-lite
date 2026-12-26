@@ -17,8 +17,11 @@
 import { eq, sql, type SQL } from "drizzle-orm";
 import type { SQLiteColumn } from "drizzle-orm/sqlite-core";
 import {
+  deliveryShipments,
   orderCharges,
   orderEvents,
+  orderFulfillmentLines,
+  orderFulfillments,
   orderItems,
   orderPayments,
   orderRefundLines,
@@ -32,9 +35,9 @@ import {
 import { refundLineValueSql } from "@scalius/shared/refund-line-value";
 import { cashIncrementSql } from "@scalius/shared/currency-policy";
 import { HAND_SETTLED_PAYMENT_METHODS } from "@scalius/shared/order-payment-methods";
-import { CLOSED_ORDER_STATUSES } from "@scalius/shared/order-due";
 import type { Database } from "@scalius/database/client";
 import { qualifiedColumn } from "../../utils/qualified-column";
+import { orderIsOverSql } from "./order-end";
 import { setAsideMarkSql, setAsideRowSql } from "./set-aside";
 
 /** A sum over an order line's (`itemId`) refunds that did not fail. */
@@ -74,8 +77,36 @@ export const refundedForBackSql = (itemId: SQL) => overRefundLinesSql(itemId, qu
 export const loweredMinorSql = () => overRefundLinesSql(qualifiedColumn(orderItems.id), sql`CASE WHEN ${allMoneyBackSql()} THEN 0 ELSE ${qualifiedColumn(orderRefundLines.loweredMinor)} END`);
 export const loweredUnitsSql = () => overRefundLinesSql(qualifiedColumn(orderItems.id), sql`CASE WHEN ${allMoneyBackSql()} THEN 0 ELSE ${qualifiedColumn(orderRefundLines.quantity)} - ${UNITS_TAKEN_OFF} END`);
 
+/**
+ * Nobody paid for what this parcel holds: its order is over, or refunds took
+ * every unit of it off the order, with or without the delivery's money. That
+ * is so when the units still paid for are all with the buyer already: one that
+ * is only on its way in another parcel says nothing of which is the paid one.
+ * Correlated to the outer select's `orders` row.
+ */
+export function parcelUnpaidForSql(shipmentId: string): SQL<number> {
+  const q = qualifiedColumn;
+  const held = sql`(SELECT handed.id FROM ${orderFulfillments} AS handed WHERE handed.shipment_id = ${shipmentId} ORDER BY handed.created_at DESC, handed.id DESC LIMIT 1)`;
+  const lines = sql`${orderFulfillmentLines} INNER JOIN ${orderItems} ON ${q(orderItems.id)} = ${q(orderFulfillmentLines.orderItemId)} WHERE ${q(orderFulfillmentLines.fulfillmentId)} = ${held}`;
+  // Given over the counter, or in a parcel that was delivered, less what came back of those.
+  const reached = (shipment: SQL) => sql`(${shipment} IS NULL OR (${shipment} <> ${shipmentId} AND (SELECT other.status FROM ${deliveryShipments} AS other WHERE other.id = ${shipment}) IN ('delivered', 'partial_delivered')))`;
+  // Of a partly delivered parcel whose rest nobody counted yet only this is sure: of its one item, one unit.
+  const sure = sql`CASE WHEN EXISTS (SELECT 1 FROM ${deliveryShipments} AS part WHERE part.id = handed.shipment_id AND part.status = 'partial_delivered' AND part.returning_at IS NOT NULL)
+      THEN CASE WHEN (SELECT count(*) FROM ${orderFulfillmentLines} AS beside WHERE beside.fulfillment_id = handed.id) = 1 THEN 1 ELSE 0 END ELSE given.quantity END`;
+  const withBuyer = sql`(SELECT coalesce(sum(${sure}), 0) FROM ${orderFulfillmentLines} AS given INNER JOIN ${orderFulfillments} AS handed ON handed.id = given.fulfillment_id
+      WHERE given.order_item_id = ${q(orderItems.id)} AND handed.status = 'active' AND ${reached(sql`handed.shipment_id`)})
+    - (SELECT coalesce(sum(back.received_quantity), 0) FROM ${orderReturnLines} AS back INNER JOIN ${orderReturns} AS ret ON ret.id = back.return_id
+      WHERE back.order_item_id = ${q(orderItems.id)} AND ret.status NOT IN ('cancelled', 'rejected') AND (ret.source <> 'courier_return' OR ${reached(sql`ret.source_reference_id`)}))`;
+  const paidFor = sql`(${q(orderItems.quantity)} - ${refundedUnitsSql()})`;
+  return sql<number>`CASE WHEN ${orderIsOverSql()} THEN 1
+    WHEN ${q(orders.paymentStatus)} = 'partially_refunded' AND EXISTS (SELECT 1 FROM ${lines}) AND NOT EXISTS (SELECT 1 FROM ${lines} AND ${paidFor} > 0 AND ${paidFor} > ${withBuyer}) THEN 1 ELSE 0 END`.mapWith(Number);
+}
+
 /** Units of an order line that came back. */
 export const receivedUnitsSql = (itemId: SQL) => overReturnLinesSql(itemId, orderReturnLines.receivedQuantity);
+
+/** Of them, those that came back damaged: neither on the shelf again nor of an item whose stock is not counted (`untracked_quantity`). */
+export const damagedUnitsSql = (itemId: SQL) => overReturnLinesSql(itemId, orderReturnLines.damagedQuantity);
 
 /** Of them, those on the shelf again. */
 export const restockedUnitsSql = (itemId: SQL) => overReturnLinesSql(itemId, orderReturnLines.restockQuantity);
@@ -178,7 +209,7 @@ function returnedValueSql(): SQL {
  * `returnedMinor`, never the part a failed goodwill refund left; an entry
  * without it was all for returned goods); with `until`, by then.
  */
-function keptMinorSql(until?: SQL): SQL {
+export function keptMinorSql(until?: SQL): SQL {
   return sql`COALESCE((
     SELECT SUM(CAST(COALESCE(json_extract(${qualifiedColumn(orderEvents.data)}, '$.returnedMinor'), json_extract(${qualifiedColumn(orderEvents.data)}, '$.amountMinor')) AS INTEGER)) FROM ${orderEvents}
     WHERE ${qualifiedColumn(orderEvents.orderId)} = ${qualifiedColumn(orders.id)} AND ${qualifiedColumn(orderEvents.kind)} = 'refund_kept'${until ? sql` AND ${qualifiedColumn(orderEvents.createdAt)} <= ${until}` : sql``}
@@ -295,8 +326,7 @@ export function unsettledGoodsMinorSql(asIf?: RefundsAsIf): SQL<number> {
  */
 export function returnedNotChargedMinorSql(): SQL<number> {
   const left = sql`${total()} - ${paid()} - ${refundedMinorSql()}`;
-  const over = sql`(${qualifiedColumn(orders.status)} IN (${sql.raw(CLOSED_ORDER_STATUSES.map((status) => `'${status}'`).join(", "))}) OR ${qualifiedColumn(orders.paymentStatus)} = 'refunded')`;
-  return sql<number>`(CASE WHEN ${over} THEN ${orZero(left)}
+  return sql<number>`(CASE WHEN ${orderIsOverSql()} THEN ${orZero(left)}
     WHEN ${cameBackSql()} THEN ${orZero(lowerSql(sql`${left} - ${qualifiedColumn(orders.balanceDueMinor)}`, unsettledGoodsMinorSql()))} ELSE 0 END)`.mapWith(Number);
 }
 

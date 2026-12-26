@@ -8,7 +8,7 @@
 // feature; once a thana exists it
 // refreshes the setup guide and readiness, and every host drops it. Shown on
 // the shipping zones card, in the zone editor and in Home's setup guide.
-import { lazy, Suspense, useEffect, useState } from "react";
+import { Suspense, useEffect, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { MapPin } from "lucide-react";
@@ -21,6 +21,7 @@ import { ADMIN_PERMISSIONS } from "~/lib/admin-permissions";
 import { appQueryOptions } from "~/lib/api-query-options/apps";
 import { areaCountsQuery } from "~/lib/api-query-options/settings-screens";
 import { queryKeys } from "~/lib/query-keys";
+import { lazy } from "~/lib/lazy";
 import { PLACE_ADDRESS_COUNTRY } from "@scalius/shared/places";
 import { usePlacesApp } from "./use-places-app";
 

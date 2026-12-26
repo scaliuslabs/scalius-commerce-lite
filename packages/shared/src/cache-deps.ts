@@ -1194,6 +1194,7 @@ export const CACHE_DEP_EXEMPT_TABLES: Readonly<Record<string, string>> = {
   checkout_fences: "Checkout fence revisions; cart and checkout are never cached.",
   delivery_providers: PRIVATE,
   delivery_shipments: PRIVATE,
+  shipment_documents: PRIVATE,
   // Orders and their lines: no public cached read touches them. Their cache
   // triggers advanced private ranking signals only the background
   // recommendation refresh read; migration 0192 dropped them.

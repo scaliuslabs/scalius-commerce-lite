@@ -399,6 +399,7 @@ function DigitalItems({ productId, readOnly }: { productId: string; readOnly: bo
       <KeyImportDialog
         productId={productId}
         target={importFor ? { variantId: importFor.variant.id, label: variantLabel(importFor.variant), poolId: importFor.pool?.id ?? null } : null}
+        open={importFor !== null}
         onOpenChange={(open) => { if (!open) setImportFor(null); }}
         onChanged={refresh}
       />

@@ -94,6 +94,8 @@ const PATHAO_STATUS: Record<string, Told> = {
 // (docs.google.com/document/d/e/2PACX-1vTi0sTyR353xu1AK0nR8E_WKe5onCkUXGEf8ch8uoJy9qxGfgGnboSIkNosjQ0OOdXkJhgGuAsWxnIh/pub).
 // An "approval pending" one waits for Steadfast's own admin, who may decide
 // otherwise: the parcel is still out, and the order waits for the approved word.
+// Its `pending` covers the whole trip and it has no word for a parcel that is
+// back, so `cancelled` never says that a parcel stayed in the shop.
 const STEADFAST_STATUS: Record<string, Told> = {
   pending: ["pending", "Waiting", "অপেক্ষমাণ"],
   in_review: ["pending", "Checking the booking", "বুকিং যাচাই চলছে"],
@@ -102,7 +104,7 @@ const STEADFAST_STATUS: Record<string, Told> = {
   delivered_approval_pending: ["out_for_delivery", "Delivered, not approved yet", "ডেলিভারি হয়েছে, অনুমোদন বাকি"],
   partial_delivered: ["partial_delivered", "Part of it delivered", "আংশিক ডেলিভারি হয়েছে"],
   partial_delivered_approval_pending: ["out_for_delivery", "Part of it delivered, not approved yet", "আংশিক ডেলিভারি হয়েছে, অনুমোদন বাকি"],
-  cancelled: ["cancelled", "Cancelled", "বাতিল"],
+  cancelled: ["returning", "Cancelled", "বাতিল"],
   cancelled_approval_pending: ["on_hold", "Cancelled, not approved yet", "বাতিল, অনুমোদন বাকি"],
   unknown: ["unknown", "It doesn't know: ask its support", "নিজেও জানে না: সাপোর্টে জিজ্ঞেস করুন"],
   unknown_approval_pending: ["unknown", "It doesn't know: ask its support", "নিজেও জানে না: সাপোর্টে জিজ্ঞেস করুন"],

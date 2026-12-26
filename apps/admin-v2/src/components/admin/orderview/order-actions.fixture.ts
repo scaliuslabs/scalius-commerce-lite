@@ -46,6 +46,8 @@ export function pageOrderActions(order: Order, extra: ExtraFacts = {}): OrderAdm
       left: item.fulfillableQuantity,
       handedOver: item.fulfilledQuantity,
     }))),
+    unitsOut: order.items.reduce((sum, item) => sum + item.fulfilledQuantity, 0),
+    restUncounted: (order.shipments ?? []).some((shipment) => shipment.status === "partial_delivered" && shipment.returningAt != null),
     latestShipment: isOpen(order.shipments?.[0]),
     refundLocksOrder: Boolean(order.activeRefundOperation?.active) && order.activeRefundOperation?.locksOrder !== false,
     refundInFlight: Boolean(order.activeRefundOperation?.active),
@@ -90,6 +92,7 @@ export function listRowActions(
     paymentTermsDays: null,
   }, {
     units: summarizeHandOverUnits(units),
+    unitsOut: units.reduce((sum, unit) => sum + unit.handedOver, 0),
     latestShipment: isOpen(row.latestShipment),
     refundLocksOrder: row.activeRefundOperation?.active === true && (row.activeRefundOperation as { locksOrder?: boolean }).locksOrder !== false,
     refundInFlight: row.activeRefundOperation?.active === true,

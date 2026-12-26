@@ -6,7 +6,8 @@ import { Button } from "~/components/ui/button";
 import { useMessages } from "~/i18n";
 import { orderInvoiceMessages as orderDetailMessages } from "~/i18n/order-invoice";
 import { apiData, type ApiResult } from "~/lib/api";
-import { orderErrorMessage } from "~/lib/api-mutations/orders";
+import { classifyAdminError } from "~/lib/admin-api-error";
+import { getServerFnError } from "~/lib/api-helpers";
 import { useCommand } from "~/lib/use-command";
 import { CommandKeyNotice } from "~/components/admin/shared/CommandKeyNotice";
 
@@ -48,7 +49,7 @@ export function InvoiceActions({
   });
   const issuing = command.isPending;
   const offersIssue = canIssue && !issued && !packingSlip;
-  const error = command.error ? orderErrorMessage(command.error) : null;
+  const error = !command.error ? null : classifyAdminError(command.error) === "network" ? t("error.network") : getServerFnError(command.error);
   const issue = () => command.mutate({ orderId, expectedOrderVersion }, { onSuccess: (document) => onIssued(document) });
 
   return (
