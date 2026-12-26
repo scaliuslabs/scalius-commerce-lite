@@ -223,10 +223,10 @@ export function keptMinorSql(until?: SQL): SQL {
  * refunds that said neither what for nor that they were a gift
  * (`goods.by_amount`). That settles goods, but for gifts (all of a goodwill
  * refund; of one that names units still with the buyer, what it gave beyond
- * its units that came back) and the delivery given back beside items, as far
- * as the order charged any, and the charges a refund named: what refunds gave beyond their units, once it made
- * up for what those before fell short of: not what only lowered the due, nor
- * what staff kept or a refund for nothing paid since. The units back that are not owed (`owedOfSql`) are
+ * its units that came back) the charges it names, and the delivery given back
+ * beside items, as far as the order charged any: what refunds gave beyond
+ * their units, once it made up for what those before fell short of: not what
+ * only lowered the due, nor what staff kept or a refund for nothing paid since. The units back that are not owed (`owedOfSql`) are
  * those of the refunds made for them, then of the earliest others. Of a price
  * reduction, the owed units' share is settled; units a refund took off the
  * order took theirs with them. The sums are one aggregate row, which SQLite
@@ -245,13 +245,16 @@ const fromGoodsSql = (answer: SQL, asIf?: RefundsAsIf): SQL => {
   const unitsWorth = (from: string, units: string) => sql.raw(refundLineValueSql({ net: "split.net", quantity: "split.quantity", refunded: from, units }));
   /** `units` of those before them, at most `most`. */
   const within = (units: SQL, most: SQL) => sql`CASE WHEN ${units} <= 0 THEN 0 WHEN ${units} < ${most} THEN ${units} ELSE ${most} END`;
+  /** What the order's charges the refund names cost: theirs alone, off what it gave for its items. One refunded alone is goodwill, all of it. */
+  const chargedSql = sql`(CASE WHEN ${qualifiedColumn(orderRefunds.goodwill)} = 1 OR ${qualifiedColumn(orderRefundLines.id)} IS NULL OR ${qualifiedColumn(orderRefunds.status)} <> 'refunded' THEN 0 ELSE COALESCE((SELECT CAST(SUM(of_charge.amount_minor + CASE WHEN ${qualifiedColumn(orders.pricesIncludeTax)} = 1 THEN 0 ELSE of_charge.tax_minor END) AS BIGINT)
+    FROM ${orderCharges} AS of_charge WHERE of_charge.refund_id = ${qualifiedColumn(orderRefunds.id)}), 0) END)`;
   const named = sql`SELECT ${qualifiedColumn(orderRefunds.id)} AS refund_id, ${qualifiedColumn(orderRefunds.createdAt)} AS made_at, ${qualifiedColumn(orderRefunds.goodwill)} AS goodwill,
       COALESCE((
         SELECT SUM(paid_back.amount_minor - paid_back.not_forgiven_minor) FROM ${refundAttempts}
         INNER JOIN ${orderPayments} AS paid_back ON paid_back.id = ${qualifiedColumn(refundAttempts.refundPaymentId)} AND ${completedRefundSql(sql`paid_back`, asIf)}
         INNER JOIN ${orderPayments} AS paid ON paid.id = ${qualifiedColumn(refundAttempts.sourcePaymentId)} AND NOT ${setAsideMarkSql(sql`paid.metadata`)}
         WHERE ${qualifiedColumn(refundAttempts.refundGroupId)} = ${qualifiedColumn(orderRefunds.id)}
-      ), 0) AS given,
+      ), 0) - ${chargedSql} AS given, ${chargedSql} AS charged,
       COALESCE(${qualifiedColumn(orderRefundLines.quantity)}, 0) AS units, ${cancelled} AS taken_off, COALESCE(${qualifiedColumn(orderRefundLines.backQuantity)}, 0) AS were_back, ${lowered} AS lowered,
       ${lineNetSql()} AS net, ${qualifiedColumn(orderItems.quantity)} AS quantity,
       CAST(COALESCE(SUM(${cancelled}) OVER (${ofLine} ${before}), 0) AS BIGINT) AS named_before,
@@ -266,19 +269,16 @@ const fromGoodsSql = (answer: SQL, asIf?: RefundsAsIf): SQL => {
     LEFT JOIN ${orderItems} ON ${qualifiedColumn(orderItems.id)} = ${qualifiedColumn(orderRefundLines.orderItemId)}
     WHERE ${qualifiedColumn(orderRefunds.orderId)} = ${qualifiedColumn(orders.id)} AND ${qualifiedColumn(orderRefunds.status)} <> 'failed'`;
   // What a refund may give beside its items and settle none of them: the delivery, and the charges named beside items (one refunded alone is goodwill).
-  const beside = sql`${qualifiedColumn(orders.shippingAmountMinor)} + COALESCE((SELECT SUM(${qualifiedColumn(orderCharges.amountMinor)} + CASE WHEN ${qualifiedColumn(orders.pricesIncludeTax)} = 1 THEN 0 ELSE ${qualifiedColumn(orderCharges.taxMinor)} END)
-    FROM ${orderCharges} WHERE ${qualifiedColumn(orderCharges.orderId)} = ${qualifiedColumn(orders.id)} AND EXISTS (
-      SELECT 1 FROM ${orderRefunds} AS gave WHERE gave.id = ${qualifiedColumn(orderCharges.refundId)} AND gave.goodwill = 0 AND gave.status <> 'failed')), 0)`;
-  return sql`(SELECT ${answer} FROM (SELECT sums.returned - sums.away - sums.forgiven + sums.gifts + CASE WHEN sums.delivery < sums.beside_items THEN sums.delivery ELSE sums.beside_items END AS worth,
+  return sql`(SELECT ${answer} FROM (SELECT sums.returned - sums.away - sums.forgiven + sums.gifts + CASE WHEN sums.delivery < sums.shipping THEN sums.delivery ELSE sums.shipping END AS worth,
       sums.kept AS kept, sums.forgiven AS forgiven, sums.forgiven - sums.told AS by_amount
-    FROM (SELECT ${returnedValueSql()} AS returned, ${forgivenMinorSql(asIf)} AS forgiven, ${keptMinorSql()} AS kept, ${beside} AS beside_items, COALESCE(SUM(refund.away), 0) AS away,
-      COALESCE(SUM(CASE WHEN refund.goodwill = 1 OR refund.units > 0 THEN refund.given ELSE 0 END), 0) AS told,
-      COALESCE(SUM(CASE WHEN refund.goodwill = 1 THEN refund.given WHEN refund.kept_by_buyer > 0 THEN ${beyond} ELSE 0 END), 0) AS gifts,
+    FROM (SELECT ${returnedValueSql()} AS returned, ${forgivenMinorSql(asIf)} AS forgiven, ${keptMinorSql()} AS kept, ${qualifiedColumn(orders.shippingAmountMinor)} AS shipping, COALESCE(SUM(refund.away), 0) AS away,
+      COALESCE(SUM(CASE WHEN refund.goodwill = 1 OR refund.units > 0 THEN refund.given + refund.charged ELSE 0 END), 0) AS told,
+      COALESCE(SUM(CASE WHEN refund.goodwill = 1 THEN refund.given WHEN refund.kept_by_buyer > 0 THEN ${beyond} ELSE 0 END + refund.charged), 0) AS gifts,
       COALESCE(MAX(CASE WHEN refund.short_yet <= 0 THEN refund.beside WHEN refund.beside > refund.short_yet THEN refund.beside - refund.short_yet ELSE 0 END), 0) AS delivery
     FROM (SELECT refund.*, SUM(${besideItems}) OVER (${soFar}) AS beside,
       SUM(CASE WHEN refund.goodwill = 1 THEN 0 WHEN refund.units = 0 THEN -refund.given WHEN refund.given < refund.back THEN refund.back - refund.given ELSE 0 END) OVER (${soFar}) - ${keptMinorSql(sql`refund.made_at`)} - ${orZero(sql`${total()} - ${cameInMinorSql(asIf)}`)} AS short_yet
     FROM (
-      SELECT split.refund_id AS refund_id, MIN(split.made_at) AS made_at, MIN(split.goodwill) AS goodwill, SUM(split.units) AS units, SUM(split.units - split.back - split.back_since) AS kept_by_buyer,
+      SELECT split.refund_id AS refund_id, MIN(split.made_at) AS made_at, MIN(split.goodwill) AS goodwill, SUM(split.units) AS units, SUM(split.units - split.back - split.back_since) AS kept_by_buyer, MIN(split.charged) AS charged,
         CASE WHEN MIN(split.given) + SUM(split.of_price) > 0 THEN MIN(split.given) + SUM(split.of_price) ELSE 0 END AS given,
         SUM(CASE WHEN split.back > 0 THEN ${unitsWorth("split.named_before", "split.back")} ELSE 0 END
           + CASE WHEN split.back_since > 0 THEN ${unitsWorth("(split.named_before + split.back)", "split.back_since")} ELSE 0 END

@@ -1,11 +1,12 @@
 // A refund that names charges of the order (a cash fee, a gift box): each goes
 // back once, whole, and settles no returned goods. An order given back in full
 // gives all of them back without naming any.
-import { and, eq, sql } from "drizzle-orm";
+import { and, eq, isNotNull, sql } from "drizzle-orm";
 import type { Database } from "@scalius/database/client";
 import { orderCharges } from "@scalius/database/schema";
 import type { OrderCharge } from "@scalius/shared/order-charges";
 import { ValidationError } from "../../errors";
+import { inJsonArray } from "../../utils/in-json-array";
 import { readOrderCharges } from "../order-kernel";
 
 /** A charge of the order a refund is for, by the app that added it and its name for it. */
@@ -61,8 +62,16 @@ export async function readNamedCharges(
 
 /** The charges the refund gives back, marked with it in its claim batch: the named ones, or on a full refund every one not given back yet. */
 export function refundedChargeStatements(db: Database, refund: { id: string; orderId: string; charges: readonly RefundChargeInput[]; everything: boolean }) {
-    const free = sql`(${orderCharges.refundId} IS NULL OR EXISTS (SELECT 1 FROM order_refunds AS earlier WHERE earlier.id = ${orderCharges.refundId} AND earlier.status = 'failed'))`;
+    const free = sql`(${orderCharges.refundId} IS NULL OR EXISTS (SELECT 1 FROM order_refunds AS earlier WHERE earlier.id = ${orderCharges.refundId} AND earlier.status IN ('failed', 'partial')))`;
     if (refund.everything) return [db.update(orderCharges).set({ refundId: refund.id }).where(and(eq(orderCharges.orderId, refund.orderId), free))];
     return refund.charges.map((charge) => db.update(orderCharges).set({ refundId: refund.id })
         .where(and(eq(orderCharges.orderId, refund.orderId), eq(orderCharges.appId, charge.appId), eq(orderCharges.key, charge.key), free)));
+}
+
+/** The buyer owes them again with the goods he has after all: the refunds (null: all of the order's) give back no charge any more. One given alone was goodwill, and stays given. */
+export function chargesAskedAgainStatement(db: Database, orderId: string, refundIds: readonly string[] | null) {
+    return db.update(orderCharges).set({ refundId: null }).where(and(
+        eq(orderCharges.orderId, orderId), isNotNull(orderCharges.refundId), refundIds ? inJsonArray(orderCharges.refundId, [...refundIds]) : undefined,
+        sql`NOT EXISTS (SELECT 1 FROM order_refunds AS gave WHERE gave.id = ${orderCharges.refundId} AND gave.goodwill = 1)`,
+    ));
 }

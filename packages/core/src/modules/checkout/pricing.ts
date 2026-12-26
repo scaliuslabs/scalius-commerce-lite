@@ -385,14 +385,13 @@ export async function priceStorefrontCheckout(
     const { cart } = appCart;
     const subtotalMinor = cartValidation.items.reduce((sum, item) => sum + item.unitPriceMinor * item.quantity, 0);
     // The method, only for the points that may price by it: every other point's cart is one whatever the buyer picks.
-    const payingCart = (beforeChargesMinor: number): FunctionCart => {
+    const payingCart = (): FunctionCart => {
       const method = apps.usesPaymentMethod ? input.paymentMethod : null;
       if (!method) return cart;
-      const advanceMinor = method.advanceMinor ?? 0;
       return { ...cart, paymentMethod: {
         id: method.id,
         kind: method.kind,
-        cashOnDelivery: method.kind === "cash_on_delivery" || (method.kind === "online" && advanceMinor > 0 && advanceMinor < beforeChargesMinor),
+        cashOnDelivery: method.kind === "cash_on_delivery" || (method.kind === "online" && (method.advanceMinor ?? 0) > 0),
       } };
     };
     // Delivery reads the goods that ship; every other point what the buyer chose and pays.
@@ -400,7 +399,7 @@ export async function priceStorefrontCheckout(
     // One wave of app calls: every point sees the same cart.
     const [validations, discounts, rates] = await Promise.all([
       apps.points.has("cart.validate") ? apps.run("cart.validate", { cart, contact: input.contact ?? null }) : Promise.resolve([]),
-      apps.points.has("checkout.discounts") ? apps.run("checkout.discounts", { cart: payingCart(subtotalMinor + shippingMinor - offMinor(platform.allocation)) }) : Promise.resolve([]),
+      apps.points.has("checkout.discounts") ? apps.run("checkout.discounts", { cart: payingCart() }) : Promise.resolve([]),
       shipped
         ? apps.run("checkout.shipping_rates", {
           cart: shipped,
@@ -465,7 +464,7 @@ export async function priceStorefrontCheckout(
       const discountMinor = offMinor(combineDiscountAllocations(platform.allocation, appDiscounts));
       const dueMinor = Math.max(0, subtotalMinor + shippingMinor - discountMinor);
       charges = resolveAppCharges(
-        await apps.run("checkout.charges", { cart: payingCart(dueMinor), discountMinor, shippingMinor, dueMinor }),
+        await apps.run("checkout.charges", { cart: payingCart(), discountMinor, shippingMinor, dueMinor }),
         { money, fx: null },
       );
     }
@@ -559,6 +558,9 @@ export async function priceStorefrontCheckout(
 const offMinor = (allocation: ReturnType<typeof combineDiscountAllocations>) =>
   (allocation?.lines ?? []).reduce((sum, line) => sum + line.amountMinor, allocation?.shippingMinor ?? 0);
 
+/** What an order comes to without its charges: goods, delivery and their tax, after every discount. */
+const beforeChargesMinor = ({ totalMinor, charges = [] }: TaxQuote) => totalMinor - charges.reduce((sum, charge) => sum + charge.totalMinor, 0);
+
 /** What the gift cards of a priced order pay, as `quoteStorefrontGiftCardTender` answers it. */
 type QuoteTender<Tender> = (taxQuote: TaxQuote) => Promise<Tender>;
 
@@ -581,9 +583,17 @@ export async function priceStorefrontCheckoutForMethod<Tender extends { appliedT
   };
   let chosen = await priceFor(input.paymentMethod ?? null);
   if (!chosen.pricing.usesPaymentMethod) return chosen;
-  // No advance is taken beside gift cards (`orderDue`): the rest is not cash.
-  if (chosen.giftCardTender.appliedTotalMinor > 0 && input.paymentMethod?.advanceMinor) {
-    chosen = await priceFor({ ...input.paymentMethod, advanceMinor: null });
+  const advanceMinor = input.paymentMethod?.advanceMinor ?? 0;
+  if (advanceMinor > 0) {
+    const paidWhole = () => priceFor({ ...input.paymentMethod!, advanceMinor: null });
+    // No advance is taken beside gift cards (`orderDue`): the rest is not cash.
+    if (chosen.giftCardTender.appliedTotalMinor > 0) chosen = await paidWhole();
+    // Priced as an advance whose rest is cash. When its charges alone reach past the advance, it is one only if the
+    // order without the cash fee still does: a fee never makes itself due.
+    else if (beforeChargesMinor(chosen.pricing.taxQuote) <= advanceMinor) {
+      const whole = await paidWhole();
+      if (whole.pricing.taxQuote.totalMinor <= advanceMinor) chosen = whole;
+    }
   }
   const settledBy = async (id: typeof GIFT_CARD_PAYMENT_METHOD | typeof NO_PAYMENT_METHOD) =>
     input.paymentMethod?.id === id ? chosen : priceFor({ id, kind: id });
@@ -593,8 +603,8 @@ export async function priceStorefrontCheckoutForMethod<Tender extends { appliedT
     if (byCard.giftCardTender.amountDueMinor === 0 || chosen.giftCardTender.amountDueMinor === 0) return byCard;
     return chosen;
   }
-  const { totalMinor, charges = [] } = chosen.pricing.taxQuote;
-  if (totalMinor - charges.reduce((sum, charge) => sum + charge.totalMinor, 0) > 0) return chosen;
+  const { totalMinor } = chosen.pricing.taxQuote;
+  if (beforeChargesMinor(chosen.pricing.taxQuote) > 0) return chosen;
   const free = await settledBy(NO_PAYMENT_METHOD);
   return free.pricing.taxQuote.totalMinor === 0 || totalMinor === 0 ? free : chosen;
 }

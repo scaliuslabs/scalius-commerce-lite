@@ -44,6 +44,7 @@ import { projectOrderListResult } from "../order-list-projection";
 import { appListQuerySchema, appListValuesSchema, planAppList } from "../../../plugins/list-columns";
 import { matchingSchema } from "../../../schemas/bulk-matching";
 import type { Database } from "@scalius/database/client";
+import { orderChargesMinor } from "@scalius/core/modules/order-kernel";
 import type { OrderListFilter } from "@scalius/core/modules/orders";
 import { PERMISSIONS } from "@scalius/core/auth/rbac/permissions";
 import { csvStream } from "../../../utils/csv-stream";
@@ -484,6 +485,7 @@ app.openapi(exportOrdersRoute, async (c) => {
             const row = {
                 ...order,
                 subtotalAmount: fromMinor(order.subtotalAmountMinor ?? 0, order.currencyDecimalPlaces),
+                chargesAmount: fromMinor(orderChargesMinor(order), order.currencyDecimalPlaces),
                 codStatus: order.cod?.status ?? null,
                 courierName: detail?.courierName ?? null,
                 trackingId: detail?.trackingId ?? null,

@@ -31,9 +31,9 @@ const chargeColumns = {
   amountMinor: orderCharges.amountMinor,
   taxMinor: orderCharges.taxMinor,
   taxable: orderCharges.taxable,
-  /** A refund that did not fail named it. */
+  /** A refund gives it back: one whose money went, or is on its way. One that failed, or of which a part did, leaves it to be named again. */
   refunded: sql<number>`(CASE WHEN ${orderCharges.refundId} IS NOT NULL AND EXISTS (SELECT 1 FROM order_refunds AS named
-    WHERE named.id = ${qualifiedColumn(orderCharges.refundId)} AND named.status <> 'failed') THEN 1 ELSE 0 END)`.mapWith(Number),
+    WHERE named.id = ${qualifiedColumn(orderCharges.refundId)} AND named.status IN ('pending', 'refunded')) THEN 1 ELSE 0 END)`.mapWith(Number),
 };
 
 /** The charges of orders, in the order the buyer read them (one statement; batchable). */
