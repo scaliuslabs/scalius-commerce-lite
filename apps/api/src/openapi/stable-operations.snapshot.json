@@ -7057,14 +7057,6 @@
           "type": "string",
           "maxLength": 500
          },
-         "pool": {
-          "type": "string",
-          "enum": [
-           "stock",
-           "preorderStock"
-          ],
-          "default": "stock"
-         },
          "locationId": {
           "type": "string",
           "minLength": 1,
@@ -7079,7 +7071,8 @@
         "required": [
          "delta",
          "reason"
-        ]
+        ],
+        "additionalProperties": false
        }
       }
      }
@@ -41368,6 +41361,9 @@
         "type": "boolean",
         "description": "The SKU was removed from its product."
        },
+       "openQuantity": {
+        "type": "integer"
+       },
        "currentCostMinor": {
         "type": "integer",
         "nullable": true,
@@ -41390,6 +41386,7 @@
        "barcode",
        "optionLabel",
        "retired",
+       "openQuantity",
        "currentCostMinor"
       ]
      }
@@ -41499,7 +41496,12 @@
      "description": "Units ordered, every line."
     },
     "receivedQuantity": {
-     "type": "integer"
+     "type": "integer",
+     "description": "Units that arrived, those beyond the ordered quantity included."
+    },
+    "openQuantity": {
+     "type": "integer",
+     "description": "Units still to come, summed by line."
     },
     "subtotalMinor": {
      "type": "integer",
@@ -41645,6 +41647,7 @@
     "notes",
     "quantity",
     "receivedQuantity",
+    "openQuantity",
     "subtotalMinor",
     "totalMinor",
     "createdBy",

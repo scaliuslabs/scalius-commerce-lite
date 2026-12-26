@@ -1,5 +1,5 @@
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
-import type { SessionStatus } from "@scalius/shared/payment-session-state";
+import { sessionReasonOf, type SessionStatus } from "@scalius/shared/payment-session-state";
 import { orderHeldAmount } from "@scalius/shared/order-admin-actions";
 import { isOrderOver } from "@scalius/shared/order-due";
 import { refundRecordedByHand } from "@scalius/shared/order-payment-methods";
@@ -435,6 +435,7 @@ export function PaymentCard({ order, request }: { order: Order; request?: OrderA
             </div>
             <ul className="divide-y">
               {sessionAttempts.map((attempt) => {
+                const reason = attempt.lastError ? sessionReasonOf(attempt.lastError) : null;
                 return (
                   <li key={attempt.id} className="space-y-1 py-2" data-testid="session-attempt">
                     <div className="flex flex-wrap items-center justify-between gap-2">
@@ -449,7 +450,7 @@ export function PaymentCard({ order, request }: { order: Order; request?: OrderA
                         attempt.claimExpiresAt && !attempt.activeProcessing ? t("session.expires", { date: time(attempt.claimExpiresAt) ?? "" }) : null,
                       ].filter(Boolean).join(" · ")}
                     </p>
-                    {attempt.lastError ? <p className="break-words text-destructive">{attempt.lastError}</p> : null}
+                    {attempt.lastError ? <p className="break-words text-destructive">{reason ? t(`session.reason.${reason}`) : attempt.lastError}</p> : null}
                   </li>
                 );
               })}

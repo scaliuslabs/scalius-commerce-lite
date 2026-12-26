@@ -404,7 +404,7 @@ export const purchasingMessages = defineMessages({
     total: "মোট",
     extraCostsHelp: "শিপিং, অন্যান্য খরচ ও ট্যাক্স মোটের সাথে যোগ হয়। রিসিভ করার সময় খরচ আপডেট চালু রাখলে তবেই শিপিং ও অন্যান্য খরচ প্রতি পিসের খরচে ভাগ হয়।",
     saveDraft: "খসড়া সেভ করুন",
-    markOrdered: "অর্ডার দেওয়া হিসেবে চিহ্নিত করুন",
+    markOrdered: "অর্ডার দিয়েছি",
     deleteDraft: "খসড়া মুছুন",
     draftCreated: "খসড়া তৈরি হয়েছে",
     draftSaved: "খসড়া সেভ হয়েছে",

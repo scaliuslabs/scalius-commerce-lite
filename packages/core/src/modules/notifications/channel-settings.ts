@@ -7,6 +7,7 @@ import { isEmailAddress } from "@scalius/shared/text-scan";
 import type { Database } from "@scalius/database/client";
 import { webPushSender } from "./web-push";
 import { ValidationError } from "@scalius/core/errors";
+import { messagingTemplateSchema } from "@scalius/shared/plugins/providers";
 import { isReady } from "@scalius/shared/readiness";
 import {
     describeNotificationProviderBlock,
@@ -177,10 +178,10 @@ export async function getOrderWhatsAppTemplateSettings(
 function normalizeWhatsAppTemplate(input: OrderWhatsAppTemplateSettings): OrderWhatsAppTemplateSettings {
     const templateName = input.templateName.trim();
     const languageCode = input.languageCode.trim();
-    if (!/^[a-z0-9_]{1,512}$/.test(templateName)) {
+    if (!messagingTemplateSchema.shape.name.safeParse(templateName).success) {
         throw new ValidationError("WhatsApp order template name must use lowercase letters, numbers, and underscores.");
     }
-    if (!/^[a-z]{2}(?:_[A-Z]{2})?$/.test(languageCode)) {
+    if (!messagingTemplateSchema.shape.language.safeParse(languageCode).success) {
         throw new ValidationError("WhatsApp order template language must look like en_US or bn.");
     }
     return { templateName, languageCode };

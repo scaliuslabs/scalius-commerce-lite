@@ -151,6 +151,8 @@ export interface ScreenApi {
   };
   /** Opens the browser's print dialog on a page of its own. No script in it runs; its pictures are `data:`, the store's media or the app's approved hosts. */
   print(html: string): Promise<void>;
+  /** Saves one of the app's files (`ctx.files`, by the id a route answered) on the device. Not yet in this version. */
+  download(fileId: string): Promise<void>;
   /** Opens the dashboard's camera scanner; null when the person closes it. */
   scan(): Promise<{ code: string } | null>;
   /** Leaves the screen. */
@@ -236,7 +238,7 @@ export const SCREEN_FRAME_RUNTIME = `(function (w) {
       call: method("call"),
       queue: Object.freeze({ add: method("queue.add"), list: method("queue.list"), retry: method("queue.retry"), remove: method("queue.remove") }),
       storage: Object.freeze({ get: method("storage.get"), set: method("storage.set"), remove: method("storage.remove"), keys: method("storage.keys") }),
-      print: method("print"), scan: method("scan"),
+      print: method("print"), download: method("download"), scan: method("scan"),
       close: function () { ask("close", []).catch(function () {}); },
       on: function (event, listener) {
         var list = listeners[event] = listeners[event] || [];

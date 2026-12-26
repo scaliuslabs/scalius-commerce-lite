@@ -10,6 +10,7 @@ import type { MiddlewareHandler } from "hono";
 import type { Database } from "@scalius/database/client";
 import { isAppSignInToken, readAppSignIn } from "@scalius/core/auth/app-sign-ins";
 import { getUserPermissions } from "@scalius/core/auth/rbac/helpers";
+import { PERMISSIONS } from "@scalius/core/auth/rbac/permissions";
 import { requireRoutePermission, routeRuleAllows } from "@scalius/core/auth/rbac/route-permissions";
 import { getActivePluginInstallation } from "@scalius/core/modules/plugins";
 import { pendingAdminAuthStep } from "@scalius/shared/admin-auth-step";
@@ -20,6 +21,7 @@ import { ForbiddenError, RateLimitError, ServiceUnavailableError, UnauthorizedEr
 import { getTrustedClientIp } from "../utils/client-ip";
 import { isWithinRateLimit, RATE_LIMIT_WINDOW_SECONDS } from "../utils/rate-limit";
 import { routedApiPath } from "../utils/routed-path";
+import { staffInApp } from "./staff-in-app";
 
 /** Calls a minute with a device's token, per client address: a busy counter's, and a bound on guesses that read a row. */
 const DEVICE_CALLS_PER_MINUTE = 600;
@@ -34,10 +36,19 @@ export async function appSignInKey(env: Env): Promise<string> {
 /** Whether an app opens any admin route to its own devices outside the dashboard. */
 export const takesDevices = (manifest: Pick<PluginManifest, "routes">): boolean => manifest.routes.admin.some((route) => route.external);
 
-/** The name of an app that is on and takes signed-in devices; null for every other id. */
-export async function deviceAppName(db: Database, pluginId: string): Promise<string | null> {
+/**
+ * The name of an app that is on and takes signed-in devices; null for every
+ * other id. With the permissions of the person a device would act as: also
+ * null for an app whose device routes are all closed to them.
+ */
+export async function deviceAppName(db: Database, pluginId: string, permissions?: ReadonlySet<string>): Promise<string | null> {
   const installation = await getActivePluginInstallation(db, pluginId);
-  return installation?.grant && takesDevices(installation.manifest) ? installation.manifest.name : null;
+  if (!installation?.grant || !takesDevices(installation.manifest)) return null;
+  if (permissions && !permissions.has(PERMISSIONS.APPS_VIEW)) {
+    const staff = staffInApp(installation, permissions);
+    if (!installation.manifest.routes.admin.some((route) => route.external && route.methods.some((method) => staff.opens(route, method)))) return null;
+  }
+  return installation.manifest.name;
 }
 
 /** The device's token a request carries, if it carries one. */

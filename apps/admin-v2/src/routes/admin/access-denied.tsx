@@ -4,7 +4,7 @@ import { Button } from "~/components/ui/button";
 import { NoPermissionState } from "~/components/admin/states/NotFound";
 import { useStoreOwnerName } from "~/components/admin/states/store-owner";
 import { useMessages } from "~/i18n";
-import { statesMessages } from "~/i18n/states";
+import { noPageMessages } from "~/i18n/no-page";
 import { withDashboardBasePath } from "~/lib/dashboard-base-path";
 import { pageHead } from "~/i18n/page-titles";
 
@@ -27,7 +27,7 @@ function AccessDeniedPage() {
 
 /** Connecting tools and answering their requests is the owner's alone: say so, and name them. */
 function OwnerOnly() {
-  const t = useMessages(statesMessages);
+  const t = useMessages(noPageMessages);
   const owner = useStoreOwnerName();
   return (
     <NoPermissionState
@@ -39,7 +39,7 @@ function OwnerOnly() {
 
 /** An account with no permissions at all: Home would only lead back here, so the way out is signing out. */
 function NoAccess() {
-  const t = useMessages(statesMessages);
+  const t = useMessages(noPageMessages);
   const [signingOut, setSigningOut] = useState(false);
   const signOut = async () => {
     setSigningOut(true);

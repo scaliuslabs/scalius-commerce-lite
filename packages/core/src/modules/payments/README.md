@@ -52,6 +52,9 @@ gateway the kernel suites run against.
   without calling the app. A success return always goes through
   `verifyReturn`.
   Callback fields are expectations, never authority.
+- A provider whose hosted page opens only once declares `pageOpensOnce` (bKash):
+  each time the buyer chooses to pay, a new session opens and the one before
+  takes no more money.
 - A provider fact reached through a webhook and a buyer return yields the same
   `eventType` + `eventId`, so `webhook_events` claims it once.
 - `refund()` validates inputs before any network call (a `ValidationError` is a

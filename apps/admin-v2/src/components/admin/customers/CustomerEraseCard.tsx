@@ -23,7 +23,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "~/components/ui/card";
 import { Field } from "~/components/ui/field";
 import { Input } from "~/components/ui/input";
 import { useMessages } from "~/i18n";
-import { customerPageMessages } from "~/i18n/customer-page";
+import { customerAccountMessages } from "~/i18n/customer-account";
 import { resourceMessages } from "~/i18n/resource";
 import { apiData } from "~/lib/api";
 import { getServerFnError } from "~/lib/api-helpers";
@@ -41,7 +41,7 @@ function blockingOrder(error: unknown): { id: string; number: string } | null {
 }
 
 function EraseRefusal({ error }: { error: unknown }) {
-  const t = useMessages(customerPageMessages);
+  const t = useMessages(customerAccountMessages);
   const order = blockingOrder(error);
   if (!order) {
     return (
@@ -77,7 +77,7 @@ function EraseCustomerDialog({
   open: boolean;
   onOpenChange: (open: boolean) => void;
 }) {
-  const t = useMessages(customerPageMessages);
+  const t = useMessages(customerAccountMessages);
   const tr = useMessages(resourceMessages);
   const queryClient = useQueryClient();
   const [typed, setTyped] = useState("");
@@ -157,7 +157,7 @@ function EraseCustomerDialog({
  * merged into an account (that one is erased through its account).
  */
 export function CustomerEraseCard({ customerId, name }: { customerId: string; name: string }) {
-  const t = useMessages(customerPageMessages);
+  const t = useMessages(customerAccountMessages);
   const [open, setOpen] = useState(false);
   return (
     <Card>

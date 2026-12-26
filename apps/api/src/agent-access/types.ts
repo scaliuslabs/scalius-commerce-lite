@@ -4,6 +4,7 @@ export type AgentGrantPreset = "read" | "operator" | "full" | "custom";
 export type AgentRisk = "read" | "write" | "destructive" | "financial" | "security";
 import type { AgentOperationRbac } from "../openapi/agent-operation-manifest";
 import type { ProtectedCustomerData } from "@scalius/shared/plugins/protected-data";
+import type { LentAccess } from "../plugins/staff-in-app";
 
 export interface AgentPrincipal {
   kind: "agent";
@@ -45,8 +46,18 @@ export interface PluginPrincipal {
    * fields of its own records. Absent: neither (staff and customers by id only).
    */
   messaging?: { anyAddress: boolean; recipients: ReadonlyArray<{ object: string; field: string }> };
-  /** Host-attested staff initiating this invocation; absent for background jobs. */
-  operator?: { userId: string };
+  /**
+   * Host-attested staff initiating this invocation; absent for background jobs.
+   * `inApp`: they may open something of the app now; false ends what a run for
+   * them would send or start.
+   */
+  operator?: { userId: string; inApp?: boolean };
+  /**
+   * What the app's rights lend the operator beyond their own permissions
+   * (plugins/staff-in-app.ts), and `used`: the rights whose lending this call
+   * leaned on, for its audit row. Absent when nothing is lent.
+   */
+  lent?: LentAccess & { used: Set<string> };
 }
 
 /** Every non-human principal the operation dispatcher serves. */

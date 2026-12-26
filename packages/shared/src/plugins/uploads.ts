@@ -1,44 +1,51 @@
-// App uploads (packages/plugin-sdk/docs/apps.md, "Uploads"): a file staff
-// give one of an app's admin forms (a `file-field`, e.g. a CSV import). The
+// Files of an app (`ctx.files`, packages/plugin-sdk/docs/apps.md, "Files").
+// Today: a file staff give one of the app's admin forms (a `file-field`, e.g. a CSV import). The
 // dashboard sends the file to the platform first, which types it from its
 // bytes, stores it privately (the buyer-uploads store, `private/buyer-uploads/`)
 // bound to the app, and answers an upload id; the form then sends the id as
 // the field's value. The app hands the id to a background job
 // (`ctx.jobs.start(name, { input: { uploadId } })`, the input stays small)
-// and reads the file in bounded slices (`ctx.uploads.read`), one slice per
+// and reads the file in bounded slices (`ctx.files.read`), one slice per
 // step. An app reads only its own uploads. An upload lives until the app
-// deletes it (`ctx.uploads.delete`, e.g. when the import is done) or
+// deletes it (`ctx.files.delete`, e.g. when the import is done) or
 // `PLUGIN_UPLOAD_LIFETIME_SECONDS` after it was sent, when the platform's
 // sweep deletes it. Pure and free of zod: the sandbox wrapper bundles it.
 // Part of the versioned plugin API.
 
-import { BUYER_UPLOAD_ID_PATTERN, BUYER_UPLOAD_ORPHAN_SECONDS, type AdminUploadType } from "../buyer-uploads";
+import { BUYER_UPLOAD_ID_PATTERN, BUYER_UPLOAD_ORPHAN_SECONDS } from "../buyer-uploads";
 
-/** Upload ids, as `ctx.uploads` takes them: `bup_` and 24 URL-safe characters. */
+/** Upload ids, as `ctx.files` takes them: `bup_` and 24 URL-safe characters. */
 export const PLUGIN_UPLOAD_ID_PATTERN = BUYER_UPLOAD_ID_PATTERN;
-/** The most bytes one `ctx.uploads.read` answers (and its default `length`). */
+/** The most bytes one `ctx.files.read` answers (and its default `length`). */
 export const PLUGIN_UPLOAD_READ_MAX_BYTES = 256 * 1024;
 /** How long an upload the app never deleted is kept (the platform's sweep then deletes it). */
 export const PLUGIN_UPLOAD_LIFETIME_SECONDS = BUYER_UPLOAD_ORPHAN_SECONDS;
 
-/** One of the app's uploads (`ctx.uploads.get`). */
-export interface PluginUpload {
+/** What a file an app makes may be. The list only grows, at its end. */
+export const PLUGIN_FILE_TYPES = [
+  "text/csv", "text/plain", "application/json", "application/xml", "application/pdf",
+  "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "image/png", "image/jpeg",
+] as const;
+export type PluginFileType = (typeof PLUGIN_FILE_TYPES)[number];
+
+/** One of the app's files: given by staff, or made by the app. */
+export interface PluginFile {
   id: string;
-  /** The name staff's file had, cleaned, with the extension of its type. */
-  filename: string;
-  /** Typed from the bytes: `text/csv` is UTF-8 text without control characters or markup. */
-  mediaType: AdminUploadType;
+  /** Its name, cleaned, with the extension of its type. */
+  name: string;
+  /** A file staff gave is typed from its bytes: `text/csv` is UTF-8 text without control characters or markup. */
+  mediaType: PluginFileType;
   sizeBytes: number;
-  /** The admin route whose form took it. */
-  route: string;
+  /** The admin route whose form took it; null for a file the app made. */
+  route: string | null;
   /** ISO 8601. */
   createdAt: string;
   /** When the platform deletes it unless the app deleted it before (ISO 8601). */
   expiresAt: string;
 }
 
-/** One slice of a text upload (`ctx.uploads.read`). */
-export interface PluginUploadSlice {
+/** One slice of a file of text (`ctx.files.read`). */
+export interface PluginFileSlice {
   /** The slice as text (a byte-order mark at the start of the file left out). */
   text: string;
   /** The byte offset the slice starts at. */
@@ -85,11 +92,11 @@ export function pluginUploadSliceEnd(window: Uint8Array, atEnd: boolean): number
 const BYTE_ORDER_MARK = [0xef, 0xbb, 0xbf] as const;
 
 /**
- * The slice `ctx.uploads.read` answers for the bytes read at `offset` (the
+ * The slice `ctx.files.read` answers for the bytes read at `offset` (the
  * host and the test harness share it). `null` when `offset` falls inside a
  * character (never a `nextOffset` the platform answered).
  */
-export function pluginUploadSlice(window: Uint8Array, offset: number, sizeBytes: number): PluginUploadSlice | null {
+export function pluginUploadSlice(window: Uint8Array, offset: number, sizeBytes: number): PluginFileSlice | null {
   if (window.byteLength > 0 && !startsCharacter(window[0]!)) return null;
   const atEnd = offset + window.byteLength >= sizeBytes;
   const end = pluginUploadSliceEnd(window, atEnd);
@@ -99,7 +106,7 @@ export function pluginUploadSlice(window: Uint8Array, offset: number, sizeBytes:
   return { text: new TextDecoder().decode(body), offset, nextOffset, done: nextOffset >= sizeBytes, sizeBytes };
 }
 
-/** The read's checked bounds, or a message for `uploads_invalid`. */
+/** The read's checked bounds, or a message for `files_invalid`. */
 export function pluginUploadReadBounds(options: unknown): { ok: true; offset: number; length: number } | { ok: false; message: string } {
   const value = (options ?? {}) as { offset?: unknown; length?: unknown };
   if (typeof value !== "object" || Array.isArray(value)) return { ok: false, message: "options is { offset?, length? }." };

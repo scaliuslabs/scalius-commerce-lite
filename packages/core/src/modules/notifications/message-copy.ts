@@ -92,6 +92,8 @@ export interface MessageCopy {
     /** The provider was not asked: the saved key cannot be opened any more. */
     keyUnreadable: (channel: string) => string;
   };
+  /** Staff push when Meta refuses the WhatsApp template of sign-in codes. */
+  codeTemplateRefused: { title: string; body: string };
   /** Staff push when download links or gift cards waited 30 days for a channel and were given up. `orders` lists the first ones ("" for none), `more` counts the rest. */
   goodsNotSent: { title: (messages: number) => string; body: (orders: string, more: number) => string };
   /** Staff push when an ad platform refuses the store's saved settings, so its purchases wait. `days` is how old a purchase it still takes. */
@@ -243,6 +245,10 @@ const EN: MessageCopy = {
     title: (channel) => `${channel} messages are not going out`,
     body: (channel) => `The ${channel} provider refused your store's settings. Customer messages are waiting and go out once it works again. Check it in Settings → Notifications.`,
     keyUnreadable: (channel) => `The saved ${channel} key can no longer be opened. Customer messages are waiting and go out once you save the key again. Start in Settings → Notifications.`,
+  },
+  codeTemplateRefused: {
+    title: "WhatsApp sign-in codes are not going out",
+    body: "Meta refused your sign-in code template. In WhatsApp Manager, check that it is an approved Authentication template with a copy code button. Then check its name and language in Settings → Notifications.",
   },
   oldRate: {
     title: (market, stopped) => stopped ? `Buyers in ${market} can't order` : `Buyers in ${market} can't order for much longer`,
@@ -399,6 +405,10 @@ const BN: MessageCopy = {
     title: (channel) => `${channel} মেসেজ যাচ্ছে না`,
     body: (channel) => `${channel} সেবাদাতা আপনার স্টোরের সেটিংস গ্রহণ করেনি। কাস্টমারদের মেসেজ অপেক্ষায় আছে, আবার ঠিক হলে চলে যাবে। সেটিংস → নোটিফিকেশন থেকে দেখে নিন।`,
     keyUnreadable: (channel) => `সেভ করা ${channel} কী আর খোলা যাচ্ছে না। কাস্টমারদের মেসেজ অপেক্ষায় আছে, কী আবার সেভ করলে চলে যাবে। সেটিংস → নোটিফিকেশন থেকে শুরু করুন।`,
+  },
+  codeTemplateRefused: {
+    title: "হোয়াটসঅ্যাপে সাইন-ইন কোড যাচ্ছে না",
+    body: "Meta আপনার সাইন-ইন কোডের টেমপ্লেট গ্রহণ করেনি। WhatsApp Manager-এ দেখুন এটি কপি কোড বোতামসহ অনুমোদিত Authentication টেমপ্লেট কি না। তারপর সেটিংস → নোটিফিকেশন থেকে এর নাম ও ভাষা মিলিয়ে নিন।",
   },
   oldRate: {
     title: (market, stopped) => stopped ? `${market}-এর কাস্টমাররা অর্ডার করতে পারছেন না` : `${market}-এর কাস্টমাররা আর বেশিক্ষণ অর্ডার করতে পারবেন না`,

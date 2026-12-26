@@ -1,14 +1,18 @@
-// Payments: one bKash payment per Scalius attempt (createSession), finished
-// on the buyer's return (verifyReturn) and asked about later (queryPayment).
+// Payments: one bKash payment per Scalius attempt (createSession), finished on
+// the buyer's return (verifyReturn) and asked about later (queryPayment).
 //
-// bKash Tokenized Checkout charges nothing until the merchant calls Execute,
-// so a payment completes only through this app's own server-to-server call
-// for a paymentID it created. A return's query parameters are never trusted:
-// they name the payment to ask bKash about, and bKash's answer is the fact.
-// A return's cancel or failure releases the platform's attempt, but closes the
-// payment (no later return executes it) only once bKash itself reports it
-// ended: an unsigned return cannot end a payment the buyer is still paying,
-// and a success that follows still lands.
+// bKash takes no money until this app calls Execute, and a payment can be
+// executed once. An Execute before the buyer entered the PIN is refused and
+// ends the payment (the buyer's page stops working), though bKash goes on
+// reporting it Initiated. So bKash is always asked first, and Execute is sent
+// only for a payment the buyer finished (`verificationStatus` Complete) that
+// nobody executed (no `paymentExecuteTime`). A forged return can therefore
+// neither end a payment nor take one the buyer did not agree to: its
+// parameters only name the payment to ask about.
+//
+// A payment that was cancelled or failed also stays Initiated at bKash: only
+// Completed is final. The return's words then release the platform's attempt,
+// and the buyer's next try is a new attempt and a new bKash payment.
 
 import {
   ProviderError,
@@ -22,23 +26,17 @@ import {
   type PluginObjectCollection,
   type ProviderHttpRequest,
 } from "@scalius/plugin-sdk";
+import { takaToMinor } from "../sslcommerz";
 import {
-  BKASH_ID,
-  createBkashClient,
-  field,
-  isCompleted,
-  paymentStatus,
-  rejectionError,
-  takaToMinor,
-  type BkashAnswer,
-  type BkashClient,
+  BKASH_ID, BUYER_RUN_MS, bkashTime, createBkashClient, field, paymentStatus,
+  type BkashAnswer, type BkashClient, type BkashRejection,
 } from "./client";
 import { sha256Hex } from "./hash";
+import { EXECUTING, TAKA_ONLY, UNREADABLE } from "./words";
 
 type UnpaidKind = "cancelled" | "failed";
-type ReturnStatus = "success" | "failure" | "cancel";
 
-/** One bKash payment this app created (record id: bKash's paymentID): what returns and queries are checked against. */
+/** One bKash payment this app created (record id: bKash's paymentId): what returns and queries are checked against. */
 export interface PaymentRecord extends Record<string, unknown> {
   /** SHA-256 of the platform's attempt key: a retried createSession finds its payment by it. */
   attemptHash: string;
@@ -49,8 +47,9 @@ export interface PaymentRecord extends Record<string, unknown> {
   amountMinor: number;
   currency: string;
   redirectUrl: string;
-  /** Set once bKash reported the payment ended (`BKASH_ENDED`); it is never executed after that. */
-  closedAs: UnpaidKind | null;
+  /** When this app last sent an Execute, and whether bKash refused it for certain. */
+  executeSentAt?: number;
+  executeRefused?: boolean;
 }
 
 /** A payment this app created, with what an operation needs to settle it. */
@@ -61,68 +60,56 @@ interface KnownPayment {
   record: PaymentRecord;
 }
 
-/** bKash's statuses of a payment that can no longer complete (Initiated still can). */
-const BKASH_ENDED = new Set(["Cancelled", "Failed", "Expired"]);
-
-/** The `eventType` of every bKash fact. `eventId` is the capture's trxID, or `<paymentID>:<kind>`. */
+/** The `eventType` of every bKash fact. `eventId` is the capture's trxId, or `<paymentId>:<kind>`. */
 const EVENT_TYPE = "bkash.payment";
-/** A return may grant a token, Execute and Query: its share of the app's 30 s wall time. */
-const RETURN_BUDGET_MS = 25_000;
+/** bKash's time limit for an Execute, and some: one still Initiated after it did not take the money. */
+const EXECUTE_OVER_MS = 35_000;
+/** Kept of a return's time for asking bKash after an Execute without an answer. */
+const ASK_AGAIN_MS = 2_500;
+
+const isCompleted = (answer: BkashAnswer) => field(answer, "transactionStatus") === "Completed";
 
 function payments(ctx: PluginContext) {
   const objects = ctx.objects.bkash_payments as PluginObjectCollection<{ attempt_hash: string; data: PaymentRecord }>;
   return {
     get: async (id: string) => (await objects.get(id))?.data ?? null,
     put: (id: string, data: PaymentRecord) => objects.put(id, { attempt_hash: data.attemptHash, data }),
-    query: async (attemptHash: string) => {
-      const page = await objects.query({ where: { attempt_hash: attemptHash }, limit: 1 });
-      return { records: page.records.map((record) => ({ ...record, data: record.data.data })) };
-    },
+    ofAttempt: async (attemptHash: string) => (await objects.query({ where: { attempt_hash: attemptHash }, limit: 1 })).records[0],
   };
 }
 
-/** bKash pre-fills the wallet number from payerReference: the buyer's mobile number as 01XXXXXXXXX, else a blank. */
-function payerReferenceOf(phone: string): string {
-  const digits = phone.replace(/\D/g, "");
+/** bKash pre-fills the wallet number from a payerReference that is one: the buyer's mobile number as 01XXXXXXXXX, else null. */
+function walletOf(phone: string | undefined): string | null {
+  const digits = (phone ?? "").replace(/\D/g, "");
   const local = digits.startsWith("880") ? digits.slice(2) : digits;
-  return /^01[3-9]\d{8}$/.test(local) ? local : " ";
-}
-
-function isPaymentPage(url: string): boolean {
-  return url.startsWith("https://") && url.length <= 2048 && URL.canParse(url);
-}
-
-function returnStatusOf(value: string | undefined): ReturnStatus | null {
-  return value === "success" || value === "failure" || value === "cancel" ? value : null;
+  return /^01[3-9]\d{8}$/.test(local) ? local : null;
 }
 
 // ── createSession ───────────────────────────────────────────────────────────
 
 export async function createSession(input: PaymentSessionInput, ctx: PluginContext): Promise<PaymentSession> {
-  if (input.currency !== "BDT") throw new ProviderError("declined", "bKash charges only BDT.", { code: "bkash_currency" });
+  if (input.currency !== "BDT") throw new ProviderError("declined", TAKA_ONLY, { code: "bkash_currency" });
   const attemptHash = await sha256Hex(input.attemptKey);
-  const { records } = await payments(ctx).query(attemptHash);
-  const existing = records[0];
+  const existing = await payments(ctx).ofAttempt(attemptHash);
   // A retry of the same attempt gets the same bKash payment, never a second one.
-  if (existing) return { providerRef: existing.id, redirectUrl: existing.data.redirectUrl };
+  if (existing) return { providerRef: existing.id, redirectUrl: existing.data.data.redirectUrl };
 
-  const client = createBkashClient(ctx, input.requestTimeoutMs);
-  const reply = await client.post("create", {
-    mode: "0011",
-    payerReference: input.buyer.phone ? payerReferenceOf(input.buyer.phone) : " ",
-    // bKash sends the buyer back here with paymentID and status appended, whatever the outcome.
+  const client = createBkashClient(ctx, Math.min(input.requestTimeoutMs, BUYER_RUN_MS));
+  const reply = await client.post("payment/create", {
+    payerReference: walletOf(input.buyer.phone) ?? input.correlationId,
+    // bKash sends the buyer back here with paymentID, status and signature appended, whatever the outcome.
     callbackURL: input.urls.success,
     amount: input.wireAmount.decimal,
     currency: input.currency,
     intent: "sale",
     merchantInvoiceNumber: input.correlationId,
-  }, { mutating: true });
-  if (!reply.ok) throw rejectionError(reply.rejection, "bKash did not start the payment", { mutating: true });
+  });
+  if (!reply.ok) throw reply.rejection.error;
 
-  const paymentId = field(reply.answer, "paymentID");
+  const paymentId = field(reply.answer, "paymentId");
   const redirectUrl = field(reply.answer, "bkashURL");
-  if (!BKASH_ID.test(paymentId) || !isPaymentPage(redirectUrl)) {
-    throw new ProviderError("retryable", "bKash's answer did not include its payment page.", { uncertain: true, code: "bkash_unreadable" });
+  if (!BKASH_ID.test(paymentId) || !redirectUrl.startsWith("https://") || redirectUrl.length > 2048 || !URL.canParse(redirectUrl)) {
+    throw new ProviderError("retryable", UNREADABLE, { uncertain: true, code: "bkash_unreadable" });
   }
   await payments(ctx).put(paymentId, {
     attemptHash,
@@ -132,7 +119,6 @@ export async function createSession(input: PaymentSessionInput, ctx: PluginConte
     amountMinor: input.amountMinor,
     currency: input.currency,
     redirectUrl,
-    closedAs: null,
   });
   ctx.log.info("bKash payment created", { paymentId, orderId: input.orderId });
   return { providerRef: paymentId, redirectUrl };
@@ -141,65 +127,79 @@ export async function createSession(input: PaymentSessionInput, ctx: PluginConte
 // ── verifyReturn ────────────────────────────────────────────────────────────
 
 export async function verifyReturn(request: ProviderHttpRequest, ctx: PluginContext): Promise<PaymentVerification> {
-  const paymentId = request.query.paymentID ?? "";
-  const status = returnStatusOf(request.query.status);
-  if (!BKASH_ID.test(paymentId) || !status) {
+  const { paymentID: paymentId = "", status = "" } = request.query;
+  if (!BKASH_ID.test(paymentId) || !["success", "failure", "cancel"].includes(status)) {
     return { status: "invalid", reason: "The return does not name a bKash payment and its outcome." };
   }
   const record = await payments(ctx).get(paymentId);
   if (!record) return { status: "invalid", reason: "The return names a bKash payment this store did not create." };
 
-  const payment: KnownPayment = { ctx, client: createBkashClient(ctx, RETURN_BUDGET_MS), paymentId, record };
+  const payment: KnownPayment = { ctx, client: createBkashClient(ctx, BUYER_RUN_MS), paymentId, record };
   try {
-    if (status === "success" && record.closedAs === null) return await executeReturn(payment);
-    return await settleUnpaid(payment, record.closedAs ?? (status === "cancel" ? "cancelled" : "failed"));
+    const answer = await askedAbout(payment);
+    if (!answer) return { status: "invalid", reason: "bKash has no such payment." };
+    if (isCompleted(answer)) return { status: "event", event: confirmedEvent(payment, answer) };
+    const finishedByBuyer = field(answer, "verificationStatus") === "Complete";
+    if (status === "success" && finishedByBuyer) return await execute(payment, answer);
+    return released(payment, status === "cancel" ? "cancelled" : "failed", answer);
   } catch (error) {
     if (!(error instanceof ProviderError) || error.category === "misconfigured") throw error;
-    // bKash could not be asked (retry), or does not know the payment (invalid): never a guess.
-    return error.category === "retryable" ? { status: "retry", reason: error.message } : { status: "invalid", reason: error.message };
+    // bKash could not be asked (retry), or its answer is not this payment's (invalid): never a guess.
+    return { status: error.category === "retryable" ? "retry" : "invalid", reason: error.message };
   }
 }
 
 /**
- * A success return. Execute completes the payment; when bKash refuses (an
- * earlier return already executed it, the buyer never authorised it, or
- * bKash declined it) the payment's status decides.
+ * An Execute of this payment, this app's or one bKash shows, may still be
+ * taking the money: "Initiated" says nothing yet, and a second page opened now
+ * could be paid beside it.
  */
-async function executeReturn(payment: KnownPayment): Promise<PaymentVerification> {
-  const executed = await payment.client.post("execute", { paymentID: payment.paymentId }, { mutating: true });
-  if (executed.ok && isCompleted(executed.answer)) return confirmed(payment, executed.answer);
+function executing({ record }: KnownPayment, answer: BkashAnswer): boolean {
+  if (record.executeRefused) return false;
+  const executedAt = field(answer, "paymentExecuteTime");
+  const shownAt = executedAt ? bkashTime(executedAt) ?? Date.now() : 0;
+  return Date.now() - Math.max(shownAt, record.executeSentAt ?? 0) < EXECUTE_OVER_MS;
+}
 
-  const answer = await paymentStatus(payment.client, payment.paymentId);
-  if (isCompleted(answer)) return confirmed(payment, answer);
-  if (!executed.ok && !executed.rejection.transient) return close(payment, "failed", answer);
-  // bKash was busy, or took the execution without completing it: the payment may still complete.
+/** The buyer finished the payment on bKash's page: takes the money, once. */
+async function execute(payment: KnownPayment, asked: BkashAnswer): Promise<PaymentVerification> {
+  if (executing(payment, asked)) return { status: "retry", reason: "bKash is still completing this payment." };
+  // bKash executes a payment once: refused, or over without taking the money, it is no use any more.
+  if (payment.record.executeRefused || field(asked, "paymentExecuteTime")) return released(payment, "failed", asked);
+
+  const { ctx, client, paymentId } = payment;
+  const note = async (change: Partial<PaymentRecord>) => {
+    payment.record = { ...payment.record, ...change };
+    await payments(ctx).put(paymentId, payment.record);
+  };
+  // Noted before it is sent: whoever asks meanwhile must not call the payment unpaid.
+  await note({ executeSentAt: Date.now() });
+  let refusal: BkashRejection | null = null;
+  try {
+    const reply = await client.post("payment/execute", { paymentId }, ASK_AGAIN_MS);
+    if (reply.ok && isCompleted(reply.answer)) return { status: "event", event: confirmedEvent(payment, reply.answer) };
+    if (!reply.ok && !reply.rejection.error.uncertain) refusal = reply.rejection;
+  } catch (error) {
+    // Without an answer the money may be taken: bKash is asked. Anything else certainly did nothing.
+    if (!(error instanceof ProviderError)) throw error;
+    if (!error.uncertain) {
+      if (error.code !== "bkash_mismatch") await note({ executeSentAt: 0 });
+      throw error;
+    }
+  }
+
+  const after = await askedAbout(payment);
+  if (after && isCompleted(after)) return { status: "event", event: confirmedEvent(payment, after) };
+  if (after && refusal) {
+    await note({ executeRefused: true });
+    ctx.log.warn(refusal.error.message, { paymentId, orderId: payment.record.orderId, code: refusal.code });
+    return released(payment, "failed", after);
+  }
   return { status: "retry", reason: "bKash has not completed this payment yet." };
 }
 
-/** A cancel or failure return, or any return of a closed payment: unless bKash reports it completed, it is released. */
-async function settleUnpaid(payment: KnownPayment, kind: UnpaidKind): Promise<PaymentVerification> {
-  const answer = await paymentStatus(payment.client, payment.paymentId);
-  if (isCompleted(answer)) return confirmed(payment, answer);
-  return close(payment, kind, answer);
-}
-
-function confirmed(payment: KnownPayment, answer: BkashAnswer): PaymentVerification {
-  const mismatch = mismatchOf(payment, answer);
-  return mismatch ? { status: "invalid", reason: mismatch } : { status: "event", event: confirmedEvent(payment, answer) };
-}
-
-/**
- * Reports the payment cancelled or failed. It is closed (no later return
- * executes it) only when bKash reports it ended: a return's query is
- * unsigned, and bKash may still complete a payment it reports Initiated.
- */
-async function close(payment: KnownPayment, kind: UnpaidKind, answer: BkashAnswer): Promise<PaymentVerification> {
-  const mismatch = mismatchOf(payment, answer);
-  if (mismatch) return { status: "invalid", reason: mismatch };
-  const { ctx, client, paymentId, record } = payment;
-  if (record.closedAs === null && BKASH_ENDED.has(field(answer, "transactionStatus"))) {
-    await payments(ctx).put(paymentId, { ...record, closedAs: kind });
-  }
+/** Nothing was paid: the platform releases the attempt. bKash's payment stays as it is, and a success that follows still lands. */
+function released({ client, paymentId, record }: KnownPayment, kind: UnpaidKind, answer: BkashAnswer): PaymentVerification {
   return {
     status: "event",
     event: {
@@ -208,7 +208,6 @@ async function close(payment: KnownPayment, kind: UnpaidKind, answer: BkashAnswe
       eventId: `${paymentId}:${kind}`,
       orderId: record.orderId,
       providerRef: paymentId,
-      // The merchantInvoiceNumber bKash holds for this paymentID: the attempt the platform releases.
       correlationId: record.correlationId,
       details: { environment: client.environment, transactionStatus: field(answer, "transactionStatus").slice(0, 100) || null },
     },
@@ -222,44 +221,50 @@ export async function queryPayment(input: PaymentQueryInput, ctx: PluginContext)
   if (!record || record.orderId !== input.orderId) {
     throw new ProviderError("declined", "This bKash payment was not created for this order.", { code: "bkash_unknown_payment" });
   }
-  const payment: KnownPayment = { ctx, client: createBkashClient(ctx, input.requestTimeoutMs), paymentId: input.providerRef, record };
-  const answer = await paymentStatus(payment.client, payment.paymentId);
+  const payment: KnownPayment = {
+    ctx, client: createBkashClient(ctx, Math.min(input.requestTimeoutMs, BUYER_RUN_MS)), paymentId: input.providerRef, record,
+  };
+  const answer = await askedAbout(payment);
+  // bKash's own word that it holds no such payment (one from before V2, too): nothing was paid on it.
+  if (!answer) return { providerStatus: "Unknown to bKash" };
   const providerStatus = (field(answer, "transactionStatus") || "Unknown").slice(0, 100);
-  if (!isCompleted(answer)) return { providerStatus };
-  const mismatch = mismatchOf(payment, answer);
-  if (mismatch) throw new ProviderError("declined", mismatch, { code: "bkash_mismatch" });
-  return { providerStatus, event: confirmedEvent(payment, answer) };
+  if (isCompleted(answer)) return { providerStatus, event: confirmedEvent(payment, answer) };
+  if (executing(payment, answer)) throw new ProviderError("retryable", EXECUTING, { code: "bkash_executing" });
+  return { providerStatus };
 }
 
 // ── Checking bKash's answers ────────────────────────────────────────────────
 
-/**
- * Why bKash's answer cannot settle this payment, or null when it can: it
- * names another payment or invoice, or (completed) its capture differs from
- * what this app asked bKash to charge. Logged, as it should never happen.
- */
-function mismatchOf(payment: KnownPayment, answer: BkashAnswer): string | null {
-  const reason = answerMismatch(payment, answer);
-  if (reason) payment.ctx.log.error(reason, { paymentId: payment.paymentId });
-  return reason;
+/** Query Payment, checked to be about this payment; null when bKash has no such payment. */
+async function askedAbout(payment: KnownPayment): Promise<BkashAnswer | null> {
+  const answer = await paymentStatus(payment.client, payment.paymentId);
+  if (answer) assertThisPayment(payment, answer);
+  return answer;
 }
 
-function answerMismatch({ paymentId, record }: KnownPayment, answer: BkashAnswer): string | null {
-  const answeredId = field(answer, "paymentID");
-  const invoice = field(answer, "merchantInvoiceNumber");
-  if ((answeredId && answeredId !== paymentId) || (invoice && invoice !== record.correlationId)) {
-    return "bKash answered for another payment than the one it was asked about.";
+/** bKash's answer must name this payment and its invoice (Execute and Query name the invoice differently). */
+function assertThisPayment(payment: KnownPayment, answer: BkashAnswer): void {
+  const invoice = field(answer, "merchantInvoiceNumber") || field(answer, "merchantInvoice");
+  if (field(answer, "paymentId") !== payment.paymentId || invoice !== payment.record.correlationId) {
+    mismatch(payment, "bKash answered for another payment than the one it was asked about.");
   }
-  if (!isCompleted(answer)) return null;
-  if (!BKASH_ID.test(field(answer, "trxID"))) return "bKash reported the payment completed without a transaction id.";
-  if (field(answer, "currency") !== record.currency) return "bKash reports another currency than this payment's.";
-  if (takaToMinor(field(answer, "amount")) !== record.amountMinor) return "bKash reports another amount than this payment's.";
-  return null;
 }
 
-/** A checked completed answer as the confirmed event. The same capture gives the same event however it was reached. */
-function confirmedEvent({ client, paymentId, record }: KnownPayment, answer: BkashAnswer): PaymentEvent {
-  const trxId = field(answer, "trxID");
+/** Logged, as it should never happen, and nothing is applied. */
+function mismatch({ ctx, paymentId }: KnownPayment, reason: string): never {
+  ctx.log.error(reason, { paymentId });
+  throw new ProviderError("declined", reason, { code: "bkash_mismatch" });
+}
+
+/** A completed answer as the confirmed event, once it is what this app asked bKash to charge. The same capture gives the same event however it was reached. */
+function confirmedEvent(payment: KnownPayment, answer: BkashAnswer): PaymentEvent {
+  const { client, paymentId, record } = payment;
+  assertThisPayment(payment, answer);
+  const trxId = field(answer, "trxId");
+  if (!BKASH_ID.test(trxId)) mismatch(payment, "bKash reported the payment completed without a transaction id.");
+  if (field(answer, "currency") !== record.currency) mismatch(payment, "bKash reports another currency than this payment's.");
+  // A bKash coupon does not lower `amount`: bKash adds what the coupon paid.
+  if (takaToMinor(field(answer, "amount")) !== record.amountMinor) mismatch(payment, "bKash reports another amount than this payment's.");
   return {
     kind: "confirmed",
     eventType: EVENT_TYPE,

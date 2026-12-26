@@ -55,7 +55,7 @@ import {
   orderLinePropertyRows,
   resolveOrderDeliveryBlock,
   showsOrderLineGroupHeadings,
-  supportActionDescription,
+  cancellationRequestText,
 } from "@/lib/order-line-groups";
 import { buyerLineAddOnRows, readBuyerLineAddOns, rowItemsOnly } from "@scalius/shared/buyer-line-add-on-text";
 import { orderEntries, withoutBundleEntry, type OrderEntry } from "@/lib/order-bundles";
@@ -206,6 +206,14 @@ function chosenReturnItems(): Array<{ orderItemId: string; quantity: number }> |
   return chosen.length > 0 ? chosen : null;
 }
 
+/** What a request asks of the store, in the page's language: the API's own sentences are English. */
+function requestText(action: AccountOrderDetail["supportRequestActions"][number], order: AccountOrderDetail["order"]): string {
+  const words = accountCopy().order;
+  if (!action.eligible) return words.requestUnavailable;
+  if (action.type === "cancel_pre_shipment") return cancellationRequestText(order, copy);
+  return action.type === "return" ? words.returnRequestHelp : words.refundRequestHelp;
+}
+
 function renderSupport(detail: AccountOrderDetail): void {
   // A closed order (cancelled, refunded) offers no request: no "Send a request" line for it.
   const canRequest = detail.supportRequestActions.length > 0;
@@ -234,7 +242,7 @@ function renderSupport(detail: AccountOrderDetail): void {
     actions.innerHTML = detail.supportRequestActions.map((action) => `
       <button type="button" data-support-request-type="${escapeHtml(action.type)}" ${action.eligible ? "" : "disabled"} class="min-h-11 rounded-lg border border-border px-3 py-2 text-start text-sm transition-colors ${action.eligible ? "text-foreground hover:bg-muted" : "cursor-not-allowed text-muted-foreground"}">
         <span class="font-medium">${escapeHtml(getOrderReceiptSupportActionLabel(action.type, copy))}</span>
-        <span class="mt-0.5 block text-muted-foreground">${escapeHtml(action.eligible ? supportActionDescription(action, detail.order, copy) : action.disabledReason ?? supportActionDescription(action, detail.order, copy))}</span>
+        <span class="mt-0.5 block text-muted-foreground">${escapeHtml(requestText(action, detail.order))}</span>
       </button>`).join("");
   }
   const selected = detail.supportRequestActions.find((action) => action.type === selectedSupportType);

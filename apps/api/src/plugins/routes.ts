@@ -1,8 +1,9 @@
 // Plugin routes (packages/plugin-sdk/docs/apps.md, "Extension points" 4): every HTTP
 // request a plugin answers enters here and goes through `PluginHost.invokeRoute`.
 //
-//   /api/v1/plugins/<id>/admin/<route>[/<sub path>]     dashboard session, apps.view (+ apps.use to change); an
-//                                                       `external` one also takes a device signed in to the app (app-sign-in.ts)
+//   /api/v1/plugins/<id>/admin/<route>[/<sub path>]     dashboard session, apps.view (+ apps.use to change) or a right of
+//                                                       this app that opens it (staff-in-app.ts); an `external` one also
+//                                                       takes a device signed in to the app (app-sign-in.ts)
 //   /api/v1/plugins/<id>/public/<route>[/<sub path>]    unauthenticated, rate-limited per client
 //   /api/v1/plugins/<id>/webhooks/<name>[/<sub path>]   provider callbacks, raw body preserved
 //
@@ -45,7 +46,7 @@ import { PayloadTooLargeError, readLimitedText } from "@scalius/shared/request-b
 import { APP_SCREEN_HEADER, isAppRouteSubpath, readAppScreenHeader } from "@scalius/shared/plugins/route-path";
 import { appSignInAuth, unlessAppSignIn } from "./app-sign-in";
 import type { PluginHostOptions, PluginInvocationFailure } from "./host";
-import { staffHoldsScope } from "./staff-scope";
+import { staffInApp } from "./staff-in-app";
 
 export type PluginRouteSurface = "admin" | "public" | "webhooks";
 
@@ -270,20 +271,19 @@ export async function handlePluginRoute(c: Context<{ Bindings: Env }>, deps: Plu
   if (!methods.includes(method)) {
     return jsonError(405, "method_not_allowed", `Use ${methods.join(", ")}.`, { Allow: methods.join(", ") });
   }
+  let rights: readonly string[] = [];
   if (target.surface === "admin") {
     const route = installation.manifest.routes.admin.find((entry) => entry.name === target.name);
     if (c.get("appSignIn") && !route?.external) return jsonError(403, "forbidden", "This route answers only in the dashboard.");
     // A screen left open sends one person's work: never as whoever signed in beside it.
     const screen = c.req.header(APP_SCREEN_HEADER);
     if (screen && readAppScreenHeader(screen)?.personId !== (c.get("user") as { id?: string } | undefined)?.id) return jsonError(401, "other_person", "Another person is signed in now.");
-    // The app's approved grant cannot elevate the operator opening its UI: the
-    // run acts within their permissions (host.ts, `invokeRoute`), and a
-    // scope-gated route needs the scope granted and its staff permission
-    // before reading the body or invoking either plugin loader.
-    const staffPermissions = c.get("adminPermissions") as ReadonlySet<string> | undefined;
-    if (!staffHoldsScope(installation, route?.scope, staffPermissions)) {
-      return jsonError(403, "forbidden", "You do not have permission to perform this action.");
-    }
+    // Whether this person may open this route is asked before reading the body
+    // or invoking either plugin loader. What the run may then do is worked out
+    // again from the database (host.ts, `invokeRoute`).
+    const staff = staffInApp(installation, c.get("adminPermissions") as ReadonlySet<string> | undefined);
+    if (!route || !staff.opens(route, method)) return jsonError(403, "forbidden", "You do not have permission to perform this action.");
+    rights = staff.rights(method);
   }
   if (target.surface !== "admin") {
     if (!installation.grant.publicRoutes) return jsonError(404, "not_found", "This app is not available.");
@@ -319,8 +319,7 @@ export async function handlePluginRoute(c: Context<{ Bindings: Env }>, deps: Plu
     body: proxied ? withoutFormToken(parsed.body) : parsed.body,
     rawBody: target.surface === "webhooks" ? raw ?? "" : null,
     staffId: user?.id ?? null,
-    // No installed app declares rights yet (not-yet.ts).
-    rights: [],
+    rights,
     customer: proxied ? await proxiedCustomer(c, db, target.pluginId) : null,
     routes: target.surface === "public" ? STOREFRONT_CORE_ROUTES : null,
   };

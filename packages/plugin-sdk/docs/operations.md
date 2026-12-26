@@ -2536,7 +2536,6 @@ Body:
 | `delta` | integer | yes | -9007199254740991 to 9007199254740991 |
 | `reason` | "received" \| "correction" \| "damage" \| "theft" \| "return" \| "other" | yes |  |
 | `notes` | string |  | at most 500 characters |
-| `pool` | "stock" \| "preorderStock" |  | default `"stock"` |
 | `locationId` | string |  | 1 to 100 characters |
 | `expectedStockVersion` | integer |  | The SKU's stockVersion you read. Any stock change since is refused with 409 `stock_version_conflict` and nothing changes. Omit it to act on the stock as it is; at least 0 |
 
@@ -7775,7 +7774,7 @@ Type: { type: "resource", resourceType: "page" | "category" | "collection" | "pr
 | `otherCostsMinor` | integer | yes |  |
 | `taxMinor` | integer | yes |  |
 | `revision` | integer | yes |  |
-| `lines` | { id: string, variantId: string, quantity: integer, receivedQuantity: integer, unitCostMinor: integer, productId: string, productName: string \| null, sku: string, barcode: string \| null, optionLabel: string \| null, retired: boolean, currentCostMinor: integer \| null }[] | yes |  |
+| `lines` | { id: string, variantId: string, quantity: integer, receivedQuantity: integer, unitCostMinor: integer, productId: string, productName: string \| null, sku: string, barcode: string \| null, optionLabel: string \| null, retired: boolean, openQuantity: integer, currentCostMinor: integer \| null }[] | yes |  |
 | `orderedAt` | string \| null | yes | 1 to 40 characters; ISO 8601 date-time |
 | `receivedAt` | string \| null | yes | 1 to 40 characters; ISO 8601 date-time |
 | `cancelledAt` | string \| null | yes | 1 to 40 characters; ISO 8601 date-time |
@@ -7786,7 +7785,8 @@ Type: { type: "resource", resourceType: "page" | "category" | "collection" | "pr
 | `destination` | { id: string, name: string, code: string, status: string } | yes |  |
 | `notes` | string \| null | yes | The store's own notes |
 | `quantity` | integer | yes | Units ordered, every line |
-| `receivedQuantity` | integer | yes |  |
+| `receivedQuantity` | integer | yes | Units that arrived, those beyond the ordered quantity included |
+| `openQuantity` | integer | yes | Units still to come, summed by line |
 | `subtotalMinor` | integer | yes | Every line's quantity at its unit cost, in minor units |
 | `totalMinor` | integer | yes | The subtotal with shipping, other costs and tax, in minor units |
 | `createdBy` | string \| null | yes |  |

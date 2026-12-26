@@ -134,7 +134,7 @@ export function AppCardList({ cards, target, id, inline, className }: {
           app={app}
           title={card.title}
           route={card.route}
-          query={{ resource: target, id, surface: card.id }}
+          query={{ target, id, surface: card.id }}
           resource={{ target, id }}
           inline={inline}
         />

@@ -1,24 +1,20 @@
-// bKash (the Bangladesh pack's `bkash` feature): bKash Tokenized Checkout
-// (v1.2.0-beta) as a hosted payment provider, built only on the public
+// bKash (the Bangladesh pack's `bkash` feature): bKash Tokenized Checkout V2
+// without agreement, as a hosted payment provider, built only on the public
 // plugin contract.
 //
-// - Checkout (payments.ts): createSession creates one bKash payment per
-//   attempt the platform claimed and sends the buyer to bKash's page.
-// - Return (payments.ts): bKash sends the buyer back to the platform's
-//   callback. The app completes the payment with its own server-to-server
-//   Execute call (bKash charges nothing before it), or settles a cancelled,
-//   failed or repeated return with Query Payment. The return's parameters
-//   only name the payment to ask about.
-// - Webhooks: none. bKash's merchant notifications travel through AWS SNS
-//   and would need certificate-signature verification. They add nothing:
-//   a Tokenized Checkout payment completes only when this app executes it,
-//   so the return and the status query see every capture.
-// - Refunds (refunds.ts): bKash's refund API, sent at most once per
-//   idempotency key and probed, never resent, when an answer is lost.
-// - Protocol (client.ts): settings, the cached grant token, error mapping.
+// - payments.ts: a bKash payment per checkout attempt, executed once on the
+//   buyer's return, and only when bKash says the buyer finished it.
+// - refunds.ts: bKash's refund API, sent at most once per idempotency key and
+//   looked up in bKash's own list when an answer is lost.
+// - client.ts, token.ts, words.ts: the calls, the shared token within bKash's
+//   two sign-ins an hour, and bKash's error codes in words.
+//
+// No webhook: bKash's notice (IPN) tells only of completed payments, and one
+// of these completes only when this app executes it. README.md says what a
+// webhook would need.
 
 import { definePaymentProvider, ProviderError } from "@scalius/plugin-sdk";
-import { BKASH_HOSTS, createBkashClient } from "./client";
+import { BKASH_HOSTS, BUYER_RUN_MS, createBkashClient } from "./client";
 import { createSession, queryPayment, verifyReturn } from "./payments";
 import { refund, refundStatus } from "./refunds";
 
@@ -26,7 +22,7 @@ export { BKASH_HOSTS };
 
 /** Object types (the pack's `objects`). */
 export const BKASH_OBJECTS = {
-  // paymentID → the attempt it pays; a retried session is found by its attempt.
+  // bKash's paymentId → the attempt it pays; a retried session is found by its attempt.
   "bkash_payments": {
     name: "bKash payments",
     fields: [{ key: "attempt_hash", name: "Attempt hash", type: "single_line_text" as const }, { key: "data", name: "Payment", type: "json" as const }],
@@ -74,10 +70,11 @@ export const BKASH_PROVIDER = {
   operations: ["verifyReturn" as const, "queryPayment" as const, "refund" as const, "refundStatus" as const, "testConnection" as const],
   settings: ["bkash_environment", "bkash_app_key", "bkash_app_secret", "bkash_username", "bkash_password"],
   environmentSetting: "bkash_environment",
+  pageOpensOnce: true,
 };
 
-/** testConnection makes one token grant. */
-const CONNECTION_BUDGET_MS = 15_000;
+/** A payment id no payment has: bKash answers for it only with working keys. */
+const NO_PAYMENT = "TR0000ConnectionTest";
 
 export const bkashProviders = {
   bkash: definePaymentProvider({
@@ -89,18 +86,21 @@ export const bkashProviders = {
 
     verifyWebhook: () => ({
       status: "ignored",
-      reason: "bKash payments are confirmed on the buyer's return and by status queries.",
+      reason: "bKash payments are confirmed on the buyer's return and by asking bKash.",
     }),
 
     async testConnection(_input, ctx) {
       try {
-        const client = createBkashClient(ctx, CONNECTION_BUDGET_MS);
-        await client.authenticate();
-        return { ok: true, message: `Connected to bKash ${client.environment}.` };
+        const client = createBkashClient(ctx, BUYER_RUN_MS);
+        const reply = await client.post("query/payment", { paymentId: NO_PAYMENT });
+        if (!reply.ok && (reply.rejection.error.category === "misconfigured" || reply.rejection.code === "503")) throw reply.rejection.error;
+        return client.environment === "live"
+          ? { ok: true, message: { en: "Connected to bKash (Live).", bn: "বিকাশের সাথে সংযুক্ত (লাইভ)।" } }
+          : { ok: true, message: { en: "Connected to bKash's sandbox.", bn: "বিকাশের স্যান্ডবক্সের সাথে সংযুক্ত।" } };
       } catch (error) {
         // ProviderError messages are merchant-safe by construction: never a credential or a raw answer.
         // Busy or silent is no answer about the keys: that stays thrown.
-        if (error instanceof ProviderError && error.category !== "retryable") return { ok: false, message: error.message };
+        if (error instanceof ProviderError && error.category !== "retryable") return { ok: false, message: error.text };
         throw error;
       }
     },

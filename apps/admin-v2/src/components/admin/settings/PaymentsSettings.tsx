@@ -176,7 +176,7 @@ function MethodMarkImage({ row }: { row: PaymentMethodRow }) {
   if (row.kind === "built_in" && row.id in PROVIDER_MARKS) {
     return <OfficialProviderMark provider={row.id as ProviderMarkId} />;
   }
-  // An app's provider shows its own mark (SSLCommerz in the Bangladesh pack), else its app's icon (bKash, Nagad).
+  // An app's provider shows its own mark (the Bangladesh pack's bKash and SSLCommerz), else its app's icon.
   if (row.kind === "app" && row.appIcon) return <AppIcon src={row.appIcon} size="sm" />;
   // Cash, or an app without an icon: a neutral mark.
   const Icon = row.kind === "cod" ? Banknote : row.kind === "invoice" ? FileText : Wallet;

@@ -18,6 +18,7 @@ import { apiData } from "~/lib/api";
 import { categoryFormOptionsQueryOptions } from "~/lib/api-query-options/categories";
 import { collectionsByIdsQueryOptions } from "~/lib/api-query-options/collections";
 import { discountsQueryOptions } from "~/lib/api-query-options/discounts";
+import { withDashboardBasePath } from "~/lib/dashboard-base-path";
 import { fetchProducts, productsByIdsQueryOptions } from "~/lib/api-query-options/products";
 import { themeEditorFull } from "~/i18n/theme-editor-panes";
 import { formatDateTime, useMessages } from "~/i18n";
@@ -523,7 +524,8 @@ export function PromotionSelect({ id, value, onChange }: {
 }) {
   const t = useMessages(onlineStoreMessages);
   // Running discounts (a page of them): a countdown needs one with an end date.
-  const { data: page } = useQuery(discountsQueryOptions({ view: "active", limit: 90 }));
+  // Asked again when the merchant comes back from making one in another tab.
+  const { data: page } = useQuery({ ...discountsQueryOptions({ view: "active", limit: 90 }), staleTime: 0, refetchOnWindowFocus: true });
   const data = page?.discounts;
   const now = Date.now();
   const live = (data ?? []).filter((discount) =>
@@ -550,6 +552,10 @@ export function PromotionSelect({ id, value, onChange }: {
       placeholder={t("dealNoPromotion")}
       searchPlaceholder={t("searchPromotions")}
       emptyMessage={t("noPromotions")}
+      emptyAction={{
+        label: () => t("createPromotion"),
+        onSelect: () => window.open(withDashboardBasePath("/admin/discounts/new"), "_blank", "noopener"),
+      }}
       triggerClassName="w-full"
     />
   );

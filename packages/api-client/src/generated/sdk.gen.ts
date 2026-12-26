@@ -6119,6 +6119,8 @@ export const postApiV1AdminRbacUserPermissions = <ThrowOnError extends boolean =
 
 /**
  * List all available permissions
+ *
+ * The platform's own by area, and under `apps` what each approved app adds: its use, and its own rights with the access each lends inside that app alone.
  */
 export const getApiV1AdminRbacPermissions = <ThrowOnError extends boolean = false>(options?: Options<GetApiV1AdminRbacPermissionsData, ThrowOnError>): RequestResult<GetApiV1AdminRbacPermissionsResponses, GetApiV1AdminRbacPermissionsErrors, ThrowOnError> => (options?.client ?? client).get<GetApiV1AdminRbacPermissionsResponses, GetApiV1AdminRbacPermissionsErrors, ThrowOnError>({ url: '/api/v1/admin/rbac/permissions', ...options });
 
@@ -9008,7 +9010,7 @@ export const getApiV1AdminAppsByIdAssetsByAsset = <ThrowOnError extends boolean 
 /**
  * List what active apps add to the dashboard
  *
- * Pages (navigation entries, with their tabs), full screens, resource cards, actions, home widgets and providers of every active app, from their manifests. Their content comes from each app's own admin routes.
+ * Pages (navigation entries, with their tabs), full screens, resource cards, actions, home widgets and providers of every active app, from their manifests, as far as the caller may open them. Their content comes from each app's own admin routes.
  */
 export const getApiV1AdminAppsSurfaces = <ThrowOnError extends boolean = false>(options?: Options<GetApiV1AdminAppsSurfacesData, ThrowOnError>): RequestResult<GetApiV1AdminAppsSurfacesResponses, GetApiV1AdminAppsSurfacesErrors, ThrowOnError> => (options?.client ?? client).get<GetApiV1AdminAppsSurfacesResponses, GetApiV1AdminAppsSurfacesErrors, ThrowOnError>({ url: '/api/v1/admin/apps/surfaces', ...options });
 
@@ -9168,7 +9170,7 @@ export const putApiV1AdminAppsFunctionOrder = <ThrowOnError extends boolean = fa
 /**
  * Upload a file for one of an app's admin forms
  *
- * Multipart form: `file` and `route`, the admin route the form posts to (one the app declares for POST, PUT or PATCH). Needs apps.use and, for a scope-gated route, the route's scope. The type is read from the bytes (CSV: UTF-8 text); the file stays private to the app, which reads it with ctx.uploads. Files the app does not delete are deleted after 72 hours.
+ * Multipart form: `file` and `route`, the admin route the form posts to (one the app declares for POST, PUT or PATCH). Needs what the form's route needs of staff: apps.use, or a right of the app that opens it, and the route's scope when it names one. The type is read from the bytes (CSV: UTF-8 text); the file stays private to the app, which reads it with ctx.files. Files the app does not delete are deleted after 72 hours.
  */
 export const postApiV1AdminAppsByIdUploads = <ThrowOnError extends boolean = false>(options: Options<PostApiV1AdminAppsByIdUploadsData, ThrowOnError>): RequestResult<PostApiV1AdminAppsByIdUploadsResponses, PostApiV1AdminAppsByIdUploadsErrors, ThrowOnError> => (options.client ?? client).post<PostApiV1AdminAppsByIdUploadsResponses, PostApiV1AdminAppsByIdUploadsErrors, ThrowOnError>({
     ...formDataBodySerializer,
@@ -9183,7 +9185,7 @@ export const postApiV1AdminAppsByIdUploads = <ThrowOnError extends boolean = fal
 /**
  * Read the document of an app's full screen
  *
- * The app's own script and stylesheet in a page of the store, whose policy gives it an opaque origin and no network. Needs apps.view and, for a scope-gated screen, the scope's staff permission.
+ * The app's own script and stylesheet in a page of the store, whose policy gives it an opaque origin and no network. Needs apps.view, or a right of the app that opens the screen, and the scope's staff permission when the screen names one.
  */
 export const getApiV1AdminAppsByIdScreensByScreen = <ThrowOnError extends boolean = false>(options: Options<GetApiV1AdminAppsByIdScreensByScreenData, ThrowOnError>): RequestResult<GetApiV1AdminAppsByIdScreensByScreenResponses, GetApiV1AdminAppsByIdScreensByScreenErrors, ThrowOnError> => (options.client ?? client).get<GetApiV1AdminAppsByIdScreensByScreenResponses, GetApiV1AdminAppsByIdScreensByScreenErrors, ThrowOnError>({ url: '/api/v1/admin/apps/{id}/screens/{screen}', ...options });
 

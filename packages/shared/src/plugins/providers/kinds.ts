@@ -5,7 +5,7 @@
 // courier_history, tax, translation, ai, messaging, push, search, address,
 // fx, identity, payout). The platform's own adapters (COD, Stripe, the email
 // providers, Web Push) and app providers (the Bangladesh pack's SSLCommerz,
-// couriers, SMS gateways and courier-history checkers; bKash; Nagad)
+// couriers, SMS gateways and courier-history checkers; bKash)
 // implement the same port; core code resolves a provider by id and
 // never asks which kind of implementation it got. Ports are part of the
 // versioned plugin API (`PLUGIN_API_VERSION`): within a version they change

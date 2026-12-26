@@ -16,7 +16,7 @@ import {
   type TableRowData,
 } from "./table-config";
 import { ACTIONS_COLUMN, SELECT_COLUMN, isPrimaryColumn, useColumnLayout, useElementWidth } from "./column-layout";
-import { ColumnLayoutContext, ColumnMenuContext, DataTableColumnMenu } from "./DataTableColumnMenu";
+import { ColumnLayoutContext, ColumnMenuContext, DataTableColumnMenu, columnLabel } from "./DataTableColumnMenu";
 import { TableSortMenu } from "./DataTableSortMenu";
 import {
   Table as UITable,
@@ -32,6 +32,7 @@ import { useMessages } from "~/i18n";
 import { resourceMessages } from "~/i18n/resource";
 import { DataTablePagination, type DataTableCursorPaging } from "./DataTablePagination";
 import { DataTableRefetchBar } from "./DataTableRefetchBar";
+import { isNumericColumn } from "./column-attributes";
 import { DataTableBodyRow, DataTableHeadCell, rowClickHandler, type RowDensity } from "./DataTableBodyRow";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { CardRowContext } from "./RowLink";
@@ -278,6 +279,10 @@ export function DataTable<TData extends TableRowData>({
     const render = (cell: (typeof cells)[number]) => (
       <div key={cell.id} className="min-w-0">{flexRender(cell.column.columnDef.cell, cell.getContext())}</div>
     );
+    // A card has no headings, so a bare number brings its column's name.
+    const renderFact = (cell: (typeof cells)[number]) => isNumericColumn(cell.column) && !cell.column.columnDef.meta?.named
+      ? <div key={cell.id} className="flex min-w-0 gap-1"><span>{columnLabel(cell.column)}</span>{render(cell)}</div>
+      : render(cell);
     const slot = (name: "primary" | "secondary" | "status") =>
       cells.filter((cell) => cell.column.columnDef.meta?.mobile === name);
     const primary = cells.filter((cell) => isPrimaryColumn(cell.column));
@@ -308,7 +313,7 @@ export function DataTable<TData extends TableRowData>({
           ) : (
             <div className="flex min-h-11 min-w-0 flex-1 flex-col justify-center gap-1 py-1.5">{body}</div>
           )}
-          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-body text-muted-foreground">{secondary.map(render)}</div>
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-body text-muted-foreground">{secondary.map(renderFact)}</div>
         </div>
         <div className="flex shrink-0 items-center gap-1">
           {slot("status").map(render)}

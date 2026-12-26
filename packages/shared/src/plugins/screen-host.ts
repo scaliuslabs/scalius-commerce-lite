@@ -15,6 +15,7 @@ import {
 } from "./screens";
 import { isAppRouteSubpath } from "./route-path";
 import type { PLUGIN_HTTP_METHODS } from "./manifest";
+import { DOWNLOADS_NOT_YET } from "./not-yet";
 
 /** A request the screen's promise rejects with; `status` when the store answered. */
 export class ScreenHostError extends Error {
@@ -284,6 +285,9 @@ export function createScreenHost(options: ScreenHostOptions) {
       } finally {
         printing = false;
       }
+    },
+    async download() {
+      throw new ScreenHostError("failed", DOWNLOADS_NOT_YET);
     },
     async scan() {
       if (scanning) throw new ScreenHostError("busy", "The scanner is open.");

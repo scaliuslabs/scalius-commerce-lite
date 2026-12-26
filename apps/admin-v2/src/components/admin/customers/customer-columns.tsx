@@ -17,7 +17,7 @@ type Translate = (key: keyof (typeof customersMessages)["en"], vars?: Record<str
  */
 export const CUSTOMER_COLUMN_LAYOUT = {
   name: { mobile: "primary", maxWidth: 240, minWidth: 252 },
-  totalOrders: { mobile: "secondary", numeric: true, priority: 60, minWidth: { en: 120, bn: 140 } },
+  totalOrders: { mobile: "secondary", numeric: true, named: true, priority: 60, minWidth: { en: 120, bn: 140 } },
   totalSpent: { mobile: "secondary", numeric: true, priority: 80, minWidth: 120 },
 } as const;
 

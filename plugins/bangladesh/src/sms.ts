@@ -1,7 +1,5 @@
 // The Bangladesh SMS gateways behind the SMS port: SMS.net.bd, BDBulkSMS
-// (GreenWeb), MIM SMS and GenNet iSMS. Moved from core
-// (packages/core/src/integrations/sms/providers/*) with the same requests,
-// answers and retry rules; only the transport is the app's `ctx.http`.
+// (GreenWeb) and MIM SMS, over the app's `ctx.http`.
 //
 // - The platform checks the provider's own settings before every send
 //   (`providers.sms[].settings`: set, readable, not a placeholder) and calls
@@ -11,17 +9,17 @@
 //   store's account (sms-diagnostics.ts), `retryable` when it can pass later.
 //   A request that could not complete (timeout, network) is `uncertain` too:
 //   the gateway may already have sent it, and the platform repeats it only
-//   for a gateway that declares `dedupesOnIdempotencyKey` (GenNet, which dedupes on
-//   `csms_id`); a lost SMS.net.bd, BDBulkSMS or MIM answer is final.
+//   for a gateway that declares `dedupesOnIdempotencyKey`, which none of these
+//   does: a lost answer is final.
 // - Answers keep no phone number, e-mail address or credential
 //   (sms-diagnostics.ts), and nothing here logs a request or a response.
 
-import { ProviderError, defineSmsProvider, type MessageSent, type PluginContext, type PluginHttpResponse, type SmsSendInput } from "@scalius/plugin-sdk";
+import { ProviderError, defineSmsProvider, type MessageSent, type PluginContext, type PluginHttpResponse, type ProviderErrorCategory, type SmsSendInput } from "@scalius/plugin-sdk";
 import { multipartForm, optionalText, platformErrorCode, requireText } from "./common";
 import { sanitizeSmsProviderDiagnostic, smsRefusal } from "./sms-diagnostics";
 
-/** The gateways' hosts (GenNet gives each account its own subdomain). */
-export const SMS_HOSTS = ["api.sms.net.bd", "api.bdbulksms.net", "api.mimsms.com", "*.gennet.com.bd"] as const;
+/** The gateways' hosts. */
+export const SMS_HOSTS = ["api.sms.net.bd", "api.bdbulksms.net", "api.mimsms.com"] as const;
 
 const SEND_TIMEOUT_MS = 15_000;
 
@@ -63,9 +61,10 @@ function withoutSecret(text: string | undefined, secret: string): string | undef
   return text === undefined ? undefined : text.split(secret).join("[redacted]");
 }
 
-function refused(rawStatus: string, response: PluginHttpResponse, secret: string): ProviderError {
+/** `category` where the gateway documents its codes; else its words say it. */
+function refused(rawStatus: string, response: PluginHttpResponse, secret: string, category?: ProviderErrorCategory): ProviderError {
   const status = withoutSecret(rawStatus, secret)!;
-  return new ProviderError(smsRefusal(status, response.ok ? undefined : response.status), sanitizeSmsProviderDiagnostic(status) ?? "The gateway refused the message.", {
+  return new ProviderError(category ?? smsRefusal(status, response.ok ? undefined : response.status), sanitizeSmsProviderDiagnostic(status) ?? "The gateway refused the message.", {
     code: "bangladesh_sms_refused",
   });
 }
@@ -75,10 +74,19 @@ function sent(providerRef: string | undefined, rawStatus: string | undefined, se
   return { ...(providerRef ? { providerRef } : {}), ...(status ? { rawStatus: status } : {}) };
 }
 
-/** +8801XXXXXXXXX → 8801XXXXXXXXX, as SMS.net.bd, MIM SMS and GenNet take it. */
+/** +8801XXXXXXXXX → 8801XXXXXXXXX, as SMS.net.bd and MIM SMS take it. */
 const withoutPlus = (to: string) => to.replace(/^\+/, "");
 
-// ── SMS.net.bd: one API key, multipart form POST ─────────────────────────
+// ── SMS.net.bd (now sms.bd): one API key, multipart form POST ────────────
+
+/** Its error codes (sms.bd/api, "Error Codes"). 409 is a fault on its side, which can pass. */
+const SMSNETBD_REFUSALS: Readonly<Record<number, ProviderErrorCategory>> = {
+  // This message: a parameter, its schedule, its text (empty, too long, blocked), its number, no balance left for it.
+  400: "declined", 412: "declined", 414: "declined", 415: "declined", 416: "declined", 417: "declined", 420: "declined",
+  // The account: its rights, its key, its end, its sender ID.
+  403: "misconfigured", 405: "misconfigured", 410: "misconfigured", 411: "misconfigured", 413: "misconfigured",
+  409: "retryable",
+};
 
 export async function sendSmsNetBd(input: SmsSendInput, ctx: PluginContext): Promise<MessageSent> {
   const apiKey = requireText(ctx, "smsnetbd_api_key", "SMS.net.bd API key");
@@ -96,7 +104,7 @@ export async function sendSmsNetBd(input: SmsSendInput, ctx: PluginContext): Pro
     const requestId = json.data?.request_id;
     return sent(requestId !== undefined && requestId !== null ? String(requestId) : undefined, json.msg, apiKey);
   }
-  throw refused(`error=${json.error}: ${json.msg}`, response, apiKey);
+  throw refused(`error=${json.error}: ${json.msg}`, response, apiKey, SMSNETBD_REFUSALS[json.error]);
 }
 
 // ── BDBulkSMS (GreenWeb): token, JSON POST ───────────────────────────────
@@ -116,22 +124,21 @@ export async function sendBdBulkSms(input: SmsSendInput, ctx: PluginContext): Pr
   throw refused(first?.statusmsg ?? "Unknown error", response, token);
 }
 
-// ── MIM SMS: username + API key + registered sender name, JSON POST ──────
+// ── MIM SMS API v2 (mimsms.com/files/openapi.yaml): username + API key + registered sender name, JSON POST ──────
 
 export async function sendMimSms(input: SmsSendInput, ctx: PluginContext): Promise<MessageSent> {
   const userName = requireText(ctx, "mimsms_username", "MIM SMS username (email)");
   const apiKey = requireText(ctx, "mimsms_api_key", "MIM SMS API key");
   const senderName = requireText(ctx, "mimsms_sender_name", "MIM SMS sender name");
-  const response = await post(ctx, "MIM SMS", "https://api.mimsms.com/api/SmsSending/SMS", {
+  const response = await post(ctx, "MIM SMS", "https://api.mimsms.com/api/V2/SMS", {
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({
-      UserName: userName,
-      Apikey: apiKey,
-      MobileNumber: withoutPlus(input.to),
-      CampaignId: "null",
-      SenderName: senderName,
-      TransactionType: "T", // Transactional: required for OTP.
-      Message: input.text,
+      apiKey,
+      userName,
+      senderName,
+      transactionType: "T", // Transactional: required for OTP.
+      mobileNumber: withoutPlus(input.to),
+      message: input.text,
     }),
   });
   const json = await readJson<{ statusCode: string; status: string; trxnId: string; responseResult: string }>(response);
@@ -140,55 +147,7 @@ export async function sendMimSms(input: SmsSendInput, ctx: PluginContext): Promi
   throw refused(`${json.statusCode}: ${json.responseResult}`, response, apiKey);
 }
 
-// ── GenNet iSMS: account domain + API token + SID, JSON POST ─────────────
-
-/** Why a GenNet base URL cannot be used, or null. Its host must be a gennet.com.bd subdomain (the app's allowed hosts). */
-export function gennetBaseUrlIssue(baseUrl: string): string | null {
-  try {
-    const parsed = new URL(baseUrl);
-    if (parsed.protocol !== "https:" || parsed.username || parsed.password || parsed.search || parsed.hash) {
-      return "Gennet base URL must be an absolute HTTPS URL without credentials, query parameters, or a fragment";
-    }
-    if (!parsed.hostname.toLowerCase().endsWith(".gennet.com.bd")) {
-      return "Gennet base URL must be your account's address on gennet.com.bd";
-    }
-    return null;
-  } catch {
-    return "Gennet base URL must be a valid absolute HTTPS URL";
-  }
-}
-
-/** csms_id is unique per day: the caller's deterministic reference, so a retry dedupes at GenNet. */
-export function normalizeCsmsId(idempotencyKey?: string): string {
-  const cleaned = (idempotencyKey ?? "").replace(/[^a-zA-Z0-9]/g, "").slice(0, 20);
-  return cleaned.length > 0 ? cleaned : crypto.randomUUID().replace(/-/g, "").slice(0, 20);
-}
-
-export async function sendGennet(input: SmsSendInput, ctx: PluginContext): Promise<MessageSent> {
-  const apiToken = requireText(ctx, "gennet_api_token", "Gennet API token");
-  const baseUrl = requireText(ctx, "gennet_base_url", "Gennet base URL");
-  const sid = requireText(ctx, "gennet_sid", "Gennet SID (sender ID)");
-  const issue = gennetBaseUrlIssue(baseUrl);
-  if (issue) throw new ProviderError("misconfigured", `${issue}.`, { code: "bangladesh_gennet_base_url" });
-  const csmsId = normalizeCsmsId(input.idempotencyKey);
-  const response = await post(ctx, "GenNet", `${baseUrl.replace(/\/$/, "")}/api/v3/send-sms`, {
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ api_token: apiToken, sid, msisdn: withoutPlus(input.to), sms: input.text, csms_id: csmsId }),
-  });
-  const json = await readJson<{ status: string; status_code: number; error_message: string; smsinfo?: Array<{ reference_id?: string }> }>(response);
-  if (!json) throw unreadable(response);
-  if (response.ok && json.status === "SUCCESS" && json.status_code === 200) {
-    return { providerRef: json.smsinfo?.[0]?.reference_id || csmsId, rawStatus: "SUCCESS" };
-  }
-  // A duplicate csms_id (4023): this message was already sent.
-  if (response.ok && json.status_code === 4023) {
-    return { providerRef: csmsId, rawStatus: "Duplicate csms_id - already sent" };
-  }
-  throw refused(`${json.status_code}: ${json.error_message}`, response, apiToken);
-}
-
 // ── Connection tests: each gateway's balance read, which sends nothing ────
-// GenNet documents no read an account can make, so it has no test.
 
 type Tested = { ok: boolean; message: string };
 
@@ -228,9 +187,9 @@ export const testMimSms = (ctx: PluginContext): Promise<Tested> => {
   const apiKey = requireText(ctx, "mimsms_api_key", "MIM SMS API key");
   const userName = requireText(ctx, "mimsms_username", "MIM SMS username (email)");
   return balance("MIM SMS", apiKey, async () => {
-    const response = await post(ctx, "MIM SMS", "https://api.mimsms.com/api/SmsSending/balanceCheck", {
+    const response = await post(ctx, "MIM SMS", "https://api.mimsms.com/api/V2/BalanceCheck", {
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ UserName: userName, Apikey: apiKey }),
+      body: JSON.stringify({ apiKey, userName }),
     });
     const json = await readJson<{ statusCode?: string; responseResult?: string }>(response);
     return { response, refusal: json?.statusCode === "200" ? null : json?.responseResult ?? "The answer could not be read." };
@@ -241,5 +200,4 @@ export const smsProviders = {
   smsnetbd: defineSmsProvider({ send: sendSmsNetBd, testConnection: (_input, ctx) => testSmsNetBd(ctx) }),
   bdbulksms: defineSmsProvider({ send: sendBdBulkSms, testConnection: (_input, ctx) => testBdBulkSms(ctx) }),
   mimsms: defineSmsProvider({ send: sendMimSms, testConnection: (_input, ctx) => testMimSms(ctx) }),
-  gennet: defineSmsProvider({ send: sendGennet }),
 };

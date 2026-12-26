@@ -85,6 +85,11 @@ export const messagingTemplateSchema = z.object({
   language: z.string().regex(/^[a-z]{2,3}(?:_[A-Z]{2})?$/),
   /** The body values in order. */
   parameters: z.array(z.string().max(1024)).max(10).default([]),
+  /**
+   * The value of the template's one button (Meta: `sub_type: "url"`, `index: "0"`).
+   * Present on a sign-in code, whose template needs the code in the body and in its button.
+   */
+  buttonParameter: z.string().min(1).max(1024).optional(),
 }).strict();
 
 export const messagingSendInputSchema = z.object({

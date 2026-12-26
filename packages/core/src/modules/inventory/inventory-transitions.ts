@@ -152,7 +152,6 @@ type InventoryTransitionMovementClaim = {
     orderId: string;
     type: "reserved" | "preorder_reserved" | "deducted" | "preorder_deducted" | "released" | "restored";
     quantity: number;
-    notes: string;
     createdBy: string | null;
     /** Deducts and restores name where units moved; reserves and releases move none. */
     locationId: string | null;
@@ -1461,7 +1460,6 @@ async function buildTransitionMovementClaims(
         });
         claims.push({
             ...identities[claims.length]!,
-            notes: getTransitionMovementNotes(order.id, operation, entry.quantity),
             createdBy,
             locationId: locationIdByVariant.get(entry.variantId) ?? null,
             ...edge,
@@ -1552,7 +1550,7 @@ function buildTransitionMovementInsert(
                 ${claim.quantity},
                 ${claim.previousStock},
                 ${claim.newStock},
-                ${claim.notes},
+                NULL,
                 ${claim.createdBy},
                 ${claim.ledgerVersion},
                 ${claim.pool},
@@ -1813,23 +1811,6 @@ function getTransitionMovementType(
     if (operation === "release") return "released";
     if (operation === "reserve") return pool === "preorder" ? "preorder_reserved" : "reserved";
     return "restored";
-}
-
-function getTransitionMovementNotes(
-    orderId: string,
-    operation: InventoryTransitionOperation,
-    quantity: number,
-): string {
-    if (operation === "deduct") {
-        return `Stock deducted on order status transition for order ${orderId}`;
-    }
-    if (operation === "release") {
-        return `Released ${quantity} reserved units on order status transition for order ${orderId}`;
-    }
-    if (operation === "restore") {
-        return `Restored ${quantity} deducted units on order status transition for order ${orderId}`;
-    }
-    return `Reserved ${quantity} units on order status transition for order ${orderId}`;
 }
 
 async function createTransitionMovementId(input: {

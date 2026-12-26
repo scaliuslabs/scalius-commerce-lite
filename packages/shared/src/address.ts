@@ -264,10 +264,35 @@ export type DisplayAddress = Partial<Pick<PostalAddress,
   & { countryCode?: string | null };
 
 /**
+ * Countries that write the postal code before the city ("50667 Köln"), from
+ * their formats in address-metadata.data.ts, which a browser never loads;
+ * address.test.ts holds the two together.
+ */
+const POSTAL_CODE_FIRST: ReadonlySet<string> = new Set((
+  "AD AR AT AX AZ BA BE BG BL CH CL CV CY CZ DE DK DO DZ EE EH ES ET FI FO FR GE GF GL GP GR GW HR HT " +
+  "IS IT KG KW LA LI LR LT LU MA MC MD ME MF MG MK MQ MX MY MZ NC NE NL NO PF PL PM PT PY RE RS SE SI " +
+  "SJ SK SM SN TJ TM TN TR TZ UY UZ VA WF XK YT ZM"
+).split(" "));
+
+/**
+ * The places of an address outside Bangladesh, in its country's order: the
+ * district, the city and the region, with the postal code before the city
+ * or after the region.
+ */
+export function addressPlaces(address: DisplayAddress): string[] {
+  const join = (...parts: Array<string | null | undefined>) => parts.map((part) => part?.trim()).filter(Boolean).join(" ");
+  const codeFirst = POSTAL_CODE_FIRST.has(address.countryCode ?? "");
+  return [
+    join(address.dependentLocality),
+    codeFirst ? join(address.postalCode, address.locality) : join(address.locality),
+    codeFirst ? join(address.adminArea) : join(address.adminArea, address.postalCode),
+  ].filter(Boolean);
+}
+
+/**
  * One line for lists, cards, invoices and messages. A Bangladesh address
  * reads as it always has (line, area, thana, city); another country reads
- * line, line 2, district, city, region, postal code and, when a resolver is
- * given, the country name.
+ * line, line 2, its places and, when a resolver is given, the country name.
  */
 export function formatAddressInline(
   address: DisplayAddress,
@@ -287,9 +312,7 @@ export function formatAddressInline(
   return [
     address.line1,
     address.line2,
-    address.dependentLocality,
-    address.locality,
-    [address.adminArea, address.postalCode].filter(Boolean).join(" "),
+    ...addressPlaces({ ...address, countryCode: country }),
     options.countryName ? options.countryName(country) : country,
   ].filter((part): part is string => Boolean(part && part.trim())).join(", ");
 }

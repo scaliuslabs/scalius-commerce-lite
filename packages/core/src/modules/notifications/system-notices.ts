@@ -63,6 +63,17 @@ export async function sendChannelBlockedNotice(
   });
 }
 
+/** Meta refused the store's WhatsApp template for sign-in codes, so no buyer gets one there. At most once a day. */
+export async function sendCodeTemplateRefusedNotice(db: Database, env: Env): Promise<void> {
+  if (!(await claimSystemKv(db, "notice:code-template-refused", new Date().toISOString().slice(0, 10)))) return;
+  const copy = MESSAGE_COPY[(await readStoreIdentity(db)).language].codeTemplateRefused;
+  await sendAdminPushNotice(db, env, {
+    ...copy,
+    link: resolveDashboardLink(env, "/admin/settings/notifications"),
+    data: { channel: "whatsapp", notificationType: "code_template_refused" },
+  });
+}
+
 /**
  * Bought goods (download links, gift cards) that waited their last day for a
  * message channel and were given up. The sweep calls it at most once a day,

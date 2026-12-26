@@ -5,6 +5,7 @@
 
 import { trimTrailingCharacter } from "@scalius/shared/text-scan";
 import { MethodNotAllowedError, NotFoundError } from "../../../errors";
+import { holdsAppPermission } from "../app-rights";
 import { PERMISSIONS } from "../permissions";
 import { ROUTE_PERMISSIONS } from "./routes.gen";
 import type { HttpMethod, RoutePermission, RoutePermissionTable } from "./shared";
@@ -14,9 +15,10 @@ const HTTP_METHODS: readonly HttpMethod[] = ["GET", "POST", "PUT", "PATCH", "DEL
 /**
  * An app's own dashboard routes (`/api/v1/plugins/<id>/admin/<route>/...`), at
  * any depth: apps declare them, so the contract does not. Reading an app's
- * pages needs apps.view; its mutating actions also need apps.use.
+ * pages needs apps.view; its mutating actions also need apps.use; either way
+ * a permission of this one app will do, as far as its manifest lets it.
  */
-const APP_ADMIN_ROUTE = /^\/api\/v1\/plugins\/[^/]+\/admin\/./;
+const APP_ADMIN_ROUTE = /^\/api\/v1\/plugins\/([^/]+)\/admin\/./;
 const APP_ADMIN_READ: RoutePermission = { permission: PERMISSIONS.APPS_VIEW };
 const APP_ADMIN_WRITE: RoutePermission = { allOf: [PERMISSIONS.APPS_VIEW, PERMISSIONS.APPS_USE] };
 
@@ -62,7 +64,8 @@ function find(node: RouteNode, segments: readonly string[], index: number, metho
 
 export function getRoutePermission(pathname: string, method: HttpMethod): RoutePermission | null {
   const path = `/${trimTrailingCharacter(pathname.replace(/^\//, ""), "/")}`;
-  if (APP_ADMIN_ROUTE.test(path)) return HTTP_METHODS.includes(method) ? (method === "GET" ? APP_ADMIN_READ : APP_ADMIN_WRITE) : null;
+  const pluginId = APP_ADMIN_ROUTE.exec(path)?.[1];
+  if (pluginId) return HTTP_METHODS.includes(method) ? { ...(method === "GET" ? APP_ADMIN_READ : APP_ADMIN_WRITE), orOfApp: pluginId } : null;
   return find(routeTable(), path.split("/").slice(1), 0, method);
 }
 
@@ -95,6 +98,7 @@ export function routeRuleAllows(
   options: { anyAdmin: boolean },
 ): boolean {
   if (rule.allowAnyAdmin) return options.anyAdmin;
+  if (rule.orOfApp && holdsAppPermission(permissions, rule.orOfApp)) return true;
   if (rule.permission) return permissions.has(rule.permission);
   if (rule.anyOf) return rule.anyOf.some((permission) => permissions.has(permission));
   if (rule.allOf) return rule.allOf.every((permission) => permissions.has(permission));

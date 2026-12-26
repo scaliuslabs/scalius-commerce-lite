@@ -1,0 +1,23 @@
+---
+/**
+ * The end of the page's half of the consent banner (ConsentBanner.astro):
+ * the "Your privacy choices" link after the footer, which reopens the banner
+ * with the buyer's current choices, and the scripts, which need every held
+ * tag of the page before them.
+ */
+import { consentCopy } from "./consent-copy";
+import { CONSENT_HELD_CODE_SCRIPT, CONSENT_RUNTIME_SCRIPT } from "./consent-scripts";
+import type { StorefrontLanguage } from "@/lib/storefront-language";
+
+interface Props {
+  language: StorefrontLanguage;
+  /** The page holds pixels or custom code until their category is granted. */
+  holdsCode: boolean;
+}
+
+const { language, holdsCode } = Astro.props;
+---
+
+<p class="consent-open"><button type="button" class="consent-link" data-consent-action="open" hidden>{consentCopy(language).privacyChoices}</button></p>
+{holdsCode && <script is:inline set:html={CONSENT_HELD_CODE_SCRIPT} />}
+<script is:inline set:html={CONSENT_RUNTIME_SCRIPT} />

@@ -12,7 +12,7 @@ import type { ObjectRecordVersion, ObjectOperation, ObjectQueryResult } from "@s
 import type { PluginCustomerRoleGrant } from "@scalius/shared/plugins/customer-roles";
 import type { PluginJob } from "@scalius/shared/plugins/jobs";
 import type { PluginMessageResult } from "@scalius/shared/plugins/messaging";
-import type { PluginUpload, PluginUploadSlice } from "@scalius/shared/plugins/uploads";
+import type { PluginFile, PluginFileSlice } from "@scalius/shared/plugins/uploads";
 import type {
   PluginBridgeApi,
   PluginBridgeEnvironment,
@@ -145,6 +145,10 @@ export class PluginBridge extends WorkerEntrypoint<Env, PluginBridgeProps> imple
     return (await this.#host()).messagingNotifyStaff(input);
   }
 
+  async messagingChat(input: unknown): Promise<PluginMessageResult> {
+    return (await this.#host()).messagingChat(input);
+  }
+
   async messagingPush(input: Parameters<PluginBridgeApi["messagingPush"]>[0]): Promise<{ delivered: boolean }> {
     return (await this.#host()).messagingPush(input);
   }
@@ -197,15 +201,23 @@ export class PluginBridge extends WorkerEntrypoint<Env, PluginBridgeProps> imple
     return (await this.#host()).jobsCancel(job);
   }
 
-  async uploadsGet(id: string): Promise<PluginUpload | null> {
-    return (await this.#host()).uploadsGet(id);
+  async filesCreate(file: unknown): Promise<PluginFile> {
+    return (await this.#host()).filesCreate(file);
   }
 
-  async uploadsRead(id: string, options?: { offset?: number; length?: number }): Promise<PluginUploadSlice> {
-    return (await this.#host()).uploadsRead(id, options);
+  async filesAppend(id: string, data: unknown): Promise<PluginFile> {
+    return (await this.#host()).filesAppend(id, data);
   }
 
-  async uploadsDelete(id: string): Promise<boolean> {
-    return (await this.#host()).uploadsDelete(id);
+  async filesGet(id: string): Promise<PluginFile | null> {
+    return (await this.#host()).filesGet(id);
+  }
+
+  async filesRead(id: string, options?: { offset?: number; length?: number }): Promise<PluginFileSlice> {
+    return (await this.#host()).filesRead(id, options);
+  }
+
+  async filesDelete(id: string): Promise<boolean> {
+    return (await this.#host()).filesDelete(id);
   }
 }

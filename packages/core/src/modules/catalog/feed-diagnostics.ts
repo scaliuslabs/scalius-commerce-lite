@@ -36,7 +36,16 @@ export const PRODUCT_FEED_DIAGNOSTIC_REASONS = [
     "non_positive_price",
     "missing_image",
     "unavailable_excluded",
+    // A warning: the row is in the feed.
+    "image_too_small",
 ] as const;
+
+/**
+ * The smallest image, in pixels a side: Google refuses a smaller one from
+ * 31 January 2027 (support.google.com/merchants/answer/16989427), Meta asks
+ * for the same.
+ */
+const FEED_IMAGE_MIN_SIDE = 500;
 
 export type ProductFeedDiagnosticReason = typeof PRODUCT_FEED_DIAGNOSTIC_REASONS[number];
 
@@ -117,6 +126,8 @@ export interface ProductFeedDiagnosticScanVariant {
 export interface ProductFeedDiagnosticScanInput {
     products: ProductFeedDiagnosticScanProduct[];
     primaryImageUrls: Map<string, string | null>;
+    /** The images whose saved size is under `FEED_IMAGE_MIN_SIDE`; one of unknown size is not here. */
+    smallImageUrls?: ReadonlySet<string>;
     variants: Map<string, ProductFeedDiagnosticScanVariant[]>;
     feedsPolicy: SeoDiscoverySettings["feeds"];
     scanLimit: number;
@@ -244,6 +255,7 @@ function finalReasonSummaries(
 export function buildProductFeedDiagnosticsFromScan({
     products: scannedProducts,
     primaryImageUrls,
+    smallImageUrls,
     variants,
     feedsPolicy,
     scanLimit,
@@ -360,6 +372,10 @@ export function buildProductFeedDiagnosticsFromScan({
                 ? "storefront_url_unavailable" : reason, 1);
         }
         for (const row of projection.rows) {
+            const image = physicalVariants.find(({ id }) => id === row.variantId)?.imageUrl ?? primaryImageUrls.get(product.id);
+            if (absoluteStorefrontBaseUrl && image && smallImageUrls?.has(image)) {
+                addReason(summaries, product, "image_too_small", 1, sampleLimitPerReason);
+            }
             if (!absoluteStorefrontBaseUrl) {
                 recordIssue(product, "storefront_url_unavailable", 1);
             } else if (row.kind === "variant") {
@@ -528,6 +544,10 @@ export async function getProductFeedDiagnostics(
         );
     }
 
+    const smallImageUrls = new Set([...mediaMap.values()].flat()
+        .filter(({ width, height }) => width && height && Math.min(width, height) < FEED_IMAGE_MIN_SIDE)
+        .map(({ url }) => url));
+
     const variantMap = new Map<string, ProductFeedDiagnosticScanVariant[]>();
     for (const row of variantRows) {
         const productVariantsForProduct = variantMap.get(row.productId) ?? [];
@@ -554,6 +574,7 @@ export async function getProductFeedDiagnostics(
     return buildProductFeedDiagnosticsFromScan({
         products: productRows,
         primaryImageUrls,
+        smallImageUrls,
         variants: variantMap,
         feedsPolicy,
         scanLimit,

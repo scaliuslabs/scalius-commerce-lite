@@ -15,6 +15,12 @@ export interface RoutePermission {
   allOf?: PermissionName[];
   // Any authenticated user with at least one admin permission is allowed.
   allowAnyAdmin?: boolean;
+  /**
+   * Also open to whoever holds a permission of this app, or of any app
+   * (`true`): only as far as the handler, which asks the app's manifest what
+   * that person may open (plugins/staff-in-app.ts, in the API).
+   */
+  orOfApp?: string | true;
 }
 
 /** Every dashboard route's rule by path (`*` is one path parameter) and method; a bare name is that one permission. */

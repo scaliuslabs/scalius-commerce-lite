@@ -7,15 +7,14 @@
 // only for its own hosts and scopes when it is turned on. An off feature's
 // provider, settings, routes and jobs do not exist for the running app.
 //
-// - SMS (sms.ts): SMS.net.bd, BDBulkSMS, MIM SMS and GenNet iSMS as SMS
-//   providers. The merchant chooses one in Settings → Notifications; order
+// - SMS (sms.ts): SMS.net.bd, BDBulkSMS and MIM SMS as SMS providers. The merchant chooses one in Settings → Notifications; order
 //   messages and sign-in codes go through it.
 // - Fraud checks (fraud.ts): FraudBD, eCourier Fraud Alert and
-//   the custom fraudchecker.link API on the order page (advice, never
+//   the fraudchecker.link API on the order page (advice, never
 //   blocking), for Bangladesh buyers only.
-// - Payments: bKash (bkash/) and Nagad (nagad/, unverified) as hosted
-//   wallet payment providers, and SSLCommerz (sslcommerz.ts) as a hosted payment provider
-//   (cards, mobile wallets, internet banking): sessions, IPN and return
+// - Payments: bKash (bkash/) as a hosted
+//   wallet payment provider, and SSLCommerz (sslcommerz.ts) as a hosted payment provider
+//   (cards, mobile wallets such as Nagad, internet banking): sessions, IPN and return
 //   validation through SSLCommerz's validation API, refunds. The old
 //   /webhooks/sslcommerz and /payment/sslcommerz/* URLs keep reaching it.
 // - Couriers (couriers.ts): Pathao and Steadfast as courier providers:
@@ -49,13 +48,12 @@ import { loadPlacesStep, PLACES_JOB, PLACES_TOTAL, PLACES_VERSION, placesCurrent
 import { SMS_HOSTS, smsProviders } from "./sms";
 import { SSLCOMMERZ_AMOUNT_LIMITS, SSLCOMMERZ_HOSTS, paymentProviders } from "./sslcommerz";
 import { BKASH_HOSTS, BKASH_PROVIDER, BKASH_SETTINGS, BKASH_OBJECTS, bkashProviders } from "./bkash";
-import { NAGAD_HOSTS, NAGAD_PROVIDER, NAGAD_SETTINGS, NAGAD_SETTINGS_BN, NAGAD_OBJECTS, nagadProviders } from "./nagad";
 
 // Each field belongs to one provider (`group: <provider id>`): the dashboard
 // shows it only in that provider's setup sheet, where the provider is in
 // Settings (Notifications, Shipping, Payments, Apps and integrations), so the
 // labels need no provider prefix.
-type Group = "smsnetbd" | "bdbulksms" | "mimsms" | "gennet" | "fraudchecker" | "fraudbd" | "ecourier" | "pathao" | "steadfast" | "sslcommerz";
+type Group = "smsnetbd" | "bdbulksms" | "mimsms" | "fraudchecker" | "fraudbd" | "ecourier" | "pathao" | "steadfast" | "sslcommerz";
 const secret = (group: Group, key: string, label: string, help?: string) => ({ key, label, type: "secret" as const, group, ...(help ? { help } : {}) });
 const text = (group: Group, key: string, label: string, maxLength: number, help?: string) =>
   ({ key, label, type: "text" as const, maxLength, group, ...(help ? { help } : {}) });
@@ -84,18 +82,21 @@ const SSLCOMMERZ_SETTINGS_BN = {
   },
 };
 
+/** MIM SMS takes calls only from the addresses its panel lists; a store on Workers has no fixed one. */
+const MIMSMS_KEY_HELP = {
+  en: "In MIM SMS's panel: Utility, Developer. Activate the key there. MIM SMS takes messages only from an IP address and domain listed on that page, and this store has no fixed IP: ask their support to allow it, then press Test connection before you rely on it.",
+  bn: "MIM SMS-এর প্যানেলে Utility, Developer-এ আছে; সেখানে কী চালু করুন। ওই পেজে যে আইপি ও ডোমেইন লেখা, MIM SMS শুধু সেখান থেকেই মেসেজ নেয়, আর এই স্টোরের নির্দিষ্ট আইপি নেই: আগে তাদের সাপোর্টকে অনুমতি দিতে বলুন, তারপর “কানেকশন পরীক্ষা করুন” চেপে দেখুন।",
+};
+
 const SETTINGS = [
   secret("smsnetbd", "smsnetbd_api_key", "API key"),
   text("smsnetbd", "smsnetbd_sender_id", "Sender ID", 128, "Only when SMS.net.bd approved a sender ID for you."),
   secret("bdbulksms", "bdbulksms_token", "Token"),
   text("mimsms", "mimsms_username", "Username (email)", 320),
-  secret("mimsms", "mimsms_api_key", "API key"),
+  secret("mimsms", "mimsms_api_key", "API key", MIMSMS_KEY_HELP.en),
   text("mimsms", "mimsms_sender_name", "Sender name", 128, "The sender name registered with MIM SMS."),
-  secret("gennet", "gennet_api_token", "API token"),
-  { key: "gennet_base_url", label: "Account address", type: "url" as const, group: "gennet" as const, help: "Your account's address, for example https://yourshop.gennet.com.bd." },
-  text("gennet", "gennet_sid", "Sender ID (SID)", 128),
   url("fraudchecker", "fraudchecker_api_url", "API URL", "https://fraudchecker.link/api/v1/qc/"),
-  secret("fraudchecker", "fraudchecker_token", "Bearer token"),
+  secret("fraudchecker", "fraudchecker_api_key", "API key"),
   url("fraudbd", "fraudbd_api_url", "API URL", "https://fraudbd.com/api/check-courier-info"),
   secret("fraudbd", "fraudbd_api_key", "API key"),
   url("ecourier", "ecourier_api_url", "API URL", "https://backoffice.ecourier.com.bd/api/fraud-status-check"),
@@ -115,7 +116,7 @@ const SETTINGS = [
   secret("steadfast", "steadfast_api_key", "API key"),
   secret("steadfast", "steadfast_secret_key", "Secret key"),
   secret("steadfast", "steadfast_webhook_secret", "Webhook token", "The Bearer token Steadfast sends with its updates. Left empty, the secret key is used."),
-  // Starts on sandbox, like bKash and Nagad: live payments are the merchant's own switch.
+  // Starts on sandbox, like bKash: live payments are the merchant's own switch.
   {
     key: "sslcommerz_environment",
     label: "Environment",
@@ -128,14 +129,13 @@ const SETTINGS = [
   text("sslcommerz", "sslcommerz_store_id", "Store ID", 200, SSLCOMMERZ_HELP.storeId),
   secret("sslcommerz", "sslcommerz_store_password", "Store password", SSLCOMMERZ_HELP.storePassword),
   ...BKASH_SETTINGS,
-  ...NAGAD_SETTINGS,
 ];
 
 /** Each field's help in Bangla, by its English help. */
 const BN_HELP: Record<string, string> = {
   "Only when SMS.net.bd approved a sender ID for you.": "শুধু SMS.net.bd আপনার জন্য সেন্ডার আইডি অনুমোদন করলে।",
   "The sender name registered with MIM SMS.": "MIM SMS-এ রেজিস্টার করা প্রেরকের নাম।",
-  "Your account's address, for example https://yourshop.gennet.com.bd.": "আপনার অ্যাকাউন্টের ঠিকানা, যেমন https://yourshop.gennet.com.bd।",
+  [MIMSMS_KEY_HELP.en]: MIMSMS_KEY_HELP.bn,
   "Change it only when the service gives you another address.": "সেবাটি অন্য ঠিকানা দিলে তবেই বদলান।",
   "Starts on Pathao's test system. For real deliveries, enter https://courier-api.pathao.com with a key from your live account.": "শুরুতে Pathao-র টেস্ট সিস্টেম। আসল ডেলিভারির জন্য https://courier-api.pathao.com দিন, সাথে লাইভ অ্যাকাউন্টের কী।",
   "In Pathao's merchant panel open Developer's API, API V2.0, API Keys and make a key. Tick: Create orders, Check delivery prices, View stores, View orders, Find locations. Copy its API token here.": "Pathao-র মার্চেন্ট প্যানেলে Developer's API, API V2.0, API Keys খুলে একটি কী বানান। টিক দিন: Create orders, Check delivery prices, View stores, View orders, Find locations। তার এপিআই টোকেন এখানে দিন।",
@@ -178,8 +178,6 @@ const BN_LABELS: Record<string, string> = {
   "App key": "অ্যাপ কী",
   "App secret": "অ্যাপ সিক্রেট",
   "API address": "এপিআই ঠিকানা",
-  "Account address": "অ্যাকাউন্টের ঠিকানা",
-  "Bearer token": "বেয়ারার টোকেন",
   "Default weight (kg)": "ডিফল্ট ওজন (কেজি)",
   "Delivery type": "ডেলিভারির ধরন",
   Environment: "পরিবেশ",
@@ -189,7 +187,6 @@ const BN_LABELS: Record<string, string> = {
   "Refresh token": "রিফ্রেশ টোকেন",
   "Secret key": "সিক্রেট কী",
   "Sender ID": "সেন্ডার আইডি",
-  "Sender ID (SID)": "সেন্ডার আইডি (SID)",
   "Sender name": "প্রেরকের নাম",
   "Store ID": "স্টোর আইডি",
   Token: "টোকেন",
@@ -222,18 +219,13 @@ const FEATURES = {
   },
   sslcommerz: {
     name: "SSLCommerz",
-    description: "Take card, mobile wallet and internet banking payments on SSLCommerz's page. Needs an SSLCommerz merchant account.",
-    bn: { name: "SSLCommerz", description: "SSLCommerz-এর পেজে কার্ড, মোবাইল ওয়ালেট ও ইন্টারনেট ব্যাংকিং পেমেন্ট নিন। SSLCommerz মার্চেন্ট অ্যাকাউন্ট লাগবে।" },
+    description: "Take cards, mobile wallets (bKash, Nagad, Rocket and more) and internet banking on SSLCommerz's page. Needs an SSLCommerz merchant account. Refunds of live payments: make them in SSLCommerz's merchant panel. SSLCommerz takes refunds from a store only when its fixed IP address is registered there, and this store has none.",
+    bn: { name: "SSLCommerz", description: "SSLCommerz-এর পেজে কার্ড, মোবাইল ওয়ালেট (বিকাশ, নগদ, রকেট ও আরও) আর ইন্টারনেট ব্যাংকিং পেমেন্ট নিন। SSLCommerz মার্চেন্ট অ্যাকাউন্ট লাগবে। লাইভ পেমেন্টের রিফান্ড SSLCommerz-এর মার্চেন্ট প্যানেলে করুন: স্টোরের নির্দিষ্ট আইপি ঠিকানা সেখানে রেজিস্টার করা থাকলেই SSLCommerz স্টোর থেকে রিফান্ড নেয়, আর এই স্টোরের তেমন ঠিকানা নেই।" },
   },
   bkash: {
     name: "bKash",
     description: "Take bKash payments at checkout. Needs a bKash merchant account with payment gateway (PGW) keys; a personal bKash number won't do. An order is paid only after bKash confirms the payment to Scalius directly. Refund from the order page.",
     bn: { name: "বিকাশ", description: "চেকআউটে বিকাশ পেমেন্ট নিন। পেমেন্ট গেটওয়ে (PGW) কী-সহ বিকাশ মার্চেন্ট অ্যাকাউন্ট লাগবে; সাধারণ বিকাশ নম্বরে হবে না। বিকাশ সরাসরি Scalius-কে নিশ্চিত করার পরই অর্ডার পেইড হয়। অর্ডার পেজ থেকে রিফান্ড করুন।" },
-  },
-  nagad: {
-    name: "Nagad (unverified)",
-    description: "Nagad online checkout. Needs a Nagad merchant account. Built from Nagad's published API without sandbox access: confirm it with your live account before taking real payments.",
-    bn: { name: "নগদ (যাচাই করা হয়নি)", description: "নগদ মার্চেন্ট অ্যাকাউন্ট লাগবে। স্যান্ডবক্স ছাড়া নগদের প্রকাশিত API দেখে তৈরি নগদ অনলাইন চেকআউট। আসল পেমেন্ট নেওয়ার আগে একটি লাইভ নগদ মার্চেন্ট অ্যাকাউন্টে যাচাই করে নিন।" },
   },
   pathao: {
     name: "Pathao",
@@ -247,8 +239,8 @@ const FEATURES = {
   },
   smsnetbd: {
     name: "SMS.net.bd",
-    description: "Send order messages and sign-in codes by SMS through SMS.net.bd. Needs an account there.",
-    bn: { name: "SMS.net.bd", description: "SMS.net.bd দিয়ে অর্ডারের মেসেজ আর সাইন-ইন কোড এসএমএসে পাঠান। সেখানে অ্যাকাউন্ট লাগবে।" },
+    description: "Send order messages and sign-in codes by SMS through SMS.net.bd (now sms.bd). Needs an account there.",
+    bn: { name: "SMS.net.bd", description: "SMS.net.bd (এখন sms.bd) দিয়ে অর্ডারের মেসেজ আর সাইন-ইন কোড এসএমএসে পাঠান। সেখানে অ্যাকাউন্ট লাগবে।" },
   },
   bdbulksms: {
     name: "BDBulkSMS (GreenWeb)",
@@ -259,11 +251,6 @@ const FEATURES = {
     name: "MIM SMS",
     description: "Send order messages and sign-in codes by SMS through MIM SMS. Needs an account there.",
     bn: { name: "MIM SMS", description: "MIM SMS দিয়ে অর্ডারের মেসেজ আর সাইন-ইন কোড এসএমএসে পাঠান। সেখানে অ্যাকাউন্ট লাগবে।" },
-  },
-  gennet: {
-    name: "GenNet iSMS",
-    description: "Send order messages and sign-in codes by SMS through your GenNet iSMS account.",
-    bn: { name: "GenNet iSMS", description: "আপনার GenNet iSMS অ্যাকাউন্ট দিয়ে অর্ডারের মেসেজ আর সাইন-ইন কোড এসএমএসে পাঠান।" },
   },
   fraudbd: {
     name: "FraudBD",
@@ -292,12 +279,12 @@ const feature = (id: keyof typeof FEATURES, parts: Omit<PluginFeatureInput, "id"
 export const manifest = {
   id: "scalius.bangladesh",
   name: "Bangladesh pack",
-  version: "2.2.0",
+  version: "2.3.0",
   apiVersion: PLUGIN_API_VERSION,
-  description: "Everything a store in Bangladesh needs in one app, each service turned on by itself: take payments with bKash, Nagad or SSLCommerz (cards, wallets and internet banking); book, track and follow deliveries with Pathao and Steadfast; send order messages and sign-in codes through SMS.net.bd, BDBulkSMS, MIM SMS or GenNet; check a buyer's courier history with FraudBD, eCourier or FraudChecker from the order page; and load the City, Thana and Area list for addresses and shipping zones.",
+  description: "Everything a store in Bangladesh needs in one app, each service turned on by itself: take payments with bKash or SSLCommerz (cards, wallets such as Nagad, and internet banking); book, track and follow deliveries with Pathao and Steadfast; send order messages and sign-in codes through SMS.net.bd, BDBulkSMS or MIM SMS; check a buyer's courier history with FraudBD, eCourier or FraudChecker from the order page; and load the City, Thana and Area list for addresses and shipping zones.",
   author: { name: "Scalius" },
   icon: "assets/icon.svg",
-  tagline: "bKash, Nagad, SSLCommerz, couriers, SMS, fraud checks and places",
+  tagline: "bKash, SSLCommerz, couriers, SMS, fraud checks and places",
   categories: ["payments", "shipping", "notifications"],
   countries: ["BD"],
   support: { url: "https://github.com/scaliuslabs/scalius-commerce-lite/issues" },
@@ -308,7 +295,7 @@ export const manifest = {
   scopes: [],
   allowedHosts: [],
   settings: SETTINGS,
-  objects: { ...BKASH_OBJECTS, ...NAGAD_OBJECTS },
+  objects: BKASH_OBJECTS,
   features: [
     // The place import (dashboard.delivery_locations.import): it adds and updates places, never deletes.
     feature("places", {
@@ -321,8 +308,6 @@ export const manifest = {
     }),
     // bKash pre-fills the wallet number from the buyer's phone.
     feature("bkash", { providers: ["bkash"], allowedHosts: [BKASH_HOSTS.sandbox, BKASH_HOSTS.live], scopes: [...BUYER_PHONE] }),
-    // Nagad's checkout takes no buyer details.
-    feature("nagad", { providers: ["nagad"], allowedHosts: NAGAD_HOSTS }),
     // SSLCommerz's session requires the buyer's name, email, phone and address.
     feature("sslcommerz", { providers: ["sslcommerz"], allowedHosts: [SSLCOMMERZ_HOSTS.sandbox, SSLCOMMERZ_HOSTS.live], scopes: [...PARCEL_RECIPIENT, "read_customer_emails"] }),
     // Refresh from Pathao writes Pathao's ids onto the places, through the place import.
@@ -337,7 +322,6 @@ export const manifest = {
     feature("smsnetbd", { providers: ["smsnetbd"], allowedHosts: SMS_HOST(0), scopes: [...BUYER_PHONE] }),
     feature("bdbulksms", { providers: ["bdbulksms"], allowedHosts: SMS_HOST(1), scopes: [...BUYER_PHONE] }),
     feature("mimsms", { providers: ["mimsms"], allowedHosts: SMS_HOST(2), scopes: [...BUYER_PHONE] }),
-    feature("gennet", { providers: ["gennet"], allowedHosts: SMS_HOST(3), scopes: [...BUYER_PHONE] }),
     feature("fraudbd", { providers: ["fraudbd"], allowedHosts: FRAUD_HOSTS("fraudbd"), scopes: [...BUYER_PHONE] }),
     feature("ecourier", { providers: ["ecourier"], allowedHosts: FRAUD_HOSTS("ecourier"), scopes: [...BUYER_PHONE] }),
     feature("fraudchecker", { providers: ["fraudchecker"], allowedHosts: FRAUD_HOSTS("fraudchecker"), scopes: [...BUYER_PHONE] }),
@@ -345,7 +329,6 @@ export const manifest = {
   providers: {
     payment: [
       BKASH_PROVIDER,
-      NAGAD_PROVIDER,
       {
         id: "sslcommerz",
         name: "SSLCommerz",
@@ -396,13 +379,11 @@ export const manifest = {
       { id: "smsnetbd", name: "SMS.net.bd", operations: ["testConnection"], settings: ["smsnetbd_api_key"] },
       { id: "bdbulksms", name: "BDBulkSMS (GreenWeb)", operations: ["testConnection"], settings: ["bdbulksms_token"] },
       { id: "mimsms", name: "MIM SMS", operations: ["testConnection"], settings: ["mimsms_username", "mimsms_api_key", "mimsms_sender_name"] },
-      // GenNet dedupes on csms_id (the message's key), so a lost answer may be sent again; the other gateways do not.
-      { id: "gennet", name: "GenNet iSMS", dedupesOnIdempotencyKey: true, settings: ["gennet_api_token", "gennet_base_url", "gennet_sid"] },
     ],
     courier_history: [
       { id: "fraudbd", name: "FraudBD", countries: ["BD"], operations: ["testConnection"], settings: ["fraudbd_api_url", "fraudbd_api_key"] },
       { id: "ecourier", name: "eCourier Fraud Alert", countries: ["BD"], operations: ["testConnection"], settings: ["ecourier_api_url", "ecourier_api_key", "ecourier_api_secret", "ecourier_user_id"] },
-      { id: "fraudchecker", name: "FraudChecker (custom API)", countries: ["BD"], operations: ["testConnection"], settings: ["fraudchecker_api_url", "fraudchecker_token"] },
+      { id: "fraudchecker", name: "FraudChecker (custom API)", countries: ["BD"], operations: ["testConnection"], settings: ["fraudchecker_api_url", "fraudchecker_api_key"] },
     ],
   },
   routes: {
@@ -429,14 +410,13 @@ export const manifest = {
   translations: {
     bn: {
       name: "বাংলাদেশ প্যাক",
-      tagline: "বিকাশ, নগদ, SSLCommerz, কুরিয়ার, এসএমএস, ফ্রড চেক ও এলাকা",
-      description: "বাংলাদেশের দোকানের যা দরকার, এক অ্যাপে, প্রতিটি সেবা আলাদা করে চালু হয়: বিকাশ, নগদ বা SSLCommerz দিয়ে পেমেন্ট নিন (কার্ড, ওয়ালেট ও ইন্টারনেট ব্যাংকিং); Pathao আর Steadfast দিয়ে ডেলিভারি বুক করুন ও ট্র্যাক করুন; SMS.net.bd, BDBulkSMS, MIM SMS বা GenNet দিয়ে অর্ডারের মেসেজ আর সাইন-ইন কোড পাঠান; অর্ডার পেজ থেকে FraudBD, eCourier বা FraudChecker দিয়ে কাস্টমারের কুরিয়ার ইতিহাস দেখুন; আর ঠিকানা ও শিপিং জোনের জন্য শহর, থানা ও এলাকার তালিকা লোড করুন।",
+      tagline: "বিকাশ, SSLCommerz, কুরিয়ার, এসএমএস, ফ্রড চেক ও এলাকা",
+      description: "বাংলাদেশের দোকানের যা দরকার, এক অ্যাপে, প্রতিটি সেবা আলাদা করে চালু হয়: বিকাশ বা SSLCommerz দিয়ে পেমেন্ট নিন (কার্ড, নগদের মতো ওয়ালেট ও ইন্টারনেট ব্যাংকিং); Pathao আর Steadfast দিয়ে ডেলিভারি বুক করুন ও ট্র্যাক করুন; SMS.net.bd, BDBulkSMS বা MIM SMS দিয়ে অর্ডারের মেসেজ আর সাইন-ইন কোড পাঠান; অর্ডার পেজ থেকে FraudBD, eCourier বা FraudChecker দিয়ে কাস্টমারের কুরিয়ার ইতিহাস দেখুন; আর ঠিকানা ও শিপিং জোনের জন্য শহর, থানা ও এলাকার তালিকা লোড করুন।",
       pages: { places: "বাংলাদেশের এলাকা" },
       jobs: { load_places: "বাংলাদেশের এলাকা লোড করুন" },
       providers: {
         ...Object.fromEntries(Object.entries(FEATURES).filter(([id]) => id !== "places").map(([id, copy]) => [id, { name: copy.bn.name }])),
         bkash: { name: "বিকাশ", checkoutName: "বিকাশ" },
-        nagad: { name: "নগদ (যাচাই করা হয়নি)", checkoutName: "নগদ" },
         sslcommerz: { name: "SSLCommerz", checkoutName: "অনলাইনে পেমেন্ট করুন", checkoutDescription: "বিকাশ, নগদ, কার্ড ও আরও অনেক পদ্ধতি" },
       },
       features: Object.fromEntries(Object.entries(FEATURES).map(([id, copy]) => [id, copy.bn])),
@@ -445,16 +425,11 @@ export const manifest = {
           const bn = bnSetting(field);
           return Object.keys(bn).length > 0 ? [[field.key, bn]] : [];
         })),
-        ...NAGAD_SETTINGS_BN,
         ...SSLCOMMERZ_SETTINGS_BN,
       },
       objects: {
         bkash_payments: { name: "বিকাশ পেমেন্ট", fields: { attempt_hash: { name: "চেষ্টার হ্যাশ" }, data: { name: "পেমেন্ট" } } },
         bkash_refunds: { name: "বিকাশ রিফান্ড", fields: { refund_trx_id: { name: "রিফান্ড লেনদেন" }, data: { name: "রিফান্ড" } } },
-        nagad_payments: {
-          name: "নগদ পেমেন্ট",
-          fields: { attempt: { name: "চেষ্টা" }, generation: { name: "জেনারেশন" }, payment_reference_id: { name: "পেমেন্ট রেফারেন্স" }, data: { name: "পেমেন্ট" } },
-        },
       },
     },
   },
@@ -581,7 +556,7 @@ function placesPage(request: PluginRouteRequest, state: PlacesState | null, load
 
 export default definePlugin({
   manifest,
-  providers: { ...paymentProviders, ...bkashProviders, ...nagadProviders, ...courierProviders, ...smsProviders, ...fraudProviders },
+  providers: { ...paymentProviders, ...bkashProviders, ...courierProviders, ...smsProviders, ...fraudProviders },
   routes: {
     admin: {
       places: async (request, ctx) => {

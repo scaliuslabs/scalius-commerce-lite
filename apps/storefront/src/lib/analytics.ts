@@ -97,7 +97,6 @@ function tiktok(name: string, c: Commerce | null, eventId: string): void {
   if (window.__TIKTOK_PIXEL_ENABLED__ !== true || !marketingAllowed() || typeof track !== "function") return;
   const params = c
     ? {
-      event_id: eventId,
       content_type: "product_group",
       content_ids: productIds(c),
       contents: c.items.map((item) => ({ content_id: item.productId, quantity: item.quantity })),
@@ -106,9 +105,10 @@ function tiktok(name: string, c: Commerce | null, eventId: string): void {
       value: c.value,
       search_string: c.query,
     }
-    : { event_id: eventId };
+    : {};
   try {
-    track.call(window.ttq, name, clean(params));
+    // The id is the call's third argument: among the parameters TikTok does not deduplicate on it.
+    track.call(window.ttq, name, clean(params), { event_id: eventId });
   } catch (error) {
     console.warn("TikTok Pixel event failed:", error);
   }
