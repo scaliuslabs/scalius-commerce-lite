@@ -575,7 +575,7 @@ export async function createCategory(
 
     const categoryId = options.id ?? "cat_" + nanoid();
     const imageUrl = data.image?.url || null;
-    const mediaGuard = noDeletingMediaReferences(`${data.content}\u0000${imageUrl ?? ""}`);
+    const mediaGuard = noDeletingMediaReferences(data.content, imageUrl);
     const insertWithSlug = async (slug: string) => {
         const insert = db.insert(categories).values({
                 id: categoryId,
@@ -744,7 +744,7 @@ export async function updateCategory(
     const lifecycleCondition = await unpublishLifecycleCondition(db, data.status, claims);
     const parentChanges = data.parentId !== undefined && data.parentId !== existing.parentId;
     if (parentChanges) await assertCategoryPlacement(db, id, data.parentId ?? null);
-    const updateMediaGuard = noDeletingMediaReferences(`${data.content}\u0000${data.image?.url || ""}`);
+    const updateMediaGuard = noDeletingMediaReferences(data.content, data.image?.url);
 
     try {
         const updated = await updateWithRedirects(db, db
@@ -783,7 +783,8 @@ export async function updateCategory(
             await categoryRevisions.assertCurrent(db, claims, "active");
             if (updateMediaGuard && await hasDeletingMediaReference(
                 db,
-                `${data.content}\u0000${data.image?.url || ""}`,
+                data.content,
+                data.image?.url,
             )) {
                 throw new ConflictError(MEDIA_REFERENCE_DELETING_MESSAGE);
             }
