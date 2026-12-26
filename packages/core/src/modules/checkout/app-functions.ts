@@ -644,8 +644,6 @@ export function buildAppFunctionCart(input: {
       .map((code) => code.slice(0, 64)),
     market: input.facts.market,
     attributes: input.attributes ?? {},
-    // Filled in for the points that price by it (`priceStorefrontCheckout`), and there only for the apps that ask.
-    paymentMethod: null,
   };
   // A cart that fails its own schema is a platform bug, not an app's.
   return functionCartSchema.parse(cart);

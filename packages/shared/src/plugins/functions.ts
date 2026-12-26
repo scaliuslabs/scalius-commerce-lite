@@ -289,12 +289,9 @@ export const functionCartSchema = z.object({
    * function that declares `uses: ["paymentMethod"]`: the method's id, its
    * kind, and whether cash is collected when the order is handed over (cash
    * on delivery, or an advance whose rest is cash: ask this for a cash fee,
-   * never the id). Null while the buyer has not chosen, and always null for
-   * a function without that `uses`. Checkout prices the order again when the
-   * buyer changes it, and the order is placed only at the total last shown. The host
-   * always sends it; optional only so a cart an app's tests build by hand
-   * still reads.
-   */
+   * never the id). Null while the buyer has not chosen; a function
+   * without that `uses` is not given it. Checkout prices the order again when the
+   * buyer changes it, and the order is placed only at the total last shown.    */
   paymentMethod: z.object({
     id,
     kind: z.enum(ORDER_PAYMENT_KINDS),

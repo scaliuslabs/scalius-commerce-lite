@@ -244,6 +244,8 @@ export const APPROVAL_VALUE_IDS: ReadonlySet<string> = new Set([
   "path.kind", "path.type", "path.resourceType", "path.event", "path.locale", "path.point", "path.commandId", "path.contextId", "providerId", "apps.registry_install:id",
   // A certificate or registration number, as staff type it.
   "taxExemptionId",
+  // The app a charge of the order is from, by the id the order shows beside its name.
+  "charges.*.appId",
 ]);
 
 /** Keys one operation uses for another kind than `RECORD_KEYS` says. */

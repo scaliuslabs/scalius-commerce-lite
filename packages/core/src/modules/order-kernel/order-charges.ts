@@ -7,6 +7,7 @@ import type { Database } from "@scalius/database/client";
 import { orderCharges, orderEvents } from "@scalius/database/schema";
 import type { AppliedOrderCharge } from "@scalius/shared/checkout-app-facts";
 import type { OrderCharge } from "@scalius/shared/order-charges";
+import { orderEventData } from "../../utils/agent-attribution";
 import { qualifiedColumn } from "../../utils/qualified-column";
 
 /** The order's charge rows (statements for its batch): none for an order without charges. */
@@ -68,7 +69,7 @@ const pricedForMethodId = (orderId: string) => `oev_method_${orderId}`;
 export function pricedForMethodInserts(db: Database, orderId: string, method: string | null | undefined) {
   if (!method) return [];
   return [db.insert(orderEvents).values({
-    id: pricedForMethodId(orderId), orderId, kind: ORDER_PRICED_FOR_METHOD_KIND, body: null, data: JSON.stringify({ method }), actorId: null, createdAt: sql`unixepoch()`,
+    id: pricedForMethodId(orderId), orderId, kind: ORDER_PRICED_FOR_METHOD_KIND, body: null, data: orderEventData({ method }), actorId: null, createdAt: sql`unixepoch()`,
   })];
 }
 

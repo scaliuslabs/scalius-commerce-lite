@@ -1095,7 +1095,7 @@ export function createPluginTestHarness(module: unknown, options: PluginTestHarn
       if (!declaration) throw new Error(`The manifest declares no ${point} function.`);
       // Never a silent null: on the platform a function without `uses` reads none, whatever the buyer chose.
       if ((input as { cart?: { paymentMethod?: unknown } }).cart?.paymentMethod && !functionUsesPaymentMethod(manifest, point)) {
-        throw new Error(`The ${point} function reads cart.paymentMethod as null: declare { point: "${point}", uses: ["paymentMethod"] } in the manifest to get it.`);
+        throw new Error(`The ${point} function is not given cart.paymentMethod: declare { point: "${point}", uses: ["paymentMethod"] } in the manifest to get it.`);
       }
       const scoped = withRoles(input);
       const given = givenReads(input);

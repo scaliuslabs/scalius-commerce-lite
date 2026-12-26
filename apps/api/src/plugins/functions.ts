@@ -157,10 +157,16 @@ function withCustomerRoles(input: Record<string, unknown>, roles: readonly Plugi
   return { ...input, cart: { ...cart, customer: { ...cart.customer, roles: roles.map((entry) => ({ role: entry.role, ref: entry.ref })) } } };
 }
 
-/** The input with `cart.paymentMethod` null: what every function without `uses: ["paymentMethod"]` reads. */
-function withoutPaymentMethod(input: Record<string, unknown>): Record<string, unknown> {
+/**
+ * `cart.paymentMethod` for the function that says it uses it, null while the
+ * buyer has not chosen; no such key for any other, so an app built before it
+ * is handed the cart it always was.
+ */
+function withPaymentMethod(input: Record<string, unknown>, uses: boolean): Record<string, unknown> {
   const cart = input.cart as { paymentMethod?: unknown } | null | undefined;
-  return cart?.paymentMethod ? { ...input, cart: { ...cart, paymentMethod: null } } : input;
+  if (!cart) return input;
+  const { paymentMethod = null, ...rest } = cart;
+  return { ...input, cart: uses ? { ...rest, paymentMethod } : rest };
 }
 
 /** One app's accepted checkout attributes (`<app id>.<key>`), out of every active app's. */
@@ -428,7 +434,7 @@ export async function runPluginFunctions<P extends PluginRunPoint>(
       // `<app id>.<key>` entries of this app, never another app's.
       let scopedInput = withOwnCartAttributes(checked.data as Record<string, unknown>, installation.pluginId);
       // How the buyer pays reaches only a function that says it uses it.
-      if (!functionUsesPaymentMethod(installation.manifest, point)) scopedInput = withoutPaymentMethod(scopedInput);
+      scopedInput = withPaymentMethod(scopedInput, functionUsesPaymentMethod(installation.manifest, point));
       // An extension sees only the reads its own slot declares.
       let readNames: ReadonlySet<string> | null = null;
       if (point === PLUGIN_EXTENSION_RUN) {
