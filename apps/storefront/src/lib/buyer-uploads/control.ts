@@ -205,7 +205,7 @@ function entryNode(state: UploadState, entry: Entry): HTMLLIElement {
   if (!state.readonly) {
     const remove = element(
       "button",
-      "inline-flex min-h-11 w-full shrink-0 items-center justify-center rounded-card border border-input bg-background px-3 text-sm font-medium text-foreground hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/30 sm:w-auto",
+      "inline-flex min-h-11 w-full shrink-0 items-center justify-center rounded-button border border-input bg-background px-3 text-sm font-medium text-foreground hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/30 sm:w-auto",
     );
     remove.type = "button";
     remove.dataset.uploadRemove = "";

@@ -68,13 +68,13 @@ const CHECKOUT_MUTATIONS = {
   },
   "P2 the total hidden": {
     why: "the summary's total row (what is due) is drawn hidden",
-    rewrites: [rewrite(CHECKOUT_SCRIPT, '"flex justify-between font-bold text-foreground pt-2 border-t border-border mt-2 mb-2",', '"hidden flex justify-between font-bold text-foreground pt-2 border-t border-border mt-2 mb-2",')],
+    rewrites: [rewrite(CHECKOUT_SCRIPT, '"flex justify-between font-semibold text-foreground pt-2 border-t border-border mt-2 mb-2",', '"hidden flex justify-between font-semibold text-foreground pt-2 border-t border-border mt-2 mb-2",')],
     cases: [CHECKOUT_LIST],
     expect: /^payment step: the total is not drawn/,
   },
   "P3 Pay weaker than a secondary action": {
     why: "Pay drawn small and light, under the gift card's Apply",
-    rewrites: [rewrite(STEP, "min-h-12 w-full rounded-lg bg-primary px-4 py-3 text-base font-semibold", "min-h-12 w-full rounded-lg bg-primary px-4 py-3 text-xs font-normal")],
+    rewrites: [rewrite(STEP, "min-h-12 w-full rounded-button bg-primary px-4 py-3 text-base font-semibold", "min-h-12 w-full rounded-button bg-primary px-4 py-3 text-xs font-normal")],
     cases: [CHECKOUT_LIST],
     expect: /^payment step: Pay is drawn (?:smaller|lighter) than a secondary action/,
   },
@@ -447,7 +447,7 @@ export const MUTATIONS = {
   },
   "H-c an empty cart's words left to its lazy file": {
     why: "the empty cart's heading is drawn without its words, which only the lazy file (refused here) would write, as before the fix",
-    rewrites: [rewrite(CART, '<h2 class="mt-2 text-lg font-medium text-foreground">{copy.emptyCartText}</h2>', '<h2 class="mt-2 text-lg font-medium text-foreground"></h2>')],
+    rewrites: [rewrite(CART, '<h2 class="mt-2 type-block text-foreground">{copy.emptyCartText}</h2>', '<h2 class="mt-2 type-block text-foreground"></h2>')],
     cases: [EMPTY_LAZY],
     expect: /\[data-part="cart-empty"\] h2: (?:not visible|missing)/,
   },
@@ -476,20 +476,19 @@ export const MUTATIONS = {
     expect: /a line's app block is drawn at .*the cart page puts it under the line/,
   },
   "H-g the host's other action buttons keep their surface radius": {
-    why: "an outline action button (the payment step's Apply, data-control=\"action\") draws the theme's surface radius, not its square button corners",
+    why: "an outline action button (the payment step's Apply, data-control=\"action\") draws the theme's control corners, not its square button corners",
     rewrites: [],
-    css: ':where([data-control="action"], [data-ui="button"]):where(.rounded-sm, .rounded-md, .rounded-lg, .rounded-xl) { border-radius: revert-layer }',
-    undoes: { file: FOUNDATION, find: ':where([data-control="action"], [data-ui="button"]):where(.rounded-lg):where(:not([data-part="gateway"] *)) {' },
+    css: "@layer utilities{.rounded-button{border-radius:var(--radius)}}",
+    undoes: { file: FOUNDATION, find: "  --radius-button: var(--theme-button-radius);" },
     cases: [SQUARE_PAYMENT],
     expect: /corners where the theme's buttons are square/,
   },
-  "H-h the radius steps add a pixel to a square theme": {
-    why: "rounded-lg and rounded-xl draw the theme's radius plus 1px and 2px: a square theme's fields draw rounded corners",
+  "H-h a corner of its own on a square theme": {
+    why: "a field and a card draw 1px and 2px whatever the theme's corners: a square theme's fields draw rounded corners",
     rewrites: [],
-    // The steps are `@theme inline`: the utilities carry their values, so the old ones are written on the utilities, in
-    // their own cascade layer (an unlayered rule would also beat the buttons' own corners, more than this undoes).
-    css: "@layer utilities{.rounded-lg{border-radius:calc(var(--radius) + 1px)}.rounded-xl{border-radius:calc(var(--radius) + 2px)}}",
-    undoes: { file: FOUNDATION, find: "  --radius-lg: calc(var(--radius) + min(1px, var(--radius) * 1000));" },
+    // `@theme inline`: the utilities carry the values, so the mutation writes the utilities, in their own cascade layer.
+    css: "@layer utilities{.rounded-control{border-radius:1px}.rounded-card{border-radius:2px}}",
+    undoes: { file: FOUNDATION, find: "  --radius-control: var(--radius);" },
     cases: [SQUARE_CART],
     expect: /corners where the theme's fields are square/,
   },

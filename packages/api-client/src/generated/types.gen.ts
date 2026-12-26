@@ -511,7 +511,7 @@ export type StorefrontThemeDocument = {
         colorScheme: 'light' | 'dark' | 'system';
         darkColors: StorefrontThemeColors | null;
         colorSchemeToggle: boolean;
-        typography: 'retail' | 'market' | 'editorial' | 'fresh' | 'beauty' | 'heritage' | 'tech';
+        typography: 'retail' | 'market' | 'editorial' | 'fresh' | 'beauty' | 'heritage' | 'tech' | 'bilingual';
         typeScale: 'flat' | 'retail' | 'display';
         headingCase: 'sentence' | 'uppercase';
         density: 'dense' | 'compact' | 'comfortable' | 'airy';

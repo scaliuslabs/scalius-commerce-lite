@@ -17,7 +17,7 @@ export const accountUi = {
     "inline-flex min-h-11 items-center justify-center gap-2 rounded-button border border-border bg-background px-4 text-sm font-medium text-foreground transition-colors hover:bg-muted disabled:cursor-not-allowed disabled:opacity-60",
   textButton: "inline-flex min-h-11 items-center gap-1 text-sm font-medium text-primary hover:underline",
   field:
-    "w-full rounded-card border border-input bg-background px-3 py-2.5 text-base text-foreground outline-none transition-colors focus:border-primary focus:ring-2 focus:ring-primary/20 aria-[invalid=true]:border-destructive disabled:opacity-50 sm:text-sm",
+    "w-full rounded-control border border-input bg-background px-3 py-2.5 text-base text-foreground outline-none transition-colors focus:border-primary focus:ring-2 focus:ring-primary/20 aria-[invalid=true]:border-destructive disabled:opacity-50 sm:text-sm",
   label: "mb-1.5 block text-sm font-medium text-foreground",
   fieldError: "mt-1 text-sm text-destructive",
   empty: "rounded-card border border-dashed border-border px-6 py-12 text-center",

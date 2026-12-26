@@ -728,8 +728,7 @@ const HYGIENE_CASES = {
   "the store's own drawer: a line's app block in the text column": { states: ["base"], drawerLineTarget: "column", request: { page: "home" }, privatePages: {} },
   // Five lines in the drawer on a phone: the lines keep the sheet (the rows above the total end the scrolling region,
   // each app block at its own height): two whole lines on a 390x844 phone, one and Check out on a 320x568 one.
-  // A public page under a square theme: its radius steps (`rounded-lg`, `rounded-xl`) draw square too (they once added
-  // 1px and 2px to every radius, a square one included).
+  // A public page under a square theme: its three corners (`rounded-control`, `-card`, `-sheet`) draw square too.
   "a square theme's public page": { states: ["base"], publicSquare: true, request: { style: SQUARE, page: "home" }, privatePages: {} },
   "five lines in the drawer on a phone": { states: ["five"], drawerLines: true, viewports: [{ width: 390, height: 844, scheme: "light" }, { width: 320, height: 568, scheme: "dark" }], request: { page: "home" }, privatePages: {} },
   // A theme that arranges its drawer (its own bottom group after the lines) gets the same guarantee.
@@ -1577,8 +1576,7 @@ function customerChecks({ state, rows, details }) {
  * shadow) draws square corners where its buttons are square and a pill's where they are pills, and every field draws
  * square corners where the radius is square. Tiles and cards keep the surface radius, a round control
  * (`rounded-full`) its circle; the payment provider's own surface is left out. `defaults`: the default Style draws
- * every corner exactly as its class says (`rounded-md` the radius less 2px, `-lg` plus 1px, `-xl` plus 2px, a filled
- * button the radius), as before the buttons took the Style's corners.
+ * every corner exactly as its class says (`rounded-control`, `-card`, `-sheet`, `-button`: the theme's own corners).
  */
 function drawnAsWritten({ scope, style, radius, defaults }) {
   const squareButtons = style?.buttonShape === "square";
@@ -1604,7 +1602,8 @@ function drawnAsWritten({ scope, style, radius, defaults }) {
       const every = 'button,a,[role="button"],summary,input:not([type="checkbox"],[type="radio"],[type="hidden"]),select,textarea';
       const wanted = defaults ? [every] : [...(squareButtons || pillButtons ? [buttons] : []), ...(style?.radius === "square" ? [fields] : [])];
       const rem = Number.parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
-      const r = (() => { const value = getComputedStyle(document.documentElement).getPropertyValue("--radius").trim(); return value.endsWith("rem") ? Number.parseFloat(value) * rem : Number.parseFloat(value) || 0; })();
+      const corner = (variable) => { const value = getComputedStyle(document.documentElement).getPropertyValue(variable).trim(); return value.endsWith("rem") ? Number.parseFloat(value) * rem : Number.parseFloat(value) || 0; };
+      const written = { "rounded-control": "--radius", "rounded-card": "--theme-card-radius", "rounded-sheet": "--theme-sheet-radius", "rounded-button": "--theme-button-radius" };
       for (const element of wanted.length ? root.querySelectorAll(wanted.join(",")) : []) {
         if (seen.has(element) || !element.checkVisibility() || element.closest('[data-part="gateway"]') || element.classList.contains("rounded-full")) continue;
         seen.add(element);
@@ -1617,10 +1616,9 @@ function drawnAsWritten({ scope, style, radius, defaults }) {
           // A responsive or pseudo-element radius class, or none: no one value to compare with.
           const classes = [...element.classList];
           if (classes.some((name) => /:rounded-/.test(name))) continue;
-          const step = classes.find((name) => /^rounded-(?:sm|md|lg|xl|none)$/.test(name));
-          const filled = element.matches(':is(button,a,input[type="submit"]).bg-primary') && element.closest(".site-root");
-          const expected = filled ? r : step === "rounded-none" ? 0 : step === "rounded-lg" ? r + 1 : step === "rounded-xl" ? r + 2 : step ? Math.max(0, r - 2) : null;
-          if (expected !== null && drawn.some((corner) => Math.abs(corner - expected) > 0.5)) problems.push(`${name(element)}: draws ${Math.max(...drawn)}px corners; the default Style draws ${expected.toFixed(1)}px (${filled ? "a filled button" : step})`);
+          const step = classes.find((name) => name === "rounded-none" || name in written);
+          const expected = step === "rounded-none" ? 0 : step ? corner(written[step]) : null;
+          if (expected !== null && drawn.some((corner) => Math.abs(corner - expected) > 0.5)) problems.push(`${name(element)}: draws ${Math.max(...drawn)}px corners; the default Style draws ${expected.toFixed(1)}px (${step})`);
           continue;
         }
         const button = element.matches(buttons);
@@ -2745,9 +2743,9 @@ async function drawDrawer({ context, id, width, height = 900, problems, server5x
     if (request?.style) at("drawer drawn as written", await page.evaluate(drawnAsWritten, { scope, style: request.style, defaults: entry?.defaultCorners === true }));
     if (entry?.drawerLineTarget) at("drawer", await page.evaluate(drawerLineTarget, entry.drawerLineTarget));
     if (entry?.drawerLines) at("drawer lines", await page.evaluate(drawerLinesShown));
-    if (entry?.publicSquare) at("public page", await page.evaluate(() => [...document.querySelectorAll("main .rounded-lg, main .rounded-xl")]
+    if (entry?.publicSquare) at("public page", await page.evaluate(() => [...document.querySelectorAll("main .rounded-control, main .rounded-card, main .rounded-sheet")]
       .filter((element) => element.checkVisibility() && Number.parseFloat(getComputedStyle(element).borderTopLeftRadius) > 0.5)
-      .slice(0, 5).map((element) => `${element.tagName.toLowerCase()}.${[...element.classList].find((name) => /^rounded-(?:lg|xl)$/.test(name))}: draws ${getComputedStyle(element).borderTopLeftRadius} corners where the theme's radius is square`)));
+      .slice(0, 5).map((element) => `${element.tagName.toLowerCase()}.${[...element.classList].find((name) => /^rounded-(?:control|card|sheet)$/.test(name))}: draws ${getComputedStyle(element).borderTopLeftRadius} corners where the theme's radius is square`)));
     at("drawer reading order", await page.evaluate(lineReadingOrder, scope));
     at("drawer", await page.evaluate(wholeTexts));
     at("drawer", await textContrast(page, walked.texts));

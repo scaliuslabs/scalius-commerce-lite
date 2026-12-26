@@ -193,7 +193,7 @@ function openSupportForm(type: CustomerOrderSupportRequestType): void {
   (itemsList?.querySelector("input") ?? reasons?.querySelector("input"))?.focus();
 }
 
-const RETURN_QUANTITY_CLASS = "h-11 w-20 rounded-card border border-input bg-background px-2 text-end tabular-nums";
+const RETURN_QUANTITY_CLASS = "h-11 w-20 rounded-control border border-input bg-background px-2 text-end tabular-nums";
 
 /** The chosen return lines; null when the form names items but none is chosen. */
 function chosenReturnItems(): Array<{ orderItemId: string; quantity: number }> | null | undefined {

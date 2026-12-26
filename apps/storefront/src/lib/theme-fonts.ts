@@ -29,6 +29,7 @@ import {
   STOREFRONT_BENGALI_SYSTEM_FONT,
   STOREFRONT_FONTS,
   STOREFRONT_TAKA_FONT,
+  STOREFRONT_TYPE_PAIRING_SPECS,
   storefrontPairingFonts,
   type StorefrontFontKey,
   type StorefrontTypePairing,
@@ -69,6 +70,12 @@ const TAKA_FILES: readonly FontFile[] = [
   { url: taka400, unicodeRange: "U+09F3", weights: "100 500" },
   { url: taka600, unicodeRange: "U+09F3", weights: "600 900" },
 ];
+
+/** The sign at the height of the digits beside it: each body face's digits over the sign's own (0.67em). */
+const TAKA_SIZE_ADJUST: Record<StorefrontFontKey, string> = {
+  inter: "109%", "dm-sans": "104%", "nunito-sans": "105%", "hind-siliguri": "100%",
+  "instrument-serif": "100%", "dm-serif-display": "100%", "cormorant-garamond": "100%", "tiro-bangla": "100%",
+};
 
 /** The whole Bengali block, Taka sign included, for the local system face. */
 const BENGALI_SYSTEM_RANGE = "U+0980-09FF";
@@ -199,7 +206,8 @@ export function themeFontAssets(pairing: StorefrontTypePairing): ThemeFontAssets
   }
   const bengali = BANGLA_FILES[bangla];
   for (const file of bengali.files) rules.push(fontFace(STOREFRONT_BANGLA_FONTS[bangla].family, bengali.weights, file));
-  for (const file of TAKA_FILES) rules.push(fontFace(STOREFRONT_TAKA_FONT, "400", file));
+  const size = TAKA_SIZE_ADJUST[STOREFRONT_TYPE_PAIRING_SPECS[pairing].body];
+  for (const file of TAKA_FILES) rules.push(fontFace(STOREFRONT_TAKA_FONT, "400", file).replace(/}$/, `size-adjust:${size};}`));
   rules.push(bengaliSystemFaces());
   const assets = { css: rules.join(""), preload };
   cache.set(pairing, assets);

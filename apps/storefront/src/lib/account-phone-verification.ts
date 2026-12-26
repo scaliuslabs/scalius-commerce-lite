@@ -29,7 +29,7 @@ import { buyerApiErrorCopy } from "@/lib/buyer-api-error-copy";
 
 import { accountCopy } from "@/lib/account-copy";
 
-const field = "w-full rounded-card border border-input bg-background px-3 py-2.5 text-sm text-foreground outline-none transition-colors focus:border-primary focus:ring-2 focus:ring-primary/20 aria-[invalid=true]:border-destructive disabled:opacity-50";
+const field = "w-full rounded-control border border-input bg-background px-3 py-2.5 text-sm text-foreground outline-none transition-colors focus:border-primary focus:ring-2 focus:ring-primary/20 aria-[invalid=true]:border-destructive disabled:opacity-50";
 const linkButton = "inline-flex min-h-11 items-center text-sm font-medium text-primary hover:underline disabled:cursor-not-allowed disabled:text-muted-foreground disabled:no-underline";
 /** "Verify your phone number 01712-345678 to add orders you placed with it." (the phone keeps its Latin digits). */
 export function phoneVerificationNotice(phone: string): string {

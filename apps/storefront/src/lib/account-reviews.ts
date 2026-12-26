@@ -411,7 +411,7 @@ const CLASS = {
   summary: "inline-flex min-h-11 cursor-pointer items-center gap-2 font-semibold text-primary hover:underline",
   form: "mt-2 space-y-4",
   label: "mb-1.5 block text-sm font-medium text-foreground",
-  input: "w-full rounded-card border border-border bg-background px-3 py-2 text-base text-foreground placeholder:text-muted-foreground focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/30 sm:text-sm",
+  input: "w-full rounded-control border border-border bg-background px-3 py-2 text-base text-foreground placeholder:text-muted-foreground focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/30 sm:text-sm",
   help: "mt-1 text-xs leading-relaxed text-muted-foreground",
   submit: "inline-flex min-h-11 items-center justify-center rounded-card bg-primary px-5 text-sm font-semibold text-primary-foreground hover:bg-primary-hover disabled:cursor-wait disabled:opacity-60",
   withdraw: "inline-flex min-h-11 items-center justify-center rounded-card border border-border bg-background px-4 text-sm font-medium text-destructive hover:bg-destructive/10 disabled:cursor-wait disabled:opacity-60",
