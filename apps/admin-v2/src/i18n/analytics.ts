@@ -154,7 +154,7 @@ export const analyticsMessages = defineMessages({
     "report.taxes.description": "Tax collected on sales and shipping, by tax class. Refunds not tied to a product is money given back without naming what for, such as a goodwill refund or a lost dispute.",
     "report.delivery_performance.description": "Parcels, deliveries and returns by courier, with days to dispatch and to collect cash.",
     "report.abandoned_checkouts.description": "Abandoned checkouts and how many were recovered by an order from the same phone within a week.",
-    "report.profit_by_product.description": "Cost of goods and gross profit from the unit cost recorded at the time of sale. Items after returns is what was sold, less what came back and what was refunded before it was sent; an item refunded but never sent back still counts, for its cost is gone.",
+    "report.profit_by_product.description": "Cost of goods and gross profit from the unit cost recorded at the time of sale. A sold item costs you unless it is back on the shelf, or never left: one that came back damaged, or was refunded and never sent back, still counts in Items after returns.",
   },
   bn: {
     ...ANALYTICS_REPORT_WORDS_BN,
@@ -302,7 +302,7 @@ export const analyticsMessages = defineMessages({
     "report.taxes.description": "ট্যাক্স ক্লাস অনুযায়ী বিক্রি ও ডেলিভারিতে আদায় হওয়া ট্যাক্স। কোনো পণ্যের নয় এমন রিফান্ড হলো পণ্যের নাম ছাড়া ফেরত দেওয়া টাকা, যেমন সৌজন্য রিফান্ড বা হেরে যাওয়া ডিসপিউট।",
     "report.delivery_performance.description": "কুরিয়ার অনুযায়ী পার্সেল, ডেলিভারি ও ফেরত, পাঠাতে ও টাকা আদায়ে কত দিন লাগে সহ।",
     "report.abandoned_checkouts.description": "অসমাপ্ত চেকআউট, আর এক সপ্তাহের মধ্যে একই ফোন থেকে অর্ডার হয়ে কতগুলো উদ্ধার হয়েছে।",
-    "report.profit_by_product.description": "বিক্রির সময় রাখা পণ্যের খরচ থেকে বিক্রিত পণ্যের খরচ ও গ্রস লাভ। রিটার্ন বাদে পণ্য মানে যা বিক্রি হয়েছে, তা থেকে যা ফেরত এসেছে আর যা পাঠানোর আগেই রিফান্ড হয়েছে তা বাদ; রিফান্ড হয়েছে কিন্তু ফেরত আসেনি এমন পণ্যও গোনা হয়, কারণ তার খরচ চলে গেছে।",
+    "report.profit_by_product.description": "বিক্রির সময় রাখা পণ্যের খরচ থেকে বিক্রিত পণ্যের খরচ ও গ্রস লাভ। বিক্রি হওয়া পণ্যের খরচ থাকে, যদি না তা আবার শেলফে ফেরে বা দোকান থেকে বেরই না হয়: যা নষ্ট হয়ে ফেরত এসেছে, বা রিফান্ড হয়েছে কিন্তু ফেরত আসেনি, তা-ও রিটার্ন বাদে পণ্যে গোনা হয়।",
   },
 });
 

@@ -186,7 +186,6 @@ export function PaymentCard({ order, request }: { order: Order; request?: OrderA
   const hasCashBalanceDueOnDelivery = plan?.status === "deposit_paid"
     && order.paymentStatus === "partial"
     && Number(order.balanceDue ?? 0) > 0;
-  const sentUnits = order.items.reduce((sum, item) => sum + item.fulfilledQuantity, 0);
 
   // The cash actions the server lists for the order (at the door once it is out; at the counter or visit from confirmed on).
   const codActions = listedActions(order).cod;
@@ -195,7 +194,6 @@ export function PaymentCard({ order, request }: { order: Order; request?: OrderA
   const usesCashCollection = isCOD || hasCashBalanceDueOnDelivery || wasCash;
   const canRecordCodCollection = canRecordPayment && isOffered(codActions.collect);
   const canRecordCodFailure = orderActions.canEditOrders && isOffered(codActions.fail);
-  const canRecordCodReturn = orderActions.canEditOrders && isOffered(codActions.return);
 
   const codQuery = useQuery({
     ...orderCodQueryOptions(order.id),
@@ -219,6 +217,8 @@ export function PaymentCard({ order, request }: { order: Order; request?: OrderA
   const canSendPaymentLink = orderActions.canEditOrders && !presentation.collectionClosed && presentation.amountDue > 0;
   // Money that came by hand (a bKash transfer, a cheque) on any order that still owes it.
   const canRecordByHand = canRecordPayment && !presentation.collectionClosed && presentation.amountDue > 0;
+  // A partly delivered parcel nobody counted yet: what is due is not what the customer kept.
+  const partWaits = (order.shipments ?? []).some((shipment) => shipment.status === "partial_delivered" && shipment.returningAt);
   const courierToTell = order.cashAtDoor && !terms ? courierToldCashBefore(order, payments) : null;
 
   const openCod = (action: CodAction) => {
@@ -316,6 +316,7 @@ export function PaymentCard({ order, request }: { order: Order; request?: OrderA
               <dd>{money(presentation.amountDue)}</dd>
             </div>
           ) : null}
+          {partWaits ? <p className="text-muted-foreground">{t("payment.partWaits")}</p> : null}
           {order.refundDue > 0 ? (
             <div className="flex justify-between gap-4 border-t pt-1 font-medium">
               <dt>{o("refundOwed")}</dt>
@@ -480,7 +481,7 @@ export function PaymentCard({ order, request }: { order: Order; request?: OrderA
                 {codTracking.codStatus === "failed" && codTracking.failureNote ? <Row label={t("cod.notes")} value={codTracking.failureNote} /> : null}
               </dl>
             ) : null}
-            {codRead.status === "ready" && codOpen && (showCollect || (isCOD && (canRecordCodFailure || canRecordCodReturn))) ? (
+            {codRead.status === "ready" && codOpen && (showCollect || (isCOD && canRecordCodFailure)) ? (
               <div className="flex flex-wrap gap-2">
                 {showCollect ? (
                   <Button size="sm" variant="outline" disabled={!codActions.collect.available} onClick={() => openCod("collected")}>{collectTitle}</Button>
@@ -488,11 +489,6 @@ export function PaymentCard({ order, request }: { order: Order; request?: OrderA
                 {isCOD && canRecordCodFailure ? (
                   <Button size="sm" variant="outline" disabled={!codActions.fail.available} onClick={() => openCod("failed")}>
                     {t("cod.recordFailure")}
-                  </Button>
-                ) : null}
-                {isCOD && canRecordCodReturn ? (
-                  <Button size="sm" variant="outline" disabled={!codActions.return.available} onClick={() => openCod("returned")}>
-                    {t("cod.markReturned")}
                   </Button>
                 ) : null}
               </div>
@@ -601,12 +597,10 @@ export function PaymentCard({ order, request }: { order: Order; request?: OrderA
             collectTitle={collectTitle}
             currencyCode={order.currencyCode}
             amountDue={presentation.amountDue}
-            sentUnits={sentUnits}
-            partlyDelivered={(order.shipments ?? []).some((shipment) => shipment.status === "partial_delivered")}
+            partlyDelivered={partWaits}
             money={money}
             canCollect={canRecordCodCollection}
             canFail={canRecordCodFailure}
-            canReturn={canRecordCodReturn}
           />
         </Suspense>
       ) : null}

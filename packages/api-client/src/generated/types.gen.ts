@@ -5471,7 +5471,7 @@ export type ReturnResource = {
     orderId: string;
     status: 'requested' | 'approved' | 'receiving' | 'completed' | 'rejected' | 'cancelled';
     reason: string;
-    source: 'admin' | 'support_request' | 'cod_return_to_sender' | 'app';
+    source: 'admin' | 'support_request' | 'cod_return_to_sender' | 'app' | 'courier_return';
     appId: string | null;
     revision: number;
     requestedAt: string;
@@ -5704,7 +5704,7 @@ export type OrderMarginResource = {
      */
     costMinor: number;
     /**
-     * What was sold, less what came back and what was refunded before it was sent. A unit refunded but never sent back still counts, for its cost is gone.
+     * Units that cost the store something. A sold unit does unless it is back on the shelf, or never left: one that came back damaged, or was refunded and never sent back, still counts, and so does one still to be sent.
      */
     unitsKept: number;
     /**
@@ -5732,7 +5732,7 @@ export type OrderMarginResource = {
          */
         returnedQuantity: number;
         /**
-         * The line's part of the order's `unitsKept`: what was sold, less what came back and what was refunded before it was sent. The line cost `unitCostMinor` times this.
+         * The line's part of the order's `unitsKept`: a sold unit counts unless it is back on the shelf, or never left. The line cost `unitCostMinor` times this.
          */
         unitsKept: number;
         /**
@@ -8972,19 +8972,18 @@ export type OrderAdminActions = {
     deliver: OrderActionState & unknown;
     pickupReady: OrderActionState & unknown;
     /**
-     * `POST /{id}/cod` actions: start (an unpaid online order becomes cash on delivery), collected, failed, returned.
+     * `POST /{id}/cod` actions: start (an unpaid online order becomes cash on delivery), collected, failed.
      */
     cod: {
         start: OrderActionState;
         collect: OrderActionState;
         fail: OrderActionState;
-        return: OrderActionState;
     };
     refund: OrderActionState & unknown;
     /**
-     * The one next step the order page offers: review_cancellation, confirm, send_rest, ship, mark_ready_for_pickup, mark_picked_up, mark_service_done, collect_cash, mark_delivered; null when nothing is waiting on staff (or a hold is).
+     * The one next step the order page offers: review_cancellation, count_returned (say how much of a partly delivered parcel came back), confirm, send_rest, ship, mark_ready_for_pickup, mark_picked_up, mark_service_done, collect_cash, mark_delivered; null when nothing is waiting on staff (or a hold is).
      */
-    next: 'review_cancellation' | 'confirm' | 'send_rest' | 'ship' | 'mark_ready_for_pickup' | 'mark_picked_up' | 'mark_service_done' | 'collect_cash' | 'mark_delivered' | null;
+    next: 'review_cancellation' | 'count_returned' | 'confirm' | 'send_rest' | 'ship' | 'mark_ready_for_pickup' | 'mark_picked_up' | 'mark_service_done' | 'collect_cash' | 'mark_delivered' | null;
 };
 
 export type OrderActionState = {
@@ -75663,8 +75662,6 @@ export type PostApiV1AdminOrdersByIdCodData = {
         action: 'failed';
         reason: 'not_home' | 'refused' | 'no_cash' | 'wrong_address' | 'other';
         notes?: string;
-    } | {
-        action: 'returned';
     };
     path: {
         id: string;
@@ -75762,9 +75759,40 @@ export type GetApiV1AdminOrdersByIdShipmentsResponses = {
              */
             labelUrl: string | null;
             isFinalShipment: boolean | null;
+            /**
+             * The courier has the parcel, since then (Unix seconds).
+             */
+            pickedUpAt: number | null;
+            /**
+             * The parcel, or the rest of a partly delivered one, is on its way back, since then (Unix seconds). Empty once staff have it.
+             */
+            returningAt: number | null;
             createdAt: string | number;
             updatedAt: string | number;
             providerName: string | null;
+            /**
+             * Of a parcel that waits for staff (`reconcile_required`), both facts: where its courier says it is now, and what waits: staff's answer to a report (`courier_report`), the order that could not follow it (`order`) or its booking (`booking`). Null for any other.
+             */
+            waiting: {
+                parcelStatus: 'pending' | 'pickup_assigned' | 'picked_up' | 'pickup_failed' | 'in_transit' | 'out_for_delivery' | 'delivered' | 'partial_delivered' | 'delivery_failed' | 'on_hold' | 'returning' | 'failed' | 'cancelled' | 'returned' | 'unknown' | null;
+                waitsFor: 'courier_report' | 'order' | 'booking';
+            } | null;
+            /**
+             * Only on a parcel its courier delivered although the order was over, or staff have its items: who has it is staff's to say (shipment_reconcile).
+             */
+            closedOrder?: {
+                orderStatus: string;
+                returnedAmount: number;
+                totalAmount: number;
+                neverLeft: Array<{
+                    orderItemId: string;
+                    quantity: number;
+                }>;
+                takenIn: {
+                    at: NullableTimestamp;
+                    by: string | null;
+                } | null;
+            };
             [key: string]: unknown;
         }>;
     };
@@ -75859,6 +75887,14 @@ export type PostApiV1AdminOrdersByIdShipmentsResponses = {
              */
             labelUrl: string | null;
             isFinalShipment: boolean | null;
+            /**
+             * The courier has the parcel, since then (Unix seconds).
+             */
+            pickedUpAt: number | null;
+            /**
+             * The parcel, or the rest of a partly delivered one, is on its way back, since then (Unix seconds). Empty once staff have it.
+             */
+            returningAt: number | null;
             createdAt: string | number;
             updatedAt: string | number;
             providerName: string | null;
@@ -75967,6 +76003,14 @@ export type GetApiV1AdminOrdersByIdShipmentsByShipmentIdResponses = {
              */
             labelUrl: string | null;
             isFinalShipment: boolean | null;
+            /**
+             * The courier has the parcel, since then (Unix seconds).
+             */
+            pickedUpAt: number | null;
+            /**
+             * The parcel, or the rest of a partly delivered one, is on its way back, since then (Unix seconds). Empty once staff have it.
+             */
+            returningAt: number | null;
             createdAt: string | number;
             updatedAt: string | number;
         };
@@ -76044,6 +76088,14 @@ export type PostApiV1AdminOrdersByIdShipmentsByShipmentIdRefreshResponses = {
              */
             labelUrl: string | null;
             isFinalShipment: boolean | null;
+            /**
+             * The courier has the parcel, since then (Unix seconds).
+             */
+            pickedUpAt: number | null;
+            /**
+             * The parcel, or the rest of a partly delivered one, is on its way back, since then (Unix seconds). Empty once staff have it.
+             */
+            returningAt: number | null;
             createdAt: string | number;
             updatedAt: string | number;
             providerName: string | null;
@@ -76118,9 +76170,103 @@ export type PostApiV1AdminOrdersByIdShipmentsByShipmentIdCancelResponses = {
 
 export type PostApiV1AdminOrdersByIdShipmentsByShipmentIdCancelResponse = PostApiV1AdminOrdersByIdShipmentsByShipmentIdCancelResponses[keyof PostApiV1AdminOrdersByIdShipmentsByShipmentIdCancelResponses];
 
+export type PostApiV1AdminOrdersByIdShipmentsByShipmentIdBackData = {
+    body: {
+        /**
+         * Only when something is not as expected. Left out, every unit is back and good. A partly delivered parcel needs it: its courier does not say how many units the buyer kept.
+         */
+        lines?: Array<{
+            orderItemId: string;
+            /**
+             * Units that came back.
+             */
+            quantity: number;
+            /**
+             * Of them, those that can be sold again. The others count as damaged or missing.
+             */
+            good: number;
+        }>;
+        notes?: string;
+        /**
+         * The units stay this order's, to be sent to the same customer again: the order goes back to confirmed, nothing is returned or put on sale, and the customer is told nothing. Not with `lines`, and not for a delivered, cancelled or refunded order.
+         */
+        sendAgain?: boolean;
+    };
+    path: {
+        id: string;
+        shipmentId: string;
+    };
+    query?: never;
+    url: '/api/v1/admin/orders/{id}/shipments/{shipmentId}/back';
+};
+
+export type PostApiV1AdminOrdersByIdShipmentsByShipmentIdBackErrors = {
+    /**
+     * Validation error
+     */
+    400: ErrorResponse;
+    /**
+     * Unauthorized
+     */
+    401: ErrorResponse;
+    /**
+     * Forbidden
+     */
+    403: ErrorResponse;
+    /**
+     * Not found
+     */
+    404: ErrorResponse;
+    /**
+     * Conflict
+     */
+    409: ErrorResponse;
+    /**
+     * The request body is larger than this operation takes (`payload_too_large`, `details.maxBytes`)
+     */
+    413: {
+        success: false;
+        error: {
+            code: string;
+            message: string;
+            details?: unknown;
+        };
+    };
+};
+
+export type PostApiV1AdminOrdersByIdShipmentsByShipmentIdBackError = PostApiV1AdminOrdersByIdShipmentsByShipmentIdBackErrors[keyof PostApiV1AdminOrdersByIdShipmentsByShipmentIdBackErrors];
+
+export type PostApiV1AdminOrdersByIdShipmentsByShipmentIdBackResponses = {
+    /**
+     * The parcel is back
+     */
+    200: {
+        success: true;
+        data: {
+            outcome: 'taken' | 'already';
+            returnId: string | null;
+            orderStatus: string;
+            restockedQuantity: number;
+            /**
+             * With `already`: the end that won, when, and who pressed. Null when no press ended the parcel.
+             */
+            ended: {
+                as: 'returned' | 'sent_again';
+                at: string | number;
+                by: string | null;
+            } | null;
+        };
+    };
+};
+
+export type PostApiV1AdminOrdersByIdShipmentsByShipmentIdBackResponse = PostApiV1AdminOrdersByIdShipmentsByShipmentIdBackResponses[keyof PostApiV1AdminOrdersByIdShipmentsByShipmentIdBackResponses];
+
 export type PostApiV1AdminOrdersByIdShipmentsByShipmentIdReconcileData = {
     body: {
-        courierReport?: 'apply' | 'keep';
+        /**
+         * `apply`: what the courier says is true. A delivered parcel of a cancelled or refunded order makes the order delivered again, with the price of the units that left and the delivery due (units that never left are off it); nobody is told, and it needs the right to change an order's status. `keep`: the parcel stays as it was. `back`: as `keep`, and what the parcel carries is taken back into the shop.
+         */
+        courierReport?: 'apply' | 'keep' | 'back';
         report?: {
             status: string;
             rawStatus: string;
@@ -77372,7 +77518,7 @@ export type GetApiV1AdminOrdersByIdReturnsResponses = {
                 notes: string | null;
                 actorType: string;
                 actorId: string | null;
-                source: 'admin' | 'support_request' | 'cod_return_to_sender' | 'app';
+                source: 'admin' | 'support_request' | 'cod_return_to_sender' | 'app' | 'courier_return';
                 sourceReferenceId: string | null;
                 version: number;
                 requestedAt: string | null;
@@ -77573,7 +77719,7 @@ export type GetApiV1AdminOrdersByIdReturnsByReturnIdResponses = {
                 notes: string | null;
                 actorType: string;
                 actorId: string | null;
-                source: 'admin' | 'support_request' | 'cod_return_to_sender' | 'app';
+                source: 'admin' | 'support_request' | 'cod_return_to_sender' | 'app' | 'courier_return';
                 sourceReferenceId: string | null;
                 version: number;
                 requestedAt: string | null;

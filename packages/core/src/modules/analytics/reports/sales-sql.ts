@@ -143,8 +143,8 @@ const UNITS_COSTED = "/* units costed */";
  * The same lines with the cost of a unit when it was sold (`unit_cost`) and
  * `kept`, the units that cost the store something (`unitsCostedSql`,
  * order-kernel). What the sale is net of and what the goods cost are two
- * questions: a refund takes back money, and only a unit that came back, or never
- * left, is on the shelf again. Its `so` is asked for `costs`.
+ * questions: a refund takes back money, and only a unit that came back whole, or
+ * never left, is on the shelf. Its `so` is asked for `costs`.
  */
 export function costedLinesCtes(): SQL {
   const [before, after] = salesLinesCtesText({ unitsCosted: UNITS_COSTED }).split(UNITS_COSTED) as [string, string];

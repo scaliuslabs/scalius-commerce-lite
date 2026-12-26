@@ -1,8 +1,8 @@
 import { lazy, Suspense, useState } from "react";
 import { Button } from "~/components/ui/button";
 import { useOpenedOnce } from "~/hooks/use-opened-once";
-import { useMessages } from "~/i18n";
-import { orderDetailLabel, orderDetailMessages } from "~/i18n/order-detail";
+import { catalogLabel, useMessages } from "~/i18n";
+import { parcelMessages } from "~/i18n/parcel";
 
 const ConfirmDialog = lazy(() => import("~/components/admin/shared/ConfirmDialog").then((module) => ({ default: module.ConfirmDialog })));
 
@@ -18,10 +18,10 @@ export function CourierReportApply({ reportedStatus, label, pending, apply }: {
   pending: boolean;
   apply: () => void;
 }) {
-  const t = useMessages(orderDetailMessages);
+  const t = useMessages(parcelMessages);
   const [confirming, setConfirming] = useState(false);
   const opened = useOpenedOnce(confirming);
-  const reported = orderDetailLabel(t, "courierReport.state.", reportedStatus);
+  const reported = catalogLabel(parcelMessages, t, "courierReport.state.", reportedStatus);
   return (
     <>
       <Button type="button" size="sm" variant="outline" loading={pending} onClick={() => setConfirming(true)}>
@@ -33,7 +33,7 @@ export function CourierReportApply({ reportedStatus, label, pending, apply }: {
             open={confirming}
             onOpenChange={setConfirming}
             title={t("courierReport.confirmTitle", { reported })}
-            description={orderDetailLabel(t, "courierReport.effect.", reportedStatus)}
+            description={catalogLabel(parcelMessages, t, "courierReport.effect.", reportedStatus)}
             confirmLabel={t("courierReport.apply", { reported })}
             isLoading={pending}
             onConfirm={() => { apply(); setConfirming(false); }}

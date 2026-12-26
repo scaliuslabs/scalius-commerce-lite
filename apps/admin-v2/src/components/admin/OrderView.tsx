@@ -226,7 +226,7 @@ export function OrderView({ order }: { order: Order }) {
               {/* Messages: the order's requests, its conversation and the reply box (hidden without access). */}
               <div id="order-fulfilment" className="order-3 scroll-mt-4 space-y-4 lg:order-none"><OrderFulfilmentCards order={order} request={request} onRecordPayment={() => setRequest({ action: "collectCod", id: Date.now() })} /></div>
               {/* Courier parcels once something was sent (card-rules.ts). */}
-              {hasDeliveryCard(order) ? <div className="order-4 lg:order-none"><ShipmentCard order={order} /></div> : null}
+              {hasDeliveryCard(order) ? <div className="order-4 lg:order-none"><ShipmentCard order={order} request={request} /></div> : null}
               {/* Shopify's Payment card: the order's money (subtotal, delivery, discounts, tax, total), then what was paid. */}
               <div className="order-5 lg:order-none"><PaymentCard order={order} request={request} /></div>
               {/* As on Shopify, what to hand over and the money come first; the conversation sits above the timeline.

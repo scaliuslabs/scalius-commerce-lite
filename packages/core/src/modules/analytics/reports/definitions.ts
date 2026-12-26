@@ -909,8 +909,8 @@ const abandonedCheckouts: ReportImplementation = {
  * Gross profit by product from the unit cost recorded on each order line at
  * the time of sale. Lines without a recorded cost are left out of cost and
  * profit (never priced at today's cost); coverage says how much was costed.
- * A unit costs the store what it cost unless it came back or was refunded
- * before it left (`costedLinesCtes`): goods refunded and kept by the buyer are lost.
+ * A sold unit costs the store unless it is back on the shelf, or never left
+ * (`costedLinesCtes`): goods refunded and not sent back, or back damaged, are lost.
  * Money given back beside the returned goods lowers profit by its whole amount.
  */
 const profitByProduct: SqlReport = {

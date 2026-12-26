@@ -73,7 +73,7 @@ import {
     buildShipmentRecoverySummary,
     buildPaymentRecoverySummary,
 } from "./shared";
-import { orderActionFactsSelection, orderActionsFromFacts, withoutActionFacts, type OrderActionFactsRow } from "../status/action-facts";
+import { orderActionFactsSelection, orderActionsFromFacts, waitsForStaffFirst, withoutActionFacts, type OrderActionFactsRow } from "../status/action-facts";
 
 const MAX_ORDER_LIST_LIMIT = 100;
 
@@ -968,7 +968,7 @@ export async function listOrders(db: Database, options: {
                     eq(deliveryShipments.providerId, deliveryProviders.id),
                 )
                 .where(inJsonArray(deliveryShipments.orderId, orderIds))
-                .orderBy(desc(deliveryShipments.createdAt))
+                .orderBy(waitsForStaffFirst, desc(deliveryShipments.createdAt), desc(deliveryShipments.id))
             : db.select({
                 orderId: sql<string>`NULL`.as("orderId"),
                 id: sql<string>`NULL`.as("id"),

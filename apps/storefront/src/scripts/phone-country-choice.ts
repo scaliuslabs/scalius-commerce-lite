@@ -17,17 +17,37 @@ function loadRules(): Promise<void> {
   return loading ??= loadLazyScript(() => import("@/lib/checkout/phone-intl")).then((module) => { rules = module; }).catch(() => { loading = undefined; });
 }
 
+/** The calling code of a country the checkout's own phone field knows: one the page's market does not sell to, but another does. */
+function checkoutCode(country: string): string | undefined {
+  if (country === "BD") return "+880";
+  try {
+    return (JSON.parse(document.getElementById("customerPhone-field")?.dataset.phoneCountries ?? "{}") as Record<string, { code?: string } | undefined>)[country]?.code;
+  } catch {
+    return undefined;
+  }
+}
+
 /** Gives one phone field its country. Safe to call twice. */
 export function attachPhoneCountry(input: HTMLInputElement): void {
   const choices = phoneCountryChoices();
   if (choices.length === 0 || input.dataset.phoneCountryChoice === "on") return;
   input.dataset.phoneCountryChoice = "on";
   input.dataset.countryMissing = phoneCountryWords(pageLanguage()).missing;
-  let country = choices.length === 1 ? choices[0]!.country : "";
-  const bare = () => Boolean(country && input.value.trim()) && !compactPhone(input.value).startsWith("+");
+  let own = choices.length === 1 ? choices[0]!.country : "";
+  let picked = false;
+  // At the checkout the number is of the country its address form shows, or of the visitor's own while nobody chose there.
+  const address = () => {
+    const checkout = document.getElementById("cartPageRoot")?.dataset;
+    return checkout?.deliveryNeed === "none" || checkout?.deliveryMode === "pickup" ? null
+      : input.form?.querySelector<HTMLSelectElement>("select[data-shipping-country]") ?? null;
+  };
+  /** What stands beside the number is what is stored: the code shown is the one it is read in, and without one the number is written out. */
+  const reads = () => box ? box.value : address()?.value ?? own;
+  let box: HTMLSelectElement | null = null;
+  const bare = () => Boolean(reads() && input.value.trim()) && !compactPhone(input.value).startsWith("+");
   const settle = () => {
     if (!rules || !bare()) return;
-    const read = rules.validateInternationalPhone(input.value, {}, country);
+    const read = rules.validateInternationalPhone(input.value, {}, reads());
     if (!read.ok) return;
     input.value = read.value;
     input.dispatchEvent(new Event("input", { bubbles: true }));
@@ -44,8 +64,28 @@ export function attachPhoneCountry(input: HTMLInputElement): void {
       option.textContent = words;
       select.append(option);
     }
+    const show = (country: string) => {
+      if (country && ![...select.options].some((option) => option.value === country)) {
+        const code = checkoutCode(country);
+        if (!code) return;
+        const option = document.createElement("option");
+        option.value = country;
+        option.textContent = phoneCountryOption({ country, code }, language);
+        select.append(option);
+      }
+      select.value = country;
+    };
+    /** The box follows the address form until the buyer picks a code himself. */
+    const follow = () => {
+      if (picked) return;
+      const form = address();
+      show(form && (form.dataset.decided !== undefined || !own) ? form.value : own);
+    };
+    box = select;
+    follow();
+    document.addEventListener("change", (event) => { if (event.target !== select && event.target !== input) follow(); });
     select.addEventListener("change", () => {
-      country = select.value;
+      picked = select.value !== "";
       void loadRules().then(settle);
     });
     const row = document.createElement("div");
@@ -56,10 +96,10 @@ export function attachPhoneCountry(input: HTMLInputElement): void {
     select.style.flex = "none";
     input.before(row);
     row.append(select, input);
-    void visitorCountry().then((own) => {
-      if (country || !choices.some((choice) => choice.country === own)) return;
-      country = own!;
-      select.value = own!;
+    void visitorCountry().then((visitor) => {
+      if (picked || !choices.some((choice) => choice.country === visitor)) return;
+      own = visitor!;
+      follow();
       settle();
     });
   }

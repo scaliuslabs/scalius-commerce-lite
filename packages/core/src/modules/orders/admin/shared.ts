@@ -483,7 +483,8 @@ export function buildShipmentRecoverySummary(
     }
 
     // A failed pickup or delivery is an attempt (the courier tries again), not a booking to fix (R3-ORD-05).
-    if (status === ShipmentStatus.FAILED) {
+    // Nor is a parcel its courier had and gave up for lost: that one asks whether it is here.
+    if (status === ShipmentStatus.FAILED && !latestShipment?.externalId) {
         return {
             state: "failed",
             reason: "failed",

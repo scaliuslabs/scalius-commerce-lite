@@ -6,8 +6,8 @@
  * a buyer who already chose a market.
  */
 import type { APIRoute } from "astro";
+import { readMarketSelectionCookie } from "@scalius/shared/market-selection";
 import {
-  readMarketSelectionCookie,
   resolveMarket,
   normalizeMarketCountry,
 } from "@scalius/shared/markets";

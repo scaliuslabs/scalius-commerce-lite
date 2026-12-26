@@ -12,23 +12,26 @@
 // owed money (./return-owed), never another unit. Together the units left and
 // the units owed are exactly those the buyer paid for and has not got.
 import type { Database } from "@scalius/database/client";
-import { deliveryShipments, orderFulfillmentLines, orderFulfillments, orderItems, orderRefundLines, orderRefunds, orderReturnLines, orderReturns, orders, orderWithheldUnits } from "@scalius/database/schema";
+import { orderFulfillmentLines, orderItems, orderRefundLines, orderRefunds, orderReturnLines, orderReturns, orders, orderWithheldUnits } from "@scalius/database/schema";
 import { and, eq, or, sql, type SQL } from "drizzle-orm";
 import type { SQLiteColumn } from "drizzle-orm/sqlite-core";
 import { qualifiedColumn } from "../../utils/qualified-column";
-import { receivedUnitsSql, refundedForBackSql, refundedUnitsSql } from "./return-owed";
+import { unitsOutSql } from "./handed-over";
+import { damagedUnitsSql, receivedUnitsSql, refundedForBackSql, refundedUnitsSql } from "./return-owed";
 
 /**
  * A hand-over with an item of which units came back, or are coming back, on a
- * return: undone, they could be back in the store twice. No record says which
- * parcel a returned unit was in, so none that holds the item is undone,
- * whatever its courier says later; its units come back on a return too.
+ * return: undone, they could be back in the store twice. Only the return of a
+ * parcel that came back says which parcel its units were in; for any other
+ * none that holds the item is undone, whatever its courier says later, and its
+ * units come back on a return too.
  */
-export function handOverReturnedSql(fulfillmentId: SQLiteColumn): SQL<boolean> {
+export function handOverReturnedSql(fulfillmentId: SQLiteColumn, shipmentId: SQLiteColumn): SQL<boolean> {
   return sql<boolean>`EXISTS (SELECT 1 FROM ${orderFulfillmentLines}
     INNER JOIN ${orderReturnLines} ON ${qualifiedColumn(orderReturnLines.orderItemId)} = ${qualifiedColumn(orderFulfillmentLines.orderItemId)}
     INNER JOIN ${orderReturns} ON ${qualifiedColumn(orderReturns.id)} = ${qualifiedColumn(orderReturnLines.returnId)}
     WHERE ${qualifiedColumn(orderFulfillmentLines.fulfillmentId)} = ${qualifiedColumn(fulfillmentId)} AND ${qualifiedColumn(orderReturns.status)} NOT IN ('cancelled', 'rejected')
+      AND NOT (${qualifiedColumn(orderReturns.source)} = 'courier_return' AND ${qualifiedColumn(orderReturns.sourceReferenceId)} <> COALESCE(${qualifiedColumn(shipmentId)}, ''))
       AND CASE WHEN ${qualifiedColumn(orderReturns.status)} = 'requested' THEN ${qualifiedColumn(orderReturnLines.requestedQuantity)} ELSE ${qualifiedColumn(orderReturnLines.approvedQuantity)} END > 0)`;
 }
 
@@ -87,16 +90,18 @@ export function orderFulfilmentStatusSql(orderId: string): SQL<string> {
  * The status a confirmed order reaches when its last unsent units are refunded
  * instead of handed over: `shipped` once parcels took all it still ships,
  * `delivered` once everything was picked up or done on an order that ships
- * nothing; null while something is left, or nothing left at all.
+ * nothing, `returned` once all of it that left came back; null while something
+ * is left, or nothing left at all.
  */
-export function statusWithNothingLeftSql(orderId: string, allMoneyBack = false): SQL<"shipped" | "delivered" | null> {
+export function statusWithNothingLeftSql(orderId: string, allMoneyBack = false): SQL<"shipped" | "delivered" | "returned" | null> {
   const type = qualifiedColumn(orderItems.fulfillmentType);
   const units = (amount: SQL, types: SQL) => sql`coalesce(sum(CASE WHEN ${type} IN (${types}) THEN ${amount} ELSE 0 END), 0)`;
   const handedOver = qualifiedColumn(orderItems.fulfilledQuantity);
   const ship = sql`'ship'`;
   const counter = sql`'pickup', 'service'`;
-  return sql<"shipped" | "delivered" | null>`(SELECT CASE
+  return sql<"shipped" | "delivered" | "returned" | null>`(SELECT CASE
     WHEN ${units(unitsLeftSql(allMoneyBack), ship)} > 0 THEN NULL
+    WHEN coalesce(sum(${handedOver}), 0) > 0 AND coalesce(sum(${unitsOutSql()}), 0) <= 0 AND ${units(unitsLeftSql(allMoneyBack), counter)} <= 0 THEN 'returned'
     WHEN ${units(handedOver, ship)} > 0 THEN 'shipped'
     WHEN ${units(qualifiedColumn(orderItems.quantity), ship)} > 0 OR ${units(unitsLeftSql(allMoneyBack), counter)} > 0 THEN NULL
     WHEN ${units(handedOver, counter)} > 0 THEN 'delivered' END
@@ -104,27 +109,22 @@ export function statusWithNothingLeftSql(orderId: string, allMoneyBack = false):
 }
 
 /**
- * Units of the `order_items` row whose cost is the store's: those that left and
- * did not come back, whatever was refunded, and those still to send. A unit
- * refunded before it left costs nothing: it is on the shelf. Correlated to it.
+ * Units of the `order_items` row that cost the store something: a sold unit does
+ * unless it is back on the shelf, or never left. So one refunded and not sent
+ * back does, and one that came back damaged; one refunded before it was sent
+ * does not, and one still to be sent does. Correlated to the row.
  *
- * An order that came back whole (`returned`) has none. One whose money all went
- * back after that (`refunded`) sends nothing more, and says what came back by
- * its returns or, where it was never opened as one, by its parcels.
+ * An order that came back whole (`returned`) or whose money all went back
+ * (`refunded`) sends nothing more.
  */
 export function unitsCostedSql(): SQL<number> {
   const id = qualifiedColumn(orderItems.id);
   const left = qualifiedColumn(orderItems.fulfilledQuantity);
-  return sql<number>`(SELECT CASE WHEN unit.status = 'returned' THEN 0 ELSE CASE WHEN ${left} > unit.back THEN ${left} - unit.back ELSE 0 END
+  return sql<number>`(SELECT CASE unit.status WHEN 'returned' THEN unit.damaged ELSE
+      CASE WHEN ${left} > unit.back - unit.damaged THEN ${left} - unit.back + unit.damaged ELSE 0 END
       + CASE WHEN unit.status = 'refunded' THEN 0 ELSE ${unitsLeftSql()} END END
-    FROM (SELECT came.status, CASE WHEN came.status = 'refunded' AND came.parcels > came.returns THEN came.parcels ELSE came.returns END AS back
-      FROM (SELECT ${receivedUnitsSql(id)} AS returns, COALESCE((
-          SELECT CAST(SUM(${qualifiedColumn(orderFulfillmentLines.quantity)}) AS BIGINT) FROM ${orderFulfillmentLines}
-          INNER JOIN ${orderFulfillments} ON ${qualifiedColumn(orderFulfillments.id)} = ${qualifiedColumn(orderFulfillmentLines.fulfillmentId)}
-          INNER JOIN ${deliveryShipments} ON ${qualifiedColumn(deliveryShipments.id)} = ${qualifiedColumn(orderFulfillments.shipmentId)}
-          WHERE ${qualifiedColumn(orderFulfillmentLines.orderItemId)} = ${id} AND ${qualifiedColumn(orderFulfillments.status)} = 'active'
-            AND ${qualifiedColumn(deliveryShipments.status)} = 'returned'
-        ), 0) AS parcels, (SELECT sold.status FROM ${orders} AS sold WHERE sold.id = ${qualifiedColumn(orderItems.orderId)}) AS status) AS came) AS unit)`.mapWith(Number);
+    FROM (SELECT ${receivedUnitsSql(id)} AS back, ${damagedUnitsSql(id)} AS damaged,
+      (SELECT sold.status FROM ${orders} AS sold WHERE sold.id = ${qualifiedColumn(orderItems.orderId)}) AS status) AS unit)`.mapWith(Number);
 }
 
 /**

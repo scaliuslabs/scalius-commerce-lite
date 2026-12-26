@@ -78,14 +78,16 @@ export const ORDER_STATUS_TRANSITIONS: Record<
   incomplete: ["pending", "cancelled"],
   pending: ["processing", "confirmed", "cancelled"],
   processing: ["confirmed", "cancelled"],
-  confirmed: ["shipped", "delivered", "cancelled"],
+  // Straight to returned: everything it sent came back, and nothing else of it is left to send.
+  confirmed: ["shipped", "delivered", "returned", "cancelled"],
   // A courier handoff can be rebuilt without cancelling the order.
   shipped: ["confirmed", "delivered", "returned", "cancelled"],
   delivered: ["completed", "returned", "refunded"],
   completed: ["returned", "refunded"],
-  cancelled: [],
+  // One way back: its parcel reached the buyer after all, and staff say so (`giveOrderItsLifeBack`).
+  cancelled: ["delivered"],
   returned: ["refunded"],
-  refunded: [],
+  refunded: ["delivered"],
 } as const;
 
 /**
@@ -96,7 +98,8 @@ export const ORDER_MACHINE = defineMachine({
   name: "order",
   states: ORDER_STATUSES,
   initial: ["incomplete", "pending", "confirmed"],
-  final: ["cancelled", "refunded"],
+  // None: a parcel can reach the buyer of an order that was over.
+  final: [],
   moves: movesByTarget(ORDER_STATUS_TRANSITIONS),
 });
 

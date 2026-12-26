@@ -279,6 +279,16 @@ export async function writeHistory(store: HistoryStore, seed: string, options: {
       await store.run(insert("order_payments", { id: id("ref"), order_id: order.id, amount_minor: amount, currency: order.currency, payment_method: order.method, payment_type: "refund", status: "refunded",
         metadata: JSON.stringify({ sourcePaymentId: key }), created_at: order.at + DAY, updated_at: order.at + DAY }));
     },
+    async buyerHasIt(order) {
+      // All its money went back and the order was over; then the parcel reached the buyer. It asks for its price again: the
+      // sale counts once, and the money that left the account stays in the reports of payments and refunds.
+      if (order.method === "cod" || order.given === 0 || order.given !== order.paid || !["cancelled", "refunded"].includes(order.status)) return;
+      await store.run(`UPDATE order_payments SET metadata = '{"latePayment":{"reason":"back before","counts":"no"}}' WHERE order_id = ${q(order.id)} AND payment_type <> 'refund' AND status = 'succeeded'`);
+      await store.run(`UPDATE order_payments SET metadata = '${JSON.stringify({ sourcePaymentId: `pay_${order.id}` })}' WHERE order_id = ${q(order.id)} AND payment_type = 'refund' AND metadata IS NULL`);
+      Object.assign(order, { paid: 0, given: 0, notForgiven: 0 });
+      await setStatus(order, "delivered");
+      await setPaid(order);
+    },
     async refundCard(order) {
       // Staff refund a gift card by its line, sometimes with goodwill on top; the refund settles after its rows, or fails.
       const card = order.cards.pop();

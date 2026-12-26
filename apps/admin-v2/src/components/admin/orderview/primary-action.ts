@@ -15,7 +15,8 @@ export type OrderPrimaryAction =
   | "markServiceDone"
   | "collectCod"
   | "markDelivered"
-  | "reviewCancellation";
+  | "reviewCancellation"
+  | "countReturned";
 /** The next step asked of a card; a new `id` repeats the request. */
 export type OrderActionRequest = { action: OrderPrimaryAction | "refund" | "cancel"; id: number };
 
@@ -53,6 +54,7 @@ export function offersPackingSlip(order: { shippingMethodKind?: string | null; r
 
 const STEP_PERMISSION: Record<OrderNextStep, keyof OrderActionPermissions> = {
   review_cancellation: "canResolveOrderSupportRequests",
+  count_returned: "canManageOrderShipments",
   confirm: "canChangeOrderStatus",
   send_rest: "canManageOrderShipments",
   ship: "canManageOrderShipments",
@@ -77,6 +79,7 @@ export function resolveOrderPrimaryAction(
   if (!step || !permissions[STEP_PERMISSION[step]]) return null;
   switch (step) {
     case "review_cancellation": return "reviewCancellation";
+    case "count_returned": return "countReturned";
     case "confirm": return "confirm";
     case "send_rest": return "sendOwnCourier";
     case "ship":

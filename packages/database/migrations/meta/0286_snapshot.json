@@ -1,8 +1,8 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "bf136623-75d3-47dc-8c5a-78083f08a492",
-  "prevId": "a0c3f23a-9d15-4083-a66c-9c60d6b5e5ab",
+  "id": "95dd917c-357b-47ce-a4fe-7ace99b4dd47",
+  "prevId": "00000000-0000-0000-0000-000000000000",
   "tables": {
     "account": {
       "name": "account",
@@ -15588,12 +15588,20 @@
           ],
           "isUnique": false
         },
-        "order_fulfillments_shipment_unique": {
-          "name": "order_fulfillments_shipment_unique",
+        "order_fulfillments_shipment_active_unique": {
+          "name": "order_fulfillments_shipment_active_unique",
           "columns": [
             "shipment_id"
           ],
           "isUnique": true,
+          "where": "\"order_fulfillments\".\"shipment_id\" IS NOT NULL AND \"order_fulfillments\".\"status\" = 'active'"
+        },
+        "order_fulfillments_shipment_idx": {
+          "name": "order_fulfillments_shipment_idx",
+          "columns": [
+            "shipment_id"
+          ],
+          "isUnique": false,
           "where": "\"order_fulfillments\".\"shipment_id\" IS NOT NULL"
         }
       },
@@ -20465,6 +20473,20 @@
           "notNull": true,
           "autoincrement": false,
           "default": "(cast(strftime('%s','now') as int))"
+        },
+        "picked_up_at": {
+          "name": "picked_up_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "returning_at": {
+          "name": "returning_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
         }
       },
       "indexes": {
@@ -20474,6 +20496,14 @@
             "order_id"
           ],
           "isUnique": false
+        },
+        "delivery_shipments_returning_idx": {
+          "name": "delivery_shipments_returning_idx",
+          "columns": [
+            "returning_at"
+          ],
+          "isUnique": false,
+          "where": "\"delivery_shipments\".\"returning_at\" IS NOT NULL"
         },
         "delivery_shipments_external_id_idx": {
           "name": "delivery_shipments_external_id_idx",

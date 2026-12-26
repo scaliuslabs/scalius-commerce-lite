@@ -51,7 +51,7 @@ import {
     findShipmentByRequestKey,
     parseShipmentMetadata,
 } from "./shared";
-import { commitCourierBooking, recordCourierBookingFulfilment, recordOrderFulfilment } from "./ledger";
+import { commitCourierBooking, newShipmentId, recordCourierBookingFulfilment, recordOrderFulfilment } from "./ledger";
 
 /** What became of one order of a courier booking request. */
 export type CourierBookingResult = BulkOrderActionResult & {
@@ -72,10 +72,6 @@ const BOOKING_NOT_FINISHED = "booking_not_finished";
 const NOTHING_TO_SHIP_MESSAGE = "Nothing on this order is left to ship: it was sent or refunded, or needs no courier (a pickup, a service, a digital item).";
 
 const SENDS_UNPAID_MESSAGE = "This order isn't paid, and the courier can't collect the money: it isn't a cash on delivery order. Get it paid first, or open the order to send it anyway.";
-
-function createShipmentClaimId(): string {
-    return `shp_${crypto.randomUUID().replace(/-/g, "").slice(0, 12)}`;
-}
 
 async function holdShipmentClaimForReconciliation(db: Database, orderId: string, claimId: string): Promise<void> {
     await db
@@ -271,7 +267,7 @@ export async function bulkShipOrders(
                 continue;
             }
 
-            const claimId = createShipmentClaimId();
+            const claimId = newShipmentId();
             const claimResult = await db.update(orders).set({
                 shipmentClaimId: claimId,
                 shipmentClaimExpiresAt: sql`unixepoch() + ${SHIPMENT_CLAIM_LEASE_SECONDS}`,

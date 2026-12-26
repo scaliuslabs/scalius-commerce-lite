@@ -66,6 +66,10 @@ export const HEAVY_TABLES = {
   // Came in through the cart store's line bound (0.7 KiB gzip of the product
   // page's first paint until 2026-11-23): pages read rows (add-on-totals.ts).
   "the add-on summary folding (@scalius/shared/add-on-folding)": holdsAddOnFolding,
+  // A store that sells to Bangladesh alone pays nothing for other countries: the country's state, the rules of its
+  // address and the country of a number come with CartScriptAbroad.astro only.
+  "the checkout's part for other countries (lib/checkout/abroad.ts)": (code, page) => page !== "cartAbroad"
+    && ["marketCountries", "/address-rules/", "select[data-shipping-country]"].some((own) => code.includes(own)),
 };
 
 /** The add-on folding (a server's and a receipt's code): no buyer page's first paint or first add to cart carries it. */
@@ -146,7 +150,9 @@ export const BUYER_PAGE_SCRIPTS = {
   ],
   // The checkout form (the cart page) and the payment step: their own script draws the lines, so
   // every file it loads statically is on the way to the buyer seeing their order.
-  cart: ["src/layouts/Layout.astro", ["src/pages/cart.astro", 0]],
+  cart: ["src/layouts/Layout.astro", "src/components/cart/CartScriptHome.astro"],
+  // The same page where the store sells beyond Bangladesh: it starts with its part for other countries.
+  cartAbroad: ["src/layouts/Layout.astro", "src/components/cart/CartScriptAbroad.astro"],
   checkout: ["src/layouts/Layout.astro", ["src/pages/checkout.astro", 0]],
 };
 
@@ -423,6 +429,11 @@ export const BUDGET_GZIP_KIB = {
    * with every checkout, app blocks or not.
    */
   cartFirstPaint: 93,
+  /**
+   * The same page where the store sells beyond Bangladesh (97.6 on 2026-12-26, before 1 KiB of it moved behind its first use). Two numbers, so that a store that sells
+   * at home alone pays nothing for other countries, and what they cost cannot grow unseen.
+   */
+  cartAbroadFirstPaint: 97,
   checkoutFirstPaint: 81,
 };
 
@@ -470,7 +481,7 @@ export function buyerPageProblems(graph, budgets = BUDGET_GZIP_KIB) {
     const firstPaint = graph.closure(entries);
     for (const id of firstPaint) {
       for (const [table, holds] of Object.entries(HEAVY_TABLES)) {
-        if (holds(graph.chunk(id).code)) {
+        if (holds(graph.chunk(id).code, page)) {
           fail(`heavy:${page}`, `the ${page} page's first paint downloads ${table}, through ${importChain(graph, entries, id).join(" -> ")}: import what the page needs from a module that does not load it`);
         }
       }
@@ -521,7 +532,7 @@ export function buyerPageProblems(graph, budgets = BUDGET_GZIP_KIB) {
   if (addedKib > budgets.addedByFirstAddToCart) {
     fail("gzip", `the first add to cart adds ${addedKib} KiB gzip, over its ${budgets.addedByFirstAddToCart} KiB budget`);
   }
-  for (const [page, budget] of [["cart", budgets.cartFirstPaint], ["checkout", budgets.checkoutFirstPaint]]) {
+  for (const [page, budget] of [["cart", budgets.cartFirstPaint], ["cartAbroad", budgets.cartAbroadFirstPaint], ["checkout", budgets.checkoutFirstPaint]]) {
     const kib = gzipKib(graph, graph.closure(pageEntries(graph, BUYER_PAGE_SCRIPTS[page])));
     if (kib > budget) fail("gzip", `the ${page} page's first paint is ${kib} KiB gzip, over its ${budget} KiB budget`);
   }
@@ -577,7 +588,7 @@ function main(cliArgs) {
       for (const { check: name, message } of problems) console.error(`  [${name}] ${message}`);
       return 1;
     }
-    console.log(`\n✓ Buyer pages within their JavaScript budgets (product: ${BUDGET_GZIP_KIB.firstPaint} KiB first paint, ${BUDGET_GZIP_KIB.addedByFirstAddToCart} KiB added by the first add to cart; cart ${BUDGET_GZIP_KIB.cartFirstPaint} KiB and payment step ${BUDGET_GZIP_KIB.checkoutFirstPaint} KiB first paint; no zod, generated SDK or tailwind-merge)`);
+    console.log(`\n✓ Buyer pages within their JavaScript budgets (product: ${BUDGET_GZIP_KIB.firstPaint} KiB first paint, ${BUDGET_GZIP_KIB.addedByFirstAddToCart} KiB added by the first add to cart; cart ${BUDGET_GZIP_KIB.cartFirstPaint} KiB (${BUDGET_GZIP_KIB.cartAbroadFirstPaint} where the store sells beyond Bangladesh) and payment step ${BUDGET_GZIP_KIB.checkoutFirstPaint} KiB first paint; no zod, generated SDK or tailwind-merge)`);
     return 0;
   } catch (error) {
     if (!(error instanceof ClientBuildError)) throw error;

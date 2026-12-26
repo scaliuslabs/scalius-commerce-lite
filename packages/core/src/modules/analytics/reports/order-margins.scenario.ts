@@ -12,7 +12,7 @@ import { readOrderMargins } from "./order-margins";
 const NOW = Date.UTC(2026, 5, 17, 9, 30) / 1000;
 const FROM = Date.UTC(2026, 0, 20) / 1000;
 
-export async function compareMargins(db: Database, raw: Pick<HistoryStore, "run" | "all">, seed: string): Promise<void> {
+export async function compareMargins(db: Database, raw: Pick<HistoryStore, "run" | "all">, seed: string): Promise<string[]> {
   await writeHistory({ ...raw, seal: async () => undefined }, seed, { orders: 120, from: FROM, to: NOW - 1, edges: [FROM + 1] });
   const rows = await readSourceRows(raw.all);
   const recount = new Recount(rows, "BDT", "UTC");
@@ -39,7 +39,7 @@ export async function compareMargins(db: Database, raw: Pick<HistoryStore, "run"
     });
   }
 
-  // The history holds what the comparison is for: else it proves nothing.
+  // What the history holds of what the comparison is for: the histories together hold all of it, or they prove nothing.
   const sales = recount.orders.filter((order) => recount.isSale(order));
   const holds = {
     returned: sales.some((order) => order.lines.some((line) => line.units > 0 && line.units < line.quantity)),
@@ -49,7 +49,6 @@ export async function compareMargins(db: Database, raw: Pick<HistoryStore, "run"
     giftCard: sales.some((order) => order.lines.length < rows.items.filter((item) => item.order_id === order.id).length),
     noCost: sales.some((order) => order.lines.some((line) => line.cost === null)),
   };
-  expect(Object.entries(holds).filter(([, held]) => !held), seed).toEqual([]);
 
   const ctx = await createAnalyticsContext(db, "UTC", new Date(NOW * 1000));
   const report = await getAnalyticsReportPage(ctx, "profit_by_product", { from: "2026-01-20", to: "2026-06-17", page: 1, pageSize: 50 }, { customers: true, costs: true });
@@ -63,7 +62,11 @@ export async function compareMargins(db: Database, raw: Pick<HistoryStore, "run"
     items_kept: report.totals.items_kept, costed_items: report.totals.costed_items,
     net_sales: report.totals.net_sales, cost_of_goods: report.totals.cost_of_goods,
   });
+  return Object.entries(holds).filter(([, held]) => held).map(([name]) => name);
 }
+
+/** What the histories must hold between them. */
+export const HISTORIES_HOLD = ["foreign", "giftCard", "noCost", "refundedInPart", "returned", "taxInside"];
 
 /** Parcels and payments in every state that changes what was charged; the expected answer beside each. */
 export async function compareCharges(db: Database, run: (statement: string) => Promise<void>): Promise<void> {
@@ -126,9 +129,9 @@ export async function compareCharges(db: Database, run: (statement: string) => P
 export async function compareUnitsKept(db: Database, run: (statement: string) => Promise<void>): Promise<void> {
   type Named = Array<[item: "shirt" | "scarf", units: number, back?: number]>;
   const refunded = (lines: Named, more: { status?: string; cheaper?: true } = {}) => ({ lines, ...more });
-  const back = (item: "shirt" | "scarf", approved: number, received: number, status = "completed") => ({ item, approved, received, status });
+  const back = (item: "shirt" | "scarf", approved: number, received: number, more: { status?: string; damaged?: number; uncounted?: true } = {}) => ({ item, approved, received, status: "completed", damaged: 0, ...more });
   const CASES: Array<{
-    id: string; why: string; status?: string; allBack?: true; sent?: [shirts: number, scarf: number]; parcelBack?: true;
+    id: string; why: string; status?: string; allBack?: true; sent?: [shirts: number, scarf: number];
     refunds?: Array<ReturnType<typeof refunded>>; returns?: Array<ReturnType<typeof back>>; withheld?: number; kept: [shirts: number, scarf: number];
   }> = [
     { id: "to_send", why: "nothing left yet: all of it is still to send", status: "confirmed", kept: [2, 1] },
@@ -143,25 +146,24 @@ export async function compareUnitsKept(db: Database, run: (statement: string) =>
     { id: "sent_all_refunded_unnamed", why: "the same, the refund named nothing", status: "refunded", allBack: true, sent: [2, 1], kept: [2, 1] },
     { id: "part_sent_all_refunded", why: "one shirt had left; the rest will not", status: "refunded", allBack: true, sent: [1, 0], kept: [1, 0] },
     { id: "came_back", why: "one shirt came back and was refunded", sent: [2, 1], returns: [back("shirt", 1, 1)], refunds: [refunded([["shirt", 1, 1]])], kept: [1, 1] },
-    { id: "on_its_way_back", why: "a return accepted and not here yet", sent: [2, 1], returns: [back("shirt", 1, 0, "approved")], kept: [2, 1] },
-    { id: "return_called_off", why: "a return that never happened", sent: [2, 1], returns: [back("shirt", 1, 0, "cancelled")], kept: [2, 1] },
+    { id: "on_its_way_back", why: "a return accepted and not here yet", sent: [2, 1], returns: [back("shirt", 1, 0, { status: "approved" })], kept: [2, 1] },
+    { id: "return_called_off", why: "a return that never happened", sent: [2, 1], returns: [back("shirt", 1, 0, { status: "cancelled" })], kept: [2, 1] },
     { id: "all_back_refunded", why: "all of it came back, then the money", status: "refunded", allBack: true, sent: [2, 1], returns: [back("shirt", 2, 2), back("scarf", 1, 1)], kept: [0, 0] },
-    { id: "returned", why: "the courier brought it back", status: "returned", sent: [2, 1], kept: [0, 0] },
-    { id: "returned_refunded", why: "the courier brought it back, then the money went", status: "refunded", allBack: true, parcelBack: true, kept: [0, 0] },
+    { id: "returned", why: "the courier brought it all back", status: "returned", sent: [2, 1], returns: [back("shirt", 2, 2), back("scarf", 1, 1)], kept: [0, 0] },
+    { id: "back_damaged", why: "both shirts came back and one cannot be sold again", sent: [2, 1], returns: [back("shirt", 2, 2, { damaged: 1 })], refunds: [refunded([["shirt", 2, 2]])], kept: [1, 1] },
+    { id: "returned_damaged", why: "all of it came back, the scarf torn", status: "returned", sent: [2, 1], returns: [back("shirt", 2, 2), back("scarf", 1, 1, { damaged: 1 })], kept: [0, 1] },
+    { id: "refunded_damaged", why: "the same once the money went back", status: "refunded", allBack: true, sent: [2, 1], returns: [back("shirt", 2, 2), back("scarf", 1, 1, { damaged: 1 })], kept: [0, 1] },
+    { id: "back_uncounted", why: "a unit back of an item whose stock is not counted: nothing is restocked, and nothing is lost", sent: [2, 1], returns: [back("shirt", 1, 1, { uncounted: true })], kept: [1, 1] },
+    { id: "sent_after_a_return", why: "one shirt came back whole while the other still waits to be sent", status: "confirmed", sent: [1, 0], returns: [back("shirt", 1, 1)], kept: [1, 1] },
   ];
   await run(`INSERT INTO products (id, name, slug, price_minor, is_active) VALUES ('shirt', 'Shirt', 'shirt', 80000, 1), ('scarf', 'Scarf', 'scarf', 20000, 1)`);
   const LINES = [["shirt", 2, 80_000, 50_000], ["scarf", 1, 20_000, 10_000]] as const;
-  for (const { id, status = "delivered", allBack, sent = [0, 0], parcelBack, refunds = [], returns = [], withheld } of CASES) {
+  for (const { id, status = "delivered", allBack, sent = [0, 0], refunds = [], returns = [], withheld } of CASES) {
     await run(`INSERT INTO orders (id, customer_name, customer_phone, requires_shipping, subtotal_amount_minor, total_amount_minor, balance_due_minor, status, payment_method, created_at, updated_at)
       VALUES ('${id}', 'Buyer', '+8801712345678', 0, 180000, 180000, 180000, 'confirmed', 'cod', 1780000000, 1780000000)`);
     for (const [index, [item, quantity, price, cost]] of LINES.entries()) {
-      await run(`INSERT INTO order_items (id, order_id, product_id, quantity, unit_price_minor, line_subtotal_minor, fulfillment_type, fulfilled_quantity) VALUES ('${id}_${item}', '${id}', '${item}', ${quantity}, ${price}, ${price * quantity}, 'ship', ${parcelBack ? 0 : sent[index]})`);
+      await run(`INSERT INTO order_items (id, order_id, product_id, quantity, unit_price_minor, line_subtotal_minor, fulfillment_type, fulfilled_quantity) VALUES ('${id}_${item}', '${id}', '${item}', ${quantity}, ${price}, ${price * quantity}, 'ship', ${sent[index]})`);
       await run(`UPDATE order_items SET unit_cost_minor = ${cost} WHERE id = '${id}_${item}'`);
-    }
-    if (parcelBack) {
-      await run(`INSERT INTO delivery_shipments (id, order_id, provider_type, status, external_id) VALUES ('${id}_s', '${id}', 'pathao', 'returned', 'EXT')`);
-      await run(`INSERT INTO order_fulfillments (id, order_id, kind, status, request_key, actor_type, shipment_id) VALUES ('${id}_f', '${id}', 'ship', 'active', '${id}', 'system', '${id}_s')`);
-      for (const [item, quantity] of LINES) await run(`INSERT INTO order_fulfillment_lines (id, fulfillment_id, order_id, order_item_id, quantity) VALUES ('${id}_f_${item}', '${id}_f', '${id}', '${id}_${item}', ${quantity})`);
     }
     for (const [index, entry] of returns.entries()) {
       await run(`INSERT INTO order_returns (id, order_id, status, reason, actor_type, source) VALUES ('${id}_r${index}', '${id}', 'requested', 'Size', 'admin', 'admin')`);
@@ -169,7 +171,7 @@ export async function compareUnitsKept(db: Database, run: (statement: string) =>
       if (entry.status !== "cancelled") {
         await run(`UPDATE order_return_lines SET approved_quantity = ${entry.approved} WHERE id = '${id}_r${index}_l'`);
         await run(`UPDATE order_returns SET status = 'approved' WHERE id = '${id}_r${index}'`);
-        await run(`UPDATE order_return_lines SET received_quantity = ${entry.received}, untracked_quantity = ${entry.received} WHERE id = '${id}_r${index}_l'`);
+        await run(`UPDATE order_return_lines SET received_quantity = ${entry.received}, damaged_quantity = ${entry.damaged}, ${entry.uncounted ? "untracked_quantity" : "restock_quantity"} = ${entry.received - entry.damaged} WHERE id = '${id}_r${index}_l'`);
       }
       if (entry.status !== "approved") await run(`UPDATE order_returns SET status = '${entry.status}' WHERE id = '${id}_r${index}'`);
     }

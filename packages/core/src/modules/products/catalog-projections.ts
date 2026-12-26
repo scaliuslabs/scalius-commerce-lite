@@ -391,12 +391,14 @@ export function catalogProjectionRefreshStatements(
 /**
  * Buyer-state refresh for the products of the given SKUs, for stock writes
  * that know only SKU ids. Facet rows are left alone (stock never changes them).
+ * One statement whatever the number of SKUs: each caller bounds its own set.
  */
 export function catalogBuyerStateRefreshStatementsForSkus(
     db: Database,
     skuIds: readonly string[],
 ): SQLiteBatchItem[] {
-    return refreshStatementsForIds(db, "sku", skuIds, { facets: false });
+    const ids = uniqueIds(skuIds);
+    return ids.length > 0 ? [buyerStateUpsert(db, idScope("sku", ids))] : [];
 }
 
 /**

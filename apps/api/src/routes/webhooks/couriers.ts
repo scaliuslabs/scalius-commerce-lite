@@ -291,7 +291,7 @@ async function handleCourierWebhook(c: Context<{ Bindings: Env }>, courierId: st
       return accepted(c, reply, { received: true, status: ShipmentStatus.RECONCILE_REQUIRED });
     }
 
-    const statusResult = await followParcel(db, shipment.id, tracking.status);
+    const statusResult = await followParcel(db, shipment.id, applied.status);
     await sendOrderStatusChangeNotification({
       db,
       send: notificationSender(c),
@@ -302,11 +302,11 @@ async function handleCourierWebhook(c: Context<{ Bindings: Env }>, courierId: st
 
     await markWebhookEventProcessed(db, held, {
       externalId,
-      status: tracking.status,
+      status: applied.status,
       rawStatus: tracking.rawStatus,
       previousStatus: shipment.status,
     });
-    return accepted(c, reply, { received: true, status: tracking.status });
+    return accepted(c, reply, { received: true, status: applied.status });
   } catch (error) {
     console.error(`[courier-webhook] ${courier.id} processing failed`, { errorName: error instanceof Error ? error.name : typeof error });
     await markWebhookEventFailed(db, held, { error: "courier_webhook_processing_failed" });
