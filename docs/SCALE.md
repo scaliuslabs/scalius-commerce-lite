@@ -39,9 +39,9 @@ small capacity. The table is generated from `apps/api/src/testing/capacity-budge
 | `checkout-3-commit-signed-in` | 12 | 61 | 46 | 56 | 19 | - |
 | `order-refund-signed-in` | 23 | 44 | 22 | 22 | 2 | - |
 | `order-refund-signed-in-300` | 23 | 44 | 22 | 22 | 2 | - |
-| `page-home-miss` | 11 | 27 | 0 | 45 | 11 | - |
+| `page-home-miss` | 11 | 27 | 0 | 46 | 11 | - |
 | `page-home-hit` | 1 | 1 | 0 | 1 | 0 | - |
-| `page-home-miss-hero-products` | 11 | 31 | 0 | 53 | 13 | - |
+| `page-home-miss-hero-products` | 11 | 31 | 0 | 54 | 13 | - |
 | `page-product-miss` | 19 | 36 | 0 | 51 | 10 | - |
 | `page-product-hit` | 1 | 1 | 0 | 1 | 0 | - |
 | `page-category-miss` | 6 | 20 | 0 | 54 | 5 | - |
