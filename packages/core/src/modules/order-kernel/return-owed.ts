@@ -247,7 +247,7 @@ const fromGoodsSql = (answer: SQL, asIf?: RefundsAsIf): SQL => {
   const within = (units: SQL, most: SQL) => sql`CASE WHEN ${units} <= 0 THEN 0 WHEN ${units} < ${most} THEN ${units} ELSE ${most} END`;
   /** What the order's charges the refund names cost: theirs alone, off what it gave for its items. One refunded alone is goodwill, all of it. */
   const chargedSql = sql`(CASE WHEN ${qualifiedColumn(orderRefunds.goodwill)} = 1 OR ${qualifiedColumn(orderRefundLines.id)} IS NULL OR ${qualifiedColumn(orderRefunds.status)} <> 'refunded' THEN 0 ELSE COALESCE((SELECT CAST(SUM(of_charge.amount_minor + CASE WHEN ${qualifiedColumn(orders.pricesIncludeTax)} = 1 THEN 0 ELSE of_charge.tax_minor END) AS BIGINT)
-    FROM ${orderCharges} AS of_charge WHERE of_charge.refund_id = ${qualifiedColumn(orderRefunds.id)}), 0) END)`;
+    FROM ${orderCharges} AS of_charge WHERE of_charge.order_id = ${qualifiedColumn(orderRefunds.orderId)} AND of_charge.refund_id = ${qualifiedColumn(orderRefunds.id)}), 0) END)`;
   const named = sql`SELECT ${qualifiedColumn(orderRefunds.id)} AS refund_id, ${qualifiedColumn(orderRefunds.createdAt)} AS made_at, ${qualifiedColumn(orderRefunds.goodwill)} AS goodwill,
       COALESCE((
         SELECT SUM(paid_back.amount_minor - paid_back.not_forgiven_minor) FROM ${refundAttempts}
