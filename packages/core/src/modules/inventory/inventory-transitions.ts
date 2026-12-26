@@ -21,7 +21,7 @@ import {
 import { buildBatchGuard, isBatchGuardError, isDatabaseError, safeBatch, type Database } from "@scalius/database/client";
 import { ConflictError, ValidationError } from "@scalius/core/errors";
 import type { BatchItem } from "drizzle-orm/batch";
-import { isInventoryReservationConflictError, prepareStockReservationBatch, type ReservationBatchItem } from "./reserve";
+import { inLockOrder, isInventoryReservationConflictError, prepareStockReservationBatch, type ReservationBatchItem } from "./reserve";
 import { filterEquals, inJsonArray } from "../../utils/in-json-array";
 import { qualifiedColumn } from "../../utils/qualified-column";
 import { refreshLowStockAlerts } from "./alerts";
@@ -1415,7 +1415,7 @@ function mergeTransitionEntriesByVariant(
             });
         }
     }
-    return Array.from(merged.values());
+    return inLockOrder([...merged.values()]);
 }
 
 async function loadTransitionVariantStates(

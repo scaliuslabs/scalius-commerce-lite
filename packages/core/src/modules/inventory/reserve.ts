@@ -943,7 +943,16 @@ function mergeReservationItemsByVariant(items: ReservationBatchItem[]): Reservat
       merged.set(item.variantId, { ...item });
     }
   }
-  return Array.from(merged.values());
+  return inLockOrder([...merged.values()]);
+}
+
+/**
+ * Every write of several SKUs' stock names them in this one order: two orders
+ * of the same two SKUs then wait for each other instead of locking each other
+ * out (PostgreSQL ended one of them after a second, and both began again).
+ */
+export function inLockOrder<T extends { variantId: string }>(entries: T[]): T[] {
+  return entries.sort((left, right) => (left.variantId < right.variantId ? -1 : left.variantId > right.variantId ? 1 : 0));
 }
 
 /**
@@ -1071,7 +1080,7 @@ export function groupReservationMovementsForAudit(
     }
   }
 
-  return Array.from(grouped.values());
+  return inLockOrder([...grouped.values()]);
 }
 
 /**
