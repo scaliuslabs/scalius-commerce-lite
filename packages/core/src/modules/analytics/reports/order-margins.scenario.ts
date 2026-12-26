@@ -28,6 +28,7 @@ export async function compareMargins(db: Database, raw: Pick<HistoryStore, "run"
       currency: order.row.shop_currency,
       netSalesMinor: sold ? order.gross - order.disc - order.returns : 0,
       shippingMinor: sold ? order.shipping : 0,
+      chargesMinor: sold ? order.charges : 0,
       taxMinor: sold ? order.taxes : 0,
       costMinor: sold ? sum(costed, (line) => line.cost! * line.kept) : 0,
       unitsKept: sold ? sum(order.lines, (line) => line.kept) : 0,
@@ -44,6 +45,7 @@ export async function compareMargins(db: Database, raw: Pick<HistoryStore, "run"
   const holds = {
     returned: sales.some((order) => order.lines.some((line) => line.units > 0 && line.units < line.quantity)),
     refundedInPart: sales.some((order) => !order.reversed && order.beside !== 0),
+    charged: sales.some((order) => order.charges > 0),
     taxInside: sales.some((order) => order.row.prices_include_tax === 1 && order.taxes > 0),
     foreign: sales.some((order) => order.row.currency_code !== order.row.shop_currency),
     giftCard: sales.some((order) => order.lines.length < rows.items.filter((item) => item.order_id === order.id).length),
@@ -66,7 +68,7 @@ export async function compareMargins(db: Database, raw: Pick<HistoryStore, "run"
 }
 
 /** What every history must hold. A seed replays one story for one list of moves: a new move is a new story, on every machine the same. */
-export const HISTORIES_HOLD = ["foreign", "giftCard", "noCost", "refundedInPart", "returned", "taxInside"];
+export const HISTORIES_HOLD = ["charged", "foreign", "giftCard", "noCost", "refundedInPart", "returned", "taxInside"];
 
 /** Parcels and payments in every state that changes what was charged; the expected answer beside each. */
 export async function compareCharges(db: Database, run: (statement: string) => Promise<void>): Promise<void> {

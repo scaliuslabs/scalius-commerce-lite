@@ -38,6 +38,8 @@ export interface OrderMargin {
   currency: string;
   netSalesMinor: number;
   shippingMinor: number;
+  /** What apps charged beside goods and delivery. */
+  chargesMinor: number;
   taxMinor: number;
   costMinor: number;
   unitsKept: number;
@@ -77,7 +79,7 @@ function providerFeesSql(): SQL {
 
 const FIELDS = [
   "order_id", "order_number", "placed_at", "updated_at", "currency_code", "decimal_places", "shop_currency", "fx_rate", "parcels", "fees",
-  "counted", "net_sales", "shipping", "taxes",
+  "counted", "net_sales", "shipping", "charges", "taxes",
   "line_id", "product_id", "variant_id", "quantity", "returned_qty", "line_net", "unit_cost", "kept",
 ] as const;
 type MarginRow = Record<(typeof FIELDS)[number], string | number | null>;
@@ -102,7 +104,7 @@ export async function readOrderMargins(db: Database, where: SQL | undefined, lim
     ${salesOrdersOfCte(sql`page cross join analytics_order_facts f where f.order_id = page.order_id and f.order_count = 1`, { costs: true })},
     ${costedLinesCtes()}
     select told.*, case when so.id is null then 0 else 1 end as counted,
-      so.gross - so.disc - so.returns as net_sales, so.shipping, so.taxes,
+      so.gross - so.disc - so.returns as net_sales, so.shipping, so.charges, so.taxes,
       lv.line_id, lv.product_id, lv.variant_id, lv.quantity, lv.returned_qty, lv.gross - lv.disc - lv.returns as line_net, lv.unit_cost, lv.kept
     from told left join so on so.id = told.order_id left join lv on lv.order_id = told.order_id
   ) as q`).orderBy(sql.raw("q.updated_at, q.order_id, q.line_id"));
@@ -121,6 +123,7 @@ export async function readOrderMargins(db: Database, where: SQL | undefined, lim
         currency: String(row.shop_currency),
         netSalesMinor: num(row.net_sales),
         shippingMinor: num(row.shipping),
+        chargesMinor: num(row.charges),
         taxMinor: num(row.taxes),
         costMinor: 0,
         unitsKept: 0,
