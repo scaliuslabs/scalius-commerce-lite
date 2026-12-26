@@ -88,7 +88,7 @@ functions: [{ point: "checkout.charges", uses: ["paymentMethod"] }],
 ```
 
 - **A charge is a row of its own** under your title: at checkout, on the receipt, the order page, the e-mails and the invoice, on staff's order page, and as "Other charges" in the store's reports. It is never a line of the order, so nothing is packed, stocked or returned for it. `order.charges` lists them, and `order.totalMinor` already holds them.
-- **`key`** is your own name for it (`cash_fee`), once in an answer. **`amountMinor`** is in the cart's currency, or with `currency: "store"` in the store's own, converted once. It rounds half up to `cart.priceIncrementMinor`, never to nothing; 0 adds no row. A charge never takes money off: that is a discount.
+- **`key`** is your own name for it (`cash_fee`), once in an answer. **`amountMinor`** is in the cart's currency, or with `currency: "store"` in the store's own, converted once at the rate alone, as a delivery fee is. It rounds half up to `cart.priceIncrementMinor`, never to nothing; 0 adds no row. A charge never takes money off: that is a discount.
 - **`taxable`** must be said. `true` taxes it as delivery is taxed (its rate, its place, and only where the store taxes delivery): a fee, a gift box. `false`: a tip, a donation.
 - **It runs last**, so a share is worked out from what is left: `dueMinor` is the goods and the delivery after every discount. "2% for a card" is `Math.round(input.dueMinor * 0.02)`. No discount reaches a charge, the store's codes included.
 - **What the buyer chooses** (a gift box, a tip from a list) is a checkout attribute of yours: read `cart.attributes`.

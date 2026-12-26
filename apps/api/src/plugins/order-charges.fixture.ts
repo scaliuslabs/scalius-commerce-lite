@@ -9,10 +9,11 @@ import { sql } from "drizzle-orm";
 import { activatePlugin, installPlugin, listActiveCheckoutRegistrations, listPluginLogs, writePluginSettings } from "@scalius/core/modules/plugins";
 import { createCheckoutAppFunctions } from "./checkout-functions";
 import { createManualOrderAppFunctions } from "@scalius/core/modules/checkout";
-import { confirmManualOrderAmendment, createManualOrder, getOrderDetails, updateOrderStatus, previewManualOrderAmendment, quoteManualOrderPlacement } from "@scalius/core/modules/orders";
+import { confirmManualOrderAmendment, createManualOrder, getOrderDetails, getInvoiceDocument, renderPrintableInvoice, updateOrderStatus, previewManualOrderAmendment, quoteManualOrderPlacement } from "@scalius/core/modules/orders";
 import { buildGiftCardIssueStatements, deriveGiftCardKeys, sealGiftCardApplyHandle } from "@scalius/core/modules/gift-cards";
 import { processPaymentConfirmed, processRefund } from "@scalius/core/modules/payments";
 import { processCodAction, recordOrderFulfilment } from "@scalius/core/modules/fulfilment";
+import { findOrderMessageContext } from "@scalius/core/modules/notifications";
 import { checkoutDocument } from "@scalius/core/modules/settings";
 import { analyticsFactsDriftSql, factTotalSalesSql } from "@scalius/database/analytics-rollup";
 import { safeBatch } from "@scalius/database/client";
@@ -269,6 +270,13 @@ export function orderChargeTests(open: () => Promise<UnpaidCodeStore> | UnpaidCo
     ];
     expect([data.order.totalAmountMinor, data.order.charges]).toEqual([78_200, rows]);
     expect((await getOrderDetails(shop.db, placed.orderId))!.charges).toEqual(rows);
+    // The e-mail and the invoice print each as its own row, in the total.
+    const message = await findOrderMessageContext({ orderId: placed.orderId, type: "order_created" } as never, shop.db);
+    expect(JSON.stringify(message)).toContain("Cash on delivery fee");
+    expect(JSON.stringify(message)).toContain("Gift box");
+    const invoice = (await getInvoiceDocument(shop.db, placed.orderId))!;
+    const printed = JSON.stringify(renderPrintableInvoice(invoice, "Asia/Dhaka"));
+    expect(printed).toMatch(/Cash on delivery fee<\/span><span>[^<]*20[^<]*<\/span>.*Gift box<\/span><span>[^<]*100[^<]*<\/span>.*782/);
   });
 
   it("gives charges back with the whole order, by name, and never twice or with goods alone", async () => {

@@ -972,9 +972,9 @@ export function resolveAppCharges(
 ): AppliedOrderCharge[] {
   const { incrementMinor } = conversion.money;
   return results.flatMap(({ pluginId, output }) => output.charges.flatMap((charge) => {
-    const amountMinor = charge.amountMinor === 0 ? 0 : charge.currency === "store"
-      ? storeAmountMinor(charge.amountMinor, conversion, "add_on")
-      : Math.max(incrementMinor, roundToIncrementMinor(charge.amountMinor, incrementMinor));
+    // Not an item's price, so the rate alone, as a delivery fee: none of the market's price adjustment.
+    const inCart = charge.currency === "store" ? storeAmountMinor(charge.amountMinor, conversion, "fee") : charge.amountMinor;
+    const amountMinor = charge.amountMinor === 0 ? 0 : Math.max(incrementMinor, roundToIncrementMinor(inCart, incrementMinor));
     return amountMinor > 0 ? [{ appId: pluginId, key: charge.key, title: charge.title, amountMinor, taxable: charge.taxable }] : [];
   }));
 }
