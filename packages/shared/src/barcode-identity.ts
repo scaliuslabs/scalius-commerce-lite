@@ -166,3 +166,17 @@ export function getBarcodeValidationError(
         : "Custom barcode must be 50 characters or fewer.";
   }
 }
+
+/**
+ * The barcode as the GTIN shopping feeds and structured data take: a retail
+ * number as it is, an ISBN-10 as the ISBN-13 it became (an ISBN-13 is a
+ * GTIN-13). Null for a store's own code.
+ */
+export function barcodeGtin(value: string | null | undefined, type: string | null | undefined): string | null {
+  const barcode = normalizeBarcodeValue(value);
+  if (!barcode || !["ean13", "upc", "isbn", "gtin"].includes(type ?? "")) return null;
+  if (type !== "isbn" || barcode.length !== 10) return barcode;
+  const base = `978${barcode.slice(0, 9)}`;
+  const sum = [...base].reduce((total, digit, index) => total + Number(digit) * (index % 2 === 0 ? 1 : 3), 0);
+  return `${base}${(10 - (sum % 10)) % 10}`;
+}
