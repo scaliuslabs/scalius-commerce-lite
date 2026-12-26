@@ -117,6 +117,7 @@ export function appPaymentGateway(
     ...(declaration.amountLimits ? { amountLimits: declaration.amountLimits } : {}),
     ...(declaration.amountCodecs ? { amountCodecs: declaration.amountCodecs } : {}),
     supportsRefund: operations.has("refund"),
+    ...(declaration.pageOpensOnce ? { pageOpensOnce: true } : {}),
     ...(declaration.capabilities?.length ? { capabilities: declaration.capabilities } : {}),
 
     // Read once per request: readiness, checkout config and every call share it.
