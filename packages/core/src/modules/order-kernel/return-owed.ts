@@ -265,9 +265,10 @@ const fromGoodsSql = (answer: SQL, asIf?: RefundsAsIf): SQL => {
     LEFT JOIN ${orderRefundLines} ON ${qualifiedColumn(orderRefundLines.refundId)} = ${qualifiedColumn(orderRefunds.id)}
     LEFT JOIN ${orderItems} ON ${qualifiedColumn(orderItems.id)} = ${qualifiedColumn(orderRefundLines.orderItemId)}
     WHERE ${qualifiedColumn(orderRefunds.orderId)} = ${qualifiedColumn(orders.id)} AND ${qualifiedColumn(orderRefunds.status)} <> 'failed'`;
-  // What a refund may give beside its items and settle none of them: the delivery, and the order's charges refunds named.
+  // What a refund may give beside its items and settle none of them: the delivery, and the charges named beside items (one refunded alone is goodwill).
   const beside = sql`${qualifiedColumn(orders.shippingAmountMinor)} + COALESCE((SELECT SUM(${qualifiedColumn(orderCharges.amountMinor)} + CASE WHEN ${qualifiedColumn(orders.pricesIncludeTax)} = 1 THEN 0 ELSE ${qualifiedColumn(orderCharges.taxMinor)} END)
-    FROM ${orderCharges} WHERE ${qualifiedColumn(orderCharges.orderId)} = ${qualifiedColumn(orders.id)} AND ${qualifiedColumn(orderCharges.refundId)} IS NOT NULL), 0)`;
+    FROM ${orderCharges} WHERE ${qualifiedColumn(orderCharges.orderId)} = ${qualifiedColumn(orders.id)} AND EXISTS (
+      SELECT 1 FROM ${orderRefunds} AS gave WHERE gave.id = ${qualifiedColumn(orderCharges.refundId)} AND gave.goodwill = 0 AND gave.status <> 'failed')), 0)`;
   return sql`(SELECT ${answer} FROM (SELECT sums.returned - sums.away - sums.forgiven + sums.gifts + CASE WHEN sums.delivery < sums.beside_items THEN sums.delivery ELSE sums.beside_items END AS worth,
       sums.kept AS kept, sums.forgiven AS forgiven, sums.forgiven - sums.told AS by_amount
     FROM (SELECT ${returnedValueSql()} AS returned, ${forgivenMinorSql(asIf)} AS forgiven, ${keptMinorSql()} AS kept, ${beside} AS beside_items, COALESCE(SUM(refund.away), 0) AS away,

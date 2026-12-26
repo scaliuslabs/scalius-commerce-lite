@@ -326,6 +326,20 @@ export function orderChargeTests(open: () => Promise<UnpaidCodeStore> | UnpaidCo
     expect((await getOrderDetails(shop.db, id))!.refundDue).toBe(500);
   });
 
+  it("counts what a later refund gave beyond its item against the goods, though a charge went back before", async () => {
+    const shop = await shopWith({ rows: [GIFT] });
+    const { placed } = await buy(shop, "cod", { items: [{ cartKey: "line:0", productId: "p_tea", variantId: "v_tea", quantity: 3, price: 500 }] });
+    const id = placed.orderId;
+    await shop.collect(id);
+    const line = await shop.line(id);
+    await shop.refund(id, 10_000, { charges: [{ appId: "acme.charges", key: "gift_box" }] });
+    await shop.run(`INSERT INTO order_returns (id, order_id, status, reason, actor_type, source) VALUES ('ret', '${id}', 'completed', 'Size', 'admin', 'admin')`);
+    await shop.run(`INSERT INTO order_return_lines (id, return_id, order_id, order_item_id, inventory_tracked, requested_quantity, approved_quantity, received_quantity, untracked_quantity) VALUES ('ret_l', 'ret', '${id}', '${line}', 0, 2, 2, 2, 2)`);
+    // Two of three teas are back. ৳660 for one: ৳500, the ৳60 delivery, and ৳100 of the other's ৳500.
+    await shop.refund(id, 66_000, { lines: [{ orderItemId: line, quantity: 1 }] });
+    expect((await getOrderDetails(shop.db, id))!.refundDue).toBe(400);
+  });
+
   it("settles no returned goods with a refund of a charge alone", async () => {
     const shop = await shopWith({ rows: [GIFT] });
     const { placed } = await buy(shop, "cod");
