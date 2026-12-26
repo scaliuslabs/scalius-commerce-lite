@@ -89,7 +89,7 @@ export async function eraseRecordContacts(db: Database, types: readonly ContactT
       // (eraseLateRecordContacts).
       statements.push(db.update(objectRecords).set({
         dataJson: JSON.stringify(data), revision: row.revision + 1, updatedAt: sql`unixepoch()`, k1: columns.k1, k2: columns.k2, k3: columns.k3, k4: columns.k4, totalsJson: columns.totalsJson,
-        ...(lost(slots.u1) ? { u1: null } : {}), ...(lost(slots.u2) ? { u2: null } : {}),
+        u1: lost(slots.u1) ? null : sql`${objectRecords.u1}`, u2: lost(slots.u2) ? null : sql`${objectRecords.u2}`,
       }).where(and(eq(objectRecords.typeId, type.id), eq(objectRecords.id, row.id), eq(objectRecords.revision, row.revision), isStoredType(type.id, type))));
     }
     statements.push(...holdTypes(db, [type.id]));
