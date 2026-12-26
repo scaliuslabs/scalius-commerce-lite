@@ -42,6 +42,7 @@ import { NotFoundError } from "../utils/api-error";
 import {
   HOME_BRAND_LIMIT,
   HOME_MAX_CATEGORIES,
+  HOME_TOP_CATEGORIES,
   HOME_MAX_COLLECTIONS,
   HOME_MAX_MEDIA,
   HOME_MAX_PRODUCT_LISTS,
@@ -180,12 +181,13 @@ const homepageSectionsSchema = z.object({
   media: z.array(homepageMediaSchema).max(HOME_MAX_MEDIA),
   brands: z.array(homepageBrandSchema).max(HOME_BRAND_LIMIT),
   promotions: z.array(homepagePromotionSchema).max(HOME_MAX_PROMOTIONS),
-  /** The category tiles' categories that are published, in the sections' order. */
+  /** The category tiles' categories that are published, in the sections' order, then the store's own top ones (`top`) for tiles without a pick. */
   categories: z.array(storefrontCategoryCardSchema.extend({
     description: z.string().nullable(),
     imageUrl: z.string().nullable(),
     canonicalPath: z.string().nullable(),
-  })).max(HOME_MAX_CATEGORIES),
+    top: z.literal(true).optional(),
+  })).max(HOME_MAX_CATEGORIES + HOME_TOP_CATEGORIES),
   /** The collections sections' collections that are active and have products, in the sections' order. */
   collections: z.array(z.object({
     id: z.string(),

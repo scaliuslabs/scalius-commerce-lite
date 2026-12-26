@@ -26,6 +26,7 @@
     "@fontsource/dm-serif-display": "catalog:",
     "@fontsource/hind-siliguri": "catalog:",
     "@fontsource/instrument-serif": "catalog:",
+    "@fontsource/tiro-bangla": "catalog:",
     "@nanostores/react": "^1.1.0",
     "@qwik.dev/partytown": "^0.14.5",
     "@radix-ui/react-dialog": "catalog:",

@@ -1,0 +1,25 @@
+/* ── The cart drawer: the store's parts, in Noor's hand ────────────────────── */
+
+[data-private="cart-drawer"] { background: var(--background); }
+[data-private="cart-drawer"] :is([data-part="drawer-title"], [data-part="drawer-recommendations"] h3, [data-part="line-title"]) { font-family: var(--theme-font-body); letter-spacing: 0; }
+[data-private="cart-drawer"] [data-part="drawer-title"] { font-size: var(--n-20); font-weight: 600; }
+[data-private="cart-drawer"] [data-part="drawer-count"] { background: var(--accent); color: var(--accent-foreground); font-size: var(--n-14); font-weight: 600; }
+[data-private="cart-drawer"] :is([data-part="drawer-header"], [data-part="drawer-scroll"], [data-drawer-pinned], [data-drawer-extras]) { background: var(--background); box-shadow: none; }
+/* Lines, not cards: the photo in the shop's one frame, a rule between two products. */
+[data-private="cart-drawer"] [data-part="line"] { padding: 1rem 0; border-width: 0 0 1px; border-color: var(--border); border-radius: 0; background: none; box-shadow: none; }
+[data-private="cart-drawer"] [data-part="line-image"] { inline-size: 4.5rem; block-size: 5.625rem; border: 0; border-radius: 0; background: var(--secondary); }
+[data-private="cart-drawer"] [data-part="line-image"] img { object-fit: cover; }
+[data-private="cart-drawer"] [data-part="line-title"] { font-size: var(--n-16); font-weight: 400; line-height: 1.4; }
+[data-private="cart-drawer"] [data-part="line-details"] { font-size: var(--n-14); }
+[data-private="cart-drawer"] [data-part="line-price"] { font-size: var(--n-16); font-weight: 600; }
+[data-private="cart-drawer"] [data-part="drawer-recommendations"] { padding-block-start: 1.5rem; }
+[data-private="cart-drawer"] [data-part="drawer-recommendations"] h3 { margin-block-end: 0.75rem; font-size: var(--n-16); font-weight: 600; }
+[data-private="cart-drawer"] [data-part="drawer-recommendations"] li > a { padding: 0; border: 0; border-radius: 0; background: none; }
+[data-private="cart-drawer"] [data-part="drawer-recommendations"] img { aspect-ratio: 4 / 5; border-radius: 0; }
+[data-private="cart-drawer"] [data-part="drawer-recommendations"] li > a > span { font-size: var(--n-14); font-weight: 400; line-height: 1.4; }
+[data-private="cart-drawer"] [data-part="drawer-recommendations"] li > a > span:last-child { font-weight: 600; }
+/* One margin from the title to the last button. */
+[data-private="cart-drawer"] [data-part="drawer-actions"] { padding-inline: 0; }
+@media (max-width: 39.99rem) {
+  [data-private="cart-drawer"] :is([data-part="drawer-scroll"] > div > div:first-child, [data-drawer-pinned], [data-drawer-extras]) { padding-inline: 1rem; }
+}

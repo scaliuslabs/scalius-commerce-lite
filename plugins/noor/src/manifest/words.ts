@@ -34,7 +34,6 @@ export const COMMON = {
   spacing: say("Space above and below", "ওপরে ও নিচে ফাঁকা জায়গা"),
   align: say("Alignment", "কোন দিকে"),
   wordsPosition: say("Words position", "লেখার জায়গা"),
-  darken: say("Darken the photo", "ছবি গাঢ় করুন"),
   secondsPerSlide: say("Seconds per slide", "প্রতি স্লাইডে সেকেন্ড"),
   phoneForOrders: say("Phone for orders", "অর্ডারের ফোন নম্বর"),
   orderButtonText: say("Order button text", "অর্ডার বাটনের লেখা"),
@@ -51,9 +50,6 @@ export const COMMON = {
   soft: say("Soft panel", "হালকা প্যানেল"),
   dark: say("Dark", "গাঢ়"),
   brand: say("Brand colour", "ব্র্যান্ডের রং"),
-  no: say("No", "না"),
-  aLittle: say("A little", "একটু"),
-  more: say("More", "বেশি"),
   grid: say("Grid", "গ্রিড"),
   row: say("Scrolling row", "পাশে সরানো সারি"),
   cards: say("Cards", "কার্ড"),
@@ -79,12 +75,12 @@ export const ICONS = {
 
 /** Help under a field: what an empty field does, or how to fill it. */
 export const HELP = {
-  ownListing: say("Empty: the products' own page, when there is a link text.", "খালি রাখলে: লিংকের লেখা থাকলে পণ্যগুলোর নিজের পেজ।"),
-  saleListing: say("Empty: the products' own page.", "খালি রাখলে: পণ্যগুলোর নিজের পেজ।"),
   productName: say("Empty: the product's name.", "খালি রাখলে: পণ্যের নাম।"),
   productPhotos: say("Empty: the product's photos.", "খালি রাখলে: পণ্যের ছবি।"),
-  shownWithProduct: say("The section shows once you choose one.", "পণ্য বাছলে সেকশনটি দেখা যাবে।"),
-  summary: say("Beside the heading, such as “4.9 from 1,200 orders”.", "শিরোনামের পাশে, যেমন “১,২০০ অর্ডারে ৪.৯”।"),
+  bestSeller: say("Empty: your best seller, once something is sold.", "খালি রাখলে: কিছু বিক্রি হলে আপনার সবচেয়ে বেশি বিক্রি হওয়া পণ্য।"),
+  shopName: say("Shown while the section has no photo. Empty: your shop's name.", "সেকশনে ছবি না থাকলে দেখা যায়। খালি রাখলে: আপনার দোকানের নাম।"),
+  phoneWords: say("On phones the words always stand under the photo.", "ফোনে লেখা সবসময় ছবির নিচে থাকে।"),
+  summary: say("A sentence under the heading, such as where these reviews come from.", "শিরোনামের নিচে একটি বাক্য, যেমন রিভিউগুলো কোথা থেকে নেওয়া।"),
   reviewDetail: say("A city, or what they bought.", "শহর, অথবা কী কিনেছেন।"),
   reviewPhoto: say("The product, a message or an unboxing.", "পণ্য, মেসেজ বা আনবক্সিংয়ের ছবি।"),
   photosFirst: say("Shown before the product's own photos.", "পণ্যের নিজের ছবির আগে দেখা যাবে।"),
@@ -96,22 +92,15 @@ export const HELP = {
   noButton: say("Empty: no button.", "খালি রাখলে বাটন থাকবে না।"),
   overHero: say("The header sits on the first photo until the page scrolls.", "পেজ স্ক্রল না করা পর্যন্ত হেডার প্রথম ছবির ওপরে থাকে।"),
   announcements: say("One at a time above the header. Empty: the theme's announcement.", "হেডারের ওপরে একটি একটি করে। খালি রাখলে থিমের ঘোষণা।"),
-  splitPosition: say("Beside the photo, Right puts the words on the left.", "ছবির পাশে থাকলে ‘ডানে’ বাছলে লেখা বাঁয়ে বসে।"),
-  signupButton: say("Used when the section has no button text of its own.", "সেকশনের নিজের বাটনের লেখা না থাকলে এটি দেখা যাবে।"),
 };
 
 /** Text defaults: buyers read these in the page's language until the merchant writes their own. */
 export const DEFAULTS = {
-  featured: say("Featured product", "বাছাই করা পণ্য"),
-  reviewsEyebrow: say("Reviews", "রিভিউ"),
   reviews: say("Customer reviews", "কাস্টমারদের রিভিউ"),
   gallery: say("Gallery", "গ্যালারি"),
   features: say("Why you'll love it", "কেন ভালো লাগবে"),
   stayInTouch: say("Stay in touch", "যোগাযোগে থাকুন"),
   joinList: say("Join the list", "তালিকায় যোগ দিন"),
-  look: say("Shop the look", "এই সাজের পণ্য"),
-  viewProducts: say("View products", "পণ্য দেখুন"),
-  help: say("Help", "সাহায্য"),
 };
 
 /** One entry per part: its name, its description, and the labels only it has. */
@@ -123,19 +112,19 @@ export const PARTS = {
     phoneImage: say("Image on phones", "ফোনের ছবি"), autoplay: say("Play automatically", "নিজে থেকে চলবে"),
   },
   marquee: {
-    name: say("Scrolling words", "চলমান লেখা"),
-    description: say("A slim band of words that moves across the page.", "পেজজুড়ে চলতে থাকা লেখার সরু ফিতা।"),
-    words: say("Words", "লেখাগুলো"), speed: say("Speed", "গতি"), slow: say("Slow", "ধীর"), normal: say("Normal", "স্বাভাবিক"), fast: say("Fast", "দ্রুত"),
-    solid: say("Dark band", "গাঢ় ফিতা"), plain: say("On the page", "পেজের ওপর"), outline: say("Large outlined words", "বড় ফাঁপা অক্ষর"), separator: say("Separator", "মাঝের চিহ্ন"),
+    name: say("Line of words", "এক লাইন লেখা"),
+    description: say("A slim line of short messages; one longer than the screen moves under a finger.", "ছোট ছোট কথার এক সরু লাইন; স্ক্রিনের চেয়ে লম্বা হলে আঙুলে সরে।"),
+    words: say("Words", "লেখাগুলো"), solid: say("Dark band", "গাঢ় ফিতা"), plain: say("On the page", "পেজের ওপর"),
   },
   featured: {
-    name: DEFAULTS.featured,
-    description: say("One product in the spotlight: a large photo, the price, a few points and add to cart.", "একটি পণ্য আলাদা করে: বড় ছবি, দাম, কয়েকটি পয়েন্ট আর কার্টে যোগ করার বাটন।"),
+    name: say("Featured product", "বাছাই করা পণ্য"),
+    description: say("One product in the spotlight: a large photo, the price, a few points and add to cart. Your best seller, until you choose one.", "একটি পণ্য আলাদা করে: বড় ছবি, দাম, কয়েকটি পয়েন্ট আর কার্টে যোগ করার বাটন। আপনি না বাছা পর্যন্ত আপনার সবচেয়ে বেশি বিক্রি হওয়া পণ্য।"),
+    meanwhile: say("Until you choose one", "আপনি না বাছা পর্যন্ত"),
   },
   testimonials: {
     name: say("Reviews", "রিভিউ"),
-    description: say("Customer reviews: quotes with stars, or photos of messages and unboxings.", "কাস্টমারদের রিভিউ: তারাসহ মন্তব্য, অথবা মেসেজ ও আনবক্সিংয়ের ছবি।"),
-    summary: say("Summary", "সারাংশ"), review: say("Review", "রিভিউ"), quote: say("Quote", "মন্তব্য"), detail: say("Detail", "আরও কিছু"), stars: say("Stars", "তারা"),
+    description: say("What buyers wrote to you: their words, the stars they gave, or photos of messages and unboxings.", "কাস্টমাররা আপনাকে যা লিখেছেন: তাঁদের কথা, দেওয়া তারা, অথবা মেসেজ ও আনবক্সিংয়ের ছবি।"),
+    summary: say("Text", "লেখা"), review: say("Review", "রিভিউ"), quote: say("Quote", "মন্তব্য"), detail: say("Detail", "আরও কিছু"), stars: say("Stars", "তারা"),
   },
   video: {
     name: say("Video", "ভিডিও"),
@@ -165,8 +154,8 @@ export const PARTS = {
   },
   header: {
     name: say("Noor header", "নূর হেডার"),
-    description: say("Announcements, a centred logo with full-width menus, search and a phone drawer; a campaign header on landing pages.", "ঘোষণা, মাঝখানে লোগো, পুরো চওড়া মেনু, সার্চ আর ফোনের মেনু; ল্যান্ডিং পেজে ক্যাম্পেইনের হেডার।"),
-    logo: say("Logo", "লোগো"), logoCentre: say("In the middle", "মাঝখানে"), logoFirst: say("First", "শুরুতে"),
+    description: say("Announcements, your logo, the menu, search, account and bag; a drawer on phones and a campaign header on landing pages.", "ঘোষণা, আপনার লোগো, মেনু, সার্চ, অ্যাকাউন্ট আর ব্যাগ; ফোনে পাশ থেকে খোলা মেনু, ল্যান্ডিং পেজে ক্যাম্পেইনের হেডার।"),
+    logo: say("Logo", "লোগো"), logoCentre: say("In the middle", "মাঝখানে"), logoFirst: say("At the start", "শুরুতে"),
     menus: say("Menus", "মেনু"), mega: say("Full-width panels", "পুরো চওড়া প্যানেল"), simple: say("Dropdowns", "ড্রপডাউন"),
     sticky: say("Stay on screen while scrolling", "স্ক্রল করলেও দেখা যাবে"), overHero: say("Over the first section on the homepage", "হোমপেজে প্রথম সেকশনের ওপরে"),
     search: say("Search", "সার্চ"), account: say("Account", "অ্যাকাউন্ট"), announcements: say("Announcements", "ঘোষণাগুলো"), announcement: say("Announcement", "ঘোষণা"),
@@ -181,21 +170,23 @@ export const PARTS = {
   },
   card: {
     name: say("Noor card", "নূর কার্ড"),
-    description: say("A quiet photo with a second photo on hover, small badges, and add to cart on the photo.", "শান্ত একটি ছবি, মাউস রাখলে দ্বিতীয় ছবি, ছোট ব্যাজ আর ছবির ওপরে কার্টে যোগ করার বাটন।"),
-    ratio: say("Photo shape", "ছবির আকার"), portrait: say("Portrait (3:4)", "লম্বাটে (৩:৪)"), tall: say("Tall (2:3)", "লম্বা (২:৩)"), square: say("Square", "চৌকো"),
-    action: say("Add to cart", "কার্টে যোগ"), bar: say("A bar on the photo", "ছবির ওপরে একটি বার"), round: say("A round button on the photo", "ছবির ওপরে গোল বাটন"), button: say("A button under the price", "দামের নিচে বাটন"),
-    rating: say("Show rating", "রেটিং দেখান"), hover: say("Second photo on hover", "মাউস রাখলে দ্বিতীয় ছবি"),
+    description: say("One frame for every photo, the name, the price and the colours, and one quiet button to add to the cart.", "সব ছবির জন্য একই ফ্রেম, নাম, দাম আর রং, সঙ্গে কার্টে যোগ করার একটি শান্ত বাটন।"),
+    action: say("Add to cart", "কার্টে যোগ"), round: say("A round button on the photo", "ছবির ওপরে গোল বাটন"), button: say("A button under the price", "দামের নিচে বাটন"),
+    rating: say("Show rating", "রেটিং দেখান"), hover: say("Second photo on hover", "মাউস রাখলে দ্বিতীয় ছবি"), colours: say("Show colours", "রং দেখান"),
   },
   product: {
     name: say("Noor product page", "নূর পণ্যের পেজ"),
-    description: say("The gallery beside the title and the buy form, which stays in view while the page scrolls, then the details, reviews and related products.", "গ্যালারির পাশে নাম ও কেনার ফর্ম, যা স্ক্রল করলেও চোখের সামনে থাকে; তারপর বিস্তারিত, রিভিউ ও কাছাকাছি পণ্য।"),
+    description: say("Large photos, and beside them one column that stays in view: the name, the price, the options and the buttons, then the description and details folded.", "বড় ছবি, আর পাশে একটি কলাম যা সব সময় চোখের সামনে থাকে: নাম, দাম, অপশন ও বাটন, তারপর ভাঁজ করা বিবরণ ও বিস্তারিত।"),
     breadcrumbs: say("Breadcrumbs", "পেজের পথ"), details: say("Description", "বিবরণ"), reviews: say("Reviews", "রিভিউ"), related: say("Related products", "কাছাকাছি পণ্য"),
+    sizeLink: say("Size help page", "সাইজ সহায়তার পেজ"), sizeHelp: say("Shown on products that come in sizes.", "যেসব পণ্যের সাইজ আছে, সেগুলোতে দেখা যায়।"),
+    questions: say("Questions on every product page", "প্রতিটি পণ্যের পেজে প্রশ্ন"), question: say("Question", "প্রশ্ন"), answer: say("Answer", "উত্তর"),
   },
   hero: {
-    name: say("Noor hero", "নূর হিরো"),
-    description: say("The first slide as a large photo with words over it or beside it; several slides become a slideshow.", "প্রথম স্লাইড বড় ছবি হয়ে, লেখা ওপরে বা পাশে; কয়েকটি স্লাইড থাকলে স্লাইডশো।"),
+    name: say("Noor opening", "নূর শুরু"),
+    description: say("One photo with your words beside it or over it, or several as slides. Without a photo: your shop's name beside its newest products.", "একটি ছবি, পাশে বা ওপরে আপনার লেখা; কয়েকটি হলে স্লাইড। ছবি না থাকলে: দোকানের নাম, পাশে নতুন পণ্য।"),
     secondLabel: say("Second button text", "দ্বিতীয় বাটনের লেখা"), secondLink: say("Second button link", "দ্বিতীয় বাটনের লিংক"),
     overlay: say("Words over the photo", "ছবির ওপরে লেখা"), split: say("Words beside the photo", "ছবির পাশে লেখা"), autoplay: say("Play slides automatically", "স্লাইড নিজে থেকে চলবে"),
+    plainText: say("Text without a photo", "ছবি না থাকলে লেখা"), plainButton: say("Button text without a photo", "ছবি না থাকলে বাটনের লেখা"), plainLink: say("Button link without a photo", "ছবি না থাকলে বাটনের লিংক"),
   },
   products: {
     tabs: say("Noor product tabs", "নূর পণ্যের ট্যাব"), tabsDescription: say("Products in tabs, as a grid or a scrolling row.", "ট্যাবে সাজানো পণ্য, গ্রিড বা পাশে সরানো সারিতে।"),
@@ -204,10 +195,10 @@ export const PARTS = {
     columns: say("Columns on computers", "কম্পিউটারে কলাম"),
   },
   tiles: {
-    categories: say("Noor category tiles", "নূর ক্যাটাগরি টাইল"), categoriesDescription: say("The chosen categories as tiles: a mosaic, a row or circles.", "বাছাই করা ক্যাটাগরি টাইল হয়ে: মোজাইক, সারি বা গোল।"),
-    cards: say("Noor photo tiles", "নূর ছবির টাইল"), cardsDescription: say("Photo cards with a label and a link as tiles: a mosaic, a row or circles.", "নাম ও লিংকসহ ছবির কার্ড টাইল হয়ে: মোজাইক, সারি বা গোল।"),
-    promos: say("Noor promo tiles", "নূর প্রমো টাইল"), promosDescription: say("Up to three large photo links side by side; each photo's description is its heading.", "পাশাপাশি সর্বোচ্চ তিনটি বড় ছবির লিংক; ছবির বিবরণই তার শিরোনাম।"),
-    mosaic: say("Mosaic", "মোজাইক"), row: say("Row of tall tiles", "লম্বা টাইলের সারি"), circles: say("Circles", "গোল"),
+    categories: say("Noor category tiles", "নূর ক্যাটাগরি টাইল"), categoriesDescription: say("Your categories as photos: a row, a mosaic or circles. Your top categories, until you choose.", "ছবিসহ আপনার ক্যাটাগরি: সারি, মোজাইক বা গোল। আপনি না বাছা পর্যন্ত আপনার প্রধান ক্যাটাগরিগুলো।"),
+    cards: say("Noor photo tiles", "নূর ছবির টাইল"), cardsDescription: say("Photo cards with a label and a link: a row, a mosaic, circles, or a journal of articles.", "নাম ও লিংকসহ ছবির কার্ড: সারি, মোজাইক, গোল বা লেখার তালিকা।"),
+    promos: say("Noor promo tiles", "নূর প্রমো টাইল"), promosDescription: say("Large photo links side by side; each photo's description is its title.", "পাশাপাশি বড় ছবির লিংক; ছবির বিবরণই তার শিরোনাম।"),
+    mosaic: say("Mosaic", "মোজাইক"), circles: say("Circles", "গোল"), journal: say("Journal", "লেখালেখি"),
   },
   look: {
     name: say("Noor shop the look", "নূর সাজের পণ্য"),
@@ -216,12 +207,11 @@ export const PARTS = {
   },
   sale: {
     name: say("Noor sale banner", "নূর অফার ব্যানার"),
-    description: say("A banner counting down to the promotion's end, then its products in a row.", "অফার শেষ হওয়ার সময় গোনা ব্যানার, তারপর সারিতে তার পণ্য।"),
+    description: say("Your offer and, while a promotion with an end runs, the time left; then its products in a row.", "আপনার অফার, আর শেষ তারিখসহ অফার চললে বাকি সময়; তারপর সারিতে তার পণ্য।"),
   },
   promises: {
     name: say("Noor promises", "নূর প্রতিশ্রুতি"),
-    description: say("The store's delivery facts or your own points with icons.", "স্টোরের ডেলিভারির তথ্য বা আপনার নিজের পয়েন্ট, আইকনসহ।"),
-    strip: say("A row", "এক সারিতে"), centred: say("Centred", "মাঝখানে"),
+    description: say("The store's delivery facts or your own points, up to four short lines.", "স্টোরের ডেলিভারির তথ্য বা আপনার নিজের পয়েন্ট, সর্বোচ্চ চারটি ছোট লাইন।"),
   },
   story: {
     name: say("Noor story and text", "নূর গল্প ও লেখা"),
@@ -239,11 +229,11 @@ export const PARTS = {
   faq: {
     name: say("Noor questions", "নূর প্রশ্নোত্তর"),
     description: say("Questions that open to their answers, marked up for search engines.", "প্রশ্নে চাপ দিলে উত্তর খোলে, সার্চ ইঞ্জিনের জন্য সাজানো।"),
-    contactLabel: say("Contact button text", "যোগাযোগ বাটনের লেখা"), contactLink: say("Contact button link", "যোগাযোগ বাটনের লিংক"), structured: say("Show in search results (FAQ markup)", "সার্চ রেজাল্টে দেখান (FAQ মার্কআপ)"),
+    structured: say("Show in search results (FAQ markup)", "সার্চ রেজাল্টে দেখান (FAQ মার্কআপ)"),
   },
   signup: {
     name: say("Noor sign-up call", "নূর সাইন আপ"),
-    description: say("Invites buyers to join your list; the button opens the store's sign-up page.", "কাস্টমারদের তালিকায় যোগ দিতে ডাকে; বাটনে স্টোরের সাইন আপ পেজ খোলে।"),
+    description: say("One line and a button that opens the store's sign-up page.", "এক লাইন লেখা আর একটি বাটন, যা স্টোরের সাইন আপ পেজ খোলে।"),
   },
 };
 
@@ -251,15 +241,14 @@ export const PARTS = {
 export const STARTS = {
   template: say("Noor", "নূর"),
   templateDescription: say(
-    "An editorial store: product rows from the start, then a hero, category tiles and a featured product as soon as you add a slide photo, pick categories and choose the product. Add your own story, reviews and policies from the section library.",
-    "সম্পাদকীয় সাজের স্টোর: শুরু থেকেই পণ্যের সারি; স্লাইডের ছবি দিলে, ক্যাটাগরি আর পণ্য বাছলে হিরো, ক্যাটাগরির টাইল ও বাছাই করা পণ্য। নিজের গল্প, রিভিউ ও নীতিমালা সেকশন লাইব্রেরি থেকে যোগ করুন।",
+    "A white page and your products. The home page fills itself from your shop: its name, categories, new products, best seller, offers and delivery facts. Add a photo, your story and what buyers wrote when you have them.",
+    "সাদা পেজ আর আপনার পণ্য। হোমপেজ আপনার দোকান থেকেই নিজে সাজে: নাম, ক্যাটাগরি, নতুন পণ্য, সবচেয়ে বেশি বিক্রি, ছাড় আর ডেলিভারির তথ্য। ছবি, নিজের গল্প আর কাস্টমারদের কথা হাতে এলে যোগ করুন।",
   ),
   newArrivals: say("New arrivals", "নতুন এসেছে"),
-  newIn: say("New in", "নতুন"),
-  onSale: say("On sale", "ছাড়ে"),
-  byCategory: say("Shop by category", "ক্যাটাগরি ধরে কিনুন"),
-  popular: say("Popular products", "জনপ্রিয় পণ্য"),
-  shopAll: say("Shop all", "সব দেখুন"),
+  onSale: say("On sale now", "এখন ছাড়ে"),
+  byCategory: say("Shop by category", "ক্যাটাগরি ধরে দেখুন"),
+  seeAll: say("See all", "সব দেখুন"),
+  popular: say("Popular", "জনপ্রিয়"),
   campaign: say("Product campaign", "পণ্যের ক্যাম্পেইন"),
   campaignDescription: say(
     "A page that sells one product: its price, room for your selling points, how to order, and the store's order form.",

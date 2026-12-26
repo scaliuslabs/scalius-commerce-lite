@@ -1,0 +1,47 @@
+/* ── Footer: the soft ground, a few plain groups, one legal line ────────────── */
+
+.noor-footer { color: var(--n-ink); background: var(--n-soft); font-size: var(--n-16); line-height: 1.6; }
+/* The dark ground is the store's ink (the darker of page and text), so it stays dark when dark colours show. */
+.noor-footer.tone-ink { background: var(--n-bg); }
+.noor-footer.tone-plain { background: var(--n-bg); border-block-start: 1px solid var(--n-line); }
+/* Phones: one column, menus two abreast. */
+.noor-footer-main { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 2rem 1.5rem; padding-block: 3rem 2rem; }
+.noor-footer-brand, .noor-footer-contact, .noor-footer-letter, .noor-footer-menu:only-of-type { grid-column: 1 / -1; }
+/* As many columns as there are parts, the shop's own first and widest. */
+@media (min-width: 64rem) {
+  .noor-footer-main { grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 3rem; padding-block: 4rem 3rem; }
+  .noor-footer-main > * { grid-column: auto; }
+  .noor-footer-main.has-menu-row { grid-auto-flow: row; grid-template-columns: repeat(12, minmax(0, 1fr)); }
+  .has-menu-row > :is(.noor-footer-brand, .noor-footer-contact, .noor-footer-letter) { grid-column: span 4; }
+  .has-menu-row > .noor-footer-menu { grid-column: span 3; }
+}
+.noor-footer-brand { display: grid; gap: 1rem; align-content: start; justify-items: start; }
+.noor-footer-logo { color: inherit; text-decoration: none; }
+.noor-footer h2 { margin-block-end: 0.5rem; font-family: var(--n-text); font-size: var(--n-16); font-weight: 600; letter-spacing: 0; line-height: 1.6; }
+.noor-footer-tagline { max-inline-size: 24rem; }
+/* The merchant's text about the store keeps its line breaks. */
+.noor-footer-about { max-inline-size: 24rem; color: var(--n-muted); white-space: pre-line; overflow-wrap: anywhere; }
+.noor-footer :is(.noor-footer-contact, .noor-footer-menu) :is(a, span) { color: var(--n-muted); overflow-wrap: anywhere; }
+.noor-footer :is(.noor-footer-contact, .noor-footer-menu) a { display: flex; align-items: center; min-block-size: 2.75rem; transition: color var(--n-press); }
+.noor-footer :is(.noor-footer-contact, .noor-footer-menu) a:hover { color: var(--n-ink); text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 0.3em; }
+.noor-footer-contact li > span { display: block; max-inline-size: 20rem; padding-block: 0.5rem; }
+.noor-footer-menu .noor-menu-heading { display: block; padding-block: 0.5rem; color: var(--n-ink); font-weight: 600; }
+.noor-footer-menu ul ul { padding-inline-start: 0.75rem; border-inline-start: 1px solid var(--n-line); }
+@media (hover: hover) and (pointer: fine) { .noor-footer :is(.noor-footer-contact, .noor-footer-menu) a { min-block-size: 2rem; } .noor-footer-contact li > span { padding-block: 0.25rem; } }
+.noor-footer-letter { display: grid; gap: 0.5rem; align-content: start; justify-items: start; }
+.noor-footer-letter h2 { margin: 0; }
+.noor-footer-letter .noor-btn { margin-block-start: 0.25rem; }
+.noor-footer-letter p { max-inline-size: 24rem; color: var(--n-muted); }
+.noor-social { display: flex; flex-wrap: wrap; gap: 0.25rem; margin-inline-start: -0.75rem; }
+.noor-social a { display: grid; place-items: center; inline-size: 2.75rem; block-size: 2.75rem; border-radius: 999px; transition: background-color var(--n-press); }
+.noor-social a:hover { background: color-mix(in oklab, currentColor 8%, transparent); }
+.noor-social-icon { inline-size: 1.25rem; block-size: 1.25rem; object-fit: contain; }
+.noor-footer-legal { display: flex; flex-wrap: wrap; align-items: center; gap: 0 1.5rem; padding-block: 0.75rem 1rem; border-block-start: 1px solid var(--n-line); color: var(--n-muted); font-size: var(--n-14); }
+.noor-footer.is-campaign .noor-footer-legal { border: 0; }
+.noor-footer-legal ul { display: flex; flex-wrap: wrap; gap: 0 1.5rem; }
+.noor-footer-legal :is(p, a) { display: flex; align-items: center; min-block-size: 2.75rem; }
+.noor-footer-legal a:hover { color: var(--n-ink); text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 0.3em; }
+/* The methods as plain words, at the line's end where there is room. */
+.noor-footer-legal .noor-payments { gap: 0 0.5rem; }
+.noor-payments li:not(:last-child)::after { content: " ·"; }
+@media (min-width: 64rem) { .noor-payments { margin-inline-start: auto; } }

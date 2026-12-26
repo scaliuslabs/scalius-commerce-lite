@@ -5577,5 +5577,19 @@
     "change": "tables.limits.messages.chatChars: a new limit on apps (3500).",
     "reason": "Pre-release (selling in a chat, Dec 26, 2026): `ctx.messaging.chat` was refused until now, so no app sends one yet. Its free words are at most 3,500 characters, which leaves room for a pay link and the unsubscribe line.",
     "type": "break"
+  },
+  {
+    "snapshot": "./abi.sdk.snapshot.txt",
+    "from": "b694ad678310802b",
+    "change": "sdk.packages/shared/src/storefront-theme/app-templates.d.ts#TypeAliasDeclaration:StorefrontAppTemplateDeclaration: an existing signature changed or gained a required member.",
+    "reason": "A template's `typography` takes one more value, `bilingual` (Tiro Bangla with Hind Siliguri, which hold both scripts); every template written before still fits.",
+    "type": "break"
+  },
+  {
+    "snapshot": "./abi.sdk.snapshot.txt",
+    "from": "b694ad678310802b",
+    "change": "sdk.packages/shared/src/storefront-theme/app-templates.d.ts#variable:storefrontAppTemplateThemeSchema: an existing signature changed or gained a required member.",
+    "reason": "A template's `privatePages.tokens` is typed by page, target and token. It was `unknown`, so the compiler refused every template that set one in a typed manifest; what a store takes is unchanged.",
+    "type": "break"
   }
 ]

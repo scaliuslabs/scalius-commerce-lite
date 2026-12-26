@@ -20,7 +20,7 @@ import {
   type StorefrontProductCard,
 } from "@scalius/plugin-sdk/storefront";
 import { ICON_NAMES, Icon, type IconName } from "../icons";
-import { Empty, Section, SectionHead, Stars, choice, cx, digits, percent, ratingLabel, ratingValue, reviewCount, saleBadge, text, type Context } from "../ui";
+import { Empty, Section, SectionHead, Stars, choice, cx, digits, hand, percent, ratingLabel, ratingValue, reviewCount, saleBadge, text, type Context } from "../ui";
 import { Countdown, countdownEnd } from "./commerce";
 
 function iconOf(value: unknown): IconName {
@@ -85,7 +85,7 @@ export function LandingHero({ settings, context, instanceId }: SectionProps<Land
               </li>
             ))}
           </ul>
-          {product.percentOff ? saleBadge(context, product.percentOff, "large") : null}
+          {product.percentOff ? saleBadge(context, product.percentOff) : null}
           {photos.length > 1 ? (
             <ol class="noor-thumbs" data-controls hidden>
               {photos.map((photo, index) => (
@@ -99,7 +99,7 @@ export function LandingHero({ settings, context, instanceId }: SectionProps<Land
         </Island>
         <div class="noor-lhero-info">
           {text(settings.badge) ? <p class="noor-pill" {...editable(context, "badge")}>{settings.badge}</p> : null}
-          <h1 class="noor-h1" {...editable(context, "heading")}>{text(settings.heading) ?? product.title}</h1>
+          <h1 class={cx("noor-h1", hand(text(settings.heading) ?? product.title))} {...editable(context, "heading")}>{text(settings.heading) ?? product.title}</h1>
           {product.rating ? (
             <p class="noor-rating-line">
               <Stars value={product.rating.average} label={ratingLabel(context, product.rating.average, product.rating.count)} />
@@ -107,11 +107,11 @@ export function LandingHero({ settings, context, instanceId }: SectionProps<Land
             </p>
           ) : null}
           <div class="noor-lhero-price">
-            <Price price={product.price} compareAt={product.compareAt} from={product.priceVaries} context={context} class="noor-price is-xl" />
+            <Price price={product.price} compareAt={product.compareAt} from={product.priceVaries} context={context} class="noor-price is-large" />
             <Savings product={product} context={context} />
           </div>
           {text(settings.text) ? <p class="noor-lede" {...editable(context, "text")}>{settings.text}</p> : null}
-          {points.length > 0 ? <ul class="noor-checks is-large">{points.map((point) => <li><Icon name="check" size={18} />{point}</li>)}</ul> : null}
+          {points.length > 0 ? <ul class="noor-checks">{points.map((point) => <li><Icon name="check" size={18} />{point}</li>)}</ul> : null}
           {end ? (
             <div class="noor-lhero-timer">
               <p class="noor-urgency" {...editable(context, "urgency")}>{text(settings.urgency) ?? t(context, { en: "Offer ends in", bn: "অফার শেষ হবে" })}</p>
@@ -123,7 +123,7 @@ export function LandingHero({ settings, context, instanceId }: SectionProps<Land
           ) : (
             <div class="noor-lhero-actions">
               <Island name="landing-link" hydrate="idle" props={{ productId: product.id }}>
-                <a class="noor-btn is-solid is-xl" href={product.url} data-noor-order-link><span {...editable(context, "cta_label")}>{cta}</span><Icon name="arrow" size={18} /></a>
+                <a class="noor-btn is-solid" href={product.url} data-noor-order-link><span {...editable(context, "cta_label")}>{cta}</span><Icon name="arrow" size={18} /></a>
               </Island>
               {call || chat ? (
                 <div class="noor-contact-row">
@@ -166,7 +166,7 @@ export function LandingFeatures({ settings, context }: SectionProps<LandingFeatu
             <li class={cx("noor-split", !item.image && "is-text", index % 2 === 1 && "is-flipped")}>
               {item.image ? <div class="noor-split-media"><Image image={item.image} sizes="(min-width: 768px) 46vw, 100vw" class="noor-cover" /></div> : null}
               <div class="noor-split-copy">
-                <h3 class="noor-h3">{item.title}</h3>
+                <h3 class={cx("noor-h3", hand(item.title))}>{item.title}</h3>
                 {text(item.text) ? <p class="noor-lede">{item.text}</p> : null}
               </div>
             </li>
@@ -189,7 +189,7 @@ export function LandingFeatures({ settings, context }: SectionProps<LandingFeatu
       )}
       {text(settings.cta_label) ? (
         <Island name="landing-link" hydrate="idle" class="noor-actions-row is-center">
-          <a class="noor-btn is-solid is-large" data-noor-order-link hidden><span {...editable(context, "cta_label")}>{settings.cta_label}</span><Icon name="arrow" size={16} /></a>
+          <a class="noor-btn is-solid" data-noor-order-link hidden><span {...editable(context, "cta_label")}>{settings.cta_label}</span><Icon name="arrow" size={16} /></a>
         </Island>
       ) : null}
     </Section>

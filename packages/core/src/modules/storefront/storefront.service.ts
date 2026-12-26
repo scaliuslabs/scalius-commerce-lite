@@ -100,6 +100,7 @@ import { PLUGIN_RENDER_RETRY_SECONDS } from "@scalius/shared/plugins";
 import { storefrontExtensionSettingSchemas } from "@scalius/shared/plugins/storefront-components";
 import { activePluginStorefrontServices } from "./app-render";
 import { deps } from "../../cache-deps";
+import { storedMediaUrl } from "../../integrations/storage";
 import {
   ga4MeasurementDocument,
   tiktokEventsDocument,
@@ -150,19 +151,45 @@ export interface HomepageCategory {
   name: string;
   slug: string;
   description: string | null;
+  /** Its own photo, else one of its products'; null when neither has one. */
   imageUrl: string | null;
   canonicalPath: string | null;
+  /** One of the store's own top categories, read for tiles whose merchant picked none. */
+  top?: true;
 }
 
+/** Products a category without a photo of its own is looked up in: the first with one lends it. */
+const CATEGORY_PHOTO_CANDIDATES = 3;
+
 /**
- * One statement for the category tiles: the requested ids that are public
- * categories, returned in request order. Any of them may be published,
- * renamed or trashed later, so each id is a dependency.
+ * The category tiles' categories, one statement each for the requested ids
+ * (in request order) and for the store's own top categories with products
+ * (`top`, in the menu's order, for tiles whose merchant picked none). A
+ * category without a photo gets a product's of its branch. Any of them may be
+ * published, renamed or trashed later, so each id is a dependency; the top
+ * ones depend on every category and on which products are public.
  */
-function planHomeCategories(db: Database, ids: readonly string[], translation: TranslationScope | null) {
-  if (ids.length === 0) return { statements: [] as BatchItem[], resolve: (): HomepageCategory[] => [] };
+function planHomeCategories(db: Database, ids: readonly string[], top: number, translation: TranslationScope | null) {
+  if (ids.length === 0 && top === 0) return { statements: [] as BatchItem[], resolve: (): HomepageCategory[] => [] };
   deps.categories(ids);
-  const statement = db
+  if (top > 0) {
+    deps.anyCategory();
+    deps.listMembership("all");
+  }
+  const branch = sql`FROM "category_closure" AS branch
+      INNER JOIN "categories" AS branch_category ON branch_category."id" = branch."descendant_id"
+        AND branch_category."status" = 'published' AND branch_category."deleted_at" IS NULL
+      INNER JOIN "product_buyer_state" AS branch_product ON branch_product."is_public" = 1 AND branch_product."category_id" = branch."descendant_id"
+      WHERE branch."ancestor_id" = "categories"."id"`;
+  const photos = sql<string | null>`CASE WHEN coalesce(trim("categories"."image_url"), '') = '' THEN (
+      SELECT json_group_array(json_object('productId', candidate."product_id", 'mediaId', photo."id", 'objectKey', photo."object_key", 'variantWidth', photo."variant_width"))
+      FROM (SELECT branch_product."product_id" ${branch} LIMIT ${sql.raw(String(CATEGORY_PHOTO_CANDIDATES))}) AS candidate
+      LEFT JOIN "media" AS photo ON photo."id" = (
+        SELECT gallery."media_id" FROM "product_media" AS gallery
+        INNER JOIN "media" AS file ON file."id" = gallery."media_id" AND file."kind" = 'image' AND file."status" NOT IN ('deleting', 'deleted')
+        WHERE gallery."product_id" = candidate."product_id" ORDER BY gallery."is_primary" DESC, gallery."sort_order" LIMIT 1)
+    ) END`.as("category_photos");
+  const read = () => db
     .select({
       id: categories.id,
       name: categories.name,
@@ -170,21 +197,44 @@ function planHomeCategories(db: Database, ids: readonly string[], translation: T
       description: categories.description,
       imageUrl: categories.imageUrl,
       canonicalPath: categories.canonicalPath,
+      photos,
       ...translationColumns(translation, "category", categories.id),
     })
-    .from(categories)
-    .where(and(
+    .from(categories);
+  const statements = [
+    ...(ids.length > 0 ? [read().where(and(
       ...publicCategoryConditions(),
       sql`${categories.id} IN (SELECT CAST(value AS TEXT) FROM json_each(${JSON.stringify(ids)}))`,
-    ));
+    ))] : []),
+    ...(top > 0 ? [read()
+      .where(and(...publicCategoryConditions(), isNull(categories.parentId), sql`EXISTS (SELECT 1 ${branch})`))
+      .orderBy(categories.name, categories.id).limit(top)] : []),
+  ];
   return {
-    statements: [statement] as BatchItem[],
+    statements: statements as BatchItem[],
     resolve(results: readonly unknown[], offset: number): HomepageCategory[] {
-      const rows = translateRows(translation, "category", results[offset] as HomepageCategory[], { name: "name", description: "description" });
-      const byId = new Map(rows.map((row) => [row.id, row]));
-      return ids.flatMap((id) => byId.get(id) ?? []);
+      const rows = (slot: number) => translateRows(
+        translation, "category", results[offset + slot] as Array<HomepageCategory & { photos: string | null }>, { name: "name", description: "description" },
+      ).map(({ photos: stored, ...category }) => ({ ...category, imageUrl: category.imageUrl?.trim() || lentPhoto(stored) }));
+      const byId = new Map((ids.length > 0 ? rows(0) : []).map((row) => [row.id, row]));
+      return [
+        ...ids.flatMap((id) => byId.get(id) ?? []),
+        ...(top > 0 ? rows(statements.length - 1).map((row) => ({ ...row, top: true as const })) : []),
+      ];
     },
   };
+}
+
+/** The first photo among a category's candidate products (each a dependency, with or without one), or null. */
+function lentPhoto(stored: string | null): string | null {
+  const candidates = stored ? JSON.parse(stored) as Array<{ productId: string; mediaId: string | null; objectKey: string | null; variantWidth: number | null }> : null;
+  if (!candidates) return null;
+  deps.listMembership("all");
+  deps.products(candidates.map((candidate) => candidate.productId));
+  const photo = candidates.find((candidate) => candidate.mediaId !== null);
+  if (!photo?.mediaId) return null;
+  deps.media(photo.mediaId);
+  return storedMediaUrl(photo.mediaId, photo.objectKey, photo.variantWidth);
 }
 
 /**
@@ -410,7 +460,7 @@ export async function getHomepageData(
   const mediaPlan = planHomeMedia(db, requests.mediaIds);
   const brandPlan = planHomeBrands(db, requests.brandLimit, translation);
   const promotionPlan = planHomePromotions(db, requests.promotionIds);
-  const categoryPlan = planHomeCategories(db, requests.categoryIds, translation);
+  const categoryPlan = planHomeCategories(db, requests.categoryIds, requests.topCategories ?? 0, translation);
   const productPlan = planHomeProduct(db, requests.homeProductId, translation);
   const bindingTypes = [...requests.bindingObjects ?? [], ...collectObjectBindingRequests({ blocks: theme.blocks, apps: theme.apps })];
   const objectPlan = planStorefrontObjects(db, [

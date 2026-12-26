@@ -167,7 +167,7 @@ A page with no token that you do not name with a page paint is drawn exactly as 
 | `border-width`, `radius` | Whole pixels: 0–4, 0–32 | Those properties; `border-width: 0` draws no border, so a field or an outlined control is then found by its own fill (3:1); 2 or more, solid, may find the main action (Place order, Confirm, Pay) by its edge (see Floors) |
 | `border-style` | `solid`, `dashed`, `dotted`, `none` | `border-style`; `none` as `border-width: 0` |
 | `shadow` | `none`, `sm`, `md`, `lg` | A fixed `box-shadow` |
-| `padding`, `gap` | 0–48 px | Those, at most 4% of the screen's width on a phone; a padding is never under 4px nor under 30% of the radius, so focus rings and rounded corners stay on the box's surface. An app's rows and pieces (`ui.*`) are drawn at most 24px apart, whatever larger `gap` you set |
+| `padding`, `gap` | 0–48 px | Those, at most 4% of the screen's width on a phone; a padding is never under 4px nor under 30% of the radius, so focus rings and rounded corners stay on the box's surface (a box in the page's own `background`, with `border-width: 0` and no radius, shadow or gradient, is not seen: its padding may be 0). An app's rows and pieces (`ui.*`) are drawn at most 24px apart, whatever larger `gap` you set |
 | `inset` | 0–32 px | A button's room at its sides; the store keeps its height (44px to tap on a phone) |
 | `font` | `body`, `heading` (the theme's typography), `mono` (the system's monospace face) | `font-family` |
 | `size` | 12–40 px | `font-size`, at most 7% of the page's width (never under 12px, nor under what the target outranks: see Floors) |
@@ -437,7 +437,7 @@ A row with no details is a plain row of its title and amount. On the cart page a
 
 ## The store's controls
 
-The cart page and the payment step draw only the store's chrome: its checkout header, no theme or app header or footer. The receipt and the account draw the store's public header and footer ([below](#the-receipt-and-the-account)), or yours where your skins ask ([below](#your-header-and-footer-on-the-buyers-own-pages)); then the store's light or dark switch and its market and language forms sit in a strip after your footer, outside your shadow root. The phone tab bar never draws where the buyer is paying (the cart, the checkout and quick checkout, buy now, the payment page); the receipt and the account pages keep it. `controls` places the store's controls on each page you name (a page you do not name keeps them in the store's header):
+The cart page and the payment step draw only the store's chrome: its checkout header, no theme or app header or footer. The receipt and the account draw the store's public header and footer ([below](#the-receipt-and-the-account)), or yours where your skins ask ([below](#your-header-and-footer-on-the-buyers-own-pages)); then the store's light or dark switch and its market and language forms sit in a strip above your footer, outside your shadow root. The phone tab bar never draws where the buyer is paying (the cart, the checkout and quick checkout, buy now, the payment page); the receipt and the account pages keep it. `controls` places the store's controls on each page you name (a page you do not name keeps them in the store's header):
 
 | `controls` | Where |
 | --- | --- |

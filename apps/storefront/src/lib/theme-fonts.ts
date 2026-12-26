@@ -15,12 +15,20 @@ import nunitoSansLatin from "@fontsource-variable/nunito-sans/files/nunito-sans-
 import cormorantLatin from "@fontsource-variable/cormorant-garamond/files/cormorant-garamond-latin-wght-normal.woff2?url";
 import notoSansBengali from "@fontsource-variable/noto-sans-bengali/files/noto-sans-bengali-bengali-wght-normal.woff2?url";
 import notoSerifBengali from "@fontsource-variable/noto-serif-bengali/files/noto-serif-bengali-bengali-wght-normal.woff2?url";
+import tiroBanglaLatin from "@fontsource/tiro-bangla/files/tiro-bangla-latin-400-normal.woff2?url";
+import tiroBanglaBengali from "@fontsource/tiro-bangla/files/tiro-bangla-bengali-400-normal.woff2?url";
+import hindSiliguriLatin400 from "@fontsource/hind-siliguri/files/hind-siliguri-latin-400-normal.woff2?url";
+import hindSiliguriLatin600 from "@fontsource/hind-siliguri/files/hind-siliguri-latin-600-normal.woff2?url";
 import hindSiliguri400 from "@fontsource/hind-siliguri/files/hind-siliguri-bengali-400-normal.woff2?url";
-import hindSiliguri700 from "@fontsource/hind-siliguri/files/hind-siliguri-bengali-700-normal.woff2?url";
+import hindSiliguri600 from "@fontsource/hind-siliguri/files/hind-siliguri-bengali-600-normal.woff2?url";
+// The Taka sign alone, cut from Hind Siliguri (OFL, src/fonts/OFL.txt): under 1 KB, so the build writes it into the page.
+import taka400 from "../fonts/taka-400.woff2?url";
+import taka600 from "../fonts/taka-600.woff2?url";
 import {
   STOREFRONT_BANGLA_FONTS,
   STOREFRONT_BENGALI_SYSTEM_FONT,
   STOREFRONT_FONTS,
+  STOREFRONT_TAKA_FONT,
   storefrontPairingFonts,
   type StorefrontFontKey,
   type StorefrontTypePairing,
@@ -51,17 +59,24 @@ const LATIN_EXT_RANGE =
 /**
  * Bengali script without the Taka sign (U+09F3): prices ("৳2,500") appear on
  * nearly every page, and they should not download a 100 KB Bengali face on
- * English pages; the sign renders from the system font as before.
+ * English pages. The sign has a face of its own (TAKA_FILES).
  */
 const BENGALI_RANGE =
   "U+0951-0952,U+0964-0965,U+0980-09F2,U+09F4-09FE,U+1CD0,U+1CD2,U+1CD5-1CD6,U+1CD8,U+1CE1,U+1CEA,U+1CED,U+1CF2,U+1CF5-1CF7,U+200C-200D,U+25CC,U+A8F1";
+
+/** The Taka sign for every pairing (STOREFRONT_TAKA_FONT): the sign of a price is never the device's. */
+const TAKA_FILES: readonly FontFile[] = [
+  { url: taka400, unicodeRange: "U+09F3", weights: "100 500" },
+  { url: taka600, unicodeRange: "U+09F3", weights: "600 900" },
+];
 
 /** The whole Bengali block, Taka sign included, for the local system face. */
 const BENGALI_SYSTEM_RANGE = "U+0980-09FF";
 
 /**
  * Only the Latin (and Inter's Latin Extended) subsets ship: store copy is
- * English or Bangla, and Bangla comes from the Bengali family.
+ * English or Bangla, and Bangla comes from the Bengali family (or from the
+ * family itself where it holds Bangla of its own).
  */
 const FONT_FILES: Record<StorefrontFontKey, { weights: string; files: FontFile[] }> = {
   inter: {
@@ -76,17 +91,32 @@ const FONT_FILES: Record<StorefrontFontKey, { weights: string; files: FontFile[]
   "dm-sans": { weights: "100 1000", files: [{ url: dmSansLatin, unicodeRange: LATIN_RANGE, primary: true }] },
   "nunito-sans": { weights: "200 1000", files: [{ url: nunitoSansLatin, unicodeRange: LATIN_RANGE, primary: true }] },
   "cormorant-garamond": { weights: "300 700", files: [{ url: cormorantLatin, unicodeRange: LATIN_RANGE, primary: true }] },
+  "tiro-bangla": {
+    weights: "400",
+    files: [
+      { url: tiroBanglaLatin, unicodeRange: LATIN_RANGE, primary: true },
+      { url: tiroBanglaBengali, unicodeRange: BENGALI_RANGE },
+    ],
+  },
+  // Its Bangla is the pairing's Bengali family (`hind` below).
+  "hind-siliguri": {
+    weights: "300 700",
+    files: [
+      { url: hindSiliguriLatin400, unicodeRange: LATIN_RANGE, weights: "300 500", primary: true },
+      { url: hindSiliguriLatin600, unicodeRange: LATIN_RANGE, weights: "600 900" },
+    ],
+  },
 };
 
 const BANGLA_FILES: Record<keyof typeof STOREFRONT_BANGLA_FONTS, { weights: string; files: FontFile[] }> = {
   sans: { weights: "100 900", files: [{ url: notoSansBengali, unicodeRange: BENGALI_RANGE }] },
   serif: { weights: "100 900", files: [{ url: notoSerifBengali, unicodeRange: BENGALI_RANGE }] },
-  // Static cuts: regular for text, bold for headings.
+  // Static cuts: regular for text, semibold for headings and prices.
   hind: {
     weights: "300 700",
     files: [
       { url: hindSiliguri400, unicodeRange: BENGALI_RANGE, weights: "300 500" },
-      { url: hindSiliguri700, unicodeRange: BENGALI_RANGE, weights: "600 900" },
+      { url: hindSiliguri600, unicodeRange: BENGALI_RANGE, weights: "600 900" },
     ],
   },
 };
@@ -108,6 +138,8 @@ const FALLBACK_METRICS: Record<StorefrontFontKey, FallbackMetrics> = {
   "dm-sans": { local: ARIAL, sizeAdjust: "105.54%", ascentOverride: "94.00%", descentOverride: "29.37%", lineGapOverride: "0%" },
   "nunito-sans": { local: ARIAL, sizeAdjust: "98.02%", ascentOverride: "103.15%", descentOverride: "36.01%", lineGapOverride: "0%" },
   "cormorant-garamond": { local: ["Georgia"], sizeAdjust: "88.33%", ascentOverride: "104.60%", descentOverride: "32.49%", lineGapOverride: "0%" },
+  "tiro-bangla": { local: ["Georgia"], sizeAdjust: "102.76%", ascentOverride: "73.47%", descentOverride: "23.84%", lineGapOverride: "32.11%" },
+  "hind-siliguri": { local: ARIAL, sizeAdjust: "96.70%", ascentOverride: "115.41%", descentOverride: "51.81%", lineGapOverride: "0%" },
 };
 
 function fontFace(family: string, weights: string, file: FontFile): string {
@@ -121,10 +153,9 @@ function fallbackFace(family: string, metrics: FallbackMetrics): string {
 /**
  * The installed system Bengali font under one family name
  * (STOREFRONT_BENGALI_SYSTEM_FONT, right after the Bengali web family in the
- * stack). The Taka sign of every price sits outside the web font's range, and
- * Bangla text waits for it to load. With no named system face in the stack,
- * both took the platform's font search on the first layout: 35-40 ms of the
- * main thread on a laptop, 4x that on a phone, before the first paint. A
+ * stack). Bangla text waits for the web font to load. With no named system
+ * face in the stack, it took the platform's font search on the first layout:
+ * 35-40 ms of the main thread on a laptop, 4x that on a phone. A
  * named `local()` face resolves at once; a device that has none of these
  * fonts falls through the stack as before. The bold face lists bold cuts
  * first, then the regular ones (synthesized bold).
@@ -168,6 +199,7 @@ export function themeFontAssets(pairing: StorefrontTypePairing): ThemeFontAssets
   }
   const bengali = BANGLA_FILES[bangla];
   for (const file of bengali.files) rules.push(fontFace(STOREFRONT_BANGLA_FONTS[bangla].family, bengali.weights, file));
+  for (const file of TAKA_FILES) rules.push(fontFace(STOREFRONT_TAKA_FONT, "400", file));
   rules.push(bengaliSystemFaces());
   const assets = { css: rules.join(""), preload };
   cache.set(pairing, assets);

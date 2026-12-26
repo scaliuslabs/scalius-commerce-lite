@@ -1,7 +1,7 @@
 // The header's behaviour: it marks the shell once the page scrolls (the
-// header over a photo turns solid, the sticky one gains its shadow), turns the
-// announcements once round, and keeps the keyboard out of the page behind the
-// open phone menu. The menu itself is a native popover: Escape, a
+// header over a photo turns solid, the sticky one gains its line), turns the
+// announcements above it once round, answers the buyer's press on the bag's
+// count, and keeps the keyboard out of the page behind the open phone menu. The menu itself is a native popover: Escape, a
 // press outside and the focus going back to its button are the browser's.
 import { defineIsland } from "@scalius/plugin-sdk/island";
 
@@ -26,8 +26,14 @@ export default defineIsland((element) => {
     if (relatedTarget && !drawer.contains(relatedTarget as Node)) drawer.hidePopover();
   }, { signal });
 
+  // The count answers a buyer who added something, never the page that fills it in.
+  const count = shell.querySelector<HTMLElement>(".noor-cart-count");
+  const watch = count && new MutationObserver(() => count.toggleAttribute("data-changed", navigator.userActivation?.hasBeenActive ?? false));
+  watch?.observe(count!, { childList: true, characterData: true, subtree: true });
+  count?.addEventListener("animationend", () => count.removeAttribute("data-changed"), { signal });
+
   // One round, so every announcement is seen and then the page is still. A touch keeps the one it lands on.
-  const items = [...element.querySelectorAll<HTMLElement>(".noor-announce > li")];
+  const items = [...document.querySelectorAll<HTMLElement>(".noor-announce > li")];
   let turns = 0;
   const timer = items.length > 1 ? setInterval(() => {
     const shown = items[turns % items.length]!;
@@ -40,6 +46,7 @@ export default defineIsland((element) => {
 
   return () => {
     mounted.abort();
+    watch?.disconnect();
     clearInterval(timer);
   };
 });

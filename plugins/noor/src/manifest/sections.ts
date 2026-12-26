@@ -1,6 +1,6 @@
 // Noor's own sections: the ones the store has no equivalent of. Each `type`
 // is a key of `sections` in storefront.tsx, where its component is named.
-import { buttonFields, heading, heroHeight, icon, phoneForOrders, photoSide, points, POSITIONS, scrim, secondsPerSlide, smallHeading, spacing, text, tone } from "./fields";
+import { buttonFields, heading, heroHeight, icon, phoneForOrders, photoSide, points, POSITIONS, secondsPerSlide, smallHeading, spacing, text, tone } from "./fields";
 import { COMMON, DEFAULTS, HELP, PARTS } from "./words";
 
 const { slideshow, marquee, featured, testimonials, video, gallery, landingHero, landingFeatures, landingOrder } = PARTS;
@@ -22,25 +22,24 @@ export const sections = [
           { key: "position", label: COMMON.wordsPosition, type: "select", default: "start", options: POSITIONS },
         ],
       },
-      { key: "autoplay", label: slideshow.autoplay, type: "boolean", default: true },
-      secondsPerSlide, heroHeight, scrim,
+      { key: "autoplay", label: slideshow.autoplay, type: "boolean", default: false },
+      secondsPerSlide, heroHeight,
     ],
   },
   {
     type: "marquee", name: marquee.name, description: marquee.description,
     settings: [
       { key: "items", label: marquee.words, type: "list", itemLabel: COMMON.item, max: 10, fields: [{ key: "text", label: COMMON.text, type: "text", required: true, maxLength: 60 }] },
-      { key: "speed", label: marquee.speed, type: "select", default: "normal", options: [{ value: "slow", label: marquee.slow }, { value: "normal", label: marquee.normal }, { value: "fast", label: marquee.fast }] },
-      { key: "style", label: COMMON.style, type: "select", default: "solid", options: [{ value: "solid", label: marquee.solid }, { value: "plain", label: marquee.plain }, { value: "outline", label: marquee.outline }] },
-      { key: "separator", label: marquee.separator, type: "select", default: "star", options: [{ value: "star", label: "✦" }, { value: "dot", label: "•" }, { value: "slash", label: "/" }] },
+      { key: "style", label: COMMON.style, type: "select", default: "plain", options: [{ value: "plain", label: marquee.plain }, { value: "solid", label: marquee.solid }] },
     ],
   },
   {
     type: "featured_product", name: featured.name, description: featured.description,
     settings: [
-      // Not required: the template places this section before the store has chosen a product, and it must still save.
-      { key: "product", label: COMMON.product, type: "product", help: HELP.shownWithProduct },
-      { ...smallHeading, default: DEFAULTS.featured },
+      // Not required: until the merchant picks one, the shop's own best seller stands here.
+      { key: "product", label: COMMON.product, type: "product", help: HELP.bestSeller },
+      { key: "products", label: featured.meanwhile, type: "products", default: "popular", limit: 1 },
+      smallHeading,
       { ...heading, help: HELP.productName },
       text,
       { key: "image", label: COMMON.image, type: "image", help: HELP.productPhotos },
@@ -52,9 +51,9 @@ export const sections = [
   {
     type: "testimonials", name: testimonials.name, description: testimonials.description,
     settings: [
-      { ...smallHeading, default: DEFAULTS.reviewsEyebrow },
+      smallHeading,
       { ...heading, default: DEFAULTS.reviews },
-      { key: "summary", label: testimonials.summary, type: "text", maxLength: 60, help: HELP.summary },
+      { key: "summary", label: testimonials.summary, type: "text", maxLength: 160, help: HELP.summary },
       {
         key: "items", label: testimonials.name, type: "list", itemLabel: testimonials.review, max: 12,
         fields: [

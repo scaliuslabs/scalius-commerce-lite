@@ -9,9 +9,10 @@ type BoundBar = HTMLElement & { __stickyBuyCleanup?: () => void };
  * label/disabled state, and its button presses the real Add to cart, so
  * options, stock and cart rules stay in one place.
  *
- * On a phone the bar also shows before the buyer has reached the buy form
- * (a tall gallery pushes it past the fold), and only then: it never lies
- * over the form's options, quantity or buttons. A product with a choice to
+ * On a phone the bar also shows until the buyer has reached the first choice
+ * (or, with nothing to choose, the buttons) whole, clear of the bar: a tall
+ * gallery pushes them past the fold, and a first screen that ends inside the
+ * colours still has its button. From there on it stays out of the way. A product with a choice to
  * make ("Size": S, M, L) gets "Choose options" there, which takes the buyer
  * to the options instead of adding a preselected variant they have not seen;
  * a product with nothing to choose adds at once. Once the form has scrolled
@@ -119,8 +120,8 @@ export function bindStickyBuyBar(bar: BoundBar, root: Document): void {
   for (const group of choices) mirror.observe(group, { attributes: true, attributeFilter: ["aria-pressed"], subtree: true });
   for (const group of choices) group.addEventListener("change", sync);
 
-  // Above: the form (its whole body) has scrolled away. Unreached: no part of
-  // it has come above the bar's line yet, so the bar covers none of it.
+  // Above: the form (its whole body) has scrolled away. Unreached: the first
+  // choice, or the buttons without one, is not whole above the bar's line yet.
   // Unreached counts on a phone only.
   let above = false;
   let unreached = false;
@@ -145,12 +146,12 @@ export function bindStickyBuyBar(bar: BoundBar, root: Document): void {
     reach?.disconnect();
     const below = new Map<Element, boolean>();
     reach = new IntersectionObserver((entries) => {
-      for (const entry of entries) below.set(entry.target, !entry.isIntersecting && entry.boundingClientRect.top > 0);
-      // The buttons and every option axis (a skin may place them apart) are all still below the line.
+      for (const entry of entries) below.set(entry.target, (!entry.isIntersecting || entry.intersectionRatio < 1) && entry.boundingClientRect.top > 0);
+      // Every option axis (a skin may place them apart), or the button, is still below the line.
       unreached = below.size > 0 && [...below.values()].every(Boolean);
       place();
-    }, { rootMargin: `0px 0px -${margin}px 0px` });
-    for (const target of new Set<Element>([actions, ...choices])) reach.observe(target);
+    }, { rootMargin: `0px 0px -${margin}px 0px`, threshold: [0, 1] });
+    for (const target of choices.length > 0 ? choices : [main]) reach.observe(target);
   };
   watchReach();
   const resizedReach = typeof ResizeObserver === "function" ? new ResizeObserver(watchReach) : null;

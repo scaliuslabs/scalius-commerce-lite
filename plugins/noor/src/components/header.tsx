@@ -1,7 +1,9 @@
-// The header: announcements, then one bar with the menu, the logo and the
-// actions, menus on computers and a drawer on phones. On a landing page it can
+// The header: announcements that scroll away, then one bar that stays: the
+// logo, the menu and the actions on computers (the menu on a row of its own
+// when it does not fit beside the logo), a drawer on phones with search,
+// language and account at its foot, where a thumb is. On a landing page it can
 // turn into a campaign header: the logo and "Order now", nothing that leads
-// away from the order.
+// away from the order. On the buyer's own pages the same bar draws inert.
 //
 // The store brings the behaviour: its disclosure script opens the menus (a
 // button with `aria-expanded` per menu) and moves what does not fit the row
@@ -20,10 +22,11 @@ import {
   t,
   type HeaderProps,
   type Renderable,
+  type StorefrontImage,
   type StorefrontMenuItem,
 } from "@scalius/plugin-sdk/storefront";
 import { Icon } from "./icons";
-import { cx, text, type Context, type SkinSettings } from "./ui";
+import { cx, hand, text, type Context, type SkinSettings } from "./ui";
 
 type Data = HeaderProps["data"];
 
@@ -42,7 +45,7 @@ function Announcements({ items, context }: { items: Array<{ text: string; link: 
   return (
     <ul class="noor-announce" aria-label={t(context, { en: "Announcements", bn: "ঘোষণা" })}>
       {items.map((item, index) => (
-        <li inert={index !== 0}>{item.link ? <a href={item.link}>{item.text} <Icon name="arrow" size={13} /></a> : item.text}</li>
+        <li inert={index !== 0}>{item.link ? <a href={item.link}>{item.text}</a> : item.text}</li>
       ))}
     </ul>
   );
@@ -82,13 +85,35 @@ export function MenuLinks({ items, current, ...list }: { items: StorefrontMenuIt
   );
 }
 
-/** The menu on computers: a row of `limit` items, each opening its links in a panel, and the rest under "More". */
-function MenuRow({ items, wide, limit, context, current }: { items: StorefrontMenuItem[]; wide: boolean; limit: number; context: Context; current: Current }) {
-  const rest = items.slice(limit);
+/** At most this many entries stand in the row; the rest wait under "More". */
+const ROW = 8;
+
+/** About how wide words stand at 16 px in the text face, in pixels: a server cannot measure them. */
+function wide(words: string): number {
+  let width = 0;
+  for (const letter of words) {
+    width += letter === "\u09cd" ? -10 : /[\u0981-\u0983\u09bc-\u09cc\u09d7]/.test(letter) ? 3.5 : letter >= "\u0980" ? 10.5
+      : /[mwMW]/.test(letter) ? 13 : /[A-Z&]/.test(letter) ? 10 : /[a-eghknopqsuvxyz0-9]/.test(letter) ? 8 : 4;
+  }
+  return width;
+}
+
+/**
+ * How the bar stands on computers: the menu beside the logo from 64rem, from
+ * 80rem, or on a row of its own. What the guess misses, "More" takes in.
+ */
+export function barFit(menu: StorefrontMenuItem[], logo: number, end: number): "fits-lg" | "fits-xl" | "is-two-rows" {
+  const width = menu.reduce((sum, item) => sum + wide(item.title) + (item.children.length > 0 ? 44 : 24), logo + end);
+  return width <= 960 ? "fits-lg" : width <= 1216 ? "fits-xl" : "is-two-rows";
+}
+
+/** The menu on computers: a row of `ROW` items, each opening its links in a panel, and the rest under "More". */
+function MenuRow({ items, wide, context, current }: { items: StorefrontMenuItem[]; wide: boolean; context: Context; current: Current }) {
+  const rest = items.slice(ROW);
   const opens = (panel: string) => ({ "data-disclosure": "popup", "aria-expanded": "false", "aria-controls": panel });
   return (
     <ul class="noor-nav-list" data-nav-overflow>
-      {items.slice(0, limit).map((item, index) => {
+      {items.slice(0, ROW).map((item, index) => {
         const panel = `noor-nav-panel-${index}`;
         const parent = item.children.length > 0;
         const columns = wide && item.children.some((child) => child.children.length > 0);
@@ -107,7 +132,13 @@ function MenuRow({ items, wide, limit, context, current }: { items: StorefrontMe
                 <Icon name="down" size={14} />
               </button>
             ) : null}
-            {parent ? <div class={cx("noor-panel", columns && "is-wide")} id={panel} hidden><MenuLinks items={item.children} current={current} /></div> : null}
+            {parent ? (
+              <div class={cx("noor-panel", columns && "is-wide")} id={panel} hidden>
+                <MenuLinks items={item.children} current={current} />
+                {/* The category's own photo, on the light table: a hidden lazy photo never loads. */}
+                {columns && item.image ? <Image image={item.image} alt="" loading="lazy" sizes="12rem" class="noor-panel-photo" /> : null}
+              </div>
+            ) : null}
           </li>
         );
       })}
@@ -120,6 +151,11 @@ function MenuRow({ items, wide, limit, context, current }: { items: StorefrontMe
       </li>
     </ul>
   );
+}
+
+/** The same row on the buyer's own pages, where nothing opens over the page: each name leads to its page. */
+function PlainRow({ items }: { items: StorefrontMenuItem[] }) {
+  return <ul class="noor-nav-list">{items.filter(linked).slice(0, ROW).map((item) => <li><a class="noor-nav-link" href={item.url}><span>{item.title}</span></a></li>)}</ul>;
 }
 
 /**
@@ -147,11 +183,13 @@ function DrawerMenu({ items, context, current, parent }: { items: StorefrontMenu
   );
 }
 
+type Market = NonNullable<Data["market"]>;
+
 /** The languages of the page's market, one button each: the store keeps the choice and returns to this page. */
-function Languages({ languages, context, class: className }: { languages: NonNullable<Data["market"]>["languages"]; context: Context; class?: string }) {
+function Languages({ languages, context }: { languages: Market["languages"]; context: Context }) {
   if (!languages) return null;
   return (
-    <form class={cx("noor-languages", className)} method="post" action={languages.action} aria-label={t(context, { en: "Language", bn: "ভাষা" })}>
+    <form class="noor-languages" method="post" action={languages.action} aria-label={t(context, { en: "Language", bn: "ভাষা" })}>
       <input type="hidden" name="country_code" value={languages.country} />
       <input type="hidden" name="return_to" value={languages.returnTo} />
       {languages.options.map(({ locale, name, selected }) => selected
@@ -161,37 +199,99 @@ function Languages({ languages, context, class: className }: { languages: NonNul
   );
 }
 
-function Logo({ store, routes }: Pick<Data, "store" | "routes">) {
-  const { logo, darkLogo, name } = store;
-  const light = darkLogo && "noor-logo-light";
+/** Where the order goes: the countries the store sells to, each with its currency. */
+function Countries({ market, context }: { market: Market; context: Context }) {
+  const { selection } = market;
+  if (!selection) return null;
   return (
-    <a class="noor-logo" href={routes.home} aria-label={name}>
-      {logo ? <Image image={logo} alt={name} loading="eager" class={cx("noor-logo-img", light)} /> : <span class={cx("noor-logo-text", name.length > 18 && "is-long", light)}>{name}</span>}
-      {/* CSS shows the one for the page's colours. Both load at once: a skin cannot know which the page opens with. */}
-      {darkLogo ? <Image image={darkLogo} alt={name} loading="eager" class="noor-logo-img noor-logo-dark" /> : null}
+    <form class="noor-countries" method="post" action={selection.action}>
+      <input type="hidden" name="return_to" value={selection.returnTo} />
+      <label>
+        <span>{t(context, { en: "Deliver to", bn: "যে দেশে পৌঁছাবে" })}</span>
+        <select name="country_code" autocomplete="country">
+          {selection.countries.map(({ code, name, currency }) => <option value={code} selected={code === market.country}>{name} ({currency})</option>)}
+        </select>
+      </label>
+      <button type="submit" class="noor-btn is-outline is-small">{t(context, { en: "Change", bn: "বদলান" })}</button>
+    </form>
+  );
+}
+
+/** Language and country behind one button that says what the page has now ("বাংলা · BDT"). */
+function MarketMenu({ market, context }: { market: Data["market"]; context: Context }) {
+  if (!market?.languages && !market?.selection) return null;
+  const language = market.languages?.options.find((option) => option.selected);
+  return (
+    <div class="noor-market noor-desk-only" data-disclosure-item>
+      <button type="button" class="noor-nav-link" data-disclosure="popup" aria-expanded="false" aria-controls="noor-market">
+        <span class="noor-sr">{t(context, { en: "Language and country:", bn: "ভাষা ও দেশ:" })} </span>
+        {language ? <span lang={language.locale} class="noor-any-script">{language.name}</span> : null}
+        {market.selection ? <span>{language ? "· " : ""}{market.currency}</span> : null}
+        <Icon name="down" size={14} />
+      </button>
+      <div class="noor-panel" id="noor-market" hidden>
+        <Languages languages={market.languages} context={context} />
+        <Countries market={market} context={context} />
+      </div>
+    </div>
+  );
+}
+
+/** Near-square logos may stand taller than wide ones, so both weigh the same. */
+const boxy = (logo: StorefrontImage) => Boolean(logo.width && logo.height && logo.width < logo.height * 1.6);
+
+/**
+ * The store's logo, or its name in type, for the light and the dark colours of
+ * the page (CSS picks; both load at once, since a skin cannot know which the
+ * page opens with). A logo without a version for a dark ground stands on a
+ * light plate there: whatever read on the light page reads on it.
+ */
+export function Logo({ store, home, class: className, dark = false }: {
+  store: { name: string; logo: StorefrontImage | null; darkLogo?: StorefrontImage | null };
+  home: string;
+  class: string;
+  /** The ground is dark in both schemes. */
+  dark?: boolean;
+}) {
+  const { logo, darkLogo, name } = store;
+  const image = (source: StorefrontImage, extra?: string | false) => <Image image={source} alt={name} loading="eager" class={cx("noor-logo-img", boxy(source) && "is-boxy", extra)} />;
+  const light = !dark && darkLogo && darkLogo.url !== logo?.url && "noor-logo-light";
+  return (
+    <a class={className} href={home} aria-label={name}>
+      {dark && darkLogo ? image(darkLogo) : logo ? image(logo, light || (!darkLogo && (dark ? "is-plated" : "is-plated-dark")))
+        : <span class={cx("noor-logo-text", name.length > 18 && "is-long", hand(name), light)}>{name}</span>}
+      {light ? image(darkLogo!, "noor-logo-dark") : null}
     </a>
   );
 }
 
 export function Header({ data, settings, context }: HeaderProps<SkinSettings<"noor_header">>) {
   const { store, routes, menu } = data;
-  const { layout, sticky, show_search: search } = settings;
+  const { sticky, show_search: search } = settings;
   const own = (settings.announcements ?? []).flatMap((item) => (text(item.text) ? { text: item.text!, link: text(item.link) } : []));
   const announcements = own.length === 0 && data.announcement ? [{ text: data.announcement.text, link: data.announcement.url }] : own;
   const campaign = context.page.kind === "landing" && settings.landing_header === "campaign";
+  // The buyer's own pages keep no form, no script and nothing that opens but a drawer the store draws.
+  const inert = context.page.kind === "buyer";
   const overPhoto = settings.transparent_home && context.page.kind === "home" && startsWithPhoto(data.page?.lead);
+  const market = inert ? undefined : data.market;
+  const logoRatio = store.logo?.width && store.logo.height ? store.logo.width / store.logo.height : 4;
+  // The name at 28 px, the logo at its own width; then the icons, and the language button beside them.
+  const fit = barFit(menu.slice(0, ROW), store.logo ? Math.min(store.logoWidth, logoRatio * (boxy(store.logo) ? 48 : 36)) : Math.min(384, wide(store.name) * 1.85),
+    156 + (market?.languages || market?.selection ? 126 : 0));
+  const layout = campaign ? "is-campaign" : settings.layout === "center" ? "is-center is-two-rows" : cx("is-start", fit);
   const shell = (bar: Renderable, drawer?: Renderable) => (
-    <div class={cx("noor-header-shell", sticky && "is-sticky", overPhoto && "is-transparent")} {...(sticky ? stickyHeader() : {})} style={{ "--noor-logo-width": `${store.logoWidth}px` }}>
-      <Island name="header" hydrate="idle" class="noor-header-island">
-        <header class={cx("noor-header", `is-${campaign ? "campaign" : layout}`)}>
-          <Announcements items={campaign ? announcements.slice(0, 1) : announcements} context={context} />
-          <div class="noor-header-bar">{bar}</div>
-        </header>
-      </Island>
-      {drawer}
-    </div>
+    <>
+      <Announcements items={campaign ? announcements.slice(0, 1) : announcements} context={context} />
+      <div class={cx("noor-header-shell", sticky && "is-sticky", overPhoto && "is-transparent", layout, menu.length > 0 && !campaign && "has-nav")} {...(sticky ? stickyHeader() : {})} style={{ "--noor-logo-width": `${store.logoWidth}px` }}>
+        <Island name="header" hydrate="idle" class="noor-header-island">
+          <header class="noor-header"><div class="noor-header-bar">{bar}</div></header>
+        </Island>
+        {drawer}
+      </div>
+    </>
   );
-  const logo = <Logo store={store} routes={routes} />;
+  const logo = <Logo store={store} home={routes.home} class="noor-logo" />;
   if (campaign) {
     return shell(<>
       {logo}
@@ -210,44 +310,49 @@ export function Header({ data, settings, context }: HeaderProps<SkinSettings<"no
   const opensSearch = { href: routes.search, "aria-haspopup": "dialog", ...searchOpener() } as const;
   const current = currentOn(context.page.path, store.url);
   return shell(<>
-    <div class="noor-header-start">
-      <button type="button" class="noor-icon-btn noor-phone-only" popovertarget="noor-drawer" aria-label={t(context, { en: "Open menu", bn: "মেনু খুলুন" })}>
-        <Icon name="menu" size={22} />
-      </button>
-      {layout === "center" && search ? <a class="noor-search-trigger noor-desk-only" {...opensSearch}><Icon name="search" size={18} /><span>{words.search}</span></a> : null}
-    </div>
+    <button type="button" class={cx("noor-icon-btn noor-menu-btn", !(inert && menu.length > ROW) && "noor-phone-only")} popovertarget="noor-drawer" aria-label={t(context, { en: "Open menu", bn: "মেনু খুলুন" })}>
+      <Icon name="menu" size={24} />
+    </button>
     {logo}
     {menu.length > 0 ? (
       <nav class="noor-nav noor-desk-only" aria-label={words.menu}>
-        <MenuRow items={menu} wide={settings.menu_style === "mega"} limit={layout === "center" ? 6 : 4} context={context} current={current} />
+        {inert ? <PlainRow items={menu} /> : <MenuRow items={menu} wide={settings.menu_style === "mega"} context={context} current={current} />}
       </nav>
     ) : null}
     <div class="noor-header-end">
-      <Languages languages={data.market?.languages} context={context} class="noor-desk-only" />
-      {search ? <a class={cx("noor-icon-btn", layout === "center" && "noor-phone-only")} aria-label={words.search} {...opensSearch}><Icon name="search" size={21} /></a> : null}
+      <MarketMenu market={market} context={context} />
+      {search ? <a class="noor-icon-btn" aria-label={words.search} {...opensSearch}><Icon name="search" size={24} /></a> : null}
       <Slot name="header.actions" />
       {settings.show_account ? (
-        <a class="noor-icon-btn noor-desk-only" href={routes.account} {...accountLink()} aria-label={t(context, { en: "Account", bn: "অ্যাকাউন্ট" })}><Icon name="user" size={21} /></a>
+        <a class="noor-icon-btn noor-desk-only" href={routes.account} {...accountLink()} aria-label={t(context, { en: "Account", bn: "অ্যাকাউন্ট" })}><Icon name="user" size={24} /></a>
       ) : null}
       <a class="noor-icon-btn" href={routes.cart} {...openCart()} aria-label={t(context, { en: "Cart", bn: "কার্ট" })}>
-        <Icon name="bag" size={21} /><CartCount class="noor-cart-count" />
+        <Icon name="bag" size={24} /><CartCount class="noor-cart-count" />
       </a>
     </div>
   </>, (
-    <div id="noor-drawer" popover="auto" role="dialog" aria-modal="true" class={cx("noor-drawer", data.phoneNavigation?.menu === "drill" && "is-drill")}
+    // The store lifts the drawer out of the header on the buyer's own pages: it carries the shell's roles itself.
+    <div id="noor-drawer" popover="auto" role="dialog" aria-modal="true" class={cx("noor-header-shell noor-drawer", data.phoneNavigation?.menu === "drill" && "is-drill")}
       aria-label={t(context, { en: "Menu", bn: "মেনু" })} {...menuDrawer()}>
-      <div class="noor-drawer-top">
-        <span class="noor-drawer-title">{store.name}</span>
-        <button type="button" class="noor-icon-btn" popovertarget="noor-drawer" popovertargetaction="hide" aria-label={t(context, { en: "Close menu", bn: "মেনু বন্ধ করুন" })}>
-          <Icon name="close" size={22} />
-        </button>
-      </div>
-      {/* Phones get one search: the bar's button, or this where the merchant took that away. */}
-      {search ? null : <a class="noor-field is-opener" {...opensSearch}><Icon name="search" size={18} /><span>{t(context, { en: "Search products", bn: "পণ্য খুঁজুন" })}</span></a>}
+      {/* On the buyer's own pages the store draws this bar around the drawer. */}
+      {inert ? null : (
+        <div class="noor-drawer-top">
+          <span class="noor-drawer-title">{store.name}</span>
+          <button type="button" class="noor-icon-btn" popovertarget="noor-drawer" popovertargetaction="hide" aria-label={t(context, { en: "Close menu", bn: "মেনু বন্ধ করুন" })}>
+            <Icon name="close" size={24} />
+          </button>
+        </div>
+      )}
       <nav class="noor-drawer-nav" aria-label={words.menu}><DrawerMenu items={menu} context={context} current={current} /></nav>
+      {/* What a buyer looks for besides the menu stands at the foot, within the thumb's reach. */}
       <div class="noor-drawer-foot">
-        <Languages languages={data.market?.languages} context={context} />
-        <a href={routes.account} {...accountLink()}><Icon name="user" size={18} />{t(context, { en: "My account", bn: "আমার অ্যাকাউন্ট" })}</a>
+        <a class="noor-field" {...opensSearch}><Icon name="search" size={20} /><span>{t(context, { en: "Search products", bn: "পণ্য খুঁজুন" })}</span></a>
+        <div class="noor-drawer-links">
+          <a href={routes.account} {...accountLink()}><Icon name="user" size={20} />{t(context, { en: "My account", bn: "আমার অ্যাকাউন্ট" })}</a>
+          {routes.trackOrder ? <a href={routes.trackOrder}><Icon name="truck" size={20} />{t(context, { en: "Track order", bn: "অর্ডার ট্র্যাক করুন" })}</a> : null}
+        </div>
+        {market ? <Languages languages={market.languages} context={context} /> : null}
+        {market ? <Countries market={market} context={context} /> : null}
       </div>
     </div>
   ));

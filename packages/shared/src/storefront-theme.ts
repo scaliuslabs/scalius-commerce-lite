@@ -2,6 +2,7 @@
 // ./storefront-theme/*; this barrel keeps `@scalius/shared/storefront-theme`
 // the one import path. Contract and rules: ./storefront-theme.md.
 export * from "./storefront-theme/contrast";
+export * from "./storefront-theme/photo-frame";
 export * from "./storefront-theme/tokens";
 export * from "./storefront-theme/fit";
 export * from "./storefront-theme/links";

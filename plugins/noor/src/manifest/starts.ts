@@ -3,30 +3,36 @@
 // store: no product, category or page of ours, no reviews, no promises.
 // Applying one copies these values; the store writes its words in its own
 // languages and never touches what the merchant wrote before.
-import { DEFAULTS, STARTS } from "./words";
+import { privatePages } from "./private";
+import { STARTS } from "./words";
 
-/** Warm paper, ink, a deep jade for actions, an editorial serif, quiet corners. */
+/**
+ * Daylight: a white page, a pale green-grey ground for photos and bands, ink,
+ * and one jade for the next step. The colour on the page is what the shop sells.
+ */
 const tokens = {
   colors: {
-    background: "#f7f3ec", foreground: "#1a1714",
-    card: "#ffffff", "card-foreground": "#1a1714",
-    popover: "#ffffff", "popover-foreground": "#1a1714",
-    primary: "#1f3d33", "primary-foreground": "#f7f3ec",
-    secondary: "#efe8dc", "secondary-foreground": "#1a1714",
-    muted: "#efe8dc", "muted-foreground": "#625a50",
-    accent: "#e8d9bf", "accent-foreground": "#3b2c16",
-    destructive: "#b42318", "destructive-foreground": "#ffffff",
-    // A field's border is its only edge: it shows (3:1) on the page and the card, where a divider need not.
-    border: "#e3dbce", input: "#90877b",
+    background: "#ffffff", foreground: "#18201c",
+    card: "#ffffff", "card-foreground": "#18201c",
+    popover: "#ffffff", "popover-foreground": "#18201c",
+    primary: "#17493a", "primary-foreground": "#ffffff",
+    secondary: "#f1f4f1", "secondary-foreground": "#18201c",
+    muted: "#f1f4f1", "muted-foreground": "#59635d",
+    accent: "#e3ede6", "accent-foreground": "#17493a",
+    destructive: "#b3261e", "destructive-foreground": "#ffffff",
+    // A field's border is its only edge: it shows (3:1) on the page and on the soft ground, where a divider need not.
+    border: "#dde3dd", input: "#7f8a83",
   },
-  typography: "editorial",
+  // One hand for English and Bangla: Tiro Bangla for headings, Hind Siliguri for text and prices.
+  typography: "bilingual",
   typeScale: "display",
   headingCase: "sentence",
-  density: "comfortable",
+  density: "airy",
   radius: "subtle",
   buttonShape: "radius",
   surface: "flat",
-  imageRatio: "portrait",
+  // One frame for every product photo on a page, the shape most of them have; the merchant may choose one for good. No photo is cut.
+  imageRatio: "auto",
   imageFit: "contain",
   headerTone: "light",
   container: "1360",
@@ -36,6 +42,49 @@ const tokens = {
   colorSchemeToggle: false,
 } as const;
 
+/**
+ * The store's own parts, each chosen: what Noor's skins leave to the store
+ * (filters, gallery, buy form), and the header, footer and cards the store
+ * draws where no skin may (the cart, the checkout, the payment page).
+ */
+const blocks = {
+  topBar: { variant: "announcement", settings: { text: "", link: null } },
+  header: { variant: "inline-nav", settings: { search: "icon", rowTone: "page", cartTotal: false } },
+  navigation: { source: "menu", maxTopItems: 7, linkBudget: 150 },
+  desktopNav: { variant: "mega-panel", settings: { promoImages: false } },
+  mobileNav: { variant: "accordion-drawer", settings: {} },
+  card: { variant: "standard", settings: { facts: "swatches", action: "quick-add", hoverImage: true } },
+  listing: {
+    layout: { variant: "grid", settings: {} },
+    searchLayout: "same",
+    descriptionPlacement: "above",
+    filters: {
+      style: "bar-dropdowns", openByDefault: false, order: ["category", "price", "availability", "brand", "rating", "other"],
+      column: 262, rowPitch: 36, label: 16, searchPlacement: "same", ruled: false,
+    },
+    toolbar: ["breadcrumb", "result-count", "sort", "applied-chips"],
+    phoneLayout: "grid",
+    paging: "numbered",
+    surface: "page",
+    band: "standard",
+    phoneBar: "standard",
+    links: "chips",
+    phoneBanner: false,
+    maxColumns: 4,
+  },
+  product: {
+    gallery: { variant: "stacked", settings: {} },
+    buyBox: { variant: "classic", settings: { cta: "stack", features: false, details: "below", emi: false, whatsapp: false } },
+    // The description and the details stand folded in the buy column (components/product.tsx).
+    below: ["about_bullets", "content_blocks", "reviews", "related", "recently_viewed"],
+    sticky: { phoneTop: "none", phoneBottom: "buy-bar", desktop: "none" },
+  },
+  footer: { variant: "columns", settings: { tone: "muted", tagline: "", about: "", copyright: "" } },
+  checkout: { summary: "side", paymentChoices: "list" },
+  receipt: { layout: "split", sections: ["order", "delivery", "items"] },
+  account: { navigation: "sidebar" },
+} as const;
+
 export const templates = [{
   id: "noor",
   name: STARTS.template,
@@ -43,7 +92,8 @@ export const templates = [{
   themeVersion: 16,
   theme: {
     tokens,
-    blocks: { navigation: { source: "menu", maxTopItems: 7, linkBudget: 150 } },
+    blocks,
+    privatePages,
     apps: {
       skins: {
         header: { app: "scalius.noor/noor_header", values: {} },
@@ -52,33 +102,43 @@ export const templates = [{
         product_main: { app: "scalius.noor/noor_product", values: {} },
       },
     },
+    // Each section fills itself from the shop and stands out of the way while it has nothing to show.
     // Section ids stay the same from release to release: a store's update merges by them.
     sections: [
-      // Shown once the merchant adds a slide with a photo.
+      // The shop's name beside its newest products, until the merchant adds a photo.
       {
         id: "noor-hero", type: "hero", version: 1,
-        settings: { layout: "full-bleed", slides: [] },
-        skin: { app: "scalius.noor/noor_hero", values: { height: "l", scrim: "soft" } },
+        settings: { layout: "split", slides: [] },
+        skin: { app: "scalius.noor/noor_hero", values: {} },
       },
-      {
-        id: "noor-new", type: "product_tabs", version: 1,
-        settings: {
-          title: STARTS.newArrivals,
-          tabs: [{ label: STARTS.newIn, source: { kind: "newest" } }, { label: STARTS.onSale, source: { kind: "on-sale" } }],
-          limit: 8,
-        },
-        skin: { app: "scalius.noor/noor_products_tabs", values: {} },
-      },
+      // The shop's own top categories, until the merchant picks.
       {
         id: "noor-tiles", type: "category_tiles", version: 1,
-        settings: { style: "photo", title: STARTS.byCategory, categoryIds: [] },
+        settings: { style: "photo", title: STARTS.byCategory, categoryIds: [], cta: { label: STARTS.seeAll, href: "/categories" } },
         skin: { app: "scalius.noor/noor_tiles_categories", values: {} },
       },
-      { id: "noor-feature", type: "app", version: 1, settings: { app: "scalius.noor/featured_product", values: { eyebrow: DEFAULTS.featured } } },
+      {
+        id: "noor-new", type: "product_grid", version: 1,
+        settings: { title: STARTS.newArrivals, source: { kind: "newest" }, columns: 4, rows: 2 },
+        skin: { app: "scalius.noor/noor_products_grid", values: {} },
+      },
+      // The best seller, once something is sold, or the product the merchant picks.
+      { id: "noor-feature", type: "app", version: 1, settings: { app: "scalius.noor/featured_product", values: {} } },
+      {
+        id: "noor-sale", type: "product_rail", version: 1,
+        settings: { title: STARTS.onSale, source: { kind: "on-sale" }, limit: 12 },
+        skin: { app: "scalius.noor/noor_products_rail", values: {} },
+      },
+      // Delivery, payment and returns as the store's settings have them now.
+      {
+        id: "noor-facts", type: "usp_strip", version: 1,
+        settings: { style: "icons", source: { kind: "delivery-facts" } },
+        skin: { app: "scalius.noor/noor_promises", values: {} },
+      },
       {
         id: "noor-best", type: "product_rail", version: 1,
         settings: { title: STARTS.popular, source: { kind: "popular" }, limit: 12 },
-        skin: { app: "scalius.noor/noor_products_rail", values: { link_label: STARTS.shopAll } },
+        skin: { app: "scalius.noor/noor_products_rail", values: {} },
       },
       // No sign-up section: the footer carries the sign-up band on every page.
     ],

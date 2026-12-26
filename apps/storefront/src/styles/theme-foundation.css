@@ -170,6 +170,15 @@ body {
     text-wrap: balance;
   }
 
+  /* The heading over a small group (a form, a card on the buyer's pages) speaks
+     in the text face: a display face is drawn for large sizes. */
+  .site-root :where(h2, h3, h4, h5, h6):where(.text-xs, .text-sm, .text-base, .text-lg) {
+    font-family: var(--theme-font-body);
+    font-weight: 600;
+    letter-spacing: 0;
+    line-height: 1.4;
+  }
+
   /* Section headings (homepage blocks, collections, "You might also
      like"): one size step up from phones, in the pairing's heading weight
      and tracking. Editorial pairings (Boutique) step up once more on
