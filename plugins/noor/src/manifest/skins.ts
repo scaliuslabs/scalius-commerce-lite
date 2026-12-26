@@ -67,6 +67,14 @@ export const skins = [
       { key: "show_description", label: product.details, type: "boolean", default: true },
       { key: "show_reviews", label: product.reviews, type: "boolean", default: true },
       { key: "show_related", label: product.related, type: "boolean", default: true },
+      { key: "size_link", label: product.sizeLink, type: "link", help: product.sizeHelp },
+      {
+        key: "questions", label: product.questions, type: "list", itemLabel: product.question, max: 8,
+        fields: [
+          { key: "question", label: product.question, type: "text", required: true, maxLength: 160 },
+          { key: "answer", label: product.answer, type: "textarea", required: true, maxLength: 600 },
+        ],
+      },
     ],
   },
   {

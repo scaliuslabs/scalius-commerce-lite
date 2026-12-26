@@ -551,7 +551,7 @@ The form has a public anatomy: style it through these hooks and states only. A t
 | Part (`data-buy-part`) | Inside it | States |
 | --- | --- | --- |
 | `price` | `[data-price-current]`, `[data-price-regular]` (the struck price), `[data-price-badge]` (the discount) | |
-| `options` | each option `[data-buy-field="option"]` with its `label`, its `control` (the values' row, or the select), each `value`, and an `error` | a value: `aria-pressed="true"` when chosen, `data-option-availability` (`available`, `sold_out`, `incompatible`) |
+| `options` | each option `[data-buy-field="option"]` with its `label`, its `control` (the values' row, or the select), each `value`, and an `error` | a value: `aria-pressed="true"` when chosen, `data-option-availability` (`available`, `sold_out`, `incompatible`), `data-option-swatch` while it is drawn as its swatch (its `name` is there for assistive technology; show it to write the colour beside the swatch) |
 | `inputs` | each buyer input `[data-buy-field="input"]` (`data-buyer-input` holds its key, `data-buyer-input-type` its type) with its `label`, `control`, `help`, `error`, `counter` and `surcharge` | a control: `aria-invalid="true"`. The form with no buyer input: `data-empty` |
 | `purchase-options` | | |
 | `quantity` | `[data-buy-field="quantity"]` with its `label`, `control`, `decrease`, `increase` and `help` | |
@@ -560,6 +560,8 @@ The form has a public anatomy: style it through these hooks and states only. A t
 | `warranty` | | |
 | `stock` | | `data-stock-tone` |
 | `variant-title` | | |
+
+What the form promises under its buttons (delivery, payment and return: `[data-product-facts="delivery"]`, or how a digital item arrives: `"digital"`) is a list of facts, each with its `[data-fact-part]`: `icon`, `title`, `detail`.
 
 A field's pieces are `[data-buy-field-part="…"]` with the names above. The SDK's `<Price>` writes `[data-price]` (with `data-discounted` while the compare-at is higher), `[data-price-current]` and `[data-price-regular]`, so one rule styles a card's price and the form's.
 
