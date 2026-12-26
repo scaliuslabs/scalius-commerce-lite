@@ -16,6 +16,8 @@
 export const PENDING: Readonly<Record<string, readonly [cteCursors: number, cteReferences: number]>> = {
   "/api/v1/admin/notifications | with allowed": [108, 5],
   "/api/v1/categories/panjabi/product-summaries?page=1&limit=20 | with facet_scope": [63, 5],
+  // What each order earned asks the profit report's own rule of a page of orders, and the page counts again at every reference (bound 75: analytics-statement-size.test.ts).
+  "/api/v1/admin/resources/order-margins | select (with page)": [67, 9],
 };
 
 /** Statements over the bound that writes and maintenance prepare (budget cases, the cache harness), by flow and statement. */

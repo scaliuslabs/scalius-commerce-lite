@@ -16,13 +16,6 @@ export type ShipmentDocumentKind = (typeof SHIPMENT_DOCUMENT_KINDS)[number];
 export const SHIPMENT_DOCUMENT_FAULTS = ["too_large", "not_pdf", "bad_link", "not_stored"] as const;
 export type ShipmentDocumentFault = (typeof SHIPMENT_DOCUMENT_FAULTS)[number];
 
-/** The app's faults, as its author reads them in the app's log. The parcel is booked in each. */
-export const SHIPMENT_PAPER_FAULT_WORDS: Readonly<Record<Exclude<ShipmentDocumentFault, "not_stored">, string>> = {
-  too_large: "The label is a PDF larger than 1 MiB, so the store did not keep it. Send a smaller one, or `{ url }`.",
-  not_pdf: "The label's `pdfBase64` is no base64 of a PDF (it begins with `%PDF-`), so the store did not keep it.",
-  bad_link: "The label is neither `{ url }`, an https address of at most 2048 characters without a user name or password, nor `{ pdfBase64 }`, so the store did not keep it.",
-};
-
 /** The largest PDF the store keeps: 1 MiB, before base64. */
 export const SHIPMENT_DOCUMENT_MAX_BYTES = 1024 * 1024;
 /** The R2 prefix; the media hostname never serves `private/`. */
@@ -37,7 +30,7 @@ export function asShipmentPaper(answered: unknown): unknown {
   if (typeof url === "string" && url) return { url };
   return typeof pdfBase64 === "string" ? { pdfBase64 } : { url: "" };
 }
-export type ReadShipmentPaper = { url: string } | { pdf: Uint8Array<ArrayBuffer> } | { missing: keyof typeof SHIPMENT_PAPER_FAULT_WORDS };
+export type ReadShipmentPaper = { url: string } | { pdf: Uint8Array<ArrayBuffer> } | { missing: Exclude<ShipmentDocumentFault, "not_stored"> };
 
 /** What a courier sent, judged by itself: an https link, a PDF within the limit, or why it is neither. Never throws. */
 export function readShipmentPaper(paper: ShipmentPaper): ReadShipmentPaper {
