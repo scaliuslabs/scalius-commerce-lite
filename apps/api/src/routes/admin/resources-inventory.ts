@@ -579,19 +579,20 @@ export const InventoryTransferDetailResource = EVENT_REPRESENTATION_SCHEMAS.inve
   quantity: z.number().int().openapi({ description: "Units on the transfer, every line." }),
   receivedQuantity: z.number().int(),
   returnedQuantity: z.number().int(),
+  lostQuantity: z.number().int().openapi({ description: "Shipped, never arrived, and written off when the transfer was cancelled." }),
   inTransitQuantity: z.number().int().openapi({ description: "Shipped, not yet received or returned: out of both locations and of stock." }),
   createdBy: z.string().nullable(),
   lines: z.array(EVENT_REPRESENTATION_SCHEMAS.inventory_transfer.shape.lines.element.extend({ ...documentLineNames, inTransitQuantity: z.number().int() })),
   activity: z.array(z.object({
     ...documentStep,
     kind: z.enum(INVENTORY_TRANSFER_MOVEMENT_KINDS),
-    lines: z.array(z.object({ lineId: z.string(), variantId: z.string(), sku: z.string(), quantity: z.number().int(), locationId: z.string() })),
-  })).openapi({ description: "Each shipment, receipt and return, the first one first." }),
+    lines: z.array(z.object({ lineId: z.string(), variantId: z.string(), sku: z.string(), quantity: z.number().int(), locationId: z.string(), unitCostMinor: z.number().int().nullable().optional().openapi({ description: "`lose` only: what each unit had cost. Left out for a caller who may not see costs." }) })),
+  })).openapi({ description: "Each shipment, receipt, return and loss, the first one first." }),
   actions: inventoryTransferActionsSchema,
 }).openapi("InventoryTransferDetailResource");
 
 const transferEnvelope = successEnvelope(z.object({ transfer: InventoryTransferDetailResource }));
-const transferAnswer = async (c: Context, id: string) => ({ transfer: await getTransfer(c.get("db"), id) });
+const transferAnswer = async (c: Context, id: string) => ({ transfer: presentCosts(c, await getTransfer(c.get("db"), id)) });
 
 const transferLineInput = z.object({
   variantId: z.string().trim().min(1).max(128),
@@ -764,13 +765,17 @@ app.openapi(createRoute({
   operationId: "dashboard.resources.inventory_transfers.cancel",
   permission: INVENTORY_MANAGE,
   agent: { confirmation: "required", idempotency: "required", revision: "required" },
-  when: "Use when cancelling a stock transfer; units still in transit go back to the origin.",
+  when: "Use when cancelling a stock transfer: units still in transit go back to the origin, or are written off when they were lost.",
   method: "post",
   path: "/inventory-transfers/{id}/cancel",
   tags: [TAG],
   summary: "Cancel a stock transfer",
-  description: "A draft just closes. One in transit returns every unit still on the road to the origin (ledger `transfer_in` there) in one atomic write.",
-  request: { params: idParam, headers: stockCommandHeaders, body: jsonBody(revisionBody) },
+  description: "A draft just closes. One in transit ends in one atomic write: every unit still on the road returns to the origin (ledger `transfer_in` there), or with `lost` is written off at its cost and goes back on sale nowhere (ledger `transfer_lost`).",
+  request: {
+    params: idParam,
+    headers: stockCommandHeaders,
+    body: jsonBody(revisionBody.extend({ lost: z.boolean().optional().openapi({ description: "The units still in transit are gone: write them off instead of returning them to the origin." }) })),
+  },
   responses: { 200: jsonResponse("The transfer", transferEnvelope) },
   errors: [409],
 }), async (c) => {

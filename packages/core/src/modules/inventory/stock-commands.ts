@@ -66,9 +66,10 @@ export interface StockCommandSkuState {
 export interface StockCommandLine {
   variantId: string;
   location: InventoryLocationRef;
-  type: Extract<StockMovementClaimType, "received" | "transfer_out" | "transfer_in" | "adjusted">;
+  type: Extract<StockMovementClaimType, "received" | "transfer_out" | "transfer_in" | "transfer_lost" | "adjusted">;
   /**
-   * Units moved; the type gives the sign (transfer_out removes). An
+   * Units moved; the type gives the sign (transfer_out removes, and
+   * transfer_lost changes no counter: its units left when they shipped). An
    * `adjusted` line (a counted quantity set by a bulk stock run) carries its
    * own sign: a non-zero delta at its location.
    */
@@ -386,6 +387,7 @@ function assertLinesMovable(lines: readonly StockCommandLine[], skus: Map<string
 
 /** The signed change a line makes to the SKU's stock. */
 function lineDelta(line: StockCommandLine): number {
+  if (line.type === "transfer_lost") return 0;
   return line.type === "transfer_out" ? -line.quantity : line.quantity;
 }
 
@@ -456,7 +458,7 @@ export async function executeStockCommand<R>(db: Database, input: StockCommandIn
           movementId: edge.movementId,
           variantId: edge.before.id,
           pool: "regular",
-          quantity: edge.stockAfter - edge.before.stock,
+          quantity: edge.line.type === "transfer_lost" ? -edge.line.quantity : edge.stockAfter - edge.before.stock,
           before: edge.before,
           after: {
             stock: edge.stockAfter,

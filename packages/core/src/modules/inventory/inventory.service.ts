@@ -33,6 +33,7 @@ const ALLOWED_MOVEMENT_TYPES: ReadonlySet<string> = new Set([
     "received",
     "transfer_out",
     "transfer_in",
+    "transfer_lost",
 ]);
 const MAX_MOVEMENT_CURSOR_LENGTH = 512;
 export const INVENTORY_LABEL_VARIANT_LIMIT = 150;

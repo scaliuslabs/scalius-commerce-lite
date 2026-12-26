@@ -7799,6 +7799,7 @@ export type InventoryTransferResource = {
         receivedQuantity: number;
         shippedQuantity: number;
         returnedQuantity: number;
+        lostQuantity: number;
     }>;
     shippedAt: string | null;
     receivedAt: string | null;
@@ -7823,6 +7824,7 @@ export type InventoryTransferDetailResource = {
         receivedQuantity: number;
         shippedQuantity: number;
         returnedQuantity: number;
+        lostQuantity: number;
         productId: string;
         productName: string | null;
         sku: string;
@@ -7869,12 +7871,16 @@ export type InventoryTransferDetailResource = {
     receivedQuantity: number;
     returnedQuantity: number;
     /**
+     * Shipped, never arrived, and written off when the transfer was cancelled.
+     */
+    lostQuantity: number;
+    /**
      * Shipped, not yet received or returned: out of both locations and of stock.
      */
     inTransitQuantity: number;
     createdBy: string | null;
     /**
-     * Each shipment, receipt and return, the first one first.
+     * Each shipment, receipt, return and loss, the first one first.
      */
     activity: Array<{
         operationKey: string;
@@ -7884,13 +7890,17 @@ export type InventoryTransferDetailResource = {
          */
         actorName: string;
         actorType: 'system' | 'admin' | 'former_admin' | 'app';
-        kind: 'ship' | 'receive' | 'return';
+        kind: 'ship' | 'receive' | 'return' | 'lose';
         lines: Array<{
             lineId: string;
             variantId: string;
             sku: string;
             quantity: number;
             locationId: string;
+            /**
+             * `lose` only: what each unit had cost. Left out for a caller who may not see costs.
+             */
+            unitCostMinor?: number | null;
         }>;
     }>;
     actions: InventoryTransferActions;
@@ -54760,6 +54770,10 @@ export type PostApiV1AdminResourcesInventoryTransfersByIdCancelData = {
          * The `revision` you read: a write to a record that changed since is refused with 409 and changes nothing.
          */
         expectedRevision: number;
+        /**
+         * The units still in transit are gone: write them off instead of returning them to the origin.
+         */
+        lost?: boolean;
     };
     headers?: {
         /**
@@ -56426,6 +56440,10 @@ export type GetApiV1AdminInventoryTransfersResponses = {
                 receivedQuantity: number;
                 returnedQuantity: number;
                 /**
+                 * Shipped, never arrived, and written off when the transfer was cancelled.
+                 */
+                lostQuantity: number;
+                /**
                  * Shipped, not yet received or returned: out of both locations and of stock.
                  */
                 inTransitQuantity: number;
@@ -56527,7 +56545,7 @@ export type GetApiV1AdminInventoryData = {
         /**
          * Movement type filter
          */
-        movementType?: 'all' | 'reserved' | 'deducted' | 'released' | 'adjusted' | 'restored' | 'preorder_reserved' | 'preorder_deducted' | 'received' | 'transfer_out' | 'transfer_in';
+        movementType?: 'all' | 'reserved' | 'deducted' | 'released' | 'adjusted' | 'restored' | 'preorder_reserved' | 'preorder_deducted' | 'received' | 'transfer_out' | 'transfer_in' | 'transfer_lost';
         /**
          * Exact order ID filter for movements
          */
@@ -56722,7 +56740,7 @@ export type GetApiV1AdminInventoryResponse = GetApiV1AdminInventoryResponses[key
 export type PostApiV1AdminInventoryMovementsExportData = {
     body: {
         search?: string;
-        movementType?: 'all' | 'reserved' | 'deducted' | 'released' | 'adjusted' | 'restored' | 'preorder_reserved' | 'preorder_deducted' | 'received' | 'transfer_out' | 'transfer_in';
+        movementType?: 'all' | 'reserved' | 'deducted' | 'released' | 'adjusted' | 'restored' | 'preorder_reserved' | 'preorder_deducted' | 'received' | 'transfer_out' | 'transfer_in' | 'transfer_lost';
         movementOrderId?: string;
         movementLocationId?: string;
         movementStartDate?: string;

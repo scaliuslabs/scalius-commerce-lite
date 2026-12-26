@@ -4783,7 +4783,7 @@ export const postApiV1AdminResourcesInventoryTransfersByIdReceive = <ThrowOnErro
 /**
  * Cancel a stock transfer
  *
- * A draft just closes. One in transit returns every unit still on the road to the origin (ledger `transfer_in` there) in one atomic write.
+ * A draft just closes. One in transit ends in one atomic write: every unit still on the road returns to the origin (ledger `transfer_in` there), or with `lost` is written off at its cost and goes back on sale nowhere (ledger `transfer_lost`).
  */
 export const postApiV1AdminResourcesInventoryTransfersByIdCancel = <ThrowOnError extends boolean = false>(options: Options<PostApiV1AdminResourcesInventoryTransfersByIdCancelData, ThrowOnError>): RequestResult<PostApiV1AdminResourcesInventoryTransfersByIdCancelResponses, PostApiV1AdminResourcesInventoryTransfersByIdCancelErrors, ThrowOnError> => (options.client ?? client).post<PostApiV1AdminResourcesInventoryTransfersByIdCancelResponses, PostApiV1AdminResourcesInventoryTransfersByIdCancelErrors, ThrowOnError>({
     url: '/api/v1/admin/resources/inventory-transfers/{id}/cancel',

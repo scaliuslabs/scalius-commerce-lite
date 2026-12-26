@@ -152,7 +152,7 @@ adminPurchaseOrderRoutes.openapi(createRoute({
 
 /** A transfer's row in the list: the document without what only its page shows. */
 const TransferRow = InventoryTransferDetailResource.pick({
-  id: true, number: true, displayNumber: true, status: true, expectedOn: true, reference: true, quantity: true, receivedQuantity: true, returnedQuantity: true,
+  id: true, number: true, displayNumber: true, status: true, expectedOn: true, reference: true, quantity: true, receivedQuantity: true, returnedQuantity: true, lostQuantity: true,
   inTransitQuantity: true, revision: true, shippedAt: true, receivedAt: true, cancelledAt: true, createdAt: true, updatedAt: true, actions: true,
 }).extend({ origin: named, destination: named });
 

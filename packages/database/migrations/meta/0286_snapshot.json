@@ -1,8 +1,8 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "a0c3f23a-9d15-4083-a66c-9c60d6b5e5ab",
-  "prevId": "00000000-0000-0000-0000-000000000000",
+  "id": "b93eafa9-57c4-40ad-b8ae-3aa70237c318",
+  "prevId": "a0c3f23a-9d15-4083-a66c-9c60d6b5e5ab",
   "tables": {
     "account": {
       "name": "account",
@@ -18961,6 +18961,13 @@
           "notNull": true,
           "autoincrement": false
         },
+        "unit_cost_minor": {
+          "name": "unit_cost_minor",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
         "created_by": {
           "name": "created_by",
           "type": "text",
@@ -19093,7 +19100,11 @@
       "checkConstraints": {
         "inventory_transfer_movements_kind_check": {
           "name": "inventory_transfer_movements_kind_check",
-          "value": "\"inventory_transfer_movements\".\"kind\" IN ('ship', 'receive', 'return')"
+          "value": "\"inventory_transfer_movements\".\"kind\" IN ('ship', 'receive', 'return', 'lose')"
+        },
+        "inventory_transfer_movements_cost_of_a_loss": {
+          "name": "inventory_transfer_movements_cost_of_a_loss",
+          "value": "\"inventory_transfer_movements\".\"unit_cost_minor\" IS NULL OR (\"inventory_transfer_movements\".\"unit_cost_minor\" >= 0 AND \"inventory_transfer_movements\".\"kind\" = 'lose')"
         },
         "inventory_transfer_movements_quantity_positive": {
           "name": "inventory_transfer_movements_quantity_positive",

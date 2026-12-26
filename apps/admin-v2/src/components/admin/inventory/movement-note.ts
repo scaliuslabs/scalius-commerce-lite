@@ -82,7 +82,7 @@ export function describeMovementNote(
   // Purchasing and transfers (the type badge says received / out / in): name the document.
   const received = /^Received on purchase order (\S+)$/.exec(text);
   if (received) return { labels: [], note: null, document: { label: "notePurchaseOrder", number: received[1]! } };
-  const moved = /^(?:Shipped|Received) on transfer (\S+)$/.exec(text);
+  const moved = /^(?:Shipped|Received|Lost) on transfer (\S+)$/.exec(text);
   if (moved) return { labels: [], note: null, document: { label: "noteTransfer", number: moved[1]! } };
   const returned = /^Returned to origin: transfer (\S+) cancelled$/.exec(text);
   if (returned) {
